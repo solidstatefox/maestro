@@ -20,6 +20,13 @@ test("workspace actor identity is SSR-stable, per-instance, and not generated ra
 test("render-stable ID changes only the workspace registry; query dispatch remains actor-owned", () => {
   assert.match(workspace, /const \[queryViewController\] = useState\(createMaestroQueryViewCoordinator\)/);
   assert.match(workspace, /queryViewController\.select\(\{ \.\.\.queryViewController\.getSelection\(\), \.\.\.change \}\)/);
-  assert.match(workspace, /"x-maestro-view-tab": workspaceTab/);
-  assert.match(workspace, /"x-maestro-view-ribbon": workspaceTab === "browse"/);
+  assert.match(workspace, /const viewSelection = viewActorSnapshot\.context\.selection;/);
+  assert.match(workspace, /const foregroundOwner = maestroQueryViewOwner\(viewSelection\);/);
+  assert.match(workspace, /const activeViewQueryHeaders = \{\s*"x-maestro-view-tab": foregroundOwner\.tab,\s*"x-maestro-view-ribbon": foregroundOwner\.ribbon,\s*\};/);
+  assert.match(workspace, /queryViewController\.getSnapshot, queryViewController\.getSnapshot\)/);
+  const authority = fs.readFileSync(path.join(root, "src/lib/app-lifecycle/query-view-ownership.ts"), "utf8");
+  assert.match(authority, /if \(tab === "browse"\) return \{ key: "browse", tab, ribbon: "browse" \};/);
+  assert.match(authority, /selection\.viewPanel === "providers" \? `providers:/);
+  assert.match(authority, /: `perspectives:\$\{selection\.selectedViewUri/);
+  assert.match(authority, /const ribbon = `\$\{selection\.selectedAnalysisUri \|\| "default"\}\$\{selection\.histogram/);
 });

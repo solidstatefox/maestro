@@ -44,13 +44,14 @@ test("every Maestro modal AlertDialogContent has a shadcn AlertDialogFooter", ()
   assert.ok(modalCount >= 4, "expected the four current Maestro modal alert dialogs to remain audited");
 });
 
-test("blocked-entry alert uses Base UI shadcn modal and Browse in its footer, never a custom overlay", () => {
+test("blocked-entry alert uses Base UI shadcn modal with Wait left of Browse", () => {
   const ui = read("src/components/ui/alert-dialog.tsx");
   const shell = read("src/canvas/workspace.tsx");
   assert.match(ui, /import \{ AlertDialog as AlertDialogPrimitive \} from "@base-ui\/react\/alert-dialog"/);
-  assert.match(shell, /<AlertDialog open=\{Boolean\(workspace\.restoredViewFallback\)\}/);
-  assert.match(shell, /<AlertDialogHeader>[\s\S]*?<AlertDialogTitle>Saved View or Analysis unavailable/);
-  assert.match(shell, /<AlertDialogFooter>\s*<AlertDialogAction onClick=\{workspace\.dismissRestoredViewFallback\}>Browse<\/AlertDialogAction>\s*<\/AlertDialogFooter>/);
+  assert.match(shell, /<AlertDialog open=\{Boolean\(workspace\.restoredViewFallback\) && !workspace\.loginDialogOpen\}/);
+  assert.match(shell, /<AlertDialogTitle>\{workspace\.restoredViewWaitMode === "connect" \? "Personal session required" : workspace\.restoredViewWaitMode === "blocked" \? "Saved destination unavailable" : "Wait for session startup\?"\}<\/AlertDialogTitle>/);
+  assert.match(shell, /<AlertDialogFooter className="flex-row justify-end">\s*\{workspace\.restoredViewWaitMode === "connect" \? <AlertDialogAction[^>]*onClick=\{workspace\.connectForRestoredView\}>Connect<\/AlertDialogAction>\s*: workspace\.restoredViewWaitMode === "wait" && <AlertDialogAction[^>]*onClick=\{workspace\.waitForRestoredView\}[^>]*>[\s\S]*?<\/AlertDialogAction>\}\s*<AlertDialogCancel[^>]*disabled=\{workspace\.restoredViewWaiting\}>Browse<\/AlertDialogCancel>/);
+  assert.match(shell, /if \(!open && !workspace\.loginDialogOpen && !workspace\.restoredViewWaiting\) workspace\.dismissRestoredViewFallback\(\)/);
   assert.doesNotMatch(shell, /Continue browsing|Copy original URL|waitingForSelectedView|Browse facets are paused while this view is active/);
 });
 test('shared AlertDialog footer is a full-width muted, separated action region',()=>{

@@ -11,23 +11,23 @@ const sandbox={exports:{}};
 vm.runInNewContext(compiled,sandbox);
 const decide=overrides=>JSON.parse(JSON.stringify(sandbox.exports.decideRestoredViewEntry({
   tab:"view",authRestored:true,accessRestoring:false,personalSessionPresent:false,
-  personalReady:false,personalPolicyStage:"unavailable",queryReady:true,
+  personalReady:false,personalInitializing:false,personalPolicyStage:"unavailable",queryReady:true,queryFailed:false,
   cancelled:false,selectedAnalysisUri:"",analysisBuiltIn:true,analysisEligible:false,...overrides,
 })));
 
 test("no login: redirected from View to Browse, never held by a spinner",()=>{
  const result=decide({});
- assert.equal(result.status,"browse");assert.match(result.reason,/no authenticated session/);
+ assert.equal(result.status,"browse");assert.equal(result.mode,"connect");assert.match(result.reason,/no authenticated session/);
 });
-test("pending authentication is denied immediately, never deferred",()=>{
+test("pending authentication blocks initial admission",()=>{
  assert.equal(decide({authRestored:false}).status,"browse");
  assert.equal(decide({accessRestoring:true}).status,"browse");
  assert.equal(decide({tab:"browse",authRestored:false}).status,"admit");
 });
 test("signed-in but seeding or verifying: actionable Browse fallback",()=>{
  for(const stage of ["seeding","verifying"]){
-   const value=decide({personalSessionPresent:true,personalPolicyStage:stage});
-   assert.equal(value.status,"browse"); assert.match(value.reason,/still initializing/);
+   const value=decide({personalSessionPresent:true,personalInitializing:true,personalPolicyStage:stage});
+   assert.equal(value.status,"browse"); assert.equal(value.mode,"wait"); assert.match(value.reason,/still initializing/);
  }
 });
 test("initialization failure and failed provider eligibility fail closed",()=>{
@@ -51,7 +51,7 @@ test("denied entry clears rejected zone fields, preserving ordinary Browse state
  for(const key of ["selectedUri","propertiesPage","graphText","searchDraft"])assert.equal(result[key],saved[key]);
  assert.equal(saved.workspaceTab,"analyze");assert.equal(saved.selectedAnalysisUri,"urn:analysis");
 });
-test("single admission precedes URL navigation; one live pane group and standard alert footer",()=>{
+test("initial admission precedes URL navigation; countdown retains one live pane group and standard alert footer",()=>{
  const shell=read("src/canvas/workspace.tsx");
  const controller=read("src/canvas/utils/workspace-controller.tsx");
  assert.doesNotMatch(shell,/RestoredViewWaitPage|Preparing Analyze|waitingForSelectedView|pausedSideShell|Restoring saved pane layout/);
@@ -60,11 +60,36 @@ test("single admission precedes URL navigation; one live pane group and standard
  assert.doesNotMatch(controller,/arrivalRequestedTabRef|arrivalViewCheckedRef|arrivedViewUrlRef|decodedTabFromUrl|status === "pending"/);
  assert.match(controller,/const initialUiState = admitSavedUiState\(readShareableUiState\(arrivalSearchRef\.current \?\? undefined\), initialXml\)/);
  assert.match(controller,/restoreQueryAndUiState\(initialXml, initialUiState/);
- assert.match(controller,/setRestoredViewFallback\(decision\.reason\)/);
+ assert.match(controller,/restoredViewWaitController\.send\(\{ type: "BEGIN", target: restored, reason: decision\.reason, mode: decision\.mode \}\)/);
  assert.match(controller,/return browseFallbackUiState\(restored\)/);
  assert.match(controller,/arrivalSearchRef\.current = null/);
- assert.match(shell,/<AlertDialogFooter>\s*<AlertDialogAction onClick=\{workspace\.dismissRestoredViewFallback\}>Browse<\/AlertDialogAction>\s*<\/AlertDialogFooter>/);
+ assert.match(shell,/<AlertDialogFooter[^>]*>\s*\{workspace\.restoredViewWaitMode === "connect" \? <AlertDialogAction[^>]*onClick=\{workspace\.connectForRestoredView\}>Connect<\/AlertDialogAction>\s*: workspace\.restoredViewWaitMode === "wait" && <AlertDialogAction[^>]*onClick=\{workspace\.waitForRestoredView\}[\s\S]*?<AlertDialogCancel[^>]*>Browse<\/AlertDialogCancel>/);
  assert.doesNotMatch(shell,/originalUrl|Copy original URL/);
+});
+test("startup recheck selects only the retained ribbon; Browse teardown discards the intent",()=>{
+ const controller=read("src/canvas/utils/workspace-controller.tsx"),shell=read("src/canvas/workspace.tsx"),machine=read("src/lib/app-lifecycle/restored-view-wait.ts");
+ const expiry=controller.slice(controller.indexOf("  // At expiry use the current"),controller.indexOf("  const classPhase ="));
+ assert.match(expiry,/pending.matches\("checking"\)/);
+ assert.match(expiry,/selectMaestroExecution\(operations.controller.getSnapshot\(\)/);
+ assert.match(expiry,/const access = accessController.getSnapshot\(\)/);
+ assert.match(expiry,/decideRestoredViewStartup\(/);
+ assert.match(expiry,/queryReady: execution.canExecuteQuery && execution.queryPhase === "ready" && current.matches\("foreground"\)/);
+ assert.match(expiry,/restoreSavedRibbon\(target\)/);
+ assert.doesNotMatch(expiry,/restoreQueryAndUiState|replaceQueryTree|window\.location|reload\(|refresh\(|resumeMaestroPage/);
+ assert.match(controller,/if \(restoredViewWait.context.target\) return;\s*const url = new URL\(buildCurrentShareUrl\(\)\)/);
+ assert.match(controller,/dismissRestoredViewFallback = \(\) => restoredViewWaitController.send\(\{ type: "DISMISS" \}\)/);
+ assert.match(shell,/if \(!open && !workspace.loginDialogOpen && !workspace.restoredViewWaiting\) workspace.dismissRestoredViewFallback\(\)/);
+ assert.match(shell,/disabled=\{workspace.restoredViewWaiting\} onClick=\{workspace.waitForRestoredView\}/);
+ assert.match(machine,/RESTORED_VIEW_WAIT_SECONDS = 10/);
+ assert.match(machine,/RESTORED_VIEW_WAIT_TICK_MS = 1000/);
+ assert.match(machine,/after: \{ \[RESTORED_VIEW_WAIT_TICK_MS\]/);
+ assert.match(machine,/offer: \{ on: \{[\s\S]*?DISMISS: \{ target: "idle", actions: assign\(empty\) \}/);
+ assert.doesNotMatch(machine,/setInterval|setTimeout|fetch\(|window\.|localStorage/);
+ const entry=read("src/lib/app-lifecycle/restored-view-entry.ts");
+ assert.match(entry,/export function decideRestoredViewStartup/);
+ assert.match(entry,/export function decideRestoredViewEntry[\s\S]*?!input.analysisEligible/);
+ assert.match(controller,/analysisEligible: analysisDefinitions.some\(item => item.uri === selectedAnalysisUri\)/);
+ assert.match(controller,/analyzeDiscoveryController.observe\(\{active:workspaceTab === "analyze"/);
 });
 test("signed-out Browse does not repeatedly dispatch navigation",()=>{
  const source=read("src/canvas/utils/workspace-controller.tsx");
@@ -75,8 +100,28 @@ test("signed-out Browse does not repeatedly dispatch navigation",()=>{
  assert.doesNotMatch(effect,/setWorkspaceTab|setViewProvider/);
 });
 test("changed files parse as TypeScript / TSX",()=>{
- for(const f of ["src/lib/app-lifecycle/restored-view-entry.ts","src/canvas/utils/workspace-controller.tsx","src/canvas/workspace.tsx"]){
+ for(const f of ["src/lib/app-lifecycle/restored-view-entry.ts","src/lib/app-lifecycle/restored-view-wait.ts","tests/maestro-restored-view-wait.test.ts","src/canvas/utils/workspace-controller.tsx","src/canvas/workspace.tsx"]){
    const sf=ts.createSourceFile(f,read(f),ts.ScriptTarget.ES2022,true,f.endsWith(".tsx")?ts.ScriptKind.TSX:ts.ScriptKind.TS);
    assert.deepEqual(sf.parseDiagnostics.map(e=>ts.flattenDiagnosticMessageText(e.messageText,"\n")),[]);
  }
+});
+
+test("only real startup activity permits waiting; terminal prerequisites never offer another timer",()=>{
+ assert.equal(decide({personalInitializing:true}).mode,"wait");
+ assert.equal(decide({authRestored:false}).mode,"wait");
+ assert.equal(decide({personalSessionPresent:true,personalPolicyStage:"seeding"}).mode,"blocked");
+ assert.equal(decide({personalSessionPresent:true,personalPolicyStage:"failed"}).mode,"blocked");
+ assert.equal(decide({cancelled:true}).mode,"blocked");
+ assert.equal(decide({tab:"analyze",queryReady:false,queryFailed:true}).mode,"blocked");
+ assert.equal(decide({tab:"analyze",queryReady:false}).mode,"wait");
+ assert.equal(decide({tab:"analyze",queryReady:true}).status,"admit");
+});
+test("Connect uses existing login dialog, retains intent and rechecks on actual actor transitions",()=>{
+ const owner=read("src/canvas/utils/workspace-controller.tsx"),shell=read("src/canvas/workspace.tsx");
+ assert.match(owner,/const connectForRestoredView = \(\) => \{\s*const pending = restoredViewWaitController.getSnapshot\(\);\s*if \(pending.matches\("offer"\) && pending.context.mode === "connect"\) setLoginDialogOpen\(true\);/);
+ assert.match(owner,/personalInitializing: personalInitialization.getSnapshot\(\).matches\("running"\)/);
+ assert.match(owner,/if \(loginDialogOpen \|\| !urlStateInitialized\) return;/);
+ assert.match(owner,/personalInitializationSnapshot, operations.snapshot, viewActorSnapshot, loginDialogOpen\]/);
+ assert.match(owner,/restoredViewWaitController.send\(\{ type: "OBSERVED", target, decision \}\)/);
+ assert.match(shell,/open=\{Boolean\(workspace.restoredViewFallback\) && !workspace.loginDialogOpen\}/);
 });

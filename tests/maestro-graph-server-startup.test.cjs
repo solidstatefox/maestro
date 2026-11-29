@@ -154,8 +154,8 @@ test('startup commits explicit q or locally repaired addr before URL synchroniza
   assert.match(boot, /setUrlRestoreError\(message\)/); // failure must settle, not hang
   assert.doesNotMatch(boot, /if \(needsAddress|await\s|initializeMaestroStorage\(|authRestoreComplete|setSelectedEndpointId\(|window\.history\.replaceState|searchParams\.set\("q"\)/);
   // URL FCT restoration remains synchronous and unaffected by authentication.
-  // The one admission check reads the original address bar only after Browse
-  // XState becomes foreground, with no pending target saved in the controller.
+  // Initial admission is synchronous; a blocked destination is retained by
+  // the independent XState wait actor without re-running the URL conveyor.
   assert.match(controller, /const decision = decideRestoredViewEntry\(/);
   assert.match(boot, /\}, \[\]\);/);
 

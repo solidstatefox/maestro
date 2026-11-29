@@ -925,14 +925,28 @@ export function MaestroWorkspace() {
 
 
 
-      <AlertDialog open={Boolean(workspace.restoredViewFallback)} onOpenChange={open => { if (!open) workspace.dismissRestoredViewFallback(); }}>
+      <AlertDialog open={Boolean(workspace.restoredViewFallback) && !workspace.loginDialogOpen} onOpenChange={open => {
+        if (!open && !workspace.loginDialogOpen && !workspace.restoredViewWaiting) workspace.dismissRestoredViewFallback();
+      }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Saved View or Analysis unavailable</AlertDialogTitle>
-            <AlertDialogDescription>{workspace.restoredViewFallback}</AlertDialogDescription>
+            <AlertDialogTitle>{workspace.restoredViewWaitMode === "connect" ? "Personal session required" : workspace.restoredViewWaitMode === "blocked" ? "Saved destination unavailable" : "Wait for session startup?"}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {workspace.restoredViewWaitMode === "connect"
+                ? "The requested view requires an authenticated personal session. Connect to your personal graph server or continue in Browse."
+                : <>{workspace.restoredViewFallback} {workspace.restoredViewWaitMode === "blocked"
+                ? "Choose Browse to continue with the current query."
+                : workspace.restoredViewWaiting
+                ? "Maestro will check again when the countdown ends and open your saved destination if ready."
+                : "Wait another 10 seconds or choose Browse to continue with the current query."}</>}
+            </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogAction onClick={workspace.dismissRestoredViewFallback}>Browse</AlertDialogAction>
+          <AlertDialogFooter className="flex-row justify-end">
+            {workspace.restoredViewWaitMode === "connect" ? <AlertDialogAction variant="outline" onClick={workspace.connectForRestoredView}>Connect</AlertDialogAction>
+              : workspace.restoredViewWaitMode === "wait" && <AlertDialogAction variant="outline" className="min-w-24 tabular-nums" disabled={workspace.restoredViewWaiting} onClick={workspace.waitForRestoredView}>
+              {workspace.restoredViewWaiting ? `Wait (${workspace.restoredViewWaitRemaining})` : "Wait"}
+            </AlertDialogAction>}
+            <AlertDialogCancel variant="default" disabled={workspace.restoredViewWaiting}>Browse</AlertDialogCancel>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

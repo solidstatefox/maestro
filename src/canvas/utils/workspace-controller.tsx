@@ -71,6 +71,7 @@ import { selectMaestroCapabilities } from "@/lib/app-lifecycle/access";
 import { classifyPersonalHttpState } from "@/lib/personal-session-hint";
 import { useMaestroAccess } from "@/canvas/diagnostics/use-maestro-access";
 import { useMaestroOperations } from "@/canvas/diagnostics/use-maestro-operations";
+import { selectMaestroExecution } from "@/lib/app-lifecycle/operations";
 import { useRecordState } from "@/canvas/controllers/record";
 import { loadRecordDescription } from "@/canvas/controllers/record-description-loader";
 import { readOverviewCommonProperties } from "@/lib/overview-common-properties";
@@ -132,7 +133,8 @@ import { rememberNamespaceMetadata, rememberShortforms, setNamespacePrefixSource
 import { proxyDebugFingerprint, proxyDebugHeaders } from "@/lib/proxy-debug";
 import { registerMaestroQueryWorkspace } from "@/lib/client-query-cache";
 import { restoredViewReadiness } from "@/lib/app-lifecycle/restored-view-readiness";
-import { browseFallbackUiState, decideRestoredViewEntry } from "@/lib/app-lifecycle/restored-view-entry";
+import { browseFallbackUiState, decideRestoredViewEntry, decideRestoredViewStartup } from "@/lib/app-lifecycle/restored-view-entry";
+import { createRestoredViewWaitController } from "@/lib/app-lifecycle/restored-view-wait";
 import { createMaestroQueryViewCoordinator, DEFAULT_QUERY_VIEW_SELECTION, maestroQueryViewOwner } from "@/lib/app-lifecycle/query-view-ownership";
 import { buildFctCountSparql } from "@/lib/fct-count-sparql";
 import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
@@ -477,6 +479,8 @@ export function useWorkspaceController() {
   } = useResultsState();
   const [personalInitialization] = useState(createPersonalInitializationController);
   const { controller: accessController, snapshot: accessSnapshot, sessionKey: accessSessionKey, loginTesting, connectError } = useMaestroAccess(authSession, authRestoreComplete, personalPoliciesReady, personalPoliciesSeedError, personalInitialization);
+  const personalInitializationSnapshot = useSyncExternalStore(personalInitialization.subscribe,
+    personalInitialization.getSnapshot, personalInitialization.getSnapshot);
   const loginError = loginErrorMessage || connectError;
   const previousPersonalSession = useRef(authSession);
   useLayoutEffect(() => {
@@ -781,8 +785,21 @@ export function useWorkspaceController() {
   // One supervisor per workspace. XState owns the authoritative tab/ribbon
   // selection; the UI merely renders its snapshot and sends navigation events.
   const [queryViewController] = useState(createMaestroQueryViewCoordinator);
-  const [restoredViewFallback, setRestoredViewFallback] = useState<string | null>(null);
-  const dismissRestoredViewFallback = () => setRestoredViewFallback(null);
+  const [restoredViewWaitController] = useState(createRestoredViewWaitController);
+  const restoredViewWait = useSyncExternalStore(restoredViewWaitController.subscribe,
+    restoredViewWaitController.getSnapshot, restoredViewWaitController.getSnapshot);
+  const restoredViewFallback = restoredViewWait.context.target ? restoredViewWait.context.reason : null;
+  const restoredViewWaiting = restoredViewWait.matches("counting") || restoredViewWait.matches("checking");
+  const dismissRestoredViewFallback = () => restoredViewWaitController.send({ type: "DISMISS" });
+  const waitForRestoredView = () => restoredViewWaitController.send({ type: "WAIT" });
+  const connectForRestoredView = () => {
+    const pending = restoredViewWaitController.getSnapshot();
+    if (pending.matches("offer") && pending.context.mode === "connect") setLoginDialogOpen(true);
+  };
+  useLayoutEffect(() => {
+    restoredViewWaitController.start();
+    return () => restoredViewWaitController.stop();
+  }, [restoredViewWaitController]);
   const queryWorkspaceId = `workspace:${useId()}`;
   const viewActorSnapshot = useSyncExternalStore(queryViewController.subscribe,
     queryViewController.getSnapshot, queryViewController.getSnapshot);
@@ -2370,11 +2387,12 @@ useEffect(() => {
       || uri === OVERVIEW_PERSPECTIVE_URI || uri === NODE_ANALYTICS_ANALYSIS_URI;
   }
 
-  /** One synchronous access decision for a URL entry. No requested tab is
-   * published before this check, and nothing is retained for later admission. */
+  /** Commit the ordinary Browse query once; a blocked URL retains only its
+   * requested UI destination in the wait actor, never a competing query. */
   function admitSavedUiState(restored: ShareableUiState | null, xml: string): ShareableUiState | null {
+    restoredViewWaitController.send({ type: "RESET" });
     const tab = restored?.workspaceTab ?? "browse";
-    if (tab === "browse") return restored;
+    if (!restored || tab === "browse") return restored;
     const access = accessController.getSnapshot();
     const current = queryViewController.getSnapshot();
     const analysisUri = typeof restored?.selectedAnalysisUri === "string" ? restored.selectedAnalysisUri : "";
@@ -2385,14 +2403,36 @@ useEffect(() => {
       personalSessionPresent: access.value === "signedIn" && Boolean(access.context.sessionKey),
       personalReady: selectMaestroCapabilities(access).canUsePersonalStore,
       personalPolicyStage: access.context.policyStage,
+      personalInitializing: personalInitialization.getSnapshot().matches("running"),
       queryReady: addressed && (!urlStateInitialized || !sameQuery || canExecuteMaestroQuery),
+      queryFailed: urlStateInitialized && sameQuery && (operations.execution.queryPhase === "failed" || operations.execution.queryPhase === "restoreFailed" || operations.execution.graphPhase === "unavailable"),
       cancelled: current.context.cancelled || operations.controller.getSnapshot().query.globallyCancelled,
       selectedAnalysisUri: analysisUri, analysisBuiltIn: isPublicAnalysis(analysisUri),
       analysisEligible: sameQuery && workspaceTab === "analyze" && analysisDefinitions.some(item => item.uri === analysisUri),
     });
     if (decision.status === "admit") return restored;
-    setRestoredViewFallback(decision.reason);
+    restoredViewWaitController.send({ type: "BEGIN", target: restored, reason: decision.reason, mode: decision.mode });
     return browseFallbackUiState(restored);
+  }
+
+  /** Apply only the saved ribbon and its presentation controls. A successful
+   * wait must not re-commit q, reset facets, or recreate the page. */
+  function restoreSavedRibbon(restored: ShareableUiState) {
+    // Ribbon identity is the SHACL provider resource URI, never its label.
+    const restoredViewSelection: Partial<typeof viewSelection> = {};
+    if (restored.viewPanel === "trail" || restored.viewPanel === "perspectives" || restored.viewPanel === "providers") restoredViewSelection.viewPanel = restored.viewPanel;
+    if (restored.selectedViewUri === "" || (typeof restored.selectedViewUri === "string" && restored.selectedViewUri.length <= 2048 && /^(?:https?:|gttp:|gttps:|urn:)/.test(restored.selectedViewUri))) restoredViewSelection.selectedViewUri = restored.selectedViewUri;
+    if (restored.viewProvider === null || restored.viewProvider === "policies" || restored.viewProvider === "formats" || restored.viewProvider === "transcoders" || restored.viewProvider === "facet-widgets" || restored.viewProvider === "curators" || restored.viewProvider === "fsm-providers" || restored.viewProvider === "kinds" || restored.viewProvider === "perspectives" || restored.viewProvider === "analysis-providers") restoredViewSelection.viewProvider = restored.viewProvider;
+    if (restored.selectedAnalysisUri === "" || (typeof restored.selectedAnalysisUri === "string" && restored.selectedAnalysisUri.length <= 2048 && /^(?:https?:|gttp:|gttps:|urn:)/.test(restored.selectedAnalysisUri))) restoredViewSelection.selectedAnalysisUri = restored.selectedAnalysisUri;
+    if (typeof restored.analyzeHistogram === "boolean") restoredViewSelection.histogram = restored.analyzeHistogram;
+    if (restored.workspaceTab === "browse" || restored.workspaceTab === "view" || restored.workspaceTab === "analyze") restoredViewSelection.tab = restored.workspaceTab;
+    navigateQueryView(restoredViewSelection);
+    // "query-tree" was a full-pane tab in older share links; it is now the
+    // lower pane, so it maps to Results plus an open Query Tree pane.
+    if (["results", "groups", "query-tree", "view-query", "chat"].includes(restored.centralTab ?? "")) {
+      setCentralTab(restored.centralTab === "query-tree" || restored.centralTab === "chat" ? "results" : restored.centralTab!);
+    }
+    if (["xml", "sparql", "alphabet-xml", "alphabet-sparql", "list-values-xml", "list-values-sparql", "response", "perspectives-sparql", "providers-sparql", "analysis-sparql", "analysis-context-sparql"].includes(restored.querySourceFormat ?? "")) setQuerySourceFormat(restored.querySourceFormat as "xml" | "sparql" | "alphabet-xml" | "alphabet-sparql" | "list-values-xml" | "list-values-sparql" | "response" | "perspectives-sparql" | "providers-sparql" | "analysis-sparql" | "analysis-context-sparql");
   }
 
   /**
@@ -2454,15 +2494,7 @@ useEffect(() => {
       }
     }
     if (restored) {
-      // Ribbon identity is the SHACL provider resource URI, never its label.
-      const restoredViewSelection: Partial<typeof viewSelection> = {};
-      if (restored.viewPanel === "trail" || restored.viewPanel === "perspectives" || restored.viewPanel === "providers") restoredViewSelection.viewPanel = restored.viewPanel;
-      if (restored.selectedViewUri === "" || (typeof restored.selectedViewUri === "string" && restored.selectedViewUri.length <= 2048 && /^(?:https?:|gttp:|gttps:|urn:)/.test(restored.selectedViewUri))) restoredViewSelection.selectedViewUri = restored.selectedViewUri;
-      if (restored.viewProvider === null || restored.viewProvider === "policies" || restored.viewProvider === "formats" || restored.viewProvider === "transcoders" || restored.viewProvider === "facet-widgets" || restored.viewProvider === "curators" || restored.viewProvider === "fsm-providers" || restored.viewProvider === "kinds" || restored.viewProvider === "perspectives" || restored.viewProvider === "analysis-providers") restoredViewSelection.viewProvider = restored.viewProvider;
-      if (restored.selectedAnalysisUri === "" || (typeof restored.selectedAnalysisUri === "string" && restored.selectedAnalysisUri.length <= 2048 && /^(?:https?:|gttp:|gttps:|urn:)/.test(restored.selectedAnalysisUri))) restoredViewSelection.selectedAnalysisUri = restored.selectedAnalysisUri;
-      if (typeof restored.analyzeHistogram === "boolean") restoredViewSelection.histogram = restored.analyzeHistogram;
-      if (restored.workspaceTab === "browse" || restored.workspaceTab === "view" || restored.workspaceTab === "analyze") restoredViewSelection.tab = restored.workspaceTab;
-      navigateQueryView(restoredViewSelection);
+      restoreSavedRibbon(restored);
       // Endpoint selection is authoritative in the restored query addr.
       if (typeof restored.selectedFacet === "string" && restored.selectedFacet.length < 100) setSelectedFacet(restored.selectedFacet);
       if (typeof restored.propertiesPage === "number" && Number.isFinite(restored.propertiesPage)) setPropertiesPage(Math.max(0, Math.floor(restored.propertiesPage)));
@@ -2470,11 +2502,6 @@ useEffect(() => {
       if (typeof restored.graphsPage === "number" && Number.isFinite(restored.graphsPage)) setGraphsPage(Math.max(0, Math.floor(restored.graphsPage)));
       if (typeof restored.rolesPage === "number" && Number.isFinite(restored.rolesPage)) setRolesPage(Math.max(0, Math.floor(restored.rolesPage)));
       if (typeof restored.findEndpointsEnabled === "boolean") setFindEndpointsEnabled(restored.findEndpointsEnabled);
-      // "query-tree" was a full-pane tab in older share links; it is now the
-      // lower pane, so it maps to Results plus an open Query Tree pane.
-      if (["results", "groups", "query-tree", "view-query", "chat"].includes(restored.centralTab ?? "")) {
-        setCentralTab(restored.centralTab === "query-tree" || restored.centralTab === "chat" ? "results" : restored.centralTab!);
-      }
       const toolbarToggles = readToolbarToggleState(restored);
       setQueryTreeOpen(toolbarToggles.queryTreeOpen);
       setShowResultBadges(
@@ -2486,7 +2513,6 @@ useEffect(() => {
         setBreadcrumbBadgeMode(restored.breadcrumbBadgeMode);
         maestroStorageSet("maestro-breadcrumb-badge-mode", restored.breadcrumbBadgeMode);
       }
-      if (["xml", "sparql", "alphabet-xml", "alphabet-sparql", "list-values-xml", "list-values-sparql", "response", "perspectives-sparql", "providers-sparql", "analysis-sparql", "analysis-context-sparql"].includes(restored.querySourceFormat ?? "")) setQuerySourceFormat(restored.querySourceFormat as "xml" | "sparql" | "alphabet-xml" | "alphabet-sparql" | "list-values-xml" | "list-values-sparql" | "response" | "perspectives-sparql" | "providers-sparql" | "analysis-sparql" | "analysis-context-sparql");
       if (["facets", "personal", "community"].includes(restored.defaultLeftTab ?? "")) setDefaultLeftTab(restored.defaultLeftTab!);
       if (restored.focusListOrder === "Properties" || restored.focusListOrder === "Roles") setFocusListOrder(restored.focusListOrder);
       if (typeof restored.focusWidgetsSuppressed === "boolean") setFocusWidgetsSuppressed(restored.focusWidgetsSuppressed);
@@ -2625,6 +2651,7 @@ useEffect(() => {
     } catch (error) {
       // The only exceptional branch is a malformed supplied q or a failed
       // canonical store commit. It is terminal, never an endless skeleton.
+      restoredViewWaitController.send({ type: "RESET" });
       const message = error instanceof Error ? error.message : "The FCT query could not be restored.";
       browserLog.warn("url.restore.failed", error);
       setUrlRestoreError(message);
@@ -2691,9 +2718,10 @@ useEffect(() => {
 
   useLayoutEffect(() => {
     if (!urlStateInitialized) return;
+    if (restoredViewWait.context.target) return;
     const url = new URL(buildCurrentShareUrl());
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
-  }, [urlStateInitialized, queryXml, queryRevision, historyBookmarkId, selectedEndpointId, selectedFacet, propertiesPage, classesPage, graphsPage, rolesPage, findEndpointsEnabled, centralTab, workspaceTab, queryTreeOpen, showResultBadges, querySourceFormat, defaultLeftTab, focusListOrder, focusWidgetsSuppressed, resultsUiPage, groupUiPage, groupBatchSize, groupBatchOffset, resultsPageSize, selectedUri, graphText, graphAutoFill, rdfSourceUrl, rdfTargetGraph, savedSearchDraft, savedUriDraft, selectedNamePropertyUris, breadcrumbBadgeMode, selectedSignalMode, searchDraft, viewPanel, selectedViewUri, viewProvider, selectedAnalysisUri, analyzeHistogram]);
+  }, [urlStateInitialized, queryXml, queryRevision, historyBookmarkId, selectedEndpointId, selectedFacet, propertiesPage, classesPage, graphsPage, rolesPage, findEndpointsEnabled, centralTab, workspaceTab, queryTreeOpen, showResultBadges, querySourceFormat, defaultLeftTab, focusListOrder, focusWidgetsSuppressed, resultsUiPage, groupUiPage, groupBatchSize, groupBatchOffset, resultsPageSize, selectedUri, graphText, graphAutoFill, rdfSourceUrl, rdfTargetGraph, savedSearchDraft, savedUriDraft, selectedNamePropertyUris, breadcrumbBadgeMode, selectedSignalMode, searchDraft, viewPanel, selectedViewUri, viewProvider, selectedAnalysisUri, analyzeHistogram, restoredViewWait.context.target]);
 
   // Avoid writing the same restored History URL on every unrelated React
   // render, dependency refresh, or asynchronous provider validation. An
@@ -8138,7 +8166,10 @@ useEffect(() => {
     resetMaestroQueryExecutionClocks();
     resetMaestroIncompleteResults();
     clearWidgetsForViewChange();
-    if (!restoreQueryAndUiState(preparedXml, restored)) return false;
+    if (!restoreQueryAndUiState(preparedXml, restored)) {
+      restoredViewWaitController.send({ type: "RESET" });
+      return false;
+    }
     // Legacy bookmark URLs can contain only q (no tab/state). In that case
     // restoreQueryAndUiState() has no tab to apply: explicitly enter Browse
     // rather than inheriting the Bookmarks Perspective that opened the link.
@@ -8185,6 +8216,7 @@ useEffect(() => {
 
   /** Switching tabs does not dismiss Return. Only clicking Return does. */
   function navigateWorkspaceTab(tab: "browse" | "view" | "analyze") {
+    restoredViewWaitController.send({ type: "RESET" });
     // Leaving View cancels an in-flight Provider navigation before it can
     // replace a later Browse or Analyze query with a stale personal query.
     // This is the same XState request-ownership rule as History navigation.
@@ -10119,7 +10151,7 @@ useEffect(() => {
   const contextDiscoveryItems = contextDiscoveryCurrent ? analyzeContextDiscoverySnapshot.context.items : undefined;
   const analysisDefinitions = useMemo(() => [...BUILTIN_ANALYSES, ...mergeAnalysisDiscoveryItems(discoveryItems ?? [], contextDiscoveryItems ?? [])], [discoveryItems, contextDiscoveryItems]);
   // The foreground worker uses the ordinary live query and access capabilities.
-  // URL admission never queues a rejected destination here.
+  // Deferred startup does not grant provider execution; this gate still applies.
   const viewReadiness = restoredViewReadiness({
     tab: workspaceTab, hydrated: urlStateInitialized && !urlRestoreError,
     queryReady: canExecuteMaestroQuery, personalReady: personalStoreReady,
@@ -10133,6 +10165,56 @@ useEffect(() => {
     queryViewController.setReady(viewReadiness.ready);
   }, [queryViewController, viewReadiness.ready, foregroundOwner.key]);
   const viewExecutionReady = viewActorSnapshot.matches("foreground") && viewReadiness.ready;
+
+  // At expiry use the current, committed XState readiness. A custom Analysis
+  // can only discover its eligibility on-stage: enter Analyze once startup
+  // prerequisites pass, and leave viewReadiness's provider gate intact.
+  useEffect(() => {
+    const pending = restoredViewWaitController.getSnapshot();
+    const target = pending.context.target;
+    if (!target) return;
+    if (queryViewController.getSelection().tab !== "browse" || urlRestoreError) {
+      restoredViewWaitController.send({ type: "RESET" });
+      return;
+    }
+    // The existing Connect dialog owns the authentication interaction. Keep
+    // the intent and do not reopen a competing modal until it closes.
+    if (loginDialogOpen || !urlStateInitialized) return;
+    const access = accessController.getSnapshot();
+    const current = queryViewController.getSnapshot();
+    const analysisUri = typeof target.selectedAnalysisUri === "string" ? target.selectedAnalysisUri : "";
+    const execution = selectMaestroExecution(operations.controller.getSnapshot(), {
+      graphKey: operationGraphKey, queryKey: operationQueryKey, hydrated: urlStateInitialized,
+      sourceReady: endpointReadyForQuery,
+    });
+    const decision = decideRestoredViewStartup({
+      tab: target.workspaceTab ?? "browse", authRestored: authRestoreComplete,
+      accessRestoring: access.value === "restoring",
+      personalSessionPresent: access.value === "signedIn" && Boolean(access.context.sessionKey),
+      personalReady: selectMaestroCapabilities(access).canUsePersonalStore,
+      personalPolicyStage: access.context.policyStage,
+      personalInitializing: personalInitialization.getSnapshot().matches("running"),
+      queryReady: execution.canExecuteQuery && execution.queryPhase === "ready" && current.matches("foreground"),
+      queryFailed: execution.queryPhase === "failed" || execution.queryPhase === "restoreFailed" || execution.graphPhase === "unavailable",
+      cancelled: current.context.cancelled || operations.controller.getSnapshot().query.globallyCancelled,
+      selectedAnalysisUri: analysisUri, analysisBuiltIn: isPublicAnalysis(analysisUri),
+      analysisEligible: false,
+    });
+    if (!pending.matches("checking")) {
+      // Only send an observation on a meaningful change. Ordinary readiness
+      // during a countdown is still checked at expiry, not used to skip it.
+      if ((decision.status === "browse" && decision.mode !== pending.context.mode) ||
+          (decision.status === "admit" && pending.context.mode !== "wait"))
+        restoredViewWaitController.send({ type: "OBSERVED", target, decision });
+      return;
+    }
+    restoredViewWaitController.send({ type: "CHECKED", target, decision });
+    if (decision.status === "admit" && restoredViewWaitController.getSnapshot().matches("idle")) restoreSavedRibbon(target);
+  }, [restoredViewWait, restoredViewWaitController, workspaceTab, urlRestoreError,
+    urlStateInitialized, authRestoreComplete, accessController, queryViewController, operations.controller,
+    operationGraphKey, operationQueryKey, endpointReadyForQuery, accessSnapshot,
+    personalInitializationSnapshot, operations.snapshot, viewActorSnapshot, loginDialogOpen]);
+
 
   const classPhase = discoveryCurrent ? String(analyzeDiscoverySnapshot.value) : "waiting";
   const contextPhase = contextDiscoveryCurrent ? String(analyzeContextDiscoverySnapshot.value) : queryContext.loading || !currentHistoryQueryId ? "waiting" : queryContext.phase === "timedOut" ? "timedOut" : queryContext.phase === "failed" || queryContext.phase === "blocked" ? "failed" : "ready";
@@ -10962,6 +11044,11 @@ useEffect(() => {
     viewExecutionReady,
     sharedExecutionReady,
     restoredViewFallback,
+    restoredViewWaitMode: restoredViewWait.context.mode,
+    connectForRestoredView,
+    restoredViewWaiting,
+    restoredViewWaitRemaining: restoredViewWait.context.remaining,
+    waitForRestoredView,
     dismissRestoredViewFallback,
     validateSelectedRecord,
     viewDiscoveryError,

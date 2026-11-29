@@ -66,17 +66,17 @@ test("the XState view worker begins waiting and cannot invoke until SET_READY",(
   assert.match(source,/target: "\.waiting", reenter: true/);
   assert.match(source,/getSnapshot\(\)\.matches\("foreground"\)/);
 });
-test("URL admission occurs before restoring selection, not in a deferred effect",()=>{
+test("initial URL admission preserves the saved destination for a deferred readiness check",()=>{
   const owner=read("src/canvas/utils/workspace-controller.tsx");
   const shell=read("src/canvas/workspace.tsx");
   assert.doesNotMatch(owner,/arrivalViewCheckedRef|arrivalRequestedTabRef|arrivedViewUrlRef/);
   assert.match(owner,/const decision = decideRestoredViewEntry\(/);
   assert.match(owner,/const access = accessController\.getSnapshot\(\)/);
   assert.match(owner,/personalReady: selectMaestroCapabilities\(access\)\.canUsePersonalStore/);
-  assert.match(owner,/setRestoredViewFallback\(decision\.reason\)/);
+  assert.match(owner,/restoredViewWaitController\.send\(\{ type: "BEGIN", target: restored, reason: decision\.reason, mode: decision\.mode \}\)/);
   assert.match(owner,/return browseFallbackUiState\(restored\)/);
-  assert.match(shell,/<AlertDialog open=\{Boolean\(workspace\.restoredViewFallback\)\}/);
-  assert.match(shell,/<AlertDialogFooter>[\s\S]*?<AlertDialogAction onClick=\{workspace\.dismissRestoredViewFallback\}>Browse<\/AlertDialogAction>/);
+  assert.match(shell,/<AlertDialog open=\{Boolean\(workspace\.restoredViewFallback\) && !workspace\.loginDialogOpen\}/);
+  assert.match(shell,/<AlertDialogFooter[^>]*>\s*\{workspace\.restoredViewWaitMode === "connect" \? <AlertDialogAction[^>]*onClick=\{workspace\.connectForRestoredView\}>Connect<\/AlertDialogAction>\s*: workspace\.restoredViewWaitMode === "wait" && <AlertDialogAction[^>]*onClick=\{workspace\.waitForRestoredView\}[\s\S]*?<AlertDialogCancel[^>]*>Browse<\/AlertDialogCancel>/);
   assert.doesNotMatch(shell,/RestoredViewWaitPage|pausedSideShell|waitingForSelectedView|Copy original URL/);
   assert.match(shell,/<LeftCanvasPanel workspace=\{workspace\} \/>/);
   assert.match(shell,/<RightCanvasPanel workspace=\{workspace\} \/>/);

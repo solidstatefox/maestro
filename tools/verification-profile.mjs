@@ -48,6 +48,10 @@ export const ACTIVE_TARGETS = Object.freeze([
   'maestro-value-reference-and-lifecycle.test.cjs',
   'maestro-compiler-history-bookmark-todos.test.cjs',
   'maestro-spider-selection.test.cjs',
+  'maestro-restored-view-wait.test.ts',
+  'maestro-restored-view-readiness.test.cjs',
+  'maestro-xstate-wait-page.test.cjs',
+  'maestro-all-alert-dialog-footers.test.cjs',
 ]);
 export function selectVerificationTests(discovered, testDir, profile, additional = []) {
   profile = verificationProfile(profile);

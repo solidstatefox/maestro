@@ -129,11 +129,11 @@ import { LIST_VALUES_MAX_RESOURCES } from "@/lib/list-values-transport";
 import { listValuesProjectionSparql } from "@/lib/list-values-inspector";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { rememberNamespaceMetadata, rememberShortforms, setNamespacePrefixSource, setObservationQueryAddr, toLabel } from "@/lib/uri-labels";
+import { rememberNamespaceMetadata, rememberShortforms, setNamespacePrefixSource, setObservationQueryAddr, toLabel, knownUriLabel } from "@/lib/uri-labels";
 import { proxyDebugFingerprint, proxyDebugHeaders } from "@/lib/proxy-debug";
 import { registerMaestroQueryWorkspace } from "@/lib/client-query-cache";
 import { restoredViewReadiness } from "@/lib/app-lifecycle/restored-view-readiness";
-import { browseFallbackUiState, decideRestoredViewEntry, decideRestoredViewStartup } from "@/lib/app-lifecycle/restored-view-entry";
+import { browseFallbackUiState, decideRestoredViewEntry, decideRestoredViewStartup, restoredViewDestinationPath, savedRibbonLabel } from "@/lib/app-lifecycle/restored-view-entry";
 import { createRestoredViewWaitController } from "@/lib/app-lifecycle/restored-view-wait";
 import { createMaestroQueryViewCoordinator, DEFAULT_QUERY_VIEW_SELECTION, maestroQueryViewOwner } from "@/lib/app-lifecycle/query-view-ownership";
 import { buildFctCountSparql } from "@/lib/fct-count-sparql";
@@ -808,7 +808,9 @@ export function useWorkspaceController() {
   const viewPanel = viewSelection.viewPanel;
   const viewProvider = viewSelection.viewProvider;
   const selectedViewUri = viewSelection.selectedViewUri;
+  const selectedViewLabel = viewSelection.selectedViewLabel ?? "";
   const selectedAnalysisUri = viewSelection.selectedAnalysisUri;
+  const selectedAnalysisLabel = viewSelection.selectedAnalysisLabel ?? "";
   const analyzeHistogram = viewSelection.histogram;
   // Captured in each React render: late async work retains the originating
   // view/ribbon scope even after navigation. It can never assume the NEXT tab.
@@ -826,6 +828,17 @@ export function useWorkspaceController() {
     queryViewController.observeScope("personal", accessSessionKey, personalStoreReady);
   }, [queryViewController, accessSessionKey, personalStoreReady]);
   const navigateQueryView = (change: Partial<typeof viewSelection>) => {
+    const prior = queryViewController.getSelection();
+    // Capture the same metadata used by the ribbon at selection time. Never
+    // carry a previous provider's label across a change of URI.
+    if (change.selectedViewUri !== undefined) {
+      const uri = change.selectedViewUri;
+      change = { ...change, selectedViewLabel: savedRibbonLabel(change.selectedViewLabel ?? viewRibbonLabel(uri) ?? (uri === prior.selectedViewUri ? prior.selectedViewLabel : ""), uri) };
+    }
+    if (change.selectedAnalysisUri !== undefined) {
+      const uri = change.selectedAnalysisUri;
+      change = { ...change, selectedAnalysisLabel: savedRibbonLabel(change.selectedAnalysisLabel ?? analysisRibbonLabel(uri) ?? (uri === prior.selectedAnalysisUri ? prior.selectedAnalysisLabel : ""), uri) };
+    }
     queryViewController.select({ ...queryViewController.getSelection(), ...change });
   };
   const setWorkspaceTab: typeof setWorkspaceTabState = (value) => {
@@ -2426,6 +2439,10 @@ useEffect(() => {
     if (restored.selectedAnalysisUri === "" || (typeof restored.selectedAnalysisUri === "string" && restored.selectedAnalysisUri.length <= 2048 && /^(?:https?:|gttp:|gttps:|urn:)/.test(restored.selectedAnalysisUri))) restoredViewSelection.selectedAnalysisUri = restored.selectedAnalysisUri;
     if (typeof restored.analyzeHistogram === "boolean") restoredViewSelection.histogram = restored.analyzeHistogram;
     if (restored.workspaceTab === "browse" || restored.workspaceTab === "view" || restored.workspaceTab === "analyze") restoredViewSelection.tab = restored.workspaceTab;
+    if (restoredViewSelection.selectedViewUri !== undefined)
+      restoredViewSelection.selectedViewLabel = savedRibbonLabel(restored.selectedViewLabel, restoredViewSelection.selectedViewUri);
+    if (restoredViewSelection.selectedAnalysisUri !== undefined)
+      restoredViewSelection.selectedAnalysisLabel = savedRibbonLabel(restored.selectedAnalysisLabel, restoredViewSelection.selectedAnalysisUri);
     navigateQueryView(restoredViewSelection);
     // "query-tree" was a full-pane tab in older share links; it is now the
     // lower pane, so it maps to Results plus an open Query Tree pane.
@@ -2676,6 +2693,9 @@ useEffect(() => {
     params.set("tab", String(APPBAR_TAB_NUMBER[workspaceTab]));
     params.set("ribbonTab", String(VIEW_RIBBON_TAB_NUMBER[viewPanel]));
     params.set("ribbonButton", workspaceTab === "view" && viewPanel !== "providers" ? selectedViewUri : "");
+    const ribbonButtonLabel = savedRibbonLabel(selectedViewLabel, params.get("ribbonButton") ?? "");
+    if (ribbonButtonLabel) params.set("ribbonButtonLabel", ribbonButtonLabel);
+    else params.delete("ribbonButtonLabel");
     const state: ShareableUiState = {
       selectedFacet,
       propertiesPage,
@@ -2686,6 +2706,7 @@ useEffect(() => {
       centralTab,
       viewProvider,
       selectedAnalysisUri,
+      selectedAnalysisLabel: savedRibbonLabel(selectedAnalysisLabel, selectedAnalysisUri),
       analyzeHistogram,
       queryToggle: queryTreeOpen,
       showResultBadges,
@@ -2721,7 +2742,7 @@ useEffect(() => {
     if (restoredViewWait.context.target) return;
     const url = new URL(buildCurrentShareUrl());
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
-  }, [urlStateInitialized, queryXml, queryRevision, historyBookmarkId, selectedEndpointId, selectedFacet, propertiesPage, classesPage, graphsPage, rolesPage, findEndpointsEnabled, centralTab, workspaceTab, queryTreeOpen, showResultBadges, querySourceFormat, defaultLeftTab, focusListOrder, focusWidgetsSuppressed, resultsUiPage, groupUiPage, groupBatchSize, groupBatchOffset, resultsPageSize, selectedUri, graphText, graphAutoFill, rdfSourceUrl, rdfTargetGraph, savedSearchDraft, savedUriDraft, selectedNamePropertyUris, breadcrumbBadgeMode, selectedSignalMode, searchDraft, viewPanel, selectedViewUri, viewProvider, selectedAnalysisUri, analyzeHistogram, restoredViewWait.context.target]);
+  }, [urlStateInitialized, queryXml, queryRevision, historyBookmarkId, selectedEndpointId, selectedFacet, propertiesPage, classesPage, graphsPage, rolesPage, findEndpointsEnabled, centralTab, workspaceTab, queryTreeOpen, showResultBadges, querySourceFormat, defaultLeftTab, focusListOrder, focusWidgetsSuppressed, resultsUiPage, groupUiPage, groupBatchSize, groupBatchOffset, resultsPageSize, selectedUri, graphText, graphAutoFill, rdfSourceUrl, rdfTargetGraph, savedSearchDraft, savedUriDraft, selectedNamePropertyUris, breadcrumbBadgeMode, selectedSignalMode, searchDraft, viewPanel, selectedViewUri, selectedViewLabel, viewProvider, selectedAnalysisUri, selectedAnalysisLabel, analyzeHistogram, restoredViewWait.context.target]);
 
   // Avoid writing the same restored History URL on every unrelated React
   // render, dependency refresh, or asynchronous provider validation. An
@@ -2907,7 +2928,7 @@ useEffect(() => {
     historyWriteQueueRef.current = historyWriteQueueRef.current.then(synchronizeWhenCollapsed, synchronizeWhenCollapsed);
     // Do not cancel queued writes in effect cleanup; pending History is flushed
     // when the root breadcrumb search field closes.
-  }, [urlStateInitialized, personalStoreReady, queryXml, queryRevision, historyBookmarkId, selectedEndpointId, selectedFacet, propertiesPage, classesPage, graphsPage, rolesPage, findEndpointsEnabled, centralTab, workspaceTab, queryTreeOpen, showResultBadges, querySourceFormat, defaultLeftTab, focusListOrder, focusWidgetsSuppressed, resultsUiPage, groupUiPage, groupBatchSize, groupBatchOffset, resultsPageSize, selectedUri, graphText, graphAutoFill, rdfSourceUrl, rdfTargetGraph, savedSearchDraft, savedUriDraft, selectedNamePropertyUris, rootSearchExpanded, authSession, accessSessionKey, selectedSignalMode, viewPanel, selectedViewUri, viewProvider, selectedAnalysisUri, analyzeHistogram]);
+  }, [urlStateInitialized, personalStoreReady, queryXml, queryRevision, historyBookmarkId, selectedEndpointId, selectedFacet, propertiesPage, classesPage, graphsPage, rolesPage, findEndpointsEnabled, centralTab, workspaceTab, queryTreeOpen, showResultBadges, querySourceFormat, defaultLeftTab, focusListOrder, focusWidgetsSuppressed, resultsUiPage, groupUiPage, groupBatchSize, groupBatchOffset, resultsPageSize, selectedUri, graphText, graphAutoFill, rdfSourceUrl, rdfTargetGraph, savedSearchDraft, savedUriDraft, selectedNamePropertyUris, rootSearchExpanded, authSession, accessSessionKey, selectedSignalMode, viewPanel, selectedViewUri, selectedViewLabel, viewProvider, selectedAnalysisUri, selectedAnalysisLabel, analyzeHistogram]);
 
   // The graph text box may contain an unapplied draft distinct from the query's graph binding.
   // Restore that draft after the query-graph synchronization effect has run once.
@@ -10150,6 +10171,35 @@ useEffect(() => {
   const discoveryItems = discoveryCurrent ? analyzeDiscoverySnapshot.context.items : undefined;
   const contextDiscoveryItems = contextDiscoveryCurrent ? analyzeContextDiscoverySnapshot.context.items : undefined;
   const analysisDefinitions = useMemo(() => [...BUILTIN_ANALYSES, ...mergeAnalysisDiscoveryItems(discoveryItems ?? [], contextDiscoveryItems ?? [])], [discoveryItems, contextDiscoveryItems]);
+  // These are the same definitions rendered by ViewRibbon and AnalyzeRibbon.
+  // Built-ins have explicit button captions. Labels never grant eligibility.
+  function viewRibbonLabel(uri: string): string | undefined {
+    const personal = personalPerspectiveFromUri(uri);
+    if (personal) return personal === "bookmarks" ? "Bookmarks" : "History";
+    return discoveredViews.find(item => item.uri === uri)?.label;
+  }
+  function analysisRibbonLabel(uri: string): string | undefined {
+    if (uri === OVERVIEW_PERSPECTIVE_URI) return "Overview";
+    if (uri === NODE_ANALYTICS_ANALYSIS_URI) return "Node Analytics";
+    return analysisDefinitions.find(item => item.uri === uri)?.label;
+  }
+  const liveViewLabel = savedRibbonLabel(viewRibbonLabel(selectedViewUri), selectedViewUri);
+  const liveAnalysisLabel = savedRibbonLabel(analysisRibbonLabel(selectedAnalysisUri), selectedAnalysisUri);
+  // An initially undiscovered destination may obtain its real button caption
+  // later. Refresh presentation metadata only, with exact selection guards.
+  // The same-owner NAVIGATE path does not restart or authorize any request.
+  useLayoutEffect(() => {
+    const selection = queryViewController.getSelection();
+    if (selection.tab !== workspaceTab) return;
+    if (workspaceTab === "view" && viewPanel !== "providers" && selection.viewPanel === viewPanel &&
+        selection.selectedViewUri === selectedViewUri && liveViewLabel && liveViewLabel !== selection.selectedViewLabel) {
+      navigateQueryView({ selectedViewLabel: liveViewLabel });
+    } else if (workspaceTab === "analyze" && selection.selectedAnalysisUri === selectedAnalysisUri &&
+        liveAnalysisLabel && liveAnalysisLabel !== selection.selectedAnalysisLabel) {
+      navigateQueryView({ selectedAnalysisLabel: liveAnalysisLabel });
+    }
+  }, [queryViewController, workspaceTab, viewPanel, selectedViewUri, liveViewLabel, selectedViewLabel, selectedAnalysisUri, liveAnalysisLabel, selectedAnalysisLabel]);
+
   // The foreground worker uses the ordinary live query and access capabilities.
   // Deferred startup does not grant provider execution; this gate still applies.
   const viewReadiness = restoredViewReadiness({
@@ -10166,7 +10216,7 @@ useEffect(() => {
   }, [queryViewController, viewReadiness.ready, foregroundOwner.key]);
   const viewExecutionReady = viewActorSnapshot.matches("foreground") && viewReadiness.ready;
 
-  // At expiry use the current, committed XState readiness. A custom Analysis
+  // At each countdown tick use the current, committed XState readiness. A custom Analysis
   // can only discover its eligibility on-stage: enter Analyze once startup
   // prerequisites pass, and leave viewReadiness's provider gate intact.
   useEffect(() => {
@@ -10201,8 +10251,8 @@ useEffect(() => {
       analysisEligible: false,
     });
     if (!pending.matches("checking")) {
-      // Only send an observation on a meaningful change. Ordinary readiness
-      // during a countdown is still checked at expiry, not used to skip it.
+      // Terminal changes interrupt the countdown immediately. Ordinary readiness
+      // is sampled on every XState-owned tick, not by a second React timer.
       if ((decision.status === "browse" && decision.mode !== pending.context.mode) ||
           (decision.status === "admit" && pending.context.mode !== "wait"))
         restoredViewWaitController.send({ type: "OBSERVED", target, decision });
@@ -11044,6 +11094,10 @@ useEffect(() => {
     viewExecutionReady,
     sharedExecutionReady,
     restoredViewFallback,
+    restoredViewDestination: restoredViewDestinationPath(restoredViewWait.context.target, uri => {
+      // No lookup: built-in or already-present ribbon metadata only.
+      return viewRibbonLabel(uri) || analysisRibbonLabel(uri);
+    }),
     restoredViewWaitMode: restoredViewWait.context.mode,
     connectForRestoredView,
     restoredViewWaiting,

@@ -76,7 +76,7 @@ test("initial URL admission preserves the saved destination for a deferred readi
   assert.match(owner,/restoredViewWaitController\.send\(\{ type: "BEGIN", target: restored, reason: decision\.reason, mode: decision\.mode \}\)/);
   assert.match(owner,/return browseFallbackUiState\(restored\)/);
   assert.match(shell,/<AlertDialog open=\{Boolean\(workspace\.restoredViewFallback\) && !workspace\.loginDialogOpen\}/);
-  assert.match(shell,/<AlertDialogFooter[^>]*>\s*\{workspace\.restoredViewWaitMode === "connect" \? <AlertDialogAction[^>]*onClick=\{workspace\.connectForRestoredView\}>Connect<\/AlertDialogAction>\s*: workspace\.restoredViewWaitMode === "wait" && <AlertDialogAction[^>]*onClick=\{workspace\.waitForRestoredView\}[\s\S]*?<AlertDialogCancel[^>]*>Browse<\/AlertDialogCancel>/);
+ assert.match(shell, /<AlertDialogFooter[^>]*>\s*<AlertDialogCancel disabled=\{workspace\.restoredViewWaiting\}>Browse<\/AlertDialogCancel>\s*\{workspace\.restoredViewWaitMode === "connect" \? <AlertDialogAction onClick=\{workspace\.connectForRestoredView\}>Connect<\/AlertDialogAction>\s*: workspace\.restoredViewWaitMode === "wait" && <AlertDialogAction className="[^"]*" disabled=\{workspace\.restoredViewWaiting\} onClick=\{workspace\.waitForRestoredView\}>[\s\S]*?<\/AlertDialogAction>\}/);
   assert.doesNotMatch(shell,/RestoredViewWaitPage|pausedSideShell|waitingForSelectedView|Copy original URL/);
   assert.match(shell,/<LeftCanvasPanel workspace=\{workspace\} \/>/);
   assert.match(shell,/<RightCanvasPanel workspace=\{workspace\} \/>/);

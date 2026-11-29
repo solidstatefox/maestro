@@ -59,6 +59,39 @@ export function decideRestoredViewEntry(input: RestoredViewEntryInput): Restored
  * inactive ribbon state. The wait actor separately retains the saved intent. */
 export function browseFallbackUiState(restored: ShareableUiState | null): ShareableUiState {
   return { ...restored, workspaceTab: "browse", viewPanel: "trail", viewProvider: null,
-    selectedViewUri: "", selectedAnalysisUri: "", analyzeHistogram: false,
+    selectedViewUri: "", selectedViewLabel: "", selectedAnalysisUri: "", selectedAnalysisLabel: "", analyzeHistogram: false,
     centralTab: "results", querySourceFormat: "xml" };
+}
+
+/** URL labels are untrusted presentation text, never provider identities. */
+export function savedRibbonLabel(value: unknown, uri: string | undefined): string {
+  if (!uri || typeof value !== "string") return "";
+  const label = value.trim();
+  return label.length <= 2048 && label !== uri ? label : "";
+}
+
+/** Presentation only: prefer the label captured with the saved URI. Never
+ * expose a raw provider IRI or launch discovery to obtain a dialog label. */
+export function restoredViewDestinationPath(target: ShareableUiState | null, labelForUri: (uri: string) => string | undefined): string {
+  if (!target) return "";
+  const providerLabels: Record<string, string> = {
+    policies: "Policies", formats: "Formats", "facet-widgets": "Facets", transcoders: "Transcoders",
+    curators: "Curators", kinds: "Kinds", perspectives: "Perspectives", "analysis-providers": "Analysis", "fsm-providers": "FSM Providers",
+  };
+  const label = (uri: string | undefined, saved: unknown, fallback: string) => typeof uri === "string" && uri
+    ? savedRibbonLabel(saved, uri) || savedRibbonLabel(labelForUri(uri), uri) || fallback : "";
+  if (target.workspaceTab === "view") {
+    if (target.viewPanel === "providers") {
+      const provider = typeof target.viewProvider === "string" && Object.hasOwn(providerLabels, target.viewProvider) ? providerLabels[target.viewProvider] : "";
+      return ["View", "Providers", provider].filter(Boolean).join(" > ");
+    }
+    const perspective = label(target.selectedViewUri, target.selectedViewLabel, "Perspective");
+    // Trail is the visible breadcrumb ribbon, but a selected Perspective is
+    // still the destination (and its button lives under Perspectives).
+    return ["View", perspective || target.viewPanel !== "trail" ? "Perspectives" : "Trail", perspective].filter(Boolean).join(" > ");
+  }
+  if (target.workspaceTab === "analyze") {
+    return ["Analyze", "Analytics", target.analyzeHistogram ? "Histogram" : label(target.selectedAnalysisUri, target.selectedAnalysisLabel, "Analysis")].filter(Boolean).join(" > ");
+  }
+  return "Browse";
 }

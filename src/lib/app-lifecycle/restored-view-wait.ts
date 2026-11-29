@@ -13,7 +13,7 @@ const empty = (): Context => ({ target: null, reason: "", remaining: 0, mode: "w
 
 /** The saved destination is an in-memory intent, not a second live query.
  * Only the countdown owns a timer; readiness is supplied by the existing
- * workspace actors at expiry. No request, reload or navigation lives here. */
+ * workspace actors on every tick. No request, reload or navigation lives here. */
 export const restoredViewWaitMachine = setup({
   types: { context: {} as Context, events: {} as Event },
 }).createMachine({
@@ -38,14 +38,15 @@ export const restoredViewWaitMachine = setup({
   states: {
     idle: {},
     counting: {
-      after: { [RESTORED_VIEW_WAIT_TICK_MS]: [
-        { guard: ({ context }) => context.remaining <= 1, target: "checking", actions: assign({ remaining: 0 }) },
-        { target: "counting", reenter: true, actions: assign(({ context }) => ({ remaining: context.remaining - 1 })) },
-      ] },
+      after: { [RESTORED_VIEW_WAIT_TICK_MS]: {
+        target: "checking", actions: assign(({ context }) => ({ remaining: Math.max(0, context.remaining - 1) })),
+      } },
     },
     checking: { on: { CHECKED: [
       { guard: ({ context, event }) => context.target === event.target && event.decision.status === "admit",
         target: "idle", actions: assign(empty) },
+      { guard: ({ context, event }) => context.target === event.target && context.mode === "wait" && context.remaining > 0 && event.decision.status === "browse" && event.decision.mode === "wait",
+        target: "counting", actions: assign(({ event }) => ({ reason: event.decision.reason })) },
       { guard: ({ context, event }) => context.target === event.target,
         target: "offer", actions: assign(({ event }) => event.decision.status === "browse" ? { reason: event.decision.reason, mode: event.decision.mode, remaining: 0 } : {}) },
     ] } },

@@ -74,3 +74,18 @@ test("initial provider selection can settle on Trail without switching ribbons",
     c.send({type:"AUTO_APPLIED",uri:"urn:resemblance"});assert.ok(c.getSnapshot().matches("selected"));
   } finally {c.stop();}
 });
+
+
+test("ribbon caption changes are presentation-only and never revoke the URI owner", async () => {
+ const c = createMaestroQueryViewCoordinator(); c.start();
+ try {
+   c.select({...c.getSelection(),tab:"view",viewPanel:"perspectives",selectedViewUri:"urn:view",selectedViewLabel:"Old caption"});
+   c.setReady(true); const generation=c.getGeneration();
+   let finish:()=>void=()=>{}; let signal:AbortSignal|undefined;
+   const held=c.execute({tab:"view",ribbon:"perspectives:urn:view"},s=>{signal=s;return new Promise<void>(resolve=>{finish=resolve;});});
+   await Promise.resolve(); assert.ok(signal);
+   assert.equal(c.select({...c.getSelection(),selectedViewLabel:"New caption"}),false);
+   assert.equal(c.getSelection().selectedViewLabel,"New caption");assert.equal(c.getGeneration(),generation);assert.ok(c.isReady());assert.equal(signal?.aborted,false);
+   finish();await held;
+ } finally { c.stop(); }
+});

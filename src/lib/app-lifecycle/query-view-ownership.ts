@@ -9,7 +9,9 @@ export type MaestroQueryViewSelection = {
   viewPanel: "trail" | "perspectives" | "providers";
   viewProvider: ProviderKind | null;
   selectedViewUri: string;
+  selectedViewLabel?: string;
   selectedAnalysisUri: string;
+  selectedAnalysisLabel?: string;
   histogram: boolean;
 };
 export type MaestroQueryViewOwner = Readonly<{ key: string; tab: MaestroQueryTab; ribbon: string }>;
@@ -24,7 +26,7 @@ export const lifecycleScope = (scope: MaestroQueryScope): MaestroLifecycleScope 
 
 export const DEFAULT_QUERY_VIEW_SELECTION: MaestroQueryViewSelection = {
   tab: "browse", viewPanel: "perspectives", viewProvider: null,
-  selectedViewUri: "", selectedAnalysisUri: "", histogram: false,
+  selectedViewUri: "", selectedViewLabel: "", selectedAnalysisUri: "", selectedAnalysisLabel: "", histogram: false,
 };
 export function maestroQueryViewOwner(selection: MaestroQueryViewSelection): MaestroQueryViewOwner {
   const { tab } = selection;
@@ -224,7 +226,7 @@ export function createMaestroQueryViewCoordinator() {
       ensureStarted();
       const previous = actor.getSnapshot().context.selection;
       const old = actor.getSnapshot().context.owner.key;
-      if (Object.keys(previous).every(key => previous[key as keyof MaestroQueryViewSelection] === selection[key as keyof MaestroQueryViewSelection])) return false;
+      if (Object.keys({ ...previous, ...selection }).every(key => previous[key as keyof MaestroQueryViewSelection] === selection[key as keyof MaestroQueryViewSelection])) return false;
       actor.send({ type: "NAVIGATE", selection });
       return actor.getSnapshot().context.owner.key !== old;
     },

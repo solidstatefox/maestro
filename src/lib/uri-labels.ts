@@ -206,6 +206,11 @@ function classLocalLabel(label: string, entityType?: EntityType): string {
   return label.replace(/^#+(?=[^#\s])/u, "");
 }
 
+/** A real label already observed from RDF, without creating a shortform or issuing a request. */
+export function knownUriLabel(uri: string): string | undefined {
+  return uriToLabel.get(uri.trim());
+}
+
 export function toLabel(value: string, entityType?: EntityType): string {
   const uri = value.trim();
   if (!uri) return formatEntityLabel(value, entityType);

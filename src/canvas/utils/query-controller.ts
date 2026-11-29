@@ -1,5 +1,6 @@
 "use client";
 
+import { savedRibbonLabel } from "@/lib/app-lifecycle/restored-view-entry";
 import type { ProviderKind } from "@/lib/provider-catalog-xslt";
 import { FCT_VIEW_TYPES } from "@/lib/fct-view-types";
 import { ensureFctQueryIds } from "@/lib/fct-node-identity";
@@ -57,8 +58,10 @@ export type ShareableUiState = {
   workspaceTab?: "browse" | "view" | "analyze";
   viewPanel?: "trail" | "perspectives" | "providers";
   selectedViewUri?: string;
+  selectedViewLabel?: string;
   viewProvider?: ProviderKind | null;
   selectedAnalysisUri?: string;
+  selectedAnalysisLabel?: string;
   analyzeHistogram?: boolean;
   /** Explicit state for the Results/Query toolbar toggle. */
   queryToggle?: boolean;
@@ -123,7 +126,7 @@ export function validRibbonProviderUri(value: string | null): string | null {
 
 /** Copy authoritative ribbon parameters from a stored bookmark/history URL. */
 export function copyRibbonUrlParams(source: URLSearchParams, target: URLSearchParams): void {
-  for (const key of ["tab", "ribbonTab", "ribbonButton"]) {
+  for (const key of ["tab", "ribbonTab", "ribbonButton", "ribbonButtonLabel"]) {
     if (source.has(key)) target.set(key, source.get(key) ?? "");
     else target.delete(key);
   }
@@ -161,7 +164,14 @@ export function readShareableUiState(search?: string): ShareableUiState | null {
     result = { ...(result ?? {}) };
     if (appbar) result.workspaceTab = appbar;
     if (ribbon) result.viewPanel = ribbon;
-    if (params.has("ribbonButton")) result.selectedViewUri = button ?? "";
+    if (params.has("ribbonButton")) {
+      result.selectedViewUri = button ?? "";
+      result.selectedViewLabel = savedRibbonLabel(params.get("ribbonButtonLabel"), button ?? "");
+    }
+  }
+  if (result) {
+    result.selectedViewLabel = savedRibbonLabel(result.selectedViewLabel, validRibbonProviderUri(typeof result.selectedViewUri === "string" ? result.selectedViewUri : null) ?? "");
+    result.selectedAnalysisLabel = savedRibbonLabel(result.selectedAnalysisLabel, validRibbonProviderUri(typeof result.selectedAnalysisUri === "string" ? result.selectedAnalysisUri : null) ?? "");
   }
   return result;
 }

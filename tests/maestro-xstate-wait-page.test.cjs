@@ -63,12 +63,12 @@ test("initial admission precedes URL navigation; countdown retains one live pane
  assert.match(controller,/restoredViewWaitController\.send\(\{ type: "BEGIN", target: restored, reason: decision\.reason, mode: decision\.mode \}\)/);
  assert.match(controller,/return browseFallbackUiState\(restored\)/);
  assert.match(controller,/arrivalSearchRef\.current = null/);
- assert.match(shell,/<AlertDialogFooter[^>]*>\s*\{workspace\.restoredViewWaitMode === "connect" \? <AlertDialogAction[^>]*onClick=\{workspace\.connectForRestoredView\}>Connect<\/AlertDialogAction>\s*: workspace\.restoredViewWaitMode === "wait" && <AlertDialogAction[^>]*onClick=\{workspace\.waitForRestoredView\}[\s\S]*?<AlertDialogCancel[^>]*>Browse<\/AlertDialogCancel>/);
+ assert.match(shell, /<AlertDialogFooter[^>]*>\s*<AlertDialogCancel disabled=\{workspace\.restoredViewWaiting\}>Browse<\/AlertDialogCancel>\s*\{workspace\.restoredViewWaitMode === "connect" \? <AlertDialogAction onClick=\{workspace\.connectForRestoredView\}>Connect<\/AlertDialogAction>\s*: workspace\.restoredViewWaitMode === "wait" && <AlertDialogAction className="[^"]*" disabled=\{workspace\.restoredViewWaiting\} onClick=\{workspace\.waitForRestoredView\}>[\s\S]*?<\/AlertDialogAction>\}/);
  assert.doesNotMatch(shell,/originalUrl|Copy original URL/);
 });
 test("startup recheck selects only the retained ribbon; Browse teardown discards the intent",()=>{
  const controller=read("src/canvas/utils/workspace-controller.tsx"),shell=read("src/canvas/workspace.tsx"),machine=read("src/lib/app-lifecycle/restored-view-wait.ts");
- const expiry=controller.slice(controller.indexOf("  // At expiry use the current"),controller.indexOf("  const classPhase ="));
+ const expiry=controller.slice(controller.indexOf("  // At each countdown tick use the current"),controller.indexOf("  const classPhase ="));
  assert.match(expiry,/pending.matches\("checking"\)/);
  assert.match(expiry,/selectMaestroExecution\(operations.controller.getSnapshot\(\)/);
  assert.match(expiry,/const access = accessController.getSnapshot\(\)/);
@@ -100,7 +100,7 @@ test("signed-out Browse does not repeatedly dispatch navigation",()=>{
  assert.doesNotMatch(effect,/setWorkspaceTab|setViewProvider/);
 });
 test("changed files parse as TypeScript / TSX",()=>{
- for(const f of ["src/lib/app-lifecycle/restored-view-entry.ts","src/lib/app-lifecycle/restored-view-wait.ts","tests/maestro-restored-view-wait.test.ts","src/canvas/utils/workspace-controller.tsx","src/canvas/workspace.tsx"]){
+ for(const f of ["src/lib/app-lifecycle/restored-view-entry.ts","src/lib/app-lifecycle/restored-view-wait.ts","tests/maestro-restored-view-wait.test.ts","src/canvas/utils/workspace-controller.tsx","src/canvas/workspace.tsx","src/canvas/utils/query-controller.ts","src/lib/app-lifecycle/query-view-ownership.ts"]){
    const sf=ts.createSourceFile(f,read(f),ts.ScriptTarget.ES2022,true,f.endsWith(".tsx")?ts.ScriptKind.TSX:ts.ScriptKind.TS);
    assert.deepEqual(sf.parseDiagnostics.map(e=>ts.flattenDiagnosticMessageText(e.messageText,"\n")),[]);
  }
@@ -124,4 +124,81 @@ test("Connect uses existing login dialog, retains intent and rechecks on actual 
  assert.match(owner,/personalInitializationSnapshot, operations.snapshot, viewActorSnapshot, loginDialogOpen\]/);
  assert.match(owner,/restoredViewWaitController.send\(\{ type: "OBSERVED", target, decision \}\)/);
  assert.match(shell,/open=\{Boolean\(workspace.restoredViewFallback\) && !workspace.loginDialogOpen\}/);
+});
+
+
+test("every second requests fresh actor evidence; unsuccessful intermediate polls preserve the countdown",()=>{
+ const machine=read("src/lib/app-lifecycle/restored-view-wait.ts");
+ assert.match(machine,/after: \{ \[RESTORED_VIEW_WAIT_TICK_MS\]: \{\s*target: "checking", actions: assign\(\(\{ context \}\) => \(\{ remaining: Math.max\(0, context.remaining - 1\) \}\)\)/);
+ assert.match(machine,/context.remaining > 0 && event.decision.status === "browse" && event.decision.mode === "wait",\s*target: "counting"/);
+ assert.match(machine,/context.target === event.target && event.decision.status === "admit",\s*target: "idle"/);
+ assert.doesNotMatch(machine,/setInterval|setTimeout/);
+});
+test("saved destination paths use ribbon labels and retained intent, never the temporary Browse selection",()=>{
+ const path=sandbox.exports.restoredViewDestinationPath;
+ const labels={"urn:bookmarks":"Bookmarks","urn:history":"History","urn:table":"Table","urn:external":"My custom view"};
+ const label=uri=>labels[uri];
+ for(const [target,expected] of [
+   [null,""], [{workspaceTab:"browse"},"Browse"],
+   [{workspaceTab:"view",viewPanel:"perspectives",selectedViewUri:"urn:bookmarks"},"View > Perspectives > Bookmarks"],
+   [{workspaceTab:"view",viewPanel:"trail",selectedViewUri:"urn:history"},"View > Perspectives > History"],
+   [{workspaceTab:"view",viewPanel:"trail"},"View > Trail"],
+   [{workspaceTab:"view",viewPanel:"providers",viewProvider:"facet-widgets",selectedViewUri:"urn:bookmarks"},"View > Providers > Facets"],
+   [{workspaceTab:"view",viewPanel:"providers",viewProvider:"analysis-providers"},"View > Providers > Analysis"],
+   [{workspaceTab:"analyze",selectedAnalysisUri:"urn:table"},"Analyze > Analytics > Table"],
+   [{workspaceTab:"analyze",selectedAnalysisUri:"urn:table",analyzeHistogram:true},"Analyze > Analytics > Histogram"],
+   [{workspaceTab:"view",selectedViewUri:"urn:external"},"View > Perspectives > My custom view"],
+   [{workspaceTab:"view",selectedViewUri:"urn:unknown"},"View > Perspectives > Perspective"],
+   [{workspaceTab:"view",selectedViewUri:"urn:unknown",selectedViewLabel:"Saved RDF label"},"View > Perspectives > Saved RDF label"],
+   [{workspaceTab:"view",selectedViewUri:"urn:external",selectedViewLabel:"Original ribbon caption"},"View > Perspectives > Original ribbon caption"],
+   [{workspaceTab:"analyze",selectedAnalysisUri:"urn:unknown",selectedAnalysisLabel:"Spider & Similarity"},"Analyze > Analytics > Spider & Similarity"],
+   [{workspaceTab:"analyze",selectedAnalysisUri:"urn:unknown",selectedAnalysisLabel:"urn:unknown"},"Analyze > Analytics > Analysis"],
+   [{workspaceTab:"view",selectedViewUri:"",selectedViewLabel:"stale label"},"View > Perspectives"],
+ ]) assert.equal(path(target,label),expected);
+ const owner=read("src/canvas/utils/workspace-controller.tsx"),shell=read("src/canvas/workspace.tsx");
+ assert.match(owner,/restoredViewDestination: restoredViewDestinationPath\(restoredViewWait.context.target,/);
+ assert.match(owner,/personalPerspectiveFromUri\(uri\);\s*if \(personal\) return personal === "bookmarks" \? "Bookmarks" : "History"/);
+ assert.match(owner,/return viewRibbonLabel\(uri\) \|\| analysisRibbonLabel\(uri\)/);
+ assert.match(shell,/Maestro checks readiness every second/);
+ assert.match(shell,/Saved destination: <strong[^>]*>\{workspace.restoredViewDestination\}<\/strong>/);
+ assert.match(shell,/If you choose Browse, you can navigate there manually/);
+});
+
+
+test("URL ribbon captions round trip with their URI, including encoding, History copy and clearing",()=>{
+ const compiled=ts.transpileModule(read("src/canvas/utils/query-controller.ts"),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
+ const query={exports:{},URLSearchParams,require:id=>id==="@/lib/app-lifecycle/restored-view-entry"?sandbox.exports:{}};
+ vm.runInNewContext(compiled,query);
+ const {readShareableUiState,copyRibbonUrlParams}=query.exports;
+ const params=new URLSearchParams({tab:"1",ribbonTab:"1",ribbonButton:"urn:provider:123",ribbonButtonLabel:"Café & Results + 子"});
+ const saved=readShareableUiState(params.toString());
+ assert.equal(saved.selectedViewUri,"urn:provider:123");assert.equal(saved.selectedViewLabel,"Café & Results + 子");
+ assert.equal(sandbox.exports.restoredViewDestinationPath(saved,()=>{throw Error("saved label must not require discovery");}),"View > Perspectives > Café & Results + 子");
+ const copied=new URLSearchParams({ribbonButton:"urn:old",ribbonButtonLabel:"Old"});copyRibbonUrlParams(params,copied);
+ assert.equal(copied.get("ribbonButtonLabel"),"Café & Results + 子");assert.equal(copied.get("ribbonButton"),"urn:provider:123");
+ copyRibbonUrlParams(new URLSearchParams({tab:"0",ribbonButton:""}),copied);assert.equal(copied.has("ribbonButtonLabel"),false);
+ params.set("ribbonButton","");assert.equal(readShareableUiState(params.toString()).selectedViewLabel,"");
+ params.set("ribbonButton","invalid URI");assert.equal(readShareableUiState(params.toString()).selectedViewLabel,"");
+ params.set("ribbonButton","urn:provider:123");params.delete("ribbonButtonLabel");params.set("state",JSON.stringify({selectedViewUri:"urn:other",selectedViewLabel:"Wrong label"}));assert.equal(readShareableUiState(params.toString()).selectedViewLabel,"");
+ const analysis=new URLSearchParams({tab:"2",ribbonButton:"",state:JSON.stringify({selectedAnalysisUri:"urn:analysis",selectedAnalysisLabel:"Custom Analysis"})});
+ assert.equal(readShareableUiState(analysis.toString()).selectedAnalysisLabel,"Custom Analysis");
+ assert.equal(sandbox.exports.restoredViewDestinationPath(readShareableUiState(analysis.toString()),()=>undefined),"Analyze > Analytics > Custom Analysis");
+});
+test("canonical URL writer and same-owner metadata update retain labels without discovery or authorization",()=>{
+ const owner=read("src/canvas/utils/workspace-controller.tsx"),authority=read("src/lib/app-lifecycle/query-view-ownership.ts");
+ assert.match(owner,/params.set\("ribbonButtonLabel", ribbonButtonLabel\)/);
+ assert.match(owner,/else params.delete\("ribbonButtonLabel"\)/);
+ assert.match(owner,/selectedAnalysisLabel: savedRibbonLabel\(selectedAnalysisLabel, selectedAnalysisUri\)/);
+ assert.match(owner,/restoredViewSelection.selectedViewLabel = savedRibbonLabel\(restored.selectedViewLabel, restoredViewSelection.selectedViewUri\)/);
+ assert.match(owner,/restoredViewSelection.selectedAnalysisLabel = savedRibbonLabel\(restored.selectedAnalysisLabel, restoredViewSelection.selectedAnalysisUri\)/);
+ assert.match(owner,/selectedViewUri, selectedViewLabel, viewProvider, selectedAnalysisUri, selectedAnalysisLabel, analyzeHistogram/);
+ assert.match(owner,/return discoveredViews.find\(item => item.uri === uri\)\?\.label/);
+ assert.match(owner,/return analysisDefinitions.find\(item => item.uri === uri\)\?\.label/);
+ assert.match(owner,/uri === prior.selectedViewUri \? prior.selectedViewLabel : ""/);
+ assert.match(owner,/uri === prior.selectedAnalysisUri \? prior.selectedAnalysisLabel : ""/);
+ const ownerFunction=authority.slice(authority.indexOf("export function maestroQueryViewOwner"),authority.indexOf("export function maestroQueryScopeKey"));
+ assert.doesNotMatch(ownerFunction,/Label/);
+ assert.match(authority,/context.owner.key === maestroQueryViewOwner\(event.selection\).key,\s*actions: assign/);
+ const alert=owner.slice(owner.indexOf("restoredViewDestination: restoredViewDestinationPath"),owner.indexOf("restoredViewWaitMode: restoredViewWait.context.mode"));
+ assert.doesNotMatch(alert,/fetch|discoverViews\(|discoverAnalyses\(|knownUriLabel/);
 });

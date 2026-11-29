@@ -937,16 +937,20 @@ export function MaestroWorkspace() {
                 : <>{workspace.restoredViewFallback} {workspace.restoredViewWaitMode === "blocked"
                 ? "Choose Browse to continue with the current query."
                 : workspace.restoredViewWaiting
-                ? "Maestro will check again when the countdown ends and open your saved destination if ready."
+                ? "Maestro checks readiness every second and opens your saved destination as soon as it is ready."
                 : "Wait another 10 seconds or choose Browse to continue with the current query."}</>}
+              {workspace.restoredViewDestination && <span className="mt-2 block break-words">
+                Saved destination: <strong className="font-medium text-foreground">{workspace.restoredViewDestination}</strong>.
+                {" "}If you choose Browse, you can navigate there manually once startup is ready.
+              </span>}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="flex-row justify-end">
-            {workspace.restoredViewWaitMode === "connect" ? <AlertDialogAction variant="outline" onClick={workspace.connectForRestoredView}>Connect</AlertDialogAction>
-              : workspace.restoredViewWaitMode === "wait" && <AlertDialogAction variant="outline" className="min-w-24 tabular-nums" disabled={workspace.restoredViewWaiting} onClick={workspace.waitForRestoredView}>
+            <AlertDialogCancel disabled={workspace.restoredViewWaiting}>Browse</AlertDialogCancel>
+            {workspace.restoredViewWaitMode === "connect" ? <AlertDialogAction onClick={workspace.connectForRestoredView}>Connect</AlertDialogAction>
+              : workspace.restoredViewWaitMode === "wait" && <AlertDialogAction className="min-w-24 tabular-nums" disabled={workspace.restoredViewWaiting} onClick={workspace.waitForRestoredView}>
               {workspace.restoredViewWaiting ? `Wait (${workspace.restoredViewWaitRemaining})` : "Wait"}
             </AlertDialogAction>}
-            <AlertDialogCancel variant="default" disabled={workspace.restoredViewWaiting}>Browse</AlertDialogCancel>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

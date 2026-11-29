@@ -44,13 +44,13 @@ test("every Maestro modal AlertDialogContent has a shadcn AlertDialogFooter", ()
   assert.ok(modalCount >= 4, "expected the four current Maestro modal alert dialogs to remain audited");
 });
 
-test("blocked-entry alert uses Base UI shadcn modal with Wait left of Browse", () => {
+test("blocked-entry alert uses Base UI shadcn modal with Browse left of primary Wait", () => {
   const ui = read("src/components/ui/alert-dialog.tsx");
   const shell = read("src/canvas/workspace.tsx");
   assert.match(ui, /import \{ AlertDialog as AlertDialogPrimitive \} from "@base-ui\/react\/alert-dialog"/);
   assert.match(shell, /<AlertDialog open=\{Boolean\(workspace\.restoredViewFallback\) && !workspace\.loginDialogOpen\}/);
   assert.match(shell, /<AlertDialogTitle>\{workspace\.restoredViewWaitMode === "connect" \? "Personal session required" : workspace\.restoredViewWaitMode === "blocked" \? "Saved destination unavailable" : "Wait for session startup\?"\}<\/AlertDialogTitle>/);
-  assert.match(shell, /<AlertDialogFooter className="flex-row justify-end">\s*\{workspace\.restoredViewWaitMode === "connect" \? <AlertDialogAction[^>]*onClick=\{workspace\.connectForRestoredView\}>Connect<\/AlertDialogAction>\s*: workspace\.restoredViewWaitMode === "wait" && <AlertDialogAction[^>]*onClick=\{workspace\.waitForRestoredView\}[^>]*>[\s\S]*?<\/AlertDialogAction>\}\s*<AlertDialogCancel[^>]*disabled=\{workspace\.restoredViewWaiting\}>Browse<\/AlertDialogCancel>/);
+ assert.match(shell, /<AlertDialogFooter[^>]*>\s*<AlertDialogCancel disabled=\{workspace\.restoredViewWaiting\}>Browse<\/AlertDialogCancel>\s*\{workspace\.restoredViewWaitMode === "connect" \? <AlertDialogAction onClick=\{workspace\.connectForRestoredView\}>Connect<\/AlertDialogAction>\s*: workspace\.restoredViewWaitMode === "wait" && <AlertDialogAction className="[^"]*" disabled=\{workspace\.restoredViewWaiting\} onClick=\{workspace\.waitForRestoredView\}>[\s\S]*?<\/AlertDialogAction>\}/);
   assert.match(shell, /if \(!open && !workspace\.loginDialogOpen && !workspace\.restoredViewWaiting\) workspace\.dismissRestoredViewFallback\(\)/);
   assert.doesNotMatch(shell, /Continue browsing|Copy original URL|waitingForSelectedView|Browse facets are paused while this view is active/);
 });

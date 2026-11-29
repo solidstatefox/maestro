@@ -1,0 +1,47 @@
+@prefix mui: <gttp://ggg.maestro.ecosys/ns/ui#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+
+mui:CosineSimilarity
+    a mui:SimilarityFunction ;
+    rdfs:label "Cosine Similarity"@en ;
+    mui:tensorFamily mui:TensorVector ;
+    mui:tensorInputKind mui:TensorVectorPair ;
+    mui:tensorOutputKind mui:TensorSignedUnitSimilarity ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorFormula "dot(a,b)/(|a| |b|)" ;
+    mui:tensorDomain "Equal nonempty finite vectors; zero norm is invalid." ;
+    mui:tensorImplementation mui:CosineSimilarityImplementation ;
+    mui:tensorDefaultNormalization mui:SignedUnitNormalization ;
+    mui:tensorSymmetric true .
+
+mui:CosineSimilarityImplementation
+    a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "vector.cosine" ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorImplementationStatus mui:TensorProposed .
+
+mui:DotProduct
+    a mui:SimilarityFunction ;
+    rdfs:label "Dot Product"@en ;
+    mui:tensorFamily mui:TensorVector ;
+    mui:tensorInputKind mui:TensorVectorPair ;
+    mui:tensorOutputKind mui:TensorRealScalar ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorFormula "sum(a_i*b_i)" ;
+    mui:tensorDomain "Equal nonempty finite vectors; requires explicit compatible bounded normalization." ;
+    mui:tensorImplementation mui:DotProductImplementation ;
+    mui:tensorSymmetric true .
+
+mui:DotProductImplementation
+    a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "vector.dot" ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorImplementationStatus mui:TensorProposed .
+

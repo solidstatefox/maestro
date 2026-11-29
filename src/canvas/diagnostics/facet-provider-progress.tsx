@@ -63,11 +63,11 @@ export function useFacetProviderRendered(ready: boolean) {
     return () => report({ identity, ready: false });
   }, [identity, report, ready]);
 }
-function ProgressGlyph({ context }: { context: ProgressContext }) {
+function ProgressGlyph({ context, label = "Loading facet provider" }: { context: ProgressContext; label?: string }) {
   const snapshot = useSyncExternalStore(context.controller.subscribe, context.controller.getSnapshot, context.controller.getSnapshot);
-  if (!context.enabled || !context.attempt || snapshot.context.input.attempt !== context.attempt || !snapshot.matches("animating")) return null;
+  if (!context.enabled || !context.identity || !context.attempt || snapshot.context.input.renderer !== context.identity || snapshot.context.input.attempt !== context.attempt || !snapshot.matches("animating")) return null;
   const frame = FACET_PROVIDER_FRAMES[snapshot.context.frame];
-  return <span className="maestro-facet-provider-spectrum inline-flex size-3.5 shrink-0 items-center justify-center text-muted-foreground" role="status" aria-label="Loading facet provider" title="Loading facet provider">
+  return <span className="maestro-facet-provider-spectrum inline-flex size-3.5 shrink-0 items-center justify-center text-muted-foreground" role="status" aria-label={label} title={label}>
     <span aria-hidden="true" className="relative inline-flex size-full motion-reduce:hidden">
       {frame.layers.map((layer, index) => {
         const Icon = layer.icon === "sparkles" ? Sparkles : Sparkle;
@@ -80,4 +80,20 @@ function ProgressGlyph({ context }: { context: ProgressContext }) {
 export function FacetProviderIndicator() {
   const context = useContext(Context);
   return context ? <ProgressGlyph context={context} /> : null;
+}
+
+/** Record chrome observes the actual session loading lifecycle. The same
+ * XState clock and spectrum renderer are used, without borrowing a facet lookup. */
+export function RecordProviderIndicator({ loading, identity }: { loading: boolean; identity: string }) {
+  const [controller] = useState(createFacetProviderProgressController);
+  const run = useRef(0);
+  const [attempt, setAttempt] = useState("");
+  useLayoutEffect(() => { controller.start(); return () => controller.stop(); }, [controller]);
+  useLayoutEffect(() => {
+    const next = loading && identity ? `${identity}:${++run.current}` : "";
+    setAttempt(next);
+    controller.send({ type: "SYNC", input: { attempt: next, queued: false, discovering: false, enabled: Boolean(next), renderer: next, waitingForData: Boolean(next) } });
+  }, [controller, loading, identity]);
+  const context = useMemo(() => ({ controller, attempt, identity: attempt, enabled: loading, report: () => {} }), [controller, attempt, loading]);
+  return <ProgressGlyph context={context} label="Loading Record" />;
 }

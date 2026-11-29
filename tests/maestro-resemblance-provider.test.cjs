@@ -1,0 +1,132 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const ts=require('typescript');
+function load(file,imports={},globals={}) {
+  const exports={}; vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,DOMException,URL,...globals,require:n=>{if(!(n in imports))throw new Error(n);return imports[n];}});return exports;
+}
+const plain=x=>JSON.parse(JSON.stringify(x));
+const iri=load('src/lib/rdf-iri.ts');
+const furniture=load('src/lib/provider-workspace-furniture.ts',{'./rdf-iri':iri});
+const author=load('src/lib/tensor/axis-authoring.ts',{'../fct-node-identity':load('src/lib/fct-node-identity.ts')});
+const presentation=load('src/lib/tensor/resemblance-presentation.ts',{'../provider-workspace-furniture':furniture});
+const term=value=>({type:'uri',value});
+const node=(id,name,attributes={},children=[])=>({id,name,attributes,children});
+test('Axis editor is a declared capability of approved Results furniture only',()=>{
+ const ns=furniture.FURNITURE_NS;
+ assert.equal(furniture.decodeProviderEditorTab('',undefined),undefined);
+ assert.equal(furniture.decodeProviderEditorTab(ns+'AxisEditor','results-and-provider'),'axis');
+ assert.throws(()=>furniture.decodeProviderEditorTab(ns+'AxisEditor'),/Unsupported/);
+ assert.throws(()=>furniture.decodeProviderEditorTab(ns+'ArbitraryScript','results-and-provider'),/Unsupported/);
+ const rdf=fs.readFileSync('graph/tensor/provider.ttl','utf8'),manifest=JSON.parse(fs.readFileSync('graph/manifest.json','utf8'));
+ assert.equal(manifest['tensor/provider.ttl'],'shacl-policies');
+ assert.match(rdf,/mui:queryTreeEditorTab mui:AxisEditor/);assert.match(rdf,/mui:accepts/);assert.match(rdf,/mui:PerspectiveWidget/);
+ assert.doesNotMatch(rdf,/mui:status|mui:approval/);
+});
+test('hard value editing retains canonical identities, weights and the original tree',()=>{
+ const tree={name:'query',attributes:{id:'a',ctr:'20'},children:[node('b','property',{iri:'urn:p'},[node('c','value'),node('d','value'),node('e','axis',{},[node('f','features',{},[node('g','feature',{ref:'c',weight:'.5'}),node('h','feature',{ref:'d',weight:'2'})])])])]};
+ const before=JSON.stringify(tree),hard=author.setHardValue(tree,'b','c',true);
+ assert.equal(JSON.stringify(tree),before);assert.ok(author.childNamed(author.findAuthoringNode(hard,'c'),'axis'));
+ assert.deepEqual(plain(author.axisFeatureIds(author.findAuthoringNode(hard,'b'))),['d']);
+ assert.deepEqual(plain(author.childNamed(author.childNamed(author.findAuthoringNode(hard,'b'),'axis'),'features').children.map(x=>x.attributes)),[{ref:'d',weight:'2'}]);
+ assert.deepEqual(plain(author.axisFeatureIds(author.findAuthoringNode(author.setHardValue(hard,'b','c',false),'b'))),['c','d']);
+});
+test('ranking projection preserves complete order, zero scores, rejects unresolved and distinguishes scoped blank-node roots',()=>{
+ const result={complete:true,unresolved:[],rejected:[],ranked:[{root:term('urn:b'),score:1},{root:term('urn:a'),score:0}]};
+ const rows=presentation.resultRows(result,x=>x);
+ assert.deepEqual(plain(rows.map(r=>[r.uri,r.score])),[['urn:b',1],['urn:a',0]]);
+ assert.equal(presentation.currentRankedPage(result,{rows:[rows[1]]})[0].root.value,'urn:a');
+ assert.throws(()=>presentation.resultRows({...result,unresolved:[{}]},x=>x),/indeterminate/);
+ assert.throws(()=>presentation.resultRows({...result,ranked:[{root:{type:'bnode',value:'b'},score:1}]},x=>x),/response-local/);
+ const bn=presentation.resultRows({...result,ranked:[{root:{type:'bnode',value:'b',scope:'s'},score:1}]},x=>x)[0];
+ assert.equal(bn.uri,furniture.providerBlankNodeKey('s','b'));assert.equal(bn.title,'_:b');assert.deepEqual(plain(furniture.validateProviderResults({complete:true,rows:[bn]})[0].blankNode),{scope:'s',label:'b'});
+ assert.throws(()=>presentation.currentRankedPage(result,{rows:[{uri:'urn:missing'}]}),/not part/);
+});
+test('interpolated vertices preserve actual winners, child traces and prototype anchors',()=>{
+ const axes=[{branch:{id:'b',iri:'urn:p'},features:[{id:'c',term:term('urn:prototype'),children:[]}]},{branch:{id:'d',iri:'urn:q'},features:[{id:'e',term:term('urn:other'),children:[]}]}];
+ const child={score:.8};const trace={axes:[{branchId:'b',features:[{featureId:'c',state:'scored',closeness:.8,winner:'second',pairs:[{candidate:term('urn:first'),candidateKey:'first',state:'scored',closeness:.2},{candidate:term('urn:second'),candidateKey:'second',state:'scored',closeness:.8,child}]}]},{branchId:'d',features:[{featureId:'e',state:'scored',closeness:0,winner:null,pairs:[]}]}]};
+ const geom=presentation.makeSpiderGeometry(axes,[{key:'urn:r',label:'R',color:'#123456',trace}],x=>x);
+ assert.deepEqual(plain(geom.series[0].vertices.map(v=>[v.angle,v.radius])),[[0,1],[180,1]]);
+ const [winning,alternative,missing]=geom.series[1].vertices;
+ assert.equal(winning.term.value,'urn:second');assert.equal(winning.angle,0);assert.equal(winning.child,child);assert.equal(alternative.angle,90);assert.equal(alternative.term.value,'urn:first');assert.equal(missing.angle,180);assert.equal(missing.term,undefined);
+});
+
+test('actual evidence transport retains upstream completion witness and never uses ranked Results XML',async()=>{
+ let response,request;
+ const transport=load('src/lib/maestro-provider-query-executor.ts',{
+  '@/lib/client-query-cache':{maestroQueryFetch:async(url,init)=>{request={url,init};return response;}},
+  '@/lib/upstream-error':{sanitizeUpstreamDiagnostic:s=>s},
+  '@/lib/sparql-results-xml':{sparqlBindingsToXml:()=>{throw new Error('Unexpected lossy conversion');}}
+ },{crypto:require('node:crypto').webcrypto});
+ const body=JSON.stringify({head:{vars:['tensorRoot']},results:{bindings:[]}}),query={addr:'https://example.org/sparql',sparql:'SELECT * WHERE {}',timeoutMs:3000,maxResponseBytes:1024},scope={tab:'view',ribbon:'perspectives:urn:r'},signal=new AbortController().signal;
+ response=new Response(body,{headers:{'X-Maestro-Upstream-Status':'200'}});
+ const result=await transport.executeProviderEvidenceQuery(query,signal,scope);
+ assert.equal(result.status,200);assert.equal(result.partial,false);assert.ok(result.scope);assert.equal(request.url,'/proxy/api/sparql');
+ assert.deepEqual(JSON.parse(request.init.body),{addr:query.addr,query:query.sparql,responseScope:'request',maxResponseBytes:1024});assert.equal(request.init.headers['x-maestro-view-ribbon'],scope.ribbon);
+ for(const headers of [{'X-Maestro-Upstream-Status':'206'},{'X-Maestro-Upstream-Status':'200','X-Maestro-Incomplete':'true'},{'X-Maestro-Upstream-Status':'200','X-Maestro-Upstream-SQL-State':'S1TAT'},{}]){response=new Response(body,{headers});await assert.rejects(transport.executeProviderEvidenceQuery(query,signal,scope),/Incomplete or unverified/);}
+});
+
+test('green birthplace focus ranks every distinct actual child, not root persons or winners alone',()=>{
+ const branch=(id,iri,children=[])=>({id,iri,direction:'forward',label:iri,children});
+ const governor=branch('d','governor'),area=branch('e','area total sq mi'),rank=branch('f','population rank'),timezone=branch('g','timezone');
+ const birthplace=branch('b','birth place',[governor,area,rank,timezone]);
+ const governorAxis={branch:governor,features:[{id:'h',term:term('urn:BradLittle'),children:[]}]};
+ const parentAxis={branch:birthplace,features:[{id:'c',term:term('urn:Idaho'),children:[governorAxis]}]};
+ const child=(place,name,score,witnessRows=[1])=>({candidate:term(place),prototype:term('urn:Idaho'),state:'scored',score,witnessRows,axes:[{branchId:'d',predicate:'governor',direction:'forward',features:[{featureId:'h',state:'scored',closeness:score,winner:name,winners:[name],pairs:[{state:'scored',candidateKey:name,candidate:term(name),closeness:score,raw:score,witnessRows}]}]}]});
+ const winner=child('urn:Idaho','urn:actualGovernor',.6),alternative=child('urn:other','urn:otherGovernor',.3);
+ const pair=(c)=>({candidateKey:c.candidate.value,candidate:c.candidate,closeness:c.score,raw:c.score,state:'scored',child:c});
+ const trace=(pairs)=>({axes:[{branchId:'b',predicate:'birth place',direction:'forward',features:[{featureId:'c',winner:'urn:Idaho',winners:['urn:Idaho'],state:'scored',closeness:.6,pairs}]}]});
+ const root1={root:term('urn:john'),score:.6,trace:trace([pair(alternative),pair(winner)])};
+ const root2={root:term('urn:jane'),score:.6,trace:trace([pair(child('urn:Idaho','urn:actualGovernor',.6,[10]))])};
+ const result={complete:true,ranked:[root1,root2,{root:term('urn:missing'),score:0,trace:{axes:[]}}],unresolved:[],rejected:[],evidenceScope:'s'};
+ const authoring={rootId:'a',configurationFocusId:'b',presentationBranches:[birthplace],prototype:{axes:[parentAxis]}};
+ const before=JSON.stringify({authoring,result});
+ const population=presentation.focusTensorPopulation(authoring,result,x=>x);
+ assert.equal(population.focusLabel,'birth place');
+ const rows=presentation.focusedResultRows(population,x=>x);
+ assert.deepEqual(plain(rows.map(r=>[r.uri,r.score])),[['urn:Idaho',.6],['urn:other',.3]]);
+ const channel=new furniture.ProviderFurnitureChannel(1),owner=new AbortController();channel.attach(owner.signal);channel.publish(owner.signal,{complete:true,rows});
+ const geometry=presentation.focusedPageGeometry(population,channel.read(owner.signal),x=>x);
+ assert.deepEqual(plain(geometry.anchors.map(a=>[a.branchId,a.angle,!!a.unscored])),[['d',0,false],['e',90,true],['f',180,true],['g',270,true]]);
+ assert.equal(geometry.series[1].key,'urn:Idaho');assert.equal(geometry.series[1].vertices[0].term.value,'urn:actualGovernor');assert.equal(geometry.series[1].vertices[0].radius,.6);
+ assert.equal(rows[0].badges[0].distance,.4);assert.equal(rows[0].badges[0].raw,.6);
+ channel.setPage(1);assert.equal(presentation.focusedPageGeometry(population,channel.read(owner.signal),x=>x).series[1].key,'urn:other');
+ const root=presentation.focusTensorPopulation({...authoring,configurationFocusId:'a'},result,x=>x);assert.deepEqual(plain(root.entries.map(e=>e.key)),['urn:john','urn:jane','urn:missing']);
+ assert.equal(presentation.focusedResultRows(root,x=>x)[0].badges.length,2);assert.equal(JSON.stringify({authoring,result}),before);
+ const deeper=presentation.focusTensorPopulation({...authoring,configurationFocusId:'d'},result,x=>x);assert.deepEqual(plain(deeper.entries.map(e=>e.key)),['urn:actualGovernor','urn:otherGovernor']);
+ const conflicting={...result,ranked:[root1,{...root2,trace:trace([pair(child('urn:Idaho','urn:actualGovernor',.9))])}]};assert.throws(()=>presentation.focusTensorPopulation(authoring,conflicting,x=>x),/conflicting correlated/);
+ const unknown={...result,ranked:[{...root1,trace:trace([{...pair(winner),state:'unknown',closeness:null}])}]};assert.throws(()=>presentation.focusTensorPopulation(authoring,unknown,x=>x),/indeterminate/);
+});
+test('single-axis geometry is one exact dot per result, with coincident counts and complete raw evidence badges',()=>{
+ const axis={branch:{id:'b',iri:'urn:birthplace'},features:[{id:'c',term:term('urn:Idaho'),children:[]}]};
+ const pair=(value,q,raw)=>({candidate:term(value),candidateKey:value,state:'scored',raw,closeness:q});
+ const trace={axes:[{branchId:'b',predicate:'urn:birthplace',direction:'forward',metric:{iri:'urn:metric'},features:[{featureId:'c',state:'scored',closeness:.1,winner:'urn:x',winners:['urn:x'],pairs:[pair('urn:y',0,120),pair('urn:x',.1,90)]}]}]};
+ const geom=presentation.makeSpiderGeometry([axis],[{key:'urn:r1',label:'One',color:'#123456',trace},{key:'urn:r2',label:'Two',color:'#234567',trace}],x=>x);
+ assert.deepEqual(plain(geom.series.map(s=>s.vertices.map(v=>[v.angle,v.radius]))),[[[0,1]],[[0,.1]],[[0,.1]]]);
+ assert.deepEqual(plain(presentation.singleAxisCoincidences(geom)),[{radius:.1,count:2,labels:['One','Two']}]);
+ assert.deepEqual(plain(presentation.traceBadges(trace,x=>x).map(b=>[b.value,b.distance,b.raw,b.rawLabel,b.winner])),[['urn:y',1,120,'urn:metric',false],['urn:x',.9,90,'urn:metric',true]]);
+ assert.deepEqual(plain(presentation.singleAxisCoincidences(geom,new Set(['urn:r1']))),[]);
+});
+test('resource pivot keeps scoped blank nodes separate and does not invent scores for structural evidence',()=>{
+ const branch={id:'b',iri:'urn:p',children:[]},authoring={rootId:'a',configurationFocusId:'b',presentationBranches:[branch],prototype:{axes:[]}};
+ const evidence={scope:'s',complete:true,rows:[{bindings:{b:{type:'bnode',value:'x',scope:'s'}}},{bindings:{b:term('urn:b')}},{bindings:{b:term('urn:b')}},{bindings:{b:{type:'literal',value:'42'}}}]};
+ const result={complete:true,ranked:[],unresolved:[],rejected:[],evidenceScope:'s'};
+ const population=presentation.focusTensorPopulation(authoring,result,x=>x,evidence);
+ const rows=presentation.focusedResultRows(population,x=>x);assert.equal(rows.length,2);assert.ok(rows.every(r=>r.score===undefined));
+ const blank=rows.find(r=>r.blankNode);assert.equal(blank.uri,furniture.providerBlankNodeKey('s','x'));assert.equal(blank.title,'_:x');
+ const channel=new furniture.ProviderFurnitureChannel(2),owner=new AbortController();channel.attach(owner.signal);channel.publish(owner.signal,{complete:true,rows});channel.select(blank.uri);assert.equal(channel.read(owner.signal).selectedUri,blank.uri);
+ assert.throws(()=>furniture.validateProviderResults({complete:true,rows:[{...blank,blankNode:{scope:'different',label:'x'}}]}),/Invalid/);
+ assert.throws(()=>furniture.validateProviderResults({complete:true,rows:[{uri:'urn:a',title:'A',badges:[{label:'x',value:'y',distance:NaN}]}]}),/badge/);
+ assert.throws(()=>presentation.focusTensorPopulation(authoring,result,x=>x,{...evidence,scope:'different'}),/scope/);
+});
+test('Providers approval marker uses the actual normal, hover and selected button backgrounds',()=>{
+ const ribbon=fs.readFileSync('src/canvas/tab/view/ribbon.tsx','utf8');assert.match(ribbon,/group\/provider-button flex min-w-24/);assert.match(ribbon,/text-sky-100 dark:text-sky-950/);assert.match(ribbon,/text-background group-hover\/provider-button:text-accent/);
+});
+
+test('Axis editor uses shared Kind operand validation and registry-driven required parameters',()=>{
+ const ui=fs.readFileSync('src/components/ui/tensor-axis-editor.tsx','utf8');
+ assert.match(ui,/const required=param\.required/);assert.match(ui,/"aria-required":required/);assert.match(ui,/"aria-invalid":Boolean\(invalid\)/);assert.match(ui,/htmlFor=\{id\}/);assert.match(ui,/parseAxisParameter\(param,value\)/);assert.match(ui,/resolveTensorOperand\(prototypeTerm\(n\),d\.input,kinds\)/);assert.match(ui,/disabled=\{Boolean\(validationError\)\}/);assert.doesNotMatch(ui,/Required if declared/);
+ const mount=fs.readFileSync('src/canvas/tab/view/resemblance-provider.tsx','utf8');assert.match(mount,/snapshotMaestroKinds\(\)/);assert.match(mount,/JSON\.stringify\(\[kinds\.revision,plan\.authoring\.rankKey/);assert.match(mount,/executeTensorPlan\(materialized,registry,\{maxComparisons:limits\.comparisons,signal,kinds\}\)/);assert.doesNotMatch(mount,/loadMaestroKinds\(/);
+ const controller=fs.readFileSync('src/canvas/utils/workspace-controller.tsx','utf8');assert.match(controller,/queryTree\.attributes\.addr,kindsRevision\]\)/);assert.match(controller,/freshSelectedView\.editorTab,kindsRevision\]\)/);
+});

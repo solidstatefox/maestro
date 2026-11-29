@@ -28,11 +28,13 @@ export function createProviderXsltContext(options: {
   const detachedQueryXml = snapshotFctQueryXml(options.queryXml, "data");
   const live = xmlDoc(detachedQueryXml, "FCT query snapshot");
   if (live.documentElement.localName !== "query") throw new Error("The provider requires an FCT query root.");
-  const context = xmlDoc(`<mctx:context xmlns:mctx="${MAESTRO_CONTEXT_NS}"><mctx:query/><mctx:describe/><mctx:results/><mctx:component/><mctx:metadata/><mctx:facet-values/><mctx:transported-facets/><mctx:query-text/></mctx:context>`, "provider context");
+  const context = xmlDoc(`<mctx:context xmlns:mctx="${MAESTRO_CONTEXT_NS}"><mctx:query/><mctx:describe/><mctx:results/><mctx:component/><mctx:metadata/><mctx:facet-values/><mctx:transported-facets/><mctx:query-text/><mctx:query-specification/></mctx:context>`, "provider context");
   const attach = (name: string, source?: XMLDocument): void => {
     if (source) context.getElementsByTagNameNS(MAESTRO_CONTEXT_NS, name)[0].appendChild(context.importNode(source.documentElement, true));
   };
   attach("query", live);
+  // Exact authoring XML is separate from ordinary executable query metadata.
+  if (!options.describeXml) attach("query-specification", exact);
   if (options.describeXml) attach("describe", xmlDoc(options.describeXml, "Record DESCRIBE"));
   if (options.resultXml) attach("results", xmlDoc(options.resultXml, "derived query results"));
   if (options.componentUrn) context.getElementsByTagNameNS(MAESTRO_CONTEXT_NS, "component")[0].setAttribute("uri", options.componentUrn);

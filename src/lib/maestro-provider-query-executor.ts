@@ -40,3 +40,23 @@ export async function executeProviderDerivedQuery(query: ProviderQueryRequest, s
   if (!response.ok) throw new Error(result.error ?? `Provider SPARQL query failed (HTTP ${response.status})`);
   return sparqlBindingsToXml(result);
 }
+
+/** Complete response evidence for approved consumers, using the existing
+ * generic request-scoped SELECT path. No Results c1 alias, lossy XML adapter,
+ * or implicit retry. Preserve upstream status and Anytime evidence. */
+export async function executeProviderEvidenceQuery(query: {addr:string; sparql:string; timeoutMs:number; maxResponseBytes:number}, signal:AbortSignal, scope:MaestroQueryScope) {
+  signal.throwIfAborted();
+  if (!scope || !query.addr || !query.sparql || query.sparql.length > 100000 || !Number.isSafeInteger(query.maxResponseBytes) || query.maxResponseBytes < 1) throw new Error("Invalid provider evidence query.");
+  const response = await maestroQueryFetch("/proxy/api/sparql", {
+    method:"POST", cache:"no-store", signal,
+    headers:{"x-maestro-view-tab":scope.tab,"x-maestro-view-ribbon":scope.ribbon,"x-maestro-debug-source":"urn:maestro:component:ProviderEvidence","x-maestro-debug-component":"ProviderEvidence","Content-Type":"application/json", "x-maestro-query-timeout-ms":String(query.timeoutMs)},
+    body:JSON.stringify({addr:query.addr,query:query.sparql,responseScope:"request",maxResponseBytes:query.maxResponseBytes}),
+  });
+  const raw = await response.text(); signal.throwIfAborted();
+  if (!response.ok) throw new Error(`Provider evidence HTTP ${response.status}: ${sanitizeUpstreamDiagnostic(raw, Infinity)}`);
+  const payload = JSON.parse(raw);
+  const status = Number(response.headers.get("X-Maestro-Upstream-Status"));
+  const partial = response.status !== 200 || status !== 200 || response.headers.get("X-Maestro-Incomplete") === "true" || response.headers.get("X-Maestro-Upstream-SQL-State") === "S1TAT" || payload?.incomplete === true;
+  if (partial) throw new Error(`Incomplete or unverified provider evidence (HTTP ${status || response.status}): ${response.headers.get("X-Maestro-Upstream-SQL-Message") ?? "complete upstream evidence is required"}`);
+  return {status,partial,scope:crypto.randomUUID(),payload};
+}

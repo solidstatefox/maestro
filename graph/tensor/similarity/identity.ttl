@@ -1,0 +1,29 @@
+@prefix mui: <gttp://ggg.maestro.ecosys/ns/ui#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+
+mui:RDFTermIdentity
+    a mui:SimilarityFunction ;
+    rdfs:label "RDF term identity"@en ;
+    mui:tensorFamily mui:TensorIdentity ;
+    mui:tensorInputKind mui:TensorRDFTermPair ;
+    mui:tensorOutputKind mui:TensorUnitCloseness ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorFormula "1 if sameTerm(a,b), else 0" ;
+    mui:tensorDomain "Preserve lexical form, datatype and language tag; blank nodes only within their valid identity scope." ;
+    mui:tensorImplementation mui:RDFTermIdentityImplementation ;
+    mui:tensorDefaultNormalization mui:IdentityNormalization ;
+    mui:tensorSymmetric true ;
+    mui:tensorDefault true .
+
+mui:RDFTermIdentityImplementation
+    a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "identity.rdfTerm" ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorImplementationStatus mui:TensorProposed .
+

@@ -413,7 +413,7 @@ function createQueryStore(initialTree?: FctQueryTree) {
               value,
               typeof value === "string" ? "uri" : undefined,
             );
-            return prior ? { ...next, id: prior.id, uiKey: prior.uiKey } : next;
+            return prior ? { ...next, id: prior.id, uiKey: prior.uiKey, children: prior.children.filter(child => child.name === "axis") } : next;
           }),
       ];
       const children = [
@@ -447,7 +447,7 @@ function createQueryStore(initialTree?: FctQueryTree) {
       return {...tree, children:updateNodeRecursively(tree.children,parentId,node => ({
         ...node,
         children:valueId
-          ? node.children.map(child => child.id === valueId ? {...replacement,id:child.id,uiKey:child.uiKey} : child)
+          ? node.children.map(child => child.id === valueId ? {...replacement,id:child.id,uiKey:child.uiKey,children:child.children.filter(item=>item.name==="axis")} : child)
           : [...node.children,replacement],
       }))};
     });

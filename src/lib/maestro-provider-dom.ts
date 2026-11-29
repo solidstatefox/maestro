@@ -1,9 +1,10 @@
 "use client";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { executeProviderDerivedQuery, type ProviderQueryRequest } from "@/lib/maestro-provider-query-executor";
+import { executeProviderDerivedQuery, executeProviderEvidenceQuery, type ProviderQueryRequest } from "@/lib/maestro-provider-query-executor";
 import { transformWithMaestroSaxon } from "@/lib/maestro-browser-xslt";
 import { compileProviderXsltQuery } from "@/lib/provider-xslt-query";
 import { cachedFetchFct } from "@/lib/client-query-cache";
+import { ProviderFurnitureChannel, type ProviderResults, type ProviderResultsPage, type ProviderWorkspaceMemo } from "./provider-workspace-furniture";
 import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";
 import { fctProjectPage } from "@/lib/fct-client";
 import { mergeValuesQueryClone } from "@/canvas/utils/fct-response";
@@ -53,7 +54,23 @@ export async function loadMaestroUiLibrary(name: "maplibre-gl") {
 
 const mountedSignals = new Map<string, AbortSignal>();
 const mountScopes = new WeakMap<AbortSignal, MaestroQueryScope>();
+type FurnitureContext = {channel: ProviderFurnitureChannel; navigate?: (nodeId: string) => void; queryXml?: string; hostUrn?: string; memo?: ProviderWorkspaceMemo; highlightNode?: (id:string)=>void; bindResource?: (id:string,featureId:string,uri:string)=>void; mountedLibrary?: boolean};
+const furnitureMounts = new WeakMap<AbortSignal, FurnitureContext>();
+export function registerProviderFurniture(signal: AbortSignal, channel: ProviderFurnitureChannel, navigate?: (nodeId: string) => void, context?: Pick<FurnitureContext,"queryXml"|"hostUrn"|"memo"|"highlightNode"|"bindResource">) {
+  requireMountScope(signal);
+  channel.attach(signal);
+  furnitureMounts.set(signal, {channel,navigate,...context});
+}
+function requireFurniture(signal: AbortSignal) {
+  requireMountScope(signal);
+  const furniture = furnitureMounts.get(signal);
+  if (!furniture) throw new Error("This approved provider has no Results furniture.");
+  furniture.channel.assertOwner(signal);
+  return furniture;
+}
 export function registerMaestroProviderMount(urn: string, signal: AbortSignal, scope: MaestroQueryScope): void {
+  const previous = mountedSignals.get(urn);
+  if (previous && previous !== signal) unregisterMaestroProviderMount(urn, previous);
   mountedSignals.set(urn, signal);
   mountScopes.set(signal, scope);
 }
@@ -64,6 +81,11 @@ function requireMountScope(signal?: AbortSignal): MaestroQueryScope {
 }
 export function unregisterMaestroProviderMount(urn: string, signal: AbortSignal): void {
   if (mountedSignals.get(urn) === signal) mountedSignals.delete(urn);
+  mountScopes.delete(signal);
+  const furniture=furnitureMounts.get(signal);
+  furniture?.highlightNode?.("");
+  furniture?.channel.detach(signal);
+  furnitureMounts.delete(signal);
 }
 
 /** A thin bridge to the EXISTING proxy, XSLT and FCT value-projection systems.
@@ -79,6 +101,19 @@ export type MaestroProviderBrowserApi = {
   decorateFacets: (providerUri: string, stylesheet: string, facets: DecorationFacet[], selected: string, action: (name: string, facetKey: string) => void) => Promise<void>;
   clearFacetDecorations: (providerUri: string) => void;
   loadLibrary: typeof loadMaestroUiLibrary;
+  publishResults: (results: ProviderResults, signal: AbortSignal) => void;
+  publishResultsError: (message: string, signal: AbortSignal) => void;
+  getResultsPage: (signal: AbortSignal) => ProviderResultsPage;
+  subscribeResultsPage: (listener: (page: ProviderResultsPage) => void, signal: AbortSignal) => () => void;
+  selectResult: (uri: string, signal: AbortSignal) => void;
+  highlightResult: (uri: string, signal: AbortSignal) => void;
+  navigateQueryNode: (nodeId: string, signal: AbortSignal) => void;
+  highlightQueryNode: (nodeId:string,signal:AbortSignal)=>void;
+  bindQueryNodeResource: (nodeId:string,featureId:string,uri:string,signal:AbortSignal)=>void;
+  setResultsPage: (page:number,signal:AbortSignal) => void;
+  getWorkspaceContext: (signal:AbortSignal) => {queryXml:string; scope:MaestroQueryScope};
+  executeEvidenceQuery: (query:Parameters<typeof executeProviderEvidenceQuery>[0], signal:AbortSignal) => ReturnType<typeof executeProviderEvidenceQuery>;
+  mountWorkspaceLibrary: (name:"resemblance",signal:AbortSignal) => Promise<void>;
 };
 declare global { interface Window { MaestroProvider?: MaestroProviderBrowserApi } }
 
@@ -108,6 +143,36 @@ export function installMaestroProviderBridge(): MaestroProviderBrowserApi {
     decorateFacets: (source, stylesheet, facets, selected, onAction) => publishXsltFacetDecorations(source, stylesheet, facets, selected, onAction),
     clearFacetDecorations: resetFacetDecorations,
     loadLibrary: loadMaestroUiLibrary,
+    publishResults: (results, signal) => requireFurniture(signal).channel.publish(signal, results),
+    publishResultsError: (message, signal) => requireFurniture(signal).channel.fail(signal, message),
+    getResultsPage: signal => requireFurniture(signal).channel.read(signal),
+    subscribeResultsPage: (listener, signal) => requireFurniture(signal).channel.watch(signal, listener),
+    selectResult: (uri, signal) => requireFurniture(signal).channel.select(uri),
+    highlightResult: (uri, signal) => requireFurniture(signal).channel.highlight(uri),
+    highlightQueryNode: (id,signal) => requireFurniture(signal).highlightNode?.(id),
+    bindQueryNodeResource: (id,featureId,uri,signal) => {const {bindResource}=requireFurniture(signal);if(!bindResource)throw new Error("Query Tree resource binding unavailable.");bindResource(id,featureId,uri);},
+    setResultsPage: (page,signal) => requireFurniture(signal).channel.setPage(page),
+    getWorkspaceContext: signal => {
+      const scope = requireMountScope(signal), furniture = requireFurniture(signal);
+      if (!furniture.queryXml) throw new Error("No workspace authoring snapshot.");
+      return {queryXml:furniture.queryXml,scope};
+    },
+    executeEvidenceQuery: (query,signal) => { requireFurniture(signal); return executeProviderEvidenceQuery(query,signal,requireMountScope(signal)); },
+    mountWorkspaceLibrary: async (name,signal) => {
+      const furniture = requireFurniture(signal);
+      if (name !== "resemblance" || furniture.mountedLibrary || !furniture.hostUrn) throw new Error("Unsupported or duplicate workspace library mount.");
+      furniture.mountedLibrary = true;
+      const library = await import("@/canvas/tab/view/resemblance-provider");
+      requireFurniture(signal);
+      const target = resolveMaestroComponent(furniture.hostUrn)?.querySelector<HTMLElement>("[data-workspace-library='resemblance']");
+      if (!target) throw new Error("Workspace library target unavailable.");
+      await library.mountResemblanceProvider(target, window.MaestroProvider!, signal, furniture.memo);
+    },
+    navigateQueryNode: (nodeId, signal) => {
+      const furniture = requireFurniture(signal);
+      if (!furniture.navigate) throw new Error("Query Tree navigation unavailable.");
+      furniture.navigate(nodeId);
+    },
   };
   return window.MaestroProvider;
 }

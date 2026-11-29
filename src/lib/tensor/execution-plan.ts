@@ -1,0 +1,45 @@
+/** Stage 3 boundary: compile source authoring and exact evidence, no scores. */
+import type { FctQueryTree } from "../fct-query";
+import { parseFctAuthoringTree } from "../fct-query-clone";
+import { compileFctXmlToSparql } from "../fct-sparql-translator";
+import type { TensorRegistry } from "./registry";
+import { compileTensorAuthoring } from "./compiler";
+import { decodeTensorEvidence, expandFeatureTree, type EvidenceResponse } from "./evidence";
+export function compileTensorExecutionPlan(tree:FctQueryTree, registry:TensorRegistry, maxRows:number) {
+  const authoring=compileTensorAuthoring(tree,registry);
+  const compiled=compileFctXmlToSparql(authoring.populationXml,undefined,false,false,false,false,undefined,undefined,undefined,undefined,{branches:authoring.branches,maxRows});
+  if(!compiled.tensorEvidence)throw new Error("Tensor evidence projection was not compiled.");
+  const projection=compiled.tensorEvidence;
+  return Object.freeze({authoring,projection,sparql:compiled.query,timeoutMs:compiled.timeoutMs});
+}
+export function compileTensorExecutionPlanFromXml(xml:string,registry:TensorRegistry,maxRows:number) {
+  return compileTensorExecutionPlan(parseFctAuthoringTree(xml),registry,maxRows);
+}
+export type TensorExecutionPlan=ReturnType<typeof compileTensorExecutionPlan>;
+/** The existing authorized consumer owns actual HTTP dispatch and supplies
+ * the status, partial-response evidence and unique response identity. */
+export function materializeTensorExecutionPlan(plan:TensorExecutionPlan,response:EvidenceResponse,signal?:AbortSignal) {
+  const evidence=decodeTensorEvidence(plan.authoring,plan.projection,response,signal);
+  const candidates=expandFeatureTree(plan.authoring,evidence,signal);
+  return Object.freeze({plan,evidence,candidates,complete:true as const});
+}
+
+/** A relationship without scored features was not part of the ranking evidence.
+ * Project just its original hard-constrained path for a local, unscored pivot.
+ * This read is independent of (and never replaces) the complete root ranking. */
+export function compileTensorFocusedEvidencePlan(plan:TensorExecutionPlan,path:readonly import("../sankey-query-tree").SankeyQueryBranch[],maxRows:number) {
+  if(!path.length)throw new Error("A relationship focus is required.");
+  const build=(i:number,branches:readonly import("./compiler").TensorEvidenceBranch[],nodes:readonly import("../fct-query").FctQueryNode[]):import("./compiler").TensorEvidenceBranch[]=>{
+    if(i>=path.length)return [];
+    const b=path[i],scored=branches.find(x=>x.id===b.id),hard=nodes.find(x=>x.id===b.id);
+    if(scored)return [{...scored,children:build(i+1,scored.children,hard?.children??[])}];
+    // Do not approximate an OR, exclusion or derived binding with a new edge.
+    if(!hard||!hard.attributes.rid||hard.attributes.uid||["true","yes","1"].includes((hard.attributes.exclude??"").toLowerCase())||hard.attributes.derive||hard.attributes.pid)throw new Error(`Focused relationship ${b.id} has no supported exact resource projection.`);
+    return [{id:b.id,iri:b.iri,direction:b.direction,hardRid:hard.attributes.rid,children:build(i+1,[],hard.children)}];
+  };
+  const branches=build(0,plan.authoring.branches,plan.authoring.populationTree.children);
+  const authoring={...plan.authoring,branches};
+  const compiled=compileFctXmlToSparql(authoring.populationXml,undefined,false,false,false,false,undefined,undefined,undefined,undefined,{branches,maxRows});
+  if(!compiled.tensorEvidence)throw new Error("Focused resource evidence projection was not compiled.");
+  return {authoring,projection:compiled.tensorEvidence,sparql:compiled.query,timeoutMs:compiled.timeoutMs};
+}

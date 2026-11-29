@@ -1,4 +1,5 @@
 "use client";
+import { RecordProviderIndicator } from "@/canvas/diagnostics/facet-provider-progress";
 
 import { DEFAULT_RECORD_TABLE, DEFAULT_RECORD_ROW, DEFAULT_RECORD_PROPERTY_CELL, DEFAULT_RECORD_VALUE_CELL, DEFAULT_RECORD_PROPERTY_BUTTON, DEFAULT_RECORD_VALUE_BUTTON } from "@/canvas/right/default-record-row-style";
 
@@ -277,7 +278,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
   } = workspace;
   // Match the Graph Server menu: a dropdown trigger and a sibling action in one ButtonGroup.
   const recordFormatButtonClass = `inline-flex items-center justify-center gap-1 rounded-md border py-1.5 text-sm font-medium disabled:cursor-wait disabled:opacity-50 ${recordFormatEnabled ? "border-primary bg-primary text-primary-foreground hover:bg-primary/90" : "bg-background hover:bg-accent"}`;
-  const recordTitleShimmer = Boolean(selectedUri && (isLoadingRecordPolicy || isFormattingRecord) && !workspace.queryExecutionCancelled);
+  const recordTitleLoading = Boolean(selectedUri && (isDescribing || isLoadingRecordPolicy || isValidatingRecord || isFormattingRecord) && !workspace.queryExecutionCancelled);
   const recordHeaderLabel = selectedRecordTermType === "bnode" ? blankNodeRecords[activeBlankNodeTab]?.id ?? selectedUri : [selectedResult?.title, selectedGroupRecord?.title,
     recordUriLabelCacheRef.current.get(`${queryTree.attributes.addr ?? ""}\u0000${selectedUri}`)]
     .find(label => label?.trim() && label !== selectedUri) || toLabel(selectedUri);
@@ -524,15 +525,16 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                     <span className="inline-flex size-5 shrink-0 items-center justify-center text-muted-foreground" aria-hidden="true" dangerouslySetInnerHTML={{ __html: formattedRecordButtonsHtml.record_title_icon }} />
                   )}
                   {recordDescribeIncomplete && <Tooltip><TooltipTrigger render={<button type="button" onClick={() => retryMaestroComponent(recordDescriptionRetrySource)} aria-label="Retry only this Record DESCRIBE" title="Retry only this Record DESCRIBE" className="inline-flex shrink-0 items-center rounded-sm hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"><ClockFading className="size-4" /></button>} /><TooltipContent>Virtuoso returned an incomplete DESCRIBE. Click to retry this Record without refreshing Browse.</TooltipContent></Tooltip>}
-                  {selectedUri && (selectedRecordTermType === "bnode" || fullscreenPane || sessionIndex > 0) ? <span title={selectedRecordTermType === "bnode" ? `${recordHeaderLabel} (reconstructed Record; blank-node labels are response-local)` : selectedUri} className={`truncate ${recordTitleShimmer ? "shimmer motion-reduce:shimmer-none" : ""}`}>{recordHeaderLabel}</span> : selectedUri ? (
+                  {selectedUri && (selectedRecordTermType === "bnode" || fullscreenPane || sessionIndex > 0) ? <span title={selectedRecordTermType === "bnode" ? `${recordHeaderLabel} (reconstructed Record; blank-node labels are response-local)` : selectedUri} className="truncate">{recordHeaderLabel}</span> : selectedUri ? (
                     <Tooltip><TooltipTrigger render={<button
                       type="button"
-                      className={`cursor-pointer text-left underline-offset-2 hover:underline ${recordTitleShimmer ? "shimmer motion-reduce:shimmer-none" : ""} ${facetHoverPreview?.kind === "record" && facetHoverPreview.uri === selectedUri ? "text-purple-700 dark:text-purple-300" : ""}`}
+                      className={`cursor-pointer text-left underline-offset-2 hover:underline ${facetHoverPreview?.kind === "record" && facetHoverPreview.uri === selectedUri ? "text-purple-700 dark:text-purple-300" : ""}`}
                       onClick={() => { if (selectedRecordTermType !== "bnode") { clearTutorialPreview(); applyRecordAsRootValue(selectedUri); } }}
                       onMouseEnter={() => beginRecordHoverPreview(selectedUri, selectedResult?.title ?? (selectedGroupRecord ? (selectedGroupRecord.termType === "uri" ? toLabel(selectedGroupRecord.uri) : selectedGroupRecord.title || selectedGroupRecord.uri) : toLabel(selectedUri)))}
                       onMouseLeave={clearTutorialPreview}
                     >{recordHeaderLabel}</button>} /><TooltipContent>{`Set ${selectedUri} as the root record value`}</TooltipContent></Tooltip>
                   ) : recordSelectionCleared ? "Common values across the result set" : "Record"}
+                  <RecordProviderIndicator loading={recordTitleLoading} identity={`${sessionIndex}:${currentRecordDescriptionKey}:${selectedUri ?? ""}`} />
                   </h2>
                   </div>
                   {!recordControlsOpen && <div className="ml-auto flex min-w-0 items-center gap-2 text-xs text-muted-foreground">

@@ -8,6 +8,7 @@ import { maestroQueryFetch } from "@/lib/client-query-cache";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
 import { resetMaestroQueryExecutionScope } from "@/lib/maestro-query-execution-clock";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
+import { cloneFctQueryTree } from "@/lib/fct-query-clone";
 import { buildFctCountSparql } from "@/lib/fct-count-sparql";
 import type { FctQueryNode, FctQueryTree } from "@/lib/fct-query-api";
 import type { NumericFacetProvider } from "@/canvas/left/personal-date-facet";
@@ -35,10 +36,10 @@ export function NumericFacetContent({ provider, tree, property, selected, onRang
 }) {
   const start = selected?.children.find(node => node.name === "value" && node.attributes.rangeStart !== undefined)?.attributes.rangeStart;
   const end = selected?.children.find(node => node.name === "value" && node.attributes.rangeEnd !== undefined)?.attributes.rangeEnd;
-  const query = useMemo(() => {
+  const domainCompilation = useMemo(() => {
     // Exclude only this facet's existing range from domain discovery; the
     // remaining live FCT constraints must be honored.
-    const copy = structuredClone(tree);
+    const copy = cloneFctQueryTree(tree, "data");
     const stripCurrentScope = (nodes: FctQueryNode[]): boolean => {
       if (nodes.some(node => node.name === "view")) {
         for (const node of nodes) {
@@ -52,8 +53,10 @@ export function NumericFacetContent({ provider, tree, property, selected, onRang
       return false;
     };
     stripCurrentScope(copy.children);
-    return buildFctCountSparql(copy, { predicate: property, projections: provider.projections });
+    try { return {sparql: buildFctCountSparql(copy, { predicate: property, projections: provider.projections }), error: ""}; }
+    catch (reason) { return {sparql: null, error: reason instanceof Error ? reason.message : String(reason)}; }
   }, [tree, property, provider]);
+  const query = domainCompilation.sparql;
   const [domain, setDomain] = useState<[number, number] | null>(null);
   const [domainKey, setDomainKey] = useState("");
   const [settledDomainKey, setSettledDomainKey] = useState("");
@@ -77,7 +80,7 @@ export function NumericFacetContent({ provider, tree, property, selected, onRang
     // confirmed; no stale bound can be committed to the live query.
     resetMaestroQueryExecutionScope(`component:numeric:${property}`);
     setLoading(true); setDraft(null); setEditingBound(null); setError(""); setSettledDomainKey("");
-    if (!query) { setError("Numeric domain is unavailable for this FCT query scope."); setLoading(false); setSettledDomainKey(scopeKey); return () => controller.abort(); }
+    if (!query) { setDomain(null); setError(domainCompilation.error || "Numeric domain could not be compiled for this FCT query scope."); setLoading(false); setSettledDomainKey(scopeKey); return () => controller.abort(); }
     void (async () => {
       try {
         const response = await maestroQueryFetch("/proxy/api/sparql", {
@@ -94,17 +97,18 @@ export function NumericFacetContent({ provider, tree, property, selected, onRang
         if (data.incomplete) throw new Error("Numeric domain query timed out before completing.");
         const min = numeric(data.min ?? undefined);const max = numeric(data.max ?? undefined);
         if (controller.signal.aborted) return;
-        if (min === null || max === null || min > max) throw new Error("Numeric facet returned an invalid MIN/MAX domain.");
+        if (data.min == null && data.max == null) throw new Error("No finite numeric values in this FCT query scope.");
+        if (min === null || max === null || min > max) throw new Error(`Numeric facet returned an invalid MIN/MAX domain: ${String(data.min)} / ${String(data.max)}.`);
         setDomain([min, max]);
         setDomainKey(`${tree.attributes.addr}\u0000${query}`);
       } catch (reason) {
-        if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Numeric domain unavailable");
+        if (!controller.signal.aborted) { setDomain(null); setError(reason instanceof Error ? reason.message : "Numeric domain unavailable"); }
       } finally {
         if (!controller.signal.aborted) { setLoading(false); setSettledDomainKey(scopeKey); }
       }
     })();
     return () => controller.abort();
-  }, [query, tree.attributes.addr]);
+  }, [query, domainCompilation.error, tree.attributes.addr]);
   const domainIsCurrent = Boolean(domain && domainKey === scopeKey);
   const canRetainDomain = Boolean(domain && domainKey.startsWith(`${tree.attributes.addr}\u0000`));
   const refreshing = !domainIsCurrent || loading;

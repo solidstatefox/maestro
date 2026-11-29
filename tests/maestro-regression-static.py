@@ -85,7 +85,10 @@ check('machine?.targetClasses instanceof Set' in read('src/lib/client-status-rea
       'Record status projection rejects malformed machine definitions safely')
 check('state: "preparing" | "queued" | "active"' in read('src/lib/client-query-cache.ts'),
       'proxy request preparation is not mislabeled as a queued request')
-check('"test": "node tools/run-tests.mjs"' in read('package.json') and
-      'npm run test' in read('package.json'),
-      'production build gates on the complete Node/TypeScript test suite')
+scripts = json.loads(read('package.json'))['scripts']
+check(scripts['test'] == 'node tools/run-tests.mjs' and
+      'node tools/run-tests.mjs --build' in scripts['prebuild'] and
+      'npm run test' not in scripts['prebuild'] and
+      scripts['build:full'] == 'node tools/build-with-profile.mjs Full',
+      'production build uses exactly one selected verification profile and explicit npm test remains full')
 print('Maestro static source checks passed.')

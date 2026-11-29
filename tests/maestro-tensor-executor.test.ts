@@ -1,0 +1,198 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { Parser } from 'n3';
+import { TensorRegistry, MUI, type ExecutionAdapters } from '../src/lib/tensor/registry';
+import type { SeedTerm, SeedTriple } from '../src/lib/seed-rdf-types';
+import type { SankeyTerm } from '../src/lib/sankey-coverage';
+import type { PrototypeAxis, PrototypeFeature } from '../src/lib/tensor/compiler';
+import type { AxisSpecification, PolygonSpecification, FunctionReference } from '../src/lib/tensor/axis-specification';
+import type { CandidateTensor, CandidateAxis, CandidateObject } from '../src/lib/tensor/evidence';
+import { hydrateMaestroKinds, clearMaestroKinds, snapshotMaestroKinds } from '../src/lib/maestro-kinds';
+import { resolveTensorOperand } from '../src/lib/tensor/operand';
+import { parseAxisParameter } from '../src/lib/tensor/axis-specification';
+import { traceBadges } from '../src/lib/tensor/resemblance-presentation';
+import { executeTensorPlan, type TensorExecutorOptions, type MaterializedTensorPlan } from '../src/lib/tensor/executor';
+const manifest = JSON.parse(readFileSync('graph/manifest.json','utf8')) as Record<string,string>;
+const seed: SeedTriple[] = Object.entries(manifest).filter(([,v])=>v==='tensor').flatMap(([f])=>{
+  const quads = new Parser({format:'Turtle'}).parse(readFileSync('graph/'+f,'utf8'));
+  const term = (t: typeof quads[number]['object']): SeedTerm => {
+    if (t.termType==='Literal') return {termType:'Literal',value:t.value,language:t.language,datatype:{value:t.datatype.value}};
+    if (t.termType==='NamedNode'||t.termType==='BlankNode') return {termType:t.termType,value:t.termType==='BlankNode'?`${f}:${t.value}`:t.value};
+    throw Error('Unexpected RDF term');
+  };
+  return quads.map(q=>({subject:term(q.subject as typeof q.object),predicate:term(q.predicate),object:term(q.object)}));
+});
+const registry=new TensorRegistry(seed);
+const xsd='http://www.w3.org/2001/XMLSchema#';
+const u=(value:string):SankeyTerm=>({type:'uri',value:'urn:'+value});
+const b=(value:string,scope='prototype:a'):SankeyTerm=>({type:'bnode',value,scope});
+const num=(value:number):SankeyTerm=>({type:'literal',datatype:xsd+'decimal',value:String(value)});
+const text=(value:string):SankeyTerm=>({type:'literal',datatype:xsd+'string',value});
+const ref=(name:string,metadata:Record<string,unknown>={}):FunctionReference=>({iri:MUI+name,version:'1.0.0',metadata});
+const polygon:PolygonSpecification={aggregation:ref('WeightedRadialRMS'),specification:ref('ExponentialSpecification')};
+const spec=(overrides:Partial<AxisSpecification>={}):AxisSpecification=>({mode:'terminal',metric:ref('AbsoluteDistance'),normalization:ref('LinearNormalization',{scale:100}),polygon,weights:{},missing:{iri:MUI+'MissingZero',version:'1.0.0'},ties:'first',penalty:{tau:.5,semanticUnder:0,semanticOver:0,cardinalityUnder:0,cardinalityOver:0},...overrides});
+const feat=(id:string,term:SankeyTerm,weight=1,children:readonly PrototypeAxis[]=[]):PrototypeFeature=>({id,term,weight,children});
+const axis=(id:string,features:readonly PrototypeFeature[],specification=spec()):PrototypeAxis=>({branch:{id,iri:'urn:'+id,direction:'forward',label:id,children:features[0]?.children.map(a=>a.branch)??[]},features,specification});
+const object=(term:SankeyTerm,axes:readonly CandidateAxis[]=[]):CandidateObject=>({term,axes,witnessRows:[0]});
+const ca=(branchId:string,objects:readonly CandidateObject[]):CandidateAxis=>({branchId,objects,missing:!objects.length});
+const candidate=(name:string,axes:readonly CandidateAxis[]):CandidateTensor=>({root:u(name),axes,witnessRows:[0]});
+// Use exact Stage 3 output contracts; no fake metric or normalization engine.
+function materialized(axes:readonly PrototypeAxis[],candidates:readonly CandidateTensor[],ps=polygon):MaterializedTensorPlan {
+  // Only unused transport/authoring fields are placeholders; actual evidence,
+  // complete marker, candidate identities and specification are explicit.
+  return {complete:true,plan:{authoring:{rootId:'a',rankKey:'root-key',configurationFocusId:'deep',prototype:{term:b('a'),sourceTerms:[],axes,polygon:ps}}},evidence:{complete:true,scope:'response',rows:candidates.map(c=>({root:c.root,bindings:{}})),edges:[]},candidates} as unknown as MaterializedTensorPlan;
+}
+const run=(axes:readonly PrototypeAxis[],cs:readonly CandidateTensor[],opts:TensorExecutorOptions={maxComparisons:1000},r=registry,ps=polygon)=>executeTensorPlan(materialized(axes,cs,ps),r,opts);
+const near=(a:number|null,b:number)=>assert.ok(a!==null&&Math.abs(a-b)<1e-12,`${a} != ${b}`);
+
+test('rank all root resources before paging; recursive child polygons remain correlated (white paper universities)',async()=>{
+ const leaves=['x','y','z'].map(id=>axis(id,[feat(id+'f',num(100))]));
+ const a=axis('school',[feat('schoolf',b('school'),1,leaves)],spec({mode:'recursive',metric:undefined,normalization:undefined}));
+ const child=(id:string,vs:number[])=>object(u(id),vs.map((v,i)=>ca(leaves[i].branch.id,[object(num(v))])));
+ const A=child('schoolA',[100,20,20]), B=child('schoolB',[20,100,100]);
+ const result=await run([a],[candidate('other',[ca('school',[A])]),candidate('best',[ca('school',[A,B])])]);
+ assert.equal(result.populationSize,2);assert.equal(result.ranked[0].root.value,'urn:best');
+ near(result.ranked[0].score,1-Math.sqrt(.64/3));near(result.ranked[1].score,1-Math.sqrt(1.28/3));
+ const trace=result.ranked[0].trace.axes[0].features[0];
+ assert.equal(trace.pairs.length,2);assert.equal(trace.pairs.find(p=>p.candidateKey===trace.winner)?.candidate.value,'urn:schoolB');
+ assert.equal(trace.pairs[0].child?.axes.length,3);assert.ok(result.ranked[0].score<1);
+});
+test('independent row maxima allow shared winners and retain all typed raw evidence',async()=>{
+ const a=axis('p',[feat('f',num(100)),feat('g',num(90)),feat('h',num(40),0)]);
+ const r=await run([a],[candidate('c',[ca('p',[object(num(95)),object(num(0))])])]);
+ const t=r.ranked[0].trace.axes[0];near(r.ranked[0].score,.95);assert.equal(t.features[0].winner,t.features[1].winner);
+ assert.equal(t.features[2].state,'zero-weight');assert.equal(t.features[0].pairs.length,2);
+ assert.equal(t.features[0].pairs.find(p=>p.candidateKey===t.features[0].winner)?.raw,5);
+ assert.equal(t.metric?.entryPoint,'numeric.absolute');assert.equal(t.prototypeCardinality,2);assert.equal(r.comparisons,4);
+});
+test('all four independent penalty measures, group weighting and non-mutating scores',async()=>{
+ const p=axis('p',[feat('f',num(100)),feat('g',num(100))],spec({penalty:{tau:.8,semanticUnder:2,semanticOver:3,cardinalityUnder:4,cardinalityOver:5}}));
+ const q=axis('q',[feat('h',num(100),2)],spec({penalty:{tau:.5,semanticUnder:0,semanticOver:1,cardinalityUnder:0,cardinalityOver:2}}));
+ const r=await run([p,q],[candidate('c',[ca('p',[object(num(50))]),ca('q',[object(num(100)),object(num(0))])])]);
+ const t=r.ranked[0].trace;const base=1-Math.sqrt(.125);near(t.base,base);
+ const P=t.axes[0].measures!,Q=t.axes[1].measures!;near(P.Us,.375);near(P.Uc,.5);near(P.Es,.5);near(P.Ec,0);near(Q.Us,0);near(Q.Uc,0);near(Q.Es,.5);near(Q.Ec,.5);
+ near(t.score,base*Math.exp(-(.5*(2*.375+3*.5+4*.5)+.5*(.5+2*.5))));
+ near(t.axes[0].features[0].closeness,.5);near(t.axes[1].features[0].closeness,1);
+});
+test('exact ties are deterministic under both first and all policies',async()=>{
+ const rows=[object(num(110)),object(num(90))];const f=[feat('f',num(100))];
+ const one=await run([axis('p',f)],[candidate('c',[ca('p',rows)])]);
+ const all=await run([axis('p',f,spec({ties:'all'}))],[candidate('c',[ca('p',rows.slice().reverse())])]);
+ const x=one.ranked[0].trace.axes[0].features[0],y=all.ranked[0].trace.axes[0].features[0];
+ assert.equal(x.winners.length,1);assert.equal(y.winners.length,2);assert.equal(x.winner,y.winner);near(one.ranked[0].score,.9);
+});
+test('missing policies do not fabricate numeric evidence; exclude renormalizes',async()=>{
+ for(const policy of ['MissingZero','MissingUnknown','MissingExclude','MissingReject']) {
+  const p=axis('p',[feat('f',num(100))],spec({missing:{iri:MUI+policy,version:'1.0.0'}}));
+  const q=axis('q',[feat('g',num(100))]);
+  const r=await run([p,q],[candidate('c',[ca('p',[]),ca('q',[object(num(100))])])]);
+  if(policy==='MissingZero'){near(r.ranked[0].score,1-Math.sqrt(.5));const t=r.ranked[0].trace.axes[0].features[0];assert.equal(t.missing,true);assert.equal(t.winner,null);assert.equal(t.pairs.length,0);}
+  if(policy==='MissingUnknown'){assert.equal(r.unresolved.length,1);assert.equal(r.unresolved[0].score,null);assert.equal(r.allScored,false);}
+  if(policy==='MissingExclude'){near(r.ranked[0].score,1);assert.equal(r.ranked[0].trace.axes[0].features[0].state,'excluded');}
+  if(policy==='MissingReject'){assert.equal(r.rejected.length,1);assert.equal(r.ranked.length,0);}
+ }
+ const p=axis('p',[feat('f',num(100))],spec({missing:{iri:MUI+'MissingExclude',version:'1.0.0'}}));
+ assert.equal((await run([p],[candidate('c',[ca('p',[])])])).unresolved.length,1);
+});
+test('rejected child pairs are ineligible; unknown child pairs propagate to root',async()=>{
+ for(const policy of ['MissingReject','MissingUnknown']) {
+  const leaf=axis('leaf',[feat('f',num(100))],spec({missing:{iri:MUI+policy,version:'1.0.0'}}));
+  const p=axis('p',[feat('pf',b('child'),1,[leaf])],spec({mode:'recursive',metric:undefined,normalization:undefined}));
+  const r=await run([p],[candidate('c',[ca('p',[object(u('missing'),[ca('leaf',[])]),object(u('present'),[ca('leaf',[object(num(80))])])])])]);
+  if(policy==='MissingReject'){near(r.ranked[0].score,.8);assert.equal(r.ranked[0].trace.axes[0].features[0].pairs.find(p=>p.candidate.value==='urn:missing')?.state,'rejected');}
+  else {assert.equal(r.ranked.length,0);assert.equal(r.unresolved.length,1);}
+ }
+});
+test('RDF identity preserves lexical, datatype and response-local blank-node identity',async()=>{
+ const identity=spec({metric:ref('RDFTermIdentity'),normalization:ref('IdentityNormalization')});
+ const a=axis('p',[feat('f',b('same','first'))],identity);
+ const r=await run([a],[candidate('x',[ca('p',[object(b('same','second'))])]),candidate('y',[ca('p',[object(b('same','first'))])])]);
+ assert.deepEqual(r.ranked.map(c=>c.score),[1,0]);
+ const baxis=axis('p',[feat('f',text('1'))],identity);near((await run([baxis],[candidate('x',[ca('p',[object(num(1))])])])).ranked[0].score,0);
+});
+test('explicit budget, abort, missing evidence, malformed candidate axes and invalid input fail closed',async()=>{
+ const a=axis('p',[feat('f',num(100))]);const c=candidate('x',[ca('p',[object(num(100)),object(num(0))])]);
+ await assert.rejects(run([a],[c],{maxComparisons:1}),/budget exceeded/);
+ const abort=new AbortController();abort.abort();await assert.rejects(executeTensorPlan(materialized([a],[c]),registry,{maxComparisons:10,signal:abort.signal}),/abort/i);
+ await assert.rejects(executeTensorPlan({...materialized([a],[c]),complete:false} as unknown as MaterializedTensorPlan,registry,{maxComparisons:10}),/complete evidence/);
+ await assert.rejects(run([a],[candidate('x',[])]),/axis identity/);
+ await assert.rejects(run([a],[candidate('x',[ca('p',[object(text('100'))])])]),/numeric datatype|typed numeric/);
+ await assert.rejects(run([a],[candidate('x',[ca('p',[object(num(100)),object(num(100))])])]),/duplicate candidate/);
+ const empty=await run([a],[]);assert.equal(empty.populationSize,0);assert.deepEqual(empty.ranked,[]);
+});
+test('asynchronous registry comparison honors abort, batch and remote errors',async()=>{
+ const ac=new AbortController();let called=0;
+ const adapters:ExecutionAdapters={signal:ac.signal,embedding:{models:new Map([['m',{revision:'1',dimensions:2}]]),embed:async texts=>{called++;ac.abort();return texts.map(()=>[1,0]);}}};
+ const r=new TensorRegistry(seed,[],adapters);
+ const a=axis('p',[feat('f',text('x'))],spec({metric:ref('SemanticTextDistance',{model:'m',vectorMetric:MUI+'ManhattanDistance'}),normalization:ref('LinearNormalization',{scale:2})}));
+ await assert.rejects(executeTensorPlan(materialized([a],[candidate('x',[ca('p',[object(text('y'))])])]),r,{maxComparisons:10,signal:ac.signal}),/abort/i);assert.equal(called,1);
+});
+test('registered alternate polygon aggregation is used, and ranking ties are stable',async()=>{
+ const a=axis('p',[feat('f',num(100),1),feat('g',num(0),3)]);
+ const p={...polygon,aggregation:ref('WeightedArithmeticMean')};
+ const r=await run([a],[candidate('z',[ca('p',[object(num(100))])]),candidate('a',[ca('p',[object(num(100))])])],{maxComparisons:1000},registry,p);
+ near(r.ranked[0].score,.25);assert.deepEqual(r.ranked.map(c=>c.root.value),['urn:a','urn:z']);
+});
+test('exclude renormalizes even with extreme excluded weights; cooperative yield observes cancellation',async()=>{
+ const p=axis('p',[feat('f',num(100),1e308)],spec({missing:{iri:MUI+'MissingExclude',version:'1.0.0'}}));
+ const q=axis('q',[feat('g',num(100),1e-308)]);
+ const r=await run([p,q],[candidate('x',[ca('p',[]),ca('q',[object(num(100))])])]);near(r.ranked[0].score,1);
+ const ac=new AbortController();const c=candidate('x',[ca('q',Array.from({length:20},(_,i)=>object(num(i))))]);
+ const pending=executeTensorPlan(materialized([q],[c]),registry,{maxComparisons:100,batchSize:1,signal:ac.signal});
+ setTimeout(()=>ac.abort(),0);await assert.rejects(pending,/abort/i);
+});
+
+// Hydrate the actual RDF-discovered regexes through the existing registry API.
+function hydrateKindsFromRdf(){
+ const rows=new Parser({format:'Turtle'}).parse(readFileSync('graph/kinds/provider.ttl','utf8'));
+ hydrateMaestroKinds(rows.filter(q=>q.predicate.value===MUI+'pattern').map(q=>({id:q.subject.value.split('/').pop()!,pattern:q.object.value})));
+}
+test('extrinsic numeric Kinds resolve both operands, preserve RDF identity and expose evidence',async()=>{
+ try{
+  hydrateKindsFromRdf();const kinds=snapshotMaestroKinds();
+  const p=axis('rank',[feat('f',text('38'))],spec({normalization:ref('LinearNormalization',{scale:50})}));
+  const c=candidate('state',[ca('rank',[object({type:'literal',datatype:'urn:Rank',value:'32'})])]);
+  const r=await run([p],[c],{maxComparisons:100,kinds});near(r.ranked[0].score,.88);
+  const trace=r.ranked[0].trace;const pair=trace.axes[0].features[0].pairs[0];
+  assert.equal(pair.raw,6);assert.equal(pair.candidate.datatype,'urn:Rank');assert.equal(trace.axes[0].features[0].prototype.datatype,xsd+'string');
+  assert.deepEqual(pair.operands,{prototype:{kind:'numeric',membership:'extrinsic',value:38},candidate:{kind:'numeric',membership:'extrinsic',value:32}});
+  assert.match(traceBadges(trace,x=>x)[0].note!,/extrinsic numeric → 32/);
+  const typed=await run([p],[candidate('typed',[ca('rank',[object(num(32))])])],{maxComparisons:100,kinds});near(typed.ranked[0].score,.88);
+  assert.equal(typed.ranked[0].trace.axes[0].features[0].pairs[0].operands?.candidate?.membership,'intrinsic');
+  // One value may match more than one Kind. Numeric membership must not depend on display order.
+  assert.equal(kinds.membership('numeric','1234567','literal',xsd+'string'),'extrinsic');assert.equal(kinds.membership('phone','1234567','literal',xsd+'string'),'extrinsic');
+  assert.equal(resolveTensorOperand(text('3.8e1'),MUI+'TensorNumberPair',kinds).value,38);
+  assert.equal(resolveTensorOperand({type:'literal',value:'38'},MUI+'TensorNumberPair',kinds).value,38);
+  hydrateMaestroKinds([{id:'numeric',pattern:'^99$'}]);const revised=snapshotMaestroKinds();
+  assert.notEqual(kinds.revision,revised.revision);assert.equal(revised.membership('numeric','38','literal',xsd+'string'),null);assert.equal(kinds.membership('numeric','38','literal',xsd+'string'),'extrinsic');
+  clearMaestroKinds();assert.equal(snapshotMaestroKinds().membership('numeric','38','literal',xsd+'string'),null);
+  assert.equal(resolveTensorOperand(num(38),MUI+'TensorNumberPair',snapshotMaestroKinds()).value,38);
+ }finally{clearMaestroKinds();}
+});
+test('a matching Kind does not bypass finite lexical, intrinsic datatype or prototype checks',async()=>{
+ try{
+  hydrateKindsFromRdf();const kinds=snapshotMaestroKinds();const input=MUI+'TensorNumberPair';
+  for(const bad of [text('38th'),text('1e999'),text('NaN'),text('0x26'),u('38'),{type:'literal',value:'38.5',datatype:xsd+'integer'}, {type:'literal',value:'256',datatype:xsd+'unsignedByte'},{type:'literal',value:'1',datatype:xsd+'boolean'}] as SankeyTerm[])assert.throws(()=>resolveTensorOperand(bad,input,kinds));
+  const p=axis('rank',[feat('f',text('38'))]);await assert.rejects(run([p],[candidate('state',[ca('rank',[object(text('38th'))])])],{maxComparisons:100,kinds}),/candidate operand at urn:rank.*urn:state.*38th.*string/);
+  const invalid=axis('rank',[feat('f',text('invalid'))]);await assert.rejects(run([invalid],[],{maxComparisons:100,kinds}),/prototype operand at urn:rank/);
+  await assert.rejects(run([invalid],[candidate('state',[ca('rank',[])])],{maxComparisons:100,kinds}),/prototype operand/);
+  hydrateMaestroKinds([{id:'numeric',pattern:'.*'}]);assert.throws(()=>resolveTensorOperand(text('38th'),input,snapshotMaestroKinds()),/finite lexical/);
+ }finally{clearMaestroKinds();}
+});
+test('Date Kind requires a valid timezone-qualified dateTime; lexical kinds do not turn literals into IRIs',()=>{
+ try{
+  hydrateKindsFromRdf();const kinds=snapshotMaestroKinds(),input=MUI+'TensorDateTimePair';
+  const t=text('2024-02-29T12:00:00Z');assert.equal(resolveTensorOperand(t,input,kinds).interpretation?.membership,'extrinsic');
+  assert.equal(resolveTensorOperand({...t,datatype:xsd+'dateTime'},input,kinds).interpretation?.membership,'intrinsic');
+  for(const v of ['2023-02-29T12:00:00Z','2024-02-29','2024-02-29T12:00:00','2024-02-29T12:00:00+15:00'])assert.throws(()=>resolveTensorOperand(text(v),input,kinds));
+  const mail={type:'literal',value:'test@example.com',datatype:'urn:Email'} as SankeyTerm;assert.equal(resolveTensorOperand(mail,MUI+'TensorStringPair',kinds).interpretation?.kind,'email');
+  assert.throws(()=>resolveTensorOperand(text('https://example.com'),MUI+'TensorResourcePair',kinds));
+ }finally{clearMaestroKinds();}
+});
+test('Axis parameter requiredness, datatype, and domain come from registry and shared authoring parser',()=>{
+ const scale=registry.get(MUI+'LinearNormalization').parameters[0];assert.equal(scale.name,'scale');assert.equal(scale.required,true);assert.equal(scale.defaultValue,undefined);
+ assert.equal(parseAxisParameter(scale,'50'),50);
+ for(const bad of ['', '0', '-1','38th','Infinity','1e999'])assert.throws(()=>parseAxisParameter(scale,bad));
+ const lower=registry.get(MUI+'BoundedSimilarityNormalization').parameters.find(p=>p.name==='lower')!;assert.equal(parseAxisParameter(lower,'0'),0);
+});

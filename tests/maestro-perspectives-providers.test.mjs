@@ -16,7 +16,7 @@ test('Perspectives is an FCT-backed Providers catalog with a telescope button an
 test('Providers pagination shares the approval toolbar and has no duplicate footer', () => {
   const page = read('src/canvas/tab/view/page.tsx');
   assert.match(page, /<div className="ml-auto">\{viewPagination\}<\/div>/);
-  assert.match(page, /!viewProvider && selectedView && <div/);
+  assert.match(page, /!viewProvider && selectedView && !selectedView\.furniture && <div/);
 });
 test('temporary store-readiness loss does not navigate away from a Providers query', () => {
   const ws = read('src/canvas/utils/workspace-controller.tsx');

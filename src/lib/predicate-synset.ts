@@ -81,3 +81,14 @@ export function readSynsetRows(rows: Record<string,SparqlBindingTerm>[], carrier
     return {c1:p,similarity:{type:"literal",value:String(score),datatype:"http://www.w3.org/2001/XMLSchema#double"} satisfies SparqlBindingTerm};
   }).sort((a,b)=>Number(b.similarity.value)-Number(a.similarity.value)||(a.c1.value<b.c1.value?-1:a.c1.value>b.c1.value?1:0));
 }
+
+/** Parse complete pairwise evidence without the positive-result or self filters of retrieval. */
+export function readSynsetPair(rows: Record<string,SparqlBindingTerm>[], candidate:string, algorithm:"relation-agreement"|"rulealign", confidenceN:number) {
+  if(rows.length!==1 || rows[0].c1?.type!=="uri" || rows[0].c1.value!==candidate)throw new Error("Missing or ambiguous predicate comparison evidence.");
+  const row=rows[0];
+  let score:number;
+  if(algorithm==="relation-agreement")score=relationAgreement({reference:synsetCount(row.reference,"reference count"),candidate:synsetCount(row.candidate,"candidate count"),common:synsetCount(row.common,"common count"),subjectsUnion:synsetCount(row.subjectsUnion,"subject union"),agreeingSubjects:synsetCount(row.agreeingSubjects,"agreeing subjects")},confidenceN);
+  else {const a=synsetCount(row.referenceDefinitions,"reference definitions"),b=synsetCount(row.candidateDefinitions,"candidate definitions"),c=synsetCount(row.commonDefinitions,"common definitions");if(c>Math.min(a,b)||!Number.isSafeInteger(a+b-c)||a+b-c===0)throw new Error("Undefined or inconsistent RuleAlign definition evidence.");score=c/(a+b-c);}
+  if(!Number.isFinite(score)||score<0||score>1)throw new Error("Invalid predicate comparison score.");
+  return {c1:row.c1,similarity:{type:"literal",value:String(score),datatype:"http://www.w3.org/2001/XMLSchema#double"} satisfies SparqlBindingTerm};
+}

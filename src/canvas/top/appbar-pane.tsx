@@ -153,7 +153,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
   },[workspace.policyApprovalRevision]);
   const viewBadge=pendingBadge.total>0?<span aria-label={`${pendingBadge.total} matched providers awaiting approval: ${pendingBadge.policies} policies, ${pendingBadge.providers} other providers`}
       title={`Sum of pending approvals on View > Providers ribbons`}
-      className="ml-1 inline-flex min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[10px] font-semibold leading-5 text-destructive-foreground tabular-nums">{pendingBadge.total}</span>:null;
+      className="ml-1 inline-flex min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[10px] font-semibold leading-5 text-muted group-data-[active]/view-tab:text-background tabular-nums">{pendingBadge.total}</span>:null;
   // One edit state for BOTH the address input and the discovery preflight.
   // A local-only flag previously let graph discovery run while the user typed.
   const { graphFieldEditing: graphAddressEditing, setGraphFieldEditing: setGraphAddressEditing } = workspace;
@@ -700,7 +700,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
               <TabsList aria-label="Maestro ribbon tabs" className="cursor-default">
                 <TabsTrigger value="browse" className="cursor-pointer">Browse</TabsTrigger>
                 <ViewDiagnosticsHover enabled={workspace.accessCapabilities.canUsePersonalStore}>
-                  <TabsTrigger value="view" disabled={!workspace.accessCapabilities.canUsePersonalStore} className={workspace.accessCapabilities.canUsePersonalStore ? "cursor-pointer" : "cursor-default"}>View{viewBadge}</TabsTrigger>
+                  <TabsTrigger value="view" disabled={!workspace.accessCapabilities.canUsePersonalStore} className={workspace.accessCapabilities.canUsePersonalStore ? "group/view-tab cursor-pointer" : "group/view-tab cursor-default"}>View{viewBadge}</TabsTrigger>
                 </ViewDiagnosticsHover>
                 <TabsTrigger value="analyze" className="cursor-pointer">Analyze</TabsTrigger>
                 <Tooltip><TooltipTrigger render={<TabsTrigger value="publish" disabled className="cursor-default">Publish</TabsTrigger>} /><TooltipContent>Coming soon</TooltipContent></Tooltip>

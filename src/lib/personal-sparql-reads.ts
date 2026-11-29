@@ -1,4 +1,5 @@
 "use client";
+import { decodeProviderFurniture, decodeProviderEditorTab, type ProviderEditorTab, type ProviderFurniture } from "./provider-workspace-furniture";
 import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
 
 import { loadPersonalAuthSession, graphForPrefix, type PersonalAuthSession } from "@/lib/personal-auth";
@@ -124,7 +125,7 @@ export async function discoverAnalyses(classes: string[], signal?: AbortSignal, 
 /** The exact candidate SELECT dispatched by discoverViews (eligibility is client-side). */
 export function buildViewDiscoverySparql({ shapes }: DiscoveryGraphs,limit:number=RIBBON_DISCOVERY_DEFAULTS.perspectives): string {
   return `PREFIX sh: <${SH}> PREFIX mui: <${MUI}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
-SELECT ?provider ?matchedClass ?targetClass ?label ?icon ?template ?stylesheet ?shapeUri ?runtimePredicate ?queryStylesheet ?resultStylesheet ?paletteStylesheet ?endpointDiscoveryQuery WHERE {
+SELECT ?provider ?matchedClass ?targetClass ?label ?icon ?template ?stylesheet ?shapeUri ?runtimePredicate ?queryStylesheet ?resultStylesheet ?paletteStylesheet ?endpointDiscoveryQuery ?workspaceLayout ?centerPane ?rightPane ?queryTreeEditorTab WHERE {
   GRAPH <${shapes}> {
     ?provider a mui:Provider ; mui:widget ?template ; mui:accepts ?shapeUri .
     ?template a mui:PerspectiveWidget ; (rdf:value|mui:templateContent) ?stylesheet .
@@ -137,13 +138,17 @@ SELECT ?provider ?matchedClass ?targetClass ?label ?icon ?template ?stylesheet ?
     OPTIONAL { ?provider mui:queryTemplate ?qTemplate . ?qTemplate (rdf:value|mui:templateContent) ?queryStylesheet }
     OPTIONAL { ?provider mui:resultTemplate ?rTemplate . ?rTemplate (rdf:value|mui:templateContent) ?resultStylesheet }
     OPTIONAL { ?provider mui:paletteTemplate ?pTemplate . ?pTemplate (rdf:value|mui:templateContent) ?paletteStylesheet }
+    OPTIONAL { ?template mui:workspaceLayout ?workspaceLayout }
+    OPTIONAL { ?template mui:centerPane ?centerPane }
+    OPTIONAL { ?template mui:rightPane ?rightPane }
+    OPTIONAL { ?template mui:queryTreeEditorTab ?queryTreeEditorTab }
     FILTER(CONTAINS(STR(?stylesheet), 'xsl:stylesheet') || CONTAINS(STR(?stylesheet), 'xsl:transform'))
   }
 } ORDER BY ?provider ?template ?shapeUri LIMIT ${ribbonDiscoveryLimit("perspectives",limit)}`;
 }
 
 export type DiscoveredViewProvider = {uri: string; label: string; icon?: string; template: string; matchedClass: string; stylesheet: string;
-  shapeUri?: string; queryStylesheet?: string; resultStylesheet?: string; paletteStylesheet?: string; endpointDiscoveryQueries?: string[]};
+  shapeUri?: string; queryStylesheet?: string; resultStylesheet?: string; paletteStylesheet?: string; endpointDiscoveryQueries?: string[]; furniture?: ProviderFurniture; editorTab?: ProviderEditorTab};
 /** A Perspective is an effectively approved provider whose declared SHACL
  * input applies to the active FCT population (or whose contextual query shape
  * has already matched). SHACL shapes are not independent approval subjects.
@@ -160,6 +165,7 @@ export async function discoverViews(classes: string[], signal?: AbortSignal, que
   const rows = await personalSelect(graphs=>buildViewDiscoverySparql(graphs,boundedLimit), signal);
   if (rows.length >= boundedLimit) throw new Error("Perspective discovery exceeded its bounded result size; eligibility is incomplete.");
   const byProvider = new Map<string, DiscoveredViewProvider>();
+  const invalidFurniture = new Set<string>();
   for (const row of rows) {
     const uri = get(row, "provider"), template = get(row, "template"), stylesheet = get(row, "stylesheet");
     if (!safeIri(uri) || !safeIri(template) || !stylesheet || stylesheet.length > 250000) continue;
@@ -170,13 +176,24 @@ export async function discoverViews(classes: string[], signal?: AbortSignal, que
     // Reject rows whose claimed eligibility is not in the requested scope.
     if (!requested.includes(matchedClass) && !contextual.includes(uri) && !(queryStylesheet && resultStylesheet && get(row,"runtimePredicate"))) continue;
     const recipe = requested.includes(matchedClass) ? get(row, "endpointDiscoveryQuery") : "";
+    if (invalidFurniture.has(uri)) continue;
+    let furniture: ProviderFurniture | undefined;
+    let editorTab: ProviderEditorTab | undefined;
+    try {
+      if (["workspaceLayout","centerPane","rightPane","queryTreeEditorTab"].some(key => row[key]?.type && row[key].type !== "uri")) throw new Error("Furniture terms must be IRIs.");
+      furniture = decodeProviderFurniture(get(row,"workspaceLayout"),get(row,"centerPane"),get(row,"rightPane"));
+      editorTab = decodeProviderEditorTab(get(row,"queryTreeEditorTab"), furniture); }
+    catch { invalidFurniture.add(uri); byProvider.delete(uri); continue; }
     const previous = byProvider.get(uri);
+    if (previous && (previous.furniture || furniture || previous.editorTab || editorTab) && (previous.template !== template || previous.furniture !== furniture || previous.editorTab !== editorTab)) {
+      invalidFurniture.add(uri); byProvider.delete(uri); continue;
+    }
     // Ambiguous executable content for the same widget is a corrupt registry,
     // not a reason to choose an arbitrary row.
     if(previous?.template===template && previous.stylesheet!==stylesheet)throw new Error(`Conflicting Perspective stylesheet definitions for ${template}.`);
     if (!previous || (!requested.includes(previous.matchedClass) && requested.includes(matchedClass))) byProvider.set(uri, {
       uri, matchedClass, label: get(row, "label") || uri, icon: get(row, "icon") || undefined,
-      template, stylesheet, shapeUri: get(row, "shapeUri"),
+      template, stylesheet, furniture, editorTab, shapeUri: get(row, "shapeUri"),
       queryStylesheet: get(row, "queryStylesheet"), resultStylesheet: get(row, "resultStylesheet"),
       paletteStylesheet: get(row, "paletteStylesheet"), endpointDiscoveryQueries: previous?.endpointDiscoveryQueries ?? [],
     });
@@ -200,7 +217,7 @@ export async function discoverViews(classes: string[], signal?: AbortSignal, que
       if (!await probeProviderPopulation(queryXml, view.shapeUri, view.queryStylesheet, view.uri, signal)) continue;
     }
     const key = view.template;
-    const implementation = JSON.stringify([view.stylesheet, view.queryStylesheet, view.resultStylesheet, view.paletteStylesheet]);
+    const implementation = JSON.stringify([view.stylesheet, view.queryStylesheet, view.resultStylesheet, view.paletteStylesheet, view.furniture, view.editorTab]);
     if (!widgets.has(key) && !implementations.has(implementation)) {
       widgets.set(key, view);
       implementations.add(implementation);

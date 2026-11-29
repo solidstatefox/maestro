@@ -18,9 +18,9 @@ test('Record XSLT policy supplies IDs for DBpedia Person literal and URI values'
 });
 
 test('Spider uses fixed domain without visible axis and anchors tooltip to top right', () => {
-  const spider = source('src/canvas/tab/analyze/page-provider.tsx');
+  const spider = source('src/components/ui/radar-presentation.tsx');
   assert.match(spider, /<PolarRadiusAxis domain=\{\[0, 100\]\} tick=\{false\}/);
-  assert.match(spider, /<Tooltip position=\{\{ x: Math\.max\(8, chartWidth - 272\), y: 12 \}\}/);
+  assert.match(spider, /<RechartsTooltip position=\{\{ x: Math\.max\(8, chartWidth - 272\), y: 12 \}\}/);
   assert.match(spider, /new ResizeObserver/);
   assert.match(spider, /raw_\$\{String\(item\.dataKey\)\}/);
   assert.doesNotMatch(spider, /tickFormatter=\{/);

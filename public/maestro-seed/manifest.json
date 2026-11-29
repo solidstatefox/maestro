@@ -177,7 +177,7 @@
   {
     "file": "rdfs/maestro-ui-ontology.ttl",
     "destination": "ontology-cache",
-    "asset": "1827b26c32fea88057db1d5a1188921d218721060554a9eddd9f76c20ce1ce71.json"
+    "asset": "e07d1b5b15b170ca8eb1f3f3117a7ae5553e90149be8a0446c103b3f8b6e6360.json"
   },
   {
     "file": "sankey-d3/provider.ttl",
@@ -208,5 +208,125 @@
     "file": "tag-cloud/provider.ttl",
     "destination": "shacl-policies",
     "asset": "7c08b217746d1025073d21ef390ec3012a55eb8a9af8b9bd4fdf3bd20e4d9c8a.json"
+  },
+  {
+    "file": "tensor/aggregation.ttl",
+    "destination": "tensor",
+    "asset": "eb231684ea9d07c627d8d72b1f5a09103831dc867b988aa8be1b9d5f8df81cde.json"
+  },
+  {
+    "file": "tensor/distance/graph.ttl",
+    "destination": "tensor",
+    "asset": "58208939bc0e455d655d6f523200c8014ddaa0b4cd486cede4acf1e14bb352f0.json"
+  },
+  {
+    "file": "tensor/distance/lexical.ttl",
+    "destination": "tensor",
+    "asset": "1d1145ece5d0e2c3aa275728d6fe27c2e030b7fe248eb28623c3afde800aa15f.json"
+  },
+  {
+    "file": "tensor/distance/numeric.ttl",
+    "destination": "tensor",
+    "asset": "5935977146eec04d9fea5364586d6ff3320a56f113b9f5172efe0fa0e5a353b4.json"
+  },
+  {
+    "file": "tensor/distance/semantic-text.ttl",
+    "destination": "tensor",
+    "asset": "3c91492dbe602d99ad9487203cb14040d454efa24da26f40b2ab688d0bd5550e.json"
+  },
+  {
+    "file": "tensor/distance/set.ttl",
+    "destination": "tensor",
+    "asset": "c0d88ab106c8167614fd937ffaa692e333d8b96400d96ff75bde9abf664c1a64.json"
+  },
+  {
+    "file": "tensor/distance/spatial.ttl",
+    "destination": "tensor",
+    "asset": "99dc3c6f78d3f29ec0d4607c94d5c364c00bec542369c22f28a85a1555069b3a.json"
+  },
+  {
+    "file": "tensor/distance/temporal.ttl",
+    "destination": "tensor",
+    "asset": "b8e6253afb1b92b01931af622bdff7456617666ea74aaa8b1478a77c6bd46c4a.json"
+  },
+  {
+    "file": "tensor/distance/vector.ttl",
+    "destination": "tensor",
+    "asset": "465177db78ab933dc6aed62456a2c136fbce19c96d04aaf04e3e5367f4c59328.json"
+  },
+  {
+    "file": "tensor/embedding.ttl",
+    "destination": "tensor",
+    "asset": "659088ea15c1a76b294b40c9703b4863ac8c916712f1e9315a0f23567e57f14d.json"
+  },
+  {
+    "file": "tensor/missing.ttl",
+    "destination": "tensor",
+    "asset": "de862ae7e8459669a22906ab1b2e4ad24759ebabb11255ed2ca852aa4b3d699f.json"
+  },
+  {
+    "file": "tensor/normalization.ttl",
+    "destination": "tensor",
+    "asset": "d499c56e6e0b5e758a0293a1c251df1669f0c2c07a1046bd810ff431216dcc8b.json"
+  },
+  {
+    "file": "tensor/provider.ttl",
+    "destination": "shacl-policies",
+    "asset": "135de3da77ca2ca22676b89f25201d1874ccd432206913bf18a9702a2ca8fa02.json"
+  },
+  {
+    "file": "tensor/shapes.ttl",
+    "destination": "tensor",
+    "asset": "ca028679ac5d7b4d6c4e3d257ba906df25d8dad998925ef3330eceefcfc8c994.json"
+  },
+  {
+    "file": "tensor/similarity/graph.ttl",
+    "destination": "tensor",
+    "asset": "1b675b794585269d52f57b0e1bb942194f294a18f7f314a2c176ef12c5c1d3ad.json"
+  },
+  {
+    "file": "tensor/similarity/identity.ttl",
+    "destination": "tensor",
+    "asset": "45ee2df099da5d353fa9bd2ddef01dbe8962e9c738fedb7d0ebf79baf9becc89.json"
+  },
+  {
+    "file": "tensor/similarity/lexical.ttl",
+    "destination": "tensor",
+    "asset": "98fe6a55642d3d5d5dd5c27f5837a2406fb239c3faa6a24398c59f19a67a16eb.json"
+  },
+  {
+    "file": "tensor/similarity/numeric.ttl",
+    "destination": "tensor",
+    "asset": "a3b5ffa073ba72776a66f2baa19f45d410c5b99d6660b1cbe13f4ae9743d96da.json"
+  },
+  {
+    "file": "tensor/similarity/predicate.ttl",
+    "destination": "tensor",
+    "asset": "e1dd284ea9f44b4d076ec0ea1e6272ca6b462f06c53ab312a58e1cea1487c375.json"
+  },
+  {
+    "file": "tensor/similarity/recursive.ttl",
+    "destination": "tensor",
+    "asset": "5c26464df4b5fa3a925dd00db8f6dc423334aeea81f7dc77b859b90b76038985.json"
+  },
+  {
+    "file": "tensor/similarity/set.ttl",
+    "destination": "tensor",
+    "asset": "49840fed2a51c184fe6f340d2c740c5c3d86d95ed6c8ec09df35929f6e4934e9.json"
+  },
+  {
+    "file": "tensor/similarity/vector.ttl",
+    "destination": "tensor",
+    "asset": "8f2e8be841b7893f50eed17c5879b876de885cdf1c20022e990f662726525574.json"
+  },
+  {
+    "file": "tensor/specification.ttl",
+    "destination": "tensor",
+    "asset": "bfede57a9854b3fbf6e16ce4dc96f415cefdbffaa4334496634b9ea3facc09c4.json"
+  },
+  {
+    "file": "tensor/vocabulary.ttl",
+    "destination": "tensor",
+    "asset": "995b479c3bd60dd67eaa1f1f8055775c37f89b82ecfc938ac3fff29c6a306ee1.json"
   }
 ]

@@ -7,10 +7,15 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "prebuild": "node tools/repair-stale-view-chunks.mjs --source-only && node tools/clean-obsolete-sunburst.mjs && node src/scripts/migration/round5-static-graph-seed.mjs && node src/scripts/migration/round3-publish-maplibre-assets.mjs && node tools/compile-eurio-record-sef.mjs && npm run test",
+    "prebuild": "node tools/repair-stale-view-chunks.mjs --source-only && node tools/clean-obsolete-sunburst.mjs && node src/scripts/migration/round5-static-graph-seed.mjs && node src/scripts/migration/round3-publish-maplibre-assets.mjs && node tools/compile-eurio-record-sef.mjs && node tools/run-tests.mjs --build",
     "predev": "node tools/repair-stale-view-chunks.mjs && node tools/clean-obsolete-sunburst.mjs && node src/scripts/migration/round5-static-graph-seed.mjs && node src/scripts/migration/round3-publish-maplibre-assets.mjs && node tools/compile-eurio-record-sef.mjs",
     "test": "node tools/run-tests.mjs",
-    "pretest": "node tools/repair-stale-view-chunks.mjs --source-only && node tools/clean-obsolete-sunburst.mjs"
+    "pretest": "node tools/repair-stale-view-chunks.mjs --source-only && node tools/clean-obsolete-sunburst.mjs && node src/scripts/migration/round5-static-graph-seed.mjs",
+    "pretest:targeted": "node tools/repair-stale-view-chunks.mjs --source-only && node tools/clean-obsolete-sunburst.mjs && node src/scripts/migration/round5-static-graph-seed.mjs",
+    "test:targeted": "node tools/run-tests.mjs --profile Targeted",
+    "build:fast": "node tools/build-with-profile.mjs Fast",
+    "build:targeted": "node tools/build-with-profile.mjs Targeted",
+    "build:full": "node tools/build-with-profile.mjs Full"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

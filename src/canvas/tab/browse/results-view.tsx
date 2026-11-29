@@ -6,11 +6,18 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Skeleton } from "@/components/ui/skeleton";
 import { DEFAULT_RECORD_TABLE, DEFAULT_RECORD_PROPERTY_CELL, DEFAULT_RECORD_VALUE_CELL, DEFAULT_RECORD_PROPERTY_BUTTON, DEFAULT_RECORD_VALUE_BUTTON } from "@/canvas/right/default-record-row-style";
 import { RDF_TYPE_URI } from "@/canvas/utils/query-controller";
+import type { ProviderResultRow } from "@/lib/provider-workspace-furniture";
 import { toLabel } from "@/lib/uri-labels";
 import type { FctResult, ScopeValue } from "@/canvas/utils/fct-response";
 type Preview = { kind: "record" | "facet"; label: string; direction: "forward" | "reverse" } | null;
 export interface BrowseResultsProps {
   results: FctResult[];
+  scoreByUri?: ReadonlyMap<string, Pick<ProviderResultRow,"score"|"color"|"badges"|"blankNode">>;
+  highlightedUri?: string;
+  /** Opt-in for provider-owned cards; ordinary Browse retains its Record actions. */
+  selectableCard?: boolean;
+  onHighlightResult?: (uri: string) => void;
+  emptyMessage?: string;
   seenUris?: ReadonlySet<string>;
   selectedUri: string;
   expandedUris: Set<string>;
@@ -35,10 +42,11 @@ export function recordMatchBoldMarkup(excerpt: string): string {
   return excerpt.replace(/&lt;(\/?)b&gt;/gi, "<$1b>")
     .replace(/<[^>]*>/g, tag => /^<\/?b>$/i.test(tag) ? tag : tag.replace(/</g, "&lt;").replace(/>/g, "&gt;"));
 }
-export function BrowseResults({ results, seenUris, selectedUri, expandedUris, setExpandedUris, showResultBadges, isRootView, liveQueryHasText, search, searchError, isLoading, endpointReady, facetHoverPreview, tutorialMode, onSelectResult, onNavigateClass, onNavigateMatchProperty, renderBadge }: BrowseResultsProps) {
+export function BrowseResults({ results, seenUris, selectedUri, expandedUris, setExpandedUris, showResultBadges, isRootView, liveQueryHasText, search, searchError, isLoading, endpointReady, facetHoverPreview, tutorialMode, onSelectResult, onNavigateClass, onNavigateMatchProperty, renderBadge, scoreByUri, highlightedUri, onHighlightResult, emptyMessage, selectableCard = false }: BrowseResultsProps) {
   return               <div data-results-scroll className="relative min-h-0 flex-1 overflow-y-auto p-2">
                 {!facetHoverPreview && results.map((item, index) => {
                   const isExpanded = expandedUris.has(item.uri);
+                  const decoration = scoreByUri?.get(item.uri);
                   const recordClasses = Array.from(new Set(
                     (item.scopeValues ?? [])
                       .filter((scopeValue) => scopeValue.property === RDF_TYPE_URI && scopeValue.direction === "forward")
@@ -51,11 +59,19 @@ export function BrowseResults({ results, seenUris, selectedUri, expandedUris, se
                     <div
                       key={`${item.uri}-${index}`}
                       data-result-selected={selectedUri === item.uri ? "true" : "false"}
+                      onClick={selectableCard ? event => {
+                        // Nested buttons own their actions; tooltip portals are not card surfaces.
+                        const target = event.target as Element;
+                        if (!event.currentTarget.contains(target) || target.closest?.("button, a, input, select, textarea, [role=button]")) return;
+                        onSelectResult(item.uri, event.shiftKey);
+                      } : undefined}
+                      onMouseEnter={onHighlightResult ? () => onHighlightResult(item.uri) : undefined}
+                      onMouseLeave={onHighlightResult ? () => onHighlightResult("") : undefined}
                       className={`mb-2 rounded-md border ${
                         selectedUri === item.uri
                           ? "border-primary"
                           : "border-border"
-                      }`}
+                      } ${selectableCard ? "cursor-pointer" : ""} ${(selectableCard ? (selectedUri || highlightedUri) === item.uri : highlightedUri === item.uri) ? "ring-2 ring-ring" : ""}`}
                     >
                       {showResultBadges && item.termType === "uri" && recordClasses.length > 0 && (
                         <div
@@ -74,14 +90,17 @@ export function BrowseResults({ results, seenUris, selectedUri, expandedUris, se
                       )}
                       <div className="flex items-start gap-2 p-3">
                         <button
+                          type="button"
+                          aria-pressed={selectableCard ? selectedUri === item.uri : undefined}
                           onClick={(event) => onSelectResult(item.uri,event.shiftKey)}
                           className="min-w-0 flex-1 text-left cursor-pointer"
                         >
                           <span className={`flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm ${seenUris?.has(item.uri) ? "font-normal" : "font-medium"} cursor-pointer`}>
+                            {decoration?.color && <span aria-hidden="true" className="inline-block size-2 rounded-full" style={{backgroundColor:decoration.color}} />}
                             <span>{item.title || (item.termType === "uri" ? toLabel(item.uri, "Class") : item.uri)}</span>
                           </span>
                           <span className="mt-1 block break-all text-xs text-muted-foreground">
-                            {item.uri}
+                            {decoration?.blankNode ? `_:${decoration.blankNode.label}` : item.uri}
                           </span>
                         </button>
 
@@ -109,6 +128,18 @@ export function BrowseResults({ results, seenUris, selectedUri, expandedUris, se
                         )}
                       </div>
 
+                      {decoration?.score !== undefined && <div className="px-3 pb-3">
+                        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground"><span>Score</span><span className="tabular-nums">{(decoration.score * 100).toFixed(1)}%</span></div>
+                        <div role="meter" aria-label="Result score" aria-valuemin={0} aria-valuemax={100} aria-valuenow={decoration.score * 100} className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{width:`${decoration.score * 100}%`,backgroundColor:decoration.color}} /></div>
+                      </div>}
+                      {Boolean(decoration?.badges?.length) && <div className="flex flex-wrap items-center gap-1.5 border-t border-border px-3 py-2" aria-label="Resemblance evidence and distances">
+                        {decoration?.badges?.map((badge,i)=><Tooltip key={i}><TooltipTrigger render={<span tabIndex={0} className="inline-flex max-w-full flex-wrap items-baseline gap-1 rounded-md bg-muted px-2 py-1 text-[11px] font-normal text-muted-foreground">
+                          <span className="font-medium text-foreground">{badge.label}</span><span className="max-w-[240px] truncate">{badge.value}</span>
+                          {badge.distance!==undefined&&<span className="tabular-nums text-foreground">Distance {badge.distance.toPrecision(4)}</span>}
+                          {badge.raw!==undefined&&<span className="tabular-nums">{badge.rawLabel??"Raw"}={badge.raw.toPrecision(5)}</span>}
+                          {badge.winner&&<span className="font-medium">Best</span>}{badge.note&&<span>{badge.note}</span>}
+                        </span>}/><TooltipContent>{badge.label}: {badge.value}{badge.distance!==undefined?` · Normalized distance (1 − closeness): ${badge.distance}`:""}{badge.raw!==undefined?` · ${badge.rawLabel??"Raw metric"}: ${badge.raw}`:""}{badge.note?` · ${badge.note}`:""}</TooltipContent></Tooltip>)}
+                      </div>}
                       {isRootView && liveQueryHasText && isExpanded && search.trim().length > 0 && (
                         <div className="border-t border-border px-3 py-2" aria-label="Matching Record properties">
                           <table className={DEFAULT_RECORD_TABLE}>
@@ -159,9 +190,9 @@ export function BrowseResults({ results, seenUris, selectedUri, expandedUris, se
                         ? "The selected graph server is not configured for this query. Review the graph-server selector."
                       : isLoading
                         ? <ElapsedStatus label="Locating" category="results" clockScope="results" />
-                        : !search.trim()
+                        : emptyMessage ?? (!search.trim()
                           ? "No resources returned for the initial empty-text query."
-                          : "No matching results."}
+                          : "No matching results.")}
                   </p>
                 )}
                 {/* Decorative missing-data placeholders share the REAL Results

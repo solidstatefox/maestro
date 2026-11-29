@@ -7,15 +7,16 @@ import { Layer, Rectangle, ResponsiveContainer, Sankey, Tooltip, type SankeyNode
 import { MaestroEmptyResults } from "@/components/ui/maestro-empty-results";
 import { D3SankeyDiagram } from "@/canvas/tab/analyze/d3-sankey";
 import { toLabel } from "@/lib/uri-labels";
-import { projectSankeyCoverage, type SankeyCoverageNode, type SankeyPredicate, type SankeyResource, type SankeyTerm,
+import { projectSankeyCoverage, type SankeyCoverageNode, type SankeyPredicate, type SankeyResource,
   SANKEY_MAX_PREDICATES, SANKEY_MAX_RESOURCES, SANKEY_MAX_VALUES_PER_PREDICATE } from "@/lib/sankey-coverage";
 import { mergeValuesQueryClone, parseListValuesXml, type ScopeValue } from "@/canvas/utils/fct-response";
 import { cachedFetchFct } from "@/lib/client-query-cache";
 import { LIST_VALUES_MAX_RESOURCES } from "@/lib/list-values-transport";
 import { findQueryNode } from "@/canvas/utils/query-controller";
 import { sankeyBranchesAtFocus, allSankeyBranches, sankeyInitialTerms, extendSankeyThroughQueryTree,
-  sankeyTermKey, SANKEY_MAX_TERMS_PER_BRANCH, SANKEY_MAX_DESCENDANT_REQUESTS,
+  SANKEY_MAX_TERMS_PER_BRANCH, SANKEY_MAX_DESCENDANT_REQUESTS,
   type SankeyTreeEdge, type SankeyQueryBranch } from "@/lib/sankey-query-tree";
+import { acquireSankeyDescendants } from "@/lib/sankey-evidence";
 import type { WorkspaceController } from "@/canvas/utils/workspace-controller";
 
 const colors:Record<SankeyCoverageNode["kind"],string> = {
@@ -74,83 +75,27 @@ export function AnalyzeSankey({workspace,renderer="recharts"}:{workspace:Workspa
     if(!initial.size){setForward({key:projectionKey,edges:[],truncated:false,error:""});return;}
     const controller=new AbortController();
     setForward(null);
-    void (async()=>{
-      const edges:SankeyTreeEdge[]=[];
-      let truncated=false;
-      let requests=0;
-      try{
-        const known=new Map(allSankeyBranches(branches).map(branch=>[branch.id,branch]));
-        let frontier=[...initial].flatMap(([id,terms])=>{
-          const branch=known.get(id);
-          return branch?[{branch,terms}]:[];
-        });
-        // BFS visits every descendant FCT property/role in the query tree.
-        // The bounded transport returns observed typed RDF values, never
-        // hypothetical relationships and never changes the live FCT query.
-        while(frontier.length && !controller.signal.aborted){
-          const next=new Map<string,Map<string,SankeyTerm>>();
-          for(const {branch,terms} of frontier){
-            if(!branch.children.length)continue;
-            const unique=[...new Map(terms.map(term=>[sankeyTermKey(term),term])).values()];
-            if(unique.length>SANKEY_MAX_TERMS_PER_BRANCH)truncated=true;
-            const selected=unique.slice(0,SANKEY_MAX_TERMS_PER_BRANCH);
-            for(let offset=0;offset<branch.children.length;offset+=24){
-              const columns=branch.children.slice(offset,offset+24);
-              for(let start=0;start<selected.length;start+=LIST_VALUES_MAX_RESOURCES){
-                if(controller.signal.aborted)return;
-                if(requests>=SANKEY_MAX_DESCENDANT_REQUESTS){truncated=true;break;}
-                const batch=selected.slice(start,start+LIST_VALUES_MAX_RESOURCES);
-                requests++;
-                const projectionQueryXml=mergeValuesQueryClone(workspace.queryXml,
-                  columns.map(item=>({property:item.iri,direction:item.direction})),
-                  batch.map(term=>({value:term.value,type:term.type==="literal"?"literal" as const:"uri" as const,
-                    ...(term.datatype?{datatype:term.datatype}:{}),...(term.lang?{lang:term.lang}:{})})));
-                const response=await cachedFetchFct("/proxy/api/fct",{
-                  method:"POST",cache:"no-store",signal:controller.signal,
-                  headers:{"Content-Type":"text/xml; charset=utf-8", "x-maestro-view-tab":"analyze", "x-maestro-view-ribbon":workspace.selectedAnalysisUri},
-                  body:projectionQueryXml,
-                });
-                const xml=await response.text();
-                if(!response.ok)throw new Error(`FCT descendant projection returned HTTP ${response.status}`);
-                const rows=parseListValuesXml(xml);
-                for(const parent of batch){
-                  const values=rows.get(parent.value)??[];
-                  for(const childBranch of columns){
-                    // An outgoing RDF edge cannot have a literal as subject.
-                    if(parent.type!=="uri" && childBranch.direction==="forward")continue;
-                    const related=values.filter(row=>row.property===childBranch.iri&&row.direction===childBranch.direction)
-                      .flatMap(row=>row.values).filter(term=>term.value!=="-" && (term.type==="uri"||term.type==="literal"));
-                    const seen=new Set<string>();
-                    for(const term of related){
-                      const child:SankeyTerm={value:term.value,type:term.type,
-                        ...(term.datatype?{datatype:term.datatype}:{}),...(term.lang?{lang:term.lang}:{})};
-                      const id=sankeyTermKey(child);
-                      if(seen.has(id))continue;
-                      seen.add(id);
-                      edges.push({branchId:childBranch.id,parent,child});
-                      const children=next.get(childBranch.id)??new Map<string,SankeyTerm>();
-                      children.set(id,child);
-                      next.set(childBranch.id,children);
-                    }
-                  }
-                }
-              }
-              if(requests>=SANKEY_MAX_DESCENDANT_REQUESTS)break;
-            }
-            if(requests>=SANKEY_MAX_DESCENDANT_REQUESTS)break;
-          }
-          if(requests>=SANKEY_MAX_DESCENDANT_REQUESTS)break;
-          frontier=[...next].flatMap(([id,terms])=>{
-            const branch=known.get(id);
-            return branch?[{branch,terms:[...terms.values()]}]:[];
-          });
-        }
-        if(!controller.signal.aborted)setForward({key:projectionKey,edges,truncated,error:""});
-      }catch(error){
-        if(!controller.signal.aborted)setForward({key:projectionKey,edges,truncated,
-          error:error instanceof Error?error.message:"Could not load downstream relationships."});
-      }
-    })();
+    void acquireSankeyDescendants(branches,initial,{
+      termsPerBranch:SANKEY_MAX_TERMS_PER_BRANCH,maxRequests:SANKEY_MAX_DESCENDANT_REQUESTS,
+      batchSize:LIST_VALUES_MAX_RESOURCES,columnBatchSize:24,
+    },async(columns,batch,signal)=>{
+      const projectionQueryXml=mergeValuesQueryClone(workspace.queryXml,
+        columns.map(item=>({property:item.iri,direction:item.direction})),
+        batch.map(term=>({value:term.value,type:term.type==="literal"?"literal" as const:"uri" as const,
+          ...(term.datatype?{datatype:term.datatype}:{}),...(term.lang?{lang:term.lang}:{})})));
+      const response=await cachedFetchFct("/proxy/api/fct",{
+        method:"POST",cache:"no-store",signal,
+        headers:{"Content-Type":"text/xml; charset=utf-8", "x-maestro-view-tab":"analyze", "x-maestro-view-ribbon":workspace.selectedAnalysisUri},
+        body:projectionQueryXml,
+      });
+      const xml=await response.text();
+      if(!response.ok)throw new Error(`FCT descendant projection returned HTTP ${response.status}`);
+      return parseListValuesXml(xml);
+    },controller.signal).then(result=>{
+      if(!controller.signal.aborted)setForward({key:projectionKey,...result});
+    }).catch(error=>{
+      if(!controller.signal.aborted)setForward({key:projectionKey,edges:[],truncated:false,error:error instanceof Error?error.message:"Could not load downstream relationships."});
+    });
     return ()=>controller.abort();
   },[projectionKey]);
   const currentForward=forward?.key===projectionKey?forward:null;

@@ -10,6 +10,8 @@ import { useEffect, useState } from "react";
 import { parseAlphabetSelections, toggleAlphabetSelection } from "@/lib/alphabet-selections";
 import { createBreadcrumbRenderers } from "@/canvas/top/breadcrumb-renderers";
 import { BrowseQueryTreeCanvas, BrowseGroupsCanvas, BrowseChatCanvas, BrowseResultsCanvas } from "@/canvas/tab/browse/page";
+import { ResultsPageNavigation } from "./results-page-navigation";
+import { QueryTreeResizeHandle } from "./query-tree-resize-handle";
 import { ViewTabCanvas } from "@/canvas/tab/view/page";
 import { AnalyzeTabCanvas } from "@/canvas/tab/analyze/page";
 
@@ -108,22 +110,26 @@ const TEXT_SEARCH_NAME_PROPERTIES = [
 
 import type { WorkspaceController } from "@/canvas/utils/workspace-controller";
 
-/** UI owned by CenterCanvasPanel. State and commands come from the shared workspace controller. */
-export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceController }) {
+/** Shared query-context diagnostic furniture, including existing dismissal behavior. */
+export function QueryContextValidationNotice({ workspace }: { workspace: WorkspaceController }) {
   const [dismissedQueryValidation, setDismissedQueryValidation] = useState("");
-  const [inspectorProviderKind, setInspectorProviderKind] = useState<ProviderKind>("policies");
   const contextReportKey = `${workspace.queryXml}::${workspace.historyBookmarkId ?? ""}`;
   const showingContextValidation = workspace.workspaceTab === "analyze" ||
-    (workspace.workspaceTab === "view" && workspace.viewPanel === "perspectives");
+    (workspace.workspaceTab === "view" && workspace.viewPanel !== "providers");
   const contextValidation = showingContextValidation ? workspace.queryContextReport : null;
   const contextValidationPending = showingContextValidation && workspace.queryContextLoading;
   const contextValidationProblem = showingContextValidation ? workspace.queryContextError : "";
-  const contextValidationNode = showingContextValidation ? <div className="shrink-0 px-4 pb-2">
+  return showingContextValidation ? <div className="shrink-0 px-4 pb-2">
     {contextValidationPending && <p role="status" className="py-2 text-xs text-muted-foreground"><ElapsedStatus label="Validating query context" category="other" clockScope="component:query-context" /></p>}
     {contextValidationProblem && <ErrorDetails prefix="Query SHACL validation" error={contextValidationProblem} />}
     {contextReportKey !== dismissedQueryValidation &&
       <ValidationNotice report={contextValidation} onDismiss={() => setDismissedQueryValidation(contextReportKey)} />}
   </div> : null;
+}
+
+/** UI owned by CenterCanvasPanel. State and commands come from the shared workspace controller. */
+export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceController }) {
+  const [inspectorProviderKind, setInspectorProviderKind] = useState<ProviderKind>("policies");
   const {
     activeBreadcrumbIndex,
     activeLeafId,
@@ -330,30 +336,17 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                 (effectiveResultsTotalCount === null && !resultsPageComplete && results.length > 0) ||
                 (effectiveResultsTotalCount !== null && effectiveResultsTotalCount > resultsPageSize)) ||
                 centralTab === "groups" && selectedGroupByOption && (groupValues.length > resultsPageSize || groupHasMoreBatches))) && (
-                <div className="flex min-h-[42px] shrink-0 items-center justify-between gap-2 border-b border-border px-3 py-2 text-xs">
-                  <span className="text-muted-foreground" aria-live="polite">
-                    {centralTab === "groups"
+                <ResultsPageNavigation position={centralTab === "groups"
                       ? formatPagePosition(groupUiPage, Math.max(1, Math.ceil(groupValues.length / resultsPageSize)), groupHasMoreBatches)
                       : effectiveResultsTotalCount === null
                         ? formatPagePosition(resultsUiPage, resultsPageComplete ? Math.max(1, Math.ceil(results.length / resultsPageSize)) : null)
                         : formatPagePosition(resultsUiPage, Math.max(1, Math.ceil(effectiveResultsTotalCount / resultsPageSize)))}
-                  </span>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <button
-                      type="button"
-                      className="rounded-md border border-input px-2 py-1 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
-                      onClick={() => {
+                    onPrevious={() => {
                         if (centralTab === "groups") setGroupUiPage((page) => Math.max(0, page - 1));
                         else changeResultsPage(-1);
-                      }}
-                      disabled={(centralTab === "groups" ? groupUiPage === 0 : resultsUiPage === 0) || isSearching || groupValuesLoading}
-                    >
-                      Previous
-                    </button>
-                    <button
-                      type="button"
-                      className="rounded-md border border-input px-2 py-1 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
-                      onClick={() => {
+                    }}
+                    previousDisabled={(centralTab === "groups" ? groupUiPage === 0 : resultsUiPage === 0) || isSearching || groupValuesLoading}
+                    onNext={() => {
                         if (centralTab === "groups") {
                           const nextPage = groupUiPage + 1;
                           setGroupUiPage(nextPage);
@@ -361,19 +354,14 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                             setGroupBatchOffset(groupValues.length);
                           }
                         } else changeResultsPage(1);
-                      }}
-                      disabled={isSearching || groupValuesLoading || (centralTab === "groups"
+                    }}
+                    nextDisabled={isSearching || groupValuesLoading || (centralTab === "groups"
                         ? ((groupUiPage + 1) * resultsPageSize >= groupValues.length && !groupHasMoreBatches)
                         : effectiveResultsTotalCount === null
                           ? (results.length <= (resultsUiPage + 1) * resultsPageSize && (resultsPageComplete || resultsBatchRequestPending.current))
-                          : resultsUiPage + 1 >= Math.ceil(effectiveResultsTotalCount / resultsPageSize))}
-                    >
-                      Next
-                    </button>
-                  </div>
-                </div>
+                          : resultsUiPage + 1 >= Math.ceil(effectiveResultsTotalCount / resultsPageSize))}/>
               )}
-              {contextValidationNode}
+              <QueryContextValidationNotice workspace={workspace} />
               <ViewTabCanvas workspace={workspace} />
               <AnalyzeTabCanvas workspace={workspace} />
 
@@ -441,32 +429,7 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                 </div>
               )}
               {/* Drag the separator to resize the Results / Query Tree split. */}
-              {workspaceTab === "browse" && queryTreeOpen && <div
-                role="separator"
-                aria-orientation="horizontal"
-                aria-label="Resize Query Tree height"
-                aria-valuemin={15}
-                aria-valuemax={75}
-                aria-valuenow={Math.round(queryTreeHeightPercent)}
-                tabIndex={0}
-                onPointerDown={(event) => {
-                  event.preventDefault();
-                  event.currentTarget.setPointerCapture(event.pointerId);
-                }}
-                onPointerMove={(event) => {
-                  if (!(event.buttons & 1) || !centralPaneRef.current) return;
-                  const bounds = centralPaneRef.current.getBoundingClientRect();
-                  if (bounds.height <= 0) return;
-                  const next = Math.max(15, Math.min(75, ((bounds.bottom - event.clientY) / bounds.height) * 100));
-                  setQueryTreeHeightPercent(Math.round(next * 10) / 10);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
-                  event.preventDefault();
-                  setQueryTreeHeightPercent((height) => Math.max(15, Math.min(75, height + (event.key === "ArrowUp" ? 2 : -2))));
-                }}
-                className="z-10 flex h-2 shrink-0 cursor-row-resize touch-none items-center justify-center border-y border-border bg-muted/70 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              ><span className="h-0.5 w-10 rounded-full bg-muted-foreground/60" /></div>}
+              {workspaceTab === "browse" && queryTreeOpen && <QueryTreeResizeHandle centralPaneRef={centralPaneRef} queryTreeHeightPercent={queryTreeHeightPercent} setQueryTreeHeightPercent={setQueryTreeHeightPercent} />}
               {/* Query Tree pane: its height is user-resizable and persisted in IndexedDB. */}
               <BrowseQueryTreeCanvas workspace={workspace} />
               {workspaceTab === "browse" && <div className="group/header shrink-0 border-t bg-muted p-3">

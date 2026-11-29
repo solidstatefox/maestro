@@ -24,7 +24,7 @@ export const FACET_PROVIDER_FRAME_MS = 150;
  * descending diagonal, Sparkle, Sparkles reflected about the vertical axis,
  * Sparkles then reflected about the ascending diagonal, Sparkle, then a final
  * composite Sparkles frame with both the normal and vertically reflected
- * glyphs so the small stars occupy all four corners. */
+ * glyphs, followed by that composite reflected across the descending diagonal. */
 export const FACET_PROVIDER_FRAMES = [
   { layers: [{ icon: "sparkle", transform: "none" }] },
   { layers: [{ icon: "sparkles", transform: "none" }] },
@@ -37,23 +37,28 @@ export const FACET_PROVIDER_FRAMES = [
     { icon: "sparkles", transform: "none" },
     { icon: "sparkles", transform: "scaleX(-1)" },
   ] },
+  { layers: [
+    { icon: "sparkles", transform: "matrix(0,1,1,0,0,0)" },
+    { icon: "sparkles", transform: "matrix(0,-1,1,0,0,0)" },
+  ] },
 ] as const;
 export type FacetProviderActivity = { attempt: string; queued: boolean; discovering: boolean };
 export type FacetProviderProgressInput = FacetProviderActivity & { enabled: boolean; renderer: string; waitingForData: boolean };
 type ProgressContext = { input: FacetProviderProgressInput; rendered: string; completed: string; frame: number };
 const emptyInput: FacetProviderProgressInput = { attempt: "", queued: false, discovering: false, enabled: false, renderer: "", waitingForData: false };
 const terminal = ({ input, rendered }: ProgressContext) => !input.enabled ||
-  (!input.discovering && (!input.renderer || rendered === input.renderer && !input.waitingForData));
-const outstanding = ({ input, completed }: ProgressContext) => Boolean(input.attempt && input.queued && input.attempt !== completed);
+  (!input.renderer ? !input.discovering : rendered === input.renderer && !input.waitingForData);
+const visible = ({ input }: ProgressContext) => Boolean(input.renderer);
+const outstanding = ({ input, completed }: ProgressContext) => Boolean(input.attempt && (input.queued || input.renderer) && input.attempt !== completed);
 export const facetProviderProgressMachine = setup({
   types: {
     context: {} as ProgressContext,
     events: {} as { type: "SYNC"; input: FacetProviderProgressInput } | { type: "RENDER"; identity: string; ready: boolean },
   },
   guards: {
-    pending: ({ context }) => outstanding(context) && !terminal(context),
+    pending: ({ context }) => outstanding(context) && visible(context) && !terminal(context),
     settled: ({ context }) => outstanding(context) && terminal(context),
-    hidden: ({ context }) => !outstanding(context) || terminal(context),
+    hidden: ({ context }) => !outstanding(context) || !visible(context) || terminal(context),
   },
   actions: {
     complete: assign(({ context }) => ({ completed: context.input.attempt, frame: 0 })),

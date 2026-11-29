@@ -1,0 +1,81 @@
+@prefix mui: <gttp://ggg.maestro.ecosys/ns/ui#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+
+mui:WeightedRadialRMS
+    a mui:AggregationFunction ;
+    rdfs:label "Weighted radial RMS"@en ;
+    mui:tensorFamily mui:TensorAggregation ;
+    mui:tensorInputKind mui:TensorWeightedFeatureVector ;
+    mui:tensorOutputKind mui:TensorUnitCloseness ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorFormula "1-sqrt(sum(w*(1-q)^2)/sum(w))" ;
+    mui:tensorDomain "q in [0,1], finite nonnegative weights, positive total weight; White paper principal operator." ;
+    mui:tensorImplementation mui:WeightedRadialRMSImplementation ;
+    mui:tensorDefault true .
+
+mui:WeightedRadialRMSImplementation
+    a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "aggregation.weightedRadialRMS" ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorImplementationStatus mui:TensorProposed .
+
+mui:WeightedArithmeticMean
+    a mui:AggregationFunction ;
+    rdfs:label "Weighted Arithmetic Mean"@en ;
+    mui:tensorFamily mui:TensorAggregation ;
+    mui:tensorInputKind mui:TensorWeightedFeatureVector ;
+    mui:tensorOutputKind mui:TensorUnitCloseness ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorFormula "sum(w*q)/sum(w)" ;
+    mui:tensorDomain "q in [0,1], finite nonnegative weights, positive total weight; White paper alternative." ;
+    mui:tensorImplementation mui:WeightedArithmeticMeanImplementation .
+
+mui:WeightedArithmeticMeanImplementation
+    a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "aggregation.weightedArithmeticMean" ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorImplementationStatus mui:TensorProposed .
+
+mui:MinimumCloseness
+    a mui:AggregationFunction ;
+    rdfs:label "Minimum Closeness"@en ;
+    mui:tensorFamily mui:TensorAggregation ;
+    mui:tensorInputKind mui:TensorWeightedFeatureVector ;
+    mui:tensorOutputKind mui:TensorUnitCloseness ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorFormula "min(q_i where w_i>0)" ;
+    mui:tensorDomain "q in [0,1], finite nonnegative weights, positive total weight; Ignores weight magnitude; zero weights excluded." ;
+    mui:tensorImplementation mui:MinimumClosenessImplementation .
+
+mui:MinimumClosenessImplementation
+    a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "aggregation.minimum" ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorImplementationStatus mui:TensorProposed .
+
+mui:WeightedGeometricMean
+    a mui:AggregationFunction ;
+    rdfs:label "Weighted Geometric Mean"@en ;
+    mui:tensorFamily mui:TensorAggregation ;
+    mui:tensorInputKind mui:TensorWeightedFeatureVector ;
+    mui:tensorOutputKind mui:TensorUnitCloseness ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorFormula "exp(sum(w*ln(q))/sum(w))" ;
+    mui:tensorDomain "q in [0,1], finite nonnegative weights, positive total weight; Any positive-weight q=0 =>0." ;
+    mui:tensorImplementation mui:WeightedGeometricMeanImplementation .
+
+mui:WeightedGeometricMeanImplementation
+    a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "aggregation.weightedGeometricMean" ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorImplementationStatus mui:TensorProposed .
+

@@ -133,3 +133,17 @@ test('ranked predicate selection projects from the analyzer focus, not the prior
   if(nested)assert.match(plan.query,/<urn:breadcrumb>/);
  }
 });
+
+test('explicit pair requests use one complete evidence row, including zero and self',async()=>{
+ const p=compileFctXmlToSparql(xml('relation-agreement',false,'compare-predicate="urn:reference" limit="1"'));
+ assert.equal(p.predicateSynset?.pairCandidate,'urn:reference');assert.match(p.query,/\?agreeingSubjects/);assert.match(p.query,/<urn:reference>/);
+ const rows=await executePredicateSynset(p,async q=>q===p.predicateSynset!.budgetQuery?data([{candidates:lit(1),pairs:lit(2)}]):data([{c1:uri('urn:reference'),reference:lit(1),candidate:lit(1),common:lit(1),subjectsUnion:lit(1),agreeingSubjects:lit(1)}]),signal());
+ assert.ok(Number(rows[0].similarity.value)>0&&Number(rows[0].similarity.value)<1);
+ const r=compileFctXmlToSparql(xml('rulealign',true,'compare-predicate="urn:q" limit="1"'));
+ assert.equal(r.predicateSynset?.pairCandidate,'urn:q');assert.match(r.query,/<urn:q>/);assert.match(r.query,/\?commonDefinitions/);
+ const pair=await executePredicateSynset(r,async q=>q===SYNSET_VERSION_QUERY?version:q===SYNSET_BI_PROBE?witness:q===r.predicateSynset!.budgetQuery?data([{candidates:lit(1),pairs:lit(4)}]):q===r.predicateSynset!.ruleBudgetQuery?data([{rules:lit(4)}]):data([{c1:uri('urn:q'),referenceDefinitions:lit(1),candidateDefinitions:lit(1),commonDefinitions:lit(0)}]),signal());
+ assert.equal(pair[0].similarity.value,'0');
+ assert.equal(compileFctXmlToSparql(xml()).predicateSynset?.pairCandidate,undefined);
+ await assert.rejects(executePredicateSynset(p,async q=>q===p.predicateSynset!.budgetQuery?data([{candidates:lit(1),pairs:lit(2)}]):data([]),signal()),/Missing or ambiguous predicate comparison evidence/);
+ assert.throws(()=>compileFctXmlToSparql(xml('relation-agreement',false,'compare-predicate="not-an-iri"')),/comparison predicate/);
+});

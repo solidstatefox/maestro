@@ -23,6 +23,7 @@ function loadDiscovery(decisions, captured, fixtureRows, probeProviderPopulation
     // not a direct browser fetch that would bypass queue/clock attribution.
     fetch:async()=>{throw Error('discovery bypassed maestroQueryFetch');},
     require(name){
+      if(name==='./provider-workspace-furniture') {const out={};vm.runInNewContext(ts.transpileModule(source('src/lib/provider-workspace-furniture.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:out,DOMException,require(name){if(name!=="./rdf-iri")throw Error(name);const rdf={};vm.runInNewContext(ts.transpileModule(source("src/lib/rdf-iri.ts"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:rdf,URL});return rdf;}});return out;}
       if(name==='./builtin-analyses') {const out={};vm.runInNewContext(ts.transpileModule(source('src/lib/builtin-analyses.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:out});return out;}
       if(name==='@/lib/ribbon-discovery-limits') return {ribbonDiscoveryLimit:(_key,value)=>value,RIBBON_DISCOVERY_DEFAULTS:{perspectives:1000,analysis:50},readRibbonDiscoveryLimits:()=>({perspectives:1000,analysis:50})};
       if(name==='@/lib/constants/graphs') return { GRAPH:{SHACL_POLICIES:'shacl-policies',STATUS:'status',POLICY_APPROVALS:'policy-approvals',APPBAR:'appbar'}, resolveGraph:(key,base)=>base+'/'+({ 'shacl-policies':'shacl/policies',status:'status','policy-approvals':'status',appbar:'appbar'}[key]||key) };
@@ -204,3 +205,26 @@ test('Code Block and ribbon use byte-identical discovery SELECTs and the persona
  const result=await api.discoverAnalyses([klass]);
  assert.equal(result.items.length,1); assert.equal(result.items[0].uri,'urn:analysis:20'); assert.equal(result.warnings.length,1);
  });
+
+
+test('Only approved eligible widgets can request complete three-pane furniture', async()=>{
+  const ns='gttp://ggg.maestro.ecosys/ns/ui#';
+  const row=(fields)=>Object.fromEntries(Object.entries(fields).map(([key,value])=>[key,{value}]));
+  const ordinary=row({provider:'urn:ordinary',template:'urn:ordinary-widget',matchedClass:klass,stylesheet:'<xsl:stylesheet id="ordinary"/>'});
+  const three=row({provider:'urn:three',template:'urn:three-widget',matchedClass:klass,stylesheet:'<xsl:stylesheet id="three"/>',workspaceLayout:ns+'ThreePaneLayout',centerPane:ns+'ResultsPane',rightPane:ns+'ProviderPane'});
+  const incomplete=row({provider:'urn:invalid',template:'urn:invalid-widget',matchedClass:klass,stylesheet:'<xsl:stylesheet id="bad"/>',workspaceLayout:ns+'ThreePaneLayout'});
+  const queries=[];
+  const approved=await loadDiscovery('Approved',queries,[ordinary,three,incomplete])([klass]);
+  assert.equal(approved.length,2);
+  assert.equal(approved.find(item=>item.uri==='urn:three').furniture,'results-and-provider');
+  assert.equal(approved.find(item=>item.uri==='urn:ordinary').furniture,undefined);
+  assert.match(queries[0],/OPTIONAL \{ \?template mui:workspaceLayout \?workspaceLayout \}/);
+  const denied=await loadDiscovery({'urn:ordinary':'Approved','urn:three':'Pending'},[],[ordinary,three])([klass]);
+  assert.equal(denied.length,1);
+  assert.equal(denied[0].uri,'urn:ordinary');
+  const conflict={...three,rightPane:{value:ns+'RecordPane'}};
+  const conflicting=await loadDiscovery('Approved',[],[three,conflict,ordinary])([klass]);
+  assert.equal(conflicting.length,1);
+  assert.equal(conflicting[0].uri,'urn:ordinary');
+  assert.equal((await loadDiscovery('Approved',[],[three])(['urn:other'])).length,0);
+});

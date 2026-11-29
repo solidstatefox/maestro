@@ -178,7 +178,7 @@ export function parseFctQueryXml(xml: string): FctQueryTree | null {
   let hasQueryText = false;
   let hasQueryView = false;
   const elementChildren = (element: Element) => Array.from(element.children);
-  const parseNode = (element: Element, path: string, isRootChild: boolean): FctQueryNode => {
+  const parseNode = (element: Element, path: string, isRootChild: boolean, metadata = false): FctQueryNode => {
     const name = element.localName;
     const attributes: Record<string, string> = {};
     for (const attribute of Array.from(element.attributes)) if (!(name === "view" && attribute.name === "indexLang")) attributes[attribute.name] = attribute.value;
@@ -210,8 +210,8 @@ export function parseFctQueryXml(xml: string): FctQueryTree | null {
     id = xmlId || id;
     if (usedIds.has(id)) id = `legacy-duplicate-${path}-${name}`;
     usedIds.add(id);
-    const children = name === "view" ? [] : elementChildren(element).map((child, index) => parseNode(child, `${path}.${index}`, false));
-    const text = name === "text" || name === "value" || name === "status" ? (element.textContent ?? "") : undefined;
+    const children = name === "view" ? [] : elementChildren(element).map((child, index) => parseNode(child, `${path}.${index}`, false, metadata || name === "axis"));
+    const text = name === "text" || name === "value" || name === "status" || name === "axis" || metadata ? Array.from(element.childNodes).filter(child => child.nodeType === 3 || child.nodeType === 4).map(child => child.nodeValue ?? "").join("") : undefined;
     return { id, uiKey, name, attributes, ...(text !== undefined ? { text } : {}), children };
   };
   const children = elementChildren(root).map((child, index) => parseNode(child, String(index), true));

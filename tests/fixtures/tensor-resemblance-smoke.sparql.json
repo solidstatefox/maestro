@@ -1,0 +1,101 @@
+{
+  "results": {
+    "bindings": [
+      {
+        "tensorRoot": {
+          "type": "uri",
+          "value": "urn:maestro:smoke:A"
+        },
+        "tensorV1": {
+          "type": "bnode",
+          "value": "school1"
+        },
+        "tensorV2": {
+          "type": "literal",
+          "value": "25000",
+          "datatype": "http://www.w3.org/2001/XMLSchema#integer"
+        },
+        "tensorV3": {
+          "type": "literal",
+          "value": "100",
+          "datatype": "http://www.w3.org/2001/XMLSchema#integer"
+        },
+        "tensorCount": {
+          "type": "literal",
+          "value": "4",
+          "datatype": "http://www.w3.org/2001/XMLSchema#integer"
+        }
+      },
+      {
+        "tensorRoot": {
+          "type": "uri",
+          "value": "urn:maestro:smoke:B"
+        },
+        "tensorV1": {
+          "type": "bnode",
+          "value": "school2"
+        },
+        "tensorV2": {
+          "type": "literal",
+          "value": "25000",
+          "datatype": "http://www.w3.org/2001/XMLSchema#integer"
+        },
+        "tensorV3": {
+          "type": "literal",
+          "value": "10",
+          "datatype": "http://www.w3.org/2001/XMLSchema#integer"
+        },
+        "tensorCount": {
+          "type": "literal",
+          "value": "4",
+          "datatype": "http://www.w3.org/2001/XMLSchema#integer"
+        }
+      },
+      {
+        "tensorRoot": {
+          "type": "uri",
+          "value": "urn:maestro:smoke:B"
+        },
+        "tensorV1": {
+          "type": "bnode",
+          "value": "school3"
+        },
+        "tensorV2": {
+          "type": "literal",
+          "value": "5000",
+          "datatype": "http://www.w3.org/2001/XMLSchema#integer"
+        },
+        "tensorV3": {
+          "type": "literal",
+          "value": "100",
+          "datatype": "http://www.w3.org/2001/XMLSchema#integer"
+        },
+        "tensorCount": {
+          "type": "literal",
+          "value": "4",
+          "datatype": "http://www.w3.org/2001/XMLSchema#integer"
+        }
+      },
+      {
+        "tensorRoot": {
+          "type": "uri",
+          "value": "urn:maestro:smoke:C"
+        },
+        "tensorCount": {
+          "type": "literal",
+          "value": "4",
+          "datatype": "http://www.w3.org/2001/XMLSchema#integer"
+        }
+      }
+    ]
+  },
+  "head": {
+    "vars": [
+      "tensorCount",
+      "tensorRoot",
+      "tensorV1",
+      "tensorV2",
+      "tensorV3"
+    ]
+  }
+}

@@ -420,6 +420,7 @@ export type SettingsPaneWorkspace = Pick<WorkspaceController,
   | "deleteBookmarks"
   | "deleteCurrentQueryHistory"
   | "exportBookmarks"
+  | "refreshImportedHistory"
   | "groupBatchSize"
   | "historyBookmarkId"
   | "importBookmarks"

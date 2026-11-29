@@ -111,10 +111,12 @@ export function BrowseGroupsCanvas({ workspace }: { workspace: WorkspaceControll
 }
 
 /** BrowseQueryTreeCanvas: Browse-only content, using the shared query and result state. */
-export function BrowseQueryTreeCanvas({ workspace }: { workspace: WorkspaceController }) {
- const { queryTree, queryTreeHeightPercent, queryTreeOpen, renderQueryNode, search, searchNode, uriNode, workspaceTab } = workspace;
+export function BrowseQueryTreeCanvas({ workspace, presentation }: { workspace: WorkspaceController; presentation?: {open: boolean; heightPercent: number; description?: string} }) {
+ const { queryTree, renderQueryNode, search, searchNode, uriNode, workspaceTab } = workspace;
+ const queryTreeOpen = presentation?.open ?? workspace.queryTreeOpen;
+ const queryTreeHeightPercent = presentation?.heightPercent ?? workspace.queryTreeHeightPercent;
  return <>
-{workspaceTab === "browse" && <div
+{(workspaceTab === "browse" || presentation !== undefined) && <div
                 id="central-panel-query-tree"
                 role="region"
                 aria-label="Query Tree"
@@ -129,7 +131,7 @@ export function BrowseQueryTreeCanvas({ workspace }: { workspace: WorkspaceContr
                       <button type="button" data-maestro-reference-cancel onClick={workspace.cancelReferenceTargetPick}
                         className="rounded border px-2 py-1 text-xs" aria-label="Cancel reference target selection">Cancel</button>
                     </> : <p className="text-xs text-muted-foreground">
-                      Live query structure. Hold Shift over a successor to preview its green path; Shift+click to toggle a transported facet.
+                      {presentation?.description ?? "Live query structure. Hold Shift over a successor to preview its green path; Shift+click to toggle a transported facet."}
                     </p>}
                   </div>
                   {workspace.pickingReferenceTarget && workspace.valueReferenceError ? <p role="alert" className="mb-2 text-xs text-destructive">{workspace.valueReferenceError}</p> : null}
@@ -145,7 +147,7 @@ export function BrowseQueryTreeCanvas({ workspace }: { workspace: WorkspaceContr
                     })}
                     {/* <text> and <value> always lead the tree; the sort is stable, so the rest keep query order. */}
                     {queryTree.children
-                      .filter((node) => node.name !== "class")
+                      .filter((node) => node.name !== "class" && node.name !== "axis")
                       .sort((left, right) => Number(right.name === "text" || right.name === "value") - Number(left.name === "text" || left.name === "value"))
                       .map((node) => <Fragment key={node.id}>{renderQueryNode(node)}</Fragment>)}
                   </ul>

@@ -865,6 +865,7 @@ async function handlePost(request: Request) {
       if (!value || typeof value !== "object") return;
       if (Array.isArray(value)) { value.forEach(collectStatusAddresses); return; }
       for (const [tag, child] of Object.entries(value)) {
+        if (tag === "axis") continue; // authoring metadata is not a federation constraint
         if (tag === "status" && child && typeof child === "object") {
           for (const item of Array.isArray(child) ? child : [child]) {
             const address = (item as Record<string,unknown>)["@_addr"];

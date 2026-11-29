@@ -3,7 +3,7 @@ import registry from "../../../graph/graph-registry.json";
 export const GRAPH = {
   STATE_MACHINES: "state-machines", STATUS: "status", SHACL_POLICIES: "shacl-policies",
   APPBAR: "appbar", BOOKMARKS: "bookmarks", HISTORY: "history",
-  ONTOLOGY_CACHE: "ontology-cache", GRAPHS: "graphs", GRAPH_SERVERS: "graph-servers", POLICY_APPROVALS: "policy-approvals", ONTOLOGY: "ontology", OTC_TRANSCODERS: "otc-transcoders", KINDS: "kinds",
+  ONTOLOGY_CACHE: "ontology-cache", GRAPHS: "graphs", GRAPH_SERVERS: "graph-servers", POLICY_APPROVALS: "policy-approvals", ONTOLOGY: "ontology", OTC_TRANSCODERS: "otc-transcoders", KINDS: "kinds", TENSOR: "tensor",
 } as const;
 export type GraphKey = typeof GRAPH[keyof typeof GRAPH];
 const entries = Object.entries(registry) as Array<[GraphKey, string]>;

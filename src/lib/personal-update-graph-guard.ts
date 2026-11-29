@@ -109,3 +109,17 @@ export function hasExplicitPersonalUpdateTemplates(structure:string):boolean {
   }
   skip();return cursor===text.length;
 }
+
+/** Full Bookmark query projections are larger than ordinary metadata edits.
+ * Grant the existing bulk-insert bound only to a single explicit named-graph
+ * DELETE/INSERT operation confined to this session's Bookmarks graph. The
+ * proxy still enforces its complete update syntax and graph authorization. */
+export function personalUpdateLengthLimit(update: string, bookmarkGraph: string): number {
+  if (/^INSERT\s+DATA\s*\{/i.test(update.trim())) return 2_000_000;
+  if (/^DELETE\s*\{/i.test(update.trim())) {
+    const {graphs,hasImplicitGraph,structure}=inspectPersonalUpdateGraphs(update);
+    if (!hasImplicitGraph && graphs.length && graphs.every(graph=>graph===bookmarkGraph) &&
+        /\bINSERT\b/i.test(structure) && hasExplicitPersonalUpdateTemplates(structure)) return 2_000_000;
+  }
+  return 100_000;
+}

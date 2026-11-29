@@ -36,7 +36,7 @@ function personalFixture() {
       return { ok: true, headers: new Headers(), text: async () => JSON.stringify({ results: { bindings: [] } }) };
     } },
     "@/lib/constants/graphs": { GRAPH: { STATUS: "status" }, resolveGraph: () => "urn:status" },
-    "@/lib/personal-update-graph-guard": { inspectPersonalUpdateGraphs: () => ({ graphs: [] }) },
+    "@/lib/personal-update-graph-guard": { inspectPersonalUpdateGraphs: () => ({ graphs: [] }), personalUpdateLengthLimit: () => 2_000_000 },
     "@/lib/client-query-cache": { maestroQueryFetch: view },
     "./personal-sparql-health": {},
   });

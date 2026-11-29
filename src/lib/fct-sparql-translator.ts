@@ -8,6 +8,8 @@ import { ALL_GRAPHS } from "./graph-address-mode";
 import { getPath, indexFctPaths, type FctPathHop } from "./fct-get-path";
 import { inspectFctValueReferences, type ReferenceNode } from "./fct-value-references";
 import { effectiveMaestroLanguage, validMaestroLanguage } from "./maestro-language";
+import type { TensorEvidenceBranch } from "./tensor/compiler";
+import type { TensorEvidenceProjection } from "./tensor/evidence";
 
 type XmlNode = {
   name: string;
@@ -23,9 +25,12 @@ type XmlNode = {
 export type PredicateAnalysisStage = { kind: "incidence" | "coverage" | "value-counts"; offset: number; limit: number }
   | { kind: "population" };
 
+/** Internal, read-only correlated projection. Not a public FCT view or route. */
+export type TensorEvidenceStage = { branches: readonly TensorEvidenceBranch[]; maxRows: number };
 export type FctSparqlView = FctViewType;
 export type CompiledFctQuery = {
   query: string;
+  tensorEvidence?: TensorEvidenceProjection;
   view: FctSparqlView;
   limit: number;
   offset: number;
@@ -33,7 +38,7 @@ export type CompiledFctQuery = {
   maxPredicateCandidates?: number;
   maxPredicateIncidenceRows?: number;
   predicateRankAlgorithm?: PredicateRankAlgorithm;
-  predicateSynset?: { algorithm: PredicateSynsetAlgorithm; carrier: string; confidenceN: number; budgetQuery: string; ruleBudgetQuery?: string };
+  predicateSynset?: { algorithm: PredicateSynsetAlgorithm; carrier: string; confidenceN: number; budgetQuery: string; ruleBudgetQuery?: string; pairCandidate?: string };
   target: string;
   focusRelationship?: { predicate: string; direction: "forward" | "reverse" };
   graphOnly: boolean;
@@ -322,6 +327,9 @@ function toNode(name: string, value: unknown): XmlNode {
   const children: XmlNode[] = [];
   for (const [childName, childValue] of Object.entries(record)) {
     if (childName.startsWith("@_") || childName === "#text") continue;
+    // Explicit metadata whitelist: discard the entire Axis subtree before
+    // reference inspection, view discovery or ordinary SPARQL compilation.
+    if (childName === "axis") continue;
     for (const child of asArray(childValue)) children.push(toNode(childName, child));
   }
   return { name, attributes, text: nodeText(record["#text"] ?? (typeof value === "string" ? value : "")), children };
@@ -634,8 +642,8 @@ function compileConstraints(
           node.children.some((child) => child.name === "view"), [...ancestors, related]);
         appendOtherValueMatches(patterns, state);
       }
-    } else if (node.name === "a") {
-      // Viewer-plane Personal facet alias; no selection semantics.
+    } else if (node.name === "a" || node.name === "axis") {
+      // Viewer-plane aliases and Tensor metadata have no selection semantics.
       continue;
     } else if (node.name === "subject" || node.name === "object") {
       // Property-usage bindings are projected by list-subjects/list-objects.
@@ -772,6 +780,9 @@ function compilePredicateSynset(input: {
     if (!Number.isFinite(n)||n<min||n>max||integer&&!Number.isSafeInteger(n)) throw new Error(`Invalid properties-synset ${key}.`);
     return n;
   };
+  const pairCandidate=attributes["compare-predicate"];
+  if(pairCandidate!==undefined && !iri(pairCandidate)) throw new Error("Invalid synset comparison predicate.");
+  const pair=pairCandidate===undefined?undefined:iri(pairCandidate)!;
   const confidenceN=numeric("confidence-n",15,1,1000,true);
   const minSupport=numeric("min-support",2,1,500000,true);
   const minHeadCoverage=numeric("min-head-coverage",0.005,0,1);
@@ -803,6 +814,16 @@ function compilePredicateSynset(input: {
     projections:[project(v("candidates")),as(binary("+",e(v("candidatePairs")),e(v("referencePairs"))),"pairs")],
     where:[sub([count("candidatePairs"),count("candidates",c1)],[headPairs(c1,[],[candidates])]),headSizes(ref,"referencePairs")]});
   const resultProjection=[{expression:e(c1),as:v("c1")}];
+  // Exact two-operand requests use ungrouped aggregates, so even empty
+  // intersections return one explicit evidence row. Existing ranked requests
+  // keep their optimized one-to-many joins.
+  const pairBudget=pair?buildSelectQuery({directives,projections:[as(num(1),"candidates"),as(binary("+",e(v("candidatePairs")),e(v("referencePairs"))),"pairs")],where:[headSizes(pair,"candidatePairs"),headSizes(ref,"referencePairs")]}):undefined;
+  if (algorithm==="relation-agreement" && pair && pairCandidate) {
+    const common=sub([count("common"),count("agreeingSubjects",parent)],[headPairs(pair,[edge(ref)])]);
+    const shared=sub([count("sharedSubjects",parent)],[distinct([parent],scope([edge(ref),edge(pair,v("synOtherObject"))]))]);
+    const query=buildSelectQuery({directives,projections:[as(e(pair),"c1"),...["reference","candidate","common","agreeingSubjects"].map(n=>project(v(n))),as(binary("-",binary("+",e(v("refSubjects")),e(v("candidateSubjects"))),e(v("sharedSubjects"))),"subjectsUnion")],where:[common,headSizes(ref,"reference","refSubjects"),headSizes(pair,"candidate","candidateSubjects"),shared]});
+    return {query,budgetQuery:pairBudget!,algorithm,carrier,confidenceN,pairCandidate};
+  }
   if (algorithm==="relation-agreement") {
     // Only predicates with a shared ordered argument pair can score > 0.
     const commonPairs=headPairs(c1,[edge(ref),not(c1,ref)]);
@@ -854,6 +875,12 @@ function compilePredicateSynset(input: {
   // Do not restrict the candidate's final definition set to those shared keys:
   // all its qualifying rules are required for the exact Jaccard denominator.
   const referenceRules=definitions(ref);
+  if(pair && pairCandidate){
+    const candidateRules=definitions(pair);
+    const ruleBudgetQuery=buildSelectQuery({directives,projections:[as(binary("+",e(v("referenceRules")),e(v("candidateRules"))),"rules")],where:[sub([count("referenceRules")],[supports(ref)]),sub([count("candidateRules")],[supports(pair)])]});
+    const query=buildSelectQuery({directives,projections:[as(e(pair),"c1"),...["referenceDefinitions","candidateDefinitions","commonDefinitions"].map(n=>project(v(n)))],where:[sub([count("referenceDefinitions")],[referenceRules]),sub([count("candidateDefinitions")],[candidateRules]),sub([count("commonDefinitions",key)],[referenceRules,candidateRules])]});
+    return {query,budgetQuery:pairBudget!,ruleBudgetQuery,algorithm,carrier,confidenceN,pairCandidate};
+  }
   const sharedRules=definitions(c1,[],[referenceRules]);
   const candidates=distinct([c1],[sharedRules,not(c1,ref)]);
   const budgetQuery=budgetFor(candidates);
@@ -959,7 +986,7 @@ export type FctFederationContext = {
   providerOtcGraph?: string;
 };
 
-export function compileFctXmlToSparql(xml: string, requestedView?: string, graphOnly = false, countOnly = false, discoverGraph: boolean | "first" = false, countFreeFacet = false, federation?: FctFederationContext, preferredLanguage = effectiveMaestroLanguage(), statusCandidateIris?: readonly string[], predicateAnalysisStage?: PredicateAnalysisStage): CompiledFctQuery {
+export function compileFctXmlToSparql(xml: string, requestedView?: string, graphOnly = false, countOnly = false, discoverGraph: boolean | "first" = false, countFreeFacet = false, federation?: FctFederationContext, preferredLanguage = effectiveMaestroLanguage(), statusCandidateIris?: readonly string[], predicateAnalysisStage?: PredicateAnalysisStage, tensorEvidenceStage?: TensorEvidenceStage): CompiledFctQuery {
   if (!xml.trim()) throw new Error("The FCT query XML is empty.");
   const validation = XMLValidator.validate(xml);
   if (validation !== true) {
@@ -1346,6 +1373,53 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
   const buildStatusAsk = (directives: SparqlDirective[], patterns: SparqlPattern[]): string =>
     buildAskQuery(directives, statusScope(patterns));
   const directives = queryDirectives(root);
+  if (tensorEvidenceStage) {
+    if (view !== FCT_VIEW_TYPES.LIST || viewParent !== root || graphOnly || countOnly || discoverGraph || federation || state.statusBindings.length || state.grouping.length)
+      throw new Error("Tensor evidence requires an ordinary, root-scoped population without federation or grouping.");
+    const {branches, maxRows} = tensorEvidenceStage;
+    if (!Number.isSafeInteger(maxRows) || maxRows < 1 || maxRows >= Number.MAX_SAFE_INTEGER) throw new Error("Invalid Tensor evidence row budget.");
+    const rootVar = variable("s1");
+    const projections: SparqlProjection[] = [{expression:termExpr(rootVar),as:variable("tensorRoot")}];
+    const columns: TensorEvidenceProjection["columns"][number][] = [];
+    const used = new Set<string>();
+    const project = (items: readonly TensorEvidenceBranch[], parent:SparqlTerm, optionalParent:boolean):SparqlPattern[] => items.flatMap(branch=>{
+      const predicate = iri(branch.iri);
+      if (!predicate || !branch.id || used.has(branch.id)) throw new Error("Invalid or duplicate Tensor evidence branch.");
+      used.add(branch.id);
+      const column = `tensorV${columns.length+1}`;
+      const bound = branch.hardRid ? state.relationBindings.get(branch.hardRid) : undefined;
+      if (branch.hardRid && (!bound || optionalParent)) throw new Error(`Unresolved hard Tensor relationship ${branch.id}.`);
+      const related = bound ?? variable(`tensorEdge${columns.length+1}`);
+      projections.push({expression:termExpr(related),as:variable(column)});
+      columns.push({branchId:branch.id,column});
+      const descendants = project(branch.children,related,optionalParent || !bound);
+      if (bound) return descendants;
+      const options:SparqlDirective[]=[];
+      if(branch.inference) options.push({name:"input:inference",value:branch.inference});
+      if(branch.sameAs) options.push({name:"input:same-as",value:"yes"});
+      const edge:SparqlPattern = branch.direction === "forward"
+        ? {kind:"triple",subject:parent,predicate,object:related,...(options.length?{options}:{})}
+        : {kind:"triple",subject:related,predicate,object:parent,...(options.length?{options}:{})};
+      return [{kind:"optional",patterns:[edge,...descendants]}];
+    });
+    const projected = project(branches,rootVar,false);
+    const resourceFilter:SparqlPattern={kind:"filter",expression:binary("||",
+      {kind:"function",name:"isIRI",args:[termExpr(rootVar)]},{kind:"function",name:"isBlank",args:[termExpr(rootVar)]})};
+    // One response carries both a complete DISTINCT row count and all the
+    // admitted evidence. No cross-response blank-node identity or paging.
+    // The bounded SELECT is a guard, never a sample that can be ranked.
+    const evidence:SparqlSelectQuery={kind:"select",directives:[],distinct:true,projections,where:scopeWith([resourceFilter,...projected])};
+    const boundedEvidence:SparqlSelectQuery={...evidence,limit:maxRows+1};
+    const count:SparqlSelectQuery={kind:"select",directives:[],projections:[{
+      expression:{kind:"aggregate",name:"COUNT",distinct:false,expression:termExpr({kind:"raw-term",value:"*"})},as:variable("tensorCount")
+    }],where:[{kind:"subquery",query:boundedEvidence}]};
+    const outer:SparqlSelectQuery={kind:"select",directives,projections:[{expression:termExpr(variable("tensorCount"))},
+      {expression:termExpr(variable("tensorRoot"))},...columns.map(c=>({expression:termExpr(variable(c.column))}))],where:[
+      {kind:"subquery",query:count}, {kind:"optional",patterns:[{kind:"subquery",query:boundedEvidence}]}
+    ]};
+    return {query:new SparqlQueryDocument(outer).toString(),view,limit:maxRows+1,offset:0,timeoutMs,target:serializeTerm(rootVar),graphOnly:false,countOnly:false,
+      statusBindings:[],tensorEvidence:{columns,maxRows,rootColumn:"tensorRoot",countColumn:"tensorCount"}};
+  }
   const countProjection = (term: SparqlTerm): SparqlProjection => ({ expression: { kind: "aggregate", name: "COUNT", distinct: true, expression: termExpr(term) }, as: variable("n") });
   const buildIndexedTextWhere = (): SparqlPattern[] => {
       // The view-level alphabet index constrains label values, not URI initials.
@@ -1716,6 +1790,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       throw new Error("Property synset requires mining on the selected graph server; cross-server Status constraints are not supported.");
     synsetPlan = compilePredicateSynset({algorithm:synsetAlgorithm,carrier,forward,parent,directives,
       scope: patterns=>statusScope(scopeWith(patterns)), maxCandidates:maxPredicateCandidates!, attributes:viewNode!.attributes});
+    if ("pairCandidate" in synsetPlan && synsetPlan.pairCandidate && (offset !== 0 || limit < 1)) throw new Error("Pairwise predicate comparison requires offset zero and positive limit.");
     query = synsetPlan.query;
   } else if (predicateAnalysisView) {
     // Keep the original incidence projection for structural ranking and AHC.
@@ -2246,7 +2321,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     offset,
     timeoutMs,
     ...((predicateAnalysisView || synset) ? { maxPredicateCandidates, maxPredicateIncidenceRows } : {}),
-    ...(synsetPlan ? { predicateSynset: { algorithm:synsetPlan.algorithm, carrier:synsetPlan.carrier, confidenceN:synsetPlan.confidenceN, budgetQuery:synsetPlan.budgetQuery, ruleBudgetQuery:synsetPlan.ruleBudgetQuery } } : {}),
+    ...(synsetPlan ? { predicateSynset: { algorithm:synsetPlan.algorithm, carrier:synsetPlan.carrier, confidenceN:synsetPlan.confidenceN, budgetQuery:synsetPlan.budgetQuery, ruleBudgetQuery:synsetPlan.ruleBudgetQuery, ...(synsetPlan.pairCandidate !== undefined ? { pairCandidate: synsetPlan.pairCandidate } : {}) } } : {}),
     ...(rankingAlgorithm ? { predicateRankAlgorithm: rankingAlgorithm } : {}),
     target: serializeTerm(target),
     ...(viewParent && (viewParent.name === "property" || viewParent.name === "property-of") && !viewParent.attributes.derive && iri(viewParent.attributes.iri ?? "") ? {

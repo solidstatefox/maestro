@@ -40,7 +40,7 @@ test('all new and changed source modules parse',()=>{
 test('the requested sparkle and sparkles sequence preserves the exact transform order, including the final four-corner composite',()=>{
  const source=read('src/lib/app-lifecycle/facet-provider-progress.ts');
  const frames=[...source.matchAll(/\{ icon: "(sparkles?)", transform: "([^"]+)" \}/g)].map(m=>[m[1],m[2]]);
- assert.deepEqual(frames,[['sparkle','none'],['sparkles','none'],['sparkles','matrix(0,1,1,0,0,0)'],['sparkle','none'],['sparkles','scaleX(-1)'],['sparkles','matrix(0,-1,-1,0,0,0)'],['sparkle','none'],['sparkles','none'],['sparkles','scaleX(-1)']]);
+ assert.deepEqual(frames,[['sparkle','none'],['sparkles','none'],['sparkles','matrix(0,1,1,0,0,0)'],['sparkle','none'],['sparkles','scaleX(-1)'],['sparkles','matrix(0,-1,-1,0,0,0)'],['sparkle','none'],['sparkles','none'],['sparkles','scaleX(-1)'],['sparkles','matrix(0,1,1,0,0,0)'],['sparkles','matrix(0,-1,1,0,0,0)']]);
  assert.match(source,/\{ layers: \[\s*\{ icon: "sparkles", transform: "none" \},\s*\{ icon: "sparkles", transform: "scaleX\(-1\)" \},\s*\] \}/m);
 });
 test('the stable progress wrapper fades through the full spectrum without restarting on glyph changes',()=>{
@@ -54,4 +54,13 @@ test('the stable progress wrapper fades through the full spectrum without restar
  assert.match(keyframes,/0%, 100% \{ color: var\(--spectrum-red\); \}/);
  assert.match(css,/@media \(prefers-reduced-motion: reduce\) \{\s*\.maestro-facet-provider-spectrum \{ animation: none; \}/);
  assert.match(css,/\.dark \.maestro-facet-provider-spectrum/);
+});
+
+test('Record uses the same XState animation and View count uses its tab background',()=>{
+ const pane=read('src/canvas/right/pane.tsx'),progress=read('src/canvas/diagnostics/facet-provider-progress.tsx'),machine=read('src/lib/app-lifecycle/facet-provider-progress.ts'),bar=read('src/canvas/top/appbar-pane.tsx');
+ assert.match(pane,/recordTitleLoading = Boolean\(selectedUri && \(isDescribing \|\| isLoadingRecordPolicy \|\| isValidatingRecord \|\| isFormattingRecord\) && !workspace.queryExecutionCancelled\)/);
+ assert.match(pane,/<RecordProviderIndicator loading=\{recordTitleLoading\}/);assert.doesNotMatch(pane,/recordTitleShimmer|shimmer motion-reduce:shimmer-none/);
+ assert.match(progress,/<ProgressGlyph context=\{context\} label="Loading Record"/);
+ assert.match(machine,/outstanding\(context\) && visible\(context\) && !terminal\(context\)/);
+ assert.match(bar,/bg-destructive[^"\n]*text-muted group-data-\[active\]\/view-tab:text-background/);
 });

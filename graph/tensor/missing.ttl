@@ -1,0 +1,32 @@
+@prefix mui: <gttp://ggg.maestro.ecosys/ns/ui#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+
+mui:MissingZero a mui:TensorMissingPolicy ;
+    rdfs:label "Zero closeness"@en ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorDefault true ;
+    mui:tensorEvidenceRule "Confirmed empty candidate set only: q=0, preserve missing evidence marker; no fabricated match." .
+
+mui:MissingUnknown a mui:TensorMissingPolicy ;
+    rdfs:label "Unknown"@en ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorDefault false ;
+    mui:tensorEvidenceRule "Indeterminate feature; no fabricated numeric score. Propagate unresolved score to ancestors." .
+
+mui:MissingExclude a mui:TensorMissingPolicy ;
+    rdfs:label "Exclude feature"@en ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorDefault false ;
+    mui:tensorEvidenceRule "Remove missing feature from active scoring and renormalize; if no positive weight remains, result indeterminate." .
+
+mui:MissingReject a mui:TensorMissingPolicy ;
+    rdfs:label "Reject candidate"@en ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorDefault false ;
+    mui:tensorEvidenceRule "Reject affected candidate comparison; for a child pair, exclude pair from eligible parent correspondence, and apply parent missing policy if none remain." .
+

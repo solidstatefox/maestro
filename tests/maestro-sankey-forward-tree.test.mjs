@@ -68,7 +68,9 @@ test('Sankey reads the current query focus and follows descendant FCT edges with
   const canvas=fs.readFileSync('src/canvas/tab/analyze/sankey.tsx','utf8');
   assert.match(canvas,/findQueryNode\(workspace\.queryTree\.children,focusId\)/);
   assert.match(canvas,/sankeyBranchesAtFocus\(focus\?\.children/);
-  assert.match(canvas,/branch\.children/);
+  assert.match(canvas,/acquireSankeyDescendants\(branches,initial/);
+  const acquisition=fs.readFileSync("src/lib/sankey-evidence.ts","utf8");
+  assert.match(acquisition,/branch\.children/);
   assert.match(canvas,/cachedFetchFct\("\/proxy\/api\/fct"/);
   assert.match(canvas,/parseListValuesXml\(xml\)/);
   assert.match(canvas,/controller\.abort\(\)/);

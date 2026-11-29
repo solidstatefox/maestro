@@ -4,6 +4,7 @@
  * /service handler. The authenticated /sparql proxy remains the sole gateway and
  * enforces graph access. No independent authorization decision is made here. */
 import { inheritActorQueryAuthority } from "./app-lifecycle/actor-query-authority";
+import { bookmarkSaveUpdate } from "@/lib/bookmark-save-update";
 import { bookmarkMetadataUpdate } from "@/lib/bookmark-metadata-update";
 import { canonicalQueryIdentityXml } from "@/lib/query-identity";
 import { historyQueryRdf, VFCT } from "@/lib/history-query-rdf";
@@ -455,14 +456,10 @@ async function postFavorites(request: Request, ctx: PersonalContext) {
           triple.startsWith(`${iri(historyId)} <${SCOT_NS}has_tag>`) ||
           triple.startsWith(`${iri(historyId)} <${SKOS_NS}prefLabel>`)),
       ];
-      await writePersonal(`DELETE { GRAPH ${bookmarkGraph} { ${iri(historyId)} ?oldPredicate ?oldValue } }
-        INSERT { GRAPH ${bookmarkGraph} { ${metadataTriples.join(" .\n")} . } }
-        WHERE { OPTIONAL { GRAPH ${bookmarkGraph} { ${iri(historyId)} ?oldPredicate ?oldValue .
-          FILTER(?oldPredicate IN (${replacedPredicates.map(iri).join(", ")})) } } }`);
-
-      // Replace the bookmark's query-resource link with a DELETE/INSERT update,
-      // rather than accumulating duplicate recalls links on repeated edits.
-      await writePersonal(`DELETE { GRAPH ${bookmarkGraph} { ${iri(historyId)} <${BOOKMARK_NS}recalls> ?oldQueryResource . ?oldQueryResource ?oldLinkedPredicate ?oldLinkedObject } } INSERT { GRAPH ${bookmarkGraph} { ${triples.map((triple) => `${triple} .`).join("\n")} } } WHERE { OPTIONAL { GRAPH ${bookmarkGraph} { ${iri(historyId)} <${BOOKMARK_NS}recalls> ?oldQueryResource . OPTIONAL { GRAPH ${bookmarkGraph} { ?oldQueryResource ?oldLinkedPredicate ?oldLinkedObject } } } } }`);
+      // Publish the type/hash and projection together. A length rejection must
+      // happen before any Bookmark triples are written.
+      await writePersonal(bookmarkSaveUpdate(bookmarkGraph, iri(historyId), iri(`${BOOKMARK_NS}recalls`),
+        iri(`${VFCT_NS}child`), iri(`${VFCT_NS}attribute`), replacedPredicates.map(iri), metadataTriples, triples));
       return json({ saved: true, historyId, shareUrl });
     }
 

@@ -1,0 +1,8 @@
+PASS: 23 manifest seed TTL files; 1553 unique RDF triples in seed union
+PASS: 54 unique function declarations and kernel keys, versioned references and compatible default normalizations
+PASS: parameter names/orders/types/defaults/bounds, default aggregation/specification/missing policy, four missing policies
+PASS: discovery SPARQL returns exactly 54 distinct declarations
+Catalog counts: {'DistanceFunction': 20, 'SimilarityFunction': 19, 'NormalizationFunction': 9, 'AggregationFunction': 4, 'SpecificationFunction': 1, 'EmbeddingFunction': 1}
+PASS: optional RDF-only example extends discovery to 56 functions, reusing existing implementation keys
+PASS: composite embedding dependency, shared model parameter, IRI choices and existing vector metric contracts; both adapters deferred
+This Python check covers RDF integrity only; runtime checks are reported separately.

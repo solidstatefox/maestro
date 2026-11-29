@@ -11,8 +11,7 @@ import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
 import { ViewPage } from "@/canvas/tab/view/view-components";
 import { canRefreshApprovedProvider } from "@/lib/app-lifecycle/context-guards";
 import { changeApprovals } from "@/lib/approval-update";
-import { facetValueKey, fctTermKey } from "@/canvas/utils/fct-response";
-import { PerspectiveProviderRuntime } from "@/canvas/tab/view/perspective-provider-runtime";
+import { PerspectiveProviderRuntime, usePerspectiveFacetTerms } from "@/canvas/tab/view/perspective-provider-runtime";
 import { PersonalPerspectives } from "@/canvas/tab/view/personal-perspectives";
 import { type EndpointCandidate } from "@/lib/client-endpoint-discovery";
 import { GraphServerManager } from "@/canvas/tab/view/graph-server-manager";
@@ -34,7 +33,7 @@ export function ViewTabCanvas({ workspace }: { workspace: WorkspaceController })
  const { alphabetCounts, alphabetError, alphabetIndex, alphabetLabelUris, alphabetPreflight, changeResultsPage, checkSelectedGraphServer, checkingEndpointIds, chooseFctEndpoint, discoveredViews, effectivePageSize, effectiveResultsTotalCount, fctEndpoints, isLoadingAlphabet, isSearching, preferredAlphabetLanguage, results, resultsBatchRequestPending, resultsBatchSize, resultsPageComplete, resultsPageSize, resultsPageSizeOptions, resultsUiPage, selectedEndpointId, selectedView, selectedViewUri, setNodeAttribute, setResults, setResultsPage, setResultsPageSize, setResultsUiPage, setSelectedViewUri, viewDiscoveryError, viewDiscoveryLoading, viewProvider, viewProviderCount, viewProviderError, viewProviderHtml, viewProviderLoading, viewHtml, viewRenderError, visibleResultsPage, workspaceTab } = workspace;
  const [selectedGraphCardUri, setSelectedGraphCardUri] = useState("");
  useEffect(() => { setSelectedGraphCardUri(""); }, [workspace.queryXml]);
- const isGraphServerPerspective = workspace.viewPanel === "perspectives" &&
+ const isGraphServerPerspective = workspace.viewPanel !== "providers" &&
    selectedViewUri === "gttp://ggg.maestro.ecosys/shacl/provider/entrypoint";
  const pageUriRows = workspace.visibleResultsPage.filter(row => !row.termType || row.termType === "uri");
  const pageKey = JSON.stringify([workspace.queryXml,workspace.queryRefreshRevision,resultsUiPage,resultsPageSize,pageUriRows.map(row=>[row.uri,row.title])]);
@@ -77,16 +76,11 @@ export function ViewTabCanvas({ workspace }: { workspace: WorkspaceController })
  }, [policyBookmarkNeeded]);
  const personalKind = selectedView && personalPerspectiveMatchesQuery(selectedViewUri, workspace.queryTree) ? personalPerspectiveFromUri(selectedViewUri) : null;
  const selectedRdfProvider = selectedView;
- const providerSelected = Boolean(!personalPerspectiveFromUri(selectedViewUri) && selectedRdfProvider?.queryStylesheet && selectedRdfProvider?.resultStylesheet && workspace.viewPanel !== "providers");
+ const providerSelected = Boolean(!selectedRdfProvider?.furniture && !personalPerspectiveFromUri(selectedViewUri) && selectedRdfProvider?.queryStylesheet && selectedRdfProvider?.resultStylesheet && workspace.viewPanel !== "providers");
  // Include the actual Personal facet values, not just geocoded marker values.
  // Some values in a facet have no corresponding mapped resource and must still
  // receive an item decoration when that facet is selected for Color By.
- const visibleFacetTerms = useMemo(() => ({
-   ...Object.fromEntries(workspace.personalWidgets.map(widget => [
-     widget.anchor ? `alias:${widget.anchor.id}` : `forward|${widget.uri}`, widget.values.map(facetValueKey),
-   ])),
-   "class|http://www.w3.org/1999/02/22-rdf-syntax-ns#type": workspace.classFacets.map(facet => fctTermKey(facet.uri, "uri")),
- }), [workspace.personalWidgets, workspace.classFacets]);
+ const visibleFacetTerms = usePerspectiveFacetTerms(workspace);
  useEffect(() => { setProviderLetter(""); }, [viewProvider]);
  const providerCards = useMemo(() => {
    if (!viewProvider || viewProviderLoading || !viewProviderHtml || typeof DOMParser === "undefined") return [] as { letter: string; uri: string; approved: boolean; hasStatus: boolean }[];
@@ -146,8 +140,8 @@ export function ViewTabCanvas({ workspace }: { workspace: WorkspaceController })
                 </div>;
  return <GraphServerHistoryScope active={isGraphServerPerspective && workspaceTab === "view" && workspace.accessCapabilities.canUsePersonalStore} account={JSON.stringify([workspace.authSession?.graphStore,workspace.authSession?.graphPrefix,workspace.authSession?.username])} queryXml={workspace.queryXml}>
 {workspaceTab === "view" && <div className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-label="Views">
-                {!viewProvider && selectedView && <div className="flex shrink-0 items-center justify-end border-b px-4 py-2">{viewPagination}</div>}
-                {personalKind && !viewProvider && selectedView && workspace.viewPanel !== "providers" ? <>
+                {!viewProvider && selectedView && !selectedView.furniture && <div className="flex shrink-0 items-center justify-end border-b px-4 py-2">{viewPagination}</div>}
+                {selectedRdfProvider?.furniture && !viewProvider ? <p role="status" className="flex-1 p-4 text-sm text-muted-foreground">{workspace.searchError || workspace.viewDiscoveryError || (workspace.queryExecutionCancelled ? "Provider cancelled." : "Waiting for approved provider workspace…")}</p> : personalKind && !viewProvider && selectedView && workspace.viewPanel !== "providers" ? <>
                   {workspace.perspectivePageReady ? <PersonalPerspectives key={selectedViewUri} active={workspace.accessCapabilities.canUsePersonalStore} kind={personalKind} provider={selectedView} queryXml={workspace.queryXml} pageRows={pageUriRows} pageKey={pageKey} onReload={workspace.refreshQuery} onBrowse={() => workspace.setWorkspaceTab("browse")} onOpenShareUrl={workspace.openPinnedShareUrl}/> : <p role="status" className="flex-1 p-4 text-sm text-muted-foreground">{workspace.searchError || "Waiting for live Results…"}</p>}
                 </> : providerSelected && selectedRdfProvider && !viewProvider ? <>
                   {workspace.perspectivePageReady ? <PerspectiveProviderRuntime key={selectedRdfProvider.uri} provider={selectedRdfProvider} queryXml={workspace.queryXml} pageRows={pageUriRows} pageKey={pageKey} queryTree={workspace.queryTree} addr={workspace.queryTree.attributes.addr ?? ""} visibleFacetTerms={visibleFacetTerms}/> : <p role="status" className="flex-1 p-4 text-sm text-muted-foreground">{workspace.searchError || "Waiting for live Results…"}</p>}

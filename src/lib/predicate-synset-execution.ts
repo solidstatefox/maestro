@@ -1,5 +1,5 @@
 import type { CompiledFctQuery } from "./fct-sparql-translator";
-import { probeRuleAlignCapability, readSynsetRows, synsetCount, type SynsetProbeCache, type SynsetRead } from "./predicate-synset";
+import { probeRuleAlignCapability, readSynsetRows, readSynsetPair, synsetCount, type SynsetProbeCache, type SynsetRead } from "./predicate-synset";
 
 export class SynsetExecutionError extends Error {
   constructor(message:string, readonly status=502) { super(message); }
@@ -19,6 +19,7 @@ export async function executePredicateSynset(compiled:CompiledFctQuery, read:Syn
   const candidates=synsetCount(budget[0].candidates,"candidate count"), pairs=synsetCount(budget[0].pairs,"pair count");
   if (candidates>compiled.maxPredicateCandidates || pairs>compiled.maxPredicateIncidenceRows)
     throw new SynsetExecutionError(`Property synset exceeds its configured budget (candidates: ${candidates} / ${compiled.maxPredicateCandidates}; argument pairs including carrier: ${pairs} / ${compiled.maxPredicateIncidenceRows}). Narrow the FCT population or increase the limits. No partial synset returned.`,422);
+  if(plan.pairCandidate && candidates!==1)throw new SynsetExecutionError("Missing pairwise comparison budget evidence.");
   if (candidates===0) return [];
   if (plan.ruleBudgetQuery) {
     const rules=(await completeRead(plan.ruleBudgetQuery)).results?.bindings;
@@ -29,6 +30,7 @@ export async function executePredicateSynset(compiled:CompiledFctQuery, read:Syn
   }
   const data=await completeRead(compiled.query);
   if (!data.results?.bindings) throw new SynsetExecutionError("Missing property synset result bindings.");
+  if(plan.pairCandidate)return [readSynsetPair(data.results.bindings,plan.pairCandidate,plan.algorithm,plan.confidenceN)];
   const rows=readSynsetRows(data.results.bindings,plan.carrier,plan.algorithm,compiled.maxPredicateCandidates,plan.confidenceN);
   if (rows.length>candidates) throw new SynsetExecutionError("Synset result exceeds the verified candidate population.");
   return rows.slice(compiled.offset,compiled.offset+compiled.limit);

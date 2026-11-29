@@ -16,7 +16,7 @@ import { describeUpstreamError, sanitizeUpstreamDiagnostic, withUpstreamTranspor
 import { proxyFailure, proxyLog } from "@/lib/maestro-logger";
 import { isVirtuosoAnytime, virtuosoAnytimeMessage, anytimeResponseHeaders } from "@/lib/virtuoso-anytime";
 import { fetchVirtuosoRead } from "@/lib/virtuoso-read-transport";
-import { inspectPersonalUpdateGraphs, hasExplicitPersonalUpdateTemplates } from "@/lib/personal-update-graph-guard";
+import { inspectPersonalUpdateGraphs, hasExplicitPersonalUpdateTemplates, personalUpdateLengthLimit } from "@/lib/personal-update-graph-guard";
 import { isBoundedReadOnlySparql } from "@/lib/sparql-read-guard";
 
 function isSafeIri(value: unknown): value is string {
@@ -391,7 +391,7 @@ async function handlePost(request: Request) {
         const graph=address.slice(0,at);
         const within=(iri:string)=>iri===base || iri.startsWith(`${base}/`) || iri.startsWith(`${base}#`);
         const update=statement.trim(), {graphs,hasImplicitGraph,clean,structure}=inspectPersonalUpdateGraphs(update);
-        const max=/^INSERT\s+DATA\s*\{/i.test(update)?2_000_000:100_000;
+        const max=personalUpdateLengthLimit(update,resolveGraph(GRAPH.BOOKMARKS,base));
         const load=/^LOAD\s+<([^<>]+)>\s+INTO\s+GRAPH\s+<([^<>]+)>$/i.exec(update);
         const safeLoad=Boolean(load && graphs.length===1 && graphs[0]===load[2] && load[1].length<=4096 && permittedGraphServerTarget(load[1]));
         const safeTemplates=hasExplicitPersonalUpdateTemplates(structure) && !/\\[uU]/.test(clean) &&

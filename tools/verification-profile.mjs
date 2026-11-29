@@ -1,0 +1,68 @@
+/** Shared, explicit verification policy. `npm test` is always Full; ordinary
+ * builds default to Targeted. Additional patch tests are additive, never a way
+ * to bypass the invariant suite. No git/diff heuristic or shell globs. */
+import { relative, resolve, sep } from 'node:path';
+export const PROFILES = Object.freeze(['Fast', 'Targeted', 'Full']);
+export function verificationProfile(value) {
+  if (value === undefined) return 'Targeted';
+  const found = PROFILES.find(p => p.toLowerCase() === String(value).toLowerCase());
+  if (!found) throw new Error(`Unknown verification profile: ${value}`);
+  return found;
+}
+export const CORE_TARGETS = Object.freeze([
+  'app-lifecycle-phase-a.test.ts',
+  'app-lifecycle-phase-b.test.ts',
+  'app-lifecycle-phase-c.test.ts',
+  'app-lifecycle-phase-d.test.ts',
+  'app-lifecycle-phase-e.test.ts',
+  'maestro-actor-query-authority.test.cjs',
+  'maestro-auth-teardown.test.cjs',
+  'maestro-exclusive-view-queue.test.cjs',
+  'maestro-global-cancel-durable-groups.test.cjs',
+  'maestro-initialization-transport-authority.test.cjs',
+  'maestro-provider-supervisor-runtime.test.ts',
+  'maestro-provider-validation-runtime.test.ts',
+  'maestro-query-context-provider-candidates.test.cjs',
+  'maestro-managed-graph-seed.test.cjs',
+  'maestro-provider-furniture-bridge.test.cjs',
+  'maestro-provider-workspace-furniture.test.ts',
+  'maestro-xstate-final-transitions.test.ts',
+  'maestro-verification-profile.test.mjs',
+]);
+// Current development subsystem. Later patches may extend this explicit list.
+export const ACTIVE_TARGETS = Object.freeze([
+  'maestro-lifecycle-scope.test.ts',
+  'maestro-facet-provider-progress.test.ts',
+  'maestro-facet-provider-progress-contract.test.cjs',
+  'maestro-tensor-kernels.test.ts',
+  'maestro-tensor-registry-rdf.test.ts',
+  'maestro-tensor-compiler.test.ts',
+  'maestro-tensor-executor.test.ts',
+  'maestro-property-synset.test.ts',
+  'maestro-resemblance-provider.test.cjs',
+  'maestro-provider-page-contract.test.cjs',
+  'maestro-post-deployment-todos.test.cjs',
+  'maestro-post-accepted-regressions.test.mjs',
+  'maestro-todos-2026-11-17.test.mjs',
+  'maestro-transported-count-guest-eurio-labels.test.cjs',
+  'maestro-value-reference-and-lifecycle.test.cjs',
+  'maestro-compiler-history-bookmark-todos.test.cjs',
+  'maestro-spider-selection.test.cjs',
+]);
+export function selectVerificationTests(discovered, testDir, profile, additional = []) {
+  profile = verificationProfile(profile);
+  if (profile === 'Fast') return [];
+  if (profile === 'Full') return [...discovered];
+  const index = new Map(discovered.map(p => [relative(testDir, p).split(sep).join('/'), p]));
+  const requested = [...new Set([...CORE_TARGETS, ...ACTIVE_TARGETS, ...additional])];
+  return requested.map(name => {
+    if (typeof name !== 'string' || !name || resolve(testDir, name) !== resolve(index.get(name) ?? testDir) || !index.has(name)) throw new Error(`Missing or invalid targeted test: ${name}`);
+    return index.get(name);
+  }).sort();
+}
+export function buildVerificationProfile(argv, env = process.env) {
+  if (!argv.length) return 'Full'; // explicit npm test never inherits a build profile
+  if (argv.length === 1 && argv[0] === '--build') return verificationProfile(env.MAESTRO_VERIFICATION);
+  if (argv.length === 2 && argv[0] === '--profile') return verificationProfile(argv[1]);
+  throw new Error('Usage: run-tests.mjs [--build | --profile Fast|Targeted|Full]');
+}

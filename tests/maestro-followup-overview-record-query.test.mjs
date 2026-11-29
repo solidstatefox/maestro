@@ -26,7 +26,7 @@ test('Query Tree displays root classes and accepts generated text-node IDs', () 
   const s=read('canvas/tab/browse/page.tsx');
   assert.doesNotMatch(s,/>Query root</);
   assert.match(s,/id: "query-everything"/);
-  assert.match(s,/\.filter\(\(node\) => node.name !== "class"\)/);
+  assert.match(s,/\.filter\(\(node\) => node\.name !== "class" && node\.name !== "axis"\)/);
   assert.match(read('canvas/utils/workspace-controller.tsx'),/rootClassCarrierId = queryTree.children.find\(\(node\) => node.name === "text"\)/);
 });
 test('Virtual shared values go through standard Record row pipeline and renderer', () => {

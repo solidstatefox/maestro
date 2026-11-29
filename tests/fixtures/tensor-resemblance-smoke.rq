@@ -1,0 +1,12 @@
+# Run only against a disposable, initially empty graph on a writable RDF store.
+# Repeating INSERT creates new blank nodes; do not rerun against existing data.
+PREFIX x: <urn:maestro:smoke:>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+INSERT DATA {
+  GRAPH <urn:maestro:stage6:smoke> {
+    x:A a <urn:University> ; rdfs:label "University A" ; <urn:country> <urn:country> ; <urn:school> [ <urn:enrollment> 25000 ; <urn:endowment> 100 ] .
+    x:B a <urn:University> ; rdfs:label "University B" ; <urn:country> <urn:country> ; <urn:school> [ <urn:enrollment> 25000 ; <urn:endowment> 10 ], [ <urn:enrollment> 5000 ; <urn:endowment> 100 ] .
+    x:C a <urn:University> ; rdfs:label "University C" ; <urn:country> <urn:country> .
+    x:D a <urn:University> ; rdfs:label "Excluded university" ; <urn:country> x:elsewhere ; <urn:school> [ <urn:enrollment> 25000 ; <urn:endowment> 100 ] .
+  }
+}

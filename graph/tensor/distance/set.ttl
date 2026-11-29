@@ -1,0 +1,28 @@
+@prefix mui: <gttp://ggg.maestro.ecosys/ns/ui#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+
+mui:JaccardDistance
+    a mui:DistanceFunction ;
+    rdfs:label "Jaccard Distance"@en ;
+    mui:tensorFamily mui:TensorSet ;
+    mui:tensorInputKind mui:TensorSetPair ;
+    mui:tensorOutputKind mui:TensorNonNegativeDistance ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorFormula "1-Jaccard(A,B)" ;
+    mui:tensorDomain "Distinct RDF terms; both empty=>0." ;
+    mui:tensorImplementation mui:JaccardDistanceImplementation ;
+    mui:tensorDefaultNormalization mui:LinearNormalization ;
+    mui:tensorSymmetric true .
+
+mui:JaccardDistanceImplementation
+    a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "set.jaccardDistance" ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorImplementationStatus mui:TensorProposed .
+

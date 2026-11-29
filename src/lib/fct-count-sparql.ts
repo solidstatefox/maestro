@@ -1,3 +1,4 @@
+import { cloneFctQueryTree } from "./fct-query-clone";
 import { effectiveMaestroLanguage, validMaestroLanguage } from "./maestro-language";
 import { inspectFctValueReferences, type ReferenceNode } from "./fct-value-references";
 import { MAESTRO_KIND_IDS, normalizeMaestroKind, maestroKindSparql } from "./maestro-kinds";
@@ -304,6 +305,8 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
         }
         break;
       }
+      case "axis": // Tensor metadata is not a population constraint.
+        break;
       case "a":
         // <a> is a viewer-only transported facet descriptor. The existing
         // population is unchanged by its presence; only explicit alias
@@ -325,6 +328,8 @@ export type FacetCountExtension = {
 
 /** Compile the app's supported FCT query-tree subset directly to a scalar SPARQL count. */
 export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountExtension, kindDirection?: "property" | "role", probeKind?: string, temporalPredicate?: string, effectiveLanguage = effectiveMaestroLanguage()): string | null {
+  // Ordinary counts use a detached population snapshot, never authoring metadata.
+  tree = cloneFctQueryTree(tree, "data");
   // The scalar/count compiler must honor the same declarative node references
   // as the Results compiler. Otherwise a valid from/fromView would silently
   // yield an unrelated count or disable every numeric-domain preflight.
@@ -338,7 +343,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
     if (inherited.has(valueId) || inherited.size > 20) throw new Error(`Malformed FCT Query: cyclic fromView reference at ${valueId}.`);
     if (!byId.has(targetId)) throw new Error(`Malformed FCT Query: missing fromView node "${targetId}".`);
     const omitted = new Set([...inherited, valueId]);
-    const clone = structuredClone(tree);
+    const clone = cloneFctQueryTree(tree, "data");
     const relocatedView: FctQueryNode = { id: "", name: "view", attributes: { type: "list" }, children: [] };
     const relocate = (node: FctQueryTree | FctQueryNode) => {
       node.children = node.children.filter(child => child.name !== "view");

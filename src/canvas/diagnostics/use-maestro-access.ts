@@ -95,7 +95,7 @@ export function useMaestroAccess(session: PersonalAuthSession | null, restored: 
     const isTransition = previous.sessionKey !== sessionKey || previous.stage !== stage || previous.error !== snapshot.context.policyError;
     lastNotifiedStageRef.current = {sessionKey,stage,error:snapshot.context.policyError};
     if (stage === "ready" && isTransition) {
-      toast.add({ title: "Personal graphs ready", description: "Personal graph reads and state machine verification completed.", type: "success" });
+      toast.add({ title: "Personal graphs ready", description: "Personal graph reads and state machine verification completed. Tensor registry ready.", type: "success" });
     }
     if (stage === "failed") {
       if (isTransition) {

@@ -28,8 +28,8 @@ export function getActorQueryAuthority(signal: AbortSignal | null | undefined): 
 }
 export function actorQueryAllowed(owner: QueryActorOwner, selection: { tab: string; viewPanel: string }): boolean {
   switch (owner) {
-    case "query-context": return selection.tab === "analyze" || selection.tab === "view" && selection.viewPanel === "perspectives";
-    case "perspective-discovery": case "personal-perspective-discovery": return selection.tab === "view" && selection.viewPanel === "perspectives";
+    case "query-context": return selection.tab === "analyze" || selection.tab === "view" && selection.viewPanel !== "providers";
+    case "perspective-discovery": case "personal-perspective-discovery": return selection.tab === "view" && selection.viewPanel !== "providers";
     case "analysis-discovery": return selection.tab === "analyze";
     // These independent actors already gate their own account/query/session.
     default: return true;

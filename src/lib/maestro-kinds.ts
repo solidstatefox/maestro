@@ -110,3 +110,25 @@ export function classifyMaestroKind(value:string,termType:string,datatype=""):Ma
   }
   return "text";
 }
+
+/** Membership is independent of display classification order: a lexical value
+ * may belong to several Kinds. Freeze the discovered patterns for a computation. */
+export type KindMembership = "intrinsic" | "extrinsic";
+export function snapshotMaestroKinds() {
+  const definitions = MAESTRO_KINDS.map(d => ({...d, regex:d.pattern ? new RegExp(d.pattern,"i") : undefined}));
+  const revision = getMaestroKindsRevision();
+  function membership(kind: MaestroKind, value: string, termType: string, datatype = ""): KindMembership | null {
+    const item = definitions.find(d=>d.id===kind)!;
+    const literal = termType === "literal" || termType === "typed-literal";
+    if (kind === "anynomous") return termType === "bnode" || termType === "blank" ? "intrinsic" : null;
+    if (termType === "bnode" || termType === "blank" || (item.scope === "literal" && !literal)) return null;
+    if (kind === "text") {
+      if (!literal || !definitions.filter(d=>d.id!=="text"&&d.id!=="anynomous").every(d=>d.regex)) return null;
+      return definitions.some(d=>d.id!=="text"&&d.id!=="anynomous"&&membership(d.id,value,termType,datatype)) ? null : "extrinsic";
+    }
+    if (literal && item.datatypes.some(dt=>datatype===XSD+dt)) return "intrinsic";
+    return item.regex?.test(value) ? "extrinsic" : null;
+  }
+  return Object.freeze({revision,membership});
+}
+export type MaestroKindSnapshot = ReturnType<typeof snapshotMaestroKinds>;

@@ -136,18 +136,37 @@ SELECT DISTINCT ?shape WHERE { GRAPH <${resolveGraph(GRAPH.SHACL_POLICIES, ctx.b
   // Candidate providers may target the query structure. The ordinary result
   // population's sh:class/targetClass matching runs separately and is UNIONED
   // with this validated candidate set by discoverViews/discoverAnalyses.
+  // Explicit positive branches avoid Virtuoso dropping direct-target rows in
+  // BIND(EXISTS ...) plus a disjunction of correlated EXISTS expressions.
+  // Group before the limit: one row per provider/shape, envelope wins if both
+  // targeting modes apply, even when multiple envelope paths match.
+  const policyGraph=safe(resolveGraph(GRAPH.SHACL_POLICIES,ctx.base));
   const providerRows=await selectPersonal(`PREFIX sh: <${SH}> PREFIX mui: <${MUI}> PREFIX vfct: <${VFCT}>
-SELECT DISTINCT ?provider ?shape ?envelope WHERE { GRAPH <${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}> {
- ?provider a mui:Provider ; mui:accepts ?shape .
- BIND(EXISTS { ?shape a mui:InputShape ; sh:property/sh:path ?contextPath . FILTER(?contextPath IN (mui:query, mui:focus)) } AS ?envelope)
- FILTER(?envelope ||
-   EXISTS { ?shape sh:targetClass vfct:query } ||
-   EXISTS { ?shape sh:class vfct:query } ||
-   EXISTS { ?shape sh:targetNode ${safe(root)} } ||
-   EXISTS { ?shape sh:targetSubjectsOf ?p . GRAPH ${historyGraph} { ${safe(root)} ?p ?o } } ||
-   EXISTS { ?shape sh:targetObjectsOf ?p . GRAPH ${historyGraph} { ?s ?p ${safe(root)} } }
- )
-} } LIMIT 101`,ctx,signal,"QueryContextValidation:Providers");
+SELECT ?provider ?shape (MAX(?envelopeFlag) AS ?envelope) WHERE {
+ GRAPH ${policyGraph} { ?provider a mui:Provider ; mui:accepts ?shape . }
+ {
+   GRAPH ${policyGraph} {
+     ?shape a mui:InputShape ; sh:property/sh:path ?contextPath .
+     VALUES ?contextPath { mui:query mui:focus }
+   }
+   VALUES ?envelopeFlag { 1 }
+ } UNION {
+   {
+     { GRAPH ${policyGraph} { ?shape sh:targetClass vfct:query . } }
+     UNION { GRAPH ${policyGraph} { ?shape sh:class vfct:query . } }
+     UNION { GRAPH ${policyGraph} { ?shape sh:targetNode ${safe(root)} . } }
+     UNION {
+       GRAPH ${policyGraph} { ?shape sh:targetSubjectsOf ?p . }
+       GRAPH ${historyGraph} { ${safe(root)} ?p ?o . }
+     }
+     UNION {
+       GRAPH ${policyGraph} { ?shape sh:targetObjectsOf ?p . }
+       GRAPH ${historyGraph} { ?s ?p ${safe(root)} . }
+     }
+   }
+   VALUES ?envelopeFlag { 0 }
+ }
+} GROUP BY ?provider ?shape ORDER BY ?provider ?shape LIMIT 101`,ctx,signal,"QueryContextValidation:Providers");
   if(providerRows.length>=101) throw new Error("More than 100 query-target providers; discovery incomplete.");
   const matches:string[]=[];
   const providerErrors:string[]=[];

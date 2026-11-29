@@ -56,7 +56,7 @@ export function synsetTreeForRankedProperty(tree:FctQueryTree,iri:string):FctQue
   parent.children=parent.children.map(node=>node===view?{id:allocated.id,name:"property",attributes:{iri},children:[view]}:node);
   return copy;
 }
-export function buildSynsetQuery(tree:FctQueryTree,algorithm:PredicateSynsetAlgorithm,settings:SynsetSettings):string {
+export function buildSynsetQuery(tree:FctQueryTree,algorithm:PredicateSynsetAlgorithm,settings:SynsetSettings,pairCandidate?:string):string {
   predicateSynsetAlgorithm(algorithm);
   for(const key of Object.keys(SYNSET_SETTINGS) as (keyof SynsetSettings)[]) if(!validSynsetSetting(key,settings[key])) throw new Error(`Invalid property synset setting: ${key}.`);
   const copy=cloneFctQueryTree(tree,"data");
@@ -66,5 +66,6 @@ export function buildSynsetQuery(tree:FctQueryTree,algorithm:PredicateSynsetAlgo
     "max-candidates":String(settings.maxCandidates),"max-incidence-rows":String(settings.maxIncidenceRows),
     "max-rule-length":String(settings.maxRuleLength),"min-support":String(settings.minSupport),
     "min-head-coverage":String(settings.minHeadCoverage),"min-confidence":String(settings.minConfidence),"confidence-n":String(settings.confidenceN)};
+  if(pairCandidate!==undefined){if(!/^[a-z][a-z0-9+.-]*:[^\s<>"{}|^`\\]+$/i.test(pairCandidate))throw new Error("Invalid comparison predicate IRI.");found.view.attributes["compare-predicate"]=pairCandidate;found.view.attributes.limit="1";}
   return serializeFctQuery(copy);
 }

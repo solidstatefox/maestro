@@ -1,0 +1,51 @@
+# Distributed auxiliary nodes have stable IRIs for managed-slot reseeding.
+@prefix mui: <gttp://ggg.maestro.ecosys/ns/ui#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+mui:SemanticTextDistance a mui:DistanceFunction ;
+    rdfs:label "Semantic text distance"@en ;
+    mui:tensorDefaultNormalization mui:LinearNormalization ;
+    mui:tensorDomain "Embed both strings with the identical model revision and preprocessing, then compare equal-dimensional finite vectors using the selected registered metric. Cosine rejects zero-norm vectors. Normalization is separate. Score all eligible pairs; approximate indexed retrieval is not a substitute. Propagate errors rather than invent missing evidence." ;
+    mui:tensorEmbeddingFunction mui:VirtuosoTextEmbedding ;
+    mui:tensorEmbeddingVersion "1.0.0" ;
+    mui:tensorFamily mui:TensorSemanticText ;
+    mui:tensorFormula "d_vector(E_model(a), E_model(b))" ;
+    mui:tensorImplementation mui:SemanticTextDistanceImplementation ;
+    mui:tensorInputKind mui:TensorStringPair ;
+    mui:tensorOutputKind mui:TensorNonNegativeDistance ;
+    mui:tensorParameter mui:SemanticTextModelParameter,
+        mui:SemanticTextVectorMetricParameter ;
+    mui:tensorSymmetric true ;
+    mui:tensorVersion "1.0.0" .
+
+mui:SemanticTextDistanceImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "semantic.textDistance" ;
+    mui:tensorImplementationStatus mui:TensorDeferred ;
+    mui:tensorNativeOperation "VECTOR_DISTANCE" ;
+    mui:tensorRequires "Resolve the declared embedding dependency and selected versioned vector distance before execution. Reuse approved vector kernels; native VECTOR_DISTANCE may be used only if the selected endpoint supports an equivalent verified pairwise contract." ;
+    mui:tensorVersion "1.0.0" ;
+    rdfs:seeAlso <https://www.openlinksw.com/virtuoso/docs/vector-index/api-reference/> .
+
+mui:SemanticTextVectorMetricParameter a mui:TensorParameter ;
+    mui:tensorParameterName "vectorMetric" ;
+    sh:defaultValue mui:CosineDistance ;
+    sh:in <urn:maestro:tensor:seed:distance-semantic-text.ttl:2564c81f52860f7e6466e2168fb6fec3> ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:name "Vector distance"@en ;
+    sh:nodeKind sh:IRI ;
+    sh:order 2 .
+
+<urn:maestro:tensor:seed:distance-semantic-text.ttl:2564c81f52860f7e6466e2168fb6fec3> rdf:first mui:CosineDistance ;
+    rdf:rest <urn:maestro:tensor:seed:distance-semantic-text.ttl:4170fa6f3d6ff422370d476feda83483> .
+
+<urn:maestro:tensor:seed:distance-semantic-text.ttl:4170fa6f3d6ff422370d476feda83483> rdf:first mui:ManhattanDistance ;
+    rdf:rest <urn:maestro:tensor:seed:distance-semantic-text.ttl:b11c0e9d1edd504bb132d9d825209bab> .
+
+<urn:maestro:tensor:seed:distance-semantic-text.ttl:b11c0e9d1edd504bb132d9d825209bab> rdf:first mui:EuclideanDistance ;
+    rdf:rest () .
+

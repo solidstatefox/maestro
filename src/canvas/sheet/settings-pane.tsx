@@ -1,5 +1,6 @@
 "use client";
 
+import { HistoryTransferControls } from "@/canvas/sheet/history-transfer-controls";
 import { MaestroSelect } from "@/components/ui/maestro-select";
 import { MaestroDebugSettings } from "@/canvas/sheet/debug-settings";
 import { ProviderProperties } from "@/canvas/sheet/provider-properties";
@@ -30,6 +31,7 @@ import { readRootHoverDelayMs, writeRootHoverDelayMs } from "@/lib/root-breadcru
 import { initializeMaestroStorage, maestroStorageSet } from "@/lib/maestro-storage";
 import { readIteraComputeKey, writeIteraComputeKey } from "@/lib/iteracompute-credential";
 import { RIBBON_DISCOVERY_OPTIONS } from "@/lib/ribbon-discovery-limits";
+import { readTensorLimits, writeTensorLimits, TENSOR_LIMIT_OPTIONS, type TensorLimits } from "@/lib/tensor/limits";
 import { readRecordGraphDiscoveryLimits, writeRecordGraphDiscoveryLimits, RECORD_GRAPH_CANDIDATE_OPTIONS, RECORD_GRAPH_RESULT_OPTIONS } from "@/lib/record-graph-limits";
 
 import { Slider } from "@/components/ui/slider";
@@ -191,6 +193,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
     if (!canClearNow()) { toast.add({ title: "Cache clearing unavailable", description: "Finish login and personal graph seeding first.", type: "warning" }); return; }
     action();
   };
+  const [historyTransferBusy,setHistoryTransferBusy]=useState(false);
   const [iteraComputeKey, setIteraComputeKey] = useState("");
   const [iteraComputeKeyLoaded, setIteraComputeKeyLoaded] = useState(false);
   const [showIteraComputeKey, setShowIteraComputeKey] = useState(false);
@@ -246,10 +249,11 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
   const [masterTimeout, setMasterTimeout] = useState(0);
   const [masterLimit, setMasterLimit] = useState("none");
   const [recordDiscoveryLimits, setRecordDiscoveryLimits] = useState(readRecordGraphDiscoveryLimits);
+  const [tensorLimits,setTensorLimits] = useState(readTensorLimits);
   useEffect(() => {
     let active = true;
     void initializeMaestroStorage().then(() => {
-      if (active) setRecordDiscoveryLimits(readRecordGraphDiscoveryLimits());
+      if (active) {setRecordDiscoveryLimits(readRecordGraphDiscoveryLimits());setTensorLimits(readTensorLimits());}
     });
     return () => { active = false; };
   }, []);
@@ -327,12 +331,13 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                     <TooltipTrigger render={<Button type="button" variant="outline" disabled={isLoadingHistoryQuery} onClick={() => void loadHistoryQuery(true)}>{historyLoadingTarget === "bookmarks" ? "Loading…" : "Show Bookmarks"}</Button>} />
                     <TooltipContent className="z-[100]">Bookmarks — show Bookmark records with a schema:identifier hash</TooltipContent>
                   </Tooltip>
-                  <Button type="button" variant="outline" disabled={!historyBookmarkId || isDeletingCurrentHistory || isDeletingHistory} onClick={() => void deleteCurrentQueryHistory()}>{isDeletingCurrentHistory ? "Deleting…" : "Delete"}</Button>
+                  <Button type="button" variant="outline" disabled={!historyBookmarkId || isDeletingCurrentHistory || isDeletingHistory || historyTransferBusy} onClick={() => void deleteCurrentQueryHistory()}>{isDeletingCurrentHistory ? "Deleting…" : "Delete"}</Button>
                   <Button type="button" variant="outline" disabled={isDeletingHistory} onClick={() => void deleteBookmarks()}>{isDeletingHistory ? "Deleting…" : "Delete Bookmarks"}</Button>
                   <Button type="button" variant="outline" disabled={isExportingBookmarks || isImportingBookmarks} onClick={() => void exportBookmarks()}><Download className="mr-1 size-4" aria-hidden="true" />{isExportingBookmarks ? "Exporting…" : "Export Bookmarks"}</Button>
                   <Button type="button" variant="outline" disabled={isImportingBookmarks || isExportingBookmarks} onClick={() => bookmarkImportFileRef.current?.click()}><Upload className="mr-1 size-4" aria-hidden="true" />{isImportingBookmarks ? "Importing…" : "Import Bookmarks"}</Button>
                   <input ref={bookmarkImportFileRef} type="file" accept=".json,application/json" className="hidden" aria-label="Choose Bookmarks JSON export" onChange={(event) => { const file = event.target.files?.[0]; if (file) void importBookmarks(file); event.target.value = ""; }} />
-                  <Button type="button" variant="destructive" disabled={isDeletingCurrentHistory || isDeletingHistory} onClick={() => setDeleteHistoryDialogOpen(true)}>Delete All</Button>
+                  <HistoryTransferControls key={JSON.stringify([authSession.graphPrefix,authSession.graphStore,authSession.userName??authSession.username??""])} disabled={isDeletingCurrentHistory||isDeletingHistory||isImportingBookmarks||isExportingBookmarks} onImported={workspace.refreshImportedHistory} onBusyChange={setHistoryTransferBusy}/>
+                  <Button type="button" variant="destructive" disabled={isDeletingCurrentHistory || isDeletingHistory || historyTransferBusy} onClick={() => setDeleteHistoryDialogOpen(true)}>Delete All</Button>
                 </div>
               </div>
               )}
@@ -615,6 +620,11 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                         {RIBBON_DISCOVERY_OPTIONS.map(n=><option key={n} value={n}>{n.toLocaleString()}</option>)}
                       </MaestroSelect>
                     </div>)}
+                  </section>
+                  <section className="space-y-3 border-t pt-3">
+                    <h3 className="text-xs font-semibold text-muted-foreground">Resemblance</h3>
+                    <p className="text-xs text-muted-foreground">Complete evidence and comparison work ceilings. Exceeding a ceiling fails the computation; it never ranks a sample.</p>
+                    {([ ["rows","Evidence rows"], ["comparisons","Pair comparisons"], ["megabytes","Response MiB"] ] as const).map(([key,label])=><div key={key} className="flex items-center justify-between gap-3"><Label htmlFor={`tensor-limit-${key}`}>{label}</Label><MaestroSelect id={`tensor-limit-${key}`} value={tensorLimits[key]} onChange={event=>{const next:TensorLimits={...tensorLimits,[key]:Number(event.currentTarget.value)};writeTensorLimits(next);setTensorLimits(next);}}>{TENSOR_LIMIT_OPTIONS[key].map(n=><option key={n} value={n}>{n.toLocaleString()}</option>)}</MaestroSelect></div>)}
                   </section>
                   <section className="space-y-3 border-t pt-3">
                     <h3 className="text-xs font-semibold text-muted-foreground">Record graph discovery</h3>

@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactN
 import { createMaestroPerspectiveSelectionController } from "@/lib/app-lifecycle/perspective-selection";
 import { pendingApprovalController, selectPendingApprovalBadge } from "@/lib/app-lifecycle/pending-approvals";
 import { MaestroHoverExpand } from "@/components/ui/maestro-hover-expand";
-import { Server, Database, Globe, LayoutGrid, Kanban, Filter, Network, ShieldCheck, FileCode2, ArrowLeftRight, Landmark, Blocks, Bookmark, History, Route, Regex, Telescope, ChartNoAxesCombined } from "lucide-react";
+import { Server, Database, Globe, LayoutGrid, Kanban, Filter, Network, ShieldCheck, FileCode2, ArrowLeftRight, Landmark, Blocks, Bookmark, History, Route, Regex, Telescope, ChartNoAxesCombined, ChartRadar } from "lucide-react";
 import type { ProviderKind } from "@/lib/provider-catalog-xslt";
 import { createMaestroViewDiscoveryController } from "@/lib/app-lifecycle/view-discovery";
 import { discoverMatchedClientPerspectives, type ClientPerspective } from "@/lib/client-personal-perspectives";
@@ -48,13 +48,13 @@ export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredVie
   const discoveryKey = [queryXml, triggerUri, historyUri ?? "", classKey, contextualKey].join("\u0000");
   const hasPersonalPerspective = discoveredViews.some(view => Boolean(personalPerspectiveFromUri(view.uri)));
   useEffect(() => {
-    if (viewPanel !== "perspectives") { personalDiscovery.inactive(); return; }
+    if (viewPanel === "providers") { personalDiscovery.inactive(); return; }
     if (viewDiscoveryLoading) return;
     if (!hasPersonalPerspective) { personalDiscovery.inactive(); return; }
     personalDiscovery.discover(discoveryKey, signal => discoverMatchedClientPerspectives(
       classKey ? classKey.split("\n") : [], queryXml, triggerUri, historyUri, signal,
       contextualKey ? contextualKey.split("\n") : [], selectedViewUri));
-  }, [personalDiscovery, classKey, contextualKey, queryXml, triggerUri, historyUri, discoveryKey, viewPanel, viewDiscoveryLoading, hasPersonalPerspective, selectedViewUri]);
+  }, [personalDiscovery, classKey, contextualKey, queryXml, triggerUri, historyUri, discoveryKey, viewPanel === "providers", viewDiscoveryLoading, hasPersonalPerspective, selectedViewUri]);
   const personalDiscoveryError = personalSnapshot.context.key === discoveryKey && personalSnapshot.matches("failed") ? personalSnapshot.context.error : "";
   // Render only providers supplied by the exact-scope eligibility gate.
   const visibleViews = [...new Map(discoveredViews.map(view => [view.uri, view])).values()];
@@ -78,7 +78,7 @@ export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredVie
       firstUri: firstAvailableUri, selectedUri: selectedViewUri });
   }, [selectionController, viewPanel, viewDiscoveryLoading, firstAvailableUri, selectedViewUri]);
   useEffect(() => {
-    if (!selectionSnapshot.matches("proposed") || selectedViewUri || viewPanel !== "perspectives" ||
+    if (!selectionSnapshot.matches("proposed") || selectedViewUri || viewPanel === "providers" ||
       viewDiscoveryLoading) return;
     const uri = selectionSnapshot.context.proposedUri;
     if (!uri || uri !== firstAvailableUri) return;
@@ -90,7 +90,6 @@ export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredVie
   const onRibbonPanelChange = (panel: "trail" | "perspectives" | "providers") => {
     if (panel === viewPanel) return;
     setViewPanel(panel);
-    if (panel === "perspectives") setViewProvider(null);
     if (panel === "providers") {
       onFeaturesEntered();
       onSelectProvider("policies");
@@ -115,7 +114,7 @@ export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredVie
               // Provider metadata owns the identity; a widget icon is only a fallback.
               const xsltIcon = view.stylesheet.match(/data-view-icon\s*=\s*["']([^"']+)["']/i)?.[1];
               const icon = view.icon || xsltIcon;
-              const Icon = icon === "server" ? Server : icon === "database" ? Database : icon === "bookmark" ? Bookmark : icon === "globe" ? Globe : icon === "kanban" ? Kanban : icon === "layout-grid" ? LayoutGrid : Network;
+              const Icon = icon === "chart-radar" ? ChartRadar : icon === "server" ? Server : icon === "database" ? Database : icon === "bookmark" ? Bookmark : icon === "globe" ? Globe : icon === "kanban" ? Kanban : icon === "layout-grid" ? LayoutGrid : Network;
               const title = view.label;
               return <button type="button" key={view.uri} aria-pressed={active}
                 onClick={() => onSelectView(view.uri)}
@@ -151,11 +150,11 @@ export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredVie
             ] as const).map(({ id, label, Icon }) => {
               const active = viewProvider === id;
               return <button type="button" key={id}
-                className={`flex min-w-24 cursor-pointer flex-col items-center gap-1 rounded-md px-3 py-2 text-xs transition-colors ${active ? "bg-sky-100 font-semibold text-sky-700 dark:bg-sky-950 dark:text-sky-300" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}
+                className={`group/provider-button flex min-w-24 cursor-pointer flex-col items-center gap-1 rounded-md px-3 py-2 text-xs transition-colors ${active ? "bg-sky-100 font-semibold text-sky-700 dark:bg-sky-950 dark:text-sky-300" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}
                 aria-pressed={active} onClick={() => onSelectProvider(id)}>
                 <Icon className="size-7" strokeWidth={1} aria-hidden="true" />
                 <span className="inline-flex items-center gap-1">{label}{pendingByProvider[id]>0 &&
-                  <span className="inline-flex min-w-5 justify-center rounded-full bg-destructive px-1.5 text-[10px] font-semibold leading-5 text-destructive-foreground tabular-nums"
+                  <span className={`inline-flex min-w-5 justify-center rounded-full bg-destructive px-1.5 text-[10px] font-semibold leading-5 tabular-nums ${active ? "text-sky-100 dark:text-sky-950" : "text-background group-hover/provider-button:text-accent"}`}
                     aria-label={`${pendingByProvider[id]} pending approvals`}>{pendingByProvider[id]}</span>}</span>
               </button>;
             })}

@@ -6,7 +6,7 @@ function owner(selection){
   if(selection.tab==="browse")return {key:"browse",tab:"browse",ribbon:"browse"};
   if(selection.tab==="view"){
     const ribbon=selection.viewPanel==="providers"?`providers:${selection.viewProvider||"catalog"}`:
-      selection.viewPanel==="perspectives"?`perspectives:${selection.selectedViewUri||"default"}`:"trail";
+      `perspectives:${selection.selectedViewUri||"default"}`;
     return {key:`view:${ribbon}`,tab:"view",ribbon};
   }
   const ribbon=`${selection.selectedAnalysisUri||"default"}${selection.histogram?":histogram":""}`;

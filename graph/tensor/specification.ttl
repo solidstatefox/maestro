@@ -1,0 +1,79 @@
+# Distributed auxiliary nodes have stable IRIs for managed-slot reseeding.
+@prefix mui: <gttp://ggg.maestro.ecosys/ns/ui#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+mui:ExponentialSpecification a mui:SpecificationFunction ;
+    rdfs:label "Exponential Specification"@en ;
+    mui:tensorDefault true ;
+    mui:tensorDomain "Per-predicate tau in (0,1]; strengths nonnegative. Us=sum_f(wf/Wp)*max(0,(tau-qf)/tau); Uc=max(0,m-n)/m; Es=mean_j(1-max_i B[i,j]) if n>0 else 0; Ec=max(0,n-m)/max(1,n). Distinct observed candidate objects; only positive-weight prototype features participate. Empty and unknown evidence handled before scoring; zero total weight invalid. Penalties do not modify local pairwise scores or winners." ;
+    mui:tensorFamily mui:TensorSpecification ;
+    mui:tensorFormula "S=Phi*exp(-sum_p((Wp/W)*(as*Us+ac*Uc+bs*Es+bc*Ec)))" ;
+    mui:tensorImplementation mui:ExponentialSpecificationImplementation ;
+    mui:tensorInputKind mui:TensorPolygonSpecification ;
+    mui:tensorOutputKind mui:TensorUnitCloseness ;
+    mui:tensorParameter <urn:maestro:tensor:seed:specification.ttl:3a70ec239109b33cffc4e1fb055777ef>,
+        <urn:maestro:tensor:seed:specification.ttl:44bc1cfb2b4a7553805ced55bef99513>,
+        <urn:maestro:tensor:seed:specification.ttl:518ab766c238c05676b5e840987e6359>,
+        <urn:maestro:tensor:seed:specification.ttl:5ac45fc9d3df96f1ede0470f8726296a>,
+        <urn:maestro:tensor:seed:specification.ttl:ade8a9f09edb637e45035b99d6f0bc40> ;
+    mui:tensorVersion "1.0.0" .
+
+mui:ExponentialSpecificationImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "specification.exponential" ;
+    mui:tensorImplementationStatus mui:TensorProposed ;
+    mui:tensorVersion "1.0.0" .
+
+<urn:maestro:tensor:seed:specification.ttl:3a70ec239109b33cffc4e1fb055777ef> a mui:TensorParameter ;
+    mui:tensorParameterName "cardinalityUnder" ;
+    sh:datatype xsd:decimal ;
+    sh:defaultValue 0.0 ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:minInclusive 0.0 ;
+    sh:name "Cardinality under"@en ;
+    sh:order 4 .
+
+<urn:maestro:tensor:seed:specification.ttl:44bc1cfb2b4a7553805ced55bef99513> a mui:TensorParameter ;
+    mui:tensorParameterName "semanticOver" ;
+    sh:datatype xsd:decimal ;
+    sh:defaultValue 0.0 ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:minInclusive 0.0 ;
+    sh:name "Semantic over"@en ;
+    sh:order 3 .
+
+<urn:maestro:tensor:seed:specification.ttl:518ab766c238c05676b5e840987e6359> a mui:TensorParameter ;
+    mui:tensorParameterName "tau" ;
+    sh:datatype xsd:decimal ;
+    sh:defaultValue 0.5 ;
+    sh:maxCount 1 ;
+    sh:maxInclusive 1.0 ;
+    sh:minCount 1 ;
+    sh:minExclusive 0.0 ;
+    sh:name "Semantic adequacy threshold"@en ;
+    sh:order 1 .
+
+<urn:maestro:tensor:seed:specification.ttl:5ac45fc9d3df96f1ede0470f8726296a> a mui:TensorParameter ;
+    mui:tensorParameterName "cardinalityOver" ;
+    sh:datatype xsd:decimal ;
+    sh:defaultValue 0.0 ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:minInclusive 0.0 ;
+    sh:name "Cardinality over"@en ;
+    sh:order 5 .
+
+<urn:maestro:tensor:seed:specification.ttl:ade8a9f09edb637e45035b99d6f0bc40> a mui:TensorParameter ;
+    mui:tensorParameterName "semanticUnder" ;
+    sh:datatype xsd:decimal ;
+    sh:defaultValue 0.0 ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:minInclusive 0.0 ;
+    sh:name "Semantic under"@en ;
+    sh:order 2 .
+

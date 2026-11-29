@@ -6,13 +6,13 @@ import { observeProxyFetch, observedUpstreamStatus } from "./proxy-transport-obs
 import { describeUpstreamError, sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";
 import { personalAuthenticatedFetch } from "@/lib/client-personal-request";
 import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
-import { inspectPersonalUpdateGraphs } from "@/lib/personal-update-graph-guard";
+import { inspectPersonalUpdateGraphs, personalUpdateLengthLimit } from "@/lib/personal-update-graph-guard";
 import type { MaestroQueryScope } from "./app-lifecycle/query-view-ownership";
 import { maestroQueryFetch } from "@/lib/client-query-cache";
 /** Personal-store transport observations update the existing graph-server dropdown.
  * No credentials, query text, or response body is broadcast. */
 export { PERSONAL_SPARQL_HEALTH_EVENT, signalPersonalHealth } from "./personal-sparql-health";
-export type PersonalRows = Array<Record<string, {type?:string;value?:string;datatype?:string}>>;
+export type PersonalRows = Array<Record<string, {type?:string;value?:string;datatype?:string;"xml:lang"?:string}>>;
 export type PersonalContext = {session:PersonalAuthSession;base:string;addr:string};
 /** Explicit caller authority. Initialization is owned by the session XState
  * actor, not a foreground Browse/View/Analyze query. It must carry that
@@ -74,9 +74,9 @@ export async function selectPersonal(query:string,ctx:PersonalContext,signal:Abo
   return (data.results as {bindings:PersonalRows}).bindings;
 }
 export async function updatePersonal(update:string,signal:AbortSignal|undefined,bookmarkQueryXml:string|undefined,requestSource:string,expectedSession?:PersonalAuthSession,authority:PersonalTransportAuthority="view",scope?:MaestroQueryScope):Promise<void>{
-  const max=/^INSERT\s+DATA\s*\{/i.test(update.trim())?2_000_000:100_000;
-  if(!update||update.length>max)throw new Error("Invalid personal SPARQL update length.");
   const ctx=await personalContext();
+  const max=personalUpdateLengthLimit(update,resolveGraph(GRAPH.BOOKMARKS,ctx.base));
+  if(!update||update.length>max)throw new Error(`Invalid personal SPARQL update length (${update.length} characters; maximum ${max}).`);
   if(expectedSession && ctx.session!==expectedSession)throw new Error("Personal user session changed.");
   const graphs=inspectPersonalUpdateGraphs(update).graphs;
   if(graphs.includes(resolveGraph(GRAPH.STATUS,ctx.base))){

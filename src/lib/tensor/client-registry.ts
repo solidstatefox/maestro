@@ -1,0 +1,44 @@
+"use client";
+import { GRAPH, resolveGraph } from "../constants/graphs";
+import { readBrowserSeedTriples, type SeedTerm, type SeedTriple } from "../client-graph-seed";
+import { personalContext, selectPersonal } from "../client-personal-sparql";
+import { loadPersonalAuthSession } from "../personal-auth";
+import { TensorRegistry, type ExecutionAdapters } from "./registry";
+import { validateTensorRegistryRdf } from "./rdf-validation";
+type Cell = {
+    type?: string;
+    value?: string;
+    datatype?: string;
+    "xml:lang"?: string;
+};
+function fromCell(t: Cell | undefined): SeedTerm { if (typeof t?.value !== "string")
+    throw new Error("Incomplete registry binding"); if (t.type === "uri")
+    return { termType: "NamedNode", value: t.value }; if (t.type === "bnode")
+    return { termType: "BlankNode", value: `personal:${t.value}` }; if (t.type !== "literal" && t.type !== "typed-literal")
+    throw new Error("Invalid registry term type"); return { termType: "Literal", value: t.value, ...(t.datatype ? { datatype: { value: t.datatype } } : {}), ...(t["xml:lang"] ? { language: t["xml:lang"] } : {}) }; }
+/** No independent lifecycle: invoked under the consumer's existing mount/actor signal. */
+export async function loadTensorRegistry(signal: AbortSignal, adapters: ExecutionAdapters = {}, includePersonal = true, scope?: import("../app-lifecycle/query-view-ownership").MaestroQueryScope): Promise<{
+    registry: TensorRegistry;
+    personalError?: string;
+}> { const builtin = await readBrowserSeedTriples(GRAPH.TENSOR, signal); await validateTensorRegistryRdf(builtin, []); const local = new TensorRegistry(builtin, [], { ...adapters, signal }); if (!includePersonal || !await loadPersonalAuthSession())
+    return { registry: local }; try {
+    const ctx = await personalContext(), graph = resolveGraph(GRAPH.TENSOR, ctx.base);
+    const countRows = await selectPersonal(`SELECT (COUNT(*) AS ?count) WHERE { GRAPH <${graph}> { ?s ?p ?o } }`, ctx, signal, "TensorRegistry:Count", "view", scope);
+    const count = countRows.length === 1 && /^\d+$/.test(countRows[0].count?.value ?? "") ? Number(countRows[0].count.value) : NaN;
+    if (!Number.isSafeInteger(count) || count > 10000)
+        throw new Error("Registry exceeds complete-read budget or count evidence is invalid");
+    const rows = await selectPersonal(`SELECT ?s ?p ?o WHERE { GRAPH <${graph}> { ?s ?p ?o } } LIMIT 10001`, ctx, signal, "TensorRegistry:Definitions", "view", scope);
+    if (rows.length !== count)
+        throw new Error("Incomplete or concurrently modified personal registry");
+    const managed = new Set(builtin.filter(t => t.subject.termType === "NamedNode").map(t => t.subject.value));
+    const extension = rows.map(r => ({ subject: fromCell(r.s), predicate: fromCell(r.p), object: fromCell(r.o) })).filter(t => !managed.has(t.subject.value));
+    await validateTensorRegistryRdf(builtin, extension);
+    signal.throwIfAborted();
+    if ((await personalContext()).session !== ctx.session)
+        throw new Error("Personal session changed");
+    return { registry: new TensorRegistry(builtin, extension, { ...adapters, signal }) };
+}
+catch (e) {
+    signal.throwIfAborted();
+    return { registry: local, personalError: e instanceof Error ? e.message : String(e) };
+} }

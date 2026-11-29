@@ -31,8 +31,7 @@ export function maestroQueryViewOwner(selection: MaestroQueryViewSelection): Mae
   if (tab === "browse") return { key: "browse", tab, ribbon: "browse" };
   if (tab === "view") {
     const ribbon = selection.viewPanel === "providers" ? `providers:${selection.viewProvider ?? "catalog"}`
-      : selection.viewPanel === "perspectives" ? `perspectives:${selection.selectedViewUri || "default"}`
-      : "trail";
+      : `perspectives:${selection.selectedViewUri || "default"}`;
     return { key: `view:${ribbon}`, tab, ribbon };
   }
   const ribbon = `${selection.selectedAnalysisUri || "default"}${selection.histogram ? ":histogram" : ""}`;

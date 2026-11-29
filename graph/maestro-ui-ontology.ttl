@@ -383,3 +383,15 @@ mui:StatusTrack a owl:Class ; rdfs:label "Status track"@en .
 mui:statusTrack a owl:ObjectProperty ; rdfs:domain mui:StateMachineProvider ; rdfs:range mui:StatusTrack .
 mui:trackDimension a owl:ObjectProperty ; rdfs:domain mui:StatusTrack ; rdfs:range mui:StatusDimension .
 mui:forProvider a owl:ObjectProperty ; rdfs:range mui:Provider .
+
+# Opt-in generic Perspective workspace furniture (absence = ordinary View layout).
+mui:workspaceLayout a owl:ObjectProperty ; rdfs:domain mui:PerspectiveWidget ; rdfs:label "workspace layout"@en .
+mui:centerPane a owl:ObjectProperty ; rdfs:domain mui:PerspectiveWidget ; rdfs:label "center pane content"@en .
+mui:rightPane a owl:ObjectProperty ; rdfs:domain mui:PerspectiveWidget ; rdfs:label "right pane content"@en .
+mui:ThreePaneLayout rdfs:label "Three-pane workspace"@en .
+mui:ResultsPane rdfs:label "Shared Results pane"@en .
+mui:ProviderPane rdfs:label "Approved provider presentation pane"@en .
+
+# Approved Perspective's additional Query Tree editor capability.
+mui:queryTreeEditorTab a rdf:Property ; rdfs:label "Query Tree editor tab"@en .
+mui:AxisEditor a rdfs:Resource ; rdfs:label "Axis"@en .

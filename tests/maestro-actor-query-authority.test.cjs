@@ -22,6 +22,7 @@ test('only named prerequisite owners can enter the corresponding discovery zone'
   assert.equal(actorQueryAllowed('analysis-discovery',selection),tab==='analyze');
   assert.equal(actorQueryAllowed('perspective-discovery',selection),tab==='view');
  }
+ for(const owner of ['query-context','perspective-discovery','personal-perspective-discovery']){assert.equal(actorQueryAllowed(owner,{tab:'view',viewPanel:'trail'}),true);assert.equal(actorQueryAllowed(owner,{tab:'view',viewPanel:'providers'}),false);}
  assert.equal(actorQueryAllowed('perspective-discovery',{tab:'view',viewPanel:'providers'}),false);
 });
 test('Kinds cannot start until Browse foreground is ready; the only error affordance is a hazard popover',()=>{

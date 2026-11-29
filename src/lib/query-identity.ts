@@ -34,7 +34,7 @@ type CanonicalNode = {
 function canonicalPart(part: XmlPart, selectionOnly = false): CanonicalNode | null {
   const name = Object.keys(part).find(key => key !== ":@" && key !== "#text" && key !== "#comment");
   if (!name || name.startsWith("?")) return null;
-  if (selectionOnly && name.split(":").pop() === "a") return null;
+  if (selectionOnly && ["a", "axis"].includes(name.split(":").pop() ?? "")) return null;
   // As before, Status selections do not partition the query-hash graph.
   if (name.split(":").pop() === "status") return null;
   const rawAttributes = (part[":@"] ?? {}) as Record<string, unknown>;
@@ -56,7 +56,7 @@ function canonicalPart(part: XmlPart, selectionOnly = false): CanonicalNode | nu
   // verbatim in <text> and <value>, where spaces may be meaningful.
   const localName = name.split(":").pop() ?? name;
   const lexicalContent = localName === "text" || localName === "value";
-  const text = lexicalContent && !children.length
+  const text = lexicalContent
     ? texts.join("")
     : texts.filter(value => value.trim()).join("");
   const iriValue = rawAttributes.iri;

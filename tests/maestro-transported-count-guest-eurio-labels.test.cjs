@@ -16,6 +16,7 @@ function loadTs(file, stubs = {}) {
 }
 
 const compiler = loadTs('src/lib/fct-count-sparql.ts', {
+  './fct-query-clone': loadTs('src/lib/fct-query-clone.ts',{'fast-xml-parser':{},'./fct-execution-address':loadTs('src/lib/fct-execution-address.ts')}),
   './maestro-language': { effectiveMaestroLanguage: () => 'en', validMaestroLanguage: v => v },
   './maestro-kinds': { MAESTRO_KIND_IDS: [], normalizeMaestroKind: v => v, maestroKindSparql: () => 'false' },
   './fct-value-references': loadTs('src/lib/fct-value-references.ts'),
@@ -121,3 +122,20 @@ test('base36 block jumps preserve legacy counter storage and skip invalid leadin
   assert.equal(normalized.children[0].attributes.rid,'a');
   assert.deepEqual(ids.ensureFctQueryIds(normalized),normalized);
 });
+
+ test('Axis is a no-op for counts, numeric domains, Kind discovery, and nested reference inspection', () => {
+  const baseline=example();
+  const decorated=structuredClone(baseline);
+  const axis = n('axis', {}, [n('unknown-tensor-annotation', {}, [n('view',{type:'list'},[],'s'),n('value',{from:'missing'},[],'a')],'tensor-child')], 'axis-root');
+  decorated.children.unshift(axis);
+  decorated.children.find(x=>x.name==='property').children.push(n('axis',{},[n('metric',{iri:'urn:metric'},[],'metric')],'axis-child'));
+  const before=JSON.stringify(decorated);
+  const extension={predicate:'urn:dstOffset',projections:[{aggregate:'MIN',expression:'xsd:decimal(?facetValue)',alias:'min'},{aggregate:'MAX',expression:'xsd:decimal(?facetValue)',alias:'max'}]};
+  assert.equal(compiler.buildFctCountSparql(decorated),compiler.buildFctCountSparql(baseline));
+  assert.ok(compiler.buildFctCountSparql(baseline,extension));
+  assert.equal(compiler.buildFctCountSparql(decorated,extension),compiler.buildFctCountSparql(baseline,extension));
+  assert.equal(compiler.buildFctKindAvailabilitySparql(decorated,'property'),compiler.buildFctKindAvailabilitySparql(baseline,'property'));
+  assert.equal(JSON.stringify(decorated),before);
+  decorated.children.unshift(n('unknown-population-constraint',{},[],'bad'));
+  assert.equal(compiler.buildFctCountSparql(decorated),null);
+ });

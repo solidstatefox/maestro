@@ -14,7 +14,8 @@ test('Spider is a discoverable seeded analysis provider and declares a numeric q
   assert.doesNotMatch(host,/SPIDER_ANALYSIS_URI|AnalyzeSpider/);
   const ui=read('src/canvas/tab/analyze/page-provider.tsx');
   assert.match(ui,/workspace\.readyAnalysisValues/);
-  assert.match(ui,/<Radar /);
+  assert.match(ui,/<RadarPresentation /);
+  assert.match(read("src/components/ui/radar-presentation.tsx"),/<Radar /);
   assert.match(rdf,/ma:pageValidationShape/);
   assert.match(rdf,/p:finite/);
 });

@@ -10,24 +10,26 @@ const provider='urn:seed:provider',shape='urn:seed:shape',template='urn:seed:tem
 const named=value=>({termType:'NamedNode',value}),lit=value=>({termType:'Literal',value});
 const triple=(s,p,o)=>({subject:named(s),predicate:named(p),object:o});
 const stylesheet='<xsl:stylesheet version="3.0"/>';
-const triples=[triple(provider,rdf+'type',named(mui+'Provider')),triple(provider,mui+'accepts',named(shape)),triple(provider,mui+'widget',named(template)),triple(shape,sh+'class',named('http://www.w3.org/ns/dcat#DataService')),triple(template,rdf+'value',lit(stylesheet))];
+const globalTriples=[triple(provider,rdf+'type',named(mui+'Provider')),triple(provider,mui+'accepts',named(shape)),triple(provider,mui+'widget',named(template)),triple(shape,sh+'class',named('http://www.w3.org/ns/dcat#DataService')),triple(template,rdf+'value',lit(stylesheet))];
 const term=(value,type='uri')=>({value,type});
 const row=(g,d)=>({graph:term(g),...(d?{digest:term(d,'literal')}:{})});
 const initSignal=new AbortController().signal;
 const load=(file,imports={},globals={})=>{const mod={exports:{}};const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;vm.runInNewContext(code,{module:mod,exports:mod.exports,require:id=>{assert.ok(id in imports,id);return imports[id]},crypto:webcrypto,TextEncoder,AbortSignal,...globals},{filename:file});return mod.exports;};
-function fixture({failRead=false,failWrite=false,wrongTemplate=false}={}) {
+function fixture({failRead=false,failWrite=false,wrongTemplate=false,tensor=false}={}) {
+ const graph=tensor?base+'/tensor':base+'/shacl/policies';
+ const triples=tensor?[triple('urn:seed:metric',rdf+'type',named(mui+'DistanceFunction')),triple('urn:seed:metric',mui+'tensorParameter',named('urn:seed:parameter')),triple('urn:seed:parameter',mui+'tensorParameterName',lit('scale'))]:globalTriples;
  const calls=[],writes=[];let marker='',desired='',invalidations=0;
  const session={username:'user',graphPrefix:prefix};
  const ctx={session,base,addr:base+'@https://example.test/sparql-auth'};
- const registry={SHACL_POLICIES:'shacl/policies',ONTOLOGY_CACHE:'ontology-cache',STATE_MACHINES:'state-machines',OTC_TRANSCODERS:'otc/transcoders',GRAPHS:'graphs'};
- const doc={file:'example.ttl',destination:'shacl/policies',digest:'sha256:'+'a'.repeat(64),triples};
+ const registry={SHACL_POLICIES:'shacl/policies',ONTOLOGY_CACHE:'ontology-cache',STATE_MACHINES:'state-machines',OTC_TRANSCODERS:'otc/transcoders',GRAPHS:'graphs',TENSOR:'tensor'};
+ const doc={file:'example.ttl',destination:tensor?'tensor':'shacl/policies',digest:'sha256:'+'a'.repeat(64),triples};
  const guard=load('src/lib/personal-update-graph-guard.ts');
  const readGuard=load('src/lib/sparql-read-guard.ts');
  const api=load('src/lib/client-graph-seed.ts',{
   '@/lib/constants/graphs':{GRAPH:registry,resolveGraph:(k,b)=>b+'/'+k},
   '@/lib/client-personal-sparql':{personalContext:async()=>ctx,
    selectPersonal:async(query,context,signal,source,authority)=>{assert.equal(authority,"personal-initialization");assert.equal(context,ctx);signal?.throwIfAborted();assert.ok(readGuard.isBoundedReadOnlySparql(query,100000));calls.push(source);if(failRead)throw Error('read failed');
-    if(source==='GraphSeed:VerifyDefinitions')return triples.filter(t=>[mui+'accepts',mui+'widget',sh+'class',rdf+'value'].includes(t.predicate.value)&&query.includes(`(<${t.subject.value}> <${t.predicate.value}>)`)).map(t=>({s:term(t.subject.value),p:term(t.predicate.value),o:term(wrongTemplate&&t.predicate.value===rdf+'value'?'stale RecordProject':t.object.value,t.object.termType==='Literal'?'literal':'uri')}));
+    if(source==='GraphSeed:VerifyDefinitions')return triples.filter(t=>(tensor||[mui+'accepts',mui+'widget',sh+'class',rdf+'value'].includes(t.predicate.value))&&query.includes(`(<${t.subject.value}> <${t.predicate.value}>)`)).map(t=>({s:term(t.subject.value),p:term(t.predicate.value),o:term(wrongTemplate&&t.predicate.value===rdf+'value'?'stale RecordProject':t.object.value,t.object.termType==='Literal'?'literal':'uri')}));
     return [row(graph,marker)];},
    updatePersonal:async(update,signal,_bookmark,source,expectedSession,authority)=>{assert.equal(authority,"personal-initialization");assert.equal(expectedSession,session);signal?.throwIfAborted();calls.push(source);writes.push(update);const inspected=guard.inspectPersonalUpdateGraphs(update);assert.ok(!inspected.hasImplicitGraph);assert.ok(inspected.graphs.every(g=>g===graph));assert.ok(guard.hasExplicitPersonalUpdateTemplates(inspected.structure));assert.doesNotMatch(update,/CLEAR\s/);if(failWrite)throw Error('write failed');if(update.startsWith('DELETE WHERE'))marker='';if(update.startsWith('INSERT DATA')&&update.includes(mui+'seedDigest'))marker=desired;}
   },
@@ -77,4 +79,11 @@ test('failed updates and wrong remote template prevent completion marker',async(
   const perspective=eu.match(/<gttp:\/\/ggg\.maestro\.ecosys\/eu-data\/widget#Perspective>\s+a[\s\S]*?(?:rdf:value|mui:templateContent)\s+"""([\s\S]*?)"""/);
   assert.ok(perspective,'Perspective has its own stylesheet');
   assert.match(perspective[1],/xsl:stylesheet/);assert.doesNotMatch(perspective[1],/RecordProject/);
+});
+
+test('Tensor uses the same cached assets, managed slots, actual verification and digest skip',async()=>{
+ const f=fixture({tensor:true}),graph=base+'/tensor',plan=await f.prepare();
+ const loaded=await f.api.readBrowserSeedTriples('tensor',initSignal);assert.equal(loaded.length,3);
+ const result=await f.api.seedPersonalGraphs(initSignal,plan,[row(graph)]);assert.deepEqual([...result.changedGraphs],[graph]);assert.ok(f.calls.includes('GraphSeed:VerifyDefinitions'));assert.ok(f.writes.every(q=>!q.includes('CLEAR GRAPH')));assert.ok(f.writes.some(q=>q.includes('urn:seed:parameter')));
+ f.writes.length=0;f.calls.length=0;const unchanged=await f.api.seedPersonalGraphs(initSignal,plan);assert.equal(unchanged.changedGraphs.length,0);assert.equal(f.writes.length,0);
 });

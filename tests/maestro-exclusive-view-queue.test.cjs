@@ -74,3 +74,15 @@ test('saved view restoration commits tab, ribbon and provider atomically; hosted
  assert.match(bridge,/const scope = requireMountScope\(signal\)/);
  assert.match(bridge,/executeProviderDerivedQuery\(query, signal, requireMountScope\(signal\)\)/);
 });
+
+test('Trail is presentation only for the active Perspective; discovery and mounted panes use the same scope',()=>{
+ const ui=read('src/canvas/utils/workspace-controller.tsx'),authority=read('src/lib/app-lifecycle/query-view-ownership.ts'),center=read('src/canvas/center/pane.tsx');
+ assert.match(authority,/selection.viewPanel === "providers"[^\n]*\n\s*: `perspectives:/);
+ assert.match(ui,/const foregroundOwner = maestroQueryViewOwner\(viewSelection\)/);
+ assert.match(ui,/"x-maestro-view-ribbon": foregroundOwner.ribbon/);
+ assert.match(ui,/const perspectiveActive = workspaceTab === "view" && viewPanel !== "providers" && !viewProvider/);
+ assert.match(ui,/accessSessionKey, foregroundOwner.ribbon, viewProvider,/);
+ assert.match(ui,/\[queryViewController, viewReadiness.ready, foregroundOwner.key\]/);
+ assert.match(ui,/params.set\("ribbonButton", workspaceTab === "view" && viewPanel !== "providers"/);
+ assert.match(center,/workspace.workspaceTab === "view" && workspace.viewPanel !== "providers"/);
+});

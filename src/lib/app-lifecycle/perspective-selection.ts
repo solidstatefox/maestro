@@ -22,7 +22,7 @@ export const maestroPerspectiveSelectionMachine = setup({
         QUERY_CHANGED: { actions: assign({ proposedUri: "" }) },
         RIBBON_OBSERVED: [
           { guard: ({ event }) => Boolean(event.selectedUri), target: "selected" },
-          { guard: ({ event }) => event.panel === "perspectives" && !event.loading && Boolean(event.firstUri),
+          { guard: ({ event }) => event.panel !== "providers" && !event.loading && Boolean(event.firstUri),
             target: "proposed", actions: assign(({ event }) => ({ proposedUri: event.firstUri })) },
         ],
       },
@@ -32,7 +32,7 @@ export const maestroPerspectiveSelectionMachine = setup({
         QUERY_CHANGED: { target: "waiting", actions: assign({ proposedUri: "" }) },
         RIBBON_OBSERVED: [
           { guard: ({ event }) => Boolean(event.selectedUri), target: "selected" },
-          { guard: ({ event }) => event.panel !== "perspectives" || event.loading,
+          { guard: ({ event }) => event.panel === "providers" || event.loading,
             target: "waiting", actions: assign({ proposedUri: "" }) },
           { guard: ({ event }) => Boolean(event.firstUri),
             actions: assign(({ event }) => ({ proposedUri: event.firstUri })) },

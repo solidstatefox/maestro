@@ -81,6 +81,7 @@ test('native scalar counts and numeric domain honor from/fromView and selected g
   './virtuoso-numeric-coercion':{guardedNumericRangeFilter:()=>'',numericFacetBinding:()=>'',NUMERIC_FACET_PROJECTION:''},
   './fct-value-references':refs,
  };
+ mocks['./fct-query-clone'] = loadTs('src/lib/fct-query-clone.ts',{'fast-xml-parser':{},'./fct-execution-address':loadTs('src/lib/fct-execution-address.ts')});
  const count=loadTs('src/lib/fct-count-sparql.ts',mocks).buildFctCountSparql;
  const sample=tree([
   rel('b','https://example.org/friend',[value('e',{fromView:'d'})]),
@@ -185,7 +186,9 @@ test('Query Tree offers Link only to unbound relationships, Pencil on bound valu
 test('Query Tree buttons are joined outline controls and transported anchors share the widget icon',()=>{
  const ui=read('src/canvas/utils/workspace-controller.tsx');
  const controls=ui.slice(ui.indexOf('<ButtonGroup className="ml-auto shrink-0 self-start" aria-label={`Query node controls'),ui.indexOf('</ButtonGroup>',ui.indexOf('<ButtonGroup className="ml-auto shrink-0 self-start" aria-label={`Query node controls')));
- assert.equal((controls.match(/<Button\s+variant="outline" size="icon-sm"/g)||[]).length,3);
+ assert.equal((controls.match(/<Button\s+variant="outline" size="icon-sm"/g)||[]).length,4);
+ assert.match(controls,/\{providerAxisEditorEnabled&&[^\n]*<Button variant="outline" size="icon-sm"[^\n]*setProviderAxisNodeId[^\n]*Edit Axis/);
+ assert.match(ui,/const providerAxisEditorEnabled=Boolean\(freshSelectedView\?\.furniture&&freshSelectedView\.editorTab==="axis"[^\n]*accessCapabilities\.canUsePersonalStore[^\n]*!operations\.snapshot\.query\.globallyCancelled/);
  assert.match(controls,/<Button\s+variant="outline" size="icon-sm"[\s\S]*?−\s*<\/Button>/);
  assert.doesNotMatch(controls,/<button\b/);
  assert.match(ui,/node\.name === "a"\s*\? ExternalLink/);
@@ -333,4 +336,16 @@ test('Remove All deletes every dependent href and value link before the target, 
  assert.equal(result.children[1].children.length,0);
  assert.equal(serialize.serializeFctQuery(query),before);
  assert.equal(refs.inspectFctValueReferences(result).references.length,0);
+});
+
+test('ordinary XML translator ignores complete Axis subtrees, but rejects unknown constraints',()=>{
+ const baseline=tree([rel('b','urn:test:p',[value('c',{datatype:'uri'},'urn:object')]),node('v','view',{type:'list'})]);
+ const decorated=structuredClone(baseline);
+ decorated.children.unshift(node('axis-root','axis',{},[node('v','view',{type:'text'}),node('a','value',{from:'missing'}),node('z','unknown-tensor-child')]));
+ decorated.children[1].children[0].children.push(node('axis-value','axis',{},[node('metric','metric',{iri:'urn:metric'})]));
+ const before=JSON.stringify(decorated);
+ assert.equal(compile(decorated),compile(baseline));
+ assert.equal(JSON.stringify(decorated),before);
+ decorated.children.unshift(node('bad','unknown-population-constraint'));
+ assert.throws(()=>compile(decorated),/not supported/);
 });

@@ -1,0 +1,174 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {Parser} from "n3";
+import type {SeedTerm,SeedTriple} from "../src/lib/seed-rdf-types";
+import {TensorRegistry,MUI} from "../src/lib/tensor/registry";
+import {compileTensorAuthoring} from "../src/lib/tensor/compiler";
+import {decodeTensorEvidence,expandFeatureTree,type TensorEvidenceProjection} from "../src/lib/tensor/evidence";
+import {serializeFctQuery} from "../src/lib/fct-query-serialize";
+import {ensureFctQueryIds} from "../src/lib/fct-node-identity";
+import {sankeyTermKey} from "../src/lib/sankey-query-tree";
+import {acquireSankeyDescendants} from "../src/lib/sankey-evidence";
+import type {FctQueryTree,FctQueryNode} from "../src/lib/fct-query";
+const manifest=JSON.parse(readFileSync("graph/manifest.json","utf8")) as Record<string,string>;
+const builtin:SeedTriple[]=Object.entries(manifest).filter(([,v])=>v==="tensor").flatMap(([file])=>{
+ const quads=new Parser({format:"Turtle"}).parse(readFileSync("graph/"+file,"utf8"));
+ const term=(t:typeof quads[number]["object"]):SeedTerm=>t.termType==="Literal"?{termType:"Literal",value:t.value,language:t.language,datatype:{value:t.datatype.value}}:{termType:t.termType as "NamedNode"|"BlankNode",value:t.termType==="BlankNode"?`${file}:${t.value}`:t.value};
+ return quads.map(q=>({subject:term(q.subject as typeof q.object),predicate:term(q.predicate),object:term(q.object)}));
+});
+const registry=new TensorRegistry(builtin);
+const n=(id:string,name:string,attributes:Record<string,string>={},children:FctQueryNode[]=[],text?:string):FctQueryNode=>({id,name,attributes,children,...(text!==undefined?{text}:{})});
+const view=n("z","view",{type:"list",limit:"2",offset:"22"});
+const lit=(id:string,value:string,datatype="integer",children:FctQueryNode[]=[])=>n(id,"value",{datatype},children,value);
+const uri=(id:string,value:string,children:FctQueryNode[]=[])=>lit(id,value,"uri",children);
+const prop=(id:string,iri:string,children:FctQueryNode[],attrs:Record<string,string>={})=>n(id,"property",{iri,rid:id,...attrs},children);
+const fixture=():FctQueryTree=>ensureFctQueryIds({name:"query",attributes:{id:"a",addr:"urn:g@https://example.org/sparql"},children:[n("b","class",{iri:"urn:University"}),uri("c","urn:exemplar"),prop("d","urn:school",[prop("e","urn:enrollment",[lit("f","25000")]),prop("g","urn:endowment",[lit("h","100")])]),prop("i","urn:country",[uri("j","urn:country",[n("k","axis")])]),view]});
+const get=(tree:FctQueryTree,id:string):FctQueryNode=>{const walk=(xs:FctQueryNode[]):FctQueryNode|undefined=>xs.find(x=>x.id===id)??xs.map(x=>walk(x.children)).find(Boolean);return walk(tree.children)!;};
+const projection:TensorEvidenceProjection={rootColumn:"tensorRoot",countColumn:"tensorCount",maxRows:20,columns:[{branchId:"d",column:"tensorV1"},{branchId:"e",column:"tensorV2"},{branchId:"g",column:"tensorV3"}]};
+const U=(value:string)=>({type:"uri",value});const B=(value:string)=>({type:"bnode",value});const L=(value:string)=>({type:"literal",value,datatype:"http://www.w3.org/2001/XMLSchema#integer"});
+const reply=(bindings:Record<string,unknown>[],count=bindings.length,scope="response1")=>({status:200,partial:false,scope,payload:{head:{vars:["tensorRoot","tensorCount","tensorV1","tensorV2","tensorV3"]},results:{bindings:bindings.map(b=>({tensorCount:L(String(count)),...b}))}}});
+test("root prototype, soft branches, hard marker, original source and pagination are separated",()=>{
+ const tree=fixture(), before=JSON.stringify(tree),plan=compileTensorAuthoring(tree,registry);
+ assert.equal(JSON.stringify(tree),before);assert.equal(plan.prototype.term.type,"bnode");assert.equal(plan.prototype.term.value,"a");assert.equal(plan.prototype.sourceTerms[0].value,"urn:exemplar");
+ assert.deepEqual(plan.populationTree.children.map(x=>x.id),["b","i","z"]);assert.match(plan.populationXml,/urn:country/);assert.doesNotMatch(plan.populationXml,/urn:school|urn:exemplar|<axis\b/);
+ assert.equal(plan.prototype.axes[0].features[0].term.type,"bnode");assert.equal(plan.prototype.axes[0].features[0].children.length,2);assert.equal(plan.configurationFocusId,"a");
+ const deep=structuredClone(tree);deep.children=deep.children.filter(x=>x.name!=="view");get(deep,"e").children.push({...view,attributes:{type:"list",offset:"88",limit:"10"}});
+ const moved=compileTensorAuthoring(deep,registry);assert.equal(moved.configurationFocusId,"e");assert.deepEqual(moved.presentationBranches[0].children.map(b=>b.id),["e","g"]);assert.equal(moved.rankKey,plan.rankKey);assert.equal(moved.populationXml,plan.populationXml);
+});
+test("registry functions, normalization parameters, individual weights and four penalties are compiled",()=>{
+ const tree=fixture();get(tree,"e").children.push(n("l","axis",{},[n("m","metric",{iri:MUI+"AbsoluteDistance"}),n("o","normalization",{iri:MUI+"LinearNormalization"},[n("p","param",{name:"scale",value:"20000"})]),n("q","features",{},[n("r","feature",{ref:"f",weight:"0.6"})]),n("s","penalty",{threshold:"0.8"},[n("t","semantic",{under:"2",over:"3"}),n("u","cardinality",{under:"4",over:"5"})])]));
+ const axis=compileTensorAuthoring(tree,registry).prototype.axes[0].features[0].children[0];assert.equal(axis.features[0].weight,.6);assert.equal(axis.specification.metric?.iri,MUI+"AbsoluteDistance");assert.equal(axis.specification.normalization?.metadata.scale,20000);assert.deepEqual(axis.specification.penalty,{tau:.8,semanticUnder:2,semanticOver:3,cardinalityUnder:4,cardinalityOver:5});
+ assert.match(serializeFctQuery(tree),/<axis[^>]*>/);assert.match(serializeFctQuery(tree),/ref="f"/);
+ get(tree,"r").attributes.ref="not-a-feature";assert.throws(()=>compileTensorAuthoring(tree,registry),/unknown or duplicate feature/);
+});
+test("hard nested filters retain the exact parent relationship binding",()=>{
+ const tree=fixture();get(tree,"d").children.push(prop("l","urn:country",[uri("m","urn:country",[n("o","axis")])]));
+ const plan=compileTensorAuthoring(tree,registry);assert.equal(plan.branches[0].hardRid,"d");assert.equal(plan.branches[0].children[0].hardRid,undefined);assert.match(plan.populationXml,/urn:school/);assert.match(plan.populationXml,/urn:country/);assert.doesNotMatch(plan.populationXml,/urn:enrollment/);
+});
+test("unsupported semantics fail closed instead of inventing a population",()=>{
+ const tree=fixture();get(tree,"d").attributes.uid="x";assert.throws(()=>compileTensorAuthoring(tree,registry),/cannot use OR/);delete get(tree,"d").attributes.uid;
+ get(tree,"f").attributes.op=">";assert.throws(()=>compileTensorAuthoring(tree,registry),/requires a direct/);delete get(tree,"f").attributes.op;
+ get(tree,"i").children[0].attributes={from:"d"};get(tree,"i").children[0].text="";assert.throws(()=>compileTensorAuthoring(tree,registry),/missing or unsupported node ID/);
+});
+test("two real child resources remain separate even when rows have unequal cardinality; absent objects are explicit",()=>{
+ const plan=compileTensorAuthoring(fixture(),registry),r=reply([
+ {tensorRoot:U("urn:A"),tensorV1:B("b1"),tensorV2:L("25000"),tensorV3:L("10")},
+ {tensorRoot:U("urn:A"),tensorV1:B("b2"),tensorV2:L("5000"),tensorV3:L("100")},
+ {tensorRoot:U("urn:A"),tensorV1:B("b2"),tensorV2:L("6000"),tensorV3:L("100")},
+ {tensorRoot:U("urn:B")},
+ ]);
+ const evidence=decodeTensorEvidence(plan,projection,r);const candidates=expandFeatureTree(plan,evidence);
+ assert.equal(candidates.length,2);const children=candidates[0].axes[0].objects;assert.equal(children.length,2);
+ assert.deepEqual(children[0].axes.map(a=>a.objects.map(o=>o.term.value)),[["25000"],["10"]]);assert.deepEqual(children[1].axes.map(a=>a.objects.map(o=>o.term.value)),[["5000","6000"],["100"]]);assert.deepEqual(children[1].witnessRows,[1,2]);assert.equal(candidates[1].axes[0].missing,true);
+ assert.equal(evidence.edges.length,9);assert.equal(evidence.edges[3].parent.value,"urn:A");
+ const another=decodeTensorEvidence(plan,projection,{...r,scope:"response2"});assert.notEqual(sankeyTermKey(evidence.rows[0].bindings.d),sankeyTermKey(another.rows[0].bindings.d));
+});
+test("complete empty, truncated, partial, over-budget, duplicate, cancelled, malformed and orphan evidence",()=>{
+ const plan=compileTensorAuthoring(fixture(),registry);const good={tensorRoot:U("urn:A"),tensorV1:B("b1")};
+ assert.deepEqual(expandFeatureTree(plan,decodeTensorEvidence(plan,projection,reply([{}],0))),[]);
+ assert.throws(()=>decodeTensorEvidence(plan,projection,reply([good],2)),/row count mismatch/);
+ assert.throws(()=>decodeTensorEvidence(plan,projection,{...reply([good]),status:206}),/incomplete/);
+ assert.throws(()=>decodeTensorEvidence(plan,projection,{...reply([good]),partial:true}),/incomplete/);
+ assert.throws(()=>decodeTensorEvidence(plan,{...projection,maxRows:1},reply([good],2)),/budget/);
+ assert.throws(()=>decodeTensorEvidence(plan,projection,reply([good,good])),/duplicate/);
+ assert.throws(()=>decodeTensorEvidence(plan,projection,reply([{tensorRoot:U("urn:A"),tensorV2:L("12")}])) ,/without its actual parent/);
+ assert.throws(()=>decodeTensorEvidence(plan,projection,reply([{tensorRoot:L("12")}])) ,/must be a resource/);
+ const controller=new AbortController();controller.abort();assert.throws(()=>decodeTensorEvidence(plan,projection,reply([good]),controller.signal),/abort/i);
+});
+test("Sankey shared descendant acquisition retains branch identity and reports cap rather than inventing links",async()=>{
+ const branches=[{id:"a",iri:"urn:p",direction:"forward" as const,label:"p",children:[{id:"b",iri:"urn:q",direction:"forward" as const,label:"q",children:[]}]}];
+ const initial=new Map([["a",[{type:"uri",value:"urn:x"},{type:"uri",value:"urn:y"}]]]);
+ const result=await acquireSankeyDescendants(branches,initial,{termsPerBranch:1,maxRequests:2,batchSize:1,columnBatchSize:1},async(cols,parents)=>{assert.equal(cols[0].id,"b");assert.equal(parents.length,1);return new Map([["urn:x",[{property:"urn:q",direction:"forward",values:[{type:"literal",value:"42"}]}]]]);},new AbortController().signal);
+ assert.equal(result.truncated,true);assert.equal(result.edges.length,1);assert.equal(result.edges[0].branchId,"b");
+});
+test("exact XML round-trip retains Axis metadata; data-plane cloning and ordinary Browse do not interpret it",async()=>{
+ const {parseFctAuthoringTree,snapshotFctQueryXml,cloneFctQueryTree}=await import("../src/lib/fct-query-clone");
+ const {compileFctXmlToSparql}=await import("../src/lib/fct-sparql-translator");
+ const tree=fixture();get(tree,"f").text=" 0025000 ";
+ const xml=serializeFctQuery(tree);const exact=parseFctAuthoringTree(xml);
+ assert.equal(get(exact,"f").text," 0025000 ");assert.equal(get(exact,"j").children[0].name,"axis");
+ assert.match(serializeFctQuery(cloneFctQueryTree(exact,"exact")),/<axis\b/);
+ const data=serializeFctQuery(cloneFctQueryTree(exact,"data"));assert.doesNotMatch(data,/<axis\b/);
+ assert.equal(compileFctXmlToSparql(xml).query,compileFctXmlToSparql(data).query);
+ const detached=snapshotFctQueryXml(xml,"data");assert.doesNotMatch(detached,/<axis\b/);assert.equal(get(parseFctAuthoringTree(detached),"f").text," 0025000 ");
+});
+test("SPARQL execution plan retains graph scope and hard variables, optional descendants, count witness and row guard",async()=>{
+ const {compileTensorExecutionPlan,compileTensorExecutionPlanFromXml}=await import("../src/lib/tensor/execution-plan");
+ const tree=fixture();get(tree,"d").children.push(prop("l","urn:schoolCountry",[uri("m","urn:country",[n("o","axis")])]));
+ const plan=compileTensorExecutionPlan(tree,registry,50),query=plan.sparql;
+ assert.match(query,/COUNT\(\*\) AS \?tensorCount/);assert.match(query,/GRAPH <urn:g>/);assert.match(query,/LIMIT 51/);assert.doesNotMatch(query,/OFFSET 22|urn:exemplar|25000/);
+ const school=/\?s1 <urn:school> (\?s\d+) \./.exec(query);assert.ok(school);const variable=school![1];
+ assert.ok(query.includes(`${variable} <urn:schoolCountry>`));assert.ok(query.includes(`${variable} <urn:enrollment>`));assert.ok(query.includes(`${variable} AS ?tensorV1`));
+ assert.equal(plan.projection.columns.length,3);assert.equal(compileTensorExecutionPlanFromXml(serializeFctQuery(tree),registry,50).sparql,query);
+ if(process.env.MAESTRO_TENSOR_TEST_QUERY_FILE){const {writeFileSync}=await import("node:fs");writeFileSync(process.env.MAESTRO_TENSOR_TEST_QUERY_FILE,query);}
+});
+test("compiled and materialized Stage 3 evidence flows into exact Stage 4 root ranking",async()=>{
+ const {compileTensorExecutionPlan,materializeTensorExecutionPlan}=await import("../src/lib/tensor/execution-plan");
+ const {executeTensorPlan}=await import("../src/lib/tensor/executor");
+ const plan=compileTensorExecutionPlan(fixture(),registry,50);
+ const data=reply([
+  {tensorRoot:U("urn:B"),tensorV1:B("b1"),tensorV2:L("25000"),tensorV3:L("10")},
+  {tensorRoot:U("urn:B"),tensorV1:B("b2"),tensorV2:L("5000"),tensorV3:L("100")},
+  {tensorRoot:U("urn:A"),tensorV1:B("a1"),tensorV2:L("25000"),tensorV3:L("100")},
+  {tensorRoot:U("urn:C")},
+ ]);
+ const compiled=materializeTensorExecutionPlan(plan,data);
+ const r=await executeTensorPlan(compiled,registry,{maxComparisons:100});
+ assert.deepEqual(r.ranked.map(c=>c.root.value),["urn:A","urn:B","urn:C"]);
+ assert.equal(r.ranked[0].score,1);assert.ok(Math.abs(r.ranked[1].score-(1-Math.sqrt(.5)))<1e-12);assert.equal(r.ranked[2].score,0);
+ assert.equal(r.ranked[1].trace.axes[0].features[0].pairs.length,2);
+});
+
+test("Stage 6: complete recursive ranking is the sole source of paged Spider geometry, and a replacement mount revokes publication",async()=>{
+ const {compileTensorExecutionPlan,compileTensorExecutionPlanFromXml,materializeTensorExecutionPlan}=await import("../src/lib/tensor/execution-plan");
+ const {executeTensorPlan}=await import("../src/lib/tensor/executor");
+ const {ProviderFurnitureChannel}=await import("../src/lib/provider-workspace-furniture");
+ const {resultRows,currentRankedPage,makeSpiderGeometry,focusTensorPopulation,focusedResultRows,focusedPageGeometry}=await import("../src/lib/tensor/resemblance-presentation");
+ const xml=readFileSync("tests/fixtures/tensor-resemblance-smoke.xml","utf8");
+ const plan=compileTensorExecutionPlanFromXml(xml,registry,50);
+ if(process.env.MAESTRO_STAGE6_QUERY_FILE){const {writeFileSync}=await import("node:fs");writeFileSync(process.env.MAESTRO_STAGE6_QUERY_FILE,plan.sparql);}
+ // Captured independent SPARQL-engine response for the named-graph fixture.
+ // Blank-node labels were made deterministic within this response only.
+ const data={status:200,partial:false,scope:"stage6-fixture-response",payload:JSON.parse(readFileSync("tests/fixtures/tensor-resemblance-smoke.sparql.json","utf8"))};
+ const owner=new AbortController();
+ const materialized=materializeTensorExecutionPlan(plan,data,owner.signal);
+ const ranking=await executeTensorPlan(materialized,registry,{maxComparisons:100,signal:owner.signal});
+ const rows=resultRows(ranking,uri=>uri.split(":").pop()!);
+ assert.deepEqual(rows.map(r=>r.title),["A","B","C"]);
+ assert.equal(rows[0].score,1);assert.ok(Math.abs(rows[1].score!-(1-Math.sqrt(.5)))<1e-12);assert.equal(rows[2].score,0);
+ const channel=new ProviderFurnitureChannel(2);channel.attach(owner.signal);channel.publish(owner.signal,{complete:true,rows});
+ const page=channel.read(owner.signal);assert.equal(page.total,3);assert.deepEqual(page.rows.map(r=>r.title),["A","B"]);
+ const geometry=(p:typeof page)=>makeSpiderGeometry(plan.authoring.prototype.axes,currentRankedPage(ranking,p).map((r,i)=>({key:r.root.value,label:p.rows[i].title,color:p.rows[i].color!,trace:r.trace})),uri=>uri);
+ const first=geometry(page);assert.deepEqual(first.series.map(s=>s.key),["prototype",rows[0].uri,rows[1].uri]);
+ const b=first.series[2].vertices;assert.equal(b.length,1);assert.equal(rows[1].badges?.length,2);assert.ok(b.every(v=>v.child&&v.term?.type==="bnode"));assert.equal(b.filter(v=>v.winner).length,1);assert.ok(b.every(v=>Math.abs(v.radius-rows[1].score!)<1e-12));
+ channel.select(rows[1].uri);channel.highlight(rows[1].uri);assert.equal(channel.read(owner.signal).highlightedUri,rows[1].uri);
+ channel.setPage(1);const second=channel.read(owner.signal);assert.equal(second.selectedUri,"");assert.equal(second.rows[0].score,0);assert.deepEqual(geometry(second).series.map(s=>s.key),["prototype",rows[2].uri]);
+ const {parseFctAuthoringTree}=await import("../src/lib/fct-query-clone");
+ const moved=parseFctAuthoringTree(xml);const view=moved.children.find(x=>x.name==="view")!;moved.children=moved.children.filter(x=>x!==view);get(moved,"e").children.push(view);
+ const focusPlan=compileTensorExecutionPlan(moved,registry,50);assert.equal(focusPlan.authoring.rankKey,plan.authoring.rankKey);assert.equal(focusPlan.sparql,plan.sparql);
+ const literalFocus=focusTensorPopulation(focusPlan.authoring,ranking,uri=>uri,materialized.evidence);assert.equal(literalFocus.focusId,"d");assert.match(literalFocus.note??"",/literal-valued/);
+ get(moved,"e").children=get(moved,"e").children.filter(x=>x!==view);get(moved,"d").children.push(view);
+ const schoolPlan=compileTensorExecutionPlan(moved,registry,50);assert.equal(schoolPlan.authoring.rankKey,plan.authoring.rankKey);assert.equal(schoolPlan.sparql,plan.sparql);
+ const local=focusTensorPopulation(schoolPlan.authoring,ranking,uri=>uri,materialized.evidence);
+ const childRows=focusedResultRows(local,uri=>uri);assert.equal(childRows.length,3);assert.equal(childRows[0].score,1);assert.ok(childRows.every(r=>r.blankNode&&r.uri!==r.blankNode.label));
+ channel.publish(owner.signal,{complete:true,rows:childRows});const childPage=channel.read(owner.signal);assert.equal(childPage.total,3);assert.deepEqual(focusedPageGeometry(local,childPage,uri=>uri).series.map(s=>s.key),["prototype",childRows[0].uri,childRows[1].uri]);
+ assert.deepEqual(ranking.ranked.map(r=>r.root.value),rows.map(r=>r.uri));
+ const next=new AbortController();owner.abort();channel.detach(owner.signal);channel.attach(next.signal);assert.throws(()=>channel.publish(owner.signal,{complete:true,rows}),/Inactive/);assert.equal(channel.read(next.signal).phase,"waiting");assert.equal(channel.read(next.signal).total,0);
+ assert.throws(()=>materializeTensorExecutionPlan(plan,{...data,partial:true},next.signal),/incomplete/);
+});
+
+// The extra unscored projection must preserve the original hard population.
+test("unscored resource focus acquires its exact hard binding without changing the ranking plan",async()=>{
+ const {compileTensorExecutionPlan,compileTensorFocusedEvidencePlan}=await import("../src/lib/tensor/execution-plan");
+ const {tensorFocusPath,unscoredResourceFocus,focusedResultRows}=await import("../src/lib/tensor/resemblance-presentation");
+ const tree=fixture();tree.children=tree.children.filter(x=>x.name!=="view");get(tree,"i").children.push(view);
+ const plan=compileTensorExecutionPlan(tree,registry,50);const before=JSON.stringify(plan);
+ const projection=compileTensorFocusedEvidencePlan(plan,tensorFocusPath(plan.authoring),50);
+ assert.deepEqual(projection.projection.columns,[{branchId:"i",column:"tensorV1"}]);assert.equal(projection.authoring.branches[0].hardRid,"i");
+ assert.match(projection.sparql,/urn:country/);assert.match(projection.sparql,/COUNT\(\*\) AS \?tensorCount/);assert.doesNotMatch(projection.sparql,/urn:school/);assert.equal(JSON.stringify(plan),before);
+ const evidence=decodeTensorEvidence(projection.authoring,projection.projection,{status:200,partial:false,scope:"focus",payload:{head:{vars:["tensorRoot","tensorCount","tensorV1"]},results:{bindings:[{tensorCount:L("2"),tensorRoot:U("urn:A"),tensorV1:U("urn:country")},{tensorCount:L("2"),tensorRoot:U("urn:B"),tensorV1:U("urn:country")}]}}});
+ const local=unscoredResourceFocus({focusId:"i",focusLabel:"country",axes:[],branches:[],entries:[],firstFeature:false,rejected:0},evidence);
+ assert.deepEqual(focusedResultRows(local,x=>x).map(r=>[r.uri,r.score]),[["urn:country",undefined]]);
+ assert.throws(()=>decodeTensorEvidence(projection.authoring,projection.projection,{status:206,partial:true,scope:"focus",payload:{}}),/incomplete/);
+});

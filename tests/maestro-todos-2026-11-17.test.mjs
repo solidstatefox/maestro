@@ -23,7 +23,7 @@ check('Tags discover without waiting for datatype probing', 'src/lib/client-face
 check('Tags have an independent XState discovery response', 'src/lib/app-lifecycle/providers.ts', /DISCOVERY_TAGS_RESOLVED/, /matches: \{ \.\.\.context\.matches, tags: event\.tags \}/);
 check('Tag cloud shows an explicit loading/empty state', 'src/canvas/left/personal-tag-cloud.tsx', /Loading tags/, /No tag values/);
 check('Spider validates raw values then normalizes each axis', 'graph/spider/provider.ttl', /p:finite/, /min\(\$values\)/, /<cell raw=/);
-check('Spider radial axis uses percent; tooltips display actual numeric values', 'src/canvas/tab/analyze/page-provider.tsx', /domain=\{\[0, 100\]\}/, /raw_\$\{String\(item\.dataKey\)\}/);
+check('Spider radial axis uses percent; tooltips display actual numeric values', 'src/components/ui/radar-presentation.tsx', /domain=\{\[0, 100\]\}/, /raw_\$\{String\(item\.dataKey\)\}/);
 check('View badge uses approval count from XState', 'src/canvas/top/appbar-pane.tsx', /selectPendingApprovalBadge/, /pendingBadge\.total/);
 check('Saved View selection is preserved in share URL', 'src/canvas/utils/workspace-controller.tsx', /params\.set\("ribbonButton"/, /restoredViewSelection\.selectedViewUri = restored\.selectedViewUri/, /navigateQueryView\(restoredViewSelection\)/);
 check('Configure Properties and Roles inspectors expose six actual XML/SPARQL tabs and execute read-only SPARQL',

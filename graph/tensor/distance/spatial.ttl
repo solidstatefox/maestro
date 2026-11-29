@@ -1,0 +1,53 @@
+# Distributed auxiliary nodes have stable IRIs for managed-slot reseeding.
+@prefix mui: <gttp://ggg.maestro.ecosys/ns/ui#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+mui:CartesianDistance a mui:DistanceFunction ;
+    rdfs:label "Cartesian Distance"@en ;
+    mui:tensorDefaultNormalization mui:LinearNormalization ;
+    mui:tensorDomain "Same projected coordinate system, equal nonempty dimensionality, common units." ;
+    mui:tensorFamily mui:TensorSpatial ;
+    mui:tensorFormula "sqrt(sum((a_i-b_i)^2))" ;
+    mui:tensorImplementation mui:CartesianDistanceImplementation ;
+    mui:tensorInputKind mui:TensorVectorPair ;
+    mui:tensorOutputKind mui:TensorNonNegativeDistance ;
+    mui:tensorSymmetric true ;
+    mui:tensorVersion "1.0.0" .
+
+mui:HaversineDistance a mui:DistanceFunction ;
+    rdfs:label "Haversine Distance"@en ;
+    mui:tensorDefaultNormalization mui:LinearNormalization ;
+    mui:tensorDomain "WGS84 lat/lon in degrees; longitude [-180,180], latitude [-90,90]; raw meters; spherical approximation." ;
+    mui:tensorFamily mui:TensorSpatial ;
+    mui:tensorFormula "2R asin(sqrt(haversine(deltaLat)+cos(lat1)cos(lat2)haversine(deltaLon)))" ;
+    mui:tensorImplementation mui:HaversineDistanceImplementation ;
+    mui:tensorInputKind mui:TensorGeoPointPair ;
+    mui:tensorOutputKind mui:TensorNonNegativeDistance ;
+    mui:tensorParameter <urn:maestro:tensor:seed:distance-spatial.ttl:6bcf2bbca8ac5c7d63f9fc0ef60eddd0> ;
+    mui:tensorSymmetric true ;
+    mui:tensorVersion "1.0.0" .
+
+mui:CartesianDistanceImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "spatial.cartesian" ;
+    mui:tensorImplementationStatus mui:TensorProposed ;
+    mui:tensorVersion "1.0.0" .
+
+mui:HaversineDistanceImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "spatial.haversine" ;
+    mui:tensorImplementationStatus mui:TensorProposed ;
+    mui:tensorVersion "1.0.0" .
+
+<urn:maestro:tensor:seed:distance-spatial.ttl:6bcf2bbca8ac5c7d63f9fc0ef60eddd0> a mui:TensorParameter ;
+    mui:tensorParameterName "radius" ;
+    sh:datatype xsd:decimal ;
+    sh:defaultValue 6371008.8 ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:minExclusive 0.0 ;
+    sh:name "Sphere radius (m)"@en ;
+    sh:order 1 .
+

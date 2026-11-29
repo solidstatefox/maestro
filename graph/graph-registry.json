@@ -11,5 +11,6 @@
   "otc-transcoders": "{base}/otc/transcoders",
   "policy-approvals": "{base}#policy-approvals",
   "ontology": "{base}/ontology",
-  "graph-servers": "{base}/graph/servers"
+  "graph-servers": "{base}/graph/servers",
+  "tensor": "{base}/tensor"
 }

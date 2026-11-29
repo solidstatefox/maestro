@@ -22,7 +22,7 @@ export const SANKEY_MAX_TERMS_PER_BRANCH = 100;
 export const SANKEY_MAX_DESCENDANT_REQUESTS = 48;
 
 export const sankeyTermKey = (term: SankeyTerm) => JSON.stringify([
-  term.type ?? "literal", term.value, term.datatype ?? "", term.lang ?? "",
+  term.type ?? "literal", term.value, term.datatype ?? "", term.lang ?? "", term.type === "bnode" ? term.scope ?? "" : "",
 ]);
 export const sankeyAxisKey = (axis: {iri:string;direction:string}) => `${axis.direction}|${axis.iri}`;
 

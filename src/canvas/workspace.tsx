@@ -7,7 +7,7 @@ import { BrowseRibbon } from "@/canvas/tab/browse/ribbon";
 import { ViewRibbon } from "@/canvas/tab/view/ribbon";
 import { AnalyzeRibbon } from "@/canvas/tab/analyze/ribbon";
 import { MaestroHoverExpand } from "@/components/ui/maestro-hover-expand";
-import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BrowsePanePositionContext, BrowsePanePreferenceContext, useBrowsePanePreference } from "@/canvas/browse-pane-layout";
 import type { ImperativePanelGroupHandle } from "react-resizable-panels";
 import { activeBrowsePaneOrder, browseSizesInOrder, browseSizesFromLayout } from "@/canvas/browse-pane-order";
@@ -112,6 +112,9 @@ import { RootAutocompleteQueryInspector } from "@/canvas/top/root-autocomplete-q
 import { AppBarSection } from "@/canvas/top/appbar-pane";
 import { LeftCanvasPanel } from "@/canvas/left/pane";
 import { CenterCanvasPanel } from "@/canvas/center/pane";
+import { browserLog } from "@/lib/maestro-client-logging";
+import { ProviderFurnitureChannel } from "@/lib/provider-workspace-furniture";
+import { ProviderResultsPane, ProviderPresentationPane } from "@/canvas/tab/view/provider-workspace-panes";
 import { RightCanvasPanel } from "@/canvas/right/pane";
 
 /** Workbench composition. The route entry does not own query, record, or facet state. */
@@ -707,13 +710,18 @@ export function MaestroWorkspace() {
   const workspaceRibbon = !urlStateInitialized ? <div role={urlRestoreError ? "alert" : "status"} aria-live="polite" className="flex min-h-12 shrink-0 items-center gap-3 border-b px-4 py-2"><span className="text-sm font-semibold">Browse</span><span className="text-xs text-muted-foreground">{urlRestoreError ? "Share URL restoration failed" : "Restoring query…"}</span></div> : ((workspaceTab === "view" && !workspace.accessCapabilities.canUsePersonalStore) || workspaceTab === "browse" ? <BrowseRibbon breadcrumbs={<>{renderRootBreadcrumb()}{tutorialBreadcrumbPath.map((crumb, index) => renderPathBreadcrumb(crumb, index))}</>} /> : workspaceTab === "view" ? <ViewRibbon viewPanel={viewPanel} setViewPanel={setViewPanel} breadcrumbs={<>{renderRootBreadcrumb()}{tutorialBreadcrumbPath.map((crumb, index) => renderPathBreadcrumb(crumb, index))}</>} discoveredViews={discoveredViews} viewProvider={viewProvider} setViewProvider={setViewProvider} onSelectProvider={workspace.selectViewProvider} onFeaturesEntered={workspace.enterViewFeatures} selectedViewUri={selectedViewUri} onSelectView={workspace.selectPerspective} viewDiscoveryLoading={viewDiscoveryLoading} viewDiscoveryError={viewDiscoveryError} queryClassUris={queryClassUris} queryMatchedProviders={workspace.queryMatchedProviders} queryXml={queryXml} triggerUri={selectedUri || matchingBookmarkId || ""} historyUri={historyVisitQueryRef.current === queryXml ? (historyVisitIdRef.current || historyBookmarkId) : undefined} /> : <MaestroHoverExpand active={analyzeRibbonPanel} onChange={(panel) => {
     if (panel === "analytics" || panel === "trail") setAnalyzeRibbonPanel(panel);
   }} panels={[{ id: "trail", label: "Trail", content: <nav aria-label="Analyze breadcrumbs" className="flex w-max min-w-full flex-nowrap items-start gap-2">{renderRootBreadcrumb()}{tutorialBreadcrumbPath.map((crumb,index)=>renderPathBreadcrumb(crumb,index))}</nav> }, { id: "analytics", label: "Analytics", content: <AnalyzeRibbon discoveryPhase={workspace.analysisDiscoveryPhase} discoveryError={workspace.analysisDiscoveryError} discoveryWaiting={workspace.analysisDiscoveryWaiting} onRetryDiscovery={workspace.retryAnalysisDiscovery} analysisDefinitions={analysisDefinitions} selectedAnalysisUri={selectedAnalysisUri} analyzeHistogram={analyzeHistogram} isCompareAnalysis={isCompareAnalysis} firstBreadcrumbLabel={tutorialBreadcrumbPath[0] ? toLabel(tutorialBreadcrumbPath[0].uri, "Property") : undefined} firstResultTitle={visibleResultsPage[0]?.title} onSelectAnalysis={(uri) => { setSelectedAnalysisUri(uri); setAnalyzeHistogram(false); }} onSelectHistogram={(uri) => { setSelectedAnalysisUri(uri); setAnalyzeHistogram(true); }} /> }]} />);
-  const activePaneOrder = activeBrowsePaneOrder(browsePanePreference.order, !urlStateInitialized || workspaceTab === "browse");
+  const providerFurnitureKey = workspace.providerFurnitureKey;
+  const providerWorkspaceMemo = useMemo<import("@/lib/provider-workspace-furniture").ProviderWorkspaceMemo>(() => ({}), [workspace.providerComputationContextKey]);
+  const providerFurniture = useMemo(() => providerFurnitureKey ? new ProviderFurnitureChannel(workspace.effectivePageSize, error => browserLog.error("provider.furniture.listener-failed", {error})) : null,
+    [providerFurnitureKey, workspace.effectivePageSize]);
+  const activePaneOrder = activeBrowsePaneOrder(browsePanePreference.order, !urlStateInitialized || workspaceTab === "browse" || Boolean(providerFurniture));
   const browsePanelGroup = useRef<ImperativePanelGroupHandle>(null);
   const browseLayoutActive = urlStateInitialized && workspaceTab === "browse" && browsePanePreference.loaded;
+  const threePaneLayoutActive = browseLayoutActive || Boolean(providerFurniture && browsePanePreference.loaded);
   const savedSizes = browsePanePreference.sizes;
   useLayoutEffect(() => {
-    if (browseLayoutActive && browsePanelGroup.current?.getLayout().length === 3) browsePanelGroup.current.setLayout(browseSizesInOrder(savedSizes, browsePanePreference.order));
-  }, [browseLayoutActive, browsePanePreference.order, savedSizes]);
+    if (threePaneLayoutActive && browsePanelGroup.current?.getLayout().length === 3) browsePanelGroup.current.setLayout(browseSizesInOrder(savedSizes, browsePanePreference.order));
+  }, [threePaneLayoutActive, browsePanePreference.order, savedSizes]);
   const saveBrowseLayout = () => {
     if (!browseLayoutActive) return;
     const layout = browsePanelGroup.current?.getLayout();
@@ -947,7 +955,7 @@ export function MaestroWorkspace() {
                 onShowFilters={commitConfigureFacetChanges}
                 onConfigureProperties={() => { workspace.setFocusListOrder("Properties"); setDefaultLeftTab("facets"); }}
                 onConfigureRoles={() => { workspace.setFocusListOrder("Roles"); setDefaultLeftTab("facets"); }} />
-              : <LeftCanvasPanel workspace={workspace} />) : pane === "results" ? (!urlStateInitialized && urlRestoreError ? (
+              : <LeftCanvasPanel workspace={workspace} />) : pane === "results" ? (providerFurniture ? <ProviderResultsPane key={providerFurnitureKey} workspace={workspace} channel={providerFurniture}/> : !urlStateInitialized && urlRestoreError ? (
               <CenterPaneFrame><CenterPaneBody>
               <section role="alert" className="flex min-h-0 flex-1 flex-col overflow-auto px-6 py-4" aria-label="Share URL restoration error">
                 <MaestroEmptyResults
@@ -969,7 +977,7 @@ export function MaestroWorkspace() {
               </CenterPaneBody></CenterPaneFrame>
             ) : skeletons.results === "loading" ? <ResultsLoadingSkeleton wide={urlStateInitialized && workspaceTab !== "browse"} />
               : skeletons.results === "degraded" ? <GraphUnavailableResults wide={urlStateInitialized && workspaceTab !== "browse"} />
-              : <CenterCanvasPanel workspace={workspace} />) : (skeletons.record === "degraded" ? <GraphUnavailableRecord /> : <RightCanvasPanel workspace={workspace} />)}
+              : <CenterCanvasPanel workspace={workspace} />) : (providerFurniture ? <ProviderPresentationPane key={providerFurnitureKey} workspace={workspace} channel={providerFurniture} workspaceMemo={providerWorkspaceMemo}/> : skeletons.record === "degraded" ? <GraphUnavailableRecord /> : <RightCanvasPanel workspace={workspace} />)}
               {index < activePaneOrder.length - 1 && <ResizableHandle withHandle className="shrink-0" onDragging={dragging => { if (!dragging) saveBrowseLayout(); }} />}
             </Fragment>)}
           </ResizablePanelGroup>

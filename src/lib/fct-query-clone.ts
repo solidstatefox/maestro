@@ -22,7 +22,7 @@ export function cloneFctQueryNode(node: FctQueryNode, plane: FctClonePlane = "ex
   const copy: FctQueryNode = {
     ...node,
     attributes,
-    children: node.name === "view" ? [] : node.children.filter(child => plane !== "data" || child.name !== "a").map(child => cloneFctQueryNode(child, plane)),
+    children: node.name === "view" ? [] : node.children.filter(child => plane !== "data" || (child.name !== "a" && child.name !== "axis")).map(child => cloneFctQueryNode(child, plane)),
   };
   delete copy.uiResultSummary;
   return copy;
@@ -33,7 +33,7 @@ export function cloneFctQueryTree(tree: FctQueryTree, plane: FctClonePlane = "ex
   const copy: FctQueryTree = {
     ...tree,
     attributes: { ...tree.attributes, ...(executionAddr === undefined ? {} : { addr: executionAddr }) },
-    children: tree.children.filter(node => plane !== "data" || node.name !== "a").map(node => cloneFctQueryNode(node, plane)),
+    children: tree.children.filter(node => plane !== "data" || (node.name !== "a" && node.name !== "axis")).map(node => cloneFctQueryNode(node, plane)),
   };
   if (executionAddr !== undefined) {
     const target = requireFctExecutionAddress(executionAddr);
@@ -45,7 +45,7 @@ export function cloneFctQueryTree(tree: FctQueryTree, plane: FctClonePlane = "ex
 
 /** A parsed XML element or text node in fast-xml-parser's preserveOrder form. */
 export type FctXmlNode = Record<string, unknown>;
-const fctXmlOptions = { preserveOrder: true, ignoreAttributes: false, trimValues: false, attributeNamePrefix: "@_" } as const;
+const fctXmlOptions = { preserveOrder: true, ignoreAttributes: false, trimValues: false, parseTagValue: false, parseAttributeValue: false, attributeNamePrefix: "@_" } as const;
 
 export function parseFctQuerySnapshot(xml: string): FctXmlNode[] {
   if (XMLValidator.validate(xml) !== true) throw new Error("Invalid FCT query XML for query API snapshot.");
@@ -92,8 +92,9 @@ export function snapshotFctQueryXml(xml: string, plane: FctClonePlane = "data", 
       const node = entries[index];
       // <a> is a viewer-plane transported facet reference. Retaining it in
       // a provider's data-plane snapshot would change the derived query or
-      // leak an alias column into consumers that did not request one.
-      if (plane === "data" && Object.keys(node).some(key => key === "a" || key.endsWith(":a"))) {
+      // leak an alias column into consumers that did not request one. Axis
+      // declarations likewise belong to authoring, not ordinary FCT selection.
+      if (plane === "data" && Object.keys(node).some(key => key === "a" || key.endsWith(":a") || key === "axis" || key.endsWith(":axis"))) {
         entries.splice(index, 1);
         continue;
       }
@@ -113,4 +114,34 @@ export function snapshotFctQueryXml(xml: string, plane: FctClonePlane = "data", 
   walk(nodes);
   const cloned = serializeFctQuerySnapshot(nodes);
   return executionAddr === undefined ? cloned : withFctQueryExecutionAddress(cloned, executionAddr);
+}
+
+/** Canonical authoring snapshot adapter for provider/Node consumers. Unlike the
+ * browser restoration UI, this does not allocate IDs or create a missing view. */
+export function parseFctAuthoringTree(xml: string): FctQueryTree {
+  const parts = parseFctQuerySnapshot(xml);
+  const element = (part: FctXmlNode): [string, unknown[]] | undefined => {
+    const name = Object.keys(part).find(k => !k.startsWith("#") && !k.startsWith("?") && k !== ":@");
+    if (!name || !Array.isArray(part[name])) return undefined;
+    return [name.split(":").pop()!, part[name] as unknown[]];
+  };
+  const root = parts.find(p => element(p)?.[0] === "query");
+  if (!root) throw new Error("Missing FCT authoring root.");
+  const adapt = (part:FctXmlNode):FctQueryNode => {
+    const el = element(part);
+    if (!el) throw new Error("Invalid FCT authoring element.");
+    const [name,raw] = el;
+    const attributes = Object.fromEntries(Object.entries((part[":@"] ?? {}) as Record<string,unknown>)
+      .filter(([k]) => k.startsWith("@_")).map(([k,v]) => [k.slice(2),String(v)]));
+    const id = attributes.id ?? "";
+    delete attributes.id;
+    const children:FctQueryNode[] = [], text:string[] = [];
+    for (const entry of raw as FctXmlNode[]) {
+      if (Object.hasOwn(entry,"#text")) text.push(String(entry["#text"] ?? ""));
+      else if(element(entry)) children.push(adapt(entry));
+    }
+    return {name,id,attributes,children,...(text.length?{text:text.join("")}: {})};
+  };
+  const node = adapt(root);
+  return {name:"query",attributes:{...node.attributes,id:node.id},children:node.children};
 }

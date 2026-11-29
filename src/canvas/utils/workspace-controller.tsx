@@ -133,7 +133,7 @@ import { proxyDebugFingerprint, proxyDebugHeaders } from "@/lib/proxy-debug";
 import { registerMaestroQueryWorkspace } from "@/lib/client-query-cache";
 import { restoredViewReadiness } from "@/lib/app-lifecycle/restored-view-readiness";
 import { browseFallbackUiState, decideRestoredViewEntry } from "@/lib/app-lifecycle/restored-view-entry";
-import { createMaestroQueryViewCoordinator, DEFAULT_QUERY_VIEW_SELECTION } from "@/lib/app-lifecycle/query-view-ownership";
+import { createMaestroQueryViewCoordinator, DEFAULT_QUERY_VIEW_SELECTION, maestroQueryViewOwner } from "@/lib/app-lifecycle/query-view-ownership";
 import { buildFctCountSparql } from "@/lib/fct-count-sparql";
 import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
 import { providerFctQuery, hasProviderFctFilters } from "@/lib/provider-fct-query";
@@ -156,6 +156,9 @@ import { Separator } from "@/components/ui/separator";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { TensorAxisEditor } from "@/components/ui/tensor-axis-editor";
+import { axisFeatureIds, childNamed, replaceNamedChild, updateAuthoringNode } from "@/lib/tensor/axis-authoring";
+import { isValidRdfIri } from "@/lib/rdf-iri";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -176,7 +179,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Toaster, toast } from "@/components/ui/toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Label } from "@/components/ui/label";
-import { Ban, Bot, Check, ChevronDown, ChevronRight, ChevronLeft, ChevronsRightLeft, ChevronsDownUp, ChevronsUpDown, CircleSlash, Code2, Focus, List, MousePointerClick, Network, Settings, Link, SearchCode, SignalHigh, SignalLow, SignalMedium, SignalZero, Signal, Tag, Tags, Trash, Trash2, UsersRound, BetweenHorizontalStart, BetweenHorizontalEnd, ListTree, CornerDownLeft, CirclePlay, AtSign, Shapes, X, Slash, GlobeCode, LoaderCircle, ArrowDown01, ArrowDown10, ArrowDownAZ, ArrowDownZA, ArrowLeft, ArrowRight, ClockArrowRight, Equal, EqualApproximately, Regex, RotateCcw, RotateCw, RefreshCw, Bookmark, History, BadgeCheck, BadgeAlert, BadgeX, BadgeQuestionMark, SquarePlus, SquareX, SquareCheck, User, LogIn, LogOut, KeyRound, ShieldCheck, ClipboardCheck, ClipboardList, CircleFadingCheck, Download, Upload, Eye, EyeOff, Info, Table2, TableProperties, ChartColumn, Server, Database, Globe, LayoutGrid, FileCode2, ArrowLeftRight, Blocks, WandSparkles, Pencil, ExternalLink } from "lucide-react";
+import { Ban, Bot, Check, ChevronDown, ChevronRight, ChevronLeft, ChevronsRightLeft, ChevronsDownUp, ChevronsUpDown, CircleSlash, Code2, Focus, List, MousePointerClick, Network, Settings, Link, SearchCode, SignalHigh, SignalLow, SignalMedium, SignalZero, Signal, Tag, Tags, Trash, Trash2, UsersRound, BetweenHorizontalStart, BetweenHorizontalEnd, ListTree, CornerDownLeft, CirclePlay, AtSign, Shapes, X, Slash, GlobeCode, LoaderCircle, ArrowDown01, ArrowDown10, ArrowDownAZ, ArrowDownZA, ArrowLeft, ArrowRight, ClockArrowRight, Equal, EqualApproximately, Regex, RotateCcw, RotateCw, RefreshCw, Bookmark, History, BadgeCheck, BadgeAlert, BadgeX, BadgeQuestionMark, SquarePlus, SquareX, SquareCheck, User, LogIn, LogOut, KeyRound, ShieldCheck, ClipboardCheck, ClipboardList, CircleFadingCheck, Download, Upload, Eye, EyeOff, Info, Table2, TableProperties, ChartColumn, Server, Database, Globe, LayoutGrid, FileCode2, ArrowLeftRight, Blocks, WandSparkles, Pencil, ExternalLink, ChartRadar } from "lucide-react";
 import { shortenCount } from "@/lib/utils";
 import { PersonalAuthSession, AuthType, loadPersonalAuthSession, savePersonalAuthSession, clearPersonalAuthSession, buildAuthHeader, graphForPrefix } from "@/lib/personal-auth";
 import { ALL_GRAPHS } from "@/lib/graph-address-mode";
@@ -419,6 +422,8 @@ export function useWorkspaceController() {
     };
   }, [pickingReferenceTarget, referencePicker]);
   const [valueReferenceError, setValueReferenceError] = useState("");
+  const [providerAxisNodeId,setProviderAxisNodeId]=useState<string|null>(null);
+  const [providerHighlightedNodeId,setProviderHighlightedNodeId]=useState("");
   const [blockedReferenceDeletion, setBlockedReferenceDeletion] = useState<{
     nodeId:string; dependents:NodeDeletionReference[]; hrefLabels: Record<string, string>; expectedQueryXml: string;
   } | null>(null);
@@ -790,13 +795,10 @@ export function useWorkspaceController() {
   const analyzeHistogram = viewSelection.histogram;
   // Captured in each React render: late async work retains the originating
   // view/ribbon scope even after navigation. It can never assume the NEXT tab.
+  const foregroundOwner = maestroQueryViewOwner(viewSelection);
   const activeViewQueryHeaders = {
-    "x-maestro-view-tab": workspaceTab,
-    "x-maestro-view-ribbon": workspaceTab === "browse" ? "browse"
-      : workspaceTab === "view" ? (viewPanel === "providers"
-        ? `providers:${viewProvider ?? "catalog"}`
-        : viewPanel === "perspectives" ? `perspectives:${selectedViewUri || "default"}` : "trail")
-      : `${selectedAnalysisUri || "default"}${analyzeHistogram ? ":histogram" : ""}`,
+    "x-maestro-view-tab": foregroundOwner.tab,
+    "x-maestro-view-ribbon": foregroundOwner.ribbon,
   };
   useLayoutEffect(() => {
     queryViewController.start();
@@ -815,7 +817,8 @@ export function useWorkspaceController() {
   };
   const setViewPanel: typeof setViewPanelState = (value) => {
     const prior = queryViewController.getSelection().viewPanel;
-    navigateQueryView({ viewPanel: typeof value === "function" ? value(prior) : value });
+    const panel = typeof value === "function" ? value(prior) : value;
+    navigateQueryView(panel === "providers" ? { viewPanel: panel } : { viewPanel: panel, viewProvider: null });
   };
   const setViewProvider: typeof setViewProviderState = (value) => {
     const prior = queryViewController.getSelection().viewProvider;
@@ -2645,7 +2648,7 @@ useEffect(() => {
     else params.delete("history");
     params.set("tab", String(APPBAR_TAB_NUMBER[workspaceTab]));
     params.set("ribbonTab", String(VIEW_RIBBON_TAB_NUMBER[viewPanel]));
-    params.set("ribbonButton", workspaceTab === "view" && viewPanel === "perspectives" ? selectedViewUri : "");
+    params.set("ribbonButton", workspaceTab === "view" && viewPanel !== "providers" ? selectedViewUri : "");
     const state: ShareableUiState = {
       selectedFacet,
       propertiesPage,
@@ -8208,6 +8211,10 @@ useEffect(() => {
       if (!personalPerspectiveMatchesQuery(uri, queryTree)) { void loadHistoryQuery(kind === "bookmarks"); return; }
       operations.controller.send({ type: "PERSONAL_PERSPECTIVE_ENTERED", fromUrl: buildCurrentShareUrl() });
     }
+    if (!explicit && queryViewController.getSelection().viewPanel === "trail") {
+      navigateQueryView({ selectedViewUri: uri, viewProvider: null });
+      return;
+    }
     navigateQueryView({ viewPanel: "perspectives", selectedViewUri: uri, viewProvider: null });
   }
 
@@ -9017,6 +9024,30 @@ useEffect(() => {
       return false;
     }
   }
+  function applyProviderAxis(next:FctQueryTree,expectedXml:string) {
+    if (!providerAxisEditorEnabled || serializeFctQuery(workbenchQueryTreeApi.getTree()) !== expectedXml) throw new Error("The approved provider or live query changed; reopen the editor.");
+    inspectFctValueReferences(next);
+    replaceQueryTree(next);referencePicker.close();setProviderAxisNodeId(null);
+  }
+  function highlightProviderQueryNode(id:string) {
+    if(!id){setProviderHighlightedNodeId("");return;}
+    if(providerAxisEditorEnabled && (id===queryTree.attributes.id||findQueryNode(queryTree.children,id)))setProviderHighlightedNodeId(id);
+  }
+  function bindProviderQueryResource(id:string,featureId:string,uri:string) {
+    if(!providerAxisEditorEnabled||!isValidRdfIri(uri))throw new Error("The approved Axis editor or resource is unavailable.");
+    const tree=workbenchQueryTreeApi.getTree();
+    const node=findQueryNode(tree.children,id);
+    if(!node||!(node.name==="property"||node.name==="property-of")||!axisFeatureIds(node).includes(featureId))throw new Error("The prototype feature is no longer present.");
+    const value=node.children.find(n=>n.name==="value"&&n.id===featureId);
+    if(value&&childNamed(value,"axis"))throw new Error("Cannot replace a hard constraint with a prototype.");
+    let next=workbenchQueryTreeApi.upsertValueBinding(tree,id,value?.id??null,{text:uri,datatype:"uri",op:"="});
+    if(!value){
+      const updated=findQueryNode(next.children,id);const added=updated?.children.find(n=>n.name==="value"&&!node.children.some(old=>old.id===n.id));
+      if(!added)throw new Error("Prototype resource was not allocated.");
+      next=updateAuthoringNode(next,id,parent=>{const axis=childNamed(parent,"axis"),features=childNamed(axis,"features");if(!axis||!features)return parent;return replaceNamedChild(parent,"axis",replaceNamedChild(axis,"features",{...features,children:features.children.map(f=>f.attributes.ref===featureId?{...f,attributes:{...f.attributes,ref:added.id}}:f)}));});
+    }
+    inspectFctValueReferences(next);replaceQueryTree(next);
+  }
   function renderValueReferenceDialog():ReactNode {
     const editor=valueReferenceEditor;
     return <>
@@ -9025,7 +9056,9 @@ useEffect(() => {
           <DialogHeader><DialogTitle>{editor?.valueId ? "Edit value" : "Link a value"}</DialogTitle>
             <DialogDescription>Compare this value to another query node in the same solution, to a relocated-view population, or to a constant. Node IDs remain stable in History.</DialogDescription>
           </DialogHeader>
-          {editor && <div className="space-y-3">
+          {editor && <Tabs key={`${editor.parentId}:${editor.valueId??"new"}`} defaultValue="general">
+            {providerAxisEditorEnabled&&editor.valueId&&<TabsList><TabsTrigger value="general">General</TabsTrigger><TabsTrigger value="axis">Axis</TabsTrigger></TabsList>}
+            <TabsContent value="general"><div className="space-y-3">
             <label className="block space-y-1 text-sm"><span>Value source</span>
               <MaestroSelect className="w-full rounded-md border bg-background px-2 py-2" value={editor.mode}
                 onChange={event=>referencePicker.change({mode:event.target.value as "from"|"fromView"|"constant",targetId:""})}>
@@ -9060,7 +9093,14 @@ useEffect(() => {
             {valueReferenceError && <p role="alert" className="text-sm text-destructive">{valueReferenceError}</p>}
             <div className="flex justify-end gap-2"><Button variant="outline" onClick={()=>referencePicker.close()}>Cancel</Button>
               <Button onClick={commitValueReferenceEditor}>Apply</Button></div>
-          </div>}
+          </div></TabsContent>
+          {providerAxisEditorEnabled&&editor.valueId&&<TabsContent value="axis"><TensorAxisEditor tree={queryTree} nodeId={editor.parentId} valueId={editor.valueId} onApply={applyProviderAxis} onCancel={()=>referencePicker.close()}/></TabsContent>}
+          </Tabs>}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={Boolean(providerAxisNodeId)&&providerAxisEditorEnabled} onOpenChange={open=>{if(!open)setProviderAxisNodeId(null);}}>
+        <DialogContent className="max-w-lg"><DialogHeader><DialogTitle>Edit {providerAxisNodeId===queryTree.attributes.id?"root": "relationship"}</DialogTitle><DialogDescription>Configure the comparison specification on this canonical Query Tree node.</DialogDescription></DialogHeader>
+          {providerAxisNodeId&&providerAxisEditorEnabled&&<Tabs defaultValue="axis"><TabsList><TabsTrigger value="axis">Axis</TabsTrigger></TabsList><TabsContent value="axis"><TensorAxisEditor key={providerAxisNodeId} tree={queryTree} nodeId={providerAxisNodeId} onApply={applyProviderAxis} onCancel={()=>setProviderAxisNodeId(null)}/></TabsContent></Tabs>}
         </DialogContent>
       </Dialog>
       <AlertDialog open={Boolean(blockedReferenceDeletion)} onOpenChange={open=>{if(!open)setBlockedReferenceDeletion(null)}}>
@@ -9145,7 +9185,7 @@ useEffect(() => {
     depth = 0,
   ): ReactNode => {
     // A nested <view> is the focus marker for its parent, not a separate tree row.
-    if (node.name === "view" || node.uiKey === "query-view" || node.id === "query-view") return null;
+    if (node.name === "axis" || node.name === "view" || node.uiKey === "query-view" || node.id === "query-view") return null;
     const transportedPath = node.name === "a" ? getTransportedQueryTreePath(node.id, node.attributes.href ?? "") : null;
     const transportedAnchorLabel = node.name === "a"
       ? pathLabel(transportedPath?.path ?? []) || "Transported facet"
@@ -9213,7 +9253,7 @@ useEffect(() => {
     const showMinus = !isRootCarrierRow || rootTextOrValue || rootClassesOnThisNode.length > 0 || rootStatusesOnThisNode.length > 0;
     const lockedNode = protectedNode && !isRootCarrierRow;
     const visibleChildren = node.children.filter((child) =>
-      child.name !== "view" && (child.uiKey !== "query-view" && child.id !== "query-view") && child.name !== "class" && child.name !== "status" && !(inlinesValues && child.name === "value" && (Boolean(child.text) || hasValueRange(child) || child.attributes.from || child.attributes.fromView)));
+      child.name !== "axis" && child.name !== "view" && (child.uiKey !== "query-view" && child.id !== "query-view") && child.name !== "class" && child.name !== "status" && !(inlinesValues && child.name === "value" && (Boolean(child.text) || hasValueRange(child) || child.attributes.from || child.attributes.fromView)));
     const hasVisibleChildren = visibleChildren.length > 0;
     const isCollapsed = collapsedQueryNodeIds.has(node.id);
     const toggleCollapsed = () => setCollapsedQueryNodeIds((current) => {
@@ -9225,7 +9265,7 @@ useEffect(() => {
     return (
       <li key={node.id} data-maestro-query-node={node.id} className="min-w-0">
         <div
-          className={`flex min-w-0 items-start gap-2 rounded-md px-2 py-1.5 hover:bg-accent/60 ${node.attributes.group === "true" ? GROUP_BY_FACET_HIGHLIGHT_CLASSES + " border" : ""} ${
+          className={`flex min-w-0 items-start gap-2 rounded-md px-2 py-1.5 hover:bg-accent/60 ${providerAxisEditorEnabled&&providerHighlightedNodeId===node.id?"bg-emerald-100 dark:bg-emerald-950/60 ring-1 ring-inset ring-emerald-500":""} ${node.attributes.group === "true" ? GROUP_BY_FACET_HIGHLIGHT_CLASSES + " border" : ""} ${
             facetHoverPreview && ((facetHoverPreview.kind === "record" && node.id === rootPreviewNodeId) || (facetHoverPreview.kind === "facet" && node.id === facetHoverPreview.successorNodeId))
               ? "bg-purple-50/70 text-purple-800 ring-1 ring-inset ring-purple-500/80 dark:bg-purple-950/30 dark:text-purple-200"
               : ""
@@ -9244,6 +9284,7 @@ useEffect(() => {
               </button>} /><TooltipContent>{`${isCollapsed ? "Expand" : "Collapse"} node`}</TooltipContent></Tooltip>
             ) : null}
           </span>
+          <span className="inline-flex shrink-0 items-center gap-1">
           {NodeIcon && (node.name === "property" || node.name === "property-of" ? (
             <Tooltip>
               <TooltipTrigger render={<span className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center" aria-label={node.name === "property-of" ? "Role" : "Property"}><NodeIcon className={`size-4 ${nodeIconColor}`} aria-hidden="true" /></span>} />
@@ -9254,6 +9295,8 @@ useEffect(() => {
               ? <span className="relative mt-0.5 flex size-4 shrink-0"><Signal strokeWidth={2.5} className="absolute inset-0 size-4 text-muted-foreground/35" aria-hidden="true" /><NodeIcon strokeWidth={2.5} className={`absolute inset-0 size-4 ${nodeIconColor}`} aria-hidden="true" /></span>
               : <NodeIcon className={`mt-0.5 size-4 shrink-0 ${nodeIconColor}`} aria-hidden="true" />
           ))}
+          {(node.children.some(child => child.name === "axis") || (isRootCarrierRow && queryTree.children.some(child => child.name === "axis"))) && <ChartRadar className={`mt-0.5 size-4 shrink-0 ${nodeIconColor}`} aria-label="Configured Axis"/>}
+          </span>
           <span className="min-w-0 flex-1 break-words text-sm">
             {node.name === "property" || node.name === "property-of" ? (
               <Tooltip><TooltipTrigger render={<button
@@ -9287,6 +9330,7 @@ useEffect(() => {
             {inlineValues.map((value, index) => (
               <span key={value.id} className="ml-1 inline-flex max-w-full items-baseline gap-1 align-baseline">
                 {index > 0 && <span>,</span>}
+                {value.children.some(child=>child.name==="axis") && <ChartRadar className={`size-4 shrink-0 self-center ${nodeIconColor}`} aria-label="Configured Axis"/>}
                 {index === 0 || value.attributes.op !== inlineValues[0]?.attributes.op ? renderValueOperator(value) : null}
                 <Tooltip><TooltipTrigger render={<span
                   className="min-w-0 break-words"
@@ -9348,6 +9392,7 @@ useEffect(() => {
                       ? "Remove the last class constraint; click again to remove the node"
                       : "Remove this node and all descendants"}</TooltipContent></Tooltip>
           )}
+            {providerAxisEditorEnabled&&((node.name==="property"||node.name==="property-of")&&!inlineValues.length||isRootCarrierRow)&&<Tooltip><TooltipTrigger render={<Button variant="outline" size="icon-sm" type="button" onClick={()=>setProviderAxisNodeId(isRootCarrierRow?queryTree.attributes.id:node.id)} aria-label={`Edit Axis ${queryNodeLabel(node)}`}><Pencil className="size-4"/></Button>}/><TooltipContent>Edit Axis</TooltipContent></Tooltip>}
             {(node.name === "property" || node.name === "property-of") && inlineValues.map(value=>(
               <Tooltip key={value.id}><TooltipTrigger render={<Button variant="outline" size="icon-sm" type="button" onClick={()=>openValueReferenceEditor(node.id,value)}
                 className="text-muted-foreground hover:text-foreground"
@@ -9667,7 +9712,7 @@ useEffect(() => {
   // a new query is being persisted; it is never a validation substitute.
   const currentHistoryQueryId = historyVisitQueryRef.current === queryXml
     ? historyVisitIdRef.current : "";
-  const queryContextActive = (workspaceTab === "analyze" || (workspaceTab === "view" && viewPanel === "perspectives"));
+  const queryContextActive = (workspaceTab === "analyze" || (workspaceTab === "view" && viewPanel !== "providers"));
   const queryContextKey = queryContextActive && personalStoreReady && personalPoliciesReady && currentHistoryQueryId
     ? JSON.stringify([currentHistoryQueryId,queryXml,accessSessionKey,policyApprovalRevision,queryRefreshRevision]) : "";
   const queryContext = selectQueryContext(queryContextSnapshot,queryContextKey);
@@ -9695,7 +9740,7 @@ useEffect(() => {
 
   // The invoked View actor owns the bounded discovery and abort signal.
   // Its result is scoped to the class identity and authenticated personal store.
-  const perspectiveActive = workspaceTab === "view" && viewPanel === "perspectives" && !viewProvider;
+  const perspectiveActive = workspaceTab === "view" && viewPanel !== "providers" && !viewProvider;
   // Wait for authoritative class evidence and contextual validation instead of
   // executing an empty-class discovery and then cancelling/repeating it.
   const categoryEvidenceReady = classFacetsResultKey === categoryFacetScopeKey || (!isLoadingClasses && Boolean(classFacetError));
@@ -9785,6 +9830,7 @@ useEffect(() => {
   }, [providerCatalogController, providerCatalogKey, providerPageUrisKey, isSearching, viewProvider, queryXml,
     verifiedQueryBookmarked, operations.execution.queryPhase, searchError, perspectivePageReady]);
   const selectedView = freshSelectedView ?? retainedSelectedView ?? undefined;
+  const providerAxisEditorEnabled=Boolean(freshSelectedView?.furniture&&freshSelectedView.editorTab==="axis"&&perspectivePageReady&&personalStoreReady&&urlStateInitialized&&accessCapabilities.canUsePersonalStore&&!operations.snapshot.query.globallyCancelled&&!viewDiscoveryError);
   const viewPageKey = JSON.stringify(visibleResultsPage.map((item) => [item.uri, item.title]));
   // The View XSLT projection depends on endpoint *values*, not transient
   // object identities. A health observer or provider discovery may hand React
@@ -9825,7 +9871,7 @@ useEffect(() => {
   const dcatGraphServerPopulation = viewScopeClasses.some(cls => cls === "http://www.w3.org/ns/dcat#DataService" || cls === "http://www.w3.org/ns/dcat#Distribution") || Boolean(selectedView?.endpointDiscoveryQueries?.length);
   const viewRenderInputKey = JSON.stringify([
     graphServerPerspective ? [dcatGraphServerPopulation, selectedEndpointId] : null,
-    selectedView?.uri, selectedView?.template, selectedView?.stylesheet, accessSessionKey, viewPanel, viewProvider,
+    selectedView?.uri, selectedView?.template, selectedView?.stylesheet, selectedView?.furniture, accessSessionKey, foregroundOwner.ribbon, viewProvider,
     viewPageKey, queryGraphServer, resultsUiPage, effectivePageSize, operationQueryKey,
     // The projection is keyed by population and selected implementation, not
     // health/rank/software callbacks. Live graph health is a local decoration.
@@ -9833,7 +9879,7 @@ useEffect(() => {
     selectedView?.uri === "gttp://ggg.maestro.ui/provider/kanban" ? [kanbanGroupKey,kanbanMovesKey,verifiedQueryBookmarked] : null, queryXml, queryRefreshRevision, policyApprovalRevision,
     visibleResultsPage.map(item => item.uri),
   ]);
-  const genericPerspectiveActive = perspectiveActive && Boolean(selectedView &&
+  const genericPerspectiveActive = perspectiveActive && Boolean(selectedView && !selectedView.furniture &&
     !personalPerspectiveFromUri(selectedView.uri) && !(selectedView.queryStylesheet && selectedView.resultStylesheet));
   const viewRenderResult = selectProviderCatalog(viewRenderSnapshot, genericPerspectiveActive ? viewRenderInputKey : "");
   const viewHtml = viewRenderResult.html;
@@ -10085,9 +10131,7 @@ useEffect(() => {
   });
   useLayoutEffect(() => {
     queryViewController.setReady(viewReadiness.ready);
-  }, [queryViewController, viewReadiness.ready, viewSelection.tab, viewSelection.viewPanel,
-    viewSelection.viewProvider, viewSelection.selectedViewUri, viewSelection.selectedAnalysisUri,
-    viewSelection.histogram]);
+  }, [queryViewController, viewReadiness.ready, foregroundOwner.key]);
   const viewExecutionReady = viewActorSnapshot.matches("foreground") && viewReadiness.ready;
 
   const classPhase = discoveryCurrent ? String(analyzeDiscoverySnapshot.value) : "waiting";
@@ -10506,6 +10550,12 @@ useEffect(() => {
     expandedCategoryNodes,
     expandedUris,
     exportBookmarks,
+    refreshImportedHistory: () => {
+      setBookmarkCheckRevision(revision => revision + 1);
+      if (authSession && queryTree.attributes.addr?.startsWith(`${graphForPrefix(authSession.graphPrefix)}#history@`)) {
+        setQueryRefreshRevision(revision => revision + 1);
+      }
+    },
     facetCandidateCounts,
     facetHoverPreview,
     fctEndpoints,
@@ -10702,6 +10752,7 @@ useEffect(() => {
     refreshQuery,
     renderQueryNode,
     renderValueReferenceDialog,
+    highlightProviderQueryNode,bindProviderQueryResource,
     pickingReferenceTarget,
     valueReferenceError,
     captureReferenceTargetClick,
@@ -10933,6 +10984,10 @@ useEffect(() => {
     kanbanGroupingOptions, kanbanGroupKey, setKanbanGroupChoice, kanbanMoveCard,
     viewHtml,
     viewRenderPhase,perspectivePageReady,
+    providerComputationContextKey: perspectiveActive && selectedViewUri && personalStoreReady && personalPoliciesReady && accessCapabilities.canUsePersonalStore && !operations.snapshot.query.globallyCancelled && !viewDiscoveryError && !(discoverySettled && !freshSelectedView)
+      ? JSON.stringify([accessSessionKey,policyApprovalRevision,queryRefreshRevision,selectedViewUri,queryTree.attributes.addr,kindsRevision]) : "",
+    providerFurnitureKey: freshSelectedView?.furniture && !operations.snapshot.query.globallyCancelled && perspectivePageReady && personalStoreReady && urlStateInitialized && accessCapabilities.canUsePersonalStore && !viewDiscoveryError
+      ? JSON.stringify([viewDiscoveryScope,freshSelectedView.uri,freshSelectedView.template,freshSelectedView.stylesheet,freshSelectedView.furniture,freshSelectedView.editorTab,kindsRevision]) : "",
     ribbonDiscoveryLimits,setRibbonDiscoveryLimit,
     viewPanel,
     viewRenderError,

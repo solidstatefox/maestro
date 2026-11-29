@@ -5,6 +5,14 @@ import { readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { buildVerificationProfile, selectVerificationTests } from './verification-profile.mjs';
+
+const profile = buildVerificationProfile(process.argv.slice(2));
+console.log(`Maestro verification profile: ${profile}`);
+if (profile === 'Fast') {
+  console.log('Regression tests skipped by explicit Fast verification profile.');
+  process.exit(0);
+}
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const dir = resolve(root, 'tests');
@@ -22,8 +30,12 @@ if (!discovered.length) {
   console.error('No Maestro test files found.');
   process.exit(1);
 }
-console.log(`Running ${discovered.length} Maestro test files with tsx...`);
-const test = spawnSync(process.execPath, ['--import', 'tsx', '--test', '--test-concurrency=4', ...discovered], {
+const extras = profile === 'Targeted' && process.env.MAESTRO_TARGET_TESTS ? JSON.parse(process.env.MAESTRO_TARGET_TESTS) : [];
+if (!Array.isArray(extras) || extras.some(x => typeof x !== 'string')) throw new Error('MAESTRO_TARGET_TESTS must be a JSON array of test paths relative to tests/');
+const selected = selectVerificationTests(discovered, dir, profile, extras);
+console.log(`Running ${selected.length} of ${discovered.length} Maestro test files with tsx (${profile})...`);
+for (const path of profile === 'Targeted' ? selected : []) console.log(`  ${path}`);
+const test = spawnSync(process.execPath, ['--import', 'tsx', '--test', '--test-concurrency=4', ...selected], {
   cwd: root, stdio: 'inherit', env: process.env,
 });
 if (test.error) {

@@ -1,0 +1,21 @@
+# Resemblance resource pivots and evidence badges
+
+Baseline: `maestro-trail-resemblance-todos-20261128`.
+
+View > Providers approval numerals use the normal ribbon background, hovered accent background, or selected sky background (including dark mode). Their red carrier, counts and approval lifecycle are unchanged.
+
+The green FCT resource relationship is now a local tensor root, not just a change to the displayed geometry. Project the complete distinct actual resource population from all correlated comparison traces, including nonwinning child alternatives and children of rejected/unknown parents, before paging. A child's local score is exactly its already-computed comparison closeness, including its recursive polygon and penalties. The parent retains the original correlated per-feature max pooling; no new comparisons, parent score rewrites or FCT bindings are created by displaying a scored pivot. The previous first-authored-feature convention is retained for a multi-feature parent. Root and resource focus maintain independent page/selection/detail memory inside the existing scoped approved provider computation memo. A scored focus and its chart share one paged row projection. Returning to the root restores its original ranked population. Literal-only focus retains the parent resource tensor and explains why.
+
+Named resources are deduplicated by IRI; response-local blank nodes use an opaque scoped selection identity and visibly display their `_:` label, never a fabricated IRI. No blank node can be persisted as a prototype. If distinct correlated contexts for one resource disagree in their score or trace (ignoring evidence-row indexes), the pivot fails closed rather than inventing a merged comparison. Unknown scores prevent a complete local ranking; explicit rejections are counted. The existing evidence budgets still apply. Observed resources from zero-weight/unscored features have no score. A hard-only relationship not present in the scoring evidence acquires a separate complete path projection using its original hard RID and existing approval-gated evidence transport; it does not replace the root evidence or correlate blank nodes across responses. Unsupported hard projection combinations (OR/exclusion/derived binding, missing hard RID) fail explicitly.
+
+Every measured feature/object pair contributes a card badge: relationship, actual object label, normalized distance `1 - closeness` and the raw registered metric result when available. Recursive raw values are labeled Child score, not raw distance. Best marks the actual winner of the prototype feature. Missing and excluded evidence is explicit; no raw metric or distance is manufactured. Scores remain the existing final resemblance values, distinct from individual feature distances. A one-axis plot has one dot per scored result at its max-pooled closeness, with exact coincidence counts (not jitter); additional actual objects remain visible in its badges. Hovering a card or the chart legend highlights its corresponding dot. Multi-axis interpolation is unchanged. Unscored relationships remain hollow structural anchors.
+
+## Smoke checks
+
+1. With the John/birthPlace query, inspect root Results badges. Compare the normalized distance with the dot radius and the actual metric output. Verify coincident dots can be distinguished by card/legend hover.
+2. Navigate to birthPlace. The Results should now contain distinct actual birthplaces, not persons; the Spider axes are immediate child relationships of birthPlace. Test pagination/selection, then move back to root: original scores and page should be restored if the approved computation is reused.
+3. Navigate to a literal-only child: retain the parent resource tensor. Navigate to a resource-valued child without a prototype: show actual unscored resource rows; do not invent a score.
+4. In View > Providers, compare the approval numeral on selected, normal and hovered buttons in both themes. Counts must remain contextual.
+5. Cancel, navigate to another provider, revoke approval or logout during evidence acquisition. Stale work must not publish. Use the ordinary Targeted build; full regression remains available on demand.
+
+No new XState machine, proxy route, dependency, persistent cache, migration, or automatic approval.

@@ -15,7 +15,7 @@ import { providerStorage } from "@/lib/maestro-storage";
 import { serializeFctQuery } from "@/lib/fct-query-serialize";
 import type { FctQueryTree } from "@/lib/fct-query";
 import type { SparqlJsonResults } from "@/lib/fct-sparql-translator";
-import { predicateSynsetAlgorithm, type PredicateSynsetAlgorithm } from "@/lib/fct-view-types";
+import { type PredicateSynsetAlgorithm } from "@/lib/fct-view-types";
 import { SYNSET_VERSION_QUERY, probeRuleAlignCapability, type SynsetCapability } from "@/lib/predicate-synset";
 import { buildSynsetQuery, synsetCarrier, synsetTreeForRankedProperty, SYNSET_STORAGE_URI, SYNSET_SETTINGS, validSynsetSetting, type SynsetSettings } from "@/lib/property-synset-query";
 import { PredicateQueryTray } from "./predicate-query-inspector";
@@ -23,12 +23,16 @@ import { traceFromFct, analyticalFctError, type QueryTrace } from "@/lib/predica
 import { parseFctResponse } from "@/canvas/utils/fct-response";
 import { PREDICATE_CLUSTERS_ANALYSIS_URI } from "@/lib/predicate-clusters-provider";
 import { toLabel } from "@/lib/uri-labels";
+import { loadTensorRegistry } from "@/lib/tensor/client-registry";
+import { predicateComparisons } from "@/lib/tensor/predicate-adapter";
+import { MUI, validateParameters, type Definition } from "@/lib/tensor/registry";
 
 type Row={uri:string;label:string;similarity:number};
-type Setup={settings:SynsetSettings;capability:SynsetCapability};
+type Option={definition:Definition;algorithm:PredicateSynsetAlgorithm;settings:SynsetSettings};
+type Setup={settings:SynsetSettings;capability:SynsetCapability;options:Option[];personalError?:string};
 type Props={tree:FctQueryTree;predicate:string;ready:boolean;cancelled:boolean;revision:number;accountScope:string;onTrace:(slot:"synset-capability"|"synset-search",entries:QueryTrace)=>void};
 const headers=(component:string)=>({"Content-Type":"application/json",...proxyDebugHeaders("property-synset",component)});
-async function setup(endpoint:string,accountScope:string,signal:AbortSignal,record:(entries:QueryTrace)=>void):Promise<Setup> {
+async function setup(tree:FctQueryTree,endpoint:string,accountScope:string,signal:AbortSignal,record:(entries:QueryTrace)=>void):Promise<Setup> {
   const storage=providerStorage(SYNSET_STORAGE_URI,accountScope);
   const settings={...SYNSET_SETTINGS};
   for(const key of Object.keys(settings) as (keyof SynsetSettings)[]) {
@@ -50,7 +54,21 @@ async function setup(endpoint:string,accountScope:string,signal:AbortSignal,reco
     if(data.incomplete || data.error || !Array.isArray(data.results?.bindings)) throw new Error(`${data.error || "Incomplete SPARQL-BI probe response."}\n${raw}`);
     return data;
   },signal);
-  return {settings,capability};
+  const adapters=predicateComparisons(tree,settings,async(queryXml,requestSignal)=>{
+    const response=await maestroQueryFetch("/proxy/api/fct",{method:"POST",cache:"no-store",headers:{...headers("PropertySynset:Pair"),"x-maestro-view-tab":"analyze","x-maestro-view-ribbon":PREDICATE_CLUSTERS_ANALYSIS_URI},signal:requestSignal,body:JSON.stringify({queryXml})});
+    const raw=await response.text();if(response.status!==200||response.headers.get("X-Maestro-Incomplete")==="true")throw analyticalFctError(response.status,raw,"Property comparison");return raw;
+  },capability.rulealign);
+  const {registry,personalError}=await loadTensorRegistry(signal,{predicates:adapters});
+  const options:Option[]=[];
+  for(const definition of registry.definitions){
+    const algorithm=definition.entryPoint==="predicate.relationAgreement"?"relation-agreement":definition.entryPoint==="predicate.rulealign"?"rulealign":null;
+    if(!algorithm||!registry.isEligible(definition))continue;
+    // Preserve Sheet values for the distributed profiles. Personal profiles
+    // may supply their own defaults, but cannot change execution budgets.
+    const defaults=definition.iri===MUI+(algorithm==="rulealign"?"RuleAlignSimilarity":"RelationAgreementSimilarity")?settings:{};
+    try{const values=validateParameters(definition,defaults);const effective={...settings};for(const p of definition.parameters){const k=p.name as keyof SynsetSettings;const v=values[k];if(!(k in effective)||typeof v!=="number"||!validSynsetSetting(k,v))throw new Error("Unsupported Synset parameter");effective[k]=v;}options.push({definition,algorithm,settings:effective});}catch{/* A profile requiring unconfigured parameters is not eligible for this dialog. */}
+  }
+  return {settings,capability,options,personalError};
 }
 async function search(tree:FctQueryTree,algorithm:PredicateSynsetAlgorithm,settings:SynsetSettings,signal:AbortSignal,record:(entries:QueryTrace)=>void):Promise<Row[]> {
   const queryXml=buildSynsetQuery(tree,algorithm,settings);
@@ -87,7 +105,7 @@ function Launcher(props:Props&{endpoint:string;iri:string}) {
   return <><Button type="button" variant="outline" size="sm" disabled={!props.ready||props.cancelled} onClick={()=>setOpen(true)}>Property synonyms</Button>{open&&<SynsetDialog {...props} close={()=>setOpen(false)}/>}</>;
 }
 function SynsetDialog({tree,endpoint,iri,ready,cancelled,accountScope,onTrace,close}:Props&{endpoint:string;iri:string;close:()=>void}) {
-  const [algorithm,setAlgorithm]=useState<PredicateSynsetAlgorithm>("relation-agreement");
+  const [selected,setSelected]=useState(MUI+"RelationAgreementSimilarity");
   const [page,setPage]=useState(0);
   const [capTrace,setCapTrace]=useState<QueryTrace>([]);
   const [searchTrace,setSearchTrace]=useState<QueryTrace>([]);
@@ -99,20 +117,22 @@ function SynsetDialog({tree,endpoint,iri,ready,cancelled,accountScope,onTrace,cl
   useEffect(()=>{capController.start();searchController.start();return()=>{capController.stop();searchController.stop();};},[capController,searchController]);
   useEffect(()=>{
     if(cancelled||!ready){capController.cancel();searchController.cancel();return;}
-    capController.discover(JSON.stringify([endpoint,accountScope]),async signal=>[await setup(endpoint,accountScope,signal,entries=>{if(!signal.aborted){setCapTrace(entries);onTrace("synset-capability",entries);}})]);
-  },[capController,searchController,endpoint,accountScope,ready,cancelled]);
+    capController.discover(JSON.stringify([endpoint,accountScope]),async signal=>[await setup(tree,endpoint,accountScope,signal,entries=>{if(!signal.aborted){setCapTrace(entries);onTrace("synset-capability",entries);}})]);
+  },[capController,searchController,tree,endpoint,accountScope,ready,cancelled]);
   const config=cap.matches("ready")?cap.context.items[0]:undefined;
   const rulealign=config?.capability.rulealign===true;
-  const allowed=ready&&!cancelled&&!!config&&(algorithm!=="rulealign"||rulealign);
-  const run=()=>{if(!allowed||!config)return;setPage(0);searchController.discover(String(++attempt.current),signal=>search(tree,algorithm,config.settings,signal,entries=>{if(!signal.aborted){setSearchTrace(entries);onTrace("synset-search",entries.map(entry=>({...entry,label:`${algorithm} (${iri}): ${entry.label}`})));}}));};
+  const option=config?.options.find(o=>o.definition.iri===selected)??config?.options[0];
+  const allowed=ready&&!cancelled&&!!option;
+  const run=()=>{if(!allowed||!option)return;setPage(0);searchController.discover(String(++attempt.current),signal=>search(tree,option.algorithm,option.settings,signal,entries=>{if(!signal.aborted){setSearchTrace(entries);onTrace("synset-search",entries.map(entry=>({...entry,label:`${option.algorithm} (${iri}): ${entry.label}`})));}}));};
   const rows=result.matches("ready")?result.context.items:[];
   const pending=result.matches("loading");
   return <Dialog open onOpenChange={open=>{if(!open)close();}}><DialogContent className="max-w-xl">
     <DialogHeader className="group/header"><div className="flex items-center gap-2"><DialogTitle>Property synset</DialogTitle><PredicateQueryTray entries={[...capTrace,...searchTrace]} label="Inspect synset queries"/></div><DialogDescription className="break-all">{iri}</DialogDescription></DialogHeader>
-    <InputGroup><InputGroupAddon><InputGroupText>Algorithm</InputGroupText></InputGroupAddon><Select value={algorithm} disabled={!config||pending||cancelled} onValueChange={value=>{setAlgorithm(predicateSynsetAlgorithm(value));searchController.inactive();setSearchTrace([]);onTrace("synset-search",[]);setPage(0);}}><SelectTrigger aria-label="Synset algorithm" className="min-w-0 flex-1 border-0 shadow-none"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="relation-agreement">Relation Agreement</SelectItem>{rulealign&&<SelectItem value="rulealign">RuleAlign</SelectItem>}</SelectContent></Select></InputGroup>
+    <InputGroup><InputGroupAddon><InputGroupText>Algorithm</InputGroupText></InputGroupAddon><Select value={option?.definition.iri??""} disabled={!option||pending||cancelled} onValueChange={value=>{setSelected(value);searchController.inactive();setSearchTrace([]);onTrace("synset-search",[]);setPage(0);}}><SelectTrigger aria-label="Synset algorithm" className="min-w-0 flex-1 border-0 shadow-none"><SelectValue/></SelectTrigger><SelectContent>{config?.options.map(o=><SelectItem key={o.definition.iri} value={o.definition.iri}>{o.definition.label}</SelectItem>)}</SelectContent></Select></InputGroup>
     {cap.matches("loading")&&<p role="status" className="text-sm text-muted-foreground">Checking graph server capabilities…</p>}
     {config&&!rulealign&&<div className="text-xs text-muted-foreground">RuleAlign unavailable on this server. <ErrorDetails prefix="RuleAlign capability" error={config.capability.reason}/></div>}
     {rulealign&&<p className="text-xs text-muted-foreground">Verified Virtuoso {config?.capability.version} SPARQL-BI. Rules are mined on the graph server.</p>}
+    {config?.personalError&&<ErrorDetails prefix="Personal Tensor registry" error={config.personalError}/>}
     {cap.context.error&&<ErrorDetails prefix="Synset settings" error={cap.context.error}/>}
     {result.context.error&&<ErrorDetails prefix="Property synset" error={result.context.error}/>}
     {pending&&<p role="status" className="text-sm text-muted-foreground">Finding synonyms on the graph server…</p>}

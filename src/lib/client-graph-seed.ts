@@ -10,8 +10,8 @@ import { MUI_NS } from "@/lib/personal-status-vocabulary";
 import { graphForPrefix } from "@/lib/personal-auth";
 import { destinationSeedDigest } from "@/lib/graph-seed-content-digest";
 
-type Term = {termType: "NamedNode" | "BlankNode" | "Literal"; value: string; language?: string; datatype?: {value:string}};
-type Triple = {subject:Term; predicate:Term; object:Term};
+import type { SeedTerm as Term, SeedTriple as Triple } from "./seed-rdf-types";
+export type { SeedTerm, SeedTriple } from "./seed-rdf-types";
 type Asset = {file:string; destination:string; digest:string; triples:Triple[]};
 type Entry = {file:string;asset:string;destination:string};
 const PREFIX="/maestro-seed/";
@@ -112,6 +112,14 @@ function browserGraphAssets():Promise<Array<{entry:Entry;asset:Asset}>> {
 /** May run before authentication: no personalContext, SPARQL or credentials. */
 export async function initializeBrowserGraphAssets():Promise<void>{await browserGraphAssets();}
 
+/** Shared already-loaded asset snapshot. Blank node labels are scoped to their source document. */
+export async function readBrowserSeedTriples(destination:GraphKey,signal?:AbortSignal):Promise<Triple[]> {
+  const assets=await browserGraphAssets(); signal?.throwIfAborted();
+  return assets.filter(({entry})=>entry.destination===destination).flatMap(({entry,asset})=>{
+    const copy=(t:Term):Term=>({...t,value:t.termType==="BlankNode"?`${entry.file}:${t.value}`:t.value,...(t.datatype?{datatype:{...t.datatype}}:{})});
+    return asset.triples.map(t=>({subject:copy(t.subject),predicate:copy(t.predicate),object:copy(t.object)}));
+  });
+}
 const seedPredicate=`${MUI_NS}seedDigest`;
 type Document={entry:Entry;graph:string;triples:Triple[];digest:string};
 export type SeedPlan={base:string;documents:Document[];desired:Map<string,string>;revision:string;query:string};
@@ -147,7 +155,7 @@ export async function preparePersonalSeed(graphPrefix:string,signal?:AbortSignal
     signal?.throwIfAborted();
     const graph=target(base,entry.destination);
     // Only distributed graph definitions are writable by this synchronizer.
-    if(![GRAPH.SHACL_POLICIES,GRAPH.ONTOLOGY_CACHE,GRAPH.STATE_MACHINES,GRAPH.OTC_TRANSCODERS,GRAPH.GRAPHS].some(key=>resolveGraph(key,base)===graph))throw new Error(`Unmanaged seed destination: ${graph}`);
+    if(![GRAPH.SHACL_POLICIES,GRAPH.ONTOLOGY_CACHE,GRAPH.STATE_MACHINES,GRAPH.OTC_TRANSCODERS,GRAPH.GRAPHS,GRAPH.TENSOR].some(key=>resolveGraph(key,base)===graph))throw new Error(`Unmanaged seed destination: ${graph}`);
     const triples=[...asset.triples];
     for(const resource of new Set(triples.filter(t=>t.predicate.value===RDF_TYPE&&t.object.value===MUI_PROVIDER&&t.subject.termType==="NamedNode").map(t=>t.subject.value)))
       triples.push({subject:{termType:"NamedNode",value:resource},predicate:{termType:"NamedNode",value:`${MUI_NS}implementationDigest`},object:{termType:"Literal",value:asset.digest}});
@@ -203,29 +211,42 @@ export async function seedPersonalGraphs(signal?:AbortSignal,prepared?:SeedPlan,
   // graph, not merely the marker written by this client. No downloads of
   // unrelated personal resources, and no count-only acceptance of XSLT.
   const verifyProviderDefinitions=async(graph:string)=>{
-    if(graph!==resolveGraph(GRAPH.SHACL_POLICIES,plan.base))return;
+    const verifyAll=graph===resolveGraph(GRAPH.TENSOR,plan.base);
+    if(!verifyAll && graph!==resolveGraph(GRAPH.SHACL_POLICIES,plan.base))return;
     const predicates=new Set([`${MUI_NS}accepts`,`${MUI_NS}widget`,`${MUI_NS}endpointDiscoveryQuery`,`${MUI_NS}templateContent`,RDF_TYPE.replace(/type$/,"value"),"http://www.w3.org/ns/shacl#class","http://www.w3.org/ns/shacl#targetClass"]);
     const slots=new Map<string,{s:string;p:string;values:Set<string>}>();
     const rdfValue=RDF_TYPE.replace(/type$/,"value"), templateContent=`${MUI_NS}templateContent`;
     const key=(s:string,p:string)=>JSON.stringify([s,p]);
+    const typedKey=(kind:string,value:string,datatype?:string,lang?:string)=>{
+      if(!verifyAll)return value;
+      if(kind==="NamedNode"||kind==="uri")return JSON.stringify(["iri",value]);
+      if(kind!=="Literal"&&kind!=="literal"&&kind!=="typed-literal")throw new Error("Unexpected seeded RDF term");
+      const dt=datatype??(lang?"http://www.w3.org/1999/02/22-rdf-syntax-ns#langString":"http://www.w3.org/2001/XMLSchema#string");
+      // Virtuoso may canonicalize the lexical spelling of numeric/boolean literals.
+      const local=dt.startsWith("http://www.w3.org/2001/XMLSchema#")?dt.split("#")[1]:"";
+      const numeric=["integer","decimal","double","float"].includes(local)&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value)&&Number.isFinite(Number(value));
+      const canonical=numeric?String(Number(value)):local==="boolean"&&["true","false","1","0"].includes(value)?String(value==="true"||value==="1"):value;
+      return JSON.stringify(["literal",canonical,dt,lang?.toLowerCase()??""]);
+    };
     const slot=(s:string,p:string)=>{const k=key(s,p);let result=slots.get(k);if(!result){result={s,p,values:new Set()};slots.set(k,result);}return result;};
     for(const doc of plan.documents.filter(doc=>doc.graph===graph))for(const t of doc.triples){
-      if(t.subject.termType!=="NamedNode"||!predicates.has(t.predicate.value)||t.object.termType==="BlankNode")continue;
+      if(t.subject.termType!=="NamedNode"||(!verifyAll && !predicates.has(t.predicate.value))||t.object.termType==="BlankNode")continue;
       const s=resolvedValue(t.subject.value,graph,plan.base),p=t.predicate.value;
       if((p===rdfValue||p===templateContent)&&t.object.termType==="Literal"&&/xsl:(stylesheet|transform)/.test(t.object.value)){slot(s,rdfValue);slot(s,templateContent);}
-      slot(s,p).values.add(resolvedValue(t.object.value,graph,plan.base));
+      slot(s,p).values.add(typedKey(t.object.termType,resolvedValue(t.object.value,graph,plan.base),t.object.datatype?.value,t.object.language));
     }
     // Skip slots containing blank nodes: their graph-local identifiers are
     // not portable. Their original RDF structures are inserted as a unit.
     for(const doc of plan.documents.filter(doc=>doc.graph===graph))for(const t of doc.triples)
       if(t.subject.termType==="NamedNode"&&t.object.termType==="BlankNode")slots.delete(key(resolvedValue(t.subject.value,graph,plan.base),t.predicate.value));
     const items=[...slots.values()];
-    for(let i=0;i<items.length;i+=30){
-      const batch=items.slice(i,i+30);
+    const batchSize=verifyAll?120:30;
+    for(let i=0;i<items.length;i+=batchSize){
+      const batch=items.slice(i,i+batchSize);
       const rows=await selectPersonal(`SELECT ?s ?p ?o WHERE { VALUES (?s ?p) { ${batch.map(t=>`(${iri(t.s)} ${iri(t.p)})`).join(" ")} } GRAPH ${iri(graph)} { ?s ?p ?o } }`,ctx,signal,"GraphSeed:VerifyDefinitions","personal-initialization");
       const actual=new Map<string,Set<string>>();
-      for(const row of rows){const k=key(row.s?.value??"",row.p?.value??"");const values=actual.get(k)??new Set<string>();if(typeof row.o?.value!=="string")throw new Error("Invalid seeded definition response.");values.add(row.o.value);actual.set(k,values);}
-      for(const t of batch){const values=actual.get(key(t.s,t.p))??new Set<string>();if(values.size!==t.values.size||[...t.values].some(value=>!values.has(value)))throw new Error(`Seeded provider definition verification failed: ${t.s} ${t.p}`);}
+      for(const row of rows){const k=key(row.s?.value??"",row.p?.value??"");const values=actual.get(k)??new Set<string>();if(typeof row.o?.value!=="string")throw new Error("Invalid seeded definition response.");values.add(typedKey(row.o.type??"",row.o.value,row.o.datatype,(row.o as {"xml:lang"?:string})["xml:lang"]));actual.set(k,values);}
+      for(const t of batch){const values=actual.get(key(t.s,t.p))??new Set<string>();if(values.size!==t.values.size||[...t.values].some(value=>!values.has(value)))throw new Error(`Seeded graph definition verification failed: ${t.s} ${t.p}`);}
     }
   };
   const write=(update:string)=>updatePersonal(update,signal,undefined,"GraphSeed:Synchronize",ctx.session,"personal-initialization");

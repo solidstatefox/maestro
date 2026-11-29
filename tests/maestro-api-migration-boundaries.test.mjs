@@ -25,7 +25,7 @@ test('Archived root query tree appears as the live Everything/text/value stack',
   const page=read('src/canvas/tab/browse/page.tsx'), controller=read('src/canvas/utils/workspace-controller.tsx');
   assert.doesNotMatch(page,/>Query root<|<strong className="font-semibold">Query root<\/strong>/);
   assert.match(page,/renderQueryNode\(\{[\s\S]*?id: "query-everything"/);
-  assert.match(page,/\.filter\(\(node\) => node\.name !== "class"\)/);
+  assert.match(page,/\.filter\(\(node\) => node\.name !== "class" && node\.name !== "axis"\)/);
   assert.match(controller,/const rootClassesOnThisNode = node\.id === rootClassCarrierId \? rootClassNodes/);
   // Root-stack deletion now shares the referential-integrity guard used by
   // other Query Tree deletion paths; do not regress to raw deleteNode calls.

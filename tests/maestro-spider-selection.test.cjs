@@ -5,7 +5,7 @@ const ts=require('typescript');
 // Render the actual TSX functions into a lightweight JSX tree and exercise their
 // event handlers with the real provider furniture channel. No browser/DOM claim.
 const jsx=(type,props,key)=>({type,props:props??{},key});
-const hooks={useState:v=>[typeof v==='function'?v():v,()=>{}],useRef:v=>({current:v}),useEffect:()=>{},useMemo:f=>f(),useSyncExternalStore:(_s,get)=>get(),useLayoutEffect:()=>{},useCallback:f=>f,Fragment:'Fragment'};
+const hooks={memo:f=>f,useState:v=>[typeof v==='function'?v():v,()=>{}],useRef:v=>({current:v}),useEffect:()=>{},useMemo:f=>f(),useSyncExternalStore:(_s,get)=>get(),useLayoutEffect:()=>{},useCallback:f=>f,Fragment:'Fragment'};
 const tooltip={Tooltip:'Tooltip',TooltipTrigger:'TooltipTrigger',TooltipContent:'TooltipContent'};
 function load(path,imports={},stubUI=false){
  const mod={exports:{}};
@@ -20,10 +20,10 @@ function load(path,imports={},stubUI=false){
  return mod.exports;
 }
 const furniture=load('src/lib/provider-workspace-furniture.ts',{'./rdf-iri':load('src/lib/rdf-iri.ts')});
-const presentation=load('src/lib/tensor/resemblance-presentation.ts',{'../provider-workspace-furniture':furniture});
+const presentation=load('src/lib/tensor/resemblance-presentation.ts',{'../provider-workspace-furniture':furniture,'../sankey-query-tree':load('src/lib/sankey-query-tree.ts')});
 const browse=load('src/canvas/tab/browse/results-view.tsx',{'@/components/ui/tooltip':tooltip,'@/lib/uri-labels':{toLabel:v=>v}},true);
 const pane=load('src/canvas/tab/view/provider-workspace-panes.tsx',{'@/canvas/tab/browse/results-view':browse,'@/canvas/utils/pagination':{formatPagePosition:()=>''}},true);
-const radar=load('src/components/ui/radar-presentation.tsx',{'@/components/ui/tooltip':tooltip,'@/lib/tensor/resemblance-presentation':presentation,'@/lib/provider-radar-series':{coincidentRadarSeries:()=>[]}},true);
+const radar=load('src/components/ui/radar-presentation.tsx',{'@/components/ui/tooltip':tooltip,'@/lib/tensor/resemblance-presentation':presentation,'@/lib/provider-radar-series':{coincidentRadarSeries:()=>[]},'@/lib/tensor/spider-hit-index':load('src/lib/tensor/spider-hit-index.ts'),'@/lib/maestro-client-logging':{browserLog:{debug(){}}}},true);
 function all(node,predicate){if(!node)return [];if(Array.isArray(node))return node.flatMap(n=>all(n,predicate));if(typeof node!=='object'||!node.props)return [];return [...(predicate(node)?[node]:[]),...all(node.props.children,predicate)];}
 const one=(node,predicate)=>{const matches=all(node,predicate);assert.equal(matches.length,1);return matches[0]};
 function fixture(){
@@ -51,8 +51,8 @@ test('selection wins over hover, is drawn last, and the selected coincident dot 
  click(cards()[0]);cards()[0].props.onMouseLeave();cards()[1].props.onMouseEnter();
  assert.equal(channel.getSnapshot().selectedUri,'urn:a');assert.equal(channel.getSnapshot().highlightedUri,'urn:b');
  const groups=series(),selected=groups.at(-1);assert.equal(selected.props['data-radar-series'],'urn:a');assert.equal(selected.props['data-foregrounded'],'true');assert.equal(selected.props.opacity,1);assert.equal(groups.find(g=>g.props['data-radar-series']==='urn:b').props.opacity,.25);
- const trigger=one(selected,n=>n.type==='TooltipTrigger').props.render;assert.equal(trigger.type,'circle');assert.equal(trigger.props.r,5.5);assert.equal(trigger.props.tabIndex,0);assert.equal(trigger.props.pointerEvents,'all');assert.match(trigger.props['aria-label'],/A · rank: 50%/);assert.equal(trigger.props.title,undefined);
- const content=one(selected,n=>n.type==='TooltipContent');const text=JSON.stringify(content.props.children);assert.match(text,/38/);assert.match(text,/42/);assert.match(text,/50.00/);assert.match(text,/20.00/);
+ const trigger=one(selected,n=>n.type==='TooltipTrigger').props.render;assert.equal(trigger.type,'circle');assert.equal(trigger.props.r,4);assert.match(fs.readFileSync("src/app/globals.css","utf8"),/data-foregrounded="true"\] \.maestro-spider-vertex \{ r: 5\.5px/);assert.equal(trigger.props.tabIndex,0);assert.equal(trigger.props.pointerEvents,'all');assert.match(trigger.props['aria-label'],/A · rank: 50%/);assert.equal(trigger.props.title,undefined);
+ const content=one(selected,n=>n.type==='TooltipContent');const evidence=content.props.children;const text=JSON.stringify(evidence.type(evidence.props));assert.match(text,/38/);assert.match(text,/42/);assert.match(text,/50.00/);assert.match(text,/20.00/);
  trigger.props.onMouseEnter();trigger.props.onMouseLeave();trigger.props.onFocus();trigger.props.onBlur();assert.equal(series().at(-1).props['data-radar-series'],'urn:a');assert.equal(channel.getSnapshot().selectedUri,'urn:a');assert.equal(JSON.stringify(geometry),before);
 });
 test('legend mirrors and clears selection; pagination and inactive owner retain existing guards',()=>{

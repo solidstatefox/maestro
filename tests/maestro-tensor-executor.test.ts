@@ -31,7 +31,7 @@ const num=(value:number):SankeyTerm=>({type:'literal',datatype:xsd+'decimal',val
 const text=(value:string):SankeyTerm=>({type:'literal',datatype:xsd+'string',value});
 const ref=(name:string,metadata:Record<string,unknown>={}):FunctionReference=>({iri:MUI+name,version:'1.0.0',metadata});
 const polygon:PolygonSpecification={aggregation:ref('WeightedRadialRMS'),specification:ref('ExponentialSpecification')};
-const spec=(overrides:Partial<AxisSpecification>={}):AxisSpecification=>({mode:'terminal',metric:ref('AbsoluteDistance'),normalization:ref('LinearNormalization',{scale:100}),polygon,weights:{},missing:{iri:MUI+'MissingZero',version:'1.0.0'},ties:'first',penalty:{tau:.5,semanticUnder:0,semanticOver:0,cardinalityUnder:0,cardinalityOver:0},...overrides});
+const spec=(overrides:Partial<AxisSpecification>={}):AxisSpecification=>({mode:'terminal',metric:ref('AbsoluteDistance'),normalization:ref('LinearNormalization',{scale:100}),polygon,propertyWeight:5,weights:{},unionAggregations:{},missing:{iri:MUI+'MissingZero',version:'1.0.0'},ties:'first',penalty:{tau:.5,semanticUnder:0,semanticOver:0,cardinalityUnder:0,cardinalityOver:0},...overrides});
 const feat=(id:string,term:SankeyTerm,weight=1,children:readonly PrototypeAxis[]=[]):PrototypeFeature=>({id,term,weight,children});
 const axis=(id:string,features:readonly PrototypeFeature[],specification=spec()):PrototypeAxis=>({branch:{id,iri:'urn:'+id,direction:'forward',label:id,children:features[0]?.children.map(a=>a.branch)??[]},features,specification});
 const object=(term:SankeyTerm,axes:readonly CandidateAxis[]=[]):CandidateObject=>({term,axes,witnessRows:[0]});
@@ -195,4 +195,11 @@ test('Axis parameter requiredness, datatype, and domain come from registry and s
  assert.equal(parseAxisParameter(scale,'50'),50);
  for(const bad of ['', '0', '-1','38th','Infinity','1e999'])assert.throws(()=>parseAxisParameter(scale,bad));
  const lower=registry.get(MUI+'BoundedSimilarityNormalization').parameters.find(p=>p.name==='lower')!;assert.equal(parseAxisParameter(lower,'0'),0);
+});
+
+test('prototype union is one requirement and its best alternative wins',async()=>{
+ const p=axis('p',[{...feat('f',num(0),.25),unionId:'a'},{...feat('g',num(100),.25),unionId:'a'},feat('h',num(20),.5)]);
+ const r=await run([p],[candidate('c',[ca('p',[object(num(100)),object(num(20))])])]);
+ const a=r.ranked[0].trace.axes[0];near(r.ranked[0].score,1);assert.equal(a.prototypeCardinality,2);near(a.measures!.Uc,0);near(a.measures!.Us,0);
+ assert.equal(a.features[0].winners.length,0);assert.equal(a.features[1].winners.length,1);
 });

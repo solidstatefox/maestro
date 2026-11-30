@@ -63,14 +63,14 @@ test('HTTP 200 HTML editor is probe-error with actual HTTP 200, not success or u
   assert.equal(result.state, 'probe-error');
   assert.equal(result.status, 200);
   assert.equal(result.attempts[0].responseBody, '<html>SPARQL editor</html>');
-  assert.match(read('src/canvas/top/appbar.tsx'), /httpStatus === 200 && status\.state === "ok"/);
+  assert.match(read('src/canvas/top/appbar.tsx'), /httpStatus>=200 && httpStatus<300 && status\.state === "ok"/);
 });
 
 test('no approved regex derivation -> the tray action is filtered before allocating quota', () => {
   const src = read('src/canvas/left/derived-facet-button.tsx');
   assert.match(src, /when: Boolean\(source && fields\.length\)/);
   assert.match(src, /approval\.revision === approvalRevision && approval\.sessionKey === sessionKey/);
-  assert.match(src, /discoverApprovedRegexDerivations\(property, controller\.signal\)/);
+  assert.match(src, /coordinator\.execute\(scope, signal => discoverApprovedRegexDerivations\(property, signal, scope\)/);
   assert.match(read('src/canvas/left/personal-widget-cards.tsx'), /<PersonalFacetButtonTray source=\{boundNode\}/);
 });
 
@@ -88,13 +88,13 @@ test('health client preserves HTTP response and thrown transport cause', () => {
   assert.match(client, /diagnostic: describeUpstreamError\(error, "Health proxy request failed"\)/);
   // The health ledger moved from the workspace controller into the XState
   // actor. It must preserve all probe evidence (including attempts) and
-  // suppress only identical *complete* status snapshots.
+  // suppress repeated identical HTTP outcomes.
   const healthActor = read('src/lib/app-lifecycle/graph-server-health-actor.ts');
   const healthState = read('src/canvas/controllers/graph-servers.ts');
   assert.match(client, /reportGraphHealthProbe\(status, probeStartedAt\)/);
   assert.match(healthState, /healthController\.reportProbe\(status, startedAt\)/);
-  assert.match(healthActor, /JSON\.stringify\(current\) === JSON\.stringify\(status\)/);
-  assert.match(healthActor, /statuses: \{ \.\.\.context\.statuses, \[status\.id\]: status \}/);
+  assert.match(healthActor, /sameOutcome\(context\.statuses\[status\.id\],status\)/);
+  assert.match(healthActor, /statuses:sameOutcome\(context\.statuses\[status\.id\],status\)\?context\.statuses:\{\.\.\.context\.statuses,\[status\.id\]:status\}/);
 
 });
 

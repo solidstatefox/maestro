@@ -3,6 +3,7 @@
 import type { WorkspaceController } from "@/canvas/utils/workspace-controller";
 
 export type ConfigurePaneWorkspace = Pick<WorkspaceController,
+  | "facetRequestSnapshot"
   | "workspaceTab"
   | "sharedExecutionReady"
   | "queryExecutionCancelled"
@@ -68,6 +69,10 @@ export type ConfigurePaneWorkspace = Pick<WorkspaceController,
 >;
 
 export type PersonalWidgetCardsWorkspace = Pick<WorkspaceController,
+  | "foregroundCoordinator"
+  | "foregroundOwner"
+  | "foregroundGeneration"
+  | "foregroundCapabilities"
   | "FACET_PAGE_SIZE"
   | "leftWidgetLimits"
   | "accessCapabilities"
@@ -118,6 +123,7 @@ export type FilterPaneDirectWorkspace = Pick<WorkspaceController,
   | "categoryTreeAllCollapsed"
   | "categoryTreeRoots"
   | "categoryTreePages"
+  | "selectedCategoryTreeRoots"
   | "categoryTreeParentKeys"
   | "centralTab"
   | "classFacetError"
@@ -135,6 +141,7 @@ export type FilterPaneDirectWorkspace = Pick<WorkspaceController,
   | "graphFacets"
   | "graphHasMore"
   | "graphListSparql"
+  | "graphListError"
   | "graphPageCount"
   | "graphSort"
   | "graphSortPickerExpanded"
@@ -198,6 +205,7 @@ export type LeftPaneDirectWorkspace = Pick<WorkspaceController,
   | "categoryTreeAllCollapsed"
   | "categoryTreeRoots"
   | "categoryTreePages"
+  | "selectedCategoryTreeRoots"
   | "categoryTreeParentKeys"
   | "centralTab"
   | "classFacetError"
@@ -217,6 +225,7 @@ export type LeftPaneDirectWorkspace = Pick<WorkspaceController,
   | "graphFacets"
   | "graphHasMore"
   | "graphListSparql"
+  | "graphListError"
   | "graphPageCount"
   | "graphSort"
   | "graphSortPickerExpanded"
@@ -686,6 +695,6 @@ export type AppBarDirectWorkspace = Pick<WorkspaceController,
   | "viewProvider"
 >;
 
-export type FilterPaneWorkspace = FilterPaneDirectWorkspace & PersonalWidgetCardsWorkspace & Pick<WorkspaceController, "sharedExecutionReady" | "queryExecutionCancelled" | "setPersonalDateRange" | "setPersonalNumericRange" | "propertyFacets" | "activePropertyFilters" | "viewProvider" | "policyApprovalRevision" | "togglePolicyStatusFilter" | "toggleLiveStatusFilter" | "isQueryBookmarked" | "accessCapabilities" | "accessController" | "reportProviderLifecycle" | "queryXml" | "authSession">;
+export type FilterPaneWorkspace = FilterPaneDirectWorkspace & PersonalWidgetCardsWorkspace & Pick<WorkspaceController, "populationExecutionXml" | "facetRequestSnapshot" | "sharedExecutionReady" | "queryExecutionCancelled" | "setPersonalDateRange" | "setPersonalNumericRange" | "propertyFacets" | "activePropertyFilters" | "viewProvider" | "policyApprovalRevision" | "togglePolicyStatusFilter" | "toggleLiveStatusFilter" | "isQueryBookmarked" | "accessCapabilities" | "accessController" | "reportProviderLifecycle" | "queryXml" | "authSession">;
 export type LeftPaneWorkspace = LeftPaneDirectWorkspace & FilterPaneWorkspace & ConfigurePaneWorkspace;
 export type AppBarWorkspace = AppBarDirectWorkspace & SettingsPaneWorkspace;

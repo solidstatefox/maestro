@@ -12,7 +12,7 @@ import { MAESTRO_DEBUG_PARAMS, currentMaestroDebugSettings, urlWithMaestroDebugS
 export function MaestroDebugSettings({ active }: { active: boolean }) {
   const [open, setOpen] = useState(false);
   const [originalUrl, setOriginalUrl] = useState("");
-  const [selections, setSelections] = useState<Record<MaestroDebugParam, string>>({ maestroDebug: "", maestroLifecycle: "" });
+  const [selections, setSelections] = useState<Record<MaestroDebugParam, string>>({ maestroDebug: "", maestroLifecycle: "", debugMemory: "" });
   useEffect(() => {
     if (!active) { setOpen(false); return; }
     const current = window.location.href;

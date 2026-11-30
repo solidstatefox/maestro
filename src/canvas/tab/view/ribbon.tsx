@@ -154,7 +154,7 @@ export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredVie
                 aria-pressed={active} onClick={() => onSelectProvider(id)}>
                 <Icon className="size-7" strokeWidth={1} aria-hidden="true" />
                 <span className="inline-flex items-center gap-1">{label}{pendingByProvider[id]>0 &&
-                  <span className={`inline-flex min-w-5 justify-center rounded-full bg-destructive px-1.5 text-[10px] font-semibold leading-5 tabular-nums ${active ? "text-sky-100 dark:text-sky-950" : "text-background group-hover/provider-button:text-accent"}`}
+                  <span className={`inline-flex min-w-5 justify-center rounded-full bg-blue-600 dark:bg-blue-400 px-1.5 text-[10px] font-semibold leading-5 tabular-nums ${active ? "text-sky-100 dark:text-sky-950" : "text-background group-hover/provider-button:text-accent"}`}
                     aria-label={`${pendingByProvider[id]} pending approvals`}>{pendingByProvider[id]}</span>}</span>
               </button>;
             })}

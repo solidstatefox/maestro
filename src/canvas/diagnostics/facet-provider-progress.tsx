@@ -1,7 +1,7 @@
 "use client";
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Sparkle, Sparkles } from "lucide-react";
-import { createFacetProviderQueueController, createFacetProviderProgressController, FACET_PROVIDER_FRAMES, type FacetProviderActivity } from "@/lib/app-lifecycle/facet-provider-progress";
+import { createFacetProviderQueueController, createFacetProviderProgressController, FACET_PROVIDER_FRAMES, type FacetProviderActivity, type FacetProviderProgressInput } from "@/lib/app-lifecycle/facet-provider-progress";
 import { observeQueryQueueAdmission } from "@/lib/query-queue-observation";
 
 /** The caller's existing discovery effect owns cancellation. This hook merely
@@ -30,8 +30,8 @@ const Context = createContext<ProgressContext | null>(null);
 
 /** One progress actor per facet instance. No DOM wrapper or provider remount.
  * Only the tiny header indicator subscribes to the 150 ms frame clock. */
-export function FacetProviderProgress({ activity = EMPTY_ACTIVITY, provider, enabled, waitingForData = false, children }: {
-  activity?: FacetProviderActivity; provider: string; enabled: boolean; waitingForData?: boolean; children: ReactNode;
+export function FacetProviderProgress({ activity = EMPTY_ACTIVITY, provider, enabled, waitingForData = false, dataPhase, children }: {
+  activity?: FacetProviderActivity; provider: string; enabled: boolean; waitingForData?: boolean; dataPhase?: FacetProviderProgressInput["dataPhase"]; children: ReactNode;
 }) {
   const [controller] = useState(createFacetProviderProgressController);
   const latest = useRef<RenderObservation>({ identity: "", ready: false });
@@ -46,8 +46,8 @@ export function FacetProviderProgress({ activity = EMPTY_ACTIVITY, provider, ena
   }, [controller]);
   useLayoutEffect(() => {
     controller.send({ type: "SYNC", input: { attempt: activity.attempt, queued: activity.queued,
-      discovering: activity.discovering, enabled, renderer: identity, waitingForData } });
-  }, [controller, activity.attempt, activity.queued, activity.discovering, enabled, identity, waitingForData]);
+      discovering: activity.discovering, potential:activity.potential, requirePreflight:activity.requirePreflight, enabled, renderer: identity, waitingForData, dataPhase } });
+  }, [controller, activity.attempt, activity.queued, activity.discovering, activity.potential, activity.requirePreflight, enabled, identity, waitingForData, dataPhase]);
   const context = useMemo(() => ({ controller, attempt: activity.attempt, identity, enabled, report }), [controller, activity.attempt, identity, enabled, report]);
   return <Context.Provider value={context}>{children}</Context.Provider>;
 }
@@ -65,7 +65,7 @@ export function useFacetProviderRendered(ready: boolean) {
 }
 function ProgressGlyph({ context, label = "Loading facet provider" }: { context: ProgressContext; label?: string }) {
   const snapshot = useSyncExternalStore(context.controller.subscribe, context.controller.getSnapshot, context.controller.getSnapshot);
-  if (!context.enabled || !context.identity || !context.attempt || snapshot.context.input.renderer !== context.identity || snapshot.context.input.attempt !== context.attempt || !snapshot.matches("animating")) return null;
+  if (!context.enabled || !context.attempt || snapshot.context.input.renderer !== context.identity || snapshot.context.input.attempt !== context.attempt || !snapshot.matches("animating")) return null;
   const frame = FACET_PROVIDER_FRAMES[snapshot.context.frame];
   return <span className="maestro-facet-provider-spectrum inline-flex size-3.5 shrink-0 items-center justify-center text-muted-foreground" role="status" aria-label={label} title={label}>
     <span aria-hidden="true" className="relative inline-flex size-full motion-reduce:hidden">

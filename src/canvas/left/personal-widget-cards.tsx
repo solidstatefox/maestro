@@ -113,6 +113,8 @@ export function renderPersonalWidgetCards(workspace: PersonalWidgetCardsWorkspac
   activity?: FacetProviderActivity;
   tagsResolved?: boolean;
   participating?: ReadonlySet<string>;
+  potential?: ReadonlySet<string>;
+  requests?: ReadonlyMap<string, import("@/lib/app-lifecycle/facet-requests").PersonalFacetRequest>;
   progressEnabled?: boolean;
   scopeNodes: FctQueryNode[];
   queryXml: string;
@@ -172,11 +174,15 @@ export function renderPersonalWidgetCards(workspace: PersonalWidgetCardsWorkspac
             provider.projections.some(p => p.alias === "max"));
           const provider = temporal?.tagCloudProviders?.get(widget.uri)?.uri ?? temporal?.providers.get(widget.uri)?.uri ??
             (!widget.error && temporal?.onNumericRangeChange ? numericProvider?.uri : undefined) ?? "";
+          const observed=temporal?.requests?.get(widgetKey);
+          const dataPhase=observed?.scope===temporal?.queryXml ? observed?.phase : undefined;
+          const waitingForData=dataPhase === "failed" || dataPhase === "cancelled" ? false : widget.loading || Boolean(dataPhase && ["preloading","queued","running"].includes(dataPhase));
           return (
           <FacetProviderProgress key={widgetKey} activity={temporal?.activity && { ...temporal.activity,
+            potential: temporal.potential?.has(widget.uri), requirePreflight: true,
             discovering: temporal.activity.discovering && !(temporal.tagsResolved && temporal.tagCloudProviders?.has(widget.uri)) }}
             enabled={Boolean(temporal?.progressEnabled && temporal.participating?.has(widget.uri) && !widget.error)}
-            provider={provider} waitingForData={widget.loading}>
+            provider={provider} waitingForData={waitingForData} dataPhase={dataPhase??(widget.loading ? "preloading" : widget.error ? "failed" : "ready")}>
           <article
             id={componentId}
             key={widgetKey}
@@ -215,6 +221,8 @@ export function renderPersonalWidgetCards(workspace: PersonalWidgetCardsWorkspac
                     <Bot className="size-3.5 text-muted-foreground" aria-label="Auto-configured" />
                   )}
                   <PersonalFacetButtonTray source={boundNode} approvalRevision={workspace.policyApprovalRevision}
+                    coordinator={workspace.foregroundCoordinator} scope={workspace.foregroundOwner}
+                    generation={workspace.foregroundGeneration} foregroundReady={workspace.foregroundCapabilities.facets}
                     sessionKey={workspace.accessController.getSnapshot().context.sessionKey}
                     sessionActive={workspace.accessCapabilities.canUsePersonalStore} actions={[
                     { id: "inspector", label: "Inspect facet query", icon: <Code2 className="size-4"/>, render: <QueryInspectorButton

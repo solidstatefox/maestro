@@ -31,7 +31,7 @@ import { buildFctCountSparql, buildFctKindAvailabilitySparql } from "@/lib/fct-c
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { useFctQuery, fctQueryTreeApi, type FctQueryTree } from "@/lib/fct-query-api";
 import { OrUidLabel } from "@/components/ui/or-uid-label";
-import { allocateLetterLeadingFctId } from "@/lib/fct-node-identity";
+import { prospectiveFctUnion, unionMembershipAttributes, committedUnionCounter } from "@/lib/fct-union-membership";
 import { LeftWidgetButtonTray } from "@/components/ui/left-widget-button-tray";
 import { maestroQueryFetch } from "@/lib/client-query-cache";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
@@ -72,7 +72,7 @@ function configureKindsInspectorTabs(tree: FctQueryTree, direction: "property" |
 /** Show the actual FCT projection and corresponding compiled SPARQL. A
  * distinct count is bound to the first discovered predicate, not fabricated
  * as the number of facet descriptors. */
-function configureInspectorTabs(tree: FctQueryTree, valuesXml: string, direction: "property" | "role", firstIri?: string) {
+export function configureInspectorTabs(tree: FctQueryTree, valuesXml: string, direction: "property" | "role", firstIri?: string) {
   const type = direction === "property" ? FCT_VIEW_TYPES.PROPERTIES : FCT_VIEW_TYPES.PROPERTIES_IN;
   let compiled: string;
   try { compiled = compileFctXmlToSparql(valuesXml).query; }
@@ -81,7 +81,7 @@ function configureInspectorTabs(tree: FctQueryTree, valuesXml: string, direction
   const countXml = countTree ? serializeFctQuery(countTree) : "<!-- No predicate has been discovered; a predicate-specific count is unavailable. -->";
   const countSparql = countTree ? buildFctCountSparql(countTree) : null;
   return [
-    { id: `${direction}-values-sparql`, label: `${direction === "property" ? "Properties" : "Roles"} SPARQL`, query: compiled, filename: `${direction}-values.sparql`, language: "sparql" as const },
+    { id: `${direction}-values-sparql`, label: "SPARQL", query: compiled, filename: `${direction}-values.sparql`, language: "sparql" as const },
     { id: `${direction}-count-xml`, label: "Count XML (first predicate)", query: countXml, filename: `${direction}-first-count.xml`, language: "xml" as const },
     { id: `${direction}-count-sparql`, label: "Count SPARQL (first predicate)", query: countSparql || "# No predicate-specific count query is available.", filename: `${direction}-first-count.sparql`, language: "sparql" as const },
     ...configureKindsInspectorTabs(tree, direction),
@@ -114,7 +114,7 @@ export function ConfigureWorkspaceContent({ workspace }: { workspace: ConfigureP
   // A single replaceTree on Update preserves one query revision/History entry.
   const existingOrGroups = [...new Set([...workspace.activePropertyFilters, ...workspace.activeRoleFilters]
     .map(node => node.attributes.uid).filter((uid): uid is string => Boolean(uid)))].sort();
-  const freshOrGroup = allocateLetterLeadingFctId(liveQuery.attributes.uctr, "base36", new Set(existingOrGroups));
+  const freshOrGroup = prospectiveFctUnion(liveQuery);
   const orCounter = freshOrGroup.id;
   const selectedOrNode = (group: "Properties" | "Roles", iri: string) =>
     (group === "Properties" ? workspace.activePropertyFilters : workspace.activeRoleFilters)
@@ -184,17 +184,14 @@ export function ConfigureWorkspaceContent({ workspace }: { workspace: ConfigureP
         const hasIriChange = scopeIds.has(node.id) && byIri.has(node.attributes.iri ?? "");
         if (hasNodeChange || hasIriChange) {
           const uid = hasNodeChange ? changes[node.id] : byIri.get(node.attributes.iri ?? "");
-          if (uid) attributes.uid = uid;
-          else delete attributes.uid;
+          Object.assign(attributes, unionMembershipAttributes(attributes, uid));
+          if (!uid) delete attributes.uid;
         }
       }
       return { ...node, attributes, children: apply(node.children) };
     });
-    const newIdUsed = Object.values(changes).includes(orCounter);
     replaceLiveQuery({ ...next,
-      attributes: { ...next.attributes, uctr: newIdUsed
-        ? freshOrGroup.counter
-        : orCounter },
+      attributes: { ...next.attributes, uctr: committedUnionCounter(next, freshOrGroup, Object.values(changes)) },
       children: apply(next.children),
     });
     configureController.send({ type: "COMMITTED" });
@@ -470,11 +467,13 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
                               ? setGraphsPage
                               : setRolesPage;
 
-                      if ((group === "Properties" || group === "Roles") && items.length === 0 && selectedItems.length === 0) return null;
+                      if ((group === "Properties" || group === "Roles") && items.length === 0 && selectedItems.length === 0 && workspace.facetRequestSnapshot.context[group === "Properties" ? "properties" : "roles"].controller === null) return null;
 
                       const direction = group === "Roles" ? "role" : "property";
                       const kindState = direction === "role" ? roleKindState : propertyKindState;
                       const checkingKinds = kindState.loading;
+                      const clockScope = group === "Properties" ? "properties" : group === "Roles" ? "roles" : group === "Classes" ? "categories" : "graphs";
+                      const requestPending = workspace.facetRequestSnapshot.context[clockScope].controller !== null;
                       const retryKinds = () => { resetMaestroQueryExecutionScope(`component:kinds:${direction}`); setKindRetry(value=>({...value,[direction]:value[direction]+1})); };
                       return (
                         <section
@@ -482,11 +481,11 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
                           className="mb-5"
                         >
                           <div
-                            className={`group/header flex w-full items-center gap-1 rounded-t-md border-b px-2 py-2 ${group === "Properties" || group === "Roles" ? "mb-2" : ""}`}
+                            className={`group/header flex w-full items-center gap-1 rounded-t-md border-b px-2 py-2 text-white ${group === "Properties" || group === "Roles" ? "mb-2" : ""}`}
                             style={{ backgroundColor: CONFIGURE_HEADER_BACKGROUND_COLOR, borderColor: CONFIGURE_HEADER_BORDER_COLOR }}
                           >
                             <div className="min-w-0 flex items-center gap-1">
-                              <IncompleteWidgetIndicator source={group === "Properties" ? "properties" : group === "Roles" ? "roles" : "graphs"} />
+                              <IncompleteWidgetIndicator source={clockScope} inheritColor />
                               <button
                                 type="button"
                                 className="flex min-w-0 items-center gap-1 text-left text-white hover:brightness-90"
@@ -548,10 +547,8 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
                               className={`ml-auto shrink-0 px-2 text-xs font-normal ${(group === "Properties" && propertyFacetError) || (group === "Classes" && classFacetError) || (group === "Roles" && roleFacetError) ? "text-red-100" : "text-white/90"}`}
                               aria-live="polite"
                             >
-                              {/* A configured facet count remains valid while its next request is queued.
-                                  Mounting this pane must never create a new execution timer:
-                                  only proxy dispatch events start a scoped clock. */}
-                              {(group === "Properties" ? propertyFacets.length : group === "Roles" ? roleFacets.length : group === "Classes" ? classFacets.length : items.length) > 0
+                              {/* The request actor owns loading (including queue wait); the existing clock observes dispatch. */}
+                              {requestPending ? <ElapsedStatus label="" category={clockScope} clockScope={clockScope} requestWaves={group === "Classes" ? 2 : 1} /> : (group === "Properties" ? propertyFacets.length : group === "Roles" ? roleFacets.length : group === "Classes" ? classFacets.length : items.length) > 0
                                 ? shortenCount(group === "Properties" ? propertyFacets.length : group === "Roles" ? roleFacets.length : group === "Classes" ? classFacets.length : items.length)
                                 : (group === "Properties" && isLoadingProperties) || (group === "Classes" && isLoadingClasses) || (group === "Roles" && isLoadingRoles)
                                   ? <ElapsedStatus label="Updating" category={group === "Properties" ? "properties" : group === "Roles" ? "roles" : "categories"}

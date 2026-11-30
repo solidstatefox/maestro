@@ -17,7 +17,7 @@ test('Both saved-entry perspectives share Results pagination without independent
   assert.match(source, /const visible = filtered/);
   assert.doesNotMatch(source, /setPageSize|filtered\.slice\(/);
   assert.match(page, /viewPagination/);
-  assert.match(page, /perspectivePageReady/);
+  assert.match(page, /foregroundCapabilities.perspective/);
 });
 
 test('History and Bookmarks provider-authored rows use safe React action slots for Lucide play and trash buttons', () => {

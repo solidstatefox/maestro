@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { InputGroup, InputGroupAddon, InputGroupText } from "@/components/ui/input-group";
 import { ErrorDetails } from "@/components/ui/error-details";
+import type { MaestroQueryViewCoordinator } from "@/lib/app-lifecycle/query-view-ownership";
 import { createMaestroViewDiscoveryController } from "@/lib/app-lifecycle/view-discovery";
 import { maestroQueryFetch } from "@/lib/client-query-cache";
 import { readMaestroConcurrency } from "@/lib/maestro-concurrency";
@@ -24,13 +25,13 @@ import { parseFctResponse } from "@/canvas/utils/fct-response";
 import { PREDICATE_CLUSTERS_ANALYSIS_URI } from "@/lib/predicate-clusters-provider";
 import { toLabel } from "@/lib/uri-labels";
 import { loadTensorRegistry } from "@/lib/tensor/client-registry";
-import { predicateComparisons } from "@/lib/tensor/predicate-adapter";
-import { MUI, validateParameters, type Definition } from "@/lib/tensor/registry";
+import { MUI, validateParameters, type Definition } from "@/lib/tensor/catalog";
 
 type Row={uri:string;label:string;similarity:number};
 type Option={definition:Definition;algorithm:PredicateSynsetAlgorithm;settings:SynsetSettings};
 type Setup={settings:SynsetSettings;capability:SynsetCapability;options:Option[];personalError?:string};
-type Props={tree:FctQueryTree;predicate:string;ready:boolean;cancelled:boolean;revision:number;accountScope:string;onTrace:(slot:"synset-capability"|"synset-search",entries:QueryTrace)=>void};
+const foregroundScope={tab:"analyze",ribbon:PREDICATE_CLUSTERS_ANALYSIS_URI} as const;
+type Props={foregroundCoordinator:MaestroQueryViewCoordinator;foregroundGeneration:number;tree:FctQueryTree;predicate:string;ready:boolean;cancelled:boolean;revision:number;accountScope:string;onTrace:(slot:"synset-capability"|"synset-search",entries:QueryTrace)=>void};
 const headers=(component:string)=>({"Content-Type":"application/json",...proxyDebugHeaders("property-synset",component)});
 async function setup(tree:FctQueryTree,endpoint:string,accountScope:string,signal:AbortSignal,record:(entries:QueryTrace)=>void):Promise<Setup> {
   const storage=providerStorage(SYNSET_STORAGE_URI,accountScope);
@@ -54,11 +55,10 @@ async function setup(tree:FctQueryTree,endpoint:string,accountScope:string,signa
     if(data.incomplete || data.error || !Array.isArray(data.results?.bindings)) throw new Error(`${data.error || "Incomplete SPARQL-BI probe response."}\n${raw}`);
     return data;
   },signal);
-  const adapters=predicateComparisons(tree,settings,async(queryXml,requestSignal)=>{
-    const response=await maestroQueryFetch("/proxy/api/fct",{method:"POST",cache:"no-store",headers:{...headers("PropertySynset:Pair"),"x-maestro-view-tab":"analyze","x-maestro-view-ribbon":PREDICATE_CLUSTERS_ANALYSIS_URI},signal:requestSignal,body:JSON.stringify({queryXml})});
-    const raw=await response.text();if(response.status!==200||response.headers.get("X-Maestro-Incomplete")==="true")throw analyticalFctError(response.status,raw,"Property comparison");return raw;
-  },capability.rulealign);
-  const {registry,personalError}=await loadTensorRegistry(signal,{predicates:adapters});
+  // Eligibility metadata only. Actual synset queries are issued by the selected Analysis actor.
+  const predicateEntryPoints=["predicate.relationAgreement",...(capability.rulealign?["predicate.rulealign"]:[])];
+  const {registry,personalError}=await loadTensorRegistry(signal,{predicateEntryPoints},true,foregroundScope);
+  signal.throwIfAborted();
   const options:Option[]=[];
   for(const definition of registry.definitions){
     const algorithm=definition.entryPoint==="predicate.relationAgreement"?"relation-agreement":definition.entryPoint==="predicate.rulealign"?"rulealign":null;
@@ -92,19 +92,20 @@ async function search(tree:FctQueryTree,algorithm:PredicateSynsetAlgorithm,setti
 export function PropertySynsetButton(props:Props) {
   // Provider-owned dialog closes on query, selected predicate or account replacement.
   const source=useMemo(()=>{
+    if(!props.ready || props.cancelled)return null;
     const tree=synsetTreeForRankedProperty(props.tree,props.predicate);
     if(!tree) return null;
     const carrier=synsetCarrier(tree);
     const endpoint=parseFctExecutionAddress(tree.attributes.addr??"")?.endpoint;
     return carrier&&endpoint?{tree,endpoint,iri:carrier.carrier.attributes.iri,xml:serializeFctQuery(tree)}:null;
-  },[props.tree,props.predicate]);
-  return source?<Launcher key={JSON.stringify([source.xml,props.accountScope,props.revision])} {...props} tree={source.tree} endpoint={source.endpoint} iri={source.iri}/>:<Button type="button" variant="outline" size="sm" disabled title="Select a ranked property in a supported FCT scope">Property synonyms</Button>;
+  },[props.tree,props.predicate,props.ready,props.cancelled]);
+  return source?<Launcher key={JSON.stringify([source.xml,props.accountScope,props.revision,props.foregroundGeneration])} {...props} tree={source.tree} endpoint={source.endpoint} iri={source.iri}/>:<Button type="button" variant="outline" size="sm" disabled title="Select a ranked property in a supported FCT scope">Property synonyms</Button>;
 }
 function Launcher(props:Props&{endpoint:string;iri:string}) {
   const [open,setOpen]=useState(false);
   return <><Button type="button" variant="outline" size="sm" disabled={!props.ready||props.cancelled} onClick={()=>setOpen(true)}>Property synonyms</Button>{open&&<SynsetDialog {...props} close={()=>setOpen(false)}/>}</>;
 }
-function SynsetDialog({tree,endpoint,iri,ready,cancelled,accountScope,onTrace,close}:Props&{endpoint:string;iri:string;close:()=>void}) {
+function SynsetDialog({tree,endpoint,iri,ready,cancelled,accountScope,onTrace,close,foregroundCoordinator,foregroundGeneration}:Props&{endpoint:string;iri:string;close:()=>void}) {
   const [selected,setSelected]=useState(MUI+"RelationAgreementSimilarity");
   const [page,setPage]=useState(0);
   const [capTrace,setCapTrace]=useState<QueryTrace>([]);
@@ -117,13 +118,13 @@ function SynsetDialog({tree,endpoint,iri,ready,cancelled,accountScope,onTrace,cl
   useEffect(()=>{capController.start();searchController.start();return()=>{capController.stop();searchController.stop();};},[capController,searchController]);
   useEffect(()=>{
     if(cancelled||!ready){capController.cancel();searchController.cancel();return;}
-    capController.discover(JSON.stringify([endpoint,accountScope]),async signal=>[await setup(tree,endpoint,accountScope,signal,entries=>{if(!signal.aborted){setCapTrace(entries);onTrace("synset-capability",entries);}})]);
-  },[capController,searchController,tree,endpoint,accountScope,ready,cancelled]);
+    capController.discover(JSON.stringify([endpoint,accountScope,foregroundGeneration]),intent=>foregroundCoordinator.execute(foregroundScope,async signal=>[await setup(tree,endpoint,accountScope,signal,entries=>{if(!signal.aborted){setCapTrace(entries);onTrace("synset-capability",entries);}})],intent,foregroundGeneration));
+  },[capController,searchController,tree,endpoint,accountScope,ready,cancelled,foregroundCoordinator,foregroundGeneration]);
   const config=cap.matches("ready")?cap.context.items[0]:undefined;
   const rulealign=config?.capability.rulealign===true;
   const option=config?.options.find(o=>o.definition.iri===selected)??config?.options[0];
   const allowed=ready&&!cancelled&&!!option;
-  const run=()=>{if(!allowed||!option)return;setPage(0);searchController.discover(String(++attempt.current),signal=>search(tree,option.algorithm,option.settings,signal,entries=>{if(!signal.aborted){setSearchTrace(entries);onTrace("synset-search",entries.map(entry=>({...entry,label:`${option.algorithm} (${iri}): ${entry.label}`})));}}));};
+  const run=()=>{if(!allowed||!option)return;setPage(0);searchController.discover(String(++attempt.current),intent=>foregroundCoordinator.execute(foregroundScope,signal=>search(tree,option.algorithm,option.settings,signal,entries=>{if(!signal.aborted){setSearchTrace(entries);onTrace("synset-search",entries.map(entry=>({...entry,label:`${option.algorithm} (${iri}): ${entry.label}`})));}}),intent,foregroundGeneration));};
   const rows=result.matches("ready")?result.context.items:[];
   const pending=result.matches("loading");
   return <Dialog open onOpenChange={open=>{if(!open)close();}}><DialogContent className="max-w-xl">

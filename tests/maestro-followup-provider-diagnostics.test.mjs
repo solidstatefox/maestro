@@ -30,12 +30,12 @@ test('generic calendar provider is an opt-in SHACL datatype policy', () => {
 test('Calendar eligibility comes from actual SHACL validation and remains approval gated', () => {
   const source = read('src/lib/client-facet-providers.ts');
   assert.match(source, /\?shape a mui:InputShape ; sh:property\/sh:path mui:inferredDatatype/);
-  assert.match(source, /readClientShaclShapeTriples\(shape,signal\)/);
-  assert.match(source, /validateClientShaclRows\(shape,focus,shapeRows,evidence\.map/);
+  assert.match(source, /readClientShaclShapeTriples\(shape,readSignal\)/);
+  assert.match(source, /validateClientShaclRows\(shape,.*rows,data\.map/);
   assert.match(source, /if \(!evidence\.length\) continue/);
-  assert.match(source, /readClientPolicyApprovals\(unique\(/);
+  assert.match(source, /readClientPolicyApprovals\(batch,readSignal/);
   assert.match(source, /temporal:dates\.filter\(p=>approved\.has\(p\.uri\)\)/);
-  assert.match(source, /tags:tags\.filter\(p=>approved\.has\(p\.uri\)\)/);
+  assert.match(source, /const ready = candidates\.filter\(row => approved\.has\(row\.uri\)\)/);
 });
 
 test('diagnostic catalog includes curators and OTC providers with scoped SHACL evidence', () => {

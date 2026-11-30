@@ -1,10 +1,11 @@
+import type { SparqlTransport } from "./app-lifecycle/foreground-sparql";
 
 import { attributedSparqlFetch } from "@/lib/sparql-request-attribution";
 /** Graph server metadata via the one SPARQL endpoint; no server-specific API route. */
 type Binding = { value?: string };
 type SparqlResults = { results?: { bindings?: Record<string, Binding>[] } };
-const select = async (endpoint: string, query: string, signal?: AbortSignal): Promise<SparqlResults> => {
-  const response = await attributedSparqlFetch("/proxy/api/sparql", {
+const select = async (endpoint: string, query: string, signal?: AbortSignal, transport:SparqlTransport=attributedSparqlFetch): Promise<SparqlResults> => {
+  const response = await transport("/proxy/api/sparql", {
     method: "POST", headers: {"x-maestro-debug-source":"urn:maestro:component:GraphServerMetadata","x-maestro-debug-component":"GraphServerMetadata", "Content-Type": "application/json" },
     body: JSON.stringify({ addr: `@${endpoint}`, query }), signal,
   });
@@ -12,9 +13,9 @@ const select = async (endpoint: string, query: string, signal?: AbortSignal): Pr
   return await response.json() as SparqlResults;
 };
 
-export async function graphServerSoftware(endpoint: string, signal?: AbortSignal): Promise<{product: string; version: string}> {
+export async function graphServerSoftware(endpoint: string, signal?: AbortSignal, transport:SparqlTransport=attributedSparqlFetch): Promise<{product: string; version: string}> {
   const query = `PREFIX bif: <bif:>\nSELECT (bif:sys_stat('st_dbms_name') AS ?product) (bif:sys_stat('st_dbms_ver') AS ?version) WHERE {} LIMIT 1`;
-  const row = (await select(endpoint, query, signal)).results?.bindings?.[0];
+  const row = (await select(endpoint, query, signal, transport)).results?.bindings?.[0];
   return { product: row?.product?.value ?? "Unknown", version: row?.version?.value ?? "" };
 }
 export async function graphServerDescription(endpoint: string, signal?: AbortSignal): Promise<string> {

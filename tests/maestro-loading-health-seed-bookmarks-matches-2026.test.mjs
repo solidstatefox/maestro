@@ -23,7 +23,7 @@ test('transport evidence enters isolated XState health actor with stale-probe gu
   assert.match(actor,/setup\(\{ types:/);
   assert.match(actor,/TRANSPORT_FAILED:/);
   assert.match(actor,/PROBE_REPORTED:/);
-  assert.match(actor,/lastTransportFailure\[event\.status\.id\].*event\.startedAt/);
+  assert.match(actor,/lastTransportFailure\[status\.id\].*lastHttpAt\[status\.id\].*event\.startedAt/);
   assert.match(client,/MAESTRO_GRAPH_SERVER_TRANSPORT_FAILURE/);
   assert.match(client,/UND_ERR_CONNECT_TIMEOUT/);
   assert.match(host,/graphHealthVerificationRef/);

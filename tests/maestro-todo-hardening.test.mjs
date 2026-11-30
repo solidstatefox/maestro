@@ -34,7 +34,9 @@ test('Kind discovery and Analyze discovery have XState request actors',()=>{
   const configure=read('src/canvas/left/configure-pane.tsx');
   assert.match(configure,/selectKinds\(propertyKindSnapshot, propertyKindKey\)/);
   assert.match(configure,/selectKinds\(roleKindSnapshot, roleKindKey\)/);
-  assert.match(configure,/kindState\.ready && !checkingKinds && <MaestroSelect/);
+  // The approved Configure rollback restores the original ready-only selector.
+  assert.match(configure,/\(group === "Properties" \|\| group === "Roles"\) && kindState\.ready && !checkingKinds && <MaestroSelect/);
+  assert.doesNotMatch(configure,/kindState\.ready\s*\|\|/);
   assert.match(configure,/setKindRetry\(value=>\(\{\.\.\.value,\[direction\]:value\[direction\]\+1\}\)\)/);
   assert.match(read('src/lib/app-lifecycle/analyze-discovery.ts'),/createProviderDiscoverySupervisor/);
   assert.match(read('src/lib/app-lifecycle/provider-discovery-supervisor.ts'),/makeDiscoveryMachine/);

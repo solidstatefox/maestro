@@ -58,13 +58,13 @@ test("explicit failure differs from an empty completed population",()=>{
 test("workspace uses a single panel group and current approved discovery, not a separate provider state machine",()=>{
   const workspace=read("src/canvas/workspace.tsx"),controller=read("src/canvas/utils/workspace-controller.tsx"),panes=read("src/canvas/tab/view/provider-workspace-panes.tsx"),host=read("src/components/ui/maestro-provider-host.tsx"),bridge=read("src/lib/maestro-provider-dom.ts");
   assert.equal((workspace.match(/<ResizablePanelGroup\b/g)||[]).length,1);
-  assert.match(controller,/providerFurnitureKey: freshSelectedView\?\.furniture && !operations\.snapshot\.query\.globallyCancelled && perspectivePageReady && personalStoreReady/);
-  assert.match(controller,/genericPerspectiveActive = perspectiveActive && Boolean\(selectedView && !selectedView\.furniture/);
+  assert.match(controller,/providerFurnitureKey: foregroundCapabilities.furnitureKey/);
+  assert.match(controller,/genericPerspectiveActive = foregroundCapabilities.perspective && Boolean\(selectedView && !selectedView\.furniture/);
   assert.match(workspace,/<ProviderResultsPane key=\{providerFurnitureKey\}/);assert.match(workspace,/<ProviderPresentationPane key=\{providerFurnitureKey\}/);
   assert.match(workspace,/if \(!browseLayoutActive\) return;/);
   assert.match(panes,/<BrowseResults results=\{rows\}/);assert.match(panes,/<BrowseQueryTreeCanvas workspace=\{workspace\} presentation=/);assert.match(panes,/<ResultsPageNavigation/);assert.match(panes,/<PerspectiveProviderRuntime/);
   assert.doesNotMatch(panes,/setResults\(|setResultsUiPage\(|setSelectedUri\(|setWorkspaceTab\(|createMachine\(/);
-  assert.match(host,/registerProviderFurniture\(controller\.signal,\s*furniture,\s*navigateQueryNode,\s*\{\s*queryXml,\s*hostUrn:\s*componentUrn,\s*memo:\s*workspaceMemo,\s*highlightNode:\s*highlightQueryNode,\s*bindResource:\s*bindQueryNodeResource\s*\}\s*\)/);
+  assert.match(host,/registerProviderFurniture\(signal,\s*furniture,\s*navigateQueryNode,\s*\{\s*queryXml,\s*hostUrn:\s*componentUrn,\s*memo:\s*workspaceMemo,\s*highlightNode:\s*highlightQueryNode,\s*bindResource:\s*bindQueryNodeResource\s*\}\s*\)/);
   assert.match(bridge,/requireFurniture\(signal\)\.channel\.publish\(signal, results\)/);
   assert.match(bridge,/mountScopes\.delete\(signal\)/);
 });

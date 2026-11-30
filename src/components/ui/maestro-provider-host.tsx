@@ -1,17 +1,16 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useLayoutEffect } from "react";
 import { installMaestroProviderBridge, mountMaestroProviderHtml, registerMaestroProviderMount, unregisterMaestroProviderMount, registerProviderFurniture } from "@/lib/maestro-provider-dom";
 import type { ProviderFurnitureChannel, ProviderWorkspaceMemo } from "@/lib/provider-workspace-furniture";
 import { transformProviderXslt } from "@/lib/maestro-provider-xslt";
+import type { MaestroQueryViewCoordinator } from "@/lib/app-lifecycle/query-view-ownership";
 
-/** Wafer-thin React boundary for approved XSLT UI providers.
- * The stylesheet authors the markup, scripts, queries and interactions.
- * Maestro only supplies an addressable mount, the existing XML transform,
- * installed libraries, and the existing subscriber-driven refresh lifecycle.
- */
+/** React proposes a mount; the foreground XState invocation owns its entire
+ * lifetime, including XSLT, scripts, subscriptions and local worker processing. */
 export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, queryXml, resultXml,
-  describeXml, approved, metadata, facetValues, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource }: {
+  describeXml, approved, metadata, facetValues, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource,
+  foregroundCoordinator, foregroundGeneration, foregroundReady }: {
   providerUri: string;
   componentUrn: string;
   stylesheet: string;
@@ -26,44 +25,55 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
   highlightQueryNode?: (id:string)=>void;
   bindQueryNodeResource?: (id:string,featureId:string,uri:string)=>void;
   navigateQueryNode?: (nodeId: string) => void;
+  foregroundCoordinator: MaestroQueryViewCoordinator;
+  foregroundGeneration: number;
+  foregroundReady: boolean;
 }) {
-  const activeFurnitureMount = useRef<AbortController | null>(null);
-  // Revoke furniture capability before a replacement workspace can become
-  // interactive. The actual async transform still uses the ordinary host effect.
-  useLayoutEffect(() => () => {
-    const current = activeFurnitureMount.current;
-    if (!current) return;
-    current.abort();
-    unregisterMaestroProviderMount(componentUrn, current.signal);
-    activeFurnitureMount.current = null;
-  }, [providerUri, componentUrn, stylesheet, queryXml, resultXml, describeXml, approved, metadata, facetValues, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource]);
-  useEffect(() => {
-    const controller = new AbortController();
+  useLayoutEffect(() => {
     const target = document.getElementById(componentUrn);
-    if (!target) return () => controller.abort();
-    if (!approved) { target.replaceChildren(); return () => controller.abort(); }
-    installMaestroProviderBridge();
-    registerMaestroProviderMount(componentUrn, controller.signal, {tab:"view",ribbon:`perspectives:${providerUri}`});
-    if (furniture) { target.replaceChildren(); target.removeAttribute("role"); registerProviderFurniture(controller.signal, furniture, navigateQueryNode, {queryXml, hostUrn:componentUrn, memo:workspaceMemo, highlightNode:highlightQueryNode, bindResource:bindQueryNodeResource}); activeFurnitureMount.current = controller; }
-    void transformProviderXslt(stylesheet, {
-      queryXml, describeXml, resultXml, componentUrn, metadata, facetValues,
-    }, controller.signal).then(markup => {
-      if (!controller.signal.aborted && window.MaestroProvider?.getMountSignal(componentUrn) === controller.signal) mountMaestroProviderHtml(componentUrn, markup);
-    }).catch(error => {
-      if (!controller.signal.aborted && window.MaestroProvider?.getMountSignal(componentUrn) === controller.signal) {
-        target.textContent = error instanceof Error ? error.message : "Provider rendering failed.";
+    if (!target) return;
+    if (!approved || !foregroundReady || !foregroundCoordinator) return;
+    // This controller is only the caller's withdrawal signal. It does not
+    // authorize work or become the bridge mount signal.
+    const intent = new AbortController();
+    const scope = {tab:"view",ribbon:`perspectives:${providerUri}`} as const;
+    void foregroundCoordinator.execute(scope, async signal => {
+      signal.throwIfAborted();
+      installMaestroProviderBridge();
+      const current = () => !signal.aborted && window.MaestroProvider?.getMountSignal(componentUrn) === signal;
+      // Keep the invoked operation alive after the transform. The provider's
+      // scripts and subscriptions can continue to use the exact actor lease.
+      let finish!: () => void;
+      const lifetime = new Promise<void>(resolve => { finish = resolve; });
+      const cleanup = () => {
+        try {
+          const wasCurrent = window.MaestroProvider?.getMountSignal(componentUrn) === signal;
+          unregisterMaestroProviderMount(componentUrn, signal);
+          if (wasCurrent) window.MaestroProvider?.clearFacetDecorations(providerUri);
+        } finally { finish(); }
+      };
+      signal.addEventListener("abort", cleanup, {once:true});
+      try {
+        registerMaestroProviderMount(componentUrn, signal, scope);
+        if (furniture) { target.replaceChildren(); target.removeAttribute("role"); registerProviderFurniture(signal, furniture, navigateQueryNode, {queryXml, hostUrn:componentUrn, memo:workspaceMemo, highlightNode:highlightQueryNode, bindResource:bindQueryNodeResource}); }
+        const markup = await transformProviderXslt(stylesheet, {queryXml, describeXml, resultXml, componentUrn, metadata, facetValues}, signal);
+        if (current()) mountMaestroProviderHtml(componentUrn, markup);
+      } catch (error) {
+        if (current()) {
+          target.textContent = error instanceof Error ? error.message : "Provider rendering failed.";
+          target.setAttribute("role", "alert");
+          furniture?.fail(signal, target.textContent ?? "Provider rendering failed.");
+        }
+      }
+      await lifetime;
+    }, intent.signal, foregroundGeneration).catch(error => {
+      // A withdrawn or stale intent is expected and never starts a retry.
+      if (!intent.signal.aborted && !(error instanceof DOMException && error.name === "AbortError")) {
+        target.textContent = error instanceof Error ? error.message : "Provider execution failed.";
         target.setAttribute("role", "alert");
-        furniture?.fail(controller.signal, target.textContent ?? "Provider rendering failed.");
       }
     });
-    return () => {
-      const current = window.MaestroProvider?.getMountSignal(componentUrn);
-      controller.abort();
-      unregisterMaestroProviderMount(componentUrn, controller.signal);
-      if (activeFurnitureMount.current === controller) activeFurnitureMount.current = null;
-      if (!current || current === controller.signal) window.MaestroProvider?.clearFacetDecorations(providerUri);
-    };
-  }, [providerUri, componentUrn, stylesheet, queryXml, resultXml, describeXml, approved, metadata, facetValues, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource]);
-
+    return () => intent.abort();
+  }, [providerUri, componentUrn, stylesheet, queryXml, resultXml, describeXml, approved, metadata, facetValues, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource, foregroundCoordinator, foregroundGeneration, foregroundReady]);
   return <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col" id={componentUrn} data-maestro-provider={providerUri} data-approved={approved ? "true" : "false"} />;
 }

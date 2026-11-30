@@ -2,7 +2,7 @@
 import type {SankeyTerm} from "../sankey-coverage";
 import type {KindMembership,MaestroKindSnapshot,MaestroKind} from "../maestro-kinds";
 import {isCoercibleNumericLexical} from "../virtuoso-numeric-coercion";
-import {MUI} from "./registry";
+import {MUI} from "./catalog";
 export type OperandInterpretation=Readonly<{kind:MaestroKind;membership:KindMembership;value:number|string}>;
 export type ResolvedOperand=Readonly<{value:unknown;interpretation?:OperandInterpretation}>;
 const interpreted=(value:number|string,kind:MaestroKind,membership:KindMembership):ResolvedOperand=>Object.freeze({value,interpretation:Object.freeze({kind,membership,value})});

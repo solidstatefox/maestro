@@ -38,7 +38,7 @@ import { withGraphServerSlot } from "@/lib/server-query-scheduler";
 import { virtuosoRankFailure, virtuosoAggregateFailure } from "@/lib/virtuoso-query-fallbacks";
 import { isVirtuosoAnytime, virtuosoAnytimeMessage, anytimeResponseHeaders } from "@/lib/virtuoso-anytime";
 import { fetchVirtuosoRead } from "@/lib/virtuoso-read-transport";
-import { predicateAnalyticsUpstreamFailure, predicateAnalyticsEndpointWithTimeout, PredicateAnalyticsUpstreamError, type PredicateUpstreamPhase } from "@/lib/predicate-analytics-upstream";
+import { predicateUpstreamResponseXml, predicateAnalyticsUpstreamFailure, predicateAnalyticsEndpointWithTimeout, PredicateAnalyticsUpstreamError, type PredicateUpstreamPhase } from "@/lib/predicate-analytics-upstream";
 
 
 function parseResults(text: string): SparqlJsonResults | null {
@@ -436,6 +436,7 @@ function fctResponseXml(args: {
   datatypeEvidence?: Array<{ datatype: string; originalDatatype?: string; count: number }>;
   badgeColumns?: Array<{ colName: string; property: string; direction: "forward" | "reverse" }>;
   sqlState?: string; sqlMessage?: string; execMilliseconds?: string; execDbActivity?: string;
+  upstreamXml?: string;
 }): string {
   const { query, view, limit, offset, elapsedMs, complete, sqlState, sqlMessage, execMilliseconds, execDbActivity } = args;
   if (args.error) return `<fct:facets xmlns:fct="${FCT_NS}"><fct:sparql>${xmlText(query)}</fct:sparql><fct:time>${elapsedMs}</fct:time><fct:complete>no</fct:complete><fct:error>${xmlText(args.error)}</fct:error></fct:facets>`;
@@ -467,7 +468,7 @@ function fctResponseXml(args: {
   });
   const datatypeXml = args.datatypeEvidence?.length ? `<fct:datatypeEvidence>${args.datatypeEvidence.map(item =>
     `<fct:datatype iri="${xmlText(item.datatype)}" originalDatatype="${xmlText(item.originalDatatype ?? "")}" count="${item.count}"/>`).join("")}</fct:datatypeEvidence>` : "";
-  return `<fct:facets xmlns:fct="${FCT_NS}"${args.executionAddr ? ` execution-addr="${xmlText(args.executionAddr)}"` : ""}>${metadata}${datatypeXml}<fct:result type="${xmlText(resultType)}">${rows}</fct:result></fct:facets>`;
+  return `<fct:facets xmlns:fct="${FCT_NS}"${args.executionAddr ? ` execution-addr="${xmlText(args.executionAddr)}"` : ""}>${metadata}${args.upstreamXml ?? ""}${datatypeXml}<fct:result type="${xmlText(resultType)}">${rows}</fct:result></fct:facets>`;
 }
 
 /** Safe absolute RDF IRIs may use schemes beyond HTTP (e.g. urn:, gttp:).
@@ -1374,7 +1375,7 @@ async function handlePost(request: Request) {
         limit: compiled.limit, offset: compiled.offset,
         ...fctUpstreamMetadata(response, text),
       });
-      const xml = `<fct:facets xmlns:fct="${FCT_NS}">${metadata}<fct:result type="${FCT_VIEW_TYPES.DESCRIBE}">${describeRows}</fct:result></fct:facets>`;
+      const xml = `<fct:facets xmlns:fct="${FCT_NS}">${metadata}${partial ? predicateUpstreamResponseXml({phase:"describe",response,body:text,endpoint:executionEndpoint}) : ""}<fct:result type="${FCT_VIEW_TYPES.DESCRIBE}">${describeRows}</fct:result></fct:facets>`;
       if (!hasStatusConstraints && !isValidate && response.status === 200 && !partial && !countFreeFallback && !unorderedFallback) setQueryCache(responseCacheKey, { body: xml, contentType: "application/xml; charset=utf-8", status: 200 });
       return new Response(xml, { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "no-store", "X-Maestro-Cache": "MISS", ...incompleteHeaders } });
     }
@@ -1494,6 +1495,7 @@ async function handlePost(request: Request) {
     const xml = fctResponseXml({
       datatypeEvidence,
       query: activeQuery, view: compiled.view, limit: compiled.limit, offset: compiled.offset,
+      upstreamXml: partial ? predicateUpstreamResponseXml({phase:"fct",response,body:text,endpoint:executionEndpoint}) : undefined,
       executionAddr: updateFctExecutionAddress(address, {
         endpoint: executionEndpoint,
         ...(hasStatusConstraints ? { graph: getPersonalStatusGraph(request) } : {}),

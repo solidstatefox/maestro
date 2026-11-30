@@ -1,4 +1,5 @@
 import { assign, createActor, setup } from "xstate";
+import { observeQueryQueueAdmission } from "../query-queue-observation";
 
 /** Independent FCT facet request lanes. The existing FCT proxy still executes
  * requests; XState owns their abort handles and scope-key settlement. A new
@@ -7,14 +8,20 @@ import { assign, createActor, setup } from "xstate";
 export type FacetLane = "properties" | "roles" | "categories" | "graphs";
 export type FacetLanePhase = "idle" | "loading" | "ready" | "failed";
 type Scope = { key: string; controller: AbortController | null; error: string };
-type Context = Record<FacetLane, Scope>;
+export type PersonalFacetRequestPhase = "preloading" | "queued" | "running" | "ready" | "failed" | "cancelled";
+export type PersonalFacetRequest = { scope: string; token: number; phase: PersonalFacetRequestPhase; controller: AbortController };
+type Context = Record<FacetLane, Scope> & { personal: ReadonlyMap<string, PersonalFacetRequest> };
 type Event =
   | { type: "FACET_STARTED"; lane: FacetLane; key: string; controller: AbortController }
   | { type: "FACET_SETTLED"; lane: FacetLane; key: string; error?: string }
   | { type: "FACET_CANCELLED"; lane: FacetLane; key: string }
-  | { type: "FACETS_RESET" };
+  | { type: "FACETS_RESET" }
+  | { type: "PERSONAL_STARTED"; identity: string; request: PersonalFacetRequest }
+  | { type: "PERSONAL_PHASE"; identity: string; token: number; phase: PersonalFacetRequestPhase }
+  | { type: "PERSONAL_REMOVED"; identity: string; token: number }
+  | { type: "PERSONAL_RESET" };
 const blank = (): Scope => ({ key: "", controller: null, error: "" });
-const initial = (): Context => ({ properties: blank(), roles: blank(), categories: blank(), graphs: blank() });
+const initial = (): Context => ({ properties: blank(), roles: blank(), categories: blank(), graphs: blank(), personal: new Map() });
 const abortScope = (scope: Scope) => scope.controller?.abort();
 
 /** Keep all action and guard implementations inside setup() so XState 5
@@ -43,14 +50,14 @@ const facetMachineSetup = setup({
     startRoles: ({ event }) => event.type === "FACET_STARTED" && event.lane === "roles",
     startCategories: ({ event }) => event.type === "FACET_STARTED" && event.lane === "categories",
     startGraphs: ({ event }) => event.type === "FACET_STARTED" && event.lane === "graphs",
-    settlePropertiesError: ({ context, event }) => event.type === "FACET_SETTLED" && matches("properties", context, event) && Boolean(event.error),
-    settleRolesError: ({ context, event }) => event.type === "FACET_SETTLED" && matches("roles", context, event) && Boolean(event.error),
-    settleCategoriesError: ({ context, event }) => event.type === "FACET_SETTLED" && matches("categories", context, event) && Boolean(event.error),
-    settleGraphsError: ({ context, event }) => event.type === "FACET_SETTLED" && matches("graphs", context, event) && Boolean(event.error),
-    settleProperties: ({ context, event }) => event.type === "FACET_SETTLED" && matches("properties", context, event),
-    settleRoles: ({ context, event }) => event.type === "FACET_SETTLED" && matches("roles", context, event),
-    settleCategories: ({ context, event }) => event.type === "FACET_SETTLED" && matches("categories", context, event),
-    settleGraphs: ({ context, event }) => event.type === "FACET_SETTLED" && matches("graphs", context, event),
+    settlePropertiesError: ({ context, event }) => event.type === "FACET_SETTLED" && matches("properties", context, event) && context["properties"].controller !== null && Boolean(event.error),
+    settleRolesError: ({ context, event }) => event.type === "FACET_SETTLED" && matches("roles", context, event) && context["roles"].controller !== null && Boolean(event.error),
+    settleCategoriesError: ({ context, event }) => event.type === "FACET_SETTLED" && matches("categories", context, event) && context["categories"].controller !== null && Boolean(event.error),
+    settleGraphsError: ({ context, event }) => event.type === "FACET_SETTLED" && matches("graphs", context, event) && context["graphs"].controller !== null && Boolean(event.error),
+    settleProperties: ({ context, event }) => event.type === "FACET_SETTLED" && matches("properties", context, event) && context["properties"].controller !== null,
+    settleRoles: ({ context, event }) => event.type === "FACET_SETTLED" && matches("roles", context, event) && context["roles"].controller !== null,
+    settleCategories: ({ context, event }) => event.type === "FACET_SETTLED" && matches("categories", context, event) && context["categories"].controller !== null,
+    settleGraphs: ({ context, event }) => event.type === "FACET_SETTLED" && matches("graphs", context, event) && context["graphs"].controller !== null,
     cancelProperties: ({ context, event }) => event.type === "FACET_CANCELLED" && matches("properties", context, event),
     cancelRoles: ({ context, event }) => event.type === "FACET_CANCELLED" && matches("roles", context, event),
     cancelCategories: ({ context, event }) => event.type === "FACET_CANCELLED" && matches("categories", context, event),
@@ -92,6 +99,24 @@ const laneConfig = (name: FacetLane) => ({
 });
 export const maestroFacetRequestMachine = facetMachineSetup.createMachine({
   id: "maestro-parallel-facet-requests", type: "parallel", context: initial,
+  on: {
+    PERSONAL_STARTED: { actions: assign(({context,event})=>{
+      const personal=new Map(context.personal); personal.get(event.identity)?.controller.abort();
+      personal.set(event.identity,event.request); return {personal};
+    }) },
+    PERSONAL_PHASE: { actions: assign(({context,event})=>{
+      const previous=context.personal.get(event.identity);
+      if(!previous || previous.token!==event.token || ["ready","failed","cancelled"].includes(previous.phase) || (previous.phase==="running" && event.phase==="queued")) return {};
+      const personal=new Map(context.personal); personal.set(event.identity,{...previous,phase:event.phase}); return {personal};
+    }) },
+    PERSONAL_REMOVED: { actions: assign(({context,event})=>{
+      const previous=context.personal.get(event.identity); if(!previous || previous.token!==event.token) return {};
+      previous.controller.abort(); const personal=new Map(context.personal); personal.delete(event.identity); return {personal};
+    }) },
+    PERSONAL_RESET: { actions: assign(({context})=>{
+      for(const request of context.personal.values()) request.controller.abort(); return {personal:new Map<string,PersonalFacetRequest>()};
+    }) },
+  },
   states: {
     properties: laneConfig("properties"),
     roles: laneConfig("roles"),
@@ -102,9 +127,16 @@ export const maestroFacetRequestMachine = facetMachineSetup.createMachine({
 export function createMaestroFacetRequestController() {
   let actor: ReturnType<typeof createActor<typeof maestroFacetRequestMachine>> | null = null;
   const newActor = () => createActor(maestroFacetRequestMachine);
+  let snapshot = newActor().getSnapshot();
+  let subscription: {unsubscribe():void} | null = null;
+  const listeners = new Set<() => void>();
+  const publish = () => { for (const listener of listeners) listener(); };
+  let token = 0;
   return {
-    startActor() { if (!actor) { actor = newActor(); actor.start(); } },
-    stopActor() { actor?.send({ type: "FACETS_RESET" }); actor?.stop(); actor = null; },
+    getSnapshot: () => snapshot,
+    subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    startActor() { if (!actor) { actor = newActor(); subscription = actor.subscribe(next => { snapshot = next; publish(); }); actor.start(); } },
+    stopActor() { actor?.send({ type: "PERSONAL_RESET" }); actor?.send({ type: "FACETS_RESET" }); subscription?.unsubscribe(); subscription = null; actor?.stop(); actor = null; snapshot = newActor().getSnapshot(); publish(); },
     start(lane: FacetLane, key: string): AbortController {
       const controller = new AbortController();
       actor?.send({ type: "FACET_STARTED", lane, key, controller });
@@ -112,7 +144,16 @@ export function createMaestroFacetRequestController() {
     },
     settle(lane: FacetLane, key: string, error?: string) { actor?.send({ type: "FACET_SETTLED", lane, key, error }); },
     cancel(lane: FacetLane, key: string) { actor?.send({ type: "FACET_CANCELLED", lane, key }); },
-    reset() { actor?.send({ type: "FACETS_RESET" }); },
+    startPersonal(identity: string, scope: string) {
+      const controller=new AbortController(), run=++token;
+      const phase=(phase:PersonalFacetRequestPhase)=>actor?.send({type:"PERSONAL_PHASE",identity,token:run,phase});
+      if (!actor) controller.abort();
+      else actor.send({type:"PERSONAL_STARTED",identity,request:{scope,token:run,phase:"preloading",controller}});
+      const stopObserve=observeQueryQueueAdmission(controller.signal,()=>phase("queued"),()=>phase("running"));
+      return {controller, settle(result:"ready"|"failed"|"cancelled"){stopObserve();phase(result);},
+        cancel(){stopObserve();controller.abort();actor?.send({type:"PERSONAL_REMOVED",identity,token:run});}};
+    },
+    reset() { actor?.send({ type: "PERSONAL_RESET" }); actor?.send({ type: "FACETS_RESET" }); },
     snapshot: () => actor?.getSnapshot(),
   };
 }

@@ -10,7 +10,9 @@ import { createOverviewConnectionsController } from "@/lib/app-lifecycle/overvie
 import { OVERVIEW_CONNECTION_MAX_HOPS, shortResourceLabel, type ConnectionPath } from "@/lib/overview-connection-path";
 import type { OverviewPopulation } from "@/lib/overview-population";
 
-type Props={population:OverviewPopulation[];endpoint:string;graph?:string;scopeKey:string;disabled?:boolean;predicates?:Array<{uri:string;label:string}>;onBrowseInputs?:(source:string,target:string)=>void;onBrowsePath?:(path:ConnectionPath)=>void};
+import type { SparqlTransport } from "@/lib/app-lifecycle/foreground-sparql";
+import type { ForegroundTask } from "@/lib/app-lifecycle/foreground-task";
+type Props={execute:ForegroundTask;transport:SparqlTransport;population:OverviewPopulation[];endpoint:string;graph?:string;scopeKey:string;disabled?:boolean;predicates?:Array<{uri:string;label:string}>;onBrowseInputs?:(source:string,target:string)=>void;onBrowsePath?:(path:ConnectionPath)=>void};
 function nodeTopic(uri:string,population:OverviewPopulation[]){
   return population.find(resource=>resource.uri===uri)?.label || shortResourceLabel(uri);
 }
@@ -28,8 +30,8 @@ function treeForPaths(paths:ConnectionPath[],population:OverviewPopulation[],sou
   })}};
 }
 
-export function OverviewConnectionFinder({population,endpoint,graph,scopeKey,disabled,predicates=[],onBrowseInputs,onBrowsePath}:Props){
-  const [controller]=useState(createOverviewConnectionsController);
+export function OverviewConnectionFinder({execute,transport,population,endpoint,graph,scopeKey,disabled,predicates=[],onBrowseInputs,onBrowsePath}:Props){
+  const [controller]=useState(()=>createOverviewConnectionsController(execute,transport));
   const snapshot=useSyncExternalStore(controller.subscribe,controller.getSnapshot,controller.getSnapshot);
   const listId=useId();
   const [source,setSource]=useState("");

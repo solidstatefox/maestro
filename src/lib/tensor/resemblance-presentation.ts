@@ -3,12 +3,14 @@ import type { AxisTrace, FeatureTrace, PairTrace, PolygonTrace, RankedTensor, Te
 import type { PrototypeAxis, TensorAuthoringPlan } from "./compiler";
 import { providerBlankNodeKey, type ProviderResultBadge, type ProviderResultRow, type ProviderResultsPage } from "../provider-workspace-furniture";
 import type { TensorEvidence } from "./evidence";
+import type { FctQueryNode } from "../fct-query";
 import type { SankeyTerm } from "../sankey-coverage";
+import { sankeyTermKey } from "../sankey-query-tree";
 import type { SankeyQueryBranch } from "../sankey-query-tree";
 export const RESEMBLANCE_COLORS=["#2563eb","#0d9488","#7c3aed","#d97706","#e11d48","#0891b2","#4f46e5","#9333ea"];
-export type SpiderValue = {label:string; closeness:number|null; state:string; winner:boolean};
+export type SpiderValue = {candidateKey?:string;label:string; closeness:number|null; state:string; winner:boolean};
 export type SpiderInterpolation = "off"|"concave"|"convex";
-export type SpiderVertex = {angle:number; radius:number; displayRadius?:number; values?:SpiderValue[]; branchId:string; featureId:string; term?:Readonly<SankeyTerm>; child?:PolygonTrace; label:string; winner?:boolean};
+export type SpiderVertex = {angle:number; radius:number; displayRadius?:number; values?:SpiderValue[]; branchId:string; featureId:string; term?:Readonly<SankeyTerm>; child?:PolygonTrace; childRef?:string; label:string; winner?:boolean};
 export type SpiderSeries = {key:string;label:string;color:string;prototype?:boolean;vertices:SpiderVertex[]};
 export type SpiderAnchor = {angle:number;label:string;branchId:string;unscored?:boolean};
 export type SpiderGeometry = {anchors:SpiderAnchor[];series:SpiderSeries[]};
@@ -26,29 +28,33 @@ export function currentRankedPage(result:TensorExecutionResult,page:ProviderResu
 export function makeSpiderGeometry(axes:readonly PrototypeAxis[],traces:readonly SpiderTraceSeries[],label:(iri:string)=>string,branches?:readonly SankeyQueryBranch[]):SpiderGeometry {
   // A relationship without prototype features still belongs to the current
   // Query Tree polygon. Show its structural anchor, never invent a score.
+  const axisById=new Map(axes.map(axis=>[axis.branch.id,axis]));
   const entries=(branches??axes.map(axis=>axis.branch)).flatMap<{branch:SankeyQueryBranch;axis?:PrototypeAxis;feature?:PrototypeAxis["features"][number]}>(branch=>{
-    const axis=axes.find(a=>a.branch.id===branch.id);
+    const axis=axisById.get(branch.id);
     return axis?.features.length ? axis.features.map(feature=>({branch,axis,feature})) : [{branch,axis:undefined,feature:undefined}];
   });
   const arc=360/Math.max(1,entries.length);
   const anchors:SpiderAnchor[]=entries.map(({branch,axis,feature},i)=>({angle:i*arc,label:`${label(branch.iri)}${axis&&feature&&axis.features.length>1?` · ${feature.term.type==="bnode"?feature.id:feature.term.value}`:""}`,branchId:branch.id,...(!feature?{unscored:true}:{})}));
   const prototype:SpiderSeries={key:"prototype",label:"Prototype",color:"currentColor",prototype:true,vertices:entries.flatMap(({branch,feature},i)=>feature?[{angle:i*arc,radius:1,branchId:branch.id,featureId:feature.id,term:feature.term,label:anchors[i].label}]:[])};
-  const series=traces.map(({key,label:seriesLabel,color,trace}):SpiderSeries=>({key,label:seriesLabel,color,vertices:entries.flatMap(({branch,feature},i)=>{
+  const series=traces.map(({key,label:seriesLabel,color,trace}):SpiderSeries=>{
+    const traceByBranch=new Map(trace?.axes.map(a=>[a.branchId,new Map(a.features.map(f=>[f.featureId,f]))]));
+    return {key,label:seriesLabel,color,vertices:entries.flatMap<SpiderVertex>(({branch,feature},i)=>{
     if(!feature)return [];
-    const f=trace?.axes.find(a=>a.branchId===branch.id)?.features.find(x=>x.featureId===feature.id);
+    const f=traceByBranch.get(branch.id)?.get(feature.id);
     if(!f||f.state!=="scored"||f.closeness===null)return [];
     const base={branchId:branch.id,featureId:feature.id};
     const scored=f.pairs.filter(p=>p.state==="scored"&&p.closeness!==null);
     const winner=scored.find(p=>p.candidateKey===f.winner);
     // The actual winning vertex anchors the arc. Competing actual objects
     // interpolate toward the adjacent anchor; no invented RDF identities.
-    const values:SpiderValue[]=f.pairs.map(pair=>({label:termLabel(pair.candidate,label),closeness:pair.closeness,state:pair.state,winner:f.winners?.includes(pair.candidateKey)??pair.candidateKey===f.winner}));
-    if(!winner)return [{...base,angle:i*arc,radius:f.closeness,label:"Missing evidence",values}];
+    const winners=new Set(f.winners??(f.winner?[f.winner]:[]));
+    const values:SpiderValue[]=f.pairs.map(pair=>({candidateKey:pair.candidateKey,label:termLabel(pair.candidate,label),closeness:pair.closeness,state:pair.state,winner:winners.has(pair.candidateKey)}));
+    if(!winner)return [{...base,angle:i*arc,radius:f.groupCloseness??f.closeness,label:f.unionId?"Alternative":"Missing evidence",winner:f.unionId?false:undefined,values}];
     // A single axis is a one-dimensional plot: one measured dot per row.
     // Actual competing objects remain available in the Results evidence badges.
     const ordered=entries.length===1?[winner]:[winner,...scored.filter(p=>p!==winner)];
     return ordered.map((pair,j)=>({...base,angle:i*arc+(j*arc/ordered.length),radius:pair.closeness!,term:pair.candidate,child:pair.child,label:pair.candidate.type==="uri"?label(pair.candidate.value):pair.candidate.type==="bnode"?`_:${pair.candidate.value}`:pair.candidate.value,winner:j===0,values}));
-  })}));
+  })};});
   return {anchors,series:[prototype,...series]};
 }
 
@@ -63,13 +69,13 @@ export function projectSpiderInterpolation(geometry:SpiderGeometry,mode:SpiderIn
   return {...geometry,series:geometry.series.map(series=>{
     if(series.prototype)return series;
     const base=series.vertices.filter(v=>v.winner!==false);
+    const bySlot=new Map(base.map(v=>[Math.round(v.angle/arc),v]));
     if(mode==="off")return {...series,vertices:base};
     return {...series,vertices:series.vertices.map(v=>{
       if(v.winner!==false)return v;
       const slot=Math.floor(v.angle/arc), angle=slot*arc;
-      const a=base.find(b=>Math.abs(b.angle-angle)<1e-8);
-      const nextAngle=((slot+1)%geometry.anchors.length)*arc;
-      const b=base.find(b=>Math.abs(b.angle-nextAngle)<1e-8);
+      const a=bySlot.get(slot);
+      const b=bySlot.get((slot+1)%geometry.anchors.length);
       if(!a||!b)return v;
       const delta=(v.angle-angle)*Math.PI/180, width=arc*Math.PI/180;
       const denominator=b.radius*Math.sin(width-delta)+a.radius*Math.sin(delta);
@@ -83,19 +89,22 @@ export function projectSpiderInterpolation(geometry:SpiderGeometry,mode:SpiderIn
 /** Exact evidence badges use the registry's normalized closeness, not a
  * page-relative scale. A recursive raw value is a child score, NOT a distance. */
 const termLabel=(term:Readonly<SankeyTerm>,label:(iri:string)=>string)=>term.type==="uri"?label(term.value):term.type==="bnode"?`_:${term.value}`:term.value;
-function pairBadge(axis:AxisTrace,feature:FeatureTrace,pair:PairTrace,label:(iri:string)=>string):ProviderResultBadge {
+function pairBadge(axis:AxisTrace,feature:FeatureTrace,pair:PairTrace,label:(iri:string)=>string,winners?:ReadonlySet<string>):ProviderResultBadge {
   const inferred=([ ["Prototype",pair.operands?.prototype],["Candidate",pair.operands?.candidate] ] as const).flatMap(([name,op])=>op?.membership==="extrinsic"?[`${name}: extrinsic ${op.kind} → ${op.value}`]:[]);
   const note=[...(pair.state==="scored"?[]:[pair.state]),...inferred].join(" · ");
   const metric=pair.child?"Child score":axis.metric?label(axis.metric.iri):"Raw metric";
   return {label:`${label(axis.predicate)}${axis.direction==="reverse"?" of":""}`,value:termLabel(pair.candidate,label),
     ...(pair.closeness===null?{}:{distance:1-pair.closeness}),...(pair.raw===null?{}:{raw:pair.raw,rawLabel:metric}),
-    ...(note?{note}:{}),winner:feature.winners?.includes(pair.candidateKey)??feature.winner===pair.candidateKey};
+    ...(note?{note}:{}),winner:winners?winners.has(pair.candidateKey):feature.winners?.includes(pair.candidateKey)??feature.winner===pair.candidateKey};
 }
 export function traceBadges(trace:PolygonTrace,label:(iri:string)=>string):ProviderResultBadge[] {
-  return trace.axes.flatMap(axis=>axis.features.flatMap(feature=>feature.pairs.length?feature.pairs.map(pair=>pairBadge(axis,feature,pair,label)):
-    [{label:label(axis.predicate),value:feature.missing?"Missing evidence":"No comparison",...(feature.closeness===null?{}:{distance:1-feature.closeness}),note:feature.state==="scored"?"Missing policy":feature.state}]));
+  return trace.axes.flatMap(axis=>axis.features.flatMap(feature=>{
+    const winners=new Set(feature.winners??(feature.winner?[feature.winner]:[]));
+    return feature.pairs.length?feature.pairs.map(pair=>pairBadge(axis,feature,pair,label,winners)):
+      [{label:label(axis.predicate),value:feature.missing?"Missing evidence":"No comparison",...(feature.closeness===null?{}:{distance:1-feature.closeness}),note:feature.state==="scored"?"Missing policy":feature.state}];
+  }));
 }
-export type FocusedTensorEntry={key:string;term:Readonly<SankeyTerm>;score?:number;trace?:PolygonTrace;incoming?:{axis:AxisTrace;feature:FeatureTrace;pair:PairTrace}};
+export type FocusedTensorEntry={key:string;term:Readonly<SankeyTerm>;score?:number;trace?:PolygonTrace;structuralBadges?:readonly ProviderResultBadge[];incoming?:{axis:AxisTrace;feature:FeatureTrace;pair:PairTrace}};
 export type FocusedTensorPopulation={focusId:string;focusLabel:string;axes:readonly PrototypeAxis[];branches:readonly SankeyQueryBranch[];entries:readonly FocusedTensorEntry[];firstFeature:boolean;rejected:number;note?:string};
 export function tensorFocusPath(authoring:TensorAuthoringPlan):SankeyQueryBranch[] {
   const find=(branches:readonly SankeyQueryBranch[],id:string):SankeyQueryBranch[]|undefined=>{
@@ -114,9 +123,22 @@ const resourceKey=(term:Readonly<SankeyTerm>)=>term.type==="uri"?term.value:term
 const order=(a:string,b:string)=>a<b?-1:a>b?1:0;
 // Witness row indexes differ for the same resource under different parents.
 // All other trace evidence must agree before treating those contexts as one.
-const comparableTrace=(trace:PolygonTrace|undefined)=>JSON.stringify(trace,(key,value)=>key==="witnessRows"?undefined:value);
+// Intern exact canonical structural subtrees once per deduplication. This is
+// collision-free (not a hash) and ignores precisely the former witnessRows key.
+function traceIdentity() {
+  const objects=new WeakMap<object,number>(),intern=new Map<string,number>();
+  const id=(value:unknown):number=>{
+    if(value&&typeof value==="object"){
+      const old=objects.get(value);if(old!==undefined)return old;
+      const key=Array.isArray(value)?JSON.stringify(["array",value.map(v=>id(v===undefined?null:v))]):JSON.stringify(["object",Object.entries(value).filter(([k,v])=>k!=="witnessRows"&&v!==undefined).map(([k,v])=>[k,id(v)])]);
+      let n=intern.get(key);if(n===undefined){n=intern.size+1;intern.set(key,n);}objects.set(value,n);return n;
+    }
+    const key=JSON.stringify(["primitive",value===undefined?"undefined":JSON.stringify(value)]);
+    let n=intern.get(key);if(n===undefined){n=intern.size+1;intern.set(key,n);}return n;
+  };return id;
+}
 function deduplicate(entries:readonly FocusedTensorEntry[]):FocusedTensorEntry[] {
-  const found=new Map<string,FocusedTensorEntry>();
+  const found=new Map<string,FocusedTensorEntry>(),comparableTrace=traceIdentity();
   for(const entry of entries){
     const old=found.get(entry.key);
     if(old&&(old.score!==entry.score||comparableTrace(old.trace)!==comparableTrace(entry.trace)))throw new Error("The same focused resource has conflicting correlated comparisons. Refine the parent population before ranking this pivot.");
@@ -179,13 +201,30 @@ export function focusTensorPopulation(authoring:TensorAuthoringPlan,result:Tenso
   }
   return {focusId:branch.id,focusLabel:label(branch.iri),axes,branches:branch.children,entries,firstFeature,rejected,note};
 }
-export function focusedResultRows(population:FocusedTensorPopulation,label:(iri:string)=>string):ProviderResultRow[] {
+export function focusedResultRows(population:FocusedTensorPopulation,label:(iri:string)=>string,includeBadges=true):ProviderResultRow[] {
   return population.entries.map((entry,i)=>({uri:entry.key,title:termLabel(entry.term,label),score:entry.score,color:RESEMBLANCE_COLORS[i%RESEMBLANCE_COLORS.length],
     ...(entry.term.type==="bnode"?{blankNode:{scope:entry.term.scope!,label:entry.term.value}}:{}),
-    badges:entry.trace?traceBadges(entry.trace,label):entry.incoming?[{...pairBadge(entry.incoming.axis,entry.incoming.feature,entry.incoming.pair,label),winner:undefined}]:[]}));
+    ...(includeBadges?{badges:focusedEntryBadges(entry,label)}:{})}));
 }
-export function focusedPageGeometry(population:FocusedTensorPopulation,page:ProviderResultsPage,label:(iri:string)=>string):SpiderGeometry {
-  const byKey=new Map(population.entries.map(e=>[e.key,e]));
+/** Structural badges are witnessed edges of this exact focus, never the
+ * incoming axis. All scored distances come from the comparison trace. */
+export function withFocusedStructuralBadges(population:FocusedTensorPopulation,evidence:TensorEvidence,label:(iri:string)=>string,rootId:string,_hardNodes:readonly FctQueryNode[]=[]):FocusedTensorPopulation {
+  const scored=new Set(population.axes.map(a=>a.branch.id));
+  const branches=population.branches.filter(b=>!scored.has(b.id));
+  if(!branches.length)return population;
+  const values=new Map<string,Map<string,ProviderResultBadge>>();
+  for(const row of evidence.rows){const parent=population.focusId===rootId?row.root:row.bindings[population.focusId];if(!parent||!resource(parent))continue;
+    const key=resourceKey(parent);for(const branch of branches){const value=row.bindings[branch.id];if(!value)continue;
+      const badges=values.get(key)??new Map<string,ProviderResultBadge>();values.set(key,badges);
+      badges.set(JSON.stringify([branch.id,sankeyTermKey(value)]),{label:`${label(branch.iri)}${branch.direction==="reverse"?" of":""}`,value:termLabel(value,label)});
+    }
+  }
+  return {...population,entries:population.entries.map(entry=>({...entry,structuralBadges:[...(values.get(entry.key)?.values()??[])]}))};
+}
+export function focusedEntryBadges(entry:FocusedTensorEntry,label:(iri:string)=>string):ProviderResultBadge[] {
+  return [...(entry.trace?traceBadges(entry.trace,label):[]),...(entry.structuralBadges??[])];
+}
+export function focusedPageGeometry(population:FocusedTensorPopulation,page:Pick<ProviderResultsPage,"rows">,label:(iri:string)=>string,byKey=new Map(population.entries.map(e=>[e.key,e]))):SpiderGeometry {
   return makeSpiderGeometry(population.axes,page.rows.map(row=>{
     const entry=byKey.get(row.uri);if(!entry)throw new Error("Published page is not part of the focused population.");
     return {key:entry.key,label:row.title,color:row.color??"#2563eb",trace:entry.trace};

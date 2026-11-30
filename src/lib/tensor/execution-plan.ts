@@ -2,17 +2,17 @@
 import type { FctQueryTree } from "../fct-query";
 import { parseFctAuthoringTree } from "../fct-query-clone";
 import { compileFctXmlToSparql } from "../fct-sparql-translator";
-import type { TensorRegistry } from "./registry";
+import type { TensorCatalog } from "./catalog";
 import { compileTensorAuthoring } from "./compiler";
 import { decodeTensorEvidence, expandFeatureTree, type EvidenceResponse } from "./evidence";
-export function compileTensorExecutionPlan(tree:FctQueryTree, registry:TensorRegistry, maxRows:number) {
+export function compileTensorExecutionPlan(tree:FctQueryTree, registry:TensorCatalog, maxRows:number) {
   const authoring=compileTensorAuthoring(tree,registry);
   const compiled=compileFctXmlToSparql(authoring.populationXml,undefined,false,false,false,false,undefined,undefined,undefined,undefined,{branches:authoring.branches,maxRows});
   if(!compiled.tensorEvidence)throw new Error("Tensor evidence projection was not compiled.");
   const projection=compiled.tensorEvidence;
   return Object.freeze({authoring,projection,sparql:compiled.query,timeoutMs:compiled.timeoutMs});
 }
-export function compileTensorExecutionPlanFromXml(xml:string,registry:TensorRegistry,maxRows:number) {
+export function compileTensorExecutionPlanFromXml(xml:string,registry:TensorCatalog,maxRows:number) {
   return compileTensorExecutionPlan(parseFctAuthoringTree(xml),registry,maxRows);
 }
 export type TensorExecutionPlan=ReturnType<typeof compileTensorExecutionPlan>;
@@ -32,10 +32,14 @@ export function compileTensorFocusedEvidencePlan(plan:TensorExecutionPlan,path:r
   const build=(i:number,branches:readonly import("./compiler").TensorEvidenceBranch[],nodes:readonly import("../fct-query").FctQueryNode[]):import("./compiler").TensorEvidenceBranch[]=>{
     if(i>=path.length)return [];
     const b=path[i],scored=branches.find(x=>x.id===b.id),hard=nodes.find(x=>x.id===b.id);
-    if(scored)return [{...scored,children:build(i+1,scored.children,hard?.children??[])}];
+    const direct=(node:import("../fct-query").FctQueryNode|undefined):import("./compiler").TensorEvidenceBranch[]=> (node?.children??[]).flatMap(c=>{
+      if(!["property","property-of"].includes(c.name)||!c.attributes.iri||!c.attributes.rid||c.attributes.uid||["true","yes","1"].includes((c.attributes.exclude??"").toLowerCase())||c.attributes.derive||c.attributes.pid)return [];
+      return [{id:c.id,iri:c.attributes.iri,direction:c.name==="property-of"?"reverse" as const:"forward" as const,hardRid:c.attributes.rid,children:[]}];
+    });
+    if(scored)return [{...scored,children:i===path.length-1?scored.children:build(i+1,scored.children,hard?.children??[])}];
     // Do not approximate an OR, exclusion or derived binding with a new edge.
     if(!hard||!hard.attributes.rid||hard.attributes.uid||["true","yes","1"].includes((hard.attributes.exclude??"").toLowerCase())||hard.attributes.derive||hard.attributes.pid)throw new Error(`Focused relationship ${b.id} has no supported exact resource projection.`);
-    return [{id:b.id,iri:b.iri,direction:b.direction,hardRid:hard.attributes.rid,children:build(i+1,[],hard.children)}];
+    return [{id:b.id,iri:b.iri,direction:b.direction,hardRid:hard.attributes.rid,children:i===path.length-1?direct(hard):build(i+1,[],hard.children)}];
   };
   const branches=build(0,plan.authoring.branches,plan.authoring.populationTree.children);
   const authoring={...plan.authoring,branches};

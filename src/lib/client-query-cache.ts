@@ -1,4 +1,4 @@
-import { inheritQueryQueueObservation, observeAdmittedQuery } from "./query-queue-observation";
+import { inheritQueryQueueObservation, observeAdmittedQuery, observeDispatchedQuery } from "./query-queue-observation";
 import { actorQueryAllowed, getActorQueryAuthority, type QueryActorOwner } from "./app-lifecycle/actor-query-authority";
 import { observeProxyFetch, stopProxyQueryGeneration, resumeProxyQueryGeneration } from "@/lib/proxy-transport-observation";
 import { requireSparqlAttribution } from "@/lib/sparql-request-attribution";
@@ -253,7 +253,7 @@ export function registerMaestroQueryWorkspace(workspaceId: string, controller: M
     // The actor's own signal still controls same-zone query/session changes.
     for (const [request, detail] of pendingQueryDetails) {
       if (detail.workspaceId === workspaceId && detail.actorOwner &&
-        (controller.getSnapshot().context.cancelled || !actorQueryAllowed(detail.actorOwner, controller.getSelection()))) request.abort();
+        (controller.getSnapshot().matches("cancelled") || !actorQueryAllowed(detail.actorOwner, controller.getSelection()))) request.abort();
     }
     notifyPendingQueries();
   });
@@ -308,7 +308,7 @@ function pendingDetailsEqual(a: readonly PendingMaestroQuery[], b: readonly Pend
 function orderedPendingQueryDetails(): PendingMaestroQuery[] {
   return [...pendingQueryDetails.values()].filter(query => {
     const workspace = queryWorkspaces.get(query.workspaceId);
-    return workspace && (query.actorOwner ? actorQueryAllowed(query.actorOwner, workspace.getSelection()) : workspace.ownsPendingKey(query.viewOwnerKey)) && !workspace.getSnapshot().context.cancelled;
+    return workspace && (query.actorOwner ? actorQueryAllowed(query.actorOwner, workspace.getSelection()) : workspace.ownsPendingKey(query.viewOwnerKey)) && !workspace.getSnapshot().matches("cancelled");
   }).sort((a, b) => {
     // Sort by *reported* stage then its own reported index; do not turn this
     // presentation order into a fictitious combined queue position.
@@ -420,7 +420,7 @@ async function trackMaestroQuery<T>(signal: AbortSignal | null | undefined,
   const scope = declaredViewScope(headers);
   const actorOwner = getActorQueryAuthority(signal);
   if (!workspace || (!scope && !actorOwner)) throw new DOMException("Query has no explicit active XState workspace/view authority", "AbortError");
-  if (actorOwner && (!actorQueryAllowed(actorOwner, workspace.controller.getSelection()) || workspace.controller.getSnapshot().context.cancelled)) throw maestroOffstageError();
+  if (actorOwner && (!actorQueryAllowed(actorOwner, workspace.controller.getSelection()) || workspace.controller.getSnapshot().matches("cancelled"))) throw maestroOffstageError();
   let explicitMutation = false;
   if (actorOwner && actorOwner !== "bookmark-metadata" && typeof body === "string") {
     let payload: { update?: unknown; personalWrite?: boolean } | undefined;
@@ -595,7 +595,7 @@ function scheduledGraphFetch(input: RequestInfo | URL, init?: RequestInit): Prom
         // The independent SSE subscription is ready before dispatch, so the
         // first queue/dispatch event cannot race ahead of its listener.
         const channel = await subscribeMaestroQueryEvents(telemetryId, clockScope,
-          init?.signal, onServerQueuePosition, componentClockScope).catch(() => null);
+          init?.signal, onServerQueuePosition, componentClockScope, () => observeDispatchedQuery(init?.signal)).catch(() => null);
         if (channel) headers.set("x-maestro-telemetry-stream-id", channel.streamId);
         try {
           // The response remains ordinary FCT XML or SPARQL JSON/RDF; never
@@ -662,7 +662,7 @@ async function monitoredProxyFetch(input: RequestInfo | URL, init?: RequestInit)
     /<(?:(?:[A-Za-z][\w.-]*):)?query(?:\s|>)/.test(fctXml);
   const isStatusProjection = /<view\b[^>]*\btype\s*=\s*["']list-status["']/i.test(fctXml);
   const isDirectQuery=/\/proxy\/api\/sparql(?:[/?]|$)/.test(url) && Boolean(directOperation);
-  const address = (isFctQuery && !isStatusProjection || isDirectQuery) ? directAddr || fctXml.match(/\baddr\s*=\s*["']([^"']+)["']/)?.[1] || "" : "";
+  const address = (isFctQuery || isDirectQuery) ? directAddr || fctXml.match(/\baddr\s*=\s*["']([^"']+)["']/)?.[1] || "" : "";
   const headers=new Headers(init?.headers);
   const source=headers.get("x-maestro-debug-source")??"";
   const component=(headers.get("x-maestro-debug-component")??"").replace(/:[0-9a-f]{8,}(?::\d+)?$/i,"");
@@ -676,22 +676,23 @@ async function monitoredProxyFetch(input: RequestInfo | URL, init?: RequestInit)
   catch (error) {
     throw error;
   }
-  if (scope===graphQueryScope && !init?.signal?.aborted && typeof window !== "undefined" && endpointUrl &&
+  if (!init?.signal?.aborted && typeof window !== "undefined" && endpointUrl &&
       response.headers.get("X-Maestro-Cache") !== "HIT" &&
       response.headers.get("X-Maestro-Client-Cache") !== "HIT" &&
       response.headers.get("X-Maestro-Upstream-Source") !== "cache" && response.headers.get("X-Maestro-Upstream-Source") !== "federated") {
     const origin=response.headers.get("X-Maestro-Failure-Origin");
-    const directNetwork=isDirectQuery && response.headers.get("X-Maestro-Upstream-Source")==="network";
+    let observedEndpoint=endpointUrl;
+    const reportedEndpoint=response.headers.get("X-Maestro-Upstream-Endpoint");
+    if(reportedEndpoint){try{const decoded=decodeURIComponent(reportedEndpoint);if(/^https?:\/\//i.test(decoded))observedEndpoint=decoded;}catch{/* retain request endpoint */}}
     const upstreamStatus = response.headers.get("X-Maestro-Upstream-Status");
-    const actual=upstreamStatus ? Number(upstreamStatus) : response.status;
+    const actual=upstreamStatus && /^\d{3}$/.test(upstreamStatus) ? Number(upstreamStatus) : null;
     const partial = response.headers.get("X-Maestro-Incomplete") === "true";
     const timeout = origin === "upstream-transport" && response.status === 504 && !partial;
-    const network = response.headers.get("X-Maestro-Upstream-Source") === "network";
-    // A valid Anytime partial result is a supported execution outcome. It is
-    // neither a hard transport failure nor proof that all requested values exist.
-    const successful = response.ok && network && actual === 200 && !partial && ((isFctQuery && !isStatusProjection) || directNetwork);
-    if (successful || ((origin === "upstream-http" || directNetwork) && actual >= 400 && actual !== 401 && !partial) || timeout) {
-      if (!init?.signal?.aborted) window.dispatchEvent(new CustomEvent(MAESTRO_GRAPH_SERVER_QUERY_OUTCOME,{detail:{endpointUrl,operation,sequence,scope,status:successful ? 200 : timeout && actual===504 ? null : actual,timeout,diagnostic:timeout?"Upstream query transport timeout":successful?undefined:`Upstream query HTTP ${actual}`}}));
+    const network = response.headers.get("X-Maestro-Upstream-Source") === "network" || origin === "upstream-http";
+    // HTTP status and result completeness are different observations. Cache
+    // hits and proxy-local errors never supply remote HTTP evidence.
+    if ((network && actual!==null) || timeout) {
+      window.dispatchEvent(new CustomEvent(MAESTRO_GRAPH_SERVER_QUERY_OUTCOME,{detail:{endpointUrl:observedEndpoint,operation,sequence,scope,status:network?actual:null,timeout,diagnostic:timeout?"Upstream query transport timeout":actual!==null&&actual>=400?`Upstream query HTTP ${actual}`:undefined}}));
     }
     if (response.status === 200 && isFctQuery && !isStatusProjection && !timeout && !partial && response.headers.get("X-Maestro-Upstream-Source")==="network") {
       window.dispatchEvent(new CustomEvent(MAESTRO_GRAPH_SERVER_REQUEST_SUCCESS, { detail: { endpointUrl } }));
@@ -700,7 +701,7 @@ async function monitoredProxyFetch(input: RequestInfo | URL, init?: RequestInit)
       // in full to the FCT XML/error renderer. No success-body processing.
       const failureBody = await response.clone().text().catch(() => "");
       const diagnostic = failureBody.slice(0, 3072);
-      if (scope===graphQueryScope && !init?.signal?.aborted && response.headers.get("X-Maestro-Failure-Origin") === "upstream-transport" && CONNECTIVITY_ERROR.test(diagnostic)) {
+      if (!init?.signal?.aborted && response.headers.get("X-Maestro-Failure-Origin") === "upstream-transport" && CONNECTIVITY_ERROR.test(diagnostic)) {
         window.dispatchEvent(new CustomEvent(MAESTRO_GRAPH_SERVER_TRANSPORT_FAILURE, {
           detail: { endpointUrl, status: response.status, diagnostic: diagnostic.slice(0, 1024), at: Date.now() },
         }));

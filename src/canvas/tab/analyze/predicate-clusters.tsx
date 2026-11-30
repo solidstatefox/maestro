@@ -37,10 +37,13 @@ const validSetting = (key: keyof PredicateClusterSettings, value: number): boole
     key === "maxCandidates" ? Number.isSafeInteger(value) && value >= 1 && value <= 1000 :
     key === "maxIncidenceRows" ? Number.isSafeInteger(value) && value >= 1 && value <= 500000 :
     value >= 0 && value <= 1);
-async function readSettings(storage: ReturnType<typeof providerStorage>): Promise<PredicateClusterSettings> {
+async function readSettings(storage: ReturnType<typeof providerStorage>, signal: AbortSignal): Promise<PredicateClusterSettings> {
+  signal.throwIfAborted();
   const raw = await Promise.all(settingFields.map(key => storage.get(key)));
+  signal.throwIfAborted();
   const settings = { ...DEFAULT_SETTINGS } as PredicateClusterSettings;
   for (let i=0;i<settingFields.length;i++) {
+    signal.throwIfAborted();
     const key = settingFields[i];
     const text = raw[i];
     if (text === null) {
@@ -52,6 +55,7 @@ async function readSettings(storage: ReturnType<typeof providerStorage>): Promis
       settings[key] = value;
     }
   }
+  signal.throwIfAborted();
   return settings;
 }
 
@@ -134,38 +138,44 @@ async function loadPredicateClusterViews(liveQuery: string, stylesheet: string, 
 
 export function AnalyzePredicateClusters({workspace, definition}:{workspace:WorkspaceController;definition:AnalysisProvider}) {
   const retry = useMaestroComponentRetry(RETRY_ID);
+  const {foregroundCoordinator,foregroundGeneration}=workspace;
+  const scope = {tab:"analyze",ribbon:PREDICATE_CLUSTERS_ANALYSIS_URI} as const;
+  const foregroundActive = foregroundCoordinator.isForegroundScope(scope,foregroundGeneration);
   // Match the exact account scope used by Sunburst's existing cubby.
   const accountScope = JSON.stringify([workspace.authSession?.graphStore,
     workspace.authSession?.graphPrefix, workspace.authSession?.username ?? workspace.authSession?.userName]);
   const storage = useMemo(() => providerStorage(definition.uri, accountScope), [definition.uri, accountScope]);
   const [settingsState,setSettingsState] = useState<{owner: string; value: PredicateClusterSettings} | null>(null);
-  const owner = JSON.stringify([definition.uri,accountScope]);
+  const owner = JSON.stringify([definition.uri,accountScope,foregroundGeneration]);
   const settings = settingsState?.owner === owner ? settingsState.value : null;
   const [settingsError,setSettingsError] = useState("");
   const [cutoffDraft,setCutoffDraft] = useState(0.55);
   const [algorithm, setAlgorithm] = useState<PredicateRankAlgorithm>(DEFAULT_PREDICATE_RANK_ALGORITHM);
   useEffect(() => {
     let live = true;
+    const intent = new AbortController();
+    if (!foregroundActive) return;
     setSettingsState(null);
     let hydrated = false;
-    const read = () => void readSettings(storage).then(value => {
+    const read = () => void foregroundCoordinator.execute(scope, signal=>readSettings(storage,signal),intent.signal,foregroundGeneration).then(value => {
       if (!live) return;
       setSettingsState(previous => previous?.owner === owner && settingFields.every(field=>previous.value[field]===value[field])
         ? previous : {owner, value});
       setCutoffDraft(value.cutoff); setSettingsError("");
-    }).catch(cause=>{if(live)setSettingsError(cause instanceof Error ? cause.message : String(cause));})
+    }).catch(cause=>{if(live && !(cause instanceof DOMException && cause.name==="AbortError"))setSettingsError(cause instanceof Error ? cause.message : String(cause));})
       .finally(()=>{hydrated=true;});
     read();
     const unsubscribe = subscribeProviderStorageChanges(change => {
       if (hydrated && change.providerIri===definition.uri && change.accountScope===accountScope) read();
     });
-    return () => {live=false;unsubscribe();};
-  }, [storage,definition.uri,accountScope,owner]);
+    return () => {live=false;intent.abort();unsubscribe();};
+  }, [storage,definition.uri,accountScope,owner,foregroundCoordinator,foregroundGeneration,foregroundActive]);
   const cutoff = settings?.cutoff ?? DEFAULT_SETTINGS.cutoff;
   const applyCutoff = (value: number) => {
     if (!validSetting("cutoff", value)) return;
-    void storage.set("cutoff", String(value)).catch(cause =>
-      setSettingsError(cause instanceof Error ? cause.message : String(cause)));
+    void foregroundCoordinator.execute(scope, async signal => {signal.throwIfAborted();await storage.set("cutoff", String(value));},undefined,foregroundGeneration).catch(cause => {
+      if (!(cause instanceof DOMException && cause.name==="AbortError")) setSettingsError(cause instanceof Error ? cause.message : String(cause));
+    });
   };
   // Independent, cancellable existing XState discovery actors: a new ranking
   // cannot invalidate or rerun the unchanged cluster membership invocation.
@@ -173,9 +183,9 @@ export function AnalyzePredicateClusters({workspace, definition}:{workspace:Work
   const [rankController] = useState(() => createMaestroViewDiscoveryController<AnalyticPage>("maestro-predicate-clusters-ranking"));
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const rankSnapshot = useSyncExternalStore(rankController.subscribe, rankController.getSnapshot, rankController.getSnapshot);
-  const key = useMemo(() => JSON.stringify([workspace.queryXml, workspace.queryRefreshRevision,
+  const key = useMemo(() => JSON.stringify([foregroundGeneration, workspace.queryXml, workspace.queryRefreshRevision,
     workspace.policyApprovalRevision, workspace.authSession?.userName, workspace.authSession?.graphStore, definition.uri, definition.stylesheet, owner, settings?.timeoutMs, settings?.maxCandidates, settings?.maxIncidenceRows, cutoff, retry]),
-    [workspace.queryXml, workspace.queryRefreshRevision, workspace.policyApprovalRevision, workspace.authSession?.userName, workspace.authSession?.graphStore, definition.uri, definition.stylesheet, owner, settings?.timeoutMs, settings?.maxCandidates, settings?.maxIncidenceRows, cutoff, retry]);
+    [foregroundGeneration, workspace.queryXml, workspace.queryRefreshRevision, workspace.policyApprovalRevision, workspace.authSession?.userName, workspace.authSession?.graphStore, definition.uri, definition.stylesheet, owner, settings?.timeoutMs, settings?.maxCandidates, settings?.maxIncidenceRows, cutoff, retry]);
   const rankKey = JSON.stringify([key, algorithm]);
   const [selectedCluster, setSelectedCluster] = useState("");
   const [highlightedProperty, setHighlightedProperty] = useState("");
@@ -186,32 +196,38 @@ export function AnalyzePredicateClusters({workspace, definition}:{workspace:Work
     const trace = traces[slot];
     return trace?.key === (slot.startsWith("synset-") ? synsetKey : slot === "properties-rank" ? rankKey : key) ? trace.entries : [];
   });
-  const ready = settings !== null && workspace.endpointReadyForQuery && !workspace.queryExecutionCancelled;
+  const ready = foregroundActive && settings !== null;
   useEffect(() => { controller.start(); rankController.start(); return () => { controller.stop(); rankController.stop(); }; }, [controller, rankController]);
   useEffect(() => {
     if (workspace.queryExecutionCancelled) {controller.cancel();return;}
     if (!ready || !settings) {controller.wait(key, settingsError || (settings ? "Waiting for the graph server" : "Loading provider settings"));return;}
-    controller.discover(key, signal => loadPredicateClusterViews(workspace.queryXml,definition.stylesheet,settings,"structural",["properties-cluster", "clusters"],retry,signal,(kind,entries)=>{if(!signal.aborted)record(kind,key,entries);} ));
+    controller.discover(key, intent => foregroundCoordinator.execute(scope, signal => loadPredicateClusterViews(workspace.queryXml,definition.stylesheet,settings,"structural",["properties-cluster", "clusters"],retry,signal,(kind,entries)=>{if(!signal.aborted)record(kind,key,entries);}),intent,foregroundGeneration));
   }, [controller, key, ready, workspace.queryExecutionCancelled,workspace.queryXml, definition.stylesheet, settings, settingsError, retry]);
   useEffect(() => {
     if (workspace.queryExecutionCancelled) {rankController.cancel();return;}
     if (!ready || !settings) {rankController.wait(rankKey, settingsError || (settings ? "Waiting for the graph server" : "Loading provider settings"));return;}
-    rankController.discover(rankKey, signal => loadPredicateClusterViews(workspace.queryXml,definition.stylesheet,settings,algorithm,["properties-rank"],retry,signal,(kind,entries)=>{if(!signal.aborted)record(kind,rankKey,entries);} ));
+    rankController.discover(rankKey, intent => foregroundCoordinator.execute(scope, signal => loadPredicateClusterViews(workspace.queryXml,definition.stylesheet,settings,algorithm,["properties-rank"],retry,signal,(kind,entries)=>{if(!signal.aborted)record(kind,rankKey,entries);}),intent,foregroundGeneration));
   }, [rankController, rankKey, algorithm, ready, workspace.queryExecutionCancelled,workspace.queryXml, definition.stylesheet, settings, settingsError, retry]);
   const current = snapshot.context.key === key && rankSnapshot.context.key === rankKey;
   const phases = [snapshot.value, rankSnapshot.value].map(String);
   const phase = !current ? "waiting" : phases.includes("cancelled") ? "cancelled" : phases.includes("loading") ? "loading" : phases.includes("waiting") ? "waiting" : phases.every(value => value === "ready") ? "ready" : "failed";
-  const joined = useMemo(() => {
-    if (!current || phase !== "ready") return { result: undefined, error: "" };
-    try {
-      return {result: joinPredicateClusterViews(rankSnapshot.context.items[0], snapshot.context.items[0], snapshot.context.items[1], algorithm), error: ""};
-    } catch (cause) {
-      return {result: undefined, error: cause instanceof Error ? cause.message : String(cause)};
-    }
-  }, [current, phase, rankSnapshot.context.items, snapshot.context.items, algorithm]);
-  const result = joined.result;
+  const [joined,setJoined] = useState<{key:string; result?:ReturnType<typeof joinPredicateClusterViews>; error:string}>({key:"",error:""});
+  useEffect(()=>{
+    if(!ready || !current || phase!=="ready") return;
+    const intent=new AbortController();
+    void foregroundCoordinator.execute(scope,async signal=>{
+      signal.throwIfAborted();
+      const result=joinPredicateClusterViews(rankSnapshot.context.items[0],snapshot.context.items[0],snapshot.context.items[1],algorithm);
+      signal.throwIfAborted();
+      setJoined({key:rankKey,result,error:""});
+    },intent.signal,foregroundGeneration).catch(cause=>{
+      if(!intent.signal.aborted && foregroundCoordinator.getGeneration()===foregroundGeneration && !(cause instanceof DOMException && cause.name==="AbortError")) setJoined({key:rankKey,error:cause instanceof Error?cause.message:String(cause)});
+    });
+    return ()=>intent.abort();
+  },[ready,current,phase,rankKey,rankSnapshot.context.items,snapshot.context.items,algorithm,foregroundCoordinator,foregroundGeneration]);
+  const result = ready && current && phase === "ready" && joined.key===rankKey ? joined.result : undefined;
   const error = (snapshot.context.key === key ? snapshot.context.error : "") ||
-    (rankSnapshot.context.key === rankKey ? rankSnapshot.context.error : "") || joined.error;
+    (rankSnapshot.context.key === rankKey ? rankSnapshot.context.error : "") || (joined.key===rankKey?joined.error:"");
   const active = result?.clusters.find(cluster => cluster.id === selectedCluster) ?? result?.clusters[0];
   const onRetry = () => retryMaestroComponent(RETRY_ID);
   return <section className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-label="Predicate Clusters analysis">
@@ -239,12 +255,12 @@ export function AnalyzePredicateClusters({workspace, definition}:{workspace:Work
         className="w-36 accent-primary"/>
       <span className="tabular-nums">{cutoffDraft.toFixed(2)}</span>
       <PropertySynsetButton tree={workspace.queryTree} predicate={result?.ranks.some(property=>property.uri===highlightedProperty)?highlightedProperty:""}
-        ready={ready} cancelled={workspace.queryExecutionCancelled} revision={workspace.queryRefreshRevision} accountScope={accountScope} onTrace={(slot,entries)=>record(slot,synsetKey,entries)}/>
+        foregroundCoordinator={foregroundCoordinator} foregroundGeneration={foregroundGeneration} ready={ready} cancelled={workspace.queryExecutionCancelled} revision={workspace.queryRefreshRevision} accountScope={accountScope} onTrace={(slot,entries)=>record(slot,synsetKey,entries)}/>
       {cutoffDraft !== cutoff && <button type="button" className="underline" onClick={() => applyCutoff(cutoffDraft)}>Apply</button>}
     </div>
     {settingsError && <div role="alert" className="p-4 text-sm text-destructive">{settingsError}</div>}
     {error && <div className="p-4"><ErrorDetails prefix="Predicate Clusters" error={error}/><button className="mt-2 text-sm underline" onClick={onRetry}>Retry analysis</button></div>}
-    {(phase === "loading" || phase === "waiting" || !current) && !error && <p role="status" className="p-4 text-sm text-muted-foreground">{ready ? "Computing property ranking and clusters…" : "Waiting for the graph server…"}</p>}
+    {(phase === "loading" || phase === "waiting" || !current || (phase === "ready" && !result)) && !error && <p role="status" className="p-4 text-sm text-muted-foreground">{ready ? "Computing property ranking and clusters…" : "Waiting for the graph server…"}</p>}
     {phase === "cancelled" && <p role="status" className="p-4 text-sm text-muted-foreground">Analysis cancelled.</p>}
     {result && result.ranks.length === 0 && <p role="status" className="p-4 text-sm text-muted-foreground">No predicates in this FCT population.</p>}
     {result && result.ranks.length > 0 && <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] gap-0 overflow-hidden lg:grid-cols-[minmax(240px,0.9fr)_minmax(0,1.4fr)] lg:grid-rows-1">

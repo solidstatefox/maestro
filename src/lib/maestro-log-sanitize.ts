@@ -26,7 +26,7 @@ export function safeMaestroLogDetails(value: unknown): Record<string, unknown> {
   const result: Record<string, unknown> = {};
   const permitted = new Set([
     "component", "source", "route", "method", "requestId", "status", "code",
-    "elapsedMs", "durationMs", "timeoutMs", "cache", "optional", "kind",
+    "usedJSHeapSize", "totalJSHeapSize", "jsHeapSizeLimit", "elapsedMs", "durationMs", "timeoutMs", "cache", "optional", "kind",
     "count", "itemCount", "queryRevision", "incomplete", "httpStatus",
   ]);
   for (const [key, item] of Object.entries(obj)) {

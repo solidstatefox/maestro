@@ -1,10 +1,10 @@
 "use client";
 import { useFacetProviderQueue, useFacetProviderRendered } from "@/canvas/diagnostics/facet-provider-progress";
 import type { FacetProviderActivity } from "@/lib/app-lifecycle/facet-provider-progress";
-import { discoverClientFacetProviders, facetProviderDiscoveryProperties } from "@/lib/client-facet-providers";
+import { discoverClientFacetProviders, facetProviderDiscoveryProperties, createFacetProviderReadSession, facetDatatypeEvidenceKey } from "@/lib/client-facet-providers";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { useProviderWidgetLifecycle } from "@/canvas/diagnostics/use-provider-widget-lifecycle";
-import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { snapshotFctQueryXml, type FctQueryNode } from "@/lib/fct-query-api";
 import { readMaestroWidgetTimeouts } from "@/lib/maestro-query-timeouts";
@@ -200,7 +200,6 @@ export function TemporalFacetContent({ provider, scopeNodes, queryXml, onRangeCh
           method: "POST", cache: "no-store", signal: controller.signal,
           headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", "X-Maestro-Query-Label": `TemporalFacet:${provider.property}` }, body: query,
         });
-        if (!response.ok) throw new Error(`Calendar query returned HTTP ${response.status}: ${(await response.text()).slice(0,300)}`);
         const data = await readFctResponse(response);
         if (data.error) throw new Error(String(data.error));
         if (controller.signal.aborted) return;
@@ -350,16 +349,19 @@ export type NumericFacetProvider = NumericProviderMatch;
  * requires a new validation; there is no legacy provider cache. */
 export function usePersonalFacetProviders(
   properties: string[], queryXml = "", datatypeEvidence: Record<string, string[]> = {},
-  options: { enabled?: boolean; approvalRevision?: number; sessionKey?: string } = {},
-): { temporal: Map<string, TemporalFacetProvider>; numeric: NumericFacetProvider[]; tags: Map<string, TagCloudFacetProvider>; phase: string; error: string; activity: FacetProviderActivity; participating: ReadonlySet<string>; tagsResolved: boolean } {
+  options: { enabled?: boolean; approvalRevision?: number; refreshRevision?: number; sessionKey?: string; provenanceQueryXml?:string } = {},
+): { temporal: Map<string, TemporalFacetProvider>; numeric: NumericFacetProvider[]; tags: Map<string, TagCloudFacetProvider>; phase: string; error: string; activity: FacetProviderActivity; participating: ReadonlySet<string>; potential: ReadonlySet<string>; tagsResolved: boolean } {
+  const provenance = useRef(options.provenanceQueryXml ?? queryXml);
+  useLayoutEffect(()=>{provenance.current=options.provenanceQueryXml ?? queryXml;},[options.provenanceQueryXml,queryXml]);
   const key = [...new Set(properties)].sort().join("\n");
-  const evidenceKey = JSON.stringify(datatypeEvidence);
+  const evidenceKey = facetDatatypeEvidenceKey(key.split("\n"), datatypeEvidence);
   const enabled = options.enabled !== false && Boolean(options.sessionKey ?? "local");
-  const applicabilityKey = enabled && key
-    ? JSON.stringify([options.sessionKey ?? "", options.approvalRevision ?? 0, key, facetProviderApplicabilityKey(queryXml, key.split("\n"))]) : "";
-  const scope = enabled && key
-    ? JSON.stringify([applicabilityKey, queryXml, evidenceKey]) : "";
-  const { attempt, queued, watch } = useFacetProviderQueue(scope);
+  const applicabilityKey = useMemo(()=>enabled && key
+    ? JSON.stringify([options.sessionKey ?? "", options.approvalRevision ?? 0, key, facetProviderApplicabilityKey(queryXml, key.split("\n"))]) : "",[enabled,key,queryXml,options.sessionKey,options.approvalRevision]);
+  const readScope = enabled && key
+    ? JSON.stringify([applicabilityKey, queryXml, options.refreshRevision??0]) : "";
+  const scope = readScope ? JSON.stringify([readScope,evidenceKey]) : "";
+  const { queued, watch } = useFacetProviderQueue(readScope);
   const participating = useMemo(() => new Set(facetProviderDiscoveryProperties(key.split("\n"))), [key]);
   const [registry] = useState(createMaestroProviderDiscoveryController);
   const snapshot = useSyncExternalStore(registry.subscribe, registry.getSnapshot, registry.getSnapshot);
@@ -367,20 +369,20 @@ export function usePersonalFacetProviders(
   useEffect(() => {
     if (!scope) { registry.send({ type: "DISCOVERY_INACTIVE" }); return; }
     const controller = new AbortController();
-    const close = watch(controller.signal);
+    const session=registry.acquireReadScope(readScope,createFacetProviderReadSession,watch);
     registry.send({ type: "DISCOVERY_STARTED", requestKey: scope, applicabilityKey, evidenceKey });
-    void discoverClientFacetProviders({properties:key.split("\n"),queryXml,datatypeEvidence:JSON.parse(evidenceKey)},controller.signal,
+    void discoverClientFacetProviders({properties:key.split("\n"),queryXml:provenance.current,datatypeEvidence:JSON.parse(evidenceKey)},controller.signal,
       (tags) => {
         if (!controller.signal.aborted) registry.send({ type: "DISCOVERY_TAGS_RESOLVED", requestKey: scope, tags });
-      })
+      },session,matches=>{if(!controller.signal.aborted)registry.send({type:"DISCOVERY_POTENTIAL_RESOLVED",requestKey:scope,matches});})
       .then(matches => {
         if(!controller.signal.aborted)registry.send({type:"DISCOVERY_RESOLVED",requestKey:scope,matches,evidenceKey});
       }).catch(cause=>{
         if(!controller.signal.aborted)registry.send({type:"DISCOVERY_FAILED",requestKey:scope,
           error:cause instanceof Error?cause.message:"Provider discovery failed"});
       });
-    return () => { controller.abort(); close(); };
-  }, [registry, scope, applicabilityKey, key, queryXml, evidenceKey, watch]);
+    return () => { controller.abort(); };
+  }, [registry, scope, readScope, applicabilityKey, key, queryXml, evidenceKey, watch]);
   const selected = selectProviderMatches(snapshot, scope, applicabilityKey, evidenceKey);
   // Preserve the precedence of explicit path-bound Calendar policies over
   // generic inferred-datatype matches for the same property. Provider discovery
@@ -392,6 +394,7 @@ export function usePersonalFacetProviders(
   }, [selected.temporal]);
   const tags = useMemo(() => new Map(selected.tags.map(item => [item.property, item])), [selected.tags]);
   return { temporal, numeric: selected.numeric, tags, phase: selected.phase, error: selected.error,
-    activity: { attempt, queued, discovering: selected.phase === "discovering" }, participating,
+    activity: { attempt: readScope, queued, discovering: selected.phase === "discovering" }, participating,
+    potential: new Set(snapshot.context.requestKey===scope?snapshot.context.positiveProperties:[]),
     tagsResolved: snapshot.context.requestKey === scope && snapshot.context.tagsResolved };
 }

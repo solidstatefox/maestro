@@ -26,7 +26,7 @@ type LinkColor = "source" | "target" | "source-target" | "stage" | "neutral";
 type NodeSort = "auto" | "label" | "value";
 type Node = { id: string; name: string; kind: SankeyCoverageNode["kind"]; uri?: string; tooltip?: string;
   x0: number; x1: number; y0: number; y1: number; value?: number; index?: number };
-type Link = { source: Node; target: Node; value: number; width: number; y0: number; y1: number; index?: number };
+type Link = { source: Node; target: Node; value: number; width: number; y0: number; y1: number; index?: number; winner?:boolean; similarity?:number|null; state?:string };
 const aligners = {left:sankeyLeft,right:sankeyRight,center:sankeyCenter,justify:sankeyJustify};
 const clamp = (n:number,min:number,max:number) => Math.min(max,Math.max(min,n));
 const format = (n:number) => `${n.toLocaleString(undefined,{maximumFractionDigits:2})} percentage points`;
@@ -74,7 +74,7 @@ function SankeyCheckbox({ label, checked, onChange, compact = false }: {
   </div>;
 }
 
-export function D3SankeyDiagram({data,minWidth,onOpenResource}:{data:SankeyCoverageGraph;minWidth:number;onOpenResource:(uri:string)=>void}) {
+export function D3SankeyDiagram({data,minWidth,onOpenResource,correspondence=false}:{data:SankeyCoverageGraph;minWidth:number;onOpenResource:(uri:string)=>void;correspondence?:boolean}) {
   const gradientPrefix = useId().replace(/[^a-zA-Z0-9_-]/g,"-");
   const [align,setAlign] = useState<Align>("justify");
   const [linkColor,setLinkColor] = useState<LinkColor>("source-target");
@@ -98,28 +98,34 @@ export function D3SankeyDiagram({data,minWidth,onOpenResource}:{data:SankeyCover
   const [zoom,setZoom] = useState(1);
   const [offset,setOffset] = useState({x:0,y:0});
   const dragging = useRef<{x:number;y:number;offsetX:number;offsetY:number}|null>(null);
-  const width = Math.round(Math.max(960,minWidth)*widthMultiplier/100);
-  const height = canvasHeight || Math.max(560,Math.min(980,data.nodes.length*17+250));
+  const width = correspondence?Math.max(440,minWidth):Math.round(Math.max(960,minWidth)*widthMultiplier/100);
+  const height = correspondence?Math.max(220,Math.min(650,data.nodes.length*30+45)):canvasHeight || Math.max(560,Math.min(980,data.nodes.length*17+250));
   const graph = useMemo(()=> {
     const validLinks=data.links.filter(l=>Number.isInteger(l.source)&&Number.isInteger(l.target)&&l.source>=0&&l.target>=0&&
       l.source<data.nodes.length&&l.target<data.nodes.length&&Number.isFinite(l.value)&&l.value>0);
     try {
       const nodes=data.nodes.map((n,index)=>({...n,id:String(index)}));
-      const links=validLinks.map(l=>({source:String(l.source),target:String(l.target),value:l.value}));
+      if(correspondence&&!validLinks.length){const n=nodes.length;return {nodes:nodes.map((node,i)=>({...node,x0:140,x1:140+nodeWidth,y0:20+(height-40)*i/Math.max(1,n),y1:20+(height-40)*i/Math.max(1,n)+12,value:0})),links:[] as Link[],error:""};}
+      const links=validLinks.map(l=>({source:String(l.source),target:String(l.target),value:l.value,winner:l.winner,similarity:l.similarity,state:l.state}));
       const builder=sankey<Node,Link>()
         .nodeId(n=>n.id).nodeAlign(aligners[align]).nodeWidth(nodeWidth).nodePadding(nodePadding)
-        .iterations(iterations).extent([[18,20],[width-200,height-20]]);
+        .iterations(iterations).extent([[correspondence?140:18,20],[width-(correspondence?140:200),height-20]]);
       if(nodeSort!=="auto") builder.nodeSort(nodeSort==="label"
         ? (a,b)=>a.name.localeCompare(b.name)
         : (a,b)=>(b.value??0)-(a.value??0));
-      const result=builder({nodes,links} as never);
-      return {nodes:result.nodes as Node[],links:result.links as Link[],error:""};
+      const connected=new Set(validLinks.flatMap(l=>[l.source,l.target]));
+      const isolated=correspondence?nodes.filter((_,i)=>!connected.has(i)):[];
+      const connectedNodes=correspondence?nodes.filter((_,i)=>connected.has(i)):nodes;
+      if(isolated.length)builder.extent([[140,20],[width-140,Math.max(40,height-20-isolated.length*18)]]);
+      const result=builder({nodes:connectedNodes,links} as never);
+      const extra=isolated.map((node,i)=>({...node,x0:140,x1:140+nodeWidth,y0:height-20-(isolated.length-i)*18,y1:height-20-(isolated.length-i)*18+12,value:0}));
+      return {nodes:[...result.nodes as Node[],...extra],links:result.links as Link[],error:""};
     } catch (cause) {
       // D3 Sankey requires an acyclic projection. A failed layout must never
       // fabricate links or replace the original working Recharts provider.
       return {nodes:[] as Node[],links:[] as Link[],error:cause instanceof Error?cause.message:"Layout unavailable"};
     }
-  },[data,align,nodeSort,nodeWidth,nodePadding,iterations,width,height]);
+  },[data,align,nodeSort,nodeWidth,nodePadding,iterations,width,height,correspondence]);
   // A stage uses one color by default. In multicolor mode each row in the
   // same column receives a distinct hue, without changing the graph weights.
   const nodeColors=useMemo(()=>{
@@ -145,7 +151,7 @@ export function D3SankeyDiagram({data,minWidth,onOpenResource}:{data:SankeyCover
     :null,[graph.links,selectedNode]);
   const path = sankeyLinkHorizontal<Node,Link>();
   const gradientId = (index:number) => `${gradientPrefix}-ribbon-${index}`;
-  const edgeStroke=(l:Link,i:number) => linkColor==="source-target"?`url(#${gradientId(i)})`
+  const edgeStroke=(l:Link,i:number) => correspondence?(l.winner?"var(--chart-2, #0d9488)":"var(--muted-foreground)"):linkColor==="source-target"?`url(#${gradientId(i)})`
     :linkColor==="source"?nodeColor(l.source)
     :linkColor==="target" || linkColor==="stage"?nodeColor(l.target)
     :"var(--muted-foreground)";
@@ -161,7 +167,7 @@ export function D3SankeyDiagram({data,minWidth,onOpenResource}:{data:SankeyCover
     setOffset({x:start.offsetX+(event.clientX-start.x),y:start.offsetY+(event.clientY-start.y)});
   };
   return <div className="flex w-full min-w-0 flex-col gap-3" data-d3-sankey-renderer="true">
-    <div role="group" aria-label="D3 Sankey layout controls" className="flex w-full flex-wrap items-end gap-3 rounded-md border bg-muted/20 px-3 py-2">
+    {!correspondence&&<div role="group" aria-label="D3 Sankey layout controls" className="flex w-full flex-wrap items-end gap-3 rounded-md border bg-muted/20 px-3 py-2">
       <SankeySelect label="Node alignment" value={align} onChange={value=>setAlign(value as Align)}
         options={[{value:"justify",label:"Justify"},{value:"left",label:"Left"},{value:"right",label:"Right"},{value:"center",label:"Center"}]}/>
       <SankeySelect label="Link color" value={linkColor} onChange={value=>setLinkColor(value as LinkColor)}
@@ -193,16 +199,17 @@ export function D3SankeyDiagram({data,minWidth,onOpenResource}:{data:SankeyCover
         <Button type="button" variant="outline" size="icon-xs" aria-label="Reset zoom and pan" onClick={reset}><RotateCcw className="size-4"/></Button>
       </div>
     </div>
+    }
     {graph.error ? <ErrorDetails prefix="D3 Sankey layout" error={`${graph.error}. You can use the original Sankey Analysis provider.`} />
-    : <div className="w-full overflow-auto rounded-md border bg-card" role="img" aria-label="Interactive D3 Sankey of FCT resource coverage and descendant relationships">
-      <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} style={{minWidth:width}} className="touch-pan-y" onPointerDown={pointerDown} onPointerMove={pointerMove}
+    : <div className="w-full overflow-auto rounded-md border bg-card" role="img" aria-label={correspondence?"Feature correspondence":"Interactive D3 Sankey of FCT resource coverage and descendant relationships"}>
+      <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} style={{minWidth:correspondence?undefined:width}} className="touch-pan-y" onPointerDown={pointerDown} onPointerMove={pointerMove}
         onPointerUp={()=>{dragging.current=null;}} onPointerCancel={()=>{dragging.current=null;}}>
         <defs>{linkColor==="source-target" && graph.links.map((link,i)=><linearGradient key={gradientId(i)} id={gradientId(i)} gradientUnits="userSpaceOnUse" x1={link.source.x1} x2={link.target.x0} y1={link.y0} y2={link.y1}>
           <stop offset="0%" stopColor={nodeColor(link.source)}/><stop offset="100%" stopColor={nodeColor(link.target)}/>
         </linearGradient>)}</defs>
         <g transform={`translate(${offset.x},${offset.y}) scale(${zoom})`}>
-          <g fill="none" style={{mixBlendMode:blendMode}}>{graph.links.map((link,i)=><path key={`link-${i}`} d={path(link)??""} stroke={edgeStroke(link,i)} strokeWidth={Math.max(1,link.width)} strokeOpacity={streamFocus && !streamFocus.links.has(i) ? Math.min(0.04,linkOpacity*0.08) : linkOpacity}>
-            <title>{`${link.source.name} → ${link.target.name}: ${format(link.value)}`}</title>
+          <g fill="none" style={{mixBlendMode:blendMode}}>{graph.links.map((link,i)=><path key={`link-${i}`} d={path(link)??""} stroke={edgeStroke(link,i)} strokeWidth={Math.max(1,link.width)} strokeOpacity={streamFocus && !streamFocus.links.has(i) ? Math.min(0.04,linkOpacity*0.08) : correspondence?(link.winner ? .8 : .18):linkOpacity}>
+            <title>{`${link.source.name} → ${link.target.name}: ${correspondence?(link.similarity==null?link.state??"Unscored":`${(100*link.similarity).toFixed(2)}% similarity${link.winner?" · Winner":""}`):format(link.value)}`}</title>
           </path>)}</g>
           <g>{graph.nodes.map(node=><g key={node.id} data-d3-sankey-node="true"
             tabIndex={0}
@@ -226,8 +233,8 @@ export function D3SankeyDiagram({data,minWidth,onOpenResource}:{data:SankeyCover
               fill={nodeColor(node)} fillOpacity={streamFocus && !streamFocus.nodes.has(node.id)?0.1:nodeOpacity}
               stroke={streamFocus?.nodes.has(node.id) && node.id===selectedNode?"var(--foreground)":"var(--border)"}
               strokeWidth={node.id===selectedNode?Math.max(2,nodeStrokeWidth):nodeStrokeWidth}/>
-            <title>{node.tooltip??`${node.name}: ${format(node.value??0)}`}</title>
-            {showLabels && <text x={node.x1+labelPadding} y={(node.y0+node.y1)/2} dominantBaseline="middle" fontSize="11"
+            <title>{node.tooltip??(correspondence?node.name:`${node.name}: ${format(node.value??0)}`)}</title>
+            {showLabels && <text x={correspondence&&node.kind==="predicate"?node.x0-labelPadding:node.x1+labelPadding} textAnchor={correspondence&&node.kind==="predicate"?"end":"start"} y={(node.y0+node.y1)/2} dominantBaseline="middle" fontSize="11"
               fill="var(--foreground)" opacity={streamFocus && !streamFocus.nodes.has(node.id)?0.3:1}
               className={node.kind==="resource"&&node.uri?"cursor-pointer":undefined}
               pointerEvents={node.kind==="resource"&&node.uri?"auto":"none"}
@@ -238,6 +245,6 @@ export function D3SankeyDiagram({data,minWidth,onOpenResource}:{data:SankeyCover
         </g>
       </svg>
     </div>}
-    <p className="text-xs text-muted-foreground">The D3 provider shares the same FCT focus, forward query-tree traversal, result pagination and predicate-coverage weights as Recharts. Controls and zoom are presentation-only; drag the chart background to pan. In either color mode, click a node to isolate its incoming and outgoing paths; click it again or use Show all streams to clear. Click a resource label, double-click the node, or Shift-click to open Record. No personal graph updates.</p>
+    {!correspondence&&<p className="text-xs text-muted-foreground">The D3 provider shares the same FCT focus, forward query-tree traversal, result pagination and predicate-coverage weights as Recharts. Controls and zoom are presentation-only; drag the chart background to pan. In either color mode, click a node to isolate its incoming and outgoing paths; click it again or use Show all streams to clear. Click a resource label, double-click the node, or Shift-click to open Record. No personal graph updates.</p>}
   </div>;
 }

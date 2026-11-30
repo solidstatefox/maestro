@@ -3,6 +3,8 @@ import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
 /** RDF/SHACL-discovered, effective-approval-gated regex facet derivations. */
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
 import { readClientPolicyApprovals } from "@/lib/client-policy-approvals";
+import type { MaestroQueryScope } from "./app-lifecycle/query-view-ownership";
+import { digestSessionSignal } from "./client-digest-session";
 import type { DerivedRegexField } from "@/lib/fct-derived-facets";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
@@ -12,9 +14,12 @@ const RDFS = "http://www.w3.org/2000/01/rdf-schema#";
 const validIri = (value:string) => /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^`\\]+$/i.test(value);
 
 export async function discoverApprovedRegexDerivations(property: string,
-  signal?: AbortSignal): Promise<DerivedRegexField[]> {
+  signal: AbortSignal, scope: MaestroQueryScope): Promise<DerivedRegexField[]> {
+  signal.throwIfAborted();
   if (!validIri(property)) throw new Error("Invalid spawning facet IRI.");
   const ctx = await personalContext();
+  signal = digestSessionSignal(ctx.session, signal);
+  signal.throwIfAborted();
   const graph = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`;
   const rows = await selectPersonal(`PREFIX mui: <${MUI}> PREFIX sh: <${SH}>
     PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
@@ -30,11 +35,13 @@ export async function discoverApprovedRegexDerivations(property: string,
         ?field mui:resultPredicate ?resultIri ; rdfs:label ?fieldLabel .
         OPTIONAL { ?field mui:capture ?capture }
       }
-    } ORDER BY ?provider ?capture LIMIT 100`, ctx, signal,"client-derived-facet-providers:discoverApprovedRegexDerivations","view",{tab:"shared",ribbon:"query"});
+    } ORDER BY ?provider ?capture LIMIT 100`, ctx, signal,"client-derived-facet-providers:discoverApprovedRegexDerivations","view",scope);
+  signal.throwIfAborted();
   const candidates = [...new Set(rows.map(row => row.provider?.value || "").filter(validIri))];
   if (!candidates.length) return [];
-  const approved = new Set((await readClientPolicyApprovals(candidates, signal))
+  const approved = new Set((await readClientPolicyApprovals(candidates, signal, "DerivedFacetProviderApproval", scope))
     .filter(status => status.status === "Approved").map(status => status.uri));
+  signal.throwIfAborted();
   const fields: DerivedRegexField[] = [];
   for (const row of rows) {
     if (!approved.has(row.provider?.value || "")) continue;

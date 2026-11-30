@@ -29,6 +29,8 @@ test('package lifecycle calls the profile runner once while retaining build prep
   assert.equal(scripts.build,'next build');
   assert.equal(scripts.prebuild.match(/node tools\/run-tests\.mjs --build/g)?.length,1);
   assert.doesNotMatch(scripts.prebuild,/npm run test/);
+  for (const hook of ['prebuild','predev']) assert.match(scripts[hook], /node tools\/prepare-string-metrics-wasm\.mjs/);
+  assert.ok(ACTIVE_TARGETS.includes('maestro-string-metrics-wasm-preparation.test.mjs'));
   for (const file of ['round5-static-graph-seed.mjs','round3-publish-maplibre-assets.mjs','compile-eurio-record-sef.mjs','repair-stale-view-chunks.mjs','clean-obsolete-sunburst.mjs']) assert.ok(scripts.prebuild.includes(file));
   for (const p of ['Fast','Targeted','Full']) assert.equal(scripts[`build:${p.toLowerCase()}`],`node tools/build-with-profile.mjs ${p}`);
 });

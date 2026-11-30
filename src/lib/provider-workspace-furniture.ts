@@ -9,7 +9,7 @@ export function decodeProviderEditorTab(iri: string, furniture?: ProviderFurnitu
   throw new Error("Unsupported Perspective Query Tree editor capability.");
 }
 /** One completed computation per current workspace context; never persistent. */
-export type ProviderWorkspaceMemo = { key?: string; value?: unknown; presentation?: unknown };
+export type ProviderWorkspaceMemo = { key?: string; evidenceKey?:string; registry?:unknown; value?: unknown; presentation?: unknown; dispose?:()=>void };
 export type ProviderFurniture = "results-and-provider";
 export function decodeProviderFurniture(layout: string, center: string, right: string): ProviderFurniture | undefined {
   if (!layout && !center && !right) return undefined;
@@ -22,7 +22,9 @@ export const providerBlankNodeKey = (scope:string,label:string) => JSON.stringif
 export type ProviderResultBadge = Readonly<{label:string;value:string;distance?:number;raw?:number;rawLabel?:string;note?:string;winner?:boolean}>;
 export type ProviderResultRow = Readonly<{ uri: string; title: string; score?: number; color?: string; blankNode?:Readonly<{scope:string;label:string}>; badges?:readonly ProviderResultBadge[] }>;
 export type ProviderResults = Readonly<{ complete: true; rows: readonly ProviderResultRow[] }>;
+export type ProviderPopulationQuery = Readonly<{xml:string;sparql:string;addr:string}>;
 export type ProviderResultsPage = Readonly<{
+  populationQuery?:ProviderPopulationQuery;
   phase: "waiting" | "ready" | "failed";
   rows: readonly ProviderResultRow[];
   page: number;
@@ -59,6 +61,7 @@ export function validateProviderResults(value: unknown): readonly ProviderResult
 export class ProviderFurnitureChannel {
   private owner?: AbortSignal;
   private rows: readonly ProviderResultRow[] = [];
+  private enrichedPage?:readonly ProviderResultRow[];
   private listeners = new Set<() => void>();
   private pageListeners = new Set<(page: ProviderResultsPage) => void>();
   private snapshot: ProviderResultsPage;
@@ -70,7 +73,9 @@ export class ProviderFurnitureChannel {
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   private update(changes: Partial<ProviderResultsPage>) {
     const next = {...this.snapshot,...changes};
-    next.rows = Object.freeze(this.rows.slice(next.page * next.pageSize,(next.page+1)*next.pageSize));
+    const pageChanged=next.page!==this.snapshot.page||next.pageSize!==this.snapshot.pageSize||changes.phase!==undefined;
+    if(pageChanged)this.enrichedPage=undefined;
+    next.rows = this.enrichedPage??(pageChanged?Object.freeze(this.rows.slice(next.page * next.pageSize,(next.page+1)*next.pageSize)):this.snapshot.rows);
     next.total = this.rows.length;
     this.snapshot = Object.freeze(next);
     for (const listener of this.listeners) listener();
@@ -83,14 +88,17 @@ export class ProviderFurnitureChannel {
     this.owner = signal;
     this.pageListeners.clear();
     this.rows = [];
-    this.update({phase:"waiting",page:0,error:"",selectedUri:"",highlightedUri:""});
+    this.update({phase:"waiting",page:0,error:"",selectedUri:"",highlightedUri:"",populationQuery:undefined});
   }
   detach(signal: AbortSignal) {
     if (this.owner !== signal) return;
     this.owner = undefined;
     this.pageListeners.clear();
     this.rows = [];
-    this.update({phase:"waiting",page:0,error:"",selectedUri:"",highlightedUri:""});
+    this.update({phase:"waiting",page:0,error:"",selectedUri:"",highlightedUri:"",populationQuery:undefined});
+  }
+  publishPopulationQuery(signal:AbortSignal,query:ProviderPopulationQuery){
+    this.assertOwner(signal);this.update({populationQuery:Object.freeze({...query})});
   }
   assertOwner(signal: AbortSignal) {
     if (this.owner !== signal || signal.aborted) throw new DOMException("Inactive provider furniture mount", "AbortError");
@@ -102,6 +110,13 @@ export class ProviderFurnitureChannel {
       throw error;
     }
     this.update({phase:"ready",page:0,error:"",selectedUri:"",highlightedUri:""});
+  }
+  /** Current-page enrichment never replaces or reranks the complete population. */
+  enrichPage(signal:AbortSignal,payload:ProviderResults) {
+    this.assertOwner(signal);
+    const rows=validateProviderResults(payload),current=this.snapshot.rows;
+    if(this.snapshot.phase!=="ready"||rows.length!==current.length||rows.some((r,i)=>r.uri!==current[i].uri||r.title!==current[i].title||r.score!==current[i].score||r.color!==current[i].color))throw new Error("Stale or changed provider page enrichment.");
+    this.enrichedPage=rows;this.update({});
   }
   fail(signal: AbortSignal, message: string) {
     this.assertOwner(signal);

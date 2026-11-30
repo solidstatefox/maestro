@@ -62,5 +62,60 @@ test('Record uses the same XState animation and View count uses its tab backgrou
  assert.match(pane,/<RecordProviderIndicator loading=\{recordTitleLoading\}/);assert.doesNotMatch(pane,/recordTitleShimmer|shimmer motion-reduce:shimmer-none/);
  assert.match(progress,/<ProgressGlyph context=\{context\} label="Loading Record"/);
  assert.match(machine,/outstanding\(context\) && visible\(context\) && !terminal\(context\)/);
- assert.match(bar,/bg-destructive[^"\n]*text-muted group-data-\[active\]\/view-tab:text-background/);
+ assert.match(bar,/bg-blue-600 dark:bg-blue-400[^"\n]*text-muted group-data-\[active\]\/view-tab:text-background/);
+});
+test('request observation carries real dispatch across derived signals and ignores stale observations',()=>{
+ const {observeDispatchedQuery}=require('./query-queue-observation-test-loader.cjs');
+ const a=new AbortController(),b=new AbortController(),events=[];
+ const stop=observeQueryQueueAdmission(a.signal,()=>events.push('queued'),()=>events.push('running'));
+ inheritQueryQueueObservation(a.signal,b.signal);observeAdmittedQuery(b.signal);observeDispatchedQuery(b.signal);observeDispatchedQuery(a.signal);stop();
+ assert.deepEqual(events,['queued','running']);
+ const c=new AbortController();observeQueryQueueAdmission(c.signal,()=>{},()=>events.push('late'));c.abort();observeDispatchedQuery(c.signal);assert.deepEqual(events,['queued','running']);
+});
+test('Configure observes existing request actor before retained count; UID glyphs and breadcrumb controls reuse shared components',()=>{
+ const pane=read('src/canvas/left/configure-pane.tsx'),icons=read('src/components/ui/or-uid-label.tsx'),crumb=read('src/canvas/top/breadcrumb-renderers.tsx'),tree=read('src/canvas/utils/workspace-controller.tsx');
+ assert.match(pane,/requestPending \? <ElapsedStatus/);assert.match(pane,/<IncompleteWidgetIndicator source=\{clockScope\} inheritColor/);
+ assert.match(icons,/bare \? \[\.\.\.letter\] : \[letter\]/);assert.match(icons,/bare \? "Letter" : "SquareLetter"/);
+ assert.match(crumb,/<OrUidIcon uid=\{breadcrumbNode\?\.attributes\.uid\} bare/);assert.match(tree,/<OrUidIcon uid=\{node.attributes.uid\} bare inheritColor/);
+ assert.doesNotMatch(read('src/canvas/top/breadcrumb.tsx'),/border-l border-border/);assert.doesNotMatch(crumb,/<Separator orientation="vertical" className="my-2"\/>\s*<BreadcrumbNodeMinus/);
+ assert.match(tree,/axisAvailable.*Prototypical<\/label>/);assert.match(tree,/const axisAvailable = foregroundCapabilities.axisAuthoring/);
+});
+
+// Execute actual discovery and approval adapters with a deterministic RDF read boundary.
+function loadModule(file,imports){const exports={};require('node:vm').runInNewContext(ts.transpileModule(read(file),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,require:id=>{if(!(id in imports))throw Error(id);return imports[id];},AbortController,console});return exports;}
+const plain=value=>JSON.parse(JSON.stringify(value));
+const val=value=>({type:'uri',value});
+const graphImports={'@/lib/constants/graphs':{GRAPH:{SHACL_POLICIES:'policies',OTC_TRANSCODERS:'otc',STATUS:'status',ONTOLOGY_CACHE:'ontology'},resolveGraph:(name,base)=>base+'/'+name}};
+test('facet discovery shares catalog and approval reads across datatype updates and never speculates for unknown or URI facets',async()=>{
+ const counts=new Map(),count=key=>counts.set(key,(counts.get(key)||0)+1),xsd='http://www.w3.org/2001/XMLSchema#';
+ const numeric='urn:numeric',calendar='urn:calendar',tag='urn:tag';
+ const module=loadModule('src/lib/client-facet-providers.ts',{
+   ...graphImports,
+   '@/lib/client-personal-sparql':{personalContext:async()=>({base:'urn:personal'}),selectPersonal:async q=>{count(q);if(q.includes('TagCloudFacetWidget'))return [{provider:val(tag),property:val('urn:tagProp')}];if(q.includes('SELECT DISTINCT ?provider ?property ?label ?range'))return [];if(q.includes('SELECT DISTINCT ?provider ?shape ?label'))return [{provider:val(calendar),shape:val('urn:dateShape')}];if(q.includes('NumericRangeFacetWidget'))return ['min','max'].map(alias=>({provider:val(numeric),shape:val('urn:numShape'),aggregate:val(alias.toUpperCase()),expression:val('xsd:decimal(?facetValue)'),alias:val(alias),subjectSlot:val('view'),predicateSlot:val('facetProperty'),objectSlot:val('facetValue')}));throw Error('Unexpected query');}},
+   '@/lib/maestro-client-logging':{browserLog:{warn(){}}},
+   '@/lib/client-policy-approvals':{readClientPolicyApprovals:async ids=>{count('approval:'+ids.join(','));return ids.map(uri=>({uri,status:'Approved'}));}},
+   '@/lib/client-provider-provenance':{writeClientProviderDiscovery:async()=>count('provenance')},
+   '@/lib/client-record-shacl':{readClientShaclShapeTriples:async shape=>{count('shape:'+shape);return [];},validateClientShaclRows:async(shape,_focus,_rows,data)=>({conforms:data.some(t=>t.object===xsd+(shape==='urn:dateShape'?'date':'integer'))})},
+   '@/lib/maestro-ui-component-ids':{UI_COMPONENT:{personalPane:'urn:personalPane'}},
+   '@/lib/virtuoso-numeric-coercion':{COERCIBLE_NUMERIC_MODE:'numeric',NUMERIC_LEXICAL_PATTERN:'pattern',NUMERIC_FACET_PROJECTION:'?facetNumber'},
+ });
+ const controller=new AbortController(),session=module.createFacetProviderReadSession(controller.signal);
+ const input={properties:['urn:party','urn:governor','urn:numericProp','urn:dateProp','urn:tagProp'],queryXml:'<query/>',datatypeEvidence:{}};
+ const first=await module.discoverClientFacetProviders(input,controller.signal,undefined,session);
+ assert.deepEqual(plain(first),{temporal:[],numeric:[],tags:[{uri:tag,property:'urn:tagProp'}]});
+ const readCounts=new Map([...counts].filter(([key])=>key!=='provenance'));
+ input.datatypeEvidence={'urn:numericProp':[xsd+'integer'],'urn:dateProp':[xsd+'date'],'urn:party':['urn:IRI'],'urn:governor':['urn:IRI']};
+ const second=await module.discoverClientFacetProviders(input,controller.signal,undefined,session);
+ assert.deepEqual(plain(second.numeric.flatMap(p=>p.eligibleProperties)),['urn:numericProp']);assert.deepEqual(plain(second.temporal.map(p=>p.property)),['urn:dateProp']);
+ assert.deepEqual([...counts].filter(([key])=>key!=='provenance'),[...readCounts]);
+ assert.equal(module.facetDatatypeEvidenceKey(input.properties,{'urn:party':['urn:b','urn:a','urn:b']}),module.facetDatatypeEvidenceKey([...input.properties].reverse(),{'urn:party':['urn:a','urn:b']}));
+ controller.abort();assert.throws(()=>session.once('new',async()=>true),/abort/i);
+});
+test('approval lookup consumes one positive-fact SELECT, keeps curator grants and rejects unknown providers',async()=>{
+ const queries=[],mui='gttp://ggg.maestro.ecosys/ns/ui#';
+ const facts=[{policy:val('urn:direct'),flag:val('isProvider')},{policy:val('urn:direct'),assertion:val(mui+'Approved')},{policy:val('urn:direct'),flag:val('isPerspective')},{policy:val('urn:grant'),flag:val('isProvider')},{policy:val('urn:grant'),flag:val('curated')},{policy:val('urn:pending'),flag:val('isProvider')},{policy:val('urn:curator'),flag:val('isCurator')},{policy:val('urn:curator'),flag:val('curated')}];
+ const approval=loadModule('src/lib/client-policy-approvals.ts',{...graphImports,'@/lib/client-personal-sparql':{personalContext:async()=>({base:'urn:personal'}),selectPersonal:async q=>{queries.push(q);return facts;}}});
+ const rows=await approval.readClientPolicyApprovals(['urn:direct','urn:grant','urn:pending','urn:curator','urn:missing']);
+ assert.deepEqual(plain(rows.map(r=>r.status)),['Approved','Approved','Pending','Pending',null]);assert.equal(rows[0].providerKind,'perspectives');assert.equal(queries.length,1);assert.doesNotMatch(queries[0],/OPTIONAL/);assert.match(queries[0],/implementationDigest/);assert.match(queries[0],/approvedDigest/);
+ if(process.env.MAESTRO_APPROVAL_TEST_QUERY_FILE)fs.writeFileSync(process.env.MAESTRO_APPROVAL_TEST_QUERY_FILE,queries[0]);
 });

@@ -22,7 +22,7 @@ test('SQ074 activates only the existing optional-rank fallback; unrelated HTTP 4
  assert.match(read('src/app/proxy/api/fct/route.ts'),/virtuosoRankFailure\([\s\S]*?LONG::IRI_RANK/);
 });
 
-test('query health reducer retains operation-specific failure evidence and rejects stale scope outcomes',()=>{
+test('query health reducer tracks latest actual HTTP status across operations and scopes',()=>{
  // Run the actual XState assign reducers without requiring the runtime dependency.
  // The separate TS test exercises the real actor under the normal project runner.
  let config;load('src/lib/app-lifecycle/graph-server-health-actor.ts',{xstate:{assign:fn=>fn,setup:()=>({createMachine:value=>{config=value;return value;}})}});
@@ -31,8 +31,8 @@ test('query health reducer retains operation-specific failure evidence and rejec
  const query=(operation,sequence,status,scope=1,timeout=false)=>send({type:'QUERY_REPORTED',id,endpointUrl,operation,sequence,status,scope,timeout});
  const probe=()=>send({type:'PROBE_REPORTED',startedAt:100,status:{id,testedUrl:endpointUrl,state:'ok',status:200}});
  query('results',1,400);assert.equal(context.statuses.e.state,'degraded');assert.equal(context.statuses.e.status,400);probe();assert.equal(context.statuses.e.status,400);
- query('categories',2,200);assert.equal(context.statuses.e.status,400);query('results',0,200);assert.equal(context.statuses.e.status,400);
- query('results',3,200);assert.equal(context.statuses.e.state,'ok');query('results',4,400);query('results',5,200,2);query('results',6,400,1);assert.equal(context.statuses.e.state,'ok');
+ query('categories',2,200);assert.equal(context.statuses.e.status,200);const same=context.statuses;query('results',0,200);assert.equal(context.statuses,same);
+ query('results',3,502);assert.equal(context.statuses.e.status,502);query('results',4,503);assert.equal(context.statuses.e.status,503);query('results',5,200,2);query('results',6,400,1);assert.equal(context.statuses.e.status,400);
  query('results',7,null,2,true);assert.equal(context.statuses.e.status,null);assert.equal(context.statuses.e.state,'degraded');
 });
 

@@ -1,6 +1,6 @@
 "use client";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
-import { Fragment, type ReactNode, type Dispatch, type SetStateAction } from "react";
+import { Fragment, memo, useState, type ReactNode, type Dispatch, type SetStateAction } from "react";
 import { CornerDownLeft } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -10,6 +10,19 @@ import type { ProviderResultRow } from "@/lib/provider-workspace-furniture";
 import { toLabel } from "@/lib/uri-labels";
 import type { FctResult, ScopeValue } from "@/canvas/utils/fct-response";
 type Preview = { kind: "record" | "facet"; label: string; direction: "forward" | "reverse" } | null;
+/** Exact evidence remains available without mounting thousands of badges. */
+const EvidenceBadges=memo(function EvidenceBadges({badges}:{badges:NonNullable<ProviderResultRow["badges"]>}) {
+  const [page,setPage]=useState(0),size=40,offset=Math.min(page,Math.max(0,Math.ceil(badges.length/size)-1))*size;
+  return <div className="flex flex-wrap items-center gap-1.5 border-t border-border px-3 py-2" aria-label="Resemblance evidence and distances">
+    {badges.slice(offset,offset+size).map((badge,i)=><Tooltip key={offset+i}><TooltipTrigger render={<span tabIndex={0} className="inline-flex max-w-full flex-wrap items-baseline gap-1 rounded-md bg-muted px-2 py-1 text-[11px] font-normal text-muted-foreground">
+                          <span className="font-medium text-foreground">{badge.label}</span><span className="max-w-[240px] truncate">{badge.value}</span>
+                          {badge.distance!==undefined&&<span className="tabular-nums text-foreground">{((1-badge.distance)*100).toLocaleString(undefined,{maximumFractionDigits:2})}% · Distance {badge.distance.toPrecision(4)}</span>}
+                          {badge.raw!==undefined&&<span className="tabular-nums">{badge.rawLabel??"Raw"}={badge.raw.toPrecision(5)}</span>}
+                          {badge.winner&&<span className="font-medium">Best</span>}{badge.note&&<span>{badge.note}</span>}
+                        </span>}/><TooltipContent>{badge.label}: {badge.value}{badge.distance!==undefined?` · Normalized distance (1 − closeness): ${badge.distance}`:""}{badge.raw!==undefined?` · ${badge.rawLabel??"Raw metric"}: ${badge.raw}`:""}{badge.note?` · ${badge.note}`:""}</TooltipContent></Tooltip>)}
+    {badges.length>size&&<div className="flex w-full items-center gap-2 text-xs"><button type="button" disabled={offset===0} onClick={()=>setPage(p=>p-1)}>Previous</button><span>{offset+1}–{Math.min(offset+size,badges.length)} / {badges.length}</span><button type="button" disabled={offset+size>=badges.length} onClick={()=>setPage(p=>p+1)}>Next</button></div>}
+  </div>;
+});
 export interface BrowseResultsProps {
   results: FctResult[];
   scoreByUri?: ReadonlyMap<string, Pick<ProviderResultRow,"score"|"color"|"badges"|"blankNode">>;
@@ -132,14 +145,7 @@ export function BrowseResults({ results, seenUris, selectedUri, expandedUris, se
                         <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground"><span>Score</span><span className="tabular-nums">{(decoration.score * 100).toFixed(1)}%</span></div>
                         <div role="meter" aria-label="Result score" aria-valuemin={0} aria-valuemax={100} aria-valuenow={decoration.score * 100} className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{width:`${decoration.score * 100}%`,backgroundColor:decoration.color}} /></div>
                       </div>}
-                      {Boolean(decoration?.badges?.length) && <div className="flex flex-wrap items-center gap-1.5 border-t border-border px-3 py-2" aria-label="Resemblance evidence and distances">
-                        {decoration?.badges?.map((badge,i)=><Tooltip key={i}><TooltipTrigger render={<span tabIndex={0} className="inline-flex max-w-full flex-wrap items-baseline gap-1 rounded-md bg-muted px-2 py-1 text-[11px] font-normal text-muted-foreground">
-                          <span className="font-medium text-foreground">{badge.label}</span><span className="max-w-[240px] truncate">{badge.value}</span>
-                          {badge.distance!==undefined&&<span className="tabular-nums text-foreground">Distance {badge.distance.toPrecision(4)}</span>}
-                          {badge.raw!==undefined&&<span className="tabular-nums">{badge.rawLabel??"Raw"}={badge.raw.toPrecision(5)}</span>}
-                          {badge.winner&&<span className="font-medium">Best</span>}{badge.note&&<span>{badge.note}</span>}
-                        </span>}/><TooltipContent>{badge.label}: {badge.value}{badge.distance!==undefined?` · Normalized distance (1 − closeness): ${badge.distance}`:""}{badge.raw!==undefined?` · ${badge.rawLabel??"Raw metric"}: ${badge.raw}`:""}{badge.note?` · ${badge.note}`:""}</TooltipContent></Tooltip>)}
-                      </div>}
+                      {Boolean(decoration?.badges?.length) && <EvidenceBadges key={item.uri} badges={decoration!.badges!}/>}
                       {isRootView && liveQueryHasText && isExpanded && search.trim().length > 0 && (
                         <div className="border-t border-border px-3 py-2" aria-label="Matching Record properties">
                           <table className={DEFAULT_RECORD_TABLE}>

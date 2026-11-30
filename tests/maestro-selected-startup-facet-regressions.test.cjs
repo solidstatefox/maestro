@@ -146,7 +146,7 @@ test('[18] History and Bookmarks page size uses the center Results page-size con
       assert.ok(machine.includes('QUERY_CHANGED'));
       const page = require('node:fs').readFileSync('src/canvas/tab/view/page.tsx','utf8');
       assert.ok(page.includes('viewPagination'));
-      assert.ok(page.includes('perspectivePageReady'));
+      assert.ok(page.includes('foregroundCapabilities.perspective'));
       assert.ok(source.includes('pageRows'));
       assert.ok(!source.includes('setPageSize'));
 

@@ -1,4 +1,9 @@
+import type { ProviderWorkspaceMemo } from "../provider-workspace-furniture";
 import { assign, createActor, fromCallback, sendTo, setup } from "xstate";
+import { BUILTIN_ANALYSIS_URIS } from "../builtin-analyses";
+import { NODE_ANALYTICS_ANALYSIS_URI } from "../overview-analytics-ids";
+import { OVERVIEW_PERSPECTIVE_URI } from "../overview-metrics";
+import type { DiscoveredViewProvider } from "../personal-sparql-reads";
 import type { ProviderKind } from "@/lib/provider-catalog-xslt";
 
 /** The foreground is a state-machine selection, not a display hint for a
@@ -53,95 +58,235 @@ type ExecuteRequest = {
   type: "EXECUTE";
   ownerKey: string;
   generation: number;
+  dedupeKey?: string;
+  personalSessionKey?: string;
   signal?: AbortSignal | null;
   run: (signal: AbortSignal) => Promise<unknown>;
   resolve: (result: unknown) => void;
   reject: (reason: unknown) => void;
 };
+/** Observed facts from existing lifecycle actors and the committed Results page.
+ * No caller can supply a combined readiness flag or an authorized capability. */
+export type PerspectiveEvidence = Readonly<DiscoveredViewProvider>;
+export type ForegroundEvidence = Readonly<{
+  hydrated: boolean; restoreError: boolean; queryAvailable: boolean;
+  sessionKey: string; policiesReady: boolean;
+  queryIdentity: string; loadedIdentity: string; queryOperation: string; committedOperation: string;
+  searching: boolean; queryPhase: string;
+  discoveryKey: string; expectedDiscoveryKey: string; discoveryPhase: string;
+  discoveryItems: readonly PerspectiveEvidence[]; discoveryError: string;
+  categoryEvidenceReady: boolean; explicitClassCount: number; contextLoading: boolean;
+  historyId: string; contextPhase: string;
+  analysisUris: readonly string[];
+  providerRevision: string; computationRevision: string;
+}>;
 type Event = ExecuteRequest | { type: "NAVIGATE"; selection: MaestroQueryViewSelection }
-  | { type: "CANCEL" } | { type: "RESUME" } | { type: "SET_READY"; ready: boolean } | { type: "QUERY_CHANGED" };
-type Context = { selection: MaestroQueryViewSelection; owner: MaestroQueryViewOwner; generation: number; cancelled: boolean; ready: boolean };
+  | { type: "CANCEL" } | { type: "RESUME" } | { type: "EVIDENCE_OBSERVED"; ownerKey: string; generation: number; evidence: ForegroundEvidence }
+  | { type: "ACCESS_OBSERVED"; access: AccessEvidence } | { type: "DISCOVERY_OBSERVED"; key: string; phase: string } | { type: "QUERY_CHANGED" };
+type AccessEvidence = Readonly<{ state: string; sessionKey: string; policyStage: string }>;
+function admitsPersonalSession(access: AccessEvidence, key: string): boolean {
+  return !!key && access.state === "signedIn" && access.policyStage === "ready" && access.sessionKey === key;
+}
+const emptyAccess: AccessEvidence = {state:"restoring",sessionKey:"",policyStage:"unavailable"};
+type Context = { selection: MaestroQueryViewSelection; owner: MaestroQueryViewOwner; generation: number; evidence: ForegroundEvidence | null; access: AccessEvidence; grant: Admission };
+export function isPublicAnalysis(uri: string): boolean {
+  return !uri || BUILTIN_ANALYSIS_URIS.has(uri) || uri === OVERVIEW_PERSPECTIVE_URI || uri === NODE_ANALYTICS_ANALYSIS_URI;
+}
+type Admission = { phase: "waiting" | "browse" | "catalog" | "discovery" | "perspective" | "furniture" | "axis" | "analysis"; key: string; furnitureKey: string; computationKey: string; provider?: PerspectiveEvidence };
+const phase = (name: Admission["phase"], key = ""): Admission => ({ phase: name, key, furnitureKey: "", computationKey: "" });
+/** Pure transition guard input; only the machine calls this policy. Discovery
+ * can proceed under its separately named prerequisite actor, not as a provider. */
+function resolveAdmission(selection: MaestroQueryViewSelection, e: ForegroundEvidence | null, access: AccessEvidence): Admission {
+  if (!e || !e.hydrated || e.restoreError || !e.queryAvailable) return phase("waiting");
+  if (selection.tab === "browse") return phase("browse");
+  const personal = access.state === "signedIn" && Boolean(access.sessionKey) && access.policyStage === "ready" && e.sessionKey === access.sessionKey;
+  if (selection.tab === "analyze") {
+    if (isPublicAnalysis(selection.selectedAnalysisUri)) return phase("analysis");
+    return personal && e.analysisUris.includes(selection.selectedAnalysisUri) ? phase("analysis", e.sessionKey) : phase("waiting");
+  }
+  if (!personal) return phase("waiting");
+  const pageReady = !e.searching && e.queryPhase === "ready" && e.committedOperation === e.queryOperation && e.loadedIdentity === e.queryIdentity;
+  if (selection.viewPanel === "providers") return selection.viewProvider && pageReady ? phase("catalog", e.sessionKey) : phase("discovery", e.sessionKey);
+  const prerequisite = (e.categoryEvidenceReady || e.explicitClassCount > 0) && !e.contextLoading && (!e.historyId || e.contextPhase !== "idle");
+  if (!e.policiesReady || !prerequisite || e.discoveryPhase !== "ready" || e.discoveryKey !== e.expectedDiscoveryKey || e.discoveryError)
+    return phase("discovery", e.sessionKey);
+  const provider = e.discoveryItems.find(item => item.uri === selection.selectedViewUri);
+  if (!provider || !pageReady)
+    return phase("discovery", e.sessionKey);
+  const key = JSON.stringify([e.sessionKey, e.expectedDiscoveryKey, provider, e.providerRevision]);
+  const computationKey = JSON.stringify([e.sessionKey, provider, e.computationRevision]);
+  return { phase: provider.furniture ? provider.editorTab === "axis" ? "axis" : "furniture" : "perspective", key,
+    furnitureKey: provider.furniture ? key : "", computationKey, provider };
+}
+function sameEvidence(previous: ForegroundEvidence | null, next: ForegroundEvidence): boolean {
+  if (!previous) return false;
+  return (Object.keys(next) as (keyof ForegroundEvidence)[]).every(key => {
+    if (key === "discoveryItems") return previous.discoveryItems.length === next.discoveryItems.length && previous.discoveryItems.every((item,index)=>(item===next.discoveryItems[index] || JSON.stringify(item)===JSON.stringify(next.discoveryItems[index])));
+    if (key === "analysisUris") return previous.analysisUris.length === next.analysisUris.length && previous.analysisUris.every((uri,index)=>uri===next.analysisUris[index]);
+    return previous[key] === next[key];
+  });
+}
+function authorityChanged(context: Context, evidence: ForegroundEvidence): boolean {
+  const previous = context.grant;
+  const next = resolveAdmission(context.selection, evidence, context.access);
+  return previous.phase !== next.phase || previous.key !== next.key || previous.computationKey !== next.computationKey;
+}
 
 /** The worker is an invoked XState actor: it *starts* every transport, owns
  * every AbortController, and stops all of them on its own state exit. React
  * may send a query intent, but it cannot dispatch a network request. */
-const viewOperations = fromCallback<ExecuteRequest>(({ receive }) => {
-  const running = new Set<AbortController>();
+type OperationEvent = ExecuteRequest | { type: "REVOKE_PERSONAL" };
+const viewOperations = fromCallback<OperationEvent>(({ receive }) => {
+  type Subscriber = { finish: (ok: boolean, value: unknown) => void };
+  type Flight = { controller: AbortController; key?: string; personal: boolean; subscribers: Set<Subscriber> };
+  const running = new Set<Flight>();
+  const flights = new Map<string, Flight>();
+  const remove = (flight: Flight) => {
+    running.delete(flight);
+    if (flight.key && flights.get(flight.key) === flight) flights.delete(flight.key);
+  };
+  const settle = (flight: Flight, ok: boolean, value: unknown) => {
+    remove(flight);
+    for (const subscriber of [...flight.subscribers]) subscriber.finish(ok,value);
+  };
+  const stop = (flight: Flight) => {
+    const controller = flight.controller;
+    controller.abort();
+    settle(flight,false,maestroOffstageError());
+  };
   receive((event) => {
-    if (event.type !== "EXECUTE") return;
+    if (event.type === "REVOKE_PERSONAL") {
+      for (const flight of [...running]) if (flight.personal) stop(flight);
+      return;
+    }
     if (event.signal?.aborted) { event.reject(maestroOffstageError()); return; }
-    const controller = new AbortController();
-    running.add(controller);
-    const onAbort = () => controller.abort();
-    event.signal?.addEventListener("abort", onAbort, { once: true });
-    if (event.signal?.aborted) controller.abort();
-    const rejectAborted = () => { finish(); event.reject(maestroOffstageError()); };
-    const finish = () => { event.signal?.removeEventListener("abort", onAbort); controller.signal.removeEventListener("abort", rejectAborted); running.delete(controller); };
-    if (controller.signal.aborted) { finish(); event.reject(maestroOffstageError()); return; }
-    // Work is invoked inside the live child actor, never inside the transport's
-    // queue-drain callback or a React effect. The worker owns cancellation.
+    const key = event.dedupeKey ? JSON.stringify([event.ownerKey,event.generation,event.personalSessionKey,event.dedupeKey]) : undefined;
+    const existing = key ? flights.get(key) : undefined;
+    const flight = existing ?? {controller:new AbortController(),key,personal:!!event.personalSessionKey,subscribers:new Set<Subscriber>()};
+    if (!existing) { running.add(flight); if (key) flights.set(key,flight); }
+    const subscriber: Subscriber = {finish(ok,value) {
+      if (!flight.subscribers.delete(subscriber)) return;
+      event.signal?.removeEventListener("abort", onAbort);
+      if (ok) event.resolve(value); else event.reject(value);
+    }};
+    const onAbort = () => {
+      subscriber.finish(false,maestroOffstageError());
+      if (!flight.subscribers.size) stop(flight);
+    };
+    flight.subscribers.add(subscriber);
+    event.signal?.addEventListener("abort",onAbort,{once:true});
+    if (event.signal?.aborted) onAbort();
+    if (existing || flight.controller.signal.aborted) return;
+    // Only the live invoked actor starts work. Concurrent equivalent intents
+    // share one invocation, but each subscriber has independent cancellation.
+    const signal = flight.controller.signal;
     void Promise.resolve().then(() => {
-      controller.signal.throwIfAborted();
-      return event.run(controller.signal);
-    }).then((result) => {
-      if (controller.signal.aborted) event.reject(maestroOffstageError());
-      else event.resolve(result);
-    }, event.reject).finally(finish);
-    controller.signal.addEventListener("abort", rejectAborted, { once: true });
+      signal.throwIfAborted();
+      return event.run(signal);
+    }).then(result => settle(flight,!signal.aborted,signal.aborted?maestroOffstageError():result), error => settle(flight,false,error));
   });
-  return () => { for (const controller of running) controller.abort(); running.clear(); };
+  return () => { for (const flight of [...running]) stop(flight); };
 });
 
 export const maestroQueryViewMachine = setup({
-  types: { context: {} as Context, events: {} as Event },
+  types: { context: {} as Context, events: {} as Event, input: {} as {generation: number} },
   actors: { operations: viewOperations },
 }).createMachine({
   id: "maestro-workspace-view-execution", initial: "waiting",
-  context: () => ({ selection: { ...DEFAULT_QUERY_VIEW_SELECTION }, owner: maestroQueryViewOwner(DEFAULT_QUERY_VIEW_SELECTION), generation: 0, cancelled: false, ready: false }),
+  context: ({input}) => ({ selection: { ...DEFAULT_QUERY_VIEW_SELECTION }, owner: maestroQueryViewOwner(DEFAULT_QUERY_VIEW_SELECTION), generation: input.generation, evidence: null, access: emptyAccess, grant: phase("waiting") }),
   on: {
     NAVIGATE: [
       { guard: ({ context, event }) => context.owner.key === maestroQueryViewOwner(event.selection).key,
         actions: assign(({ event }) => ({ selection: { ...event.selection } })) },
-      { guard: ({ context }) => context.cancelled,
-        actions: assign(({ context, event }) => ({ selection: { ...event.selection }, owner: maestroQueryViewOwner(event.selection), generation: context.generation + 1, ready: false })) },
       { target: ".waiting", reenter: true, actions: assign(({ context, event }) => ({
-        selection: { ...event.selection }, owner: maestroQueryViewOwner(event.selection), generation: context.generation + 1, ready: false,
+        selection: { ...event.selection }, owner: maestroQueryViewOwner(event.selection), generation: context.generation + 1, evidence: null, grant:phase("waiting"),
       })) },
     ],
-    SET_READY: [
-      { guard: ({ context, event }) => !context.cancelled && event.ready, target: ".foreground",
-        actions: assign({ ready: true }) },
-      { guard: ({ context, event }) => !context.cancelled && !event.ready, target: ".waiting",
-        actions: assign({ ready: false }) },
-      { actions: assign(({ event }) => ({ ready: event.ready })) },
+    ACCESS_OBSERVED: [
+      { guard: ({context,event})=>JSON.stringify(context.access)===JSON.stringify(event.access) },
+      // Personal approval evidence cannot survive a changed account or policy lifecycle.
+      { guard: ({context})=>context.selection.tab==="view" || context.selection.tab==="analyze" && !isPublicAnalysis(context.selection.selectedAnalysisUri),
+        target:".waiting", reenter:true, actions:assign(({context,event})=>({access:event.access,evidence:null,grant:phase("waiting"),generation:context.generation+1})) },
+      { guard: ({context})=>(context.grant.phase === "browse" || context.grant.phase === "analysis"), actions:[assign(({event})=>({access:event.access})),sendTo("view-operations",()=>({type:"REVOKE_PERSONAL"} as const))] },
+      { actions:assign(({event})=>({access:event.access})) },
     ],
-    QUERY_CHANGED: [
-      { guard: ({context}) => !context.cancelled && context.ready, target: ".foreground", reenter: true, actions: assign(({context}) => ({generation:context.generation+1})) },
-      { actions: assign(({context}) => ({generation:context.generation+1})) },
+    DISCOVERY_OBSERVED: {
+      guard: ({context,event})=>Boolean(context.grant.provider) && (event.phase!=="ready" || event.key!==context.evidence?.discoveryKey),
+      target:".waiting", reenter:true,
+      actions:assign(({context})=>({evidence:null,grant:phase("waiting"),generation:context.generation+1})),
+    },
+    EVIDENCE_OBSERVED: [
+      { guard: ({ context, event }) => event.ownerKey !== context.owner.key || event.generation !== context.generation },
+      { guard: ({ context, event }) => sameEvidence(context.evidence,event.evidence) },
+      { guard: ({context,event}) => authorityChanged(context,event.evidence), target: ".resolving", reenter: true,
+        actions: assign(({context,event})=>({evidence:event.evidence,generation:context.generation+1})) },
+      { actions: assign(({event})=>({evidence:event.evidence})) },
     ],
-    CANCEL: { target: ".cancelled", actions: assign({ cancelled: true }) },
-    RESUME: [
-      { guard: ({ context }) => context.ready, target: ".foreground", reenter: true,
-        actions: assign(({ context }) => ({ cancelled: false, generation: context.generation + 1 })) },
-      { target: ".waiting", actions: assign(({ context }) => ({ cancelled: false, generation: context.generation + 1 })) },
-    ],
+    QUERY_CHANGED: { target: ".waiting", reenter: true, actions: assign(({context})=>({generation:context.generation+1,evidence:null,grant:phase("waiting")})) },
+    CANCEL: { target: ".cancelled", actions: assign(({context})=>({generation:context.generation+1,evidence:null,grant:phase("waiting")})) },
   },
   states: {
     waiting: { on: { EXECUTE: { actions: ({ event }) => event.reject(maestroOffstageError()) } } },
+    resolving: { entry: assign(({context})=>({grant:resolveAdmission(context.selection,context.evidence,context.access)})), always: [
+      { guard: ({context})=>context.grant.phase==="browse", target: "foreground.browse" },
+      { guard: ({context})=>context.grant.phase==="catalog", target: "foreground.catalog" },
+      { guard: ({context})=>context.grant.phase==="discovery", target: "discovery" },
+      { guard: ({context})=>context.grant.phase==="perspective", target: "foreground.perspective" },
+      { guard: ({context})=>context.grant.phase==="furniture", target: "foreground.furniture" },
+      { guard: ({context})=>context.grant.phase==="axis", target: "foreground.axis" },
+      { guard: ({context})=>context.grant.phase==="analysis", target: "foreground.analysis" },
+      { target: "waiting" },
+    ] },
+    discovery: { on: { EXECUTE: { actions: ({ event }) => event.reject(maestroOffstageError()) } } },
     foreground: {
       invoke: { id: "view-operations", src: "operations" },
+      initial: "browse",
+      states: { browse: {}, catalog: {}, perspective: {}, furniture: {}, axis: {}, analysis: {} },
       on: {
         EXECUTE: [
-          { guard: ({ context, event }) => !context.cancelled && event.ownerKey === context.owner.key && event.generation === context.generation,
+          { guard: ({ context, event }) => event.ownerKey === context.owner.key && event.generation === context.generation &&
+            (!event.personalSessionKey || admitsPersonalSession(context.access,event.personalSessionKey)),
             actions: sendTo("view-operations", ({ event }) => event) },
           { actions: ({ event }) => event.reject(maestroOffstageError()) },
         ],
       },
     },
-    cancelled: { on: { EXECUTE: { actions: ({ event }) => event.reject(maestroOffstageError()) } } },
+    cancelled: { on: {
+      DISCOVERY_OBSERVED: { actions:assign({evidence:null}) },
+      ACCESS_OBSERVED: { actions:assign(({event})=>({access:event.access,evidence:null,grant:phase("waiting")})) },
+      NAVIGATE: [
+        { guard: ({context,event})=>context.owner.key===maestroQueryViewOwner(event.selection).key, actions:assign(({event})=>({selection:{...event.selection}})) },
+        { actions:assign(({context,event})=>({selection:{...event.selection},owner:maestroQueryViewOwner(event.selection),generation:context.generation+1,evidence:null})) },
+      ],
+      EVIDENCE_OBSERVED: { guard:({context,event})=>event.ownerKey===context.owner.key && event.generation===context.generation,
+        actions:assign(({event})=>({evidence:event.evidence})) },
+      QUERY_CHANGED: {actions:assign(({context})=>({generation:context.generation+1,evidence:null}))},
+      CANCEL: {},
+      EXECUTE: { actions: ({ event }) => event.reject(maestroOffstageError()) },
+      RESUME: { target: "waiting", actions: assign(({context})=>({generation:context.generation+1,evidence:null,grant:phase("waiting")})) },
+    } },
   },
 });
-
+export type ForegroundSnapshot = ReturnType<ReturnType<typeof createForegroundActor>["getSnapshot"]>;
+function createForegroundActor(generation = 0) { return createActor(maestroQueryViewMachine, {input:{generation}}); }
+/** Local authoring can repair a query even when its Results have failed. This is
+ * not an execution grant: registry/network work still needs the mounted provider. */
+export function axisAuthoringAllowed(snapshot: ForegroundSnapshot): boolean {
+  if (snapshot.matches("cancelled")) return false;
+  const {selection,evidence:e,access} = snapshot.context;
+  return Boolean(selection.tab === "view" && selection.viewPanel !== "providers" && e && e.hydrated && !e.restoreError && e.queryAvailable &&
+    admitsPersonalSession(access,e.sessionKey) && e.policiesReady && e.discoveryPhase === "ready" && e.discoveryKey === e.expectedDiscoveryKey && !e.discoveryError &&
+    e.discoveryItems.some(provider => provider.uri === selection.selectedViewUri && provider.furniture && provider.editorTab === "axis"));
+}
+export function selectForegroundCapabilities(snapshot: ForegroundSnapshot) {
+  const axis = snapshot.matches({foreground:"axis"});
+  const furniture = axis || snapshot.matches({foreground:"furniture"});
+  const perspective = furniture || snapshot.matches({foreground:"perspective"});
+  const admission = perspective ? snapshot.context.grant : null;
+  return { axis, axisAuthoring: axis || axisAuthoringAllowed(snapshot), furniture, perspective, facets: snapshot.matches({foreground:"browse"}) || furniture, analysis:snapshot.matches({foreground:"analysis"}),
+    catalog:snapshot.matches({foreground:"catalog"}), foreground:snapshot.matches("foreground"),
+    furnitureKey:admission?.furnitureKey ?? "", computationKey:admission?.computationKey ?? "", provider:admission?.provider };
+}
 
 type LifecycleEvent = ExecuteRequest | { type: "OBSERVE"; key: string; ready: boolean } | { type: "CANCEL" } | { type: "RESUME" };
 type LifecycleContext = { key: string; ready: boolean; generation: number; cancelled: boolean };
@@ -182,7 +327,10 @@ function scopedOperations() { return createActor(maestroScopedOperationsMachine)
 /** Each workspace constructs and starts its own supervisor. There is no
  * module-global actor or separate registry of stale offstage requests. */
 export function createMaestroQueryViewCoordinator() {
-  let actor = createActor(maestroQueryViewMachine);
+  let actor = createForegroundActor();
+  const providerModels = new Map<string,ProviderWorkspaceMemo>();
+  const clearProviderModels = () => {for(const model of providerModels.values())model.dispose?.();providerModels.clear();};
+  let modelScope="";
   const createScopes = () => ({ shared: scopedOperations(), record: scopedOperations(), personal: scopedOperations() });
   let scopes = createScopes();
   const savedScopes: Record<MaestroLifecycleScope, {key:string;ready:boolean}> = {
@@ -193,7 +341,7 @@ export function createMaestroQueryViewCoordinator() {
   let stopped = false;
   let savedSelection: MaestroQueryViewSelection = { ...DEFAULT_QUERY_VIEW_SELECTION };
   let savedCancelled = false;
-  let savedReady = false;
+  let savedGeneration = 0;
   const listeners = new Set<() => void>();
   let subscription: { unsubscribe(): void } | null = null;
   const notify = () => { for (const listener of listeners) listener(); };
@@ -213,13 +361,13 @@ export function createMaestroQueryViewCoordinator() {
   return {
     start() {
       if (stopped) {
-        actor = createActor(maestroQueryViewMachine);
+        actor = createForegroundActor(savedGeneration + 1);
         scopes = createScopes();
         stopped = false; started = false;
         ensureStarted();
         actor.send({ type: "NAVIGATE", selection: savedSelection });
-        if (savedReady) actor.send({ type: "SET_READY", ready: true });
         if (savedCancelled) actor.send({ type: "CANCEL" });
+        // Re-observe prerequisites after restart; old evidence cannot grant a new lease.
       } else ensureStarted();
     },
     select(selection: MaestroQueryViewSelection): boolean {
@@ -230,7 +378,56 @@ export function createMaestroQueryViewCoordinator() {
       actor.send({ type: "NAVIGATE", selection });
       return actor.getSnapshot().context.owner.key !== old;
     },
-    setReady(ready: boolean) { ensureStarted(); if(actor.getSnapshot().context.ready !== ready) actor.send({ type: "SET_READY", ready }); },
+    observeAccess(access: AccessEvidence) {
+      if (stopped) return;
+      ensureStarted();
+      const previous=actor.getSnapshot().context.access;
+      if(access.state!=="signedIn"||access.sessionKey!==previous.sessionKey){clearProviderModels();modelScope="";}
+      if (JSON.stringify(previous) !== JSON.stringify(access)) actor.send({type:"ACCESS_OBSERVED",access});
+    },
+    observeDiscovery(key: string, phase: string) {
+      if (stopped || !started) return;
+      const grant = actor.getSnapshot().context.grant;
+      if (grant.provider && (phase!=="ready" || key!==actor.getSnapshot().context.evidence?.discoveryKey)) actor.send({type:"DISCOVERY_OBSERVED",key,phase});
+    },
+    observeEvidence(ownerKey: string, generation: number, evidence: ForegroundEvidence) {
+      if (stopped) return;
+      ensureStarted();
+      const current = actor.getSnapshot().context;
+      if (current.owner.key !== ownerKey || current.generation !== generation || sameEvidence(current.evidence,evidence)) return;
+      const scope=JSON.stringify([evidence.sessionKey,evidence.computationRevision]);
+      if(scope!==modelScope){clearProviderModels();modelScope=scope;}
+      actor.send({type:"EVIDENCE_OBSERVED",ownerKey,generation,evidence});
+    },
+    providerComputationMemo(key:string):ProviderWorkspaceMemo|undefined {
+      const snapshot=actor.getSnapshot();
+      if(stopped||!key||snapshot.context.grant.computationKey!==key||!selectForegroundCapabilities(snapshot).furniture)return undefined;
+      const model=providerModels.get(key)??{};
+      providerModels.delete(key);providerModels.set(key,model);
+      while(providerModels.size>4){const oldest=providerModels.keys().next().value;if(oldest===undefined)break;providerModels.get(oldest)?.dispose?.();providerModels.delete(oldest);}
+      return model;
+    },
+    isAxisAuthoringAuthorized(generation: number) {
+      const snapshot = actor.getSnapshot();
+      return !stopped && snapshot.context.generation === generation && selectForegroundCapabilities(snapshot).axisAuthoring;
+    },
+    isAxisAuthorized(generation: number) {
+      const snapshot = actor.getSnapshot();
+      return !stopped && snapshot.context.generation === generation && snapshot.matches({foreground:"axis"});
+    },
+    isFurnitureAuthorized(generation: number) {
+      const snapshot = actor.getSnapshot();
+      return !stopped && snapshot.context.generation === generation && selectForegroundCapabilities(snapshot).furniture;
+    },
+    isForegroundScope(scope: MaestroQueryScope, generation: number) {
+      const snapshot = actor.getSnapshot();
+      return !stopped && snapshot.context.generation === generation && snapshot.matches("foreground") && maestroViewClaimAllowed(snapshot.context.owner,scope);
+    },
+    isPersonalForegroundScope(scope: MaestroQueryScope, generation: number, sessionKey: string) {
+      const snapshot = actor.getSnapshot();
+      return !stopped && snapshot.context.generation === generation && snapshot.matches("foreground") && maestroViewClaimAllowed(snapshot.context.owner,scope) &&
+        admitsPersonalSession(snapshot.context.access,sessionKey);
+    },
     observeScope(name: MaestroLifecycleScope, key: string, ready: boolean) {
       ensureStarted();
       const previous = savedScopes[name];
@@ -244,38 +441,39 @@ export function createMaestroQueryViewCoordinator() {
       if (key === "shared:query") return scopes.shared.getSnapshot().matches("active");
       if (key === "record:session") return scopes.record.getSnapshot().matches("active");
       if (key === "personal:session") return scopes.personal.getSnapshot().matches("active");
-      return key === actor.getSnapshot().context.owner.key;
+      return actor.getSnapshot().matches("foreground") && key === actor.getSnapshot().context.owner.key;
     },
     isReady: () => actor.getSnapshot().matches("foreground"),
-    cancel() { ensureStarted(); if (actor.getSnapshot().context.cancelled) return; savedCancelled = true; actor.send({ type: "CANCEL" }); for (const child of Object.values(scopes)) child.send({type:"CANCEL"}); },
-    resume() { ensureStarted(); if (!actor.getSnapshot().context.cancelled) return; savedCancelled = false; actor.send({ type: "RESUME" }); for (const child of Object.values(scopes)) child.send({type:"RESUME"}); },
+    cancel() { ensureStarted(); if (actor.getSnapshot().matches("cancelled")) return; savedCancelled = true; actor.send({ type: "CANCEL" }); for (const child of Object.values(scopes)) child.send({type:"CANCEL"}); },
+    resume() { ensureStarted(); if (!actor.getSnapshot().matches("cancelled")) return; savedCancelled = false; actor.send({ type: "RESUME" }); for (const child of Object.values(scopes)) child.send({type:"RESUME"}); },
     getActive: () => actor.getSnapshot().context.owner,
     getSelection: () => actor.getSnapshot().context.selection,
     getGeneration: () => actor.getSnapshot().context.generation,
     getSnapshot: () => actor.getSnapshot(),
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    execute<T>(scope: MaestroQueryScope, run: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal | null): Promise<T> {
+    execute<T>(scope: MaestroQueryScope, run: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal | null, expectedGeneration?: number, options?: {dedupeKey?: string; personalSessionKey?: string}): Promise<T> {
       if (stopped || signal?.aborted) return Promise.reject(maestroOffstageError());
       ensureStarted();
       const ownedScope = lifecycleScope(scope);
       if (ownedScope) {
         const child = scopes[ownedScope], snapshot = child.getSnapshot();
-        if (!snapshot.matches("active") || actor.getSnapshot().context.cancelled) return Promise.reject(maestroOffstageError());
+        if (!snapshot.matches("active") || actor.getSnapshot().matches("cancelled")) return Promise.reject(maestroOffstageError());
         return new Promise<T>((resolve,reject)=>child.send({type:"EXECUTE",ownerKey:snapshot.context.key,generation:snapshot.context.generation,signal,
           run:run as (signal:AbortSignal)=>Promise<unknown>,resolve:resolve as (value:unknown)=>void,reject}));
       }
-      const { owner, generation, cancelled } = actor.getSnapshot().context;
-      if (cancelled || !actor.getSnapshot().matches("foreground") || !maestroViewClaimAllowed(owner, scope)) return Promise.reject(maestroOffstageError());
+      const { owner, generation } = actor.getSnapshot().context;
+      if (!actor.getSnapshot().matches("foreground") || !maestroViewClaimAllowed(owner, scope) || (expectedGeneration !== undefined && expectedGeneration !== generation)) return Promise.reject(maestroOffstageError());
       return new Promise<T>((resolve, reject) => actor.send({
-        type: "EXECUTE", ownerKey: owner.key, generation, signal,
+        type: "EXECUTE", ownerKey: owner.key, generation, signal, ...options,
         run: run as (signal: AbortSignal) => Promise<unknown>, resolve: resolve as (result: unknown) => void, reject,
       }));
     },
     stop() {
       if (stopped) return;
       savedSelection = actor.getSnapshot().context.selection;
-      savedCancelled = actor.getSnapshot().context.cancelled;
-      savedReady = actor.getSnapshot().context.ready;
+      savedCancelled = actor.getSnapshot().matches("cancelled");
+      savedGeneration = actor.getSnapshot().context.generation;
+      clearProviderModels();modelScope="";
       stopped = true; started = false;
       subscription?.unsubscribe(); subscription = null;
       for (const sub of scopeSubscriptions) sub.unsubscribe(); scopeSubscriptions = [];

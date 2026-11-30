@@ -1,8 +1,7 @@
 "use client";
 import { assign, createActor, setup } from "xstate";
 
-export type ReferenceDraft = {
-  parentId: string;
+export type ReferenceTuple = {
   valueId: string | null;
   mode: "from" | "fromView" | "constant";
   targetId: string;
@@ -10,7 +9,10 @@ export type ReferenceDraft = {
   datatype: string;
   lang: string;
   op: string;
+  uid?: string;
+  prototypical?: boolean;
 };
+export type ReferenceDraft = ReferenceTuple & {parentId:string; sourceXml?:string; propertyEditor?:boolean; tuples?:ReferenceTuple[]; activeTuple?:number;};
 
 type PickerContext = { draft: ReferenceDraft | null };
 type PickerEvent =
@@ -31,7 +33,7 @@ export const maestroReferencePickerMachine = setup({
       draft: context.draft && event.type === "CHANGE" ? { ...context.draft, ...event.patch } : context.draft,
     })),
     pick: assign(({ context, event }) => ({
-      draft: context.draft && event.type === "PICK" ? { ...context.draft, targetId: event.targetId } : context.draft,
+      draft: context.draft && event.type === "PICK" ? { ...context.draft, targetId: event.targetId, tuples:context.draft.tuples?.map((row,i)=>i===(context.draft!.activeTuple??0)?{...row,targetId:event.targetId}:row) } : context.draft,
     })),
     close: assign({ draft: null }),
   },

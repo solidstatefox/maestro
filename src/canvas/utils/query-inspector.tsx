@@ -9,6 +9,8 @@ import { Code2, X } from "lucide-react";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { CodeBlock } from "@/components/ui/code-block";
+import { Button } from "@/components/ui/button";
+import { Toggle } from "@/components/ui/toggle";
 import { fctQueryExecutionAddress, withFctQueryExecutionAddress } from "@/lib/fct-query-clone";
 
 const displayedQueryIdentity = (query: string, extra: { id: string; query: string; addr?: string }[], addr?: string, countAddr?: string) =>
@@ -26,6 +28,9 @@ export function QueryInspectorButton({
   extraQueries = [],
   headerTone = false,
   toolbarButton = false,
+  inputGroupTrigger = false,
+  buttonGroupTrigger = false,
+  buttonText,
   primaryTabLabel,
   addr,
   controlledOpen,
@@ -41,6 +46,10 @@ export function QueryInspectorButton({
   extraQueries?: { id: string; label: string; query: string; filename: string; language?: "xml" | "sparql"; addr?: string }[];
   headerTone?: boolean;
   toolbarButton?: boolean;
+  inputGroupTrigger?: boolean;
+  buttonGroupTrigger?: boolean;
+  /** Labeled toolbar trigger; existing widget trays retain the icon-only trigger. */
+  buttonText?: string;
   primaryTabLabel?: string;
   addr?: string;
   controlledOpen?: boolean;
@@ -83,8 +92,19 @@ export function QueryInspectorButton({
     }
   };
   if (!query.trim()) return null;
-  const inspectorButton = (
-    completeFacetButton(facetButtonFactory(<Code2 className="size-4" aria-hidden="true" />), {"type":"button", "onClick":(() => { setActiveTab("widget"); setOpen(true); }), "aria-label":(`${label}: ${filename}`), "className":(`inline-flex ${toolbarButton ? "size-7 rounded border" : "size-7 rounded border"} shrink-0 items-center justify-center ${toolbarButton ? "" : "opacity-0 transition-opacity focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover/header:opacity-100"} ${headerTone ? "border-sky-700 bg-sky-800 text-sky-50 hover:bg-sky-700 hover:text-sky-50 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-100 dark:hover:bg-sky-900" : "border-input bg-background text-muted-foreground hover:bg-accent hover:text-foreground"}`)})
+  const inspectorButton = buttonGroupTrigger && !buttonText ? (
+    <Toggle pressed={open} onPressedChange={setOpen}
+      className="size-9 shrink-0 border-0 p-0 text-sm data-[state=on]:bg-black data-[state=on]:text-white dark:data-[state=on]:bg-black dark:data-[state=on]:text-white"
+      aria-label={`${label}: ${filename}`}>
+      <Code2 aria-hidden="true" className="size-4" />
+    </Toggle>
+  ) : buttonText ? (
+    <Button type="button" variant="outline" size="sm" className={`cursor-pointer gap-1 ${inputGroupTrigger ? "h-full rounded-none border-0 shadow-none" : ""}`}
+      aria-label={buttonText} onClick={() => { setActiveTab("widget"); setOpen(true); }}>
+      <Code2 className="size-3.5" aria-hidden="true" /> {buttonText}
+    </Button>
+  ) : (
+    completeFacetButton(facetButtonFactory(<Code2 className="size-4" aria-hidden="true" />), {"type":"button", "onClick":(() => { setActiveTab("widget"); setOpen(true); }), "aria-label":(`${label}: ${filename}`), "className":(`inline-flex size-7 rounded border shrink-0 items-center justify-center ${toolbarButton ? "" : "opacity-0 transition-opacity focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover/header:opacity-100"} ${headerTone ? "border-sky-700 bg-sky-800 text-sky-50 hover:bg-sky-700 hover:text-sky-50 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-100 dark:hover:bg-sky-900" : "border-input bg-background text-muted-foreground hover:bg-accent hover:text-foreground"}`)})
   );
   return (
     <>

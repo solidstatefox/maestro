@@ -8,7 +8,7 @@ const read=p=>fs.readFileSync(path.join(root,p),'utf8');
 
 test('XState invokes the foreground request owner and stops it on navigation',()=>{
  const source=read('src/lib/app-lifecycle/query-view-ownership.ts');
- for(const needle of ['fromCallback<ExecuteRequest>','invoke: { id: "view-operations", src: "operations" }',
+ for(const needle of ['fromCallback<OperationEvent>','invoke: { id: "view-operations", src: "operations" }',
    'type: "NAVIGATE"','reenter: true','sendTo("view-operations"','controller.abort()',
    'ownerKey === context.owner.key','event.generation === context.generation'])
    assert.ok(source.includes(needle),needle);
@@ -67,8 +67,10 @@ test('saved view restoration commits tab, ribbon and provider atomically; hosted
  assert.match(ui,/navigateQueryView\(restoredViewSelection\)/);
  assert.match(ui,/navigateQueryView\(\{ viewPanel: "perspectives", selectedViewUri: uri, viewProvider: null \}\)/);
  const host=read('src/components/ui/maestro-provider-host.tsx');
- assert.match(host,/registerMaestroProviderMount\(componentUrn, controller\.signal, \{tab:"view",ribbon:`perspectives:\$\{providerUri\}`\}\)/);
- assert.match(host,/unregisterMaestroProviderMount\(componentUrn, controller\.signal\)/);
+ assert.match(host,/const scope = \{tab:"view",ribbon:`perspectives:\$\{providerUri\}`\} as const/);
+ assert.match(host,/foregroundCoordinator\.execute\(scope, async signal/);
+ assert.match(host,/registerMaestroProviderMount\(componentUrn, signal, scope\)/);
+ assert.match(host,/unregisterMaestroProviderMount\(componentUrn, signal\)/);
  const bridge=read('src/lib/maestro-provider-dom.ts');
  assert.match(bridge,/function requireMountScope\(signal\?: AbortSignal\)/);
  assert.match(bridge,/const scope = requireMountScope\(signal\)/);
@@ -78,11 +80,11 @@ test('saved view restoration commits tab, ribbon and provider atomically; hosted
 test('Trail is presentation only for the active Perspective; discovery and mounted panes use the same scope',()=>{
  const ui=read('src/canvas/utils/workspace-controller.tsx'),authority=read('src/lib/app-lifecycle/query-view-ownership.ts'),center=read('src/canvas/center/pane.tsx');
  assert.match(authority,/selection.viewPanel === "providers"[^\n]*\n\s*: `perspectives:/);
- assert.match(ui,/const foregroundOwner = maestroQueryViewOwner\(viewSelection\)/);
+ assert.match(ui,/const foregroundOwner = viewActorSnapshot.context.owner/);
  assert.match(ui,/"x-maestro-view-ribbon": foregroundOwner.ribbon/);
  assert.match(ui,/const perspectiveActive = workspaceTab === "view" && viewPanel !== "providers" && !viewProvider/);
  assert.match(ui,/accessSessionKey, foregroundOwner.ribbon, viewProvider,/);
- assert.match(ui,/\[queryViewController, viewReadiness.ready, foregroundOwner.key\]/);
+ assert.match(ui,/queryViewController\.observeEvidence\(foregroundOwner.key, viewActorSnapshot.context.generation, foregroundEvidence\)/);
  assert.match(ui,/params.set\("ribbonButton", workspaceTab === "view" && viewPanel !== "providers"/);
  assert.match(center,/workspace.workspaceTab === "view" && workspace.viewPanel !== "providers"/);
 });

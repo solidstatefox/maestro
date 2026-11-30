@@ -52,7 +52,7 @@ test('Tag provider discovery must match SHACL-declared property, live FCT scope,
   assert.match(s,/sh:or\/rdf:rest\*\/rdf:first\/sh:property\/sh:path \?property/);
   assert.match(s,/VALUES \?property \{ \$\{values\} \}/);
   assert.match(s,/readClientPolicyApprovals/);
-  assert.match(s,/tags:tags\.filter\(p=>approved\.has\(p\.uri\)\)/);
+  assert.match(s,/const ready = candidates\.filter\(row => approved\.has\(row\.uri\)\)/);
 });
 
 test('an Analysis button exists on View > Providers and uses real FCT plus XSLT',()=>{

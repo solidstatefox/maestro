@@ -23,36 +23,39 @@ export async function readClientPolicyApprovals(uris: string[], signal?: AbortSi
   const output = new Map<string,ClientApproval>();
   for (let offset = 0; offset < distinct.length; offset += 20) {
     const batch = distinct.slice(offset,offset+20);
-    const rows = await selectPersonal(`SELECT ?policy ?assertion ?curated ?isProvider ?isOtcProvider ?isCurator ?isClassPolicy ?isKinds ?isFsm ?isFacet ?isPerspective ?isFormat ?isTranscoder ?isAnalysis WHERE {
+    const flags = [
+      [shapes,"Provider","isProvider"], [otc,"Provider","isOtcProvider"],
+      [shapes,"CurationProvider","isCurator"], [shapes,"ClassPolicy","isClassPolicy"],
+      [shapes,"KindProvider","isKinds"], [shapes,"StateMachineProvider","isFsm"],
+    ].map(([graph,type,flag])=>`{ GRAPH <${graph}> { ?policy a <${MUI}${type}> } BIND("${flag}" AS ?flag) }`);
+    const widgets = [
+      [shapes,"FacetWidget","isFacet"], [shapes,"PerspectiveWidget","isPerspective"],
+      [shapes,"RecordViewerWidget","isFormat"], [otc,"RdfTranscoderWidget","isTranscoder"],
+    ].map(([graph,type,flag])=>`{ GRAPH <${graph}> { ?policy <${MUI}widget> ?widget . ?widget a <${MUI}${type}> } BIND("${flag}" AS ?flag) }`);
+    // Positive facts, not a wide Cartesian product of OPTIONAL joins.
+    // Every branch remains correlated to the requested VALUES policy.
+    const rows = await selectPersonal(`SELECT DISTINCT ?policy ?assertion ?flag WHERE {
       VALUES ?policy { ${batch.map(uri=>`<${uri}>`).join(" ")} }
-      OPTIONAL { GRAPH <${status}> { ?policy <${MUI}status> ?assertion } }
-      OPTIONAL { GRAPH <${shapes}> { ?policy a <${MUI}Provider> } BIND(true AS ?isProvider) }
-      OPTIONAL { GRAPH <${otc}> { ?policy a <${MUI}Provider> } BIND(true AS ?isOtcProvider) }
-      OPTIONAL { GRAPH <${shapes}> { ?policy a <${MUI}CurationProvider> } BIND(true AS ?isCurator) }
-      OPTIONAL { GRAPH <${shapes}> { ?policy a <${MUI}ClassPolicy> } BIND(true AS ?isClassPolicy) }
-      OPTIONAL { GRAPH <${shapes}> { ?policy a <${MUI}KindProvider> } BIND(true AS ?isKinds) }
-      OPTIONAL { GRAPH <${shapes}> { ?policy a <${MUI}StateMachineProvider> } BIND(true AS ?isFsm) }
-      OPTIONAL { GRAPH <${shapes}> { ?policy <${MUI}widget> ?facetWidget . ?facetWidget a <${MUI}FacetWidget> } BIND(true AS ?isFacet) }
-      OPTIONAL { GRAPH <${shapes}> { ?policy <${MUI}widget> ?perspectiveWidget . ?perspectiveWidget a <${MUI}PerspectiveWidget> } BIND(true AS ?isPerspective) }
-      OPTIONAL { GRAPH <${shapes}> { ?policy <${MUI}widget> ?formatWidget . ?formatWidget a <${MUI}RecordViewerWidget> } BIND(true AS ?isFormat) }
-      OPTIONAL { GRAPH <${otc}> { ?policy <${MUI}widget> ?otcWidget . ?otcWidget a <${MUI}RdfTranscoderWidget> } BIND(true AS ?isTranscoder) }
-      OPTIONAL { GRAPH <${shapes}> { ?policy a <gttp://ggg.maestro.ecosys/ns/analyze#Analysis> } BIND(true AS ?isAnalysis) }
-      OPTIONAL {
+      { { GRAPH <${status}> { ?policy <${MUI}status> ?assertion } }
+      UNION ${flags.join(" UNION ")}
+      UNION ${widgets.join(" UNION ")}
+      UNION { GRAPH <${shapes}> { ?policy a <gttp://ggg.maestro.ecosys/ns/analyze#Analysis> } BIND("isAnalysis" AS ?flag) }
+      UNION {
         GRAPH <${shapes}> {
           ?curator a <${MUI}CurationProvider> ; <${MUI}widget>/<${RDF}rest>*/<${RDF}first> ?policy .
         }
-        { GRAPH <${shapes}> { ?policy <${MUI}implementationDigest> ?currentDigest } }
-        UNION { GRAPH <${otc}> { ?policy <${MUI}implementationDigest> ?currentDigest } }
+        { { GRAPH <${shapes}> { ?policy <${MUI}implementationDigest> ?currentDigest } }
+          UNION { GRAPH <${otc}> { ?policy <${MUI}implementationDigest> ?currentDigest } } }
         GRAPH <${status}> {
           ?curator <${MUI}status> <${MUI}Approved> ; <${MUI}approvedDigest> ?grant .
           ?grant <${MUI}forProvider> ?policy ; <${MUI}implementationDigest> ?currentDigest .
         }
-        BIND(true AS ?curated)
-      }
+        BIND("curated" AS ?flag)
+      } }
     }`,ctx,signal,requestSource,"view",scope ?? {tab:"personal",ribbon:"session"});
     for (const uri of batch) {
       const matches = rows.filter(row => row.policy?.value===uri);
-      const present = (key:string) => matches.some(row => ["true","1"].includes(row[key]?.value ?? ""));
+      const present = (key:string) => matches.some(row => row.flag?.value === key);
       const provider = present("isProvider") || present("isOtcProvider");
       const providerKind:ProviderKind|null = present("isClassPolicy")?"policies"
         :present("isCurator")?"curators":present("isKinds")?"kinds"

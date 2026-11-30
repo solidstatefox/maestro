@@ -21,7 +21,7 @@ test("render-stable ID changes only the workspace registry; query dispatch remai
   assert.match(workspace, /const \[queryViewController\] = useState\(createMaestroQueryViewCoordinator\)/);
   assert.match(workspace, /queryViewController\.select\(\{ \.\.\.queryViewController\.getSelection\(\), \.\.\.change \}\)/);
   assert.match(workspace, /const viewSelection = viewActorSnapshot\.context\.selection;/);
-  assert.match(workspace, /const foregroundOwner = maestroQueryViewOwner\(viewSelection\);/);
+  assert.match(workspace, /const foregroundOwner = viewActorSnapshot.context.owner;/);
   assert.match(workspace, /const activeViewQueryHeaders = \{\s*"x-maestro-view-tab": foregroundOwner\.tab,\s*"x-maestro-view-ribbon": foregroundOwner\.ribbon,\s*\};/);
   assert.match(workspace, /queryViewController\.getSnapshot, queryViewController\.getSnapshot\)/);
   const authority = fs.readFileSync(path.join(root, "src/lib/app-lifecycle/query-view-ownership.ts"), "utf8");

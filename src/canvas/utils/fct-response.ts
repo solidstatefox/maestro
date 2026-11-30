@@ -1,4 +1,5 @@
 "use client";
+import {allocateLetterLeadingFctId, mergeFctIdCounters} from "@/lib/fct-node-identity";
 import { resolveFacetIri } from "@/lib/fct-facet-iri";
 import { browserLog } from "@/lib/maestro-client-logging";
 import { normalizeFctFacetItems } from "@/lib/fct-facet-normalization";
@@ -95,18 +96,9 @@ export function mergeValuesQueryClone(xml: string, columns: readonly ListValuePr
   };
   // FCT IDs are base36 letters-first. Preserve the original counter's high
   // water mark, allocate fresh IDs for derived nodes and anchors only.
-  const used = new Set(Array.from(root.getElementsByTagName("*")).map(node => node.getAttribute("id")).filter(Boolean));
-  let counter = Number.parseInt(root.getAttribute("ctr") || "a", 36);
-  if (!Number.isSafeInteger(counter) || counter < 10) counter = 10;
-  const alloc = () => {
-    while (true) {
-      let id = counter.toString(36);
-      counter++;
-      if (!/^[a-z]/.test(id)) { counter = 10 * 36 ** (id.length - 1); continue; }
-      if (used.has(id)) continue;
-      used.add(id); return id;
-    }
-  };
+  const used = new Set([root, ...Array.from(root.getElementsByTagName("*"))].map(node => node.getAttribute("id")).filter((id): id is string => Boolean(id)));
+  let counter = mergeFctIdCounters(root.getAttribute("ctr") ?? undefined, undefined, "decimal");
+  const alloc = () => { const next = allocateLetterLeadingFctId(counter,"decimal",used); counter=next.counter; used.add(next.id); return next.id; };
   if (resources) {
     if (!resources.length || resources.length > 100) throw new Error("merge-values resource pages require 1–100 terms.");
     root.replaceChildren();
@@ -153,7 +145,7 @@ export function mergeValuesQueryClone(xml: string, columns: readonly ListValuePr
       projectionIds?.push(anchor.getAttribute("id")!);
     } else projectionIds?.push(current.getAttribute("id")!);
   }
-  root.setAttribute("ctr", counter.toString(36));
+  root.setAttribute("ctr", counter);
   return new XMLSerializer().serializeToString(document);
 }
 
@@ -223,7 +215,37 @@ export function parseFctResponse(xmlText: string): ParsedFctResponse {
   const byLocalName = (root: ParentNode, name: string) => Array.from(root.childNodes).filter((node): node is Element => node.nodeType === 1 && (node as Element).localName === name);
   const root = document.documentElement;
   const getText = (name: string) => byLocalName(root, name)[0]?.textContent?.trim() ?? "";
-  const error = presentServerError(getText("error"));
+  const summary = presentServerError(getText("error"));
+  const upstream = byLocalName(root, "upstream")[0];
+  // The proxy already sends the complete, secret-redacted upstream response.
+  // Do not reduce it to <fct:error> when passing it to ErrorDetails/Copy.
+  let error = summary;
+  if (summary && upstream) {
+    const headers = byLocalName(upstream, "headers")[0];
+    const headerLines = headers ? byLocalName(headers, "header").map(header =>
+      `${header.getAttribute("name")}: ${header.textContent ?? ""}`) : [];
+    const bodyElement = byLocalName(upstream, "body")[0];
+    let body = bodyElement?.textContent ?? "";
+    const encoded = byLocalName(upstream, "body-base64")[0];
+    // XML normalizes line endings and cannot represent all control characters.
+    // Prefer the proxy's UTF-8 base64 copy to retain the exact decoded body.
+    if (encoded?.getAttribute("encoding") === "base64") {
+      try {
+        body = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+          Uint8Array.from(atob(encoded.textContent ?? ""), char => char.charCodeAt(0)));
+      } catch { /* The readable XML body remains available if decoding fails. */ }
+    }
+    error = [summary,
+      `Endpoint: ${upstream.getAttribute("endpoint") ?? ""}`,
+      `Phase: ${upstream.getAttribute("phase") ?? ""}`,
+      `Upstream HTTP ${upstream.getAttribute("status") ?? ""} ${upstream.getAttribute("status-text") ?? ""}`.trimEnd(),
+      ...(upstream.getAttribute("response-url") ? [`Response URL: ${upstream.getAttribute("response-url")}`] : []),
+      `Redirected: ${upstream.getAttribute("redirected") ?? "unknown"}`,
+      `Upstream response headers:\n${headerLines.join("\n") || "(none available)"}`,
+      `Upstream response body:\n${body || "(empty response)"}`,
+      `SPARQL submitted by Maestro:\n${getText("sparql") || "(not available)"}`,
+    ].join("\n\n");
+  }
   const executionAddr = root.getAttribute("execution-addr") ?? undefined;
   
   const warning = getText("warning");

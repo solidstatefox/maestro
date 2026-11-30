@@ -4,6 +4,9 @@ import { ErrorDetails } from "@/components/ui/error-details";
 import { overviewInputResourcesQuery } from "@/lib/overview-resource-query";
 import { overviewPathQuestion } from "@/lib/overview-path-query";
 
+import { foregroundSparqlTransport } from "@/lib/app-lifecycle/foreground-sparql";
+import { bindForegroundTask } from "@/lib/app-lifecycle/foreground-task";
+import { NODE_ANALYTICS_ANALYSIS_URI } from "@/lib/overview-analytics-ids";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Activity, Info, Network } from "lucide-react";
 import { OverviewConnectionFinder } from "@/canvas/tab/view/overview-connection-finder";
@@ -18,17 +21,19 @@ import type { WorkspaceController } from "@/canvas/utils/workspace-controller";
 import { TransportedDimensionSummary } from "@/canvas/tab/view/transported-dimension-summary";
 import type { OverviewPopulation } from "@/lib/overview-population";
 
+const analyticsTransport=foregroundSparqlTransport({tab:"analyze",ribbon:NODE_ANALYTICS_ANALYSIS_URI});
 const compact = new Intl.NumberFormat(undefined, {maximumFractionDigits:3});
 
 export function OverviewNodeAnalytics({workspace,population,populationLoading}: {workspace:WorkspaceController;population:OverviewPopulation[];populationLoading:boolean}) {
-  const [actor] = useState(createOverviewAnalyticsCapabilityController);
+  const [execute] = useState(()=>bindForegroundTask(workspace.foregroundCoordinator,{tab:"analyze",ribbon:NODE_ANALYTICS_ANALYSIS_URI},workspace.foregroundGeneration));
+  const [actor] = useState(()=>createOverviewAnalyticsCapabilityController(execute,analyticsTransport));
   useEffect(()=>{actor.start();return ()=>actor.stop();},[actor]);
   const capability=useSyncExternalStore(actor.subscribe,actor.getSnapshot,actor.getSnapshot);
   const [direction,setDirection] = useState<EdgeDirection>(()=>workspace.propertyFacets.some(f=>f.count>0)?"property":"role");
   const [predicate,setPredicate] = useState("");
   const [metric,setMetric] = useState<NodeMetric>("degree");
   const [mode,setMode] = useState<"connections" | "metrics">("connections");
-  const [metricsController] = useState(createOverviewMetricController);
+  const [metricsController] = useState(()=>createOverviewMetricController(execute,analyticsTransport));
   useEffect(()=>{metricsController.start();return ()=>metricsController.stop();},[metricsController]);
   const metricSnapshot=useSyncExternalStore(metricsController.subscribe,metricsController.getSnapshot,metricsController.getSnapshot);
   const result=metricSnapshot.phase==="complete"?metricSnapshot.result:[];
@@ -85,7 +90,7 @@ export function OverviewNodeAnalytics({workspace,population,populationLoading}: 
         <button type="button" aria-pressed={mode==="connections"} className={`rounded px-3 py-1.5 ${mode==="connections"?"bg-blue-600 text-white":"text-muted-foreground hover:text-foreground"}`} onClick={()=>setMode("connections")}>Find connections</button>
         <button type="button" aria-pressed={mode==="metrics"} className={`rounded px-3 py-1.5 ${mode==="metrics"?"bg-blue-600 text-white":"text-muted-foreground hover:text-foreground"}`} onClick={()=>setMode("metrics")}>Node metrics</button>
       </div>
-      {mode === "connections" ? <OverviewConnectionFinder key={`${serverKey}|${scopeKey}`} endpoint={endpoint} graph={namedGraph} population={population} scopeKey={scopeKey} disabled={populationLoading} predicates={connectionPredicates} onBrowseInputs={(source,target)=>{const query=overviewInputResourcesQuery(workspace.queryTree,[source,target]);if(query){workspace.replaceQueryTree(query);workspace.setWorkspaceTab("browse");}}} onBrowsePath={(path)=>{const question=overviewPathQuestion(workspace.queryTree,path);if(question){workspace.replaceQueryTree(question.tree);workspace.setWorkspaceTab("browse");}}}/> : <>
+      {mode === "connections" ? <OverviewConnectionFinder execute={execute} transport={analyticsTransport} key={`${serverKey}|${scopeKey}`} endpoint={endpoint} graph={namedGraph} population={population} scopeKey={scopeKey} disabled={populationLoading} predicates={connectionPredicates} onBrowseInputs={(source,target)=>{const query=overviewInputResourcesQuery(workspace.queryTree,[source,target]);if(query){workspace.replaceQueryTree(query);workspace.setWorkspaceTab("browse");}}} onBrowsePath={(path)=>{const question=overviewPathQuestion(workspace.queryTree,path);if(question){workspace.replaceQueryTree(question.tree);workspace.setWorkspaceTab("browse");}}}/> : <>
       <p className="text-xs text-muted-foreground">{capability.context.capabilities?.product} {capability.context.capabilities?.version} · {native ? "native centrality eligible" : "portable degree only"}. {capability.context.capabilities?.reason}</p>
       <div className="flex flex-wrap items-end gap-2">
         <label className="grid gap-1 text-xs"><span className="text-muted-foreground">Direction</span><MaestroSelect className="rounded-md border bg-background px-2 py-1.5" value={direction} onChange={event=>{setDirection(event.target.value as EdgeDirection);setPredicate("");}}><option value="property">Properties</option><option value="role">Roles</option></MaestroSelect></label>

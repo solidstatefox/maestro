@@ -83,3 +83,27 @@ test("Strict Mode stop/start creates a fresh frame actor; tag resolution belongs
     discovery.send({type:"DISCOVERY_TAGS_RESOLVED",requestKey:"a",tags:[]});assert.equal(discovery.getSnapshot().context.tagsResolved,false);
   } finally{discovery.stop();}
 });
+test("positive preflight starts sparkle before facet data or provider selection and stays active through renderer commit",()=>{
+  const clock=new SimulatedClock(), actor=createActor(facetProviderProgressMachine,{clock});actor.start();
+  try {
+    actor.send({type:"SYNC",input:input({potential:true,waitingForData:true,dataPhase:"queued"})});assert.ok(actor.getSnapshot().matches("animating"));
+    clock.increment(FACET_PROVIDER_FRAME_MS);assert.equal(actor.getSnapshot().context.frame,1);
+    actor.send({type:"SYNC",input:input({potential:true,waitingForData:false,dataPhase:"ready"})});assert.ok(actor.getSnapshot().matches("animating"));
+    actor.send({type:"SYNC",input:input({potential:true,renderer:"approved",discovering:false,dataPhase:"ready"})});assert.equal(actor.getSnapshot().context.frame,1);
+    actor.send({type:"RENDER",identity:"old",ready:true});assert.ok(actor.getSnapshot().matches("animating"));
+    actor.send({type:"RENDER",identity:"approved",ready:true});assert.ok(actor.getSnapshot().matches("idle"));
+    actor.send({type:"SYNC",input:input({attempt:"2",potential:true,waitingForData:true,dataPhase:"running"})});assert.ok(actor.getSnapshot().matches("animating"));
+    actor.send({type:"SYNC",input:input({attempt:"2",potential:true,dataPhase:"cancelled"})});assert.ok(actor.getSnapshot().matches("idle"));
+  } finally {actor.stop();}
+});
+test("Personal sparkle requires a positive preflight even if an approved renderer is selected",()=>{
+ const actor=createActor(facetProviderProgressMachine);actor.start();
+ try{
+   const strict=(overrides:Partial<FacetProviderProgressInput>={})=>input({requirePreflight:true,renderer:"approved",waitingForData:true,...overrides});
+   actor.send({type:"SYNC",input:strict()});assert.ok(actor.getSnapshot().matches("idle"));
+   actor.send({type:"SYNC",input:strict({potential:false})});assert.ok(actor.getSnapshot().matches("idle"));
+   actor.send({type:"SYNC",input:strict({potential:true})});assert.ok(actor.getSnapshot().matches("animating"));
+   actor.send({type:"SYNC",input:strict({potential:false})});assert.ok(actor.getSnapshot().matches("idle"));
+   actor.send({type:"SYNC",input:strict({attempt:"next",potential:undefined})});assert.ok(actor.getSnapshot().matches("idle"));
+ }finally{actor.stop();}
+});

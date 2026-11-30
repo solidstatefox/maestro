@@ -711,7 +711,7 @@ export function MaestroWorkspace() {
     if (panel === "analytics" || panel === "trail") setAnalyzeRibbonPanel(panel);
   }} panels={[{ id: "trail", label: "Trail", content: <nav aria-label="Analyze breadcrumbs" className="flex w-max min-w-full flex-nowrap items-start gap-2">{renderRootBreadcrumb()}{tutorialBreadcrumbPath.map((crumb,index)=>renderPathBreadcrumb(crumb,index))}</nav> }, { id: "analytics", label: "Analytics", content: <AnalyzeRibbon discoveryPhase={workspace.analysisDiscoveryPhase} discoveryError={workspace.analysisDiscoveryError} discoveryWaiting={workspace.analysisDiscoveryWaiting} onRetryDiscovery={workspace.retryAnalysisDiscovery} analysisDefinitions={analysisDefinitions} selectedAnalysisUri={selectedAnalysisUri} analyzeHistogram={analyzeHistogram} isCompareAnalysis={isCompareAnalysis} firstBreadcrumbLabel={tutorialBreadcrumbPath[0] ? toLabel(tutorialBreadcrumbPath[0].uri, "Property") : undefined} firstResultTitle={visibleResultsPage[0]?.title} onSelectAnalysis={(uri) => { setSelectedAnalysisUri(uri); setAnalyzeHistogram(false); }} onSelectHistogram={(uri) => { setSelectedAnalysisUri(uri); setAnalyzeHistogram(true); }} /> }]} />);
   const providerFurnitureKey = workspace.providerFurnitureKey;
-  const providerWorkspaceMemo = useMemo<import("@/lib/provider-workspace-furniture").ProviderWorkspaceMemo>(() => ({}), [workspace.providerComputationContextKey]);
+  const providerWorkspaceMemo = workspace.foregroundCoordinator.providerComputationMemo(workspace.providerComputationContextKey);
   const providerFurniture = useMemo(() => providerFurnitureKey ? new ProviderFurnitureChannel(workspace.effectivePageSize, error => browserLog.error("provider.furniture.listener-failed", {error})) : null,
     [providerFurnitureKey, workspace.effectivePageSize]);
   const activePaneOrder = activeBrowsePaneOrder(browsePanePreference.order, !urlStateInitialized || workspaceTab === "browse" || Boolean(providerFurniture));
@@ -801,6 +801,7 @@ export function MaestroWorkspace() {
           propertyUri={widget.uri}
           limit={leftWidgetLimits.personalFacets}
           setPersonalWidgets={setPersonalWidgets}
+          facetRequests={workspace.facetRequests}
           endpointReady={endpointReadyForQuery}
           refreshRevision={queryRefreshRevision}
         />
@@ -934,14 +935,14 @@ export function MaestroWorkspace() {
             <AlertDialogDescription>
               {workspace.restoredViewWaitMode === "connect"
                 ? "The requested view requires an authenticated personal session. Connect to your personal graph server or continue in Browse."
-                : <>{workspace.restoredViewFallback} {workspace.restoredViewWaitMode === "blocked"
+                : workspace.restoredViewWaitMode === "wait" ? "Workspace initializing. Destination will open when ready." : <>{workspace.restoredViewFallback} {workspace.restoredViewWaitMode === "blocked"
                 ? "Choose Browse to continue with the current query."
                 : workspace.restoredViewWaiting
-                ? "Maestro checks readiness every second and opens your saved destination as soon as it is ready."
+                ? ""
                 : "Wait another 10 seconds or choose Browse to continue with the current query."}</>}
               {workspace.restoredViewDestination && <span className="mt-2 block break-words">
-                Saved destination: <strong className="font-medium text-foreground">{workspace.restoredViewDestination}</strong>.
-                {" "}If you choose Browse, you can navigate there manually once startup is ready.
+                {workspace.restoredViewWaitMode === "wait" ? <strong>Destination:</strong> : "Saved destination:"} <strong className="font-medium text-foreground">{workspace.restoredViewDestination}</strong>{workspace.restoredViewWaitMode === "wait" ? "" : "."}
+                {workspace.restoredViewWaitMode === "wait" ? <span className="mt-2 block">{workspace.restoredViewAuthenticated ? "Or Browse and visit the destination once initialization completes." : "Or Browse anonymously and visit the destination once initialization completes."}</span> : workspace.restoredViewWaitMode === "connect" ? <span className="mt-2 block">Or Browse anonymously and visit the destination once initialization completes.</span> : " If you choose Browse, you can navigate there manually once startup is ready."}
               </span>}
             </AlertDialogDescription>
           </AlertDialogHeader>

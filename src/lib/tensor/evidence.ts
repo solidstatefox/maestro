@@ -31,7 +31,9 @@ function count(value:unknown):number {
 export function decodeTensorEvidence(plan:TensorAuthoringPlan,projection:TensorEvidenceProjection,response:EvidenceResponse,signal?:AbortSignal):TensorEvidence {
   signal?.throwIfAborted();
   if(response.status!==200||response.partial||!response.scope)bad("incomplete or unverified upstream response");
-  const payload=record(response.payload),head=record(payload.head),result=record(payload.results);
+  const payload=record(response.payload);
+  if(payload.incomplete===true)bad("incomplete or unverified upstream response");
+  const head=record(payload.head),result=record(payload.results);
   const columnByBranch=new Map(projection.columns.map(c=>[c.branchId,c.column]));
   const expectedColumns=[projection.rootColumn,projection.countColumn,...projection.columns.map(c=>c.column)];
   const vars=head.vars;
@@ -40,26 +42,39 @@ export function decodeTensorEvidence(plan:TensorAuthoringPlan,projection:TensorE
   const raw=result.bindings as unknown[];const total=count(record(raw[0])[projection.countColumn]);
   if(total>projection.maxRows)bad(`exact evidence exceeds row budget (${total} > ${projection.maxRows})`);
   if(raw.length!==Math.max(total,1))bad("row count mismatch; response is truncated");
-  const rows:EvidenceRow[]=[],edges:CorrelatedEdge[]=[],keys=new Set<string>();
+  const rows:EvidenceRow[]=[],keys=new Set<string>();
+  const terms=new Map<string,SankeyTerm>();
+  const intern=(value:unknown)=>{const t=term(value,response.scope),key=sankeyTermKey(t);const prior=terms.get(key);if(prior)return prior;terms.set(key,t);return t;};
   for(const item of raw){
     signal?.throwIfAborted();const r=record(item);
     if(count(r[projection.countColumn])!==total||Object.keys(r).some(k=>!expectedColumns.includes(k)))bad("inconsistent count or unexpected binding");
     if(!total){if(Object.keys(r).some(k=>k!==projection.countColumn))bad("nonempty evidence with zero witness");continue;}
-    const root=term(r[projection.rootColumn],response.scope);if(root.type!=="uri"&&root.type!=="bnode")bad("candidate root must be a resource");
+    const root=intern(r[projection.rootColumn]);if(root.type!=="uri"&&root.type!=="bnode")bad("candidate root must be a resource");
     const bindings:Record<string,SankeyTerm>=Object.create(null);
     const descend=(bs:readonly TensorEvidenceBranch[],parent:SankeyTerm|undefined)=>{for(const b of bs){
       const c=columnByBranch.get(b.id);if(!c)return bad(`missing projection for ${b.id}`);
-      const child=r[c]===undefined?undefined:term(r[c],response.scope);
+      const child=r[c]===undefined?undefined:intern(r[c]);
       if(child&&!parent)bad("child binding without its actual parent");
       if(!child&&b.hardRid)bad("hard relationship was not bound");
-      if(child&&parent){bindings[b.id]=child;edges.push({...observedSankeyEdge(b,parent,child),root,row:rows.length});}
+      if(child&&parent){bindings[b.id]=child;}
       descend(b.children,child);
     }};descend(plan.branches,root);
     const key=JSON.stringify([sankeyTermKey(root),projection.columns.map(c=>bindings[c.branchId]?sankeyTermKey(bindings[c.branchId]):null)]);
     if(keys.has(key))bad("duplicate DISTINCT evidence row");keys.add(key);
     rows.push(Object.freeze({root,bindings:Object.freeze(bindings)}));
   }
-  signal?.throwIfAborted();return Object.freeze({scope:response.scope,rows:Object.freeze(rows),edges:Object.freeze(edges),complete:true});
+  signal?.throwIfAborted();return Object.freeze({scope:response.scope,rows:Object.freeze(rows),
+    // Diagnostic projection is computed only on demand. Ranking needs rows,
+    // not a second object graph for every bound relationship.
+    get edges(): readonly CorrelatedEdge[] {
+      const edges:CorrelatedEdge[]=[];
+      for(let row=0;row<rows.length;row++){
+        const {root,bindings}=rows[row];
+        const descend=(bs:readonly TensorEvidenceBranch[],parent:SankeyTerm|undefined)=>{for(const b of bs){const child=bindings[b.id];if(child&&parent)edges.push({...observedSankeyEdge(b,parent,child),root,row});descend(b.children,child);}};
+        descend(plan.branches,root);
+      }
+      return Object.freeze(edges);
+    },complete:true});
 }
 export type CandidateObject = Readonly<{term:SankeyTerm;witnessRows:readonly number[];axes:readonly CandidateAxis[]}>;
 export type CandidateAxis = Readonly<{branchId:string;objects:readonly CandidateObject[];missing:boolean}>;

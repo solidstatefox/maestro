@@ -10,7 +10,7 @@ const plain=x=>JSON.parse(JSON.stringify(x));
 const iri=load('src/lib/rdf-iri.ts');
 const furniture=load('src/lib/provider-workspace-furniture.ts',{'./rdf-iri':iri});
 const author=load('src/lib/tensor/axis-authoring.ts',{'../fct-node-identity':load('src/lib/fct-node-identity.ts')});
-const presentation=load('src/lib/tensor/resemblance-presentation.ts',{'../provider-workspace-furniture':furniture});
+const presentation=load('src/lib/tensor/resemblance-presentation.ts',{'../provider-workspace-furniture':furniture,'../sankey-query-tree':load('src/lib/sankey-query-tree.ts')});
 const term=value=>({type:'uri',value});
 const node=(id,name,attributes={},children=[])=>({id,name,attributes,children});
 test('Axis editor is a declared capability of approved Results furniture only',()=>{
@@ -24,13 +24,13 @@ test('Axis editor is a declared capability of approved Results furniture only',(
  assert.match(rdf,/mui:queryTreeEditorTab mui:AxisEditor/);assert.match(rdf,/mui:accepts/);assert.match(rdf,/mui:PerspectiveWidget/);
  assert.doesNotMatch(rdf,/mui:status|mui:approval/);
 });
-test('hard value editing retains canonical identities, weights and the original tree',()=>{
- const tree={name:'query',attributes:{id:'a',ctr:'20'},children:[node('b','property',{iri:'urn:p'},[node('c','value'),node('d','value'),node('e','axis',{},[node('f','features',{},[node('g','feature',{ref:'c',weight:'.5'}),node('h','feature',{ref:'d',weight:'2'})])])])]};
- const before=JSON.stringify(tree),hard=author.setHardValue(tree,'b','c',true);
- assert.equal(JSON.stringify(tree),before);assert.ok(author.childNamed(author.findAuthoringNode(hard,'c'),'axis'));
- assert.deepEqual(plain(author.axisFeatureIds(author.findAuthoringNode(hard,'b'))),['d']);
- assert.deepEqual(plain(author.childNamed(author.childNamed(author.findAuthoringNode(hard,'b'),'axis'),'features').children.map(x=>x.attributes)),[{ref:'d',weight:'2'}]);
- assert.deepEqual(plain(author.axisFeatureIds(author.findAuthoringNode(author.setHardValue(hard,'b','c',false),'b'))),['c','d']);
+test('positive prototype configuration preserves canonical identities and the original tree',()=>{
+ const tree={name:'query',attributes:{id:'a',ctr:'20'},children:[node('b','property',{iri:'urn:p'},[node('c','value'),node('d','value')])]};
+ const before=JSON.stringify(tree),first=author.setPrototypicalValue(tree,'b','c'),both=author.setPrototypicalValue(first,'b','d');
+ assert.equal(JSON.stringify(tree),before);assert.deepEqual(plain(author.axisFeatureIds(author.findAuthoringNode(first,'b'))),['c']);
+ assert.deepEqual(plain(author.axisFeatureIds(author.findAuthoringNode(both,'b'))),['c','d']);
+ assert.equal(author.childNamed(author.findAuthoringNode(both,'c'),'axis'),undefined);
+ assert.equal(author.weightFor(author.childNamed(author.findAuthoringNode(both,'b'),'axis'),'c'),5);
 });
 test('ranking projection preserves complete order, zero scores, rejects unresolved and distinguishes scoped blank-node roots',()=>{
  const result={complete:true,unresolved:[],rejected:[],ranked:[{root:term('urn:b'),score:1},{root:term('urn:a'),score:0}]};
@@ -126,7 +126,59 @@ test('Providers approval marker uses the actual normal, hover and selected butto
 
 test('Axis editor uses shared Kind operand validation and registry-driven required parameters',()=>{
  const ui=fs.readFileSync('src/components/ui/tensor-axis-editor.tsx','utf8');
- assert.match(ui,/const required=param\.required/);assert.match(ui,/"aria-required":required/);assert.match(ui,/"aria-invalid":Boolean\(invalid\)/);assert.match(ui,/htmlFor=\{id\}/);assert.match(ui,/parseAxisParameter\(param,value\)/);assert.match(ui,/resolveTensorOperand\(prototypeTerm\(n\),d\.input,kinds\)/);assert.match(ui,/disabled=\{Boolean\(validationError\)\}/);assert.doesNotMatch(ui,/Required if declared/);
- const mount=fs.readFileSync('src/canvas/tab/view/resemblance-provider.tsx','utf8');assert.match(mount,/snapshotMaestroKinds\(\)/);assert.match(mount,/JSON\.stringify\(\[kinds\.revision,plan\.authoring\.rankKey/);assert.match(mount,/executeTensorPlan\(materialized,registry,\{maxComparisons:limits\.comparisons,signal,kinds\}\)/);assert.doesNotMatch(mount,/loadMaestroKinds\(/);
- const controller=fs.readFileSync('src/canvas/utils/workspace-controller.tsx','utf8');assert.match(controller,/queryTree\.attributes\.addr,kindsRevision\]\)/);assert.match(controller,/freshSelectedView\.editorTab,kindsRevision\]\)/);
+ assert.match(ui,/const required=param\.required/);assert.match(ui,/"aria-required":required/);assert.match(ui,/"aria-invalid":Boolean\(invalid\)/);assert.match(ui,/htmlFor=\{id\}/);assert.match(ui,/parseAxisParameter\(param,value\)/);assert.match(ui,/resolveTensorOperand\(prototypeTerm\(n\),d\.input,kinds\)/);assert.match(ui,/disabled=\{Boolean\(validationError\|\|shareError\)\}/);assert.doesNotMatch(ui,/Required if declared/);
+ const mount=fs.readFileSync('src/canvas/tab/view/resemblance-provider.tsx','utf8');assert.match(mount,/snapshotMaestroKindDefinitions\(\)/);assert.match(mount,/JSON\.stringify\(\[evidenceKey,kinds\.revision,plan\.authoring\.rankKey/);assert.match(mount,/worker.call\("compute",\{plan,evidence:response,registry:registry.workerSource\(\),kinds,maxComparisons:limits.comparisons\},signal,phase,\[response.bytes\]\)/);assert.doesNotMatch(mount,/loadMaestroKinds\(/);
+ const controller=fs.readFileSync('src/canvas/utils/workspace-controller.tsx','utf8');assert.match(controller,/queryTree\.attributes\.addr,kindsRevision\]\)/);assert.match(controller,/providerFurnitureKey: foregroundCapabilities.furnitureKey/);const authority=fs.readFileSync('src/lib/app-lifecycle/query-view-ownership.ts','utf8');assert.match(authority,/provider.editorTab === "axis"/);assert.match(authority,/provider, e.providerRevision/);
+});
+
+test('recursive correspondence comes from actual traces and supports a single pair or empty candidate side',()=>{
+ const keys=load('src/lib/sankey-query-tree.ts');
+ const project=load('src/lib/tensor/correspondence-graph.ts',{'../sankey-query-tree':keys});
+ const leaf={branch:{id:'r'},features:[{id:'u',term:{type:'literal',value:'83571'},children:[]}]};
+ const outer={branch:{id:'l'},features:[{id:'q',term:term('urn:Idaho'),children:[leaf]}]};
+ const target={type:'literal',value:'83571'},key=keys.sankeyTermKey(target);
+ const nested={candidate:term('urn:Idaho'),axes:[{branchId:'r',features:[{featureId:'u',prototype:leaf.features[0].term,winners:[key],pairs:[{candidate:target,candidateKey:key,state:'scored',closeness:1}]}]}]};
+ const root={candidate:term('urn:John'),axes:[{branchId:'l',features:[{featureId:'q',pairs:[{candidate:term('urn:Idaho'),candidateKey:keys.sankeyTermKey(term('urn:Idaho')),child:nested}]}]}]};
+ const graph=project.projectTraceCorrespondence([outer],[root],'r',x=>x);
+ assert.equal(graph.nodes.length,2);assert.equal(graph.links.length,1);assert.equal(graph.links[0].winner,true);assert.equal(graph.links[0].similarity,1);
+ const empty=project.projectTraceCorrespondence([outer],[],'r',x=>x);assert.equal(empty.nodes.length,1);assert.equal(empty.links.length,0);
+ assert.equal(project.rootContextsForFocus([root],'l','a',term('urn:Idaho'))[0],root);
+});
+test('focused structural party badges use outgoing correlated evidence, not incoming governor comparison',()=>{
+ const entry={key:'urn:governor',term:term('urn:governor'),score:1,incoming:{axis:{predicate:'governor'},feature:{},pair:{candidate:term('urn:governor')}}};
+ const population={focusId:'n',axes:[],branches:[{id:'a3',iri:'party',direction:'forward',children:[]}],entries:[entry]};
+ const evidence={complete:true,rows:[{root:term('urn:John'),bindings:{n:entry.term,a3:term('urn:Republican')}},{root:term('urn:Jane'),bindings:{n:term('urn:other'),a3:term('urn:Democrat')}},{root:term('urn:John2'),bindings:{n:entry.term,a3:term('urn:Republican')}}]};
+ const hard=[node('n','property',{rid:'h'},[node('a3','property',{rid:'m'},[node('a4','value',{datatype:'uri'})])])];
+ const result=presentation.withFocusedStructuralBadges(population,evidence,x=>x,'a',hard);
+ assert.deepEqual(plain(presentation.focusedEntryBadges(result.entries[0],x=>x)),[{label:'party',value:'urn:Republican'}]);
+ const structural=presentation.withFocusedStructuralBadges(population,evidence,x=>x,'a');
+ assert.deepEqual(plain(presentation.focusedEntryBadges(structural.entries[0],x=>x)),[{label:'party',value:'urn:Republican'}]);
+ const disabled=structuredClone(hard);disabled[0].children[0].children[0].attributes.enabled='false';
+ assert.deepEqual(plain(presentation.focusedEntryBadges(presentation.withFocusedStructuralBadges(population,evidence,x=>x,'a',disabled).entries[0],x=>x)),[{label:'party',value:'urn:Republican'}]);
+ const role={...population,branches:[{...population.branches[0],direction:'reverse'}]};
+ assert.deepEqual(plain(presentation.focusedEntryBadges(presentation.withFocusedStructuralBadges(role,evidence,x=>x,'a',hard).entries[0],x=>x)),[{label:'party of',value:'urn:Republican'}]);
+ assert.equal(result.entries[0].score,1);assert.equal(presentation.focusedEntryBadges(entry,x=>x).length,0);
+});
+test('ordinary execution identity ignores axis-only allocation changes but retains actual constraints',()=>{
+ const {ordinaryFctExecutionTree}=load('src/lib/fct-execution-tree.ts',{'./fct-node-identity':load('src/lib/fct-node-identity.ts')});
+ const tree={name:'query',attributes:{id:'a',ctr:'16',uctr:'a',rctr:'a'},children:[node('b','property',{iri:'urn:p',rid:'a'},[node('c','value',{datatype:'uri'}),node('d','view',{type:'list'})])]};
+ const edited=structuredClone(tree);edited.attributes.ctr='30';edited.children[0].children.push(node('e','axis',{},[node('f','weight',{feature:'c'})]));
+ const original=JSON.stringify(edited);assert.deepEqual(plain(ordinaryFctExecutionTree(edited)),plain(ordinaryFctExecutionTree(tree)));assert.equal(JSON.stringify(edited),original);
+ edited.children[0].children[0].text='urn:changed';assert.notDeepEqual(plain(ordinaryFctExecutionTree(edited)),plain(ordinaryFctExecutionTree(tree)));
+});
+test('unranked query provenance is owned by the active furniture mount and cleared on detach',()=>{
+ const channel=new furniture.ProviderFurnitureChannel(6),owner=new AbortController(),other=new AbortController();channel.attach(owner.signal);
+ const query={xml:'<query/>',sparql:'SELECT ?s WHERE { ?s ?p ?o }',addr:'$ALL$@https://example.org/sparql'};
+ assert.throws(()=>channel.publishPopulationQuery(other.signal,query),/Inactive/);channel.publishPopulationQuery(owner.signal,query);
+ assert.deepEqual(plain(channel.getSnapshot().populationQuery),query);channel.publish(owner.signal,{complete:true,rows:[]});assert.deepEqual(plain(channel.getSnapshot().populationQuery),query);
+ channel.detach(owner.signal);assert.equal(channel.getSnapshot().populationQuery,undefined);
+});
+
+test('provider Results uses exactly the Browse joined toggle presentation and actual population source',()=>{
+ const browse=fs.readFileSync('src/canvas/center/pane.tsx','utf8'),provider=fs.readFileSync('src/canvas/tab/view/provider-workspace-panes.tsx','utf8'),inspector=fs.readFileSync('src/canvas/utils/query-inspector.tsx','utf8');
+ const group=browse.match(/<ButtonGroup\s+aria-label="Results, badges, and query inspector"\s+className="([^"]+)"/)[1];
+ const toggle=browse.match(/className="(size-9 shrink-0 border-0 p-0 text-sm data-\[state=on\][^"]+)"/)[1];
+ assert.ok(provider.includes(group));assert.ok(provider.includes(toggle));assert.ok(inspector.includes(toggle));
+ assert.match(inspector,/buttonGroupTrigger && !buttonText[\s\S]*?<Toggle pressed=\{open\}/);
+ assert.match(provider,/query=\{page.populationQuery.xml\}/);assert.match(provider,/query:page.populationQuery.sparql/);
 });

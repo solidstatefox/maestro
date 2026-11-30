@@ -44,7 +44,8 @@ export async function personalAuthenticatedFetch(session:PersonalAuthSession,inp
   inheritActorQueryAuthority(init.signal, signal);
   inheritQueryQueueObservation(init.signal, signal);
   return withDigestSessionLock(signal,async()=>{
-    const record=await reserveDigestRequest(session);
+    const record=await reserveDigestRequest(session,signal);
+    signal.throwIfAborted();
     const scoped=await withPersonalProxyCredentials(input,{...init,signal},record);
     if(!scoped.authenticated || scoped.session!==session)throw new Error("No restored personal user session.");
     {

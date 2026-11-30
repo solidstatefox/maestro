@@ -1,7 +1,8 @@
 "use client";
+import {pruneUnusedAxes} from "./tensor/axis-authoring";
 
 import { useMemo, useSyncExternalStore } from "react";
-import { parseFctIdCounter, serializeFctIdCounter, ensureFctQueryIds } from "./fct-node-identity";
+import { mergeFctIdCounters, pureLetterRange, ensureFctQueryIds } from "./fct-node-identity";
 import { cloneFctQueryTree } from "./fct-query-clone";
 import { dependentFctNodeReferences, deletionReferenceId, FctNodeInUseError } from "./fct-value-references";
 import { serializeFctQuery } from "./fct-query-serialize";
@@ -251,9 +252,9 @@ function createQueryStore(initialTree?: FctQueryTree) {
     const nextTree = ensureFctQueryIds({
       ...updated,
       attributes: { ...updated.attributes,
-        ctr: String(Math.max(10, Number(state.tree.attributes.ctr) || 10, Number(updated.attributes.ctr) || 10)),
-        uctr: serializeFctIdCounter(Math.max(parseFctIdCounter(state.tree.attributes.uctr, "base36"), parseFctIdCounter(updated.attributes.uctr, "base36")), "base36"),
-        rctr: serializeFctIdCounter(Math.max(parseFctIdCounter(state.tree.attributes.rctr, "base36"), parseFctIdCounter(updated.attributes.rctr, "base36")), "base36"),
+        ctr: mergeFctIdCounters(state.tree.attributes.ctr, updated.attributes.ctr, "decimal"),
+        uctr: mergeFctIdCounters(state.tree.attributes.uctr, updated.attributes.uctr, "base36", pureLetterRange),
+        rctr: mergeFctIdCounters(state.tree.attributes.rctr, updated.attributes.rctr, "base36"),
       },
     });
     state = {
@@ -413,7 +414,7 @@ function createQueryStore(initialTree?: FctQueryTree) {
               value,
               typeof value === "string" ? "uri" : undefined,
             );
-            return prior ? { ...next, id: prior.id, uiKey: prior.uiKey, children: prior.children.filter(child => child.name === "axis") } : next;
+            return prior ? { ...next, id: prior.id, uiKey: prior.uiKey, children: prior.children.filter(child => child.name !== "axis") } : next;
           }),
       ];
       const children = [
@@ -447,7 +448,7 @@ function createQueryStore(initialTree?: FctQueryTree) {
       return {...tree, children:updateNodeRecursively(tree.children,parentId,node => ({
         ...node,
         children:valueId
-          ? node.children.map(child => child.id === valueId ? {...replacement,id:child.id,uiKey:child.uiKey,children:child.children.filter(item=>item.name==="axis")} : child)
+          ? node.children.map(child => child.id === valueId ? {...replacement,id:child.id,uiKey:child.uiKey,attributes:{...(child.attributes.uid?{uid:child.attributes.uid}:{}),...replacement.attributes},children:[]} : child)
           : [...node.children,replacement],
       }))};
     });
@@ -1248,7 +1249,7 @@ function findNode(node: FctQueryNode, nodeId: string): FctQueryNode | null {
         }
         return { ...tree, children: removeAndRelocate(tree.children) };
       };
-      return remove(tree, nodeId);
+      return pruneUnusedAxes(remove(tree, nodeId));
     });
   }
 

@@ -75,7 +75,9 @@ function queryStats(xml: string) {
 }
 
 /** The selected, approved Perspective consumes the same page as Browse. */
-export function PersonalPerspectives({ active, kind, provider, queryXml, pageRows, pageKey, onReload, onBrowse, onOpenShareUrl }: { active: boolean; kind: "bookmarks" | "history"; provider: DiscoveredViewProvider; queryXml: string; pageRows: readonly {uri:string;title:string}[]; pageKey:string; onReload:()=>void; onBrowse: () => void; onOpenShareUrl: (url: string) => boolean }) {
+import { bindForegroundTask } from "@/lib/app-lifecycle/foreground-task";
+import type { MaestroQueryViewCoordinator } from "@/lib/app-lifecycle/query-view-ownership";
+export function PersonalPerspectives({ foregroundCoordinator, foregroundGeneration, active, kind, provider, queryXml, pageRows, pageKey, onReload, onBrowse, onOpenShareUrl }: { foregroundCoordinator:MaestroQueryViewCoordinator;foregroundGeneration:number;active: boolean; kind: "bookmarks" | "history"; provider: DiscoveredViewProvider; queryXml: string; pageRows: readonly {uri:string;title:string}[]; pageKey:string; onReload:()=>void; onBrowse: () => void; onOpenShareUrl: (url: string) => boolean }) {
   const providerUri = provider.uri;
   const [loadedSignature,setLoadedSignature]=useState("");
   const [collection, setCollection] = useState<Collection | null>(null);
@@ -89,10 +91,23 @@ export function PersonalPerspectives({ active, kind, provider, queryXml, pageRow
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [notLoggedIn, setNotLoggedIn] = useState(false);
+  const [metadataRevision,setMetadataRevision]=useState(0);
+  const [execute] = useState(()=>bindForegroundTask(foregroundCoordinator,{tab:"view",ribbon:`perspectives:${provider.uri}`},foregroundGeneration));
+  useEffect(()=>{
+    if(!active)return;
+    const intent=new AbortController();
+    void execute(signal=>new Promise<void>(resolve=>{
+      const updated=()=>{if(!signal.aborted)setMetadataRevision(current=>current+1);};
+      const dispose=()=>{window.removeEventListener(BOOKMARK_METADATA_UPDATED,updated);resolve();};
+      window.addEventListener(BOOKMARK_METADATA_UPDATED,updated);
+      signal.addEventListener("abort",dispose,{once:true});
+    }),intent.signal).catch(()=>{/* revoked */});
+    return()=>intent.abort();
+  },[execute,active]);
   const [appbarButtons, setAppbarButtons] = useState<AppbarButton[]>([]);
   const pinnedRows = kind === "bookmarks" ? appbarButtons.filter(button => /^(?:https?:|gttps?:|urn:)/.test(button.action)).filter(button => Boolean(button.url)).map(button => ({uri:button.action,title:button.tooltip})) : [];
-  const [metadataRevision,setMetadataRevision]=useState(0);
-  useEffect(()=>{const updated=()=>setMetadataRevision(current=>current+1);window.addEventListener(BOOKMARK_METADATA_UPDATED,updated);return()=>window.removeEventListener(BOOKMARK_METADATA_UPDATED,updated);},[]);
+
+
   const pageSignature=JSON.stringify([metadataRevision,pageKey,queryXml,provider.uri,provider.stylesheet,pageRows,pinnedRows]);
   const resultsRef = useRef<HTMLDivElement>(null);
   const [iconSlots, setIconSlots] = useState<IconSlot[]>([]);
@@ -103,35 +118,42 @@ export function PersonalPerspectives({ active, kind, provider, queryXml, pageRow
   const [appbarTooltip, setAppbarTooltip] = useState("");
   const [appbarIcon, setAppbarIcon] = useState("bookmark");
   const [appbarBusy, setAppbarBusy] = useState(false);
-  const loadAppbar = useCallback(async () => {
-    const result = await manageAppbarButtons({ action: "list" });
-    setAppbarButtons(result.buttons ?? []);
-  }, []);
-  useEffect(() => { if (kind === "bookmarks" && active) void loadAppbar().catch(err => setError(err instanceof Error ? err.message : "Could not load appbar")); },[active,kind,loadAppbar]);
+  useEffect(() => {
+    if(kind !== "bookmarks" || !active) return;
+    const intent = new AbortController();
+    void execute(async signal=>{
+      try { const result=await manageAppbarButtons({action:"list"},signal);signal.throwIfAborted();setAppbarButtons(result.buttons??[]); }
+      catch(err){if(!signal.aborted)setError(err instanceof Error?err.message:"Could not load appbar");}
+    },intent.signal).catch(()=>{/* revoked */});
+    return ()=>intent.abort();
+  },[active,kind,execute]);
   const editAppbar = useCallback(async (action:"add"|"remove", bookmark:string, provider?:string) => {
+    await execute(async signal=>{
     setAppbarBusy(true);
     try {
       if (action === "add") {
         if (!validAppbarIcons.has(appbarIcon.trim())) throw new Error("Choose a valid Lucide icon name, e.g. bookmark or map-pin.");
       }
-      const result = await manageAppbarButtons({action,bookmark,provider,tooltip:appbarTooltip,icon:appbarIcon});
+      const result = await manageAppbarButtons({action,bookmark,provider,tooltip:appbarTooltip,icon:appbarIcon},signal);
+      signal.throwIfAborted();
       setAppbarButtons(result.buttons ?? []); setAppbarCandidate("");
       window.dispatchEvent(new Event("maestro:appbar-buttons-updated"));
-    } catch(err) { setError(err instanceof Error ? err.message : "Appbar update failed"); }
-    finally { setAppbarBusy(false); }
-  },[appbarTooltip,appbarIcon]);
+    } catch(err) { if(!signal.aborted)setError(err instanceof Error ? err.message : "Appbar update failed"); }
+    finally { if(!signal.aborted)setAppbarBusy(false); }
+    }).catch(()=>{/* revoked */});
+  },[execute,appbarTooltip,appbarIcon]);
   useEffect(() => {
     if (!active || !kind) return;
     const controller = new AbortController();
     // Never retain another page's collection or actions while enrichment is pending.
     setCollection(null); setHtml(""); setSelected([]); setAppbarCandidate(""); setLoadedSignature("");
     setLoading(true); setError(""); setNotLoggedIn(false);
-    void (async () => {
+    void execute(async signal => {
       try {
-        const data = await loadPerspectiveCollection(kind, provider, queryXml, pageRows, controller.signal, pinnedRows);
-        if (!controller.signal.aborted) { setCollection(data); setLoadedSignature(pageSignature); }
+        const data = await loadPerspectiveCollection(kind, provider, queryXml, pageRows, signal, pinnedRows);
+        if (!signal.aborted) { setCollection(data); setLoadedSignature(pageSignature); }
       } catch (err) {
-        if (!isPerspectiveCancellation(err, controller.signal)) {
+        if (!isPerspectiveCancellation(err, signal)) {
           const message = err instanceof Error ? err.message : "Loading failed";
           if (message.startsWith("Log in to use the personal graph server.")) {
             setNotLoggedIn(true);
@@ -140,10 +162,10 @@ export function PersonalPerspectives({ active, kind, provider, queryXml, pageRow
           else setError(message);
         }
       }
-      finally { if (!controller.signal.aborted) setLoading(false); }
-    })();
+      finally { if (!signal.aborted) setLoading(false); }
+    },controller.signal).catch(()=>{/* revoked */});
     return () => controller.abort();
-  }, [active, pageSignature]);
+  }, [active, pageSignature, execute]);
   const scopeIsReady = loadedSignature === pageSignature;
   const partitioned = useMemo(() => (scopeIsReady ? collection?.rows ?? [] : []).filter(row => kind !== "bookmarks" || Boolean(bookmarkShortcut(row, appbarButtons, collection?.rows ?? [])) === (bookmarkTab === "pinned")), [collection, scopeIsReady, kind, bookmarkTab, appbarButtons]);
   const filtered = useMemo(() => partitioned
@@ -158,10 +180,11 @@ export function PersonalPerspectives({ active, kind, provider, queryXml, pageRow
     appbarButtons.map(button => [button.uri, button.action, button.icon]),
   ]), [kind, providerUri, pageSignature, visible, selected, appbarButtons]);
   useEffect(() => {
-    if (!collection || !scopeIsReady) return;
-    let current = true;
+    if (!active || !collection || !scopeIsReady) return;
     const renderController = new AbortController();
-    void renderDiscoveredViewXslt(collection.provider.stylesheet, visible.map(row => ({
+    void execute(async signal=>{
+      try {
+      const markup=await renderDiscoveredViewXslt(collection.provider.stylesheet, visible.map(row => ({
       appbarIcon: kind === "bookmarks" ? bookmarkShortcut(row, appbarButtons, collection.rows)?.icon : undefined,
       uri: row.uri, label: row.label, created: row.created, description: row.description, url: row.url, selected: selected.includes(row.uri),
       appbarAdded: Boolean(bookmarkShortcut(row, appbarButtons, collection.rows)),
@@ -169,13 +192,12 @@ export function PersonalPerspectives({ active, kind, provider, queryXml, pageRow
       tags: (row.tags ?? []).join(", "), ...queryStats(row.queryXml),
       lastResultCount: row.lastResultCount == null ? "" : String(row.lastResultCount),
       lastNewCount: row.lastNewCount == null ? "" : String(row.lastNewCount),
-    })), {signal:renderController.signal}).then(markup => {
-      if (!current) return;
-      setHtml(markup);
-      setRenderedSignature(contentSignature);
-    }).catch(err => { if (current) setError(err instanceof Error ? err.message : "Rendering failed"); });
-    return () => { current = false; renderController.abort(); };
-  }, [collection, visible, selected, appbarButtons, kind, contentSignature, scopeIsReady]);
+    })), {signal});
+      signal.throwIfAborted();setHtml(markup);setRenderedSignature(contentSignature);
+      } catch(err){if(!signal.aborted)setError(err instanceof Error?err.message:"Rendering failed");}
+    },renderController.signal).catch(()=>{/* revoked */});
+    return () => renderController.abort();
+  }, [active,execute,collection, visible, selected, appbarButtons, kind, contentSignature, scopeIsReady]);
   // The saved bookmark link is never silently rewritten. Offer an explicit
   // same-app navigation option only when its HTTP(S) origin differs from ours.
   // Insert into the already-sanitized XSLT card so this works with previously
@@ -250,12 +272,12 @@ export function PersonalPerspectives({ active, kind, provider, queryXml, pageRow
   }, [html, renderedSignature, contentSignature, scopeIsReady, active, collection, appbarButtons, selected]);
   const remove = useCallback(async (ids: string[]) => {
     if (!kind || !ids.length || !window.confirm(`Delete ${ids.length} ${kind === "history" ? "history" : "bookmark"} entr${ids.length === 1 ? "y" : "ies"}?`)) return;
-    setLoading(true);
-    try {
-      await deletePerspectiveEntries(kind, ids);
-      setSelected([]); onReload();
-    } catch (err) { setError(err instanceof Error ? err.message : "Delete failed"); setLoading(false); }
-  }, [kind,onReload]);
+    await execute(async signal=>{
+      setLoading(true);
+      try { await deletePerspectiveEntries(kind,ids,signal);signal.throwIfAborted();setSelected([]);onReload(); }
+      catch(err){if(!signal.aborted){setError(err instanceof Error?err.message:"Delete failed");setLoading(false);}}
+    }).catch(()=>{/* revoked */});
+  }, [execute,kind,onReload]);
   const open = useCallback((id: string) => {
     const row = collection?.rows.find(r => r.uri === id);
     if (!row) return;

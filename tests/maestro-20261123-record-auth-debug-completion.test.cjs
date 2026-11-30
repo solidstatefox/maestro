@@ -22,7 +22,7 @@ test('Sheet Debug contains every known URL diagnostic switch and reloads the lat
   vm.runInNewContext(js,{exports:module.exports,module,URL,URLSearchParams,Object,String});
   const api=module.exports;
   const original='https://example.test/path?q=%3Cquery%20id%3D%22a%22%2F%3E&tab=Browse&colorBy=blue#record';
-  const changed=api.urlWithMaestroDebugSettings(original,{maestroDebug:'record',maestroLifecycle:'1'});
+  const changed=api.urlWithMaestroDebugSettings(original,{maestroDebug:'record',maestroLifecycle:'1',debugMemory:'1'});
   const u=new URL(changed);
   assert.equal(u.searchParams.get('q'),'<query id="a"/>');
   assert.equal(u.searchParams.get('tab'),'Browse');
@@ -30,9 +30,11 @@ test('Sheet Debug contains every known URL diagnostic switch and reloads the lat
   assert.equal(u.hash,'#record');
   assert.equal(u.searchParams.get('maestroDebug'),'record');
   assert.equal(u.searchParams.get('maestroLifecycle'),'1');
-  const reset=new URL(api.urlWithMaestroDebugSettings(changed,{maestroDebug:'',maestroLifecycle:''}));
+  assert.equal(u.searchParams.get('debugMemory'),'1');
+  const reset=new URL(api.urlWithMaestroDebugSettings(changed,{maestroDebug:'',maestroLifecycle:'',debugMemory:''}));
   assert.equal(reset.searchParams.has('maestroDebug'),false);
   assert.equal(reset.searchParams.has('maestroLifecycle'),false);
+  assert.equal(reset.searchParams.has('debugMemory'),false);
   assert.equal(reset.searchParams.get('q'),'<query id="a"/>');
 });
 

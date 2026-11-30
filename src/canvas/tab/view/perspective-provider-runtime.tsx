@@ -10,8 +10,11 @@ import type { DiscoveredViewProvider } from "@/lib/personal-sparql-reads";
 /** Domain-neutral renderer: the selected mui:Provider owns its UI and behavior
  * in the RDF-hosted XSLT. This React boundary only supplies source XML and the
  * generic host; domain-specific behavior belongs entirely to the provider. */
-export function PerspectiveProviderRuntime({ provider, queryXml, pageRows, pageKey, visibleFacetTerms, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource }: {
+export function PerspectiveProviderRuntime({ provider, queryXml, pageRows, pageKey, visibleFacetTerms, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource, foregroundCoordinator, foregroundGeneration, foregroundReady }: {
   provider: DiscoveredViewProvider;
+  foregroundCoordinator: WorkspaceController["foregroundCoordinator"];
+  foregroundGeneration: number;
+  foregroundReady: boolean;
   queryXml: string;
   pageRows: readonly {uri:string;title:string}[];
   pageKey: string;
@@ -33,6 +36,9 @@ export function PerspectiveProviderRuntime({ provider, queryXml, pageRows, pageK
   const facetValuesKey = JSON.stringify(Object.entries(visibleFacetTerms).sort(([a],[b]) => a.localeCompare(b)).map(([key, values]) => [key, [...new Set(values)].sort()]));
   const stableFacetTerms = useMemo(() => Object.fromEntries(JSON.parse(facetValuesKey)) as Record<string, string[]>, [facetValuesKey]);
   return <MaestroProviderHost
+    foregroundCoordinator={foregroundCoordinator}
+    foregroundGeneration={foregroundGeneration}
+    foregroundReady={foregroundReady}
     providerUri={provider.uri}
     componentUrn="urn:maestro:component:view:provider"
     stylesheet={provider.stylesheet}

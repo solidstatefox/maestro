@@ -1,3 +1,5 @@
+import type {ForegroundTask} from "../src/lib/app-lifecycle/foreground-task";
+const execute:ForegroundTask=(run,intent)=>run(intent??new AbortController().signal);
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createOverviewConnectionsController} from "../src/lib/app-lifecycle/overview-connections";
@@ -19,7 +21,7 @@ test("XState connection actor aborts a previous FIND, RESET, stop, and supports 
     });
   }) as typeof globalThis.fetch;
   try {
-    const controller=createOverviewConnectionsController();controller.start();
+    const controller=createOverviewConnectionsController(execute,(input,init)=>fetch(input,init));controller.start();
     controller.find(input);await wait();
     assert.equal(controller.getSnapshot().phase,"finding");
     controller.find({...input,target:uri("c")});await wait();
@@ -35,7 +37,7 @@ test("XState connection actor aborts a previous FIND, RESET, stop, and supports 
 });
 
 test("XState capability actor rejects stale server events and is reset on stop",()=>{
-  const c=createOverviewAnalyticsCapabilityController();c.start();
+  const c=createOverviewAnalyticsCapabilityController(execute,(input,init)=>fetch(input,init));c.start();
   c.send({type:"CHECK",endpoint:uri("server-a")});
   c.send({type:"CHECK",endpoint:uri("server-b")});
   c.send({type:"RESOLVED",endpoint:uri("server-a"),capabilities:{product:"Virtuoso",version:"07.20.3243",bi:true,native:false,reason:"ok"}});

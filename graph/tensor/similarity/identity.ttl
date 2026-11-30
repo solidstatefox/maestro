@@ -8,7 +8,7 @@
 
 mui:RDFTermIdentity
     a mui:SimilarityFunction ;
-    rdfs:label "RDF term identity"@en ;
+    rdfs:label "Binary distance"@en ;
     mui:tensorFamily mui:TensorIdentity ;
     mui:tensorInputKind mui:TensorRDFTermPair ;
     mui:tensorOutputKind mui:TensorUnitCloseness ;

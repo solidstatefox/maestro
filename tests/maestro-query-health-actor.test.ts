@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createGraphServerHealthController } from "../src/lib/app-lifecycle/graph-server-health-actor";
 
-test("real health actor keeps HTTP 400 amber until the relevant query recovers", () => {
+test("real health actor follows the newest HTTP outcome across different requests", () => {
   const actor = createGraphServerHealthController();
   actor.start();
   const id = "server", endpointUrl = "https://example.org/sparql";
@@ -13,7 +13,7 @@ test("real health actor keeps HTTP 400 amber until the relevant query recovers",
   assert.equal(actor.getSnapshot()[id].state,"degraded");
   actor.reportProbe({id,testedUrl:endpointUrl,status:200,state:"ok"},Date.now());
   report("categories",2,200);
-  assert.equal(actor.getSnapshot()[id].status,400);
+  assert.equal(actor.getSnapshot()[id].status,200);
   report("results",3,200);
   assert.equal(actor.getSnapshot()[id].state,"ok");
   assert.deepEqual(observed,[400,200]);

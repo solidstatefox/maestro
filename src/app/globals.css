@@ -242,3 +242,7 @@ svg[data-maestro-icon] { stroke-width: var(--maestro-icon-stroke-width); }
 @media (prefers-reduced-motion: reduce) {
   .maestro-facet-provider-spectrum { animation: none; }
 }
+
+/* Foregrounding a Spider series changes styling, not its vertex JSX or geometry. */
+[data-radar-series][data-foregrounded="true"] .maestro-spider-vertex { r: 5.5px; }
+[data-radar-series][data-foregrounded="true"] .maestro-spider-dense-dots { stroke-width: 12px; }

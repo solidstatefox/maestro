@@ -1,4 +1,5 @@
 "use client";
+import { BoundedValueCache } from "@/lib/bounded-value-cache";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useWorkbenchQueryController } from "@/canvas/utils/query-controller";
@@ -35,7 +36,7 @@ export function useQuerySessionState() {
   const [breadcrumbPreviewSummaries, setBreadcrumbPreviewSummaries] = useState<Record<string, FctUiResultSummary>>({});
   const [breadcrumbMenuPreviewSummaries, setBreadcrumbMenuPreviewSummaries] = useState<Record<string, FctUiResultSummary>>({});
   const [breadcrumbPreviewPendingIds, setBreadcrumbPreviewPendingIds] = useState<Set<string>>(() => new Set());
-  const metadataRegistryRef = useRef<Map<string, FctUiResultSummary>>(new Map());
+  const metadataRegistryRef = useRef(new BoundedValueCache<FctUiResultSummary>(300, 4 * 1024 * 1024));
   const [collapsedQueryNodeIds, setCollapsedQueryNodeIds] = useState<Set<string>>(() => new Set());
 
   return {

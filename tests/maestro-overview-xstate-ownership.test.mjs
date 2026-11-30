@@ -17,9 +17,11 @@ test('Overview version, metrics and paths have machine-invoked abortable actors'
  assert.match(metrics,/actors:\{runMetric:metricActor\}/);
  assert.match(metrics,/signal:AbortSignal/);
  assert.match(connections,/actors:\{findPaths:fromPromise/);
- assert.match(analytics,/useState\(createOverviewAnalyticsCapabilityController\)/);
- assert.match(analytics,/useState\(createOverviewMetricController\)/);
+ assert.match(analytics,/useState\(\(\)=>createOverviewAnalyticsCapabilityController\(execute,analyticsTransport\)\)/);
+ assert.match(analytics,/useState\(\(\)=>createOverviewMetricController\(execute,analyticsTransport\)\)/);
  assert.doesNotMatch(analytics,/fetch\(/);
+ assert.match(analytics,/bindForegroundTask\(workspace.foregroundCoordinator/);
+ for(const source of [version,metrics,connections]) assert.match(source,/input.execute\(/);
  assert.match(analytics,/return \(\)=>actor\.stop\(\)/);
 });
 test('existing XState ownership boundaries remain authoritative and diagnostics stay passive',()=>{

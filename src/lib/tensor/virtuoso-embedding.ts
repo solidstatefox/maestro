@@ -1,5 +1,5 @@
 import type { ExecutionAdapters } from "./registry";
-import { vector } from "./kernels";
+import { vector } from "./value-domain";
 export type AuthorizedEmbeddingModel = {
     name: string;
     revision: string;

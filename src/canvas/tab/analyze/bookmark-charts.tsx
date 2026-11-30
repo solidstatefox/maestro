@@ -28,7 +28,10 @@ const periodFor = (hour: number) => hour >= 5 && hour < 7 || hour >= 18 && hour 
   ? "Twilight" : hour >= 7 && hour < 12 ? "Morning" : hour >= 12 && hour < 18
   ? "Afternoon" : "Evening";
 
-export function BookmarkCharts({ queryXml, providerUri, stylesheet, onBrowse }: { queryXml: string; providerUri: string; stylesheet: string; onBrowse: () => void }) {
+import { bindForegroundTask } from "@/lib/app-lifecycle/foreground-task";
+import type { MaestroQueryViewCoordinator } from "@/lib/app-lifecycle/query-view-ownership";
+export function BookmarkCharts({ queryXml, providerUri, stylesheet, onBrowse, foregroundCoordinator, foregroundGeneration }: { foregroundCoordinator:MaestroQueryViewCoordinator;foregroundGeneration:number; queryXml: string; providerUri: string; stylesheet: string; onBrowse: () => void }) {
+  const [execute] = useState(()=>bindForegroundTask(foregroundCoordinator,{tab:"analyze",ribbon:providerUri},foregroundGeneration));
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -58,12 +61,12 @@ export function BookmarkCharts({ queryXml, providerUri, stylesheet, onBrowse }: 
     if (!tree || !alias) { setAliasRows([]); setAliasError("The transported facet is no longer in the current Bookmark scope."); return; }
     const controller = new AbortController();
     setAliasRows([]); setAliasError(""); setAliasLoading(true);
-    void (async () => {
+    void execute(async signal => {
       try {
         const counts = new Map<string,{label:string;count:number}>();
         const size = 500;
         for (let offset=0; offset<=4500; offset+=size) {
-          if (controller.signal.aborted) return;
+          if (signal.aborted) return;
           const query = createGroupValuesQuery(tree, {
             key: `alias:${alias.id}`, uri: alias.target.attributes.iri || "",
             direction: alias.target.name === "property-of" ? "reverse" : "forward",
@@ -71,10 +74,11 @@ export function BookmarkCharts({ queryXml, providerUri, stylesheet, onBrowse }: 
             nodeId: alias.href, anchorId: alias.id, parentId: alias.parentId,
           }, { limit:size, offset });
           const response = await cachedFetchFct("/proxy/api/fct", {
-            method:"POST", cache:"no-store", signal:controller.signal,
+            method:"POST", cache:"no-store", signal,
             headers:{"Content-Type":"text/xml; charset=utf-8", "x-maestro-view-tab":"analyze", "x-maestro-view-ribbon":providerUri}, body:serializeFctQuery(query),
           });
           const raw = await response.text();
+          signal.throwIfAborted();
           if (!response.ok) throw new Error(`Bookmark transported facet HTTP ${response.status}: ${raw.slice(0,250)}`);
           const parsed = parseFctResponse(raw);
           if (parsed.incomplete || parsed.error) throw new Error(parsed.error || "The transported Bookmark groups are incomplete.");
@@ -88,23 +92,24 @@ export function BookmarkCharts({ queryXml, providerUri, stylesheet, onBrowse }: 
           if (parsed.results.length < size) break;
           if (offset===4500) throw new Error("Bookmark transported facet exceeds the bounded 5,000-group projection.");
         }
-        if (!controller.signal.aborted) setAliasRows([...counts.values()].sort((a,b)=>b.count-a.count).slice(0,100));
+        if (!signal.aborted) setAliasRows([...counts.values()].sort((a,b)=>b.count-a.count).slice(0,100));
       } catch (cause) {
-        if (!controller.signal.aborted) setAliasError(cause instanceof Error ? cause.message : "Transported Bookmark analysis failed.");
-      } finally { if (!controller.signal.aborted) setAliasLoading(false); }
-    })();
+        if (!signal.aborted) setAliasError(cause instanceof Error ? cause.message : "Transported Bookmark analysis failed.");
+      } finally { if (!signal.aborted) setAliasLoading(false); }
+    },controller.signal).catch(()=>{/* revoked foreground intent */});
     return () => controller.abort();
-  }, [selectedAlias, queryXml]);
+  }, [execute,selectedAlias, queryXml]);
   useEffect(() => {
     const controller = new AbortController();
     setRows([]); setError(""); setLoading(true);
-    void (async () => {
+    void execute(async signal => {
       try {
         if (!stylesheet) throw new Error("The Bookmark Analysis mui:Provider has no query XSLT stylesheet.");
         // The provider XSLT receives the live FCT DOM. It produces a NEW FCT
         // grouped list query without inspecting generated SPARQL or mutating Browse.
         const plan = await transformWithMaestroSaxon(stylesheet,
-          createProviderXsltContext({ queryXml }), { signal: controller.signal });
+          createProviderXsltContext({ queryXml }), { signal });
+        signal.throwIfAborted();
         const planDoc = new DOMParser().parseFromString(plan, "application/xml");
         if (planDoc.querySelector("parsererror") || planDoc.documentElement.localName !== "analysis-query")
           throw new Error("Bookmark Analysis provider returned invalid FCT query XML.");
@@ -115,15 +120,16 @@ export function BookmarkCharts({ queryXml, providerUri, stylesheet, onBrowse }: 
         const pageLimit = 500;
         const allRows: Row[] = [];
         for (let offset = 0; offset <= 100000; offset += pageLimit) {
-          if (controller.signal.aborted) return;
+          if (signal.aborted) return;
           view.setAttribute("offset", String(offset));
           view.setAttribute("limit", String(pageLimit));
           const response = await cachedFetchFct("/proxy/api/fct", {
-            method: "POST", cache: "no-store", signal: controller.signal,
+            method: "POST", cache: "no-store", signal,
             headers: { "Content-Type": "text/xml; charset=utf-8", "x-maestro-view-tab": "analyze", "x-maestro-view-ribbon":providerUri },
             body: new XMLSerializer().serializeToString(root),
           });
           const xml = await response.text();
+          signal.throwIfAborted();
           if (!response.ok) throw new Error(`Bookmark groups FCT returned HTTP ${response.status}: ${xml.slice(0, 250)}`);
           const parsed = parseFctResponse(xml);
           if (parsed.incomplete) throw new Error("Bookmark groups FCT was incomplete; refusing to display partial analysis.");
@@ -139,13 +145,13 @@ export function BookmarkCharts({ queryXml, providerUri, stylesheet, onBrowse }: 
           if (items.length < pageLimit) break;
           if (offset === 100000) throw new Error("Bookmark analysis exceeds the bounded 100,500-group projection.");
         }
-        if (!controller.signal.aborted) setRows(allRows);
+        if (!signal.aborted) setRows(allRows);
       } catch (cause) {
-        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Bookmark analysis failed.");
-      } finally { if (!controller.signal.aborted) setLoading(false); }
-    })();
+        if (!signal.aborted) setError(cause instanceof Error ? cause.message : "Bookmark analysis failed.");
+      } finally { if (!signal.aborted) setLoading(false); }
+    },controller.signal).catch(()=>{/* revoked foreground intent */});
     return () => controller.abort();
-  }, [kind, queryXml, stylesheet]);
+  }, [execute,kind, queryXml, stylesheet]);
   const days = useMemo(() => DAYS.map(day => ({
     label: day.slice(0, 3), count: rows.filter(r => r.weekday.toLowerCase() === day.toLowerCase()).reduce((a,r)=>a+r.count,0),
   })), [rows]);

@@ -29,15 +29,17 @@ type DiscoveryContext = {
   validatedEvidenceKey: string;
   error: string;
   tagsResolved: boolean;
+  positiveProperties: readonly string[];
 };
 export type ProviderDiscoveryEvent =
   | { type: "DISCOVERY_INACTIVE" }
   | { type: "DISCOVERY_STARTED"; requestKey: string; applicabilityKey: string; evidenceKey: string }
   | { type: "DISCOVERY_RESOLVED"; requestKey: string; matches: ProviderMatches; evidenceKey: string }
   | { type: "DISCOVERY_TAGS_RESOLVED"; requestKey: string; tags: TagProviderMatch[] }
+  | { type: "DISCOVERY_POTENTIAL_RESOLVED"; requestKey:string; matches:ProviderMatches }
   | { type: "DISCOVERY_FAILED"; requestKey: string; error: string };
 const empty: DiscoveryContext = {
-  requestKey: "", applicabilityKey: "", matches: noMatches(), validatedKey: "", validatedEvidenceKey: "", error: "", tagsResolved: false,
+  requestKey: "", applicabilityKey: "", matches: noMatches(), validatedKey: "", validatedEvidenceKey: "", error: "", tagsResolved: false, positiveProperties: [],
 };
 function compatibleEvidence(currentKey: string, validatedKey: string): boolean {
   const current = JSON.parse(currentKey) as Record<string, string[]>;
@@ -79,7 +81,7 @@ export const maestroProviderDiscoveryMachine = setup({
       matches: context.validatedKey === event.applicabilityKey ? context.matches : noMatches(),
       validatedKey: context.validatedKey === event.applicabilityKey ? context.validatedKey : "",
       validatedEvidenceKey: context.validatedKey === event.applicabilityKey ? context.validatedEvidenceKey : "",
-      error: "", tagsResolved: false,
+      error: "", tagsResolved: false, positiveProperties: [],
     })) },
     // Tag clouds depend on the selected predicate and provider approval, not
     // numeric/date datatype probing. Publish them independently while optional
@@ -89,23 +91,28 @@ export const maestroProviderDiscoveryMachine = setup({
       actions: assign(({ context, event }) => ({
         matches: { ...context.matches, tags: event.tags },
         validatedKey: context.applicabilityKey, tagsResolved: true,
+        positiveProperties: [...new Set([...context.positiveProperties,...event.tags.map(tag=>tag.property)])],
       })),
+    },
+    DISCOVERY_POTENTIAL_RESOLVED: {
+      guard:({context,event})=>context.requestKey===event.requestKey,
+      actions:assign(({event})=>({positiveProperties:[...approvedFacetProperties(event.matches)]})),
     },
     DISCOVERY_RESOLVED: [
       { guard: ({ context, event }) => context.requestKey === event.requestKey &&
           (() => { const matches = settleMatches(context, event); return matches.temporal.length + matches.numeric.length + matches.tags.length > 0; })(),
         target: ".ready", actions: assign(({ context, event }) => ({
           matches: settleMatches(context, event), validatedKey: context.applicabilityKey,
-          validatedEvidenceKey: event.evidenceKey, error: "",
+          validatedEvidenceKey: event.evidenceKey, error: "", positiveProperties:[...approvedFacetProperties(event.matches)],
         })) },
       { guard: ({ context, event }) => context.requestKey === event.requestKey,
-        target: ".empty", actions: assign(({ context, event }) => ({ matches: noMatches(), validatedKey: context.applicabilityKey, validatedEvidenceKey: event.evidenceKey, error: "" })) },
+        target: ".empty", actions: assign(({ context, event }) => ({ matches: noMatches(), validatedKey: context.applicabilityKey, validatedEvidenceKey: event.evidenceKey, error: "",positiveProperties:[] })) },
     ],
     DISCOVERY_FAILED: { guard: ({ context, event }) => context.requestKey === event.requestKey,
       target: ".failed", actions: assign(({ event }) => ({
         // A failed refresh is not a SHACL nonconformance report. Retain the
         // last validated presentation for the same facet structural scope.
-        error: event.error,
+        error: event.error,positiveProperties:[],
       })) },
   },
   states: { inactive: {}, discovering: {}, ready: {}, empty: {}, failed: {} },
@@ -116,6 +123,8 @@ export function createMaestroProviderDiscoveryController() {
   let subscription: { unsubscribe(): void } | null = null;
   let snapshot = newDiscoveryActor().getSnapshot();
   const listeners = new Set<() => void>();
+  let readScope:{key:string;controller:AbortController;close:()=>void;value:unknown}|undefined;
+  const releaseReadScope=()=>{const prior=readScope;readScope=undefined;prior?.controller.abort();prior?.close();};
   const publish = () => { for (const listener of listeners) listener(); };
   return {
     start() {
@@ -125,11 +134,19 @@ export function createMaestroProviderDiscoveryController() {
       actor.start();
     },
     stop() {
+      releaseReadScope();
       subscription?.unsubscribe(); subscription = null;
       actor?.stop(); actor = null;
       snapshot = newDiscoveryActor().getSnapshot(); publish();
     },
-    send(event: ProviderDiscoveryEvent) { actor?.send(event); },
+    send(event: ProviderDiscoveryEvent) { if(event.type==="DISCOVERY_INACTIVE")releaseReadScope();actor?.send(event); },
+    acquireReadScope<T>(key:string,create:(signal:AbortSignal)=>T,observe:(signal:AbortSignal)=>()=>void):T {
+      if(!actor||!key)throw new Error("Facet discovery scope is inactive.");
+      if(readScope?.key===key)return readScope.value as T;
+      releaseReadScope();const controller=new AbortController();const close=observe(controller.signal);
+      try{const value=create(controller.signal);readScope={key,controller,close,value};return value;}
+      catch(error){controller.abort();close();throw error;}
+    },
     getSnapshot: () => snapshot,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
   };
@@ -236,4 +253,10 @@ export function createMaestroProviderInstanceController() {
     getSnapshot: () => snapshot,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
   };
+}
+
+/** No speculative match: use the same current-scope SHACL/approval projection
+ * as renderer selection. Unknown datatype is not a generic positive. */
+export function approvedFacetProperties(matches:ProviderMatches):ReadonlySet<string> {
+  return new Set([...matches.tags.map(item=>item.property),...matches.temporal.map(item=>item.property),...matches.numeric.flatMap(item=>item.eligibleProperties)]);
 }

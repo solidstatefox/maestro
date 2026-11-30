@@ -129,7 +129,13 @@ function PublishedStats({stats}: {stats:PublishedGraphStats}) {
   </Section>;
 }
 
+import { foregroundSparqlTransport } from "@/lib/app-lifecycle/foreground-sparql";
+import { bindForegroundTask } from "@/lib/app-lifecycle/foreground-task";
+import { OVERVIEW_PERSPECTIVE_URI } from "@/lib/overview-metrics";
+
+const overviewTransport=foregroundSparqlTransport({tab:"analyze",ribbon:OVERVIEW_PERSPECTIVE_URI});
 export function OverviewPerspective({workspace}: {workspace: WorkspaceController}) {
+  const [execute] = useState(()=>bindForegroundTask(workspace.foregroundCoordinator,{tab:"analyze",ribbon:OVERVIEW_PERSPECTIVE_URI},workspace.foregroundGeneration));
   const data = useMemo(()=>buildOverviewReport({
     classes:workspace.classFacets,properties:workspace.propertyFacets,roles:workspace.roleFacets,
     graphs:workspace.graphFacets,records:workspace.visibleResultsPage,total:workspace.effectiveResultsTotalCount,
@@ -147,11 +153,12 @@ export function OverviewPerspective({workspace}: {workspace: WorkspaceController
   useEffect(()=>{
     if(updating || !nameKey) return;
     const controller=new AbortController();
-    void readOverviewLabelCoverage(populationKey,nameProperties,controller.signal)
-      .then(result=>{if(!controller.signal.aborted)setLabelState({key:`${populationKey}\u0000${nameKey}`,result,error:""});})
-      .catch(error=>{if(!controller.signal.aborted)setLabelState({key:`${populationKey}\u0000${nameKey}`,result:null,error:error instanceof Error?error.message:"Label coverage unavailable."});});
+    void execute(async signal=>{
+      try { const result=await readOverviewLabelCoverage(populationKey,nameProperties,signal,overviewTransport); signal.throwIfAborted(); setLabelState({key:`${populationKey}\u0000${nameKey}`,result,error:""}); }
+      catch(error) { if(!signal.aborted){ setLabelState({key:`${populationKey}\u0000${nameKey}`,result:null,error:error instanceof Error?error.message:"Label coverage unavailable."}); } }
+    },controller.signal).catch(()=>{/* revoked foreground intent */});
     return ()=>controller.abort();
-  },[populationKey,nameKey,updating]);
+  },[execute,populationKey,nameKey,updating]);
   const currentLabels=labelState?.key===`${populationKey}\u0000${nameKey}`?labelState:null;
   const labelCoverage: OverviewPercent[]=currentLabels?.result?.items??[];
   // The existing FCT text pattern supplies ?txtp1. This is matching-predicate
@@ -160,11 +167,12 @@ export function OverviewPerspective({workspace}: {workspace: WorkspaceController
   useEffect(()=>{
     if(updating || !nameKey || !showTextMatch) return;
     const controller=new AbortController();
-    void readOverviewTextMatchCoverage(populationKey,nameProperties,controller.signal)
-      .then(result=>{if(!controller.signal.aborted)setTextMatchState({key:textMatchKey,result,error:""});})
-      .catch(error=>{if(!controller.signal.aborted)setTextMatchState({key:textMatchKey,result:null,error:error instanceof Error?error.message:"Text-match coverage unavailable."});});
+    void execute(async signal=>{
+      try { const result=await readOverviewTextMatchCoverage(populationKey,nameProperties,signal,overviewTransport); signal.throwIfAborted(); setTextMatchState({key:textMatchKey,result,error:""}); }
+      catch(error) { if(!signal.aborted){ setTextMatchState({key:textMatchKey,result:null,error:error instanceof Error?error.message:"Text-match coverage unavailable."}); } }
+    },controller.signal).catch(()=>{/* revoked foreground intent */});
     return ()=>controller.abort();
-  },[populationKey,nameKey,updating,textMatchKey,showTextMatch]);
+  },[execute,populationKey,nameKey,updating,textMatchKey,showTextMatch]);
   const currentTextMatches=textMatchState?.key===textMatchKey?textMatchState:null;
   const textMatchCoverage: OverviewPercent[]=showTextMatch ? (currentTextMatches?.result?.items??[]) : [];
 
@@ -175,11 +183,12 @@ export function OverviewPerspective({workspace}: {workspace: WorkspaceController
   useEffect(()=>{
     if (!publishedAddress || updating) return;
     const controller=new AbortController();
-    void fetchPublishedVoID(publishedAddress.graph,publishedAddress.endpoint,controller.signal)
-      .then(stats=>{if(!controller.signal.aborted)setPublished({key:publishedKey,stats});})
-      .catch(()=>{if(!controller.signal.aborted)setPublished({key:publishedKey,stats:null});});
+    void execute(async signal=>{
+      try { const result=await fetchPublishedVoID(publishedAddress.graph,publishedAddress.endpoint,signal,overviewTransport); signal.throwIfAborted(); setPublished({key:publishedKey,stats:result}); }
+      catch(error) { if(!signal.aborted){ setPublished({key:publishedKey,stats:null}); } }
+    },controller.signal).catch(()=>{/* revoked foreground intent */});
     return ()=>controller.abort();
-  },[publishedKey, updating]);
+  },[execute,publishedKey, updating]);
   const graphStats = !updating && published?.key===publishedKey ? published.stats : null;
   const hasReport = workspace.personalWidgets.some(widget => widget.anchor) || data.topClasses.length || data.topProperties.length || data.topRoles.length || data.topGraphs.length ||
     data.sampleSize || labelCoverage.length>0 || textMatchCoverage.length>0 || (data.numericProperties.length > 0) || (data.topNamespaces.length > 0) || !!graphStats;

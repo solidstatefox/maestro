@@ -8,7 +8,7 @@ import { getMaestroIncompleteResults, subscribeMaestroIncompleteResults } from "
 
 /** Display an Anytime result marker only for a widget whose most recent query was incomplete. */
 
-export function IncompleteWidgetIndicator({ source }: { source: string }) {
+export function IncompleteWidgetIndicator({ source, inheritColor = false }: { source: string; inheritColor?: boolean }) {
   const [status, setStatus] = useState(() => getMaestroIncompleteResults(source));
   useEffect(() => {
     setStatus(getMaestroIncompleteResults(source));
@@ -17,7 +17,7 @@ export function IncompleteWidgetIndicator({ source }: { source: string }) {
   if (!status?.incomplete) return null;
   return (
     <Tooltip>
-      <TooltipTrigger render={<button type="button" className="inline-flex shrink-0 cursor-pointer items-center rounded-sm hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring" onClick={(event) => { event.stopPropagation(); retryMaestroComponent(source); }} aria-label={`Retry only ${source} query`} title={`Retry only ${source} query`}>
+      <TooltipTrigger render={<button type="button" className={`inline-flex shrink-0 cursor-pointer items-center rounded-sm ${inheritColor ? "text-inherit hover:opacity-80" : "hover:text-primary"} focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring`} onClick={(event) => { event.stopPropagation(); retryMaestroComponent(source); }} aria-label={`Retry only ${source} query`} title={`Retry only ${source} query`}>
         <ClockFading className="size-4" aria-hidden="true" />
       </button>} />
       <TooltipContent className="z-[100] max-w-xs break-words">

@@ -1,0 +1,90 @@
+SELECT ?tensorCount
+       ?tensorRoot
+       ?tensorV1
+       ?tensorV2
+       ?tensorV3
+       ?tensorV4
+       ?tensorV5
+       ?tensorV6
+       ?tensorV7
+WHERE {
+  {
+    SELECT (COUNT(*) AS ?tensorCount)
+    WHERE {
+      {
+        SELECT DISTINCT (?s1 AS ?tensorRoot)
+               (?s2 AS ?tensorV1)
+               (?s3 AS ?tensorV2)
+               (?s4 AS ?tensorV3)
+               (?tensorEdge4 AS ?tensorV4)
+               (?tensorEdge5 AS ?tensorV5)
+               (?tensorEdge6 AS ?tensorV6)
+               (?tensorEdge7 AS ?tensorV7)
+        WHERE {
+          ?s1 ?txtp1 ?txt1 .
+          ?txt1 bif:contains '"JOHN"' .
+          FILTER (?txtp1 IN (<http://www.w3.org/2000/01/rdf-schema#label>))
+          ?s1 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://dbpedia.org/ontology/Politician> .
+          ?s1 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/Person> .
+          ?s1 <http://dbpedia.org/ontology/birthPlace> ?s2 .
+          ?s2 <http://dbpedia.org/property/governor> ?s3 .
+          ?s3 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://dbpedia.org/ontology/Politician> .
+          ?s3 <http://dbpedia.org/ontology/party> ?s4 .
+          FILTER (?s4 = <http://dbpedia.org/resource/Republican_Party_(United_States)>)
+          FILTER (isIRI(?s1) || isBlank(?s1))
+          OPTIONAL {
+            ?s2 <http://dbpedia.org/property/areaTotalSqMi> ?tensorEdge4 .
+          }
+          OPTIONAL {
+            ?s2 <http://dbpedia.org/property/populationRank> ?tensorEdge5 .
+          }
+          OPTIONAL {
+            ?s2 <http://dbpedia.org/property/timezone> ?tensorEdge6 .
+            OPTIONAL {
+              ?tensorEdge6 <http://dbpedia.org/property/dstOffset> ?tensorEdge7 .
+            }
+          }
+        }
+        LIMIT 100001
+      }
+    }
+  }
+  OPTIONAL {
+    {
+      SELECT DISTINCT (?s1 AS ?tensorRoot)
+             (?s2 AS ?tensorV1)
+             (?s3 AS ?tensorV2)
+             (?s4 AS ?tensorV3)
+             (?tensorEdge4 AS ?tensorV4)
+             (?tensorEdge5 AS ?tensorV5)
+             (?tensorEdge6 AS ?tensorV6)
+             (?tensorEdge7 AS ?tensorV7)
+      WHERE {
+        ?s1 ?txtp1 ?txt1 .
+        ?txt1 bif:contains '"JOHN"' .
+        FILTER (?txtp1 IN (<http://www.w3.org/2000/01/rdf-schema#label>))
+        ?s1 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://dbpedia.org/ontology/Politician> .
+        ?s1 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/Person> .
+        ?s1 <http://dbpedia.org/ontology/birthPlace> ?s2 .
+        ?s2 <http://dbpedia.org/property/governor> ?s3 .
+        ?s3 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://dbpedia.org/ontology/Politician> .
+        ?s3 <http://dbpedia.org/ontology/party> ?s4 .
+        FILTER (?s4 = <http://dbpedia.org/resource/Republican_Party_(United_States)>)
+        FILTER (isIRI(?s1) || isBlank(?s1))
+        OPTIONAL {
+          ?s2 <http://dbpedia.org/property/areaTotalSqMi> ?tensorEdge4 .
+        }
+        OPTIONAL {
+          ?s2 <http://dbpedia.org/property/populationRank> ?tensorEdge5 .
+        }
+        OPTIONAL {
+          ?s2 <http://dbpedia.org/property/timezone> ?tensorEdge6 .
+          OPTIONAL {
+            ?tensorEdge6 <http://dbpedia.org/property/dstOffset> ?tensorEdge7 .
+          }
+        }
+      }
+      LIMIT 100001
+    }
+  }
+}

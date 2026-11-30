@@ -251,13 +251,22 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
           state.patterns.push(`FILTER NOT EXISTS { ${relationshipPattern} }`);
           break;
         }
-        state.patterns.push(relationshipPattern);
+        const values=node.children.filter(v=>v.name==="value"&&v.attributes.enabled!=="false"&&!state.references?.omitted.has(v.id));
+        const groups:FctQueryNode[][]=[];const unions=new Map<string,FctQueryNode[]>();
+        for(const v of values){const uid=v.attributes.uid;if(!uid){groups.push([v]);continue;}let group=unions.get(uid);if(!group){group=[];unions.set(uid,group);groups.push(group);}group.push(v);}
+        const append=(group:FctQueryNode[],target:string,edge:string)=>{
+          if(group.length<=1){state.patterns.push(edge);if(group[0])appendValueFilter(group[0],target,state);return;}
+          const branches=group.map(v=>{const branch:CompilerState={...state,patterns:[edge]};appendValueFilter(v,target,branch);state.nextVariable=branch.nextVariable;return `{ ${branch.patterns.join(" ")} }`;});
+          state.patterns.push(`{ ${branches.join(" UNION ")} }`);
+        };
+        append(groups[0]??[],related,relationshipPattern);
         if (reference) state.patterns.push(`BIND(${node.name === "property-of" ? related : subject} AS ${reference})`);
         // Candidate facet counts must mirror the click action: the candidate
         // relationship constrains the current focus resources, so count the
         // distinct active-view variable rather than every related object. A
         // multi-valued property can have many objects for one focus resource.
-        compileNodes(node.children, related, state);
+        compileNodes(node.children.filter(v=>v.name!=="value"), related, state);
+        for(const group of groups.slice(1)){const target=nextVariable(state);append(group,target,node.name==="property"?`${subject} ${predicate} ${target} .`:`${target} ${predicate} ${subject} .`);}
         break;
       }
       case "class": {

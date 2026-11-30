@@ -14,26 +14,35 @@ import { GRAPH_SERVER_STATUS_SAVED, graphStatusDaily, graphStatusRangeFromFct, r
 type HistoryState = { rows: readonly GraphServerStatusObservation[]; loading: boolean; error: string };
 const HistoryContext = createContext<HistoryState>({rows: [], loading: false, error: ""});
 /** One account-scoped read for all cards, never one read per card. */
-export function GraphServerHistoryScope({ active, account, queryXml, children }: {active:boolean;account:string;queryXml:string;children:ReactNode}) {
+import { bindForegroundTask } from "@/lib/app-lifecycle/foreground-task";
+import type { MaestroQueryViewCoordinator } from "@/lib/app-lifecycle/query-view-ownership";
+const historyScope = {tab:"view",ribbon:"perspectives:gttp://ggg.maestro.ecosys/shacl/provider/entrypoint"} as const;
+export function GraphServerHistoryScope({ active, account, queryXml, children, foregroundCoordinator, foregroundGeneration }: {active:boolean;account:string;queryXml:string;children:ReactNode;foregroundCoordinator:MaestroQueryViewCoordinator;foregroundGeneration:number}) {
   const [controller] = useState(() => createMaestroViewDiscoveryController<GraphServerStatusObservation>());
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const [revision, setRevision] = useState(0);
   const range = useMemo(() => graphStatusRangeFromFct(queryXml), [queryXml]);
-  const key = JSON.stringify([account, range.from ?? "", range.to ?? "", revision]);
+  const execute=useMemo(()=>bindForegroundTask(foregroundCoordinator,historyScope,foregroundGeneration),[foregroundCoordinator,foregroundGeneration]);
+  const key = JSON.stringify([account, range.from ?? "", range.to ?? "", revision,foregroundGeneration]);
   useEffect(() => { controller.start(); return () => controller.stop(); }, [controller]);
   useEffect(() => {
     if (!active) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const saved = () => { clearTimeout(timer); timer = setTimeout(() => setRevision(r => r+1), 250); };
-    window.addEventListener(GRAPH_SERVER_STATUS_SAVED,saved);
-    return () => {clearTimeout(timer);window.removeEventListener(GRAPH_SERVER_STATUS_SAVED,saved);};
-  },[active,account]);
+    const intent=new AbortController();
+    void execute(signal=>new Promise<void>(resolve=>{
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const saved = () => { if(signal.aborted)return;clearTimeout(timer);timer=setTimeout(()=>{if(!signal.aborted)setRevision(r=>r+1);},250); };
+      const dispose=()=>{clearTimeout(timer);window.removeEventListener(GRAPH_SERVER_STATUS_SAVED,saved);resolve();};
+      window.addEventListener(GRAPH_SERVER_STATUS_SAVED,saved);
+      signal.addEventListener("abort",dispose,{once:true});
+    }),intent.signal).catch(()=>{/* revoked */});
+    return()=>intent.abort();
+  },[active,account,execute]);
   useEffect(() => {
     if (!active || !account) {controller.inactive();return;}
-    controller.discover(key, signal => readGraphServerStatusHistories(range, signal));
-  },[controller,active,account,key]);
+    controller.discover(key, intent => execute(signal=>readGraphServerStatusHistories(range,signal,historyScope),intent));
+  },[controller,active,account,key,execute]);
   const matching = snapshot.context.key === key;
-  const state = useMemo(() => ({rows: matching && snapshot.matches("ready") ? snapshot.context.items : [],
+  const state = useMemo(() => ({rows: active && matching && snapshot.matches("ready") ? snapshot.context.items : [],
     loading: active && (!matching || snapshot.matches("loading")), error: matching ? snapshot.context.error : ""}),[snapshot,matching,active]);
   return <HistoryContext.Provider value={state}>{children}</HistoryContext.Provider>;
 }

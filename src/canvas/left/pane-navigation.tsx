@@ -3,6 +3,7 @@
 import { ErrorDetails } from "@/components/ui/error-details";
 import { retryMaestroComponent } from "@/lib/maestro-component-retry";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
+import { InputGroup } from "@/components/ui/input-group";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -10,8 +11,38 @@ import { MousePointerClick, LoaderCircle } from "lucide-react";
 import { ReturnToFiltersButton } from "@/canvas/left/return-to-filters";
 import { Skeleton } from "@/components/ui/skeleton";
 import { shortenCount } from "@/lib/utils";
+import { QueryInspectorButton } from "@/canvas/utils/query-inspector";
+import { configureInspectorTabs } from "@/canvas/left/configure-pane";
+import { FCT_VIEW_TYPES } from "@/lib/fct-view-types";
+import { useMemo } from "react";
 import type { LeftPaneWorkspace } from "@/canvas/controllers/workspace-interfaces";
 import type { LeftSkeletonPane } from "@/lib/app-lifecycle/skeleton-boundaries";
+
+/** Reuse the Configure inspector, including its XML, SPARQL and count/Kind tabs.
+ * Construct the inspector only while its fallback slot is visible. */
+function EmptyConfigureQueryButton({ workspace, direction }: {
+  workspace: LeftPaneWorkspace;
+  direction: "property" | "role";
+}) {
+  const group = direction === "property" ? "Properties" : "Roles";
+  const { queryTree, queryWithoutPagingXml } = workspace;
+  const xml = queryWithoutPagingXml(direction === "property" ? FCT_VIEW_TYPES.PROPERTIES : FCT_VIEW_TYPES.PROPERTIES_IN);
+  const tabs = useMemo(() => configureInspectorTabs(queryTree, xml, direction), [queryTree, xml, direction]);
+  const error = direction === "property" ? workspace.propertyFacetError : workspace.roleFacetError;
+  return <InputGroup className="h-8 w-auto flex-nowrap overflow-hidden" aria-label={`${group} query controls`}>
+    {error && <ErrorDetails prefix={group} error={error} iconOnly className="h-full shrink-0 rounded-none border-r border-border px-2" onRetry={() => retryMaestroComponent(direction === "property" ? "properties" : "roles")} />}
+    <QueryInspectorButton
+    query={xml}
+    filename={direction === "property" ? "properties-fct-query.xml" : "roles-fct-query.xml"}
+    label={`View ${group} widget query`}
+    toolbarButton
+    inputGroupTrigger
+    buttonText={`${group} Query`}
+    primaryTabLabel="XML"
+    addr={queryTree.attributes.addr}
+    extraQueries={tabs}
+  /></InputGroup>;
+}
 
 /** The single, real left-pane toolbar, reused during restoration. The skeleton
  * projects the saved pane, but never fabricates working Configure buttons or
@@ -22,10 +53,10 @@ export function LeftPaneNavigation({ workspace, restoring = false, pane }: {
   pane?: LeftSkeletonPane;
 }) {
   const {
-    defaultLeftTab, commitConfigureFacetChanges, personalWidgets,
+    defaultLeftTab, commitConfigureFacetChanges, personalWidgets, endpointReadyForQuery,
     activeRoleFilters, classFacets, graphFacets, isLoadingClasses,
     isLoadingProperties, propertyFacets, isLoadingRoles, roleFacets,
-    propertyFacetError, roleFacetError, showConfigureProperties,
+    showConfigureProperties,
     showConfigureRoles, showPropertiesSpinner, showRolesSpinner,
     setFocusListOrder, setResultsPage, resultsBatchSize, setDefaultLeftTab,
     autoConfigureFacetCount, runAutoConfigure,
@@ -60,16 +91,6 @@ export function LeftPaneNavigation({ workspace, restoring = false, pane }: {
                         </span>
                       </span>
                     ) : null}
-                    {!restoring && ((!isLoadingProperties && propertyFacets.length === 0 && propertyFacetError) || (!isLoadingRoles && roleFacets.length === 0 && roleFacetError)) ? (
-                      <div role="alert" className="flex min-w-0 max-w-full flex-col gap-0.5 px-2 text-xs text-destructive">
-                        {!isLoadingProperties && propertyFacets.length === 0 && propertyFacetError ? (
-                          <ErrorDetails prefix="Properties" error={propertyFacetError} onRetry={() => retryMaestroComponent("properties")} />
-                        ) : null}
-                        {!isLoadingRoles && roleFacets.length === 0 && roleFacetError ? (
-                          <ErrorDetails prefix="Roles" error={roleFacetError} onRetry={() => retryMaestroComponent("roles")} />
-                        ) : null}
-                      </div>
-                    ) : null}
                     {!restoring && showConfigureProperties && (
                       <ButtonGroup aria-label="Configure properties">
                         <Button variant="outline" size="sm" type="button" onClick={() => { setFocusListOrder("Properties"); setResultsPage(resultsBatchSize, 0); setDefaultLeftTab("facets"); }} className="cursor-pointer gap-1" title="Configure Properties" aria-label="Configure Properties"><MousePointerClick className="size-3.5" aria-hidden="true" /> Properties</Button>
@@ -86,6 +107,9 @@ export function LeftPaneNavigation({ workspace, restoring = false, pane }: {
                         >{showPropertiesSpinner ? <LoaderCircle className="size-4 animate-spin" aria-label="Loading properties" role="status" /> : shortenCount(propertyFacets.length)}</Button>} /><TooltipContent>{"Show Focus properties first"}</TooltipContent></Tooltip>
                       </ButtonGroup>
                     )}
+                    {!restoring && endpointReadyForQuery && !showConfigureProperties && !showPropertiesSpinner && !isLoadingProperties && propertyFacets.length === 0 && (
+                      <EmptyConfigureQueryButton workspace={workspace} direction="property" />
+                    )}
                     {!restoring && showConfigureRoles && (
                       <ButtonGroup aria-label="Configure roles">
                         <Button variant="outline" size="sm" type="button" onClick={() => { setFocusListOrder("Roles"); setResultsPage(resultsBatchSize, 0); setDefaultLeftTab("facets"); }} className="cursor-pointer gap-1" title="Configure Roles" aria-label="Configure Roles"><MousePointerClick className="size-3.5" aria-hidden="true" /> Roles</Button>
@@ -101,6 +125,9 @@ export function LeftPaneNavigation({ workspace, restoring = false, pane }: {
                           aria-label={`Show Focus roles, ${roleFacets.length} roles`}
                         >{showRolesSpinner ? <LoaderCircle className="size-4 animate-spin" aria-label="Loading roles" role="status" /> : shortenCount(roleFacets.length)}</Button>} /><TooltipContent>{"Show Focus roles first"}</TooltipContent></Tooltip>
                       </ButtonGroup>
+                    )}
+                    {!restoring && endpointReadyForQuery && !showConfigureRoles && !showRolesSpinner && !isLoadingRoles && roleFacets.length === 0 && (
+                      <EmptyConfigureQueryButton workspace={workspace} direction="role" />
                     )}
                     {!restoring && autoConfigureFacetCount > 0 && (
                       <ButtonGroup aria-label="Auto-configure facets">

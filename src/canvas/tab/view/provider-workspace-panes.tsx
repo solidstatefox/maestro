@@ -1,5 +1,7 @@
 "use client";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { QueryInspectorButton } from "@/canvas/utils/query-inspector";
+import { ButtonGroup } from "@/components/ui/button-group";
 import { ListTree } from "lucide-react";
 import { BrowseResults } from "@/canvas/tab/browse/results-view";
 import { BrowseQueryTreeCanvas } from "@/canvas/tab/browse/page";
@@ -9,6 +11,7 @@ import { ResultsPageNavigation } from "@/canvas/center/results-page-navigation";
 import { QueryTreeResizeHandle } from "@/canvas/center/query-tree-resize-handle";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Toggle } from "@/components/ui/toggle";
+import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { formatPagePosition } from "@/canvas/utils/pagination";
 import { findQueryNode } from "@/canvas/utils/query-controller";
@@ -37,7 +40,23 @@ export function ProviderResultsPane({workspace, channel}: {workspace: WorkspaceC
           <SelectTrigger id="provider-results-page-size" aria-label="Results page size" className="h-9 w-auto shrink-0 text-sm"><SelectValue /></SelectTrigger>
           <SelectContent>{workspace.resultsPageSizeOptions.map(size => <SelectItem key={size} value={String(size)}>{size}</SelectItem>)}</SelectContent>
         </Select>
-        <Toggle pressed={treeOpen} onPressedChange={setTreeOpen} aria-label={treeOpen ? "Hide Query Tree" : "Show Query Tree"} aria-controls="central-panel-query-tree" aria-expanded={treeOpen} className="size-9 shrink-0 border p-0 data-[state=on]:bg-black data-[state=on]:text-white"><ListTree className="size-4" aria-hidden="true" /></Toggle>
+        <ButtonGroup
+          aria-label="Results, badges, and query inspector"
+          className="inline-flex min-w-0 shrink-0 items-center overflow-hidden rounded-md border border-input bg-background [&>*+*]:border-l [&>*+*]:border-input [&>button]:rounded-none [&>button]:border-0 [&>button]:shadow-none"
+        >
+          <Tooltip>
+            <TooltipTrigger render={
+              <Toggle pressed={treeOpen} onPressedChange={setTreeOpen}
+                className="size-9 shrink-0 border-0 p-0 text-sm data-[state=on]:bg-black data-[state=on]:text-white dark:data-[state=on]:bg-black dark:data-[state=on]:text-white"
+                aria-label={treeOpen ? "Hide Query Tree" : "Show Query Tree"}
+                aria-controls="central-panel-query-tree" aria-expanded={treeOpen}>
+                <ListTree aria-hidden="true" className="size-4" />
+              </Toggle>
+            } />
+            <TooltipContent>{treeOpen ? "Hide Query Tree" : "Show Query Tree"}</TooltipContent>
+          </Tooltip>
+          {page.populationQuery&&<QueryInspectorButton toolbarButton buttonGroupTrigger label="Inspect unranked population" query={page.populationQuery.xml} filename="unranked-population.xml" primaryTabLabel="XML" addr={page.populationQuery.addr} extraQueries={[{id:"population-evidence",label:"SPARQL",query:page.populationQuery.sparql,filename:"unranked-population.sparql",language:"sparql",addr:page.populationQuery.addr}]}/>}
+        </ButtonGroup>
       </div>
     </div>
     {page.phase === "ready" && totalPages > 1 && <ResultsPageNavigation position={formatPagePosition(page.page,totalPages)}
@@ -62,7 +81,7 @@ export function ProviderPresentationPane({workspace, channel, workspaceMemo}: {w
   useLayoutEffect(() => { workspaceRef.current = workspace; }, [workspace]);
   const navigate = useCallback((id: string) => {
     const current = workspaceRef.current;
-    if (!current.providerFurnitureKey || current.queryExecutionCancelled) throw new DOMException("Inactive provider workspace", "AbortError");
+    if (!current.foregroundCoordinator.isFurnitureAuthorized(current.foregroundGeneration)) throw new DOMException("Inactive provider workspace", "AbortError");
     if (id === "query-root" || id === current.queryTree.attributes.id) { current.handleRootBreadcrumbClick(); return; }
     const node = findQueryNode(current.queryTree.children,id);
     if (!node || (node.name !== "property" && node.name !== "property-of")) throw new Error("Query Tree navigation requires a current relationship node.");
@@ -70,9 +89,9 @@ export function ProviderPresentationPane({workspace, channel, workspaceMemo}: {w
   }, []);
   const highlight = useCallback((id:string)=>workspaceRef.current.highlightProviderQueryNode(id),[]);
   const bind = useCallback((id:string,featureId:string,uri:string)=>workspaceRef.current.bindProviderQueryResource(id,featureId,uri),[]);
-  const provider = workspace.selectedView;
+  const provider = workspace.authorizedView;
   return <RightPaneFrame><RightPaneBody>
-    {provider && <PerspectiveProviderRuntime provider={provider} queryXml={workspace.queryXml} queryTree={workspace.queryTree}
-      addr={workspace.queryTree.attributes.addr ?? ""} pageRows={EMPTY_PAGE} pageKey="provider-owned-results" visibleFacetTerms={facets} furniture={channel} navigateQueryNode={navigate} workspaceMemo={workspaceMemo} highlightQueryNode={highlight} bindQueryNodeResource={provider.editorTab==="axis"?bind:undefined}/>}
+    {provider && <PerspectiveProviderRuntime foregroundCoordinator={workspace.foregroundCoordinator} foregroundGeneration={workspace.foregroundGeneration} foregroundReady={workspace.foregroundCapabilities.perspective} provider={provider} queryXml={workspace.queryXml} queryTree={workspace.queryTree}
+      addr={workspace.queryTree.attributes.addr ?? ""} pageRows={EMPTY_PAGE} pageKey="provider-owned-results" visibleFacetTerms={facets} furniture={channel} navigateQueryNode={navigate} workspaceMemo={workspaceMemo} highlightQueryNode={highlight} bindQueryNodeResource={workspace.foregroundCapabilities.axis?bind:undefined}/>}
   </RightPaneBody></RightPaneFrame>;
 }

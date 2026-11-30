@@ -40,7 +40,7 @@ async function perform(input:{query?:string;update?:string;addr?:string;bookmark
       ...(scope ? {"x-maestro-view-tab":scope.tab,"x-maestro-view-ribbon":scope.ribbon} : {}),
       ...{"x-maestro-debug-source":requestSource.startsWith("urn:") ? requestSource : `urn:maestro:component:${requestSource}`,"x-maestro-debug-component":requestSource}},
     body:JSON.stringify({...input,addr:input.addr??ctx.addr}),
-  },authority === "personal-initialization" || requestSource.includes("graph-server-status-history") ? observeProxyFetch : maestroQueryFetch);
+  },authority === "personal-initialization" || !scope && requestSource.includes("graph-server-status-history") ? observeProxyFetch : maestroQueryFetch);
   // A successful personal SELECT/UPDATE is fresh evidence of availability;
   // a gateway 5xx contradicts a previously green probe. Ordinary query
   // errors (4xx) do not imply the endpoint itself is unavailable.

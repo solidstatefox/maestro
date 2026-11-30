@@ -80,7 +80,7 @@ test('Status header has text and reads both ODS and remote proxy dispatch clocks
   assert.match(personal, /await personalAuthenticatedFetch\(ctx\.session,"\/proxy\/api\/sparql",\{/);
   // Session XState initialization and the health ledger use the observed
   // authenticated transport; regular user queries still require view authority.
-  assert.match(personal,/authority === "personal-initialization" \|\| requestSource\.includes\("graph-server-status-history"\) \? observeProxyFetch : maestroQueryFetch/);
+  assert.match(personal,/authority === "personal-initialization" \|\| !scope && requestSource\.includes\("graph-server-status-history"\) \? observeProxyFetch : maestroQueryFetch/);
   assert.match(personal,/if \(authority === "personal-initialization"\)/);
   assert.match(personal,/if \(!signal\) throw new Error/);
   const history = source('src/lib/client-graph-server-status-history.ts');

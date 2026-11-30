@@ -11,7 +11,7 @@ test('approved facet presentation activates automatically, with reversible user 
   assert.match(s,/onToggle\(uri,!item\.selected\)/);
 });
 
-test('personal SPARQL transport reports server 5xx and success to the graph-server registry without exposing query or HTML',()=>{
+test('personal SPARQL transport reports final upstream HTTP outcomes to the graph-server registry without exposing query or HTML',()=>{
   const transport=read('src/lib/client-personal-sparql.ts');
   const authenticated=read("src/lib/client-personal-request.ts");
   const health=read("src/lib/personal-sparql-health.ts");
@@ -24,5 +24,5 @@ test('personal SPARQL transport reports server 5xx and success to the graph-serv
   assert.match(transport,/\$\{origin\} returned HTTP \$\{response\.status\}/);
   assert.match(controller,/addEventListener\(PERSONAL_SPARQL_HEALTH_EVENT,onPersonalHealth\)/);
   assert.match(controller,/graphServerUrlMatches\(item\.url,endpointUrl,item\.schemeInferred\)/);
-  assert.match(controller,/status >= 500 \? "server-error" : \(status === 401 \|\| status === 403\) \? "http-error" : "ok"/);
+  assert.match(controller,/reportGraphQuery\(endpoint\.id,endpointUrl,"authenticated",0,0,status\)/);
 });

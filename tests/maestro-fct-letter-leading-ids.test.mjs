@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ensureFctQueryIds, isValidFctNodeId, nextFctQueryId, nextLetterLeadingFctCounter } from '../src/lib/fct-node-identity.ts';
+import { ensureFctQueryIds, isValidFctNodeId, nextFctQueryId, nextLetterLeadingFctCounter, pureLetterRange, allocateLetterLeadingFctId } from '../src/lib/fct-node-identity.ts';
 
 const query = (ctr, children = [], root = 'a') => ({
   name: 'query',
@@ -63,4 +63,9 @@ test('persisted ctr always advances beyond the highest allocated ID and skips nu
     assert.ok(isValidFctNodeId(advanced.id), advanced.id);
     assert.equal(Number(advanced.ctr), nextLetterLeadingFctCounter(parseInt(advanced.id,36)+1));
   }
+});
+
+test('pure-letter union selector jumps numerical blocks without skipping valid identifiers',()=>{
+ let expected=10;for(let n=10;n<200000;n++){while(expected<n||!(/^[a-z]+$/.test(expected.toString(36))))expected++;assert.equal(pureLetterRange(n),expected);}
+ for(const [start,id,counter] of [['z','z','aa'],['az','az','ba'],['zz','zz','aaa']])assert.deepEqual(allocateLetterLeadingFctId(start,'base36',new Set(),pureLetterRange),{id,counter});
 });

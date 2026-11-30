@@ -3,7 +3,7 @@ import { maestroQueryFetch } from "./client-query-cache";
  * Report (predicate, RDF value) pairs shared by every distinct focus member.
  * This never materializes a page of URIs and never writes synthetic RDF. */
 import { cloneOverviewPopulationQuery } from "./overview-population";
-import { compileFctXmlToSparql } from "./fct-sparql-translator";
+import { compileFctScopeToSparql } from "./fct-sparql-translator";
 import { splitCompiledSelect } from "./provider-fct-context";
 
 export type CommonProperty = { predicate:string; value:string; termType:string; datatype?:string; lang?:string };
@@ -11,7 +11,7 @@ type Binding={type?:string;value?:string;datatype?:string;"xml:lang"?:string};
 type SparqlResponse={results?:{bindings?:Array<Record<string,Binding>>};incomplete?:boolean;error?:string};
 const isIri = (iri:string) => /^[A-Za-z][A-Za-z\d+.-]*:[^\s<>"{}|^`\\]+$/.test(iri);
 export function buildOverviewCommonPropertiesQueries(liveXml:string):{endpoint:string;count:string;values:(total:number)=>string} {
-  const compiled=compileFctXmlToSparql(cloneOverviewPopulationQuery(liveXml,1));
+  const compiled=compileFctScopeToSparql(cloneOverviewPopulationQuery(liveXml,1));
   const doc=new DOMParser().parseFromString(liveXml,"application/xml");
   const addr=doc.documentElement.getAttribute("addr")??"";
   const at=addr.indexOf("@");

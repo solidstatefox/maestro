@@ -1,6 +1,6 @@
 /** Authoring grammar for <axis>. Function implementations remain registry-owned. */
 import type { FctQueryNode } from "../fct-query";
-import { MUI, validateParameters, validateValue, type Parameter, type TensorRegistry, type Definition, type ComparisonMetadata } from "./registry";
+import { MUI, validateParameters, validateValue, type Parameter, type TensorCatalog, type Definition, type ComparisonMetadata } from "./catalog";
 export type FunctionReference = Readonly<{ iri: string; version: string; metadata: ComparisonMetadata }>;
 export type PolygonSpecification = Readonly<{ aggregation: FunctionReference; specification: FunctionReference }>;
 export type AxisSpecification = Readonly<{
@@ -8,6 +8,8 @@ export type AxisSpecification = Readonly<{
   metric?: FunctionReference; normalization?: FunctionReference;
   polygon: PolygonSpecification;
   weights: Readonly<Record<string, number>>;
+  propertyWeight: number;
+  unionAggregations?: Readonly<Record<string, FunctionReference>>;
   missing: Readonly<{ iri: string; version: string }>;
   ties: "first" | "all";
   penalty: Readonly<{ tau: number; semanticUnder: number; semanticOver: number; cardinalityUnder: number; cardinalityOver: number }>;
@@ -33,7 +35,6 @@ const decimal = (value: string | undefined, fallback: number, min: number, max =
 export function axisChild(node: { children: FctQueryNode[] }): FctQueryNode | undefined {
   return single(node as FctQueryNode, "axis");
 }
-export function validateHardValueMarker(axis: FctQueryNode) { leaf(axis, []); }
 /** One parser for the authoring form and the compiled XML. Registry bounds,
  * choices and datatypes remain authoritative. */
 export function parseAxisParameter(p:Parameter, raw:string):unknown {
@@ -47,7 +48,7 @@ export function parseAxisParameter(p:Parameter, raw:string):unknown {
   }
   validateValue(p,value);return value;
 }
-function functionRef(registry: TensorRegistry, n: FctQueryNode | undefined, fallback: string,
+export function functionRef(registry: TensorCatalog, n: FctQueryNode | undefined, fallback: string,
   kinds: readonly Definition["kind"][]): FunctionReference {
   if (n) { attrs(n, ["iri", "version"]); if(!n.attributes.iri) fail(`missing function IRI in ${n.name}`); }
   const d = registry.get(n?.attributes.iri ?? fallback, n?.attributes.version);
@@ -63,7 +64,7 @@ function functionRef(registry: TensorRegistry, n: FctQueryNode | undefined, fall
   }
   return Object.freeze({ iri: d.iri, version: d.version, metadata: validateParameters(d, m) });
 }
-export function polygonSpecification(registry: TensorRegistry, axis?: FctQueryNode, root = false): PolygonSpecification {
+export function polygonSpecification(registry: TensorCatalog, axis?: FctQueryNode, root = false): PolygonSpecification {
   if (root && axis) {
     attrs(axis, []);
     if (axis.children.some(n => !["aggregation", "specification"].includes(n.name))) fail("root axis accepts only polygon functions");
@@ -73,35 +74,42 @@ export function polygonSpecification(registry: TensorRegistry, axis?: FctQueryNo
     specification: functionRef(registry, single(axis, "specification"), MUI + "ExponentialSpecification", ["SpecificationFunction"]),
   });
 }
-export function compileAxis(registry: TensorRegistry, axis: FctQueryNode | undefined,
-  featureIds: readonly string[], hasChildren: boolean): AxisSpecification {
+export function compileAxis(registry: TensorCatalog, axis: FctQueryNode | undefined,
+  featureIds: readonly string[], hasChildren: boolean, hasMetricFeatures = !hasChildren): AxisSpecification {
   if (axis) {
     attrs(axis, ["mode"]);
-    if (axis.children.some(n => !["metric", "normalization", "aggregation", "specification", "features", "missing", "ties", "penalty"].includes(n.name))) fail("unknown axis element");
+    if (axis.children.some(n => !["metric", "normalization", "aggregation", "specification", "weight", "union-aggregation", "missing", "ties", "penalty"].includes(n.name))) fail("unknown axis element");
   }
   const mode = axis?.attributes.mode ?? (hasChildren ? "recursive" : "terminal");
   if (mode !== "recursive" && mode !== "terminal") return fail("invalid comparison mode");
   if (mode === "recursive" && !hasChildren) fail("recursive axis has no child features");
   if (mode === "terminal" && hasChildren) fail("terminal axis cannot discard configured descendants");
   let metric: FunctionReference | undefined, normalization: FunctionReference | undefined;
-  if (mode === "terminal") {
+  if (mode === "terminal" && hasMetricFeatures) {
     metric = functionRef(registry, single(axis, "metric"), MUI + "RDFTermIdentity", ["DistanceFunction", "SimilarityFunction"]);
     const d = registry.get(metric.iri, metric.version);
     normalization = functionRef(registry, single(axis, "normalization"), d.normalization ?? MUI + "IdentityNormalization", ["NormalizationFunction"]);
     if (!registry.get(normalization.iri, normalization.version).accepts.includes(d.output)) fail("normalizer cannot accept metric output");
-    if (single(axis, "aggregation") || single(axis, "specification")) fail("terminal axis has no child polygon");
-  } else if (single(axis, "metric") || single(axis, "normalization")) fail("recursive comparison consumes child polygon closeness directly");
-  const weights: Record<string, number> = Object.fromEntries(featureIds.map(id => [id, 1]));
-  const features = single(axis, "features"), seen = new Set<string>();
-  if (features) {
-    attrs(features, []);
-    for (const f of features.children) {
-      if (f.name !== "feature") fail("invalid feature element");
-      leaf(f, ["ref", "weight"]);
-      const ref = f.attributes.ref;
-      if (!Object.hasOwn(weights, ref) || seen.has(ref)) fail(`unknown or duplicate feature ${ref}`);
-      seen.add(ref); weights[ref] = decimal(f.attributes.weight, 1, 0);
-    }
+  }
+  if (mode === "recursive" && hasMetricFeatures && (single(axis, "metric") || single(axis, "normalization"))) fail("recursive comparison consumes child polygon closeness directly");
+  if (mode === "terminal" && (single(axis, "aggregation") || single(axis, "specification"))) fail("terminal axis has no child polygon");
+  const weights: Record<string, number> = Object.fromEntries(featureIds.map(id => [id, 5]));
+  let propertyWeight=5;
+  const seen=new Set<string>();
+  for(const w of axis?.children.filter(n=>n.name==="weight")??[]) {
+    attrs({...w,text:undefined},["feature","prototypical"]);
+    if(w.attributes.prototypical!==undefined&&(!w.attributes.feature||!["true","false"].includes(w.attributes.prototypical)))fail("invalid prototype membership");
+    if(w.children.length||!w.text?.trim())fail("weight must be a numeric leaf");
+    const ref=w.attributes.feature??"";
+    if(seen.has(ref)||(ref&&!Object.hasOwn(weights,ref)))fail(`unknown or duplicate feature ${ref}`);
+    seen.add(ref);const value=decimal(w.text,5,1,10);if(!Number.isInteger(value))fail("importance must be an integer");
+    if(ref)weights[ref]=value;else propertyWeight=value;
+  }
+  const unionAggregations:Record<string,FunctionReference>=Object.create(null);
+  for(const u of axis?.children.filter(n=>n.name==="union-aggregation")??[]){
+    const {uid,...attributes}=u.attributes;
+    if(!uid||!(/^[a-z]+$/.test(uid))||Object.hasOwn(unionAggregations,uid))fail("invalid or duplicate union aggregation");
+    unionAggregations[uid]=functionRef(registry,{...u,attributes},MUI+"WeightedRadialRMS",["AggregationFunction"]);
   }
   const missingNode = single(axis, "missing");
   if (missingNode) { leaf(missingNode, ["iri", "version"]); if(!missingNode.attributes.iri) fail("missing evidence policy IRI"); }
@@ -114,5 +122,5 @@ export function compileAxis(registry: TensorRegistry, axis: FctQueryNode | undef
   const semantic = single(p,"semantic"), cardinality = single(p,"cardinality");
   for (const n of [semantic,cardinality]) if(n) leaf(n,["under","over"]);
   const penalty = Object.freeze({tau:decimal(p?.attributes.threshold,.5,0,1,true),semanticUnder:decimal(semantic?.attributes.under,0,0),semanticOver:decimal(semantic?.attributes.over,0,0),cardinalityUnder:decimal(cardinality?.attributes.under,0,0),cardinalityOver:decimal(cardinality?.attributes.over,0,0)});
-  return Object.freeze({mode,metric,normalization,polygon:polygonSpecification(registry,axis),weights:Object.freeze(weights),missing:Object.freeze({iri:missing.iri,version:missing.version}),ties,penalty});
+  return Object.freeze({mode,metric,normalization,polygon:polygonSpecification(registry,axis),weights:Object.freeze(weights),propertyWeight,unionAggregations:Object.freeze(unionAggregations),missing:Object.freeze({iri:missing.iri,version:missing.version}),ties,penalty});
 }

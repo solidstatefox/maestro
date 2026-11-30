@@ -11,7 +11,7 @@ export type SankeyPredicate = { iri: string; direction: "forward" | "reverse"; l
 export type SankeyTerm = { value: string; type?: string; datatype?: string; lang?: string; scope?: string };
 export type SankeyResource = { uri: string; label: string; values: Array<{property: string; direction: "forward" | "reverse"; values: SankeyTerm[]; anchorId?: string}> };
 export type SankeyCoverageNode = { name: string; kind: "scope" | "resource" | "predicate" | "value"; uri?: string; coverage?: number; tooltip?: string; axisKey?: string; term?: SankeyTerm };
-export type SankeyCoverageLink = { source: number; target: number; value: number };
+export type SankeyCoverageLink = { source: number; target: number; value: number; winner?:boolean; similarity?:number|null; state?:string };
 export type SankeyCoverageGraph = {
   nodes: SankeyCoverageNode[]; links: SankeyCoverageLink[];
   displayedResources: number; totalResources: number;

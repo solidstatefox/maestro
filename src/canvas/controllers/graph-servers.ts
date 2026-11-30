@@ -69,8 +69,10 @@ export function useGraphServersState() {
   const reportGraphQuery = useCallback((id:string,endpointUrl:string,operation:string,sequence:number,scope:number,status:number|null,timeout?:boolean,diagnostic?:string)=>healthController.send({type:"QUERY_REPORTED",id,endpointUrl,operation,sequence,scope,status,timeout,diagnostic}),[healthController]);
   const reportGraphHealthProbe = useCallback((status: EndpointStatus, startedAt: number) =>
     healthController.reportProbe(status, startedAt), [healthController]);
-  const [isCheckingEndpoints, setIsCheckingEndpoints] = useState(false);
-  const [checkingEndpointIds, setCheckingEndpointIds] = useState<Record<string, boolean>>({});
+  const isCheckingEndpoints=useSyncExternalStore(healthController.subscribe,healthController.getChecking,healthController.getChecking);
+  const checkingEndpointIds=useSyncExternalStore(healthController.subscribe,healthController.getCheckingIds,healthController.getCheckingIds);
+  const setIsCheckingEndpoints=useCallback((value:boolean)=>healthController.setChecking(value),[healthController]);
+  const setCheckingEndpointIds=useCallback((value:Record<string,boolean>|((current:Record<string,boolean>)=>Record<string,boolean>))=>healthController.setCheckingIds(value),[healthController]);
   const [endpointChecksCompleted, setEndpointChecksCompleted] = useState(0);
   const [endpointChecksTotal, setEndpointChecksTotal] = useState(0);
   const [endpointMenuError, setEndpointMenuError] = useState("");

@@ -88,7 +88,7 @@ type SparqlPattern =
   | { kind: "path"; subject: SparqlTerm; predicate: SparqlTerm; modifier: "*"; object: SparqlTerm }
   | { kind: "bind"; expression: SparqlExpression; as: SparqlTerm }
   | { kind: "full-text"; value: SparqlTerm; search: SparqlTerm }
-  | { kind: "filter"; expression: SparqlExpression }
+  | { kind: "filter"; expression: SparqlExpression; mandatoryIriEquality?: true }
   | { kind: "values"; variable: SparqlTerm; values: SparqlTerm[] }
   | { kind: "group"; patterns: SparqlPattern[] }
   | { kind: "union"; branches: SparqlPattern[][] }
@@ -112,6 +112,7 @@ type SparqlDirective = { name: "input:inference" | "input:same-as"; value: strin
 type SparqlSelectQuery = {
   kind: "select" | "describe" | "ask";
   describe?: SparqlTerm;
+  preserveScopeBindings?: boolean;
   directives: SparqlDirective[];
   distinct?: boolean;
   projections: SparqlProjection[];
@@ -276,13 +277,59 @@ function serializePattern(pattern: SparqlPattern, depth = 0): string {
     case "optional": return `${indent}OPTIONAL {\n${pattern.patterns.map((item) => serializePattern(item, depth + 1)).join("\n")}\n${indent}}`;
     case "service": return `${indent}SERVICE ${serializeTerm(pattern.endpoint)} {\n${pattern.patterns.map((item) => serializePattern(item, depth + 1)).join("\n")}\n${indent}}`;
     case "graph": return `${indent}GRAPH ${serializeTerm(pattern.graph)} {\n${pattern.patterns.map((item) => serializePattern(item, depth + 1)).join("\n")}\n${indent}}`;
-    case "subquery": return `${indent}{\n${serializeSparqlQuery(new SparqlQueryDocument(pattern.query)).split("\n").map((line) => `${indent}  ${line}`).join("\n")}\n${indent}}`;
+    case "subquery": return `${indent}{\n${serializeSparqlQuery(new SparqlQueryDocument(pattern.query), false).split("\n").map((line) => `${indent}  ${line}`).join("\n")}\n${indent}}`;
     case "quad-map": return `${indent}quad map ${serializeTerm(pattern.map)} { graph ${serializeTerm(pattern.graph)} {\n${pattern.patterns.map((item) => serializePattern(item, depth + 2)).join("\n")}\n${indent}  } }`;
   }
 }
 
-function serializeSparqlQuery(document: SparqlDocument): string {
-  const query = document.query;
+/** Scope-safe constant propagation for mandatory conjunctive graph patterns.
+ * No lexical SPARQL rewriting, no numeric/literal identity conversion.
+ * Complex scopes, inference, projections, expressions and external aliases
+ * retain their original bindings. Subqueries are independent documents. */
+function propagateMandatoryIris(query:SparqlSelectQuery):SparqlSelectQuery {
+  if(query.preserveScopeBindings || query.directives.length || query.kind === "describe") return query;
+  const wrapper=query.where.length===1 && query.where[0].kind==="graph" && query.where[0].graph.kind==="iri" ? query.where[0] : null;
+  const patterns=wrapper ? wrapper.patterns : query.where;
+  if(patterns.some(p=>p.kind!=="triple"&&p.kind!=="filter"&&p.kind!=="full-text" || p.kind==="triple"&&!!p.options?.length)) return query;
+  type IriTerm=Extract<SparqlTerm,{kind:"iri"}>;
+  const candidates=new Map<string,{term:IriTerm; filters:Set<SparqlPattern>; conflict:boolean}>();
+  for(const p of patterns){
+    if(p.kind!=="filter"||!p.mandatoryIriEquality)continue;
+    const e=p.expression;
+    const lhs=e.kind==="binary"&&e.operator==="="?e.left:e.kind==="in"&&e.options.length===1?e.value:null;
+    const term=e.kind==="binary"&&e.right.kind==="term"?e.right.term:e.kind==="in"?e.options[0]:undefined;
+    if(lhs?.kind!=="term"||lhs.term.kind!=="variable"||term?.kind!=="iri")continue;
+    const name=lhs.term.name,existing=candidates.get(name);
+    if(existing){existing.conflict ||= existing.term.value!==term.value;existing.filters.add(p);}
+    else candidates.set(name,{term,filters:new Set([p]),conflict:false});
+  }
+  // Check exact AST variable identity, and conservatively check opaque terms
+  // for references. False positives merely leave the original query intact.
+  const mentions=(value:unknown,name:string):boolean=>{
+    if(typeof value==="string")return new RegExp(`\\?${name}(?![a-zA-Z0-9_])`).test(value);
+    if(!value||typeof value!=="object")return false;
+    if(Array.isArray(value))return value.some(v=>mentions(v,name));
+    const record=value as Record<string,unknown>;
+    return record.kind==="variable"&&record.name===name||Object.values(record).some(v=>mentions(v,name));
+  };
+  const bindings=new Map<string,IriTerm>(), removed=new Set<SparqlPattern>();
+  for(const [name,c] of candidates){
+    if(c.conflict||!/^\w+$/.test(name))continue;
+    if(mentions([query.projections,query.groupBy,query.orderBy],name))continue;
+    // SELECT * (including raw projections) must not lose its bound columns.
+    if(query.projections.some(p=>p.expression.kind==="term"&&p.expression.term.kind==="raw-term"&&p.expression.term.value==="*"))continue;
+    if(!patterns.some(p=>p.kind==="triple"&&[p.subject,p.predicate,p.object].some(t=>t.kind==="variable"&&t.name===name)))continue;
+    if(patterns.some(p=>!c.filters.has(p)&&(p.kind!=="triple"?mentions(p,name):[p.subject,p.predicate,p.object].some(t=>t.kind!=="variable"&&mentions(t,name)))))continue;
+    bindings.set(name,c.term);for(const p of c.filters)removed.add(p);
+  }
+  if(!bindings.size)return query;
+  const replace=(t:SparqlTerm):SparqlTerm=>t.kind==="variable"?bindings.get(t.name)??t:t;
+  const optimized=patterns.filter(p=>!removed.has(p)).map(p=>p.kind==="triple"?{...p,subject:replace(p.subject),predicate:replace(p.predicate),object:replace(p.object)}:p);
+  return {...query,where:wrapper?[{...wrapper,patterns:optimized}]:optimized};
+}
+
+function serializeSparqlQuery(document: SparqlDocument, optimize = true): string {
+  const query = optimize ? propagateMandatoryIris(document.query) : document.query;
   const lines = query.directives.map((directive) => `DEFINE ${directive.name} ${serializeTerm(literalTerm(directive.value))}`);
   // SPARQL 1.1 requires parenthesized SELECT expressions with AS aliases.
   // SAMPLE(...) aggregates remain supported for explicit badge projections;
@@ -395,7 +442,9 @@ function fullTextPatterns(searchText: string, textProperty?: string, exact = fal
     if (!propertyTerms.length || propertyTerms.some((term) => !term)) {
       throw new Error("The FCT <text> property attribute must contain one or more IRIs, or 'none'.");
     }
-    patterns.push({ kind: "filter", expression: { kind: "in", value: termExpr(variable("txtp1")), options: propertyTerms as SparqlTerm[] } });
+    // Preserve ?txtp1 for callers that explicitly project the matched predicate.
+    // The serialization pass can bind a singleton only when it is not exposed.
+    patterns.push({ kind:"filter", expression:{kind:"in",value:termExpr(variable("txtp1")),options:propertyTerms as SparqlTerm[]}, ...(propertyTerms.length===1?{mandatoryIriEquality:true as const}:{}) });
   }
   return patterns;
 }
@@ -585,17 +634,30 @@ function compileConstraints(
       // ?value variable must simultaneously equal two different terms.
       // Preserve the first binding as the view-bearing/badge variable.
       const valueChildren = node.children.filter((child) => child.name === "value" && child.attributes.enabled !== "false");
-      const primaryValue = valueChildren[0];
-      const primaryChildren = valueChildren.length < 2
-        ? node.children.filter(child => child.name !== "value" || child.attributes.enabled !== "false")
-        : node.children.filter(child => child.name !== "value" || child === primaryValue);
+      const valueGroups: typeof valueChildren[] = [];
+      const unionValues = new Map<string, typeof valueChildren>();
+      for (const v of valueChildren) {
+        const uid = v.attributes.uid;
+        if (!uid) { valueGroups.push([v]); continue; }
+        let group = unionValues.get(uid);
+        if (!group) { group = []; unionValues.set(uid, group); valueGroups.push(group); }
+        group.push(v);
+      }
+      const primaryGroup = valueGroups[0] ?? [];
+      const primaryChildren = node.children.filter(child => child.name !== "value");
+      const appendGroup = (group: typeof valueChildren, target: SparqlTerm, destination: SparqlPattern[], innerState: typeof state, edge: SparqlPattern) => {
+        if (group.length <= 1) { destination.push(edge); compileConstraints(group, target, destination, errors, innerState, false, [...ancestors,target]); }
+        else if (group.length > 1) {
+          const branches = group.map(v => { const branch: SparqlPattern[] = [edge]; compileConstraints([v], target, branch, errors, innerState, false, [...ancestors,target]); return branch; });
+          destination.push({kind:"union",branches});
+        }
+      };
       const appendOtherValueMatches = (destination: SparqlPattern[], innerState: typeof state) => {
-        for (const otherValue of valueChildren.slice(1)) {
+        for (const group of valueGroups.slice(1)) {
           const otherRelated = variable(`s${innerState.next++}`);
-          destination.push(node.name === "property"
+          appendGroup(group,otherRelated,destination,innerState,node.name === "property"
             ? { kind: "triple", subject, predicate, object: otherRelated, ...(options.length ? { options } : {}) }
             : { kind: "triple", subject: otherRelated, predicate, object: subject, ...(options.length ? { options } : {}) });
-          compileConstraints([otherValue], otherRelated, destination, errors, innerState, false, [...ancestors, otherRelated]);
         }
       };
       // An excluded predicate without any bound values means that this
@@ -605,14 +667,15 @@ function compileConstraints(
         // Negate the relationship and its bound-value constraints together.
         // This means "no matching property/role with this value", rather than
         // merely negating the value comparison after a positive triple match.
-        const excludedPatterns: SparqlPattern[] = [relationshipPattern];
+        const excludedPatterns: SparqlPattern[] = [];
         const nestedState = { ...state };
+        appendGroup(primaryGroup,related,excludedPatterns,nestedState,relationshipPattern);
         compileConstraints(primaryChildren, related, excludedPatterns, errors, nestedState, false, [...ancestors, related]);
         appendOtherValueMatches(excludedPatterns, nestedState);
         state.next = nestedState.next;
         patterns.push({ kind: "not-exists", patterns: excludedPatterns });
       } else {
-        patterns.push(relationshipPattern);
+        appendGroup(primaryGroup,related,patterns,state,relationshipPattern);
         // A forward relation's RDF subject is the parent; a reverse
         // relation's RDF subject is the incoming resource (related).
         // Bind only after the relationship exists, never from a missing path.
@@ -734,7 +797,7 @@ function compileConstraints(
         continue;
       }
       const operators: Record<string, string> = { "": "=", "=": "=", eq: "=", equal: "=", "!=": "!=", ne: "!=", "<>": "!=", ">": ">", gt: ">", ">=": ">=", gte: ">=", "<": "<", lt: "<", "<=": "<=", lte: "<=" };
-      if (operators[op]) patterns.push({ kind: "filter", expression: binary(operators[op], termExpr(subject), termExpr(term)) });
+      if (operators[op]) patterns.push({ kind: "filter", expression: binary(operators[op], termExpr(subject), termExpr(term)), ...(operators[op] === "=" && term.kind === "iri" && subject.kind === "variable" ? {mandatoryIriEquality:true as const} : {}) });
       else if (["contains", "starts-with", "starts_with", "ends-with", "ends_with"].includes(op)) {
         const fn = op === "contains" ? "CONTAINS" : op.startsWith("starts") ? "STRSTARTS" : "STRENDS";
         patterns.push({ kind: "filter", expression: { kind: "function", name: fn, args: [
@@ -762,8 +825,8 @@ function queryDirectives(root: XmlNode): SparqlDirective[] {
   return result;
 }
 
-function buildAskQuery(directives: SparqlDirective[], where: SparqlPattern[]): string {
-  return new SparqlQueryDocument({ kind: "ask", directives, projections: [], where }).toString();
+function buildAskQuery(directives: SparqlDirective[], where: SparqlPattern[], preserveScopeBindings = false): string {
+  return new SparqlQueryDocument({ kind: "ask", directives, projections: [], where, preserveScopeBindings }).toString();
 }
 
 /** Server-side synset plans. No rules or RDF instance bindings are returned to
@@ -897,6 +960,7 @@ function compilePredicateSynset(input: {
 }
 
 function buildSelectQuery(args: {
+  preserveScopeBindings?: boolean;
   directives: SparqlDirective[];
   projections: SparqlProjection[];
   where: SparqlPattern[];
@@ -986,7 +1050,7 @@ export type FctFederationContext = {
   providerOtcGraph?: string;
 };
 
-export function compileFctXmlToSparql(xml: string, requestedView?: string, graphOnly = false, countOnly = false, discoverGraph: boolean | "first" = false, countFreeFacet = false, federation?: FctFederationContext, preferredLanguage = effectiveMaestroLanguage(), statusCandidateIris?: readonly string[], predicateAnalysisStage?: PredicateAnalysisStage, tensorEvidenceStage?: TensorEvidenceStage): CompiledFctQuery {
+export function compileFctXmlToSparql(xml: string, requestedView?: string, graphOnly = false, countOnly = false, discoverGraph: boolean | "first" = false, countFreeFacet = false, federation?: FctFederationContext, preferredLanguage = effectiveMaestroLanguage(), statusCandidateIris?: readonly string[], predicateAnalysisStage?: PredicateAnalysisStage, tensorEvidenceStage?: TensorEvidenceStage, preserveScopeBindings = false, populationFirstFacetBenchmark = false): CompiledFctQuery {
   if (!xml.trim()) throw new Error("The FCT query XML is empty.");
   const validation = XMLValidator.validate(xml);
   if (validation !== true) {
@@ -1369,9 +1433,9 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     return [...remote, ...statusPatterns];
   };
   const buildStatusSelect = (args: Parameters<typeof buildSelectQuery>[0], statusList = false): string =>
-    buildSelectQuery({ ...args, where: statusScope(args.where, statusList) });
+    buildSelectQuery({ ...args, where: statusScope(args.where, statusList), preserveScopeBindings:preserveScopeBindings || state.statusBindings.length>0 });
   const buildStatusAsk = (directives: SparqlDirective[], patterns: SparqlPattern[]): string =>
-    buildAskQuery(directives, statusScope(patterns));
+    buildAskQuery(directives, statusScope(patterns), preserveScopeBindings || state.statusBindings.length>0);
   const directives = queryDirectives(root);
   if (tensorEvidenceStage) {
     if (view !== FCT_VIEW_TYPES.LIST || viewParent !== root || graphOnly || countOnly || discoverGraph || federation || state.statusBindings.length || state.grouping.length)
@@ -1856,6 +1920,12 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const classTree = view === FCT_VIEW_TYPES.CLASSES && ["yes", "true", "1", "on"].includes((viewNode?.attributes.tree ?? "").trim().toLowerCase());
     const parent = variable("parent");
     const treePath: SparqlTerm = { kind: "raw-term", value: `<${RDF_TYPE}>/<${RDFS_SUBCLASS_OF}>*` };
+    if(populationFirstFacetBenchmark && (view===FCT_VIEW_TYPES.CLASSES || graphOnly || countOnly || federation || state.statusBindings.length || state.grouping.length || target.kind!=="variable"))
+      throw new Error("Population-first benchmark requires ordinary Properties/Roles with a variable focus and no federation, status or grouping.");
+    const scopeFacetPatterns=(patterns:SparqlPattern[]):SparqlPattern[]=>populationFirstFacetBenchmark
+      ? [{kind:"subquery",query:{kind:"select",directives:[],distinct:true,projections:[{expression:termExpr(target)}],where:scopedWhere}},
+         ...(graphTerm?[{kind:"graph" as const,graph:graphTerm,patterns}]:patterns)]
+      : scopeWith(patterns);
     const facetWhere: SparqlPattern[] = classTree
       ? [
           ...scopeWith([
@@ -1869,7 +1939,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
           ] },
         ]
       : [
-          ...scopeWith([
+          ...scopeFacetPatterns([
             { kind: "triple", subject, predicate, object } satisfies SparqlPattern,
             // rdf:type belongs to Categories. It is not an available forward property.
             ...(view === FCT_VIEW_TYPES.PROPERTIES ? [
@@ -2349,3 +2419,13 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
 
 export type SparqlBindingTerm = { type: string; value: string; datatype?: string; "xml:lang"?: string };
 export type SparqlJsonResults = { head?: { vars?: string[] }; results?: { bindings?: Record<string, SparqlBindingTerm>[] } };
+/** Consumers that extract and extend the WHERE body must retain every
+ * original variable, including the text-match predicate and provider axes. */
+export function compileFctScopeToSparql(xml:string):CompiledFctQuery {
+  return compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,undefined,undefined,undefined,undefined,true);
+}
+
+/** Diagnostic-only alternative; never selected automatically by a live FCT request. */
+export function compilePopulationFirstFacetBenchmark(xml:string):CompiledFctQuery {
+  return compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,undefined,undefined,undefined,undefined,false,true);
+}

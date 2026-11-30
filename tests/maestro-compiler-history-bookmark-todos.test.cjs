@@ -8,7 +8,7 @@ function load(file,imports={}){
  new Function('require','module','exports',ts.transpileModule(read(file),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(name=>{if(!(name in imports))throw Error(name);return imports[name]},mod,mod.exports);
  return mod.exports;
 }
-const presentation=load('src/lib/tensor/resemblance-presentation.ts',{'../provider-workspace-furniture':{}});
+const presentation=load('src/lib/tensor/resemblance-presentation.ts',{'../provider-workspace-furniture':{},'../sankey-query-tree':load('src/lib/sankey-query-tree.ts')});
 const term=value=>({type:'uri',value});
 function geometry(){
  const axes=['a','b','c','d'].map(id=>({branch:{id,iri:`urn:${id}`},features:[{id:`f${id}`,term:term(`urn:prototype:${id}`),children:[]}]}));
@@ -39,9 +39,9 @@ test('display controls share one setting across focus and child geometry; chart 
  const provider=read('src/canvas/tab/view/resemblance-provider.tsx'),radar=read('src/components/ui/radar-presentation.tsx');
  assert.match(provider,/<Switch checked=\{interpolation.enabled\}/);assert.match(provider,/Show interpolation/);
  assert.match(provider,/interpolation.enabled&&<ToggleGroup type="single"/);assert.match(provider,/value="concave">Concave/);assert.match(provider,/value="convex">Convex/);
- assert.match(provider,/projectSpiderInterpolation\(focusedPageGeometry/);assert.match(provider,/projectSpiderInterpolation\(makeSpiderGeometry/);
+ assert.match(provider,/useMemo\(\(\)=>projectSpiderInterpolation\(baseGeometry/);assert.match(provider,/projectSpiderInterpolation\(child.geometry/);assert.match(read("src/lib/tensor/resemblance.worker.ts"),/focusedPageGeometry\(population!/);
  assert.match(provider,/memories.values\(\).next\(\).value\?\.interpolation/);
- assert.match(radar,/<TooltipTrigger render=\{<circle/);assert.match(radar,/v.values!\.map/);assert.match(radar,/v.displayRadius\?\?v.radius/);assert.doesNotMatch(radar,/<title\b|\btitle\s*=/);
+ assert.match(radar,/<TooltipTrigger render=\{<circle/);assert.match(radar,/v.values!\.slice\(offset,offset\+size\)\.map/);assert.match(radar,/v.displayRadius\?\?v.radius/);assert.doesNotMatch(radar,/<title\b|\btitle\s*=/);
  assert.match(radar,/v.radius\*100/);
 });
 const {historyArchiveText,historyMergeStatements,validateHistoryArchive}=load('src/lib/history-archive.ts');
@@ -75,7 +75,7 @@ test('Axis metadata is explicitly ignored in ordinary compilers; Tensor authorin
 });
 test('deferred presentation changes keep Axis color and scope and use existing SHACL parameter label',()=>{
  const controller=read('src/canvas/utils/workspace-controller.tsx'),editor=read('src/components/ui/tensor-axis-editor.tsx'),panes=read('src/canvas/tab/view/provider-workspace-panes.tsx'),sheet=read('src/canvas/sheet/settings-pane.tsx');
- assert.match(controller,/node.children.some\(child => child.name === "axis"\)/);assert.match(controller,/<ChartRadar className=\{`mt-0.5 size-4 shrink-0 \$\{nodeIconColor\}`\}/);
+ assert.match(controller,/node.children.some\(child => child.name === "axis"\)/);assert.match(controller,/<ChartRadar className="mt-0.5 size-4 shrink-0"/);
  assert.match(editor,/Scale is a reference magnitude for the distance function's output/);assert.match(editor,/10¹/);assert.match(editor,/10⁵/);
  assert.match(panes,/editorTab === "axis"/);assert.match(panes,/prototype blank node \(bnode\)/);assert.match(sheet,/<HistoryTransferControls/);
 });

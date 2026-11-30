@@ -107,6 +107,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
     categoryTreeAllCollapsed,
     categoryTreeRoots,
     categoryTreePages,
+    selectedCategoryTreeRoots,
     categoryTreeParentKeys,
     centralTab,
     classFacetError,
@@ -124,6 +125,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
     graphFacets,
     graphHasMore,
     graphListSparql,
+    graphListError,
     graphPageCount,
     graphSort,
     graphSortPickerExpanded,
@@ -175,16 +177,18 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
   const temporalProperties = workspace.personalWidgets.map(widget => widget.uri);
   // Do not rediscover a numeric policy from stale Personal facet rows while
   // viewing the policy library's own FCT query.
-  const liveFacetQueryXml = serializeFctQuery(workspace.queryTree);
+  const liveFacetQueryXml = workspace.populationExecutionXml;
   // Evidence from an earlier query must not authorize widgets on a new scope.
   // An ordinary refresh of the same query keeps its previous evidence.
   const datatypeEvidence = Object.fromEntries(workspace.personalWidgets.map(widget => [
     widget.uri, widget.datatypeEvidenceScope === liveFacetQueryXml ? widget.datatypeEvidence ?? [] : [],
   ]));
   const personalFacetProviders = usePersonalFacetProviders(temporalProperties, liveFacetQueryXml, datatypeEvidence, {
-    enabled: workspace.accessCapabilities.canUsePersonalStore,
+    enabled: workspace.accessCapabilities.canUsePersonalStore && workspace.sharedExecutionReady && !workspace.queryExecutionCancelled && defaultLeftTab === "personal",
     sessionKey: workspace.accessController.getSnapshot().context.sessionKey,
     approvalRevision: workspace.policyApprovalRevision,
+    refreshRevision: queryRefreshRevision,
+    provenanceQueryXml: workspace.queryXml,
   });
   useEffect(() => {
     workspace.reportProviderLifecycle(personalFacetProviders.phase);
@@ -277,11 +281,16 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                             <div className="mx-0 mt-2 mb-2 rounded-md border border-border/70 bg-background/80 p-2">
                               <div className="mb-1 px-1 text-xs font-medium text-muted-foreground">Selected</div>
                               <div className={FACET_ITEM_GAP_CLASS}>
-                                {selectedClassDisplayFacets.map((item) => {
+                                {(() => {
+                                const renderSelected = (node: CategoryTreeNode, depth: number, parentKey: string): ReactNode => {
+                                  const item = node.item;
+                                  const nodeKey = categoryTreeNodeKey(parentKey, item.uri);
+                                  const isExpanded = expandedCategoryNodes.has(nodeKey);
                                   const count = selectedFacetCount(classFacets.find((facet) => facet.uri === item.uri)?.count);
                                   const label = toLabel(item.uri, "Class");
                                   return (
-                                    <div key={item.uri} className="flex w-full items-center gap-2 rounded-md px-2 py-0.5 text-sm">
+                                    <Collapsible key={nodeKey} open={isExpanded} onOpenChange={open => setExpandedCategoryNodes(current => {const next = new Set(current); if(open)next.add(nodeKey);else next.delete(nodeKey);return next;})}>
+                                    <div className="flex w-full items-center gap-2 rounded-md px-2 py-0.5 text-sm" style={depth ? {paddingLeft:`${8+depth*14}px`} : undefined}>
                                       <input
                                         type="checkbox"
                                         checked
@@ -308,10 +317,16 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                                         {isFacetExcluded("Classes", item.uri) && <CircleSlash className="mr-1 inline size-3.5" aria-label="Excluded" />}
                                         {label}
                                       </button>} /><TooltipContent>{item.uri}</TooltipContent></Tooltip>
+                                      {node.children.length > 0 && <CollapsibleTrigger aria-label={`${isExpanded ? "Collapse" : "Expand"} ${label}`} className="inline-flex size-4 shrink-0 items-center justify-center rounded text-muted-foreground">{isExpanded ? <ChevronDown className="size-3.5"/> : <ChevronRight className="size-3.5"/>}</CollapsibleTrigger>}
                                       <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{count === null ? "—" : shortenCount(count)}</span>
                                     </div>
+                                    {node.children.length > 0 && <CollapsibleContent>{node.children.map(child=>renderSelected(child,depth+1,nodeKey))}</CollapsibleContent>}
+                                    </Collapsible>
                                   );
-                                })}
+                                };
+                                const roots = categoriesTreeMode ? selectedCategoryTreeRoots : selectedClassDisplayFacets.map(item=>({item,children:[]}));
+                                return roots.map(node=>renderSelected(node,0,""));
+                                })()}
                               </div>
                             </div>
                           )}
@@ -478,12 +493,14 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                       activity: personalFacetProviders.activity,
                       tagsResolved: personalFacetProviders.tagsResolved,
                       participating: personalFacetProviders.participating,
+                      potential: personalFacetProviders.potential,
+                      requests: workspace.facetRequestSnapshot.context.personal,
                       progressEnabled: workspace.accessCapabilities.canUsePersonalStore && !workspace.queryExecutionCancelled && personalFacetProviders.phase !== "failed",
                       numericProviders: personalFacetProviders.numeric,
                       tagCloudProviders: personalFacetProviders.tags,
                       onNumericRangeChange: setPersonalNumericRange,
                       scopeNodes: activePropertyFilters,
-                      queryXml: serializeFctQuery(workspace.queryTree),
+                      queryXml: liveFacetQueryXml,
                       onRangeChange: setPersonalDateRange,
                     })}
                     <article className="flex min-w-0 flex-col">
@@ -505,6 +522,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                           </span>
                         </div>
                       </header>
+                      {graphListError && <ErrorDetails prefix="Graphs" error={graphListError} onRetry={() => retryMaestroComponent("graphs")} />}
                       {queryTree.attributes.graph && queryTree.attributes.graph !== ALL_GRAPHS && (
                         <div className="mb-2 rounded-md border border-input bg-background px-2 py-1 text-sm" aria-label="Selected graph">
                           <label className="flex min-w-0 items-start gap-2 cursor-pointer">
@@ -518,7 +536,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                         </div>
                       )}
                       {graphFacets.length === 0 ? (
-                        isLoadingGraphs ? null : <p className="px-2 text-xs text-muted-foreground">No graph rows returned. Check the incomplete indicator for timeout details.</p>
+                        isLoadingGraphs || graphListError ? null : <p className="px-2 text-xs text-muted-foreground">No graph rows returned. Check the incomplete indicator for timeout details.</p>
                       ) : (
                         <>
                           {(activeGraphPageCount > 1) && (

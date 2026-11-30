@@ -32,6 +32,29 @@ export function nextLetterLeadingFctCounter(n: number): number {
   return next;
 }
 
+/** Select the first all-letter offset at or above n, before encoding. */
+export type FctCounterRange = (n: number) => number | null;
+export const pureLetterRange: FctCounterRange = n => {
+  if (!Number.isSafeInteger(n) || n < 10) return null;
+  let place = 1;
+  while (place <= Math.floor(n / 36)) place *= 36;
+  for (; place >= 1; place /= 36) {
+    const digit = Math.floor(n / place) % 36;
+    if (digit < 10) {
+      const next = n - n % place + (10 - digit) * place + 10 * ((place - 1) / 35);
+      return Number.isSafeInteger(next) ? next : null;
+    }
+  }
+  return n;
+};
+function selectRange(n: number, range: FctCounterRange): number {
+  const next = range(n);
+  if (next === null || !Number.isSafeInteger(next) || next < n) throw new RangeError("FCT ID counter exhausted or invalid range.");
+  return next;
+}
+export function isValidFctUnionId(id: string | undefined): id is string {
+  return isValidFctNodeId(id) && pureLetterRange(parseInt(id, 36)) === parseInt(id, 36);
+}
 /** A canonical base-36 FCT ID must begin with a letter (a-z). The initial
  * digit is checked arithmetically, not by looking at the final digit. */
 export function isValidFctNodeId(id: string | undefined): id is string {
@@ -43,23 +66,24 @@ export function isValidFctNodeId(id: string | undefined): id is string {
 /** All FCT-generated identifiers share one allocator. Counter *storage* remains
  * compatible: ctr is decimal, uctr/rctr are base-36 next-to-allocate offsets. */
 export type FctCounterEncoding = "decimal" | "base36";
-export function parseFctIdCounter(value: string | undefined, encoding: FctCounterEncoding): number {
-  if (!value || !(encoding === "decimal" ? /^\d+$/ : /^[0-9a-z]+$/).test(value)) return 10;
+export function parseFctIdCounter(value: string | undefined, encoding: FctCounterEncoding, range: FctCounterRange = nextLetterLeadingFctCounter): number {
+  if (!value || !(encoding === "decimal" ? /^\d+$/ : /^[0-9a-z]+$/).test(value)) return selectRange(10, range);
   const n = Number.parseInt(value, encoding === "decimal" ? 10 : 36);
-  return Number.isSafeInteger(n) && n >= 10 ? nextLetterLeadingFctCounter(n) : 10;
+  return Number.isSafeInteger(n) && n >= 10 ? selectRange(n, range) : selectRange(10, range);
 }
-export function serializeFctIdCounter(n: number, encoding: FctCounterEncoding): string {
-  return nextLetterLeadingFctCounter(n).toString(encoding === "decimal" ? 10 : 36);
+export function serializeFctIdCounter(n: number, encoding: FctCounterEncoding, range: FctCounterRange = nextLetterLeadingFctCounter): string {
+  return selectRange(n, range).toString(encoding === "decimal" ? 10 : 36);
 }
 export function allocateLetterLeadingFctId(
   counter: string | undefined, encoding: FctCounterEncoding,
   reserved: ReadonlySet<string> = new Set(),
+  range: FctCounterRange = nextLetterLeadingFctCounter,
 ): { id: string; counter: string } {
-  let next = parseFctIdCounter(counter, encoding);
+  let next = parseFctIdCounter(counter, encoding, range);
   let id: string;
-  do { id = next.toString(36); next = nextLetterLeadingFctCounter(next + 1); }
+  do { id = next.toString(36); next = selectRange(next + 1, range); }
   while (reserved.has(id));
-  return { id, counter: serializeFctIdCounter(next, encoding) };
+  return { id, counter: serializeFctIdCounter(next, encoding, range) };
 }
 
 function offset(value: string | undefined): number {
@@ -118,7 +142,7 @@ export function ensureFctQueryIds<T extends IdentifiedQueryNode>(tree: Identifie
   const groupMapping = new Map<string, string>();
   const allGroupIds = new Set<string>();
   const allRids = new Set<string>();
-  let nextGroup = parseFctIdCounter(tree.attributes.uctr, "base36");
+  let nextGroup = parseFctIdCounter(tree.attributes.uctr, "base36", pureLetterRange);
   let nextRelation = parseFctIdCounter(tree.attributes.rctr, "base36");
   const reserveExisting = (nodes: T[]): void => {
     for (const node of nodes) {
@@ -134,7 +158,7 @@ export function ensureFctQueryIds<T extends IdentifiedQueryNode>(tree: Identifie
     }
   };
   reserveExisting(children);
-  nextGroup = nextLetterLeadingFctCounter(nextGroup);
+  nextGroup = selectRange(nextGroup, pureLetterRange);
   nextRelation = nextLetterLeadingFctCounter(nextRelation);
   const assignedRids = new Set<string>();
   const unavailableRids = new Set(allRids);
@@ -151,13 +175,13 @@ export function ensureFctQueryIds<T extends IdentifiedQueryNode>(tree: Identifie
     }
     // Numeric-leading legacy group identities are migrated *as groups*, not
     // separately per member; preserve valid existing group IDs unchanged.
-    if (attributes.uid && !isValidFctNodeId(attributes.uid)) {
+    if (attributes.uid && !isValidFctUnionId(attributes.uid)) {
       const legacy = attributes.uid;
       if (!groupMapping.has(legacy)) {
-        const next = allocateLetterLeadingFctId(serializeFctIdCounter(nextGroup, "base36"), "base36", allGroupIds);
+        const next = allocateLetterLeadingFctId(serializeFctIdCounter(nextGroup, "base36", pureLetterRange), "base36", allGroupIds, pureLetterRange);
         groupMapping.set(legacy, next.id);
         allGroupIds.add(next.id);
-        nextGroup = parseFctIdCounter(next.counter, "base36");
+        nextGroup = parseFctIdCounter(next.counter, "base36", pureLetterRange);
       }
       attributes.uid = groupMapping.get(legacy)!;
     }
@@ -165,7 +189,7 @@ export function ensureFctQueryIds<T extends IdentifiedQueryNode>(tree: Identifie
   });
   const relatedChildren = ensureRelations(children);
   return { ...tree, attributes: { ...tree.attributes, id: rootId,
-    ctr: String(counter), uctr: serializeFctIdCounter(nextGroup, "base36"),
+    ctr: String(counter), uctr: serializeFctIdCounter(nextGroup, "base36", pureLetterRange),
     rctr: serializeFctIdCounter(nextRelation, "base36") }, children: relatedChildren };
 }
 
@@ -178,4 +202,8 @@ export function nextFctQueryId<T extends IdentifiedQueryNode>(tree: IdentifiedQu
   normalized.children.forEach(visit);
   const allocated = allocateLetterLeadingFctId(normalized.attributes.ctr, "decimal", ids);
   return { id: allocated.id, ctr: allocated.counter };
+}
+
+export function mergeFctIdCounters(a: string | undefined, b: string | undefined, encoding: FctCounterEncoding, range: FctCounterRange = nextLetterLeadingFctCounter): string {
+  return serializeFctIdCounter(Math.max(parseFctIdCounter(a, encoding, range), parseFctIdCounter(b, encoding, range)), encoding, range);
 }

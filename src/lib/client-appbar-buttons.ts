@@ -24,10 +24,10 @@ const graph = (ctx: PersonalContext) => iri(resolveGraph(GRAPH.APPBAR, ctx.base)
 const bookmarks = (ctx: PersonalContext) => iri(resolveGraph(GRAPH.BOOKMARKS, ctx.base));
 export type AppbarButton = { uri: string; action: string; icon: string; tooltip: string; url: string };
 
-async function listButtons(ctx: PersonalContext): Promise<AppbarButton[]> {
+async function listButtons(ctx: PersonalContext, signal?:AbortSignal): Promise<AppbarButton[]> {
   const rows = await selectPersonal(`SELECT ?button ?action ?icon ?tooltip ?url ?directUrl WHERE { GRAPH ${graph(ctx)} {
     ?button a <${MUI}AppbarButtonProvider> ; <${MUI}action> ?action ; <${MUI}icon> ?icon ; <${MUI}tooltip> ?tooltip .
-  } OPTIONAL { GRAPH ${bookmarks(ctx)} { ?action <${SCHEMA_URL}> ?url } } OPTIONAL { GRAPH ${graph(ctx)} { ?button <${SCHEMA_URL}> ?directUrl } } } ORDER BY STR(?button)`, ctx,undefined,"client-appbar-buttons:listButtons","view",{tab:"personal",ribbon:"session"});
+  } OPTIONAL { GRAPH ${bookmarks(ctx)} { ?action <${SCHEMA_URL}> ?url } } OPTIONAL { GRAPH ${graph(ctx)} { ?button <${SCHEMA_URL}> ?directUrl } } } ORDER BY STR(?button)`, ctx,signal,"client-appbar-buttons:listButtons","view",{tab:"personal",ribbon:"session"});
   const byId = new Map<string, AppbarButton>();
   for (const b of rows) {
     const uri = b.button?.value ?? "";
@@ -159,15 +159,17 @@ async function ensureProviderBookmarks(ctx: PersonalContext) {
 export async function manageAppbarButtons(body: {
   action: "list" | "add" | "remove" | "ensure-providers";
   bookmark?: string; provider?: string; tooltip?: string; icon?: string;
-}): Promise<{ buttons: AppbarButton[] }> {
+}, signal?:AbortSignal): Promise<{ buttons: AppbarButton[] }> {
+  signal?.throwIfAborted();
   const ctx = await personalContext();
+  signal?.throwIfAborted();
   if (body.action === "list") return {buttons: currentBootstrapButtons()};
-  const commit=async(buttons:AppbarButton[])=>{await replaceBootstrapButtons(ctx.session,buttons);return {buttons};};
+  const commit=async(buttons:AppbarButton[])=>{signal?.throwIfAborted();await replaceBootstrapButtons(ctx.session,buttons,signal);signal?.throwIfAborted();return {buttons};};
   if (body.action === "ensure-providers") return commit(await ensureProviderBookmarks(ctx));
   if (body.action === "remove") {
     if (!body.provider) throw new Error("Provider required");
-    await updatePersonal(`DELETE WHERE { GRAPH ${graph(ctx)} { ${iri(body.provider)} ?p ?o } }`,undefined,undefined,"client-appbar-buttons:manageAppbarButtons",undefined,"view",{tab:"personal",ribbon:"session"});
-    return commit(await listButtons(ctx));
+    await updatePersonal(`DELETE WHERE { GRAPH ${graph(ctx)} { ${iri(body.provider)} ?p ?o } }`,signal,undefined,"client-appbar-buttons:manageAppbarButtons",ctx.session,"view",{tab:"personal",ribbon:"session"});
+    return commit(await listButtons(ctx,signal));
   }
   if (body.action !== "add" || !body.bookmark || typeof body.tooltip !== "string" || typeof body.icon !== "string") {
     throw new Error("Bookmark, icon, and tooltip are required");
@@ -176,12 +178,12 @@ export async function manageAppbarButtons(body: {
   if (!tooltip || tooltip.length > 120 || !/^[a-z][a-z0-9-]{0,63}$/.test(icon)) {
     throw new Error("Enter a tooltip (1–120 characters) and a Lucide kebab-case icon name");
   }
-  const isBookmark = await personalExists(`GRAPH ${bookmarks(ctx)} { ${iri(body.bookmark)} a <${BOOKMARK}> ; <${SCHEMA_URL}> ?url }`, ctx,undefined,"client-appbar-buttons:manageAppbarButtons",{tab:"personal",ribbon:"session"});
+  const isBookmark = await personalExists(`GRAPH ${bookmarks(ctx)} { ${iri(body.bookmark)} a <${BOOKMARK}> ; <${SCHEMA_URL}> ?url }`, ctx,signal,"client-appbar-buttons:manageAppbarButtons",{tab:"personal",ribbon:"session"});
   if (!isBookmark) throw new Error("The selected bookmark is not saved in the personal graph");
-  const existing = await listButtons(ctx);
+  const existing = await listButtons(ctx,signal);
   if (existing.some(item => item.action === body.bookmark)) return {buttons: existing};
   if (existing.length >= 5) throw new Error("Only five bookmark buttons may be added to the appbar");
   const node = iri(`gttp://ggg.maestro.ecosys/appbar/button#${crypto.randomUUID()}`);
-  await updatePersonal(`INSERT DATA { GRAPH ${graph(ctx)} { ${node} a <${MUI}AppbarButtonProvider> ; <${MUI}action> ${iri(body.bookmark)} ; <${MUI}tooltip> ${JSON.stringify(tooltip)} ; <${MUI}icon> ${JSON.stringify(icon)} . } }`,undefined,undefined,"client-appbar-buttons:manageAppbarButtons",undefined,"view",{tab:"personal",ribbon:"session"});
-  return commit(await listButtons(ctx));
+  await updatePersonal(`INSERT DATA { GRAPH ${graph(ctx)} { ${node} a <${MUI}AppbarButtonProvider> ; <${MUI}action> ${iri(body.bookmark)} ; <${MUI}tooltip> ${JSON.stringify(tooltip)} ; <${MUI}icon> ${JSON.stringify(icon)} . } }`,signal,undefined,"client-appbar-buttons:manageAppbarButtons",ctx.session,"view",{tab:"personal",ribbon:"session"});
+  return commit(await listButtons(ctx,signal));
 }

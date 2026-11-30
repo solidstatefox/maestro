@@ -1,11 +1,12 @@
+import type { SparqlTransport } from "./app-lifecycle/foreground-sparql";
 
-import { attributedSparqlFetch } from "@/lib/sparql-request-attribution";
+
 /** A separately bounded FCT projection of the ACTIVE <view> focus, never the
  * currently displayed results page. All filters, path bindings and graph
  * address are retained by changing only the view's projection/pagination. */
 import { fctRead } from "@/lib/fct-client";
 import { NODE_ANALYTICS_ANALYSIS_URI } from "@/lib/overview-analytics-ids";
-import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
+import { compileFctScopeToSparql } from "@/lib/fct-sparql-translator";
 import { splitCompiledSelect } from "@/lib/provider-fct-context";
 
 export const OVERVIEW_POPULATION_LIMIT = 120;
@@ -59,7 +60,7 @@ export function buildOverviewLabelCoverageQueries(
   liveXml: string,
   predicates: ReadonlyArray<{uri:string;label:string}>,
 ): { endpoint: string; denominatorQuery: string; groupedQuery: string; unionQuery: string } {
-  const compiled = compileFctXmlToSparql(cloneOverviewPopulationQuery(liveXml, 1));
+  const compiled = compileFctScopeToSparql(cloneOverviewPopulationQuery(liveXml, 1));
   if (!/^\?[A-Za-z][A-Za-z0-9_]*$/.test(compiled.target))
     throw new Error("The FCT view must focus a bound resource for label coverage.");
   const xml = new DOMParser().parseFromString(liveXml, "application/xml");
@@ -88,8 +89,8 @@ export function buildOverviewLabelCoverageQueries(
   return { endpoint, denominatorQuery, groupedQuery, unionQuery };
 }
 
-async function readOverviewAggregate(endpoint: string, query: string, signal: AbortSignal): Promise<SparqlResult> {
-  const response = await attributedSparqlFetch("/proxy/api/sparql", {
+async function readOverviewAggregate(endpoint: string, query: string, signal: AbortSignal, transport: SparqlTransport): Promise<SparqlResult> {
+  const response = await transport("/proxy/api/sparql", {
     method: "POST", headers: {"x-maestro-debug-source":"urn:maestro:component:Overview:Population","x-maestro-debug-component":"Overview:Population","Content-Type":"application/json"},
     body: JSON.stringify({ addr:`@${endpoint}`, query }), signal,
   });
@@ -104,19 +105,20 @@ export async function readOverviewLabelCoverage(
   liveXml: string,
   predicates: ReadonlyArray<{uri:string;label:string}>,
   signal: AbortSignal,
+  transport: SparqlTransport,
 ): Promise<OverviewLabelCoverageResult> {
   const unique = [...new Map(predicates.filter(item=>validUri(item.uri)).map(item=>[item.uri,item])).values()];
   if (!unique.length) return {items:[],unionCount:0,denominator:0};
   const {endpoint,denominatorQuery,groupedQuery,unionQuery} = buildOverviewLabelCoverageQueries(liveXml,unique);
-  const totalResult = await readOverviewAggregate(endpoint,denominatorQuery,signal);
+  const totalResult = await readOverviewAggregate(endpoint,denominatorQuery,signal,transport);
   const denominator = safeCount(totalResult.results?.bindings?.[0]?.total);
   // Zero-coverage predicates still get labeled tracks, even if no matches.
   const matches = new Map<string,number>();
   let unionCount=0;
   if (denominator > 0) {
     const [grouped, union] = await Promise.all([
-      readOverviewAggregate(endpoint,groupedQuery,signal),
-      readOverviewAggregate(endpoint,unionQuery,signal),
+      readOverviewAggregate(endpoint,groupedQuery,signal,transport),
+      readOverviewAggregate(endpoint,unionQuery,signal,transport),
     ]);
     unionCount=safeCount(union.results?.bindings?.[0]?.any);
     for (const row of grouped.results?.bindings ?? []) {
@@ -149,7 +151,7 @@ export function buildOverviewTextMatchCoverageQueries(
   if (!rootText?.textContent?.trim()) return null;
   const uniquePredicates = [...new Set(predicates.map(item=>item.uri).filter(validUri))];
   if (!uniquePredicates.length) return null;
-  const compiled = compileFctXmlToSparql(cloneOverviewPopulationQuery(liveXml, 1));
+  const compiled = compileFctScopeToSparql(cloneOverviewPopulationQuery(liveXml, 1));
   if (!/^\?[A-Za-z][A-Za-z0-9_]*$/.test(compiled.target))
     throw new Error("The FCT view must focus a bound resource for text match coverage.");
   const {prefix,where} = splitCompiledSelect(compiled.query);
@@ -175,15 +177,16 @@ export async function readOverviewTextMatchCoverage(
   liveXml: string,
   predicates: ReadonlyArray<{uri:string;label:string}>,
   signal: AbortSignal,
+  transport: SparqlTransport,
 ): Promise<OverviewLabelCoverageResult | null> {
   const unique = [...new Map(predicates.filter(item=>validUri(item.uri)).map(item=>[item.uri,item])).values()];
   const queries = buildOverviewTextMatchCoverageQueries(liveXml, unique);
   if (!queries) return null; // No active root <text> search.
-  const total = await readOverviewAggregate(queries.endpoint,queries.denominatorQuery,signal);
+  const total = await readOverviewAggregate(queries.endpoint,queries.denominatorQuery,signal,transport);
   const denominator = safeCount(total.results?.bindings?.[0]?.total);
   const matches = new Map<string,number>();
   if (denominator > 0) {
-    const grouped = await readOverviewAggregate(queries.endpoint,queries.groupedQuery,signal);
+    const grouped = await readOverviewAggregate(queries.endpoint,queries.groupedQuery,signal,transport);
     const allowed = new Set(unique.map(item=>item.uri));
     for (const row of grouped.results?.bindings ?? []) {
       const uri = row.matchedPredicate?.value ?? "";

@@ -45,7 +45,7 @@ test('card rendering and scalar count cannot be rearmed by health metadata, and 
   const w=source('src/canvas/utils/workspace-controller.tsx'),key=w.slice(w.indexOf('const viewRenderInputKey ='),w.indexOf('const genericPerspectiveActive ='));
   assert.doesNotMatch(key,/endpointStatuses|checkingEndpointIds|viewServerSoftware|viewServerDescriptions|viewDomainRanks/);
   assert.match(w,/countController\.discover\(countKey/);assert.match(w,/subscribeEndpointStatuses\(observe\)/);
-  const history=source('src/canvas/tab/view/graph-server-status-history.tsx');assert.match(history,/readGraphServerStatusHistories\(range, signal\)/);assert.match(history,/useContext\(HistoryContext\)/);
+  const history=source('src/canvas/tab/view/graph-server-status-history.tsx');assert.match(history,/readGraphServerStatusHistories\(range,signal,historyScope\)/);assert.match(history,/useContext\(HistoryContext\)/);
   const manager=source('src/canvas/tab/view/graph-server-manager.tsx');assert.match(manager,/directory\.discover\(directoryKey/);assert.doesNotMatch(manager,/<GraphServerStatusHistory|<article/);
   const view=source('src/canvas/tab/view/view-components.tsx');assert.match(view,/healthSlots\.map/);assert.match(view,/createPortal\(<GraphServerStatusHistory/);
 });

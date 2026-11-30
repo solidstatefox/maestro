@@ -349,7 +349,7 @@ function renderPathBreadcrumb(crumb: WorkspaceController["tutorialBreadcrumbPath
               })()}
               {/* w-max lets the crumb stretch to its full "prop = value" statement; max-w-full only wraps it when it exceeds the whole bar. */}
               <InputGroup aria-label={`Controls for ${breadcrumbLabel}`} data-maestro-breadcrumb-node={crumb.id} className={`h-10 w-max max-w-full flex-nowrap overflow-hidden ${breadcrumbNode?.attributes.group === "true" ? "border-sky-300 bg-sky-100/80 dark:border-sky-800 dark:bg-sky-950/50" : ""} ${tableHeader ? "border-0 shadow-none" : ""} ${tutorialBreadcrumbTargetId === crumb.id ? "text-purple-700 dark:text-purple-300" : ""}`}>
-                {breadcrumbNode?.attributes.uid && <InputGroupAddon align="inline-start" className={`h-full min-h-0 w-7 justify-center border-r border-border bg-muted/30 px-0 ${transportedPreviewIds.has(crumb.id) ? "!bg-emerald-100/80 dark:!bg-emerald-950/55" : ""}`}><OrUidIcon uid={breadcrumbNode.attributes.uid} bare /></InputGroupAddon>}
+                {(breadcrumbNode?.attributes.uid || breadcrumbBoundValues[0]?.attributes.uid) && <InputGroupAddon align="inline-start" className={`h-full min-h-0 min-w-7 w-auto justify-center border-r border-border bg-muted/30 px-1 ${transportedPreviewIds.has(crumb.id) ? "!bg-emerald-100/80 dark:!bg-emerald-950/55" : ""}`}><OrUidIcon uid={breadcrumbNode?.attributes.uid} bare />{breadcrumbBoundValues[0]?.attributes.uid && breadcrumbBoundValues[0].attributes.uid !== breadcrumbNode?.attributes.uid && <OrUidIcon uid={breadcrumbBoundValues[0].attributes.uid} bare /> }</InputGroupAddon>}
                 <Tooltip><TooltipTrigger render={<InputGroupButton
                   type="button" variant="ghost"
                   ref={crumb.id === activeLeafId && index === activeBreadcrumbIndex ? activeBreadcrumbButtonRef : undefined}
@@ -380,13 +380,14 @@ function renderPathBreadcrumb(crumb: WorkspaceController["tutorialBreadcrumbPath
                   )}
                   {breadcrumbExcluded && <CircleSlash className="mr-1 inline size-3.5" aria-label="Excluded" />}
 <span className="inline-flex min-w-0 max-w-full items-center whitespace-nowrap"><span className="min-w-0 truncate">{breadcrumbBaseLabel}</span></span>
-                  {breadcrumbBoundValues.map((value, index) => (
+                  {breadcrumbBoundValues.slice(0,1).map((value, index) => (
                     <span key={value.id} className="ml-1 inline-flex items-baseline gap-1">
                       {index > 0 && <span>,</span>}
                       {index === 0 || value.attributes.op !== breadcrumbBoundValues[0]?.attributes.op ? renderValueOperator(value) : null}
                       <span>{boundValueLabel(value)}</span>
                     </span>
                   ))}
+                  {breadcrumbBoundValues.length > 1 && ", etc."}
                   {breadcrumbHasSuccessor && !breadcrumbIsRole ? "’s" : ""}
                 </InputGroupButton>} /><TooltipContent positionerClassName="z-[150]">{`Navigate to ${crumb.uri}${breadcrumbClasses.length ? ` · Classes: ${breadcrumbClasses.join(", ")}` : ""} · Shift+click to toggle transported facet when this node precedes the focus`}</TooltipContent></Tooltip>
                 <BreadcrumbNodeMinus variant="input"

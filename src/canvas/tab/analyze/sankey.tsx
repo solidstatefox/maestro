@@ -64,7 +64,8 @@ export function AnalyzeSankey({workspace,renderer="recharts"}:{workspace:Workspa
     [axes,resources,projection,focusPath]);
   // Query-tree branches are followed FORWARD from the current focus. No
   // breadcrumb ancestry lookup is performed (unlike the rejected patch).
-  const projectionKey=JSON.stringify([fctPageKey,selectedPage,focusId,branches,
+  const {foregroundCoordinator,foregroundGeneration}=workspace;
+  const projectionKey=JSON.stringify([foregroundGeneration,fctPageKey,selectedPage,focusId,branches,
     base?.nodes.filter(node=>node.kind==="value" && node.term).map(node=>[node.axisKey,node.term])]);
   const [forward,setForward]=useState<{key:string;edges:SankeyTreeEdge[];truncated:boolean;error:string}|null>(null);
   useEffect(()=>{
@@ -75,7 +76,8 @@ export function AnalyzeSankey({workspace,renderer="recharts"}:{workspace:Workspa
     if(!initial.size){setForward({key:projectionKey,edges:[],truncated:false,error:""});return;}
     const controller=new AbortController();
     setForward(null);
-    void acquireSankeyDescendants(branches,initial,{
+    void foregroundCoordinator.execute({tab:"analyze",ribbon:workspace.selectedAnalysisUri}, async lease=>{
+    const result=await acquireSankeyDescendants(branches,initial,{
       termsPerBranch:SANKEY_MAX_TERMS_PER_BRANCH,maxRequests:SANKEY_MAX_DESCENDANT_REQUESTS,
       batchSize:LIST_VALUES_MAX_RESOURCES,columnBatchSize:24,
     },async(columns,batch,signal)=>{
@@ -91,13 +93,13 @@ export function AnalyzeSankey({workspace,renderer="recharts"}:{workspace:Workspa
       const xml=await response.text();
       if(!response.ok)throw new Error(`FCT descendant projection returned HTTP ${response.status}`);
       return parseListValuesXml(xml);
-    },controller.signal).then(result=>{
-      if(!controller.signal.aborted)setForward({key:projectionKey,...result});
-    }).catch(error=>{
-      if(!controller.signal.aborted)setForward({key:projectionKey,edges:[],truncated:false,error:error instanceof Error?error.message:"Could not load downstream relationships."});
+    },lease);
+    lease.throwIfAborted();setForward({key:projectionKey,...result});
+    },controller.signal,foregroundGeneration).catch(error=>{
+      if(!controller.signal.aborted && !(error instanceof DOMException && error.name==="AbortError"))setForward({key:projectionKey,edges:[],truncated:false,error:error instanceof Error?error.message:"Could not load downstream relationships."});
     });
     return ()=>controller.abort();
-  },[projectionKey]);
+  },[projectionKey,foregroundCoordinator,foregroundGeneration]);
   const currentForward=forward?.key===projectionKey?forward:null;
   const data=useMemo(()=>base && currentForward
     ? extendSankeyThroughQueryTree(base,branches,currentForward.edges):base,

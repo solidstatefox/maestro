@@ -47,30 +47,96 @@ export async function withDigestSessionLock<T>(signal:AbortSignal|undefined,task
 function sameIdentity(a:DigestSessionRecord,b:DigestSessionRecord):boolean {
   return a.ha1===b.ha1 && a.username===b.username && a.graphStore===b.graphStore && a.graphPrefix===b.graphPrefix;
 }
-function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve,reject) => {
-    if (typeof indexedDB === "undefined") { reject(new Error("IndexedDB unavailable.")); return; }
-    const req = indexedDB.open(DIGEST_SESSION_DB,1);
-    let done=false;
-    const timer=setTimeout(()=>{done=true;reject(new Error("IndexedDB unavailable."));},1500);
-    req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(DIGEST_SESSION_STORE)) req.result.createObjectStore(DIGEST_SESSION_STORE);};
-    req.onsuccess=()=>{clearTimeout(timer);if(done)req.result.close();else{done=true;resolve(req.result);}};
-    req.onerror=req.onblocked=()=>{clearTimeout(timer);if(!done){done=true;reject(new Error("IndexedDB unavailable."));}};
-  });
+// Connection ownership is per browser realm, not per credential or request.
+// Records are still read transactionally on every nonce reservation, including
+// across tabs. A shared handle must never become a cache of session records.
+let database: IDBDatabase | null = null;
+let opening: Promise<IDBDatabase> | null = null;
+const SESSION_DB_OPEN_TIMEOUT_MS = 15_000;
+function databaseFailure(operation: string, cause?: unknown): Error {
+  const detail = cause && typeof cause === "object" && "name" in cause && "message" in cause
+    ? `${String(cause.name)}: ${String(cause.message)}` : "";
+  return new Error(detail ? `${operation}: ${detail}` : operation, {cause});
 }
-async function readRecord(): Promise<SavedSession|null> {
-  const db=await openDb();
-  try {return await new Promise((resolve,reject)=>{
-    const tx=db.transaction(DIGEST_SESSION_STORE,"readonly");
+function transactionFailure(operation: string, tx: IDBTransaction, event?: Event): Error {
+  // Request errors bubble before the transaction has its terminal error.
+  // Reading a pending request's error can itself throw InvalidStateError.
+  let cause: unknown;
+  try { cause = tx.error; } catch {}
+  if (!cause) {
+    try { cause = (event?.target as IDBRequest | null | undefined)?.error; } catch {}
+  }
+  return databaseFailure(operation, cause);
+}
+function invalidateDatabase(db: IDBDatabase): void {
+  if (database === db) database = null;
+  db.close();
+}
+function openDb(): Promise<IDBDatabase> {
+  if (database) return Promise.resolve(database);
+  if (opening) return opening;
+  if (typeof indexedDB === "undefined") return Promise.reject(new Error("IndexedDB API is unavailable in this browser context."));
+  let req: IDBOpenDBRequest;
+  try { req = indexedDB.open(DIGEST_SESSION_DB, 1); }
+  catch (cause) { return Promise.reject(databaseFailure("IndexedDB session open failed", cause)); }
+  opening = new Promise((resolve, reject) => {
+    let settled = false;
+    const fail = (error: Error) => {
+      if (settled) return;
+      settled = true; clearTimeout(timer); reject(error);
+    };
+    const timer = setTimeout(() => fail(new Error(`IndexedDB session open timed out after ${SESSION_DB_OPEN_TIMEOUT_MS} ms.`)), SESSION_DB_OPEN_TIMEOUT_MS);
+    // IDB open requests cannot be cancelled. Keep the physical attempt single
+    // flight even after reporting blocked/timeout; do not pile up more opens.
+    req.onblocked = () => fail(new Error("IndexedDB session open blocked by another connection (database version change)."));
+    req.onupgradeneeded = () => {
+      if (settled) { req.transaction?.abort(); return; }
+      if (!req.result.objectStoreNames.contains(DIGEST_SESSION_STORE)) req.result.createObjectStore(DIGEST_SESSION_STORE);
+    };
+    req.onerror = () => { opening = null; fail(databaseFailure("IndexedDB session open failed", req.error)); };
+    req.onsuccess = () => {
+      opening = null; clearTimeout(timer);
+      const db = req.result;
+      if (settled) { db.close(); return; }
+      settled = true;
+      db.onversionchange = () => invalidateDatabase(db);
+      db.onclose = () => { if (database === db) database = null; };
+      database = db; resolve(db);
+    };
+  });
+  return opening;
+}
+async function sessionTransaction<T>(mode: IDBTransactionMode, signal: AbortSignal | undefined, work: (tx: IDBTransaction) => Promise<T>): Promise<T> {
+  signal?.throwIfAborted();
+  const db = await openDb();
+  signal?.throwIfAborted();
+  let tx: IDBTransaction;
+  try { tx = db.transaction(DIGEST_SESSION_STORE, mode); }
+  catch (cause) {
+    // Only retry a transaction that never started. Never replay a write or
+    // a nonce reservation after its outcome may have become ambiguous.
+    if (!(cause && typeof cause === "object" && "name" in cause && cause.name === "InvalidStateError"))
+      throw databaseFailure("IndexedDB session transaction could not start", cause);
+    invalidateDatabase(db);
+    const replacement = await openDb();
+    signal?.throwIfAborted();
+    try { tx = replacement.transaction(DIGEST_SESSION_STORE, mode); }
+    catch (retryCause) { throw databaseFailure("IndexedDB session transaction could not start after reopening", retryCause); }
+  }
+  // Queue requests synchronously in the transaction creation turn.
+  return work(tx);
+}
+async function readRecord(signal?: AbortSignal): Promise<SavedSession|null> {
+  return sessionTransaction("readonly",signal,tx=>new Promise<SavedSession|null>((resolve,reject)=>{
     const req=tx.objectStore(DIGEST_SESSION_STORE).get(DIGEST_SESSION_KEY);
     tx.oncomplete=()=>{const parsed=parseDigestSession(req.result);resolve(parsed?{...req.result,...parsed}:null);};
-    tx.onabort=tx.onerror=()=>reject(new Error("Session read failed."));
-  });}finally{db.close();}
+    tx.onabort=tx.onerror=event=>reject(transactionFailure("Session read failed",tx,event));
+  }));
 }
 /** URL load and Connect share this lookup. Missing, malformed or inaccessible records are anonymous. */
 export async function restoreDigestSession(signal:AbortSignal):Promise<PersonalAuthSession|null> {
   try {
-    const record=await readRecord();
+    const record=await readRecord(signal);
     if(signal.aborted || !record)return null;
     if(active && sameIdentity(record,active.record) && generationOf(record)===active.generation)return active.session;
     const session:PersonalAuthSession={authType:"sparql-auth",graphStore:record.graphStore,graphPrefix:record.graphPrefix,
@@ -78,13 +144,13 @@ export async function restoreDigestSession(signal:AbortSignal):Promise<PersonalA
     active?.abort.abort();
     active={record,generation:generationOf(record),session,abort:new AbortController()};
     return session;
-  }catch{return null;}
+  }catch(error){if(!signal.aborted)console.warn("Personal session restoration failed:",error instanceof Error?error.message:"IndexedDB session lookup failed.");return null;}
 }
 /** Connect only. Never replace an existing valid record or reset its nonce count. */
 export async function ensureDigestSession(input:{username:string;graphStore:string;graphPrefix:string;password:string},signal:AbortSignal,onHttpStatus:((status:number)=>void)|undefined, seedQuery:string,onChallengeSent?:()=>void):Promise<PersonalRows|undefined>{
   return withDigestSessionLock(signal,async()=>{
   signal.throwIfAborted();
-  const existing=await readRecord();
+  const existing=await readRecord(signal);
   signal.throwIfAborted();
   if(existing)return;
   if(typeof location==="undefined" || (location.protocol!=="https:" && !["localhost","127.0.0.1","[::1]"].includes(location.hostname)))
@@ -125,18 +191,15 @@ export async function ensureDigestSession(input:{username:string;graphStore:stri
   const bindings=parsed.results.bindings;
   signal.throwIfAborted();
   let savedIdentity=false;
-  const db=await openDb();
-  try{await new Promise<void>((resolve,reject)=>{
-    signal.throwIfAborted();
-    const tx=db.transaction(DIGEST_SESSION_STORE,"readwrite");
+  await sessionTransaction("readwrite",signal,tx=>new Promise<void>((resolve,reject)=>{
     const store=tx.objectStore(DIGEST_SESSION_STORE);
     const req=store.get(DIGEST_SESSION_KEY);
     const abort=()=>{try{tx.abort();}catch{}};
     signal.addEventListener("abort",abort,{once:true});
     req.onsuccess=()=>{if(signal.aborted){abort();return;}if(!parseDigestSession(req.result)){store.put({...(refreshedDigestRecord(record,response)??record),generation:record.cnonce,httpOutcome:{status:response.status,at:Date.now()}},DIGEST_SESSION_KEY);savedIdentity=true;}};
     tx.oncomplete=()=>{signal.removeEventListener("abort",abort);resolve();};
-    tx.onabort=tx.onerror=()=>{signal.removeEventListener("abort",abort);reject(new Error("Could not save personal user session."));};
-  });}finally{db.close();}
+    tx.onabort=tx.onerror=event=>{signal.removeEventListener("abort",abort);reject(transactionFailure("Could not save personal user session.",tx,event));};
+  }));
   if(savedIdentity)notifySessionChanged();
   return savedIdentity?bindings:undefined;
   });
@@ -148,25 +211,23 @@ export function digestSessionSignal(session:PersonalAuthSession,signal?:AbortSig
   return signal?AbortSignal.any([signal,active.abort.signal]):active.abort.signal;
 }
 /** One readwrite transaction reserves a unique count across tabs, before network dispatch. */
-export async function reserveDigestRequest(session:PersonalAuthSession):Promise<DigestSessionRecord>{
+export async function reserveDigestRequest(session:PersonalAuthSession,signal?:AbortSignal):Promise<DigestSessionRecord>{
   const current=active;
   if(!current || current.session!==session)throw new Error("No restored personal user session.");
-  const db=await openDb();
-  try{return await new Promise((resolve,reject)=>{
-    const tx=db.transaction(DIGEST_SESSION_STORE,"readwrite");
+  return sessionTransaction("readwrite",signal,tx=>new Promise<DigestSessionRecord>((resolve,reject)=>{
     const store=tx.objectStore(DIGEST_SESSION_STORE);
     const req=store.get(DIGEST_SESSION_KEY);
     let reserved:DigestSessionRecord|null=null;
     req.onsuccess=()=>{
       const record=parseDigestSession(req.result);
-      if(active!==current || !record || !sameIdentity(record,current.record) || generationOf(req.result)!==current.generation){tx.abort();return;}
+      if(signal?.aborted || active!==current || !record || !sameIdentity(record,current.record) || generationOf(req.result)!==current.generation){tx.abort();return;}
       if(record.nc>=0xfffffffe){tx.abort();return;}
       reserved={...record,nc:record.nc+1};
       store.put({...req.result,...reserved,generation:current.generation},DIGEST_SESSION_KEY);
     };
-    tx.oncomplete=()=>{if(reserved && active===current)resolve(reserved);else reject(new Error("Personal user session changed."));};
-    tx.onabort=tx.onerror=()=>reject(new Error("Cannot reserve the saved Digest nonce count."));
-  });}finally{db.close();}
+    tx.oncomplete=()=>{if(signal?.aborted)reject(signal.reason);else if(reserved && active===current)resolve(reserved);else reject(new Error("Personal user session changed."));};
+    tx.onabort=tx.onerror=event=>reject(signal?.aborted?signal.reason:transactionFailure("Cannot reserve the saved Digest nonce count.",tx,event));
+  }));
 }
 
 /** Metadata from one successful stale-nonce retry, while the same Web Lock is held. */
@@ -184,28 +245,25 @@ export async function commitRefreshedDigest(session:PersonalAuthSession,previous
   if(!next)return;
   const current=active;
   if(!current || current.session!==session)throw new Error("Personal user session changed.");
-  const db=await openDb();
-  try{await new Promise<void>((resolve,reject)=>{
-    const tx=db.transaction(DIGEST_SESSION_STORE,"readwrite"),store=tx.objectStore(DIGEST_SESSION_STORE);
+  await sessionTransaction("readwrite",undefined,tx=>new Promise<void>((resolve,reject)=>{
+    const store=tx.objectStore(DIGEST_SESSION_STORE);
     const req=store.get(DIGEST_SESSION_KEY);
     req.onsuccess=()=>{
       const saved=parseDigestSession(req.result);
       if(active!==current || !saved || !sameIdentity(saved,previous) || generationOf(req.result)!==current.generation || saved.nonce!==previous.nonce || saved.cnonce!==previous.cnonce || saved.nc!==previous.nc){tx.abort();return;}
       store.put({...req.result,...next,generation:current.generation},DIGEST_SESSION_KEY);
     };
-    tx.oncomplete=()=>resolve();tx.onabort=tx.onerror=()=>reject(new Error("Personal Digest nonce changed."));
-  });}finally{db.close();}
+    tx.oncomplete=()=>resolve();tx.onabort=tx.onerror=event=>reject(transactionFailure("Personal Digest nonce changed.",tx,event));
+  }));
 }
 export async function forgetDigestSession():Promise<void>{
   disconnectDigestSession();
   await withDigestSessionLock(undefined,async()=>{
-  const db=await openDb();
-  try{await new Promise<void>((resolve,reject)=>{
-    const tx=db.transaction(DIGEST_SESSION_STORE,"readwrite");
+  await sessionTransaction("readwrite",undefined,tx=>new Promise<void>((resolve,reject)=>{
     tx.objectStore(DIGEST_SESSION_STORE).delete(DIGEST_SESSION_KEY);
     tx.oncomplete=()=>resolve();
-    tx.onabort=tx.onerror=()=>reject(new Error("Could not forget personal user session."));
-  });}finally{db.close();}
+    tx.onabort=tx.onerror=event=>reject(transactionFailure("Could not forget personal user session.",tx,event));
+  }));
   notifySessionChanged();
   });
 }
@@ -229,9 +287,8 @@ async function changeSavedSession(session:PersonalAuthSession,change:(record:Sav
   const current=active;
   if(!current || current.session!==session)throw new Error("Personal user session changed.");
   signal?.throwIfAborted();
-  const db=await openDb();
-  try{await new Promise<void>((resolve,reject)=>{
-    const tx=db.transaction(DIGEST_SESSION_STORE,"readwrite"),store=tx.objectStore(DIGEST_SESSION_STORE);
+  await sessionTransaction("readwrite",signal,tx=>new Promise<void>((resolve,reject)=>{
+    const store=tx.objectStore(DIGEST_SESSION_STORE);
     const req=store.get(DIGEST_SESSION_KEY);
     const abort=()=>{try{tx.abort();}catch{}};
     signal?.addEventListener("abort",abort,{once:true});
@@ -241,8 +298,8 @@ async function changeSavedSession(session:PersonalAuthSession,change:(record:Sav
       try{store.put(change({...req.result,...saved,generation:current.generation}),DIGEST_SESSION_KEY);}catch{abort();}
     };
     tx.oncomplete=()=>{signal?.removeEventListener("abort",abort);resolve();};
-    tx.onabort=tx.onerror=()=>{signal?.removeEventListener("abort",abort);reject(new Error("Could not persist personal user session."));};
-  });}finally{db.close();}
+    tx.onabort=tx.onerror=event=>{signal?.removeEventListener("abort",abort);reject(transactionFailure("Could not persist personal user session.",tx,event));};
+  }));
 }
 export async function commitSessionSnapshot(session:PersonalAuthSession,snapshot:SessionSnapshot,signal:AbortSignal):Promise<void>{
   await changeSavedSession(session,record=>({...record,snapshot}),signal);

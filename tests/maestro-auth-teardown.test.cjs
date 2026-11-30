@@ -46,7 +46,8 @@ test('startup and Connect use one IndexedDB user-session restoration path; dialo
 });
 test('nonce count reservation is atomic; only Connect creates credentials and public requests remain anonymous',()=>{
   const store=source('src/lib/client-digest-session.ts');
-  assert.match(store,/transaction\(DIGEST_SESSION_STORE,"readwrite"\)/);
+  assert.match(store,/sessionTransaction\("readwrite",signal,tx=>new Promise<DigestSessionRecord>/);
+  assert.match(store,/tx = db.transaction\(DIGEST_SESSION_STORE, mode\)/);
   assert.match(store,/reserved=\{\.\.\.record,nc:record.nc\+1\}/);
   assert.match(store,/store.put\(\{\.\.\.req.result,\.\.\.reserved,generation:current.generation\},DIGEST_SESSION_KEY\)/);
   assert.match(store,/if\(existing\)return;/);

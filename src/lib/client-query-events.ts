@@ -9,6 +9,7 @@ type Subscriber = {
   scope: MaestroQueryClockScope | null;
   componentScope: MaestroQueryClockScope | null;
   onQueuePosition?: QueuePositionListener;
+  onDispatch?: () => void;
   running: Map<number, Array<(elapsedMs?: number) => void>>;
   completedBeforeDispatch: Set<number>;
   signal?: AbortSignal | null;
@@ -77,6 +78,7 @@ function dispatchTelemetry(stream: SharedStream, event: string, data: TelemetryE
       Number.isInteger(data.lanePosition) && (data.lanePosition ?? 0) > 0 ? data.lanePosition : undefined);
   } else if (event === "dispatched" && Number.isInteger(data.queryId)) {
     if (!listener.completedBeforeDispatch.delete(data.queryId!)) {
+      try { listener.onDispatch?.(); } catch { /* observation is passive */ }
       const { scope, componentScope } = listener;
       const clocks: Array<(elapsedMs?: number) => void> = [];
       if (scope) clocks.push(beginMaestroQueryExecution(scope));
@@ -174,11 +176,12 @@ export function subscribeMaestroQueryEvents(
   signal?: AbortSignal | null,
   onQueuePosition?: QueuePositionListener,
   componentScope?: MaestroQueryClockScope | null,
+  onDispatch?: () => void,
 ): Promise<MaestroQueryEventsSubscription & { streamId: string }> {
   if (signal?.aborted) return Promise.reject(new DOMException("Query canceled", "AbortError"));
   const stream = sharedStream && !sharedStream.controller.signal.aborted ? sharedStream : openSharedStream(id);
   clearTimeout(stream.idleTimer);
-  const listener: Subscriber = { scope, componentScope: componentScope ?? null, onQueuePosition,
+  const listener: Subscriber = { scope, componentScope: componentScope ?? null, onQueuePosition, onDispatch,
     running: new Map(), completedBeforeDispatch: new Set(), signal, closed: false, finished: false };
   stream.listeners.set(id, listener);
   return new Promise((resolve, reject) => {

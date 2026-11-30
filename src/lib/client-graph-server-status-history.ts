@@ -105,7 +105,7 @@ export function graphStatusRangeFromFct(queryXml: string): GraphServerStatusRang
   return range;
 }
 
-export async function readGraphServerStatusHistories(range: GraphServerStatusRange = {}, signal?: AbortSignal): Promise<GraphServerStatusObservation[]> {
+export async function readGraphServerStatusHistories(range: GraphServerStatusRange = {}, signal?: AbortSignal, scope?:import("./app-lifecycle/query-view-ownership").MaestroQueryScope): Promise<GraphServerStatusObservation[]> {
   const ctx = await personalContext();
   const graph = graphServerStatusGraph(ctx.base);
   const valid = (value?: string) => value && /^\d{4}-\d\d-\d\d$/.test(value) ? value : "";
@@ -127,7 +127,8 @@ export async function readGraphServerStatusHistories(range: GraphServerStatusRan
       OPTIONAL { ?observation ${iri(GRAPH_SERVER_STATUS_CODE)} ?code }
       ${dateFilter ? `FILTER(${dateFilter})` : ""}
     } } ORDER BY ?at ?observation LIMIT ${pageSize} OFFSET ${offset}`, ctx, signal,
-    "urn:maestro:component:graph-server-status-history");
+    "urn:maestro:component:graph-server-status-history","view",scope);
+    signal?.throwIfAborted();
     for (const row of batch) {
       const url = validGraphServerUrl(row.endpoint?.value ?? "");
       if (!url) continue;

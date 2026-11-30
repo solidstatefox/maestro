@@ -80,10 +80,11 @@ function requireMountScope(signal?: AbortSignal): MaestroQueryScope {
   return scope;
 }
 export function unregisterMaestroProviderMount(urn: string, signal: AbortSignal): void {
-  if (mountedSignals.get(urn) === signal) mountedSignals.delete(urn);
+  const current = mountedSignals.get(urn) === signal;
+  if (current) mountedSignals.delete(urn);
   mountScopes.delete(signal);
   const furniture=furnitureMounts.get(signal);
-  furniture?.highlightNode?.("");
+  if (current) furniture?.highlightNode?.("");
   furniture?.channel.detach(signal);
   furnitureMounts.delete(signal);
 }
@@ -101,7 +102,9 @@ export type MaestroProviderBrowserApi = {
   decorateFacets: (providerUri: string, stylesheet: string, facets: DecorationFacet[], selected: string, action: (name: string, facetKey: string) => void) => Promise<void>;
   clearFacetDecorations: (providerUri: string) => void;
   loadLibrary: typeof loadMaestroUiLibrary;
+  publishPopulationQuery: (query:import("./provider-workspace-furniture").ProviderPopulationQuery,signal:AbortSignal)=>void;
   publishResults: (results: ProviderResults, signal: AbortSignal) => void;
+  publishPageResults: (results: ProviderResults, signal: AbortSignal) => void;
   publishResultsError: (message: string, signal: AbortSignal) => void;
   getResultsPage: (signal: AbortSignal) => ProviderResultsPage;
   subscribeResultsPage: (listener: (page: ProviderResultsPage) => void, signal: AbortSignal) => () => void;
@@ -143,7 +146,9 @@ export function installMaestroProviderBridge(): MaestroProviderBrowserApi {
     decorateFacets: (source, stylesheet, facets, selected, onAction) => publishXsltFacetDecorations(source, stylesheet, facets, selected, onAction),
     clearFacetDecorations: resetFacetDecorations,
     loadLibrary: loadMaestroUiLibrary,
+    publishPopulationQuery:(query,signal)=>requireFurniture(signal).channel.publishPopulationQuery(signal,query),
     publishResults: (results, signal) => requireFurniture(signal).channel.publish(signal, results),
+    publishPageResults: (results,signal) => requireFurniture(signal).channel.enrichPage(signal,results),
     publishResultsError: (message, signal) => requireFurniture(signal).channel.fail(signal, message),
     getResultsPage: signal => requireFurniture(signal).channel.read(signal),
     subscribeResultsPage: (listener, signal) => requireFurniture(signal).channel.watch(signal, listener),

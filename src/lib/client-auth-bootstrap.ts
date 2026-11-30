@@ -29,9 +29,11 @@ export function subscribeBootstrapButtons(listener:()=>void):()=>void {
   window.addEventListener("maestro:auth-bootstrap-updated",listener);
   return ()=>window.removeEventListener("maestro:auth-bootstrap-updated",listener);
 }
-export async function replaceBootstrapButtons(session:PersonalAuthSession,buttons:BootstrapButton[]):Promise<void> {
+export async function replaceBootstrapButtons(session:PersonalAuthSession,buttons:BootstrapButton[],signal?:AbortSignal):Promise<void> {
+  signal?.throwIfAborted();
   if(!latest || latest.identity!==identityOf(session))return;
   await updateSessionSnapshot(session,{buttons});
+  signal?.throwIfAborted();
   if(!latest || latest.identity!==identityOf(session))return;
   latest={...latest,buttons};
   window.dispatchEvent(new Event("maestro:auth-bootstrap-updated"));

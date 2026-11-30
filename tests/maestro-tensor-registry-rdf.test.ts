@@ -10,3 +10,14 @@ function read(file:string):SeedTriple[]{const quads=new Parser({format:'Turtle'}
 const builtin=Object.entries(manifest).filter(([,v])=>v==='tensor').flatMap(([f])=>read('graph/'+f));
 test('real seed catalog conforms to SHACL Core; local discovery and RDF-only extension',async()=>{await validateTensorRegistryRdf(builtin,[]);const r=new TensorRegistry(builtin);assert.equal(r.definitions.length,54);assert.equal(r.missing.length,4);assert.equal(r.definitions.filter(d=>r.isEligible(d)).length,43);assert.equal(await r.resolve(MUI+'LevenshteinDistance').compare('kitten','sitting'),3);assert.throws(()=>r.resolve(MUI+'SemanticTextDistance'),/unavailable/);const extension=read('graph/tensor/examples/enrollment-profile.ttl');await validateTensorRegistryRdf(builtin,extension);const e=new TensorRegistry(builtin,extension);assert.equal(e.definitions.length,56);assert.equal(e.normalize('urn:maestro:tensor:example:EnrollmentNormalization',10000,MUI+'TensorNonNegativeDistance'),.5);assert.throws(()=>new TensorRegistry(builtin,[builtin[0]]),/override/);});
 test('composite batch deduplicates text and reuses registered vector metric',async()=>{let requests=0;const r=new TensorRegistry(builtin,[],{embedding:{models:new Map([['m',{revision:'1',dimensions:2}]]),embed:async texts=>{requests++;assert.deepEqual(texts,['x','y']);return [[1,0],[0,1]];}}});assert.deepEqual(await r.resolve(MUI+'SemanticTextDistance').compareBatch([['x','y'],['x','x']],{model:'m',vectorMetric:MUI+'ManhattanDistance'}),[2,0]);assert.equal(requests,1);});
+
+import {TensorCatalog} from '../src/lib/tensor/catalog';
+import {LOCAL_KERNEL_ENTRY_POINTS} from '../src/lib/tensor/kernel-entry-points';
+import {kernels} from '../src/lib/tensor/kernels';
+test('metadata-only catalog and executable registry have identical trusted local capabilities',()=>{
+  assert.deepEqual([...LOCAL_KERNEL_ENTRY_POINTS].sort(),Object.keys(kernels).sort());
+  const catalog=new TensorCatalog(builtin), registry=new TensorRegistry(builtin);
+  assert.deepEqual(catalog.definitions,registry.definitions);
+  assert.deepEqual(catalog.definitions.map(d=>catalog.isEligible(d)),registry.definitions.map(d=>registry.isEligible(d)));
+  assert.equal('resolve' in catalog,false);
+});

@@ -13,8 +13,8 @@ const stylesheet = read('src/app/globals.css');
 const select = read('src/components/ui/maestro-select.tsx');
 
 test('Category sunburst sees the direct disjoint union of Selected and available items', () => {
-  assert.match(controller, /const unselectedClassDisplayFacets = classDisplayFacets\.filter\(\(item\) => !selectedClasses\.has\(item\.uri\)\)/);
-  assert.match(controller, /const categoryTreeItems = \[\.\.\.selectedClassDisplayFacets, \.\.\.unselectedClassDisplayFacets\];/);
+  assert.match(controller, /const unselectedClassDisplayFacets = useMemo\(\(\) => classDisplayFacets\.filter\(\(item\) => !selectedClasses\.has\(item\.uri\)\)/);
+  assert.match(controller, /const categoryTreeItems = useMemo\(\(\) => \[\.\.\.selectedClassDisplayFacets, \.\.\.unselectedClassDisplayFacets\]/);
   const start = filters.indexOf('<FacetPresentationSurface presentation={classPresentation}');
   assert.ok(start > 0);
   const exposed = filters.slice(start, start + 530);

@@ -1,13 +1,13 @@
+import { BoundedValueCache } from "./bounded-value-cache";
 import { observeProxyFetch } from "./proxy-transport-observation";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
 
-const uriToShortform = new Map<string, string>();
-const uriToLabel = new Map<string, string>();
-const namespaceToPrefix = new Map<string, string>();
-const namespaceToLabel = new Map<string, string>();
+const uriToShortform = new BoundedValueCache<string>(10000,2*1024*1024);
+const uriToLabel = new BoundedValueCache<string>(10000,2*1024*1024);
+const namespaceToPrefix = new BoundedValueCache<string>(10000,2*1024*1024);
+const namespaceToLabel = new BoundedValueCache<string>(10000,2*1024*1024);
 let nextNamespaceNumber = 1;
 let hydrated = false;
-const MAX_URI_CACHE_ENTRIES = 10_000;
 
 /** Namespace prefixes and labels taken from the public vocabularies' RDF/ RDFS descriptions. */
 const KNOWN_NAMESPACE_METADATA = [
@@ -33,63 +33,90 @@ for (const item of KNOWN_NAMESPACE_METADATA) {
   namespaceToLabel.set(item.namespace, item.label);
 }
 
-/** Keep URI caches bounded so exploring a large RDF store cannot retain every URI forever. */
-function trimCache<T>(cache: Map<string, T>) {
-  while (cache.size > MAX_URI_CACHE_ENTRIES) {
-    const oldest = cache.keys().next().value;
-    if (oldest === undefined) break;
-    cache.delete(oldest);
-  }
-}
-
 const observationQueue = new Map<string, { uri: string; isNamedGraph: boolean; addr: string }>();
 let observationQueryAddr = "";
 /** Keep observations bound to the query that supplied the URI, not mutable cookies. */
 export function setObservationQueryAddr(addr: string) { observationQueryAddr = addr; }
 let observationLifecycleListenersRegistered = false;
 let observationFlushInFlight = false;
+let observationTimer: ReturnType<typeof setTimeout> | undefined;
+let observationFailures = 0;
+let observationBytes = 0;
 const OBSERVATION_BATCH_SIZE = 500;
-
+const MAX_OBSERVATIONS = 5000;
+const MAX_OBSERVATION_BYTES = 2 * 1024 * 1024;
+type Observation = { uri: string; isNamedGraph: boolean; addr: string };
+const observationKey = (item: Observation) => JSON.stringify([item.addr,item.uri]);
+const observationSize = (item: Observation) => 128 + 4 * (item.addr.length + item.uri.length);
+function removeObservation(key: string) {
+  const old = observationQueue.get(key);
+  if (old) { observationBytes -= observationSize(old); observationQueue.delete(key); }
+}
+function enqueueObservation(item: Observation) {
+  if (!item.addr || observationSize(item) > MAX_OBSERVATION_BYTES) return;
+  const key = observationKey(item), prior = observationQueue.get(key);
+  removeObservation(key);
+  item = {...item,isNamedGraph:item.isNamedGraph || !!prior?.isNamedGraph};
+  observationQueue.set(key,item); observationBytes += observationSize(item);
+  while (observationQueue.size > MAX_OBSERVATIONS || observationBytes > MAX_OBSERVATION_BYTES) {
+    const oldest = observationQueue.keys().next().value;
+    if (oldest === undefined) break;
+    removeObservation(oldest);
+  }
+}
+function scheduleObservationFlush(delay = 1000) {
+  if (typeof window === "undefined" || observationTimer !== undefined || observationFlushInFlight || !observationQueue.size) return;
+  observationTimer = setTimeout(() => { observationTimer=undefined; void flushUriObservations(); },delay);
+}
 function registerObservationFlushOnPageExit() {
   if (typeof window === "undefined" || observationLifecycleListenersRegistered) return;
   observationLifecycleListenersRegistered = true;
-  window.addEventListener("pagehide", () => { void flushUriObservations(true); });
+  window.addEventListener("pagehide", () => {
+    if(observationTimer!==undefined)clearTimeout(observationTimer);
+    observationTimer=undefined; void flushUriObservations(true);
+  });
+  window.addEventListener("pageshow", () => scheduleObservationFlush());
 }
-
 async function flushUriObservations(useBeacon = false) {
   if (typeof window === "undefined" || observationFlushInFlight || observationQueue.size === 0) return;
   const firstAddr = observationQueue.values().next().value?.addr ?? "";
   if (!firstAddr) return;
-  const batch = Array.from(observationQueue.values()).filter(item => item.addr === firstAddr).slice(0, OBSERVATION_BATCH_SIZE);
-  for (const item of batch) observationQueue.delete(item.uri);
+  const batch: Observation[] = [];
+  for (const [key,item] of observationQueue) {
+    if(item.addr!==firstAddr)continue;
+    batch.push(item);removeObservation(key);
+    if(batch.length>=OBSERVATION_BATCH_SIZE)break;
+  }
   observationFlushInFlight = true;
   const debug = proxyDebugHeaders("uri-observations", "UriLabelObservationBatch");
   const payload = JSON.stringify({ service: "maestroTransport", operationId: "recordUriObservations", payload: {
-    observations: batch,
-    addr: firstAddr,
-    _debug: {
-      source: debug["X-Maestro-Debug-Source"],
-      component: debug["X-Maestro-Debug-Component"],
-      requestId: debug["X-Maestro-Debug-Request"],
+    observations: batch, addr: firstAddr, _debug: {
+      source: debug["X-Maestro-Debug-Source"], component: debug["X-Maestro-Debug-Component"], requestId: debug["X-Maestro-Debug-Request"],
     },
   } });
+  let ok = false;
   try {
     if (useBeacon && typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
-      const sent = navigator.sendBeacon("/proxy/api/service", new Blob([payload], { type: "application/json" }));
-      if (!sent) for (const item of batch) observationQueue.set(item.uri, item);
+      ok = navigator.sendBeacon("/proxy/api/service", new Blob([payload], { type: "application/json" }));
     } else {
+      // Telemetry is best-effort, not a population query. Bound its own stalled transport.
       const response = await observeProxyFetch("/proxy/api/service", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...debug },
-        body: payload,
-        keepalive: useBeacon,
+        method: "POST", headers: { "Content-Type": "application/json", ...debug },
+        body: payload, signal: AbortSignal.timeout(15000), keepalive: useBeacon,
       });
-      if (!response.ok) for (const item of batch) observationQueue.set(item.uri, item);
+      ok=response.ok;
+      await response.body?.cancel();
     }
-  } catch {
-    for (const item of batch) observationQueue.set(item.uri, item);
-  } finally {
+  } catch { /* bounded retry below */ }
+  finally {
     observationFlushInFlight = false;
+    observationFailures = ok ? 0 : Math.min(8,observationFailures+1);
+    // Do not overwrite newly observed evidence with failed old batches. After
+    // repeated failures drop best-effort telemetry, never live RDF results.
+    if(!ok && observationFailures<5) for(const item of batch) {
+      if(!observationQueue.has(observationKey(item)))enqueueObservation(item);
+    }
+    if(!useBeacon)scheduleObservationFlush(ok ? 100 : Math.min(60000,1000*2**observationFailures));
   }
 }
 
@@ -98,13 +125,6 @@ function hydrate() {
   // not restore a monolithic persisted map; large stores can exhaust browser memory.
   if (hydrated || typeof window === "undefined") return;
   hydrated = true;
-}
-
-function persist() {
-  trimCache(uriToShortform);
-  trimCache(uriToLabel);
-  trimCache(namespaceToPrefix);
-  trimCache(namespaceToLabel);
 }
 
 /** Merge namespace prefix/label metadata discovered from public LOD ontology documents. */
@@ -120,7 +140,6 @@ export function rememberNamespaceMetadata(input: unknown) {
     if (prefix) namespaceToPrefix.set(namespace, prefix);
     if (label) namespaceToLabel.set(namespace, label);
   }
-  persist();
 }
 
 /** Replace the active community prefix map; never overwrite actual RDF labels. */
@@ -134,7 +153,6 @@ export function setNamespacePrefixSource(prefixes: Record<string, string>) {
   // The older labels were computed with a different prefix source.
   uriToShortform.clear();
   nextNamespaceNumber = 1;
-  persist();
 }
 
 /** Return the known human-readable title of a namespace, when available. */
@@ -145,7 +163,6 @@ export function toNamespaceLabel(namespace: string): string | undefined {
 export function rememberShortforms(input: unknown) {
   hydrate();
   if (!Array.isArray(input)) return;
-  let changed = false;
   for (const entry of input) {
     if (!entry || typeof entry !== "object") continue;
     const record = entry as Record<string, unknown>;
@@ -154,20 +171,16 @@ export function rememberShortforms(input: unknown) {
     const label = typeof record.label === "string" ? record.label.trim() : "";
     if (!uri) continue;
     const isNamedGraph = record.isNamedGraph === true || /^(graph|ggg):\/\//i.test(uri);
-    const priorObservation = observationQueue.get(uri);
-    observationQueue.set(uri, { uri, isNamedGraph: isNamedGraph || priorObservation?.isNamedGraph === true, addr: observationQueryAddr });
+    enqueueObservation({uri,isNamedGraph,addr:observationQueryAddr});
     registerObservationFlushOnPageExit();
     if (label && label !== uri && uriToLabel.get(uri) !== label) {
       uriToLabel.set(uri, label);
-      changed = true;
     }
     if (shortform && shortform !== uri && uriToShortform.get(uri) !== shortform) {
       uriToShortform.set(uri, shortform);
-      changed = true;
     }
   }
-  if (changed) persist();
-  if (observationQueue.size >= OBSERVATION_BATCH_SIZE) void flushUriObservations();
+  scheduleObservationFlush(observationQueue.size >= OBSERVATION_BATCH_SIZE && !observationFailures ? 0 : Math.min(60000,1000*2**observationFailures));
 }
 
 function splitNamespace(uri: string): { namespace: string; local: string } {
@@ -227,14 +240,17 @@ export function toLabel(value: string, entityType?: EntityType): string {
   if (!prefix) {
     prefix = `ns${nextNamespaceNumber++}`;
     namespaceToPrefix.set(namespace, prefix);
-    persist();
-  }
+    }
   let decodedLocal: string;
   try { decodedLocal = decodeURIComponent(local); }
   catch { decodedLocal = local; }
   const generatedLabel = `${prefix}:${decodedLocal}`;
   uriToShortform.set(uri, generatedLabel);
-  persist();
   return formatEntityLabel(classLocalLabel(generatedLabel, entityType), entityType);
 }
 
+
+/** Presentation-only snapshot: the worker never reads browser storage or requests labels. */
+export function snapshotTensorLabels() {
+  return {labels:[...uriToLabel],shortforms:[...uriToShortform],prefixes:[...namespaceToPrefix],nextNamespaceNumber};
+}

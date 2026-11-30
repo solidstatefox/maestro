@@ -6,88 +6,46 @@ import type { EndpointStatus } from "@/canvas/top/appbar";
 /** One XState-owned health ledger for all configured endpoints. This actor is
  * observational: it never sends queries, changes query identity or cancels
  * work. The proxy scheduler and the existing health probe retain those jobs. */
-type QueryEvidence = { sequence:number; scope:number; failure?:EndpointStatus };
-type Ledger = { statuses: Record<string, EndpointStatus>; lastTransportFailure: Record<string, number>; queryEvidence: Record<string, Record<string, QueryEvidence>> };
-function unresolved(evidence: Ledger["queryEvidence"], id:string):EndpointStatus|undefined {
-  return Object.values(evidence[id]??{}).filter(item=>item.failure).sort((a,b)=>Number(b.failure?.state === "server-error")-Number(a.failure?.state === "server-error") || b.sequence-a.sequence)[0]?.failure;
-}
+type Ledger = { statuses: Record<string, EndpointStatus>; lastTransportFailure: Record<string, number>; lastHttpAt: Record<string, number>; checking: boolean; checkingIds: Record<string,boolean> };
+const statusFor=(id:string,endpointUrl:string,status:number|null,diagnostic?:string):EndpointStatus=>({id,testedUrl:endpointUrl,status,state:status===null?"degraded":status>=500?"server-error":status>=400?"degraded":status>=200&&status<300?"ok":"http-error",diagnostic});
+const sameOutcome=(a:EndpointStatus|undefined,b:EndpointStatus)=>a!==undefined&&a.status===b.status&&a.state===b.state&&a.testedUrl===b.testedUrl;
 type HealthEvent =
-  | { type: "RESTORE"; statuses: Record<string, EndpointStatus>; lastTransportFailure: Record<string, number>; queryEvidence: Ledger["queryEvidence"] }
-  | { type: "QUERY_REPORTED"; id:string; endpointUrl:string; operation:string; sequence:number; scope:number; status:number|null; timeout?:boolean; diagnostic?:string }
+  | { type: "RESTORE"; statuses: Record<string, EndpointStatus>; lastTransportFailure: Record<string, number>; lastHttpAt: Record<string,number> }
+  | { type: "QUERY_REPORTED"; id:string; endpointUrl:string; operation:string; sequence:number; scope:number; status:number|null; timeout?:boolean; diagnostic?:string; at?:number }
+  | { type:"CHECKING"; value:boolean }
+  | { type:"CHECKING_IDS"; value:Record<string,boolean> }
   | { type: "STATUS_REPLACED"; statuses: Record<string, EndpointStatus> }
   | { type: "TRANSPORT_FAILED"; id: string; endpointUrl: string; diagnostic: string; at: number }
   | { type: "PROBE_REPORTED"; status: EndpointStatus; startedAt: number };
 
-const empty: Ledger = { statuses: {}, lastTransportFailure: {}, queryEvidence:{} };
+const empty: Ledger = { statuses: {}, lastTransportFailure: {}, lastHttpAt:{}, checking:false, checkingIds:{} };
 const machine = setup({ types: { context: {} as Ledger, events: {} as HealthEvent } }).createMachine({
   id: "maestro-graph-server-health", initial: "observing", context: empty,
   states: { observing: {} },
   on: {
-    RESTORE: { actions: assign(({ event }) => ({
-      statuses: event.statuses, lastTransportFailure: event.lastTransportFailure, queryEvidence:event.queryEvidence,
-    })) },
-    STATUS_REPLACED: {
-      actions: assign(({ context, event }) => {
-        // A separately launched, older probe must not turn a newly degraded
-        // endpoint green. PROBE_REPORTED is the only path for probe results.
-        if (context.statuses === event.statuses) return {};
-        const statuses={...event.statuses};
-        for(const id of Object.keys(statuses)) {
-          const failure=unresolved(context.queryEvidence,id);
-          if(failure && statuses[id].state==="ok") statuses[id]=failure;
-        }
-        return { statuses };
-      }),
-    },
+    RESTORE: { actions: assign(({ event }) => ({ statuses:event.statuses,lastTransportFailure:event.lastTransportFailure,lastHttpAt:event.lastHttpAt,checking:false,checkingIds:{} })) },
+    CHECKING:{actions:assign(({event})=>({checking:event.value}))},
+    CHECKING_IDS:{actions:assign(({event})=>({checkingIds:event.value}))},
+    STATUS_REPLACED:{actions:assign(({context,event})=>context.statuses===event.statuses?{}:{statuses:event.statuses})},
     QUERY_REPORTED: { actions: assign(({context,event})=>{
-      // This event represents anonymous query traffic; authenticated final outcomes use STATUS_REPLACED.
-      if(event.status===401)return {};
-      const prior=context.queryEvidence[event.id]??{};
-      const priorScope=Math.max(-1,...Object.values(prior).map(item=>item.scope));
-      if(event.scope<priorScope)return {};
-      const entries=event.scope>priorScope?{}:prior;
-      if((entries[event.operation]?.sequence??0)>event.sequence)return {};
-      const failure:EndpointStatus|undefined=event.status===200 && !event.timeout ? undefined : {
-        id:event.id,testedUrl:event.endpointUrl,status:event.status,state:event.status!==null && event.status>=500 && !event.timeout ? "server-error" : "degraded",diagnostic:event.diagnostic,
-      };
-      const queryEvidence={...context.queryEvidence,[event.id]:{...entries,[event.operation]:{sequence:event.sequence,scope:event.scope,failure}}};
-      const status=unresolved(queryEvidence,event.id)??{id:event.id,testedUrl:event.endpointUrl,status:200,state:"ok" as const};
-      return {queryEvidence,statuses:JSON.stringify(context.statuses[event.id])===JSON.stringify(status)?context.statuses:{...context.statuses,[event.id]:status}};
+      // Completion order, not the query's dispatch order or foreground scope,
+      // determines server health. Every real upstream HTTP code is evidence.
+      const at=event.at??Date.now();
+      const status=statusFor(event.id,event.endpointUrl,event.status,event.diagnostic);
+      return {lastHttpAt:{...context.lastHttpAt,[event.id]:at},statuses:sameOutcome(context.statuses[event.id],status)?context.statuses:{...context.statuses,[event.id]:status}};
     }) },
-    TRANSPORT_FAILED: {
-      actions: assign(({ context, event }) => {
-        if ((context.lastTransportFailure[event.id] ?? 0) > event.at) return {};
-        const previous = context.statuses[event.id];
-        const status: EndpointStatus = {
-          id: event.id, status: null, state: "degraded", testedUrl: event.endpointUrl,
-          diagnostic: event.diagnostic,
-        };
-        if (previous?.state === "degraded" && previous.diagnostic === status.diagnostic &&
-            previous.testedUrl === status.testedUrl) {
-          return { lastTransportFailure: { ...context.lastTransportFailure, [event.id]: event.at } };
-        }
-        return { statuses: { ...context.statuses, [event.id]: status },
-          lastTransportFailure: { ...context.lastTransportFailure, [event.id]: event.at } };
-      }),
-    },
-    PROBE_REPORTED: {
-      actions: assign(({ context, event }) => {
-        // The health probe is anonymous: its 401 is an authentication challenge, not terminal rejection.
-        if (event.status.status === 401) return {};
-        if ((context.lastTransportFailure[event.status.id] ?? 0) > event.startedAt) return {};
-        const current = context.statuses[event.status.id];
-        if(["ok", "probe-error"].includes(event.status.state) && unresolved(context.queryEvidence,event.status.id))return {};
-        // A proxy error does not establish endpoint unreachability. Keep the
-        // transport warning until a real endpoint verification resolves it.
-        if (event.status.state === "probe-error" && current?.state === "degraded") return {};
-        const status: EndpointStatus = current?.state === "degraded" && !unresolved(context.queryEvidence,event.status.id) &&
-          event.status.state !== "ok" && event.status.state !== "probe-error"
-          ? { ...event.status, state: "unreachable", diagnostic: event.status.diagnostic ?? current.diagnostic }
-          : event.status;
-        if (JSON.stringify(current) === JSON.stringify(status)) return {};
-        return { statuses: { ...context.statuses, [status.id]: status } };
-      }),
-    },
+    TRANSPORT_FAILED: {actions:assign(({context,event})=>{
+      if(Math.max(context.lastTransportFailure[event.id]??0,context.lastHttpAt[event.id]??0)>event.at)return {};
+      const status=statusFor(event.id,event.endpointUrl,null,event.diagnostic);
+      return {lastTransportFailure:{...context.lastTransportFailure,[event.id]:event.at},statuses:sameOutcome(context.statuses[event.id],status)?context.statuses:{...context.statuses,[event.id]:status}};
+    })},
+    PROBE_REPORTED: {actions:assign(({context,event})=>{
+      const status=event.status;
+      // A separately started older probe may not overwrite a later query.
+      if(Math.max(context.lastTransportFailure[status.id]??0,context.lastHttpAt[status.id]??0)>=event.startedAt)return {};
+      if(status.state==="probe-error" && !status.attempts?.length)return {};
+      return {lastHttpAt:{...context.lastHttpAt,[status.id]:Date.now()},statuses:sameOutcome(context.statuses[status.id],status)?context.statuses:{...context.statuses,[status.id]:status}};
+    })},
   },
 });
 
@@ -99,16 +57,17 @@ export function createGraphServerHealthController() {
   let actor: HealthActor | null = null;
   let statuses: Record<string, EndpointStatus> = {};
   let failures: Record<string, number> = {};
-  let queryEvidence:Ledger["queryEvidence"]={};
+  let lastHttpAt:Ledger["lastHttpAt"]={};
+  let checking=false;let checkingIds:Record<string,boolean>={};
   const listeners = new Set<() => void>();
   let subscription: { unsubscribe(): void } | null = null;
   const publish = () => {
     if (!actor) return;
     const next = actor.getSnapshot().context;
     failures = next.lastTransportFailure;
-    queryEvidence=next.queryEvidence;
-    if (next.statuses === statuses) return;
-    statuses = next.statuses;
+    lastHttpAt=next.lastHttpAt;
+    if (next.statuses === statuses && checking===next.checking && checkingIds===next.checkingIds) return;
+    statuses = next.statuses;checking=next.checking;checkingIds=next.checkingIds;
     for (const listener of listeners) listener();
   };
   return {
@@ -118,12 +77,16 @@ export function createGraphServerHealthController() {
       // Restore evidence before subscribing: XState publishes its empty initial
       // snapshot on start, which must not erase the previous Strict Mode mount.
       actor.start();
-      actor.send({ type: "RESTORE", statuses, lastTransportFailure: failures, queryEvidence });
+      actor.send({ type: "RESTORE", statuses, lastTransportFailure: failures, lastHttpAt });
       subscription = actor.subscribe(publish);
       publish();
     },
     stop() { subscription?.unsubscribe(); subscription = null; actor?.stop(); actor = null; },
     getSnapshot: () => statuses,
+    getChecking:()=>checking,
+    getCheckingIds:()=>checkingIds,
+    setChecking(value:boolean){this.send({type:"CHECKING",value});},
+    setCheckingIds(value:Record<string,boolean>|((current:Record<string,boolean>)=>Record<string,boolean>)){this.send({type:"CHECKING_IDS",value:typeof value==="function"?value(checkingIds):value});},
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     send(event: HealthEvent) {
       if (actor) actor.send(event);

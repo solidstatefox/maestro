@@ -1,9 +1,10 @@
+import { axisMatrix, maximum, sum, dot } from "./numerics";
 /** Pure, root-scoped numerical executor. The approved consumer owns transport,
  * registry capabilities, cancellation and work limits. No chart geometry or paging. */
 import type { SankeyTerm } from "../sankey-coverage";
 import { sankeyTermKey } from "../sankey-query-tree";
 import type { AxisSpecification, FunctionReference, PolygonSpecification } from "./axis-specification";
-import type { PrototypeAxis, PrototypeFeature } from "./compiler";
+import type { ComparisonProvenance, PrototypeAxis, PrototypeFeature } from "./compiler";
 import type { CandidateAxis, CandidateTensor, CandidateObject } from "./evidence";
 import type { materializeTensorExecutionPlan } from "./execution-plan";
 import { MUI, type TensorRegistry } from "./registry";
@@ -12,8 +13,12 @@ import { snapshotMaestroKinds, type MaestroKindSnapshot } from "../maestro-kinds
 import { resolveTensorOperand, type ResolvedOperand, type OperandInterpretation } from "./operand";
 
 export type MaterializedTensorPlan = ReturnType<typeof materializeTensorExecutionPlan>;
+/** Scoped by the worker to the exact completed evidence, registry and Kind
+ * revision. Bounded, in-memory only; never shared across sessions. */
+export type TensorComparisonMemo = {raw:Map<string,number>;normalized:Map<string,number>;polygons:Map<string,{trace:PolygonTrace;comparisons:number}>;limit:number};
 export type TensorExecutorOptions = Readonly<{
   maxComparisons: number;
+  memo?:TensorComparisonMemo;
   batchSize?: number;
   kinds?: MaestroKindSnapshot;
   signal?: AbortSignal;
@@ -27,10 +32,11 @@ export type PairTrace = Readonly<{
   candidate: Readonly<SankeyTerm>; candidateKey: string; witnessRows: readonly number[];
   state: ScoreState; raw: number | null; closeness: number | null;
   child?: PolygonTrace;
+  provenance?: ComparisonProvenance;
   operands?: Readonly<{prototype?:OperandInterpretation;candidate?:OperandInterpretation}>;
 }>;
 export type FeatureTrace = Readonly<{
-  featureId: string; prototype: Readonly<SankeyTerm>; weight: number; state: FeatureState;
+  featureId: string; unionId?:string; groupCloseness?:number|null; prototype: Readonly<SankeyTerm>; weight: number; state: FeatureState;
   missing: boolean; closeness: number | null; pairs: readonly PairTrace[];
   /** Stable primary winner; all exact ties are exposed only under the all policy. */
   winner: string | null; winners: readonly string[];
@@ -58,7 +64,7 @@ export type TensorExecutionResult = Readonly<{
 const fail = (message: string): never => { throw new Error(`Tensor executor: ${message}`); };
 const unit = (n: number): number => Number.isFinite(n) && n >= 0 && n <= 1 ? n : fail("invalid unit closeness");
 const keyOrder = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
-const termCopy = (t: SankeyTerm) => Object.freeze({ ...t });
+
 function functionTrace(registry: TensorRegistry, ref: FunctionReference): FunctionTrace {
   const d = registry.get(ref.iri, ref.version);
   if (!registry.isEligible(d)) return fail(`unavailable function ${ref.iri}`);
@@ -93,6 +99,13 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
   check();
   const roots = new Set(evidence.rows.map(r => sankeyTermKey(r.root)));
   if (roots.size !== candidates.length || candidates.some(c => !roots.delete(sankeyTermKey(c.root))) || roots.size) return fail("root population differs from complete evidence");
+  // Immutable terms and function traces are shared within this invocation.
+  const termPool=new Map<string,Readonly<SankeyTerm>>();
+  const termCopy=(t:SankeyTerm)=>{const k=sankeyTermKey(t);let v=termPool.get(k);if(!v){v=Object.freeze({...t});termPool.set(k,v);}return v;};
+  const witnessPool=new WeakMap<readonly number[],readonly number[]>();
+  const witnessCopy=(rows:readonly number[])=>{let v=witnessPool.get(rows);if(!v){v=Object.isFrozen(rows)?rows:Object.freeze([...rows]);witnessPool.set(rows,v);}return v;};
+  const functions=new WeakMap<FunctionReference,FunctionTrace>();
+  const traceFunction=(ref:FunctionReference)=>{let trace=functions.get(ref);if(!trace){trace=functionTrace(registry,ref);functions.set(ref,trace);}return trace;};
   const kinds=options.kinds??snapshotMaestroKinds();
   const operands=new Map<string,ResolvedOperand>();
   function resolveOperand(t:SankeyTerm,input:string,branch:PrototypeAxis["branch"],role:string,resource:SankeyTerm):ResolvedOperand {
@@ -106,11 +119,15 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
     for(const a of axes)for(const f of a.features){
       if(f.weight===0)continue;
       if(a.specification.mode==="recursive")validatePrototype(f.children,f.term);
-      else if(a.specification.metric){const d=registry.get(a.specification.metric.iri,a.specification.metric.version);resolveOperand(f.term,d.input,a.branch,"prototype",resource);}
+      else if(f.provenance!=="query-tree"&&a.specification.metric){const d=registry.get(a.specification.metric.iri,a.specification.metric.version);resolveOperand(f.term,d.input,a.branch,"prototype",resource);}
     }
   }
   validatePrototype(plan.authoring.prototype.axes,plan.authoring.prototype.term);
   let comparisons = 0, sinceYield = 0;
+  const memo=options.memo;
+  const remember=<V>(map:Map<string,V>|undefined,key:string,value:V)=>{if(map&&memo&&map.size<memo.limit)map.set(key,value);};
+  const axisKeys=new WeakMap<readonly PrototypeAxis[],string>();
+  const axesKey=(axes:readonly PrototypeAxis[])=>{let key=axisKeys.get(axes);if(key===undefined){key=JSON.stringify(axes);axisKeys.set(axes,key);}return key;};
   function reserve(n: number) {
     check();
     if (!Number.isSafeInteger(n) || n < 0 || n > options.maxComparisons - comparisons) fail("comparison budget exceeded");
@@ -129,7 +146,11 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
   async function polygon(prototype: SankeyTerm, candidate: SankeyTerm, prototypeAxes: readonly PrototypeAxis[], candidateAxes: readonly CandidateAxis[], witnessRows: readonly number[], spec: PolygonSpecification): Promise<PolygonTrace> {
     check();
     const byId = sameAxes(prototypeAxes, candidateAxes);
-    const aggregation = functionTrace(registry, spec.aggregation), specification = functionTrace(registry, spec.specification);
+    const memoKey=memo?JSON.stringify([sankeyTermKey(prototype),sankeyTermKey(candidate),witnessRows,axesKey(prototypeAxes),spec]):"";
+    const prior=memo?.polygons.get(memoKey);
+    if(prior){reserve(prior.comparisons);await checkpoint();return prior.trace;}
+    const comparisonStart=comparisons;
+    const aggregation = traceFunction(spec.aggregation), specification = traceFunction(spec.specification);
     const axes: AxisTrace[] = [];
     let state: ScoreState = "scored";
     // Validate all weights before evaluating any comparison.
@@ -141,22 +162,36 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
     for (const a of prototypeAxes) {
       check();
       const s = a.specification, objects = checkedObjects(byId.get(a.branch.id)!);
-      const metric = s.metric ? functionTrace(registry, s.metric) : undefined;
-      const normalization = s.normalization ? functionTrace(registry, s.normalization) : undefined;
+      const metric = s.metric ? traceFunction(s.metric) : undefined;
+      const normalization = s.normalization ? traceFunction(s.normalization) : undefined;
       const features: FeatureTrace[] = [];
-      const columnMax = objects.map(() => 0);
+      const columnByKey=a.features.some(f=>f.exactAlternative)?new Map(objects.map((o,j)=>[sankeyTermKey(o.term),j])):undefined;
+      const positiveRows=a.features.filter(f=>f.weight>0).length;
+      reserve(positiveRows*objects.length);
+      const matrix=axisMatrix(positiveRows,objects.length);
+      let rowIndex=-1;
       let activeCount = 0, axisUnresolved = false;
       for (const f of a.features) {
         check();
         let result: { state: FeatureState; closeness: number | null } = { state: "zero-weight", closeness: null };
         const pairs: PairTrace[] = [];
         if (f.weight > 0) {
-          reserve(objects.length);
+          rowIndex++;
           if (s.mode === "recursive") {
             for (const o of objects) {
+              if(f.exactAlternative&&sankeyTermKey(o.term)!==sankeyTermKey(f.term))continue;
               if (o.term.type !== "uri" && o.term.type !== "bnode") fail("recursive vertex is not a resource");
               const child = await polygon(f.term, o.term, f.children, o.axes, o.witnessRows, s.polygon);
-              pairs.push(Object.freeze({ candidate: termCopy(o.term), candidateKey: sankeyTermKey(o.term), witnessRows: Object.freeze([...o.witnessRows]), state: child.state, raw: child.score, closeness: child.score, child }));
+              pairs.push(Object.freeze({ candidate: termCopy(o.term), candidateKey: sankeyTermKey(o.term), witnessRows: witnessCopy(o.witnessRows), state: child.state, raw: child.score, closeness: child.score, child }));
+              await checkpoint();
+            }
+          } else if(f.provenance==="query-tree") {
+            // The population compiler already enforced this constant binding.
+            // An OR group guarantees one alternative, not all alternatives.
+            for(const o of objects){
+              const candidateKey=sankeyTermKey(o.term);
+              if(f.exactAlternative&&candidateKey!==sankeyTermKey(f.term))continue;
+              pairs.push(Object.freeze({candidate:termCopy(o.term),candidateKey,witnessRows:witnessCopy(o.witnessRows),state:"scored",raw:0,closeness:1,provenance:"query-tree"}));
               await checkpoint();
             }
           } else {
@@ -167,12 +202,17 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
               check();
               const chunk = objects.slice(i, i + batchSize);
               const rhs=chunk.map(o=>resolveOperand(o.term,d.input,a.branch,"candidate",candidate));
-              const raw = await compare.compareBatch(rhs.map(v => [lhs.value,v.value] as const), metric!.metadata);
+              const keys=memo?chunk.map(o=>JSON.stringify([metric!.iri,metric!.version,metric!.metadata,sankeyTermKey(f.term),sankeyTermKey(o.term)])):[];
+              const raw: number[] = [];
+              const misses:number[]=[];
+              for(let j=0;j<chunk.length;j++){const value=memo?.raw.get(keys[j]);if(value===undefined)misses.push(j);else raw[j]=value;}
+              if(misses.length){const values=await compare.compareBatch(misses.map(j=>[lhs.value,rhs[j].value] as const),metric!.metadata);check();if(values.length!==misses.length)fail("incomplete comparison batch");misses.forEach((j,k)=>{raw[j]=values[k];remember(memo?.raw,keys[j],values[k]);});}
               check();
-              if (raw.length !== chunk.length) fail("incomplete comparison batch");
               chunk.forEach((o, j) => {
-                const q = unit(registry.normalize(normalization!.iri, raw[j], d.output, normalization!.metadata, normalization!.version));
-                pairs.push(Object.freeze({ candidate: termCopy(o.term), candidateKey: sankeyTermKey(o.term), witnessRows: Object.freeze([...o.witnessRows]), state: "scored", raw: raw[j], closeness: q, ...(lhs.interpretation||rhs[j].interpretation?{operands:Object.freeze({prototype:lhs.interpretation,candidate:rhs[j].interpretation})}:{}) }));
+                const normalizationKey=memo?JSON.stringify([keys[j],normalization!.iri,normalization!.version,normalization!.metadata]):"";
+                let q=memo?.normalized.get(normalizationKey);
+                if(q===undefined){q=unit(registry.normalize(normalization!.iri,raw[j],d.output,normalization!.metadata,normalization!.version));remember(memo?.normalized,normalizationKey,q);}
+                pairs.push(Object.freeze({ candidate: termCopy(o.term), candidateKey: sankeyTermKey(o.term), witnessRows: witnessCopy(o.witnessRows), state: "scored", raw: raw[j], closeness: q, provenance: "metric", ...(lhs.interpretation||rhs[j].interpretation?{operands:Object.freeze({prototype:lhs.interpretation,candidate:rhs[j].interpretation})}:{}) }));
               });
               await checkpoint(chunk.length);
             }
@@ -181,40 +221,56 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
           if (pairs.some(p => p.state === "unknown")) result = { state: "unknown", closeness: null };
           else {
             let best: number | null = null;
-            for (const p of pairs) if (p.state === "scored") best = best === null ? unit(p.closeness!) : Math.max(best, unit(p.closeness!));
+            if(pairs.some(p=>p.state==="scored")){
+              pairs.forEach((p,j)=>{if(p.state==="scored")matrix.set(rowIndex,columnByKey?.get(p.candidateKey)??j,unit(p.closeness!));});
+              best=matrix.rowMax(rowIndex);
+            }
             result = best === null ? missingState(s, registry) : { state: "scored", closeness: best };
           }
         }
         const tied = result.state === "scored" ? pairs.filter(p => p.state === "scored" && p.closeness === result.closeness).map(p => p.candidateKey) : [];
         const winners = s.ties === "all" ? tied : tied.slice(0, 1);
         const missing = f.weight > 0 && !pairs.some(p => p.state === "scored" || p.state === "unknown");
-        features.push(Object.freeze({ featureId: f.id, prototype: termCopy(f.term), weight: f.weight, state: result.state, closeness: result.closeness, missing, pairs: Object.freeze(pairs), winner: winners[0] ?? null, winners: Object.freeze(winners) }));
-        if (result.state === "rejected") { state = "rejected"; axisUnresolved = true; }
-        else if (result.state === "unknown") { if (state !== "rejected") state = "unknown"; axisUnresolved = true; }
-        else if (result.state === "scored") {
-          const q = unit(result.closeness!);
-          scores.push(q); weights.push(f.weight); activeCount++;
-          pairs.forEach((p, j) => { if (p.state === "scored") columnMax[j] = Math.max(columnMax[j], unit(p.closeness!)); });
+        features.push(Object.freeze({ featureId: f.id, ...(f.unionId?{unionId:f.unionId}:{}), prototype: termCopy(f.term), weight: f.weight, state: result.state, closeness: result.closeness, missing, pairs: Object.freeze(pairs), winner: winners[0] ?? null, winners: Object.freeze(winners) }));
+      }
+      const grouped=new Map<string,FeatureTrace[]>();
+      for(const f of features){const key=f.unionId?`union:${f.unionId}`:`feature:${f.featureId}`;const rows=grouped.get(key)??[];rows.push(f);grouped.set(key,rows);}
+      const active:{weight:number;closeness:number}[]=[];
+      const groupStates=new Map<string,FeatureTrace>();
+      for(const rows of grouped.values()){
+        const scored=rows.filter(f=>f.state==="scored"),best=scored.length?maximum(scored.map(f=>f.closeness!)):null;
+        const groupState:FeatureState=rows.some(f=>f.state==="unknown")?"unknown":best!==null?"scored":rows.some(f=>f.state==="rejected")?"rejected":rows.some(f=>f.state==="excluded")?"excluded":"zero-weight";
+        const groupWeight=sum(rows.map(f=>f.weight));
+        if(groupState==="rejected"){state="rejected";axisUnresolved=true;}
+        else if(groupState==="unknown"){if(state!=="rejected")state="unknown";axisUnresolved=true;}
+        else if(groupState==="scored"&&groupWeight>0){scores.push(unit(best!));weights.push(groupWeight);activeCount++;active.push({weight:groupWeight,closeness:best!});}
+        // All alternatives are evaluated, but only group-wide maxima are Winners.
+        let hasWinner=false;
+        for(const f of rows){
+          let winners:readonly string[]=f.winners;
+          if(f.unionId){winners=groupState==="scored"&&f.state==="scored"&&f.closeness===best?f.winners:[];if(s.ties==="first"&&hasWinner)winners=[];if(winners.length)hasWinner=true;}
+          groupStates.set(f.featureId,Object.freeze({...f,...(f.unionId?{groupCloseness:best,state:groupState}:{}),winner:winners[0]??null,winners:Object.freeze([...winners])}));
         }
       }
-      const active = features.filter(f => f.state === "scored");
-      const max = active.reduce((v,f) => Math.max(v,f.weight),0);
-      const localWeight = active.reduce((v,f) => v + f.weight / max,0);
-      const underSum = active.reduce((v,f) => v + f.weight / max * Math.max(0,(s.penalty.tau - f.closeness!) / s.penalty.tau),0);
+      const displayFeatures=features.map(f=>groupStates.get(f.featureId)!);
+      const max = active.length?maximum(active.map(f=>f.weight)):0;
+      const localWeights=active.map(f=>f.weight/max);
+      const localWeight=sum(localWeights);
+      const underSum=dot(localWeights,active.map(f=>Math.max(0,(s.penalty.tau-f.closeness!)/s.penalty.tau)));
       const n = objects.length, m = activeCount;
       const measures = axisUnresolved || !localWeight ? null : Object.freeze({
         Us: unit(underSum / localWeight), Uc: Math.max(0, m - n) / m,
-        Es: n ? unit(columnMax.reduce((sum, q) => sum + (1 - q), 0) / n) : 0,
+        Es: n ? unit(sum(objects.map((_,j)=>1-matrix.columnMax(j))) / n) : 0,
         Ec: Math.max(0, n - m) / Math.max(1, n),
       });
-      axes.push(Object.freeze({ branchId: a.branch.id, predicate: a.branch.iri, direction: a.branch.direction, specification: s, metric, normalization, candidateObjects: Object.freeze(objects.map(o => termCopy(o.term))), features: Object.freeze(features), activeWeight: 0, prototypeCardinality: m, candidateCardinality: n, measures }));
+      axes.push(Object.freeze({ branchId: a.branch.id, predicate: a.branch.iri, direction: a.branch.direction, specification: s, metric, normalization, candidateObjects: Object.freeze(objects.map(o => termCopy(o.term))), features: Object.freeze(displayFeatures), activeWeight: 0, prototypeCardinality: m, candidateCardinality: n, measures }));
     }
     // Scale against active (not excluded) weights so exclusion cannot erase
     // all remaining positive weight via floating-point underflow.
-    const maxActive = weights.reduce((v,w) => Math.max(v,w),0);
+    const maxActive = weights.length?maximum(weights):0;
     const groups: Record<string, unknown>[] = [];
     const weightedAxes = axes.map(a => {
-      const weight = maxActive ? a.features.reduce((sum,f) => sum + (f.state === "scored" ? f.weight / maxActive : 0),0) : 0;
+      const weight = maxActive ? sum(a.features.map(f=>f.state === "scored" ? f.weight/maxActive : 0)) : 0;
       if (a.measures && weight > 0) groups.push({ ...spec.specification.metadata, ...a.specification.penalty, ...a.measures, weight });
       return Object.freeze({...a, activeWeight:weight});
     });
@@ -222,7 +278,11 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
     const base = state === "scored" ? unit(registry.aggregate(aggregation.iri, scores, weights, aggregation.metadata, aggregation.version)) : null;
     const score = base === null ? null : unit(registry.specification(specification.iri, base, groups, specification.version));
     check();
-    return Object.freeze({ prototype: termCopy(prototype), candidate: termCopy(candidate), witnessRows: Object.freeze([...witnessRows]), state, base, score, aggregation, specification, axes: Object.freeze(weightedAxes) });
+    const trace:PolygonTrace=Object.freeze({ prototype: termCopy(prototype), candidate: termCopy(candidate), witnessRows: witnessCopy(witnessRows), state, base, score, aggregation, specification, axes: Object.freeze(weightedAxes) });
+    // Retain only a bounded number of subtree models (including their traces).
+    // Reuse still charges the logical comparison budget and observes cancellation.
+    if(memo&&memo.polygons.size<Math.min(512,memo.limit))memo.polygons.set(memoKey,{trace,comparisons:comparisons-comparisonStart});
+    return trace;
   }
   const ranked: RankedTensor[] = [], unresolved: PolygonTrace[] = [], rejected: PolygonTrace[] = [];
   const rootPrototype = plan.authoring.prototype;

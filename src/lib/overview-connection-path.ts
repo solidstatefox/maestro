@@ -1,3 +1,4 @@
+import type { SparqlTransport } from "./app-lifecycle/foreground-sparql";
 
 import { attributedSparqlFetch } from "@/lib/sparql-request-attribution";
 /** Read-only, bounded Virtuoso TRANSITIVE connection discovery.
@@ -152,9 +153,10 @@ export function shortResourceLabel(uri:string):string {
   return tail.length>48 ? `${tail.slice(0,45)}…` : tail;
 }
 
-async function readSparql(endpoint:string,query:string,signal:AbortSignal):Promise<SparqlResponse> {
-  const response=await attributedSparqlFetch("/proxy/api/sparql", {method:"POST",headers:{"x-maestro-debug-source":"urn:maestro:component:Overview:ConnectionPath","x-maestro-debug-component":"Overview:ConnectionPath","Content-Type":"application/json"},body:JSON.stringify({addr:`@${endpoint}`,query}),signal});
+async function readSparql(endpoint:string,query:string,signal:AbortSignal,transport:SparqlTransport):Promise<SparqlResponse> {
+  const response=await transport("/proxy/api/sparql", {method:"POST",headers:{"x-maestro-debug-source":"urn:maestro:component:Overview:ConnectionPath","x-maestro-debug-component":"Overview:ConnectionPath","Content-Type":"application/json"},body:JSON.stringify({addr:`@${endpoint}`,query}),signal});
   const json = await response.json().catch(() => null) as (SparqlResponse & {incomplete?:boolean;error?:string;details?:string}) | null;
+  signal.throwIfAborted();
   if (!response.ok) throw new Error(json?.error || json?.details || `Virtuoso connection query failed (HTTP ${response.status}).`);
   if (json?.incomplete || response.headers.get("X-Maestro-Incomplete") === "true")
     throw new Error("Virtuoso returned an incomplete connection search; a partial result cannot establish that no path exists.");
@@ -180,13 +182,13 @@ export function rankOverviewConnectionPaths(paths: ConnectionPath[]): Connection
   }).slice(0,OVERVIEW_CONNECTION_MAX_PATHS);
 }
 
-export async function findOverviewConnections(input:ConnectionInput,signal:AbortSignal):Promise<ConnectionPath[]> {
+export async function findOverviewConnections(input:ConnectionInput,signal:AbortSignal,transport:SparqlTransport=attributedSparqlFetch):Promise<ConnectionPath[]> {
   const query=makeOverviewConnectionQuery(input);
   if(!query) throw new Error("Choose two distinct resource URIs and a valid graph server.");
   const boundedQuery = makeOverviewBoundedConnectionQuery(input);
   if (!boundedQuery) throw new Error("Choose two valid resource IRIs.");
   const shortPaths = rankOverviewConnectionPaths(readOverviewBoundedConnectionPaths(
-    await readSparql(input.endpoint,boundedQuery,signal),input.source,input.target));
+    await readSparql(input.endpoint,boundedQuery,signal,transport),input.source,input.target));
   if (shortPaths.some(path=>path.edges.length===1) || input.maxHops <= 2 ||
       (shortPaths.length >= OVERVIEW_CONNECTION_MAX_PATHS && shortPaths.some(path=>path.edges.some(e=>!GENERIC_RELATIONS.has(e.predicate))))) return shortPaths;
   // Shortest generic class paths often dominate DBpedia. When the user asks
@@ -196,13 +198,13 @@ export async function findOverviewConnections(input:ConnectionInput,signal:Abort
   const deepQuery = wantNonType ? makeOverviewConnectionQuery(input,true) : query;
   if (!deepQuery) return shortPaths;
   let paths:ConnectionPath[];
-  try { paths=readOverviewConnectionPaths(await readSparql(input.endpoint,deepQuery,signal),input.source,input.target); }
+  try { paths=readOverviewConnectionPaths(await readSparql(input.endpoint,deepQuery,signal,transport),input.source,input.target); }
   catch (error) { if (signal.aborted || !shortPaths.length) throw error; return shortPaths; }
   if(!paths.length) return shortPaths;
   const edgesQuery=makeOverviewConnectionEdgesQuery(paths,input.graph);
   if(!edgesQuery) return shortPaths;
   let completed:ConnectionPath[];
-  try { completed=attachOverviewConnectionEdges(paths,await readSparql(input.endpoint,edgesQuery,signal)); }
+  try { completed=attachOverviewConnectionEdges(paths,await readSparql(input.endpoint,edgesQuery,signal,transport)); }
   catch(error) { if(signal.aborted || !shortPaths.length) throw error; return shortPaths; }
   // Only verified edges, and a bounded maximum of ten resulting paths.
   const verified=completed.filter(path=>path.nodes.length-1 === new Set(path.edges.map(edge=>`${edge.from}\0${edge.to}`)).size);

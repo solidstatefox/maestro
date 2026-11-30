@@ -2,6 +2,7 @@
 export const MAESTRO_DEBUG_PARAMS = [
   { key: "maestroDebug", label: "Record performance", off: "", values: [{ value: "", label: "Off" }, { value: "record", label: "Record timing" }] },
   { key: "maestroLifecycle", label: "Application lifecycle", off: "", values: [{ value: "", label: "Off" }, { value: "1", label: "On (development only)" }] },
+  { key: "debugMemory", label: "Client memory and long tasks", off: "", values: [{ value: "", label: "Off" }, { value: "1", label: "On" }] },
 ] as const;
 export type MaestroDebugParam = (typeof MAESTRO_DEBUG_PARAMS)[number]["key"];
 export function currentMaestroDebugSettings(url: string): Record<MaestroDebugParam, string> {

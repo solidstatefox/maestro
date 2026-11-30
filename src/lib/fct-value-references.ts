@@ -77,7 +77,7 @@ export function inspectFctValueReferences<T extends ReferenceNode>(root: T): {
   return {byId, references, referencedSubjects};
 }
 
-export type NodeDeletionReference = ValueReference | {
+export type NodeDeletionReference = ValueReference | {kind:"feature";valueId:string;sourceId:string;targetId:string} | {
   anchorId: string;
   sourceId: string;
   targetId: string;
@@ -91,7 +91,7 @@ export function deletionReferenceId(ref: NodeDeletionReference): string {
 export function describeDeletionReference(ref: NodeDeletionReference): string {
   return ref.kind === "href"
     ? `<a id="${ref.anchorId}" href="${ref.targetId}"/>`
-    : `<value id="${ref.valueId}" ${ref.kind}="${ref.targetId}"/>`;
+    : ref.kind === "feature" ? `<weight id="${ref.valueId}" feature="${ref.targetId}"/>` : `<value id="${ref.valueId}" ${ref.kind}="${ref.targetId}"/>`;
 }
 
 /** Native browser XPath over the canonical FCT XML. Compare href against
@@ -129,13 +129,15 @@ export function dependentFctNodeReferences<T extends ReferenceNode>(root: T, rem
   };
   gather(removed);
   const dependents: NodeDeletionReference[] = references.filter(ref => ids.has(ref.targetId) && !ids.has(ref.valueId));
-  if (xml) return [...dependents, ...xpathAnchorDependencies(xml, removeId)];
+  if (xml) dependents.push(...xpathAnchorDependencies(xml, removeId));
   const visit = (node: ReferenceNode, parent: ReferenceNode | null): void => {
     const id = nodeId(node);
     const href = node.attributes.href;
-    if (node.name === "a" && href && ids.has(href) && !ids.has(id)) {
+    if (!xml && node.name === "a" && href && ids.has(href) && !ids.has(id)) {
       dependents.push({kind:"href", anchorId:id, sourceId:parent ? nodeId(parent) : "", targetId:href});
     }
+    const feature=node.attributes.feature;
+    if(node.name==="weight"&&feature&&ids.has(feature)&&!ids.has(id))dependents.push({kind:"feature",valueId:id,sourceId:parent?nodeId(parent):"",targetId:feature});
     for (const child of node.children) visit(child, node);
   };
   visit(root, null);

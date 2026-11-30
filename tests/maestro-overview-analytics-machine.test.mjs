@@ -11,7 +11,7 @@ try {
 
 test('analytics capability state rejects stale graph-server responses and unsupported products', { skip: !xstate || !tsImport }, async () => {
   const { overviewAnalyticsCapabilityMachine } = await tsImport('../src/lib/app-lifecycle/overview-analytics.ts', import.meta.url);
-  const actor = xstate.createActor(overviewAnalyticsCapabilityMachine).start();
+  const actor = xstate.createActor(overviewAnalyticsCapabilityMachine,{input:{execute:(run,signal)=>run(signal),transport:(input,init)=>fetch(input,init)}}).start();
   const available = { product:'Virtuoso Universal Server',version:'07.20.3243',bi:true,native:false,reason:'BI supported' };
   actor.send({type:'CHECK',endpoint:'https://graph-a.example/sparql'});
   actor.send({type:'CHECK',endpoint:'https://graph-b.example/sparql'});

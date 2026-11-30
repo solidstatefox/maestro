@@ -112,6 +112,7 @@ test('the shared FCT query API retains stable binding IDs and rejects deleting r
  const identity=loadTs('src/lib/fct-node-identity.ts');
  const store=loadTs('src/lib/fct-query.ts',{
   react:{useMemo:x=>x,useSyncExternalStore:()=>({})},
+  './tensor/axis-authoring':loadTs('src/lib/tensor/axis-authoring.ts',{'../fct-node-identity':identity}),
   './fct-node-identity':identity,
   './fct-query-clone':{cloneFctQueryTree:source=>structuredClone(source)},
   './fct-query-serialize':{serializeFctQuery:()=>'<query/>'},
@@ -186,9 +187,10 @@ test('Query Tree offers Link only to unbound relationships, Pencil on bound valu
 test('Query Tree buttons are joined outline controls and transported anchors share the widget icon',()=>{
  const ui=read('src/canvas/utils/workspace-controller.tsx');
  const controls=ui.slice(ui.indexOf('<ButtonGroup className="ml-auto shrink-0 self-start" aria-label={`Query node controls'),ui.indexOf('</ButtonGroup>',ui.indexOf('<ButtonGroup className="ml-auto shrink-0 self-start" aria-label={`Query node controls')));
- assert.equal((controls.match(/<Button\s+variant="outline" size="icon-sm"/g)||[]).length,4);
+ assert.equal((controls.match(/<Button\s+variant="outline" size="icon-sm"/g)||[]).length,5);
  assert.match(controls,/\{providerAxisEditorEnabled&&[^\n]*<Button variant="outline" size="icon-sm"[^\n]*setProviderAxisNodeId[^\n]*Edit Axis/);
- assert.match(ui,/const providerAxisEditorEnabled=Boolean\(freshSelectedView\?\.furniture&&freshSelectedView\.editorTab==="axis"[^\n]*accessCapabilities\.canUsePersonalStore[^\n]*!operations\.snapshot\.query\.globallyCancelled/);
+ assert.match(ui,/const providerAxisEditorEnabled = foregroundCapabilities.axis;/);
+ assert.match(ui,/queryViewController\.isAxisAuthorized\(/);
  assert.match(controls,/<Button\s+variant="outline" size="icon-sm"[\s\S]*?−\s*<\/Button>/);
  assert.doesNotMatch(controls,/<button\b/);
  assert.match(ui,/node\.name === "a"\s*\? ExternalLink/);
@@ -207,6 +209,7 @@ test('EURIO transported href blocks deleting its target and each ancestor; remov
  const identity=loadTs('src/lib/fct-node-identity.ts');
  const store=loadTs('src/lib/fct-query.ts',{
   react:{useMemo:x=>x,useSyncExternalStore:()=>({})},
+  './tensor/axis-authoring':loadTs('src/lib/tensor/axis-authoring.ts',{'../fct-node-identity':identity}),
   './fct-node-identity':identity,
   './fct-query-clone':{cloneFctQueryTree:source=>structuredClone(source)},
   './fct-query-serialize':{serializeFctQuery:()=>'<query/>'},
@@ -319,6 +322,7 @@ test('Remove All deletes every dependent href and value link before the target, 
  const serialize=loadTs('src/lib/fct-query-serialize.ts',{'./fct-node-identity':identity});
  const store=loadTs('src/lib/fct-query.ts',{
   react:{useMemo:x=>x,useSyncExternalStore:()=>({})},
+  './tensor/axis-authoring':loadTs('src/lib/tensor/axis-authoring.ts',{'../fct-node-identity':identity}),
   './fct-node-identity':identity,'./fct-query-clone':{cloneFctQueryTree:source=>structuredClone(source)},
   './fct-query-serialize':serialize,'./fct-value-references':refs,
  });
@@ -348,4 +352,23 @@ test('ordinary XML translator ignores complete Axis subtrees, but rejects unknow
  assert.equal(JSON.stringify(decorated),before);
  decorated.children.unshift(node('bad','unknown-population-constraint'));
  assert.throws(()=>compile(decorated),/not supported/);
+});
+
+test('feature weight is a shared destructive dependency; deleting the last setting removes empty axis metadata',()=>{
+ const identity=loadTs('src/lib/fct-node-identity.ts');
+ const serialize=loadTs('src/lib/fct-query-serialize.ts',{'./fct-node-identity':identity});
+ const store=loadTs('src/lib/fct-query.ts',{react:{useMemo:x=>x,useSyncExternalStore:()=>({})},'./fct-node-identity':identity,'./tensor/axis-authoring':loadTs('src/lib/tensor/axis-authoring.ts',{'../fct-node-identity':identity}),'./fct-query-clone':{cloneFctQueryTree:source=>structuredClone(source)},'./fct-query-serialize':serialize,'./fct-value-references':refs});
+ const q=identity.ensureFctQueryIds(tree([rel('b','urn:test:p',[value('c',{},'prototype'),value('d',{},'hard'),node('e','axis',{},[node('f','weight',{feature:'c'},[],'5')])]),node('g','view',{type:'list'})]));
+ const api=store.fctQueryTreeApi;assert.throws(()=>api.deleteNode(q,'c'),refs.FctNodeInUseError);
+ const next=api.deleteNode(q,'c',{removeDependents:true,expectedQueryXml:serialize.serializeFctQuery(q)});
+ assert.deepEqual(next.children[0].children.map(n=>n.id),['d']);
+ const hard=api.deleteNode(q,'f');assert.deepEqual(hard.children[0].children.map(n=>n.id),['c','d']);
+ // A remaining compulsory feature can have its own importance setting. Its
+ // metadata and canonical ID survive removal of the prototypical feature.
+ const weighted=structuredClone(q);weighted.children[0].children.find(n=>n.name==='axis').children.push(node('h','weight',{feature:'d',prototypical:'false'},[],'8'));
+ const retained=api.deleteNode(weighted,'c',{removeDependents:true,expectedQueryXml:serialize.serializeFctQuery(weighted)});
+ const axis=retained.children[0].children.find(n=>n.name==='axis');assert.equal(axis.id,'e');
+ assert.deepEqual(axis.children.map(n=>[n.id,n.attributes.feature,n.attributes.prototypical,n.text]),[['h','d','false','8']]);
+ const empty=api.deleteNode(retained,'d',{removeDependents:true,expectedQueryXml:serialize.serializeFctQuery(retained)});
+ assert.equal(empty.children[0].children.some(n=>n.name==='axis'),false);
 });

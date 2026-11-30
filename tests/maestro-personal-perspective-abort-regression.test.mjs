@@ -12,11 +12,11 @@ test('personal perspective recognizes AbortSignal cancellation without hiding HT
   assert.match(source, /signal\?\.aborted/);
   assert.match(source, /error\.name === "AbortError"/);
   assert.match(source, /signal is aborted without reason/);
-  assert.match(source, /if \(!isPerspectiveCancellation\(err, controller\.signal\)\)/);
+  assert.match(source, /if \(!isPerspectiveCancellation\(err, signal\)\)/);
 });
 test('obsolete page enrichment is aborted and its response cannot replace current Results', () => {
-  assert.match(source, /loadPerspectiveCollection\(kind, provider, queryXml, pageRows, controller\.signal, pinnedRows\)/);
-  assert.match(source, /if \(!controller\.signal\.aborted\) \{ setCollection\(data\); setLoadedSignature\(pageSignature\);/);
+  assert.match(source, /loadPerspectiveCollection\(kind, provider, queryXml, pageRows, signal, pinnedRows\)/);
+  assert.match(source, /if \(!signal\.aborted\) \{ setCollection\(data\); setLoadedSignature\(pageSignature\);/);
   assert.match(source, /return \(\) => controller\.abort\(\)/);
   assert.match(source, /loadedSignature === pageSignature/);
 });

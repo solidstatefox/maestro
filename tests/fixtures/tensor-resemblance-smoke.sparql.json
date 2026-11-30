@@ -24,6 +24,10 @@
           "type": "literal",
           "value": "4",
           "datatype": "http://www.w3.org/2001/XMLSchema#integer"
+        },
+        "tensorV4": {
+          "type": "uri",
+          "value": "urn:country"
         }
       },
       {
@@ -49,6 +53,10 @@
           "type": "literal",
           "value": "4",
           "datatype": "http://www.w3.org/2001/XMLSchema#integer"
+        },
+        "tensorV4": {
+          "type": "uri",
+          "value": "urn:country"
         }
       },
       {
@@ -74,6 +82,10 @@
           "type": "literal",
           "value": "4",
           "datatype": "http://www.w3.org/2001/XMLSchema#integer"
+        },
+        "tensorV4": {
+          "type": "uri",
+          "value": "urn:country"
         }
       },
       {
@@ -85,6 +97,10 @@
           "type": "literal",
           "value": "4",
           "datatype": "http://www.w3.org/2001/XMLSchema#integer"
+        },
+        "tensorV4": {
+          "type": "uri",
+          "value": "urn:country"
         }
       }
     ]
@@ -95,7 +111,8 @@
       "tensorRoot",
       "tensorV1",
       "tensorV2",
-      "tensorV3"
+      "tensorV3",
+      "tensorV4"
     ]
   }
 }

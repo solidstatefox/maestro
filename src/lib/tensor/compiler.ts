@@ -6,9 +6,13 @@ import { serializeFctQuery } from "../fct-query-serialize";
 import { inspectFctValueReferences } from "../fct-value-references";
 import { sankeyBranchesAtFocus, type SankeyQueryBranch } from "../sankey-query-tree";
 import type { SankeyTerm } from "../sankey-coverage";
-import type { TensorRegistry } from "./registry";
-import { axisChild, compileAxis, polygonSpecification, validateHardValueMarker, type AxisSpecification, type PolygonSpecification } from "./axis-specification";
-export type PrototypeFeature = Readonly<{ id: string; term: SankeyTerm; weight: number; children: readonly PrototypeAxis[] }>;
+import {compulsoryValues,isPrototypeWeight} from "./axis-authoring";
+import {groupedImportance} from "./importance";
+import type { TensorCatalog } from "./catalog";
+import { axisChild, compileAxis, polygonSpecification, type AxisSpecification, type PolygonSpecification } from "./axis-specification";
+export type ComparisonProvenance = "query-tree" | "metric";
+type PrototypeTerm = {id:string;term:SankeyTerm;unionId?:string;provenance?:ComparisonProvenance;exactAlternative?:boolean};
+export type PrototypeFeature = Readonly<PrototypeTerm & {weight:number;children:readonly PrototypeAxis[]}>;
 export type PrototypeAxis = Readonly<{ branch: SankeyQueryBranch; features: readonly PrototypeFeature[]; specification: AxisSpecification; hardRid?: string }>;
 export type TensorEvidenceBranch = Readonly<{ id: string; iri: string; direction: "forward" | "reverse"; hardRid?: string; inference?: string; sameAs?: boolean; children: readonly TensorEvidenceBranch[] }>;
 export type TensorAuthoringPlan = Readonly<{
@@ -26,7 +30,7 @@ const bnode = (id:string,scope:string):SankeyTerm => ({type:"bnode",value:id,sco
 const copyNode = (n:FctQueryNode,children:FctQueryNode[]):FctQueryNode => ({id:n.id,name:n.name,attributes:Object.fromEntries(Object.entries(n.attributes).filter(([k])=>k!=="group")),...(n.text!==undefined?{text:n.text}:{}),children});
 export function prototypeTerm(n:FctQueryNode):SankeyTerm {
   const a=n.attributes, value=n.text??"", dt=(a.datatype??"").trim(), lang=(a["xml:lang"]??a.lang??"").trim().toLowerCase();
-  if (a.from!==undefined||a.fromView!==undefined||a.rangeStart!==undefined||a.rangeEnd!==undefined||a.coerce||!(["","=","eq","equal"].includes((a.op??"").toLowerCase()))) error(`non-constant value ${n.id} requires a direct <axis/> hard marker`);
+  if (a.from!==undefined||a.fromView!==undefined||a.rangeStart!==undefined||a.rangeEnd!==undefined||a.coerce||!(["","=","eq","equal"].includes((a.op??"").toLowerCase()))) error(`non-constant value ${n.id} cannot be a prototype feature`);
   if (["uri","url"].includes(dt.toLowerCase())) {if(!iri(value.trim())||lang) error(`invalid prototype IRI ${n.id}`);return {type:"uri",value:value.trim()};}
   if (["bnode","blank-node","blank","blanknode"].includes(dt.toLowerCase())) error(`response-local blank node ${n.id} cannot be persisted as a prototype; use a structural prototype`);
   if(lang&&!/^[a-z]+(?:-[a-z0-9]+)*$/.test(lang)) error(`invalid language ${n.id}`);
@@ -34,7 +38,7 @@ export function prototypeTerm(n:FctQueryNode):SankeyTerm {
   if(!iri(datatype)) error(`invalid prototype datatype ${n.id}`);
   return {type:"literal",value,datatype,...(lang?{lang}:{})};
 }
-export function compileTensorAuthoring(tree:FctQueryTree, registry:TensorRegistry):TensorAuthoringPlan {
+export function compileTensorAuthoring(tree:FctQueryTree, registry:TensorCatalog):TensorAuthoringPlan {
   const rootId=tree.attributes.id;
   requireFctExecutionAddress(tree.attributes.addr??"");
   if(!isValidFctNodeId(rootId)) error("canonical root ID required");
@@ -42,7 +46,7 @@ export function compileTensorAuthoring(tree:FctQueryTree, registry:TensorRegistr
   const scan=(nodes:readonly FctQueryNode[],parent:string,metadata=false,parentName="query")=>{for(const n of nodes){
     if(!isValidFctNodeId(n.id)||ids.has(n.id)) error(`invalid or duplicate canonical ID ${n.id}`);ids.add(n.id);
     if(!metadata&&relation(n)&&n.attributes.rid){if(!isValidFctNodeId(n.attributes.rid)||rids.has(n.attributes.rid))error(`invalid or duplicate relationship ID ${n.attributes.rid}`);rids.add(n.attributes.rid);}
-    if(n.name==="axis"&&!metadata&&!(["query","property","property-of","value"].includes(parentName))) error(`invalid axis placement at ${n.id}`);
+    if(n.name==="axis"&&!metadata&&!(["query","property","property-of"].includes(parentName))) error(`invalid axis placement at ${n.id}`);
     if(n.name==="view"){if(metadata||view||!(parentName==="query"||parentName==="property"||parentName==="property-of")) error("exactly one live view required");view=n;focus=parent;}
     scan(n.children,n.id,metadata||n.name==="axis",n.name);
   }};scan(tree.children,rootId);if(!view) return error("missing live view");
@@ -52,30 +56,52 @@ export function compileTensorAuthoring(tree:FctQueryTree, registry:TensorRegistr
   const sources:SankeyTerm[]=[];
   const allBranches=sankeyBranchesAtFocus(tree.children,(p)=>p);
   const branchById=new Map<string,SankeyQueryBranch>();const add=(bs:readonly SankeyQueryBranch[])=>bs.forEach(b=>{branchById.set(b.id,b);add(b.children);});add(allBranches);
-  function visit(nodes:readonly FctQueryNode[],parentIsRoot:boolean):{hard:FctQueryNode[];axes:PrototypeAxis[];evidence:TensorEvidenceBranch[];terms:Array<{id:string;term:SankeyTerm}>} {
-    const hard:FctQueryNode[]=[],axes:PrototypeAxis[]=[],evidence:TensorEvidenceBranch[]=[],terms:Array<{id:string;term:SankeyTerm}>=[];
+  function visit(nodes:readonly FctQueryNode[],parentIsRoot:boolean, prototypeIds:ReadonlySet<string>=new Set()):{hard:FctQueryNode[];axes:PrototypeAxis[];evidence:TensorEvidenceBranch[];terms:PrototypeTerm[]} {
+    const hard:FctQueryNode[]=[],axes:PrototypeAxis[]=[],evidence:TensorEvidenceBranch[]=[],terms:PrototypeTerm[]=[];
     for(const n of nodes){
       if(n.name==="axis"||n.name==="view"||n.name==="a") continue;
       if(n.name==="value"){
-        if(n.children.some(c=>c.name!=="axis")) error(`unexpected value children ${n.id}`);
-        const marker=axisChild(n);if(marker) validateHardValueMarker(marker);
-        if(n.attributes.enabled==="false"||marker){hard.push(copyNode(n,[]));continue;}
-        const term=prototypeTerm(n);terms.push({id:n.id,term});continue;
+        if(n.children.length) error(`unexpected value children ${n.id}`);
+        if(n.attributes.enabled==="false"||!prototypeIds.has(n.id)){hard.push(copyNode(n,[]));continue;}
+        const term=prototypeTerm(n);terms.push({id:n.id,term,provenance:"metric",...(n.attributes.uid?{unionId:n.attributes.uid}:{})});continue;
       }
       if(relation(n)){
-        const child=visit(n.children,false), axis=axisChild(n);
-        const scoring=child.terms.length>0||child.axes.length>0;
-        if(axis&&!scoring) error(`axis ${n.id} has no prototype features`);
-        if(!scoring){hard.push(copyNode(n,child.hard));continue;}
+        const axis=axisChild(n);
+        const prototypeIds=new Set(axis?.children.filter(c=>isPrototypeWeight(c)).map(c=>c.attributes.feature));
+        const child=visit(n.children,false,prototypeIds);
+        const softGroups=new Set(child.terms.map(t=>t.unionId).filter(Boolean));
+        if(child.hard.some(v=>v.name==="value"&&v.attributes.enabled!=="false"&&v.attributes.uid&&softGroups.has(v.attributes.uid)))error(`Union under ${n.id} mixes population constraints and prototype alternatives; use separate groups.`);
+        const eligibleRelationship=!n.attributes.uid&&!truth(n.attributes.exclude)&&!n.attributes.derive&&!n.attributes.pid;
+        const compulsory=eligibleRelationship?compulsoryValues(n):[];
+        const hardTerms=compulsory.map(v=>({id:v.id,term:prototypeTerm(v),unionId:v.attributes.uid,provenance:"query-tree" as const,...(compulsory.length>1?{exactAlternative:true}:{})}));
+        // Existing recursive axes consume the child score, not a new blend of
+        // identity and descendants. Only terminal hard bindings supply zero.
+        const scoring=child.terms.length>0||child.axes.length>0||hardTerms.length>0;
+        if(axis&&!scoring){
+          // Validate authored metadata even when all referenced features are
+          // missing. A dangling feature must not be masked by an empty-axis error.
+          compileAxis(registry,axis,[],false);
+          error(`axis ${n.id} has no prototype features`);
+        }
+        if(!scoring){hard.push(copyNode(n,child.hard));
+          // Retain observed outgoing structural evidence below a scored carrier.
+          // Only exact mandatory bindings are projected; exclusions, derived or
+          // union branches cannot be treated as ordinary bound resources.
+          if(!parentIsRoot&&n.attributes.rid&&!n.attributes.uid&&!truth(n.attributes.exclude)&&!n.attributes.derive&&!n.attributes.pid){
+            const b=branchById.get(n.id);
+            if(b)evidence.push(Object.freeze({id:n.id,iri:b.iri,direction:b.direction,hardRid:n.attributes.rid,children:child.evidence}));
+          }
+          continue;}
         const branch=branchById.get(n.id);if(!branch||!iri(branch.iri)) return error(`invalid relationship ${n.id}`);
         if(n.attributes.uid||truth(n.attributes.exclude)||n.attributes.derive||n.attributes.pid) error(`scoring relationship ${n.id} cannot use OR, exclusion or derived binding`);
         // A remaining hard filter in the same relationship requires its original
         // correlated variable. Otherwise the relationship must be OPTIONAL.
         const required=child.hard.some(c=>c.name!=="value"||c.attributes.enabled!=="false");
         if(required){if(!isValidFctNodeId(n.attributes.rid)) error(`missing canonical relationship identity ${n.id}`);hard.push(copyNode(n,child.hard));}
-        if(child.axes.length&&child.terms.some(x=>x.term.type==="literal")) error(`literal feature ${n.id} cannot own a child resource polygon`);
-        const featureTerms=child.terms.length?child.terms:[{id:n.id,term:bnode(n.id,scope)}];
-        const spec=compileAxis(registry,axis,featureTerms.map(f=>f.id),child.axes.length>0);
+        if(child.axes.length&&[...child.terms,...hardTerms].some(x=>x.term.type==="literal")) error(`literal feature ${n.id} cannot own a child resource polygon`);
+        const allTerms=[...child.terms,...hardTerms];
+        const featureTerms=allTerms.length?allTerms:[{id:n.id,term:bnode(n.id,scope),unionId:undefined}];
+        const spec=compileAxis(registry,axis,featureTerms.map(f=>f.id),child.axes.length>0,child.terms.length>0);
         const features=featureTerms.map(f=>Object.freeze({...f,weight:spec.weights[f.id],children:child.axes}));
         const scoringBranch={...branch,children:child.axes.map(a=>a.branch)};
         axes.push(Object.freeze({branch:scoringBranch,features,specification:spec,...(required?{hardRid:n.attributes.rid}:{})}));
@@ -89,7 +115,8 @@ export function compileTensorAuthoring(tree:FctQueryTree, registry:TensorRegistr
       hard.push(copyNode(n,[]));
     }
     if(axes.length&&!axes.some(a=>a.features.some(f=>f.weight>0))) error("polygon has no positive feature weight");
-    return {hard,axes,evidence,terms};
+    const compiled=groupedImportance(registry,axes.map(a=>({weight:a.specification.propertyWeight,features:a.features,unionAggregations:a.specification.unionAggregations})));
+    return {hard,axes:axes.map((a,i)=>Object.freeze({...a,features:a.features.map((f,j)=>Object.freeze({...f,weight:compiled[i].features[j].effective}))})),evidence,terms};
   }
   const result=visit(tree.children,true);sources.push(...result.terms.map(x=>x.term));
   if(!result.axes.length) error("root prototype has no relationship features");

@@ -1,3 +1,5 @@
+import type {ForegroundTask} from "../src/lib/app-lifecycle/foreground-task";
+const execute:ForegroundTask=(run,intent)=>run(intent??new AbortController().signal);
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createOverviewMetricController} from "../src/lib/app-lifecycle/overview-metric-request";
@@ -12,7 +14,7 @@ test("metric XState actor aborts replaced requests, RESET and unmount",async()=>
     return await new Promise<Response>((_resolve,reject)=>signal.addEventListener("abort",()=>reject(new DOMException("Cancelled","AbortError")),{once:true}));
   }) as typeof fetch;
   try{
-    const c=createOverviewMetricController();c.start();
+    const c=createOverviewMetricController(execute,(input,init)=>fetch(input,init));c.start();
     c.run(input);await tick();assert.equal(c.getSnapshot().phase,"running");
     c.run({...input,predicate:"https://example.org/wrote"});await tick();
     assert.equal(signals[0].aborted,true);
@@ -34,7 +36,7 @@ test("metric XState actor returns zero-degree members instead of dropping them",
     }),
   } as Response)) as typeof fetch;
   try{
-    const c=createOverviewMetricController();c.start();c.run(input);await tick();await tick();
+    const c=createOverviewMetricController(execute,(input,init)=>fetch(input,init));c.start();c.run(input);await tick();await tick();
     assert.equal(c.getSnapshot().phase,"complete");
     assert.deepEqual(c.getSnapshot().result.map(x=>[x.uri,x.score]),[["https://example.org/b",1],["https://example.org/a",0]]);
     c.stop();

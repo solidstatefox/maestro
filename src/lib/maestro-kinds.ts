@@ -114,9 +114,12 @@ export function classifyMaestroKind(value:string,termType:string,datatype=""):Ma
 /** Membership is independent of display classification order: a lexical value
  * may belong to several Kinds. Freeze the discovered patterns for a computation. */
 export type KindMembership = "intrinsic" | "extrinsic";
-export function snapshotMaestroKinds() {
-  const definitions = MAESTRO_KINDS.map(d => ({...d, regex:d.pattern ? new RegExp(d.pattern,"i") : undefined}));
-  const revision = getMaestroKindsRevision();
+export function snapshotMaestroKindDefinitions() {
+  return {revision:getMaestroKindsRevision(),definitions:MAESTRO_KINDS.map(d=>({...d}))};
+}
+export function snapshotMaestroKinds(snapshot = snapshotMaestroKindDefinitions()) {
+  const definitions = snapshot.definitions.map(d => ({...d, regex:d.pattern ? new RegExp(d.pattern,"i") : undefined}));
+  const revision = snapshot.revision;
   function membership(kind: MaestroKind, value: string, termType: string, datatype = ""): KindMembership | null {
     const item = definitions.find(d=>d.id===kind)!;
     const literal = termType === "literal" || termType === "typed-literal";

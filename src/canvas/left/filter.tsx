@@ -19,6 +19,7 @@ import { componentRetryHeaders, useMaestroComponentRetry } from "@/lib/maestro-c
 import { resetMaestroQueryExecutionScope } from "@/lib/maestro-query-execution-clock";
 import { configuredTimeoutMs } from "@/lib/maestro-query-timeouts";
 import { shortenCount } from "@/lib/utils";
+import { ordinaryFctExecutionTree } from "@/lib/fct-execution-tree";
 import { useFctQuery, serializeFctQuery, createPersonalFacetValuesQuery, createDistinctCountQuery } from "@/lib/fct-query-api";
 import type { FctQueryTree, FctQueryNode, DistinctCountKind } from "@/lib/fct-query-api";
 import { readFctResponse, presentServerError, groupValueBinding, fctTermKey, facetValueKey, countedFacetValues, facetMembershipCount, type FctResult, type RelationshipDirection } from "@/canvas/utils/fct-response";
@@ -434,6 +435,7 @@ export function PersonalWidgetQueryListener({
   href,
   limit,
   setPersonalWidgets,
+  facetRequests,
   endpointReady,
   refreshRevision,
 }: {
@@ -445,17 +447,19 @@ export function PersonalWidgetQueryListener({
   refreshRevision: number;
   limit: number;
   setPersonalWidgets: Dispatch<SetStateAction<PersonalWidget[]>>;
+  facetRequests: ReturnType<typeof import("@/lib/app-lifecycle/facet-requests").createMaestroFacetRequestController>;
 }) {
   const { tree } = useFctQuery();
   // Datatype evidence is produced by the derived property widget query, but
   // its validity belongs to the ORIGINAL live FCT scope. Never store the
   // derived XML here: the Personal pane compares against the live query XML,
   // so storing widgetQueryXml made every numeric facet look ineligible.
-  const liveQueryScopeXml = serializeFctQuery(tree);
+  const executionTree = ordinaryFctExecutionTree(tree);
+  const liveQueryScopeXml = serializeFctQuery(executionTree);
   const identity = widgetKey ?? propertyUri;
   const alias = anchorId ? activeTransportedFacets(tree).find(item => item.id === anchorId) : undefined;
   const retryRevision = useMaestroComponentRetry(`personal:${identity}`);
-  const widgetTree = createPersonalFacetValuesQuery(tree, propertyUri,
+  const widgetTree = createPersonalFacetValuesQuery(executionTree, propertyUri,
     alias?.target.name === "property-of" ? "reverse" : "forward", { limit, offset: 0 }, undefined,
     alias?.href === href ? href : undefined);
   const queryTimeoutMs = configuredTimeoutMs("personal") || Number(widgetTree.attributes.timeout) || 60_000;
@@ -475,7 +479,8 @@ export function PersonalWidgetQueryListener({
       return;
     }
     let cancelled = false;
-    const controller = new AbortController();
+    const request = facetRequests.startPersonal(identity, liveQueryScopeXml);
+    const controller = request.controller;
     const clockScope = `component:personal:${identity}` as const;
     resetMaestroQueryExecutionScope(clockScope);
     setPersonalWidgets((current) =>
@@ -518,7 +523,8 @@ export function PersonalWidgetQueryListener({
         // server selection and let facet item keys handle checkbox state.
         const filteredValues = fetchedValues;
         const values = filteredValues.slice().sort(compareGroupValues);
-        if (cancelled) return;
+        if (cancelled || controller.signal.aborted) return;
+        request.settle("ready");
         setPersonalWidgets((current) =>
           current.map((widget) =>
             (widget.key ?? widget.uri) === identity
@@ -540,13 +546,15 @@ export function PersonalWidgetQueryListener({
         );
       } catch (error) {
         if (cancelled) return;
-        if (error instanceof Error && error.name === "AbortError") {
+        if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) {
+          request.settle("cancelled");
           // Individual/global transport cancellation is terminal for this live
           // widget. Only effect cleanup belongs to a superseded query.
           setPersonalWidgets((current) => current.map(widget =>
             (widget.key ?? widget.uri) === identity ? { ...widget, loading: false } : widget));
           return;
         }
+        request.settle("failed");
         setPersonalWidgets((current) =>
           current.map((widget) =>
             (widget.key ?? widget.uri) === identity
@@ -575,9 +583,9 @@ export function PersonalWidgetQueryListener({
     void refreshWidget();
     return () => {
       cancelled = true;
-      controller.abort();
+      request.cancel();
     };
-  }, [widgetQueryXml, identity, propertyUri, anchorId, href, setPersonalWidgets, endpointReady, refreshRevision, retryRevision]);
+  }, [widgetQueryXml, identity, propertyUri, anchorId, href, setPersonalWidgets, facetRequests, endpointReady, refreshRevision, retryRevision, liveQueryScopeXml]);
 
   return null;
 }
@@ -611,7 +619,7 @@ export function PersonalRoleWidget({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [page, setPage] = useState(0);
-  const widgetTree = createPersonalFacetValuesQuery(tree, uri, "reverse", { limit, offset: 0 }, roleNode.id);
+  const widgetTree = createPersonalFacetValuesQuery(ordinaryFctExecutionTree(tree), uri, "reverse", { limit, offset: 0 }, roleNode.id);
   const queryTimeoutMs = configuredTimeoutMs("personal") || Number(widgetTree.attributes.timeout) || 60_000;
   const widgetQueryXml = serializeFctQuery({ ...widgetTree, attributes: { ...widgetTree.attributes, timeout: String(queryTimeoutMs) } });
   const [executed, setExecuted] = useState<{ xml: string; sparql: string } | null>(null);

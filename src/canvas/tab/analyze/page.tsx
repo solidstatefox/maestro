@@ -46,14 +46,16 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
  const d3SankeySelected = eligibleSelected && selectedAnalysisUri===D3_SANKEY_ANALYSIS_URI;
  const [populationState,setPopulationState]=useState<{key:string;items:OverviewPopulation[];error:string}|null>(null);
  const populationKey=workspace.queryXml;
+ const {foregroundCoordinator,foregroundGeneration,foregroundCapabilities}=workspace;
+ const populationIdentity=JSON.stringify([foregroundGeneration,populationKey]);
  useEffect(()=>{
-   if(workspaceTab!=="analyze" || !nodeAnalyticsSelected || !workspace.endpointReadyForQuery)return;
+   if(!foregroundCapabilities.analysis || !nodeAnalyticsSelected)return;
    const controller=new AbortController();
-   void readOverviewPopulation(populationKey,controller.signal)
-      .then(items=>{if(!controller.signal.aborted)setPopulationState({key:populationKey,items,error:""});})
-      .catch(error=>{if(!controller.signal.aborted)setPopulationState({key:populationKey,items:[],error:error instanceof Error?error.message:String(error)});});
+   void foregroundCoordinator.execute({tab:"analyze",ribbon:NODE_ANALYTICS_ANALYSIS_URI},async signal=>{
+      const items=await readOverviewPopulation(populationKey,signal);signal.throwIfAborted();setPopulationState({key:populationIdentity,items,error:""});
+   },controller.signal,foregroundGeneration).catch(error=>{if(!controller.signal.aborted && !(error instanceof DOMException && error.name==="AbortError"))setPopulationState({key:populationIdentity,items:[],error:error instanceof Error?error.message:String(error)});});
    return ()=>controller.abort();
- },[workspaceTab,nodeAnalyticsSelected,workspace.endpointReadyForQuery,populationKey]);
+ },[foregroundCapabilities.analysis,nodeAnalyticsSelected,populationKey,populationIdentity,foregroundCoordinator,foregroundGeneration]);
  const pagePagination = <div className="flex shrink-0 items-center justify-between gap-3 border-b bg-background px-3 py-2 text-xs">
                   <span className="text-muted-foreground">{formatPagePosition(resultsUiPage, effectiveResultsTotalCount === null ? null : Math.max(1, Math.ceil(effectiveResultsTotalCount / resultsPageSize)))}{effectiveResultsTotalCount !== null ? ` · ${shortenCount(effectiveResultsTotalCount)} results` : " · many results"}</span>
                   <div className="flex items-center gap-2"><label htmlFor="analyze-page-size">Per page</label>
@@ -64,8 +66,9 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
                     <button type="button" className="rounded border px-2 py-1 disabled:opacity-40" disabled={isSearching || (effectiveResultsTotalCount === null ? (results.length <= (resultsUiPage+1)*resultsPageSize && (resultsPageComplete || resultsBatchRequestPending.current)) : resultsUiPage+1 >= Math.ceil(effectiveResultsTotalCount/resultsPageSize))} onClick={() => changeResultsPage(1)}>Next</button>
                   </div>
                 </div>;
- const populationCurrent=populationState?.key===populationKey?populationState:null;
- if(workspaceTab === "analyze" && overviewSelected) return <OverviewPerspective workspace={workspace}/>;
+ const populationCurrent=populationState?.key===populationIdentity?populationState:null;
+ if(workspaceTab === "analyze" && !foregroundCapabilities.analysis) return <div className="p-4 text-sm text-muted-foreground" role="status">{workspace.queryExecutionCancelled ? "Analysis cancelled." : workspace.searchError || "Waiting for the selected Analysis execution context…"}</div>;
+ if(workspaceTab === "analyze" && overviewSelected) return <OverviewPerspective key={foregroundGeneration} workspace={workspace}/>;
  if(workspaceTab === "analyze" && pageProvider) return <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{pagePagination}<AnalyzePageProvider workspace={workspace} definition={pageProvider}/></div>;
  if(workspaceTab === "analyze" && predicateClustersProvider) return <AnalyzePredicateClusters workspace={workspace} definition={predicateClustersProvider}/>;
  if(workspaceTab === "analyze" && sankeySelected) return <AnalyzeSankey workspace={workspace}/>;
@@ -73,7 +76,7 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
  if(workspaceTab === "analyze" && nodeAnalyticsSelected) return <div className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-label="Analyze Node Analytics canvas">
    <div className="min-h-0 flex-1 overflow-auto p-4">
      {populationCurrent?.error && <ErrorDetails prefix="Node analytics population" error={populationCurrent.error}/>}
-     <OverviewNodeAnalytics workspace={workspace} population={populationCurrent?.items ?? []} populationLoading={!populationCurrent || !workspace.endpointReadyForQuery}/>
+     <OverviewNodeAnalytics key={foregroundGeneration} workspace={workspace} population={populationCurrent?.items ?? []} populationLoading={!populationCurrent || !workspace.endpointReadyForQuery}/>
    </div>
  </div>;
  if(workspaceTab === "analyze" && selectedAnalysisUri && !eligibleSelected) return <div className="p-4 text-sm text-muted-foreground" role="status">The selected Analysis is waiting for applicable, approved provider evidence. Choose a built-in analysis from the ribbon.</div>;
@@ -94,7 +97,7 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
                 {!["ready","failed","timedOut","cancelled"].includes(workspace.analysisProjectionPhase) && !workspace.queryExecutionCancelled && !isBookmarkAnalysis(selectedAnalysisUri) && !analysisTable && <p role="status" className="p-3 text-xs text-muted-foreground">{workspace.analysisProjectionPhase === "loading" ? "Projecting the current Results page…" : "Waiting for the current Results page…"}</p>}
                 {analysisLoading && !analysisTable && !isBookmarkAnalysis(selectedAnalysisUri) && <p className="p-3 text-xs text-muted-foreground"><ElapsedStatus label="Building analysis" category="other" clockScope="analysis" /></p>}
                 <div className="min-h-0 flex-1 overflow-auto">
-                  {eligibleSelected && isBookmarkAnalysis(selectedAnalysisUri) && <BookmarkCharts onBrowse={() => setWorkspaceTab("browse")} queryXml={workspace.queryXml} providerUri={selectedAnalysisUri} stylesheet={workspace.analysisDefinitions.find((definition) => definition.uri === selectedAnalysisUri)?.stylesheet ?? ""} />}
+                  {eligibleSelected && isBookmarkAnalysis(selectedAnalysisUri) && <BookmarkCharts key={foregroundGeneration} foregroundCoordinator={foregroundCoordinator} foregroundGeneration={foregroundGeneration} onBrowse={() => setWorkspaceTab("browse")} queryXml={workspace.queryXml} providerUri={selectedAnalysisUri} stylesheet={workspace.analysisDefinitions.find((definition) => definition.uri === selectedAnalysisUri)?.stylesheet ?? ""} />}
                   {!nodeAnalyticsSelected && analysisTable && isCompareAnalysis && analyzeHistogram && <AnalyzeHistogram histogramColumns={histogramColumns} visibleCount={analysisTable.rows.length} />}
                   {!nodeAnalyticsSelected && analysisTable && analysisTable.rows.length === 0 && <MaestroEmptyResults onBrowse={() => setWorkspaceTab("browse")} title="No analysis results" description="No records match this analysis. Try the default Browse perspective."/>}
                   {!nodeAnalyticsSelected && analysisTable && analysisTable.rows.length > 0 && !(isCompareAnalysis && analyzeHistogram) && <MaestroAnalysisDataTable

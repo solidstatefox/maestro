@@ -1,5 +1,5 @@
 /** Generic FCT-to-XSLT compiler context. No provider-specific predicates or query plans. */
-import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
+import { compileFctScopeToSparql } from "@/lib/fct-sparql-translator";
 const escape = (value: string): string => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /** Extract the outer SELECT body, preserving nested groups, strings, and IRI tokens.
@@ -25,7 +25,7 @@ export function splitCompiledSelect(sparql: string): { prefix: string; where: st
 }
 
 export function providerFctContextXml(queryXml: string, shapeXml: string, shapeUri: string): { xml: string; timeoutMs: number } {
-  const compiled = compileFctXmlToSparql(queryXml);
+  const compiled = compileFctScopeToSparql(queryXml);
   if (!/^\?[A-Za-z][A-Za-z0-9_]*$/.test(compiled.target)) throw new Error("Provider requires a bound resource focus.");
   const outer = splitCompiledSelect(compiled.query);
   // XML IDs and the live query are passed unchanged; the compiled SPARQL WHERE

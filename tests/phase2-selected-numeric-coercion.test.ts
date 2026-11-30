@@ -27,7 +27,29 @@ test("Selected Categories preserve query-selected classes but no longer forge co
   const controller = read("src/canvas/utils/workspace-controller.tsx");
   const block = controller.slice(controller.indexOf("const classDisplayFacets ="), controller.indexOf("const categoryMetadataUrisKey ="));
   assert.match(block, /const classDisplayFacets = classFacets/);
-  assert.match(block, /const selectedClassDisplayFacets = Array\.from\(selectedClasses/);
+  assert.match(block, /const selectedClassDisplayFacets = useMemo\(\(\) => Array\.from\(selectedClasses/);
+  // Evaluate the real projection with a synchronous memo stand-in. Verify
+  // enumeration identity, selection coverage, counts and memo dependencies.
+  const present = { uri: "urn:present", label: "Present", count: 17 };
+  const other = { uri: "urn:other", label: "Other", count: 9 };
+  const classFacets = [present, other];
+  const selectedClasses = new Set(["urn:present", "urn:missing"]);
+  const dependencies: unknown[][] = [];
+  const useMemo = (compute: () => unknown, deps: unknown[]) => {
+    dependencies.push(deps);
+    return compute();
+  };
+  const result = new Function("classFacets", "selectedClasses", "useMemo", block +
+    "return {classDisplayFacets, visibleClassDisplayFacets, selectedClassDisplayFacets, unselectedClassDisplayFacets};"
+  )(classFacets, selectedClasses, useMemo);
+  assert.equal(result.classDisplayFacets, classFacets);
+  assert.equal(result.visibleClassDisplayFacets, classFacets);
+  assert.equal(result.selectedClassDisplayFacets[0], present);
+  assert.equal(result.selectedClassDisplayFacets[1].uri, "urn:missing");
+  assert.equal(result.selectedClassDisplayFacets.length, 2);
+  assert.deepEqual(result.unselectedClassDisplayFacets, [other]);
+  assert.equal(classFacets.length, 2);
+  assert.deepEqual(dependencies, [[selectedClasses, classFacets], [classFacets, selectedClasses]]);
   assert.doesNotMatch(block, /selectedClasses\)[\s\S]*?map\(\(uri\) => \(\{ uri, label: uri, count: 0 \}\)\)/);
   const ui = read("src/canvas/left/filter-pane.tsx");
   assert.match(ui, /selectedFacetCount\(classFacets\.find/);

@@ -1,0 +1,22 @@
+import type {TensorExecutionPlan} from "./execution-plan";
+import type {TensorCatalog} from "./catalog";
+import type {snapshotMaestroKindDefinitions} from "../maestro-kinds";
+import type {snapshotTensorLabels} from "../uri-labels";
+import type {ProviderResultRow} from "../provider-workspace-furniture";
+import type {FocusedTensorPopulation,SpiderGeometry,SpiderVertex} from "./resemblance-presentation";
+import type {SankeyCoverageGraph} from "../sankey-coverage";
+import type {SankeyQueryBranch} from "../sankey-query-tree";
+export type EvidenceBytes={status:number;partial:boolean;scope:string;bytes:ArrayBuffer};
+export type LabelSnapshot=ReturnType<typeof snapshotTensorLabels>;
+export type FocusSummary=Omit<FocusedTensorPopulation,"entries"|"axes"|"branches"> & {count:number;rows:ProviderResultRow[];comparisons:number;needsFocused:boolean};
+export type TensorWorkerCommands={
+  compute:{input:{plan:TensorExecutionPlan;evidence?:EvidenceBytes;registry:ReturnType<TensorCatalog["workerSource"]>;kinds:ReturnType<typeof snapshotMaestroKindDefinitions>;maxComparisons:number};output:null};
+  focus:{input:{plan:TensorExecutionPlan;labels:LabelSnapshot};output:FocusSummary};
+  focusedEvidence:{input:{plan:TensorExecutionPlan;path:SankeyQueryBranch[];evidence:EvidenceBytes};output:FocusSummary};
+  page:{input:{rows:readonly ProviderResultRow[]};output:{geometry:SpiderGeometry;rows:ProviderResultRow[]}};
+  correspondence:{input:{branchId:string;selectedKey:string};output:SankeyCoverageGraph};
+  child:{input:{ref:string};output:SpiderGeometry|undefined};
+};
+export type TensorWorkerCommand=keyof TensorWorkerCommands;
+export type TensorWorkerRequest={ [K in TensorWorkerCommand]:{id:number;command:K;input:TensorWorkerCommands[K]["input"]}}[TensorWorkerCommand];
+export type TensorWorkerReply={id:number;ok:true;value:unknown}|{id:number;ok:false;error:string}|{id:number;phase:string;milliseconds:number};

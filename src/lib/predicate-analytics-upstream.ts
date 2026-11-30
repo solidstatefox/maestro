@@ -37,8 +37,20 @@ export type PredicateUpstreamFailure = {
   proxyStatus?: number; explanation?: string;
 };
 
+/** Preserve the upstream response for successful partial rows as well as failures. */
+export function predicateUpstreamResponseXml({phase,response,body,endpoint}: Pick<PredicateUpstreamFailure,"phase"|"response"|"body"|"endpoint">): string {
+  const safeBody=sanitizeUpstreamDiagnostic(body,Infinity);
+  const headers=[...response.headers.entries()].filter(([name])=>!privateHeader.test(name))
+    .map(([name,value])=>`<fct:header name="${xml(name)}">${xml(sanitizeUpstreamDiagnostic(value,Infinity))}</fct:header>`).join("");
+  return `<fct:upstream phase="${xml(phase)}" endpoint="${xml(sanitizeUpstreamDiagnostic(endpoint,Infinity))}" response-url="${xml(sanitizeUpstreamDiagnostic(response.url,Infinity))}" redirected="${response.redirected ? "true" : "false"}" status="${response.status}" status-text="${xml(response.statusText)}">`+
+    `<fct:headers>${headers}</fct:headers><fct:body>${xml(safeBody)}</fct:body>`+
+    `<fct:body-base64 encoding="base64" charset="utf-8">${Buffer.from(safeBody,"utf8").toString("base64")}</fct:body-base64></fct:upstream>`;
+}
+
 export class PredicateAnalyticsUpstreamError extends Error {
   readonly upstreamStatus: number;
+  readonly upstreamEndpoint: string;
+  readonly upstreamSource: string;
   readonly status: number;
   private readonly xml: string;
   private readonly incomplete: boolean;
@@ -52,7 +64,6 @@ export class PredicateAnalyticsUpstreamError extends Error {
     const status = args.proxyStatus ?? ([204, 205, 304].includes(upstreamStatus) ? 502 : upstreamStatus);
     const sqlState = response.headers.get("X-SQL-State") || "";
     const sqlMessage = sanitizeUpstreamDiagnostic(response.headers.get("X-SQL-Message") || "", Infinity);
-    const safeBody = sanitizeUpstreamDiagnostic(body, Infinity);
     const safeQuery = sanitizeUpstreamDiagnostic(query, Infinity);
     const safeEndpoint = sanitizeUpstreamDiagnostic(endpoint, Infinity);
     const message = `${phase}: Virtuoso HTTP ${upstreamStatus} ${response.statusText || ""}`.trim() +
@@ -61,24 +72,19 @@ export class PredicateAnalyticsUpstreamError extends Error {
     super(message);
     this.name = "PredicateAnalyticsUpstreamError";
     this.upstreamStatus = upstreamStatus;
+    this.upstreamEndpoint = encodeURIComponent(safeEndpoint);
+    this.upstreamSource = response.headers.get("X-Maestro-Upstream-Source") === "cache" ? "cache" : "network";
     this.status = status;
     this.incomplete = incomplete;
-    const headers = [...response.headers.entries()]
-      .filter(([name]) => !privateHeader.test(name))
-      .map(([name, value]) => `<fct:header name="${xml(name)}">${xml(sanitizeUpstreamDiagnostic(value, Infinity))}</fct:header>`).join("");
-    const base64 = Buffer.from(safeBody, "utf8").toString("base64");
     this.xml = `<fct:facets xmlns:fct="${FCT_NS}">` +
       `<fct:complete>no</fct:complete><fct:error>${xml(message)}</fct:error>` +
-      `<fct:upstream phase="${xml(phase)}" endpoint="${xml(safeEndpoint)}" response-url="${xml(sanitizeUpstreamDiagnostic(response.url, Infinity))}" redirected="${response.redirected ? "true" : "false"}" status="${upstreamStatus}" status-text="${xml(response.statusText)}">` +
-      `<fct:headers>${headers}</fct:headers>` +
-      `<fct:body>${xml(safeBody)}</fct:body>` +
-      `<fct:body-base64 encoding="base64" charset="utf-8">${base64}</fct:body-base64>` +
-      `</fct:upstream><fct:sparql>${xml(safeQuery)}</fct:sparql></fct:facets>`;
+      predicateUpstreamResponseXml({phase,response,body,endpoint}) + `<fct:sparql>${xml(safeQuery)}</fct:sparql></fct:facets>`;
   }
   toResponse(): Response {
     return new Response(this.xml, {status:this.status,headers:{
       "Content-Type":"application/xml; charset=utf-8", "Cache-Control":"no-store",
       "X-Maestro-Failure-Origin":"upstream-http", "X-Maestro-Upstream-Status":String(this.upstreamStatus),
+      "X-Maestro-Upstream-Source":this.upstreamSource,"X-Maestro-Upstream-Endpoint":this.upstreamEndpoint,
       "X-Maestro-Incomplete":this.incomplete ? "true" : "false",
     }});
   }

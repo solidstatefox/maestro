@@ -287,7 +287,7 @@
   {
     "file": "tensor/similarity/identity.ttl",
     "destination": "tensor",
-    "asset": "45ee2df099da5d353fa9bd2ddef01dbe8962e9c738fedb7d0ebf79baf9becc89.json"
+    "asset": "3f5cfb6a722c8ef37effec4eb06a83e4cfd395c50d3e46f7d4c88a13a3f466b4.json"
   },
   {
     "file": "tensor/similarity/lexical.ttl",

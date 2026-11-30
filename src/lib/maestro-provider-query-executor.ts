@@ -52,11 +52,17 @@ export async function executeProviderEvidenceQuery(query: {addr:string; sparql:s
     headers:{"x-maestro-view-tab":scope.tab,"x-maestro-view-ribbon":scope.ribbon,"x-maestro-debug-source":"urn:maestro:component:ProviderEvidence","x-maestro-debug-component":"ProviderEvidence","Content-Type":"application/json", "x-maestro-query-timeout-ms":String(query.timeoutMs)},
     body:JSON.stringify({addr:query.addr,query:query.sparql,responseScope:"request",maxResponseBytes:query.maxResponseBytes}),
   });
-  const raw = await response.text(); signal.throwIfAborted();
-  if (!response.ok) throw new Error(`Provider evidence HTTP ${response.status}: ${sanitizeUpstreamDiagnostic(raw, Infinity)}`);
-  const payload = JSON.parse(raw);
+  if (!response.ok) throw new Error(`Provider evidence HTTP ${response.status}: ${sanitizeUpstreamDiagnostic(await response.text(), Infinity)}`);
+  signal.throwIfAborted();
   const status = Number(response.headers.get("X-Maestro-Upstream-Status"));
-  const partial = response.status !== 200 || status !== 200 || response.headers.get("X-Maestro-Incomplete") === "true" || response.headers.get("X-Maestro-Upstream-SQL-State") === "S1TAT" || payload?.incomplete === true;
-  if (partial) throw new Error(`Incomplete or unverified provider evidence (HTTP ${status || response.status}): ${response.headers.get("X-Maestro-Upstream-SQL-Message") ?? "complete upstream evidence is required"}`);
-  return {status,partial,scope:crypto.randomUUID(),payload};
+  const partial = response.status !== 200 || status !== 200 || response.headers.get("X-Maestro-Incomplete") === "true" || response.headers.get("X-Maestro-Upstream-SQL-State") === "S1TAT";
+  if (partial) {
+    const raw = await response.text();
+    signal.throwIfAborted();
+    throw new Error(`Incomplete or unverified provider evidence (HTTP ${status || response.status}): ${response.headers.get("X-Maestro-Upstream-SQL-Message") ?? "complete upstream evidence is required"}\n${sanitizeUpstreamDiagnostic(raw, Infinity)}`);
+  }
+  // Transfer bytes, not a main-thread JSON parse/structured clone of the evidence tree.
+  const bytes = await response.arrayBuffer(); signal.throwIfAborted();
+  if (bytes.byteLength > query.maxResponseBytes) throw new Error("Provider evidence exceeds response byte budget.");
+  return {status,partial,scope:crypto.randomUUID(),bytes};
 }

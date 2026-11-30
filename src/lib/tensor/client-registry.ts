@@ -3,7 +3,7 @@ import { GRAPH, resolveGraph } from "../constants/graphs";
 import { readBrowserSeedTriples, type SeedTerm, type SeedTriple } from "../client-graph-seed";
 import { personalContext, selectPersonal } from "../client-personal-sparql";
 import { loadPersonalAuthSession } from "../personal-auth";
-import { TensorRegistry, type ExecutionAdapters } from "./registry";
+import { TensorCatalog, type CatalogCapabilities } from "./catalog";
 import { validateTensorRegistryRdf } from "./rdf-validation";
 type Cell = {
     type?: string;
@@ -17,17 +17,21 @@ function fromCell(t: Cell | undefined): SeedTerm { if (typeof t?.value !== "stri
     return { termType: "BlankNode", value: `personal:${t.value}` }; if (t.type !== "literal" && t.type !== "typed-literal")
     throw new Error("Invalid registry term type"); return { termType: "Literal", value: t.value, ...(t.datatype ? { datatype: { value: t.datatype } } : {}), ...(t["xml:lang"] ? { language: t["xml:lang"] } : {}) }; }
 /** No independent lifecycle: invoked under the consumer's existing mount/actor signal. */
-export async function loadTensorRegistry(signal: AbortSignal, adapters: ExecutionAdapters = {}, includePersonal = true, scope?: import("../app-lifecycle/query-view-ownership").MaestroQueryScope): Promise<{
-    registry: TensorRegistry;
+export async function loadTensorRegistry(signal: AbortSignal, capabilities: CatalogCapabilities = {}, includePersonal = true, scope?: import("../app-lifecycle/query-view-ownership").MaestroQueryScope): Promise<{
+    registry: TensorCatalog;
     personalError?: string;
-}> { const builtin = await readBrowserSeedTriples(GRAPH.TENSOR, signal); await validateTensorRegistryRdf(builtin, []); const local = new TensorRegistry(builtin, [], { ...adapters, signal }); if (!includePersonal || !await loadPersonalAuthSession())
+}> { signal.throwIfAborted(); const builtin = await readBrowserSeedTriples(GRAPH.TENSOR, signal); signal.throwIfAborted(); await validateTensorRegistryRdf(builtin, []); signal.throwIfAborted(); const local = new TensorCatalog(builtin, [], capabilities); if (!includePersonal || !await loadPersonalAuthSession())
     return { registry: local }; try {
+    signal.throwIfAborted();
     const ctx = await personalContext(), graph = resolveGraph(GRAPH.TENSOR, ctx.base);
+    signal.throwIfAborted();
     const countRows = await selectPersonal(`SELECT (COUNT(*) AS ?count) WHERE { GRAPH <${graph}> { ?s ?p ?o } }`, ctx, signal, "TensorRegistry:Count", "view", scope);
+    signal.throwIfAborted();
     const count = countRows.length === 1 && /^\d+$/.test(countRows[0].count?.value ?? "") ? Number(countRows[0].count.value) : NaN;
     if (!Number.isSafeInteger(count) || count > 10000)
         throw new Error("Registry exceeds complete-read budget or count evidence is invalid");
     const rows = await selectPersonal(`SELECT ?s ?p ?o WHERE { GRAPH <${graph}> { ?s ?p ?o } } LIMIT 10001`, ctx, signal, "TensorRegistry:Definitions", "view", scope);
+    signal.throwIfAborted();
     if (rows.length !== count)
         throw new Error("Incomplete or concurrently modified personal registry");
     const managed = new Set(builtin.filter(t => t.subject.termType === "NamedNode").map(t => t.subject.value));
@@ -36,7 +40,8 @@ export async function loadTensorRegistry(signal: AbortSignal, adapters: Executio
     signal.throwIfAborted();
     if ((await personalContext()).session !== ctx.session)
         throw new Error("Personal session changed");
-    return { registry: new TensorRegistry(builtin, extension, { ...adapters, signal }) };
+    signal.throwIfAborted();
+    return { registry: new TensorCatalog(builtin, extension, capabilities) };
 }
 catch (e) {
     signal.throwIfAborted();

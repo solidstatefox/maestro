@@ -88,7 +88,13 @@ test("startup recheck selects only the retained ribbon; Browse teardown discards
  const entry=read("src/lib/app-lifecycle/restored-view-entry.ts");
  assert.match(entry,/export function decideRestoredViewStartup/);
  assert.match(entry,/export function decideRestoredViewEntry[\s\S]*?!input.analysisEligible/);
- assert.match(controller,/analysisEligible: analysisDefinitions.some\(item => item.uri === selectedAnalysisUri\)/);
+ // Restoration checks the requested destination, not the currently displayed
+ // ribbon. Startup admission does not grant foreground provider execution.
+ assert.match(controller,/analysisEligible: sameQuery && workspaceTab === "analyze" && analysisDefinitions\.some\(item => item\.uri === analysisUri\)/);
+ assert.match(expiry,/analysisEligible: false/);
+ assert.match(controller,/analysisUris: analysisDefinitions\.map\(item=>item\.uri\)/);
+ const authority=read("src/lib/app-lifecycle/query-view-ownership.ts");
+ assert.match(authority,/personal && e\.analysisUris\.includes\(selection\.selectedAnalysisUri\) \? phase\("analysis", e\.sessionKey\) : phase\("waiting"\)/);
  assert.match(controller,/analyzeDiscoveryController.observe\(\{active:workspaceTab === "analyze"/);
 });
 test("signed-out Browse does not repeatedly dispatch navigation",()=>{
@@ -159,8 +165,8 @@ test("saved destination paths use ribbon labels and retained intent, never the t
  assert.match(owner,/restoredViewDestination: restoredViewDestinationPath\(restoredViewWait.context.target,/);
  assert.match(owner,/personalPerspectiveFromUri\(uri\);\s*if \(personal\) return personal === "bookmarks" \? "Bookmarks" : "History"/);
  assert.match(owner,/return viewRibbonLabel\(uri\) \|\| analysisRibbonLabel\(uri\)/);
- assert.match(shell,/Maestro checks readiness every second/);
- assert.match(shell,/Saved destination: <strong[^>]*>\{workspace.restoredViewDestination\}<\/strong>/);
+ assert.match(shell,/Workspace initializing\. Destination will open when ready\./);
+ assert.match(shell,/<strong>Destination:<\/strong>/);
  assert.match(shell,/If you choose Browse, you can navigate there manually/);
 });
 

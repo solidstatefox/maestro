@@ -33,7 +33,7 @@ test('Personal facet requests and headers map to their own execution clock, not 
   assert.match(events,/beginMaestroQueryExecution\(componentScope\)/);
   assert.match(events,/for \(const complete of finish\) complete\(data.elapsedMs\)/);
   const client = read('src/lib/client-query-cache.ts');
-  assert.match(client,/subscribeMaestroQueryEvents\(telemetryId, clockScope,[\s\S]*componentClockScope\)/);
+  assert.match(client,/subscribeMaestroQueryEvents\(telemetryId, clockScope,[\s\S]*componentClockScope, \(\) => observeDispatchedQuery\(init\?\.signal\)\)/);
 });
 
 test('A scoped execution clock can be reset without disturbing other components',()=>{

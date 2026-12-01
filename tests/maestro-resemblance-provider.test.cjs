@@ -195,3 +195,20 @@ test('Axis normalization label and accessible name use the closed unit interval'
  assert.ok(ui.includes('ariaLabel="Normalization ν(δ(?p, ?o1, ?o2)) ∈ [0,1]"'));
  assert.ok(!ui.includes('∈ (0,1)'));
 });
+
+test('a compulsory structural branch is an unscored anchor, not a score or a lost recursive vertex',()=>{
+ const school={id:'d',iri:'urn:school',direction:'forward',children:[]},country={id:'i',iri:'urn:country',direction:'forward',children:[]};
+ const axis={branch:school,features:[{id:'d',term:{type:'bnode',value:'prototype',scope:'p'},children:[]}]};
+ const child={score:.7};
+ const pairs=['first','second'].map(value=>({candidate:{type:'bnode',value,scope:'response'},candidateKey:value,state:'scored',closeness:.7,raw:.7,child}));
+ const trace={axes:[{branchId:'d',predicate:'urn:school',direction:'forward',features:[{featureId:'d',state:'scored',closeness:.7,winner:'first',winners:['first'],pairs}]}]};
+ const entry={key:'urn:B',term:term('urn:B'),score:.7,trace};
+ const population={axes:[axis],branches:[school,country],entries:[entry]};
+ const page={rows:presentation.focusedResultRows(population,x=>x)};
+ const geom=presentation.focusedPageGeometry(population,page,x=>x);
+ assert.equal(geom.anchors.length,2);assert.equal(geom.anchors[1].branchId,'i');assert.equal(geom.anchors[1].unscored,true);
+ assert.equal(geom.series[1].vertices.length,2);assert.ok(geom.series[1].vertices.every(v=>v.branchId==='d'&&v.child===child));
+ assert.equal(geom.series[1].vertices.filter(v=>v.winner).length,1);assert.equal(page.rows[0].badges.length,2);assert.equal(page.rows[0].score,.7);
+ const one=presentation.makeSpiderGeometry([axis],[{key:entry.key,label:'B',color:'#123456',trace}],x=>x);
+ assert.equal(one.series[1].vertices.length,1);assert.equal(one.series[1].vertices[0].values.length,2);
+});

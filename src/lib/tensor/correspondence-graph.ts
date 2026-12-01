@@ -18,7 +18,7 @@ export function projectTraceCorrespondence(axes: readonly PrototypeAxis[], trace
   const add=(a:AxisTrace,parent:Readonly<SankeyTerm>,context:string)=>{
     for(const f of a.features){const source=prototypeNode(f.featureId,f.prototype);for(const pair of f.pairs){
       const key=JSON.stringify([context,sankeyTermKey(parent),pair.candidateKey]);let target=right.get(key);
-      if(target===undefined){target=graph.nodes.push({kind:"value",name:labelTerm(pair.candidate),term:{...pair.candidate},tooltip:`Candidate under ${labelTerm(parent)}`})-1;right.set(key,target);}
+      if(target===undefined){target=graph.nodes.push({kind:"value",name:labelTerm(pair.candidate),term:{...pair.candidate},tooltip:`Candidate under ${labelTerm(parent)}${pair.incompatibility?` · Incompatible: ${pair.incompatibility}`:""}`})-1;right.set(key,target);}
       const edge=JSON.stringify([source,target,pair.state,pair.closeness,f.winners.includes(pair.candidateKey)]);
       if(!links.has(edge)){links.add(edge);graph.links.push({source,target,value:1,winner:f.winners.includes(pair.candidateKey),similarity:pair.closeness,state:pair.state});}
     }}

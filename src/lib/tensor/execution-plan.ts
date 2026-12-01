@@ -7,7 +7,7 @@ import { compileTensorAuthoring } from "./compiler";
 import { decodeTensorEvidence, expandFeatureTree, type EvidenceResponse } from "./evidence";
 export function compileTensorExecutionPlan(tree:FctQueryTree, registry:TensorCatalog, maxRows:number) {
   const authoring=compileTensorAuthoring(tree,registry);
-  const compiled=compileFctXmlToSparql(authoring.populationXml,undefined,false,false,false,false,undefined,undefined,undefined,undefined,{branches:authoring.branches,maxRows});
+  const compiled=compileFctXmlToSparql(authoring.executionXml,undefined,false,false,false,false,undefined,undefined,undefined,undefined,{branches:authoring.branches,maxRows});
   if(!compiled.tensorEvidence)throw new Error("Tensor evidence projection was not compiled.");
   const projection=compiled.tensorEvidence;
   return Object.freeze({authoring,projection,sparql:compiled.query,timeoutMs:compiled.timeoutMs});
@@ -41,9 +41,9 @@ export function compileTensorFocusedEvidencePlan(plan:TensorExecutionPlan,path:r
     if(!hard||!hard.attributes.rid||hard.attributes.uid||["true","yes","1"].includes((hard.attributes.exclude??"").toLowerCase())||hard.attributes.derive||hard.attributes.pid)throw new Error(`Focused relationship ${b.id} has no supported exact resource projection.`);
     return [{id:b.id,iri:b.iri,direction:b.direction,hardRid:hard.attributes.rid,children:i===path.length-1?direct(hard):build(i+1,[],hard.children)}];
   };
-  const branches=build(0,plan.authoring.branches,plan.authoring.populationTree.children);
+  const branches=build(0,plan.authoring.branches,plan.authoring.executionTree.children);
   const authoring={...plan.authoring,branches};
-  const compiled=compileFctXmlToSparql(authoring.populationXml,undefined,false,false,false,false,undefined,undefined,undefined,undefined,{branches,maxRows});
+  const compiled=compileFctXmlToSparql(authoring.executionXml,undefined,false,false,false,false,undefined,undefined,undefined,undefined,{branches,maxRows});
   if(!compiled.tensorEvidence)throw new Error("Focused resource evidence projection was not compiled.");
   return {authoring,projection:compiled.tensorEvidence,sparql:compiled.query,timeoutMs:compiled.timeoutMs};
 }

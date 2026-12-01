@@ -22,11 +22,10 @@ import { InputGroup, InputGroupAddon, InputGroupText } from "@/components/ui/inp
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ChevronDown } from "lucide-react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { DynamicIcon, iconNames, type IconName } from "lucide-react/dynamic";
+import { ProviderIcon } from "@/components/ui/provider-icon";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 const validIri = (value: string) => value.length > 0 && value.length <= 4096 && /^[a-z][a-z0-9+.-]*:[^\s<>\"{}|^`\\]+$/i.test(value);
-const icons = new Set<string>(iconNames);
 type Provider = { uri: string; label: string; icon: string; stylesheet: string; requestsClassTree: boolean };
 export type FacetPresentation = {
   active: boolean; provider: Provider | null; providers: Provider[];
@@ -94,7 +93,7 @@ export function useFacetPresentation({direction, predicate, enabled, approvalRev
 export function FacetPresentationButton({presentation}: {presentation:FacetPresentation}) {
   const provider = presentation.provider;
   if (!provider) return null;
-  return <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<DynamicIcon name={(icons.has(provider.icon) ? provider.icon : "chart-pie") as IconName} className="size-4" aria-hidden="true"/>), {"type":"button", "aria-pressed":(presentation.active), "onClick":(presentation.toggle), "title":(provider.label), "className":(`inline-flex size-7 shrink-0 items-center justify-center rounded border border-input bg-background text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/header:opacity-100 ${presentation.active ? "border-sky-300 bg-sky-100 text-sky-800 dark:border-sky-700 dark:bg-sky-900/70 dark:text-sky-100" : ""}`), "aria-label":(presentation.active ? `Show facet checkboxes instead of ${provider.label}` : `Show ${provider.label}`)})} /><TooltipContent>{presentation.active ? "Show checkboxes" : provider.label}</TooltipContent></Tooltip>;
+  return <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<ProviderIcon name={provider.icon} fallbackName="chart-pie" className="size-4" aria-hidden="true"/>), {"type":"button", "aria-pressed":(presentation.active), "onClick":(presentation.toggle), "title":(provider.label), "className":(`inline-flex size-7 shrink-0 items-center justify-center rounded border border-input bg-background text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/header:opacity-100 ${presentation.active ? "border-sky-300 bg-sky-100 text-sky-800 dark:border-sky-700 dark:bg-sky-900/70 dark:text-sky-100" : ""}`), "aria-label":(presentation.active ? `Show facet checkboxes instead of ${provider.label}` : `Show ${provider.label}`)})} /><TooltipContent>{presentation.active ? "Show checkboxes" : provider.label}</TooltipContent></Tooltip>;
 }
 
 type Item = {uri:string;label:string;count:number;selected:boolean};

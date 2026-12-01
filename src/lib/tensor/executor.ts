@@ -10,7 +10,7 @@ import type { materializeTensorExecutionPlan } from "./execution-plan";
 import { MUI, type TensorRegistry } from "./registry";
 
 import { snapshotMaestroKinds, type MaestroKindSnapshot } from "../maestro-kinds";
-import { resolveTensorOperand, type ResolvedOperand, type OperandInterpretation } from "./operand";
+import { IncompatibleTensorOperand, resolveTensorOperand, type ResolvedOperand, type OperandInterpretation } from "./operand";
 
 export type MaterializedTensorPlan = ReturnType<typeof materializeTensorExecutionPlan>;
 /** Scoped by the worker to the exact completed evidence, registry and Kind
@@ -33,6 +33,7 @@ export type PairTrace = Readonly<{
   state: ScoreState; raw: number | null; closeness: number | null;
   child?: PolygonTrace;
   provenance?: ComparisonProvenance;
+  incompatibility?: string;
   operands?: Readonly<{prototype?:OperandInterpretation;candidate?:OperandInterpretation}>;
 }>;
 export type FeatureTrace = Readonly<{
@@ -114,6 +115,16 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
     try {const resolved=resolveTensorOperand(t,input,kinds,options.decodeStructuredOperand);operands.set(key,resolved);return resolved;}
     catch(error){return fail(`${role} operand at ${branch.iri} (${branch.id}), resource ${resource.value}, value ${JSON.stringify(t.value)}, datatype ${t.datatype??t.type}: ${error instanceof Error?error.message:String(error)}`);}
   }
+  type CandidateOperand = {operand:ResolvedOperand;reason?:never}|{operand?:never;reason:string};
+  const incompatible=(o:CandidateObject,reason:string):PairTrace=>Object.freeze({candidate:termCopy(o.term),candidateKey:sankeyTermKey(o.term),witnessRows:witnessCopy(o.witnessRows),state:"rejected",raw:null,closeness:null,incompatibility:reason});
+  const candidateOperands=new Map<string,CandidateOperand>();
+  function candidateOperand(t:SankeyTerm,input:string):CandidateOperand {
+    const key=JSON.stringify([input,sankeyTermKey(t)]);const cached=candidateOperands.get(key);if(cached)return cached;
+    let result:CandidateOperand;
+    try{result={operand:resolveTensorOperand(t,input,kinds,options.decodeStructuredOperand)};}
+    catch(e){if(!(e instanceof IncompatibleTensorOperand))throw e;result={reason:e.message};}
+    candidateOperands.set(key,result);return result;
+  }
   // Check authored operands even when the corresponding candidate property is missing.
   function validatePrototype(axes:readonly PrototypeAxis[],resource:SankeyTerm){
     for(const a of axes)for(const f of a.features){
@@ -165,7 +176,7 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
           if(f.weight<=0)continue;
           if(s.mode==="recursive"){
             for(const o of objects){if(f.exactAlternative&&sankeyTermKey(o.term)!==sankeyTermKey(f.term))continue;
-              if(o.term.type!=="uri"&&o.term.type!=="bnode")fail("recursive vertex is not a resource");
+              if(o.term.type!=="uri"&&o.term.type!=="bnode")continue;
               await visit(f.term,o.term,f.children,o.axes,o.witnessRows,s.polygon);}
           }else if(f.provenance!=="query-tree"&&s.metric){
             const metric=s.metric,d=registry.get(metric.iri,metric.version);
@@ -175,7 +186,7 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
             const lhs=resolveOperand(f.term,d.input,a.branch,"prototype",prototype);
             for(const o of objects){const key=comparisonKey(metric,f.term,o.term);
               if(memo?.raw.has(key)||group.pairs.has(key))continue;
-              const rhs=resolveOperand(o.term,d.input,a.branch,"candidate",candidate);group.pairs.set(key,[lhs.value,rhs.value]);}
+              const rhs=candidateOperand(o.term,d.input);if(rhs.operand)group.pairs.set(key,[lhs.value,rhs.operand.value]);}
           }
           await checkpoint();
         }
@@ -220,7 +231,7 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
       const metric = s.metric ? traceFunction(s.metric) : undefined;
       const normalization = s.normalization ? traceFunction(s.normalization) : undefined;
       const features: FeatureTrace[] = [];
-      const columnByKey=a.features.some(f=>f.exactAlternative)?new Map(objects.map((o,j)=>[sankeyTermKey(o.term),j])):undefined;
+      const columnByKey=new Map(objects.map((o,j)=>[sankeyTermKey(o.term),j]));
       const positiveRows=a.features.filter(f=>f.weight>0).length;
       reserve(positiveRows*objects.length);
       const matrix=axisMatrix(positiveRows,objects.length);
@@ -235,7 +246,7 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
           if (s.mode === "recursive") {
             for (const o of objects) {
               if(f.exactAlternative&&sankeyTermKey(o.term)!==sankeyTermKey(f.term))continue;
-              if (o.term.type !== "uri" && o.term.type !== "bnode") fail("recursive vertex is not a resource");
+              if (o.term.type !== "uri" && o.term.type !== "bnode") {pairs.push(incompatible(o,"recursive vertex is not a resource"));await checkpoint();continue;}
               const child = await polygon(f.term, o.term, f.children, o.axes, o.witnessRows, s.polygon);
               pairs.push(Object.freeze({ candidate: termCopy(o.term), candidateKey: sankeyTermKey(o.term), witnessRows: witnessCopy(o.witnessRows), state: child.state, raw: child.score, closeness: child.score, child }));
               await checkpoint();
@@ -256,19 +267,20 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
             for (let i = 0; i < objects.length; i += batchSize) {
               check();
               const chunk = objects.slice(i, i + batchSize);
-              const rhs=chunk.map(o=>resolveOperand(o.term,d.input,a.branch,"candidate",candidate));
+              const rhs=chunk.map(o=>candidateOperand(o.term,d.input));
               const isRemote=registry.hasBatchAdapter(d.entryPoint);
               const keys=memo||isRemote?chunk.map(o=>comparisonKey(metric!,f.term,o.term)):[];
               const raw: number[] = [];
               const misses:number[]=[];
-              for(let j=0;j<chunk.length;j++){const value=remoteRaw.get(keys[j])??memo?.raw.get(keys[j]);if(value===undefined)misses.push(j);else raw[j]=value;}
-              if(misses.length){if(isRemote)fail("missing prefetched remote comparison");const values=await compare.compareBatch(misses.map(j=>[lhs.value,rhs[j].value] as const),metric!.metadata);check();if(values.length!==misses.length)fail("incomplete comparison batch");misses.forEach((j,k)=>{raw[j]=values[k];remember(memo?.raw,keys[j],values[k]);});}
+              for(let j=0;j<chunk.length;j++){if(!rhs[j].operand)continue;const value=remoteRaw.get(keys[j])??memo?.raw.get(keys[j]);if(value===undefined)misses.push(j);else raw[j]=value;}
+              if(misses.length){if(isRemote)fail("missing prefetched remote comparison");const values=await compare.compareBatch(misses.map(j=>[lhs.value,rhs[j].operand!.value] as const),metric!.metadata);check();if(values.length!==misses.length)fail("incomplete comparison batch");misses.forEach((j,k)=>{raw[j]=values[k];remember(memo?.raw,keys[j],values[k]);});}
               check();
               chunk.forEach((o, j) => {
+                const operand=rhs[j].operand;if(!operand){pairs.push(incompatible(o,rhs[j].reason!));return;}
                 const normalizationKey=memo?JSON.stringify([keys[j],normalization!.iri,normalization!.version,normalization!.metadata]):"";
                 let q=memo?.normalized.get(normalizationKey);
                 if(q===undefined){q=unit(registry.normalize(normalization!.iri,raw[j],d.output,normalization!.metadata,normalization!.version));remember(memo?.normalized,normalizationKey,q);}
-                pairs.push(Object.freeze({ candidate: termCopy(o.term), candidateKey: sankeyTermKey(o.term), witnessRows: witnessCopy(o.witnessRows), state: "scored", raw: raw[j], closeness: q, provenance: "metric", ...(lhs.interpretation||rhs[j].interpretation?{operands:Object.freeze({prototype:lhs.interpretation,candidate:rhs[j].interpretation})}:{}) }));
+                pairs.push(Object.freeze({ candidate: termCopy(o.term), candidateKey: sankeyTermKey(o.term), witnessRows: witnessCopy(o.witnessRows), state: "scored", raw: raw[j], closeness: q, provenance: "metric", ...(lhs.interpretation||operand.interpretation?{operands:Object.freeze({prototype:lhs.interpretation,candidate:operand.interpretation})}:{}) }));
               });
               await checkpoint(chunk.length);
             }
@@ -278,7 +290,7 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
           else {
             let best: number | null = null;
             if(pairs.some(p=>p.state==="scored")){
-              pairs.forEach((p,j)=>{if(p.state==="scored")matrix.set(rowIndex,columnByKey?.get(p.candidateKey)??j,unit(p.closeness!));});
+              pairs.forEach((p,j)=>{if(p.state==="scored")matrix.set(rowIndex,columnByKey.get(p.candidateKey)??j,unit(p.closeness!));});
               best=matrix.rowMax(rowIndex);
             }
             result = best === null ? missingState(s, registry) : { state: "scored", closeness: best };

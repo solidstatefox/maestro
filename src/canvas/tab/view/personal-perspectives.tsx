@@ -10,7 +10,8 @@ import { loadPerspectiveCollection } from "@/lib/client-perspective-collections"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Search, Trash2, RefreshCw, Pin, PinOff, Play, Pencil } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { DynamicIcon, iconNames, type IconName } from "lucide-react/dynamic";
+import type { IconName } from "lucide-react/dynamic";
+import { ProviderIcon, isProviderIconName } from "@/components/ui/provider-icon";
 import { createPortal } from "react-dom";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -35,7 +36,6 @@ function isPerspectiveCancellation(error: unknown, signal?: AbortSignal): boolea
     /^(?:the operation was aborted|this operation was aborted|fetch was aborted)$/i.test(error.message);
 }
 
-const validAppbarIcons = new Set<string>(iconNames);
 type Provider = { kind: "bookmarks" | "history"; label: string; template: string };
 type Entry = { uri: string; label: string; created: string; description: string; url: string; queryXml: string;
   tags?: string[]; tagPredicates?: string[]; lastResultCount?: number | null; lastNewCount?: number | null };
@@ -132,7 +132,7 @@ export function PersonalPerspectives({ foregroundCoordinator, foregroundGenerati
     setAppbarBusy(true);
     try {
       if (action === "add") {
-        if (!validAppbarIcons.has(appbarIcon.trim())) throw new Error("Choose a valid Lucide icon name, e.g. bookmark or map-pin.");
+        if (!isProviderIconName(appbarIcon.trim())) throw new Error("Choose a valid Lucide icon name, e.g. bookmark or map-pin.");
       }
       const result = await manageAppbarButtons({action,bookmark,provider,tooltip:appbarTooltip,icon:appbarIcon},signal);
       signal.throwIfAborted();
@@ -245,7 +245,7 @@ export function PersonalPerspectives({ foregroundCoordinator, foregroundGenerati
     }
     const slots = Array.from(resultsRef.current?.querySelectorAll<HTMLElement>("[data-perspective-appbar-icon]") ?? [])
       .map(element => ({ element, icon: element.dataset.perspectiveAppbarIcon ?? "" }))
-      .filter((item): item is IconSlot => validAppbarIcons.has(item.icon));
+      .filter((item): item is IconSlot => isProviderIconName(item.icon));
     setBookmarkActionSlots(Array.from(resultsRef.current?.querySelectorAll<HTMLElement>("[data-perspective-bookmark-actions-slot='true'][data-perspective-id]") ?? []).flatMap(element => {
       const id = element.dataset.perspectiveId ?? "";
       const row = collection?.rows.find(entry => entry.uri === id);
@@ -402,7 +402,7 @@ export function PersonalPerspectives({ foregroundCoordinator, foregroundGenerati
           slot.element,
         ))}
         {(scopeIsReady && renderedSignature === contentSignature ? iconSlots.filter(slot=>resultsRef.current?.contains(slot.element)) : []).map(slot => createPortal(
-          <DynamicIcon name={slot.icon} className="size-4 text-muted-foreground" aria-hidden="true" />,
+          <ProviderIcon name={slot.icon} fallbackName="bookmark" className="size-4 text-muted-foreground" aria-hidden="true" />,
           slot.element,
         ))}
       </div>}
@@ -422,7 +422,7 @@ export function PersonalPerspectives({ foregroundCoordinator, foregroundGenerati
       <DialogContent><DialogHeader><DialogTitle>Pin bookmark to appbar</DialogTitle><DialogDescription>Choose the button tooltip and Lucide icon name. Maximum five bookmark buttons.</DialogDescription></DialogHeader>
         <label className="block text-sm">Tooltip<Input value={appbarTooltip} maxLength={120} onChange={e=>setAppbarTooltip(e.target.value)}/></label>
         <label className="block text-sm">Lucide icon name<Input value={appbarIcon} placeholder="bookmark" onChange={e=>setAppbarIcon(e.target.value)}/></label>
-        <div className="flex justify-end gap-2"><Button variant="outline" onClick={()=>setAppbarCandidate("")} disabled={appbarBusy}>Cancel</Button><Tooltip><TooltipTrigger render={<Button aria-label="Pin to appbar" size="icon" disabled={appbarBusy || !appbarTooltip.trim() || !validAppbarIcons.has(appbarIcon.trim())} onClick={()=>void editAppbar("add",appbarCandidate)}><Pin className="size-4" aria-hidden="true"/></Button>} /><TooltipContent>Pin to appbar</TooltipContent></Tooltip></div>
+        <div className="flex justify-end gap-2"><Button variant="outline" onClick={()=>setAppbarCandidate("")} disabled={appbarBusy}>Cancel</Button><Tooltip><TooltipTrigger render={<Button aria-label="Pin to appbar" size="icon" disabled={appbarBusy || !appbarTooltip.trim() || !isProviderIconName(appbarIcon.trim())} onClick={()=>void editAppbar("add",appbarCandidate)}><Pin className="size-4" aria-hidden="true"/></Button>} /><TooltipContent>Pin to appbar</TooltipContent></Tooltip></div>
       </DialogContent>
     </Dialog>
   </div>;

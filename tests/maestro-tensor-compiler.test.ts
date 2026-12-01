@@ -23,7 +23,7 @@ const view=n("z","view",{type:"list",limit:"2",offset:"22"});
 const lit=(id:string,value:string,datatype="integer",children:FctQueryNode[]=[])=>n(id,"value",{datatype},children,value);
 const uri=(id:string,value:string,children:FctQueryNode[]=[])=>lit(id,value,"uri",children);
 const prop=(id:string,iri:string,children:FctQueryNode[],attrs:Record<string,string>={})=>n(id,"property",{iri,rid:id,...attrs},children);
-const fixture=():FctQueryTree=>ensureFctQueryIds({name:"query",attributes:{id:"a",addr:"urn:g@https://example.org/sparql"},children:[n("b","class",{iri:"urn:University"}),prop("d","urn:school",[prop("e","urn:enrollment",[lit("f","25000"),n("aa","axis",{},[n("ab","weight",{feature:"f"},[],"5")])]),prop("g","urn:endowment",[lit("h","100"),n("ac","axis",{},[n("ad","weight",{feature:"h"},[],"5")])])]),prop("i","urn:country",[uri("j","urn:country")]),view]});
+const fixture=():FctQueryTree=>ensureFctQueryIds({name:"query",attributes:{id:"a",addr:"urn:g@https://example.org/sparql"},children:[n("b","class",{iri:"urn:University"}),prop("d","urn:school",[prop("e","urn:enrollment",[lit("f","25000"),n("aa","axis",{},[n("ab","weight",{feature:"f",prototypical:"true"},[],"5")])]),prop("g","urn:endowment",[lit("h","100"),n("ac","axis",{},[n("ad","weight",{feature:"h",prototypical:"true"},[],"5")])])]),prop("i","urn:country",[uri("j","urn:country")]),view]});
 const get=(tree:FctQueryTree,id:string):FctQueryNode=>{const walk=(xs:FctQueryNode[]):FctQueryNode|undefined=>xs.find(x=>x.id===id)??xs.map(x=>walk(x.children)).find(Boolean);return walk(tree.children)!;};
 const projection:TensorEvidenceProjection={rootColumn:"tensorRoot",countColumn:"tensorCount",maxRows:20,paths:[["d","e"],["d","g"],["i"]],columns:[{branchId:"d",column:"tensorV1"},{branchId:"e",column:"tensorV2"},{branchId:"g",column:"tensorV3"},{branchId:"i",column:"tensorV4"}]};
 const U=(value:string)=>({type:"uri",value});const B=(value:string)=>({type:"bnode",value});const L=(value:string)=>({type:"literal",value,datatype:"http://www.w3.org/2001/XMLSchema#integer"});
@@ -40,13 +40,13 @@ const reply=(bindings:Record<string,unknown>[],p=projection)=>factorizedReply(bi
 test("root prototype, soft branches, hard marker, original source and pagination are separated",()=>{
  const tree=fixture(), before=JSON.stringify(tree),plan=compileTensorAuthoring(tree,registry);
  assert.equal(JSON.stringify(tree),before);assert.equal(plan.prototype.term.type,"bnode");assert.equal(plan.prototype.term.value,"a");assert.equal(plan.prototype.sourceTerms.length,0);
- assert.deepEqual(plan.populationTree.children.map(x=>x.id),["b","i","z"]);assert.match(plan.populationXml,/urn:country/);assert.doesNotMatch(plan.populationXml,/urn:school|urn:exemplar|<axis\b/);
- assert.equal(plan.prototype.axes[0].features[0].term.type,"bnode");assert.equal(plan.prototype.axes[0].features[0].children.length,2);assert.equal(plan.configurationFocusId,"a");assert.equal(plan.prototype.axes[1].features[0].provenance,"query-tree");assert.equal(plan.prototype.axes[1].specification.metric,undefined);
+ assert.deepEqual(plan.populationTree.children.map(x=>x.id),["b","d","i","z"]);assert.match(plan.populationXml,/urn:country/);assert.match(plan.populationXml,/urn:school/);assert.doesNotMatch(plan.populationXml,/25000|<axis\b/);assert.doesNotMatch(plan.executionXml,/urn:school/);
+ assert.equal(plan.prototype.axes[0].features[0].term.type,"bnode");assert.equal(plan.prototype.axes[0].features[0].children.length,2);assert.equal(plan.configurationFocusId,"a");assert.equal(plan.prototype.axes.length,1);
  const deep=structuredClone(tree);deep.children=deep.children.filter(x=>x.name!=="view");get(deep,"e").children.push({...view,attributes:{type:"list",offset:"88",limit:"10"}});
- const moved=compileTensorAuthoring(deep,registry);assert.equal(moved.configurationFocusId,"e");assert.deepEqual(moved.presentationBranches[0].children.map(b=>b.id),["e","g"]);assert.equal(moved.rankKey,plan.rankKey);assert.equal(moved.populationXml,plan.populationXml);
+ const moved=compileTensorAuthoring(deep,registry);assert.equal(moved.configurationFocusId,"e");assert.deepEqual(moved.presentationBranches[0].children.map(b=>b.id),["e","g"]);assert.equal(moved.rankKey,plan.rankKey);assert.notEqual(moved.populationXml,plan.populationXml);assert.equal(moved.executionXml,plan.executionXml);
 });
 test("registry functions, normalization parameters, individual weights and four penalties are compiled",()=>{
- const tree=fixture();get(tree,"e").children=get(tree,"e").children.filter(x=>x.name!=="axis");get(tree,"e").children.push(n("l","axis",{},[n("m","metric",{iri:MUI+"AbsoluteDistance"}),n("o","normalization",{iri:MUI+"LinearNormalization"},[n("p","param",{name:"scale",value:"20000"})]),n("r","weight",{feature:"f"},[],"6"),n("s","penalty",{threshold:"0.8"},[n("t","semantic",{under:"2",over:"3"}),n("u","cardinality",{under:"4",over:"5"})])]));
+ const tree=fixture();get(tree,"e").children=get(tree,"e").children.filter(x=>x.name!=="axis");get(tree,"e").children.push(n("l","axis",{},[n("m","metric",{iri:MUI+"AbsoluteDistance"}),n("o","normalization",{iri:MUI+"LinearNormalization"},[n("p","param",{name:"scale",value:"20000"})]),n("r","weight",{feature:"f",prototypical:"true"},[],"6"),n("s","penalty",{threshold:"0.8"},[n("t","semantic",{under:"2",over:"3"}),n("u","cardinality",{under:"4",over:"5"})])]));
  const axis=compileTensorAuthoring(tree,registry).prototype.axes[0].features[0].children[0];assert.equal(axis.specification.weights.f,6);assert.equal(axis.specification.metric?.iri,MUI+"AbsoluteDistance");assert.equal(axis.specification.normalization?.metadata.scale,20000);assert.deepEqual(axis.specification.penalty,{tau:.8,semanticUnder:2,semanticOver:3,cardinalityUnder:4,cardinalityOver:5});
  assert.match(serializeFctQuery(tree),/<axis[^>]*>/);assert.match(serializeFctQuery(tree),/feature="f"/);
  get(tree,"r").attributes.feature="not-a-feature";assert.throws(()=>compileTensorAuthoring(tree,registry),/unknown or duplicate feature/);
@@ -54,19 +54,19 @@ test("registry functions, normalization parameters, individual weights and four 
 test("invalid weight references are diagnosed before an empty prototype axis",()=>{
  const dangling=fixture();get(dangling,"ab").attributes.feature="h";
  assert.throws(()=>compileTensorAuthoring(dangling,registry),/unknown or duplicate feature h/);
- const duplicate=fixture();get(duplicate,"aa").children.push(n("ae","weight",{feature:"f"},[],"6"));
+ const duplicate=fixture();get(duplicate,"aa").children.push(n("ae","weight",{feature:"f",prototypical:"true"},[],"6"));
  assert.throws(()=>compileTensorAuthoring(duplicate,registry),/unknown or duplicate feature f/);
  const empty=fixture();get(empty,"aa").children=[];
- assert.equal(compileTensorAuthoring(empty,registry).prototype.axes[0].features[0].children[0].features[0].provenance,"query-tree");
+ assert.deepEqual(compileTensorAuthoring(empty,registry).prototype.axes[0].features[0].children.map(a=>a.branch.id),["g"]);
 });
 test("hard nested filters retain the exact parent relationship binding",()=>{
  const tree=fixture();get(tree,"d").children.push(prop("l","urn:country",[uri("m","urn:country")]));
- const plan=compileTensorAuthoring(tree,registry);assert.equal(plan.branches[0].hardRid,"d");assert.equal(plan.branches[0].children[0].hardRid,undefined);assert.match(plan.populationXml,/urn:school/);assert.match(plan.populationXml,/urn:country/);assert.doesNotMatch(plan.populationXml,/urn:enrollment/);
+ const plan=compileTensorAuthoring(tree,registry);assert.equal(plan.branches[0].hardRid,"d");assert.equal(plan.branches[0].children[0].hardRid,undefined);assert.match(plan.populationXml,/urn:school/);assert.match(plan.populationXml,/urn:country/);assert.match(plan.populationXml,/urn:enrollment/);assert.doesNotMatch(plan.executionXml,/urn:enrollment/);
 });
 test("unsupported semantics fail closed instead of inventing a population",()=>{
  const tree=fixture();get(tree,"d").attributes.uid="x";assert.throws(()=>compileTensorAuthoring(tree,registry),/cannot use OR/);delete get(tree,"d").attributes.uid;
  get(tree,"f").attributes.op=">";assert.throws(()=>compileTensorAuthoring(tree,registry),/non-constant|requires a direct|prototype/i);delete get(tree,"f").attributes.op;
- get(tree,"i").children[0].attributes={from:"d"};get(tree,"i").children[0].text="";assert.throws(()=>compileTensorAuthoring(tree,registry),/missing or unsupported node ID/);
+ get(tree,"i").children[0].attributes={from:"d"};get(tree,"i").children[0].text="";assert.match(compileTensorAuthoring(tree,registry).executionXml,/from="d"/);
 });
 test("two real child resources remain separate even when rows have unequal cardinality; absent objects are explicit",()=>{
  const plan=compileTensorAuthoring(fixture(),registry),r=reply([
@@ -126,7 +126,7 @@ test("SPARQL execution plan retains graph scope and hard variables, optional des
  const country=new RegExp(`${variable.replace("?","\\?")} <urn:schoolCountry> (\\?s\\d+) \\.`).exec(query);assert.ok(country);
  assert.ok(query.includes(`${country![1]} AS ?tensorV4`));
  assert.equal(plan.authoring.branches[0].children.find(b=>b.id==="l")?.hardRid,"l");
- assert.deepEqual(plan.authoring.prototype.axes[0].features[0].children.map(a=>a.branch.id),["e","g","l"]);
+ assert.deepEqual(plan.authoring.prototype.axes[0].features[0].children.map(a=>a.branch.id),["e","g"]);
  assert.deepEqual(plan.projection.paths,[["d","e"],["d","g"],["d","l"],["i"]]);
  assert.match(query,/UNION/);
  const response=factorizedReply([{tensorRoot:U("urn:A"),tensorV1:B("school"),tensorV2:L("25000"),tensorV3:L("100"),tensorV4:U("urn:country"),tensorV5:U("urn:country")}],plan.projection);
@@ -148,8 +148,8 @@ test("compiled and materialized Stage 3 evidence flows into exact Stage 4 root r
  const compiled=materializeTensorExecutionPlan(plan,data);
  const r=await executeTensorPlan(compiled,registry,{maxComparisons:100});
  assert.deepEqual(r.ranked.map(c=>c.root.value),["urn:A","urn:B","urn:C"]);
- assert.equal(r.ranked[0].score,1);assert.ok(Math.abs(r.ranked[1].score-.5)<1e-12);assert.ok(Math.abs(r.ranked[2].score-(1-Math.sqrt(.5)))<1e-12);
- const witness=r.ranked[0].trace.axes[1].features[0].pairs[0];assert.equal(witness.provenance,"query-tree");assert.equal(witness.raw,0);assert.equal(witness.closeness,1);
+ assert.equal(r.ranked[0].score,1);assert.ok(Math.abs(r.ranked[1].score-(1-Math.sqrt(.5)))<1e-12);assert.equal(r.ranked[2].score,0);
+ assert.equal(r.ranked[0].trace.axes.length,1);assert.ok(compiled.evidence.rows.some(row=>row.bindings.i?.value==="urn:country"));
  assert.equal(r.ranked[1].trace.axes[0].features[0].pairs.length,2);
 });
 
@@ -169,14 +169,25 @@ test("Stage 6: complete recursive ranking is the sole source of paged Spider geo
  const ranking=await executeTensorPlan(materialized,registry,{maxComparisons:100,signal:owner.signal});
  const rows=resultRows(ranking,uri=>uri.split(":").pop()!);
  assert.deepEqual(rows.map(r=>r.title),["A","B","C"]);
- assert.equal(rows[0].score,1);assert.ok(Math.abs(rows[1].score!-.5)<1e-12);assert.ok(Math.abs(rows[2].score!-(1-Math.sqrt(.5)))<1e-12);
+ assert.equal(rows[0].score,1);assert.ok(Math.abs(rows[1].score!-(1-Math.sqrt(.5)))<1e-12);assert.equal(rows[2].score,0);
  const channel=new ProviderFurnitureChannel(2);channel.attach(owner.signal);channel.publish(owner.signal,{complete:true,rows});
  const page=channel.read(owner.signal);assert.equal(page.total,3);assert.deepEqual(page.rows.map(r=>r.title),["A","B"]);
- const geometry=(p:typeof page)=>makeSpiderGeometry(plan.authoring.prototype.axes,currentRankedPage(ranking,p).map((r,i)=>({key:r.root.value,label:p.rows[i].title,color:p.rows[i].color!,trace:r.trace})),uri=>uri);
+ const rootPopulation=focusTensorPopulation(plan.authoring,ranking,uri=>uri,materialized.evidence);
+ assert.deepEqual(rootPopulation.branches.map(b=>b.id),["d","i"]);
+ assert.equal(rootPopulation.axes.length,1); // country qualifies membership, not score
+ const geometry=(p:typeof page)=>{
+   assert.deepEqual(currentRankedPage(ranking,p).map(r=>r.root.value),p.rows.map(r=>r.uri));
+   return focusedPageGeometry(rootPopulation,p,uri=>uri);
+ };
  const first=geometry(page);assert.deepEqual(first.series.map(s=>s.key),["prototype",rows[0].uri,rows[1].uri]);
- const b=first.series[2].vertices.filter(v=>v.branchId==="d");assert.equal(b.length,2);assert.equal(rows[1].badges?.length,3);assert.ok(b.every(v=>v.child&&v.term?.type==="bnode"));assert.equal(b.filter(v=>v.winner).length,1);assert.ok(b.every(v=>Math.abs(v.radius-(1-Math.sqrt(.5)))<1e-12));assert.equal(first.series[2].vertices.find(v=>v.branchId==="i")?.radius,1);
+ assert.equal(first.anchors.find(a=>a.branchId==="i")?.unscored,true);
+ // A deliberately one-dimensional geometry has one dot, but retains both
+ // actual school operands. Do not confuse this with the full structural UI.
+ const scalar=makeSpiderGeometry(plan.authoring.prototype.axes,[{key:rows[1].uri,label:rows[1].title,color:rows[1].color!,trace:ranking.ranked[1].trace}],uri=>uri);
+ assert.equal(scalar.series[1].vertices.length,1);assert.equal(scalar.series[1].vertices[0].values?.length,2);
+ const b=first.series[2].vertices.filter(v=>v.branchId==="d");assert.equal(b.length,2);assert.equal(rows[1].badges?.length,2);assert.ok(b.every(v=>v.child&&v.term?.type==="bnode"));assert.equal(b.filter(v=>v.winner).length,1);assert.ok(b.every(v=>Math.abs(v.radius-(1-Math.sqrt(.5)))<1e-12));assert.equal(first.series[2].vertices.find(v=>v.branchId==="i"),undefined);
  channel.select(rows[1].uri);channel.highlight(rows[1].uri);assert.equal(channel.read(owner.signal).highlightedUri,rows[1].uri);
- channel.setPage(1);const second=channel.read(owner.signal);assert.equal(second.selectedUri,"");assert.ok(Math.abs(second.rows[0].score!-(1-Math.sqrt(.5)))<1e-12);assert.deepEqual(geometry(second).series.map(s=>s.key),["prototype",rows[2].uri]);
+ channel.setPage(1);const second=channel.read(owner.signal);assert.equal(second.selectedUri,"");assert.equal(second.rows[0].score,0);assert.deepEqual(geometry(second).series.map(s=>s.key),["prototype",rows[2].uri]);
  const {parseFctAuthoringTree}=await import("../src/lib/fct-query-clone");
  const moved=parseFctAuthoringTree(xml);const view=moved.children.find(x=>x.name==="view")!;moved.children=moved.children.filter(x=>x!==view);get(moved,"e").children.push(view);
  const focusPlan=compileTensorExecutionPlan(moved,registry,50);assert.equal(focusPlan.authoring.rankKey,plan.authoring.rankKey);assert.equal(focusPlan.sparql,plan.sparql);
@@ -212,8 +223,8 @@ test("stock Query Tree constraint evidence retains its hard binding through fact
  const xml=readFileSync("tests/fixtures/tensor-query-tree-stock.xml","utf8");
  const plan=compileTensorExecutionPlanFromXml(xml,registry,100000);
  assert.match(plan.sparql,/UNION/);assert.equal(plan.projection.columns.length,7);assert.ok(plan.projection.paths.length>1);
- const party=plan.authoring.prototype.axes[0].features[0].children.find(a=>a.branch.id==="n")!.features[0].children.find(a=>a.branch.id==="a3")!;
- assert.equal(party.features[0].provenance,"query-tree");assert.equal(party.hardRid,"m");assert.equal(party.specification.metric,undefined);
+ const governor=plan.authoring.prototype.axes[0].features[0].children.find(a=>a.branch.id==="n")!;
+ assert.ok(!governor.features[0].children.some(a=>a.branch.id==="a3"));assert.equal(plan.authoring.branches[0].children.find(a=>a.id==="n")?.children.find(a=>a.id==="a3")?.hardRid,"m");
 });
 test("query-tree alternatives use the ordinary bound value and do not invent a matching alternative",async()=>{
  const {compileTensorExecutionPlan,materializeTensorExecutionPlan}=await import("../src/lib/tensor/execution-plan");
@@ -222,7 +233,7 @@ test("query-tree alternatives use the ordinary bound value and do not invent a m
  const plan=compileTensorExecutionPlan(tree,registry,50);
  const data=reply([{tensorRoot:U("urn:A"),tensorV1:B("school"),tensorV2:L("25000"),tensorV3:L("100"),tensorV4:U("urn:other")}]);
  const ranking=await executeTensorPlan(materializeTensorExecutionPlan(plan,data),registry,{maxComparisons:100});
- const axis=ranking.ranked[0].trace.axes[1];assert.equal(axis.features[0].pairs.length,0);assert.equal(axis.features[1].pairs[0].provenance,"query-tree");assert.equal(axis.features[1].pairs[0].raw,0);assert.equal(axis.features[1].pairs[0].closeness,1);assert.equal(ranking.ranked[0].score,1);
+ assert.equal(ranking.ranked[0].trace.axes.length,1);assert.equal(ranking.ranked[0].score,1);assert.match(plan.authoring.executionXml,/urn:other/);
 });
 test("compulsory carrier keeps the original recursive child score without a new identity blend",async()=>{
  const {compileTensorExecutionPlan,materializeTensorExecutionPlan}=await import("../src/lib/tensor/execution-plan");
@@ -243,7 +254,7 @@ test("factorized evidence avoids sibling products without changing candidate mem
  assert.equal(wide.length,600);assert.equal(response.payload.results.bindings.length,51);
  const actual=materializeTensorExecutionPlan(plan,response);assert.equal(actual.candidates.length,1);
  const child=actual.candidates[0].axes[0].objects[0];assert.equal(child.term.type,"bnode");assert.equal(child.axes[0].objects.length,20);assert.equal(child.axes[1].objects.length,30);
- assert.equal(actual.candidates[0].axes[1].objects.length,1);
+ assert.equal(actual.candidates[0].axes.length,1);assert.ok(actual.evidence.rows.some(row=>row.bindings.i?.value==="urn:country"));
  assert.throws(()=>materializeTensorExecutionPlan({...plan,projection:{...plan.projection,maxRows:50}},response),/budget/);
 });
 
@@ -258,7 +269,13 @@ test("party prototype compiles country, colour and founder birthplace as separat
  <axis id="bh"><weight feature="b9" prototypical="true" id="bi">5</weight></axis></property><view type="list" limit="30" offset="0" id="c"/></query>`;
  const plan=compileTensorExecutionPlanFromXml(xml,registry,5000);
  assert.deepEqual(plan.projection.paths,[["b8","ba"],["b8","bc"],["b8","be","bf"]]);
- assert.doesNotMatch(plan.authoring.populationXml,/<property\b/);
+ assert.match(plan.authoring.populationXml,/birthPlace/);assert.doesNotMatch(plan.authoring.executionXml,/<property\b/);
  assert.match(plan.sparql,/LIMIT 5001/);assert.match(plan.sparql,/UNION/);
  assert.doesNotMatch(plan.sparql,/Social_Credit_Party_of_Canada|Kippen, Ontario, Canada/);
+});
+
+// The original live query is unchanged; no unmarked binding may be removed.
+test("candidate shape preserves anchors, view, group and hard bindings; mixed direct values compare independently",()=>{
+ const tree=fixture();get(tree,"d").attributes.group="true";tree.attributes.order="yes";tree.children.unshift(n("ay","a",{href:"e"}));get(tree,"e").children.push(lit("az","10"));
+ const before=JSON.stringify(tree),plan=compileTensorAuthoring(tree,registry);assert.equal(JSON.stringify(tree),before);assert.equal(plan.populationTree.attributes.order,"yes");assert.equal(get(plan.populationTree,"d").attributes.group,"true");assert.equal(get(plan.populationTree,"ay").attributes.href,"e");assert.equal(get(plan.populationTree,"az").text,"10");assert.ok(!get(plan.populationTree,"e").children.some(v=>v.id==="f"));assert.equal(plan.branches[0].children[0].hardRid,undefined);
 });

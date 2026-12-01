@@ -30,7 +30,7 @@ export function setAxisWeight(axis:FctQueryNode,weight:number,feature?:string,pr
   const next={...axisNode("weight",feature?{feature,...(membership!==undefined?{prototypical:membership}:{})}:{}),id:prior?.id??"",text:String(weight)};
   return {...axis,children:prior?axis.children.map(c=>c===prior?next:c):[...axis.children,next]};
 }
-export const isPrototypeWeight=(n:FctQueryNode)=>n.name==="weight"&&Boolean(n.attributes.feature)&&n.attributes.prototypical!=="false";
+export const isPrototypeWeight=(n:FctQueryNode)=>n.name==="weight"&&Boolean(n.attributes.feature)&&n.attributes.prototypical==="true";
 export function prototypeValues(node:{children:FctQueryNode[]}) {
   const axis=childNamed(node,"axis"),ids=new Set(axis?.children.filter(c=>isPrototypeWeight(c)).map(c=>c.attributes.feature));
   return node.children.filter(n=>n.name==="value"&&n.attributes.enabled!=="false"&&ids.has(n.id));
@@ -54,8 +54,17 @@ export function compulsoryValues(node:{children:FctQueryNode[]}):FctQueryNode[] 
   return group;
 }
 export function scoredValues(node:{children:FctQueryNode[]}):FctQueryNode[] {
-  const ids=new Set([...prototypeValues(node),...compulsoryValues(node)].map(v=>v.id));
-  return node.children.filter(v=>ids.has(v.id));
+  return prototypeValues(node);
+}
+/** Project only scoring metadata. Hard weights remain in authoring XML, but
+ * are dormant until the user marks their value prototypical. */
+export function scoredAxisMetadata(node:{children:FctQueryNode[]}):FctQueryNode|undefined {
+  const axis=childNamed(node,"axis");if(!axis)return undefined;
+  const soft=prototypeValues(node),ids=new Set(soft.map(v=>v.id));
+  const hardIds=new Set(node.children.filter(v=>v.name==="value"&&!ids.has(v.id)).map(v=>v.id));
+  const hardGroups=new Set(node.children.filter(v=>v.name==="value"&&hardIds.has(v.id)).map(v=>v.attributes.uid).filter(Boolean));
+  const softGroups=new Set(soft.map(v=>v.attributes.uid).filter(Boolean));
+  return {...axis,children:axis.children.filter(c=>!(c.name==="weight"&&hardIds.has(c.attributes.feature))&&!(c.name==="union-aggregation"&&hardGroups.has(c.attributes.uid)&&!softGroups.has(c.attributes.uid)))};
 }
 export function hasScoredDescendants(node:{children:FctQueryNode[]}):boolean {return node.children.some(n=>relationship(n)&&!n.attributes.uid&&!n.attributes.derive&&!n.attributes.pid&&!(["true","yes","1"].includes((n.attributes.exclude??"").toLowerCase()))&&(scoredValues(n).length>0||hasScoredDescendants(n)));}
 export function axisFeatureIds(node:FctQueryNode):string[] {const values=scoredValues(node);return values.length?values.map(n=>n.id):hasScoredDescendants(node)?[node.id]:[];}
@@ -66,9 +75,8 @@ export function pruneUnusedAxes(tree:FctQueryTree):FctQueryTree {
     const axis=childNamed(next,"axis");if(!axis)return next;
     const groups=new Set(next.children.filter(v=>v.name==="value"&&v.attributes.enabled!=="false").map(v=>v.attributes.uid).filter(Boolean));
     const children=axis.children.filter(c=>c.name!=="union-aggregation"||groups.has(c.attributes.uid));
-    // A compulsory feature needs no explicit axis metadata to be scored. Do not
-    // leave an empty axis behind when its final configuration node is deleted.
-    // Nonempty metadata (including compulsory importance) remains applicable.
+    // Preserve stored importance for later explicit prototype authoring, but
+    // hard bindings never contribute a comparison. Drop truly empty axes.
     return replaceNamedChild(next,"axis",children.length||Object.keys(axis.attributes).some(k=>k!=="id")?{...axis,children}:undefined);});
   return {...tree,children:visit(tree.children)};
 }

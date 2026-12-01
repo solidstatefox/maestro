@@ -23,7 +23,7 @@ import { proxyDebugHeaders } from "@/lib/proxy-debug";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { ViewDiagnosticsHover } from "@/canvas/top/view-diagnostics-hover";
 import { pendingApprovalController, selectPendingApprovalBadge } from "@/lib/app-lifecycle/pending-approvals";
-import { DynamicIcon, iconNames, type IconName } from "lucide-react/dynamic";
+import { ProviderIcon } from "@/components/ui/provider-icon";
 
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -52,7 +52,6 @@ import { serializeFctQuery } from "@/lib/fct-query-api";
 const MAESTRO_ALPHABET_LANGUAGES = maestroLanguages;
 // Runtime bookmark shortcuts use Lucide's dynamic loader instead of importing
 // every icon into the appbar's initial bundle. Validate persisted names too.
-const availableAppbarIconNames = new Set<string>(iconNames);
 const BOOKMARK_CLOCKS = [Clock1, Clock2, Clock3, Clock4, Clock5, Clock6, Clock7, Clock8, Clock9, Clock10, Clock11, Clock12] as const;
 
 /** Queue presentation is factual, not an invented global queue rank.
@@ -839,16 +838,16 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
         {appbarButtons.length > 0 && (
         <ButtonGroup className="shrink-0" aria-label="Pinned bookmark shortcuts">
           {appbarButtons.slice(0, 2).map(item => {
-            const iconName = availableAppbarIconNames.has(item.icon) ? item.icon as IconName : null;
-            return <Tooltip key={item.uri}><TooltipTrigger render={<Button type="button" size="icon" variant="outline" aria-label={item.tooltip} title={item.tooltip} aria-current={matchedAppbarButton?.uri === item.uri ? "page" : undefined} className={matchedAppbarButton?.uri === item.uri ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground"} onClick={() => openPinnedBookmark(item.url)}>{iconName ? <DynamicIcon name={iconName} className="size-4" aria-hidden="true" fallback={() => <Bookmark className="size-4" aria-hidden="true" />} /> : <Bookmark className="size-4" aria-hidden="true" />}</Button>} /><TooltipContent>{item.tooltip}</TooltipContent></Tooltip>;
+
+            return <Tooltip key={item.uri}><TooltipTrigger render={<Button type="button" size="icon" variant="outline" aria-label={item.tooltip} title={item.tooltip} aria-current={matchedAppbarButton?.uri === item.uri ? "page" : undefined} className={matchedAppbarButton?.uri === item.uri ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground"} onClick={() => openPinnedBookmark(item.url)}>{<ProviderIcon name={item.icon} fallbackName="bookmark" className="size-4" aria-hidden="true" fallback={() => <Bookmark className="size-4" aria-hidden="true" />} />}</Button>} /><TooltipContent>{item.tooltip}</TooltipContent></Tooltip>;
           })}
           {appbarButtons.length > 2 && <DropdownMenu>
             <DropdownMenuTrigger asChild><Button type="button" variant="outline" size="icon" aria-label="More pinned bookmarks" title="More pinned bookmarks" className="text-muted-foreground hover:text-foreground"><span className="text-lg leading-none" aria-hidden="true">…</span></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {appbarButtons.slice(2).map(item => {
-                const iconName = availableAppbarIconNames.has(item.icon) ? item.icon as IconName : null;
+
                 return <DropdownMenuItem key={item.uri} onSelect={() => openPinnedBookmark(item.url)}>
-                  {iconName ? <DynamicIcon name={iconName} className="size-4" aria-hidden="true" fallback={() => <Bookmark className="size-4" aria-hidden="true" />} /> : <Bookmark className="size-4" aria-hidden="true" />}
+                  {<ProviderIcon name={item.icon} fallbackName="bookmark" className="size-4" aria-hidden="true" fallback={() => <Bookmark className="size-4" aria-hidden="true" />} />}
                   <span>{item.tooltip}</span>
                   {matchedAppbarButton?.uri === item.uri ? <Check className="ml-auto size-4" /> : null}
                 </DropdownMenuItem>;

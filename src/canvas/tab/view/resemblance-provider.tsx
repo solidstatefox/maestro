@@ -113,11 +113,11 @@ export async function mountResemblanceProvider(target:HTMLElement,api:MaestroPro
     const plan=compileTensorExecutionPlanFromXml(context.queryXml,registry,limits.rows);phase("compile",performance.now()-start);
     const timeout=configuredTimeoutMs("ProviderEvidence")||plan.timeoutMs;
     const remoteEntryPoints=REMOTE_TENSOR_ENTRY_POINTS;
-    const remote=providerComparisonExecutor(api,signal,plan.authoring.populationTree,remoteEntryPoints,timeout);
+    const remote=providerComparisonExecutor(api,signal,plan.authoring.executionTree,remoteEntryPoints,timeout);
     const kinds=snapshotMaestroKindDefinitions();
     const evidenceKey=JSON.stringify([plan.authoring.populationTree.attributes.addr,plan.sparql,plan.projection,plan.authoring.branches,timeout,limits.rows,limits.megabytes,effectiveMaestroLanguage()]);
     const key=JSON.stringify([evidenceKey,kinds.revision,plan.authoring.rankKey,limits.comparisons,registry.definitions,registry.missing,remoteEntryPoints]);
-    api.publishPopulationQuery({xml:plan.authoring.populationXml,sparql:plan.sparql,addr:plan.authoring.populationTree.attributes.addr},signal);
+    api.publishPopulationQuery({xml:plan.authoring.populationXml,prototypeXml:context.queryXml,executionXml:plan.authoring.executionXml,sparql:plan.sparql,addr:plan.authoring.populationTree.attributes.addr},signal);
     const cached=memo?.value as ResemblanceWorkerClient|undefined;
     const reuse=Boolean(memo?.key===key&&cached?.alive);
     if(reuse&&cached)worker=cached;

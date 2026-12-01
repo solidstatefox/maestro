@@ -22,7 +22,7 @@ export const providerBlankNodeKey = (scope:string,label:string) => JSON.stringif
 export type ProviderResultBadge = Readonly<{label:string;value:string;distance?:number;raw?:number;rawLabel?:string;note?:string;winner?:boolean}>;
 export type ProviderResultRow = Readonly<{ uri: string; title: string; score?: number; color?: string; blankNode?:Readonly<{scope:string;label:string}>; badges?:readonly ProviderResultBadge[] }>;
 export type ProviderResults = Readonly<{ complete: true; rows: readonly ProviderResultRow[] }>;
-export type ProviderPopulationQuery = Readonly<{xml:string;sparql:string;addr:string}>;
+export type ProviderPopulationQuery = Readonly<{xml:string;prototypeXml?:string;executionXml?:string;sparql:string;addr:string}>;
 export type ProviderResultsPage = Readonly<{
   populationQuery?:ProviderPopulationQuery;
   phase: "waiting" | "ready" | "failed";

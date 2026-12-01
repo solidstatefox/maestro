@@ -8,7 +8,7 @@ import {Tooltip,TooltipTrigger,TooltipContent} from "@/components/ui/tooltip";
 import {ErrorDetails} from "@/components/ui/error-details";
 import type {FctQueryTree,FctQueryNode} from "@/lib/fct-query-api";
 import {serializeFctQuery} from "@/lib/fct-query-serialize";
-import {axisFeatureIds,prototypeValues,axisNode,childNamed,findAuthoringNode,hasScoredDescendants,scoredValues,replaceNamedChild,setNodeAxis,weightFor,setAxisWeight} from "@/lib/tensor/axis-authoring";
+import {axisFeatureIds,prototypeValues,axisNode,childNamed,findAuthoringNode,hasScoredDescendants,scoredValues,scoredAxisMetadata,replaceNamedChild,setNodeAxis,weightFor,setAxisWeight} from "@/lib/tensor/axis-authoring";
 import {compileAxis,polygonSpecification,parseAxisParameter,functionRef} from "@/lib/tensor/axis-specification";
 import {MUI,type Definition,type Parameter,type TensorCatalog} from "@/lib/tensor/catalog";
 import {isRemoteTensorEntryPoint} from "@/lib/tensor/remote-entry-points";
@@ -84,8 +84,8 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
     if(!registry)throw new Error("Tensor Registry not ready.");
     const api=window.MaestroProvider,signal=api?.getMountSignal(URN);if(!api||!signal)throw new Error("Provider mount expired.");api.getWorkspaceContext(signal);
     if(root)polygonSpecification(registry,childNamed(node,"axis"),true);
-    else if(featureIds.length)compileAxis(registry,childNamed(node,"axis"),featureIds,children,hasMetricFeatures);
-    else if(childNamed(node,"axis"))throw new Error("A comparison axis requires a prototype feature.");
+    else if(featureIds.length)compileAxis(registry,scoredAxisMetadata(node),featureIds,children,hasMetricFeatures);
+    else if(scoredAxisMetadata(node)?.children.length)throw new Error("A comparison axis requires a prototype feature.");
     onApply(draft,initialXml);
   }catch(e){setError(e instanceof Error?e.message:String(e));}};
   if(!registry)return <div className="space-y-2">{error?<ErrorDetails prefix="Axis" error={error}/>:<p role="status">Loading Tensor Registry…</p>}<Button variant="outline" onClick={onCancel}>Close</Button></div>;
@@ -105,8 +105,8 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
   let validationError="";
   try {
     if(root)polygonSpecification(registry,childNamed(node,"axis"),true);
-    else if(featureIds.length){const spec=compileAxis(registry,childNamed(node,"axis"),featureIds,children,hasMetricFeatures);if(spec.metric&&!metrics.some(d=>d.iri===spec.metric!.iri&&d.version===spec.metric!.version))throw new Error("Select a metric compatible with all active prototype operands.");}
-    else if(childNamed(node,"axis"))throw new Error("A comparison axis requires a prototype feature.");
+    else if(featureIds.length){const spec=compileAxis(registry,scoredAxisMetadata(node),featureIds,children,hasMetricFeatures);if(spec.metric&&!metrics.some(d=>d.iri===spec.metric!.iri&&d.version===spec.metric!.version))throw new Error("Select a metric compatible with all active prototype operands.");}
+    else if(scoredAxisMetadata(node)?.children.length)throw new Error("A comparison axis requires a prototype feature.");
   }catch(e){validationError=e instanceof Error?e.message:String(e);}
   const parentOf=(nodes:FctQueryNode[],id:string):FctQueryNode|undefined=>{for(const n of nodes){if(n.children.some(c=>c.id===id))return n;const found=parentOf(n.children,id);if(found)return found;}return undefined;};
   const parent=parentOf(draft.children,nodeId);
@@ -117,7 +117,7 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
   const unionNode=(uid:string)=>axis.children.find(c=>c.name==="union-aggregation"&&c.attributes.uid===uid)??{...defaultFunction(registry,"union-aggregation",MUI+"WeightedRadialRMS"),attributes:{...defaultFunction(registry,"union-aggregation",MUI+"WeightedRadialRMS").attributes,uid}};
   const setUnion=(uid:string,n:FctQueryNode)=>{const old=axis.children.find(c=>c.name==="union-aggregation"&&c.attributes.uid===uid);update({...axis,children:[...axis.children.filter(c=>c!==old),{...n,id:old?.id??n.id,attributes:{...n.attributes,uid}}]});};
   let shares:ReturnType<typeof groupedImportance>|undefined,shareError="";
-  try{if(!root)shares=groupedImportance(registry,localNodes.map(n=>{const a=childNamed(n,"axis"),v=scoredValues(n);const unionAggregations:Record<string,ReturnType<typeof functionRef>>={};for(const u of a?.children.filter(c=>c.name==="union-aggregation")??[]){const {uid,...attributes}=u.attributes;unionAggregations[uid]=functionRef(registry,{...u,attributes},MUI+"WeightedRadialRMS",["AggregationFunction"]);}return {weight:weightFor(a),features:axisFeatureIds(n).map(id=>({id,weight:weightFor(a,id),unionId:v.find(f=>f.id===id)?.attributes.uid})),unionAggregations};}));}catch(e){shareError=e instanceof Error?e.message:String(e);}
+  try{if(!root)shares=groupedImportance(registry,localNodes.map(n=>{const a=scoredAxisMetadata(n),v=scoredValues(n);const unionAggregations:Record<string,ReturnType<typeof functionRef>>={};for(const u of a?.children.filter(c=>c.name==="union-aggregation")??[]){const {uid,...attributes}=u.attributes;unionAggregations[uid]=functionRef(registry,{...u,attributes},MUI+"WeightedRadialRMS",["AggregationFunction"]);}return {weight:weightFor(a),features:axisFeatureIds(n).map(id=>({id,weight:weightFor(a,id),unionId:v.find(f=>f.id===id)?.attributes.uid})),unionAggregations};}));}catch(e){shareError=e instanceof Error?e.message:String(e);}
   const selectedIndex=localNodes.findIndex(n=>n.id===nodeId),selected=shares?.[selectedIndex];
   const setWeight=(value:number,feature?:string)=>update(setAxisWeight(axis,value,feature,feature?softValues.some(v=>v.id===feature):undefined));
   const order=(id:string)=>committedOrder[id]??weightFor(axis,id);

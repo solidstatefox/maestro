@@ -117,7 +117,7 @@ test('explicit budget, abort, missing evidence, malformed candidate axes and inv
  const abort=new AbortController();abort.abort();await assert.rejects(executeTensorPlan(materialized([a],[c]),registry,{maxComparisons:10,signal:abort.signal}),/abort/i);
  await assert.rejects(executeTensorPlan({...materialized([a],[c]),complete:false} as unknown as MaterializedTensorPlan,registry,{maxComparisons:10}),/complete evidence/);
  await assert.rejects(run([a],[candidate('x',[])]),/axis identity/);
- await assert.rejects(run([a],[candidate('x',[ca('p',[object(text('100'))])])]),/numeric datatype|typed numeric/);
+ const incompatible=await run([a],[candidate('x',[ca('p',[object(text('100'))])])]);assert.equal(incompatible.ranked[0].score,0);assert.match(incompatible.ranked[0].trace.axes[0].features[0].pairs[0].incompatibility??'',/numeric datatype|typed numeric/);
  await assert.rejects(run([a],[candidate('x',[ca('p',[object(num(100)),object(num(100))])])]),/duplicate candidate/);
  const empty=await run([a],[]);assert.equal(empty.populationSize,0);assert.deepEqual(empty.ranked,[]);
 });
@@ -174,7 +174,7 @@ test('a matching Kind does not bypass finite lexical, intrinsic datatype or prot
  try{
   hydrateKindsFromRdf();const kinds=snapshotMaestroKinds();const input=MUI+'TensorNumberPair';
   for(const bad of [text('38th'),text('1e999'),text('NaN'),text('0x26'),u('38'),{type:'literal',value:'38.5',datatype:xsd+'integer'}, {type:'literal',value:'256',datatype:xsd+'unsignedByte'},{type:'literal',value:'1',datatype:xsd+'boolean'}] as SankeyTerm[])assert.throws(()=>resolveTensorOperand(bad,input,kinds));
-  const p=axis('rank',[feat('f',text('38'))]);await assert.rejects(run([p],[candidate('state',[ca('rank',[object(text('38th'))])])],{maxComparisons:100,kinds}),/candidate operand at urn:rank.*urn:state.*38th.*string/);
+  const p=axis('rank',[feat('f',text('38'))]);const mixed=await run([p],[candidate('state',[ca('rank',[object(text('38th')),object(num(38))])])],{maxComparisons:100,kinds});assert.equal(mixed.ranked[0].score,1);assert.ok(mixed.ranked[0].trace.axes[0].features[0].pairs.some(p=>p.incompatibility));
   const invalid=axis('rank',[feat('f',text('invalid'))]);await assert.rejects(run([invalid],[],{maxComparisons:100,kinds}),/prototype operand at urn:rank/);
   await assert.rejects(run([invalid],[candidate('state',[ca('rank',[])])],{maxComparisons:100,kinds}),/prototype operand/);
   hydrateMaestroKinds([{id:'numeric',pattern:'.*'}]);assert.throws(()=>resolveTensorOperand(text('38th'),input,snapshotMaestroKinds()),/finite lexical/);

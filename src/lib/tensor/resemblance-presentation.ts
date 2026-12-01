@@ -91,7 +91,7 @@ export function projectSpiderInterpolation(geometry:SpiderGeometry,mode:SpiderIn
 const termLabel=(term:Readonly<SankeyTerm>,label:(iri:string)=>string)=>term.type==="uri"?label(term.value):term.type==="bnode"?`_:${term.value}`:term.value;
 function pairBadge(axis:AxisTrace,feature:FeatureTrace,pair:PairTrace,label:(iri:string)=>string,winners?:ReadonlySet<string>):ProviderResultBadge {
   const inferred=([ ["Prototype",pair.operands?.prototype],["Candidate",pair.operands?.candidate] ] as const).flatMap(([name,op])=>op?.membership==="extrinsic"?[`${name}: extrinsic ${op.kind} → ${op.value}`]:[]);
-  const note=[...(pair.state==="scored"?[]:[pair.state]),...inferred].join(" · ");
+  const note=[...(pair.incompatibility?[`Incompatible: ${pair.incompatibility}`]:pair.state==="scored"?[]:[pair.state]),...inferred].join(" · ");
   const metric=pair.child?"Child score":axis.metric?label(axis.metric.iri):"Raw metric";
   return {label:`${label(axis.predicate)}${axis.direction==="reverse"?" of":""}`,value:termLabel(pair.candidate,label),
     ...(pair.closeness===null?{}:{distance:1-pair.closeness}),...(pair.raw===null?{}:{raw:pair.raw,rawLabel:metric}),

@@ -5,7 +5,8 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactN
 import { createMaestroPerspectiveSelectionController } from "@/lib/app-lifecycle/perspective-selection";
 import { pendingApprovalController, selectPendingApprovalBadge } from "@/lib/app-lifecycle/pending-approvals";
 import { MaestroHoverExpand } from "@/components/ui/maestro-hover-expand";
-import { Server, Database, Globe, LayoutGrid, Kanban, Filter, Network, ShieldCheck, FileCode2, ArrowLeftRight, Landmark, Blocks, Bookmark, History, Route, Regex, Telescope, ChartNoAxesCombined, ChartRadar } from "lucide-react";
+import { Filter, ShieldCheck, FileCode2, ArrowLeftRight, Landmark, Blocks, Route, Regex, Telescope, ChartNoAxesCombined } from "lucide-react";
+import { ProviderIcon } from "@/components/ui/provider-icon";
 import type { ProviderKind } from "@/lib/provider-catalog-xslt";
 import { createMaestroViewDiscoveryController } from "@/lib/app-lifecycle/view-discovery";
 import { discoverMatchedClientPerspectives, type ClientPerspective } from "@/lib/client-personal-perspectives";
@@ -60,7 +61,7 @@ export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredVie
   const visibleViews = [...new Map(discoveredViews.map(view => [view.uri, view])).values()];
   const personalToRender = visibleViews.flatMap(view => {
     const kind = personalPerspectiveFromUri(view.uri);
-    return kind ? [{ uri: view.uri, kind, label: kind === "bookmarks" ? "Bookmarks" : "History" }] : [];
+    return kind ? [{ ...view, kind, label: kind === "bookmarks" ? "Bookmarks" : "History" }] : [];
   });
   const firstAvailableUri = visibleViews.find(view => !personalPerspectiveFromUri(view.uri))?.uri ?? personalToRender[0]?.uri ?? "";
   const [selectionController] = useState(createMaestroPerspectiveSelectionController);
@@ -113,23 +114,21 @@ export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredVie
               const active = !viewProvider && selectedViewUri === view.uri;
               // Provider metadata owns the identity; a widget icon is only a fallback.
               const xsltIcon = view.stylesheet?.match(/data-view-icon\s*=\s*["']([^"']+)["']/i)?.[1];
-              const icon = view.icon || xsltIcon;
-              const Icon = icon === "chart-radar" ? ChartRadar : icon === "server" ? Server : icon === "database" ? Database : icon === "bookmark" ? Bookmark : icon === "globe" ? Globe : icon === "kanban" ? Kanban : icon === "layout-grid" ? LayoutGrid : Network;
               const title = view.label;
               return <button type="button" key={view.uri} aria-pressed={active}
                 onClick={() => onSelectView(view.uri)}
                 className={`flex min-w-24 cursor-pointer flex-col items-center gap-1 rounded-md px-3 py-2 text-xs transition-colors ${active ? "bg-sky-100 font-semibold text-sky-700 dark:bg-sky-950 dark:text-sky-300" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}>
-                <Icon className="size-7" strokeWidth={1} aria-hidden="true" />{title}
+                <ProviderIcon name={view.icon} secondaryName={xsltIcon} fallbackName="network" className="size-7" strokeWidth={1} aria-hidden="true" />{title}
               </button>;
             })}
             {personalToRender.map(provider => {
               const uri = provider.uri;
               const active = !viewProvider && selectedViewUri === uri;
-              const Icon = provider.kind === "bookmarks" ? Bookmark : History;
+              const xsltIcon = provider.stylesheet?.match(/data-view-icon\s*=\s*["']([^"']+)["']/i)?.[1];
               return <button type="button" key={uri} aria-pressed={active}
                 onClick={() => onSelectView(uri)}
                 className={`flex min-w-24 cursor-pointer flex-col items-center gap-1 rounded-md px-3 py-2 text-xs transition-colors ${active ? "bg-sky-100 font-semibold text-sky-700 dark:bg-sky-950 dark:text-sky-300" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}>
-                <Icon className="size-7" strokeWidth={1} aria-hidden="true" />{provider.label}
+                <ProviderIcon name={provider.icon} secondaryName={xsltIcon} fallbackName={provider.kind === "bookmarks" ? "bookmark" : "history"} className="size-7" strokeWidth={1} aria-hidden="true" />{provider.label}
               </button>;
             })}
             {viewDiscoveryError && <ErrorDetails prefix="Perspective discovery" error={viewDiscoveryError} />}

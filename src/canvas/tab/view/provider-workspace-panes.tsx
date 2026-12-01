@@ -55,7 +55,7 @@ export function ProviderResultsPane({workspace, channel}: {workspace: WorkspaceC
             } />
             <TooltipContent>{treeOpen ? "Hide Query Tree" : "Show Query Tree"}</TooltipContent>
           </Tooltip>
-          {page.populationQuery&&<QueryInspectorButton toolbarButton buttonGroupTrigger label="Inspect unranked population" query={page.populationQuery.xml} filename="unranked-population.xml" primaryTabLabel="XML" addr={page.populationQuery.addr} extraQueries={[{id:"population-evidence",label:"SPARQL",query:page.populationQuery.sparql,filename:"unranked-population.sparql",language:"sparql",addr:page.populationQuery.addr}]}/>}
+          {page.populationQuery&&<QueryInspectorButton toolbarButton buttonGroupTrigger label="Inspect unranked population" query={page.populationQuery.xml} filename="unranked-population.xml" primaryTabLabel="Candidate XML" addr={page.populationQuery.addr} extraQueries={[...(page.populationQuery.prototypeXml?[{id:"population-prototype",label:"Prototype XML",query:page.populationQuery.prototypeXml,filename:"prototype.xml",language:"xml" as const,addr:page.populationQuery.addr}]:[]),...(page.populationQuery.executionXml?[{id:"population-execution",label:"Execution XML",query:page.populationQuery.executionXml,filename:"execution.xml",language:"xml" as const,addr:page.populationQuery.addr}]:[]),{id:"population-evidence",label:"Evidence SPARQL",query:page.populationQuery.sparql,filename:"unranked-population.sparql",language:"sparql",addr:page.populationQuery.addr}]}/>}
         </ButtonGroup>
       </div>
     </div>

@@ -6,7 +6,8 @@ import {MUI} from "./catalog";
 export type OperandInterpretation=Readonly<{kind:MaestroKind;membership:KindMembership;value:number|string}>;
 export type ResolvedOperand=Readonly<{value:unknown;interpretation?:OperandInterpretation}>;
 const interpreted=(value:number|string,kind:MaestroKind,membership:KindMembership):ResolvedOperand=>Object.freeze({value,interpretation:Object.freeze({kind,membership,value})});
-const fail=(message:string):never=>{throw new Error(message);};
+export class IncompatibleTensorOperand extends Error {}
+const fail=(message:string):never=>{throw new IncompatibleTensorOperand(message);};
 const XSD = "http://www.w3.org/2001/XMLSchema#";
 const integerKinds = new Set(["integer", "int", "long", "short", "byte", "nonNegativeInteger", "positiveInteger", "nonPositiveInteger", "negativeInteger", "unsignedLong", "unsignedInt", "unsignedShort", "unsignedByte"]);
 const integerBounds: Readonly<Record<string, readonly [number, number]>> = {
@@ -39,7 +40,7 @@ export function resolveTensorOperand(t: Readonly<SankeyTerm>, input: string, kin
       if (t.type === "uri") return { value: { termType: "NamedNode", value: t.value } };
       if (t.type === "bnode" && t.scope) return { value: { termType: "BlankNode", value: t.value, scope: t.scope } };
       if (t.type === "literal") return { value: { termType: "Literal", value: t.value, datatype: t.datatype, language: t.lang ?? "" } };
-      return fail("invalid RDF term operand");
+      throw new Error("invalid RDF term operand");
     case MUI + "TensorNumberPair": return numeric(t,kinds);
     case MUI + "TensorStringPair": {
       if(t.type!=="literal")return fail("text comparison requires a literal");
@@ -68,8 +69,8 @@ export function resolveTensorOperand(t: Readonly<SankeyTerm>, input: string, kin
       if (t.type !== "uri") return fail("resource comparison requires named IRIs");
       return {value:t.value};
     case MUI + "TensorSetPair": case MUI + "TensorVectorPair": case MUI + "TensorGeoPointPair":
-      if (!decodeStructuredOperand) return fail(`no trusted operand codec for ${input}`);
+      if (!decodeStructuredOperand) throw new Error(`no trusted operand codec for ${input}`);
       return {value:decodeStructuredOperand(Object.freeze({...t}),input)};
-    default: return fail(`unsupported operand contract ${input}`);
+    default: throw new Error(`unsupported operand contract ${input}`);
   }
 }

@@ -9141,8 +9141,8 @@ useEffect(() => {
       next=updateAuthoringNode(next,editor.parentId,p=>({...p,children:p.children.map(v=>v.id===valueId?{...v,attributes:unionMembershipAttributes(v.attributes,row.uid)}:v)}));
       const after=findQueryNode(next.children,editor.parentId)!;
       const existingWeight=childNamed(after,"axis")?.children.find(w=>w.name==="weight"&&w.attributes.feature===valueId);
-      if(row.prototypical&&(!existingWeight||existingWeight.attributes.prototypical==="false"))next=setPrototypicalValue(next,editor.parentId,valueId);
-      else if(!row.prototypical&&existingWeight&&existingWeight.attributes.prototypical!=="false")next=setCompulsoryValue(next,editor.parentId,valueId);
+      if(row.prototypical&&(!existingWeight||existingWeight.attributes.prototypical!=="true"))next=setPrototypicalValue(next,editor.parentId,valueId);
+      else if(!row.prototypical&&existingWeight&&existingWeight.attributes.prototypical==="true")next=setCompulsoryValue(next,editor.parentId,valueId);
     }
     const counter=committedUnionCounter(next,proposed,rows.map(r=>r.uid));
     next={...next,attributes:{...next.attributes,...(counter?{uctr:counter}:{})}};
@@ -9260,7 +9260,7 @@ useEffect(() => {
           {providerAxisNodeId&&providerAxisEditorEnabled&&<Tabs defaultValue="axis" className="min-w-0"><TabsList><TabsTrigger value="axis">Axis</TabsTrigger></TabsList><TabsContent value="axis" className="min-w-0"><TensorAxisEditor key={providerAxisNodeId} tree={queryTree} nodeId={providerAxisNodeId} onApply={applyProviderAxis} onCancel={()=>setProviderAxisNodeId(null)}/></TabsContent></Tabs>}
         </DialogContent>
       </Dialog>
-      <AlertDialog open={Boolean(prototypeRemoval)} onOpenChange={open=>{if(!open)setPrototypeRemoval(null);}}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Make binding compulsory?</AlertDialogTitle><AlertDialogDescription>This binding becomes an obligatory SPARQL population constraint. Its importance is retained; the selected metric is no longer used for this binding.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={()=>{if(prototypeRemoval?.sourceXml===queryXml)changeReferenceTuple(prototypeRemoval.index,{prototypical:false});setPrototypeRemoval(null);}}>Make compulsory</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
+      <AlertDialog open={Boolean(prototypeRemoval)} onOpenChange={open=>{if(!open)setPrototypeRemoval(null);}}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Make binding compulsory?</AlertDialogTitle><AlertDialogDescription>This binding becomes an obligatory SPARQL population constraint. It no longer contributes to resemblance; its stored importance is retained if you mark it prototypical again.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={()=>{if(prototypeRemoval?.sourceXml===queryXml)changeReferenceTuple(prototypeRemoval.index,{prototypical:false});setPrototypeRemoval(null);}}>Make compulsory</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
       <AlertDialog open={Boolean(blockedReferenceDeletion)} onOpenChange={open=>{if(!open)setBlockedReferenceDeletion(null)}}>
         <AlertDialogContent><AlertDialogHeader>
           <AlertDialogTitle>Cannot delete a node that is in use</AlertDialogTitle>

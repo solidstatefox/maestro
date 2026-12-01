@@ -51,7 +51,7 @@ function fixture(n=200){
  const feat=(id,term,children=[])=>({id,term,weight:1,children});
  const leafAxis={branch:leaf,features:[feat('lf',numeric(n/2))],specification};
  const axes=[{branch:p,features:[feat('pf',bn('child'),[leafAxis])],specification:{...specification,mode:'recursive',metric:undefined,normalization:undefined}},{branch:q,features:[feat('qf',numeric(n/2))],specification}];
- const authoring={rootId:'a',configurationFocusId:'a',rankKey:'test',prototype:{term:bn('a'),sourceTerms:[],axes,polygon},populationTree:{attributes:{}},populationXml:'',branches:[p,q],presentationBranches:[p,q]};
+ const authoring={rootId:'a',configurationFocusId:'a',rankKey:'test',prototype:{term:bn('a'),sourceTerms:[],axes,polygon},populationTree:{attributes:{},children:[]},populationXml:'',executionTree:{attributes:{},children:[]},executionXml:'',branches:[p,q],presentationBranches:[p,q]};
  const projection={rootColumn:'root',countColumn:'count',maxRows:n+4,paths:[['p','leaf'],['q']],columns:[{branchId:'p',column:'p'},{branchId:'leaf',column:'leaf'},{branchId:'q',column:'q'}]};
  const count={type:'literal',value:String(n+4),datatype:XSD+'integer'};
  const bindings=Array.from({length:n},(_,i)=>({root:uri('urn:root1'),p:uri('urn:child'+i),leaf:numeric(i),count}));

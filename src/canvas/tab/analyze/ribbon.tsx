@@ -1,6 +1,7 @@
 "use client";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { Table2, TableProperties, ChartColumn, ChartPie, Network, ChartNoAxesCombined, ChartRadar, DiagramSankey, Workflow } from "lucide-react";
+import { ChartColumn, ChartNoAxesCombined } from "lucide-react";
+import { ProviderIcon } from "@/components/ui/provider-icon";
 import { NODE_ANALYTICS_ANALYSIS_URI } from "@/lib/overview-analytics-ids";
 import { OVERVIEW_PERSPECTIVE_URI } from "@/lib/overview-metrics";
 type AnalysisDefinition = { uri: string; label: string; icon: string };
@@ -27,11 +28,10 @@ export function AnalyzeRibbon({ analysisDefinitions, selectedAnalysisUri, analyz
           </button>
           {BUILTIN_ANALYSES.map((definition) => {
             const active = selectedAnalysisUri === definition.uri && !analyzeHistogram;
-            const Icon = definition.icon === "table-properties" ? TableProperties : definition.icon === "chart-column" ? ChartColumn : definition.icon === "chart-pie" ? ChartPie : Table2;
             return <Tooltip key={definition.uri} disableHoverablePopup={false}>
               <TooltipTrigger render={<button type="button" onClick={() => { onSelectAnalysis(definition.uri); }} aria-pressed={active && !analyzeHistogram}
                 className={`flex min-w-24 cursor-pointer flex-col items-center gap-1 rounded-md px-3 py-2 text-xs transition-colors ${active ? "bg-sky-100 font-semibold text-sky-700 dark:bg-sky-950 dark:text-sky-300" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}>
-                <Icon className="size-7" strokeWidth={1} aria-hidden="true"/>{definition.label}
+                <ProviderIcon name={definition.icon} fallbackName="table-2" className="size-7" strokeWidth={1} aria-hidden="true"/>{definition.label}
               </button>} />
               <TooltipContent side="bottom" className="z-[100] w-64 p-3" >
                 <div className="mb-2 font-semibold">{definition.label} preview</div>
@@ -56,16 +56,15 @@ export function AnalyzeRibbon({ analysisDefinitions, selectedAnalysisUri, analyz
           <button type="button" aria-pressed={selectedAnalysisUri===NODE_ANALYTICS_ANALYSIS_URI && !analyzeHistogram}
             onClick={()=>onSelectAnalysis(NODE_ANALYTICS_ANALYSIS_URI)}
             className={`flex min-w-24 cursor-pointer flex-col items-center gap-1 rounded-md px-3 py-2 text-xs transition-colors ${selectedAnalysisUri===NODE_ANALYTICS_ANALYSIS_URI && !analyzeHistogram ? "bg-sky-100 font-semibold text-sky-700 dark:bg-sky-950 dark:text-sky-300" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}>
-            <Network className="size-7" strokeWidth={1} aria-hidden="true"/>Node Analytics
+            <ProviderIcon name="graph-path" fallbackName="network" className="size-7" strokeWidth={1} aria-hidden="true"/>Node Analytics
           </button>
           {analysisDefinitions.some((definition) => !NATIVE_ANALYZE_URIS.has(definition.uri)) && <div className="mx-1 h-11 self-center border-l border-border" role="separator" aria-orientation="vertical" aria-label="SHACL-provided analyses" />}
           {analysisDefinitions.filter((definition) => !NATIVE_ANALYZE_URIS.has(definition.uri)).map((definition) => {
             const active = selectedAnalysisUri === definition.uri && !analyzeHistogram;
-            const Icon = definition.icon === "chart-radar" ? ChartRadar : definition.icon === "diagram-sankey" ? DiagramSankey : definition.icon === "workflow" ? Workflow : definition.icon === "network" ? Network : definition.icon === "chart-pie" ? ChartPie : ChartColumn;
             return <Tooltip key={definition.uri} disableHoverablePopup={false}>
               <TooltipTrigger render={<button type="button" onClick={() => onSelectAnalysis(definition.uri)} aria-pressed={active}
                 className={`flex min-w-24 cursor-pointer flex-col items-center gap-1 rounded-md px-3 py-2 text-xs transition-colors ${active ? "bg-sky-100 font-semibold text-sky-700 dark:bg-sky-950 dark:text-sky-300" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}>
-                <Icon className="size-7" strokeWidth={1} aria-hidden="true" />{definition.label}
+                <ProviderIcon name={definition.icon} fallbackName="chart-column" className="size-7" strokeWidth={1} aria-hidden="true" />{definition.label}
               </button>} />
               <TooltipContent side="bottom">SHACL-provided {definition.label} analysis of the current faceted scope.</TooltipContent>
             </Tooltip>;

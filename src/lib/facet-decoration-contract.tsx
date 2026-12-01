@@ -2,7 +2,7 @@
 
 import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import { useSyncExternalStore } from "react";
-import { DynamicIcon, iconNames, type IconName } from "lucide-react/dynamic";
+import { ProviderIcon } from "@/components/ui/provider-icon";
 import { transformWithMaestroSaxon } from "@/lib/maestro-browser-xslt";
 
 /** Provider contract: no native facet knows which perspective supplied these
@@ -12,7 +12,6 @@ import { transformWithMaestroSaxon } from "@/lib/maestro-browser-xslt";
 type Decoration = { icon: string; action: string; label: string; selected: boolean; colors: Map<string, string> };
 type Snapshot = { source: string; facets: Map<string, Decoration>; onAction?: (action: string, facetKey: string) => void };
 const EMPTY: Snapshot = { source: "", facets: new Map() };
-const supportedFacetDecorationIcons = new Set<string>(iconNames);
 let snapshot = EMPTY;
 let publishGeneration = 0;
 const listeners = new Set<() => void>();
@@ -70,7 +69,7 @@ export function FacetDecorationControl({ direction, iri, anchorId }: { direction
   const rule = current.facets.get(facetKey(direction, iri, anchorId));
   const onSelect=useFacetDecorationAction(direction,iri,anchorId);
   if (!rule?.action || !onSelect) return null;
-  return completeFacetButton(facetButtonFactory(<DynamicIcon name={(supportedFacetDecorationIcons.has(rule.icon) ? rule.icon : "puzzle") as IconName} className="size-4" aria-hidden="true"/>), {"type":"button", "title":(rule.label), "aria-label":(rule.label), "aria-pressed":(rule.selected), "onClick":(onSelect), "className":(`inline-flex size-7 shrink-0 items-center justify-center rounded border border-input bg-background text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/header:opacity-100 ${rule.selected ? "border-sky-300 bg-sky-200 text-sky-800 hover:bg-sky-200 hover:text-sky-800 dark:border-sky-700 dark:bg-sky-900/70 dark:text-sky-100 dark:hover:bg-sky-900/70 dark:hover:text-sky-100" : ""}`)});
+  return completeFacetButton(facetButtonFactory(<ProviderIcon name={rule.icon} fallbackName="puzzle" className="size-4" aria-hidden="true"/>), {"type":"button", "title":(rule.label), "aria-label":(rule.label), "aria-pressed":(rule.selected), "onClick":(onSelect), "className":(`inline-flex size-7 shrink-0 items-center justify-center rounded border border-input bg-background text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/header:opacity-100 ${rule.selected ? "border-sky-300 bg-sky-200 text-sky-800 hover:bg-sky-200 hover:text-sky-800 dark:border-sky-700 dark:bg-sky-900/70 dark:text-sky-100 dark:hover:bg-sky-900/70 dark:hover:text-sky-100" : ""}`)});
 }
 /** Neutral per-item slot: XSLT supplies the color for exact RDF values. */
 export function FacetItemDecoration({ direction, iri, value, anchorId }: { direction: "class" | "forward" | "reverse"; iri: string; value: string; anchorId?: string }) {

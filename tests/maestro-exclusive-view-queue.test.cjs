@@ -88,3 +88,24 @@ test('Trail is presentation only for the active Perspective; discovery and mount
  assert.match(ui,/params.set\("ribbonButton", workspaceTab === "view" && viewPanel !== "providers"/);
  assert.match(center,/workspace.workspaceTab === "view" && workspace.viewPanel !== "providers"/);
 });
+
+
+test('presentation scopes have live leases and queue dispatch rechecks authority',()=>{
+ const owner=read('src/lib/app-lifecycle/query-view-ownership.ts'),cache=read('src/lib/client-query-cache.ts'),workspace=read('src/canvas/workspace.tsx');
+ assert.match(owner,/record: scopedOperations\(true\)/);assert.match(owner,/results: scopedOperations\(true\)/);assert.match(owner,/groups: scopedOperations\(true\)/);
+ assert.match(owner,/child\.getSnapshot\(\)\.context\.presentation === token/);
+ assert.match(owner,/child\.send\(\{type:"PRESENTATION",token:null\}\)/);
+ assert.match(cache,/coordinator\.ownsPendingKey\(detail\.viewOwnerKey\)/);
+ assert.match(workspace,/scope="record"><RightCanvasPanel/);
+});
+test('worker prepared Spider geometry preserves all vertices and visible hit selection across structured clone',()=>{
+ const source=read('src/lib/tensor/spider-hit-index.ts');
+ const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ const exports={};new Function('exports',code)(exports);
+ const series=Array.from({length:3},(_,i)=>({key:'s'+i,label:'s'+i,color:'red',prototype:false,vertices:Array.from({length:150},(_,j)=>({label:'v'+j,angle:j*2,radius:.5,winner:j===0}))}));
+ const raw={anchors:[],series},prepared=structuredClone(exports.prepareSpiderGeometry(raw));
+ assert.equal(prepared.series.reduce((n,s)=>n+s.vertices.length,0),450);assert.equal(prepared.prepared.paint.length,3);
+ const [x,y]=exports.spiderXY(0,.5);const hit=exports.querySpiderHitGrid(prepared.prepared.grid,x,y,'s1',new Set(['s0','s1']));
+ assert.equal(hit.series.key,'s1');assert.equal(hit.vertex,prepared.series[1].vertices[0]);
+ assert.equal(exports.querySpiderHitGrid(prepared.prepared.grid,x,y,'s1',new Set(['s2'])).series.key,'s2');
+});

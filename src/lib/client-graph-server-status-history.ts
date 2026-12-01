@@ -38,10 +38,12 @@ const outboxKey = (ctx:PersonalContext) => `maestro-health-outbox:${JSON.stringi
 const pending = (key:string):PendingObservation[] => {
   try { const rows = JSON.parse(maestroStorageGet(key) ?? "[]"); return Array.isArray(rows) ? rows.filter(row=>row && validGraphServerUrl(row.endpoint)===row.endpoint && STATUS.includes(row.state) && /^[a-f0-9-]{36}$/i.test(row.id) && Number.isFinite(Date.parse(row.created)) && (row.status===null || Number.isInteger(row.status) && row.status>=100 && row.status<=599)) : []; } catch {return [];}
 };
-async function flush(ctx:PersonalContext,key:string) {
+async function flush(ctx:PersonalContext,key:string,signal:AbortSignal) {
+  signal.throwIfAborted();
   const queued=pending(key);
   if(!queued.length)return;
   if ((await personalContext()).session !== ctx.session) throw new Error("Personal session changed before health observation write.");
+  signal.throwIfAborted();
   const graph=graphServerStatusGraph(ctx.base);
   const batch=queued.slice(0,100);
   await updatePersonal(`INSERT DATA { GRAPH ${iri(graph)} {
@@ -55,7 +57,7 @@ async function flush(ctx:PersonalContext,key:string) {
       ${iri(GRAPH_SERVER_STATUS_STATE)} ${JSON.stringify(row.state)} ;
       ${iri(DCT_CREATED)} ${typed(row.created,XSD_DATE_TIME)} ;
       ${row.status===null?`${iri(GRAPH_SERVER_STATUS_NO_HTTP)} true`:`${iri(GRAPH_SERVER_STATUS_CODE)} ${typed(String(row.status),XSD_INTEGER)}`} .`).join("\n")}
-  } }`,undefined,undefined,"client-graph-server-status-history:operation",ctx.session);
+  } }`,signal,undefined,"client-graph-server-status-history:operation",ctx.session);
   const written=new Set(batch.map(row=>row.id));
   maestroStorageSet(key,JSON.stringify(pending(key).filter(row=>!written.has(row.id))));
   if(typeof window!=="undefined")window.dispatchEvent(new CustomEvent(GRAPH_SERVER_STATUS_SAVED,{detail:{account:key}}));
@@ -63,11 +65,13 @@ async function flush(ctx:PersonalContext,key:string) {
 function enqueue(work:()=>Promise<void>){const result=writeQueue.then(work);writeQueue=result.catch(()=>{});return result;}
 /** A confirmed transition is captured immediately. Failed writes retain the
  * original event timestamp and subject for a later authenticated retry. */
-export async function recordGraphServerStatusObservation(endpoint:string,status:EndpointStatus,observedAt=Date.now()):Promise<void>{
+export async function recordGraphServerStatusObservation(endpoint:string,status:EndpointStatus,observedAt:number,signal:AbortSignal):Promise<void>{
+  signal.throwIfAborted();
   const url=validGraphServerUrl(endpoint);
   if(!url || !STATUS.includes(status.state))return;
   const ctx=await personalContext();
   await initializeMaestroStorage();
+  signal.throwIfAborted();
   const key=outboxKey(ctx), fingerprint=`${status.state}|${status.status??"?"}`, dedup=JSON.stringify([key,url]);
   const previous=latestSaved.get(dedup);
   if(previous?.fingerprint===fingerprint && observedAt-previous.at<3600000)return;
@@ -75,13 +79,14 @@ export async function recordGraphServerStatusObservation(endpoint:string,status:
   const row:PendingObservation={id:crypto.randomUUID(),endpoint:url,created:new Date(observedAt).toISOString(),state:status.state,status:status.status};
   // Queue locally before attempting the personal graph write; no credential or query text is stored.
   maestroStorageSet(key,JSON.stringify([...pending(key),row]));
-  return enqueue(()=>flush(ctx,key));
+  return enqueue(()=>flush(ctx,key,signal));
 }
 let recoveryPending=false;
-export async function retryGraphServerStatusObservations():Promise<void>{
+export async function retryGraphServerStatusObservations(signal:AbortSignal):Promise<void>{
+  signal.throwIfAborted();
   if(recoveryPending)return;
   recoveryPending=true;
-  try {const ctx=await personalContext();await initializeMaestroStorage();const key=outboxKey(ctx);await enqueue(()=>flush(ctx,key));}
+  try {const ctx=await personalContext();await initializeMaestroStorage();const key=outboxKey(ctx);signal.throwIfAborted();await enqueue(()=>flush(ctx,key,signal));}
   finally{recoveryPending=false;}
 }
 

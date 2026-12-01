@@ -20,14 +20,15 @@ export type MaestroQueryViewSelection = {
   histogram: boolean;
 };
 export type MaestroQueryViewOwner = Readonly<{ key: string; tab: MaestroQueryTab; ribbon: string }>;
-export type MaestroLifecycleScope = "shared" | "record" | "personal";
+export type MaestroLifecycleScope = "shared" | "record" | "personal" | "results" | "groups";
 export type MaestroQueryScope = Readonly<{ tab: MaestroQueryTab | MaestroLifecycleScope; ribbon: string }>;
 export const SHARED_QUERY_SCOPE = { tab: "shared", ribbon: "query" } as const;
 export const RECORD_QUERY_SCOPE = { tab: "record", ribbon: "session" } as const;
 export const PERSONAL_QUERY_SCOPE = { tab: "personal", ribbon: "session" } as const;
 export const lifecycleScope = (scope: MaestroQueryScope): MaestroLifecycleScope | null =>
   scope.tab === "shared" && scope.ribbon === "query" ? "shared" :
-  (scope.tab === "record" || scope.tab === "personal") && scope.ribbon === "session" ? scope.tab : null;
+  (scope.tab === "record" || scope.tab === "personal") && scope.ribbon === "session" ? scope.tab :
+  (scope.tab === "results" || scope.tab === "groups") && scope.ribbon === "presentation" ? scope.tab : null;
 
 export const DEFAULT_QUERY_VIEW_SELECTION: MaestroQueryViewSelection = {
   tab: "browse", viewPanel: "perspectives", viewProvider: null,
@@ -288,41 +289,54 @@ export function selectForegroundCapabilities(snapshot: ForegroundSnapshot) {
     furnitureKey:admission?.furnitureKey ?? "", computationKey:admission?.computationKey ?? "", provider:admission?.provider };
 }
 
-type LifecycleEvent = ExecuteRequest | { type: "OBSERVE"; key: string; ready: boolean } | { type: "CANCEL" } | { type: "RESUME" };
-type LifecycleContext = { key: string; ready: boolean; generation: number; cancelled: boolean };
-/** Independent operation lifetime. Only an identity/readiness transition stops
- * its invoked worker. Navigation is deliberately not an event in this machine. */
+type PresentationToken = symbol;
+type LifecycleEvent = ExecuteRequest | { type: "OBSERVE"; key: string; ready: boolean }
+  | { type: "PRESENTATION"; token: PresentationToken | null }
+  | { type: "CANCEL" } | { type: "RESUME" };
+type LifecycleContext = { key: string; ready: boolean; generation: number; cancelled: boolean;
+  presentationRequired: boolean; presentation: PresentationToken | null };
+const scopeAdmitted = (context: LifecycleContext) => Boolean(context.key && context.ready && !context.cancelled &&
+  (!context.presentationRequired || context.presentation));
+/** A scope's invoked worker owns all transport signals. Presentation-owned
+ * scopes additionally require a live lease; independent infrastructure does not. */
 export const maestroScopedOperationsMachine = setup({
-  types: { context: {} as LifecycleContext, events: {} as LifecycleEvent },
+  types: { context: {} as LifecycleContext, events: {} as LifecycleEvent, input: {} as { presentationRequired: boolean } },
   actors: { operations: viewOperations },
 }).createMachine({
   id: "maestro-scoped-operations", initial: "waiting",
-  context: { key: "", ready: false, generation: 0, cancelled: false },
+  context: ({input}) => ({ key: "", ready: false, generation: 0, cancelled: false,
+    presentationRequired: input.presentationRequired, presentation: null }),
   on: {
     OBSERVE: [
       { guard: ({context,event}) => context.key === event.key && context.ready === event.ready },
       { guard: ({context}) => context.cancelled, actions: assign(({context,event}) => ({key:event.key, ready:event.ready, generation:context.generation+1})) },
-      { guard: ({event}) => Boolean(event.key && event.ready), target: ".active", reenter:true, actions: assign(({context,event}) => ({key:event.key,ready:true,generation:context.generation+1})) },
+      { guard: ({context,event}) => scopeAdmitted({...context,key:event.key,ready:event.ready}), target: ".active", reenter:true, actions: assign(({context,event}) => ({key:event.key,ready:true,generation:context.generation+1})) },
       { target: ".waiting", actions: assign(({context,event}) => ({key:event.key,ready:event.ready,generation:context.generation+1})) },
+    ],
+    PRESENTATION: [
+      { guard: ({context,event}) => !context.presentationRequired || context.presentation === event.token },
+      { guard: ({context}) => context.cancelled, actions: assign(({context,event})=>({presentation:event.token,generation:context.generation+1})) },
+      { guard: ({context,event})=>scopeAdmitted({...context,presentation:event.token}), target: ".active", reenter:true, actions: assign(({context,event})=>({presentation:event.token,generation:context.generation+1})) },
+      { target: ".waiting", actions: assign(({context,event})=>({presentation:event.token,generation:context.generation+1})) },
     ],
     CANCEL: { target: ".cancelled", actions: assign({cancelled:true}) },
     RESUME: [
       { guard: ({context}) => !context.cancelled },
-      { guard: ({context}) => Boolean(context.key && context.ready), target: ".active", actions: assign(({context}) => ({cancelled:false,generation:context.generation+1})) },
+      { guard: ({context}) => scopeAdmitted({...context,cancelled:false}), target: ".active", actions: assign(({context}) => ({cancelled:false,generation:context.generation+1})) },
       { target: ".waiting", actions: assign(({context}) => ({cancelled:false,generation:context.generation+1})) },
     ],
   },
   states: {
     waiting: {on:{EXECUTE:{actions:({event})=>event.reject(maestroOffstageError())}}},
     active: {invoke:{id:"scoped-operations",src:"operations"},on:{EXECUTE:[
-      {guard:({context,event})=>event.generation===context.generation && event.ownerKey===context.key,
+      {guard:({context,event})=>event.generation===context.generation && event.ownerKey===context.key && scopeAdmitted(context),
         actions:sendTo("scoped-operations",({event})=>event)},
       {actions:({event})=>event.reject(maestroOffstageError())},
     ]}},
     cancelled: {on:{EXECUTE:{actions:({event})=>event.reject(maestroOffstageError())}}},
   },
 });
-function scopedOperations() { return createActor(maestroScopedOperationsMachine); }
+function scopedOperations(presentationRequired = false) { return createActor(maestroScopedOperationsMachine, {input:{presentationRequired}}); }
 
 /** Each workspace constructs and starts its own supervisor. There is no
  * module-global actor or separate registry of stale offstage requests. */
@@ -331,10 +345,10 @@ export function createMaestroQueryViewCoordinator() {
   const providerModels = new Map<string,ProviderWorkspaceMemo>();
   const clearProviderModels = () => {for(const model of providerModels.values())model.dispose?.();providerModels.clear();};
   let modelScope="";
-  const createScopes = () => ({ shared: scopedOperations(), record: scopedOperations(), personal: scopedOperations() });
+  const createScopes = () => ({ shared: scopedOperations(), record: scopedOperations(true), personal: scopedOperations(), results: scopedOperations(true), groups: scopedOperations(true) });
   let scopes = createScopes();
   const savedScopes: Record<MaestroLifecycleScope, {key:string;ready:boolean}> = {
-    shared:{key:"",ready:false},record:{key:"",ready:false},personal:{key:"",ready:false},
+    shared:{key:"",ready:false},record:{key:"",ready:false},personal:{key:"",ready:false},results:{key:"",ready:false},groups:{key:"",ready:false},
   };
   let scopeSubscriptions: {unsubscribe():void}[] = [];
   let started = false;
@@ -375,6 +389,10 @@ export function createMaestroQueryViewCoordinator() {
       const previous = actor.getSnapshot().context.selection;
       const old = actor.getSnapshot().context.owner.key;
       if (Object.keys({ ...previous, ...selection }).every(key => previous[key as keyof MaestroQueryViewSelection] === selection[key as keyof MaestroQueryViewSelection])) return false;
+      // Revoke presentation leases before the next foreground can dispatch.
+      if (maestroQueryViewOwner(selection).key !== old) {
+        for (const child of Object.values(scopes)) child.send({type:"PRESENTATION",token:null});
+      }
       actor.send({ type: "NAVIGATE", selection });
       return actor.getSnapshot().context.owner.key !== old;
     },
@@ -436,11 +454,24 @@ export function createMaestroQueryViewCoordinator() {
       scopes[name].send({type:"OBSERVE",key,ready});
       if (name === "shared" && previous.key !== key) actor.send({type:"QUERY_CHANGED"});
     },
-    isScopeReady(name: MaestroLifecycleScope) {return scopes[name].getSnapshot().matches("active");},
+    /** React reports a committed presentation; only the XState scope can admit
+     * its queries. Cleanup from a replaced mount cannot revoke a newer lease. */
+    mountPresentation(name: MaestroLifecycleScope, ownerKey: string): () => void {
+      if (stopped) return () => {};
+      ensureStarted();
+      const child = scopes[name];
+      if (actor.getSnapshot().context.owner.key !== ownerKey || !child.getSnapshot().context.presentationRequired) return () => {};
+      const token = Symbol(name);
+      child.send({type:"PRESENTATION",token});
+      return () => { if (child.getSnapshot().context.presentation === token) child.send({type:"PRESENTATION",token:null}); };
+    },
+    isScopeReady(name: MaestroLifecycleScope) {return !stopped && scopes[name].getSnapshot().matches("active");},
     ownsPendingKey(key: string) {
       if (key === "shared:query") return scopes.shared.getSnapshot().matches("active");
       if (key === "record:session") return scopes.record.getSnapshot().matches("active");
       if (key === "personal:session") return scopes.personal.getSnapshot().matches("active");
+      if (key === "results:presentation") return scopes.results.getSnapshot().matches("active");
+      if (key === "groups:presentation") return scopes.groups.getSnapshot().matches("active");
       return actor.getSnapshot().matches("foreground") && key === actor.getSnapshot().context.owner.key;
     },
     isReady: () => actor.getSnapshot().matches("foreground"),

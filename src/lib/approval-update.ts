@@ -95,11 +95,21 @@ export async function changeApprovals(uris: string[], status: "Approved" | "Pend
     if((await personalContext()).session!==auth)throw new Error("Personal user session changed.");
     await updatePersonal(update,signal,bookmarkedQueryXml,"approval-update:changeApprovals",undefined,"view",{tab:"personal",ribbon:"session"});
   }
-  const changed=await selectPersonal(`SELECT ?resource ?status WHERE { VALUES ?resource { ${values} } GRAPH <${graph}> { ?resource <${STATUS_MUI}status> ?status } }`,ctx,signal,"approval-update:changeApprovals","view",{tab:"personal",ribbon:"session"});
+  const changed=await selectPersonal(`PREFIX mui: <${STATUS_MUI}> PREFIX rdf: <${RDF}>
+    SELECT ?section ?resource ?status ?perspective WHERE { VALUES ?resource { ${values} }
+      { { GRAPH <${graph}> { ?resource mui:status ?status } BIND("status" AS ?section) }
+      UNION {
+        GRAPH <${shapes}> { ?resource a mui:CurationProvider ; mui:widget/rdf:rest*/rdf:first ?perspective .
+          ?perspective a mui:Provider ; mui:widget/rdf:type mui:PerspectiveWidget ; mui:implementationDigest ?currentDigest .
+          FILTER NOT EXISTS { ?perspective a mui:CurationProvider } }
+        GRAPH <${graph}> { ?resource mui:approvedDigest ?grant . ?grant mui:forProvider ?perspective ; mui:implementationDigest ?currentDigest . }
+        BIND("perspective-grant" AS ?section)
+      } }
+    }`,ctx,signal,"approval-update:changeApprovals","view",{tab:"personal",ribbon:"session"});
   const saved=await readSessionHydration(auth);
   if(saved.snapshot){
-    await updateSessionSnapshot(auth,snapshot=>({bindings:[...snapshot.bindings.filter(row=>row.section?.value!=="status" || !resources.includes(row.resource?.value??"")),
-      ...changed.map(row=>({...row,section:{type:"literal",value:"status"}}))]}));
+    await updateSessionSnapshot(auth,snapshot=>({bindings:[...snapshot.bindings.filter(row=>!["status","perspective-grant"].includes(row.section?.value??"") || !resources.includes(row.resource?.value??"")),
+      ...changed.filter(row=>resources.includes(row.resource?.value??"") && ["status","perspective-grant"].includes(row.section?.value??""))]}));
     const latest=await readSessionHydration(auth);
     if(latest.snapshot)hydrateAuthBootstrap(auth,latest.snapshot.bindings,latest.snapshot.buttons);
   }

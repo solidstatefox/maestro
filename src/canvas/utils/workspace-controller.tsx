@@ -54,6 +54,7 @@ import { PERSONAL_PERSPECTIVE_URI, personalPerspectiveFromUri, personalPerspecti
 
 import { callOpenApiService } from "@/lib/service-client";
 import { graphServerSoftware, graphServerDescription } from "@/lib/server-metadata";
+import { currentBootstrapPerspectiveSnapshot, emptyBootstrapPerspectiveSnapshot, selectBootstrapPerspectives, subscribeBootstrapButtons } from "@/lib/client-auth-bootstrap";
 import { createMaestroViewDiscoveryController } from "@/lib/app-lifecycle/view-discovery";
 import { recordGraphServerStatusObservation, retryGraphServerStatusObservations } from "@/lib/client-graph-server-status-history";
 import { createAuthenticationActions, useAuthenticationSessionLifecycle } from "@/canvas/controllers/authentication";
@@ -186,7 +187,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Toaster, toast } from "@/components/ui/toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Label } from "@/components/ui/label";
-import { Ban, Bot, Check, ChevronDown, ChevronRight, ChevronLeft, ChevronsRightLeft, ChevronsDownUp, ChevronsUpDown, CircleSlash, Code2, Focus, List, MousePointerClick, Network, Settings, Link, SearchCode, SignalHigh, SignalLow, SignalMedium, SignalZero, Signal, Tag, Tags, Trash, Trash2, UsersRound, BetweenHorizontalStart, BetweenHorizontalEnd, ListTree, CornerDownLeft, CirclePlay, AtSign, Shapes, X, Slash, GlobeCode, LoaderCircle, ArrowDown01, ArrowDown10, ArrowDownAZ, ArrowDownZA, ArrowLeft, ArrowRight, ClockArrowRight, Equal, EqualApproximately, Regex, RotateCcw, RotateCw, RefreshCw, Bookmark, History, BadgeCheck, BadgeAlert, BadgeX, BadgeQuestionMark, SquarePlus, SquareX, SquareCheck, User, LogIn, LogOut, KeyRound, ShieldCheck, ClipboardCheck, ClipboardList, CircleFadingCheck, Download, Upload, Eye, EyeOff, Info, Table2, TableProperties, ChartColumn, Server, Database, Globe, LayoutGrid, FileCode2, ArrowLeftRight, Blocks, WandSparkles, Pencil, ExternalLink, ChartRadar } from "lucide-react";
+import { Ban, Bot, Check, ChevronDown, ChevronRight, ChevronLeft, ChevronsRightLeft, ChevronsDownUp, ChevronsUpDown, CircleSlash, Code2, Focus, List, MousePointerClick, Network, Settings, Link, SearchCode, SignalHigh, SignalLow, SignalMedium, SignalZero, Signal, Tag, Tags, Trash2, UsersRound, BetweenHorizontalStart, BetweenHorizontalEnd, ListTree, CornerDownLeft, CirclePlay, AtSign, Shapes, X, Slash, GlobeCode, LoaderCircle, ArrowDown01, ArrowDown10, ArrowDownAZ, ArrowDownZA, ArrowLeft, ArrowRight, ClockArrowRight, Equal, EqualApproximately, Regex, RotateCcw, RotateCw, RefreshCw, Bookmark, History, BadgeCheck, BadgeAlert, BadgeX, BadgeQuestionMark, SquarePlus, SquareX, SquareCheck, User, LogIn, LogOut, KeyRound, ShieldCheck, ClipboardCheck, ClipboardList, CircleFadingCheck, Download, Upload, Eye, EyeOff, Info, Table2, TableProperties, ChartColumn, Server, Database, Globe, LayoutGrid, FileCode2, ArrowLeftRight, Blocks, WandSparkles, Pencil, ExternalLink, ChartRadar } from "lucide-react";
 import { shortenCount } from "@/lib/utils";
 import { PersonalAuthSession, AuthType, loadPersonalAuthSession, savePersonalAuthSession, clearPersonalAuthSession, buildAuthHeader, graphForPrefix } from "@/lib/personal-auth";
 import { ALL_GRAPHS } from "@/lib/graph-address-mode";
@@ -680,33 +681,50 @@ export function useWorkspaceController() {
   // Only the selected endpoint's health may affect active query effects. A
   // different endpoint finishing its health check must not restart these loads.
   const selectedEndpointStatus = selectedEndpointId ? endpointStatuses[selectedEndpointId] : undefined;
-  // Passive personal evidence sink. Never awaits a write before browsing and
-  // never persists response bodies, SPARQL, diagnostics or credentials. History
-  // writes are serialized and de-duplicated by the client history module.
+  // Health observations must never borrow the authenticated session while its
+  // personal initialization is still running. Follow the existing access actor,
+  // including revocation before the next React commit.
   useEffect(() => {
-    if (!authSession) return;
+    if (!personalStoreReady) return;
+    const admitted = accessController.getSnapshot();
+    if (!selectMaestroCapabilities(admitted).canUsePersonalStore) return;
+    const lifetime = new AbortController();
+    const signal = lifetime.signal;
+    const checkAccess = () => {
+      const current = accessController.getSnapshot();
+      if (current.context.sessionKey !== admitted.context.sessionKey ||
+          current.context.policyAttemptId !== admitted.context.policyAttemptId ||
+          !selectMaestroCapabilities(current).canUsePersonalStore) lifetime.abort();
+      return !signal.aborted;
+    };
+    const onError = (error: unknown) => {
+      if (!signal.aborted) browserLog.warn("graph-servers.status-history-write-failed", { error });
+    };
     const observe = () => {
+      if (!checkAccess()) return;
       const at = Date.now();
       const statuses = getEndpointStatuses();
       for (const endpoint of fctEndpoints) {
         const status = statuses[endpoint.id];
         if (!status || status.state === "probe-error") continue;
-        void recordGraphServerStatusObservation(endpoint.url, status, at).catch(error => {
-          browserLog.warn("graph-servers.status-history-write-failed", { error });
-        });
+        void recordGraphServerStatusObservation(endpoint.url, status, at, signal).catch(onError);
       }
     };
+    const retry = (event: Event) => {
+      if ((event as CustomEvent<{status?:number}>).detail?.status === 200 && checkAccess())
+        void retryGraphServerStatusObservations(signal).catch(onError);
+    };
+    const unsubscribeAccess = accessController.subscribe(checkAccess);
     const unsubscribe = subscribeEndpointStatuses(observe);
+    window.addEventListener(PERSONAL_SPARQL_HEALTH_EVENT, retry);
     observe();
-    return unsubscribe;
-  }, [authSession, fctEndpoints, subscribeEndpointStatuses, getEndpointStatuses]);
-  
-  
-  
-  
-  
-  
-  
+    if (checkAccess()) void retryGraphServerStatusObservations(signal).catch(onError);
+    return () => {
+      lifetime.abort(); unsubscribeAccess(); unsubscribe();
+      window.removeEventListener(PERSONAL_SPARQL_HEALTH_EVENT, retry);
+    };
+  }, [personalStoreReady, accessSessionKey, accessSnapshot.context.policyAttemptId, accessController, fctEndpoints, subscribeEndpointStatuses, getEndpointStatuses]);
+
   // Successful non-cached FCT requests are positive proof of endpoint health.
   // Track that evidence separately so a slower, failed probe cannot overwrite
   // a newer successful query response (a source of amber/green flicker).
@@ -777,7 +795,6 @@ export function useWorkspaceController() {
   useEffect(() => {
     const onPersonalHealth = (event: Event) => {
       const {endpointUrl,status} = (event as CustomEvent<{endpointUrl?:string;status?:number}>).detail ?? {};
-      if(status === 200) void retryGraphServerStatusObservations().catch(error=>browserLog.warn("graph-servers.status-history-retry-failed",{error}));
       if (!endpointUrl || typeof status !== "number" || !Number.isInteger(status) || status<100 || status>599) return;
       const endpoint = fctEndpoints.find(item => graphServerUrlMatches(item.url,endpointUrl,item.schemeInferred));
       if (!endpoint) return;
@@ -3242,10 +3259,14 @@ useEffect(() => {
   const endpointReadyForQuery = Boolean(queryGraphServer);
   const sharedExecutionReady = urlStateInitialized && !urlRestoreError && endpointReadyForQuery && !viewActorSnapshot.matches("cancelled");
   const sharedScopeKey = JSON.stringify([queryCountXml, queryGraphServer, queryRefreshRevision]);
+  const resultsPresentationReady=useSyncExternalStore(queryViewController.subscribe,()=>queryViewController.isScopeReady("results"),()=>false);
+  const groupsPresentationReady=useSyncExternalStore(queryViewController.subscribe,()=>queryViewController.isScopeReady("groups"),()=>false);
   // Synchronize lifecycle evidence before passive producers can execute. The
   // shared query and authenticated account are independent of tab selection.
   useLayoutEffect(() => {
     queryViewController.observeScope("shared", sharedScopeKey, sharedExecutionReady);
+    queryViewController.observeScope("results", sharedScopeKey, sharedExecutionReady);
+    queryViewController.observeScope("groups", sharedScopeKey, sharedExecutionReady);
   }, [queryViewController, sharedScopeKey, sharedExecutionReady]);
   useEffect(() => {
     if (!urlStateInitialized || !graphHealthReady || !sharedExecutionReady || graphAlreadySelected || graphFieldEditing || !graphAutoFill) return;
@@ -3412,7 +3433,7 @@ useEffect(() => {
   // count-distinct requests. The server returns one (initial, COUNT(DISTINCT
   // focus)) row per available initial, all using the same query snapshot.
   useEffect(() => {
-    if (!urlStateInitialized || !sharedExecutionReady) return;
+    if (!urlStateInitialized || !resultsPresentationReady) return;
     const controller = new AbortController();
     if (alphabetCountsQueryRef.current !== alphabetQueryXml) {
       alphabetCountsQueryRef.current = alphabetQueryXml;
@@ -3430,7 +3451,7 @@ useEffect(() => {
       try {
         const response = await cachedFetchFct("/proxy/api/fct", {
           method: "POST", cache: "no-store", signal: controller.signal,
-          headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...proxyDebugHeaders("alphabet-counts", "AlphabetGroupedCounts"), ...componentRetryHeaders(retryAlphabet) },
+          headers: {"x-maestro-view-tab": "results", "x-maestro-view-ribbon": "presentation",  "Content-Type": "text/xml; charset=utf-8", ...proxyDebugHeaders("alphabet-counts", "AlphabetGroupedCounts"), ...componentRetryHeaders(retryAlphabet) },
           body: alphabetQueryXml,
         });
         if (!response.ok) throw new Error(`Alphabet aggregate returned HTTP ${response.status}`);
@@ -3465,7 +3486,7 @@ useEffect(() => {
       controller.abort();
       setIsLoadingAlphabet(false);
     };
-  }, [alphabetQueryXml, queryGraphServer, endpointReadyForQuery, queryRefreshRevision, retryAlphabet, sharedExecutionReady]);
+  }, [alphabetQueryXml, queryGraphServer, endpointReadyForQuery, queryRefreshRevision, retryAlphabet, resultsPresentationReady]);
 
   useEffect(() => {
     // Keep the view's persisted index label predicates consistent with changes
@@ -3892,6 +3913,8 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
     selectedRecordGraph, selectedRecordAuthor, recordDescriptionQueryLimit, preferredAlphabetLanguage, blankNodeTerm ? JSON.stringify([queryXml, resultsUiPage, resultsPageSize, queryRefreshRevision]) : ""].join("\u0000");
   const currentRecordDescriptionKey = [recordSelectionScope, retryRecord].join("\u0000");
   const recordScopeKey = JSON.stringify([sharedScopeKey,currentRecordDescriptionKey]);
+  const recordExecutionReady = useSyncExternalStore(queryViewController.subscribe,
+    () => queryViewController.isScopeReady("record"), () => false);
   useLayoutEffect(() => {
     queryViewController.observeScope("record", recordScopeKey, sharedExecutionReady);
   }, [queryViewController,recordScopeKey,sharedExecutionReady]);
@@ -4385,7 +4408,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
       ...(resultBadgePropertiesKey ? resultBadgePropertiesKey.split("\u0000") : []),
     ])];
     const selectedReverse = resultBadgeRolesKey ? resultBadgeRolesKey.split("\u0000") : [];
-    if (!sharedExecutionReady || !showResultBadges || !endpointReadyForQuery || !results.length || !resultsListValuesXml) {
+    if (!resultsPresentationReady || !showResultBadges || !endpointReadyForQuery || !results.length || !resultsListValuesXml) {
       // Enrichment is presentation data. Transient endpoint readiness and badge
       // visibility must not erase FCT-projected Record identity or cached badges.
       return () => controller.abort();
@@ -4426,7 +4449,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
           const queryXml = mergeValuesQueryClone(populationExecutionXml, projectionColumns, batch);
           const response = await cachedFetchFct("/proxy/api/fct", {
             method: "POST", cache: "no-store",
-            headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query", 
+            headers: {"x-maestro-view-tab": "results", "x-maestro-view-ribbon": "presentation", 
               "Content-Type": "text/xml; charset=utf-8",
               ...proxyDebugHeaders("results-enrichment", `ResultsListValues:${proxyDebugFingerprint(`${resultBadgeUrisKey}:${resultBadgePropertiesKey}:${resultBadgeRolesKey}`)}:${start / maxResourcesPerRequest + 1}`),
             },
@@ -4466,7 +4489,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
       }
     })();
     return () => { cancelled = true; controller.abort(); };
-  }, [showResultBadges, resultBadgeUrisKey, resultBadgePropertiesKey, resultBadgeRolesKey, queryGraphServer, endpointReadyForQuery, resultsListValuesXml, sharedExecutionReady]);
+  }, [showResultBadges, resultBadgeUrisKey, resultBadgePropertiesKey, resultBadgeRolesKey, queryGraphServer, endpointReadyForQuery, resultsListValuesXml, resultsPresentationReady]);
 
   // Some Virtuoso endpoints return a successful grouped A-Z response while
   // omitting an initial visibly represented in the Results list. Verify such
@@ -4494,7 +4517,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
   // Load group values through FCT itself. This query is a clone of the current
   // tree with the selected relationship used to enumerate its values.
   useEffect(() => {
-    if (!sharedExecutionReady) return;
+    if (!groupsPresentationReady) return;
     let cancelled = false;
     if (centralTab !== "groups" || !selectedGroupByOption) {
       setGroupValuesLoading(false);
@@ -4513,7 +4536,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
         });
         const response = await cachedFetchFct("/proxy/api/fct", {
           method: "POST", cache: "no-store",
-          headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...proxyDebugHeaders("group-values-fct", "GroupsValues"), ...componentRetryHeaders(retryGroups) },
+          headers: {"x-maestro-view-tab": "groups", "x-maestro-view-ribbon": "presentation",  "Content-Type": "text/xml; charset=utf-8", ...proxyDebugHeaders("group-values-fct", "GroupsValues"), ...componentRetryHeaders(retryGroups) },
           body: serializeFctQuery(groupTree),
           signal: controller.signal,
         });
@@ -4574,7 +4597,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
       }
     })();
     return () => { cancelled = true; controller.abort(); };
-  }, [centralTab, search, queryCountXml, groupByPropertyUri, selectedGroupByOption?.key, effectiveGroupBatchSize, effectiveGroupBatchOffset, queryRefreshRevision, retryGroups, classFacets, effectiveResultsTotalCount, getPropertyPath, sharedExecutionReady]);
+  }, [centralTab, search, queryCountXml, groupByPropertyUri, selectedGroupByOption?.key, effectiveGroupBatchSize, effectiveGroupBatchOffset, queryRefreshRevision, retryGroups, classFacets, effectiveResultsTotalCount, getPropertyPath, groupsPresentationReady]);
 
   // Member lists are independently keyed by the committed group scope. A
   // Categories / provider refresh can clear the presentation state without
@@ -4599,7 +4622,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
       groupMemberRequestControllers.current.clear();
       groupMemberRequestStates.current.clear();
     };
-  }, [groupMemberScope, sharedExecutionReady]);
+  }, [groupMemberScope, groupsPresentationReady]);
 
   const groupMemberPageKey = pageGroupValues.map(groupValueKey).join("|");
   // A vanished member state is itself a reason to start a request, even if the
@@ -4612,7 +4635,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
       .join("|")
     : "";
   useEffect(() => {
-    if (!sharedExecutionReady || centralTab !== "groups" || !selectedGroupByOption || !pageGroupValues.length) return;
+    if (!groupsPresentationReady || centralTab !== "groups" || !selectedGroupByOption || !pageGroupValues.length) return;
     const requestScope = groupMemberScope;
     for (const groupValue of pageGroupValues) {
       const key = `${selectedGroupByOption.key}::${groupValueKey(groupValue)}`;
@@ -4635,7 +4658,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
           }));
           const response = await cachedFetchFct("/proxy/api/fct", {
             method: "POST", cache: "no-store",
-            headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8",
+            headers: {"x-maestro-view-tab": "groups", "x-maestro-view-ribbon": "presentation",  "Content-Type": "text/xml; charset=utf-8",
               ...proxyDebugHeaders("group-members-fct", "GroupsMembers") },
             body: memberXml, signal: requestController.signal,
           });
@@ -4670,7 +4693,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
     // No cleanup on groupValues / UI-state changes: request controllers are
     // cancelled only when the authoritative query scope changes or unmounts.
   }, [centralTab, groupMemberScope, selectedGroupByOption?.key,
-    selectedGroupByOption?.nodeId, groupMemberPageKey, missingGroupMemberKeys, sharedExecutionReady]);
+    selectedGroupByOption?.nodeId, groupMemberPageKey, missingGroupMemberKeys, groupsPresentationReady]);
 
   // Scope-wide side effects are separate from facet fetching. A facet request
   // must never cancel, wait for, or determine another facet's request lifecycle.
@@ -5222,7 +5245,7 @@ setGraphFacets(graphs);
     bookmarkQueryKey, queryTree.attributes.addr ?? "", blankNodeGraphQueryXml ?? ""].join("\u0000");
   const lastRecordGraphIdentityRef = useRef("");
   useEffect(() => {
-    if (!sharedExecutionReady) return;
+    if (!recordExecutionReady) return;
     if (lastRecordGraphIdentityRef.current !== recordGraphIdentity) {
       lastRecordGraphIdentityRef.current = recordGraphIdentity;
       setRecordGraphs([]);
@@ -5297,7 +5320,7 @@ setGraphFacets(graphs);
       }
     })();
     return () => controller.abort();
-  }, [selectedUri, selectedRecordTermType, blankNodeGraphQueryXml, queryGraphServer, endpointReadyForQuery, recordIdentityPending, awaitingRecordIdentity, queryTree.attributes.addr, queryRefreshRevision, recordGraphIdentity, sharedExecutionReady]);
+  }, [selectedUri, selectedRecordTermType, blankNodeGraphQueryXml, queryGraphServer, endpointReadyForQuery, recordIdentityPending, awaitingRecordIdentity, queryTree.attributes.addr, queryRefreshRevision, recordGraphIdentity, recordExecutionReady]);
 
   // A graph proved by the executed FCT Record selection is displayed as a
   // fixed label, not a dropdown. It still has graph-authorship metadata.
@@ -5309,7 +5332,7 @@ setGraphFacets(graphs);
   const authorScopeIdentity = `${recordGraphIdentity}\u0000${selectedRecordGraph || boundRecordGraph}`;
   const lastAuthorScopeRef = useRef("");
   useEffect(() => {
-    if (!sharedExecutionReady) return;
+    if (!recordExecutionReady) return;
     if (lastAuthorScopeRef.current !== authorScopeIdentity) {
       lastAuthorScopeRef.current = authorScopeIdentity;
       setRecordGraphAuthors([]);
@@ -5336,7 +5359,7 @@ setGraphFacets(graphs);
       }
     })();
     return () => controller.abort();
-  }, [selectedUri, selectedRecordGraph, boundRecordGraph, recordGraphs, blankNodeGraphQueryXml, recordIdentityPending, awaitingRecordIdentity, queryTree.attributes.addr, queryRefreshRevision, authorScopeIdentity, sharedExecutionReady]);
+  }, [selectedUri, selectedRecordGraph, boundRecordGraph, recordGraphs, blankNodeGraphQueryXml, recordIdentityPending, awaitingRecordIdentity, queryTree.attributes.addr, queryRefreshRevision, authorScopeIdentity, recordExecutionReady]);
 
   // Membership discovery does not change an unfiltered DESCRIBE. Only selected
   // graph/author filters need the discovered list, avoiding a second record load.
@@ -5345,7 +5368,7 @@ setGraphFacets(graphs);
   // Load the selected resource once through Record SELECT; pagination is local to
   // the returned property/value pairs and does not trigger another server query.
   useEffect(() => {
-    if (!sharedExecutionReady) return;
+    if (!recordExecutionReady) return;
     const virtualCommon = recordSelectionCleared && !selectedUri;
     if (operations.controller.getSnapshot().query.globallyCancelled) { setIsDescribing(false); return; }
     blankNodeContext.select(selectedUri ? currentRecordDescriptionKey : "",
@@ -5485,13 +5508,13 @@ setGraphFacets(graphs);
     }
     void loadDescription();
     return () => { cancelled = true; controller.abort(); recordLifecycle.releaseAbort(currentRecordDescriptionKey, "description", controller); };
-  }, [selectedUri, selectedRecordTermType, selectedRecordDatatype, selectedRecordLanguage, recordFocusPredicate, blankNodeAnchor?.parent, blankNodeAnchor?.predicate, blankNodeAnchor?.depth, queryGraphServer, selectedRecordGraph, selectedRecordAuthor, filteredDescriptionGraphs, queryTree.attributes.addr, queryTree.attributes.graph, queryTree.attributes.inference, queryTree.attributes["same-as"], currentRecordDescriptionKey, recordDescriptionQueryLimit, preferredAlphabetLanguage, queryRefreshRevision, resultsRequestXml, blankNodeGraphQueryXml, recordIdentityPending, awaitingRecordIdentity, recordSelectionCleared, queryXml, sharedExecutionReady]);
+  }, [selectedUri, selectedRecordTermType, selectedRecordDatatype, selectedRecordLanguage, recordFocusPredicate, blankNodeAnchor?.parent, blankNodeAnchor?.predicate, blankNodeAnchor?.depth, queryGraphServer, selectedRecordGraph, selectedRecordAuthor, filteredDescriptionGraphs, queryTree.attributes.addr, queryTree.attributes.graph, queryTree.attributes.inference, queryTree.attributes["same-as"], currentRecordDescriptionKey, recordDescriptionQueryLimit, preferredAlphabetLanguage, queryRefreshRevision, resultsRequestXml, blankNodeGraphQueryXml, recordIdentityPending, awaitingRecordIdentity, recordSelectionCleared, queryXml, recordExecutionReady]);
 
   // The separate Record graph dropdown loader already knows which named graphs
   // contain this resource. Reuse that list for optional bounded background
   // label queries; never enumerate named graphs in the initial Record SELECT.
   useEffect(() => {
-    if (!sharedExecutionReady) return;
+    if (!recordExecutionReady) return;
     if (!selectedUri || describedRecordUri !== selectedUri || isDescribing ||
         !describedRecord.length || !queryGraphServer ||
         !endpointReadyForQuery) return;
@@ -5596,7 +5619,7 @@ setGraphFacets(graphs);
     return () => controller.abort();
   }, [selectedUri, describedRecordUri, describedRecord, isDescribing, recordGraphs,
       selectedRecordGraph, selectedRecordAuthor, queryGraphServer, endpointReadyForQuery,
-      queryTree.attributes.addr, queryTree.attributes.graph, preferredAlphabetLanguage, sharedExecutionReady]);
+      queryTree.attributes.addr, queryTree.attributes.graph, preferredAlphabetLanguage, recordExecutionReady]);
 
   // The formatted card may already be on screen when named-graph labels arrive.
   // Update only its URI link text; do not rerun SHACL, XSLT, or the Record SELECT.
@@ -5622,7 +5645,7 @@ setGraphFacets(graphs);
   }, [selectedUri, queryXml]);
   // Discover a record's class policy from the personal SPARQL server after its DESCRIBE data identifies rdf:type values.
   useEffect(() => {
-    if (!sharedExecutionReady) return;
+    if (!recordExecutionReady) return;
     if (!recordFormatPreferenceLoaded) return;
     if (!personalStoreReady) { setRecordPolicy(null); setRecordPolicies([]); setSelectedRecordTemplateUri(""); setRecordPolicyError(""); setIsLoadingRecordPolicy(false); setRecordPolicyCheckedUri(selectedUri); return; }
     // Never discover against a partially reloaded policy graph.
@@ -5776,15 +5799,15 @@ setGraphFacets(graphs);
       if (!controller.signal.aborted) { setIsLoadingRecordPolicy(false); setRecordPolicyCheckedUri(selectedUri); }
     });
     return () => { controller.abort(); recordLifecycle.releaseAbort(currentRecordDescriptionKey, "policy", controller); };
-  }, [selectedUri, selectedRecordTermType, personalSparqlEndpoint, describedRecord, describedRecordUri, isDescribing, recordFormatPreferenceLoaded, authSession, personalPoliciesReady, personalPoliciesSeedError, selectedResult?.uri, selectedGroupRecord?.uri, queryXml, historyBookmarkId, sharedExecutionReady]);
+  }, [selectedUri, selectedRecordTermType, personalSparqlEndpoint, describedRecord, describedRecordUri, isDescribing, recordFormatPreferenceLoaded, authSession, personalPoliciesReady, personalPoliciesSeedError, selectedResult?.uri, selectedGroupRecord?.uri, queryXml, historyBookmarkId, recordExecutionReady]);
 
 
   const browseValidationRequestRef = useRef<AbortController | null>(null);
   const recordValidationIdentityRef = useRef(currentRecordDescriptionKey);
   recordValidationIdentityRef.current = currentRecordDescriptionKey;
-  useEffect(() => () => { browseValidationRequestRef.current?.abort(); }, [currentRecordDescriptionKey]);
+  useEffect(() => () => { browseValidationRequestRef.current?.abort(); }, [currentRecordDescriptionKey,recordExecutionReady]);
   async function validateSelectedRecord(policyOverride: RecordPolicyOption | null = recordPolicy) {
-    if (!selectedUri || !policyOverride || !personalPoliciesReady) return;
+    if (!queryViewController.isScopeReady("record") || !selectedUri || !policyOverride || !personalPoliciesReady) return;
     browseValidationRequestRef.current?.abort();
     const controller = new AbortController();
     browseValidationRequestRef.current = controller;
@@ -5935,14 +5958,14 @@ setGraphFacets(graphs);
     recordLocalRerenderControllerRef.current = null;
     recordPreparedFormatXmlRef.current = null;
     recordPreparedTemplateRef.current = null;
-  }, [currentRecordFormatKey]);
+  }, [currentRecordFormatKey,recordExecutionReady]);
   
   
   const currentFormattedRecordHtml = formattedRecordKey === currentRecordFormatKey ? formattedRecordHtml : "";
 
   
   async function formatSelectedRecord(templateOverride?: string, preview = false, enrichLinkedResources = false, localRerender = false): Promise<string | null> {
-    if (!recordPolicy || !personalPoliciesReady) return null;
+    if (!queryViewController.isScopeReady("record") || !recordPolicy || !personalPoliciesReady) return null;
     const labelsOnly = localRerender;
     const prepared = labelsOnly ? recordPreparedFormatXmlRef.current : null;
     const preparedTemplate = labelsOnly ? recordPreparedTemplateRef.current : null;
@@ -6725,6 +6748,7 @@ setGraphFacets(graphs);
   // A late label batch changes only the Record presentation. Rerender from the
   // saved prepared XML and approved stylesheet; do not query the graph again.
   useEffect(() => {
+    if (!recordExecutionReady) return;
     const prepared = recordPreparedFormatXmlRef.current;
     if (!prepared || prepared.key !== currentRecordFormatKey ||
         prepared.selectedUri !== selectedUri || !currentFormattedRecordHtml ||
@@ -6732,12 +6756,13 @@ setGraphFacets(graphs);
     prepared.labelRevision = recordLabelRevision;
     void formatSelectedRecord(undefined, false, false, true);
     return () => { recordLocalRerenderControllerRef.current?.abort(); };
-  }, [recordLabelRevision, currentRecordFormatKey, currentFormattedRecordHtml, selectedUri]);
+  }, [recordExecutionReady, recordLabelRevision, currentRecordFormatKey, currentFormattedRecordHtml, selectedUri]);
 
   // Formatters may request a second, bounded enrichment pass through their
   // graph-declared XSLT query pivot. This pipeline is independent of domain.
   
   useEffect(() => {
+    if (!recordExecutionReady) return;
     if (!formatterHasEnrichment || !currentFormattedRecordHtml ||
         !recordDescriptionSnapshot || recordDescriptionSnapshot.key !== currentRecordDescriptionKey ||
         !selectedUri || isDescribing) return;
@@ -6745,9 +6770,10 @@ setGraphFacets(graphs);
     if (attemptedFormatterEnrichmentRef.current === key) return;
     attemptedFormatterEnrichmentRef.current = key;
     void formatSelectedRecord(undefined, false, true);
-  }, [formatterHasEnrichment, currentFormattedRecordHtml, currentRecordFormatKey, recordDescriptionSnapshot, currentRecordDescriptionKey, selectedUri, isDescribing]);
+  }, [recordExecutionReady, formatterHasEnrichment, currentFormattedRecordHtml, currentRecordFormatKey, recordDescriptionSnapshot, currentRecordDescriptionKey, selectedUri, isDescribing]);
 
   useEffect(() => {
+    if (!recordExecutionReady) return;
     if (!recordFormatMenuOpen || !recordPolicy || !selectedUri || recordPolicyCheckedUri !== selectedUri || recordPolicies.flatMap((policy) => policy.templates).length < 1) { setRecordFormatPreviews({}); return; }
     let cancelled = false;
     void (async () => {
@@ -6760,9 +6786,10 @@ setGraphFacets(graphs);
       if (!cancelled) setRecordFormatPreviews(previews);
     })();
     return () => { cancelled = true; };
-  }, [recordFormatMenuOpen, recordPolicy?.uri, recordPolicies.map((policy) => `${policy.uri}:${policy.templates.map((template) => template.uri).join(",")}`).join("|"), selectedUri, personalSparqlEndpoint, recordPolicyCheckedUri]);
+  }, [recordExecutionReady, recordFormatMenuOpen, recordPolicy?.uri, recordPolicies.map((policy) => `${policy.uri}:${policy.templates.map((template) => template.uri).join(",")}`).join("|"), selectedUri, personalSparqlEndpoint, recordPolicyCheckedUri]);
 
   useEffect(() => {
+    if (!recordExecutionReady) return;
     if (!recordFormatPreferenceLoaded || !recordFormatEnabled || !recordPolicy || !selectedUri || isDescribing || isLoadingRecordPolicy || recordPolicyCheckedUri !== selectedUri || currentFormattedRecordHtml || !recordDescriptionSnapshot || recordDescriptionSnapshot.key !== currentRecordDescriptionKey || describedRecordUri !== selectedUri) return;
     const requestKey = currentRecordFormatKey;
     if (activeFormatterRequestRef.current === requestKey) return;
@@ -6770,11 +6797,12 @@ setGraphFacets(graphs);
     void formatSelectedRecord().finally(() => {
       if (activeFormatterRequestRef.current === requestKey) activeFormatterRequestRef.current = "";
     });
-  }, [recordFormatPreferenceLoaded, recordFormatEnabled, recordPolicy?.uri, selectedRecordTemplateUri, selectedUri, isDescribing, isLoadingRecordPolicy, recordPolicyCheckedUri, currentFormattedRecordHtml, recordDescriptionSnapshot, currentRecordDescriptionKey, describedRecordUri]);
+  }, [recordExecutionReady, recordFormatPreferenceLoaded, recordFormatEnabled, recordPolicy?.uri, selectedRecordTemplateUri, selectedUri, isDescribing, isLoadingRecordPolicy, recordPolicyCheckedUri, currentFormattedRecordHtml, recordDescriptionSnapshot, currentRecordDescriptionKey, describedRecordUri]);
 
   // Read service metadata from the SHACL policy graph. The formatter never
   // contains a list of APIs, and there are no service-specific branches here.
   useEffect(() => {
+    if (!recordExecutionReady) return;
     const key = `${selectedUri}\u0000${currentRecordDescriptionKey}\u0000${selectedRecordTemplateUri}`;
     activeServiceRecordRef.current = key;
     setRecordServices([]);
@@ -6798,7 +6826,7 @@ setGraphFacets(graphs);
       if (!controller.signal.aborted) browserLog.info("record.services.discovery-unavailable", error);
     });
     return () => controller.abort();
-  }, [selectedUri, currentRecordDescriptionKey, selectedRecordTemplateUri, describedRecordUri, isDescribing, personalStoreReady, recordDescriptionSnapshot?.key]);
+  }, [recordExecutionReady, selectedUri, currentRecordDescriptionKey, selectedRecordTemplateUri, describedRecordUri, isDescribing, personalStoreReady, recordDescriptionSnapshot?.key]);
 
   // The stylesheet opts a text field into the generic expandable-text behavior.
   // Maestro never needs to know its RDF domain or its template-specific element IDs.
@@ -8294,6 +8322,10 @@ useEffect(() => {
       ? { tab, viewPanel: "perspectives", viewProvider: null } : { tab });
   }
 
+  function openPerspectiveFromRecord(uri: string) {
+    navigateQueryView({ tab: "view", viewPanel: "perspectives", viewProvider: null, selectedViewUri: uri });
+  }
+
   function selectPerspective(uri: string, explicit = true) {
     const kind = personalPerspectiveFromUri(uri);
     if (kind && explicit) {
@@ -9170,7 +9202,7 @@ useEffect(() => {
     const axisConfigured = Boolean(editor && ((editor.tuples??[editor]).some(row=>row.valueId||row.prototypical||row.text.trim()||row.targetId) || hasScoredDescendants(findQueryNode(queryTree.children,editor.parentId)??{children:[]})));
     return <>
       <Dialog open={Boolean(editor) && !pickingReferenceTarget} onOpenChange={open=>{if(!open && !pickingReferenceTarget) {referencePicker.close();setValueReferenceError("");}}}>
-        <DialogContent className="w-[calc(100vw-2rem)] max-w-3xl">
+        <DialogContent className="w-[calc(100vw-2rem)] min-w-0 grid-cols-[minmax(0,1fr)] max-w-3xl">
           <DialogHeader className="sr-only"><DialogTitle>{editor?queryNodeLabel(findQueryNode(queryTree.children,editor.parentId)??{id:"",name:"property",attributes:{},children:[]}):"Edit property"}</DialogTitle>
             <DialogDescription>Compare this value to another query node in the same solution, to a relocated-view population, or to a constant. Node IDs remain stable in History.</DialogDescription>
           </DialogHeader>
@@ -9224,8 +9256,8 @@ useEffect(() => {
         </DialogContent>
       </Dialog>
       <Dialog open={Boolean(providerAxisNodeId)&&providerAxisEditorEnabled} onOpenChange={open=>{if(!open)setProviderAxisNodeId(null);}}>
-        <DialogContent className="max-w-lg"><DialogHeader><DialogTitle>{providerAxisNodeId===queryTree.attributes.id?"Root":queryNodeLabel(findQueryNode(queryTree.children,providerAxisNodeId??"")??{id:"",name:"property",attributes:{},children:[]})}</DialogTitle><DialogDescription>Configure the comparison specification on this canonical Query Tree node.</DialogDescription></DialogHeader>
-          {providerAxisNodeId&&providerAxisEditorEnabled&&<Tabs defaultValue="axis"><TabsList><TabsTrigger value="axis">Axis</TabsTrigger></TabsList><TabsContent value="axis"><TensorAxisEditor key={providerAxisNodeId} tree={queryTree} nodeId={providerAxisNodeId} onApply={applyProviderAxis} onCancel={()=>setProviderAxisNodeId(null)}/></TabsContent></Tabs>}
+        <DialogContent className="min-w-0 grid-cols-[minmax(0,1fr)] max-w-lg"><DialogHeader><DialogTitle>{providerAxisNodeId===queryTree.attributes.id?"Root":queryNodeLabel(findQueryNode(queryTree.children,providerAxisNodeId??"")??{id:"",name:"property",attributes:{},children:[]})}</DialogTitle><DialogDescription>Configure the comparison specification on this canonical Query Tree node.</DialogDescription></DialogHeader>
+          {providerAxisNodeId&&providerAxisEditorEnabled&&<Tabs defaultValue="axis" className="min-w-0"><TabsList><TabsTrigger value="axis">Axis</TabsTrigger></TabsList><TabsContent value="axis" className="min-w-0"><TensorAxisEditor key={providerAxisNodeId} tree={queryTree} nodeId={providerAxisNodeId} onApply={applyProviderAxis} onCancel={()=>setProviderAxisNodeId(null)}/></TabsContent></Tabs>}
         </DialogContent>
       </Dialog>
       <AlertDialog open={Boolean(prototypeRemoval)} onOpenChange={open=>{if(!open)setPrototypeRemoval(null);}}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Make binding compulsory?</AlertDialogTitle><AlertDialogDescription>This binding becomes an obligatory SPARQL population constraint. Its importance is retained; the selected metric is no longer used for this binding.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={()=>{if(prototypeRemoval?.sourceXml===queryXml)changeReferenceTuple(prototypeRemoval.index,{prototypical:false});setPrototypeRemoval(null);}}>Make compulsory</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
@@ -9894,6 +9926,14 @@ useEffect(() => {
       ? retainedSelectedViewRef.current.view : null;
   const discoveredViews: DiscoveredView[] = retainedSelectedView && !freshSelectedView
     ? [...freshDiscoveredViews, retainedSelectedView] : freshDiscoveredViews;
+  const bootstrapPerspectiveSnapshot=useSyncExternalStore(subscribeBootstrapButtons,currentBootstrapPerspectiveSnapshot,emptyBootstrapPerspectiveSnapshot);
+  // The shared ribbon projection is presentation only. The foreground actor
+  // below still consumes only actual, scoped History/SHACL discovery results.
+  const ribbonViews = personalStoreReady
+    ? [...new Map([...(!perspectiveActive || !discoverySettled
+        ? selectBootstrapPerspectives(bootstrapPerspectiveSnapshot,authSession).filter(view=>personalPerspectiveMatchesQuery(view.uri,queryTree)) : []),
+      ...discoveredViews].map(view=>[view.uri,view] as const)).values()]
+    : [];
   useEffect(() => {
     if (operations.controller.getSnapshot().query.globallyCancelled) return;
     if (!perspectiveActive || !authSession) { viewDiscoveryController.inactive(); return; }
@@ -10625,10 +10665,10 @@ useEffect(() => {
     recordReady: Boolean(selectedUri && describedRecordUri === selectedUri),
     recordError: Boolean(recordDescriptionError || recordPolicyError),
     requestBusy: isSearching || isCountingResults || isLoadingProperties || isLoadingRoles ||
-      isLoadingClasses || isLoadingCategoryTree || isLoadingGraphs || isLoadingAlphabet ||
-      groupValuesLoading || loadingRecordGraphs || loadingRecordAuthors ||
-      isLoadingRecordPolicy || isDescribing || viewDiscoveryLoading ||
-      viewProviderLoading || isValidatingRecord,
+      isLoadingClasses || isLoadingCategoryTree || isLoadingGraphs || (resultsPresentationReady && isLoadingAlphabet) ||
+      (groupsPresentationReady && groupValuesLoading) || (recordExecutionReady && (loadingRecordGraphs || loadingRecordAuthors ||
+      isLoadingRecordPolicy || isDescribing || isValidatingRecord)) || viewDiscoveryLoading ||
+      viewProviderLoading,
   });
 
   return {
@@ -10648,7 +10688,7 @@ useEffect(() => {
     returnButtonVisible,
     queryExecutionCancelled: operations.snapshot.query.globallyCancelled,
     queryActivityPending: (urlStateInitialized && endpointReadyForQuery && !focusWidgetsSuppressed && personalWidgets.some(widget => widget.loading &&
-      (widget.anchor ? activeTransportedFacets(queryTree).some(alias => sameTransportedFacetIdentity(alias, widget.anchor)) : treeHasPropertyFilter(queryTree, widget.uri)))) || isSearching || isCountingResults || isLoadingProperties || isLoadingRoles || isLoadingClasses || isLoadingCategoryTree || isLoadingGraphs || isLoadingAlphabet || groupValuesLoading || loadingRecordGraphs || loadingRecordAuthors || isLoadingRecordPolicy || isDescribing || viewDiscoveryLoading || viewProviderLoading || isValidatingRecord,
+      (widget.anchor ? activeTransportedFacets(queryTree).some(alias => sameTransportedFacetIdentity(alias, widget.anchor)) : treeHasPropertyFilter(queryTree, widget.uri)))) || isSearching || isCountingResults || isLoadingProperties || isLoadingRoles || isLoadingClasses || isLoadingCategoryTree || isLoadingGraphs || (resultsPresentationReady && isLoadingAlphabet) || (groupsPresentationReady && groupValuesLoading) || (recordExecutionReady && (loadingRecordGraphs || loadingRecordAuthors || isLoadingRecordPolicy || isDescribing || isValidatingRecord)) || viewDiscoveryLoading || viewProviderLoading,
     FACET_PAGE_SIZE,
     RECORD_DESCRIPTION_PAGE_SIZE,
     activeBlankNodeTab: blankNodeResponse?.key === currentRecordDescriptionKey ? activeBlankNodeTab : -1,
@@ -10749,6 +10789,7 @@ useEffect(() => {
     describedRoleCount,
     describedRoleRows,
     discoveredViews,
+    ribbonViews,
     displayedRecord,
     displayedRecordPage,
     displayedRecordPageCount,
@@ -10874,6 +10915,7 @@ useEffect(() => {
     liveQueryHasText,
     loadHistoryQuery,
     selectPerspective,
+    openPerspectiveFromRecord,
     loadingRecordAuthors,
     loadingRecordGraphs,
     localStorageUsageBytes,

@@ -16,12 +16,14 @@ function observe(c:Coordinator, overrides:Partial<ForegroundEvidence>={}) {c.obs
 function observeReady(c:Coordinator) {c.observeAccess(account);observe(c);}
 
 // Uses the production XState v5 actors, not the queue VM's test double.
-test("independent lifetimes preserve shared and Record work across tabs, cancel stale work and isolate accounts", async () => {
+test("independent infrastructure survives navigation; presentation-owned Record work is revoked", async () => {
   const c = createMaestroQueryViewCoordinator();
   c.start();
   try {
     c.observeScope("shared", "q1", true);
     c.observeScope("record", "q1/r1", true);
+    await assert.rejects(c.execute(RECORD_QUERY_SCOPE,async()=>1),{name:"AbortError"});
+    const hideRecord=c.mountPresentation("record",c.getActive().key);
     c.observeScope("personal", "account1", true);
     observeReady(c);
     const held = (scope: MaestroQueryScope) => {
@@ -36,7 +38,12 @@ test("independent lifetimes preserve shared and Record work across tabs, cancel 
     assert.ok(shared.signal && record.signal && personal.signal && browse.signal);
     c.select({...c.getSelection(),tab:"analyze",selectedAnalysisUri:"urn:analysis:one"});
     await assert.rejects(browse.promise,{name:"AbortError"});browse.finish();
-    for(const item of [shared,record,personal])assert.equal(item.signal?.aborted,false);
+    await assert.rejects(record.promise,{name:"AbortError"});record.finish();
+    assert.equal(record.signal?.aborted,true);
+    assert.equal(c.ownsPendingKey("record:session"),false);
+    await assert.rejects(c.execute(RECORD_QUERY_SCOPE,async()=>1),{name:"AbortError"});
+    for(const item of [shared,personal])assert.equal(item.signal?.aborted,false);
+    hideRecord();
     assert.equal(c.ownsPendingKey("shared:query"),true);
     observeReady(c);
     let notifications=0;const unsubscribe=c.subscribe(()=>notifications++);
@@ -44,11 +51,12 @@ test("independent lifetimes preserve shared and Record work across tabs, cancel 
     assert.equal(notifications,0);unsubscribe();
     const analysis=held({tab:"analyze",ribbon:"urn:analysis:one"});await Promise.resolve();
     c.observeScope("shared","q2",true);c.observeScope("record","q2/r2",true);
-    for(const item of [shared,record,analysis]){await assert.rejects(item.promise,{name:"AbortError"});item.finish();}
+    for(const item of [shared,analysis]){await assert.rejects(item.promise,{name:"AbortError"});item.finish();}
     assert.equal(personal.signal?.aborted,false);
     c.observeScope("personal","",false);await assert.rejects(personal.promise,{name:"AbortError"});personal.finish();
     await assert.rejects(c.execute(PERSONAL_QUERY_SCOPE,async()=>1),{name:"AbortError"});
     c.observeScope("personal","account2",true);
+    c.select({...c.getSelection(),tab:"browse"});observe(c);c.mountPresentation("record",c.getActive().key);
     const jobs=[held(SHARED_QUERY_SCOPE),held(RECORD_QUERY_SCOPE),held(PERSONAL_QUERY_SCOPE)];await Promise.resolve();
     c.cancel();for(const item of jobs){await assert.rejects(item.promise,{name:"AbortError"});item.finish();}
     await assert.rejects(c.execute(SHARED_QUERY_SCOPE,async()=>1),{name:"AbortError"});
@@ -214,5 +222,35 @@ test("completed provider memo survives navigation but not a computation scope re
   c.select({...c.getSelection(),tab:"browse"});observe(c);assert.equal(c.providerComputationMemo(key),undefined);assert.equal(disposed,0);
   c.select({...c.getSelection(),tab:"view",viewPanel:"perspectives",selectedViewUri:"urn:resemblance"});observe(c);
   assert.equal(c.providerComputationMemo(key),memo);observe(c,{computationRevision:"2"});assert.equal(disposed,1);assert.equal(c.providerComputationMemo(key),undefined);
+ }finally{c.stop();}
+});
+
+ test("presentation cleanup revokes the scope, rejects late requests, and cannot revoke a replacement mount",async()=>{
+  const c=createMaestroQueryViewCoordinator();c.start();try{
+    c.observeScope("record","record1",true);observe(c);
+    const hide=c.mountPresentation("record",c.getActive().key);
+    let lease:AbortSignal|undefined;
+    const pending=c.execute(RECORD_QUERY_SCOPE,s=>{lease=s;return new Promise<void>(()=>{});});void pending.catch(()=>{});
+    await Promise.resolve();assert.ok(lease);
+    const hideReplacement=c.mountPresentation("record",c.getActive().key);
+    await assert.rejects(pending,{name:"AbortError"});assert.ok(lease?.aborted);
+    hide();assert.equal(c.isScopeReady("record"),true);
+    hideReplacement();assert.equal(c.ownsPendingKey("record:session"),false);
+    await assert.rejects(c.execute(RECORD_QUERY_SCOPE,async()=>1),{name:"AbortError"});
+    c.cancel();c.resume();assert.equal(c.isScopeReady("record"),false);
+  }finally{c.stop();}
+ });
+
+
+test("Results and Groups leases are independent and revoked on foreground change",async()=>{
+ const c=createMaestroQueryViewCoordinator();c.start();try{
+  const results={tab:"results",ribbon:"presentation"} as const,groups={tab:"groups",ribbon:"presentation"} as const;
+  c.observeScope("results","q",true);c.observeScope("groups","q",true);observe(c);
+  await assert.rejects(c.execute(results,async()=>1),{name:"AbortError"});
+  const hide=c.mountPresentation("results",c.getActive().key);
+  assert.equal(await c.execute(results,async()=>1),1);await assert.rejects(c.execute(groups,async()=>1),{name:"AbortError"});
+  hide();await assert.rejects(c.execute(results,async()=>1),{name:"AbortError"});
+  c.mountPresentation("groups",c.getActive().key);assert.equal(await c.execute(groups,async()=>2),2);
+  c.select({...c.getSelection(),tab:"view"});await assert.rejects(c.execute(groups,async()=>1),{name:"AbortError"});
  }finally{c.stop();}
 });

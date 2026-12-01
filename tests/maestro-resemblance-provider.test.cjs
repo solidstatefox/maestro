@@ -57,6 +57,11 @@ test('actual evidence transport retains upstream completion witness and never us
  const transport=load('src/lib/maestro-provider-query-executor.ts',{
   '@/lib/client-query-cache':{maestroQueryFetch:async(url,init)=>{request={url,init};return response;}},
   '@/lib/upstream-error':{sanitizeUpstreamDiagnostic:s=>s},
+  './personal-auth':{loadPersonalAuthSession:async()=>null},
+  './provider-evidence-auth':{providerEvidenceSession:()=>null},
+  './client-personal-request':{personalAuthenticatedFetch:()=>{throw Error('Unexpected authenticated request');}},
+  './query-queue-observation':{inheritQueryQueueObservation:()=>{}},
+  './app-lifecycle/actor-query-authority':{inheritActorQueryAuthority:()=>{}},
   '@/lib/sparql-results-xml':{sparqlBindingsToXml:()=>{throw new Error('Unexpected lossy conversion');}}
  },{crypto:require('node:crypto').webcrypto});
  const body=JSON.stringify({head:{vars:['tensorRoot']},results:{bindings:[]}}),query={addr:'https://example.org/sparql',sparql:'SELECT * WHERE {}',timeoutMs:3000,maxResponseBytes:1024},scope={tab:'view',ribbon:'perspectives:urn:r'},signal=new AbortController().signal;
@@ -127,7 +132,7 @@ test('Providers approval marker uses the actual normal, hover and selected butto
 test('Axis editor uses shared Kind operand validation and registry-driven required parameters',()=>{
  const ui=fs.readFileSync('src/components/ui/tensor-axis-editor.tsx','utf8');
  assert.match(ui,/const required=param\.required/);assert.match(ui,/"aria-required":required/);assert.match(ui,/"aria-invalid":Boolean\(invalid\)/);assert.match(ui,/htmlFor=\{id\}/);assert.match(ui,/parseAxisParameter\(param,value\)/);assert.match(ui,/resolveTensorOperand\(prototypeTerm\(n\),d\.input,kinds\)/);assert.match(ui,/disabled=\{Boolean\(validationError\|\|shareError\)\}/);assert.doesNotMatch(ui,/Required if declared/);
- const mount=fs.readFileSync('src/canvas/tab/view/resemblance-provider.tsx','utf8');assert.match(mount,/snapshotMaestroKindDefinitions\(\)/);assert.match(mount,/JSON\.stringify\(\[evidenceKey,kinds\.revision,plan\.authoring\.rankKey/);assert.match(mount,/worker.call\("compute",\{plan,evidence:response,registry:registry.workerSource\(\),kinds,maxComparisons:limits.comparisons\},signal,phase,\[response.bytes\]\)/);assert.doesNotMatch(mount,/loadMaestroKinds\(/);
+ const mount=fs.readFileSync('src/canvas/tab/view/resemblance-provider.tsx','utf8');assert.match(mount,/snapshotMaestroKindDefinitions\(\)/);assert.match(mount,/JSON\.stringify\(\[evidenceKey,kinds\.revision,plan\.authoring\.rankKey/);assert.match(mount,/worker.call\("compute",\{plan,evidence:response,registry:registry.workerSource\(\),kinds,maxComparisons:limits.comparisons,remoteEntryPoints\},signal,phase,\[response.bytes\],remote\)/);assert.doesNotMatch(mount,/loadMaestroKinds\(/);
  const controller=fs.readFileSync('src/canvas/utils/workspace-controller.tsx','utf8');assert.match(controller,/queryTree\.attributes\.addr,kindsRevision\]\)/);assert.match(controller,/providerFurnitureKey: foregroundCapabilities.furnitureKey/);const authority=fs.readFileSync('src/lib/app-lifecycle/query-view-ownership.ts','utf8');assert.match(authority,/provider.editorTab === "axis"/);assert.match(authority,/provider, e.providerRevision/);
 });
 
@@ -181,4 +186,12 @@ test('provider Results uses exactly the Browse joined toggle presentation and ac
  assert.ok(provider.includes(group));assert.ok(provider.includes(toggle));assert.ok(inspector.includes(toggle));
  assert.match(inspector,/buttonGroupTrigger && !buttonText[\s\S]*?<Toggle pressed=\{open\}/);
  assert.match(provider,/query=\{page.populationQuery.xml\}/);assert.match(provider,/query:page.populationQuery.sparql/);
+});
+
+
+test('Axis normalization label and accessible name use the closed unit interval',()=>{
+ const ui=fs.readFileSync('src/components/ui/tensor-axis-editor.tsx','utf8');
+ assert.ok(ui.includes('<strong>Normalization</strong> <strong>ν</strong>(δ(x)) ∈ [0,1]'));
+ assert.ok(ui.includes('ariaLabel="Normalization ν(δ(x)) ∈ [0,1]"'));
+ assert.ok(!ui.includes('∈ (0,1)'));
 });

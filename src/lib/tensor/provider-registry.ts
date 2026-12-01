@@ -1,4 +1,5 @@
 "use client";
+import {REMOTE_TENSOR_ENTRY_POINTS} from "./remote-entry-points";
 import {loadTensorRegistry} from "./client-registry";
 import type {TensorCatalog} from "./catalog";
 import type {MaestroProviderBrowserApi} from "../maestro-provider-dom";
@@ -10,7 +11,7 @@ export function providerTensorRegistry(api:MaestroProviderBrowserApi,signal:Abor
   let pending=catalogs.get(signal);
   if(!pending&&retained){pending=Promise.resolve(retained);catalogs.set(signal,pending);}
   if(!pending){
-    pending=loadTensorRegistry(signal,{},true,scope).then(({registry,personalError})=>{
+    pending=loadTensorRegistry(signal,{predicateEntryPoints:REMOTE_TENSOR_ENTRY_POINTS},true,scope).then(({registry,personalError})=>{
       signal.throwIfAborted();api.getWorkspaceContext(signal);
       if(personalError)throw new Error(`Personal Tensor registry: ${personalError}`);
       return registry;

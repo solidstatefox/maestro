@@ -252,8 +252,10 @@ export function registerMaestroQueryWorkspace(workspaceId: string, controller: M
     // Stop only independently owned requests whose zone has just been left.
     // The actor's own signal still controls same-zone query/session changes.
     for (const [request, detail] of pendingQueryDetails) {
-      if (detail.workspaceId === workspaceId && detail.actorOwner &&
-        (controller.getSnapshot().matches("cancelled") || !actorQueryAllowed(detail.actorOwner, controller.getSelection()))) request.abort();
+      if (detail.workspaceId === workspaceId &&
+        (controller.getSnapshot().matches("cancelled") || (detail.actorOwner
+          ? !actorQueryAllowed(detail.actorOwner, controller.getSelection())
+          : !controller.ownsPendingKey(detail.viewOwnerKey)))) request.abort();
     }
     notifyPendingQueries();
   });
@@ -262,7 +264,7 @@ export function registerMaestroQueryWorkspace(workspaceId: string, controller: M
     unsubscribe();
     if (queryWorkspaces.get(workspaceId) === controller) {
       for (const [request, detail] of pendingQueryDetails) {
-        if (detail.workspaceId === workspaceId && detail.actorOwner) request.abort();
+        if (detail.workspaceId === workspaceId) request.abort();
       }
       queryWorkspaces.delete(workspaceId);
     }
@@ -283,6 +285,7 @@ function declaredViewScope(headers?: HeadersInit): MaestroQueryScope | null {
   const tab = values.get("x-maestro-view-tab");
   const ribbon = values.get("x-maestro-view-ribbon");
   if (tab === "shared" && ribbon === "query") return {tab,ribbon};
+  if ((tab === "results" || tab === "groups") && ribbon === "presentation") return {tab,ribbon};
   if ((tab === "record" || tab === "personal") && ribbon === "session") return {tab,ribbon};
   if (tab === "browse" && (ribbon === null || ribbon === "browse")) return { tab, ribbon: "browse" };
   if ((tab === "view" || tab === "analyze") && ribbon) return { tab, ribbon };
@@ -306,10 +309,15 @@ function pendingDetailsEqual(a: readonly PendingMaestroQuery[], b: readonly Pend
 /** Render the authoritative scheduler's waiting order, not registration order.
  * Active/pre-dispatch entries have no queue position and follow the queued rows. */
 function orderedPendingQueryDetails(): PendingMaestroQuery[] {
-  return [...pendingQueryDetails.values()].filter(query => {
+  return [...pendingQueryDetails.entries()].filter(([request,query]) => {
+    if (request.signal.aborted) return false;
+    // Account/session infrastructure has its own lifecycle and diagnostics. It is
+    // not a presentation-component request in the navigation status list.
+    if (query.viewOwnerKey === "personal:session" || (query.actorOwner &&
+        !["query-context","perspective-discovery","personal-perspective-discovery","analysis-discovery"].includes(query.actorOwner))) return false;
     const workspace = queryWorkspaces.get(query.workspaceId);
     return workspace && (query.actorOwner ? actorQueryAllowed(query.actorOwner, workspace.getSelection()) : workspace.ownsPendingKey(query.viewOwnerKey)) && !workspace.getSnapshot().matches("cancelled");
-  }).sort((a, b) => {
+  }).map(([,query])=>query).sort((a, b) => {
     // Sort by *reported* stage then its own reported index; do not turn this
     // presentation order into a fictitious combined queue position.
     const stage = (item: PendingMaestroQuery) => item.serverQueueIndex && item.serverQueueIndex > 0 ? 0
@@ -518,6 +526,14 @@ function dispatchScheduledRequests(): void {
   for (let i = 0; i < requestQueue.length && activeProxyRequests < limit;) {
     const job = requestQueue[i];
     if (job.signal?.aborted) { requestQueue.splice(i, 1); job.abort(); continue; }
+    if (job.owner) {
+      const detail=pendingQueryDetails.get(job.owner);
+      const coordinator=detail&&queryWorkspaces.get(detail.workspaceId);
+      if(!detail||!coordinator||coordinator.getSnapshot().matches("cancelled")||
+         !(detail.actorOwner?actorQueryAllowed(detail.actorOwner,coordinator.getSelection()):coordinator.ownsPendingKey(detail.viewOwnerKey))) {
+        requestQueue.splice(i,1);job.owner.abort();job.abort();continue;
+      }
+    }
     const backgroundLimit = limit <= 1 ? 1 : Math.min(limit - 1, MAX_BROWSER_BACKGROUND_CONNECTIONS);
     if (job.background && activeBackgroundProxyRequests >= backgroundLimit) {
       // A waiting foreground request can pass blocked background work. Never

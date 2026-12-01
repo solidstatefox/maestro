@@ -405,19 +405,46 @@ async function handlePost(request: Request) {
       }
       const authorization=restoredDigestAuthorization(request,endpoint);
       if(!authorization)return NextResponse.json({error:"No valid restored personal user session."},{status:401,headers:{"Cache-Control":"no-store"}});
-      let {response,responseText}=await querySparqlTransport(endpoint,statement.trim(),queryTimeoutMs,request.signal,undefined,true,request,authorization,writing);
+      // Personal request-scoped evidence retains the same byte budget as the
+      // anonymous branch, including a stale-nonce retry. Ordinary personal
+      // initialization SELECT/UPDATE behavior is unchanged.
+      const maxResponseBytes=!writing && body.responseScope==="request" ? body.maxResponseBytes : undefined;
+      if(!writing && body.responseScope==="request" && (typeof maxResponseBytes!=="number" || !Number.isSafeInteger(maxResponseBytes) || maxResponseBytes<1))
+        return NextResponse.json({error:"Request-scoped SPARQL requires a positive integer maxResponseBytes."},{status:400,headers:{"Cache-Control":"no-store"}});
+      let {response,responseText}=await querySparqlTransport(endpoint,statement.trim(),queryTimeoutMs,request.signal,undefined,true,request,authorization,writing,maxResponseBytes);
       const headers:Record<string,string>={"Cache-Control":"no-store"};
       if(response.status===401){
         const renewed=staleDigestRecord(request,endpoint,response.headers.get("www-authenticate"));
         const retry=renewed&&digestRecordAuthorization(renewed,endpoint);
         if(renewed && retry){
-          ({response,responseText}=await querySparqlTransport(endpoint,statement.trim(),queryTimeoutMs,request.signal,undefined,true,request,retry,writing));
+          ({response,responseText}=await querySparqlTransport(endpoint,statement.trim(),queryTimeoutMs,request.signal,undefined,true,request,retry,writing,maxResponseBytes));
           if(response.ok)headers["x-maestro-digest-refresh"]=encodeURIComponent(JSON.stringify({realm:renewed.realm,algorithm:renewed.algorithm,qop:renewed.qop,nonce:renewed.nonce,cnonce:renewed.cnonce,opaque:renewed.opaque,nc:renewed.nc}));
         }
       }
       Object.assign(headers, upstreamDiagnosticHeaders(response));
       const incomplete=response.status===206 || isVirtuosoAnytime(response,responseText);
-      if(!response.ok&&!incomplete)return NextResponse.json({error:`Personal SPARQL HTTP ${response.status}${responseText.trim()?`: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}`:""}`},{status:response.status>=400?response.status:502,headers});
+      if(!response.ok&&!incomplete){
+        const seedOperation = (request.headers.get("x-maestro-debug-component") ?? "").startsWith("GraphSeed:");
+        if(seedOperation){
+          const redact = (value:string) => sanitizeUpstreamDiagnostic(value, Infinity)
+            .replace(/\bMaestroDigest\s+[^\s"'<>]+/gi,"MaestroDigest [REDACTED]")
+            .replace(/\bDigest\s+(?=(?:username|realm|nonce|uri|response|algorithm|qop|nc|cnonce|opaque)\s*=)[^\r\n]+/gi,"Digest [REDACTED]")
+            .replace(/(["']?(?:ha1|nonce|cnonce|opaque|digestResponse)["']?\s*[:=]\s*["']?)[^"'\s,}]+/gi,"$1[REDACTED]");
+          const upstreamHeaders:Record<string,string>={};
+          // Explicit allowlist: never return challenge, cookie or Digest refresh headers.
+          for(const name of ["content-type","content-length","date","server","connection","x-served-by","x-sparql-default-graph","x-sql-state","x-sql-message","x-exec-milliseconds","retry-after"]){
+            const value=response.headers.get(name);if(value!==null)upstreamHeaders[name]=redact(value);
+          }
+          const timeout=queryTimeoutMs??20000;
+          return NextResponse.json({error:`Personal SPARQL HTTP ${response.status}`,upstream:{
+            endpoint:safeEndpointForDiagnostics(endpoint),method:"POST",
+            requestHeaders:{"Content-Type":writing?"application/sparql-update":"application/x-www-form-urlencoded; charset=UTF-8",Accept:writing?"text/plain, application/json;q=0.9":"application/sparql-results+json, application/json;q=0.9"},
+            requestBody:writing?redact(statement.trim()):new URLSearchParams({query:redact(statement.trim()),...(timeout>=1000?{timeout:String(timeout)}:{})}).toString(),
+            status:response.status,statusText:response.statusText,responseHeaders:upstreamHeaders,responseBody:redact(responseText)
+          }},{status:response.status>=400?response.status:502,headers});
+        }
+        return NextResponse.json({error:`Personal SPARQL HTTP ${response.status}${responseText.trim()?`: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}`:""}`},{status:response.status>=400?response.status:502,headers});
+      }
       if(incomplete)Object.assign(headers,anytimeResponseHeaders(response,true));
       if(incomplete&&writing)return NextResponse.json({error:"Incomplete personal SPARQL update.",incomplete:true},{status:502,headers});
       if(writing)return new Response(null,{status:204,headers});

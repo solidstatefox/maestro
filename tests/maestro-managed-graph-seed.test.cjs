@@ -7,15 +7,17 @@ const {webcrypto}=require('node:crypto');
 const mui='gttp://ggg.maestro.ecosys/ns/ui#',rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#',sh='http://www.w3.org/ns/shacl#';
 const prefix='https://example.test/home/user',base=prefix+'/query',graph=base+'/shacl/policies';
 const provider='urn:seed:provider',shape='urn:seed:shape',template='urn:seed:template';
-const named=value=>({termType:'NamedNode',value}),lit=value=>({termType:'Literal',value});
+const named=value=>({termType:'NamedNode',value}),lit=value=>({termType:'Literal',value}),blank=value=>({termType:'BlankNode',value});
 const triple=(s,p,o)=>({subject:named(s),predicate:named(p),object:o});
 const stylesheet='<xsl:stylesheet version="3.0"/>';
 const globalTriples=[triple(provider,rdf+'type',named(mui+'Provider')),triple(provider,mui+'accepts',named(shape)),triple(provider,mui+'widget',named(template)),triple(shape,sh+'class',named('http://www.w3.org/ns/dcat#DataService')),triple(template,rdf+'value',lit(stylesheet))];
 const term=(value,type='uri')=>({value,type});
 const row=(g,d)=>({graph:term(g),...(d?{digest:term(d,'literal')}:{})});
+const binding=t=>({type:t.termType==='NamedNode'?'uri':t.termType==='BlankNode'?'bnode':'literal',value:t.value,...(t.datatype?{datatype:t.datatype.value}:{}),...(t.language?{'xml:lang':t.language}:{})});
+const snapshot=triples=>triples.length?triples.map(t=>({s:binding(t.subject),p:binding(t.predicate),o:binding(t.object),total:term(String(triples.length),'literal')})):[{total:term('0','literal')}];
 const initSignal=new AbortController().signal;
 const load=(file,imports={},globals={})=>{const mod={exports:{}};const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;vm.runInNewContext(code,{module:mod,exports:mod.exports,require:id=>{assert.ok(id in imports,id);return imports[id]},crypto:webcrypto,TextEncoder,AbortSignal,...globals},{filename:file});return mod.exports;};
-function fixture({failRead=false,failWrite=false,wrongTemplate=false,tensor=false}={}) {
+function fixture({failRead=false,failWrite=false,failManagedDelete=false,wrongTemplate=false,tensor=false,actual=[],incomplete=false}={}) {
  const graph=tensor?base+'/tensor':base+'/shacl/policies';
  const triples=tensor?[triple('urn:seed:metric',rdf+'type',named(mui+'DistanceFunction')),triple('urn:seed:metric',mui+'tensorParameter',named('urn:seed:parameter')),triple('urn:seed:parameter',mui+'tensorParameterName',lit('scale'))]:globalTriples;
  const calls=[],writes=[];let marker='',desired='',invalidations=0;
@@ -29,12 +31,13 @@ function fixture({failRead=false,failWrite=false,wrongTemplate=false,tensor=fals
   '@/lib/constants/graphs':{GRAPH:registry,resolveGraph:(k,b)=>b+'/'+k},
   '@/lib/client-personal-sparql':{personalContext:async()=>ctx,
    selectPersonal:async(query,context,signal,source,authority)=>{assert.equal(authority,"personal-initialization");assert.equal(context,ctx);signal?.throwIfAborted();assert.ok(readGuard.isBoundedReadOnlySparql(query,100000));calls.push(source);if(failRead)throw Error('read failed');
-    if(source==='GraphSeed:VerifyDefinitions')return triples.filter(t=>(tensor||[mui+'accepts',mui+'widget',sh+'class',rdf+'value'].includes(t.predicate.value))&&query.includes(`(<${t.subject.value}> <${t.predicate.value}>)`)).map(t=>({s:term(t.subject.value),p:term(t.predicate.value),o:term(wrongTemplate&&t.predicate.value===rdf+'value'?'stale RecordProject':t.object.value,t.object.termType==='Literal'?'literal':'uri')}));
+    if(source==='GraphSeed:ReadDefinitions')return incomplete?[{total:term('999','literal')}]:snapshot(actual);
+    if(source==='GraphSeed:VerifyDefinitions')return snapshot([...triples,...(!tensor?[triple(provider,mui+'implementationDigest',lit(doc.digest))]:[])].map(t=>wrongTemplate&&t.predicate.value===rdf+'value'?{...t,object:lit('stale RecordProject')}:t));
     return [row(graph,marker)];},
-   updatePersonal:async(update,signal,_bookmark,source,expectedSession,authority)=>{assert.equal(authority,"personal-initialization");assert.equal(expectedSession,session);signal?.throwIfAborted();calls.push(source);writes.push(update);const inspected=guard.inspectPersonalUpdateGraphs(update);assert.ok(!inspected.hasImplicitGraph);assert.ok(inspected.graphs.every(g=>g===graph));assert.ok(guard.hasExplicitPersonalUpdateTemplates(inspected.structure));assert.doesNotMatch(update,/CLEAR\s/);if(failWrite)throw Error('write failed');if(update.startsWith('DELETE WHERE'))marker='';if(update.startsWith('INSERT DATA')&&update.includes(mui+'seedDigest'))marker=desired;}
+   updatePersonal:async(update,signal,_bookmark,source,expectedSession,authority)=>{assert.equal(authority,"personal-initialization");assert.equal(expectedSession,session);signal?.throwIfAborted();calls.push(source);writes.push(update);const inspected=guard.inspectPersonalUpdateGraphs(update);assert.ok(!inspected.hasImplicitGraph);assert.ok(inspected.graphs.every(g=>g===graph));assert.ok(guard.hasExplicitPersonalUpdateTemplates(inspected.structure));assert.doesNotMatch(update,/CLEAR\s/);if(failWrite)throw Error('write failed');if(failManagedDelete&&update.startsWith('DELETE')&&!update.includes(mui+'seedDigest'))throw Error('Personal SPARQL HTTP 401');if(update.startsWith('DELETE DATA')&&update.includes(mui+'seedDigest'))marker='';if(update.startsWith('INSERT DATA')&&update.includes(mui+'seedDigest'))marker=desired;}
   },
   '@/lib/status-machine-client':{invalidateClientStatusMachines:()=>invalidations++},
-  '@/lib/bnode':{createBlankNodeLabelAllocator:()=>x=>x},
+  '@/lib/bnode':{createBlankNodeLabelAllocator:()=>{const labels=new Map();return x=>{if(!labels.has(x))labels.set(x,`m${labels.size}`);return labels.get(x);};}},
   '@/lib/personal-status-vocabulary':{MUI_NS:mui},
   '@/lib/personal-auth':{graphForPrefix:p=>p+'/query'},
   '@/lib/graph-seed-content-digest':load('src/lib/graph-seed-content-digest.ts'),
@@ -52,13 +55,51 @@ test('seed digest SELECT distinguishes a missing marker from missing evidence',a
  assert.throws(()=>api.parseSeedDigests([row(graph),row(graph)],[graph]),/conflicting/);
  assert.throws(()=>api.parseSeedDigests([row(graph,'not-a-digest')],[graph]),/Invalid/);
 });
-test('initial authenticated rows are reused, scoped writes verify definitions before committing marker',async()=>{
+test('initial authenticated rows are reused; empty graph needs one data INSERT and a verified marker',async()=>{
  const f=fixture(),plan=await f.prepare();const result=await f.api.seedPersonalGraphs(initSignal,plan,[row(graph)]);
  assert.equal(result.revision,plan.revision);assert.deepEqual([...result.changedGraphs],[graph]);assert.equal(f.invalidations(),1);
- assert.ok(!f.calls.includes('GraphSeed:CheckDigests'));assert.ok(f.writes[0].startsWith('DELETE WHERE'));
- assert.match(f.writes[1],/VALUES \(\?s \?p\)/);assert.ok(f.writes[1].includes(`<${template}> <${mui}templateContent>`));assert.ok(!f.writes[1].includes('urn:user:provider'));
+ assert.ok(!f.calls.includes('GraphSeed:CheckDigests'));assert.equal(f.writes.length,2);assert.ok(f.writes.every(q=>q.startsWith('INSERT DATA')));
+ assert.match(f.writes[0],/implementationDigest/);assert.ok(!f.writes[0].includes('urn:user:provider'));
  assert.ok(f.calls.indexOf('GraphSeed:VerifyDefinitions')<f.calls.lastIndexOf('GraphSeed:Synchronize'));assert.equal(f.calls.at(-1),'GraphSeed:VerifyDigests');
  f.writes.length=0;f.calls.length=0;const unchanged=await f.api.seedPersonalGraphs(initSignal,plan);assert.equal(unchanged.changedGraphs.length,0);assert.equal(f.writes.length,0);assert.deepEqual(f.calls,['GraphSeed:CheckDigests']);
+});
+test('matching definitions with missing digest require marker only',async()=>{
+ const actual=[...globalTriples,triple(provider,mui+'implementationDigest',lit('sha256:'+'a'.repeat(64)))];
+ const f=fixture({actual}),plan=await f.prepare();await f.api.seedPersonalGraphs(initSignal,plan,[row(graph)]);
+ assert.equal(f.writes.length,1);assert.match(f.writes[0],/seedDigest/);assert.ok(!f.calls.includes('GraphSeed:VerifyDefinitions'));
+});
+test('one changed slot uses ground DELETE DATA and INSERT DATA; unchanged blank-node trees and unmanaged predicates stay untouched',async()=>{
+ const f=fixture(),plan=await f.prepare();
+ const prop=sh+'property',path=sh+'path',icon=mui+'icon';
+ const want=[triple(shape,prop,blank('local')), {subject:blank('local'),predicate:named(path),object:named('urn:seed:path')},triple(provider,icon,lit('diagram-sankey'))];
+ plan.documents[0].triples=want;
+ const actual=[triple(shape,prop,blank('remote')), {subject:blank('remote'),predicate:named(path),object:named('urn:seed:path')},triple(provider,icon,lit('old')),triple(provider,'urn:user:note',lit('preserve'))];
+ const result=f.api.managedSeedUpdates(plan,graph,snapshot(actual));
+ assert.equal(result.deletes.length,1);assert.equal(result.inserts.length,1);assert.match(result.deletes[0],/^DELETE DATA/);assert.match(result.deletes[0],/"old"/);assert.match(result.inserts[0],/"diagram-sankey"/);
+ for(const q of [...result.deletes,...result.inserts]){assert.doesNotMatch(q,/shacl#property|shacl#path|urn:user:note|UNION|VALUES/);}
+});
+test('partially deleted graph repairs missing trees without deleting intact siblings',async()=>{
+ const f=fixture(),plan=await f.prepare();const prop=sh+'property',path=sh+'path';
+ const b=(id,value)=>[triple(shape,prop,blank(id)),{subject:blank(id),predicate:named(path),object:named(value)}];
+ plan.documents[0].triples=[...b('local1','urn:one'),...b('local2','urn:two')];
+ const result=f.api.managedSeedUpdates(plan,graph,snapshot(b('remote1','urn:one')));
+ assert.equal(result.deletes.length,0);assert.equal(result.inserts.length,1);assert.match(result.inserts[0],/urn:two/);assert.doesNotMatch(result.inserts[0],/urn:one/);
+ assert.equal((result.inserts[0].match(/_:m0/g)||[]).length,2);
+});
+test('stale blank link is detached only at its managed slot; no remote blank IDs are used',async()=>{
+ const f=fixture(),plan=await f.prepare();const prop=sh+'property',path=sh+'path';
+ plan.documents[0].triples=[triple(shape,prop,blank('local')),{subject:blank('local'),predicate:named(path),object:named('urn:expected')}];
+ const result=f.api.managedSeedUpdates(plan,graph,snapshot([triple(shape,prop,blank('remote')),{subject:blank('remote'),predicate:named(path),object:named('urn:wrong')}]));
+ assert.equal(result.deletes.length,1);assert.match(result.deletes[0],/FILTER\(isBlank\(\?o\)\)/);assert.doesNotMatch(result.deletes[0],/remote|UNION|VALUES/);assert.match(result.inserts[0],/urn:expected/);
+});
+test('401 stops immediately without reinsertion or completion marker',async()=>{
+ const f=fixture({failManagedDelete:true,actual:[triple(template,rdf+'value',lit('obsolete'))]}),plan=await f.prepare();
+ await assert.rejects(f.api.seedPersonalGraphs(initSignal,plan,[row(graph)]),/HTTP 401/);
+ assert.equal(f.writes.length,1);assert.match(f.writes[0],/^DELETE DATA/);
+ assert.ok(!f.calls.includes('GraphSeed:VerifyDefinitions'));assert.ok(!f.calls.includes('GraphSeed:VerifyDigests'));assert.equal(f.invalidations(),0);
+});
+test('truncated definition snapshots cause no writes',async()=>{
+ const f=fixture({incomplete:true}),plan=await f.prepare();await assert.rejects(f.api.seedPersonalGraphs(initSignal,plan,[row(graph)]),/Incomplete managed definition/);assert.equal(f.writes.length,0);
 });
 test('failed, incomplete or cancelled reads never cause graph writes',async()=>{
  const f=fixture({failRead:true}),plan=await f.prepare();await assert.rejects(f.api.seedPersonalGraphs(initSignal,plan),/read failed/);assert.equal(f.writes.length,0);

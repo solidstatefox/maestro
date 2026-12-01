@@ -300,6 +300,8 @@ export type LeftPaneDirectWorkspace = Pick<WorkspaceController,
 >;
 
 export type RecordPaneWorkspace = Pick<WorkspaceController,
+  | "ribbonViews"
+  | "openPerspectiveFromRecord"
   | "queryExecutionCancelled"
   | "recordSelectionCleared"
   | "recordIdentityPending"

@@ -3,8 +3,9 @@ import { ErrorDetails } from "@/components/ui/error-details";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { ChevronLeft, ChevronRight, MousePointer2, Shrink, WandSparkles } from "lucide-react";
+import { ChevronLeft, ChevronRight, MousePointer2, Shrink, WandSparkles, ChartRadar } from "lucide-react";
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/components/ui/resizable";
+import { Switch } from "@/components/ui/base-switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Breadcrumb, BreadcrumbList, BreadcrumbItem, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { useFctQuery } from "@/lib/fct-query-api";
@@ -98,6 +99,14 @@ export function RecordExplorer({ workspace, presentation, onClose }: Props) {
   const controller = controllerRef.current;
   const [snapshot, setSnapshot] = useState<RecordSessionsSnapshot>(() => controller.snapshot());
   const [marked, setMarked] = useState<WandedRecordEdge[]>([]);
+  const resemblanceUri = "gttp://ggg.maestro.ui/provider/resemblance";
+  const resemblanceAvailable = workspace.ribbonViews.some(view => view.uri === resemblanceUri);
+  const [resemblanceRequested, setResemblanceRequested] = useState(false);
+  const resemblance = resemblanceAvailable && resemblanceRequested;
+  // A revoked ribbon eligibility must not resurrect a prior opt-in.
+  useEffect(() => { if (!resemblanceAvailable) setResemblanceRequested(false); }, [resemblanceAvailable]);
+  const selectedValues = useMemo(() => marked.filter(item => item.kind === "value" && Boolean(item.value) && item.termType !== "bnode"), [marked]);
+  const activeMarked = resemblance ? selectedValues : marked;
   const [slots, setSlots] = useState<Array<HTMLDivElement | null>>([null, null, null]);
   const slotRefs = useRef<Array<(element: HTMLDivElement | null) => void>>([]);
   if (!slotRefs.current.length) {
@@ -170,8 +179,9 @@ export function RecordExplorer({ workspace, presentation, onClose }: Props) {
   }, [controller]);
 
   const wand = useCallback((index: number, binding: RecordStatement, kind: "property" | "value") => {
+    if (resemblance && kind !== "value") return;
     if (kind === "value" && binding.termType === "bnode") {
-      setError("A blank-node label cannot be bound as a portable FCT value. Select its property instead.");
+      setError(resemblance ? "A blank-node label cannot be selected as a portable prototype value." : "A blank-node label cannot be bound as a portable FCT value. Select its property instead.");
       return;
     }
     const selected: WandedRecordEdge = { recordIndex: index, predicate: binding.predicate,
@@ -188,7 +198,7 @@ export function RecordExplorer({ workspace, presentation, onClose }: Props) {
         (item.lang ?? "").toLowerCase() === (binding.lang ?? "").toLowerCase()));
     setMarked(current => current.some(same) ? current.filter(item => !same(item)) : [...current, selected]);
     setError("");
-  }, []);
+  }, [resemblance]);
   const onAction = useCallback((action: RecordRdfaAction) => {
     if (action.intent === "pivot") navigate(action.sessionIndex, action.statement);
     else wand(action.sessionIndex, action.statement, action.kind);
@@ -196,13 +206,13 @@ export function RecordExplorer({ workspace, presentation, onClose }: Props) {
 
   // The draft is derived entirely through FCT's detached query API; adding or
   // removing a visual Wand marker never mutates the authoritative Browse tree.
-  const wandDraft = useMemo(() => marked.length ? buildWandQuery(queryTree, trail, marked) : null,
-    [queryTree, snapshot, marked]);
+  const wandDraft = useMemo(() => {const selected=resemblance?marked.filter(item=>item.kind==="value"&&Boolean(item.value)&&item.termType!=="bnode"):marked;return selected.length?buildWandQuery(queryTree, trail, selected):null;},
+    [queryTree, snapshot, marked, resemblance]);
   // The real property ID is displayed next to each original RDFa atom, not
   // duplicated in a top tray. A bound Value uses its parent's property ID.
-  const inlineMarked = useMemo(() => marked.map(item => ({ ...item,
+  const inlineMarked = useMemo(() => activeMarked.map(item => ({ ...item,
     nodeId: wandDraft ? (wandPropertyNodeId(wandDraft, trail, item) ?? "?") : "?",
-  })), [marked, wandDraft, trail]);
+  })), [activeMarked, wandDraft, trail]);
 
   const focusBreadcrumb = (index: number) => {
     // Focusing ancestors changes only the viewport. Successors retain their
@@ -220,8 +230,11 @@ export function RecordExplorer({ workspace, presentation, onClose }: Props) {
     onClose();
   };
   const setQueryAndClose = () => {
-    if (!marked.length || !presentationSnapshot.matches({fullscreen:"wand"})) return;
-    replaceTree(buildWandQuery(queryTree, trail, marked));
+    if (!activeMarked.length || !presentationSnapshot.matches({fullscreen:"wand"})) return;
+    if (resemblanceRequested && !resemblanceAvailable) return;
+    try { replaceTree(buildWandQuery(queryTree, trail, activeMarked, resemblance)); }
+    catch(cause) { setError(cause instanceof Error?cause.message:String(cause)); return; }
+    if(resemblance) workspace.openPerspectiveFromRecord(resemblanceUri);
     controller.shrink();
     onClose();
   };
@@ -236,12 +249,13 @@ export function RecordExplorer({ workspace, presentation, onClose }: Props) {
         <ToggleGroupItem value="pointer" title="Pointer mode" aria-label="Pointer mode"><MousePointer2 className="size-4" /></ToggleGroupItem>
         <ToggleGroupItem value="wand" title="Wand mode — queue properties for the live FCT query" aria-label="Wand mode"><WandSparkles className="size-4" /></ToggleGroupItem>
       </ToggleGroup>
-      {marked.length > 0 && <span className="text-xs text-muted-foreground">{marked.length} queued selections</span>}
+      {resemblanceAvailable && <label className="flex items-center gap-2 text-sm"><Switch checked={resemblance} onCheckedChange={checked=>setResemblanceRequested(checked)} aria-label="Resemblance"/>Resemblance</label>}
+      {activeMarked.length > 0 && <span className="text-xs text-muted-foreground">{activeMarked.length} queued selections</span>}
       {error && <ErrorDetails prefix="Record" error={error} />}
-      <button type="button" onClick={setQueryAndClose} disabled={!marked.length || mode !== "wand"}
-        title="Set live FCT query from queued Record properties and shrink" aria-label="Set query"
+      <button type="button" onClick={setQueryAndClose} disabled={!activeMarked.length || mode !== "wand" || (resemblanceRequested&&!resemblanceAvailable)}
+        title={resemblance?"Find Similar from selected Record values":"Set live FCT query from queued Record properties and shrink"} aria-label={resemblance?"Find Similar":"Set query"}
         className="ml-auto inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-sm hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40">
-        <WandSparkles className="size-4" /> Set query
+        {resemblance?<><ChartRadar className="size-4"/> Find Similar</>:<><WandSparkles className="size-4" /> Set query</>}
       </button>
       <button type="button" onClick={close} title="Shrink to normal Record without changing query" aria-label="Shrink Record explorer"
         className="rounded-md border p-2 hover:bg-accent"><Shrink className="size-4" /></button>

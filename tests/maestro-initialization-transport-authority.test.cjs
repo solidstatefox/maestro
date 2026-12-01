@@ -19,7 +19,7 @@ function compile(file, imports, globals = {}) {
   return mod.exports;
 }
 
-function personalFixture() {
+function personalFixture(makeResponse) {
   const session = { graphPrefix: "urn:personal", graphStore: "https://example.org/sparql-auth" };
   const ctx = { session, base: "urn:personal", addr: "urn:personal@https://example.org/sparql-auth" };
   const fetches = [];
@@ -28,11 +28,12 @@ function personalFixture() {
   const api = compile("src/lib/client-personal-sparql.ts", {
     "@/lib/personal-auth": { graphForPrefix: () => ctx.base, personalWriteEndpoint: () => session.graphStore, loadPersonalAuthSession: async () => session },
     "./proxy-transport-observation": { observeProxyFetch: observed, observedUpstreamStatus: () => null },
-    "@/lib/upstream-error": { describeUpstreamError: () => "read error", sanitizeUpstreamDiagnostic: x => x },
+    "@/lib/upstream-error": compile("src/lib/upstream-error.ts", {}),
     "@/lib/client-personal-request": { personalAuthenticatedFetch: async (active, url, init, transport) => {
       assert.equal(active, session);
       assert.equal(url, "/proxy/api/sparql");
       fetches.push({ init, transport });
+      if (makeResponse) return makeResponse();
       return { ok: true, headers: new Headers(), text: async () => JSON.stringify({ results: { bindings: [] } }) };
     } },
     "@/lib/constants/graphs": { GRAPH: { STATUS: "status" }, resolveGraph: () => "urn:status" },
@@ -82,4 +83,54 @@ test("every login initialization step is actor-owned, while ordinary personal re
   const personal = readFileSync("src/lib/client-personal-sparql.ts", "utf8");
   assert.match(personal, /authority:PersonalTransportAuthority="view"/);
   assert.match(personal, /requestSource\.includes\("graph-server-status-history"\) \? observeProxyFetch : maestroQueryFetch/);
+});
+
+
+test("failed seed read exposes the exact request, proxy response and upstream status without another request", async () => {
+  const denial = "Personal SPARQL HTTP 401: Permission denied to https://example.org/dataspace/person/user";
+  const suffix = "x".repeat(6000) + "END-OF-RESPONSE";
+  const {api,ctx,fetches} = personalFixture(() => new Response(JSON.stringify({error:denial,details:suffix}),{
+    status:401,statusText:"Unauthorized",headers:{"X-Maestro-Upstream-Status":"401","X-Maestro-Upstream-Source":"network","Content-Type":"application/json","WWW-Authenticate":"Digest nonce=secret-nonce","Set-Cookie":"private-cookie"}
+  }));
+  const query = "SELECT ?s WHERE { GRAPH <urn:personal/tensor> { ?s ?p ?o } }";
+  await assert.rejects(api.selectPersonal(query,ctx,new AbortController().signal,"GraphSeed:CheckDigests","personal-initialization"),error=>{
+    assert.ok(error.message.startsWith(denial));
+    for(const expected of ["REQUEST","GraphSeed:CheckDigests","SPARQL SELECT/ASK",ctx.session.graphStore,ctx.base,query,"RESPONSE","HTTP 401 Unauthorized","X-Maestro-Upstream-Status: 401",suffix])assert.ok(error.message.includes(expected),expected);
+    assert.doesNotMatch(error.message,/secret-nonce|private-cookie/);
+    return true;
+  });
+  assert.equal(fetches.length,1);
+  assert.equal(JSON.parse(fetches[0].init.body).query,query);
+});
+
+test("seed update shows the actual named graph and safely redacts echoed credentials",async()=>{
+  const {api,ctx,fetches}=personalFixture(()=>new Response(JSON.stringify({error:'Permission denied; MaestroDigest private-carrier',details:'Digest username="u", nonce="private-nonce", response="private-response"',ha1:'private-ha1',cookie:'private-cookie'}),{status:401}));
+  const update="INSERT DATA { GRAPH <urn:personal/tensor> { <urn:s> <urn:p> <urn:o> . } }";
+  await assert.rejects(api.updatePersonal(update,new AbortController().signal,undefined,"GraphSeed:Synchronize",ctx.session,"personal-initialization"),error=>{
+    assert.ok(error.message.includes(update));assert.ok(error.message.includes("SPARQL UPDATE"));
+    assert.ok(error.message.includes("application/sparql-update"));assert.ok(error.message.includes("[REDACTED]"));
+    assert.doesNotMatch(error.message,/private-(?:carrier|nonce|response|ha1|cookie)/);return true;
+  });
+  assert.equal(fetches.length,1);assert.equal(JSON.parse(fetches[0].init.body).update,update);
+});
+
+test("ordinary personal errors and proxy-only errors remain distinct",async()=>{
+  const denial="No valid restored personal user session.";
+  const {api,ctx,fetches}=personalFixture(()=>new Response(JSON.stringify({error:denial}),{status:401}));
+  const signal=new AbortController().signal;
+  await assert.rejects(api.selectPersonal("SELECT * WHERE {}",ctx,signal,"OrdinaryFacet"),{message:denial});
+  await assert.rejects(api.selectPersonal("SELECT * WHERE {}",ctx,signal,"GraphSeed:CheckDigests","personal-initialization"),error=>{
+    assert.ok(error.message.includes("Maestro proxy HTTP 401"));assert.doesNotMatch(error.message,/X-Maestro-Upstream-Status:/);return true;
+  });
+  assert.equal(fetches.length,2);
+});
+
+test("seed error is exposed in the existing account popover and inline toast avoids rendering the full SPARQL",()=>{
+  const appbar=readFileSync("src/canvas/top/appbar-pane.tsx","utf8");
+  const toast=readFileSync("src/components/ui/toast.tsx","utf8");
+  const auth=readFileSync("src/canvas/controllers/authentication.ts","utf8");
+  assert.match(appbar,/<ErrorDetails error=\{workspace\.accessCapabilities\.policyError \|\| "No initialization error details available\."\} verbatim/);
+  assert.match(appbar,/onClick=\{\(\) => void handleRetryPersonalInitialization\(\)\}/);
+  assert.ok(toast.includes('item.description.includes("\\n\\nREQUEST\\n")'));
+  assert.match(auth,/Graph seed: \$\{error instanceof Error\?error.message:String\(error\)\}/);
 });

@@ -56,11 +56,12 @@ test('graph seeding preflights immutable manifest assets and only writes changed
   assert.match(digestHelper,/crypto\.subtle\.digest\(\s*["']SHA-256["']/);
   assert.match(digestHelper,/JSON\.stringify\(components\)/);
   assert.match(seed,/const changed=new Set/);
-  assert.match(seed,/const operations=\[\.\.\.changed\]\.map/);
+  assert.match(seed,/for\(const graph of changed\)/);
   assert.match(seed,/seedDigest/);
   assert.doesNotMatch(seed,/CLEAR SILENT GRAPH/);
-  assert.match(seed,/managedSeedDeletes/);
-  assert.match(seed,/await verifyProviderDefinitions\(graph\);[\s\S]*?await write\(`INSERT DATA/);
+  assert.match(seed,/managedSeedDelta/);
+  assert.match(seed,/GraphSeed:ReadDefinitions/);
+  assert.match(seed,/GraphSeed:VerifyDefinitions[\s\S]*?await write\(`INSERT DATA/);
 });
 
 test('History and Status avoid unchanged writes and do not change query clock rules', () => {

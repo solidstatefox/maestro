@@ -1,6 +1,7 @@
 "use client";
 
-import type { MouseEventHandler, ReactNode, Ref } from "react";
+import { useEffect, useLayoutEffect, useRef, type MouseEventHandler, type ReactNode, type Ref } from "react";
+import type { MaestroLifecycleScope, MaestroQueryViewCoordinator } from "@/lib/app-lifecycle/query-view-ownership";
 import { ResizablePanel } from "@/components/ui/resizable";
 import { useBrowsePanePosition, useBrowsePaneDefaultSize, useBrowsePaneMinSize } from "@/canvas/browse-pane-layout";
 
@@ -27,4 +28,17 @@ export function CenterPaneBody({ children, paneRef }: { children: ReactNode; pan
 }
 export function RightPaneBody({ children, paneRef, onClickCapture }: { children: ReactNode; paneRef?: Ref<HTMLElement>; onClickCapture?: MouseEventHandler<HTMLElement> }) {
   return <section ref={paneRef} onClickCapture={onClickCapture} className="flex h-full min-h-0 min-w-0 flex-col">{children}</section>;
+}
+
+/** Report the actual committed component, never a guessed visibility flag.
+ * Layout cleanup revokes before paint; acquisition follows workspace startup. */
+export function PresentationQueryLease({coordinator,ownerKey,scope,children}:{coordinator:MaestroQueryViewCoordinator;ownerKey:string;scope:MaestroLifecycleScope;children:ReactNode}) {
+  const releaseRef=useRef<()=>void>(()=>{});
+  useLayoutEffect(()=>()=>releaseRef.current(),[coordinator,ownerKey,scope]);
+  useEffect(()=>{
+    const release=coordinator.mountPresentation(scope,ownerKey);
+    releaseRef.current=release;
+    return release;
+  },[coordinator,ownerKey,scope]);
+  return <>{children}</>;
 }

@@ -42,6 +42,7 @@ function loadWandQuery() {
   vm.runInNewContext(`(function(require,module,exports){${compiled}\n})`, {})((module) => {
     if (module === './fct-node-identity') return { nextFctQueryId: () => ({id: `p-${counter++}`}) };
     if (module === './fct-query-api') return { fctQueryTreeApi: api };
+    if (module === './tensor/axis-authoring') return {setPrototypicalValue: (tree,parentId,valueId) => {const next=clone(tree); const parent=find(next,parentId); assert.ok(parent.children.some(v=>v.id===valueId)); parent.children.push({name:'mock-prototype',attributes:{valueId},children:[]}); return next;}};
     if (module === './maestro-kinds') return { MAESTRO_KIND_IDS: [], classifyMaestroKind: () => null };
     throw new Error(module);
   }, {exports}, exports);
@@ -89,6 +90,10 @@ test('Wand distinguishes predicate-only selection from exact URI and typed/langu
   assert.ok(starring);
   assert.equal(starring.children[0].attributes.datatype,'uri');
   assert.equal(wandPropertyNodeId(draft,trail,marked[3]),starring.id);
+  const prototype = buildWandQuery(source,trail,[...marked,{recordIndex:0,predicate:'urn:only',direction:'property',kind:'property'}],true);
+  assert.ok(!prototype.children.some(n=>n.attributes.iri==='urn:only'));
+  assert.equal(prototype.children.find(n=>n.attributes.iri==='urn:producer').children.filter(n=>n.name==='mock-prototype').length,2);
+  assert.throws(()=>buildWandQuery(source,trail,marked.slice(0,1),true),/Select at least one/);
   const propertyOnly = buildWandQuery(source,trail,marked.slice(0,1));
   assert.equal(propertyOnly.children[0].children.length,0);
 });
@@ -105,7 +110,7 @@ test('Wand supports exact value selection and local removal without changing Bro
   assert.doesNotMatch(explorer, /aria-label="Wand query selections"/,
     "Wand selections must appear inline in the Record, not in a top tray");
   assert.match(explorer, /wandPropertyNodeId\(wandDraft, trail, item\)/);
-  assert.match(explorer, /replaceTree\(buildWandQuery\(queryTree, trail, marked\)\)/);
+  assert.match(explorer, /replaceTree\(buildWandQuery\(queryTree, trail, activeMarked, resemblance\)\)/);
   const decoration = read('src/canvas/controllers/record-rdfa-decoration.ts');
   assert.match(decoration, /found\.kind === "property" \|\|/);
   assert.match(decoration, /sameSelection/);

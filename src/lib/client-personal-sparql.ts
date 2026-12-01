@@ -26,6 +26,33 @@ export async function personalContext():Promise<PersonalContext> {
   const endpoint=personalWriteEndpoint(session);
   return {session,base,addr:`${base}@${endpoint}`};
 }
+/** Failure-only diagnostic for the exact seed operation. Do not capture
+ * request headers: the same-origin Digest carrier contains authentication material.
+ * The proxy already returns sanitized upstream diagnostics in its error body. */
+function seedDiagnostic(message:string, source:string, address:string, statement:string, writing:boolean, response:Response, body:string, data:Record<string,unknown>):string {
+  const at=address.lastIndexOf("@");
+  const redact=(value:string)=>sanitizeUpstreamDiagnostic(value,Infinity)
+    .replace(/\bMaestroDigest\s+[^\s"'<>]+/gi,"MaestroDigest [REDACTED]")
+    .replace(/\bDigest\s+(?=(?:username|realm|nonce|uri|response|algorithm|qop|nc|cnonce|opaque)\s*=)[^\r\n]+/gi,"Digest [REDACTED]")
+    .replace(/(["']?(?:ha1|nonce|cnonce|opaque|digestResponse)["']?\s*[:=]\s*["']?)[^"'\s,}]+/gi,"$1[REDACTED]");
+  const metadata=["X-Maestro-Upstream-Status","X-Maestro-Upstream-Source","X-Maestro-Failure-Origin","Content-Type"]
+    .flatMap(name=>{const value=response.headers.get(name);return value===null?[]:[`${name}: ${redact(value)}`];});
+  const upstream=data.upstream as {endpoint?:string;method?:string;requestHeaders?:Record<string,string>;requestBody?:string;status?:number;statusText?:string;responseHeaders?:Record<string,string>;responseBody?:string}|undefined;
+  const lines=[redact(message),"", "REQUEST",`Operation: ${source} (${writing?"SPARQL UPDATE":"SPARQL SELECT/ASK"})`,"Browser: POST /proxy/api/sparql", "Content-Type: application/json", "Accept: application/json", `X-Maestro-Debug-Component: ${source}`, "Authorization: [OMITTED]", "",JSON.stringify({addr:redact(address),...(writing?{personalWrite:true,update:redact(statement)}:{personalRead:true,query:redact(statement)})},null,2),"", "SPARQL statement:",redact(statement)];
+  if(upstream && typeof upstream.endpoint==="string" && typeof upstream.requestBody==="string"){
+    lines.push("", "UPSTREAM REQUEST (final attempt)", `POST ${redact(upstream.endpoint)}`, ...Object.entries(upstream.requestHeaders??{}).map(([key,value])=>`${key}: ${value}`),"Authorization: [OMITTED]","",upstream.requestBody,
+      "", "UPSTREAM RESPONSE",`HTTP ${upstream.status} ${upstream.statusText??""}`, ...Object.entries(upstream.responseHeaders??{}).map(([key,value])=>`${key}: ${value}`),"",upstream.responseBody??"(empty body)");
+  }else lines.push("",`Graph-server endpoint: ${redact(at>=0?address.slice(at+1):address)}`,"No separate upstream request/response envelope was returned by the proxy.");
+  lines.push("", "RESPONSE",`Maestro proxy HTTP ${response.status} ${response.statusText}`,...metadata);
+  // For a structured upstream error the envelope above already includes the
+  // complete response body. Avoid rendering that potentially large text twice.
+  if(upstream) lines.push(JSON.stringify({error:data.error,upstream:"Displayed above"},null,2));
+  else if(body) {
+    if(Object.keys(data).length) lines.push(JSON.stringify(data,(key,value)=>/^(?:authorization|proxy-authorization|cookie|set-cookie|password|ha1|nonce|cnonce|opaque|digestResponse|access_token|refresh_token|api_key)$/i.test(key)?"[REDACTED]":typeof value==="string"?redact(value):value,2));
+    else lines.push(redact(body));
+  }else lines.push("(empty body)");
+  return lines.join("\n");
+}
 async function perform(input:{query?:string;update?:string;addr?:string;bookmarkQueryXml?:string;personalRead?:boolean;personalWrite?:boolean},signal:AbortSignal|undefined, requestSource:string, expectedSession?:PersonalAuthSession, authority:PersonalTransportAuthority="view", scope?: MaestroQueryScope):Promise<Record<string,unknown>> {
   if (authority === "personal-initialization") {
     if (!signal) throw new Error("Personal initialization requires its XState cancellation signal.");
@@ -49,19 +76,22 @@ async function perform(input:{query?:string;update?:string;addr?:string;bookmark
   const upstreamTransport=response.headers.get("X-Maestro-Failure-Origin")==="upstream-transport";
   const origin=upstreamTransport ? "Personal SPARQL transport" : upstreamStatus===null ? "Maestro proxy" : "Personal SPARQL";
   const raw=await response.text();let data:Record<string,unknown>={};
+  const failure=(error:Error):Error=>authority==="personal-initialization" && requestSource.startsWith("GraphSeed:") && !signal?.aborted
+    ? new Error(seedDiagnostic(error.message,requestSource,address,(input.update??input.query??"").trim(),input.personalWrite===true,response,raw,data),{cause:error})
+    : error;
   if(raw){try{data=JSON.parse(raw) as Record<string,unknown>;}catch(error){
     // Preserve ODS account-authentication behavior (401 is a separate issue).
-    if(response.status===401)throw new Error(`${origin} returned HTTP ${response.status}: ${sanitizeUpstreamDiagnostic(raw, Infinity)}`);
+    if(response.status===401)throw failure(new Error(`${origin} returned HTTP ${response.status}: ${sanitizeUpstreamDiagnostic(raw, Infinity)}`));
     const upstream = sanitizeUpstreamDiagnostic(raw, Infinity);
-    if(!response.ok)throw new Error(`${origin} returned HTTP ${response.status} ${response.statusText}: ${upstream} (JSON parse: ${describeUpstreamError(error)})`, {cause:error});
-    throw new Error(`${origin} returned invalid JSON: ${describeUpstreamError(error)}; upstream body: ${upstream}`, {cause:error});
+    if(!response.ok)throw failure(new Error(`${origin} returned HTTP ${response.status} ${response.statusText}: ${upstream} (JSON parse: ${describeUpstreamError(error)})`, {cause:error}));
+    throw failure(new Error(`${origin} returned invalid JSON: ${describeUpstreamError(error)}; upstream body: ${upstream}`, {cause:error}));
   }}
   if(!response.ok) {
-    if(response.status===401)throw new Error(typeof data.error==="string"?data.error:`${origin} HTTP ${response.status}`);
+    if(response.status===401)throw failure(new Error(typeof data.error==="string"?data.error:`${origin} HTTP ${response.status}`));
     const upstream = [typeof data.error==="string" ? data.error : typeof data.message==="string" ? data.message : raw, typeof data.details==="string" ? data.details : ""].filter(Boolean).join("\n\n");
-    throw new Error(`${origin} returned HTTP ${response.status} ${response.statusText}: ${sanitizeUpstreamDiagnostic(upstream, Infinity)}`);
+    throw failure(new Error(`${origin} returned HTTP ${response.status} ${response.statusText}: ${sanitizeUpstreamDiagnostic(upstream, Infinity)}`));
   }
-  if(data.incomplete===true||response.headers.get("X-Maestro-Incomplete")==="true")throw new Error("Personal SPARQL query returned an incomplete result.");
+  if(data.incomplete===true||response.headers.get("X-Maestro-Incomplete")==="true")throw failure(new Error("Personal SPARQL query returned an incomplete result."));
   return data;
 }
 export async function selectPersonal(query:string,ctx:PersonalContext,signal:AbortSignal|undefined, requestSource:string,authority:PersonalTransportAuthority="view", scope?: MaestroQueryScope):Promise<PersonalRows>{

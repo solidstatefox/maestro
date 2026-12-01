@@ -7,10 +7,15 @@
 import { cachedFetchFct, maestroQueryFetch } from "@/lib/client-query-cache";
 import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";
 import { sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";
+import {loadPersonalAuthSession} from "./personal-auth";
+import {providerEvidenceSession} from "./provider-evidence-auth";
+import {personalAuthenticatedFetch} from "./client-personal-request";
+import {inheritQueryQueueObservation} from "./query-queue-observation";
+import {inheritActorQueryAuthority} from "./app-lifecycle/actor-query-authority";
 import { sparqlBindingsToXml } from "@/lib/sparql-results-xml";
 
 export type ProviderQueryRequest =
-  | { kind: "fct"; queryXml: string }
+  | { kind: "fct"; queryXml: string; requireComplete?: boolean }
   | { kind: "sparql"; addr: string; sparql: string };
 
 export { sparqlBindingsToXml } from "@/lib/sparql-results-xml";
@@ -24,7 +29,7 @@ export async function executeProviderDerivedQuery(query: ProviderQueryRequest, s
       body: query.queryXml,
     });
     const xml = await response.text();
-    if (!response.ok) throw new Error(`Provider FCT query failed (HTTP ${response.status}): ${sanitizeUpstreamDiagnostic(xml, Infinity)}`);
+    if (!response.ok || (query.requireComplete && (response.status !== 200 || response.headers.get("X-Maestro-Incomplete") === "true"))) throw new Error(`Provider FCT query failed (HTTP ${response.status}): ${sanitizeUpstreamDiagnostic(xml, Infinity)}`);
     return xml;
   }
   if (!query.addr || !query.sparql || query.sparql.length > 250000) throw new Error("A graph address and bounded SPARQL query are required.");
@@ -44,14 +49,26 @@ export async function executeProviderDerivedQuery(query: ProviderQueryRequest, s
 /** Complete response evidence for approved consumers, using the existing
  * generic request-scoped SELECT path. No Results c1 alias, lossy XML adapter,
  * or implicit retry. Preserve upstream status and Anytime evidence. */
-export async function executeProviderEvidenceQuery(query: {addr:string; sparql:string; timeoutMs:number; maxResponseBytes:number}, signal:AbortSignal, scope:MaestroQueryScope) {
+export async function executeProviderEvidenceQuery(query: {addr:string; sparql:string; timeoutMs:number; maxResponseBytes:number; deliveryTimeoutMs?:number}, signal:AbortSignal, scope:MaestroQueryScope) {
   signal.throwIfAborted();
   if (!scope || !query.addr || !query.sparql || query.sparql.length > 100000 || !Number.isSafeInteger(query.maxResponseBytes) || query.maxResponseBytes < 1) throw new Error("Invalid provider evidence query.");
-  const response = await maestroQueryFetch("/proxy/api/sparql", {
-    method:"POST", cache:"no-store", signal,
+  const session=providerEvidenceSession(query.addr,await loadPersonalAuthSession());
+  signal.throwIfAborted();
+  const delivery=query.deliveryTimeoutMs;
+  if(delivery!==undefined&&(!Number.isSafeInteger(delivery)||delivery<1||delivery>2147483647))throw new Error("Invalid provider delivery deadline.");
+  const transportSignal=delivery===undefined?signal:AbortSignal.any([signal,AbortSignal.timeout(delivery)]);
+  if(transportSignal!==signal){inheritActorQueryAuthority(signal,transportSignal);inheritQueryQueueObservation(signal,transportSignal);}
+  const init = {
+    method:"POST", cache:"no-store", signal:transportSignal,
     headers:{"x-maestro-view-tab":scope.tab,"x-maestro-view-ribbon":scope.ribbon,"x-maestro-debug-source":"urn:maestro:component:ProviderEvidence","x-maestro-debug-component":"ProviderEvidence","Content-Type":"application/json", "x-maestro-query-timeout-ms":String(query.timeoutMs)},
-    body:JSON.stringify({addr:query.addr,query:query.sparql,responseScope:"request",maxResponseBytes:query.maxResponseBytes}),
-  });
+    body:JSON.stringify({addr:query.addr,query:query.sparql,responseScope:"request",maxResponseBytes:query.maxResponseBytes,...(session?{personalRead:true}:{})}),
+  } satisfies RequestInit;
+  const response=session
+    ? await personalAuthenticatedFetch(session,"/proxy/api/sparql",init,maestroQueryFetch)
+    : await maestroQueryFetch("/proxy/api/sparql", {
+        ...init,
+        headers: {...init.headers, "x-maestro-view-tab":scope.tab, "x-maestro-view-ribbon":scope.ribbon},
+      });
   if (!response.ok) throw new Error(`Provider evidence HTTP ${response.status}: ${sanitizeUpstreamDiagnostic(await response.text(), Infinity)}`);
   signal.throwIfAborted();
   const status = Number(response.headers.get("X-Maestro-Upstream-Status"));
@@ -62,7 +79,7 @@ export async function executeProviderEvidenceQuery(query: {addr:string; sparql:s
     throw new Error(`Incomplete or unverified provider evidence (HTTP ${status || response.status}): ${response.headers.get("X-Maestro-Upstream-SQL-Message") ?? "complete upstream evidence is required"}\n${sanitizeUpstreamDiagnostic(raw, Infinity)}`);
   }
   // Transfer bytes, not a main-thread JSON parse/structured clone of the evidence tree.
-  const bytes = await response.arrayBuffer(); signal.throwIfAborted();
+  const bytes = await response.arrayBuffer(); transportSignal.throwIfAborted();
   if (bytes.byteLength > query.maxResponseBytes) throw new Error("Provider evidence exceeds response byte budget.");
   return {status,partial,scope:crypto.randomUUID(),bytes};
 }

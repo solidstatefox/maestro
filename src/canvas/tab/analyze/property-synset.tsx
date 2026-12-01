@@ -17,6 +17,7 @@ import { serializeFctQuery } from "@/lib/fct-query-serialize";
 import type { FctQueryTree } from "@/lib/fct-query";
 import type { SparqlJsonResults } from "@/lib/fct-sparql-translator";
 import { type PredicateSynsetAlgorithm } from "@/lib/fct-view-types";
+import {graphCapabilityCache} from "@/lib/client-graph-capability-cache";
 import { SYNSET_VERSION_QUERY, probeRuleAlignCapability, type SynsetCapability } from "@/lib/predicate-synset";
 import { buildSynsetQuery, synsetCarrier, synsetTreeForRankedProperty, SYNSET_STORAGE_URI, SYNSET_SETTINGS, validSynsetSetting, type SynsetSettings } from "@/lib/property-synset-query";
 import { PredicateQueryTray } from "./predicate-query-inspector";
@@ -44,6 +45,7 @@ async function setup(tree:FctQueryTree,endpoint:string,accountScope:string,signa
     else {const value=saved.trim()?Number(saved):NaN;if(!validSynsetSetting(key,value)) throw new Error(`Invalid Sheet property synset setting: ${key}.`);settings[key]=value;}
   }
   const entries:QueryTrace=[];
+  const capabilityCache=graphCapabilityCache(endpoint,null);
   const capability=await probeRuleAlignCapability(async query=>{
     entries.push({label:query === SYNSET_VERSION_QUERY ? "Synset version probe" : "Synset SPARQL-BI probe",query,language:"sparql",endpoint});
     if(!signal.aborted)record([...entries]);
@@ -54,7 +56,8 @@ async function setup(tree:FctQueryTree,endpoint:string,accountScope:string,signa
     const data=JSON.parse(raw) as SparqlJsonResults & {incomplete?:boolean;error?:string};
     if(data.incomplete || data.error || !Array.isArray(data.results?.bindings)) throw new Error(`${data.error || "Incomplete SPARQL-BI probe response."}\n${raw}`);
     return data;
-  },signal);
+  },signal,capabilityCache);
+  if(capability.rulealign){capabilityCache.set("rulealign-v1",true);capabilityCache.set("synset-bi-v1",true);}
   // Eligibility metadata only. Actual synset queries are issued by the selected Analysis actor.
   const predicateEntryPoints=["predicate.relationAgreement",...(capability.rulealign?["predicate.rulealign"]:[])];
   const {registry,personalError}=await loadTensorRegistry(signal,{predicateEntryPoints},true,foregroundScope);

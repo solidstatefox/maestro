@@ -10,6 +10,7 @@ import { inspectFctValueReferences, type ReferenceNode } from "./fct-value-refer
 import { effectiveMaestroLanguage, validMaestroLanguage } from "./maestro-language";
 import type { TensorEvidenceBranch } from "./tensor/compiler";
 import type { TensorEvidenceProjection } from "./tensor/evidence";
+import { sankeyEvidencePaths } from "./sankey-evidence";
 
 type XmlNode = {
   name: string;
@@ -1443,37 +1444,52 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const {branches, maxRows} = tensorEvidenceStage;
     if (!Number.isSafeInteger(maxRows) || maxRows < 1 || maxRows >= Number.MAX_SAFE_INTEGER) throw new Error("Invalid Tensor evidence row budget.");
     const rootVar = variable("s1");
-    const projections: SparqlProjection[] = [{expression:termExpr(rootVar),as:variable("tensorRoot")}];
     const columns: TensorEvidenceProjection["columns"][number][] = [];
-    const used = new Set<string>();
-    const project = (items: readonly TensorEvidenceBranch[], parent:SparqlTerm, optionalParent:boolean):SparqlPattern[] => items.flatMap(branch=>{
-      const predicate = iri(branch.iri);
-      if (!predicate || !branch.id || used.has(branch.id)) throw new Error("Invalid or duplicate Tensor evidence branch.");
-      used.add(branch.id);
-      const column = `tensorV${columns.length+1}`;
-      const bound = branch.hardRid ? state.relationBindings.get(branch.hardRid) : undefined;
-      if (branch.hardRid && (!bound || optionalParent)) throw new Error(`Unresolved hard Tensor relationship ${branch.id}.`);
-      const related = bound ?? variable(`tensorEdge${columns.length+1}`);
-      projections.push({expression:termExpr(related),as:variable(column)});
-      columns.push({branchId:branch.id,column});
-      const descendants = project(branch.children,related,optionalParent || !bound);
-      if (bound) return descendants;
-      const options:SparqlDirective[]=[];
-      if(branch.inference) options.push({name:"input:inference",value:branch.inference});
-      if(branch.sameAs) options.push({name:"input:same-as",value:"yes"});
-      const edge:SparqlPattern = branch.direction === "forward"
-        ? {kind:"triple",subject:parent,predicate,object:related,...(options.length?{options}:{})}
-        : {kind:"triple",subject:related,predicate,object:parent,...(options.length?{options}:{})};
-      return [{kind:"optional",patterns:[edge,...descendants]}];
-    });
-    const projected = project(branches,rootVar,false);
+    const bindings = new Map<string,{term:SparqlTerm;column:string;edge?:SparqlPattern}>();
+    const register = (items: readonly TensorEvidenceBranch[], parent:SparqlTerm, optionalParent:boolean):void => {
+      for(const branch of items){
+        const predicate=iri(branch.iri);
+        if(!predicate||!branch.id||bindings.has(branch.id))throw new Error("Invalid or duplicate Tensor evidence branch.");
+        const column=`tensorV${columns.length+1}`;
+        const bound=branch.hardRid?state.relationBindings.get(branch.hardRid):undefined;
+        if(branch.hardRid&&(!bound||optionalParent))throw new Error(`Unresolved hard Tensor relationship ${branch.id}.`);
+        const related=bound??variable(`tensorEdge${columns.length+1}`);
+        const options:SparqlDirective[]=[];
+        if(branch.inference)options.push({name:"input:inference",value:branch.inference});
+        if(branch.sameAs)options.push({name:"input:same-as",value:"yes"});
+        const edge:SparqlPattern|undefined=bound?undefined:branch.direction==="forward"
+          ? {kind:"triple",subject:parent,predicate,object:related,...(options.length?{options}:{})}
+          : {kind:"triple",subject:related,predicate,object:parent,...(options.length?{options}:{})};
+        bindings.set(branch.id,{term:related,column,edge});columns.push({branchId:branch.id,column});
+        register(branch.children,related,optionalParent||!bound);
+      }
+    };
+    register(branches,rootVar,false);
+    const paths=sankeyEvidencePaths(branches);
     const resourceFilter:SparqlPattern={kind:"filter",expression:binary("||",
       {kind:"function",name:"isIRI",args:[termExpr(rootVar)]},{kind:"function",name:"isBlank",args:[termExpr(rootVar)]})};
-    // One response carries both a complete DISTINCT row count and all the
-    // admitted evidence. No cross-response blank-node identity or paging.
-    // The bounded SELECT is a guard, never a sample that can be ranked.
-    const evidence:SparqlSelectQuery={kind:"select",directives:[],distinct:true,projections,where:scopeWith([resourceFilter,...projected])};
-    const boundedEvidence:SparqlSelectQuery={...evidence,limit:maxRows+1};
+    const rootProjection:SparqlProjection={expression:termExpr(rootVar),as:variable("tensorRoot")};
+    const projectPath=(path:readonly TensorEvidenceBranch[]):SparqlPattern[]=>{
+      // A nested OPTIONAL must retain its actual parent. Hard bindings are
+      // already supplied by the complete original population constraints.
+      let patterns:SparqlPattern[]=[];
+      for(let i=path.length-1;i>=0;i--){const edge=bindings.get(path[i].id)!.edge;if(edge)patterns=[{kind:"optional",patterns:[edge,...patterns]}];}
+      return patterns;
+    };
+    const pathQuery=(path:readonly TensorEvidenceBranch[]):SparqlSelectQuery=>({kind:"select",directives:[],distinct:true,
+      projections:[rootProjection,...path.map(branch=>{const binding=bindings.get(branch.id)!;return {expression:termExpr(binding.term),as:variable(binding.column)};})],
+      where:scopeWith([resourceFilter,...projectPath(path)]),limit:maxRows+1});
+    // Factor the Sankey relationship tree into independent maximal paths.
+    // Each SELECT sees ALL obligatory FCT constraints, but projects only its
+    // own ancestry. UNION never multiplies independent sibling values. A
+    // missing optional path still witnesses its root (and any bound prefix).
+    // All paths share ONE upstream result scope, including blank-node labels.
+    // A per-path cap is safe: if any DISTINCT path exceeds the total budget,
+    // the union also exceeds it. DISTINCT across paths removes equal prefixes.
+    const allProjections:SparqlProjection[]=[{expression:termExpr(variable("tensorRoot"))},...columns.map(c=>({expression:termExpr(variable(c.column))}))];
+    const boundedEvidence:SparqlSelectQuery=paths.length===1?pathQuery(paths[0]):{kind:"select",directives:[],distinct:true,
+      projections:allProjections,where:[{kind:"union",branches:paths.map(path=>[{kind:"subquery",query:pathQuery(path)}])}],limit:maxRows+1};
+    // The cap is a completeness guard, never a sample that may be ranked.
     const count:SparqlSelectQuery={kind:"select",directives:[],projections:[{
       expression:{kind:"aggregate",name:"COUNT",distinct:false,expression:termExpr({kind:"raw-term",value:"*"})},as:variable("tensorCount")
     }],where:[{kind:"subquery",query:boundedEvidence}]};
@@ -1482,7 +1498,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       {kind:"subquery",query:count}, {kind:"optional",patterns:[{kind:"subquery",query:boundedEvidence}]}
     ]};
     return {query:new SparqlQueryDocument(outer).toString(),view,limit:maxRows+1,offset:0,timeoutMs,target:serializeTerm(rootVar),graphOnly:false,countOnly:false,
-      statusBindings:[],tensorEvidence:{columns,maxRows,rootColumn:"tensorRoot",countColumn:"tensorCount"}};
+      statusBindings:[],tensorEvidence:{columns,paths:paths.map(path=>path.map(b=>b.id)),maxRows,rootColumn:"tensorRoot",countColumn:"tensorCount"}};
   }
   const countProjection = (term: SparqlTerm): SparqlProjection => ({ expression: { kind: "aggregate", name: "COUNT", distinct: true, expression: termExpr(term) }, as: variable("n") });
   const buildIndexedTextWhere = (): SparqlPattern[] => {

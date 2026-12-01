@@ -113,7 +113,9 @@ export function validateParameters(def: Definition, metadata: Metadata = {}): Me
         throw new Error(`Missing parameter ${p.name}`);
     validateValue(p, value);
     result[p.name] = value;
-} if (def.entryPoint === "normalization.bounded" && finite(result.upper) <= finite(result.lower))
+} if (def.entryPoint === "graph.synonym" && Number(result.equaterWeight) + Number(result.rulealignWeight) <= 0)
+    throw new Error("At least one synonym component weight must be positive");
+    if (def.entryPoint === "normalization.bounded" && finite(result.upper) <= finite(result.lower))
     throw new Error("upper must exceed lower"); return Object.freeze(result); }
 export function decodeRegistry(triples: readonly SeedTriple[]) {
     const idx = index(triples);

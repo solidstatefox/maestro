@@ -1,18 +1,21 @@
 "use client";
 import type { FctQueryTree } from "../fct-query";
 import { cloneFctQueryTree } from "../fct-query-clone";
-import { buildSynsetQuery, synsetCarrier, validSynsetSetting, type SynsetSettings } from "../property-synset-query";
+import { buildSynsetQuery, synsetCarrier, synsetTreeForRankedProperty, validSynsetSetting, type SynsetSettings } from "../property-synset-query";
 import type { PredicateSynsetAlgorithm } from "../fct-view-types";
 import { parseFctResponse } from "@/canvas/utils/fct-response";
 import type { RemoteComparison } from "./registry";
 /** Consumer injects its existing authorized, cancellable FCT read bridge.
  * The adapter does not invent a new endpoint, credentials or query authority. */
 export type CompleteFctRead = (xml: string, signal?: AbortSignal) => Promise<string>;
-export function predicateComparisons(scope: FctQueryTree, settings: SynsetSettings, read: CompleteFctRead, rulealign: boolean): Readonly<Record<string, RemoteComparison>> {
-    const make = (algorithm: PredicateSynsetAlgorithm): RemoteComparison => async (a, b, metadata, signal) => {
-        if (typeof a !== "string" || typeof b !== "string" || ![a, b].every(s => /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^`\\]+$/i.test(s)))
+export function predicateComparisonXml(scope:FctQueryTree,settings:SynsetSettings,algorithm:PredicateSynsetAlgorithm,a:unknown,b:unknown,metadata:import("./value-domain").Metadata):string {
+    if (typeof a !== "string" || typeof b !== "string" || ![a, b].every(s => /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^`\\]+$/i.test(s)))
             throw new Error("Expected predicate IRIs");
-        const tree = cloneFctQueryTree(scope, "data");
+        const source = cloneFctQueryTree(scope, "data");
+        // The Tensor population is root-focused. Create a detached carrier
+        // for operand A, retaining all population constraints.
+        const tree = synsetCarrier(source) ? source : synsetTreeForRankedProperty(source,a);
+        if(!tree) throw new Error("A concrete FCT comparison scope is required");
         const c = synsetCarrier(tree);
         if (!c)
             throw new Error("A concrete FCT comparison scope is required");
@@ -33,8 +36,13 @@ export function predicateComparisons(scope: FctQueryTree, settings: SynsetSettin
                 parameters[k] = n;
             }
         }
+    return buildSynsetQuery(tree,algorithm,parameters,b);
+}
+export function predicateComparisons(scope: FctQueryTree, settings: SynsetSettings, read: CompleteFctRead, rulealign: boolean): Readonly<Record<string, RemoteComparison>> {
+    const make = (algorithm: PredicateSynsetAlgorithm): RemoteComparison => async (a, b, metadata, signal) => {
+        const xml=predicateComparisonXml(scope,settings,algorithm,a,b,metadata);
         signal?.throwIfAborted();
-        const data = parseFctResponse(await read(buildSynsetQuery(tree, algorithm, parameters, b), signal));
+        const data = parseFctResponse(await read(xml, signal));
         signal?.throwIfAborted();
         if (data.incomplete || data.complete !== "yes" || data.viewType !== "properties-synset" || data.rows.length !== 1)
             throw new Error("Incomplete predicate comparison response");

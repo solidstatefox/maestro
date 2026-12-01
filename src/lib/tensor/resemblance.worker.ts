@@ -1,3 +1,5 @@
+import {prepareSpiderGeometry} from "./spider-hit-index";
+import {projectSpiderInterpolation} from "./resemblance-presentation";
 /** No HTTP, browser storage or application state. An approved mount supplies
  * exact evidence, registry RDF and a frozen Kind snapshot. Traces stay here. */
 import {TensorRegistry} from "./registry";
@@ -8,8 +10,10 @@ import {executeTensorPlan,type TensorExecutionResult,type PolygonTrace,type Tens
 import {focusTensorPopulation,focusedResultRows,focusedEntryBadges,withFocusedStructuralBadges,focusedPageGeometry,unscoredResourceFocus,isLiteralOnlyFocus,makeSpiderGeometry,type FocusedTensorPopulation,type FocusedTensorEntry,type SpiderGeometry} from "./resemblance-presentation";
 import type {TensorExecutionPlan} from "./execution-plan";
 import type {PrototypeAxis} from "./compiler";
-import type {TensorWorkerRequest,TensorWorkerReply,EvidenceBytes,LabelSnapshot,FocusSummary} from "./worker-protocol";
-const port=self as unknown as {onmessage:((event:MessageEvent<TensorWorkerRequest>)=>void)|null;postMessage:(reply:TensorWorkerReply)=>void};
+import type {TensorWorkerRequest,TensorWorkerReply,EvidenceBytes,LabelSnapshot,FocusSummary,RemoteComparisonReply} from "./worker-protocol";
+const port=self as unknown as {onmessage:((event:MessageEvent<TensorWorkerRequest|RemoteComparisonReply>)=>void)|null;postMessage:(reply:TensorWorkerReply)=>void};
+let remoteSequence=0;
+const remotePending=new Map<number,{resolve:(values:number[])=>void;reject:(error:Error)=>void}>();
 let result:TensorExecutionResult|undefined,evidence:TensorEvidence|undefined,plan:TensorExecutionPlan|undefined,population:FocusedTensorPopulation|undefined;
 let candidates:readonly CandidateTensor[]|undefined, evidenceIdentity="", metricIdentity="", candidateShape="";
 let comparisonMemo:TensorComparisonMemo={raw:new Map(),normalized:new Map(),polygons:new Map(),limit:100000};
@@ -51,9 +55,12 @@ async function run(request:TensorWorkerRequest):Promise<unknown>{
   const phase=async<T>(name:string,fn:()=>T|Promise<T>):Promise<T>=>{const start=performance.now();try{return await fn();}finally{port.postMessage({id:request.id,phase:name,milliseconds:performance.now()-start});}};
   switch(request.command){
     case "compute":{const input=request.input;plan=input.plan;result=undefined;population=undefined;children.clear();
-      const registry=new TensorRegistry(input.registry.builtin,input.registry.extensions);
+      const batches=Object.fromEntries((input.remoteEntryPoints??[]).map(entry=>[entry,(pairs:readonly (readonly [unknown,unknown])[],metadata:import("./value-domain").Metadata)=>new Promise<number[]>((resolve,reject)=>{
+        const comparisonId=++remoteSequence;remotePending.set(comparisonId,{resolve,reject});port.postMessage({id:request.id,comparisonId,entry,pairs,metadata});
+      })]));
+      const registry=new TensorRegistry(input.registry.builtin,input.registry.extensions,{batches});
       const nextEvidenceIdentity=JSON.stringify([input.plan.authoring.populationTree.attributes.addr,input.plan.sparql,input.plan.projection,input.plan.authoring.branches]);
-      const nextMetricIdentity=JSON.stringify([input.registry,input.kinds]);
+      const nextMetricIdentity=JSON.stringify([input.registry,input.kinds,input.remoteEntryPoints]);
       const shape=(axes:readonly PrototypeAxis[]):unknown=>axes.map(a=>[a.branch.id,shape(a.features[0]?.children??[])]);
       const nextShape=JSON.stringify(shape(input.plan.authoring.prototype.axes));
       focusIdentity="";focusSummary=undefined;pageIdentity="";pageProjection=undefined;
@@ -78,12 +85,13 @@ async function run(request:TensorWorkerRequest):Promise<unknown>{
         population={...population,note:`${literalLabel} is literal-valued; displaying its parent resource tensor (${population.focusLabel}).`};
       }else population=unscoredResourceFocus(population,focused);population=withFocusedStructuralBadges(population,focused,label,plan.authoring.rootId,input.plan.authoring.populationTree.children);focusSummary={...await phase("focused row summaries",summary),needsFocused:false};return focusSummary;}
     case "page":{if(!population)throw new Error("No focused population.");const rows=request.input.rows;const key=JSON.stringify(rows.map(r=>[r.uri,r.title,r.score,r.color]));if(key===pageIdentity&&pageProjection)return pageProjection;children.clear();
-      const geometry=await phase("page geometry",()=>detachChildren(focusedPageGeometry(population!,{rows},label,byKey),population!.axes,`page/${request.id}`));
+      const geometry=await phase("page geometry",()=>prepareSpiderGeometry(detachChildren(focusedPageGeometry(population!,{rows},label,byKey),population!.axes,`page/${request.id}`)));
       const decorated=await phase("page badges",()=>rows.map(row=>{const entry=byKey.get(row.uri);if(!entry)throw new Error("Stale Tensor page.");return {...row,badges:focusedEntryBadges(entry,label)};}));pageIdentity=key;pageProjection={geometry,rows:decorated};return pageProjection;}
     case "correspondence":{if(!plan||!result||!population)throw new Error("No completed Tensor correspondence.");const selected=byKey.get(request.input.selectedKey);const inFocus=(axes:readonly PrototypeAxis[]):boolean=>axes.some(a=>a.branch.id===request.input.branchId||a.features.some(f=>inFocus(f.children)));const traces=selected?(inFocus(population.axes)&&selected.trace?[selected.trace]:rootContextsForFocus(result.ranked.map(r=>r.trace),population.focusId,plan.authoring.rootId,selected.term)):[];return phase("correspondence projection",()=>projectTraceCorrespondence(plan!.authoring.prototype.axes,traces,request.input.branchId,label));}
-    case "child":{const c=children.get(request.input.ref);if(!c)return undefined;return phase("child geometry",()=>detachChildren(makeSpiderGeometry(c.axes,[{key:c.key,label:c.label,color:c.color,trace:c.trace}],label),c.axes,request.input.ref));}
+    case "project":return phase("Spider projection",()=>prepareSpiderGeometry(projectSpiderInterpolation(request.input.geometry,request.input.mode)));
+    case "child":{const c=children.get(request.input.ref);if(!c)return undefined;return phase("child geometry",()=>prepareSpiderGeometry(detachChildren(makeSpiderGeometry(c.axes,[{key:c.key,label:c.label,color:c.color,trace:c.trace}],label),c.axes,request.input.ref)));}
   }
 }
 // A single queue prevents async metric execution from interleaving worker state.
 let pending=Promise.resolve();
-port.onmessage=event=>{const request=event.data;pending=pending.then(async()=>{try{port.postMessage({id:request.id,ok:true,value:await run(request)});}catch(error){port.postMessage({id:request.id,ok:false,error:error instanceof Error?error.message:String(error)});}});};
+port.onmessage=event=>{const request=event.data;if("comparisonId" in request){const p=remotePending.get(request.comparisonId);if(p){remotePending.delete(request.comparisonId);if("error" in request)p.reject(new Error(request.error));else p.resolve(request.values);}return;}pending=pending.then(async()=>{try{port.postMessage({id:request.id,ok:true,value:await run(request)});}catch(error){port.postMessage({id:request.id,ok:false,error:error instanceof Error?error.message:String(error)});}});};

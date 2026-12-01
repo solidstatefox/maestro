@@ -143,6 +143,61 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
     if (new Set(sorted.map(o => sankeyTermKey(o.term))).size !== sorted.length) return fail("duplicate candidate object identity");
     return sorted;
   }
+  // Discover every remote operand across the complete root population before
+  // starting IO. The same logical comparison budget and recursive witness
+  // rules apply as in polygon(). Local-only execution skips this pass.
+  const remoteRaw=new Map<string,number>();
+  const comparisonKey=(metric:FunctionReference,a:SankeyTerm,b:SankeyTerm)=>JSON.stringify([metric.iri,metric.version,metric.metadata,sankeyTermKey(a),sankeyTermKey(b)]);
+  const hasRemote=(axes:readonly PrototypeAxis[]):boolean=>axes.some(a=>Boolean(a.specification.metric&&registry.hasBatchAdapter(registry.get(a.specification.metric.iri,a.specification.metric.version).entryPoint))||a.features.some(f=>hasRemote(f.children)));
+  async function prefetchRemote(){
+    type Group={metric:FunctionReference;pairs:Map<string,readonly [unknown,unknown]>};
+    const groups=new Map<string,Group>();let logical=0;
+    const charge=(n:number)=>{if(!Number.isSafeInteger(n)||n<0||n>options.maxComparisons-logical)fail("comparison budget exceeded");logical+=n;};
+    const visit=async(prototype:SankeyTerm,candidate:SankeyTerm,axes:readonly PrototypeAxis[],candidateAxes:readonly CandidateAxis[],witnessRows:readonly number[],spec:PolygonSpecification):Promise<void>=>{
+      check();const byId=sameAxes(axes,candidateAxes);
+      const prior=memo?.polygons.get(JSON.stringify([sankeyTermKey(prototype),sankeyTermKey(candidate),witnessRows,axesKey(axes),spec]));
+      if(prior){charge(prior.comparisons);return;}
+      for(const a of axes){
+        const objects=checkedObjects(byId.get(a.branch.id)!);const s=a.specification;
+        for(const f of a.features)if(!Number.isFinite(f.weight)||f.weight<0)fail("invalid feature weight");
+        charge(a.features.filter(f=>f.weight>0).length*objects.length);
+        for(const f of a.features){
+          if(f.weight<=0)continue;
+          if(s.mode==="recursive"){
+            for(const o of objects){if(f.exactAlternative&&sankeyTermKey(o.term)!==sankeyTermKey(f.term))continue;
+              if(o.term.type!=="uri"&&o.term.type!=="bnode")fail("recursive vertex is not a resource");
+              await visit(f.term,o.term,f.children,o.axes,o.witnessRows,s.polygon);}
+          }else if(f.provenance!=="query-tree"&&s.metric){
+            const metric=s.metric,d=registry.get(metric.iri,metric.version);
+            if(!registry.hasBatchAdapter(d.entryPoint))continue;
+            const k=JSON.stringify([metric.iri,metric.version,metric.metadata]);let group=groups.get(k);
+            if(!group){group={metric,pairs:new Map()};groups.set(k,group);}
+            const lhs=resolveOperand(f.term,d.input,a.branch,"prototype",prototype);
+            for(const o of objects){const key=comparisonKey(metric,f.term,o.term);
+              if(memo?.raw.has(key)||group.pairs.has(key))continue;
+              const rhs=resolveOperand(o.term,d.input,a.branch,"candidate",candidate);group.pairs.set(key,[lhs.value,rhs.value]);}
+          }
+          await checkpoint();
+        }
+      }
+    };
+    const root=plan.authoring.prototype;
+    for(const c of candidates){await visit(root.term,c.root,root.axes,c.axes,c.witnessRows,root.polygon);await checkpoint();}
+    // Entire logical budget is now verified. Sequential bounded batches share
+    // the owning mount, never one request per polygon or an unbounded fan-out.
+    for(const {metric,pairs} of groups.values()){
+      const compare=registry.resolve(metric.iri,metric.version),entries=[...pairs];
+      for(let i=0;i<entries.length;i+=Math.min(batchSize,4096)){
+        check();const chunk=entries.slice(i,i+Math.min(batchSize,4096));
+        const values=await compare.compareBatch(chunk.map(e=>e[1]),metric.metadata);check();
+        if(values.length!==chunk.length)fail("incomplete comparison batch");
+        chunk.forEach(([key],j)=>{remoteRaw.set(key,values[j]);remember(memo?.raw,key,values[j]);});
+        await checkpoint(chunk.length);
+      }
+      pairs.clear();
+    }
+  }
+  if(hasRemote(plan.authoring.prototype.axes))await prefetchRemote();
   async function polygon(prototype: SankeyTerm, candidate: SankeyTerm, prototypeAxes: readonly PrototypeAxis[], candidateAxes: readonly CandidateAxis[], witnessRows: readonly number[], spec: PolygonSpecification): Promise<PolygonTrace> {
     check();
     const byId = sameAxes(prototypeAxes, candidateAxes);
@@ -202,11 +257,12 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
               check();
               const chunk = objects.slice(i, i + batchSize);
               const rhs=chunk.map(o=>resolveOperand(o.term,d.input,a.branch,"candidate",candidate));
-              const keys=memo?chunk.map(o=>JSON.stringify([metric!.iri,metric!.version,metric!.metadata,sankeyTermKey(f.term),sankeyTermKey(o.term)])):[];
+              const isRemote=registry.hasBatchAdapter(d.entryPoint);
+              const keys=memo||isRemote?chunk.map(o=>comparisonKey(metric!,f.term,o.term)):[];
               const raw: number[] = [];
               const misses:number[]=[];
-              for(let j=0;j<chunk.length;j++){const value=memo?.raw.get(keys[j]);if(value===undefined)misses.push(j);else raw[j]=value;}
-              if(misses.length){const values=await compare.compareBatch(misses.map(j=>[lhs.value,rhs[j].value] as const),metric!.metadata);check();if(values.length!==misses.length)fail("incomplete comparison batch");misses.forEach((j,k)=>{raw[j]=values[k];remember(memo?.raw,keys[j],values[k]);});}
+              for(let j=0;j<chunk.length;j++){const value=remoteRaw.get(keys[j])??memo?.raw.get(keys[j]);if(value===undefined)misses.push(j);else raw[j]=value;}
+              if(misses.length){if(isRemote)fail("missing prefetched remote comparison");const values=await compare.compareBatch(misses.map(j=>[lhs.value,rhs[j].value] as const),metric!.metadata);check();if(values.length!==misses.length)fail("incomplete comparison batch");misses.forEach((j,k)=>{raw[j]=values[k];remember(memo?.raw,keys[j],values[k]);});}
               check();
               chunk.forEach((o, j) => {
                 const normalizationKey=memo?JSON.stringify([keys[j],normalization!.iri,normalization!.version,normalization!.metadata]):"";

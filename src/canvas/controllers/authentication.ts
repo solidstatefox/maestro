@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { restoreDigestSession, disconnectDigestSession, ensureDigestSession, subscribeDigestSessionChanges, requestDigestPersistence, withSessionInitializationLock, readSessionHydration, commitSessionSnapshot, restoredDigestSession } from "@/lib/client-digest-session";
 import { type PersonalInitialization, type PersonalInitializationController } from "@/lib/app-lifecycle/personal-initialization-machine";
-import { refreshAuthBootstrap, hydrateAuthBootstrap } from "@/lib/client-auth-bootstrap";
+import { refreshAuthBootstrap, hydrateAuthBootstrap, hasPerspectiveBootstrap } from "@/lib/client-auth-bootstrap";
 import { loadMaestroKinds, resetMaestroKinds, restoreSessionKinds, currentSessionKinds } from "@/lib/client-kinds";
 import { listPersonalGraphServers, asEndpointOption, PERSONAL_SERVERS_CHANGED } from "@/lib/client-personal-graph-servers";
 import { rememberPersonalGraphServers } from "@/lib/graph-server-startup";
@@ -174,7 +174,14 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     let entries;
     if(saved.snapshot?.seedRevision===seed.revision && !seed.changedGraphs.length){
       const base=graphForPrefix(session.graphPrefix);
-      hydrateAuthBootstrap(session,saved.snapshot.bindings,saved.snapshot.buttons);
+      // Upgrade only the presentation evidence using the existing bootstrap
+      // SELECT. A matching seed digest must not cause any graph reimport.
+      if(!hasPerspectiveBootstrap(saved.snapshot.bindings)){
+        const completeBindings=await refreshAuthBootstrap(session,attempt.signal).catch(error=>{throw new Error(`Bootstrap: ${error instanceof Error?error.message:String(error)}`);});
+        attempt.signal.throwIfAborted();
+        await commitSessionSnapshot(session,{...saved.snapshot,bindings:completeBindings,completedAt:Date.now()},attempt.signal);
+        hydrateAuthBootstrap(session,completeBindings,saved.snapshot.buttons);
+      }else hydrateAuthBootstrap(session,saved.snapshot.bindings,saved.snapshot.buttons);
       restoreSessionKinds(`${base}@${personalWriteEndpoint(session)}`,base,saved.snapshot.kinds);
       entries=saved.snapshot.servers;
     }else{

@@ -31,22 +31,6 @@ function literal(term:Term):string {
     return `"${value}"^^${iri(datatype)}`;
   return `"${value}"`;
 }
-function buildInsertData(graph:string,triples:Triple[],base:string):string {
-  const bnodeId=createBlankNodeLabelAllocator("m");
-  const term=(entry:Term):string=>{
-    const value=entry.value.replace(/^urn:maestro:graph:([\s\S]*)$/,(_match,suffix:string)=>`${base}${suffix}`)
-      .replace(BASE_PLACEHOLDER,graph);
-    switch(entry.termType){
-      case "NamedNode":return iri(value);
-      case "BlankNode":return `_:${bnodeId(value)}`;
-      case "Literal":return literal({...entry,value});
-    }
-  };
-  const lines=triples.map(t=>`${term(t.subject)} ${term(t.predicate)} ${term(t.object)} .`);
-  const update=`INSERT DATA { GRAPH ${iri(graph)} {\n${lines.join("\n")}\n} }`;
-  if(new TextEncoder().encode(update).byteLength>900_000)throw new Error("RDF archive exceeds one atomic SPARQL Update; cannot split blank-node identities.");
-  return update;
-}
 async function staticJson<T>(url:string,signal?:AbortSignal):Promise<T> {
   // Manifest is always authoritative. Individual compiled payloads have
   // content-addressed filenames and are safe to share across same-origin tabs.
@@ -159,7 +143,8 @@ export async function preparePersonalSeed(graphPrefix:string,signal?:AbortSignal
     const triples=[...asset.triples];
     for(const resource of new Set(triples.filter(t=>t.predicate.value===RDF_TYPE&&t.object.value===MUI_PROVIDER&&t.subject.termType==="NamedNode").map(t=>t.subject.value)))
       triples.push({subject:{termType:"NamedNode",value:resource},predicate:{termType:"NamedNode",value:`${MUI_NS}implementationDigest`},object:{termType:"Literal",value:asset.digest}});
-    if(triples.length)buildInsertData(graph,triples,base);
+    // Compare actual definitions only after the authenticated digest check.
+    // No RDF serialization is needed on the unchanged startup path.
     documents.push({entry,graph,triples,digest:asset.digest});
     const current=groups.get(graph)??[];current.push({file:entry.file,digest:asset.digest});groups.set(graph,current);
   }
@@ -168,29 +153,166 @@ export async function preparePersonalSeed(graphPrefix:string,signal?:AbortSignal
   const revision=await destinationSeedDigest([...desired].map(([file,digest])=>({file,digest})));
   return {base,documents,desired,revision,query:seedDigestSelect([...desired.keys()])};
 }
-/** The distributed documents own their named subject/predicate slots. Do not
- * clear mixed graphs, or delete triples on user resources. Template content
- * is a single logical slot with two supported predicates. */
-export function managedSeedDeletes(plan:SeedPlan,graph:string):string[] {
-  const slots=new Set<string>();
-  const rdfValue=RDF_TYPE.replace(/type$/,"value"), templateContent=`${MUI_NS}templateContent`;
-  for(const doc of plan.documents.filter(doc=>doc.graph===graph))for(const triple of doc.triples){
-    if(triple.subject.termType!=="NamedNode")continue;
-    const subject=iri(resolvedValue(triple.subject.value,graph,plan.base));
-    const predicate=resolvedValue(triple.predicate.value,graph,plan.base);
-    slots.add(`(${subject} ${iri(predicate)})`);
-    if((predicate===rdfValue||predicate===templateContent)&&triple.object.termType==="Literal"&&/xsl:(stylesheet|transform)/.test(triple.object.value)){
-      slots.add(`(${subject} ${iri(rdfValue)})`);slots.add(`(${subject} ${iri(templateContent)})`);
+/** Reconcile only distributed named subject/predicate slots. A graph digest
+ * mismatch is a reason to READ the definitions, never to delete all of them.
+ * Source documents in the distributed archive have rooted blank-node trees;
+ * keep their graph-local identities when their structure is unchanged. */
+const XSD="http://www.w3.org/2001/XMLSchema#";
+const LANG_STRING=RDF_TYPE.replace(/type$/,"langString");
+const slotKey=(s:string,p:string)=>JSON.stringify([s,p]);
+function termKey(t:Term):string {
+  if(t.termType!=="Literal")return JSON.stringify([t.termType,t.value]);
+  const lang=t.language?.toLowerCase()??"",dt=t.datatype?.value??(lang?LANG_STRING:`${XSD}string`);
+  let v=t.value;
+  // Virtuoso can canonicalize numeric and boolean lexical forms. Compare
+  // integer/decimal values without losing precision through JS Number.
+  if(dt===`${XSD}integer`&&/^[+-]?\d+$/.test(v))v=BigInt(v).toString();
+  else if(dt===`${XSD}decimal`&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(v)){
+    const negative=v.startsWith("-");const [whole,fraction=""]=v.replace(/^[+-]/,"").split(".");
+    const w=whole.replace(/^0+/,"")||"0",f=fraction.replace(/0+$/,"");v=`${negative&&(w!=="0"||f)?"-":""}${w}${f?`.${f}`:""}`;
+  }else if((dt===`${XSD}double`||dt===`${XSD}float`)&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(v)&&Number.isFinite(Number(v)))v=String(Number(v));
+  else if(dt===`${XSD}boolean`&&["true","false","1","0"].includes(v))v=String(v==="true"||v==="1");
+  return JSON.stringify(["Literal",v,dt,lang]);
+}
+type Slot={s:Term;p:Term;objects:Map<string,Term>};
+function indexSeedTriples(triples:readonly Triple[]){
+  const slots=new Map<string,Slot>(),blank=new Map<string,Triple[]>(),incoming=new Map<string,number>();
+  const seen=new Set<string>();
+  for(const t of triples){
+    const k=JSON.stringify([termKey(t.subject),termKey(t.predicate),termKey(t.object)]);
+    if(seen.has(k))continue;seen.add(k);
+    if(t.object.termType==="BlankNode")incoming.set(t.object.value,(incoming.get(t.object.value)??0)+1);
+    if(t.subject.termType==="BlankNode"){
+      const children=blank.get(t.subject.value)??[];children.push(t);blank.set(t.subject.value,children);continue;
+    }
+    const id=slotKey(t.subject.value,t.predicate.value);let slot=slots.get(id);
+    if(!slot){slot={s:t.subject,p:t.predicate,objects:new Map()};slots.set(id,slot);}
+    slot.objects.set(termKey(t.object),t.object);
+  }
+  return {slots,blank,incoming};
+}
+type SeedIndex=ReturnType<typeof indexSeedTriples>;
+/** Compare a rooted RDF blank-node tree independently of its response-local
+ * label. Shared/cyclic remote structures cannot be mistaken for a tree. */
+function blankTree(index:SeedIndex,root:Term):{key:string;triples:Triple[]}|null {
+  const seen=new Set<string>(),triples:Triple[]=[];
+  const visit=(node:Term,depth:number):string|null=>{
+    if(node.termType!=="BlankNode")return termKey(node);
+    if(depth>64||seen.has(node.value)||index.incoming.get(node.value)!==1)return null;
+    seen.add(node.value);
+    const children:string[]=[];
+    for(const t of index.blank.get(node.value)??[]){
+      triples.push(t);const object=visit(t.object,depth+1);if(object===null)return null;
+      children.push(`${t.predicate.value.length}:${t.predicate.value}${object.length}:${object}`);
+    }
+    return `B${children.sort().map(child=>`${child.length}:${child}`).join("")}`;
+  };
+  const key=visit(root,0);return key===null?null:{key,triples};
+}
+function desiredSeedIndex(plan:SeedPlan,graph:string):SeedIndex {
+  const triples:Triple[]=[];
+  for(const doc of plan.documents.filter(doc=>doc.graph===graph)){
+    const term=(t:Term):Term=>({...t,value:t.termType==="BlankNode"?JSON.stringify([doc.entry.file,t.value]):resolvedValue(t.value,graph,plan.base)});
+    for(const t of doc.triples)triples.push({subject:term(t.subject),predicate:term(t.predicate),object:term(t.object)});
+  }
+  const index=indexSeedTriples(triples),reachable=new Set<string>();
+  const rdfValue=RDF_TYPE.replace(/type$/,"value"),templateContent=`${MUI_NS}templateContent`;
+  for(const slot of index.slots.values()){
+    // The two XSLT predicates are one logical managed slot. An obsolete
+    // alternative is removed only when it actually exists in the graph.
+    if([rdfValue,templateContent].includes(slot.p.value)&&[...slot.objects.values()].some(t=>t.termType==="Literal"&&/xsl:(stylesheet|transform)/.test(t.value))){
+      for(const p of [rdfValue,templateContent])if(!index.slots.has(slotKey(slot.s.value,p)))index.slots.set(slotKey(slot.s.value,p),{s:slot.s,p:{termType:"NamedNode",value:p},objects:new Map()});
+    }
+    for(const o of slot.objects.values())if(o.termType==="BlankNode"){
+      const tree=blankTree(index,o);if(!tree)throw new Error("Distributed seed requires rooted, non-shared blank-node trees.");
+      reachable.add(o.value);for(const t of tree.triples)reachable.add(t.subject.value);
     }
   }
-  // The definition's declared rdf:type slot is authoritative, like its shape.
-  const all=[...slots];const updates:string[]=[];
-  for(let i=0;i<all.length;i+=120){
-    const update=`DELETE { GRAPH ${iri(graph)} { ?s ?p ?o } } WHERE { VALUES (?s ?p) { ${all.slice(i,i+120).join(" ")} } GRAPH ${iri(graph)} { ?s ?p ?o } }`;
-    if(update.length>100000)throw new Error("Managed graph deletion exceeds SPARQL limit.");
-    updates.push(update);
+  if([...index.blank.keys()].some(b=>!reachable.has(b)))throw new Error("Distributed seed contains an unrooted blank-node definition.");
+  return index;
+}
+/** Read a single complete response per changed destination, retaining blank
+ * node identity within that response. Count evidence catches silent row caps;
+ * never write based on a truncated read. Only named managed subjects and
+ * blank-node subjects of this one authorized graph are acquired. */
+export function seedDefinitionSelect(graph:string,desired:SeedIndex):string {
+  const subjects=[...new Set([...desired.slots.values()].map(slot=>iri(slot.s.value)))];
+  if(!subjects.length)throw new Error("Managed seed has no named subjects.");
+  const pattern=`GRAPH ${iri(graph)} { ?s ?p ?o } FILTER (${desired.blank.size||desired.incoming.size?"isBlank(?s) || ":""}?s IN (${subjects.join(", ")}))`;
+  const query=`SELECT ?s ?p ?o ?total WHERE { { SELECT (COUNT(*) AS ?total) WHERE { ${pattern} } } OPTIONAL { ${pattern} } }`;
+  if(query.length>100_000)throw new Error("Managed definition SELECT exceeds SPARQL limit.");return query;
+}
+export function parseSeedDefinitions(rows:PersonalRows,desired:SeedIndex):SeedIndex {
+  const total=rows[0]?.total?.value;
+  if(typeof total!=="string"||!/^\d+$/.test(total)||!Number.isSafeInteger(Number(total))||rows.some(r=>r.total?.value!==total))throw new Error("Missing or inconsistent managed definition count.");
+  if(Number(total)===0){if(rows.length!==1||rows[0].s||rows[0].p||rows[0].o)throw new Error("Invalid empty managed definition result.");return indexSeedTriples([]);}
+  if(rows.length!==Number(total))throw new Error(`Incomplete managed definition result: expected ${total}, received ${rows.length}.`);
+  const subjects=new Set([...desired.slots.values()].map(s=>s.s.value));
+  const term=(b:PersonalRows[number][string]|undefined):Term=>{
+    if(typeof b?.value!=="string")throw new Error("Invalid managed definition RDF binding.");
+    if(b.type==="uri")return {termType:"NamedNode",value:b.value};
+    if(b.type==="bnode")return {termType:"BlankNode",value:b.value};
+    if(b.type==="literal"||b.type==="typed-literal")return {termType:"Literal",value:b.value,...(b.datatype?{datatype:{value:b.datatype}}:{}),...(b["xml:lang"]?{language:b["xml:lang"]}:{})};
+    throw new Error("Unknown managed definition RDF term.");
+  };
+  const triples=rows.map(r=>{
+    const subject=term(r.s),predicate=term(r.p),object=term(r.o);
+    if(subject.termType==="Literal"||predicate.termType!=="NamedNode"||(subject.termType==="NamedNode"&&!subjects.has(subject.value)))throw new Error("Unexpected managed definition subject or predicate.");
+    return {subject,predicate,object};
+  });
+  return indexSeedTriples(triples);
+}
+type SeedDelta={groundDeletes:Triple[];blankDeletes:Slot[];insertUnits:Triple[][]};
+/** Slot reconciliation is finer than document replacement: unchanged RDF is
+ * never rewritten, even in a changed document or after an interrupted seed. */
+function managedSeedDelta(desired:SeedIndex,actual:SeedIndex):SeedDelta {
+  const groundDeletes:Triple[]=[],blankDeletes:Slot[]=[],insertUnits:Triple[][]=[];
+  for(const [key,slot] of desired.slots){
+    const remote=actual.slots.get(key)?.objects??new Map<string,Term>();
+    const edge=(object:Term):Triple=>({subject:slot.s,predicate:slot.p,object});
+    for(const [k,o] of remote)if(o.termType!=="BlankNode"&&!slot.objects.has(k))groundDeletes.push(edge(o));
+    for(const [k,o] of slot.objects)if(o.termType!=="BlankNode"&&!remote.has(k))insertUnits.push([edge(o)]);
+    const wanted=[...slot.objects.values()].filter(t=>t.termType==="BlankNode").map(root=>({root,tree:blankTree(desired,root)!}));
+    const pending=[...wanted];let extra=false;
+    for(const root of remote.values())if(root.termType==="BlankNode"){
+      const tree=blankTree(actual,root),match=tree?pending.findIndex(item=>item.tree.key===tree.key):-1;
+      if(match<0)extra=true;else pending.splice(match,1);
+    }
+    // Missing trees are inserted as complete units. Only if a stale or extra
+    // blank link exists must that slot be detached and reconstructed. No
+    // response-local blank-node labels are sent to the server in a DELETE.
+    if(extra)blankDeletes.push(slot);
+    for(const {root,tree} of extra?wanted:pending)insertUnits.push([edge(root),...tree.triples]);
   }
-  return updates;
+  return {groundDeletes,blankDeletes,insertUnits};
+}
+const deltaEmpty=(delta:SeedDelta)=>!delta.groundDeletes.length&&!delta.blankDeletes.length&&!delta.insertUnits.length;
+/** Bound request size without splitting a blank-node tree across requests. */
+function seedDataUpdates(graph:string,verb:"INSERT"|"DELETE",units:readonly Triple[][]):string[]{
+  const bnodeId=createBlankNodeLabelAllocator("m"),encoder=new TextEncoder();
+  const term=(t:Term):string=>t.termType==="NamedNode"?iri(t.value):t.termType==="Literal"?literal(t):`_:${bnodeId(t.value)}`;
+  const start=`${verb} DATA { GRAPH ${iri(graph)} {\n`,end="\n} }",limit=verb==="DELETE"?95_000:900_000;
+  const overhead=encoder.encode(start+end).byteLength;
+  let lines:string[]=[],size=overhead;const updates:string[]=[];
+  const flush=()=>{if(lines.length)updates.push(start+lines.join("\n")+end);lines=[];size=overhead;};
+  for(const unit of units){
+    if(verb==="DELETE"&&unit.some(t=>t.subject.termType==="BlankNode"||t.object.termType==="BlankNode"))throw new Error("Cannot delete response-local blank node labels.");
+    const line=unit.map(t=>`${term(t.subject)} ${term(t.predicate)} ${term(t.object)} .`).join("\n"),bytes=encoder.encode(line).byteLength+1;
+    if(overhead+bytes>limit)throw new Error("Managed RDF update exceeds atomic SPARQL limit.");
+    if(size+bytes>limit)flush();lines.push(line);size+=bytes;
+  }
+  flush();return updates;
+}
+/** Exported pure planning surface for regression tests. */
+export function managedSeedUpdates(plan:SeedPlan,graph:string,rows:PersonalRows){
+  const desired=desiredSeedIndex(plan,graph),delta=managedSeedDelta(desired,parseSeedDefinitions(rows,desired));
+  return planDeltaUpdates(graph,delta);
+}
+function planDeltaUpdates(graph:string,delta:SeedDelta){
+  const groundDeletes=seedDataUpdates(graph,"DELETE",delta.groundDeletes.map(t=>[t]));
+  const blankDeletes=delta.blankDeletes.map(slot=>`DELETE { GRAPH ${iri(graph)} { ${iri(slot.s.value)} ${iri(slot.p.value)} ?o } } WHERE { GRAPH ${iri(graph)} { ${iri(slot.s.value)} ${iri(slot.p.value)} ?o } FILTER(isBlank(?o)) }`);
+  const inserts=seedDataUpdates(graph,"INSERT",delta.insertUnits);
+  return {deletes:[...groundDeletes,...blankDeletes],inserts};
 }
 /** Initialization is already serialized by withSessionInitializationLock.
  * Never reuse another attempt's Promise: its AbortSignal belongs to a
@@ -206,58 +328,29 @@ export async function seedPersonalGraphs(signal?:AbortSignal,prepared?:SeedPlan,
   const rows=initialRows??await selectPersonal(plan.query,ctx,signal,seedSource,"personal-initialization");
   const existing=parseSeedDigests(rows,graphs);
   const changed=new Set(graphs.filter(graph=>existing.get(graph)!==plan.desired.get(graph)));
-  const operations=[...changed].map(graph=>({graph,deletes:managedSeedDeletes(plan,graph),inserts:plan.documents.filter(doc=>doc.graph===graph&&doc.triples.length).map(doc=>buildInsertData(graph,doc.triples,ctx.base))}));
-  // Validate provider declarations and literal template content from the actual
-  // graph, not merely the marker written by this client. No downloads of
-  // unrelated personal resources, and no count-only acceptance of XSLT.
-  const verifyProviderDefinitions=async(graph:string)=>{
-    const verifyAll=graph===resolveGraph(GRAPH.TENSOR,plan.base);
-    if(!verifyAll && graph!==resolveGraph(GRAPH.SHACL_POLICIES,plan.base))return;
-    const predicates=new Set([`${MUI_NS}accepts`,`${MUI_NS}widget`,`${MUI_NS}endpointDiscoveryQuery`,`${MUI_NS}templateContent`,RDF_TYPE.replace(/type$/,"value"),"http://www.w3.org/ns/shacl#class","http://www.w3.org/ns/shacl#targetClass"]);
-    const slots=new Map<string,{s:string;p:string;values:Set<string>}>();
-    const rdfValue=RDF_TYPE.replace(/type$/,"value"), templateContent=`${MUI_NS}templateContent`;
-    const key=(s:string,p:string)=>JSON.stringify([s,p]);
-    const typedKey=(kind:string,value:string,datatype?:string,lang?:string)=>{
-      if(!verifyAll)return value;
-      if(kind==="NamedNode"||kind==="uri")return JSON.stringify(["iri",value]);
-      if(kind!=="Literal"&&kind!=="literal"&&kind!=="typed-literal")throw new Error("Unexpected seeded RDF term");
-      const dt=datatype??(lang?"http://www.w3.org/1999/02/22-rdf-syntax-ns#langString":"http://www.w3.org/2001/XMLSchema#string");
-      // Virtuoso may canonicalize the lexical spelling of numeric/boolean literals.
-      const local=dt.startsWith("http://www.w3.org/2001/XMLSchema#")?dt.split("#")[1]:"";
-      const numeric=["integer","decimal","double","float"].includes(local)&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value)&&Number.isFinite(Number(value));
-      const canonical=numeric?String(Number(value)):local==="boolean"&&["true","false","1","0"].includes(value)?String(value==="true"||value==="1"):value;
-      return JSON.stringify(["literal",canonical,dt,lang?.toLowerCase()??""]);
-    };
-    const slot=(s:string,p:string)=>{const k=key(s,p);let result=slots.get(k);if(!result){result={s,p,values:new Set()};slots.set(k,result);}return result;};
-    for(const doc of plan.documents.filter(doc=>doc.graph===graph))for(const t of doc.triples){
-      if(t.subject.termType!=="NamedNode"||(!verifyAll && !predicates.has(t.predicate.value))||t.object.termType==="BlankNode")continue;
-      const s=resolvedValue(t.subject.value,graph,plan.base),p=t.predicate.value;
-      if((p===rdfValue||p===templateContent)&&t.object.termType==="Literal"&&/xsl:(stylesheet|transform)/.test(t.object.value)){slot(s,rdfValue);slot(s,templateContent);}
-      slot(s,p).values.add(typedKey(t.object.termType,resolvedValue(t.object.value,graph,plan.base),t.object.datatype?.value,t.object.language));
-    }
-    // Skip slots containing blank nodes: their graph-local identifiers are
-    // not portable. Their original RDF structures are inserted as a unit.
-    for(const doc of plan.documents.filter(doc=>doc.graph===graph))for(const t of doc.triples)
-      if(t.subject.termType==="NamedNode"&&t.object.termType==="BlankNode")slots.delete(key(resolvedValue(t.subject.value,graph,plan.base),t.predicate.value));
-    const items=[...slots.values()];
-    const batchSize=verifyAll?120:30;
-    for(let i=0;i<items.length;i+=batchSize){
-      const batch=items.slice(i,i+batchSize);
-      const rows=await selectPersonal(`SELECT ?s ?p ?o WHERE { VALUES (?s ?p) { ${batch.map(t=>`(${iri(t.s)} ${iri(t.p)})`).join(" ")} } GRAPH ${iri(graph)} { ?s ?p ?o } }`,ctx,signal,"GraphSeed:VerifyDefinitions","personal-initialization");
-      const actual=new Map<string,Set<string>>();
-      for(const row of rows){const k=key(row.s?.value??"",row.p?.value??"");const values=actual.get(k)??new Set<string>();if(typeof row.o?.value!=="string")throw new Error("Invalid seeded definition response.");values.add(typedKey(row.o.type??"",row.o.value,row.o.datatype,(row.o as {"xml:lang"?:string})["xml:lang"]));actual.set(k,values);}
-      for(const t of batch){const values=actual.get(key(t.s,t.p))??new Set<string>();if(values.size!==t.values.size||[...t.values].some(value=>!values.has(value)))throw new Error(`Seeded graph definition verification failed: ${t.s} ${t.p}`);}
-    }
-  };
+  const operations:Array<{graph:string;desired:SeedIndex;query:string;deletes:string[];inserts:string[]}>=[];
+  // Validate complete evidence and all update sizes before the first write.
+  for(const graph of changed){
+    signal.throwIfAborted();
+    const desired=desiredSeedIndex(plan,graph),query=seedDefinitionSelect(graph,desired);
+    const actual=parseSeedDefinitions(await selectPersonal(query,ctx,signal,"GraphSeed:ReadDefinitions","personal-initialization"),desired);
+    operations.push({graph,desired,query,...planDeltaUpdates(graph,managedSeedDelta(desired,actual))});
+  }
   const write=(update:string)=>updatePersonal(update,signal,undefined,"GraphSeed:Synchronize",ctx.session,"personal-initialization");
-  for(const {graph,deletes,inserts} of operations){
-    signal?.throwIfAborted();
-    // Remove the old completion marker first. Failed partial writes cannot
-    // be mistaken for a completed import on the next initialization.
-    await write(`DELETE WHERE { GRAPH ${iri(graph)} { ${iri(graph)} ${iri(seedPredicate)} ?digest } }`);
+  for(const {graph,desired,query,deletes,inserts} of operations){
+    signal.throwIfAborted();
+    // Invalidate a previous completion marker only when it actually exists.
+    // A failed partial update is recovered from actual RDF on the next attempt.
+    const previous=existing.get(graph);
+    if(previous)await write(`DELETE DATA { GRAPH ${iri(graph)} { ${iri(graph)} ${iri(seedPredicate)} "${previous}" . } }`);
     for(const update of deletes)await write(update);
     for(const update of inserts)await write(update);
-    await verifyProviderDefinitions(graph);
+    // The complete pre-read already proves equality when no data changes are
+    // necessary. Otherwise verify the whole managed definition delta again.
+    if(deletes.length||inserts.length){
+      const actual=parseSeedDefinitions(await selectPersonal(query,ctx,signal,"GraphSeed:VerifyDefinitions","personal-initialization"),desired);
+      if(!deltaEmpty(managedSeedDelta(desired,actual)))throw new Error(`Seeded graph definition verification failed: ${graph}`);
+    }
     await write(`INSERT DATA { GRAPH ${iri(graph)} { ${iri(graph)} ${iri(seedPredicate)} "${plan.desired.get(graph)}" . } }`);
   }
   if(changed.size){

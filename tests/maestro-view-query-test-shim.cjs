@@ -20,15 +20,19 @@ module.exports={
     const controllers=new Map(),listeners=new Set(),scopes=new Map();
     const emit=()=>{for(const cb of listeners)cb()};
     const abort=(key)=>{for(const [c,claim] of controllers)if(!key||key===claim){c.abort();controllers.delete(c)}};
-    const snapshot=()=>({context:{selection,owner:active,generation,cancelled}});
+    const snapshot=()=>({context:{selection,owner:active,generation,cancelled},matches:state=>state==="cancelled"?cancelled:state==="foreground"?!cancelled&&!stopped:false});
+    const requiresPresentation=name=>["record","results","groups"].includes(name);
+    const claimFor=name=>name==="shared"?"shared:query":name==="record"||name==="personal"?`${name}:session`:`${name}:presentation`;
+    const scopeReady=name=>{const s=scopes.get(name);return Boolean(s?.ready&&s?.key&&!cancelled&&!stopped&&(!requiresPresentation(name)||s.token));};
     return {
       start(){stopped=false;emit()},getSnapshot:snapshot,getActive:()=>active,getSelection:()=>selection,getGeneration:()=>generation,
       subscribe(cb){listeners.add(cb);return()=>listeners.delete(cb)},
       select(next){const updated=owner(next),changed=updated.key!==active.key;selection={...next};
-        if(changed){abort(active.key);active=updated;generation++}emit();return changed},
-      observeScope(name,key,ready){const old=scopes.get(name);const claim=name==='shared'?'shared:query':`${name}:session`;if(old?.key===key&&old.ready===ready)return;abort(claim);scopes.set(name,{key,ready});emit()},
-      ownsPendingKey(key){const name=key.split(':')[0];return ['shared','record','personal'].includes(name)?Boolean(scopes.get(name)?.ready&&scopes.get(name)?.key):key===active.key},
-      isScopeReady(name){return Boolean(scopes.get(name)?.ready&&scopes.get(name)?.key&&!cancelled)},
+        if(changed){abort(active.key);for(const [name,s] of scopes)if(requiresPresentation(name)){s.token=null;abort(claimFor(name));}active=updated;generation++}emit();return changed},
+      observeScope(name,key,ready){const old=scopes.get(name);const claim=claimFor(name);if(old?.key===key&&old.ready===ready)return;abort(claim);scopes.set(name,{key,ready,token:old?.token});emit()},
+      ownsPendingKey(key){const name=key.split(':')[0];return ['shared','record','personal','results','groups'].includes(name)?scopeReady(name):key===active.key&&!cancelled&&!stopped},
+      isScopeReady:scopeReady,
+      mountPresentation(name,ownerKey){if(ownerKey!==active.key||!requiresPresentation(name))return()=>{};const s=scopes.get(name)||{key:"",ready:false};const token=Symbol(name);abort(claimFor(name));s.token=token;scopes.set(name,s);emit();return()=>{if(scopes.get(name)?.token===token){scopes.get(name).token=null;abort(claimFor(name));emit();}};},
       cancel(){cancelled=true;abort();emit()},resume(){cancelled=false;generation++;emit()},
       stop(){stopped=true;abort();emit()},
       execute(scope,run,signal){

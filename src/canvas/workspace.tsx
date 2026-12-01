@@ -105,6 +105,7 @@ const TEXT_SEARCH_NAME_PROPERTIES = [
 ] as const;
 
 import { useWorkspaceController } from "@/canvas/utils/workspace-controller";
+import { PresentationQueryLease } from "@/canvas/workspace-pane-shells";
 import { readShareableUiState } from "@/canvas/utils/query-controller";
 import type { LeftSkeletonPane } from "@/lib/app-lifecycle/skeleton-boundaries";
 import { createBreadcrumbRenderers } from "@/canvas/top/breadcrumb-renderers";
@@ -231,7 +232,7 @@ export function MaestroWorkspace() {
     describedRecordUri,
     describedRoleCount,
     describedRoleRows,
-    discoveredViews,
+    ribbonViews,
     displayedRecord,
     displayedRecordPage,
     displayedRecordPageCount,
@@ -707,7 +708,7 @@ export function MaestroWorkspace() {
   };
   collectQueryClasses(queryTree.children);
   // Use the identical live ribbon in both ready and loading layouts.
-  const workspaceRibbon = !urlStateInitialized ? <div role={urlRestoreError ? "alert" : "status"} aria-live="polite" className="flex min-h-12 shrink-0 items-center gap-3 border-b px-4 py-2"><span className="text-sm font-semibold">Browse</span><span className="text-xs text-muted-foreground">{urlRestoreError ? "Share URL restoration failed" : "Restoring query…"}</span></div> : ((workspaceTab === "view" && !workspace.accessCapabilities.canUsePersonalStore) || workspaceTab === "browse" ? <BrowseRibbon breadcrumbs={<>{renderRootBreadcrumb()}{tutorialBreadcrumbPath.map((crumb, index) => renderPathBreadcrumb(crumb, index))}</>} /> : workspaceTab === "view" ? <ViewRibbon viewPanel={viewPanel} setViewPanel={setViewPanel} breadcrumbs={<>{renderRootBreadcrumb()}{tutorialBreadcrumbPath.map((crumb, index) => renderPathBreadcrumb(crumb, index))}</>} discoveredViews={discoveredViews} viewProvider={viewProvider} setViewProvider={setViewProvider} onSelectProvider={workspace.selectViewProvider} onFeaturesEntered={workspace.enterViewFeatures} selectedViewUri={selectedViewUri} onSelectView={workspace.selectPerspective} viewDiscoveryLoading={viewDiscoveryLoading} viewDiscoveryError={viewDiscoveryError} queryClassUris={queryClassUris} queryMatchedProviders={workspace.queryMatchedProviders} queryXml={queryXml} triggerUri={selectedUri || matchingBookmarkId || ""} historyUri={historyVisitQueryRef.current === queryXml ? (historyVisitIdRef.current || historyBookmarkId) : undefined} /> : <MaestroHoverExpand active={analyzeRibbonPanel} onChange={(panel) => {
+  const workspaceRibbon = !urlStateInitialized ? <div role={urlRestoreError ? "alert" : "status"} aria-live="polite" className="flex min-h-12 shrink-0 items-center gap-3 border-b px-4 py-2"><span className="text-sm font-semibold">Browse</span><span className="text-xs text-muted-foreground">{urlRestoreError ? "Share URL restoration failed" : "Restoring query…"}</span></div> : ((workspaceTab === "view" && !workspace.accessCapabilities.canUsePersonalStore) || workspaceTab === "browse" ? <BrowseRibbon breadcrumbs={<>{renderRootBreadcrumb()}{tutorialBreadcrumbPath.map((crumb, index) => renderPathBreadcrumb(crumb, index))}</>} /> : workspaceTab === "view" ? <ViewRibbon viewPanel={viewPanel} setViewPanel={setViewPanel} breadcrumbs={<>{renderRootBreadcrumb()}{tutorialBreadcrumbPath.map((crumb, index) => renderPathBreadcrumb(crumb, index))}</>} discoveredViews={ribbonViews} viewProvider={viewProvider} setViewProvider={setViewProvider} onSelectProvider={workspace.selectViewProvider} onFeaturesEntered={workspace.enterViewFeatures} selectedViewUri={selectedViewUri} onSelectView={workspace.selectPerspective} viewDiscoveryLoading={viewDiscoveryLoading} viewDiscoveryError={viewDiscoveryError} queryClassUris={queryClassUris} queryMatchedProviders={workspace.queryMatchedProviders} queryXml={queryXml} triggerUri={selectedUri || matchingBookmarkId || ""} historyUri={historyVisitQueryRef.current === queryXml ? (historyVisitIdRef.current || historyBookmarkId) : undefined} /> : <MaestroHoverExpand active={analyzeRibbonPanel} onChange={(panel) => {
     if (panel === "analytics" || panel === "trail") setAnalyzeRibbonPanel(panel);
   }} panels={[{ id: "trail", label: "Trail", content: <nav aria-label="Analyze breadcrumbs" className="flex w-max min-w-full flex-nowrap items-start gap-2">{renderRootBreadcrumb()}{tutorialBreadcrumbPath.map((crumb,index)=>renderPathBreadcrumb(crumb,index))}</nav> }, { id: "analytics", label: "Analytics", content: <AnalyzeRibbon discoveryPhase={workspace.analysisDiscoveryPhase} discoveryError={workspace.analysisDiscoveryError} discoveryWaiting={workspace.analysisDiscoveryWaiting} onRetryDiscovery={workspace.retryAnalysisDiscovery} analysisDefinitions={analysisDefinitions} selectedAnalysisUri={selectedAnalysisUri} analyzeHistogram={analyzeHistogram} isCompareAnalysis={isCompareAnalysis} firstBreadcrumbLabel={tutorialBreadcrumbPath[0] ? toLabel(tutorialBreadcrumbPath[0].uri, "Property") : undefined} firstResultTitle={visibleResultsPage[0]?.title} onSelectAnalysis={(uri) => { setSelectedAnalysisUri(uri); setAnalyzeHistogram(false); }} onSelectHistogram={(uri) => { setSelectedAnalysisUri(uri); setAnalyzeHistogram(true); }} /> }]} />);
   const providerFurnitureKey = workspace.providerFurnitureKey;
@@ -996,7 +997,7 @@ export function MaestroWorkspace() {
               </CenterPaneBody></CenterPaneFrame>
             ) : skeletons.results === "loading" ? <ResultsLoadingSkeleton wide={urlStateInitialized && workspaceTab !== "browse"} />
               : skeletons.results === "degraded" ? <GraphUnavailableResults wide={urlStateInitialized && workspaceTab !== "browse"} />
-              : <CenterCanvasPanel workspace={workspace} />) : (providerFurniture ? <ProviderPresentationPane key={providerFurnitureKey} workspace={workspace} channel={providerFurniture} workspaceMemo={providerWorkspaceMemo}/> : skeletons.record === "degraded" ? <GraphUnavailableRecord /> : <RightCanvasPanel workspace={workspace} />)}
+              : <CenterCanvasPanel workspace={workspace} />) : (providerFurniture ? <ProviderPresentationPane key={providerFurnitureKey} workspace={workspace} channel={providerFurniture} workspaceMemo={providerWorkspaceMemo}/> : skeletons.record === "degraded" ? <GraphUnavailableRecord /> : <PresentationQueryLease coordinator={workspace.foregroundCoordinator} ownerKey={workspace.foregroundOwner.key} scope="record"><RightCanvasPanel workspace={workspace} /></PresentationQueryLease>)}
               {index < activePaneOrder.length - 1 && <ResizableHandle withHandle className="shrink-0" onDragging={dragging => { if (!dragging) saveBrowseLayout(); }} />}
             </Fragment>)}
           </ResizablePanelGroup>

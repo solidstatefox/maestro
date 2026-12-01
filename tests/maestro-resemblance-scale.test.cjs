@@ -52,12 +52,12 @@ function fixture(n=200){
  const leafAxis={branch:leaf,features:[feat('lf',numeric(n/2))],specification};
  const axes=[{branch:p,features:[feat('pf',bn('child'),[leafAxis])],specification:{...specification,mode:'recursive',metric:undefined,normalization:undefined}},{branch:q,features:[feat('qf',numeric(n/2))],specification}];
  const authoring={rootId:'a',configurationFocusId:'a',rankKey:'test',prototype:{term:bn('a'),sourceTerms:[],axes,polygon},populationTree:{attributes:{}},populationXml:'',branches:[p,q],presentationBranches:[p,q]};
- const projection={rootColumn:'root',countColumn:'count',maxRows:n+2,columns:[{branchId:'p',column:'p'},{branchId:'leaf',column:'leaf'},{branchId:'q',column:'q'}]};
- const count={type:'literal',value:String(n+2),datatype:XSD+'integer'};
- const bindings=Array.from({length:n},(_,i)=>({root:uri('urn:root1'),p:uri('urn:child'+i),leaf:numeric(i),q:numeric(n/2),count}));
+ const projection={rootColumn:'root',countColumn:'count',maxRows:n+4,paths:[['p','leaf'],['q']],columns:[{branchId:'p',column:'p'},{branchId:'leaf',column:'leaf'},{branchId:'q',column:'q'}]};
+ const count={type:'literal',value:String(n+4),datatype:XSD+'integer'};
+ const bindings=Array.from({length:n},(_,i)=>({root:uri('urn:root1'),p:uri('urn:child'+i),leaf:numeric(i),count}));
  // A repeated child under a second parent must deduplicate exactly, ignoring
  // only different witness row indexes. A missing root preserves zero scores.
- bindings.push({root:uri('urn:root2'),p:uri('urn:child0'),leaf:numeric(0),q:numeric(n/2),count},{root:uri('urn:root3'),count});
+ bindings.push({root:uri('urn:root1'),q:numeric(n/2),count},{root:uri('urn:root2'),p:uri('urn:child0'),leaf:numeric(0),count},{root:uri('urn:root2'),q:numeric(n/2),count},{root:uri('urn:root3'),count});
  const payload={head:{vars:['root','p','leaf','q','count']},results:{bindings}};
  return {plan:{authoring,projection,sparql:'',timeoutMs:1000},payload,seed:registrySeed(),kinds:snapshotMaestroKindDefinitions(),labels:{labels:[],shortforms:[],prefixes:[],nextNamespaceNumber:1},n};
 }
@@ -69,7 +69,7 @@ function makeWorker(){
  return {worker,call,phases};
 }
 function byteResponse(payload){return {status:200,partial:false,scope:'complete',bytes:new TextEncoder().encode(JSON.stringify(payload)).buffer};}
-const stripChild=geom=>({...geom,series:geom.series.map(s=>({...s,vertices:s.vertices.map(({child,childRef,...v})=>v)}))});
+const stripChild=({prepared,...geom})=>({...geom,series:geom.series.map(s=>({...s,vertices:s.vertices.map(({child,childRef,...v})=>v)}))});
 test('real CommonJS stdlib imports support rectangular axis pooling under the worker test loader',()=>{
  const {axisMatrix,dot}=require('../src/lib/tensor/numerics.ts');
  const matrix=axisMatrix(2,3);
@@ -131,7 +131,7 @@ test('source keeps transport, worker ownership, page generation and hover work s
  assert.doesNotMatch(worker,/\bfetch\(|localStorage|indexedDB/);assert.match(worker,/focusedResultRows\(population,label,false\)/);assert.match(worker,/page\/\$\{request\.id\}/);
  assert.match(radar,/createSpiderHitIndex\(layout\.series\.map/);assert.match(radar,/onClickCapture=\{dense\?/);assert.doesNotMatch(radar,/v\.values!\.map\(/);assert.match(radar,/v\.values!\.slice\(offset,offset\+size\)/);
 });
-test('worker client abort terminates the worker, rejects pending commands and cannot publish a late reply',async()=>{
+test('presentation cancellation preserves completed worker state; computation cancellation terminates it',async()=>{
  const code=ts.transpileModule(fs.readFileSync('src/lib/tensor/resemblance-worker-client.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText.replaceAll('import.meta.url',JSON.stringify('file:///maestro/resemblance-worker-client.ts'));
  let worker;class FakeWorker{constructor(){worker=this;this.sent=[];this.terminated=0;}postMessage(message,transfer){this.sent.push({message,transfer});}terminate(){this.terminated++;}}
  const exports={};new Function('exports','Worker','URL','DOMException',code)(exports,FakeWorker,URL,DOMException);
@@ -141,6 +141,7 @@ test('worker client abort terminates the worker, rejects pending commands and ca
  worker.onmessage({data:{id,ok:true,value:{rows:[],geometry:{anchors:[],series:[]}}}});assert.deepEqual(await first,{rows:[],geometry:{anchors:[],series:[]}});
  const a=client.call('page',{rows:[]},owner.signal,()=>{}),b=client.call('child',{ref:'x'},owner.signal,()=>{});const late=worker.sent[1].message.id;
  const rejected=Promise.all([assert.rejects(a,e=>e.name==='AbortError'),assert.rejects(b,e=>e.name==='AbortError')]);owner.abort();await rejected;
- assert.equal(worker.terminated,1);assert.equal(client.alive,false);worker.onmessage({data:{id:late,ok:true,value:'stale'}});await assert.rejects(client.call('page',{rows:[]},owner.signal,()=>{}),e=>e.name==='AbortError');
+ assert.equal(worker.terminated,0);assert.equal(client.alive,true);worker.onmessage({data:{id:late,ok:true,value:'stale'}});await assert.rejects(client.call('page',{rows:[]},owner.signal,()=>{}),e=>e.name==='AbortError');
+ const nextOwner=new AbortController(),next=client.call('focus',{},nextOwner.signal,()=>{});const rejectedFocus=assert.rejects(next,{name:'AbortError'});nextOwner.abort();await rejectedFocus;assert.equal(worker.terminated,1);assert.equal(client.alive,false);
  await assert.rejects(client.call('page',{rows:[]},new AbortController().signal,()=>{}),/no longer available/);client.dispose();assert.equal(worker.terminated,1);
 });

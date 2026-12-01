@@ -1,11 +1,17 @@
 /** Shared observed RDF edge assembly. Acquisition policy is supplied by the
- * caller: Sankey uses bounded chart windows, Tensor uses exact correlated rows. */
+ * caller: Sankey uses bounded chart windows, Tensor uses exact correlated path rows. */
 import type { SankeyTerm } from "./sankey-coverage";
 import { allSankeyBranches, sankeyTermKey, type SankeyQueryBranch, type SankeyTreeEdge } from "./sankey-query-tree";
 export function observedSankeyEdge(branch:{id:string;direction:"forward"|"reverse"},parent:SankeyTerm,child:SankeyTerm):SankeyTreeEdge {
   if(branch.direction==="forward"&&parent.type==="literal"||branch.direction==="reverse"&&child.type==="literal")
     throw new Error("Observed relationship has an invalid RDF edge direction.");
   return {branchId:branch.id,parent,child};
+}
+/** Independent maximal relationship paths share ancestors but never join siblings.
+ * Exact consumers can project these paths in a single response, preserving
+ * response-local blank-node identity and full root/ancestor correlation. */
+export function sankeyEvidencePaths<B extends {children:readonly B[]}>(branches:readonly B[]):B[][] {
+  return branches.length?branches.flatMap(branch=>sankeyEvidencePaths(branch.children).map(path=>[branch,...path])):[[]];
 }
 export type SankeyObservedValues = {property:string;direction:"forward"|"reverse";values:SankeyTerm[]};
 export async function acquireSankeyDescendants(branches:readonly SankeyQueryBranch[],initial:ReadonlyMap<string,SankeyTerm[]>,

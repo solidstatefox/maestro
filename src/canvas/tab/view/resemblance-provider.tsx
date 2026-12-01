@@ -1,6 +1,6 @@
 "use client";
 import {publishCorrespondence} from "@/lib/tensor/correspondence-presentation";
-import {useState,useMemo,useEffect,useCallback} from "react";
+import {useState,useEffect,useCallback} from "react";
 import {createRoot} from "react-dom/client";
 import {Switch} from "@/components/ui/switch";
 import {ToggleGroup,ToggleGroupItem} from "@/components/ui/toggle-group";
@@ -13,8 +13,10 @@ import {ResemblanceWorkerClient} from "@/lib/tensor/resemblance-worker-client";
 import type {FocusSummary} from "@/lib/tensor/worker-protocol";
 import {browserLog} from "@/lib/maestro-client-logging";
 import type {TensorCatalog} from "@/lib/tensor/catalog";
+import {REMOTE_TENSOR_ENTRY_POINTS} from "@/lib/tensor/remote-entry-points";
+import {providerComparisonExecutor} from "@/lib/tensor/provider-comparisons";
 import {providerTensorRegistry} from "@/lib/tensor/provider-registry";
-import {tensorFocusPath,projectSpiderInterpolation,type SpiderInterpolation,type SpiderGeometry,type SpiderVertex} from "@/lib/tensor/resemblance-presentation";
+import {tensorFocusPath,type SpiderInterpolation,type SpiderGeometry,type SpiderVertex} from "@/lib/tensor/resemblance-presentation";
 import {readTensorLimits} from "@/lib/tensor/limits";
 import {configuredTimeoutMs} from "@/lib/maestro-query-timeouts";
 import {effectiveMaestroLanguage} from "@/lib/maestro-language";
@@ -28,6 +30,12 @@ type InterpolationSettings={enabled:boolean;style:Exclude<SpiderInterpolation,"o
 type SavedDetail={key:string;vertex:Pick<SpiderVertex,"branchId"|"featureId"|"angle"|"radius"|"term">};
 type PresentationMemory={page:number;selectedUri:string;detail:SavedDetail|null;interpolation:InterpolationSettings};
 const blankChart={members:[],chart:[],description:"Fixed prototype and actual current-page candidate polygons; interpolated vertices are not additional scoring weights."};
+// Projection runs in the retained worker; stale replies cannot replace a newer view.
+function useSpiderProjection(worker:ResemblanceWorkerClient,base:SpiderGeometry|undefined,mode:SpiderInterpolation,signal:AbortSignal,onError:(message:string)=>void) {
+ const [projected,setProjected]=useState<{base:SpiderGeometry;mode:SpiderInterpolation;geometry:SpiderGeometry}>();
+ useEffect(()=>{if(!base||mode==="concave"||signal.aborted)return;const controller=new AbortController();const abort=()=>controller.abort();signal.addEventListener("abort",abort,{once:true});void worker.call("project",{geometry:{anchors:base.anchors,series:base.series},mode},controller.signal,phase).then(geometry=>{if(!controller.signal.aborted)setProjected({base,mode,geometry});},error=>{if(!controller.signal.aborted)onError(String(error));});return()=>{signal.removeEventListener("abort",abort);controller.abort();};},[worker,base,mode,signal,onError]);
+ return mode==="concave"?base:projected&&projected.base===base&&projected.mode===mode?projected.geometry:undefined;
+}
 function ResemblancePresentation({data,page,baseGeometry,api,signal,memory}:{data:Computation;page:ProviderResultsPage;baseGeometry:SpiderGeometry;api:MaestroProviderBrowserApi;signal:AbortSignal;memory:PresentationMemory}) {
   const {plan,population,worker}=data;
   const [detail,setDetail]=useState<Detail|null>(()=>{
@@ -40,7 +48,8 @@ function ResemblancePresentation({data,page,baseGeometry,api,signal,memory}:{dat
   const [interpolation,setInterpolation]=useState<InterpolationSettings>(memory.interpolation);
   const updateInterpolation=(next:InterpolationSettings)=>{Object.assign(memory.interpolation,next);setInterpolation({...next});};
   const interpolationMode=interpolation.enabled?interpolation.style:"off";
-  const geometry=useMemo(()=>projectSpiderInterpolation(baseGeometry,interpolationMode),[baseGeometry,interpolationMode]);
+  const projectedGeometry=useSpiderProjection(worker,baseGeometry,interpolationMode,signal,setActionError);
+  const geometry=projectedGeometry??baseGeometry;
   const {focusLabel,firstFeature}=population;
   const select=useCallback((key:string)=>{if(!signal.aborted&&key!=="prototype")api.selectResult(key,signal);},[api,signal]);
   const highlight=useCallback((key:string)=>{if(!signal.aborted)api.highlightResult(key==="prototype"?"":key,signal);},[api,signal]);
@@ -59,7 +68,7 @@ function ResemblancePresentation({data,page,baseGeometry,api,signal,memory}:{dat
     });
     return()=>{current=false;};
   },[worker,childRef,baseGeometry,signal]);
-  const childGeometry=useMemo(()=>child&&child.ref===childRef?projectSpiderInterpolation(child.geometry,interpolationMode):undefined,[child,childRef,interpolationMode]);
+  const childGeometry=useSpiderProjection(worker,child&&child.ref===childRef?child.geometry:undefined,interpolationMode,signal,setActionError);
   const action=useCallback((fn:()=>void)=>{if(signal.aborted)return;try{setActionError("");fn();}catch(e){setActionError(e instanceof Error?e.message:String(e));}},[signal]);
   const navigate=useCallback((v:SpiderVertex)=>action(()=>api.navigateQueryNode(v.branchId,signal)),[action,api,signal]);
   const onVertex=useCallback((key:string,v:SpiderVertex)=>{if(signal.aborted)return;select(key);const next={key,vertex:v};memory.detail={key,vertex:{branchId:v.branchId,featureId:v.featureId,angle:v.angle,radius:v.radius,term:v.term}};setDetail(next);if(v.term&&(v.term.type==="uri"||v.term.type==="bnode")&&v.branchId!==plan.authoring.configurationFocusId)navigate(v);},[signal,select,memory,plan,navigate]);
@@ -77,7 +86,7 @@ function ResemblancePresentation({data,page,baseGeometry,api,signal,memory}:{dat
       {interpolation.enabled&&<ToggleGroup type="single" value={interpolation.style} onValueChange={style=>{if(style==="concave"||style==="convex")updateInterpolation({...interpolation,style});}} aria-label="Interpolation shape" className="rounded-md border"><ToggleGroupItem value="concave">Concave</ToggleGroupItem><ToggleGroupItem value="convex">Convex</ToggleGroupItem></ToggleGroup>}
     </div>
     {interpolation.enabled&&interpolation.style==="convex"&&<p className="text-xs text-muted-foreground">Outward interpolation is a visual projection; tooltips show the actual resemblance scores.</p>}
-    <RadarPresentation chart={blankChart} geometry={geometry} onAnchor={onAnchor} onAnchorHover={onAnchorHover} selectedKey={page.selectedUri} highlightedKey={page.highlightedUri} onHighlight={highlight} onSelect={select} onVertex={onVertex} onVertexHover={onVertexHover}/>
+    {projectedGeometry?<RadarPresentation chart={blankChart} geometry={projectedGeometry} onAnchor={onAnchor} onAnchorHover={onAnchorHover} selectedKey={page.selectedUri} highlightedKey={page.highlightedUri} onHighlight={highlight} onSelect={select} onVertex={onVertex} onVertexHover={onVertexHover}/>:<p role="status" className="text-xs text-muted-foreground">Preparing Spider projection…</p>}
     {active&&<section className="space-y-2 rounded-md border p-3 text-sm" aria-label="Selected vertex"><div className="font-medium break-words">{active.vertex.label}</div><p className="text-xs text-muted-foreground">{(active.vertex.radius*100).toFixed(2)}% closeness · node {active.vertex.branchId}{active.vertex.winner?" · winning correspondence":""}</p>
       <button type="button" className="rounded-md border px-2 py-1 hover:bg-accent" onClick={()=>navigate(active.vertex)}>Go to Query Tree node</button>
       {active.vertex.term?.type==="uri"&&active.key!=="prototype"&&<button type="button" className="ml-2 rounded-md border px-2 py-1 hover:bg-accent" onClick={()=>action(()=>api.bindQueryNodeResource(active.vertex.branchId,active.vertex.featureId,active.vertex.term!.value,signal))}>Use as prototype</button>}
@@ -90,9 +99,9 @@ function ResemblancePresentation({data,page,baseGeometry,api,signal,memory}:{dat
 /** Called by the RDF-authored approved XSLT through the generic host bridge. */
 export async function mountResemblanceProvider(target:HTMLElement,api:MaestroProviderBrowserApi,signal:AbortSignal,memo?:ProviderWorkspaceMemo) {
   const context=api.getWorkspaceContext(signal);
-  const root=createRoot(target);let disposed=false;
+  const root=createRoot(target);let disposed=false,renderFrame:number|undefined;
   let unsubscribe:(()=>void)|undefined,worker:ResemblanceWorkerClient|undefined;
-  const cleanup=()=>{if(disposed)return;disposed=true;unsubscribe?.();if(worker&&memo?.value!==worker)worker.dispose();queueMicrotask(()=>root.unmount());};
+  const cleanup=()=>{if(disposed)return;disposed=true;if(renderFrame!==undefined)cancelAnimationFrame(renderFrame);unsubscribe?.();if(worker&&memo?.value!==worker)worker.dispose();queueMicrotask(()=>root.unmount());};
   signal.addEventListener("abort",cleanup,{once:true});
   const status=(text:string)=>{if(!disposed)root.render(<p role="status" className="p-4 text-sm text-muted-foreground">{text}</p>);};
   const fail=(error:unknown)=>{if(signal.aborted||disposed){if(worker&&memo?.value!==worker)worker.dispose();return;}worker?.dispose();if(memo?.value===worker&&memo){memo.value=undefined;memo.presentation=undefined;memo.dispose=undefined;memo.key="";memo.evidenceKey="";}if(signal.aborted||disposed)return;const message=error instanceof Error?error.message:String(error);api.publishResultsError(message,signal);root.render(<div className="space-y-2 p-4"><ErrorDetails prefix="Resemblance" error={message}/><p className="text-xs text-muted-foreground">Build a prototype using Query Tree property values and the Axis editor. Unsupported constraints or incomplete evidence are not ranked.</p></div>);};
@@ -103,9 +112,11 @@ export async function mountResemblanceProvider(target:HTMLElement,api:MaestroPro
     const limits=readTensorLimits();const start=performance.now();
     const plan=compileTensorExecutionPlanFromXml(context.queryXml,registry,limits.rows);phase("compile",performance.now()-start);
     const timeout=configuredTimeoutMs("ProviderEvidence")||plan.timeoutMs;
+    const remoteEntryPoints=REMOTE_TENSOR_ENTRY_POINTS;
+    const remote=providerComparisonExecutor(api,signal,plan.authoring.populationTree,remoteEntryPoints,timeout);
     const kinds=snapshotMaestroKindDefinitions();
     const evidenceKey=JSON.stringify([plan.authoring.populationTree.attributes.addr,plan.sparql,plan.projection,plan.authoring.branches,timeout,limits.rows,limits.megabytes,effectiveMaestroLanguage()]);
-    const key=JSON.stringify([evidenceKey,kinds.revision,plan.authoring.rankKey,limits.comparisons,registry.definitions,registry.missing]);
+    const key=JSON.stringify([evidenceKey,kinds.revision,plan.authoring.rankKey,limits.comparisons,registry.definitions,registry.missing,remoteEntryPoints]);
     api.publishPopulationQuery({xml:plan.authoring.populationXml,sparql:plan.sparql,addr:plan.authoring.populationTree.attributes.addr},signal);
     const cached=memo?.value as ResemblanceWorkerClient|undefined;
     const reuse=Boolean(memo?.key===key&&cached?.alive);
@@ -113,15 +124,15 @@ export async function mountResemblanceProvider(target:HTMLElement,api:MaestroPro
     else if(cached?.alive&&memo?.evidenceKey===evidenceKey){
       worker=cached;
       status("Updating Tensor comparisons…");
-      await worker.call("compute",{plan,registry:registry.workerSource(),kinds,maxComparisons:limits.comparisons},signal,phase);
+      await worker.call("compute",{plan,registry:registry.workerSource(),kinds,maxComparisons:limits.comparisons,remoteEntryPoints},signal,phase,[],remote);
     } else {
       memo?.dispose?.();
       worker=new ResemblanceWorkerClient();
-      status("Acquiring complete correlated candidate evidence…");
+      status("Acquiring complete relationship-path evidence…");
       const response=await api.executeEvidenceQuery({addr:plan.authoring.populationTree.attributes.addr,sparql:plan.sparql,timeoutMs:timeout,maxResponseBytes:limits.megabytes*1024*1024},signal);
       signal.throwIfAborted();
       status("Comparing candidate tensors…");
-      await worker.call("compute",{plan,evidence:response,registry:registry.workerSource(),kinds,maxComparisons:limits.comparisons},signal,phase,[response.bytes]);
+      await worker.call("compute",{plan,evidence:response,registry:registry.workerSource(),kinds,maxComparisons:limits.comparisons,remoteEntryPoints},signal,phase,[response.bytes],remote);
     }
     signal.throwIfAborted();api.getWorkspaceContext(signal);
     const memories=memo?.evidenceKey===evidenceKey&&memo?.presentation?memo.presentation as Map<string,PresentationMemory>:new Map<string,PresentationMemory>();
@@ -147,7 +158,7 @@ export async function mountResemblanceProvider(target:HTMLElement,api:MaestroPro
     // pagination into the latest request; never publish an old page's badges.
     let latest:ProviderResultsPage|undefined,renderedKey="",geometry:SpiderGeometry|undefined,busy=false,failed=false,correspondenceKey:string|undefined;
     const pageKey=(p:ProviderResultsPage)=>`${p.page}:${p.pageSize}`;
-    const render=()=>{if(!disposed&&latest&&geometry&&renderedKey===pageKey(latest)){const selectedKey=latest.selectedUri||latest.rows[0]?.uri||"";if(correspondenceKey!==selectedKey){correspondenceKey=selectedKey;publishCorrespondence(signal,{selectedKey,queryXml:context.queryXml,read:branchId=>data.worker.call("correspondence",{branchId,selectedKey},signal,phase)});}root.render(<ResemblancePresentation key={renderedKey} data={data} page={latest} baseGeometry={geometry} api={api} signal={signal} memory={memory}/>);}};
+    const render=()=>{if(disposed||renderFrame!==undefined)return;renderFrame=requestAnimationFrame(()=>{renderFrame=undefined;if(!disposed&&!signal.aborted&&latest&&geometry&&renderedKey===pageKey(latest)){const selectedKey=latest.selectedUri||latest.rows[0]?.uri||"";if(correspondenceKey!==selectedKey){correspondenceKey=selectedKey;publishCorrespondence(signal,{selectedKey,queryXml:context.queryXml,read:branchId=>data.worker.call("correspondence",{branchId,selectedKey},signal,phase)});}root.render(<ResemblancePresentation key={renderedKey} data={data} page={latest} baseGeometry={geometry} api={api} signal={signal} memory={memory}/>);}});};
     const pump=async()=>{
       if(busy||failed||disposed||signal.aborted||!latest||latest.phase!=="ready"||renderedKey===pageKey(latest))return;
       busy=true;const requested=latest,id=pageKey(requested);renderedKey="";geometry=undefined;status("Preparing Spider page…");

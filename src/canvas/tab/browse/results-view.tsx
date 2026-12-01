@@ -12,14 +12,14 @@ import type { FctResult, ScopeValue } from "@/canvas/utils/fct-response";
 type Preview = { kind: "record" | "facet"; label: string; direction: "forward" | "reverse" } | null;
 /** Exact evidence remains available without mounting thousands of badges. */
 const EvidenceBadges=memo(function EvidenceBadges({badges}:{badges:NonNullable<ProviderResultRow["badges"]>}) {
-  const [page,setPage]=useState(0),size=40,offset=Math.min(page,Math.max(0,Math.ceil(badges.length/size)-1))*size;
+  const [page,setPage]=useState(0),size=16,offset=Math.min(page,Math.max(0,Math.ceil(badges.length/size)-1))*size;
   return <div className="flex flex-wrap items-center gap-1.5 border-t border-border px-3 py-2" aria-label="Resemblance evidence and distances">
-    {badges.slice(offset,offset+size).map((badge,i)=><Tooltip key={offset+i}><TooltipTrigger render={<span tabIndex={0} className="inline-flex max-w-full flex-wrap items-baseline gap-1 rounded-md bg-muted px-2 py-1 text-[11px] font-normal text-muted-foreground">
+    {badges.slice(offset,offset+size).map((badge,i)=>{const description=`${badge.label}: ${badge.value}${badge.distance!==undefined?` · Normalized distance (1 − closeness): ${badge.distance}`:""}${badge.raw!==undefined?` · ${badge.rawLabel??"Raw metric"}: ${badge.raw}`:""}${badge.note?` · ${badge.note}`:""}`;return <span key={offset+i} tabIndex={0} title={description} aria-label={description} className="inline-flex max-w-full flex-wrap items-baseline gap-1 rounded-md bg-muted px-2 py-1 text-[11px] font-normal text-muted-foreground">
                           <span className="font-medium text-foreground">{badge.label}</span><span className="max-w-[240px] truncate">{badge.value}</span>
                           {badge.distance!==undefined&&<span className="tabular-nums text-foreground">{((1-badge.distance)*100).toLocaleString(undefined,{maximumFractionDigits:2})}% · Distance {badge.distance.toPrecision(4)}</span>}
                           {badge.raw!==undefined&&<span className="tabular-nums">{badge.rawLabel??"Raw"}={badge.raw.toPrecision(5)}</span>}
                           {badge.winner&&<span className="font-medium">Best</span>}{badge.note&&<span>{badge.note}</span>}
-                        </span>}/><TooltipContent>{badge.label}: {badge.value}{badge.distance!==undefined?` · Normalized distance (1 − closeness): ${badge.distance}`:""}{badge.raw!==undefined?` · ${badge.rawLabel??"Raw metric"}: ${badge.raw}`:""}{badge.note?` · ${badge.note}`:""}</TooltipContent></Tooltip>)}
+</span>;})}
     {badges.length>size&&<div className="flex w-full items-center gap-2 text-xs"><button type="button" disabled={offset===0} onClick={()=>setPage(p=>p-1)}>Previous</button><span>{offset+1}–{Math.min(offset+size,badges.length)} / {badges.length}</span><button type="button" disabled={offset+size>=badges.length} onClick={()=>setPage(p=>p+1)}>Next</button></div>}
   </div>;
 });
@@ -80,6 +80,7 @@ export function BrowseResults({ results, seenUris, selectedUri, expandedUris, se
                       } : undefined}
                       onMouseEnter={onHighlightResult ? () => onHighlightResult(item.uri) : undefined}
                       onMouseLeave={onHighlightResult ? () => onHighlightResult("") : undefined}
+                      style={decoration?{contentVisibility:"auto",containIntrinsicSize:"auto 120px"}:undefined}
                       className={`mb-2 rounded-md border ${
                         selectedUri === item.uri
                           ? "border-primary"

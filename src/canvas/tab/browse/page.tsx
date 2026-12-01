@@ -13,6 +13,7 @@ import { MaestroChatPane } from "@/canvas/center/chat";
 import { BrowseResults } from "@/canvas/tab/browse/results-view";
 
 import { Fragment } from "react";
+import { PresentationQueryLease } from "@/canvas/workspace-pane-shells";
 
 import { toLabel } from "@/lib/uri-labels";
 
@@ -32,6 +33,7 @@ export function BrowseResultsCanvas({ workspace }: { workspace: WorkspaceControl
  const { renderScopeValueBadge } = createBreadcrumbRenderers(workspace);
  return <>
 {workspaceTab === "browse" && centralTab === "results" && (
+                <PresentationQueryLease coordinator={workspace.foregroundCoordinator} ownerKey={workspace.foregroundOwner.key} scope="results">
                 <div
                   id="central-panel-results"
                   role="tabpanel"
@@ -41,6 +43,7 @@ export function BrowseResultsCanvas({ workspace }: { workspace: WorkspaceControl
 
               <BrowseResults results={stateFilteredResults} seenUris={recordStatus.enabled ? new Set(Object.entries(recordStatus.statuses).filter(([, statuses]) => statuses.includes("Seen")).map(([uri]) => uri)) : undefined} selectedUri={selectedUri} expandedUris={expandedUris} setExpandedUris={setExpandedUris} showResultBadges={showResultBadges} isRootView={isRootView} liveQueryHasText={liveQueryHasText} search={search} searchError={searchError} endpointReady={endpointReadyForQuery} isLoading={isSearching || resultsBatchRequestPending.current || (!resultsPageComplete && resultsUiPage * resultsPageSize >= results.length) || !urlStateInitialized || !endpointReadyForQuery || !initialBrowseTriggered || resultsLoadedQueryIdentityRef.current !== activeQueryIdentityRef.current} facetHoverPreview={facetHoverPreview} tutorialMode={tutorialMode} onSelectResult={workspace.selectBrowseResult} onNavigateClass={(iri) => navigateResultBadge(RDF_TYPE_URI, { value: iri, type: "uri" }, "forward", true)} onNavigateMatchProperty={workspace.openRecordPropertyUri} renderBadge={(scope, term, index) => renderScopeValueBadge(scope, term, index)} />
                 </div>
+                </PresentationQueryLease>
               )}
 </>;
 }
@@ -66,6 +69,7 @@ export function BrowseGroupsCanvas({ workspace }: { workspace: WorkspaceControll
  const { activeLeafId, centralTab, groupByOptions, groupCardRefs, groupMembers, groupValues, groupValuesError, groupValuesLoading, isLoadingClasses, isGroupByCategory, queryTree, results, selectedGroupByOption, selectedUri, setPropertyValue, setRoleValue, setSelectedUri, visibleGroupValues, workspaceTab } = workspace;
  return <>
 {workspaceTab === "browse" && centralTab === "groups" && selectedGroupByOption && (
+                <PresentationQueryLease coordinator={workspace.foregroundCoordinator} ownerKey={workspace.foregroundOwner.key} scope="groups">
                 <div id="central-panel-groups" role="tabpanel" aria-labelledby="central-tab-groups" className="flex min-h-0 flex-1 flex-col overflow-hidden">
                   {groupByOptions.length > 0 ? (
                     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -106,6 +110,7 @@ export function BrowseGroupsCanvas({ workspace }: { workspace: WorkspaceControll
                     </div>
                   ) : <p className="m-3 rounded-md border border-dashed p-4 text-sm text-muted-foreground">Select a property or role in Focus, then choose it from Group by.</p>}
                 </div>
+                </PresentationQueryLease>
               )}
 </>;
 }

@@ -5,9 +5,11 @@ import { kernels } from "./kernels";
 import { finite, vector, type Metadata } from "./value-domain";
 export * from "./catalog";
 export type RemoteComparison = (a: unknown, b: unknown, metadata: Metadata, signal?: AbortSignal) => Promise<number>;
+export type RemoteComparisonBatch = (pairs:readonly (readonly [unknown,unknown])[],metadata:Metadata,signal?:AbortSignal)=>Promise<number[]>;
 /** Only trusted application callers supply these capabilities, never RDF. */
 export type ExecutionAdapters = {
     predicates?: Readonly<Record<string, RemoteComparison>>;
+    batches?: Readonly<Record<string, RemoteComparisonBatch>>;
     embedding?: {
         models: ReadonlyMap<string, {
             revision: string;
@@ -22,8 +24,9 @@ function output(def: Definition, x: unknown) { const n = finite(x); if (def.outp
     throw new Error("Kernel output outside declared domain"); return n; }
 export class TensorRegistry extends TensorCatalog {
     constructor(builtin:readonly SeedTriple[],extensions:readonly SeedTriple[]=[],private readonly adapters:ExecutionAdapters={}) {
-        super(builtin,extensions,{predicateEntryPoints:Object.keys(adapters.predicates??{}),embeddingAvailable:!!adapters.embedding?.models.size});
+        super(builtin,extensions,{predicateEntryPoints:[...Object.keys(adapters.predicates??{}),...Object.keys(adapters.batches??{})],embeddingAvailable:!!adapters.embedding?.models.size});
     }
+    hasBatchAdapter(entryPoint:string):boolean { return Object.hasOwn(this.adapters.batches??{},entryPoint); }
     protected override require(d:Definition) { super.require(d); this.adapters.signal?.throwIfAborted(); }
 
     resolve<T = unknown>(iri: string, version?: string): ComparisonFunction<T> { const d = this.get(iri, version); if (d.kind !== "DistanceFunction" && d.kind !== "SimilarityFunction")
@@ -48,6 +51,10 @@ export class TensorRegistry extends TensorCatalog {
             throw new Error("Invalid vector metric");
         const fn = this.resolve(metric.iri, metric.version);
         values = await fn.compareBatch(pairs.map(([a, b]) => [map.get(String(a))!, map.get(String(b))!]));
+    }
+    else if(Object.hasOwn(this.adapters.batches??{},d.entryPoint)) {
+        values=await this.adapters.batches![d.entryPoint](pairs,m,this.adapters.signal);
+        if(values.length!==pairs.length)throw new Error("Incomplete remote comparison batch");
     }
     else
         for (const [a, b] of pairs) {

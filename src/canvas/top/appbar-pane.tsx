@@ -980,9 +980,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
               </DropdownMenuLabel>
               {workspace.accessCapabilities.policyStage === "failed" && <div className="mx-1 mb-2 rounded-md border border-destructive/30 p-2 text-xs" role="status">
                 <p className="font-medium text-destructive">Personal initialization failed</p>
-                <p className="mt-1 break-words text-muted-foreground select-text" title={workspace.accessCapabilities.policyError || "No initialization error details available."}>
-                  {workspace.accessCapabilities.policyError || "No initialization error details available."}
-                </p>
+                <ErrorDetails error={workspace.accessCapabilities.policyError || "No initialization error details available."} verbatim className="mt-1"/>
               </div>}
               {workspace.accessCapabilities.policyStage === "failed" && <DropdownMenuItem
                 onClick={() => void handleRetryPersonalInitialization()}

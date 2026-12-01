@@ -124,7 +124,7 @@ function storeFixture(network) {
 }
 const loginInput={username:fixture.username,graphStore:fixture.graphStore,graphPrefix:fixture.graphPrefix,password:'not-persisted-example-password'};
 const bootstrapQuery='SELECT ?section WHERE { BIND("probe" AS ?section) } LIMIT 3000';
-const bootstrapBindings=[{section:{type:'literal',value:'probe'}}];
+const bootstrapBindings=[{section:{type:'literal',value:'probe'}},{section:{type:'literal',value:'perspective-probe'}}];
 const bootstrapResult=()=>Response.json({head:{vars:['section']},results:{bindings:bootstrapBindings}});
 const seedQuery=`SELECT ?graph ?digest WHERE { VALUES ?graph { <${fixture.graphPrefix}/query/shacl/policies> } OPTIONAL { GRAPH ?graph { ?graph <gttp://ggg.maestro.ecosys/ns/ui#seedDigest> ?digest } } }`;
 const seedBindings=[{graph:{type:'uri',value:fixture.graphPrefix+'/query/shacl/policies'}}];
@@ -217,7 +217,7 @@ test('URL load and Connect invoke the same restoration and graph hydration routi
     '@/lib/status-machine-runtime':{machineForTarget:()=>({})},
     '@/lib/login-connection-error':moduleFrom('src/lib/login-connection-error.ts'),
     '@/lib/client-graph-seed':{preparePersonalSeed:async()=>{calls.push('prepare');return {query:seedQuery};},seedPersonalGraphs:async(_signal,plan,rows)=>{calls.push('seed');if(plan)assert.equal(rows,seedBindings);if(failed)throw Error('seed failed');return {revision:'seed1',changedGraphs:changed?['policies']:[]};}},
-    '@/lib/client-auth-bootstrap':{authBootstrapSelect:()=>bootstrapQuery,hydrateAuthBootstrap:(_session,bindings)=>{assert.equal(bindings,bootstrapBindings);calls.push('hydrate');},refreshAuthBootstrap:async()=>{calls.push('bootstrap');return bootstrapBindings;}},
+    '@/lib/client-auth-bootstrap':{authBootstrapSelect:()=>bootstrapQuery,hasPerspectiveBootstrap:rows=>rows.some(row=>row.section?.value==='perspective-probe'),hydrateAuthBootstrap:(_session,bindings)=>{assert.equal(bindings,bootstrapBindings);calls.push('hydrate');},refreshAuthBootstrap:async()=>{calls.push('bootstrap');return bootstrapBindings;}},
     '@/lib/client-kinds':{loadMaestroKinds:async()=>{calls.push('kinds');},resetMaestroKinds:()=>{},currentSessionKinds:()=>[{id:'x',pattern:'x'}],restoreSessionKinds:()=>calls.push('restore kinds')},
     '@/lib/personal-auth':{graphForPrefix:p=>`${p}/query`,personalWriteEndpoint:()=>records.digestEndpoint(fixture)},
     '@/lib/personal-session-hint':{hydratePersonalHttpOutcome:()=>{}},
@@ -240,6 +240,12 @@ test('URL load and Connect invoke the same restoration and graph hydration routi
   controller.useAuthenticationSessionLifecycle(deps,initialization);
   await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(calls,['restore','loading','session','seed','hydrate','restore kinds','ready']);
+  // An old verified snapshot refreshes the existing bootstrap once, not the
+  // seed or other initialization reads. The next reload reuses the new marker.
+  snapshot={...snapshot,bindings:bootstrapBindings.slice(0,1)};
+  calls.length=0;
+  await controller.restoreUserSession(deps,{signal:new AbortController().signal});
+  assert.deepEqual(calls,['restore','loading','session','seed','bootstrap','commit','hydrate','restore kinds','ready']);
   calls.length=0;changed=true;
   await controller.restoreUserSession(deps,{signal:new AbortController().signal});
   assert.deepEqual(calls,['restore','loading','session','seed','bootstrap','kinds','directory','commit','ready']);
@@ -427,3 +433,36 @@ test('Connect proxy returns challenge metadata and sends the actual authenticate
    await ctx.api.forgetDigestSession();assert.equal(ctx.map.size,0);
    await assert.rejects(other.readSessionHydration(otherSession),/session changed/);
  });
+
+test('Perspective bootstrap offers only approved unconditional provider metadata for the active session',()=>{
+  const bootstrap=moduleFrom('src/lib/client-auth-bootstrap.ts',{
+    '@/lib/constants/graphs':{GRAPH:{STATE_MACHINES:'machines',STATUS:'status',APPBAR:'appbar',BOOKMARKS:'bookmarks',SHACL_POLICIES:'policies'},resolveGraph:(g,b)=>`${b}/${g}`},
+    '@/lib/personal-auth':{graphForPrefix:p=>`${p}/query`},'@/lib/personal-endpoints':{personalWriteEndpoint:s=>s.graphStore},
+    '@/lib/client-digest-session':{},'@/lib/client-personal-request':{},
+    '@/lib/status-machine-runtime':{compileStatusMachines:()=>[],statusMachineRows:x=>x,machineForTarget:()=>{}},
+    '@/lib/status-machine-client':{invalidateClientStatusMachines:()=>{},primeClientStatusMachines:()=>{}},
+  });
+  const session={...fixture,authType:'sparql-auth'}, provider='urn:provider',curator='urn:curator';
+  const row=fields=>Object.fromEntries(Object.entries(fields).map(([key,value])=>[key,{value}]));
+  const approved='gttp://ggg.maestro.ecosys/ns/ui#Approved';
+  const marker=row({section:'perspective-probe'}),candidate=row({section:'perspective',perspective:provider,perspectiveLabel:'Example',perspectiveIcon:'chart-radar'});
+  const direct=row({section:'status',resource:provider,status:approved}),grant=row({section:'perspective-grant',resource:curator,perspective:provider}),curatorStatus=row({section:'status',resource:curator,status:approved});
+  const uris=bindings=>Array.from(bootstrap.bootstrapPerspectives(bindings),x=>x.uri);
+  assert.deepEqual(uris([candidate,direct]),[]);
+  assert.deepEqual(uris([marker,candidate]),[]);
+  assert.deepEqual(uris([marker,candidate,direct]),[provider]);
+  assert.deepEqual(uris([marker,candidate,grant]),[]);
+  assert.deepEqual(uris([marker,candidate,grant,curatorStatus]),[provider]);
+  assert.deepEqual(uris([marker,candidate,direct,row({section:'perspective',perspective:provider,perspectiveLabel:'Conflict'})]),[]);
+  bootstrap.hydrateAuthBootstrap(session,[marker,candidate,direct]);
+  assert.equal(bootstrap.selectBootstrapPerspectives(bootstrap.currentBootstrapPerspectiveSnapshot(),session).length,1);
+  assert.equal(bootstrap.selectBootstrapPerspectives(bootstrap.currentBootstrapPerspectiveSnapshot(),{...session,username:'other'}).length,0);
+  bootstrap.clearAuthBootstrap();
+  assert.equal(bootstrap.selectBootstrapPerspectives(bootstrap.currentBootstrapPerspectiveSnapshot(),session).length,0);
+  const query=bootstrap.authBootstrapSelect(session);
+  assert.match(query,/FILTER NOT EXISTS \{ \?shape \?constraint \?value/);
+  assert.match(query,/mui:implementationDigest \?currentDigest/);
+  assert.match(source('src/canvas/right/record-explorer.tsx'),/workspace\.ribbonViews\.some/);
+  assert.match(source('src/canvas/workspace.tsx'),/discoveredViews=\{ribbonViews\}/);
+  assert.match(source('src/canvas/utils/workspace-controller.tsx'),/discoveryItems: viewDiscoverySnapshot\.context\.items/);
+});

@@ -1,4 +1,5 @@
 import { MAESTRO_KIND_IDS, classifyMaestroKind, type MaestroKind } from "./maestro-kinds";
+import { setPrototypicalValue } from "./tensor/axis-authoring";
 import { nextFctQueryId } from "./fct-node-identity";
 
 
@@ -17,7 +18,7 @@ export type WandedRecordEdge = {
 };
 
 /** Build a detached query through Maestro's public query API. Never mutate a live tree. */
-export function buildWandQuery(source: FctQueryTree, trail: readonly RecordTrailEdge[], marked: readonly WandedRecordEdge[]): FctQueryTree {
+export function buildWandQuery(source: FctQueryTree, trail: readonly RecordTrailEdge[], marked: readonly WandedRecordEdge[], prototypical = false): FctQueryTree {
   let draft = fctQueryTreeApi.resetQuery(fctQueryTreeApi.getDataTree(source));
   // A wand query always starts with an empty text search, independent of the original search.
   draft = fctQueryTreeApi.setSearchText(draft, "");
@@ -39,6 +40,7 @@ export function buildWandQuery(source: FctQueryTree, trail: readonly RecordTrail
     return parentId;
   };
   for (const item of marked) {
+    if (prototypical && (item.kind !== "value" || !item.value || !item.termType || item.termType === "bnode")) continue;
     if (item.recordIndex < 0 || item.recordIndex > trail.length) continue;
     const propertyId = attach([...trail.slice(0, item.recordIndex),
       { predicate: item.predicate, direction: item.direction }]);
@@ -49,6 +51,18 @@ export function buildWandQuery(source: FctQueryTree, trail: readonly RecordTrail
         item.lang ? {} : { datatype: item.datatype || "string" }),
       ...(item.lang ? { lang: item.lang } : {}),
     }], { replaceExisting: false, idPrefix: "record-wand-value" });
+  }
+  if (prototypical) {
+    const bindings: {parentId:string;valueId:string}[] = [];
+    const visit = (nodes: FctQueryNode[]) => {for(const n of nodes) {
+      if(n.name === "property" || n.name === "property-of") {
+        for(const v of n.children) if(v.name === "value") bindings.push({parentId:n.id,valueId:v.id});
+        visit(n.children);
+      }
+    }};
+    visit(draft.children);
+    if(!bindings.length) throw new Error("Select at least one portable Record value.");
+    for(const {parentId,valueId} of bindings) draft=setPrototypicalValue(draft,parentId,valueId);
   }
   return draft;
 }

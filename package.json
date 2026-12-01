@@ -43,7 +43,7 @@
     "highlight.js": "^11.12.0",
     "jsonld": "^9.0.0",
     "liquidjs": "^10.30.1",
-    "lucide-react": "^1.69.0",
+    "lucide-react": "1.76.0",
     "maplibre-gl": "^6.17.0",
     "mind-elixir": "^6.0.1",
     "motion": "^14.10.1",

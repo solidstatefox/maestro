@@ -27,7 +27,7 @@ function ToastIcon({ type }: { type?: string }) {
 }
 function ToastList() {
   const { toasts } = ToastPrimitive.useToastManager();
-  return toasts.map((item) => <Toast key={item.id} toast={item}><ToastContent><ToastIcon type={item.type} /><div className="flex min-w-0 flex-1 flex-col gap-1"><ToastTitle />{item.type === "error" && typeof item.description === "string" && item.description.trim() ? <><ToastDescription /><ErrorDetails error={item.description} /></> : <ToastDescription />}</div><ToastAction /><ToastClose /></ToastContent></Toast>);
+  return toasts.map((item) => <Toast key={item.id} toast={item}><ToastContent><ToastIcon type={item.type} /><div className="flex min-w-0 flex-1 flex-col gap-1"><ToastTitle />{item.type === "error" && typeof item.description === "string" && item.description.trim() ? <>{!(item.description.startsWith("Graph seed:") && item.description.includes("\n\nREQUEST\n")) && <ToastDescription />}<ErrorDetails error={item.description} /></> : <ToastDescription />}</div><ToastAction /><ToastClose /></ToastContent></Toast>);
 }
 function Toaster({ children, toastManager = toast, ...props }: React.ComponentProps<typeof ToastPrimitive.Provider>) {
   return <ToastProvider toastManager={toastManager} {...props}>{children}<ToastPortal><ToastViewport><ToastList /></ToastViewport></ToastPortal></ToastProvider>;

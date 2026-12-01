@@ -1,9 +1,9 @@
 /** Exact Sankey-shaped evidence, not Sankey's display-limited flow graph. */
 import type { SankeyTerm } from "../sankey-coverage";
 import { sankeyTermKey, type SankeyTreeEdge } from "../sankey-query-tree";
-import { observedSankeyEdge } from "../sankey-evidence";
+import { observedSankeyEdge, sankeyEvidencePaths } from "../sankey-evidence";
 import type { TensorAuthoringPlan, TensorEvidenceBranch, PrototypeAxis } from "./compiler";
-export type TensorEvidenceProjection = Readonly<{columns: readonly Readonly<{branchId:string;column:string}>[];maxRows:number;rootColumn:string;countColumn:string}>;
+export type TensorEvidenceProjection = Readonly<{columns: readonly Readonly<{branchId:string;column:string}>[];paths:readonly (readonly string[])[];maxRows:number;rootColumn:string;countColumn:string}>;
 export type EvidenceRow = Readonly<{root:SankeyTerm;bindings:Readonly<Record<string,SankeyTerm>>}>;
 export type CorrelatedEdge = SankeyTreeEdge & {root:SankeyTerm;row:number};
 export type TensorEvidence = Readonly<{scope:string;rows:readonly EvidenceRow[];edges:readonly CorrelatedEdge[];complete:true}>;
@@ -35,12 +35,17 @@ export function decodeTensorEvidence(plan:TensorAuthoringPlan,projection:TensorE
   if(payload.incomplete===true)bad("incomplete or unverified upstream response");
   const head=record(payload.head),result=record(payload.results);
   const columnByBranch=new Map(projection.columns.map(c=>[c.branchId,c.column]));
+  const paths=sankeyEvidencePaths(plan.branches);
+  if(JSON.stringify(projection.paths)!==JSON.stringify(paths.map(path=>path.map(b=>b.id))))bad("invalid relationship path projection");
+  const pathSets=paths.map(path=>({ids:new Set(path.map(b=>b.id)),required:path.filter(b=>b.hardRid).map(b=>b.id)}));
+  const hardIds=new Set(paths.flatMap(path=>path.filter(b=>b.hardRid).map(b=>b.id)));
+  const observedHard=new Map<string,Set<string>>();
   const expectedColumns=[projection.rootColumn,projection.countColumn,...projection.columns.map(c=>c.column)];
   const vars=head.vars;
   if(!Array.isArray(vars)||vars.length!==expectedColumns.length||expectedColumns.some(c=>!vars.includes(c)))bad("unexpected evidence columns");
   if(!Array.isArray(result.bindings)||!result.bindings.length) return bad("missing count witness");
   const raw=result.bindings as unknown[];const total=count(record(raw[0])[projection.countColumn]);
-  if(total>projection.maxRows)bad(`exact evidence exceeds row budget (${total} > ${projection.maxRows})`);
+  if(total>projection.maxRows)bad(`exact evidence exceeds row budget (${total} > ${projection.maxRows}) after relationship-path factorization; narrow the root population or adjust the evidence budget.`);
   if(raw.length!==Math.max(total,1))bad("row count mismatch; response is truncated");
   const rows:EvidenceRow[]=[],keys=new Set<string>();
   const terms=new Map<string,SankeyTerm>();
@@ -55,14 +60,19 @@ export function decodeTensorEvidence(plan:TensorAuthoringPlan,projection:TensorE
       const c=columnByBranch.get(b.id);if(!c)return bad(`missing projection for ${b.id}`);
       const child=r[c]===undefined?undefined:intern(r[c]);
       if(child&&!parent)bad("child binding without its actual parent");
-      if(!child&&b.hardRid)bad("hard relationship was not bound");
       if(child&&parent){bindings[b.id]=child;}
       descend(b.children,child);
     }};descend(plan.branches,root);
+    const boundIds=Object.keys(bindings);
+    if(!pathSets.some(path=>boundIds.every(id=>path.ids.has(id))&&path.required.every(id=>bindings[id]!==undefined)))
+      bad("evidence row is not a valid correlated relationship path");
+    if(hardIds.size){const rootKey=sankeyTermKey(root),seen=observedHard.get(rootKey)??new Set<string>();
+      for(const id of boundIds)if(hardIds.has(id))seen.add(id);observedHard.set(rootKey,seen);}
     const key=JSON.stringify([sankeyTermKey(root),projection.columns.map(c=>bindings[c.branchId]?sankeyTermKey(bindings[c.branchId]):null)]);
     if(keys.has(key))bad("duplicate DISTINCT evidence row");keys.add(key);
     rows.push(Object.freeze({root,bindings:Object.freeze(bindings)}));
   }
+  for(const seen of observedHard.values())if(seen.size!==hardIds.size)bad("hard relationship was not witnessed for a candidate root");
   signal?.throwIfAborted();return Object.freeze({scope:response.scope,rows:Object.freeze(rows),
     // Diagnostic projection is computed only on demand. Ranking needs rows,
     // not a second object graph for every bound relationship.

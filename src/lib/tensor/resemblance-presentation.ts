@@ -13,7 +13,7 @@ export type SpiderInterpolation = "off"|"concave"|"convex";
 export type SpiderVertex = {angle:number; radius:number; displayRadius?:number; values?:SpiderValue[]; branchId:string; featureId:string; term?:Readonly<SankeyTerm>; child?:PolygonTrace; childRef?:string; label:string; winner?:boolean};
 export type SpiderSeries = {key:string;label:string;color:string;prototype?:boolean;vertices:SpiderVertex[]};
 export type SpiderAnchor = {angle:number;label:string;branchId:string;unscored?:boolean};
-export type SpiderGeometry = {anchors:SpiderAnchor[];series:SpiderSeries[]};
+export type SpiderGeometry = {anchors:SpiderAnchor[];series:SpiderSeries[];prepared?:import("./spider-hit-index").SpiderPreparedLayout};
 export type SpiderTraceSeries = {key:string;label:string;color:string;trace?:PolygonTrace};
 export function resultRows(result:TensorExecutionResult,label:(uri:string)=>string):ProviderResultRow[] {
   if (!result.complete) throw new Error("Incomplete Tensor ranking.");
@@ -66,7 +66,7 @@ export function makeSpiderGeometry(axes:readonly PrototypeAxis[],traces:readonly
 export function projectSpiderInterpolation(geometry:SpiderGeometry,mode:SpiderInterpolation):SpiderGeometry {
   if(mode==="concave"||geometry.anchors.length<2)return geometry;
   const arc=360/geometry.anchors.length;
-  return {...geometry,series:geometry.series.map(series=>{
+  return {anchors:geometry.anchors,series:geometry.series.map(series=>{
     if(series.prototype)return series;
     const base=series.vertices.filter(v=>v.winner!==false);
     const bySlot=new Map(base.map(v=>[Math.round(v.angle/arc),v]));

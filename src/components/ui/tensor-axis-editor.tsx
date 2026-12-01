@@ -1,5 +1,5 @@
 "use client";
-import { Ruler, SlidersHorizontal, LayoutGrid, Sigma, Workflow } from "lucide-react";
+import { Ruler, SlidersHorizontal, LayoutGrid, Sigma, DiagramSankey } from "lucide-react";
 import {useEffect,useState,useId,useSyncExternalStore,useCallback,type ReactNode} from "react";
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
@@ -11,6 +11,7 @@ import {serializeFctQuery} from "@/lib/fct-query-serialize";
 import {axisFeatureIds,prototypeValues,axisNode,childNamed,findAuthoringNode,hasScoredDescendants,scoredValues,replaceNamedChild,setNodeAxis,weightFor,setAxisWeight} from "@/lib/tensor/axis-authoring";
 import {compileAxis,polygonSpecification,parseAxisParameter,functionRef} from "@/lib/tensor/axis-specification";
 import {MUI,type Definition,type Parameter,type TensorCatalog} from "@/lib/tensor/catalog";
+import {isRemoteTensorEntryPoint} from "@/lib/tensor/remote-entry-points";
 import {providerTensorRegistry} from "@/lib/tensor/provider-registry";
 import {toLabel} from "@/lib/uri-labels";
 import {snapshotMaestroKinds,subscribeMaestroKinds,getMaestroKindsRevision} from "@/lib/maestro-kinds";
@@ -41,12 +42,12 @@ function ParameterEditor({param,value,onChange,distanceScale}:{param:Parameter;v
     <p id={`${id}-help`} className="text-muted-foreground">{hint||param.datatype.split("#").pop()}</p>{invalid&&<p id={`${id}-error`} className="text-destructive">{invalid}</p>}
   </div>;
 }
-function FunctionEditor({title,definitions,node,onChange}:{title:string;definitions:readonly Definition[];node:FctQueryNode;onChange:(n:FctQueryNode)=>void}) {
+function FunctionEditor({title,ariaLabel,definitions,node,onChange}:{title:ReactNode;ariaLabel?:string;definitions:readonly Definition[];node:FctQueryNode;onChange:(n:FctQueryNode)=>void}) {
   const current=definitions.find(d=>d.iri===node.attributes.iri&&(!node.attributes.version||node.attributes.version===d.version));
   const currentId=current?choiceId(current):"unavailable";
   return <div className="space-y-2"><label className="block text-sm font-medium">{title}</label>
     <Select value={currentId} onValueChange={value=>{const d=definitions.find(x=>choiceId(x)===value);if(d)onChange({...node,attributes:{iri:d.iri,version:d.version},children:[]});}}>
-      <SelectTrigger aria-label={title}><SelectValue/></SelectTrigger><SelectContent>{!current&&<SelectItem value="unavailable" disabled>Unavailable — {node.attributes.iri}</SelectItem>}{definitions.map(d=><SelectItem key={choiceId(d)} value={choiceId(d)}>{d.label} ({d.version})</SelectItem>)}</SelectContent>
+      <SelectTrigger aria-label={ariaLabel??(typeof title==="string"?title:undefined)}><SelectValue/></SelectTrigger><SelectContent>{!current&&<SelectItem value="unavailable" disabled>Unavailable — {node.attributes.iri}</SelectItem>}{definitions.map(d=><SelectItem key={choiceId(d)} value={choiceId(d)}>{d.label} ({d.version}){isRemoteTensorEntryPoint(d.entryPoint)?" — checked on execution":""}</SelectItem>)}</SelectContent>
     </Select>
     {current&&<p className="text-xs text-muted-foreground">{current.domain} {current.formula}</p>}
     {current?.parameters.map(param=>{const existing=node.children.find(c=>c.name==="param"&&c.attributes.name===param.name);const value=existing?.attributes.value??(param.defaultValue===undefined?"":String(param.defaultValue));const set=(v:string)=>onChange({...node,children:[...node.children.filter(c=>c.attributes.name!==param.name),axisNode("param",{name:param.name,value:v})]});return <ParameterEditor key={param.name} param={param} value={value} onChange={set} distanceScale={current.kind==="NormalizationFunction"&&param.name==="scale"}/>;})}
@@ -60,22 +61,22 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
   const [registry,setRegistry]=useState<TensorCatalog>();
   const [error,setError]=useState("");
   const [committedOrder,setCommittedOrder]=useState<Record<string,number>>({});
-  const [tab,setTab]=useState("distance");
+  const [tab,setTab]=useState(()=>nodeId===tree.attributes.id?"specification":"distance");
   const mount=typeof window!=="undefined"?window.MaestroProvider?.getMountSignal(URN):undefined;
   const subscribe=useCallback((cb:()=>void)=>subscribeCorrespondence(mount,cb),[mount]);
   const getSnapshot=useCallback(()=>correspondenceSnapshot(mount),[mount]);
   const trace=useSyncExternalStore(subscribe,getSnapshot,()=>undefined);
   const [graphState,setGraphState]=useState<{snapshot:typeof trace;branchId:string;graph?:SankeyCoverageGraph;error?:string}>();
-  useEffect(()=>{if(tab!=="correspondence"||!trace||trace.queryXml!==(sourceXml??initialXml))return;
+  useEffect(()=>{if(nodeId===tree.attributes.id||tab!=="correspondence"||!trace||trace.queryXml!==(sourceXml??initialXml))return;
     let active=true;void trace.read(nodeId).then(graph=>{if(active)setGraphState({snapshot:trace,branchId:nodeId,graph});},error=>{if(active)setGraphState({snapshot:trace,branchId:nodeId,error:error instanceof Error?error.message:String(error)});});return()=>{active=false;};
-  },[trace,nodeId,tab,sourceXml,initialXml]);
+  },[trace,nodeId,tab,sourceXml,initialXml,tree.attributes.id]);
   useEffect(()=>{let active=true;const api=window.MaestroProvider,signal=api?.getMountSignal(URN);if(!api||!signal||signal.aborted){setError("The approved Perspective is no longer mounted.");return;}
     void providerTensorRegistry(api,signal).then(r=>{if(active&&!signal.aborted)setRegistry(r);},e=>{if(active&&!signal.aborted)setError(e instanceof Error?e.message:String(e));});return()=>{active=false;};},[]);
   const root=nodeId===draft.attributes.id;
   const node=root?{id:nodeId,name:"query",attributes:draft.attributes,children:draft.children}:findAuthoringNode(draft,nodeId);
   if(!node)return <p role="alert">The query node no longer exists.</p>;
 
-  const children=hasScoredDescendants(node),featureIds=axisFeatureIds(node),softValues=prototypeValues(node),hasMetricFeatures=softValues.length>0;
+  const children=hasScoredDescendants(node),featureIds=root?[]:axisFeatureIds(node),softValues=root?[]:prototypeValues(node),hasMetricFeatures=softValues.length>0;
   const axis=childNamed(node,"axis")??axisNode("axis");
   const update=(next:FctQueryNode|undefined)=>{setError("");setDraft(t=>setNodeAxis(t,nodeId,next));};
   const setChild=(name:string,n?:FctQueryNode)=>update(replaceNamedChild(axis,name,n));
@@ -90,7 +91,7 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
   if(!registry)return <div className="space-y-2">{error?<ErrorDetails prefix="Axis" error={error}/>:<p role="status">Loading Tensor Registry…</p>}<Button variant="outline" onClick={onCancel}>Close</Button></div>;
   const eligible=registry.definitions.filter(d=>registry.isEligible(d));
   const kinds=snapshotMaestroKinds();
-  const operands=scoredValues(node);
+  const operands=root?[]:scoredValues(node);
   const compatible=(d:Definition)=>{try{for(const n of softValues){resolveTensorOperand(prototypeTerm(n),d.input,kinds);}return true;}catch{return false;}};
   const metrics=eligible.filter(d=>(d.kind==="DistanceFunction"||d.kind==="SimilarityFunction")&&supportedInputs.has(d.input)&&compatible(d));
   const metric=childNamed(axis,"metric")??defaultFunction(registry,"metric",MUI+"RDFTermIdentity");
@@ -116,7 +117,7 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
   const unionNode=(uid:string)=>axis.children.find(c=>c.name==="union-aggregation"&&c.attributes.uid===uid)??{...defaultFunction(registry,"union-aggregation",MUI+"WeightedRadialRMS"),attributes:{...defaultFunction(registry,"union-aggregation",MUI+"WeightedRadialRMS").attributes,uid}};
   const setUnion=(uid:string,n:FctQueryNode)=>{const old=axis.children.find(c=>c.name==="union-aggregation"&&c.attributes.uid===uid);update({...axis,children:[...axis.children.filter(c=>c!==old),{...n,id:old?.id??n.id,attributes:{...n.attributes,uid}}]});};
   let shares:ReturnType<typeof groupedImportance>|undefined,shareError="";
-  try{shares=groupedImportance(registry,localNodes.map(n=>{const a=childNamed(n,"axis"),v=scoredValues(n);const unionAggregations:Record<string,ReturnType<typeof functionRef>>={};for(const u of a?.children.filter(c=>c.name==="union-aggregation")??[]){const {uid,...attributes}=u.attributes;unionAggregations[uid]=functionRef(registry,{...u,attributes},MUI+"WeightedRadialRMS",["AggregationFunction"]);}return {weight:weightFor(a),features:axisFeatureIds(n).map(id=>({id,weight:weightFor(a,id),unionId:v.find(f=>f.id===id)?.attributes.uid})),unionAggregations};}));}catch(e){shareError=e instanceof Error?e.message:String(e);}
+  try{if(!root)shares=groupedImportance(registry,localNodes.map(n=>{const a=childNamed(n,"axis"),v=scoredValues(n);const unionAggregations:Record<string,ReturnType<typeof functionRef>>={};for(const u of a?.children.filter(c=>c.name==="union-aggregation")??[]){const {uid,...attributes}=u.attributes;unionAggregations[uid]=functionRef(registry,{...u,attributes},MUI+"WeightedRadialRMS",["AggregationFunction"]);}return {weight:weightFor(a),features:axisFeatureIds(n).map(id=>({id,weight:weightFor(a,id),unionId:v.find(f=>f.id===id)?.attributes.uid})),unionAggregations};}));}catch(e){shareError=e instanceof Error?e.message:String(e);}
   const selectedIndex=localNodes.findIndex(n=>n.id===nodeId),selected=shares?.[selectedIndex];
   const setWeight=(value:number,feature?:string)=>update(setAxisWeight(axis,value,feature,feature?softValues.some(v=>v.id===feature):undefined));
   const order=(id:string)=>committedOrder[id]??weightFor(axis,id);
@@ -126,12 +127,12 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
   const currentGraph=graphReady?.graph??emptyGraph;
   const reset=()=>{if(root){update(undefined);return;}let next=axisNode("axis");for(const v of operands)next=setAxisWeight(next,5,v.id,softValues.some(f=>f.id===v.id));if(featureIds.length)next=setAxisWeight(next,5);update(featureIds.length?next:undefined);setCommittedOrder({});};
   const localPolygon=childNamed(parent??draft,"axis");
-  const inherited=(()=>{try{return polygonSpecification(registry,localPolygon,parent===undefined).aggregation;}catch{return undefined;}})();
-  return <div className="max-h-[62vh] space-y-4 overflow-y-auto px-1 pb-1">
-    {!root&&!featureIds.length?<p className="text-sm text-muted-foreground">No bound features or scored descendants on this relationship.</p>:<Tabs value={tab} onValueChange={v=>{if(typeof v==="string")setTab(v)}}>
-      <div className="w-full overflow-x-auto pb-1"><TabsList className="h-auto w-max min-w-full flex-nowrap"><TabsTrigger className="shrink-0 gap-1.5" value="distance"><Ruler className="size-4" aria-hidden="true"/>Distance</TabsTrigger><TabsTrigger className="shrink-0 gap-1.5" value="importance"><SlidersHorizontal className="size-4" aria-hidden="true"/>Importance</TabsTrigger><TabsTrigger className="shrink-0 gap-1.5" value="specification"><LayoutGrid className="size-4" aria-hidden="true"/>Specification</TabsTrigger><TabsTrigger className="shrink-0 gap-1.5" value="aggregation"><Sigma className="size-4" aria-hidden="true"/>Aggregation</TabsTrigger><TabsTrigger className="shrink-0 gap-1.5" value="correspondence"><Workflow className="size-4" aria-hidden="true"/>Correspondence</TabsTrigger></TabsList></div>
-      <TabsContent value="distance" className="space-y-3 pt-3">{!root&&!children&&softValues.length>0?<><FunctionEditor title="Comparison metric" definitions={metrics} node={metric} onChange={n=>update(replaceNamedChild(replaceNamedChild(axis,"metric",n),"normalization"))}/><FunctionEditor title="Normalization" definitions={normalizers} node={normalization} onChange={n=>setChild("normalization",n)}/></>:<p className="text-sm text-muted-foreground">{root?"Root polygon has no distance metric.":children?"Recursive comparison consumes the child polygon score.":"Compulsory bindings use Query Tree constraint evidence; no metric is required."}</p>}</TabsContent>
-      <TabsContent value="importance" className="space-y-3 pt-3">{root?<p className="text-sm text-muted-foreground">Configure importance on each participating property.</p>:<>
+  const inherited=(()=>{if(root)return undefined;try{return polygonSpecification(registry,localPolygon,parent===undefined).aggregation;}catch{return undefined;}})();
+  return <div className="min-w-0 w-full max-h-[62vh] space-y-4 overflow-y-auto px-1 pb-1 [overflow-wrap:anywhere]">
+    {!root&&!featureIds.length?<p className="text-sm text-muted-foreground">No bound features or scored descendants on this relationship.</p>:<Tabs className="min-w-0" value={root&&tab!=="aggregation"?"specification":tab} onValueChange={v=>{if(typeof v==="string")setTab(v)}}>
+      <div className="min-w-0 w-full pb-1"><TabsList className="h-auto w-full flex-wrap justify-start gap-1">{!root&&<><TabsTrigger className="shrink-0 gap-1.5" value="distance"><Ruler className="size-4" aria-hidden="true"/>Distance</TabsTrigger><TabsTrigger className="shrink-0 gap-1.5" value="importance"><SlidersHorizontal className="size-4" aria-hidden="true"/>Importance</TabsTrigger></>}<TabsTrigger className="shrink-0 gap-1.5" value="specification"><LayoutGrid className="size-4" aria-hidden="true"/>Specification</TabsTrigger><TabsTrigger className="shrink-0 gap-1.5" value="aggregation"><Sigma className="size-4" aria-hidden="true"/>Aggregation</TabsTrigger>{!root&&<TabsTrigger className="shrink-0 gap-1.5" value="correspondence"><DiagramSankey className="size-4" aria-hidden="true"/>Correspondence</TabsTrigger>}</TabsList></div>
+      {!root&&<TabsContent value="distance" className="space-y-3 pt-3">{!children&&softValues.length>0?<><FunctionEditor title={<><strong>Distance function</strong> <strong>δ</strong>(?p, ?o₁, ?o₂)</>} ariaLabel="Distance function δ(?p, ?o1, ?o2)" definitions={metrics} node={metric} onChange={n=>update(replaceNamedChild(replaceNamedChild(axis,"metric",n),"normalization"))}/><FunctionEditor title={<><strong>Normalization</strong> <strong>ν</strong>(δ(?p, ?o₁, ?o₂)) ∈ [0,1]</>} ariaLabel="Normalization ν(δ(?p, ?o1, ?o2)) ∈ [0,1]" definitions={normalizers} node={normalization} onChange={n=>setChild("normalization",n)}/></>:<p className="text-sm text-muted-foreground">{children?"Recursive comparison consumes the child polygon score.":"Compulsory bindings use Query Tree constraint evidence; no metric is required."}</p>}</TabsContent>}
+      {!root&&<TabsContent value="importance" className="space-y-3 pt-3"><>
         <div className="rounded-md border p-2 text-xs"><p className="mb-2 font-medium">Importance scale · 1–10</p><div className="grid grid-cols-2 gap-1">{importanceScale.map(([range,desc])=><span key={range}><b>{range}</b> {desc}</span>)}</div></div>
         <ImportanceSlider label="Property importance" value={weightFor(axis)} onChange={v=>setWeight(v)}/>
         {shares&&<PartitionBar title="Effective weight · local polygon" rows={localNodes.map((n,i)=>({id:n.id,label:valueLabel(n),share:shares![i].share}))}/>}
@@ -140,19 +141,19 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
         {selected&&<PartitionBar title={selected.groups.some(g=>g.members.length>1)?"Effective weight · alternative shares":"Effective weight · features"} rows={selected.features.map(f=>({id:f.id,label:valueLabel(findAuthoringNode(draft,f.id)),share:f.local,effective:f.effective}))}/>}
         {selected?.groups.some(g=>g.members.length>1)&&<PartitionBar title="Effective weight · logical features" rows={selected.groups.map(g=>({id:g.members[0].id,label:g.members[0].unionId?`Union ${g.members[0].unionId}`:valueLabel(findAuthoringNode(draft,g.members[0].id)),share:g.local,effective:g.effective}))}/>}
         {shareError&&<p role="alert" className="text-xs text-destructive">{shareError}</p>}
-      </>}</TabsContent>
+      </></TabsContent>}
       <TabsContent value="specification" className="space-y-3 pt-3">{(root||children)&&<FunctionEditor title="Specification function" definitions={eligible.filter(d=>d.kind==="SpecificationFunction")} node={childNamed(axis,"specification")??defaultFunction(registry,"specification",MUI+"ExponentialSpecification")} onChange={n=>setChild("specification",n)}/>}
-        {!root&&<><div className="grid grid-cols-[auto_1fr_1fr] gap-2 text-xs"><span/><span>Under-specification</span><span>Over-specification</span>{(["semantic","cardinality"] as const).map(kind=><div key={kind} className="contents"><span className="self-center capitalize">{kind}</span>{(["under","over"] as const).map(key=><Input key={key} aria-label={`${kind} ${key}`} type="number" min="0" step="any" value={childNamed(penalty,kind)?.attributes[key]??"0"} onChange={e=>setPenalty(kind,key,e.target.value)}/>)}</div>)}</div><label className="block text-xs">Adequacy threshold<Input type="number" min="0.001" max="1" step="any" value={penalty.attributes.threshold??"0.5"} onChange={e=>setChild("penalty",{...penalty,attributes:{threshold:e.target.value}})}/></label></>}
+        {!root&&<><div className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] gap-2 text-xs"><span/><span>Under-specification</span><span>Over-specification</span>{(["semantic","cardinality"] as const).map(kind=><div key={kind} className="contents"><span className="self-center capitalize">{kind}</span>{(["under","over"] as const).map(key=><Input key={key} aria-label={`${kind} ${key}`} type="number" min="0" step="any" value={childNamed(penalty,kind)?.attributes[key]??"0"} onChange={e=>setPenalty(kind,key,e.target.value)}/>)}</div>)}</div><label className="block text-xs">Adequacy threshold<Input type="number" min="0.001" max="1" step="any" value={penalty.attributes.threshold??"0.5"} onChange={e=>setChild("penalty",{...penalty,attributes:{threshold:e.target.value}})}/></label></>}
       </TabsContent>
       <TabsContent value="aggregation" className="space-y-3 pt-3">{root||children?<FunctionEditor title="Aggregation" definitions={aggregationDefinitions} node={childNamed(axis,"aggregation")??defaultFunction(registry,"aggregation",MUI+"WeightedRadialRMS")} onChange={n=>setChild("aggregation",n)}/>:<p className="text-sm text-muted-foreground">Containing polygon aggregation: {inherited?registry.get(inherited.iri,inherited.version).label:"Unavailable"}</p>}</TabsContent>
-      <TabsContent value="correspondence" className="space-y-3 pt-3">{!root&&<><div className="rounded-md border p-2"><div className="flex justify-between text-xs text-muted-foreground"><span>Prototype</span><span>Candidate</span></div><D3SankeyDiagram data={currentGraph} minWidth={440} onOpenResource={()=>{}} correspondence/>{graphReady?.error?<ErrorDetails prefix="Correspondence" error={graphReady.error}/>:!currentGraph.links.length&&<p className="py-2 text-xs text-muted-foreground">{graphReady?.graph?"No evaluated candidate pairs for this property.":"Awaiting completed correspondence."}</p>}<div className="flex flex-wrap gap-3 text-xs"><span><i className="mr-1 inline-block h-2 w-4 rounded bg-chart-2"/>Winner</span><span><i className="mr-1 inline-block h-2 w-4 rounded bg-muted-foreground/30"/>Other evaluated pairs</span></div></div><p className="text-xs text-muted-foreground">Same-property comparisons; independent winners, shared candidate values permitted. Interpolation is visual only.</p>
+      {!root&&<TabsContent value="correspondence" className="space-y-3 pt-3"><><div className="rounded-md border p-2"><div className="flex justify-between text-xs text-muted-foreground"><span>Prototype</span><span>Candidate</span></div><D3SankeyDiagram data={currentGraph} minWidth={440} onOpenResource={()=>{}} correspondence/>{graphReady?.error?<ErrorDetails prefix="Correspondence" error={graphReady.error}/>:!currentGraph.links.length&&<p className="py-2 text-xs text-muted-foreground">{graphReady?.graph?"No evaluated candidate pairs for this property.":"Awaiting completed correspondence."}</p>}<div className="flex flex-wrap gap-3 text-xs"><span><i className="mr-1 inline-block h-2 w-4 rounded bg-chart-2"/>Winner</span><span><i className="mr-1 inline-block h-2 w-4 rounded bg-muted-foreground/30"/>Other evaluated pairs</span></div></div><p className="text-xs text-muted-foreground">Same-property comparisons; independent winners, shared candidate values permitted. Interpolation is visual only.</p>
         <label className="block space-y-1 text-sm">Missing evidence<Select value={missing} onValueChange={iri=>{const p=registry.missing.find(x=>x.iri===iri);if(p)setChild("missing",axisNode("missing",{iri:p.iri,version:p.version}));}}><SelectTrigger aria-label="Missing evidence"><SelectValue/></SelectTrigger><SelectContent>{registry.missing.map(p=><SelectItem key={p.iri} value={p.iri}>{p.label}</SelectItem>)}</SelectContent></Select></label>
-        <label className="block space-y-1 text-sm">Ties<Select value={ties} onValueChange={policy=>setChild("ties",axisNode("ties",{policy}))}><SelectTrigger aria-label="Tie policy"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="first">First</SelectItem><SelectItem value="all">All</SelectItem></SelectContent></Select></label></>}{root&&<p className="text-sm text-muted-foreground">Correspondence is configured on individual properties.</p>}</TabsContent>
+        <label className="block space-y-1 text-sm">Ties<Select value={ties} onValueChange={policy=>setChild("ties",axisNode("ties",{policy}))}><SelectTrigger aria-label="Tie policy"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="first">First</SelectItem><SelectItem value="all">All</SelectItem></SelectContent></Select></label></></TabsContent>}
     </Tabs>}
     <p className="text-xs text-muted-foreground"><span className="text-destructive" aria-hidden="true">*</span> Required parameter (defaults satisfy requiredness).</p>
     {validationError&&<p role="status" className="text-xs text-destructive">{validationError}</p>}
     {error&&<ErrorDetails prefix="Axis" error={error}/>}
-    <div className="flex justify-end gap-2"><Button variant="outline" onClick={reset}>Reset Axis defaults</Button><Button variant="outline" onClick={onCancel}>Cancel</Button><Button onClick={commit} disabled={Boolean(validationError||shareError)}>Apply</Button></div>
+    <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" onClick={reset}>Reset Axis defaults</Button><Button variant="outline" onClick={onCancel}>Cancel</Button><Button onClick={commit} disabled={Boolean(validationError||shareError)}>Apply</Button></div>
   </div>;
 }
 function ImportanceSlider({label,value,onChange,onCommit}:{label:ReactNode;value:number;onChange:(v:number)=>void;onCommit?:(v:number)=>void}){

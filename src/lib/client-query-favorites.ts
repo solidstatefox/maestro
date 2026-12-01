@@ -179,9 +179,9 @@ async function postFavorites(request: Request, ctx: PersonalContext) {
 
     if (action === "deleteRecord") {
       if (!historyId) return json({ error: "A record URI is required." }, { status: 400 });
-      // Unbookmark this record without deleting its history or descriptive data:
-      // remove only the Bookmark class assertion and the bookmark hash identifier.
-      await writePersonal(`DELETE { GRAPH ${bookmarkGraph} { ?linkedSubject ?predicate ?object } } WHERE { GRAPH ${bookmarkGraph} { ${iri(historyId)} (<${BOOKMARK_NS}recalls>|<${DCTERMS_NS}references>|<${VFCT_NS}savedQuery>|<${VFCT_NS}child>|<${VFCT_NS}attribute>)* ?linkedSubject . ?linkedSubject ?predicate ?object } }`);
+      // Remove the Bookmark resource and its owned query projection in the
+      // Bookmarks graph, including rdf:type Bookmark. History remains untouched.
+      await writePersonal(`DELETE { GRAPH ${bookmarkGraph} { ${iri(historyId)} <${RDF_NS}type> <${BOOKMARK_NS}Bookmark> . ?linkedSubject ?predicate ?object } } WHERE { GRAPH ${bookmarkGraph} { ${iri(historyId)} (<${BOOKMARK_NS}recalls>|<${DCTERMS_NS}references>|<${VFCT_NS}savedQuery>|<${VFCT_NS}child>|<${VFCT_NS}attribute>)* ?linkedSubject . ?linkedSubject ?predicate ?object } }`);
       return json({ deleted: true, unbookmarked: true, historyId });
     }
 
@@ -506,7 +506,7 @@ async function postFavorites(request: Request, ctx: PersonalContext) {
       const ask = `PREFIX schema: <${SCHEMA_NS}> ASK WHERE { GRAPH ${bookmarkGraph} { ?bookmark schema:identifier ${sparqlString(queryHash)} . } }`;
       const bookmarked = await askPersonal(ask);
       if (!bookmarked) return json({ removed: false, error: "No bookmark hash matches this query." }, { status: 404 });
-      await writePersonal(`DELETE { GRAPH ${bookmarkGraph} { ?linkedSubject ?predicate ?object } } WHERE { GRAPH ${bookmarkGraph} { ?bookmark <${SCHEMA_NS}identifier> ${sparqlString(queryHash)} . ?bookmark (<${BOOKMARK_NS}recalls>|<${DCTERMS_NS}references>|<${VFCT_NS}savedQuery>|<${VFCT_NS}child>|<${VFCT_NS}attribute>)* ?linkedSubject . ?linkedSubject ?predicate ?object } }`);
+      await writePersonal(`DELETE { GRAPH ${bookmarkGraph} { ?bookmark <${RDF_NS}type> <${BOOKMARK_NS}Bookmark> . ?linkedSubject ?predicate ?object } } WHERE { GRAPH ${bookmarkGraph} { ?bookmark <${SCHEMA_NS}identifier> ${sparqlString(queryHash)} . ?bookmark (<${BOOKMARK_NS}recalls>|<${DCTERMS_NS}references>|<${VFCT_NS}savedQuery>|<${VFCT_NS}child>|<${VFCT_NS}attribute>)* ?linkedSubject . ?linkedSubject ?predicate ?object } }`);
       return json({ removed: true, hash: queryHash });
     }
 

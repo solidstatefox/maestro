@@ -10,7 +10,7 @@ import type { ProviderKind } from "@/lib/provider-catalog-xslt";
 import { createMaestroViewDiscoveryController } from "@/lib/app-lifecycle/view-discovery";
 import { discoverMatchedClientPerspectives, type ClientPerspective } from "@/lib/client-personal-perspectives";
 import { personalPerspectiveFromUri } from "@/lib/personal-perspective-ids";
-type ViewDefinition = { uri: string; label: string; icon?: string; stylesheet: string };
+type ViewDefinition = { uri: string; label: string; icon?: string; stylesheet?: string };
 export interface ViewRibbonProps {
   viewPanel: "trail" | "perspectives" | "providers";
   setViewPanel: Dispatch<SetStateAction<"trail" | "perspectives" | "providers">>;
@@ -56,7 +56,7 @@ export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredVie
       contextualKey ? contextualKey.split("\n") : [], selectedViewUri));
   }, [personalDiscovery, classKey, contextualKey, queryXml, triggerUri, historyUri, discoveryKey, viewPanel === "providers", viewDiscoveryLoading, hasPersonalPerspective, selectedViewUri]);
   const personalDiscoveryError = personalSnapshot.context.key === discoveryKey && personalSnapshot.matches("failed") ? personalSnapshot.context.error : "";
-  // Render only providers supplied by the exact-scope eligibility gate.
+  // Render the shared ribbon projection; the foreground actor validates execution.
   const visibleViews = [...new Map(discoveredViews.map(view => [view.uri, view])).values()];
   const personalToRender = visibleViews.flatMap(view => {
     const kind = personalPerspectiveFromUri(view.uri);
@@ -112,7 +112,7 @@ export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredVie
             {visibleViews.filter(view => !personalPerspectiveFromUri(view.uri)).map((view) => {
               const active = !viewProvider && selectedViewUri === view.uri;
               // Provider metadata owns the identity; a widget icon is only a fallback.
-              const xsltIcon = view.stylesheet.match(/data-view-icon\s*=\s*["']([^"']+)["']/i)?.[1];
+              const xsltIcon = view.stylesheet?.match(/data-view-icon\s*=\s*["']([^"']+)["']/i)?.[1];
               const icon = view.icon || xsltIcon;
               const Icon = icon === "chart-radar" ? ChartRadar : icon === "server" ? Server : icon === "database" ? Database : icon === "bookmark" ? Bookmark : icon === "globe" ? Globe : icon === "kanban" ? Kanban : icon === "layout-grid" ? LayoutGrid : Network;
               const title = view.label;

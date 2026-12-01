@@ -43,13 +43,13 @@ mui:SharedClassSimilarity a mui:SimilarityFunction ;
 mui:SynonymSimilarity a mui:SimilarityFunction ;
     rdfs:label "Synonym Similarity"@en ;
     mui:tensorDefaultNormalization mui:IdentityNormalization ;
-    mui:tensorDomain "Explicit vocabulary evidence; no automatic lexical model." ;
+    mui:tensorDomain "Weighted combination of complete EQUATER and RuleAlign predicate similarities." ;
     mui:tensorFamily mui:TensorGraph ;
-    mui:tensorFormula "1 if declared synonym relation connects terms, otherwise 0" ;
+    mui:tensorFormula "1 - sqrt((wE*(1-sE)^2 + wR*(1-sR)^2)/(wE+wR))" ;
     mui:tensorImplementation mui:SynonymSimilarityImplementation ;
-    mui:tensorInputKind mui:TensorResourcePair ;
+    mui:tensorInputKind mui:TensorPredicatePair ;
     mui:tensorOutputKind mui:TensorUnitCloseness ;
-    mui:tensorParameter <urn:maestro:tensor:seed:similarity-graph.ttl:57d9a1f64838686edfdb60f8a35ba3ac> ;
+    mui:tensorParameter mui:SynonymEquaterWeight, mui:SynonymRuleAlignWeight, mui:SynonymRelationAgreementConfidenceParameter, mui:SynonymRuleAlignLengthParameter, mui:SynonymRuleAlignSupportParameter, mui:SynonymRuleAlignCoverageParameter, mui:SynonymRuleAlignConfidenceParameter ;
     mui:tensorVersion "1.0.0" .
 
 mui:NeighborhoodJaccardImplementation a mui:TensorFunctionImplementation ;
@@ -80,14 +80,6 @@ mui:SynonymSimilarityImplementation a mui:TensorFunctionImplementation ;
     mui:tensorRequires "Authorized graph acquisition and metric-specific capability verification" ;
     mui:tensorVersion "1.0.0" .
 
-<urn:maestro:tensor:seed:similarity-graph.ttl:57d9a1f64838686edfdb60f8a35ba3ac> a mui:TensorParameter ;
-    mui:tensorParameterName "predicate" ;
-    sh:datatype xsd:anyURI ;
-    sh:maxCount 1 ;
-    sh:minCount 1 ;
-    sh:name "Synonym predicate"@en ;
-    sh:order 1 .
-
 <urn:maestro:tensor:seed:similarity-graph.ttl:875dbedc3ade083b63a0edb36843d8f9> a mui:TensorParameter ;
     mui:tensorParameterName "predicate" ;
     sh:datatype xsd:anyURI ;
@@ -104,6 +96,7 @@ mui:SynonymSimilarityImplementation a mui:TensorFunctionImplementation ;
     sh:maxCount 1 ;
     sh:minCount 1 ;
     sh:minInclusive 1 ;
+    sh:maxInclusive 8 ;
     sh:name "Maximum depth"@en ;
     sh:order 2 .
 
@@ -115,3 +108,16 @@ mui:SynonymSimilarityImplementation a mui:TensorFunctionImplementation ;
     sh:name "Edge predicate"@en ;
     sh:order 1 .
 
+
+mui:SynonymEquaterWeight a mui:TensorParameter ; mui:tensorParameterName "equaterWeight" ; sh:datatype xsd:decimal ; sh:minCount 1 ; sh:maxCount 1 ; sh:defaultValue 1.0 ; sh:minInclusive 0 ; sh:maxInclusive 1000 ; sh:name "EQUATER weight"@en ; sh:order 1 .
+mui:SynonymRuleAlignWeight a mui:TensorParameter ; mui:tensorParameterName "rulealignWeight" ; sh:datatype xsd:decimal ; sh:minCount 1 ; sh:maxCount 1 ; sh:defaultValue 1.0 ; sh:minInclusive 0 ; sh:maxInclusive 1000 ; sh:name "RuleAlign weight"@en ; sh:order 2 .
+
+mui:SynonymRelationAgreementConfidenceParameter a mui:TensorParameter ; mui:tensorParameterName "confidenceN" ; sh:name "Knowledge confidence"@en ; sh:datatype xsd:integer ; sh:order 3 ; sh:minCount 1 ; sh:maxCount 1 ; sh:defaultValue 15 ; sh:minInclusive 1 ; sh:maxInclusive 1000 .
+
+mui:SynonymRuleAlignLengthParameter a mui:TensorParameter ; mui:tensorParameterName "maxRuleLength" ; sh:name "Maximum rule length"@en ; sh:datatype xsd:integer ; sh:order 4 ; sh:minCount 1 ; sh:maxCount 1 ; sh:defaultValue 2 ; sh:minInclusive 1 ; sh:maxInclusive 2 .
+
+mui:SynonymRuleAlignSupportParameter a mui:TensorParameter ; mui:tensorParameterName "minSupport" ; sh:name "Minimum support"@en ; sh:datatype xsd:integer ; sh:order 5 ; sh:minCount 1 ; sh:maxCount 1 ; sh:defaultValue 2 ; sh:minInclusive 1 ; sh:maxInclusive 500000 .
+
+mui:SynonymRuleAlignCoverageParameter a mui:TensorParameter ; mui:tensorParameterName "minHeadCoverage" ; sh:name "Minimum head coverage"@en ; sh:datatype xsd:decimal ; sh:order 6 ; sh:minCount 1 ; sh:maxCount 1 ; sh:defaultValue "0.005"^^xsd:decimal ; sh:minInclusive 0 ; sh:maxInclusive 1 .
+
+mui:SynonymRuleAlignConfidenceParameter a mui:TensorParameter ; mui:tensorParameterName "minConfidence" ; sh:name "Minimum confidence"@en ; sh:datatype xsd:decimal ; sh:order 7 ; sh:minCount 1 ; sh:maxCount 1 ; sh:defaultValue "0.05"^^xsd:decimal ; sh:minInclusive 0 ; sh:maxInclusive 1 .

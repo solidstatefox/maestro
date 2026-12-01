@@ -128,8 +128,8 @@ test('Generic Perspective results are keyed to exact provider and query; persona
   const w=source('src/canvas/utils/workspace-controller.tsx'), page=source('src/canvas/tab/view/page.tsx'), ribbon=source('src/canvas/tab/view/ribbon.tsx');
   assert.match(w,/!personalPerspectiveFromUri\(selectedView\.uri\)/);
   assert.match(w,/selectProviderCatalog\(viewRenderSnapshot, genericPerspectiveActive \? viewRenderInputKey : ""\)/);
-  assert.match(w,/viewRenderController\.execute\(viewRenderInputKey, async \(signal\)/);
-  assert.match(page,/personalKind && !viewProvider[\s\S]*?<PersonalPerspectives key=\{selectedViewUri\}/);
+  assert.match(w,/viewRenderController\.execute\(viewRenderInputKey, intent => queryViewController\.execute\(foregroundOwner, async signal =>/);
+  assert.match(page,/personalKind && !viewProvider[\s\S]*?<PersonalPerspectives key=\{`\$\{selectedViewUri\}:\$\{workspace\.foregroundGeneration\}`\}/);
   assert.match(ribbon,/const title = view\.label/);
   assert.match(w,/viewDiscoveryController\.cancel\(\)/);
   assert.doesNotMatch(w,/setViewDiscoveryLoading\(/);

@@ -10,7 +10,8 @@ test('Categories hierarchy toggle persists in canonical FCT query',()=>{
 });
 test('Derived Results, counts, Alphabet and other facets ignore category-only layout attribute',()=>{
   assert.match(src,/const queryPopulationTree = useMemo/);
-  assert.match(src,/classTree: _categoriesLayout, \.\.\.attributes/);
+  assert.match(src,/ordinaryFctExecutionTree\(queryTree\)/);
+  assert.match(fs.readFileSync("src/lib/fct-execution-tree.ts","utf8"),/delete attributes\.classTree/);
   assert.match(src,/const queryResultsXml = serializeFctQuery\(queryPopulationTree\)/);
   assert.match(src,/setQueryViewAttributes\(ungroupForMembers\(queryPopulationTree\)/);
   assert.match(src,/const alphabetQueryXml = serializeFctQuery\(setQueryViewAttributes\(queryPopulationTree/);

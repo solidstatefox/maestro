@@ -55,7 +55,7 @@ test('auto-fill errors remain a toast, not a two-pane fatal error', () => {
 
 test('graph auto-fill reuse follows the existing paging-independent FCT identity', () => {
   const controller = read('src/canvas/utils/workspace-controller.tsx');
-  assert.match(controller, /graphProbeIdentity = `\$\{bookmarkQueryKey\}\\u0000\$\{queryGraphServer \?\? ""\}\\u0000\$\{queryRefreshRevision\}`/);
+  assert.match(controller, /graphProbeIdentity = `\$\{canonicalQueryIdentityXml\(populationExecutionXml\)\}\\u0000\$\{queryGraphServer \?\? ""\}\\u0000\$\{queryRefreshRevision\}`/);
   assert.match(controller, /The query XML is captured when the canonical identity changes/);
   assert.doesNotMatch(controller, /graphAutoFill, graphProbeIdentity, queryXml\]/);
 });

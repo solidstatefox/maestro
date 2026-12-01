@@ -8,7 +8,7 @@ const read = f => fs.readFileSync(path.join(base, f), 'utf8');
 test('Bookmarks and History cards use the same canonical in-app share restoration as pinned bookmarks', () => {
   const perspective = read('src/canvas/tab/view/personal-perspectives.tsx');
   const page = read('src/canvas/tab/view/page.tsx');
-  assert.match(page, /<PersonalPerspectives key=\{selectedViewUri\} active=/);
+  assert.match(page, /<PersonalPerspectives key=\{`\$\{selectedViewUri\}:\$\{workspace\.foregroundGeneration\}`\} foregroundCoordinator=\{workspace\.foregroundCoordinator\}/);
   assert.match(page, /onOpenShareUrl=\{workspace\.openPinnedShareUrl\}/);
   assert.match(perspective, /if \(onOpenShareUrl\(url\.href\)\) return/);
   assert.match(perspective, /onOpenShareUrl\(rewritten\)/);

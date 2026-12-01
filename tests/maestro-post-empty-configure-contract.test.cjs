@@ -16,5 +16,5 @@ test('successful Anytime responses retain full redacted upstream evidence and va
 });
 test('benchmark opt-in leaves live aggregation default unchanged',()=>{
  const source=read('src/lib/fct-sparql-translator.ts'),bench=read('tools/benchmark-stock-iri-propagation.ts');
- assert.match(source,/populationFirstFacetBenchmark = false/);assert.match(source,/scopeFacetPatterns[\s\S]*?kind:"subquery"[\s\S]*?distinct:true/);assert.match(bench,/populationFirst:compilePopulationFirstFacetBenchmark/);
+ assert.match(source,/populationFirstFacetBenchmark = false/);assert.match(source,/scopeFacetPatterns[\s\S]*?kind:"subquery"[\s\S]*?distinct:true/);assert.match(bench,/populationFirst:unpage\(compilePopulationFirstFacetBenchmark/);
 });

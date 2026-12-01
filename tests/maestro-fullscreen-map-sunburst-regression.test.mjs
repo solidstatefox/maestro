@@ -38,9 +38,9 @@ test('fullscreen Record click-capture blocks Browse property mutation and suppor
 
 test('fullscreen Wand commits a query only on deliberate Set query action', () => {
   assert.match(explorer, /const setQueryAndClose = \(\) => \{/);
-  assert.match(explorer, /!marked\.length \|\| !presentationSnapshot\.matches/);
-  assert.match(explorer, /replaceTree\(buildWandQuery\(queryTree, trail, marked\)\)/);
-  assert.match(explorer, /disabled=\{!marked\.length \|\| mode !== "wand"\}/);
+  assert.match(explorer, /!activeMarked\.length \|\| !presentationSnapshot\.matches/);
+  assert.match(explorer, /replaceTree\(buildWandQuery\(queryTree, trail, activeMarked, resemblance\)\)/);
+  assert.match(explorer, /disabled=\{!activeMarked\.length \|\| mode !== "wand" \|\| \(resemblanceRequested&&!resemblanceAvailable\)\}/);
   assert.match(explorer, /controller\.selectBrowseRecord\(rootIdentity\)/);
   assert.match(explorer, /controller\.focusSession\(index\)/);
 });

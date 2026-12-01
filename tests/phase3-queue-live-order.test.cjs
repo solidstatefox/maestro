@@ -191,13 +191,13 @@ test('shared facet queue survives tab switches while foreground and session life
  const req=(label,tab,ribbon)=>cache.maestroQueryFetch('/proxy/api/sparql',{method:'POST',body:'ASK {}',headers:{'x-maestro-debug-source':`urn:maestro:component:${label}`,'x-maestro-debug-component':label,'x-maestro-view-tab':tab,'x-maestro-view-ribbon':ribbon}});
  const shared=req('properties','shared','query'); const history=req('history','personal','session');
  for(let i=0;i<32;i++)await Promise.resolve();
- assert.equal(latest.length,2); assert.equal(holds.length,1);
+ assert.equal(latest.length,1); assert.equal(latest[0].viewOwnerKey,'shared:query'); assert.equal(holds.length,1);
  controller.select({...controller.getSelection(),tab:'analyze',selectedAnalysisUri:'urn:analysis:one'});
- assert.deepEqual(Array.from(latest,x=>x.viewOwnerKey).sort(),['personal:session','shared:query']);
+ assert.deepEqual(Array.from(latest,x=>x.viewOwnerKey).sort(),['shared:query']);
  holds[0].resolve(new Response('properties',{status:200}));await shared;
  for(let i=0;i<32;i++)await Promise.resolve();assert.equal(holds.length,2);
- assert.equal(latest.length,1);assert.equal(latest[0].viewOwnerKey,'personal:session');
- cache.abortQueryScopedMaestroQueries();assert.equal(latest.length,1);
+ assert.equal(latest.length,0,'personal infrastructure is not a presentation row');
+ cache.abortQueryScopedMaestroQueries();assert.equal(latest.length,0);
  holds[1].resolve(new Response('history',{status:200}));await history;
  assert.equal(latest.length,0);
 });

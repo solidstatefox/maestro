@@ -11,6 +11,7 @@ function moduleFrom(rel, dependencies = {}, globals = {}) {
   const holder = { exports: {} };
   const code = ts.transpileModule(source(rel), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
   vm.runInNewContext(code, { module:holder, exports:holder.exports, require:id=>{
+    if(id==='./maestro-client-logging') return {browserLog:{warn(){}}};
     if(id==='./initialization-query-observation') return moduleFrom('src/lib/initialization-query-observation.ts',{'./client-query-events':{}},globals);
     if(id==='./app-lifecycle/actor-query-authority') return require('./actor-query-authority-test-loader.cjs');
     if(id==='./proxy-transport-observation') return require('./transport-test-loader.cjs').loadTransportObservation(globals);

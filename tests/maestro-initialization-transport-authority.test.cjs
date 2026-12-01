@@ -198,6 +198,7 @@ function fakeLocks() {
   }};
 }
 function lockFixture(){return compile("src/lib/client-digest-session.ts",{
+  "./maestro-client-logging":{browserLog:{warn(){}}},
   "./app-lifecycle/actor-query-authority":actorAuthority,"@/lib/sparql-request-attribution":{},"./digest-session-record":{},
   "./initialization-query-observation": compile("src/lib/initialization-query-observation.ts", {"./app-lifecycle/actor-query-authority":actorAuthority,"./client-query-events":{}}),
 },{navigator:{locks:fakeLocks()}});}

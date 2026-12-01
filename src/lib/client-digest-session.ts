@@ -1,3 +1,4 @@
+import { browserLog } from "./maestro-client-logging";
 import { beginInitializationObservation, observeDirectInitializationFetch } from "./initialization-query-observation";
 import { initializationPriorityHeaders } from "./app-lifecycle/actor-query-authority";
 
@@ -174,7 +175,7 @@ export async function restoreDigestSession(signal:AbortSignal):Promise<PersonalA
     active?.abort.abort();
     active={record,generation:generationOf(record),session,abort:new AbortController()};
     return session;
-  }catch(error){if(!signal.aborted)console.warn("Personal session restoration failed:",error instanceof Error?error.message:"IndexedDB session lookup failed.");return null;}
+  }catch(error){if(!signal.aborted)browserLog.warn("personal-session.restore-failed", error);return null;}
 }
 /** Connect only. Never replace an existing valid record or reset its nonce count. */
 export async function ensureDigestSession(input:{username:string;graphStore:string;graphPrefix:string;password:string},signal:AbortSignal,onHttpStatus:((status:number)=>void)|undefined, seedQuery:string,onChallengeSent?:()=>void):Promise<PersonalRows|undefined>{

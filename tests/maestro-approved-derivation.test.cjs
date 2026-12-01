@@ -26,7 +26,7 @@ const expressionMock={
  './virtuoso-full-text':kinds['./virtuoso-full-text'],
  './graph-address-mode':kinds['./graph-address-mode'],
 };
-const compile=loadTs('src/lib/fct-sparql-translator.ts',{...expressionMock,'./fct-get-path':loadTs('src/lib/fct-get-path.ts')}).compileFctXmlToSparql;
+const compile=loadTs('src/lib/fct-sparql-translator.ts',{...expressionMock,'./fct-get-path':loadTs('src/lib/fct-get-path.ts'),'./sankey-evidence':loadTs('src/lib/sankey-evidence.ts',{'./sankey-query-tree':loadTs('src/lib/sankey-query-tree.ts')})}).compileFctXmlToSparql;
 const compiled=compile('<query/>');
 assert(compiled.query.includes('BIND(REPLACE('),compiled.query);assert(compiled.query.includes('REGEX(STR('),compiled.query);assert(compiled.query.includes('$1'),compiled.query);
 console.log('PASS derived regex source binding, pid/rid provenance, idempotence, count and FCT projection');

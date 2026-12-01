@@ -18,7 +18,7 @@ test('Categories metadata uses existing RDF graphs; browsing never causes unsoli
   assert.match(code,/resolveGraph\(GRAPH\.ONTOLOGY_CACHE, ctx\.base\)/);
   const controller=read('src/canvas/utils/workspace-controller.tsx');
   assert.match(controller,/classTreeEdges/);
-  assert.match(controller,/readOntologyMetadata\(batch, controller\.signal\)/);
+  assert.match(controller,/readOntologyMetadata\(batch, signal\)/);
 });
 
 test('prefix registries are opt-in and do not cascade a failing source to another upstream API',()=>{

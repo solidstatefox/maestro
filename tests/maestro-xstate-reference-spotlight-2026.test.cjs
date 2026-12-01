@@ -11,7 +11,7 @@ test('XState owns selection lifecycle, preserved draft and cancel without commit
   assert.match(source,/START_PICK/);
   assert.match(source,/CANCEL_PICK/);
   assert.match(source,/PICK/);
-  assert.match(source,/\{ \.\.\.context\.draft, targetId: event\.targetId \}/);
+  assert.match(source,/\{ \.\.\.context\.draft, targetId: event\.targetId, tuples:context\.draft\.tuples\?\.map\(/);
   assert.doesNotMatch(source,/replaceQueryTree|upsertValueBinding|fetch\(/);
 });
 
@@ -38,8 +38,9 @@ test('Node selection restores dialog, validates before one atomic commit and rej
   const pane=read('src/canvas/tab/browse/page.tsx');
   assert.match(source,/referencePicker\.beginPicking\(\)/);
   assert.match(source,/referencePicker\.selectTarget\(id\)/);
-  assert.match(source,/editor\.targetId === editor\.parentId/);
-  assert.match(source,/inspectFctValueReferences\(next\);\s*replaceQueryTree\(next\)/);
+  assert.match(source,/row\.targetId===editor\.parentId/);
+  assert.match(source,/inspectFctValueReferences\(next\);return pruneUnusedAxes\(next\)/);
+  assert.match(source,/const next=buildValueReferenceDraft\(\);replaceQueryTree\(next\)/);
   assert.match(source,/open=\{Boolean\(editor\) && !pickingReferenceTarget\}/);
   assert.match(pane,/Root \(whole query\)/);
   assert.match(source,/data-maestro-query-node=\{node\.id\}/);

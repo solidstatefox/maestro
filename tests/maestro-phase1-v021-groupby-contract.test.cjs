@@ -116,8 +116,8 @@ test('Facet and center derive group headings with identical createGroupValuesQue
   const facet = read('src/canvas/left/filter.tsx');
   const source = read('src/lib/fct-query-derived.ts');
   assert.match(center, /createGroupValuesQuery\(queryTree, selectedGroupByOption/);
-  assert.match(facet, /createPersonalFacetValuesQuery\(tree, propertyUri/);
-  assert.match(facet, /createPersonalFacetValuesQuery\(tree, uri, "reverse"/);
+  assert.match(facet, /createPersonalFacetValuesQuery\(executionTree, propertyUri/);
+  assert.match(facet, /createPersonalFacetValuesQuery\(ordinaryFctExecutionTree\(tree\), uri, "reverse"/);
   assert.match(source, /return createPersonalFacetValuesQuery\(sourceTree, option\.uri, option\.direction, paging/);
   assert.match(source, /sort:\s*"count"/);
   const translator = read('src/lib/fct-sparql-translator.ts');

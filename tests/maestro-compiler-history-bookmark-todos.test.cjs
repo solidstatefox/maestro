@@ -39,9 +39,9 @@ test('display controls share one setting across focus and child geometry; chart 
  const provider=read('src/canvas/tab/view/resemblance-provider.tsx'),radar=read('src/components/ui/radar-presentation.tsx');
  assert.match(provider,/<Switch checked=\{interpolation.enabled\}/);assert.match(provider,/Show interpolation/);
  assert.match(provider,/interpolation.enabled&&<ToggleGroup type="single"/);assert.match(provider,/value="concave">Concave/);assert.match(provider,/value="convex">Convex/);
- assert.match(provider,/useMemo\(\(\)=>projectSpiderInterpolation\(baseGeometry/);assert.match(provider,/projectSpiderInterpolation\(child.geometry/);assert.match(read("src/lib/tensor/resemblance.worker.ts"),/focusedPageGeometry\(population!/);
+ assert.match(provider,/useSpiderProjection\(worker,baseGeometry,interpolationMode,signal/);assert.match(provider,/useSpiderProjection\(worker,child&&child.ref===childRef\?child.geometry:undefined,interpolationMode,signal/);assert.match(provider,/worker.call\("project",\{geometry:/);assert.match(read("src/lib/tensor/resemblance.worker.ts"),/prepareSpiderGeometry\(projectSpiderInterpolation/);assert.match(read("src/lib/tensor/resemblance.worker.ts"),/focusedPageGeometry\(population!/);
  assert.match(provider,/memories.values\(\).next\(\).value\?\.interpolation/);
- assert.match(radar,/<TooltipTrigger render=\{<circle/);assert.match(radar,/v.values!\.slice\(offset,offset\+size\)\.map/);assert.match(radar,/v.displayRadius\?\?v.radius/);assert.doesNotMatch(radar,/<title\b|\btitle\s*=/);
+ assert.match(radar,/pointerHit&&<Tooltip open>/);assert.match(radar,/onFocus=\{inspect\}/);assert.match(radar,/onMouseEnter=\{inspect\}/);assert.match(radar,/v.values!\.slice\(offset,offset\+size\)\.map/);assert.match(radar,/v.displayRadius\?\?v.radius/);assert.doesNotMatch(radar,/<title\b|\btitle\s*=/);
  assert.match(radar,/v.radius\*100/);
 });
 const {historyArchiveText,historyMergeStatements,validateHistoryArchive}=load('src/lib/history-archive.ts');

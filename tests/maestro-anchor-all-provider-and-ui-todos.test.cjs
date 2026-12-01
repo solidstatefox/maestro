@@ -12,7 +12,8 @@ test('Bookmarks analyses expose scoped transported dimension without disturbing 
  assert.match(s,/selectedAlias/);
  assert.match(s,/Bookmark activity/);
  assert.match(s,/Bookmark tags/);
- assert.match(s,/controller\.signal\.aborted/);
+ assert.match(s,/if \(!signal\.aborted\) setAliasRows/);
+ assert.match(s,/if \(!signal\.aborted\) setAliasError/);
 });
 
 test('Overview and Node analytics consume grouped Personal alias results without a redundant request',()=>{

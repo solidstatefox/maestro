@@ -46,11 +46,10 @@ test('502 503 504 error actions use shadcn ButtonGroup beside Copy with callback
   assert.match(error, /onRetry && \(iconOnly \|\| isRetryableGatewayError\(error\)\)/);
   assert.match(error, /onClick=\{onRetry\}/);
   for (const [file, component] of [
-    ['src/canvas/left/pane-navigation.tsx', 'properties'],
-    ['src/canvas/left/pane-navigation.tsx', 'roles'],
     ['src/canvas/left/filter-pane.tsx', 'categories'],
     ['src/canvas/center/pane.tsx', 'results'],
   ]) assert.ok(read(file).includes(`onRetry={() => retryMaestroComponent("${component}")}`), `${file}: ${component}`);
+  assert.match(read("src/canvas/left/pane-navigation.tsx"), /onRetry=\{\(\) => retryMaestroComponent\(direction === "property" \? "properties" : "roles"\)\}/);
   // RightCanvasPanel is shared by Browse and fullscreen Record sessions.
   // Assert the error action uses the owner's retry source, not a global literal.
   const record = read('src/canvas/right/pane.tsx');

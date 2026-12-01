@@ -5,34 +5,34 @@ const vm=require('node:vm');
 const ts=require('typescript');
 const source=p=>fs.readFileSync(p,'utf8');
 function fixture(){
-  const memory=new Map(),updates=[],reads=[],events=[];
+  const memory=new Map(),updates=[],reads=[],events=[],signal=new AbortController().signal;
   const ctx={session:{username:'alice'},base:'https://personal.example/alice',addr:'https://personal.example/alice@https://personal.example/sparql-auth'};
   let fail=false;
   const code=ts.transpileModule(source('src/lib/client-graph-server-status-history.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
   const m={exports:{}};
   const context={module:m,exports:m.exports,URL,Date,crypto:require('node:crypto').webcrypto,window:{dispatchEvent:e=>events.push(e)},CustomEvent:class{constructor(type,opts){this.type=type;this.detail=opts.detail;}},require(name){
-    if(name==='@/lib/client-personal-sparql')return {personalContext:async()=>ctx,updatePersonal:async(q,_a,_b,_source,session)=>{assert.equal(session,ctx.session);updates.push(q);if(fail)throw Error('store unavailable');},selectPersonal:async(q)=>{reads.push(q);return [{endpoint:{value:'https://personal.example/sparql'},at:{value:'2026-11-24T10:00:00Z'},state:{value:'ok'},code:{value:'200'}},{endpoint:{value:'https://public.example/sparql'},at:{value:'2026-11-24T11:00:00Z'},state:{value:'unreachable'}}];}};
+    if(name==='@/lib/client-personal-sparql')return {personalContext:async()=>ctx,updatePersonal:async(q,requestSignal,_b,_source,session)=>{assert.equal(requestSignal,signal);assert.equal(session,ctx.session);updates.push(q);if(fail)throw Error('store unavailable');},selectPersonal:async(q)=>{reads.push(q);return [{endpoint:{value:'https://personal.example/sparql'},at:{value:'2026-11-24T10:00:00Z'},state:{value:'ok'},code:{value:'200'}},{endpoint:{value:'https://public.example/sparql'},at:{value:'2026-11-24T11:00:00Z'},state:{value:'unreachable'}}];}};
     if(name==='@/lib/graph-server-directory')return {validGraphServerUrl:s=>{try{const u=new URL(s);return ['http:','https:'].includes(u.protocol)?u.href:null;}catch{return null;}}};
     if(name==='@/lib/graph-context')return {graphServerStatusGraph:b=>b+'/graph/server-status'};
     if(name==='@/lib/maestro-storage')return {initializeMaestroStorage:async()=>{},maestroStorageGet:k=>memory.get(k),maestroStorageSet:(k,v)=>memory.set(k,v)};
     throw Error(name);
   }};
   vm.runInNewContext(code,context);
-  return {api:m.exports,memory,updates,reads,events,fail:v=>fail=v};
+  return {api:m.exports,memory,updates,reads,events,signal,fail:v=>fail=v};
 }
 test('status transition persists timestamp, actual HTTP code and event type; failed writes retry the same RDF identity',async()=>{
   const f=fixture(),endpoint='https://personal.example/sparql',at=Date.parse('2026-11-24T10:00:00Z');
   f.fail(true);
-  await assert.rejects(f.api.recordGraphServerStatusObservation(endpoint,{state:'ok',status:200},at),/store unavailable/);
+  await assert.rejects(f.api.recordGraphServerStatusObservation(endpoint,{state:'ok',status:200},at,f.signal),/store unavailable/);
   const queued=JSON.parse([...f.memory.values()][0]);assert.equal(queued.length,1);assert.equal(queued[0].created,'2026-11-24T10:00:00.000Z');
-  f.fail(false);await f.api.retryGraphServerStatusObservations();
+  f.fail(false);await f.api.retryGraphServerStatusObservations(f.signal);
   assert.equal(f.updates[0],f.updates[1]);assert.match(f.updates[1],/healthState> "ok"/);assert.match(f.updates[1],/httpStatus> "200"/);
   assert.equal(JSON.parse([...f.memory.values()][0]).length,0);
-  await f.api.recordGraphServerStatusObservation(endpoint,{state:'ok',status:200},at+1);
+  await f.api.recordGraphServerStatusObservation(endpoint,{state:'ok',status:200},at+1,f.signal);
   assert.equal(f.updates.length,2);
-  await f.api.recordGraphServerStatusObservation(endpoint,{state:'degraded',status:null},at+2);
+  await f.api.recordGraphServerStatusObservation(endpoint,{state:'degraded',status:null},at+2,f.signal);
   assert.match(f.updates[2],/noHttpResponse> true/);assert.doesNotMatch(f.updates[2],/httpStatus> "0"/);
-  await f.api.recordGraphServerStatusObservation(endpoint,{state:'ok',status:200},at+3);assert.equal(f.updates.length,4);
+  await f.api.recordGraphServerStatusObservation(endpoint,{state:'ok',status:200},at+3,f.signal);assert.equal(f.updates.length,4);
 });
 test('one private RDF read retrieves observations for all cards; daily colors reflect actual upstream evidence',async()=>{
   const f=fixture(),rows=await f.api.readGraphServerStatusHistories();assert.equal(rows.length,2);assert.equal(f.reads.length,1);assert.match(f.reads[0],/SELECT \?endpoint \?at \?state \?code/);
@@ -102,8 +102,8 @@ test('Perspective health updates retain the markup object and new mounts acquire
 
 test('genuine HTTP 400 is saved as degraded RDF evidence and remains amber for its day after recovery',async()=>{
  const f=fixture(),endpoint='https://personal.example/sparql',at=Date.parse('2026-11-24T12:00:00Z');
- await f.api.recordGraphServerStatusObservation(endpoint,{state:'degraded',status:400},at);
- await f.api.recordGraphServerStatusObservation(endpoint,{state:'ok',status:200},at+1);
+ await f.api.recordGraphServerStatusObservation(endpoint,{state:'degraded',status:400},at,f.signal);
+ await f.api.recordGraphServerStatusObservation(endpoint,{state:'ok',status:200},at+1,f.signal);
  assert.match(f.updates[0],/healthState> "degraded"/);assert.match(f.updates[0],/httpStatus> "400"/);
  assert.equal(f.events.length,2);assert.equal(f.api.graphStatusDaily([{created:new Date(at).toISOString(),state:'degraded',status:400},{created:new Date(at+1).toISOString(),state:'ok',status:200}])[0].value,2);
 });

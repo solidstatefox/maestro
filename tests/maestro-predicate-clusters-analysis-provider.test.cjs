@@ -112,15 +112,16 @@ test('Property synonyms belongs exclusively to the approved Analyze provider and
  assert.ok(!fs.existsSync(path.join(root,'src/canvas/left/property-synset.tsx')));
  assert.match(component,/<PropertySynsetButton tree=\{workspace.queryTree\} predicate=\{result\?\.ranks.some/);
  assert.match(synset,/synsetTreeForRankedProperty\(props.tree,props.predicate\)/);
- // Capability, explicit pair comparison and ranked search must all retain
+ // Capability and ranked search must retain
  // the existing approved Analyze provider's request ownership.
- assert.equal((synset.match(/"x-maestro-view-tab":"analyze","x-maestro-view-ribbon":PREDICATE_CLUSTERS_ANALYSIS_URI/g)||[]).length,3);
- for (const operation of ['Capability','Pair','Search']) {
+ assert.equal((synset.match(/"x-maestro-view-tab":"analyze","x-maestro-view-ribbon":PREDICATE_CLUSTERS_ANALYSIS_URI/g)||[]).length,2);
+ for (const operation of ['Capability','Search']) {
    const request=synset.split('\n').find(line=>line.includes(`headers("PropertySynset:${operation}")`));
    assert.ok(request,`Missing ${operation} request`);
    assert.match(request,/"x-maestro-view-tab":"analyze","x-maestro-view-ribbon":PREDICATE_CLUSTERS_ANALYSIS_URI/);
    assert.match(request,/\bsignal(?::requestSignal)?[,}]/);
  }
+ assert.match(synset,/foregroundCoordinator.execute\(foregroundScope,signal=>search/);
  assert.match(synset,/searchController.stop\(\)/);
  assert.match(synset,/searchController.cancel\(\)/);
 });

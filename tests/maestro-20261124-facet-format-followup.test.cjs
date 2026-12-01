@@ -50,6 +50,7 @@ test('Properties named result bindings produce 14 real positive-count predicates
   let root=element('facets',{},'',[element('complete',{},'yes'),element('result',{type:'properties'},'',rows)]);
   const label={toLabel:s=>s};
   const parser=readModule('src/canvas/utils/fct-response.ts',{
+    '@/lib/fct-node-identity':readModule('src/lib/fct-node-identity.ts'),
     '@/lib/fct-facet-iri':readModule('src/lib/fct-facet-iri.ts'),
     '@/lib/maestro-client-logging':{browserLog:{debug(){}}},
     '@/lib/fct-facet-normalization':readModule('src/lib/fct-facet-normalization.ts',{'./uri-labels':label}),

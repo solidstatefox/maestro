@@ -16,5 +16,5 @@ test("pending queue item positions derive from existing scheduledGraphFetch queu
   assert.match(appbar, /`B:\$\{query.queueIndex\} · browser`/);
   assert.match(appbar, /`\$\{lane\}\$\{query.serverQueueLaneNumber\}:\$\{query.serverQueueLanePosition\} · \$\{query.serverQueueLane\}`/);
   assert.doesNotMatch(appbar, /browser\.\$\{query.queueIndex\}/);
-  assert.match(appbar, /Cancel \$\{query\.label\}/);
+  assert.match(appbar, /Cancel \$\{name\}/);
 });

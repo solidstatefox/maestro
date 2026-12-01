@@ -29,6 +29,7 @@ function asParsed(item){
 function compile(sample,countOnly=false){
  const mocks={
   './fct-view-types':loadTs('src/lib/fct-view-types.ts'),
+  './sankey-evidence':loadTs('src/lib/sankey-evidence.ts',{'./sankey-query-tree':loadTs('src/lib/sankey-query-tree.ts')}),
   './bnode':{isBlankNodeTerm:()=>false,bnodeDescribeBounds:()=>null,RDF_REST_IRI:'http://www.w3.org/1999/02/22-rdf-syntax-ns#rest'},
   'fast-xml-parser':{XMLValidator:{validate:()=>true},XMLParser:class{parse(){return {query:asParsed(sample)}}}},
   './fct-value-policy':{normalizeFctValue:s=>s.trim()},

@@ -69,7 +69,7 @@ test('Personal Perspectives HTML requires matching query/render signature', () =
   const source=fs.readFileSync(path.join(root,'src/canvas/tab/view/personal-perspectives.tsx'),'utf8');
   assert.match(source,/setRenderedSignature\(contentSignature\)/);
   assert.match(source,/scopeIsReady && renderedSignature === contentSignature \? html : ""/);
-  assert.match(source,/if \(!collection \|\| !scopeIsReady\) return/);
+  assert.match(source,/if \(!active \|\| !collection \|\| !scopeIsReady\) return/);
 });
 
 test('Configure stages only OR membership; ordinary edits remain live',()=>{

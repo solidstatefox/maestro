@@ -191,7 +191,7 @@ test('provider Results uses exactly the Browse joined toggle presentation and ac
 
 test('Axis normalization label and accessible name use the closed unit interval',()=>{
  const ui=fs.readFileSync('src/components/ui/tensor-axis-editor.tsx','utf8');
- assert.ok(ui.includes('<strong>Normalization</strong> <strong>ν</strong>(δ(x)) ∈ [0,1]'));
- assert.ok(ui.includes('ariaLabel="Normalization ν(δ(x)) ∈ [0,1]"'));
+ assert.ok(ui.includes('<strong>Normalization</strong> <strong>ν</strong>(δ(?p, ?o₁, ?o₂)) ∈ [0,1]'));
+ assert.ok(ui.includes('ariaLabel="Normalization ν(δ(?p, ?o1, ?o2)) ∈ [0,1]"'));
  assert.ok(!ui.includes('∈ (0,1)'));
 });

@@ -17,7 +17,7 @@ test('revoked mount before a passive effect: worker call returns a rejected prom
 });
 test('revocation during computation terminates worker once and rejects all pending work; late replies are inert',async()=>{
  const {client,worker}=fixture(),owner=new AbortController();let phases=0;
- const a=client.call('child',{ref:'child'},owner.signal,()=>phases++);
+ const a=client.call('compute',{},owner.signal,()=>phases++);
  const b=client.call('page',{rows:[]},owner.signal,()=>phases++);
  const checks=Promise.all([assert.rejects(a,{name:'AbortError'}),assert.rejects(b,{name:'AbortError'})]);
  owner.abort();await checks;assert.equal(worker.terminated,1);assert.equal(client.alive,false);
@@ -36,4 +36,13 @@ test('presentation skips stale passive effects and retains error handling for li
  const source=fs.readFileSync('src/canvas/tab/view/resemblance-provider.tsx','utf8');
  assert.match(source,/useEffect\(\(\)=>\{[^]*?if\(signal\.aborted\)return;[^]*?setChild\(null\);[^]*?worker\.call\("child"/);
  assert.match(source,/if\(current&&!signal\.aborted\)setActionError\(String\(error\)\)/);
+});
+
+test('presentation cancellation rejects the old requests without terminating retained computation',async()=>{
+ const {client,worker}=fixture(),owner=new AbortController(),replacement=new AbortController();let phases=0;
+ try {const a=client.call('child',{ref:'child'},owner.signal,()=>phases++);const b=client.call('page',{rows:[]},owner.signal,()=>phases++);
+ const checks=Promise.all([assert.rejects(a,{name:'AbortError'}),assert.rejects(b,{name:'AbortError'})]);owner.abort();await checks;assert.equal(worker.terminated,0);assert.equal(client.alive,true);
+ worker.onmessage({data:{id:worker.sent[0].id,phase:'late',milliseconds:1}});worker.onmessage({data:{id:worker.sent[1].id,ok:true,value:'late'}});assert.equal(phases,0);
+ const next=client.call('page',{rows:[]},replacement.signal,()=>{});worker.onmessage({data:{id:worker.sent[2].id,ok:true,value:'current'}});assert.equal(await next,'current');
+ }finally{client.dispose();}assert.equal(worker.terminated,1);
 });

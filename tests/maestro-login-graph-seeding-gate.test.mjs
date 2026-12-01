@@ -31,7 +31,10 @@ test('all subscribed personal provider clients use the readiness capability rath
  assert.match(appbar,/!workspace\.authSession \|\| !workspace\.accessCapabilities\.canUsePersonalStore/);
  assert.doesNotMatch(facets,/if \(!workspace\.accessCapabilities\.canUsePersonalStore\) return null/);
  assert.match(facets,/sessionActive=\{workspace\.accessCapabilities\.canUsePersonalStore\}/);
- assert.match(view,/PersonalPerspectives key=\{selectedViewUri\} active=\{workspace\.accessCapabilities\.canUsePersonalStore\}/);
+ assert.match(view,/PersonalPerspectives key=\{`\$\{selectedViewUri\}:\$\{workspace\.foregroundGeneration\}`\} foregroundCoordinator=\{workspace\.foregroundCoordinator\} foregroundGeneration=\{workspace\.foregroundGeneration\} active=\{workspace\.foregroundCapabilities\.perspective\}/);
+ const authority=read("src/lib/app-lifecycle/query-view-ownership.ts");
+ assert.match(authority,/const personal = access\.state === "signedIn" && Boolean\(access\.sessionKey\) && access\.policyStage === "ready" && e\.sessionKey === access\.sessionKey/);
+ assert.match(authority,/if \(!personal\) return phase\("waiting"\)/);
  assert.doesNotMatch(view,/PersonalPerspectives key=\{selectedViewUri\} active=\{workspace\.accessController\.getSnapshot\(\)\.value === "signedIn"\}/);
  const controller=read('src/canvas/utils/workspace-controller.tsx');
  assert.match(controller,/if \(!personalStoreReady\) return;\n    \/\/ A ribbon click alone|if \(!personalStoreReady\) return;/);

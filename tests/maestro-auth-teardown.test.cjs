@@ -11,10 +11,12 @@ function moduleFrom(rel, dependencies = {}, globals = {}) {
   const holder = { exports: {} };
   const code = ts.transpileModule(source(rel), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
   vm.runInNewContext(code, { module:holder, exports:holder.exports, require:id=>{
+    if(id==='./initialization-query-observation') return moduleFrom('src/lib/initialization-query-observation.ts',{'./client-query-events':{}},globals);
+    if(id==='./app-lifecycle/actor-query-authority') return require('./actor-query-authority-test-loader.cjs');
     if(id==='./proxy-transport-observation') return require('./transport-test-loader.cjs').loadTransportObservation(globals);
     if(id==='@/lib/sparql-request-attribution') return moduleFrom('src/lib/sparql-request-attribution.ts',{},globals);
     assert.ok(id in dependencies,`unexpected dependency ${id}`);return dependencies[id];
-  }, URL, Request, Headers, AbortController, setTimeout, clearTimeout, ...globals }, {filename:rel});
+  }, URL, Request, Headers, AbortController, AbortSignal, DOMException, setTimeout, clearTimeout, ...globals }, {filename:rel});
   return holder.exports;
 }
 const records = moduleFrom('src/lib/digest-session-record.ts');
@@ -282,11 +284,11 @@ test('installed devfans acquires the initial Digest challenge and generates the 
 test('Connect proxy returns challenge metadata and sends the actual authenticated bootstrap without forwarding HA1',async()=>{
   const identity=records.parseDigestIdentity(fixture);
   const endpoint=records.digestEndpoint(identity);
-  const request=(authenticated=false,writeBody)=>new Request('https://maestro.example.test/proxy/api/sparql',{method:'POST',headers:{'Content-Type':'application/json',Authorization:records.DIGEST_SESSION_SCHEME+encodeURIComponent(JSON.stringify(authenticated?{...identity,...loginNonce}:identity))},body:JSON.stringify(writeBody??(authenticated?{personalRead:true,addr:`${identity.graphPrefix}/query@${endpoint}`,query:bootstrapQuery}:{operation:'auth-probe',query:bootstrapQuery}))});
+  const request=(authenticated=false,writeBody,priority=false)=>new Request('https://maestro.example.test/proxy/api/sparql',{method:'POST',headers:{'Content-Type':'application/json',...(priority?{'x-maestro-query-priority':'initialization'}:{}),Authorization:records.DIGEST_SESSION_SCHEME+encodeURIComponent(JSON.stringify(authenticated?{...identity,...loginNonce}:identity))},body:JSON.stringify(writeBody??(authenticated?{personalRead:true,addr:`${identity.graphPrefix}/query@${endpoint}`,query:bootstrapQuery}:{operation:'auth-probe',query:bootstrapQuery}))});
   const validJson=bootstrapResult;
   const denied=()=>new Response('',{status:401,headers:{'WWW-Authenticate':'Digest realm="SPARQL", nonce="server-nonce", qop="auth"'}});
-  async function run(responses,authenticated=false,stale=false,writeBody){
-    const calls=[];
+  async function run(responses,authenticated=false,stale=false,writeBody,priority=false){
+    const calls=[], priorities=[];
     const transport=async(url,init)=>{calls.push({url,init});return responses.shift();};
     // The unused general SPARQL imports are not part of this fixed SELECT.
     const modules={};
@@ -302,7 +304,7 @@ test('Connect proxy returns challenge metadata and sends the actual authenticate
       '@/lib/proxy-query-events':{traceVirtuosoDispatch:fn=>fn()},
       '@/lib/proxy-debug-server':{logProxyCaller:()=>{}},
       'next/server':{NextResponse:{json:(body,init)=>Response.json(body,init)}},
-      '@/lib/server-query-scheduler':{withGraphServerSlot:(_ep,_priority,_signal,fn)=>fn()},
+      '@/lib/server-query-scheduler':{withGraphServerSlot:(_ep,priority,_signal,fn)=>{priorities.push(priority);return fn();}},
       '@/lib/graph-server-query-scheduler':{weightMaestroQuery:()=>1},
       '@/lib/query-cache':{queryCacheKey:()=> 'test',getQueryCache:()=>{throw Error('authentication must bypass cache');},setQueryCache:()=>{throw Error('authentication must not populate cache');}},
       '@/lib/graph-server-target':{permittedGraphServerTarget:ep=>ep===endpoint,checkGraphServerDestination:async ep=>assert.equal(ep,endpoint)},
@@ -312,19 +314,24 @@ test('Connect proxy returns challenge metadata and sends the actual authenticate
       '@/lib/sparql-read-guard':{isBoundedReadOnlySparql:q=>q===bootstrapQuery},
     });
     const route=moduleFrom('src/app/proxy/api/sparql/route.ts',modules,{AbortSignal,Response,URLSearchParams,fetch:transport});
-    const response=await route.POST(request(authenticated,writeBody));
-    return {response,calls};
+    const response=await route.POST(request(authenticated,writeBody,priority));
+    return {response,calls,priorities};
   }
   const challenge=await run([denied()]);
   assert.equal(challenge.response.status,401);
   assert.deepEqual(await challenge.response.json(),loginNonce);
   assert.equal(challenge.calls.length,1);
+  assert.deepEqual(challenge.priorities,["initialization"]);
   const success=await run([validJson()],true);
   assert.equal(success.response.status,200);
   assert.equal(success.response.headers.get('x-maestro-upstream-source'),'network');
   assert.equal(success.response.headers.get('x-maestro-upstream-status'),'200');
   assert.deepEqual((await success.response.json()).results.bindings,bootstrapBindings);
   assert.equal(success.calls.length,1);
+  assert.deepEqual(success.priorities,["interactive"]);
+  const vip=await run([denied(),validJson()],true,true,undefined,true);
+  assert.equal(vip.response.status,200);
+  assert.deepEqual(vip.priorities,["initialization","initialization"]);
   for(const {url,init} of [...challenge.calls,...success.calls]){
     assert.equal(url,endpoint);
     assert.equal(init.method,'POST');
@@ -355,7 +362,7 @@ test('Connect proxy returns challenge metadata and sends the actual authenticate
   assert.equal(written.calls[0].init.body,update);
   assert.equal(written.calls[0].init.headers['Content-Type'],'application/sparql-update');
   assert.equal(written.calls[0].init.headers.Authorization,'Digest test-authorization');
-  const renewedWrite=await run([denied(),new Response(null,{status:204})],true,true,write);
+  const renewedWrite=await run([denied(),new Response(null,{status:204})],true,true,write,true);
   assert.equal(renewedWrite.response.status,204);assert.equal(renewedWrite.calls.length,2);
   assert.ok(renewedWrite.response.headers.get('x-maestro-digest-refresh'));
   for(const bad of [update.replace(base,'https://other.test/query'),`INSERT DATA { <urn:s> <urn:p> <urn:o> . GRAPH <${base}> { <urn:s> <urn:p> <urn:o> } }`,`${update}; CLEAR ALL`]){

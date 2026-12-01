@@ -1,10 +1,11 @@
 "use client";
+import { beginInitializationObservation, fetchObservedInitialization } from "./initialization-query-observation";
 import { inheritQueryQueueObservation } from "./query-queue-observation";
-import { inheritActorQueryAuthority } from "./app-lifecycle/actor-query-authority";
+import { inheritActorQueryAuthority, initializationPriorityHeaders } from "./app-lifecycle/actor-query-authority";
 import { requireSparqlAttribution } from "./sparql-request-attribution";
 import { graphForPrefix, loadPersonalAuthSession, type PersonalAuthSession } from "./personal-auth";
 import { personalWriteEndpoint } from "./personal-endpoints";
-import { reserveDigestRequest, withDigestSessionLock, commitRefreshedDigest, digestSessionSignal, rememberDigestHttpOutcome } from "./client-digest-session";
+import { reserveDigestRequest, withPersonalDigestRequestLock, commitRefreshedDigest, digestSessionSignal, rememberDigestHttpOutcome } from "./client-digest-session";
 import { observePersonalAuthResponse } from "./personal-session-hint";
 import { signalPersonalHealth } from "./personal-sparql-health";
 import { observedUpstreamStatus, observeProxyFetch, proxyQuerySignal } from "./proxy-transport-observation";
@@ -43,13 +44,20 @@ export async function personalAuthenticatedFetch(session:PersonalAuthSession,inp
   const signal=digestSessionSignal(session,proxyQuerySignal(init.signal));
   inheritActorQueryAuthority(init.signal, signal);
   inheritQueryQueueObservation(init.signal, signal);
-  return withDigestSessionLock(signal,async()=>{
+  const priority = initializationPriorityHeaders(signal);
+  const headers = new Headers(init.headers);
+  // A caller-supplied priority header cannot grant the actor's fast path.
+  headers.delete("x-maestro-query-priority");
+  for (const [name,value] of Object.entries(priority)) headers.set(name,value);
+  const observation = beginInitializationObservation(signal, headers.get("x-maestro-debug-component") || "Query", "digest-lock");
+  try { return await withPersonalDigestRequestLock(signal,async()=>{
+    observation?.update("preparing");
     const record=await reserveDigestRequest(session,signal);
     signal.throwIfAborted();
-    const scoped=await withPersonalProxyCredentials(input,{...init,signal},record);
+    const scoped=await withPersonalProxyCredentials(input,{...init,headers,signal},record);
     if(!scoped.authenticated || scoped.session!==session)throw new Error("No restored personal user session.");
     {
-      const response=await transport(input,scoped.init);
+      const response=await (observation ? fetchObservedInitialization(input,scoped.init,transport,observation) : transport(input,scoped.init));
       signal.throwIfAborted();
       await commitRefreshedDigest(session,record,response);
       const upstreamStatus=observedUpstreamStatus(response);
@@ -65,5 +73,5 @@ export async function personalAuthenticatedFetch(session:PersonalAuthSession,inp
       }
       return response;
     }
-  });
+  }); } finally { observation?.close(); }
 }

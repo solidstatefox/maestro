@@ -14,7 +14,7 @@ const globalTriples=[triple(provider,rdf+'type',named(mui+'Provider')),triple(pr
 const term=(value,type='uri')=>({value,type});
 const row=(g,d)=>({graph:term(g),...(d?{digest:term(d,'literal')}:{})});
 const binding=t=>({type:t.termType==='NamedNode'?'uri':t.termType==='BlankNode'?'bnode':'literal',value:t.value,...(t.datatype?{datatype:t.datatype.value}:{}),...(t.language?{'xml:lang':t.language}:{})});
-const snapshot=triples=>triples.length?triples.map(t=>({s:binding(t.subject),p:binding(t.predicate),o:binding(t.object),total:term(String(triples.length),'literal')})):[{total:term('0','literal')}];
+const snapshot=triples=>[...triples.map(t=>({s:binding(t.subject),p:binding(t.predicate),o:binding(t.object)})),{total:term(String(triples.length),'literal')}];
 const initSignal=new AbortController().signal;
 const load=(file,imports={},globals={})=>{const mod={exports:{}};const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;vm.runInNewContext(code,{module:mod,exports:mod.exports,require:id=>{assert.ok(id in imports,id);return imports[id]},crypto:webcrypto,TextEncoder,AbortSignal,...globals},{filename:file});return mod.exports;};
 function fixture({failRead=false,failWrite=false,failManagedDelete=false,wrongTemplate=false,tensor=false,actual=[],incomplete=false}={}) {
@@ -30,7 +30,7 @@ function fixture({failRead=false,failWrite=false,failManagedDelete=false,wrongTe
  const api=load('src/lib/client-graph-seed.ts',{
   '@/lib/constants/graphs':{GRAPH:registry,resolveGraph:(k,b)=>b+'/'+k},
   '@/lib/client-personal-sparql':{personalContext:async()=>ctx,
-   selectPersonal:async(query,context,signal,source,authority)=>{assert.equal(authority,"personal-initialization");assert.equal(context,ctx);signal?.throwIfAborted();assert.ok(readGuard.isBoundedReadOnlySparql(query,100000));calls.push(source);if(failRead)throw Error('read failed');
+   selectPersonal:async(query,context,signal,source,authority)=>{assert.equal(authority,"personal-initialization");assert.equal(context,ctx);signal?.throwIfAborted();assert.ok(readGuard.isBoundedReadOnlySparql(query,100000));calls.push(source);if(source==='GraphSeed:ReadDefinitions'||source==='GraphSeed:VerifyDefinitions'){assert.match(query,/COUNT\(\*\)[\s\S]*UNION/);assert.doesNotMatch(query,/FILTER| IN \(/);assert.ok(query.length<512);}if(failRead)throw Error('read failed');
     if(source==='GraphSeed:ReadDefinitions')return incomplete?[{total:term('999','literal')}]:snapshot(actual);
     if(source==='GraphSeed:VerifyDefinitions')return snapshot([...triples,...(!tensor?[triple(provider,mui+'implementationDigest',lit(doc.digest))]:[])].map(t=>wrongTemplate&&t.predicate.value===rdf+'value'?{...t,object:lit('stale RecordProject')}:t));
     return [row(graph,marker)];},
@@ -128,3 +128,13 @@ test('Tensor uses the same cached assets, managed slots, actual verification and
  const result=await f.api.seedPersonalGraphs(initSignal,plan,[row(graph)]);assert.deepEqual([...result.changedGraphs],[graph]);assert.ok(f.calls.includes('GraphSeed:VerifyDefinitions'));assert.ok(f.writes.every(q=>!q.includes('CLEAR GRAPH')));assert.ok(f.writes.some(q=>q.includes('urn:seed:parameter')));
  f.writes.length=0;f.calls.length=0;const unchanged=await f.api.seedPersonalGraphs(initSignal,plan);assert.equal(unchanged.changedGraphs.length,0);assert.equal(f.writes.length,0);
 });
+
+ test('graph-local snapshot includes unmanaged subjects but only reconciles managed slots',async()=>{
+ const f=fixture(),plan=await f.prepare();
+ const actual=[...globalTriples,triple(provider,mui+'implementationDigest',lit('sha256:'+'a'.repeat(64))),triple('urn:user:unmanaged',rdf+'value',lit('preserve'))];
+ const rows=snapshot(actual);const result=f.api.managedSeedUpdates(plan,graph,rows);
+ assert.equal(result.deletes.length,0);assert.equal(result.inserts.length,0);
+ assert.throws(()=>f.api.managedSeedUpdates(plan,graph,rows.slice(0,-1)),/count/);
+ assert.throws(()=>f.api.managedSeedUpdates(plan,graph,[...rows,rows.at(-1)]),/count/);
+ assert.throws(()=>f.api.managedSeedUpdates(plan,graph,rows.slice(1)),/Incomplete/);
+ });

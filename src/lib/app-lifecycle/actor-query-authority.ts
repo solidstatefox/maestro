@@ -4,7 +4,7 @@
  * Debug headers, an arbitrary AbortSignal, and an expired job confer no authority. */
 export type QueryActorOwner = "query-context" | "perspective-discovery" | "analysis-discovery"
   | "personal-perspective-discovery" | "bookmark-verification" | "pending-approvals"
-  | "provider-policy" | "personal-directory" | "history-navigation" | "bookmark-metadata";
+  | "personal-initialization" | "provider-policy" | "personal-directory" | "history-navigation" | "bookmark-metadata";
 type Authority = { readonly owner: QueryActorOwner; active: boolean };
 const authorities = new WeakMap<AbortSignal, Authority>();
 export async function runActorQuery<T>(owner: QueryActorOwner, signal: AbortSignal, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
@@ -34,4 +34,11 @@ export function actorQueryAllowed(owner: QueryActorOwner, selection: { tab: stri
     // These independent actors already gate their own account/query/session.
     default: return true;
   }
+}
+
+/** A scheduling hint, not an authentication credential. Only the live
+ * initialization invocation can generate it in the SPA. */
+export function initializationPriorityHeaders(signal: AbortSignal | null | undefined): Record<string, string> {
+  return getActorQueryAuthority(signal) === "personal-initialization"
+    ? { "x-maestro-query-priority": "initialization" } : {};
 }

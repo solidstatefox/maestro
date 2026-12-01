@@ -7,6 +7,7 @@ import { describeUpstreamError, sanitizeUpstreamDiagnostic } from "@/lib/upstrea
 import { personalAuthenticatedFetch } from "@/lib/client-personal-request";
 import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
 import { inspectPersonalUpdateGraphs, personalUpdateLengthLimit } from "@/lib/personal-update-graph-guard";
+import { getActorQueryAuthority } from "./app-lifecycle/actor-query-authority";
 import type { MaestroQueryScope } from "./app-lifecycle/query-view-ownership";
 import { maestroQueryFetch } from "@/lib/client-query-cache";
 /** Personal-store transport observations update the existing graph-server dropdown.
@@ -35,7 +36,7 @@ function seedDiagnostic(message:string, source:string, address:string, statement
     .replace(/\bMaestroDigest\s+[^\s"'<>]+/gi,"MaestroDigest [REDACTED]")
     .replace(/\bDigest\s+(?=(?:username|realm|nonce|uri|response|algorithm|qop|nc|cnonce|opaque)\s*=)[^\r\n]+/gi,"Digest [REDACTED]")
     .replace(/(["']?(?:ha1|nonce|cnonce|opaque|digestResponse)["']?\s*[:=]\s*["']?)[^"'\s,}]+/gi,"$1[REDACTED]");
-  const metadata=["X-Maestro-Upstream-Status","X-Maestro-Upstream-Source","X-Maestro-Failure-Origin","Content-Type"]
+  const metadata=["X-Maestro-Upstream-Status","X-Maestro-Upstream-Source","X-Maestro-Failure-Origin","X-Maestro-Incomplete","X-Maestro-Upstream-SQL-State","Content-Type"]
     .flatMap(name=>{const value=response.headers.get(name);return value===null?[]:[`${name}: ${redact(value)}`];});
   const upstream=data.upstream as {endpoint?:string;method?:string;requestHeaders?:Record<string,string>;requestBody?:string;status?:number;statusText?:string;responseHeaders?:Record<string,string>;responseBody?:string}|undefined;
   const lines=[redact(message),"", "REQUEST",`Operation: ${source} (${writing?"SPARQL UPDATE":"SPARQL SELECT/ASK"})`,"Browser: POST /proxy/api/sparql", "Content-Type: application/json", "Accept: application/json", `X-Maestro-Debug-Component: ${source}`, "Authorization: [OMITTED]", "",JSON.stringify({addr:redact(address),...(writing?{personalWrite:true,update:redact(statement)}:{personalRead:true,query:redact(statement)})},null,2),"", "SPARQL statement:",redact(statement)];
@@ -46,7 +47,7 @@ function seedDiagnostic(message:string, source:string, address:string, statement
   lines.push("", "RESPONSE",`Maestro proxy HTTP ${response.status} ${response.statusText}`,...metadata);
   // For a structured upstream error the envelope above already includes the
   // complete response body. Avoid rendering that potentially large text twice.
-  if(upstream) lines.push(JSON.stringify({error:data.error,upstream:"Displayed above"},null,2));
+  if(upstream) lines.push(JSON.stringify({error:typeof data.error==="string"?redact(data.error):redact(message),upstream:"Displayed above"},null,2));
   else if(body) {
     if(Object.keys(data).length) lines.push(JSON.stringify(data,(key,value)=>/^(?:authorization|proxy-authorization|cookie|set-cookie|password|ha1|nonce|cnonce|opaque|digestResponse|access_token|refresh_token|api_key)$/i.test(key)?"[REDACTED]":typeof value==="string"?redact(value):value,2));
     else lines.push(redact(body));
@@ -57,6 +58,7 @@ async function perform(input:{query?:string;update?:string;addr?:string;bookmark
   if (authority === "personal-initialization") {
     if (!signal) throw new Error("Personal initialization requires its XState cancellation signal.");
     signal.throwIfAborted();
+    if (getActorQueryAuthority(signal) !== "personal-initialization") throw new Error("Personal initialization requires its live XState invocation.");
   }
   const ctx=await personalContext();
   if(expectedSession && ctx.session!==expectedSession)throw new Error("Personal user session changed.");

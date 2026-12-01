@@ -13,6 +13,8 @@ import { EndpointStatusIcon, endpointHealthDetails } from "@/canvas/top/appbar";
 import maestroLanguages from "@/data/maestro-languages.json";
 
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { friendlyQueryComponentName } from "@/lib/constants/query-component-names";
+import { subscribeInitializationQueries, initializationQuerySnapshot, emptyInitializationQuerySnapshot, type InitializationQueryDetail } from "@/lib/initialization-query-observation";
 import { subscribePendingMaestroQueries, subscribePendingMaestroQueryDetails, cancelIndividualMaestroQuery, type PendingMaestroQuery } from "@/lib/client-query-cache";
 
 import { rememberNamespaceMetadata, toLabel } from "@/lib/uri-labels";
@@ -68,6 +70,34 @@ function pendingQueryAddress(query: PendingMaestroQuery): { text: string; detail
   if (query.proxyDispatchConfirmed) return { text: "Dispatched", detail: "Proxy telemetry confirmed dispatch; this request has no waiting-queue address." };
   if (query.state === "active") return { text: "Browser admitted", detail: "Left the browser waiting queue. Telemetry and request setup may still be in progress; proxy position and dispatch are not yet confirmed." };
   return { text: "Preparing", detail: "Request setup in progress; it has not entered a waiting queue." };
+}
+
+
+/** Ticks only while the tooltip section is mounted. Waiting/dispatch stages
+ * are transport observations, never a React execution permission. */
+function InitializationQueryRows({ queries }: { queries: readonly InitializationQueryDetail[] }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const seconds = (ms: number) => `${(Math.max(0, ms) / 1000).toFixed(1)}s`;
+  return <section className="pb-2" aria-label="Initialization queries">
+    <div className="flex items-center gap-2 px-1 pb-1 text-xs font-semibold">Initialization <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">VIP · −2</span></div>
+    {queries.map(query => {
+      const stage = query.stage === "initialization-lock" ? "Waiting for initialization gate"
+        : query.stage === "digest-lock" ? "Waiting for Digest lock"
+        : query.stage === "queued" ? `Proxy queue #${query.queueIndex}`
+        : query.stage === "dispatched" ? "Dispatched"
+        : query.stage === "sent" ? "Sent to proxy · awaiting telemetry" : "Preparing request";
+      const locked = query.stage === "initialization-lock" || query.stage === "digest-lock";
+      const lockWait = query.lockWaitMs + (locked ? Math.max(0, now - query.stageAt) : 0);
+      return <div key={query.id} className="border-t border-border/40 px-1 py-1.5 text-xs">
+        <div className="flex items-center gap-2"><span className="min-w-0 flex-1 truncate" title={query.component}>{friendlyQueryComponentName(query.component)}</span><span className="shrink-0 tabular-nums text-muted-foreground">{seconds(now - query.startedAt)}</span></div>
+        <div className="mt-0.5 flex flex-wrap gap-x-2 text-[11px] text-muted-foreground"><span>{stage}</span>{(locked || lockWait > 0) && <span>Lock wait {seconds(lockWait)}</span>}{query.dispatchedAt !== undefined && <span>Since dispatch {seconds(now - query.dispatchedAt)}</span>}</div>
+      </div>;
+    })}
+  </section>;
 }
 
 
@@ -190,6 +220,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
   }, [graphAddressEditing]);
   const [pendingQueryCount, setPendingQueryCount] = useState(0);
   const [pendingQueryDetails, setPendingQueryDetails] = useState<PendingMaestroQuery[]>([]);
+  const initializationQueries = useSyncExternalStore(subscribeInitializationQueries, initializationQuerySnapshot, emptyInitializationQuerySnapshot);
   const bootstrapButtons = useSyncExternalStore(subscribeBootstrapButtons,currentBootstrapButtons,emptyBootstrapButtons);
   const appbarButtons = !workspace.authSession || !workspace.accessCapabilities.canUsePersonalStore ? emptyBootstrapButtons() : bootstrapButtons;
   // Use the bookmark's authoritative FCT query, not the full URL: UI state,
@@ -506,7 +537,27 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
               if (centralTab === "groups") setCentralTab("results");
               setSearchPipelineRun((current) => current + 1);
             }} aria-label="Reset query to home" className="size-9 text-muted-foreground hover:bg-accent hover:text-foreground"><Home className="size-4" aria-hidden="true" /></Button>} /><TooltipContent>Reset query</TooltipContent></Tooltip>
-            <Tooltip disableHoverablePopup={false}><TooltipTrigger render={<Button type="button" variant="outline" size="icon" onClick={() => { if (showCancel) cancelMaestroPage(); else void refreshMaestroPage(); }} aria-label={showCancel ? "Cancel pending queries" : "Refresh current query"} className="size-9 text-muted-foreground hover:bg-accent hover:text-foreground">{showCancel ? <X className="size-4" aria-hidden="true" /> : <RotateCw className="size-4" aria-hidden="true" />}</Button>} /><TooltipContent className={showCancel ? "!max-w-none max-w-[min(32rem,calc(100vw-1rem))] p-2" : ""}>{showCancel ? <div className="w-[min(29rem,calc(100vw-2rem))]"><div className="px-1 pb-2 text-xs font-semibold">Pending queries</div><div className="max-h-64 overflow-y-auto">{pendingQueryDetails.length ? pendingQueryDetails.map((query) => <div key={query.id} className="flex items-center gap-2 border-t border-border/40 px-1 py-1.5"><span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground" aria-label={pendingQueryAddress(query).detail} title={pendingQueryAddress(query).detail}>{pendingQueryAddress(query).text}</span><span className="min-w-0 flex-1 truncate text-xs" title={query.label}>{query.label}</span><button type="button" className="inline-flex size-6 shrink-0 items-center justify-center rounded hover:bg-accent" aria-label={`Cancel ${query.label}`} title={`Cancel ${query.label}`} onClick={(event) => { event.preventDefault(); event.stopPropagation(); cancelIndividualMaestroQuery(query.id); }}><X className="size-3.5" aria-hidden="true" /></button></div>) : <span className="px-1 text-xs text-muted-foreground">Loading before dispatch</span>}</div></div> : "Refresh query (check selected graph server only if not green)"}</TooltipContent></Tooltip>
+            <Tooltip disableHoverablePopup={false}>
+              <TooltipTrigger render={<Button type="button" variant="outline" size="icon" onClick={() => { if (showCancel) cancelMaestroPage(); else void refreshMaestroPage(); }} aria-label={showCancel ? "Cancel pending queries" : "Refresh current query"} className="size-9 text-muted-foreground hover:bg-accent hover:text-foreground">{showCancel ? <X className="size-4" aria-hidden="true" /> : <RotateCw className="size-4" aria-hidden="true" />}</Button>} />
+              <TooltipContent className={showCancel || initializationQueries.length ? "!max-w-none max-w-[min(32rem,calc(100vw-1rem))] p-2" : ""}>
+                {showCancel || initializationQueries.length ? <div className="w-[min(29rem,calc(100vw-2rem))] max-h-64 overflow-y-auto">
+                  {initializationQueries.length > 0 && <InitializationQueryRows queries={initializationQueries} />}
+                  {showCancel && <section aria-label="Foreground presentation queries">
+                    <div className="px-1 pb-2 text-xs font-semibold">{initializationQueries.length ? "Foreground presentation" : "Pending queries"}</div>
+                    {pendingQueryDetails.length ? pendingQueryDetails.map(query => {
+                      const name = friendlyQueryComponentName(query.label);
+                      const address = pendingQueryAddress(query);
+                      return <div key={query.id} className="flex items-center gap-2 border-t border-border/40 px-1 py-1.5">
+                        <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground" aria-label={address.detail} title={address.detail}>{address.text}</span>
+                        <span className="min-w-0 flex-1 truncate text-xs" title={query.label}>{name}</span>
+                        <button type="button" className="inline-flex size-6 shrink-0 items-center justify-center rounded hover:bg-accent" aria-label={`Cancel ${name}`} title={`Cancel ${name}`} onClick={event => { event.preventDefault(); event.stopPropagation(); cancelIndividualMaestroQuery(query.id); }}><X className="size-3.5" aria-hidden="true" /></button>
+                      </div>;
+                    }) : <span className="px-1 text-xs text-muted-foreground">Loading before dispatch</span>}
+                  </section>}
+                  {!showCancel && <div className="px-1 pt-1 text-[11px] text-muted-foreground">Refresh current query</div>}
+                </div> : "Refresh query (check selected graph server only if not green)"}
+              </TooltipContent>
+            </Tooltip>
           </ButtonGroup>
 
           {/* One address: [graph]@[graph server], with no gap around the at-sign. */}

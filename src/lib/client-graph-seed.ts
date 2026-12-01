@@ -231,22 +231,22 @@ function desiredSeedIndex(plan:SeedPlan,graph:string):SeedIndex {
   if([...index.blank.keys()].some(b=>!reachable.has(b)))throw new Error("Distributed seed contains an unrooted blank-node definition.");
   return index;
 }
-/** Read a single complete response per changed destination, retaining blank
- * node identity within that response. Count evidence catches silent row caps;
- * never write based on a truncated read. Only named managed subjects and
- * blank-node subjects of this one authorized graph are acquired. */
+/** Read a single complete response from the changed destination graph.
+ * The count is a separate UNION row, not a join against the triples. This
+ * avoids repeating a large subject-IN filter and avoids repeating the count
+ * per triple. Scope managed subjects locally after validating completeness;
+ * blank node labels remain consistent within this one response. */
 export function seedDefinitionSelect(graph:string,desired:SeedIndex):string {
-  const subjects=[...new Set([...desired.slots.values()].map(slot=>iri(slot.s.value)))];
-  if(!subjects.length)throw new Error("Managed seed has no named subjects.");
-  const pattern=`GRAPH ${iri(graph)} { ?s ?p ?o } FILTER (${desired.blank.size||desired.incoming.size?"isBlank(?s) || ":""}?s IN (${subjects.join(", ")}))`;
-  const query=`SELECT ?s ?p ?o ?total WHERE { { SELECT (COUNT(*) AS ?total) WHERE { ${pattern} } } OPTIONAL { ${pattern} } }`;
-  if(query.length>100_000)throw new Error("Managed definition SELECT exceeds SPARQL limit.");return query;
+  if(!desired.slots.size)throw new Error("Managed seed has no named subjects.");
+  const pattern=`GRAPH ${iri(graph)} { ?s ?p ?o }`;
+  return `SELECT ?s ?p ?o ?total WHERE { { SELECT (COUNT(*) AS ?total) WHERE { ${pattern} } } UNION { ${pattern} } }`;
 }
 export function parseSeedDefinitions(rows:PersonalRows,desired:SeedIndex):SeedIndex {
-  const total=rows[0]?.total?.value;
-  if(typeof total!=="string"||!/^\d+$/.test(total)||!Number.isSafeInteger(Number(total))||rows.some(r=>r.total?.value!==total))throw new Error("Missing or inconsistent managed definition count.");
-  if(Number(total)===0){if(rows.length!==1||rows[0].s||rows[0].p||rows[0].o)throw new Error("Invalid empty managed definition result.");return indexSeedTriples([]);}
-  if(rows.length!==Number(total))throw new Error(`Incomplete managed definition result: expected ${total}, received ${rows.length}.`);
+  const counts=rows.filter(r=>r.total!==undefined);
+  const total=counts[0]?.total?.value;
+  if(counts.length!==1||counts[0].s||counts[0].p||counts[0].o||typeof total!=="string"||!/^\d+$/.test(total)||!Number.isSafeInteger(Number(total)))throw new Error("Missing or inconsistent managed definition count.");
+  const evidence=rows.filter(r=>r.total===undefined);
+  if(evidence.length!==Number(total))throw new Error(`Incomplete managed definition result: expected ${total}, received ${evidence.length}.`);
   const subjects=new Set([...desired.slots.values()].map(s=>s.s.value));
   const term=(b:PersonalRows[number][string]|undefined):Term=>{
     if(typeof b?.value!=="string")throw new Error("Invalid managed definition RDF binding.");
@@ -255,12 +255,14 @@ export function parseSeedDefinitions(rows:PersonalRows,desired:SeedIndex):SeedIn
     if(b.type==="literal"||b.type==="typed-literal")return {termType:"Literal",value:b.value,...(b.datatype?{datatype:{value:b.datatype}}:{}),...(b["xml:lang"]?{language:b["xml:lang"]}:{})};
     throw new Error("Unknown managed definition RDF term.");
   };
-  const triples=rows.map(r=>{
+  const triples=evidence.map(r=>{
     const subject=term(r.s),predicate=term(r.p),object=term(r.o);
-    if(subject.termType==="Literal"||predicate.termType!=="NamedNode"||(subject.termType==="NamedNode"&&!subjects.has(subject.value)))throw new Error("Unexpected managed definition subject or predicate.");
+    if(subject.termType==="Literal"||predicate.termType!=="NamedNode")throw new Error("Unexpected managed definition subject or predicate.");
     return {subject,predicate,object};
   });
-  return indexSeedTriples(triples);
+  // Unmanaged named subjects are read but not reconciled. Retain blank
+  // subjects exactly as in the previous managed-snapshot contract.
+  return indexSeedTriples(triples.filter(t=>t.subject.termType==="BlankNode"||subjects.has(t.subject.value)));
 }
 type SeedDelta={groundDeletes:Triple[];blankDeletes:Slot[];insertUnits:Triple[][]};
 /** Slot reconciliation is finer than document replacement: unchanged RDF is

@@ -10,7 +10,7 @@ function fixture({missing=false, throwOpen}={}) {
  const nativeTimers={setTimeout(fn,ms){assert.equal(ms,15000);const key=++nextTimer;timers.set(key,fn);return key;},clearTimeout(key){timers.delete(key);}};
  const indexedDB={open(name,version){assert.equal(name,'session');assert.equal(version,1);if(throwOpen)throw throwOpen;const req={};requests.push(req);return req;}};
  const code=ts.transpileModule(source+'\nexport { openDb, sessionTransaction };',{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
- const globals={module:holder,exports:holder.exports,require(id){if(id==='./digest-session-record')return {DIGEST_SESSION_DB:'session',DIGEST_SESSION_STORE:'store'};if(id==='@/lib/sparql-request-attribution')return {};throw Error(id);},AbortController,DOMException,Error,console,...nativeTimers};
+ const globals={module:holder,exports:holder.exports,require(id){if(id==='./app-lifecycle/actor-query-authority')return require('./actor-query-authority-test-loader.cjs');if(id==='./digest-session-record')return {DIGEST_SESSION_DB:'session',DIGEST_SESSION_STORE:'store'};if(id==='@/lib/sparql-request-attribution')return {};if(id==='./initialization-query-observation')return {};throw Error(id);},AbortController,DOMException,Error,console,...nativeTimers};
  if(!missing)globals.indexedDB=indexedDB;
  vm.runInNewContext(code,globals);
  const db=()=>({closed:0,transactions:0,close(){this.closed++;},transaction(name,mode){assert.equal(name,'store');this.transactions++;return {mode};},objectStoreNames:{contains:()=>true}});

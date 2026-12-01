@@ -1,6 +1,7 @@
 "use client";
 
 import { assign, createActor, fromPromise, setup } from "xstate";
+import { runActorQuery } from "./actor-query-authority";
 
 /** Personal RDF initialization has one XState owner per workspace. The Digest
  * carrier remains independent and is never disconnected by a retry. */
@@ -16,7 +17,7 @@ export const maestroPersonalInitializationMachine = setup({
   actors: {
     initialize: fromPromise(async ({ input, signal }: { input: Request; signal: AbortSignal }) => {
       signal.throwIfAborted();
-      return input.execute({ signal });
+      return runActorQuery("personal-initialization", signal, ownedSignal => input.execute({ signal: ownedSignal }));
     }),
   },
 }).createMachine({

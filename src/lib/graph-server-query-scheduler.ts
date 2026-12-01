@@ -4,16 +4,17 @@
  */
 import { currentProxyClient, getProxyClientPreferences } from "./maestro-proxy-client-preferences";
 import { proxyQueuePositionNotifier } from "./proxy-query-events";
-export type QueryPriority = "autocomplete" | "interactive" | "facet" | "count";
+export type QueryPriority = "initialization" | "autocomplete" | "interactive" | "facet" | "count";
 export type QueryWeight = "light" | "heavy";
 type Task = { priority: QueryPriority; weight: QueryWeight; client: string; order: number;
   start: () => void; cancel: () => void;
   queuePosition?: (index: number, server: string, lane: QueryWeight, laneIndex: number, laneNumber: number, lanePosition: number) => void;
   lastQueuePosition: number; lastLaneIndex: number; lastLaneNumber: number; lastLanePosition: number;
 };
-type ClientUsage = { total: number; heavy: number };
+type ClientUsage = { total: number; heavy: number; initialization: number };
 type ServerQueue = {
   active: number;
+  activeInitialization: number;
   pendingLight: Task[];
   pendingHeavy: Task[];
   clients: Map<string, ClientUsage>;
@@ -23,7 +24,7 @@ type ServerQueue = {
 const queues = new Map<string, ServerQueue>();
 let sequence = 0;
 const SERVER_SAFETY_CEILING = 24;
-const ranks: Record<QueryPriority, number> = { autocomplete: -1, interactive: 0, facet: 1, count: 2 };
+const ranks: Record<QueryPriority, number> = { initialization: -2, autocomplete: -1, interactive: 0, facet: 1, count: 2 };
 /** Compute queue indexes from the SAME server-side heavy/light scheduler that
  * dispatches the tasks. Merge equal-priority lanes using its alternation
  * rule; do not number the two physical arrays independently. Endpoint queue
@@ -91,7 +92,12 @@ function reportQueuePositions(): void {
 
 function canDispatch(queue: ServerQueue, task: Task): boolean {
   const preference = getProxyClientPreferences(task.client);
-  const usage = queue.clients.get(task.client) ?? { total: 0, heavy: 0 };
+  const usage = queue.clients.get(task.client) ?? { total: 0, heavy: 0, initialization: 0 };
+  if (queue.active >= SERVER_SAFETY_CEILING) return false;
+  // One dedicated initialization request per browser. Ordinary requests never
+  // occupy the last server slot, and cannot exhaust a browser's VIP allowance.
+  if (task.priority === "initialization") return usage.initialization === 0;
+  if (queue.active - queue.activeInitialization >= SERVER_SAFETY_CEILING - 1) return false;
   return usage.total < preference.lightPerServer &&
     (task.weight === "light" || usage.heavy < preference.heavyPerServer);
 }
@@ -125,13 +131,18 @@ function drain(server: string, queue: ServerQueue): void {
       task.lastQueuePosition = 0;
       task.queuePosition?.(0, server, task.weight, 0, 0, 0);
     }
-    reportQueuePositions();
-    const usage = queue.clients.get(task.client) ?? { total: 0, heavy: 0 };
-    usage.total++;
-    if (lane === "heavy") usage.heavy++;
+    const usage = queue.clients.get(task.client) ?? { total: 0, heavy: 0, initialization: 0 };
+    if (task.priority === "initialization") {
+      usage.initialization++;
+      queue.activeInitialization++;
+    } else {
+      usage.total++;
+      if (lane === "heavy") usage.heavy++;
+    }
     queue.clients.set(task.client, usage);
     queue.active++;
     queue.nextLane = lane === "light" ? "heavy" : "light";
+    reportQueuePositions();
     task.start();
   }
   if (!queue.active && !queue.pendingLight.length && !queue.pendingHeavy.length) queues.delete(server);
@@ -149,9 +160,9 @@ export function classifyMaestroRequest(url: string, headers: Headers, body: stri
 }
 /** Conservative query-cost heuristic: counts, aggregation, sorting, and regex are heavy. */
 export function weightMaestroQuery(query: string, priority: QueryPriority): QueryWeight {
-  // Bounded autocomplete lookups are always light, including SELECT DISTINCT.
-  // A saturated heavy lane must not block the highest-priority request.
-  if (priority === "autocomplete") return "light";
+  // Initialization has its own bounded admission allowance, and autocomplete
+  // remains light. Neither should wait behind the ordinary heavy quota.
+  if (priority === "initialization" || priority === "autocomplete") return "light";
   return priority === "count" || /\b(?:GROUP\s+BY|ORDER\s+BY|COUNT\s*\(|REGEX\s*\(|SAMPLE\s*\(|DISTINCT\b|SERVICE\b)/i.test(query)
     ? "heavy" : "light";
 }
@@ -169,7 +180,7 @@ function graphServerFromAddr(addr: string): string {
 export async function scheduleMaestroQuery<T>(server: string, priority: QueryPriority, signal: AbortSignal | undefined, work: () => Promise<T>, weight: QueryWeight = priority === "count" ? "heavy" : "light"): Promise<T> {
   if (signal?.aborted) throw new DOMException("Maestro request canceled", "AbortError");
   const client = currentProxyClient();
-  const queue: ServerQueue = queues.get(server) ?? { active: 0, pendingLight: [], pendingHeavy: [], clients: new Map<string, ClientUsage>(), nextLane: "light" };
+  const queue: ServerQueue = queues.get(server) ?? { active: 0, activeInitialization: 0, pendingLight: [], pendingHeavy: [], clients: new Map<string, ClientUsage>(), nextLane: "light" };
   queues.set(server, queue);
   return new Promise<T>((resolve, reject) => {
     let running = false, finished = false;
@@ -190,7 +201,11 @@ export async function scheduleMaestroQuery<T>(server: string, priority: QueryPri
       signal?.removeEventListener("abort", onAbort);
       queue.active--;
       const usage = queue.clients.get(client);
-      if (usage) { usage.total--; if (weight === "heavy") usage.heavy--; if (!usage.total) queue.clients.delete(client); }
+      if (usage) {
+        if (priority === "initialization") { usage.initialization--; queue.activeInitialization--; }
+        else { usage.total--; if (weight === "heavy") usage.heavy--; }
+        if (!usage.total && !usage.initialization) queue.clients.delete(client);
+      }
       drain(server, queue);
     };
     const task: Task = { priority, weight, client, order: sequence++, cancel: onAbort,

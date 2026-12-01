@@ -1,4 +1,5 @@
 "use client";
+import { inheritActorQueryAuthority } from "./app-lifecycle/actor-query-authority";
 /** One authenticated SELECT hydrates appbar and the existing RDF->XState adapter.
  * Graphs remain independent; the browser owns all XState readiness guards. */
 import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
@@ -165,6 +166,7 @@ export async function refreshAuthBootstrap(session:PersonalAuthSession, signal?:
   // 15-second Digest authentication deadline. Failure preserves credentials.
   const deadline=AbortSignal.timeout(60_000);
   const requestSignal=signal?AbortSignal.any([signal,deadline]):deadline;
+  inheritActorQueryAuthority(signal,requestSignal);
   const response=await personalAuthenticatedFetch(session,"/proxy/api/sparql",{
     method:"POST",cache:"no-store",signal:requestSignal,headers:{"x-maestro-debug-source":"urn:maestro:component:AuthBootstrap","x-maestro-debug-component":"AuthBootstrap","Content-Type":"application/json"},
     body:JSON.stringify({personalRead:true,

@@ -364,7 +364,7 @@ async function handlePost(request: Request) {
       const endpoint=digestEndpoint(identity);
       if(!permittedGraphServerTarget(endpoint) || typeof body.query!=="string" || !isBoundedReadOnlySparql(body.query,100000))
         return reply({error:"Expected a valid personal SELECT/ASK."},400);
-      const first=await querySparqlTransport(endpoint,body.query.trim(),queryTimeoutMs,request.signal,undefined,true,request);
+      const first=await querySparqlTransport(endpoint,body.query.trim(),queryTimeoutMs,request.signal,"initialization",true,request);
       if(first.response.status!==401)return reply({error:`Expected a Digest challenge; received HTTP ${first.response.status}.`},first.response.status>=400?first.response.status:502);
       const record=initialDigestRecord(identity,first.response.headers.get("www-authenticate"));
       if(!record)return reply({error:"Expected SPARQL realm, MD5 Digest and qop=auth."},401);
@@ -411,21 +411,28 @@ async function handlePost(request: Request) {
       const maxResponseBytes=!writing && body.responseScope==="request" ? body.maxResponseBytes : undefined;
       if(!writing && body.responseScope==="request" && (typeof maxResponseBytes!=="number" || !Number.isSafeInteger(maxResponseBytes) || maxResponseBytes<1))
         return NextResponse.json({error:"Request-scoped SPARQL requires a positive integer maxResponseBytes."},{status:400,headers:{"Cache-Control":"no-store"}});
-      let {response,responseText}=await querySparqlTransport(endpoint,statement.trim(),queryTimeoutMs,request.signal,undefined,true,request,authorization,writing,maxResponseBytes);
+      // Only validated personal operations may request this scheduling hint.
+      // It grants no credentials or graph permissions; admission remains bounded.
+      const priority: QueryPriority | undefined = request.headers.get("x-maestro-query-priority") === "initialization" ? "initialization" : undefined;
+      let {response,responseText}=await querySparqlTransport(endpoint,statement.trim(),queryTimeoutMs,request.signal,priority,true,request,authorization,writing,maxResponseBytes);
       const headers:Record<string,string>={"Cache-Control":"no-store"};
       if(response.status===401){
         const renewed=staleDigestRecord(request,endpoint,response.headers.get("www-authenticate"));
         const retry=renewed&&digestRecordAuthorization(renewed,endpoint);
         if(renewed && retry){
-          ({response,responseText}=await querySparqlTransport(endpoint,statement.trim(),queryTimeoutMs,request.signal,undefined,true,request,retry,writing,maxResponseBytes));
+          ({response,responseText}=await querySparqlTransport(endpoint,statement.trim(),queryTimeoutMs,request.signal,priority,true,request,retry,writing,maxResponseBytes));
           if(response.ok)headers["x-maestro-digest-refresh"]=encodeURIComponent(JSON.stringify({realm:renewed.realm,algorithm:renewed.algorithm,qop:renewed.qop,nonce:renewed.nonce,cnonce:renewed.cnonce,opaque:renewed.opaque,nc:renewed.nc}));
         }
       }
       Object.assign(headers, upstreamDiagnosticHeaders(response));
       const incomplete=response.status===206 || isVirtuosoAnytime(response,responseText);
-      if(!response.ok&&!incomplete){
-        const seedOperation = (request.headers.get("x-maestro-debug-component") ?? "").startsWith("GraphSeed:");
-        if(seedOperation){
+      const seedOperation = (request.headers.get("x-maestro-debug-component") ?? "").startsWith("GraphSeed:");
+      if(incomplete)Object.assign(headers,anytimeResponseHeaders(response,true));
+      // Initialization must never consume partial evidence. Retain upstream
+      // status, body and SQL diagnostics for incomplete/invalid responses too.
+      const seedSelect = seedOperation && !writing && /^\s*(?:(?:PREFIX\s+[^\n]+)\s*)?SELECT\b/i.test(statement);
+      const seedParsed = seedSelect && response.ok && !incomplete ? parseSparqlResults(responseText) : undefined;
+      if(seedOperation && (!response.ok || incomplete || (seedSelect && !seedParsed))){
           const redact = (value:string) => sanitizeUpstreamDiagnostic(value, Infinity)
             .replace(/\bMaestroDigest\s+[^\s"'<>]+/gi,"MaestroDigest [REDACTED]")
             .replace(/\bDigest\s+(?=(?:username|realm|nonce|uri|response|algorithm|qop|nc|cnonce|opaque)\s*=)[^\r\n]+/gi,"Digest [REDACTED]")
@@ -436,22 +443,23 @@ async function handlePost(request: Request) {
             const value=response.headers.get(name);if(value!==null)upstreamHeaders[name]=redact(value);
           }
           const timeout=queryTimeoutMs??20000;
-          return NextResponse.json({error:`Personal SPARQL HTTP ${response.status}`,upstream:{
+          const error=incomplete?"Incomplete personal SPARQL result.":!response.ok?`Personal SPARQL HTTP ${response.status}`:"Invalid personal SPARQL results.";
+          return NextResponse.json({error,incomplete,upstream:{
             endpoint:safeEndpointForDiagnostics(endpoint),method:"POST",
             requestHeaders:{"Content-Type":writing?"application/sparql-update":"application/x-www-form-urlencoded; charset=UTF-8",Accept:writing?"text/plain, application/json;q=0.9":"application/sparql-results+json, application/json;q=0.9"},
             requestBody:writing?redact(statement.trim()):new URLSearchParams({query:redact(statement.trim()),...(timeout>=1000?{timeout:String(timeout)}:{})}).toString(),
             status:response.status,statusText:response.statusText,responseHeaders:upstreamHeaders,responseBody:redact(responseText)
-          }},{status:response.status>=400?response.status:502,headers});
-        }
+          }},{status:incomplete?502:response.status>=400?response.status:502,headers});
+      }
+      if(!response.ok&&!incomplete){
         return NextResponse.json({error:`Personal SPARQL HTTP ${response.status}${responseText.trim()?`: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}`:""}`},{status:response.status>=400?response.status:502,headers});
       }
-      if(incomplete)Object.assign(headers,anytimeResponseHeaders(response,true));
       if(incomplete&&writing)return NextResponse.json({error:"Incomplete personal SPARQL update.",incomplete:true},{status:502,headers});
       if(writing)return new Response(null,{status:204,headers});
       if(/^\s*(?:(?:PREFIX\s+[^\n]+)\s*)?ASK\b/i.test(body.query.trim())) {
         try { const result=JSON.parse(responseText); if(typeof result.boolean==="boolean")return NextResponse.json({...result,incomplete},{headers}); } catch {}
       }
-      const parsed=parseSparqlResults(responseText);
+      const parsed=seedParsed??parseSparqlResults(responseText);
       if(!parsed)return NextResponse.json({error:incomplete?"Incomplete personal SPARQL result with no usable bindings.":"Invalid personal SPARQL results.",incomplete},{status:502,headers});
       return NextResponse.json({...parsed,incomplete},{headers});
     }

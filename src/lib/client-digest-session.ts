@@ -1,3 +1,5 @@
+import { beginInitializationObservation, observeDirectInitializationFetch } from "./initialization-query-observation";
+import { initializationPriorityHeaders } from "./app-lifecycle/actor-query-authority";
 
 import { attributedSparqlFetch } from "@/lib/sparql-request-attribution";
 import { DIGEST_SESSION_DB, DIGEST_SESSION_STORE, DIGEST_SESSION_KEY, DIGEST_SESSION_HEADER, DIGEST_SESSION_SCHEME, parseDigestIdentity, parseDigestSession, digestEndpoint, type DigestSessionRecord } from "./digest-session-record";
@@ -16,6 +18,7 @@ type SavedSession = DigestSessionRecord & {generation?:string;
 const generationOf=(record:SavedSession)=>record.generation??record.cnonce;
 let active: {record:DigestSessionRecord; generation:string; session:PersonalAuthSession; abort:AbortController} | null = null;
 const SESSION_CHANNEL = "maestro-user-session-changed";
+const INITIALIZATION_LOCK = `${SESSION_CHANNEL}:initialization`;
 let channel:BroadcastChannel|null=null;
 export function subscribeDigestSessionChanges(listener:(kind:"changed"|"snapshot")=>void):()=>void {
   if(typeof BroadcastChannel === "undefined")return ()=>{};
@@ -31,18 +34,45 @@ export async function withSessionInitializationLock<T>(signal:AbortSignal,task:(
     if(!await readRecord().catch(()=>null))return task();
     throw new Error("Personal sessions require browser Web Locks.");
   }
-  return await navigator.locks.request(`${SESSION_CHANNEL}:initialization`,{mode:"exclusive",signal},async()=>{signal.throwIfAborted();return task();});
+  const observation=beginInitializationObservation(signal,"InitializationGate","initialization-lock");
+  try { return await navigator.locks.request(INITIALIZATION_LOCK,{mode:"exclusive",signal},async()=>{observation?.close();signal.throwIfAborted();return task();}); }
+  finally { observation?.close(); }
 }
 /** Browser persistence is best-effort: Safari may still evict origin data. */
 export function requestDigestPersistence():void {
   try{if(typeof navigator!=="undefined" && navigator.storage?.persist)
     void navigator.storage.persist().catch(()=>false);}catch{}
 }
-export async function withDigestSessionLock<T>(signal:AbortSignal|undefined,task:()=>Promise<T>):Promise<T>{
+export async function withDigestSessionLock<T>(signal:AbortSignal|undefined,task:()=>Promise<T>,observeConnect=false):Promise<T>{
   if(typeof navigator==="undefined" || !navigator.locks) return Promise.reject(new Error("Personal sessions require browser Web Locks."));
-  return await navigator.locks.request(SESSION_CHANNEL,{mode:"exclusive",...(signal?{signal}:{})},()=>{
-    signal?.throwIfAborted();return task();
+  const observation=observeConnect ? beginInitializationObservation(signal,"DigestConnect:Lock","digest-lock") : undefined;
+  try { return await navigator.locks.request(SESSION_CHANNEL,{mode:"exclusive",...(signal?{signal}:{})},()=>{
+    observation?.close();signal?.throwIfAborted();return task();
+  }); } finally { observation?.close(); }
+}
+/** Ordinary personal work must not queue behind the Digest lock while holding
+ * the initialization gate. Try the shared gate without waiting, release Digest
+ * if an initializer owns (or is waiting for) the exclusive gate, then wait
+ * outside Digest. This keeps cross-tab nonce serialization and avoids lock
+ * inversion, preemption of writes, and busy polling. */
+export async function withPersonalDigestRequestLock<T>(signal:AbortSignal, task:()=>Promise<T>):Promise<T> {
+  if (initializationPriorityHeaders(signal)["x-maestro-query-priority"]) return withDigestSessionLock(signal, () => {
+    initializationPriorityHeaders(signal); // Revalidate the invocation after waiting.
+    return task();
   });
+  if (typeof navigator === "undefined" || !navigator.locks) throw new Error("Personal sessions require browser Web Locks.");
+  for (;;) {
+    signal.throwIfAborted();
+    const result = await withDigestSessionLock(signal, () => navigator.locks.request(INITIALIZATION_LOCK,
+      {mode:"shared",ifAvailable:true}, async lock => {
+        if (!lock) return {ran:false as const};
+        signal.throwIfAborted();
+        return {ran:true as const,value:await task()};
+      }));
+    if (result.ran) return result.value;
+    // Never hold the Digest lock while waiting for initialization to finish.
+    await navigator.locks.request(INITIALIZATION_LOCK,{mode:"shared",signal},()=>{signal.throwIfAborted();});
+  }
 }
 function sameIdentity(a:DigestSessionRecord,b:DigestSessionRecord):boolean {
   return a.ha1===b.ha1 && a.username===b.username && a.graphStore===b.graphStore && a.graphPrefix===b.graphPrefix;
@@ -162,10 +192,10 @@ export async function ensureDigestSession(input:{username:string;graphStore:stri
   const identity=parseDigestIdentity({username,graphStore:input.graphStore.trim(),graphPrefix:input.graphPrefix.trim(),ha1});
   if(!identity || !input.password)throw new Error("Enter a valid personal graph endpoint, prefix, username and password.");
   signal.throwIfAborted();
-  const challenge=await attributedSparqlFetch("/proxy/api/sparql",{method:"POST",cache:"no-store",redirect:"error",
+  const challenge=await observeDirectInitializationFetch(signal,"/proxy/api/sparql",{method:"POST",cache:"no-store",redirect:"error",
     signal:AbortSignal.any([signal,AbortSignal.timeout(35_000)]),headers:{"x-maestro-debug-source":"urn:maestro:component:DigestConnect:Challenge","x-maestro-debug-component":"DigestConnect:Challenge","Content-Type":"application/json",
-      [DIGEST_SESSION_HEADER]:DIGEST_SESSION_SCHEME+encodeURIComponent(JSON.stringify(identity))},
-    body:JSON.stringify({operation:"auth-probe",query:seedQuery})});
+      ...initializationPriorityHeaders(signal), [DIGEST_SESSION_HEADER]:DIGEST_SESSION_SCHEME+encodeURIComponent(JSON.stringify(identity))},
+    body:JSON.stringify({operation:"auth-probe",query:seedQuery})},attributedSparqlFetch);
   signal.throwIfAborted();
   if(challenge.status!==401){onHttpStatus?.(challenge.status);throw new Error(`Could not obtain the personal SPARQL Digest challenge (HTTP ${challenge.status}). Check that the graph server and authentication endpoint are available.`);}
   const metadata=await challenge.json().catch(()=>null);
@@ -174,12 +204,15 @@ export async function ensureDigestSession(input:{username:string;graphStore:stri
   signal.throwIfAborted();
   const endpoint=digestEndpoint(record);
   const addr=`${record.graphPrefix.replace(/\/+$/, "")}/query@${endpoint}`;
-  const pending=attributedSparqlFetch("/proxy/api/sparql",{method:"POST",cache:"no-store",redirect:"error",
+  const pending=observeDirectInitializationFetch(signal,"/proxy/api/sparql",{method:"POST",cache:"no-store",redirect:"error",
     signal:AbortSignal.any([signal,AbortSignal.timeout(60_000)]),headers:{"x-maestro-debug-source":"urn:maestro:component:DigestConnect:SeedDigests","x-maestro-debug-component":"DigestConnect:SeedDigests","Content-Type":"application/json",
-      [DIGEST_SESSION_HEADER]:DIGEST_SESSION_SCHEME+encodeURIComponent(JSON.stringify(record))},
-    body:JSON.stringify({addr,personalRead:true,query:seedQuery})});
-  // Only now has the challenge response been sent to the proxy.
-  onChallengeSent?.();
+      ...initializationPriorityHeaders(signal), [DIGEST_SESSION_HEADER]:DIGEST_SESSION_SCHEME+encodeURIComponent(JSON.stringify(record))},
+    body:JSON.stringify({addr,personalRead:true,query:seedQuery})},(url,init)=>{
+    const sent=attributedSparqlFetch(url,init);
+    // Preserve the existing challenge-sent event at actual transport invocation.
+    onChallengeSent?.();
+    return sent;
+  });
   const response=await pending;
   signal.throwIfAborted();
   onHttpStatus?.(response.status);
@@ -202,7 +235,7 @@ export async function ensureDigestSession(input:{username:string;graphStore:stri
   }));
   if(savedIdentity)notifySessionChanged();
   return savedIdentity?bindings:undefined;
-  });
+  },true);
 }
 export function restoredDigestSession():PersonalAuthSession|null{return active?.session??null;}
 export function disconnectDigestSession():void{active?.abort.abort();active=null; if(typeof window!=="undefined")window.dispatchEvent(new Event("maestro:personal-session-cleared"));}

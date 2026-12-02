@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+import sourceText from './source-text.cjs';
+const { readSource: read } = sourceText;
 
 test('XState preserves Browse Return and falls back to a displaced Bookmarks Perspective', () => {
   const nav = read('src/lib/app-lifecycle/operations.ts');

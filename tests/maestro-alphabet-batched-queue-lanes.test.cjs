@@ -1,22 +1,20 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
-const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+const { readSource: read, sourceSection } = require('./source-text.cjs');
 
 test('Alphabet makes one XML FCT request, not ASK + 26 scalar counts', () => {
   const host = read('src/canvas/utils/workspace-controller.tsx');
   const center = read('src/canvas/center/pane.tsx');
-  const alphabet = host.slice(host.indexOf('  // A single grouped FCT alphabet request'), host.indexOf("  useEffect(() => {\n    // Keep the view's persisted index"));
+  const alphabet = sourceSection(host, '  // A single grouped FCT alphabet request', "  useEffect(() => {\n    // Keep the view's persisted index");
   assert.match(alphabet, /body: alphabetQueryXml/);
   assert.match(alphabet, /FCT_VIEW_TYPES\.ALPHABET/);
   assert.match(alphabet, /readFctResponse\(response\)/);
   assert.doesNotMatch(alphabet, /Promise\.all|countLetter\(|alphabetCountQueryForLetter|alphabetAskQueryXml/);
   assert.match(center, /clockScope="alphabet" requestWaves=\{1\}/);
   const translator = read('src/lib/fct-sparql-translator.ts');
-  const grouped = translator.slice(translator.indexOf('} else if (view === FCT_VIEW_TYPES.ALPHABET)'), translator.indexOf('} else if (view === FCT_VIEW_TYPES.YEARS'));
+  const grouped = sourceSection(translator, '} else if (view === FCT_VIEW_TYPES.ALPHABET)', '} else if (view === FCT_VIEW_TYPES.YEARS');
   assert.match(grouped, /name: "UCASE"/);
   assert.match(grouped, /name: "SUBSTR"/);
   assert.match(grouped, /kind: "bind", expression: firstUpper, as: letter/);

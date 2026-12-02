@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 const ts = require('typescript');
-const source = file => fs.readFileSync(path.join(__dirname,'..',file),'utf8');
+const { readSource: source, normalizeSourceText } = require('./source-text.cjs');
 function load(file) {
  const exports = {};
  vm.runInNewContext(ts.transpileModule(source(file), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,require(name){if(name==='./lifecycle')return {};throw Error(name);}});
@@ -105,7 +105,7 @@ test('fullscreen selection changes discard only descendants of that blank-node R
 });
 test('trusted built-in definitions match the seeded stylesheets and cannot be shadowed',()=>{
  assert.equal(builtin.BUILTIN_ANALYSES.length,2);
- const ttl=source('graph/maestro-analyze.ttl');for(const def of builtin.BUILTIN_ANALYSES)assert.ok(ttl.includes(def.stylesheet));
+ const ttl=source('graph/maestro-analyze.ttl');for(const def of builtin.BUILTIN_ANALYSES)assert.ok(ttl.includes(normalizeSourceText(def.stylesheet)), `Seeded stylesheet differs: ${def.uri}`);
  const a={uri:'urn:a',label:'A',icon:'chart-radar',stylesheet:'a',order:1};const b={...a,stylesheet:'b'};
  assert.equal(builtin.mergeAnalysisDiscoveryItems([a],[a]).length,1);
  assert.equal(builtin.mergeAnalysisDiscoveryItems([a],[b]).length,0);

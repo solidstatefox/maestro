@@ -1,0 +1,9 @@
+# Canonical LF for text regardless of core.autocrlf / operating system.
+* text=auto eol=lf
+
+# Windows command files retain native line endings.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Preserve exact bytes of generated content-addressed seed JSON assets.
+public/maestro-seed/*.json -text

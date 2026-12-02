@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-const read = path => fs.readFileSync(path,'utf8');
+import sourceText from './source-text.cjs';
+const { readSource: read } = sourceText;
 test('the shared XState access selector gates personal features until manifest seeding and verification finish', () => {
  const text=read('src/lib/app-lifecycle/access.ts');
  assert.match(text,/policyReady = sessionReady && snapshot\.context\.policyStage === "ready"/);

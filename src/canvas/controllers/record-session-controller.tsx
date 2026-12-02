@@ -132,7 +132,7 @@ export function useRecordPivotWorkspace(
             xml: materializeBlankNodeRecord(node, incomplete), incomplete });
           own.setDescribedRecordUri(selectedUri);
           own.setRecordDescribeIncomplete(incomplete);
-          own.setRecordDebug(current => ({ ...current, xml: queryXml, sparql: query }));
+          own.setRecordDebug(current => ({ ...current, xml: response.sourceXml, compiledSparql: response.compiledSparql, sparql: query }));
         } else {
           const data = await loadRecordDescription({ queryXml: identity.queryXml,
             value: selectedUri, termType: recordTermType, datatype: identity.datatype,
@@ -145,7 +145,7 @@ export function useRecordPivotWorkspace(
           own.setRecordDescriptionSnapshot({ key: currentRecordDescriptionKey, uri: selectedUri,
             xml: data.xml, incomplete: data.incomplete });
           own.setRecordDescribeIncomplete(data.incomplete);
-          own.setRecordDebug(current => ({...current, xml: data.debug, sparql: data.query }));
+          own.setRecordDebug(current => ({...current, xml: data.debug, compiledSparql: "", sparql: data.query }));
         }
       } catch (error) {
         if (request.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) return;

@@ -90,12 +90,12 @@
   for (const facet of facetDefinitions) {
     facet.label = facetOptions.find(option => option.value === facet.key)?.textContent || facet.label;
   }
-  const facetTerms = new Map();
-  for (const node of root.querySelectorAll('[data-facet-term]')) {
-    const key = node.getAttribute('data-facet-key');
-    if (!facetTerms.has(key)) facetTerms.set(key, []);
-    facetTerms.get(key).push(node.textContent || '');
-  }
+  // The initial XML is retained for compatibility. A current bridge snapshot
+  // also covers facet values arriving during the asynchronous XSLT transform.
+  const facetTerms = new Map(Object.entries(api.getFacetValues(signal)));
+  let facetRevision = 0;
+  let populationReady = false;
+  let appliedFacetRevision = -1;
   const termKey = (value, datatype, lang) => JSON.stringify([
     value,
     datatype === 'http://www.w3.org/2001/XMLSchema#string' ||
@@ -257,17 +257,21 @@
       return { ...point, colorValue: choices[0]?.value || '', colorTermKey: choices[0]?.termKey || '' };
     });
   };
-  const recolor = async () => {
+  const recolor = async (project = true) => {
     if (activeColorRequest) activeColorRequest.abort();
-    activeColorRequest = new AbortController();
-    const colorSignal = activeColorRequest.signal;
+    const request = new AbortController();
+    activeColorRequest = request;
+    const colorSignal = request.signal;
+    const revision = facetRevision;
     const key = select.value;
     const selected = facetDefinitions.find(facet => facet.key === key);
     setUrlColor(key);
     showingError('');
     try {
-      if (selected && points.length) await doProjection(selected, colorSignal);
-      else points = points.map(point => ({ ...point, colorValue: '', colorTermKey: '' }));
+      if (project) {
+        if (selected && points.length) await doProjection(selected, colorSignal);
+        else points = points.map(point => ({ ...point, colorValue: '', colorTermKey: '' }));
+      }
       if (colorSignal.aborted || signal.aborted) return;
       const values = [...new Set([...points.map(point => point.colorTermKey), ...(facetTerms.get(key) || [])].filter(Boolean))].sort();
       const doc = document.implementation.createDocument(null, 'palette');
@@ -284,8 +288,21 @@
         showingError('Color By values unavailable: ' + (reason?.message || String(reason)));
         await publishDecorations();
       }
+    } finally {
+      if (activeColorRequest === request) {
+        activeColorRequest = undefined;
+        appliedFacetRevision = revision;
+        if (populationReady && !signal.aborted && appliedFacetRevision !== facetRevision) void recolor(false);
+      }
     }
   };
+  const unsubscribeFacets = api.subscribeFacetValues(values => {
+    facetTerms.clear();
+    for (const [key,terms] of Object.entries(values)) facetTerms.set(key,terms);
+    facetRevision++;
+    if (populationReady && !activeColorRequest && !signal.aborted) void recolor(false);
+  }, signal);
+  signal.addEventListener('abort', unsubscribeFacets, {once:true});
   select.addEventListener('change', () => { void recolor(); });
   const restored = new URLSearchParams(window.location.search).get('colorBy') || '';
   if (restored && facetDefinitions.some(facet => facet.key === restored)) select.value = restored;
@@ -351,6 +368,7 @@
       map.resize();
       map.fitBounds(bounds,{padding:48,maxZoom:12,duration:0});
     }
+    populationReady = true;
     await recolor();
   } catch (reason) {
     if (!signal.aborted) { statusText('Map query failed'); showingError(reason?.message || String(reason)); }

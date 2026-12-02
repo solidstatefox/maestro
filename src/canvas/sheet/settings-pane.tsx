@@ -31,7 +31,6 @@ import { readRootHoverDelayMs, writeRootHoverDelayMs } from "@/lib/root-breadcru
 import { initializeMaestroStorage, maestroStorageSet } from "@/lib/maestro-storage";
 import { readIteraComputeKey, writeIteraComputeKey } from "@/lib/iteracompute-credential";
 import { RIBBON_DISCOVERY_OPTIONS } from "@/lib/ribbon-discovery-limits";
-import { readTensorLimits, writeTensorLimits, TENSOR_LIMIT_OPTIONS, type TensorLimits } from "@/lib/tensor/limits";
 import { readRecordGraphDiscoveryLimits, writeRecordGraphDiscoveryLimits, RECORD_GRAPH_CANDIDATE_OPTIONS, RECORD_GRAPH_RESULT_OPTIONS } from "@/lib/record-graph-limits";
 
 import { Slider } from "@/components/ui/slider";
@@ -249,11 +248,10 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
   const [masterTimeout, setMasterTimeout] = useState(0);
   const [masterLimit, setMasterLimit] = useState("none");
   const [recordDiscoveryLimits, setRecordDiscoveryLimits] = useState(readRecordGraphDiscoveryLimits);
-  const [tensorLimits,setTensorLimits] = useState(readTensorLimits);
   useEffect(() => {
     let active = true;
     void initializeMaestroStorage().then(() => {
-      if (active) {setRecordDiscoveryLimits(readRecordGraphDiscoveryLimits());setTensorLimits(readTensorLimits());}
+      if (active) setRecordDiscoveryLimits(readRecordGraphDiscoveryLimits());
     });
     return () => { active = false; };
   }, []);
@@ -589,7 +587,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                     </MaestroSelect>
                   </div>
                   <div className="flex items-center justify-between gap-3 border-t pt-3">
-                    <Label htmlFor="maestro-uri-complete-limit" className="text-xs">Root URI autocomplete LIMIT</Label>
+                    <Label htmlFor="maestro-uri-complete-limit" className="text-xs">Autocomplete</Label>
                     <MaestroSelect id="maestro-uri-complete-limit" value={autocompleteSettings.limit}
                       onChange={(event) => updateAutocompleteSettings("limit", Number(event.target.value))}
                       className="h-9 rounded-md border border-input bg-background px-2 text-sm">
@@ -597,7 +595,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                     </MaestroSelect>
                   </div>
                   <section className="space-y-3">
-                    <h3 className="text-xs font-semibold text-muted-foreground">Left panel</h3>
+                    <h3 className="text-xs font-semibold text-muted-foreground">Filtering and Configuration</h3>
               <p className="text-xs text-muted-foreground">Maximum items requested from each widget's query. Display pagination remains ten items per page.</p>
               {LEFT_WIDGET_LIMIT_KEYS.map((key) => (
                 <div key={key} className="flex items-center justify-between gap-3 rounded-md border p-3">
@@ -612,7 +610,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
               ))}
                   </section>
                   <section className="space-y-3 border-t pt-3">
-                    <h3 className="text-xs font-semibold text-muted-foreground">Ribbon discovery query limits</h3>
+                    <h3 className="text-xs font-semibold text-muted-foreground">Ribbon</h3>
                     <p className="text-xs text-muted-foreground">Candidate rows per discovery SELECT. View &gt; Providers catalogs use the Center Results batch limit below.</p>
                     {(["perspectives","analysis"] as const).map(key=><div key={key} className="flex items-center justify-between gap-3">
                       <Label htmlFor={`ribbon-limit-${key}`}>{key==="perspectives"?"View > Perspectives":"Analyze > Analysis"}</Label>
@@ -620,11 +618,6 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                         {RIBBON_DISCOVERY_OPTIONS.map(n=><option key={n} value={n}>{n.toLocaleString()}</option>)}
                       </MaestroSelect>
                     </div>)}
-                  </section>
-                  <section className="space-y-3 border-t pt-3">
-                    <h3 className="text-xs font-semibold text-muted-foreground">Resemblance</h3>
-                    <p className="text-xs text-muted-foreground">Complete evidence and comparison work ceilings. Exceeding a ceiling fails the computation; it never ranks a sample.</p>
-                    {([ ["rows","Evidence rows"], ["comparisons","Pair comparisons"], ["megabytes","Response MiB"] ] as const).map(([key,label])=><div key={key} className="flex items-center justify-between gap-3"><Label htmlFor={`tensor-limit-${key}`}>{label}</Label><MaestroSelect id={`tensor-limit-${key}`} value={tensorLimits[key]} onChange={event=>{const next:TensorLimits={...tensorLimits,[key]:Number(event.currentTarget.value)};writeTensorLimits(next);setTensorLimits(next);}}>{TENSOR_LIMIT_OPTIONS[key].map(n=><option key={n} value={n}>{n.toLocaleString()}</option>)}</MaestroSelect></div>)}
                   </section>
                   <section className="space-y-3 border-t pt-3">
                     <h3 className="text-xs font-semibold text-muted-foreground">Record graph discovery</h3>
@@ -645,7 +638,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                     </div>
                   </section>
                   <section className="space-y-3 border-t pt-3">
-                    <h3 className="text-xs font-semibold text-muted-foreground">Center panel</h3>
+                    <h3 className="text-xs font-semibold text-muted-foreground">Results</h3>
 
                   <div className="flex items-center justify-between gap-3">
                     <Label htmlFor="center-results-limit">Results batch LIMIT</Label>
@@ -674,7 +667,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                   <p className="text-xs text-muted-foreground">Server-side LIMITs; the Results and Groups page-size selector still controls visible pages. Saved in IndexedDB.</p>
                   </section>
                   <section className="space-y-3 border-t pt-3">
-                    <h3 className="text-xs font-semibold text-muted-foreground">Right panel</h3>
+                    <h3 className="text-xs font-semibold text-muted-foreground">Record</h3>
 
                   <div className="flex items-center justify-between gap-3">
                     <Label htmlFor="right-describe-limit">URI / literal Record SELECT LIMIT</Label>
@@ -703,8 +696,8 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                   <p className="text-xs text-muted-foreground">SELECT controls the shared Default/formatter snapshot for URI and literal Records. Blank-node limits are separate. Table paging is local. Saved in IndexedDB.</p>
                   </section>
                   <section className="space-y-3 border-t pt-3">
-                    <h3 className="text-xs font-semibold text-muted-foreground">Blank-node Record retrieval</h3>
-                    {([ ["window", "Candidate / sibling window LIMIT"], ["rows", "Blank-node SELECT LIMIT"], ["responseMiB", "Response size limit (MiB)"] ] as const).map(([key, label]) => (
+                    <h3 className="text-xs font-semibold text-muted-foreground">Blank Node</h3>
+                    {([ ["window", "Candidate / sibling window LIMIT"], ["rows", "SELECT Limit"], ["responseMiB", "Response size limit (MiB)"] ] as const).map(([key, label]) => (
                       <div key={key} className="flex items-center justify-between gap-3">
                         <Label htmlFor={`blank-node-limit-${key}`}>{label}</Label>
                         <Input id={`blank-node-limit-${key}`} type="number" min={1} step={1}

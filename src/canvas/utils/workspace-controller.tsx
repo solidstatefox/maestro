@@ -1,4 +1,5 @@
 "use client";
+import { currentBootstrapPerspectiveSnapshot, emptyBootstrapPerspectiveSnapshot, selectBootstrapPerspectives, subscribeBootstrapButtons } from "@/lib/client-auth-bootstrap";
 import { ordinaryFctExecutionTree } from "@/lib/fct-execution-tree";
 import { observeProxyFetch } from "@/lib/proxy-transport-observation";
 import { attributedSparqlFetch } from "@/lib/sparql-request-attribution";
@@ -54,7 +55,6 @@ import { PERSONAL_PERSPECTIVE_URI, personalPerspectiveFromUri, personalPerspecti
 
 import { callOpenApiService } from "@/lib/service-client";
 import { graphServerSoftware, graphServerDescription } from "@/lib/server-metadata";
-import { currentBootstrapPerspectiveSnapshot, emptyBootstrapPerspectiveSnapshot, selectBootstrapPerspectives, subscribeBootstrapButtons } from "@/lib/client-auth-bootstrap";
 import { createMaestroViewDiscoveryController } from "@/lib/app-lifecycle/view-discovery";
 import { recordGraphServerStatusObservation, retryGraphServerStatusObservations } from "@/lib/client-graph-server-status-history";
 import { createAuthenticationActions, useAuthenticationSessionLifecycle } from "@/canvas/controllers/authentication";
@@ -139,7 +139,7 @@ import { proxyDebugFingerprint, proxyDebugHeaders } from "@/lib/proxy-debug";
 import { registerMaestroQueryWorkspace } from "@/lib/client-query-cache";
 import { browseFallbackUiState, decideRestoredViewEntry, decideRestoredViewStartup, restoredViewDestinationPath, savedRibbonLabel } from "@/lib/app-lifecycle/restored-view-entry";
 import { createRestoredViewWaitController } from "@/lib/app-lifecycle/restored-view-wait";
-import { createMaestroQueryViewCoordinator, DEFAULT_QUERY_VIEW_SELECTION, selectForegroundCapabilities, isPublicAnalysis, type ForegroundEvidence } from "@/lib/app-lifecycle/query-view-ownership";
+import { createMaestroQueryViewCoordinator, DEFAULT_QUERY_VIEW_SELECTION, selectForegroundCapabilities, selectEligiblePerspectives, isPublicAnalysis, type ForegroundEvidence } from "@/lib/app-lifecycle/query-view-ownership";
 import { buildFctCountSparql } from "@/lib/fct-count-sparql";
 import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
 import { providerFctQuery, hasProviderFctFilters } from "@/lib/provider-fct-query";
@@ -868,7 +868,7 @@ export function useWorkspaceController() {
   useLayoutEffect(() => {
     const observe = () => {
       const discovery = viewDiscoveryController.getSnapshot();
-      queryViewController.observeDiscovery(discovery.context.key,String(discovery.value));
+      queryViewController.observeDiscovery(discovery.context.key,String(discovery.value),discovery.context.items);
     };
     const unsubscribe = viewDiscoveryController.subscribe(observe);
     observe();
@@ -4656,6 +4656,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
             type: FCT_VIEW_TYPES.TEXT, limit: String(resultsBatchSize), offset: "0",
             badges: getActiveViewRoleFilters(memberTree).length ? "yes" : "no",
           }));
+          setGroupMembers(current => ({ ...current, [key]: { ...current[key], queryXml: memberXml } }));
           const response = await cachedFetchFct("/proxy/api/fct", {
             method: "POST", cache: "no-store",
             headers: {"x-maestro-view-tab": "groups", "x-maestro-view-ribbon": "presentation",  "Content-Type": "text/xml; charset=utf-8",
@@ -4676,12 +4677,13 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
           groupMemberRequestStates.current.set(key, "loaded");
           setGroupMembers(current => ({ ...current, [key]: {
             results: Array.from(uniqueResults.values()), count: uniqueResults.size, loading: false, error: "",
+            queryXml: memberXml, sparql: data.sparql, executionAddr: data.executionAddr,
           } }));
         } catch (error) {
           if (requestController.signal.aborted || activeGroupMemberScope.current !== requestScope) return;
           groupMemberRequestStates.current.delete(key);
           setGroupMembers(current => ({ ...current, [key]: {
-            results: [], loading: false,
+            ...current[key], results: [], loading: false,
             error: error instanceof Error ? error.message : "Failed to load group items.",
           } }));
         } finally {
@@ -4808,6 +4810,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
         } catch (error) {
           if (cancelled) return;
           if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) { facetRequests.cancel("categories", facetScopeKey); return; }
+          setClassFacets([]); setClassFacetsResultKey(facetScopeKey);
           setClassFacetError(facetLoadErrorMessage(error, "Failed to load classes facets."));
           facetRequests.settle("categories", facetScopeKey, facetLoadErrorMessage(error, "Failed to load classes facets."));
         } finally {
@@ -5411,7 +5414,7 @@ setGraphFacets(graphs);
     setRecordFormatError("");
     setRecordPolicyCheckedUri("");
     setIsDescribing(true);
-    setRecordDebug({ xml: "", sparql: "", formatterXml: "", formatterSparql: "", policyDiscovery: "", templateLookup: "" });
+    setRecordDebug({ xml: "", sparql: "", compiledSparql: "", formatterXml: "", formatterSparql: "", policyDiscovery: "", templateLookup: "" });
     async function loadDescription() {
       try {
         if (virtualCommon) {
@@ -5470,7 +5473,7 @@ setGraphFacets(graphs);
             xml: materializeBlankNodeRecord(node, incomplete), incomplete });
           setDescribedRecordUri(selectedUri);
           setRecordDescribeIncomplete(incomplete);
-          setRecordDebug(current => ({ ...current, xml: blankRecordQueryXml, sparql: query }));
+          setRecordDebug(current => ({ ...current, xml: response.sourceXml, compiledSparql: response.compiledSparql, sparql: query }));
           return;
         }
         const record = await loadRecordDescription({
@@ -5484,7 +5487,7 @@ setGraphFacets(graphs);
         });
         if (!cancelled) {
           setRecordDescribeIncomplete(record.incomplete);
-          setRecordDebug(current => ({ ...current, xml: record.debug, sparql: record.query }));
+          setRecordDebug(current => ({ ...current, xml: record.debug, compiledSparql: "", sparql: record.query }));
           setRecordDescriptionSnapshot({ key: currentRecordDescriptionKey, uri: selectedUri,
             xml: record.xml, incomplete: record.incomplete });
           setDescribedRecord(record.rows);
@@ -9141,8 +9144,8 @@ useEffect(() => {
       next=updateAuthoringNode(next,editor.parentId,p=>({...p,children:p.children.map(v=>v.id===valueId?{...v,attributes:unionMembershipAttributes(v.attributes,row.uid)}:v)}));
       const after=findQueryNode(next.children,editor.parentId)!;
       const existingWeight=childNamed(after,"axis")?.children.find(w=>w.name==="weight"&&w.attributes.feature===valueId);
-      if(row.prototypical&&(!existingWeight||existingWeight.attributes.prototypical!=="true"))next=setPrototypicalValue(next,editor.parentId,valueId);
-      else if(!row.prototypical&&existingWeight&&existingWeight.attributes.prototypical==="true")next=setCompulsoryValue(next,editor.parentId,valueId);
+      if(row.prototypical&&!existingWeight)next=setPrototypicalValue(next,editor.parentId,valueId);
+      else if(!row.prototypical&&existingWeight)next=setCompulsoryValue(next,editor.parentId,valueId);
     }
     const counter=committedUnionCounter(next,proposed,rows.map(r=>r.uid));
     next={...next,attributes:{...next.attributes,...(counter?{uctr:counter}:{})}};
@@ -9260,7 +9263,7 @@ useEffect(() => {
           {providerAxisNodeId&&providerAxisEditorEnabled&&<Tabs defaultValue="axis" className="min-w-0"><TabsList><TabsTrigger value="axis">Axis</TabsTrigger></TabsList><TabsContent value="axis" className="min-w-0"><TensorAxisEditor key={providerAxisNodeId} tree={queryTree} nodeId={providerAxisNodeId} onApply={applyProviderAxis} onCancel={()=>setProviderAxisNodeId(null)}/></TabsContent></Tabs>}
         </DialogContent>
       </Dialog>
-      <AlertDialog open={Boolean(prototypeRemoval)} onOpenChange={open=>{if(!open)setPrototypeRemoval(null);}}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Make binding compulsory?</AlertDialogTitle><AlertDialogDescription>This binding becomes an obligatory SPARQL population constraint. It no longer contributes to resemblance; its stored importance is retained if you mark it prototypical again.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={()=>{if(prototypeRemoval?.sourceXml===queryXml)changeReferenceTuple(prototypeRemoval.index,{prototypical:false});setPrototypeRemoval(null);}}>Make compulsory</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
+      <AlertDialog open={Boolean(prototypeRemoval)} onOpenChange={open=>{if(!open)setPrototypeRemoval(null);}}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Make binding compulsory?</AlertDialogTitle><AlertDialogDescription>This binding becomes an obligatory SPARQL population constraint. It no longer contributes to resemblance, and its feature weight will be removed.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={()=>{if(prototypeRemoval?.sourceXml===queryXml)changeReferenceTuple(prototypeRemoval.index,{prototypical:false});setPrototypeRemoval(null);}}>Make compulsory</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
       <AlertDialog open={Boolean(blockedReferenceDeletion)} onOpenChange={open=>{if(!open)setBlockedReferenceDeletion(null)}}>
         <AlertDialogContent><AlertDialogHeader>
           <AlertDialogTitle>Cannot delete a node that is in use</AlertDialogTitle>
@@ -9899,45 +9902,30 @@ useEffect(() => {
   const perspectiveActive = workspaceTab === "view" && viewPanel !== "providers" && !viewProvider;
   // Wait for authoritative class evidence and contextual validation instead of
   // executing an empty-class discovery and then cancelling/repeating it.
-  const categoryEvidenceReady = classFacetsResultKey === categoryFacetScopeKey || (!isLoadingClasses && Boolean(classFacetError));
-  const perspectiveEvidenceReady = (categoryEvidenceReady || explicitViewClasses.length>0) && !queryContext.loading && (!currentHistoryQueryId || queryContext.phase !== "idle");
-  const viewDiscoveryScope = JSON.stringify([queryXml, queryRefreshRevision,
-    viewClassKey, categoryFacetScopeKey, accessSessionKey, policyApprovalRevision, currentHistoryQueryId, queryMatchedProvidersKey,ribbonDiscoveryLimits.perspectives]);
-  // Discovery can re-key while class/History evidence settles *for the same
-  // unchanged FCT query*. Preserve only the previously validated, explicitly
-  // selected provider across that revalidation. Never inherit a provider from
-  // another query, login, or policy revision; no parallel mutable provider list.
-  const retainedSelectedViewRef = useRef<{ key: string; uri: string; view: DiscoveredView } | null>(null);
-  const retentionKey = JSON.stringify([queryXml, accessSessionKey, personalPoliciesReady, policyApprovalRevision]);
-  const freshDiscoveredViews: DiscoveredView[] =
-    perspectiveActive && personalPoliciesReady && perspectiveEvidenceReady && viewDiscoverySnapshot.context.key === viewDiscoveryScope &&
-      viewDiscoverySnapshot.value === "ready"
-      ? viewDiscoverySnapshot.context.items.filter(view => personalPerspectiveMatchesQuery(view.uri, queryTree)) : [];
-  const freshSelectedView = freshDiscoveredViews.find(view => view.uri === selectedViewUri);
-  if (freshSelectedView) retainedSelectedViewRef.current = { key: retentionKey, uri: selectedViewUri, view: freshSelectedView };
+  const categoryEvidenceReady = classFacetsResultKey === categoryFacetScopeKey;
+  const perspectiveEvidenceReady = categoryEvidenceReady && Boolean(currentHistoryQueryId) && queryContext.ready;
+  const perspectiveScope = JSON.stringify([queryXml, queryRefreshRevision, accessSessionKey, policyApprovalRevision, currentHistoryQueryId, ribbonDiscoveryLimits.perspectives]);
+  const viewDiscoveryScope = JSON.stringify([perspectiveScope, viewClassKey, categoryFacetScopeKey, queryMatchedProvidersKey]);
+  // The ribbon and foreground admission project the same confirmed XState
+  // collection. Bootstrap registry hints are not contextual eligibility.
+  const discoveredViews: DiscoveredView[] = [...selectEligiblePerspectives(viewActorSnapshot,perspectiveScope)];
+  const ribbonViews = discoveredViews;
+  // A Browse authoring offer is not a Perspective execution grant. Preserve
+  // the existing passive, approved unconditional bootstrap hint for the
+  // fullscreen Record Explorer without inserting it into the View ribbon.
+  const bootstrapPerspectiveSnapshot=useSyncExternalStore(subscribeBootstrapButtons,currentBootstrapPerspectiveSnapshot,emptyBootstrapPerspectiveSnapshot);
+  const recordPerspectiveOffers = perspectiveActive ? discoveredViews : personalStoreReady && personalPoliciesReady
+    ? selectBootstrapPerspectives(bootstrapPerspectiveSnapshot,authSession).filter(view=>personalPerspectiveMatchesQuery(view.uri,queryTree)) : [];
+
   const discoverySettled = viewDiscoverySnapshot.context.key === viewDiscoveryScope &&
     ["ready", "failed", "cancelled", "timedOut", "partial"].includes(String(viewDiscoverySnapshot.value));
-  if (discoverySettled && !freshSelectedView) retainedSelectedViewRef.current = null;
   useEffect(() => {
     if (urlStateInitialized && perspectiveActive && discoverySettled && personalPerspectiveFromUri(selectedViewUri) && !personalPerspectiveMatchesQuery(selectedViewUri, queryTree)) setSelectedViewUri("");
   }, [urlStateInitialized, perspectiveActive, discoverySettled, selectedViewUri, queryXml, setSelectedViewUri]);
-  const retainedSelectedView = perspectiveActive && selectedViewUri && !discoverySettled &&
-    personalPerspectiveMatchesQuery(selectedViewUri, queryTree) && retainedSelectedViewRef.current?.key === retentionKey && retainedSelectedViewRef.current.uri === selectedViewUri
-      ? retainedSelectedViewRef.current.view : null;
-  const discoveredViews: DiscoveredView[] = retainedSelectedView && !freshSelectedView
-    ? [...freshDiscoveredViews, retainedSelectedView] : freshDiscoveredViews;
-  const bootstrapPerspectiveSnapshot=useSyncExternalStore(subscribeBootstrapButtons,currentBootstrapPerspectiveSnapshot,emptyBootstrapPerspectiveSnapshot);
-  // The shared ribbon projection is presentation only. The foreground actor
-  // below still consumes only actual, scoped History/SHACL discovery results.
-  const ribbonViews = personalStoreReady
-    ? [...new Map([...(!perspectiveActive || !discoverySettled
-        ? selectBootstrapPerspectives(bootstrapPerspectiveSnapshot,authSession).filter(view=>personalPerspectiveMatchesQuery(view.uri,queryTree)) : []),
-      ...discoveredViews].map(view=>[view.uri,view] as const)).values()]
-    : [];
   useEffect(() => {
     if (operations.controller.getSnapshot().query.globallyCancelled) return;
     if (!perspectiveActive || !authSession) { viewDiscoveryController.inactive(); return; }
-    if (!personalStoreReady || !personalPoliciesReady || !perspectiveEvidenceReady) {viewDiscoveryController.inactive();return;}
+    if (!personalStoreReady || !personalPoliciesReady || !perspectiveEvidenceReady) {viewDiscoveryController.wait(viewDiscoveryScope,"Waiting for exact Categories and History validation");return;}
     const classes = JSON.parse(viewClassKey) as string[];
     viewDiscoveryController.discover(viewDiscoveryScope, (signal) =>
       discoverViews(classes, signal, queryMatchedProvidersKey.split("\u0000").filter(Boolean), queryXml,ribbonDiscoveryLimits.perspectives));
@@ -9945,9 +9933,11 @@ useEffect(() => {
     // React dependency cleanup must not reset a completed same-key job.
   }, [viewDiscoveryController, viewDiscoveryScope, viewClassKey, perspectiveActive, authSession, personalStoreReady, personalPoliciesReady, perspectiveEvidenceReady, queryXml, queryMatchedProvidersKey,ribbonDiscoveryLimits.perspectives,operations.snapshot.query.globallyCancelled]);
   const viewDiscoveryMatches = perspectiveActive && viewDiscoverySnapshot.context.key === viewDiscoveryScope;
-  const viewDiscoveryLoading = !operations.snapshot.query.globallyCancelled && perspectiveActive && personalStoreReady && !personalPoliciesSeedError &&
-    (!personalPoliciesReady || !perspectiveEvidenceReady || !viewDiscoveryMatches || viewDiscoverySnapshot.value === "loading");
-  const viewDiscoveryError = !perspectiveActive ? "" : personalPoliciesSeedError ||
+  const perspectiveHistoryError = !currentHistoryQueryId && historyVisitFailure?.queryXml === queryXml && historyVisitFailure.sessionKey === accessSessionKey ? `History visit: ${historyVisitFailure.message}` : "";
+  const contextTerminalFailure = Boolean(perspectiveHistoryError || ["blocked","failed","timedOut"].includes(queryContext.phase));
+  const viewDiscoveryLoading = !operations.snapshot.query.globallyCancelled && perspectiveActive && personalStoreReady && !personalPoliciesSeedError && !contextTerminalFailure &&
+    (!personalPoliciesReady || !perspectiveEvidenceReady || !viewDiscoveryMatches || viewDiscoverySnapshot.value === "loading" || viewDiscoverySnapshot.value === "waiting");
+  const viewDiscoveryError = !perspectiveActive ? "" : personalPoliciesSeedError || perspectiveHistoryError ||
     (viewDiscoveryMatches && ["failed", "timedOut", "partial"].includes(String(viewDiscoverySnapshot.value)) ? viewDiscoverySnapshot.context.error : "") ||
     queryContext.error || (queryContext.phase === "blocked" ? queryContext.report?.message ?? "Query context validation failed." : "");
   const perspectivePageReady = !isSearching && operations.execution.queryPhase === "ready" &&
@@ -9993,7 +9983,7 @@ useEffect(() => {
     }, intent, viewActorSnapshot.context.generation));
   }, [providerCatalogController, providerCatalogKey, providerPageUrisKey, isSearching, viewProvider, queryXml,
     verifiedQueryBookmarked, operations.execution.queryPhase, searchError, perspectivePageReady, foregroundCapabilities.catalog, viewActorSnapshot.context.generation]);
-  const selectedView = foregroundCapabilities.provider ?? freshSelectedView ?? retainedSelectedView ?? undefined;
+  const selectedView = foregroundCapabilities.provider ?? discoveredViews.find(view=>view.uri===selectedViewUri);
   const providerAxisEditorEnabled = foregroundCapabilities.axis;
   const viewPageKey = JSON.stringify(visibleResultsPage.map((item) => [item.uri, item.title]));
   // The View XSLT projection depends on endpoint *values*, not transient
@@ -10243,7 +10233,7 @@ useEffect(() => {
       throw new Error(`Perspective ${selectedView.uri} · template ${selectedView.template}: ${error instanceof Error ? error.message : "View translation failed."}`, {cause:error});
     }
     }, intent, viewActorSnapshot.context.generation));
-  }, [viewRenderController, genericPerspectiveActive, selectedView?.uri, selectedView?.stylesheet, viewRenderInputKey, isSearching, operations.execution.queryPhase, perspectiveActive, viewDiscoveryLoading, committedResultsOperation,operationQueryKey,operations.snapshot.query.globallyCancelled,viewActorSnapshot.context.generation]);
+  }, [viewRenderController, genericPerspectiveActive, selectedView?.uri, selectedView?.stylesheet, viewRenderInputKey, isSearching, operations.execution.queryPhase, perspectiveActive, committedResultsOperation,operationQueryKey,operations.snapshot.query.globallyCancelled,viewActorSnapshot.context.generation]);
   const isCompareAnalysis = selectedAnalysisUri.includes("compare-table");
   const histogramColumns = isCompareAnalysis && analysisTable ? analysisTable.columns.slice(1).map((column, index) => ({
     label: /^[a-z][a-z0-9+.-]*:/i.test(column.label) ? toLabel(column.label, "OBJECT") : column.label,
@@ -10323,9 +10313,9 @@ useEffect(() => {
     queryIdentity: activeQueryIdentityRef.current, loadedIdentity: resultsLoadedQueryIdentityRef.current,
     queryOperation: operationQueryKey, committedOperation: committedResultsOperation,
     searching: isSearching, queryPhase: operations.execution.queryPhase,
-    discoveryKey: viewDiscoverySnapshot.context.key, expectedDiscoveryKey: viewDiscoveryScope,
+    perspectiveScope, discoveryKey: viewDiscoverySnapshot.context.key, expectedDiscoveryKey: viewDiscoveryScope,
     discoveryPhase: String(viewDiscoverySnapshot.value),
-    discoveryItems: viewDiscoverySnapshot.context.items.filter(view=>personalPerspectiveMatchesQuery(view.uri,queryTree)),
+    discoveryItems: viewDiscoverySnapshot.context.items.filter(view => personalPerspectiveMatchesQuery(view.uri, queryTree)),
     discoveryError: viewDiscoveryError,
     categoryEvidenceReady, explicitClassCount: explicitViewClasses.length, contextLoading: queryContext.loading,
     historyId: currentHistoryQueryId, contextPhase: queryContext.phase,
@@ -10790,6 +10780,7 @@ useEffect(() => {
     describedRoleRows,
     discoveredViews,
     ribbonViews,
+    recordPerspectiveOffers,
     displayedRecord,
     displayedRecordPage,
     displayedRecordPageCount,

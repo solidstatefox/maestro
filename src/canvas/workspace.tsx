@@ -714,7 +714,8 @@ export function MaestroWorkspace() {
   const providerFurnitureKey = workspace.providerFurnitureKey;
   const providerWorkspaceMemo = workspace.foregroundCoordinator.providerComputationMemo(workspace.providerComputationContextKey);
   const providerFurniture = useMemo(() => providerFurnitureKey ? new ProviderFurnitureChannel(workspace.effectivePageSize, error => browserLog.error("provider.furniture.listener-failed", {error})) : null,
-    [providerFurnitureKey, workspace.effectivePageSize]);
+    [providerFurnitureKey]);
+  useLayoutEffect(() => { providerFurniture?.setPageSize(workspace.effectivePageSize); }, [providerFurniture,workspace.effectivePageSize]);
   const activePaneOrder = activeBrowsePaneOrder(browsePanePreference.order, !urlStateInitialized || workspaceTab === "browse" || Boolean(providerFurniture));
   const browsePanelGroup = useRef<ImperativePanelGroupHandle>(null);
   const browseLayoutActive = urlStateInitialized && workspaceTab === "browse" && browsePanePreference.loaded;

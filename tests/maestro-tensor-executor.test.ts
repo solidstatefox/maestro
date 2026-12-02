@@ -43,7 +43,7 @@ function materialized(axes:readonly PrototypeAxis[],candidates:readonly Candidat
   // complete marker, candidate identities and specification are explicit.
   return {complete:true,plan:{authoring:{rootId:'a',rankKey:'root-key',configurationFocusId:'deep',prototype:{term:b('a'),sourceTerms:[],axes,polygon:ps}}},evidence:{complete:true,scope:'response',rows:candidates.map(c=>({root:c.root,bindings:{}})),edges:[]},candidates} as unknown as MaterializedTensorPlan;
 }
-const run=(axes:readonly PrototypeAxis[],cs:readonly CandidateTensor[],opts:TensorExecutorOptions={maxComparisons:1000},r=registry,ps=polygon)=>executeTensorPlan(materialized(axes,cs,ps),r,opts);
+const run=(axes:readonly PrototypeAxis[],cs:readonly CandidateTensor[],opts:TensorExecutorOptions={},r=registry,ps=polygon)=>executeTensorPlan(materialized(axes,cs,ps),r,opts);
 const near=(a:number|null,b:number)=>assert.ok(a!==null&&Math.abs(a-b)<1e-12,`${a} != ${b}`);
 
 test('rank all root resources before paging; recursive child polygons remain correlated (white paper universities)',async()=>{
@@ -111,11 +111,11 @@ test('RDF identity preserves lexical, datatype and response-local blank-node ide
  assert.deepEqual(r.ranked.map(c=>c.score),[1,0]);
  const baxis=axis('p',[feat('f',text('1'))],identity);near((await run([baxis],[candidate('x',[ca('p',[object(num(1))])])])).ranked[0].score,0);
 });
-test('explicit budget, abort, missing evidence, malformed candidate axes and invalid input fail closed',async()=>{
+test('abort, missing evidence, malformed candidate axes and invalid input fail closed',async()=>{
  const a=axis('p',[feat('f',num(100))]);const c=candidate('x',[ca('p',[object(num(100)),object(num(0))])]);
- await assert.rejects(run([a],[c],{maxComparisons:1}),/budget exceeded/);
- const abort=new AbortController();abort.abort();await assert.rejects(executeTensorPlan(materialized([a],[c]),registry,{maxComparisons:10,signal:abort.signal}),/abort/i);
- await assert.rejects(executeTensorPlan({...materialized([a],[c]),complete:false} as unknown as MaterializedTensorPlan,registry,{maxComparisons:10}),/complete evidence/);
+ const complete=await run([a],[c],{});assert.equal(complete.comparisons,2);assert.equal(complete.ranked.length,1);
+ const abort=new AbortController();abort.abort();await assert.rejects(executeTensorPlan(materialized([a],[c]),registry,{signal:abort.signal}),/abort/i);
+ await assert.rejects(executeTensorPlan({...materialized([a],[c]),complete:false} as unknown as MaterializedTensorPlan,registry,{}),/complete evidence/);
  await assert.rejects(run([a],[candidate('x',[])]),/axis identity/);
  const incompatible=await run([a],[candidate('x',[ca('p',[object(text('100'))])])]);assert.equal(incompatible.ranked[0].score,0);assert.match(incompatible.ranked[0].trace.axes[0].features[0].pairs[0].incompatibility??'',/numeric datatype|typed numeric/);
  await assert.rejects(run([a],[candidate('x',[ca('p',[object(num(100)),object(num(100))])])]),/duplicate candidate/);
@@ -126,12 +126,12 @@ test('asynchronous registry comparison honors abort, batch and remote errors',as
  const adapters:ExecutionAdapters={signal:ac.signal,embedding:{models:new Map([['m',{revision:'1',dimensions:2}]]),embed:async texts=>{called++;ac.abort();return texts.map(()=>[1,0]);}}};
  const r=new TensorRegistry(seed,[],adapters);
  const a=axis('p',[feat('f',text('x'))],spec({metric:ref('SemanticTextDistance',{model:'m',vectorMetric:MUI+'ManhattanDistance'}),normalization:ref('LinearNormalization',{scale:2})}));
- await assert.rejects(executeTensorPlan(materialized([a],[candidate('x',[ca('p',[object(text('y'))])])]),r,{maxComparisons:10,signal:ac.signal}),/abort/i);assert.equal(called,1);
+ await assert.rejects(executeTensorPlan(materialized([a],[candidate('x',[ca('p',[object(text('y'))])])]),r,{signal:ac.signal}),/abort/i);assert.equal(called,1);
 });
 test('registered alternate polygon aggregation is used, and ranking ties are stable',async()=>{
  const a=axis('p',[feat('f',num(100),1),feat('g',num(0),3)]);
  const p={...polygon,aggregation:ref('WeightedArithmeticMean')};
- const r=await run([a],[candidate('z',[ca('p',[object(num(100))])]),candidate('a',[ca('p',[object(num(100))])])],{maxComparisons:1000},registry,p);
+ const r=await run([a],[candidate('z',[ca('p',[object(num(100))])]),candidate('a',[ca('p',[object(num(100))])])],{},registry,p);
  near(r.ranked[0].score,.25);assert.deepEqual(r.ranked.map(c=>c.root.value),['urn:a','urn:z']);
 });
 test('exclude renormalizes even with extreme excluded weights; cooperative yield observes cancellation',async()=>{
@@ -139,7 +139,7 @@ test('exclude renormalizes even with extreme excluded weights; cooperative yield
  const q=axis('q',[feat('g',num(100),1e-308)]);
  const r=await run([p,q],[candidate('x',[ca('p',[]),ca('q',[object(num(100))])])]);near(r.ranked[0].score,1);
  const ac=new AbortController();const c=candidate('x',[ca('q',Array.from({length:20},(_,i)=>object(num(i))))]);
- const pending=executeTensorPlan(materialized([q],[c]),registry,{maxComparisons:100,batchSize:1,signal:ac.signal});
+ const pending=executeTensorPlan(materialized([q],[c]),registry,{batchSize:1,signal:ac.signal});
  setTimeout(()=>ac.abort(),0);await assert.rejects(pending,/abort/i);
 });
 
@@ -153,12 +153,12 @@ test('extrinsic numeric Kinds resolve both operands, preserve RDF identity and e
   hydrateKindsFromRdf();const kinds=snapshotMaestroKinds();
   const p=axis('rank',[feat('f',text('38'))],spec({normalization:ref('LinearNormalization',{scale:50})}));
   const c=candidate('state',[ca('rank',[object({type:'literal',datatype:'urn:Rank',value:'32'})])]);
-  const r=await run([p],[c],{maxComparisons:100,kinds});near(r.ranked[0].score,.88);
+  const r=await run([p],[c],{kinds});near(r.ranked[0].score,.88);
   const trace=r.ranked[0].trace;const pair=trace.axes[0].features[0].pairs[0];
   assert.equal(pair.raw,6);assert.equal(pair.candidate.datatype,'urn:Rank');assert.equal(trace.axes[0].features[0].prototype.datatype,xsd+'string');
   assert.deepEqual(pair.operands,{prototype:{kind:'numeric',membership:'extrinsic',value:38},candidate:{kind:'numeric',membership:'extrinsic',value:32}});
   assert.match(traceBadges(trace,x=>x)[0].note!,/extrinsic numeric → 32/);
-  const typed=await run([p],[candidate('typed',[ca('rank',[object(num(32))])])],{maxComparisons:100,kinds});near(typed.ranked[0].score,.88);
+  const typed=await run([p],[candidate('typed',[ca('rank',[object(num(32))])])],{kinds});near(typed.ranked[0].score,.88);
   assert.equal(typed.ranked[0].trace.axes[0].features[0].pairs[0].operands?.candidate?.membership,'intrinsic');
   // One value may match more than one Kind. Numeric membership must not depend on display order.
   assert.equal(kinds.membership('numeric','1234567','literal',xsd+'string'),'extrinsic');assert.equal(kinds.membership('phone','1234567','literal',xsd+'string'),'extrinsic');
@@ -174,9 +174,9 @@ test('a matching Kind does not bypass finite lexical, intrinsic datatype or prot
  try{
   hydrateKindsFromRdf();const kinds=snapshotMaestroKinds();const input=MUI+'TensorNumberPair';
   for(const bad of [text('38th'),text('1e999'),text('NaN'),text('0x26'),u('38'),{type:'literal',value:'38.5',datatype:xsd+'integer'}, {type:'literal',value:'256',datatype:xsd+'unsignedByte'},{type:'literal',value:'1',datatype:xsd+'boolean'}] as SankeyTerm[])assert.throws(()=>resolveTensorOperand(bad,input,kinds));
-  const p=axis('rank',[feat('f',text('38'))]);const mixed=await run([p],[candidate('state',[ca('rank',[object(text('38th')),object(num(38))])])],{maxComparisons:100,kinds});assert.equal(mixed.ranked[0].score,1);assert.ok(mixed.ranked[0].trace.axes[0].features[0].pairs.some(p=>p.incompatibility));
-  const invalid=axis('rank',[feat('f',text('invalid'))]);await assert.rejects(run([invalid],[],{maxComparisons:100,kinds}),/prototype operand at urn:rank/);
-  await assert.rejects(run([invalid],[candidate('state',[ca('rank',[])])],{maxComparisons:100,kinds}),/prototype operand/);
+  const p=axis('rank',[feat('f',text('38'))]);const mixed=await run([p],[candidate('state',[ca('rank',[object(text('38th')),object(num(38))])])],{kinds});assert.equal(mixed.ranked[0].score,1);assert.ok(mixed.ranked[0].trace.axes[0].features[0].pairs.some(p=>p.incompatibility));
+  const invalid=axis('rank',[feat('f',text('invalid'))]);await assert.rejects(run([invalid],[],{kinds}),/prototype operand at urn:rank/);
+  await assert.rejects(run([invalid],[candidate('state',[ca('rank',[])])],{kinds}),/prototype operand/);
   hydrateMaestroKinds([{id:'numeric',pattern:'.*'}]);assert.throws(()=>resolveTensorOperand(text('38th'),input,snapshotMaestroKinds()),/finite lexical/);
  }finally{clearMaestroKinds();}
 });

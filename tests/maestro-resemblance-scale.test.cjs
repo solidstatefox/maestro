@@ -51,8 +51,8 @@ function fixture(n=200){
  const feat=(id,term,children=[])=>({id,term,weight:1,children});
  const leafAxis={branch:leaf,features:[feat('lf',numeric(n/2))],specification};
  const axes=[{branch:p,features:[feat('pf',bn('child'),[leafAxis])],specification:{...specification,mode:'recursive',metric:undefined,normalization:undefined}},{branch:q,features:[feat('qf',numeric(n/2))],specification}];
- const authoring={rootId:'a',configurationFocusId:'a',rankKey:'test',prototype:{term:bn('a'),sourceTerms:[],axes,polygon},populationTree:{attributes:{},children:[]},populationXml:'',executionTree:{attributes:{},children:[]},executionXml:'',branches:[p,q],presentationBranches:[p,q]};
- const projection={rootColumn:'root',countColumn:'count',maxRows:n+4,paths:[['p','leaf'],['q']],columns:[{branchId:'p',column:'p'},{branchId:'leaf',column:'leaf'},{branchId:'q',column:'q'}]};
+ const authoring={rootId:'a',configurationFocusId:'a',rankKey:'test',prototype:{term:bn('a'),sourceTerms:[],axes,polygon},populationTree:{attributes:{},children:[]},populationXml:'',branches:[p,q],presentationBranches:[p,q]};
+ const projection={rootColumn:'root',countColumn:'count',paths:[['p','leaf'],['q']],columns:[{branchId:'p',column:'p'},{branchId:'leaf',column:'leaf'},{branchId:'q',column:'q'}]};
  const count={type:'literal',value:String(n+4),datatype:XSD+'integer'};
  const bindings=Array.from({length:n},(_,i)=>({root:uri('urn:root1'),p:uri('urn:child'+i),leaf:numeric(i),count}));
  // A repeated child under a second parent must deduplicate exactly, ignoring
@@ -82,9 +82,9 @@ test('real isolated worker yields identical recursive ranks, page badges, geomet
  const f=fixture(),{plan,payload,seed,kinds,labels}=f;
  labels.labels.push([MUI+"AbsoluteDistance","Absolute Distance"]);const displayLabel=x=>x===MUI+"AbsoluteDistance"?"Absolute Distance":x;
  const registry=new TensorRegistry(seed),evidence=decodeTensorEvidence(plan.authoring,plan.projection,{status:200,partial:false,scope:'complete',payload});
- const expected=await executeTensorPlan({plan,evidence,candidates:expandFeatureTree(plan.authoring,evidence),complete:true},registry,{maxComparisons:10000,kinds:snapshotMaestroKinds(kinds)});
+ const expected=await executeTensorPlan({plan,evidence,candidates:expandFeatureTree(plan.authoring,evidence),complete:true},registry,{kinds:snapshotMaestroKinds(kinds)});
  const w=makeWorker();try{
-  const bytes=byteResponse(payload);await w.call('compute',{plan,evidence:bytes,registry:registry.workerSource(),kinds,maxComparisons:10000},[bytes.bytes]);assert.equal(bytes.bytes.byteLength,0);
+  const bytes=byteResponse(payload);await w.call('compute',{plan,evidence:bytes,registry:registry.workerSource(),kinds,},[bytes.bytes]);assert.equal(bytes.bytes.byteLength,0);
   const pop=P.focusTensorPopulation(plan.authoring,expected,displayLabel,evidence),rows=P.focusedResultRows(pop,displayLabel);
   const summary=await w.call('focus',{plan,labels});assert.deepEqual(summary.rows,P.focusedResultRows(pop,displayLabel,false));assert.equal(summary.comparisons,expected.comparisons);assert.equal(summary.count,3);assert.ok(!summary.rows.some(r=>r.badges));
   const page=await w.call('page',{rows:summary.rows.slice(0,1)});assert.deepEqual(page.rows,rows.slice(0,1));
@@ -96,10 +96,10 @@ test('real isolated worker yields identical recursive ranks, page badges, geomet
   assert.deepEqual(focused.rows,P.focusedResultRows(direct,displayLabel,false));assert.equal(focused.count,f.n);
   assert.ok(w.phases.includes('metric evaluation and ranking'));assert.ok(w.phases.includes('page badges'));
   const correspondence=await w.call('correspondence',{branchId:'leaf',selectedKey:focused.rows[0].uri});assert.ok(correspondence.links.length>0);
-  const priorPhases=w.phases.length;await w.call('compute',{plan,registry:registry.workerSource(),kinds,maxComparisons:10000});
+  const priorPhases=w.phases.length;await w.call('compute',{plan,registry:registry.workerSource(),kinds,});
   assert.ok(!w.phases.slice(priorPhases).includes('evidence decoding'));assert.ok(!w.phases.slice(priorPhases).includes('recursive feature expansion'));
   const retained=await w.call('focus',{plan,labels});assert.deepEqual(retained.rows,summary.rows);
-  const incomplete=byteResponse({...payload,incomplete:true});await assert.rejects(w.call('compute',{plan,evidence:incomplete,registry:registry.workerSource(),kinds,maxComparisons:10000},[incomplete.bytes]),/incomplete/);
+  const incomplete=byteResponse({...payload,incomplete:true});await assert.rejects(w.call('compute',{plan,evidence:incomplete,registry:registry.workerSource(),kinds,},[incomplete.bytes]),/incomplete/);
   await assert.rejects(w.call('focus',{plan,labels}),/No completed root ranking/);
  }finally{await w.worker.terminate();}
 });

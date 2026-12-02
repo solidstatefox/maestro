@@ -470,7 +470,7 @@ test('Perspective bootstrap offers only approved unconditional provider metadata
   const query=bootstrap.authBootstrapSelect(session);
   assert.match(query,/FILTER NOT EXISTS \{ \?shape \?constraint \?value/);
   assert.match(query,/mui:implementationDigest \?currentDigest/);
-  assert.match(source('src/canvas/right/record-explorer.tsx'),/workspace\.ribbonViews\.some/);
+  assert.match(source('src/canvas/right/record-explorer.tsx'),/workspace\.recordPerspectiveOffers\.some/);
   assert.match(source('src/canvas/workspace.tsx'),/discoveredViews=\{ribbonViews\}/);
   assert.match(source('src/canvas/utils/workspace-controller.tsx'),/discoveryItems: viewDiscoverySnapshot\.context\.items/);
 });

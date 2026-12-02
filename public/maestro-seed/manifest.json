@@ -2,7 +2,7 @@
   {
     "file": "dataserver-seed.ttl",
     "destination": "graphs",
-    "asset": "4cfc93da0cb90ae4227d645ed4e6c25e8280141d8eaa9dba6616b194955d0c6b.json"
+    "asset": "ccc7654b8a28eec847dfca3e85e937b131f25205123bba8c8f41eb77978fb994.json"
   },
   {
     "file": "dbpedia/maestro-dbpedia-policies.ttl",
@@ -137,7 +137,7 @@
   {
     "file": "map/provider.ttl",
     "destination": "shacl-policies",
-    "asset": "733dd2fae186fa1880f0448671a2042c6794d5df1ed347450eac380b78cc85d9.json"
+    "asset": "19ca31cbd46a223c6cadebf38f7694631d13be1fb549bad6250361ad188e49f7.json"
   },
   {
     "file": "numeric/provider.ttl",

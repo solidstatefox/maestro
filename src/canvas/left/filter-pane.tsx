@@ -488,6 +488,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                         </article>
                       );
                     })}
+                    {!focusWidgetsSuppressed && personalFacetProviders.error && <ErrorDetails prefix="Facet provider discovery" error={personalFacetProviders.error}/>}
                     {!focusWidgetsSuppressed && renderPersonalWidgetCards(workspace, "column", {
                       providers: personalFacetProviders.temporal,
                       activity: personalFacetProviders.activity,

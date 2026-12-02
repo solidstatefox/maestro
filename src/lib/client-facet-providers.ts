@@ -48,7 +48,7 @@ export function facetDatatypeEvidenceKey(properties:string[],evidence:Record<str
   return JSON.stringify(Object.fromEntries(facetProviderDiscoveryProperties(properties).sort().map(property=>[property,unique((Array.isArray(evidence[property])?evidence[property]:[]).filter(valid)).sort().slice(0,100)])));
 }
 export async function discoverClientFacetProviders(
-  input:Input, signal?:AbortSignal, onTags?: (approvedTags: TagProviderMatch[]) => void, session?:FacetProviderReadSession, onPotential?: (matches:ProviderMatches)=>void,
+  input:Input, signal?:AbortSignal, onTags?: (approvedTags: TagProviderMatch[]) => void, session?:FacetProviderReadSession, onPotential?: (matches:ProviderMatches)=>void, onFamily?: (family: "temporal"|"numeric", matches: ProviderMatches)=>void, onFailure?: (message:string)=>void,
 ):Promise<ProviderMatches>{
   const properties=facetProviderDiscoveryProperties(input.properties);
   if(!properties.length)return {temporal:[],numeric:[],tags:[]};
@@ -56,7 +56,7 @@ export async function discoverClientFacetProviders(
   const once=<T,>(key:string,read:()=>Promise<T>)=>session?session.once(key,read):read();
   const ctx=await once("context",()=>personalContext());signal?.throwIfAborted();
   const select=(query:string)=>once(`select:${query}`,()=>selectPersonal(query,ctx,readSignal,"client-facet-providers:discoverClientFacetProviders","view",{tab:"shared",ribbon:"query"}));
-  const shapeRowsFor=(shape:string)=>once(`shape:${shape}`,()=>readClientShaclShapeTriples(shape,readSignal));
+  const shapeRowsFor=(shape:string)=>once(`shape:${shape}`,()=>readClientShaclShapeTriples(shape,readSignal,{tab:"shared",ribbon:"query"}));
   const approvals=(uris:string[])=>{const batch=unique(uris).sort();return once(`approvals:${JSON.stringify(batch)}`,()=>readClientPolicyApprovals(batch,readSignal,"client-facet-providers:discovery-approval",{tab:"shared",ribbon:"query"}));};
   const validate=(shape:string,property:string,rows:Awaited<ReturnType<typeof readClientShaclShapeTriples>>,data:string[])=>once(`validation:${JSON.stringify([shape,property,data])}`,()=>validateClientShaclRows(shape,`urn:maestro:facet:${encodeURIComponent(property)}`,rows,data.map(datatype=>({subject:`urn:maestro:facet:${encodeURIComponent(property)}`,predicate:`${MUI}inferredDatatype`,object:datatype,objectType:"uri"}))));
   const graph=`${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`,ontology=`${resolveGraph(GRAPH.ONTOLOGY_CACHE, ctx.base)}`;
@@ -65,6 +65,7 @@ export async function discoverClientFacetProviders(
   // Start the Tag Cloud lookup immediately. This provider is structurally
   // matched by the live facet property; unrelated Calendar/Numeric SHACL
   // probes must not delay or veto it. Its own approval is still mandatory.
+  const reportFailure=(family:string,error:unknown)=>{if(signal?.aborted)return;browserLog.warn(`facet-provider.${family}-discovery.unavailable`,error);onFailure?.(`${family}: ${error instanceof Error?error.message:String(error)}`);};
   const tagDiscovery = (async (): Promise<TagProviderMatch[]> => {
     try {
       const rows = await select(`${prefixes} SELECT DISTINCT ?provider ?property WHERE { GRAPH <${graph}> {
@@ -85,10 +86,11 @@ export async function discoverClientFacetProviders(
       if (!signal?.aborted) onTags?.(ready);
       return ready;
     } catch (error) {
-      if (!signal?.aborted) browserLog.warn("facet-provider.tags-discovery.unavailable", error);
+      reportFailure("Tag Cloud",error);
       return [];
     }
   })();
+  const calendarDiscovery=(async()=>{
   signal?.throwIfAborted();
   const dateRows=await select(`${prefixes} SELECT DISTINCT ?provider ?property ?label ?range ?acceptedDatatype WHERE {
     GRAPH <${graph}> { ?provider a mui:Provider ; mui:accepts ?shape ; mui:widget ?widget .
@@ -137,8 +139,16 @@ export async function discoverClientFacetProviders(
   }
   } catch (error) {
     if (signal?.aborted) throw error;
-    browserLog.warn("facet-provider.calendar-discovery.unavailable", error);
+    reportFailure("Calendar shape",error);
   }
+  const statuses=await approvals([...dateUris]);
+  signal?.throwIfAborted();
+  const approved=new Set(statuses.filter(p=>p.status==="Approved").map(p=>p.uri));
+  const temporal=dates.filter(p=>approved.has(p.uri));
+  onFamily?.("temporal",{temporal,numeric:[],tags:[]});
+  return {temporal,discovered:dates.map(p=>p.uri)};
+  })().catch(error=>{reportFailure("Calendar",error);return {temporal:[],discovered:[]};});
+  const numericDiscovery=(async()=>{
   signal?.throwIfAborted();
   const numericRows=await select(`${prefixes} SELECT DISTINCT ?provider ?shape ?aggregate ?expression ?alias ?subjectSlot ?predicateSlot ?objectSlot ?coercion ?lexicalPattern WHERE {
     GRAPH <${graph}> { ?provider a mui:Provider ; mui:accepts ?shape ; mui:widget ?widget ;
@@ -181,19 +191,23 @@ export async function discoverClientFacetProviders(
       }
     }
   }
-  const tags = await tagDiscovery;
   signal?.throwIfAborted();
   const eligibleNumeric=numeric.filter(p=>p.eligibleProperties.length>0);
-  const statuses=await approvals([...dateUris,...numeric.map(p=>p.uri)]);
+  const statuses=await approvals(numeric.map(p=>p.uri));
   signal?.throwIfAborted();
   const approved=new Set(statuses.filter(p=>p.status==="Approved").map(p=>p.uri));
-  const matches:ProviderMatches={temporal:dates.filter(p=>approved.has(p.uri)),tags,
-    numeric:eligibleNumeric.filter(p=>approved.has(p.uri)).map(({uri,eligibleProperties,projections})=>({uri,eligibleProperties,projections}))};
+  const ready=eligibleNumeric.filter(p=>approved.has(p.uri)).map(({uri,eligibleProperties,projections})=>({uri,eligibleProperties,projections}));
+  onFamily?.("numeric",{temporal:[],tags:[],numeric:ready});
+  return {numeric:ready,discovered:eligibleNumeric.map(p=>p.uri)};
+  })().catch(error=>{reportFailure("Numeric",error);return {numeric:[],discovered:[]};});
+  const [calendar,numbers,tags]=await Promise.all([calendarDiscovery,numericDiscovery,tagDiscovery]);
+  signal?.throwIfAborted();
+  const matches:ProviderMatches={temporal:calendar.temporal,numeric:numbers.numeric,tags};
   // Positive eligibility precedes renderer publication; provenance does not
   // authorize it and cannot create a speculative match.
   onPotential?.(matches);
   if(input.queryXml?.includes("<query")&&input.queryXml.length<=200_000){
-    const discovered=unique([...dates.map(p=>p.uri),...eligibleNumeric.map(p=>p.uri),...tags.map(p=>p.uri)]);
+    const discovered=unique([...calendar.discovered,...numbers.discovered,...tags.map(p=>p.uri)]);
     const fresh=session?session.newProvenance(discovered,input.queryXml):discovered;
     if (fresh.length) {
       try {
@@ -204,6 +218,7 @@ export async function discoverClientFacetProviders(
         // and rendering an already approved provider. A read-only provider must
         // remain usable when the personal provenance update is unavailable.
         browserLog.warn("facet-provider.provenance.unavailable", error);
+        onFailure?.(`Provenance: ${error instanceof Error?error.message:String(error)}`);
       }
     }
   }

@@ -9,7 +9,7 @@ function evidence(c:Coordinator, overrides:Partial<ForegroundEvidence>={}):Foreg
  const selection=c.getSelection();
  return {hydrated:true,restoreError:false,queryAvailable:true,sessionKey:"account1",policiesReady:true,
  queryIdentity:"query",loadedIdentity:"query",queryOperation:"operation",committedOperation:"operation",searching:false,queryPhase:"ready",
- discoveryKey:"exact",expectedDiscoveryKey:"exact",discoveryPhase:"ready",discoveryItems:[{uri:selection.selectedViewUri,label:"Perspective",template:"urn:template",matchedClass:"urn:class",stylesheet:"<x/>",furniture:"results-and-provider",editorTab:"axis"}],discoveryError:"",
+ perspectiveScope:"scope",discoveryKey:JSON.stringify(["scope","exact"]),expectedDiscoveryKey:JSON.stringify(["scope","exact"]),discoveryPhase:"ready",discoveryItems:[{uri:selection.selectedViewUri,label:"Perspective",template:"urn:template",matchedClass:"urn:class",stylesheet:"<x/>",furniture:"results-and-provider",editorTab:"axis"}],discoveryError:"",
  categoryEvidenceReady:true,explicitClassCount:0,contextLoading:false,historyId:"visit",contextPhase:"ready",analysisUris:[selection.selectedAnalysisUri],providerRevision:"1",computationRevision:"1",...overrides};
 }
 function observe(c:Coordinator, overrides:Partial<ForegroundEvidence>={}) {c.observeEvidence(c.getActive().key,c.getGeneration(),evidence(c,overrides));}
@@ -207,7 +207,7 @@ test("approved local Axis authoring survives a failed Results page without grant
   assert.equal(selectForegroundCapabilities(c.getSnapshot()).axis,false);
   assert.equal(c.isAxisAuthoringAuthorized(c.getGeneration()),true);
   assert.equal(c.isAxisAuthorized(c.getGeneration()),false);
-  observe(c,{discoveryKey:"stale"});assert.equal(c.isAxisAuthoringAuthorized(c.getGeneration()),false);
+  observe(c,{perspectiveScope:"other",discoveryKey:"stale"});assert.equal(c.isAxisAuthoringAuthorized(c.getGeneration()),false);
   observe(c,{queryPhase:"failed"});assert.equal(c.isAxisAuthoringAuthorized(c.getGeneration()),true);
   c.cancel();assert.equal(c.isAxisAuthoringAuthorized(c.getGeneration()),false);
  }finally{c.stop();}
@@ -254,3 +254,19 @@ test("Results and Groups leases are independent and revoked on foreground change
   c.select({...c.getSelection(),tab:"view"});await assert.rejects(c.execute(groups,async()=>1),{name:"AbortError"});
  }finally{c.stop();}
 });
+
+ test("same-scope Perspective revalidation preserves the lease; negative evidence revokes it",async()=>{
+ const c=createMaestroQueryViewCoordinator();c.start();try{
+ c.select({...c.getSelection(),tab:"view",selectedViewUri:"urn:resemblance"});observeReady(c);
+ const initial=evidence(c),key=JSON.stringify(["scope","late-evidence"]),generation=c.getGeneration();
+ const scope={tab:"view",ribbon:"perspectives:urn:resemblance"} as const;let lease:AbortSignal|undefined;
+ const job=c.execute(scope,s=>{lease=s;return new Promise<void>(()=>{});});void job.catch(()=>{});await Promise.resolve();assert.ok(lease);
+ c.observeDiscovery(key,"loading");observe(c,{discoveryKey:key,expectedDiscoveryKey:key,discoveryPhase:"loading",discoveryItems:[]});
+ assert.equal(c.getGeneration(),generation);assert.equal(lease?.aborted,false);
+ const changed=initial.discoveryItems.map(p=>({...p,label:"Updated label",matchedClass:"urn:new-class"}));
+ c.observeDiscovery(key,"partial",changed);observe(c,{discoveryKey:key,expectedDiscoveryKey:key,discoveryPhase:"partial",discoveryItems:changed});
+ assert.equal(c.getGeneration(),generation);assert.equal(lease?.aborted,false);
+ c.observeDiscovery(key,"ready",[]);await assert.rejects(job,{name:"AbortError"});assert.equal(lease?.aborted,true);
+ assert.equal(c.isReady(),false);
+ }finally{c.stop();}
+ });

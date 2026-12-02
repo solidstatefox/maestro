@@ -1,6 +1,6 @@
 import { axisMatrix, maximum, sum, dot } from "./numerics";
 /** Pure, root-scoped numerical executor. The approved consumer owns transport,
- * registry capabilities, cancellation and work limits. No chart geometry or paging. */
+ * registry capabilities and cancellation. No chart geometry or paging. */
 import type { SankeyTerm } from "../sankey-coverage";
 import { sankeyTermKey } from "../sankey-query-tree";
 import type { AxisSpecification, FunctionReference, PolygonSpecification } from "./axis-specification";
@@ -17,7 +17,6 @@ export type MaterializedTensorPlan = ReturnType<typeof materializeTensorExecutio
  * revision. Bounded, in-memory only; never shared across sessions. */
 export type TensorComparisonMemo = {raw:Map<string,number>;normalized:Map<string,number>;polygons:Map<string,{trace:PolygonTrace;comparisons:number}>;limit:number};
 export type TensorExecutorOptions = Readonly<{
-  maxComparisons: number;
   memo?:TensorComparisonMemo;
   batchSize?: number;
   kinds?: MaestroKindSnapshot;
@@ -88,12 +87,11 @@ function sameAxes(prototype: readonly PrototypeAxis[], candidate: readonly Candi
   return map;
 }
 /** No partial result is returned on cancellation, invalid evidence, an unavailable
- * metric, backend failure or budget overflow. Unknown/rejected are explicit outcomes,
+ * metric or backend failure. Unknown/rejected are explicit outcomes,
  * not numeric zero. Scores are sorted only after the whole population is evaluated. */
 export async function executeTensorPlan(materialized: MaterializedTensorPlan, registry: TensorRegistry, options: TensorExecutorOptions): Promise<TensorExecutionResult> {
   const { plan, evidence, candidates } = materialized;
   if (materialized.complete !== true || evidence.complete !== true) return fail("complete evidence required");
-  if (!Number.isSafeInteger(options.maxComparisons) || options.maxComparisons < 1) return fail("explicit positive comparison budget required");
   const batchSize = options.batchSize ?? 256;
   if (!Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > 65536) return fail("invalid comparison batch size");
   const check = () => options.signal?.throwIfAborted();
@@ -141,7 +139,7 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
   const axesKey=(axes:readonly PrototypeAxis[])=>{let key=axisKeys.get(axes);if(key===undefined){key=JSON.stringify(axes);axisKeys.set(axes,key);}return key;};
   function reserve(n: number) {
     check();
-    if (!Number.isSafeInteger(n) || n < 0 || n > options.maxComparisons - comparisons) fail("comparison budget exceeded");
+    if (!Number.isSafeInteger(n) || n < 0 || !Number.isSafeInteger(comparisons+n)) fail("invalid comparison count");
     comparisons += n;
   }
   async function checkpoint(work = 1) {
@@ -155,23 +153,20 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
     return sorted;
   }
   // Discover every remote operand across the complete root population before
-  // starting IO. The same logical comparison budget and recursive witness
-  // rules apply as in polygon(). Local-only execution skips this pass.
+  // starting IO. The same recursive witness rules apply as in polygon(). Local-only execution skips this pass.
   const remoteRaw=new Map<string,number>();
   const comparisonKey=(metric:FunctionReference,a:SankeyTerm,b:SankeyTerm)=>JSON.stringify([metric.iri,metric.version,metric.metadata,sankeyTermKey(a),sankeyTermKey(b)]);
   const hasRemote=(axes:readonly PrototypeAxis[]):boolean=>axes.some(a=>Boolean(a.specification.metric&&registry.hasBatchAdapter(registry.get(a.specification.metric.iri,a.specification.metric.version).entryPoint))||a.features.some(f=>hasRemote(f.children)));
   async function prefetchRemote(){
     type Group={metric:FunctionReference;pairs:Map<string,readonly [unknown,unknown]>};
-    const groups=new Map<string,Group>();let logical=0;
-    const charge=(n:number)=>{if(!Number.isSafeInteger(n)||n<0||n>options.maxComparisons-logical)fail("comparison budget exceeded");logical+=n;};
+    const groups=new Map<string,Group>();
     const visit=async(prototype:SankeyTerm,candidate:SankeyTerm,axes:readonly PrototypeAxis[],candidateAxes:readonly CandidateAxis[],witnessRows:readonly number[],spec:PolygonSpecification):Promise<void>=>{
       check();const byId=sameAxes(axes,candidateAxes);
       const prior=memo?.polygons.get(JSON.stringify([sankeyTermKey(prototype),sankeyTermKey(candidate),witnessRows,axesKey(axes),spec]));
-      if(prior){charge(prior.comparisons);return;}
+      if(prior)return;
       for(const a of axes){
         const objects=checkedObjects(byId.get(a.branch.id)!);const s=a.specification;
         for(const f of a.features)if(!Number.isFinite(f.weight)||f.weight<0)fail("invalid feature weight");
-        charge(a.features.filter(f=>f.weight>0).length*objects.length);
         for(const f of a.features){
           if(f.weight<=0)continue;
           if(s.mode==="recursive"){
@@ -194,7 +189,7 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
     };
     const root=plan.authoring.prototype;
     for(const c of candidates){await visit(root.term,c.root,root.axes,c.axes,c.witnessRows,root.polygon);await checkpoint();}
-    // Entire logical budget is now verified. Sequential bounded batches share
+    // Sequential bounded batches share
     // the owning mount, never one request per polygon or an unbounded fan-out.
     for(const {metric,pairs} of groups.values()){
       const compare=registry.resolve(metric.iri,metric.version),entries=[...pairs];
@@ -348,7 +343,7 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
     check();
     const trace:PolygonTrace=Object.freeze({ prototype: termCopy(prototype), candidate: termCopy(candidate), witnessRows: witnessCopy(witnessRows), state, base, score, aggregation, specification, axes: Object.freeze(weightedAxes) });
     // Retain only a bounded number of subtree models (including their traces).
-    // Reuse still charges the logical comparison budget and observes cancellation.
+    // Reuse still counts logical comparisons and observes cancellation.
     if(memo&&memo.polygons.size<Math.min(512,memo.limit))memo.polygons.set(memoKey,{trace,comparisons:comparisons-comparisonStart});
     return trace;
   }

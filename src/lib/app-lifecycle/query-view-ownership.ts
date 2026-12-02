@@ -1,3 +1,4 @@
+import { emptyPerspectiveEligibility, reconcilePerspectiveEligibility, positiveDiscovery, pendingDiscovery, perspectiveDiscoveryScope, perspectiveImplementationKey, type PerspectiveEligibility } from "./perspective-eligibility";
 import type { ProviderWorkspaceMemo } from "../provider-workspace-furniture";
 import { assign, createActor, fromCallback, sendTo, setup } from "xstate";
 import { BUILTIN_ANALYSIS_URIS } from "../builtin-analyses";
@@ -74,7 +75,7 @@ export type ForegroundEvidence = Readonly<{
   sessionKey: string; policiesReady: boolean;
   queryIdentity: string; loadedIdentity: string; queryOperation: string; committedOperation: string;
   searching: boolean; queryPhase: string;
-  discoveryKey: string; expectedDiscoveryKey: string; discoveryPhase: string;
+  perspectiveScope: string; discoveryKey: string; expectedDiscoveryKey: string; discoveryPhase: string;
   discoveryItems: readonly PerspectiveEvidence[]; discoveryError: string;
   categoryEvidenceReady: boolean; explicitClassCount: number; contextLoading: boolean;
   historyId: string; contextPhase: string;
@@ -83,13 +84,13 @@ export type ForegroundEvidence = Readonly<{
 }>;
 type Event = ExecuteRequest | { type: "NAVIGATE"; selection: MaestroQueryViewSelection }
   | { type: "CANCEL" } | { type: "RESUME" } | { type: "EVIDENCE_OBSERVED"; ownerKey: string; generation: number; evidence: ForegroundEvidence }
-  | { type: "ACCESS_OBSERVED"; access: AccessEvidence } | { type: "DISCOVERY_OBSERVED"; key: string; phase: string } | { type: "QUERY_CHANGED" };
+  | { type: "ACCESS_OBSERVED"; access: AccessEvidence } | { type: "DISCOVERY_OBSERVED"; key: string; phase: string; items: readonly PerspectiveEvidence[] } | { type: "QUERY_CHANGED" };
 type AccessEvidence = Readonly<{ state: string; sessionKey: string; policyStage: string }>;
 function admitsPersonalSession(access: AccessEvidence, key: string): boolean {
   return !!key && access.state === "signedIn" && access.policyStage === "ready" && access.sessionKey === key;
 }
 const emptyAccess: AccessEvidence = {state:"restoring",sessionKey:"",policyStage:"unavailable"};
-type Context = { selection: MaestroQueryViewSelection; owner: MaestroQueryViewOwner; generation: number; evidence: ForegroundEvidence | null; access: AccessEvidence; grant: Admission };
+type Context = { selection: MaestroQueryViewSelection; owner: MaestroQueryViewOwner; generation: number; evidence: ForegroundEvidence | null; access: AccessEvidence; grant: Admission; perspectives: PerspectiveEligibility };
 export function isPublicAnalysis(uri: string): boolean {
   return !uri || BUILTIN_ANALYSIS_URIS.has(uri) || uri === OVERVIEW_PERSPECTIVE_URI || uri === NODE_ANALYTICS_ANALYSIS_URI;
 }
@@ -97,7 +98,14 @@ type Admission = { phase: "waiting" | "browse" | "catalog" | "discovery" | "pers
 const phase = (name: Admission["phase"], key = ""): Admission => ({ phase: name, key, furnitureKey: "", computationKey: "" });
 /** Pure transition guard input; only the machine calls this policy. Discovery
  * can proceed under its separately named prerequisite actor, not as a provider. */
-function resolveAdmission(selection: MaestroQueryViewSelection, e: ForegroundEvidence | null, access: AccessEvidence): Admission {
+function perspectiveContextValid(e: ForegroundEvidence | null, access: AccessEvidence): e is ForegroundEvidence {
+  return Boolean(e && e.hydrated && !e.restoreError && e.queryAvailable && admitsPersonalSession(access,e.sessionKey) && e.policiesReady && e.historyId && e.contextPhase === "ready" && !e.contextLoading);
+}
+function reconcileObserved(context: Context, e: ForegroundEvidence): PerspectiveEligibility {
+  if (context.selection.tab !== "view" || context.selection.viewPanel === "providers") return context.perspectives.scope === e.perspectiveScope && perspectiveContextValid(e,context.access) ? context.perspectives : emptyPerspectiveEligibility();
+  return reconcilePerspectiveEligibility(context.perspectives,{scope:e.perspectiveScope,authorizedContext:perspectiveContextValid(e,context.access),current:e.categoryEvidenceReady && e.discoveryKey===e.expectedDiscoveryKey && perspectiveDiscoveryScope(e.discoveryKey)===e.perspectiveScope,phase:e.discoveryPhase,items:e.discoveryItems});
+}
+function resolveAdmission(selection: MaestroQueryViewSelection, e: ForegroundEvidence | null, access: AccessEvidence, perspectives: PerspectiveEligibility): Admission {
   if (!e || !e.hydrated || e.restoreError || !e.queryAvailable) return phase("waiting");
   if (selection.tab === "browse") return phase("browse");
   const personal = access.state === "signedIn" && Boolean(access.sessionKey) && access.policyStage === "ready" && e.sessionKey === access.sessionKey;
@@ -108,14 +116,14 @@ function resolveAdmission(selection: MaestroQueryViewSelection, e: ForegroundEvi
   if (!personal) return phase("waiting");
   const pageReady = !e.searching && e.queryPhase === "ready" && e.committedOperation === e.queryOperation && e.loadedIdentity === e.queryIdentity;
   if (selection.viewPanel === "providers") return selection.viewProvider && pageReady ? phase("catalog", e.sessionKey) : phase("discovery", e.sessionKey);
-  const prerequisite = (e.categoryEvidenceReady || e.explicitClassCount > 0) && !e.contextLoading && (!e.historyId || e.contextPhase !== "idle");
-  if (!e.policiesReady || !prerequisite || e.discoveryPhase !== "ready" || e.discoveryKey !== e.expectedDiscoveryKey || e.discoveryError)
+  if (!perspectiveContextValid(e,access) || perspectives.scope !== e.perspectiveScope)
     return phase("discovery", e.sessionKey);
-  const provider = e.discoveryItems.find(item => item.uri === selection.selectedViewUri);
+  const provider = perspectives.items.find(item => item.uri === selection.selectedViewUri);
   if (!provider || !pageReady)
     return phase("discovery", e.sessionKey);
-  const key = JSON.stringify([e.sessionKey, e.expectedDiscoveryKey, provider, e.providerRevision]);
-  const computationKey = JSON.stringify([e.sessionKey, provider, e.computationRevision]);
+  const implementation = perspectiveImplementationKey(provider);
+  const key = JSON.stringify([e.perspectiveScope, e.queryIdentity, e.queryOperation, implementation, e.providerRevision]);
+  const computationKey = JSON.stringify([e.sessionKey, implementation, e.computationRevision]);
   return { phase: provider.furniture ? provider.editorTab === "axis" ? "axis" : "furniture" : "perspective", key,
     furnitureKey: provider.furniture ? key : "", computationKey, provider };
 }
@@ -129,7 +137,7 @@ function sameEvidence(previous: ForegroundEvidence | null, next: ForegroundEvide
 }
 function authorityChanged(context: Context, evidence: ForegroundEvidence): boolean {
   const previous = context.grant;
-  const next = resolveAdmission(context.selection, evidence, context.access);
+  const next = resolveAdmission(context.selection, evidence, context.access, reconcileObserved(context,evidence));
   return previous.phase !== next.phase || previous.key !== next.key || previous.computationKey !== next.computationKey;
 }
 
@@ -194,41 +202,56 @@ export const maestroQueryViewMachine = setup({
   actors: { operations: viewOperations },
 }).createMachine({
   id: "maestro-workspace-view-execution", initial: "waiting",
-  context: ({input}) => ({ selection: { ...DEFAULT_QUERY_VIEW_SELECTION }, owner: maestroQueryViewOwner(DEFAULT_QUERY_VIEW_SELECTION), generation: input.generation, evidence: null, access: emptyAccess, grant: phase("waiting") }),
+  context: ({input}) => ({ selection: { ...DEFAULT_QUERY_VIEW_SELECTION }, owner: maestroQueryViewOwner(DEFAULT_QUERY_VIEW_SELECTION), generation: input.generation, evidence: null, access: emptyAccess, grant: phase("waiting"), perspectives:emptyPerspectiveEligibility() }),
   on: {
     NAVIGATE: [
       { guard: ({ context, event }) => context.owner.key === maestroQueryViewOwner(event.selection).key,
         actions: assign(({ event }) => ({ selection: { ...event.selection } })) },
       { target: ".waiting", reenter: true, actions: assign(({ context, event }) => ({
         selection: { ...event.selection }, owner: maestroQueryViewOwner(event.selection), generation: context.generation + 1, evidence: null, grant:phase("waiting"),
+        perspectives: event.selection.tab === "view" && event.selection.viewPanel !== "providers" && context.selection.tab === "view" && context.selection.viewPanel !== "providers" ? context.perspectives : emptyPerspectiveEligibility(),
       })) },
     ],
     ACCESS_OBSERVED: [
       { guard: ({context,event})=>JSON.stringify(context.access)===JSON.stringify(event.access) },
       // Personal approval evidence cannot survive a changed account or policy lifecycle.
       { guard: ({context})=>context.selection.tab==="view" || context.selection.tab==="analyze" && !isPublicAnalysis(context.selection.selectedAnalysisUri),
-        target:".waiting", reenter:true, actions:assign(({context,event})=>({access:event.access,evidence:null,grant:phase("waiting"),generation:context.generation+1})) },
+        target:".waiting", reenter:true, actions:assign(({context,event})=>({access:event.access,evidence:null,grant:phase("waiting"),perspectives:emptyPerspectiveEligibility(),generation:context.generation+1})) },
       { guard: ({context})=>(context.grant.phase === "browse" || context.grant.phase === "analysis"), actions:[assign(({event})=>({access:event.access})),sendTo("view-operations",()=>({type:"REVOKE_PERSONAL"} as const))] },
       { actions:assign(({event})=>({access:event.access})) },
     ],
     DISCOVERY_OBSERVED: {
-      guard: ({context,event})=>Boolean(context.grant.provider) && (event.phase!=="ready" || event.key!==context.evidence?.discoveryKey),
+      // Revoke immediately on negative/changed executable evidence or another
+      // authority scope, before React commits the next observed snapshot.
+      // Same-scope loading alone does not withdraw a confirmed grant.
+      guard: ({context,event}) => {
+        const p=context.grant.provider;
+        if (!p) return false;
+        const sameScope=perspectiveDiscoveryScope(event.key)===context.perspectives.scope;
+        if (!sameScope) return true;
+        if (pendingDiscovery(event.phase)) return false;
+        const next=event.items.find(item=>item.uri===p.uri);
+        return !positiveDiscovery(event.phase) || !next || perspectiveImplementationKey(next)!==perspectiveImplementationKey(p);
+      },
       target:".waiting", reenter:true,
-      actions:assign(({context})=>({evidence:null,grant:phase("waiting"),generation:context.generation+1})),
+      actions:assign(({context,event})=>({evidence:null,grant:phase("waiting"),generation:context.generation+1,
+        perspectives: perspectiveDiscoveryScope(event.key)===context.perspectives.scope && positiveDiscovery(event.phase)
+          ? {scope:context.perspectives.scope,items:context.perspectives.items.filter(p=>event.items.some(next=>next.uri===p.uri && perspectiveImplementationKey(next)===perspectiveImplementationKey(p)))}
+          : emptyPerspectiveEligibility()})),
     },
     EVIDENCE_OBSERVED: [
       { guard: ({ context, event }) => event.ownerKey !== context.owner.key || event.generation !== context.generation },
       { guard: ({ context, event }) => sameEvidence(context.evidence,event.evidence) },
       { guard: ({context,event}) => authorityChanged(context,event.evidence), target: ".resolving", reenter: true,
-        actions: assign(({context,event})=>({evidence:event.evidence,generation:context.generation+1})) },
-      { actions: assign(({event})=>({evidence:event.evidence})) },
+        actions: assign(({context,event})=>({evidence:event.evidence,perspectives:reconcileObserved(context,event.evidence),generation:context.generation+1})) },
+      { actions: assign(({context,event})=>{const perspectives=reconcileObserved(context,event.evidence);return {evidence:event.evidence,perspectives,grant:resolveAdmission(context.selection,event.evidence,context.access,perspectives)};}) },
     ],
-    QUERY_CHANGED: { target: ".waiting", reenter: true, actions: assign(({context})=>({generation:context.generation+1,evidence:null,grant:phase("waiting")})) },
-    CANCEL: { target: ".cancelled", actions: assign(({context})=>({generation:context.generation+1,evidence:null,grant:phase("waiting")})) },
+    QUERY_CHANGED: { target: ".waiting", reenter: true, actions: assign(({context})=>({generation:context.generation+1,evidence:null,grant:phase("waiting"),perspectives:emptyPerspectiveEligibility()})) },
+    CANCEL: { target: ".cancelled", actions: assign(({context})=>({generation:context.generation+1,evidence:null,grant:phase("waiting"),perspectives:emptyPerspectiveEligibility()})) },
   },
   states: {
     waiting: { on: { EXECUTE: { actions: ({ event }) => event.reject(maestroOffstageError()) } } },
-    resolving: { entry: assign(({context})=>({grant:resolveAdmission(context.selection,context.evidence,context.access)})), always: [
+    resolving: { entry: assign(({context})=>({grant:resolveAdmission(context.selection,context.evidence,context.access,context.perspectives)})), always: [
       { guard: ({context})=>context.grant.phase==="browse", target: "foreground.browse" },
       { guard: ({context})=>context.grant.phase==="catalog", target: "foreground.catalog" },
       { guard: ({context})=>context.grant.phase==="discovery", target: "discovery" },
@@ -276,8 +299,12 @@ export function axisAuthoringAllowed(snapshot: ForegroundSnapshot): boolean {
   if (snapshot.matches("cancelled")) return false;
   const {selection,evidence:e,access} = snapshot.context;
   return Boolean(selection.tab === "view" && selection.viewPanel !== "providers" && e && e.hydrated && !e.restoreError && e.queryAvailable &&
-    admitsPersonalSession(access,e.sessionKey) && e.policiesReady && e.discoveryPhase === "ready" && e.discoveryKey === e.expectedDiscoveryKey && !e.discoveryError &&
-    e.discoveryItems.some(provider => provider.uri === selection.selectedViewUri && provider.furniture && provider.editorTab === "axis"));
+    perspectiveContextValid(e,access) && snapshot.context.perspectives.scope===e.perspectiveScope &&
+    snapshot.context.perspectives.items.some(provider => provider.uri === selection.selectedViewUri && provider.furniture && provider.editorTab === "axis"));
+}
+export function selectEligiblePerspectives(snapshot: ForegroundSnapshot, scope: string): readonly PerspectiveEvidence[] {
+  const {perspectives,selection,access}=snapshot.context;
+  return !snapshot.matches("cancelled") && selection.tab==="view" && selection.viewPanel!=="providers" && access.state==="signedIn" && access.policyStage==="ready" && perspectives.scope===scope ? perspectives.items : [];
 }
 export function selectForegroundCapabilities(snapshot: ForegroundSnapshot) {
   const axis = snapshot.matches({foreground:"axis"});
@@ -403,10 +430,9 @@ export function createMaestroQueryViewCoordinator() {
       if(access.state!=="signedIn"||access.sessionKey!==previous.sessionKey){clearProviderModels();modelScope="";}
       if (JSON.stringify(previous) !== JSON.stringify(access)) actor.send({type:"ACCESS_OBSERVED",access});
     },
-    observeDiscovery(key: string, phase: string) {
+    observeDiscovery(key: string, phase: string, items: readonly PerspectiveEvidence[] = []) {
       if (stopped || !started) return;
-      const grant = actor.getSnapshot().context.grant;
-      if (grant.provider && (phase!=="ready" || key!==actor.getSnapshot().context.evidence?.discoveryKey)) actor.send({type:"DISCOVERY_OBSERVED",key,phase});
+      if (actor.getSnapshot().context.grant.provider) actor.send({type:"DISCOVERY_OBSERVED",key,phase,items});
     },
     observeEvidence(ownerKey: string, generation: number, evidence: ForegroundEvidence) {
       if (stopped) return;

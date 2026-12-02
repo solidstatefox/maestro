@@ -43,7 +43,7 @@ export function QueryInspectorButton({
   countQuery?: string | null;
   countFilename?: string;
   countAddr?: string;
-  extraQueries?: { id: string; label: string; query: string; filename: string; language?: "xml" | "sparql"; addr?: string }[];
+  extraQueries?: { id: string; label: string; query: string; filename: string; language?: "xml" | "sparql"; addr?: string; executable?: boolean }[];
   headerTone?: boolean;
   toolbarButton?: boolean;
   inputGroupTrigger?: boolean;
@@ -66,18 +66,18 @@ export function QueryInspectorButton({
   // Each tab may have its own execution target. Never borrow the Browse query's.
   const selectedExtraQuery = extraQueries.find((item) => item.id === activeTab);
   const showingCount = Boolean(countQuery?.trim()) && activeTab === "count";
-  const displayedExecutionAddr = (showingCount ? countAddr : selectedExtraQuery?.addr) ?? addr ?? sourceAddr;
+  const displayedExecutionAddr = selectedExtraQuery?.executable===false ? undefined : (showingCount ? countAddr : selectedExtraQuery?.addr) ?? addr ?? sourceAddr;
   const selectedCode = showingCount ? countQuery! : selectedExtraQuery?.query ?? query;
   const displayedLanguage = showingCount ? "sparql" : selectedExtraQuery?.language ?? language;
   // A derived XML inspector and its SPARQL Execute action share one address.
   const displayedCode = (() => {
-    if (displayedLanguage !== "xml" || !displayedExecutionAddr) return selectedCode;
+    if (displayedLanguage !== "xml" || !displayedExecutionAddr || fctQueryExecutionAddress(selectedCode)===displayedExecutionAddr) return selectedCode;
     try { return withFctQueryExecutionAddress(selectedCode, displayedExecutionAddr); }
     catch { return selectedCode; } // Non-FCT XML/debug text is not a query clone.
   })();
   const displayedFilename = showingCount ? (countFilename ?? "first-item-count.sparql").replace(/\.xml$/i, ".sparql") : selectedExtraQuery?.filename ?? filename;
   const execute = async () => {
-    if (!displayedExecutionAddr || !displayedCode.trim() || displayedLanguage !== "sparql") return;
+    if (selectedExtraQuery?.executable===false || !displayedExecutionAddr || !displayedCode.trim() || displayedLanguage !== "sparql") return;
     const operation = new AbortController();
     setExecution({ code: "", error: "", loading: true });
     try {
@@ -137,7 +137,7 @@ export function QueryInspectorButton({
             )}
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
               <span>{displayedFilename} · {displayedLanguage.toUpperCase()}</span>
-              {displayedLanguage === "sparql" && displayedExecutionAddr && <button type="button" onClick={() => void execute()} disabled={execution.loading || !/\b(?:SELECT|ASK)\b/i.test(displayedCode)}
+              {selectedExtraQuery?.executable!==false && displayedLanguage === "sparql" && displayedExecutionAddr && <button type="button" onClick={() => void execute()} disabled={execution.loading || !/\b(?:SELECT|ASK)\b/i.test(displayedCode)}
                 className="rounded border border-input px-3 py-1 text-foreground hover:bg-accent disabled:opacity-50">{execution.loading ? "Executing…" : "Execute Query"}</button>}
             </div>
             {execution.error && <ErrorDetails prefix="Query execution" error={execution.error} />}

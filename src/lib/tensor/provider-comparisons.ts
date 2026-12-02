@@ -13,7 +13,6 @@ import {requireFctExecutionAddress} from "../fct-execution-address";
 import {providerEvidenceSession} from "../provider-evidence-auth";
 import {loadPersonalAuthSession,personalWriteEndpoint} from "../personal-auth";
 import type {Metadata} from "./value-domain";
-import {readTensorLimits} from "./limits";
 const PATH_WITNESS=`SELECT (MAX(?step) AS ?distance) WHERE { { SELECT ?s ?o WHERE { VALUES (?s ?o) { (<urn:maestro:tensor:probe:a> <urn:maestro:tensor:probe:m>) (<urn:maestro:tensor:probe:m> <urn:maestro:tensor:probe:b>) } } } OPTION (TRANSITIVE, t_in(?s), t_out(?o), t_distinct, t_no_cycles, t_shortest_only, t_min(1), t_max(2), t_step('step_no') AS ?step) FILTER(?s=<urn:maestro:tensor:probe:a> && ?o=<urn:maestro:tensor:probe:b>) }`;
 export function providerComparisonExecutor(api:MaestroProviderBrowserApi,signal:AbortSignal,scope:FctQueryTree,enabled:readonly string[],timeoutMs:number){
   const addr=scope.attributes.addr;
@@ -23,7 +22,7 @@ export function providerComparisonExecutor(api:MaestroProviderBrowserApi,signal:
   const check=()=>{signal.throwIfAborted();api.getWorkspaceContext(signal);if(deadline!==undefined&&performance.now()>=deadline)throw new Error("Remote Tensor comparison deadline exceeded; narrow the population.");};
   const read=async(sparql:string):Promise<SparqlJsonResults>=>{
     check();const remaining=Math.max(1,Math.ceil(deadline!-performance.now()));
-    const response=await api.executeEvidenceQuery({addr,sparql,timeoutMs:Math.min(timeoutMs,remaining),maxResponseBytes:readTensorLimits().megabytes*1024*1024,deliveryTimeoutMs:remaining},signal);
+    const response=await api.executeEvidenceQuery({addr,sparql,timeoutMs:Math.min(timeoutMs,remaining),deliveryTimeoutMs:remaining},signal);
     check();const result=JSON.parse(new TextDecoder().decode(response.bytes)) as SparqlJsonResults & {incomplete?:boolean;error?:string};
     if(response.status!==200||response.partial||result.incomplete||result.error||!Array.isArray(result.results?.bindings))throw new Error("Incomplete remote comparison evidence");
     return result;

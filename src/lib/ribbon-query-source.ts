@@ -32,7 +32,7 @@ export const PROVIDER_QUERY_KINDS: readonly { value: ProviderKind; label: string
   { value: "fsm-providers", label: "FSM Providers" },
 ];
 
-type Source = { code: string; addr?: string; filename: string; note: string };
+type Source = { xml?: string; code: string; addr?: string; filename: string; note: string };
 type Input = {
   format: RibbonQueryFormat;
   session: PersonalAuthSession | null | undefined;
@@ -62,7 +62,11 @@ export function ribbonQuerySource(input: Input): Source {
       const endpoint = input.endpoints.find(item => graphServerUrlMatches(item.url, personalEndpointUrl, item.schemeInferred));
       if (!existing && !endpoint) return unavailable("The Providers query personal graph server is not registered.");
       const tree = existing ? input.tree : providerFctQuery(input.tree, providerKind, graph, endpoint!.url, input.batchSize);
-      return { filename, addr: tree.attributes.addr, code: compileFctXmlToSparql(serializeFctQuery(tree)).query,
+      const xml=serializeFctQuery(tree);
+      let code: string;
+      try { code=compileFctXmlToSparql(xml).query; }
+      catch (error) { return { ...unavailable(error instanceof Error ? error.message : String(error)), xml, addr:tree.attributes.addr }; }
+      return { filename, xml, addr: tree.attributes.addr, code,
         note: "The Providers buttons are fixed. This is the selected catalog's FCT-compiled SPARQL preview; transport-time rewrites and card enrichment are separate." };
     }
     const { graphs, addr } = personalDiscoveryTarget(session);

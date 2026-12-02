@@ -5,6 +5,7 @@ import { transformWithMaestroSaxon } from "@/lib/maestro-browser-xslt";
 import { compileProviderXsltQuery } from "@/lib/provider-xslt-query";
 import { cachedFetchFct } from "@/lib/client-query-cache";
 import { ProviderFurnitureChannel, type ProviderResults, type ProviderResultsPage, type ProviderWorkspaceMemo } from "./provider-workspace-furniture";
+import { ProviderFacetPresentation, type ProviderFacetValues } from "./provider-facet-presentation";
 import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";
 import { fctProjectPage } from "@/lib/fct-client";
 import { mergeValuesQueryClone } from "@/canvas/utils/fct-response";
@@ -54,6 +55,16 @@ export async function loadMaestroUiLibrary(name: "maplibre-gl") {
 
 const mountedSignals = new Map<string, AbortSignal>();
 const mountScopes = new WeakMap<AbortSignal, MaestroQueryScope>();
+const facetPresentation = new WeakMap<AbortSignal,ProviderFacetPresentation>();
+function requireFacetPresentation(signal:AbortSignal) {
+  requireMountScope(signal);
+  const channel=facetPresentation.get(signal);
+  if(!channel)throw new DOMException("Inactive provider presentation", "AbortError");
+  return channel;
+}
+export function updateProviderFacetValues(signal:AbortSignal,values?:ProviderFacetValues) {
+  requireFacetPresentation(signal).publish(values);
+}
 type FurnitureContext = {channel: ProviderFurnitureChannel; navigate?: (nodeId: string) => void; queryXml?: string; hostUrn?: string; memo?: ProviderWorkspaceMemo; highlightNode?: (id:string)=>void; bindResource?: (id:string,featureId:string,uri:string)=>void; mountedLibrary?: boolean};
 const furnitureMounts = new WeakMap<AbortSignal, FurnitureContext>();
 export function registerProviderFurniture(signal: AbortSignal, channel: ProviderFurnitureChannel, navigate?: (nodeId: string) => void, context?: Pick<FurnitureContext,"queryXml"|"hostUrn"|"memo"|"highlightNode"|"bindResource">) {
@@ -73,6 +84,7 @@ export function registerMaestroProviderMount(urn: string, signal: AbortSignal, s
   if (previous && previous !== signal) unregisterMaestroProviderMount(urn, previous);
   mountedSignals.set(urn, signal);
   mountScopes.set(signal, scope);
+  facetPresentation.set(signal,new ProviderFacetPresentation(signal));
 }
 function requireMountScope(signal?: AbortSignal): MaestroQueryScope {
   const scope = signal && mountScopes.get(signal);
@@ -83,6 +95,7 @@ export function unregisterMaestroProviderMount(urn: string, signal: AbortSignal)
   const current = mountedSignals.get(urn) === signal;
   if (current) mountedSignals.delete(urn);
   mountScopes.delete(signal);
+  facetPresentation.delete(signal);
   const furniture=furnitureMounts.get(signal);
   if (current) furniture?.highlightNode?.("");
   furniture?.channel.detach(signal);
@@ -94,6 +107,8 @@ export function unregisterMaestroProviderMount(urn: string, signal: AbortSignal)
 export type MaestroProviderBrowserApi = {
   getComponent: typeof resolveMaestroComponent;
   getMountSignal: (urn: string) => AbortSignal | undefined;
+  getFacetValues: (signal:AbortSignal)=>ProviderFacetValues;
+  subscribeFacetValues: (listener:(values:ProviderFacetValues)=>void,signal:AbortSignal)=>()=>void;
   executeQuery: (query: ProviderQueryRequest, signal?: AbortSignal) => Promise<string>;
   compileQuery: typeof compileProviderXsltQuery;
   transformXml: (stylesheet: string, xml: string, signal?: AbortSignal) => Promise<string>;
@@ -124,6 +139,8 @@ export function installMaestroProviderBridge(): MaestroProviderBrowserApi {
   if (!window.MaestroProvider) window.MaestroProvider = {
     getComponent: resolveMaestroComponent,
     getMountSignal: urn => mountedSignals.get(urn),
+    getFacetValues: signal => requireFacetPresentation(signal).read(),
+    subscribeFacetValues: (listener,signal) => requireFacetPresentation(signal).subscribe(listener),
     executeQuery: (query, signal) => executeProviderDerivedQuery(query, signal, requireMountScope(signal)),
     compileQuery: compileProviderXsltQuery,
     transformXml: (stylesheet, xml, signal) => transformWithMaestroSaxon(stylesheet, xml, { signal }),

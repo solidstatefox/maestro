@@ -31,6 +31,10 @@ test('positive prototype configuration preserves canonical identities and the or
  assert.deepEqual(plain(author.axisFeatureIds(author.findAuthoringNode(both,'b'))),['c','d']);
  assert.equal(author.childNamed(author.findAuthoringNode(both,'c'),'axis'),undefined);
  assert.equal(author.weightFor(author.childNamed(author.findAuthoringNode(both,'b'),'axis'),'c'),5);
+ const w=author.childNamed(author.findAuthoringNode(both,'b'),'axis').children.find(n=>n.attributes.feature==='c');assert.deepEqual(plain(w.attributes),{feature:'c'});
+ const hard=author.setCompulsoryValue(both,'b','c');assert.deepEqual(plain(author.axisFeatureIds(author.findAuthoringNode(hard,'b'))),['d']);
+ const none=author.setCompulsoryValue(hard,'b','d');assert.equal(author.childNamed(author.findAuthoringNode(none,'b'),'axis'),undefined);
+ const again=author.setPrototypicalValue(none,'b','c');assert.equal(author.weightFor(author.childNamed(author.findAuthoringNode(again,'b'),'axis'),'c'),5);
 });
 test('ranking projection preserves complete order, zero scores, rejects unresolved and distinguishes scoped blank-node roots',()=>{
  const result={complete:true,unresolved:[],rejected:[],ranked:[{root:term('urn:b'),score:1},{root:term('urn:a'),score:0}]};
@@ -68,7 +72,8 @@ test('actual evidence transport retains upstream completion witness and never us
  response=new Response(body,{headers:{'X-Maestro-Upstream-Status':'200'}});
  const result=await transport.executeProviderEvidenceQuery(query,signal,scope);
  assert.equal(result.status,200);assert.equal(result.partial,false);assert.ok(result.scope);assert.equal(request.url,'/proxy/api/sparql');
- assert.deepEqual(JSON.parse(request.init.body),{addr:query.addr,query:query.sparql,responseScope:'request',maxResponseBytes:1024});assert.equal(request.init.headers['x-maestro-view-ribbon'],scope.ribbon);
+ assert.deepEqual(JSON.parse(request.init.body),{addr:query.addr,query:query.sparql,responseScope:'request',maxResponseBytes:1024});
+ response=new Response(body,{headers:{'X-Maestro-Upstream-Status':'200'}});const {maxResponseBytes:unused,...uncapped}=query;await transport.executeProviderEvidenceQuery(uncapped,signal,scope);assert.deepEqual(JSON.parse(request.init.body),{addr:query.addr,query:query.sparql,responseScope:'request'});assert.equal(request.init.headers['x-maestro-view-ribbon'],scope.ribbon);
  for(const headers of [{'X-Maestro-Upstream-Status':'206'},{'X-Maestro-Upstream-Status':'200','X-Maestro-Incomplete':'true'},{'X-Maestro-Upstream-Status':'200','X-Maestro-Upstream-SQL-State':'S1TAT'},{}]){response=new Response(body,{headers});await assert.rejects(transport.executeProviderEvidenceQuery(query,signal,scope),/Incomplete or unverified/);}
 });
 
@@ -132,8 +137,8 @@ test('Providers approval marker uses the actual normal, hover and selected butto
 test('Axis editor uses shared Kind operand validation and registry-driven required parameters',()=>{
  const ui=fs.readFileSync('src/components/ui/tensor-axis-editor.tsx','utf8');
  assert.match(ui,/const required=param\.required/);assert.match(ui,/"aria-required":required/);assert.match(ui,/"aria-invalid":Boolean\(invalid\)/);assert.match(ui,/htmlFor=\{id\}/);assert.match(ui,/parseAxisParameter\(param,value\)/);assert.match(ui,/resolveTensorOperand\(prototypeTerm\(n\),d\.input,kinds\)/);assert.match(ui,/disabled=\{Boolean\(validationError\|\|shareError\)\}/);assert.doesNotMatch(ui,/Required if declared/);
- const mount=fs.readFileSync('src/canvas/tab/view/resemblance-provider.tsx','utf8');assert.match(mount,/snapshotMaestroKindDefinitions\(\)/);assert.match(mount,/JSON\.stringify\(\[evidenceKey,kinds\.revision,plan\.authoring\.rankKey/);assert.match(mount,/worker.call\("compute",\{plan,evidence:response,registry:registry.workerSource\(\),kinds,maxComparisons:limits.comparisons,remoteEntryPoints\},signal,phase,\[response.bytes\],remote\)/);assert.doesNotMatch(mount,/loadMaestroKinds\(/);
- const controller=fs.readFileSync('src/canvas/utils/workspace-controller.tsx','utf8');assert.match(controller,/queryTree\.attributes\.addr,kindsRevision\]\)/);assert.match(controller,/providerFurnitureKey: foregroundCapabilities.furnitureKey/);const authority=fs.readFileSync('src/lib/app-lifecycle/query-view-ownership.ts','utf8');assert.match(authority,/provider.editorTab === "axis"/);assert.match(authority,/provider, e.providerRevision/);
+ const mount=fs.readFileSync('src/canvas/tab/view/resemblance-provider.tsx','utf8');assert.match(mount,/snapshotMaestroKindDefinitions\(\)/);assert.match(mount,/JSON\.stringify\(\[evidenceKey,kinds\.revision,plan\.authoring\.rankKey/);assert.match(mount,/worker.call\("compute",\{plan,evidence:response,registry:registry.workerSource\(\),kinds,remoteEntryPoints\},signal,phase,\[response.bytes\],remote\)/);assert.doesNotMatch(mount,/loadMaestroKinds\(/);
+ const controller=fs.readFileSync('src/canvas/utils/workspace-controller.tsx','utf8');assert.match(controller,/queryTree\.attributes\.addr,kindsRevision\]\)/);assert.match(controller,/providerFurnitureKey: foregroundCapabilities.furnitureKey/);const authority=fs.readFileSync('src/lib/app-lifecycle/query-view-ownership.ts','utf8');assert.match(authority,/provider.editorTab === "axis"/);assert.match(authority,/implementation, e.providerRevision/);
 });
 
 test('recursive correspondence comes from actual traces and supports a single pair or empty candidate side',()=>{
@@ -185,7 +190,7 @@ test('provider Results uses exactly the Browse joined toggle presentation and ac
  const toggle=browse.match(/className="(size-9 shrink-0 border-0 p-0 text-sm data-\[state=on\][^"]+)"/)[1];
  assert.ok(provider.includes(group));assert.ok(provider.includes(toggle));assert.ok(inspector.includes(toggle));
  assert.match(inspector,/buttonGroupTrigger && !buttonText[\s\S]*?<Toggle pressed=\{open\}/);
- assert.match(provider,/query=\{page.populationQuery.xml\}/);assert.match(provider,/query:page.populationQuery.sparql/);
+ assert.match(provider,/query:page.populationQuery.xml/);assert.match(provider,/query:page.populationQuery.sparql/);
 });
 
 
@@ -211,4 +216,18 @@ test('a compulsory structural branch is an unscored anchor, not a score or a los
  assert.equal(geom.series[1].vertices.filter(v=>v.winner).length,1);assert.equal(page.rows[0].badges.length,2);assert.equal(page.rows[0].score,.7);
  const one=presentation.makeSpiderGeometry([axis],[{key:entry.key,label:'B',color:'#123456',trace}],x=>x);
  assert.equal(one.series[1].vertices.length,1);assert.equal(one.series[1].vertices[0].values.length,2);
+});
+
+test('complete evidence beyond former 5000-row ceiling is accepted, but truncation still fails',()=>{
+ const tree=load('src/lib/sankey-query-tree.ts');
+ const sankey=load('src/lib/sankey-evidence.ts',{'./sankey-query-tree':tree});
+ const {decodeTensorEvidence,expandFeatureTree}=load('src/lib/tensor/evidence.ts',{'../sankey-query-tree':tree,'../sankey-evidence':sankey});
+ const branch={id:'b',iri:'urn:p',direction:'forward',hardRid:'b',children:[]};
+ const plan={branches:[branch],prototype:{axes:[{branch,features:[{children:[]}]}]}};
+ const projection={rootColumn:'tensorRoot',countColumn:'tensorCount',columns:[{branchId:'b',column:'tensorV1'}],paths:[['b']]};
+ const bindings=Array.from({length:5001},(_,i)=>({tensorRoot:term('urn:candidate:'+i),tensorV1:term('urn:value:'+i),tensorCount:{type:'literal',value:'5001'}}));
+ const response={status:200,partial:false,scope:'exact',payload:{head:{vars:['tensorRoot','tensorV1','tensorCount']},results:{bindings}}};
+ const evidence=decodeTensorEvidence(plan,projection,response);
+ assert.equal(evidence.rows.length,5001);assert.equal(expandFeatureTree(plan,evidence).length,5001);
+ assert.throws(()=>decodeTensorEvidence(plan,projection,{...response,payload:{...response.payload,results:{bindings:bindings.slice(0,5000)}}}),/row count mismatch/);
 });

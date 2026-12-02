@@ -371,12 +371,13 @@ export function usePersonalFacetProviders(
     const controller = new AbortController();
     const session=registry.acquireReadScope(readScope,createFacetProviderReadSession,watch);
     registry.send({ type: "DISCOVERY_STARTED", requestKey: scope, applicabilityKey, evidenceKey });
+    let published=false;
     void discoverClientFacetProviders({properties:key.split("\n"),queryXml:provenance.current,datatypeEvidence:JSON.parse(evidenceKey)},controller.signal,
       (tags) => {
         if (!controller.signal.aborted) registry.send({ type: "DISCOVERY_TAGS_RESOLVED", requestKey: scope, tags });
-      },session,matches=>{if(!controller.signal.aborted)registry.send({type:"DISCOVERY_POTENTIAL_RESOLVED",requestKey:scope,matches});})
+      },session,matches=>{if(!controller.signal.aborted){published=true;registry.send({type:"DISCOVERY_RESOLVED",requestKey:scope,matches,evidenceKey});}},(family,matches)=>{if(!controller.signal.aborted)registry.send({type:"DISCOVERY_FAMILY_RESOLVED",requestKey:scope,family,matches,evidenceKey});},error=>{if(!controller.signal.aborted)registry.send({type:"DISCOVERY_DIAGNOSTIC",requestKey:scope,error});})
       .then(matches => {
-        if(!controller.signal.aborted)registry.send({type:"DISCOVERY_RESOLVED",requestKey:scope,matches,evidenceKey});
+        if(!controller.signal.aborted&&!published)registry.send({type:"DISCOVERY_RESOLVED",requestKey:scope,matches,evidenceKey});
       }).catch(cause=>{
         if(!controller.signal.aborted)registry.send({type:"DISCOVERY_FAILED",requestKey:scope,
           error:cause instanceof Error?cause.message:"Provider discovery failed"});

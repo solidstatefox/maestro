@@ -1,7 +1,7 @@
 "use client";
 
-import { useLayoutEffect } from "react";
-import { installMaestroProviderBridge, mountMaestroProviderHtml, registerMaestroProviderMount, unregisterMaestroProviderMount, registerProviderFurniture } from "@/lib/maestro-provider-dom";
+import { useLayoutEffect, useRef } from "react";
+import { installMaestroProviderBridge, mountMaestroProviderHtml, registerMaestroProviderMount, unregisterMaestroProviderMount, registerProviderFurniture, updateProviderFacetValues } from "@/lib/maestro-provider-dom";
 import type { ProviderFurnitureChannel, ProviderWorkspaceMemo } from "@/lib/provider-workspace-furniture";
 import { transformProviderXslt } from "@/lib/maestro-provider-xslt";
 import type { MaestroQueryViewCoordinator } from "@/lib/app-lifecycle/query-view-ownership";
@@ -29,6 +29,13 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
   foregroundGeneration: number;
   foregroundReady: boolean;
 }) {
+  const facetSnapshot=useRef(facetValues);
+  const mountedLease=useRef<AbortSignal | null>(null);
+  useLayoutEffect(() => {
+    facetSnapshot.current=facetValues;
+    const lease=mountedLease.current;
+    if(lease && !lease.aborted && window.MaestroProvider?.getMountSignal(componentUrn)===lease) updateProviderFacetValues(lease,facetValues);
+  },[componentUrn,facetValues]);
   useLayoutEffect(() => {
     const target = document.getElementById(componentUrn);
     if (!target) return;
@@ -48,6 +55,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
       const cleanup = () => {
         try {
           const wasCurrent = window.MaestroProvider?.getMountSignal(componentUrn) === signal;
+          if(mountedLease.current===signal)mountedLease.current=null;
           unregisterMaestroProviderMount(componentUrn, signal);
           if (wasCurrent) window.MaestroProvider?.clearFacetDecorations(providerUri);
         } finally { finish(); }
@@ -55,8 +63,10 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
       signal.addEventListener("abort", cleanup, {once:true});
       try {
         registerMaestroProviderMount(componentUrn, signal, scope);
+        mountedLease.current=signal;
+        updateProviderFacetValues(signal,facetSnapshot.current);
         if (furniture) { target.replaceChildren(); target.removeAttribute("role"); registerProviderFurniture(signal, furniture, navigateQueryNode, {queryXml, hostUrn:componentUrn, memo:workspaceMemo, highlightNode:highlightQueryNode, bindResource:bindQueryNodeResource}); }
-        const markup = await transformProviderXslt(stylesheet, {queryXml, describeXml, resultXml, componentUrn, metadata, facetValues}, signal);
+        const markup = await transformProviderXslt(stylesheet, {queryXml, describeXml, resultXml, componentUrn, metadata, facetValues:facetSnapshot.current}, signal);
         if (current()) mountMaestroProviderHtml(componentUrn, markup);
       } catch (error) {
         if (current()) {
@@ -74,6 +84,6 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
       }
     });
     return () => intent.abort();
-  }, [providerUri, componentUrn, stylesheet, queryXml, resultXml, describeXml, approved, metadata, facetValues, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource, foregroundCoordinator, foregroundGeneration, foregroundReady]);
+  }, [providerUri, componentUrn, stylesheet, queryXml, resultXml, describeXml, approved, metadata, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource, foregroundCoordinator, foregroundGeneration, foregroundReady]);
   return <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col" id={componentUrn} data-maestro-provider={providerUri} data-approved={approved ? "true" : "false"} />;
 }

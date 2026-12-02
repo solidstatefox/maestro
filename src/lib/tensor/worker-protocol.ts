@@ -14,7 +14,7 @@ export type EvidenceBytes={status:number;partial:boolean;scope:string;bytes:Arra
 export type LabelSnapshot=ReturnType<typeof snapshotTensorLabels>;
 export type FocusSummary=Omit<FocusedTensorPopulation,"entries"|"axes"|"branches"> & {count:number;rows:ProviderResultRow[];comparisons:number;needsFocused:boolean};
 export type TensorWorkerCommands={
-  compute:{input:{plan:TensorExecutionPlan;evidence?:EvidenceBytes;registry:ReturnType<TensorCatalog["workerSource"]>;kinds:ReturnType<typeof snapshotMaestroKindDefinitions>;maxComparisons:number;remoteEntryPoints?:readonly string[]};output:null};
+  compute:{input:{plan:TensorExecutionPlan;evidence?:EvidenceBytes;registry:ReturnType<TensorCatalog["workerSource"]>;kinds:ReturnType<typeof snapshotMaestroKindDefinitions>;remoteEntryPoints?:readonly string[]};output:null};
   focus:{input:{plan:TensorExecutionPlan;labels:LabelSnapshot};output:FocusSummary};
   focusedEvidence:{input:{plan:TensorExecutionPlan;path:SankeyQueryBranch[];evidence:EvidenceBytes};output:FocusSummary};
   page:{input:{rows:readonly ProviderResultRow[]};output:{geometry:SpiderGeometry;rows:ProviderResultRow[]}};

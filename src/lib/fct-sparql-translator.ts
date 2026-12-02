@@ -27,7 +27,7 @@ export type PredicateAnalysisStage = { kind: "incidence" | "coverage" | "value-c
   | { kind: "population" };
 
 /** Internal, read-only correlated projection. Not a public FCT view or route. */
-export type TensorEvidenceStage = { branches: readonly TensorEvidenceBranch[]; maxRows: number };
+export type TensorEvidenceStage = { branches: readonly TensorEvidenceBranch[] };
 export type FctSparqlView = FctViewType;
 export type CompiledFctQuery = {
   query: string;
@@ -455,7 +455,7 @@ function compileConstraints(
   subject: SparqlTerm,
   patterns: SparqlPattern[],
   errors: string[],
-  state: { next: number; target: SparqlTerm | null; targetParent: SparqlTerm | null; focusParent?: { term: SparqlTerm; predicate: string; direction: "forward" | "reverse" }; focusAncestors?: SparqlTerm[]; statusBindings: Array<{ variable: string; uri: string; addr?: string }>; badgeColumns?: Array<{ colName: string; property: string; direction: "forward" | "reverse"; variable: SparqlTerm }>; grouping: Array<{ subject: SparqlTerm; predicate: SparqlTerm; direction: "forward" | "reverse" }>; relationBindings: Map<string, SparqlTerm>; mergeProjectionNodes?: ReadonlySet<XmlNode>; references?: FctValueReferenceResolver },
+  state: { next: number; target: SparqlTerm | null; targetParent: SparqlTerm | null; focusParent?: { term: SparqlTerm; predicate: string; direction: "forward" | "reverse" }; focusAncestors?: SparqlTerm[]; statusBindings: Array<{ variable: string; uri: string; addr?: string }>; badgeColumns?: Array<{ colName: string; property: string; direction: "forward" | "reverse"; variable: SparqlTerm }>; grouping: Array<{ subject: SparqlTerm; predicate: SparqlTerm; direction: "forward" | "reverse" }>; relationBindings: Map<string, SparqlTerm>; mergeProjectionNodes?: ReadonlySet<XmlNode>; references?: FctValueReferenceResolver; tensorEvidence?: boolean },
   isViewScope = true,
   ancestors: SparqlTerm[] = [variable("s1")],
 ): void {
@@ -601,7 +601,7 @@ function compileConstraints(
       // Group markers are resolved in the same compilation walk as the normal
       // relationship. Immediate siblings of <view>, or its carrier, are the
       // only legal grouping scope. Do not perform a separate XML validation pass.
-      const grouped = (node.attributes.group ?? "").trim().toLowerCase() === "true";
+      const grouped = !state.tensorEvidence && (node.attributes.group ?? "").trim().toLowerCase() === "true";
       if (grouped) {
         const viewNearby = nodes.some((sibling) => sibling.name === "view" ||
           ((sibling.name === "property" || sibling.name === "property-of") && sibling.children.some((child) => child.name === "view")));
@@ -629,7 +629,7 @@ function compileConstraints(
       const isExcluded = ["yes", "true", "1"].includes((node.attributes.exclude ?? "").trim().toLowerCase());
       // An unbound grouping dimension is NOT an ordinary required filter.
       // Its triple is added only by the grouped LIST compilation below.
-      if (grouped && node.children.length === 0 && !isExcluded) continue;
+      if (grouped && node.children.length === 0 && !isExcluded && !state.tensorEvidence) continue;
       // Every bound value is an independent existential match of the same
       // predicate. Two values on one relationship mean A AND B, not that one
       // ?value variable must simultaneously equal two different terms.
@@ -1250,7 +1250,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
       statusBindings:[] as Array<{variable:string;uri:string;addr?:string}>,
       grouping:[] as Array<{subject:SparqlTerm;predicate:SparqlTerm;direction:"forward"|"reverse"}>,
       relationBindings:new Map<string,SparqlTerm>(),
-      references:{rootId,subjects:referencedSubjects,buildPopulation,ancestors:omitted}};
+      references:{rootId,subjects:referencedSubjects,buildPopulation,ancestors:omitted},tensorEvidence:Boolean(tensorEvidenceStage)};
     compileConstraints(cloned.children,variable("s1"),innerWhere,innerErrors,innerState);
     if (innerErrors.length) throw new Error(innerErrors.join(" "));
     const subText = cloned.children.find(child => child.name === "text");
@@ -1276,6 +1276,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
     relationBindings: Map<string, SparqlTerm>;
     mergeProjectionNodes?: ReadonlySet<XmlNode>;
     references?: FctValueReferenceResolver;
+    tensorEvidence?: boolean;
   } = {
     next: 2,
     target: null,
@@ -1283,7 +1284,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
     statusBindings: [],
     grouping: [],
     relationBindings: new Map(),
-    references: referenceResolver,
+    references: referenceResolver, tensorEvidence: Boolean(tensorEvidenceStage),
     mergeProjectionNodes: view === FCT_VIEW_TYPES.MERGE_VALUES ? mergeProjectionNodes : undefined,
     badgeColumns: badgesEnabled ? [] : undefined,
   };
@@ -1439,10 +1440,9 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     buildAskQuery(directives, statusScope(patterns), preserveScopeBindings || state.statusBindings.length>0);
   const directives = queryDirectives(root);
   if (tensorEvidenceStage) {
-    if (view !== FCT_VIEW_TYPES.LIST || viewParent !== root || graphOnly || countOnly || discoverGraph || federation || state.statusBindings.length || state.grouping.length)
-      throw new Error("Tensor evidence requires an ordinary, root-scoped population without federation or grouping.");
-    const {branches, maxRows} = tensorEvidenceStage;
-    if (!Number.isSafeInteger(maxRows) || maxRows < 1 || maxRows >= Number.MAX_SAFE_INTEGER) throw new Error("Invalid Tensor evidence row budget.");
+    if (view !== FCT_VIEW_TYPES.LIST || graphOnly || countOnly || discoverGraph || federation || state.statusBindings.length)
+      throw new Error("Tensor evidence requires an ordinary population without federation.");
+    const {branches} = tensorEvidenceStage;
     const rootVar = variable("s1");
     const columns: TensorEvidenceProjection["columns"][number][] = [];
     const bindings = new Map<string,{term:SparqlTerm;column:string;edge?:SparqlPattern}>();
@@ -1470,35 +1470,33 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       {kind:"function",name:"isIRI",args:[termExpr(rootVar)]},{kind:"function",name:"isBlank",args:[termExpr(rootVar)]})};
     const rootProjection:SparqlProjection={expression:termExpr(rootVar),as:variable("tensorRoot")};
     const projectPath=(path:readonly TensorEvidenceBranch[]):SparqlPattern[]=>{
-      // A nested OPTIONAL must retain its actual parent. Hard bindings are
-      // already supplied by the complete original population constraints.
+      // Exact candidate constraints bind the full correlated relationship tree.
+      // A mixed terminal binding may project additional same-predicate operands.
       let patterns:SparqlPattern[]=[];
-      for(let i=path.length-1;i>=0;i--){const edge=bindings.get(path[i].id)!.edge;if(edge)patterns=[{kind:"optional",patterns:[edge,...patterns]}];}
+      for(let i=path.length-1;i>=0;i--){const edge=bindings.get(path[i].id)!.edge;if(edge)patterns=[edge,...patterns];}
       return patterns;
     };
     const pathQuery=(path:readonly TensorEvidenceBranch[]):SparqlSelectQuery=>({kind:"select",directives:[],distinct:true,
       projections:[rootProjection,...path.map(branch=>{const binding=bindings.get(branch.id)!;return {expression:termExpr(binding.term),as:variable(binding.column)};})],
-      where:scopeWith([resourceFilter,...projectPath(path)]),limit:maxRows+1});
+      where:scopeWith([resourceFilter,...projectPath(path)])});
     // Factor the Sankey relationship tree into independent maximal paths.
     // Each SELECT sees ALL obligatory FCT constraints, but projects only its
-    // own ancestry. UNION never multiplies independent sibling values. A
-    // missing optional path still witnesses its root (and any bound prefix).
+    // own ancestry. UNION never multiplies independent sibling values.
     // All paths share ONE upstream result scope, including blank-node labels.
-    // A per-path cap is safe: if any DISTINCT path exceeds the total budget,
-    // the union also exceeds it. DISTINCT across paths removes equal prefixes.
+    // DISTINCT across paths removes equal prefixes. No population cap.
     const allProjections:SparqlProjection[]=[{expression:termExpr(variable("tensorRoot"))},...columns.map(c=>({expression:termExpr(variable(c.column))}))];
-    const boundedEvidence:SparqlSelectQuery=paths.length===1?pathQuery(paths[0]):{kind:"select",directives:[],distinct:true,
-      projections:allProjections,where:[{kind:"union",branches:paths.map(path=>[{kind:"subquery",query:pathQuery(path)}])}],limit:maxRows+1};
-    // The cap is a completeness guard, never a sample that may be ranked.
+    const completeEvidence:SparqlSelectQuery=paths.length===1?pathQuery(paths[0]):{kind:"select",directives:[],distinct:true,
+      projections:allProjections,where:[{kind:"union",branches:paths.map(path=>[{kind:"subquery",query:pathQuery(path)}])}]};
+    // Count the entire evidence relation to detect truncated upstream replies.
     const count:SparqlSelectQuery={kind:"select",directives:[],projections:[{
       expression:{kind:"aggregate",name:"COUNT",distinct:false,expression:termExpr({kind:"raw-term",value:"*"})},as:variable("tensorCount")
-    }],where:[{kind:"subquery",query:boundedEvidence}]};
+    }],where:[{kind:"subquery",query:completeEvidence}]};
     const outer:SparqlSelectQuery={kind:"select",directives,projections:[{expression:termExpr(variable("tensorCount"))},
       {expression:termExpr(variable("tensorRoot"))},...columns.map(c=>({expression:termExpr(variable(c.column))}))],where:[
-      {kind:"subquery",query:count}, {kind:"optional",patterns:[{kind:"subquery",query:boundedEvidence}]}
+      {kind:"subquery",query:count}, {kind:"optional",patterns:[{kind:"subquery",query:completeEvidence}]}
     ]};
-    return {query:new SparqlQueryDocument(outer).toString(),view,limit:maxRows+1,offset:0,timeoutMs,target:serializeTerm(rootVar),graphOnly:false,countOnly:false,
-      statusBindings:[],tensorEvidence:{columns,paths:paths.map(path=>path.map(b=>b.id)),maxRows,rootColumn:"tensorRoot",countColumn:"tensorCount"}};
+    return {query:new SparqlQueryDocument(outer).toString(),view,limit:0,offset:0,timeoutMs,target:serializeTerm(rootVar),graphOnly:false,countOnly:false,
+      statusBindings:[],tensorEvidence:{columns,paths:paths.map(path=>path.map(b=>b.id)),rootColumn:"tensorRoot",countColumn:"tensorCount"}};
   }
   const countProjection = (term: SparqlTerm): SparqlProjection => ({ expression: { kind: "aggregate", name: "COUNT", distinct: true, expression: termExpr(term) }, as: variable("n") });
   const buildIndexedTextWhere = (): SparqlPattern[] => {

@@ -49,7 +49,10 @@ test("query inspector exposes actual XML/SPARQL pairs and uses read-only proxy",
   assert.match(configure, /Kinds SPARQL/);
   assert.match(configure, /compileFctXmlToSparql\(valuesXml\)/);
   // Execute must use the address of the displayed tab, not the active Browse query.
-  assert.match(inspector, /const displayedExecutionAddr = \(showingCount \? countAddr : selectedExtraQuery\?\.addr\) \?\? addr \?\? sourceAddr/);
+  assert.match(inspector, /const displayedExecutionAddr = selectedExtraQuery\?\.executable===false \? undefined : \(showingCount \? countAddr : selectedExtraQuery\?\.addr\) \?\? addr \?\? sourceAddr/);
+  // Diagnostic-only tabs must not borrow an execution target or dispatch a query.
+  assert.match(inspector, /if \(selectedExtraQuery\?\.executable===false \|\| !displayedExecutionAddr/);
+  assert.match(inspector, /selectedExtraQuery\?\.executable!==false && displayedLanguage === "sparql" && displayedExecutionAddr/);
   assert.match(inspector, /JSON\.stringify\(\{ query: displayedCode, addr: displayedExecutionAddr \}\)/);
   assert.match(inspector, /executionAddr=\{displayedExecutionAddr\}/);
   assert.doesNotMatch(inspector, /JSON\.stringify\(\{ query: displayedCode, addr \}\)/);

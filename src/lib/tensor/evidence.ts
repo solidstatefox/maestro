@@ -3,7 +3,7 @@ import type { SankeyTerm } from "../sankey-coverage";
 import { sankeyTermKey, type SankeyTreeEdge } from "../sankey-query-tree";
 import { observedSankeyEdge, sankeyEvidencePaths } from "../sankey-evidence";
 import type { TensorAuthoringPlan, TensorEvidenceBranch, PrototypeAxis } from "./compiler";
-export type TensorEvidenceProjection = Readonly<{columns: readonly Readonly<{branchId:string;column:string}>[];paths:readonly (readonly string[])[];maxRows:number;rootColumn:string;countColumn:string}>;
+export type TensorEvidenceProjection = Readonly<{columns: readonly Readonly<{branchId:string;column:string}>[];paths:readonly (readonly string[])[];rootColumn:string;countColumn:string}>;
 export type EvidenceRow = Readonly<{root:SankeyTerm;bindings:Readonly<Record<string,SankeyTerm>>}>;
 export type CorrelatedEdge = SankeyTreeEdge & {root:SankeyTerm;row:number};
 export type TensorEvidence = Readonly<{scope:string;rows:readonly EvidenceRow[];edges:readonly CorrelatedEdge[];complete:true}>;
@@ -45,7 +45,6 @@ export function decodeTensorEvidence(plan:TensorAuthoringPlan,projection:TensorE
   if(!Array.isArray(vars)||vars.length!==expectedColumns.length||expectedColumns.some(c=>!vars.includes(c)))bad("unexpected evidence columns");
   if(!Array.isArray(result.bindings)||!result.bindings.length) return bad("missing count witness");
   const raw=result.bindings as unknown[];const total=count(record(raw[0])[projection.countColumn]);
-  if(total>projection.maxRows)bad(`exact evidence exceeds row budget (${total} > ${projection.maxRows}) after relationship-path factorization; narrow the root population or adjust the evidence budget.`);
   if(raw.length!==Math.max(total,1))bad("row count mismatch; response is truncated");
   const rows:EvidenceRow[]=[],keys=new Set<string>();
   const terms=new Map<string,SankeyTerm>();

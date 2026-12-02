@@ -50,17 +50,21 @@ export function parseAxisParameter(p:Parameter, raw:string):unknown {
 }
 export function functionRef(registry: TensorCatalog, n: FctQueryNode | undefined, fallback: string,
   kinds: readonly Definition["kind"][]): FunctionReference {
-  if (n) { attrs(n, ["iri", "version"]); if(!n.attributes.iri) fail(`missing function IRI in ${n.name}`); }
+  if (n) { attrs(n, ["iri", "version"]);  }
   const d = registry.get(n?.attributes.iri ?? fallback, n?.attributes.version);
   if (!kinds.includes(d.kind) || !registry.isEligible(d)) fail(`unavailable or incompatible function ${d.iri}`);
-  const m: Record<string, unknown> = Object.create(null);
+  // Initialize registry defaults before overlaying explicitly supplied XML.
+  const m: Record<string, unknown> = Object.assign(Object.create(null),
+    Object.fromEntries(d.parameters.filter(p => p.defaultValue !== undefined).map(p => [p.name, p.defaultValue])));
+  const seenParameters=new Set<string>();
   for (const p of n?.children ?? []) {
     if (p.name !== "param") fail(`unexpected ${p.name} in function`);
     leaf(p, ["name", "value"]);
     const name = p.attributes.name, raw = p.attributes.value;
     const def = d.parameters.find(x => x.name === name);
-    if (!def || raw === undefined || Object.hasOwn(m, name)) fail(`unknown, missing or duplicate parameter ${name}`);
-    m[name] = parseAxisParameter(def!,raw);
+    if (!def || seenParameters.has(name)) fail(`unknown or duplicate parameter ${name}`);
+    seenParameters.add(name);
+    if(raw !== undefined) m[name] = parseAxisParameter(def!,raw);
   }
   return Object.freeze({ iri: d.iri, version: d.version, metadata: validateParameters(d, m) });
 }
@@ -97,12 +101,11 @@ export function compileAxis(registry: TensorCatalog, axis: FctQueryNode | undefi
   let propertyWeight=5;
   const seen=new Set<string>();
   for(const w of axis?.children.filter(n=>n.name==="weight")??[]) {
-    attrs({...w,text:undefined},["feature","prototypical"]);
-    if(w.attributes.prototypical!==undefined&&(!w.attributes.feature||!["true","false"].includes(w.attributes.prototypical)))fail("invalid prototype membership");
-    if(w.children.length||!w.text?.trim())fail("weight must be a numeric leaf");
+    attrs({...w,text:undefined},["feature"]);
+    if(w.children.length)fail("weight must be a numeric leaf");
     const ref=w.attributes.feature??"";
     if(seen.has(ref)||(ref&&!Object.hasOwn(weights,ref)))fail(`unknown or duplicate feature ${ref}`);
-    seen.add(ref);const value=decimal(w.text,5,1,10);if(!Number.isInteger(value))fail("importance must be an integer");
+    seen.add(ref);const value=decimal(w.text?.trim()||undefined,5,1,10);if(!Number.isInteger(value))fail("importance must be an integer");
     if(ref)weights[ref]=value;else propertyWeight=value;
   }
   const unionAggregations:Record<string,FunctionReference>=Object.create(null);
@@ -112,7 +115,7 @@ export function compileAxis(registry: TensorCatalog, axis: FctQueryNode | undefi
     unionAggregations[uid]=functionRef(registry,{...u,attributes},MUI+"WeightedRadialRMS",["AggregationFunction"]);
   }
   const missingNode = single(axis, "missing");
-  if (missingNode) { leaf(missingNode, ["iri", "version"]); if(!missingNode.attributes.iri) fail("missing evidence policy IRI"); }
+  if (missingNode) { leaf(missingNode, ["iri", "version"]);  }
   const missing = registry.missing.find(p => p.iri === (missingNode?.attributes.iri ?? MUI + "MissingZero") && (!missingNode?.attributes.version || p.version === missingNode.attributes.version));
   if (!missing) return fail("unknown missing-evidence policy");
   const tieNode = single(axis, "ties"); if (tieNode) leaf(tieNode, ["policy"]);

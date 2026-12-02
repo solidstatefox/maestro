@@ -111,6 +111,44 @@ test('facet discovery shares catalog and approval reads across datatype updates 
  assert.equal(module.facetDatatypeEvidenceKey(input.properties,{'urn:party':['urn:b','urn:a','urn:b']}),module.facetDatatypeEvidenceKey([...input.properties].reverse(),{'urn:party':['urn:a','urn:b']}));
  controller.abort();assert.throws(()=>session.once('new',async()=>true),/abort/i);
 });
+test('approved Calendar and Tag Cloud publish while Numeric discovery is pending and survive its failure',{timeout:3000},async()=>{
+ const calendar='urn:calendar',tag='urn:tag',property='urn:created',date='http://www.w3.org/2001/XMLSchema#dateTime';
+ let releaseNumeric,resolveTags,resolveCalendar,finished=false;
+ const numericGate=new Promise(resolve=>{releaseNumeric=resolve;});
+ const tagsReady=new Promise(resolve=>{resolveTags=resolve;});
+ const calendarReady=new Promise(resolve=>{resolveCalendar=resolve;});
+ const failures=[],families=[];
+ const module=loadModule('src/lib/client-facet-providers.ts',{
+   ...graphImports,
+   '@/lib/client-personal-sparql':{personalContext:async()=>({base:'urn:personal'}),selectPersonal:async q=>{
+     if(q.includes('TagCloudFacetWidget'))return [{provider:val(tag),property:val(property)}];
+     if(q.includes('SELECT DISTINCT ?provider ?property ?label ?range'))return [{provider:val(calendar),property:val(property),acceptedDatatype:val(date)}];
+     if(q.includes('SELECT DISTINCT ?provider ?shape ?label'))return [];
+     if(q.includes('NumericRangeFacetWidget')){await numericGate;throw Error('numeric unavailable');}
+     throw Error('Unexpected query');
+   }},
+   '@/lib/maestro-client-logging':{browserLog:{warn(){}}},
+   '@/lib/client-policy-approvals':{readClientPolicyApprovals:async ids=>ids.map(uri=>({uri,status:'Approved'}))},
+   '@/lib/client-provider-provenance':{writeClientProviderDiscovery:async()=>{}},
+   '@/lib/client-record-shacl':{readClientShaclShapeTriples:async()=>[],validateClientShaclRows:async()=>({conforms:false})},
+   '@/lib/maestro-ui-component-ids':{UI_COMPONENT:{personalPane:'urn:personalPane'}},
+   '@/lib/virtuoso-numeric-coercion':{COERCIBLE_NUMERIC_MODE:'numeric',NUMERIC_LEXICAL_PATTERN:'pattern',NUMERIC_FACET_PROJECTION:'?facetNumber'},
+ });
+ const controller=new AbortController();
+ const pending=module.discoverClientFacetProviders({properties:[property],queryXml:'<query/>',datatypeEvidence:{[property]:[date]}},controller.signal,
+   resolveTags,undefined,undefined,(family,matches)=>{families.push(family);if(family==='temporal')resolveCalendar(matches.temporal);},message=>failures.push(message)).then(result=>{finished=true;return result;});
+ try {
+   const [tags,dates]=await Promise.all([tagsReady,calendarReady]);
+   assert.deepEqual(plain(tags),[{uri:tag,property}]);
+   assert.deepEqual(plain(dates),[{uri:calendar,property,label:'Date/time range'}]);
+   assert.equal(finished,false,'the unrelated Numeric request is still pending');
+   assert.deepEqual(families,['temporal']);
+   releaseNumeric();
+   const result=await pending;
+   assert.deepEqual(plain(result),{temporal:plain(dates),numeric:[],tags:plain(tags)});
+   assert.equal(failures.length,1);assert.match(failures[0],/^Numeric: (?:Error: )?numeric unavailable$/);
+ } finally {releaseNumeric();controller.abort();await pending.catch(()=>{});}
+});
 test('approval lookup consumes one positive-fact SELECT, keeps curator grants and rejects unknown providers',async()=>{
  const queries=[],mui='gttp://ggg.maestro.ecosys/ns/ui#';
  const facts=[{policy:val('urn:direct'),flag:val('isProvider')},{policy:val('urn:direct'),assertion:val(mui+'Approved')},{policy:val('urn:direct'),flag:val('isPerspective')},{policy:val('urn:grant'),flag:val('isProvider')},{policy:val('urn:grant'),flag:val('curated')},{policy:val('urn:pending'),flag:val('isProvider')},{policy:val('urn:curator'),flag:val('isCurator')},{policy:val('urn:curator'),flag:val('curated')}];

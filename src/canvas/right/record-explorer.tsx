@@ -100,7 +100,7 @@ export function RecordExplorer({ workspace, presentation, onClose }: Props) {
   const [snapshot, setSnapshot] = useState<RecordSessionsSnapshot>(() => controller.snapshot());
   const [marked, setMarked] = useState<WandedRecordEdge[]>([]);
   const resemblanceUri = "gttp://ggg.maestro.ui/provider/resemblance";
-  const resemblanceAvailable = workspace.ribbonViews.some(view => view.uri === resemblanceUri);
+  const resemblanceAvailable = workspace.recordPerspectiveOffers.some(view => view.uri === resemblanceUri);
   const [resemblanceRequested, setResemblanceRequested] = useState(false);
   const resemblance = resemblanceAvailable && resemblanceRequested;
   // A revoked ribbon eligibility must not resurrect a prior opt-in.

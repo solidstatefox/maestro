@@ -134,7 +134,7 @@ export type PersonalWidget = {
 export type ScopeRelationship = { uri: string; direction: RelationshipDirection };
 export type GroupByOption = ScopeRelationship & { key: string; label: string; nodeId: string; memberBindingNodeId?: string; ancestorRole?: boolean; anchorId?: string; parentId?: string };
 
-export type GroupMembersState = { results: FctResult[]; count?: number; loading: boolean; error: string };
+export type GroupMembersState = { results: FctResult[]; count?: number; loading: boolean; error: string; queryXml?: string; sparql?: string; executionAddr?: string };
 export type RoleWidgetStatus = { count: number; loading: boolean; error: string; sampleValue?: FctResult; valuesQueryXml?: string; valuesQuerySparql?: string };
 
 

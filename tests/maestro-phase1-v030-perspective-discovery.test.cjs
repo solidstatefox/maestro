@@ -165,7 +165,7 @@ test('DCAT class evidence admits Graph Servers, but an approved runtime needs po
 
 test('a completed negative revalidation cannot retain a formerly selected runtime',()=>{
   const w=source('src/canvas/utils/workspace-controller.tsx');
-  assert.match(w,/if \(discoverySettled && !freshSelectedView\) retainedSelectedViewRef\.current = null/);
+  assert.match(w,/selectEligiblePerspectives\(viewActorSnapshot,perspectiveScope\)/);
   assert.match(w,/discoverViews\(classes, signal, queryMatchedProvidersKey\.split/);
 });
 

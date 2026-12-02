@@ -13,7 +13,9 @@ test('the courtesy feed includes CORDIS and uses a stable content digest', () =>
   assert.equal(Object.hasOwn(manifest, 'eu-data/endpoints.ttl'), false);
   const courtesy = read('graph/dataserver-seed.ttl');
   assert.match(courtesy, /https:\/\/cordis\.europa\.eu\/datalab\/sparql/);
-  assert.match(courtesy, /https:\/\/data\.europa\.eu\/data\/sparql/);
+  // The European Data Portal endpoint was explicitly updated on Dec 1.
+  assert.match(courtesy, /schema:url <https:\/\/data\.europa\.eu\/sparql>/);
+  assert.doesNotMatch(courtesy, /https:\/\/data\.europa\.eu\/data\/sparql/);
   assert.match(registry,/getCourtesyGraphServerDigest/);
   assert.match(registry,/for \(const \{file,content\} of sources\) hasher\.update/);
   assert.match(read("src/app/proxy/api/service/route.ts"),/getCourtesyGraphServerDigest/);

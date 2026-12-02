@@ -409,8 +409,8 @@ async function handlePost(request: Request) {
       // anonymous branch, including a stale-nonce retry. Ordinary personal
       // initialization SELECT/UPDATE behavior is unchanged.
       const maxResponseBytes=!writing && body.responseScope==="request" ? body.maxResponseBytes : undefined;
-      if(!writing && body.responseScope==="request" && (typeof maxResponseBytes!=="number" || !Number.isSafeInteger(maxResponseBytes) || maxResponseBytes<1))
-        return NextResponse.json({error:"Request-scoped SPARQL requires a positive integer maxResponseBytes."},{status:400,headers:{"Cache-Control":"no-store"}});
+      if(maxResponseBytes !== undefined && (typeof maxResponseBytes!=="number" || !Number.isSafeInteger(maxResponseBytes) || maxResponseBytes<1))
+        return NextResponse.json({error:"If supplied, maxResponseBytes must be a positive integer."},{status:400,headers:{"Cache-Control":"no-store"}});
       // Only validated personal operations may request this scheduling hint.
       // It grants no credentials or graph permissions; admission remains bounded.
       const priority: QueryPriority | undefined = request.headers.get("x-maestro-query-priority") === "initialization" ? "initialization" : undefined;
@@ -496,8 +496,8 @@ async function handlePost(request: Request) {
       // Generic request-scoped transport budget supplied by the browser. No
       // Maestro feature defaults or domain policy belong in this proxy.
       const maxResponseBytes = requestScoped ? body.maxResponseBytes : undefined;
-      if (requestScoped && (typeof maxResponseBytes !== "number" || !Number.isSafeInteger(maxResponseBytes) || maxResponseBytes < 1)) {
-        return NextResponse.json({ error: "Request-scoped SPARQL requires a positive integer maxResponseBytes." }, { status: 400 });
+      if (maxResponseBytes !== undefined && (typeof maxResponseBytes !== "number" || !Number.isSafeInteger(maxResponseBytes) || maxResponseBytes < 1)) {
+        return NextResponse.json({ error: "If supplied, maxResponseBytes must be a positive integer." }, { status: 400 });
       }
       // A priority autocomplete request is a bounded ranked *resource* lookup.
       // The single-query form now enriches only the inner top N URIs with

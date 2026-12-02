@@ -279,6 +279,6 @@
 
 <gttp://ggg.maestro.ecosys/ids/dataservers/most-reliable-endpoint-registry#eu-data-portal> a schema:EntryPoint ;
  rdfs:label "European Data Portal · DCAT-AP SPARQL"@en ;
- schema:url <https://data.europa.eu/data/sparql> ;
+ schema:url <https://data.europa.eu/sparql> ;
  dcterms:isPartOf <gttp://ggg.maestro.ecosys/ids/dataservers/most-reliable-endpoint-registry> ;
  schema:position "40"^^xsd:integer .

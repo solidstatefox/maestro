@@ -8,6 +8,9 @@ import {RadarPresentation} from "@/components/ui/radar-presentation";
 import {ErrorDetails} from "@/components/ui/error-details";
 import {compileTensorExecutionPlanFromXml,compileTensorFocusedEvidencePlan} from "@/lib/tensor/execution-plan";
 import type {TensorExecutionPlan} from "@/lib/tensor/execution-plan";
+import {deriveTensorCandidateTree} from "@/lib/tensor/compiler";
+import {parseFctAuthoringTree} from "@/lib/fct-query-clone";
+import {serializeFctQuery} from "@/lib/fct-query-serialize";
 import {snapshotMaestroKindDefinitions} from "@/lib/maestro-kinds";
 import {ResemblanceWorkerClient} from "@/lib/tensor/resemblance-worker-client";
 import type {FocusSummary} from "@/lib/tensor/worker-protocol";
@@ -17,7 +20,6 @@ import {REMOTE_TENSOR_ENTRY_POINTS} from "@/lib/tensor/remote-entry-points";
 import {providerComparisonExecutor} from "@/lib/tensor/provider-comparisons";
 import {providerTensorRegistry} from "@/lib/tensor/provider-registry";
 import {tensorFocusPath,type SpiderInterpolation,type SpiderGeometry,type SpiderVertex} from "@/lib/tensor/resemblance-presentation";
-import {readTensorLimits} from "@/lib/tensor/limits";
 import {configuredTimeoutMs} from "@/lib/maestro-query-timeouts";
 import {effectiveMaestroLanguage} from "@/lib/maestro-language";
 import {snapshotTensorLabels} from "@/lib/uri-labels";
@@ -106,33 +108,36 @@ export async function mountResemblanceProvider(target:HTMLElement,api:MaestroPro
   const status=(text:string)=>{if(!disposed)root.render(<p role="status" className="p-4 text-sm text-muted-foreground">{text}</p>);};
   const fail=(error:unknown)=>{if(signal.aborted||disposed){if(worker&&memo?.value!==worker)worker.dispose();return;}worker?.dispose();if(memo?.value===worker&&memo){memo.value=undefined;memo.presentation=undefined;memo.dispose=undefined;memo.key="";memo.evidenceKey="";}if(signal.aborted||disposed)return;const message=error instanceof Error?error.message:String(error);api.publishResultsError(message,signal);root.render(<div className="space-y-2 p-4"><ErrorDetails prefix="Resemblance" error={message}/><p className="text-xs text-muted-foreground">Build a prototype using Query Tree property values and the Axis editor. Unsupported constraints or incomplete evidence are not ranked.</p></div>);};
   try {
+    api.publishPopulationQuery({xml:"",bnodeXml:context.queryXml,sparql:"",addr:""},signal);
+    const sourceTree=parseFctAuthoringTree(context.queryXml);
+    api.publishPopulationQuery({xml:serializeFctQuery(deriveTensorCandidateTree(sourceTree)),bnodeXml:context.queryXml,sparql:"",addr:sourceTree.attributes.addr},signal);
     status("Loading Tensor Registry…");
     const registry=await providerTensorRegistry(api,signal,memo?.registry as TensorCatalog|undefined);signal.throwIfAborted();
     if(memo)memo.registry=registry;
-    const limits=readTensorLimits();const start=performance.now();
-    const plan=compileTensorExecutionPlanFromXml(context.queryXml,registry,limits.rows);phase("compile",performance.now()-start);
+    const start=performance.now();
+    const plan=compileTensorExecutionPlanFromXml(context.queryXml,registry);phase("compile",performance.now()-start);
     const timeout=configuredTimeoutMs("ProviderEvidence")||plan.timeoutMs;
     const remoteEntryPoints=REMOTE_TENSOR_ENTRY_POINTS;
-    const remote=providerComparisonExecutor(api,signal,plan.authoring.executionTree,remoteEntryPoints,timeout);
+    const remote=providerComparisonExecutor(api,signal,plan.authoring.populationTree,remoteEntryPoints,timeout);
     const kinds=snapshotMaestroKindDefinitions();
-    const evidenceKey=JSON.stringify([plan.authoring.populationTree.attributes.addr,plan.sparql,plan.projection,plan.authoring.branches,timeout,limits.rows,limits.megabytes,effectiveMaestroLanguage()]);
-    const key=JSON.stringify([evidenceKey,kinds.revision,plan.authoring.rankKey,limits.comparisons,registry.definitions,registry.missing,remoteEntryPoints]);
-    api.publishPopulationQuery({xml:plan.authoring.populationXml,prototypeXml:context.queryXml,executionXml:plan.authoring.executionXml,sparql:plan.sparql,addr:plan.authoring.populationTree.attributes.addr},signal);
+    const evidenceKey=JSON.stringify([plan.authoring.populationTree.attributes.addr,plan.sparql,plan.projection,plan.authoring.branches,timeout,effectiveMaestroLanguage()]);
+    const key=JSON.stringify([evidenceKey,kinds.revision,plan.authoring.rankKey,registry.definitions,registry.missing,remoteEntryPoints]);
+    api.publishPopulationQuery({xml:plan.authoring.populationXml,bnodeXml:context.queryXml,sparql:plan.sparql,addr:plan.authoring.populationTree.attributes.addr},signal);
     const cached=memo?.value as ResemblanceWorkerClient|undefined;
     const reuse=Boolean(memo?.key===key&&cached?.alive);
     if(reuse&&cached)worker=cached;
     else if(cached?.alive&&memo?.evidenceKey===evidenceKey){
       worker=cached;
       status("Updating Tensor comparisons…");
-      await worker.call("compute",{plan,registry:registry.workerSource(),kinds,maxComparisons:limits.comparisons,remoteEntryPoints},signal,phase,[],remote);
+      await worker.call("compute",{plan,registry:registry.workerSource(),kinds,remoteEntryPoints},signal,phase,[],remote);
     } else {
       memo?.dispose?.();
       worker=new ResemblanceWorkerClient();
       status("Acquiring complete relationship-path evidence…");
-      const response=await api.executeEvidenceQuery({addr:plan.authoring.populationTree.attributes.addr,sparql:plan.sparql,timeoutMs:timeout,maxResponseBytes:limits.megabytes*1024*1024},signal);
+      const response=await api.executeEvidenceQuery({addr:plan.authoring.populationTree.attributes.addr,sparql:plan.sparql,timeoutMs:timeout},signal);
       signal.throwIfAborted();
       status("Comparing candidate tensors…");
-      await worker.call("compute",{plan,evidence:response,registry:registry.workerSource(),kinds,maxComparisons:limits.comparisons,remoteEntryPoints},signal,phase,[response.bytes],remote);
+      await worker.call("compute",{plan,evidence:response,registry:registry.workerSource(),kinds,remoteEntryPoints},signal,phase,[response.bytes],remote);
     }
     signal.throwIfAborted();api.getWorkspaceContext(signal);
     const memories=memo?.evidenceKey===evidenceKey&&memo?.presentation?memo.presentation as Map<string,PresentationMemory>:new Map<string,PresentationMemory>();
@@ -142,8 +147,8 @@ export async function mountResemblanceProvider(target:HTMLElement,api:MaestroPro
     if(population.needsFocused){
       status("Acquiring focused resource population…");
       const path=tensorFocusPath({...plan.authoring,configurationFocusId:population.focusId});
-      const focusedPlan=compileTensorFocusedEvidencePlan(plan,path,limits.rows);
-      const response=await api.executeEvidenceQuery({addr:plan.authoring.populationTree.attributes.addr,sparql:focusedPlan.sparql,timeoutMs:timeout,maxResponseBytes:limits.megabytes*1024*1024},signal);
+      const focusedPlan=compileTensorFocusedEvidencePlan(plan,path);
+      const response=await api.executeEvidenceQuery({addr:plan.authoring.populationTree.attributes.addr,sparql:focusedPlan.sparql,timeoutMs:timeout},signal);
       population=await worker.call("focusedEvidence",{plan:focusedPlan,path,evidence:response},signal,phase,[response.bytes]);
     }
     signal.throwIfAborted();api.getWorkspaceContext(signal);

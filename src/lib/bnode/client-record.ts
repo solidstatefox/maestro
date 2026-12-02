@@ -9,7 +9,7 @@ import { virtuosoRankFailure } from "@/lib/virtuoso-query-fallbacks";
 import { buildBlankNodeRecordSparql, parseBlankNodeRecordBindings, type BNodeRecordBinding, type BlankNodeExpansion, type BlankNodeRecord } from "./index";
 
 type Input = { queryXml: string; immediateParent?: string; preferredLanguage: string; signal: AbortSignal; expansion?: BlankNodeExpansion; retryRevision?: number };
-type Result = { records: BlankNodeRecord[]; incomplete: boolean; query: string };
+type Result = { records: BlankNodeRecord[]; incomplete: boolean; query: string; sourceXml: string; compiledSparql: string };
 type Flight = { controller: AbortController; subscribers: number; promise: Promise<Result> };
 // Pending-only single flight. Never cache a completed blank-node response.
 // Cancelling one session cannot cancel another session's live subscription.
@@ -41,12 +41,13 @@ export async function loadBlankNodeRecord(input: Input): Promise<Result> {
   const seedLimit = Math.min(originalLimit, limits.window, rowLimit);
   const windowLimit = input.expansion ? Math.min(limits.window, rowLimit) : seedLimit;
   view.setAttribute("limit", String(seedLimit));
-  const compiled = compileFctXmlToSparql(new XMLSerializer().serializeToString(document), undefined, false, false, false, false, undefined, input.preferredLanguage);
+  const sourceXml = new XMLSerializer().serializeToString(document);
+  const compiled = compileFctXmlToSparql(sourceXml, undefined, false, false, false, false, undefined, input.preferredLanguage);
   if (compiled.view !== "list-values" || compiled.limit > seedLimit) throw new Error("Expected a bounded blank-node list-values query.");
   const query = buildBlankNodeRecordSparql({ compiledSelect: compiled.query, focusRelationship: compiled.focusRelationship,
     graphs, immediateParent: input.immediateParent, expansion: input.expansion, windowLimit,
     preferredLanguage: input.preferredLanguage, limit: rowLimit });
-  const key = JSON.stringify([addr, query, configuredTimeoutMs("record-blank-node RecordDescription"), input.retryRevision ?? 0, maxResponseBytes]);
+  const key = JSON.stringify([addr, sourceXml, query, configuredTimeoutMs("record-blank-node RecordDescription"), input.retryRevision ?? 0, maxResponseBytes]);
   let flight = pending.get(key);
   if (!flight || flight.controller.signal.aborted) {
     const controller = new AbortController();
@@ -76,7 +77,7 @@ export async function loadBlankNodeRecord(input: Input): Promise<Result> {
         // An expansion window may be clipped by either the parent/node-pair
         // cap or the description row cap. Never present its size as a total.
         const pairs = records.reduce((n, record) => n + Math.max(1, record.parents.length), 0);
-        return { records, query: actualQuery, incomplete: response.headers.get("x-maestro-incomplete") === "true" || bindings.length >= rowLimit ||
+        return { records, sourceXml, compiledSparql: compiled.query, query: actualQuery, incomplete: response.headers.get("x-maestro-incomplete") === "true" || bindings.length >= rowLimit ||
           (input.expansion ? pairs >= windowLimit || (input.expansion.kind === "reconstruct" && originalLimit > seedLimit) : originalLimit > seedLimit) };
       }
       throw new Error("Blank-node SELECT failed.");

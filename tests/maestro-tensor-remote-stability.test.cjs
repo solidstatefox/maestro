@@ -68,7 +68,7 @@ function comparisonFixture({fail=false,endpoint='https://fixture.test/sparql',co
  const api={getWorkspaceContext:s=>{assert.equal(s,controller.signal);s.throwIfAborted();return {};},executeEvidenceQuery:async(q,s)=>{assert.equal(s,controller.signal);s.throwIfAborted();queries.push(q.sparql);if(failRead)throw Error('Provider evidence HTTP 401');const rows=q.sparql.includes('AS ?distance')?[{distance:term(2)}]:[{i:term(0),score:term(1)}];return {status:200,partial:false,bytes:new TextEncoder().encode(JSON.stringify({results:{bindings:rows}})).buffer};}};
  const executor=load('src/lib/tensor/provider-comparisons.ts',{
   '../predicate-synset':synset,'../property-synset-query':{SYNSET_SETTINGS:{}},'./remote-graph':remoteGraph,'./predicate-batch':{comparePredicateBatch:async()=>{throw Error('Unexpected predicate work');}},
-  '../client-graph-capability-cache':cache,'../fct-execution-address':address,'../provider-evidence-auth':selector,'../personal-auth':{...auth,loadPersonalAuthSession:async()=>{authReads++;return null;}},'./limits':{readTensorLimits:()=>({megabytes:1})}
+  '../client-graph-capability-cache':cache,'../fct-execution-address':address,'../provider-evidence-auth':selector,'../personal-auth':{...auth,loadPersonalAuthSession:async()=>{authReads++;return null;}}
  }).providerComparisonExecutor(api,controller.signal,{attributes:{addr:`urn:g@${endpoint}`}},['graph.shortestPath','graph.taxonomy','graph.equivalence'],20000);
  return {queries,executor,controller,authReads:()=>authReads,fix:()=>{failRead=false;}};
 }
@@ -101,7 +101,7 @@ test('predicate phase batches keep pairwise budget evidence, order and complete 
  assert.throws(()=>batch.indexedPredicateQuery(['SELECT * WHERE {}','DEFINE input:same-as "yes"\nSELECT * WHERE {}']),/directives differ/);
 });
 
-test('population remote preflight groups distinct operands before ranking and checks budget before I/O',async()=>{
+test('population remote preflight groups distinct operands before ranking without a total comparison cap',async()=>{
  // Exercise the real traversal/execution logic with an explicit fake registry
  // and matrix implementation, isolating the grouping contract from stdlib.
  const mui='gttp://ggg.maestro.ecosys/ns/ui#';const sum=x=>x.reduce((a,b)=>a+b,0);
@@ -111,6 +111,5 @@ test('population remote preflight groups distinct operands before ranking and ch
  const candidates=Array.from({length:70},(_,i)=>({root:t('urn:root:'+i),axes:[{branchId:'b',missing:false,objects:[{term:t('urn:object:'+(i%35)),axes:[],witnessRows:[i]}]}],witnessRows:[i]}));
  const materialized={complete:true,plan:{authoring:{rankKey:'test',prototype:{term:t('urn:proto'),axes:[axis],polygon}}},evidence:{complete:true,scope:'test',rows:candidates.map(c=>({root:c.root}))},candidates};
  const batches=[];const registry={get:iri=>({entryPoint:iri,input:'iri',output:'unit',implementation:'trusted',implementationVersion:'1'}),isEligible:()=>true,hasBatchAdapter:entry=>entry==='remote',resolve:()=>({compareBatch:async pairs=>{batches.push(pairs.length);return pairs.map(()=>1);}}),normalize:(_iri,raw)=>raw,aggregate:(_iri,scores)=>scores[0],specification:(_iri,score)=>score,missing:[]};
- await assert.rejects(executor.executeTensorPlan(materialized,registry,{maxComparisons:69,batchSize:32}),/budget exceeded/);assert.equal(batches.length,0);
- const result=await executor.executeTensorPlan(materialized,registry,{maxComparisons:70,batchSize:32});assert.equal(result.comparisons,70);assert.equal(result.ranked.length,70);assert.deepEqual(batches,[32,3]);assert.ok(result.ranked.every(r=>r.score===1));
+ const result=await executor.executeTensorPlan(materialized,registry,{batchSize:32});assert.equal(result.comparisons,70);assert.equal(result.ranked.length,70);assert.deepEqual(batches,[32,3]);assert.ok(result.ranked.every(r=>r.score===1));
 });

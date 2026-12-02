@@ -26,7 +26,7 @@ function asParsed(item){
  for(const child of item.children){ const v=asParsed(child); out[child.name]=out[child.name] ? [...(Array.isArray(out[child.name])?out[child.name]:[out[child.name]]),v] : v; }
  return out;
 }
-function compile(sample,countOnly=false){
+function compile(sample,countOnly=false,tensorEvidence){
  const mocks={
   './fct-view-types':loadTs('src/lib/fct-view-types.ts'),
   './sankey-evidence':loadTs('src/lib/sankey-evidence.ts',{'./sankey-query-tree':loadTs('src/lib/sankey-query-tree.ts')}),
@@ -40,7 +40,7 @@ function compile(sample,countOnly=false){
   './fct-value-references':refs,
   './maestro-language':{effectiveMaestroLanguage:()=> 'en',validMaestroLanguage:value=>value},
  };
- return loadTs('src/lib/fct-sparql-translator.ts',mocks).compileFctXmlToSparql('<query/>',sample.children.find(n=>n.name==='view')?.attributes.type ?? 'list',false,countOnly,false,false,undefined,'en').query;
+ return loadTs('src/lib/fct-sparql-translator.ts',mocks).compileFctXmlToSparql('<query/>',tensorEvidence?'list':sample.children.find(n=>n.name==='view')?.attributes.type ?? 'list',false,countOnly,false,false,undefined,'en',undefined,undefined,tensorEvidence).query;
 }
 test('from compiles same-solution subject comparison with a stable node ID',()=>{
  const sample=tree([
@@ -364,12 +364,21 @@ test('feature weight is a shared destructive dependency; deleting the last setti
  const next=api.deleteNode(q,'c',{removeDependents:true,expectedQueryXml:serialize.serializeFctQuery(q)});
  assert.deepEqual(next.children[0].children.map(n=>n.id),['d']);
  const hard=api.deleteNode(q,'f');assert.deepEqual(hard.children[0].children.map(n=>n.id),['c','d']);
- // A remaining compulsory feature can have its own importance setting. Its
+ // A remaining prototypical feature has its own importance setting. Its
  // metadata and canonical ID survive removal of the prototypical feature.
- const weighted=structuredClone(q);weighted.children[0].children.find(n=>n.name==='axis').children.push(node('h','weight',{feature:'d',prototypical:'false'},[],'8'));
+ const weighted=structuredClone(q);weighted.children[0].children.find(n=>n.name==='axis').children.push(node('h','weight',{feature:'d'},[],'8'));
  const retained=api.deleteNode(weighted,'c',{removeDependents:true,expectedQueryXml:serialize.serializeFctQuery(weighted)});
  const axis=retained.children[0].children.find(n=>n.name==='axis');assert.equal(axis.id,'e');
- assert.deepEqual(axis.children.map(n=>[n.id,n.attributes.feature,n.attributes.prototypical,n.text]),[['h','d','false','8']]);
+ assert.deepEqual(axis.children.map(n=>[n.id,n.attributes.feature,n.text]),[['h','d','8']]);
  const empty=api.deleteNode(retained,'d',{removeDependents:true,expectedQueryXml:serialize.serializeFctQuery(retained)});
  assert.equal(empty.children[0].children.some(n=>n.name==='axis'),false);
 });
+
+ test('Tensor candidate compilation projects mandatory correlated paths with nested view, not optional population edges',()=>{
+ const school={...rel('b','urn:school',[{...rel('c','urn:enrollment'),attributes:{iri:'urn:enrollment',rid:'c'}},{...rel('d','urn:endowment'),attributes:{iri:'urn:endowment',rid:'d'}},node('e','view',{type:'text',limit:'30',offset:'70'})]),attributes:{iri:'urn:school',rid:'b'}};
+ const sample=tree([node('f','class',{iri:'urn:University'}),school]);
+ const branches=[{id:'b',iri:'urn:school',direction:'forward',hardRid:'b',children:[{id:'c',iri:'urn:enrollment',direction:'forward',hardRid:'c',children:[]},{id:'d',iri:'urn:endowment',direction:'forward',hardRid:'d',children:[]}]}];
+ const query=compile(sample,false,{branches});
+ assert.match(query,/\?s1 <urn:school> \?s2/);assert.match(query,/\?s2 <urn:enrollment> \?s3/);assert.match(query,/\?s2 <urn:endowment> \?s4/);
+ assert.match(query,/\?s2 AS \?tensorV1/);assert.equal((query.match(/OPTIONAL/g)??[]).length,1);assert.doesNotMatch(query,/\bLIMIT\s+\d+/i);assert.doesNotMatch(query,/OFFSET 70/);
+ });

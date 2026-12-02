@@ -33,7 +33,8 @@ test("all nine Provider catalogs use the real FCT compiler without mutating Brow
     const catalog = providerFctQuery(tree,providerKind,graph,personalEndpointUrl,input.batchSize);
     const source = ribbonQuerySource({...input,format:"providers-sparql",providerKind});
     assert.equal(source.addr,catalog.attributes.addr,providerKind);
-    assert.equal(source.code,compileFctXmlToSparql(serializeFctQuery(catalog)).query,providerKind);
+    assert.equal(source.xml,serializeFctQuery(catalog),providerKind);
+    assert.equal(source.code,compileFctXmlToSparql(source.xml!).query,providerKind);
     assert.match(source.code,/SELECT/i);
   }
   assert.equal(JSON.stringify(tree),before);

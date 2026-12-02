@@ -10,10 +10,16 @@ function load(file, context) {
 }
 const iri=load('src/lib/rdf-iri.ts',{});
 const furniture=load('src/lib/provider-workspace-furniture.ts',{require:n=>{assert.equal(n,'./rdf-iri');return iri;}});
+const facetLogEvents=[];
+const facetPresentation=load("src/lib/provider-facet-presentation.ts",{require(name){
+  assert.equal(name,"./maestro-client-logging");
+  return {browserLog:{error:(...args)=>facetLogEvents.push(args)}};
+}});
 function bridgeFixture(){
   const window={};const requests=[];
   const bridge=load('src/lib/maestro-provider-dom.ts',{window,require(name){
     if(name==='./provider-workspace-furniture')return furniture;
+    if(name==='./provider-facet-presentation')return facetPresentation;
     if(name==='@/lib/maestro-provider-query-executor')return {executeProviderDerivedQuery:async(query,signal,scope)=>{requests.push({query,signal,scope});return 'ok';},executeProviderEvidenceQuery:async(query,signal,scope)=>{requests.push({query,signal,scope});return {status:200};}};
     if(name==='@/lib/facet-decoration-contract')return {publishXsltFacetDecorations(){},resetFacetDecorations(){}};
     return {};
@@ -53,4 +59,32 @@ test('authoring snapshot, vertex actions and evidence transport require exact ap
   api.bindQueryNodeResource('b','c','urn:r',a.signal);assert.deepEqual(bound,['b','c','urn:r']);
   await api.executeEvidenceQuery({sparql:'SELECT * {}'},a.signal);assert.equal(requests[0].scope,scope);
   a.abort();assert.throws(()=>api.getWorkspaceContext(a.signal),/Inactive/);assert.throws(()=>api.executeEvidenceQuery({},a.signal),/Inactive/);assert.throws(()=>api.bindQueryNodeResource('b','c','urn:r',a.signal),/Inactive/);
+});
+
+test('facet presentation updates do not detach Results or execute queries and reject stale mounts',()=>{
+ const {bridge,api,requests}=bridgeFixture(),urn='urn:provider',scope={tab:'view',ribbon:'perspectives:urn:provider'};
+ const a=new AbortController(),b=new AbortController(),channel=new furniture.ProviderFurnitureChannel(1);
+ bridge.registerMaestroProviderMount(urn,a.signal,scope);bridge.registerProviderFurniture(a.signal,channel);
+ api.publishResults({complete:true,rows:[{uri:'urn:row',title:'Row',score:1}]},a.signal);
+ bridge.updateProviderFacetValues(a.signal,{color:['red']});const updates=[];api.subscribeFacetValues(v=>updates.push(JSON.stringify(v)),a.signal);
+ bridge.updateProviderFacetValues(a.signal,{color:['red','red']});bridge.updateProviderFacetValues(a.signal,{color:['blue']});
+ assert.deepEqual(updates,['{"color":["red"]}','{"color":["blue"]}']);assert.equal(api.getResultsPage(a.signal).rows[0].uri,'urn:row');assert.equal(requests.length,0);
+ bridge.registerMaestroProviderMount(urn,b.signal,scope);assert.throws(()=>bridge.updateProviderFacetValues(a.signal,{}),/Inactive/);
+ a.abort();b.abort();assert.throws(()=>api.getFacetValues(b.signal),/Inactive/);
+});
+
+test('facet presentation listener failures use Maestro logging and preserve other subscribers',()=>{
+  const controller=new AbortController();
+  const channel=new facetPresentation.ProviderFacetPresentation(controller.signal);
+  const received=[];let calls=0;const error=new Error('test listener failed');
+  channel.subscribe(()=>{if(++calls>1)throw error;});
+  channel.subscribe(values=>received.push(JSON.stringify(values)));
+  const previous=facetLogEvents.length;
+  channel.publish({color:['green']});
+  assert.deepEqual(received,['{}','{"color":["green"]}']);
+  assert.equal(facetLogEvents.length,previous+1);
+  assert.equal(facetLogEvents[previous][0],'provider.facet-presentation.listener-failed');
+  assert.equal(facetLogEvents[previous][1].error,error);
+  controller.abort();
+  assert.throws(()=>channel.publish({color:['blue']}),/abort/i);
 });

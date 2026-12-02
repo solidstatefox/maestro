@@ -21,7 +21,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 
 import { shortenCount } from "@/lib/utils";
 
-import { serializeFctQuery, createGroupMemberQuery } from "@/lib/fct-query-api";
 
 import type { WorkspaceController } from "@/canvas/utils/workspace-controller";
 
@@ -83,7 +82,7 @@ export function BrowseGroupsCanvas({ workspace }: { workspace: WorkspaceControll
                           const memberKey = `${selectedGroupByOption!.key}::${groupValueKey(groupValue)}`;
                           // A missing member state is not evidence of an active request.
                           // In particular, an aborted request must not leave this card spinning forever.
-                          const members = groupMembers[memberKey] ?? { results: [], loading: true, error: "" };
+                          const members = groupMembers[memberKey] ?? { results: [], loading: true, error: "", queryXml: undefined, sparql: undefined, executionAddr: undefined };
                           const selectedRelationshipNode = findQueryNode(queryTree.children, selectedGroupByOption!.nodeId);
                           const expectedBinding = groupValueBinding(groupValue);
                           const bound = (selectedRelationshipNode?.children ?? []).some((child) => child.name === "value" && child.text === expectedBinding.text && (child.attributes.datatype ?? "uri") === expectedBinding.datatype && (child.attributes["xml:lang"] ?? "") === (expectedBinding.lang ?? ""));
@@ -98,7 +97,7 @@ export function BrowseGroupsCanvas({ workspace }: { workspace: WorkspaceControll
                                 <p className="mt-0.5 break-all text-xs text-muted-foreground">{groupValue.uri}</p>
                               </div>
                               <span className="shrink-0 text-xs text-muted-foreground">{shortenCount(Number(groupValue.columns?.[1]?.value ?? 0))} in group</span>
-                              <QueryInspectorButton query={serializeFctQuery(createGroupMemberQuery(queryTree, selectedGroupByOption!, groupValue))} filename={`group-${groupValueLabel.replace(/[^a-z0-9_-]+/gi, "-")}.xml`} />
+                              <QueryInspectorButton query={members.queryXml || "<!-- Group member query has not been submitted. -->"} filename={`group-${groupValueLabel.replace(/[^a-z0-9_-]+/gi, "-")}.xml`} primaryTabLabel="XML" extraQueries={[{id:"group-members-sparql",label:"SPARQL",query:members.sparql || "# Compiled Group member SPARQL is unavailable.",filename:"group-members.sparql",language:"sparql",addr:members.executionAddr,executable:Boolean(members.sparql)}]} />
                             </header>
                             <div className="flex flex-col gap-1 p-2">
                               {members.error ? <ErrorDetails prefix="Group members" error={members.error} /> : members.loading ? <p className="px-2 py-2 text-xs text-muted-foreground"><ElapsedStatus label="Loading matching Results items" category="groups" /></p> : members.results.length > 0 ? members.results.map((item) => <button key={item.uri} type="button" onClick={() => setSelectedUri(item.uri)} className={`flex min-w-0 flex-col rounded-md px-2 py-2 text-left hover:bg-accent/50 ${selectedUri === item.uri ? "bg-accent/40" : ""}`}><span className="break-words text-sm font-medium cursor-pointer">{item.termType === "uri" ? toLabel(item.uri, "Class") : item.title || item.uri}</span><span className="mt-0.5 break-all text-xs text-muted-foreground">{item.uri}</span></button>) : <p className="px-2 py-2 text-xs text-muted-foreground">No Results items match this value.</p>}

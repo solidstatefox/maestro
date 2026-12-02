@@ -39,7 +39,7 @@ test('query health reducer tracks latest actual HTTP status across operations an
 test('new controls retain bounded dimension, exact ribbon eligibility and full Results diagnostics',()=>{
  const factory=read('src/components/ui/facet-button-factory.tsx'),workspace=read('src/canvas/utils/workspace-controller.tsx'),ribbon=read('src/canvas/tab/view/ribbon.tsx'),sun=read('src/canvas/left/facet-presentation.tsx');
  assert.match(factory,/facetButtonFactory\(icon: ReactNode\)/);assert.match(factory,/width:28,height:28,minWidth:28,minHeight:28,maxWidth:28,maxHeight:28/);assert.match(factory,/style:\{\.\.\.props.style,\.\.\.button.props.style\}/);
- assert.doesNotMatch(ribbon,/retainedPersonalKind/);assert.match(workspace,/personalPerspectiveMatchesQuery\(selectedViewUri, queryTree\) && retainedSelectedViewRef/);
+ assert.doesNotMatch(ribbon,/retainedPersonalKind/);assert.match(workspace,/selectEligiblePerspectives\(viewActorSnapshot,perspectiveScope\)/);
  assert.match(workspace,/parseFctResponse\(rawResponse\)\.error \|\| rawResponse/);assert.doesNotMatch(workspace,/rawResponse\.slice\(0, 500\)/);
  assert.match(sun,/left:x-pad,top:y-pad,right:x\+width\+pad,bottom:y\+height\+pad/);assert.match(sun,/storage\.get\("dimensions"\)/);assert.match(sun,/storage\?\.set\("dimensions"/);
  assert.match(read('src/canvas/tab/view/perspective-calendar-heatmap.tsx'),/renderYearHeading=\{/);assert.doesNotMatch(read('src/canvas/tab/view/perspective-calendar-heatmap.tsx'),/CalendarHeatmapStat/);

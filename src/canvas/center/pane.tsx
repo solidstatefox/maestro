@@ -130,6 +130,7 @@ export function QueryContextValidationNotice({ workspace }: { workspace: Workspa
 /** UI owned by CenterCanvasPanel. State and commands come from the shared workspace controller. */
 export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceController }) {
   const [inspectorProviderKind, setInspectorProviderKind] = useState<ProviderKind>("policies");
+  const [ribbonInspectorXml,setRibbonInspectorXml]=useState(false);
   const {
     activeBreadcrumbIndex,
     activeLeafId,
@@ -404,21 +405,22 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                         {PROVIDER_QUERY_KINDS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
                       </select>
                     </label>}
+                    {ribbonSource.xml && <div className="flex items-center gap-1" aria-label="Provider query source"><Toggle pressed={ribbonInspectorXml} onPressedChange={pressed=>{if(pressed)setRibbonInspectorXml(true);}}>XML</Toggle><Toggle pressed={!ribbonInspectorXml} onPressedChange={pressed=>{if(pressed)setRibbonInspectorXml(false);}}>SPARQL</Toggle></div>}
                     <p>{ribbonSource.note}</p>
                     {ribbonSource.addr && <p className="break-all">Execution address: {ribbonSource.addr}</p>}
                   </div>}
                   <CodeBlock
                     className="h-full min-h-0"
                     executionAddr={querySourceFormat === "sparql" ? sparqlExecutionAddr : ribbonSource ? ribbonSource.addr : queryTree.attributes.addr}
-                    language={(querySourceFormat === "xml" || querySourceFormat === "alphabet-xml" || querySourceFormat === "list-values-xml" || querySourceFormat === "response") ? "xml" : "sparql"}
-                    code={ribbonSource ? ribbonSource.code : querySourceFormat === "xml" ? prettyQueryXml
+                    language={((ribbonSource?.xml && ribbonInspectorXml) || querySourceFormat === "xml" || querySourceFormat === "alphabet-xml" || querySourceFormat === "list-values-xml" || querySourceFormat === "response") ? "xml" : "sparql"}
+                    code={ribbonSource ? (ribbonInspectorXml && ribbonSource.xml ? ribbonSource.xml : ribbonSource.code) : querySourceFormat === "xml" ? prettyQueryXml
                       : querySourceFormat === "sparql" ? sourceSparql
                       : querySourceFormat === "alphabet-xml" ? xmlFormat(alphabetQueryXml, { indentation: "  " })
                       : querySourceFormat === "list-values-xml" && showResultBadges ? xmlFormat(resultsListValuesXml, { indentation: "  " })
                       : querySourceFormat === "list-values-sparql" && showResultBadges ? resultsListValuesSparql
                       : querySourceFormat === "response" ? resultsRawResponse
                       : alphabetSparql}
-                    filename={ribbonSource ? ribbonSource.filename : querySourceFormat === "xml" ? "fct-query.xml"
+                    filename={ribbonSource ? (ribbonInspectorXml && ribbonSource.xml ? ribbonSource.filename.replace(/\.sparql$/, ".xml") : ribbonSource.filename) : querySourceFormat === "xml" ? "fct-query.xml"
                       : querySourceFormat === "sparql" ? "query.sparql"
                       : querySourceFormat === "alphabet-xml" ? "alphabet-query.xml"
                       : querySourceFormat === "list-values-xml" && showResultBadges ? "results-merge-values.xml"

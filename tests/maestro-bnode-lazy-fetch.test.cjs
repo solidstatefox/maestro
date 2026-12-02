@@ -109,5 +109,5 @@ test('proxy forwards the browser byte budget and does not carry a blank-node-spe
  assert.match(route,/const maxResponseBytes = requestScoped \? body.maxResponseBytes : undefined/);
  assert.match(route,/Number.isSafeInteger\(maxResponseBytes\)/);assert.match(route,/readBoundedSparqlResponse\(response, maxResponseBytes\)/);assert.doesNotMatch(route,/REQUEST_SCOPED_RESPONSE_BYTES/);
  const sheet=fs.readFileSync(path.join(__dirname,'..','src/canvas/sheet/settings-pane.tsx'),'utf8');
- assert.match(sheet,/writeBlankNodeRecordLimits\(value\)/);assert.match(sheet,/Candidate \/ sibling window LIMIT/);assert.match(sheet,/Blank-node SELECT LIMIT/);assert.match(sheet,/Response size limit \(MiB\)/);
+ assert.match(sheet,/writeBlankNodeRecordLimits\(value\)/);assert.match(sheet,/Candidate \/ sibling window LIMIT/);assert.match(sheet,/\["rows", "SELECT Limit"\]/);assert.match(sheet,/Response size limit \(MiB\)/);
 });

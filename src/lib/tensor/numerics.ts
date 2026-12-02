@@ -15,7 +15,7 @@ export function absoluteDifference(x:Vector,y:Vector):Float64Array {
   return out.map(Math.abs);
 }
 /** A bounded axis matrix; all reductions use the library's strided kernels.
- * Caller reserves the complete Cartesian product against its comparison budget. */
+ * Caller accounts for the complete Cartesian product. */
 export function axisMatrix(rows:number,columns:number){
   const data=new Float64Array(rows*columns);
   const tensor=rows&&columns?ndarray(data,{dtype:"float64",shape:[rows,columns],order:"row-major",copy:false}):null;

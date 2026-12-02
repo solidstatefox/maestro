@@ -22,15 +22,14 @@ export function updateAuthoringNode(tree:FctQueryTree,id:string,edit:(node:FctQu
 }
 const relationship=(n:FctQueryNode)=>n.name==="property"||n.name==="property-of";
 export function weightFor(axis:FctQueryNode|undefined,feature?:string):number {
-  const n=axis?.children.find(c=>c.name==="weight"&&c.attributes.feature===feature);return n?Number(n.text):5;
+  const n=axis?.children.find(c=>c.name==="weight"&&c.attributes.feature===feature);return n?.text?.trim()?Number(n.text):5;
 }
-export function setAxisWeight(axis:FctQueryNode,weight:number,feature?:string,prototypical?:boolean):FctQueryNode {
+export function setAxisWeight(axis:FctQueryNode,weight:number,feature?:string):FctQueryNode {
   const prior=axis.children.find(c=>c.name==="weight"&&c.attributes.feature===feature);
-  const membership=prototypical===undefined?(prior?prior.attributes.prototypical:"false"):prototypical?"true":"false";
-  const next={...axisNode("weight",feature?{feature,...(membership!==undefined?{prototypical:membership}:{})}:{}),id:prior?.id??"",text:String(weight)};
+  const next={...axisNode("weight",feature?{feature}:{}),id:prior?.id??"",text:String(weight)};
   return {...axis,children:prior?axis.children.map(c=>c===prior?next:c):[...axis.children,next]};
 }
-export const isPrototypeWeight=(n:FctQueryNode)=>n.name==="weight"&&Boolean(n.attributes.feature)&&n.attributes.prototypical==="true";
+export const isPrototypeWeight=(n:FctQueryNode)=>n.name==="weight"&&Boolean(n.attributes.feature);
 export function prototypeValues(node:{children:FctQueryNode[]}) {
   const axis=childNamed(node,"axis"),ids=new Set(axis?.children.filter(c=>isPrototypeWeight(c)).map(c=>c.attributes.feature));
   return node.children.filter(n=>n.name==="value"&&n.attributes.enabled!=="false"&&ids.has(n.id));
@@ -54,13 +53,12 @@ export function compulsoryValues(node:{children:FctQueryNode[]}):FctQueryNode[] 
   return group;
 }
 export function scoredValues(node:{children:FctQueryNode[]}):FctQueryNode[] {
-  return prototypeValues(node);
+  return [...prototypeValues(node),...compulsoryValues(node)];
 }
-/** Project only scoring metadata. Hard weights remain in authoring XML, but
- * are dormant until the user marks their value prototypical. */
+/** Project scoring metadata for enabled prototype values and structural axes. */
 export function scoredAxisMetadata(node:{children:FctQueryNode[]}):FctQueryNode|undefined {
   const axis=childNamed(node,"axis");if(!axis)return undefined;
-  const soft=prototypeValues(node),ids=new Set(soft.map(v=>v.id));
+  const soft=scoredValues(node),ids=new Set(soft.map(v=>v.id));
   const hardIds=new Set(node.children.filter(v=>v.name==="value"&&!ids.has(v.id)).map(v=>v.id));
   const hardGroups=new Set(node.children.filter(v=>v.name==="value"&&hardIds.has(v.id)).map(v=>v.attributes.uid).filter(Boolean));
   const softGroups=new Set(soft.map(v=>v.attributes.uid).filter(Boolean));
@@ -75,23 +73,22 @@ export function pruneUnusedAxes(tree:FctQueryTree):FctQueryTree {
     const axis=childNamed(next,"axis");if(!axis)return next;
     const groups=new Set(next.children.filter(v=>v.name==="value"&&v.attributes.enabled!=="false").map(v=>v.attributes.uid).filter(Boolean));
     const children=axis.children.filter(c=>c.name!=="union-aggregation"||groups.has(c.attributes.uid));
-    // Preserve stored importance for later explicit prototype authoring, but
-    // hard bindings never contribute a comparison. Drop truly empty axes.
+    // Drop truly empty axes; compulsory values have no feature weight.
     return replaceNamedChild(next,"axis",children.length||Object.keys(axis.attributes).some(k=>k!=="id")?{...axis,children}:undefined);});
   return {...tree,children:visit(tree.children)};
 }
 export function setPrototypicalValue(tree:FctQueryTree,parentId:string,valueId:string):FctQueryTree {
   return updateAuthoringNode(tree,parentId,parent=>{
     if(!parent.children.some(c=>c.id===valueId&&c.name==="value"))throw new Error("Value no longer exists.");
-    const axis=childNamed(parent,"axis")??axisNode("axis");return replaceNamedChild(parent,"axis",setAxisWeight(axis,weightFor(axis,valueId),valueId,true));
+    const axis=childNamed(parent,"axis")??axisNode("axis");return replaceNamedChild(parent,"axis",setAxisWeight(axis,weightFor(axis,valueId),valueId));
   });
 }
 export function setCompulsoryValue(tree:FctQueryTree,parentId:string,valueId:string):FctQueryTree {
-  return updateAuthoringNode(tree,parentId,parent=>{
+  return pruneUnusedAxes(updateAuthoringNode(tree,parentId,parent=>{
     if(!parent.children.some(c=>c.id===valueId&&c.name==="value"))throw new Error("Value no longer exists.");
     const axis=childNamed(parent,"axis");if(!axis)return parent;
-    return replaceNamedChild(parent,"axis",setAxisWeight(axis,weightFor(axis,valueId),valueId,false));
-  });
+    return replaceNamedChild(parent,"axis",{...axis,children:axis.children.filter(w=>w.name!=="weight"||w.attributes.feature!==valueId)});
+  }));
 }
 export function setNodeAxis(tree:FctQueryTree,id:string,axis?:FctQueryNode):FctQueryTree {
   return updateAuthoringNode(tree,id,node=>{if(node.name!=="query"&&!relationship(node))throw new Error("Axis configuration requires a relationship or root.");return replaceNamedChild(node,"axis",axis);});

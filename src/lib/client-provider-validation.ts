@@ -2,6 +2,7 @@
 import { readClientShaclShapeTriples, validateClientShaclRows, type ShaclDataTriple } from "@/lib/client-record-shacl";
 import { readSessionHydration } from "@/lib/client-digest-session";
 import { personalContext } from "@/lib/client-personal-sparql";
+import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";
 import type { ShaclValidationReport } from "@/lib/shacl-validation-report";
 export type ProviderPolicyRows = Awaited<ReturnType<typeof readClientShaclShapeTriples>>;
 export type ProviderValidationData = { focus: {iri:string;label:string}[]; triples: ShaclDataTriple[] };
@@ -12,7 +13,7 @@ if(typeof window!=="undefined"){
   window.addEventListener("maestro:personal-session-cleared",invalidate);
   window.addEventListener("maestro:auth-bootstrap-updated",invalidate);
 }
-export async function loadProviderPolicy(shape:string,revision:number,signal:AbortSignal):Promise<ProviderPolicyRows>{
+export async function loadProviderPolicy(shape:string,revision:number,signal:AbortSignal,scope:MaestroQueryScope):Promise<ProviderPolicyRows>{
   const ctx=await personalContext();
   const {snapshot}=await readSessionHydration(ctx.session);
   signal.throwIfAborted();
@@ -20,7 +21,7 @@ export async function loadProviderPolicy(shape:string,revision:number,signal:Abo
   const hit=cache.get(key);
   if(key&&hit?.session===ctx.session&&Date.now()<hit.expires)return hit.rows;
   const started=epoch;
-  const rows=await readClientShaclShapeTriples(shape,signal);
+  const rows=await readClientShaclShapeTriples(shape,signal,scope);
   signal.throwIfAborted();
   if((await personalContext()).session!==ctx.session)throw new Error("Personal user session changed.");
   if(key&&started===epoch){if(cache.size>=16)cache.delete(cache.keys().next().value!);cache.set(key,{session:ctx.session,rows,expires:Date.now()+300000});}

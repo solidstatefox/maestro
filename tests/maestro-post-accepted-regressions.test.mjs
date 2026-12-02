@@ -61,7 +61,7 @@ test('XState observables and live Results requests deduplicate unchanged input',
   // Same input deduplicates within one authorized generation; returning to a
   // previous ribbon must not reuse its obsolete execution key.
   assert.match(workspace, /const viewRenderInputKey = JSON\.stringify\(\[\s*viewActorSnapshot\.context\.generation,/);
-  assert.match(workspace, /selectedView\?\.stylesheet, viewRenderInputKey, isSearching, operations\.execution\.queryPhase, perspectiveActive, viewDiscoveryLoading, committedResultsOperation,operationQueryKey,operations\.snapshot\.query\.globallyCancelled,viewActorSnapshot\.context\.generation\]/);
+  assert.match(workspace, /selectedView\?\.stylesheet, viewRenderInputKey, isSearching, operations\.execution\.queryPhase, perspectiveActive, committedResultsOperation,operationQueryKey,operations\.snapshot\.query\.globallyCancelled,viewActorSnapshot\.context\.generation\]/);
   assert.match(workspace, /viewRenderController\.execute\(viewRenderInputKey, intent => queryViewController\.execute\(foregroundOwner,/);
   assert.match(workspace, /const genericPerspectiveActive = foregroundCapabilities\.perspective/);
   assert.match(workspace, /useEffect\(\(\) => \{\s*if \(operations\.controller\.getSnapshot\(\)\.query\.globallyCancelled\) return;\s*if \(!genericPerspectiveActive \|\| !selectedView\)/);

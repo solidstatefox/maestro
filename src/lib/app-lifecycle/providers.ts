@@ -36,6 +36,8 @@ export type ProviderDiscoveryEvent =
   | { type: "DISCOVERY_STARTED"; requestKey: string; applicabilityKey: string; evidenceKey: string }
   | { type: "DISCOVERY_RESOLVED"; requestKey: string; matches: ProviderMatches; evidenceKey: string }
   | { type: "DISCOVERY_TAGS_RESOLVED"; requestKey: string; tags: TagProviderMatch[] }
+  | { type: "DISCOVERY_FAMILY_RESOLVED"; requestKey:string; family:"temporal"|"numeric"; matches:ProviderMatches; evidenceKey:string }
+  | { type: "DISCOVERY_DIAGNOSTIC"; requestKey:string; error:string }
   | { type: "DISCOVERY_POTENTIAL_RESOLVED"; requestKey:string; matches:ProviderMatches }
   | { type: "DISCOVERY_FAILED"; requestKey: string; error: string };
 const empty: DiscoveryContext = {
@@ -78,7 +80,7 @@ export const maestroProviderDiscoveryMachine = setup({
       // Retain the last confirmed provider for the same structural facet scope
       // during evidence refresh; DISCOVERY_RESOLVED replaces it authoritatively.
       // Discovery is an observation, never a temporary renderer-removal event.
-      matches: context.validatedKey === event.applicabilityKey ? context.matches : noMatches(),
+      matches: context.validatedKey === event.applicabilityKey ? (compatibleEvidence(event.evidenceKey,context.validatedEvidenceKey)?context.matches:{...noMatches(),tags:context.matches.tags}) : noMatches(),
       validatedKey: context.validatedKey === event.applicabilityKey ? context.validatedKey : "",
       validatedEvidenceKey: context.validatedKey === event.applicabilityKey ? context.validatedEvidenceKey : "",
       error: "", tagsResolved: false, positiveProperties: [],
@@ -94,6 +96,18 @@ export const maestroProviderDiscoveryMachine = setup({
         positiveProperties: [...new Set([...context.positiveProperties,...event.tags.map(tag=>tag.property)])],
       })),
     },
+    DISCOVERY_FAMILY_RESOLVED: {
+      guard:({context,event})=>context.requestKey===event.requestKey,
+      actions:assign(({context,event})=>{
+        const prior=compatibleEvidence(event.evidenceKey,context.validatedEvidenceKey)?context.matches:{...noMatches(),tags:context.matches.tags};
+        const matches:ProviderMatches=event.family==="temporal"?{...prior,temporal:event.matches.temporal}:settleMatches({...context,matches:prior},{type:"DISCOVERY_RESOLVED",requestKey:event.requestKey,matches:{...prior,numeric:event.matches.numeric},evidenceKey:event.evidenceKey});
+        return {matches,validatedKey:context.applicabilityKey,validatedEvidenceKey:event.evidenceKey,positiveProperties:[...approvedFacetProperties(matches)]};
+      }),
+    },
+    DISCOVERY_DIAGNOSTIC: {
+      guard:({context,event})=>context.requestKey===event.requestKey,
+      actions:assign(({context,event})=>({error:[context.error,event.error].filter(Boolean).join("; ")})),
+    },
     DISCOVERY_POTENTIAL_RESOLVED: {
       guard:({context,event})=>context.requestKey===event.requestKey,
       actions:assign(({event})=>({positiveProperties:[...approvedFacetProperties(event.matches)]})),
@@ -103,10 +117,10 @@ export const maestroProviderDiscoveryMachine = setup({
           (() => { const matches = settleMatches(context, event); return matches.temporal.length + matches.numeric.length + matches.tags.length > 0; })(),
         target: ".ready", actions: assign(({ context, event }) => ({
           matches: settleMatches(context, event), validatedKey: context.applicabilityKey,
-          validatedEvidenceKey: event.evidenceKey, error: "", positiveProperties:[...approvedFacetProperties(event.matches)],
+          validatedEvidenceKey: event.evidenceKey, tagsResolved:true, positiveProperties:[...approvedFacetProperties(event.matches)],
         })) },
       { guard: ({ context, event }) => context.requestKey === event.requestKey,
-        target: ".empty", actions: assign(({ context, event }) => ({ matches: noMatches(), validatedKey: context.applicabilityKey, validatedEvidenceKey: event.evidenceKey, error: "",positiveProperties:[] })) },
+        target: ".empty", actions: assign(({ context, event }) => ({ matches: noMatches(), validatedKey: context.applicabilityKey, validatedEvidenceKey: event.evidenceKey,tagsResolved:true,positiveProperties:[] })) },
     ],
     DISCOVERY_FAILED: { guard: ({ context, event }) => context.requestKey === event.requestKey,
       target: ".failed", actions: assign(({ event }) => ({
@@ -172,7 +186,7 @@ export function selectProviderMatches(
   const tags = snapshot.context.applicabilityKey === applicabilityKey &&
     snapshot.context.validatedKey === applicabilityKey && phase !== "inactive" && phase !== "empty"
     ? snapshot.context.matches.tags : [];
-  return { ...matches, tags, phase, error: phase === "failed" ? snapshot.context.error : "" };
+  return { ...matches, tags, phase, error: snapshot.context.requestKey===requestKey ? snapshot.context.error : "" };
 }
 
 /** FCT scope identity for provider metadata. Selected literal/range values

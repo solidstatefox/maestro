@@ -49,9 +49,9 @@ export async function executeProviderDerivedQuery(query: ProviderQueryRequest, s
 /** Complete response evidence for approved consumers, using the existing
  * generic request-scoped SELECT path. No Results c1 alias, lossy XML adapter,
  * or implicit retry. Preserve upstream status and Anytime evidence. */
-export async function executeProviderEvidenceQuery(query: {addr:string; sparql:string; timeoutMs:number; maxResponseBytes:number; deliveryTimeoutMs?:number}, signal:AbortSignal, scope:MaestroQueryScope) {
+export async function executeProviderEvidenceQuery(query: {addr:string; sparql:string; timeoutMs:number; maxResponseBytes?:number; deliveryTimeoutMs?:number}, signal:AbortSignal, scope:MaestroQueryScope) {
   signal.throwIfAborted();
-  if (!scope || !query.addr || !query.sparql || query.sparql.length > 100000 || !Number.isSafeInteger(query.maxResponseBytes) || query.maxResponseBytes < 1) throw new Error("Invalid provider evidence query.");
+  if (!scope || !query.addr || !query.sparql || query.sparql.length > 100000 || (query.maxResponseBytes !== undefined && (!Number.isSafeInteger(query.maxResponseBytes) || query.maxResponseBytes < 1))) throw new Error("Invalid provider evidence query.");
   const session=providerEvidenceSession(query.addr,await loadPersonalAuthSession());
   signal.throwIfAborted();
   const delivery=query.deliveryTimeoutMs;
@@ -80,6 +80,6 @@ export async function executeProviderEvidenceQuery(query: {addr:string; sparql:s
   }
   // Transfer bytes, not a main-thread JSON parse/structured clone of the evidence tree.
   const bytes = await response.arrayBuffer(); transportSignal.throwIfAborted();
-  if (bytes.byteLength > query.maxResponseBytes) throw new Error("Provider evidence exceeds response byte budget.");
+  if (query.maxResponseBytes !== undefined && bytes.byteLength > query.maxResponseBytes) throw new Error("Provider evidence exceeds response byte budget.");
   return {status,partial,scope:crypto.randomUUID(),bytes};
 }

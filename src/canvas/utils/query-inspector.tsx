@@ -7,7 +7,7 @@ import { ErrorDetails } from "@/components/ui/error-details";
 import { useEffect, useState } from "react";
 import { Code2, X } from "lucide-react";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogFooter, DialogContent } from "@/components/ui/dialog";
 import { CodeBlock } from "@/components/ui/code-block";
 import { Button } from "@/components/ui/button";
 import { Toggle } from "@/components/ui/toggle";
@@ -143,7 +143,8 @@ export function QueryInspectorButton({
             {execution.error && <ErrorDetails prefix="Query execution" error={execution.error} />}
             {execution.code && <div className="max-h-44 overflow-auto rounded border p-2"><pre className="whitespace-pre-wrap break-all text-xs">{execution.code}</pre></div>}
             <CodeBlock className="min-h-0 flex-1" code={displayedCode} language={displayedLanguage} filename={displayedFilename} executionAddr={displayedExecutionAddr} />
-        </DialogContent>
+        <DialogFooter className="-mx-3 -mb-3"><Button variant="outline" onClick={()=>setOpen(false)}>Close</Button></DialogFooter>
+    </DialogContent>
       </Dialog>
     </>
   );

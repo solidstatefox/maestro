@@ -25,13 +25,15 @@ export interface ViewRibbonProps {
   onSelectView: (uri: string, explicit?: boolean) => void;
   viewDiscoveryLoading: boolean;
   viewDiscoveryError: string;
+  viewDiscoveryWaiting?: string;
+  viewDiscoveryStage?: string;
   queryClassUris: string[];
   queryMatchedProviders?: string[];
   queryXml: string;
   triggerUri: string;
   historyUri?: string;
 }
-export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredViews, viewProvider, setViewProvider, onSelectProvider, onFeaturesEntered, selectedViewUri, onSelectView, viewDiscoveryLoading, viewDiscoveryError, queryClassUris, queryMatchedProviders = [], queryXml, triggerUri, historyUri }: ViewRibbonProps) {
+export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredViews, viewProvider, setViewProvider, onSelectProvider, onFeaturesEntered, selectedViewUri, onSelectView, viewDiscoveryLoading, viewDiscoveryError, viewDiscoveryWaiting, viewDiscoveryStage, queryClassUris, queryMatchedProviders = [], queryXml, triggerUri, historyUri }: ViewRibbonProps) {
   const approvalSnapshot = useSyncExternalStore(pendingApprovalController.subscribe,
     pendingApprovalController.getSnapshot,pendingApprovalController.getSnapshot);
   const pendingByProvider = selectPendingApprovalBadge(approvalSnapshot).providersByKind;
@@ -118,7 +120,7 @@ export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredVie
               return <button type="button" key={view.uri} aria-pressed={active}
                 onClick={() => onSelectView(view.uri)}
                 className={`flex min-w-24 cursor-pointer flex-col items-center gap-1 rounded-md px-3 py-2 text-xs transition-colors ${active ? "bg-sky-100 font-semibold text-sky-700 dark:bg-sky-950 dark:text-sky-300" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}>
-                <ProviderIcon name={view.icon} secondaryName={xsltIcon} fallbackName="network" className="size-7" strokeWidth={1} aria-hidden="true" />{title}
+                <ProviderIcon name={view.icon} secondaryName={xsltIcon} fallbackName="network" className="size-7" aria-hidden="true" />{title}
               </button>;
             })}
             {personalToRender.map(provider => {
@@ -128,12 +130,12 @@ export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredVie
               return <button type="button" key={uri} aria-pressed={active}
                 onClick={() => onSelectView(uri)}
                 className={`flex min-w-24 cursor-pointer flex-col items-center gap-1 rounded-md px-3 py-2 text-xs transition-colors ${active ? "bg-sky-100 font-semibold text-sky-700 dark:bg-sky-950 dark:text-sky-300" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}>
-                <ProviderIcon name={provider.icon} secondaryName={xsltIcon} fallbackName={provider.kind === "bookmarks" ? "bookmark" : "history"} className="size-7" strokeWidth={1} aria-hidden="true" />{provider.label}
+                <ProviderIcon name={provider.icon} secondaryName={xsltIcon} fallbackName={provider.kind === "bookmarks" ? "bookmark" : "history"} className="size-7" aria-hidden="true" />{provider.label}
               </button>;
             })}
             {viewDiscoveryError && <ErrorDetails prefix="Perspective discovery" error={viewDiscoveryError} />}
             {personalDiscoveryError && <ErrorDetails prefix="Personal perspective discovery" error={personalDiscoveryError} />}
-            {viewDiscoveryLoading && <span className="px-3 text-xs text-muted-foreground"><ElapsedStatus label="Locating perspectives" category="policies" clockScope="views" /></span>}
+            {viewDiscoveryLoading && <span className="px-3 text-xs text-muted-foreground">{viewDiscoveryWaiting || <ElapsedStatus label={viewDiscoveryStage || "Locating perspectives"} category="policies" clockScope="views" />}</span>}
           </div> },
           { id: "providers", label: "Providers", content: <div className="flex h-full flex-wrap items-center gap-1" role="toolbar" aria-label="View providers">
             {([
@@ -151,7 +153,7 @@ export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredVie
               return <button type="button" key={id}
                 className={`group/provider-button flex min-w-24 cursor-pointer flex-col items-center gap-1 rounded-md px-3 py-2 text-xs transition-colors ${active ? "bg-sky-100 font-semibold text-sky-700 dark:bg-sky-950 dark:text-sky-300" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}
                 aria-pressed={active} onClick={() => onSelectProvider(id)}>
-                <Icon className="size-7" strokeWidth={1} aria-hidden="true" />
+                <Icon className="size-7" aria-hidden="true" />
                 <span className="inline-flex items-center gap-1">{label}{pendingByProvider[id]>0 &&
                   <span className={`inline-flex min-w-5 justify-center rounded-full bg-blue-600 dark:bg-blue-400 px-1.5 text-[10px] font-semibold leading-5 tabular-nums ${active ? "text-sky-100 dark:text-sky-950" : "text-background group-hover/provider-button:text-accent"}`}
                     aria-label={`${pendingByProvider[id]} pending approvals`}>{pendingByProvider[id]}</span>}</span>
@@ -159,7 +161,7 @@ export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredVie
             })}
             <button type="button" disabled title="Services catalog is planned"
               className="flex min-w-24 cursor-not-allowed flex-col items-center gap-1 rounded-md px-3 py-2 text-xs text-muted-foreground opacity-40">
-              <Blocks className="size-7" strokeWidth={1} aria-hidden="true" />Services
+              <Blocks className="size-7" aria-hidden="true" />Services
             </button>
           </div> },
         ]}/>;

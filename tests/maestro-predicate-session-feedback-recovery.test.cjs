@@ -36,7 +36,10 @@ test('cancelling an old personal seed attempt does not contaminate another attem
   let firstRead;
   const firstStarted = new Promise(resolve => { firstRead = resolve; });
   let reads = 0;
+  const constants = {exports:{}};
+  new Function("module","exports",ts.transpileModule(fs.readFileSync("src/constants.ts","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(constants,constants.exports);
   const imports = {
+    "../constants":constants.exports,
     '@/lib/constants/graphs': { GRAPH:{},resolveGraph:()=>graph },
     '@/lib/client-personal-sparql': {
       personalContext:async()=>ctx,

@@ -10,7 +10,10 @@ const seedSource = read('src/lib/client-graph-seed.ts');
 function instantiateBrowserSeed(fetchImpl, personalContext = async () => { throw Error('personalContext must not be used'); }) {
   const code = ts.transpileModule(seedSource, {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
   const module = {exports:{}};
+  const constants = {exports:{}};
+  new Function("module","exports",ts.transpileModule(fs.readFileSync("src/constants.ts","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(constants,constants.exports);
   const imports = {
+    "../constants":constants.exports,
     '@/lib/constants/graphs': {GRAPH:{}, resolveGraph:()=>''},
     '@/lib/client-personal-sparql': {personalContext, selectPersonal:async()=>[], updatePersonal:async()=>{}},
     '@/lib/status-machine-client': {invalidateClientStatusMachines:()=>{}},

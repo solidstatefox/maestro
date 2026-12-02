@@ -466,7 +466,7 @@ export function FacetPresentationSurface({presentation,items,tree,onToggle,stora
       </InputGroup>
     </div>
     <div ref={viewportRef} className="w-full min-w-0 overflow-x-auto p-px">
-    <div ref={frameRef} className={`relative mx-auto min-w-0 flex-none ${resizeActive ? "outline outline-1 outline-ring" : ""}`}
+    <div ref={frameRef} className={`relative mx-auto min-w-0 flex-none ${resizeActive ? "outline outline-1 outline-border" : ""}`}
       style={{width:`${(frameBounds ? frameBounds.right-frameBounds.left : 420)*displayScale*frameScale(frameBounds)}px`,height:frameBounds ? `${(frameBounds.bottom-frameBounds.top)*displayScale*frameScale(frameBounds)}px`:undefined}}>
     <div ref={surfaceRef}
       className="flex w-full min-w-0 items-center justify-center [&>div]:w-full [&>div]:!p-0 [&_svg]:mx-auto [&_svg]:block [&_svg]:h-auto [&_svg]:w-full [&_svg]:overflow-visible"
@@ -498,7 +498,7 @@ export function FacetPresentationSurface({presentation,items,tree,onToggle,stora
       };
       return <button key={handle} type="button" aria-label={handle==="corner" ? "Resize Sunburst" : `Resize Sunburst ${handle} edge`}
         title={handle==="corner" ? "Scale Sunburst diagonally; arrow keys resize" : `Trim whitespace or scale at ${handle} edge; arrow keys resize`}
-        className={`absolute z-10 ${position} touch-none appearance-none border-0 bg-transparent shadow-none outline-none hover:bg-ring/20 focus-visible:ring-2 focus-visible:ring-ring`}
+        className={`absolute z-10 ${position} group touch-none appearance-none border-0 bg-transparent shadow-none outline-none hover:outline hover:outline-1 hover:outline-primary focus-visible:ring-2 focus-visible:ring-ring`}
         onPointerDown={event=>{
           const frame=frameBoundsRef.current,paint=paintBoundsRef.current,rect=frameRef.current?.getBoundingClientRect();
           if(event.button!==0 || resizeDrag.current || !frame || !paint || !rect)return;
@@ -514,7 +514,8 @@ export function FacetPresentationSurface({presentation,items,tree,onToggle,stora
           const dy=({ArrowUp:-12,ArrowDown:12} as Record<string,number>)[event.key];
           if(handle==="corner" ? dx===undefined && dy===undefined : horizontal ? dx===undefined : dy===undefined)return;
           event.preventDefault();changeFrame(handle,(dx??0)/displayScale,(dy??0)/displayScale,undefined,undefined,true);}}>
-        {handle==="corner" && <svg aria-hidden="true" viewBox="0 0 20 20" className="pointer-events-none size-full text-muted-foreground" fill="none" stroke="currentColor" strokeWidth="1.2"><path d="M5 16 16 5 M10 16 16 10 M15 16 16 15"/></svg>}
+        {handle!=="corner" && <span aria-hidden="true" className={`pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-border group-hover:bg-primary ${horizontal?"h-8 w-px":"h-px w-8"}`}/>}
+        {handle==="corner" && <svg aria-hidden="true" viewBox="0 0 20 20" className="pointer-events-none size-full text-border group-hover:text-primary" fill="none" stroke="currentColor" data-maestro-icon="resize-grip"><path d="M5 16 16 5 M10 16 16 10 M15 16 16 15"/></svg>}
       </button>;
     })}
     </div>

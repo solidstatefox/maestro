@@ -1,6 +1,7 @@
 /** Pure query snapshots. The live store is never passed to consumers by this API. */
 import type { FctQueryNode, FctQueryTree } from "./fct-query";
 import { XMLBuilder, XMLParser, XMLValidator } from "fast-xml-parser";
+import {populationSourceAttributes} from "./population-source";
 import { requireFctExecutionAddress } from "./fct-execution-address";
 
 export type FctClonePlane = "exact" | "data";
@@ -35,6 +36,7 @@ export function cloneFctQueryTree(tree: FctQueryTree, plane: FctClonePlane = "ex
     attributes: { ...tree.attributes, ...(executionAddr === undefined ? {} : { addr: executionAddr }) },
     children: tree.children.filter(node => plane !== "data" || (node.name !== "a" && node.name !== "axis")).map(node => cloneFctQueryNode(node, plane)),
   };
+  if(plane==="data")for(const attribute of populationSourceAttributes())delete copy.attributes[attribute];
   if (executionAddr !== undefined) {
     const target = requireFctExecutionAddress(executionAddr);
     if ("graph" in copy.attributes) copy.attributes.graph = target.graph;
@@ -102,6 +104,7 @@ export function snapshotFctQueryXml(xml: string, plane: FctClonePlane = "data", 
       if (attributes && Object.keys(node).some(key => key === "view" || key.endsWith(":view"))) delete attributes["@_indexLang"];
       if (plane === "data" && attributes) {
         delete attributes["@_group"];
+        if(Object.keys(node).some(key=>key==="query"||key.endsWith(":query")))for(const attribute of populationSourceAttributes())delete attributes[`@_${attribute}`];
         if (Object.keys(node).some(key => key === "view" || key.endsWith(":view"))) {
           for (const key of ["by", "bucket", "lexical", "previousType", "previousLimit", "previousOffset"]) {
             delete attributes[`@_${key}`];

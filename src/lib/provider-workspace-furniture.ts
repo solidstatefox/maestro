@@ -2,6 +2,18 @@ import { isValidRdfIri } from "./rdf-iri";
 /** Generic opt-in Perspective furniture. No provider identity or algorithm is
  * special-cased. An absent declaration retains the ordinary two-pane layout. */
 export const FURNITURE_NS = "gttp://ggg.maestro.ecosys/ns/ui#";
+/** Explicit full-content executable capability; independent of furniture. */
+export type ProviderExecution = "provider-host";
+export function decodeProviderExecution(iri: string): ProviderExecution | undefined {
+  if (!iri) return undefined;
+  if (iri === FURNITURE_NS + "ApprovedProviderHost") return "provider-host";
+  throw new Error("Unsupported Perspective execution capability.");
+}
+/** Shared renderer decision. This describes the renderer, not authorization;
+ * discovery and the foreground actor still have to grant execution. */
+export function usesPerspectiveProviderHost(provider: { execution?: ProviderExecution; furniture?: ProviderFurniture; queryStylesheet?: string; resultStylesheet?: string } | undefined): boolean {
+  return Boolean(provider && (provider.execution === "provider-host" || provider.furniture || (provider.queryStylesheet && provider.resultStylesheet)));
+}
 export type ProviderEditorTab = "axis";
 export function decodeProviderEditorTab(iri: string, furniture?: ProviderFurniture): ProviderEditorTab | undefined {
   if (!iri) return undefined;

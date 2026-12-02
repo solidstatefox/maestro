@@ -5,6 +5,8 @@ import { Network, RefreshCw } from "lucide-react";
 import { PredicateQueryTray } from "./predicate-query-inspector";
 import { traceFromFct, analyticalFctError, type QueryTrace } from "@/lib/predicate-query-diagnostics";
 import { PropertySynsetButton } from "./property-synset";
+import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
+import { isVirtuosoAnytime } from "@/lib/virtuoso-anytime";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
@@ -122,14 +124,14 @@ async function loadPredicateClusterViews(liveQuery: string, stylesheet: string, 
     });
     const xml = await response.text();
     signal.throwIfAborted();
-    // HTTP 206 is technically response.ok, but incomplete analytics must not
-    // be accepted. Keep the ENTIRE FCT error document in ErrorDetails/Copy:
+    // Keep the ENTIRE FCT error document in ErrorDetails/Copy:
     // it contains Virtuoso's original headers, body and executed SPARQL.
     record(kind,traceFromFct(xml,fallback).map(entry=>({...entry,label:`${kind}: ${entry.label}`})));
-    if (response.status !== 200) throw analyticalFctError(response.status,xml,kind);
+    if (!response.ok) throw analyticalFctError(response.status,xml,kind);
     const parsed = parseFctResponse(xml);
-    if (parsed.viewType !== kind || parsed.incomplete || parsed.complete !== "yes")
+    if (parsed.viewType !== kind || parsed.error)
       throw new Error(`${kind} returned incomplete or unexpected FCT data: ${parsed.error || parsed.warning || "unknown response"}\n${xml}`);
+    if(isVirtuosoAnytime(response,xml))parsed.incomplete=true;
     return parsed as AnalyticPage;
   }));
   signal.throwIfAborted();
@@ -211,9 +213,10 @@ export function AnalyzePredicateClusters({workspace, definition}:{workspace:Work
   const current = snapshot.context.key === key && rankSnapshot.context.key === rankKey;
   const phases = [snapshot.value, rankSnapshot.value].map(String);
   const phase = !current ? "waiting" : phases.includes("cancelled") ? "cancelled" : phases.includes("loading") ? "loading" : phases.includes("waiting") ? "waiting" : phases.every(value => value === "ready") ? "ready" : "failed";
+  const partialViews=ready&&current&&phase==="ready"&&[...rankSnapshot.context.items,...snapshot.context.items].some(page=>page.incomplete||page.complete!=="yes");
   const [joined,setJoined] = useState<{key:string; result?:ReturnType<typeof joinPredicateClusterViews>; error:string}>({key:"",error:""});
   useEffect(()=>{
-    if(!ready || !current || phase!=="ready") return;
+    if(!ready || !current || phase!=="ready"||partialViews) return;
     const intent=new AbortController();
     void foregroundCoordinator.execute(scope,async signal=>{
       signal.throwIfAborted();
@@ -224,16 +227,16 @@ export function AnalyzePredicateClusters({workspace, definition}:{workspace:Work
       if(!intent.signal.aborted && foregroundCoordinator.getGeneration()===foregroundGeneration && !(cause instanceof DOMException && cause.name==="AbortError")) setJoined({key:rankKey,error:cause instanceof Error?cause.message:String(cause)});
     });
     return ()=>intent.abort();
-  },[ready,current,phase,rankKey,rankSnapshot.context.items,snapshot.context.items,algorithm,foregroundCoordinator,foregroundGeneration]);
-  const result = ready && current && phase === "ready" && joined.key===rankKey ? joined.result : undefined;
+  },[ready,current,phase,partialViews,rankKey,rankSnapshot.context.items,snapshot.context.items,algorithm,foregroundCoordinator,foregroundGeneration]);
+  const result = !partialViews && ready && current && phase === "ready" && joined.key===rankKey ? joined.result : undefined;
   const error = (snapshot.context.key === key ? snapshot.context.error : "") ||
-    (rankSnapshot.context.key === rankKey ? rankSnapshot.context.error : "") || (joined.key===rankKey?joined.error:"");
+    (rankSnapshot.context.key === rankKey ? rankSnapshot.context.error : "") || (!partialViews&&joined.key===rankKey?joined.error:"");
   const active = result?.clusters.find(cluster => cluster.id === selectedCluster) ?? result?.clusters[0];
   const onRetry = () => retryMaestroComponent(RETRY_ID);
   return <section className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-label="Predicate Clusters analysis">
     <header className="group/header flex shrink-0 items-center justify-between gap-3 border-b px-4 py-3">
       <div className="flex items-center gap-2"><Network className="size-5 text-muted-foreground" aria-hidden="true"/><div>
-        <div className="flex items-center gap-2"><h2 className="font-semibold">Predicate Clusters</h2><PredicateQueryTray entries={analyzerTrace}/></div>
+        <div className="flex items-center gap-2"><IncompleteWidgetIndicator source={RETRY_ID} localStatus={{incomplete:partialViews,message:"Virtuoso returned incomplete analytical views. Available rows are shown without assuming missing memberships."}} onRetry={onRetry}/><h2 className="font-semibold">Predicate Clusters</h2><PredicateQueryTray entries={analyzerTrace}/></div>
         <p className="text-xs text-muted-foreground">Properties ranked globally and grouped by shared-subject similarity</p>
         {settings && <p className="text-xs text-muted-foreground" title="Edit provider cubby values in Sheet → Provider properties">Timeout {settings.timeoutMs / 1000}s · Candidate ceiling {settings.maxCandidates} · Incidence / value-group budget {settings.maxIncidenceRows.toLocaleString()} · Sheet → Provider properties</p>}
       </div></div>
@@ -260,8 +263,9 @@ export function AnalyzePredicateClusters({workspace, definition}:{workspace:Work
     </div>
     {settingsError && <div role="alert" className="p-4 text-sm text-destructive">{settingsError}</div>}
     {error && <div className="p-4"><ErrorDetails prefix="Predicate Clusters" error={error}/><button className="mt-2 text-sm underline" onClick={onRetry}>Retry analysis</button></div>}
-    {(phase === "loading" || phase === "waiting" || !current || (phase === "ready" && !result)) && !error && <p role="status" className="p-4 text-sm text-muted-foreground">{ready ? "Computing property ranking and clusters…" : "Waiting for the graph server…"}</p>}
+    {(phase === "loading" || phase === "waiting" || !current || (phase === "ready" && !result && !partialViews)) && !error && <p role="status" className="p-4 text-sm text-muted-foreground">{ready ? "Computing property ranking and clusters…" : "Waiting for the graph server…"}</p>}
     {phase === "cancelled" && <p role="status" className="p-4 text-sm text-muted-foreground">Analysis cancelled.</p>}
+    {partialViews&&<div className="min-h-0 flex-1 overflow-auto p-4 space-y-4">{[...rankSnapshot.context.items,...snapshot.context.items].map(page=><section key={page.viewType}><h3 className="text-sm font-semibold">{page.viewType}</h3><table className="w-full text-xs"><thead><tr>{page.rows[0]?.map((cell,i)=><th key={i} className="text-left p-1">{cell.attributes.var}</th>)}</tr></thead><tbody>{page.rows.map((row,i)=><tr key={i} className="border-b">{row.map((cell,j)=><td key={j} className="p-1 break-all">{cell.label||cell.value}</td>)}</tr>)}</tbody></table></section>)}</div>}
     {result && result.ranks.length === 0 && <p role="status" className="p-4 text-sm text-muted-foreground">No predicates in this FCT population.</p>}
     {result && result.ranks.length > 0 && <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] gap-0 overflow-hidden lg:grid-cols-[minmax(240px,0.9fr)_minmax(0,1.4fr)] lg:grid-rows-1">
       <div className="flex min-h-0 flex-col border-b lg:border-b-0 lg:border-r">

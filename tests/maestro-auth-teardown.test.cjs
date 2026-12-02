@@ -17,7 +17,7 @@ function moduleFrom(rel, dependencies = {}, globals = {}) {
     if(id==='./proxy-transport-observation') return require('./transport-test-loader.cjs').loadTransportObservation(globals);
     if(id==='@/lib/sparql-request-attribution') return moduleFrom('src/lib/sparql-request-attribution.ts',{},globals);
     assert.ok(id in dependencies,`unexpected dependency ${id}`);return dependencies[id];
-  }, URL, Request, Headers, AbortController, AbortSignal, DOMException, setTimeout, clearTimeout, ...globals }, {filename:rel});
+  }, URL, Request, Headers, AbortController, AbortSignal, DOMException, TextEncoder, Error, fetch, setTimeout, clearTimeout, ...globals }, {filename:rel});
   return holder.exports;
 }
 const records = moduleFrom('src/lib/digest-session-record.ts');
@@ -205,10 +205,10 @@ test('A failed or cancelled Connect never stores a Digest record',async()=>{
 });
 test('URL load and Connect invoke the same restoration and graph hydration routine',async()=>{
   const calls=[];
-  let stored=false, snapshot, changed=false, failed=false;
+  let stored=false, snapshot, changed=false, failed=false, actorError;
   const session={authType:'sparql-auth',graphStore:fixture.graphStore,graphPrefix:fixture.graphPrefix,username:fixture.username,rememberMe:true};
   const initialization={start(){},stop(){},cancel(){},run:async(_scope,execute)=>{
-    try{return await execute({signal:new AbortController().signal});}catch{return false;}
+    try{return await execute({signal:new AbortController().signal});}catch(error){actorError=error;return false;}
   }};
   const controller=moduleFrom('src/canvas/controllers/authentication.ts',{
     react:{useEffect(fn){fn();},useState(){throw Error('not used');}},
@@ -255,6 +255,10 @@ test('URL load and Connect invoke the same restoration and graph hydration routi
   calls.length=0;failed=true;
   await assert.rejects(controller.restoreUserSession(deps,{signal:new AbortController().signal}),/seed failed/);
   assert.deepEqual(calls,['restore','loading','session','seed','loading']);
+  calls.length=0;
+  await action.handleLoginSubmit({preventDefault(){calls.push('preventDefault');}});
+  assert.match(actorError?.message??'',/Graph seed: seed failed/,'Connect must reject its invoked task, not resolve false');
+  assert.deepEqual(calls,['preventDefault','prepare','ensure','restore','loading','session','seed','loading']);
 });
 test('installed devfans acquires the initial Digest challenge and generates the first verified nonce count',async()=>{
   const library=await import('digest-fetch');
@@ -296,7 +300,7 @@ test('Connect proxy returns challenge metadata and sends the actual authenticate
     for(const m of source('src/app/proxy/api/sparql/route.ts').matchAll(/from\s+"([^"]+)"/g))modules[m[1]]={};
     Object.assign(modules,{
       '@/lib/upstream-error':moduleFrom('src/lib/upstream-error.ts',{}, {Error}),
-      '@/lib/personal-update-graph-guard':moduleFrom('src/lib/personal-update-graph-guard.ts'),
+      '@/lib/personal-update-graph-guard':moduleFrom('src/lib/personal-update-graph-guard.ts',{'../constants':moduleFrom('src/constants.ts')}),
       '@/lib/constants/graphs':{GRAPH:{STATUS:'status'},resolveGraph:(key,base)=>`${base}#${key}`},
       '@/lib/digest-auth':{restoredDigestRecord:()=>authenticated?{...identity,...loginNonce}:null,initialDigestIdentity:()=>identity,initialDigestRecord:()=>({...identity,...loginNonce}),restoredDigestAuthorization:()=> 'Digest test-authorization',staleDigestRecord:()=>stale?{...identity,...loginNonce,nonce:'renewed-nonce'}:null,digestRecordAuthorization:()=> 'Digest test-authorization'},
       '@/lib/digest-session-record':records,
@@ -369,6 +373,20 @@ test('Connect proxy returns challenge metadata and sends the actual authenticate
   for(const bad of [update.replace(base,'https://other.test/query'),`INSERT DATA { <urn:s> <urn:p> <urn:o> . GRAPH <${base}> { <urn:s> <urn:p> <urn:o> } }`,`${update}; CLEAR ALL`]){
     const rejectedWrite=await run([],true,false,{...write,update:bad});
     assert.equal(rejectedWrite.response.status,400);assert.equal(rejectedWrite.calls.length,0);
+  }
+  // Use the real route guard and actual UTF-8 byte limit for both verbs.
+  const max=moduleFrom('src/constants.ts').SPARQL_UPDATE_MAX_BYTES;
+  for(const verb of ['INSERT','DELETE']){
+    const large=`${verb} DATA { GRAPH <${base}/shacl/policies> { <urn:s> <urn:p> "${'é漢'.repeat(42000)}" . } }`;
+    assert.ok(Buffer.byteLength(large)>100000);
+    const accepted=await run([new Response(null,{status:204})],true,false,{...write,update:large});
+    assert.equal(accepted.response.status,204);assert.equal(accepted.calls[0].init.body,large);
+    const tooLarge=large.replace('é漢'.repeat(42000),'漢'.repeat(Math.ceil(max/3)));
+    assert.ok(tooLarge.length<max && Buffer.byteLength(tooLarge)>max);
+    const rejectedSize=await run([],true,false,{...write,update:tooLarge});
+    assert.equal(rejectedSize.response.status,400);assert.equal(rejectedSize.calls.length,0);
+    const foreign=await run([],true,false,{...write,update:large.replace(base,'https://foreign.test/query')});
+    assert.equal(foreign.response.status,400);assert.equal(foreign.calls.length,0);
   }
   const unauthWrite=await run([],false,false,write);assert.equal(unauthWrite.response.status,401);assert.equal(unauthWrite.calls.length,0);
   assert.equal(unauthWrite.response.headers.get('x-maestro-upstream-status'),null,'proxy-generated 401 is not upstream authentication evidence');
@@ -459,6 +477,10 @@ test('Perspective bootstrap offers only approved unconditional provider metadata
   assert.deepEqual(uris([candidate,direct]),[]);
   assert.deepEqual(uris([marker,candidate]),[]);
   assert.deepEqual(uris([marker,candidate,direct]),[provider]);
+  const toggleCandidate={...candidate,populationSource:{type:'uri',value:'gttp://ggg.maestro.ecosys/ns/ui#TensorPopulationSource'},nodeTogglePlacement:{type:'uri',value:'gttp://ggg.maestro.ecosys/ns/ui#RootNode'},nodeToggleIcon:{type:'literal',value:'mirror-round'}};
+  assert.equal(bootstrap.bootstrapPerspectives([marker,toggleCandidate]).length,0);
+  assert.equal(bootstrap.bootstrapPerspectives([marker,toggleCandidate,direct])[0].nodeToggleIcon,'mirror-round');
+  assert.equal(bootstrap.bootstrapPerspectives([marker,toggleCandidate,direct,candidate]).length,0);
   assert.deepEqual(uris([marker,candidate,grant]),[]);
   assert.deepEqual(uris([marker,candidate,grant,curatorStatus]),[provider]);
   assert.deepEqual(uris([marker,candidate,direct,row({section:'perspective',perspective:provider,perspectiveLabel:'Conflict'})]),[]);

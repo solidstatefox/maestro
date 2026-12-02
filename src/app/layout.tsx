@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import type { CSSProperties } from "react";
+import { ICON_STROKE_WIDTH } from "@/constants";
 import Script from "next/script";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
@@ -24,6 +26,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      style={{ "--maestro-icon-stroke-width": ICON_STROKE_WIDTH } as CSSProperties}
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full overflow-hidden antialiased`}
     >

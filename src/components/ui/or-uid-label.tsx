@@ -15,7 +15,7 @@ export function OrUidIcon({ uid, bare = false, inheritColor = false }: { uid?: s
       const key = `${bare ? "Letter" : "SquareLetter"}${glyph}`;
       const icon = (LucideIcons as unknown as Record<string, ComponentType<{ className?: string }>>)[key];
       return icon ? createElement(icon, { key: index, className: "size-3.5 shrink-0" }) :
-      <svg key={index} className="size-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+      <svg key={index} className="size-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" data-maestro-icon="true" strokeLinejoin="round">
         {!bare && <rect x="3" y="3" width="18" height="18" rx="2" />}
         <text x="12" y="16.5" textAnchor="middle" fill="currentColor" stroke="none" fontSize={glyph.length>2?8:glyph.length===2?10:13} fontWeight="600">{glyph}</text>
       </svg>;

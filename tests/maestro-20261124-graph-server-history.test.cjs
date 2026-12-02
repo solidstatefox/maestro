@@ -77,27 +77,27 @@ test('Perspective health updates retain the markup object and new mounts acquire
   function mount(markup,slot){
     const state=[],effects=[];let cursor=0;
     const m={exports:{}};
-    vm.runInNewContext(code.outputText,{module:m,exports:m.exports,fragment:'fragment',GraphServerStatusHistory:'history',
+    vm.runInNewContext(code.outputText,{module:m,exports:m.exports,fragment:'fragment',GraphServerStatusHistory:'history',IncompleteWidgetIndicator:'anytime',ErrorDetails:'error',
       jsx:(type,props,...children)=>({type,props,children}),createPortal:(child,target,key)=>({child,target,key}),
       useState(initial){const i=cursor++;if(!(i in state))state[i]=typeof initial==='function'?initial():initial;return [state[i],value=>{state[i]=value;}];},
       useRef(initial){const i=cursor++;if(!(i in state))state[i]={current:initial};return state[i];},
       useLayoutEffect(effect){effects.push(effect);}});
-    const render=health=>{cursor=0;effects.length=0;return m.exports({graphServerHtml:markup,graphServerCards:[{uri:'urn:service',endpoint:'https://example.org/sparql',label:'Service',health}],selectedGraphCardUri:'',queryXml:'<query/>',canReadGraphHistory:true,kanbanActive:false});};
+    const render=health=>{cursor=0;effects.length=0;return m.exports({graphServerHtml:markup,graphServerCards:[{uri:'urn:service',endpoint:'https://example.org/sparql',label:'Service',health,applicability:'applicable',types:[]}],selectedGraphCardUri:'',queryXml:'<query/>',canReadGraphHistory:true,kanbanActive:false});};
     const first=render('Checking');
-    const firstHost=first.children[0];firstHost.props.ref.current={querySelectorAll:selector=>selector==='[data-maestro-health-slot]'?[slot]:[]};
+    const firstHost=first.children.find(child=>child?.props?.dangerouslySetInnerHTML);firstHost.props.ref.current={querySelectorAll:selector=>selector==='[data-maestro-health-slot]'?[slot]:[]};
     effects[0]();
     return {firstHost,render};
   }
   const oldSlot={dataset:{maestroHealthSlot:'urn:service'}},newSlot={dataset:{maestroHealthSlot:'urn:service'}};
   const first=mount('<article>Page 1</article>',oldSlot);
   const update=first.render('Healthy');
-  assert.equal(update.children[0].props.dangerouslySetInnerHTML,first.firstHost.props.dangerouslySetInnerHTML);
-  assert.equal(update.children[1][0].target,oldSlot);
+  assert.equal(update.children.find(child=>child?.props?.dangerouslySetInnerHTML).props.dangerouslySetInnerHTML,first.firstHost.props.dangerouslySetInnerHTML);
+  assert.equal(update.children.flat().find(child=>child?.child?.type==="history").target,oldSlot);
   const second=mount('<article>Page 2</article>',newSlot);
   const next=second.render('Healthy');
-  assert.notEqual(next.children[0].props.dangerouslySetInnerHTML,first.firstHost.props.dangerouslySetInnerHTML);
-  assert.equal(next.children[0].props.dangerouslySetInnerHTML.__html,'<article>Page 2</article>');
-  assert.equal(next.children[1][0].target,newSlot);
+  assert.notEqual(next.children.find(child=>child?.props?.dangerouslySetInnerHTML).props.dangerouslySetInnerHTML,first.firstHost.props.dangerouslySetInnerHTML);
+  assert.equal(next.children.find(child=>child?.props?.dangerouslySetInnerHTML).props.dangerouslySetInnerHTML.__html,'<article>Page 2</article>');
+  assert.equal(next.children.flat().find(child=>child?.child?.type==="history").target,newSlot);
 });
 
 test('genuine HTTP 400 is saved as degraded RDF evidence and remains amber for its day after recovery',async()=>{

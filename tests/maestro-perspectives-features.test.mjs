@@ -16,7 +16,9 @@ test('Perspectives is an FCT-backed Features catalog with a telescope button and
 test('Features pagination shares the approval toolbar and has no duplicate footer', () => {
   const page = read('src/canvas/tab/view/page.tsx');
   assert.match(page, /<div className="ml-auto">\{viewPagination\}<\/div>/);
-  assert.match(page, /!viewProvider && selectedView && !selectedView\.furniture && <div/);
+  // Preserve ordinary Perspective pagination, but never add it to a self-managed executable Perspective.
+  assert.match(page, /!viewProvider && selectedView && !selectedView\.furniture && selectedView\.execution !== "provider-host" && <div[^>]*>\{viewPagination\}<\/div>/);
+  assert.equal((page.match(/\{viewPagination\}/g) ?? []).length, 2, 'one ordinary Perspective header and one catalog toolbar, no duplicate footer');
 });
 test('temporary store-readiness loss does not navigate away from a Features query', () => {
   const ws = read('src/canvas/utils/workspace-controller.tsx');

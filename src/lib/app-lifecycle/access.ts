@@ -53,7 +53,7 @@ const updateObservedSession = (
   if (sessionKey === context.sessionKey) return {};
   return { sessionKey, bookmark: sessionKey ? "checking" : "unavailable", bookmarkId: "", verificationPending: false, bookmarkExecutor: null,
     policyStage: sessionKey ? "verifying" : "unavailable", policyAttemptId: 0, policyError: "",
-    initializationPulse: Boolean(sessionKey && !context.sessionKey && context.initializationPulse),
+    initializationPulse: Boolean(sessionKey),
     // Carry the successful Connect response into the newly observed session;
     // this is an HTTP observation, never a grant of personal-store readiness.
     ...(!context.sessionKey && sessionKey && context.loginPending && context.authState === "success"
@@ -95,11 +95,11 @@ export const maestroAccessMachine = setup({
     POLICY_STATUS_OBSERVED: {
       guard: ({ context, event }) => Boolean(context.sessionKey) && context.sessionKey === event.sessionKey &&
         (event.attemptId === undefined
-          ? (context.policyStage !== "ready" || event.stage === "ready")
+          ? (context.policyStage === "ready" ? event.stage === "ready" : context.policyStage === "failed" ? event.stage === "failed" : true)
           : (event.attemptId > context.policyAttemptId ||
              (event.attemptId === context.policyAttemptId &&
-              (context.policyStage !== "ready" || event.stage === "ready")))),
-      actions: assign(({ context, event }) => ({ policyStage: event.stage, policyAttemptId: event.attemptId ?? context.policyAttemptId, policyError: event.error ?? "", initializationPulse: event.stage === "ready" || event.stage === "failed" ? false : context.initializationPulse })),
+              (context.policyStage === "ready" ? event.stage === "ready" : context.policyStage === "failed" ? event.stage === "failed" : true)))),
+      actions: assign(({ context, event }) => ({ policyStage: event.stage, policyAttemptId: event.attemptId ?? context.policyAttemptId, policyError: event.error ?? "", initializationPulse: event.stage === "seeding" || event.stage === "verifying" })),
     },
     QUERY_CHANGED: [
       // Reentering signedIn stops the previous invoked verifier immediately.
@@ -191,14 +191,14 @@ export function selectMaestroCapabilities(snapshot: MaestroAccessSnapshot, input
   const status = snapshot.context.authResponseStatus;
   const challenge = snapshot.context.challengeResponsePending;
   const initializing = sessionReady && (snapshot.context.policyStage === "seeding" || snapshot.context.policyStage === "verifying");
-  const userSignal = snapshot.context.proxyTransport === "unavailable" ? "amber" : status !== null && status >= 500 && status < 600 ? "red"
+  const initializationFailed = sessionReady && snapshot.context.policyStage === "failed";
+  const userSignal = initializationFailed ? "red" : snapshot.context.proxyTransport === "unavailable" ? "amber" : status !== null && status >= 500 && status < 600 ? "red"
     : status !== null && status >= 400 && status < 500 && !challenge ? "amber"
     : challenge ? "pulsingAmber"
-    : sessionReady && status !== null && status >= 200 && status < 300 ? (policyReady ? "green" : "pulsingGreen")
+    : sessionReady && status !== null && status >= 200 && status < 300 ? (policyReady ? "green" : initializing ? "pulsingGreen" : "red")
     : "amber";
-  const userSignalLabel = snapshot.context.proxyTransport === "unavailable" ? "Maestro proxy unavailable — personal authentication not reverified" : challenge ? "401 — awaiting authenticated result"
+  const userSignalLabel = initializationFailed ? "Personal initialization failed" : snapshot.context.proxyTransport === "unavailable" ? "Maestro proxy unavailable — personal authentication not reverified" : challenge ? "401 — awaiting authenticated result"
     : status !== null && status >= 400 ? `HTTP ${status}`
-    : snapshot.context.policyStage === "failed" ? "Personal initialization failed (authentication status shown separately)"
     : initializing ? `${status !== null && status >= 200 && status < 300 ? `HTTP ${status} — authenticated; ` : ""}Loading personal store`
     : userSignal === "green" ? `HTTP ${status} — ready`
     : userSignal === "pulsingGreen" ? `HTTP ${status} — authenticated; personal policies not ready`

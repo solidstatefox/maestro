@@ -6,6 +6,7 @@ import { buildSynsetQuery, SYNSET_SETTINGS } from '../src/lib/property-synset-qu
 import { predicateAnalyticsEndpointWithTimeout } from '../src/lib/predicate-analytics-upstream';
 import type { FctQueryTree } from '../src/lib/fct-query';
 import { readFileSync } from 'node:fs';
+import { isVirtuosoAnytime, virtuosoAnytimeMessage } from '../src/lib/virtuoso-anytime';
 const base = (view:string, timeout='', nested=false, rootTimeout='20000') => `<query addr="$ALL$@https://example.org/sparql" id="a" timeout="${rootTimeout}">${nested?'<property iri="urn:property" id="b">':''}<view type="${view}" ${timeout} id="c"/>${nested?'</property>':''}</query>`;
 const sources = ['Analysis:properties-rank','Analysis:properties-cluster','Analysis:clusters','PropertySynset'];
 const settings = readMaestroWidgetTimeouts();
@@ -72,8 +73,9 @@ test('both browser transport paths resolve before dispatch, with cache separatio
  vm.runInNewContext(compiled,{module,exports:module.exports,Headers,URL,Request,Response,AbortSignal,JSON,
    resolveFctRequestTimeout,configuredTimeoutMs:()=>{throw new Error('generic timeout applied to FCT');},
    maestroLanguageHeader:()=> 'en',readMaestroConcurrency:()=>({}),setMaestroIncompleteResults:()=>{},
+   isVirtuosoAnytime,virtuosoAnytimeMessage,
    lookupCachedResponseWithDeadline:async(key:string)=>{keys.push(key);return null;},
-   monitoredProxyFetch:async(_url:string,init:RequestInit)=>{delivered.push(init);return new Response('test',{status:206});},
+   monitoredProxyFetch:async(_url:string,init:RequestInit)=>{delivered.push(init);return new Response('<facets><complete>no</complete></facets>',{status:206});},
  });
  configure(5,10);
  const owner=new AbortController();const endpoint='/proxy/api/fct';

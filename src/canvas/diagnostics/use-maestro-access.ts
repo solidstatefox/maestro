@@ -77,11 +77,11 @@ export function useMaestroAccess(session: PersonalAuthSession | null, restored: 
     if (!sessionKey) return;
     const init=initializationSnapshot.context;
     const attemptId=init.request?.attemptId ?? 0;
-    const stage=seedError || init.stage === "failed" ? "failed"
+    const stage=init.stage === "failed" ? "failed"
       : init.stage === "ready" && policiesReady ? "ready"
       : "seeding";
     controller.send({ type: "POLICY_STATUS_OBSERVED", sessionKey, attemptId, stage,
-      error: stage === "failed" ? (seedError || init.error || "Personal initialization failed.") : "" });
+      error: stage === "failed" ? (init.error || seedError || "Personal initialization failed.") : "" });
   }, [controller, sessionKey, policiesReady, seedError,
     initializationSnapshot.context.request?.attemptId, initializationSnapshot.context.stage,
     initializationSnapshot.context.error]);

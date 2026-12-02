@@ -1,6 +1,8 @@
 "use client";
 import { MaestroSelect } from "@/components/ui/maestro-select";
 import { MaestroEmptyResults } from "@/components/ui/maestro-empty-results";
+import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
+import { isVirtuosoAnytime,virtuosoAnytimeMessage } from "@/lib/virtuoso-anytime";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { cachedFetchFct } from "@/lib/client-query-cache";
 import { transformWithMaestroSaxon } from "@/lib/maestro-browser-xslt";
@@ -32,6 +34,7 @@ import { bindForegroundTask } from "@/lib/app-lifecycle/foreground-task";
 import type { MaestroQueryViewCoordinator } from "@/lib/app-lifecycle/query-view-ownership";
 export function BookmarkCharts({ queryXml, providerUri, stylesheet, onBrowse, foregroundCoordinator, foregroundGeneration }: { foregroundCoordinator:MaestroQueryViewCoordinator;foregroundGeneration:number; queryXml: string; providerUri: string; stylesheet: string; onBrowse: () => void }) {
   const [execute] = useState(()=>bindForegroundTask(foregroundCoordinator,{tab:"analyze",ribbon:providerUri},foregroundGeneration));
+  const [anytime,setAnytime]=useState("");const [aliasAnytime,setAliasAnytime]=useState("");const [retry,setRetry]=useState(0);const [aliasRetry,setAliasRetry]=useState(0);
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -60,7 +63,7 @@ export function BookmarkCharts({ queryXml, providerUri, stylesheet, onBrowse, fo
     const alias = tree && activeTransportedFacets(tree).find(item => item.id === selectedAlias);
     if (!tree || !alias) { setAliasRows([]); setAliasError("The transported facet is no longer in the current Bookmark scope."); return; }
     const controller = new AbortController();
-    setAliasRows([]); setAliasError(""); setAliasLoading(true);
+    setAliasRows([]); setAliasError(""); setAliasAnytime("");setAliasLoading(true);
     void execute(async signal => {
       try {
         const counts = new Map<string,{label:string;count:number}>();
@@ -81,7 +84,8 @@ export function BookmarkCharts({ queryXml, providerUri, stylesheet, onBrowse, fo
           signal.throwIfAborted();
           if (!response.ok) throw new Error(`Bookmark transported facet HTTP ${response.status}: ${raw.slice(0,250)}`);
           const parsed = parseFctResponse(raw);
-          if (parsed.incomplete || parsed.error) throw new Error(parsed.error || "The transported Bookmark groups are incomplete.");
+          if (parsed.error) throw new Error(parsed.error);
+          const partial=parsed.incomplete||isVirtuosoAnytime(response,raw);if(partial)setAliasAnytime(parsed.warning||parsed.sqlMessage||virtuosoAnytimeMessage(response));
           for (const item of parsed.results) {
             const count = Number(item.columns?.[1]?.value);
             if (!Number.isSafeInteger(count) || count <= 0) continue;
@@ -89,7 +93,7 @@ export function BookmarkCharts({ queryXml, providerUri, stylesheet, onBrowse, fo
             const prev = counts.get(identity);
             if (!prev) counts.set(identity,{label:item.title || item.uri,count});
           }
-          if (parsed.results.length < size) break;
+          if (partial||parsed.results.length < size) break;
           if (offset===4500) throw new Error("Bookmark transported facet exceeds the bounded 5,000-group projection.");
         }
         if (!signal.aborted) setAliasRows([...counts.values()].sort((a,b)=>b.count-a.count).slice(0,100));
@@ -98,10 +102,10 @@ export function BookmarkCharts({ queryXml, providerUri, stylesheet, onBrowse, fo
       } finally { if (!signal.aborted) setAliasLoading(false); }
     },controller.signal).catch(()=>{/* revoked foreground intent */});
     return () => controller.abort();
-  }, [execute,selectedAlias, queryXml]);
+  }, [execute,selectedAlias, queryXml,aliasRetry]);
   useEffect(() => {
     const controller = new AbortController();
-    setRows([]); setError(""); setLoading(true);
+    setRows([]); setError("");setAnytime(""); setLoading(true);
     void execute(async signal => {
       try {
         if (!stylesheet) throw new Error("The Bookmark Analysis mui:Provider has no query XSLT stylesheet.");
@@ -132,7 +136,7 @@ export function BookmarkCharts({ queryXml, providerUri, stylesheet, onBrowse, fo
           signal.throwIfAborted();
           if (!response.ok) throw new Error(`Bookmark groups FCT returned HTTP ${response.status}: ${xml.slice(0, 250)}`);
           const parsed = parseFctResponse(xml);
-          if (parsed.incomplete) throw new Error("Bookmark groups FCT was incomplete; refusing to display partial analysis.");
+          if(parsed.error)throw new Error(parsed.error);const partial=parsed.incomplete||isVirtuosoAnytime(response,xml);if(partial)setAnytime(parsed.warning||parsed.sqlMessage||virtuosoAnytimeMessage(response));
           const items = parsed.results;
           for (const item of items) {
             const cells = item.columns ?? [];
@@ -142,7 +146,7 @@ export function BookmarkCharts({ queryXml, providerUri, stylesheet, onBrowse, fo
               ? { label: "", weekday: cells[0]?.value ?? "", hour: cells[1]?.value ?? "", count: number }
               : { label: cells[0]?.value ?? "", weekday: "", hour: "", count: number });
           }
-          if (items.length < pageLimit) break;
+          if (partial||items.length < pageLimit) break;
           if (offset === 100000) throw new Error("Bookmark analysis exceeds the bounded 100,500-group projection.");
         }
         if (!signal.aborted) setRows(allRows);
@@ -151,7 +155,7 @@ export function BookmarkCharts({ queryXml, providerUri, stylesheet, onBrowse, fo
       } finally { if (!signal.aborted) setLoading(false); }
     },controller.signal).catch(()=>{/* revoked foreground intent */});
     return () => controller.abort();
-  }, [execute,kind, queryXml, stylesheet]);
+  }, [execute,kind, queryXml, stylesheet,retry]);
   const days = useMemo(() => DAYS.map(day => ({
     label: day.slice(0, 3), count: rows.filter(r => r.weekday.toLowerCase() === day.toLowerCase()).reduce((a,r)=>a+r.count,0),
   })), [rows]);
@@ -170,6 +174,7 @@ export function BookmarkCharts({ queryXml, providerUri, stylesheet, onBrowse, fo
   </div> : null;
   if (selectedAlias) return <section className="flex min-h-0 w-full flex-col gap-3 p-4" aria-label="Bookmark transported facet analysis">
     {aliasChoice}
+    <IncompleteWidgetIndicator source="Bookmark transported groups" localStatus={{incomplete:!!aliasAnytime,message:aliasAnytime}} onRetry={()=>setAliasRetry(v=>v+1)}/>
     <h2 className="text-sm font-medium">Bookmarks grouped by {aliases.find(alias=>alias.id===selectedAlias)?.label ?? "transported facet"}</h2>
     <p className="text-xs text-muted-foreground">Distinct bookmarks per remote value, traversing the complete anchored FCT relationship path.</p>
     {aliasLoading ? <p className="text-sm text-muted-foreground">Loading transported groups…</p>
@@ -183,8 +188,10 @@ export function BookmarkCharts({ queryXml, providerUri, stylesheet, onBrowse, fo
   </section>;
   if (loading) return <p className="p-4 text-sm text-muted-foreground">Analyzing bookmarks…</p>;
   if (error) return <ErrorDetails prefix="Bookmark analysis" error={error} className="m-4" />;
+  const marker=<IncompleteWidgetIndicator source="Bookmark analysis" localStatus={{incomplete:!!anytime,message:anytime}} onRetry={()=>setRetry(v=>v+1)}/>;
+  if(!rows.length&&anytime)return <div className="p-4">{marker}</div>;
   if (!rows.length) return <MaestroEmptyResults title="No bookmark analysis results" description="No bookmarked records match this analysis. Try the default Browse perspective." onBrowse={onBrowse}/>;
-  if (kind === "tags") return <section className="min-h-0 w-full p-4" aria-label="Bookmark tags pie chart">
+  if (kind === "tags") return <section className="min-h-0 w-full p-4" aria-label="Bookmark tags pie chart">{marker}
     {aliasChoice}
     <h2 className="mb-2 text-sm font-medium">Bookmark tags</h2>
     <p className="mb-4 text-xs text-muted-foreground">Distinct matching bookmarks per tag. A bookmark with several tags contributes to each tag.</p>
@@ -196,7 +203,7 @@ export function BookmarkCharts({ queryXml, providerUri, stylesheet, onBrowse, fo
       </PieChart></ResponsiveContainer>
     </div>
   </section>;
-  return <section className="flex min-h-0 w-full flex-col gap-4 p-4" aria-label="Bookmark activity histogram">
+  return <section className="flex min-h-0 w-full flex-col gap-4 p-4" aria-label="Bookmark activity histogram">{marker}
     {aliasChoice}
     <h2 className="text-sm font-medium">Bookmarking activity</h2>
     <p className="text-xs text-muted-foreground">Distinct bookmarks in the current faceted query. Time periods: Morning 07–11, Afternoon 12–17, Twilight 05–06 and 18–19, Evening 20–04 (timestamp hour).</p>

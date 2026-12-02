@@ -79,7 +79,11 @@ view:EntryPointCards a mui:XsltTemplate ;
       <p data-graph-meta="software" class="text-sm text-muted-foreground"><xsl:if test="@product != 'Unknown'"><xsl:value-of select="@product"/> <xsl:value-of select="@version"/></xsl:if></p>
       <p data-graph-meta="rank" class="text-sm text-muted-foreground"><xsl:if test="starts-with(@rank, '#')">Site rank: <xsl:value-of select="@rank"/></xsl:if></p>
       <xsl:if test="string-length(@protocols) &gt; 0"><p class="break-all text-xs text-muted-foreground">Conforms to: <xsl:value-of select="@protocols"/></p></xsl:if>
-      <xsl:if test="string-length(@datasets) &gt; 0"><p class="break-words text-xs text-muted-foreground">Serves datasets: <xsl:value-of select="@datasets"/></p></xsl:if>
+      <xsl:if test="string-length(@languages) &gt; 0"><p class="break-words text-xs text-muted-foreground">Query languages: <xsl:value-of select="@languages"/></p></xsl:if>
+      <xsl:if test="string-length(@capabilities) &gt; 0"><p class="break-words text-xs text-muted-foreground">Capabilities: <xsl:value-of select="@capabilities"/></p></xsl:if>
+      <xsl:if test="string-length(@inputFormats) &gt; 0"><p class="break-words text-xs text-muted-foreground">Input formats: <xsl:value-of select="@inputFormats"/></p></xsl:if>
+      <xsl:if test="string-length(@resultFormats) &gt; 0"><p class="break-words text-xs text-muted-foreground">Result formats: <xsl:value-of select="@resultFormats"/></p></xsl:if>
+      <xsl:if test="@inheritedEndpoint='true'"><p class="text-xs text-muted-foreground">Endpoint of associated service</p></xsl:if>
       <xsl:if test="string-length(@sourceResources) &gt; 0 and @sourceResources != @endpoint"><a class="text-xs text-muted-foreground hover:underline" href="{@sourceResources}" target="_blank" title="{@sourceResources}">Source resource</a></xsl:if>
       <xsl:if test="string-length(@endpoint) &gt; 0"><a class="break-all text-sm text-primary hover:underline">
         <xsl:attribute name="href"><xsl:value-of select="@endpoint"/></xsl:attribute>

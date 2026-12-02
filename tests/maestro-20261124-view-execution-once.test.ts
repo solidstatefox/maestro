@@ -80,3 +80,18 @@ test("Completed Results do not rearm after same-key graph readiness flaps", () =
     assert.equal(c.getSnapshot().query.phase,"readyToExecute");
   } finally{c.stop();}
 });
+
+test("Prerequisite failure aborts discovery and is terminal until fresh evidence", async () => {
+ const c=createMaestroViewDiscoveryController<string>();c.start();
+ try {
+   c.wait("scope","Waiting for current History visit");assert.equal(c.getSnapshot().value,"waiting");
+   c.block("scope","History visit failed");assert.equal(c.getSnapshot().value,"failed");assert.equal(c.getSnapshot().context.error,"History visit failed");
+   c.retry();assert.equal(c.getSnapshot().value,"failed");
+   let signal:AbortSignal|undefined;let finish!:(items:string[])=>void;
+   c.discover("scope",s=>{signal=s;return new Promise(resolve=>{finish=resolve;});});await tick();
+   c.stage("scope","Reading declarations",signal!);assert.equal(c.getSnapshot().context.stage,"Reading declarations");
+   c.stage("stale","Wrong stage",signal!);assert.equal(c.getSnapshot().context.stage,"Reading declarations");
+   c.block("scope","Query context invalidated");assert.equal(signal?.aborted,true);c.stage("scope","Old stage",signal!);assert.equal(c.getSnapshot().context.stage,"");finish(["old"]);await tick();assert.deepEqual(c.getSnapshot().context.items,[]);
+   c.discover("scope",async()=>["new"]);await tick();assert.equal(c.getSnapshot().value,"ready");assert.deepEqual(c.getSnapshot().context.items,["new"]);
+ } finally {c.stop();}
+});

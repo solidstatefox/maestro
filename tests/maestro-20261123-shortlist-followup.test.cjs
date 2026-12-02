@@ -35,7 +35,8 @@ test('Project DOI is a growing-chart document icon at end of expandable narrativ
   assert.match(xsl, /id="eu-project-doi-inline-link"[^>]*data-maestro-external-link="true"/);
   assert.match(xsl, /id="eu-project-doi-link-\{\$n\}"/);
   assert.doesNotMatch(xsl, /id="eu-project-doi-icon-\{\$n\}"[^>]*stroke-width="2"/);
-  assert.match(stylesheet, /--maestro-icon-stroke-width: 1\.5/);
+  assert.match(read("src/constants.ts"), /ICON_STROKE_WIDTH = 1\.0/);
+  assert.match(read("src/app/layout.tsx"), /"--maestro-icon-stroke-width": ICON_STROKE_WIDTH/);
   assert.match(stylesheet, /svg\[data-maestro-icon\] \{ stroke-width: var\(--maestro-icon-stroke-width\)/);
   const embedded = [...ttl.matchAll(/mui:templateContent """([\s\S]*?)"""/g)];
   const unescape = (source) => source.replace(/\\\\/g, '\\');

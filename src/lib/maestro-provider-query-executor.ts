@@ -49,7 +49,7 @@ export async function executeProviderDerivedQuery(query: ProviderQueryRequest, s
 /** Complete response evidence for approved consumers, using the existing
  * generic request-scoped SELECT path. No Results c1 alias, lossy XML adapter,
  * or implicit retry. Preserve upstream status and Anytime evidence. */
-export async function executeProviderEvidenceQuery(query: {addr:string; sparql:string; timeoutMs:number; maxResponseBytes?:number; deliveryTimeoutMs?:number}, signal:AbortSignal, scope:MaestroQueryScope) {
+export async function executeProviderEvidenceQuery(query: {addr:string; sparql:string; timeoutMs:number; maxResponseBytes?:number; deliveryTimeoutMs?:number; allowPartial?:boolean}, signal:AbortSignal, scope:MaestroQueryScope) {
   signal.throwIfAborted();
   if (!scope || !query.addr || !query.sparql || query.sparql.length > 100000 || (query.maxResponseBytes !== undefined && (!Number.isSafeInteger(query.maxResponseBytes) || query.maxResponseBytes < 1))) throw new Error("Invalid provider evidence query.");
   const session=providerEvidenceSession(query.addr,await loadPersonalAuthSession());
@@ -73,7 +73,8 @@ export async function executeProviderEvidenceQuery(query: {addr:string; sparql:s
   signal.throwIfAborted();
   const status = Number(response.headers.get("X-Maestro-Upstream-Status"));
   const partial = response.status !== 200 || status !== 200 || response.headers.get("X-Maestro-Incomplete") === "true" || response.headers.get("X-Maestro-Upstream-SQL-State") === "S1TAT";
-  if (partial) {
+  const anytime = response.status === 206 || status === 206 || response.headers.get("X-Maestro-Incomplete") === "true" || response.headers.get("X-Maestro-Upstream-SQL-State")?.trim().toUpperCase() === "S1TAT";
+  if (partial && !(query.allowPartial && anytime)) {
     const raw = await response.text();
     signal.throwIfAborted();
     throw new Error(`Incomplete or unverified provider evidence (HTTP ${status || response.status}): ${response.headers.get("X-Maestro-Upstream-SQL-Message") ?? "complete upstream evidence is required"}\n${sanitizeUpstreamDiagnostic(raw, Infinity)}`);
@@ -81,5 +82,5 @@ export async function executeProviderEvidenceQuery(query: {addr:string; sparql:s
   // Transfer bytes, not a main-thread JSON parse/structured clone of the evidence tree.
   const bytes = await response.arrayBuffer(); transportSignal.throwIfAborted();
   if (query.maxResponseBytes !== undefined && bytes.byteLength > query.maxResponseBytes) throw new Error("Provider evidence exceeds response byte budget.");
-  return {status,partial,scope:crypto.randomUUID(),bytes};
+  return {status,partial,scope:crypto.randomUUID(),bytes,message:partial?(response.headers.get("X-Maestro-Upstream-SQL-Message") ?? "Virtuoso Anytime returned incomplete results."):""};
 }

@@ -446,6 +446,8 @@ mui:PersonalGraphServer a owl:Class ;
     rdfs:comment "A graph-server registration managed in the authenticated user's personal RDF directory. It does not itself grant access."@en .
 
 # Opt-in generic Perspective workspace furniture (absence = ordinary View layout).
+mui:perspectiveExecution a owl:ObjectProperty ; rdfs:domain mui:PerspectiveWidget ; rdfs:label "Perspective execution capability"@en .
+mui:ApprovedProviderHost a owl:NamedIndividual ; rdfs:label "Approved provider host"@en .
 mui:workspaceLayout a owl:ObjectProperty ; rdfs:domain mui:PerspectiveWidget ; rdfs:label "workspace layout"@en .
 mui:centerPane a owl:ObjectProperty ; rdfs:domain mui:PerspectiveWidget ; rdfs:label "center pane content"@en .
 mui:rightPane a owl:ObjectProperty ; rdfs:domain mui:PerspectiveWidget ; rdfs:label "right pane content"@en .
@@ -456,3 +458,11 @@ mui:ProviderPane rdfs:label "Approved provider presentation pane"@en .
 # Approved Perspective's additional Query Tree editor capability.
 mui:queryTreeEditorTab a rdf:Property ; rdfs:label "Query Tree editor tab"@en .
 mui:AxisEditor a rdfs:Resource ; rdfs:label "Axis"@en .
+
+# Population source authoring extension (does not grant execution authority).
+mui:PopulationSource a rdfs:Class ; rdfs:label "Population Source"@en .
+mui:populationSource a rdf:Property ; rdfs:range mui:PopulationSource .
+mui:nodeTogglePlacement a rdf:Property .
+mui:nodeToggleIcon a rdf:Property .
+mui:TensorPopulationSource a mui:PopulationSource ; rdfs:label "Tensor mode"@en .
+mui:RootNode a rdfs:Resource ; rdfs:label "Root node"@en .

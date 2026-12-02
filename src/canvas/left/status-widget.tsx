@@ -1,4 +1,5 @@
 "use client";
+import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { LeftWidgetButtonTray } from "@/components/ui/left-widget-button-tray";
 import { Code2 } from "lucide-react";
@@ -17,16 +18,16 @@ import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 /** The same borderless Status fixture serves Record and policy facets. Counts
  * are optional; no count is invented when the personal graph has not answered. */
-export function StatusFacetWidget<T extends string>({ names, selected, counts, toggle, query, countQuery, fctQuery, loading, error, filename, labels, onNavigate, inspectorAddr, inspectorPreview = false }: {
+export function StatusFacetWidget<T extends string>({ names, selected, counts, toggle, query, countQuery, fctQuery, loading, error, filename, labels, onNavigate, inspectorAddr, inspectorPreview = false, anytime, onRetry }:  {
   names: readonly T[]; selected: ReadonlySet<T>; counts: Partial<Record<T, number>> | null;
-  toggle: (name: T) => void; query?: string; countQuery?: string; fctQuery?: string; loading?: boolean; error?: string; filename?: string; labels?: Partial<Record<T,string>>; onNavigate?: () => void; inspectorAddr?: string; inspectorPreview?: boolean;
+  toggle: (name: T) => void; query?: string; countQuery?: string; fctQuery?: string; loading?: boolean; error?: string; filename?: string; labels?: Partial<Record<T,string>>; onNavigate?: () => void; inspectorAddr?: string; inspectorPreview?: boolean; anytime?: string; onRetry?:()=>void;
 }) {
   // Don't present a conspicuous "0" badge for an otherwise empty Status facet.
   // Checked statuses stay visible and removable even when their count is zero.
   const showCounts = counts !== null && names.some(name => (counts[name] ?? 0) > 0);
   return <article className="flex min-w-0 flex-col" aria-label="Status">
     <header className="group/header flex items-start justify-between gap-2 border-b px-2 py-2">
-      <div className="flex min-w-0 items-center gap-1">{onNavigate ? <button type="button" className="cursor-pointer text-sm font-semibold hover:underline underline-offset-2" title="Navigate to mui:status of the current focus" onClick={onNavigate}>Status</button> : <h2 className="text-sm font-semibold">Status</h2>}
+      <div className="flex min-w-0 items-center gap-1"><IncompleteWidgetIndicator source="Status" localStatus={{incomplete:!!anytime,message:anytime??""}} onRetry={onRetry}/>{onNavigate ? <button type="button" className="cursor-pointer text-sm font-semibold hover:underline underline-offset-2" title="Navigate to mui:status of the current focus" onClick={onNavigate}>Status</button> : <h2 className="text-sm font-semibold">Status</h2>}
         {(fctQuery || query) && <LeftWidgetButtonTray threshold={4} actions={[{
           id: "inspector", label: "Inspect Status XML and SPARQL", icon: <Code2 className="size-4" />,
           render: <QueryInspectorButton query={fctQuery || query || ""} language={fctQuery ? "xml" : "sparql"}
@@ -71,6 +72,7 @@ export function LiveQueryStatusWidget({ tree, toggle, revision, queryXml, onNavi
   // current query's counts during an asynchronous scope change. Keep valid
   // same-scope counts mounted while a refresh is in flight.
   const [entriesScope, setEntriesScope] = useState("");
+  const [anytime,setAnytime]=useState("");const [retry,setRetry]=useState(0);
   const [fctQuery, setFctQuery] = useState("");
   const [countQuery, setCountQuery] = useState("");
   const [executedAddr, setExecutedAddr] = useState("");
@@ -111,13 +113,13 @@ export function LiveQueryStatusWidget({ tree, toggle, revision, queryXml, onNavi
     setLoading(true); setError("");
     void fctStatusFacet(queryXml, controller.signal)
       .then(data => { if (!controller.signal.aborted) {
-        setEntries(data.entries); setEntriesScope(queryXml); setFctQuery(data.fctQuery); setCountQuery(data.sparql); setExecutedAddr(data.addr ?? "");
+        setEntries(data.entries); setEntriesScope(queryXml);setAnytime(data.incomplete?data.message||"Virtuoso Anytime results are incomplete.":""); setFctQuery(data.fctQuery); setCountQuery(data.sparql); setExecutedAddr(data.addr ?? "");
       } }).catch(reason => { if (!controller.signal.aborted) {
-        setEntries([]); setEntriesScope(""); setFctQuery(""); setCountQuery(""); setExecutedAddr("");
+        setEntries([]); setEntriesScope("");setAnytime(""); setFctQuery(""); setCountQuery(""); setExecutedAddr("");
         setError(reason instanceof Error ? reason.message : "Status list unavailable");
       } }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [revision, queryXml]);
+  }, [revision, queryXml,retry]);
   const scopedEntries = entriesScope === queryXml ? entries : [];
   const names = [...new Set([...scopedEntries.map(entry => entry.uri), ...selected])];
   const counts = entriesScope === queryXml
@@ -130,5 +132,5 @@ export function LiveQueryStatusWidget({ tree, toggle, revision, queryXml, onNavi
     fctQuery={entriesScope === queryXml ? fctQuery : inspectorXml}
     inspectorAddr={entriesScope === queryXml && executedAddr ? executedAddr : preview.scope === queryXml ? preview.addr : undefined}
     inspectorPreview={entriesScope !== queryXml}
-    filename="list-status.sparql" loading={loading || (!error && entriesScope !== queryXml)} error={error} />;
+    anytime={entriesScope===queryXml?anytime:""} onRetry={()=>setRetry(v=>v+1)} filename="list-status.sparql" loading={loading || (!error && entriesScope !== queryXml)} error={error} />;
 }

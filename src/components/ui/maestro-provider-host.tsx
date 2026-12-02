@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
-import { installMaestroProviderBridge, mountMaestroProviderHtml, registerMaestroProviderMount, unregisterMaestroProviderMount, registerProviderFurniture, updateProviderFacetValues } from "@/lib/maestro-provider-dom";
+import { installMaestroProviderBridge, mountMaestroProviderHtml, registerMaestroProviderMount, unregisterMaestroProviderMount, registerProviderFurniture, updateProviderFacetValues, registerProviderShareNavigation } from "@/lib/maestro-provider-dom";
 import type { ProviderFurnitureChannel, ProviderWorkspaceMemo } from "@/lib/provider-workspace-furniture";
 import { transformProviderXslt } from "@/lib/maestro-provider-xslt";
 import type { MaestroQueryViewCoordinator } from "@/lib/app-lifecycle/query-view-ownership";
@@ -10,7 +10,7 @@ import type { MaestroQueryViewCoordinator } from "@/lib/app-lifecycle/query-view
  * lifetime, including XSLT, scripts, subscriptions and local worker processing. */
 export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, queryXml, resultXml,
   describeXml, approved, metadata, facetValues, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource,
-  foregroundCoordinator, foregroundGeneration, foregroundReady }: {
+  foregroundCoordinator, foregroundGeneration, foregroundReady, onOpenShareUrl }: {
   providerUri: string;
   componentUrn: string;
   stylesheet: string;
@@ -28,8 +28,11 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
   foregroundCoordinator: MaestroQueryViewCoordinator;
   foregroundGeneration: number;
   foregroundReady: boolean;
+  onOpenShareUrl?: (url:string)=>boolean;
 }) {
   const facetSnapshot=useRef(facetValues);
+  const shareNavigation=useRef(onOpenShareUrl);
+  useLayoutEffect(()=>{shareNavigation.current=onOpenShareUrl;},[onOpenShareUrl]);
   const mountedLease=useRef<AbortSignal | null>(null);
   useLayoutEffect(() => {
     facetSnapshot.current=facetValues;
@@ -63,6 +66,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
       signal.addEventListener("abort", cleanup, {once:true});
       try {
         registerMaestroProviderMount(componentUrn, signal, scope);
+        if(shareNavigation.current)registerProviderShareNavigation(signal,{queryXml,openShareUrl:url=>shareNavigation.current?.(url)??false});
         mountedLease.current=signal;
         updateProviderFacetValues(signal,facetSnapshot.current);
         if (furniture) { target.replaceChildren(); target.removeAttribute("role"); registerProviderFurniture(signal, furniture, navigateQueryNode, {queryXml, hostUrn:componentUrn, memo:workspaceMemo, highlightNode:highlightQueryNode, bindResource:bindQueryNodeResource}); }

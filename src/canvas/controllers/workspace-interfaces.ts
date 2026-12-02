@@ -495,6 +495,8 @@ export type SettingsPaneWorkspace = Pick<WorkspaceController,
 >;
 
 export type AppBarDirectWorkspace = Pick<WorkspaceController,
+  | "viewDiscoveryWaiting"
+  | "viewDiscoveryStage"
   | "accessCapabilities"
   | "confirmQueryBookmark"
   | "revokeQueryBookmark"

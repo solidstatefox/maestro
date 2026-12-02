@@ -1,5 +1,5 @@
 "use client";
-import { decodeProviderFurniture, decodeProviderEditorTab, type ProviderEditorTab, type ProviderFurniture } from "./provider-workspace-furniture";
+import { decodeProviderFurniture, decodeProviderEditorTab, decodeProviderExecution, type ProviderExecution, type ProviderEditorTab, type ProviderFurniture } from "./provider-workspace-furniture";
 import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
 
 import { loadPersonalAuthSession, graphForPrefix, type PersonalAuthSession } from "@/lib/personal-auth";
@@ -125,7 +125,7 @@ export async function discoverAnalyses(classes: string[], signal?: AbortSignal, 
 /** The exact candidate SELECT dispatched by discoverViews (eligibility is client-side). */
 export function buildViewDiscoverySparql({ shapes }: DiscoveryGraphs,limit:number=RIBBON_DISCOVERY_DEFAULTS.perspectives): string {
   return `PREFIX sh: <${SH}> PREFIX mui: <${MUI}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
-SELECT ?provider ?matchedClass ?targetClass ?label ?icon ?template ?stylesheet ?shapeUri ?runtimePredicate ?queryStylesheet ?resultStylesheet ?paletteStylesheet ?endpointDiscoveryQuery ?workspaceLayout ?centerPane ?rightPane ?queryTreeEditorTab WHERE {
+SELECT ?provider ?matchedClass ?targetClass ?label ?icon ?template ?stylesheet ?shapeUri ?runtimePredicate ?queryStylesheet ?resultStylesheet ?paletteStylesheet ?endpointDiscoveryQuery ?workspaceLayout ?centerPane ?rightPane ?queryTreeEditorTab ?execution WHERE {
   GRAPH <${shapes}> {
     ?provider a mui:Provider ; mui:widget ?template ; mui:accepts ?shapeUri .
     ?template a mui:PerspectiveWidget ; (rdf:value|mui:templateContent) ?stylesheet .
@@ -142,29 +142,32 @@ SELECT ?provider ?matchedClass ?targetClass ?label ?icon ?template ?stylesheet ?
     OPTIONAL { ?template mui:centerPane ?centerPane }
     OPTIONAL { ?template mui:rightPane ?rightPane }
     OPTIONAL { ?template mui:queryTreeEditorTab ?queryTreeEditorTab }
+    OPTIONAL { ?template mui:perspectiveExecution ?execution }
     FILTER(CONTAINS(STR(?stylesheet), 'xsl:stylesheet') || CONTAINS(STR(?stylesheet), 'xsl:transform'))
   }
 } ORDER BY ?provider ?template ?shapeUri LIMIT ${ribbonDiscoveryLimit("perspectives",limit)}`;
 }
 
 export type DiscoveredViewProvider = {uri: string; label: string; icon?: string; template: string; matchedClass: string; stylesheet: string;
-  shapeUri?: string; queryStylesheet?: string; resultStylesheet?: string; paletteStylesheet?: string; endpointDiscoveryQueries?: string[]; furniture?: ProviderFurniture; editorTab?: ProviderEditorTab};
+  shapeUri?: string; acceptedClasses?: string[]; queryStylesheet?: string; resultStylesheet?: string; paletteStylesheet?: string; endpointDiscoveryQueries?: string[]; furniture?: ProviderFurniture; editorTab?: ProviderEditorTab; execution?: ProviderExecution};
 /** A Perspective is an effectively approved provider whose declared SHACL
  * input applies to the active FCT population (or whose contextual query shape
  * has already matched). SHACL shapes are not independent approval subjects.
  * The caller supplies actual population classes, not just syntactic FCT class
  * constraints, so a query of EntryPoint resources remains eligible without a
  * hand-authored <class> filter. */
-export async function discoverViews(classes: string[], signal?: AbortSignal, queryProviders: string[] = [], queryXml?: string,limit:number=RIBBON_DISCOVERY_DEFAULTS.perspectives): Promise<DiscoveredViewProvider[]> {
+export async function discoverViews(classes: string[], signal?: AbortSignal, queryProviders: string[] = [], queryXml?: string,limit:number=RIBBON_DISCOVERY_DEFAULTS.perspectives,onStage?:(stage:string)=>void): Promise<DiscoveredViewProvider[]> {
   const requested = [...new Set(classes.filter(safeIri))].slice(0, 70);
   const contextual = [...new Set(queryProviders.filter(safeIri))].slice(0, 100);
   // Fetch the actual input declarations with their widget. Do not join a
   // VALUES-constrained projected variable across UNION/OPTIONAL on Virtuoso.
   // Each declaration is tested against the current population in the browser.
   const boundedLimit=ribbonDiscoveryLimit("perspectives",limit);
+  signal?.throwIfAborted();onStage?.("Reading Perspective declarations");
   const rows = await personalSelect(graphs=>buildViewDiscoverySparql(graphs,boundedLimit), signal);
   if (rows.length >= boundedLimit) throw new Error("Perspective discovery exceeded its bounded result size; eligibility is incomplete.");
   const byProvider = new Map<string, DiscoveredViewProvider>();
+  const declarations = new Map<string, Set<string>>();
   const invalidFurniture = new Set<string>();
   for (const row of rows) {
     const uri = get(row, "provider"), template = get(row, "template"), stylesheet = get(row, "stylesheet");
@@ -172,6 +175,13 @@ export async function discoverViews(classes: string[], signal?: AbortSignal, que
     const declaredClass = get(row, "matchedClass"), targetClass = get(row, "targetClass");
     // A sh:class constraint is not overridden by a different targetClass.
     const matchedClass = declaredClass || targetClass;
+    // Keep all declared sh:class alternatives, including those absent from the
+    // current population. Discovery eligibility and card applicability differ.
+    const declarationKey = JSON.stringify([uri, template]);
+    if (safeIri(declaredClass) && (!row.matchedClass?.type || row.matchedClass.type === "uri")) {
+      const classes = declarations.get(declarationKey) ?? new Set<string>();
+      classes.add(declaredClass); declarations.set(declarationKey, classes);
+    }
     const queryStylesheet = get(row, "queryStylesheet"), resultStylesheet = get(row, "resultStylesheet");
     // Reject rows whose claimed eligibility is not in the requested scope.
     if (!requested.includes(matchedClass) && !contextual.includes(uri) && !(queryStylesheet && resultStylesheet && get(row,"runtimePredicate"))) continue;
@@ -179,13 +189,15 @@ export async function discoverViews(classes: string[], signal?: AbortSignal, que
     if (invalidFurniture.has(uri)) continue;
     let furniture: ProviderFurniture | undefined;
     let editorTab: ProviderEditorTab | undefined;
+    let execution: ProviderExecution | undefined;
     try {
-      if (["workspaceLayout","centerPane","rightPane","queryTreeEditorTab"].some(key => row[key]?.type && row[key].type !== "uri")) throw new Error("Furniture terms must be IRIs.");
+      if (["workspaceLayout","centerPane","rightPane","queryTreeEditorTab","execution"].some(key => row[key]?.type && row[key].type !== "uri")) throw new Error("Furniture terms must be IRIs.");
       furniture = decodeProviderFurniture(get(row,"workspaceLayout"),get(row,"centerPane"),get(row,"rightPane"));
-      editorTab = decodeProviderEditorTab(get(row,"queryTreeEditorTab"), furniture); }
+      editorTab = decodeProviderEditorTab(get(row,"queryTreeEditorTab"), furniture);
+      execution = decodeProviderExecution(get(row,"execution")); }
     catch { invalidFurniture.add(uri); byProvider.delete(uri); continue; }
     const previous = byProvider.get(uri);
-    if (previous && (previous.furniture || furniture || previous.editorTab || editorTab) && (previous.template !== template || previous.furniture !== furniture || previous.editorTab !== editorTab)) {
+    if (previous && (previous.furniture || furniture || previous.editorTab || editorTab || previous.execution || execution) && (previous.template !== template || previous.furniture !== furniture || previous.editorTab !== editorTab || previous.execution !== execution)) {
       invalidFurniture.add(uri); byProvider.delete(uri); continue;
     }
     // Ambiguous executable content for the same widget is a corrupt registry,
@@ -193,7 +205,7 @@ export async function discoverViews(classes: string[], signal?: AbortSignal, que
     if(previous?.template===template && previous.stylesheet!==stylesheet)throw new Error(`Conflicting Perspective stylesheet definitions for ${template}.`);
     if (!previous || (!requested.includes(previous.matchedClass) && requested.includes(matchedClass))) byProvider.set(uri, {
       uri, matchedClass, label: get(row, "label") || uri, icon: get(row, "icon") || undefined,
-      template, stylesheet, furniture, editorTab, shapeUri: get(row, "shapeUri"),
+      template, stylesheet, furniture, editorTab, execution, shapeUri: get(row, "shapeUri"),
       queryStylesheet: get(row, "queryStylesheet"), resultStylesheet: get(row, "resultStylesheet"),
       paletteStylesheet: get(row, "paletteStylesheet"), endpointDiscoveryQueries: previous?.endpointDiscoveryQueries ?? [],
     });
@@ -202,6 +214,7 @@ export async function discoverViews(classes: string[], signal?: AbortSignal, que
   }
   if (!byProvider.size) return [];
   const { readClientPolicyApprovals } = await import("@/lib/client-policy-approvals");
+  signal?.throwIfAborted();onStage?.("Checking Perspective approvals");
   const decisions = await readClientPolicyApprovals([...byProvider.keys()], signal, "urn:maestro:component:view-discover");
   const approved = new Set(decisions.filter(decision => decision.status === "Approved").map(decision => decision.uri));
   const widgets = new Map<string, DiscoveredViewProvider>();
@@ -214,12 +227,13 @@ export async function discoverViews(classes: string[], signal?: AbortSignal, que
       // Never expose a runtime solely because it declared a SHACL path.
       if (!queryXml || !view.shapeUri) continue;
       const { probeProviderPopulation } = await import("@/lib/provider-population-probe");
+      signal?.throwIfAborted();onStage?.(`Checking applicability: ${view.label}`);
       if (!await probeProviderPopulation(queryXml, view.shapeUri, view.queryStylesheet, view.uri, signal)) continue;
     }
     const key = view.template;
-    const implementation = JSON.stringify([view.stylesheet, view.queryStylesheet, view.resultStylesheet, view.paletteStylesheet, view.furniture, view.editorTab]);
+    const implementation = JSON.stringify([view.stylesheet, view.queryStylesheet, view.resultStylesheet, view.paletteStylesheet, view.furniture, view.editorTab, view.execution]);
     if (!widgets.has(key) && !implementations.has(implementation)) {
-      widgets.set(key, view);
+      widgets.set(key, {...view, acceptedClasses: [...(declarations.get(JSON.stringify([view.uri, view.template])) ?? [])].sort()});
       implementations.add(implementation);
     }
   }

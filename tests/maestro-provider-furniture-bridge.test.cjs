@@ -88,3 +88,15 @@ test('facet presentation listener failures use Maestro logging and preserve othe
   controller.abort();
   assert.throws(()=>channel.publish({color:['blue']}),/abort/i);
 });
+
+test('provider share navigation is scoped to a registered current mount, including retained callbacks',()=>{
+ const {bridge}=bridgeFixture(),urn='urn:maestro:component:view:provider',scope={tab:'view',ribbon:'perspectives:urn:provider'};
+ const a=new AbortController(),b=new AbortController();let calls=0;
+ assert.throws(()=>bridge.providerShareNavigation(a.signal),/Inactive/);
+ bridge.registerMaestroProviderMount(urn,a.signal,scope);
+ assert.throws(()=>bridge.providerShareNavigation(a.signal),/unavailable/);
+ bridge.registerProviderShareNavigation(a.signal,{queryXml:'<query/>',openShareUrl:url=>{assert.equal(url,'https://maestro.example/?q=x');calls++;return true;}});
+ const nav=bridge.providerShareNavigation(a.signal);assert.equal(nav.queryXml,'<query/>');assert.equal(nav.openShareUrl('https://maestro.example/?q=x'),true);
+ bridge.registerMaestroProviderMount(urn,b.signal,scope);assert.throws(()=>nav.openShareUrl('https://maestro.example/?q=x'),/Inactive/);assert.equal(calls,1);
+ bridge.registerProviderShareNavigation(b.signal,{queryXml:'<query/>',openShareUrl:()=>true});const next=bridge.providerShareNavigation(b.signal);b.abort();assert.throws(()=>next.openShareUrl('x'),/Inactive/);
+});

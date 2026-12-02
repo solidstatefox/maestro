@@ -67,13 +67,13 @@ test('Record and Browse changes preserve URI click override and descriptive Resu
  assert.match(read('src/canvas/tab/browse/results-view.tsx'),/item\.title \|\| \(item\.termType === "uri"/);
 });
 
-test('EURIO separate Results section and file-chart-column DOI icon; global default stroke is 1.5',()=>{
+test('EURIO separate Results section and file-chart-column DOI icon; global default stroke is 1.0',()=>{
  const xslt=read('graph/eu-data/record.xsl'),css=read('src/app/globals.css');
  assert.match(xslt,/<h3 id="eu-project-results-title"/);
  assert.match(xslt,/Lucide file-chart-column/);
- assert.match(xslt,/stroke-width="1.5"/);
- assert.match(css,/--maestro-icon-stroke-width: 1\.5/);
- assert.match(css,/svg\.lucide\[stroke-width="2"\]/);
+ assert.doesNotMatch(xslt,/stroke-width="[0-9]/);assert.match(xslt,/data-maestro-icon="true"/);
+ assert.match(read("src/constants.ts"),/ICON_STROKE_WIDTH = 1\.0/);assert.match(read("src/app/layout.tsx"),/"--maestro-icon-stroke-width": ICON_STROKE_WIDTH/);
+ assert.match(css,/svg\.lucide \{ stroke-width: var\(--maestro-icon-stroke-width\)/);
 });
 
 test('Transported Personal facets use ordinary factory and append after local widgets',()=>{

@@ -28,6 +28,7 @@
   "email-regex/provider.ttl": "shacl-policies",
   "kanban/provider.ttl": "shacl-policies",
   "tensor/provider.ttl": "shacl-policies",
+  "graph-manager/provider.ttl": "shacl-policies",
   "sankey/provider.ttl": "shacl-policies",
   "sunburst/provider.ttl": "shacl-policies",
   "sankey-d3/provider.ttl": "shacl-policies",

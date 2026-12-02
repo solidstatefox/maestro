@@ -31,7 +31,8 @@ test('provider owns its cubby values and projects one common detached timeout/ca
  assert.match(src,/views\[0\]\.setAttribute\("max-candidates", String\(settings\.maxCandidates\)\)/);
  assert.match(src,/views\[0\]\.setAttribute\("limit", String\(settings\.maxCandidates\)\)/);
  assert.match(src,/subscribeProviderStorageChanges/);
- assert.match(src,/response\.status !== 200/,'Anytime results cannot authorize exact clustering');
+ assert.match(src,/phase!=="ready"\|\|partialViews/ ,'Anytime results cannot authorize exact clustering');
+ assert.match(src,/partialViews&&<div/);
  const route=read('src/app/proxy/api/fct/route.ts');
  assert.match(route,/compiled\.maxPredicateCandidates/);
  assert.match(route,/compiled\.timeoutMs/);

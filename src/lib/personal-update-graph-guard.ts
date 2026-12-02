@@ -1,3 +1,5 @@
+import { SPARQL_UPDATE_MAX_BYTES } from "../constants";
+
 /** Inspect SPARQL Update graph targets without confusing embedded SPARQL source
  * code (e.g. the FCT query saved as an rdf:value literal) with an update clause.
  * No client-supplied graph can bypass the namespace checks in /proxy/api/sparql.
@@ -115,11 +117,18 @@ export function hasExplicitPersonalUpdateTemplates(structure:string):boolean {
  * DELETE/INSERT operation confined to this session's Bookmarks graph. The
  * proxy still enforces its complete update syntax and graph authorization. */
 export function personalUpdateLengthLimit(update: string, bookmarkGraph: string): number {
-  if (/^INSERT\s+DATA\s*\{/i.test(update.trim())) return 2_000_000;
+  if (/^(?:INSERT|DELETE)\s+DATA\s*\{/i.test(update.trim())) return SPARQL_UPDATE_MAX_BYTES;
   if (/^DELETE\s*\{/i.test(update.trim())) {
     const {graphs,hasImplicitGraph,structure}=inspectPersonalUpdateGraphs(update);
     if (!hasImplicitGraph && graphs.length && graphs.every(graph=>graph===bookmarkGraph) &&
-        /\bINSERT\b/i.test(structure) && hasExplicitPersonalUpdateTemplates(structure)) return 2_000_000;
+        /\bINSERT\b/i.test(structure) && hasExplicitPersonalUpdateTemplates(structure)) return SPARQL_UPDATE_MAX_BYTES;
   }
   return 100_000;
+}
+
+/** Deliberately excludes DROP ALL/DEFAULT/NAMED and multi-operation updates. */
+export function explicitPersonalGraphDropTarget(update:string):string|undefined {
+  // Match the complete raw operation, not the comment-stripped representation.
+  // In particular no trailing comments, extra statements, escapes or variables.
+  return /^DROP\s+(?:SILENT\s+)?GRAPH\s+<([^<>"{}|^`\\\s\u0000-\u0020]+)>$/i.exec(update.trim())?.[1];
 }

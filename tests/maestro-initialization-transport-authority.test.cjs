@@ -17,16 +17,19 @@ function compile(file, imports, globals = {}) {
   vm.runInNewContext(js, { module: mod, exports: mod.exports, require(name) {
     assert.ok(name in imports, `Unexpected test import: ${name}`);
     return imports[name];
-  }, AbortController, AbortSignal, Headers, DOMException, ...globals }, { filename: file });
+  }, AbortController, AbortSignal, Headers, DOMException, TextEncoder, ...globals }, { filename: file });
   return mod.exports;
 }
 
-function personalFixture(makeResponse) {
+function personalFixture(makeResponse, indexEnabled=false) {
   const session = { graphPrefix: "urn:personal", graphStore: "https://example.org/sparql-auth" };
   const ctx = { session, base: "urn:personal", addr: "urn:personal@https://example.org/sparql-auth" };
   const fetches = [];
   const observed = async () => ({ marker: "observed" });
   const view = async () => ({ marker: "view" });
+  const guard=compile("src/lib/personal-update-graph-guard.ts",{"../constants":compile("src/constants.ts",{})});
+  const tree=compile("src/lib/personal-graph-tree.ts",{"./rdf-iri":compile("src/lib/rdf-iri.ts",{})});
+  const index=compile("src/lib/personal-graph-index.ts",{"./personal-graph-tree":tree,"./personal-update-graph-guard":guard,"./constants/graphs":{GRAPH:{INDEX:"index"},resolveGraph:(_,base)=>base+"/index"}},{crypto:require("node:crypto").webcrypto,TextEncoder});
   const api = compile("src/lib/client-personal-sparql.ts", {
     "@/lib/personal-auth": { graphForPrefix: () => ctx.base, personalWriteEndpoint: () => session.graphStore, loadPersonalAuthSession: async () => session },
     "./app-lifecycle/actor-query-authority": actorAuthority,
@@ -40,9 +43,10 @@ function personalFixture(makeResponse) {
       return { ok: true, headers: new Headers(), text: async () => JSON.stringify({ results: { bindings: [] } }) };
     } },
     "@/lib/constants/graphs": { GRAPH: { STATUS: "status" }, resolveGraph: () => "urn:status" },
-    "@/lib/personal-update-graph-guard": { inspectPersonalUpdateGraphs: () => ({ graphs: [] }), personalUpdateLengthLimit: () => 2_000_000 },
+    "@/lib/personal-update-graph-guard": indexEnabled?guard:{ inspectPersonalUpdateGraphs: () => ({ graphs: [] }), personalUpdateLengthLimit: () => 2_000_000 },
     "@/lib/client-query-cache": { maestroQueryFetch: view },
     "./personal-sparql-health": {},
+    "./personal-graph-index": index,
   });
   return { api, ctx, observed, view, fetches };
 }
@@ -238,3 +242,57 @@ test("seed incomplete upstream response remains visible, with SQL state and actu
  assert.match(err.message,/HTTP 400 Bad Request/);assert.match(err.message,/S1TAT: upstream interrupted/);assert.match(err.message,/X-Maestro-Incomplete: true/);assert.match(err.message,/X-Maestro-Upstream-SQL-State: S1TAT/);return true;});
  assert.equal(fetches.length,1);
 });
+
+
+test("Graph Manager validation failure retains the successful response and exact query without replay",async()=>{
+ const query="SELECT (COUNT(DISTINCT ?g) AS ?n) WHERE { GRAPH ?g { ?s ?p ?o . } }";
+ const upstreamBody=JSON.stringify({head:{vars:["n"]},results:{bindings:[{}]}});
+ const {api,ctx,fetches,view}=personalFixture(()=>new Response(JSON.stringify({results:{bindings:[{}]},upstream:{endpoint:"https://example.org/sparql-auth",method:"POST",requestBody:new URLSearchParams({query}).toString(),status:200,statusText:"OK",responseHeaders:{"content-type":"application/sparql-results+json"},responseBody:upstreamBody}}),{status:200,headers:{"X-Maestro-Upstream-Status":"200","Set-Cookie":"private-cookie"}}));
+ const signal=new AbortController().signal,scope={tab:"view",ribbon:"perspectives:graph-manager"};
+ await assert.rejects(api.selectPersonal(query,ctx,signal,"GraphManager","view",scope,rows=>{assert.equal(rows.length,1);throw new Error("Missing graph count witness.");}),error=>{
+  for(const part of ["Missing graph count witness.",query,"UPSTREAM RESPONSE","HTTP 200 OK",upstreamBody,"X-Maestro-Upstream-Status: 200"])assert.ok(error.message.includes(part),part);
+  assert.doesNotMatch(error.message,/private-cookie/);return true;
+ });assert.equal(fetches.length,1);assert.equal(fetches[0].transport,view);assert.equal(fetches[0].init.headers["x-maestro-view-ribbon"],scope.ribbon);
+ const proxy=readFileSync("src/app/proxy/api/sparql/route.ts","utf8");assert.match(proxy,/inventoryOperation && !seedOperation && seedParsed && \(response.ok \|\| incomplete\)/);assert.match(proxy,/\.\.\.seedParsed,incomplete,upstream/);
+});
+test("Graph Manager HTTP failure and incomplete response are diagnostic, never validated as complete",async()=>{
+ for(const [status,incomplete] of [[403,false],[200,true]]){
+  const {api,ctx,fetches}=personalFixture(()=>new Response(JSON.stringify({error:"upstream denied",incomplete,results:{bindings:[]}}),{status}));
+  await assert.rejects(api.selectPersonal("SELECT * WHERE {}",ctx,new AbortController().signal,"GraphManager","view",undefined,()=>assert.fail("invalid response reached validation")),error=>{assert.match(error.message,/REQUEST/);assert.match(error.message,/RESPONSE/);return true;});assert.equal(fetches.length,1);
+ }
+ const {api,ctx,fetches}=personalFixture(()=>new Response(JSON.stringify({error:"cannot drop graph"}),{status:403}));
+ await assert.rejects(api.updatePersonal("DROP GRAPH <urn:personal/tensor/r/a>",new AbortController().signal,undefined,"GraphManager",ctx.session,"view",undefined,true),error=>{assert.match(error.message,/DROP GRAPH <urn:personal\/tensor\/r\/a>/);assert.match(error.message,/cannot drop graph/);return true;});assert.equal(fetches.length,1);
+});
+
+ test("personal graph write maintenance uses same owner, excludes index recursion and verifies silent deletion",async()=>{
+  const scope={tab:"view",ribbon:"perspectives:graph-manager"},signal=new AbortController().signal;
+  let count=0;const f=personalFixture(()=>{count++;return new Response(JSON.stringify(count===4?{results:{bindings:[{n:{type:"literal",value:"0"}}]}}:{}),{status:200});},true);
+  await f.api.updatePersonal("INSERT DATA { GRAPH <urn:personal/custom> { <urn:s> <urn:p> <urn:o> } }",signal,undefined,"GraphManager",f.ctx.session,"view",scope);
+  assert.equal(f.fetches.length,2);assert.match(JSON.parse(f.fetches[1].init.body).update,/GRAPH <urn:personal\/index>/);assert.equal(f.fetches[1].init.signal,signal);
+  await f.api.updatePersonal("DROP SILENT GRAPH <urn:personal/custom>",signal,undefined,"GraphManager",f.ctx.session,"view",scope);
+  assert.equal(f.fetches.length,5);assert.match(JSON.parse(f.fetches[3].init.body).query,/GRAPH <urn:personal\/custom>/);assert.match(JSON.parse(f.fetches[4].init.body).update,/sparql-service-description#namedGraph/);
+  await f.api.updatePersonal("INSERT DATA { GRAPH <urn:personal/index> { <urn:s> <urn:p> <urn:o> } }",signal,undefined,"GraphManager",f.ctx.session,"view",scope);assert.equal(f.fetches.length,6);
+ });
+ test("silent deletion with remaining triples never unregisters the graph",async()=>{
+  let count=0;const f=personalFixture(()=>{count++;return new Response(JSON.stringify(count===2?{results:{bindings:[{n:{type:"literal",value:"3"}}]}}:{}),{status:200});},true);
+  await assert.rejects(f.api.updatePersonal("DROP SILENT GRAPH <urn:personal/custom>",new AbortController().signal,undefined,"GraphManager",f.ctx.session,"view",{tab:"view",ribbon:"perspectives:graph-manager"}),/Could not verify/);assert.equal(f.fetches.length,2);
+ });
+
+test('Graph Manager personal-server ASK requires a complete boolean and exact foreground scope',async()=>{
+ const scope={tab:'view',ribbon:'perspectives:graph-manager'},signal=new AbortController().signal;
+ for(const value of [true,false]){const f=personalFixture(()=>new Response(JSON.stringify({boolean:value}),{status:200}));assert.equal(await f.api.askPersonal('ASK WHERE {}',f.ctx,signal,'GraphManager:PersonalServer',scope),value);assert.equal(f.fetches.length,1);const init=f.fetches[0].init;assert.equal(init.headers['x-maestro-view-ribbon'],scope.ribbon);assert.equal(init.headers['x-maestro-component-retry'],'1');assert.equal(JSON.parse(init.body).personalRead,true);}
+ for(const response of [{boolean:'true'},{boolean:true,incomplete:true},{}]){const f=personalFixture(()=>new Response(JSON.stringify(response),{status:200}));await assert.rejects(f.api.askPersonal('ASK WHERE {}',f.ctx,signal,'GraphManager:PersonalServer',scope),/boolean|incomplete/);}
+});
+
+ test("browser transport shares the managed UTF-8 update limit for insertion and deletion", async()=>{
+  const f=personalFixture(undefined,true),max=compile("src/constants.ts",{}).SPARQL_UPDATE_MAX_BYTES;
+  for(const verb of ["INSERT","DELETE"]){
+    const q=`${verb} DATA { GRAPH <urn:personal/index> { <urn:s> <urn:p> "${"é漢".repeat(42000)}" . } }`;
+    await initRun(signal=>f.api.updatePersonal(q,signal,undefined,"GraphSeed:Synchronize",f.ctx.session,"personal-initialization"));
+    assert.equal(JSON.parse(f.fetches.at(-1).init.body).update,q);
+    const count=f.fetches.length;
+    const oversized=q.replace("é漢".repeat(42000),"漢".repeat(Math.ceil(max/3)));
+    await assert.rejects(initRun(signal=>f.api.updatePersonal(oversized,signal,undefined,"GraphSeed:Synchronize",f.ctx.session,"personal-initialization")),/UTF-8 bytes/);
+    assert.equal(f.fetches.length,count);
+  }
+ });

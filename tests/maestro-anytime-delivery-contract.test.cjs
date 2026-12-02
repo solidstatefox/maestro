@@ -76,7 +76,8 @@ for(const kind of ['fct','sparql'])test(`${kind} route waits for queue admission
  assert.equal(kind==='fct'?result.text:result.responseText,body);
 });
 test('ordinary browser reads have no queue-plus-delivery watchdog',async()=>{
- const source=read('src/lib/client-query-cache.ts');let release,networkSignal,queued;const m=load(source,{
+ const source=read('src/lib/client-query-cache.ts');let release,networkSignal,queued;const completeness=[];const m=load(source,{
+  './virtuoso-anytime':anytime,
   '@/lib/proxy-transport-observation':{observeProxyFetch:async(_input,init)=>{networkSignal=init.signal;return new Promise(r=>release=r);},stopProxyQueryGeneration(){},resumeProxyQueryGeneration(){}},
   '@/lib/sparql-request-attribution':{requireSparqlAttribution(){}},
   '@/lib/app-lifecycle/query-view-ownership':require('./maestro-view-query-test-shim.cjs'),
@@ -84,13 +85,14 @@ test('ordinary browser reads have no queue-plus-delivery watchdog',async()=>{
     "./app-lifecycle/actor-query-authority":require("./actor-query-authority-test-loader.cjs"), './maestro-language':{maestroLanguageHeader:()=> 'en'},
   './maestro-concurrency':{readMaestroConcurrency:()=>({proxyConnections:1})},'./maestro-query-execution-clock':{maestroQueryClockScope:()=>null},
   './client-query-events':{subscribeMaestroQueryEvents:async(_id,_scope,_signal,notify)=>{queued=notify;return {close(){}}}},
-  './maestro-incomplete-results':{setMaestroIncompleteResults(){}},'./maestro-query-timeouts':{configuredTimeoutMs:()=>1000,resolveFctRequestTimeout:(_source,body)=>({body})}
+  './maestro-incomplete-results':{setMaestroIncompleteResults(source,state){completeness.push({source,...state});}},'./maestro-query-timeouts':{configuredTimeoutMs:()=>1000,resolveFctRequestTimeout:(_source,body)=>({body})}
  },{crypto:require('node:crypto').webcrypto,AbortSignal:{any:AbortSignal.any,timeout(){throw Error('local read watchdog armed');}}});
  const workspace=require('./maestro-view-query-test-shim.cjs').createMaestroQueryViewCoordinator();
  workspace.start();m.registerMaestroQueryWorkspace('test-workspace',workspace);
- const owner=new AbortController();const promise=m.maestroQueryFetch('/proxy/api/sparql',{method:'POST',body:'SELECT * WHERE {}',signal:owner.signal,headers:{'x-maestro-view-tab':'browse'}});
+ const owner=new AbortController();const promise=m.maestroQueryFetch('/proxy/api/sparql',{method:'POST',body:'SELECT * WHERE {}',signal:owner.signal,headers:{'x-maestro-view-tab':'browse','x-maestro-debug-component':'test-anytime'}});
  for(let i=0;i<12&&!release;i++)await Promise.resolve();assert.ok(release);queued(0,'https://example.org/sparql','light',0,0,0);assert.equal(networkSignal.aborted,false);
  release(new Response(body,{headers:{'X-Maestro-Incomplete':'true'}}));assert.equal(await (await promise).text(),body);
+ assert.ok(completeness.some(state=>state.source==='test-anytime'&&state.incomplete===true));
 });
 test('invalid result documents cannot be turned into successful invented rows',()=>{
  const fct=read('src/app/proxy/api/fct/route.ts'),sparql=read('src/app/proxy/api/sparql/route.ts');

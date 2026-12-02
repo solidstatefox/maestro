@@ -1,0 +1,29 @@
+@prefix mui: <gttp://ggg.maestro.ecosys/ns/ui#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix vfct: <https://vos.openlinksw.com/owiki/wiki/VOS/VirtFacetBrowserAPIs#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+<gttp://ggg.maestro.ui/provider/graph-manager> a mui:Provider ;
+  rdfs:label "Graph Manager"@en ; mui:icon "folder-tree" ;
+  mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/graph-manager-input> ;
+  mui:widget <gttp://ggg.maestro.ecosys/shacl/template#GraphManagerPerspective> .
+<gttp://ggg.maestro.ecosys/shacl/provider/graph-manager-input> a mui:InputShape, sh:NodeShape ; sh:targetClass vfct:query .
+<gttp://ggg.maestro.ecosys/shacl/template#GraphManagerPerspective> a mui:PerspectiveWidget ;
+  mui:perspectiveExecution mui:ApprovedProviderHost ;
+  mui:templateContent """<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="3.0">
+  <xsl:output method="html" omit-xml-declaration="yes"/>
+  <xsl:template match="/">
+    <section data-workspace-library="graph-manager" class="flex min-h-0 w-full flex-1 flex-col overflow-auto" aria-label="Graph Manager"><p role="status">Reading graph metadata…</p></section>
+    <script><![CDATA[
+      (() => {
+        const api = window.MaestroProvider;
+        const signal = api.getMountSignal('urn:maestro:component:view:provider');
+        void api.mountWorkspaceLibrary('graph-manager', signal).catch(error => {
+          if (signal && !signal.aborted) {
+            const target = api.getComponent('urn:maestro:component:view:provider');
+            if (target) target.textContent = error.message || String(error);
+          }
+        });
+      })();
+    ]]></script>
+  </xsl:template>
+</xsl:stylesheet>""" .

@@ -19,6 +19,11 @@ test("root signal backgrounds match ordinary breadcrumb action buttons", () => {
   // The other breadcrumb's chevron is the design reference.
   const path = render.slice(render.indexOf("function renderPathBreadcrumb("));
   assert.match(path, /`bg-background \${isInactiveSuffix \? "text-muted-foreground" : "text-foreground"}`/);
-  // Do not change the intentionally faint backplate of each signal glyph.
-  assert.match(signal, /<Signal strokeWidth=\{2\.5\} className="absolute inset-0 size-4 opacity-30"/);
+  // Preserve the intentionally faint backplate, but use the universal icon stroke.
+  assert.match(signal, /<Signal className="absolute inset-0 size-4 opacity-30"/);
+  assert.match(signal, /<Icon className="absolute inset-0 size-4"/);
+  assert.doesNotMatch(signal, /strokeWidth=/);
+  assert.match(file("src/app/globals.css"), /svg\.lucide\s*\{\s*stroke-width:\s*var\(--maestro-icon-stroke-width\)/);
+  assert.match(file("src/app/layout.tsx"), /"--maestro-icon-stroke-width": ICON_STROKE_WIDTH/);
+  assert.match(file("src/constants.ts"), /export const ICON_STROKE_WIDTH\s*=/);
 });

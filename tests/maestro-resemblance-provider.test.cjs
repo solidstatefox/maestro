@@ -170,9 +170,9 @@ test('focused structural party badges use outgoing correlated evidence, not inco
  assert.equal(result.entries[0].score,1);assert.equal(presentation.focusedEntryBadges(entry,x=>x).length,0);
 });
 test('ordinary execution identity ignores axis-only allocation changes but retains actual constraints',()=>{
- const {ordinaryFctExecutionTree}=load('src/lib/fct-execution-tree.ts',{'./fct-node-identity':load('src/lib/fct-node-identity.ts')});
+ const {ordinaryFctExecutionTree}=load('src/lib/fct-execution-tree.ts',{'./population-source':load('src/lib/population-source.ts'),'./fct-node-identity':load('src/lib/fct-node-identity.ts')});
  const tree={name:'query',attributes:{id:'a',ctr:'16',uctr:'a',rctr:'a'},children:[node('b','property',{iri:'urn:p',rid:'a'},[node('c','value',{datatype:'uri'}),node('d','view',{type:'list'})])]};
- const edited=structuredClone(tree);edited.attributes.ctr='30';edited.children[0].children.push(node('e','axis',{},[node('f','weight',{feature:'c'})]));
+ const edited=structuredClone(tree);edited.attributes.ctr='30';edited.attributes.tensor='true';edited.children[0].children.push(node('e','axis',{},[node('f','weight',{feature:'c'})]));
  const original=JSON.stringify(edited);assert.deepEqual(plain(ordinaryFctExecutionTree(edited)),plain(ordinaryFctExecutionTree(tree)));assert.equal(JSON.stringify(edited),original);
  edited.children[0].children[0].text='urn:changed';assert.notDeepEqual(plain(ordinaryFctExecutionTree(edited)),plain(ordinaryFctExecutionTree(tree)));
 });
@@ -196,7 +196,8 @@ test('provider Results uses exactly the Browse joined toggle presentation and ac
 
 test('Axis normalization label and accessible name use the closed unit interval',()=>{
  const ui=fs.readFileSync('src/components/ui/tensor-axis-editor.tsx','utf8');
- assert.ok(ui.includes('<strong>Normalization</strong> <strong>ν</strong>(δ(?p, ?o₁, ?o₂)) ∈ [0,1]'));
+ assert.ok(ui.includes('<strong>Normalization</strong> <MathNotation markup={normalizationNotation}/>'));
+ assert.match(ui,/const normalizationNotation=.*<mi>ν<\/mi>.*distanceNotation.*<mo>∈<\/mo><mo>\[<\/mo><mn>0<\/mn><mo>,<\/mo><mn>1<\/mn><mo>\]<\/mo>/);
  assert.ok(ui.includes('ariaLabel="Normalization ν(δ(?p, ?o1, ?o2)) ∈ [0,1]"'));
  assert.ok(!ui.includes('∈ (0,1)'));
 });

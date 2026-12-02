@@ -10,11 +10,12 @@ import type { DiscoveredViewProvider } from "@/lib/personal-sparql-reads";
 /** Domain-neutral renderer: the selected mui:Provider owns its UI and behavior
  * in the RDF-hosted XSLT. This React boundary only supplies source XML and the
  * generic host; domain-specific behavior belongs entirely to the provider. */
-export function PerspectiveProviderRuntime({ provider, queryXml, pageRows, pageKey, visibleFacetTerms, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource, foregroundCoordinator, foregroundGeneration, foregroundReady }: {
+export function PerspectiveProviderRuntime({ provider, queryXml, pageRows, pageKey, visibleFacetTerms, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource, foregroundCoordinator, foregroundGeneration, foregroundReady, onOpenShareUrl }: {
   provider: DiscoveredViewProvider;
   foregroundCoordinator: WorkspaceController["foregroundCoordinator"];
   foregroundGeneration: number;
   foregroundReady: boolean;
+  onOpenShareUrl?: (url:string)=>boolean;
   queryXml: string;
   pageRows: readonly {uri:string;title:string}[];
   pageKey: string;
@@ -51,6 +52,7 @@ export function PerspectiveProviderRuntime({ provider, queryXml, pageRows, pageK
     highlightQueryNode={highlightQueryNode}
     bindQueryNodeResource={bindQueryNodeResource}
     navigateQueryNode={navigateQueryNode}
+    onOpenShareUrl={onOpenShareUrl}
   />;
 }
 

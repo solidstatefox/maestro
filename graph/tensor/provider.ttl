@@ -4,7 +4,8 @@
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 
 <gttp://ggg.maestro.ui/provider/resemblance> a mui:Provider ;
-  rdfs:label "Resemblance"@en ; mui:icon "chart-radar" ;
+  rdfs:label "Resemblance"@en ; mui:icon "mirror-round" ;
+  mui:populationSource mui:TensorPopulationSource ; mui:nodeTogglePlacement mui:RootNode ; mui:nodeToggleIcon "mirror-round" ;
   mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/resemblance-input> ;
   mui:widget <gttp://ggg.maestro.ecosys/shacl/template#ResemblancePerspective> .
 <gttp://ggg.maestro.ecosys/shacl/provider/resemblance-input> a mui:InputShape, sh:NodeShape ; sh:targetClass vfct:query .

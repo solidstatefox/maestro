@@ -82,7 +82,7 @@ test('native scalar counts and numeric domain honor from/fromView and selected g
   './virtuoso-numeric-coercion':{guardedNumericRangeFilter:()=>'',numericFacetBinding:()=>'',NUMERIC_FACET_PROJECTION:''},
   './fct-value-references':refs,
  };
- mocks['./fct-query-clone'] = loadTs('src/lib/fct-query-clone.ts',{'fast-xml-parser':{},'./fct-execution-address':loadTs('src/lib/fct-execution-address.ts')});
+ mocks['./fct-query-clone'] = loadTs('src/lib/fct-query-clone.ts',{'./population-source':loadTs('src/lib/population-source.ts'),'fast-xml-parser':{},'./fct-execution-address':loadTs('src/lib/fct-execution-address.ts')});
  const count=loadTs('src/lib/fct-count-sparql.ts',mocks).buildFctCountSparql;
  const sample=tree([
   rel('b','https://example.org/friend',[value('e',{fromView:'d'})]),

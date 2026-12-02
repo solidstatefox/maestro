@@ -16,7 +16,7 @@ import { describeUpstreamError, sanitizeUpstreamDiagnostic, withUpstreamTranspor
 import { proxyFailure, proxyLog } from "@/lib/maestro-logger";
 import { isVirtuosoAnytime, virtuosoAnytimeMessage, anytimeResponseHeaders } from "@/lib/virtuoso-anytime";
 import { fetchVirtuosoRead } from "@/lib/virtuoso-read-transport";
-import { inspectPersonalUpdateGraphs, hasExplicitPersonalUpdateTemplates, personalUpdateLengthLimit } from "@/lib/personal-update-graph-guard";
+import { inspectPersonalUpdateGraphs, hasExplicitPersonalUpdateTemplates, explicitPersonalGraphDropTarget, personalUpdateLengthLimit } from "@/lib/personal-update-graph-guard";
 import { isBoundedReadOnlySparql } from "@/lib/sparql-read-guard";
 
 function isSafeIri(value: unknown): value is string {
@@ -394,11 +394,15 @@ async function handlePost(request: Request) {
         const max=personalUpdateLengthLimit(update,resolveGraph(GRAPH.BOOKMARKS,base));
         const load=/^LOAD\s+<([^<>]+)>\s+INTO\s+GRAPH\s+<([^<>]+)>$/i.exec(update);
         const safeLoad=Boolean(load && graphs.length===1 && graphs[0]===load[2] && load[1].length<=4096 && permittedGraphServerTarget(load[1]));
+        const dropTarget=explicitPersonalGraphDropTarget(update);
+        const safeDrop=isSafeIri(dropTarget) && graphs.length===1 && graphs[0]===dropTarget;
         const safeTemplates=hasExplicitPersonalUpdateTemplates(structure) && !/\\[uU]/.test(clean) &&
           !/\b(?:SERVICE|LOAD|CREATE|DROP|MOVE|COPY|ADD|WITH|USING|FROM|DEFINE|BASE)\b/i.test(clean) &&
           /^(?:INSERT|DELETE|CLEAR)\b/i.test(update) && !/\bCLEAR\s+(?:SILENT\s+)?(?:ALL|DEFAULT|NAMED)\b/i.test(clean);
-        if(!within(graph) || !update || update.length>max || hasImplicitGraph || !graphs.length || !graphs.every(within) || !(safeTemplates || safeLoad))
+        if(!within(graph) || !update || new TextEncoder().encode(statement).byteLength>max || hasImplicitGraph || !graphs.length || !graphs.every(within) || !(safeTemplates || safeLoad || safeDrop))
           return NextResponse.json({error:"SPARQL Update requires explicit personal named graphs."},{status:400,headers:{"Cache-Control":"no-store"}});
+        if(graphs.includes(resolveGraph(GRAPH.INDEX,base)) && (safeDrop || /^CLEAR\b/i.test(update)))
+          return NextResponse.json({error:"The personal graph index is protected."},{status:409,headers:{"Cache-Control":"no-store"}});
         if(safeLoad && load)await checkGraphServerDestination(load[1]);
         if(graphs.includes(resolveGraph(GRAPH.STATUS,base)) && (typeof body.bookmarkQueryXml!=="string" || !body.bookmarkQueryXml))
           return NextResponse.json({error:"Bookmark the live FCT query before modifying Status."},{status:409,headers:{"Cache-Control":"no-store"}});
@@ -427,12 +431,13 @@ async function handlePost(request: Request) {
       Object.assign(headers, upstreamDiagnosticHeaders(response));
       const incomplete=response.status===206 || isVirtuosoAnytime(response,responseText);
       const seedOperation = (request.headers.get("x-maestro-debug-component") ?? "").startsWith("GraphSeed:");
+      const inventoryOperation = request.headers.get("x-maestro-debug-component") === "GraphManager";
       if(incomplete)Object.assign(headers,anytimeResponseHeaders(response,true));
       // Initialization must never consume partial evidence. Retain upstream
       // status, body and SQL diagnostics for incomplete/invalid responses too.
-      const seedSelect = seedOperation && !writing && /^\s*(?:(?:PREFIX\s+[^\n]+)\s*)?SELECT\b/i.test(statement);
-      const seedParsed = seedSelect && response.ok && !incomplete ? parseSparqlResults(responseText) : undefined;
-      if(seedOperation && (!response.ok || incomplete || (seedSelect && !seedParsed))){
+      const seedSelect = (seedOperation || inventoryOperation) && !writing && /^\s*(?:(?:PREFIX\s+[^\n]+)\s*)?SELECT\b/i.test(statement);
+      const seedParsed = seedSelect && (response.ok || incomplete) ? parseSparqlResults(responseText) : undefined;
+      if((seedOperation || inventoryOperation) && (!response.ok || incomplete || (seedSelect && !seedParsed) || (inventoryOperation && seedSelect))){
           const redact = (value:string) => sanitizeUpstreamDiagnostic(value, Infinity)
             .replace(/\bMaestroDigest\s+[^\s"'<>]+/gi,"MaestroDigest [REDACTED]")
             .replace(/\bDigest\s+(?=(?:username|realm|nonce|uri|response|algorithm|qop|nc|cnonce|opaque)\s*=)[^\r\n]+/gi,"Digest [REDACTED]")
@@ -444,12 +449,16 @@ async function handlePost(request: Request) {
           }
           const timeout=queryTimeoutMs??20000;
           const error=incomplete?"Incomplete personal SPARQL result.":!response.ok?`Personal SPARQL HTTP ${response.status}`:"Invalid personal SPARQL results.";
-          return NextResponse.json({error,incomplete,upstream:{
+          const upstream={
             endpoint:safeEndpointForDiagnostics(endpoint),method:"POST",
             requestHeaders:{"Content-Type":writing?"application/sparql-update":"application/x-www-form-urlencoded; charset=UTF-8",Accept:writing?"text/plain, application/json;q=0.9":"application/sparql-results+json, application/json;q=0.9"},
             requestBody:writing?redact(statement.trim()):new URLSearchParams({query:redact(statement.trim()),...(timeout>=1000?{timeout:String(timeout)}:{})}).toString(),
             status:response.status,statusText:response.statusText,responseHeaders:upstreamHeaders,responseBody:redact(responseText)
-          }},{status:incomplete?502:response.status>=400?response.status:502,headers});
+          };
+          // Graph Manager validates successful result bindings client-side. Retain
+          // the exact sanitized upstream evidence so a malformed witness is diagnosable.
+          if(inventoryOperation && !seedOperation && seedParsed && (response.ok || incomplete))return NextResponse.json({...seedParsed,incomplete,upstream},{headers});
+          return NextResponse.json({error,incomplete,upstream},{status:incomplete?502:response.status>=400?response.status:502,headers});
       }
       if(!response.ok&&!incomplete){
         return NextResponse.json({error:`Personal SPARQL HTTP ${response.status}${responseText.trim()?`: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}`:""}`},{status:response.status>=400?response.status:502,headers});
@@ -533,7 +542,7 @@ async function handlePost(request: Request) {
       if (!parsed) {
         try { const value = JSON.parse(responseText); if (typeof value.boolean === "boolean") parsed = { boolean: value.boolean }; } catch { /* invalid result */ }
       }
-      if (!parsed) return NextResponse.json({ error: "No usable SPARQL result document was delivered." }, { status: 502, headers: { ...upstreamDiagnosticHeaders(response), "Cache-Control": "no-store" } });
+      if (!parsed) return NextResponse.json({ error: "No usable SPARQL result document was delivered.", incomplete }, { status: 502, headers });
       if (response.status === 200 && !incomplete) setQueryCache(key, responseText);
       return NextResponse.json({ ...parsed, incomplete }, { headers });
     }

@@ -2,6 +2,7 @@ import { transformWithMaestroSaxon } from "@/lib/maestro-browser-xslt";
 /** Render a SHACL-discovered XSLT View over the currently visible FCT result page. */
 export type ViewResult = {
   uri: string; label: string; selected?: boolean;
+  languages?:string; capabilities?:string; inputFormats?:string; resultFormats?:string; inheritedEndpoint?:string;
   endpoint?: string; endpointId?: string; sourceResources?:string; protocols?:string; datasets?:string; favicon?: string; rank?: string;
   tags?: string; searchText?: string; signal?: string; depth?: string; avgSiblings?: string;
   appbarAdded?: boolean; appbarAvailable?: boolean; appbarIcon?: string;
@@ -28,7 +29,7 @@ export async function renderDiscoveredViewXslt(stylesheetText: string, rows: Vie
     if (row.appbarAdded) element.setAttribute("appbarAdded", "true");
     if (row.appbarAvailable) element.setAttribute("appbarAvailable", "true");
     if (row.pinging) element.setAttribute("pinging", "true");
-    for (const key of ["endpoint", "endpointId", "sourceResources", "protocols", "datasets", "favicon", "rank", "health", "healthState", "group", "product", "version", "description", "author", "activation", "created", "url", "target", "detail", "targetLabel", "detailLabel", "status", "triggeredBy", "lastRequestedBy", "lastRequestDate", "bookmarked", "tags", "searchText", "signal", "depth", "avgSiblings", "rootClasses", "lastResultCount", "lastNewCount", "appbarIcon"] as const) {
+    for (const key of ["languages", "capabilities", "inputFormats", "resultFormats", "inheritedEndpoint", "endpoint", "endpointId", "sourceResources", "protocols", "datasets", "favicon", "rank", "health", "healthState", "group", "product", "version", "description", "author", "activation", "created", "url", "target", "detail", "targetLabel", "detailLabel", "status", "triggeredBy", "lastRequestedBy", "lastRequestDate", "bookmarked", "tags", "searchText", "signal", "depth", "avgSiblings", "rootClasses", "lastResultCount", "lastNewCount", "appbarIcon"] as const) {
       if (row[key]) element.setAttribute(key, row[key]);
     }
     return element;
@@ -55,7 +56,7 @@ export async function renderDiscoveredViewXslt(stylesheetText: string, rows: Vie
   // Render safe, allowlisted Lucide symbols from XSLT placeholders. Never accept arbitrary SVG from a stylesheet.
   const insertLucideIcon = (node: Element, name: string) => {
     const svg = document.createElementNS(svgNs, "svg");
-    for (const [key, value] of Object.entries({ viewBox: "0 0 24 24", width: "24", height: "24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", class: "size-5" })) svg.setAttribute(key, value);
+    for (const [key, value] of Object.entries({ viewBox: "0 0 24 24", width: "24", height: "24", fill: "none", stroke: "currentColor", "data-maestro-icon": name, "stroke-linecap": "round", "stroke-linejoin": "round", class: "size-5" })) svg.setAttribute(key, value);
     svg.setAttribute("aria-hidden", "true");
     const parts: Record<string, Array<[string, Record<string,string>]>> = {
       server: [["rect", { x:"2",y:"2",width:"20",height:"8",rx:"2" }],["rect", { x:"2",y:"14",width:"20",height:"8",rx:"2" }],["line", { x1:"6",y1:"6",x2:"6.01",y2:"6" }],["line", { x1:"6",y1:"18",x2:"6.01",y2:"18" }]],

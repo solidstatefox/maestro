@@ -17,7 +17,7 @@ export type BootstrapBinding = Record<string, Term>;
 export type BootstrapButton = {uri:string;action:string;icon:string;tooltip:string;url:string};
 export type BootstrapStatus = {resource:string;status:string};
 /** Presentation metadata only; never an executable Perspective definition. */
-export type BootstrapPerspective = {uri:string;label:string;icon?:string};
+export type BootstrapPerspective = {uri:string;label:string;icon?:string;populationSource?:string;nodeTogglePlacement?:string;nodeToggleIcon?:string};
 const EMPTY_PERSPECTIVES: BootstrapPerspective[] = [];
 const safeIri = (value:string) => /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^`\\]+$/i.test(value) && value.length<=4096;
 export function hasPerspectiveBootstrap(bindings:BootstrapBinding[]):boolean {
@@ -35,7 +35,8 @@ export function bootstrapPerspectives(bindings:BootstrapBinding[]):BootstrapPers
   for(const row of bindings){
     const uri=row.perspective?.value??"";
     if(row.section?.value!=="perspective"||!safeIri(uri)||(!approved.has(uri)&&!curated.has(uri)))continue;
-    const item={uri,label:row.perspectiveLabel?.value||uri,icon:row.perspectiveIcon?.value||undefined};
+    const item={uri,label:row.perspectiveLabel?.value||uri,icon:row.perspectiveIcon?.value||undefined,
+      ...(row.populationSource?.type==="uri"&&row.nodeTogglePlacement?.type==="uri"&&row.nodeToggleIcon?.type==="literal"?{populationSource:row.populationSource.value,nodeTogglePlacement:row.nodeTogglePlacement.value,nodeToggleIcon:row.nodeToggleIcon.value}:{})};
     const previous=candidates.get(uri);
     if(previous&&JSON.stringify(previous)!==JSON.stringify(item))conflicts.add(uri);
     else candidates.set(uri,item);
@@ -83,7 +84,7 @@ export function authBootstrapSelect(session: Pick<PersonalAuthSession,"graphPref
 PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 SELECT ?section ?machine ?target ?dimension ?initial ?from ?trigger ?to ?digest ?assertState
-       ?button ?action ?icon ?tooltip ?url ?directUrl ?resource ?status ?perspective ?perspectiveLabel ?perspectiveIcon WHERE {
+       ?button ?action ?icon ?tooltip ?url ?directUrl ?resource ?status ?perspective ?perspectiveLabel ?perspectiveIcon ?populationSource ?nodeTogglePlacement ?nodeToggleIcon WHERE {
   { BIND("probe" AS ?section) }
   UNION { BIND("perspective-probe" AS ?section) }
   UNION { GRAPH <${policies}> {
@@ -101,6 +102,7 @@ SELECT ?section ?machine ?target ?dimension ?initial ?from ?trigger ?to ?digest 
     FILTER NOT EXISTS { ?perspective mui:resultTemplate ?resultTemplate }
     OPTIONAL { ?perspective rdfs:label ?perspectiveLabel FILTER(LANG(?perspectiveLabel) = "" || LANGMATCHES(LANG(?perspectiveLabel), "en")) }
     OPTIONAL { ?perspective mui:icon ?perspectiveIcon }
+    OPTIONAL { ?perspective mui:populationSource ?populationSource ; mui:nodeTogglePlacement ?nodeTogglePlacement ; mui:nodeToggleIcon ?nodeToggleIcon }
     BIND("perspective" AS ?section)
   } }
   UNION {

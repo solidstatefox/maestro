@@ -331,3 +331,16 @@ test("optional axis configuration overlays internal defaults; required parameter
  const polygon=polygonSpecification(registry,n("b","axis",{},[n("c","specification",{},[n("d","param",{name:"tau"})])]));assert.equal(polygon.specification.metadata.tau,.5);
  assert.throws(()=>compileAxis(registry,n("b","axis",{},[n("c","metric",{iri:MUI+"AbsoluteDistance"}),n("d","normalization",{iri:MUI+"LinearNormalization"},[n("e","param",{name:"scale"})])]),["f"],false),/Missing parameter scale/);
 });
+
+
+test("Population Source mode persists in authoring XML but ordinary execution remains identical",async()=>{
+ const {parseFctAuthoringTree,snapshotFctQueryXml,cloneFctQueryTree}=await import("../src/lib/fct-query-clone");
+ const {serializeFctQuery}=await import("../src/lib/fct-query-serialize");
+ const {ordinaryFctExecutionTree}=await import("../src/lib/fct-execution-tree");
+ const xml='<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="$ALL$@https://example.org/sparql" tensor="true"><property id="b" iri="urn:p"><value id="c" datatype="uri">urn:value</value></property><view id="d" type="list" limit="30" offset="0"/></query>';
+ const tree=parseFctAuthoringTree(xml);assert.equal(tree.attributes.tensor,"true");
+ assert.equal(parseFctAuthoringTree(serializeFctQuery(tree)).attributes.tensor,"true");
+ assert.equal(cloneFctQueryTree(tree,"exact").attributes.tensor,"true");assert.equal(cloneFctQueryTree(tree,"data").attributes.tensor,undefined);
+ assert.equal(parseFctAuthoringTree(snapshotFctQueryXml(xml,"data")).attributes.tensor,undefined);
+ assert.equal(ordinaryFctExecutionTree(tree).attributes.tensor,undefined);assert.equal(tree.attributes.tensor,"true");
+});

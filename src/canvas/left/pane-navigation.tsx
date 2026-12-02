@@ -7,16 +7,24 @@ import { InputGroup } from "@/components/ui/input-group";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { MousePointerClick, LoaderCircle } from "lucide-react";
+import { MousePointerClick, Tally1, Tally2, Tally3, Tally4, Tally5 } from "lucide-react";
 import { ReturnToFiltersButton } from "@/canvas/left/return-to-filters";
 import { Skeleton } from "@/components/ui/skeleton";
 import { shortenCount } from "@/lib/utils";
 import { QueryInspectorButton } from "@/canvas/utils/query-inspector";
 import { configureInspectorTabs } from "@/canvas/left/configure-pane";
 import { FCT_VIEW_TYPES } from "@/lib/fct-view-types";
-import { useMemo } from "react";
+import { useMemo, useEffect, useState } from "react";
 import type { LeftPaneWorkspace } from "@/canvas/controllers/workspace-interfaces";
 import type { LeftSkeletonPane } from "@/lib/app-lifecycle/skeleton-boundaries";
+
+const tallyFrames=[Tally1,Tally2,Tally3,Tally4,Tally5];
+function ConfigureTally({label}:{label:string}){
+  const [frame,setFrame]=useState(0);
+  useEffect(()=>{const timer=setInterval(()=>setFrame(i=>(i+1)%tallyFrames.length),1000);return ()=>clearInterval(timer);},[]);
+  const Icon=tallyFrames[frame];
+  return <Icon className="size-4" aria-label={label} role="status"/>;
+}
 
 /** Reuse the Configure inspector, including its XML, SPARQL and count/Kind tabs.
  * Construct the inspector only while its fallback slot is visible. */
@@ -104,7 +112,7 @@ export function LeftPaneNavigation({ workspace, restoring = false, pane }: {
                           }}
                           className="cursor-pointer gap-1"
                           aria-label={`Show Focus properties, ${propertyFacets.length} properties`}
-                        >{showPropertiesSpinner ? <LoaderCircle className="size-4 animate-spin" aria-label="Loading properties" role="status" /> : shortenCount(propertyFacets.length)}</Button>} /><TooltipContent>{"Show Focus properties first"}</TooltipContent></Tooltip>
+                        >{showPropertiesSpinner ? <ConfigureTally label="Loading properties"/> : shortenCount(propertyFacets.length)}</Button>} /><TooltipContent>{"Show Focus properties first"}</TooltipContent></Tooltip>
                       </ButtonGroup>
                     )}
                     {!restoring && endpointReadyForQuery && !showConfigureProperties && !showPropertiesSpinner && !isLoadingProperties && propertyFacets.length === 0 && (
@@ -123,7 +131,7 @@ export function LeftPaneNavigation({ workspace, restoring = false, pane }: {
                           }}
                           className="cursor-pointer gap-1"
                           aria-label={`Show Focus roles, ${roleFacets.length} roles`}
-                        >{showRolesSpinner ? <LoaderCircle className="size-4 animate-spin" aria-label="Loading roles" role="status" /> : shortenCount(roleFacets.length)}</Button>} /><TooltipContent>{"Show Focus roles first"}</TooltipContent></Tooltip>
+                        >{showRolesSpinner ? <ConfigureTally label="Loading roles"/> : shortenCount(roleFacets.length)}</Button>} /><TooltipContent>{"Show Focus roles first"}</TooltipContent></Tooltip>
                       </ButtonGroup>
                     )}
                     {!restoring && endpointReadyForQuery && !showConfigureRoles && !showRolesSpinner && !isLoadingRoles && roleFacets.length === 0 && (

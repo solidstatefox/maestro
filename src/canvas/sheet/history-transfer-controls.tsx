@@ -23,9 +23,9 @@ export function HistoryTransferControls({disabled,onImported,onBusyChange}:{disa
         toast.add({title:"History imported",description:`${count} new RDF triples merged. Existing History and Bookmarks preserved.`,type:"success"});
       }else{
         const result=await exportHistoryTurtle(controller.signal);controller.signal.throwIfAborted();
-        const url=URL.createObjectURL(new Blob([result.content],{type:"text/turtle;charset=utf-8"}));
-        try{const link=document.createElement("a");link.href=url;link.download=`maestro-history-${new Date().toISOString().slice(0,10)}.ttl`;document.body.appendChild(link);link.click();link.remove();}finally{URL.revokeObjectURL(url);}
-        toast.add({title:"History exported",description:`${result.count} RDF triples exported.`,type:"success"});
+        const url=URL.createObjectURL(result.blob);
+        try{const link=document.createElement("a");link.href=url;link.download=`maestro-history-${new Date().toISOString().slice(0,10)}.zip`;document.body.appendChild(link);link.click();link.remove();}finally{URL.revokeObjectURL(url);}
+        toast.add({title:"History exported",description:`${result.count} RDF triples exported in ${result.batches} batches.`,type:"success"});
       }
     }catch(error){if(!controller.signal.aborted)toast.add({title:`Could not ${action} History`,description:error instanceof Error?error.message:String(error),type:"error"});}
     finally{if(pending.current===controller){pending.current=null;setBusy(null);onBusyChange(false);}}

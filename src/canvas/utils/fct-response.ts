@@ -468,6 +468,7 @@ export async function readFctResponse(response: Response): Promise<ParsedFctResp
     throw new Error(data.error || `FCT API returned HTTP ${response.status}.`);
   }
   if (data.error) throw new Error(data.error);
+  if(response.status===206||response.headers.get("X-Maestro-Incomplete")==="true"||[response.headers.get("X-SQL-State"),response.headers.get("X-Maestro-Upstream-SQL-State")].includes("S1TAT")){data.incomplete=true;data.warning=data.warning||response.headers.get("X-Maestro-Upstream-SQL-Message")||response.headers.get("X-SQL-Message")||"Virtuoso Anytime results are incomplete.";}
   return data;
 }
 

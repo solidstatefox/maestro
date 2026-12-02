@@ -12,5 +12,6 @@
   "policy-approvals": "{base}#policy-approvals",
   "ontology": "{base}/ontology",
   "graph-servers": "{base}/graph/servers",
-  "tensor": "{base}/tensor"
+  "tensor": "{base}/tensor",
+  "index": "{base}/index"
 }

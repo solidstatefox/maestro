@@ -33,7 +33,7 @@ test('retry epochs notify subscribers without editing the FCT query or URL', () 
 test('Anytime clock is a focusable component-scoped retry control', () => {
   const indicator = read('src/canvas/utils/incomplete-widget.tsx');
   assert.match(indicator, /retryMaestroComponent\(source\)/);
-  assert.match(indicator, /if \(!status\?\.incomplete\) return null/);
+  assert.match(indicator, /if \(!shown\?\.incomplete\) return null/);
   assert.match(indicator, /aria-label=\{`Retry only \$\{source\} query`\}/);
   assert.doesNotMatch(indicator, /location\.reload|window\.location|refreshLiveQuery/);
 });

@@ -16,7 +16,7 @@ function loadTs(file, stubs = {}) {
 }
 
 const compiler = loadTs('src/lib/fct-count-sparql.ts', {
-  './fct-query-clone': loadTs('src/lib/fct-query-clone.ts',{'fast-xml-parser':{},'./fct-execution-address':loadTs('src/lib/fct-execution-address.ts')}),
+  './fct-query-clone': loadTs('src/lib/fct-query-clone.ts',{'./population-source':loadTs('src/lib/population-source.ts'),'fast-xml-parser':{},'./fct-execution-address':loadTs('src/lib/fct-execution-address.ts')}),
   './maestro-language': { effectiveMaestroLanguage: () => 'en', validMaestroLanguage: v => v },
   './maestro-kinds': { MAESTRO_KIND_IDS: [], normalizeMaestroKind: v => v, maestroKindSparql: () => 'false' },
   './fct-value-references': loadTs('src/lib/fct-value-references.ts'),

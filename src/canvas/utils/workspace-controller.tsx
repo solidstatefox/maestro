@@ -1,5 +1,8 @@
 "use client";
 import { currentBootstrapPerspectiveSnapshot, emptyBootstrapPerspectiveSnapshot, selectBootstrapPerspectives, subscribeBootstrapButtons } from "@/lib/client-auth-bootstrap";
+import {PopulationSourceToggles} from "@/components/ui/population-source-toggle";
+import {populationSourceToggles,type PopulationSourceOffer} from "@/lib/population-source";
+import {createPopulationSourceController} from "@/lib/app-lifecycle/population-source";
 import { ordinaryFctExecutionTree } from "@/lib/fct-execution-tree";
 import { observeProxyFetch } from "@/lib/proxy-transport-observation";
 import { attributedSparqlFetch } from "@/lib/sparql-request-attribution";
@@ -49,6 +52,7 @@ import { NAMESPACE_METADATA } from "@/lib/namespace-metadata";
 import { providerItemsFromFct } from "@/lib/provider-catalog-items";
 import { readRecordGraphAuthors } from "@/lib/record-authors";
 import { discoverAnalyses, discoverViews } from "@/lib/personal-sparql-reads";
+import { usesPerspectiveProviderHost } from "@/lib/provider-workspace-furniture";
 import { providerCatalogGraph, historyGraph } from "@/lib/graph-context";
 import { PERSONAL_PERSPECTIVE_URI, personalPerspectiveFromUri, personalPerspectiveMatchesQuery } from "@/lib/personal-perspective-ids";
 
@@ -151,7 +155,8 @@ import { ButtonGroup } from "@/components/ui/button-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MaestroAnalysisDataTable, type MaestroDataColumn, type MaestroDataRow } from "@/components/maestro-analysis-data-table";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
-import { projectGraphServerPage, prependSelectedGraphServer, compactDatasetLabels } from "@/lib/client-endpoint-discovery";
+import { readGraphCardSummaries } from "@/lib/graph-server-card-metadata";
+import { projectGraphServerPage, selectPageGraphServer } from "@/lib/client-endpoint-discovery";
 import { renderDiscoveredViewXslt } from "@/lib/discovered-view-xslt";
 import { PROVIDER_CATALOG_XSLT, type ProviderKind, type ProviderCatalogItem } from "@/lib/provider-catalog-xslt";
 import { SANKEY_ANALYSIS_URI } from "@/lib/sankey-coverage";
@@ -182,7 +187,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarImage, AvatarFallback, AvatarBadge } from "@/components/ui/avatar";
 import { Toggle } from "@/components/ui/toggle";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogFooter, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Toaster, toast } from "@/components/ui/toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -318,6 +323,7 @@ export function useWorkspaceController() {
   const retryAlphabet = useMaestroComponentRetry("alphabet");
   const retryGroups = useMaestroComponentRetry("groups");
   const retryResults = useMaestroComponentRetry("results");
+  const retryResultsCount=useMaestroComponentRetry("ResultsTotalCount");
   const retryRecord = useMaestroComponentRetry("record");
 
   const [isSpongingUri, setIsSpongingUri] = useState(false);
@@ -1466,9 +1472,10 @@ useEffect(() => {
   // Navigate through the shared FCT query API. Class navigation must use a
   // native <class>, which Categories and the root breadcrumb both derive from.
   // Property/role badges use the same canonical filter IDs as their widgets.
-  const navigateResultBadge = (predicate: string, term: ScopeValue["values"][number], direction: "forward" | "reverse", category = false, operator: "=" | "contains" = "=") => {
-    const uri = term.value.trim();
-    if (!uri || uri === "-") return;
+  const navigateResultBadge = (predicate: string, term: ScopeValue["values"][number] | undefined, direction: "forward" | "reverse", category = false, operator: "=" | "contains" = "=") => {
+    const uri = term?.value.trim() ?? "";
+    if (term && (!uri || uri === "-")) return;
+    if (category && !term) return;
     const freshView: FctQueryNode = {
       id: "query-view", name: "view", attributes: {
         type: FCT_VIEW_TYPES.LIST, limit: String(resultsBatchSize), offset: "0",
@@ -1480,6 +1487,8 @@ useEffect(() => {
     let nextTree = { ...queryTree, children: [freshView] };
     if (category) {
       nextTree = workbenchQueryTreeApi.addClass(nextTree, null, uri);
+    } else if (!term) {
+      nextTree = direction === "reverse" ? workbenchQueryTreeApi.setRoleFilter(nextTree, predicate, true) : workbenchQueryTreeApi.addProperty(nextTree, predicate, null);
     } else {
       const value = {
         text: uri,
@@ -2779,7 +2788,7 @@ useEffect(() => {
   // render, dependency refresh, or asynchronous provider validation. An
   // in-flight write is also deduplicated; only genuine UI-state changes write.
   const historySessionKeyRef = useRef(accessSessionKey);
-  const [historyVisitFailure, setHistoryVisitFailure] = useState<{queryXml:string;sessionKey:string;message:string} | null>(null);
+  const [historyVisitFailure, setHistoryVisitFailure] = useState<{queryXml:string;sessionKey:string;message:string;revision:number} | null>(null);
   const lastHistoryIntentRef = useRef("");
   useLayoutEffect(() => {
     historySessionKeyRef.current = accessSessionKey;
@@ -2842,7 +2851,7 @@ useEffect(() => {
     return payload.historyId;
     } catch (error) {
       if (historySessionKeyRef.current === accessSessionKey && historyVisitQueryRef.current === queryXmlSnapshot && !historyVisitIdRef.current) {
-        setHistoryVisitFailure({queryXml:queryXmlSnapshot,sessionKey:accessSessionKey,message:error instanceof Error ? error.message : String(error)});
+        setHistoryVisitFailure({queryXml:queryXmlSnapshot,sessionKey:accessSessionKey,message:error instanceof Error ? error.message : String(error),revision:queryRefreshRevision});
       }
       throw error;
     }
@@ -2884,7 +2893,7 @@ useEffect(() => {
     // Not logged in: never record History. Tracking refs stay untouched so the current query is recorded as a fresh visit after login.
     if (!personalStoreReady || templateHistoryFlushRef.current) return;
     const stateUrl = buildCurrentShareUrl();
-    const intentKey = JSON.stringify([accessSessionKey,stateUrl,rootSearchExpanded]);
+    const intentKey = JSON.stringify([accessSessionKey,stateUrl,rootSearchExpanded,queryRefreshRevision]);
     if (lastHistoryIntentRef.current === intentKey) return;
     lastHistoryIntentRef.current = intentKey;
     const previousQueryXml = historyVisitQueryRef.current;
@@ -2900,7 +2909,12 @@ useEffect(() => {
     const synchronize = async () => {
       if (historySessionKeyRef.current !== accessSessionKey) return;
       try {
-        if (isNewQuery) {
+        const retryFailedVisit=historyVisitFailure?.queryXml===queryXml && historyVisitFailure.sessionKey===accessSessionKey && historyVisitFailure.revision!==queryRefreshRevision;
+        if (isNewQuery || retryFailedVisit) {
+          // A failed visit has no persisted identity. Only a new query or
+          // explicit refresh may retry it on the same serialized queue.
+          if(!isNewQuery && (historyVisitQueryRef.current!==queryXml || historyVisitIdRef.current))return;
+          if(retryFailedVisit)setHistoryVisitFailure(null);
           await writeHistoryVisit(queryXml, stateUrl, queryAction);
           return;
         }
@@ -2959,7 +2973,7 @@ useEffect(() => {
     historyWriteQueueRef.current = historyWriteQueueRef.current.then(synchronizeWhenCollapsed, synchronizeWhenCollapsed);
     // Do not cancel queued writes in effect cleanup; pending History is flushed
     // when the root breadcrumb search field closes.
-  }, [urlStateInitialized, personalStoreReady, queryXml, queryRevision, historyBookmarkId, selectedEndpointId, selectedFacet, propertiesPage, classesPage, graphsPage, rolesPage, findEndpointsEnabled, centralTab, workspaceTab, queryTreeOpen, showResultBadges, querySourceFormat, defaultLeftTab, focusListOrder, focusWidgetsSuppressed, resultsUiPage, groupUiPage, groupBatchSize, groupBatchOffset, resultsPageSize, selectedUri, graphText, graphAutoFill, rdfSourceUrl, rdfTargetGraph, savedSearchDraft, savedUriDraft, selectedNamePropertyUris, rootSearchExpanded, authSession, accessSessionKey, selectedSignalMode, viewPanel, selectedViewUri, selectedViewLabel, viewProvider, selectedAnalysisUri, selectedAnalysisLabel, analyzeHistogram]);
+  }, [urlStateInitialized, personalStoreReady, queryXml, queryRevision, queryRefreshRevision, historyBookmarkId, selectedEndpointId, selectedFacet, propertiesPage, classesPage, graphsPage, rolesPage, findEndpointsEnabled, centralTab, workspaceTab, queryTreeOpen, showResultBadges, querySourceFormat, defaultLeftTab, focusListOrder, focusWidgetsSuppressed, resultsUiPage, groupUiPage, groupBatchSize, groupBatchOffset, resultsPageSize, selectedUri, graphText, graphAutoFill, rdfSourceUrl, rdfTargetGraph, savedSearchDraft, savedUriDraft, selectedNamePropertyUris, rootSearchExpanded, authSession, accessSessionKey, selectedSignalMode, viewPanel, selectedViewUri, selectedViewLabel, viewProvider, selectedAnalysisUri, selectedAnalysisLabel, analyzeHistogram]);
 
   // The graph text box may contain an unapplied draft distinct from the query's graph binding.
   // Restore that draft after the query-graph synchronization effect has run once.
@@ -3456,7 +3470,7 @@ useEffect(() => {
         });
         if (!response.ok) throw new Error(`Alphabet aggregate returned HTTP ${response.status}`);
         const payload = await readFctResponse(response);
-        if (payload.incomplete || payload.viewType !== FCT_VIEW_TYPES.ALPHABET)
+        if (payload.viewType !== FCT_VIEW_TYPES.ALPHABET)
           throw new Error("Alphabet aggregate was incomplete or had the wrong view type.");
         const counts: Record<string, number> = {};
         for (const row of payload.rows) {
@@ -3468,9 +3482,9 @@ useEffect(() => {
           counts[letter] = count;
         }
         if (controller.signal.aborted) return;
-        setMaestroIncompleteResults("alphabet", { incomplete: false, requestId: "", message: "" });
+        setMaestroIncompleteResults("alphabet", { incomplete: payload.incomplete, requestId: "", message: payload.warning || payload.sqlMessage || "" });
         setAlphabetCounts(counts);
-        setAlphabetPreflight(Object.values(counts).some(count => count > 0) ? "available" : "unavailable");
+        setAlphabetPreflight(payload.incomplete || Object.values(counts).some(count => count > 0) ? "available" : "unavailable");
       } catch (error) {
         if (controller.signal.aborted) return;
         const message = error instanceof Error ? error.message : "Could not load alphabet counts.";
@@ -3993,7 +4007,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
   // React rendering do not rearm a settled count.
   const [countController] = useState(() => createMaestroViewDiscoveryController<number>());
   const countSnapshot = useSyncExternalStore(countController.subscribe,countController.getSnapshot,countController.getSnapshot);
-  const countKey = JSON.stringify([resultsCountRequestIdentity, queryCountXml, queryRefreshRevision, retryResults]);
+  const countKey = JSON.stringify([resultsCountRequestIdentity, queryCountXml, queryRefreshRevision, retryResults,retryResultsCount]);
   useEffect(()=>{countController.start();return()=>countController.stop();},[countController]);
   useEffect(() => {
     if (!urlStateInitialized || !endpointReadyForQuery || !canExecuteMaestroQuery || !sharedExecutionReady) return;
@@ -4004,18 +4018,19 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
       }));
       const response = await cachedFetchFct("/proxy/api/fct", {
         method: "POST", cache: "no-store", signal,
-        headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "application/json", ...proxyDebugHeaders("results-total-count", "ResultsTotalCount") },
+        headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "application/json", ...proxyDebugHeaders("results-total-count", "ResultsTotalCount"),...componentRetryHeaders(retryResultsCount) },
         body: JSON.stringify({ queryXml: countQueryXml }),
       });
       const data=await readFctResponse(response);
-      if(data.incomplete || data.viewType!==FCT_VIEW_TYPES.COUNT_DISTINCT)throw new Error("FCT count-distinct projection did not complete.");
+      if(data.viewType!==FCT_VIEW_TYPES.COUNT_DISTINCT)throw new Error("Invalid FCT count-distinct projection.");
+      signal.throwIfAborted();setMaestroIncompleteResults("ResultsTotalCount",{incomplete:data.incomplete,requestId:"",message:data.warning||data.sqlMessage||""});
       const total=Number(data.rows[0]?.[0]?.value);
       if(!Number.isSafeInteger(total)||total<0)throw new Error("Virtuoso returned an invalid scalar count.");
       return [total];
     });
   },[countController,countKey,urlStateInitialized,endpointReadyForQuery,canExecuteMaestroQuery,completeFirstResultsPage, sharedExecutionReady]);
   useEffect(()=>{
-    if(completeFirstResultsPage){setResultsTotalCount(results.length);setIsCountingResults(false);return;}
+    if(completeFirstResultsPage){setMaestroIncompleteResults("ResultsTotalCount",{incomplete:false,requestId:"",message:""});setResultsTotalCount(results.length);setIsCountingResults(false);return;}
     if(countSnapshot.context.key!==countKey){setResultsTotalCount(null);setIsCountingResults(false);return;}
     if(countSnapshot.matches("loading")){setIsCountingResults(true);return;}
     setIsCountingResults(false);
@@ -5157,6 +5172,7 @@ setGraphFacets(graphs);
   const historyMetricWriteKeyRef = useRef("");
   useEffect(() => {
     if (!personalStoreReady || !urlStateInitialized || isSearching || isCountingResults || effectiveResultsTotalCount === null) return;
+    if(getMaestroIncompleteResults("ResultsTotalCount")?.incomplete||getMaestroIncompleteResults("results")?.incomplete)return;
     const historyId = historyVisitQueryRef.current === queryXml ? historyVisitIdRef.current : "";
     if (!historyId) return;
     const lastNewCount = recordStatus.enabled && recordStatus.countsReady && !recordStatus.loading && !recordStatus.error
@@ -8500,19 +8516,21 @@ useEffect(() => {
         headers: { "Content-Type": "application/json", ...proxyDebugHeaders("query-bookmark", "ExportBookmarks") },
         body: JSON.stringify({ action: "exportBookmarks" }),
       });
-      const payload = await response.json() as { format?: string; error?: string; triples?: unknown[] };
-      if (!response.ok || !Array.isArray(payload.triples)) throw new Error(payload.error ?? `HTTP ${response.status}`);
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      if (!response.ok) { const payload = await response.json() as {error?:string}; throw new Error(payload.error ?? `HTTP ${response.status}`); }
+      const count=Number(response.headers.get("X-Maestro-Archive-Count"));
+      const batches=Number(response.headers.get("X-Maestro-Archive-Batches"));
+      const blob=await response.blob();
+      if(blob.type!=="application/zip"||!response.headers.has("X-Maestro-Archive-Count")||!Number.isSafeInteger(count)||count<0||!Number.isSafeInteger(batches)||batches<1)throw new Error("Invalid Bookmarks archive response.");
       const url = URL.createObjectURL(blob);
       try {
         const link = document.createElement("a");
         link.href = url;
-        link.download = `maestro-bookmarks-${new Date().toISOString().slice(0, 10)}.json`;
+        link.download = `maestro-bookmarks-${new Date().toISOString().slice(0, 10)}.zip`;
         document.body.appendChild(link);
         link.click();
         link.remove();
       } finally { URL.revokeObjectURL(url); }
-      toast.add({ title: "Bookmarks exported", description: `${payload.triples.length} RDF triples exported.`, type: "success" });
+      toast.add({ title: "Bookmarks exported", description: `${count} RDF triples exported in ${batches} batches.`, type: "success" });
     } catch (error) {
       toast.add({ title: "Could not export Bookmarks", description: error instanceof Error ? error.message : String(error), type: "error" });
     } finally { setIsExportingBookmarks(false); }
@@ -9251,8 +9269,8 @@ useEffect(() => {
             </div>)}
             {editor.propertyEditor&&<Button type="button" variant="outline" onClick={()=>referencePicker.change({tuples:[...(editor.tuples??[editor]),referenceTuple(undefined)]})}>Add +</Button>}
             {valueReferenceError && <p role="alert" className="text-sm text-destructive">{valueReferenceError}</p>}
-            <div className="flex justify-end gap-2"><Button variant="outline" onClick={()=>referencePicker.close()}>Cancel</Button>
-              <Button onClick={commitValueReferenceEditor}>Apply</Button></div>
+            <DialogFooter><Button variant="outline" onClick={()=>referencePicker.close()}>Cancel</Button>
+              <Button onClick={commitValueReferenceEditor}>Apply</Button></DialogFooter>
           </div></TabsContent>
           {axisAvailable&&axisConfigured&&<TabsContent value="axis">{!providerAxisEditorEnabled?<p role="status" className="text-sm text-muted-foreground">Apply General changes first. Axis parameters become available when the approved Perspective is ready.</p>:(()=>{try{const staged=buildValueReferenceDraft();return <TensorAxisEditor tree={staged} sourceXml={editor.sourceXml??queryXml} nodeId={editor.parentId} onApply={next=>applyProviderAxis(next,editor.sourceXml??queryXml)} onCancel={()=>referencePicker.close()}/>;}catch(e){return <p role="alert" className="text-sm text-destructive">{e instanceof Error?e.message:String(e)}</p>;}})()}</TabsContent>}
           </Tabs>}
@@ -9260,7 +9278,7 @@ useEffect(() => {
       </Dialog>
       <Dialog open={Boolean(providerAxisNodeId)&&providerAxisEditorEnabled} onOpenChange={open=>{if(!open)setProviderAxisNodeId(null);}}>
         <DialogContent className="min-w-0 grid-cols-[minmax(0,1fr)] max-w-lg"><DialogHeader><DialogTitle>{providerAxisNodeId===queryTree.attributes.id?"Root":queryNodeLabel(findQueryNode(queryTree.children,providerAxisNodeId??"")??{id:"",name:"property",attributes:{},children:[]})}</DialogTitle><DialogDescription>Configure the comparison specification on this canonical Query Tree node.</DialogDescription></DialogHeader>
-          {providerAxisNodeId&&providerAxisEditorEnabled&&<Tabs defaultValue="axis" className="min-w-0"><TabsList><TabsTrigger value="axis">Axis</TabsTrigger></TabsList><TabsContent value="axis" className="min-w-0"><TensorAxisEditor key={providerAxisNodeId} tree={queryTree} nodeId={providerAxisNodeId} onApply={applyProviderAxis} onCancel={()=>setProviderAxisNodeId(null)}/></TabsContent></Tabs>}
+          {providerAxisNodeId&&providerAxisEditorEnabled&&<Tabs defaultValue="axis" className="min-w-0"><div className="flex justify-center"><TabsList><TabsTrigger value="axis">Axis</TabsTrigger></TabsList></div><TabsContent value="axis" className="min-w-0"><TensorAxisEditor key={providerAxisNodeId} tree={queryTree} nodeId={providerAxisNodeId} onApply={applyProviderAxis} onCancel={()=>setProviderAxisNodeId(null)}/></TabsContent></Tabs>}
         </DialogContent>
       </Dialog>
       <AlertDialog open={Boolean(prototypeRemoval)} onOpenChange={open=>{if(!open)setPrototypeRemoval(null);}}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Make binding compulsory?</AlertDialogTitle><AlertDialogDescription>This binding becomes an obligatory SPARQL population constraint. It no longer contributes to resemblance, and its feature weight will be removed.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={()=>{if(prototypeRemoval?.sourceXml===queryXml)changeReferenceTuple(prototypeRemoval.index,{prototypical:false});setPrototypeRemoval(null);}}>Make compulsory</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
@@ -9447,6 +9465,7 @@ useEffect(() => {
             ) : null}
           </span>
           <span className={`inline-flex shrink-0 items-center gap-1 ${nodeIconColor}`}>
+            {isRootCarrierRow&&<PopulationSourceToggles toggles={rootPopulationToggles} attributes={queryTree.attributes} onToggle={togglePopulationSource} placement="query-tree"/>}
           {NodeIcon && (node.name === "property" || node.name === "property-of" ? (
             <Tooltip>
               <TooltipTrigger render={<span className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center" aria-label={node.name === "property-of" ? "Role" : "Property"}><NodeIcon className="size-4" aria-hidden="true" /></span>} />
@@ -9454,7 +9473,7 @@ useEffect(() => {
             </Tooltip>
           ) : (
             (isRoot && node.name === "text") || (node.uiKey === "query-text" || node.id === "query-text") || (node.uiKey === "query-everything" || node.id === "query-everything")
-              ? <span className="relative mt-0.5 flex size-4 shrink-0"><Signal strokeWidth={2.5} className="absolute inset-0 size-4 text-muted-foreground/35" aria-hidden="true" /><NodeIcon strokeWidth={2.5} className="absolute inset-0 size-4" aria-hidden="true" /></span>
+              ? <span className="relative mt-0.5 flex size-4 shrink-0"><Signal className="absolute inset-0 size-4 text-muted-foreground/35" aria-hidden="true" /><NodeIcon className="absolute inset-0 size-4" aria-hidden="true" /></span>
               : <NodeIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           ))}
           <OrUidIcon uid={node.attributes.uid} bare inheritColor/>{inlineValues[0]?.attributes.uid && inlineValues[0].attributes.uid !== node.attributes.uid && <OrUidIcon uid={inlineValues[0].attributes.uid} bare inheritColor/>}
@@ -9903,7 +9922,6 @@ useEffect(() => {
   // Wait for authoritative class evidence and contextual validation instead of
   // executing an empty-class discovery and then cancelling/repeating it.
   const categoryEvidenceReady = classFacetsResultKey === categoryFacetScopeKey;
-  const perspectiveEvidenceReady = categoryEvidenceReady && Boolean(currentHistoryQueryId) && queryContext.ready;
   const perspectiveScope = JSON.stringify([queryXml, queryRefreshRevision, accessSessionKey, policyApprovalRevision, currentHistoryQueryId, ribbonDiscoveryLimits.perspectives]);
   const viewDiscoveryScope = JSON.stringify([perspectiveScope, viewClassKey, categoryFacetScopeKey, queryMatchedProvidersKey]);
   // The ribbon and foreground admission project the same confirmed XState
@@ -9914,32 +9932,52 @@ useEffect(() => {
   // the existing passive, approved unconditional bootstrap hint for the
   // fullscreen Record Explorer without inserting it into the View ribbon.
   const bootstrapPerspectiveSnapshot=useSyncExternalStore(subscribeBootstrapButtons,currentBootstrapPerspectiveSnapshot,emptyBootstrapPerspectiveSnapshot);
+  // Root node controls are passive approved metadata, never a provider execution lease.
+  const populationOffers = personalStoreReady && personalPoliciesReady
+    ? selectBootstrapPerspectives(bootstrapPerspectiveSnapshot,authSession) : [];
+  const rootPopulationToggles = populationSourceToggles(populationOffers);
+  const populationOffersRef=useRef<readonly PopulationSourceOffer[]>([]);
+  populationOffersRef.current=populationOffers;
+  const [populationSourceController]=useState(()=>createPopulationSourceController({
+    offers:()=>populationOffersRef.current,
+    attributes:()=>workbenchQueryTreeApi.getTree().attributes,
+    commit:(attribute,value)=>{workbenchQueryTreeApi.setQueryAttribute(undefined,attribute,value);},
+  }));
+  useEffect(()=>{populationSourceController.start();return()=>populationSourceController.stop();},[populationSourceController]);
+  const togglePopulationSource=(provider:string,source:string)=>populationSourceController.send({type:"TOGGLE_SOURCE",provider,source});
   const recordPerspectiveOffers = perspectiveActive ? discoveredViews : personalStoreReady && personalPoliciesReady
     ? selectBootstrapPerspectives(bootstrapPerspectiveSnapshot,authSession).filter(view=>personalPerspectiveMatchesQuery(view.uri,queryTree)) : [];
 
-  const discoverySettled = viewDiscoverySnapshot.context.key === viewDiscoveryScope &&
-    ["ready", "failed", "cancelled", "timedOut", "partial"].includes(String(viewDiscoverySnapshot.value));
+  const viewDiscoveryMatches = perspectiveActive && viewDiscoverySnapshot.context.key === viewDiscoveryScope;
+  const perspectiveHistoryError = !currentHistoryQueryId && historyVisitFailure?.queryXml === queryXml && historyVisitFailure.sessionKey === accessSessionKey ? `History visit: ${historyVisitFailure.message}` : "";
+  const perspectivePrerequisiteError = personalPoliciesSeedError || perspectiveHistoryError ||
+    (operations.execution.queryPhase === "failed" ? searchError || "Results query failed." : "") ||
+    (categoryEvidenceReady && classFacetError ? `Categories: ${classFacetError}` : "") ||
+    queryContext.error || (queryContext.phase === "blocked" ? queryContext.report?.message ?? "Query context validation failed." : "") ||
+    (queryContext.phase === "timedOut" ? "Query context validation timed out." : "");
+  const perspectivePrerequisiteWaiting = !personalStoreReady ? "Waiting for Personal Graph" : !personalPoliciesReady ? "Waiting for personal policies" :
+    !categoryEvidenceReady ? "Waiting for Categories" : !currentHistoryQueryId ? (rootSearchExpanded ? "Close root search to commit History visit" : "Waiting for current History visit") :
+    !queryContext.ready ? "Validating query context" : "";
+  const discoverySettled = viewDiscoveryMatches && ["ready", "failed", "cancelled", "timedOut", "partial"].includes(String(viewDiscoverySnapshot.value));
   useEffect(() => {
     if (urlStateInitialized && perspectiveActive && discoverySettled && personalPerspectiveFromUri(selectedViewUri) && !personalPerspectiveMatchesQuery(selectedViewUri, queryTree)) setSelectedViewUri("");
   }, [urlStateInitialized, perspectiveActive, discoverySettled, selectedViewUri, queryXml, setSelectedViewUri]);
   useEffect(() => {
-    if (operations.controller.getSnapshot().query.globallyCancelled) return;
+    if (operations.controller.getSnapshot().query.globallyCancelled) { viewDiscoveryController.cancel(); return; }
     if (!perspectiveActive || !authSession) { viewDiscoveryController.inactive(); return; }
-    if (!personalStoreReady || !personalPoliciesReady || !perspectiveEvidenceReady) {viewDiscoveryController.wait(viewDiscoveryScope,"Waiting for exact Categories and History validation");return;}
+    if (perspectivePrerequisiteError) { viewDiscoveryController.block(viewDiscoveryScope,perspectivePrerequisiteError); return; }
+    if (perspectivePrerequisiteWaiting) { viewDiscoveryController.wait(viewDiscoveryScope,perspectivePrerequisiteWaiting); return; }
     const classes = JSON.parse(viewClassKey) as string[];
     viewDiscoveryController.discover(viewDiscoveryScope, (signal) =>
-      discoverViews(classes, signal, queryMatchedProvidersKey.split("\u0000").filter(Boolean), queryXml,ribbonDiscoveryLimits.perspectives));
+      discoverViews(classes, signal, queryMatchedProvidersKey.split("\u0000").filter(Boolean), queryXml,ribbonDiscoveryLimits.perspectives,stage=>viewDiscoveryController.stage(viewDiscoveryScope,stage,signal)));
     // The actor owns invocation cancellation on a new key or explicit exit.
-    // React dependency cleanup must not reset a completed same-key job.
-  }, [viewDiscoveryController, viewDiscoveryScope, viewClassKey, perspectiveActive, authSession, personalStoreReady, personalPoliciesReady, perspectiveEvidenceReady, queryXml, queryMatchedProvidersKey,ribbonDiscoveryLimits.perspectives,operations.snapshot.query.globallyCancelled]);
-  const viewDiscoveryMatches = perspectiveActive && viewDiscoverySnapshot.context.key === viewDiscoveryScope;
-  const perspectiveHistoryError = !currentHistoryQueryId && historyVisitFailure?.queryXml === queryXml && historyVisitFailure.sessionKey === accessSessionKey ? `History visit: ${historyVisitFailure.message}` : "";
-  const contextTerminalFailure = Boolean(perspectiveHistoryError || ["blocked","failed","timedOut"].includes(queryContext.phase));
-  const viewDiscoveryLoading = !operations.snapshot.query.globallyCancelled && perspectiveActive && personalStoreReady && !personalPoliciesSeedError && !contextTerminalFailure &&
-    (!personalPoliciesReady || !perspectiveEvidenceReady || !viewDiscoveryMatches || viewDiscoverySnapshot.value === "loading" || viewDiscoverySnapshot.value === "waiting");
-  const viewDiscoveryError = !perspectiveActive ? "" : personalPoliciesSeedError || perspectiveHistoryError ||
-    (viewDiscoveryMatches && ["failed", "timedOut", "partial"].includes(String(viewDiscoverySnapshot.value)) ? viewDiscoverySnapshot.context.error : "") ||
-    queryContext.error || (queryContext.phase === "blocked" ? queryContext.report?.message ?? "Query context validation failed." : "");
+  }, [viewDiscoveryController, viewDiscoveryScope, viewClassKey, perspectiveActive, authSession, perspectivePrerequisiteWaiting, perspectivePrerequisiteError, queryXml, queryMatchedProvidersKey,ribbonDiscoveryLimits.perspectives,operations.snapshot.query.globallyCancelled]);
+  const viewDiscoveryLoading = !operations.snapshot.query.globallyCancelled && perspectiveActive && personalStoreReady && !perspectivePrerequisiteError &&
+    (!viewDiscoveryMatches || viewDiscoverySnapshot.value === "loading" || viewDiscoverySnapshot.value === "waiting");
+  const viewDiscoveryWaiting = viewDiscoveryLoading && viewDiscoveryMatches && viewDiscoverySnapshot.value === "waiting" ? viewDiscoverySnapshot.context.waiting : "";
+  const viewDiscoveryStage = viewDiscoveryLoading && viewDiscoveryMatches && viewDiscoverySnapshot.value === "loading" ? viewDiscoverySnapshot.context.stage : "";
+  const viewDiscoveryError = !perspectiveActive ? "" : perspectivePrerequisiteError ||
+    (viewDiscoveryMatches && ["failed", "timedOut", "partial"].includes(String(viewDiscoverySnapshot.value)) ? viewDiscoverySnapshot.context.error : "");
   const perspectivePageReady = !isSearching && operations.execution.queryPhase === "ready" &&
     committedResultsOperation === operationQueryKey && resultsLoadedQueryIdentityRef.current === activeQueryIdentityRef.current;
   const providerCatalogKey = viewProvider && workspaceTab === "view" && viewPanel === "providers"
@@ -10022,25 +10060,26 @@ useEffect(() => {
   };
   const kanbanMovesKey = JSON.stringify([kanbanMoves, kanbanColumnOrder]);
   const graphServerPerspective = selectedView?.uri === "gttp://ggg.maestro.ecosys/shacl/provider/entrypoint";
-  const dcatGraphServerPopulation = viewScopeClasses.some(cls => cls === "http://www.w3.org/ns/dcat#DataService" || cls === "http://www.w3.org/ns/dcat#Distribution") || Boolean(selectedView?.endpointDiscoveryQueries?.length);
+  const dcatGraphServerPopulation = viewScopeClasses.some(cls => cls === "http://www.w3.org/ns/dcat#DataService" || cls === "http://www.w3.org/ns/dcat#Distribution" || cls === "http://www.w3.org/ns/sparql-service-description#Service") || Boolean(selectedView?.endpointDiscoveryQueries?.length);
+  const retryGraphCardSummary = useMaestroComponentRetry("GraphServerSummary");
   const viewRenderInputKey = JSON.stringify([
     viewActorSnapshot.context.generation,
-    graphServerPerspective ? [dcatGraphServerPopulation, selectedEndpointId] : null,
-    selectedView?.uri, selectedView?.template, selectedView?.stylesheet, selectedView?.furniture, accessSessionKey, foregroundOwner.ribbon, viewProvider,
+    graphServerPerspective ? [dcatGraphServerPopulation, selectedView?.acceptedClasses, selectedEndpointId, retryGraphCardSummary] : null,
+    selectedView?.uri, selectedView?.template, selectedView?.stylesheet, selectedView?.furniture, selectedView?.execution, accessSessionKey, foregroundOwner.ribbon, viewProvider,
     viewPageKey, queryGraphServer, resultsUiPage, effectivePageSize, operationQueryKey,
     // The projection is keyed by population and selected implementation, not
     // health/rank/software callbacks. Live graph health is a local decoration.
     selectedView?.uri === "gttp://ggg.maestro.ecosys/shacl/provider/entrypoint" ? fctEndpoints.map(e => [e.id,e.url,e.label,e.group]) : null,
     selectedView?.uri === "gttp://ggg.maestro.ui/provider/kanban" ? [kanbanGroupKey,kanbanMovesKey,verifiedQueryBookmarked] : null, queryXml, queryRefreshRevision, policyApprovalRevision,
-    visibleResultsPage.map(item => item.uri),
+    visibleResultsPage.map(item => [item.uri,item.termType]),
   ]);
   const genericPerspectiveActive = foregroundCapabilities.perspective && Boolean(selectedView && !selectedView.furniture &&
-    !personalPerspectiveFromUri(selectedView.uri) && !(selectedView.queryStylesheet && selectedView.resultStylesheet));
+    !personalPerspectiveFromUri(selectedView.uri) && !usesPerspectiveProviderHost(selectedView));
   const viewRenderResult = selectProviderCatalog(viewRenderSnapshot, genericPerspectiveActive ? viewRenderInputKey : "");
   const viewHtml = viewRenderResult.html;
   const viewRenderError = viewRenderResult.error || (genericPerspectiveActive && operations.execution.queryPhase === "failed" ? searchError || "Results query failed." : "");
   const viewRenderPhase = viewRenderResult.phase;
-  const viewSoftwareIds = Array.from(new Set(viewRenderResult.graphRows.map(row=>row.endpointId).filter(Boolean)));
+  const viewSoftwareIds = Array.from(new Set(viewRenderResult.graphRows.filter(row=>row.applicability==="applicable").map(row=>row.endpointId).filter(Boolean)));
   const viewSoftwareKey = JSON.stringify(viewSoftwareIds);
   useEffect(() => {
     if (!foregroundCapabilities.perspective) return;
@@ -10076,7 +10115,7 @@ useEffect(() => {
     }, controller.signal, viewActorSnapshot.context.generation).catch(error=>{if (!(error instanceof DOMException && error.name === "AbortError")) browserLog.warn("view.enrichment.failed",error);});
     return () => controller.abort();
   }, [foregroundCapabilities.perspective, selectedView?.uri, viewSoftwareKey, viewActorSnapshot.context.generation]);
-  const viewResultDomains = Array.from(new Set(viewRenderResult.graphRows.map(row=>{
+  const viewResultDomains = Array.from(new Set(viewRenderResult.graphRows.filter(row=>row.applicability==="applicable").map(row=>{
     try { return new URL(row.endpoint).hostname.replace(/^www\./i, "").toLowerCase(); } catch { return ""; }
   }).filter(Boolean)));
   const viewDomainKey = JSON.stringify(viewResultDomains);
@@ -10118,8 +10157,10 @@ useEffect(() => {
     const renderSignal=signal;
     try {
       const page = (JSON.parse(viewPageKey) as [string,string][]).map(([uri,title])=>({uri,title}));
-      const populationGraphRows = graphServerPerspective ? await projectGraphServerPage(queryXml, visibleResultsPage.filter(row=>!row.termType || row.termType === "uri").map(row=>({uri:row.uri,title:row.title})), fctEndpoints, dcatGraphServerPopulation, renderSignal) : [];
-      const graphRows = graphServerPerspective ? prependSelectedGraphServer(populationGraphRows, fctEndpoints.find(item=>item.id===selectedEndpointId)) : [];
+      if(graphServerPerspective)setMaestroIncompleteResults("GraphServerSummary",{incomplete:false,requestId:"",message:""});
+      let graphCardError="";const graphCardWarnings:string[]=[];const reportGraphCardIncomplete=(message:string)=>{if(signal.aborted)return;graphCardWarnings.push(message);setMaestroIncompleteResults("GraphServerSummary",{incomplete:true,requestId:"",message:graphCardWarnings.join("\n")});};
+      const populationGraphRows = graphServerPerspective ? await projectGraphServerPage(queryXml, visibleResultsPage.map(row=>({uri:row.uri,title:row.title,termType:row.termType})), fctEndpoints, dcatGraphServerPopulation, renderSignal, (uris,signal)=>readGraphCardSummaries(queryTree.attributes.addr??"",uris,signal,diagnostic=>{if(diagnostic.incomplete)reportGraphCardIncomplete(diagnostic.message);if(diagnostic.error)graphCardError=diagnostic.message;}),error=>{graphCardError=error instanceof Error?error.message:String(error);},reportGraphCardIncomplete,selectedView.acceptedClasses??[]) : [];
+      const graphRows = graphServerPerspective ? selectPageGraphServer(populationGraphRows.map(row=>({...row,metadataError:graphCardError})), fctEndpoints.find(item=>item.id===selectedEndpointId)) : [];
       const rows = graphServerPerspective ? graphRows.map((row,index)=>{
         const endpoint = fctEndpoints.find(item=>item.id === row.endpointId);
         let domain = "", favicon = "";
@@ -10128,11 +10169,11 @@ useEffect(() => {
         const software = endpoint ? viewServerSoftware[endpoint.id] : undefined;
         const healthText = checkingEndpointIds[row.endpointId] ? "Checking…" : health?.status !== null && health?.status !== undefined ? `HTTP ${health.status}` : health ? health.state : row.endpoint ? "Not yet pinged" : "No endpoint URL";
         const healthColor = !health || health.state === "probe-error" ? "unknown" : health.status === 200 ? "green" : health.status !== null && health.status >= 500 ? "red" : "amber";
-        return { ...row, label:row.title, selected:Boolean(index===0 && endpoint && endpoint.id === selectedEndpointId),favicon,
-          rank:domain ? viewDomainRanks[domain] ?? "Checking…" : "Unranked", health:healthText,healthState:healthColor,
+        return { ...row, label:row.title, selected:Boolean(row.applicability==="applicable" && endpoint && endpoint.id === selectedEndpointId && graphRows.findIndex(candidate=>candidate.applicability==="applicable" && candidate.endpointId===selectedEndpointId)===index),favicon:row.applicability==="applicable"?favicon:"",
+          rank:domain ? viewDomainRanks[domain] ?? "Checking…" : "Unranked", health:row.applicability==="applicable"?healthText:row.applicability==="unknown"?"Applicability unverified":"Not a Graph Server",healthState:row.applicability==="applicable"?healthColor:"unknown",
           pinging:Boolean(endpoint && checkingEndpointIds[endpoint.id]),product:software?.product??"Unknown",version:software?.version??"",
           description:row.description || (endpoint ? viewServerDescriptions[endpoint.id] ?? "" : ""),
-          sourceResources:dcatGraphServerPopulation ? row.services.join(", ") : "", protocols:row.standards.join(", "), datasets:compactDatasetLabels(row) };
+          sourceResources:dcatGraphServerPopulation ? row.uri : "", protocols:row.summary?.languages.length?"":row.standards.join(", "), languages:row.summary?.languages.join(" · "), capabilities:row.summary?.capabilities.join(" · "), inputFormats:row.summary?.inputFormats.join(" · "), resultFormats:row.summary?.resultFormats.join(" · "), inheritedEndpoint:row.inheritedEndpoint?"true":"" };
       }) : page.map(row=>({uri:row.uri,label:row.title,group:""}));
       const pageRows = rows; // Already the authoritative, paged Results set.
       const isKanban = selectedView.uri === "gttp://ggg.maestro.ui/provider/kanban";
@@ -10781,6 +10822,8 @@ useEffect(() => {
     discoveredViews,
     ribbonViews,
     recordPerspectiveOffers,
+    rootPopulationToggles,
+    togglePopulationSource,
     displayedRecord,
     displayedRecordPage,
     displayedRecordPageCount,
@@ -11234,6 +11277,8 @@ useEffect(() => {
     validateSelectedRecord,
     viewDiscoveryError,
     viewDiscoveryLoading,
+    viewDiscoveryWaiting,
+    viewDiscoveryStage,
     viewProvider,
     enterViewFeatures,
     toggleLiveStatusFilter,

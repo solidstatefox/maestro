@@ -441,6 +441,14 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
     if (sessionIndex === 0 &&
         target.closest('[data-maestro-filter-property],[mui\\:action],[data-maestro-carousel]') &&
         interactionMode === "pointer" && !event.shiftKey) return;
+    if(event.shiftKey && sessionIndex===0 && interactionMode==="pointer" && !target.closest("[data-maestro-filter-value],[data-maestro-record-control]")) {
+      const picked=resolveFullscreenRecordTarget(target,rows);
+      if(picked?.kind==="property") {
+        event.preventDefault();event.stopPropagation();
+        navigateResultBadge(picked.statement.predicate,undefined,picked.statement.direction==="property-of"?"reverse":"forward");
+        return;
+      }
+    }
     const binding = resolveRecordInteraction(target, rows, false);
     const label = target.closest("button[about][data-maestro-predicate]");
     if (label && sessionIndex === 0 && interactionMode === "pointer") {

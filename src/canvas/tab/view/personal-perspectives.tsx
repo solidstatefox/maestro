@@ -1,4 +1,5 @@
 "use client";
+import {ConfirmAction} from "@/components/ui/confirm-action";
 
 import { PerspectiveCalendarHeatmap } from "@/canvas/tab/view/perspective-calendar-heatmap";
 import { MaestroEmptyResults } from "@/components/ui/maestro-empty-results";
@@ -13,7 +14,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import type { IconName } from "lucide-react/dynamic";
 import { ProviderIcon, isProviderIconName } from "@/components/ui/provider-icon";
 import { createPortal } from "react-dom";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
@@ -109,6 +110,8 @@ export function PersonalPerspectives({ foregroundCoordinator, foregroundGenerati
 
 
   const pageSignature=JSON.stringify([metadataRevision,pageKey,queryXml,provider.uri,provider.stylesheet,pageRows,pinnedRows]);
+  const [pendingRemoval,setPendingRemoval]=useState<{ids:string[];signature:string}|null>(null);
+  useEffect(()=>setPendingRemoval(null),[active,pageSignature]);
   const resultsRef = useRef<HTMLDivElement>(null);
   const [iconSlots, setIconSlots] = useState<IconSlot[]>([]);
   const [pinSlots, setPinSlots] = useState<PinSlot[]>([]);
@@ -271,13 +274,14 @@ export function PersonalPerspectives({ foregroundCoordinator, foregroundGenerati
     }));
   }, [html, renderedSignature, contentSignature, scopeIsReady, active, collection, appbarButtons, selected]);
   const remove = useCallback(async (ids: string[]) => {
-    if (!kind || !ids.length || !window.confirm(`Delete ${ids.length} ${kind === "history" ? "history" : "bookmark"} entr${ids.length === 1 ? "y" : "ies"}?`)) return;
+    if (!active || !scopeIsReady || !ids.length || !ids.every(id=>collection?.rows.some(r=>r.uri===id))) return;
     await execute(async signal=>{
       setLoading(true);
       try { await deletePerspectiveEntries(kind,ids,signal);signal.throwIfAborted();setSelected([]);onReload(); }
       catch(err){if(!signal.aborted){setError(err instanceof Error?err.message:"Delete failed");setLoading(false);}}
     }).catch(()=>{/* revoked */});
-  }, [execute,kind,onReload]);
+  }, [execute,kind,onReload,active,scopeIsReady,collection]);
+  const requestRemoval=(ids:string[])=>{if(active&&scopeIsReady&&ids.length)setPendingRemoval({ids:[...ids],signature:pageSignature});};
   const open = useCallback((id: string) => {
     const row = collection?.rows.find(r => r.uri === id);
     if (!row) return;
@@ -341,7 +345,7 @@ export function PersonalPerspectives({ foregroundCoordinator, foregroundGenerati
           }
           else if (button.dataset.perspectiveTryHost === "true") tryAtThisHost(id);
           else if (button.dataset.perspectiveOpen === "true") open(id);
-          else if (button.dataset.perspectiveDelete === "true") void remove([id]);
+          else if (button.dataset.perspectiveDelete === "true") requestRemoval([id]);
           else if (button.dataset.perspectiveSelect === "true") setSelected(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
         }} dangerouslySetInnerHTML={{ __html: scopeIsReady && renderedSignature === contentSignature ? html : "" }}/>
         {(scopeIsReady && renderedSignature === contentSignature ? bookmarkActionSlots.filter(slot=>resultsRef.current?.contains(slot.element)) : []).map(slot => createPortal(
@@ -365,7 +369,7 @@ export function PersonalPerspectives({ foregroundCoordinator, foregroundGenerati
             <Tooltip><TooltipTrigger render={<Button type="button" variant="outline" size="icon-sm" aria-label="Edit bookmark" className="size-7 text-muted-foreground hover:text-foreground" onClick={event=>{event.stopPropagation();window.dispatchEvent(new CustomEvent(EDIT_BOOKMARK_REQUEST,{detail:{id:slot.id}}));}}><Pencil className="size-4" aria-hidden="true"/></Button>} /><TooltipContent>Edit bookmark</TooltipContent></Tooltip>
             <Tooltip><TooltipTrigger render={<Button type="button" variant="outline" size="icon-sm"
               aria-label="Delete bookmark"
-              onClick={event => { event.stopPropagation(); void remove([slot.id]); }}
+              onClick={event => { event.stopPropagation(); requestRemoval([slot.id]); }}
               className="size-7 text-muted-foreground hover:bg-destructive/10 hover:text-destructive">
               <Trash2 className="size-4" aria-hidden="true"/>
             </Button>} /><TooltipContent>Delete bookmark</TooltipContent></Tooltip>
@@ -385,7 +389,7 @@ export function PersonalPerspectives({ foregroundCoordinator, foregroundGenerati
               event.stopPropagation();
               if (slot.action === "select") setSelected(current => current.includes(slot.id)
                 ? current.filter(id => id !== slot.id) : [...current, slot.id]);
-              else void remove([slot.id]);
+              else requestRemoval([slot.id]);
             }}
             className={`size-7 shrink-0 self-start ${slot.action === "delete" ? "text-muted-foreground hover:bg-destructive/10 hover:text-destructive" : "text-muted-foreground hover:text-foreground"}`}>
             {slot.action === "select" ? <Play className="size-4" aria-hidden="true"/> : <Trash2 className="size-4" aria-hidden="true"/>}
@@ -411,18 +415,19 @@ export function PersonalPerspectives({ foregroundCoordinator, foregroundGenerati
     <div className="flex min-w-0 shrink-0 items-center gap-2 border-b px-2 py-2" aria-label={`${kind} search and pagination`}>
       <div className="relative min-w-0 flex-1"><Search className="absolute left-2 top-2.5 size-4 text-muted-foreground"/><input aria-label="Search saved entries" value={search} onChange={event => { setSearch(event.target.value); }} placeholder={`Filter this ${kind} page`} className="w-full min-w-0 rounded-md border bg-background py-2 pl-8 pr-2 text-sm" /></div>
       <Tooltip><TooltipTrigger render={<Button type="button" variant="ghost" size="icon-sm" aria-label="Reload perspective" onClick={onReload}><RefreshCw className="size-4"/></Button>} /><TooltipContent>Reload {kind}</TooltipContent></Tooltip>
-      {scopeIsReady && selected.length > 0 && <Tooltip><TooltipTrigger render={<Button type="button" variant="outline" size="icon-sm" aria-label={`Delete ${selected.length} selected entries`} onClick={() => void remove(selected)} className="shrink-0 text-destructive hover:bg-destructive/10"><Trash2 className="size-4"/></Button>} /><TooltipContent>Delete selected ({selected.length})</TooltipContent></Tooltip>}
+      {scopeIsReady && selected.length > 0 && <Tooltip><TooltipTrigger render={<Button type="button" variant="outline" size="icon-sm" aria-label={`Delete ${selected.length} selected entries`} onClick={() => requestRemoval(selected)} className="shrink-0 text-destructive hover:bg-destructive/10"><Trash2 className="size-4"/></Button>} /><TooltipContent>Delete selected ({selected.length})</TooltipContent></Tooltip>}
 
     </div>
     {kind === "bookmarks" ? <Tabs className="flex min-h-0 flex-1 flex-col overflow-hidden" value={bookmarkTab} onValueChange={value=>{if(value === "pinned" || value === "unpinned"){setBookmarkTab(value);setSelected([]);setCalendarDay(null);}}}>
       <TabsList aria-label="Bookmark pin status" className="mx-2 my-2 shrink-0 self-start"><TabsTrigger value="unpinned">Unpinned</TabsTrigger><TabsTrigger value="pinned">Pinned</TabsTrigger></TabsList>
       <TabsContent value={bookmarkTab} className="flex min-h-0 flex-1 flex-col overflow-hidden">{panel}</TabsContent>
     </Tabs> : panel}
+    <ConfirmAction open={Boolean(active&&scopeIsReady&&pendingRemoval?.signature===pageSignature)} onClose={()=>setPendingRemoval(null)} onConfirm={()=>{if(pendingRemoval?.signature===pageSignature)void remove(pendingRemoval.ids);}} title="Delete saved entries?" description={`Delete ${pendingRemoval?.ids.length??0} ${kind==="history"?"history":"bookmark"} entr${pendingRemoval?.ids.length===1?"y":"ies"}?`}/>
     <Dialog open={scopeIsReady && Boolean(appbarCandidate)} onOpenChange={open => {if (!open && !appbarBusy) setAppbarCandidate("");}}>
       <DialogContent><DialogHeader><DialogTitle>Pin bookmark to appbar</DialogTitle><DialogDescription>Choose the button tooltip and Lucide icon name. Maximum five bookmark buttons.</DialogDescription></DialogHeader>
         <label className="block text-sm">Tooltip<Input value={appbarTooltip} maxLength={120} onChange={e=>setAppbarTooltip(e.target.value)}/></label>
         <label className="block text-sm">Lucide icon name<Input value={appbarIcon} placeholder="bookmark" onChange={e=>setAppbarIcon(e.target.value)}/></label>
-        <div className="flex justify-end gap-2"><Button variant="outline" onClick={()=>setAppbarCandidate("")} disabled={appbarBusy}>Cancel</Button><Tooltip><TooltipTrigger render={<Button aria-label="Pin to appbar" size="icon" disabled={appbarBusy || !appbarTooltip.trim() || !isProviderIconName(appbarIcon.trim())} onClick={()=>void editAppbar("add",appbarCandidate)}><Pin className="size-4" aria-hidden="true"/></Button>} /><TooltipContent>Pin to appbar</TooltipContent></Tooltip></div>
+        <DialogFooter><Button variant="outline" onClick={()=>setAppbarCandidate("")} disabled={appbarBusy}>Cancel</Button><Tooltip><TooltipTrigger render={<Button aria-label="Pin to appbar" size="icon" disabled={appbarBusy || !appbarTooltip.trim() || !isProviderIconName(appbarIcon.trim())} onClick={()=>void editAppbar("add",appbarCandidate)}><Pin className="size-4" aria-hidden="true"/></Button>} /><TooltipContent>Pin to appbar</TooltipContent></Tooltip></DialogFooter>
       </DialogContent>
     </Dialog>
   </div>;

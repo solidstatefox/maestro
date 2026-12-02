@@ -1,4 +1,5 @@
 "use client";
+import {ConfirmAction} from "@/components/ui/confirm-action";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronRight, Plus, RefreshCcw, Save, Trash2 } from "lucide-react";
@@ -13,6 +14,7 @@ import {
 
 /** Generic cubby inspector: no provider-specific keys, defaults, or validators. */
 function PropertyEditor({ property, refresh }: { property: ProviderStorageProperty; refresh: () => void }) {
+  const [confirmDelete,setConfirmDelete]=useState(false);
   const [draft, setDraft] = useState(property.value);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -25,7 +27,7 @@ function PropertyEditor({ property, refresh }: { property: ProviderStorageProper
     finally { setBusy(false); }
   };
   const remove = async () => {
-    if (!window.confirm(`Delete provider property '${property.key}'?`)) return;
+    if (busy) return;
     setBusy(true); setError("");
     try { await store.remove(property.key); refresh(); }
     catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
@@ -38,8 +40,9 @@ function PropertyEditor({ property, refresh }: { property: ProviderStorageProper
       className="w-full resize-y rounded-md border bg-background p-2 font-mono text-xs" />
     <div className="flex justify-end gap-2">
       <Button type="button" size="sm" variant="outline" disabled={busy || draft === property.value} onClick={()=>void save()}><Save className="mr-1 size-3"/>Save</Button>
-      <Button type="button" size="sm" variant="outline" disabled={busy} onClick={()=>void remove()} aria-label={`Delete ${property.key}`}><Trash2 className="size-3"/></Button>
+      <Button type="button" size="sm" variant="outline" disabled={busy} onClick={()=>setConfirmDelete(true)} aria-label={`Delete ${property.key}`}><Trash2 className="size-3"/></Button>
     </div>
+    <ConfirmAction open={confirmDelete&&!busy} onClose={()=>setConfirmDelete(false)} onConfirm={()=>void remove()} title="Delete provider property?" description={`Delete provider property '${property.key}'?`}/>
     {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
   </div>;
 }

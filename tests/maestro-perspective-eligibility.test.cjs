@@ -25,3 +25,6 @@ test('Record pane exposes the typed passive Perspective offers through its works
   const adapter=fs.readFileSync('src/canvas/controllers/record-session-controller.tsx','utf8');
   assert.match(adapter,/const workspace: RecordPaneWorkspace = \{\s*\.\.\.browse,/);
 });
+test('execution capability changes invalidate the admitted implementation identity',()=>{
+ assert.notEqual(key(p),key({...p,execution:'provider-host'}));
+});

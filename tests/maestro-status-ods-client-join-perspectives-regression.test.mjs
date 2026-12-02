@@ -29,7 +29,7 @@ const statusRows = [
   {s:{value:'urn:C'},status:{value:'urn:Seen'}},
 ];
 
-function statusHarness({match=['urn:A','urn:C'],incomplete=false, total=4}={}) {
+function statusHarness({match=['urn:A','urn:C'],incomplete=false, headerIncomplete=false, total=4}={}) {
   const personalQueries=[], remoteQueries=[], compilations=[];
   const mocks = {
     '@/lib/constants/graphs':{ GRAPH:{STATUS:'status',SHACL_POLICIES:'shacl-policies'}, resolveGraph:(key,base)=>base+'/'+(key==='shacl-policies'?'shacl/policies':key) },
@@ -48,8 +48,9 @@ function statusHarness({match=['urn:A','urn:C'],incomplete=false, total=4}={}) {
         remoteQueries.push(data);
         assert.equal(data.addr,remoteAddr);
         assert.doesNotMatch(data.query,/\bSERVICE\s*</i);
-        return {ok:true,status:200,text:async () => JSON.stringify({incomplete,
-          results:{bindings:match.map(value=>({c1:{type:'uri',value}}))}})};
+        return new Response(JSON.stringify({incomplete,
+          results:{bindings:match.map(value=>({c1:{type:'uri',value}}))}}),
+          {status:200,headers:headerIncomplete?{'X-Maestro-Incomplete':'true','X-Maestro-Upstream-SQL-Message':'Anytime witness'}:{}});
       },
     },
     '@/lib/fct-status-projection': {cloneFctListStatusView:() => '<query><view type="list-status"/></query>'},
@@ -82,11 +83,20 @@ test('Status joins personal ODS assertions with unpaginated remote FCT membershi
   assert.deepEqual([...compilations[0]],['urn:A','urn:B','urn:C']);
   assert.match(result.sparql,/VALUES \?s1/);
   assert.doesNotMatch(result.sparql,/SERVICE/);
+  assert.equal(result.incomplete,false);
 });
 
-test('Status rejects incomplete remote results rather than showing false zero counts',async()=>{
-  const {client}=statusHarness({incomplete:true});
-  await assert.rejects(client.fctStatusFacet(xml), /incomplete result/);
+test('Status preserves Anytime membership and exposes component incompleteness without inventing absent rows',async()=>{
+  for(const options of [{incomplete:true},{headerIncomplete:true}]){
+    const {client}=statusHarness(options);
+    const result=await client.fctStatusFacet(xml);
+    assert.equal(result.incomplete,true);
+    assert.ok(result.message);
+    assert.deepEqual(Object.fromEntries(result.entries.map(x=>[x.uri,x.count])),{'urn:Seen':2,'urn:Starred':1});
+    const empty=await statusHarness({...options,match:[]}).client.fctStatusFacet(xml);
+    assert.equal(empty.incomplete,true);
+    assert.equal(empty.entries.length,0);
+  }
 });
 
 test('Status refuses to silently truncate oversized personal graphs',async()=>{

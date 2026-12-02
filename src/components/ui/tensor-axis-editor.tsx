@@ -1,7 +1,10 @@
 "use client";
 import { Ruler, SlidersHorizontal, LayoutGrid, Sigma, DiagramSankey } from "lucide-react";
 import {useEffect,useState,useId,useSyncExternalStore,useCallback,type ReactNode} from "react";
+import {DialogFooter} from "@/components/ui/dialog";
 import {Button} from "@/components/ui/button";
+import {Label} from "@/components/ui/label";
+import {suggestedDistanceScale,distanceScaleRange,scaleFromExponent} from "@/lib/tensor/scale-suggestion";
 import {Input} from "@/components/ui/input";
 import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from "@/components/ui/select";
 import {Tooltip,TooltipTrigger,TooltipContent} from "@/components/ui/tooltip";
@@ -18,6 +21,7 @@ import {snapshotMaestroKinds,subscribeMaestroKinds,getMaestroKindsRevision} from
 import {prototypeTerm} from "@/lib/tensor/compiler";
 import {resolveTensorOperand} from "@/lib/tensor/operand";
 import {Tabs,TabsList,TabsTrigger,TabsContent} from "@/components/ui/tabs";
+import {scalePreview,scaleTicks} from "@/lib/tensor/scale-preview";
 import {Slider} from "@/components/ui/slider";
 import {importanceDescription,importanceScale,groupedImportance} from "@/lib/tensor/importance";
 import {correspondenceSnapshot,subscribeCorrespondence} from "@/lib/tensor/correspondence-presentation";
@@ -27,7 +31,7 @@ import {OrUidIcon} from "@/components/ui/or-uid-label";
 const URN="urn:maestro:component:view:provider";
 const supportedInputs=new Set(["TensorRDFTermPair","TensorNumberPair","TensorStringPair","TensorDateTimePair","TensorPredicatePair","TensorResourcePair"].map(k=>MUI+k));
 function choiceId(d:Definition){return `${d.iri}|${d.version}`;}
-function ParameterEditor({param,value,onChange,distanceScale}:{param:Parameter;value:string;onChange:(v:string)=>void;distanceScale:boolean}) {
+function ParameterEditor({param,value,onChange,distanceScale,rhs=[],matrixCell=false,normalizer="",metricEntry=""}:{param:Parameter;value:string;onChange:(v:string)=>void;distanceScale:boolean;rhs?:readonly number[];matrixCell?:boolean;normalizer?:string;metricEntry?:string}) {
   const id=useId();
   // Registry v1 requires sh:minCount=1 for all declared parameters. A default
   // fulfills that requirement without requiring additional user input.
@@ -37,36 +41,112 @@ function ParameterEditor({param,value,onChange,distanceScale}:{param:Parameter;v
   const boundLabels:Record<string,string>={minInclusive:"Minimum",minExclusive:"Greater than",maxInclusive:"Maximum",maxExclusive:"Less than",minLength:"Minimum length"};
   const hint=[param.description,...Object.entries(param.bounds).map(([k,v])=>`${boundLabels[k]??k}: ${v}`),param.defaultValue===undefined?undefined:`Default: ${param.defaultValue}`].filter(Boolean).join(" · ");
   const common={id,"aria-required":required,"aria-invalid":Boolean(invalid),"aria-describedby":`${id}-help${invalid?` ${id}-error`:""}`};
-  return <div className="space-y-1 text-xs"><label htmlFor={id}>{distanceScale ? <Tooltip><TooltipTrigger render={<span tabIndex={0} className="focus-visible:outline focus-visible:outline-ring">{param.label||param.name}</span>} /><TooltipContent className="max-w-sm space-y-2 text-xs leading-relaxed"><p className="font-semibold">Scale is a reference magnitude for the distance function's output.</p><p>Think in orders of magnitude k of a base n: every successive power of n is n times larger, making a given distance less significant. For example:</p><p>Population rank: n<sup>k</sup> = 10¹ (10) is a reference distance of tens of rank positions.</p><p>Geographical area: n<sup>k</sup> = 10⁵ (100,000) is a reference distance of hundreds of thousands of square miles.</p></TooltipContent></Tooltip> : param.label||param.name} {required&&<span aria-hidden="true" className="text-destructive">*</span>}</label>
-    {param.choices?.length?<Select required={required} value={value||"unset"} onValueChange={onChange}><SelectTrigger {...common}><SelectValue/></SelectTrigger><SelectContent>{!value&&<SelectItem value="unset" disabled>Choose value</SelectItem>}{param.choices.map(c=><SelectItem key={String(c)} value={String(c)}>{String(c)}</SelectItem>)}</SelectContent></Select>:<Input {...common} required={required} value={value} onChange={e=>onChange(e.target.value)} placeholder={param.defaultValue===undefined?"Enter value":"Default"}/>}
-    <p id={`${id}-help`} className="text-muted-foreground">{hint||param.datatype.split("#").pop()}</p>{invalid&&<p id={`${id}-error`} className="text-destructive">{invalid}</p>}
+  const [scaleBase,setScaleBase]=useState("10");
+  const base=scaleBase==="e"?Math.E:Number(scaleBase);
+  const range=distanceScale?distanceScaleRange(rhs,Number(value),base):undefined;
+  const formatScale=(exponent:number)=>Number(scaleFromExponent(exponent,base).toPrecision(6)).toLocaleString(undefined,{maximumSignificantDigits:6});
+  return <div className="space-y-2"><Label htmlFor={id} className={matrixCell?"sr-only":undefined}>{distanceScale ? <Tooltip><TooltipTrigger render={<span tabIndex={0} className="focus-visible:outline focus-visible:outline-ring"><strong>{param.label||param.name}</strong></span>} /><TooltipContent className="max-w-sm space-y-2 text-xs leading-relaxed"><p className="font-semibold">Scale is a reference magnitude for the distance function's output.</p><p>Think in orders of magnitude k of a base n: every successive power of n is n times larger, making a given distance less significant. For example:</p><p>Population rank: n<sup>k</sup> = 10¹ (10) is a reference distance of tens of rank positions.</p><p>Geographical area: n<sup>k</sup> = 10⁵ (100,000) is a reference distance of hundreds of thousands of square miles.</p></TooltipContent></Tooltip> : param.label||param.name} {required&&<span aria-hidden="true" className="text-destructive">*</span>}</Label>
+    {param.choices?.length?<Select required={required} value={value||"unset"} onValueChange={onChange}><SelectTrigger {...common}><SelectValue/></SelectTrigger><SelectContent>{!value&&<SelectItem value="unset" disabled>Choose value</SelectItem>}{param.choices.map(c=><SelectItem key={String(c)} value={String(c)}>{String(c)}</SelectItem>)}</SelectContent></Select>:<Input {...common} type={/#[a-z]*(?:integer|decimal|double)$/i.test(param.datatype)?"number":"text"} step="any" required={required} value={value} onChange={e=>onChange(e.target.value)} placeholder={param.defaultValue===undefined?"Enter value":"Default"}/>}
+    {range&&<><div className="flex items-center gap-2"><Label htmlFor={`${id}-base`} className="whitespace-nowrap">Logarithmic base</Label><Select value={scaleBase} onValueChange={v=>{if(v)setScaleBase(v);}}><SelectTrigger id={`${id}-base`} className="w-24"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="2">2</SelectItem><SelectItem value="e">e</SelectItem><SelectItem value="10">10</SelectItem></SelectContent></Select></div><div className="pt-7"><Slider aria-label="Distance Scale" min={range.min} max={range.max} step={range.step} value={[range.value]} thumbLabel={formatScale} onValueChange={v=>{const next=scaleFromExponent(v[0],base);if(next>0&&Number.isFinite(next))onChange(String(Number(next.toPrecision(12))));}}/></div><div aria-hidden="true" className="relative mx-[7px] h-7 text-xs text-muted-foreground">{scaleTicks(range.min,range.max).map(t=><span key={t.exponent} style={{left:`${t.fraction*100}%`}} className="absolute top-0"><i className="absolute h-1.5 w-px bg-muted-foreground/60"/>{t.label&&<span className={`absolute top-2 whitespace-nowrap ${t.fraction===0?"left-0":t.fraction===1?"right-0":"-translate-x-1/2"}`}>{formatScale(t.exponent)}</span>}</span>)}</div><ScaleSensitivity scale={Number(value)} normalizer={normalizer} prototype={metricEntry==="numeric.absolute"&&rhs.length===1?rhs[0]:undefined} reference={metricEntry==="numeric.absolute"&&rhs.length?rhs.reduce((m,v)=>Math.max(m,Math.abs(v)),0):undefined}/><p className="text-xs text-muted-foreground">Logarithmic editing range; enter any positive scale above.</p></>}
+    <p id={`${id}-help`} className={matrixCell?"sr-only":"text-xs text-muted-foreground"}>{hint||param.datatype.split("#").pop()}</p>{invalid&&<p id={`${id}-error`} className="text-destructive">{invalid}</p>}
   </div>;
 }
-const normalizationFormulas:Record<string,ReactNode>={
- "normalization.linear":<>ν(δ) = max(0, 1 − <span className="inline-flex flex-col align-middle text-center leading-tight"><span className="border-b border-current px-1">δ</span><span>s</span></span>)</>,
- "normalization.identity":<>ν(δ) = δ</>,
- "normalization.reciprocal":<>ν(δ) = <span className="inline-flex flex-col align-middle text-center leading-tight"><span className="border-b border-current">1</span><span>1 + δ/s</span></span></>,
- "normalization.exponential":<>ν(δ) = e<sup>−δ/s</sup></>,
- "normalization.gaussian":<>ν(δ) = e<sup>−(δ/s)²</sup></>,
- "normalization.exact":<>ν(δ) = 1 if δ = 0; otherwise 0</>,
- "normalization.threshold":<>ν(δ) = 1 if δ ≤ tolerance; otherwise 0</>,
- "normalization.signedUnit":<>ν(δ) = (δ + 1)/2</>,
- "normalization.bounded":<>ν(δ) = max(0, min(1, (δ − lower)/(upper − lower)))</>,
-};
-function FunctionEditor({title,ariaLabel,definitions,node,onChange}:{title:ReactNode;ariaLabel?:string;definitions:readonly Definition[];node:FctQueryNode;onChange:(n:FctQueryNode)=>void}) {
+function MathNotation({markup}:{markup:string}){return <span className="inline-block align-middle font-normal" dangerouslySetInnerHTML={{__html:`<math xmlns="http://www.w3.org/1998/Math/MathML">${markup}</math>`}}/>;}
+const operands='<mo stretchy="false">(</mo><mi>?p</mi><mo>,</mo><msub><mi>?o</mi><mn>1</mn></msub><mo>,</mo><msub><mi>?o</mi><mn>2</mn></msub><mo stretchy="false">)</mo>';
+const distanceNotation='<mi>δ</mi>'+operands;
+const normalizationNotation='<mi>ν</mi><mo stretchy="false">(</mo>'+distanceNotation+'<mo stretchy="false">)</mo><mo>∈</mo><mo>[</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo>]</mo>';
+const nu='<mi>ν</mi><mo stretchy="false">(</mo><mi>δ</mi><mo stretchy="false">)</mo><mo>=</mo>';
+const fraction='<mfrac><mi>δ</mi><mi>s</mi></mfrac>';
+const formulas:Record<string,string>={
+ 'normalization.linear':'<mi>max</mi><mo stretchy="true">(</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo>−</mo>'+fraction+'<mo stretchy="true">)</mo>',
+ 'normalization.identity':'<mi>δ</mi>',
+ 'normalization.reciprocal':'<mfrac><mn>1</mn><mrow><mn>1</mn><mo>+</mo>'+fraction+'</mrow></mfrac>',
+ 'normalization.exponential':'<msup><mi>e</mi><mrow><mo>−</mo>'+fraction+'</mrow></msup>',
+ 'normalization.gaussian':'<msup><mi>e</mi><mrow><mo>−</mo><msup><mrow><mo>(</mo>'+fraction+'<mo>)</mo></mrow><mn>2</mn></msup></mrow></msup>',
+ 'normalization.exact':'<mn>1</mn><mtext> if </mtext><mi>δ</mi><mo>=</mo><mn>0</mn><mtext>; otherwise </mtext><mn>0</mn>',
+ 'normalization.threshold':'<mn>1</mn><mtext> if </mtext><mi>δ</mi><mo>≤</mo><mi>tolerance</mi><mtext>; otherwise </mtext><mn>0</mn>',
+ 'normalization.signedUnit':'<mfrac><mrow><mi>δ</mi><mo>+</mo><mn>1</mn></mrow><mn>2</mn></mfrac>',
+ 'normalization.bounded':'<mi>max</mi><mo>(</mo><mn>0</mn><mo>,</mo><mi>min</mi><mo>(</mo><mn>1</mn><mo>,</mo><mfrac><mrow><mi>δ</mi><mo>−</mo><mi>lower</mi></mrow><mrow><mi>upper</mi><mo>−</mo><mi>lower</mi></mrow></mfrac><mo>)</mo><mo>)</mo>'};
+const normalizationFormulas:Record<string,ReactNode>=Object.fromEntries(Object.entries(formulas).map(([k,v])=>[k,<MathNotation key={k} markup={nu+v}/>]));
+function ScaleSensitivity({scale,normalizer,prototype,reference}:{scale:number;normalizer:string;prototype?:number;reference?:number}){
+  // Fix the distance window for this editor session: otherwise moving Scale
+  // would stretch the horizontal axis and hide the actual sensitivity change.
+  const [initialScale]=useState(()=>Number.isFinite(scale)&&scale>0?scale:1);
+  if(scalePreview(normalizer,0,scale)===undefined)return null;
+  const extent=Math.max(reference||0,initialScale<=Number.MAX_VALUE/2?initialScale*2:initialScale);if(!Number.isFinite(extent)||extent<=0)return null;
+  const numeric=prototype!==undefined&&Number.isFinite(prototype)&&Number.isFinite(prototype+extent)&&Number.isFinite(prototype-extent);
+  const x0=numeric?prototype!-extent:0,x1=numeric?prototype!+extent:extent;
+  const fractions=Array.from({length:121},(_,i)=>i/120);
+  // Include the exact cutoff knots even when Scale is far smaller than the plot window.
+  if(scale<=extent)fractions.push(...(numeric?[.5-scale/extent/2,.5+scale/extent/2]:[scale/extent]));
+  const path=[...new Set(fractions)].sort((a,b)=>a-b).map((f,i)=>{const d=numeric?Math.abs(2*f-1)*extent:f*extent;return `${i===0?'M':'L'}${36+f*280} ${100-80*(scalePreview(normalizer,d,scale)??0)}`;}).join(' ');
+  const fmt=(n:number)=>Number(n.toPrecision(5)).toLocaleString();
+  return <figure className="rounded-md border p-2 text-xs text-muted-foreground">
+    <figcaption className="font-medium text-foreground">Sensitivity preview</figcaption>
+    <svg viewBox="0 0 360 140" className="w-full max-h-44" role="img" aria-label={numeric?"Candidate value versus normalized resemblance":"Raw distance versus normalized resemblance"}>
+      <text x="12" y="60" transform="rotate(-90 12 60)" textAnchor="middle" fill="currentColor" fontSize="10">Normalized resemblance ν(δ)</text>
+      <g transform="translate(22 0)">
+        <path d="M36 20 V100 H316 M36 60 H316 M36 20 H316" fill="none" stroke="currentColor" opacity=".25"/>
+        <text x="30" y="24" textAnchor="end" fill="currentColor" fontSize="10">1</text>
+        <text x="30" y="64" textAnchor="end" fill="currentColor" fontSize="10">0.5</text>
+        <text x="30" y="104" textAnchor="end" fill="currentColor" fontSize="10">0</text>
+        <path d={path} stroke="var(--chart-1)" strokeWidth="2" fill="none"/>
+        {normalizer==="normalization.linear"&&scale<=extent&&(numeric?[176-140*scale/extent,176+140*scale/extent]:[36+280*scale/extent]).map(x=><line key={x} x1={x} x2={x} y1="20" y2="100" stroke="currentColor" opacity=".5" strokeDasharray="3 3"/>)}
+        <text x="36" y="116" textAnchor="start" fill="currentColor" fontSize="10">{fmt(x0)}</text>
+        <text x="316" y="116" textAnchor="end" fill="currentColor" fontSize="10">{fmt(x1)}</text>
+        {numeric&&<text x="176" y="116" textAnchor="middle" fill="currentColor" fontSize="10">{fmt(prototype!)}</text>}
+        <text x="176" y="134" textAnchor="middle" fill="currentColor" fontSize="10">{numeric?"Candidate value (distance from prototype)":"Raw distance δ"}</text>
+      </g>
+    </svg>
+    {normalizer==="normalization.linear"?<p>Distance scale controls how quickly resemblance falls to zero as distance increases. Smaller scale means greater sensitivity to differences; larger scale means greater tolerance. Resemblance reaches zero at distance ≥ {fmt(scale)}. Sensitivity within the unclipped range: −{fmt(1/scale)} per distance unit.</p>:<p>Distance scale controls how quickly resemblance approaches zero as distance increases. Smaller scale means greater sensitivity to differences; larger scale means greater tolerance. This normalization approaches zero asymptotically rather than reaching zero at a finite distance.</p>}
+    <p>Fixed comparison window for this editor session.</p>
+  </figure>;
+}
+function FunctionEditor({title,ariaLabel,definitions,node,onChange,rhs=[],penaltyMatrix=false,metricEntry=""}:{title:ReactNode;ariaLabel?:string;definitions:readonly Definition[];node:FctQueryNode;onChange:(n:FctQueryNode)=>void;rhs?:readonly number[];penaltyMatrix?:boolean;metricEntry?:string}) {
   const current=definitions.find(d=>d.iri===node.attributes.iri&&(!node.attributes.version||node.attributes.version===d.version));
   const currentId=current?choiceId(current):"unavailable";
-  return <div className="space-y-2"><label className="block text-sm font-medium">{title}{current?.kind==="NormalizationFunction"&&normalizationFormulas[current.entryPoint]&&<>, <span className="inline-block font-normal">{normalizationFormulas[current.entryPoint]}</span></>}</label>
-    <Select value={currentId} onValueChange={value=>{const d=definitions.find(x=>choiceId(x)===value);if(d)onChange({...node,attributes:{iri:d.iri,version:d.version},children:[]});}}>
-      <SelectTrigger aria-label={ariaLabel??(typeof title==="string"?title:undefined)}><SelectValue/></SelectTrigger><SelectContent>{!current&&<SelectItem value="unavailable" disabled>Unavailable — {node.attributes.iri}</SelectItem>}{definitions.map(d=><SelectItem key={choiceId(d)} value={choiceId(d)}>{d.label} ({d.version}){isRemoteTensorEntryPoint(d.entryPoint)?" — checked on execution":""}</SelectItem>)}</SelectContent>
+  const id=useId();
+  const description=current?`${current.domain} ${current.formula}`:"";
+  const specification=current?.kind==="SpecificationFunction";
+  const suggested=suggestedDistanceScale(rhs);
+  const initialized=(n:FctQueryNode,d:Definition)=>{
+    if(d.kind!=="NormalizationFunction"||suggested===undefined||!d.parameters.some(p=>p.name==="scale")||n.children.some(c=>c.name==="param"&&c.attributes.name==="scale"&&c.attributes.value!==undefined&&c.attributes.value!==""))return n;
+    const param=d.parameters.find(p=>p.name==="scale")!;
+    try{parseAxisParameter(param,String(suggested));}catch{return n;}
+    return {...n,children:[...n.children.filter(c=>c.name!=="param"||c.attributes.name!=="scale"),axisNode("param",{name:"scale",value:String(suggested)})]};
+  };
+  // Initialization is committed by the draft selection/apply path, not a render effect.
+  const displayed=current?initialized(node,current):node;
+  return <div className="space-y-2"><Label htmlFor={id} className="flex-wrap leading-normal">{specification?<Tooltip><TooltipTrigger render={<span tabIndex={0}>{title}</span>}/><TooltipContent className="max-w-md whitespace-normal leading-relaxed">{description}</TooltipContent></Tooltip>:title}{current?.kind==="NormalizationFunction"&&normalizationFormulas[current.entryPoint]&&<>, <span className="inline-block font-normal">{normalizationFormulas[current.entryPoint]}</span></>}</Label>
+    <Select value={currentId} onValueChange={value=>{const d=definitions.find(x=>choiceId(x)===value);if(d)onChange(initialized({...node,attributes:{iri:d.iri,version:d.version},children:[]},d));}}>
+      <SelectTrigger id={id} aria-label={ariaLabel??(typeof title==="string"?title:undefined)}><SelectValue/></SelectTrigger><SelectContent>{!current&&<SelectItem value="unavailable" disabled>Unavailable — {node.attributes.iri}</SelectItem>}{definitions.map(d=><SelectItem key={choiceId(d)} value={choiceId(d)}>{d.label} ({d.version}){isRemoteTensorEntryPoint(d.entryPoint)?" — checked on execution":""}</SelectItem>)}</SelectContent>
     </Select>
-    {current&&<p className="text-xs text-muted-foreground">{current.domain} {current.formula}</p>}
-    {current?.parameters.map(param=>{const existing=node.children.find(c=>c.name==="param"&&c.attributes.name===param.name);const value=existing?.attributes.value??(param.defaultValue===undefined?"":String(param.defaultValue));const set=(v:string)=>onChange({...node,children:[...node.children.filter(c=>c.attributes.name!==param.name),axisNode("param",{name:param.name,value:v})]});return <ParameterEditor key={param.name} param={param} value={value} onChange={set} distanceScale={current.kind==="NormalizationFunction"&&param.name==="scale"}/>;})}
+    {current&&!specification&&<p className="text-xs text-muted-foreground">{description}</p>}
+    {current&&(()=>{
+      const dimensions = ["semantic", "cardinality"] as const;
+      const directions = ["Under", "Over"] as const;
+      const matrixNames = dimensions.flatMap(dimension=>directions.map(direction=>dimension+direction));
+      const parameters = new Map(current.parameters.map(param=>[param.name,param]));
+      const showMatrix = penaltyMatrix && current.kind==="SpecificationFunction" && matrixNames.every(name=>parameters.has(name));
+      const renderParameter=(param:Parameter,matrixCell=false)=>{
+        const existing=displayed.children.find(c=>c.name==="param"&&c.attributes.name===param.name);
+        const value=existing?.attributes.value??(param.defaultValue===undefined?"":String(param.defaultValue));
+        const set=(v:string)=>onChange({...displayed,children:[...displayed.children.filter(c=>c.attributes.name!==param.name),axisNode("param",{name:param.name,value:v})]});
+        return <ParameterEditor key={param.name} param={param} value={value} onChange={set} distanceScale={current.kind==="NormalizationFunction"&&param.name==="scale"} rhs={rhs} matrixCell={matrixCell} normalizer={current.entryPoint} metricEntry={metricEntry}/>;
+      };
+      return <>{current.parameters.filter(param=>(!showMatrix && !(specification && !penaltyMatrix && current.entryPoint==="specification.exponential")) || !matrixNames.includes(param.name)).map(param=>renderParameter(param))}
+        {showMatrix&&<div className="space-y-2" role="group" aria-label="Penalty strengths"><Label>Penalty strengths</Label><div className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] items-start gap-2">
+          <span/><Label className="justify-center text-center">Under-specification</Label><Label className="justify-center text-center">Over-specification</Label>
+          {dimensions.map(dimension=><div key={dimension} className="contents"><Label className="self-center capitalize">{dimension}</Label>{directions.map(direction=>renderParameter(parameters.get(dimension+direction)!,true))}</div>)}
+        </div></div>}
+      </>;
+    })()}
   </div>;
 }
 function defaultFunction(registry:TensorCatalog,name:string,iri:string){const d=registry.get(iri);return axisNode(name,{iri:d.iri,version:d.version});}
 export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel}:{tree:FctQueryTree;nodeId:string;valueId?:string;sourceXml?:string;onApply:(tree:FctQueryTree,expectedXml:string)=>void;onCancel:()=>void}) {
   useSyncExternalStore(subscribeMaestroKinds,getMaestroKindsRevision,getMaestroKindsRevision);
+  const correspondenceId=useId();
   const [initialXml]=useState(()=>serializeFctQuery(tree));
   const [draft,setDraft]=useState(tree);
   const [registry,setRegistry]=useState<TensorCatalog>();
@@ -85,7 +165,7 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
     void providerTensorRegistry(api,signal).then(r=>{if(active&&!signal.aborted)setRegistry(r);},e=>{if(active&&!signal.aborted)setError(e instanceof Error?e.message:String(e));});return()=>{active=false;};},[]);
   const root=nodeId===draft.attributes.id;
   const node=root?{id:nodeId,name:"query",attributes:draft.attributes,children:draft.children}:findAuthoringNode(draft,nodeId);
-  if(!node)return <p role="alert">The query node no longer exists.</p>;
+  if(!node)return <div><p role="alert">The query node no longer exists.</p><DialogFooter><Button variant="outline" onClick={onCancel}>Close</Button></DialogFooter></div>;
 
   const children=hasScoredDescendants(node),featureIds=root?[]:axisFeatureIds(node),softValues=root?[]:prototypeValues(node),hasMetricFeatures=softValues.length>0;
   const axis=childNamed(node,"axis")??axisNode("axis");
@@ -97,9 +177,18 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
     if(root)polygonSpecification(registry,childNamed(node,"axis"),true);
     else if(featureIds.length)compileAxis(registry,scoredAxisMetadata(node),featureIds,children,hasMetricFeatures);
     else if(scoredAxisMetadata(node)?.children.length)throw new Error("A comparison axis requires a prototype feature.");
-    onApply(draft,initialXml);
+    let next=draft;
+    const selectedNormalizer=normalizers.find(d=>d.iri===normalization.attributes.iri&&(!normalization.attributes.version||d.version===normalization.attributes.version));
+    const suggested=suggestedDistanceScale(rhs);
+    if(!root&&!children&&suggested!==undefined&&selectedNormalizer?.parameters.some(p=>p.name==="scale")&&!normalization.children.some(c=>c.name==="param"&&c.attributes.name==="scale"&&c.attributes.value!==undefined&&c.attributes.value!=="")){
+      const param=selectedNormalizer.parameters.find(p=>p.name==="scale")!;
+      parseAxisParameter(param,String(suggested));
+      next=setNodeAxis(draft,nodeId,replaceNamedChild(axis,"normalization",{...normalization,children:[...normalization.children.filter(c=>c.name!=="param"||c.attributes.name!=="scale"),axisNode("param",{name:"scale",value:String(suggested)})]}));
+      compileAxis(registry,scoredAxisMetadata(findAuthoringNode(next,nodeId)!),featureIds,children,hasMetricFeatures);
+    }
+    onApply(next,initialXml);
   }catch(e){setError(e instanceof Error?e.message:String(e));}};
-  if(!registry)return <div className="space-y-2">{error?<ErrorDetails prefix="Axis" error={error}/>:<p role="status">Loading Tensor Registry…</p>}<Button variant="outline" onClick={onCancel}>Close</Button></div>;
+  if(!registry)return <div className="space-y-2">{error?<ErrorDetails prefix="Axis" error={error}/>:<p role="status">Loading Tensor Registry…</p>}<DialogFooter><Button variant="outline" onClick={onCancel}>Close</Button></DialogFooter></div>;
   const eligible=registry.definitions.filter(d=>registry.isEligible(d));
   const kinds=snapshotMaestroKinds();
   const operands=root?[]:scoredValues(node);
@@ -108,6 +197,7 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
   const metric=childNamed(axis,"metric")??defaultFunction(registry,"metric",MUI+"RDFTermIdentity");
   const metricDef=metrics.find(d=>d.iri===metric.attributes.iri&&(!metric.attributes.version||metric.attributes.version===d.version));
   const normalization=childNamed(axis,"normalization")??defaultFunction(registry,"normalization",metricDef?.normalization??MUI+"IdentityNormalization");
+  const rhs=metricDef?.input===MUI+"TensorNumberPair"?softValues.flatMap(v=>{try{const n=resolveTensorOperand(prototypeTerm(v),metricDef.input,kinds).value;return typeof n==="number"?[n]:[];}catch{return [];}}):[];
   const normalizers=eligible.filter(d=>d.kind==="NormalizationFunction"&&Boolean(metricDef&&d.accepts.includes(metricDef.output)));
   const penalty=childNamed(axis,"penalty")??axisNode("penalty");
   const missing=childNamed(axis,"missing")?.attributes.iri??MUI+"MissingZero";
@@ -139,10 +229,10 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
   const reset=()=>{if(root){update(undefined);return;}let next=axisNode("axis");for(const v of softValues)next=setAxisWeight(next,5,v.id);if(featureIds.length)next=setAxisWeight(next,5);update(featureIds.length?next:undefined);setCommittedOrder({});};
   const localPolygon=childNamed(parent??draft,"axis");
   const inherited=(()=>{if(root)return undefined;try{return polygonSpecification(registry,localPolygon,parent===undefined).aggregation;}catch{return undefined;}})();
-  return <div className="min-w-0 w-full max-h-[62vh] space-y-4 overflow-y-auto px-1 pb-1 [overflow-wrap:anywhere]">
+  return <div className="min-w-0 w-full"><div className="max-h-[62vh] space-y-4 overflow-y-auto px-1 pb-4 [overflow-wrap:anywhere]">
     {!root&&!featureIds.length?<p className="text-sm text-muted-foreground">No bound features or scored descendants on this relationship.</p>:<Tabs className="min-w-0" value={root&&tab!=="aggregation"?"specification":tab} onValueChange={v=>{if(typeof v==="string")setTab(v)}}>
-      <div className="min-w-0 w-full pb-1"><TabsList className="h-auto w-full flex-wrap justify-start gap-1">{!root&&<><TabsTrigger className="shrink-0 gap-1.5" value="distance"><Ruler className="size-4" aria-hidden="true"/>Distance</TabsTrigger><TabsTrigger className="shrink-0 gap-1.5" value="importance"><SlidersHorizontal className="size-4" aria-hidden="true"/>Importance</TabsTrigger></>}<TabsTrigger className="shrink-0 gap-1.5" value="specification"><LayoutGrid className="size-4" aria-hidden="true"/>Specification</TabsTrigger><TabsTrigger className="shrink-0 gap-1.5" value="aggregation"><Sigma className="size-4" aria-hidden="true"/>Aggregation</TabsTrigger>{!root&&<TabsTrigger className="shrink-0 gap-1.5" value="correspondence"><DiagramSankey className="size-4" aria-hidden="true"/>Correspondence</TabsTrigger>}</TabsList></div>
-      {!root&&<TabsContent value="distance" className="space-y-3 pt-3">{!children&&softValues.length>0?<><FunctionEditor title={<><strong>Distance function</strong> <strong>δ</strong>(?p, ?o₁, ?o₂)</>} ariaLabel="Distance function δ(?p, ?o1, ?o2)" definitions={metrics} node={metric} onChange={n=>update(replaceNamedChild(replaceNamedChild(axis,"metric",n),"normalization"))}/><FunctionEditor title={<><strong>Normalization</strong> <strong>ν</strong>(δ(?p, ?o₁, ?o₂)) ∈ [0,1]</>} ariaLabel="Normalization ν(δ(?p, ?o1, ?o2)) ∈ [0,1]" definitions={normalizers} node={normalization} onChange={n=>setChild("normalization",n)}/></>:<p className="text-sm text-muted-foreground">{children?"Recursive comparison consumes the child polygon score.":"Compulsory bindings use Query Tree evidence; no metric is required."}</p>}</TabsContent>}
+      <div className="min-w-0 w-full pb-1"><TabsList className="h-auto w-full flex-wrap justify-center gap-1">{!root&&<><TabsTrigger className="shrink-0 gap-1.5" value="distance"><Ruler className="size-4" aria-hidden="true"/>Distance</TabsTrigger><TabsTrigger className="shrink-0 gap-1.5" value="importance"><SlidersHorizontal className="size-4" aria-hidden="true"/>Importance</TabsTrigger></>}<TabsTrigger className="shrink-0 gap-1.5" value="specification"><LayoutGrid className="size-4" aria-hidden="true"/>Penalties</TabsTrigger><TabsTrigger className="shrink-0 gap-1.5" value="aggregation"><Sigma className="size-4" aria-hidden="true"/>Aggregation</TabsTrigger>{!root&&<TabsTrigger className="shrink-0 gap-1.5" value="correspondence"><DiagramSankey className="size-4" aria-hidden="true"/>Correspondence</TabsTrigger>}</TabsList></div>
+      {!root&&<TabsContent value="distance" className="space-y-3 pt-3">{!children&&softValues.length>0?<><FunctionEditor title={<><strong>Distance function</strong> <MathNotation markup={distanceNotation}/></>} ariaLabel="Distance function δ(?p, ?o1, ?o2)" definitions={metrics} node={metric} onChange={n=>update(replaceNamedChild(replaceNamedChild(axis,"metric",n),"normalization"))}/><FunctionEditor title={<><strong>Normalization</strong> <MathNotation markup={normalizationNotation}/></>} ariaLabel="Normalization ν(δ(?p, ?o1, ?o2)) ∈ [0,1]" definitions={normalizers} node={normalization} rhs={rhs} metricEntry={metricDef?.entryPoint} onChange={n=>setChild("normalization",n)}/></>:<p className="text-sm text-muted-foreground">{children?"Recursive comparison consumes the child polygon score.":"Compulsory bindings use Query Tree evidence; no metric is required."}</p>}</TabsContent>}
       {!root&&<TabsContent value="importance" className="space-y-3 pt-3"><>
         <div className="rounded-md border p-2 text-xs"><p className="mb-2 font-medium">Importance scale · 1–10</p><div className="grid grid-cols-2 gap-1">{importanceScale.map(([range,desc])=><span key={range}><b>{range}</b> {desc}</span>)}</div></div>
         <ImportanceSlider label="Property importance" value={weightFor(axis)} onChange={v=>setWeight(v)}/>
@@ -153,22 +243,22 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
         {selected?.groups.some(g=>g.members.length>1)&&<PartitionBar title="Effective weight · logical features" rows={selected.groups.map(g=>({id:g.members[0].id,label:g.members[0].unionId?`Union ${g.members[0].unionId}`:valueLabel(findAuthoringNode(draft,g.members[0].id)),share:g.local,effective:g.effective}))}/>}
         {shareError&&<p role="alert" className="text-xs text-destructive">{shareError}</p>}
       </></TabsContent>}
-      <TabsContent value="specification" className="space-y-3 pt-3">{(root||children)&&<FunctionEditor title="Specification function" definitions={eligible.filter(d=>d.kind==="SpecificationFunction")} node={childNamed(axis,"specification")??defaultFunction(registry,"specification",MUI+"ExponentialSpecification")} onChange={n=>setChild("specification",n)}/>}
-        {!root&&<><div className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] gap-2 text-xs"><span/><span>Under-specification</span><span>Over-specification</span>{(["semantic","cardinality"] as const).map(kind=><div key={kind} className="contents"><span className="self-center capitalize">{kind}</span>{(["under","over"] as const).map(key=><Input key={key} aria-label={`${kind} ${key}`} type="number" min="0" step="any" value={childNamed(penalty,kind)?.attributes[key]??"0"} onChange={e=>setPenalty(kind,key,e.target.value)}/>)}</div>)}</div><label className="block text-xs">Adequacy threshold<Input type="number" min="0.001" max="1" step="any" value={penalty.attributes.threshold??"0.5"} onChange={e=>setChild("penalty",{...penalty,attributes:{threshold:e.target.value}})}/></label></>}
+      <TabsContent value="specification" className="space-y-3 pt-3">{(root||children)&&<FunctionEditor penaltyMatrix={root} title="Specification function" definitions={eligible.filter(d=>d.kind==="SpecificationFunction")} node={childNamed(axis,"specification")??defaultFunction(registry,"specification",MUI+"ExponentialSpecification")} onChange={n=>setChild("specification",n)}/>}
+        {!root&&<><div className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] gap-2"><span/><Label className="justify-center text-center">Under-specification</Label><Label className="justify-center text-center">Over-specification</Label>{(["semantic","cardinality"] as const).map(kind=><div key={kind} className="contents"><Label className="self-center capitalize">{kind}</Label>{(["under","over"] as const).map(key=><Input key={key} aria-label={`${kind} ${key}`} type="number" min="0" step="any" value={childNamed(penalty,kind)?.attributes[key]??"0"} onChange={e=>setPenalty(kind,key,e.target.value)}/>)}</div>)}</div><Label className="block space-y-2">Adequacy threshold<Input type="number" min="0.001" max="1" step="any" value={penalty.attributes.threshold??"0.5"} onChange={e=>setChild("penalty",{...penalty,attributes:{threshold:e.target.value}})}/></Label></>}
       </TabsContent>
       <TabsContent value="aggregation" className="space-y-3 pt-3">{root||children?<FunctionEditor title="Aggregation" definitions={aggregationDefinitions} node={childNamed(axis,"aggregation")??defaultFunction(registry,"aggregation",MUI+"WeightedRadialRMS")} onChange={n=>setChild("aggregation",n)}/>:<p className="text-sm text-muted-foreground">Containing polygon aggregation: {inherited?registry.get(inherited.iri,inherited.version).label:"Unavailable"}</p>}</TabsContent>
       {!root&&<TabsContent value="correspondence" className="space-y-3 pt-3"><><div className="rounded-md border p-2"><div className="flex justify-between text-xs text-muted-foreground"><span>Prototype</span><span>Candidate</span></div><D3SankeyDiagram data={currentGraph} minWidth={440} onOpenResource={()=>{}} correspondence/>{graphReady?.error?<ErrorDetails prefix="Correspondence" error={graphReady.error}/>:!currentGraph.links.length&&<p className="py-2 text-xs text-muted-foreground">{graphReady?.graph?"No evaluated candidate pairs for this property.":"Awaiting completed correspondence."}</p>}<div className="flex flex-wrap gap-3 text-xs"><span><i className="mr-1 inline-block h-2 w-4 rounded bg-chart-2"/>Winner</span><span><i className="mr-1 inline-block h-2 w-4 rounded bg-muted-foreground/30"/>Other evaluated pairs</span></div></div><p className="text-xs text-muted-foreground">Same-property comparisons; independent winners, shared candidate values permitted. Interpolation is visual only.</p>
-        <label className="block space-y-1 text-sm">Missing evidence<Select value={missing} onValueChange={iri=>{const p=registry.missing.find(x=>x.iri===iri);if(p)setChild("missing",axisNode("missing",{iri:p.iri,version:p.version}));}}><SelectTrigger aria-label="Missing evidence"><SelectValue/></SelectTrigger><SelectContent>{registry.missing.map(p=><SelectItem key={p.iri} value={p.iri}>{p.label}</SelectItem>)}</SelectContent></Select></label>
-        <label className="block space-y-1 text-sm">Ties<Select value={ties} onValueChange={policy=>setChild("ties",axisNode("ties",{policy}))}><SelectTrigger aria-label="Tie policy"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="first">First</SelectItem><SelectItem value="all">All</SelectItem></SelectContent></Select></label></></TabsContent>}
+        <table className="w-full"><tbody><tr><td className="w-px whitespace-nowrap pr-3 py-1"><Label htmlFor={`${correspondenceId}-missing`}>Missing evidence</Label></td><td className="w-full py-1"><Select value={missing} onValueChange={iri=>{const p=registry.missing.find(x=>x.iri===iri);if(p)setChild("missing",axisNode("missing",{iri:p.iri,version:p.version}));}}><SelectTrigger id={`${correspondenceId}-missing`} aria-label="Missing evidence" className="w-full"><SelectValue/></SelectTrigger><SelectContent>{registry.missing.map(p=><SelectItem key={p.iri} value={p.iri}>{p.label}</SelectItem>)}</SelectContent></Select></td></tr>
+        <tr><td className="w-px whitespace-nowrap pr-3 py-1"><Label htmlFor={`${correspondenceId}-ties`}>Ties</Label></td><td className="w-full py-1"><Select value={ties} onValueChange={policy=>setChild("ties",axisNode("ties",{policy}))}><SelectTrigger id={`${correspondenceId}-ties`} aria-label="Tie policy" className="w-full"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="first">First</SelectItem><SelectItem value="all">All</SelectItem></SelectContent></Select></td></tr></tbody></table></></TabsContent>}
     </Tabs>}
     <p className="text-xs text-muted-foreground"><span className="text-destructive" aria-hidden="true">*</span> Required parameter (defaults satisfy requiredness).</p>
     {validationError&&<p role="status" className="text-xs text-destructive">{validationError}</p>}
     {error&&<ErrorDetails prefix="Axis" error={error}/>}
-    <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" onClick={reset}>Reset Axis defaults</Button><Button variant="outline" onClick={onCancel}>Cancel</Button><Button onClick={commit} disabled={Boolean(validationError||shareError)}>Apply</Button></div>
+    </div><DialogFooter className="flex-wrap"><Button variant="outline" onClick={reset}>Reset Axis defaults</Button><Button variant="outline" onClick={onCancel}>Cancel</Button><Button onClick={commit} disabled={Boolean(validationError||shareError)}>Apply</Button></DialogFooter>
   </div>;
 }
 function ImportanceSlider({label,value,onChange,onCommit,disabled=false}:{label:ReactNode;value:number;onChange:(v:number)=>void;onCommit?:(v:number)=>void;disabled?:boolean}){
-  return <div className="space-y-1"><div className="flex items-center gap-1 text-sm font-medium">{label}</div><div className="px-[min(5rem,18%)] pt-10 pb-2"><Slider disabled={disabled} min={1} max={10} step={1} value={[value]} thumbLabel={importanceDescription} onValueChange={v=>onChange(v[0])} onValueCommit={v=>onCommit?.(v[0])}/><div className="mt-2 flex justify-between" aria-hidden="true">{importanceScale.length&&Array.from({length:10},(_,i)=><span key={i} className="h-1 w-px bg-muted-foreground/50"/>)}</div></div></div>;
+  return <div className="space-y-1"><Label>{label}</Label><div className="px-[min(5rem,18%)] pt-10 pb-2"><Slider disabled={disabled} min={1} max={10} step={1} value={[value]} thumbLabel={importanceDescription} onValueChange={v=>onChange(v[0])} onValueCommit={v=>onCommit?.(v[0])}/><div className="mt-2 flex justify-between" aria-hidden="true">{importanceScale.length&&Array.from({length:10},(_,i)=><span key={i} className="h-1 w-px bg-muted-foreground/50"/>)}</div></div></div>;
 }
 const palette=["var(--chart-1)","var(--chart-2)","var(--chart-3)","var(--chart-4)","var(--chart-5)"];
 const percent=(n:number)=>`${(100*n).toFixed(1)}%`;

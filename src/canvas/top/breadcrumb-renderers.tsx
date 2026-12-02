@@ -1,6 +1,7 @@
 "use client";
 
 import { Signal } from "lucide-react";
+import {PopulationSourceToggles} from "@/components/ui/population-source-toggle";
 import { InputGroup, InputGroupAddon, InputGroupButton } from "@/components/ui/input-group";
 import { BreadcrumbNodeMinus } from "@/canvas/top/breadcrumb";
 
@@ -156,6 +157,7 @@ function renderRootBreadcrumb(tableHeader = false, presentationStyle?: CSSProper
       style={{ zIndex: hoveredBreadcrumbBadgeId === "query-root" ? tutorialBreadcrumbPath.length + 100 : 1 }}>
       <InputGroup aria-label="Root breadcrumb" data-maestro-breadcrumb-node="root"
         className={`relative isolate h-10 min-w-0 box-border flex-nowrap overflow-hidden rounded-md ${rootSearchExpanded ? "w-[min(34rem,calc(100vw-10rem))]" : "w-max max-w-[min(34rem,calc(100vw-10rem))]"} ${facetHoverPreview?.kind === "record" ? "text-purple-800 dark:text-purple-200" : ""} ${activeBreadcrumbIndex < 0 ? "border-ring bg-accent" : ""}`}>
+        <PopulationSourceToggles toggles={workspace.rootPopulationToggles} attributes={queryTree.attributes} onToggle={workspace.togglePopulationSource} placement="breadcrumb"/>
         <span data-maestro-root-label-region="true" className="relative flex h-full min-w-0 flex-1 items-stretch"
           onMouseEnter={() => {
             rootBreadcrumb.send({ type: "LABEL_ENTER" });
@@ -232,8 +234,8 @@ function renderRootBreadcrumb(tableHeader = false, presentationStyle?: CSSProper
                   rootBreadcrumb.send({ type: "SIGNAL_SELECTED" });
                 }}>
                 <span className="relative flex size-4 items-center justify-center">
-                  <Signal strokeWidth={2.5} className="absolute inset-0 size-4 opacity-30" aria-hidden="true" />
-                  <Icon strokeWidth={2.5} className="absolute inset-0 size-4" aria-hidden="true" />
+                  <Signal className="absolute inset-0 size-4 opacity-30" aria-hidden="true" />
+                  <Icon className="absolute inset-0 size-4" aria-hidden="true" />
                 </span>
               </InputGroupButton>} /><TooltipContent>{label}</TooltipContent></Tooltip>
             ))}
@@ -410,7 +412,7 @@ function renderPathBreadcrumb(crumb: WorkspaceController["tutorialBreadcrumbPath
                           title="Choose a relationship"
                           className={`flex h-full min-h-0 w-8 shrink-0 self-stretch items-center justify-center rounded-none p-0 ${tutorialBreadcrumbTargetId === crumb.id ? "bg-transparent text-purple-800 dark:text-purple-200" : `bg-background ${isInactiveSuffix ? "text-muted-foreground" : "text-foreground"}`} outline-none hover:bg-accent focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[state=open]:bg-accent`}
                         >
-                          <svg aria-hidden="true" viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m4 6 4 4 4-4" /></svg>
+                          <svg aria-hidden="true" viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" data-maestro-icon="true"><path d="m4 6 4 4 4-4" /></svg>
                         </InputGroupButton></DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="z-50 w-max min-w-44 max-w-[calc(100vw-2rem)]">
                         {renderBreadcrumbMenuHeader(summary, `Move view to ${breadcrumbBaseLabel}`, () => { clearTutorialPreview(); navigateToPropertyPath(crumb.id); }, breadcrumbBoundValues)}

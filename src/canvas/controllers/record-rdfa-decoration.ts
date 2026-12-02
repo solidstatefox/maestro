@@ -98,8 +98,12 @@ export function resolveFullscreenRecordTarget(
     const predicate = predicateOn(propertyTarget) ||
       propertyTarget.getAttribute("data-maestro-filter-property") ||
       propertyTarget.getAttribute("about");
-    const direction = directionOn(propertyTarget);
     if (predicate && /^[a-z][a-z0-9+.-]*:\S+$/i.test(predicate)) {
+      // Prefer explicit RDFa direction. A legacy caption may omit it: use
+      // the authoritative Record rows when they identify a single direction.
+      const explicit = propertyTarget.closest("[data-maestro-direction],[rev],[rel]");
+      const directions = new Set(rows.filter(row=>row.predicate===predicate).map(row=>row.direction));
+      const direction = explicit ? directionOn(explicit) : directions.size===1 ? [...directions][0] : directionOn(propertyTarget);
       return { kind: "property", statement: {
         predicate, direction, value: "", termType: "uri",
       } };

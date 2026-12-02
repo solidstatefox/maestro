@@ -1,6 +1,7 @@
 "use client";
+import { Button } from "@/components/ui/button";
 import { GlobeCode, X } from "lucide-react";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogFooter, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { CodeBlock } from "@/components/ui/code-block";
 
@@ -41,6 +42,7 @@ export function RootAutocompleteQueryInspector({ open, onOpenChange, query, inpu
       </div>
       {query ? <CodeBlock className="min-h-0 flex-1" code={query} language="sparql" filename="root-uri-autocomplete.sparql" executionAddr={addr} />
         : <p className="p-3 text-sm text-muted-foreground">No SPARQL is dispatched for an empty input or a complete URI. Enter search text, then open this inspector.</p>}
+    <DialogFooter className="-mx-4 -mb-4"><Button variant="outline" onClick={()=>onOpenChange(false)}>Close</Button></DialogFooter>
     </DialogContent>
   </Dialog>;
 }

@@ -1,5 +1,7 @@
 "use client";
 import { MaestroSelect } from "@/components/ui/maestro-select";
+import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
+import { retryMaestroComponent } from "@/lib/maestro-component-retry";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { describeFctSource } from "@/lib/rdf-source";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
@@ -8,13 +10,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { GraphServerStatusHistory } from "@/canvas/tab/view/graph-server-status-history";
 import { CodeBlock } from "@/components/ui/code-block";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, LoaderCircle } from "lucide-react";
 import { MaestroEmptyResults } from "@/components/ui/maestro-empty-results";
-import type { EndpointCandidate } from "@/lib/client-endpoint-discovery";
+import type { EndpointCandidate, GraphServerApplicability } from "@/lib/client-endpoint-discovery";
 import type { ProviderKind } from "@/lib/provider-catalog-xslt";
 type ViewChoice = { uri: string };
-type GraphServerCard = { uri: string; label: string; endpoint: string; endpointId: string;
-  services:string[]; standards:string[]; likelySparql:boolean; selected: boolean; health: string; healthState: string; description?:string; software?:string; rank?:string };
+type GraphServerCard = { types:string[]; applicability:GraphServerApplicability; uri: string; label: string; endpoint: string; endpointId: string;
+  services:string[]; standards:string[]; likelySparql:boolean; selected: boolean; health: string; healthState: string; description?:string; software?:string; rank?:string; metadataError?:string; endpointAlternatives?:{endpoint:string;endpointId:string}[] };
 const BOOKMARK_APPROVAL_MESSAGE = "Bookmark this query to manage {kind} approvals. Use the highlighted Bookmark button in the appbar.";
 const PROVIDER_APPROVAL_LABEL: Record<ProviderKind, string> = {
   policies: "policy", formats: "format", "facet-widgets": "facet", transcoders: "transcoder", curators: "curator", "fsm-providers": "FSM provider", kinds: "Kinds provider", perspectives: "perspective provider", "analysis-providers": "Analysis provider",
@@ -46,12 +48,13 @@ export interface ViewPageProps {
   onSelectProvider?: (uri: string, selected: boolean) => void;
   onBrowse: () => void;
   graphServerCards?: GraphServerCard[];
+  datasetCounts?:Record<string,number>; datasetCountsPending?:boolean; datasetDiagnostic?:{incomplete?:boolean;message?:string;error?:boolean};
   canReadGraphHistory?: boolean;
   selectedGraphCardUri?: string;
   onSelectGraphCard?: (uri: string) => void;
   onRegisterEndpoint?: (candidate:EndpointCandidate)=>void;
 }
-export function ViewPage({ queryXml = "", requiresBookmark = false, viewProvider, viewProviderLoading, viewProviderError, viewProviderCount, viewProviderHtml, viewDiscoveryLoading, viewDiscoveryError, selectedView, selectedViewUri = "", viewSelectionPending = false, viewRenderError, viewHtml, viewRenderPhase, onSelectEndpoint, onRefreshEndpoint, onPolicyAction, onOpenResource, onSelectProvider, onBrowse, kanbanGroupingOptions = [], kanbanGroupKey = "none", onKanbanGroupChange, onKanbanMoveCard, graphServerCards = [], canReadGraphHistory = false, selectedGraphCardUri = "", onSelectGraphCard, onRegisterEndpoint }: ViewPageProps) {
+export function ViewPage({ queryXml = "", requiresBookmark = false, viewProvider, viewProviderLoading, viewProviderError, viewProviderCount, viewProviderHtml, viewDiscoveryLoading, viewDiscoveryError, selectedView, selectedViewUri = "", viewSelectionPending = false, viewRenderError, viewHtml, viewRenderPhase, onSelectEndpoint, onRefreshEndpoint, onPolicyAction, onOpenResource, onSelectProvider, onBrowse, kanbanGroupingOptions = [], kanbanGroupKey = "none", onKanbanGroupChange, onKanbanMoveCard, graphServerCards = [], datasetCounts = {}, datasetCountsPending = false, datasetDiagnostic, canReadGraphHistory = false, selectedGraphCardUri = "", onSelectGraphCard, onRegisterEndpoint }: ViewPageProps) {
   const kanbanActive = selectedViewUri === "gttp://ggg.maestro.ui/provider/kanban" && selectedView?.uri === selectedViewUri && !viewProvider;
   // The XSLT still owns cards. Decorate its *sanitized* HTML with trusted,
   // page-bounded selection metadata so native React can implement a toggle
@@ -59,33 +62,68 @@ export function ViewPage({ queryXml = "", requiresBookmark = false, viewProvider
   const graphServerHtml = useMemo(() => {
     if (!graphServerCards.length || !viewHtml || typeof DOMParser === "undefined") return viewHtml;
     const doc = new DOMParser().parseFromString(viewHtml, "text/html");
-    const used = new Set<string>();
+    const used = new Set<number>();
+    let position=-1;
     for (const article of Array.from(doc.body.querySelectorAll("article"))) {
+      position++;
       const button = article.querySelector<HTMLButtonElement>("button[data-endpoint-select]");
       const id = button?.getAttribute("data-endpoint-select") ?? "";
       const hrefs = Array.from(article.querySelectorAll<HTMLAnchorElement>("a[href]"))
         .map(anchor => anchor.getAttribute("href") ?? "");
       const explicit = article.getAttribute("data-graph-uri");
-      const matches = graphServerCards.filter(row => !used.has(row.uri) && (explicit ? row.uri === explicit :
+      const matches = graphServerCards.map((row,index)=>({row,index})).filter(({row,index}) => !used.has(index) && (explicit ? row.uri === explicit :
         ((id && row.endpointId === id) || hrefs.includes(row.endpoint) || hrefs.includes(row.uri))));
       // Ambiguous cards must not be given the identity of the wrong server.
-      if (matches.length !== 1) continue;
-      const row = matches[0]; used.add(row.uri);
+      const match=matches.find(item=>item.index===position && explicit===item.row.uri) ?? (matches.length===1?matches[0]:undefined);
+      if(!match){article.setAttribute("data-maestro-muted-card","true");article.setAttribute("aria-disabled","true");article.classList.add("opacity-50","grayscale");article.setAttribute("inert","");continue;}
+      const {row,index}=match; used.add(index);
       article.setAttribute("data-maestro-graph-card", row.uri);
-      article.setAttribute("tabindex", "0");
       article.setAttribute("aria-label", row.label);
+      const typeLine=doc.createElement("span"); typeLine.className="block text-xs font-normal text-muted-foreground break-all";
+      typeLine.textContent=row.types.length?row.types.join(" · "):"RDF type unavailable";
+      const heading=article.querySelector("h3");
+      if(heading)heading.appendChild(typeLine);else article.prepend(typeLine);
+      if(row.applicability!=="applicable") {
+        // Keep readable metadata, but remove all native and delegated affordances.
+        article.setAttribute("data-maestro-muted-card", "true");
+        article.setAttribute("aria-disabled","true");
+        article.classList.add("opacity-50", "grayscale", "cursor-default");
+        article.removeAttribute("tabindex");
+        for(const control of Array.from(article.querySelectorAll("a,button,input,select,textarea,[tabindex]"))) {
+          const text=doc.createElement("span"); text.textContent=control.textContent; text.className="break-all";
+          control.replaceWith(text);
+        }
+        for(const alternative of row.endpointAlternatives??[]){const line=doc.createElement("div");line.className="mx-5 mb-2 text-xs break-all";line.textContent=alternative.endpoint;article.appendChild(line);}
+        if(row.services.length){const datasets=doc.createElement("div");datasets.setAttribute("data-maestro-dataset-slot",row.uri);datasets.className="px-5 pb-3";article.appendChild(datasets);}
+        continue;
+      }
+      article.setAttribute("tabindex", "0");
       if (row.endpoint && !row.endpointId && onRegisterEndpoint) {
         const button=doc.createElement("button"); button.type="button";
         button.setAttribute("data-maestro-register-endpoint",row.uri);
         button.className="mx-5 mb-3 self-start rounded-md border px-2 py-1 text-xs hover:bg-muted";
         button.textContent="Verify and register"; article.appendChild(button);
       }
+      // SD services may describe several endpoints. Preserve the existing
+      // one-card-per-resource identity, with explicit additional actions.
+      for (const alternative of row.endpointAlternatives??[]) {
+        const line=doc.createElement("div");line.className="mx-5 mb-2 flex flex-wrap items-center gap-2 text-xs";
+        const link=doc.createElement("a");link.href=alternative.endpoint;link.target="_blank";link.rel="noopener noreferrer";link.className="break-all text-primary hover:underline";link.textContent=alternative.endpoint;line.appendChild(link);
+        if(alternative.endpointId||onRegisterEndpoint){
+          const button=doc.createElement("button");button.type="button";button.className="rounded-md border px-2 py-1 hover:bg-muted";
+          if(alternative.endpointId){button.setAttribute("data-endpoint-select",alternative.endpointId);button.textContent="Select";}
+          else{button.setAttribute("data-maestro-register-endpoint",row.uri);button.setAttribute("data-maestro-alternate-endpoint",alternative.endpoint);button.textContent="Verify and register";}
+          line.appendChild(button);
+        }
+        article.appendChild(line);
+      }
+      if(row.services.length){const datasets = doc.createElement("div"); datasets.setAttribute("data-maestro-dataset-slot",row.uri);datasets.className="px-5 pb-3";article.appendChild(datasets);}
       const slot = doc.createElement("div"); slot.setAttribute("data-maestro-health-slot", row.uri); slot.className = "px-4 pb-3"; article.appendChild(slot);
       article.classList.add("cursor-pointer", "focus-visible:ring-2", "focus-visible:ring-ring", "hover:border-primary/60");
 
     }
     return doc.body.innerHTML;
-  }, [viewHtml, JSON.stringify(graphServerCards.map(row => [row.uri,row.endpoint,row.endpointId,row.label])), Boolean(onRegisterEndpoint)]);
+  }, [viewHtml, JSON.stringify(graphServerCards.map(row => [row.uri,row.endpoint,row.endpointId,row.label,row.endpointAlternatives,row.types,row.applicability])), Boolean(onRegisterEndpoint)]);
   const [policyCode, setPolicyCode] = useState<{ uri: string; code: string; query: string; loading: boolean; error: string } | null>(null);
   useEffect(() => { setPolicyCode(null); }, [viewProvider, viewProviderHtml]);
   async function openPolicyCode(uri: string) {
@@ -142,7 +180,7 @@ export function ViewPage({ queryXml = "", requiresBookmark = false, viewProvider
                     : viewRenderPhase === "resolving" || viewRenderPhase === "rendering" ? <p role="status" className="text-sm text-muted-foreground"><ElapsedStatus label="Rendering perspective" category="other" clockScope="views"/></p>
                     : !viewHtml.trim() ? <MaestroEmptyResults onBrowse={onBrowse} title="No results to display" description="This Perspective returned no cards for the current page. Try the default Browse perspective."/>
                     : <PerspectiveHtmlSurface key={JSON.stringify([selectedView.uri, graphServerHtml])}
-                        graphServerHtml={graphServerHtml} graphServerCards={graphServerCards}
+                        graphServerHtml={graphServerHtml} graphServerCards={graphServerCards} datasetDiagnostic={datasetDiagnostic} datasetCounts={datasetCounts} datasetCountsPending={datasetCountsPending}
                         selectedGraphCardUri={selectedGraphCardUri} onSelectGraphCard={onSelectGraphCard}
                         onRegisterEndpoint={onRegisterEndpoint} queryXml={queryXml} canReadGraphHistory={canReadGraphHistory}
                         onSelectEndpoint={onSelectEndpoint} onRefreshEndpoint={onRefreshEndpoint}
@@ -162,12 +200,13 @@ type PerspectiveHtmlSurfaceProps = Pick<ViewPageProps,
   "onOpenResource" | "onKanbanMoveCard"> & {
   graphServerHtml: string;
   graphServerCards: GraphServerCard[];
+  datasetCounts:Record<string,number>; datasetCountsPending:boolean; datasetDiagnostic?:ViewPageProps["datasetDiagnostic"];
   selectedGraphCardUri: string;
   queryXml: string;
   canReadGraphHistory: boolean;
   kanbanActive: boolean;
 };
-function PerspectiveHtmlSurface({ graphServerHtml, graphServerCards, selectedGraphCardUri,
+function PerspectiveHtmlSurface({ graphServerHtml, graphServerCards, datasetCounts={}, datasetCountsPending=false, datasetDiagnostic, selectedGraphCardUri,
   onSelectGraphCard, onRegisterEndpoint, queryXml, canReadGraphHistory,
   onSelectEndpoint, onRefreshEndpoint, onOpenResource, kanbanActive, onKanbanMoveCard }: PerspectiveHtmlSurfaceProps) {
   // React must receive the same innerHTML prop object for this entire mount.
@@ -176,10 +215,12 @@ function PerspectiveHtmlSurface({ graphServerHtml, graphServerCards, selectedGra
   const [surfaceMarkup] = useState(() => ({ __html: graphServerHtml }));
   const graphHtmlHost = useRef<HTMLDivElement | null>(null);
   const [healthSlots, setHealthSlots] = useState<HTMLElement[]>([]);
+  const [datasetSlots, setDatasetSlots] = useState<HTMLElement[]>([]);
   useLayoutEffect(() => {
     const host = graphHtmlHost.current;
     if (!host) return;
     setHealthSlots(Array.from(host.querySelectorAll<HTMLElement>("[data-maestro-health-slot]")));
+    setDatasetSlots(Array.from(host.querySelectorAll<HTMLElement>("[data-maestro-dataset-slot]")));
     // Only the immutable XSLT surface owns its source images. React owns
     // the descendants of each health slot; never replace or clear them.
     const images = Array.from(host.querySelectorAll("img"));
@@ -217,7 +258,9 @@ function PerspectiveHtmlSurface({ graphServerHtml, graphServerCards, selectedGra
   // A ref survives the native drag lifecycle synchronously; React state updates
   // may not have committed by the first dragover event.
   const kanbanDragged = useRef<{uri: string; from: string} | null>(null);
+  const metadataError=graphServerCards.find(row=>row.metadataError)?.metadataError;
   return <>
+    {graphServerCards.length>0&&<div className="flex items-center gap-2 px-4 text-xs"><IncompleteWidgetIndicator source="GraphServerSummary"/>{graphServerCards.some(row=>row.applicability!=="applicable")&&<IncompleteWidgetIndicator source="GraphServerDatasets" localStatus={{incomplete:!!datasetDiagnostic?.incomplete,message:datasetDiagnostic?.message??""}}/>}{metadataError&&<ErrorDetails prefix="Graph Servers metadata" error={metadataError} iconOnly onRetry={()=>retryMaestroComponent("GraphServerSummary")}/>}</div>}
     <div className="maestro-discovered-view w-full min-h-0 flex-1"
                       onDragStart={event => {
                         if (!kanbanActive) return;
@@ -248,6 +291,8 @@ function PerspectiveHtmlSurface({ graphServerHtml, graphServerCards, selectedGra
                       onDragEnd={() => { kanbanDragged.current = null; }}
                       onClick={(event) => {
                         const target = event.target as HTMLElement;
+                        const article=target.closest<HTMLElement>("article");
+                        if(graphServerCards.length && article && (article.hasAttribute("data-maestro-muted-card") || !graphServerCards.some(row=>row.uri===article.dataset.maestroGraphCard&&row.applicability==="applicable"))){event.preventDefault();return;}
                         const resource = target.closest<HTMLButtonElement>("button[data-provider-open-uri]");
                         if (resource) {
                           const uri = resource.getAttribute("data-provider-open-uri") ?? "";
@@ -256,7 +301,14 @@ function PerspectiveHtmlSurface({ graphServerHtml, graphServerCards, selectedGra
                         }
                         const register = target.closest<HTMLButtonElement>("button[data-maestro-register-endpoint]");
                         if(register){
-                          const row=graphServerCards.find(card=>card.uri===register.dataset.maestroRegisterEndpoint && card.endpoint && !card.endpointId);
+                          const alternative=register.dataset.maestroAlternateEndpoint;
+                          if(alternative){
+                            const service=graphServerCards.find(card=>card.uri===register.dataset.maestroRegisterEndpoint && card.applicability==="applicable");
+                            const endpoint=service?.endpointAlternatives?.find(item=>item.endpoint===alternative&&!item.endpointId);
+                            if(service&&endpoint&&onRegisterEndpoint)onRegisterEndpoint({endpoint:endpoint.endpoint,title:service.label,services:service.services,standards:service.standards,likelySparql:true,description:service.description});
+                            return;
+                          }
+                          const row=graphServerCards.find(card=>card.uri===register.dataset.maestroRegisterEndpoint && card.applicability==="applicable" && card.endpoint && !card.endpointId);
                           if(row && onRegisterEndpoint)onRegisterEndpoint({endpoint:row.endpoint,title:row.label,services:row.services,standards:row.standards,likelySparql:row.likelySparql,description:row.description});
                           return;
                         }
@@ -273,19 +325,20 @@ function PerspectiveHtmlSurface({ graphServerHtml, graphServerCards, selectedGra
                         if (target.closest("a,button,input,select,textarea")) return;
                         const card = target.closest<HTMLElement>("article[data-maestro-graph-card]");
                         const uri = card?.getAttribute("data-maestro-graph-card") ?? "";
-                        if (uri && graphServerCards.some(row => row.uri === uri)) onSelectGraphCard?.(uri);
+                        if (uri && graphServerCards.some(row => row.uri === uri && row.applicability==="applicable")) onSelectGraphCard?.(uri);
                       }} onKeyDown={event => {
                         const target = event.target as HTMLElement;
-                        if (target.localName !== "article" || !target.hasAttribute("data-maestro-graph-card") ||
+                        if (target.localName !== "article" || target.hasAttribute("data-maestro-muted-card") || !target.hasAttribute("data-maestro-graph-card") ||
                             (event.key !== "Enter" && event.key !== " ")) return;
                         const uri = target.getAttribute("data-maestro-graph-card") ?? "";
-                        if (uri && graphServerCards.some(row => row.uri === uri)) {
+                        if (uri && graphServerCards.some(row => row.uri === uri && row.applicability==="applicable")) {
                           event.preventDefault(); onSelectGraphCard?.(uri);
                         }
                       }} ref={graphHtmlHost} dangerouslySetInnerHTML={surfaceMarkup}/>
+                  {datasetSlots.map(slot=>{const uri=slot.dataset.maestroDatasetSlot??"";const count=datasetCounts[uri];const applicable=graphServerCards.some(row=>row.uri===uri&&row.applicability==="applicable");return createPortal(<div className="flex items-center justify-between text-xs text-muted-foreground"><span className="flex items-center gap-1">{applicable&&<IncompleteWidgetIndicator source="GraphServerDatasets" localStatus={{incomplete:!!datasetDiagnostic?.incomplete,message:datasetDiagnostic?.message??""}}/>}{applicable&&datasetDiagnostic?.error&&<ErrorDetails prefix="Dataset count" error={datasetDiagnostic.message??"Dataset count unavailable"} iconOnly onRetry={()=>retryMaestroComponent("GraphServerDatasets")}/>}Datasets</span>{count!==undefined?<span className="tabular-nums">{count.toLocaleString()}</span>:datasetCountsPending?<LoaderCircle aria-label="Loading dataset count" className="size-3 animate-spin motion-reduce:animate-none"/>:<span title="Dataset count unavailable">—</span>}</div>,slot,uri);})}
                   {healthSlots.map(slot => {
                     const row = graphServerCards.find(card => card.uri === slot.dataset.maestroHealthSlot);
-                    return row?.endpoint ? createPortal(<GraphServerStatusHistory endpoint={row.endpoint} label={row.label} queryXml={queryXml} canRead={canReadGraphHistory} compact/>,slot,row.uri) : null;
+                    return row?.applicability==="applicable" && row.endpoint ? createPortal(<GraphServerStatusHistory endpoint={row.endpoint} label={row.label} queryXml={queryXml} canRead={canReadGraphHistory} compact/>,slot,row.uri) : null;
                   })}
   </>;
 }

@@ -3,19 +3,21 @@ import { Parser } from "n3";
 import { parseFctQuerySnapshot } from "./fct-query-clone";
 import { personalContext, selectPersonal, updatePersonal, type PersonalContext } from "@/lib/client-personal-sparql";
 import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
-import { HISTORY_ARCHIVE_TRIPLES, HISTORY_ARCHIVE_CHARS, historyArchiveText, historyMergeStatements, validateHistoryArchive, type HistoryTriple } from "./history-archive";
+import { HISTORY_ARCHIVE_CHARS, historyMergeStatements, validateHistoryArchive, type HistoryTriple } from "./history-archive";
+import { readRdfArchive } from "./paged-rdf-archive";
+import { archiveZip } from "./rdf-archive-zip";
+import { historyBatchEntries } from "./rdf-archive-batches";
 const scope={tab:"personal",ribbon:"session"} as const;
 async function rows(ctx:PersonalContext,signal:AbortSignal):Promise<HistoryTriple[]> {
-  const graph=resolveGraph(GRAPH.HISTORY,ctx.base);
-  const bindings=await selectPersonal(`SELECT ?s ?p ?o WHERE { GRAPH <${graph}> { ?s ?p ?o } } LIMIT ${HISTORY_ARCHIVE_TRIPLES+1}`,ctx,signal,"HistoryTransfer:read","view",scope);
-  if(bindings.length>HISTORY_ARCHIVE_TRIPLES)throw new Error("History exceeds the 20,000-triple archive safety limit.");
-  return bindings.map(row=>{if(!row.s||!row.p||!row.o)throw new Error("Incomplete History RDF result.");return {s:row.s,p:row.p,o:row.o};});
+  return readRdfArchive(resolveGraph(GRAPH.HISTORY,ctx.base),query=>selectPersonal(query,ctx,signal,"HistoryTransfer:read","view",scope),signal);
 }
-export async function exportHistoryTurtle(signal:AbortSignal):Promise<{content:string;count:number}> {
+export async function exportHistoryTurtle(signal:AbortSignal):Promise<{blob:Blob;count:number;batches:number}> {
   const ctx=await personalContext();const triples=await rows(ctx,signal);
+  validateHistoryArchive(triples,false);
+  const entries=historyBatchEntries(triples);
+  const blob=archiveZip([...entries,{name:"manifest.json",content:JSON.stringify({format:"maestro-history-turtle-batches",version:1,count:triples.length,batches:entries.length,note:"Turtle fragments together represent the entire graph; individual fragments may not contain complete History projections."},null,2)}]);
   signal.throwIfAborted();if((await personalContext()).session!==ctx.session)throw new Error("Personal session changed.");
-  validateHistoryArchive(triples);
-  return {content:historyArchiveText(triples)+"\n",count:triples.length};
+  return {blob,count:triples.length,batches:entries.length};
 }
 export async function importHistoryTurtle(content:string,signal:AbortSignal):Promise<number> {
   const ctx=await personalContext();

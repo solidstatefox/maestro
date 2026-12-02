@@ -115,6 +115,8 @@ export function createAuthenticationActions(deps: AuthenticationActionDependenci
             deps.setAuthRestoreComplete(true);
             const message=await loginConnectionMessage(error,attempt.signal);
             if(!attempt.signal.aborted)deps.setLoginError(message);
+            // Preserve a terminal actor failure rather than returning to idle.
+            if(!attempt.signal.aborted)throw new Error(message);
           }
           return false;
         }

@@ -7,12 +7,13 @@ const vm = require('node:vm');
 const read = p => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const jsx = (type, props) => ({type, props});
 const compilerCalls = [];
+let intervalCallback,intervalDelay,cleared;
 const fakeHooks = {useMemo: fn => fn(), useState: v => [v, () => {}], useEffect: () => {}};
 function load(file, stubs = {}) {
   const out = ts.transpileModule(read(file), {fileName:file, compilerOptions:{module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2020, jsx:ts.JsxEmit.ReactJSX, esModuleInterop:true},reportDiagnostics:true});
   assert.deepEqual(out.diagnostics.filter(d=>d.category===ts.DiagnosticCategory.Error), []);
   const exports = {};
-  vm.runInNewContext(out.outputText,{exports,module:{exports},require(id){
+  vm.runInNewContext(out.outputText,{exports,module:{exports},setInterval:(fn,delay)=>{intervalCallback=fn;intervalDelay=delay;return 7;},clearInterval:id=>{cleared=id;},require(id){
     if(id==='react/jsx-runtime') return {jsx,jsxs:jsx,Fragment:'Fragment'};
     if(id==='react') return fakeHooks;
     if(id in stubs) return stubs[id];
@@ -99,4 +100,13 @@ test('error popover is the leftmost button of the Code Block input group',()=>{
   const hazard=children.find(n=>n.type==='ErrorDetails'), inspector=children.find(n=>n.type==='QueryInspectorButton');
   assert.ok(hazard && inspector && children.indexOf(hazard)<children.indexOf(inspector));
   assert.equal(hazard.props.error,error);assert.equal(hazard.props.iconOnly,true);
+});
+
+test('Configure loading uses five Lucide tally frames at one-second intervals and clears its timer',()=>{
+ const node=nav({showConfigureProperties:true,showPropertiesSpinner:true}).find(n=>n.type?.name==='ConfigureTally');assert.ok(node);
+ const oldState=fakeHooks.useState,oldEffect=fakeHooks.useEffect;let frame=0,cleanup;
+ try{fakeHooks.useState=()=>[frame,fn=>{frame=fn(frame);}];fakeHooks.useEffect=fn=>{cleanup??=fn();};
+ const icons=[];for(let i=0;i<7;i++){icons.push(node.type(node.props).type);intervalCallback();}
+ assert.deepEqual(icons,['Tally1','Tally2','Tally3','Tally4','Tally5','Tally1','Tally2']);assert.equal(intervalDelay,1000);cleanup();assert.equal(cleared,7);
+ }finally{fakeHooks.useState=oldState;fakeHooks.useEffect=oldEffect;}
 });

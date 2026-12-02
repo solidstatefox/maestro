@@ -7,42 +7,42 @@
   {
     "file": "dbpedia/maestro-dbpedia-policies.ttl",
     "destination": "shacl-policies",
-    "asset": "27e7fa32e0d4431a40e5568428f3f1d97986fce957f6e89ba628d701c35ede64.json"
+    "asset": "8f3ac13c844f7e93e2f2eaceff09883b453f5c921c0748658f1d64ec4e7607d3.json"
   },
   {
     "file": "email-regex/provider.ttl",
     "destination": "shacl-policies",
-    "asset": "b5c3f93ddd74356ad79bad7492f665c8ff426e9bb6b9dad2ce1b0189785b1441.json"
+    "asset": "7643e9fcf8e13036cb16deae8ecf8137d6ff02fdfcda4bec29b2a132f3edfe56.json"
   },
   {
     "file": "eu-data/author-derived.ttl",
     "destination": "shacl-policies",
-    "asset": "c04d09bae790152ce1d3343b97e03a4faad1932ad04592a657f1fa9a7874a744.json"
+    "asset": "39255a434e3917ac9f87fc8f095313659c18a9eae77760fdd8b5c59264219f6a.json"
   },
   {
     "file": "eu-data/dcat-ap-3-0-0/range.ttl",
     "destination": "shacl-policies",
-    "asset": "305b9f27e907fb0abdd13273f5b236cf1878b358345e847a71bc43c244bd1f3d.json"
+    "asset": "beec139c49e992d90e9e205d69cb597bef1fb47fd41431b0646b457a3d26305d.json"
   },
   {
     "file": "eu-data/dcat-ap-3-0-0/shapes.ttl",
     "destination": "shacl-policies",
-    "asset": "6aa1a60e7159613236f78e5b076550129faeb946c96bf4ae0557124a7aca8c63.json"
+    "asset": "84a646e6d865f74db83348df19e252b0ee51c06666fbd6e8bc9f64500c8eb8d6.json"
   },
   {
     "file": "eu-data/eurio-validation.ttl",
     "destination": "shacl-policies",
-    "asset": "1d1a1089c721c562a9359e953e9cff3f4f172b0c80cbad5c2d59f0393be5d4d5.json"
+    "asset": "35b392bc2ce90df0ee44143b933d298387f4ec0095bfc1b452a3dfe3463dedd1.json"
   },
   {
     "file": "eu-data/involved-party-derived.ttl",
     "destination": "shacl-policies",
-    "asset": "287d5db587b2b3cafb40921f5016da30f0894e45c8a32f9ba44fb53fe618b9bd.json"
+    "asset": "3050d82c1b48ddca50172429f519e9a5e8bb3bdf4e924c5c4cd4856845ec67da.json"
   },
   {
     "file": "eu-data/provider.ttl",
     "destination": "shacl-policies",
-    "asset": "b678f38b7efc2b5c2e6e12dd9345dc3aa51318803e57759696f8da4c720d86ca.json"
+    "asset": "9b3aa73d14a84aec3fd1bf59a662c086833d33cd57ee6f68ff64844de16931dc.json"
   },
   {
     "file": "eu-data/record-policies.ttl",
@@ -53,6 +53,11 @@
     "file": "eu-data/record-shapes.ttl",
     "destination": "shacl-policies",
     "asset": "efc7cc53d59f13e39043fd63a1b5cb7d1987930e0c02bde5c5e275bf8c266929.json"
+  },
+  {
+    "file": "graph-manager/provider.ttl",
+    "destination": "shacl-policies",
+    "asset": "5f30b85ac0a9f928f5910c842721141c3eee85f21ba45b0927a01044751c704f.json"
   },
   {
     "file": "kanban/provider.ttl",
@@ -87,17 +92,17 @@
   {
     "file": "maestro-curation-providers.ttl",
     "destination": "shacl-policies",
-    "asset": "463873b9ad8018b55ba99448a6d522aee3e6d963d554464530168897df961622.json"
+    "asset": "8dcb358b6c60e4244f61837e10b266cb4789f17e0fd4b323739948d9aad60082.json"
   },
   {
     "file": "maestro-entrypoint-view.ttl",
     "destination": "shacl-policies",
-    "asset": "d0bede37b6ce4b429ebe9ce0a60c585ccd6da7f7bd464b8e2073fd63241ce7e5.json"
+    "asset": "52e01702beeb7a368553d8c36ae5da9ee4e1b9c14b3c3481a9e77ec9ee757732.json"
   },
   {
     "file": "maestro-personal-perspectives.ttl",
     "destination": "shacl-policies",
-    "asset": "979727912e3476a64ba3cf60bce2c199d05d645fa3f0c6ea17cee0b04fb7df02.json"
+    "asset": "256fe532d6aca879186f58b34ef364cfe1badf073d65ed89f5ac92c509f0fe99.json"
   },
   {
     "file": "maestro-resource-metadata-graph.ttl",
@@ -117,32 +122,32 @@
   {
     "file": "maestro-services.ttl",
     "destination": "shacl-policies",
-    "asset": "59fa72fd7d5001d99a4b4025116232300b5cb86d852f1046825c5ab636178f9e.json"
+    "asset": "4a40c0566a70ac5e2c02b1f2ba9a7b2fd455e860235b7d56730eb3316f6c9c44.json"
   },
   {
     "file": "maestro-shacl-policies.ttl",
     "destination": "shacl-policies",
-    "asset": "69db7ebe04742cf0b762ccc5d80498f8d1512babb9380b77d5373a6d744a5d73.json"
+    "asset": "db85de4f6d5b8064b863876de9254c994f7787dc6391733ccbced9b82f823f2f.json"
   },
   {
     "file": "maestro-status-machines.ttl",
     "destination": "state-machines",
-    "asset": "4947378282f80cd54f5bbb347aa4b17445f4196082f857a011b8ab33eaff7e41.json"
+    "asset": "bede5b20e11567417aa46dbce0cd137d6e6ad4c897a7491087924caf782d917d.json"
   },
   {
     "file": "maestro-widget-providers.ttl",
     "destination": "shacl-policies",
-    "asset": "197df41bd4cc0902382df862705433280afdf25b4f4a86dd889d71b883afc96f.json"
+    "asset": "f647d6e902c403e52e822f3afe08c984a43941c1c793c18847c7f3785c744d1d.json"
   },
   {
     "file": "map/provider.ttl",
     "destination": "shacl-policies",
-    "asset": "19ca31cbd46a223c6cadebf38f7694631d13be1fb549bad6250361ad188e49f7.json"
+    "asset": "040b13d2330fef246aeef5edf3786a1599deddade188f2d80a6931856737d2d9.json"
   },
   {
     "file": "numeric/provider.ttl",
     "destination": "shacl-policies",
-    "asset": "bcad2923e1c8d89b6bfc3f13fbf31a8b786308b95e6b716a65219e5517c97504.json"
+    "asset": "a2fc8445aee7bda3ef6f219b39adb43cf8c89b52a59c287a76400b31da6f04e6.json"
   },
   {
     "file": "otc-transcoders.rdf",
@@ -152,7 +157,7 @@
   {
     "file": "predicate-clusters/provider.ttl",
     "destination": "shacl-policies",
-    "asset": "5b476a273784b4f67a122e24c2429143a07f16982a4188b3994b8107e0d5de0d.json"
+    "asset": "4bce046ad5203a9736563c41b69cbcfca2b6f4400b48aa9ee2e13504b4e301f2.json"
   },
   {
     "file": "rdfs/maestro-history-bookmark-schema.ttl",
@@ -177,42 +182,42 @@
   {
     "file": "rdfs/maestro-ui-ontology.ttl",
     "destination": "ontology-cache",
-    "asset": "e07d1b5b15b170ca8eb1f3f3117a7ae5553e90149be8a0446c103b3f8b6e6360.json"
+    "asset": "f88d8120a5e5b852fc3ade83fa58402299970594c61fcebcf4ea70163c508267.json"
   },
   {
     "file": "sankey-d3/provider.ttl",
     "destination": "shacl-policies",
-    "asset": "428bfde6e3285f5a923b0b630007b3f1a7b176db2220993d81383074a6bb9df1.json"
+    "asset": "aecf3d78893529b128ab505b24a075c7fd0771d763023fa9be3b2ffce5a4a78b.json"
   },
   {
     "file": "sankey/provider.ttl",
     "destination": "shacl-policies",
-    "asset": "4cee90677669fc4be82e3b0090cc9e4836e965aec3fd21901aabcc24f86a0486.json"
+    "asset": "5a1037745d844e540f338222970c1c0009348a30f030da98cbfc1dc4f06626c2.json"
   },
   {
     "file": "spider/provider.ttl",
     "destination": "shacl-policies",
-    "asset": "41710520d067b45027d2d93549a8f2e825c8a4e00e2696342f2ac9a4b034e8ff.json"
+    "asset": "f3f38a7154dcf82244419930d151def4ebb39113dbc5c61935eb9d8742f22c6c.json"
   },
   {
     "file": "sunburst-chartkit/provider.ttl",
     "destination": "shacl-policies",
-    "asset": "a18fe5f8e5e69cb7f82124e32675d7c894da18574b68ce147e13e1ceeea23ea6.json"
+    "asset": "c2966a3694aac550a6587455b7a21cf37fdb9e05784803e6e2793f6f84c959d5.json"
   },
   {
     "file": "sunburst/provider.ttl",
     "destination": "shacl-policies",
-    "asset": "8b91a107273add0b793a67148521f320a98cc239c61ddebd162959a6e337c679.json"
+    "asset": "c76d2f4de261c6d9332c380f493b2f9a2b7a4c940e2b4f0f2b001e05fbbf620d.json"
   },
   {
     "file": "tag-cloud/provider.ttl",
     "destination": "shacl-policies",
-    "asset": "7c08b217746d1025073d21ef390ec3012a55eb8a9af8b9bd4fdf3bd20e4d9c8a.json"
+    "asset": "f26d8034534b90f60b19f7b51e3ab925fd8ebc5ce8010beb95f2ee192c5606fa.json"
   },
   {
     "file": "tensor/aggregation.ttl",
     "destination": "tensor",
-    "asset": "eb231684ea9d07c627d8d72b1f5a09103831dc867b988aa8be1b9d5f8df81cde.json"
+    "asset": "7ba2ecb8620eae6c5829aebb19a6da663c3977750a212b445e20fec5493bd7d0.json"
   },
   {
     "file": "tensor/distance/graph.ttl",
@@ -272,7 +277,7 @@
   {
     "file": "tensor/provider.ttl",
     "destination": "shacl-policies",
-    "asset": "135de3da77ca2ca22676b89f25201d1874ccd432206913bf18a9702a2ca8fa02.json"
+    "asset": "0dd0a2b4f624e4a9d9e6fc839953d8ac0a1cb296fcb81d602de79d4a34ea7d35.json"
   },
   {
     "file": "tensor/shapes.ttl",

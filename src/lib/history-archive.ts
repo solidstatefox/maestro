@@ -22,17 +22,17 @@ function term(t:Term,object=false):string {
   if(lang){if(!/^[a-z]+(?:-[a-z0-9]+)*$/i.test(lang))throw new Error("Invalid History language tag.");return `${lexical}@${lang.toLowerCase()}`;}
   return t.datatype&&t.datatype!==XSD+"string"?`${lexical}^^${iri(t.datatype)}`:lexical;
 }
-const line=(t:HistoryTriple)=>`${term(t.s)} ${term(t.p)} ${term(t.o,true)} .`;
+export const historyTripleLine=(t:HistoryTriple)=>`${term(t.s)} ${term(t.p)} ${term(t.o,true)} .`;
 export function historyArchiveText(triples:readonly HistoryTriple[]):string {
   if(triples.length>HISTORY_ARCHIVE_TRIPLES)throw new Error("History exceeds the 20,000-triple archive safety limit.");
-  const text=[...new Set(triples.map(line))].sort().join("\n");
+  const text=[...new Set(triples.map(historyTripleLine))].sort().join("\n");
   if(text.length>HISTORY_ARCHIVE_CHARS)throw new Error("History exceeds the 1.95-million-character archive safety limit.");
   return text;
 }
 /** Validate native History shape, without assuming a destination graph prefix.
  * Every subject must belong to a visit or its linked query projection. */
-export function validateHistoryArchive(triples:readonly HistoryTriple[]):void {
-  historyArchiveText(triples);
+export function validateHistoryArchive(triples:readonly HistoryTriple[], bounded=true):void {
+  if(bounded)historyArchiveText(triples);else for(const triple of triples)historyTripleLine(triple);
   const bySubject=new Map<string,HistoryTriple[]>();
   for(const t of triples){const s=t.s.value!;const group=bySubject.get(s)??[];group.push(t);bySubject.set(s,group);}
   const visits=[...bySubject].filter(([,ts])=>ts.some(t=>t.p.value===RDF+"type"&&t.o.type==="uri"&&t.o.value===VFCT+"QueryHistoryVisit"));
@@ -59,9 +59,9 @@ export function validateHistoryArchive(triples:readonly HistoryTriple[]):void {
 export function historyMergeStatements(incoming:readonly HistoryTriple[],existing:readonly HistoryTriple[]):string[] {
   validateHistoryArchive(incoming);
   const existingSubjects=new Set(existing.map(t=>t.s.value));
-  const old=new Set(existing.map(line));
+  const old=new Set(existing.map(historyTripleLine));
   const next=new Set<string>();
-  for(const t of incoming){const statement=line(t);if(old.has(statement))continue;
+  for(const t of incoming){const statement=historyTripleLine(t);if(old.has(statement))continue;
     if(existingSubjects.has(t.s.value))throw new Error(`History import conflicts with existing RDF subject: ${t.s.value}`);
     next.add(statement);
   }

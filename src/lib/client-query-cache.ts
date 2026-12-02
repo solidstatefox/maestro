@@ -8,6 +8,7 @@ import { readMaestroConcurrency } from "./maestro-concurrency";
 import { maestroQueryClockScope } from "./maestro-query-execution-clock";
 import { subscribeMaestroQueryEvents } from "./client-query-events";
 import { setMaestroIncompleteResults } from "./maestro-incomplete-results";
+import { isVirtuosoAnytime, virtuosoAnytimeMessage } from "./virtuoso-anytime";
 import { resolveFctRequestTimeout, configuredTimeoutMs } from "./maestro-query-timeouts";
 /**
  * Client-side query cache persisted to IndexedDB.
@@ -783,8 +784,8 @@ async function cachedFetchFctImpl(input: RequestInfo | URL, init?: RequestInit):
   const source = requestHeaders.get("x-maestro-debug-component") || requestHeaders.get("x-maestro-debug-source") || urlStr;
   const requestId = requestHeaders.get("x-maestro-debug-request") || "";
   const track = (response: Response): Response => {
-    const incomplete = response.headers.get("x-maestro-incomplete") === "true";
-    if (response.ok) setMaestroIncompleteResults(source, { incomplete, requestId, message: incomplete ? "Virtuoso ANYTIME returned incomplete results." : "" });
+    const incomplete = isVirtuosoAnytime(response);
+    if (response.ok && !init?.signal?.aborted) setMaestroIncompleteResults(source, { incomplete, requestId, message: incomplete ? virtuosoAnytimeMessage(response) : "" });
     return response;
   };
   // Personal state assertions are mutable independently of the live XML.
@@ -806,13 +807,13 @@ async function cachedFetchFctImpl(input: RequestInfo | URL, init?: RequestInit):
   }
 
   const response = await monitoredProxyFetch(input, init);
-  if (response.status === 200 && response.headers.get("x-maestro-incomplete") !== "true" && !response.headers.has("x-maestro-enrichment-unavailable") && !response.headers.has("x-maestro-count-fallback") && !response.headers.has("x-maestro-ordering-fallback")) {
+  if (response.status === 200 && !isVirtuosoAnytime(response) && !response.headers.has("x-maestro-enrichment-unavailable") && !response.headers.has("x-maestro-count-fallback") && !response.headers.has("x-maestro-ordering-fallback")) {
     try {
       const clone = response.clone();
       const bodyText = await clone.text();
       init?.signal?.throwIfAborted();
       const contentType = response.headers.get("Content-Type") || "application/xml; charset=utf-8";
-      void setClientCachedResponse(key, bodyText, contentType, response.status);
+      if(!isVirtuosoAnytime(response,bodyText))void setClientCachedResponse(key, bodyText, contentType, response.status);
     } catch {
       // Non-fatal clone failure
     }
@@ -823,7 +824,7 @@ async function cachedFetchFctImpl(input: RequestInfo | URL, init?: RequestInit):
 /** Track query requests so a live FCT change or user Abort cancels outstanding work. */
 export function maestroQueryFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   requireSparqlAttribution(input, init);
-  return trackMaestroQuery(init?.signal, (signal) => maestroQueryFetchImpl(input, { ...init, signal }), labelMaestroRequest(input, init), init?.headers, init?.body);
+  return trackMaestroQuery(init?.signal, async (signal) => {const response=await maestroQueryFetchImpl(input, { ...init, signal });const headers=new Headers(init?.headers);const source=headers.get("x-maestro-debug-component");if(source&&response.ok&&!signal.aborted){const incomplete=isVirtuosoAnytime(response);setMaestroIncompleteResults(source,{incomplete,requestId:headers.get("x-maestro-debug-request")??"",message:incomplete?virtuosoAnytimeMessage(response):""});}return response;}, labelMaestroRequest(input, init), init?.headers, init?.body);
 }
 export function cachedFetchFct(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   requireSparqlAttribution(input, init);

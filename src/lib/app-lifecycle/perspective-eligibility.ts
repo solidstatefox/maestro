@@ -14,7 +14,7 @@ export function perspectiveDiscoveryScope(key: string): string {
 /** Presentation captions and matched class evidence cannot restart scripts. All
  * executable inputs, furniture declarations and provider identity can. */
 export function perspectiveImplementationKey(p: DiscoveredViewProvider): string {
-  return JSON.stringify([p.uri,p.template,p.stylesheet,p.shapeUri??"",p.queryStylesheet??"",p.resultStylesheet??"",p.paletteStylesheet??"",p.furniture??"",p.editorTab??"",[...new Set(p.endpointDiscoveryQueries??[])].sort()]);
+  return JSON.stringify([p.uri,p.template,p.stylesheet,p.shapeUri??"",p.queryStylesheet??"",p.resultStylesheet??"",p.paletteStylesheet??"",p.furniture??"",p.editorTab??"",p.execution??"",[...new Set(p.acceptedClasses??[])].sort(),[...new Set(p.endpointDiscoveryQueries??[])].sort()]);
 }
 export function reconcilePerspectiveEligibility(previous: PerspectiveEligibility, input: {
   scope: string; authorizedContext: boolean; current: boolean; phase: string; items: readonly DiscoveredViewProvider[];

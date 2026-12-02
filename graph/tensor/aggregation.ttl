@@ -79,3 +79,19 @@ mui:WeightedGeometricMeanImplementation
     mui:tensorVersion "1.0.0" ;
     mui:tensorImplementationStatus mui:TensorProposed .
 
+
+mui:WeightedHarmonicMean a mui:AggregationFunction ;
+    rdfs:label "Weighted Harmonic Mean"@en ;
+    mui:tensorFamily mui:TensorAggregation ;
+    mui:tensorInputKind mui:TensorWeightedFeatureVector ;
+    mui:tensorOutputKind mui:TensorUnitCloseness ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorFormula "sum(w)/sum(w/q); zero when any positive-weight q is zero" ;
+    mui:tensorDomain "q in [0,1], finite nonnegative weights, positive total weight; zero weights ignored." ;
+    mui:tensorImplementation mui:WeightedHarmonicMeanImplementation .
+
+mui:WeightedHarmonicMeanImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "aggregation.weightedHarmonicMean" ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorImplementationStatus mui:TensorProposed .

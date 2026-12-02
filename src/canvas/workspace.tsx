@@ -17,7 +17,7 @@ import maestroLanguages from "@/data/maestro-languages.json";
 import { rememberShortforms, toLabel } from "@/lib/uri-labels";
 import { updatePersonal } from "@/lib/client-personal-sparql";
 
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogFooter, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Toaster, toast } from "@/components/ui/toast";
 
@@ -708,7 +708,7 @@ export function MaestroWorkspace() {
   };
   collectQueryClasses(queryTree.children);
   // Use the identical live ribbon in both ready and loading layouts.
-  const workspaceRibbon = !urlStateInitialized ? <div role={urlRestoreError ? "alert" : "status"} aria-live="polite" className="flex min-h-12 shrink-0 items-center gap-3 border-b px-4 py-2"><span className="text-sm font-semibold">Browse</span><span className="text-xs text-muted-foreground">{urlRestoreError ? "Share URL restoration failed" : "Restoring query…"}</span></div> : ((workspaceTab === "view" && !workspace.accessCapabilities.canUsePersonalStore) || workspaceTab === "browse" ? <BrowseRibbon breadcrumbs={<>{renderRootBreadcrumb()}{tutorialBreadcrumbPath.map((crumb, index) => renderPathBreadcrumb(crumb, index))}</>} /> : workspaceTab === "view" ? <ViewRibbon viewPanel={viewPanel} setViewPanel={setViewPanel} breadcrumbs={<>{renderRootBreadcrumb()}{tutorialBreadcrumbPath.map((crumb, index) => renderPathBreadcrumb(crumb, index))}</>} discoveredViews={ribbonViews} viewProvider={viewProvider} setViewProvider={setViewProvider} onSelectProvider={workspace.selectViewProvider} onFeaturesEntered={workspace.enterViewFeatures} selectedViewUri={selectedViewUri} onSelectView={workspace.selectPerspective} viewDiscoveryLoading={viewDiscoveryLoading} viewDiscoveryError={viewDiscoveryError} queryClassUris={queryClassUris} queryMatchedProviders={workspace.queryMatchedProviders} queryXml={queryXml} triggerUri={selectedUri || matchingBookmarkId || ""} historyUri={historyVisitQueryRef.current === queryXml ? (historyVisitIdRef.current || historyBookmarkId) : undefined} /> : <MaestroHoverExpand active={analyzeRibbonPanel} onChange={(panel) => {
+  const workspaceRibbon = !urlStateInitialized ? <div role={urlRestoreError ? "alert" : "status"} aria-live="polite" className="flex min-h-12 shrink-0 items-center gap-3 border-b px-4 py-2"><span className="text-sm font-semibold">Browse</span><span className="text-xs text-muted-foreground">{urlRestoreError ? "Share URL restoration failed" : "Restoring query…"}</span></div> : ((workspaceTab === "view" && !workspace.accessCapabilities.canUsePersonalStore) || workspaceTab === "browse" ? <BrowseRibbon breadcrumbs={<>{renderRootBreadcrumb()}{tutorialBreadcrumbPath.map((crumb, index) => renderPathBreadcrumb(crumb, index))}</>} /> : workspaceTab === "view" ? <ViewRibbon viewPanel={viewPanel} setViewPanel={setViewPanel} breadcrumbs={<>{renderRootBreadcrumb()}{tutorialBreadcrumbPath.map((crumb, index) => renderPathBreadcrumb(crumb, index))}</>} discoveredViews={ribbonViews} viewProvider={viewProvider} setViewProvider={setViewProvider} onSelectProvider={workspace.selectViewProvider} onFeaturesEntered={workspace.enterViewFeatures} selectedViewUri={selectedViewUri} onSelectView={workspace.selectPerspective} viewDiscoveryLoading={viewDiscoveryLoading} viewDiscoveryError={viewDiscoveryError} viewDiscoveryWaiting={workspace.viewDiscoveryWaiting} viewDiscoveryStage={workspace.viewDiscoveryStage} queryClassUris={queryClassUris} queryMatchedProviders={workspace.queryMatchedProviders} queryXml={queryXml} triggerUri={selectedUri || matchingBookmarkId || ""} historyUri={historyVisitQueryRef.current === queryXml ? (historyVisitIdRef.current || historyBookmarkId) : undefined} /> : <MaestroHoverExpand active={analyzeRibbonPanel} onChange={(panel) => {
     if (panel === "analytics" || panel === "trail") setAnalyzeRibbonPanel(panel);
   }} panels={[{ id: "trail", label: "Trail", content: <nav aria-label="Analyze breadcrumbs" className="flex w-max min-w-full flex-nowrap items-start gap-2">{renderRootBreadcrumb()}{tutorialBreadcrumbPath.map((crumb,index)=>renderPathBreadcrumb(crumb,index))}</nav> }, { id: "analytics", label: "Analytics", content: <AnalyzeRibbon discoveryPhase={workspace.analysisDiscoveryPhase} discoveryError={workspace.analysisDiscoveryError} discoveryWaiting={workspace.analysisDiscoveryWaiting} onRetryDiscovery={workspace.retryAnalysisDiscovery} analysisDefinitions={analysisDefinitions} selectedAnalysisUri={selectedAnalysisUri} analyzeHistogram={analyzeHistogram} isCompareAnalysis={isCompareAnalysis} firstBreadcrumbLabel={tutorialBreadcrumbPath[0] ? toLabel(tutorialBreadcrumbPath[0].uri, "Property") : undefined} firstResultTitle={visibleResultsPage[0]?.title} onSelectAnalysis={(uri) => { setSelectedAnalysisUri(uri); setAnalyzeHistogram(false); }} onSelectHistogram={(uri) => { setSelectedAnalysisUri(uri); setAnalyzeHistogram(true); }} /> }]} />);
   const providerFurnitureKey = workspace.providerFurnitureKey;
@@ -901,7 +901,7 @@ export function MaestroWorkspace() {
                 command on the local server. It does not show byte-level
                 progress and is not intended for multi-gigabyte dumps.
               </div>
-              <div className="flex justify-end gap-2">
+              <DialogFooter className="-mx-5 -mb-5">
                 <button
                   type="button"
                   onClick={() => setIsRdfLoaderOpen(false)}
@@ -921,7 +921,7 @@ export function MaestroWorkspace() {
                 >
                   {isRdfLoading ? "Loading RDF…" : "Load RDF"}
                 </button>
-              </div>
+              </DialogFooter>
             </form>
         </DialogContent>
       </Dialog>
@@ -964,7 +964,7 @@ export function MaestroWorkspace() {
 
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden" onKeyUpCapture={event => { if (event.target instanceof HTMLElement && event.target.hasAttribute("data-panel-resize-handle-id")) saveBrowseLayout(); }}>
 
-          <BrowsePanePositionContext.Provider value={activePaneOrder}>
+          {browsePanePreference.loaded && <BrowsePanePositionContext.Provider value={activePaneOrder}>
           <ResizablePanelGroup ref={browsePanelGroup} direction="horizontal" className="min-h-0 flex-1">
             {activePaneOrder.map((pane, index) => <Fragment key={pane}>
               {pane === "filters" ? (skeletons.facets === "loading" ? <FacetsLoadingSkeleton
@@ -1002,7 +1002,7 @@ export function MaestroWorkspace() {
               {index < activePaneOrder.length - 1 && <ResizableHandle withHandle className="shrink-0" onDragging={dragging => { if (!dragging) saveBrowseLayout(); }} />}
             </Fragment>)}
           </ResizablePanelGroup>
-          </BrowsePanePositionContext.Provider>
+          </BrowsePanePositionContext.Provider>}
 
       </div>
       {/* This lives in the durable workspace root, not the hover-unfurled
@@ -1023,6 +1023,7 @@ export function MaestroWorkspace() {
             <section><h3 className="mb-2 text-sm font-semibold">FCT results response</h3><CodeBlock code={bookmarkQueryDebug.response} language="xml" filename="bookmark-history-query-response.xml" /></section>
             <section><h3 className="mb-2 text-sm font-semibold">Count response</h3><CodeBlock code={bookmarkQueryDebug.countResponse} language="xml" filename="bookmark-history-query-count-response.xml" /></section>
           </div>
+          <DialogFooter><Button variant="outline" onClick={()=>setBookmarkQueryDebugOpen(false)}>Close</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </main>

@@ -43,6 +43,7 @@ export const LOCAL_KERNEL_ENTRY_POINTS = Object.freeze([
     "aggregation.weightedArithmeticMean",
     "aggregation.minimum",
     "aggregation.weightedGeometricMean",
+    "aggregation.weightedHarmonicMean",
     "specification.exponential",
 ]);
 const local = new Set<string>(LOCAL_KERNEL_ENTRY_POINTS);

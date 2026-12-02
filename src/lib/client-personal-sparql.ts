@@ -9,6 +9,7 @@ import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
 import { inspectPersonalUpdateGraphs, personalUpdateLengthLimit } from "@/lib/personal-update-graph-guard";
 import { getActorQueryAuthority } from "./app-lifecycle/actor-query-authority";
 import type { MaestroQueryScope } from "./app-lifecycle/query-view-ownership";
+import { catalogDrop, catalogUpsert, indexMutation, graphCountSelect } from "./personal-graph-index";
 import { maestroQueryFetch } from "@/lib/client-query-cache";
 /** Personal-store transport observations update the existing graph-server dropdown.
  * No credentials, query text, or response body is broadcast. */
@@ -27,10 +28,10 @@ export async function personalContext():Promise<PersonalContext> {
   const endpoint=personalWriteEndpoint(session);
   return {session,base,addr:`${base}@${endpoint}`};
 }
-/** Failure-only diagnostic for the exact seed operation. Do not capture
+/** Failure-only diagnostic for an explicitly opted-in personal operation. Do not capture
  * request headers: the same-origin Digest carrier contains authentication material.
  * The proxy already returns sanitized upstream diagnostics in its error body. */
-function seedDiagnostic(message:string, source:string, address:string, statement:string, writing:boolean, response:Response, body:string, data:Record<string,unknown>):string {
+function personalOperationDiagnostic(message:string, source:string, address:string, statement:string, writing:boolean, response:Response, body:string, data:Record<string,unknown>):string {
   const at=address.lastIndexOf("@");
   const redact=(value:string)=>sanitizeUpstreamDiagnostic(value,Infinity)
     .replace(/\bMaestroDigest\s+[^\s"'<>]+/gi,"MaestroDigest [REDACTED]")
@@ -54,7 +55,7 @@ function seedDiagnostic(message:string, source:string, address:string, statement
   }else lines.push("(empty body)");
   return lines.join("\n");
 }
-async function perform(input:{query?:string;update?:string;addr?:string;bookmarkQueryXml?:string;personalRead?:boolean;personalWrite?:boolean},signal:AbortSignal|undefined, requestSource:string, expectedSession?:PersonalAuthSession, authority:PersonalTransportAuthority="view", scope?: MaestroQueryScope):Promise<Record<string,unknown>> {
+async function perform(input:{query?:string;update?:string;addr?:string;bookmarkQueryXml?:string;personalRead?:boolean;personalWrite?:boolean},signal:AbortSignal|undefined, requestSource:string, expectedSession?:PersonalAuthSession, authority:PersonalTransportAuthority="view", scope?: MaestroQueryScope, diagnostics=false, validate?: (data:Record<string,unknown>)=>void, onIncomplete?: (message:string)=>void):Promise<Record<string,unknown>> {
   if (authority === "personal-initialization") {
     if (!signal) throw new Error("Personal initialization requires its XState cancellation signal.");
     signal.throwIfAborted();
@@ -67,6 +68,7 @@ async function perform(input:{query?:string;update?:string;addr?:string;bookmark
     method:"POST",cache:"no-store",credentials:"same-origin",signal,
     headers:{"Content-Type":"application/json","Accept":"application/json",
       ...(scope ? {"x-maestro-view-tab":scope.tab,"x-maestro-view-ribbon":scope.ribbon} : {}),
+      ...(requestSource.startsWith("GraphManager") ? {"x-maestro-component-retry":"1"} : {}),
       ...{"x-maestro-debug-source":requestSource.startsWith("urn:") ? requestSource : `urn:maestro:component:${requestSource}`,"x-maestro-debug-component":requestSource}},
     body:JSON.stringify({...input,addr:input.addr??ctx.addr}),
   },authority === "personal-initialization" || !scope && requestSource.includes("graph-server-status-history") ? observeProxyFetch : maestroQueryFetch);
@@ -78,8 +80,8 @@ async function perform(input:{query?:string;update?:string;addr?:string;bookmark
   const upstreamTransport=response.headers.get("X-Maestro-Failure-Origin")==="upstream-transport";
   const origin=upstreamTransport ? "Personal SPARQL transport" : upstreamStatus===null ? "Maestro proxy" : "Personal SPARQL";
   const raw=await response.text();let data:Record<string,unknown>={};
-  const failure=(error:Error):Error=>authority==="personal-initialization" && requestSource.startsWith("GraphSeed:") && !signal?.aborted
-    ? new Error(seedDiagnostic(error.message,requestSource,address,(input.update??input.query??"").trim(),input.personalWrite===true,response,raw,data),{cause:error})
+  const failure=(error:Error):Error=>(diagnostics || authority==="personal-initialization" && requestSource.startsWith("GraphSeed:")) && !signal?.aborted
+    ? new Error(personalOperationDiagnostic(error.message,requestSource,address,(input.update??input.query??"").trim(),input.personalWrite===true,response,raw,data),{cause:error})
     : error;
   if(raw){try{data=JSON.parse(raw) as Record<string,unknown>;}catch(error){
     // Preserve ODS account-authentication behavior (401 is a separate issue).
@@ -93,22 +95,37 @@ async function perform(input:{query?:string;update?:string;addr?:string;bookmark
     const upstream = [typeof data.error==="string" ? data.error : typeof data.message==="string" ? data.message : raw, typeof data.details==="string" ? data.details : ""].filter(Boolean).join("\n\n");
     throw failure(new Error(`${origin} returned HTTP ${response.status} ${response.statusText}: ${sanitizeUpstreamDiagnostic(upstream, Infinity)}`));
   }
-  if(data.incomplete===true||response.headers.get("X-Maestro-Incomplete")==="true")throw failure(new Error("Personal SPARQL query returned an incomplete result."));
+  if(data.incomplete===true||response.status===206||response.headers.get("X-Maestro-Incomplete")==="true"||response.headers.get("X-Maestro-Upstream-SQL-State")==="S1TAT"){
+    const message="Personal SPARQL query returned an incomplete result.";
+    if (!onIncomplete || data.error || input.personalWrite || authority==="personal-initialization" || !Array.isArray((data.results as {bindings?:unknown}|undefined)?.bindings)) throw failure(new Error(message));
+    signal?.throwIfAborted();onIncomplete(response.headers.get("X-Maestro-Upstream-SQL-Message") || message);
+  }
+  if(validate){try{validate(data);}catch(error){throw failure(error instanceof Error?error:new Error(String(error)));}}
   return data;
 }
-export async function selectPersonal(query:string,ctx:PersonalContext,signal:AbortSignal|undefined, requestSource:string,authority:PersonalTransportAuthority="view", scope?: MaestroQueryScope):Promise<PersonalRows>{
+export async function selectPersonal(query:string,ctx:PersonalContext,signal:AbortSignal|undefined, requestSource:string,authority:PersonalTransportAuthority="view", scope?: MaestroQueryScope, validateRows?: (rows:PersonalRows)=>void,onIncomplete?:(message:string)=>void):Promise<PersonalRows>{
   if(!query||query.length>100_000)throw new Error("Invalid personal SPARQL SELECT length.");
   // Explicitly select the authenticated personal READ transport. Generic
   // graph-server queries do not carry a login's Authorization header.
-  const data=await perform({addr:ctx.addr,query,personalRead:true},signal,requestSource,ctx.session,authority,scope);
+  const data=await perform({addr:ctx.addr,query,personalRead:true},signal,requestSource,ctx.session,authority,scope,Boolean(validateRows),validateRows ? result=>{
+    const rows=(result.results as {bindings?:unknown}|undefined)?.bindings;
+    if(!Array.isArray(rows))throw new Error("Personal SPARQL did not return SELECT bindings.");
+    validateRows(rows as PersonalRows);
+  } : undefined,onIncomplete);
   if(!Array.isArray((data.results as {bindings?:unknown}|undefined)?.bindings))
     throw new Error("Personal SPARQL did not return SELECT bindings.");
   return (data.results as {bindings:PersonalRows}).bindings;
 }
-export async function updatePersonal(update:string,signal:AbortSignal|undefined,bookmarkQueryXml:string|undefined,requestSource:string,expectedSession?:PersonalAuthSession,authority:PersonalTransportAuthority="view",scope?:MaestroQueryScope):Promise<void>{
+export async function askPersonal(query:string,ctx:PersonalContext,signal:AbortSignal,requestSource:string,scope:MaestroQueryScope):Promise<boolean>{
+  if(!/^\s*ASK\b/i.test(query)||query.length>100000)throw new Error("Invalid personal SPARQL ASK.");
+  const data=await perform({addr:ctx.addr,query,personalRead:true},signal,requestSource,ctx.session,"view",scope,true,result=>{if(typeof result.boolean!=="boolean")throw new Error("Personal SPARQL did not return a boolean.");});
+  return data.boolean===true;
+}
+export async function updatePersonal(update:string,signal:AbortSignal|undefined,bookmarkQueryXml:string|undefined,requestSource:string,expectedSession?:PersonalAuthSession,authority:PersonalTransportAuthority="view",scope?:MaestroQueryScope,diagnostics=false):Promise<void>{
   const ctx=await personalContext();
   const max=personalUpdateLengthLimit(update,resolveGraph(GRAPH.BOOKMARKS,ctx.base));
-  if(!update||update.length>max)throw new Error(`Invalid personal SPARQL update length (${update.length} characters; maximum ${max}).`);
+  const updateBytes=new TextEncoder().encode(update).byteLength;
+  if(!update||updateBytes>max)throw new Error(`Invalid personal SPARQL update length (${updateBytes} UTF-8 bytes; maximum ${max}).`);
   if(expectedSession && ctx.session!==expectedSession)throw new Error("Personal user session changed.");
   const graphs=inspectPersonalUpdateGraphs(update).graphs;
   if(graphs.includes(resolveGraph(GRAPH.STATUS,ctx.base))){
@@ -117,7 +134,23 @@ export async function updatePersonal(update:string,signal:AbortSignal|undefined,
   }
   signal?.throwIfAborted();
   if((await personalContext()).session!==ctx.session)throw new Error("Personal user session changed.");
-  await perform({addr:ctx.addr,update,personalWrite:true,...(bookmarkQueryXml?{bookmarkQueryXml}:{})},signal,requestSource,ctx.session,authority,scope);
+  await perform({addr:ctx.addr,update,personalWrite:true,...(bookmarkQueryXml?{bookmarkQueryXml}:{})},signal,requestSource,ctx.session,authority,scope,diagnostics);
+  const mutation=indexMutation(ctx.base,update);
+  if(mutation){
+    try{
+      signal?.throwIfAborted();
+      // SILENT allows deletion/clearing of metadata-only (physically absent)
+      // graphs. Do not unlink the index entry on a silently failed operation.
+      if(/^\s*(?:CLEAR|DROP)\s+SILENT\b/i.test(update)){
+        await selectPersonal(graphCountSelect(ctx.base,mutation.targets[0]),ctx,signal,`${requestSource}:VerifyEmpty`,authority,scope,rows=>{
+          const n=rows[0]?.n;
+          if(rows.length!==1||!n||!['literal','typed-literal'].includes(n.type??'')||!/^\+?0+$/.test(n.value??'')||n['xml:lang'])throw new Error('Could not verify that the target graph is empty after the operation.');
+        });
+      }
+      const metadata=mutation.mode==='drop'?catalogDrop(ctx.base,mutation.targets[0]):await catalogUpsert(ctx.base,mutation.targets,mutation.mode);
+      if(metadata)await perform({addr:ctx.addr,update:metadata,personalWrite:true},signal,`${requestSource}:GraphIndex`,ctx.session,authority,scope,true);
+    }catch(error){throw new Error(`Graph update returned success, but verification or index maintenance did not complete. Refresh or repair its metadata before retrying. ${error instanceof Error?error.message:String(error)}`,{cause:error});}
+  }
 }
 export async function personalExists(pattern:string,ctx:PersonalContext,signal:AbortSignal|undefined,requestSource:string,scope?:MaestroQueryScope):Promise<boolean>{
   const rows=await selectPersonal(`SELECT ?match WHERE { ${pattern} BIND(true AS ?match) } LIMIT 1`,ctx,signal,requestSource,"view",scope);

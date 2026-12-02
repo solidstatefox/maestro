@@ -1,6 +1,7 @@
 "use client";
 import { browserLog } from "@/lib/maestro-client-logging";
 
+import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { FacetItemDecoration } from "@/lib/facet-decoration-contract";
 import { readAutoConfiguredFacetKeys, type FacetAutofillCandidates, type AutoConfiguredFacetKey } from "@/canvas/left/configure";
@@ -192,6 +193,7 @@ export function DistinctCount({
   onCountChange?: (query: string, count: number | null) => void;
   enabled?: boolean;
 }) {
+  const [anytime,setAnytime]=useState("");const [retry,setRetry]=useState(0);
   const [count, setCount] = useState<number | null>(null);
   const [error, setError] = useState("");
   // Key this effect by the compiled scalar count query, not the full browsing
@@ -219,7 +221,7 @@ export function DistinctCount({
         const recent = completedFacetCounts.get(memoKey);
         if (recent && recent.expires > Date.now()) {
           if (!cancelled) {
-            setCount(recent.count);
+            setAnytime("");setCount(recent.count);
             onCountChange?.(countSparqlQuery, recent.count);
           }
           return;
@@ -240,14 +242,15 @@ export function DistinctCount({
         });
         const fctData = await readFctResponse(fctResponse);
         responseDiagnostics = { view: fctData.viewType, complete: !fctData.incomplete };
+        if(!cancelled)setAnytime(fctData.incomplete?fctData.warning||fctData.sqlMessage||"Virtuoso Anytime results are incomplete.":"");
         stage = "validating FCT count response";
         const lexicalCount = fctData.rows[0]?.[0]?.value;
         const parsedCount = lexicalCount?.trim() ? Number(lexicalCount) : NaN;
-        if (fctData.incomplete || fctData.viewType !== "count" || !Number.isSafeInteger(parsedCount) || parsedCount < 0)
+        if (fctData.viewType !== "count" || !Number.isSafeInteger(parsedCount) || parsedCount < 0)
           throw new Error("FCT returned an incomplete or invalid distinct facet count.");
         if (!cancelled) {
           if (completedFacetCounts.size > 1000) completedFacetCounts.clear();
-          completedFacetCounts.set(memoKey, { count: parsedCount, expires: Date.now() + FACET_COUNT_REUSE_MS });
+          if(!fctData.incomplete)completedFacetCounts.set(memoKey, { count: parsedCount, expires: Date.now() + FACET_COUNT_REUSE_MS });
           setCount(parsedCount);
           onCountChange?.(countSparqlQuery, parsedCount);
         }
@@ -298,10 +301,10 @@ export function DistinctCount({
     };
     // The compiled scalar count query is the semantic identity. Results paging,
     // parent object identity, and other non-count UI changes do not restart it.
-  }, [countSparqlQuery, enabled]);
+  }, [countSparqlQuery, enabled,retry]);
 
   return (
-    <Tooltip><TooltipTrigger render={<span
+    <><IncompleteWidgetIndicator source={`DistinctCount:${kind}:${propertyUri??""}:${uri}`} localStatus={{incomplete:!!anytime,message:anytime}} onRetry={()=>setRetry(v=>v+1)}/><Tooltip><TooltipTrigger render={<span
       className={`shrink-0 text-xs ${error || count === 0 ? "text-destructive" : "text-muted-foreground"}`}
       aria-live="polite"
       aria-invalid={count === 0 ? true : undefined}
@@ -317,7 +320,7 @@ export function DistinctCount({
             ? "Distinct property values"
             : kind === "role"
               ? "Distinct role values"
-              : "Distinct results"}</TooltipContent></Tooltip>
+              : "Distinct results"}</TooltipContent></Tooltip></>
   );
 }
 

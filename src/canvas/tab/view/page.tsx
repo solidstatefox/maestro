@@ -6,13 +6,17 @@ import { Ban, Telescope } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { matchesAlphabetSelection, parseAlphabetSelections, toggleAlphabetSelection } from "@/lib/alphabet-selections";
 import { RESULTS_PAGE_SIZE_STORAGE_KEY } from "@/canvas/sheet/settings";
+import { useMaestroComponentRetry } from "@/lib/maestro-component-retry";
 import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
 
 import { ViewPage } from "@/canvas/tab/view/view-components";
 import { canRefreshApprovedProvider } from "@/lib/app-lifecycle/context-guards";
 import { changeApprovals } from "@/lib/approval-update";
+import { usesPerspectiveProviderHost } from "@/lib/provider-workspace-furniture";
 import { PerspectiveProviderRuntime, usePerspectiveFacetTerms } from "@/canvas/tab/view/perspective-provider-runtime";
 import { PersonalPerspectives } from "@/canvas/tab/view/personal-perspectives";
+import { readGraphCardDatasetCounts } from "@/lib/graph-server-card-metadata";
+import { bindForegroundTask } from "@/lib/app-lifecycle/foreground-task";
 import { type EndpointCandidate } from "@/lib/client-endpoint-discovery";
 import { GraphServerManager } from "@/canvas/tab/view/graph-server-manager";
 import { GraphServerHistoryScope } from "@/canvas/tab/view/graph-server-status-history";
@@ -49,11 +53,26 @@ export function ViewTabCanvas({ workspace }: { workspace: WorkspaceController })
      description: row.description || (endpoint ? workspace.viewServerDescriptions[endpoint.id] : undefined),
      software: software && software.product !== "Unknown" ? [software.product,software.version].filter(Boolean).join(" · ") : undefined,
      rank: workspace.viewDomainRanks[domain],
-     selected: Boolean(index===0 && endpoint && endpoint.id === selectedEndpointId),
+     selected: Boolean(row.applicability==="applicable" && endpoint && endpoint.id === selectedEndpointId && workspace.graphServerViewRows.findIndex(candidate=>candidate.applicability==="applicable" && candidate.endpointId===selectedEndpointId)===index),
      health: endpoint && checkingEndpointIds[endpoint.id] ? "Checking…" : status?.status === 200 && status.state === "ok" ? "Healthy" : status?.state ?? (row.endpoint ? "Not yet pinged" : "No endpoint URL"),
      healthState: status?.status === 200 && status.state === "ok" ? "green" : !status ? "unknown" : status.state === "degraded" || status.state === "probe-error" || status.status === null || (status.status >= 400 && status.status < 500) ? "amber" : status.status >= 500 ? "red" : "unknown" };
  }), [workspace.graphServerViewRows, fctEndpoints, workspace.endpointStatuses, selectedEndpointId, checkingEndpointIds, workspace.viewServerSoftware, workspace.viewServerDescriptions, workspace.viewDomainRanks]);
- const toggleGraphCard = (uri: string) => setSelectedGraphCardUri(previous => previous === uri ? "" : uri);
+ useEffect(()=>{if(selectedGraphCardUri&&!graphServerCardRows.some(row=>row.uri===selectedGraphCardUri&&row.applicability==="applicable"))setSelectedGraphCardUri("");},[selectedGraphCardUri,graphServerCardRows]);
+ const datasetUrisKey=JSON.stringify(isGraphServerPerspective?graphServerCardRows.filter(row=>row.services.length>0).map(row=>row.uri):[]);
+ const retryDatasetCounts=useMaestroComponentRetry("GraphServerDatasets");
+ const datasetKey=JSON.stringify([pageKey,datasetUrisKey,workspace.foregroundGeneration,retryDatasetCounts]);
+ const [datasetStats,setDatasetStats]=useState<{key:string;counts:Record<string,number>;pending:boolean;incomplete?:boolean;message?:string;error?:boolean}>({key:"",counts:{},pending:false});
+ const datasetExecute=useMemo(()=>bindForegroundTask(workspace.foregroundCoordinator,{tab:"view",ribbon:"perspectives:gttp://ggg.maestro.ecosys/shacl/provider/entrypoint"},workspace.foregroundGeneration),[workspace.foregroundCoordinator,workspace.foregroundGeneration]);
+ useEffect(()=>{
+   if(!isGraphServerPerspective||!workspace.foregroundCapabilities.perspective||workspace.queryExecutionCancelled)return;
+   const uris=JSON.parse(datasetUrisKey) as string[];if(!uris.length)return;
+   const intent=new AbortController();setDatasetStats({key:datasetKey,counts:{},pending:true});
+   void datasetExecute(signal=>readGraphCardDatasetCounts(workspace.queryTree.attributes.addr??"",uris,signal,(uri,count)=>{
+     if(!intent.signal.aborted&&!signal.aborted)setDatasetStats(previous=>previous.key===datasetKey?{...previous,counts:{...previous.counts,[uri]:count}}:previous);
+   },diagnostic=>{if(!intent.signal.aborted&&!signal.aborted)setDatasetStats(previous=>previous.key===datasetKey?{...previous,...diagnostic}:previous);}),intent.signal).catch(error=>{if(!intent.signal.aborted)setDatasetStats(previous=>previous.key===datasetKey?{...previous,error:true,message:error instanceof Error?error.message:String(error)}:previous);}).finally(()=>{if(!intent.signal.aborted)setDatasetStats(previous=>previous.key===datasetKey?{...previous,pending:false}:previous);});
+   return()=>intent.abort();
+ },[datasetKey,datasetUrisKey,datasetExecute,isGraphServerPerspective,workspace.foregroundCapabilities.perspective,workspace.queryExecutionCancelled,workspace.queryTree.attributes.addr]);
+ const toggleGraphCard = (uri: string) => { if(graphServerCardRows.some(row=>row.uri===uri&&row.applicability==="applicable"))setSelectedGraphCardUri(previous => previous === uri ? "" : uri); };
  const [providerLetter, setProviderLetter] = useState("");
  const [selectAllPendingKey, setSelectAllPendingKey] = useState("");
  const selectAllContextKey = `${workspace.queryXml}\u0000${workspace.viewProvider ?? ""}`;
@@ -76,7 +95,7 @@ export function ViewTabCanvas({ workspace }: { workspace: WorkspaceController })
  }, [policyBookmarkNeeded]);
  const personalKind = selectedView && personalPerspectiveMatchesQuery(selectedViewUri, workspace.queryTree) ? personalPerspectiveFromUri(selectedViewUri) : null;
  const selectedRdfProvider = selectedView;
- const providerSelected = Boolean(!selectedRdfProvider?.furniture && !personalPerspectiveFromUri(selectedViewUri) && selectedRdfProvider?.queryStylesheet && selectedRdfProvider?.resultStylesheet && workspace.viewPanel !== "providers");
+ const providerSelected = Boolean(!selectedRdfProvider?.furniture && !personalPerspectiveFromUri(selectedViewUri) && usesPerspectiveProviderHost(selectedRdfProvider) && workspace.viewPanel !== "providers");
  // Include the actual Personal facet values, not just geocoded marker values.
  // Some values in a facet have no corresponding mapped resource and must still
  // receive an item decoration when that facet is selected for Color By.
@@ -140,11 +159,11 @@ export function ViewTabCanvas({ workspace }: { workspace: WorkspaceController })
                 </div>;
  return <GraphServerHistoryScope foregroundCoordinator={workspace.foregroundCoordinator} foregroundGeneration={workspace.foregroundGeneration} active={isGraphServerPerspective && workspace.foregroundCapabilities.perspective} account={JSON.stringify([workspace.authSession?.graphStore,workspace.authSession?.graphPrefix,workspace.authSession?.username])} queryXml={workspace.queryXml}>
 {workspaceTab === "view" && <div className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-label="Views">
-                {!viewProvider && selectedView && !selectedView.furniture && <div className="flex shrink-0 items-center justify-end border-b px-4 py-2">{viewPagination}</div>}
+                {!viewProvider && selectedView && !selectedView.furniture && selectedView.execution !== "provider-host" && <div className="flex shrink-0 items-center justify-end border-b px-4 py-2">{viewPagination}</div>}
                 {selectedRdfProvider?.furniture && !viewProvider ? <p role="status" className="flex-1 p-4 text-sm text-muted-foreground">{workspace.searchError || workspace.viewDiscoveryError || (workspace.queryExecutionCancelled ? "Provider cancelled." : "Waiting for approved provider workspace…")}</p> : personalKind && !viewProvider && selectedView && workspace.viewPanel !== "providers" ? <>
                   {workspace.foregroundCapabilities.perspective ? <PersonalPerspectives key={`${selectedViewUri}:${workspace.foregroundGeneration}`} foregroundCoordinator={workspace.foregroundCoordinator} foregroundGeneration={workspace.foregroundGeneration} active={workspace.foregroundCapabilities.perspective} kind={personalKind} provider={selectedView} queryXml={workspace.queryXml} pageRows={pageUriRows} pageKey={pageKey} onReload={workspace.refreshQuery} onBrowse={() => workspace.setWorkspaceTab("browse")} onOpenShareUrl={workspace.openPinnedShareUrl}/> : <p role="status" className="flex-1 p-4 text-sm text-muted-foreground">{workspace.searchError || "Waiting for live Results…"}</p>}
                 </> : providerSelected && selectedRdfProvider && !viewProvider ? <>
-                  {workspace.foregroundCapabilities.perspective ? <PerspectiveProviderRuntime foregroundCoordinator={workspace.foregroundCoordinator} foregroundGeneration={workspace.foregroundGeneration} foregroundReady={workspace.foregroundCapabilities.perspective} key={selectedRdfProvider.uri} provider={selectedRdfProvider} queryXml={workspace.queryXml} pageRows={pageUriRows} pageKey={pageKey} queryTree={workspace.queryTree} addr={workspace.queryTree.attributes.addr ?? ""} visibleFacetTerms={visibleFacetTerms}/> : <p role="status" className="flex-1 p-4 text-sm text-muted-foreground">{workspace.searchError || "Waiting for live Results…"}</p>}
+                  {workspace.foregroundCapabilities.perspective ? <PerspectiveProviderRuntime foregroundCoordinator={workspace.foregroundCoordinator} foregroundGeneration={workspace.foregroundGeneration} foregroundReady={workspace.foregroundCapabilities.perspective} key={selectedRdfProvider.uri} provider={selectedRdfProvider} queryXml={workspace.queryXml} pageRows={pageUriRows} pageKey={pageKey} queryTree={workspace.queryTree} addr={workspace.queryTree.attributes.addr ?? ""} visibleFacetTerms={visibleFacetTerms} onOpenShareUrl={workspace.openPinnedShareUrl}/> : <p role="status" className="flex-1 p-4 text-sm text-muted-foreground">{workspace.searchError || "Waiting for live Results…"}</p>}
                 </> : <>
                 <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-background px-4 py-3">
                   {viewProvider ? <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1" role="group" aria-label={`Alphabet for ${viewProvider}`}>
@@ -196,7 +215,7 @@ export function ViewTabCanvas({ workspace }: { workspace: WorkspaceController })
                     onRegistryChange={() => workspace.setEndpointReloadRevision(revision => revision + 1)} />
 
                 </>}
-                {<ViewPage graphServerCards={isGraphServerPerspective ? graphServerCardRows : []}
+                {<ViewPage datasetDiagnostic={datasetStats.key===datasetKey?datasetStats:undefined} datasetCounts={datasetStats.key===datasetKey?datasetStats.counts:{}} datasetCountsPending={!workspace.queryExecutionCancelled&&workspace.foregroundCapabilities.perspective&&(datasetStats.key!==datasetKey||datasetStats.pending)} graphServerCards={isGraphServerPerspective ? graphServerCardRows : []}
                   selectedGraphCardUri={selectedGraphCardUri} onSelectGraphCard={toggleGraphCard} onRegisterEndpoint={workspace.accessCapabilities.canMutatePersonalStore ? setRegisterCandidate : undefined} canReadGraphHistory={workspace.accessCapabilities.canUsePersonalStore}
                   onBrowse={() => workspace.setWorkspaceTab("browse")} queryXml={workspace.queryXml} requiresBookmark={policyBookmarkNeeded} viewProvider={viewProvider} viewProviderLoading={viewProviderLoading} viewProviderError={viewProviderError} viewProviderCount={visibleProviderCount} viewProviderHtml={visibleProviderHtml} viewDiscoveryLoading={viewDiscoveryLoading} viewDiscoveryError={viewDiscoveryError} selectedView={selectedView} selectedViewUri={selectedViewUri} viewSelectionPending={viewDiscoveryLoading || workspace.queryContextLoading} viewRenderError={viewRenderError} viewHtml={viewHtml} viewRenderPhase={workspace.viewRenderPhase} kanbanGroupingOptions={workspace.kanbanGroupingOptions} kanbanGroupKey={workspace.kanbanGroupKey} onKanbanGroupChange={workspace.setKanbanGroupChoice} onKanbanMoveCard={workspace.kanbanMoveCard} onSelectEndpoint={(id) => { const endpoint = fctEndpoints.find((item) => item.id === id); if (endpoint && endpoint.id !== selectedEndpointId) void chooseFctEndpoint(endpoint.id); }} onRefreshEndpoint={(id) => { const endpoint = fctEndpoints.find((item) => item.id === id); if (!endpoint || checkingEndpointIds[id]) return; void checkSelectedGraphServer(endpoint).catch((error) => { toast.add({ title: "Could not refresh graph server health", description: error instanceof Error ? error.message : "Health check failed.", type: "error" }); }); }} onOpenResource={(uri) => {
                     // Provider cards are FCT result items. Selecting their Record

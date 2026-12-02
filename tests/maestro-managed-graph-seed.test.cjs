@@ -25,9 +25,10 @@ function fixture({failRead=false,failWrite=false,failManagedDelete=false,wrongTe
  const ctx={session,base,addr:base+'@https://example.test/sparql-auth'};
  const registry={SHACL_POLICIES:'shacl/policies',ONTOLOGY_CACHE:'ontology-cache',STATE_MACHINES:'state-machines',OTC_TRANSCODERS:'otc/transcoders',GRAPHS:'graphs',TENSOR:'tensor'};
  const doc={file:'example.ttl',destination:tensor?'tensor':'shacl/policies',digest:'sha256:'+'a'.repeat(64),triples};
- const guard=load('src/lib/personal-update-graph-guard.ts');
+ const guard=load('src/lib/personal-update-graph-guard.ts',{'../constants':load('src/constants.ts')});
  const readGuard=load('src/lib/sparql-read-guard.ts');
  const api=load('src/lib/client-graph-seed.ts',{
+  '../constants':load('src/constants.ts'),
   '@/lib/constants/graphs':{GRAPH:registry,resolveGraph:(k,b)=>b+'/'+k},
   '@/lib/client-personal-sparql':{personalContext:async()=>ctx,
    selectPersonal:async(query,context,signal,source,authority)=>{assert.equal(authority,"personal-initialization");assert.equal(context,ctx);signal?.throwIfAborted();assert.ok(readGuard.isBoundedReadOnlySparql(query,100000));calls.push(source);if(source==='GraphSeed:ReadDefinitions'||source==='GraphSeed:VerifyDefinitions'){assert.match(query,/COUNT\(\*\)[\s\S]*UNION/);assert.doesNotMatch(query,/FILTER| IN \(/);assert.ok(query.length<512);}if(failRead)throw Error('read failed');
@@ -137,4 +138,35 @@ test('Tensor uses the same cached assets, managed slots, actual verification and
  assert.throws(()=>f.api.managedSeedUpdates(plan,graph,rows.slice(0,-1)),/count/);
  assert.throws(()=>f.api.managedSeedUpdates(plan,graph,[...rows,rows.at(-1)]),/count/);
  assert.throws(()=>f.api.managedSeedUpdates(plan,graph,rows.slice(1)),/Incomplete/);
+ });
+
+ test('large RDF stylesheet supports insertion, replacement and deletion under the same UTF-8 limit',async()=>{
+ const f=fixture(),plan=await f.prepare(),guard=load('src/lib/personal-update-graph-guard.ts',{'../constants':load('src/constants.ts')}),max=load('src/constants.ts').SPARQL_UPDATE_MAX_BYTES;
+ const old=triple(template,rdf+'value',lit('<xsl:stylesheet>'+ 'é漢'.repeat(42000)+'</xsl:stylesheet>'));
+ const next=triple(template,rdf+'value',lit(old.object.value.replace('stylesheet','stylesheet version="3.0"')));
+ plan.documents[0].triples=[next];
+ const inserted=f.api.managedSeedUpdates(plan,graph,snapshot([]));
+ const replaced=f.api.managedSeedUpdates(plan,graph,snapshot([old]));
+ assert.equal(replaced.deletes.length,1);assert.equal(replaced.inserts.length,1);
+ assert.match(replaced.deletes[0],/^DELETE DATA/);assert.match(replaced.deletes[0],/é漢/);
+ assert.equal(replaced.inserts[0],inserted.inserts[0]);
+ for(const q of [...inserted.inserts,...replaced.deletes,...replaced.inserts]){
+   const bytes=Buffer.byteLength(q);assert.ok(bytes>95000&&bytes<=max);
+   assert.equal(guard.personalUpdateLengthLimit(q,base+'#bookmarks'),max);
+   const checked=guard.inspectPersonalUpdateGraphs(q);assert.equal(checked.hasImplicitGraph,false);assert.ok(checked.graphs.every(g=>g===graph));assert.ok(guard.hasExplicitPersonalUpdateTemplates(checked.structure));
+ }
+ const huge=triple(template,rdf+'value',lit('漢'.repeat(Math.ceil(max/3))));
+ plan.documents[0].triples=[huge];assert.throws(()=>f.api.managedSeedUpdates(plan,graph,snapshot([])),/atomic SPARQL limit/);
+ plan.documents[0].triples=[next];assert.throws(()=>f.api.managedSeedUpdates(plan,graph,snapshot([huge])),/atomic SPARQL limit/);
+ });
+
+ test('managed batches include full syntax and split only between RDF units',async()=>{
+ const f=fixture(),plan=await f.prepare(),max=load('src/constants.ts').SPARQL_UPDATE_MAX_BYTES;
+ const a=triple(template,rdf+'value',lit('a'.repeat(1100000))),b=triple(template,rdf+'value',lit('b'.repeat(1100000)));
+ plan.documents[0].triples=[a,b];
+ const inserts=f.api.managedSeedUpdates(plan,graph,snapshot([])).inserts;
+ assert.equal(inserts.length,2);assert.ok(inserts.every(q=>Buffer.byteLength(q)<=max));
+ plan.documents[0].triples=[triple(template,rdf+'value',lit('new'))];
+ const deletes=f.api.managedSeedUpdates(plan,graph,snapshot([a,b])).deletes;
+ assert.equal(deletes.length,2);assert.ok(deletes.every(q=>Buffer.byteLength(q)<=max));
  });

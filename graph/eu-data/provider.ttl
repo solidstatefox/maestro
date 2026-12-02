@@ -541,18 +541,18 @@ VALUES ?origin { </xsl:text>
   <span id="{$id}-row" class="flex min-w-0 items-start gap-2">
     <xsl:choose>
       <xsl:when test="contains(lower-case($role),'coordinator')">
-        <svg xmlns="http://www.w3.org/2000/svg" id="{$id}-role-coordinator-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-label="Coordinator" role="img"><path id="{$id}-coordinator-tower" d="M6 22h12M9 22V9m6 13V9M7 9h10l-1-5H8zM12 2v2M8 13h8M8 17h8"/></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" id="{$id}-role-coordinator-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" data-maestro-icon="true" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-label="Coordinator" role="img"><path id="{$id}-coordinator-tower" d="M6 22h12M9 22V9m6 13V9M7 9h10l-1-5H8zM12 2v2M8 13h8M8 17h8"/></svg>
       </xsl:when>
       <xsl:when test="contains(lower-case($role),'partner')">
-        <svg xmlns="http://www.w3.org/2000/svg" id="{$id}-role-partner-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-label="Partner" role="img"><path id="{$id}-partner-hands" d="m2 8 3-3 4 2 3-2 4 1 3 5-4 6-3-1-3-3-2 2-5-4zM9 7l3 2 4-3m-4 8 3 3M9 11l3 3"/></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" id="{$id}-role-partner-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" data-maestro-icon="true" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-label="Partner" role="img"><path id="{$id}-partner-hands" d="m2 8 3-3 4 2 3-2 4 1 3 5-4 6-3-1-3-3-2 2-5-4zM9 7l3 2 4-3m-4 8 3 3M9 11l3 3"/></svg>
       </xsl:when>
       <xsl:when test="contains(replace(lower-case($role),'[^a-z]',''),'thirdparty')">
         <!-- Lucide users-round-collaboration: visually distinct two-way group. -->
-        <svg xmlns="http://www.w3.org/2000/svg" id="{$id}-role-thirdparty-icon" data-maestro-icon="users-round-collaboration" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-label="Third-party collaborator" role="img"><path id="{$id}-thirdparty-person-a" d="M8 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"/><path id="{$id}-thirdparty-person-b" d="M16.7 13a4 4 0 0 0 0-8"/><path id="{$id}-thirdparty-group-a" d="M2 21v-2a6 6 0 0 1 10-4.5"/><path id="{$id}-thirdparty-group-b" d="M16 15a6 6 0 0 1 6 6"/><path id="{$id}-thirdparty-collaboration" d="m11 18 2-2 2 2m-2-2v5"/></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" id="{$id}-role-thirdparty-icon" data-maestro-icon="users-round-collaboration" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-label="Third-party collaborator" role="img"><path id="{$id}-thirdparty-person-a" d="M8 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"/><path id="{$id}-thirdparty-person-b" d="M16.7 13a4 4 0 0 0 0-8"/><path id="{$id}-thirdparty-group-a" d="M2 21v-2a6 6 0 0 1 10-4.5"/><path id="{$id}-thirdparty-group-b" d="M16 15a6 6 0 0 1 6 6"/><path id="{$id}-thirdparty-collaboration" d="m11 18 2-2 2 2m-2-2v5"/></svg>
       </xsl:when>
       <xsl:when test="contains(lower-case($role),'participant')">
         <!-- Lucide users. -->
-        <svg xmlns="http://www.w3.org/2000/svg" id="{$id}-role-participant-icon" data-maestro-icon="users" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-label="Participant" role="img"><path id="{$id}-participant-group" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle id="{$id}-participant-person" cx="9" cy="7" r="4"/><path id="{$id}-participant-other-a" d="M22 21v-2a4 4 0 0 0-3-3.87"/><path id="{$id}-participant-other-b" d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" id="{$id}-role-participant-icon" data-maestro-icon="users" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-label="Participant" role="img"><path id="{$id}-participant-group" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle id="{$id}-participant-person" cx="9" cy="7" r="4"/><path id="{$id}-participant-other-a" d="M22 21v-2a4 4 0 0 0-3-3.87"/><path id="{$id}-participant-other-b" d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
       </xsl:when>
     </xsl:choose>
     <xsl:choose>
@@ -599,7 +599,7 @@ VALUES ?origin { </xsl:text>
      placeholders were not interpreted by this renderer. -->
 <xsl:template name="project-status-svg">
   <xsl:param name="icon" as="xs:string"/>
-  <svg xmlns="http://www.w3.org/2000/svg" id="eu-project-status-glyph" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5" aria-hidden="true">
+  <svg xmlns="http://www.w3.org/2000/svg" id="eu-project-status-glyph" viewBox="0 0 24 24" width="24" height="24" fill="none" data-maestro-icon="true" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" class="size-5" aria-hidden="true">
     <xsl:choose>
       <xsl:when test="$icon = 'circle-fading-check'">
         <path id="eu-project-status-ring" d="M12 2a10 10 0 0 1 7.38 16.75"/>
@@ -642,10 +642,10 @@ VALUES ?origin { </xsl:text>
         <span id="{$id}-amount" class="tabular-nums"><xsl:value-of select="format-number(xs:decimal($amount),'#.##0,##','eu')"/></span>
         <xsl:choose>
           <xsl:when test="$currency='EUR'">
-            <svg xmlns="http://www.w3.org/2000/svg" id="{$id}-currency-icon" viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Euro"><path id="{$id}-currency-path" d="M4 10h12M4 14h12M19 6a8 8 0 1 0 0 12"/></svg>
+            <svg xmlns="http://www.w3.org/2000/svg" id="{$id}-currency-icon" viewBox="0 0 24 24" width="15" height="15" data-maestro-icon="true" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Euro"><path id="{$id}-currency-path" d="M4 10h12M4 14h12M19 6a8 8 0 1 0 0 12"/></svg>
           </xsl:when>
           <xsl:when test="$currency='USD'">
-            <svg xmlns="http://www.w3.org/2000/svg" id="{$id}-currency-icon" viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"><path id="{$id}-currency-path" d="M12 2v20M17 5H9a4 4 0 0 0 0 8h6a4 4 0 0 1 0 8H6"/></svg>
+            <svg xmlns="http://www.w3.org/2000/svg" id="{$id}-currency-icon" viewBox="0 0 24 24" width="15" height="15" data-maestro-icon="true" stroke="currentColor" fill="none" stroke-linecap="round"><path id="{$id}-currency-path" d="M12 2v20M17 5H9a4 4 0 0 0 0 8h6a4 4 0 0 1 0 8H6"/></svg>
           </xsl:when>
           <xsl:otherwise><span id="{$id}-currency-code" class="text-xs text-muted-foreground"><xsl:value-of select="$currency"/></span></xsl:otherwise>
         </xsl:choose>
@@ -902,7 +902,7 @@ VALUES ?origin { </xsl:text>
           <span id="eu-project-class">Project</span>
           <xsl:if test="$acronymRow and $acronym != '' ">
             <!-- Lucide Dot: compact visual separator, not a new RDF predicate. -->
-            <svg xmlns="http://www.w3.org/2000/svg" id="eu-project-acronym-separator" viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true" class="size-4 shrink-0"><path id="eu-project-acronym-separator-dot" d="M12 12h.01"/></svg>
+            <svg xmlns="http://www.w3.org/2000/svg" id="eu-project-acronym-separator" viewBox="0 0 24 24" width="15" height="15" data-maestro-icon="true" stroke="currentColor" stroke-linecap="round" aria-hidden="true" class="size-4 shrink-0"><path id="eu-project-acronym-separator-dot" d="M12 12h.01"/></svg>
             <xsl:choose>
               <xsl:when test="$acronymTerm/@datatype = 'uri' or $acronymTerm/@termType = 'uri'">
                 <a id="eu-project-acronym" href="#" data-maestro-preserve-formatted-label="true" class="min-w-0 break-words font-medium normal-case tracking-normal text-primary hover:underline">
@@ -921,7 +921,7 @@ VALUES ?origin { </xsl:text>
           <xsl:variable name="icon" select="if ($statusCode = 'SIGNED') then 'circle-fading-check' else if ($statusCode = ('CLOSED','TERMINATED')) then 'circle-x' else 'circle-question-mark'"/>
           <xsl:variable name="statusLabel" select="if ($statusCode = 'SIGNED') then 'Signed' else if ($statusCode = 'CLOSED') then 'Closed' else if ($statusCode = 'TERMINATED') then 'Terminated' else if ($statusRow) then string($statusRow/fct:column[3]) else 'Unknown status'"/>
           <xsl:if test="$statusRow">
-            <svg xmlns="http://www.w3.org/2000/svg" id="eu-project-status-separator" viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true" class="size-4 shrink-0"><path id="eu-project-status-separator-dot" d="M12 12h.01"/></svg>
+            <svg xmlns="http://www.w3.org/2000/svg" id="eu-project-status-separator" viewBox="0 0 24 24" width="15" height="15" data-maestro-icon="true" stroke="currentColor" stroke-linecap="round" aria-hidden="true" class="size-4 shrink-0"><path id="eu-project-status-separator-dot" d="M12 12h.01"/></svg>
           </xsl:if>
           <xsl:choose>
             <xsl:when test="$statusRow">

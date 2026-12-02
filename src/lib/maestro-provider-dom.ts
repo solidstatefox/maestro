@@ -55,6 +55,18 @@ export async function loadMaestroUiLibrary(name: "maplibre-gl") {
 
 const mountedSignals = new Map<string, AbortSignal>();
 const mountScopes = new WeakMap<AbortSignal, MaestroQueryScope>();
+type ProviderShareNavigation = {queryXml:string;openShareUrl:(url:string)=>boolean};
+const shareNavigationMounts = new WeakMap<AbortSignal,ProviderShareNavigation>();
+export function registerProviderShareNavigation(signal:AbortSignal,navigation:ProviderShareNavigation){
+  requireMountScope(signal);
+  shareNavigationMounts.set(signal,navigation);
+}
+export function providerShareNavigation(signal:AbortSignal):ProviderShareNavigation {
+  requireMountScope(signal);
+  const navigation=shareNavigationMounts.get(signal);
+  if(!navigation)throw new Error("Provider share navigation unavailable.");
+  return {queryXml:navigation.queryXml,openShareUrl:url=>{requireMountScope(signal);return navigation.openShareUrl(url);}};
+}
 const facetPresentation = new WeakMap<AbortSignal,ProviderFacetPresentation>();
 function requireFacetPresentation(signal:AbortSignal) {
   requireMountScope(signal);
@@ -95,6 +107,7 @@ export function unregisterMaestroProviderMount(urn: string, signal: AbortSignal)
   const current = mountedSignals.get(urn) === signal;
   if (current) mountedSignals.delete(urn);
   mountScopes.delete(signal);
+  shareNavigationMounts.delete(signal);
   facetPresentation.delete(signal);
   const furniture=furnitureMounts.get(signal);
   if (current) furniture?.highlightNode?.("");
@@ -131,7 +144,7 @@ export type MaestroProviderBrowserApi = {
   setResultsPage: (page:number,signal:AbortSignal) => void;
   getWorkspaceContext: (signal:AbortSignal) => {queryXml:string; scope:MaestroQueryScope};
   executeEvidenceQuery: (query:Parameters<typeof executeProviderEvidenceQuery>[0], signal:AbortSignal) => ReturnType<typeof executeProviderEvidenceQuery>;
-  mountWorkspaceLibrary: (name:"resemblance",signal:AbortSignal) => Promise<void>;
+  mountWorkspaceLibrary: (name:"resemblance"|"graph-manager",signal:AbortSignal) => Promise<void>;
 };
 declare global { interface Window { MaestroProvider?: MaestroProviderBrowserApi } }
 
@@ -181,6 +194,15 @@ export function installMaestroProviderBridge(): MaestroProviderBrowserApi {
     },
     executeEvidenceQuery: (query,signal) => { requireFurniture(signal); return executeProviderEvidenceQuery(query,signal,requireMountScope(signal)); },
     mountWorkspaceLibrary: async (name,signal) => {
+      if(name==="graph-manager"){
+        const scope=requireMountScope(signal),urn="urn:maestro:component:view:provider";
+        if(scope.tab!=="view"||scope.ribbon!=="perspectives:gttp://ggg.maestro.ui/provider/graph-manager"||mountedSignals.get(urn)!==signal)throw new Error("Graph Manager requires its approved foreground mount.");
+        const target=resolveMaestroComponent(urn)?.querySelector<HTMLElement>("[data-workspace-library='graph-manager']");
+        if(!target||target.dataset.libraryMounted)throw new Error("Graph Manager target unavailable or already mounted.");
+        target.dataset.libraryMounted="true";
+        const library=await import("@/canvas/tab/view/personal-graph-manager");requireMountScope(signal);
+        library.mountPersonalGraphManager(target,signal,scope,providerShareNavigation(signal));return;
+      }
       const furniture = requireFurniture(signal);
       if (name !== "resemblance" || furniture.mountedLibrary || !furniture.hostUrn) throw new Error("Unsupported or duplicate workspace library mount.");
       furniture.mountedLibrary = true;

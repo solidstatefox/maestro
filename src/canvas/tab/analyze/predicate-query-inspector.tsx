@@ -1,7 +1,8 @@
 "use client";
+import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { Code2 } from "lucide-react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Dialog, DialogFooter, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { CodeBlock } from "@/components/ui/code-block";
 import { LeftWidgetButtonTray } from "@/components/ui/left-widget-button-tray";
 import type { QueryTrace } from "@/lib/predicate-query-diagnostics";
@@ -16,5 +17,6 @@ export function PredicateQueryTray({entries,label="Inspect analysis queries"}:{e
         {entries.map((entry,i)=><option key={i} value={i}>{i+1}. {entry.label}</option>)}
       </select>{selected.endpoint && <p className="break-all text-xs text-muted-foreground">{selected.endpoint}</p>}
       <CodeBlock className="min-h-0 flex-1" code={selected.query} language={selected.language} executionAddr={selected.endpoint} filename={`analysis-${index+1}.${selected.language === "xml" ? "xml" : "sparql"}`}/></>}
+    <DialogFooter className=""><Button variant="outline" onClick={()=>setOpen(false)}>Close</Button></DialogFooter>
     </DialogContent></Dialog></>;
 }

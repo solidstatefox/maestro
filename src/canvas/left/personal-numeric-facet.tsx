@@ -1,5 +1,7 @@
 "use client";
 import { useFacetProviderRendered } from "@/canvas/diagnostics/facet-provider-progress";
+import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
+import { isVirtuosoAnytime,virtuosoAnytimeMessage } from "@/lib/virtuoso-anytime";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { useProviderWidgetLifecycle } from "@/canvas/diagnostics/use-provider-widget-lifecycle";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -57,6 +59,7 @@ export function NumericFacetContent({ provider, tree, property, selected, onRang
     catch (reason) { return {sparql: null, error: reason instanceof Error ? reason.message : String(reason)}; }
   }, [tree, property, provider]);
   const query = domainCompilation.sparql;
+  const [anytime,setAnytime]=useState("");const [retry,setRetry]=useState(0);
   const [domain, setDomain] = useState<[number, number] | null>(null);
   const [domainKey, setDomainKey] = useState("");
   const [settledDomainKey, setSettledDomainKey] = useState("");
@@ -79,7 +82,7 @@ export function NumericFacetContent({ provider, tree, property, selected, onRang
     // scope is being measured. The slider is disabled until the new scope is
     // confirmed; no stale bound can be committed to the live query.
     resetMaestroQueryExecutionScope(`component:numeric:${property}`);
-    setLoading(true); setDraft(null); setEditingBound(null); setError(""); setSettledDomainKey("");
+    setLoading(true); setDraft(null); setEditingBound(null); setError(""); setSettledDomainKey("");setAnytime("");
     if (!query) { setDomain(null); setError(domainCompilation.error || "Numeric domain could not be compiled for this FCT query scope."); setLoading(false); setSettledDomainKey(scopeKey); return () => controller.abort(); }
     void (async () => {
       try {
@@ -94,9 +97,11 @@ export function NumericFacetContent({ provider, tree, property, selected, onRang
         let data: { error?: string; incomplete?: boolean; min?: string | null; max?: string | null } = {};
         try { data = JSON.parse(responseBody) as typeof data; } catch { /* retain the raw upstream failure */ }
         if (!response.ok) throw new Error(`Numeric domain HTTP ${response.status} ${response.statusText}; ${data.error ?? responseBody.slice(0, 4000)}; endpoint ${tree.attributes.addr}; count projection SPARQL:\n${query}`);
-        if (data.incomplete) throw new Error("Numeric domain query timed out before completing.");
+
         const min = numeric(data.min ?? undefined);const max = numeric(data.max ?? undefined);
         if (controller.signal.aborted) return;
+        const partial=isVirtuosoAnytime(response,responseBody);setAnytime(partial?virtuosoAnytimeMessage(response,responseBody):"");
+        if(partial&&(data.min==null||data.max==null)){setDomain(null);return;}
         if (data.min == null && data.max == null) throw new Error("No finite numeric values in this FCT query scope.");
         if (min === null || max === null || min > max) throw new Error(`Numeric facet returned an invalid MIN/MAX domain: ${String(data.min)} / ${String(data.max)}.`);
         setDomain([min, max]);
@@ -108,19 +113,21 @@ export function NumericFacetContent({ provider, tree, property, selected, onRang
       }
     })();
     return () => controller.abort();
-  }, [query, domainCompilation.error, tree.attributes.addr]);
+  }, [query, domainCompilation.error, tree.attributes.addr,retry]);
   const domainIsCurrent = Boolean(domain && domainKey === scopeKey);
   const canRetainDomain = Boolean(domain && domainKey.startsWith(`${tree.attributes.addr}\u0000`));
   const refreshing = !domainIsCurrent || loading;
   useFacetProviderRendered(!loading && settledDomainKey === scopeKey);
   // Never display one graph server's numeric domain as another server's domain.
+  const marker=<IncompleteWidgetIndicator source={`NumericFacet:${provider.uri}:${property}`} localStatus={{incomplete:!!anytime,message:anytime}} onRetry={()=>setRetry(v=>v+1)}/>;
+  if ((!domain||!canRetainDomain)&&anytime&&!loading&&!error)return <div className="flex items-center gap-1">{marker}</div>;
   if (!domain || !canRetainDomain) return error ? <ErrorDetails prefix="Numeric facet" error={error} /> :
     <div data-provider-phase={widgetPhase} className="flex h-56 w-[104px] shrink-0 flex-col items-center gap-3 overflow-hidden border-r pr-2 text-[10px] leading-tight" aria-label="Loading numeric facet domain">
       <span className="block w-full min-w-0 text-center text-[10px] leading-tight [&>span]:flex [&>span]:flex-wrap [&>span]:justify-center [&>span]:gap-0.5 [&>span]:whitespace-normal"><ElapsedStatus label="Updating range…" category="counts" clockScope={`component:numeric:${property}`} /></span>
       <div className="mx-auto h-full w-1.5 animate-pulse rounded bg-muted" />
     </div>;
   const [min,max] = domain;
-  if (min === max) return <div data-provider-phase={widgetPhase} aria-busy={refreshing} className="flex h-56 w-[104px] shrink-0 flex-col items-center justify-center gap-2 border-r pr-2 text-xs text-muted-foreground" aria-label="Constant numeric domain">
+  if (min === max) return <div data-provider-phase={widgetPhase} aria-busy={refreshing} className="flex h-56 w-[104px] shrink-0 flex-col items-center justify-center gap-2 border-r pr-2 text-xs text-muted-foreground" aria-label="Constant numeric domain">{marker}
     {(refreshing || error) && <span className="w-full min-w-0 break-words text-center text-[10px] leading-tight">{error ? "Domain unavailable" : "Updating range…"}</span>}
     {display(min)}
     <button type="button" disabled={refreshing || Boolean(error)} className="rounded px-1 underline hover:text-foreground" onClick={() => {setDraft(null);onRangeChange(property,"","");}}>Reset</button>
@@ -148,7 +155,7 @@ export function NumericFacetContent({ provider, tree, property, selected, onRang
   // Radix places MAX at the top of a vertical slider and MIN at the bottom.
   // The first value is the lower bound (bottom thumb), the second is the
   // upper bound (top thumb). Keep those labels in the same visual order.
-  return <div data-provider-phase={widgetPhase} aria-busy={refreshing} className={`flex h-56 w-[104px] shrink-0 flex-col items-center gap-1 border-r pr-2 text-[10px] tabular-nums ${refreshing ? "opacity-50" : ""}`} data-numeric-facet-provider={provider.uri}>
+  return <div data-provider-phase={widgetPhase} aria-busy={refreshing} className={`flex h-56 w-[104px] shrink-0 flex-col items-center gap-1 border-r pr-2 text-[10px] tabular-nums ${refreshing ? "opacity-50" : ""}`} data-numeric-facet-provider={provider.uri}>{marker}
     {(refreshing || error) && <div role="status" className="w-full min-w-0 text-center text-[10px] leading-tight text-muted-foreground">{error ? "Domain unavailable" : <span className="block w-full min-w-0 text-center text-[10px] leading-tight [&>span]:flex [&>span]:flex-wrap [&>span]:justify-center [&>span]:gap-0.5 [&>span]:whitespace-normal"><ElapsedStatus label="Updating range…" category="counts" clockScope={`component:numeric:${property}`} /></span>}</div>}
     <div className="w-full text-center leading-tight" aria-label={`Domain maximum ${format(max)}; selected upper bound ${format(current[1])}`}>
       <div className="text-muted-foreground">Max {display(max)}</div>

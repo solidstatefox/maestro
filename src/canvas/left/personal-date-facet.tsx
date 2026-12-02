@@ -11,6 +11,8 @@ import { readMaestroWidgetTimeouts } from "@/lib/maestro-query-timeouts";
 import { cachedFetchFct, maestroQueryFetch } from "@/lib/client-query-cache";
 import { buildFctTemporalDomainSparql } from "@/lib/fct-count-sparql";
 import { parseFctQueryXml } from "@/canvas/utils/query-controller";
+import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
+import { isVirtuosoAnytime,virtuosoAnytimeMessage } from "@/lib/virtuoso-anytime";
 import { readFctResponse } from "@/canvas/utils/fct-response";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ButtonGroup } from "@/components/ui/button-group";
@@ -107,6 +109,7 @@ export function TemporalFacetContent({ provider, scopeNodes, queryXml, onRangeCh
   const [weekStart, setWeekStart] = useState(() => dateAt(new Date().getUTCFullYear(),new Date().getUTCMonth(),1));
   const [counts, setCounts] = useState<Map<string, number>>(new Map());
   const [domain, setDomain] = useState<{ min: string; max: string } | null>(null);
+  const [domainAnytime,setDomainAnytime]=useState("");const [bucketAnytime,setBucketAnytime]=useState("");const [anytimeRetry,setAnytimeRetry]=useState(0);
   const [domainLoading, setDomainLoading] = useState(true);
   const [domainError, setDomainError] = useState("");
   const [fetching, setFetching] = useState(false);
@@ -141,7 +144,7 @@ export function TemporalFacetContent({ provider, scopeNodes, queryXml, onRangeCh
   const [settledDomain, setSettledDomain] = useState<{ request: typeof domainRequest } | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    setDomainLoading(true); setDomainError(""); setSettledDomain(null);
+    setDomainLoading(true); setDomainError(""); setSettledDomain(null);setDomainAnytime("");
     if (!domainRequest) { setDomain(null); setDomainError("Temporal domain query is unavailable."); setDomainLoading(false); setSettledDomain({request:domainRequest}); return () => controller.abort(); }
     void (async () => {
       try {
@@ -152,8 +155,10 @@ export function TemporalFacetContent({ provider, scopeNodes, queryXml, onRangeCh
         });
         const data = await response.json() as { error?: string; incomplete?: boolean; min?: string | null; max?: string | null };
         if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status}`);
-        if (data.incomplete) throw new Error("Date domain query timed out before completing.");
+        if(controller.signal.aborted)return;const partial=data.incomplete===true||isVirtuosoAnytime(response);setDomainAnytime(partial?virtuosoAnytimeMessage(response):"");
+
         const min = temporalDayDomain(data.min, "min"), max = temporalDayDomain(data.max, "max");
+        if(partial&&(!min||!max)){setDomain(null);return;}
         if (!min || !max || min > max)
           throw new Error("No valid date domain returned for this property.");
         if (!controller.signal.aborted) setDomain({ min, max });
@@ -162,7 +167,7 @@ export function TemporalFacetContent({ provider, scopeNodes, queryXml, onRangeCh
       } finally { if (!controller.signal.aborted) { setDomainLoading(false); setSettledDomain({request:domainRequest}); } }
     })();
     return () => controller.abort();
-  }, [domainRequest, provider.property]);
+  }, [domainRequest, provider.property,anytimeRetry]);
   // Async domain arrival must not overwrite the bound From/To with the
   // dataset minimum. A manually navigated in-domain month stays put.
   useEffect(() => {
@@ -193,7 +198,7 @@ export function TemporalFacetContent({ provider, scopeNodes, queryXml, onRangeCh
     const controller = new AbortController();
     setSettledBuckets(null);
     if (!query) { setCounts(new Map()); setFetching(false); setCountsLoaded(false); setSettledBuckets({query}); return () => controller.abort(); }
-    setFetching(true); setCountsLoaded(false); setError("");
+    setFetching(true); setCountsLoaded(false); setError("");setBucketAnytime("");
     void (async () => {
       try {
         const response = await cachedFetchFct("/proxy/api/fct", {
@@ -203,6 +208,7 @@ export function TemporalFacetContent({ provider, scopeNodes, queryXml, onRangeCh
         const data = await readFctResponse(response);
         if (data.error) throw new Error(String(data.error));
         if (controller.signal.aborted) return;
+        setBucketAnytime(data.incomplete?data.warning||data.sqlMessage||"Virtuoso Anytime results are incomplete.":"");
         const totals = new Map<string, number>();
         for (const columns of data.rows) {
           const key = normalizedBucket(columns[0]?.value ?? "", bucketView);
@@ -216,7 +222,7 @@ export function TemporalFacetContent({ provider, scopeNodes, queryXml, onRangeCh
       } finally { if (!controller.signal.aborted) { setFetching(false); setSettledBuckets({query}); } }
     })();
     return () => controller.abort();
-  }, [query, bucketView, provider.property]);
+  }, [query, bucketView, provider.property,anytimeRetry]);
   // The day buckets originate from the same date facet as the visible calendar.
   // A domain aggregate must not reject dates for which the facet returned data.
   // Conservative reconciliation also prevents mismatched zoom levels.
@@ -297,6 +303,7 @@ export function TemporalFacetContent({ provider, scopeNodes, queryXml, onRangeCh
   useFacetProviderRendered(Boolean(settledDomain && settledDomain.request === domainRequest &&
     settledBuckets && settledBuckets.query === query && !domainLoading && !fetching));
   return <div data-provider-phase={widgetPhase} className="flex min-w-0 flex-col gap-2" aria-label={`${provider.label} calendar and range`}>
+    <IncompleteWidgetIndicator source={`TemporalFacet:${provider.property}`} localStatus={{incomplete:!!(domainAnytime||bucketAnytime),message:[domainAnytime,bucketAnytime].filter(Boolean).join("\n")}} onRetry={()=>setAnytimeRetry(v=>v+1)}/>
     <div className="flex flex-col gap-2">
       <DateTimePicker label={`From (min: ${effectiveDomain?.min ?? (domainLoading ? "loading…" : "unknown")})`} value={from} minDate={effectiveDomain?.min} maxDate={effectiveDomain?.max} onChange={next => updateRange(next, to)} />
       <DateTimePicker label={`To (max: ${effectiveDomain?.max ?? (domainLoading ? "loading…" : "unknown")})`} value={to} minDate={effectiveDomain?.min} maxDate={effectiveDomain?.max} onChange={next => updateRange(from, next)} />

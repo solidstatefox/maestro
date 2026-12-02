@@ -30,7 +30,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarImage, AvatarFallback, AvatarBadge } from "@/components/ui/avatar";
 import { Toggle } from "@/components/ui/toggle";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogFooter, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 import { toast } from "@/components/ui/toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -380,6 +380,8 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
     cancelMaestroPage,
     queryExecutionCancelled,
     queryActivityPending,
+    viewDiscoveryWaiting,
+    viewDiscoveryStage,
     resetQuery,
     setSearch,
     setGroupByPropertyUri,
@@ -551,7 +553,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                         <span className="min-w-0 flex-1 truncate text-xs" title={query.label}>{name}</span>
                         <button type="button" className="inline-flex size-6 shrink-0 items-center justify-center rounded hover:bg-accent" aria-label={`Cancel ${name}`} title={`Cancel ${name}`} onClick={event => { event.preventDefault(); event.stopPropagation(); cancelIndividualMaestroQuery(query.id); }}><X className="size-3.5" aria-hidden="true" /></button>
                       </div>;
-                    }) : <span className="px-1 text-xs text-muted-foreground">Loading before dispatch</span>}
+                    }) : <span className="px-1 text-xs text-muted-foreground">{viewDiscoveryWaiting || (viewDiscoveryStage ? `${viewDiscoveryStage} · before dispatch` : "Loading before dispatch")}</span>}
                   </section>}
                   {!showCancel && <div className="px-1 pt-1 text-[11px] text-muted-foreground">Refresh current query</div>}
                 </div> : "Refresh query (check selected graph server only if not green)"}
@@ -654,6 +656,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                   </div>
                 </dl>
                 <p className="mt-2 text-xs text-muted-foreground">Access is true when a test triple of ephemeral URIs could be inserted into, then deleted from, this graph.</p>
+                <DialogFooter className="-mx-5 -mb-5"><DialogClose render={<Button variant="outline"/>}>Close</DialogClose></DialogFooter>
               </DialogContent>
             </Dialog>
             <Label htmlFor="fct-endpoint" aria-label="Graph server" className="flex shrink-0 items-center border-x border-border/60 px-2 text-muted-foreground">
@@ -938,10 +941,10 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                   </MaestroSelect>
                 </div>
                 </fieldset>
-                <div className="flex justify-end gap-2 pt-1">
+                <DialogFooter className="-mx-5 -mb-5">
                   <Button type="button" variant="outline" disabled={dialogBusy} onClick={closeBookmarkDialog}>Cancel</Button>
                   <Button type="submit" disabled={dialogBusy || (editingMetadata && !metadataEditable)}>{dialogBusy ? <ElapsedStatus label="Updating…" category="other" /> : editingMetadata ? "Update" : "Update bookmark"}</Button>
-                </div>
+                </DialogFooter>
               </form>
             </DialogContent>
         </Dialog>
@@ -1335,7 +1338,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                 <ErrorDetails prefix="Login" error={loginError} verbatim />
               )}
 
-              <div className="flex justify-between items-center pt-2">
+              <DialogFooter className="-mx-5 -mb-5 justify-between">
                 <Button type="button" variant="outline" disabled={loginTesting} onClick={() => setLoginDialogOpen(false)}>
                   Cancel
                 </Button>
@@ -1344,7 +1347,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                     {loginTesting ? "Connecting…" : "Connect"}
                   </Button>
                 </div>
-              </div>
+              </DialogFooter>
             </form>
           </DialogContent>
         </Dialog>

@@ -9,7 +9,7 @@ from rdflib.collection import Collection
 P = Path(__file__).resolve().parent
 M = Namespace('gttp://ggg.maestro.ecosys/ns/ui#')
 manifest = {k:v for k,v in json.loads((P.parent/'manifest.json').read_text()).items() if v=='tensor'}
-expected = {f.relative_to(P.parent).as_posix() for f in P.rglob('*.ttl') if 'examples' not in f.relative_to(P).parts}
+expected = {f.relative_to(P.parent).as_posix() for f in P.rglob('*.ttl') if 'examples' not in f.relative_to(P).parts and f.name != 'provider.ttl'}
 assert set(manifest) == expected and set(manifest.values()) == {'tensor'}
 assert json.loads((P.parent/'graph-registry.json').read_text())['tensor']=='{base}/tensor'
 g = Graph()
@@ -66,19 +66,19 @@ def check(g, n):
                     for limit in g.objects(p,pred): assert compare(val.toPython(),limit.toPython()),(s,p,val,limit)
     rows=list(g.query((P/'discover.rq').read_text())); assert len(rows)==n and len({r.function for r in rows})==n
     return funcs
-funcs=check(g,54)
-assert len({one(g,one(g,f,M.tensorImplementation),M.tensorEntryPoint) for f in funcs})==54
+funcs=check(g,55)
+assert len({one(g,one(g,f,M.tensorImplementation),M.tensorEntryPoint) for f in funcs})==55
 for cls,default in [(M.AggregationFunction,M.WeightedRadialRMS),(M.SpecificationFunction,M.ExponentialSpecification),(M.TensorMissingPolicy,M.MissingZero)]:
     assert {s for s in g.subjects(RDF.type,cls) if (s,M.tensorDefault,Literal(True)) in g}=={default}
 assert len(set(g.subjects(RDF.type,M.TensorMissingPolicy)))==4
 for pred in [M.CorrespondenceFunction,M.InterpolationFunction]: assert not list(g.subjects(RDF.type,pred))
 print(f'PASS: {len(manifest)} manifest seed TTL files; {len(g)} unique RDF triples in seed union')
-print('PASS: 54 unique function declarations and kernel keys, versioned references and compatible default normalizations')
+print('PASS: 55 unique function declarations and kernel keys, versioned references and compatible default normalizations')
 print('PASS: parameter names/orders/types/defaults/bounds, default aggregation/specification/missing policy, four missing policies')
-print('PASS: discovery SPARQL returns exactly 54 distinct declarations')
+print('PASS: discovery SPARQL returns exactly 55 distinct declarations')
 print('Catalog counts:',dict(Counter(str(c).split('#')[-1] for c in funcs.values())))
-g.parse(P/'examples/enrollment-profile.ttl',format='turtle'); check(g,56)
-print('PASS: optional RDF-only example extends discovery to 56 functions, reusing existing implementation keys')
+g.parse(P/'examples/enrollment-profile.ttl',format='turtle'); check(g,57)
+print('PASS: optional RDF-only example extends discovery to 57 functions, reusing existing implementation keys')
 sem=M.SemanticTextDistance; emb=M.VirtuosoTextEmbedding
 assert one(g,sem,M.tensorEmbeddingFunction)==emb
 assert one(g,sem,M.tensorEmbeddingVersion)==one(g,emb,M.tensorVersion)

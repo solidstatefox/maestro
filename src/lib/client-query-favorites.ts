@@ -10,6 +10,9 @@ import { canonicalQueryIdentityXml } from "@/lib/query-identity";
 import { historyQueryRdf, VFCT } from "@/lib/history-query-rdf";
 import { XMLParser } from "fast-xml-parser";
 import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
+import { readRdfArchive } from "./paged-rdf-archive";
+import { archiveZip } from "./rdf-archive-zip";
+import { bookmarkBatchEntries } from "./rdf-archive-batches";
 import { personalContext, selectPersonal, updatePersonal, type PersonalContext, type PersonalRows } from "@/lib/client-personal-sparql";
 
 const VFCT_NS = "https://vos.openlinksw.com/owiki/wiki/VOS/VirtFacetBrowserAPIs#";
@@ -236,16 +239,11 @@ async function postFavorites(request: Request, ctx: PersonalContext) {
     // Portable RDF-term archive. Import always targets this user's personal
     // Bookmarks graph; the archive cannot select or override the destination.
     if (action === "exportBookmarks") {
-      const query = `SELECT ?s ?p ?o WHERE { GRAPH ${bookmarkGraph} { ?s ?p ?o } } LIMIT 20001`;
-      const result = await queryPersonal(query);
-      const triples = result.results?.bindings ?? [];
-      // Limit output so an upstream truncation cannot silently create an archive
-      // mistaken for a complete backup. Fail explicitly when this bound is hit.
-      if (triples.length > 20000) return json({ error: "Bookmarks graph exceeds the 20,000-triple export safety limit." }, { status: 413 });
-      for (const row of triples) {
-        if (!row.s || !row.p || !row.o) return json({ error: "The graph server returned an incomplete bookmark triple." }, { status: 502 });
-      }
-      return json({ format: "maestro-bookmarks-rdf-json", version: 1, triples: triples.map(({s,p,o}) => ({ s,p,o })) }, { headers: { "Cache-Control": "no-store" } });
+      const triples=await readRdfArchive(`${baseGraph}#bookmarks`,q=>selectPersonal(q,ctx,request.signal,"HistoryBookmarks:exportBookmarks","view",{tab:"personal",ribbon:"session"}),request.signal);
+      const entries=bookmarkBatchEntries(triples);
+      const blob=archiveZip([...entries,{name:"manifest.json",content:JSON.stringify({format:"maestro-bookmarks-rdf-json-batches",version:1,count:triples.length,batches:entries.length},null,2)}]);
+      request.signal.throwIfAborted();if((await personalContext()).session!==ctx.session)throw new Error("Personal session changed.");
+      return new Response(blob,{headers:{"Content-Type":"application/zip","Cache-Control":"no-store","X-Maestro-Archive-Count":String(triples.length),"X-Maestro-Archive-Batches":String(entries.length)}});
     }
 
     if (action === "importBookmarks") {

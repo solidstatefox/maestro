@@ -25,7 +25,7 @@ export async function fctRead(xml: string, signal?: AbortSignal, scope: MaestroQ
 }
 
 /** Read the selected page with a self-contained FCT XML merge-values query. */
-export async function fctProjectPage(liveXml: string, resources: string[], columns: Projection[], signal?: AbortSignal, _isBookmarked = false, fresh = false, scope: MaestroQueryScope = { tab:"shared", ribbon:"query" }): Promise<ProjectedRecord[]> {
+export async function fctProjectPage(liveXml: string, resources: string[], columns: Projection[], signal?: AbortSignal, _isBookmarked = false, fresh = false, scope: MaestroQueryScope = { tab:"shared", ribbon:"query" }, onIncomplete?: (message:string)=>void): Promise<ProjectedRecord[]> {
   const unique = [...new Set(resources.filter(validIri))];
   if (!unique.length) return [];
   const records = new Map<string, ProjectedRecord>();
@@ -43,7 +43,12 @@ export async function fctProjectPage(liveXml: string, resources: string[], colum
     signal?.throwIfAborted();
     const scopes = parseListValuesXml(xml);
     const parsed = parseFctResponse(xml);
-    if (parsed.error || parsed.incomplete) throw new Error(parsed.error || "FCT merge-values enrichment was incomplete.");
+    if (parsed.error) throw new Error(parsed.error);
+    if (parsed.incomplete) {
+      const message=parsed.warning||parsed.sqlMessage||"FCT merge-values enrichment was incomplete.";
+      if(!onIncomplete)throw new Error(message);
+      onIncomplete(message);
+    }
     const byUri = new Map(parsed.results.map(item => [item.uri, item]));
     for (const uri of batch) {
       // The response addresses columns by FCT node/anchor ID. Translate them
@@ -116,6 +121,7 @@ export async function fctStatusFacet(liveXml: string, signal?: AbortSignal) {
   const candidates = [...byResource.keys()];
   const counts = new Map<string, Set<string>>();
   let firstRemoteQuery = "";
+  let incomplete=false;const messages:string[]=[];
   // The same query compiler that supplies the ordinary FCT viewport derives
   // the unpaginated focus and adds a bounded RDF-term constraint via its AST.
   // Keep each request well under the logged-in 10 KB generic /sparql limit.
@@ -146,10 +152,11 @@ export async function fctStatusFacet(liveXml: string, signal?: AbortSignal) {
     catch (error) {
       throw new Error(`Remote Status SPARQL returned invalid JSON (HTTP ${response.status}): ${sanitizeUpstreamDiagnostic(raw)}; ${describeUpstreamError(error)}`, {cause: error});
     }
-    if (!response.ok || data.error || data.incomplete)
+    if (!response.ok || data.error)
       throw new Error(`Remote Status SPARQL returned HTTP ${response.status}: ${sanitizeUpstreamDiagnostic(data.error || data.message || raw)}${data.incomplete ? " (incomplete result)" : ""}`);
     if (!Array.isArray(data.results?.bindings))
       throw new Error("Remote Status SPARQL returned no SELECT bindings; counts cannot be trusted.");
+    if(data.incomplete||response.status===206||response.headers.get("X-Maestro-Incomplete")==="true"){incomplete=true;messages.push(response.headers.get("X-Maestro-Upstream-SQL-Message")||data.message||"Remote Status Anytime results are incomplete.");}
     const allowed = new Set(batch);
     for (const row of data.results.bindings) {
       const resource = row.c1?.value ?? "";
@@ -162,5 +169,5 @@ export async function fctStatusFacet(liveXml: string, signal?: AbortSignal) {
   }
   return { fctQuery: fctListStatusClone(liveXml, sourceAddr), entries: [...counts].map(([uri, resources]) => ({uri, count: resources.size}))
     .filter(item => item.count > 0),
-    sparql: firstRemoteQuery || compileFctXmlToSparql(fctQuery).query, addr: sourceAddr };
+    sparql: firstRemoteQuery || compileFctXmlToSparql(fctQuery).query, addr: sourceAddr, incomplete, message:[...new Set(messages)].join("; ") };
 }

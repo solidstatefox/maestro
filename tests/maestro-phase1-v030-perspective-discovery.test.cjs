@@ -228,3 +228,72 @@ test('Only approved eligible widgets can request complete three-pane furniture',
   assert.equal(conflicting[0].uri,'urn:ordinary');
   assert.equal((await loadDiscovery('Approved',[],[three])(['urn:other'])).length,0);
 });
+
+// Exercise discovery and the actual renderer predicates using the same
+// provider declaration delivered in the personal seed graph. No mock approval
+// is permitted to bypass the real discovery filtering.
+test('Graph Manager declares approved full-content execution without furniture or query templates',async()=>{
+  const rdf=source('graph/graph-manager/provider.ttl'), ns='gttp://ggg.maestro.ecosys/ns/ui#';
+  const uri='gttp://ggg.maestro.ui/provider/graph-manager';
+  const widget=rdf.match(/mui:widget <([^>]+)>/)[1];
+  const stylesheet=rdf.match(/mui:templateContent """([\s\S]+?)"""/)[1];
+  assert.match(rdf,/mui:icon "folder-tree"/);
+  assert.doesNotMatch(rdf,/mui:(?:workspaceLayout|queryTemplate|resultTemplate)\b/);
+  const capability=rdf.match(/mui:perspectiveExecution mui:(\w+)/)[1];
+  const row=Object.fromEntries(Object.entries({provider:uri,template:widget,stylesheet,matchedClass:klass,icon:'folder-tree',execution:ns+capability}).map(([k,v])=>[k,{value:v,type:k==='execution'?'uri':undefined}]));
+  const queries=[];
+  const approved=await loadDiscovery('Approved',queries,[row])([klass]);
+  assert.equal(approved.length,1);assert.equal(approved[0].execution,'provider-host');assert.equal(approved[0].furniture,undefined);assert.equal(approved[0].queryStylesheet,'');
+  assert.match(queries[0],/OPTIONAL \{ \?template mui:perspectiveExecution \?execution \}/);
+  assert.equal((await loadDiscovery('Pending',[],[row])([klass])).length,0);
+  assert.equal((await loadDiscovery('Approved',[],[row])(['urn:unmatched'])).length,0);
+  for(const invalid of [{value:ns+'Unsupported',type:'uri'},{value:ns+capability,type:'literal'}])assert.equal((await loadDiscovery('Approved',[],[{...row,execution:invalid}])([klass])).length,0);
+  const {execution,...without}=row;
+  assert.equal((await loadDiscovery('Approved',[],[row,without])([klass])).length,0);
+  const ordinary=(await loadDiscovery('Approved',[],[without])([klass]))[0];
+  // Execute the shared routing helper and the exact predicates used by the
+  // React view and XState-owned plain XSLT rendering path.
+  const exports={};vm.runInNewContext(ts.transpileModule(source('src/lib/provider-workspace-furniture.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,require:()=>({})});
+  const usesPerspectiveProviderHost=exports.usesPerspectiveProviderHost;
+  const controller=source('src/canvas/utils/workspace-controller.tsx'),page=source('src/canvas/tab/view/page.tsx');
+  const generic=controller.match(/const genericPerspectiveActive = ([\s\S]*?);/)[1];
+  const runtime=page.match(/const providerSelected = ([\s\S]*?);/)[1];
+  function routes(selectedView,ready=true){const ctx={selectedView,selectedRdfProvider:selectedView,selectedViewUri:selectedView?.uri,personalPerspectiveFromUri:()=>null,foregroundCapabilities:{perspective:ready},workspace:{viewPanel:'perspectives'},usesPerspectiveProviderHost};return [vm.runInNewContext(generic,ctx),vm.runInNewContext(runtime,ctx)];}
+  assert.deepEqual(routes(approved[0]),[false,true]);assert.deepEqual(routes(ordinary),[true,false]);assert.deepEqual(routes(undefined),[false,false]);
+  assert.deepEqual(routes({...ordinary,queryStylesheet:'q',resultStylesheet:'r'}),[false,true]);
+  assert.deepEqual(routes({...ordinary,furniture:'results-and-provider'}),[false,false]);
+  assert.match(page,/foregroundCapabilities\.perspective \? <PerspectiveProviderRuntime/);
+  assert.match(source('src/canvas/tab/view/perspective-provider-runtime.tsx'),/<MaestroProviderHost/);
+  const host=source('src/components/ui/maestro-provider-host.tsx');assert.match(host,/if \(!approved \|\| !foregroundReady \|\| !foregroundCoordinator\) return;/);assert.match(host,/foregroundCoordinator\.execute\(scope,/);
+  assert.match(host,/if \(current\(\)\) mountMaestroProviderHtml/);
+  // Exercise the unchanged real stylesheet guard with an XML validator and
+  // Saxon transform double. No XSLT engine or DOM execution is simulated as a
+  // real browser test.
+  const saxon={};let transforms=0;vm.runInNewContext(ts.transpileModule(source('src/lib/maestro-browser-xslt.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:saxon,performance,DOMException,window:{SaxonJS:{XPath:{evaluate:()=>{transforms++;return '<section/>';}}}},require:name=>name==='fast-xml-parser'?{XMLValidator:{validate:()=>true}}:{reportRecordPerformance(){}}});
+  await assert.rejects(saxon.transformWithMaestroSaxon(stylesheet,'<query/>'),/External resource access and extensions/);assert.equal(transforms,0);
+  assert.equal(await saxon.transformWithMaestroSaxon(stylesheet,'<query/>',{providerExecutableMarkup:true}),'<section/>');assert.equal(transforms,1);
+  await assert.rejects(saxon.transformWithMaestroSaxon(stylesheet.replace('<section','<xsl:include href="https://example.org/a"/><section'),'<query/>',{providerExecutableMarkup:true}),/External resource access and extensions/);assert.equal(transforms,1);
+});
+
+test('discovery returns all declared class alternatives even when only one matches population', {skip:!ts}, async()=>{
+ const types=[klass,'http://www.w3.org/ns/dcat#DataService','http://www.w3.org/ns/dcat#Distribution','http://www.w3.org/ns/sparql-service-description#Service'];
+ const rows=types.map(matchedClass=>Object.fromEntries(Object.entries({provider,template,matchedClass,stylesheet:'<xsl:stylesheet/>',label:'Graph Servers'}).map(([k,value])=>[k,{value,type:k==='matchedClass'?'uri':'literal'}])));
+ const views=await loadDiscovery('Approved',[],rows)([types[3]]);
+ assert.equal(views.length,1);assert.deepEqual(Array.from(views[0].acceptedClasses),types.sort());
+});
+
+
+test('AppBar discovery lifecycle fields are exposed through the narrow controller-derived workspace contract', () => {
+  const interfaces = source('src/canvas/controllers/workspace-interfaces.ts');
+  const direct = interfaces.match(/export type AppBarDirectWorkspace = Pick<WorkspaceController,([\s\S]*?)>;/)?.[1];
+  assert.ok(direct, 'AppBarDirectWorkspace must remain a controller-derived Pick');
+  assert.match(interfaces, /export type AppBarWorkspace = AppBarDirectWorkspace & SettingsPaneWorkspace;/);
+  const controller = source('src/canvas/utils/workspace-controller.tsx');
+  const appbar = source('src/canvas/top/appbar-pane.tsx');
+  for (const key of ['viewDiscoveryWaiting', 'viewDiscoveryStage']) {
+    assert.ok(direct.includes(`"${key}"`), `${key} is missing from AppBarDirectWorkspace`);
+    assert.ok(controller.includes(`const ${key} =`), `${key} must be derived by the workspace controller`);
+    assert.ok(controller.includes(`    ${key},`), `${key} must be returned by the workspace controller`);
+    assert.ok(appbar.includes(`    ${key},`), `${key} must be available to AppBarSection`);
+  }
+});

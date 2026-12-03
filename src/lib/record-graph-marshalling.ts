@@ -1,3 +1,4 @@
+import { isRecordFocus } from "./record-focus";
 /**
  * Record graph marshalling stays in the FCT query language. There is no
  * bespoke graph-list HTTP response: <view type="graphs" record="yes"/> is
@@ -27,7 +28,7 @@ export function recordGraphFctQuery(args: {
     throw new Error("Invalid Record graph limits.");
   }
   if (blankQueryXml) return blankNodeGraphFctQuery(blankQueryXml, limits);
-  if (!uri || !safeIri(uri)) throw new Error("Record graph discovery needs an RDF URI or FCT-derived blank-node query.");
+  if (!isRecordFocus(uri) || !safeIri(uri)) throw new Error("Record graph discovery needs an RDF URI or FCT-derived blank-node query.");
   const at = addr.indexOf("@");
   if (at < 0 || !addr.slice(at + 1).trim()) throw new Error("The live FCT query has no graph-server address.");
   // An ordinary URI Record SELECT is unscoped unless the Record query itself

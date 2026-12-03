@@ -1,4 +1,5 @@
 "use client";
+import { ResponsiveRibbonCarousel } from "@/components/ui/responsive-ribbon-carousel";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Dispatch, type SetStateAction } from "react";
@@ -111,7 +112,7 @@ export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredVie
           { id: "trail", label: "Trail", content: <nav aria-label="Navigation breadcrumbs" className="flex w-max min-w-full flex-nowrap items-start gap-2">
             {breadcrumbs}
           </nav> },
-          { id: "perspectives", label: "Perspectives", content: <div className="flex h-full flex-wrap items-center gap-1" role="toolbar" aria-label="View perspectives">
+          { id: "perspectives", label: "Perspectives", content: <ResponsiveRibbonCarousel label="View perspectives">
             {visibleViews.filter(view => !personalPerspectiveFromUri(view.uri)).map((view) => {
               const active = !viewProvider && selectedViewUri === view.uri;
               // Provider metadata owns the identity; a widget icon is only a fallback.
@@ -136,8 +137,8 @@ export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredVie
             {viewDiscoveryError && <ErrorDetails prefix="Perspective discovery" error={viewDiscoveryError} />}
             {personalDiscoveryError && <ErrorDetails prefix="Personal perspective discovery" error={personalDiscoveryError} />}
             {viewDiscoveryLoading && <span className="px-3 text-xs text-muted-foreground">{viewDiscoveryWaiting || <ElapsedStatus label={viewDiscoveryStage || "Locating perspectives"} category="policies" clockScope="views" />}</span>}
-          </div> },
-          { id: "providers", label: "Providers", content: <div className="flex h-full flex-wrap items-center gap-1" role="toolbar" aria-label="View providers">
+          </ResponsiveRibbonCarousel> },
+          { id: "providers", label: "Providers", content: <ResponsiveRibbonCarousel label="View providers">
             {([
               { id: "policies", label: "Policies", Icon: ShieldCheck },
               { id: "formats", label: "Formats", Icon: FileCode2 },
@@ -163,6 +164,6 @@ export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredVie
               className="flex min-w-24 cursor-not-allowed flex-col items-center gap-1 rounded-md px-3 py-2 text-xs text-muted-foreground opacity-40">
               <Blocks className="size-7" aria-hidden="true" />Services
             </button>
-          </div> },
+          </ResponsiveRibbonCarousel> },
         ]}/>;
 }

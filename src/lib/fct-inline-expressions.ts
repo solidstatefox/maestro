@@ -1,0 +1,37 @@
+/** Query Tree IDs are document-local base36 identifiers; underscore is reserved
+ * for deterministic compiler-owned variable suffixes. */
+import { isValidFctNodeId } from "./fct-node-identity";
+export function fctVar(id: string, suffix?: string): string {
+  if (!isValidFctNodeId(id)) throw new Error(`Invalid canonical FCT node ID: ${id}`);
+  if (suffix !== undefined && !/^[a-z][a-z0-9_]*$/.test(suffix)) throw new Error("Invalid compiler variable suffix.");
+  return `?${id}${suffix ? `_${suffix}` : ""}`;
+}
+/** This is an expression-only surface, not a SPARQL statement editor.
+ * Every byte must belong to the restricted scalar-expression token language. */
+export function validateInlineFctExpression(raw: string, availableIds: ReadonlySet<string>): string[] {
+  if (raw.length > 4096 || !raw.trim()) throw new Error("Inline expression must contain 1–4096 characters.");
+  const ids = new Set<string>();
+  const tokens: string[] = [];
+  const lex = /\s*(\?[a-z][a-z0-9]*|\"(?:[^\"\\\x00-\x1f]|\\[\"\\nrt])*\"|'(?:[^'\\\x00-\x1f]|\\['\\nrt])*'|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|(?:[a-zA-Z][a-zA-Z0-9_]*:)?[a-zA-Z][a-zA-Z0-9_]*|!=|<=|>=|&&|\|\||[()+*\/,%<>=!-])/gy;
+  for(let at=0;at<raw.length;) {
+    if (!raw.slice(at).trim()) break;
+    lex.lastIndex=at; const match=lex.exec(raw);
+    if(!match || tokens.length>1024) throw new Error("Inline function contains unsupported SPARQL syntax.");
+    tokens.push(match[1]);at=lex.lastIndex;
+  }
+  const fns=new Set(["if","coalesce","bound","str","strlen","substr","concat","replace","regex","contains","strstarts","strends","lcase","ucase","lang","datatype","iri","isiri","isliteral","isnumeric","isblank","sameTerm","abs","ceil","floor","round","rand","year","month","day","hours","minutes","seconds","now","encode_for_uri","xsd:double","xsd:decimal","xsd:integer","xsd:float","xsd:string","xsd:boolean","xsd:date","xsd:datetime","bif:log","bif:log10","bif:exp","bif:power","bif:sqrt","bif:sin","bif:cos","bif:tan","bif:floor","bif:ceiling","bif:round","bif:asin","bif:acos","bif:atan","bif:sinh","bif:cosh","bif:tanh","bif:mod","bif:pi"]);
+  let depth=0;
+  for(let i=0;i<tokens.length;i++) {
+    const token=tokens[i], lower=token.toLowerCase();
+    if(token.startsWith("?")) {
+      const id=token.slice(1);if(!availableIds.has(id))throw new Error(`Expression references unavailable Query Tree variable ?${id}.`);
+      ids.add(id);
+    } else if(token==="(") {if(++depth>48) throw new Error("Expression nesting exceeds 48 levels.");}
+    else if(token===")") {if(--depth<0)throw new Error("Unbalanced expression parentheses.");}
+    else if(/^[a-z]/i.test(token) && !token.startsWith("xsd:") && !token.startsWith("bif:")) {
+      if(!["true","false","and","or","not","in"].includes(lower) && !(tokens[i+1]==="(" && fns.has(lower)))throw new Error(`Unsupported function or identifier ${token}.`);
+    } else if((token.startsWith("xsd:")||token.startsWith("bif:")) && !(tokens[i+1]==="(" && fns.has(lower)))throw new Error(`Unsupported scalar function ${token}.`);
+  }
+  if(depth!==0 || !ids.size)throw new Error("Expression needs balanced parentheses and at least one bound Query Tree variable.");
+  return [...ids];
+}

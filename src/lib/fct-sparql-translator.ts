@@ -2,7 +2,7 @@ import { FCT_VIEW_TYPES, isFctViewType, MAX_PREDICATE_ANALYSIS_CANDIDATES, DEFAU
 import { isBlankNodeTerm, bnodeDescribeBounds, RDF_REST_IRI } from "./bnode";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { normalizeFctValue } from "./fct-value-policy";
-import { NUMERIC_LEXICAL_PATTERN } from "./virtuoso-numeric-coercion";
+import { NUMERIC_LEXICAL_PATTERN, guardedNumericRangeFilter } from "./virtuoso-numeric-coercion";
 import { buildVirtuosoFullTextExpression } from "./virtuoso-full-text";
 import { ALL_GRAPHS } from "./graph-address-mode";
 import { getPath, indexFctPaths, type FctPathHop } from "./fct-get-path";
@@ -11,6 +11,7 @@ import { effectiveMaestroLanguage, validMaestroLanguage } from "./maestro-langua
 import type { TensorEvidenceBranch } from "./tensor/compiler";
 import type { TensorEvidenceProjection } from "./tensor/evidence";
 import { sankeyEvidencePaths } from "./sankey-evidence";
+import { fctVar,validateInlineFctExpression } from "./fct-inline-expressions";
 
 type XmlNode = {
   name: string;
@@ -63,6 +64,9 @@ export type CompiledFctQuery = {
   listValueProjections?: Array<{ id: string; property: string; direction: "forward" | "reverse"; path?: string[]; hops?: FctPathHop[]; boundValues?: SparqlBindingTerm[] }>;
   /** Explicit resource page order; merge-values cannot reorder or omit it. */
   resourcePage?: SparqlBindingTerm[];
+  projectionScope?: string;
+  /** Internal SPARQL binding to legacy FCT/protocol binding (server adapter only). */
+  bindingAliases?: Record<string, string>;
 };
 
 /*
@@ -93,6 +97,7 @@ type SparqlPattern =
   | { kind: "values"; variable: SparqlTerm; values: SparqlTerm[] }
   | { kind: "group"; patterns: SparqlPattern[] }
   | { kind: "union"; branches: SparqlPattern[][] }
+  | { kind: "exists"; patterns: SparqlPattern[] }
   | { kind: "not-exists"; patterns: SparqlPattern[] }
   | { kind: "optional"; patterns: SparqlPattern[] }
   | { kind: "graph"; graph: SparqlTerm; patterns: SparqlPattern[] }
@@ -274,6 +279,7 @@ function serializePattern(pattern: SparqlPattern, depth = 0): string {
     case "values": return `${indent}VALUES ${serializeTerm(pattern.variable)} { ${pattern.values.map(serializeTerm).join(" ")} }`;
     case "group": return `${indent}{\n${pattern.patterns.map((item) => serializePattern(item, depth + 1)).join("\n")}\n${indent}}`;
     case "union": return pattern.branches.map((branch) => `${indent}{\n${branch.map((item) => serializePattern(item, depth + 1)).join("\n")}\n${indent}}`).join("\n" + indent + "UNION\n");
+    case "exists": return `${indent}FILTER EXISTS {\n${pattern.patterns.map((item) => serializePattern(item, depth + 1)).join("\n")}\n${indent}}`;
     case "not-exists": return `${indent}FILTER NOT EXISTS {\n${pattern.patterns.map((item) => serializePattern(item, depth + 1)).join("\n")}\n${indent}}`;
     case "optional": return `${indent}OPTIONAL {\n${pattern.patterns.map((item) => serializePattern(item, depth + 1)).join("\n")}\n${indent}}`;
     case "service": return `${indent}SERVICE ${serializeTerm(pattern.endpoint)} {\n${pattern.patterns.map((item) => serializePattern(item, depth + 1)).join("\n")}\n${indent}}`;
@@ -329,8 +335,62 @@ function propagateMandatoryIris(query:SparqlSelectQuery):SparqlSelectQuery {
   return {...query,where:wrapper?[{...wrapper,patterns:optimized}]:optimized};
 }
 
+/** Isolate independent mandatory constraints only when duplicate removal is
+ * provably immaterial. Never move opaque expressions or cross graph scopes. */
+function isolateExistentialConstraints(query: SparqlSelectQuery): SparqlSelectQuery {
+  if (query.preserveScopeBindings || query.directives.length || query.kind !== "select") return query;
+  const plainVariable = (e: SparqlExpression) => e.kind === "term" && e.term.kind === "variable";
+  const safeProjection = (e: SparqlExpression) => plainVariable(e) ||
+    (e.kind === "aggregate" && e.name === "COUNT" && e.distinct && plainVariable(e.expression));
+  if (!query.projections.length || !query.projections.every(p => safeProjection(p.expression))) return query;
+  if (!query.distinct && !query.projections.some(p => p.expression.kind === "aggregate")) return query;
+  if (query.groupBy?.some(e => !plainVariable(e))) return query;
+  // Ordering expressions can observe removed variables or nondeterminism.
+  if (query.orderBy?.length) return query;
+  const wrapper = query.where.length === 1 && query.where[0].kind === "graph" && query.where[0].graph.kind === "iri" ? query.where[0] : null;
+  const patterns = wrapper ? wrapper.patterns : query.where;
+  const variables = (value: unknown): Set<string> | null => {
+    const names = new Set<string>();
+    const walk = (x: unknown): boolean => {
+      if (!x || typeof x !== "object") return true;
+      if (Array.isArray(x)) return x.every(walk);
+      const r = x as Record<string, unknown>;
+      if (r.kind === "raw-term") return false;
+      if (r.kind === "variable") { names.add(String(r.name)); return true; }
+      return Object.values(r).every(walk);
+    };
+    return walk(value) ? names : null;
+  };
+  // Restrict filters to deterministic comparisons; full-text stays outside.
+  const safeFilter = (e: SparqlExpression): boolean => e.kind === "term" ||
+    (e.kind === "binary" && ["=", "!=", "<", ">", "<=", ">=", "&&", "||"].includes(e.operator) && safeFilter(e.left) && safeFilter(e.right)) || e.kind === "in";
+  if (patterns.some(p => p.kind !== "triple" && p.kind !== "filter" && p.kind !== "full-text" ||
+      p.kind === "triple" && !!p.options?.length || p.kind === "filter" && !safeFilter(p.expression))) return query;
+  const refs = patterns.map(variables);
+  if (refs.some(r => r === null)) return query;
+  const live = variables([query.projections, query.groupBy]);
+  if (!live) return query;
+  for (let i = 0; i < patterns.length; i++) if (patterns[i].kind === "full-text") for (const v of refs[i]!) live.add(v);
+  const keep = new Set<number>();
+  // Transitive closure of all variables reachable from observable bindings.
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (let i = 0; i < patterns.length; i++) {
+      if (keep.has(i) || ![...refs[i]!].some(v => live.has(v))) continue;
+      keep.add(i); changed = true;
+      for (const v of refs[i]!) live.add(v);
+    }
+  }
+  const outer = patterns.filter((_, i) => keep.has(i));
+  const independent = patterns.filter((_, i) => !keep.has(i));
+  if (!outer.some(p => p.kind === "triple") || !independent.some(p => p.kind === "triple")) return query;
+  const optimized: SparqlPattern[] = [...outer, {kind: "exists", patterns: independent}];
+  return {...query, where: wrapper ? [{...wrapper, patterns: optimized}] : optimized};
+}
+
 function serializeSparqlQuery(document: SparqlDocument, optimize = true): string {
-  const query = optimize ? propagateMandatoryIris(document.query) : document.query;
+  const query = optimize ? isolateExistentialConstraints(propagateMandatoryIris(document.query)) : document.query;
   const lines = query.directives.map((directive) => `DEFINE ${directive.name} ${serializeTerm(literalTerm(directive.value))}`);
   // SPARQL 1.1 requires parenthesized SELECT expressions with AS aliases.
   // SAMPLE(...) aggregates remain supported for explicit badge projections;
@@ -413,15 +473,18 @@ function entityRankOrder(term: SparqlTerm): SparqlOrder {
   return { expression: { kind: "function", name: "<LONG::IRI_RANK>", args: [termExpr(term)] }, direction: "DESC" };
 }
 
-function fullTextPatterns(searchText: string, textProperty?: string, exact = false, typeFilter = ""): SparqlPattern[] | null {
+function fullTextPatterns(searchText: string, textProperty?: string, exact = false, typeFilter = "", rootBinding = "s1"): SparqlPattern[] | null {
   const search = searchTerms(searchText);
   if (!search) return null;
+  const textObject = variable(fctVar(rootBinding, "text_value").slice(1));
+  const textPredicate = variable(fctVar(rootBinding, "text_predicate").slice(1));
+  const resourceType = variable(fctVar(rootBinding, "text_resource_type").slice(1));
   const patterns: SparqlPattern[] = [
-    { kind: "triple", subject: variable("s1"), predicate: variable("txtp1"), object: variable("txt1") },
+    { kind: "triple", subject: variable(rootBinding), predicate: textPredicate, object: textObject },
     // Keep Virtuoso's full-text index as the candidate generator for both name modes.
-    { kind: "full-text", value: variable("txt1"), search },
+    { kind: "full-text", value: textObject, search },
     ...(exact ? [{ kind: "filter", expression: binary("=",
-      { kind: "function", name: "LCASE", args: [{ kind: "function", name: "STR", args: [termExpr(variable("txt1"))] }] },
+      { kind: "function", name: "LCASE", args: [{ kind: "function", name: "STR", args: [termExpr(textObject)] }] },
       termExpr(literalTerm(searchText.toLowerCase()))) } satisfies SparqlPattern] : []),
   ];
   // Resource-type restriction is part of the authoritative FCT <text> node,
@@ -432,8 +495,8 @@ function fullTextPatterns(searchText: string, textProperty?: string, exact = fal
     const classTypes = ["http://www.w3.org/2000/01/rdf-schema#Class", "http://www.w3.org/2002/07/owl#Class"];
     const propertyTypes = ["http://www.w3.org/1999/02/22-rdf-syntax-ns#Property", "http://www.w3.org/2002/07/owl#ObjectProperty", "http://www.w3.org/2002/07/owl#DatatypeProperty", "http://www.w3.org/2002/07/owl#AnnotationProperty"];
     const eligible = [...new Set(types.flatMap((type) => type === "class" ? classTypes : propertyTypes))];
-    patterns.push({ kind: "triple", subject: variable("s1"), predicate: iri("http://www.w3.org/1999/02/22-rdf-syntax-ns#type")!, object: variable("searchResourceType") });
-    patterns.push({ kind: "filter", expression: { kind: "in", value: termExpr(variable("searchResourceType")), options: eligible.map((uri) => iri(uri)!) } });
+    patterns.push({ kind: "triple", subject: variable(rootBinding), predicate: iri("http://www.w3.org/1999/02/22-rdf-syntax-ns#type")!, object: resourceType });
+    patterns.push({ kind: "filter", expression: { kind: "in", value: termExpr(resourceType), options: eligible.map((uri) => iri(uri)!) } });
   }
   const property = (textProperty ?? "").trim();
   // An omitted text/@property (or property="none") searches any property.
@@ -443,9 +506,9 @@ function fullTextPatterns(searchText: string, textProperty?: string, exact = fal
     if (!propertyTerms.length || propertyTerms.some((term) => !term)) {
       throw new Error("The FCT <text> property attribute must contain one or more IRIs, or 'none'.");
     }
-    // Preserve ?txtp1 for callers that explicitly project the matched predicate.
+    // Retain the matched predicate in a private, root-owned binding.
     // The serialization pass can bind a singleton only when it is not exposed.
-    patterns.push({ kind:"filter", expression:{kind:"in",value:termExpr(variable("txtp1")),options:propertyTerms as SparqlTerm[]}, ...(propertyTerms.length===1?{mandatoryIriEquality:true as const}:{}) });
+    patterns.push({ kind:"filter", expression:{kind:"in",value:termExpr(textPredicate),options:propertyTerms as SparqlTerm[]}, ...(propertyTerms.length===1?{mandatoryIriEquality:true as const}:{}) });
   }
   return patterns;
 }
@@ -457,7 +520,7 @@ function compileConstraints(
   errors: string[],
   state: { next: number; target: SparqlTerm | null; targetParent: SparqlTerm | null; focusParent?: { term: SparqlTerm; predicate: string; direction: "forward" | "reverse" }; focusAncestors?: SparqlTerm[]; statusBindings: Array<{ variable: string; uri: string; addr?: string }>; badgeColumns?: Array<{ colName: string; property: string; direction: "forward" | "reverse"; variable: SparqlTerm }>; grouping: Array<{ subject: SparqlTerm; predicate: SparqlTerm; direction: "forward" | "reverse" }>; relationBindings: Map<string, SparqlTerm>; mergeProjectionNodes?: ReadonlySet<XmlNode>; references?: FctValueReferenceResolver; tensorEvidence?: boolean },
   isViewScope = true,
-  ancestors: SparqlTerm[] = [variable("s1")],
+  ancestors: SparqlTerm[] = [subject],
 ): void {
   // A @uid groups sibling relationships into one logical OR. Preserve one
   // common related variable across alternatives: the view carrier may be in
@@ -510,6 +573,29 @@ function compileConstraints(
       // Provider-generated facets compute a binding from an already bound
       // sibling, never an invented RDF predicate. pid references the spawning
       // relationship's rid; the structure determines the shared query scope.
+      if (["inline","function"].includes(node.attributes.derive ?? "")) {
+        const source = state.relationBindings.get(node.attributes.pid || "");
+        const id = node.attributes.id || "", expression = node.attributes.expression || "";
+        if (!source || !id) {errors.push("Inline facet requires an earlier source relationship and node ID.");continue;}
+        try {
+          // Available variables are the canonical variables of relationships
+          // actually compiled in this scope, including their ancestors.
+          const permitted = new Set<string>([state.references?.rootId || "", ...Array.from(state.relationBindings.values()).filter(t=>t.kind==="variable").map(t=>(t as {name:string}).name)]);
+          validateInlineFctExpression(expression,permitted);
+        } catch (e) {errors.push(e instanceof Error?e.message:String(e));continue;}
+        const correlatedSubject = state.references?.subjects.get(id);
+        if (correlatedSubject) patterns.push({kind:"bind",expression:termExpr(subject),as:variable(correlatedSubject)});
+        const related=variable(id);
+        patterns.push({kind:"bind",expression:termExpr({kind:"raw-term",value:`(${expression})`}),as:related});
+        if(node.attributes.rid)state.relationBindings.set(node.attributes.rid,related);
+        if(node.children.some(c=>c.name==="view")){
+          state.targetParent=subject;
+          state.focusParent={term:subject,predicate:node.attributes.iri || "",direction:"forward"};
+        }
+        compileConstraints(node.children,related,patterns,errors,state,
+          node.children.some(c=>c.name==="view"),[...ancestors,related]);
+        continue;
+      }
       if (node.attributes.derive === "split") {
         const correlatedSubject = state.references?.subjects.get(node.attributes.id ?? "");
         if (correlatedSubject) patterns.push({kind:"bind",expression:termExpr(subject),as:variable(correlatedSubject)});
@@ -525,21 +611,21 @@ function compileConstraints(
           errors.push("Malformed derived split facet: invalid source-value predicate.");
           continue;
         }
-        const lex = predicate ? variable(`s${state.next++}`) : source;
+        const lex = predicate ? variable(`mc_s_${state.next++}`) : source;
         if (predicate) patterns.push({kind:"triple",subject:source,predicate,object:lex});
         patterns.push({kind:"filter",expression:{kind:"function",name:"isLiteral",args:[termExpr(lex)]}});
-        const normalized = variable(`s${state.next++}`);
+        const normalized = variable(`mc_s_${state.next++}`);
         patterns.push({kind:"bind",as:normalized,expression:{kind:"function",name:"REPLACE",args:[
           {kind:"function",name:"STR",args:[termExpr(lex)]},termExpr(literalTerm(delimiter)),termExpr(literalTerm(";")),termExpr(literalTerm("i"))]}});
-        const index = variable(`s${state.next++}`);
+        const index = variable(`mc_s_${state.next++}`);
         patterns.push({kind:"values",variable:index,values:Array.from({length:64},(_,i)=>({kind:"raw-term",value:String(i)} as SparqlTerm))});
         const tokenPattern = {kind:"function",name:"CONCAT",args:[termExpr(literalTerm("^(?:[^;]*;){")),
           {kind:"function",name:"STR",args:[termExpr(index)]},termExpr(literalTerm("}([^;]+)(?:;.*)?$"))]} as SparqlExpression;
         patterns.push({kind:"filter",expression:{kind:"function",name:"REGEX",args:[termExpr(normalized),tokenPattern]}});
-        const extracted = variable(`s${state.next++}`);
+        const extracted = variable(`mc_s_${state.next++}`);
         patterns.push({kind:"bind",as:extracted,expression:{kind:"function",name:"REPLACE",args:[
           termExpr(normalized),tokenPattern,termExpr(literalTerm("$1"))]}});
-        const related = variable(`s${state.next++}`);
+        const related = variable(node.attributes.id || `mc_s_${state.next++}`);
         patterns.push({kind:"bind",as:related,expression:{kind:"function",name:"REPLACE",args:[
           termExpr(extracted),termExpr(literalTerm("^\\s+|\\s+$")),termExpr(literalTerm(""))]}});
         patterns.push({kind:"filter",expression:binary(">",{kind:"function",name:"STRLEN",args:[termExpr(related)]},termExpr({kind:"raw-term",value:"0"}))});
@@ -570,12 +656,12 @@ function compileConstraints(
           errors.push("Malformed derived regex facet: sourceValuePredicate must be a valid RDF predicate IRI.");
           continue;
         }
-        const sourceLexical = predicate ? variable(`s${state.next++}`) : source;
+        const sourceLexical = predicate ? variable(`mc_s_${state.next++}`) : source;
         if (predicate) {
           patterns.push({ kind: "triple", subject: source, predicate, object: sourceLexical });
           patterns.push({ kind: "filter", expression: { kind: "function", name: "isLiteral", args: [termExpr(sourceLexical)] } });
         }
-        const related = variable(`s${state.next++}`);
+        const related = variable(node.attributes.id || `mc_s_${state.next++}`);
         const lexical: SparqlExpression = { kind: "function", name: "STR", args: [termExpr(sourceLexical)] };
         patterns.push({kind: "filter", expression: {kind: "function", name: "REGEX", args: [lexical, termExpr(literalTerm(pattern))]}});
         patterns.push({kind: "bind", expression: {kind: "function", name: "REPLACE", args: [lexical, termExpr(literalTerm(pattern)), termExpr(literalTerm(`$${capture}`))]}, as: related});
@@ -611,7 +697,7 @@ function compileConstraints(
         }
         state.grouping.push({ subject, predicate, direction: node.name === "property" ? "forward" : "reverse" });
       }
-      const related = variable(`s${state.next++}`);
+      const related = variable(node.attributes.id || `mc_s_${state.next++}`);
       // from="id" compares against the *subject at the referenced path*.
       // BIND is in the same OR branch as the referenced relationship, so an
       // absent branch never lends a binding to an unrelated solution.
@@ -655,7 +741,7 @@ function compileConstraints(
       };
       const appendOtherValueMatches = (destination: SparqlPattern[], innerState: typeof state) => {
         for (const group of valueGroups.slice(1)) {
-          const otherRelated = variable(`s${innerState.next++}`);
+          const otherRelated = variable(fctVar(state.references?.rootId || "a", `branch_${innerState.next++}`).slice(1));
           appendGroup(group,otherRelated,destination,innerState,node.name === "property"
             ? { kind: "triple", subject, predicate, object: otherRelated, ...(options.length ? { options } : {}) }
             : { kind: "triple", subject: otherRelated, predicate, object: subject, ...(options.length ? { options } : {}) });
@@ -735,7 +821,7 @@ function compileConstraints(
       if (from !== undefined || fromView !== undefined) {
         if (from !== undefined) {
           const name = state.references?.subjects.get(from);
-          const reference = from === state.references?.rootId ? variable("s1") : name ? variable(name) : null;
+          const reference = from === state.references?.rootId ? variable(state.references.rootId) : name ? variable(name) : null;
           if (!reference) { errors.push(`Malformed FCT Query: unknown from reference "${from}".`); continue; }
           patterns.push({kind:"filter",expression:binary("&&",
             {kind:"function",name:"BOUND",args:[termExpr(reference)]},
@@ -774,18 +860,8 @@ function compileConstraints(
           const typedBound = valueTerm({ ...node, text: bound });
           if (!typedBound) { errors.push("Invalid range bound."); continue; }
           if (node.attributes.coerce === "numeric") {
-            const lexical: SparqlExpression = { kind: "function", name: "bif:trim", args: [
-              { kind: "function", name: "STR", args: [termExpr(subject)] },
-            ] };
-            // IF guards bif:number against malformed public literals.
-            const valid: SparqlExpression = { kind: "function", name: "REGEX", args: [
-              lexical, termExpr(literalTerm(NUMERIC_LEXICAL_PATTERN)),
-            ] };
-            const number: SparqlExpression = { kind: "function", name: "bif:number", args: [lexical] };
-            const comparison = binary(symbol, number, termExpr(typedBound));
-            patterns.push({ kind: "filter", expression: binary("&&",
-              { kind: "function", name: "isLiteral", args: [termExpr(subject)] },
-              { kind: "function", name: "IF", args: [valid, comparison, termExpr({ kind: "raw-term", value: "false" })] }) });
+            // Shared numeric policy; term/bound are already validated AST terms.
+            patterns.push({kind:"filter", expression:termExpr({kind:"raw-term",value:guardedNumericRangeFilter(serializeTerm(subject),symbol,serializeTerm(typedBound))})});
           } else {
             patterns.push({ kind: "filter", expression: binary(symbol, termExpr(subject), termExpr(typedBound)) });
           }
@@ -834,11 +910,11 @@ function buildAskQuery(directives: SparqlDirective[], where: SparqlPattern[], pr
  * Maestro. Every nested projection carries the original FCT scope. The finite
  * rule language is one- and two-edge closed paths, in either direction. */
 function compilePredicateSynset(input: {
-  algorithm: PredicateSynsetAlgorithm; carrier: string; forward: boolean; parent: SparqlTerm;
+  algorithm: PredicateSynsetAlgorithm; carrier: string; forward: boolean; parent: SparqlTerm; resultColumn: SparqlTerm;
   directives: SparqlDirective[]; scope: (patterns: SparqlPattern[]) => SparqlPattern[];
   maxCandidates: number; attributes: Record<string,string>;
 }) {
-  const {algorithm,carrier,forward,parent,directives,scope,maxCandidates,attributes}=input;
+  const {algorithm,carrier,forward,parent,resultColumn,directives,scope,maxCandidates,attributes}=input;
   const numeric=(key:string,fallback:number,min:number,max:number,integer=false)=>{
     const n=Number(attributes[key]??fallback);
     if (!Number.isFinite(n)||n<min||n>max||integer&&!Number.isSafeInteger(n)) throw new Error(`Invalid properties-synset ${key}.`);
@@ -863,7 +939,7 @@ function compilePredicateSynset(input: {
   const not=(a:SparqlTerm,b:SparqlTerm)=>filter(binary("!=",e(a),e(b)));
   const bind=(expression:SparqlExpression,as:SparqlTerm):SparqlPattern=>({kind:"bind",expression,as});
   const project=(term:SparqlTerm):SparqlProjection=>({expression:e(term)});
-  const as=(expression:SparqlExpression,name:string):SparqlProjection=>({expression,as:v(name)});
+  const as=(expression:SparqlExpression,name:string):SparqlProjection=>({expression,as:name==="c1"?resultColumn:v(name)});
   const count=(name:string,term?:SparqlTerm):SparqlProjection=>as({kind:"aggregate",name:"COUNT",distinct:!!term,expression:term?e(term):e({kind:"raw-term",value:"*"})},name);
   const sub=(projections:SparqlProjection[],where:SparqlPattern[],groupBy?:SparqlExpression[],distinct=false):SparqlPattern=>({kind:"subquery",query:{kind:"select",directives:[],projections,where,groupBy,distinct}});
   const distinct=(terms:SparqlTerm[],where:SparqlPattern[])=>sub(terms.map(project),where,undefined,true);
@@ -877,7 +953,7 @@ function compilePredicateSynset(input: {
   const budgetFor=(candidates:SparqlPattern)=>buildSelectQuery({directives,
     projections:[project(v("candidates")),as(binary("+",e(v("candidatePairs")),e(v("referencePairs"))),"pairs")],
     where:[sub([count("candidatePairs"),count("candidates",c1)],[headPairs(c1,[],[candidates])]),headSizes(ref,"referencePairs")]});
-  const resultProjection=[{expression:e(c1),as:v("c1")}];
+  const resultProjection=[{expression:e(c1),as:resultColumn}];
   // Exact two-operand requests use ungrouped aggregates, so even empty
   // intersections return one explicit evidence row. Existing ranked requests
   // keep their optimized one-to-many joins.
@@ -1051,7 +1127,7 @@ export type FctFederationContext = {
   providerOtcGraph?: string;
 };
 
-export function compileFctXmlToSparql(xml: string, requestedView?: string, graphOnly = false, countOnly = false, discoverGraph: boolean | "first" = false, countFreeFacet = false, federation?: FctFederationContext, preferredLanguage = effectiveMaestroLanguage(), statusCandidateIris?: readonly string[], predicateAnalysisStage?: PredicateAnalysisStage, tensorEvidenceStage?: TensorEvidenceStage, preserveScopeBindings = false, populationFirstFacetBenchmark = false): CompiledFctQuery {
+export function compileFctXmlToSparql(xml: string, requestedView?: string, graphOnly = false, countOnly = false, discoverGraph: boolean | "first" = false, countFreeFacet = false, federation?: FctFederationContext, preferredLanguage = effectiveMaestroLanguage(), statusCandidateIris?: readonly string[], predicateAnalysisStage?: PredicateAnalysisStage, tensorEvidenceStage?: TensorEvidenceStage, preserveScopeBindings = false, populationFirstFacetBenchmark = false, observation?: {facetId:string; page:readonly SparqlBindingTerm[]; previewExpression?:string}): CompiledFctQuery {
   if (!xml.trim()) throw new Error("The FCT query XML is empty.");
   const validation = XMLValidator.validate(xml);
   if (validation !== true) {
@@ -1227,7 +1303,17 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
   const searchText = textNode?.text.trim() ?? "";
   const {byId: referenceNodes, references: referenceEdges, referencedSubjects} =
     inspectFctValueReferences(root as ReferenceNode);
-  const rootId = root.attributes.id ?? "";
+  const rootId = /^[a-z][a-z0-9]*$/.test(root.attributes.id ?? "") ? root.attributes.id : "s1";
+  const bindingAliases: Record<string, string> = {};
+  const privateVariable = (purpose: string, protocolName?: string): SparqlTerm => {
+    const name = fctVar(rootId, purpose).slice(1);
+    if (protocolName) bindingAliases[name] = protocolName;
+    return variable(name);
+  };
+  // Public FCT columns keep their historic names in XML, never as raw
+  // in-scope SPARQL aliases that could overlap with a canonical ?nodeId.
+  const outputVariable = (column: string): SparqlTerm =>
+    privateVariable(column === "n" ? "ct" : `out_${column.toLowerCase()}`, column);
   const buildPopulation: FctValueReferenceResolver["buildPopulation"] = (targetId, valueId, ancestors, member) => {
     if ((ancestors?.size ?? 0) > 20 || ancestors?.has(valueId))
       throw new Error(`Malformed FCT Query: cyclic fromView reference at ${valueId}.`);
@@ -1251,15 +1337,15 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
       grouping:[] as Array<{subject:SparqlTerm;predicate:SparqlTerm;direction:"forward"|"reverse"}>,
       relationBindings:new Map<string,SparqlTerm>(),
       references:{rootId,subjects:referencedSubjects,buildPopulation,ancestors:omitted},tensorEvidence:Boolean(tensorEvidenceStage)};
-    compileConstraints(cloned.children,variable("s1"),innerWhere,innerErrors,innerState);
+    compileConstraints(cloned.children,variable(rootId),innerWhere,innerErrors,innerState);
     if (innerErrors.length) throw new Error(innerErrors.join(" "));
     const subText = cloned.children.find(child => child.name === "text");
     const search = subText?.text.trim() ?? "";
-    if (search) innerWhere.unshift(...(fullTextPatterns(search,subText?.attributes.property,subText?.attributes.exact === "true",subText?.attributes.type ?? "") ?? []));
+    if (search) innerWhere.unshift(...(fullTextPatterns(search,subText?.attributes.property,subText?.attributes.exact === "true",subText?.attributes.type ?? "", rootId) ?? []));
     if (!innerWhere.some(pattern=>["triple","full-text","graph","quad-map","union"].includes(pattern.kind)))
-      innerWhere.unshift({kind:"triple",subject:variable("s1"),predicate:variable("maestroAnyPredicate"),object:variable("maestroAnyValue")});
+      innerWhere.unshift({kind:"triple",subject:variable(rootId),predicate:variable("maestroAnyPredicate"),object:variable("maestroAnyValue")});
     return {kind:"select",directives:[],distinct:true,
-      projections:[{expression:termExpr(innerState.target ?? variable("s1")),as:member}],where:innerWhere};
+      projections:[{expression:termExpr(innerState.target ?? variable(rootId)),as:member}],where:innerWhere};
   };
   const referenceResolver: FctValueReferenceResolver = {rootId,subjects:referencedSubjects,buildPopulation};
   const constraints: SparqlPattern[] = [];
@@ -1304,12 +1390,12 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
     if (rootValues.length > 100) throw new Error("FCT XML resource pages are limited to 100 RDF terms.");
     const terms = rootValues.map(node => valueTerm(node, true));
     if (terms.some(term => !term)) throw new Error("Invalid RDF term in list-values resource page.");
-    constraints.push({ kind: "values", variable: variable("s1"), values: terms as SparqlTerm[] });
-  } else if (multipleRootMembers) constraints.push({kind:"union",branches:rootMemberTerms.map(term=>[{kind:"bind",expression:termExpr(term!),as:variable("s1")}])});
+    constraints.push({ kind: "values", variable: variable(rootId), values: terms as SparqlTerm[] });
+  } else if (multipleRootMembers) constraints.push({kind:"union",branches:rootMemberTerms.map(term=>[{kind:"bind",expression:termExpr(term!),as:variable(rootId)}])});
   compileConstraints((multipleRootMembers || xmlValuePage) ? root.children.filter(node=>node.name!=="value") : root.children,
-    variable("s1"), constraints, errors, state);
+    variable(rootId), constraints, errors, state);
   if (errors.length) throw new Error(errors.join(" "));
-  const target = state.target ?? variable("s1");
+  const target = state.target ?? variable(rootId);
   // Normal FCT results contain only normal value projections. Blank-node
   // Records are handled on demand using the existing RDF term type.
   const rootLiteralNode = root.children.find((node) => node.name === "value" &&
@@ -1321,13 +1407,13 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
   const describeLiteral = view === FCT_VIEW_TYPES.DESCRIBE && Boolean(rootLiteralNode) &&
     !root.children.some((node) => node.name === "property" || node.name === "property-of");
   const textNodeProperty = textNode?.attributes.property;
-  const textPatterns = searchText ? fullTextPatterns(searchText, textNodeProperty, textNode?.attributes.exact === "true", textNode?.attributes.type ?? "") : null;
+  const textPatterns = searchText ? fullTextPatterns(searchText, textNodeProperty, textNode?.attributes.exact === "true", textNode?.attributes.type ?? "", rootId) : null;
   if (searchText && !textPatterns) throw new Error("The text search contains no searchable terms.");
   const where: SparqlPattern[] = [...(textPatterns ?? []), ...constraints];
   // A fixed subject expressed by a top-level <value> still needs a triple
   // pattern to bind it, particularly for list/text/DESCRIBE views.
   //const hasBindingPattern = where.some((pattern) => pattern.kind === "triple" || pattern.kind === "full-text" || pattern.kind === "graph" || pattern.kind === "quad-map");
-  //if (!hasBindingPattern) where.unshift({ kind: "triple", subject: variable("s1"), predicate: variable("p0"), object: variable("o0") });
+  //if (!hasBindingPattern) where.unshift({ kind: "triple", subject: variable(rootId), predicate: privateVariable("exist_predicate0", "p0"), object: privateVariable("exist_object0", "o0") });
   
   
   
@@ -1355,12 +1441,12 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     child.name === "value" && child.attributes.datatype !== "uri" && child.attributes.datatype !== "bnode");
   where.unshift(isRootUri
     ? { kind: "union", branches: [
-        [{ kind: "triple", subject: variable("s1"), predicate: variable("p0"), object: variable("o0") }],
-        [{ kind: "triple", subject: variable("incoming0"), predicate: variable("p1"), object: variable("s1") }],
+        [{ kind: "triple", subject: variable(rootId), predicate: privateVariable("exist_predicate0", "p0"), object: privateVariable("exist_object0", "o0") }],
+        [{ kind: "triple", subject: privateVariable("exist_incoming0", "incoming0"), predicate: privateVariable("exist_predicate1", "p1"), object: variable(rootId) }],
       ] }
     : isRootLiteral
-      ? { kind: "triple", subject: variable("incoming0"), predicate: variable("p0"), object: variable("s1") }
-      : { kind: "triple", subject: variable("s1"), predicate: variable("p0"), object: variable("o0") });
+      ? { kind: "triple", subject: privateVariable("exist_incoming0", "incoming0"), predicate: privateVariable("exist_predicate0", "p0"), object: variable(rootId) }
+      : { kind: "triple", subject: variable(rootId), predicate: privateVariable("exist_predicate0", "p0"), object: privateVariable("exist_object0", "o0") });
 }
 
 
@@ -1375,6 +1461,52 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
   const graphTerm = graph && graph !== ALL_GRAPHS ? iri(graph) : null;
   if (graph && graph !== ALL_GRAPHS && !graphTerm) throw new Error("The graph portion of query addr is not a valid IRI.");
   const scopedWhere = graphTerm ? [{ kind: "graph", graph: graphTerm, patterns: where } satisfies SparqlPattern] : where;
+  if (observation) {
+    // This read-only Analysis projection is constrained to exactly the current
+    // authoritative Results page. No post-filtering or population scan.
+    if (!observation.page.length || observation.page.length > 100) throw new Error("Analysis observation page requires 1–100 actual Results terms.");
+    const find = (parent:XmlNode):{node:XmlNode;parent:XmlNode}|null=>{
+      for(const child of parent.children){
+        if(child.attributes.id===observation.facetId)return {node:child,parent};
+        const nested=find(child);if(nested)return nested;
+      }
+      return null;
+    };
+    const selected=find(root);
+    if (!selected || !["property","property-of"].includes(selected.node.name) || selected.node.attributes.exclude)
+      throw new Error("Selected Analysis axis is not a value-bearing property or role in the FCT Query Tree.");
+    const related=selected.node.attributes.rid ? state.relationBindings.get(selected.node.attributes.rid) : null;
+    if (!related || related.kind!=="variable")throw new Error("Selected Analysis axis is unavailable in the active view scope.");
+    const owner=variable(selected.parent===root ? rootId : selected.parent.attributes.id || rootId);
+    const actualSubject=selected.node.name==="property-of" && !selected.node.attributes.derive ? related : owner;
+    const actualObject=selected.node.name==="property-of" && !selected.node.attributes.derive ? owner : related;
+    const terms=observation.page.map(row=>{
+      if(row.type==="uri" && iri(row.value))return iriTerm(row.value);
+      if(row.type==="literal")return literalTerm(row.value,row["xml:lang"],row.datatype?iri(row.datatype)??undefined:undefined);
+      throw new Error("Analysis observations cannot VALUES-bind this RDF resource term.");
+    });
+    const original=selected.node.attributes.expression || "";
+    const references=["inline","function"].includes(selected.node.attributes.derive ?? "")
+      ? validateInlineFctExpression(original,new Set([rootId,...Array.from(state.relationBindings.values()).filter(t=>t.kind==="variable").map(t=>(t as {name:string}).name)])) : [];
+    const projections:SparqlProjection[]=[
+      {expression:termExpr(target),as:variable("obsItem")},
+      {expression:termExpr(actualSubject),as:variable("obsSubject")},
+      {expression:termExpr(actualObject),as:variable("obsObject")},
+      {expression:termExpr(related),as:variable("obsValue")},
+      ...(references.length===1 ? [{expression:termExpr(variable(references[0])),as:variable("obsInput")}] : []),
+    ];
+    if(observation.previewExpression){
+      const permitted=new Set([rootId,...Array.from(state.relationBindings.values()).filter(t=>t.kind==="variable").map(t=>(t as {name:string}).name)]);
+      const operands = validateInlineFctExpression(observation.previewExpression,permitted);
+      for (const id of operands) projections.push({expression:termExpr(variable(id)),as:variable(`previewOperand_${id}`)});
+      projections.push({expression:termExpr({kind:"raw-term",value:`(${observation.previewExpression})`}),as:variable("previewOutput")});
+    }
+    const observationWhere=[{kind:"values",variable:target,values:terms} satisfies SparqlPattern,...scopedWhere];
+    const query=buildSelectQuery({directives:queryDirectives(root),distinct:true,projections,
+      where:observationWhere,limit:2501,preserveScopeBindings:true});
+    return {query:(original.includes("xsd:")||observation.previewExpression?.includes("xsd:")) ? `PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\n${query}` : query,
+      view,limit:2501,offset:0,timeoutMs,target:serializeTerm(target),graphOnly:false,countOnly:false,statusBindings:state.statusBindings};
+  }
   // Facet patterns must be evaluated in the same named graph as their focus
   // constraints. Otherwise a root URI filter can be evaluated inside GRAPH
   // before the subject is bound by the rdf:type/property triple outside it.
@@ -1443,7 +1575,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     if (view !== FCT_VIEW_TYPES.LIST || graphOnly || countOnly || discoverGraph || federation || state.statusBindings.length)
       throw new Error("Tensor evidence requires an ordinary population without federation.");
     const {branches} = tensorEvidenceStage;
-    const rootVar = variable("s1");
+    const rootVar = variable(rootId);
     const columns: TensorEvidenceProjection["columns"][number][] = [];
     const bindings = new Map<string,{term:SparqlTerm;column:string;edge?:SparqlPattern}>();
     const register = (items: readonly TensorEvidenceBranch[], parent:SparqlTerm, optionalParent:boolean):void => {
@@ -1498,7 +1630,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     return {query:new SparqlQueryDocument(outer).toString(),view,limit:0,offset:0,timeoutMs,target:serializeTerm(rootVar),graphOnly:false,countOnly:false,
       statusBindings:[],tensorEvidence:{columns,paths:paths.map(path=>path.map(b=>b.id)),rootColumn:"tensorRoot",countColumn:"tensorCount"}};
   }
-  const countProjection = (term: SparqlTerm): SparqlProjection => ({ expression: { kind: "aggregate", name: "COUNT", distinct: true, expression: termExpr(term) }, as: variable("n") });
+  const countProjection = (term: SparqlTerm): SparqlProjection => ({ expression: { kind: "aggregate", name: "COUNT", distinct: true, expression: termExpr(term) }, as: outputVariable("n") });
   const buildIndexedTextWhere = (): SparqlPattern[] => {
       // The view-level alphabet index constrains label values, not URI initials.
       // Every label property selected beside the root search input is eligible.
@@ -1581,7 +1713,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       lexical, termExpr(literalTerm(NUMERIC_LEXICAL_PATTERN)),
     ] };
     const inferred: SparqlExpression = { kind: "function", name: "IF", args: [
-      { kind: "binary", operator: "&&", left: { kind: "function", name: "isLiteral", args: [termExpr(target)] }, right: numericLexical },
+      { kind: "function", name:"IF", args:[binary("=",{kind:"function",name:"bif:isfinitenumeric",args:[termExpr(target)]},termExpr({kind:"raw-term",value:"1"})),termExpr({kind:"raw-term",value:"true"}),{ kind: "binary", operator: "&&", left: { kind: "function", name: "isLiteral", args: [termExpr(target)] }, right: numericLexical }] },
       termExpr(iriTerm("http://www.w3.org/2001/XMLSchema#double")),
       { kind: "function", name: "IF", args: [
         { kind: "function", name: "isLiteral", args: [termExpr(target)] },
@@ -1589,6 +1721,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         termExpr(iriTerm("http://www.w3.org/2001/XMLSchema#anyURI")),
       ] },
     ] };
+    const nativeFinite: SparqlExpression = {kind:"function",name:"bif:isfinitenumeric",args:[termExpr(target)]};
     const original: SparqlExpression = { kind: "function", name: "IF", args: [
       { kind: "function", name: "isLiteral", args: [termExpr(target)] },
       { kind: "function", name: "DATATYPE", args: [termExpr(target)] },
@@ -1602,10 +1735,11 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     ]);
     datatypeEvidenceQuery = buildStatusSelect({ directives,
       projections: [
-        { expression: inferred, as: variable("datatype") },
-        { expression: original, as: variable("originalDatatype") },
-        { expression: { kind: "aggregate", name: "COUNT", distinct: false, expression: termExpr({ kind: "raw-term", value: "*" }) }, as: variable("ct") },
-      ], where: scopedValues, groupBy: [inferred, original] });
+        { expression: inferred, as: outputVariable("datatype") },
+        { expression: original, as: outputVariable("originalDatatype") },
+        { expression: nativeFinite, as: outputVariable("nativeFinite") },
+        { expression: { kind: "aggregate", name: "COUNT", distinct: false, expression: termExpr({ kind: "raw-term", value: "*" }) }, as: outputVariable("ct") },
+      ], where: graphTerm ? [{kind:"graph",graph:graphTerm,patterns:where}] : where, groupBy: [inferred, original, nativeFinite] });
   }
   let graphDiscoveryHasSourcePattern: boolean | undefined;
   if (discoverGraph) {
@@ -1615,12 +1749,12 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const discoveryWhere = view === FCT_VIEW_TYPES.TEXT ? buildIndexedTextWhere() :
       [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)];
     if (view === FCT_VIEW_TYPES.PROPERTIES) {
-      discoveryWhere.push({ kind: "triple", subject: target, predicate: variable("p"), object: variable("o") });
-      discoveryWhere.push({ kind: "filter", expression: binary("!=", termExpr(variable("p")), termExpr(iriTerm(RDF_TYPE))) });
+      discoveryWhere.push({ kind: "triple", subject: target, predicate: privateVariable("facet_predicate", "p"), object: privateVariable("facet_object", "o") });
+      discoveryWhere.push({ kind: "filter", expression: binary("!=", termExpr(privateVariable("facet_predicate", "p")), termExpr(iriTerm(RDF_TYPE))) });
     } else if (view === FCT_VIEW_TYPES.PROPERTIES_IN) {
-      discoveryWhere.push({ kind: "triple", subject: variable("related"), predicate: variable("p"), object: target });
+      discoveryWhere.push({ kind: "triple", subject: privateVariable("related", "related"), predicate: privateVariable("facet_predicate", "p"), object: target });
     } else if (view === FCT_VIEW_TYPES.CLASSES) {
-      discoveryWhere.push({ kind: "triple", subject: target, predicate: iriTerm(RDF_TYPE), object: variable("c") });
+      discoveryWhere.push({ kind: "triple", subject: target, predicate: iriTerm(RDF_TYPE), object: privateVariable("facet_class", "c") });
     }
     // Empty root queries (and FILTER-only scopes) have no data-bearing pattern
     // from which to select a matching named graph. GRAPH ?g {} may enumerate
@@ -1642,8 +1776,8 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     if (discoverGraph === "first") {
       query = buildStatusSelect({
         directives,
-        projections: [{ expression: termExpr(variable("g")), as: variable("c1") }],
-        where: [{ kind: "graph", graph: variable("g"), patterns: discoveryWhere }],
+        projections: [{ expression: termExpr(privateVariable("graph", "g")), as: outputVariable("c1") }],
+        where: [{ kind: "graph", graph: privateVariable("graph", "g"), patterns: discoveryWhere }],
         limit: 1,
         offset: 0,
       });
@@ -1651,16 +1785,16 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     query = buildStatusSelect({
       directives,
       projections: [
-        { expression: termExpr(variable("g")), as: variable("c1") },
+        { expression: termExpr(privateVariable("graph", "g")), as: outputVariable("c1") },
         { expression: { kind: "aggregate", name: "MAX", distinct: false,
             expression: { kind: "function", name: "<LONG::IRI_RANK>", args: [termExpr(target)] } },
           as: variable("bestRank") },
       ],
-      where: [{ kind: "graph", graph: variable("g"), patterns: discoveryWhere }],
-      groupBy: [termExpr(variable("g"))],
+      where: [{ kind: "graph", graph: privateVariable("graph", "g"), patterns: discoveryWhere }],
+      groupBy: [termExpr(privateVariable("graph", "g"))],
       orderBy: [
         { expression: termExpr(variable("bestRank")), direction: "DESC" },
-        { expression: termExpr(variable("g")), direction: "ASC" },
+        { expression: termExpr(privateVariable("graph", "g")), direction: "ASC" },
       ],
       limit: 1,
       offset: 0,
@@ -1702,19 +1836,19 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       ],
     });
     const branchList: SparqlPattern[][] = [
-      [...data([]), target("targetNode", state.target ?? variable("s1"))],
+      [...data([]), target("targetNode", state.target ?? variable(rootId))],
       // The W3C RDFS universal class applies even when the source endpoint
       // does not expose a materialized rdf:type rdfs:Resource assertion.
       // This is essential for generic StateMachineProvider policies and
       // is independent of whether Virtuoso has a configured inference set.
       [...data([]), target("targetClass", iriTerm("http://www.w3.org/2000/01/rdf-schema#Resource"))],
       [...data([
-        { kind: "triple", subject: state.target ?? variable("s1"), predicate: iriTerm(RDF_TYPE), object: observed },
+        { kind: "triple", subject: state.target ?? variable(rootId), predicate: iriTerm(RDF_TYPE), object: observed },
         { kind: "path", subject: observed, predicate: iriTerm(RDFS_SUBCLASS_OF), modifier: "*", object: cls },
       ]), target("targetClass", cls)],
-      [...data([{ kind: "triple", subject: state.target ?? variable("s1"), predicate, object: value }]),
+      [...data([{ kind: "triple", subject: state.target ?? variable(rootId), predicate, object: value }]),
         target("targetSubjectsOf", predicate)],
-      [...data([{ kind: "triple", subject, predicate, object: state.target ?? variable("s1") }]),
+      [...data([{ kind: "triple", subject, predicate, object: state.target ?? variable(rootId) }]),
         target("targetObjectsOf", predicate)],
     ];
     // SHACL property paths are RDF terms, not necessarily predicate IRIs.
@@ -1743,10 +1877,10 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     query = buildSelectQuery({
       directives, distinct: true,
       projections: [
-        { expression: termExpr(shape), as: variable("c1") },
-        { expression: termExpr(propShape), as: variable("c2") },
-        { expression: termExpr(path), as: variable("c3") },
-        { expression: termExpr(direction), as: variable("c4") },
+        { expression: termExpr(shape), as: outputVariable("c1") },
+        { expression: termExpr(propShape), as: outputVariable("c2") },
+        { expression: termExpr(path), as: outputVariable("c3") },
+        { expression: termExpr(direction), as: outputVariable("c4") },
       ],
       where: [
         { kind: "union", branches: branchList },
@@ -1793,18 +1927,20 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     // Never global-scan RDF graph names when the *compiled focus query*
     // contains an explicit GRAPH binding. It is an execution constraint,
     // not a guess from the selected appbar graph or the previous Record.
+    const directMembership = directUri && candidateOffset === 0 && !graphTerm ? directUri : null;
+    const membershipFocus = directMembership ?? focus;
     const membership: SparqlPattern[] = graphTerm
       ? [{ kind: "bind", expression: termExpr(graphTerm), as: graphName }]
       : [{ kind: "graph", graph: graphName, patterns: [{
           kind: "union", branches: [
-            [{ kind: "triple", subject: focus, predicate: variable("recordPredicate"), object: variable("recordObject") }],
-            [{ kind: "triple", subject: variable("recordSubject"), predicate: variable("recordPredicate"), object: focus }],
+            [{ kind: "triple", subject: membershipFocus, predicate: variable("recordPredicate"), object: variable("recordObject") }],
+            [{ kind: "triple", subject: variable("recordSubject"), predicate: variable("recordPredicate"), object: membershipFocus }],
           ],
         }] }];
     query = buildStatusSelect({
       directives, distinct: true,
-      projections: [{ expression: termExpr(graphName), as: variable("c1") }],
-      where: [{ kind: "subquery", query: focusQuery }, ...membership],
+      projections: [{ expression: termExpr(graphName), as: outputVariable("c1") }],
+      where: directMembership ? membership : [{ kind: "subquery", query: focusQuery }, ...membership],
       limit, offset,
     });
   } else if (graphOnly) {
@@ -1814,11 +1950,11 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     // Client-side paging is independent of the number of rows requested.
     const resultPatterns = buildIndexedTextWhere();
     const graphWhere: SparqlPattern[] = [{
-      kind: "graph", graph: variable("g"), patterns: resultPatterns,
+      kind: "graph", graph: privateVariable("graph", "g"), patterns: resultPatterns,
     }];
-    if (graphTerm) graphWhere.push({ kind: "filter", expression: binary("=", termExpr(variable("g")), termExpr(graphTerm)) });
+    if (graphTerm) graphWhere.push({ kind: "filter", expression: binary("=", termExpr(privateVariable("graph", "g")), termExpr(graphTerm)) });
     if (countOnly) {
-      query = buildStatusSelect({ directives, projections: [countProjection(variable("g"))], where: graphWhere });
+      query = buildStatusSelect({ directives, projections: [countProjection(privateVariable("graph", "g"))], where: graphWhere });
     } else {
       // Graphs is discovery, not ranking: one URI per matching named graph.
       // Distinct is bounded by the Sheet's Graphs LIMIT; no blocking aggregate.
@@ -1826,7 +1962,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       query = buildStatusSelect({
         directives,
         distinct: true,
-        projections: [{ expression: termExpr(variable("g")), as: variable("c1") }],
+        projections: [{ expression: termExpr(privateVariable("graph", "g")), as: outputVariable("c1") }],
         where: graphWhere,
         limit,
         offset,
@@ -1838,18 +1974,18 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     let countWhere = view === FCT_VIEW_TYPES.COUNT_DISTINCT && viewNode?.attributes.index
       ? buildIndexedTextWhere() : scopedWhere;
     if (view === FCT_VIEW_TYPES.PROPERTIES) {
-      counted = variable("p");
-      countWhere = scopeWith([{ kind: "triple", subject: target, predicate: variable("p"), object: variable("o") },
-        { kind: "filter", expression: binary("!=", termExpr(variable("p")), termExpr(iriTerm(RDF_TYPE))) },
-        ...preferredValueLanguageFilter(variable("o"), viewNode, viewParent, preferredLanguage),
-        ...viewValueFilter(viewNode?.attributes, variable("o"))]);
+      counted = privateVariable("facet_predicate", "p");
+      countWhere = scopeWith([{ kind: "triple", subject: target, predicate: privateVariable("facet_predicate", "p"), object: privateVariable("facet_object", "o") },
+        { kind: "filter", expression: binary("!=", termExpr(privateVariable("facet_predicate", "p")), termExpr(iriTerm(RDF_TYPE))) },
+        ...preferredValueLanguageFilter(privateVariable("facet_object", "o"), viewNode, viewParent, preferredLanguage),
+        ...viewValueFilter(viewNode?.attributes, privateVariable("facet_object", "o"))]);
     } else if (view === FCT_VIEW_TYPES.CLASSES) {
-      counted = variable("c");
-      countWhere = scopeWith([{ kind: "triple", subject: target, predicate: iriTerm(RDF_TYPE), object: variable("c") }]);
+      counted = privateVariable("facet_class", "c");
+      countWhere = scopeWith([{ kind: "triple", subject: target, predicate: iriTerm(RDF_TYPE), object: privateVariable("facet_class", "c") }]);
     } else if (view === FCT_VIEW_TYPES.PROPERTIES_IN) {
-      counted = variable("p");
-      countWhere = scopeWith([{ kind: "triple", subject: variable("related"), predicate: variable("p"), object: target },
-        ...viewValueFilter(viewNode?.attributes, variable("related"))]);
+      counted = privateVariable("facet_predicate", "p");
+      countWhere = scopeWith([{ kind: "triple", subject: privateVariable("related", "related"), predicate: privateVariable("facet_predicate", "p"), object: target },
+        ...viewValueFilter(viewNode?.attributes, privateVariable("related", "related"))]);
     } else {
       counted = target;
       countWhere = view === FCT_VIEW_TYPES.COUNT_DISTINCT && viewNode?.attributes.index
@@ -1866,7 +2002,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const forward = viewParent.name === "property";
     if (state.statusBindings.length && federation && canonical(federation.liveEndpoint)!==canonical(federation.executionEndpoint))
       throw new Error("Property synset requires mining on the selected graph server; cross-server Status constraints are not supported.");
-    synsetPlan = compilePredicateSynset({algorithm:synsetAlgorithm,carrier,forward,parent,directives,
+    synsetPlan = compilePredicateSynset({algorithm:synsetAlgorithm,carrier,forward,parent,resultColumn:outputVariable("c1"),directives,
       scope: patterns=>statusScope(scopeWith(patterns)), maxCandidates:maxPredicateCandidates!, attributes:viewNode!.attributes});
     if ("pairCandidate" in synsetPlan && synsetPlan.pairCandidate && (offset !== 0 || limit < 1)) throw new Error("Pairwise predicate comparison requires offset zero and positive limit.");
     query = synsetPlan.query;
@@ -1901,13 +2037,13 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         // Inner grouping preserves RDF value identity at the endpoint. The outer
         // histogram returns only (predicate, facet count, number of values).
         // No lexical values or response-local blank-node labels cross pages.
-        const n = variable("n");
+        const n = outputVariable("n");
         const groupedValues: SparqlSelectQuery = {kind:"select",directives:[],
           projections:[{expression:termExpr(property)},countProjection(target)],
           where:statusScope(facetWhere),groupBy:[termExpr(property),termExpr(object)]};
         query = buildSelectQuery({directives,
           projections:[{expression:termExpr(property)}, {expression:termExpr(n)},
-            {expression:{kind:"aggregate",name:"COUNT",distinct:false,expression:termExpr({kind:"raw-term",value:"*"})},as:variable("frequency")}],
+            {expression:{kind:"aggregate",name:"COUNT",distinct:false,expression:termExpr({kind:"raw-term",value:"*"})},as:outputVariable("frequency")}],
           where:[{kind:"subquery",query:groupedValues}],groupBy:[termExpr(property),termExpr(n)],
           orderBy:[{expression:termExpr(property),direction:"ASC"},{expression:termExpr(n),direction:"ASC"}],
           limit:incidenceLimit,offset:incidenceOffset,
@@ -1922,17 +2058,17 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       }
     }
   } else if (view === FCT_VIEW_TYPES.PROPERTIES || view === FCT_VIEW_TYPES.CLASSES || view === FCT_VIEW_TYPES.PROPERTIES_IN) {
-    const facet = variable(view === FCT_VIEW_TYPES.CLASSES ? "c" : "p");
+    const facet = view === FCT_VIEW_TYPES.CLASSES ? privateVariable("facet_class", "c") : privateVariable("facet_predicate", "p");
     const sampleClasses = view === FCT_VIEW_TYPES.CLASSES && ["yes", "true", "1"].includes((viewNode?.attributes.sample ?? "").trim().toLowerCase());
-    const subject = view === FCT_VIEW_TYPES.PROPERTIES_IN ? variable("related") : target;
+    const subject = view === FCT_VIEW_TYPES.PROPERTIES_IN ? privateVariable("related", "related") : target;
     const predicate = view === FCT_VIEW_TYPES.CLASSES ? iriTerm(RDF_TYPE) : view === FCT_VIEW_TYPES.PROPERTIES_IN ? facet : facet;
-    const object = view === FCT_VIEW_TYPES.PROPERTIES_IN ? target : view === FCT_VIEW_TYPES.CLASSES ? facet : variable("o");
+    const object = view === FCT_VIEW_TYPES.PROPERTIES_IN ? target : view === FCT_VIEW_TYPES.CLASSES ? facet : privateVariable("facet_object", "o");
     // <view type="classes" tree="yes">: list every class of the result set AND all of its superclasses up
     // to the root (rdf:type/rdfs:subClassOf*), one row per (class, immediate parent). A class with several
     // parents therefore appears once per parent; a root has no parent column value. The count is still the
     // number of distinct result resources that are instances of the class (directly or via a subclass).
     const classTree = view === FCT_VIEW_TYPES.CLASSES && ["yes", "true", "1", "on"].includes((viewNode?.attributes.tree ?? "").trim().toLowerCase());
-    const parent = variable("parent");
+    const parent = privateVariable("class_parent", "parent");
     const treePath: SparqlTerm = { kind: "raw-term", value: `<${RDF_TYPE}>/<${RDFS_SUBCLASS_OF}>*` };
     if(populationFirstFacetBenchmark && (view===FCT_VIEW_TYPES.CLASSES || graphOnly || countOnly || federation || state.statusBindings.length || state.grouping.length || target.kind!=="variable"))
       throw new Error("Population-first benchmark requires ordinary Properties/Roles with a variable focus and no federation, status or grouping.");
@@ -1958,27 +2094,27 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
             // rdf:type belongs to Categories. It is not an available forward property.
             ...(view === FCT_VIEW_TYPES.PROPERTIES ? [
               { kind: "filter", expression: binary("!=", termExpr(facet), termExpr(iriTerm(RDF_TYPE))) } satisfies SparqlPattern,
-              ...preferredValueLanguageFilter(variable("o"), viewNode, viewParent, preferredLanguage),
-              ...viewValueFilter(viewNode?.attributes, variable("o")),
+              ...preferredValueLanguageFilter(privateVariable("facet_object", "o"), viewNode, viewParent, preferredLanguage),
+              ...viewValueFilter(viewNode?.attributes, privateVariable("facet_object", "o")),
             ] : []),
-            ...(view === FCT_VIEW_TYPES.PROPERTIES_IN ? viewValueFilter(viewNode?.attributes, variable("related")) : []),
+            ...(view === FCT_VIEW_TYPES.PROPERTIES_IN ? viewValueFilter(viewNode?.attributes, privateVariable("related", "related")) : []),
           ]),
         ];
     const projections: SparqlProjection[] = [
-      { expression: termExpr(facet), as: variable("c1") },
-      countProjection(view === FCT_VIEW_TYPES.PROPERTIES_IN ? variable("related") : target),
+      { expression: termExpr(facet), as: outputVariable("c1") },
+      countProjection(view === FCT_VIEW_TYPES.PROPERTIES_IN ? privateVariable("related", "related") : target),
     ];
     if (classTree) {
       projections.push({ expression: termExpr(parent) });
     } else if (view === FCT_VIEW_TYPES.PROPERTIES) {
       projections.push({
-        expression: { kind: "aggregate", name: "SAMPLE", distinct: false, expression: termExpr(variable("o")) },
-        as: variable("sampleVal"),
+        expression: { kind: "aggregate", name: "SAMPLE", distinct: false, expression: termExpr(privateVariable("facet_object", "o")) },
+        as: outputVariable("sampleVal"),
       });
     } else if (view === FCT_VIEW_TYPES.PROPERTIES_IN) {
       projections.push({
-        expression: { kind: "aggregate", name: "SAMPLE", distinct: false, expression: termExpr(variable("related")) },
-        as: variable("sampleVal"),
+        expression: { kind: "aggregate", name: "SAMPLE", distinct: false, expression: termExpr(privateVariable("related", "related")) },
+        as: outputVariable("sampleVal"),
       });
     }
     if (countFreeFacet) {
@@ -1986,7 +2122,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       // but neither compute counts nor sort by them. The list is not a count.
       query = buildStatusSelect({
         directives, distinct: true,
-        projections: [{ expression: termExpr(facet), as: variable("c1") }],
+        projections: [{ expression: termExpr(facet), as: outputVariable("c1") }],
         where: facetWhere,
         limit, offset,
       });
@@ -1997,8 +2133,8 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       query = buildStatusSelect({
         directives, distinct: true,
         projections: [
-          { expression: termExpr(facet), as: variable("c1") },
-          { expression: termExpr(target), as: variable("sampleResource") },
+          { expression: termExpr(facet), as: outputVariable("c1") },
+          { expression: termExpr(target), as: outputVariable("sampleResource") },
         ],
         where: facetWhere,
         limit, offset: 0,
@@ -2018,7 +2154,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         : shouldOrder
         ? {
             orderBy: viewNode?.attributes.sort === "count"
-              ? [{ expression: termExpr(variable("n")), direction: "DESC" as const }, { expression: { kind: "function", name: "STR", args: [termExpr(facet)] } as SparqlExpression, direction: "ASC" as const }]
+              ? [{ expression: termExpr(outputVariable("n")), direction: "DESC" as const }, { expression: { kind: "function", name: "STR", args: [termExpr(facet)] } as SparqlExpression, direction: "ASC" as const }]
               : [{ expression: { kind: "function", name: "STR", args: [termExpr(facet)] } as SparqlExpression, direction: "ASC" as const }],
           }
         : {}),
@@ -2028,9 +2164,9 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
   } else if (view === FCT_VIEW_TYPES.LIST_COUNT) {
     const valueLanguageWhere = graphTerm ? [{ kind: "graph", graph: graphTerm, patterns: [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)] } satisfies SparqlPattern] : [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)];
     query = buildStatusSelect({ directives, projections: [
-      { expression: termExpr(target), as: variable("c1") },
-      { expression: { kind: "aggregate", name: "COUNT", distinct: false, expression: { kind: "term", term: { kind: "raw-term", value: "*" } } }, as: variable("n") },
-    ], where: valueLanguageWhere, groupBy: [termExpr(target)], orderBy: shouldOrder ? [{ expression: termExpr(variable("n")), direction: "DESC" }] : undefined, limit, offset });
+      { expression: termExpr(target), as: outputVariable("c1") },
+      { expression: { kind: "aggregate", name: "COUNT", distinct: false, expression: { kind: "term", term: { kind: "raw-term", value: "*" } } }, as: outputVariable("n") },
+    ], where: valueLanguageWhere, groupBy: [termExpr(target)], orderBy: shouldOrder ? [{ expression: termExpr(outputVariable("n")), direction: "DESC" }] : undefined, limit, offset });
   } else if (view === FCT_VIEW_TYPES.ALPHABET) {
     // Group once per initial, counting distinct resources in the *same* FCT
     // focus and label-language scope as a scalar indexed count. Grouping the
@@ -2038,8 +2174,8 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     // giving incorrect totals when the UI normalized them to one button.
     // BIND the normalized initial before grouping to avoid grouping directly
     // by UCASE(SUBSTR(...)), which triggers Virtuoso SR319 on some endpoints.
-    const name = variable("maestroLabel");
-    const letter = variable("maestroLetter");
+    const name = privateVariable("alphabet_label", "maestroLabel");
+    const letter = privateVariable("alphabet_letter", "maestroLetter");
     const firstUpper: SparqlExpression = { kind: "function", name: "SUBSTR", args: [
       { kind: "function", name: "UCASE", args: [
         { kind: "function", name: "STR", args: [termExpr(name)] },
@@ -2059,8 +2195,8 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       ? [{ kind: "graph", graph: graphTerm, patterns: [...where, ...labelPatterns] }]
       : [...where, ...labelPatterns];
     query = buildStatusSelect({ directives, projections: [
-      { expression: termExpr(letter), as: variable("c1") },
-      { expression: { kind: "aggregate", name: "COUNT", distinct: true, expression: termExpr(target) }, as: variable("n") },
+      { expression: termExpr(letter), as: outputVariable("c1") },
+      { expression: { kind: "aggregate", name: "COUNT", distinct: true, expression: termExpr(target) }, as: outputVariable("n") },
     ], where: alphabetWhere, groupBy: [termExpr(letter)], limit: 26, offset: 0 });
   } else if (view === FCT_VIEW_TYPES.YEARS || view === FCT_VIEW_TYPES.MONTHS || view === FCT_VIEW_TYPES.WEEKS || view === FCT_VIEW_TYPES.DAYS) {
     // Lexical bucketing accepts dateTime/date/gYearMonth/gYear without
@@ -2072,26 +2208,26 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       ? { kind: "function", name: "sql::round_week", args: [termExpr(target)] }
       : { kind: "function", name: "SUBSTR", args: [lexical, termExpr(literalTerm("1", undefined, iriTerm("http://www.w3.org/2001/XMLSchema#integer"))), termExpr(literalTerm(String(length), undefined, iriTerm("http://www.w3.org/2001/XMLSchema#integer")))] };
     query = buildStatusSelect({ directives, projections: [
-      { expression: bucket, as: variable("c1") },
-      { expression: { kind: "aggregate", name: "COUNT", distinct: true, expression: termExpr(variable("s1")) }, as: variable("n") },
+      { expression: bucket, as: outputVariable("c1") },
+      { expression: { kind: "aggregate", name: "COUNT", distinct: true, expression: termExpr(variable(rootId)) }, as: outputVariable("n") },
     ], where: graphTerm
       ? [{ kind: "graph", graph: graphTerm, patterns: [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)] }]
       : [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)], groupBy: [bucket], orderBy: shouldOrder ? [{ expression: bucket, direction: "ASC" }] : undefined, limit, offset });
   } else if (view === FCT_VIEW_TYPES.GEO) {
-    const lat = variable("lat"); const long = variable("long");
+    const lat = privateVariable("geo_lat", "lat"); const long = privateVariable("geo_long", "long");
     const geoWhere: SparqlPattern[] = [...scopedWhere,
       { kind: "triple", subject: target, predicate: iriTerm("http://www.w3.org/2003/01/geo/wgs84_pos#lat"), object: lat },
       { kind: "triple", subject: target, predicate: iriTerm("http://www.w3.org/2003/01/geo/wgs84_pos#long"), object: long },
     ];
     query = buildStatusSelect({ directives, distinct: true, projections: [
-      { expression: termExpr(lat), as: variable("c1") },
-      { expression: termExpr(long), as: variable("c2") },
-      { expression: termExpr(target), as: variable("c3") },
+      { expression: termExpr(lat), as: outputVariable("c1") },
+      { expression: termExpr(long), as: outputVariable("c2") },
+      { expression: termExpr(target), as: outputVariable("c3") },
     ], where: geoWhere, orderBy: shouldOrder ? [entityRankOrder(target)] : undefined, limit, offset });
   } else if (view === FCT_VIEW_TYPES.DESCRIBE) {
     if (kindFilteredDescribe && !describeBounds) {
       const seed: SparqlTerm = target;
-      const s = variable("s"), p = variable("p"), o = variable("o");
+      const s = privateVariable("triple_subject", "s"), p = privateVariable("facet_predicate", "p"), o = privateVariable("facet_object", "o");
       const selected: SparqlSelectQuery = {kind:"select",directives:[],distinct:true,
         projections:[{expression:termExpr(seed)}],where:scopedWhere,limit:1};
       const triples: SparqlPattern[] = [{kind:"union",branches:[
@@ -2111,9 +2247,9 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       // only inside this SPARQL request; never feed _: response labels back to
       // the endpoint. Do not walk from a bnode through arbitrary named IRIs.
       const seed = target;
-      const subject = variable("s");
-      const predicate = variable("p");
-      const object = variable("o");
+      const subject = privateVariable("triple_subject", "s");
+      const predicate = privateVariable("facet_predicate", "p");
+      const object = privateVariable("facet_object", "o");
       const seedQuery: SparqlSelectQuery = { kind: "select", directives: [], distinct: true,
         projections: [{ expression: termExpr(target) }], where: scopedWhere, limit: 1 };
       const branches: SparqlPattern[][] = [[{ kind: "bind", expression: termExpr(seed), as: subject }]];
@@ -2160,11 +2296,11 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       // incoming Roles; return their triples using the FCT describe envelope.
       const literal = valueTerm(rootLiteralNode);
       if (!literal || literal.kind !== "literal") throw new Error("Invalid literal Record value.");
-      const rolePatterns: SparqlPattern[] = [{ kind: "triple", subject: variable("subject"), predicate: variable("predicate"), object: literal }];
+      const rolePatterns: SparqlPattern[] = [{ kind: "triple", subject: privateVariable("incoming_subject", "subject"), predicate: privateVariable("incoming_predicate", "predicate"), object: literal }];
       query = buildStatusSelect({ directives, projections: [
-        { expression: termExpr(variable("subject")), as: variable("s") },
-        { expression: termExpr(variable("predicate")), as: variable("p") },
-        { expression: termExpr(literal), as: variable("o") },
+        { expression: termExpr(privateVariable("incoming_subject", "subject")), as: privateVariable("triple_subject", "s") },
+        { expression: termExpr(privateVariable("incoming_predicate", "predicate")), as: privateVariable("facet_predicate", "p") },
+        { expression: termExpr(literal), as: privateVariable("facet_object", "o") },
       ], where: graphTerm ? [{ kind: "graph", graph: graphTerm, patterns: rolePatterns }] : rolePatterns, limit, offset });
     } else {
       const document = new SparqlQueryDocument({ kind: "describe", describe: target, directives, projections: [], where: scopedWhere, limit, offset });
@@ -2172,16 +2308,16 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     }
   } else if (view === FCT_VIEW_TYPES.TEXT) {
     const indexedWhere = buildIndexedTextWhere();
-    const projections: SparqlProjection[] = [{ expression: termExpr(target), as: variable("c1") }];
+    const projections: SparqlProjection[] = [{ expression: termExpr(target), as: outputVariable("c1") }];
     if (searchText && textPatterns) {
       const tokens = searchText.match(/[\p{L}\p{N}_]+/gu) ?? [];
       const vector: SparqlExpression = { kind: "function", name: "bif:vector", args: tokens.map((token) => termExpr(literalTerm(token.toUpperCase()))) };
       projections.push({ expression: textNode?.attributes.exact === "true"
-        ? { kind: "function", name: "STR", args: [termExpr(variable("txt1"))] }
-        : { kind: "function", name: "bif:search_excerpt", args: [vector, termExpr(variable("txt1"))] }, as: variable("c2") });
-      // ?txtp1 is already bound by the indexed text pattern; carry its URI
+        ? { kind: "function", name: "STR", args: [termExpr(privateVariable("text_value"))] }
+        : { kind: "function", name: "bif:search_excerpt", args: [vector, termExpr(privateVariable("text_value"))] }, as: outputVariable("c2") });
+      // The root-owned matched predicate is already bound by the indexed text pattern; carry its URI
       // through the existing FCT TEXT row without an extra query.
-      projections.push({ expression: termExpr(variable("txtp1")), as: variable("matchPredicate") });
+      projections.push({ expression: termExpr(privateVariable("text_predicate")), as: variable("matchPredicate") });
     }
     if (badgesEnabled && state.badgeColumns?.length) {
       for (const badgeCol of state.badgeColumns) {
@@ -2195,7 +2331,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       : undefined;
     query = buildStatusSelect({ directives, distinct: true, projections, where: indexedWhere, orderBy: orderByList,
       ...((badgesEnabled && state.badgeColumns?.length) ? { groupBy: [termExpr(target),
-        ...(searchText && textPatterns ? [termExpr(variable("txt1")),termExpr(variable("txtp1"))] : [])] } : {}),
+        ...(searchText && textPatterns ? [termExpr(privateVariable("text_value")),termExpr(privateVariable("text_predicate"))] : [])] } : {}),
       limit, offset });
   } else if (view === FCT_VIEW_TYPES.LIST_STATUS) {
     const focusWhere = graphTerm
@@ -2205,7 +2341,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       // The derived Status view groups the VERIFIED bookmarked selection. Its
       // source status assertion is represented by the configured status graph.
       // No SELECT/WHERE fragments are extracted from generated SPARQL.
-      const statusVariable = variable("status0");
+      const statusVariable = privateVariable("status_value", "status0");
       const source = canonical(federation.liveEndpoint) === canonical(federation.executionEndpoint)
         ? focusWhere : [{kind:"service" as const,endpoint:iriTerm(federation.liveEndpoint),patterns:focusWhere}];
       const address = parseStatusAddress(federation.defaultStatusAddr);
@@ -2220,8 +2356,8 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         ]},
       ];
       query = buildSelectQuery({directives, projections:[
-        {expression:termExpr(statusVariable),as:variable("status")},
-        {expression:{kind:"aggregate",name:"COUNT",distinct:true,expression:termExpr(target)},as:variable("count")},
+        {expression:termExpr(statusVariable),as:outputVariable("status")},
+        {expression:{kind:"aggregate",name:"COUNT",distinct:true,expression:termExpr(target)},as:outputVariable("count")},
       ],where:[...source,...statusPatterns,{kind:"filter",expression:{kind:"function",name:"isIRI",args:[termExpr(target)]}}],
       groupBy:[termExpr(statusVariable)]});
     } else {
@@ -2237,7 +2373,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         }),
       }];
       query = buildSelectQuery({directives,distinct:true,
-        projections:[{expression:termExpr(target),as:variable("c1")}],where:[...candidateFilter, ...focusWhere]});
+        projections:[{expression:termExpr(target),as:outputVariable("c1")}],where:[...candidateFilter, ...focusWhere]});
     }
   } else if (propertyUsageView) {
     // The current focus ?target is a *predicate resource*, proven by
@@ -2269,15 +2405,15 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       ? [{ expression: countExpression, direction: "DESC" }, { expression: { kind: "function", name: "STR", args: [termExpr(projected)] }, direction: "ASC" }]
       : shouldOrder ? [{ expression: { kind: "function", name: "STR", args: [termExpr(projected)] }, direction: "ASC" }] : undefined;
     query = buildStatusSelect({ directives, distinct: !countSorted,
-      projections: [{ expression: termExpr(projected), as: variable("c1") },
-        ...(countSorted ? [{ expression: countExpression, as: variable("ct") }] : [])],
+      projections: [{ expression: termExpr(projected), as: outputVariable("c1") },
+        ...(countSorted ? [{ expression: countExpression, as: outputVariable("ct") }] : [])],
       where: usageWhere, ...(countSorted ? { groupBy: [termExpr(projected)] } : {}),
       orderBy: sorted, limit, offset });
   } else if (view === FCT_VIEW_TYPES.LIST && state.grouping.length > 0) {
     // FCT <view type="list"> remains on the focus. Its immediate-scope
     // <property group="true"> or <property-of group="true"> supplies the
     // grouping predicate and direction. SPARQL is only emitted, never parsed.
-    const groupedTerm = variable("groupValue");
+    const groupedTerm = privateVariable("group_value", "groupValue");
     const edges: SparqlPattern[][] = state.grouping.map(({ subject, predicate, direction }) => [
       { kind: "triple", subject: direction === "reverse" ? groupedTerm : subject,
         predicate, object: direction === "reverse" ? subject : groupedTerm },
@@ -2295,31 +2431,31 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     if (bucket === "weekday-hour" && edges.length !== 1)
       throw new Error("A weekday-hour grouping requires one date/time property.");
     if (lexical) groupWhere.push({ kind: "bind",
-      expression: { kind: "function", name: "STR", args: [termExpr(groupedTerm)] }, as: variable("groupLabel") });
-    const groupKey = lexical ? variable("groupLabel") : groupedTerm;
+      expression: { kind: "function", name: "STR", args: [termExpr(groupedTerm)] }, as: privateVariable("group_label", "groupLabel") });
+    const groupKey = lexical ? privateVariable("group_label", "groupLabel") : groupedTerm;
     if (bucket === "weekday-hour") {
       const datatype: SparqlExpression = { kind: "function", name: "DATATYPE", args: [termExpr(groupedTerm)] };
       groupWhere.push({ kind: "filter", expression: binary("||",
         binary("=", datatype, termExpr(iriTerm("http://www.w3.org/2001/XMLSchema#dateTime"))),
         binary("=", datatype, termExpr(iriTerm("http://www.w3.org/2001/XMLSchema#date"))),
       ) });
-      groupWhere.push({ kind: "bind", expression: { kind: "function", name: "bif:dayname", args: [termExpr(groupedTerm)] }, as: variable("weekday") });
-      groupWhere.push({ kind: "bind", expression: { kind: "function", name: "bif:hour", args: [termExpr(groupedTerm)] }, as: variable("hour") });
+      groupWhere.push({ kind: "bind", expression: { kind: "function", name: "bif:dayname", args: [termExpr(groupedTerm)] }, as: privateVariable("weekday", "weekday") });
+      groupWhere.push({ kind: "bind", expression: { kind: "function", name: "bif:hour", args: [termExpr(groupedTerm)] }, as: privateVariable("hour", "hour") });
     }
     const projections: SparqlProjection[] = bucket === "weekday-hour" ? [
-      { expression: termExpr(variable("weekday")), as: variable("c1") },
-      { expression: termExpr(variable("hour")), as: variable("c2") },
-      { expression: groupCount, as: variable("ct") },
+      { expression: termExpr(privateVariable("weekday", "weekday")), as: outputVariable("c1") },
+      { expression: termExpr(privateVariable("hour", "hour")), as: outputVariable("c2") },
+      { expression: groupCount, as: outputVariable("ct") },
     ] : [
-      { expression: termExpr(groupKey), as: variable("c1") },
-      { expression: groupCount, as: variable("ct") },
+      { expression: termExpr(groupKey), as: outputVariable("c1") },
+      { expression: groupCount, as: outputVariable("ct") },
     ];
     const orderBy: SparqlOrder[] = bucket === "weekday-hour"
-      ? [{ expression: termExpr(variable("weekday")), direction: "ASC" }, { expression: termExpr(variable("hour")), direction: "ASC" }]
+      ? [{ expression: termExpr(privateVariable("weekday", "weekday")), direction: "ASC" }, { expression: termExpr(privateVariable("hour", "hour")), direction: "ASC" }]
       : [{ expression: groupCount, direction: "DESC" },
         { expression: { kind: "function", name: "STR", args: [termExpr(groupKey)] }, direction: "ASC" }];
     query = buildStatusSelect({ directives, projections, where: groupWhere,
-      groupBy: bucket === "weekday-hour" ? [termExpr(variable("weekday")), termExpr(variable("hour"))] : [termExpr(groupKey)],
+      groupBy: bucket === "weekday-hour" ? [termExpr(privateVariable("weekday", "weekday")), termExpr(privateVariable("hour", "hour"))] : [termExpr(groupKey)],
       orderBy, limit, offset });
   } else if (view === FCT_VIEW_TYPES.LIST || valueView) {
     const valueLanguageWhere = graphTerm ? [{ kind: "graph", graph: graphTerm, patterns: [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)] } satisfies SparqlPattern] : [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)];
@@ -2327,7 +2463,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     // wrapper resolves the human-readable label; do not call the SQL-only
     // fct_label procedure from inside SPARQL. For an explicitly count-sorted
     const isCountSorted = viewNode?.attributes.sort === "count";
-    let subjectTerm = state.targetParent ?? variable("s1");
+    let subjectTerm = state.targetParent ?? variable(rootId);
     if (view === FCT_VIEW_TYPES.LIST && isCountSorted && viewNode?.attributes.countAncestor !== undefined) {
       const lexical = viewNode.attributes.countAncestor;
       const distance = Number(lexical);
@@ -2336,15 +2472,15 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         throw new Error("Invalid countAncestor: expected an ancestor of the counted LIST view.");
       subjectTerm = path[path.length - 1 - distance];
     }
-    const valueProjection: SparqlProjection = { expression: termExpr(target), as: variable("c1") };
+    const valueProjection: SparqlProjection = { expression: termExpr(target), as: outputVariable("c1") };
     if (view === FCT_VIEW_TYPES.LIST && isCountSorted) {
       // Start from the same DISTINCT value projection and scoped population as
       // Results, adding only the counted membership term. Deduplicate pairs
       // before aggregation; never alias a grouped RDF term in the aggregate
       // SELECT (the reported Virtuoso response repeated a single label).
       // The counted term is the existing focus/ancestor of the facet path.
-      const value = variable("c1");
-      const count = variable("ct");
+      const value = outputVariable("c1");
+      const count = outputVariable("ct");
       const population: SparqlSelectQuery = {
         kind: "select", directives: [], distinct: true,
         projections: [valueProjection, { expression: termExpr(subjectTerm) }],
@@ -2373,7 +2509,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         distinct: !isCountSorted,
         projections: [
           valueProjection,
-          ...(isCountSorted ? [{ expression: { kind: "aggregate", name: "COUNT", distinct: true, expression: termExpr(subjectTerm) }, as: variable("ct") } as SparqlProjection] : []),
+          ...(isCountSorted ? [{ expression: { kind: "aggregate", name: "COUNT", distinct: true, expression: termExpr(subjectTerm) }, as: outputVariable("ct") } as SparqlProjection] : []),
         ],
         where: valueLanguageWhere,
         ...(isCountSorted
@@ -2396,11 +2532,13 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       });
     }
   } else {
-    query = buildStatusSelect({ directives, distinct: true, projections: [{ expression: termExpr(target), as: variable("c1") }], where: scopedWhere, orderBy: shouldOrder ? [{ expression: { kind: "function", name: "STR", args: [termExpr(target)] }, direction: "ASC" }] : undefined, limit, offset });
+    query = buildStatusSelect({ directives, distinct: true, projections: [{ expression: termExpr(target), as: outputVariable("c1") }], where: scopedWhere, orderBy: shouldOrder ? [{ expression: { kind: "function", name: "STR", args: [termExpr(target)] }, direction: "ASC" }] : undefined, limit, offset });
   }
   return {
-    query,
+    query: root.children.some(function hasInline(node:XmlNode):boolean {return ["inline","function"].includes(node.attributes.derive ?? "") && (node.attributes.expression || "").includes("xsd:") || node.children.some(hasInline);})
+      ? `PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\n${query}` : query,
     view,
+    bindingAliases,
     limit,
     offset,
     timeoutMs,
@@ -2421,7 +2559,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     describeExpanded,
     ...(describeBounds ? { describeMaxTriples: describeBounds.maxTriples } : kindFilteredDescribe ? { describeMaxTriples: limit } : {}),
     badgeColumns: state.badgeColumns?.map(({ colName, property, direction }) => ({ colName, property, direction })),
-    ...(valueView ? { listValueProjections } : {}),
+    ...(valueView ? { listValueProjections, projectionScope: root.attributes.projectionScope } : {}),
     ...(xmlValuePage ? { resourcePage: rootValues.map(node => {
       const term = valueTerm(node, true)!;
       return term.kind === "iri" ? { type: "uri", value: term.value } : term.kind === "literal" ? { type: "literal", value: term.value,
@@ -2442,4 +2580,31 @@ export function compileFctScopeToSparql(xml:string):CompiledFctQuery {
 /** Diagnostic-only alternative; never selected automatically by a live FCT request. */
 export function compilePopulationFirstFacetBenchmark(xml:string):CompiledFctQuery {
   return compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,undefined,undefined,undefined,undefined,false,true);
+}
+
+/** Read-only Analysis adapter: sample actual property/role bindings against the
+ * current FCT Results page, not a new unfettered population. */
+export function compileFctAnalysisObservations(xml:string, facetId:string, page:readonly SparqlBindingTerm[],previewExpression?:string):string {
+  return compileFctXmlToSparql(xml,"list",false,false,false,false,undefined,effectiveMaestroLanguage(),undefined,undefined,undefined,true,false,
+    {facetId,page,previewExpression}).query;
+}
+
+/** Reuse the ordinary derived BIND compiler for page-scoped merge-values.
+ * The detached source is XML, not a caller-provided SPARQL fragment. Refuse
+ * cross-address, nonderived, nested projection, and status-bearing sources
+ * rather than silently broadening their authority. */
+export function compileFctDerivedColumnObservation(xml:string, property:string, page:readonly SparqlBindingTerm[], address:string, preferredLanguage=effectiveMaestroLanguage()):string {
+  if (!xml || xml.length>250_000 || XMLValidator.validate(xml)!==true) throw new Error("Missing or invalid derived projection scope.");
+  const parsed=parser.parse(xml) as Record<string,unknown>;
+  if(!parsed.query || typeof parsed.query!=="object" || Array.isArray(parsed.query))throw new Error("Derived projection requires one FCT query root.");
+  const root=toNode("query",parsed.query);
+  if(root.attributes.addr!==address || root.attributes.projectionScope)throw new Error("Derived projection source address or nesting is invalid.");
+  const id=property.slice("urn:maestro:derived:".length);
+  if(!property.startsWith("urn:maestro:derived:") || !/^[a-z][a-z0-9]*$/.test(id))throw new Error("Invalid virtual derived predicate.");
+  const find=(nodes:XmlNode[]):XmlNode|undefined=>{for(const node of nodes){if(node.attributes.id===id)return node;const nested=find(node.children);if(nested)return nested;}return undefined;};
+  const node=find(root.children);
+  if(!node || node.attributes.iri!==property || !["inline","function"].includes(node.attributes.derive??""))throw new Error("Derived column does not identify a source computation.");
+  const compiled=compileFctXmlToSparql(xml,"list",false,false,false,false,undefined,preferredLanguage,undefined,undefined,undefined,true,false,{facetId:id,page});
+  if(compiled.statusBindings.length)throw new Error("Derived column observation requires status-aware scope resolution.");
+  return compiled.query;
 }

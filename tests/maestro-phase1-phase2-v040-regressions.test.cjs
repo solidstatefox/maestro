@@ -28,7 +28,7 @@ test('numeric editor commits selected range bounds by blur through the FCT callb
   const code = read('src/canvas/left/personal-numeric-facet.tsx');
   assert.match(code, /onBlur=\{\(\) => commitBoundEdit\("lower"\)\}/);
   assert.match(code, /onBlur=\{\(\) => commitBoundEdit\("upper"\)\}/);
-  assert.match(code, /onRangeChange\(property, format\(lowerBound\), format\(upperBound\)\)/);
+  assert.match(code, /onRangeChange\(property, format\(lowerBound\), format\(upperBound\),selected\?\.id\)/);
   assert.match(code, /Max \{display\(max\)\}/);
   assert.match(code, /Min \{display\(min\)\}/);
   assert.doesNotMatch(code, /onKeyDown=|Cancel edit|setSliderValue/);

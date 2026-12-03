@@ -78,7 +78,7 @@ function queryStats(xml: string) {
 /** The selected, approved Perspective consumes the same page as Browse. */
 import { bindForegroundTask } from "@/lib/app-lifecycle/foreground-task";
 import type { MaestroQueryViewCoordinator } from "@/lib/app-lifecycle/query-view-ownership";
-export function PersonalPerspectives({ foregroundCoordinator, foregroundGeneration, active, kind, provider, queryXml, pageRows, pageKey, onReload, onBrowse, onOpenShareUrl }: { foregroundCoordinator:MaestroQueryViewCoordinator;foregroundGeneration:number;active: boolean; kind: "bookmarks" | "history"; provider: DiscoveredViewProvider; queryXml: string; pageRows: readonly {uri:string;title:string}[]; pageKey:string; onReload:()=>void; onBrowse: () => void; onOpenShareUrl: (url: string) => boolean }) {
+export function PersonalPerspectives({ foregroundCoordinator, foregroundGeneration, active, kind, provider, queryXml, pageRows, pageKey, onReload, onBrowse, onOpenShareUrl }: { foregroundCoordinator:MaestroQueryViewCoordinator;foregroundGeneration:number;active: boolean; kind: "bookmarks" | "history"; provider: DiscoveredViewProvider; queryXml: string; pageRows: readonly {uri:string;title:string}[]; pageKey:string; onReload:()=>void; onBrowse: () => void; onOpenShareUrl: (url: string, onFailure?: (diagnostic: string) => void) => boolean }) {
   const providerUri = provider.uri;
   const [loadedSignature,setLoadedSignature]=useState("");
   const [collection, setCollection] = useState<Collection | null>(null);
@@ -289,11 +289,16 @@ export function PersonalPerspectives({ foregroundCoordinator, foregroundGenerati
     try {
       const url = new URL(row.url, window.location.origin);
       if (url.origin === window.location.origin && (url.protocol === "http:" || url.protocol === "https:")) {
-        if (onOpenShareUrl(url.href)) return;
-        setError("The saved link could not be restored as a Maestro query. Verify its FCT q and addr.");
+        const savedXml = url.searchParams.get("q") ?? "";
+        if (!parseFctQueryXml(savedXml) && row.queryXml && parseFctQueryXml(row.queryXml)) {
+          url.searchParams.set("q", row.queryXml);
+          url.searchParams.delete("history");
+        }
+        onOpenShareUrl(url.href, setError);
+        return;
         return;
       }
-    } catch { /* A legacy entry may have no valid saved URL. */ }
+    } catch (error) { setError(`Saved link preparation failed: ${error instanceof Error ? error.message : String(error)}`); return; }
     setError("This entry has no usable Maestro share URL. Open it through the existing History/Bookmarks navigation.");
   }, [collection, onOpenShareUrl]);
   const tryAtThisHost = useCallback((id: string) => {
@@ -305,9 +310,7 @@ export function PersonalPerspectives({ foregroundCoordinator, foregroundGenerati
       setError("The saved Bookmark has neither a valid URL query nor valid saved FCT XML.");
       return;
     }
-    if (!onOpenShareUrl(rewritten)) {
-      setError("The saved query cannot be restored at this host; check the FCT addr and graph server.");
-    }
+    onOpenShareUrl(rewritten, setError);
   }, [collection, onOpenShareUrl]);
   if (!active) return null;
   const panel = <>
@@ -327,7 +330,7 @@ export function PersonalPerspectives({ foregroundCoordinator, foregroundGenerati
                 const url = new URL(anchor.href, window.location.origin);
                 if (url.origin === window.location.origin && url.searchParams.has("q")) {
                   event.preventDefault();
-                  if (!onOpenShareUrl(url.href)) setError("The saved link could not be restored as a Maestro query.");
+                  onOpenShareUrl(url.href, setError);
                   return;
                 }
               } catch { /* An invalid external anchor follows native handling. */ }

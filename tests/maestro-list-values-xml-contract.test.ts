@@ -17,7 +17,7 @@ test('merge-values retains complete XML root resource page, including zero metad
   const out=compileFctXmlToSparql(query(`<value id="x" datatype="uri">urn:one</value><value id="y" datatype="uri">urn:two</value>
     <view id="v" type="merge-values" limit="2"/><property id="a" iri="urn:title"/><property id="b" iri="urn:doi"/>`));
   assert.deepEqual(out.resourcePage?.map(t=>t.value),['urn:one','urn:two']);
-  assert.match(out.query,/VALUES \?s1/);
+  assert.match(out.query,/VALUES \?q/);
   assert.doesNotMatch(out.query,/<urn:title>|<urn:doi>/);
   assert.deepEqual(out.listValueProjections?.map(c=>c.id),['a','b']);
 });

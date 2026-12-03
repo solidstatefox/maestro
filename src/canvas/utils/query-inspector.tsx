@@ -1,4 +1,5 @@
 "use client";
+import { maestroQueryFetch } from "@/lib/client-query-cache";
 import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import { attributedSparqlFetch } from "@/lib/sparql-request-attribution";
 
@@ -33,6 +34,7 @@ export function QueryInspectorButton({
   buttonText,
   primaryTabLabel,
   addr,
+  executionScope,
   controlledOpen,
   onControlledOpenChange,
 }: {
@@ -43,7 +45,7 @@ export function QueryInspectorButton({
   countQuery?: string | null;
   countFilename?: string;
   countAddr?: string;
-  extraQueries?: { id: string; label: string; query: string; filename: string; language?: "xml" | "sparql"; addr?: string; executable?: boolean }[];
+  extraQueries?: { id: string; label: string; query: string; filename: string; language?: "xml" | "sparql"; addr?: string; executable?: boolean; personalRead?: boolean }[];
   headerTone?: boolean;
   toolbarButton?: boolean;
   inputGroupTrigger?: boolean;
@@ -52,6 +54,7 @@ export function QueryInspectorButton({
   buttonText?: string;
   primaryTabLabel?: string;
   addr?: string;
+  executionScope?: {tab: "record"; ribbon: "session"} | {tab: "shared"; ribbon: "query"};
   controlledOpen?: boolean;
   onControlledOpenChange?: (open:boolean)=>void;
 }) {
@@ -66,6 +69,11 @@ export function QueryInspectorButton({
   // Each tab may have its own execution target. Never borrow the Browse query's.
   const selectedExtraQuery = extraQueries.find((item) => item.id === activeTab);
   const showingCount = Boolean(countQuery?.trim()) && activeTab === "count";
+  // Discovery/execution tabs can disappear on scope changes. Return selection
+  // to the primary tab rather than leaving a stale query active.
+  useEffect(() => {
+    if (activeTab !== "widget" && !showingCount && !selectedExtraQuery) setActiveTab("widget");
+  }, [activeTab, showingCount, selectedExtraQuery]);
   const displayedExecutionAddr = selectedExtraQuery?.executable===false ? undefined : (showingCount ? countAddr : selectedExtraQuery?.addr) ?? addr ?? sourceAddr;
   const selectedCode = showingCount ? countQuery! : selectedExtraQuery?.query ?? query;
   const displayedLanguage = showingCount ? "sparql" : selectedExtraQuery?.language ?? language;
@@ -81,9 +89,25 @@ export function QueryInspectorButton({
     const operation = new AbortController();
     setExecution({ code: "", error: "", loading: true });
     try {
-      const response = await attributedSparqlFetch("/proxy/api/sparql", { method: "POST", cache: "no-store",
-        headers: {"x-maestro-debug-source":"urn:maestro:component:QueryInspector","x-maestro-debug-component":"QueryInspector", "Content-Type": "application/json" }, signal: operation.signal,
-        body: JSON.stringify({ query: displayedCode, addr: displayedExecutionAddr }) });
+      if (selectedExtraQuery?.personalRead) {
+        if (!executionScope) throw new Error("Personal Record query has no execution scope.");
+        const { personalContext, selectPersonal, askPersonal } = await import("@/lib/client-personal-sparql");
+        const ctx = await personalContext();
+        const personalAddr = executionScope.tab === "shared" ? ctx.addr : `$ALL$@${ctx.session.graphStore}`;
+        if (personalAddr !== displayedExecutionAddr) throw new Error("The personal graph server changed; reopen the query inspector.");
+        const source = executionScope.tab === "shared" ? "QueryInspector:FacetProvider" : "QueryInspector:Record";
+        const value = /^\s*ASK\b/i.test(displayedCode)
+          ? { boolean: await askPersonal(displayedCode,ctx,operation.signal,source,executionScope) }
+          : { results: { bindings: await selectPersonal(displayedCode,ctx,operation.signal,source,"view",executionScope) } };
+        setExecution({ code: JSON.stringify(value,null,2), error: "", loading: false });
+        return;
+      }
+      const requestHeaders = {"x-maestro-debug-source":"urn:maestro:component:QueryInspector","x-maestro-debug-component":"QueryInspector", "Content-Type": "application/json"};
+      const requestInit: RequestInit = { method: "POST", cache: "no-store", signal: operation.signal,
+        body: JSON.stringify({ query: displayedCode, addr: displayedExecutionAddr }) };
+      const response = executionScope
+        ? await maestroQueryFetch("/proxy/api/sparql", { ...requestInit, headers: { ...requestHeaders, "x-maestro-view-tab": executionScope.tab, "x-maestro-view-ribbon": executionScope.ribbon } })
+        : await attributedSparqlFetch("/proxy/api/sparql", { ...requestInit, headers: requestHeaders });
       const value = await response.json();
       if (!response.ok) throw new Error(typeof value.error === "string" ? value.error : `SPARQL HTTP ${response.status}`);
       setExecution({ code: JSON.stringify(value, null, 2), error: "", loading: false });

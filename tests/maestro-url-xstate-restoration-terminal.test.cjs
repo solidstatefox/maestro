@@ -41,7 +41,8 @@ test('URL startup is independent of personal-server seeding and preserves q with
 
 test('the URL has a terminal state for malformed nonempty q or failed query commit', () => {
   assert.match(init, /if \(!parsed\) throw new Error\(/);
-  assert.match(init, /setUrlRestoreError\(message\)/);
+  assert.match(init, /setUrlRestoreError\(sanitizeUpstreamDiagnostic\(`\$\{message\}\\nArrival URL:[\s\S]*?`, Infinity\)\)/);
+  assert.match(init, /restoredViewWaitController\.send\(\{ type: "RESET" \}\)/);
   assert.match(operations, /type: "QUERY_RESTORE_FAILED"/);
   assert.match(operations, /restoreFailed: \{\}/);
   assert.match(hook, /controller\.send\(\{ type: "QUERY_RESTORE_FAILED"/);

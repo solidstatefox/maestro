@@ -17,7 +17,7 @@ import { AnalyzeTabCanvas } from "@/canvas/tab/analyze/page";
 
 import { RESULTS_PAGE_SIZE_STORAGE_KEY } from "@/canvas/sheet/settings";
 
-import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
+import { IncompleteWidgetIndicator, CombinedIncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
 
 
 import maestroLanguages from "@/data/maestro-languages.json";
@@ -281,7 +281,7 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
               <div className={`group/header shrink-0 border-b px-3 pb-3 pt-0 ${centralTab === "chat" || workspaceTab !== "browse" ? "hidden" : ""}`}>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-2 text-sm">
                   <span className="shrink-0 text-muted-foreground">
-                    <IncompleteWidgetIndicator source={centralTab === "groups" ? "groups" : "results"} /><IncompleteWidgetIndicator source="ResultsTotalCount" /> Group <strong className="font-semibold text-foreground">{effectiveResultsTotalCount !== null ? shortenCount(effectiveResultsTotalCount) : "many"}</strong> results by:
+                    <CombinedIncompleteWidgetIndicator sources={[centralTab === "groups" ? "groups" : "results", "ResultsTotalCount"]} /> Group <strong className="font-semibold text-foreground">{effectiveResultsTotalCount !== null ? shortenCount(effectiveResultsTotalCount) : "many"}</strong> results by:
                   </span>
                   <div className="flex min-w-[8rem] max-w-full flex-1 items-center">
                     <Select value={groupByPropertyUri || "__maestro_none__"} disabled={groupByOptions.length <= 1} onValueChange={(key) => {

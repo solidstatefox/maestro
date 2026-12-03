@@ -28,7 +28,7 @@ async function fixture(handler, run) {
 for(const partial of [false,true]) test(`delayed headers AND delayed body retain ${partial?'actual S1TAT partial':'full'} rows`,async()=>{
  let dispatcher;let dispatchOptions;const original=Agent.prototype.dispatch;
  Agent.prototype.dispatch=function(options,handler){dispatchOptions=options;return original.call(this,options,handler);};
- const {fetchVirtuosoRead}=load(read('src/lib/virtuoso-read-transport.ts'),{undici:{Agent}},{fetch});
+ const {fetchVirtuosoRead}=load(read('src/lib/virtuoso-read-transport.ts'),{undici:{Agent},'./endpoint-cooldown':load(read('src/lib/endpoint-cooldown.ts'),{'./upstream-error':load(read('src/lib/upstream-error.ts'))})},{fetch});
  try{
   await fixture(async(req,res)=>{
    let request='';for await(const chunk of req) request+=chunk;
@@ -46,7 +46,7 @@ for(const partial of [false,true]) test(`delayed headers AND delayed body retain
  }finally{Agent.prototype.dispatch=original;await dispatcher?.close();}
 });
 test('explicit cancellation still interrupts receipt of a delayed response body',async()=>{
- let dispatcher;const {fetchVirtuosoRead}=load(read('src/lib/virtuoso-read-transport.ts'),{undici:{Agent}},{fetch});
+ let dispatcher;const {fetchVirtuosoRead}=load(read('src/lib/virtuoso-read-transport.ts'),{undici:{Agent},'./endpoint-cooldown':load(read('src/lib/endpoint-cooldown.ts'),{'./upstream-error':load(read('src/lib/upstream-error.ts'))})},{fetch});
  try {await fixture((_req,res)=>{res.writeHead(200);res.write('{');},async url=>{
   const owner=new AbortController();const response=await fetchVirtuosoRead(url,{signal:owner.signal},(u,o)=>{dispatcher=o.dispatcher;return fetch(u,o);});
   owner.abort();await assert.rejects(response.text(),{name:'AbortError'});

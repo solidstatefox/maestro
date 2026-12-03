@@ -1,4 +1,5 @@
 import type { CompiledFctQuery } from "./fct-sparql-translator";
+import { normalizeCompiledFctBindings } from "./fct-protocol-bindings";
 import { probeRuleAlignCapability, readSynsetRows, readSynsetPair, synsetCount, type SynsetProbeCache, type SynsetRead } from "./predicate-synset";
 
 export class SynsetExecutionError extends Error {
@@ -28,7 +29,7 @@ export async function executePredicateSynset(compiled:CompiledFctQuery, read:Syn
     if (groups>compiled.maxPredicateIncidenceRows)
       throw new SynsetExecutionError(`RuleAlign exceeds its configured rule support-group budget (${groups} / ${compiled.maxPredicateIncidenceRows}). No partial synset returned.`,422);
   }
-  const data=await completeRead(compiled.query);
+  const data=normalizeCompiledFctBindings(await completeRead(compiled.query), compiled.bindingAliases);
   if (!data.results?.bindings) throw new SynsetExecutionError("Missing property synset result bindings.");
   if(plan.pairCandidate)return [readSynsetPair(data.results.bindings,plan.pairCandidate,plan.algorithm,plan.confidenceN)];
   const rows=readSynsetRows(data.results.bindings,plan.carrier,plan.algorithm,compiled.maxPredicateCandidates,plan.confidenceN);

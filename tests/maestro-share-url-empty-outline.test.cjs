@@ -24,7 +24,7 @@ test('Share URL error shows the actual restoration message, preserved URL note a
   const workspace = source('src/canvas/workspace.tsx');
   assert.match(workspace, /<section role="alert"[^>]*aria-label="Share URL restoration error"/);
   assert.match(workspace, /media=\{<FileWarning aria-hidden="true"\/>\}/);
-  assert.match(workspace, /description=\{<>\s*\{urlRestoreError\}/);
+  assert.match(workspace, /description=\{<>\s*<ErrorDetails prefix="Share URL" error=\{urlRestoreError\}\/>/);
   assert.match(workspace, /The incoming URL is preserved\. FCT execution remains blocked until a valid query is restored\./);
   assert.match(workspace, /!urlStateInitialized && urlRestoreError\s*\?/);
 });

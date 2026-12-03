@@ -16,7 +16,8 @@ export type EndpointStatus = {
 /** Full diagnostic remains available to the browser rather than a generic state label. */
 export function endpointHealthDetails(status?: EndpointStatus): string {
   if (!status) return "Not yet pinged";
-  const header = status.status === null ? status.state : `HTTP ${status.status} (${status.state})`;
+  const cooldown = status.attempts?.map(attempt => attempt.responseHeaders?.["x-maestro-endpoint-cooldown"]).find(Boolean);
+  const header = cooldown ? `Endpoint cooldown until ${cooldown} — no upstream request dispatched` : status.status === null ? status.state : `HTTP ${status.status} (${status.state})`;
   return [header, status.testedUrl, status.diagnostic,
     ...(status.attempts ?? []).map(a => [a.method, a.query, a.status === null ? a.state : `HTTP ${a.status}`,
       a.statusText, a.errorName, a.error, a.contentType, a.location,

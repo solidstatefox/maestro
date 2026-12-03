@@ -6,8 +6,9 @@ test('Selected and Available trees are independently built before pagination; vi
 });
 test('successful Anytime responses retain full redacted upstream evidence and valid FCT rows',()=>{
  const source=read('src/lib/predicate-analytics-upstream.ts'),route=read('src/app/proxy/api/fct/route.ts');
- const module={exports:{}};const errorModule={exports:{}};vm.runInNewContext(ts.transpileModule(read('src/lib/upstream-error.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{module:errorModule,exports:errorModule.exports,Error,DOMException});
- vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{module,exports:module.exports,Buffer,Response,URL,require:id=>{if(id==='./upstream-error'||id==='@/lib/upstream-error')return errorModule.exports;throw Error(id);}});
+ const module={exports:{}};const errorModule={exports:{}};const cooldownModule={exports:{}};vm.runInNewContext(ts.transpileModule(read('src/lib/upstream-error.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{module:errorModule,exports:errorModule.exports,Error,DOMException});
+ vm.runInNewContext(ts.transpileModule(read("src/lib/endpoint-cooldown.ts"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{module:cooldownModule,exports:cooldownModule.exports,Response,Headers,URL,URLSearchParams,fetch,require:id=>{if(id==="./upstream-error")return errorModule.exports;throw Error(id);}});
+ vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{module,exports:module.exports,Buffer,Response,URL,require:id=>{if(id==='./upstream-error'||id==='@/lib/upstream-error')return errorModule.exports;if(id==='./endpoint-cooldown')return cooldownModule.exports;throw Error(id);}});
  const body='line\r\n'+ 'x'.repeat(18000),response=new Response(body,{status:206,headers:{'x-sql-state':'S1TAT','set-cookie':'s=secret'}});
  const xml=module.exports.predicateUpstreamResponseXml({phase:'fct',response,body,endpoint:'https://example.org/sparql'});
  assert.match(xml,/status="206"/);assert.match(xml,/S1TAT/);assert.doesNotMatch(xml,/set-cookie|s=secret/);

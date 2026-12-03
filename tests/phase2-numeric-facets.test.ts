@@ -48,10 +48,10 @@ test("Numeric provider extends scalar count without removing the count or breaki
   const query = buildFctCountSparql(tree,{predicate:"https://example.org/numeric",projections});
   assert.ok(query);
   assert.match(query,/PREFIX xsd: <http:\/\/www.w3.org\/2001\/XMLSchema#>/);
-  assert.match(query,/COUNT\(DISTINCT \?fct0\) AS \?ct/);
-  assert.match(query,/MIN\(xsd:decimal\(\?facetValue\)\) AS \?min/);
-  assert.match(query,/MAX\(xsd:decimal\(\?facetValue\)\) AS \?max/);
-  assert.match(query,/OPTIONAL \{ GRAPH <https:\/\/example.org\/graph> \{ \?fct0 <https:\/\/example.org\/numeric> \?facetValue/);
+  assert.match(query,/COUNT\(DISTINCT \?a\) AS \?a_ct/);
+  assert.match(query,/MIN\(xsd:decimal\(\?facetValue\)\) AS \?a_out_min/);
+  assert.match(query,/MAX\(xsd:decimal\(\?facetValue\)\) AS \?a_out_max/);
+  assert.match(query,/OPTIONAL \{ GRAPH <https:\/\/example.org\/graph> \{ \?a <https:\/\/example.org\/numeric> \?facetValue/);
   assert.equal(buildFctCountSparql(tree,{predicate:"bad>uri",projections}),null);
   assert.equal(buildFctCountSparql(tree,{predicate:"https://example.org/numeric",projections:[{...projections[0],alias:"bad)"}]}),null);
 });

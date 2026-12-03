@@ -115,13 +115,13 @@ test("SPARQL execution plan retains graph scope and hard variables, mandatory de
  const tree=fixture();get(tree,"d").children.push(prop("l","urn:schoolCountry",[uri("m","urn:country"),n("al","axis")]));
  const plan=compileTensorExecutionPlan(tree,registry),query=plan.sparql;
  assert.match(query,/COUNT\(\*\) AS \?tensorCount/);assert.match(query,/GRAPH <urn:g>/);assert.doesNotMatch(query,/\bLIMIT\s+\d+/i);assert.doesNotMatch(query,/OFFSET 22|urn:exemplar|25000/);
- const school=/\?s1 <urn:school> (\?s\d+) \./.exec(query);assert.ok(school);const variable=school![1];
+ const school=/\?a <urn:school> (\?d) \./.exec(query);assert.ok(school);const variable=school![1];
  assert.ok(query.includes(`${variable} <urn:schoolCountry>`));assert.ok(query.includes(`${variable} <urn:enrollment>`));assert.ok(query.includes(`${variable} AS ?tensorV1`));
  // Both compulsory features have exact binding witnesses. schoolCountry
  // must use the same school variable as the population, not another edge.
  assert.deepEqual(plan.projection.columns,[...projection.columns.slice(0,3),{branchId:"l",column:"tensorV4"},{branchId:"i",column:"tensorV5"}]);
  
- const country=new RegExp(`${variable.replace("?","\\?")} <urn:schoolCountry> (\\?s\\d+) \\.`).exec(query);assert.ok(country);
+ const country=new RegExp(`${variable.replace("?","\\?")} <urn:schoolCountry> (\\?l) \\.`).exec(query);assert.ok(country);
  assert.ok(query.includes(`${country![1]} AS ?tensorV4`));
  assert.equal(plan.authoring.branches[0].children.find(b=>b.id==="l")?.hardRid,"l");
  assert.deepEqual(plan.authoring.prototype.axes[0].features[0].children.map(a=>a.branch.id),["e","g","l"]);

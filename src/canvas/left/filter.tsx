@@ -1,4 +1,5 @@
 "use client";
+import { isNativeNumericDatatype } from "@/lib/virtuoso-numeric-coercion";
 import { browserLog } from "@/lib/maestro-client-logging";
 
 import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
@@ -123,6 +124,7 @@ export type PersonalWidget = {
   excluded: boolean;
   values: FctResult[];
   datatypeEvidence?: string[];
+  nativeFiniteEvidence?: boolean;
   /** Exact live FCT query whose complete facet population produced the evidence. */
   datatypeEvidenceScope?: string;
   selectedValues: string[];
@@ -536,6 +538,7 @@ export function PersonalWidgetQueryListener({
                   values,
                   valuesQuerySparql: data.sparql,
                   datatypeEvidence: [...new Set((data.datatypeEvidence ?? []).map(item => item.datatype))],
+                  nativeFiniteEvidence: !data.incomplete && !response.headers.has("x-maestro-enrichment-unavailable") && Boolean(data.datatypeEvidence?.length) && Boolean(data.datatypeEvidence?.every(item=>item.nativeFinite===true && isNativeNumericDatatype(item.originalDatatype) && Number.isSafeInteger(item.count) && item.count>0)),
                   datatypeEvidenceScope: response.headers.has("x-maestro-enrichment-unavailable") ? undefined : liveQueryScopeXml,
                   loading: false,
                   error: "",

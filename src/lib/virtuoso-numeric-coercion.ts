@@ -15,15 +15,25 @@ export function isCoercibleNumericLexical(value: string): boolean {
     new RegExp(NUMERIC_LEXICAL_PATTERN).test(trimmed) && Number.isFinite(Number(trimmed));
 }
 
-/** Use the same lexical guard for domain aggregates and FCT range filtering.
- * IF deliberately guards bif:number: Virtuoso's conversion raises an SQL error
- * when applied to an arbitrary non-numeric string. */
-export function guardedNumericRangeFilter(term: string, operator: ">=" | "<=", bound: string): string {
+/** Sanitize the argument of the standard SPARQL cast itself. Do not depend
+ * on FILTER/BIND execution order to protect a throwing SQL bif:number call.
+ * Native numeric terms never need lexical conversion; reject invalid/nonfinite
+ * lexical values rather than interpreting a fallback zero as evidence. */
+export function numericLexicalEligible(term: string): string {
   const lexical = `bif:trim(STR(${term}))`;
-  return `(isLiteral(${term}) && IF(REGEX(${lexical}, "${NUMERIC_LEXICAL_PATTERN}"), bif:number(${lexical}) ${operator} ${bound}, false))`;
+  return `IF(isLiteral(${term}) && !isNumeric(${term}), REGEX(${lexical}, "${NUMERIC_LEXICAL_PATTERN}"), false)`;
 }
-
+export function safeLexicalNumericCast(term: string): string {
+  return `<http://www.w3.org/2001/XMLSchema#double>(IF(${numericLexicalEligible(term)}, bif:trim(STR(${term})), "0"))`;
+}
+export function guardedNumericRangeFilter(term: string, operator: ">=" | "<=", bound: string): string {
+  const converted = safeLexicalNumericCast(term);
+  return `(IF(bif:isfinitenumeric(${term}) = 1, ${term} ${operator} ${bound}, IF(${numericLexicalEligible(term)}, bif:isfinitenumeric(${converted}) = 1 && ${converted} ${operator} ${bound}, false)))`;
+}
 export function numericFacetBinding(term = "?facetValue"): string {
-  const lexical = `bif:trim(STR(${term}))`;
-  return `FILTER (isLiteral(${term})) BIND (IF(REGEX(${lexical}, "${NUMERIC_LEXICAL_PATTERN}"), bif:number(${lexical}), 0) AS ?facetNumber) FILTER (REGEX(${lexical}, "${NUMERIC_LEXICAL_PATTERN}") && bif:isfinitenumeric(?facetNumber))`;
+  return `BIND (IF(bif:isfinitenumeric(${term}) = 1, ${term}, ${safeLexicalNumericCast(term)}) AS ?facetNumber) FILTER ((bif:isfinitenumeric(${term}) = 1 || ${numericLexicalEligible(term)}) && bif:isfinitenumeric(?facetNumber) = 1)`;
+}
+/** Exact finite XSD numeric types, not inferred numeric-looking strings. */
+export function isNativeNumericDatatype(datatype: string | undefined): boolean {
+  return !!datatype && /^(?:http:\/\/www\.w3\.org\/2001\/XMLSchema#)?(?:integer|decimal|double|float|long|int|short|byte|nonNegativeInteger|positiveInteger|nonPositiveInteger|negativeInteger|unsignedLong|unsignedInt|unsignedShort|unsignedByte)$/.test(datatype);
 }

@@ -65,9 +65,10 @@ test("Coercible numeric mode recognizes finite signed decimal and scientific val
   for (const input of ["", "NaN", "Infinity", "12°C", "+05:30", "-20..0", "1e9999", "1,234", "13 degrees"]) {
     assert.equal(isCoercibleNumericLexical(input), false, input);
   }
-  assert.match(numericFacetBinding(), /bif:number\(bif:trim\(STR\(\?facetValue\)\)\)/);
+  assert.match(numericFacetBinding(), /<http:\/\/www\.w3\.org\/2001\/XMLSchema#double>\(IF\(/);
+  assert.doesNotMatch(numericFacetBinding(), /bif:number\(/);
   assert.match(numericFacetBinding(), /bif:isfinitenumeric\(\?facetNumber\)/);
-  assert.match(guardedNumericRangeFilter("?v", ">=", "-12.5"), /IF\(REGEX[\s\S]+bif:number[\s\S]+>= -12\.5, false/);
+  assert.match(guardedNumericRangeFilter("?v", ">=", "-12.5"), /IF\(bif:isfinitenumeric[\s\S]+XMLSchema#double>[\s\S]+>= -12\.5, false/);
 });
 
 test("Approved numeric provider declares guarded coercion and scalar MIN/MAX projections", () => {
@@ -94,11 +95,11 @@ test("Approved numeric provider declares guarded coercion and scalar MIN/MAX pro
   ];
   const query = buildFctCountSparql(tree, { predicate: "https://example.org/temperature", projections });
   assert.ok(query);
-  assert.match(query, /COUNT\(DISTINCT \?fct0\) AS \?ct/);
-  assert.match(query, /MIN\(\?facetNumber\) AS \?min/);
-  assert.match(query, /MAX\(\?facetNumber\) AS \?max/);
-  assert.match(query, /OPTIONAL \{ GRAPH <https:\/\/example.org\/graph> \{ \?fct0 <https:\/\/example.org\/temperature> \?facetValue/);
-  assert.match(query, /BIND \(IF\(REGEX/);
+  assert.match(query, /COUNT\(DISTINCT \?a\) AS \?a_ct/);
+  assert.match(query, /MIN\(\?facetNumber\) AS \?a_out_min/);
+  assert.match(query, /MAX\(\?facetNumber\) AS \?a_out_max/);
+  assert.match(query, /OPTIONAL \{ GRAPH <https:\/\/example.org\/graph> \{ \?a <https:\/\/example.org\/temperature> \?facetValue/);
+  assert.match(query, /BIND \(IF\(bif:isfinitenumeric/);
   assert.match(query, /bif:isfinitenumeric/);
   assert.equal(buildFctCountSparql(tree, { predicate: "https://example.org/temperature", projections: [{...projections[0],expression: "bif:eval(?facetValue)" as never}] }),null);
 
@@ -111,8 +112,9 @@ test("Approved numeric provider declares guarded coercion and scalar MIN/MAX pro
   ] };
   const rangedCount = buildFctCountSparql(ranged);
   assert.ok(rangedCount);
-  assert.match(rangedCount, /IF\(REGEX\(bif:trim\(STR\(\?fct1\)\)/);
-  assert.match(rangedCount, /bif:number\(bif:trim\(STR\(\?fct1\)\)\)/);
+  assert.match(rangedCount, /REGEX\(bif:trim\(STR\(\?d\)\)/);
+  assert.match(rangedCount, /<http:\/\/www\.w3\.org\/2001\/XMLSchema#double>\(IF\(/);
+  assert.doesNotMatch(rangedCount, /bif:number\(/);
   assert.match(rangedCount, />= "-10\.5"\^\^<http:\/\/www\.w3\.org\/2001\/XMLSchema#double>/);
 });
 
@@ -123,5 +125,5 @@ test("Slider writes explicit numeric coercion for both FCT count and results com
   const resultCompiler = read("src/lib/fct-sparql-translator.ts");
   assert.match(countCompiler, /guardedNumericRangeFilter/);
   assert.match(resultCompiler, /node\.attributes\.coerce === "numeric"/);
-  assert.match(resultCompiler, /"bif:number"/);
+  assert.match(resultCompiler, /guardedNumericRangeFilter\(serializeTerm\(subject\),symbol,serializeTerm\(typedBound\)\)/);
 });

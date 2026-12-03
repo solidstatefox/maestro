@@ -1,6 +1,7 @@
 "use client";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ChartColumn, ChartNoAxesCombined } from "lucide-react";
+import { ResponsiveRibbonCarousel } from "@/components/ui/responsive-ribbon-carousel";
 import { ProviderIcon } from "@/components/ui/provider-icon";
 import { NODE_ANALYTICS_ANALYSIS_URI } from "@/lib/overview-analytics-ids";
 import { OVERVIEW_PERSPECTIVE_URI } from "@/lib/overview-metrics";
@@ -20,7 +21,7 @@ export interface AnalyzeRibbonProps {
   onSelectHistogram: (uri: string) => void;
 }
 export function AnalyzeRibbon({ analysisDefinitions, selectedAnalysisUri, analyzeHistogram, isCompareAnalysis, firstBreadcrumbLabel, firstResultTitle, onSelectAnalysis, onSelectHistogram, discoveryPhase, discoveryError, discoveryWaiting, onRetryDiscovery }: AnalyzeRibbonProps) {
-  return <div className="flex min-h-[78px] flex-wrap items-center gap-3 bg-background px-4 py-2" role="toolbar" aria-label="Analyze presentations">
+  return <div className="flex min-h-[78px] min-w-0 items-center bg-background px-4 py-2"><ResponsiveRibbonCarousel label="Analyze presentations">
           <button type="button" aria-pressed={selectedAnalysisUri===OVERVIEW_PERSPECTIVE_URI && !analyzeHistogram}
             onClick={()=>onSelectAnalysis(OVERVIEW_PERSPECTIVE_URI)}
             className={`flex min-w-24 cursor-pointer flex-col items-center gap-1 rounded-md px-3 py-2 text-xs transition-colors ${selectedAnalysisUri===OVERVIEW_PERSPECTIVE_URI && !analyzeHistogram ? "bg-sky-100 font-semibold text-sky-700 dark:bg-sky-950 dark:text-sky-300" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}>
@@ -75,5 +76,5 @@ export function AnalyzeRibbon({ analysisDefinitions, selectedAnalysisUri, analyz
             {discoveryError && <pre className="max-h-24 overflow-auto whitespace-pre-wrap break-words">{discoveryError}</pre>}
             {["failed", "partial", "timedOut", "waiting"].includes(discoveryPhase) && <button type="button" className="underline" onClick={onRetryDiscovery}>Retry discovery</button>}
           </div>}
-        </div>;
+        </ResponsiveRibbonCarousel></div>;
 }

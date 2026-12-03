@@ -31,11 +31,14 @@ function envelopeDOM(xml) {
   assert.equal(stack.length,0);
   return {documentElement:root,querySelector:()=>null};
 }
-const transport=load('src/lib/predicate-analytics-upstream.ts',{'./upstream-error':load('src/lib/upstream-error.ts')});
+const upstreamModule=load('src/lib/upstream-error.ts');
+const cooldownModule=load('src/lib/endpoint-cooldown.ts',{'./upstream-error':upstreamModule});
+const transport=load('src/lib/predicate-analytics-upstream.ts',{'./upstream-error':upstreamModule,'./endpoint-cooldown':cooldownModule});
 const parser=load('src/canvas/utils/fct-response.ts',{
+  '@/lib/upstream-error':load('src/lib/upstream-error.ts'),
   '@/lib/fct-facet-iri':{},'@/lib/maestro-client-logging':{browserLog:{debug(){},warn(){}}},
   '@/lib/fct-facet-normalization':{},'@/lib/fct-view-types':{},'@/lib/fct-query-api':{},'@/lib/uri-labels':{},'@/lib/bnode':{},
-  '@/lib/fct-node-identity':load('src/lib/fct-node-identity.ts')
+  '@/lib/fct-node-identity':load('src/lib/fct-node-identity.ts',{'../constants':load('src/constants.ts')})
 },{DOMParser:class{parseFromString(xml){return envelopeDOM(xml);}}});
 const endpoint='https://example.org/sparql';
 const query='SELECT ?c1 WHERE { ?s ?p ?c1 FILTER(?c1 < 10) }';
@@ -78,4 +81,10 @@ test('Calendar uses the shared full-response parser and Graphs exposes a copyabl
   assert.ok(graphs.indexOf('if (data.error) throw')<graphs.indexOf('setGraphFacets(graphs)'));
   assert.match(read('src/canvas/left/filter-pane.tsx'),/<ErrorDetails prefix="Graphs" error=\{graphListError\}/);
   const ui=read('src/components/ui/error-details.tsx');assert.match(ui,/writeText\(fullDiagnostic\)/);assert.match(ui,/<pre[^>]+>\{fullDiagnostic\}<\/pre>/);assert.doesNotMatch(ui,/dangerouslySetInnerHTML/);
+});
+test('504 diagnostics include browser request and response and redact sensitive header pairs',async()=>{
+ const response=new Response('<fct:facets xmlns:fct="urn:fct"><fct:error>timeout</fct:error></fct:facets>',{status:504,headers:{'X-Maestro-Failure-Origin':'upstream-transport','Set-Cookie':'hidden-cookie'}});
+ await assert.rejects(parser.readFctResponse(response,{body:'<query addr="@https://example.org/sparql"/>',headers:{Authorization:'Bearer hidden-token','X-Maestro-Query-Label':'FacetLoader:properties'},startedAt:Date.now(),selection:{tab:'browse'}}),e=>{
+  assert.match(e.message,/HTTP 504/);assert.match(e.message,/FacetLoader:properties/);assert.match(e.message,/durationMs/);assert.match(e.message,/example.org/);assert.doesNotMatch(e.message,/hidden-cookie|hidden-token/);return true;
+ });
 });

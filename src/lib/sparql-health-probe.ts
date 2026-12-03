@@ -1,3 +1,4 @@
+import { restrictedRead, retryAfterDeadline } from "./endpoint-cooldown";
 import { describeUpstreamError, sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";
 /** Read-only SPARQL Protocol checks. A reachable HTML editor is not sufficient
  * evidence of a functioning SPARQL endpoint, and a single unsupported request
@@ -59,7 +60,7 @@ export async function probeSparqlEndpoint(
       }
       const startedAt = Date.now();
       try {
-        const response = await fetcher(probeUrl.toString(), {
+        const response = await restrictedRead(probeUrl.toString(), {
           method,
           headers: {
             ...options.headers,
@@ -70,7 +71,7 @@ export async function probeSparqlEndpoint(
           redirect: "manual", // do not follow an editor redirect and call it SPARQL health
           cache: "no-store",
           signal: AbortSignal.timeout(timeoutMs),
-        });
+        }, fetcher, endpointUrl);
         const diagnostic = {
           url: endpointUrl, status: response.status, method, query: kind,
           statusText: sanitizeUpstreamDiagnostic(response.statusText),
@@ -100,6 +101,9 @@ export async function probeSparqlEndpoint(
         attempts.push({ ...diagnostic,
           responseBody: sanitizeUpstreamDiagnostic(body),
           state: response.ok ? "probe-error" : response.status >= 500 ? "server-error" : "http-error" });
+        if (response.headers.has("x-maestro-endpoint-cooldown") || ([403,405,429,503].includes(response.status) && retryAfterDeadline(response.headers.get("retry-after")))) {
+          return {status:response.status,state:"http-error",testedUrl:endpointUrl,diagnostic:`${body}\nRetry-After: ${response.headers.get("retry-after")}`,attempts};
+        }
       } catch (error) {
         const timeout = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
         attempts.push({ url: endpointUrl, status: null, state: timeout ? "timeout" : "unreachable",

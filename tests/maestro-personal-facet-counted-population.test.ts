@@ -22,17 +22,17 @@ test("bookmark counted LIST wraps the exact Results population and preserves the
   const results = compile(bookmarkXml('type="text"'));
   const facet = compile(bookmarkXml('type="list" sort="count"'));
   const population = results.query.slice(0, results.query.lastIndexOf("\nLIMIT"));
-  const expected = `SELECT ?c1 (COUNT(*) AS ?ct) WHERE { { ${population.replace("SELECT DISTINCT (?s2 AS ?c1)", "SELECT DISTINCT (?s2 AS ?c1) ?s1")} } } GROUP BY ?c1 LIMIT 30 OFFSET 0`;
+  const expected = `SELECT ?a_out_c1 (COUNT(*) AS ?a_out_ct) WHERE { { ${population.replace("SELECT DISTINCT (?f AS ?a_out_c1)", "SELECT DISTINCT (?f AS ?a_out_c1) ?a")} } } GROUP BY ?a_out_c1 LIMIT 30 OFFSET 0`;
   assert.equal(normalize(facet.query), normalize(expected));
   assert.equal(facet.target, results.target);
   assert.equal(facet.timeoutMs, 20000);
   assert.equal(facet.view, "list");
-  assert.doesNotMatch(facet.query, /COUNT\(DISTINCT|GROUP BY \?s2|ORDER BY/);
+  assert.doesNotMatch(facet.query, /COUNT\(DISTINCT|GROUP BY \?f|ORDER BY/);
 });
 
 test("counted LIST sorts only after aggregation when root ordering is enabled; paging never truncates the inner population", () => {
   const { query } = compile(bookmarkXml('type="list" sort="count"', "yes", 30));
-  assert.match(query, /GROUP BY \?c1\nORDER BY DESC \(\?ct\) ASC \(STR\(\?c1\)\)\nLIMIT 30\nOFFSET 30$/);
+  assert.match(query, /GROUP BY \?a_out_c1\nORDER BY DESC \(\?a_out_ct\) ASC \(STR\(\?a_out_c1\)\)\nLIMIT 30\nOFFSET 30$/);
   assert.equal((query.match(/\bLIMIT\b/g) ?? []).length, 1);
   assert.equal((query.match(/\bOFFSET\b/g) ?? []).length, 1);
   assert.equal((query.match(/\bORDER BY\b/g) ?? []).length, 1);
@@ -43,8 +43,8 @@ test("ordinary LIST and legacy LIST_COUNT retain their own projection contracts"
   const results = compile(bookmarkXml('type="text"')).query;
   assert.equal(list, results);
   const count = compile(bookmarkXml('type="list-count" sort="count"')).query;
-  assert.match(count, /^SELECT \(\?s2 AS \?c1\)\s+\(COUNT\(\*\) AS \?n\)/);
-  assert.match(count, /GROUP BY \?s2/);
+  assert.match(count, /^SELECT \(\?f AS \?a_out_c1\)\s+\(COUNT\(\*\) AS \?a_ct\)/);
+  assert.match(count, /GROUP BY \?f/);
   assert.doesNotMatch(count, /SELECT DISTINCT/);
 });
 
@@ -55,8 +55,8 @@ test("federated status conditions belong to the unpaginated distinct population 
     executionEndpoint: "https://example.org/sparql",
     defaultStatusAddr: "urn:test:status@https://example.org/sparql",
   }, "en");
-  assert.match(query, /^SELECT \?c1\s+\(COUNT\(\*\) AS \?ct\)\nWHERE \{\n  \{\n    SELECT DISTINCT/);
-  const inner = query.slice(query.indexOf("SELECT DISTINCT"), query.indexOf("GROUP BY ?c1"));
+  assert.match(query, /^SELECT \?a_out_c1\s+\(COUNT\(\*\) AS \?a_out_ct\)\nWHERE \{\n  \{\n    SELECT DISTINCT/);
+  const inner = query.slice(query.indexOf("SELECT DISTINCT"), query.indexOf("GROUP BY ?a_out_c1"));
   assert.match(inner, /SERVICE <http:\/\/demo\.openlinksw\.com\/sparql>/);
   assert.match(inner, /GRAPH <urn:test:status>/);
   assert.match(inner, /<gttp:\/\/ggg\.maestro\.ecosys\/ns\/ui#Approved>/);

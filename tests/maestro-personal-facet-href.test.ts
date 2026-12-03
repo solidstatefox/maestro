@@ -53,7 +53,7 @@ test("CORDIS href Personal list moves the one cloned view to the exact terminal 
   const literalBinding=compiled.query.match(/\?\w+ <http:\/\/www\.w3\.org\/2008\/05\/skos-xl#literalForm> (\?\w+) \./);
   assert.ok(literalBinding,compiled.query);
   assert.equal(compiled.target,literalBinding[1]);
-  assert.match(compiled.query,new RegExp(`\\(${literalBinding[1].replace("?","\\?")} AS \\?c1\\)`));
+  assert.match(compiled.query,new RegExp(`\\(${literalBinding[1].replace("?","\\?")} AS \\?a_out_c1\\)`));
   assert.doesNotMatch(compiled.query,/GROUP BY|\?groupValue/);
   assert.ok(compiled.query.includes(classificationValue));
 });
@@ -71,7 +71,7 @@ test("scalar count helper preserves the original population and exact href bindi
     const scalar=buildFctCountSparql(count);
     assert.ok(scalar?.includes(`"${uri}"@en`),scalar ?? "Count failed to compile");
     const executed=compileFctXmlToSparql(xml,undefined,false,true);
-    assert.match(executed.query,/COUNT\(DISTINCT \?s1\)/i);
+    assert.match(executed.query,/COUNT\(DISTINCT \?a\)/i);
     assert.ok(executed.query.includes(`"${uri}"@en`),executed.query);
     assert.equal(executed.countOnly,true);
   }
@@ -134,10 +134,10 @@ test("CORDIS Personal and Group By share a counted LIST with the original Projec
   const xml=serializeFctQuery(personal);
   assert.doesNotMatch(xml,/<a\b|\bgroup=|transportedGroupTarget/);
   const {query}=compileFctXmlToSparql(xml);
-  assert.match(query,/\(\?s4 AS \?c1\)/);
-  assert.match(query,/SELECT DISTINCT \(\?s4 AS \?c1\)\s+\?s1\b/);
-  assert.match(query,/^SELECT \?c1\s+\(COUNT\(\*\) AS \?ct\)/);
-  assert.match(query,/GROUP BY \?c1/);
+  assert.match(query,/\(\?a8 AS \?a_out_c1\)/);
+  assert.match(query,/SELECT DISTINCT \(\?a8 AS \?a_out_c1\)\s+\?a\b/);
+  assert.match(query,/^SELECT \?a_out_c1\s+\(COUNT\(\*\) AS \?a_out_ct\)/);
+  assert.match(query,/GROUP BY \?a_out_c1/);
   assert.ok(query.includes(classificationValue));
   const groupedLive=structuredClone(tree);find(groupedLive,"a9").attributes.group="true";
   find(groupedLive,"a2").attributes.limit="30";
@@ -154,10 +154,10 @@ test("Nested focus counts the focus resource and not the root or terminal parent
   tree.children=[focus];
   const personal=createPersonalFacetValuesQuery(tree,terminal,"forward",{limit:100,offset:0},undefined,"a8");
   const query=compileFctXmlToSparql(serializeFctQuery(personal)).query;
-  assert.match(query,/\(\?s5 AS \?c1\)/);
-  assert.match(query,/SELECT DISTINCT \(\?s5 AS \?c1\)\s+\?s2\b/);
-  assert.match(query,/^SELECT \?c1\s+\(COUNT\(\*\) AS \?ct\)/);
-  assert.match(query,/GROUP BY \?c1/);
+  assert.match(query,/\(\?a8 AS \?a_out_c1\)/);
+  assert.match(query,/SELECT DISTINCT \(\?a8 AS \?a_out_c1\)\s+\?ab\b/);
+  assert.match(query,/^SELECT \?a_out_c1\s+\(COUNT\(\*\) AS \?a_out_ct\)/);
+  assert.match(query,/GROUP BY \?a_out_c1/);
   assert.throws(()=>compileFctXmlToSparql(serializeFctQuery(setQueryViewAttributes(personal,{countAncestor:"99"}))),/countAncestor/);
 });
 
@@ -165,10 +165,10 @@ test("LIST_COUNT still compiles its original raw-row aggregate and normal groupe
   const tree=source();
   const ordinary=createPersonalFacetValuesQuery(tree,classification,"forward",{limit:100,offset:0});
   const query=compileFctXmlToSparql(serializeFctQuery(ordinary)).query;
-  assert.match(query,/SELECT DISTINCT \(\?s2 AS \?c1\)\s+\?s1\b/);
-  assert.match(query,/^SELECT \?c1\s+\(COUNT\(\*\) AS \?ct\)/);
-  assert.match(query,/GROUP BY \?c1/);
+  assert.match(query,/SELECT DISTINCT \(\?a3 AS \?a_out_c1\)\s+\?a\b/);
+  assert.match(query,/^SELECT \?a_out_c1\s+\(COUNT\(\*\) AS \?a_out_ct\)/);
+  assert.match(query,/GROUP BY \?a_out_c1/);
   const listCount=compileFctXmlToSparql(serializeFctQuery(setQueryViewAttributes(ordinary,{type:"list-count",sort:"count"}))).query;
-  assert.match(listCount,/COUNT\(\*\) AS \?n/i);
+  assert.match(listCount,/COUNT\(\*\) AS \?a_ct/i);
   assert.doesNotMatch(listCount,/COUNT\(DISTINCT/);
 });

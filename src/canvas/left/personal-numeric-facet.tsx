@@ -10,6 +10,8 @@ import { maestroQueryFetch } from "@/lib/client-query-cache";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
 import { resetMaestroQueryExecutionScope } from "@/lib/maestro-query-execution-clock";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
+import { sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";
+import { serializeFctQuery } from "@/lib/fct-query-api";
 import { cloneFctQueryTree } from "@/lib/fct-query-clone";
 import { buildFctCountSparql } from "@/lib/fct-count-sparql";
 import type { FctQueryNode, FctQueryTree } from "@/lib/fct-query-api";
@@ -26,26 +28,15 @@ const display = (number: number) => new Intl.NumberFormat(typeof navigator !== "
   notation: "compact", maximumSignificantDigits: 5,
 }).format(number);
 
-/** Numeric-range widget mounted alongside the checkbox list; no independent
- * facet and no hard-coded property IRIs. The provider supplies the additional
- * projections; Maestro compiles them into the existing FCT count scope. */
-export function NumericFacetContent({ provider, tree, property, selected, onRangeChange }: {
-  provider: NumericFacetProvider;
-  tree: FctQueryTree;
-  property: string;
-  selected?: FctQueryNode;
-  onRangeChange: (property: string, start: string, end: string) => void;
-}) {
-  const start = selected?.children.find(node => node.name === "value" && node.attributes.rangeStart !== undefined)?.attributes.rangeStart;
-  const end = selected?.children.find(node => node.name === "value" && node.attributes.rangeEnd !== undefined)?.attributes.rangeEnd;
-  const domainCompilation = useMemo(() => {
+/** Pure exact domain request shared by the slider and its Code Block. */
+export function compileNumericFacetDomain(tree:FctQueryTree, property:string, provider:NumericFacetProvider, selected?:FctQueryNode, nativeFiniteScope=false) {
     // Exclude only this facet's existing range from domain discovery; the
     // remaining live FCT constraints must be honored.
     const copy = cloneFctQueryTree(tree, "data");
     const stripCurrentScope = (nodes: FctQueryNode[]): boolean => {
       if (nodes.some(node => node.name === "view")) {
         for (const node of nodes) {
-          if (node.name === "property" && node.attributes.iri === property)
+          if ((node.name === "property" || node.name === "property-of") && (selected?.id ? node.id === selected.id : node.attributes.iri === property))
             node.children = node.children.filter(child => !(child.name === "value" &&
               (child.attributes.rangeStart !== undefined || child.attributes.rangeEnd !== undefined)));
         }
@@ -55,9 +46,26 @@ export function NumericFacetContent({ provider, tree, property, selected, onRang
       return false;
     };
     stripCurrentScope(copy.children);
-    try { return {sparql: buildFctCountSparql(copy, { predicate: property, projections: provider.projections }), error: ""}; }
-    catch (reason) { return {sparql: null, error: reason instanceof Error ? reason.message : String(reason)}; }
-  }, [tree, property, provider]);
+    const xml = serializeFctQuery(copy);
+    const widened = selected?.children.some(child=>child.name==="value" && (child.attributes.rangeStart!==undefined || child.attributes.rangeEnd!==undefined));
+    try { return {xml, sparql: buildFctCountSparql(copy, { predicate: property, nodeId: selected?.id, projections: provider.projections, nativeFiniteScope: !!selected && nativeFiniteScope && !widened }), error: ""}; }
+    catch (reason) { return {xml, sparql: null, error: reason instanceof Error ? reason.message : String(reason)}; }
+}
+
+/** Numeric-range widget mounted alongside the checkbox list; no independent
+ * facet and no hard-coded property IRIs. The provider supplies the additional
+ * projections; Maestro compiles them into the existing FCT count scope. */
+export function NumericFacetContent({ provider, tree, property, selected, onRangeChange, nativeFiniteScope = false }: {
+  provider: NumericFacetProvider;
+  tree: FctQueryTree;
+  property: string;
+  selected?: FctQueryNode;
+  nativeFiniteScope?: boolean;
+  onRangeChange: (property: string, start: string, end: string, nodeId?: string) => void;
+}) {
+  const start = selected?.children.find(node => node.name === "value" && node.attributes.rangeStart !== undefined)?.attributes.rangeStart;
+  const end = selected?.children.find(node => node.name === "value" && node.attributes.rangeEnd !== undefined)?.attributes.rangeEnd;
+  const domainCompilation = useMemo(() => compileNumericFacetDomain(tree, property, provider, selected, nativeFiniteScope), [tree, property, provider, selected, nativeFiniteScope]);
   const query = domainCompilation.sparql;
   const [anytime,setAnytime]=useState("");const [retry,setRetry]=useState(0);
   const [domain, setDomain] = useState<[number, number] | null>(null);
@@ -96,14 +104,15 @@ export function NumericFacetContent({ provider, tree, property, selected, onRang
         const responseBody = await response.text();
         let data: { error?: string; incomplete?: boolean; min?: string | null; max?: string | null } = {};
         try { data = JSON.parse(responseBody) as typeof data; } catch { /* retain the raw upstream failure */ }
-        if (!response.ok) throw new Error(`Numeric domain HTTP ${response.status} ${response.statusText}; ${data.error ?? responseBody.slice(0, 4000)}; endpoint ${tree.attributes.addr}; count projection SPARQL:\n${query}`);
+        const diagnostic = (message:string) => sanitizeUpstreamDiagnostic(`${message}\nEndpoint: ${tree.attributes.addr}\nDomain XML:\n${domainCompilation.xml}\nCount projection SPARQL:\n${query}\nHTTP ${response.status} ${response.statusText}\nResponse:\n${responseBody}`,Infinity);
+        if (!response.ok) throw new Error(diagnostic(`Numeric domain HTTP ${response.status} ${response.statusText}; ${data.error ?? "Endpoint request failed."}`));
 
         const min = numeric(data.min ?? undefined);const max = numeric(data.max ?? undefined);
         if (controller.signal.aborted) return;
         const partial=isVirtuosoAnytime(response,responseBody);setAnytime(partial?virtuosoAnytimeMessage(response,responseBody):"");
         if(partial&&(data.min==null||data.max==null)){setDomain(null);return;}
-        if (data.min == null && data.max == null) throw new Error("No finite numeric values in this FCT query scope.");
-        if (min === null || max === null || min > max) throw new Error(`Numeric facet returned an invalid MIN/MAX domain: ${String(data.min)} / ${String(data.max)}.`);
+        if (data.min == null && data.max == null) throw new Error(diagnostic("No finite numeric values in this FCT query scope."));
+        if (min === null || max === null || min > max) throw new Error(diagnostic(`Numeric facet returned an invalid MIN/MAX domain: ${String(data.min)} / ${String(data.max)}.`));
         setDomain([min, max]);
         setDomainKey(`${tree.attributes.addr}\u0000${query}`);
       } catch (reason) {
@@ -113,7 +122,7 @@ export function NumericFacetContent({ provider, tree, property, selected, onRang
       }
     })();
     return () => controller.abort();
-  }, [query, domainCompilation.error, tree.attributes.addr,retry]);
+  }, [query, domainCompilation.error, domainCompilation.xml, tree.attributes.addr,retry]);
   const domainIsCurrent = Boolean(domain && domainKey === scopeKey);
   const canRetainDomain = Boolean(domain && domainKey.startsWith(`${tree.attributes.addr}\u0000`));
   const refreshing = !domainIsCurrent || loading;
@@ -130,7 +139,7 @@ export function NumericFacetContent({ provider, tree, property, selected, onRang
   if (min === max) return <div data-provider-phase={widgetPhase} aria-busy={refreshing} className="flex h-56 w-[104px] shrink-0 flex-col items-center justify-center gap-2 border-r pr-2 text-xs text-muted-foreground" aria-label="Constant numeric domain">{marker}
     {(refreshing || error) && <span className="w-full min-w-0 break-words text-center text-[10px] leading-tight">{error ? "Domain unavailable" : "Updating range…"}</span>}
     {display(min)}
-    <button type="button" disabled={refreshing || Boolean(error)} className="rounded px-1 underline hover:text-foreground" onClick={() => {setDraft(null);onRangeChange(property,"","");}}>Reset</button>
+    <button type="button" disabled={refreshing || Boolean(error)} className="rounded px-1 underline hover:text-foreground" onClick={() => {setDraft(null);onRangeChange(property,"","",selected?.id);}}>Reset</button>
   </div>;
   const lower = Math.max(min, Math.min(max, numeric(start) ?? min));
   const upper = Math.max(lower, Math.min(max, numeric(end) ?? max));
@@ -150,7 +159,7 @@ export function NumericFacetContent({ provider, tree, property, selected, onRang
     setDraft(null);
     // Commit the FCT <value> only. The ordinary query pipeline re-renders the
     // slider; no imperative slider or sibling-widget synchronization is added.
-    onRangeChange(property, format(lowerBound), format(upperBound));
+    onRangeChange(property, format(lowerBound), format(upperBound),selected?.id);
   };
   // Radix places MAX at the top of a vertical slider and MIN at the bottom.
   // The first value is the lower bound (bottom thumb), the second is the
@@ -171,7 +180,7 @@ export function NumericFacetContent({ provider, tree, property, selected, onRang
       <Slider orientation="vertical" disabled={refreshing || Boolean(error)} min={min} max={max} step={step} value={current}
         aria-label={`Numeric range for ${property}`}
         onValueChange={values => setDraft([values[0] ?? min,values[1] ?? max])}
-        onValueCommit={values => {setDraft(null);onRangeChange(property, format(values[0] ?? min), format(values[1] ?? max));}}/>
+        onValueCommit={values => {setDraft(null);onRangeChange(property, format(values[0] ?? min), format(values[1] ?? max),selected?.id);}}/>
     </div>
     <div className="w-full text-center leading-tight" aria-label={`Selected lower bound ${format(current[0])}; domain minimum ${format(min)}`}>
       {editingBound === "lower" ? <input ref={editingRef} aria-label="Edit selected lower bound" inputMode="decimal" type="text"
@@ -183,6 +192,6 @@ export function NumericFacetContent({ provider, tree, property, selected, onRang
           aria-label={`Edit selected lower bound ${format(current[0])}`}>From {display(current[0])}</button>}
       <div className="text-muted-foreground">Min {display(min)}</div>
     </div>
-    <button type="button" disabled={refreshing || Boolean(error)} className="rounded px-1 text-muted-foreground underline hover:text-foreground" onClick={() => {setDraft(null);onRangeChange(property,"","");}}>Reset</button>
+    <button type="button" disabled={refreshing || Boolean(error)} className="rounded px-1 text-muted-foreground underline hover:text-foreground" onClick={() => {setDraft(null);onRangeChange(property,"","",selected?.id);}}>Reset</button>
   </div>;
 }

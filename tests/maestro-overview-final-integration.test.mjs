@@ -38,7 +38,8 @@ test('TEXT match predicates are projected and parsed without a second item query
   const translator=read('src/lib/fct-sparql-translator.ts');
   const parsed=read('src/canvas/utils/fct-response.ts');
   const card=read('src/canvas/tab/browse/results-view.tsx');
-  assert.match(translator,/variable\("txtp1"\).*variable\("matchPredicate"\)/);
+  assert.match(translator,/const textPredicate = variable\(fctVar\(rootBinding, "text_predicate"\)\.slice\(1\)\)/);
+  assert.match(translator,/termExpr\(privateVariable\("text_predicate"\)\), as: variable\("matchPredicate"\)/);
   assert.match(parsed,/matchPredicate/);
   assert.match(card,/match\.predicate/);
   assert.match(card,/event\.shiftKey/);

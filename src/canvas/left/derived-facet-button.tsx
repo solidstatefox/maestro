@@ -2,14 +2,22 @@
 import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Braces } from "lucide-react";
+import { Braces, SquareFunction, Pencil } from "lucide-react";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { LeftWidgetButtonTray, type LeftWidgetTrayAction } from "@/components/ui/left-widget-button-tray";
 import type { DerivedRegexField } from "@/lib/fct-derived-facets";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { useFctQuery, type FctQueryNode } from "@/lib/fct-query";
 import { discoverApprovedRegexDerivations } from "@/lib/client-derived-facet-providers";
 import type { MaestroQueryScope, MaestroQueryViewCoordinator } from "@/lib/app-lifecycle/query-view-ownership";
-import { spawnRegexDerivedFacets } from "@/lib/fct-derived-facets";
+import { spawnRegexDerivedFacets, spawnInlineDerivedFacet, editInlineDerivedFacet } from "@/lib/fct-derived-facets";
+import { DERIVED_FUNCTION_CATALOG, DERIVED_FUNCTION_GROUPS, buildDerivedFunctionChain, type DerivedFunctionStep } from "@/lib/derived-function-catalog";
+import { Tabs,TabsList,TabsTrigger,TabsContent } from "@/components/ui/tabs";
+import { toLabel } from "@/lib/uri-labels";
+import { serializeFctQuery } from "@/lib/fct-query";
+import { maestroQueryFetch } from "@/lib/client-query-cache";
+import { proxyDebugHeaders } from "@/lib/proxy-debug";
+import { compileFctAnalysisObservations, compileFctScopeToSparql, type SparqlBindingTerm, type SparqlJsonResults } from "@/lib/fct-sparql-translator";
 
 type DiscoveryAuthority = { coordinator: MaestroQueryViewCoordinator; scope: MaestroQueryScope; generation: number; sessionKey: string };
 const isCancelled = (error: unknown) => Boolean(error && typeof error === "object" && "name" in error && error.name === "AbortError");
@@ -46,8 +54,204 @@ export function DerivedFacetButton({ source, coordinator, scope, generation, ses
  * unapproved actions must not occupy a direct or overflow slot. The lookup is
  * cancelled on facet changes/unmount; discovery failures stay distinguishable
  * from a confirmed empty provider set. */
-export function PersonalFacetButtonTray({ source, actions, approvalRevision, sessionKey, sessionActive, coordinator, scope, generation, foregroundReady }: DiscoveryAuthority & {
-  source?: FctQueryNode; actions: LeftWidgetTrayAction[]; approvalRevision: number; sessionActive: boolean; foregroundReady: boolean;
+/** The user-authored computation is independent from personal-provider discovery.
+ * This dialog deliberately does not provide a duplicate Variables popover:
+ * the Query Tree's canonical ?id column is the expression reference source. */
+/** Structured mathematical functions and a SPARQL expression are alternative
+ * authoring surfaces for the same FCT derived-facet concept. No IF/THEN widget:
+ * conditionals belong in the free-form expression editor. */
+export function InlineDerivedFacetButton({source,editNode,coordinator,scope,generation,pageTerms}:{source:FctQueryNode;editNode?:FctQueryNode;coordinator:MaestroQueryViewCoordinator;scope:MaestroQueryScope;generation:number;pageTerms:readonly SparqlBindingTerm[]}) {
+  const {tree,replaceTree}=useFctQuery();
+  const [open,setOpen]=useState(false),[name,setName]=useState("");
+  const [mode,setMode]=useState<"functions"|"strings"|"expression">("functions");
+  const [expression,setExpression]=useState(""),[error,setError]=useState("");
+  const [stringOp,setStringOp]=useState("replace"),[pattern,setPattern]=useState(""),[replacement,setReplacement]=useState(""),[flags,setFlags]=useState("");
+  const literal=(value:string)=>JSON.stringify(value);
+  const stringExpression=stringOp==="replace"?`REPLACE(STR(?${source.id}), ${literal(pattern)}, ${literal(replacement)}, ${literal(flags)})`:stringOp==="regex"?`REGEX(STR(?${source.id}), ${literal(pattern)}, ${literal(flags)})`:stringOp==="concat"?`CONCAT(STR(?${source.id}), ${literal(replacement)})`:`${stringOp.toUpperCase()}(STR(?${source.id}))`;
+  const sourceLabel=source.attributes.label||toLabel(source.attributes.iri||source.id);
+  const references:{id:string;label:string;kind:string}[]=[{id:tree.attributes.id,label:"Root",kind:"Node binding"}];
+  function collect(nodes:FctQueryNode[],owner:string){for(const n of nodes){
+    const relationship=n.name==="property"||n.name==="property-of";
+    const binding=relationship?n.id:owner;
+    if(relationship&&n.id!==editNode?.id)references.push({id:n.id,label:n.attributes.label||toLabel(n.attributes.iri||n.id),kind:"Node binding"});
+    if(n.name==="value"&&(n.attributes.from||n.attributes.fromView)&&binding!==editNode?.id)references.push({id:binding,label:`${n.attributes.from?"from":"fromView"} ${n.attributes.from||n.attributes.fromView} (bound ?${binding})`,kind:n.attributes.from?"from":"fromView"});
+    collect(n.children,binding);
+  }}
+  collect(tree.children,tree.attributes.id);
+
+  const [steps,setSteps]=useState<DerivedFunctionStep[]>([]),[nextFunction,setNextFunction]=useState("abs"),[catalogSearch,setCatalogSearch]=useState("");
+  const [preview,setPreview]=useState<{input:string;inputType:string;output:string;outputType:string;error:string;formula:string;operands?:{id:string;value:string;datatype:string}[]}|null>(null);
+  const [previewBusy,setPreviewBusy]=useState(false);
+  const previewController=useRef<AbortController|null>(null);
+  const stepCounter=useRef(0);
+  const selectedFunction=DERIVED_FUNCTION_CATALOG.find(spec=>spec.id===nextFunction);
+  const expressionText=mode==="expression"?expression:mode==="strings"?stringExpression:(()=>{
+    if(!steps.length)return "";
+    try{return buildDerivedFunctionChain(source.id,steps);}catch(problem){return `ERROR: ${problem instanceof Error?problem.message:String(problem)}`;}
+  })();
+  useEffect(()=>{previewController.current?.abort();previewController.current=null;setPreview(null);setPreviewBusy(false);},[source.id,expressionText,tree,mode,JSON.stringify(pageTerms)]);
+  useEffect(()=>()=>previewController.current?.abort(),[]);
+  const addFunction=()=>{
+    const spec=DERIVED_FUNCTION_CATALOG.find(item=>item.id===nextFunction);
+    if(!spec)return;
+    if(steps.length>=32){setError("Maximum 32 chained functions.");return;}
+    setSteps(current=>[...current,{id:String(++stepCounter.current),functionId:spec.id,parameter:spec.parameter?.defaultValue??""}]);
+    setError("");
+  };
+  const moveStep=(index:number,shift:number)=>setSteps(current=>{
+    const next=[...current],other=index+shift;
+    if(other<0||other>=next.length)return current;
+    [next[index],next[other]]=[next[other],next[index]];
+    return next;
+  });
+  const apply=()=>{
+    try{
+      if(!name.trim())throw new Error("Facet name is required.");
+      if(expressionText.startsWith("ERROR:"))throw new Error(expressionText.slice(6).trim());
+      if(!expressionText.trim())throw new Error(mode==="functions"?"Add at least one function.":"Enter a SPARQL expression.");
+      const metadata=mode==="functions"?JSON.stringify(steps.map(({functionId,parameter})=>({functionId,parameter}))):mode==="strings"?JSON.stringify({mode:"strings",stringOp,pattern,replacement,flags}):undefined;
+      const next=editNode?editInlineDerivedFacet(tree,editNode.id,name.trim(),expressionText,mode==="functions"?"function":"inline",metadata):spawnInlineDerivedFacet(tree,source.id,name.trim(),expressionText,mode==="functions"?"function":"inline",metadata);
+      // Compile against the current graph before committing an invalid or forward reference.
+      compileFctScopeToSparql(serializeFctQuery(next));
+      replaceTree(next);
+      setError("");setOpen(false);setName("");setExpression("");setSteps([]);setPreview(null);
+    }catch(problem){setError(problem instanceof Error?problem.message:String(problem));}
+  };
+  const requestPreview=()=>{
+    previewController.current?.abort();
+    const controller=new AbortController();previewController.current=controller;
+    setPreviewBusy(true);setError("");setPreview(null);
+    const currentFormula=expressionText;
+    void coordinator.execute(scope,async signal=>{
+      if(!currentFormula || currentFormula.startsWith("ERROR:"))throw new Error("Complete the expression before Preview.");
+      // Read one *actual Results-page* value through the existing authoritative
+      // FCT observation compiler. No relocated VIEW, synthetic sample, or
+      // unscoped property scan is allowed.
+      if(!pageTerms.length)throw new Error("The current Results page has no resources to sample.");
+      const xml=serializeFctQuery(tree);
+      const sampleQuery=compileFctAnalysisObservations(xml,source.id,pageTerms,currentFormula);
+      const sampleResponse=await maestroQueryFetch("/proxy/api/sparql",{method:"POST",signal,cache:"no-store",
+        headers:{"Content-Type":"application/json","x-maestro-view-tab":scope.tab,"x-maestro-view-ribbon":scope.ribbon,
+          ...proxyDebugHeaders("derived-function-sample","DerivedFunctionSample")},
+        body:JSON.stringify({addr:tree.attributes.addr,query:sampleQuery})});
+      const sampleBody=await sampleResponse.text();signal.throwIfAborted();
+      if(!sampleResponse.ok)throw new Error(`Scoped FCT sample HTTP ${sampleResponse.status}: ${sampleBody.slice(0,1200)}`);
+      const payload=JSON.parse(sampleBody) as SparqlJsonResults & {error?:string;incomplete?:boolean};
+      if(payload.error)throw new Error(payload.error);
+      if(payload.incomplete||sampleResponse.headers.get("X-Maestro-Incomplete")==="true")throw new Error("Scoped FCT sample was incomplete.");
+      const sampleRow=payload.results?.bindings?.find(row=>Boolean(row.obsValue&&row.previewOutput));
+      const sourceTerm=sampleRow?.obsValue,output=sampleRow?.previewOutput;
+      if(!sourceTerm||!output)throw new Error("No jointly bound, successfully evaluated sample was returned on the current Results page.");
+      return {input:sourceTerm.value,inputType:sourceTerm.datatype||(sourceTerm.type==="uri"?"URI":"literal"),output:output.value,
+        outputType:output.datatype||(output.type==="uri"?"URI":"literal"),error:"",formula:currentFormula,
+        operands:(payload.head?.vars ?? Object.keys(sampleRow ?? {})).filter(key=>key.startsWith("previewOperand_")).map(key=>{const term=sampleRow?.[key];return {id:key.slice("previewOperand_".length),value:term?.value ?? "Unbound",datatype:term ? term.datatype||(term.type==="uri"?"URI":term["xml:lang"]?`literal@${term["xml:lang"]}`:"literal") : "unbound"};})};
+    },controller.signal,generation).then(result=>{
+      if(!controller.signal.aborted&&previewController.current===controller)setPreview(result);
+    }).catch(problem=>{
+      if(!controller.signal.aborted&&previewController.current===controller)setPreview({input:"",inputType:"",output:"",outputType:"",
+        error:problem instanceof Error?problem.message:String(problem),formula:currentFormula});
+    }).finally(()=>{
+      if(previewController.current===controller){setPreviewBusy(false);previewController.current=null;}
+    });
+  };
+  const openEditor=()=>{
+    setStringOp("replace");setPattern("");setReplacement("");setFlags("");setError("");setName(editNode?.attributes.label??"");setExpression(editNode?.attributes.expression??"");setSteps([]);setMode(editNode?"expression":"functions");
+    if(editNode?.attributes.functionChain){try{
+      const saved=JSON.parse(editNode.attributes.functionChain);
+      if(Array.isArray(saved)&&editNode.attributes.derive==="function"&&saved.every(step=>step&&typeof step.functionId==="string"&&typeof step.parameter==="string"&&DERIVED_FUNCTION_CATALOG.some(fn=>fn.id===step.functionId))){
+        setSteps(saved.map((step:{functionId:string;parameter:string})=>({...step,id:String(++stepCounter.current)})));setMode("functions");
+      }else if(saved?.mode==="strings"&&["replace","regex","concat","lcase","ucase","strlen"].includes(saved.stringOp)&&[saved.pattern,saved.replacement,saved.flags].every(value=>typeof value==="string")){
+        setStringOp(saved.stringOp);setPattern(saved.pattern);setReplacement(saved.replacement);setFlags(saved.flags);setMode("strings");
+      }
+    }catch{/* Preserve the existing expression as editable text. */}}
+    setOpen(true);
+  };
+  return <>
+    <Tooltip><TooltipTrigger render={<button type="button" aria-label={editNode?`Edit derived facet ${editNode.attributes.label||editNode.id}`:`Derive a function from ${sourceLabel}`}
+      onClick={openEditor}
+      className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded border border-input bg-background text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+      {editNode?<Pencil className="size-4" aria-hidden="true"/>:<SquareFunction className="size-4" aria-hidden="true"/>}</button>}/><TooltipContent>{editNode?"Edit derived facet":"Derive… (Functions or SPARQL expression)"}</TooltipContent></Tooltip>
+    <Dialog open={open} onOpenChange={value=>{setOpen(value);if(!value){previewController.current?.abort();setPreviewBusy(false);}}}>
+    <DialogContent aria-label="Derived Facet" className="w-full max-w-2xl space-y-3 p-4">
+      <h2 className="text-sm font-semibold">Derived Facet</h2>
+      <p className="text-xs text-muted-foreground">Source: {sourceLabel} ({source.attributes.iri||`?${source.id}`}) · ?{source.id}</p>
+      <label className="block space-y-1 text-sm">Facet name
+        <input className="w-full rounded border bg-background px-2 py-1.5" required aria-required="true" maxLength={120} value={name} onChange={event=>setName(event.target.value)} placeholder="Population Density"/>
+      </label>
+      <Tabs value={mode} onValueChange={value=>{if(value==="functions"||value==="strings"||value==="expression")setMode(value);}}>
+        <TabsList><TabsTrigger value="functions">Math</TabsTrigger><TabsTrigger value="strings">Text</TabsTrigger><TabsTrigger value="expression">SPARQL</TabsTrigger></TabsList>
+      <TabsContent value="functions"><div className="max-h-[44vh] space-y-2 overflow-y-auto rounded border p-2 text-sm">
+        <div className="text-xs text-muted-foreground">Mathematical functions shared by function-plot and SPARQL/Virtuoso. Parameters can use numeric literals or bound Query Tree IDs. Existing from/fromView constraints retain their FCT scope. Preview uses one joint solution.</div>
+        <input aria-label="Search mathematical functions" value={catalogSearch} onChange={event=>{const next=event.target.value;setCatalogSearch(next);const found=DERIVED_FUNCTION_CATALOG.find(spec=>[spec.label,spec.id,spec.notation,spec.description].join(" ").toLowerCase().includes(next.trim().toLowerCase()));if(found)setNextFunction(found.id);}}
+          className="w-full rounded border bg-background px-2 py-1" placeholder="Search functions…"/>
+        <div className="flex flex-wrap items-center gap-2">
+          <select aria-label="Function catalogue" value={nextFunction} onChange={event=>setNextFunction(event.target.value)} className="min-w-[180px] flex-1 rounded border bg-background px-2 py-1.5">
+            {DERIVED_FUNCTION_GROUPS.map(group=><optgroup key={group} label={group}>
+              {DERIVED_FUNCTION_CATALOG.filter(spec=>spec.group===group && [spec.label,spec.id,spec.notation,spec.description].join(" ").toLowerCase().includes(catalogSearch.trim().toLowerCase())).map(spec=><option key={spec.id} value={spec.id}>{spec.label} · {spec.notation}</option>)}
+            </optgroup>)}
+          </select>
+          <button type="button" className="rounded border px-3 py-1.5 hover:bg-accent" disabled={!selectedFunction || !DERIVED_FUNCTION_CATALOG.some(spec=>spec.id===nextFunction && [spec.label,spec.id,spec.notation,spec.description].join(" ").toLowerCase().includes(catalogSearch.trim().toLowerCase()))} onClick={addFunction}>+ Add</button>
+        </div>
+        <ol className="space-y-1" aria-label="Function chain (inner to outer)">
+          {steps.map((step,index)=>{
+            const spec=DERIVED_FUNCTION_CATALOG.find(item=>item.id===step.functionId);
+            return <li key={step.id} className="flex flex-wrap items-center gap-2 rounded border px-2 py-1.5">
+              <span className="w-7 text-xs tabular-nums text-muted-foreground">{index+1}.</span>
+              <select aria-label={`Function ${index+1}`} className="min-w-[165px] flex-1 rounded border bg-background px-1.5 py-1" value={step.functionId}
+                onChange={event=>setSteps(current=>current.map(item=>item.id===step.id?{...item,functionId:event.target.value,
+                  parameter:DERIVED_FUNCTION_CATALOG.find(fn=>fn.id===event.target.value)?.parameter?.defaultValue??""}:item))}>
+                {DERIVED_FUNCTION_GROUPS.map(group=><optgroup key={group} label={group}>
+                  {DERIVED_FUNCTION_CATALOG.filter(item=>item.group===group).map(item=><option key={item.id} value={item.id}>{item.label}</option>)}
+                </optgroup>)}
+              </select>
+              {spec?.parameter&&<><input aria-label={`${spec.label}: ${spec.parameter.label}`} title={spec.parameter.label} className="w-24 rounded border bg-background px-2 py-1 font-mono text-xs"
+                value={step.parameter} onChange={event=>setSteps(current=>current.map(item=>item.id===step.id?{...item,parameter:event.target.value}:item))}/><select aria-label={`Input binding ${index+1}`} className="max-w-44 rounded border bg-background p-1 text-xs" value={step.parameter.startsWith("?")?step.parameter:""} onChange={event=>setSteps(current=>current.map(item=>item.id===step.id?{...item,parameter:event.target.value||spec.parameter!.defaultValue}:item))}><option value="">Numeric literal</option>{references.map((ref,i)=><option key={`${ref.id}-${i}`} value={`?${ref.id}`}>{ref.kind}: {ref.label} · ?{ref.id}</option>)}</select></>}
+              <button type="button" aria-label={`Move function ${index+1} inward`} disabled={index===0} className="rounded border px-2 py-1 disabled:opacity-40" onClick={()=>moveStep(index,-1)}>↑</button>
+              <button type="button" aria-label={`Move function ${index+1} outward`} disabled={index===steps.length-1} className="rounded border px-2 py-1 disabled:opacity-40" onClick={()=>moveStep(index,1)}>↓</button>
+              <button type="button" aria-label={`Remove function ${index+1}`} className="rounded border px-2 py-1" onClick={()=>setSteps(current=>current.filter(item=>item.id!==step.id))}>Remove</button>
+            </li>;
+          })}
+          {!steps.length&&<li className="text-xs text-muted-foreground">Choose a function and click Add. Each subsequent function wraps the preceding output.</li>}
+        </ol>
+      </div></TabsContent><TabsContent value="strings"><div className="space-y-2 rounded border p-2 text-sm">
+        <label className="block">Operation <select className="rounded border bg-background p-1" value={stringOp} onChange={e=>setStringOp(e.target.value)}><option value="replace">Regex replace</option><option value="regex">Regex match</option><option value="concat">Concatenate</option><option value="lcase">Lowercase</option><option value="ucase">Uppercase</option><option value="strlen">String length</option></select></label>
+        {(stringOp==="regex"||stringOp==="replace")&&<><label className="block">Pattern<input className="w-full rounded border bg-background p-1" value={pattern} onChange={e=>setPattern(e.target.value)}/></label><label className="block">Regex flags<input className="w-full rounded border bg-background p-1" value={flags} onChange={e=>setFlags(e.target.value)}/></label></>}
+        {(stringOp==="replace"||stringOp==="concat")&&<label className="block">{stringOp==="replace"?"Replacement":"Suffix"}<input className="w-full rounded border bg-background p-1" value={replacement} onChange={e=>setReplacement(e.target.value)}/></label>}
+      </div></TabsContent><TabsContent value="expression"><label className="block space-y-1 text-sm">SPARQL expression
+        <textarea className="w-full rounded border bg-background px-2 py-1.5 font-mono text-xs" rows={5} maxLength={4096} spellCheck={false}
+          value={expression} onChange={event=>setExpression(event.target.value)} placeholder={`xsd:double(?${source.id}) / xsd:double(?otherNodeId)`}/>
+      </label></TabsContent></Tabs>
+      <div className="space-y-1 rounded border p-2">
+        <div className="text-xs font-medium">Generated SPARQL expression</div>
+        <pre className="max-h-24 overflow-auto whitespace-pre-wrap break-all font-mono text-xs">{expressionText || `?${source.id}`}</pre>
+      </div>
+      <div className="space-y-2 rounded border p-2 text-xs" aria-live="polite">
+        <div className="flex items-center justify-between gap-2"><strong>Real FCT sample</strong>
+          <button type="button" disabled={previewBusy || !expressionText.trim()} className="rounded border px-2 py-1 disabled:opacity-40" onClick={requestPreview}>
+            {previewBusy?"Evaluating…":"Preview input → output"}</button>
+        </div>
+        {preview?.error&&<ErrorDetails prefix="Derived facet preview" error={preview.error}/>}
+        {preview&&!preview.error&&<dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+          <dt className="text-muted-foreground">Input</dt><dd className="break-all font-mono">{preview.input} <span className="text-muted-foreground">({preview.inputType})</span></dd>
+          {preview.operands?.filter(operand=>operand.id!==source.id).map(operand=><div key={operand.id} className="contents"><dt className="text-muted-foreground">{references.find(ref=>ref.id===operand.id)?.label ?? operand.id} · ?{operand.id}</dt><dd className="break-all font-mono">{operand.value} <span className="text-muted-foreground">({operand.datatype})</span></dd></div>)}
+          <dt className="text-muted-foreground">Output</dt><dd className="break-all font-mono">{preview.output} <span className="text-muted-foreground">({preview.outputType})</span></dd>
+        </dl>}
+        {!preview&&<div className="text-muted-foreground">Preview fetches one source value from the active FCT scope and evaluates the expression using the selected Virtuoso server. No local approximation.</div>}
+      </div>
+      <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Missing and invalid values</summary>
+        <p className="py-2">Missing relationships follow ordinary FCT matching. Evaluation errors leave derived bindings unbound; zero, false, and empty strings remain distinct. No automatic substitutions or conditional controls.</p>
+      </details>
+      {error&&<ErrorDetails prefix="Derived facet" error={error}/>}
+      <DialogFooter className="-mx-4 -mb-4">
+        <button className="rounded border px-3 py-1.5 text-sm hover:bg-accent" onClick={()=>setOpen(false)}>Cancel</button>
+        <button className="rounded bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-40" disabled={!name.trim()} onClick={apply}>Apply</button>
+      </DialogFooter>
+    </DialogContent></Dialog>
+  </>;
+}
+
+export function PersonalFacetButtonTray({ source, pageTerms, actions, approvalRevision, sessionKey, sessionActive, coordinator, scope, generation, foregroundReady }: DiscoveryAuthority & {
+  source?: FctQueryNode; pageTerms: readonly SparqlBindingTerm[]; actions: LeftWidgetTrayAction[]; approvalRevision: number; sessionActive: boolean; foregroundReady: boolean;
 }) {
   const property = source?.attributes.iri ?? "";
   const [approval, setApproval] = useState<{
@@ -68,7 +272,15 @@ export function PersonalFacetButtonTray({ source, actions, approvalRevision, ses
   const approvedForScope = sessionActive && !!sessionKey && approval?.property === property &&
     approval.revision === approvalRevision && approval.sessionKey === sessionKey && approval.generation === generation && foregroundReady;
   const fields = approvedForScope ? approval.fields : [];
-  const available = actions.map(action => action.id === "derived" ? {
+  const {tree}=useFctQuery();
+  function byRid(nodes:FctQueryNode[],rid:string):FctQueryNode|undefined{for(const n of nodes){if(n.attributes.rid===rid)return n;const found=byRid(n.children,rid);if(found)return found;}}
+  const editSource=source&&["inline","function"].includes(source.attributes.derive??"")&&source.attributes.pid?byRid(tree.children,source.attributes.pid):undefined;
+  const available = [
+    ...(editSource&&source?[{id:"edit-derived",label:"Edit derived facet",icon:<Pencil className="size-4"/>,render:<InlineDerivedFacetButton source={editSource} editNode={source} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/>}]:[]),
+    ...actions,
+    { id: "inline", label: "Derive…", icon: <SquareFunction className="size-4"/>, when: Boolean(source && (source.name === "property" || source.name === "property-of")),
+      render: source ? <InlineDerivedFacetButton source={source} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/> : null } satisfies LeftWidgetTrayAction,
+  ].map(action => action.id === "derived" ? {
     ...action, when: Boolean(source && fields.length),
     render: source && fields.length ? <DerivedFacetButton source={source} coordinator={coordinator} scope={scope} generation={generation} sessionKey={sessionKey} approvalRevision={approvalRevision} /> : undefined,
   } : action);

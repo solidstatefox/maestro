@@ -38,9 +38,12 @@ function canonicalPart(part: XmlPart, selectionOnly = false): CanonicalNode | nu
   // As before, Status selections do not partition the query-hash graph.
   if (name.split(":").pop() === "status") return null;
   const rawAttributes = (part[":@"] ?? {}) as Record<string, unknown>;
-  const isView = name.split(":").pop() === "view";
+  const localName = name.split(":").pop() ?? name;
+  const isView = localName === "view";
   const attrs = Object.entries(rawAttributes)
-    .filter(([key]) => !IGNORED.has(key) && !(selectionOnly && key === "group") && !(isView && (selectionOnly || PAGING.has(key))))
+    // Query-document version is viewer-plane metadata; a Tensor metric's
+    // own version, or any other nested version, remains part of the semantics.
+    .filter(([key]) => !IGNORED.has(key) && !(localName === "query" && key === "version") && !(selectionOnly && key === "group") && !(isView && (selectionOnly || PAGING.has(key))))
     .map(([key, value]) => [key, String(value)] as [string, string])
     .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
   const rawChildren = Array.isArray(part[name]) ? part[name] as XmlPart[] : [];
@@ -54,7 +57,6 @@ function canonicalPart(part: XmlPart, selectionOnly = false): CanonicalNode | nu
   // scope with whitespace-only XML text. Such formatting is not a filter:
   // normalize it identically before and after the projection. Preserve text
   // verbatim in <text> and <value>, where spaces may be meaningful.
-  const localName = name.split(":").pop() ?? name;
   const lexicalContent = localName === "text" || localName === "value";
   const text = lexicalContent
     ? texts.join("")

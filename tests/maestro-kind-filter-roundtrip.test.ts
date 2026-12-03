@@ -20,7 +20,7 @@ test('actual FCT XML round-trip keeps the entire escaped predicate and its cache
     assert.match(xml,/&amp;/);assert.match(xml,/&quot;/);assert.match(xml,/&lt;/);
     assert.doesNotMatch(xml,/kindFilter-(property|role)/);
     const first=compileFctXmlToSparql(xml).query;
-    assert.match(first,/REGEX\(STR\(\?o\)/);
+    assert.match(first,/REGEX\(STR\(\?a_facet_object\)/);
     assert.ok(first.includes('[?]value'),'reserved variable-like characters inside regex remain literal');
     clearMaestroKinds();
     assert.equal(compileFctXmlToSparql(xml).query,first);

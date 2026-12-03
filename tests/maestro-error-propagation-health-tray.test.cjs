@@ -17,7 +17,8 @@ function compileTs(file, injected = {}) {
   return mod.exports;
 }
 const upstream = compileTs('src/lib/upstream-error.ts');
-const health = compileTs('src/lib/sparql-health-probe.ts', { '@/lib/upstream-error': upstream });
+const cooldown = compileTs('src/lib/endpoint-cooldown.ts', { './upstream-error': upstream });
+const health = compileTs('src/lib/sparql-health-probe.ts', { '@/lib/upstream-error': upstream, './endpoint-cooldown': cooldown });
 
 test('nested network cause is preserved instead of status:null/unreachable alone', async () => {
   const err = new TypeError('fetch failed', {

@@ -9,7 +9,7 @@ function load(file,imports={},globals={}) {
 const plain=x=>JSON.parse(JSON.stringify(x));
 const iri=load('src/lib/rdf-iri.ts');
 const furniture=load('src/lib/provider-workspace-furniture.ts',{'./rdf-iri':iri});
-const author=load('src/lib/tensor/axis-authoring.ts',{'../fct-node-identity':load('src/lib/fct-node-identity.ts')});
+const author=load('src/lib/tensor/axis-authoring.ts',{'../fct-node-identity':load('src/lib/fct-node-identity.ts',{'../constants':load('src/constants.ts')})});
 const presentation=load('src/lib/tensor/resemblance-presentation.ts',{'../provider-workspace-furniture':furniture,'../sankey-query-tree':load('src/lib/sankey-query-tree.ts')});
 const term=value=>({type:'uri',value});
 const node=(id,name,attributes={},children=[])=>({id,name,attributes,children});
@@ -170,7 +170,7 @@ test('focused structural party badges use outgoing correlated evidence, not inco
  assert.equal(result.entries[0].score,1);assert.equal(presentation.focusedEntryBadges(entry,x=>x).length,0);
 });
 test('ordinary execution identity ignores axis-only allocation changes but retains actual constraints',()=>{
- const {ordinaryFctExecutionTree}=load('src/lib/fct-execution-tree.ts',{'./population-source':load('src/lib/population-source.ts'),'./fct-node-identity':load('src/lib/fct-node-identity.ts')});
+ const {ordinaryFctExecutionTree}=load('src/lib/fct-execution-tree.ts',{'./population-source':load('src/lib/population-source.ts'),'./fct-node-identity':load('src/lib/fct-node-identity.ts',{'../constants':load('src/constants.ts')})});
  const tree={name:'query',attributes:{id:'a',ctr:'16',uctr:'a',rctr:'a'},children:[node('b','property',{iri:'urn:p',rid:'a'},[node('c','value',{datatype:'uri'}),node('d','view',{type:'list'})])]};
  const edited=structuredClone(tree);edited.attributes.ctr='30';edited.attributes.tensor='true';edited.children[0].children.push(node('e','axis',{},[node('f','weight',{feature:'c'})]));
  const original=JSON.stringify(edited);assert.deepEqual(plain(ordinaryFctExecutionTree(edited)),plain(ordinaryFctExecutionTree(tree)));assert.equal(JSON.stringify(edited),original);

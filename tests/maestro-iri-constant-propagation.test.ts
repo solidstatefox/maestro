@@ -8,7 +8,7 @@ for(const view of ['properties','properties-in','classes','ask'])test(`stock sco
  const a=compileFctXmlToSparql(xml).query,b=compileFctScopeToSparql(xml).query;
  assert.match(a,/<http:\/\/dbpedia.org\/ontology\/birthPlace> <http:\/\/dbpedia.org\/resource\/Idaho>/);
  assert.match(a,/<http:\/\/dbpedia.org\/resource\/Idaho> <http:\/\/dbpedia.org\/property\/governor> <http:\/\/dbpedia.org\/resource\/Brad_Little>/);
- assert.match(a,/<http:\/\/www.w3.org\/2000\/01\/rdf-schema#label> \?txt1/);
+ assert.match(a,/<http:\/\/www.w3.org\/2000\/01\/rdf-schema#label> \?a_text_value/);
  assert.match(a,/FILTER \(\?\w+ = "83571"\^\^<http:\/\/www.w3.org\/2001\/XMLSchema#integer>\)/);
  assert.doesNotMatch(a,/FILTER \(\?\w+ = <http:\/\/dbpedia.org\/resource\/Idaho>\)/);
  assert.match(b,/FILTER \(\?\w+ = <http:\/\/dbpedia.org\/resource\/Idaho>\)/);

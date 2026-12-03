@@ -15,6 +15,8 @@ function loadTs(relative, mocks={}) {
  return mod.exports;
 }
 const refs = loadTs('src/lib/fct-value-references.ts');
+const identity = loadTs('src/lib/fct-node-identity.ts',{'../constants':loadTs('src/constants.ts')});
+const inlineExpressions = loadTs('src/lib/fct-inline-expressions.ts',{'./fct-node-identity':identity});
 const node = (id,name,attrs={},children=[],text='') => ({id,name,attributes:attrs,children,text});
 const tree = (children) => ({name:'query',attributes:{id:'a',addr:'@https://example.org/sparql'},children});
 const rel = (id,iri,children=[]) => node(id,'property',{iri},children);
@@ -28,6 +30,7 @@ function asParsed(item){
 }
 function compile(sample,countOnly=false,tensorEvidence){
  const mocks={
+  './fct-inline-expressions':inlineExpressions,
   './fct-view-types':loadTs('src/lib/fct-view-types.ts'),
   './sankey-evidence':loadTs('src/lib/sankey-evidence.ts',{'./sankey-query-tree':loadTs('src/lib/sankey-query-tree.ts')}),
   './bnode':{isBlankNodeTerm:()=>false,bnodeDescribeBounds:()=>null,RDF_REST_IRI:'http://www.w3.org/1999/02/22-rdf-syntax-ns#rest'},
@@ -49,16 +52,16 @@ test('from compiles same-solution subject comparison with a stable node ID',()=>
   node('f','view',{type:'list'}),
  ]);
  const query=compile(sample);
- assert.match(query,/BIND\(\?s1 AS \?maestroRefSubject1\)/);
- assert.match(query,/sameTerm\(\?s2, \?maestroRefSubject1\)/);
+ assert.match(query,/BIND\(\?a AS \?maestroRefSubject1\)/);
+ assert.match(query,/sameTerm\(\?b, \?maestroRefSubject1\)/);
  assert.ok(!query.includes('fromView'));
 });
 test('a reverse-path from reference binds the incoming RDF subject, not the parent object',()=>{
  const sample=tree([rel('b','urn:test:p',[value('e',{from:'d'})]),node('d','property-of',{iri:'urn:test:reverse'}),node('f','view',{type:'list'})]);
  const sparql=compile(sample);
- assert.match(sparql,/\?s3 <urn:test:reverse> \?s1 \./);
- assert.match(sparql,/BIND\(\?s3 AS \?maestroRefSubject1\)/);
- assert.ok(!sparql.includes('BIND(?s1 AS ?maestroRefSubject1)'));
+ assert.match(sparql,/\?d <urn:test:reverse> \?a \./);
+ assert.match(sparql,/BIND\(\?d AS \?maestroRefSubject1\)/);
+ assert.ok(!sparql.includes('BIND(?a AS ?maestroRefSubject1)'));
 });
 test('fromView compiles an independently scoped DISTINCT population without changing the live query',()=>{
  const sample=tree([
@@ -68,8 +71,8 @@ test('fromView compiles an independently scoped DISTINCT population without chan
  ]);
  const before=JSON.stringify(sample);
  const query=compile(sample);
- assert.match(query,/SELECT DISTINCT \(\?s\d+ AS \?maestroPopulation\d+\)/);
- assert.match(query,/sameTerm\(\?s2, \?maestroPopulation\d+\)/);
+ assert.match(query,/SELECT DISTINCT \(\?d AS \?maestroPopulation\d+\)/);
+ assert.match(query,/sameTerm\(\?b, \?maestroPopulation\d+\)/);
  assert.equal(JSON.stringify(sample),before,'live view remains unchanged');
 });
 test('native scalar counts and numeric domain honor from/fromView and selected graph',()=>{
@@ -81,6 +84,7 @@ test('native scalar counts and numeric domain honor from/fromView and selected g
   './virtuoso-full-text':{buildVirtuosoFullTextExpression:()=>null},
   './virtuoso-numeric-coercion':{guardedNumericRangeFilter:()=>'',numericFacetBinding:()=>'',NUMERIC_FACET_PROJECTION:''},
   './fct-value-references':refs,
+  './fct-inline-expressions':inlineExpressions,
  };
  mocks['./fct-query-clone'] = loadTs('src/lib/fct-query-clone.ts',{'./population-source':loadTs('src/lib/population-source.ts'),'fast-xml-parser':{},'./fct-execution-address':loadTs('src/lib/fct-execution-address.ts')});
  const count=loadTs('src/lib/fct-count-sparql.ts',mocks).buildFctCountSparql;
@@ -91,13 +95,13 @@ test('native scalar counts and numeric domain honor from/fromView and selected g
  sample.attributes.addr='https://example.org/graph@https://example.org/sparql';
  const query=count(sample);
  assert.ok(query, 'scalar query returned null');
- assert.match(query,/SELECT DISTINCT \(\?fct\d+ AS \?maestroPopulation\d+\)/);
- assert.match(query,/sameTerm\(\?fct1, \?maestroPopulation\d+\)/);
+ assert.match(query,/SELECT DISTINCT \(\?d AS \?maestroPopulation\d+\)/);
+ assert.match(query,/sameTerm\(\?b, \?maestroPopulation\d+\)/);
  assert.match(query,/GRAPH <https:\/\/example.org\/graph>/);
  const fromTree=tree([rel('b','urn:test:p',[value('c',{from:'d'})]),rel('d','urn:test:q'),node('f','view',{type:'list'})]);
  const native=count(fromTree);
- assert.match(native,/BIND\(\?fct0 AS \?maestroRefSubject1\)/);
- assert.match(native,/sameTerm\(\?fct1, \?maestroRefSubject1\)/);
+ assert.match(native,/BIND\(\?a AS \?maestroRefSubject1\)/);
+ assert.match(native,/sameTerm\(\?b, \?maestroRefSubject1\)/);
 });
 test('reference validation rejects dangling IDs, self-dependencies, cycles and mixed sources',()=>{
  assert.throws(()=>refs.inspectFctValueReferences(tree([rel('b','urn:test:p',[value('c',{from:'missing'})])])),/missing or unsupported/);
@@ -110,7 +114,6 @@ test('deleting a referenced node is blocked; deleting a self-contained subtree i
  assert.equal(refs.dependentFctNodeReferences(withDependent,'b').length,0);
 });
 test('the shared FCT query API retains stable binding IDs and rejects deleting referenced paths',()=>{
- const identity=loadTs('src/lib/fct-node-identity.ts');
  const store=loadTs('src/lib/fct-query.ts',{
   react:{useMemo:x=>x,useSyncExternalStore:()=>({})},
   './tensor/axis-authoring':loadTs('src/lib/tensor/axis-authoring.ts',{'../fct-node-identity':identity}),
@@ -207,7 +210,7 @@ test('Query Tree buttons are joined outline controls and transported anchors sha
 });
 
 test('EURIO transported href blocks deleting its target and each ancestor; removing the facet unlocks the path',()=>{
- const identity=loadTs('src/lib/fct-node-identity.ts');
+ const identity=loadTs('src/lib/fct-node-identity.ts',{'../constants':loadTs('src/constants.ts')});
  const store=loadTs('src/lib/fct-query.ts',{
   react:{useMemo:x=>x,useSyncExternalStore:()=>({})},
   './tensor/axis-authoring':loadTs('src/lib/tensor/axis-authoring.ts',{'../fct-node-identity':identity}),
@@ -268,9 +271,9 @@ test('Kind-filtered Properties carries a self-contained filter in the named grap
  const sample=tree([node('s','view',{type:'properties',limit:'400',offset:'0',kind:'web-url','kind-property':'web-url',kindFilter:filter})]);
  sample.attributes.addr=graph+'@https://linkeddata.uriburner.com/sparql';
  const browserQuery=compile(sample);
- assert.match(browserQuery,/REGEX\(STR\(\?o\), "\(\?:\^https\?:\/\/\)", "i"\)/);
+ assert.match(browserQuery,/REGEX\(STR\(\?a_facet_object\), "\(\?:\^https\?:\/\/\)", "i"\)/);
  assert.match(browserQuery,/GRAPH <http:\/\/dbpedia.org\/resource\/Daniel_Day-Lewis>/);
- assert.match(browserQuery,/GROUP BY \?p/);
+ assert.match(browserQuery,/GROUP BY \?a_facet_predicate/);
  browser.clearMaestroKinds();
  assert.equal(compile(sample),browserQuery);
  browser.hydrateMaestroKinds([{id:'web-url',pattern:'^https://'}]);
@@ -292,7 +295,7 @@ test('Text materializes native numeric, all temporal and five lexical exclusions
  assert.equal((filter.match(/REGEX\(/g)||[]).length,5);
  const sample=tree([node('s','view',{type:'properties',kind:'text',kindFilter:filter})]);
  const query=compile(sample);
- assert.match(query,/isNumeric\(\?o\)/);
+ assert.match(query,/isNumeric\(\?a_facet_object\)/);
  assert.doesNotMatch(query,/\?value\b/);
  assert.equal((query.match(/REGEX\(/g)||[]).length,5);
  browser.clearMaestroKinds();assert.equal(compile(sample),query);
@@ -305,21 +308,21 @@ test('incoming Roles filter and count bind the actual related subject',()=>{
  const sample=tree([node('s','view',{type:'properties-in',kind:'web-url',kindFilter:'isIRI(?value)'})]);
  for(const countOnly of [false,true]){
   const query=compile(sample,countOnly);
-  assert.match(query,/FILTER \(isIRI\(\?related\)\)/);
+  assert.match(query,/FILTER \(isIRI\(\?a_related\)\)/);
   assert.doesNotMatch(query,/FILTER \(isIRI\(\?s1\)\)/);
  }
 });
 
 test('generic FCT filter validation rejects injection and substitutes only the operand token',()=>{
  const sample=tree([node('s','view',{type:'properties',kind:'web-url',kindFilter:'REGEX(STR(?value), "[?]value", "i")'})]);
- assert.match(compile(sample),/REGEX\(STR\(\?o\), "\[\?\]value", "i"\)/);
+ assert.match(compile(sample),/REGEX\(STR\(\?a_facet_object\), "\[\?\]value", "i"\)/);
  for(const raw of ['isIRI(?value)) } SERVICE <https://bad.example/> { ?s ?p ?o . } #','isIRI(?other)','bif:exec(?value)','EXISTS { ?value ?p ?o }','REGEX(STR(?value), "a", "i") # comment','isIRI(?value) ||']){
   sample.children[0].attributes.kindFilter=raw;assert.throws(()=>compile(sample),/invalid kindFilter/);
  }
 });
 
 test('Remove All deletes every dependent href and value link before the target, without modifying the supplied query',()=>{
- const identity=loadTs('src/lib/fct-node-identity.ts');
+ const identity=loadTs('src/lib/fct-node-identity.ts',{'../constants':loadTs('src/constants.ts')});
  const serialize=loadTs('src/lib/fct-query-serialize.ts',{'./fct-node-identity':identity});
  const store=loadTs('src/lib/fct-query.ts',{
   react:{useMemo:x=>x,useSyncExternalStore:()=>({})},
@@ -356,7 +359,7 @@ test('ordinary XML translator ignores complete Axis subtrees, but rejects unknow
 });
 
 test('feature weight is a shared destructive dependency; deleting the last setting removes empty axis metadata',()=>{
- const identity=loadTs('src/lib/fct-node-identity.ts');
+ const identity=loadTs('src/lib/fct-node-identity.ts',{'../constants':loadTs('src/constants.ts')});
  const serialize=loadTs('src/lib/fct-query-serialize.ts',{'./fct-node-identity':identity});
  const store=loadTs('src/lib/fct-query.ts',{react:{useMemo:x=>x,useSyncExternalStore:()=>({})},'./fct-node-identity':identity,'./tensor/axis-authoring':loadTs('src/lib/tensor/axis-authoring.ts',{'../fct-node-identity':identity}),'./fct-query-clone':{cloneFctQueryTree:source=>structuredClone(source)},'./fct-query-serialize':serialize,'./fct-value-references':refs});
  const q=identity.ensureFctQueryIds(tree([rel('b','urn:test:p',[value('c',{},'prototype'),value('d',{},'hard'),node('e','axis',{},[node('f','weight',{feature:'c'},[],'5')])]),node('g','view',{type:'list'})]));
@@ -379,6 +382,6 @@ test('feature weight is a shared destructive dependency; deleting the last setti
  const sample=tree([node('f','class',{iri:'urn:University'}),school]);
  const branches=[{id:'b',iri:'urn:school',direction:'forward',hardRid:'b',children:[{id:'c',iri:'urn:enrollment',direction:'forward',hardRid:'c',children:[]},{id:'d',iri:'urn:endowment',direction:'forward',hardRid:'d',children:[]}]}];
  const query=compile(sample,false,{branches});
- assert.match(query,/\?s1 <urn:school> \?s2/);assert.match(query,/\?s2 <urn:enrollment> \?s3/);assert.match(query,/\?s2 <urn:endowment> \?s4/);
- assert.match(query,/\?s2 AS \?tensorV1/);assert.equal((query.match(/OPTIONAL/g)??[]).length,1);assert.doesNotMatch(query,/\bLIMIT\s+\d+/i);assert.doesNotMatch(query,/OFFSET 70/);
+ assert.match(query,/\?a <urn:school> \?b/);assert.match(query,/\?b <urn:enrollment> \?c/);assert.match(query,/\?b <urn:endowment> \?d/);
+ assert.match(query,/\?b AS \?tensorV1/);assert.equal((query.match(/OPTIONAL/g)??[]).length,1);assert.doesNotMatch(query,/\bLIMIT\s+\d+/i);assert.doesNotMatch(query,/OFFSET 70/);
  });

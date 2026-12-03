@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { AlertTriangle, Check, Copy, RotateCw } from "lucide-react";
 import { ButtonGroup } from "@/components/ui/button-group";
+import { ScrollArea } from "@/components/ui/base-scroll-area";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 
@@ -69,7 +70,7 @@ export function ErrorDetails({ error, prefix, className, onRetry, verbatim = fal
               </Button>}
             </ButtonGroup>
           </div>
-          <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted/50 p-2 font-mono text-xs select-text">{fullDiagnostic}</pre>
+          <ScrollArea className="h-80 max-h-[50vh] rounded-md bg-muted/50"><pre className="max-w-[min(32rem,calc(100vw-4rem))] whitespace-pre-wrap break-all p-2 font-mono text-xs select-text">{fullDiagnostic}</pre></ScrollArea>
         </Popover.Popup>
       </Popover.Positioner>
     </Popover.Portal>

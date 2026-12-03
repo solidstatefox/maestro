@@ -4,6 +4,7 @@
  * boundary as well as removing application AbortSignal.timeout calls.
  * Connection errors, intentional cancellation and upstream HTTP errors remain
  * real failures. Do not disable TLS verification or follow redirects. */
+import { restrictedRead } from "./endpoint-cooldown";
 import { Agent } from "undici";
 
 export function withoutReadDeliveryDeadline<T extends object>(options: T): T & { headersTimeout: 0; bodyTimeout: 0 } {
@@ -19,5 +20,5 @@ export function fetchVirtuosoRead(url: string, init: RequestInit, transport: typ
   // A dedicated dispatcher prevents the read policy from leaking into health,
   // login control-plane or service requests. Forward only the owner's signal.
   const options: RequestInit & { dispatcher: Agent } = { ...init, dispatcher };
-  return transport(url, options);
+  return restrictedRead(url, options, transport);
 }

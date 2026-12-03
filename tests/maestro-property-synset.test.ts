@@ -28,7 +28,7 @@ test('Relation Agreement compiles exact tuple intersections and scoped parent st
   assert.equal(plan.limit,2);assert.equal(plan.offset,4);assert.equal(plan.predicateSynset?.carrier,'urn:reference');
   assert.match(plan.query,/SELECT DISTINCT/);assert.match(plan.query,/GROUP BY/);assert.match(plan.query,/\?agreeingSubjects/);assert.match(plan.query,/\?subjectsUnion/);
   assert.match(plan.query,/GRAPH <urn:graph>/);assert.match(plan.query,/<urn:Person>/);
-  assert.match(plan.query,reverse?/\?synObject <urn:reference> \?s1/:/\?s1 <urn:reference> \?synObject/);
+  assert.match(plan.query,reverse?/\?synObject <urn:reference> \?a/:/\?a <urn:reference> \?synObject/);
   assert.match(plan.predicateSynset!.budgetQuery,/<urn:reference>/,'candidate discovery requires overlap with carrier');
   assert.match(plan.predicateSynset!.budgetQuery,/\?candidatePairs/);
   assert.match(plan.predicateSynset!.budgetQuery,/\?referencePairs/);

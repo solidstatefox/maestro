@@ -67,7 +67,10 @@ test('Browse and fullscreen use the same fresh client-side blank-node transport 
  assert.ok(main.includes('blankNodeResponse?.key === currentRecordDescriptionKey'));assert.ok(pivot.includes('own.blankNodeResponse?.key === currentRecordDescriptionKey'));
  const ui=source('src/canvas/right/pane.tsx');assert.ok(ui.includes('aria-label="Sibling blank-node records"'));assert.ok(ui.includes('<TabsTrigger'));assert.ok(ui.includes('chooseBlankNodeSibling(index)'));assert.doesNotMatch(ui,/BlankNodeCandidatePicker|Choose a reconstructed candidate|Return to candidates|Choose immediate parent|blank-node candidates/);
  assert.ok(!fs.existsSync(path.join(__dirname,'..','src/canvas/right/blank-node-candidate-picker.tsx')));
- assert.ok(main.includes('current || (nextResults[0]?.uri || "")'));assert.ok(main.includes('setSelectedUri(visibleResultsPage[0].uri)'));assert.doesNotMatch(main,/nextResults\[0\]\?\.termType === "bnode"/);assert.ok(main.includes('blankNodeGraphQueryXml = useMemo'));
+ assert.ok(main.includes('isRecordFocus(current) ? current : (nextResults.find(item => isRecordFocus(item.uri, item.termType))?.uri || "")'));assert.ok(main.includes('setSelectedUri(visibleResultsPage.find(item => isRecordFocus(item.uri, item.termType))?.uri ?? "")'));
+ const {isRecordFocus,VIRTUOSO_NULL_RECORD}=load('src/lib/record-focus.ts');
+ const candidates=[{uri:VIRTUOSO_NULL_RECORD,termType:'uri'},{uri:'_:b1',termType:'bnode'}];
+ assert.equal(candidates.find(item=>isRecordFocus(item.uri,item.termType))?.uri,'_:b1');assert.equal(isRecordFocus(VIRTUOSO_NULL_RECORD),false);assert.equal(isRecordFocus(''),false);assert.doesNotMatch(main,/nextResults\[0\]\?\.termType === "bnode"/);assert.ok(main.includes('blankNodeGraphQueryXml = useMemo'));
  for(const controller of [main,pivot]) {assert.ok(controller.includes('initialBlankNodeFamily(response.records, selectedUri)'));assert.ok(controller.includes('setDescribedRecord(node.rows)'));assert.ok(controller.includes('materializeBlankNodeRecord(node, incomplete)'));assert.doesNotMatch(controller,/useBlankNodeExpansion|requestBlankNodeSiblings/);}
  assert.ok(source('src/lib/bnode/lifecycle.ts').includes('membership.map(({ candidate, parents })'));
 });

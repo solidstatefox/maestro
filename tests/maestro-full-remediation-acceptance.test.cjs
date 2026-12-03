@@ -14,7 +14,9 @@ test('Numeric FCT count projection carries Sheet provenance and its own dispatch
   assert.match(s,/resetMaestroQueryExecutionScope\(`component:numeric:\$\{property\}`\)/);
   assert.ok((s.match(/clockScope=\{`component:numeric:\$\{property\}`\}/g)||[]).length>=2,'initial and refresh have same timer');
   assert.match(s,/Numeric domain HTTP \$\{response.status\}/);
-  assert.match(s,/count projection SPARQL:/);
+  assert.match(s,/Count projection SPARQL:\\n\$\{query\}/);
+  assert.match(s,/Response:\\n\$\{responseBody\}/);
+  assert.match(s,/throw new Error\(diagnostic\("No finite numeric values in this FCT query scope\."\)\)/);
   const timeouts = read('src/lib/maestro-query-timeouts.ts');
   assert.match(timeouts,/if \(s.includes\("count"\) \|\| s.includes\("distinct"\)\) return "counts"/);
   const proxy = read('src/app/proxy/api/sparql/route.ts');

@@ -29,7 +29,7 @@ test('structural rank and both cluster views compile the same bounded incidence 
     assert.equal(result.limit, 2);
     assert.equal(result.offset, 4);
     assert.match(result.query, /SELECT DISTINCT/);
-    assert.match(result.query, /\?s1/);
+    assert.match(result.query, /\?a/);
     assert.match(result.query, /\?maestroPredicate/);
     assert.match(result.query, /ORDER BY/);
     assert.match(result.query, /LIMIT 500/);
@@ -46,7 +46,7 @@ test('incidence pages are deterministic and preserve the exact FCT scope', () =>
   const next = compileFctXmlToSparql(doc, undefined,false,false,false,false,undefined,'en',undefined,
     {kind:'incidence',offset:250,limit:250});
   assert.match(first.query,/SELECT DISTINCT/);
-  assert.match(first.query,/ORDER BY ASC \(\?s1\) ASC \(\?maestroPredicate\)/);
+  assert.match(first.query,/ORDER BY ASC \(\?a\) ASC \(\?maestroPredicate\)/);
   assert.match(first.query,/LIMIT 250/);
   assert.match(next.query,/OFFSET 250/);
   assert.match(first.query,/<http:\/\/example\.org\/Film>/);
@@ -61,7 +61,7 @@ test('nested-focus analytics preserve its breadcrumb path and graph scope', () =
   const q = compileFctXmlToSparql(xml('properties-cluster', true, `${BASE}graph`));
   assert.match(q.query, /GRAPH <http:\/\/example\.org\/graph>/);
   assert.match(q.query, /<http:\/\/example\.org\/director>/);
-  assert.match(q.query, /\?s2 \?maestroPredicate \?maestroPropertyObject/);
+  assert.match(q.query, /\?c \?maestroPredicate \?maestroPropertyObject/);
 });
 
 test('nested focus retains its graph and breadcrumb in every incidence page', () => {
@@ -70,7 +70,7 @@ test('nested focus retains its graph and breadcrumb in every incidence page', ()
     {kind:'incidence',offset:300,limit:100});
   assert.match(one.query,/GRAPH <http:\/\/example\.org\/graph>/);
   assert.match(one.query,/<http:\/\/example\.org\/director>/);
-  assert.match(one.query,/\?s2 \?maestroPredicate \?maestroPropertyObject/);
+  assert.match(one.query,/\?c \?maestroPredicate \?maestroPropertyObject/);
   assert.match(one.query,/OFFSET 300/);
   assert.doesNotMatch(one.query,/VALUES \?maestroPredicate|VALUES \?maestroP[12]|GROUP BY|COUNT\(/);
 });
@@ -146,11 +146,11 @@ test('FUR is the default rank algorithm; explicit structural preserves incidence
   const explicit = compileFctXmlToSparql(doc.replace('<view ', '<view algorithm="fur" '));
   assert.equal(implicit.predicateRankAlgorithm, 'fur');
   assert.equal(implicit.query, explicit.query);
-  assert.match(implicit.query,/COUNT\(DISTINCT \?s1\)/);
+  assert.match(implicit.query,/COUNT\(DISTINCT \?a\)/);
   assert.match(implicit.query,/GROUP BY \?maestroPredicate \?maestroPropertyObject/);
-  assert.match(implicit.query,/COUNT\(\*\) AS \?frequency/);
-  assert.match(implicit.query,/GROUP BY \?maestroPredicate \?n/);
-  assert.match(implicit.query,/ORDER BY ASC \(\?maestroPredicate\) ASC \(\?n\)/);
+  assert.match(implicit.query,/COUNT\(\*\) AS \?a_out_frequency/);
+  assert.match(implicit.query,/GROUP BY \?maestroPredicate \?a_ct/);
+  assert.match(implicit.query,/ORDER BY ASC \(\?maestroPredicate\) ASC \(\?a_ct\)/);
   assert.match(implicit.query,/LIMIT 500/);
   const structural = compileFctXmlToSparql(doc.replace('<view ', '<view algorithm="structural" '));
   assert.equal(structural.predicateRankAlgorithm, 'structural');
@@ -167,12 +167,12 @@ test('FUR population, coverage and histogram share the nested focus, graph and R
   for (const {query} of [population,coverage,values]) {
     assert.match(query,/GRAPH <http:\/\/example\.org\/graph>/);
     assert.match(query,/<http:\/\/example\.org\/director>/);
-    assert.match(query,/COUNT\(DISTINCT \?s2\)/);
+    assert.match(query,/COUNT\(DISTINCT \?c\)/);
     assert.doesNotMatch(query,/VALUES \?maestroPredicate|OFFSET 4\b|LIMIT 2\b/);
   }
   assert.doesNotMatch(population.query,/\?maestroPredicate|LIMIT|OFFSET/);
   for (const {query} of [coverage,values]) {
-    assert.match(query,/\?s2 \?maestroPredicate \?maestroPropertyObject/);
+    assert.match(query,/\?c \?maestroPredicate \?maestroPropertyObject/);
     assert.match(query,/OFFSET 500/);
     assert.match(query,/LIMIT 500/);
     assert.match(query,/22-rdf-syntax-ns#type/);

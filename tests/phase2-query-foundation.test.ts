@@ -24,9 +24,11 @@ test("one persistent ID per FCT node, with a monotonic base-36 counter", () => {
   assert.equal(tree.children[0].uiKey, "query-view");
   assert.equal(tree.children[1].id, "c");
   assert.equal(tree.children[1].children[0].id, "d");
-  assert.equal(tree.attributes.ctr, "14");
+  assert.equal(tree.attributes.ctr, "e");
+  assert.equal(tree.attributes.version, "0.8");
   const xml = serializeFctQuery(tree);
-  assert.match(xml, /<query\b[^>]*\bid="a"[^>]*\bctr="14"/);
+  assert.match(xml, /<query\b[^>]*\bversion="0.8"/);
+  assert.match(xml, /<query\b[^>]*\bid="a"[^>]*\bctr="e"/);
   assert.match(xml, /<property\b[^>]*\bid="c"/);
   assert.match(xml, /<value\b[^>]*\bid="d"/);
   assert.match(xml, /<view\b[^>]*\bid="b"/);
@@ -38,6 +40,9 @@ test("canonical identity ignores IDs, counter, and sibling constraint order", ()
   const one = `<query xmlns="${ns}" id="a" ctr="18"><property iri="urn:z" id="b"/><view id="query-view" type="list" limit="30"/><class iri="urn:a" id="c"/></query>`;
   const two = `<query xmlns="${ns}" id="other" ctr="800"><class iri="urn:a" id="y"/><property iri="urn:z" id="x"/><view id="v" type="list" limit="90"/></query>`;
   assert.equal(canonicalQueryIdentityXml(one), canonicalQueryIdentityXml(two));
+  assert.equal(canonicalQueryIdentityXml(one), canonicalQueryIdentityXml(one.replace('ctr="18"', 'version="0.8" ctr="i"')));
+  const metricOne = `<query xmlns="${ns}" version="0.8"><axis><metric version="1"/></axis></query>`;
+  assert.notEqual(canonicalQueryIdentityXml(metricOne), canonicalQueryIdentityXml(metricOne.replace('version="1"', 'version="2"')));
   assert.notEqual(canonicalQueryIdentityXml(one), canonicalQueryIdentityXml(two.replace('iri="urn:a"', 'iri="urn:b"')));
 });
 

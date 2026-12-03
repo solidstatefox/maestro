@@ -1,3 +1,4 @@
+import { compileFctDerivedColumnObservation } from "@/lib/fct-sparql-translator";
 import { isBlankNodeTerm } from "@/lib/bnode";
 import { normalizeMaestroConcurrency } from "@/lib/maestro-concurrency";
 import { clientFromRequest, newProxyClientId, MAESTRO_CLIENT_COOKIE, saveProxyClientPreferences } from "@/lib/maestro-proxy-client-preferences";
@@ -25,6 +26,7 @@ import { logProxyCaller } from "@/lib/proxy-debug-server";
 import { NextResponse } from "next/server";
 import { XMLParser } from "fast-xml-parser";
 import { compileFctXmlToSparql as compileFctXmlBase, type SparqlJsonResults, type SparqlBindingTerm } from "@/lib/fct-sparql-translator";
+import { normalizeCompiledFctBindings } from "@/lib/fct-protocol-bindings";
 import { validMaestroLanguage } from "@/lib/maestro-language";
 import { getQueryCache, queryCacheKey, setQueryCache } from "@/lib/query-cache";
 import { getConfiguredFctEndpoints, getPersonalSession, personalSparqlUrl, normalizeGraphServerUri } from "@/lib/personal-sparql";
@@ -433,7 +435,7 @@ function fctResponseXml(args: {
   query: string; view: string; limit: number; offset: number; executionAddr?: string; bindings?: Record<string, SparqlBindingTerm>[];
   vars?: string[]; elapsedMs: number; complete: boolean; timeoutMs?: number; graphOnly?: boolean; countOnly?: boolean;
   labels?: Map<string, string>; error?: string;
-  datatypeEvidence?: Array<{ datatype: string; originalDatatype?: string; count: number }>;
+  datatypeEvidence?: Array<{ datatype: string; originalDatatype?: string; nativeFinite?: boolean; count: number }>;
   badgeColumns?: Array<{ colName: string; property: string; direction: "forward" | "reverse" }>;
   sqlState?: string; sqlMessage?: string; execMilliseconds?: string; execDbActivity?: string;
   upstreamXml?: string;
@@ -467,7 +469,7 @@ function fctResponseXml(args: {
     sqlState, sqlMessage, execMilliseconds, execDbActivity,
   });
   const datatypeXml = args.datatypeEvidence?.length ? `<fct:datatypeEvidence>${args.datatypeEvidence.map(item =>
-    `<fct:datatype iri="${xmlText(item.datatype)}" originalDatatype="${xmlText(item.originalDatatype ?? "")}" count="${item.count}"/>`).join("")}</fct:datatypeEvidence>` : "";
+    `<fct:datatype iri="${xmlText(item.datatype)}" originalDatatype="${xmlText(item.originalDatatype ?? "")}"${item.nativeFinite === undefined ? "" : ` nativeFinite="${item.nativeFinite ? "1" : "0"}"`} count="${item.count}"/>`).join("")}</fct:datatypeEvidence>` : "";
   return `<fct:facets xmlns:fct="${FCT_NS}"${args.executionAddr ? ` execution-addr="${xmlText(args.executionAddr)}"` : ""}>${metadata}${args.upstreamXml ?? ""}${datatypeXml}<fct:result type="${xmlText(resultType)}">${rows}</fct:result></fct:facets>`;
 }
 
@@ -552,6 +554,9 @@ async function expandListValues(args: {
   page: Record<string, SparqlBindingTerm>[];
   columns: FctValueColumn[];
   graph: string;
+  projectionScope?: string;
+  projectionAddress: string;
+  preferredLanguage: string;
   timeoutMs: number;
   request: Request;
 }): Promise<{ rows: Record<string, SparqlBindingTerm[]>; query: string; complete: boolean; upstream?: ReturnType<typeof fctUpstreamMetadata> }> {
@@ -573,6 +578,7 @@ async function expandListValues(args: {
   // JDBC-backed Virtuoso views). Bind the exact graph in each branch.
   const groups = new Map<string, string[]>();
   for (const [index, column] of columns.entries()) {
+    if (column.property.startsWith("urn:maestro:derived:")) continue;
     const path = column.path?.length ? column.path : [column.property];
     if (path.some(predicate => !validIri(predicate))) throw new Error("Invalid FCT list-values predicate path.");
     const isStatus = path.length === 1 && column.property === MUI_STATUS;
@@ -627,10 +633,33 @@ async function expandListValues(args: {
       existing.push(value);
     }
   }
+  // Derived values are virtual: evaluate their canonical BINDs in the original
+  // scoped solution, VALUES-restricted to the already committed page.
+  for (const [index, column] of columns.entries()) {
+    if (!column.property.startsWith("urn:maestro:derived:")) continue;
+    args.request.signal.throwIfAborted();
+    const pageTerms=args.page.flatMap(row=>row.c1 && serializeProjectionResource(row.c1) ? [row.c1] : []);
+    const query=compileFctDerivedColumnObservation(args.projectionScope ?? "",column.property,pageTerms,args.projectionAddress,args.preferredLanguage);
+    queries.push(query);
+    const result=await executeSparql(args.endpoint,query,undefined,args.timeoutMs,args.request.signal);
+    const payload=parseResults(result.text);
+    if (!result.response.ok || result.response.status===206 || isVirtuosoAnytime(result.response,result.text) || !payload || !payload.head?.vars?.includes("obsItem") || !payload.head?.vars?.includes("obsValue"))
+      throw new Error(`Derived column ${column.property} returned unavailable or incomplete observations (HTTP ${result.response.status}).`);
+    const observations=payload.results?.bindings ?? [];
+    if(observations.length>=2501)throw new Error(`Derived column ${column.property} observation limit reached; no truncated cells are published.`);
+    for(const row of observations){
+      const resource=row.obsItem?.value,value=row.obsValue;
+      if(!resource || !values.includes(resource) || !value)continue;
+      const key=`${resource}\u0000${index}`,existing=rows[key]??(rows[key]=[]);
+      if(existing.length<3 && !existing.some(term=>term.value===value.value && term.type===value.type && term.datatype===value.datatype && term["xml:lang"]===value["xml:lang"]))existing.push(value);
+    }
+    upstream=fctUpstreamMetadata(result.response,result.text);
+  }
   // A bound facet is both a normal FCT filter and a visible column. The
   // original selected page was scoped by that binding, so carry its exact RDF
   // lexical term into every cell even when the enrichment graph is incomplete.
   for (const [index, column] of columns.entries()) {
+    if (column.property.startsWith("urn:maestro:derived:")) continue;
     for (const term of column.boundValues ?? []) {
       for (const resource of values) {
         const key = `${resource}\u0000${index}`;
@@ -919,7 +948,8 @@ async function handlePost(request: Request) {
             isVirtuosoAnytime(result.response, result.text);
           if (!result.response.ok || timeout)
             return { ok: false, timeout, status: result.response.status };
-          const parsed = parseResults(result.text);
+          const parsedRaw = parseResults(result.text);
+          const parsed = parsedRaw && normalizeCompiledFctBindings(parsedRaw, compiled.bindingAliases);
           if (!parsed) return { ok: false, timeout: false, status: 502 };
           const binding = parsed.results?.bindings?.[0]?.c1;
           if (!binding) return { ok: true, graph: null };
@@ -1343,7 +1373,8 @@ async function handlePost(request: Request) {
       let bindings: Record<string, SparqlBindingTerm>[];
       try {
         if (compiled.describeLiteral || compiled.describeExpanded) {
-          const parsed = parseResults(text);
+          const parsedRaw = parseResults(text);
+          const parsed = parsedRaw && normalizeCompiledFctBindings(parsedRaw, compiled.bindingAliases);
           if (!parsed) throw new Error("Invalid expanded/literal DESCRIBE SELECT response.");
           bindings = (parsed.results?.bindings ?? []).filter((row) => row.s?.value && row.p?.value && row.o?.value)
             .map((row) => ({ s: row.s, p: row.p, o: row.o }));
@@ -1396,7 +1427,8 @@ async function handlePost(request: Request) {
       if (!hasStatusConstraints && !isValidate && response.status === 200) setQueryCache(responseCacheKey, { body: xml, contentType: "application/xml; charset=utf-8", status: 200 });
       return new Response(xml, { status: 200, headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "no-store", ...incompleteHeaders } });
     }
-    const parsed = parseResults(text);
+    const parsedRaw = parseResults(text);
+    const parsed = parsedRaw && normalizeCompiledFctBindings(parsedRaw, compiled.bindingAliases);
     if (!parsed) return fctUpstreamFailure("fct-json", response, text, activeQuery, executionEndpoint,
       partial ? undefined : 502, partial ? "No usable result set delivered by Virtuoso" : "Invalid SPARQL Results JSON returned by Virtuoso");
     let bindings = parsed?.results?.bindings ?? [];
@@ -1408,7 +1440,7 @@ async function handlePost(request: Request) {
       : await resolveFctLabels(endpoint.url, bindings,
           labelAcceptLanguage, Math.min(compiled.timeoutMs || 5000, 5000), request.signal);
     if ((compiled.view === FCT_VIEW_TYPES.LIST_VALUES || compiled.view === FCT_VIEW_TYPES.MERGE_VALUES) && !countOnly && !graphOnly) {
-      const address = queryXml.match(/\baddr\s*=\s*["']([^"']+)["']/)?.[1] ?? "";
+      const address = xmlAttributeValue(queryXml.match(/\baddr\s*=\s*["']([^"']+)["']/)?.[1] ?? "");
       const graph = unscopedGraph(address.includes("@") ? address.slice(0, address.indexOf("@")) : "");
       // Labels only for the selected focus resources; the second query returns
       // all projected values without another label round-trip.
@@ -1424,6 +1456,7 @@ async function handlePost(request: Request) {
         page: bindings,
         columns: valueColumns,
         graph,
+        projectionScope: compiled.projectionScope ?? queryXml, projectionAddress: address, preferredLanguage: effectiveLanguage,
         timeoutMs: compiled.timeoutMs, request,
       });
       const xml = listValuesXml({
@@ -1455,7 +1488,7 @@ async function handlePost(request: Request) {
     // FCT <complete> reports execution completion, not whether another page
     // exists. Virtuoso uses HTTP 206 for partial results.
     const complete = !partial;
-    let datatypeEvidence: Array<{ datatype: string; originalDatatype?: string; count: number }> = [];
+    let datatypeEvidence: Array<{ datatype: string; originalDatatype?: string; nativeFinite?: boolean; count: number }> = [];
     let datatypeEvidenceUnavailable = false;
     if (compiled.datatypeEvidenceQuery && !countOnly && !partial) {
       try {
@@ -1475,18 +1508,23 @@ async function handlePost(request: Request) {
           const kind = evidenceAnytime ? "incomplete/ANYTIME" : `HTTP ${status}`;
           throw new Error(`Facet datatype evidence probe failed (${kind}).`);
         }
-        const evidence = parseResults(evidenceResult.text);
+        const evidenceRaw = parseResults(evidenceResult.text);
+        const evidence = evidenceRaw && normalizeCompiledFctBindings(evidenceRaw, compiled.bindingAliases);
         if (!evidence) throw new Error("Facet datatype evidence probe returned invalid SPARQL Results JSON.");
         if (!hasStatusConstraints && !isValidate && !componentRetry && evidenceResult.response.status === 200)
           setQueryCache(evidenceResult.key, evidenceResult.text);
         datatypeEvidence = (evidence.results?.bindings ?? []).flatMap(row => {
-          const datatype = row.datatype?.value;
-          const originalDatatype = row.originalDatatype?.value;
-          const count = Number(row.ct?.value ?? "0");
+          const evidenceValue = (name:string) => row[name]?.value ?? row[Object.keys(compiled.bindingAliases ?? {}).find(key=>compiled.bindingAliases?.[key]===name) ?? ""]?.value;
+          const datatype = evidenceValue("datatype");
+          const originalDatatype = evidenceValue("originalDatatype");
+          const count = Number(evidenceValue("ct") ?? "0");
+          const nativeFinite = evidenceValue("nativeFinite");
           return typeof datatype === "string" && validProjectionIri(datatype) && Number.isFinite(count) && count > 0
-            ? [{ datatype, originalDatatype: originalDatatype && validProjectionIri(originalDatatype) ? originalDatatype : undefined, count }] : [];
+            ? [{ datatype, originalDatatype: originalDatatype && validProjectionIri(originalDatatype) ? originalDatatype : undefined, nativeFinite: nativeFinite === "1" || nativeFinite === "true" ? true : nativeFinite === "0" || nativeFinite === "false" ? false : undefined, count }] : [];
         });
+        if(datatypeEvidence.length !== (evidence.results?.bindings ?? []).length) throw new Error("Malformed datatype evidence row.");
       } catch (error) {
+        datatypeEvidence = [];
         request.signal.throwIfAborted();
         datatypeEvidenceUnavailable = true;
         proxyLog("warn", "fct.datatype-evidence-unavailable", { message: describeUpstreamError(error) });

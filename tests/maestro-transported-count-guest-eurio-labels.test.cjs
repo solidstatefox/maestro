@@ -15,7 +15,10 @@ function loadTs(file, stubs = {}) {
   return module.exports;
 }
 
+const identity=loadTs('src/lib/fct-node-identity.ts',{'../constants':loadTs('src/constants.ts')});
+const inlineExpressions=loadTs('src/lib/fct-inline-expressions.ts',{'./fct-node-identity':identity});
 const compiler = loadTs('src/lib/fct-count-sparql.ts', {
+  './fct-inline-expressions': inlineExpressions,
   './fct-query-clone': loadTs('src/lib/fct-query-clone.ts',{'./population-source':loadTs('src/lib/population-source.ts'),'fast-xml-parser':{},'./fct-execution-address':loadTs('src/lib/fct-execution-address.ts')}),
   './maestro-language': { effectiveMaestroLanguage: () => 'en', validMaestroLanguage: v => v },
   './maestro-kinds': { MAESTRO_KIND_IDS: [], normalizeMaestroKind: v => v, maestroKindSparql: () => 'false' },
@@ -109,8 +112,8 @@ test('Participant role icons occupy leading flex cells rather than inline role t
   assert.match(xslt, /<li id="eu-project-participant-/);
 });
 
-test('base36 block jumps preserve legacy counter storage and skip invalid leading digits', () => {
-  const ids = loadTs('src/lib/fct-node-identity.ts');
+test('base36 block jumps normalize legacy decimal counter storage and skip invalid leading digits', () => {
+  const ids = loadTs('src/lib/fct-node-identity.ts',{'../constants':loadTs('src/constants.ts')});
   for (const [x, expected] of [[35,35],[36,360],[359,360],[360,360],[1295,1295],[1296,12960],[12959,12960],[12960,12960],[46655,46655],[46656,466560]])
     assert.equal(ids.nextLetterLeadingFctCounter(x),expected);
   const tree = { name:'query', attributes:{id:'a',ctr:'36',uctr:'a',rctr:'a'},children:[
@@ -118,7 +121,7 @@ test('base36 block jumps preserve legacy counter storage and skip invalid leadin
     {name:'view',id:'a0',attributes:{type:'list'},children:[]},
   ]};
   const normalized = ids.ensureFctQueryIds(tree);
-  assert.equal(normalized.attributes.ctr,'361');
+  assert.equal(normalized.attributes.ctr,'a1');
   assert.equal(normalized.children[0].attributes.rid,'a');
   assert.deepEqual(ids.ensureFctQueryIds(normalized),normalized);
 });

@@ -7,6 +7,8 @@ export type DateProviderMatch = { uri: string; property: string; label: string }
 export type NumericProviderMatch = {
   uri: string;
   eligibleProperties: string[];
+  /** Distinct occurrence IDs approved by the same datatype-based SHACL shape. */
+  eligibleNodes?: string[];
   projections: Array<{
     aggregate: "MIN" | "MAX" | "AVG" | "SUM";
     expression: "xsd:decimal(?facetValue)" | "?facetNumber";
@@ -21,7 +23,16 @@ export type ProviderMatches = {
 };
 export type ProviderDiscoveryPhase = "inactive" | "discovering" | "ready" | "empty" | "failed";
 const noMatches = (): ProviderMatches => ({ temporal: [], numeric: [], tags: [] });
+/** Passive observations of the exact catalog SELECTs prepared by discovery.
+ * These are not execution authority, nor evidence that a provider is eligible. */
+export type FacetDiscoveryQuery = {
+  id: "tag-cloud" | "calendar-path" | "calendar-datatype" | "numeric";
+  label: string;
+  query: string;
+  addr: string;
+};
 type DiscoveryContext = {
+  discoveryQueries: readonly FacetDiscoveryQuery[];
   requestKey: string;
   applicabilityKey: string;
   matches: ProviderMatches;
@@ -37,11 +48,12 @@ export type ProviderDiscoveryEvent =
   | { type: "DISCOVERY_RESOLVED"; requestKey: string; matches: ProviderMatches; evidenceKey: string }
   | { type: "DISCOVERY_TAGS_RESOLVED"; requestKey: string; tags: TagProviderMatch[] }
   | { type: "DISCOVERY_FAMILY_RESOLVED"; requestKey:string; family:"temporal"|"numeric"; matches:ProviderMatches; evidenceKey:string }
+  | { type: "DISCOVERY_QUERY"; requestKey: string; query: FacetDiscoveryQuery }
   | { type: "DISCOVERY_DIAGNOSTIC"; requestKey:string; error:string }
   | { type: "DISCOVERY_POTENTIAL_RESOLVED"; requestKey:string; matches:ProviderMatches }
   | { type: "DISCOVERY_FAILED"; requestKey: string; error: string };
 const empty: DiscoveryContext = {
-  requestKey: "", applicabilityKey: "", matches: noMatches(), validatedKey: "", validatedEvidenceKey: "", error: "", tagsResolved: false, positiveProperties: [],
+  discoveryQueries: [], requestKey: "", applicabilityKey: "", matches: noMatches(), validatedKey: "", validatedEvidenceKey: "", error: "", tagsResolved: false, positiveProperties: [],
 };
 function compatibleEvidence(currentKey: string, validatedKey: string): boolean {
   const current = JSON.parse(currentKey) as Record<string, string[]>;
@@ -83,7 +95,7 @@ export const maestroProviderDiscoveryMachine = setup({
       matches: context.validatedKey === event.applicabilityKey ? (compatibleEvidence(event.evidenceKey,context.validatedEvidenceKey)?context.matches:{...noMatches(),tags:context.matches.tags}) : noMatches(),
       validatedKey: context.validatedKey === event.applicabilityKey ? context.validatedKey : "",
       validatedEvidenceKey: context.validatedKey === event.applicabilityKey ? context.validatedEvidenceKey : "",
-      error: "", tagsResolved: false, positiveProperties: [],
+      error: "", tagsResolved: false, positiveProperties: [], discoveryQueries: [],
     })) },
     // Tag clouds depend on the selected predicate and provider approval, not
     // numeric/date datatype probing. Publish them independently while optional
@@ -103,6 +115,12 @@ export const maestroProviderDiscoveryMachine = setup({
         const matches:ProviderMatches=event.family==="temporal"?{...prior,temporal:event.matches.temporal}:settleMatches({...context,matches:prior},{type:"DISCOVERY_RESOLVED",requestKey:event.requestKey,matches:{...prior,numeric:event.matches.numeric},evidenceKey:event.evidenceKey});
         return {matches,validatedKey:context.applicabilityKey,validatedEvidenceKey:event.evidenceKey,positiveProperties:[...approvedFacetProperties(matches)]};
       }),
+    },
+    DISCOVERY_QUERY: {
+      guard: ({context,event}) => context.requestKey === event.requestKey && Boolean(context.requestKey),
+      actions: assign(({context,event}) => ({ discoveryQueries: [
+        ...context.discoveryQueries.filter(item => item.id !== event.query.id), event.query,
+      ] })),
     },
     DISCOVERY_DIAGNOSTIC: {
       guard:({context,event})=>context.requestKey===event.requestKey,

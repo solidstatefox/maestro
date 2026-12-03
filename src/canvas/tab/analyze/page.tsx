@@ -26,6 +26,8 @@ import { AnalyzeSankey } from "@/canvas/tab/analyze/sankey";
 import { AnalyzePredicateClusters } from "@/canvas/tab/analyze/predicate-clusters";
 import { PREDICATE_CLUSTERS_ANALYSIS_URI } from "@/lib/predicate-clusters-provider";
 import { D3_SANKEY_ANALYSIS_URI } from "@/lib/d3-sankey-id";
+import { FUNCTION_ANALYSIS_URI } from "@/lib/function-analysis-id";
+import { AnalyzeFunctionAnalysis } from "./function-analysis";
 import { SANKEY_ANALYSIS_URI } from "@/lib/sankey-coverage";
 import { formatPagePosition } from "@/canvas/utils/pagination";
 import { shortenCount } from "@/lib/utils";
@@ -71,6 +73,7 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
  if(workspaceTab === "analyze" && overviewSelected) return <OverviewPerspective key={foregroundGeneration} workspace={workspace}/>;
  if(workspaceTab === "analyze" && pageProvider) return <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{pagePagination}<AnalyzePageProvider workspace={workspace} definition={pageProvider}/></div>;
  if(workspaceTab === "analyze" && predicateClustersProvider) return <AnalyzePredicateClusters workspace={workspace} definition={predicateClustersProvider}/>;
+ if(workspaceTab === "analyze" && eligibleSelected && selectedAnalysisUri===FUNCTION_ANALYSIS_URI) return <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{pagePagination}<AnalyzeFunctionAnalysis workspace={workspace}/></div>;
  if(workspaceTab === "analyze" && sankeySelected) return <AnalyzeSankey workspace={workspace}/>;
  if(workspaceTab === "analyze" && d3SankeySelected) return <AnalyzeSankey workspace={workspace} renderer="d3"/>;
  if(workspaceTab === "analyze" && nodeAnalyticsSelected) return <div className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-label="Analyze Node Analytics canvas">

@@ -32,6 +32,12 @@ export const CORE_TARGETS = Object.freeze([
 ]);
 // Current development subsystem. Later patches may extend this explicit list.
 export const ACTIVE_TARGETS = Object.freeze([
+  'maestro-inline-derived-analysis.test.cjs',
+  'maestro-function-analysis-standing-todos.test.cjs',
+  'maestro-derived-facet-edit-multivariate.test.ts',
+  'maestro-numeric-selected-scope-no-optional-bind.test.ts',
+  'maestro-derived-function-chain.test.ts',
+  'maestro-function-chain-workspace-page-types.test.cjs',
   'maestro-lifecycle-scope.test.ts',
   'maestro-empty-configure-query.test.cjs',
   'maestro-left-pane-skeleton-restore.test.cjs',

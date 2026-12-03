@@ -9,12 +9,13 @@ import { writeClientProviderDiscovery } from "@/lib/client-provider-provenance";
 import { readClientShaclShapeTriples, validateClientShaclRows } from "@/lib/client-record-shacl";
 import { UI_COMPONENT } from "@/lib/maestro-ui-component-ids";
 import { COERCIBLE_NUMERIC_MODE, NUMERIC_LEXICAL_PATTERN, NUMERIC_FACET_PROJECTION } from "@/lib/virtuoso-numeric-coercion";
-import type { DateProviderMatch, NumericProviderMatch, TagProviderMatch, ProviderMatches } from "@/lib/app-lifecycle/providers";
+import type { DateProviderMatch, NumericProviderMatch, TagProviderMatch, ProviderMatches, FacetDiscoveryQuery } from "@/lib/app-lifecycle/providers";
 
 const MUI="gttp://ggg.maestro.ecosys/ns/ui#", SH="http://www.w3.org/ns/shacl#";
 const RDF="http://www.w3.org/1999/02/22-rdf-syntax-ns#", RDFS="http://www.w3.org/2000/01/rdf-schema#";
 const valid=(value:string)=>value.length>0&&value.length<4096&&/^[a-z][a-z0-9+.-]*:[^\s<>\"{}|^`\\]+$/i.test(value);
-type Input={properties:string[];queryXml:string;datatypeEvidence:Record<string,string[]>};
+type Input={properties:string[];queryXml:string;datatypeEvidence:Record<string,string[]>;
+  nodes?:readonly {id:string;iri:string}[];nodeDatatypeEvidence?:Record<string,string[]>};
 type NumericEntry=NumericProviderMatch & {shape:string};
 const unique=<T,>(values:T[])=>[...new Set(values)];
 export function facetProviderDiscoveryProperties(properties: string[]): string[] { return unique(properties.filter(valid)).slice(0,200); }
@@ -48,14 +49,20 @@ export function facetDatatypeEvidenceKey(properties:string[],evidence:Record<str
   return JSON.stringify(Object.fromEntries(facetProviderDiscoveryProperties(properties).sort().map(property=>[property,unique((Array.isArray(evidence[property])?evidence[property]:[]).filter(valid)).sort().slice(0,100)])));
 }
 export async function discoverClientFacetProviders(
-  input:Input, signal?:AbortSignal, onTags?: (approvedTags: TagProviderMatch[]) => void, session?:FacetProviderReadSession, onPotential?: (matches:ProviderMatches)=>void, onFamily?: (family: "temporal"|"numeric", matches: ProviderMatches)=>void, onFailure?: (message:string)=>void,
+  input:Input, signal?:AbortSignal, onTags?: (approvedTags: TagProviderMatch[]) => void, session?:FacetProviderReadSession, onPotential?: (matches:ProviderMatches)=>void, onFamily?: (family: "temporal"|"numeric", matches: ProviderMatches)=>void, onFailure?: (message:string)=>void, onQuery?: (query:FacetDiscoveryQuery)=>void,
 ):Promise<ProviderMatches>{
   const properties=facetProviderDiscoveryProperties(input.properties);
   if(!properties.length)return {temporal:[],numeric:[],tags:[]};
   const readSignal=session?.signal??signal;
   const once=<T,>(key:string,read:()=>Promise<T>)=>session?session.once(key,read):read();
   const ctx=await once("context",()=>personalContext());signal?.throwIfAborted();
-  const select=(query:string)=>once(`select:${query}`,()=>selectPersonal(query,ctx,readSignal,"client-facet-providers:discoverClientFacetProviders","view",{tab:"shared",ribbon:"query"}));
+  const select=(id:FacetDiscoveryQuery["id"],label:string,query:string)=>{
+    signal?.throwIfAborted();
+    // Report the exact statement, including cached reads, without adding transport.
+    // The owning invocation guards observation publication and revokes it on scope exit.
+    onQuery?.({id,label,query,addr:ctx.addr});
+    return once(`select:${query}`,()=>selectPersonal(query,ctx,readSignal,"client-facet-providers:discoverClientFacetProviders","view",{tab:"shared",ribbon:"query"}));
+  };
   const shapeRowsFor=(shape:string)=>once(`shape:${shape}`,()=>readClientShaclShapeTriples(shape,readSignal,{tab:"shared",ribbon:"query"}));
   const approvals=(uris:string[])=>{const batch=unique(uris).sort();return once(`approvals:${JSON.stringify(batch)}`,()=>readClientPolicyApprovals(batch,readSignal,"client-facet-providers:discovery-approval",{tab:"shared",ribbon:"query"}));};
   const validate=(shape:string,property:string,rows:Awaited<ReturnType<typeof readClientShaclShapeTriples>>,data:string[])=>once(`validation:${JSON.stringify([shape,property,data])}`,()=>validateClientShaclRows(shape,`urn:maestro:facet:${encodeURIComponent(property)}`,rows,data.map(datatype=>({subject:`urn:maestro:facet:${encodeURIComponent(property)}`,predicate:`${MUI}inferredDatatype`,object:datatype,objectType:"uri"}))));
@@ -68,7 +75,7 @@ export async function discoverClientFacetProviders(
   const reportFailure=(family:string,error:unknown)=>{if(signal?.aborted)return;browserLog.warn(`facet-provider.${family}-discovery.unavailable`,error);onFailure?.(`${family}: ${error instanceof Error?error.message:String(error)}`);};
   const tagDiscovery = (async (): Promise<TagProviderMatch[]> => {
     try {
-      const rows = await select(`${prefixes} SELECT DISTINCT ?provider ?property WHERE { GRAPH <${graph}> {
+      const rows = await select("tag-cloud", "mui:Provider Tag Cloud SPARQL", `${prefixes} SELECT DISTINCT ?provider ?property WHERE { GRAPH <${graph}> {
         ?provider a mui:Provider ; mui:accepts ?shape ; mui:widget ?widget ; mui:tagProperty ?property .
         ?widget a mui:TagCloudFacetWidget . ?shape a mui:InputShape .
         { { ?shape sh:property/sh:path ?property }
@@ -92,7 +99,7 @@ export async function discoverClientFacetProviders(
   })();
   const calendarDiscovery=(async()=>{
   signal?.throwIfAborted();
-  const dateRows=await select(`${prefixes} SELECT DISTINCT ?provider ?property ?label ?range ?acceptedDatatype WHERE {
+  const dateRows=await select("calendar-path", "mui:Provider Calendar path SPARQL", `${prefixes} SELECT DISTINCT ?provider ?property ?label ?range ?acceptedDatatype WHERE {
     GRAPH <${graph}> { ?provider a mui:Provider ; mui:accepts ?shape ; mui:widget ?widget .
       ?shape sh:path ?property . ?widget a mui:DateRangeFacetWidget .
       OPTIONAL { ?widget rdfs:label ?label }
@@ -114,7 +121,7 @@ export async function discoverClientFacetProviders(
   // on graph servers that cannot evaluate its SHACL discovery path.
   try {
   signal?.throwIfAborted();
-  const inferredDateRows=await select(`${prefixes} SELECT DISTINCT ?provider ?shape ?label WHERE {
+  const inferredDateRows=await select("calendar-datatype", "mui:Provider Calendar datatype SPARQL", `${prefixes} SELECT DISTINCT ?provider ?shape ?label WHERE {
     GRAPH <${graph}> {
       ?provider a mui:Provider ; mui:accepts ?shape ; mui:widget ?widget .
       ?widget a mui:DateRangeFacetWidget .
@@ -150,7 +157,7 @@ export async function discoverClientFacetProviders(
   })().catch(error=>{reportFailure("Calendar",error);return {temporal:[],discovered:[]};});
   const numericDiscovery=(async()=>{
   signal?.throwIfAborted();
-  const numericRows=await select(`${prefixes} SELECT DISTINCT ?provider ?shape ?aggregate ?expression ?alias ?subjectSlot ?predicateSlot ?objectSlot ?coercion ?lexicalPattern WHERE {
+  const numericRows=await select("numeric", "mui:Provider Numeric SPARQL", `${prefixes} SELECT DISTINCT ?provider ?shape ?aggregate ?expression ?alias ?subjectSlot ?predicateSlot ?objectSlot ?coercion ?lexicalPattern WHERE {
     GRAPH <${graph}> { ?provider a mui:Provider ; mui:accepts ?shape ; mui:widget ?widget ;
       mui:countProjection ?projection ; mui:countTriple ?triple .
       ?widget a mui:NumericRangeFacetWidget .
@@ -173,7 +180,7 @@ export async function discoverClientFacetProviders(
       (coercible?expression!==NUMERIC_FACET_PROJECTION:expression!=="xsd:decimal(?facetValue)")||
       !/^[A-Za-z][A-Za-z0-9_]{0,40}$/.test(alias)||row.subjectSlot?.value!=="view"||
       row.predicateSlot?.value!=="facetProperty"||row.objectSlot?.value!=="facetValue")continue;
-    const entry:NumericEntry=numericByUri.get(uri)??{uri,shape,eligibleProperties:[],projections:[]};
+    const entry:NumericEntry=numericByUri.get(uri)??{uri,shape,eligibleProperties:[],eligibleNodes:[],projections:[]};
     entry.projections.push({aggregate:aggregate as "MIN"|"MAX"|"AVG"|"SUM",
       expression:coercible?NUMERIC_FACET_PROJECTION:"xsd:decimal(?facetValue)",alias});
     numericByUri.set(uri,entry);
@@ -189,14 +196,24 @@ export async function discoverClientFacetProviders(
         const conform=await validate(entry.shape,property,shapeRows,data);
         if(conform.conforms)entry.eligibleProperties.push(property);
       }
+      // A Query Tree occurrence is eligible on its *own* returned RDF
+      // datatype evidence. Two uses of one predicate may differ by scope.
+      for(const node of input.nodes ?? []) {
+        if(!properties.includes(node.iri) || !/^[a-z][a-z0-9]*$/.test(node.id))continue;
+        const data=unique((input.nodeDatatypeEvidence?.[node.id]??[]).filter(valid)).slice(0,100);
+        if(!data.length)continue;
+        signal?.throwIfAborted();
+        const conform=await validate(entry.shape,`urn:maestro:node:${node.id}`,shapeRows,data);
+        if(conform.conforms)(entry.eligibleNodes??=[]).push(node.id);
+      }
     }
   }
   signal?.throwIfAborted();
-  const eligibleNumeric=numeric.filter(p=>p.eligibleProperties.length>0);
+  const eligibleNumeric=numeric.filter(p=>p.eligibleProperties.length>0 || (p.eligibleNodes?.length??0)>0);
   const statuses=await approvals(numeric.map(p=>p.uri));
   signal?.throwIfAborted();
   const approved=new Set(statuses.filter(p=>p.status==="Approved").map(p=>p.uri));
-  const ready=eligibleNumeric.filter(p=>approved.has(p.uri)).map(({uri,eligibleProperties,projections})=>({uri,eligibleProperties,projections}));
+  const ready=eligibleNumeric.filter(p=>approved.has(p.uri)).map(({uri,eligibleProperties,eligibleNodes,projections})=>({uri,eligibleProperties,eligibleNodes,projections}));
   onFamily?.("numeric",{temporal:[],tags:[],numeric:ready});
   return {numeric:ready,discovered:eligibleNumeric.map(p=>p.uri)};
   })().catch(error=>{reportFailure("Numeric",error);return {numeric:[],discovered:[]};});

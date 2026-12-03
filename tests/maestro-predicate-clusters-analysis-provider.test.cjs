@@ -57,7 +57,7 @@ test('provider is seeded as approved contextual Analysis without a page validato
 });
 test('the dedicated Analysis bypasses generic per-page projections and leaves live query intact',()=>{
   const workspace=read('src/canvas/utils/workspace-controller.tsx');
-  assert.match(workspace,/selectedAnalysisUri === PREDICATE_CLUSTERS_ANALYSIS_URI \|\| !analysisDefinitions/);
+  assert.match(workspace,/selectedAnalysisUri === PREDICATE_CLUSTERS_ANALYSIS_URI \|\| selectedAnalysisUri === FUNCTION_ANALYSIS_URI \|\| !analysisDefinitions\.some/);
   const page=read('src/canvas/tab/analyze/page.tsx');
   assert.match(page,/AnalyzePredicateClusters workspace=\{workspace\}/);
   const component=read('src/canvas/tab/analyze/predicate-clusters.tsx');

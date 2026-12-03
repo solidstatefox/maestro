@@ -1,3 +1,5 @@
+import { upstreamRequestDiagnostic } from "@/lib/endpoint-cooldown";
+import { facetCountProjection } from "@/lib/facet-count-projection";
 import { restoredDigestRecord, restoredDigestAuthorization, initialDigestIdentity, initialDigestRecord, staleDigestRecord, digestRecordAuthorization } from "@/lib/digest-auth";
 import { digestEndpoint } from "@/lib/digest-session-record";
 import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
@@ -101,59 +103,9 @@ function decodeSparqlHtmlEntities(sourceQuery: string): string {
     .replace(/&amp;/gi, "&");
 }
 
-function validateFacetValueCountQuery(query: string, numericDomain = false, temporalDomain = false): string | null {
-  const sparseQuery = query.trim();
-  if (!sparseQuery || sparseQuery.length > 100_000) return null;
-
-  // FCT-generated Virtuoso queries may start with BASE, PREFIX, and/or DEFINE
-  // prologue declarations. Validate the SELECT shape after those declarations,
-  // but forward the original query unchanged so graph settings and prefixes
-  // are preserved at the endpoint.
-  let selectQuery = sparseQuery;
-  while (true) {
-    selectQuery = selectQuery.trimStart();
-    const prologue = selectQuery.match(
-      /^(?:BASE\s+<[^>]*>|PREFIX\s+(?:[A-Za-z_][A-Za-z0-9_-]*)?:\s*<[^>]*>|DEFINE\s+[A-Za-z_][A-Za-z0-9_-]*:[A-Za-z_][A-Za-z0-9_-]*\s+(?:<[^>]*>|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s]+))\s*/i,
-    );
-    if (!prologue) break;
-    selectQuery = selectQuery.slice(prologue[0].length);
-  }
-
-  // The client owns query construction. The proxy accepts only the scalar
-  // COUNT query shape for this operation and forwards it unchanged.
-  const scalarCount = /^SELECT\s*\(\s*COUNT\s*\(\s*(?:DISTINCT\s+\?[A-Za-z_][A-Za-z0-9_]*|\*)\s*\)\s+AS\s+\?ct\s*\)/i;
-  const countPrefix = selectQuery.match(scalarCount);
-  if (!countPrefix) return null;
-  const remainder = selectQuery.slice(countPrefix[0].length);
-  if (temporalDomain) {
-    // Only the exact two ISO-day aggregates emitted by FCT's temporal builder.
-    if (!/^\s*\(\s*MIN\s*\(\s*\?facetLex\s*\)\s+AS\s+\?min\s*\)\s*\(\s*MAX\s*\(\s*\?facetLex\s*\)\s+AS\s+\?max\s*\)\s+WHERE\s*\{/i.test(remainder)) return null;
-  } else if (numericDomain) {
-    // Only the two fixed projections emitted by the approved numeric provider.
-    // Reject other expressions rather than accepting arbitrary aggregate SPARQL.
-    // SPARQL does not guarantee ordering of RDF multi-valued projection
-    // declarations; either MIN/MAX or MAX/MIN is valid. Require exactly one
-    // of each fixed expression and alias, followed immediately by WHERE.
-    const projections: Array<"min" | "max"> = [];
-    let remaining = remainder;
-    for (let index = 0; index < 2; index++) {
-      const projection = remaining.match(/^\s*\(\s*(MIN|MAX)\s*\(\s*\?facetNumber\s*\)\s+AS\s+\?(min|max)\s*\)/i);
-      if (!projection || projection[1].toLowerCase() !== projection[2].toLowerCase()) return null;
-      projections.push(projection[2].toLowerCase() as "min" | "max");
-      remaining = remaining.slice(projection[0].length);
-    }
-    if (new Set(projections).size !== 2 || !/^\s+WHERE\s*\{/i.test(remaining)) return null;
-  } else if (!/^\s+WHERE\s*\{/i.test(remainder)) return null;
-  // Ignore operation-looking words inside RDF IRIs, string literals, and
-  // comments. Count text searches may legitimately contain terms such as
-  // "with", "delete", or "create"; they are not SPARQL update operations.
-  const syntaxOnly = sparseQuery.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|<[^>]*>|#[^\r\n]*/g, " ");
-  if (/\b(?:SERVICE|LOAD|INSERT|DELETE|CLEAR|CREATE|DROP|MOVE|COPY|ADD|WITH|UPDATE)\b/i.test(syntaxOnly)) return null;
-  return sparseQuery;
-}
-
 /** Diagnostic headers exposed to Chrome for this proxy's upstream SPARQL request. */
 function upstreamDiagnosticHeaders(response: Response): Record<string, string> {
+  if (response.headers.has("x-maestro-endpoint-cooldown")) return {"X-Maestro-Failure-Origin":"endpoint-cooldown","X-Maestro-Upstream-Source":"cooldown","Retry-After":response.headers.get("retry-after")??"0"};
   if (response.headers.get("x-maestro-cache-hit") === "true") {
     // A cached body has no current upstream HTTP status or execution metadata.
     return { "X-Maestro-Upstream-Source": "cache" };
@@ -461,7 +413,7 @@ async function handlePost(request: Request) {
           return NextResponse.json({error,incomplete,upstream},{status:incomplete?502:response.status>=400?response.status:502,headers});
       }
       if(!response.ok&&!incomplete){
-        return NextResponse.json({error:`Personal SPARQL HTTP ${response.status}${responseText.trim()?`: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}`:""}`},{status:response.status>=400?response.status:502,headers});
+        return NextResponse.json({error:`Personal SPARQL HTTP ${response.status}${responseText.trim()?`: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}`:""}`,upstreamRequest:upstreamRequestDiagnostic(response)},{status:response.status>=400?response.status:502,headers});
       }
       if(incomplete&&writing)return NextResponse.json({error:"Incomplete personal SPARQL update.",incomplete:true},{status:502,headers});
       if(writing)return new Response(null,{status:204,headers});
@@ -532,7 +484,7 @@ async function handlePost(request: Request) {
       const { responseText, response, key } = await querySparql(fctEndpoint, query, autocomplete ? Math.min(120000, Math.max(1000, queryTimeoutMs || 5000)) : queryTimeoutMs, request.signal, autocomplete ? "autocomplete" : undefined, requestScoped || request.headers.get("x-maestro-component-retry") === "1", maxResponseBytes);
       const incomplete = response.status === 206 || isVirtuosoAnytime(response, responseText);
       const headers = { "Cache-Control": "no-store", ...sparqlResponseHeaders(response, incomplete) };
-      if (!response.ok && !incomplete) return NextResponse.json({ error: `SPARQL HTTP ${response.status}`, details: sanitizeUpstreamDiagnostic(responseText, Infinity), ...(response.headers.get("X-Maestro-Response-Limit") === "exceeded" ? { code: "RESPONSE_LIMIT_EXCEEDED" } : {}) }, { status: response.status, headers });
+      if (!response.ok && !incomplete) return NextResponse.json({ error: `SPARQL HTTP ${response.status}`, details: sanitizeUpstreamDiagnostic(responseText, Infinity), upstreamRequest: upstreamRequestDiagnostic(response), ...(response.headers.get("X-Maestro-Response-Limit") === "exceeded" ? { code: "RESPONSE_LIMIT_EXCEEDED" } : {}) }, { status: response.status, headers });
       if (requestScoped) {
         // No parse/re-encode or persistence of response-local identities.
         return new Response(responseText, { status: 200, headers: { ...headers, "Content-Type": "application/sparql-results+json; charset=utf-8" } });
@@ -675,7 +627,7 @@ async function handlePost(request: Request) {
       const { responseText, response, key } = recordResult;
       const incomplete = response.status === 206 || isVirtuosoAnytime(response, responseText);
       if (!response.ok && !incomplete) {
-        return NextResponse.json({ error: `Virtuoso SPARQL endpoint returned HTTP ${response.status}: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}` }, { status: response.status, headers: upstreamDiagnosticHeaders(response) });
+        return NextResponse.json({ error: `Virtuoso SPARQL endpoint returned HTTP ${response.status}: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}`, upstreamRequest: upstreamRequestDiagnostic(response) }, { status: response.status, headers: upstreamDiagnosticHeaders(response) });
       }
       const parsed = parseSparqlResults(responseText);
       if (!parsed) return NextResponse.json({ error: "Invalid Record label SELECT results JSON." }, { status: 502, headers: upstreamDiagnosticHeaders(response) });
@@ -758,7 +710,7 @@ async function handlePost(request: Request) {
       const { responseText, response, key } = result;
       const incomplete = focusedFallback || response.status === 206 || isVirtuosoAnytime(response, responseText);
       if (!response.ok && !incomplete) {
-        return NextResponse.json({ error: `Virtuoso SPARQL endpoint returned HTTP ${response.status}: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}` }, { status: response.status, headers: upstreamDiagnosticHeaders(response) });
+        return NextResponse.json({ error: `Virtuoso SPARQL endpoint returned HTTP ${response.status}: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}`, upstreamRequest: upstreamRequestDiagnostic(response) }, { status: response.status, headers: upstreamDiagnosticHeaders(response) });
       }
       const parsed = parseSparqlResults(responseText);
       if (!parsed) return NextResponse.json({ error: "No usable Record SELECT result document was delivered." }, { status: 502, headers: upstreamDiagnosticHeaders(response) });
@@ -804,13 +756,13 @@ async function handlePost(request: Request) {
       if (!response.ok && !(response.status === 206 || isVirtuosoAnytime(response, responseText))) {
         proxyLog("error", "sparql.upstream-http", { operation: diagnosticOperation, status: response.status, responseBody: responseText });
         return NextResponse.json(
-          { error: `Virtuoso SPARQL endpoint returned HTTP ${response.status}${responseText.trim() ? `: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}` : "."}`, details: sanitizeUpstreamDiagnostic(responseText, Infinity) },
+          { error: `Virtuoso SPARQL endpoint returned HTTP ${response.status}${responseText.trim() ? `: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}` : "."}`, details: sanitizeUpstreamDiagnostic(responseText, Infinity), upstreamRequest: upstreamRequestDiagnostic(response) },
           { status: response.status, headers: upstreamDiagnosticHeaders(response) },
         );
       }
       if (!contentType.toLowerCase().includes("json") && !(response.status === 206 || isVirtuosoAnytime(response, responseText))) {
         return NextResponse.json(
-          { error: `Virtuoso SPARQL endpoint did not return JSON results${responseText.trim() ? `: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}` : "."}`, details: sanitizeUpstreamDiagnostic(responseText, Infinity) },
+          { error: `Virtuoso SPARQL endpoint did not return JSON results${responseText.trim() ? `: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}` : "."}`, details: sanitizeUpstreamDiagnostic(responseText, Infinity), upstreamRequest: upstreamRequestDiagnostic(response) },
           { status: response.status, headers: upstreamDiagnosticHeaders(response) },
         );
       }
@@ -833,10 +785,11 @@ async function handlePost(request: Request) {
       const numericDomain = body.facetValueCount.numericDomain === true;
       const temporalDomain = body.facetValueCount.temporalDomain === true;
       if (numericDomain && temporalDomain) return NextResponse.json({ error: "Conflicting facet domain types." }, { status: 400 });
-      const countQuery = validateFacetValueCountQuery(sourceQuery, numericDomain, temporalDomain);
-      if (!countQuery) {
+      const projection = facetCountProjection(sourceQuery, numericDomain, temporalDomain);
+      const countQuery = sourceQuery.trim();
+      if (!projection) {
         return NextResponse.json({ error: numericDomain
-          ? "Numeric facet requires COUNT(?ct), MIN(?facetNumber) and MAX(?facetNumber) projections."
+          ? "Numeric facet requires one distinct population COUNT and MIN/MAX numeric domain projections with matching FCT aliases."
           : temporalDomain ? "Temporal facet requires COUNT(?ct), MIN(?facetLex) and MAX(?facetLex) projections."
           : "The client must provide a scalar COUNT(...) AS ?ct SPARQL query." }, { status: 400 });
       }
@@ -859,13 +812,13 @@ async function handlePost(request: Request) {
       if (!response.ok && !(response.status === 206 || isVirtuosoAnytime(response, responseText))) {
         proxyLog("error", "sparql.upstream-http", { operation: diagnosticOperation, status: response.status, responseBody: responseText });
         return NextResponse.json(
-          { error: `Virtuoso SPARQL endpoint returned HTTP ${response.status}${responseText.trim() ? `: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}` : "."}`, details: sanitizeUpstreamDiagnostic(responseText, Infinity) },
+          { error: `Virtuoso SPARQL endpoint returned HTTP ${response.status}${responseText.trim() ? `: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}` : "."}`, details: sanitizeUpstreamDiagnostic(responseText, Infinity), upstreamRequest: upstreamRequestDiagnostic(response) },
           { status: response.status, headers: upstreamDiagnosticHeaders(response) },
         );
       }
       if (!contentType.toLowerCase().includes("json") && !(response.status === 206 || isVirtuosoAnytime(response, responseText))) {
         return NextResponse.json(
-          { error: `Virtuoso SPARQL endpoint did not return JSON results${responseText.trim() ? `: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}` : "."}`, details: sanitizeUpstreamDiagnostic(responseText, Infinity) },
+          { error: `Virtuoso SPARQL endpoint did not return JSON results${responseText.trim() ? `: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}` : "."}`, details: sanitizeUpstreamDiagnostic(responseText, Infinity), upstreamRequest: upstreamRequestDiagnostic(response) },
           { status: response.status, headers: upstreamDiagnosticHeaders(response) },
         );
       }
@@ -873,9 +826,9 @@ async function handlePost(request: Request) {
       if (incomplete) proxyLog("warn", "sparql.anytime", { operation: diagnosticOperation, message: virtuosoAnytimeMessage(response, responseText) });
       const parsed = parseSparqlResults(responseText);
       if (!parsed) return NextResponse.json({ error: "No usable SPARQL count result document was delivered." }, { status: 502, headers: upstreamDiagnosticHeaders(response) });
-      const countValue = parsed?.results.bindings[0]?.ct?.value;
+      const countValue = parsed?.results.bindings[0]?.[projection.count]?.value;
       const count = countValue !== undefined && /^\d+$/.test(countValue) ? Number(countValue) : NaN;
-      if (!parsed || !parsed.head.vars.includes("ct") || parsed.results.bindings.length !== 1 ||
+      if (!parsed || !parsed.head.vars.includes(projection.count) || parsed.results.bindings.length !== 1 ||
           !Number.isSafeInteger(count) || count < 0) {
         if (incomplete) return NextResponse.json({ incomplete: true, query: countQuery }, { headers: sparqlResponseHeaders(response, true) });
         return NextResponse.json({ error: "Virtuoso returned an invalid SPARQL count result." }, { status: 502, headers: upstreamDiagnosticHeaders(response) });
@@ -883,9 +836,9 @@ async function handlePost(request: Request) {
       if (response.status === 200 && !incomplete) setQueryCache(key, responseText);
       if (numericDomain || temporalDomain) {
         const row = parsed.results.bindings[0];
-        const min = row?.min?.value ?? null;
-        const max = row?.max?.value ?? null;
-        if (!parsed.head.vars.includes("min") || !parsed.head.vars.includes("max"))
+        const min = projection.min ? row?.[projection.min]?.value ?? null : null;
+        const max = projection.max ? row?.[projection.max]?.value ?? null : null;
+        if (!projection.min || !projection.max || !parsed.head.vars.includes(projection.min) || !parsed.head.vars.includes(projection.max))
           return NextResponse.json({ error: "Virtuoso omitted facet domain projections." }, { status: 502 });
         return NextResponse.json({ count, min, max, query: countQuery, incomplete }, { headers: sparqlResponseHeaders(response, incomplete) });
       }
@@ -914,13 +867,13 @@ async function handlePost(request: Request) {
       if (!response.ok && !(response.status === 206 || isVirtuosoAnytime(response, responseText))) {
         proxyLog("error", "sparql.upstream-http", { operation: diagnosticOperation, status: response.status, responseBody: responseText });
         return NextResponse.json(
-          { error: `Virtuoso SPARQL endpoint returned HTTP ${response.status}${responseText.trim() ? `: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}` : "."}`, details: sanitizeUpstreamDiagnostic(responseText, Infinity) },
+          { error: `Virtuoso SPARQL endpoint returned HTTP ${response.status}${responseText.trim() ? `: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}` : "."}`, details: sanitizeUpstreamDiagnostic(responseText, Infinity), upstreamRequest: upstreamRequestDiagnostic(response) },
           { status: response.status, headers: upstreamDiagnosticHeaders(response) },
         );
       }
       if (!contentType.toLowerCase().includes("json") && !(response.status === 206 || isVirtuosoAnytime(response, responseText))) {
         return NextResponse.json(
-          { error: `Virtuoso SPARQL endpoint did not return JSON results${responseText.trim() ? `: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}` : "."}`, details: sanitizeUpstreamDiagnostic(responseText, Infinity) },
+          { error: `Virtuoso SPARQL endpoint did not return JSON results${responseText.trim() ? `: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}` : "."}`, details: sanitizeUpstreamDiagnostic(responseText, Infinity), upstreamRequest: upstreamRequestDiagnostic(response) },
           { status: response.status, headers: upstreamDiagnosticHeaders(response) },
         );
       }
@@ -969,13 +922,13 @@ async function handlePost(request: Request) {
     if (!response.ok && !(response.status === 206 || isVirtuosoAnytime(response, responseText))) {
       proxyLog("error", "sparql.upstream-http", { operation: diagnosticOperation, status: response.status, responseBody: responseText });
       return NextResponse.json(
-        { error: `Virtuoso SPARQL endpoint returned HTTP ${response.status}${responseText.trim() ? `: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}` : "."}`, details: sanitizeUpstreamDiagnostic(responseText, Infinity) },
+        { error: `Virtuoso SPARQL endpoint returned HTTP ${response.status}${responseText.trim() ? `: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}` : "."}`, details: sanitizeUpstreamDiagnostic(responseText, Infinity), upstreamRequest: upstreamRequestDiagnostic(response) },
         { status: response.status, headers: upstreamDiagnosticHeaders(response) },
       );
     }
     if (!contentType.toLowerCase().includes("json") && !(response.status === 206 || isVirtuosoAnytime(response, responseText))) {
       return NextResponse.json(
-        { error: `Virtuoso SPARQL endpoint did not return JSON results${responseText.trim() ? `: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}` : "."}`, details: sanitizeUpstreamDiagnostic(responseText, Infinity) },
+        { error: `Virtuoso SPARQL endpoint did not return JSON results${responseText.trim() ? `: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}` : "."}`, details: sanitizeUpstreamDiagnostic(responseText, Infinity), upstreamRequest: upstreamRequestDiagnostic(response) },
         { status: response.status, headers: upstreamDiagnosticHeaders(response) },
       );
     }

@@ -87,7 +87,7 @@ test('addressed startup helper builds an empty FCT query without copying old fil
   assert.equal(root.children.filter(node=>node.name==='property'||node.name==='class'||node.name==='value').length,0);
   // Exercise the real FCT XML serializer and ID allocator. The XML sent to
   // Results must have the endpoint, not merely a selected dropdown label.
-  const ids = loadTs('src/lib/fct-node-identity.ts', {});
+  const ids = loadTs('src/lib/fct-node-identity.ts', {'../constants':loadTs('src/constants.ts')});
   const serializer = loadTs('src/lib/fct-query-serialize.ts', {'./fct-node-identity': ids});
   const xml = serializer.serializeFctQuery(root);
   assert.match(xml, /<query[^>]+addr="\$ALL\$@https:\/\/personal-b\.example\/sparql"/);
@@ -114,7 +114,7 @@ test('legacy q with no addr is corrected without discarding its filters, view or
   assert.equal(restored.children,prior.children);
   assert.equal(restored.children[0].attributes.iri,'http://example.org/Project');
   assert.equal(restored.children[1].attributes.offset,'4');
-  const ids=loadTs('src/lib/fct-node-identity.ts', {});
+  const ids=loadTs('src/lib/fct-node-identity.ts', {'../constants':loadTs('src/constants.ts')});
   const serializer=loadTs('src/lib/fct-query-serialize.ts',{'./fct-node-identity':ids});
   assert.match(serializer.serializeFctQuery(restored),/addr="\$ALL\$@https:\/\/personal-a\.example\/sparql"/);
   const existingGraph=prepareInitialFctQuery({...prior,attributes:{...prior.attributes,graph:'http://example.org/dataset'}},personalA.url);
@@ -151,7 +151,8 @@ test('startup commits explicit q or locally repaired addr before URL synchroniza
   const verifiedAt = boot.indexOf('workbenchQueryTreeApi.getTree().attributes.addr !== prepared.attributes.addr');
   const readyAt = boot.indexOf('setUrlStateInitialized(true)');
   assert.ok(parseAt >= 0 && fallbackAt > parseAt && serializeAt > fallbackAt && restoreAt > serializeAt && verifiedAt > restoreAt && readyAt > verifiedAt);
-  assert.match(boot, /setUrlRestoreError\(message\)/); // failure must settle, not hang
+  assert.match(boot, /setUrlRestoreError\(sanitizeUpstreamDiagnostic\(`\$\{message\}\\nArrival URL:[\s\S]*?`, Infinity\)\)/);
+  assert.match(boot, /restoredViewWaitController\.send\(\{ type: "RESET" \}\)/); // failure must settle, not hang
   assert.doesNotMatch(boot, /if \(needsAddress|await\s|initializeMaestroStorage\(|authRestoreComplete|setSelectedEndpointId\(|window\.history\.replaceState|searchParams\.set\("q"\)/);
   // URL FCT restoration remains synchronous and unaffected by authentication.
   // Initial admission is synchronous; a blocked destination is retained by

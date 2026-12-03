@@ -69,6 +69,7 @@ export type ConfigurePaneWorkspace = Pick<WorkspaceController,
 >;
 
 export type PersonalWidgetCardsWorkspace = Pick<WorkspaceController,
+  | "visibleResultsPage"
   | "foregroundCoordinator"
   | "foregroundOwner"
   | "foregroundGeneration"
@@ -354,6 +355,7 @@ export type RecordPaneWorkspace = Pick<WorkspaceController,
   | "recordAuthors"
   | "recordControlsOpen"
   | "recordDebug"
+  | "personalSparqlEndpoint"
   | "recordDescribeIncomplete"
   | "recordDescriptionError"
   | "recordDescriptionSnapshot"

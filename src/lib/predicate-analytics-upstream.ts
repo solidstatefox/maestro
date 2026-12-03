@@ -1,3 +1,4 @@
+import { upstreamRequestDiagnostic } from "./endpoint-cooldown";
 import { sanitizeUpstreamDiagnostic } from "./upstream-error";
 
 /** Lossless upstream diagnostic transport for FCT/proxy failures.
@@ -40,9 +41,11 @@ export type PredicateUpstreamFailure = {
 /** Preserve the upstream response for successful partial rows as well as failures. */
 export function predicateUpstreamResponseXml({phase,response,body,endpoint}: Pick<PredicateUpstreamFailure,"phase"|"response"|"body"|"endpoint">): string {
   const safeBody=sanitizeUpstreamDiagnostic(body,Infinity);
+  const request=upstreamRequestDiagnostic(response);
   const headers=[...response.headers.entries()].filter(([name])=>!privateHeader.test(name))
     .map(([name,value])=>`<fct:header name="${xml(name)}">${xml(sanitizeUpstreamDiagnostic(value,Infinity))}</fct:header>`).join("");
-  return `<fct:upstream phase="${xml(phase)}" endpoint="${xml(sanitizeUpstreamDiagnostic(endpoint,Infinity))}" response-url="${xml(sanitizeUpstreamDiagnostic(response.url,Infinity))}" redirected="${response.redirected ? "true" : "false"}" status="${response.status}" status-text="${xml(response.statusText)}">`+
+  return `<fct:upstream phase="${xml(phase)}" endpoint="${xml(sanitizeUpstreamDiagnostic(endpoint,Infinity))}" response-url="${xml(sanitizeUpstreamDiagnostic(response.url,Infinity))}" redirected="${response.redirected ? "true" : "false"}" status="${response.status}" status-text="${xml(response.statusText)}" source="${xml(response.headers.get("x-maestro-upstream-source") ?? "network")}">`+
+    (request ? `<fct:request>${xml(JSON.stringify(request,null,2))}</fct:request>` : "")+
     `<fct:headers>${headers}</fct:headers><fct:body>${xml(safeBody)}</fct:body>`+
     `<fct:body-base64 encoding="base64" charset="utf-8">${Buffer.from(safeBody,"utf8").toString("base64")}</fct:body-base64></fct:upstream>`;
 }
@@ -54,6 +57,7 @@ export class PredicateAnalyticsUpstreamError extends Error {
   readonly status: number;
   private readonly xml: string;
   private readonly incomplete: boolean;
+  private readonly retryAfter: string | null;
   constructor(args: PredicateUpstreamFailure) {
     const {response, phase, body, query, endpoint, explanation} = args;
     const upstreamStatus = response.status;
@@ -66,16 +70,17 @@ export class PredicateAnalyticsUpstreamError extends Error {
     const sqlMessage = sanitizeUpstreamDiagnostic(response.headers.get("X-SQL-Message") || "", Infinity);
     const safeQuery = sanitizeUpstreamDiagnostic(query, Infinity);
     const safeEndpoint = sanitizeUpstreamDiagnostic(endpoint, Infinity);
-    const message = `${phase}: Virtuoso HTTP ${upstreamStatus} ${response.statusText || ""}`.trim() +
+    const message = (response.headers.has("x-maestro-endpoint-cooldown") ? `${phase}: Maestro endpoint cooldown (no upstream request dispatched)` : `${phase}: Virtuoso HTTP ${upstreamStatus} ${response.statusText || ""}`).trim() +
       (sqlState ? ` (${sqlState})` : "") + (sqlMessage ? `: ${sqlMessage}` : "") +
       (explanation ? `; ${explanation}` : "") + (incomplete ? "; incomplete statistics cannot be used" : "");
     super(message);
     this.name = "PredicateAnalyticsUpstreamError";
     this.upstreamStatus = upstreamStatus;
     this.upstreamEndpoint = encodeURIComponent(safeEndpoint);
-    this.upstreamSource = response.headers.get("X-Maestro-Upstream-Source") === "cache" ? "cache" : "network";
+    this.upstreamSource = response.headers.get("X-Maestro-Upstream-Source") ?? "network";
     this.status = status;
     this.incomplete = incomplete;
+    this.retryAfter = response.headers.get("retry-after");
     this.xml = `<fct:facets xmlns:fct="${FCT_NS}">` +
       `<fct:complete>no</fct:complete><fct:error>${xml(message)}</fct:error>` +
       predicateUpstreamResponseXml({phase,response,body,endpoint}) + `<fct:sparql>${xml(safeQuery)}</fct:sparql></fct:facets>`;
@@ -83,9 +88,10 @@ export class PredicateAnalyticsUpstreamError extends Error {
   toResponse(): Response {
     return new Response(this.xml, {status:this.status,headers:{
       "Content-Type":"application/xml; charset=utf-8", "Cache-Control":"no-store",
-      "X-Maestro-Failure-Origin":"upstream-http", "X-Maestro-Upstream-Status":String(this.upstreamStatus),
+      "X-Maestro-Failure-Origin":this.upstreamSource === "cooldown" ? "endpoint-cooldown" : "upstream-http", ...(this.upstreamSource === "cooldown" ? {} : {"X-Maestro-Upstream-Status":String(this.upstreamStatus)}),
       "X-Maestro-Upstream-Source":this.upstreamSource,"X-Maestro-Upstream-Endpoint":this.upstreamEndpoint,
       "X-Maestro-Incomplete":this.incomplete ? "true" : "false",
+      ...(this.retryAfter ? {"Retry-After":this.retryAfter} : {}),
     }});
   }
 }

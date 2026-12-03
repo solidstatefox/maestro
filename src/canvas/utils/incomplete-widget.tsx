@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Popover } from "@base-ui/react/popover";
 import { ClockFading } from "lucide-react";
 import { retryMaestroComponent } from "@/lib/maestro-component-retry";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -31,3 +32,14 @@ export function IncompleteWidgetIndicator({ source, inheritColor = false, localS
 }
 
 
+
+/** One toolbar indicator, multiple independently retryable query states. */
+export function CombinedIncompleteWidgetIndicator({ sources }: {sources:readonly string[]}) {
+  const [revision,setRevision]=useState(0);
+  useEffect(()=>subscribeMaestroIncompleteResults(()=>setRevision(value=>value+1)),[]);
+  void revision;
+  const incomplete=sources.flatMap(source=>{const state=getMaestroIncompleteResults(source);return state?.incomplete?[state]:[];});
+  if(!incomplete.length)return null;
+  return <Popover.Root><Popover.Trigger aria-label="Incomplete Results queries" className="inline-flex shrink-0 items-center rounded-sm hover:text-primary"><ClockFading className="size-4" aria-hidden="true"/></Popover.Trigger><Popover.Portal><Popover.Positioner side="bottom" sideOffset={5} className="z-[220]">
+    <Popover.Popup className="w-80 space-y-2 rounded-md border bg-popover p-3 text-xs shadow-lg"><strong>Incomplete Virtuoso Anytime results</strong>{incomplete.map(state=><div key={state.source} className="space-y-1 border-t pt-2"><div className="font-medium">{state.source}</div><div className="break-words">{state.message||"The graph server stopped the query before completion."}</div>{state.requestId&&<div>Request: {state.requestId}</div>}<button type="button" className="rounded border px-2 py-1" onClick={()=>retryMaestroComponent(state.source)}>Retry {state.source}</button></div>)}</Popover.Popup></Popover.Positioner></Popover.Portal></Popover.Root>;
+}

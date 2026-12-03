@@ -1,4 +1,4 @@
-import {mergeFctIdCounters} from "./fct-node-identity";
+import {mergeFctNodeCounters, VERSION_0_8} from "./fct-node-identity";
 import type { FctQueryNode, FctQueryTree } from "./fct-query";
 import { fctQueryTreeApi } from "./fct-query-api";
 import { FCT_VIEW_TYPES } from "./fct-view-types";
@@ -19,5 +19,5 @@ export function overviewInputResourcesQuery(tree: FctQueryTree, resources: reado
   const existing = findView(base.children);
   const view: FctQueryNode = existing ? {...existing,id:"query-view",attributes:{...existing.attributes,type:FCT_VIEW_TYPES.LIST,offset:"0"},children:[]}
     : {id:"query-view",name:"view",attributes:{type:FCT_VIEW_TYPES.LIST,limit:"30",offset:"0"},children:[]};
-  return {...base,attributes:{...base.attributes,ctr:mergeFctIdCounters(base.attributes.ctr, undefined, "decimal")},children:[...uris.map((uri,index):FctQueryNode=>({id:`resource-set-${index+1}`,name:"value",attributes:{datatype:"uri"},text:uri,children:[]})),view]};
+  return {...base,attributes:{...base.attributes,version:VERSION_0_8,ctr:mergeFctNodeCounters(base.attributes.ctr, undefined, base.attributes.version)},children:[...uris.map((uri,index):FctQueryNode=>({id:`resource-set-${index+1}`,name:"value",attributes:{datatype:"uri"},text:uri,children:[]})),view]};
 }

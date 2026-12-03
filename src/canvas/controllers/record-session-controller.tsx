@@ -1,4 +1,6 @@
 "use client";
+import { isRecordFocus } from "@/lib/record-focus";
+import { parseFctResponse } from "@/canvas/utils/fct-response";
 import { clientRecordPolicyResponse } from "@/lib/client-record-policies";
 import { setClientRecordStatus } from "@/lib/client-status-writes";
 import { browserLog } from "@/lib/maestro-client-logging";
@@ -178,7 +180,7 @@ export function useRecordPivotWorkspace(
       own.setLoadingRecordGraphs(false);
       return; // No cross-response blank-node graph attribution.
     }
-    if (recordTermType === "literal") return;
+    if (recordTermType === "literal" || !isRecordFocus(selectedUri)) { own.setLoadingRecordGraphs(false); return; }
     const request = new AbortController();
     const release = controller.registerRequest(session.id, request);
     own.setLoadingRecordGraphs(true);
@@ -194,7 +196,8 @@ export function useRecordPivotWorkspace(
             body: JSON.stringify({ queryXml: pageXml }),
           });
           const raw = await response.text();
-          if (!response.ok) throw new Error(raw.slice(0, 800));
+          const data = response.headers.get("content-type")?.includes("xml") || raw.trimStart().startsWith("<") ? parseFctResponse(raw) : null;
+          if (!response.ok || data?.error) throw new Error(data?.error || `Record graph discovery HTTP ${response.status}\n${raw}`);
           return raw;
         }, request.signal);
         if (!request.signal.aborted) own.setRecordGraphs(graphs);

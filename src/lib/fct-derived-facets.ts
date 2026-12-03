@@ -1,6 +1,7 @@
 /** Generic, policy-driven computed facet support. No provider-specific URI
  * is required by the FCT query manipulator or the SPARQL compiler. */
 import { ensureFctQueryIds } from "./fct-node-identity";
+import { validateInlineFctExpression } from "./fct-inline-expressions";
 import type { FctQueryNode, FctQueryTree } from "./fct-query";
 
 /** Each approved provider creates a distinct authoritative FCT sibling.
@@ -62,4 +63,62 @@ export function spawnRegexDerivedFacets(tree: FctQueryTree, sourceId: string,
   const children=update(normalized.children);
   if (!found) throw new Error("Spawning facet no longer exists in the live query.");
   return ensureFctQueryIds({...normalized,children}) as FctQueryTree;
+}
+
+/** Add a user-authored scalar computation as a sibling of its source relationship.
+ * No provider approval or synthetic RDF triple is required. */
+export function spawnInlineDerivedFacet(tree:FctQueryTree, sourceId:string, label:string, expression:string, mode:"inline"|"function"="inline", functionChain?:string):FctQueryTree {
+  const base=ensureFctQueryIds(tree) as FctQueryTree;
+  const ids=new Set<string>([base.attributes.id]);
+  const visit=(nodes:FctQueryNode[])=>{for(const n of nodes){ids.add(n.id);visit(n.children);}};
+  visit(base.children);
+  validateInlineFctExpression(expression,ids);
+  if(!label.trim()||label.length>120)throw new Error("Derived facet name must contain 1–120 characters.");
+  let matched=false;
+  const children=(nodes:FctQueryNode[]):FctQueryNode[]=>{
+    const found=nodes.find(n=>n.id===sourceId);
+    if(found){
+      if(found.name!=="property"&&found.name!=="property-of")throw new Error("Derive requires a property or role.");
+      if(!found.attributes.rid)throw new Error("The source relationship is missing its canonical rid.");
+      matched=true;
+      return [...nodes.map(n=>({...n,children:children(n.children)})),{
+        id:"new-inline-facet",name:found.name,attributes:{
+          iri:"urn:maestro:derived:pending",label:label.trim(),derive:mode,
+          expression:expression.trim(),...(functionChain?{functionChain}:{}),pid:found.attributes.rid,
+        },children:[],
+      }];
+    }
+    return nodes.map(n=>({...n,children:children(n.children)}));
+  };
+  // Require source to be in scope; also permit references to source node siblings
+  // that will be compiled before this appended derived relationship.
+  const changed={...base,children:children(base.children)};
+  if(!matched)throw new Error("Selected source relationship was not found.");
+  const normalized=ensureFctQueryIds(changed) as FctQueryTree;
+  const finalize=(nodes:FctQueryNode[]):FctQueryNode[]=>nodes.map(n=>({
+    ...n,attributes:n.attributes.iri==="urn:maestro:derived:pending"?{...n.attributes,iri:`urn:maestro:derived:${n.id}`} :n.attributes,
+    children:finalize(n.children),
+  }));
+  return {...normalized,children:finalize(normalized.children)};
+}
+
+/** Edit a user-authored derived node without replacing its identity or children. */
+export function editInlineDerivedFacet(tree:FctQueryTree,id:string,label:string,expression:string,mode:"inline"|"function",functionChain?:string):FctQueryTree {
+  if(!label.trim()||label.length>120)throw new Error("Derived facet name must contain 1–120 characters.");
+  const ids=new Set<string>([tree.attributes.id]);
+  function collect(nodes:FctQueryNode[]){for(const node of nodes){if(node.id!==id)ids.add(node.id);collect(node.children);}}
+  collect(tree.children);validateInlineFctExpression(expression,ids);
+  let found=false;
+  function update(nodes:FctQueryNode[]):FctQueryNode[]{return nodes.map(node=>{
+    if(node.id!==id)return {...node,children:update(node.children)};
+    if(!["inline","function"].includes(node.attributes.derive??""))throw new Error("Only user-authored scalar derived facets can be edited here.");
+    found=true;
+    const attributes:FctQueryNode["attributes"]={...node.attributes,label:label.trim(),expression:expression.trim(),derive:mode};
+    delete attributes.functionChain;
+    if(functionChain)attributes.functionChain=functionChain;
+    return {...node,attributes};
+  });}
+  const children=update(tree.children);
+  if(!found)throw new Error("Derived facet no longer exists in the live Query Tree.");
+  return {...tree,children};
 }

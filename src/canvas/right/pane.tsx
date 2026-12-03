@@ -1,4 +1,5 @@
 "use client";
+import { fctQueryExecutionAddress } from "@/lib/fct-query-clone";
 import { RecordProviderIndicator } from "@/canvas/diagnostics/facet-provider-progress";
 
 import { DEFAULT_RECORD_TABLE, DEFAULT_RECORD_ROW, DEFAULT_RECORD_PROPERTY_CELL, DEFAULT_RECORD_VALUE_CELL, DEFAULT_RECORD_PROPERTY_BUTTON, DEFAULT_RECORD_VALUE_BUTTON } from "@/canvas/right/default-record-row-style";
@@ -216,7 +217,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
     recordAuthorError,
     recordAuthors,
     recordControlsOpen,
-    recordDebug,
+    recordDebug, personalSparqlEndpoint,
     recordDescribeIncomplete,
     recordDescriptionError,
     recordDescriptionSnapshot,
@@ -556,15 +557,16 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                     {!fullscreenPane && <Tooltip><TooltipTrigger render={<button type="button" className="inline-flex size-7 shrink-0 items-center justify-center rounded border border-input bg-background text-muted-foreground hover:bg-accent hover:text-foreground" title="Expand Record to fullscreen explorer" aria-label="Expand Record" onClick={() => recordExplorerPresentation.expand()}><Expand className="size-4" /></button>} /><TooltipContent>Expand Record</TooltipContent></Tooltip>}
                     <QueryInspectorButton
                       query={selectedRecordTermType === "bnode" ? (recordDebug.xml || "<!-- A blank-node Record request has not executed yet. -->") : (recordDebug.sparql || "# Record SELECT has not executed.")}
-                      filename={selectedRecordTermType === "bnode" ? "record-describe.xml" : "record-select.sparql"} language={selectedRecordTermType === "bnode" ? "xml" : "sparql"} primaryTabLabel={selectedRecordTermType === "bnode" ? "XML" : "SPARQL"} label="Record queries" toolbarButton
+                      filename={selectedRecordTermType === "bnode" ? "record-describe.xml" : "record-select.sparql"} language={selectedRecordTermType === "bnode" ? "xml" : "sparql"} primaryTabLabel={selectedRecordTermType === "bnode" ? "XML" : "SPARQL"} label="Record queries" toolbarButton executionScope={{tab:"record",ribbon:"session"}}
+                      addr={selectedRecordTermType === "bnode" ? fctQueryExecutionAddress(recordDebug.xml) : (() => { const source = fctQueryExecutionAddress(queryXml); return source ? `$ALL$@${source.slice(source.indexOf("@")+1)}` : undefined; })()}
                       extraQueries={[
                         { id: "record-kinds-xml", label: "Kinds XML", query: recordKindsScopeXml, filename: "record-kinds-scope.xml", language: "xml" },
                         { id: "record-kinds-sparql", label: "Kinds SPARQL", query: recordKindsDiagnosticSparql, filename: "record-kinds-preview.sparql", language: "sparql" },
                         ...(selectedRecordTermType === "bnode" ? [{ id: "record-compiled-sparql", label: "SPARQL", query: recordDebug.compiledSparql || "# Blank-node compiler output unavailable.", filename: "record-compiled.sparql", language: "sparql" as const, executable: Boolean(recordDebug.compiledSparql) }, { id: "record-describe-sparql", label: "Executed Record SELECT", query: recordDebug.sparql || "# Record SELECT has not executed.", filename: "record-select.sparql", language: "sparql" as const, executable: Boolean(recordDebug.sparql) }] : []),
                         { id: "formatter-describe-xml", label: "Shared Record DESCRIBE XML", query: recordDebug.formatterXml || "The formatter DESCRIBE has not run for this record.", filename: "record-formatter-describe.xml", language: "xml" },
                         { id: "formatter-describe-sparql", label: "Shared Record DESCRIBE SPARQL", query: recordDebug.formatterSparql || "The formatter DESCRIBE SPARQL is not yet available.", filename: "record-formatter-describe.sparql", language: "sparql" },
-                        { id: "record-policy-discovery", label: "Policy discovery SPARQL", query: recordDebug.policyDiscovery || "Policy discovery has not run for this record.", filename: "record-policy-discovery.sparql", language: "sparql" },
-                        { id: "record-template-lookup", label: "Format lookup SPARQL", query: recordDebug.templateLookup || "No format has been loaded for this record.", filename: "record-template-lookup.sparql", language: "sparql" },
+                        { id: "record-policy-discovery", label: "Policy discovery SPARQL", query: recordDebug.policyDiscovery || "Policy discovery has not run for this record.", filename: "record-policy-discovery.sparql", language: "sparql", personalRead: true, addr: personalSparqlEndpoint ? `$ALL$@${personalSparqlEndpoint}` : undefined, executable: Boolean(personalSparqlEndpoint && /^\s*(?:PREFIX\b|BASE\b|SELECT\b|ASK\b)/i.test(recordDebug.policyDiscovery)) },
+                        { id: "record-template-lookup", label: "Format lookup SPARQL", query: recordDebug.templateLookup || "No format has been loaded for this record.", filename: "record-template-lookup.sparql", language: "sparql", personalRead: true, addr: personalSparqlEndpoint ? `$ALL$@${personalSparqlEndpoint}` : undefined, executable: Boolean(personalSparqlEndpoint && /^\s*(?:PREFIX\b|BASE\b|SELECT\b|ASK\b)/i.test(recordDebug.templateLookup)) },
                       ]}
                     />
                     <Tooltip>

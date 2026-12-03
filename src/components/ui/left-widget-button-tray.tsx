@@ -49,7 +49,7 @@ export function LeftWidgetButtonTray({ actions, threshold = 4 }: {
     <TooltipContent>{action.label}</TooltipContent>
   </Tooltip>;
   return <div data-left-widget-button-tray className="inline-flex shrink-0 items-center gap-1">
-    {visible.map(action => <span key={action.id} data-tray-action={action.id} className="inline-flex shrink-0 opacity-0 transition-opacity group-hover/header:opacity-100 group-focus-within/header:opacity-100">{button(action)}</span>)}
+    {visible.map(action => <span key={action.id} data-tray-action={action.id} className={`inline-flex shrink-0 opacity-0 transition-opacity group-hover/header:opacity-100 ${action.id==="inline"||action.id==="edit-derived"?"pointer-events-none group-hover/header:pointer-events-auto has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100":"group-focus-within/header:opacity-100"}`}>{button(action)}</span>)}
     {hidden.length > 0 && <DropdownMenu>
       <DropdownMenuTrigger asChild>{completeFacetButton(facetButtonFactory(<Ellipsis className="size-4" aria-hidden="true" />), {"type":"button", "aria-label":"More widget actions", "title":"More widget actions", "className":"inline-flex size-7 shrink-0 items-center justify-center rounded border border-input bg-background text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/header:opacity-100"})}</DropdownMenuTrigger>
       <DropdownMenuContent align="end">

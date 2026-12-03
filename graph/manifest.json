@@ -32,6 +32,7 @@
   "sankey/provider.ttl": "shacl-policies",
   "sunburst/provider.ttl": "shacl-policies",
   "sankey-d3/provider.ttl": "shacl-policies",
+  "function-analysis/provider.ttl": "shacl-policies",
   "sunburst-chartkit/provider.ttl": "shacl-policies",
   "dbpedia/maestro-dbpedia-policies.ttl": "shacl-policies",
   "eu-data/provider.ttl": "shacl-policies",

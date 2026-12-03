@@ -10,8 +10,8 @@ test('Bookmarks and History cards use the same canonical in-app share restoratio
   const page = read('src/canvas/tab/view/page.tsx');
   assert.match(page, /<PersonalPerspectives key=\{`\$\{selectedViewUri\}:\$\{workspace\.foregroundGeneration\}`\} foregroundCoordinator=\{workspace\.foregroundCoordinator\}/);
   assert.match(page, /onOpenShareUrl=\{workspace\.openPinnedShareUrl\}/);
-  assert.match(perspective, /if \(onOpenShareUrl\(url\.href\)\) return/);
-  assert.match(perspective, /onOpenShareUrl\(rewritten\)/);
+  assert.match(perspective, /onOpenShareUrl\(url\.href, setError\)/);
+  assert.match(perspective, /onOpenShareUrl\(rewritten, setError\)/);
   assert.match(perspective, /bookmarkAtCurrentHost\(/);
   assert.doesNotMatch(perspective, /window\.location\.(?:assign|replace)\(/);
 });
@@ -21,7 +21,7 @@ test('HTML bookmark anchors use SPA navigation without hijacking modified clicks
   assert.match(perspective, /!event\.altKey && !event\.ctrlKey && !event\.metaKey && !event\.shiftKey/);
   assert.match(perspective, /anchor\.target !== "_blank" && !anchor\.hasAttribute\("download"\)/);
   assert.match(perspective, /url\.origin === window\.location\.origin && url\.searchParams\.has\("q"\)/);
-  assert.match(perspective, /event\.preventDefault\(\);\s*if \(!onOpenShareUrl\(url\.href\)\)/);
+  assert.match(perspective, /event\.preventDefault\(\);\s*onOpenShareUrl\(url\.href, setError\)/);
 });
 
 test('A saved explicit FCT addr is authoritative, absent addr follows existing startup fallback, and missing tab defaults to Browse', () => {
@@ -32,7 +32,7 @@ test('A saved explicit FCT addr is authoritative, absent addr follows existing s
   assert.match(block, /chooseStartupGraphServer\(/);
   assert.match(block, /prepareInitialFctQuery\(parsed, selected\.url\)/);
   assert.match(block, /validGraphServerUrl\(\(prepared\.attributes\.addr \?\? ""\)\.split\("@"\)/);
-  assert.match(block, /restoreQueryAndUiState\(preparedXml, restored\)/);
+  assert.match(block, /restoreQueryAndUiState\(preparedXml, restored,/);
   assert.match(block, /const tab = restored\?\.workspaceTab \?\? "browse"/);
   assert.match(block, /const restored = admitSavedUiState\(readShareableUiState\(destination\.search\), preparedXml\)/);
   assert.match(block, /if \(!restored\?\.workspaceTab\) setWorkspaceTab\("browse"\)/);

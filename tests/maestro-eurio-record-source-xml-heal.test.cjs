@@ -68,8 +68,9 @@ test('EURIO derived fields use approved provider-declared RDF label input',()=>{
   assert.match(rdf,/sh:property \[ sh:path eurio:hasInvolvedParty \]/);
   const discovery=read('src/lib/client-derived-facet-providers.ts');
   assert.match(discovery,/OPTIONAL \{ \?provider mui:sourceValuePredicate \?sourceValuePredicate \}/);
-  const identity=loadTs('src/lib/fct-node-identity.ts');
-  const spawn=loadTs('src/lib/fct-derived-facets.ts',{'./fct-node-identity':identity}).spawnRegexDerivedFacets;
+  const identity=loadTs('src/lib/fct-node-identity.ts',{'../constants':loadTs('src/constants.ts')});
+  const inlineExpressions=loadTs('src/lib/fct-inline-expressions.ts',{'./fct-node-identity':identity});
+  const spawn=loadTs('src/lib/fct-derived-facets.ts',{'./fct-node-identity':identity,'./fct-inline-expressions':inlineExpressions}).spawnRegexDerivedFacets;
   const source={id:'b',name:'property',attributes:{iri:'http://data.europa.eu/s66#hasInvolvedParty',rid:'a'},children:[]};
   const base={name:'query',attributes:{id:'a',ctr:'15',uctr:'a',rctr:'c',addr:'$ALL$@https://cordis.europa.eu/datalab/sparql'},children:[{id:'i',name:'value',attributes:{datatype:'uri'},text:'http://example.org/project',children:[]},source]};
   const field={iri:'gttp://example.org/derived/role',label:'hasInvolvedParty: Role',pattern:'^Org: (.*)/ Role: (.*)/ Project: (.*)$',capture:'2',sourceValuePredicate:'http://www.w3.org/2000/01/rdf-schema#label'};
@@ -85,12 +86,13 @@ test('EURIO derived fields use approved provider-declared RDF label input',()=>{
   assert.equal(refreshed.children[2].id,stale.children[2].id,'preserve selected facet identity');
   assert.equal(refreshed.children[2].attributes.sourceValuePredicate,field.sourceValuePredicate);
   assert.equal(refreshed.children[2].attributes.pattern,field.pattern);
-  const kinds={'./fct-query-clone':loadTs('src/lib/fct-query-clone.ts',{'./population-source':loadTs('src/lib/population-source.ts'),'fast-xml-parser':{},'./fct-execution-address':loadTs('src/lib/fct-execution-address.ts')}),'./maestro-language':{effectiveMaestroLanguage:()=> 'en',validMaestroLanguage:(x)=>x},'./maestro-kinds':{MAESTRO_KIND_IDS:[],normalizeMaestroKind:()=>null,maestroKindSparql:()=>''},'./fct-value-references':loadTs('src/lib/fct-value-references.ts'),'./graph-address-mode':{ALL_GRAPHS:'$ALL$'},'./fct-value-policy':{normalizeFctValue:s=>s??''},'./virtuoso-full-text':{buildVirtuosoFullTextExpression:()=>null},'./virtuoso-numeric-coercion':{guardedNumericRangeFilter:()=>'',numericFacetBinding:()=>'',NUMERIC_FACET_PROJECTION:''}};
+  const kinds={'./fct-inline-expressions':inlineExpressions,'./fct-query-clone':loadTs('src/lib/fct-query-clone.ts',{'./population-source':loadTs('src/lib/population-source.ts'),'fast-xml-parser':{},'./fct-execution-address':loadTs('src/lib/fct-execution-address.ts')}),'./maestro-language':{effectiveMaestroLanguage:()=> 'en',validMaestroLanguage:(x)=>x},'./maestro-kinds':{MAESTRO_KIND_IDS:[],normalizeMaestroKind:()=>null,maestroKindSparql:()=>''},'./fct-value-references':loadTs('src/lib/fct-value-references.ts'),'./graph-address-mode':{ALL_GRAPHS:'$ALL$'},'./fct-value-policy':{normalizeFctValue:s=>s??''},'./virtuoso-full-text':{buildVirtuosoFullTextExpression:()=>null},'./virtuoso-numeric-coercion':{guardedNumericRangeFilter:()=>'',numericFacetBinding:()=>'',NUMERIC_FACET_PROJECTION:''}};
   const count=loadTs('src/lib/fct-count-sparql.ts',kinds).buildFctCountSparql({...base,children:[...base.children,derived]});
   assert.ok(count && count.includes(`<${field.sourceValuePredicate}>`),count);
-  assert.match(count,/FILTER \(isLiteral\(\?fct\d+\)\)/);
-  assert.match(count,/REGEX\(STR\(\?fct\d+\)/);
+  assert.match(count,/FILTER \(isLiteral\(\?mc_fct_\d+\)\)/);
+  assert.match(count,/REGEX\(STR\(\?mc_fct_\d+\)/);
   const mocks={
+    './fct-inline-expressions':inlineExpressions,
     './maestro-language':kinds['./maestro-language'],
     './maestro-kinds':kinds['./maestro-kinds'],
     './fct-view-types':loadTs('src/lib/fct-view-types.ts'),
@@ -105,8 +107,8 @@ test('EURIO derived fields use approved provider-declared RDF label input',()=>{
   const compile=loadTs('src/lib/fct-sparql-translator.ts',{...mocks,'./fct-get-path':loadTs('src/lib/fct-get-path.ts'),'./sankey-evidence':loadTs('src/lib/sankey-evidence.ts',{'./sankey-query-tree':loadTs('src/lib/sankey-query-tree.ts')})}).compileFctXmlToSparql;
   const sparql=compile('<query/>').query;
   assert.ok(sparql.includes(`<${field.sourceValuePredicate}>`),sparql);
-  assert.match(sparql,/isLiteral\(\?s\d+\)/);
-  assert.match(sparql,/BIND\(REPLACE\(STR\(\?s\d+\)/);
+  assert.match(sparql,/isLiteral\(\?mc_s_\d+\)/);
+  assert.match(sparql,/BIND\(REPLACE\(STR\(\?mc_s_\d+\)/);
 });
 
 test('EURIO rich values render from DESCRIBE URI labels without extra resource pivots',()=>{

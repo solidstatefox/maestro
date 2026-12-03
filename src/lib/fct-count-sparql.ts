@@ -6,7 +6,8 @@ import { ALL_GRAPHS } from "./graph-address-mode";
 import type { FctQueryNode, FctQueryTree } from "./fct-query";
 import { normalizeFctValue } from "./fct-value-policy";
 import { buildVirtuosoFullTextExpression } from "./virtuoso-full-text";
-import { guardedNumericRangeFilter, numericFacetBinding, NUMERIC_FACET_PROJECTION } from "./virtuoso-numeric-coercion";
+import { guardedNumericRangeFilter, numericFacetBinding, NUMERIC_FACET_PROJECTION, isNativeNumericDatatype, isCoercibleNumericLexical } from "./virtuoso-numeric-coercion";
+import { fctVar, validateInlineFctExpression } from "./fct-inline-expressions";
 
 type CountReferenceResolver = {
   rootId: string;
@@ -58,7 +59,7 @@ function valueTerm(node: FctQueryNode): string | null {
 }
 
 function nextVariable(state: CompilerState): string {
-  return `?fct${state.nextVariable++}`;
+  return `?mc_fct_${state.nextVariable++}`;
 }
 
 function appendValueFilter(node: FctQueryNode, subject: string, state: CompilerState): void {
@@ -66,7 +67,7 @@ function appendValueFilter(node: FctQueryNode, subject: string, state: CompilerS
   if (node.attributes.from !== undefined || node.attributes.fromView !== undefined) {
     const from = node.attributes.from;
     if (from !== undefined) {
-      const name = from === state.references?.rootId ? "?fct0" : state.references?.subjects.get(from);
+      const name = from === state.references?.rootId ? `?${state.references?.rootId || "fct0"}` : state.references?.subjects.get(from);
       if (!name) state.errors.push(`Malformed FCT Query: unknown from reference "${from}".`);
       else state.patterns.push(`FILTER (BOUND(${name}) && sameTerm(${subject}, ${name}))`);
     } else {
@@ -176,6 +177,18 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
       }
       case "property":
       case "property-of": {
+        if (["inline","function"].includes(node.attributes.derive ?? "")) {
+          const source=state.relationBindings.get(node.attributes.pid || "");
+          if(!source){state.errors.push("Inline derived facet requires a source relationship.");break;}
+          const permitted=new Set<string>([state.references?.rootId || "",...Array.from(state.relationBindings.values()).map(v=>v.slice(1))]);
+          try {validateInlineFctExpression(node.attributes.expression || "",permitted);}
+          catch(error){state.errors.push(error instanceof Error?error.message:String(error));break;}
+          const related=`?${node.id}`;
+          state.patterns.push(`BIND((${node.attributes.expression}) AS ${related})`);
+          if(node.attributes.rid)state.relationBindings.set(node.attributes.rid,related);
+          compileNodes(node.children,related,state);
+          break;
+        }
         if (node.attributes.derive === "split") {
           const reference = state.references?.subjects.get(node.id);
           if (reference) state.patterns.push(`BIND(${subject} AS ${reference})`);
@@ -194,7 +207,7 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
           const lexicalSource=predicate ? nextVariable(state) : source;
           if (predicate) state.patterns.push(`${source} ${predicate} ${lexicalSource} .`);
           state.patterns.push(`FILTER (isLiteral(${lexicalSource}))`);
-          const normalized=nextVariable(state), index=nextVariable(state), raw=nextVariable(state), related=nextVariable(state);
+          const normalized=nextVariable(state), index=nextVariable(state), raw=nextVariable(state), related=`?${node.id}`;
           state.patterns.push(`BIND(REPLACE(STR(${lexicalSource}), "${escapeSparqlString(delimiter)}", ";", "i") AS ${normalized})`);
           state.patterns.push(`VALUES ${index} { ${Array.from({length:64},(_,i)=>i).join(" ")} }`);
           const tokenPattern=`CONCAT("^(?:[^;]*;){", STR(${index}), "}([^;]+)(?:;.*)?$")`;
@@ -227,7 +240,7 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
             state.patterns.push(`${source} ${predicate} ${lexicalSource} .`);
             state.patterns.push(`FILTER (isLiteral(${lexicalSource}))`);
           }
-          const related = nextVariable(state);
+          const related = `?${node.id}`;
           state.patterns.push(`FILTER (REGEX(STR(${lexicalSource}), "${escapeSparqlString(pattern)}"))`);
           state.patterns.push(`BIND(REPLACE(STR(${lexicalSource}), "${escapeSparqlString(pattern)}", "$${capture}") AS ${related})`);
           if (node.attributes.rid) state.relationBindings.set(node.attributes.rid, related);
@@ -239,7 +252,7 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
           state.errors.push(`The FCT <${node.name}> node has a missing or unsupported IRI.`);
           break;
         }
-        const related = nextVariable(state);
+        const related = `?${node.id}`;
         const reference = state.references?.subjects.get(node.id);
         if (node.attributes.rid) state.relationBindings.set(node.attributes.rid, related);
         const relationshipPattern = node.name === "property"
@@ -332,6 +345,10 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
  * validated before interpolation; the base COUNT(DISTINCT view) is unchanged. */
 export type FacetCountExtension = {
   predicate: string;
+  /** Exact FCT relationship occurrence. Its value can be derived by BIND. */
+  nodeId?: string;
+  /** Complete same-occurrence, same-scope native finite datatype witness. */
+  nativeFiniteScope?: boolean;
   projections: Array<{ aggregate: "MIN" | "MAX" | "AVG" | "SUM"; expression: "xsd:decimal(?facetValue)" | typeof NUMERIC_FACET_PROJECTION; alias: string }>;
 };
 
@@ -344,6 +361,11 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
   // yield an unrelated count or disable every numeric-domain preflight.
   const { byId, referencedSubjects } = inspectFctValueReferences(tree as ReferenceNode);
   const rootId = tree.attributes.id;
+  // Canonical node IDs never contain underscores. Reserve underscore suffixes
+  // for every compiler-owned scalar/domain projection, including this count.
+  const countOwner = /^[a-z][a-z0-9]*$/.test(rootId ?? "") ? rootId : "a";
+  const countAlias = fctVar(countOwner, "ct");
+  const domainAlias = (name: string) => fctVar(countOwner, `out_${name.toLowerCase()}`);
   const subjects = new Map([...referencedSubjects].map(([id, name]) => [id, `?${name}`]));
   const graphAddress = tree.attributes.addr ?? "";
   const graphDelimiter = graphAddress.indexOf("@");
@@ -363,11 +385,11 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
     relocate(clone);
     const inner: CompilerState = {nextVariable: 1, viewVariable: null, patterns: [], errors: [],
       relationBindings: new Map(), references: {rootId, subjects, omitted, buildPopulation}};
-    compileNodes(clone.children, "?fct0", inner);
+    compileNodes(clone.children, `?${state.references?.rootId || "fct0"}`, inner);
     if (inner.errors.length) throw new Error(inner.errors.join(" "));
     if (!inner.viewVariable) throw new Error(`Malformed FCT Query: fromView target "${targetId}" has no population.`);
     if (!inner.patterns.some(pattern => /(?:\s|^)<[^>]+>\s|bif:contains/.test(pattern)))
-      inner.patterns.unshift("?fct0 ?maestroAnyPredicate ?maestroAnyValue .");
+      inner.patterns.unshift(`?${inner.references?.rootId || "fct0"} ?maestroAnyPredicate ?maestroAnyValue .`);
     const body = inner.patterns.join("\n    ");
     const scopedBody = scopedGraph && scopedGraph !== ALL_GRAPHS
       ? `GRAPH ${iriTerm(scopedGraph)} {\n      ${body}\n    }` : body;
@@ -381,7 +403,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
     relationBindings: new Map(),
     references: {rootId, subjects, omitted:new Set(), buildPopulation},
   };
-  const root = "?fct0";
+  const root = `?${state.references?.rootId || "fct0"}`;
   state.nextVariable = 1;
   const rootUriMembers = tree.children.filter(node=>node.name==="value" && node.attributes.datatype==="uri");
   const multipleRootMembers = rootUriMembers.length > 1;
@@ -511,11 +533,13 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
       const extraPattern = graph && graph !== ALL_GRAPHS ? `GRAPH <${graph}> { ${relation} }` : relation;
       whereBody += `\nOPTIONAL { ${extraPattern} }`;
     }
-    extraProjections = " (MIN(?facetLex) AS ?min) (MAX(?facetLex) AS ?max)";
+    extraProjections = ` (MIN(?facetLex) AS ${domainAlias("min")}) (MAX(?facetLex) AS ${domainAlias("max")})`;
   }
   if (extension) {
     const predicate = iriTerm(extension.predicate);
-    if (!predicate || !extension.projections.length || extension.projections.length > 8 ||
+    const targetNode=extension.nodeId ? byId.get(extension.nodeId) : undefined;
+    const valueNode=targetNode && (targetNode.name === "property" || targetNode.name === "property-of") ? targetNode : null;
+    if ((!predicate && !valueNode) || (extension.nodeId && !valueNode) || !extension.projections.length || extension.projections.length > 8 ||
         extension.projections.some(item => !/^(MIN|MAX|AVG|SUM)$/.test(item.aggregate) ||
           !["xsd:decimal(?facetValue)", NUMERIC_FACET_PROJECTION].includes(item.expression) || !/^[A-Za-z][A-Za-z0-9_]{0,40}$/.test(item.alias)) ||
         new Set(extension.projections.map(item => item.alias)).size !== extension.projections.length ||
@@ -524,14 +548,40 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
     // no numeric values. Preserve named graph scope for this provider binding.
     const coercible = extension.projections.some(item => item.expression === NUMERIC_FACET_PROJECTION);
     if (coercible && extension.projections.some(item => item.expression !== NUMERIC_FACET_PROJECTION)) return null;
-    const relation = `${state.viewVariable} ${predicate} ?facetValue . ${coercible ? numericFacetBinding() : "FILTER (isNumeric(?facetValue))"}`;
-    const extraPattern = graph && graph !== ALL_GRAPHS ? `GRAPH <${graph}> { ${relation} }` : relation;
-    whereBody += `\nOPTIONAL { ${extraPattern} }`;
+    if (valueNode) {
+      const boundValue = `?${valueNode.id}`;
+      if (coercible) {
+        const exactNumeric = valueNode.children.filter(child=>child.name==="value" && child.attributes.enabled!=="false");
+        const nativeBound = !valueNode.attributes.exclude && exactNumeric.length>0 && exactNumeric.every(child=>
+          !child.attributes.op && !child.attributes.from && !child.attributes.fromView && !child.attributes.rangeStart && !child.attributes.rangeEnd &&
+          !child.attributes["xml:lang"] && isNativeNumericDatatype(child.attributes.datatype) && isCoercibleNumericLexical(child.text ?? ""));
+        const native = extension.nativeFiniteScope === true || nativeBound;
+        const aggregateSource = native ? boundValue : "?facetNumber";
+        const aggregates = extension.projections.map(item => `(${item.aggregate}(${aggregateSource}) AS ${domainAlias(item.alias)})`).join(" ");
+        const aliases = extension.projections.map(item => domainAlias(item.alias)).join(" ");
+        const prefix = [...queryAttributes, "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>"];
+        // The full-scope finite witness permits aggregation without removing
+        // solution mappings. Count remains authoritative even for unbound rows.
+        if (extension.nativeFiniteScope === true)
+          return [...prefix, `SELECT (COUNT(DISTINCT ${state.viewVariable}) AS ${countAlias}) ${aggregates} WHERE { ${whereBody} }`].join("\n");
+        // Without a complete finite witness, preserve count independently.
+        const domain = native ? `${whereBody} FILTER (bif:isfinitenumeric(${boundValue}) = 1)` : `${whereBody} ${numericFacetBinding(boundValue)}`;
+        return [...prefix, `SELECT ${countAlias} ${aliases} WHERE { { SELECT (COUNT(DISTINCT ${state.viewVariable}) AS ${countAlias}) WHERE { ${whereBody} } } { SELECT ${aggregates} WHERE { ${domain} } } }`].join("\n");
+      } else {
+        whereBody += `\nBIND (${boundValue} AS ?facetValue)`;
+      }
+    } else {
+      // An unselected facet still needs to acquire the candidate property from
+      // the current focus. Keep the OPTIONAL triple and named graph semantics.
+      const relation = `${state.viewVariable} ${predicate} ?facetValue . ${coercible ? numericFacetBinding() : "FILTER (isNumeric(?facetValue))"}`;
+      const extraPattern = graph && graph !== ALL_GRAPHS ? `GRAPH <${graph}> { ${relation} }` : relation;
+      whereBody += `\nOPTIONAL { ${extraPattern} }`;
+    }
     extraProjections = extension.projections.map(item =>
-      ` (${item.aggregate}(${item.expression}) AS ?${item.alias})`).join("");
+      ` (${item.aggregate}(${item.expression}) AS ${domainAlias(item.alias)})`).join("");
   }
-  const countQuery = `SELECT (COUNT(DISTINCT ${state.viewVariable}) AS ?ct)${extraProjections} WHERE {\n  ${whereBody.replace(/\n/g, "\n  ")}\n}`;
-  return [...queryAttributes, ...(extension ? ["PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>"] : []), countQuery].join("\n");
+  const countQuery = `SELECT (COUNT(DISTINCT ${state.viewVariable}) AS ${countAlias})${extraProjections} WHERE {\n  ${whereBody.replace(/\n/g, "\n  ")}\n}`;
+  return [...queryAttributes, ...((extension || tree.children.some(function includesXsd(node:FctQueryNode):boolean {return ["inline","function"].includes(node.attributes.derive ?? "") && (node.attributes.expression || "").includes("xsd:") || node.children.some(includesXsd);})) ? ["PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>"] : []), countQuery].join("\n");
 }
 
 /** Batched FCT-scoped kind preflight. No independently assembled query path. */

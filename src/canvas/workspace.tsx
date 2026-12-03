@@ -1,4 +1,5 @@
 "use client";
+import { ErrorDetails } from "@/components/ui/error-details";
 
 import { PersonalWidgetQueryListener } from "@/canvas/left/filter";
 
@@ -983,7 +984,7 @@ export function MaestroWorkspace() {
                   title="Could not restore the Share URL"
                   media={<FileWarning aria-hidden="true"/>}
                   description={<>
-                    {urlRestoreError}
+                    <ErrorDetails prefix="Share URL" error={urlRestoreError}/>
                     <span className="mt-2 block text-xs">The incoming URL is preserved. FCT execution remains blocked until a valid query is restored.</span>
                   </>}
                   actions={<>

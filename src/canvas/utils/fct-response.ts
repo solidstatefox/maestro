@@ -1,6 +1,7 @@
 "use client";
-import {allocateLetterLeadingFctId, mergeFctIdCounters} from "@/lib/fct-node-identity";
+import {allocateLetterLeadingFctId, mergeFctNodeCounters, VERSION_0_8} from "@/lib/fct-node-identity";
 import { resolveFacetIri } from "@/lib/fct-facet-iri";
+import { sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";
 import { browserLog } from "@/lib/maestro-client-logging";
 import { normalizeFctFacetItems } from "@/lib/fct-facet-normalization";
 
@@ -97,8 +98,10 @@ export function mergeValuesQueryClone(xml: string, columns: readonly ListValuePr
   // FCT IDs are base36 letters-first. Preserve the original counter's high
   // water mark, allocate fresh IDs for derived nodes and anchors only.
   const used = new Set([root, ...Array.from(root.getElementsByTagName("*"))].map(node => node.getAttribute("id")).filter((id): id is string => Boolean(id)));
-  let counter = mergeFctIdCounters(root.getAttribute("ctr") ?? undefined, undefined, "decimal");
-  const alloc = () => { const next = allocateLetterLeadingFctId(counter,"decimal",used); counter=next.counter; used.add(next.id); return next.id; };
+  let counter = mergeFctNodeCounters(root.getAttribute("ctr") ?? undefined, undefined, root.getAttribute("version") ?? undefined);
+  const alloc = () => { const next = allocateLetterLeadingFctId(counter,"base36",used); counter=next.counter; used.add(next.id); return next.id; };
+  const hasDerivedColumn = columns.some(column=> (column.hops?.at(-1)?.iri ?? column.path?.at(-1) ?? column.property).startsWith("urn:maestro:derived:"));
+  if (hasDerivedColumn) root.setAttribute("projectionScope", new XMLSerializer().serializeToString(document));
   if (resources) {
     if (!resources.length || resources.length > 100) throw new Error("merge-values resource pages require 1–100 terms.");
     root.replaceChildren();
@@ -135,7 +138,7 @@ export function mergeValuesQueryClone(xml: string, columns: readonly ListValuePr
       current.appendChild(node);
       current = node;
     }
-    if (original) for (const value of Array.from(original.children).filter(child => child.localName === "value"))
+    if (original && !current.getAttribute("iri")?.startsWith("urn:maestro:derived:")) for (const value of Array.from(original.children).filter(child => child.localName === "value"))
       current.appendChild(document.importNode(value, true));
     if (hops.length > 1) {
       const anchor = document.createElementNS(FCT_XML_NS, "a");
@@ -146,6 +149,7 @@ export function mergeValuesQueryClone(xml: string, columns: readonly ListValuePr
     } else projectionIds?.push(current.getAttribute("id")!);
   }
   root.setAttribute("ctr", counter);
+  root.setAttribute("version", VERSION_0_8);
   return new XMLSerializer().serializeToString(document);
 }
 
@@ -185,7 +189,7 @@ export function escapeXmlText(value: string): string {
 }
 
 export type ParsedFctResponse = {
-  datatypeEvidence?: Array<{ datatype: string; originalDatatype?: string; count: number }>;
+  datatypeEvidence?: Array<{ datatype: string; originalDatatype?: string; nativeFinite?: boolean; count: number }>;
   sparql: string;
   executionAddr?: string;
   viewType: string;
@@ -238,7 +242,8 @@ export function parseFctResponse(xmlText: string): ParsedFctResponse {
     error = [summary,
       `Endpoint: ${upstream.getAttribute("endpoint") ?? ""}`,
       `Phase: ${upstream.getAttribute("phase") ?? ""}`,
-      `Upstream HTTP ${upstream.getAttribute("status") ?? ""} ${upstream.getAttribute("status-text") ?? ""}`.trimEnd(),
+      `${upstream.getAttribute("source") === "cooldown" ? "Local cooldown HTTP" : "Upstream HTTP"} ${upstream.getAttribute("status") ?? ""} ${upstream.getAttribute("status-text") ?? ""}`.trimEnd(),
+      ...(byLocalName(upstream,"request")[0] ? [`Outbound request diagnostics:\n${byLocalName(upstream,"request")[0].textContent ?? ""}`] : []),
       ...(upstream.getAttribute("response-url") ? [`Response URL: ${upstream.getAttribute("response-url")}`] : []),
       `Redirected: ${upstream.getAttribute("redirected") ?? "unknown"}`,
       `Upstream response headers:\n${headerLines.join("\n") || "(none available)"}`,
@@ -256,7 +261,7 @@ const dbActivity = getText("db-activity");
 
   if (error) return { sparql: getText("sparql"), viewType: "error", rows: [], complete: "no", rowCount: 0, results: [], properties: [], classes: [], roles: [], graphs: [], describe: [], count: undefined, shortforms: [], incomplete: true, error };
   const datatypeEvidence = byLocalName(root, "datatypeEvidence").flatMap(e => byLocalName(e, "datatype")).map(e => ({
-    datatype: e.getAttribute("iri") ?? "", originalDatatype: e.getAttribute("originalDatatype") ?? undefined, count: Number(e.getAttribute("count") ?? "0"),
+    datatype: e.getAttribute("iri") ?? "", originalDatatype: e.getAttribute("originalDatatype") ?? undefined, nativeFinite: e.getAttribute("nativeFinite") === "1" ? true : e.getAttribute("nativeFinite") === "0" ? false : undefined, count: Number(e.getAttribute("count") ?? "0"),
   })).filter(e => e.datatype && Number.isFinite(e.count) && e.count > 0);
   const resultNode = byLocalName(root, "result")[0];
   const resultType = resultNode?.getAttribute("type") ?? "text";
@@ -457,17 +462,18 @@ export function facetLoadErrorMessage(error: unknown, fallback: string): string 
   return presentServerError(message);
 }
 
-export async function readFctResponse(response: Response): Promise<ParsedFctResponse> {
+export async function readFctResponse(response: Response, request?: {body: string; headers: HeadersInit; startedAt: number; selection: unknown}): Promise<ParsedFctResponse> {
   const text = await response.text();
   const data = parseFctResponse(text);
+  const diagnostic = (message: string) => request ? sanitizeUpstreamDiagnostic(`${message}\nHTTP ${response.status} ${response.statusText}\n${JSON.stringify({ request: { url: "/proxy/api/fct", method: "POST", headers: Array.from(new Headers(request.headers).entries()).map(([key,value]) => [key, /authorization|cookie|token|secret|key/i.test(key) ? "[REDACTED]" : value]), body: request.body }, response: { url: response.url, headers: Array.from(response.headers.entries()).map(([key,value]) => [key, /authorization|cookie|token|secret|key/i.test(key) ? "[REDACTED]" : value]), body: text }, durationMs: Date.now()-request.startedAt, selection: request.selection }, null, 2)}`, Infinity) : message;
   if (!response.ok) {
     if (response.status === 504 && response.headers.get("X-Maestro-Failure-Origin") === "upstream-transport") {
       browserLog.warn("fct.response.unavailable", data.error || `FCT API returned HTTP ${response.status}.`);
-      throw new Error("No usable response was received from the graph server.");
+      throw new Error(diagnostic("No usable response was received from the graph server."));
     }
-    throw new Error(data.error || `FCT API returned HTTP ${response.status}.`);
+    throw new Error(diagnostic(data.error || `FCT API returned HTTP ${response.status}.`));
   }
-  if (data.error) throw new Error(data.error);
+  if (data.error) throw new Error(diagnostic(data.error));
   if(response.status===206||response.headers.get("X-Maestro-Incomplete")==="true"||[response.headers.get("X-SQL-State"),response.headers.get("X-Maestro-Upstream-SQL-State")].includes("S1TAT")){data.incomplete=true;data.warning=data.warning||response.headers.get("X-Maestro-Upstream-SQL-Message")||response.headers.get("X-SQL-Message")||"Virtuoso Anytime results are incomplete.";}
   return data;
 }

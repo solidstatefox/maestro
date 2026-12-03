@@ -295,6 +295,8 @@ test('Connect proxy returns challenge metadata and sends the actual authenticate
   async function run(responses,authenticated=false,stale=false,writeBody,priority=false){
     const calls=[], priorities=[];
     const transport=async(url,init)=>{calls.push({url,init});return responses.shift();};
+    // Exercise the real diagnostic registry while keeping network I/O mocked.
+    const cooldown=moduleFrom('src/lib/endpoint-cooldown.ts',{'./upstream-error':moduleFrom('src/lib/upstream-error.ts')},{Response,URLSearchParams});
     // The unused general SPARQL imports are not part of this fixed SELECT.
     const modules={};
     for(const m of source('src/app/proxy/api/sparql/route.ts').matchAll(/from\s+"([^"]+)"/g))modules[m[1]]={};
@@ -315,7 +317,8 @@ test('Connect proxy returns challenge metadata and sends the actual authenticate
       '@/lib/graph-server-target':{permittedGraphServerTarget:ep=>ep===endpoint,checkGraphServerDestination:async ep=>assert.equal(ep,endpoint)},
       '@/lib/maestro-logger':{proxyLog:()=>{},proxyFailure:(_req,_route,error)=>{throw error;}},
       '@/lib/virtuoso-anytime':moduleFrom('src/lib/virtuoso-anytime.ts'),
-      '@/lib/virtuoso-read-transport':{fetchVirtuosoRead:transport},
+      '@/lib/endpoint-cooldown':cooldown,
+      '@/lib/virtuoso-read-transport':{fetchVirtuosoRead:(url,init)=>cooldown.restrictedRead(url,init,transport)},
       '@/lib/sparql-read-guard':{isBoundedReadOnlySparql:q=>q===bootstrapQuery},
     });
     const route=moduleFrom('src/app/proxy/api/sparql/route.ts',modules,{AbortSignal,Response,URLSearchParams,fetch:transport});
@@ -351,7 +354,12 @@ test('Connect proxy returns challenge metadata and sends the actual authenticate
   assert.equal(rejected.response.status,401);
   assert.equal(rejected.response.headers.get('x-maestro-upstream-status'),'401');
   assert.equal(rejected.calls.length,1);
-  assert.ok(!Object.hasOwn(await rejected.response.json(),'nonce'));
+  const rejectedBody=await rejected.response.json();
+  assert.ok(!Object.hasOwn(rejectedBody,'nonce'));
+  assert.equal(rejectedBody.upstreamRequest.method,'POST');
+  assert.equal(rejectedBody.upstreamRequest.dispatched,true);
+  assert.equal(rejectedBody.upstreamRequest.headers.authorization,undefined);
+  assert.ok(!JSON.stringify(rejectedBody.upstreamRequest).includes(identity.ha1));
   const recovered=await run([denied(),validJson()],true,true);
   assert.equal(recovered.response.status,200);assert.equal(recovered.calls.length,2);
   assert.equal(recovered.response.headers.get('x-maestro-upstream-status'),'200','only final Digest result is authoritative');

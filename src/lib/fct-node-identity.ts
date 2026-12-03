@@ -1,5 +1,8 @@
+import { VERSION_0_8 } from "../constants";
+export { VERSION_0_8 };
+
 /** Persistent, document-local identities for Maestro's FCT query tree.
- * `ctr` is the next decimal allocation offset; IDs are written in base 36.
+ * `ctr` and generated IDs are base-36 next-allocation offsets.
  * The internal FctQueryNode.id is the only authority for its XML @id.
  */
 export type IdentifiedQueryNode = {
@@ -63,8 +66,8 @@ export function isValidFctNodeId(id: string | undefined): id is string {
   return Number.isSafeInteger(n) && n >= 10 && n.toString(36) === id && nextLetterLeadingFctCounter(n) === n;
 }
 
-/** All FCT-generated identifiers share one allocator. Counter *storage* remains
- * compatible: ctr is decimal, uctr/rctr are base-36 next-to-allocate offsets. */
+/** All FCT-generated identifiers share one allocator. Version 0.8 stores all
+ * counters in base36; earlier and unrecognized versions decode ctr as decimal. */
 export type FctCounterEncoding = "decimal" | "base36";
 export function parseFctIdCounter(value: string | undefined, encoding: FctCounterEncoding, range: FctCounterRange = nextLetterLeadingFctCounter): number {
   if (!value || !(encoding === "decimal" ? /^\d+$/ : /^[0-9a-z]+$/).test(value)) return selectRange(10, range);
@@ -86,12 +89,30 @@ export function allocateLetterLeadingFctId(
   return { id, counter: serializeFctIdCounter(next, encoding, range) };
 }
 
-function offset(value: string | undefined): number {
-  return parseFctIdCounter(value, "decimal");
+/** Explicit query-document version dispatch. Absent/unknown versions retain the
+ * historic decimal ctr interpretation. Never infer a version from the digits. */
+export function fctNodeCounterEncoding(version: string | undefined): FctCounterEncoding {
+  switch (version) {
+    case VERSION_0_8: return "base36";
+    default: return "decimal";
+  }
+}
+export function parseFctNodeCounter(value: string | undefined, version?: string): number {
+  return parseFctIdCounter(value, fctNodeCounterEncoding(version));
+}
+export function serializeFctNodeCounter(n: number): string {
+  return serializeFctIdCounter(n, "base36");
+}
+/** Inputs may come from differently versioned snapshots; decode each using its
+ * own root version before emitting version-0.8 base36 output. */
+export function mergeFctNodeCounters(
+  a: string | undefined, b: string | undefined, versionA?: string, versionB?: string,
+): string {
+  return serializeFctNodeCounter(Math.max(parseFctNodeCounter(a, versionA), parseFctNodeCounter(b, versionB)));
 }
 
-/** XML @id is a base-36 numeral allocated from the monotonic ctr (decimal).
- * Old descriptive identifiers become ephemeral UI lookup keys, not XML IDs.
+/** XML @id and the monotonic ctr use base36. Old descriptive identifiers
+ * become ephemeral UI lookup keys, not XML IDs.
  */
 export function ensureFctQueryIds<T extends IdentifiedQueryNode>(tree: IdentifiedQueryTree<T>): IdentifiedQueryTree<T> {
   const compact = isValidFctNodeId;
@@ -106,14 +127,14 @@ export function ensureFctQueryIds<T extends IdentifiedQueryNode>(tree: Identifie
   };
   reserve(tree.attributes.id);
   tree.children.forEach(collect);
-  let counter = nextLetterLeadingFctCounter(Math.max(offset(tree.attributes.ctr), highestId + 1));
+  let counter = nextLetterLeadingFctCounter(Math.max(parseFctNodeCounter(tree.attributes.ctr, tree.attributes.version), highestId + 1));
   const used = new Set<string>();
   // Reuse one reserved-ID set across allocations. Rebuilding the union on
   // each new node made normalizing a large query tree quadratic.
   const unavailable = new Set(reserved);
   const allocate = (): string => {
-    const allocated = allocateLetterLeadingFctId(String(counter), "decimal", unavailable);
-    counter = parseFctIdCounter(allocated.counter, "decimal");
+    const allocated = allocateLetterLeadingFctId(serializeFctNodeCounter(counter), "base36", unavailable);
+    counter = parseFctNodeCounter(allocated.counter, VERSION_0_8);
     used.add(allocated.id);
     unavailable.add(allocated.id);
     return allocated.id;
@@ -188,8 +209,8 @@ export function ensureFctQueryIds<T extends IdentifiedQueryNode>(tree: Identifie
     return { ...node, attributes, children: ensureRelations(node.children as T[]) };
   });
   const relatedChildren = ensureRelations(children);
-  return { ...tree, attributes: { ...tree.attributes, id: rootId,
-    ctr: String(counter), uctr: serializeFctIdCounter(nextGroup, "base36", pureLetterRange),
+  return { ...tree, attributes: { ...tree.attributes, id: rootId, version: VERSION_0_8,
+    ctr: serializeFctNodeCounter(counter), uctr: serializeFctIdCounter(nextGroup, "base36", pureLetterRange),
     rctr: serializeFctIdCounter(nextRelation, "base36") }, children: relatedChildren };
 }
 
@@ -200,7 +221,7 @@ export function nextFctQueryId<T extends IdentifiedQueryNode>(tree: IdentifiedQu
   const ids = new Set<string>([normalized.attributes.id]);
   const visit = (node: T): void => { ids.add(node.id); node.children.forEach(child => visit(child as T)); };
   normalized.children.forEach(visit);
-  const allocated = allocateLetterLeadingFctId(normalized.attributes.ctr, "decimal", ids);
+  const allocated = allocateLetterLeadingFctId(normalized.attributes.ctr, "base36", ids);
   return { id: allocated.id, ctr: allocated.counter };
 }
 

@@ -2,7 +2,7 @@
 import {pruneUnusedAxes} from "./tensor/axis-authoring";
 
 import { useMemo, useSyncExternalStore } from "react";
-import { mergeFctIdCounters, pureLetterRange, ensureFctQueryIds } from "./fct-node-identity";
+import { mergeFctIdCounters, mergeFctNodeCounters, pureLetterRange, ensureFctQueryIds } from "./fct-node-identity";
 import { cloneFctQueryTree } from "./fct-query-clone";
 import { dependentFctNodeReferences, deletionReferenceId, FctNodeInUseError } from "./fct-value-references";
 import { serializeFctQuery } from "./fct-query-serialize";
@@ -252,7 +252,7 @@ function createQueryStore(initialTree?: FctQueryTree) {
     const nextTree = ensureFctQueryIds({
       ...updated,
       attributes: { ...updated.attributes,
-        ctr: mergeFctIdCounters(state.tree.attributes.ctr, updated.attributes.ctr, "decimal"),
+        ctr: mergeFctNodeCounters(state.tree.attributes.ctr, updated.attributes.ctr, state.tree.attributes.version, updated.attributes.version),
         uctr: mergeFctIdCounters(state.tree.attributes.uctr, updated.attributes.uctr, "base36", pureLetterRange),
         rctr: mergeFctIdCounters(state.tree.attributes.rctr, updated.attributes.rctr, "base36"),
       },

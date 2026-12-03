@@ -1,4 +1,5 @@
 "use client";
+import { isRecordFocus } from "@/lib/record-focus";
 import { currentBootstrapPerspectiveSnapshot, emptyBootstrapPerspectiveSnapshot, selectBootstrapPerspectives, subscribeBootstrapButtons } from "@/lib/client-auth-bootstrap";
 import {PopulationSourceToggles} from "@/components/ui/population-source-toggle";
 import {populationSourceToggles,type PopulationSourceOffer} from "@/lib/population-source";
@@ -161,6 +162,7 @@ import { renderDiscoveredViewXslt } from "@/lib/discovered-view-xslt";
 import { PROVIDER_CATALOG_XSLT, type ProviderKind, type ProviderCatalogItem } from "@/lib/provider-catalog-xslt";
 import { SANKEY_ANALYSIS_URI } from "@/lib/sankey-coverage";
 import { D3_SANKEY_ANALYSIS_URI } from "@/lib/d3-sankey-id";
+import { FUNCTION_ANALYSIS_URI } from "@/lib/function-analysis-id";
 import { PREDICATE_CLUSTERS_ANALYSIS_URI } from "@/lib/predicate-clusters-provider";
 import { MaestroHoverExpand } from "@/components/ui/maestro-hover-expand";
 import { Separator } from "@/components/ui/separator";
@@ -2070,7 +2072,7 @@ useEffect(() => {
     // predicate and RDF terms as any other Personal facet.
     const anchored = activeTransportedFacets(queryTree);
     const sources = [
-      ...propertyNodes.map(node => ({ key: node.attributes.iri, node, anchor: undefined as ReturnType<typeof resolveTransportedFacets>[number] | undefined })),
+      ...propertyNodes.map(node => ({ key: node.id, node, anchor: undefined as ReturnType<typeof resolveTransportedFacets>[number] | undefined })),
       ...anchored.map(anchor => ({ key: anchor.id, node: anchor.target, anchor })),
     ];
     setPersonalWidgets((current) => {
@@ -2577,7 +2579,7 @@ useEffect(() => {
       if (typeof restored.resultsUiPage === "number" && Number.isFinite(restored.resultsUiPage)) setResultsUiPage(Math.max(0, Math.floor(restored.resultsUiPage)));
       if (typeof restored.groupUiPage === "number" && Number.isFinite(restored.groupUiPage)) setGroupUiPage(Math.max(0, Math.floor(restored.groupUiPage)));
       if (typeof restored.resultsPageSize === "number" && Number.isFinite(restored.resultsPageSize) && restored.resultsPageSize > 0) setResultsPageSize(restored.resultsPageSize);
-      if (typeof restored.selectedUri === "string") setSelectedUri(restored.selectedUri);
+      if (typeof restored.selectedUri === "string") setSelectedUri(isRecordFocus(restored.selectedUri) ? restored.selectedUri : "");
       // Clear Terms removes <text> from q, so preserve the hidden draft separately
       // to restore it when the user switches back to Name or All fields.
       const restoredNameProperties = Array.isArray(restored.selectedNamePropertyUris)
@@ -2711,7 +2713,7 @@ useEffect(() => {
       restoredViewWaitController.send({ type: "RESET" });
       const message = error instanceof Error ? error.message : "The FCT query could not be restored.";
       browserLog.warn("url.restore.failed", error);
-      setUrlRestoreError(message);
+      setUrlRestoreError(sanitizeUpstreamDiagnostic(`${message}\nArrival URL: ${arrivalSearchRef.current ?? window.location.search}\nSelection: ${JSON.stringify(queryViewController.getSelection())}\n${error instanceof Error ? error.stack ?? "" : String(error)}`, Infinity));
     }
   // Run once for the arrival URL. Subsequent personal login/seed changes are
   // deliberately orthogonal and must not rerun or replace this FCT snapshot.
@@ -4331,7 +4333,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
           return Array.from(merged.values());
         });
 
-        if (!recordSelectionClearedRef.current) setSelectedUri((current) => current || (nextResults[0]?.uri || ""));
+        if (!recordSelectionClearedRef.current) setSelectedUri((current) => isRecordFocus(current) ? current : (nextResults.find(item => isRecordFocus(item.uri, item.termType))?.uri || ""));
         setCommittedResultsOperation(operationQueryKey);
         operations.controller.send({ type: "RESULTS_SUCCEEDED", key: operationQueryKey });
       } catch (error) {
@@ -4761,13 +4763,15 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
       void (async () => {
         try {
           const loadCategories = async (xml: string, source: string) => {
+            const startedAt = Date.now();
+            const requestHeaders = {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...proxyDebugHeaders("facet-load", source), ...componentRetryHeaders(retryCategories) };
             const response = await cachedFetchFct("/proxy/api/fct", {
               method: "POST",
-              headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...proxyDebugHeaders("facet-load", source), ...componentRetryHeaders(retryCategories) },
+              headers: { ...requestHeaders, "x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query" },
               body: xml,
               signal: controller.signal,
             });
-            const data = await readFctResponse(response);
+            const data = await readFctResponse(response, {body: xml, headers: requestHeaders, startedAt, selection: queryViewController.getSelection()});
             if (!response.ok || data.error) throw new Error(data.error ?? `Categories query failed with HTTP ${response.status}.`);
             return data;
           };
@@ -4911,13 +4915,15 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
     const timer = window.setTimeout(() => {
       void (async () => {
         try {
-          const response = await cachedFetchFct("/proxy/api/fct", {
+          const startedAt = Date.now();
+            const requestHeaders = {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...proxyDebugHeaders("facet-load", "FacetLoader:properties"), ...componentRetryHeaders(retryProperties) };
+            const response = await cachedFetchFct("/proxy/api/fct", {
             method: "POST",
-            headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...proxyDebugHeaders("facet-load", "FacetLoader:properties"), ...componentRetryHeaders(retryProperties) },
+            headers: { ...requestHeaders, "x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query" },
             body: propertyFacetQueryXml,
             signal: controller.signal,
           });
-          const data = await readFctResponse(response);
+          const data = await readFctResponse(response, {body: propertyFacetQueryXml, headers: requestHeaders, startedAt, selection: queryViewController.getSelection()});
           if (!response.ok && !data.incomplete) throw new Error(data.error ?? "Failed to load properties facets.");
           if (cancelled) return;
           rememberShortforms(data?.shortforms);
@@ -4968,13 +4974,15 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
     const timer = window.setTimeout(() => {
       void (async () => {
         try {
-          const response = await cachedFetchFct("/proxy/api/fct", {
+          const startedAt = Date.now();
+            const requestHeaders = {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...proxyDebugHeaders("facet-load", "FacetLoader:roles"), ...componentRetryHeaders(retryRoles) };
+            const response = await cachedFetchFct("/proxy/api/fct", {
             method: "POST",
-            headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...proxyDebugHeaders("facet-load", "FacetLoader:roles"), ...componentRetryHeaders(retryRoles) },
+            headers: { ...requestHeaders, "x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query" },
             body: roleFacetQueryXml,
             signal: controller.signal,
           });
-          const data = await readFctResponse(response);
+          const data = await readFctResponse(response, {body: roleFacetQueryXml, headers: requestHeaders, startedAt, selection: queryViewController.getSelection()});
           if (!response.ok && !data.incomplete) throw new Error(data.error ?? "Failed to load roles facets.");
           if (cancelled) return;
           rememberShortforms(data?.shortforms);
@@ -5151,7 +5159,7 @@ setGraphFacets(graphs);
   const recordSelectionClearedRef=useRef(false);
   const selectBrowseResult = (uri:string,shiftKey:boolean) => {
     if(shiftKey && selectedUri===uri){recordSelectionClearedRef.current=true;setRecordSelectionCleared(true);setSelectedUri("");return;}
-    if(!shiftKey){setExplicitBlankNodeAnchor(null);recordSelectionClearedRef.current=false;setRecordSelectionCleared(false);setSelectedUri(uri);}
+    if(!shiftKey && isRecordFocus(uri)){setExplicitBlankNodeAnchor(null);recordSelectionClearedRef.current=false;setRecordSelectionCleared(false);setSelectedUri(uri);}
   };
   useEffect(()=>{recordSelectionClearedRef.current=false;setRecordSelectionCleared(false);},[queryXml]);
   useEffect(()=>{if(selectedUri){recordSelectionClearedRef.current=false;setRecordSelectionCleared(false);}},[selectedUri]);
@@ -5194,8 +5202,8 @@ setGraphFacets(graphs);
     // Group members can be selected even when they are not on the ordinary
     // Results page. Do not let Results-page auto-selection override that pick
     // while the Groups tab is active; restore page-local selection on return.
-    if (!recordSelectionCleared && centralTab !== "groups" && !recordExplicitAnchor && visibleResultsPage.length > 0 && !visibleResultsPage.some((item) => item.uri === selectedUri)) {
-      setSelectedUri(visibleResultsPage[0].uri);
+    if (!recordSelectionCleared && centralTab !== "groups" && !recordExplicitAnchor && visibleResultsPage.length > 0 && !visibleResultsPage.some((item) => item.uri === selectedUri && isRecordFocus(item.uri, item.termType))) {
+      setSelectedUri(visibleResultsPage.find(item => isRecordFocus(item.uri, item.termType))?.uri ?? "");
     }
   }, [centralTab, resultsOffset, resultsPageSize, resultsUiPage, visibleResultsPage, selectedUri, recordSelectionCleared, recordExplicitAnchor]);
 
@@ -5283,7 +5291,7 @@ setGraphFacets(graphs);
       setLoadingRecordGraphs(false);
       return; // A different response cannot identify the chosen blank node.
     }
-    if (!selectedUri || !endpointReadyForQuery || !queryGraphServer || awaitingRecordIdentity || selectedRecordTermType === "literal") {
+    if (!isRecordFocus(selectedUri) || !endpointReadyForQuery || !queryGraphServer || awaitingRecordIdentity || selectedRecordTermType === "literal") {
       setLoadingRecordGraphs(false);
       return;
     }
@@ -5303,11 +5311,8 @@ setGraphFacets(graphs);
             body: JSON.stringify({ queryXml: pageXml }),
           });
           const raw = await response.text();
-          if (!response.ok) {
-            let message = sanitizeUpstreamDiagnostic(raw, Infinity);
-            try { message = (JSON.parse(raw) as { error?: string }).error || message; } catch { /* FCT errors may be XML. */ }
-            throw new Error(message || "Could not marshal Record graphs.");
-          }
+          const data = response.headers.get("content-type")?.includes("xml") || raw.trimStart().startsWith("<") ? parseFctResponse(raw) : null;
+          if (!response.ok || data?.error) throw new Error(data?.error || `Record graph discovery HTTP ${response.status}\n${sanitizeUpstreamDiagnostic(raw, Infinity)}`);
           return raw;
         }, controller.signal);
         if (!controller.signal.aborted) {
@@ -5318,7 +5323,7 @@ setGraphFacets(graphs);
       } catch (error) {
         if (!controller.signal.aborted) {
           const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
-          const reason=describeUpstreamError(error, "Could not discover record graphs.");
+          const reason=error instanceof Error && error.message.includes("Upstream response body:") ? sanitizeUpstreamDiagnostic(error.message, Infinity) : describeUpstreamError(error, "Could not discover record graphs.");
           const protectedDiscovery=/\bSR186\b|OAI\.DBA\.ASSISTANT_ID_TO_URI_INVERSE|permission.*denied|access.*denied/i.test(reason);
           // Virtuoso may prohibit anonymous GRAPH ?recordGraph enumeration.
           // This optional lookup must not discard an explicitly bound graph,
@@ -5393,7 +5398,7 @@ setGraphFacets(graphs);
     blankNodeContext.select(selectedUri ? currentRecordDescriptionKey : "",
       selectedUri ? selectedRecordTermType : "literal");
     recordLifecycle.selectRecord(selectedUri || virtualCommon ? currentRecordDescriptionKey : "");
-    if ((!selectedUri && !virtualCommon) || !queryGraphServer) {
+    if ((!isRecordFocus(selectedUri, selectedRecordTermType) && !virtualCommon) || !queryGraphServer) {
       setBlankNodeResponse(null);
       setActiveBlankNodeTab(-1);
       setDescribedRecord([]);
@@ -7223,18 +7228,18 @@ const activeLeafId: string | null =
 
 /** Provider-owned numeric range slider writes an ordinary FCT <value> constraint.
    * All query changes go through the same subscriber/history pipeline. */
-  const setPersonalNumericRange = useCallback((property: string, start: string, end: string) => {
+  const setPersonalNumericRange = useCallback((property: string, start: string, end: string, nodeId?: string) => {
     const finite = (value: string) => !value || (Number.isFinite(Number(value)) && value.trim() !== "");
     if (!finite(start) || !finite(end) || (start && end && Number(start) > Number(end))) return;
     const scoped = getActiveViewPropertyFilters(queryTree).some(node => node.attributes.iri === property);
     const tree = scoped ? queryTree : workbenchQueryTreeApi.addProperty(queryTree, property, activeLeafId);
-    const facet = getActiveViewPropertyFilters(tree).find(node => node.attributes.iri === property);
+    const facet = getActiveViewPropertyFilters(tree).find(node => nodeId ? node.id === nodeId && node.attributes.iri === property : node.attributes.iri === property);
     if (!facet) return;
-    replaceQueryTree(workbenchQueryTreeApi.setPropertyValues(tree, activeLeafId, property,
+    replaceQueryTree(workbenchQueryTreeApi.setValue(tree, facet.id,
       start || end ? [{ text: "", datatype: "double", attributes: {
         coerce: "numeric", // provider-declared lexical numeric normalization
         ...(start ? { rangeStart: start } : {}), ...(end ? { rangeEnd: end } : {}),
-      } }] : []));
+      } }] : [], { replaceExisting: true }));
   }, [queryTree, activeLeafId, replaceQueryTree]);
 
 const displayedBreadcrumbPath =
@@ -8229,14 +8234,28 @@ useEffect(() => {
   /** Pinned Provider bookmarks are in-app query navigations, NOT page reloads.
    * All share parameters still use the canonical URL-restore pipeline; the
    * existing navigation actor captures the displaced Browse context first. */
-  function openPinnedShareUrl(value: string): boolean {
+  function openPinnedShareUrl(value: string, onFailure?: (diagnostic: string) => void): boolean {
+    let stage = "URL parsing";
+    const trace: Record<string, unknown> = { source: "Saved link", url: value, selection: queryViewController.getSelection(), liveQuery: queryXml };
+    const fail = (error?: unknown) => {
+      onFailure?.(sanitizeUpstreamDiagnostic(`The saved link could not be restored as a Maestro query.\n${JSON.stringify({ ...trace, stage, error: error instanceof Error ? { name: error.name, message: error.message, stack: error.stack, cause: describeUpstreamError(error) } : error }, null, 2)}`, Infinity));
+      return false;
+    };
+    try {
     let destination: URL;
     try { destination = new URL(value, window.location.origin); }
-    catch { return false; }
-    if (destination.origin !== window.location.origin || !/^https?:$/.test(destination.protocol)) return false;
+    catch (error) { return fail(error); }
+    stage = "Origin validation";
+    if (destination.origin !== window.location.origin || !/^https?:$/.test(destination.protocol)) return fail();
+    stage = "FCT XML parsing";
     const xml = destination.searchParams.get("q");
-    const parsed = xml?.trim() ? parseFctQueryXml(xml) : createBlankStartupQuery();
-    if (!parsed) return false;
+    trace.originalXml = xml;
+    trace.parameters = Array.from(destination.searchParams.entries());
+    const parsed = xml?.trim() ? parseFctQueryXml(xml) : null;
+    if (!parsed) return fail();
+    stage = "Address preparation";
+    trace.originalAddress = parsed.attributes.addr;
+    trace.originalVersion = parsed.attributes.version;
     const savedAddr = (parsed.attributes.addr ?? "").trim();
     const at = savedAddr.indexOf("@");
     const savedServer = at >= 0 ? validGraphServerUrl(savedAddr.slice(at + 1)) : validGraphServerUrl(savedAddr);
@@ -8255,8 +8274,17 @@ useEffect(() => {
       prepared = prepareInitialFctQuery(parsed, savedServer);
     }
     const preparedXml = serializeFctQuery(prepared);
-    if (!validGraphServerUrl((prepared.attributes.addr ?? "").split("@").slice(1).join("@"))) return false;
+    trace.preparedXml = preparedXml;
+    trace.preparedAddress = prepared.attributes.addr;
+    trace.preparedVersion = prepared.attributes.version;
+    stage = "Address validation";
+    if (!validGraphServerUrl((prepared.attributes.addr ?? "").split("@").slice(1).join("@"))) return fail();
+    stage = "Prepared XML validation";
+    if (!parseFctQueryXml(preparedXml)) return fail();
+    stage = "UI state admission";
     const restored = admitSavedUiState(readShareableUiState(destination.search), preparedXml);
+    trace.restoredUiState = restored;
+    stage = "Navigation transaction";
     const tab = restored?.workspaceTab ?? "browse";
     // Entering a ribbon always saves exactly the original Browse query;
     // subsequent ribbon switches never overwrite that XState snapshot.
@@ -8270,9 +8298,10 @@ useEffect(() => {
     resetMaestroQueryExecutionClocks();
     resetMaestroIncompleteResults();
     clearWidgetsForViewChange();
-    if (!restoreQueryAndUiState(preparedXml, restored)) {
+    stage = "Store restoration";
+    if (!restoreQueryAndUiState(preparedXml, restored, xml?.trim() === preparedXml.trim() ? destination.searchParams.get("history") : null)) {
       restoredViewWaitController.send({ type: "RESET" });
-      return false;
+      return fail();
     }
     // Legacy bookmark URLs can contain only q (no tab/state). In that case
     // restoreQueryAndUiState() has no tab to apply: explicitly enter Browse
@@ -8280,6 +8309,7 @@ useEffect(() => {
     if (!restored?.workspaceTab) setWorkspaceTab("browse");
     setQueryRefreshRevision((revision) => revision + 1);
     return true;
+    } catch (error) { return fail(error); }
   }
 
   /** Restore the displaced user's context. XState owns the Return capability;
@@ -8784,7 +8814,7 @@ useEffect(() => {
         ? (event.key === "ArrowDown" ? 0 : allLoadedResults.length - 1)
         : currentIndex + (event.key === "ArrowDown" ? 1 : -1);
       if (nextIndex < 0 || nextIndex >= allLoadedResults.length) return;
-      setSelectedUri(allLoadedResults[nextIndex].uri);
+      setSelectedUri(isRecordFocus(allLoadedResults[nextIndex].uri, allLoadedResults[nextIndex].termType) ? allLoadedResults[nextIndex].uri : "");
       setResultsUiPage(Math.floor(nextIndex / resultsPageSize));
     };
     window.addEventListener("keydown", handleResultsArrowKeys);
@@ -9523,6 +9553,13 @@ useEffect(() => {
               </span>
             ))}
           </span>
+          {/* Canonical binding column: not part of the action tray or UID display. */}
+          <button type="button" title={`Copy ${node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id}`}
+            aria-label={`Copy Query Tree node ${node.id}`}
+            className="mt-0.5 w-14 shrink-0 cursor-copy rounded px-1 text-right font-mono text-[10px] text-muted-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={()=>void navigator.clipboard?.writeText(node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id)}>
+            {node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id}
+          </button>
           <ButtonGroup className="ml-auto shrink-0 self-start" aria-label={`Query node controls for ${queryNodeLabel(node)}`}>
             {(node.name === "property" || node.name === "property-of") && !node.children.some(child=>child.name==="value") && (
               <Tooltip><TooltipTrigger render={<Button variant="outline" size="icon-sm" type="button" onClick={()=>openValueReferenceEditor(node.id)}
@@ -10439,7 +10476,7 @@ useEffect(() => {
   useEffect(() => {
     if (!foregroundCapabilities.analysis) { analysisProjectionController.inactive(); return; }
     if (operations.snapshot.query.globallyCancelled) { analysisProjectionController.cancel(); return; }
-    if (!selectedAnalysisUri || selectedAnalysisUri === OVERVIEW_PERSPECTIVE_URI || selectedAnalysisUri === NODE_ANALYTICS_ANALYSIS_URI || selectedAnalysisUri === PREDICATE_CLUSTERS_ANALYSIS_URI || !analysisDefinitions.some(definition=>definition.uri===selectedAnalysisUri)) {
+    if (!selectedAnalysisUri || selectedAnalysisUri === OVERVIEW_PERSPECTIVE_URI || selectedAnalysisUri === NODE_ANALYTICS_ANALYSIS_URI || selectedAnalysisUri === PREDICATE_CLUSTERS_ANALYSIS_URI || selectedAnalysisUri === FUNCTION_ANALYSIS_URI || !analysisDefinitions.some(definition=>definition.uri===selectedAnalysisUri)) {
       // Preserve a complete page if the user simply switches presentations;
       // abort unfinished work that the active presentation does not consume.
       if (analysisProjectionController.getSnapshot().matches("loading")) analysisProjectionController.inactive();
@@ -10513,7 +10550,7 @@ useEffect(() => {
 
   useEffect(() => {
     if (!foregroundCapabilities.analysis) return;
-    if (selectedAnalysisUri === NODE_ANALYTICS_ANALYSIS_URI || selectedAnalysisUri === OVERVIEW_PERSPECTIVE_URI || selectedAnalysisUri === PREDICATE_CLUSTERS_ANALYSIS_URI || analysisDefinitions.some(item => item.uri === selectedAnalysisUri && item.pageValidationShape) || selectedAnalysisUri === SANKEY_ANALYSIS_URI || selectedAnalysisUri === D3_SANKEY_ANALYSIS_URI || selectedAnalysisUri === "gttp://ggg.maestro.ecosys/analyze/bookmark-activity" ||
+    if (selectedAnalysisUri === NODE_ANALYTICS_ANALYSIS_URI || selectedAnalysisUri === OVERVIEW_PERSPECTIVE_URI || selectedAnalysisUri === PREDICATE_CLUSTERS_ANALYSIS_URI || selectedAnalysisUri === FUNCTION_ANALYSIS_URI || analysisDefinitions.some(item => item.uri === selectedAnalysisUri && item.pageValidationShape) || selectedAnalysisUri === SANKEY_ANALYSIS_URI || selectedAnalysisUri === D3_SANKEY_ANALYSIS_URI || selectedAnalysisUri === "gttp://ggg.maestro.ecosys/analyze/bookmark-activity" ||
         selectedAnalysisUri === "gttp://ggg.maestro.ecosys/analyze/bookmark-tags") {
       setAnalysisTable(null);
       setAnalysisLoading(false);

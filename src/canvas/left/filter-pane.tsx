@@ -189,6 +189,10 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
     approvalRevision: workspace.policyApprovalRevision,
     refreshRevision: queryRefreshRevision,
     provenanceQueryXml: workspace.queryXml,
+    nodes: activePropertyFilters.map(node=>({id:node.id,iri:node.attributes.iri||""})),
+    nodeDatatypeEvidence: Object.fromEntries(workspace.personalWidgets.map(widget=>[
+      widget.key??widget.uri, widget.datatypeEvidenceScope===liveFacetQueryXml ? widget.datatypeEvidence??[] : [],
+    ])),
   });
   useEffect(() => {
     workspace.reportProviderLifecycle(personalFacetProviders.phase);
@@ -493,6 +497,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                       providers: personalFacetProviders.temporal,
                       activity: personalFacetProviders.activity,
                       tagsResolved: personalFacetProviders.tagsResolved,
+                      discoveryQueries: personalFacetProviders.discoveryQueries,
                       participating: personalFacetProviders.participating,
                       potential: personalFacetProviders.potential,
                       requests: workspace.facetRequestSnapshot.context.personal,

@@ -24,11 +24,11 @@ test("legacy FCT XML IDs become compact base36 IDs, preserving the counter high-
   assert.ok(ids.every(compact), JSON.stringify(ids));
   assert.equal(new Set(ids).size, ids.length);
   assert.equal(old.attributes.id, "a");
-  assert.equal(old.attributes.ctr, "16");
+  assert.equal(old.attributes.ctr, "g");
   assert.equal(old.children[0].uiKey, "role-filter-0-geo");
   const roundTrip = ensureFctQueryIds(old);
   assert.deepEqual([roundTrip.attributes.id, ...visit(roundTrip.children)], ids);
-  assert.equal(roundTrip.attributes.ctr, "16");
+  assert.equal(roundTrip.attributes.ctr, "g");
 });
 
 test("live query edits keep compact IDs and preserve existing value identity", () => {

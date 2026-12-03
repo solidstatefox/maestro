@@ -1,0 +1,26 @@
+@prefix mui: <gttp://ggg.maestro.ecosys/ns/ui#> .
+@prefix ma: <gttp://ggg.maestro.ecosys/ns/analyze#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+
+<gttp://ggg.maestro.ecosys/analyze/function-analysis> a mui:Provider, ma:Analysis, sh:NodeShape ;
+  rdfs:label "Function Analysis"@en ; ma:lucideIcon "chart-scatter" ; ma:order 7 ;
+  mui:accepts <gttp://ggg.maestro.ecosys/analyze/function-analysis/input> ;
+  mui:widget <gttp://ggg.maestro.ecosys/analyze/function-analysis/widget> ;
+  ma:stylesheet <gttp://ggg.maestro.ecosys/analyze/function-analysis#xslt> .
+
+<gttp://ggg.maestro.ecosys/analyze/function-analysis/input> a mui:InputShape, sh:NodeShape ;
+  sh:property [ sh:path mui:query ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path mui:focus ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+<gttp://ggg.maestro.ecosys/analyze/function-analysis/widget> a mui:AnalysisWidget ;
+  rdfs:label "Scatterplot and Function graph"@en ;
+  rdfs:comment "D3 subject/object observations and numeric function graphs. Both visualize property and role bindings in the authoritative FCT Results population; the selected axis is a canonical Query Tree node. Function graph requires a selected inline-derived expression."@en .
+
+# A valid provider-controlled projection declaration. The host's read-only
+# observation adapter uses the same XML view scope and selected node ID.
+<gttp://ggg.maestro.ecosys/analyze/function-analysis#xslt> rdf:value """<xsl:stylesheet version="3.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:fct="http://openlinksw.com/services/facets/1.0" xmlns:m="gttp://ggg.maestro.ecosys/ns/xslt/context#" exclude-result-prefixes="fct m">
+<xsl:output method="xml" omit-xml-declaration="yes"/>
+<xsl:template match="/m:context"><analysis kind="function-analysis" renderer="function-analysis"><xsl:copy-of select="m:query/fct:query"/></analysis></xsl:template>
+</xsl:stylesheet>""" .

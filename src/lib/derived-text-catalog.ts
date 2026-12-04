@@ -17,7 +17,9 @@ export type DerivedTextOperation =
   | "concat"
   | "lcase"
   | "ucase"
-  | "strlen";
+  | "strlen"
+  | "str"
+  | "substr";
 
 export type DerivedTextStep = {
   id: string;
@@ -25,6 +27,8 @@ export type DerivedTextStep = {
   pattern: string;
   replacement: string;
   flags: string;
+  start: string;
+  length: string;
 };
 
 export type DerivedTextOperationSpec = {
@@ -64,6 +68,16 @@ export const DERIVED_TEXT_CATALOG: readonly DerivedTextOperationSpec[] = [
     label: "String length",
     description: "Return the number of characters.",
   },
+  {
+    id: "str",
+    label: "String (STR)",
+    description: "Convert the current RDF value to its lexical string.",
+  },
+  {
+    id: "substr",
+    label: "Substring (SUBSTR)",
+    description: "Extract a substring using SPARQL one-based indexing and a character count.",
+  },  
 ] as const;
 
 const MAX_STEPS = 32;
@@ -158,6 +172,37 @@ export function buildDerivedTextChain(
     const input = `STR(${expression})`;
 
     switch (step.operation) {
+      case "str": {
+        expression = `STR(${expression})`;
+        break;
+      }
+
+      case "substr": {
+        if (!/^[1-9]\d*$/.test(step.start)) {
+          throw new Error(
+            "Substring start must be a positive whole number (SPARQL uses one-based indexing).",
+          );
+        }
+
+        if (!/^(0|[1-9]\d*)$/.test(step.length)) {
+          throw new Error(
+            "Substring length must be a non-negative whole number.",
+          );
+        }
+
+        const start = Number(step.start);
+        const length = Number(step.length);
+
+        if (!Number.isSafeInteger(start) || !Number.isSafeInteger(length)) {
+          throw new Error("Substring start and length must be safe whole numbers.");
+        }
+
+        // Preserve native SPARQL one-based substring indexing.
+        expression = `SUBSTR(${input}, ${start}, ${length})`;
+        break;
+      }		
+		
+		
       case "replace": {
         validateRegexParameters(step.pattern, step.flags);
 

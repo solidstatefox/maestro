@@ -229,9 +229,11 @@ const expressionText=mode==="expression"
     setTextSteps(current=>[...current,{
       id:String(++textStepCounter.current),
       operation:spec.id,
-      pattern:"",
-      replacement:"",
-      flags:"",
+pattern: "",
+replacement: "",
+flags: "",
+start: "1",
+length: "1",
     }]);
     setError("");
   };
@@ -258,9 +260,21 @@ const expressionText=mode==="expression"
       const metadata=mode==="functions"
   ? JSON.stringify(steps.map(({functionId,parameter})=>({functionId,parameter})))
   : mode==="strings"
-    ? JSON.stringify(textSteps.map(({operation,pattern,replacement,flags})=>({
-        operation,pattern,replacement,flags,
-      })))
+    ? JSON.stringify(textSteps.map(({
+    operation,
+    pattern,
+    replacement,
+    flags,
+    start,
+    length,
+  }) => ({
+    operation,
+    pattern,
+    replacement,
+    flags,
+    start,
+    length,
+  })))
     : undefined;
       const structured=editNode
   ? editInlineDerivedFacet(
@@ -368,7 +382,9 @@ const openEditor=()=>{
           DERIVED_TEXT_CATALOG.some(item=>item.id===step.operation) &&
           typeof step.pattern==="string" &&
           typeof step.replacement==="string" &&
-          typeof step.flags==="string"
+          typeof step.flags==="string" &&
+typeof step.start === "string" &&
+typeof step.length === "string"		  
         )
       ){
         setTextSteps(saved.map((step:{
@@ -376,6 +392,8 @@ const openEditor=()=>{
           pattern:string;
           replacement:string;
           flags:string;
+		  start:string;
+		  length:string;
         })=>({
           ...step,
           id:String(++textStepCounter.current),
@@ -753,7 +771,9 @@ const openEditor=()=>{
                                         operation: event.target.value as DerivedTextOperation,
                                         pattern: "",
                                         replacement: "",
-                                        flags: ""
+                                        flags: "",
+										start:"1",
+										length:"1",
                                       }
                                     : item
                                 )
@@ -838,6 +858,54 @@ const openEditor=()=>{
                               </label>
                             </div>
                           )}
+
+
+
+
+
+                          {step.operation === "substr" && (
+                            <div className="grid gap-2 pl-9 sm:grid-cols-2">
+                              <label className="block space-y-1">
+                                <span className="text-xs">Start (SPARQL one-based)</span>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  step="1"
+                                  aria-label={`Substring start for text operation ${index + 1}`}
+                                  className="w-full rounded border bg-background px-2 py-1 font-mono text-xs"
+                                  value={step.start}
+                                  onChange={event => setTextSteps(current =>
+                                    current.map(item =>
+                                      item.id === step.id
+                                        ? { ...item, start: event.target.value }
+                                        : item
+                                    )
+                                  )}
+                                />
+                              </label>
+
+                              <label className="block space-y-1">
+                                <span className="text-xs">Length</span>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="1"
+                                  aria-label={`Substring length for text operation ${index + 1}`}
+                                  className="w-full rounded border bg-background px-2 py-1 font-mono text-xs"
+                                  value={step.length}
+                                  onChange={event => setTextSteps(current =>
+                                    current.map(item =>
+                                      item.id === step.id
+                                        ? { ...item, length: event.target.value }
+                                        : item
+                                    )
+                                  )}
+                                />
+                              </label>
+                            </div>
+                          )}
+
+
 
                           {(step.operation === "replace" || step.operation === "concat") && (
                             <label className="block space-y-1 pl-9">

@@ -22,6 +22,8 @@ function build(operation: string, overrides: Partial<{
     pattern: "",
     replacement: "",
     flags: "",
+	start: "1",
+length: "1",
     ...overrides,
   }]);
 }
@@ -62,6 +64,8 @@ test("operations compose in order, each wrapping the preceding result", () => {
       pattern: "",
       replacement: "",
       flags: "",
+	  	start: "1",
+length: "1",
     },
     {
       id: "2",
@@ -69,6 +73,8 @@ test("operations compose in order, each wrapping the preceding result", () => {
       pattern: "old",
       replacement: "new",
       flags: "i",
+	  	start: "1",
+length: "1",
     },
     {
       id: "3",
@@ -76,6 +82,8 @@ test("operations compose in order, each wrapping the preceding result", () => {
       pattern: "",
       replacement: "",
       flags: "",
+	  	start: "1",
+length: "1",
     },
   ]);
 
@@ -143,6 +151,8 @@ test("source IDs, empty chains and excessive chains are rejected", () => {
       pattern: "",
       replacement: "",
       flags: "",
+	  	start: "1",
+length: "1",
     }]),
     /node ID/,
   );
@@ -158,6 +168,8 @@ test("source IDs, empty chains and excessive chains are rejected", () => {
     pattern: "",
     replacement: "",
     flags: "",
+		start: "1",
+length: "1",
   }));
 
   assert.throws(
@@ -186,6 +198,8 @@ test("unknown operations are rejected", () => {
       pattern: "",
       replacement: "",
       flags: "",
+	  	start: "1",
+length: "1",
     }]),
     /Unknown text operation/,
   );

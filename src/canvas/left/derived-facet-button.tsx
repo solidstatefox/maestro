@@ -10,8 +10,19 @@ import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip
 import { useFctQuery, type FctQueryNode } from "@/lib/fct-query";
 import { discoverApprovedRegexDerivations } from "@/lib/client-derived-facet-providers";
 import type { MaestroQueryScope, MaestroQueryViewCoordinator } from "@/lib/app-lifecycle/query-view-ownership";
-import { spawnRegexDerivedFacets, spawnInlineDerivedFacet, editInlineDerivedFacet } from "@/lib/fct-derived-facets";
+import {
+  spawnRegexDerivedFacets,
+  spawnInlineDerivedFacet,
+  editInlineDerivedFacet,
+  moveDerivedFacetViewToParent,
+} from "@/lib/fct-derived-facets";
 import { DERIVED_FUNCTION_CATALOG, DERIVED_FUNCTION_GROUPS, buildDerivedFunctionChain, type DerivedFunctionStep } from "@/lib/derived-function-catalog";
+import {
+  DERIVED_TEXT_CATALOG,
+  buildDerivedTextChain,
+  type DerivedTextStep,
+  type DerivedTextOperation,
+} from "@/lib/derived-text-catalog";
 import { Tabs,TabsList,TabsTrigger,TabsContent } from "@/components/ui/tabs";
 import { toLabel } from "@/lib/uri-labels";
 import { serializeFctQuery } from "@/lib/fct-query";
@@ -65,9 +76,9 @@ export function InlineDerivedFacetButton({source,editNode,coordinator,scope,gene
   const [open,setOpen]=useState(false),[name,setName]=useState("");
   const [mode,setMode]=useState<"functions"|"strings"|"expression">("functions");
   const [expression,setExpression]=useState(""),[error,setError]=useState("");
-  const [stringOp,setStringOp]=useState("replace"),[pattern,setPattern]=useState(""),[replacement,setReplacement]=useState(""),[flags,setFlags]=useState("");
-  const literal=(value:string)=>JSON.stringify(value);
-  const stringExpression=stringOp==="replace"?`REPLACE(STR(?${source.id}), ${literal(pattern)}, ${literal(replacement)}, ${literal(flags)})`:stringOp==="regex"?`REGEX(STR(?${source.id}), ${literal(pattern)}, ${literal(flags)})`:stringOp==="concat"?`CONCAT(STR(?${source.id}), ${literal(replacement)})`:`${stringOp.toUpperCase()}(STR(?${source.id}))`;
+  const [textSteps,setTextSteps]=useState<DerivedTextStep[]>([]);
+const [nextTextOperation,setNextTextOperation]=useState<DerivedTextOperation>("replace");
+const textStepCounter=useRef(0);
   const sourceLabel=source.attributes.label||toLabel(source.attributes.iri||source.id);
   const references:{id:string;label:string;kind:string}[]=[{id:tree.attributes.id,label:"Root",kind:"Node binding"}];
   function collect(nodes:FctQueryNode[],owner:string){for(const n of nodes){
@@ -85,10 +96,27 @@ export function InlineDerivedFacetButton({source,editNode,coordinator,scope,gene
   const previewController=useRef<AbortController|null>(null);
   const stepCounter=useRef(0);
   const selectedFunction=DERIVED_FUNCTION_CATALOG.find(spec=>spec.id===nextFunction);
-  const expressionText=mode==="expression"?expression:mode==="strings"?stringExpression:(()=>{
-    if(!steps.length)return "";
-    try{return buildDerivedFunctionChain(source.id,steps);}catch(problem){return `ERROR: ${problem instanceof Error?problem.message:String(problem)}`;}
-  })();
+const textExpression=(()=>{
+  if(!textSteps.length)return "";
+  try{
+    return buildDerivedTextChain(source.id,textSteps);
+  }catch(problem){
+    return `ERROR: ${problem instanceof Error?problem.message:String(problem)}`;
+  }
+})();
+
+const expressionText=mode==="expression"
+  ? expression
+  : mode==="strings"
+    ? textExpression
+    : (()=>{
+        if(!steps.length)return "";
+        try{
+          return buildDerivedFunctionChain(source.id,steps);
+        }catch(problem){
+          return `ERROR: ${problem instanceof Error?problem.message:String(problem)}`;
+        }
+      })();
   useEffect(()=>{previewController.current?.abort();previewController.current=null;setPreview(null);setPreviewBusy(false);},[source.id,expressionText,tree,mode,JSON.stringify(pageTerms)]);
   useEffect(()=>()=>previewController.current?.abort(),[]);
   const addFunction=()=>{
@@ -104,13 +132,69 @@ export function InlineDerivedFacetButton({source,editNode,coordinator,scope,gene
     [next[index],next[other]]=[next[other],next[index]];
     return next;
   });
+  
+    const addTextOperation=()=>{
+    const spec=DERIVED_TEXT_CATALOG.find(item=>item.id===nextTextOperation);
+    if(!spec)return;
+    if(textSteps.length>=32){
+      setError("Maximum 32 chained text operations.");
+      return;
+    }
+    setTextSteps(current=>[...current,{
+      id:String(++textStepCounter.current),
+      operation:spec.id,
+      pattern:"",
+      replacement:"",
+      flags:"",
+    }]);
+    setError("");
+  };
+
+  const moveTextStep=(index:number,shift:number)=>setTextSteps(current=>{
+    const next=[...current],other=index+shift;
+    if(other<0||other>=next.length)return current;
+    [next[index],next[other]]=[next[other],next[index]];
+    return next;
+  });
+  
+  
   const apply=()=>{
     try{
       if(!name.trim())throw new Error("Facet name is required.");
       if(expressionText.startsWith("ERROR:"))throw new Error(expressionText.slice(6).trim());
-      if(!expressionText.trim())throw new Error(mode==="functions"?"Add at least one function.":"Enter a SPARQL expression.");
-      const metadata=mode==="functions"?JSON.stringify(steps.map(({functionId,parameter})=>({functionId,parameter}))):mode==="strings"?JSON.stringify({mode:"strings",stringOp,pattern,replacement,flags}):undefined;
-      const next=editNode?editInlineDerivedFacet(tree,editNode.id,name.trim(),expressionText,mode==="functions"?"function":"inline",metadata):spawnInlineDerivedFacet(tree,source.id,name.trim(),expressionText,mode==="functions"?"function":"inline",metadata);
+      if(!expressionText.trim())throw new Error(
+  mode==="functions"
+    ? "Add at least one function."
+    : mode==="strings"
+      ? "Add at least one text operation."
+      : "Enter a SPARQL expression."
+);
+      const metadata=mode==="functions"
+  ? JSON.stringify(steps.map(({functionId,parameter})=>({functionId,parameter})))
+  : mode==="strings"
+    ? JSON.stringify(textSteps.map(({operation,pattern,replacement,flags})=>({
+        operation,pattern,replacement,flags,
+      })))
+    : undefined;
+      const structured=editNode
+  ? editInlineDerivedFacet(
+      tree,
+      editNode.id,
+      name.trim(),
+      expressionText,
+      mode==="functions"?"function":"inline",
+      metadata,
+    )
+  : spawnInlineDerivedFacet(
+      tree,
+      source.id,
+      name.trim(),
+      expressionText,
+      mode==="functions"?"function":"inline",
+      metadata,
+    );
+
+const next=moveDerivedFacetViewToParent(structured,source.id);
       // Compile against the current graph before committing an invalid or forward reference.
       compileFctScopeToSparql(serializeFctQuery(next));
       replaceTree(next);
@@ -154,18 +238,70 @@ export function InlineDerivedFacetButton({source,editNode,coordinator,scope,gene
       if(previewController.current===controller){setPreviewBusy(false);previewController.current=null;}
     });
   };
-  const openEditor=()=>{
-    setStringOp("replace");setPattern("");setReplacement("");setFlags("");setError("");setName(editNode?.attributes.label??"");setExpression(editNode?.attributes.expression??"");setSteps([]);setMode(editNode?"expression":"functions");
-    if(editNode?.attributes.functionChain){try{
+const openEditor=()=>{
+  setTextSteps([]);
+  textStepCounter.current=0;
+  setError("");
+  setName(editNode?.attributes.label??"");
+  setExpression(editNode?.attributes.expression??"");
+  setSteps([]);
+  stepCounter.current=0;
+  setMode(editNode?"expression":"functions");
+
+  if(editNode?.attributes.functionChain){
+    try{
       const saved=JSON.parse(editNode.attributes.functionChain);
-      if(Array.isArray(saved)&&editNode.attributes.derive==="function"&&saved.every(step=>step&&typeof step.functionId==="string"&&typeof step.parameter==="string"&&DERIVED_FUNCTION_CATALOG.some(fn=>fn.id===step.functionId))){
-        setSteps(saved.map((step:{functionId:string;parameter:string})=>({...step,id:String(++stepCounter.current)})));setMode("functions");
-      }else if(saved?.mode==="strings"&&["replace","regex","concat","lcase","ucase","strlen"].includes(saved.stringOp)&&[saved.pattern,saved.replacement,saved.flags].every(value=>typeof value==="string")){
-        setStringOp(saved.stringOp);setPattern(saved.pattern);setReplacement(saved.replacement);setFlags(saved.flags);setMode("strings");
+
+      // Restore an existing Math function chain.
+      if(
+        Array.isArray(saved) &&
+        editNode.attributes.derive==="function" &&
+        saved.every(step=>
+          step &&
+          typeof step.functionId==="string" &&
+          typeof step.parameter==="string" &&
+          DERIVED_FUNCTION_CATALOG.some(fn=>fn.id===step.functionId)
+        )
+      ){
+        setSteps(saved.map((step:{functionId:string;parameter:string})=>({
+          ...step,
+          id:String(++stepCounter.current),
+        })));
+        setMode("functions");
+
+      // Restore a new multi-operation Text chain.
+      }else if(
+        Array.isArray(saved) &&
+        saved.length>0 &&
+        editNode.attributes.derive==="inline" &&
+        saved.every(step=>
+          step &&
+          typeof step.operation==="string" &&
+          DERIVED_TEXT_CATALOG.some(item=>item.id===step.operation) &&
+          typeof step.pattern==="string" &&
+          typeof step.replacement==="string" &&
+          typeof step.flags==="string"
+        )
+      ){
+        setTextSteps(saved.map((step:{
+          operation:DerivedTextOperation;
+          pattern:string;
+          replacement:string;
+          flags:string;
+        })=>({
+          ...step,
+          id:String(++textStepCounter.current),
+        })));
+        setMode("strings");
+
       }
-    }catch{/* Preserve the existing expression as editable text. */}}
-    setOpen(true);
-  };
+    }catch{
+      // Preserve the existing expression as editable text.
+    }
+  }
+
+  setOpen(true);
+};
   return <>
     <Tooltip><TooltipTrigger render={<button type="button" aria-label={editNode?`Edit derived facet ${editNode.attributes.label||editNode.id}`:`Derive a function from ${sourceLabel}`}
       onClick={openEditor}
@@ -213,11 +349,166 @@ export function InlineDerivedFacetButton({source,editNode,coordinator,scope,gene
           })}
           {!steps.length&&<li className="text-xs text-muted-foreground">Choose a function and click Add. Each subsequent function wraps the preceding output.</li>}
         </ol>
-      </div></TabsContent><TabsContent value="strings"><div className="space-y-2 rounded border p-2 text-sm">
-        <label className="block">Operation <select className="rounded border bg-background p-1" value={stringOp} onChange={e=>setStringOp(e.target.value)}><option value="replace">Regex replace</option><option value="regex">Regex match</option><option value="concat">Concatenate</option><option value="lcase">Lowercase</option><option value="ucase">Uppercase</option><option value="strlen">String length</option></select></label>
-        {(stringOp==="regex"||stringOp==="replace")&&<><label className="block">Pattern<input className="w-full rounded border bg-background p-1" value={pattern} onChange={e=>setPattern(e.target.value)}/></label><label className="block">Regex flags<input className="w-full rounded border bg-background p-1" value={flags} onChange={e=>setFlags(e.target.value)}/></label></>}
-        {(stringOp==="replace"||stringOp==="concat")&&<label className="block">{stringOp==="replace"?"Replacement":"Suffix"}<input className="w-full rounded border bg-background p-1" value={replacement} onChange={e=>setReplacement(e.target.value)}/></label>}
-      </div></TabsContent><TabsContent value="expression"><label className="block space-y-1 text-sm">SPARQL expression
+      </div></TabsContent>
+	  
+	  
+<TabsContent value="strings">
+  <div className="space-y-3 rounded border p-3 text-sm">
+    <div className="space-y-1">
+      <div className="font-medium">Add text operation</div>
+      <div className="flex flex-wrap gap-2">
+        <select
+          aria-label="Next text operation"
+          className="min-w-0 flex-1 rounded border bg-background px-2 py-1.5"
+          value={nextTextOperation}
+          onChange={event=>setNextTextOperation(event.target.value as DerivedTextOperation)}
+        >
+          {DERIVED_TEXT_CATALOG.map(item=>(
+            <option key={item.id} value={item.id}>{item.label}</option>
+          ))}
+        </select>
+        <button
+          type="button"
+          disabled={textSteps.length>=32}
+          className="rounded border px-3 py-1.5 disabled:opacity-40"
+          onClick={addTextOperation}
+        >
+          + Add
+        </button>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Each subsequent operation wraps the preceding output. Operations are
+        listed from innermost to outermost.
+      </p>
+    </div>
+
+    <div className="space-y-2">
+      <div className="font-medium">Text chain ({textSteps.length}/32)</div>
+      <ol className="space-y-2">
+        {textSteps.map((step,index)=>{
+          const spec=DERIVED_TEXT_CATALOG.find(item=>item.id===step.operation);
+
+          return (
+            <li key={step.id} className="space-y-2 rounded border p-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="w-7 text-xs tabular-nums text-muted-foreground">
+                  {index+1}.
+                </span>
+                <select
+                  aria-label={`Text operation ${index+1}`}
+                  className="min-w-[165px] flex-1 rounded border bg-background px-1.5 py-1"
+                  value={step.operation}
+                  onChange={event=>setTextSteps(current=>current.map(item=>
+                    item.id===step.id
+                      ? {
+                          ...item,
+                          operation:event.target.value as DerivedTextOperation,
+                          pattern:"",
+                          replacement:"",
+                          flags:"",
+                        }
+                      : item
+                  ))}
+                >
+                  {DERIVED_TEXT_CATALOG.map(item=>(
+                    <option key={item.id} value={item.id}>{item.label}</option>
+                  ))}
+                </select>
+
+                <button
+                  type="button"
+                  aria-label={`Move text operation ${index+1} inward`}
+                  disabled={index===0}
+                  className="rounded border px-2 py-1 disabled:opacity-40"
+                  onClick={()=>moveTextStep(index,-1)}
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Move text operation ${index+1} outward`}
+                  disabled={index===textSteps.length-1}
+                  className="rounded border px-2 py-1 disabled:opacity-40"
+                  onClick={()=>moveTextStep(index,1)}
+                >
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Remove text operation ${index+1}`}
+                  className="rounded border px-2 py-1"
+                  onClick={()=>setTextSteps(current=>current.filter(item=>item.id!==step.id))}
+                >
+                  Remove
+                </button>
+              </div>
+
+              {spec&&(
+                <p className="pl-9 text-xs text-muted-foreground">
+                  {spec.description}
+                </p>
+              )}
+
+              {(step.operation==="replace"||step.operation==="regex")&&(
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <label className="block space-y-1">
+                    <span className="text-xs">Pattern</span>
+                    <input
+                      aria-label={`Pattern for text operation ${index+1}`}
+                      className="w-full rounded border bg-background px-2 py-1 font-mono text-xs"
+                      value={step.pattern}
+                      onChange={event=>setTextSteps(current=>current.map(item=>
+                        item.id===step.id?{...item,pattern:event.target.value}:item
+                      ))}
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-xs">Regex flags</span>
+                    <input
+                      aria-label={`Regex flags for text operation ${index+1}`}
+                      placeholder="i, m, s, x"
+                      className="w-full rounded border bg-background px-2 py-1 font-mono text-xs"
+                      value={step.flags}
+                      onChange={event=>setTextSteps(current=>current.map(item=>
+                        item.id===step.id?{...item,flags:event.target.value}:item
+                      ))}
+                    />
+                  </label>
+                </div>
+              )}
+
+              {(step.operation==="replace"||step.operation==="concat")&&(
+                <label className="block space-y-1 pl-9">
+                  <span className="text-xs">
+                    {step.operation==="replace"?"Replacement":"Suffix"}
+                  </span>
+                  <input
+                    aria-label={`${step.operation==="replace"?"Replacement":"Suffix"} for text operation ${index+1}`}
+                    className="w-full rounded border bg-background px-2 py-1 font-mono text-xs"
+                    value={step.replacement}
+                    onChange={event=>setTextSteps(current=>current.map(item=>
+                      item.id===step.id?{...item,replacement:event.target.value}:item
+                    ))}
+                  />
+                </label>
+              )}
+            </li>
+          );
+        })}
+
+        {!textSteps.length&&(
+          <li className="rounded border border-dashed p-3 text-xs text-muted-foreground">
+            Choose a text operation and click Add. Each subsequent operation
+            wraps the preceding output.
+          </li>
+        )}
+      </ol>
+    </div>
+  </div>
+</TabsContent>
+
+	  
+	  <TabsContent value="expression"><label className="block space-y-1 text-sm">SPARQL expression
         <textarea className="w-full rounded border bg-background px-2 py-1.5 font-mono text-xs" rows={5} maxLength={4096} spellCheck={false}
           value={expression} onChange={event=>setExpression(event.target.value)} placeholder={`xsd:double(?${source.id}) / xsd:double(?otherNodeId)`}/>
       </label></TabsContent></Tabs>

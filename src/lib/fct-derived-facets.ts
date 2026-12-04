@@ -81,12 +81,25 @@ export function spawnInlineDerivedFacet(tree:FctQueryTree, sourceId:string, labe
       if(found.name!=="property"&&found.name!=="property-of")throw new Error("Derive requires a property or role.");
       if(!found.attributes.rid)throw new Error("The source relationship is missing its canonical rid.");
       matched=true;
-      return [...nodes.map(n=>({...n,children:children(n.children)})),{
-        id:"new-inline-facet",name:found.name,attributes:{
-          iri:"urn:maestro:derived:pending",label:label.trim(),derive:mode,
-          expression:expression.trim(),...(functionChain?{functionChain}:{}),pid:found.attributes.rid,
-        },children:[],
-      }];
+      const derived:FctQueryNode = {
+  id:"new-inline-facet",
+  name:found.name,
+  attributes:{
+    iri:"urn:maestro:derived:pending",
+    label:label.trim(),
+    derive:mode,
+    expression:expression.trim(),
+    ...(functionChain?{functionChain}:{}),
+    pid:found.attributes.rid,
+  },
+  children:[],
+};
+
+return nodes.map(n =>
+  n.id === sourceId
+    ? {...n,children:[...n.children,derived]}
+    : {...n,children:children(n.children)}
+);
     }
     return nodes.map(n=>({...n,children:children(n.children)}));
   };
@@ -121,4 +134,50 @@ export function editInlineDerivedFacet(tree:FctQueryTree,id:string,label:string,
   const children=update(tree.children);
   if(!found)throw new Error("Derived facet no longer exists in the live Query Tree.");
   return {...tree,children};
+}
+
+
+
+/** Move the authoritative active <view> beneath its owning parent facet. */
+export function moveDerivedFacetViewToParent(
+  tree:FctQueryTree,
+  parentId:string,
+):FctQueryTree {
+  let view:FctQueryNode|null=null;
+
+  function removeView(nodes:FctQueryNode[]):FctQueryNode[] {
+    return nodes.flatMap(node => {
+      if(node.id==="query-view" || node.uiKey==="query-view") {
+        view={...node,children:[]};
+        return [];
+      }
+      return [{...node,children:removeView(node.children)}];
+    });
+  }
+
+  const children=removeView(tree.children);
+  if(!view)return tree;
+
+  let found=false;
+
+  function attach(nodes:FctQueryNode[]):FctQueryNode[] {
+    return nodes.map(node => {
+      if(node.id===parentId) {
+        found=true;
+        return {
+          ...node,
+          children:[
+            ...node.children.filter(child =>
+              child.id!=="query-view" && child.uiKey!=="query-view"
+            ),
+            view!,
+          ],
+        };
+      }
+      return {...node,children:attach(node.children)};
+    });
+  }
+
+  const next=attach(children);
+  return found ? {...tree,children:next} : tree;
 }

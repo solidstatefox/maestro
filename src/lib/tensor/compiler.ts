@@ -117,7 +117,8 @@ export function compileTensorAuthoring(tree:FctQueryTree, registry:TensorCatalog
           }
           continue;}
         const branch=branchById.get(n.id);if(!branch||!iri(branch.iri)) return error(`invalid relationship ${n.id}`);
-        if(n.attributes.uid||truth(n.attributes.exclude)||n.attributes.derive||n.attributes.pid) error(`scoring relationship ${n.id} cannot use OR, exclusion or derived binding`);
+//        if(n.attributes.uid||truth(n.attributes.exclude)||n.attributes.derive||n.attributes.pid) error(`scoring relationship ${n.id} cannot use OR, exclusion or derived binding`);
+        if(n.attributes.uid||truth(n.attributes.exclude)) error(`scoring relationship ${n.id} cannot use OR or exclusion`);
         // Every candidate relationship remains obligatory. Project the bound
         // variable from that exact path. A mixed terminal hard/soft binding
         // also needs independent same-predicate operands for comparison.

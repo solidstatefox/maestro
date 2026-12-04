@@ -234,7 +234,7 @@ export function renderPersonalWidgetCards(workspace: PersonalWidgetCardsWorkspac
                   {autoConfiguredFacetKeys.has(`property::${widget.uri}`) && (
                     <Bot className="size-3.5 text-muted-foreground" aria-label="Auto-configured" />
                   )}
-                  <PersonalFacetButtonTray source={boundNode} pageTerms={workspace.visibleResultsPage.filter(item=>item.termType!=="bnode").slice(0,100).map(item=>({
+                  <PersonalFacetButtonTray source={boundNode} fctEndpoints={workspace.fctEndpoints} pageTerms={workspace.visibleResultsPage.filter(item=>item.termType!=="bnode").slice(0,100).map(item=>({
                     type:item.termType==="literal"?"literal":"uri", value:item.uri,
                     ...(item.datatype?{datatype:item.datatype}:{}), ...(item.lang?{"xml:lang":item.lang}:{})
                   }))} approvalRevision={workspace.policyApprovalRevision}

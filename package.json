@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "prebuild": "node tools/repair-stale-view-chunks.mjs --source-only && node tools/prepare-string-metrics-wasm.mjs && node tools/clean-obsolete-sunburst.mjs && node src/scripts/migration/round5-static-graph-seed.mjs && node src/scripts/migration/round3-publish-maplibre-assets.mjs && node tools/compile-eurio-record-sef.mjs && node tools/run-tests.mjs --build",
+    "prebuild": "node tools/repair-stale-view-chunks.mjs --source-only && node tools/prepare-string-metrics-wasm.mjs && node tools/clean-obsolete-sunburst.mjs && node src/scripts/migration/round5-static-graph-seed.mjs && node src/scripts/migration/round3-publish-maplibre-assets.mjs && node tools/compile-eurio-record-sef.mjs",
     "predev": "node tools/repair-stale-view-chunks.mjs && node tools/prepare-string-metrics-wasm.mjs && node tools/clean-obsolete-sunburst.mjs && node src/scripts/migration/round5-static-graph-seed.mjs && node src/scripts/migration/round3-publish-maplibre-assets.mjs && node tools/compile-eurio-record-sef.mjs",
     "test": "node tools/run-tests.mjs",
     "pretest": "node tools/repair-stale-view-chunks.mjs --source-only && node tools/clean-obsolete-sunburst.mjs && node src/scripts/migration/round5-static-graph-seed.mjs",

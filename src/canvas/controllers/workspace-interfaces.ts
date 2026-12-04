@@ -74,6 +74,7 @@ export type PersonalWidgetCardsWorkspace = Pick<WorkspaceController,
   | "foregroundOwner"
   | "foregroundGeneration"
   | "foregroundCapabilities"
+  | "fctEndpoints"
   | "FACET_PAGE_SIZE"
   | "leftWidgetLimits"
   | "accessCapabilities"

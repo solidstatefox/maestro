@@ -2,7 +2,7 @@
 import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Braces, SquareFunction, Pencil } from "lucide-react";
+import { Braces, SquareFunction, Pencil, Copy, Check, ArrowRight } from "lucide-react";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { LeftWidgetButtonTray, type LeftWidgetTrayAction } from "@/components/ui/left-widget-button-tray";
 import type { DerivedRegexField } from "@/lib/fct-derived-facets";
@@ -29,6 +29,11 @@ import { serializeFctQuery } from "@/lib/fct-query";
 import { maestroQueryFetch } from "@/lib/client-query-cache";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
 import { compileFctAnalysisObservations, compileFctScopeToSparql, type SparqlBindingTerm, type SparqlJsonResults } from "@/lib/fct-sparql-translator";
+
+import { graphServerSoftware } from "@/lib/server-metadata";
+import { graphServerUrlMatches } from "@/lib/graph-server-health";
+import type { EndpointOption } from "@/canvas/top/appbar";
+
 
 type DiscoveryAuthority = { coordinator: MaestroQueryViewCoordinator; scope: MaestroQueryScope; generation: number; sessionKey: string };
 const isCancelled = (error: unknown) => Boolean(error && typeof error === "object" && "name" in error && error.name === "AbortError");
@@ -71,9 +76,90 @@ export function DerivedFacetButton({ source, coordinator, scope, generation, ses
 /** Structured mathematical functions and a SPARQL expression are alternative
  * authoring surfaces for the same FCT derived-facet concept. No IF/THEN widget:
  * conditionals belong in the free-form expression editor. */
-export function InlineDerivedFacetButton({source,editNode,coordinator,scope,generation,pageTerms}:{source:FctQueryNode;editNode?:FctQueryNode;coordinator:MaestroQueryViewCoordinator;scope:MaestroQueryScope;generation:number;pageTerms:readonly SparqlBindingTerm[]}) {
+export function InlineDerivedFacetButton({
+  source,
+  editNode,
+  coordinator,
+  scope,
+  generation,
+  pageTerms,
+  fctEndpoints,
+}: {
+  source: FctQueryNode;
+  editNode?: FctQueryNode;
+  coordinator: MaestroQueryViewCoordinator;
+  scope: MaestroQueryScope;
+  generation: number;
+  pageTerms: readonly SparqlBindingTerm[];
+  fctEndpoints: EndpointOption[];
+}) {
   const {tree,replaceTree}=useFctQuery();
+  
+  const [serverSoftware, setServerSoftware] = useState<{
+    product: string;
+    version: string;
+  } | null>(null);
+  const [serverSoftwareError, setServerSoftwareError] = useState("");
+  const [serverCopyStatus, setServerCopyStatus] = useState("");
+
+
   const [open,setOpen]=useState(false),[name,setName]=useState("");
+
+  // The query's addr is authoritative; don't use a potentially stale menu selection.
+  const queryServerUrl = (tree.attributes.addr ?? "").split("@").slice(1).join("@").trim();
+
+  const graphServer = fctEndpoints.find(endpoint =>
+    queryServerUrl &&
+    graphServerUrlMatches(endpoint.url, queryServerUrl, endpoint.schemeInferred)
+  );
+
+  const graphServerLine = graphServer
+    ? `Graph server: ${graphServer.label}${graphServer.group ? ` (${graphServer.group})` : ""} | ${serverSoftware?.product ?? "Unknown"}${serverSoftware?.version ? ` (${serverSoftware.version})` : ""}`
+    : "";
+
+  useEffect(() => {
+    if (!open || !graphServer) {
+      setServerSoftware(null);
+      setServerSoftwareError("");
+      return;
+    }
+
+    const controller = new AbortController();
+    setServerSoftware(null);
+    setServerSoftwareError("");
+
+    void coordinator.execute(
+      scope,
+      signal => graphServerSoftware(graphServer.url, signal),
+      controller.signal,
+      generation,
+    ).then(data => {
+      if (!controller.signal.aborted) setServerSoftware(data);
+    }).catch(problem => {
+      if (!controller.signal.aborted) {
+        setServerSoftwareError(
+          problem instanceof Error ? problem.message : String(problem)
+        );
+      }
+    });
+
+    return () => controller.abort();
+  }, [open, graphServer?.id, coordinator, scope.tab, scope.ribbon, generation]);
+
+  const copyGraphServerLine = async () => {
+    if (!graphServer || !serverSoftware?.product) return;
+
+    try {
+      await navigator.clipboard.writeText(graphServerLine);
+      setServerCopyStatus("copied");
+window.setTimeout(() => setServerCopyStatus(""), 1200);
+    } catch {
+      setServerCopyStatus("Copy failed");
+    }
+  };  
+  
+  
+
   const [mode,setMode]=useState<"functions"|"strings"|"expression">("functions");
   const [expression,setExpression]=useState(""),[error,setError]=useState("");
   const [textSteps,setTextSteps]=useState<DerivedTextStep[]>([]);
@@ -158,7 +244,7 @@ const expressionText=mode==="expression"
   });
   
   
-  const apply=()=>{
+  const apply=(goToParent: boolean)=>{
     try{
       if(!name.trim())throw new Error("Facet name is required.");
       if(expressionText.startsWith("ERROR:"))throw new Error(expressionText.slice(6).trim());
@@ -194,7 +280,9 @@ const expressionText=mode==="expression"
       metadata,
     );
 
-const next=moveDerivedFacetViewToParent(structured,source.id);
+const next = goToParent
+  ? moveDerivedFacetViewToParent(structured, source.id)
+  : structured;
       // Compile against the current graph before committing an invalid or forward reference.
       compileFctScopeToSparql(serializeFctQuery(next));
       replaceTree(next);
@@ -302,247 +390,626 @@ const openEditor=()=>{
 
   setOpen(true);
 };
+
   return <>
-    <Tooltip><TooltipTrigger render={<button type="button" aria-label={editNode?`Edit derived facet ${editNode.attributes.label||editNode.id}`:`Derive a function from ${sourceLabel}`}
-      onClick={openEditor}
-      className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded border border-input bg-background text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
-      {editNode?<Pencil className="size-4" aria-hidden="true"/>:<SquareFunction className="size-4" aria-hidden="true"/>}</button>}/><TooltipContent>{editNode?"Edit derived facet":"Derive… (Functions or SPARQL expression)"}</TooltipContent></Tooltip>
-    <Dialog open={open} onOpenChange={value=>{setOpen(value);if(!value){previewController.current?.abort();setPreviewBusy(false);}}}>
-    <DialogContent aria-label="Derived Facet" className="w-full max-w-2xl space-y-3 p-4">
-      <h2 className="text-sm font-semibold">Derived Facet</h2>
-      <p className="text-xs text-muted-foreground">Source: {sourceLabel} ({source.attributes.iri||`?${source.id}`}) · ?{source.id}</p>
-      <label className="block space-y-1 text-sm">Facet name
-        <input className="w-full rounded border bg-background px-2 py-1.5" required aria-required="true" maxLength={120} value={name} onChange={event=>setName(event.target.value)} placeholder="Population Density"/>
-      </label>
-      <Tabs value={mode} onValueChange={value=>{if(value==="functions"||value==="strings"||value==="expression")setMode(value);}}>
-        <TabsList><TabsTrigger value="functions">Math</TabsTrigger><TabsTrigger value="strings">Text</TabsTrigger><TabsTrigger value="expression">SPARQL</TabsTrigger></TabsList>
-      <TabsContent value="functions"><div className="max-h-[44vh] space-y-2 overflow-y-auto rounded border p-2 text-sm">
-        <div className="text-xs text-muted-foreground">Mathematical functions shared by function-plot and SPARQL/Virtuoso. Parameters can use numeric literals or bound Query Tree IDs. Existing from/fromView constraints retain their FCT scope. Preview uses one joint solution.</div>
-        <input aria-label="Search mathematical functions" value={catalogSearch} onChange={event=>{const next=event.target.value;setCatalogSearch(next);const found=DERIVED_FUNCTION_CATALOG.find(spec=>[spec.label,spec.id,spec.notation,spec.description].join(" ").toLowerCase().includes(next.trim().toLowerCase()));if(found)setNextFunction(found.id);}}
-          className="w-full rounded border bg-background px-2 py-1" placeholder="Search functions…"/>
-        <div className="flex flex-wrap items-center gap-2">
-          <select aria-label="Function catalogue" value={nextFunction} onChange={event=>setNextFunction(event.target.value)} className="min-w-[180px] flex-1 rounded border bg-background px-2 py-1.5">
-            {DERIVED_FUNCTION_GROUPS.map(group=><optgroup key={group} label={group}>
-              {DERIVED_FUNCTION_CATALOG.filter(spec=>spec.group===group && [spec.label,spec.id,spec.notation,spec.description].join(" ").toLowerCase().includes(catalogSearch.trim().toLowerCase())).map(spec=><option key={spec.id} value={spec.id}>{spec.label} · {spec.notation}</option>)}
-            </optgroup>)}
-          </select>
-          <button type="button" className="rounded border px-3 py-1.5 hover:bg-accent" disabled={!selectedFunction || !DERIVED_FUNCTION_CATALOG.some(spec=>spec.id===nextFunction && [spec.label,spec.id,spec.notation,spec.description].join(" ").toLowerCase().includes(catalogSearch.trim().toLowerCase()))} onClick={addFunction}>+ Add</button>
-        </div>
-        <ol className="space-y-1" aria-label="Function chain (inner to outer)">
-          {steps.map((step,index)=>{
-            const spec=DERIVED_FUNCTION_CATALOG.find(item=>item.id===step.functionId);
-            return <li key={step.id} className="flex flex-wrap items-center gap-2 rounded border px-2 py-1.5">
-              <span className="w-7 text-xs tabular-nums text-muted-foreground">{index+1}.</span>
-              <select aria-label={`Function ${index+1}`} className="min-w-[165px] flex-1 rounded border bg-background px-1.5 py-1" value={step.functionId}
-                onChange={event=>setSteps(current=>current.map(item=>item.id===step.id?{...item,functionId:event.target.value,
-                  parameter:DERIVED_FUNCTION_CATALOG.find(fn=>fn.id===event.target.value)?.parameter?.defaultValue??""}:item))}>
-                {DERIVED_FUNCTION_GROUPS.map(group=><optgroup key={group} label={group}>
-                  {DERIVED_FUNCTION_CATALOG.filter(item=>item.group===group).map(item=><option key={item.id} value={item.id}>{item.label}</option>)}
-                </optgroup>)}
-              </select>
-              {spec?.parameter&&<><input aria-label={`${spec.label}: ${spec.parameter.label}`} title={spec.parameter.label} className="w-24 rounded border bg-background px-2 py-1 font-mono text-xs"
-                value={step.parameter} onChange={event=>setSteps(current=>current.map(item=>item.id===step.id?{...item,parameter:event.target.value}:item))}/><select aria-label={`Input binding ${index+1}`} className="max-w-44 rounded border bg-background p-1 text-xs" value={step.parameter.startsWith("?")?step.parameter:""} onChange={event=>setSteps(current=>current.map(item=>item.id===step.id?{...item,parameter:event.target.value||spec.parameter!.defaultValue}:item))}><option value="">Numeric literal</option>{references.map((ref,i)=><option key={`${ref.id}-${i}`} value={`?${ref.id}`}>{ref.kind}: {ref.label} · ?{ref.id}</option>)}</select></>}
-              <button type="button" aria-label={`Move function ${index+1} inward`} disabled={index===0} className="rounded border px-2 py-1 disabled:opacity-40" onClick={()=>moveStep(index,-1)}>↑</button>
-              <button type="button" aria-label={`Move function ${index+1} outward`} disabled={index===steps.length-1} className="rounded border px-2 py-1 disabled:opacity-40" onClick={()=>moveStep(index,1)}>↓</button>
-              <button type="button" aria-label={`Remove function ${index+1}`} className="rounded border px-2 py-1" onClick={()=>setSteps(current=>current.filter(item=>item.id!==step.id))}>Remove</button>
-            </li>;
-          })}
-          {!steps.length&&<li className="text-xs text-muted-foreground">Choose a function and click Add. Each subsequent function wraps the preceding output.</li>}
-        </ol>
-      </div></TabsContent>
-	  
-	  
-<TabsContent value="strings">
-  <div className="space-y-3 rounded border p-3 text-sm">
-    <div className="space-y-1">
-      <div className="font-medium">Add text operation</div>
-      <div className="flex flex-wrap gap-2">
-        <select
-          aria-label="Next text operation"
-          className="min-w-0 flex-1 rounded border bg-background px-2 py-1.5"
-          value={nextTextOperation}
-          onChange={event=>setNextTextOperation(event.target.value as DerivedTextOperation)}
-        >
-          {DERIVED_TEXT_CATALOG.map(item=>(
-            <option key={item.id} value={item.id}>{item.label}</option>
-          ))}
-        </select>
+    <Tooltip>
+      <TooltipTrigger render={
         <button
           type="button"
-          disabled={textSteps.length>=32}
-          className="rounded border px-3 py-1.5 disabled:opacity-40"
-          onClick={addTextOperation}
+          aria-label={editNode
+            ? `Edit derived facet ${editNode.attributes.label || editNode.id}`
+            : `Derive a function from ${sourceLabel}`}
+          onClick={openEditor}
+          className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded border border-input bg-background text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
-          + Add
+          {editNode
+            ? <Pencil className="size-4" aria-hidden="true" />
+            : <SquareFunction className="size-4" aria-hidden="true" />}
         </button>
-      </div>
-      <p className="text-xs text-muted-foreground">
-        Each subsequent operation wraps the preceding output. Operations are
-        listed from innermost to outermost.
-      </p>
-    </div>
+      } />
+      <TooltipContent>
+        {editNode ? "Edit derived facet" : "Derive… (Functions or SPARQL expression)"}
+      </TooltipContent>
+    </Tooltip>
 
-    <div className="space-y-2">
-      <div className="font-medium">Text chain ({textSteps.length}/32)</div>
-      <ol className="space-y-2">
-        {textSteps.map((step,index)=>{
-          const spec=DERIVED_TEXT_CATALOG.find(item=>item.id===step.operation);
+    <Dialog
+      open={open}
+      onOpenChange={value => {
+        setOpen(value);
+        if (!value) {
+          previewController.current?.abort();
+          setPreviewBusy(false);
+        }
+      }}
+    >
+      <DialogContent
+  aria-label="Derived Facet"
+  className="flex max-h-[85dvh] w-full max-w-2xl flex-col overflow-hidden p-4"
+>
+  <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden pr-1">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden pr-1">
+          <div className="space-y-2">
+            <h2 className="text-sm font-semibold">Derived Facet</h2>
 
-          return (
-            <li key={step.id} className="space-y-2 rounded border p-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="w-7 text-xs tabular-nums text-muted-foreground">
-                  {index+1}.
-                </span>
-                <select
-                  aria-label={`Text operation ${index+1}`}
-                  className="min-w-[165px] flex-1 rounded border bg-background px-1.5 py-1"
-                  value={step.operation}
-                  onChange={event=>setTextSteps(current=>current.map(item=>
-                    item.id===step.id
-                      ? {
-                          ...item,
-                          operation:event.target.value as DerivedTextOperation,
-                          pattern:"",
-                          replacement:"",
-                          flags:"",
-                        }
-                      : item
-                  ))}
-                >
-                  {DERIVED_TEXT_CATALOG.map(item=>(
-                    <option key={item.id} value={item.id}>{item.label}</option>
-                  ))}
-                </select>
+            {graphServer && (
+              <div className="flex min-w-0 items-center gap-2 rounded border px-2 py-1">
+                <div className="min-w-0 flex-1 text-[11px] leading-tight text-muted-foreground">
+                  <div className="truncate">
+                    Graph server: {graphServer.label}
+                    {graphServer.group ? ` (${graphServer.group})` : ""}
+                  </div>
+                  <div className="truncate">
+                    {serverSoftware?.product ?? "Unknown"}
+                    {serverSoftware?.version ? ` (${serverSoftware.version})` : ""}
+                  </div>
+                </div>
 
                 <button
                   type="button"
-                  aria-label={`Move text operation ${index+1} inward`}
-                  disabled={index===0}
-                  className="rounded border px-2 py-1 disabled:opacity-40"
-                  onClick={()=>moveTextStep(index,-1)}
+                  className="inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-xs hover:bg-accent disabled:opacity-40"
+                  disabled={!serverSoftware?.product}
+                  onClick={() => void copyGraphServerLine()}
+                  aria-label="Copy graph server information"
                 >
-                  ↑
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Move text operation ${index+1} outward`}
-                  disabled={index===textSteps.length-1}
-                  className="rounded border px-2 py-1 disabled:opacity-40"
-                  onClick={()=>moveTextStep(index,1)}
-                >
-                  ↓
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Remove text operation ${index+1}`}
-                  className="rounded border px-2 py-1"
-                  onClick={()=>setTextSteps(current=>current.filter(item=>item.id!==step.id))}
-                >
-                  Remove
+                  {serverCopyStatus
+  ? <Check className="size-3.5 text-green-600" aria-hidden="true" />
+  : <Copy className="size-3.5" aria-hidden="true" />
+}
+                  {serverCopyStatus || "Copy"}
                 </button>
               </div>
+            )}
 
-              {spec&&(
-                <p className="pl-9 text-xs text-muted-foreground">
-                  {spec.description}
-                </p>
-              )}
+            {serverSoftwareError && (
+              <p className="text-xs text-muted-foreground">
+                Could not retrieve graph server software information: {serverSoftwareError}
+              </p>
+            )}
 
-              {(step.operation==="replace"||step.operation==="regex")&&(
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <label className="block space-y-1">
-                    <span className="text-xs">Pattern</span>
-                    <input
-                      aria-label={`Pattern for text operation ${index+1}`}
-                      className="w-full rounded border bg-background px-2 py-1 font-mono text-xs"
-                      value={step.pattern}
-                      onChange={event=>setTextSteps(current=>current.map(item=>
-                        item.id===step.id?{...item,pattern:event.target.value}:item
-                      ))}
-                    />
-                  </label>
-                  <label className="block space-y-1">
-                    <span className="text-xs">Regex flags</span>
-                    <input
-                      aria-label={`Regex flags for text operation ${index+1}`}
-                      placeholder="i, m, s, x"
-                      className="w-full rounded border bg-background px-2 py-1 font-mono text-xs"
-                      value={step.flags}
-                      onChange={event=>setTextSteps(current=>current.map(item=>
-                        item.id===step.id?{...item,flags:event.target.value}:item
-                      ))}
-                    />
-                  </label>
+            <p className="text-xs text-muted-foreground">
+              Source: {sourceLabel} ({source.attributes.iri || `?${source.id}`}) · ?{source.id}
+            </p>
+          </div>
+
+          <label className="block space-y-1 text-sm">
+            Facet name
+            <input
+              className="w-full rounded border bg-background px-2 py-1.5"
+              required
+              aria-required="true"
+              maxLength={120}
+              value={name}
+              onChange={event => setName(event.target.value)}
+              placeholder="Population Density"
+            />
+          </label>
+
+          <Tabs
+            value={mode}
+            onValueChange={value => {
+              if (value === "functions" || value === "strings" || value === "expression") {
+                setMode(value);
+              }
+            }}
+          >
+            <TabsList>
+              <TabsTrigger value="functions">Math</TabsTrigger>
+              <TabsTrigger value="strings">Text</TabsTrigger>
+              <TabsTrigger value="expression">SPARQL</TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="functions">
+              <div className="space-y-2 rounded border p-2 text-sm">
+                <div className="text-xs text-muted-foreground">
+                  Mathematical functions shared by function-plot and SPARQL/Virtuoso.
+                  Parameters can use numeric literals or bound Query Tree IDs.
+                  Existing from/fromView constraints retain their FCT scope.
+                  Preview uses one joint solution.
                 </div>
-              )}
 
-              {(step.operation==="replace"||step.operation==="concat")&&(
-                <label className="block space-y-1 pl-9">
-                  <span className="text-xs">
-                    {step.operation==="replace"?"Replacement":"Suffix"}
-                  </span>
-                  <input
-                    aria-label={`${step.operation==="replace"?"Replacement":"Suffix"} for text operation ${index+1}`}
-                    className="w-full rounded border bg-background px-2 py-1 font-mono text-xs"
-                    value={step.replacement}
-                    onChange={event=>setTextSteps(current=>current.map(item=>
-                      item.id===step.id?{...item,replacement:event.target.value}:item
+                <input
+                  aria-label="Search mathematical functions"
+                  value={catalogSearch}
+                  onChange={event => {
+                    const next = event.target.value;
+                    setCatalogSearch(next);
+                    const found = DERIVED_FUNCTION_CATALOG.find(spec =>
+                      [spec.label, spec.id, spec.notation, spec.description]
+                        .join(" ")
+                        .toLowerCase()
+                        .includes(next.trim().toLowerCase())
+                    );
+                    if (found) setNextFunction(found.id);
+                  }}
+                  className="w-full rounded border bg-background px-2 py-1"
+                  placeholder="Search functions…"
+                />
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Function catalogue"
+                    value={nextFunction}
+                    onChange={event => setNextFunction(event.target.value)}
+                    className="min-w-[180px] flex-1 rounded border bg-background px-2 py-1.5"
+                  >
+                    {DERIVED_FUNCTION_GROUPS.map(group => (
+                      <optgroup key={group} label={group}>
+                        {DERIVED_FUNCTION_CATALOG
+                          .filter(spec =>
+                            spec.group === group &&
+                            [spec.label, spec.id, spec.notation, spec.description]
+                              .join(" ")
+                              .toLowerCase()
+                              .includes(catalogSearch.trim().toLowerCase())
+                          )
+                          .map(spec => (
+                            <option key={spec.id} value={spec.id}>
+                              {spec.label} · {spec.notation}
+                            </option>
+                          ))}
+                      </optgroup>
                     ))}
-                  />
-                </label>
-              )}
-            </li>
-          );
-        })}
+                  </select>
 
-        {!textSteps.length&&(
-          <li className="rounded border border-dashed p-3 text-xs text-muted-foreground">
-            Choose a text operation and click Add. Each subsequent operation
-            wraps the preceding output.
-          </li>
-        )}
-      </ol>
-    </div>
-  </div>
-</TabsContent>
+                  <button
+                    type="button"
+                    className="rounded border px-3 py-1.5 hover:bg-accent"
+                    disabled={
+                      !selectedFunction ||
+                      !DERIVED_FUNCTION_CATALOG.some(spec =>
+                        spec.id === nextFunction &&
+                        [spec.label, spec.id, spec.notation, spec.description]
+                          .join(" ")
+                          .toLowerCase()
+                          .includes(catalogSearch.trim().toLowerCase())
+                      )
+                    }
+                    onClick={addFunction}
+                  >
+                    + Add
+                  </button>
+                </div>
 
-	  
-	  <TabsContent value="expression"><label className="block space-y-1 text-sm">SPARQL expression
-        <textarea className="w-full rounded border bg-background px-2 py-1.5 font-mono text-xs" rows={5} maxLength={4096} spellCheck={false}
-          value={expression} onChange={event=>setExpression(event.target.value)} placeholder={`xsd:double(?${source.id}) / xsd:double(?otherNodeId)`}/>
-      </label></TabsContent></Tabs>
-      <div className="space-y-1 rounded border p-2">
-        <div className="text-xs font-medium">Generated SPARQL expression</div>
-        <pre className="max-h-24 overflow-auto whitespace-pre-wrap break-all font-mono text-xs">{expressionText || `?${source.id}`}</pre>
-      </div>
-      <div className="space-y-2 rounded border p-2 text-xs" aria-live="polite">
-        <div className="flex items-center justify-between gap-2"><strong>Real FCT sample</strong>
-          <button type="button" disabled={previewBusy || !expressionText.trim()} className="rounded border px-2 py-1 disabled:opacity-40" onClick={requestPreview}>
-            {previewBusy?"Evaluating…":"Preview input → output"}</button>
+                <ol className="space-y-1" aria-label="Function chain (inner to outer)">
+                  {steps.map((step, index) => {
+                    const spec = DERIVED_FUNCTION_CATALOG.find(item => item.id === step.functionId);
+
+                    return (
+                      <li key={step.id} className="flex flex-wrap items-center gap-2 rounded border px-2 py-1.5">
+                        <span className="w-7 text-xs tabular-nums text-muted-foreground">
+                          {index + 1}.
+                        </span>
+
+                        <select
+                          aria-label={`Function ${index + 1}`}
+                          className="min-w-[165px] flex-1 rounded border bg-background px-1.5 py-1"
+                          value={step.functionId}
+                          onChange={event => setSteps(current =>
+                            current.map(item =>
+                              item.id === step.id
+                                ? {
+                                    ...item,
+                                    functionId: event.target.value,
+                                    parameter: DERIVED_FUNCTION_CATALOG.find(fn =>
+                                      fn.id === event.target.value
+                                    )?.parameter?.defaultValue ?? ""
+                                  }
+                                : item
+                            )
+                          )}
+                        >
+                          {DERIVED_FUNCTION_GROUPS.map(group => (
+                            <optgroup key={group} label={group}>
+                              {DERIVED_FUNCTION_CATALOG
+                                .filter(item => item.group === group)
+                                .map(item => (
+                                  <option key={item.id} value={item.id}>
+                                    {item.label}
+                                  </option>
+                                ))}
+                            </optgroup>
+                          ))}
+                        </select>
+
+                        {spec?.parameter && (
+                          <>
+                            <input
+                              aria-label={`${spec.label}: ${spec.parameter.label}`}
+                              title={spec.parameter.label}
+                              className="w-24 rounded border bg-background px-2 py-1 font-mono text-xs"
+                              value={step.parameter}
+                              onChange={event => setSteps(current =>
+                                current.map(item =>
+                                  item.id === step.id
+                                    ? { ...item, parameter: event.target.value }
+                                    : item
+                                )
+                              )}
+                            />
+
+                            <select
+                              aria-label={`Input binding ${index + 1}`}
+                              className="max-w-44 rounded border bg-background p-1 text-xs"
+                              value={step.parameter.startsWith("?") ? step.parameter : ""}
+                              onChange={event => setSteps(current =>
+                                current.map(item =>
+                                  item.id === step.id
+                                    ? {
+                                        ...item,
+                                        parameter: event.target.value || spec.parameter!.defaultValue
+                                      }
+                                    : item
+                                )
+                              )}
+                            >
+                              <option value="">Numeric literal</option>
+                              {references.map((ref, i) => (
+                                <option key={`${ref.id}-${i}`} value={`?${ref.id}`}>
+                                  {ref.kind}: {ref.label} · ?{ref.id}
+                                </option>
+                              ))}
+                            </select>
+                          </>
+                        )}
+
+                        <button
+                          type="button"
+                          aria-label={`Move function ${index + 1} inward`}
+                          disabled={index === 0}
+                          className="rounded border px-2 py-1 disabled:opacity-40"
+                          onClick={() => moveStep(index, -1)}
+                        >
+                          ↑
+                        </button>
+
+                        <button
+                          type="button"
+                          aria-label={`Move function ${index + 1} outward`}
+                          disabled={index === steps.length - 1}
+                          className="rounded border px-2 py-1 disabled:opacity-40"
+                          onClick={() => moveStep(index, 1)}
+                        >
+                          ↓
+                        </button>
+
+                        <button
+                          type="button"
+                          aria-label={`Remove function ${index + 1}`}
+                          className="rounded border px-2 py-1"
+                          onClick={() => setSteps(current =>
+                            current.filter(item => item.id !== step.id)
+                          )}
+                        >
+                          Remove
+                        </button>
+                      </li>
+                    );
+                  })}
+
+                  {!steps.length && (
+                    <li className="text-xs text-muted-foreground">
+                      Choose a function and click Add. Each subsequent function wraps the preceding output.
+                    </li>
+                  )}
+                </ol>
+              </div>
+            </TabsContent>
+
+            <TabsContent value="strings">
+  <div className="max-h-[22vh] space-y-3 overflow-y-auto rounded border p-3 text-sm">
+                <div className="space-y-1">
+                  <div className="font-medium">Add text operation</div>
+
+                  <div className="flex flex-wrap gap-2">
+                    <select
+                      aria-label="Next text operation"
+                      className="min-w-0 flex-1 rounded border bg-background px-2 py-1.5"
+                      value={nextTextOperation}
+                      onChange={event => setNextTextOperation(event.target.value as DerivedTextOperation)}
+                    >
+                      {DERIVED_TEXT_CATALOG.map(item => (
+                        <option key={item.id} value={item.id}>{item.label}</option>
+                      ))}
+                    </select>
+
+                    <button
+                      type="button"
+                      disabled={textSteps.length >= 32}
+                      className="rounded border px-3 py-1.5 disabled:opacity-40"
+                      onClick={addTextOperation}
+                    >
+                      + Add
+                    </button>
+                  </div>
+
+                  <p className="text-xs text-muted-foreground">
+                    Each subsequent operation wraps the preceding output. Operations are listed from innermost to outermost.
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="font-medium">Text chain ({textSteps.length}/32)</div>
+
+                  <ol className="space-y-2">
+                    {textSteps.map((step, index) => {
+                      const spec = DERIVED_TEXT_CATALOG.find(item => item.id === step.operation);
+
+                      return (
+                        <li key={step.id} className="space-y-2 rounded border p-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="w-7 text-xs tabular-nums text-muted-foreground">
+                              {index + 1}.
+                            </span>
+
+                            <select
+                              aria-label={`Text operation ${index + 1}`}
+                              className="min-w-[165px] flex-1 rounded border bg-background px-1.5 py-1"
+                              value={step.operation}
+                              onChange={event => setTextSteps(current =>
+                                current.map(item =>
+                                  item.id === step.id
+                                    ? {
+                                        ...item,
+                                        operation: event.target.value as DerivedTextOperation,
+                                        pattern: "",
+                                        replacement: "",
+                                        flags: ""
+                                      }
+                                    : item
+                                )
+                              )}
+                            >
+                              {DERIVED_TEXT_CATALOG.map(item => (
+                                <option key={item.id} value={item.id}>{item.label}</option>
+                              ))}
+                            </select>
+
+                            <button
+                              type="button"
+                              aria-label={`Move text operation ${index + 1} inward`}
+                              disabled={index === 0}
+                              className="rounded border px-2 py-1 disabled:opacity-40"
+                              onClick={() => moveTextStep(index, -1)}
+                            >
+                              ↑
+                            </button>
+
+                            <button
+                              type="button"
+                              aria-label={`Move text operation ${index + 1} outward`}
+                              disabled={index === textSteps.length - 1}
+                              className="rounded border px-2 py-1 disabled:opacity-40"
+                              onClick={() => moveTextStep(index, 1)}
+                            >
+                              ↓
+                            </button>
+
+                            <button
+                              type="button"
+                              aria-label={`Remove text operation ${index + 1}`}
+                              className="rounded border px-2 py-1"
+                              onClick={() => setTextSteps(current =>
+                                current.filter(item => item.id !== step.id)
+                              )}
+                            >
+                              Remove
+                            </button>
+                          </div>
+
+                          {spec && (
+                            <p className="pl-9 text-xs text-muted-foreground">
+                              {spec.description}
+                            </p>
+                          )}
+
+                          {(step.operation === "replace" || step.operation === "regex") && (
+                            <div className="grid gap-2 sm:grid-cols-2">
+                              <label className="block space-y-1">
+                                <span className="text-xs">Pattern</span>
+                                <input
+                                  aria-label={`Pattern for text operation ${index + 1}`}
+                                  className="w-full rounded border bg-background px-2 py-1 font-mono text-xs"
+                                  value={step.pattern}
+                                  onChange={event => setTextSteps(current =>
+                                    current.map(item =>
+                                      item.id === step.id
+                                        ? { ...item, pattern: event.target.value }
+                                        : item
+                                    )
+                                  )}
+                                />
+                              </label>
+
+                              <label className="block space-y-1">
+                                <span className="text-xs">Regex flags</span>
+                                <input
+                                  aria-label={`Regex flags for text operation ${index + 1}`}
+                                  placeholder="i, m, s, x"
+                                  className="w-full rounded border bg-background px-2 py-1 font-mono text-xs"
+                                  value={step.flags}
+                                  onChange={event => setTextSteps(current =>
+                                    current.map(item =>
+                                      item.id === step.id
+                                        ? { ...item, flags: event.target.value }
+                                        : item
+                                    )
+                                  )}
+                                />
+                              </label>
+                            </div>
+                          )}
+
+                          {(step.operation === "replace" || step.operation === "concat") && (
+                            <label className="block space-y-1 pl-9">
+                              <span className="text-xs">
+                                {step.operation === "replace" ? "Replacement" : "Suffix"}
+                              </span>
+                              <input
+                                aria-label={`${step.operation === "replace" ? "Replacement" : "Suffix"} for text operation ${index + 1}`}
+                                className="w-full rounded border bg-background px-2 py-1 font-mono text-xs"
+                                value={step.replacement}
+                                onChange={event => setTextSteps(current =>
+                                  current.map(item =>
+                                    item.id === step.id
+                                      ? { ...item, replacement: event.target.value }
+                                      : item
+                                  )
+                                )}
+                              />
+                            </label>
+                          )}
+                        </li>
+                      );
+                    })}
+
+                    {!textSteps.length && (
+                      <li className="rounded border border-dashed p-3 text-xs text-muted-foreground">
+                        Choose a text operation and click Add. Each subsequent operation wraps the preceding output.
+                      </li>
+                    )}
+                  </ol>
+                </div>
+              </div>
+            </TabsContent>
+
+            <TabsContent value="expression">
+              <label className="block space-y-1 text-sm">
+                SPARQL expression
+                <textarea
+                  className="w-full rounded border bg-background px-2 py-1.5 font-mono text-xs"
+                  rows={5}
+                  maxLength={4096}
+                  spellCheck={false}
+                  value={expression}
+                  onChange={event => setExpression(event.target.value)}
+                  placeholder={`xsd:double(?${source.id}) / xsd:double(?otherNodeId)`}
+                />
+              </label>
+            </TabsContent>
+          </Tabs>
+
+          <div className="space-y-1 rounded border p-2">
+            <div className="text-xs font-medium">Generated SPARQL expression</div>
+            <pre className="max-h-24 overflow-auto whitespace-pre-wrap break-all font-mono text-xs">
+              {expressionText || `?${source.id}`}
+            </pre>
+          </div>
+
+          <div className="space-y-2 rounded border p-2 text-xs" aria-live="polite">
+            <div className="flex items-center justify-between gap-2">
+              <strong>Real FCT sample</strong>
+              <button
+                type="button"
+                disabled={previewBusy || !expressionText.trim()}
+                className="rounded border px-2 py-1 disabled:opacity-40"
+                onClick={requestPreview}
+              >
+                {previewBusy ? "Evaluating…" : "Preview input → output"}
+              </button>
+            </div>
+
+            {preview?.error && (
+              <ErrorDetails prefix="Derived facet preview" error={preview.error} />
+            )}
+
+            {preview && !preview.error && (
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+                <dt className="text-muted-foreground">Input</dt>
+                <dd className="break-all font-mono">
+                  {preview.input} <span className="text-muted-foreground">({preview.inputType})</span>
+                </dd>
+
+                {preview.operands?.filter(operand => operand.id !== source.id).map(operand => (
+                  <div key={operand.id} className="contents">
+                    <dt className="text-muted-foreground">
+                      {references.find(ref => ref.id === operand.id)?.label ?? operand.id} · ?{operand.id}
+                    </dt>
+                    <dd className="break-all font-mono">
+                      {operand.value} <span className="text-muted-foreground">({operand.datatype})</span>
+                    </dd>
+                  </div>
+                ))}
+
+                <dt className="text-muted-foreground">Output</dt>
+                <dd className="break-all font-mono">
+                  {preview.output} <span className="text-muted-foreground">({preview.outputType})</span>
+                </dd>
+              </dl>
+            )}
+
+            {!preview && (
+              <div className="text-muted-foreground">
+                Preview fetches one source value from the active FCT scope and evaluates the expression using the selected Virtuoso server. No local approximation.
+              </div>
+            )}
+          </div>
+
+          <details className="text-xs text-muted-foreground">
+            <summary className="cursor-pointer">Missing and invalid values</summary>
+            <p className="py-2">
+              Missing relationships follow ordinary FCT matching. Evaluation errors leave derived bindings unbound; zero, false, and empty strings remain distinct. No automatic substitutions or conditional controls.
+            </p>
+          </details>
+
+          {error && <ErrorDetails prefix="Derived facet" error={error} />}
         </div>
-        {preview?.error&&<ErrorDetails prefix="Derived facet preview" error={preview.error}/>}
-        {preview&&!preview.error&&<dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
-          <dt className="text-muted-foreground">Input</dt><dd className="break-all font-mono">{preview.input} <span className="text-muted-foreground">({preview.inputType})</span></dd>
-          {preview.operands?.filter(operand=>operand.id!==source.id).map(operand=><div key={operand.id} className="contents"><dt className="text-muted-foreground">{references.find(ref=>ref.id===operand.id)?.label ?? operand.id} · ?{operand.id}</dt><dd className="break-all font-mono">{operand.value} <span className="text-muted-foreground">({operand.datatype})</span></dd></div>)}
-          <dt className="text-muted-foreground">Output</dt><dd className="break-all font-mono">{preview.output} <span className="text-muted-foreground">({preview.outputType})</span></dd>
-        </dl>}
-        {!preview&&<div className="text-muted-foreground">Preview fetches one source value from the active FCT scope and evaluates the expression using the selected Virtuoso server. No local approximation.</div>}
       </div>
-      <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Missing and invalid values</summary>
-        <p className="py-2">Missing relationships follow ordinary FCT matching. Evaluation errors leave derived bindings unbound; zero, false, and empty strings remain distinct. No automatic substitutions or conditional controls.</p>
-      </details>
-      {error&&<ErrorDetails prefix="Derived facet" error={error}/>}
-      <DialogFooter className="-mx-4 -mb-4">
-        <button className="rounded border px-3 py-1.5 text-sm hover:bg-accent" onClick={()=>setOpen(false)}>Cancel</button>
-        <button className="rounded bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-40" disabled={!name.trim()} onClick={apply}>Apply</button>
-      </DialogFooter>
-    </DialogContent></Dialog>
+       <DialogFooter className="shrink-0 border-t pt-3">
+          <button
+            type="button"
+            className="rounded border px-3 py-1.5 text-sm hover:bg-accent"
+            onClick={() => setOpen(false)}
+          >
+            Cancel
+          </button>
+
+          <button
+            type="button"
+            className="rounded border px-3 py-1.5 text-sm hover:bg-accent disabled:opacity-40"
+            disabled={!name.trim()}
+            onClick={() => apply(false)}
+          >
+            Apply
+          </button>
+
+          <button
+            type="button"
+            className="rounded bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-40"
+            disabled={!name.trim()}
+            onClick={() => apply(true)}
+          >
+            <span className="inline-flex items-center gap-1">
+  Apply and Go To
+  <ArrowRight className="size-4" aria-hidden="true" />
+</span>
+          </button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </>;
+
 }
 
-export function PersonalFacetButtonTray({ source, pageTerms, actions, approvalRevision, sessionKey, sessionActive, coordinator, scope, generation, foregroundReady }: DiscoveryAuthority & {
-  source?: FctQueryNode; pageTerms: readonly SparqlBindingTerm[]; actions: LeftWidgetTrayAction[]; approvalRevision: number; sessionActive: boolean; foregroundReady: boolean;
+export function PersonalFacetButtonTray({
+  source,
+  pageTerms,
+  actions,
+  approvalRevision,
+  sessionKey,
+  sessionActive,
+  coordinator,
+  scope,
+  generation,
+  foregroundReady,
+  fctEndpoints,
+}: DiscoveryAuthority & {
+  source?: FctQueryNode;
+  pageTerms: readonly SparqlBindingTerm[];
+  actions: LeftWidgetTrayAction[];
+  approvalRevision: number;
+  sessionActive: boolean;
+  foregroundReady: boolean;
+  fctEndpoints: EndpointOption[];
 }) {
   const property = source?.attributes.iri ?? "";
   const [approval, setApproval] = useState<{
@@ -567,10 +1034,10 @@ export function PersonalFacetButtonTray({ source, pageTerms, actions, approvalRe
   function byRid(nodes:FctQueryNode[],rid:string):FctQueryNode|undefined{for(const n of nodes){if(n.attributes.rid===rid)return n;const found=byRid(n.children,rid);if(found)return found;}}
   const editSource=source&&["inline","function"].includes(source.attributes.derive??"")&&source.attributes.pid?byRid(tree.children,source.attributes.pid):undefined;
   const available = [
-    ...(editSource&&source?[{id:"edit-derived",label:"Edit derived facet",icon:<Pencil className="size-4"/>,render:<InlineDerivedFacetButton source={editSource} editNode={source} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/>}]:[]),
+    ...(editSource&&source?[{id:"edit-derived",label:"Edit derived facet",icon:<Pencil className="size-4"/>,render:<InlineDerivedFacetButton source={editSource} fctEndpoints={fctEndpoints} editNode={source} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/>}]:[]),
     ...actions,
     { id: "inline", label: "Derive…", icon: <SquareFunction className="size-4"/>, when: Boolean(source && (source.name === "property" || source.name === "property-of")),
-      render: source ? <InlineDerivedFacetButton source={source} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/> : null } satisfies LeftWidgetTrayAction,
+      render: source ? <InlineDerivedFacetButton source={source} fctEndpoints={fctEndpoints} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/> : null } satisfies LeftWidgetTrayAction,
   ].map(action => action.id === "derived" ? {
     ...action, when: Boolean(source && fields.length),
     render: source && fields.length ? <DerivedFacetButton source={source} coordinator={coordinator} scope={scope} generation={generation} sessionKey={sessionKey} approvalRevision={approvalRevision} /> : undefined,

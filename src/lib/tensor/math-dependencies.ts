@@ -152,6 +152,33 @@ export function inlineResolvedMathDefinitions(tree:FctQueryTree,definitions:Read
   };
   return {...tree,children:rewrite(tree.children,resolve)};
 }
+export function collectReferencedMathDefinitions(source:FctQueryTree,resolved:FctQueryTree):readonly MathFormulaDefinition[]{
+  const definitions=new Map<string,MathFormulaDefinition>();
+  const visit=(sourceNodes:readonly FctQueryNode[],resolvedNodes:readonly FctQueryNode[])=>{
+    sourceNodes.forEach((node,index)=>{
+      const resolvedNode=resolvedNodes[index];
+      if(!resolvedNode)throw new Error("Math dependency resolution changed the query tree shape.");
+      if((node.name==="metric"||node.name==="aggregation")&&node.attributes.type==="custom"){
+        const reference=node.children.find(child=>child.name==="latex");
+        if(reference?.attributes.ref){
+          const match=/^math:([A-Za-z][A-Za-z0-9._-]{0,95})$/.exec(reference.attributes.ref);
+          const version=reference.attributes.version??"";
+          if(!match)throw new Error("Invalid custom math reference.");
+          const latex=resolvedNode.children.find(child=>child.name==="latex")?.text??"";
+          const kind:MathFormulaKind=node.name==="metric"?"distance":"aggregation";
+          const parameters=kind==="distance"
+            ?[{name:"v_1",order:1,comment:"Prototype numeric value"},{name:"v_2",order:2,comment:"Candidate numeric value"}]
+            :node.children.filter(child=>child.name==="argument").map((argument,parameterIndex)=>({name:argument.attributes.name??"x_"+(parameterIndex+1),order:parameterIndex+1,comment:argument.attributes.comment??""}));
+          const definition=validateDefinition({iri:subjectIri(match[1],version),name:match[1],version,kind,latex,parameters});
+          definitions.set(definition.iri,definition);
+        }
+      }
+      visit(node.children,resolvedNode.children);
+    });
+  };
+  visit(source.children,resolved.children);
+  return Object.freeze([...definitions.values()]);
+}
 export async function personalMathAddress():Promise<string>{return (await personalContext()).addr;}
 async function loadMathDefinitionsFromGraph(graph:string,runner:QueryRunner):Promise<readonly MathFormulaDefinition[]> {
   if(!/^[A-Za-z][A-Za-z0-9+.-]*:[^\\s<>"{}|^\x60\\\\]+$/.test(graph))throw new Error("Math registry: auxiliary graph must be an absolute RDF IRI.");

@@ -31,7 +31,7 @@ import type {SankeyCoverageGraph} from "@/lib/sankey-coverage";
 import {D3SankeyDiagram} from "@/canvas/tab/analyze/d3-sankey";
 import {OrUidIcon} from "@/components/ui/or-uid-label";
 import {Checkbox} from "@/components/ui/checkbox";
-import {savePersonalMathDefinition,loadPersonalMathDefinitions,resolveTensorMathDependencies,type MathFormulaDefinition,type MathFormulaKind} from "@/lib/tensor/math-dependencies";
+import {savePersonalMathDefinition,loadPersonalMathDefinitions,resolveTensorMathDependencies,collectReferencedMathDefinitions,type MathFormulaDefinition,type MathFormulaKind} from "@/lib/tensor/math-dependencies";
 import {loadPersonalAuthSession} from "@/lib/personal-auth";
 const URN="urn:maestro:component:view:provider";
 const supportedInputs=new Set(["TensorRDFTermPair","TensorNumberPair","TensorStringPair","TensorDateTimePair","TensorPredicatePair","TensorResourcePair"].map(k=>MUI+k));
@@ -233,7 +233,19 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
   },[trace,nodeId,tab,sourceXml,initialXml,tree.attributes.id]);
   useEffect(()=>{let active=true;const api=window.MaestroProvider,signal=api?.getMountSignal(URN);if(!api||!signal||signal.aborted){setError("The approved Perspective is no longer mounted.");return;}
     void providerTensorRegistry(api,signal).then(r=>{if(active&&!signal.aborted)setRegistry(r);},e=>{if(active&&!signal.aborted)setError(e instanceof Error?e.message:String(e));});
-    void loadPersonalAuthSession().then(session=>{if(!active||signal.aborted)return;setPersonalSessionAvailable(Boolean(session));if(session)return loadPersonalMathDefinitions(signal,api.getWorkspaceContext(signal).scope).then(definitions=>{if(active&&!signal.aborted)setSavedMathDefinitions(definitions);});}).catch(e=>{if(active&&!signal.aborted)setError(e instanceof Error?e.message:String(e));});return()=>{active=false;};},[]);
+    void loadPersonalAuthSession().then(async session=>{
+      if(!active||signal.aborted)return;
+      setPersonalSessionAvailable(Boolean(session));
+      const scope=api.getWorkspaceContext(signal).scope;
+      const personal=session?await loadPersonalMathDefinitions(signal,scope):[];
+      const hasReferences=(nodes:readonly FctQueryNode[]):boolean=>nodes.some(n=>Boolean(n.name==="latex"&&n.attributes.ref)||hasReferences(n.children));
+      const resolved=hasReferences(tree.children)?await resolveTensorMathDependencies(tree,api,signal,scope):tree;
+      const referenced=collectReferencedMathDefinitions(tree,resolved);
+      const merged=new Map<string,MathFormulaDefinition>();
+      for(const definition of personal)merged.set(definition.iri,definition);
+      for(const definition of referenced)merged.set(definition.iri,definition);
+      if(active&&!signal.aborted)setSavedMathDefinitions([...merged.values()]);
+    }).catch(e=>{if(active&&!signal.aborted)setError(e instanceof Error?e.message:String(e));});return()=>{active=false;};},[]);
   const root=nodeId===draft.attributes.id;
   const node=root?{id:nodeId,name:"query",attributes:draft.attributes,children:draft.children}:findAuthoringNode(draft,nodeId);
   if(!node)return <div><p role="alert">The query node no longer exists.</p><DialogFooter><Button variant="outline" onClick={onCancel}>Close</Button></DialogFooter></div>;

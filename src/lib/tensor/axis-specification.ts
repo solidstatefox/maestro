@@ -1,8 +1,11 @@
 /** Authoring grammar for <axis>. Function implementations remain registry-owned. */
 import type { FctQueryNode } from "../fct-query";
+import { isValidFctNodeId } from "../fct-node-identity";
 import { MUI, validateParameters, validateValue, type Parameter, type TensorCatalog, type Definition, type ComparisonMetadata } from "./catalog";
 export type FunctionReference = Readonly<{ iri: string; version: string; metadata: ComparisonMetadata }>;
-export type PolygonSpecification = Readonly<{ aggregation: FunctionReference; specification: FunctionReference }>;
+export type CustomAggregationArgument = Readonly<{ name: string; nodeId: string }>;
+export type CustomAggregation = Readonly<{ latex: string; arguments: readonly CustomAggregationArgument[] }>;
+export type PolygonSpecification = Readonly<{ aggregation: FunctionReference; customAggregation?: CustomAggregation; specification: FunctionReference }>;
 export type AxisSpecification = Readonly<{
   mode: "recursive" | "terminal";
   metric?: FunctionReference; normalization?: FunctionReference; customMetric?: string;
@@ -74,8 +77,30 @@ export function polygonSpecification(registry: TensorCatalog, axis?: FctQueryNod
     attrs(axis, []);
     if (axis.children.some(n => !["aggregation", "specification"].includes(n.name))) fail("root axis accepts only polygon functions");
   }
+  const aggregationNode = single(axis, "aggregation");
+  let customAggregation: CustomAggregation | undefined;
+  if (aggregationNode?.attributes.type === "custom") {
+    if (Object.keys(aggregationNode.attributes).some(k => k !== "id" && k !== "type")) fail("custom aggregation has unexpected attributes");
+    if (aggregationNode.text?.trim()) fail("unexpected text in custom aggregation");
+    const latexNodes = aggregationNode.children.filter(n => n.name === "latex");
+    if (latexNodes.length !== 1) fail("custom aggregation requires exactly one LaTeX expression");
+    const latexNode = latexNodes[0];
+    if (Object.keys(latexNode.attributes).some(k => k !== "id") || latexNode.children.length || (latexNode.text ?? "").length > 4096 || !(latexNode.text ?? "").trim()) fail("invalid custom aggregation LaTeX");
+    const args: CustomAggregationArgument[] = [];
+    const names = new Set<string>();
+    for (const argument of aggregationNode.children.filter(n => n.name === "argument")) {
+      leaf(argument, ["name", "node"]);
+      const name = argument.attributes.name ?? "", nodeId = argument.attributes.node ?? "";
+      if (!/^x_[1-9][0-9]*$/.test(name) || names.has(name) || !isValidFctNodeId(nodeId)) fail("invalid or duplicate custom aggregation argument");
+      names.add(name);
+      args.push(Object.freeze({ name, nodeId }));
+    }
+    if (aggregationNode.children.some(n => n.name !== "latex" && n.name !== "argument")) fail("unexpected custom aggregation child");
+    customAggregation = Object.freeze({ latex: latexNode.text ?? "", arguments: Object.freeze(args) });
+  }
   return Object.freeze({
-    aggregation: functionRef(registry, single(axis, "aggregation"), MUI + "WeightedRadialRMS", ["AggregationFunction"]),
+    aggregation: functionRef(registry, aggregationNode?.attributes.type === "custom" ? undefined : aggregationNode, MUI + "WeightedRadialRMS", ["AggregationFunction"]),
+    ...(customAggregation ? { customAggregation } : {}),
     specification: functionRef(registry, single(axis, "specification"), MUI + "ExponentialSpecification", ["SpecificationFunction"]),
   });
 }

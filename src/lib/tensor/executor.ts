@@ -8,6 +8,7 @@ import type { ComparisonProvenance, PrototypeAxis, PrototypeFeature } from "./co
 import type { CandidateAxis, CandidateTensor, CandidateObject } from "./evidence";
 import type { materializeTensorExecutionPlan } from "./execution-plan";
 import { MUI, type TensorRegistry } from "./registry";
+import { ComputeEngine } from "@cortex-js/compute-engine";
 
 import { snapshotMaestroKinds, type MaestroKindSnapshot } from "../maestro-kinds";
 import { IncompatibleTensorOperand, resolveTensorOperand, type ResolvedOperand, type OperandInterpretation } from "./operand";
@@ -64,6 +65,36 @@ export type TensorExecutionResult = Readonly<{
 const fail = (message: string): never => { throw new Error(`Tensor executor: ${message}`); };
 const unit = (n: number): number => Number.isFinite(n) && n >= 0 && n <= 1 ? n : fail("invalid unit closeness");
 const keyOrder = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
+type CustomMathExpression = { subs(values: Record<string, number>): { evaluate(): { N(): { numericValue: number | null } } } };
+function evaluateCustomAggregation(latex: string, values: Record<string, number>): number {
+  const engine = new ComputeEngine();
+  const expression = engine.parse(latex) as unknown as CustomMathExpression;
+  const result = expression.subs(values).evaluate().N().numericValue;
+  if (typeof result !== "number" || !Number.isFinite(result)) return fail("custom aggregation did not produce a finite numeric result");
+  return result;
+}
+function customAggregationValues(
+  custom: NonNullable<PolygonSpecification["customAggregation"]>,
+  witnessRows: readonly number[],
+  rows: readonly import("./evidence").EvidenceRow[],
+): Record<string, number> {
+  const values: Record<string, number> = Object.create(null);
+  for (const argument of custom.arguments) {
+    const observed = new Set<number>();
+    for (const rowIndex of witnessRows) {
+      const term = rows[rowIndex]?.bindings[argument.nodeId];
+      if (!term || term.type !== "literal" || !term.datatype || !/(?:#)(?:decimal|integer|int|long|short|byte|double|float|nonNegativeInteger|positiveInteger|unsignedLong|unsignedInt)$/.test(term.datatype)) {
+        return fail(`custom aggregation binding ${argument.nodeId} must resolve to a numeric literal`);
+      }
+      const value = Number(term.value);
+      if (!Number.isFinite(value)) return fail(`custom aggregation binding ${argument.nodeId} is not finite`);
+      observed.add(value);
+    }
+    if (observed.size !== 1) return fail(`custom aggregation binding ${argument.nodeId} is missing or ambiguous across the candidate evidence`);
+    values[argument.name] = observed.values().next().value as number;
+  }
+  return values;
+}
 
 function functionTrace(registry: TensorRegistry, ref: FunctionReference): FunctionTrace {
   const d = registry.get(ref.iri, ref.version);
@@ -339,7 +370,7 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
       return Object.freeze({...a, activeWeight:weight});
     });
     if (state === "scored" && !maxActive) state = "unknown";
-    const base = state === "scored" ? unit(registry.aggregate(aggregation.iri, scores, weights, aggregation.metadata, aggregation.version)) : null;
+    const base = state === "scored" ? unit(spec.customAggregation ? evaluateCustomAggregation(spec.customAggregation.latex, customAggregationValues(spec.customAggregation, witnessRows, evidence.rows)) : registry.aggregate(aggregation.iri, scores, weights, aggregation.metadata, aggregation.version)) : null;
     const score = base === null ? null : unit(registry.specification(specification.iri, base, groups, specification.version));
     check();
     const trace:PolygonTrace=Object.freeze({ prototype: termCopy(prototype), candidate: termCopy(candidate), witnessRows: witnessCopy(witnessRows), state, base, score, aggregation, specification, axes: Object.freeze(weightedAxes) });

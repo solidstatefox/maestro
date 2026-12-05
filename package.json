@@ -69,7 +69,8 @@
     "undici": "7.30.0",
     "xml-formatter": "^3.7.0",
     "xslt3": "^2.7.0",
-    "xstate": "^5.33.4"
+    "xstate": "^5.33.4",
+    "@cortex-js/compute-engine": "0.126.2"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",

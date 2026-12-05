@@ -48,6 +48,7 @@
   "tensor/distance/graph.ttl": "tensor",
   "tensor/distance/lexical.ttl": "tensor",
   "tensor/distance/numeric.ttl": "tensor",
+  "tensor/distance/ontological.ttl": "tensor",
   "tensor/distance/semantic-text.ttl": "tensor",
   "tensor/distance/set.ttl": "tensor",
   "tensor/distance/spatial.ttl": "tensor",

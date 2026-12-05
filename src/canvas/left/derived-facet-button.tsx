@@ -232,7 +232,12 @@ const textStepCounter=useRef(0);
       .map(option => option.value)
       .filter(radix => (supportedRadixConversions[radix]?.length ?? 0) > 0);
 
-    if (!availableSources.length) return;
+    if (!availableSources.length) {
+      if (serverSoftware) {
+        setSteps(current => current.filter(step => step.functionId !== "toRadix"));
+      }
+      return;
+    }
 
     setSteps(current => {
       let changed = false;
@@ -256,7 +261,7 @@ const textStepCounter=useRef(0);
 
       return changed ? next : current;
     });
-  }, [supportedRadixConversions]);
+  }, [supportedRadixConversions, serverSoftware]);
   const [preview,setPreview]=useState<{input:string;inputType:string;output:string;outputType:string;error:string;formula:string;operands?:{id:string;value:string;datatype:string}[]}|null>(null);
   const [previewBusy,setPreviewBusy]=useState(false);
   const previewController=useRef<AbortController|null>(null);
@@ -763,7 +768,7 @@ typeof step.length === "string"
         className="rounded border px-3 py-1.5 hover:bg-accent"
         disabled={
           !selectedFunction ||
-          !DERIVED_FUNCTION_CATALOG.some(spec =>
+          !availableFunctionCatalog.some(spec =>
             spec.id === nextFunction &&
             [spec.label, spec.id, spec.notation, spec.description]
               .join(" ")
@@ -779,7 +784,7 @@ typeof step.length === "string"
 
     <ol className="space-y-1" aria-label="Function chain (inner to outer)">
       {steps.map((step, index) => {
-        const spec = DERIVED_FUNCTION_CATALOG.find(item => item.id === step.functionId);
+        const spec = availableFunctionCatalog.find(item => item.id === step.functionId);
 
         return (
           <li key={step.id} className="flex flex-wrap items-center gap-2 rounded border px-2 py-1.5">

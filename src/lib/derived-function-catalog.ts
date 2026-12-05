@@ -211,105 +211,36 @@ function buildPaddedBinary(value: string): string {
 }
 
 /**
- * Decode binary or hexadecimal text into a canonical decimal integer.
- *
- * decode_to_intvec packs the input bits into 30-bit integer-vector elements.
- * A maximum 60-bit input therefore requires at most two elements.
- *
- * Binary:      alphabet "01", 1 bit per character.
- * Hexadecimal: alphabet "0123456789ABCDEF", 4 bits per character.
- *
- * The two elements are combined using integer arithmetic:
- * high * 2^30 + low.
- *
- * Supports unsigned integers up to 60 bits.
+ * Decode binary or hexadecimal text into decimal using SPARQL string
+ * functions and arithmetic, not server-specific integer-vector BIFs.
  */
-function buildRadixToDecimal(
-  expression: string,
-  source: "binary" | "hexadecimal",
-): string {
+function buildRadixToDecimal(expression: string, source: "binary" | "hexadecimal"): string {
   const raw = `UCASE(STR((${expression})))`;
-
-  const normalized = source === "binary"
-    ? `REPLACE(${raw}, "^0B", "")`
-    : `REPLACE(${raw}, "^0X", "")`;
-
-  const alphabet = source === "binary"
-    ? "01"
-    : "0123456789ABCDEF";
-
-  const validPattern = source === "binary"
-    ? `^[01]{1,${RADIX_MAX_BITS}}$`
-    : "^[0-9A-F]{1,15}$";
-
-  const vector =
-    `bif:decode_to_intvec(${normalized}, "${alphabet}", 30)`;
-
-  const vectorLength = `bif:length(${vector})`;
-  const high = `bif:aref(${vector}, 0)`;
-  const low = `bif:aref(${vector}, 1)`;
-
-  const decimal = `IF(
-    ${vectorLength} > 1,
-    ((${high} * 1073741824) + ${low}),
-    ${high}
-  )`;
-
-  return `IF(
-    REGEX(${normalized}, "${validPattern}"),
-    ${decimal},
-    (1 / 0)
-  )`;
+  const normalized = source === "binary" ? `REPLACE(${raw}, "^0B", "")` : `REPLACE(${raw}, "^0X", "")`;
+  const validPattern = source === "binary" ? `^[01]{1,${RADIX_MAX_BITS}}$` : "^[0-9A-F]{1,15}$";
+  const length = `STRLEN(${normalized})`;
+  const terms = Array.from({ length: source === "binary" ? RADIX_MAX_BITS : 15 }, (_, index) => {
+    const character = `SUBSTR(${normalized}, (${length} - ${index}), 1)`;
+    const digit = source === "binary" ? `xsd:integer(${character})` :
+      `IF(${character} = "A", 10, IF(${character} = "B", 11, IF(${character} = "C", 12, IF(${character} = "D", 13, IF(${character} = "E", 14, IF(${character} = "F", 15, xsd:integer(${character})))))))`;
+    const weight = source === "binary" ? (2n ** BigInt(index)).toString() : (16n ** BigInt(index)).toString();
+    return `IF(${length} > ${index}, (${digit} * ${weight}), 0)`;
+  });
+  return `IF(REGEX(${normalized}, "${validPattern}"), (${terms.join(" + ")}), (1 / 0))`;
 }
 
-/**
- * Convert a canonical decimal integer into binary.
- *
- * Virtuoso encodes the integer using its RFC 4648 Base32 numeric encoder.
- * decode_to_intvec unpacks each Base32 digit into its five-bit representation.
- *
- * Leading zero bits are removed, then the result is left-padded to a complete
- * four-bit nibble. Zero is represented as "0000".
- *
- * Supports unsigned integers up to 60 bits.
- */
+/** Extract binary digits arithmetically; no integer-vector BIF is required. */
 function buildDecimalToBinary(expression: string): string {
   const value = `xsd:integer((${expression}))`;
-  const encoded = `bif:encode_b32_num(${value})`;
-
-  const vector =
-    `bif:decode_to_intvec(${encoded}, "${BASE32_ALPHABET}", 5)`;
-
-  const vectorLength = `bif:length(${vector})`;
-
-  // A 60-bit integer requires no more than 12 Base32 digits.
-  const groups = Array.from({ length: 12 }, (_, index) =>
-    `IF(
-      ${vectorLength} > ${index},
-      SUBSTR(
-        "${BASE32_BIT_TABLE}",
-        (bif:aref(${vector}, ${index}) * 5) + 1,
-        5
-      ),
-      ""
-    )`,
-  );
-
-  const combined = `CONCAT(${groups.join(", ")})`;
-
-  const unpadded = `IF(
-    ${value} = 0,
-    "0",
-    REPLACE(${combined}, "^0+", "")
-  )`;
-
-  const result = buildPaddedBinary(unpadded);
-
-  return `IF(
-    ${value} >= 0 && ${value} < ${RADIX_MAX_VALUE},
-    ${result},
-    (1 / 0)
-  )`;
+  const bits = Array.from({ length: RADIX_MAX_BITS }, (_, index) => {
+    const exponent = RADIX_MAX_BITS - index - 1;
+    const weight = (2n ** BigInt(exponent)).toString();
+    const twiceWeight = (2n ** BigInt(exponent + 1)).toString();
+    const bit = `(FLOOR(${value} / ${weight}) - (2 * FLOOR(${value} / ${twiceWeight})))`;
+    return `IF(${bit} = 1, "1", "0")`;
+  });
+  const combined = `CONCAT(${bits.join(", ")})`;
+  return `IF(${value} >= 0 && ${value} < ${RADIX_MAX_VALUE}, IF(${value} = 0, "0", REPLACE(${combined}, "^0+", "")), (1 / 0))`;
 }
 
 /**

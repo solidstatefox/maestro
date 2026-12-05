@@ -4,6 +4,7 @@ import { clientQueryFavorites } from "@/lib/client-query-favorites";
 import { parseFctQueryXml, readGraphServerFromQueryXml, readShareableUiState, copyRibbonUrlParams, type ShareableUiState } from "@/canvas/utils/query-controller";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
 import { toast } from "@/components/ui/toast";
+import { encodeShareQueryParameter } from "@/lib/share-query-url";
 
 /** History operates against the one live query controller, injected by the workspace. */
 export function createHistoryActionRestorer({
@@ -40,7 +41,7 @@ export function createHistoryActionRestorer({
       setRootSearchExpanded(false);
       restoreQueryAndUiState(payload.queryXml, restoredUiState, historyId);
       const params = new URLSearchParams(window.location.search);
-      params.set("q", payload.queryXml);
+      params.set("q", encodeShareQueryParameter(payload.queryXml));
       if (historyVisitIdRef.current === historyId && historyVisitQueryRef.current.trim() === payload.queryXml.trim()) params.set("history", historyId);
       else params.delete("history");
       if (savedUrl) copyRibbonUrlParams(savedUrl.searchParams, params);

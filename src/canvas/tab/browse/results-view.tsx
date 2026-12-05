@@ -207,8 +207,13 @@ export function BrowseResults({ results, seenUris, selectedUri, expandedUris, se
                     replace controls, swallow errors or launch requests. */}
                 {!results.length && !searchError && endpointReady && isLoading && !facetHoverPreview && (
                   <div aria-hidden="true" className="space-y-2 px-3 pb-3">
-                    {[0, 1, 2].map(index => <div key={index} className="space-y-2 rounded-md border p-3">
-                      <Skeleton className="h-3 w-2/5" /><Skeleton className="h-2 w-3/5" />
+                    {[0, 1, 2].map(index => <div key={index} className="mb-2 rounded-md border">
+                      <div className="flex items-start gap-2 p-3">
+                        <div className="min-w-0 flex-1">
+                          <Skeleton className="h-5 w-2/5" />
+                          <Skeleton className="mt-1 h-4 w-3/5" />
+                        </div>
+                      </div>
                     </div>)}
                   </div>
                 )}

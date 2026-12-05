@@ -26,6 +26,7 @@ export const CORE_TARGETS = Object.freeze([
   'maestro-query-context-provider-candidates.test.cjs',
   'maestro-managed-graph-seed.test.cjs',
   'maestro-provider-furniture-bridge.test.cjs',
+  'maestro-map-axis-derived-editor-followup.test.cjs',
   'maestro-provider-workspace-furniture.test.ts',
   'maestro-xstate-final-transitions.test.ts',
   'maestro-verification-profile.test.mjs',

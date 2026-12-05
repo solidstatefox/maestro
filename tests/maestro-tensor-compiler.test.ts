@@ -56,7 +56,8 @@ test("custom LaTeX distance formulas round-trip in the metric node without becom
  const formula=String.raw`\frac{|a-b|}{\max(|a|,|b|)}`;
  const axis=n("al","axis",{},[
   n("am","metric",{type:"custom"},[n("an","latex",{},[],formula)]),
-  n("ao","normalization",{iri:MUI+"LinearNormalization"})
+  n("ao","normalization",{iri:MUI+"LinearNormalization"}),
+  n("ap","weight",{feature:"f"},[],"5")
  ]);
  get(tree,"e").children=get(tree,"e").children.filter(x=>x.name!=="axis");
  get(tree,"e").children.push(axis);
@@ -71,10 +72,10 @@ test("custom LaTeX distance formulas round-trip in the metric node without becom
  assert.equal(again.specification.customMetric,formula);
  assert.match(serializeFctQuery(roundTrip),/max/);
  const empty=fixture();get(empty,"e").children=get(empty,"e").children.filter(x=>x.name!=="axis");
- get(empty,"e").children.push(n("al","axis",{},[n("am","metric",{type:"custom"},[n("an","latex")]),n("ao","normalization",{iri:MUI+"LinearNormalization"})]));
+ get(empty,"e").children.push(n("al","axis",{},[n("am","metric",{type:"custom"},[n("an","latex")]),n("ao","normalization",{iri:MUI+"LinearNormalization"}),n("ap","weight",{feature:"f"},[],"5")]));
  assert.throws(()=>compileTensorAuthoring(empty,registry),/requires a LaTeX expression/);
  const oversized=fixture();get(oversized,"e").children=get(oversized,"e").children.filter(x=>x.name!=="axis");
- get(oversized,"e").children.push(n("al","axis",{},[n("am","metric",{type:"custom"},[n("an","latex",{},[],"x".repeat(4097))]),n("ao","normalization",{iri:MUI+"LinearNormalization"})]));
+ get(oversized,"e").children.push(n("al","axis",{},[n("am","metric",{type:"custom"},[n("an","latex",{},[],"x".repeat(4097))]),n("ao","normalization",{iri:MUI+"LinearNormalization"}),n("ap","weight",{feature:"f"},[],"5")]));
  assert.throws(()=>compileTensorAuthoring(oversized,registry),/invalid custom metric LaTeX node/);
 });
 test("invalid weight references are diagnosed before an empty prototype axis",()=>{

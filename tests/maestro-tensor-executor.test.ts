@@ -219,6 +219,16 @@ test('custom aggregation resolves portable slots through query node IDs and repl
  assert.equal(result.ranked[0].trace.axes[0].features[0].closeness,1);
 });
 
+test('provider-resolved aggregation bindings are the only numeric inputs used by worker execution',async()=>{
+ const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\\frac{x_1+x_2}{2}`,arguments:[{name:'x_1',nodeId:'a1'},{name:'x_2',nodeId:'b2'}]}};
+ const p=axis('p',[feat('f',num(100))]),cs=[candidate('c',[ca('p',[object(num(100))])])];
+ const rawBindings={a1:text('not numeric'),b2:text('not numeric')};
+ const input=materialized([p],cs,custom,rawBindings);
+ const resolved=[{row:0,nodeId:'a1',value:0.2},{row:0,nodeId:'b2',value:0.8}] as const;
+ const result=await executeTensorPlan(input,registry,{resolvedAggregationBindings:resolved});
+ near(result.ranked[0].trace.base!,0.5);
+ await assert.rejects(executeTensorPlan(input,registry,{resolvedAggregationBindings:[]}),/not resolved to finite numeric evidence by the provider/);
+});
 test('custom aggregation applies recursively without bypassing the parent polygon stages',async()=>{
  const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\frac{x_1+x_2}{2}`,arguments:[{name:'x_1',nodeId:'a1'},{name:'x_2',nodeId:'b2'}]}};
  const child=axis('child',[feat('leaf',num(100))],spec({polygon:custom}));

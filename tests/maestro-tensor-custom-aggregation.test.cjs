@@ -52,3 +52,19 @@ test('custom aggregation requires one nonempty expression and rejects unknown ch
  assert.throws(()=>spec.polygonSpecification(registry,{name:'axis',attributes:{},children:[{name:'aggregation',attributes:{type:'custom'},children:[]}]}),/exactly one/);
  assert.throws(()=>spec.polygonSpecification(registry,{name:'axis',attributes:{},children:[{name:'aggregation',attributes:{type:'custom'},children:[{name:'latex',attributes:{},text:' ',children:[]}]}]}),/invalid custom aggregation/);
 });
+
+test('custom aggregation accepts a versioned math reference without inline text',()=>{
+ const parsed=spec.polygonSpecification(registry,{name:'axis',attributes:{},children:[{name:'aggregation',attributes:{type:'custom'},children:[
+  {name:'latex',attributes:{ref:'math:Mean',version:'1.0.0'},text:'',children:[]},
+  {name:'argument',attributes:{name:'x_1',node:'a1',comment:'first'},children:[]}
+ ]}]});
+ assert.equal(parsed.customAggregation.reference,'math:Mean');
+ assert.equal(parsed.customAggregation.version,'1.0.0');
+ assert.equal(parsed.customAggregation.latex,'');
+});
+test('custom aggregation rejects inline text alongside a math reference',()=>{
+ assert.throws(()=>spec.polygonSpecification(registry,{name:'axis',attributes:{},children:[{name:'aggregation',attributes:{type:'custom'},children:[
+  {name:'latex',attributes:{ref:'math:Mean',version:'1.0.0'},text:'x_1',children:[]},
+  {name:'argument',attributes:{name:'x_1',node:'a1'},children:[]}
+ ]}]}),/referenced LaTeX node cannot also contain inline text/);
+});

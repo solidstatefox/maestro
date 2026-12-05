@@ -209,6 +209,7 @@ test('custom distance formula executes with portable v_1 and v_2 operands',async
  const p=axis('p',[feat('f',num(100))],custom);
  const result=await run([p],[candidate('c',[ca('p',[object(num(90))])])]);
  near(result.ranked[0].trace.axes[0].features[0].pairs[0].closeness,1/101);
+ await assert.rejects(run([p],[candidate("bad",[ca("p",[object(text("not numeric"))])])]),/candidate operand at/);
 });
 test('custom aggregation resolves portable slots through query node IDs and replaces the aggregate stage',async()=>{
  const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\\frac{x_1+x_2}{2}`,arguments:[{name:'x_1',nodeId:'a1'},{name:'x_2',nodeId:'b2'}]}};
@@ -216,4 +217,13 @@ test('custom aggregation resolves portable slots through query node IDs and repl
  const result=await executeTensorPlan(materialized([p],[candidate('c',[ca('p',[object(num(100))])])],custom,{a1:num(0.2),b2:num(0.8)}),registry,{});
  near(result.ranked[0].trace.base!,0.5);
  assert.equal(result.ranked[0].trace.axes[0].features[0].closeness,1);
+});
+
+test('custom aggregation applies recursively without bypassing the parent polygon stages',async()=>{
+ const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\frac{x_1+x_2}{2}`,arguments:[{name:'x_1',nodeId:'a1'},{name:'x_2',nodeId:'b2'}]}};
+ const child=axis('child',[feat('leaf',num(100))],spec({polygon:custom}));
+ const parent=axis('parent',[feat('nested',b('nested'),1,[child])],spec({mode:'recursive',metric:undefined,normalization:undefined}));
+ const root=candidate('c',[ca('parent',[object(u('nested'),[ca('child',[object(num(100))])])])]);
+ const result=await executeTensorPlan(materialized([parent],[root],polygon,{a1:num(0.2),b2:num(0.8)}),registry,{});
+ near(result.ranked[0].trace.axes[0].features[0].pairs[0].child!.base!,0.5);
 });

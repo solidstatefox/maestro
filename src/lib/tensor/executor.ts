@@ -303,8 +303,7 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
               check();const chunk=objects.slice(i,i+batchSize);
               const rhs=chunk.map(o=>candidateOperand(o.term,MUI+"TensorNumberPair"));
               chunk.forEach((o,j)=>{
-                const operand=rhs[j].operand;
-                if(!operand){pairs.push(incompatible(o,rhs[j].reason!));return;}
+                const operand=resolveOperand(o.term,MUI+"TensorNumberPair",a.branch,"candidate",candidate);
                 const right=Number(operand.value);
                 if(!Number.isFinite(right)){pairs.push(incompatible(o,"custom distance candidate operand is not finite numeric evidence"));return;}
                 const closeness=evaluateCustomDistance(s.customMetric!,left,right);

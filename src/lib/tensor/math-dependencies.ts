@@ -75,7 +75,8 @@ function validateDefinition(def:MathFormulaDefinition):MathFormulaDefinition {
     if(!expected.test(p.name)||names.has(p.name)||!Number.isSafeInteger(p.order)||p.order<1||orders.has(p.order)||p.comment.length>1000)throw new Error("Math registry: invalid or duplicate formal parameter.");
     names.add(p.name);orders.add(p.order);
   }
-  if(def.kind==="distance"&&(!names.has("v_1")||!names.has("v_2")))throw new Error("A distance formula requires v_1 and v_2 formal parameters.");
+  if(def.parameters.length>16)throw new Error("Math registry: a formula may declare at most 16 formal parameters.");
+  if(def.kind==="distance"&&(def.parameters.length!==2||!names.has("v_1")||!names.has("v_2")||def.parameters.find(p=>p.name==="v_1")?.order!==1||def.parameters.find(p=>p.name==="v_2")?.order!==2))throw new Error("A distance formula requires ordered v_1 and v_2 formal parameters.");
   if(def.kind==="aggregation"&&(!def.parameters.length||[...orders].sort((a,b)=>a-b).some((n,i)=>n!==i+1)))throw new Error("Aggregation formula parameters must be ordered x_1, x_2, … slots.");
   return Object.freeze({...def,parameters:Object.freeze([...def.parameters].sort((a,b)=>a.order-b.order).map(p=>Object.freeze({...p})))});
 }

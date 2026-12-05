@@ -22,6 +22,7 @@ mui:JaccardSimilarity a mui:SimilarityFunction ;
     mui:tensorDomain "Distinct RDF terms; Both empty=>1." ;
     mui:tensorFamily mui:TensorSet ;
     mui:tensorFormula "|A∩B|/|A∪B|" ;
+    mui:tensorLatex "s(A,B)=\\frac{|A\\cap B|}{|A\\cup B|}" ;
     mui:tensorImplementation mui:JaccardSimilarityImplementation ;
     mui:tensorInputKind mui:TensorSetPair ;
     mui:tensorOutputKind mui:TensorUnitCloseness ;

@@ -8,23 +8,17 @@ export type SupportedRadixConversions = Partial<
   Record<DerivedRadix, readonly DerivedRadix[]>
 >;
 
-export type SupportedByteConversions = Partial<
-  Record<"binary" | "hexadecimal", readonly ("binary" | "hexadecimal")[]>
->;
-
 type ServerCompatibility = {
   product: string;
   minVersion: string;
   conversions: SupportedRadixConversions;
-  /** Byte-string encodings; these are not numeric radix conversions. */
-  byteConversions?: SupportedByteConversions;
 };
 
 /**
- * Compact numeric radix capabilities by minimum Virtuoso build.
- * Numeric radix conversions and byte-string conversions are registered
- * separately. Byte conversions preserve octets; they do not parse a
- * hexadecimal integer into a decimal integer. Later builds inherit entries.
+ * Compact radix capabilities by minimum Virtuoso build.
+ * The 07.20.3238 threshold is a conservative best-estimate for the
+ * documented BIFs below, not an endpoint-verified introduction build.
+ * Later builds inherit entries.
  */
 const SERVER_COMPATIBILITY: readonly ServerCompatibility[] = [
   {
@@ -47,9 +41,9 @@ const SERVER_COMPATIBILITY: readonly ServerCompatibility[] = [
   {
     product: "OpenLink Virtuoso",
     minVersion: "07.20.3238",
-    conversions: {},
-    byteConversions: {
-      hexadecimal: ["binary"],
+    conversions: {
+      decimal: ["hexadecimal"],
+      hexadecimal: ["decimal", "binary"],
       binary: ["hexadecimal"],
     },
   },
@@ -92,46 +86,6 @@ function compareBuildVersions(
   }
 
   return 0;
-}
-
-export function supportedByteConversionsForServer(
-  product: string,
-  version: string,
-): SupportedByteConversions {
-  const normalizedProduct = normalizeProduct(product);
-
-  if (!normalizedProduct.startsWith("openlink virtuoso")) {
-    return {};
-  }
-
-  const result: SupportedByteConversions = {};
-
-  for (const server of SERVER_COMPATIBILITY) {
-    const requiredProduct = normalizeProduct(server.product);
-
-    if (
-      normalizedProduct !== requiredProduct &&
-      !normalizedProduct.startsWith(`${requiredProduct} `)
-    ) {
-      continue;
-    }
-
-    const comparison = compareBuildVersions(version, server.minVersion);
-    if (comparison === null || comparison < 0 || !server.byteConversions) {
-      continue;
-    }
-
-    for (const [source, targets] of Object.entries(server.byteConversions) as [
-      "binary" | "hexadecimal",
-      readonly ("binary" | "hexadecimal")[],
-    ][]) {
-      result[source] = [
-        ...new Set([...(result[source] ?? []), ...targets]),
-      ];
-    }
-  }
-
-  return result;
 }
 
 export function supportedRadixConversionsForServer(

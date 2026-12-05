@@ -208,7 +208,7 @@ function AggregationFunctionEditor({definitions,node,onChange,variables,savedDef
       if(value==="__custom__"){onChange({...axisNode("aggregation",{type:"custom"}),id:node.id,children:[{...axisNode("latex"),text:node.children.find(c=>c.name==="latex")?.text??""},...node.children.filter(c=>c.name==="argument")]});return;}
       const definition=definitions.find(d=>choiceId(d)===value);if(definition){onSavePreference?.(false,"","1.0.0",node.id);onChange({...axisNode("aggregation",{iri:definition.iri,version:definition.version}),id:node.id});}
     }}>
-      <SelectTrigger id={id} aria-label="Aggregation function"><SelectValue/></SelectTrigger><SelectContent>{!current&&!custom&&<SelectItem value="unavailable" disabled>Unavailable — {node.attributes.iri}</SelectItem>}{definitions.map(d=><SelectItem key={choiceId(d)} value={choiceId(d)}>{d.label} ({d.version})</SelectItem>)}<SelectItem value="__custom__">Custom formula…</SelectItem></SelectContent>
+      <SelectTrigger id={id} aria-label="Aggregation function"><SelectValue/></SelectTrigger><SelectContent>{!current&&!custom&&<SelectItem value="unavailable" disabled>Unavailable — {node.attributes.iri}</SelectItem>}{definitions.map(d=><SelectItem key={choiceId(d)} value={choiceId(d)}>{d.label} ({d.version})</SelectItem>)}<SelectItem value="__custom__" disabled={!variables.length}>Custom formula…</SelectItem></SelectContent>
     </Select>
     {custom?<CustomAggregationEditor node={node} onChange={onChange} variables={variables} savedDefinitions={savedDefinitions} sessionAvailable={sessionAvailable} onSavePreference={onSavePreference}/>:current?<p className="text-xs text-muted-foreground">{current.domain} {current.formula}</p>:null}
   </div>;
@@ -338,10 +338,11 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
   const missing=childNamed(axis,"missing")?.attributes.iri??MUI+"MissingZero";
   const ties=childNamed(axis,"ties")?.attributes.policy??"first";
   const setPenalty=(kind:"semantic"|"cardinality",key:"under"|"over",v:string)=>{const prev=childNamed(penalty,kind)??axisNode(kind);setChild("penalty",replaceNamedChild(penalty,kind,{...prev,attributes:{...prev.attributes,[key]:v}}));};
+  const validateCustomAggregationBindings=(targetAxis:FctQueryNode)=>{const aggregation=childNamed(targetAxis,"aggregation");if(aggregation?.attributes.type!=="custom")return;const args=aggregation.children.filter(child=>child.name==="argument");if(!args.length)throw new Error("A custom aggregation formula requires at least one numeric query-variable binding.");for(const argument of args){const id=argument.attributes.node??"";if(!aggregationVariables.some(variable=>variable.id===id))throw new Error(`Custom aggregation argument ${argument.attributes.name??""} must bind to a projected numeric query variable.`);}};
   let validationError="";
   try {
-    if(root)polygonSpecification(registry,childNamed(node,"axis"),true);
-    else if(featureIds.length){const spec=compileAxis(registry,scoredAxisMetadata(node),featureIds,children,hasMetricFeatures);if(spec.metric&&!metrics.some(d=>d.iri===spec.metric!.iri&&d.version===spec.metric!.version))throw new Error("Select a metric compatible with all active prototype operands.");if(customMetric&&!customMathCompatible)throw new Error("Every prototype operand used by a custom distance formula must resolve to a finite numeric value.");}
+    if(root){const rootAxis=childNamed(node,"axis")??node;validateCustomAggregationBindings(rootAxis);polygonSpecification(registry,rootAxis,true);}
+    else if(featureIds.length){const spec=compileAxis(registry,scoredAxisMetadata(node),featureIds,children,hasMetricFeatures);validateCustomAggregationBindings(axis);if(spec.metric&&!metrics.some(d=>d.iri===spec.metric!.iri&&d.version===spec.metric!.version))throw new Error("Select a metric compatible with all active prototype operands.");if(customMetric&&!customMathCompatible)throw new Error("Every prototype operand used by a custom distance formula must resolve to a finite numeric value.");}
     else if(scoredAxisMetadata(node)?.children.length)throw new Error("A comparison axis requires a prototype feature.");
   }catch(e){validationError=e instanceof Error?e.message:String(e);}
   const parentOf=(nodes:FctQueryNode[],id:string):FctQueryNode|undefined=>{for(const n of nodes){if(n.children.some(c=>c.id===id))return n;const found=parentOf(n.children,id);if(found)return found;}return undefined;};

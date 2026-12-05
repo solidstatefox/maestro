@@ -15,38 +15,13 @@ type ServerCompatibility = {
 };
 
 /**
- * Minimum Virtuoso server build versions.
- *
- * 05.00.0000:
- *   Binary <-> Decimal
- *   Hexadecimal <-> Decimal
- *
- *   These paths use decode_to_intvec, aref, and native arithmetic.
- *   The threshold is the conservative compatibility baseline used
- *   by this registry; it is not a claim that every dependency first
- *   appeared in this exact release.
- *
- * 05.12.3041:
- *   encode_b32_num / decode_b32_num
- *
- * 07.10.3211:
- *   base36enc / base36dec
- *
+ * Compact numeric radix capabilities by minimum Virtuoso build.
+ * Only conversions backed by compact server-side functions are listed.
+ * Binary and hexadecimal are intentionally absent: no compact,
+ * verified numeric conversion path is available.
  * Later server builds inherit earlier capabilities.
- *
- * bin2hex / hex2bin are byte-string conversions, not numeric
- * radix conversions, and are deliberately not used here.
  */
 const SERVER_COMPATIBILITY: readonly ServerCompatibility[] = [
-  {
-    product: "OpenLink Virtuoso",
-    minVersion: "05.00.0000",
-    conversions: {
-      binary: ["decimal", "hexadecimal"],
-      decimal: ["binary", "hexadecimal"],
-      hexadecimal: ["binary", "decimal"],
-    },
-  },
   {
     product: "OpenLink Virtuoso",
     minVersion: "05.12.3041",

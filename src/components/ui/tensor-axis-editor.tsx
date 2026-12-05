@@ -274,9 +274,9 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
     else if(featureIds.length)compileAxis(registry,scoredAxisMetadata(node),featureIds,children,hasMetricFeatures);
     else if(scoredAxisMetadata(node)?.children.length)throw new Error("A comparison axis requires a prototype feature.");
     let next=draft;
-    const selectedNormalizer=normalizers.find(d=>d.iri===normalization.attributes.iri&&(!normalization.attributes.version||d.version===normalization.attributes.version));
+    const selectedNormalizer=!customMetric&&normalization?normalizers.find(d=>d.iri===normalization.attributes.iri&&(!normalization.attributes.version||d.version===normalization.attributes.version)):undefined;
     const suggested=suggestedDistanceScale(rhs);
-    if(!root&&!children&&suggested!==undefined&&selectedNormalizer?.parameters.some(p=>p.name==="scale")&&!normalization.children.some(c=>c.name==="param"&&c.attributes.name==="scale"&&c.attributes.value!==undefined&&c.attributes.value!=="")){
+    if(!customMetric&&normalization&&!root&&!children&&suggested!==undefined&&selectedNormalizer?.parameters.some(p=>p.name==="scale")&&!normalization.children.some(c=>c.name==="param"&&c.attributes.name==="scale"&&c.attributes.value!==undefined&&c.attributes.value!=="")){
       const param=selectedNormalizer.parameters.find(p=>p.name==="scale")!;
       parseAxisParameter(param,String(suggested));
       next=setNodeAxis(draft,nodeId,replaceNamedChild(axis,"normalization",{...normalization,children:[...normalization.children.filter(c=>c.name!=="param"||c.attributes.name!=="scale"),axisNode("param",{name:"scale",value:String(suggested)})]}));

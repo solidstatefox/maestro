@@ -128,6 +128,7 @@ export function compileAxis(registry: TensorCatalog, axis: FctQueryNode | undefi
       const isReference=Boolean(latex.attributes.ref);
       if (latex.name !== "latex" || Object.keys(latex.attributes).some(k => !["id","ref","version"].includes(k)) || latex.children.length || (latex.text ?? "").length > 4096 || (!isReference && !(latex.text ?? "").trim()) || (isReference && ((latex.text??"").length>0 || !/^math:[A-Za-z][A-Za-z0-9._-]*$/.test(latex.attributes.ref??"") || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(latex.attributes.version??"")))) fail("invalid custom metric LaTeX node");
       customMetric = latex.text ?? "";
+      if(single(axis,"normalization"))fail("a custom distance formula supplies its own scale and cannot use a registered normalizer");
       normalization = undefined;
     } else {
       metric = functionRef(registry, metricNode, MUI + "RDFTermIdentity", ["DistanceFunction", "SimilarityFunction"]);

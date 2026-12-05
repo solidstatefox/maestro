@@ -196,7 +196,7 @@ function CustomAggregationEditor({node,onChange,variables,savedDefinitions,sessi
     {preview&&!previewError&&<div className="overflow-x-auto rounded-md border bg-muted/20 p-3" aria-label="Formula preview"><div dangerouslySetInnerHTML={{__html:preview}}/></div>}{previewError&&<p role="status" className="text-xs text-destructive">KaTeX preview: {previewError}</p>}
   </div><div className="space-y-2"><div className="flex items-center justify-between"><Label>Formal arguments and query bindings</Label><div className="flex gap-2"><Button type="button" size="sm" variant="outline" disabled={!args.length} onClick={remove}>Remove</Button><Button type="button" size="sm" variant="outline" disabled={!variables.length||args.length>=16} onClick={add}>Add argument</Button></div></div>
     {args.map((argument,index)=><div key={argument.attributes.name} className="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-2"><div className="space-y-1"><Label>{argument.attributes.name}</Label><Input aria-label={argument.attributes.name+" semantic comment"} value={argument.attributes.comment??""} placeholder="What does this argument represent?" onChange={e=>{const next=[...args];next[index]={...argument,attributes:{...argument.attributes,comment:e.target.value}};onChange({...node,children:[...node.children.filter(c=>c.name!=="argument"),...next]});}}/></div><Select value={argument.attributes.node??""} onValueChange={value=>setArgument(index,value)}><SelectTrigger aria-label={"Bind "+argument.attributes.name}><SelectValue placeholder="Choose a query variable"/></SelectTrigger><SelectContent>{variables.map(v=><SelectItem key={v.id} value={v.id}>{v.label} · ?{v.id}</SelectItem>)}</SelectContent></Select></div>)}
-    {!variables.length&&<p className="text-xs text-muted-foreground">No relationship variables are available in this query.</p>}<p className="text-xs text-muted-foreground">The formula is portable; these bindings belong to this query. Each bound variable must resolve to one finite numeric value for each polygon being aggregated.</p>
+    {!variables.length&&<p className="text-xs text-muted-foreground">No projected query variables with numeric prototype evidence are available.</p>}<p className="text-xs text-muted-foreground">The formula is portable; these bindings belong to this query. Each bound variable must resolve to one finite numeric value for each polygon being aggregated.</p>
   </div></div>;
 }
 function AggregationFunctionEditor({definitions,node,onChange,variables,savedDefinitions,sessionAvailable,onSavePreference}:{definitions:readonly Definition[];node:FctQueryNode;onChange:(n:FctQueryNode)=>void;variables:readonly {id:string;label:string}[];savedDefinitions:readonly MathFormulaDefinition[];sessionAvailable:boolean;onSavePreference?:(value:boolean,name:string,version:string)=>void}) {
@@ -344,9 +344,21 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
   const groups=[...new Set(operands.map(v=>v.attributes.uid).filter((v):v is string=>Boolean(v)))];
   const aggregationDefinitions=eligible.filter(d=>d.kind==="AggregationFunction");
   const aggregationVariables: {id:string;label:string}[]=[];
-  const collectAggregationVariables=(nodes:readonly FctQueryNode[])=>nodes.forEach(n=>{
-    if((n.name==="property"||n.name==="property-of")&&n.id)aggregationVariables.push({id:n.id,label:`${n.text||toLabel(n.attributes.iri??"",n.name==="property-of"?"Role":"Property")||n.id}`});
-    collectAggregationVariables(n.children);
+  const numericAggregationVariable=(n:FctQueryNode)=>{
+    const values=scoredValues(n);
+    if(!values.length)return false;
+    return values.every(value=>{
+      try {const resolved=resolveTensorOperand(prototypeTerm(value),MUI+"TensorNumberPair",kinds);return Number.isFinite(Number(resolved.value));}
+      catch{return false;}
+    });
+  };
+  const collectAggregationVariables=(nodes:readonly FctQueryNode[],parentIsRoot=true)=>nodes.forEach(n=>{
+    if((n.name==="property"||n.name==="property-of")&&n.id){
+      const excluded=["true","yes","1"].includes((n.attributes.exclude??"").toLowerCase());
+      const projected=axisFeatureIds(n).length>0||(!parentIsRoot&&Boolean(n.attributes.rid)&&!n.attributes.uid&&!excluded&&!n.attributes.derive&&!n.attributes.pid);
+      if(projected&&numericAggregationVariable(n))aggregationVariables.push({id:n.id,label:\`\${n.text||toLabel(n.attributes.iri??"",n.name==="property-of"?"Role":"Property")||n.id}\`});
+    }
+    collectAggregationVariables(n.children,false);
   });
   collectAggregationVariables(draft.children);
   const unionNode=(uid:string)=>axis.children.find(c=>c.name==="union-aggregation"&&c.attributes.uid===uid)??{...defaultFunction(registry,"union-aggregation",MUI+"WeightedRadialRMS"),attributes:{...defaultFunction(registry,"union-aggregation",MUI+"WeightedRadialRMS").attributes,uid}};

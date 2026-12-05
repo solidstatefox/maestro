@@ -31,7 +31,8 @@ import type {SankeyCoverageGraph} from "@/lib/sankey-coverage";
 import {D3SankeyDiagram} from "@/canvas/tab/analyze/d3-sankey";
 import {OrUidIcon} from "@/components/ui/or-uid-label";
 import {Checkbox} from "@/components/ui/checkbox";
-import {savePersonalMathDefinition,loadPersonalMathDefinitions,resolveTensorMathDependencies,collectReferencedMathDefinitions,type MathFormulaDefinition,type MathFormulaKind} from "@/lib/tensor/math-dependencies";
+import {savePersonalMathDefinition,loadPersonalMathDefinitions,resolveTensorMathDependencies,collectReferencedMathDefinitions,MATH_NAMESPACE,type MathFormulaDefinition,type MathFormulaKind} from "@/lib/tensor/math-dependencies";
+import {applyFctQueryDependencyRequirements} from "@/lib/fct-query-dependencies";
 import {loadPersonalAuthSession} from "@/lib/personal-auth";
 const URN="urn:maestro:component:view:provider";
 const supportedInputs=new Set(["TensorRDFTermPair","TensorNumberPair","TensorStringPair","TensorDateTimePair","TensorPredicatePair","TensorResourcePair"].map(k=>MUI+k));
@@ -153,10 +154,10 @@ function DistanceFunctionEditor({definitions,node,onChange,savedDefinitions,sess
   const referenced=latexNode?.attributes.ref?savedDefinitions.find(d=>d.kind==="distance"&&d.name===latexNode.attributes.ref?.replace(/^math:/,"")&&d.version===latexNode.attributes.version):undefined;
   const latex=latexNode?.text??referenced?.latex??"";
   const [persist,setPersist]=useState(Boolean(latexNode?.attributes.ref)),[definitionName,setDefinitionName]=useState(latexNode?.attributes.ref?.replace(/^math:/,"")??""),[definitionVersion,setDefinitionVersion]=useState(latexNode?.attributes.version??"1.0.0");
-  useEffect(()=>{onSavePreference?.(persist,definitionName,definitionVersion);},[persist,definitionName,definitionVersion,onSavePreference]);
+  useEffect(()=>{const enabled=sessionAvailable&&persist;if(persist!==enabled)setPersist(enabled);onSavePreference?.(enabled,definitionName,definitionVersion);},[persist,sessionAvailable,definitionName,definitionVersion,onSavePreference]);
   const current=definitions.find(d=>d.iri===node.attributes.iri&&(!node.attributes.version||d.version===node.attributes.version));
   const selected=custom?"__custom__":current?choiceId(current):"unavailable";
-  const chooseSaved=(key:string)=>{const d=savedDefinitions.find(x=>x.iri===key&&x.kind==="distance");if(!d)return;onChange({...axisNode("metric",{type:"custom"}),id:node.id,children:[{...axisNode("latex"),attributes:{ref:"math:"+d.name,version:d.version}}]});setPersist(true);setDefinitionName(d.name);setDefinitionVersion(d.version);onSavePreference?.(true,d.name,d.version);};
+  const chooseSaved=(key:string)=>{const d=savedDefinitions.find(x=>x.iri===key&&x.kind==="distance");if(!d)return;onChange({...axisNode("metric",{type:"custom"}),id:node.id,children:[sessionAvailable?{...axisNode("latex"),attributes:{ref:"math:"+d.name,version:d.version}}:{...axisNode("latex"),text:d.latex}]});setPersist(sessionAvailable);setDefinitionName(d.name);setDefinitionVersion(d.version);onSavePreference?.(sessionAvailable,d.name,d.version);};
   let preview="",previewError="";if(latex){try{preview=katex.renderToString(latex,{throwOnError:true,displayMode:true,strict:"error",trust:false});}catch(e){previewError=e instanceof Error?e.message:String(e);}}
   const setLatex=(value:string)=>onChange({...node,attributes:{type:"custom"},children:[{...axisNode("latex"),text:value}]});
   return <div className="space-y-2"><Label htmlFor={id}>Distance formula δ(v_1,v_2)</Label>
@@ -165,7 +166,7 @@ function DistanceFunctionEditor({definitions,node,onChange,savedDefinitions,sess
     </Select>
     {custom&&<div className="space-y-2"><Textarea id={id+"-latex"} value={latex} maxLength={4096} onChange={e=>setLatex(e.target.value)} placeholder="Enter a formula using v_1 and v_2" rows={4} spellCheck={false} className="font-mono text-sm"/>
       <p className="text-right text-xs text-muted-foreground">{latex.length.toLocaleString()} / 4,096</p><p className="text-xs text-muted-foreground">v_1 is the prototype value; v_2 is the candidate value. The formula must return a resemblance in [0,1].</p>
-      <div className="flex items-center gap-2"><Checkbox id={id+"-persist"} checked={persist} disabled={!sessionAvailable||!onSavePreference} onCheckedChange={value=>{const checked=value===true;if(!checked&&latexNode?.attributes.ref){if(!referenced){setPersist(true);return;}setLatex(referenced.latex);}setPersist(checked);onSavePreference?.(checked,definitionName,definitionVersion);}}/><Label htmlFor={id+"-persist"}>Save to my personal graph and reference this version</Label></div>
+      {sessionAvailable&&<div className="flex items-center gap-2"><Checkbox id={id+"-persist"} checked={persist} disabled={!sessionAvailable||!onSavePreference} onCheckedChange={value=>{const checked=value===true;if(!checked&&latexNode?.attributes.ref){if(!referenced){setPersist(true);return;}setLatex(referenced.latex);}setPersist(checked);onSavePreference?.(checked,definitionName,definitionVersion);}}/><Label htmlFor={id+"-persist"}>Save to my personal graph and reference this version</Label></div>}
       {persist&&<div className="grid grid-cols-2 gap-2"><div><Label htmlFor={id+"-name"}>Definition name</Label><Input id={id+"-name"} value={definitionName} onChange={e=>{setDefinitionName(e.target.value);onSavePreference?.(persist,e.target.value,definitionVersion);}} placeholder="LocalName"/></div><div><Label htmlFor={id+"-version"}>Version</Label><Input id={id+"-version"} value={definitionVersion} onChange={e=>{setDefinitionVersion(e.target.value);onSavePreference?.(persist,definitionName,e.target.value);}} placeholder="1.0.0"/></div></div>}
       {savedDefinitions.some(d=>d.kind==="distance")&&<div className="space-y-1"><Label htmlFor={id+"-saved"}>Use a saved formula</Label><Select value={referenced?.iri??""} onValueChange={chooseSaved}><SelectTrigger id={id+"-saved"}><SelectValue placeholder="Choose a personal distance formula"/></SelectTrigger><SelectContent>{savedDefinitions.filter(d=>d.kind==="distance").map(d=><SelectItem key={d.iri} value={d.iri}>{d.name} ({d.version})</SelectItem>)}</SelectContent></Select></div>}
       {preview&&!previewError&&<div className="overflow-x-auto rounded-md border bg-muted/20 p-3" aria-label="Formula preview"><div dangerouslySetInnerHTML={{__html:preview}}/></div>}{previewError&&<p role="status" className="text-xs text-destructive">KaTeX preview: {previewError}</p>}
@@ -178,7 +179,7 @@ function CustomAggregationEditor({node,onChange,variables,savedDefinitions,sessi
   const latex=latexNode?.text??referenced?.latex??"",args=node.children.filter(c=>c.name==="argument");
   const [persist,setPersist]=useState(Boolean(latexNode?.attributes.ref)),[definitionName,setDefinitionName]=useState(latexNode?.attributes.ref?.replace(/^math:/,"")??""),[definitionVersion,setDefinitionVersion]=useState(latexNode?.attributes.version??"1.0.0");
   useEffect(()=>{onSavePreference?.(persist,definitionName,definitionVersion);},[persist,definitionName,definitionVersion,onSavePreference]);
-  const chooseSaved=(key:string)=>{const d=savedDefinitions.find(x=>x.iri===key&&x.kind==="aggregation");if(!d)return;const next=d.parameters.map(p=>axisNode("argument",{name:p.name,node:"",comment:p.comment}));onChange({...node,attributes:{...node.attributes,type:"custom"},children:[{...axisNode("latex"),attributes:{ref:"math:"+d.name,version:d.version}},...next]});setDefinitionName(d.name);setDefinitionVersion(d.version);setPersist(true);onSavePreference?.(true,d.name,d.version);};
+  const chooseSaved=(key:string)=>{const d=savedDefinitions.find(x=>x.iri===key&&x.kind==="aggregation");if(!d)return;const next=d.parameters.map(p=>axisNode("argument",{name:p.name,node:"",comment:p.comment}));const latex=sessionAvailable?{...axisNode("latex"),attributes:{ref:"math:"+d.name,version:d.version}}:{...axisNode("latex"),text:d.latex};onChange({...node,attributes:{...node.attributes,type:"custom"},children:[latex,...next]});setDefinitionName(d.name);setDefinitionVersion(d.version);setPersist(sessionAvailable);onSavePreference?.(sessionAvailable,d.name,d.version);};
   let preview="",previewError="";if(latex){try{preview=katex.renderToString(latex,{throwOnError:true,displayMode:true,strict:"error",trust:false});}catch(e){previewError=e instanceof Error?e.message:String(e);}}
   const setLatex=(value:string)=>onChange({...node,attributes:{...node.attributes,type:"custom"},children:[{...axisNode("latex"),text:value},...args]});
   const setArgument=(index:number,nodeId:string)=>{const next=[...args],old=next[index];next[index]={...old,attributes:{...old.attributes,name:old.attributes.name??"x_"+(index+1),node:nodeId}};onChange({...node,children:[...node.children.filter(c=>c.name!=="argument"),...next]});};
@@ -217,6 +218,7 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
   const [registry,setRegistry]=useState<TensorCatalog>();
   const [savedMathDefinitions,setSavedMathDefinitions]=useState<readonly MathFormulaDefinition[]>([]);
   const [personalSessionAvailable,setPersonalSessionAvailable]=useState(false);
+  const [mathReady,setMathReady]=useState(false);
   const [persistCustomMath,setPersistCustomMath]=useState(false);
   const [persistMathName,setPersistMathName]=useState("");
   const [persistMathVersion,setPersistMathVersion]=useState("1.0.0");
@@ -244,8 +246,14 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
       const merged=new Map<string,MathFormulaDefinition>();
       for(const definition of personal)merged.set(definition.iri,definition);
       for(const definition of referenced)merged.set(definition.iri,definition);
-      if(active&&!signal.aborted)setSavedMathDefinitions([...merged.values()]);
-    }).catch(e=>{if(active&&!signal.aborted)setError(e instanceof Error?e.message:String(e));});return()=>{active=false;};},[]);
+      if(!session&&hasReferences(tree.children)){
+        const attributes={...resolved.attributes};
+        delete attributes["aux-addr"];
+        delete attributes["xmlns:math"];
+        if(active&&!signal.aborted)setDraft({...resolved,attributes});
+      }
+      if(active&&!signal.aborted){setSavedMathDefinitions([...merged.values()]);setMathReady(true);}
+    }).catch(e=>{if(active&&!signal.aborted){setError(e instanceof Error?e.message:String(e));setMathReady(true);}});return()=>{active=false;};},[]);
   const root=nodeId===draft.attributes.id;
   const node=root?{id:nodeId,name:"query",attributes:draft.attributes,children:draft.children}:findAuthoringNode(draft,nodeId);
   if(!node)return <div><p role="alert">The query node no longer exists.</p><DialogFooter><Button variant="outline" onClick={onCancel}>Close</Button></DialogFooter></div>;
@@ -290,13 +298,15 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
       const updatedTarget={...target,children:target.children.map(child=>child.name==="latex"?{...child,attributes:{ref:"math:"+saved.definition.name,version:saved.definition.version},text:undefined}:child)};
       const updatedOwner={...owner,children:owner.children.map(child=>child.name==="axis"?{...child,children:child.children.map(axisChild=>axisChild===target?updatedTarget:axisChild)}:child)};
       const replace=(nodes:FctQueryNode[]):FctQueryNode[]=>nodes.map(n=>n.id===nodeId?updatedOwner:{...n,children:replace(n.children)});
+      const rootAttributes={...next.attributes};delete rootAttributes["aux-addr"];
+      const withDependencies=applyFctQueryDependencyRequirements({...next,attributes:rootAttributes},{rootAttributes:{"aux-addr":saved.auxAddress},namespaces:{math:MATH_NAMESPACE}});
       next=nodeId===next.attributes.id
-        ?{...next,attributes:{...next.attributes,"aux-addr":saved.auxAddress,"xmlns:math":"gttp://ggg.maestro.ecosys/ns/math#"},children:updatedOwner.children}
-        :{...next,attributes:{...next.attributes,"aux-addr":saved.auxAddress,"xmlns:math":"gttp://ggg.maestro.ecosys/ns/math#"},children:replace(next.children)};
+        ?{...withDependencies,children:updatedOwner.children}
+        :{...withDependencies,children:replace(next.children)};
     }
     onApply(next,initialXml);
   }catch(e){setError(e instanceof Error?e.message:String(e));}};
-  if(!registry)return <div className="space-y-2">{error?<ErrorDetails prefix="Axis" error={error}/>:<p role="status">Loading Tensor Registry…</p>}<DialogFooter><Button variant="outline" onClick={onCancel}>Close</Button></DialogFooter></div>;
+  if(!registry||!mathReady)return <div className="space-y-2">{error?<ErrorDetails prefix="Axis" error={error}/>:<p role="status">Loading Tensor Registry and math definitions…</p>}<DialogFooter><Button variant="outline" onClick={onCancel}>Close</Button></DialogFooter></div>;
   const eligible=registry.definitions.filter(d=>registry.isEligible(d));
   const kinds=snapshotMaestroKinds();
   const operands=root?[]:scoredValues(node);

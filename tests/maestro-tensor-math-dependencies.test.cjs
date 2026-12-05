@@ -43,7 +43,8 @@ const formulaRows=()=>{
   ];
   return triples.flatMap(([predicate,object])=>{
     if(object.type!=='uri')return [{s:{type:'uri',value:subject},p:{type:'uri',value:predicate},o:object}];
-    return props.filter(row=>row[0]===object.value).map(([,pp,po])=>({s:{type:'uri',value:subject},p:{type:'uri',value:predicate},o:object,pp:{type:'uri',value:pp},po}));
+    const matches=props.filter(row=>row[0]===object.value);
+    return matches.length?matches.map(([,pp,po])=>({s:{type:'uri',value:subject},p:{type:'uri',value:predicate},o:object,pp:{type:'uri',value:pp},po})):[{s:{type:'uri',value:subject},p:{type:'uri',value:predicate},o:object}];
   });
 };
 function xmlResult(rows) {

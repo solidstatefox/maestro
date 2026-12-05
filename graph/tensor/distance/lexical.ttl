@@ -14,6 +14,7 @@ mui:LevenshteinDistance
     mui:tensorOutputKind mui:TensorNonNegativeDistance ;
     mui:tensorVersion "1.0.0" ;
     mui:tensorFormula "minimum number of unit insertions, deletions and substitutions" ;
+    mui:tensorLatex "d(a,b)=\\min_{\\pi\\in\\mathcal{P}(a,b)}\\operatorname{cost}(\\pi)" ;
     mui:tensorDomain "Unicode code points; unit costs." ;
     mui:tensorImplementation mui:LevenshteinDistanceImplementation ;
     mui:tensorDefaultNormalization mui:LinearNormalization ;
@@ -34,6 +35,8 @@ mui:DamerauLevenshteinDistance
     mui:tensorOutputKind mui:TensorNonNegativeDistance ;
     mui:tensorVersion "1.0.0" ;
     mui:tensorFormula "minimum number of unit insertions, deletions, substitutions and adjacent transpositions" ;
+    mui:tensorLatex "d(a,b)=\\min_{\\pi\\in\\mathcal{P}_{\\mathrm{DL}}(a,b)}\\operatorname{cost}(\\pi)" ;
+    mui:tensorLatex "\\max\\left(0,1-\\frac{d}{s}\\right)" ;
     mui:tensorDomain "Unrestricted Damerau-Levenshtein, not optimal string alignment; Unicode code points." ;
     mui:tensorImplementation mui:DamerauLevenshteinDistanceImplementation ;
     mui:tensorDefaultNormalization mui:LinearNormalization ;
@@ -54,6 +57,7 @@ mui:HammingDistance
     mui:tensorOutputKind mui:TensorNonNegativeDistance ;
     mui:tensorVersion "1.0.0" ;
     mui:tensorFormula "count(a_i != b_i)" ;
+    mui:tensorLatex "d(a,b)=\\sum_{i=1}^{n}\\mathbf{1}[a_i\\ne b_i]" ;
     mui:tensorDomain "Equal code-point length required; otherwise invalid input." ;
     mui:tensorImplementation mui:HammingDistanceImplementation ;
     mui:tensorDefaultNormalization mui:LinearNormalization ;

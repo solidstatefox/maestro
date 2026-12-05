@@ -148,11 +148,12 @@ function FunctionEditor({title,ariaLabel,definitions,node,onChange,rhs=[],penalt
     })()}
   </div>;
 }
-function DistanceFunctionEditor({definitions,node,onChange,savedDefinitions,sessionAvailable,onSavePreference}:{definitions:readonly Definition[];node:FctQueryNode;onChange:(n:FctQueryNode)=>void;savedDefinitions:readonly MathFormulaDefinition[];sessionAvailable:boolean;onSavePreference?:(value:boolean,name:string,version:string)=>void}){
+function DistanceFunctionEditor({definitions,node,onChange,savedDefinitions,sessionAvailable,onSavePreference}:{definitions:readonly Definition[];node:FctQueryNode;onChange:(n:FctQueryNode)=>void;savedDefinitions:readonly MathFormulaDefinition[];sessionAvailable:boolean;customAvailable:boolean;onSavePreference?:(value:boolean,name:string,version:string)=>void}){
   const id=useId(),custom=node.attributes.type==="custom",latexNode=node.children.find(c=>c.name==="latex");
   const referenced=latexNode?.attributes.ref?savedDefinitions.find(d=>d.kind==="distance"&&d.name===latexNode.attributes.ref?.replace(/^math:/,"")&&d.version===latexNode.attributes.version):undefined;
   const latex=latexNode?.text??referenced?.latex??"";
   const [persist,setPersist]=useState(Boolean(latexNode?.attributes.ref)),[definitionName,setDefinitionName]=useState(latexNode?.attributes.ref?.replace(/^math:/,"")??""),[definitionVersion,setDefinitionVersion]=useState(latexNode?.attributes.version??"1.0.0");
+  useEffect(()=>{onSavePreference?.(persist,definitionName,definitionVersion);},[persist,definitionName,definitionVersion,onSavePreference]);
   const current=definitions.find(d=>d.iri===node.attributes.iri&&(!node.attributes.version||d.version===node.attributes.version));
   const selected=custom?"__custom__":current?choiceId(current):"unavailable";
   const chooseSaved=(key:string)=>{const d=savedDefinitions.find(x=>x.iri===key&&x.kind==="distance");if(!d)return;onChange({...axisNode("metric",{type:"custom"}),id:node.id,children:[{...axisNode("latex"),attributes:{ref:"math:"+d.name,version:d.version}}]});setPersist(true);setDefinitionName(d.name);setDefinitionVersion(d.version);onSavePreference?.(true,d.name,d.version);};
@@ -160,7 +161,7 @@ function DistanceFunctionEditor({definitions,node,onChange,savedDefinitions,sess
   const setLatex=(value:string)=>onChange({...node,attributes:{type:"custom"},children:[{...axisNode("latex"),text:value}]});
   return <div className="space-y-2"><Label htmlFor={id}>Distance formula δ(v_1,v_2)</Label>
     <Select value={selected} onValueChange={value=>{if(value==="__custom__"){onChange({...axisNode("metric",{type:"custom"}),id:node.id,children:[{...axisNode("latex"),text:latex}]});return;}const d=definitions.find(x=>choiceId(x)===value);if(d)onChange({...axisNode("metric",{iri:d.iri,version:d.version}),id:node.id});}}>
-      <SelectTrigger id={id} aria-label="Distance function"><SelectValue/></SelectTrigger><SelectContent>{!current&&!custom&&<SelectItem value="unavailable" disabled>Unavailable — {node.attributes.iri}</SelectItem>}{definitions.map(d=><SelectItem key={choiceId(d)} value={choiceId(d)}>{d.label} ({d.version})</SelectItem>)}<SelectItem value="__custom__">Custom formula…</SelectItem></SelectContent>
+      <SelectTrigger id={id} aria-label="Distance function"><SelectValue/></SelectTrigger><SelectContent>{!current&&!custom&&<SelectItem value="unavailable" disabled>Unavailable — {node.attributes.iri}</SelectItem>}{definitions.map(d=><SelectItem key={choiceId(d)} value={choiceId(d)}>{d.label} ({d.version})</SelectItem>)}<SelectItem value="__custom__" disabled={!customAvailable}>Custom formula…</SelectItem></SelectContent>
     </Select>
     {custom&&<div className="space-y-2"><Textarea id={id+"-latex"} value={latex} maxLength={4096} onChange={e=>setLatex(e.target.value)} placeholder="Enter a formula using v_1 and v_2" rows={4} spellCheck={false} className="font-mono text-sm"/>
       <p className="text-right text-xs text-muted-foreground">{latex.length.toLocaleString()} / 4,096</p><p className="text-xs text-muted-foreground">v_1 is the prototype value; v_2 is the candidate value. The formula must return a resemblance in [0,1].</p>
@@ -176,11 +177,12 @@ function CustomAggregationEditor({node,onChange,variables,savedDefinitions,sessi
   const id=useId(),latexNode=node.children.find(c=>c.name==="latex"),referenced=latexNode?.attributes.ref?savedDefinitions.find(d=>d.kind==="aggregation"&&d.name===latexNode.attributes.ref?.replace(/^math:/,"")&&d.version===latexNode.attributes.version):undefined;
   const latex=latexNode?.text??referenced?.latex??"",args=node.children.filter(c=>c.name==="argument");
   const [persist,setPersist]=useState(Boolean(latexNode?.attributes.ref)),[definitionName,setDefinitionName]=useState(latexNode?.attributes.ref?.replace(/^math:/,"")??""),[definitionVersion,setDefinitionVersion]=useState(latexNode?.attributes.version??"1.0.0");
-  const chooseSaved=(key:string)=>{const d=savedDefinitions.find(x=>x.iri===key&&x.kind==="aggregation");if(!d)return;const next=d.parameters.map(p=>axisNode("argument",{name:p.name,node:variables[0]?.id??"",comment:p.comment}));onChange({...node,attributes:{...node.attributes,type:"custom"},children:[{...axisNode("latex"),attributes:{ref:"math:"+d.name,version:d.version}},...next]});setDefinitionName(d.name);setDefinitionVersion(d.version);setPersist(true);onSavePreference?.(true,d.name,d.version);};
+  useEffect(()=>{onSavePreference?.(persist,definitionName,definitionVersion);},[persist,definitionName,definitionVersion,onSavePreference]);
+  const chooseSaved=(key:string)=>{const d=savedDefinitions.find(x=>x.iri===key&&x.kind==="aggregation");if(!d)return;const next=d.parameters.map(p=>axisNode("argument",{name:p.name,node:"",comment:p.comment}));onChange({...node,attributes:{...node.attributes,type:"custom"},children:[{...axisNode("latex"),attributes:{ref:"math:"+d.name,version:d.version}},...next]});setDefinitionName(d.name);setDefinitionVersion(d.version);setPersist(true);onSavePreference?.(true,d.name,d.version);};
   let preview="",previewError="";if(latex){try{preview=katex.renderToString(latex,{throwOnError:true,displayMode:true,strict:"error",trust:false});}catch(e){previewError=e instanceof Error?e.message:String(e);}}
   const setLatex=(value:string)=>onChange({...node,attributes:{...node.attributes,type:"custom"},children:[{...axisNode("latex"),text:value},...args]});
   const setArgument=(index:number,nodeId:string)=>{const next=[...args],old=next[index];next[index]={...old,attributes:{...old.attributes,name:old.attributes.name??"x_"+(index+1),node:nodeId}};onChange({...node,children:[...node.children.filter(c=>c.name!=="argument"),...next]});};
-  const add=()=>onChange({...node,children:[...node.children.filter(c=>c.name!=="argument"),...args,axisNode("argument",{name:"x_"+(args.length+1),node:variables[0]?.id??""})]});
+  const add=()=>onChange({...node,children:[...node.children.filter(c=>c.name!=="argument"),...args,axisNode("argument",{name:"x_"+(args.length+1),node:""})]});
   const remove=()=>onChange({...node,children:[...node.children.filter(c=>c.name!=="argument"),...args.slice(0,-1)]});
   return <div className="space-y-3 rounded-md border p-3"><div className="space-y-1"><Label htmlFor={id+"-formula"}>Custom aggregation formula</Label><Textarea id={id+"-formula"} value={latex} maxLength={4096} rows={4} spellCheck={false} className="font-mono text-sm" placeholder="For example: \\frac{x_1+x_2}{2}" onChange={e=>setLatex(e.target.value)}/><p className="text-right text-xs text-muted-foreground">{latex.length.toLocaleString()} / 4,096</p>
     <div className="flex items-center gap-2"><Checkbox id={id+"-persist"} checked={persist} disabled={!sessionAvailable||!onSavePreference} onCheckedChange={value=>{const checked=value===true;if(!checked&&latexNode?.attributes.ref){if(!referenced){setPersist(true);return;}setLatex(referenced.latex);}setPersist(checked);onSavePreference?.(checked,definitionName,definitionVersion);}}/><Label htmlFor={id+"-persist"}>Save to my personal graph and reference this version</Label></div>
@@ -257,21 +259,28 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
     }
     if(persistCustomMath){
       const hasReferences=(nodes:readonly FctQueryNode[]):boolean=>nodes.some(n=>Boolean(n.name==="latex"&&n.attributes.ref)||hasReferences(n.children));
-      if(hasReferences(next.children))next=await resolveTensorMathDependencies(next,api,signal,api.getWorkspaceContext(signal).scope);
+      const resolvedForSave=hasReferences(next.children)
+        ?await resolveTensorMathDependencies(next,api,signal,api.getWorkspaceContext(signal).scope)
+        :next;
       const owner=nodeId===next.attributes.id?{id:nodeId,name:"query",attributes:next.attributes,children:next.children}:findAuthoringNode(next,nodeId);
-      if(!owner)throw new Error("The selected query node is no longer available.");
+      const resolvedOwner=nodeId===resolvedForSave.attributes.id?{id:nodeId,name:"query",attributes:resolvedForSave.attributes,children:resolvedForSave.children}:findAuthoringNode(resolvedForSave,nodeId);
+      if(!owner||!resolvedOwner)throw new Error("The selected query node is no longer available.");
       const axisForOwner=childNamed(owner,"axis")??owner;
+      const resolvedAxis=childNamed(resolvedOwner,"axis")??resolvedOwner;
       const metricNode=childNamed(axisForOwner,"metric"),aggregationNode=childNamed(axisForOwner,"aggregation");
       const target=metricNode?.attributes.type==="custom"?metricNode:aggregationNode?.attributes.type==="custom"?aggregationNode:undefined;
-      if(!target)throw new Error("Select a custom distance or aggregation formula before saving it.");
+      const resolvedTarget=target?.name==="metric"?childNamed(resolvedAxis,"metric"):target?.name==="aggregation"?childNamed(resolvedAxis,"aggregation"):undefined;
+      if(!target||!resolvedTarget)throw new Error("Select a custom distance or aggregation formula before saving it.");
       const kind:MathFormulaKind=target.name==="metric"?"distance":"aggregation";
-      const latex=target.children.find(child=>child.name==="latex")?.text??"";
+      const latex=resolvedTarget.children.find(child=>child.name==="latex")?.text??"";
       const parameters=kind==="distance"?[{name:"v_1",order:1,comment:"Prototype numeric value"},{name:"v_2",order:2,comment:"Candidate numeric value"}]:target.children.filter(child=>child.name==="argument").map((argument,index)=>({name:argument.attributes.name??"x_"+(index+1),order:index+1,comment:argument.attributes.comment??""}));
       const saved=await savePersonalMathDefinition({iri:"",name:persistMathName||"custom",version:persistMathVersion,kind,latex,parameters},signal,api.getWorkspaceContext(signal).scope);
       const updatedTarget={...target,children:target.children.map(child=>child.name==="latex"?{...child,attributes:{ref:"math:"+saved.definition.name,version:saved.definition.version},text:undefined}:child)};
       const updatedOwner={...owner,children:owner.children.map(child=>child.name==="axis"?{...child,children:child.children.map(axisChild=>axisChild===target?updatedTarget:axisChild)}:child)};
       const replace=(nodes:FctQueryNode[]):FctQueryNode[]=>nodes.map(n=>n.id===nodeId?updatedOwner:{...n,children:replace(n.children)});
-      next=nodeId===next.attributes.id?{...next,attributes:{...next.attributes,"aux-addr":saved.auxAddress,"xmlns:math":"gttp://ggg.maestro.ecosys/ns/math#"},children:updatedOwner.children}:{...next,attributes:{...next.attributes,"aux-addr":saved.auxAddress,"xmlns:math":"gttp://ggg.maestro.ecosys/ns/math#"},children:replace(next.children)};
+      next=nodeId===next.attributes.id
+        ?{...next,attributes:{...next.attributes,"aux-addr":saved.auxAddress,"xmlns:math":"gttp://ggg.maestro.ecosys/ns/math#"},children:updatedOwner.children}
+        :{...next,attributes:{...next.attributes,"aux-addr":saved.auxAddress,"xmlns:math":"gttp://ggg.maestro.ecosys/ns/math#"},children:replace(next.children)};
     }
     onApply(next,initialXml);
   }catch(e){setError(e instanceof Error?e.message:String(e));}};
@@ -283,6 +292,10 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
   const metrics=eligible.filter(d=>(d.kind==="DistanceFunction"||d.kind==="SimilarityFunction")&&supportedInputs.has(d.input)&&compatible(d));
   const metric=childNamed(axis,"metric")??defaultFunction(registry,"metric",MUI+"RDFTermIdentity");
   const customMetric=metric.attributes.type==="custom";
+  const customMathCompatible=!root&&softValues.length>0&&softValues.every(value=>{
+    try {const resolved=resolveTensorOperand(prototypeTerm(value),MUI+"TensorNumberPair",kinds);return Number.isFinite(Number(resolved.value));}
+    catch{return false;}
+  });
   const metricDef=metrics.find(d=>d.iri===metric.attributes.iri&&(!metric.attributes.version||d.version===metric.attributes.version));
   const normalization=childNamed(axis,"normalization")??defaultFunction(registry,"normalization",customMetric?MUI+"LinearNormalization":metricDef?.normalization??MUI+"IdentityNormalization");
   const rhs=metricDef?.input===MUI+"TensorNumberPair"?softValues.flatMap(v=>{try{const n=resolveTensorOperand(prototypeTerm(v),metricDef.input,kinds).value;return typeof n==="number"?[n]:[];}catch{return [];}}):[];
@@ -294,7 +307,7 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
   let validationError="";
   try {
     if(root)polygonSpecification(registry,childNamed(node,"axis"),true);
-    else if(featureIds.length){const spec=compileAxis(registry,scoredAxisMetadata(node),featureIds,children,hasMetricFeatures);if(spec.metric&&!metrics.some(d=>d.iri===spec.metric!.iri&&d.version===spec.metric!.version))throw new Error("Select a metric compatible with all active prototype operands.");}
+    else if(featureIds.length){const spec=compileAxis(registry,scoredAxisMetadata(node),featureIds,children,hasMetricFeatures);if(spec.metric&&!metrics.some(d=>d.iri===spec.metric!.iri&&d.version===spec.metric!.version))throw new Error("Select a metric compatible with all active prototype operands.");if(customMetric&&!customMathCompatible)throw new Error("Every prototype operand used by a custom distance formula must resolve to a finite numeric value.");}
     else if(scoredAxisMetadata(node)?.children.length)throw new Error("A comparison axis requires a prototype feature.");
   }catch(e){validationError=e instanceof Error?e.message:String(e);}
   const parentOf=(nodes:FctQueryNode[],id:string):FctQueryNode|undefined=>{for(const n of nodes){if(n.children.some(c=>c.id===id))return n;const found=parentOf(n.children,id);if(found)return found;}return undefined;};
@@ -326,7 +339,7 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
   return <div className="min-w-0 w-full"><div className="max-h-[62vh] space-y-4 overflow-y-auto px-1 pb-4 [overflow-wrap:anywhere]">
     {!root&&!featureIds.length?<p className="text-sm text-muted-foreground">No bound features or scored descendants on this relationship.</p>:<Tabs className="min-w-0" value={root&&tab!=="aggregation"?"specification":tab} onValueChange={v=>{if(typeof v==="string")setTab(v)}}>
       <div className="min-w-0 w-full pb-1"><TabsList className="h-auto w-full flex-wrap justify-center gap-1">{!root&&<><TabsTrigger className="shrink-0 gap-1.5" value="distance"><Ruler className="size-4" aria-hidden="true"/>Distance</TabsTrigger><TabsTrigger className="shrink-0 gap-1.5" value="importance"><SlidersHorizontal className="size-4" aria-hidden="true"/>Importance</TabsTrigger></>}<TabsTrigger className="shrink-0 gap-1.5" value="specification"><LayoutGrid className="size-4" aria-hidden="true"/>Penalties</TabsTrigger><TabsTrigger className="shrink-0 gap-1.5" value="aggregation"><Sigma className="size-4" aria-hidden="true"/>Aggregation</TabsTrigger>{!root&&<TabsTrigger className="shrink-0 gap-1.5" value="correspondence"><DiagramSankey className="size-4" aria-hidden="true"/>Correspondence</TabsTrigger>}</TabsList></div>
-      {!root&&<TabsContent value="distance" className="space-y-3 pt-3">{!children&&softValues.length>0?<><DistanceFunctionEditor definitions={metrics} node={metric} onChange={n=>{const changed=(metric.attributes.type==="custom")!==(n.attributes.type==="custom")||metric.attributes.iri!==n.attributes.iri||metric.attributes.version!==n.attributes.version;let next=replaceNamedChild(axis,"metric",n);if(changed)next=replaceNamedChild(next,"normalization");update(next);}} savedDefinitions={savedMathDefinitions} sessionAvailable={personalSessionAvailable} onSavePreference={(value,name,version)=>{setPersistCustomMath(value);setPersistMathName(name);setPersistMathVersion(version);}}/>{!customMetric&&<FunctionEditor title={<><strong>Normalization</strong> <MathNotation markup={normalizationNotation}/></>} ariaLabel="Normalization ν(δ(?p, ?o1, ?o2)) ∈ [0,1]" definitions={normalizers} node={normalization} rhs={rhs} metricEntry={metricDef?.entryPoint} onChange={n=>setChild("normalization",n)}/>}</>:<p className="text-sm text-muted-foreground">{children?"Recursive comparison consumes the child polygon score.":"Compulsory bindings use Query Tree evidence; no metric is required."}</p>}</TabsContent>}
+      {!root&&<TabsContent value="distance" className="space-y-3 pt-3">{!children&&softValues.length>0?<><DistanceFunctionEditor definitions={metrics} node={metric} onChange={n=>{const changed=(metric.attributes.type==="custom")!==(n.attributes.type==="custom")||metric.attributes.iri!==n.attributes.iri||metric.attributes.version!==n.attributes.version;let next=replaceNamedChild(axis,"metric",n);if(changed)next=replaceNamedChild(next,"normalization");update(next);}} savedDefinitions={savedMathDefinitions} sessionAvailable={personalSessionAvailable} customAvailable={customMathCompatible} onSavePreference={(value,name,version)=>{setPersistCustomMath(value);setPersistMathName(name);setPersistMathVersion(version);}}/>{!customMetric&&<FunctionEditor title={<><strong>Normalization</strong> <MathNotation markup={normalizationNotation}/></>} ariaLabel="Normalization ν(δ(?p, ?o1, ?o2)) ∈ [0,1]" definitions={normalizers} node={normalization} rhs={rhs} metricEntry={metricDef?.entryPoint} onChange={n=>setChild("normalization",n)}/>}</>:<p className="text-sm text-muted-foreground">{children?"Recursive comparison consumes the child polygon score.":"Compulsory bindings use Query Tree evidence; no metric is required."}</p>}</TabsContent>}
       {!root&&<TabsContent value="importance" className="space-y-3 pt-3"><>
         <div className="rounded-md border p-2 text-xs"><p className="mb-2 font-medium">Importance scale · 1–10</p><div className="grid grid-cols-2 gap-1">{importanceScale.map(([range,desc])=><span key={range}><b>{range}</b> {desc}</span>)}</div></div>
         <ImportanceSlider label="Property importance" value={weightFor(axis)} onChange={v=>setWeight(v)}/>

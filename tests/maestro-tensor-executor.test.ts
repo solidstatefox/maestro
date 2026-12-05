@@ -38,10 +38,10 @@ const object=(term:SankeyTerm,axes:readonly CandidateAxis[]=[]):CandidateObject=
 const ca=(branchId:string,objects:readonly CandidateObject[]):CandidateAxis=>({branchId,objects,missing:!objects.length});
 const candidate=(name:string,axes:readonly CandidateAxis[]):CandidateTensor=>({root:u(name),axes,witnessRows:[0]});
 // Use exact Stage 3 output contracts; no fake metric or normalization engine.
-function materialized(axes:readonly PrototypeAxis[],candidates:readonly CandidateTensor[],ps=polygon):MaterializedTensorPlan {
+function materialized(axes:readonly PrototypeAxis[],candidates:readonly CandidateTensor[],ps=polygon,bindings:Record<string,SankeyTerm>={}):MaterializedTensorPlan {
   // Only unused transport/authoring fields are placeholders; actual evidence,
   // complete marker, candidate identities and specification are explicit.
-  return {complete:true,plan:{authoring:{rootId:'a',rankKey:'root-key',configurationFocusId:'deep',prototype:{term:b('a'),sourceTerms:[],axes,polygon:ps}}},evidence:{complete:true,scope:'response',rows:candidates.map(c=>({root:c.root,bindings:{}})),edges:[]},candidates} as unknown as MaterializedTensorPlan;
+  return {complete:true,plan:{authoring:{rootId:'a',rankKey:'root-key',configurationFocusId:'deep',prototype:{term:b('a'),sourceTerms:[],axes,polygon:ps}}},evidence:{complete:true,scope:'response',rows:candidates.map(c=>({root:c.root,bindings})),edges:[]},candidates} as unknown as MaterializedTensorPlan;
 }
 const run=(axes:readonly PrototypeAxis[],cs:readonly CandidateTensor[],opts:TensorExecutorOptions={},r=registry,ps=polygon)=>executeTensorPlan(materialized(axes,cs,ps),r,opts);
 const near=(a:number|null,b:number)=>assert.ok(a!==null&&Math.abs(a-b)<1e-12,`${a} != ${b}`);
@@ -202,4 +202,18 @@ test('prototype union is one requirement and its best alternative wins',async()=
  const r=await run([p],[candidate('c',[ca('p',[object(num(100)),object(num(20))])])]);
  const a=r.ranked[0].trace.axes[0];near(r.ranked[0].score,1);assert.equal(a.prototypeCardinality,2);near(a.measures!.Uc,0);near(a.measures!.Us,0);
  assert.equal(a.features[0].winners.length,0);assert.equal(a.features[1].winners.length,1);
+});
+
+test('custom distance formula executes with portable v_1 and v_2 operands',async()=>{
+ const custom=spec({metric:undefined,normalization:undefined,customMetric:String.raw`\\frac{1}{1+(v_1-v_2)^2}`});
+ const p=axis('p',[feat('f',num(100))],custom);
+ const result=await run([p],[candidate('c',[ca('p',[object(num(90))])])]);
+ near(result.ranked[0].trace.axes[0].features[0].pairs[0].closeness,1/101);
+});
+test('custom aggregation resolves portable slots through query node IDs and replaces the aggregate stage',async()=>{
+ const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\\frac{x_1+x_2}{2}`,arguments:[{name:'x_1',nodeId:'a1'},{name:'x_2',nodeId:'b2'}]}};
+ const p=axis('p',[feat('f',num(100))]);
+ const result=await executeTensorPlan(materialized([p],[candidate('c',[ca('p',[object(num(100))])])],custom,{a1:num(0.2),b2:num(0.8)}),registry,{});
+ near(result.ranked[0].trace.base!,0.5);
+ assert.equal(result.ranked[0].trace.axes[0].features[0].closeness,1);
 });

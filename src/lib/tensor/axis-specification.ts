@@ -97,6 +97,8 @@ export function polygonSpecification(registry: TensorCatalog, axis?: FctQueryNod
       args.push(Object.freeze({ name, nodeId }));
     }
     if (aggregationNode.children.some(n => n.name !== "latex" && n.name !== "argument")) fail("unexpected custom aggregation child");
+    if(args.length>16)fail("custom aggregation supports at most 16 formal arguments");
+    if(isReference&&(latexNode.text??"").length)fail("a referenced LaTeX node cannot also contain inline text");
     if (!args.length || args.some((arg,index)=>arg.name!==`x_${index+1}`)) fail("custom aggregation arguments must be contiguous x_1, x_2, … slots");
     customAggregation = Object.freeze({ latex: latexNode.text ?? "", ...(isReference?{reference:latexNode.attributes.ref,version:latexNode.attributes.version}:{}), arguments: Object.freeze(args) }) as CustomAggregation;
   }
@@ -124,7 +126,7 @@ export function compileAxis(registry: TensorCatalog, axis: FctQueryNode | undefi
       if (metricNode.text?.trim() || metricNode.children.length !== 1) fail("custom metric requires exactly one LaTeX child");
       const latex = metricNode.children[0];
       const isReference=Boolean(latex.attributes.ref);
-      if (latex.name !== "latex" || Object.keys(latex.attributes).some(k => !["id","ref","version"].includes(k)) || latex.children.length || (latex.text ?? "").length > 4096 || (!isReference && !(latex.text ?? "").trim()) || (isReference && (!/^math:[A-Za-z][A-Za-z0-9._-]*$/.test(latex.attributes.ref??"") || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(latex.attributes.version??"")))) fail("invalid custom metric LaTeX node");
+      if (latex.name !== "latex" || Object.keys(latex.attributes).some(k => !["id","ref","version"].includes(k)) || latex.children.length || (latex.text ?? "").length > 4096 || (!isReference && !(latex.text ?? "").trim()) || (isReference && ((latex.text??"").length>0 || !/^math:[A-Za-z][A-Za-z0-9._-]*$/.test(latex.attributes.ref??"") || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(latex.attributes.version??"")))) fail("invalid custom metric LaTeX node");
       customMetric = latex.text ?? "";
       normalization = undefined;
     } else {

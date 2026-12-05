@@ -116,8 +116,13 @@ export async function mountResemblanceProvider(target:HTMLElement,api:MaestroPro
     const registry=await providerTensorRegistry(api,signal,memo?.registry as TensorCatalog|undefined);signal.throwIfAborted();
     if(memo)memo.registry=registry;
     const start=performance.now();
-    const executionTree=await resolveTensorMathDependencies(sourceTree,api,signal,api.getWorkspaceContext(signal).scope);
-    const executionXml=executionTree===sourceTree?context.queryXml:serializeFctQuery(executionTree);
+    const resolvedTree=await resolveTensorMathDependencies(sourceTree,api,signal,api.getWorkspaceContext(signal).scope);
+    // Auxiliary graph routing is provider-only metadata; Tensor receives only resolved math.
+    const executionAttributes={...resolvedTree.attributes};
+    delete executionAttributes["aux-addr"];
+    delete executionAttributes["xmlns:math"];
+    const executionTree={...resolvedTree,attributes:executionAttributes};
+    const executionXml=serializeFctQuery(executionTree);
     const plan=compileTensorExecutionPlanFromXml(executionXml,registry);phase("compile",performance.now()-start);
     const timeout=configuredTimeoutMs("ProviderEvidence")||plan.timeoutMs;
     const remoteEntryPoints=REMOTE_TENSOR_ENTRY_POINTS;

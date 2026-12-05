@@ -154,9 +154,14 @@ export function inlineResolvedMathDefinitions(tree:FctQueryTree,definitions:Read
 export async function personalMathAddress():Promise<string>{return (await personalContext()).addr;}
 async function loadMathDefinitionsFromGraph(graph:string,runner:QueryRunner):Promise<readonly MathFormulaDefinition[]> {
   if(!/^[A-Za-z][A-Za-z0-9+.-]*:[^\\s<>"{}|^\x60\\\\]+$/.test(graph))throw new Error("Math registry: auxiliary graph must be an absolute RDF IRI.");
-  const rows=await runner(`SELECT ?s ?p ?o ?pp ?po WHERE { GRAPH <${graph}> { ?s <${RDF}type> <${M.Formula}> ; ?p ?o . OPTIONAL { ?o ?pp ?po . } } } LIMIT 10000`);
+  const pattern=`GRAPH <${graph}> { ?s <${RDF}type> <${M.Formula}> ; ?p ?o . OPTIONAL { ?o ?pp ?po . } }`;
+  const countRows=await runner(`SELECT (COUNT(*) AS ?count) WHERE { ${pattern} }`);
+  const count=Number(countRows[0]?.count?.value);
+  if(!Number.isSafeInteger(count)||count<0||count>10000)throw new Error("Math registry: definition graph exceeds the complete 10,000-row loading limit.");
+  const rows=await runner(`SELECT ?s ?p ?o ?pp ?po WHERE { ${pattern} } LIMIT 10001`);
+  if(rows.length!==count)throw new Error("Math registry: incomplete auxiliary graph read; refusing a partial catalog.");
   const grouped=new Map<string,BindingRow[]>();
-  for(const row of rows){const subject=row.s?.type==="uri"?row.s.value:undefined;if(!subject)continue;const list=grouped.get(subject)??[];list.push(row);grouped.set(subject,list);}
+  for(const row of rows){const subject=row.s?.type==="uri"?row.s.value:undefined;if(!subject)throw new Error("Math registry: malformed formula subject.");const list=grouped.get(subject)??[];list.push(row);grouped.set(subject,list);}
   const definitions=[...grouped].map(([subject,items])=>definitionFromRows(subject,items));
   return Object.freeze(definitions.sort((a,b)=>a.name.localeCompare(b.name)||a.version.localeCompare(b.version)));
 }

@@ -153,7 +153,7 @@ function DistanceFunctionEditor({definitions,node,onChange}:{definitions:readonl
   let preview="";let previewError="";
   if(latex.trim()){try{preview=katex.renderToString(latex,{throwOnError:true,displayMode:true,strict:"error",trust:false});}catch(e){previewError=e instanceof Error?e.message:String(e);}}
   return <div className="space-y-2"><Label htmlFor={id}>Distance function δ(?p, ?o₁, ?o₂)</Label>
-    <Select value={selected} onValueChange={value=>{if(value==="__custom__"){onChange({...axisNode("metric",{type:"custom"}),id:node.id,children:[axisNode("latex",{},[],latex)]});return;}const d=definitions.find(x=>choiceId(x)===value);if(d)onChange({...axisNode("metric",{iri:d.iri,version:d.version}),id:node.id});}}>
+    <Select value={selected} onValueChange={value=>{if(value==="__custom__"){onChange({...axisNode("metric",{type:"custom"}),id:node.id,children:[{...axisNode("latex"),text:latex}]});return;}const d=definitions.find(x=>choiceId(x)===value);if(d)onChange({...axisNode("metric",{iri:d.iri,version:d.version}),id:node.id});}}>
       <SelectTrigger id={id} aria-label="Distance function"><SelectValue/></SelectTrigger><SelectContent>
         {!current&&!custom&&<SelectItem value="unavailable" disabled>Unavailable — {node.attributes.iri}</SelectItem>}
         {definitions.map(d=><SelectItem key={choiceId(d)} value={choiceId(d)}>{d.label} ({d.version}){isRemoteTensorEntryPoint(d.entryPoint)?" — checked on execution":""}</SelectItem>)}

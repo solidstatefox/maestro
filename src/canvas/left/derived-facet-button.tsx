@@ -132,6 +132,7 @@ const availableFunctionCatalog = useMemo(
 
   const [serverSoftwareError, setServerSoftwareError] = useState("");
   const [serverSoftwareLoading, setServerSoftwareLoading] = useState(false);
+  const [serverSoftwareElapsed, setServerSoftwareElapsed] = useState(0);
   const [serverCopyStatus, setServerCopyStatus] = useState("");
 
 
@@ -158,10 +159,9 @@ useEffect(() => {
   }
 
   const controller = new AbortController();
-  setServerSoftware(null);
-  setServerSoftwareError("");
-  setServerSoftwareLoading(true);
-
+  const startedAt = performance.now();
+  setServerSoftware(null); setServerSoftwareError(""); setServerSoftwareElapsed(0); setServerSoftwareLoading(true);
+  const timer = window.setInterval(() => { if (!controller.signal.aborted) setServerSoftwareElapsed(Math.max(0,Math.floor((performance.now()-startedAt)/100)/10)); },100);
   void coordinator.execute(
     scope,
     signal => graphServerSoftware(graphServer.url, signal),
@@ -177,11 +177,8 @@ useEffect(() => {
         problem instanceof Error ? problem.message : String(problem),
       );
     }
-  }).finally(() => {
-    if (!controller.signal.aborted) setServerSoftwareLoading(false);
-  });
-
-  return () => controller.abort();
+  }).finally(() => { window.clearInterval(timer); if (!controller.signal.aborted) { setServerSoftwareElapsed(Math.max(0,Math.floor((performance.now()-startedAt)/100)/10)); setServerSoftwareLoading(false); } });
+  return () => { window.clearInterval(timer); controller.abort(); };
 }, [open, graphServer?.id, coordinator, scope.tab, scope.ribbon, generation]);
 
 
@@ -645,10 +642,11 @@ typeof step.length === "string"
                     {graphServer.group ? ` (${graphServer.group})` : ""}
                   </div>
                   <div className="truncate">
-                    {serverSoftware?.product ?? "Unknown"}
-                    {serverSoftware?.version ? ` (${serverSoftware.version})` : ""}
+                    {serverSoftwareLoading ? `Checking via proxy… ${serverSoftwareElapsed.toFixed(1)}s` : serverSoftware?.product ?? (serverSoftwareError ? "Unavailable" : "Unknown")}
+                    {!serverSoftwareLoading && serverSoftware?.version ? ` (${serverSoftware.version})` : ""}
                   </div>
                 </div>
+                {serverSoftwareLoading && <LoaderCircle className="size-3.5 shrink-0 animate-spin text-muted-foreground" aria-label="Checking graph server through proxy"/>}
 
                 <button
                   type="button"
@@ -1398,7 +1396,7 @@ typeof step.length === "string"
 
           <div className="space-y-2 rounded border p-2 text-xs" aria-live="polite">
             <div className="flex items-center justify-between gap-2">
-              <strong>Real FCT sample</strong>
+              <strong>Preview</strong>
               <button
                 type="button"
                 disabled={previewBusy || !expressionText.trim()}

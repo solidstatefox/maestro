@@ -6,6 +6,8 @@ import type {MaestroProviderBrowserApi} from "../maestro-provider-dom";
 /** A registry snapshot belongs to a current approved mount. The editor and
  * computation share the read. No independent actor or global catalog state. */
 const catalogs=new WeakMap<AbortSignal,Promise<TensorCatalog>>();
+const resolvedCatalogs=new WeakMap<AbortSignal,TensorCatalog>();
+export function getCachedProviderTensorRegistry(signal:AbortSignal):TensorCatalog|undefined { return signal.aborted?undefined:resolvedCatalogs.get(signal); }
 export function providerTensorRegistry(api:MaestroProviderBrowserApi,signal:AbortSignal,retained?:TensorCatalog):Promise<TensorCatalog> {
   const {scope}=api.getWorkspaceContext(signal);
   let pending=catalogs.get(signal);
@@ -14,6 +16,7 @@ export function providerTensorRegistry(api:MaestroProviderBrowserApi,signal:Abor
     pending=loadTensorRegistry(signal,{predicateEntryPoints:REMOTE_TENSOR_ENTRY_POINTS},true,scope).then(({registry,personalError})=>{
       signal.throwIfAborted();api.getWorkspaceContext(signal);
       if(personalError)throw new Error(`Personal Tensor registry: ${personalError}`);
+      resolvedCatalogs.set(signal,registry);
       return registry;
     });
     catalogs.set(signal,pending);

@@ -38,6 +38,7 @@ mui:tensorDefaultNormalization a rdf:Property ; rdfs:label "Default compatible n
 mui:tensorAcceptsOutput a rdf:Property ; rdfs:label "Compatible input scalar domain of a normalization"@en .
 mui:tensorFormula a rdf:Property ; rdfs:label "Human-readable or procedural definition; never executable source"@en .
 mui:tensorLatex a rdf:Property ; rdfs:label "Mathematical definition serialized as LaTeX; never executable source for registered functions"@en .
+mui:tensorAlgorithm a rdf:Property ; rdfs:label "Descriptive algorithm or procedure; never executable source"@en .
 mui:tensorDomain a rdf:Property ; rdfs:label "Domain and edge-case contract"@en .
 mui:tensorSymmetric a rdf:Property ; rdfs:label "Whether swapping operands preserves the comparison"@en .
 mui:tensorDefault a rdf:Property ; rdfs:label "Default within the policy family"@en .

@@ -5,7 +5,7 @@ export type FunctionReference = Readonly<{ iri: string; version: string; metadat
 export type PolygonSpecification = Readonly<{ aggregation: FunctionReference; specification: FunctionReference }>;
 export type AxisSpecification = Readonly<{
   mode: "recursive" | "terminal";
-  metric?: FunctionReference; normalization?: FunctionReference;
+  metric?: FunctionReference; normalization?: FunctionReference; customMetric?: string;
   polygon: PolygonSpecification;
   weights: Readonly<Record<string, number>>;
   propertyWeight: number;
@@ -88,12 +88,24 @@ export function compileAxis(registry: TensorCatalog, axis: FctQueryNode | undefi
   if (mode !== "recursive" && mode !== "terminal") return fail("invalid comparison mode");
   if (mode === "recursive" && !hasChildren) fail("recursive axis has no child features");
   if (mode === "terminal" && hasChildren) fail("terminal axis cannot discard configured descendants");
-  let metric: FunctionReference | undefined, normalization: FunctionReference | undefined;
+  let metric: FunctionReference | undefined, normalization: FunctionReference | undefined, customMetric: string | undefined;
   if (mode === "terminal" && hasMetricFeatures) {
-    metric = functionRef(registry, single(axis, "metric"), MUI + "RDFTermIdentity", ["DistanceFunction", "SimilarityFunction"]);
-    const d = registry.get(metric.iri, metric.version);
-    normalization = functionRef(registry, single(axis, "normalization"), d.normalization ?? MUI + "IdentityNormalization", ["NormalizationFunction"]);
-    if (!registry.get(normalization.iri, normalization.version).accepts.includes(d.output)) fail("normalizer cannot accept metric output");
+    const metricNode = single(axis, "metric");
+    if (metricNode?.attributes.type === "custom") {
+      if (Object.keys(metricNode.attributes).some(k => k !== "id" && k !== "type")) fail("custom metric has unexpected attributes");
+      if (metricNode.text?.trim() || metricNode.children.length !== 1) fail("custom metric requires exactly one LaTeX child");
+      const latex = metricNode.children[0];
+      if (latex.name !== "latex" || Object.keys(latex.attributes).some(k => k !== "id") || latex.children.length) fail("invalid custom metric LaTeX node");
+      customMetric = latex.text ?? "";
+      if (!customMetric.trim()) fail("custom distance function requires a LaTeX expression");
+      normalization = functionRef(registry, single(axis, "normalization"), MUI + "LinearNormalization", ["NormalizationFunction"]);
+      if (!registry.get(normalization.iri, normalization.version).accepts.includes(MUI + "TensorNonNegativeDistance")) fail("normalizer cannot accept custom distance output");
+    } else {
+      metric = functionRef(registry, metricNode, MUI + "RDFTermIdentity", ["DistanceFunction", "SimilarityFunction"]);
+      const d = registry.get(metric.iri, metric.version);
+      normalization = functionRef(registry, single(axis, "normalization"), d.normalization ?? MUI + "IdentityNormalization", ["NormalizationFunction"]);
+      if (!registry.get(normalization.iri, normalization.version).accepts.includes(d.output)) fail("normalizer cannot accept metric output");
+    }
   }
   if (mode === "recursive" && hasMetricFeatures && (single(axis, "metric") || single(axis, "normalization"))) fail("recursive comparison consumes child polygon closeness directly");
   if (mode === "terminal" && (single(axis, "aggregation") || single(axis, "specification"))) fail("terminal axis has no child polygon");
@@ -125,5 +137,5 @@ export function compileAxis(registry: TensorCatalog, axis: FctQueryNode | undefi
   const semantic = single(p,"semantic"), cardinality = single(p,"cardinality");
   for (const n of [semantic,cardinality]) if(n) leaf(n,["under","over"]);
   const penalty = Object.freeze({tau:decimal(p?.attributes.threshold,.5,0,1,true),semanticUnder:decimal(semantic?.attributes.under,0,0),semanticOver:decimal(semantic?.attributes.over,0,0),cardinalityUnder:decimal(cardinality?.attributes.under,0,0),cardinalityOver:decimal(cardinality?.attributes.over,0,0)});
-  return Object.freeze({mode,metric,normalization,polygon:polygonSpecification(registry,axis),weights:Object.freeze(weights),propertyWeight,unionAggregations:Object.freeze(unionAggregations),missing:Object.freeze({iri:missing.iri,version:missing.version}),ties,penalty});
+  return Object.freeze({mode,metric,normalization,...(customMetric!==undefined?{customMetric}:{}),polygon:polygonSpecification(registry,axis),weights:Object.freeze(weights),propertyWeight,unionAggregations:Object.freeze(unionAggregations),missing:Object.freeze({iri:missing.iri,version:missing.version}),ties,penalty});
 }

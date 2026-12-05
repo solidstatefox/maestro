@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {DERIVED_FUNCTION_CATALOG,DERIVED_FUNCTION_GROUPS,buildDerivedFunctionChain,buildRadixConversion,RADIX_CONVERSIONS} from "../src/lib/derived-function-catalog";
 import {validateInlineFctExpression} from "../src/lib/fct-inline-expressions";
-import {derivedSampleExpressionQuery} from "../src/lib/derived-function-preview";
+import {derivedSampleExpressionQuery,derivedPipelineInputExpression} from "../src/lib/derived-function-preview";
 import {compileFctAnalysisObservations} from "../src/lib/fct-sparql-translator";
 import type {FctQueryTree} from "../src/lib/fct-query";
 import {spawnInlineDerivedFacet} from "../src/lib/fct-derived-facets";
@@ -24,6 +24,15 @@ test("every supported radix conversion passes the preview expression validator",
     }
   }
 });
+test("preview input is the evaluated output of all preceding pipeline passes",()=>{
+  const build=(pass:string,input:string)=>pass==="functions"?`ABS((${input}))`:pass==="strings"?`LCASE(STR(${input}))`:`STR(${input})`;
+  const pipeline=["functions","strings","expression"];
+  assert.equal(derivedPipelineInputExpression("ak",pipeline,"functions",build),"?ak");
+  assert.equal(derivedPipelineInputExpression("ak",pipeline,"strings",build),"ABS((?ak))");
+  assert.equal(derivedPipelineInputExpression("ak",pipeline,"expression",build),'LCASE(STR(ABS((?ak))))');
+  assert.equal(derivedPipelineInputExpression("ak",pipeline,null,build),'LCASE(STR(ABS((?ak))))');
+});
+
 test("Add wraps previous output, supports deep f(g(a(b(x))) composition",()=>{
   assert.equal(chain(["sqrt","sin","abs","floor"]),"FLOOR((ABS((bif:sin((bif:sqrt((?ak))))))))");
 });

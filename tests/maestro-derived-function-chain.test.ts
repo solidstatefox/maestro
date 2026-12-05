@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {DERIVED_FUNCTION_CATALOG,DERIVED_FUNCTION_GROUPS,buildDerivedFunctionChain} from "../src/lib/derived-function-catalog";
+import {DERIVED_FUNCTION_CATALOG,DERIVED_FUNCTION_GROUPS,buildDerivedFunctionChain,buildRadixConversion,RADIX_CONVERSIONS} from "../src/lib/derived-function-catalog";
 import {validateInlineFctExpression} from "../src/lib/fct-inline-expressions";
 import {derivedSampleExpressionQuery} from "../src/lib/derived-function-preview";
 import {compileFctAnalysisObservations} from "../src/lib/fct-sparql-translator";
@@ -14,6 +14,14 @@ test("complete grouped graph-compatible scalar catalogue has unique stable IDs",
   for(const fn of DERIVED_FUNCTION_CATALOG){
     const expression=buildDerivedFunctionChain("ak",[{id:"step",functionId:fn.id,parameter:fn.parameter?.defaultValue??""}]);
     assert.deepEqual(validateInlineFctExpression(expression,new Set(["ak"])),["ak"],fn.id);
+  }
+});
+test("every supported radix conversion passes the preview expression validator",()=>{
+  for(const [source,targets] of Object.entries(RADIX_CONVERSIONS)){
+    for(const target of targets){
+      const expression=buildRadixConversion("?ak",source as keyof typeof RADIX_CONVERSIONS,target);
+      assert.deepEqual(validateInlineFctExpression(expression,new Set(["ak"])),["ak"],`${source} to ${target}`);
+    }
   }
 });
 test("Add wraps previous output, supports deep f(g(a(b(x))) composition",()=>{

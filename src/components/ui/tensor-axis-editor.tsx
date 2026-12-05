@@ -31,7 +31,7 @@ import type {SankeyCoverageGraph} from "@/lib/sankey-coverage";
 import {D3SankeyDiagram} from "@/canvas/tab/analyze/d3-sankey";
 import {OrUidIcon} from "@/components/ui/or-uid-label";
 import {Checkbox} from "@/components/ui/checkbox";
-import {savePersonalMathDefinition,loadPersonalMathDefinitions,type MathFormulaDefinition} from "@/lib/tensor/math-dependencies";
+import {savePersonalMathDefinition,loadPersonalMathDefinitions,resolveTensorMathDependencies,type MathFormulaDefinition,type MathFormulaKind} from "@/lib/tensor/math-dependencies";
 import {loadPersonalAuthSession} from "@/lib/personal-auth";
 const URN="urn:maestro:component:view:provider";
 const supportedInputs=new Set(["TensorRDFTermPair","TensorNumberPair","TensorStringPair","TensorDateTimePair","TensorPredicatePair","TensorResourcePair"].map(k=>MUI+k));
@@ -148,78 +148,51 @@ function FunctionEditor({title,ariaLabel,definitions,node,onChange,rhs=[],penalt
     })()}
   </div>;
 }
-function DistanceFunctionEditor({definitions,node,onChange}:{definitions:readonly Definition[];node:FctQueryNode;onChange:(n:FctQueryNode)=>void}){
-  const id=useId();const custom=node.attributes.type==="custom";
+function DistanceFunctionEditor({definitions,node,onChange,savedDefinitions,sessionAvailable,onSavePreference}:{definitions:readonly Definition[];node:FctQueryNode;onChange:(n:FctQueryNode)=>void;savedDefinitions:readonly MathFormulaDefinition[];sessionAvailable:boolean;onSavePreference?:(value:boolean,name:string,version:string)=>void}){
+  const id=useId(),custom=node.attributes.type==="custom",latexNode=node.children.find(c=>c.name==="latex");
+  const referenced=latexNode?.attributes.ref?savedDefinitions.find(d=>d.kind==="distance"&&d.name===latexNode.attributes.ref?.replace(/^math:/,"")&&d.version===latexNode.attributes.version):undefined;
+  const latex=latexNode?.text??referenced?.latex??"";
+  const [persist,setPersist]=useState(Boolean(latexNode?.attributes.ref)),[definitionName,setDefinitionName]=useState(latexNode?.attributes.ref?.replace(/^math:/,"")??""),[definitionVersion,setDefinitionVersion]=useState(latexNode?.attributes.version??"1.0.0");
   const current=definitions.find(d=>d.iri===node.attributes.iri&&(!node.attributes.version||d.version===node.attributes.version));
   const selected=custom?"__custom__":current?choiceId(current):"unavailable";
-  const latex=node.children.find(c=>c.name==="latex")?.text??"";
-  let preview="";let previewError="";
-  if(latex.trim()){try{preview=katex.renderToString(latex,{throwOnError:true,displayMode:true,strict:"error",trust:false});}catch(e){previewError=e instanceof Error?e.message:String(e);}}
-  return <div className="space-y-2"><Label htmlFor={id}>Distance function δ(?p, ?o₁, ?o₂)</Label>
+  const chooseSaved=(key:string)=>{const d=savedDefinitions.find(x=>x.iri===key&&x.kind==="distance");if(!d)return;onChange({...axisNode("metric",{type:"custom"}),id:node.id,children:[{...axisNode("latex"),attributes:{ref:"math:"+d.name,version:d.version}}]});setPersist(true);setDefinitionName(d.name);setDefinitionVersion(d.version);onSavePreference?.(true,d.name,d.version);};
+  let preview="",previewError="";if(latex){try{preview=katex.renderToString(latex,{throwOnError:true,displayMode:true,strict:"error",trust:false});}catch(e){previewError=e instanceof Error?e.message:String(e);}}
+  const setLatex=(value:string)=>onChange({...node,attributes:{type:"custom"},children:[{...axisNode("latex"),text:value}]});
+  return <div className="space-y-2"><Label htmlFor={id}>Distance formula δ(v_1,v_2)</Label>
     <Select value={selected} onValueChange={value=>{if(value==="__custom__"){onChange({...axisNode("metric",{type:"custom"}),id:node.id,children:[{...axisNode("latex"),text:latex}]});return;}const d=definitions.find(x=>choiceId(x)===value);if(d)onChange({...axisNode("metric",{iri:d.iri,version:d.version}),id:node.id});}}>
-      <SelectTrigger id={id} aria-label="Distance function"><SelectValue/></SelectTrigger><SelectContent>
-        {!current&&!custom&&<SelectItem value="unavailable" disabled>Unavailable — {node.attributes.iri}</SelectItem>}
-        {definitions.map(d=><SelectItem key={choiceId(d)} value={choiceId(d)}>{d.label} ({d.version}){isRemoteTensorEntryPoint(d.entryPoint)?" — checked on execution":""}</SelectItem>)}
-        <SelectItem value="__custom__">Custom...</SelectItem></SelectContent></Select>
-    {custom?<div className="space-y-2"><Label htmlFor={id+"-latex"}>LaTeX expression</Label>
-      <Textarea id={id+"-latex"} value={latex} maxLength={4096} onChange={e=>{const existing=node.children.find(c=>c.name==="latex")??axisNode("latex");onChange({...node,children:[{...existing,text:e.target.value,children:[]}]});}} placeholder="Enter a LaTeX distance formula" rows={4} spellCheck={false} className="font-mono text-sm"/>
-      <p className="text-right text-xs text-muted-foreground">{latex.length.toLocaleString()} / 4,096</p>
-      <div className="flex items-center gap-2"><Checkbox id={id+"-persist"} checked={persist} disabled={!sessionAvailable||!onSavePreference} onCheckedChange={value=>{
-        const checked=value===true;
-        if(!checked&&latexNode?.attributes.ref){
-          const definition=referenced;
-          if(!definition){setPersist(true);return;}
-          const inline={...latexNode,attributes:{},text:definition.latex,children:[]};
-          onChange({...node,children:node.children.map(child=>child===latexNode?inline:child)});
-        }
-        setPersist(checked);onSavePreference?.(checked,definitionName,definitionVersion);
-      }}/><Label htmlFor={id+"-persist"}>Save to my personal graph and reference this version</Label></div>
+      <SelectTrigger id={id} aria-label="Distance function"><SelectValue/></SelectTrigger><SelectContent>{!current&&!custom&&<SelectItem value="unavailable" disabled>Unavailable — {node.attributes.iri}</SelectItem>}{definitions.map(d=><SelectItem key={choiceId(d)} value={choiceId(d)}>{d.label} ({d.version})</SelectItem>)}<SelectItem value="__custom__">Custom formula…</SelectItem></SelectContent>
+    </Select>
+    {custom&&<div className="space-y-2"><Textarea id={id+"-latex"} value={latex} maxLength={4096} onChange={e=>setLatex(e.target.value)} placeholder="Enter a formula using v_1 and v_2" rows={4} spellCheck={false} className="font-mono text-sm"/>
+      <p className="text-right text-xs text-muted-foreground">{latex.length.toLocaleString()} / 4,096</p><p className="text-xs text-muted-foreground">v_1 is the prototype value; v_2 is the candidate value. The formula must return a resemblance in [0,1].</p>
+      <div className="flex items-center gap-2"><Checkbox id={id+"-persist"} checked={persist} disabled={!sessionAvailable||!onSavePreference} onCheckedChange={value=>{const checked=value===true;if(!checked&&latexNode?.attributes.ref){if(!referenced){setPersist(true);return;}setLatex(referenced.latex);}setPersist(checked);onSavePreference?.(checked,definitionName,definitionVersion);}}/><Label htmlFor={id+"-persist"}>Save to my personal graph and reference this version</Label></div>
       {persist&&<div className="grid grid-cols-2 gap-2"><div><Label htmlFor={id+"-name"}>Definition name</Label><Input id={id+"-name"} value={definitionName} onChange={e=>{setDefinitionName(e.target.value);onSavePreference?.(persist,e.target.value,definitionVersion);}} placeholder="LocalName"/></div><div><Label htmlFor={id+"-version"}>Version</Label><Input id={id+"-version"} value={definitionVersion} onChange={e=>{setDefinitionVersion(e.target.value);onSavePreference?.(persist,definitionName,e.target.value);}} placeholder="1.0.0"/></div></div>}
-      {savedDefinitions.length>0&&<div className="space-y-1"><Label htmlFor={id+"-saved"}>Use a saved formula</Label><Select value={referenced?.iri??""} onValueChange={chooseSaved}><SelectTrigger id={id+"-saved"}><SelectValue placeholder="Choose a personal formula"/></SelectTrigger><SelectContent>{savedDefinitions.filter(d=>d.kind==="aggregation").map(d=><SelectItem key={d.iri} value={d.iri}>{d.name} ({d.version})</SelectItem>)}</SelectContent></Select></div>}
-      {preview&&!previewError?<div className="overflow-x-auto rounded-md border bg-muted/20 p-3" aria-label="Formula preview"><div dangerouslySetInnerHTML={{__html:preview}}/></div>:null}
-      {previewError&&<p role="status" className="text-xs text-destructive">LaTeX: {previewError}</p>}
-      <p className="text-xs text-muted-foreground">Stored in this feature’s query XML. Cortex.js execution is not enabled yet; this formula is not used for scoring.</p></div>:current?<p className="text-xs text-muted-foreground">{current.domain} {current.formula}</p>:null}
+      {savedDefinitions.some(d=>d.kind==="distance")&&<div className="space-y-1"><Label htmlFor={id+"-saved"}>Use a saved formula</Label><Select value={referenced?.iri??""} onValueChange={chooseSaved}><SelectTrigger id={id+"-saved"}><SelectValue placeholder="Choose a personal distance formula"/></SelectTrigger><SelectContent>{savedDefinitions.filter(d=>d.kind==="distance").map(d=><SelectItem key={d.iri} value={d.iri}>{d.name} ({d.version})</SelectItem>)}</SelectContent></Select></div>}
+      {preview&&!previewError&&<div className="overflow-x-auto rounded-md border bg-muted/20 p-3" aria-label="Formula preview"><div dangerouslySetInnerHTML={{__html:preview}}/></div>}{previewError&&<p role="status" className="text-xs text-destructive">KaTeX preview: {previewError}</p>}
+    </div>}
+    {!custom&&current&&<p className="text-xs text-muted-foreground">{current.domain} {current.formula}</p>}
   </div>;
 }
-function CustomAggregationEditor({node,onChange,variables,savedDefinitions,onSavePreference}:{node:FctQueryNode;onChange:(n:FctQueryNode)=>void;variables:readonly {id:string;label:string}[];savedDefinitions:readonly MathFormulaDefinition[];sessionAvailable:boolean;onSavePreference?:(value:boolean,name:string,version:string)=>void}) {
-  const id=useId(),custom=node.attributes.type==="custom";
-  const [persist,setPersist]=useState(Boolean(node.children.find(c=>c.name==="latex")?.attributes.ref));
-  const [definitionName,setDefinitionName]=useState(node.children.find(c=>c.name==="latex")?.attributes.ref?.replace(/^math:/,"")??"");
-  const [definitionVersion,setDefinitionVersion]=useState(node.children.find(c=>c.name==="latex")?.attributes.version??"1.0.0");
-  const latexNode=node.children.find(c=>c.name==="latex");
-  const referenced=latexNode?.attributes.ref? savedDefinitions.find(d=>d.name===latexNode.attributes.ref?.replace(/^math:/,"")&&d.version===latexNode.attributes.version):undefined;
-  const latex=latexNode?.text??referenced?.latex??"";
-  const args=node.children.filter(c=>c.name==="argument");
-  const chooseSaved=(key:string)=>{
-    const definition=savedDefinitions.find(d=>d.iri===key);if(!definition)return;
-    const nextArgs=definition.parameters.map(parameter=>axisNode("argument",{name:parameter.name,node:variables[0]?.id??"",comment:parameter.comment}));
-    onChange({...node,attributes:{type:"custom"},children:[{...axisNode("latex"),attributes:{ref:"math:"+definition.name,version:definition.version}},...nextArgs]});
-    setDefinitionName(definition.name);setDefinitionVersion(definition.version);setPersist(true);onSavePreference?.(true,definition.name,definition.version);
-  };
-  let preview="",previewError="";
-  if(latex.trim()){try{preview=katex.renderToString(latex,{throwOnError:true,displayMode:true,strict:"error",trust:false});}catch(error){previewError=error instanceof Error?error.message:String(error);}}
-  const setLatex=(value:string)=>onChange({...node,attributes:{type:"custom"},children:[{...axisNode("latex"),text:value},...args]});
-  const setArgument=(index:number,nodeId:string)=>{
-    const next=[...args];const old=next[index];next[index]={...old,attributes:{name:old.attributes.name??`x_${index+1}`,node:nodeId}};
-    onChange({...node,attributes:{type:"custom"},children:[...node.children.filter(c=>c.name!=="argument"),...next]});
-  };
-  const addArgument=()=>{const next=[...args,axisNode("argument",{name:`x_${args.length+1}`,node:variables[0]?.id??""})];onChange({...node,attributes:{type:"custom"},children:[...node.children.filter(c=>c.name!=="argument"),...next]});};
-  const removeArgument=()=>onChange({...node,attributes:{type:"custom"},children:[...node.children.filter(c=>c.name!=="argument"),...args.slice(0,-1)]});
-  return <div className="space-y-3 rounded-md border p-3">
-    <div className="space-y-1"><Label htmlFor={id+"-formula"}>Custom aggregation formula</Label>
-      <Textarea id={id+"-formula"} value={latex} maxLength={4096} rows={4} spellCheck={false} className="font-mono text-sm" placeholder="For example: \\frac{x_1+x_2}{2}" onChange={e=>setLatex(e.target.value)}/>
-      <p className="text-right text-xs text-muted-foreground">{latex.length.toLocaleString()} / 4,096</p>
-      {preview&&!previewError?<div className="overflow-x-auto rounded-md border bg-muted/20 p-3" aria-label="Formula preview"><div dangerouslySetInnerHTML={{__html:preview}}/></div>:null}
-      {previewError&&<p role="status" className="text-xs text-destructive">KaTeX preview: {previewError}</p>}
-    </div>
-    <div className="space-y-2"><div className="flex items-center justify-between"><Label>Formal arguments and query bindings</Label><div className="flex gap-2"><Button type="button" size="sm" variant="outline" disabled={!args.length} onClick={removeArgument}>Remove</Button><Button type="button" size="sm" variant="outline" disabled={!variables.length||args.length>=16} onClick={addArgument}>Add argument</Button></div></div>
-      {args.map((argument,index)=><div key={argument.attributes.name} className="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-2"><div className="space-y-1"><Label>{argument.attributes.name}</Label><Input aria-label={argument.attributes.name+" semantic comment"} value={argument.attributes.comment??""} placeholder="What does this argument represent?" onChange={e=>{const next=[...args];next[index]={...argument,attributes:{...argument.attributes,comment:e.target.value}};onChange({...node,children:[...node.children.filter(c=>c.name!=="argument"),...next]});}}/></div><Select value={argument.attributes.node??""} onValueChange={value=>setArgument(index,value)}><SelectTrigger aria-label={`Bind ${argument.attributes.name}`}><SelectValue placeholder="Choose a query variable"/></SelectTrigger><SelectContent>{variables.map(variable=><SelectItem key={variable.id} value={variable.id}>{variable.label} · ?{variable.id}</SelectItem>)}</SelectContent></Select></div>)}
-      {!variables.length&&<p className="text-xs text-muted-foreground">No relationship variables are available in this query.</p>}
-      <p className="text-xs text-muted-foreground">The formula is portable; these bindings belong to this query. Every bound variable must resolve to exactly one finite numeric value for each polygon being aggregated.</p>
-    </div>
-  </div>;
+function CustomAggregationEditor({node,onChange,variables,savedDefinitions,sessionAvailable,onSavePreference}:{node:FctQueryNode;onChange:(n:FctQueryNode)=>void;variables:readonly {id:string;label:string}[];savedDefinitions:readonly MathFormulaDefinition[];sessionAvailable:boolean;onSavePreference?:(value:boolean,name:string,version:string)=>void}) {
+  const id=useId(),latexNode=node.children.find(c=>c.name==="latex"),referenced=latexNode?.attributes.ref?savedDefinitions.find(d=>d.kind==="aggregation"&&d.name===latexNode.attributes.ref?.replace(/^math:/,"")&&d.version===latexNode.attributes.version):undefined;
+  const latex=latexNode?.text??referenced?.latex??"",args=node.children.filter(c=>c.name==="argument");
+  const [persist,setPersist]=useState(Boolean(latexNode?.attributes.ref)),[definitionName,setDefinitionName]=useState(latexNode?.attributes.ref?.replace(/^math:/,"")??""),[definitionVersion,setDefinitionVersion]=useState(latexNode?.attributes.version??"1.0.0");
+  const chooseSaved=(key:string)=>{const d=savedDefinitions.find(x=>x.iri===key&&x.kind==="aggregation");if(!d)return;const next=d.parameters.map(p=>axisNode("argument",{name:p.name,node:variables[0]?.id??"",comment:p.comment}));onChange({...node,attributes:{...node.attributes,type:"custom"},children:[{...axisNode("latex"),attributes:{ref:"math:"+d.name,version:d.version}},...next]});setDefinitionName(d.name);setDefinitionVersion(d.version);setPersist(true);onSavePreference?.(true,d.name,d.version);};
+  let preview="",previewError="";if(latex){try{preview=katex.renderToString(latex,{throwOnError:true,displayMode:true,strict:"error",trust:false});}catch(e){previewError=e instanceof Error?e.message:String(e);}}
+  const setLatex=(value:string)=>onChange({...node,attributes:{...node.attributes,type:"custom"},children:[{...axisNode("latex"),text:value},...args]});
+  const setArgument=(index:number,nodeId:string)=>{const next=[...args],old=next[index];next[index]={...old,attributes:{...old.attributes,name:old.attributes.name??"x_"+(index+1),node:nodeId}};onChange({...node,children:[...node.children.filter(c=>c.name!=="argument"),...next]});};
+  const add=()=>onChange({...node,children:[...node.children.filter(c=>c.name!=="argument"),...args,axisNode("argument",{name:"x_"+(args.length+1),node:variables[0]?.id??""})]});
+  const remove=()=>onChange({...node,children:[...node.children.filter(c=>c.name!=="argument"),...args.slice(0,-1)]});
+  return <div className="space-y-3 rounded-md border p-3"><div className="space-y-1"><Label htmlFor={id+"-formula"}>Custom aggregation formula</Label><Textarea id={id+"-formula"} value={latex} maxLength={4096} rows={4} spellCheck={false} className="font-mono text-sm" placeholder="For example: \\frac{x_1+x_2}{2}" onChange={e=>setLatex(e.target.value)}/><p className="text-right text-xs text-muted-foreground">{latex.length.toLocaleString()} / 4,096</p>
+    <div className="flex items-center gap-2"><Checkbox id={id+"-persist"} checked={persist} disabled={!sessionAvailable||!onSavePreference} onCheckedChange={value=>{const checked=value===true;if(!checked&&latexNode?.attributes.ref){if(!referenced){setPersist(true);return;}setLatex(referenced.latex);}setPersist(checked);onSavePreference?.(checked,definitionName,definitionVersion);}}/><Label htmlFor={id+"-persist"}>Save to my personal graph and reference this version</Label></div>
+    {persist&&<div className="grid grid-cols-2 gap-2"><div><Label htmlFor={id+"-name"}>Definition name</Label><Input id={id+"-name"} value={definitionName} onChange={e=>{setDefinitionName(e.target.value);onSavePreference?.(persist,e.target.value,definitionVersion);}} placeholder="LocalName"/></div><div><Label htmlFor={id+"-version"}>Version</Label><Input id={id+"-version"} value={definitionVersion} onChange={e=>{setDefinitionVersion(e.target.value);onSavePreference?.(persist,definitionName,e.target.value);}} placeholder="1.0.0"/></div></div>}
+    {savedDefinitions.some(d=>d.kind==="aggregation")&&<div className="space-y-1"><Label htmlFor={id+"-saved"}>Use a saved formula</Label><Select value={referenced?.iri??""} onValueChange={chooseSaved}><SelectTrigger id={id+"-saved"}><SelectValue placeholder="Choose a personal aggregation formula"/></SelectTrigger><SelectContent>{savedDefinitions.filter(d=>d.kind==="aggregation").map(d=><SelectItem key={d.iri} value={d.iri}>{d.name} ({d.version})</SelectItem>)}</SelectContent></Select></div>}
+    {preview&&!previewError&&<div className="overflow-x-auto rounded-md border bg-muted/20 p-3" aria-label="Formula preview"><div dangerouslySetInnerHTML={{__html:preview}}/></div>}{previewError&&<p role="status" className="text-xs text-destructive">KaTeX preview: {previewError}</p>}
+  </div><div className="space-y-2"><div className="flex items-center justify-between"><Label>Formal arguments and query bindings</Label><div className="flex gap-2"><Button type="button" size="sm" variant="outline" disabled={!args.length} onClick={remove}>Remove</Button><Button type="button" size="sm" variant="outline" disabled={!variables.length||args.length>=16} onClick={add}>Add argument</Button></div></div>
+    {args.map((argument,index)=><div key={argument.attributes.name} className="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-2"><div className="space-y-1"><Label>{argument.attributes.name}</Label><Input aria-label={argument.attributes.name+" semantic comment"} value={argument.attributes.comment??""} placeholder="What does this argument represent?" onChange={e=>{const next=[...args];next[index]={...argument,attributes:{...argument.attributes,comment:e.target.value}};onChange({...node,children:[...node.children.filter(c=>c.name!=="argument"),...next]});}}/></div><Select value={argument.attributes.node??""} onValueChange={value=>setArgument(index,value)}><SelectTrigger aria-label={"Bind "+argument.attributes.name}><SelectValue placeholder="Choose a query variable"/></SelectTrigger><SelectContent>{variables.map(v=><SelectItem key={v.id} value={v.id}>{v.label} · ?{v.id}</SelectItem>)}</SelectContent></Select></div>)}
+    {!variables.length&&<p className="text-xs text-muted-foreground">No relationship variables are available in this query.</p>}<p className="text-xs text-muted-foreground">The formula is portable; these bindings belong to this query. Each bound variable must resolve to one finite numeric value for each polygon being aggregated.</p>
+  </div></div>;
 }
-function AggregationFunctionEditor({definitions,node,onChange,variables,savedDefinitions,onSavePreference}:{definitions:readonly Definition[];node:FctQueryNode;onChange:(n:FctQueryNode)=>void;variables:readonly {id:string;label:string}[];savedDefinitions:readonly MathFormulaDefinition[];sessionAvailable:boolean;onSavePreference?:(value:boolean,name:string,version:string)=>void}) {
+function AggregationFunctionEditor({definitions,node,onChange,variables,savedDefinitions,sessionAvailable,onSavePreference}:{definitions:readonly Definition[];node:FctQueryNode;onChange:(n:FctQueryNode)=>void;variables:readonly {id:string;label:string}[];savedDefinitions:readonly MathFormulaDefinition[];sessionAvailable:boolean;onSavePreference?:(value:boolean,name:string,version:string)=>void}) {
   const custom=node.attributes.type==="custom";
   const current=definitions.find(d=>d.iri===node.attributes.iri&&(!node.attributes.version||node.attributes.version===d.version));
   const id=useId();
@@ -283,16 +256,22 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
       compileAxis(registry,scoredAxisMetadata(findAuthoringNode(next,nodeId)!),featureIds,children,hasMetricFeatures);
     }
     if(persistCustomMath){
-      const selectedNode=nodeId===next.attributes.id?{id:nodeId,name:"query",attributes:next.attributes,children:next.children}:findAuthoringNode(next,nodeId);
-      const aggregation=selectedNode?childNamed(childNamed(selectedNode,"axis")??selectedNode,"aggregation"):undefined;
-      if(!aggregation||aggregation.attributes.type!=="custom")throw new Error("Select a custom aggregation before saving it.");
-      const latex=aggregation.children.find(c=>c.name==="latex")?.text??"";
-      const formal=aggregation.children.filter(c=>c.name==="argument").map((argument,index)=>({name:argument.attributes.name??`x_${index+1}`,order:index+1,comment:argument.attributes.comment??""}));
-      const saved=await savePersonalMathDefinition({iri:"",name:persistMathName||"custom",version:persistMathVersion,kind:"aggregation",latex,parameters:formal},signal,api.getWorkspaceContext(signal).scope);
-      const updatedAggregation={...aggregation,children:aggregation.children.map(child=>child.name==="latex"?{...child,attributes:{ref:"math:"+saved.definition.name,version:saved.definition.version},text:undefined}:child)};
-      const updatedNode={...selectedNode!,children:selectedNode!.children.map(child=>child.name==="axis"?{...child,children:child.children.map(c=>c.name==="aggregation"?updatedAggregation:c)}:child)};
-      const replace=(nodes:FctQueryNode[]):FctQueryNode[]=>nodes.map(n=>n.id===nodeId?updatedNode:{...n,children:replace(n.children)});
-      next=nodeId===next.attributes.id?{...next,attributes:{...next.attributes,"aux-addr":saved.auxAddress,"xmlns:math":"gttp://ggg.maestro.ecosys/ns/math#"},children:updatedNode.children}:{...next,attributes:{...next.attributes,"aux-addr":saved.auxAddress,"xmlns:math":"gttp://ggg.maestro.ecosys/ns/math#"},children:replace(next.children)};
+      const hasReferences=(nodes:readonly FctQueryNode[]):boolean=>nodes.some(n=>Boolean(n.name==="latex"&&n.attributes.ref)||hasReferences(n.children));
+      if(hasReferences(next.children))next=await resolveTensorMathDependencies(next,api,signal,api.getWorkspaceContext(signal).scope);
+      const owner=nodeId===next.attributes.id?{id:nodeId,name:"query",attributes:next.attributes,children:next.children}:findAuthoringNode(next,nodeId);
+      if(!owner)throw new Error("The selected query node is no longer available.");
+      const axisForOwner=childNamed(owner,"axis")??owner;
+      const metricNode=childNamed(axisForOwner,"metric"),aggregationNode=childNamed(axisForOwner,"aggregation");
+      const target=metricNode?.attributes.type==="custom"?metricNode:aggregationNode?.attributes.type==="custom"?aggregationNode:undefined;
+      if(!target)throw new Error("Select a custom distance or aggregation formula before saving it.");
+      const kind:MathFormulaKind=target.name==="metric"?"distance":"aggregation";
+      const latex=target.children.find(child=>child.name==="latex")?.text??"";
+      const parameters=kind==="distance"?[{name:"v_1",order:1,comment:"Prototype numeric value"},{name:"v_2",order:2,comment:"Candidate numeric value"}]:target.children.filter(child=>child.name==="argument").map((argument,index)=>({name:argument.attributes.name??"x_"+(index+1),order:index+1,comment:argument.attributes.comment??""}));
+      const saved=await savePersonalMathDefinition({iri:"",name:persistMathName||"custom",version:persistMathVersion,kind,latex,parameters},signal,api.getWorkspaceContext(signal).scope);
+      const updatedTarget={...target,children:target.children.map(child=>child.name==="latex"?{...child,attributes:{ref:"math:"+saved.definition.name,version:saved.definition.version},text:undefined}:child)};
+      const updatedOwner={...owner,children:owner.children.map(child=>child.name==="axis"?{...child,children:child.children.map(axisChild=>axisChild===target?updatedTarget:axisChild)}:child)};
+      const replace=(nodes:FctQueryNode[]):FctQueryNode[]=>nodes.map(n=>n.id===nodeId?updatedOwner:{...n,children:replace(n.children)});
+      next=nodeId===next.attributes.id?{...next,attributes:{...next.attributes,"aux-addr":saved.auxAddress,"xmlns:math":"gttp://ggg.maestro.ecosys/ns/math#"},children:updatedOwner.children}:{...next,attributes:{...next.attributes,"aux-addr":saved.auxAddress,"xmlns:math":"gttp://ggg.maestro.ecosys/ns/math#"},children:replace(next.children)};
     }
     onApply(next,initialXml);
   }catch(e){setError(e instanceof Error?e.message:String(e));}};
@@ -347,7 +326,7 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
   return <div className="min-w-0 w-full"><div className="max-h-[62vh] space-y-4 overflow-y-auto px-1 pb-4 [overflow-wrap:anywhere]">
     {!root&&!featureIds.length?<p className="text-sm text-muted-foreground">No bound features or scored descendants on this relationship.</p>:<Tabs className="min-w-0" value={root&&tab!=="aggregation"?"specification":tab} onValueChange={v=>{if(typeof v==="string")setTab(v)}}>
       <div className="min-w-0 w-full pb-1"><TabsList className="h-auto w-full flex-wrap justify-center gap-1">{!root&&<><TabsTrigger className="shrink-0 gap-1.5" value="distance"><Ruler className="size-4" aria-hidden="true"/>Distance</TabsTrigger><TabsTrigger className="shrink-0 gap-1.5" value="importance"><SlidersHorizontal className="size-4" aria-hidden="true"/>Importance</TabsTrigger></>}<TabsTrigger className="shrink-0 gap-1.5" value="specification"><LayoutGrid className="size-4" aria-hidden="true"/>Penalties</TabsTrigger><TabsTrigger className="shrink-0 gap-1.5" value="aggregation"><Sigma className="size-4" aria-hidden="true"/>Aggregation</TabsTrigger>{!root&&<TabsTrigger className="shrink-0 gap-1.5" value="correspondence"><DiagramSankey className="size-4" aria-hidden="true"/>Correspondence</TabsTrigger>}</TabsList></div>
-      {!root&&<TabsContent value="distance" className="space-y-3 pt-3">{!children&&softValues.length>0?<><DistanceFunctionEditor definitions={metrics} node={metric} onChange={n=>{const changed=(metric.attributes.type==="custom")!==(n.attributes.type==="custom")||metric.attributes.iri!==n.attributes.iri||metric.attributes.version!==n.attributes.version;let next=replaceNamedChild(axis,"metric",n);if(changed)next=replaceNamedChild(next,"normalization");update(next);}}/><FunctionEditor title={<><strong>Normalization</strong> <MathNotation markup={normalizationNotation}/></>} ariaLabel="Normalization ν(δ(?p, ?o1, ?o2)) ∈ [0,1]" definitions={normalizers} node={normalization} rhs={rhs} metricEntry={metricDef?.entryPoint} onChange={n=>setChild("normalization",n)}/></>:<p className="text-sm text-muted-foreground">{children?"Recursive comparison consumes the child polygon score.":"Compulsory bindings use Query Tree evidence; no metric is required."}</p>}</TabsContent>}
+      {!root&&<TabsContent value="distance" className="space-y-3 pt-3">{!children&&softValues.length>0?<><DistanceFunctionEditor definitions={metrics} node={metric} onChange={n=>{const changed=(metric.attributes.type==="custom")!==(n.attributes.type==="custom")||metric.attributes.iri!==n.attributes.iri||metric.attributes.version!==n.attributes.version;let next=replaceNamedChild(axis,"metric",n);if(changed)next=replaceNamedChild(next,"normalization");update(next);}} savedDefinitions={savedMathDefinitions} sessionAvailable={personalSessionAvailable} onSavePreference={(value,name,version)=>{setPersistCustomMath(value);setPersistMathName(name);setPersistMathVersion(version);}}/>{!customMetric&&<FunctionEditor title={<><strong>Normalization</strong> <MathNotation markup={normalizationNotation}/></>} ariaLabel="Normalization ν(δ(?p, ?o1, ?o2)) ∈ [0,1]" definitions={normalizers} node={normalization} rhs={rhs} metricEntry={metricDef?.entryPoint} onChange={n=>setChild("normalization",n)}/>}</>:<p className="text-sm text-muted-foreground">{children?"Recursive comparison consumes the child polygon score.":"Compulsory bindings use Query Tree evidence; no metric is required."}</p>}</TabsContent>}
       {!root&&<TabsContent value="importance" className="space-y-3 pt-3"><>
         <div className="rounded-md border p-2 text-xs"><p className="mb-2 font-medium">Importance scale · 1–10</p><div className="grid grid-cols-2 gap-1">{importanceScale.map(([range,desc])=><span key={range}><b>{range}</b> {desc}</span>)}</div></div>
         <ImportanceSlider label="Property importance" value={weightFor(axis)} onChange={v=>setWeight(v)}/>

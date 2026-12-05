@@ -97,6 +97,7 @@ export function polygonSpecification(registry: TensorCatalog, axis?: FctQueryNod
       args.push(Object.freeze({ name, nodeId }));
     }
     if (aggregationNode.children.some(n => n.name !== "latex" && n.name !== "argument")) fail("unexpected custom aggregation child");
+    if (!args.length || args.some((arg,index)=>arg.name!==`x_${index+1}`)) fail("custom aggregation arguments must be contiguous x_1, x_2, … slots");
     customAggregation = Object.freeze({ latex: latexNode.text ?? "", ...(isReference?{reference:latexNode.attributes.ref,version:latexNode.attributes.version}:{}), arguments: Object.freeze(args) }) as CustomAggregation;
   }
   return Object.freeze({
@@ -122,11 +123,10 @@ export function compileAxis(registry: TensorCatalog, axis: FctQueryNode | undefi
       if (Object.keys(metricNode.attributes).some(k => k !== "id" && k !== "type")) fail("custom metric has unexpected attributes");
       if (metricNode.text?.trim() || metricNode.children.length !== 1) fail("custom metric requires exactly one LaTeX child");
       const latex = metricNode.children[0];
-      if (latex.name !== "latex" || Object.keys(latex.attributes).some(k => k !== "id") || latex.children.length || (latex.text ?? "").length > 4096) fail("invalid custom metric LaTeX node");
+      const isReference=Boolean(latex.attributes.ref);
+      if (latex.name !== "latex" || Object.keys(latex.attributes).some(k => !["id","ref","version"].includes(k)) || latex.children.length || (latex.text ?? "").length > 4096 || (!isReference && !(latex.text ?? "").trim()) || (isReference && (!/^math:[A-Za-z][A-Za-z0-9._-]*$/.test(latex.attributes.ref??"") || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(latex.attributes.version??"")))) fail("invalid custom metric LaTeX node");
       customMetric = latex.text ?? "";
-      if (!customMetric.trim()) fail("custom distance function requires a LaTeX expression");
-      normalization = functionRef(registry, single(axis, "normalization"), MUI + "LinearNormalization", ["NormalizationFunction"]);
-      if (!registry.get(normalization.iri, normalization.version).accepts.includes(MUI + "TensorNonNegativeDistance")) fail("normalizer cannot accept custom distance output");
+      normalization = undefined;
     } else {
       metric = functionRef(registry, metricNode, MUI + "RDFTermIdentity", ["DistanceFunction", "SimilarityFunction"]);
       const d = registry.get(metric.iri, metric.version);

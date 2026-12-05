@@ -49,7 +49,7 @@ function haversine(a: unknown, b: unknown, m: Metadata) { const [x, y] = vectors
     range(p[1], -180, 180);
 } const rad = Math.PI / 180, u = x[0] * rad, v = y[0] * rad; const h = Math.sin((v - u) / 2) ** 2 + Math.cos(u) * Math.cos(v) * Math.sin((y[1] - x[1]) * rad / 2) ** 2; return 2 * positive(m.radius) * Math.asin(Math.sqrt(Math.max(0, Math.min(1, h)))); }
 export const kernels: Readonly<Record<string, Kernel>> = Object.freeze({
-    "identity.rdfTerm": (a, b) => +(rdfKey(a) === rdfKey(b)), "lexical.exact": (a, b) => +(text(a) === text(b)),
+    "identity.rdfTerm": (a, b) => +(rdfKey(a) === rdfKey(b)), "ontological.zeroDistance": () => 0, "lexical.exact": (a, b) => +(text(a) === text(b)),
     "numeric.absolute": (a, b) => Math.abs(finite(a) - finite(b)), "numeric.relative": (a, b) => { const x = finite(a), y = finite(b), s = Math.max(Math.abs(x), Math.abs(y)); return s ? Math.abs(x / s - y / s) : 0; }, "numeric.log": (a, b, m) => { const base = positive(m.base); if (base <= 1)
         throw new Error("Invalid log base"); return Math.abs(Math.log(positive(a)) - Math.log(positive(b))) / Math.log(base); }, "numeric.squared": (a, b) => (finite(a) - finite(b)) ** 2, "numeric.ratio": (a, b) => { const x = range(a, 0), y = range(b, 0); return Math.max(x, y) ? Math.min(x, y) / Math.max(x, y) : 1; },
     "lexical.levenshtein": (a, b) => levenshtein(...editInputs(a,b)), "lexical.damerauLevenshtein": damerauEdit, "lexical.hamming": (a, b) => { const x = Array.from(text(a)), y = Array.from(text(b)); if (x.length !== y.length)

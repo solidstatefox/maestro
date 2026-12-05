@@ -14,6 +14,7 @@ export const MAESTRO_TIMEOUT_CATEGORIES = [
   { key: "kinds", label: "Configure Kinds" },
   { key: "personal", label: "Personal facets" },
   { key: "graphs", label: "Graphs" },
+  { key: "serverMetadata", label: "Graph server metadata" },
   { key: "groups", label: "Groups" },
   { key: "record", label: "Record DESCRIBE and enrichment" },
   { key: "policies", label: "Record policy queries" },
@@ -29,7 +30,7 @@ export type MaestroWidgetTimeouts = Record<MaestroTimeoutCategory, number>;
 const KEY = "maestro-widget-query-timeouts-v2";
 const EMPTY: MaestroWidgetTimeouts = {
   results: 0, counts: 0, alphabet: 0, status: 60, categories: 0, properties: 0,
-  roles: 0, kinds: 0, personal: 0, graphs: 0, groups: 0, record: 0,
+  roles: 0, kinds: 0, personal: 0, graphs: 0, serverMetadata: 30, groups: 0, record: 0,
   policies: 0, providerPolicies: 0, providerFormats: 0, providerFacets: 0, providerTranscoders: 0, providerCurators: 0, other: 0,
 };
 let active: MaestroWidgetTimeouts = { ...EMPTY };
@@ -50,6 +51,7 @@ export function writeMaestroWidgetTimeouts(values: MaestroWidgetTimeouts): void 
 }
 export function timeoutCategoryForSource(source: string): MaestroTimeoutCategory {
   const s = source.toLowerCase();
+  if (s.includes("graphservermetadata")) return "serverMetadata";
   if (s.includes("provider-policies")) return "providerPolicies";
   if (s.includes("provider-formats")) return "providerFormats";
   if (s.includes("provider-facet-widgets")) return "providerFacets";

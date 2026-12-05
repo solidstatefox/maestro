@@ -1,7 +1,7 @@
 /** Authoring grammar for <axis>. Function implementations remain registry-owned. */
 import type { FctQueryNode } from "../fct-query";
 import { MUI, validateParameters, validateValue, type Parameter, type TensorCatalog, type Definition, type ComparisonMetadata } from "./catalog";
-export type FunctionReference = Readonly<{ iri: string; version: string; metadata: ComparisonMetadata }>;
+export type FunctionReference = Readonly<{ iri: string; version: string; metadata: ComparisonMetadata; latex?: string }>;
 export type PolygonSpecification = Readonly<{ aggregation: FunctionReference; specification: FunctionReference }>;
 export type AxisSpecification = Readonly<{
   mode: "recursive" | "terminal";
@@ -50,14 +50,16 @@ export function parseAxisParameter(p:Parameter, raw:string):unknown {
 }
 export function functionRef(registry: TensorCatalog, n: FctQueryNode | undefined, fallback: string,
   kinds: readonly Definition["kind"][]): FunctionReference {
-  if (n) { attrs(n, ["iri", "version"]);  }
+  if (n) { for (const k of Object.keys(n.attributes)) if (k !== "id" && k !== "iri" && k !== "version" && !(k === "uid" && n.name === "union-aggregation")) fail(`unexpected ${n.name}/@${k}`); if (n.text?.trim()) fail(`unexpected text in ${n.name}`); }
   const d = registry.get(n?.attributes.iri ?? fallback, n?.attributes.version);
   if (!kinds.includes(d.kind) || !registry.isEligible(d)) fail(`unavailable or incompatible function ${d.iri}`);
   // Initialize registry defaults before overlaying explicitly supplied XML.
   const m: Record<string, unknown> = Object.assign(Object.create(null),
     Object.fromEntries(d.parameters.filter(p => p.defaultValue !== undefined).map(p => [p.name, p.defaultValue])));
+  let latex: string | undefined;
   const seenParameters=new Set<string>();
   for (const p of n?.children ?? []) {
+    if (p.name === "latex") { if (latex !== undefined || p.children.length || Object.keys(p.attributes).some(k => k !== "id")) fail("invalid or duplicate registered LaTeX metadata"); latex = p.text ?? ""; if (!latex.trim() || latex.length > 4096) fail("invalid registered LaTeX metadata"); continue; }
     if (p.name !== "param") fail(`unexpected ${p.name} in function`);
     leaf(p, ["name", "value"]);
     const name = p.attributes.name, raw = p.attributes.value;
@@ -66,7 +68,7 @@ export function functionRef(registry: TensorCatalog, n: FctQueryNode | undefined
     seenParameters.add(name);
     if(raw !== undefined) m[name] = parseAxisParameter(def!,raw);
   }
-  return Object.freeze({ iri: d.iri, version: d.version, metadata: validateParameters(d, m) });
+  return Object.freeze({ iri: d.iri, version: d.version, metadata: validateParameters(d, m), ...((latex ?? d.latex) !== undefined ? { latex: latex ?? d.latex } : {}) });
 }
 export function polygonSpecification(registry: TensorCatalog, axis?: FctQueryNode, root = false): PolygonSpecification {
   if (root && axis) {

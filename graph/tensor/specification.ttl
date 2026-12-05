@@ -10,6 +10,7 @@ mui:ExponentialSpecification a mui:SpecificationFunction ;
     mui:tensorDomain "Per-predicate tau in (0,1]; strengths nonnegative. Us=sum_f(wf/Wp)*max(0,(tau-qf)/tau); Uc=max(0,m-n)/m; Es=mean_j(1-max_i B[i,j]) if n>0 else 0; Ec=max(0,n-m)/max(1,n). Distinct observed candidate objects; only positive-weight prototype features participate. Empty and unknown evidence handled before scoring; zero total weight invalid. Penalties do not modify local pairwise scores or winners." ;
     mui:tensorFamily mui:TensorSpecification ;
     mui:tensorFormula "S=Phi*exp(-sum_p((Wp/W)*(as*Us+ac*Uc+bs*Es+bc*Ec)))" ;
+    mui:tensorLatex "S=\\Phi\\exp\\left(-\\sum_p\\frac{W_p}{W}(a_sU_s+a_cU_c+b_sE_s+b_cE_c)\\right)" ;
     mui:tensorImplementation mui:ExponentialSpecificationImplementation ;
     mui:tensorInputKind mui:TensorPolygonSpecification ;
     mui:tensorOutputKind mui:TensorUnitCloseness ;

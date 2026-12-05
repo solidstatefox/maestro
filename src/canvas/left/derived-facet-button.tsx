@@ -1,7 +1,7 @@
 "use client";
 import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import { ErrorDetails } from "@/components/ui/error-details";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useMemo, useState } from "react";
 import { Braces, SquareFunction, Pencil, Copy, Check, ArrowRight } from "lucide-react";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -96,8 +96,6 @@ export function InlineDerivedFacetButton({
   generation,
   pageTerms,
   fctEndpoints,
-  serverProduct,
-  serverVersion,
 }: {
   source: FctQueryNode;
   editNode?: FctQueryNode;
@@ -106,18 +104,13 @@ export function InlineDerivedFacetButton({
   generation: number;
   pageTerms: readonly SparqlBindingTerm[];
   fctEndpoints: EndpointOption[];
-serverProduct: string;
-serverVersion: string;
 }) {
   const {tree,replaceTree}=useFctQuery();
-
 const [serverSoftware, setServerSoftware] = useState<{
   product: string;
   version: string;
   buildDate: string;
 } | null>(null);
-
-const [serverSoftwareError, setServerSoftwareError] = useState("");
 
 const supportedRadixConversions = useMemo(
   () =>
@@ -651,315 +644,329 @@ typeof step.length === "string"
 			  <TabsTrigger value="pipeline">Pipeline</TabsTrigger>
             </TabsList>
 
-            <TabsContent value="functions">
-              <div className="space-y-2 rounded border p-2 text-sm">
-                <div className="text-xs text-muted-foreground">
-                  Mathematical functions shared by function-plot and SPARQL/Virtuoso.
-                  Parameters can use numeric literals or bound Query Tree IDs.
-                  Existing from/fromView constraints retain their FCT scope.
-                  Preview uses one joint solution.
-                </div>
 
-                <input
-                  aria-label="Search mathematical functions"
-                  value={catalogSearch}
-                  onChange={event => {
-                    const next = event.target.value;
-                    setCatalogSearch(next);
-                    const found = DERIVED_FUNCTION_CATALOG.find(spec =>
-                      [spec.label, spec.id, spec.notation, spec.description]
-                        .join(" ")
-                        .toLowerCase()
-                        .includes(next.trim().toLowerCase())
-                    );
-                    if (found) setNextFunction(found.id);
-                  }}
-                  className="w-full rounded border bg-background px-2 py-1"
-                  placeholder="Search functions…"
-                />
+<TabsContent value="functions">
+  <div className="space-y-2 rounded border p-2 text-sm">
+    <div className="text-xs text-muted-foreground">
+      Mathematical functions shared by function-plot and SPARQL/Virtuoso.
+      Parameters can use numeric literals or bound Query Tree IDs.
+      Existing from/fromView constraints retain their FCT scope.
+      Preview uses one joint solution.
+    </div>
 
+    <input
+      aria-label="Search mathematical functions"
+      value={catalogSearch}
+      onChange={event => {
+        const next = event.target.value;
+        setCatalogSearch(next);
+
+        const found = DERIVED_FUNCTION_CATALOG.find(spec =>
+          [spec.label, spec.id, spec.notation, spec.description]
+            .join(" ")
+            .toLowerCase()
+            .includes(next.trim().toLowerCase())
+        );
+
+        setNextFunction(found?.id ?? "");
+      }}
+      className="w-full rounded border bg-background px-2 py-1"
+      placeholder="Search functions…"
+    />
+
+    <div className="flex flex-wrap items-center gap-2">
+      <select
+        aria-label="Function catalogue"
+        value={nextFunction}
+        onChange={event => setNextFunction(event.target.value)}
+        className="min-w-[180px] flex-1 rounded border bg-background px-2 py-1.5"
+      >
+        {!DERIVED_FUNCTION_CATALOG.some(spec =>
+          [spec.label, spec.id, spec.notation, spec.description]
+            .join(" ")
+            .toLowerCase()
+            .includes(catalogSearch.trim().toLowerCase())
+        ) && (
+          <option value="" disabled>
+            No matching functions
+          </option>
+        )}
+
+        {DERIVED_FUNCTION_GROUPS.map(group => (
+          <optgroup key={group} label={group}>
+            {DERIVED_FUNCTION_CATALOG
+              .filter(spec =>
+                spec.group === group &&
+                [spec.label, spec.id, spec.notation, spec.description]
+                  .join(" ")
+                  .toLowerCase()
+                  .includes(catalogSearch.trim().toLowerCase())
+              )
+              .map(spec => (
+                <option key={spec.id} value={spec.id}>
+                  {spec.label} · {spec.notation}
+                </option>
+              ))}
+          </optgroup>
+        ))}
+      </select>
+
+      <button
+        type="button"
+        className="rounded border px-3 py-1.5 hover:bg-accent"
+        disabled={
+          !selectedFunction ||
+          !DERIVED_FUNCTION_CATALOG.some(spec =>
+            spec.id === nextFunction &&
+            [spec.label, spec.id, spec.notation, spec.description]
+              .join(" ")
+              .toLowerCase()
+              .includes(catalogSearch.trim().toLowerCase())
+          )
+        }
+        onClick={addFunction}
+      >
+        + Add
+      </button>
+    </div>
+
+    <ol className="space-y-1" aria-label="Function chain (inner to outer)">
+      {steps.map((step, index) => {
+        const spec = DERIVED_FUNCTION_CATALOG.find(item => item.id === step.functionId);
+
+        return (
+          <li key={step.id} className="flex flex-wrap items-center gap-2 rounded border px-2 py-1.5">
+            <span className="w-7 text-xs tabular-nums text-muted-foreground">
+              {index + 1}.
+            </span>
+
+            <select
+              aria-label={`Function ${index + 1}`}
+              className="min-w-[165px] flex-1 rounded border bg-background px-1.5 py-1"
+              value={step.functionId}
+              onChange={event => setSteps(current =>
+                current.map(item =>
+                  item.id === step.id
+                    ? {
+                        ...item,
+                        functionId: event.target.value,
+                        parameter: DERIVED_FUNCTION_CATALOG.find(fn =>
+                          fn.id === event.target.value
+                        )?.parameter?.defaultValue ?? "",
+                        ...(event.target.value === "toRadix"
+                          ? {
+                              srcRadix: item.srcRadix ?? "decimal",
+                              tarRadix: item.tarRadix ?? "base32",
+                            }
+                          : {}),
+                      }
+                    : item
+                )
+              )}
+            >
+              {DERIVED_FUNCTION_GROUPS.map(group => (
+                <optgroup key={group} label={group}>
+                  {DERIVED_FUNCTION_CATALOG
+                    .filter(item => item.group === group)
+                    .map(item => (
+                      <option key={item.id} value={item.id}>
+                        {item.label}
+                      </option>
+                    ))}
+                </optgroup>
+              ))}
+            </select>
+
+            {step.functionId === "toRadix" && (() => {
+              const availableSources = DERIVED_RADIX_OPTIONS.filter(option =>
+                (supportedRadixConversions[option.value]?.length ?? 0) > 0
+              );
+
+              const requestedSource = step.srcRadix ?? "decimal";
+
+              const source = availableSources.some(
+                option => option.value === requestedSource
+              )
+                ? requestedSource
+                : availableSources[0]?.value ?? requestedSource;
+
+              const targets = supportedRadixConversions[source] ?? [];
+
+              const target = targets.includes(step.tarRadix as DerivedRadix)
+                ? step.tarRadix
+                : targets[0] ?? "";
+
+              return (
                 <div className="flex flex-wrap items-center gap-2">
                   <select
-                    aria-label="Function catalogue"
-                    value={nextFunction}
-                    onChange={event => setNextFunction(event.target.value)}
-                    className="min-w-[180px] flex-1 rounded border bg-background px-2 py-1.5"
+                    aria-label={`Source radix ${index + 1}`}
+                    className="rounded border bg-background px-2 py-1"
+                    value={source}
+                    disabled={availableSources.length === 0}
+                    onChange={event => {
+                      const nextSource = event.target.value as DerivedRadix;
+                      const nextTargets = supportedRadixConversions[nextSource] ?? [];
+
+                      setSteps(current => current.map(item =>
+                        item.id === step.id
+                          ? {
+                              ...item,
+                              srcRadix: nextSource,
+                              tarRadix: nextTargets.includes(item.tarRadix as DerivedRadix)
+                                ? item.tarRadix
+                                : nextTargets[0] ?? "",
+                            }
+                          : item
+                      ));
+                    }}
                   >
-                    {DERIVED_FUNCTION_GROUPS.map(group => (
-                      <optgroup key={group} label={group}>
-                        {DERIVED_FUNCTION_CATALOG
-                          .filter(spec =>
-                            spec.group === group &&
-                            [spec.label, spec.id, spec.notation, spec.description]
-                              .join(" ")
-                              .toLowerCase()
-                              .includes(catalogSearch.trim().toLowerCase())
-                          )
-                          .map(spec => (
-                            <option key={spec.id} value={spec.id}>
-                              {spec.label} · {spec.notation}
-                            </option>
-                          ))}
-                      </optgroup>
+                    {availableSources.map(option => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
                     ))}
                   </select>
 
-                  <button
-                    type="button"
-                    className="rounded border px-3 py-1.5 hover:bg-accent"
-                    disabled={
-                      !selectedFunction ||
-                      !DERIVED_FUNCTION_CATALOG.some(spec =>
-                        spec.id === nextFunction &&
-                        [spec.label, spec.id, spec.notation, spec.description]
-                          .join(" ")
-                          .toLowerCase()
-                          .includes(catalogSearch.trim().toLowerCase())
-                      )
-                    }
-                    onClick={addFunction}
+                  <span aria-hidden="true">→</span>
+
+                  <select
+                    aria-label={`Target radix ${index + 1}`}
+                    className="rounded border bg-background px-2 py-1"
+                    value={target}
+                    disabled={targets.length === 0}
+                    onChange={event => setSteps(current => current.map(item =>
+                      item.id === step.id
+                        ? { ...item, tarRadix: event.target.value as DerivedRadix }
+                        : item
+                    ))}
                   >
-                    + Add
-                  </button>
+                    {!targets.length && (
+                      <option value="">No supported targets</option>
+                    )}
+                    {DERIVED_RADIX_OPTIONS
+                      .filter(option => targets.includes(option.value))
+                      .map(option => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                  </select>
                 </div>
+              );
+            })()}
 
-                <ol className="space-y-1" aria-label="Function chain (inner to outer)">
-                  {steps.map((step, index) => {
-                    const spec = DERIVED_FUNCTION_CATALOG.find(item => item.id === step.functionId);
-
-                    return (
-                      <li key={step.id} className="flex flex-wrap items-center gap-2 rounded border px-2 py-1.5">
-                        <span className="w-7 text-xs tabular-nums text-muted-foreground">
-                          {index + 1}.
-                        </span>
-
-                        <select
-                          aria-label={`Function ${index + 1}`}
-                          className="min-w-[165px] flex-1 rounded border bg-background px-1.5 py-1"
-                          value={step.functionId}
-                          onChange={event => setSteps(current =>
-                            current.map(item =>
-                              item.id === step.id
-                                ? {
-                                    ...item,
-                                    functionId: event.target.value,
-                                    parameter: DERIVED_FUNCTION_CATALOG.find(fn =>
-                                      fn.id === event.target.value
-                                    )?.parameter?.defaultValue ?? ""
-                                  }
-                                : item
-                            )
-                          )}
-                        >
-                          {DERIVED_FUNCTION_GROUPS.map(group => (
-                            <optgroup key={group} label={group}>
-                              {DERIVED_FUNCTION_CATALOG
-                                .filter(item => item.group === group)
-                                .map(item => (
-                                  <option key={item.id} value={item.id}>
-                                    {item.label}
-                                  </option>
-                                ))}
-                            </optgroup>
-                          ))}
-                        </select>
-
-
-
-
-
-{step.functionId === "toRadix" && (() => {
-const availableSources = DERIVED_RADIX_OPTIONS.filter(option =>
-  (supportedRadixConversions[option.value]?.length ?? 0) > 0
-);
-
-const requestedSource = step.srcRadix ?? "decimal";
-
-const source = availableSources.some(option => option.value === requestedSource)
-  ? requestedSource
-  : availableSources[0]?.value ?? requestedSource;
-
-const targets = supportedRadixConversions[source] ?? [];
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <select
-        aria-label={`Source radix ${index + 1}`}
-        className="rounded border bg-background px-2 py-1"
-        value={source}
-        disabled={availableSources.length === 0}
-        onChange={event => {
-          const nextSource = event.target.value as DerivedRadix;
-          const nextTargets = supportedRadixConversions[nextSource] ?? [];
-
-          setSteps(current => current.map(item =>
-            item.id === step.id
-              ? {
-                  ...item,
-                  srcRadix: nextSource,
-                  tarRadix: nextTargets.includes(item.tarRadix as DerivedRadix)
-                    ? item.tarRadix
-                    : nextTargets[0] ?? "",
-                }
-              : item
-          ));
-        }}
-      >
-        {availableSources.map(option => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-
-      <span aria-hidden="true">→</span>
-
-      <select
-        aria-label={`Target radix ${index + 1}`}
-        className="rounded border bg-background px-2 py-1"
-        value={targets.includes(step.tarRadix as DerivedRadix)
-          ? step.tarRadix
-          : ""}
-        disabled={targets.length === 0}
-        onChange={event => setSteps(current => current.map(item =>
-          item.id === step.id
-            ? { ...item, tarRadix: event.target.value as DerivedRadix }
-            : item
-        ))}
-      >
-        {!targets.length && (
-  <option value="">No supported targets</option>
-)}
-        {DERIVED_RADIX_OPTIONS
-          .filter(option => targets.includes(option.value))
-          .map(option => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-      </select>
-
-    </div>
-  );
-})()}
-
-
-
-
-                        {spec?.parameter && (
-                          <>
-                            <input
-                              aria-label={`${spec.label}: ${spec.parameter.label}`}
-                              title={spec.parameter.label}
-                              className="w-24 rounded border bg-background px-2 py-1 font-mono text-xs"
-                              value={step.parameter}
-                              onChange={event => setSteps(current =>
-                                current.map(item =>
-                                  item.id === step.id
-                                    ? { ...item, parameter: event.target.value }
-                                    : item
-                                )
-                              )}
-                            />
-
-                            <select
-                              aria-label={`Input binding ${index + 1}`}
-                              className="max-w-44 rounded border bg-background p-1 text-xs"
-                              value={step.parameter.startsWith("?") ? step.parameter : ""}
-                              onChange={event => setSteps(current =>
-                                current.map(item =>
-                                  item.id === step.id
-                                    ? {
-                                        ...item,
-                                        parameter: event.target.value || spec.parameter!.defaultValue
-                                      }
-                                    : item
-                                )
-                              )}
-                            >
-                              <option value="">Numeric literal</option>
-                              {references.map((ref, i) => (
-                                <option key={`${ref.id}-${i}`} value={`?${ref.id}`}>
-                                  {ref.kind}: {ref.label} · ?{ref.id}
-                                </option>
-                              ))}
-                            </select>
-                          </>
-                        )}
-
-                        <button
-                          type="button"
-                          aria-label={`Move function ${index + 1} inward`}
-                          disabled={index === 0}
-                          className="rounded border px-2 py-1 disabled:opacity-40"
-                          onClick={() => moveStep(index, -1)}
-                        >
-                          ↑
-                        </button>
-
-                        <button
-                          type="button"
-                          aria-label={`Move function ${index + 1} outward`}
-                          disabled={index === steps.length - 1}
-                          className="rounded border px-2 py-1 disabled:opacity-40"
-                          onClick={() => moveStep(index, 1)}
-                        >
-                          ↓
-                        </button>
-
-                        <button
-                          type="button"
-                          aria-label={`Remove function ${index + 1}`}
-                          className="rounded border px-2 py-1"
-                          onClick={() => setSteps(current =>
-                            current.filter(item => item.id !== step.id)
-                          )}
-                        >
-                          Remove
-                        </button>
-                      </li>
-                    );
-                  })}
-
-                  {!steps.length && (
-                    <li className="text-xs text-muted-foreground">
-                      Choose a function and click Add. Each subsequent function wraps the preceding output.
-                    </li>
+            {spec?.parameter && (
+              <>
+                <input
+                  aria-label={`${spec.label}: ${spec.parameter.label}`}
+                  title={spec.parameter.label}
+                  className="w-24 rounded border bg-background px-2 py-1 font-mono text-xs"
+                  value={step.parameter}
+                  onChange={event => setSteps(current =>
+                    current.map(item =>
+                      item.id === step.id
+                        ? { ...item, parameter: event.target.value }
+                        : item
+                    )
                   )}
-                </ol>
-              </div>
+                />
 
+                <select
+                  aria-label={`Input binding ${index + 1}`}
+                  className="max-w-44 rounded border bg-background p-1 text-xs"
+                  value={step.parameter.startsWith("?") ? step.parameter : ""}
+                  onChange={event => setSteps(current =>
+                    current.map(item =>
+                      item.id === step.id
+                        ? {
+                            ...item,
+                            parameter: event.target.value || spec.parameter!.defaultValue
+                          }
+                        : item
+                    )
+                  )}
+                >
+                  <option value="">Numeric literal</option>
+                  {references.map((ref, i) => (
+                    <option key={`${ref.id}-${i}`} value={`?${ref.id}`}>
+                      {ref.kind}: {ref.label} · ?{ref.id}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
 
+            <button
+              type="button"
+              aria-label={`Move function ${index + 1} inward`}
+              disabled={index === 0}
+              className="rounded border px-2 py-1 disabled:opacity-40"
+              onClick={() => moveStep(index, -1)}
+            >
+              ↑
+            </button>
 
-<div className="space-y-2">
-  <Label htmlFor="math-sparql-output">SPARQL output</Label>
-  <Textarea
-    id="math-sparql-output"
-    value={
-      steps.length
-        ? buildDerivedFunctionChain(
-            source.id,
-            steps,
-            pipeline.includes("functions")
-              ? pipeline.slice(0, pipeline.indexOf("functions")).reduce(
-                  (input, pass) => buildPipelinePass(pass, input),
-                  `?${source.id}`,
-                )
-              : `?${source.id}`,
-          )
-        : pipeline.includes("functions")
-          ? pipeline.slice(0, pipeline.indexOf("functions")).reduce(
-              (input, pass) => buildPipelinePass(pass, input),
-              `?${source.id}`,
+            <button
+              type="button"
+              aria-label={`Move function ${index + 1} outward`}
+              disabled={index === steps.length - 1}
+              className="rounded border px-2 py-1 disabled:opacity-40"
+              onClick={() => moveStep(index, 1)}
+            >
+              ↓
+            </button>
+
+            <button
+              type="button"
+              aria-label={`Remove function ${index + 1}`}
+              className="rounded border px-2 py-1"
+              onClick={() => setSteps(current =>
+                current.filter(item => item.id !== step.id)
+              )}
+            >
+              Remove
+            </button>
+          </li>
+        );
+      })}
+
+      {!steps.length && (
+        <li className="text-xs text-muted-foreground">
+          Choose a function and click Add. Each subsequent function wraps the preceding output.
+        </li>
+      )}
+    </ol>
+  </div>
+
+  <div className="space-y-2">
+    <Label htmlFor="math-sparql-output">SPARQL output</Label>
+    <Textarea
+      id="math-sparql-output"
+      value={
+        steps.length
+          ? buildDerivedFunctionChain(
+              source.id,
+              steps,
+              pipeline.includes("functions")
+                ? pipeline.slice(0, pipeline.indexOf("functions")).reduce(
+                    (input, pass) => buildPipelinePass(pass, input),
+                    `?${source.id}`,
+                  )
+                : `?${source.id}`,
             )
-          : `?${source.id}`
-    }
-    readOnly
-    rows={4}
-    className="font-mono text-xs"
-  />
-</div>
-
-            </TabsContent>
+          : pipeline.includes("functions")
+            ? pipeline.slice(0, pipeline.indexOf("functions")).reduce(
+                (input, pass) => buildPipelinePass(pass, input),
+                `?${source.id}`,
+              )
+            : `?${source.id}`
+      }
+      readOnly
+      rows={4}
+      className="font-mono text-xs"
+    />
+  </div>
+</TabsContent>
 
             <TabsContent value="strings">
   <div className="max-h-[22vh] space-y-3 overflow-y-auto rounded border p-3 text-sm">
@@ -1452,12 +1459,10 @@ export function PersonalFacetButtonTray({
   function byRid(nodes:FctQueryNode[],rid:string):FctQueryNode|undefined{for(const n of nodes){if(n.attributes.rid===rid)return n;const found=byRid(n.children,rid);if(found)return found;}}
   const editSource=source&&["inline","function"].includes(source.attributes.derive??"")&&source.attributes.pid?byRid(tree.children,source.attributes.pid):undefined;
   const available = [
-    ...(editSource&&source?[{id:"edit-derived",label:"Edit derived facet",icon:<Pencil className="size-4"/>,render:<InlineDerivedFacetButton source={editSource} fctEndpoints={fctEndpoints} serverProduct={serverProduct}
-serverVersion={serverVersion} editNode={source} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/>}]:[]),
+    ...(editSource&&source?[{id:"edit-derived",label:"Edit derived facet",icon:<Pencil className="size-4"/>,render:<InlineDerivedFacetButton source={editSource} fctEndpoints={fctEndpoints} editNode={source} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/>}]:[]),
     ...actions,
     { id: "inline", label: "Derive…", icon: <SquareFunction className="size-4"/>, when: Boolean(source && (source.name === "property" || source.name === "property-of")),
-      render: source ? <InlineDerivedFacetButton source={source} fctEndpoints={fctEndpoints} serverProduct={serverProduct}
-serverVersion={serverVersion} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/> : null } satisfies LeftWidgetTrayAction,
+      render: source ? <InlineDerivedFacetButton source={source} fctEndpoints={fctEndpoints} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/> : null } satisfies LeftWidgetTrayAction,
   ].map(action => action.id === "derived" ? {
     ...action, when: Boolean(source && fields.length),
     render: source && fields.length ? <DerivedFacetButton source={source} coordinator={coordinator} scope={scope} generation={generation} sessionKey={sessionKey} approvalRevision={approvalRevision} /> : undefined,

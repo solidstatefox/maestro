@@ -213,10 +213,16 @@ function buildPaddedBinary(value: string): string {
 /**
  * Decode binary or hexadecimal text into a canonical decimal integer.
  *
- * decode_to_intvec packs each four-bit group into one integer-vector
- * element. The vector is interpreted as a big-endian base-16 number.
+ * decode_to_intvec packs the input bits into 30-bit integer-vector elements.
+ * A maximum 60-bit input therefore requires at most two elements.
  *
- * Supports at most 15 nibbles (60 bits).
+ * Binary:      alphabet "01", 1 bit per character.
+ * Hexadecimal: alphabet "0123456789ABCDEF", 4 bits per character.
+ *
+ * The two elements are combined using integer arithmetic:
+ * high * 2^30 + low.
+ *
+ * Supports unsigned integers up to 60 bits.
  */
 function buildRadixToDecimal(
   expression: string,
@@ -228,35 +234,30 @@ function buildRadixToDecimal(
     ? `REPLACE(${raw}, "^0B", "")`
     : `REPLACE(${raw}, "^0X", "")`;
 
-  const input = source === "binary"
-    ? buildPaddedBinary(normalized)
-    : normalized;
-
   const alphabet = source === "binary"
     ? "01"
     : "0123456789ABCDEF";
-
-  const vector = `bif:decode_to_intvec(${input}, "${alphabet}", 4)`;
-  const vectorLength = `bif:length(${vector})`;
-
-  const terms = Array.from({ length: 15 }, (_, index) => {
-    const digit = `bif:aref(${vector}, ${index})`;
-    const exponent = `(${vectorLength} - ${index + 1})`;
-
-    return `IF(
-      ${vectorLength} > ${index},
-      (${digit} * bif:power(16, ${exponent})),
-      0
-    )`;
-  });
 
   const validPattern = source === "binary"
     ? `^[01]{1,${RADIX_MAX_BITS}}$`
     : "^[0-9A-F]{1,15}$";
 
+  const vector =
+    `bif:decode_to_intvec(${normalized}, "${alphabet}", 30)`;
+
+  const vectorLength = `bif:length(${vector})`;
+  const high = `bif:aref(${vector}, 0)`;
+  const low = `bif:aref(${vector}, 1)`;
+
+  const decimal = `IF(
+    ${vectorLength} > 1,
+    ((${high} * 1073741824) + ${low}),
+    ${high}
+  )`;
+
   return `IF(
     REGEX(${normalized}, "${validPattern}"),
-    (${terms.join(" + ")}),
+    ${decimal},
     (1 / 0)
   )`;
 }
@@ -324,8 +325,7 @@ function buildDecimalToHex(expression: string): string {
 
   const digits = Array.from({ length: 15 }, (_, index) => {
     const exponent = 14 - index;
-    const weight = (16n ** BigInt(exponent)).toString();
-
+    const weight = (BigInt(16) ** BigInt(exponent)).toString();
     const quotient = `FLOOR(${value} / ${weight})`;
     const digit = `bif:mod(${quotient}, 16)`;
 
@@ -514,12 +514,6 @@ export function buildDerivedFunctionChain(
     };
 
     expression = wrap[spec.id]();
-
-    if (expression.length > 4096) {
-      throw new Error(
-        "The composed expression exceeds the 4096-character limit.",
-      );
-    }
   }
 
   return expression;

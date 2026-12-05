@@ -15,32 +15,43 @@ type ServerCompatibility = {
 };
 
 /**
- * Minimum verified Virtuoso server build versions.
+ * Minimum Virtuoso server build versions.
  *
- * 05.12.3041: encode_b32_num / decode_b32_num
- * 07.10.3211: base36enc / base36dec
+ * 05.00.0000:
+ *   Binary <-> Decimal
+ *   Hexadecimal <-> Decimal
  *
- * Later server builds inherit these capabilities.
+ *   These paths use decode_to_intvec, aref, and native arithmetic.
+ *   The threshold is the conservative compatibility baseline used
+ *   by this registry; it is not a claim that every dependency first
+ *   appeared in this exact release.
+ *
+ * 05.12.3041:
+ *   encode_b32_num / decode_b32_num
+ *
+ * 07.10.3211:
+ *   base36enc / base36dec
+ *
+ * Later server builds inherit earlier capabilities.
  *
  * bin2hex / hex2bin are byte-string conversions, not numeric
- * radix conversions, so they are deliberately not registered here.
+ * radix conversions, and are deliberately not used here.
  */
 const SERVER_COMPATIBILITY: readonly ServerCompatibility[] = [
   {
     product: "OpenLink Virtuoso",
     minVersion: "05.00.0000",
     conversions: {
-      decimal: ["hexadecimal"],
-      hexadecimal: ["decimal"],
+      binary: ["decimal", "hexadecimal"],
+      decimal: ["binary", "hexadecimal"],
+      hexadecimal: ["binary", "decimal"],
     },
   },
   {
     product: "OpenLink Virtuoso",
     minVersion: "05.12.3041",
     conversions: {
-      binary: ["decimal", "hexadecimal"],
-      decimal: ["binary", "hexadecimal", "base32"],
-      hexadecimal: ["binary", "decimal"],
+      decimal: ["base32"],
       base32: ["decimal"],
     },
   },
@@ -107,6 +118,10 @@ export function supportedRadixConversionsForServer(
   const result: SupportedRadixConversions = {};
 
   for (const server of SERVER_COMPATIBILITY) {
+    if (normalizeProduct(server.product) !== normalizedProduct) {
+      continue;
+    }
+
     const comparison = compareBuildVersions(
       version,
       server.minVersion,

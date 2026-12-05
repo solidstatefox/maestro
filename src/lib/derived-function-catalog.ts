@@ -238,6 +238,7 @@ export function buildDerivedFunctionChain(
   sourceId: string,
   steps: readonly DerivedFunctionStep[],
   inputExpression = `?${sourceId}`,
+  supportedConversions: Partial<Record<DerivedRadix, readonly DerivedRadix[]>> = RADIX_CONVERSIONS,
 ): string {
   if (!/^[a-z][a-z0-9]*$/.test(sourceId)) {
     throw new Error("Invalid FCT source node ID.");
@@ -314,6 +315,12 @@ export function buildDerivedFunctionChain(
       toRadix: () => {
         if (!step.srcRadix || !step.tarRadix) {
           return expression;
+        }
+
+        if (!supportedConversions[step.srcRadix]?.includes(step.tarRadix)) {
+          throw new Error(
+            `Radix conversion ${step.srcRadix} to ${step.tarRadix} is not supported by the selected server version.`,
+          );
         }
 
         return buildRadixConversion(

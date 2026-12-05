@@ -116,7 +116,18 @@ async function readDefinition(runner:QueryRunner,graph:string,subject:string):Pr
   if(!rows.length)return undefined;
   return definitionFromRows(subject,rows);
 }
-function sparqlLiteral(value:string):string{return '"'+value.replace(/\\/g,"\\\\").replace(/"/g,'\\"').replace(/\n/g,"\\n").replace(/\r/g,"\\r")+'"';}
+function sparqlLiteral(value:string):string {
+  const escaped=value
+    .replace(/\\/g,"\\\\")
+    .replace(/"/g,'\\"')
+    .replace(/\r\n?/g,"\n")
+    .replace(/\n/g,"\\n")
+    .replace(/\t/g,"\\t")
+    .replace(/\u0008/g,"\\b")
+    .replace(/\u000c/g,"\\f")
+    .replace(/[\u0000-\u001f\u007f]/g,character=>"\\u"+character.charCodeAt(0).toString(16).padStart(4,"0"));
+  return '"'+escaped+'"';
+}
 function insertDefinition(graph:string,definition:MathFormulaDefinition):string {
   const s="<"+definition.iri+">",triples=[`${s} <${RDF}type> <${M.Formula}>`,`${s} <${M.version}> ${sparqlLiteral(definition.version)}`,`${s} <${M.kind}> ${sparqlLiteral(definition.kind)}`,`${s} <${M.latex}> ${sparqlLiteral(definition.latex)}`];
   for(const p of definition.parameters){

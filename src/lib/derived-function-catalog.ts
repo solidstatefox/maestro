@@ -223,7 +223,7 @@ function buildRadixToDecimal(expression: string, source: "binary" | "hexadecimal
     const character = `SUBSTR(${normalized}, (${length} - ${index}), 1)`;
     const digit = source === "binary" ? `xsd:integer(${character})` :
       `IF(${character} = "A", 10, IF(${character} = "B", 11, IF(${character} = "C", 12, IF(${character} = "D", 13, IF(${character} = "E", 14, IF(${character} = "F", 15, xsd:integer(${character})))))))`;
-    const weight = source === "binary" ? (2n ** BigInt(index)).toString() : (16n ** BigInt(index)).toString();
+    const weight = source === "binary" ? String(2 ** index) : String(16 ** index);
     return `IF(${length} > ${index}, (${digit} * ${weight}), 0)`;
   });
   return `IF(REGEX(${normalized}, "${validPattern}"), (${terms.join(" + ")}), (1 / 0))`;
@@ -234,8 +234,8 @@ function buildDecimalToBinary(expression: string): string {
   const value = `xsd:integer((${expression}))`;
   const bits = Array.from({ length: RADIX_MAX_BITS }, (_, index) => {
     const exponent = RADIX_MAX_BITS - index - 1;
-    const weight = (2n ** BigInt(exponent)).toString();
-    const twiceWeight = (2n ** BigInt(exponent + 1)).toString();
+    const weight = String(2 ** exponent);
+    const twiceWeight = String(2 ** (exponent + 1));
     const bit = `(FLOOR(${value} / ${weight}) - (2 * FLOOR(${value} / ${twiceWeight})))`;
     return `IF(${bit} = 1, "1", "0")`;
   });
@@ -256,7 +256,7 @@ function buildDecimalToHex(expression: string): string {
 
   const digits = Array.from({ length: 15 }, (_, index) => {
     const exponent = 14 - index;
-    const weight = (BigInt(16) ** BigInt(exponent)).toString();
+    const weight = String(16 ** exponent);
     const quotient = `FLOOR(${value} / ${weight})`;
     const digit = `bif:mod(${quotient}, 16)`;
 

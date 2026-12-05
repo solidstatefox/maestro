@@ -14,7 +14,7 @@ import { toLabel } from "@/lib/uri-labels";
 
 import { MaestroAnalysisDataTable, type MaestroDataColumn, type MaestroDataRow } from "@/components/maestro-analysis-data-table";
 
-import { Check, Download, ExternalLink } from "lucide-react";
+import { Dot, Download, ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";
 import { readOverviewPopulation, type OverviewPopulation } from "@/lib/overview-population";
 import { OverviewNodeAnalytics } from "@/canvas/tab/view/overview-node-analytics";
@@ -126,7 +126,7 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
                       rowStyle: analysisTable.rowStyle,
                       cells: [<button key="result" type="button" className="max-w-full break-words text-left text-primary hover:underline" onClick={() => { setSelectedUri(row.uri); }}>{row.label}</button>,
                         ...row.cells.map((cell, index) => {
-                          if (isCompareAnalysis) return cell.checked ? <Check key={index} className="size-4 text-emerald-600" aria-label="Present"/> : null;
+                          if (isCompareAnalysis) return cell.checked ? <Dot key={index} className="size-5" aria-label="Present"/> : null;
                           const column = analysisTable.columns[index + 1];
                           const header = analyzeTableHeaderNodes.find((crumb) => crumb.id === column?.nodeId);
                           if (!header) return <span key={index} className="text-muted-foreground">—</span>;

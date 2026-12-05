@@ -26,6 +26,24 @@ test('inline derivation is a real sibling BIND and retains regex/split',()=>{
   assert.match(derivedUi,/proxyDebugHeaders\("derived-function-sample","DerivedFunctionSample"\)/);
   assert.match(src('src/canvas/left/personal-widget-cards.tsx'),/pageTerms=\{workspace\.visibleResultsPage/);
 });
+test('derived preview projects the actual pipelined input rather than the raw related observation value',()=>{
+  const derived=src('src/canvas/left/derived-facet-button.tsx');
+  const translator=src('src/lib/fct-sparql-translator.ts');
+  const helper=src('src/lib/derived-function-preview.ts');
+  assert.match(derived,/derivedPipelineInputExpression\(/);
+  assert.match(derived,/compileFctAnalysisObservations\(xml,source\.id,pageTerms,currentFormula,previewInputExpression\)/);
+  assert.match(derived,/find\(row=>Boolean\(row\.previewInput&&row\.previewOutput\)\)/);
+  assert.match(derived,/input:input\.value/);
+  assert.doesNotMatch(derived,/const sourceTerm=sampleRow\?\.obsValue/);
+  assert.match(translator,/previewInputExpression\?:string/);
+  assert.match(translator,/as:variable\("previewInput"\)/);
+  assert.match(helper,/pipeline\.slice\(0, prefixLength\)\.reduce/);
+});
+test('restored-view wait dialog has stable minimum height while startup text changes',()=>{
+  const workspace=src('src/canvas/workspace.tsx');
+  assert.match(workspace,/<AlertDialogContent className="min-h-\\[220px\\]">/);
+});
+
 test('Numeric SHACL providers validate individual node evidence and target computed values',()=>{
   const discovery=src('src/lib/client-facet-providers.ts');
   const count=src('src/lib/fct-count-sparql.ts');

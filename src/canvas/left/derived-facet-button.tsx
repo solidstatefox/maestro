@@ -862,7 +862,7 @@ typeof step.length === "string"
                     className="rounded border bg-background px-2 py-1"
                     value={source}
                     disabled={serverSoftwareLoading || availableSources.length === 0}
-                    title="Choose the input representation"
+                    title="Choose the input representation (Binary means octets)"
                     onChange={event => {
                       const nextSource = event.target.value as DerivedRadix;
                       const nextTargets = supportedRadixConversions[nextSource] ?? [];

@@ -13,6 +13,7 @@ mui:SemanticTextDistance a mui:DistanceFunction ;
     mui:tensorEmbeddingVersion "1.0.0" ;
     mui:tensorFamily mui:TensorSemanticText ;
     mui:tensorFormula "d_vector(E_model(a), E_model(b))" ;
+    mui:tensorAlgorithm "Embed both text operands in the same authorized model space, then apply the configured registered vector distance; model identity and revision are part of the comparison contract." ;
     mui:tensorLatex "d(a,b)=d_{\\mathrm{vector}}(E_m(a),E_m(b))" ;
     mui:tensorImplementation mui:SemanticTextDistanceImplementation ;
     mui:tensorInputKind mui:TensorStringPair ;

@@ -165,7 +165,7 @@ function DistanceFunctionEditor({definitions,node,onChange,savedDefinitions,sess
   let preview="",previewError="";if(latex){try{preview=katex.renderToString(latex,{throwOnError:true,displayMode:true,strict:"error",trust:false});}catch(e){previewError=e instanceof Error?e.message:String(e);}}
   const setLatex=(value:string)=>onChange({...node,attributes:{type:"custom"},children:[{...axisNode("latex"),text:value}]});
   return <div className="space-y-2"><Label htmlFor={id}>Distance formula δ(v_1,v_2)</Label>
-    <Select value={selected} onValueChange={value=>{if(value==="__custom__"){onChange({...axisNode("metric",{type:"custom"}),id:node.id,children:[{...axisNode("latex"),text:latex}]});return;}const d=definitions.find(x=>choiceId(x)===value);if(d)onChange({...axisNode("metric",{iri:d.iri,version:d.version}),id:node.id});}}>
+    <Select value={selected} onValueChange={value=>{if(value==="__custom__"){onChange({...axisNode("metric",{type:"custom"}),id:node.id,children:[{...axisNode("latex"),text:latex}]});return;}const d=definitions.find(x=>choiceId(x)===value);if(d){setPersist(false);onSavePreference?.(false,definitionName,definitionVersion);onChange({...axisNode("metric",{iri:d.iri,version:d.version}),id:node.id});}}}>
       <SelectTrigger id={id} aria-label="Distance function"><SelectValue/></SelectTrigger><SelectContent>{!current&&!custom&&<SelectItem value="unavailable" disabled>Unavailable — {node.attributes.iri}</SelectItem>}{definitions.map(d=><SelectItem key={choiceId(d)} value={choiceId(d)}>{d.label} ({d.version})</SelectItem>)}<SelectItem value="__custom__" disabled={!customAvailable}>Custom formula…</SelectItem></SelectContent>
     </Select>
     {custom&&<div className="space-y-2"><Textarea id={id+"-latex"} value={latex} maxLength={4096} onChange={e=>setLatex(e.target.value)} placeholder="Enter a formula using v_1 and v_2" rows={4} spellCheck={false} className="font-mono text-sm"/>
@@ -182,7 +182,7 @@ function CustomAggregationEditor({node,onChange,variables,savedDefinitions,sessi
   const id=useId(),latexNode=node.children.find(c=>c.name==="latex"),referenced=latexNode?.attributes.ref?savedDefinitions.find(d=>d.kind==="aggregation"&&d.name===latexNode.attributes.ref?.replace(/^math:/,"")&&d.version===latexNode.attributes.version):undefined;
   const latex=latexNode?.text??referenced?.latex??"",args=node.children.filter(c=>c.name==="argument");
   const [persist,setPersist]=useState(Boolean(latexNode?.attributes.ref)),[definitionName,setDefinitionName]=useState(latexNode?.attributes.ref?.replace(/^math:/,"")??"Custom_"+node.id),[definitionVersion,setDefinitionVersion]=useState(latexNode?.attributes.version??"1.0.0");
-  useEffect(()=>{onSavePreference?.(persist,definitionName,definitionVersion);},[persist,definitionName,definitionVersion,onSavePreference]);
+  useEffect(()=>{const enabled=sessionAvailable&&persist;if(persist!==enabled)setPersist(enabled);onSavePreference?.(enabled,definitionName,definitionVersion);},[persist,sessionAvailable,definitionName,definitionVersion,onSavePreference]);
   const chooseSaved=(key:string)=>{const d=savedDefinitions.find(x=>x.iri===key&&x.kind==="aggregation");if(!d)return;const next=d.parameters.map(p=>axisNode("argument",{name:p.name,node:"",comment:p.comment}));const latex=sessionAvailable?{...axisNode("latex"),attributes:{ref:"math:"+d.name,version:d.version}}:{...axisNode("latex"),text:d.latex};onChange({...node,attributes:{...node.attributes,type:"custom"},children:[latex,...next]});setDefinitionName(d.name);setDefinitionVersion(d.version);setPersist(sessionAvailable);onSavePreference?.(sessionAvailable,d.name,d.version);};
   let preview="",previewError="";if(latex){try{preview=katex.renderToString(latex,{throwOnError:true,displayMode:true,strict:"error",trust:false});}catch(e){previewError=e instanceof Error?e.message:String(e);}}
   const setLatex=(value:string)=>onChange({...node,attributes:{...node.attributes,type:"custom"},children:[{...axisNode("latex"),text:value},...args]});
@@ -206,7 +206,7 @@ function AggregationFunctionEditor({definitions,node,onChange,variables,savedDef
   return <div className="space-y-2"><Label htmlFor={id}>Aggregation</Label>
     <Select value={custom?"__custom__":current?choiceId(current):"unavailable"} onValueChange={value=>{
       if(value==="__custom__"){onChange({...axisNode("aggregation",{type:"custom"}),id:node.id,children:[{...axisNode("latex"),text:node.children.find(c=>c.name==="latex")?.text??""},...node.children.filter(c=>c.name==="argument")]});return;}
-      const definition=definitions.find(d=>choiceId(d)===value);if(definition)onChange({...axisNode("aggregation",{iri:definition.iri,version:definition.version}),id:node.id});
+      const definition=definitions.find(d=>choiceId(d)===value);if(definition){onSavePreference?.(false,"","1.0.0");onChange({...axisNode("aggregation",{iri:definition.iri,version:definition.version}),id:node.id});}
     }}>
       <SelectTrigger id={id} aria-label="Aggregation function"><SelectValue/></SelectTrigger><SelectContent>{!current&&!custom&&<SelectItem value="unavailable" disabled>Unavailable — {node.attributes.iri}</SelectItem>}{definitions.map(d=><SelectItem key={choiceId(d)} value={choiceId(d)}>{d.label} ({d.version})</SelectItem>)}<SelectItem value="__custom__">Custom formula…</SelectItem></SelectContent>
     </Select>
@@ -294,7 +294,8 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
       const metricNode=childNamed(axisForOwner,"metric"),aggregationNode=childNamed(axisForOwner,"aggregation");
       const target=metricNode?.attributes.type==="custom"?metricNode:aggregationNode?.attributes.type==="custom"?aggregationNode:undefined;
       const resolvedTarget=target?.name==="metric"?childNamed(resolvedAxis,"metric"):target?.name==="aggregation"?childNamed(resolvedAxis,"aggregation"):undefined;
-      if(!target||!resolvedTarget)throw new Error("Select a custom distance or aggregation formula before saving it.");
+      if(!target){onApply(next,initialXml);return;}
+      if(!resolvedTarget)throw new Error("The selected custom formula could not be resolved.");
       const kind:MathFormulaKind=target.name==="metric"?"distance":"aggregation";
       const latex=resolvedTarget.children.find(child=>child.name==="latex")?.text??"";
       const parameters=kind==="distance"?[{name:"v_1",order:1,comment:"Prototype numeric value"},{name:"v_2",order:2,comment:"Candidate numeric value"}]:target.children.filter(child=>child.name==="argument").map((argument,index)=>({name:argument.attributes.name??"x_"+(index+1),order:index+1,comment:argument.attributes.comment??""}));

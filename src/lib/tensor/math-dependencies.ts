@@ -7,7 +7,8 @@ import { GRAPH, resolveGraph } from "../constants/graphs";
 import type { MaestroProviderBrowserApi } from "../maestro-provider-dom";
 import type { MaestroQueryScope } from "../app-lifecycle/query-view-ownership";
 
-export const MATH_NAMESPACE = "gttp://ggg.maestro.ecosys/ns/math#";
+import { MATH_NAMESPACE } from "./math-constants";
+export { MATH_NAMESPACE };
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const XSD = "http://www.w3.org/2001/XMLSchema#";
 const M = {

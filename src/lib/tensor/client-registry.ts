@@ -5,7 +5,7 @@ import { personalContext, selectPersonal } from "../client-personal-sparql";
 import { loadPersonalAuthSession } from "../personal-auth";
 import { TensorCatalog, type CatalogCapabilities } from "./catalog";
 import { validateTensorRegistryRdf } from "./rdf-validation";
-import { MATH_NAMESPACE } from "./math-dependencies";
+import { MATH_NAMESPACE } from "./math-constants";
 type Cell = {
     type?: string;
     value?: string;

@@ -28,7 +28,7 @@ const clientRegistry=load('src/lib/tensor/client-registry.ts',{
   '../personal-auth':{loadPersonalAuthSession:async()=>null},
   './catalog':{TensorCatalog:class{}},
   './rdf-validation':{validateTensorRegistryRdf:async()=>{}},
-  './math-dependencies':{MATH_NAMESPACE:math.MATH_NAMESPACE}
+  './math-constants':{MATH_NAMESPACE:math.MATH_NAMESPACE}
 });
 const node=(name,attributes={},children=[],text)=>({name,id:'',attributes,children,...(text===undefined?{}:{text})});
 const formulaRows=()=>{

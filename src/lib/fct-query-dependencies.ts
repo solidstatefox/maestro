@@ -76,5 +76,6 @@ export function resolveFctQueryQualifiedName(tree: FctQueryTree, reference: stri
 export function requireFctQueryAuxiliaryAddress(tree: FctQueryTree): string {
   const address = tree.attributes["aux-addr"];
   if (!address) throw new Error("Query requires an auxiliary definition graph, but @aux-addr is missing.");
-  return requireFctExecutionAddress(address);
+  requireFctExecutionAddress(address);
+  return address;
 }

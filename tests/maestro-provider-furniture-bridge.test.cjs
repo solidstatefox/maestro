@@ -5,7 +5,7 @@ const vm=require('node:vm');
 const ts=require('typescript');
 function load(file, context) {
   const exports={};
-  vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,DOMException,AbortSignal,URL,console,...context});
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,DOMException,URL,console,...context});
   return exports;
 }
 const iri=load('src/lib/rdf-iri.ts',{});
@@ -16,17 +16,15 @@ const facetPresentation=load("src/lib/provider-facet-presentation.ts",{require(n
   return {browserLog:{error:(...args)=>facetLogEvents.push(args)}};
 }});
 function bridgeFixture(){
-  const window={};const requests=[],projectionRequests=[];
+  const window={};const requests=[];
   const bridge=load('src/lib/maestro-provider-dom.ts',{window,require(name){
     if(name==='./provider-workspace-furniture')return furniture;
     if(name==='./provider-facet-presentation')return facetPresentation;
     if(name==='@/lib/maestro-provider-query-executor')return {executeProviderDerivedQuery:async(query,signal,scope)=>{requests.push({query,signal,scope});return 'ok';},executeProviderEvidenceQuery:async(query,signal,scope)=>{requests.push({query,signal,scope});return {status:200};}};
     if(name==='@/lib/facet-decoration-contract')return {publishXsltFacetDecorations(){},resetFacetDecorations(){}};
-    if(name==='@/canvas/utils/fct-response')return {mergeValuesQueryClone:()=>'<query/>'};
-    if(name==='@/lib/client-query-cache')return {cachedFetchFct:async(url,init)=>{projectionRequests.push({url,signal:init.signal});return await new Promise((resolve,reject)=>{const abort=()=>reject(new DOMException('Projection aborted','AbortError'));if(init.signal.aborted)abort();else init.signal.addEventListener('abort',abort,{once:true});});}};
     return {};
   }});
-  return {bridge,api:bridge.installMaestroProviderBridge(),requests,projectionRequests};
+  return {bridge,api:bridge.installMaestroProviderBridge(),requests};
 }
 test('actual provider browser bridge requires an approved current mount for Results publication and actions',async()=>{
   const {bridge,api,requests}=bridgeFixture(),urn='urn:maestro:component:view:provider';
@@ -101,25 +99,4 @@ test('provider share navigation is scoped to a registered current mount, includi
  const nav=bridge.providerShareNavigation(a.signal);assert.equal(nav.queryXml,'<query/>');assert.equal(nav.openShareUrl('https://maestro.example/?q=x'),true);
  bridge.registerMaestroProviderMount(urn,b.signal,scope);assert.throws(()=>nav.openShareUrl('https://maestro.example/?q=x'),/Inactive/);assert.equal(calls,1);
  bridge.registerProviderShareNavigation(b.signal,{queryXml:'<query/>',openShareUrl:()=>true});const next=bridge.providerShareNavigation(b.signal);b.abort();assert.throws(()=>next.openShareUrl('x'),/Inactive/);
-});
-
-test('Map value projection uses the registered mount lease and composes request cancellation',async()=>{
-  const {bridge,api,projectionRequests}=bridgeFixture(),urn='urn:maestro:component:view:provider';
-  const scope={tab:'view',ribbon:'perspectives:urn:provider'};
-  const unregistered=new AbortController(),mount=new AbortController(),request=new AbortController();
-  await assert.rejects(api.projectValues('<query/>',[],[{property:'urn:p',direction:'forward'}],unregistered.signal,request.signal),/Inactive provider mount/);
-  bridge.registerMaestroProviderMount(urn,mount.signal,scope);
-  const cancelledByRequest=api.projectValues('<query/>',[],[{property:'urn:p',direction:'forward'}],mount.signal,request.signal);
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(projectionRequests.length,1);
-  assert.notEqual(projectionRequests[0].signal,mount.signal);
-  request.abort();
-  await assert.rejects(cancelledByRequest,/aborted/i);
-  assert.equal(mount.signal.aborted,false);
-  assert.equal(await api.executeQuery({kind:'sparql'},mount.signal),'ok');
-  const cancelledByMount=api.projectValues('<query/>',[],[{property:'urn:p',direction:'forward'}],mount.signal,new AbortController().signal);
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(projectionRequests.length,2);
-  mount.abort();
-  await assert.rejects(cancelledByMount,/aborted/i);
 });

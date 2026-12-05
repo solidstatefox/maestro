@@ -1,5 +1,6 @@
 /** Authoring grammar for <axis>. Function implementations remain registry-owned. */
-import type { FctQueryNode } from "../fct-query";
+import type { FctQueryNode, FctQueryTree } from "../fct-query";
+import { ensureFctQueryIds } from "../fct-node-identity";
 import { MUI, validateParameters, validateValue, type Parameter, type TensorCatalog, type Definition, type ComparisonMetadata } from "./catalog";
 export type FunctionReference = Readonly<{ iri: string; version: string; metadata: ComparisonMetadata; latex?: string }>;
 export type PolygonSpecification = Readonly<{ aggregation: FunctionReference; specification: FunctionReference }>;
@@ -32,6 +33,24 @@ const decimal = (value: string | undefined, fallback: number, min: number, max =
   if (!Number.isFinite(n) || n < min || n > max || (exclusive && n === min)) fail(`number outside domain ${value}`);
   return n;
 };
+
+/** Add immutable registry definitions to the authoring snapshot before XML serialization.
+ * Existing serialized definitions win, so saved queries remain self-describing when a
+ * registry definition is revised or removed. Registered LaTeX is descriptive only. */
+export function materializeRegisteredLatex(tree: FctQueryTree, registry: TensorCatalog): FctQueryTree {
+  const visit = (node: FctQueryNode): FctQueryNode => {
+    const children = node.children.map(visit);
+    if (!["metric", "normalization", "aggregation", "specification", "union-aggregation"].includes(node.name)
+      || node.attributes.type === "custom" || !node.attributes.iri) return { ...node, children };
+    let definition: Definition;
+    try { definition = registry.get(node.attributes.iri, node.attributes.version); }
+    catch { return { ...node, children }; }
+    if (!definition.latex || children.some(child => child.name === "latex")) return { ...node, children };
+    return { ...node, children: [...children, { name: "latex", id: "", attributes: {}, children: [], text: definition.latex }] };
+  };
+  return ensureFctQueryIds({ ...tree, children: tree.children.map(visit) });
+}
+
 export function axisChild(node: { children: FctQueryNode[] }): FctQueryNode | undefined {
   return single(node as FctQueryNode, "axis");
 }

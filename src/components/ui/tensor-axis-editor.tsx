@@ -166,6 +166,47 @@ function DistanceFunctionEditor({definitions,node,onChange}:{definitions:readonl
       <p className="text-xs text-muted-foreground">Stored in this feature’s query XML. Cortex.js execution is not enabled yet; this formula is not used for scoring.</p></div>:current?<p className="text-xs text-muted-foreground">{current.domain} {current.formula}</p>:null}
   </div>;
 }
+function CustomAggregationEditor({node,onChange,variables}:{node:FctQueryNode;onChange:(n:FctQueryNode)=>void;variables:readonly {id:string;label:string}[]}) {
+  const id=useId(),custom=node.attributes.type==="custom";
+  const latex=node.children.find(c=>c.name==="latex")?.text??"";
+  const args=node.children.filter(c=>c.name==="argument");
+  let preview="",previewError="";
+  if(latex.trim()){try{preview=katex.renderToString(latex,{throwOnError:true,displayMode:true,strict:"error",trust:false});}catch(error){previewError=error instanceof Error?error.message:String(error);}}
+  const setLatex=(value:string)=>onChange({...node,attributes:{type:"custom"},children:[{...axisNode("latex"),text:value},...args]});
+  const setArgument=(index:number,nodeId:string)=>{
+    const next=[...args];const old=next[index];next[index]={...old,attributes:{name:old.attributes.name??`x_${index+1}`,node:nodeId}};
+    onChange({...node,attributes:{type:"custom"},children:[...node.children.filter(c=>c.name!=="argument"),...next]});
+  };
+  const addArgument=()=>{const next=[...args,axisNode("argument",{name:`x_${args.length+1}`,node:variables[0]?.id??""})];onChange({...node,attributes:{type:"custom"},children:[...node.children.filter(c=>c.name!=="argument"),...next]});};
+  const removeArgument=()=>onChange({...node,attributes:{type:"custom"},children:[...node.children.filter(c=>c.name!=="argument"),...args.slice(0,-1)]});
+  return <div className="space-y-3 rounded-md border p-3">
+    <div className="space-y-1"><Label htmlFor={id+"-formula"}>Custom aggregation formula</Label>
+      <Textarea id={id+"-formula"} value={latex} maxLength={4096} rows={4} spellCheck={false} className="font-mono text-sm" placeholder="For example: \\frac{x_1+x_2}{2}" onChange={e=>setLatex(e.target.value)}/>
+      <p className="text-right text-xs text-muted-foreground">{latex.length.toLocaleString()} / 4,096</p>
+      {preview&&!previewError?<div className="overflow-x-auto rounded-md border bg-muted/20 p-3" aria-label="Formula preview"><div dangerouslySetInnerHTML={{__html:preview}}/></div>:null}
+      {previewError&&<p role="status" className="text-xs text-destructive">KaTeX preview: {previewError}</p>}
+    </div>
+    <div className="space-y-2"><div className="flex items-center justify-between"><Label>Formal arguments and query bindings</Label><div className="flex gap-2"><Button type="button" size="sm" variant="outline" disabled={!args.length} onClick={removeArgument}>Remove</Button><Button type="button" size="sm" variant="outline" disabled={!variables.length||args.length>=16} onClick={addArgument}>Add argument</Button></div></div>
+      {args.map((argument,index)=><div key={argument.attributes.name} className="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-2"><Label>{argument.attributes.name}</Label><Select value={argument.attributes.node??""} onValueChange={value=>setArgument(index,value)}><SelectTrigger aria-label={`Bind ${argument.attributes.name}`}><SelectValue placeholder="Choose a query variable"/></SelectTrigger><SelectContent>{variables.map(variable=><SelectItem key={variable.id} value={variable.id}>{variable.label} · ?{variable.id}</SelectItem>)}</SelectContent></Select></div>)}
+      {!variables.length&&<p className="text-xs text-muted-foreground">No relationship variables are available in this query.</p>}
+      <p className="text-xs text-muted-foreground">The formula is portable; these bindings belong to this query. Every bound variable must resolve to exactly one finite numeric value for each polygon being aggregated.</p>
+    </div>
+  </div>;
+}
+function AggregationFunctionEditor({definitions,node,onChange,variables}:{definitions:readonly Definition[];node:FctQueryNode;onChange:(n:FctQueryNode)=>void;variables:readonly {id:string;label:string}[]}) {
+  const custom=node.attributes.type==="custom";
+  const current=definitions.find(d=>d.iri===node.attributes.iri&&(!node.attributes.version||node.attributes.version===d.version));
+  const id=useId();
+  return <div className="space-y-2"><Label htmlFor={id}>Aggregation</Label>
+    <Select value={custom?"__custom__":current?choiceId(current):"unavailable"} onValueChange={value=>{
+      if(value==="__custom__"){onChange({...axisNode("aggregation",{type:"custom"}),id:node.id,children:[{...axisNode("latex"),text:node.children.find(c=>c.name==="latex")?.text??""},...node.children.filter(c=>c.name==="argument")]});return;}
+      const definition=definitions.find(d=>choiceId(d)===value);if(definition)onChange({...axisNode("aggregation",{iri:definition.iri,version:definition.version}),id:node.id});
+    }}>
+      <SelectTrigger id={id} aria-label="Aggregation function"><SelectValue/></SelectTrigger><SelectContent>{!current&&!custom&&<SelectItem value="unavailable" disabled>Unavailable — {node.attributes.iri}</SelectItem>}{definitions.map(d=><SelectItem key={choiceId(d)} value={choiceId(d)}>{d.label} ({d.version})</SelectItem>)}<SelectItem value="__custom__">Custom formula…</SelectItem></SelectContent>
+    </Select>
+    {custom?<CustomAggregationEditor node={node} onChange={onChange} variables={variables}/>:current?<p className="text-xs text-muted-foreground">{current.domain} {current.formula}</p>:null}
+  </div>;
+}
 function defaultFunction(registry:TensorCatalog,name:string,iri:string){const d=registry.get(iri);return axisNode(name,{iri:d.iri,version:d.version});}
 export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel}:{tree:FctQueryTree;nodeId:string;valueId?:string;sourceXml?:string;onApply:(tree:FctQueryTree,expectedXml:string)=>void;onCancel:()=>void}) {
   useSyncExternalStore(subscribeMaestroKinds,getMaestroKindsRevision,getMaestroKindsRevision);
@@ -239,6 +280,12 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
   const valueLabel=(n:FctQueryNode|undefined)=>n?.text?(n.attributes.datatype==="uri"?toLabel(n.text,"OBJECT"):n.text):(n?.attributes.label||toLabel(n?.attributes.iri??"",n?.name==="property-of"?"Role":"Property")||n?.id||"");
   const groups=[...new Set(operands.map(v=>v.attributes.uid).filter((v):v is string=>Boolean(v)))];
   const aggregationDefinitions=eligible.filter(d=>d.kind==="AggregationFunction");
+  const aggregationVariables: {id:string;label:string}[]=[];
+  const collectAggregationVariables=(nodes:readonly FctQueryNode[])=>nodes.forEach(n=>{
+    if((n.name==="property"||n.name==="property-of")&&n.id)aggregationVariables.push({id:n.id,label:`${n.text||toLabel(n.attributes.iri??"",n.name==="property-of"?"Role":"Property")||n.id}`});
+    collectAggregationVariables(n.children);
+  });
+  collectAggregationVariables(draft.children);
   const unionNode=(uid:string)=>axis.children.find(c=>c.name==="union-aggregation"&&c.attributes.uid===uid)??{...defaultFunction(registry,"union-aggregation",MUI+"WeightedRadialRMS"),attributes:{...defaultFunction(registry,"union-aggregation",MUI+"WeightedRadialRMS").attributes,uid}};
   const setUnion=(uid:string,n:FctQueryNode)=>{const old=axis.children.find(c=>c.name==="union-aggregation"&&c.attributes.uid===uid);update({...axis,children:[...axis.children.filter(c=>c!==old),{...n,id:old?.id??n.id,attributes:{...n.attributes,uid}}]});};
   let shares:ReturnType<typeof groupedImportance>|undefined,shareError="";
@@ -270,7 +317,7 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
       <TabsContent value="specification" className="space-y-3 pt-3">{(root||children)&&<FunctionEditor penaltyMatrix={root} title="Specification function" definitions={eligible.filter(d=>d.kind==="SpecificationFunction")} node={childNamed(axis,"specification")??defaultFunction(registry,"specification",MUI+"ExponentialSpecification")} onChange={n=>setChild("specification",n)}/>}
         {!root&&<><div className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] gap-2"><span/><Label className="justify-center text-center">Under-specification</Label><Label className="justify-center text-center">Over-specification</Label>{(["semantic","cardinality"] as const).map(kind=><div key={kind} className="contents"><Label className="self-center capitalize">{kind}</Label>{(["under","over"] as const).map(key=><Input key={key} aria-label={`${kind} ${key}`} type="number" min="0" step="any" value={childNamed(penalty,kind)?.attributes[key]??"0"} onChange={e=>setPenalty(kind,key,e.target.value)}/>)}</div>)}</div><Label className="block space-y-2">Adequacy threshold<Input type="number" min="0.001" max="1" step="any" value={penalty.attributes.threshold??"0.5"} onChange={e=>setChild("penalty",{...penalty,attributes:{threshold:e.target.value}})}/></Label></>}
       </TabsContent>
-      <TabsContent value="aggregation" className="space-y-3 pt-3">{root||children?<FunctionEditor title="Aggregation" definitions={aggregationDefinitions} node={childNamed(axis,"aggregation")??defaultFunction(registry,"aggregation",MUI+"WeightedRadialRMS")} onChange={n=>setChild("aggregation",n)}/>:<p className="text-sm text-muted-foreground">Containing polygon aggregation: {inherited?registry.get(inherited.iri,inherited.version).label:"Unavailable"}</p>}</TabsContent>
+      <TabsContent value="aggregation" className="space-y-3 pt-3">{root||children?<AggregationFunctionEditor definitions={aggregationDefinitions} node={childNamed(axis,"aggregation")??defaultFunction(registry,"aggregation",MUI+"WeightedRadialRMS")} onChange={n=>setChild("aggregation",n)} variables={aggregationVariables}/>:<p className="text-sm text-muted-foreground">Containing polygon aggregation: {inherited?registry.get(inherited.iri,inherited.version).label:"Unavailable"}</p>}</TabsContent>
       {!root&&<TabsContent value="correspondence" className="space-y-3 pt-3"><><div className="rounded-md border p-2"><div className="flex justify-between text-xs text-muted-foreground"><span>Prototype</span><span>Candidate</span></div><D3SankeyDiagram data={currentGraph} minWidth={440} onOpenResource={()=>{}} correspondence/>{graphReady?.error?<ErrorDetails prefix="Correspondence" error={graphReady.error}/>:!currentGraph.links.length&&<p className="py-2 text-xs text-muted-foreground">{graphReady?.graph?"No evaluated candidate pairs for this property.":"Awaiting completed correspondence."}</p>}<div className="flex flex-wrap gap-3 text-xs"><span><i className="mr-1 inline-block h-2 w-4 rounded bg-chart-2"/>Winner</span><span><i className="mr-1 inline-block h-2 w-4 rounded bg-muted-foreground/30"/>Other evaluated pairs</span></div></div><p className="text-xs text-muted-foreground">Same-property comparisons; independent winners, shared candidate values permitted. Interpolation is visual only.</p>
         <table className="w-full"><tbody><tr><td className="w-px whitespace-nowrap pr-3 py-1"><Label htmlFor={`${correspondenceId}-missing`}>Missing evidence</Label></td><td className="w-full py-1"><Select value={missing} onValueChange={iri=>{const p=registry.missing.find(x=>x.iri===iri);if(p)setChild("missing",axisNode("missing",{iri:p.iri,version:p.version}));}}><SelectTrigger id={`${correspondenceId}-missing`} aria-label="Missing evidence" className="w-full"><SelectValue/></SelectTrigger><SelectContent>{registry.missing.map(p=><SelectItem key={p.iri} value={p.iri}>{p.label}</SelectItem>)}</SelectContent></Select></td></tr>
         <tr><td className="w-px whitespace-nowrap pr-3 py-1"><Label htmlFor={`${correspondenceId}-ties`}>Ties</Label></td><td className="w-full py-1"><Select value={ties} onValueChange={policy=>setChild("ties",axisNode("ties",{policy}))}><SelectTrigger id={`${correspondenceId}-ties`} aria-label="Tie policy" className="w-full"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="first">First</SelectItem><SelectItem value="all">All</SelectItem></SelectContent></Select></td></tr></tbody></table></></TabsContent>}

@@ -22,7 +22,6 @@ import {
   DERIVED_FUNCTION_CATALOG,
   DERIVED_FUNCTION_GROUPS,
   DERIVED_RADIX_OPTIONS,
-  RADIX_CONVERSIONS,
   buildDerivedFunctionChain,
   type DerivedFunctionStep,
   type DerivedRadix,
@@ -33,6 +32,10 @@ import {
   type DerivedTextStep,
   type DerivedTextOperation,
 } from "@/lib/derived-text-catalog";
+import { graphServerSoftware } from "@/lib/server-metadata";
+import {
+  supportedRadixConversionsForServer,
+} from "@/lib/derived-radix-capabilities";
 import { Tabs,TabsList,TabsTrigger,TabsContent } from "@/components/ui/tabs";
 import { toLabel } from "@/lib/uri-labels";
 import { serializeFctQuery } from "@/lib/fct-query";
@@ -40,7 +43,6 @@ import { maestroQueryFetch } from "@/lib/client-query-cache";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
 import { compileFctAnalysisObservations, compileFctScopeToSparql, type SparqlBindingTerm, type SparqlJsonResults } from "@/lib/fct-sparql-translator";
 
-import { graphServerSoftware } from "@/lib/server-metadata";
 import { graphServerUrlMatches } from "@/lib/graph-server-health";
 import type { EndpointOption } from "@/canvas/top/appbar";
 
@@ -94,6 +96,8 @@ export function InlineDerivedFacetButton({
   generation,
   pageTerms,
   fctEndpoints,
+  serverProduct,
+  serverVersion,
 }: {
   source: FctQueryNode;
   editNode?: FctQueryNode;
@@ -102,13 +106,28 @@ export function InlineDerivedFacetButton({
   generation: number;
   pageTerms: readonly SparqlBindingTerm[];
   fctEndpoints: EndpointOption[];
+serverProduct: string;
+serverVersion: string;
 }) {
   const {tree,replaceTree}=useFctQuery();
-  
-  const [serverSoftware, setServerSoftware] = useState<{
-    product: string;
-    version: string;
-  } | null>(null);
+
+const [serverSoftware, setServerSoftware] = useState<{
+  product: string;
+  version: string;
+  buildDate: string;
+} | null>(null);
+
+const [serverSoftwareError, setServerSoftwareError] = useState("");
+
+const supportedRadixConversions = useMemo(
+  () =>
+    supportedRadixConversionsForServer(
+      serverSoftware?.product ?? "",
+      serverSoftware?.version ?? "",
+    ),
+  [serverSoftware?.product, serverSoftware?.version],
+);
+
   const [serverSoftwareError, setServerSoftwareError] = useState("");
   const [serverCopyStatus, setServerCopyStatus] = useState("");
 
@@ -127,34 +146,41 @@ export function InlineDerivedFacetButton({
     ? `Graph server: ${graphServer.label}${graphServer.group ? ` (${graphServer.group})` : ""} | ${serverSoftware?.product ?? "Unknown"}${serverSoftware?.version ? ` (${serverSoftware.version})` : ""}`
     : "";
 
-  useEffect(() => {
-    if (!open || !graphServer) {
-      setServerSoftware(null);
-      setServerSoftwareError("");
-      return;
-    }
-
-    const controller = new AbortController();
+useEffect(() => {
+  if (!open || !graphServer) {
     setServerSoftware(null);
     setServerSoftwareError("");
+    return;
+  }
 
-    void coordinator.execute(
-      scope,
-      signal => graphServerSoftware(graphServer.url, signal),
-      controller.signal,
-      generation,
-    ).then(data => {
-      if (!controller.signal.aborted) setServerSoftware(data);
-    }).catch(problem => {
-      if (!controller.signal.aborted) {
-        setServerSoftwareError(
-          problem instanceof Error ? problem.message : String(problem)
-        );
-      }
-    });
+  const controller = new AbortController();
+  setServerSoftware(null);
+  setServerSoftwareError("");
 
-    return () => controller.abort();
-  }, [open, graphServer?.id, coordinator, scope.tab, scope.ribbon, generation]);
+  void coordinator.execute(
+    scope,
+    signal => graphServerSoftware(graphServer.url, signal),
+    controller.signal,
+    generation,
+  ).then(data => {
+    if (!controller.signal.aborted) {
+      setServerSoftware(data);
+    }
+  }).catch(problem => {
+    if (!controller.signal.aborted) {
+      setServerSoftwareError(
+        problem instanceof Error ? problem.message : String(problem),
+      );
+    }
+  });
+
+  return () => controller.abort();
+}, [open, graphServer?.id, coordinator, scope.tab, scope.ribbon, generation]);
+
+
+
+
+
 
   const copyGraphServerLine = async () => {
     if (!graphServer || !serverSoftware?.product) return;
@@ -166,9 +192,9 @@ window.setTimeout(() => setServerCopyStatus(""), 1200);
     } catch {
       setServerCopyStatus("Copy failed");
     }
-  };  
-  
-  
+  };
+
+
 
   type DerivedPassMode = "functions" | "strings" | "expression";
 
@@ -196,8 +222,8 @@ const textStepCounter=useRef(0);
   const previewController=useRef<AbortController|null>(null);
   const stepCounter=useRef(0);
   const selectedFunction=DERIVED_FUNCTION_CATALOG.find(spec=>spec.id===nextFunction);
-  
-  
+
+
 
 const pipelineModes: { value: DerivedPassMode; label: string }[] = [
   { value: "functions", label: "Math" },
@@ -235,8 +261,8 @@ const removePipelinePass = (pass: DerivedPassMode) => {
 
 
 
-  
-  
+
+
 const textExpression=(()=>{
   if(!textSteps.length)return "";
   try{
@@ -262,13 +288,14 @@ const buildPipelinePass = (
         : inputExpression;
 
     case "expression":
-      return expression.trim() || inputExpression;
+      return expression.trim()
+        ? expression.replaceAll("{{input}}", `(${inputExpression})`)
+        : inputExpression;
+
   }
 };
 
 const pipelineExpression = (() => {
-  if (!pipeline.length) return "";
-
   try {
     return pipeline.reduce(
       (input, pass) => buildPipelinePass(pass, input),
@@ -279,28 +306,14 @@ const pipelineExpression = (() => {
   }
 })();
 
-const expressionText = pipeline.length
-  ? pipelineExpression
-  : mode === "expression"
-    ? expression.trim()
-    : mode === "strings"
-      ? textExpression
-      : (() => {
-          if (!steps.length) return "";
-          try {
-            return buildDerivedFunctionChain(source.id, steps);
-          } catch (problem) {
-            return `ERROR: ${problem instanceof Error ? problem.message : String(problem)}`;
-          }
-        })();
-	  
-	  
-	  
-	  
-	  
-	  
-	  
-	  
+const expressionText = pipelineExpression;
+
+
+
+
+
+
+
   useEffect(()=>{previewController.current?.abort();previewController.current=null;setPreview(null);setPreviewBusy(false);},[source.id,expressionText,tree,mode,JSON.stringify(pageTerms)]);
   useEffect(()=>()=>previewController.current?.abort(),[]);
   const addFunction=()=>{
@@ -321,7 +334,7 @@ const expressionText = pipeline.length
     [next[index],next[other]]=[next[other],next[index]];
     return next;
   });
-  
+
     const addTextOperation=()=>{
     const spec=DERIVED_TEXT_CATALOG.find(item=>item.id===nextTextOperation);
     if(!spec)return;
@@ -347,8 +360,8 @@ length: "1",
     [next[index],next[other]]=[next[other],next[index]];
     return next;
   });
-  
-  
+
+
   const apply=(goToParent: boolean)=>{
     try{
       if(!name.trim())throw new Error("Facet name is required.");
@@ -500,7 +513,7 @@ const openEditor=()=>{
           typeof step.replacement==="string" &&
           typeof step.flags==="string" &&
 typeof step.start === "string" &&
-typeof step.length === "string"		  
+typeof step.length === "string"
         )
       ){
         setTextSteps(saved.map((step:{
@@ -754,67 +767,81 @@ typeof step.length === "string"
 
 
 
-                        {step.functionId === "toRadix" && (() => {
-                          const source = step.srcRadix ?? "decimal";
-                          const targets = RADIX_CONVERSIONS[source];
 
-                          return (
-                            <div className="flex flex-wrap items-center gap-2">
-                              <select
-                                aria-label={`Source radix ${index + 1}`}
-                                className="rounded border bg-background px-2 py-1"
-                                value={source}
-                                onChange={event => {
-                                  const nextSource = event.target.value as DerivedRadix;
-                                  const nextTargets = RADIX_CONVERSIONS[nextSource];
+{step.functionId === "toRadix" && (() => {
+const availableSources = DERIVED_RADIX_OPTIONS.filter(option =>
+  (supportedRadixConversions[option.value]?.length ?? 0) > 0
+);
 
-                                  setSteps(current => current.map(item =>
-                                    item.id === step.id
-                                      ? {
-                                          ...item,
-                                          srcRadix: nextSource,
-                                          tarRadix: nextTargets.includes(item.tarRadix as DerivedRadix)
-                                            ? item.tarRadix
-                                            : nextTargets[0],
-                                        }
-                                      : item
-                                  ));
-                                }}
-                              >
-                                {DERIVED_RADIX_OPTIONS.map(option => (
-                                  <option key={option.value} value={option.value}>
-                                    {option.label}
-                                  </option>
-                                ))}
-                              </select>
+const requestedSource = step.srcRadix ?? "decimal";
 
-                              <span aria-hidden="true">→</span>
+const source = availableSources.some(option => option.value === requestedSource)
+  ? requestedSource
+  : availableSources[0]?.value ?? requestedSource;
 
-                              <select
-                                aria-label={`Target radix ${index + 1}`}
-                                className="rounded border bg-background px-2 py-1"
-                                value={step.tarRadix ?? ""}
-                                disabled={!targets.length}
-                                onChange={event => setSteps(current => current.map(item =>
-                                  item.id === step.id
-                                    ? { ...item, tarRadix: event.target.value as DerivedRadix }
-                                    : item
-                                ))}
-                              >
-                                {!targets.length && (
-                                  <option value="">No supported targets</option>
-                                )}
-                                {DERIVED_RADIX_OPTIONS
-                                  .filter(option => targets.includes(option.value))
-                                  .map(option => (
-                                    <option key={option.value} value={option.value}>
-                                      {option.label}
-                                    </option>
-                                  ))}
-                              </select>
-                            </div>
-                          );
-                        })()}
+const targets = supportedRadixConversions[source] ?? [];
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <select
+        aria-label={`Source radix ${index + 1}`}
+        className="rounded border bg-background px-2 py-1"
+        value={source}
+        disabled={availableSources.length === 0}
+        onChange={event => {
+          const nextSource = event.target.value as DerivedRadix;
+          const nextTargets = supportedRadixConversions[nextSource] ?? [];
+
+          setSteps(current => current.map(item =>
+            item.id === step.id
+              ? {
+                  ...item,
+                  srcRadix: nextSource,
+                  tarRadix: nextTargets.includes(item.tarRadix as DerivedRadix)
+                    ? item.tarRadix
+                    : nextTargets[0] ?? "",
+                }
+              : item
+          ));
+        }}
+      >
+        {availableSources.map(option => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+
+      <span aria-hidden="true">→</span>
+
+      <select
+        aria-label={`Target radix ${index + 1}`}
+        className="rounded border bg-background px-2 py-1"
+        value={targets.includes(step.tarRadix as DerivedRadix)
+          ? step.tarRadix
+          : ""}
+        disabled={targets.length === 0}
+        onChange={event => setSteps(current => current.map(item =>
+          item.id === step.id
+            ? { ...item, tarRadix: event.target.value as DerivedRadix }
+            : item
+        ))}
+      >
+        {!targets.length && (
+  <option value="">No supported targets</option>
+)}
+        {DERIVED_RADIX_OPTIONS
+          .filter(option => targets.includes(option.value))
+          .map(option => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+      </select>
+
+    </div>
+  );
+})()}
+
 
 
 
@@ -900,29 +927,38 @@ typeof step.length === "string"
                   )}
                 </ol>
               </div>
-			  
-			  
-			  
+
+
+
 <div className="space-y-2">
   <Label htmlFor="math-sparql-output">SPARQL output</Label>
   <Textarea
     id="math-sparql-output"
-    value={buildDerivedFunctionChain(
-      source.id,
-      steps,
-      pipeline.includes("functions")
-        ? pipeline.slice(0, pipeline.indexOf("functions")).reduce(
-            (input, pass) => buildPipelinePass(pass, input),
-            `?${source.id}`,
+    value={
+      steps.length
+        ? buildDerivedFunctionChain(
+            source.id,
+            steps,
+            pipeline.includes("functions")
+              ? pipeline.slice(0, pipeline.indexOf("functions")).reduce(
+                  (input, pass) => buildPipelinePass(pass, input),
+                  `?${source.id}`,
+                )
+              : `?${source.id}`,
           )
-        : `?${source.id}`,
-    )}
+        : pipeline.includes("functions")
+          ? pipeline.slice(0, pipeline.indexOf("functions")).reduce(
+              (input, pass) => buildPipelinePass(pass, input),
+              `?${source.id}`,
+            )
+          : `?${source.id}`
+    }
     readOnly
     rows={4}
     className="font-mono text-xs"
   />
-</div>		  
-			  
+</div>
+
             </TabsContent>
 
             <TabsContent value="strings">
@@ -1150,28 +1186,37 @@ typeof step.length === "string"
                   </ol>
                 </div>
               </div>
-			  
-			  
+
+
 <div className="space-y-2">
   <Label htmlFor="text-sparql-output">SPARQL output</Label>
   <Textarea
     id="text-sparql-output"
-    value={buildDerivedTextChain(
-      source.id,
-      textSteps,
-      pipeline.includes("strings")
-        ? pipeline.slice(0, pipeline.indexOf("strings")).reduce(
-            (input, pass) => buildPipelinePass(pass, input),
-            `?${source.id}`,
+    value={
+      textSteps.length
+        ? buildDerivedTextChain(
+            source.id,
+            textSteps,
+            pipeline.includes("strings")
+              ? pipeline.slice(0, pipeline.indexOf("strings")).reduce(
+                  (input, pass) => buildPipelinePass(pass, input),
+                  `?${source.id}`,
+                )
+              : `?${source.id}`,
           )
-        : `?${source.id}`,
-    )}
+        : pipeline.includes("strings")
+          ? pipeline.slice(0, pipeline.indexOf("strings")).reduce(
+              (input, pass) => buildPipelinePass(pass, input),
+              `?${source.id}`,
+            )
+          : `?${source.id}`
+    }
     readOnly
     rows={4}
     className="font-mono text-xs"
   />
-</div>  
-			  
+</div>
+
             </TabsContent>
 
             <TabsContent value="expression">
@@ -1188,8 +1233,8 @@ typeof step.length === "string"
                 />
               </label>
             </TabsContent>
-			
-			
+
+
 
 
 
@@ -1256,9 +1301,9 @@ typeof step.length === "string"
   </div>
 </TabsContent>
 
-			
-			
-			
+
+
+
           </Tabs>
 
           <div className="space-y-1 rounded border p-2">
@@ -1407,10 +1452,12 @@ export function PersonalFacetButtonTray({
   function byRid(nodes:FctQueryNode[],rid:string):FctQueryNode|undefined{for(const n of nodes){if(n.attributes.rid===rid)return n;const found=byRid(n.children,rid);if(found)return found;}}
   const editSource=source&&["inline","function"].includes(source.attributes.derive??"")&&source.attributes.pid?byRid(tree.children,source.attributes.pid):undefined;
   const available = [
-    ...(editSource&&source?[{id:"edit-derived",label:"Edit derived facet",icon:<Pencil className="size-4"/>,render:<InlineDerivedFacetButton source={editSource} fctEndpoints={fctEndpoints} editNode={source} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/>}]:[]),
+    ...(editSource&&source?[{id:"edit-derived",label:"Edit derived facet",icon:<Pencil className="size-4"/>,render:<InlineDerivedFacetButton source={editSource} fctEndpoints={fctEndpoints} serverProduct={serverProduct}
+serverVersion={serverVersion} editNode={source} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/>}]:[]),
     ...actions,
     { id: "inline", label: "Derive…", icon: <SquareFunction className="size-4"/>, when: Boolean(source && (source.name === "property" || source.name === "property-of")),
-      render: source ? <InlineDerivedFacetButton source={source} fctEndpoints={fctEndpoints} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/> : null } satisfies LeftWidgetTrayAction,
+      render: source ? <InlineDerivedFacetButton source={source} fctEndpoints={fctEndpoints} serverProduct={serverProduct}
+serverVersion={serverVersion} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/> : null } satisfies LeftWidgetTrayAction,
   ].map(action => action.id === "derived" ? {
     ...action, when: Boolean(source && fields.length),
     render: source && fields.length ? <DerivedFacetButton source={source} coordinator={coordinator} scope={scope} generation={generation} sessionKey={sessionKey} approvalRevision={approvalRevision} /> : undefined,

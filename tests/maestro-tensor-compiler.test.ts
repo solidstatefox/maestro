@@ -51,6 +51,32 @@ test("registry functions, normalization parameters, individual weights and four 
  assert.match(serializeFctQuery(tree),/<axis[^>]*>/);assert.match(serializeFctQuery(tree),/feature="f"/);
  get(tree,"r").attributes.feature="not-a-feature";assert.throws(()=>compileTensorAuthoring(tree,registry),/unknown or duplicate feature/);
 });
+test("custom LaTeX distance formulas round-trip in the metric node without becoming executable kernels",async()=>{
+ const tree=fixture();
+ const formula=String.raw`\frac{|a-b|}{\max(|a|,|b|)}`;
+ const axis=n("customAxis","axis",{},[
+  n("metric","metric",{type:"custom"},[n("latex","latex",{},[],formula)]),
+  n("normalization","normalization",{iri:MUI+"LinearNormalization"})
+ ]);
+ get(tree,"e").children=get(tree,"e").children.filter(x=>x.name!=="axis");
+ get(tree,"e").children.push(axis);
+ const compiled=compileTensorAuthoring(tree,registry).prototype.axes[0].features[0].children[0];
+ assert.equal(compiled.specification.customMetric,formula);
+ assert.equal(compiled.specification.metric,undefined);
+ const xml=serializeFctQuery(tree);
+ assert.match(xml,/<metric[^>]*type="custom"[^>]*><latex[^>]*>/);
+ const {parseFctAuthoringTree}=await import("../src/lib/fct-query-clone");
+ const roundTrip=parseFctAuthoringTree(xml);
+ const again=compileTensorAuthoring(roundTrip,registry).prototype.axes[0].features[0].children[0];
+ assert.equal(again.specification.customMetric,formula);
+ assert.match(serializeFctQuery(roundTrip),/max/);
+ const empty=fixture();get(empty,"e").children=get(empty,"e").children.filter(x=>x.name!=="axis");
+ get(empty,"e").children.push(n("customAxis","axis",{},[n("metric","metric",{type:"custom"},[n("latex","latex")]),n("normalization","normalization",{iri:MUI+"LinearNormalization"})]));
+ assert.throws(()=>compileTensorAuthoring(empty,registry),/requires a LaTeX expression/);
+ const oversized=fixture();get(oversized,"e").children=get(oversized,"e").children.filter(x=>x.name!=="axis");
+ get(oversized,"e").children.push(n("customAxis","axis",{},[n("metric","metric",{type:"custom"},[n("latex","latex",{},[],"x".repeat(4097))]),n("normalization","normalization",{iri:MUI+"LinearNormalization"})]));
+ assert.throws(()=>compileTensorAuthoring(oversized,registry),/invalid custom metric LaTeX node/);
+});
 test("invalid weight references are diagnosed before an empty prototype axis",()=>{
  const dangling=fixture();get(dangling,"ab").attributes.feature="h";
  assert.throws(()=>compileTensorAuthoring(dangling,registry),/unknown or duplicate feature h/);

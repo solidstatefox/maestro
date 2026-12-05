@@ -13,6 +13,7 @@ mui:SemanticTextDistance a mui:DistanceFunction ;
     mui:tensorEmbeddingVersion "1.0.0" ;
     mui:tensorFamily mui:TensorSemanticText ;
     mui:tensorFormula "d_vector(E_model(a), E_model(b))" ;
+    mui:tensorLatex "d(a,b)=d_{\\mathrm{vector}}(E_m(a),E_m(b))" ;
     mui:tensorImplementation mui:SemanticTextDistanceImplementation ;
     mui:tensorInputKind mui:TensorStringPair ;
     mui:tensorOutputKind mui:TensorNonNegativeDistance ;

@@ -83,6 +83,28 @@ test('shared formula resolution reads only aux-addr through public SPARQL and re
   assert.equal(definitions[0].kind,'aggregation');
   assert.equal(definitions[0].parameters[1].comment,'Second value');
 });
+test('shared definitions are imported immutably into the recipient personal Tensor graph',async()=>{
+  let localRows=[];const writes=[],session={};
+  const personal=load('src/lib/tensor/math-dependencies.ts',{
+    'fast-xml-parser':require('fast-xml-parser'),
+    '../fct-execution-address':{requireFctExecutionAddress:addr=>{const split=addr.indexOf('@');if(split<1)throw Error('bad address');return {graph:addr.slice(0,split),endpoint:addr.slice(split+1)};}},
+    '../client-personal-sparql':{
+      personalContext:async()=>({session,base:'urn:recipient-personal',addr:'urn:recipient-personal@https://personal.example/sparql'}),
+      selectPersonal:async query=>query.includes('COUNT(*)')?[{count:{type:'literal',value:String(localRows.length)}}]:localRows,
+      updatePersonal:async update=>{writes.push(update);localRows=formulaRows();}
+    },
+    '../constants/graphs':{GRAPH:{TENSOR:'urn:tensor'},resolveGraph:(_name,base)=>base}
+  });
+  const calls=[],api={
+    executeQuery:async request=>{calls.push(request);return request.sparql.includes('COUNT(*)')?xmlResult([{count:{type:'literal',value:String(formulaRows().length),datatype:'http://www.w3.org/2001/XMLSchema#integer'}}]):xmlResult(formulaRows());},
+    getWorkspaceContext:()=>({})
+  };
+  const source={name:'query',attributes:{id:'a',addr:'https://primary.example/sparql','aux-addr':'urn:shared@https://shared.example/sparql','xmlns:math':personal.MATH_NAMESPACE},children:[node('axis',{},[node('aggregation',{type:'custom'},[node('latex',{ref:'math:SharedMean',version:'1.0.0'}),node('argument',{name:'x_1',node:'b',comment:'First value'}),node('argument',{name:'x_2',node:'c',comment:'Second value'})])])]};
+  const resolved=await personal.resolveTensorMathDependencies(source,api,new AbortController().signal,{});
+  assert.equal(calls.length,2);assert.ok(calls.every(call=>call.addr===source.attributes['aux-addr']));
+  assert.equal(writes.length,1);assert.match(writes[0],/GRAPH <urn:recipient-personal>/);
+  assert.equal(resolved.children[0].children[0].children.find(child=>child.name==='latex').text,'\\frac{x_1+x_2}{2}');
+});
 test('Tensor registry excludes math definitions before SHACL and trusted-kernel decoding',()=>{
  const managed=new Set(['urn:built-in']);
  const rows=[

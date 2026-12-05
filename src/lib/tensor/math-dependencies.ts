@@ -152,15 +152,21 @@ export function inlineResolvedMathDefinitions(tree:FctQueryTree,definitions:Read
   return {...tree,children:rewrite(tree.children,resolve)};
 }
 export async function personalMathAddress():Promise<string>{return (await personalContext()).addr;}
+async function loadMathDefinitionsFromGraph(graph:string,runner:QueryRunner):Promise<readonly MathFormulaDefinition[]> {
+  if(!/^[A-Za-z][A-Za-z0-9+.-]*:[^\\s<>"{}|^\x60\\\\]+$/.test(graph))throw new Error("Math registry: auxiliary graph must be an absolute RDF IRI.");
+  const rows=await runner(`SELECT ?s ?p ?o ?pp ?po WHERE { GRAPH <${graph}> { ?s <${RDF}type> <${M.Formula}> ; ?p ?o . OPTIONAL { ?o ?pp ?po . } } } LIMIT 10000`);
+  const grouped=new Map<string,BindingRow[]>();
+  for(const row of rows){const subject=row.s?.type==="uri"?row.s.value:undefined;if(!subject)continue;const list=grouped.get(subject)??[];list.push(row);grouped.set(subject,list);}
+  const definitions=[...grouped].map(([subject,items])=>definitionFromRows(subject,items));
+  return Object.freeze(definitions.sort((a,b)=>a.name.localeCompare(b.name)||a.version.localeCompare(b.version)));
+}
 export async function loadPersonalMathDefinitions(signal:AbortSignal,scope:MaestroQueryScope):Promise<readonly MathFormulaDefinition[]> {
   const ctx=await personalContext(),graph=resolveGraph(GRAPH.TENSOR,ctx.base);
-  const rows=(await selectPersonal(`SELECT ?s ?p ?o ?pp ?po WHERE { GRAPH <${graph}> { ?s <${RDF}type> <${M.Formula}> ; ?p ?o . OPTIONAL { ?o ?pp ?po . } } } LIMIT 10000`,ctx,signal,"TensorMath:Catalog","view",scope)).map(row=>row as BindingRow);
-  const subjects=new Set<string>();
-  for(const row of rows)if(row.s?.type==="uri"&&row.s.value)subjects.add(row.s.value);
-  const definitions=[...subjects].map(subject=>definitionFromRows(subject,rows.filter(row=>row.s?.value===subject)));
+  const runner:QueryRunner=async sparql=>(await selectPersonal(sparql,ctx,signal,"TensorMath:Catalog","view",scope)).map(row=>row as BindingRow);
+  const definitions=await loadMathDefinitionsFromGraph(graph,runner);
   signal.throwIfAborted();
   if((await personalContext()).session!==ctx.session)throw new Error("Personal session changed while loading math catalog.");
-  return Object.freeze(definitions.sort((a,b)=>a.name.localeCompare(b.name)||a.version.localeCompare(b.version)));
+  return definitions;
 }
 export async function savePersonalMathDefinition(definition:MathFormulaDefinition,signal:AbortSignal,scope:MaestroQueryScope):Promise<{definition:MathFormulaDefinition;auxAddress:string}> {
   const named={...definition,iri:subjectIri(definition.name,definition.version)};
@@ -175,7 +181,7 @@ export async function savePersonalMathDefinition(definition:MathFormulaDefinitio
     const saved=await readDefinition(runner,graph,validated.iri);
     if(!saved||!sameDefinition(saved,validated))throw new Error("Math definition write could not be verified; no query reference was emitted.");
   }
-  return {definition:validated,auxAddress:ctx.addr};
+  return {definition:validated,auxAddress:`${graph}@${requireFctExecutionAddress(ctx.addr).endpoint}`};
 }
 export async function resolveTensorMathDependencies(tree:FctQueryTree,api:MaestroProviderBrowserApi,signal:AbortSignal,scope:MaestroQueryScope):Promise<FctQueryTree>{
   const references:FctQueryNode[]=[];
@@ -185,39 +191,46 @@ export async function resolveTensorMathDependencies(tree:FctQueryTree,api:Maestr
   const address=tree.attributes["aux-addr"];
   if(!address)throw new Error("Query contains math references but has no @aux-addr.");
   const {graph,endpoint}=requireFctExecutionAddress(address);
-  const prefix=tree.attributes["xmlns:math"];
-  if(prefix!==MATH_NAMESPACE)throw new Error("Query math namespace does not match the Maestro math registry.");
+  if(!/\\/sparql\\/?$/i.test(new URL(endpoint).pathname))throw new Error("Math dependencies must be readable through the public /sparql endpoint.");
+  if(tree.attributes["xmlns:math"]!==MATH_NAMESPACE)throw new Error("Query math namespace does not match the Maestro math registry.");
   const local=await personalContext().catch(()=>undefined);
   const localGraph=local?resolveGraph(GRAPH.TENSOR,local.base):undefined;
+  const localEndpoint=local?requireFctExecutionAddress(local.addr).endpoint:undefined;
+  const localAddress=localGraph&&localEndpoint?`${localGraph}@${localEndpoint}`:undefined;
   const localRunner:QueryRunner|undefined=local&&localGraph?async sparql=>(await selectPersonal(sparql,local,signal,"TensorMath:LocalRegistry","view",scope)).map(row=>row as BindingRow):undefined;
-  const sharedRunner:QueryRunner=async sparql=>{
-    const xml=await api.executeQuery({kind:"sparql",addr:address,sparql},signal);
-    return xmlRows(xml);
-  };
+  const sharedRunner:QueryRunner=async sparql=>xmlRows(await api.executeQuery({kind:"sparql",addr:address,sparql},signal));
+  const registry=new Map<string,MathFormulaDefinition>();
+  if(localRunner&&localGraph){
+    for(const definition of await loadMathDefinitionsFromGraph(localGraph,localRunner))registry.set(definition.iri,definition);
+  }
+  const lookup=(iri:string)=>registry.get(iri);
+  let sharedLoad:Promise<readonly MathFormulaDefinition[]>|undefined;
   const definitions=new Map<string,MathFormulaDefinition>();
   const requested=new Map<string,{iri:string;version:string}>();
   for(const node of references){
-    const ref=node.attributes.ref??"",version=node.attributes.version??"";
-    const match=/^math:([A-Za-z][A-Za-z0-9._-]{0,95})$/.exec(ref);
+    const match=/^math:([A-Za-z][A-Za-z0-9._-]{0,95})$/.exec(node.attributes.ref??""),version=node.attributes.version??"";
     if(!match||!version)throw new Error("Math reference requires math:LocalName and an explicit version.");
     const iri=subjectIri(match[1],version);requested.set(iri,{iri,version});
   }
   for(const {iri} of requested.values()){
     signal.throwIfAborted();
-    let definition=localRunner&&localGraph?await readDefinition(localRunner,localGraph,iri):undefined;
+    let definition=lookup(iri);
     if(!definition){
-      const remote=await readDefinition(sharedRunner,graph,iri);
-      if(!remote)throw new Error("Shared math definition not found: "+iri);
-      definition=remote;
-      if(local&&localGraph&&local?.addr!==address){
-        const existing=await readDefinition(localRunner!,localGraph,iri);
-        if(existing&&!sameDefinition(existing,remote))throw new Error("A different immutable math definition with this identity already exists in your personal registry.");
-        if(!existing){
-          const {definition:saved}=await savePersonalMathDefinition(remote,signal,scope);
-          if(!sameDefinition(saved,remote))throw new Error("Shared math import verification failed.");
-        }
+      sharedLoad??=loadMathDefinitionsFromGraph(graph,sharedRunner);
+      for(const item of await sharedLoad)registry.set(item.iri,item);
+      definition=lookup(iri);
+      if(!definition)throw new Error("Math dependency not found in @aux-addr: "+iri);
+      if(localRunner&&localGraph&&localAddress!==address){
+        const {definition:saved}=await savePersonalMathDefinition(definition,signal,scope);
+        if(!sameDefinition(saved,definition))throw new Error("Shared math import verification failed.");
+        const refreshed=await loadMathDefinitionsFromGraph(localGraph,localRunner);
+        const imported=refreshed.find(item=>item.iri===iri);
+        if(!imported||!sameDefinition(imported,definition))throw new Error("Shared math import could not be verified in your personal registry.");
+        registry.set(iri,imported);
+        definition=lookup(iri);
       }
     }
+    if(!definition)throw new Error("Math dependency lookup failed after registry loading.");
     definitions.set(iri,definition);
   }
   signal.throwIfAborted();api.getWorkspaceContext(signal);

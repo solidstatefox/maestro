@@ -192,7 +192,7 @@ export function collectReferencedMathDefinitions(source:FctQueryTree,resolved:Fc
 }
 export async function personalMathAddress():Promise<string>{return (await personalContext()).addr;}
 async function loadMathDefinitionsFromGraph(graph:string,runner:QueryRunner):Promise<readonly MathFormulaDefinition[]> {
-  if(!/^[A-Za-z][A-Za-z0-9+.-]*:[^\\s<>"{}|^\x60\\\\]+$/.test(graph))throw new Error("Math registry: auxiliary graph must be an absolute RDF IRI.");
+  if(!/^[A-Za-z][A-Za-z0-9+.-]*:[^\s<>"{}|^\x60\\]+$/.test(graph))throw new Error("Math registry: auxiliary graph must be an absolute RDF IRI.");
   const pattern=`GRAPH <${graph}> { ?s <${RDF}type> <${M.Formula}> ; ?p ?o . OPTIONAL { ?o ?pp ?po . } }`;
   const countRows=await runner(`SELECT (COUNT(*) AS ?count) WHERE { ${pattern} }`);
   const count=Number(countRows[0]?.count?.value);
@@ -235,7 +235,7 @@ export async function resolveTensorMathDependencies(tree:FctQueryTree,api:Maestr
   const address=tree.attributes["aux-addr"];
   if(!address)throw new Error("Query contains math references but has no @aux-addr.");
   const {graph,endpoint}=requireFctExecutionAddress(address);
-  if(!/\\/sparql\\/?$/i.test(new URL(endpoint).pathname))throw new Error("Math dependencies must be readable through the public /sparql endpoint.");
+  if(!/\/sparql\/?$/i.test(new URL(endpoint).pathname))throw new Error("Math dependencies must be readable through the public /sparql endpoint.");
   if(tree.attributes["xmlns:math"]!==MATH_NAMESPACE)throw new Error("Query math namespace does not match the Maestro math registry.");
   const local=await personalContext().catch(()=>undefined);
   const localGraph=local?resolveGraph(GRAPH.TENSOR,local.base):undefined;

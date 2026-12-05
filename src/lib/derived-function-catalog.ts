@@ -43,9 +43,7 @@ export const DERIVED_RADIX_OPTIONS: readonly {
   value: DerivedRadix;
   label: string;
 }[] = [
-  { value: "binary", label: "Base 2 — Binary" },
   { value: "decimal", label: "Base 10 — Decimal" },
-  { value: "hexadecimal", label: "Base 16 — Hexadecimal" },
   { value: "base32", label: "Base 32 — RFC 4648" },
   { value: "base36", label: "Base 36 — Alphanumeric" },
 ];
@@ -68,9 +66,11 @@ export const DERIVED_RADIX_OPTIONS: readonly {
 export const RADIX_CONVERSIONS: Readonly<
   Record<DerivedRadix, readonly DerivedRadix[]>
 > = {
-  binary: ["decimal", "hexadecimal"],
-  decimal: ["binary", "hexadecimal", "base32", "base36"],
-  hexadecimal: ["binary", "decimal"],
+  // Binary and hexadecimal are intentionally unsupported: no compact,
+  // verified Virtuoso numeric conversion is available for these paths.
+  binary: [],
+  decimal: ["base32", "base36"],
+  hexadecimal: [],
   base32: ["decimal", "base36"],
   base36: ["decimal", "base32"],
 };
@@ -179,107 +179,6 @@ export function derivedFunctionParameter(raw: string): string {
   return value;
 }
 
-/** Maximum unsigned integer supported by the binary/hexadecimal path. */
-const RADIX_MAX_BITS = 60;
-const RADIX_MAX_VALUE = "1152921504606846976"; // 2^60
-
-/** RFC 4648 Base32 alphabet used by Virtuoso encode_b32_num. */
-const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-
-/** All 32 five-bit representations, concatenated for SPARQL SUBSTR. */
-const BASE32_BIT_TABLE = Array.from(
-  { length: 32 },
-  (_, value) => value.toString(2).padStart(5, "0"),
-).join("");
-
-/**
- * Pad binary text on the left to a complete four-bit nibble.
- * The input is assumed to have already passed binary validation.
- */
-function buildPaddedBinary(value: string): string {
-  const remainder = `bif:mod(STRLEN(${value}), 4)`;
-
-  const prefix = `IF(
-    ${remainder} = 1, "000",
-    IF(
-      ${remainder} = 2, "00",
-      IF(${remainder} = 3, "0", "")
-    )
-  )`;
-
-  return `CONCAT(${prefix}, ${value})`;
-}
-
-/**
- * Decode binary or hexadecimal text into decimal using SPARQL string
- * functions and arithmetic, not server-specific integer-vector BIFs.
- */
-function buildRadixToDecimal(expression: string, source: "binary" | "hexadecimal"): string {
-  const raw = `UCASE(STR((${expression})))`;
-  const normalized = source === "binary" ? `REPLACE(${raw}, "^0B", "")` : `REPLACE(${raw}, "^0X", "")`;
-  const validPattern = source === "binary" ? `^[01]{1,${RADIX_MAX_BITS}}$` : "^[0-9A-F]{1,15}$";
-  const length = `STRLEN(${normalized})`;
-  const terms = Array.from({ length: source === "binary" ? RADIX_MAX_BITS : 15 }, (_, index) => {
-    const character = `SUBSTR(${normalized}, (${length} - ${index}), 1)`;
-    const digit = source === "binary" ? `xsd:integer(${character})` :
-      `IF(${character} = "A", 10, IF(${character} = "B", 11, IF(${character} = "C", 12, IF(${character} = "D", 13, IF(${character} = "E", 14, IF(${character} = "F", 15, xsd:integer(${character})))))))`;
-    const weight = source === "binary" ? String(2 ** index) : String(16 ** index);
-    return `IF(${length} > ${index}, (${digit} * ${weight}), 0)`;
-  });
-  return `IF(REGEX(${normalized}, "${validPattern}"), (${terms.join(" + ")}), (1 / 0))`;
-}
-
-/** Extract binary digits arithmetically; no integer-vector BIF is required. */
-function buildDecimalToBinary(expression: string): string {
-  const value = `xsd:integer((${expression}))`;
-  const bits = Array.from({ length: RADIX_MAX_BITS }, (_, index) => {
-    const exponent = RADIX_MAX_BITS - index - 1;
-    const weight = String(2 ** exponent);
-    const twiceWeight = String(2 ** (exponent + 1));
-    const bit = `(FLOOR(${value} / ${weight}) - (2 * FLOOR(${value} / ${twiceWeight})))`;
-    return `IF(${bit} = 1, "1", "0")`;
-  });
-  const combined = `CONCAT(${bits.join(", ")})`;
-  return `IF(${value} >= 0 && ${value} < ${RADIX_MAX_VALUE}, IF(${value} = 0, "0", REPLACE(${combined}, "^0+", "")), (1 / 0))`;
-}
-
-/**
- * Convert a canonical decimal integer into hexadecimal.
- *
- * Each hexadecimal digit is calculated from the decimal value.
- * Leading zeroes are removed; zero remains "0".
- *
- * Supports unsigned integers up to 60 bits (15 hexadecimal digits).
- */
-function buildDecimalToHex(expression: string): string {
-  const value = `xsd:integer((${expression}))`;
-
-  const digits = Array.from({ length: 15 }, (_, index) => {
-    const exponent = 14 - index;
-    const weight = String(16 ** exponent);
-    const quotient = `FLOOR(${value} / ${weight})`;
-    const digit = `bif:mod(${quotient}, 16)`;
-
-    return `SUBSTR(
-      "0123456789ABCDEF",
-      (${digit} + 1),
-      1
-    )`;
-  });
-
-  const combined = `CONCAT(${digits.join(", ")})`;
-
-  return `IF(
-    ${value} >= 0 && ${value} < ${RADIX_MAX_VALUE},
-    IF(
-      ${value} = 0,
-      "0",
-      REPLACE(${combined}, "^0+", "")
-    ),
-    (1 / 0)
-  )`;
-}
-
 /**
  * Convert between supported integer representations.
  *
@@ -297,9 +196,7 @@ export function buildRadixConversion(
   source: DerivedRadix,
   target: DerivedRadix,
 ): string {
-  if (source === target) {
-    return expression;
-  }
+  if (source === target) return expression;
 
   if (!RADIX_CONVERSIONS[source]?.includes(target)) {
     throw new Error(
@@ -307,47 +204,32 @@ export function buildRadixConversion(
     );
   }
 
-  // Stage 1: Decode the source into canonical Decimal.
-  let decimal: string;
+  // Only compact Virtuoso numeric BIFs are used. There is deliberately
+  // no arithmetic/string-expansion fallback for binary or hexadecimal.
+  const decimal = (() => {
+    switch (source) {
+      case "decimal":
+        return `xsd:integer((${expression}))`;
+      case "base32":
+        return `bif:decode_b32_num(STR((${expression})))`;
+      case "base36":
+        return `bif:base36dec(STR((${expression})))`;
+      case "binary":
+      case "hexadecimal":
+        throw new Error(`Unsupported radix source: ${source}.`);
+    }
+  })();
 
-  switch (source) {
-    case "binary":
-      decimal = buildRadixToDecimal(expression, "binary");
-      break;
-
-    case "hexadecimal":
-      decimal = buildRadixToDecimal(expression, "hexadecimal");
-      break;
-
-    case "decimal":
-      decimal = `xsd:integer((${expression}))`;
-      break;
-
-    case "base32":
-      decimal = `bif:decode_b32_num(STR((${expression})))`;
-      break;
-
-    case "base36":
-      decimal = `bif:base36dec(STR((${expression})))`;
-      break;
-  }
-
-  // Stage 2: Encode canonical Decimal into the target representation.
   switch (target) {
     case "decimal":
       return decimal;
-
-    case "binary":
-      return buildDecimalToBinary(decimal);
-
-    case "hexadecimal":
-      return buildDecimalToHex(decimal);
-
     case "base32":
       return `bif:encode_b32_num(${decimal})`;
-
     case "base36":
       return `bif:base36enc(${decimal})`;
+    case "binary":
+    case "hexadecimal":
+      throw new Error(`Unsupported radix target: ${target}.`);
   }
 }
 

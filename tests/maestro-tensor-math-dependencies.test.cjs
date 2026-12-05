@@ -21,6 +21,15 @@ const math=load('src/lib/tensor/math-dependencies.ts',{
   '../client-personal-sparql':{personalContext:async()=>{throw Error('No personal session');},selectPersonal:async()=>{throw Error('Unexpected authenticated read');},updatePersonal:async()=>{throw Error('Unexpected authenticated write');}},
   '../constants/graphs':{GRAPH:{TENSOR:'urn:tensor'},resolveGraph:(_name,base)=>base}
 });
+const clientRegistry=load('src/lib/tensor/client-registry.ts',{
+  '../constants/graphs':{GRAPH:{TENSOR:'urn:tensor'},resolveGraph:(_name,base)=>base},
+  '../client-graph-seed':{readBrowserSeedTriples:async()=>[]},
+  '../client-personal-sparql':{personalContext:async()=>({}),selectPersonal:async()=>[]},
+  '../personal-auth':{loadPersonalAuthSession:async()=>null},
+  './catalog':{TensorCatalog:class{}},
+  './rdf-validation':{validateTensorRegistryRdf:async()=>{}},
+  './math-dependencies':{MATH_NAMESPACE:math.MATH_NAMESPACE}
+});
 const node=(name,attributes={},children=[],text)=>({name,id:'',attributes,children,...(text===undefined?{}:{text})});
 const formulaRows=()=>{
   const ns=math.MATH_NAMESPACE,rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#',xsd='http://www.w3.org/2001/XMLSchema#';
@@ -73,6 +82,16 @@ test('shared formula resolution reads only aux-addr through public SPARQL and re
   assert.equal(definitions.length,1);
   assert.equal(definitions[0].kind,'aggregation');
   assert.equal(definitions[0].parameters[1].comment,'Second value');
+});
+test('Tensor registry excludes math definitions before SHACL and trusted-kernel decoding',()=>{
+ const managed=new Set(['urn:built-in']);
+ const rows=[
+  {subject:{value:'urn:built-in'},predicate:{value:'urn:p'},object:{value:'urn:o'}},
+  {subject:{value:'urn:ordinary-extension'},predicate:{value:'urn:p'},object:{value:'urn:o'}},
+  {subject:{value:math.MATH_NAMESPACE+'Mean/1.0.0'},predicate:{value:'urn:p'},object:{value:'urn:o'}},
+  {subject:{value:math.MATH_NAMESPACE+'Mean/1.0.0/parameter/x_1'},predicate:{value:'urn:p'},object:{value:'urn:o'}}
+ ];
+ assert.deepEqual(clientRegistry.filterTensorRegistryExtension(rows,managed),[rows[1]]);
 });
 test('referenced math inlining requires the declared math namespace',()=>{
   const tree={name:'query',attributes:{id:'a','xmlns:math':math.MATH_NAMESPACE},children:[node('metric',{type:'custom'},[node('latex',{ref:'math:Distance',version:'1.0.0'})])]};

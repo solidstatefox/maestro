@@ -229,6 +229,19 @@ test('provider-resolved aggregation bindings are the only numeric inputs used by
  near(result.ranked[0].trace.base!,0.5);
  await assert.rejects(executeTensorPlan(input,registry,{resolvedAggregationBindings:[]}),/not resolved to finite numeric evidence by the provider/);
 });
+
+test('provider aggregation bindings accept canonical FCT IDs independently of x_n formula slots',async()=>{
+ const ids=['r','mo','n3','np','nq'] as const;
+ const arguments_=ids.map((nodeId,index)=>({name:`x_${index+1}`,nodeId}));
+ const latex=String.raw`\\frac{x_1+x_2+x_3+x_4+x_5}{5}`;
+ const custom:PolygonSpecification={...polygon,customAggregation:{latex,arguments:arguments_}};
+ const p=axis('p',[feat('f',num(100))]),cs=[candidate('c',[ca('p',[object(num(100))])])];
+ const input=materialized([p],cs,custom,Object.fromEntries(ids.map(id=>[id,text('not numeric')])));
+ const bindings=ids.map((nodeId,index)=>({row:0,nodeId,value:(index+1)/10}));
+ const result=await executeTensorPlan(input,registry,{resolvedAggregationBindings:bindings});
+ near(result.ranked[0].trace.base!,0.3);
+ await assert.rejects(executeTensorPlan(input,registry,{resolvedAggregationBindings:[{row:0,nodeId:'x_1',value:0.2}]}),/invalid provider-resolved aggregation binding/);
+});
 test('custom aggregation applies recursively without bypassing the parent polygon stages',async()=>{
  const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\frac{x_1+x_2}{2}`,arguments:[{name:'x_1',nodeId:'a1'},{name:'x_2',nodeId:'b2'}]}};
  const child=axis('child',[feat('leaf',num(100))],spec({polygon:custom}));

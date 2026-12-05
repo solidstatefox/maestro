@@ -195,10 +195,27 @@ export function focusTensorPopulation(authoring:TensorAuthoringPlan,result:Tenso
     else note=undefined;
   }
   const branch=path[path.length-1];
+
   if(evidence&&isLiteralOnlyFocus(evidence,branch.id)){
-    const parent=focusTensorPopulation({...authoring,configurationFocusId:path[path.length-2]?.id??authoring.rootId},result,label,evidence);
-    return {...parent,note:`${label(branch.iri)} is literal-valued; displaying its parent resource tensor (${parent.focusLabel}).`};
+    const rootEntries=new Map<string,FocusedTensorEntry>();
+
+    // Keep the original root ranking and its scores/traces.
+    for(const r of result.ranked){
+      const key=resourceKey(r.root);
+      rootEntries.set(key,{key,term:r.root,score:r.score,trace:r.trace});
+    }
+
+    // Also retain observed root resources that have no ranked entry.
+    for(const row of evidence.rows){
+      const term=row.root;
+      if(!term||!resource(term))continue;
+      const key=resourceKey(term);
+      if(!rootEntries.has(key))rootEntries.set(key,{key,term});
+    }
+
+    entries=[...rootEntries.values()];
   }
+
   return {focusId:branch.id,focusLabel:label(branch.iri),axes,branches:branch.children,entries,firstFeature,rejected,note};
 }
 export function focusedResultRows(population:FocusedTensorPopulation,label:(iri:string)=>string,includeBadges=true):ProviderResultRow[] {
@@ -213,7 +230,12 @@ export function withFocusedStructuralBadges(population:FocusedTensorPopulation,e
   const branches=population.branches.filter(b=>!scored.has(b.id));
   if(!branches.length)return population;
   const values=new Map<string,Map<string,ProviderResultBadge>>();
-  for(const row of evidence.rows){const parent=population.focusId===rootId?row.root:row.bindings[population.focusId];if(!parent||!resource(parent))continue;
+  for(const row of evidence.rows){
+  const focused=row.bindings[population.focusId];
+  const parent=population.focusId===rootId||focused?.type==="literal"
+    ?row.root
+    :focused;
+  if(!parent||!resource(parent))continue;
     const key=resourceKey(parent);for(const branch of branches){const value=row.bindings[branch.id];if(!value)continue;
       const badges=values.get(key)??new Map<string,ProviderResultBadge>();values.set(key,badges);
       badges.set(JSON.stringify([branch.id,sankeyTermKey(value)]),{label:`${label(branch.iri)}${branch.direction==="reverse"?" of":""}`,value:termLabel(value,label)});

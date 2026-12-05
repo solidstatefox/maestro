@@ -141,6 +141,7 @@ function validateRegexParameters(
 export function buildDerivedTextChain(
   sourceId: string,
   steps: readonly DerivedTextStep[],
+  inputExpression = `?${sourceId}`,
 ): string {
   if (!/^[a-z][a-z0-9]*$/.test(sourceId)) {
     throw new Error("Invalid FCT source node ID.");
@@ -150,7 +151,7 @@ export function buildDerivedTextChain(
     throw new Error("Add 1–32 text operations to the chain.");
   }
 
-  let expression = `?${sourceId}`;
+  let expression = inputExpression;
 
   for (const step of steps) {
     const operation = DERIVED_TEXT_CATALOG.find(

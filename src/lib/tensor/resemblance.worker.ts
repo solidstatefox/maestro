@@ -76,14 +76,29 @@ async function run(request:TensorWorkerRequest):Promise<unknown>{
       if(focusIdentity===key&&focusSummary)return focusSummary;
       focusIdentity=key;pageIdentity="";pageProjection=undefined;label=labelResolver(request.input.labels);
       population=await phase("focused population",()=>withFocusedStructuralBadges(focusTensorPopulation(plan!.authoring,result!,label,evidence),evidence!,label,plan!.authoring.rootId,plan!.authoring.populationTree.children));focusSummary=await phase("ranked row summaries",summary);return focusSummary;}
-    case "focusedEvidence":{if(!population||!plan||!result||!evidence)throw new Error("No completed root ranking.");const input=request.input;
-      const focused=await phase("focused evidence decoding",()=>decode(input.plan,input.evidence));
-      if(isLiteralOnlyFocus(focused,population.focusId)){
-        const literalLabel=population.focusLabel,parent=input.path.slice(0,-1).reverse().find(b=>focused.rows.some(row=>{const t=row.bindings[b.id];return t?.type==="uri"||t?.type==="bnode";}));
-        population=focusTensorPopulation({...plan.authoring,configurationFocusId:parent?.id??plan.authoring.rootId},result,label,evidence);
-        if(parent&&!plan.projection.columns.some(c=>c.branchId===parent.id))population=unscoredResourceFocus(population,focused);
-        population={...population,note:`${literalLabel} is literal-valued; displaying its parent resource tensor (${population.focusLabel}).`};
-      }else population=unscoredResourceFocus(population,focused);population=withFocusedStructuralBadges(population,focused,label,plan.authoring.rootId,input.plan.authoring.populationTree.children);focusSummary={...await phase("focused row summaries",summary),needsFocused:false};return focusSummary;}
+case "focusedEvidence":{
+  if(!population||!plan||!result||!evidence)throw new Error("No completed root ranking.");
+  const input=request.input;
+  const focused=await phase("focused evidence decoding",()=>decode(input.plan,input.evidence));
+
+  if(!isLiteralOnlyFocus(focused,population.focusId)){
+    population=unscoredResourceFocus(population,focused);
+  }
+
+  population=withFocusedStructuralBadges(
+    population,
+    focused,
+    label,
+    plan.authoring.rootId,
+    input.plan.authoring.populationTree.children
+  );
+
+  focusSummary={
+    ...await phase("focused row summaries",summary),
+    needsFocused:false
+  };
+  return focusSummary;
+}
     case "page":{if(!population)throw new Error("No focused population.");const rows=request.input.rows;const key=JSON.stringify(rows.map(r=>[r.uri,r.title,r.score,r.color]));if(key===pageIdentity&&pageProjection)return pageProjection;children.clear();
       const geometry=await phase("page geometry",()=>prepareSpiderGeometry(detachChildren(focusedPageGeometry(population!,{rows},label,byKey),population!.axes,`page/${request.id}`)));
       const decorated=await phase("page badges",()=>rows.map(row=>{const entry=byKey.get(row.uri);if(!entry)throw new Error("Stale Tensor page.");return {...row,badges:focusedEntryBadges(entry,label)};}));pageIdentity=key;pageProjection={geometry,rows:decorated};return pageProjection;}

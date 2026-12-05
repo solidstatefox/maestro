@@ -4,6 +4,8 @@ import { ErrorDetails } from "@/components/ui/error-details";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Braces, SquareFunction, Pencil, Copy, Check, ArrowRight } from "lucide-react";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { LeftWidgetButtonTray, type LeftWidgetTrayAction } from "@/components/ui/left-widget-button-tray";
 import type { DerivedRegexField } from "@/lib/fct-derived-facets";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
@@ -16,7 +18,15 @@ import {
   editInlineDerivedFacet,
   moveDerivedFacetViewToParent,
 } from "@/lib/fct-derived-facets";
-import { DERIVED_FUNCTION_CATALOG, DERIVED_FUNCTION_GROUPS, buildDerivedFunctionChain, type DerivedFunctionStep } from "@/lib/derived-function-catalog";
+import {
+  DERIVED_FUNCTION_CATALOG,
+  DERIVED_FUNCTION_GROUPS,
+  DERIVED_RADIX_OPTIONS,
+  RADIX_CONVERSIONS,
+  buildDerivedFunctionChain,
+  type DerivedFunctionStep,
+  type DerivedRadix,
+} from "@/lib/derived-function-catalog";
 import {
   DERIVED_TEXT_CATALOG,
   buildDerivedTextChain,
@@ -160,7 +170,11 @@ window.setTimeout(() => setServerCopyStatus(""), 1200);
   
   
 
-  const [mode,setMode]=useState<"functions"|"strings"|"expression">("functions");
+  type DerivedPassMode = "functions" | "strings" | "expression";
+
+const [mode,setMode]=useState<DerivedPassMode | "pipeline">("functions");
+const [pipeline,setPipeline]=useState<DerivedPassMode[]>([]);
+const [nextPipelineMode,setNextPipelineMode]=useState<DerivedPassMode>("functions");
   const [expression,setExpression]=useState(""),[error,setError]=useState("");
   const [textSteps,setTextSteps]=useState<DerivedTextStep[]>([]);
 const [nextTextOperation,setNextTextOperation]=useState<DerivedTextOperation>("replace");
@@ -182,6 +196,47 @@ const textStepCounter=useRef(0);
   const previewController=useRef<AbortController|null>(null);
   const stepCounter=useRef(0);
   const selectedFunction=DERIVED_FUNCTION_CATALOG.find(spec=>spec.id===nextFunction);
+  
+  
+
+const pipelineModes: { value: DerivedPassMode; label: string }[] = [
+  { value: "functions", label: "Math" },
+  { value: "strings", label: "Text" },
+  { value: "expression", label: "SPARQL" },
+];
+
+const availablePipelineModes = pipelineModes.filter(
+  item => !pipeline.includes(item.value)
+);
+
+const addPipelinePass = () => {
+  if (pipeline.length >= 3 || pipeline.includes(nextPipelineMode)) return;
+
+  setPipeline(current => [...current, nextPipelineMode]);
+
+  const nextAvailable = pipelineModes.find(
+    item => !pipeline.includes(item.value) && item.value !== nextPipelineMode
+  );
+
+  if (nextAvailable) setNextPipelineMode(nextAvailable.value);
+};
+
+const removePipelinePass = (pass: DerivedPassMode) => {
+  const remaining = pipeline.filter(item => item !== pass);
+
+  setPipeline(remaining);
+
+  const nextAvailable = pipelineModes.find(
+    item => !remaining.includes(item.value)
+  );
+
+  if (nextAvailable) setNextPipelineMode(nextAvailable.value);
+};
+
+
+
+  
+  
 const textExpression=(()=>{
   if(!textSteps.length)return "";
   try{
@@ -191,25 +246,73 @@ const textExpression=(()=>{
   }
 })();
 
-const expressionText=mode==="expression"
-  ? expression
-  : mode==="strings"
-    ? textExpression
-    : (()=>{
-        if(!steps.length)return "";
-        try{
-          return buildDerivedFunctionChain(source.id,steps);
-        }catch(problem){
-          return `ERROR: ${problem instanceof Error?problem.message:String(problem)}`;
-        }
-      })();
+const buildPipelinePass = (
+  pass: DerivedPassMode,
+  inputExpression: string,
+): string => {
+  switch (pass) {
+    case "functions":
+      return steps.length
+        ? buildDerivedFunctionChain(source.id, steps, inputExpression)
+        : inputExpression;
+
+    case "strings":
+      return textSteps.length
+        ? buildDerivedTextChain(source.id, textSteps, inputExpression)
+        : inputExpression;
+
+    case "expression":
+      return expression.trim() || inputExpression;
+  }
+};
+
+const pipelineExpression = (() => {
+  if (!pipeline.length) return "";
+
+  try {
+    return pipeline.reduce(
+      (input, pass) => buildPipelinePass(pass, input),
+      `?${source.id}`,
+    );
+  } catch (problem) {
+    return `ERROR: ${problem instanceof Error ? problem.message : String(problem)}`;
+  }
+})();
+
+const expressionText = pipeline.length
+  ? pipelineExpression
+  : mode === "expression"
+    ? expression.trim()
+    : mode === "strings"
+      ? textExpression
+      : (() => {
+          if (!steps.length) return "";
+          try {
+            return buildDerivedFunctionChain(source.id, steps);
+          } catch (problem) {
+            return `ERROR: ${problem instanceof Error ? problem.message : String(problem)}`;
+          }
+        })();
+	  
+	  
+	  
+	  
+	  
+	  
+	  
+	  
   useEffect(()=>{previewController.current?.abort();previewController.current=null;setPreview(null);setPreviewBusy(false);},[source.id,expressionText,tree,mode,JSON.stringify(pageTerms)]);
   useEffect(()=>()=>previewController.current?.abort(),[]);
   const addFunction=()=>{
     const spec=DERIVED_FUNCTION_CATALOG.find(item=>item.id===nextFunction);
     if(!spec)return;
     if(steps.length>=32){setError("Maximum 32 chained functions.");return;}
-    setSteps(current=>[...current,{id:String(++stepCounter.current),functionId:spec.id,parameter:spec.parameter?.defaultValue??""}]);
+    setSteps(current=>[...current,{
+  id:String(++stepCounter.current),
+  functionId:spec.id,
+  parameter:spec.parameter?.defaultValue??"",
+  ...(spec.id==="toRadix"?{srcRadix:"decimal" as DerivedRadix,tarRadix:"base32" as DerivedRadix}:{}),
+}]);
     setError("");
   };
   const moveStep=(index:number,shift:number)=>setSteps(current=>{
@@ -258,7 +361,11 @@ length: "1",
       : "Enter a SPARQL expression."
 );
       const metadata=mode==="functions"
-  ? JSON.stringify(steps.map(({functionId,parameter})=>({functionId,parameter})))
+  ? JSON.stringify(steps.map(({functionId,parameter,srcRadix,tarRadix})=>({
+    functionId,
+    parameter,
+    ...(functionId==="toRadix"?{srcRadix,tarRadix}:{}),
+  })))
   : mode==="strings"
     ? JSON.stringify(textSteps.map(({
     operation,
@@ -365,10 +472,19 @@ const openEditor=()=>{
           DERIVED_FUNCTION_CATALOG.some(fn=>fn.id===step.functionId)
         )
       ){
-        setSteps(saved.map((step:{functionId:string;parameter:string})=>({
-          ...step,
-          id:String(++stepCounter.current),
-        })));
+        setSteps(saved.map((step:{
+  functionId:string;
+  parameter:string;
+  srcRadix?:DerivedRadix;
+  tarRadix?:DerivedRadix;
+})=>({
+  ...step,
+  ...(step.functionId==="toRadix"?{
+    srcRadix:step.srcRadix??"decimal",
+    tarRadix:step.tarRadix??"base32",
+  }:{}),
+  id:String(++stepCounter.current),
+})));
         setMode("functions");
 
       // Restore a new multi-operation Text chain.
@@ -505,15 +621,21 @@ typeof step.length === "string"
           <Tabs
             value={mode}
             onValueChange={value => {
-              if (value === "functions" || value === "strings" || value === "expression") {
-                setMode(value);
-              }
+              if (
+  value === "functions" ||
+  value === "strings" ||
+  value === "expression" ||
+  value === "pipeline"
+) {
+  setMode(value);
+}
             }}
           >
             <TabsList>
               <TabsTrigger value="functions">Math</TabsTrigger>
               <TabsTrigger value="strings">Text</TabsTrigger>
               <TabsTrigger value="expression">SPARQL</TabsTrigger>
+			  <TabsTrigger value="pipeline">Pipeline</TabsTrigger>
             </TabsList>
 
             <TabsContent value="functions">
@@ -629,6 +751,73 @@ typeof step.length === "string"
                           ))}
                         </select>
 
+
+
+
+                        {step.functionId === "toRadix" && (() => {
+                          const source = step.srcRadix ?? "decimal";
+                          const targets = RADIX_CONVERSIONS[source];
+
+                          return (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <select
+                                aria-label={`Source radix ${index + 1}`}
+                                className="rounded border bg-background px-2 py-1"
+                                value={source}
+                                onChange={event => {
+                                  const nextSource = event.target.value as DerivedRadix;
+                                  const nextTargets = RADIX_CONVERSIONS[nextSource];
+
+                                  setSteps(current => current.map(item =>
+                                    item.id === step.id
+                                      ? {
+                                          ...item,
+                                          srcRadix: nextSource,
+                                          tarRadix: nextTargets.includes(item.tarRadix as DerivedRadix)
+                                            ? item.tarRadix
+                                            : nextTargets[0],
+                                        }
+                                      : item
+                                  ));
+                                }}
+                              >
+                                {DERIVED_RADIX_OPTIONS.map(option => (
+                                  <option key={option.value} value={option.value}>
+                                    {option.label}
+                                  </option>
+                                ))}
+                              </select>
+
+                              <span aria-hidden="true">→</span>
+
+                              <select
+                                aria-label={`Target radix ${index + 1}`}
+                                className="rounded border bg-background px-2 py-1"
+                                value={step.tarRadix ?? ""}
+                                disabled={!targets.length}
+                                onChange={event => setSteps(current => current.map(item =>
+                                  item.id === step.id
+                                    ? { ...item, tarRadix: event.target.value as DerivedRadix }
+                                    : item
+                                ))}
+                              >
+                                {!targets.length && (
+                                  <option value="">No supported targets</option>
+                                )}
+                                {DERIVED_RADIX_OPTIONS
+                                  .filter(option => targets.includes(option.value))
+                                  .map(option => (
+                                    <option key={option.value} value={option.value}>
+                                      {option.label}
+                                    </option>
+                                  ))}
+                              </select>
+                            </div>
+                          );
+                        })()}
+
+
+
                         {spec?.parameter && (
                           <>
                             <input
@@ -711,6 +900,29 @@ typeof step.length === "string"
                   )}
                 </ol>
               </div>
+			  
+			  
+			  
+<div className="space-y-2">
+  <Label htmlFor="math-sparql-output">SPARQL output</Label>
+  <Textarea
+    id="math-sparql-output"
+    value={buildDerivedFunctionChain(
+      source.id,
+      steps,
+      pipeline.includes("functions")
+        ? pipeline.slice(0, pipeline.indexOf("functions")).reduce(
+            (input, pass) => buildPipelinePass(pass, input),
+            `?${source.id}`,
+          )
+        : `?${source.id}`,
+    )}
+    readOnly
+    rows={4}
+    className="font-mono text-xs"
+  />
+</div>		  
+			  
             </TabsContent>
 
             <TabsContent value="strings">
@@ -938,6 +1150,28 @@ typeof step.length === "string"
                   </ol>
                 </div>
               </div>
+			  
+			  
+<div className="space-y-2">
+  <Label htmlFor="text-sparql-output">SPARQL output</Label>
+  <Textarea
+    id="text-sparql-output"
+    value={buildDerivedTextChain(
+      source.id,
+      textSteps,
+      pipeline.includes("strings")
+        ? pipeline.slice(0, pipeline.indexOf("strings")).reduce(
+            (input, pass) => buildPipelinePass(pass, input),
+            `?${source.id}`,
+          )
+        : `?${source.id}`,
+    )}
+    readOnly
+    rows={4}
+    className="font-mono text-xs"
+  />
+</div>  
+			  
             </TabsContent>
 
             <TabsContent value="expression">
@@ -954,6 +1188,77 @@ typeof step.length === "string"
                 />
               </label>
             </TabsContent>
+			
+			
+
+
+
+
+
+<TabsContent value="pipeline">
+  <div className="space-y-3 rounded border p-3 text-sm">
+    <div className="font-medium">Pipeline passes ({pipeline.length}/3)</div>
+
+    <div className="flex flex-wrap gap-2">
+      <select
+        aria-label="Pipeline pass type"
+        className="min-w-0 flex-1 rounded border bg-background px-2 py-1.5"
+        value={nextPipelineMode}
+        onChange={event =>
+          setNextPipelineMode(event.target.value as DerivedPassMode)
+        }
+        disabled={!availablePipelineModes.length}
+      >
+        {availablePipelineModes.map(item => (
+          <option key={item.value} value={item.value}>
+            {item.label}
+          </option>
+        ))}
+      </select>
+
+      <button
+        type="button"
+        className="rounded border px-3 py-1.5 disabled:opacity-40"
+        disabled={!availablePipelineModes.length || pipeline.length >= 3}
+        onClick={addPipelinePass}
+      >
+        + Add
+      </button>
+    </div>
+
+    <ol className="space-y-2">
+      {pipeline.map((pass, index) => (
+        <li
+          key={pass}
+          className="flex items-center justify-between gap-2 rounded border px-3 py-2"
+        >
+          <span>
+            {index + 1}.{" "}
+            {pipelineModes.find(item => item.value === pass)?.label}
+          </span>
+
+          <button
+            type="button"
+            className="rounded border px-2 py-1 text-xs"
+            onClick={() => removePipelinePass(pass)}
+          >
+            Remove
+          </button>
+        </li>
+      ))}
+
+      {!pipeline.length && (
+        <li className="rounded border border-dashed p-3 text-xs text-muted-foreground">
+          No pipeline configured. Each editor uses the source node variable ?{source.id}.
+        </li>
+      )}
+    </ol>
+  </div>
+</TabsContent>
+
+			
+			
+			
           </Tabs>
 
           <div className="space-y-1 rounded border p-2">

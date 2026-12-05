@@ -15,7 +15,31 @@ export type DerivedFunctionSpec = {
   parameter?: { label: string; defaultValue: string };
   notation: string;
 };
-export type DerivedFunctionStep = { id: string; functionId: string; parameter: string };
+export type DerivedRadix = "binary" | "decimal" | "hexadecimal" | "base32" | "base36";
+export type DerivedFunctionStep = {
+  id: string;
+  functionId: string;
+  parameter: string;
+  srcRadix?: DerivedRadix;
+  tarRadix?: DerivedRadix;
+};
+
+export const DERIVED_RADIX_OPTIONS: readonly { value: DerivedRadix; label: string }[] = [
+  { value: "binary", label: "Base 2 — Binary" },
+  { value: "decimal", label: "Base 10 — Decimal" },
+  { value: "hexadecimal", label: "Base 16 — Hexadecimal" },
+  { value: "base32", label: "Base 32 — RFC 4648" },
+  { value: "base36", label: "Base 36 — Alphanumeric" },
+];
+
+/** Directly supported target representations for each source representation. */
+export const RADIX_CONVERSIONS: Readonly<Record<DerivedRadix, readonly DerivedRadix[]>> = {
+  binary: [],
+  decimal: ["base32", "base36"],
+  hexadecimal: [],
+  base32: ["decimal", "base36"],
+  base36: ["decimal", "base32"],
+};
 const entry = (group: DerivedFunctionGroup, id: string, label: string, notation: string, description: string,
   parameter?: { label: string; defaultValue: string }): DerivedFunctionSpec =>
   ({group,id,label,notation,description,...(parameter ? {parameter}: {})});
@@ -51,6 +75,7 @@ export const DERIVED_FUNCTION_CATALOG: readonly DerivedFunctionSpec[] = [
   entry("Rounding and magnitude","sign","Sign","sign(x)","−1, 0, or 1 (via numeric comparison)"),
   entry("Mathematical constants","pi-times","Multiply by π","π × x","Virtuoso bif:pi()"),
   entry("Mathematical constants","e-times","Multiply by e","e × x","Virtuoso bif:exp(1)"),
+  entry("Arithmetic","toRadix","toRadix","srcRadix → tarRadix","Convert integer values between supported radix representations"),  
 ] as const;
 export const DERIVED_FUNCTION_GROUPS: readonly DerivedFunctionGroup[] = [
   "Arithmetic", "Powers and roots", "Logarithms and exponentials", "Trigonometry",
@@ -63,11 +88,55 @@ export function derivedFunctionParameter(raw: string): string {
   if(value.length>40) throw new Error("Function parameter is too long.");
   return value;
 }
+
+
+
+
+function buildRadixConversion(
+  expression: string,
+  source: DerivedRadix,
+  target: DerivedRadix,
+): string {
+  const supportedTargets = RADIX_CONVERSIONS[source];
+
+  if (!supportedTargets || !supportedTargets.includes(target)) {
+    throw new Error(`Unsupported radix conversion: ${source} to ${target}.`);
+  }
+
+  const value = `(${expression})`;
+
+  const decode: Partial<Record<DerivedRadix, string>> = {
+    base32: `bif:decode_b32_num(STR(${value}))`,
+    base36: `bif:base36dec(STR(${value}))`,
+  };
+
+  const encode: Partial<Record<DerivedRadix, (integer: string) => string>> = {
+    base32: (integer) => `bif:encode_b32_num(${integer})`,
+    base36: (integer) => `bif:base36enc(${integer})`,
+  };
+
+  if (source === "decimal") {
+    return encode[target]!( `xsd:integer(${value})` );
+  }
+
+  const integer = decode[source]!;
+
+  if (target === "decimal") {
+    return integer;
+  }
+
+  return encode[target]!(integer);
+}
+
 /** Every next function wraps the entire previous expression: f(g(a(b(?id)))). */
-export function buildDerivedFunctionChain(sourceId:string,steps:readonly DerivedFunctionStep[]):string {
+export function buildDerivedFunctionChain(
+  sourceId: string,
+  steps: readonly DerivedFunctionStep[],
+  inputExpression = `?${sourceId}`,
+): string {
   if(!/^[a-z][a-z0-9]*$/.test(sourceId))throw new Error("Invalid FCT source node ID.");
   if(!steps.length||steps.length>32)throw new Error("Add 1–32 functions to the chain.");
-  let expression=`?${sourceId}`;
+  let expression = inputExpression;
   for(const step of steps){
     const spec=DERIVED_FUNCTION_CATALOG.find(item=>item.id===step.functionId);
     if(!spec)throw new Error(`Unknown function ${step.functionId}.`);
@@ -87,6 +156,10 @@ export function buildDerivedFunctionChain(sourceId:string,steps:readonly Derived
       sinh:()=>`bif:sinh(${x})`,cosh:()=>`bif:cosh(${x})`,tanh:()=>`bif:tanh(${x})`,
       abs:()=>`ABS(${x})`,ceil:()=>`CEIL(${x})`,floor:()=>`FLOOR(${x})`,round:()=>`ROUND(${x})`,
       sign:()=>`IF(${x} > 0, 1, IF(${x} < 0, -1, 0))`,
+      "toRadix":()=>{
+        if(!step.srcRadix||!step.tarRadix)throw new Error("Select both source and target radices.");
+        return buildRadixConversion(expression,step.srcRadix,step.tarRadix);
+      },
       "pi-times":()=>`(bif:pi() * ${x})`,"e-times":()=>`(bif:exp(1) * ${x})`,
     };
     expression=wrap[spec.id]();

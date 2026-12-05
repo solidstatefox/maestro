@@ -164,9 +164,18 @@ function DistanceFunctionEditor({definitions,node,onChange}:{definitions:readonl
     {custom?<div className="space-y-2"><Label htmlFor={id+"-latex"}>LaTeX expression</Label>
       <Textarea id={id+"-latex"} value={latex} maxLength={4096} onChange={e=>{const existing=node.children.find(c=>c.name==="latex")??axisNode("latex");onChange({...node,children:[{...existing,text:e.target.value,children:[]}]});}} placeholder="Enter a LaTeX distance formula" rows={4} spellCheck={false} className="font-mono text-sm"/>
       <p className="text-right text-xs text-muted-foreground">{latex.length.toLocaleString()} / 4,096</p>
-      <div className="flex items-center gap-2"><Checkbox id={id+"-persist"} checked={persist} disabled={!sessionAvailable||!onSavePreference} onCheckedChange={value=>{const checked=value===true;setPersist(checked);onSavePreference?.(checked,definitionName,definitionVersion);}}/><Label htmlFor={id+"-persist"}>Save to my personal graph and reference this version</Label></div>
+      <div className="flex items-center gap-2"><Checkbox id={id+"-persist"} checked={persist} disabled={!sessionAvailable||!onSavePreference} onCheckedChange={value=>{
+        const checked=value===true;
+        if(!checked&&latexNode?.attributes.ref){
+          const definition=referenced;
+          if(!definition){setPersist(true);return;}
+          const inline={...latexNode,attributes:{},text:definition.latex,children:[]};
+          onChange({...node,children:node.children.map(child=>child===latexNode?inline:child)});
+        }
+        setPersist(checked);onSavePreference?.(checked,definitionName,definitionVersion);
+      }}/><Label htmlFor={id+"-persist"}>Save to my personal graph and reference this version</Label></div>
       {persist&&<div className="grid grid-cols-2 gap-2"><div><Label htmlFor={id+"-name"}>Definition name</Label><Input id={id+"-name"} value={definitionName} onChange={e=>{setDefinitionName(e.target.value);onSavePreference?.(persist,e.target.value,definitionVersion);}} placeholder="LocalName"/></div><div><Label htmlFor={id+"-version"}>Version</Label><Input id={id+"-version"} value={definitionVersion} onChange={e=>{setDefinitionVersion(e.target.value);onSavePreference?.(persist,definitionName,e.target.value);}} placeholder="1.0.0"/></div></div>}
-      {persist&&savedDefinitions.length>0&&<p className="text-xs text-muted-foreground">Existing personal definitions: {savedDefinitions.map(d=>d.name+"@"+d.version).join(", ")}</p>}
+      {savedDefinitions.length>0&&<div className="space-y-1"><Label htmlFor={id+"-saved"}>Use a saved formula</Label><Select value={referenced?.iri??""} onValueChange={chooseSaved}><SelectTrigger id={id+"-saved"}><SelectValue placeholder="Choose a personal formula"/></SelectTrigger><SelectContent>{savedDefinitions.filter(d=>d.kind==="aggregation").map(d=><SelectItem key={d.iri} value={d.iri}>{d.name} ({d.version})</SelectItem>)}</SelectContent></Select></div>}
       {preview&&!previewError?<div className="overflow-x-auto rounded-md border bg-muted/20 p-3" aria-label="Formula preview"><div dangerouslySetInnerHTML={{__html:preview}}/></div>:null}
       {previewError&&<p role="status" className="text-xs text-destructive">LaTeX: {previewError}</p>}
       <p className="text-xs text-muted-foreground">Stored in this feature’s query XML. Cortex.js execution is not enabled yet; this formula is not used for scoring.</p></div>:current?<p className="text-xs text-muted-foreground">{current.domain} {current.formula}</p>:null}
@@ -177,8 +186,16 @@ function CustomAggregationEditor({node,onChange,variables,savedDefinitions,onSav
   const [persist,setPersist]=useState(Boolean(node.children.find(c=>c.name==="latex")?.attributes.ref));
   const [definitionName,setDefinitionName]=useState(node.children.find(c=>c.name==="latex")?.attributes.ref?.replace(/^math:/,"")??"");
   const [definitionVersion,setDefinitionVersion]=useState(node.children.find(c=>c.name==="latex")?.attributes.version??"1.0.0");
-  const latex=node.children.find(c=>c.name==="latex")?.text??"";
+  const latexNode=node.children.find(c=>c.name==="latex");
+  const referenced=latexNode?.attributes.ref? savedDefinitions.find(d=>d.name===latexNode.attributes.ref?.replace(/^math:/,"")&&d.version===latexNode.attributes.version):undefined;
+  const latex=latexNode?.text??referenced?.latex??"";
   const args=node.children.filter(c=>c.name==="argument");
+  const chooseSaved=(key:string)=>{
+    const definition=savedDefinitions.find(d=>d.iri===key);if(!definition)return;
+    const nextArgs=definition.parameters.map(parameter=>axisNode("argument",{name:parameter.name,node:variables[0]?.id??"",comment:parameter.comment}));
+    onChange({...node,attributes:{type:"custom"},children:[{...axisNode("latex"),attributes:{ref:"math:"+definition.name,version:definition.version}},...nextArgs]});
+    setDefinitionName(definition.name);setDefinitionVersion(definition.version);setPersist(true);onSavePreference?.(true,definition.name,definition.version);
+  };
   let preview="",previewError="";
   if(latex.trim()){try{preview=katex.renderToString(latex,{throwOnError:true,displayMode:true,strict:"error",trust:false});}catch(error){previewError=error instanceof Error?error.message:String(error);}}
   const setLatex=(value:string)=>onChange({...node,attributes:{type:"custom"},children:[{...axisNode("latex"),text:value},...args]});

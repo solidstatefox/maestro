@@ -127,7 +127,6 @@ export function compileTensorAuthoring(tree:FctQueryTree, registry:TensorCatalog
         const nested=n.children.some(v=>relation(v)||v.name==="class"||v.name==="text");
         const correlated=!(hasHardValue&&!nested&&!dependency&&child.terms.length>0);
         if(!isValidFctNodeId(n.attributes.rid)) error(`missing canonical relationship identity ${n.id}`);
-        if(child.axes.length&&[...child.terms,...hardTerms].some(x=>x.term.type==="literal")) error(`literal feature ${n.id} cannot own a child resource polygon`);
         const allTerms=[...child.terms,...hardTerms];
         const featureTerms=allTerms.length?allTerms:[{id:n.id,term:bnode(n.id,scope),unionId:undefined}];
         const spec=compileAxis(registry,scoringAxis,featureTerms.map(f=>f.id),child.axes.length>0,child.terms.length>0);

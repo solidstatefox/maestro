@@ -164,7 +164,7 @@ function DistanceFunctionEditor({definitions,node,onChange}:{definitions:readonl
     {custom?<div className="space-y-2"><Label htmlFor={id+"-latex"}>LaTeX expression</Label>
       <Textarea id={id+"-latex"} value={latex} maxLength={4096} onChange={e=>{const existing=node.children.find(c=>c.name==="latex")??axisNode("latex");onChange({...node,children:[{...existing,text:e.target.value,children:[]}]});}} placeholder="Enter a LaTeX distance formula" rows={4} spellCheck={false} className="font-mono text-sm"/>
       <p className="text-right text-xs text-muted-foreground">{latex.length.toLocaleString()} / 4,096</p>
-      <div className="flex items-center gap-2"><Checkbox id={id+"-persist"} checked={persist} disabled={!onSavePreference} onCheckedChange={value=>{const checked=value===true;setPersist(checked);onSavePreference?.(checked,definitionName,definitionVersion);}}/><Label htmlFor={id+"-persist"}>Save to my personal graph and reference this version</Label></div>
+      <div className="flex items-center gap-2"><Checkbox id={id+"-persist"} checked={persist} disabled={!sessionAvailable||!onSavePreference} onCheckedChange={value=>{const checked=value===true;setPersist(checked);onSavePreference?.(checked,definitionName,definitionVersion);}}/><Label htmlFor={id+"-persist"}>Save to my personal graph and reference this version</Label></div>
       {persist&&<div className="grid grid-cols-2 gap-2"><div><Label htmlFor={id+"-name"}>Definition name</Label><Input id={id+"-name"} value={definitionName} onChange={e=>{setDefinitionName(e.target.value);onSavePreference?.(persist,e.target.value,definitionVersion);}} placeholder="LocalName"/></div><div><Label htmlFor={id+"-version"}>Version</Label><Input id={id+"-version"} value={definitionVersion} onChange={e=>{setDefinitionVersion(e.target.value);onSavePreference?.(persist,definitionName,e.target.value);}} placeholder="1.0.0"/></div></div>}
       {persist&&savedDefinitions.length>0&&<p className="text-xs text-muted-foreground">Existing personal definitions: {savedDefinitions.map(d=>d.name+"@"+d.version).join(", ")}</p>}
       {preview&&!previewError?<div className="overflow-x-auto rounded-md border bg-muted/20 p-3" aria-label="Formula preview"><div dangerouslySetInnerHTML={{__html:preview}}/></div>:null}
@@ -172,7 +172,7 @@ function DistanceFunctionEditor({definitions,node,onChange}:{definitions:readonl
       <p className="text-xs text-muted-foreground">Stored in this feature’s query XML. Cortex.js execution is not enabled yet; this formula is not used for scoring.</p></div>:current?<p className="text-xs text-muted-foreground">{current.domain} {current.formula}</p>:null}
   </div>;
 }
-function CustomAggregationEditor({node,onChange,variables,savedDefinitions,onSavePreference}:{node:FctQueryNode;onChange:(n:FctQueryNode)=>void;variables:readonly {id:string;label:string}[];savedDefinitions:readonly MathFormulaDefinition[];onSavePreference?:(value:boolean,name:string,version:string)=>void}) {
+function CustomAggregationEditor({node,onChange,variables,savedDefinitions,onSavePreference}:{node:FctQueryNode;onChange:(n:FctQueryNode)=>void;variables:readonly {id:string;label:string}[];savedDefinitions:readonly MathFormulaDefinition[];sessionAvailable:boolean;onSavePreference?:(value:boolean,name:string,version:string)=>void}) {
   const id=useId(),custom=node.attributes.type==="custom";
   const [persist,setPersist]=useState(Boolean(node.children.find(c=>c.name==="latex")?.attributes.ref));
   const [definitionName,setDefinitionName]=useState(node.children.find(c=>c.name==="latex")?.attributes.ref?.replace(/^math:/,"")??"");
@@ -202,7 +202,7 @@ function CustomAggregationEditor({node,onChange,variables,savedDefinitions,onSav
     </div>
   </div>;
 }
-function AggregationFunctionEditor({definitions,node,onChange,variables,savedDefinitions,onSavePreference}:{definitions:readonly Definition[];node:FctQueryNode;onChange:(n:FctQueryNode)=>void;variables:readonly {id:string;label:string}[];savedDefinitions:readonly MathFormulaDefinition[];onSavePreference?:(value:boolean,name:string,version:string)=>void}) {
+function AggregationFunctionEditor({definitions,node,onChange,variables,savedDefinitions,onSavePreference}:{definitions:readonly Definition[];node:FctQueryNode;onChange:(n:FctQueryNode)=>void;variables:readonly {id:string;label:string}[];savedDefinitions:readonly MathFormulaDefinition[];sessionAvailable:boolean;onSavePreference?:(value:boolean,name:string,version:string)=>void}) {
   const custom=node.attributes.type==="custom";
   const current=definitions.find(d=>d.iri===node.attributes.iri&&(!node.attributes.version||node.attributes.version===d.version));
   const id=useId();
@@ -213,7 +213,7 @@ function AggregationFunctionEditor({definitions,node,onChange,variables,savedDef
     }}>
       <SelectTrigger id={id} aria-label="Aggregation function"><SelectValue/></SelectTrigger><SelectContent>{!current&&!custom&&<SelectItem value="unavailable" disabled>Unavailable — {node.attributes.iri}</SelectItem>}{definitions.map(d=><SelectItem key={choiceId(d)} value={choiceId(d)}>{d.label} ({d.version})</SelectItem>)}<SelectItem value="__custom__">Custom formula…</SelectItem></SelectContent>
     </Select>
-    {custom?<CustomAggregationEditor node={node} onChange={onChange} variables={variables} savedDefinitions={savedDefinitions} onSavePreference={onSavePreference}/>:current?<p className="text-xs text-muted-foreground">{current.domain} {current.formula}</p>:null}
+    {custom?<CustomAggregationEditor node={node} onChange={onChange} variables={variables} savedDefinitions={savedDefinitions} sessionAvailable={sessionAvailable} onSavePreference={onSavePreference}/>:current?<p className="text-xs text-muted-foreground">{current.domain} {current.formula}</p>:null}
   </div>;
 }
 function defaultFunction(registry:TensorCatalog,name:string,iri:string){const d=registry.get(iri);return axisNode(name,{iri:d.iri,version:d.version});}
@@ -224,6 +224,7 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
   const [draft,setDraft]=useState(tree);
   const [registry,setRegistry]=useState<TensorCatalog>();
   const [savedMathDefinitions,setSavedMathDefinitions]=useState<readonly MathFormulaDefinition[]>([]);
+  const [personalSessionAvailable,setPersonalSessionAvailable]=useState(false);
   const [persistCustomMath,setPersistCustomMath]=useState(false);
   const [persistMathName,setPersistMathName]=useState("");
   const [persistMathVersion,setPersistMathVersion]=useState("1.0.0");
@@ -240,7 +241,7 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
   },[trace,nodeId,tab,sourceXml,initialXml,tree.attributes.id]);
   useEffect(()=>{let active=true;const api=window.MaestroProvider,signal=api?.getMountSignal(URN);if(!api||!signal||signal.aborted){setError("The approved Perspective is no longer mounted.");return;}
     void providerTensorRegistry(api,signal).then(r=>{if(active&&!signal.aborted)setRegistry(r);},e=>{if(active&&!signal.aborted)setError(e instanceof Error?e.message:String(e));});
-    void loadPersonalAuthSession().then(session=>{if(session&&active&&!signal.aborted)return loadPersonalMathDefinitions(signal,api.getWorkspaceContext(signal).scope).then(definitions=>{if(active&&!signal.aborted)setSavedMathDefinitions(definitions);});}).catch(e=>{if(active&&!signal.aborted)setError(e instanceof Error?e.message:String(e));});return()=>{active=false;};},[]);
+    void loadPersonalAuthSession().then(session=>{if(!active||signal.aborted)return;setPersonalSessionAvailable(Boolean(session));if(session)return loadPersonalMathDefinitions(signal,api.getWorkspaceContext(signal).scope).then(definitions=>{if(active&&!signal.aborted)setSavedMathDefinitions(definitions);});}).catch(e=>{if(active&&!signal.aborted)setError(e instanceof Error?e.message:String(e));});return()=>{active=false;};},[]);
   const root=nodeId===draft.attributes.id;
   const node=root?{id:nodeId,name:"query",attributes:draft.attributes,children:draft.children}:findAuthoringNode(draft,nodeId);
   if(!node)return <div><p role="alert">The query node no longer exists.</p><DialogFooter><Button variant="outline" onClick={onCancel}>Close</Button></DialogFooter></div>;
@@ -265,7 +266,7 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
       compileAxis(registry,scoredAxisMetadata(findAuthoringNode(next,nodeId)!),featureIds,children,hasMetricFeatures);
     }
     if(persistCustomMath){
-      const selectedNode=findAuthoringNode(next,nodeId);
+      const selectedNode=nodeId===next.attributes.id?{id:nodeId,name:"query",attributes:next.attributes,children:next.children}:findAuthoringNode(next,nodeId);
       const aggregation=selectedNode?childNamed(childNamed(selectedNode,"axis")??selectedNode,"aggregation"):undefined;
       if(!aggregation||aggregation.attributes.type!=="custom")throw new Error("Select a custom aggregation before saving it.");
       const latex=aggregation.children.find(c=>c.name==="latex")?.text??"";
@@ -274,7 +275,7 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
       const updatedAggregation={...aggregation,children:aggregation.children.map(child=>child.name==="latex"?{...child,attributes:{ref:"math:"+saved.definition.name,version:saved.definition.version},text:undefined}:child)};
       const updatedNode={...selectedNode!,children:selectedNode!.children.map(child=>child.name==="axis"?{...child,children:child.children.map(c=>c.name==="aggregation"?updatedAggregation:c)}:child)};
       const replace=(nodes:FctQueryNode[]):FctQueryNode[]=>nodes.map(n=>n.id===nodeId?updatedNode:{...n,children:replace(n.children)});
-      next={...next,attributes:{...next.attributes,"aux-addr":saved.auxAddress,"xmlns:math":"gttp://ggg.maestro.ecosys/ns/math#"},children:replace(next.children)};
+      next=nodeId===next.attributes.id?{...next,attributes:{...next.attributes,"aux-addr":saved.auxAddress,"xmlns:math":"gttp://ggg.maestro.ecosys/ns/math#"},children:updatedNode.children}:{...next,attributes:{...next.attributes,"aux-addr":saved.auxAddress,"xmlns:math":"gttp://ggg.maestro.ecosys/ns/math#"},children:replace(next.children)};
     }
     onApply(next,initialXml);
   }catch(e){setError(e instanceof Error?e.message:String(e));}};
@@ -343,7 +344,7 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
       <TabsContent value="specification" className="space-y-3 pt-3">{(root||children)&&<FunctionEditor penaltyMatrix={root} title="Specification function" definitions={eligible.filter(d=>d.kind==="SpecificationFunction")} node={childNamed(axis,"specification")??defaultFunction(registry,"specification",MUI+"ExponentialSpecification")} onChange={n=>setChild("specification",n)}/>}
         {!root&&<><div className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] gap-2"><span/><Label className="justify-center text-center">Under-specification</Label><Label className="justify-center text-center">Over-specification</Label>{(["semantic","cardinality"] as const).map(kind=><div key={kind} className="contents"><Label className="self-center capitalize">{kind}</Label>{(["under","over"] as const).map(key=><Input key={key} aria-label={`${kind} ${key}`} type="number" min="0" step="any" value={childNamed(penalty,kind)?.attributes[key]??"0"} onChange={e=>setPenalty(kind,key,e.target.value)}/>)}</div>)}</div><Label className="block space-y-2">Adequacy threshold<Input type="number" min="0.001" max="1" step="any" value={penalty.attributes.threshold??"0.5"} onChange={e=>setChild("penalty",{...penalty,attributes:{threshold:e.target.value}})}/></Label></>}
       </TabsContent>
-      <TabsContent value="aggregation" className="space-y-3 pt-3">{root||children?<AggregationFunctionEditor definitions={aggregationDefinitions} node={childNamed(axis,"aggregation")??defaultFunction(registry,"aggregation",MUI+"WeightedRadialRMS")} onChange={n=>setChild("aggregation",n)} variables={aggregationVariables} savedDefinitions={savedMathDefinitions} onSavePreference={(value,name,version)=>{setPersistCustomMath(value);setPersistMathName(name);setPersistMathVersion(version);}}/>:<p className="text-sm text-muted-foreground">Containing polygon aggregation: {inherited?registry.get(inherited.iri,inherited.version).label:"Unavailable"}</p>}</TabsContent>
+      <TabsContent value="aggregation" className="space-y-3 pt-3">{root||children?<AggregationFunctionEditor definitions={aggregationDefinitions} node={childNamed(axis,"aggregation")??defaultFunction(registry,"aggregation",MUI+"WeightedRadialRMS")} onChange={n=>setChild("aggregation",n)} variables={aggregationVariables} savedDefinitions={savedMathDefinitions} sessionAvailable={personalSessionAvailable} onSavePreference={(value,name,version)=>{setPersistCustomMath(value);setPersistMathName(name);setPersistMathVersion(version);}}/>:<p className="text-sm text-muted-foreground">Containing polygon aggregation: {inherited?registry.get(inherited.iri,inherited.version).label:"Unavailable"}</p>}</TabsContent>
       {!root&&<TabsContent value="correspondence" className="space-y-3 pt-3"><><div className="rounded-md border p-2"><div className="flex justify-between text-xs text-muted-foreground"><span>Prototype</span><span>Candidate</span></div><D3SankeyDiagram data={currentGraph} minWidth={440} onOpenResource={()=>{}} correspondence/>{graphReady?.error?<ErrorDetails prefix="Correspondence" error={graphReady.error}/>:!currentGraph.links.length&&<p className="py-2 text-xs text-muted-foreground">{graphReady?.graph?"No evaluated candidate pairs for this property.":"Awaiting completed correspondence."}</p>}<div className="flex flex-wrap gap-3 text-xs"><span><i className="mr-1 inline-block h-2 w-4 rounded bg-chart-2"/>Winner</span><span><i className="mr-1 inline-block h-2 w-4 rounded bg-muted-foreground/30"/>Other evaluated pairs</span></div></div><p className="text-xs text-muted-foreground">Same-property comparisons; independent winners, shared candidate values permitted. Interpolation is visual only.</p>
         <table className="w-full"><tbody><tr><td className="w-px whitespace-nowrap pr-3 py-1"><Label htmlFor={`${correspondenceId}-missing`}>Missing evidence</Label></td><td className="w-full py-1"><Select value={missing} onValueChange={iri=>{const p=registry.missing.find(x=>x.iri===iri);if(p)setChild("missing",axisNode("missing",{iri:p.iri,version:p.version}));}}><SelectTrigger id={`${correspondenceId}-missing`} aria-label="Missing evidence" className="w-full"><SelectValue/></SelectTrigger><SelectContent>{registry.missing.map(p=><SelectItem key={p.iri} value={p.iri}>{p.label}</SelectItem>)}</SelectContent></Select></td></tr>
         <tr><td className="w-px whitespace-nowrap pr-3 py-1"><Label htmlFor={`${correspondenceId}-ties`}>Ties</Label></td><td className="w-full py-1"><Select value={ties} onValueChange={policy=>setChild("ties",axisNode("ties",{policy}))}><SelectTrigger id={`${correspondenceId}-ties`} aria-label="Tie policy" className="w-full"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="first">First</SelectItem><SelectItem value="all">All</SelectItem></SelectContent></Select></td></tr></tbody></table></></TabsContent>}

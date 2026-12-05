@@ -83,7 +83,7 @@ function customAggregationValues(
     const observed = new Set<number>();
     for (const rowIndex of witnessRows) {
       const term = rows[rowIndex]?.bindings[argument.nodeId];
-      if (!term || term.type !== "literal" || !term.datatype || !/(?:#)(?:decimal|integer|int|long|short|byte|double|float|nonNegativeInteger|positiveInteger|unsignedLong|unsignedInt)$/.test(term.datatype)) {
+      if (!term || term.type !== "literal" || !term.datatype || !/^http:\/\/www\\.w3\\.org\/2001\/XMLSchema#(?:decimal|integer|int|long|short|byte|double|float|nonNegativeInteger|positiveInteger|unsignedLong|unsignedInt|unsignedShort|unsignedByte|negativeInteger|nonPositiveInteger)$/.test(term.datatype)) {
         return fail(`custom aggregation binding ${argument.nodeId} must resolve to a numeric literal`);
       }
       const value = Number(term.value);

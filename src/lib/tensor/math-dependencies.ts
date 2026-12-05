@@ -151,6 +151,7 @@ export function inlineResolvedMathDefinitions(tree:FctQueryTree,definitions:Read
   };
   return {...tree,children:rewrite(tree.children,resolve)};
 }
+export async function personalMathAddress():Promise<string>{return (await personalContext()).addr;}
 export async function loadPersonalMathDefinitions(signal:AbortSignal,scope:MaestroQueryScope):Promise<readonly MathFormulaDefinition[]> {
   const ctx=await personalContext(),graph=resolveGraph(GRAPH.TENSOR,ctx.base);
   const rows=(await selectPersonal(`SELECT ?s ?p ?o ?pp ?po WHERE { GRAPH <${graph}> { ?s <${RDF}type> <${M.Formula}> ; ?p ?o . OPTIONAL { ?o ?pp ?po . } } } LIMIT 10000`,ctx,signal,"TensorMath:Catalog","view",scope)).map(row=>row as BindingRow);
@@ -162,7 +163,8 @@ export async function loadPersonalMathDefinitions(signal:AbortSignal,scope:Maest
   return Object.freeze(definitions.sort((a,b)=>a.name.localeCompare(b.name)||a.version.localeCompare(b.version)));
 }
 export async function savePersonalMathDefinition(definition:MathFormulaDefinition,signal:AbortSignal,scope:MaestroQueryScope):Promise<{definition:MathFormulaDefinition;auxAddress:string}> {
-  const validated=validateDefinition(definition),ctx=await personalContext(),graph=resolveGraph(GRAPH.TENSOR,ctx.base);
+  const named={...definition,iri:subjectIri(definition.name,definition.version)};
+  const validated=validateDefinition(named),ctx=await personalContext(),graph=resolveGraph(GRAPH.TENSOR,ctx.base);
   signal.throwIfAborted();
   const runner:QueryRunner=async sparql=>(await selectPersonal(sparql,ctx,signal,"TensorMath:Registry","view",scope)).map(row=>row as BindingRow);
   const existing=await readDefinition(runner,graph,validated.iri);

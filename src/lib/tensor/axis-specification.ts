@@ -90,7 +90,7 @@ export function polygonSpecification(registry: TensorCatalog, axis?: FctQueryNod
     const args: CustomAggregationArgument[] = [];
     const names = new Set<string>();
     for (const argument of aggregationNode.children.filter(n => n.name === "argument")) {
-      leaf(argument, ["name", "node"]);
+      leaf(argument, ["name", "node", "comment"]);
       const name = argument.attributes.name ?? "", nodeId = argument.attributes.node ?? "";
       if (!/^x_[1-9][0-9]*$/.test(name) || names.has(name) || !isValidFctNodeId(nodeId)) fail("invalid or duplicate custom aggregation argument");
       names.add(name);

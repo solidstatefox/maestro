@@ -303,6 +303,7 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
       const latex=resolvedTarget.children.find(child=>child.name==="latex")?.text??"";
       const parameters=kind==="distance"?[{name:"v_1",order:1,comment:"Prototype numeric value"},{name:"v_2",order:2,comment:"Candidate numeric value"}]:target.children.filter(child=>child.name==="argument").map((argument,index)=>({name:argument.attributes.name??"x_"+(index+1),order:index+1,comment:argument.attributes.comment??""}));
       const saved=await savePersonalMathDefinition({iri:"",name:persistMathName||"custom",version:persistMathVersion,kind,latex,parameters},signal,api.getWorkspaceContext(signal).scope);
+      setSavedMathDefinitions(current=>[...new Map([...current,saved.definition].map(definition=>[definition.iri,definition])).values()]);
       const updatedTarget={...target,children:target.children.map(child=>child.name==="latex"?{...child,attributes:{ref:"math:"+saved.definition.name,version:saved.definition.version},text:undefined}:child)};
       const updatedOwner={...owner,children:owner.children.map(child=>child.name==="axis"?{...child,children:child.children.map(axisChild=>axisChild===target?updatedTarget:axisChild)}:child)};
       const replace=(nodes:FctQueryNode[]):FctQueryNode[]=>nodes.map(n=>n.id===nodeId?updatedOwner:{...n,children:replace(n.children)});

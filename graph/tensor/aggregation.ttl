@@ -14,6 +14,7 @@ mui:WeightedRadialRMS
     mui:tensorOutputKind mui:TensorUnitCloseness ;
     mui:tensorVersion "1.0.0" ;
     mui:tensorFormula "1-sqrt(sum(w*(1-q)^2)/sum(w))" ;
+    mui:tensorLatex "1-\\sqrt{\\frac{\\sum_i w_i(1-q_i)^2}{\\sum_i w_i}}" ;
     mui:tensorDomain "q in [0,1], finite nonnegative weights, positive total weight; White paper principal operator." ;
     mui:tensorImplementation mui:WeightedRadialRMSImplementation ;
     mui:tensorDefault true .
@@ -33,6 +34,7 @@ mui:WeightedArithmeticMean
     mui:tensorOutputKind mui:TensorUnitCloseness ;
     mui:tensorVersion "1.0.0" ;
     mui:tensorFormula "sum(w*q)/sum(w)" ;
+    mui:tensorLatex "\\frac{\\sum_i w_iq_i}{\\sum_i w_i}" ;
     mui:tensorDomain "q in [0,1], finite nonnegative weights, positive total weight; White paper alternative." ;
     mui:tensorImplementation mui:WeightedArithmeticMeanImplementation .
 
@@ -51,6 +53,7 @@ mui:MinimumCloseness
     mui:tensorOutputKind mui:TensorUnitCloseness ;
     mui:tensorVersion "1.0.0" ;
     mui:tensorFormula "min(q_i where w_i>0)" ;
+    mui:tensorLatex "\\min_{i:w_i>0} q_i" ;
     mui:tensorDomain "q in [0,1], finite nonnegative weights, positive total weight; Ignores weight magnitude; zero weights excluded." ;
     mui:tensorImplementation mui:MinimumClosenessImplementation .
 
@@ -69,6 +72,7 @@ mui:WeightedGeometricMean
     mui:tensorOutputKind mui:TensorUnitCloseness ;
     mui:tensorVersion "1.0.0" ;
     mui:tensorFormula "exp(sum(w*ln(q))/sum(w))" ;
+    mui:tensorLatex "\\exp\\left(\\frac{\\sum_i w_i\\ln q_i}{\\sum_i w_i}\\right)" ;
     mui:tensorDomain "q in [0,1], finite nonnegative weights, positive total weight; Any positive-weight q=0 =>0." ;
     mui:tensorImplementation mui:WeightedGeometricMeanImplementation .
 
@@ -87,6 +91,7 @@ mui:WeightedHarmonicMean a mui:AggregationFunction ;
     mui:tensorOutputKind mui:TensorUnitCloseness ;
     mui:tensorVersion "1.0.0" ;
     mui:tensorFormula "sum(w)/sum(w/q); zero when any positive-weight q is zero" ;
+    mui:tensorLatex "\\frac{\\sum_i w_i}{\\sum_i w_i/q_i}" ;
     mui:tensorDomain "q in [0,1], finite nonnegative weights, positive total weight; zero weights ignored." ;
     mui:tensorImplementation mui:WeightedHarmonicMeanImplementation .
 

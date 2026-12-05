@@ -44,6 +44,8 @@ export const DERIVED_RADIX_OPTIONS: readonly {
   label: string;
 }[] = [
   { value: "decimal", label: "Base 10 — Decimal" },
+  { value: "binary", label: "Binary — Octets" },
+  { value: "hexadecimal", label: "Hexadecimal — Byte string / integer" },
   { value: "base32", label: "Base 32 — RFC 4648" },
   { value: "base36", label: "Base 36 — Alphanumeric" },
 ];
@@ -66,11 +68,11 @@ export const DERIVED_RADIX_OPTIONS: readonly {
 export const RADIX_CONVERSIONS: Readonly<
   Record<DerivedRadix, readonly DerivedRadix[]>
 > = {
-  // Binary and hexadecimal are intentionally unsupported: no compact,
-  // verified Virtuoso numeric conversion is available for these paths.
-  binary: [],
-  decimal: ["base32", "base36"],
-  hexadecimal: [],
+  // Binary is an octet sequence; hexadecimal is either its byte-string
+  // representation or a scalar integer representation depending on the edge.
+  binary: ["hexadecimal"],
+  decimal: ["hexadecimal", "base32", "base36"],
+  hexadecimal: ["decimal", "binary"],
   base32: ["decimal", "base36"],
   base36: ["decimal", "base32"],
 };
@@ -204,8 +206,14 @@ export function buildRadixConversion(
     );
   }
 
-  // Only compact Virtuoso numeric BIFs are used. There is deliberately
-  // no arithmetic/string-expansion fallback for binary or hexadecimal.
+  // Only compact Virtuoso BIFs are used. No positional arithmetic expansion.
+  if (source === "hexadecimal" && target === "binary") {
+    return `bif:hex2bin(STR((${expression})))`;
+  }
+  if (source === "binary" && target === "hexadecimal") {
+    return `bif:bin2hex((${expression}))`;
+  }
+
   const decimal = (() => {
     switch (source) {
       case "decimal":
@@ -214,9 +222,12 @@ export function buildRadixConversion(
         return `bif:decode_b32_num(STR((${expression})))`;
       case "base36":
         return `bif:base36dec(STR((${expression})))`;
-      case "binary":
       case "hexadecimal":
-        throw new Error(`Unsupported radix source: ${source}.`);
+        // sprintf_inverse parses the hexadecimal %x conversion and returns
+        // the parsed value in a vector; aref extracts its first field.
+        return `bif:aref(bif:sprintf_inverse(STR((${expression})), "%x", 0), 0)`;
+      case "binary":
+        throw new Error("Binary octets must be converted to hexadecimal before numeric parsing.");
     }
   })();
 
@@ -227,9 +238,10 @@ export function buildRadixConversion(
       return `bif:encode_b32_num(${decimal})`;
     case "base36":
       return `bif:base36enc(${decimal})`;
-    case "binary":
     case "hexadecimal":
-      throw new Error(`Unsupported radix target: ${target}.`);
+      return `bif:sprintf("%x", ${decimal})`;
+    case "binary":
+      throw new Error("Binary octets are produced from a hexadecimal byte string.");
   }
 }
 

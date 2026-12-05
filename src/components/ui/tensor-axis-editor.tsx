@@ -311,6 +311,11 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
         ?{...withDependencies,children:updatedOwner.children}
         :{...withDependencies,children:replace(next.children)};
     }
+    const hasMathReferences=(nodes:readonly FctQueryNode[]):boolean=>nodes.some(n=>Boolean(n.name==="latex"&&n.attributes.ref)||hasMathReferences(n.children));
+    if(!hasMathReferences(next.children)&&next.attributes["xmlns:math"]===MATH_NAMESPACE){
+      const attributes={...next.attributes};delete attributes["xmlns:math"];delete attributes["aux-addr"];
+      next={...next,attributes};
+    }
     onApply(next,initialXml);
   }catch(e){setError(e instanceof Error?e.message:String(e));}};
   if(!registry||!mathReady)return <div className="space-y-2">{error?<ErrorDetails prefix="Axis" error={error}/>:<p role="status">Loading Tensor Registry and math definitions…</p>}<DialogFooter><Button variant="outline" onClick={onCancel}>Close</Button></DialogFooter></div>;

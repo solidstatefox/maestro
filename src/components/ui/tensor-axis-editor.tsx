@@ -321,7 +321,7 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
     catch{return false;}
   });
   const metricDef=metrics.find(d=>d.iri===metric.attributes.iri&&(!metric.attributes.version||d.version===metric.attributes.version));
-  const normalization=customMetric?undefined:childNamed(axis,"normalization")??(registry?defaultFunction(registry,"normalization",metricDef?.normalization??MUI+"IdentityNormalization"):axisNode("normalization",{iri:MUI+"IdentityNormalization"}));
+  const normalization=childNamed(axis,"normalization")??(registry?defaultFunction(registry,"normalization",metricDef?.normalization??MUI+"IdentityNormalization"):axisNode("normalization",{iri:MUI+"IdentityNormalization"}));
   const rhs=metricDef?.input===MUI+"TensorNumberPair"?softValues.flatMap(v=>{try{const n=resolveTensorOperand(prototypeTerm(v),metricDef.input,kinds).value;return typeof n==="number"?[n]:[];}catch{return [];}}):[];
   const normalizers=eligible.filter(d=>d.kind==="NormalizationFunction"&&(customMetric?d.accepts.includes(MUI+"TensorNonNegativeDistance"):Boolean(metricDef&&d.accepts.includes(metricDef.output))));
   const penalty=childNamed(axis,"penalty")??axisNode("penalty");

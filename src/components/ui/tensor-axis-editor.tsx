@@ -1,11 +1,14 @@
 "use client";
 import { Ruler, SlidersHorizontal, LayoutGrid, Sigma, DiagramSankey } from "lucide-react";
+import katex from "katex";
+import "katex/dist/katex.min.css";
 import {useEffect,useState,useId,useSyncExternalStore,useCallback,type ReactNode} from "react";
 import {DialogFooter} from "@/components/ui/dialog";
 import {Button} from "@/components/ui/button";
 import {Label} from "@/components/ui/label";
 import {suggestedDistanceScale,distanceScaleRange,scaleFromExponent} from "@/lib/tensor/scale-suggestion";
 import {Input} from "@/components/ui/input";
+import {Textarea} from "@/components/ui/textarea";
 import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from "@/components/ui/select";
 import {Tooltip,TooltipTrigger,TooltipContent} from "@/components/ui/tooltip";
 import {ErrorDetails} from "@/components/ui/error-details";
@@ -143,6 +146,26 @@ function FunctionEditor({title,ariaLabel,definitions,node,onChange,rhs=[],penalt
     })()}
   </div>;
 }
+function DistanceFunctionEditor({definitions,node,onChange}:{definitions:readonly Definition[];node:FctQueryNode;onChange:(n:FctQueryNode)=>void}){
+  const id=useId();const custom=node.attributes.type==="custom";
+  const current=definitions.find(d=>d.iri===node.attributes.iri&&(!node.attributes.version||d.version===node.attributes.version));
+  const selected=custom?"__custom__":current?choiceId(current):"unavailable";
+  const latex=node.children.find(c=>c.name==="latex")?.text??"";
+  let preview="";let previewError="";
+  if(latex.trim()){try{preview=katex.renderToString(latex,{throwOnError:true,displayMode:true,strict:"error",trust:false});}catch(e){previewError=e instanceof Error?e.message:String(e);}}
+  return <div className="space-y-2"><Label htmlFor={id}>Distance function δ(?p, ?o₁, ?o₂)</Label>
+    <Select value={selected} onValueChange={value=>{if(value==="__custom__"){onChange({...axisNode("metric",{type:"custom"}),id:node.id,children:[axisNode("latex",{},[],latex)]});return;}const d=definitions.find(x=>choiceId(x)===value);if(d)onChange({...axisNode("metric",{iri:d.iri,version:d.version}),id:node.id});}}>
+      <SelectTrigger id={id} aria-label="Distance function"><SelectValue/></SelectTrigger><SelectContent>
+        {!current&&!custom&&<SelectItem value="unavailable" disabled>Unavailable — {node.attributes.iri}</SelectItem>}
+        {definitions.map(d=><SelectItem key={choiceId(d)} value={choiceId(d)}>{d.label} ({d.version}){isRemoteTensorEntryPoint(d.entryPoint)?" — checked on execution":""}</SelectItem>)}
+        <SelectItem value="__custom__">Custom...</SelectItem></SelectContent></Select>
+    {custom?<div className="space-y-2"><Label htmlFor={id+"-latex"}>LaTeX expression</Label>
+      <Textarea id={id+"-latex"} value={latex} onChange={e=>onChange({...node,children:[axisNode("latex",{},[],e.target.value)]})} placeholder="Enter a LaTeX distance formula" rows={4} spellCheck={false} className="font-mono text-sm"/>
+      {preview&&!previewError?<div className="overflow-x-auto rounded-md border bg-muted/20 p-3" aria-label="Formula preview"><div dangerouslySetInnerHTML={{__html:preview}}/></div>:null}
+      {previewError&&<p role="status" className="text-xs text-destructive">LaTeX: {previewError}</p>}
+      <p className="text-xs text-muted-foreground">Saved in this feature’s query XML. Custom formula execution through Cortex.js is not enabled yet.</p></div>:current?<p className="text-xs text-muted-foreground">{current.domain} {current.formula}</p>:null}
+  </div>;
+}
 function defaultFunction(registry:TensorCatalog,name:string,iri:string){const d=registry.get(iri);return axisNode(name,{iri:d.iri,version:d.version});}
 export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel}:{tree:FctQueryTree;nodeId:string;valueId?:string;sourceXml?:string;onApply:(tree:FctQueryTree,expectedXml:string)=>void;onCancel:()=>void}) {
   useSyncExternalStore(subscribeMaestroKinds,getMaestroKindsRevision,getMaestroKindsRevision);
@@ -195,10 +218,11 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
   const compatible=(d:Definition)=>{try{for(const n of softValues){resolveTensorOperand(prototypeTerm(n),d.input,kinds);}return true;}catch{return false;}};
   const metrics=eligible.filter(d=>(d.kind==="DistanceFunction"||d.kind==="SimilarityFunction")&&supportedInputs.has(d.input)&&compatible(d));
   const metric=childNamed(axis,"metric")??defaultFunction(registry,"metric",MUI+"RDFTermIdentity");
-  const metricDef=metrics.find(d=>d.iri===metric.attributes.iri&&(!metric.attributes.version||metric.attributes.version===d.version));
-  const normalization=childNamed(axis,"normalization")??defaultFunction(registry,"normalization",metricDef?.normalization??MUI+"IdentityNormalization");
+  const customMetric=metric.attributes.type==="custom";
+  const metricDef=metrics.find(d=>d.iri===metric.attributes.iri&&(!metric.attributes.version||d.version===metric.attributes.version));
+  const normalization=childNamed(axis,"normalization")??defaultFunction(registry,"normalization",customMetric?MUI+"LinearNormalization":metricDef?.normalization??MUI+"IdentityNormalization");
   const rhs=metricDef?.input===MUI+"TensorNumberPair"?softValues.flatMap(v=>{try{const n=resolveTensorOperand(prototypeTerm(v),metricDef.input,kinds).value;return typeof n==="number"?[n]:[];}catch{return [];}}):[];
-  const normalizers=eligible.filter(d=>d.kind==="NormalizationFunction"&&Boolean(metricDef&&d.accepts.includes(metricDef.output)));
+  const normalizers=eligible.filter(d=>d.kind==="NormalizationFunction"&&(customMetric?d.accepts.includes(MUI+"TensorNonNegativeDistance"):Boolean(metricDef&&d.accepts.includes(metricDef.output))));
   const penalty=childNamed(axis,"penalty")??axisNode("penalty");
   const missing=childNamed(axis,"missing")?.attributes.iri??MUI+"MissingZero";
   const ties=childNamed(axis,"ties")?.attributes.policy??"first";
@@ -232,7 +256,7 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
   return <div className="min-w-0 w-full"><div className="max-h-[62vh] space-y-4 overflow-y-auto px-1 pb-4 [overflow-wrap:anywhere]">
     {!root&&!featureIds.length?<p className="text-sm text-muted-foreground">No bound features or scored descendants on this relationship.</p>:<Tabs className="min-w-0" value={root&&tab!=="aggregation"?"specification":tab} onValueChange={v=>{if(typeof v==="string")setTab(v)}}>
       <div className="min-w-0 w-full pb-1"><TabsList className="h-auto w-full flex-wrap justify-center gap-1">{!root&&<><TabsTrigger className="shrink-0 gap-1.5" value="distance"><Ruler className="size-4" aria-hidden="true"/>Distance</TabsTrigger><TabsTrigger className="shrink-0 gap-1.5" value="importance"><SlidersHorizontal className="size-4" aria-hidden="true"/>Importance</TabsTrigger></>}<TabsTrigger className="shrink-0 gap-1.5" value="specification"><LayoutGrid className="size-4" aria-hidden="true"/>Penalties</TabsTrigger><TabsTrigger className="shrink-0 gap-1.5" value="aggregation"><Sigma className="size-4" aria-hidden="true"/>Aggregation</TabsTrigger>{!root&&<TabsTrigger className="shrink-0 gap-1.5" value="correspondence"><DiagramSankey className="size-4" aria-hidden="true"/>Correspondence</TabsTrigger>}</TabsList></div>
-      {!root&&<TabsContent value="distance" className="space-y-3 pt-3">{!children&&softValues.length>0?<><FunctionEditor title={<><strong>Distance function</strong> <MathNotation markup={distanceNotation}/></>} ariaLabel="Distance function δ(?p, ?o1, ?o2)" definitions={metrics} node={metric} onChange={n=>update(replaceNamedChild(replaceNamedChild(axis,"metric",n),"normalization"))}/><FunctionEditor title={<><strong>Normalization</strong> <MathNotation markup={normalizationNotation}/></>} ariaLabel="Normalization ν(δ(?p, ?o1, ?o2)) ∈ [0,1]" definitions={normalizers} node={normalization} rhs={rhs} metricEntry={metricDef?.entryPoint} onChange={n=>setChild("normalization",n)}/></>:<p className="text-sm text-muted-foreground">{children?"Recursive comparison consumes the child polygon score.":"Compulsory bindings use Query Tree evidence; no metric is required."}</p>}</TabsContent>}
+      {!root&&<TabsContent value="distance" className="space-y-3 pt-3">{!children&&softValues.length>0?<><DistanceFunctionEditor definitions={metrics} node={metric} onChange={n=>update(replaceNamedChild(axis,"metric",n))}/><FunctionEditor title={<><strong>Normalization</strong> <MathNotation markup={normalizationNotation}/></>} ariaLabel="Normalization ν(δ(?p, ?o1, ?o2)) ∈ [0,1]" definitions={normalizers} node={normalization} rhs={rhs} metricEntry={metricDef?.entryPoint} onChange={n=>setChild("normalization",n)}/></>:<p className="text-sm text-muted-foreground">{children?"Recursive comparison consumes the child polygon score.":"Compulsory bindings use Query Tree evidence; no metric is required."}</p>}</TabsContent>}
       {!root&&<TabsContent value="importance" className="space-y-3 pt-3"><>
         <div className="rounded-md border p-2 text-xs"><p className="mb-2 font-medium">Importance scale · 1–10</p><div className="grid grid-cols-2 gap-1">{importanceScale.map(([range,desc])=><span key={range}><b>{range}</b> {desc}</span>)}</div></div>
         <ImportanceSlider label="Property importance" value={weightFor(axis)} onChange={v=>setWeight(v)}/>

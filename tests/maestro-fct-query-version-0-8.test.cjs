@@ -26,6 +26,8 @@ test('VERSION_0_8 is an app-wide constant, with explicit base36 and decimal fall
   assert.equal(ids.fctNodeCounterEncoding('0.7'), 'decimal');
   assert.equal(ids.fctNodeCounterEncoding('unknown'), 'decimal');
   assert.equal(ids.fctNodeCounterEncoding('0.8'), 'base36');
+  assert.equal(ids.fctNodeCounterEncoding('0.9'), 'base36');
+  assert.equal(ids.fctNodeCounterEncoding('1.0'), 'base36');
   assert.equal(ids.parseFctNodeCounter('10'),10);
   assert.equal(ids.parseFctNodeCounter('10','0.8'),360); // skip numeric-leading base36 block
 });
@@ -47,6 +49,7 @@ test('unqualified query version 0.8 identifies base36 ctr and normalization is i
 test('numeric counter digits are decoded by declared version, not guessed from characters',()=>{
   assert.equal(ids.ensureFctQueryIds(query('10')).attributes.ctr,'c');
   assert.equal(ids.ensureFctQueryIds(query('10','0.8')).attributes.ctr,'a0');
-  assert.equal(ids.ensureFctQueryIds(query('10','1.0')).attributes.ctr,'c');
+  assert.equal(ids.ensureFctQueryIds(query('10','1.0')).attributes.ctr,'a0');
+  assert.equal(ids.ensureFctQueryIds(query('10','0.9')).attributes.ctr,'a0');
   assert.equal(ids.ensureFctQueryIds(query('360')).attributes.ctr,'a0');
 });

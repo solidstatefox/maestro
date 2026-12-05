@@ -3,6 +3,7 @@
  * canonical History/bookmark queries without invoking a client reference. */
 import { ensureFctQueryIds } from "./fct-node-identity";
 import type { FctQueryNode, FctQueryTree } from "./fct-query";
+import { applyFctQueryDependencyRequirements, type FctQueryDependencyRequirements } from "./fct-query-dependencies";
 
 function escapeXml(value: string): string {
   return value
@@ -48,10 +49,10 @@ function serializeNode(node: FctQueryNode): string {
   return `<${node.name}${attributes}>${content}</${node.name}>`;
 }
 
-export function serializeFctQuery(tree: FctQueryTree): string {
+export function serializeFctQuery(tree: FctQueryTree, requirements?: FctQueryDependencyRequirements): string {
   // `addr` is the sole serialized address; graph remains a UI compatibility
   // field only and must never leak into executable query XML.
-  const serializedTree = ensureFctQueryIds(tree);
+  const serializedTree = ensureFctQueryIds(applyFctQueryDependencyRequirements(tree, requirements));
   const attributes = Object.entries(serializedTree.attributes)
     .filter(([name]) => name !== "graph")
     .map(([name, value]) => ` ${name}="${escapeXml(value)}"`)

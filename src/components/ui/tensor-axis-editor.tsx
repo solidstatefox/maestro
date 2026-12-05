@@ -326,7 +326,7 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
   const metrics=eligible.filter(d=>(d.kind==="DistanceFunction"||d.kind==="SimilarityFunction")&&supportedInputs.has(d.input)&&compatible(d));
   const metric=childNamed(axis,"metric")??defaultFunction(registry,"metric",MUI+"RDFTermIdentity");
   const customMetric=metric.attributes.type==="custom";
-  const customMathCompatible=!root&&softValues.length>0&&softValues.every(value=>{
+  const customMathCompatible=!root&&operands.length>0&&operands.every(value=>{
     try {const resolved=resolveTensorOperand(prototypeTerm(value),MUI+"TensorNumberPair",kinds);return Number.isFinite(Number(resolved.value));}
     catch{return false;}
   });

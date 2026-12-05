@@ -1,0 +1,21 @@
+@prefix mui: <gttp://ggg.maestro.ecosys/ns/ui#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+mui:OntologicalDistance
+    a mui:DistanceFunction ;
+    rdfs:label "Ontological Distance"@en ;
+    mui:tensorDefaultNormalization mui:ExactMatchNormalization ;
+    mui:tensorDomain "A prototype axis declares a feature requirement. Any candidate RDF vertex witnessed on that axis has distance zero regardless of its RDF value; an absent axis is handled by the configured missing-evidence policy." ;
+    mui:tensorFamily mui:TensorIdentity ;
+    mui:tensorFormula "0 when the candidate axis has at least one vertex; missing axis remains missing evidence" ;
+    mui:tensorImplementation mui:OntologicalDistanceImplementation ;
+    mui:tensorInputKind mui:TensorRDFTermPair ;
+    mui:tensorOutputKind mui:TensorNonNegativeDistance ;
+    mui:tensorVersion "1.0.0" .
+
+mui:OntologicalDistanceImplementation
+    a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "ontological.zeroDistance" ;
+    mui:tensorImplementationStatus mui:TensorProposed ;
+    mui:tensorVersion "1.0.0" .

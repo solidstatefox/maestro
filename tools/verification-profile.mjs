@@ -52,6 +52,7 @@ export const ACTIVE_TARGETS = Object.freeze([
   'maestro-url-xstate-restoration-terminal.test.cjs',
   'maestro-tensor-custom-aggregation.test.cjs',
   'maestro-tensor-math-dependencies.test.cjs',
+  'maestro-tensor-provider-bindings.test.cjs',
   'maestro-tensor-kernels.test.ts',
   'maestro-string-metrics-wasm-preparation.test.mjs',
   'maestro-iri-constant-propagation.test.ts',

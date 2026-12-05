@@ -70,7 +70,7 @@ async function run(request:TensorWorkerRequest):Promise<unknown>{
       candidateShape=nextShape;
       if(nextMetricIdentity!==metricIdentity)comparisonMemo={raw:new Map(),normalized:new Map(),polygons:new Map(),limit:100000};
       evidenceIdentity=nextEvidenceIdentity;metricIdentity=nextMetricIdentity;
-      result=await phase("metric evaluation and ranking",()=>executeTensorPlan({plan:input.plan,evidence:evidence!,candidates:candidates!,complete:true},registry,{batchSize:4096,kinds:snapshotMaestroKinds(input.kinds),memo:comparisonMemo}));return null;}
+      result=await phase("metric evaluation and ranking",()=>executeTensorPlan({plan:input.plan,evidence:evidence!,candidates:candidates!,complete:true},registry,{batchSize:4096,kinds:snapshotMaestroKinds(input.kinds),memo:comparisonMemo,resolvedAggregationBindings:input.resolvedAggregationBindings}));return null;}
     case "focus":{if(!result||!evidence)throw new Error("No completed root ranking.");plan=request.input.plan;
       const key=JSON.stringify([plan.authoring.rankKey,plan.authoring.configurationFocusId,request.input.labels]);
       if(focusIdentity===key&&focusSummary)return focusSummary;

@@ -24,6 +24,7 @@ export type TensorExecutorOptions = Readonly<{
   signal?: AbortSignal;
   /** Trusted, synchronous domain codec for structured RDF values only. No implicit JSON/list interpretation. */
   decodeStructuredOperand?: (term: Readonly<SankeyTerm>, inputKind: string) => unknown;
+  resolvedAggregationBindings?: readonly Readonly<{row:number;nodeId:string;value:number}>[];
 }>;
 export type ScoreState = "scored" | "unknown" | "rejected";
 type FeatureState = ScoreState | "excluded" | "zero-weight";
@@ -88,18 +89,23 @@ function customAggregationValues(
   witnessRows: readonly number[],
   rows: readonly import("./evidence").EvidenceRow[],
   kinds: MaestroKindSnapshot,
+  resolved?: ReadonlyMap<number,ReadonlyMap<string,number>>,
 ): Record<string, number> {
   const values: Record<string, number> = Object.create(null);
   for (const argument of custom.arguments) {
     const observed = new Set<number>();
     for (const rowIndex of witnessRows) {
-      const term = rows[rowIndex]?.bindings[argument.nodeId];
-      if (!term) return fail(`custom aggregation binding ${argument.nodeId} is absent from candidate evidence`);
-      let resolved:ResolvedOperand;
-      try { resolved=resolveTensorOperand(term,MUI+"TensorNumberPair",kinds); }
-      catch { return fail(`custom aggregation binding ${argument.nodeId} must resolve to a finite numeric value`); }
-      const value=Number(resolved.value);
-      if(!Number.isFinite(value))return fail(`custom aggregation binding ${argument.nodeId} is not finite`);
+      if(resolved){
+        const value=resolved.get(rowIndex)?.get(argument.nodeId);
+        if(typeof value!=="number"||!Number.isFinite(value))return fail("custom aggregation binding "+argument.nodeId+" was not resolved to finite numeric evidence by the provider");
+        observed.add(value);continue;
+      }
+      const term=rows[rowIndex]?.bindings[argument.nodeId];
+      if(!term)return fail("custom aggregation binding "+argument.nodeId+" is absent from candidate evidence");
+      let operand:ResolvedOperand;
+      try{operand=resolveTensorOperand(term,MUI+"TensorNumberPair",kinds);}catch{return fail("custom aggregation binding "+argument.nodeId+" must resolve to a finite numeric value");}
+      const value=Number(operand.value);
+      if(!Number.isFinite(value))return fail("custom aggregation binding "+argument.nodeId+" is not finite");
       observed.add(value);
     }
     if(observed.size!==1)return fail(`custom aggregation binding ${argument.nodeId} is missing or ambiguous across candidate evidence`);
@@ -149,6 +155,8 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
   const traceFunction=(ref:FunctionReference)=>{let trace=functions.get(ref);if(!trace){trace=functionTrace(registry,ref);functions.set(ref,trace);}return trace;};
   const kinds=options.kinds??snapshotMaestroKinds();
   const mathEngine=new ComputeEngine(),mathExpressions=new Map<string,CustomMathExpression>();
+  const resolvedAggregationByRow=new Map<number,Map<string,number>>();
+  if(options.resolvedAggregationBindings!==undefined){for(const binding of options.resolvedAggregationBindings){if(!Number.isSafeInteger(binding.row)||binding.row<0||binding.row>=evidence.rows.length||!/^x_[1-9][0-9]*$/.test(binding.nodeId)||!Number.isFinite(binding.value))fail("invalid provider-resolved aggregation binding");const row=resolvedAggregationByRow.get(binding.row)??new Map<string,number>();if(row.has(binding.nodeId))fail("duplicate provider-resolved aggregation binding");row.set(binding.nodeId,binding.value);resolvedAggregationByRow.set(binding.row,row);}}
   const operands=new Map<string,ResolvedOperand>();
   function resolveOperand(t:SankeyTerm,input:string,branch:PrototypeAxis["branch"],role:string,resource:SankeyTerm):ResolvedOperand {
     const key=JSON.stringify([input,sankeyTermKey(t)]);
@@ -397,7 +405,7 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
       return Object.freeze({...a, activeWeight:weight});
     });
     if (state === "scored" && !maxActive) state = "unknown";
-    const base = state === "scored" ? unit(spec.customAggregation ? evaluateCustomAggregation(spec.customAggregation.latex, customAggregationValues(spec.customAggregation, witnessRows, evidence.rows, kinds), mathEngine, mathExpressions) : registry.aggregate(aggregation.iri, scores, weights, aggregation.metadata, aggregation.version)) : null;
+    const base = state === "scored" ? unit(spec.customAggregation ? evaluateCustomAggregation(spec.customAggregation.latex, customAggregationValues(spec.customAggregation, witnessRows, evidence.rows, kinds, options.resolvedAggregationBindings===undefined?undefined:resolvedAggregationByRow), mathEngine, mathExpressions) : registry.aggregate(aggregation.iri, scores, weights, aggregation.metadata, aggregation.version)) : null;
     const score = base === null ? null : unit(registry.specification(specification.iri, base, groups, specification.version));
     check();
     const trace:PolygonTrace=Object.freeze({ prototype: termCopy(prototype), candidate: termCopy(candidate), witnessRows: witnessCopy(witnessRows), state, base, score, aggregation, specification, axes: Object.freeze(weightedAxes) });

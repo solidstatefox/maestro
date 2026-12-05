@@ -932,7 +932,7 @@ export function MaestroWorkspace() {
       <AlertDialog open={Boolean(workspace.restoredViewFallback) && !workspace.loginDialogOpen} onOpenChange={open => {
         if (!open && !workspace.loginDialogOpen && !workspace.restoredViewWaiting) workspace.dismissRestoredViewFallback();
       }}>
-        <AlertDialogContent>
+        <AlertDialogContent className="min-h-[220px]">
           <AlertDialogHeader>
             <AlertDialogTitle>{workspace.restoredViewWaitMode === "connect" ? "Personal session required" : workspace.restoredViewWaitMode === "blocked" ? "Saved destination unavailable" : "Wait for session startup?"}</AlertDialogTitle>
             <AlertDialogDescription>

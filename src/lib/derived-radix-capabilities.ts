@@ -118,7 +118,14 @@ export function supportedRadixConversionsForServer(
   const result: SupportedRadixConversions = {};
 
   for (const server of SERVER_COMPATIBILITY) {
-    if (normalizeProduct(server.product) !== normalizedProduct) {
+    const requiredProduct = normalizeProduct(server.product);
+
+    // st_dbms_name may include a product suffix/build label. Match the
+    // registered product prefix rather than requiring an exact string.
+    if (
+      normalizedProduct !== requiredProduct &&
+      !normalizedProduct.startsWith(`${requiredProduct} `)
+    ) {
       continue;
     }
 

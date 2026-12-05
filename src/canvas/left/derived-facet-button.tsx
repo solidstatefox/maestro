@@ -41,6 +41,7 @@ import { toLabel } from "@/lib/uri-labels";
 import { serializeFctQuery } from "@/lib/fct-query";
 import { maestroQueryFetch } from "@/lib/client-query-cache";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
+import { derivedPipelineInputExpression } from "@/lib/derived-function-preview";
 import { compileFctAnalysisObservations, compileFctScopeToSparql, type SparqlBindingTerm, type SparqlJsonResults } from "@/lib/fct-sparql-translator";
 
 import { graphServerUrlMatches } from "@/lib/graph-server-health";
@@ -351,6 +352,19 @@ const pipelineExpression = (() => {
   }
 })();
 
+const previewInputExpression = (() => {
+  try {
+    return derivedPipelineInputExpression(
+      source.id,
+      pipeline,
+      mode === "pipeline" ? null : mode,
+      buildPipelinePass,
+    );
+  } catch (problem) {
+    return `ERROR: ${problem instanceof Error ? problem.message : String(problem)}`;
+  }
+})();
+
 const expressionText = pipelineExpression;
 
 
@@ -480,7 +494,7 @@ const next = goToParent
       // unscoped property scan is allowed.
       if(!pageTerms.length)throw new Error("The current Results page has no resources to sample.");
       const xml=serializeFctQuery(tree);
-      const sampleQuery=compileFctAnalysisObservations(xml,source.id,pageTerms,currentFormula);
+      const sampleQuery=compileFctAnalysisObservations(xml,source.id,pageTerms,currentFormula,previewInputExpression);
       const sampleResponse=await maestroQueryFetch("/proxy/api/sparql",{method:"POST",signal,cache:"no-store",
         headers:{"Content-Type":"application/json","x-maestro-view-tab":scope.tab,"x-maestro-view-ribbon":scope.ribbon,
           ...proxyDebugHeaders("derived-function-sample","DerivedFunctionSample")},
@@ -490,10 +504,10 @@ const next = goToParent
       const payload=JSON.parse(sampleBody) as SparqlJsonResults & {error?:string;incomplete?:boolean};
       if(payload.error)throw new Error(payload.error);
       if(payload.incomplete||sampleResponse.headers.get("X-Maestro-Incomplete")==="true")throw new Error("Scoped FCT sample was incomplete.");
-      const sampleRow=payload.results?.bindings?.find(row=>Boolean(row.obsValue&&row.previewOutput));
-      const sourceTerm=sampleRow?.obsValue,output=sampleRow?.previewOutput;
-      if(!sourceTerm||!output)throw new Error("No jointly bound, successfully evaluated sample was returned on the current Results page.");
-      return {input:sourceTerm.value,inputType:sourceTerm.datatype||(sourceTerm.type==="uri"?"URI":"literal"),output:output.value,
+      const sampleRow=payload.results?.bindings?.find(row=>Boolean(row.previewInput&&row.previewOutput));
+      const input=sampleRow?.previewInput,output=sampleRow?.previewOutput;
+      if(!input||!output)throw new Error("No jointly bound, successfully evaluated pipeline input and output were returned on the current Results page.");
+      return {input:input.value,inputType:input.datatype||(input.type==="uri"?"URI":"literal"),output:output.value,
         outputType:output.datatype||(output.type==="uri"?"URI":"literal"),error:"",formula:currentFormula,
         operands:(payload.head?.vars ?? Object.keys(sampleRow ?? {})).filter(key=>key.startsWith("previewOperand_")).map(key=>{const term=sampleRow?.[key];return {id:key.slice("previewOperand_".length),value:term?.value ?? "Unbound",datatype:term ? term.datatype||(term.type==="uri"?"URI":term["xml:lang"]?`literal@${term["xml:lang"]}`:"literal") : "unbound"};})};
     },controller.signal,generation).then(result=>{

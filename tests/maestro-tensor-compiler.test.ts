@@ -54,9 +54,9 @@ test("registry functions, normalization parameters, individual weights and four 
 test("custom LaTeX distance formulas round-trip in the metric node without becoming executable kernels",async()=>{
  const tree=fixture();
  const formula=String.raw`\frac{|a-b|}{\max(|a|,|b|)}`;
- const axis=n("customAxis","axis",{},[
-  n("metric","metric",{type:"custom"},[n("latex","latex",{},[],formula)]),
-  n("normalization","normalization",{iri:MUI+"LinearNormalization"})
+ const axis=n("al","axis",{},[
+  n("am","metric",{type:"custom"},[n("an","latex",{},[],formula)]),
+  n("ao","normalization",{iri:MUI+"LinearNormalization"})
  ]);
  get(tree,"e").children=get(tree,"e").children.filter(x=>x.name!=="axis");
  get(tree,"e").children.push(axis);
@@ -71,10 +71,10 @@ test("custom LaTeX distance formulas round-trip in the metric node without becom
  assert.equal(again.specification.customMetric,formula);
  assert.match(serializeFctQuery(roundTrip),/max/);
  const empty=fixture();get(empty,"e").children=get(empty,"e").children.filter(x=>x.name!=="axis");
- get(empty,"e").children.push(n("customAxis","axis",{},[n("metric","metric",{type:"custom"},[n("latex","latex")]),n("normalization","normalization",{iri:MUI+"LinearNormalization"})]));
+ get(empty,"e").children.push(n("al","axis",{},[n("am","metric",{type:"custom"},[n("an","latex")]),n("ao","normalization",{iri:MUI+"LinearNormalization"})]));
  assert.throws(()=>compileTensorAuthoring(empty,registry),/requires a LaTeX expression/);
  const oversized=fixture();get(oversized,"e").children=get(oversized,"e").children.filter(x=>x.name!=="axis");
- get(oversized,"e").children.push(n("customAxis","axis",{},[n("metric","metric",{type:"custom"},[n("latex","latex",{},[],"x".repeat(4097))]),n("normalization","normalization",{iri:MUI+"LinearNormalization"})]));
+ get(oversized,"e").children.push(n("al","axis",{},[n("am","metric",{type:"custom"},[n("an","latex",{},[],"x".repeat(4097))]),n("ao","normalization",{iri:MUI+"LinearNormalization"})]));
  assert.throws(()=>compileTensorAuthoring(oversized,registry),/invalid custom metric LaTeX node/);
 });
 test("invalid weight references are diagnosed before an empty prototype axis",()=>{

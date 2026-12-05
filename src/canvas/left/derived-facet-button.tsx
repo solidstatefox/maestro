@@ -210,6 +210,40 @@ const textStepCounter=useRef(0);
   collect(tree.children,tree.attributes.id);
 
   const [steps,setSteps]=useState<DerivedFunctionStep[]>([]),[nextFunction,setNextFunction]=useState("abs"),[catalogSearch,setCatalogSearch]=useState("");
+
+  // Once endpoint capabilities arrive, persist the displayed radix defaults
+  // into the step itself. Otherwise the selects can show a valid fallback while
+  // the generated expression still uses stale decimal/base32 values.
+  useEffect(() => {
+    const availableSources = DERIVED_RADIX_OPTIONS
+      .map(option => option.value)
+      .filter(radix => (supportedRadixConversions[radix]?.length ?? 0) > 0);
+
+    if (!availableSources.length) return;
+
+    setSteps(current => {
+      let changed = false;
+      const next = current.map(step => {
+        if (step.functionId !== "toRadix") return step;
+
+        const source = availableSources.includes(step.srcRadix ?? "decimal")
+          ? (step.srcRadix ?? "decimal")
+          : availableSources[0];
+        const targets = supportedRadixConversions[source] ?? [];
+        if (!targets.length) return step;
+
+        const target = targets.includes(step.tarRadix as DerivedRadix)
+          ? step.tarRadix as DerivedRadix
+          : targets[0];
+
+        if (step.srcRadix === source && step.tarRadix === target) return step;
+        changed = true;
+        return { ...step, srcRadix: source, tarRadix: target };
+      });
+
+      return changed ? next : current;
+    });
+  }, [supportedRadixConversions]);
   const [preview,setPreview]=useState<{input:string;inputType:string;output:string;outputType:string;error:string;formula:string;operands?:{id:string;value:string;datatype:string}[]}|null>(null);
   const [previewBusy,setPreviewBusy]=useState(false);
   const previewController=useRef<AbortController|null>(null);
@@ -798,11 +832,13 @@ typeof step.length === "string"
 
               return (
                 <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-medium text-muted-foreground">From</span>
                   <select
                     aria-label={`Source radix ${index + 1}`}
                     className="rounded border bg-background px-2 py-1"
                     value={source}
                     disabled={availableSources.length === 0}
+                    title="Choose the input representation"
                     onChange={event => {
                       const nextSource = event.target.value as DerivedRadix;
                       const nextTargets = supportedRadixConversions[nextSource] ?? [];
@@ -828,12 +864,14 @@ typeof step.length === "string"
                   </select>
 
                   <span aria-hidden="true">→</span>
+                  <span className="text-xs font-medium text-muted-foreground">To</span>
 
                   <select
                     aria-label={`Target radix ${index + 1}`}
                     className="rounded border bg-background px-2 py-1"
                     value={target}
                     disabled={targets.length === 0}
+                    title="Choose the output representation"
                     onChange={event => setSteps(current => current.map(item =>
                       item.id === step.id
                         ? { ...item, tarRadix: event.target.value as DerivedRadix }

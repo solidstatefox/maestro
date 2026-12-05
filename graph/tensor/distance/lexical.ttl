@@ -14,6 +14,7 @@ mui:LevenshteinDistance
     mui:tensorOutputKind mui:TensorNonNegativeDistance ;
     mui:tensorVersion "1.0.0" ;
     mui:tensorFormula "minimum number of unit insertions, deletions and substitutions" ;
+    mui:tensorAlgorithm "Dynamic programming over Unicode code points; minimize unit insertion, deletion, and substitution costs." ;
     mui:tensorLatex "d(a,b)=\\min_{\\pi\\in\\mathcal{P}(a,b)}\\operatorname{cost}(\\pi)" ;
     mui:tensorDomain "Unicode code points; unit costs." ;
     mui:tensorImplementation mui:LevenshteinDistanceImplementation ;
@@ -35,6 +36,7 @@ mui:DamerauLevenshteinDistance
     mui:tensorOutputKind mui:TensorNonNegativeDistance ;
     mui:tensorVersion "1.0.0" ;
     mui:tensorFormula "minimum number of unit insertions, deletions, substitutions and adjacent transpositions" ;
+    mui:tensorAlgorithm "Unrestricted Damerau–Levenshtein dynamic programming over Unicode code points; minimize unit insertion, deletion, substitution, and adjacent transposition costs." ;
     mui:tensorLatex "d(a,b)=\\min_{\\pi\\in\\mathcal{P}_{\\mathrm{DL}}(a,b)}\\operatorname{cost}(\\pi)" ;
     mui:tensorLatex "\\max\\left(0,1-\\frac{d}{s}\\right)" ;
     mui:tensorDomain "Unrestricted Damerau-Levenshtein, not optimal string alignment; Unicode code points." ;

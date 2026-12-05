@@ -43,7 +43,7 @@ function exportAnalysisTable(table:AnalysisTable,format:"csv"|"html",compare:boo
  const quote=(value:string)=>'"'+value.replace(/"/g,'""')+'"';
  let body:string,mime:string;
  if(format==="csv"){
-  body="\\uFEFF"+[headings,...records].map(record=>record.map(value=>quote(String(value))).join(",")).join("\\r\\n");
+  body="\uFEFF"+[headings,...records].map(record=>record.map(value=>quote(String(value))).join(",")).join("\r\n");
   mime="text/csv;charset=utf-8";
  }else{
   const escape=(value:string)=>String(value).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");

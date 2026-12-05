@@ -301,7 +301,6 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
             if(!Number.isFinite(left))fail("custom distance prototype operand is not finite numeric evidence");
             for(let i=0;i<objects.length;i+=batchSize){
               check();const chunk=objects.slice(i,i+batchSize);
-              const rhs=chunk.map(o=>candidateOperand(o.term,MUI+"TensorNumberPair"));
               chunk.forEach((o,j)=>{
                 const operand=resolveOperand(o.term,MUI+"TensorNumberPair",a.branch,"candidate",candidate);
                 const right=Number(operand.value);

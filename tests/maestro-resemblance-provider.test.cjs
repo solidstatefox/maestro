@@ -232,3 +232,10 @@ test('complete evidence beyond former 5000-row ceiling is accepted, but truncati
  assert.equal(evidence.rows.length,5001);assert.equal(expandFeatureTree(plan,evidence).length,5001);
  assert.throws(()=>decodeTensorEvidence(plan,projection,{...response,payload:{...response.payload,results:{bindings:bindings.slice(0,5000)}}}),/row count mismatch/);
 });
+
+test('Tensor provider removes auxiliary graph routing before compiling the worker plan',()=>{
+ const source=fs.readFileSync('src/canvas/tab/view/resemblance-provider.tsx','utf8');
+ assert.match(source,/delete executionAttributes\["aux-addr"\]/);
+ assert.match(source,/delete executionAttributes\["xmlns:math"\]/);
+ assert.match(source,/const plan=compileTensorExecutionPlanFromXml\(executionXml,registry\)/);
+});

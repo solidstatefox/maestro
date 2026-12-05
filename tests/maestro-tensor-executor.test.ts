@@ -205,14 +205,14 @@ test('prototype union is one requirement and its best alternative wins',async()=
 });
 
 test('custom distance formula executes with portable v_1 and v_2 operands',async()=>{
- const custom=spec({metric:undefined,normalization:undefined,customMetric:String.raw`\\frac{1}{1+(v_1-v_2)^2}`});
+ const custom=spec({metric:undefined,normalization:undefined,customMetric:String.raw`\frac{1}{1+(v_1-v_2)^2}`});
  const p=axis('p',[feat('f',num(100))],custom);
  const result=await run([p],[candidate('c',[ca('p',[object(num(90))])])]);
  near(result.ranked[0].trace.axes[0].features[0].pairs[0].closeness,1/101);
  await assert.rejects(run([p],[candidate("bad",[ca("p",[object(text("not numeric"))])])]),/candidate operand at/);
 });
 test('custom aggregation resolves portable slots through query node IDs and replaces the aggregate stage',async()=>{
- const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\\frac{x_1+x_2}{2}`,arguments:[{name:'x_1',nodeId:'a1'},{name:'x_2',nodeId:'b2'}]}};
+ const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\frac{x_1+x_2}{2}`,arguments:[{name:'x_1',nodeId:'a1'},{name:'x_2',nodeId:'b2'}]}};
  const p=axis('p',[feat('f',num(100))]);
  const result=await executeTensorPlan(materialized([p],[candidate('c',[ca('p',[object(num(100))])])],custom,{a1:num(0.2),b2:num(0.8)}),registry,{});
  near(result.ranked[0].trace.base!,0.5);

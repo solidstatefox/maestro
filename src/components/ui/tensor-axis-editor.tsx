@@ -14,7 +14,7 @@ import {ErrorDetails} from "@/components/ui/error-details";
 import type {FctQueryTree,FctQueryNode} from "@/lib/fct-query-api";
 import {serializeFctQuery} from "@/lib/fct-query-serialize";
 import {axisFeatureIds,prototypeValues,axisNode,childNamed,findAuthoringNode,hasScoredDescendants,scoredValues,scoredAxisMetadata,replaceNamedChild,setNodeAxis,weightFor,setAxisWeight} from "@/lib/tensor/axis-authoring";
-import {compileAxis,polygonSpecification,parseAxisParameter,functionRef,materializeRegisteredLatex} from "@/lib/tensor/axis-specification";
+import {compileAxis,polygonSpecification,parseAxisParameter,functionRef} from "@/lib/tensor/axis-specification";
 import {MUI,type Definition,type Parameter,type TensorCatalog} from "@/lib/tensor/catalog";
 import {isRemoteTensorEntryPoint} from "@/lib/tensor/remote-entry-points";
 import {providerTensorRegistry} from "@/lib/tensor/provider-registry";
@@ -209,7 +209,7 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
       next=setNodeAxis(draft,nodeId,replaceNamedChild(axis,"normalization",{...normalization,children:[...normalization.children.filter(c=>c.name!=="param"||c.attributes.name!=="scale"),axisNode("param",{name:"scale",value:String(suggested)})]}));
       compileAxis(registry,scoredAxisMetadata(findAuthoringNode(next,nodeId)!),featureIds,children,hasMetricFeatures);
     }
-    onApply(materializeRegisteredLatex(next,registry),initialXml);
+    onApply(next,initialXml);
   }catch(e){setError(e instanceof Error?e.message:String(e));}};
   if(!registry)return <div className="space-y-2">{error?<ErrorDetails prefix="Axis" error={error}/>:<p role="status">Loading Tensor Registry…</p>}<DialogFooter><Button variant="outline" onClick={onCancel}>Close</Button></DialogFooter></div>;
   const eligible=registry.definitions.filter(d=>registry.isEligible(d));

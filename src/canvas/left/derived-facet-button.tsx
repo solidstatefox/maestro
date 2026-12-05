@@ -2,7 +2,7 @@
 import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { useEffect, useLayoutEffect, useRef, useMemo, useState } from "react";
-import { Braces, SquareFunction, Pencil, Copy, Check, ArrowRight } from "lucide-react";
+import { Braces, SquareFunction, Pencil, Copy, Check, ArrowRight, LoaderCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -122,6 +122,7 @@ const supportedRadixConversions = useMemo(
 );
 
   const [serverSoftwareError, setServerSoftwareError] = useState("");
+  const [serverSoftwareLoading, setServerSoftwareLoading] = useState(false);
   const [serverCopyStatus, setServerCopyStatus] = useState("");
 
 
@@ -143,12 +144,14 @@ useEffect(() => {
   if (!open || !graphServer) {
     setServerSoftware(null);
     setServerSoftwareError("");
+    setServerSoftwareLoading(false);
     return;
   }
 
   const controller = new AbortController();
   setServerSoftware(null);
   setServerSoftwareError("");
+  setServerSoftwareLoading(true);
 
   void coordinator.execute(
     scope,
@@ -165,6 +168,8 @@ useEffect(() => {
         problem instanceof Error ? problem.message : String(problem),
       );
     }
+  }).finally(() => {
+    if (!controller.signal.aborted) setServerSoftwareLoading(false);
   });
 
   return () => controller.abort();
@@ -832,12 +837,18 @@ typeof step.length === "string"
 
               return (
                 <div className="flex flex-wrap items-center gap-2">
+                  {serverSoftwareLoading && (
+                    <span role="status" aria-live="polite" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
+                      Checking server radix support…
+                    </span>
+                  )}
                   <span className="text-xs font-medium text-muted-foreground">From</span>
                   <select
                     aria-label={`Source radix ${index + 1}`}
                     className="rounded border bg-background px-2 py-1"
                     value={source}
-                    disabled={availableSources.length === 0}
+                    disabled={serverSoftwareLoading || availableSources.length === 0}
                     title="Choose the input representation"
                     onChange={event => {
                       const nextSource = event.target.value as DerivedRadix;
@@ -870,7 +881,7 @@ typeof step.length === "string"
                     aria-label={`Target radix ${index + 1}`}
                     className="rounded border bg-background px-2 py-1"
                     value={target}
-                    disabled={targets.length === 0}
+                    disabled={serverSoftwareLoading || targets.length === 0}
                     title="Choose the output representation"
                     onChange={event => setSteps(current => current.map(item =>
                       item.id === step.id

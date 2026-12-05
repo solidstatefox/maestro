@@ -256,6 +256,7 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
               await checkpoint();
             }
           } else {
+            if (s.customMetric !== undefined) fail("Custom LaTeX distance functions are saved in query XML but cannot execute until the Cortex.js evaluator is enabled");
             if (!metric || !normalization || f.children.length) fail("invalid terminal comparison specification");
             const d = registry.get(metric!.iri, metric!.version), compare = registry.resolve(metric!.iri, metric!.version);
             const lhs = resolveOperand(f.term,d.input,a.branch,"prototype",prototype);

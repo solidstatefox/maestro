@@ -12,6 +12,7 @@ import { ComputeEngine } from "@cortex-js/compute-engine";
 
 import { snapshotMaestroKinds, type MaestroKindSnapshot } from "../maestro-kinds";
 import { IncompatibleTensorOperand, resolveTensorOperand, type ResolvedOperand, type OperandInterpretation } from "./operand";
+import { isValidFctNodeId } from "../fct-node-identity";
 
 export type MaterializedTensorPlan = ReturnType<typeof materializeTensorExecutionPlan>;
 /** Scoped by the worker to the exact completed evidence, registry and Kind
@@ -156,7 +157,7 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
   const kinds=options.kinds??snapshotMaestroKinds();
   const mathEngine=new ComputeEngine(),mathExpressions=new Map<string,CustomMathExpression>();
   const resolvedAggregationByRow=new Map<number,Map<string,number>>();
-  if(options.resolvedAggregationBindings!==undefined){for(const binding of options.resolvedAggregationBindings){if(!Number.isSafeInteger(binding.row)||binding.row<0||binding.row>=evidence.rows.length||!/^x_[1-9][0-9]*$/.test(binding.nodeId)||!Number.isFinite(binding.value))fail("invalid provider-resolved aggregation binding");const row=resolvedAggregationByRow.get(binding.row)??new Map<string,number>();if(row.has(binding.nodeId))fail("duplicate provider-resolved aggregation binding");row.set(binding.nodeId,binding.value);resolvedAggregationByRow.set(binding.row,row);}}
+  if(options.resolvedAggregationBindings!==undefined){for(const binding of options.resolvedAggregationBindings){if(!Number.isSafeInteger(binding.row)||binding.row<0||binding.row>=evidence.rows.length||!isValidFctNodeId(binding.nodeId)||!Number.isFinite(binding.value))fail("invalid provider-resolved aggregation binding");const row=resolvedAggregationByRow.get(binding.row)??new Map<string,number>();if(row.has(binding.nodeId))fail("duplicate provider-resolved aggregation binding");row.set(binding.nodeId,binding.value);resolvedAggregationByRow.set(binding.row,row);}}
   const operands=new Map<string,ResolvedOperand>();
   function resolveOperand(t:SankeyTerm,input:string,branch:PrototypeAxis["branch"],role:string,resource:SankeyTerm):ResolvedOperand {
     const key=JSON.stringify([input,sankeyTermKey(t)]);

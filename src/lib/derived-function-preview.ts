@@ -21,6 +21,21 @@ export function sampleBindingTerm(term:SparqlBindingTerm):string {
   }
   return literal;
 }
+/** Resolve the value entering a pipeline stage from the stages that precede it.
+ * A null active stage means the Pipeline tab: show the input to its final pass. */
+export function derivedPipelineInputExpression<T extends string>(
+  sourceId: string,
+  pipeline: readonly T[],
+  activePass: T | null,
+  buildPass: (pass: T, inputExpression: string) => string,
+): string {
+  const activeIndex = activePass === null ? pipeline.length - 1 : pipeline.indexOf(activePass);
+  const prefixLength = activeIndex < 0 ? 0 : activeIndex;
+  return pipeline.slice(0, prefixLength).reduce(
+    (input, pass) => buildPass(pass, input),
+    `?${sourceId}`,
+  );
+}
 /** Preview evaluates on the selected graph server with one *real* FCT-sampled
  * binding; never calculate with JS approximations or invent missing values. */
 export function derivedSampleExpressionQuery(sourceId:string,expression:string,sample:SparqlBindingTerm):string {

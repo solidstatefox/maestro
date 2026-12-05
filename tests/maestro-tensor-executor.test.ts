@@ -242,6 +242,21 @@ test('provider aggregation bindings accept canonical FCT IDs independently of x_
  near(result.ranked[0].trace.base!,0.3);
  await assert.rejects(executeTensorPlan(input,registry,{resolvedAggregationBindings:[{row:0,nodeId:'x_1',value:0.2}]}),/invalid provider-resolved aggregation binding/);
 });
+test('Ontological distance scores axis presence, ignores candidate vertex values, and preserves missing-axis policy',async()=>{
+ const ontology=spec({metric:ref('OntologicalDistance'),normalization:ref('ExactMatchNormalization')});
+ const p=axis('ontology',[feat('required-feature',u('prototype-feature'))],ontology);
+ const present=await run([p],[candidate('candidate-with-value',[ca('ontology',[object(text('completely different value'))])])]);
+ near(present.ranked[0].trace.axes[0].features[0].pairs[0].raw,0);
+ near(present.ranked[0].trace.axes[0].features[0].closeness,1);
+ near(present.ranked[0].score,1);
+ const missingAxis=axis('ontology',[feat('required-feature',u('prototype-feature'))],spec({metric:ref('OntologicalDistance'),normalization:ref('ExactMatchNormalization'),missing:{iri:MUI+'MissingUnknown',version:'1.0.0'}}));
+ const absent=await run([missingAxis],[candidate('candidate-without-axis-value',[ca('ontology',[])])]);
+ assert.equal(absent.ranked.length,0);
+ assert.equal(absent.unresolved.length,1);
+ assert.equal(absent.unresolved[0].axes[0].features[0].state,'unknown');
+ assert.equal(absent.unresolved[0].axes[0].features[0].missing,true);
+});
+
 test('custom aggregation applies recursively without bypassing the parent polygon stages',async()=>{
  const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\frac{x_1+x_2}{2}`,arguments:[{name:'x_1',nodeId:'a1'},{name:'x_2',nodeId:'b2'}]}};
  const child=axis('child',[feat('leaf',num(100))],spec({polygon:custom}));

@@ -121,6 +121,14 @@ const supportedRadixConversions = useMemo(
   [serverSoftware?.product, serverSoftware?.version],
 );
 
+const availableFunctionCatalog = useMemo(
+  () => DERIVED_FUNCTION_CATALOG.filter(spec =>
+    spec.id !== "toRadix" ||
+    Object.values(supportedRadixConversions).some(targets => targets.length > 0)
+  ),
+  [supportedRadixConversions],
+);
+
   const [serverSoftwareError, setServerSoftwareError] = useState("");
   const [serverSoftwareLoading, setServerSoftwareLoading] = useState(false);
   const [serverCopyStatus, setServerCopyStatus] = useState("");
@@ -253,7 +261,7 @@ const textStepCounter=useRef(0);
   const [previewBusy,setPreviewBusy]=useState(false);
   const previewController=useRef<AbortController|null>(null);
   const stepCounter=useRef(0);
-  const selectedFunction=DERIVED_FUNCTION_CATALOG.find(spec=>spec.id===nextFunction);
+  const selectedFunction=availableFunctionCatalog.find(spec=>spec.id===nextFunction);
 
 
 
@@ -311,7 +319,7 @@ const buildPipelinePass = (
   switch (pass) {
     case "functions":
       return steps.length
-        ? buildDerivedFunctionChain(source.id, steps, inputExpression)
+        ? buildDerivedFunctionChain(source.id, steps, inputExpression, supportedRadixConversions)
         : inputExpression;
 
     case "strings":
@@ -349,7 +357,7 @@ const expressionText = pipelineExpression;
   useEffect(()=>{previewController.current?.abort();previewController.current=null;setPreview(null);setPreviewBusy(false);},[source.id,expressionText,tree,mode,JSON.stringify(pageTerms)]);
   useEffect(()=>()=>previewController.current?.abort(),[]);
   const addFunction=()=>{
-    const spec=DERIVED_FUNCTION_CATALOG.find(item=>item.id===nextFunction);
+    const spec=availableFunctionCatalog.find(item=>item.id===nextFunction);
     if(!spec)return;
     if(steps.length>=32){setError("Maximum 32 chained functions.");return;}
     setSteps(current=>[...current,{
@@ -720,7 +728,7 @@ typeof step.length === "string"
         onChange={event => setNextFunction(event.target.value)}
         className="min-w-[180px] flex-1 rounded border bg-background px-2 py-1.5"
       >
-        {!DERIVED_FUNCTION_CATALOG.some(spec =>
+        {!availableFunctionCatalog.some(spec =>
           [spec.label, spec.id, spec.notation, spec.description]
             .join(" ")
             .toLowerCase()
@@ -733,7 +741,7 @@ typeof step.length === "string"
 
         {DERIVED_FUNCTION_GROUPS.map(group => (
           <optgroup key={group} label={group}>
-            {DERIVED_FUNCTION_CATALOG
+            {availableFunctionCatalog
               .filter(spec =>
                 spec.group === group &&
                 [spec.label, spec.id, spec.notation, spec.description]
@@ -789,7 +797,7 @@ typeof step.length === "string"
                     ? {
                         ...item,
                         functionId: event.target.value,
-                        parameter: DERIVED_FUNCTION_CATALOG.find(fn =>
+                        parameter: availableFunctionCatalog.find(fn =>
                           fn.id === event.target.value
                         )?.parameter?.defaultValue ?? "",
                         ...(event.target.value === "toRadix"
@@ -805,7 +813,7 @@ typeof step.length === "string"
             >
               {DERIVED_FUNCTION_GROUPS.map(group => (
                 <optgroup key={group} label={group}>
-                  {DERIVED_FUNCTION_CATALOG
+                  {availableFunctionCatalog
                     .filter(item => item.group === group)
                     .map(item => (
                       <option key={item.id} value={item.id}>

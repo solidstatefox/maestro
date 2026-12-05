@@ -19,6 +19,7 @@ import type {TensorCatalog} from "@/lib/tensor/catalog";
 import {REMOTE_TENSOR_ENTRY_POINTS} from "@/lib/tensor/remote-entry-points";
 import {providerComparisonExecutor} from "@/lib/tensor/provider-comparisons";
 import {providerTensorRegistry} from "@/lib/tensor/provider-registry";
+import {resolveTensorMathDependencies} from "@/lib/tensor/math-dependencies";
 import {tensorFocusPath,type SpiderInterpolation,type SpiderGeometry,type SpiderVertex} from "@/lib/tensor/resemblance-presentation";
 import {configuredTimeoutMs} from "@/lib/maestro-query-timeouts";
 import {effectiveMaestroLanguage} from "@/lib/maestro-language";
@@ -115,7 +116,9 @@ export async function mountResemblanceProvider(target:HTMLElement,api:MaestroPro
     const registry=await providerTensorRegistry(api,signal,memo?.registry as TensorCatalog|undefined);signal.throwIfAborted();
     if(memo)memo.registry=registry;
     const start=performance.now();
-    const plan=compileTensorExecutionPlanFromXml(context.queryXml,registry);phase("compile",performance.now()-start);
+    const executionTree=await resolveTensorMathDependencies(sourceTree,api,signal,api.getWorkspaceContext(signal).scope);
+    const executionXml=executionTree===sourceTree?context.queryXml:serializeFctQuery(executionTree);
+    const plan=compileTensorExecutionPlanFromXml(executionXml,registry);phase("compile",performance.now()-start);
     const timeout=configuredTimeoutMs("ProviderEvidence")||plan.timeoutMs;
     const remoteEntryPoints=REMOTE_TENSOR_ENTRY_POINTS;
     const remote=providerComparisonExecutor(api,signal,plan.authoring.populationTree,remoteEntryPoints,timeout);

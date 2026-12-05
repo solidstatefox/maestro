@@ -66,18 +66,21 @@ const fail = (message: string): never => { throw new Error(`Tensor executor: ${m
 const unit = (n: number): number => Number.isFinite(n) && n >= 0 && n <= 1 ? n : fail("invalid unit closeness");
 const keyOrder = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 type CustomMathExpression = { subs(values: Record<string, number>): { evaluate(): { N(): { numericValue: number | null } } } };
-function evaluateCustomAggregation(latex: string, values: Record<string, number>): number {
-  const engine = new ComputeEngine();
-  const expression = engine.parse(latex) as unknown as CustomMathExpression;
-  const result = expression.subs(values).evaluate().N().numericValue;
-  if (typeof result !== "number" || !Number.isFinite(result) || result < 0 || result > 1) return fail("custom aggregation must produce a finite unit-interval result; define any desired scaling in the formula itself");
+function customMathExpression(engine:ComputeEngine,cache:Map<string,CustomMathExpression>,latex:string):CustomMathExpression {
+  const cached=cache.get(latex);
+  if(cached)return cached;
+  const expression=engine.parse(latex) as unknown as CustomMathExpression;
+  if(cache.size<256)cache.set(latex,expression);
+  return expression;
+}
+function evaluateCustomAggregation(latex:string,values:Record<string,number>,engine:ComputeEngine,cache:Map<string,CustomMathExpression>):number {
+  const result=Number(customMathExpression(engine,cache,latex).subs(values).evaluate().N().numericValue);
+  if(!Number.isFinite(result)||result<0||result>1)return fail("custom aggregation must produce a finite unit-interval result; define any desired scaling in the formula itself");
   return result;
 }
-function evaluateCustomDistance(latex:string,v1:number,v2:number):number {
-  const engine=new ComputeEngine();
-  const expression=engine.parse(latex) as unknown as CustomMathExpression;
-  const result=expression.subs({v_1:v1,v_2:v2}).evaluate().N().numericValue;
-  if(typeof result!=="number"||!Number.isFinite(result)||result<0||result>1)return fail("custom distance formula must return a finite resemblance in [0,1]; include its scale in the formula");
+function evaluateCustomDistance(latex:string,v1:number,v2:number,engine:ComputeEngine,cache:Map<string,CustomMathExpression>):number {
+  const result=Number(customMathExpression(engine,cache,latex).subs({v_1:v1,v_2:v2}).evaluate().N().numericValue);
+  if(!Number.isFinite(result)||result<0||result>1)return fail("custom distance formula must return a finite resemblance in [0,1]; include its scale in the formula");
   return result;
 }
 function customAggregationValues(
@@ -145,6 +148,7 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
   const functions=new WeakMap<FunctionReference,FunctionTrace>();
   const traceFunction=(ref:FunctionReference)=>{let trace=functions.get(ref);if(!trace){trace=functionTrace(registry,ref);functions.set(ref,trace);}return trace;};
   const kinds=options.kinds??snapshotMaestroKinds();
+  const mathEngine=new ComputeEngine(),mathExpressions=new Map<string,CustomMathExpression>();
   const operands=new Map<string,ResolvedOperand>();
   function resolveOperand(t:SankeyTerm,input:string,branch:PrototypeAxis["branch"],role:string,resource:SankeyTerm):ResolvedOperand {
     const key=JSON.stringify([input,sankeyTermKey(t)]);
@@ -305,7 +309,7 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
                 const operand=resolveOperand(o.term,MUI+"TensorNumberPair",a.branch,"candidate",candidate);
                 const right=Number(operand.value);
                 if(!Number.isFinite(right)){pairs.push(incompatible(o,"custom distance candidate operand is not finite numeric evidence"));return;}
-                const closeness=evaluateCustomDistance(s.customMetric!,left,right);
+                const closeness=evaluateCustomDistance(s.customMetric!,left,right,mathEngine,mathExpressions);
                 pairs.push(Object.freeze({candidate:termCopy(o.term),candidateKey:sankeyTermKey(o.term),witnessRows:witnessCopy(o.witnessRows),state:"scored",raw:closeness,closeness,provenance:"metric"}));
               });
               await checkpoint(chunk.length);
@@ -393,7 +397,7 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
       return Object.freeze({...a, activeWeight:weight});
     });
     if (state === "scored" && !maxActive) state = "unknown";
-    const base = state === "scored" ? unit(spec.customAggregation ? evaluateCustomAggregation(spec.customAggregation.latex, customAggregationValues(spec.customAggregation, witnessRows, evidence.rows, kinds)) : registry.aggregate(aggregation.iri, scores, weights, aggregation.metadata, aggregation.version)) : null;
+    const base = state === "scored" ? unit(spec.customAggregation ? evaluateCustomAggregation(spec.customAggregation.latex, customAggregationValues(spec.customAggregation, witnessRows, evidence.rows, kinds), mathEngine, mathExpressions) : registry.aggregate(aggregation.iri, scores, weights, aggregation.metadata, aggregation.version)) : null;
     const score = base === null ? null : unit(registry.specification(specification.iri, base, groups, specification.version));
     check();
     const trace:PolygonTrace=Object.freeze({ prototype: termCopy(prototype), candidate: termCopy(candidate), witnessRows: witnessCopy(witnessRows), state, base, score, aggregation, specification, axes: Object.freeze(weightedAxes) });

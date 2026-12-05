@@ -36,6 +36,12 @@ test("preview input is the evaluated output of all preceding pipeline passes",()
 test("Add wraps previous output, supports deep f(g(a(b(x))) composition",()=>{
   assert.equal(chain(["sqrt","sin","abs","floor"]),"FLOOR((ABS((bif:sin((bif:sqrt((?ak))))))))");
 });
+test("integer division promotes the numerator to fractional arithmetic",()=>{
+  const expression=buildDerivedFunctionChain("ak",[{id:"divide",functionId:"divide",parameter:"2"}]);
+  assert.equal(expression,"(((?ak) * 1.0e0) / 2)");
+  assert.match(expression,/1\.0e0/);
+  assert.deepEqual(validateInlineFctExpression(expression,new Set(["ak"])),["ak"]);
+});
 test("parameters reject injections and numeric unsafe values",()=>{
   assert.throws(()=>buildDerivedFunctionChain("ak",[{id:"1",functionId:"add",parameter:"0); DROP GRAPH ?g"}]),/finite numeric/);
   assert.throws(()=>buildDerivedFunctionChain("ak",[{id:"1",functionId:"divide",parameter:"0"}]),/zero/);

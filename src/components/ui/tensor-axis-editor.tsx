@@ -253,8 +253,9 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
       for(const definition of referenced)merged.set(definition.iri,definition);
       if(!session&&hasReferences(tree.children)){
         const attributes={...resolved.attributes};
-        delete attributes["aux-addr"];
         delete attributes["xmlns:math"];
+        const hasOtherNamespaces=Object.keys(attributes).some(name=>(name==="xmlns"||name.startsWith("xmlns:"))&&name!=="xmlns:xml");
+        if(!hasOtherNamespaces)delete attributes["aux-addr"];
         if(active&&!signal.aborted)setDraft({...resolved,attributes});
       }
       if(active&&!signal.aborted){setSavedMathDefinitions([...merged.values()]);setMathReady(true);}
@@ -305,7 +306,10 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
       const updatedTarget={...target,children:target.children.map(child=>child.name==="latex"?{...child,attributes:{ref:"math:"+saved.definition.name,version:saved.definition.version},text:undefined}:child)};
       const updatedOwner={...owner,children:owner.children.map(child=>child.name==="axis"?{...child,children:child.children.map(axisChild=>axisChild===target?updatedTarget:axisChild)}:child)};
       const replace=(nodes:FctQueryNode[]):FctQueryNode[]=>nodes.map(n=>n.id===nodeId?updatedOwner:{...n,children:replace(n.children)});
-      const rootAttributes={...next.attributes};delete rootAttributes["aux-addr"];
+      const rootAttributes={...next.attributes};
+      const hasOtherNamespaces=Object.keys(rootAttributes).some(name=>(name==="xmlns"||name.startsWith("xmlns:"))&&name!=="xmlns:math"&&name!=="xmlns:xml");
+      if(rootAttributes["aux-addr"]&&rootAttributes["aux-addr"]!==saved.auxAddress&&hasOtherNamespaces)throw new Error("Another query dependency uses a different auxiliary graph address; its requirement cannot be overwritten.");
+      if(rootAttributes["aux-addr"]!==saved.auxAddress)delete rootAttributes["aux-addr"];
       const withDependencies=applyFctQueryDependencyRequirements({...next,attributes:rootAttributes},{rootAttributes:{"aux-addr":saved.auxAddress},namespaces:{math:MATH_NAMESPACE}});
       next=nodeId===next.attributes.id
         ?{...withDependencies,children:updatedOwner.children}
@@ -313,7 +317,9 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
     }
     const hasMathReferences=(nodes:readonly FctQueryNode[]):boolean=>nodes.some(n=>Boolean(n.name==="latex"&&n.attributes.ref)||hasMathReferences(n.children));
     if(!hasMathReferences(next.children)&&next.attributes["xmlns:math"]===MATH_NAMESPACE){
-      const attributes={...next.attributes};delete attributes["xmlns:math"];delete attributes["aux-addr"];
+      const attributes={...next.attributes};delete attributes["xmlns:math"];
+      const hasOtherNamespaces=Object.keys(attributes).some(name=>(name==="xmlns"||name.startsWith("xmlns:"))&&name!=="xmlns:xml");
+      if(!hasOtherNamespaces)delete attributes["aux-addr"];
       next={...next,attributes};
     }
     onApply(next,initialXml);

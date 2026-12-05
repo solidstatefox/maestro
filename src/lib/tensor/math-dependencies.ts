@@ -84,9 +84,10 @@ function queryFor(graph:string,subject:string):string {
 }
 function definitionFromRows(subject:string,rows:readonly BindingRow[]):MathFormulaDefinition {
   const direct=new Map<string,Cell[]>(),parameters=new Map<string,Map<string,Cell>>();
+  const add=(map:Map<string,Cell[]>,key:string,cell:Cell)=>{const values=map.get(key)??[];if(!values.some(v=>JSON.stringify(v)===JSON.stringify(cell)))values.push(cell);map.set(key,values);};
   for(const row of rows){
     const p=iriCell(row.p,"predicate"),o=row.o;
-    const list=direct.get(p)??[];if(o)list.push(o);direct.set(p,list);
+    if(o)add(direct,p,o);
     if(row.pp&&row.po&&row.o?.type==="uri"){
       const parameter=parameters.get(row.o.value!)??new Map<string,Cell>();
       parameter.set(iriCell(row.pp,"parameter predicate"),row.po);parameters.set(row.o.value!,parameter);
@@ -149,6 +150,16 @@ export function inlineResolvedMathDefinitions(tree:FctQueryTree,definitions:Read
     return definition.latex;
   };
   return {...tree,children:rewrite(tree.children,resolve)};
+}
+export async function loadPersonalMathDefinitions(signal:AbortSignal,scope:MaestroQueryScope):Promise<readonly MathFormulaDefinition[]> {
+  const ctx=await personalContext(),graph=resolveGraph(GRAPH.TENSOR,ctx.base);
+  const rows=(await selectPersonal(`SELECT ?s ?p ?o ?pp ?po WHERE { GRAPH <${graph}> { ?s <${RDF}type> <${M.Formula}> ; ?p ?o . OPTIONAL { ?o ?pp ?po . } } } LIMIT 10000`,ctx,signal,"TensorMath:Catalog","view",scope)).map(row=>row as BindingRow);
+  const subjects=new Set<string>();
+  for(const row of rows)if(row.s?.type==="uri"&&row.s.value)subjects.add(row.s.value);
+  const definitions=[...subjects].map(subject=>definitionFromRows(subject,rows.filter(row=>row.s?.value===subject)));
+  signal.throwIfAborted();
+  if((await personalContext()).session!==ctx.session)throw new Error("Personal session changed while loading math catalog.");
+  return Object.freeze(definitions.sort((a,b)=>a.name.localeCompare(b.name)||a.version.localeCompare(b.version)));
 }
 export async function savePersonalMathDefinition(definition:MathFormulaDefinition,signal:AbortSignal,scope:MaestroQueryScope):Promise<{definition:MathFormulaDefinition;auxAddress:string}> {
   const validated=validateDefinition(definition),ctx=await personalContext(),graph=resolveGraph(GRAPH.TENSOR,ctx.base);

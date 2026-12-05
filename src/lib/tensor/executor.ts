@@ -70,7 +70,7 @@ function evaluateCustomAggregation(latex: string, values: Record<string, number>
   const engine = new ComputeEngine();
   const expression = engine.parse(latex) as unknown as CustomMathExpression;
   const result = expression.subs(values).evaluate().N().numericValue;
-  if (typeof result !== "number" || !Number.isFinite(result)) return fail("custom aggregation did not produce a finite numeric result");
+  if (typeof result !== "number" || !Number.isFinite(result) || result < 0 || result > 1) return fail("custom aggregation must produce a finite unit-interval result; define any desired scaling in the formula itself");
   return result;
 }
 function customAggregationValues(

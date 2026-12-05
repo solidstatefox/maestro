@@ -4,7 +4,7 @@ import { isValidFctNodeId } from "../fct-node-identity";
 import { MUI, validateParameters, validateValue, type Parameter, type TensorCatalog, type Definition, type ComparisonMetadata } from "./catalog";
 export type FunctionReference = Readonly<{ iri: string; version: string; metadata: ComparisonMetadata }>;
 export type CustomAggregationArgument = Readonly<{ name: string; nodeId: string }>;
-export type CustomAggregation = Readonly<{ latex: string; arguments: readonly CustomAggregationArgument[] }>;
+export type CustomAggregation = Readonly<{ latex: string; reference?:string; version?:string; arguments: readonly CustomAggregationArgument[] }>;
 export type PolygonSpecification = Readonly<{ aggregation: FunctionReference; customAggregation?: CustomAggregation; specification: FunctionReference }>;
 export type AxisSpecification = Readonly<{
   mode: "recursive" | "terminal";
@@ -85,7 +85,8 @@ export function polygonSpecification(registry: TensorCatalog, axis?: FctQueryNod
     const latexNodes = aggregationNode.children.filter(n => n.name === "latex");
     if (latexNodes.length !== 1) fail("custom aggregation requires exactly one LaTeX expression");
     const latexNode = latexNodes[0];
-    if (Object.keys(latexNode.attributes).some(k => k !== "id") || latexNode.children.length || (latexNode.text ?? "").length > 4096 || !(latexNode.text ?? "").trim()) fail("invalid custom aggregation LaTeX");
+    const isReference=Boolean(latexNode.attributes.ref);
+    if (Object.keys(latexNode.attributes).some(k => !["id","ref","version"].includes(k)) || latexNode.children.length || (latexNode.text ?? "").length > 4096 || (!isReference && !(latexNode.text ?? "").trim()) || (isReference && (!/^math:[A-Za-z][A-Za-z0-9._-]*$/.test(latexNode.attributes.ref??"") || !/^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$/.test(latexNode.attributes.version??"")))) fail("invalid custom aggregation LaTeX");
     const args: CustomAggregationArgument[] = [];
     const names = new Set<string>();
     for (const argument of aggregationNode.children.filter(n => n.name === "argument")) {
@@ -96,7 +97,7 @@ export function polygonSpecification(registry: TensorCatalog, axis?: FctQueryNod
       args.push(Object.freeze({ name, nodeId }));
     }
     if (aggregationNode.children.some(n => n.name !== "latex" && n.name !== "argument")) fail("unexpected custom aggregation child");
-    customAggregation = Object.freeze({ latex: latexNode.text ?? "", arguments: Object.freeze(args) });
+    customAggregation = Object.freeze({ latex: latexNode.text ?? "", ...(isReference?{reference:latexNode.attributes.ref,version:latexNode.attributes.version}:{}), arguments: Object.freeze(args) }) as CustomAggregation;
   }
   return Object.freeze({
     aggregation: functionRef(registry, aggregationNode?.attributes.type === "custom" ? undefined : aggregationNode, MUI + "WeightedRadialRMS", ["AggregationFunction"]),

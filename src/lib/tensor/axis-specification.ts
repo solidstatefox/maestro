@@ -2,7 +2,7 @@
 import type { FctQueryNode, FctQueryTree } from "../fct-query";
 import { ensureFctQueryIds } from "../fct-node-identity";
 import { MUI, validateParameters, validateValue, type Parameter, type TensorCatalog, type Definition, type ComparisonMetadata } from "./catalog";
-export type FunctionReference = Readonly<{ iri: string; version: string; metadata: ComparisonMetadata; latex?: string }>;
+export type FunctionReference = Readonly<{ iri: string; version: string; metadata: ComparisonMetadata; latex?: string; algorithm?: string }>;
 export type PolygonSpecification = Readonly<{ aggregation: FunctionReference; specification: FunctionReference }>;
 export type AxisSpecification = Readonly<{
   mode: "recursive" | "terminal";
@@ -45,8 +45,10 @@ export function materializeRegisteredLatex(tree: FctQueryTree, registry: TensorC
     let definition: Definition;
     try { definition = registry.get(node.attributes.iri, node.attributes.version); }
     catch { return { ...node, children }; }
-    if (!definition.latex || children.some(child => child.name === "latex")) return { ...node, children };
-    return { ...node, children: [...children, { name: "latex", id: "", attributes: {}, children: [], text: definition.latex }] };
+    const next = [...children];
+    if (definition.latex && !next.some(child => child.name === "latex")) next.push({ name: "latex", id: "", attributes: {}, children: [], text: definition.latex });
+    if (definition.algorithm && !next.some(child => child.name === "algorithm")) next.push({ name: "algorithm", id: "", attributes: {}, children: [], text: definition.algorithm });
+    return next.length === children.length ? { ...node, children } : { ...node, children: next };
   };
   return ensureFctQueryIds({ ...tree, children: tree.children.map(visit) });
 }
@@ -75,10 +77,10 @@ export function functionRef(registry: TensorCatalog, n: FctQueryNode | undefined
   // Initialize registry defaults before overlaying explicitly supplied XML.
   const m: Record<string, unknown> = Object.assign(Object.create(null),
     Object.fromEntries(d.parameters.filter(p => p.defaultValue !== undefined).map(p => [p.name, p.defaultValue])));
-  let latex: string | undefined;
+  let latex: string | undefined, algorithm: string | undefined;
   const seenParameters=new Set<string>();
   for (const p of n?.children ?? []) {
-    if (p.name === "latex") { if (latex !== undefined || p.children.length || Object.keys(p.attributes).some(k => k !== "id")) fail("invalid or duplicate registered LaTeX metadata"); latex = p.text ?? ""; if (!latex.trim() || latex.length > 4096) fail("invalid registered LaTeX metadata"); continue; }
+    if (p.name === "latex" || p.name === "algorithm") { const isLatex = p.name === "latex"; if ((isLatex ? latex : algorithm) !== undefined || p.children.length || Object.keys(p.attributes).some(k => k !== "id")) fail(`invalid or duplicate registered ${p.name} metadata`); const value = p.text ?? ""; if (!value.trim() || value.length > 4096) fail(`invalid registered ${p.name} metadata`); if (isLatex) latex = value; else algorithm = value; continue; }
     if (p.name !== "param") fail(`unexpected ${p.name} in function`);
     leaf(p, ["name", "value"]);
     const name = p.attributes.name, raw = p.attributes.value;
@@ -87,7 +89,7 @@ export function functionRef(registry: TensorCatalog, n: FctQueryNode | undefined
     seenParameters.add(name);
     if(raw !== undefined) m[name] = parseAxisParameter(def!,raw);
   }
-  return Object.freeze({ iri: d.iri, version: d.version, metadata: validateParameters(d, m), ...((latex ?? d.latex) !== undefined ? { latex: latex ?? d.latex } : {}) });
+  return Object.freeze({ iri: d.iri, version: d.version, metadata: validateParameters(d, m), ...((latex ?? d.latex) !== undefined ? { latex: latex ?? d.latex } : {}), ...((algorithm ?? d.algorithm) !== undefined ? { algorithm: algorithm ?? d.algorithm } : {}) });
 }
 export function polygonSpecification(registry: TensorCatalog, axis?: FctQueryNode, root = false): PolygonSpecification {
   if (root && axis) {

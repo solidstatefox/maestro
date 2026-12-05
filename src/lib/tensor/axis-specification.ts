@@ -95,7 +95,7 @@ export function compileAxis(registry: TensorCatalog, axis: FctQueryNode | undefi
       if (Object.keys(metricNode.attributes).some(k => k !== "id" && k !== "type")) fail("custom metric has unexpected attributes");
       if (metricNode.text?.trim() || metricNode.children.length !== 1) fail("custom metric requires exactly one LaTeX child");
       const latex = metricNode.children[0];
-      if (latex.name !== "latex" || Object.keys(latex.attributes).some(k => k !== "id") || latex.children.length) fail("invalid custom metric LaTeX node");
+      if (latex.name !== "latex" || Object.keys(latex.attributes).some(k => k !== "id") || latex.children.length || (latex.text ?? "").length > 4096) fail("invalid custom metric LaTeX node");
       customMetric = latex.text ?? "";
       if (!customMetric.trim()) fail("custom distance function requires a LaTeX expression");
       normalization = functionRef(registry, single(axis, "normalization"), MUI + "LinearNormalization", ["NormalizationFunction"]);

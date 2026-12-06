@@ -20,7 +20,7 @@ import {isRemoteTensorEntryPoint} from "@/lib/tensor/remote-entry-points";
 import {getCachedProviderTensorRegistry,providerTensorRegistry} from "@/lib/tensor/provider-registry";
 import {toLabel} from "@/lib/uri-labels";
 import {snapshotMaestroKinds,subscribeMaestroKinds,getMaestroKindsRevision} from "@/lib/maestro-kinds";
-import {prototypeTerm} from "@/lib/tensor/compiler";
+import {prototypeTerm,hasScoredChildAxisMetadata} from "@/lib/tensor/compiler";
 import {resolveTensorOperand} from "@/lib/tensor/operand";
 import {Tabs,TabsList,TabsTrigger,TabsContent} from "@/components/ui/tabs";
 import {scalePreview,scaleTicks} from "@/lib/tensor/scale-preview";
@@ -256,7 +256,7 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
     if(!registry)throw new Error("Tensor Registry not ready.");
     const api=window.MaestroProvider,signal=api?.getMountSignal(URN);if(!api||!signal)throw new Error("Provider mount expired.");api.getWorkspaceContext(signal);
     if(root)polygonSpecification(registry,childNamed(node,"axis"),true);
-    else if(featureIds.length)compileAxis(registry,scoredAxisMetadata(node),featureIds,children,hasMetricFeatures);
+    else if(featureIds.length)compileAxis(registry,scoredAxisMetadata(node),featureIds,children,hasMetricFeatures,hasScoredChildAxisMetadata(node.children.filter(child=>child.name!=="axis")));
     else if(scoredAxisMetadata(node)?.children.length)throw new Error("A comparison axis requires a prototype feature.");
     let next=draft;
     const selectedNormalizer=!customMetric&&normalization?normalizers.find(d=>d.iri===normalization.attributes.iri&&(!normalization.attributes.version||d.version===normalization.attributes.version)):undefined;
@@ -265,7 +265,7 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
       const param=selectedNormalizer.parameters.find(p=>p.name==="scale")!;
       parseAxisParameter(param,String(suggested));
       next=setNodeAxis(draft,nodeId,replaceNamedChild(axis,"normalization",{...normalization,children:[...normalization.children.filter(c=>c.name!=="param"||c.attributes.name!=="scale"),axisNode("param",{name:"scale",value:String(suggested)})]}));
-      compileAxis(registry,scoredAxisMetadata(findAuthoringNode(next,nodeId)!),featureIds,children,hasMetricFeatures);
+      compileAxis(registry,scoredAxisMetadata(findAuthoringNode(next,nodeId)!),featureIds,children,hasMetricFeatures,hasScoredChildAxisMetadata(findAuthoringNode(next,nodeId)!.children.filter(child=>child.name!=="axis")));
     }
     if(persistCustomMath){
       const hasReferences=(nodes:readonly FctQueryNode[]):boolean=>nodes.some(n=>Boolean(n.name==="latex"&&n.attributes.ref)||hasReferences(n.children));
@@ -332,7 +332,7 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
   let validationError="";
   try {
     if(root){const rootAxis=childNamed(node,"axis")??node;validateCustomAggregationBindings(rootAxis);if(registry)polygonSpecification(registry,rootAxis,true);}
-    else if(featureIds.length){validateCustomAggregationBindings(axis);if(registry){const spec=compileAxis(registry,scoredAxisMetadata(node),featureIds,children,hasMetricFeatures);if(spec.metric&&!metrics.some(d=>d.iri===spec.metric!.iri&&d.version===spec.metric!.version))throw new Error("Select a metric compatible with all active prototype operands.");}if(customMetric&&!customMathCompatible)throw new Error("Every prototype operand used by a custom distance formula must resolve to a finite numeric value.");}
+    else if(featureIds.length){validateCustomAggregationBindings(axis);if(registry){const spec=compileAxis(registry,scoredAxisMetadata(node),featureIds,children,hasMetricFeatures,hasScoredChildAxisMetadata(node.children.filter(child=>child.name!=="axis")));if(spec.metric&&!metrics.some(d=>d.iri===spec.metric!.iri&&d.version===spec.metric!.version))throw new Error("Select a metric compatible with all active prototype operands.");}if(customMetric&&!customMathCompatible)throw new Error("Every prototype operand used by a custom distance formula must resolve to a finite numeric value.");}
     else if(scoredAxisMetadata(node)?.children.length)throw new Error("A comparison axis requires a prototype feature.");
   }catch(e){validationError=e instanceof Error?e.message:String(e);}
   const parentOf=(nodes:FctQueryNode[],id:string):FctQueryNode|undefined=>{for(const n of nodes){if(n.children.some(c=>c.id===id))return n;const found=parentOf(n.children,id);if(found)return found;}return undefined;};

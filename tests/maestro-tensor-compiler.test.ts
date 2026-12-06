@@ -114,6 +114,7 @@ test("recursive Ontological Distance is presence-only unless a direct child axis
 });
 test("derived numeric facets compile as Resemblance scoring relationships",()=>{
  const tree=fixture();
+ get(tree,"d").children=get(tree,"d").children.filter(child=>!["e","g"].includes(child.id));
  const derived=prop("ae","urn:maestro:derived:red",[lit("af","555")],{derive:"function",pid:"d",label:"Red"});
  derived.children.push(n("ag","axis",{},[
   n("ah","metric",{iri:MUI+"AbsoluteDistance"}),
@@ -121,9 +122,16 @@ test("derived numeric facets compile as Resemblance scoring relationships",()=>{
   n("ak","weight",{},[],"5")
  ]));
  get(tree,"d").children.push(derived);
+ get(tree,"d").children.push(n("al","axis",{},[
+  n("am","metric",{iri:MUI+"OntologicalDistance"}),
+  n("an","normalization",{iri:MUI+"ExactMatchNormalization"})
+ ]));
  const plan=compileTensorAuthoring(tree,registry);
  const parent=plan.prototype.axes.find(axis=>axis.branch.id==="d");
  assert.ok(parent);
+ assert.equal(parent.specification.mode,"recursive");
+ assert.equal(parent.specification.metric,undefined);
+ assert.equal(parent.specification.recursivePresenceOnly,undefined);
  const child=parent.features[0].children.find(axis=>axis.branch.id==="ae");
  assert.ok(child,"derived facet should become a scored child axis");
  assert.equal(child.features[0].term.value,"555");

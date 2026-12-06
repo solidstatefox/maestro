@@ -130,7 +130,7 @@ export function compileTensorAuthoring(tree:FctQueryTree, registry:TensorCatalog
         if(!isValidFctNodeId(n.attributes.rid)) error(`missing canonical relationship identity ${n.id}`);
         const allTerms=[...child.terms,...hardTerms];
         const featureTerms=allTerms.length?allTerms:[{id:n.id,term:bnode(n.id,scope),unionId:undefined}];
-        const spec=compileAxis(registry,scoringAxis,featureTerms.map(f=>f.id),child.axes.length>0,child.terms.length>0,hasScoredDescendantAxisMetadata(n.children));
+        const spec=compileAxis(registry,scoringAxis,featureTerms.map(f=>f.id),child.axes.length>0,child.terms.length>0,hasScoredDescendantAxisMetadata(n.children.filter(child=>child.name!=="axis")));
         const features=featureTerms.map(f=>Object.freeze({...f,weight:spec.weights[f.id],children:child.axes}));
         const scoringBranch={...branch,children:child.axes.map(a=>a.branch)};
         axes.push(Object.freeze({branch:scoringBranch,features,specification:spec,...(correlated?{hardRid:n.attributes.rid}:{})}));

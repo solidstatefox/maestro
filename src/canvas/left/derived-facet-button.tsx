@@ -899,7 +899,7 @@ typeof step.length === "string"
                   <span className="text-xs font-medium text-muted-foreground">From</span>
                   <StyledSelect
                     aria-label={`Source radix ${index + 1}`}
-                    className=""
+                    
                     value={source}
                     disabled={serverSoftwareLoading || availableSources.length === 0}
                     title="Choose the input representation (Binary means octets)"
@@ -932,7 +932,7 @@ typeof step.length === "string"
 
                   <StyledSelect
                     aria-label={`Target radix ${index + 1}`}
-                    className=""
+                    
                     value={target}
                     disabled={serverSoftwareLoading || targets.length === 0}
                     title="Choose the output representation"

@@ -38,6 +38,7 @@ export function prototypeTerm(n:FctQueryNode):SankeyTerm {
   return {type:"literal",value,datatype,...(lang?{lang}:{})};
 }
 const eligibleRelationship=(n:FctQueryNode)=>relation(n)&&!n.attributes.uid&&!truth(n.attributes.exclude)&&!n.attributes.derive&&!n.attributes.pid;
+const hasScoredDescendantAxisMetadata=(nodes:readonly FctQueryNode[]):boolean=>nodes.some(n=>{const axis=axisChild(n);return Boolean(axis?.children.some(child=>["weight","metric","normalization"].includes(child.name)))||hasScoredDescendantAxisMetadata(n.children);});
 /** An authored Axis owns its existing explicit feature declarations. Only
  * unconfigured relationships infer prototype features from constant bindings.
  * Nonconstant constraints and mixed nonconstant OR groups remain filters. */
@@ -129,7 +130,7 @@ export function compileTensorAuthoring(tree:FctQueryTree, registry:TensorCatalog
         if(!isValidFctNodeId(n.attributes.rid)) error(`missing canonical relationship identity ${n.id}`);
         const allTerms=[...child.terms,...hardTerms];
         const featureTerms=allTerms.length?allTerms:[{id:n.id,term:bnode(n.id,scope),unionId:undefined}];
-        const spec=compileAxis(registry,scoringAxis,featureTerms.map(f=>f.id),child.axes.length>0,child.terms.length>0);
+        const spec=compileAxis(registry,scoringAxis,featureTerms.map(f=>f.id),child.axes.length>0,child.terms.length>0,hasScoredDescendantAxisMetadata(n.children));
         const features=featureTerms.map(f=>Object.freeze({...f,weight:spec.weights[f.id],children:child.axes}));
         const scoringBranch={...branch,children:child.axes.map(a=>a.branch)};
         axes.push(Object.freeze({branch:scoringBranch,features,specification:spec,...(correlated?{hardRid:n.attributes.rid}:{})}));

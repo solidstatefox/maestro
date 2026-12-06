@@ -8,6 +8,8 @@ export type CustomAggregation = Readonly<{ latex: string; reference?:string; ver
 export type PolygonSpecification = Readonly<{ aggregation: FunctionReference; customAggregation?: CustomAggregation; specification: FunctionReference }>;
 export type AxisSpecification = Readonly<{
   mode: "recursive" | "terminal";
+  /** Ontological presence-only mode: score the relationship's existence and ignore its value/descendants. */
+  recursivePresenceOnly?: boolean;
   metric?: FunctionReference; normalization?: FunctionReference; customMetric?: string;
   polygon: PolygonSpecification;
   weights: Readonly<Record<string, number>>;
@@ -138,8 +140,10 @@ export function compileAxis(registry: TensorCatalog, axis: FctQueryNode | undefi
     }
   }
   const recursiveMetricNode=single(axis,"metric");
-  const recursiveOntologicalParent=mode==="recursive"&&hasChildren&&hasScoredChildMetadata&&Boolean(recursiveMetricNode)&&functionRef(registry,recursiveMetricNode,MUI+"RDFTermIdentity",["DistanceFunction","SimilarityFunction"]).iri===MUI+"OntologicalDistance";
-  if (mode === "recursive" && hasMetricFeatures && (recursiveMetricNode || single(axis, "normalization")) && !recursiveOntologicalParent) fail("recursive comparison consumes child polygon closeness directly");
+  const recursiveOntological=mode==="recursive"&&Boolean(recursiveMetricNode)&&functionRef(registry,recursiveMetricNode,MUI+"RDFTermIdentity",["DistanceFunction","SimilarityFunction"]).iri===MUI+"OntologicalDistance";
+  const recursivePresenceOnly=Boolean(recursiveOntological&&hasChildren&&!hasScoredChildMetadata);
+  const recursiveOntologicalSuppressed=Boolean(recursiveOntological&&hasChildren&&hasScoredChildMetadata);
+  if (mode === "recursive" && hasMetricFeatures && (recursiveMetricNode || single(axis, "normalization")) && !recursiveOntological) fail("recursive comparison consumes child polygon closeness directly");
   if (mode === "terminal" && (single(axis, "aggregation") || single(axis, "specification"))) fail("terminal axis has no child polygon");
   const weights: Record<string, number> = Object.fromEntries(featureIds.map(id => [id, 5]));
   let propertyWeight=5;
@@ -169,5 +173,5 @@ export function compileAxis(registry: TensorCatalog, axis: FctQueryNode | undefi
   const semantic = single(p,"semantic"), cardinality = single(p,"cardinality");
   for (const n of [semantic,cardinality]) if(n) leaf(n,["under","over"]);
   const penalty = Object.freeze({tau:decimal(p?.attributes.threshold,.5,0,1,true),semanticUnder:decimal(semantic?.attributes.under,0,0),semanticOver:decimal(semantic?.attributes.over,0,0),cardinalityUnder:decimal(cardinality?.attributes.under,0,0),cardinalityOver:decimal(cardinality?.attributes.over,0,0)});
-  return Object.freeze({mode,metric,normalization,...(customMetric!==undefined?{customMetric}:{}),polygon:polygonSpecification(registry,axis),weights:Object.freeze(weights),propertyWeight,unionAggregations:Object.freeze(unionAggregations),missing:Object.freeze({iri:missing.iri,version:missing.version}),ties,penalty});
+  return Object.freeze({mode,...(recursivePresenceOnly?{recursivePresenceOnly:true}:{}),metric:recursiveOntologicalSuppressed?undefined:metric,normalization:recursiveOntologicalSuppressed?undefined:normalization,...(customMetric!==undefined?{customMetric}:{}),polygon:polygonSpecification(registry,axis),weights:Object.freeze(weights),propertyWeight,unionAggregations:Object.freeze(unionAggregations),missing:Object.freeze({iri:missing.iri,version:missing.version}),ties,penalty});
 }

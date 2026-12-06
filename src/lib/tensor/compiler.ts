@@ -41,7 +41,7 @@ export function prototypeTerm(n:FctQueryNode):SankeyTerm {
 // owns the BIND result, while pid identifies the source relationship. OR and
 // exclusion remain unsupported as scoring alternatives.
 const eligibleRelationship=(n:FctQueryNode)=>relation(n)&&!n.attributes.uid&&!truth(n.attributes.exclude)&&((!n.attributes.derive&&!n.attributes.pid)||(["inline","function","regex","split"].includes(n.attributes.derive??"")&&Boolean(n.attributes.pid)));
-const hasScoredChildAxisMetadata=(nodes:readonly FctQueryNode[]):boolean=>nodes.some(n=>eligibleRelationship(n)&&Boolean(axisChild(n)?.children.some(child=>["weight","metric","normalization"].includes(child.name))));
+export const hasScoredChildAxisMetadata=(nodes:readonly FctQueryNode[]):boolean=>nodes.some(n=>eligibleRelationship(n)&&Boolean(axisChild(n)?.children.some(child=>["weight","metric","normalization"].includes(child.name))));
 /** An authored Axis owns its existing explicit feature declarations. Only
  * unconfigured relationships infer prototype features from constant bindings.
  * Nonconstant constraints and mixed nonconstant OR groups remain filters. */

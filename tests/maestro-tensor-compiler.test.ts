@@ -140,7 +140,7 @@ test("focused Resemblance evidence projects an unscored derived facet through it
  const derivedBranch=parent.children.find(branch=>branch.id==="ae")!;
  const focused=compileTensorFocusedEvidencePlan(plan,[parent,derivedBranch]);
  assert.ok(focused.authoring.branches.some(branch=>branch.id==="ae"&&branch.hardRid==="ae"));
- assert.match(focused.sparql,/BIND\\s*\\(/);
+ assert.match(focused.sparql,/BIND\s*\(/);
  assert.ok(focused.projection.columns.some(column=>column.branchId==="ae"));
 });
 test("invalid weight references are diagnosed before an empty prototype axis",()=>{

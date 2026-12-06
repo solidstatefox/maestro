@@ -91,6 +91,7 @@ function customAggregationValues(
   rows: readonly import("./evidence").EvidenceRow[],
   kinds: MaestroKindSnapshot,
   resolved?: ReadonlyMap<number,ReadonlyMap<string,number>>,
+  derivedResolved?: ReadonlyMap<number,ReadonlyMap<string,number>>,
   derivedNodeIds: ReadonlySet<string> = new Set(),
 ): Record<string, number> {
   const values: Record<string, number> = Object.create(null);
@@ -424,12 +425,7 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
         aggregationBindings.set(rowIndex,bindings);
       }
     }
-    if(options.resolvedAggregationBindings!==undefined)for(const [rowIndex,bindings] of resolvedAggregationByRow){
-      const target=aggregationBindings.get(rowIndex)??new Map<string,number>();
-      for(const [nodeId,value] of bindings)target.set(nodeId,value);
-      aggregationBindings.set(rowIndex,target);
-    }
-    const base = state === "scored" ? unit(spec.customAggregation ? evaluateCustomAggregation(spec.customAggregation.latex, customAggregationValues(spec.customAggregation, witnessRows, evidence.rows, kinds, aggregationBindings, derivedAggregationNodeIds), mathEngine, mathExpressions) : registry.aggregate(aggregation.iri, scores, weights, aggregation.metadata, aggregation.version)) : null;
+    const base = state === "scored" ? unit(spec.customAggregation ? evaluateCustomAggregation(spec.customAggregation.latex, customAggregationValues(spec.customAggregation, witnessRows, evidence.rows, kinds, options.resolvedAggregationBindings===undefined?undefined:resolvedAggregationByRow, aggregationBindings, derivedAggregationNodeIds), mathEngine, mathExpressions) : registry.aggregate(aggregation.iri, scores, weights, aggregation.metadata, aggregation.version)) : null;
     const score = base === null ? null : unit(registry.specification(specification.iri, base, groups, specification.version));
     check();
     const trace:PolygonTrace=Object.freeze({ prototype: termCopy(prototype), candidate: termCopy(candidate), witnessRows: witnessCopy(witnessRows), state, base, score, aggregation, specification, axes: Object.freeze(weightedAxes) });

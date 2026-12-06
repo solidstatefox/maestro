@@ -96,6 +96,21 @@ test("ontological parent metric is suppressed when scored child axes exist but r
  assert.equal(single.specification.mode,"terminal");
  assert.equal(single.specification.metric?.iri,MUI+"OntologicalDistance");
 });
+test("recursive Ontological Distance is presence-only unless a direct child axis carries scoring metadata",()=>{
+ const tree=fixture();
+ get(tree,"e").children=get(tree,"e").children.filter(child=>child.name!=="axis");
+ get(tree,"g").children=get(tree,"g").children.filter(child=>child.name!=="axis");
+ get(tree,"d").children.push(n("ae","axis",{},[
+  n("af","metric",{iri:MUI+"OntologicalDistance"}),
+  n("ag","normalization",{iri:MUI+"ExactMatchNormalization"})
+ ]));
+ const plan=compileTensorAuthoring(tree,registry);
+ const parent=plan.prototype.axes.find(axis=>axis.branch.id==="d")!;
+ assert.equal(parent.specification.recursivePresenceOnly,true);
+ assert.equal(parent.specification.metric,undefined);
+ assert.equal(parent.features[0].children.length,2);
+ assert.match(serializeFctQuery(tree),/OntologicalDistance/);
+});
 test("derived numeric facets compile as Resemblance scoring relationships",()=>{
  const tree=fixture();
  const derived=prop("ae","urn:maestro:derived:red",[lit("af","555")],{derive:"function",pid:"d",label:"Red"});

@@ -257,6 +257,15 @@ test('Ontological distance scores axis presence, ignores candidate vertex values
  assert.equal(absent.unresolved[0].axes[0].features[0].missing,true);
 });
 
+test('derived facet outputs participate in Resemblance using their configured numeric metric',async()=>{
+ const base=axis('n3',[feat('n3value',num(555))],spec({metric:ref('AbsoluteDistance'),normalization:ref('LinearNormalization',{scale:100})}));
+ const derived={...base,branch:{...base.branch,iri:'urn:maestro:derived:n3'}};
+ const result=await run([derived],[candidate('candidate',[ca('n3',[object(num(500))])])]);
+ const pair=result.ranked[0].trace.axes[0].features[0].pairs[0];
+ near(pair.raw,55);near(pair.closeness,.45);
+ assert.equal(pair.provenance,'metric');
+});
+
 test('recursive Ontological Distance scores relationship presence and ignores values/descendants without scored child axes',async()=>{
  const childAxis=axis('gender',[feat('female',text('female'))],spec({metric:ref('RDFTermIdentity'),normalization:ref('IdentityNormalization')}));
  const parent=axis('hasChild',[feat('child',u('prototype-child'),1,[childAxis])],spec({mode:'recursive',recursivePresenceOnly:true,metric:undefined,normalization:undefined}));

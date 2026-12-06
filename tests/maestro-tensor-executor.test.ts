@@ -257,6 +257,30 @@ test('Ontological distance scores axis presence, ignores candidate vertex values
  assert.equal(absent.unresolved[0].axes[0].features[0].missing,true);
 });
 
+test('recursive Ontological Distance scores relationship presence and ignores values/descendants without scored child axes',async()=>{
+ const childAxis=axis('gender',[feat('female',text('female'))],spec({metric:ref('RDFTermIdentity'),normalization:ref('IdentityNormalization')}));
+ const parent=axis('hasChild',[feat('child',u('prototype-child'),1,[childAxis])],spec({mode:'recursive',recursivePresenceOnly:true,metric:undefined,normalization:undefined}));
+ const literalCandidate=object(text('candidate child value'),[ca('gender',[object(text('male'))])]);
+ const result=await run([parent],[candidate('alice-match',[ca('hasChild',[literalCandidate])])]);
+ near(result.ranked[0].score,1);
+ const pair=result.ranked[0].trace.axes[0].features[0].pairs[0];
+ assert.equal(pair.raw,0);assert.equal(pair.closeness,1);assert.equal(pair.child,undefined);
+ assert.equal(result.ranked[0].trace.axes[0].features[0].pairs[0].provenance,'metric');
+});
+
+test('recursive Ontological parent yields to explicitly scored child features, including literal-valued vertices',async()=>{
+ const gender=axis('gender',[feat('female',text('female'))],spec({metric:ref('RDFTermIdentity'),normalization:ref('IdentityNormalization')}));
+ const parent=axis('hasChild',[feat('child',u('prototype-child'),1,[gender])],spec({mode:'recursive',metric:undefined,normalization:undefined}));
+ const female=object(text('child literal'),[ca('gender',[object(text('female'))])]);
+ const male=object(u('child-resource'),[ca('gender',[object(text('male'))])]);
+ const result=await run([parent],[candidate('alice-female-child',[ca('hasChild',[female,male])])]);
+ const feature=result.ranked[0].trace.axes[0].features[0];
+ assert.equal(feature.pairs.length,2);
+ assert.ok(feature.pairs.every(pair=>pair.child));
+ assert.equal(feature.pairs.find(pair=>pair.candidate.value==='child literal')?.child?.score,1);
+ assert.equal(feature.pairs.find(pair=>pair.candidate.value==='urn:child-resource')?.child?.score,0);
+ near(result.ranked[0].score,1);
+});
 test('custom aggregation applies recursively without bypassing the parent polygon stages',async()=>{
  const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\frac{x_1+x_2}{2}`,arguments:[{name:'x_1',nodeId:'a1'},{name:'x_2',nodeId:'b2'}]}};
  const child=axis('child',[feat('leaf',num(100))],spec({polygon:custom}));

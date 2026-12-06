@@ -1169,7 +1169,7 @@ typeof step.length === "string"
                                 current.filter(item => item.id !== step.id)
                               )}
                             >
-                              Remove
+                              <Trash2 className="mr-1 size-4" aria-hidden="true"/> Remove
                             </Button>
                           </div>
 
@@ -1396,7 +1396,7 @@ typeof step.length === "string"
             size="sm"
             onClick={() => removePipelinePass(pass)}
           >
-            Remove
+            <Trash2 className="mr-1 size-4" aria-hidden="true"/> Remove
           </Button>
         </li>
       ))}
@@ -1428,7 +1428,7 @@ typeof step.length === "string"
               <Button variant="outline"
                 type="button"
                 disabled={previewBusy || !expressionText.trim()}
-                size="icon"
+                size="sm"
                 onClick={requestPreview}
               >
                 {previewBusy ? "Evaluating…" : "Preview input output"}

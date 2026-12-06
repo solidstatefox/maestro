@@ -210,7 +210,7 @@ function AggregationFunctionEditor({definitions,node,onChange,variables,savedDef
       if(value==="__custom__"){onChange({...axisNode("aggregation",{type:"custom"}),id:node.id,children:[{...axisNode("latex"),text:node.children.find(c=>c.name==="latex")?.text??""},...node.children.filter(c=>c.name==="argument")]});return;}
       const definition=definitions.find(d=>choiceId(d)===value);if(definition){onSavePreference?.(false,"","1.0.0",node.id);onChange({...axisNode("aggregation",{iri:definition.iri,version:definition.version}),id:node.id});}
     }}>
-      <SelectTrigger id={id} aria-label="Aggregation function"><SelectValue/></SelectTrigger><SelectContent>{!current&&!custom&&<SelectItem value="unavailable" disabled>Unavailable — {node.attributes.iri}</SelectItem>}{definitions.map(d=><SelectItem key={choiceId(d)} value={choiceId(d)}>{d.label} ({d.version})</SelectItem>)}<SelectItem value="__custom__" disabled={!variables.length}>Custom formula…</SelectItem></SelectContent>
+      <SelectTrigger id={id} aria-label="Aggregation function"><SelectValue/></SelectTrigger><SelectContent>{!current&&!custom&&<SelectItem value="unavailable" disabled>Unavailable — {node.attributes.iri}</SelectItem>}{definitions.map(d=><SelectItem key={choiceId(d)} value={choiceId(d)}>{d.label} ({d.version})</SelectItem>)}<SelectItem value="__custom__">Custom formula…</SelectItem></SelectContent>
     </Select>
     {custom?<CustomAggregationEditor node={node} onChange={onChange} variables={variables} savedDefinitions={savedDefinitions} sessionAvailable={sessionAvailable} onSavePreference={onSavePreference}/>:current?<p className="text-xs text-muted-foreground">{current.domain} {current.formula}</p>:null}
   </div>;

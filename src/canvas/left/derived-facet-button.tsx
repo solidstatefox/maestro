@@ -706,7 +706,7 @@ typeof step.length === "string"
           <Label className="block space-y-1 text-sm">
             Facet name
             <Input
-              className="w-full rounded border bg-background px-2 py-1.5"
+              className="w-full "
               required
               aria-required="true"
               maxLength={120}
@@ -762,7 +762,7 @@ typeof step.length === "string"
 
         setNextFunction(found?.id ?? "");
       }}
-      className="w-full rounded border bg-background px-2 py-1"
+      className="w-full "
       placeholder="Search functions…"
     />
 
@@ -771,7 +771,7 @@ typeof step.length === "string"
         aria-label="Function catalogue"
         value={nextFunction}
         onChange={event => setNextFunction(event.target.value)}
-        className="min-w-[180px] flex-1 rounded border bg-background px-2 py-1.5"
+        className="min-w-[180px] flex-1"
       >
         {!availableFunctionCatalog.some(spec =>
           [spec.label, spec.id, spec.notation, spec.description]
@@ -834,7 +834,7 @@ typeof step.length === "string"
 
             <StyledSelect
               aria-label={`Function ${index + 1}`}
-              className="min-w-[165px] flex-1 rounded border bg-background px-1.5 py-1"
+              className="min-w-[165px] flex-1"
               value={step.functionId}
               onChange={event => setSteps(current =>
                 current.map(item =>
@@ -899,7 +899,7 @@ typeof step.length === "string"
                   <span className="text-xs font-medium text-muted-foreground">From</span>
                   <StyledSelect
                     aria-label={`Source radix ${index + 1}`}
-                    className="rounded border bg-background px-2 py-1"
+                    className=""
                     value={source}
                     disabled={serverSoftwareLoading || availableSources.length === 0}
                     title="Choose the input representation (Binary means octets)"
@@ -932,7 +932,7 @@ typeof step.length === "string"
 
                   <StyledSelect
                     aria-label={`Target radix ${index + 1}`}
-                    className="rounded border bg-background px-2 py-1"
+                    className=""
                     value={target}
                     disabled={serverSoftwareLoading || targets.length === 0}
                     title="Choose the output representation"
@@ -962,7 +962,7 @@ typeof step.length === "string"
                 <Input
                   aria-label={`${spec.label}: ${spec.parameter.label}`}
                   title={spec.parameter.label}
-                  className="w-24 rounded border bg-background px-2 py-1 font-mono text-xs"
+                  className="w-24  font-mono text-xs"
                   value={step.parameter}
                   onChange={event => setSteps(current =>
                     current.map(item =>
@@ -975,7 +975,7 @@ typeof step.length === "string"
 
                 <StyledSelect
                   aria-label={`Input binding ${index + 1}`}
-                  className="max-w-44 rounded border bg-background p-1 text-xs"
+                  className="max-w-44"
                   value={step.parameter.startsWith("?") ? step.parameter : ""}
                   onChange={event => setSteps(current =>
                     current.map(item =>
@@ -1078,7 +1078,7 @@ typeof step.length === "string"
                   <div className="flex flex-wrap gap-2">
                     <StyledSelect
                       aria-label="Next text operation"
-                      className="min-w-0 flex-1 rounded border bg-background px-2 py-1.5"
+                      className="min-w-0 flex-1 "
                       value={nextTextOperation}
                       onChange={event => setNextTextOperation(event.target.value as DerivedTextOperation)}
                     >
@@ -1118,7 +1118,7 @@ typeof step.length === "string"
 
                             <StyledSelect
                               aria-label={`Text operation ${index + 1}`}
-                              className="min-w-[165px] flex-1 rounded border bg-background px-1.5 py-1"
+                              className="min-w-[165px] flex-1"
                               value={step.operation}
                               onChange={event => setTextSteps(current =>
                                 current.map(item =>
@@ -1185,7 +1185,7 @@ typeof step.length === "string"
                                 <span className="text-xs">Pattern</span>
                                 <Input
                                   aria-label={`Pattern for text operation ${index + 1}`}
-                                  className="w-full rounded border bg-background px-2 py-1 font-mono text-xs"
+                                  className="w-full  font-mono text-xs"
                                   value={step.pattern}
                                   onChange={event => setTextSteps(current =>
                                     current.map(item =>
@@ -1202,7 +1202,7 @@ typeof step.length === "string"
                                 <Input
                                   aria-label={`Regex flags for text operation ${index + 1}`}
                                   placeholder="i, m, s, x"
-                                  className="w-full rounded border bg-background px-2 py-1 font-mono text-xs"
+                                  className="w-full  font-mono text-xs"
                                   value={step.flags}
                                   onChange={event => setTextSteps(current =>
                                     current.map(item =>
@@ -1229,7 +1229,7 @@ typeof step.length === "string"
                                   min="1"
                                   step="1"
                                   aria-label={`Substring start for text operation ${index + 1}`}
-                                  className="w-full rounded border bg-background px-2 py-1 font-mono text-xs"
+                                  className="w-full  font-mono text-xs"
                                   value={step.start}
                                   onChange={event => setTextSteps(current =>
                                     current.map(item =>
@@ -1248,7 +1248,7 @@ typeof step.length === "string"
                                   min="0"
                                   step="1"
                                   aria-label={`Substring length for text operation ${index + 1}`}
-                                  className="w-full rounded border bg-background px-2 py-1 font-mono text-xs"
+                                  className="w-full  font-mono text-xs"
                                   value={step.length}
                                   onChange={event => setTextSteps(current =>
                                     current.map(item =>
@@ -1271,7 +1271,7 @@ typeof step.length === "string"
                               </span>
                               <Input
                                 aria-label={`${step.operation === "replace" ? "Replacement" : "Suffix"} for text operation ${index + 1}`}
-                                className="w-full rounded border bg-background px-2 py-1 font-mono text-xs"
+                                className="w-full  font-mono text-xs"
                                 value={step.replacement}
                                 onChange={event => setTextSteps(current =>
                                   current.map(item =>
@@ -1332,7 +1332,7 @@ typeof step.length === "string"
               <Label className="block space-y-1 text-sm">
                 SPARQL expression
                 <Textarea
-                  className="w-full rounded border bg-background px-2 py-1.5 font-mono text-xs"
+                  className="w-full  font-mono text-xs"
                   rows={5}
                   maxLength={4096}
                   spellCheck={false}
@@ -1356,7 +1356,7 @@ typeof step.length === "string"
     <div className="flex flex-wrap gap-2">
       <StyledSelect
         aria-label="Pipeline pass type"
-        className="min-w-0 flex-1 rounded border bg-background px-2 py-1.5"
+        className="min-w-0 flex-1 "
         value={nextPipelineMode}
         onChange={event =>
           setNextPipelineMode(event.target.value as DerivedPassMode)

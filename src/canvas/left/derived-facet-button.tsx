@@ -1,12 +1,13 @@
 "use client";
 import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import { ErrorDetails } from "@/components/ui/error-details";
-import { useEffect, useLayoutEffect, useRef, useMemo, useState } from "react";
+import { Children, isValidElement, useEffect, useLayoutEffect, useRef, useMemo, useState, type ReactNode } from "react";
 import { Braces, SquareFunction, Pencil, Copy, Check, ArrowRight, LoaderCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { LeftWidgetButtonTray, type LeftWidgetTrayAction } from "@/components/ui/left-widget-button-tray";
 import type { DerivedRegexField } from "@/lib/fct-derived-facets";
@@ -52,6 +53,28 @@ import type { EndpointOption } from "@/canvas/top/appbar";
 
 type DiscoveryAuthority = { coordinator: MaestroQueryViewCoordinator; scope: MaestroQueryScope; generation: number; sessionKey: string };
 const isCancelled = (error: unknown) => Boolean(error && typeof error === "object" && "name" in error && error.name === "AbortError");
+type NativeOptionProps = { value?: string; disabled?: boolean; children?: ReactNode; label?: string };
+function StyledSelect({value,onChange,children,disabled,className,title,...props}:{value:string;onChange:(event:{target:{value:string}})=>void;children:ReactNode;disabled?:boolean;className?:string;title?:string;"aria-label"?:string}) {
+  const items:ReactNode[]=[];
+  const append=(nodes:ReactNode[])=>Children.forEach(nodes,child=>{
+    if(!isValidElement(child))return;
+    const element=child as React.ReactElement<NativeOptionProps>;
+    if(element.type==="option"){
+      const option=element.props;
+      items.push(<SelectItem key={String(option.value??items.length)} value={String(option.value??"")} disabled={option.disabled}>{option.children}</SelectItem>);
+    }else if(element.type==="optgroup"){
+      const group=element.props;
+      items.push(<SelectItem key={"group-"+items.length} value={"__group_"+items.length} disabled>{group.label}</SelectItem>);
+      append(Children.toArray(group.children));
+    }
+  });
+  append(Children.toArray(children));
+  return <Select value={value} onValueChange={next=>onChange({target:{value:next}})} disabled={disabled}>
+    <SelectTrigger className={className} title={title} {...props}><SelectValue/></SelectTrigger>
+    <SelectContent>{items}</SelectContent>
+  </Select>;
+}
+
 /** Generic action: the approval-filtered SHACL provider defines which
  * predicates and capture fields apply, never a hard-coded email name in JSX. */
 export function DerivedFacetButton({ source, coordinator, scope, generation, sessionKey, approvalRevision }: DiscoveryAuthority & { source: FctQueryNode; approvalRevision: number }) {
@@ -741,7 +764,7 @@ typeof step.length === "string"
     />
 
     <div className="flex flex-wrap items-center gap-2">
-      <select
+      <StyledSelect
         aria-label="Function catalogue"
         value={nextFunction}
         onChange={event => setNextFunction(event.target.value)}
@@ -775,7 +798,7 @@ typeof step.length === "string"
               ))}
           </optgroup>
         ))}
-      </select>
+      </StyledSelect>
 
       <Button
         type="button"
@@ -806,7 +829,7 @@ typeof step.length === "string"
               {index + 1}.
             </span>
 
-            <select
+            <StyledSelect
               aria-label={`Function ${index + 1}`}
               className="min-w-[165px] flex-1 rounded border bg-background px-1.5 py-1"
               value={step.functionId}
@@ -841,7 +864,7 @@ typeof step.length === "string"
                     ))}
                 </optgroup>
               ))}
-            </select>
+            </StyledSelect>
 
             {step.functionId === "toRadix" && (() => {
               const availableSources = DERIVED_RADIX_OPTIONS.filter(option =>
@@ -871,7 +894,7 @@ typeof step.length === "string"
                     </span>
                   )}
                   <span className="text-xs font-medium text-muted-foreground">From</span>
-                  <select
+                  <StyledSelect
                     aria-label={`Source radix ${index + 1}`}
                     className="rounded border bg-background px-2 py-1"
                     value={source}
@@ -899,12 +922,12 @@ typeof step.length === "string"
                         {option.label}
                       </option>
                     ))}
-                  </select>
+                  </StyledSelect>
 
                   <span aria-hidden="true">→</span>
                   <span className="text-xs font-medium text-muted-foreground">To</span>
 
-                  <select
+                  <StyledSelect
                     aria-label={`Target radix ${index + 1}`}
                     className="rounded border bg-background px-2 py-1"
                     value={target}
@@ -926,7 +949,7 @@ typeof step.length === "string"
                           {option.label}
                         </option>
                       ))}
-                  </select>
+                  </StyledSelect>
                 </div>
               );
             })()}
@@ -947,7 +970,7 @@ typeof step.length === "string"
                   )}
                 />
 
-                <select
+                <StyledSelect
                   aria-label={`Input binding ${index + 1}`}
                   className="max-w-44 rounded border bg-background p-1 text-xs"
                   value={step.parameter.startsWith("?") ? step.parameter : ""}
@@ -968,7 +991,7 @@ typeof step.length === "string"
                       {ref.kind}: {ref.label} · ?{ref.id}
                     </option>
                   ))}
-                </select>
+                </StyledSelect>
               </>
             )}
 
@@ -1050,7 +1073,7 @@ typeof step.length === "string"
                   <div className="font-medium">Add text operation</div>
 
                   <div className="flex flex-wrap gap-2">
-                    <select
+                    <StyledSelect
                       aria-label="Next text operation"
                       className="min-w-0 flex-1 rounded border bg-background px-2 py-1.5"
                       value={nextTextOperation}
@@ -1059,7 +1082,7 @@ typeof step.length === "string"
                       {DERIVED_TEXT_CATALOG.map(item => (
                         <option key={item.id} value={item.id}>{item.label}</option>
                       ))}
-                    </select>
+                    </StyledSelect>
 
                     <Button
                       type="button"
@@ -1090,7 +1113,7 @@ typeof step.length === "string"
                               {index + 1}.
                             </span>
 
-                            <select
+                            <StyledSelect
                               aria-label={`Text operation ${index + 1}`}
                               className="min-w-[165px] flex-1 rounded border bg-background px-1.5 py-1"
                               value={step.operation}
@@ -1113,7 +1136,7 @@ typeof step.length === "string"
                               {DERIVED_TEXT_CATALOG.map(item => (
                                 <option key={item.id} value={item.id}>{item.label}</option>
                               ))}
-                            </select>
+                            </StyledSelect>
 
                             <Button
                               type="button"
@@ -1328,7 +1351,7 @@ typeof step.length === "string"
     <div className="font-medium">Pipeline passes ({pipeline.length}/3)</div>
 
     <div className="flex flex-wrap gap-2">
-      <select
+      <StyledSelect
         aria-label="Pipeline pass type"
         className="min-w-0 flex-1 rounded border bg-background px-2 py-1.5"
         value={nextPipelineMode}
@@ -1342,7 +1365,7 @@ typeof step.length === "string"
             {item.label}
           </option>
         ))}
-      </select>
+      </StyledSelect>
 
       <Button
         type="button"

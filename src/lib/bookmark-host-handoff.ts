@@ -27,8 +27,11 @@ export function bookmarkAtCurrentHost(
     };
     if (!validQuery(incomingQuery)) {
       if (!validQuery(bookmarkQueryXml)) return null;
-      saved.searchParams.set("q", encodeShareQueryParameter(bookmarkQueryXml));
+      incomingQuery = bookmarkQueryXml;
     }
+    // Retargeting republishes the URL, so normalize legacy uncompressed q
+    // values as well as already-compressed ones at this URL boundary.
+    saved.searchParams.set("q", encodeShareQueryParameter(incomingQuery));
     // Preserve *everything* except the application origin; no cross-host
     // redirect, network fetch, server ID lookup, or new History visit here.
     return new URL(saved.pathname + saved.search + saved.hash, current.origin).href;

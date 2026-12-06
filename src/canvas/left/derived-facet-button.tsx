@@ -2,7 +2,7 @@
 import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { Children, isValidElement, useEffect, useLayoutEffect, useRef, useMemo, useState, type ReactNode, type ReactElement } from "react";
-import { Braces, SquareFunction, Pencil, Copy, Check, ArrowRight, ArrowUp, ArrowDown, LoaderCircle } from "lucide-react";
+import { Braces, SquareFunction, Pencil, Copy, Check, ArrowRight, ArrowUp, ArrowDown, LoaderCircle, Plus, Trash2 } from "lucide-react";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -631,7 +631,7 @@ typeof step.length === "string"
             ? `Edit derived facet ${editNode.attributes.label || editNode.id}`
             : `Derive a function from ${sourceLabel}`}
           onClick={openEditor}
-          className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded border border-input bg-background text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          size="icon"
         >
           {editNode
             ? <Pencil className="size-4" aria-hidden="true" />
@@ -678,7 +678,7 @@ typeof step.length === "string"
 
                 <Button variant="outline"
                   type="button"
-                  className="inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-xs hover:bg-accent disabled:opacity-40"
+                  size="sm"
                   disabled={!serverSoftware?.product}
                   onClick={() => void copyGraphServerLine()}
                   aria-label="Copy graph server information"
@@ -805,7 +805,7 @@ typeof step.length === "string"
 
       <Button variant="outline"
         type="button"
-        className="rounded border px-3 py-1.5 hover:bg-accent"
+        size="sm"
         disabled={
           !selectedFunction ||
           !availableFunctionCatalog.some(spec =>
@@ -818,7 +818,7 @@ typeof step.length === "string"
         }
         onClick={addFunction}
       >
-        + Add
+        <Plus className="mr-1 size-4" aria-hidden="true"/> Add
       </Button>
     </div>
 
@@ -1002,7 +1002,7 @@ typeof step.length === "string"
               type="button"
               aria-label={`Move function ${index + 1} inward`}
               disabled={index === 0}
-              className="rounded border px-2 py-1 disabled:opacity-40"
+              size="icon"
               onClick={() => moveStep(index, -1)}
             >
               <ArrowUp className="size-4" aria-hidden="true"/>
@@ -1012,7 +1012,7 @@ typeof step.length === "string"
               type="button"
               aria-label={`Move function ${index + 1} outward`}
               disabled={index === steps.length - 1}
-              className="rounded border px-2 py-1 disabled:opacity-40"
+              size="icon"
               onClick={() => moveStep(index, 1)}
             >
               <ArrowDown className="size-4" aria-hidden="true"/>
@@ -1021,12 +1021,12 @@ typeof step.length === "string"
             <Button variant="outline"
               type="button"
               aria-label={`Remove function ${index + 1}`}
-              className="rounded border px-2 py-1"
+              size="sm"
               onClick={() => setSteps(current =>
                 current.filter(item => item.id !== step.id)
               )}
             >
-              Remove
+              <Trash2 className="mr-1 size-4" aria-hidden="true"/> <Trash2 className="mr-1 size-4" aria-hidden="true"/> Remove
             </Button>
           </li>
         );
@@ -1090,10 +1090,10 @@ typeof step.length === "string"
                     <Button variant="outline"
                       type="button"
                       disabled={textSteps.length >= 32}
-                      className="rounded border px-3 py-1.5 disabled:opacity-40"
+                      size="sm"
                       onClick={addTextOperation}
                     >
-                      + Add
+                      <Plus className="mr-1 size-4" aria-hidden="true"/> Add
                     </Button>
                   </div>
 
@@ -1145,7 +1145,7 @@ typeof step.length === "string"
                               type="button"
                               aria-label={`Move text operation ${index + 1} inward`}
                               disabled={index === 0}
-                              className="rounded border px-2 py-1 disabled:opacity-40"
+                              size="icon"
                               onClick={() => moveTextStep(index, -1)}
                             >
                               <ArrowUp className="size-4" aria-hidden="true"/>
@@ -1155,7 +1155,7 @@ typeof step.length === "string"
                               type="button"
                               aria-label={`Move text operation ${index + 1} outward`}
                               disabled={index === textSteps.length - 1}
-                              className="rounded border px-2 py-1 disabled:opacity-40"
+                              size="icon"
                               onClick={() => moveTextStep(index, 1)}
                             >
                               <ArrowDown className="size-4" aria-hidden="true"/>
@@ -1164,7 +1164,7 @@ typeof step.length === "string"
                             <Button variant="outline"
                               type="button"
                               aria-label={`Remove text operation ${index + 1}`}
-                              className="rounded border px-2 py-1"
+                              size="sm"
                               onClick={() => setTextSteps(current =>
                                 current.filter(item => item.id !== step.id)
                               )}
@@ -1372,11 +1372,11 @@ typeof step.length === "string"
 
       <Button variant="outline"
         type="button"
-        className="rounded border px-3 py-1.5 disabled:opacity-40"
+        size="sm"
         disabled={!availablePipelineModes.length || pipeline.length >= 3}
         onClick={addPipelinePass}
       >
-        + Add
+        <Plus className="mr-1 size-4" aria-hidden="true"/> Add
       </Button>
     </div>
 
@@ -1393,7 +1393,7 @@ typeof step.length === "string"
 
           <Button variant="outline"
             type="button"
-            className="rounded border px-2 py-1 text-xs"
+            size="sm"
             onClick={() => removePipelinePass(pass)}
           >
             Remove
@@ -1428,7 +1428,7 @@ typeof step.length === "string"
               <Button variant="outline"
                 type="button"
                 disabled={previewBusy || !expressionText.trim()}
-                className="rounded border px-2 py-1 disabled:opacity-40"
+                size="icon"
                 onClick={requestPreview}
               >
                 {previewBusy ? "Evaluating…" : "Preview input output"}
@@ -1484,7 +1484,7 @@ typeof step.length === "string"
        <DialogFooter className="shrink-0 border-t pt-3">
           <Button variant="outline"
             type="button"
-            className="rounded border px-3 py-1.5 text-sm hover:bg-accent"
+            size="default"
             onClick={() => setOpen(false)}
           >
             Cancel
@@ -1492,7 +1492,7 @@ typeof step.length === "string"
 
           <Button variant="outline"
             type="button"
-            className="rounded border px-3 py-1.5 text-sm hover:bg-accent disabled:opacity-40"
+            size="default"
             disabled={!name.trim()}
             onClick={() => apply(false)}
           >
@@ -1501,7 +1501,7 @@ typeof step.length === "string"
 
           <Button variant="default"
             type="button"
-            className="rounded bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-40"
+            size="default"
             disabled={!name.trim()}
             onClick={() => apply(true)}
           >

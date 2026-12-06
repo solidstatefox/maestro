@@ -413,7 +413,7 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
       return Object.freeze({...a, activeWeight:weight});
     });
     if (state === "scored" && !maxActive) state = "unknown";
-    const derivedAggregationNodeIds=new Set(weightedAxes.filter(axis=>axis.branch.iri.startsWith("urn:maestro:derived:")).map(axis=>axis.branchId));
+    const derivedAggregationNodeIds=new Set(weightedAxes.filter(axis=>axis.predicate.startsWith("urn:maestro:derived:")).map(axis=>axis.branchId));
     const aggregationBindings=new Map<number,Map<string,number>>();
     for(const axis of weightedAxes){
       if(!derivedAggregationNodeIds.has(axis.branchId))continue;

@@ -56,12 +56,15 @@ const isCancelled = (error: unknown) => Boolean(error && typeof error === "objec
 type NativeOptionProps = { value?: string; disabled?: boolean; children?: ReactNode; label?: string };
 function StyledSelect({value,onChange,children,disabled,className,title,...props}:{value:string;onChange:(event:{target:{value:string}})=>void;children:ReactNode;disabled?:boolean;className?:string;title?:string;"aria-label"?:string}) {
   const items:ReactNode[]=[];
+  let placeholder:string|undefined;
   const append=(nodes:ReactNode[])=>Children.forEach(nodes,child=>{
     if(!isValidElement(child))return;
     const element=child as React.ReactElement<NativeOptionProps>;
     if(element.type==="option"){
       const option=element.props;
-      items.push(<SelectItem key={String(option.value??items.length)} value={String(option.value??"")} disabled={option.disabled}>{option.children}</SelectItem>);
+      const optionValue=String(option.value??"");
+      if(!optionValue){placeholder=String(option.children??"");return;}
+      items.push(<SelectItem key={optionValue} value={optionValue} disabled={option.disabled}>{option.children}</SelectItem>);
     }else if(element.type==="optgroup"){
       const group=element.props;
       items.push(<SelectItem key={"group-"+items.length} value={"__group_"+items.length} disabled>{group.label}</SelectItem>);
@@ -70,7 +73,7 @@ function StyledSelect({value,onChange,children,disabled,className,title,...props
   });
   append(Children.toArray(children));
   return <Select value={value} onValueChange={next=>onChange({target:{value:next}})} disabled={disabled}>
-    <SelectTrigger className={className} title={title} {...props}><SelectValue/></SelectTrigger>
+    <SelectTrigger className={className} title={title} {...props}><SelectValue placeholder={placeholder}/></SelectTrigger>
     <SelectContent>{items}</SelectContent>
   </Select>;
 }

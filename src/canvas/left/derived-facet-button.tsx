@@ -625,7 +625,7 @@ typeof step.length === "string"
   return <>
     <Tooltip>
       <TooltipTrigger render={
-        <Button
+        <Button variant="outline"
           type="button"
           aria-label={editNode
             ? `Edit derived facet ${editNode.attributes.label || editNode.id}`
@@ -676,7 +676,7 @@ typeof step.length === "string"
                 </div>
                 {serverSoftwareLoading && <LoaderCircle className="size-3.5 shrink-0 animate-spin text-muted-foreground" aria-label="Checking graph server through proxy"/>}
 
-                <Button
+                <Button variant="outline"
                   type="button"
                   className="inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-xs hover:bg-accent disabled:opacity-40"
                   disabled={!serverSoftware?.product}
@@ -803,7 +803,7 @@ typeof step.length === "string"
         ))}
       </StyledSelect>
 
-      <Button
+      <Button variant="outline"
         type="button"
         className="rounded border px-3 py-1.5 hover:bg-accent"
         disabled={
@@ -998,7 +998,7 @@ typeof step.length === "string"
               </>
             )}
 
-            <Button
+            <Button variant="outline"
               type="button"
               aria-label={`Move function ${index + 1} inward`}
               disabled={index === 0}
@@ -1008,7 +1008,7 @@ typeof step.length === "string"
               <ArrowUp className="size-4" aria-hidden="true"/>
             </Button>
 
-            <Button
+            <Button variant="outline"
               type="button"
               aria-label={`Move function ${index + 1} outward`}
               disabled={index === steps.length - 1}
@@ -1018,7 +1018,7 @@ typeof step.length === "string"
               <ArrowDown className="size-4" aria-hidden="true"/>
             </Button>
 
-            <Button
+            <Button variant="outline"
               type="button"
               aria-label={`Remove function ${index + 1}`}
               className="rounded border px-2 py-1"
@@ -1087,7 +1087,7 @@ typeof step.length === "string"
                       ))}
                     </StyledSelect>
 
-                    <Button
+                    <Button variant="outline"
                       type="button"
                       disabled={textSteps.length >= 32}
                       className="rounded border px-3 py-1.5 disabled:opacity-40"
@@ -1141,7 +1141,7 @@ typeof step.length === "string"
                               ))}
                             </StyledSelect>
 
-                            <Button
+                            <Button variant="outline"
                               type="button"
                               aria-label={`Move text operation ${index + 1} inward`}
                               disabled={index === 0}
@@ -1151,7 +1151,7 @@ typeof step.length === "string"
                               <ArrowUp className="size-4" aria-hidden="true"/>
                             </Button>
 
-                            <Button
+                            <Button variant="outline"
                               type="button"
                               aria-label={`Move text operation ${index + 1} outward`}
                               disabled={index === textSteps.length - 1}
@@ -1161,7 +1161,7 @@ typeof step.length === "string"
                               <ArrowDown className="size-4" aria-hidden="true"/>
                             </Button>
 
-                            <Button
+                            <Button variant="outline"
                               type="button"
                               aria-label={`Remove text operation ${index + 1}`}
                               className="rounded border px-2 py-1"
@@ -1370,7 +1370,7 @@ typeof step.length === "string"
         ))}
       </StyledSelect>
 
-      <Button
+      <Button variant="outline"
         type="button"
         className="rounded border px-3 py-1.5 disabled:opacity-40"
         disabled={!availablePipelineModes.length || pipeline.length >= 3}
@@ -1391,7 +1391,7 @@ typeof step.length === "string"
             {pipelineModes.find(item => item.value === pass)?.label}
           </span>
 
-          <Button
+          <Button variant="outline"
             type="button"
             className="rounded border px-2 py-1 text-xs"
             onClick={() => removePipelinePass(pass)}
@@ -1425,7 +1425,7 @@ typeof step.length === "string"
           <div className="space-y-2 rounded border p-2 text-xs" aria-live="polite">
             <div className="flex items-center justify-between gap-2">
               <strong>Preview</strong>
-              <Button
+              <Button variant="outline"
                 type="button"
                 disabled={previewBusy || !expressionText.trim()}
                 className="rounded border px-2 py-1 disabled:opacity-40"
@@ -1482,7 +1482,7 @@ typeof step.length === "string"
         </div>
       </div>
        <DialogFooter className="shrink-0 border-t pt-3">
-          <Button
+          <Button variant="outline"
             type="button"
             className="rounded border px-3 py-1.5 text-sm hover:bg-accent"
             onClick={() => setOpen(false)}
@@ -1490,7 +1490,7 @@ typeof step.length === "string"
             Cancel
           </Button>
 
-          <Button
+          <Button variant="outline"
             type="button"
             className="rounded border px-3 py-1.5 text-sm hover:bg-accent disabled:opacity-40"
             disabled={!name.trim()}
@@ -1499,7 +1499,7 @@ typeof step.length === "string"
             Apply
           </Button>
 
-          <Button
+          <Button variant="default"
             type="button"
             className="rounded bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-40"
             disabled={!name.trim()}

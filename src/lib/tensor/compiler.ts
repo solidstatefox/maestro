@@ -37,7 +37,7 @@ export function prototypeTerm(n:FctQueryNode):SankeyTerm {
   if(!iri(datatype)) error(`invalid prototype datatype ${n.id}`);
   return {type:"literal",value,datatype,...(lang?{lang}:{})};
 }
-const eligibleRelationship=(n:FctQueryNode)=>relation(n)&&!n.attributes.uid&&!truth(n.attributes.exclude)&&!n.attributes.derive&&!n.attributes.pid;
+// Derived facets are first-class scoring relationships: their canonical node ID\n// owns the BIND result, while pid identifies the source relationship. OR and\n// exclusion remain unsupported as scoring alternatives.\nconst eligibleRelationship=(n:FctQueryNode)=>relation(n)&&!n.attributes.uid&&!truth(n.attributes.exclude);
 const hasScoredDescendantAxisMetadata=(nodes:readonly FctQueryNode[]):boolean=>nodes.some(n=>{const axis=axisChild(n);return Boolean(axis?.children.some(child=>["weight","metric","normalization"].includes(child.name)))||hasScoredDescendantAxisMetadata(n.children);});
 /** An authored Axis owns its existing explicit feature declarations. Only
  * unconfigured relationships infer prototype features from constant bindings.

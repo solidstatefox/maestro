@@ -130,6 +130,19 @@ test("derived numeric facets compile as Resemblance scoring relationships",()=>{
  assert.equal(child.specification.metric?.iri,MUI+"AbsoluteDistance");
  assert.equal(child.specification.normalization?.metadata.scale,100);
 });
+test("focused Resemblance evidence projects an unscored derived facet through its exact BIND",async()=>{
+ const tree=fixture();
+ const derived=prop("ae","urn:maestro:derived:n3",[],{derive:"function",pid:"d",expression:"STR(?d)"});
+ get(tree,"d").children.push(derived);
+ const plan=compileTensorAuthoring(tree,registry);
+ const parent=plan.presentationBranches.find(branch=>branch.id==="d")!;
+ const derivedBranch=parent.children.find(branch=>branch.id==="ae")!;
+ const {compileTensorFocusedEvidencePlan}=await import("../src/lib/tensor/execution-plan");
+ const focused=compileTensorFocusedEvidencePlan({authoring:plan,populationXml:plan.populationXml,branches:plan.branches,projection:undefined,sparql:"",timeoutMs:0} as never,[parent,derivedBranch]);
+ assert.ok(focused.authoring.branches.some(branch=>branch.id==="ae"&&branch.hardRid==="ae"));
+ assert.match(focused.sparql,/BIND\s*\(/);
+ assert.ok(focused.projection.columns.some(column=>column.branchId==="ae"));
+});
 test("invalid weight references are diagnosed before an empty prototype axis",()=>{
  const dangling=fixture();get(dangling,"ab").attributes.feature="h";
  assert.throws(()=>compileTensorAuthoring(dangling,registry),/unknown or duplicate feature h/);

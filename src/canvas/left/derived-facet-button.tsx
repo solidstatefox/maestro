@@ -3,7 +3,7 @@ import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-b
 import { ErrorDetails } from "@/components/ui/error-details";
 import { Children, isValidElement, useEffect, useLayoutEffect, useRef, useMemo, useState, type ReactNode, type ReactElement } from "react";
 import { Braces, SquareFunction, Pencil, Copy, Check, ArrowRight, ArrowUp, ArrowDown, LoaderCircle, Plus, Trash2 } from "lucide-react";
-import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -660,7 +660,7 @@ typeof step.length === "string"
   <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden pr-1">
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden pr-1">
           <div className="space-y-2">
-            <h2 className="text-sm font-semibold">Derived Facet</h2>
+            <DialogTitle>Derived Facet</DialogTitle>
 
             {graphServer && (
               <div className="flex min-w-0 items-center gap-2 rounded border px-2 py-1">

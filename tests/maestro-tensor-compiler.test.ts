@@ -78,6 +78,24 @@ test("custom LaTeX distance formulas round-trip in the metric node without becom
  get(oversized,"e").children.push(n("al","axis",{},[n("am","metric",{type:"custom"},[n("an","latex",{},[],"x".repeat(4097))]),n("ao","normalization",{iri:MUI+"LinearNormalization"}),n("ap","weight",{feature:"f"},[],"5")]));
  assert.throws(()=>compileTensorAuthoring(oversized,registry),/invalid custom metric LaTeX node/);
 });
+test("ontological parent metric is suppressed when scored child axes exist but retained without them",()=>{
+ const tree=fixture();
+ get(tree,"d").children.push(n("ae","axis",{},[
+  n("af","metric",{iri:MUI+"OntologicalDistance"}),
+  n("ag","normalization",{iri:MUI+"ExactMatchNormalization"})
+ ]));
+ const parent=compileTensorAuthoring(tree,registry).prototype.axes[0];
+ assert.equal(parent.specification.mode,"recursive");
+ assert.equal(parent.specification.metric,undefined);
+ assert.equal(parent.features[0].children.length,2);
+ const terminal=fixture();
+ get(terminal,"d").children=get(terminal,"d").children.filter(child=>child.name!=="property");
+ get(terminal,"d").children.push(lit("af","present"));
+ get(terminal,"d").children.push(n("ae","axis",{},[n("af2","metric",{iri:MUI+"OntologicalDistance"})]));
+ const single=compileTensorAuthoring(terminal,registry).prototype.axes[0];
+ assert.equal(single.specification.mode,"terminal");
+ assert.equal(single.specification.metric?.iri,MUI+"OntologicalDistance");
+});
 test("invalid weight references are diagnosed before an empty prototype axis",()=>{
  const dangling=fixture();get(dangling,"ab").attributes.feature="h";
  assert.throws(()=>compileTensorAuthoring(dangling,registry),/unknown or duplicate feature h/);

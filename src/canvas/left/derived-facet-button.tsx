@@ -703,7 +703,7 @@ typeof step.length === "string"
             </p>
           </div>
 
-          <label className="block space-y-1 text-sm">
+          <Label className="block space-y-1 text-sm">
             Facet name
             <Input
               className="w-full rounded border bg-background px-2 py-1.5"
@@ -714,7 +714,7 @@ typeof step.length === "string"
               onChange={event => setName(event.target.value)}
               placeholder="Population Density"
             />
-          </label>
+          </Label>
 
           <Tabs
             value={mode}
@@ -1181,7 +1181,7 @@ typeof step.length === "string"
 
                           {(step.operation === "replace" || step.operation === "regex") && (
                             <div className="grid gap-2 sm:grid-cols-2">
-                              <label className="block space-y-1">
+                              <Label className="block space-y-1">
                                 <span className="text-xs">Pattern</span>
                                 <Input
                                   aria-label={`Pattern for text operation ${index + 1}`}
@@ -1195,9 +1195,9 @@ typeof step.length === "string"
                                     )
                                   )}
                                 />
-                              </label>
+                              </Label>
 
-                              <label className="block space-y-1">
+                              <Label className="block space-y-1">
                                 <span className="text-xs">Regex flags</span>
                                 <Input
                                   aria-label={`Regex flags for text operation ${index + 1}`}
@@ -1212,7 +1212,7 @@ typeof step.length === "string"
                                     )
                                   )}
                                 />
-                              </label>
+                              </Label>
                             </div>
                           )}
 
@@ -1222,7 +1222,7 @@ typeof step.length === "string"
 
                           {step.operation === "substr" && (
                             <div className="grid gap-2 pl-9 sm:grid-cols-2">
-                              <label className="block space-y-1">
+                              <Label className="block space-y-1">
                                 <span className="text-xs">Start (SPARQL one-based)</span>
                                 <Input
                                   type="number"
@@ -1239,9 +1239,9 @@ typeof step.length === "string"
                                     )
                                   )}
                                 />
-                              </label>
+                              </Label>
 
-                              <label className="block space-y-1">
+                              <Label className="block space-y-1">
                                 <span className="text-xs">Length</span>
                                 <Input
                                   type="number"
@@ -1258,14 +1258,14 @@ typeof step.length === "string"
                                     )
                                   )}
                                 />
-                              </label>
+                              </Label>
                             </div>
                           )}
 
 
 
                           {(step.operation === "replace" || step.operation === "concat") && (
-                            <label className="block space-y-1 pl-9">
+                            <Label className="block space-y-1 pl-9">
                               <span className="text-xs">
                                 {step.operation === "replace" ? "Replacement" : "Suffix"}
                               </span>
@@ -1281,7 +1281,7 @@ typeof step.length === "string"
                                   )
                                 )}
                               />
-                            </label>
+                            </Label>
                           )}
                         </li>
                       );
@@ -1329,7 +1329,7 @@ typeof step.length === "string"
             </TabsContent>
 
             <TabsContent value="expression">
-              <label className="block space-y-1 text-sm">
+              <Label className="block space-y-1 text-sm">
                 SPARQL expression
                 <Textarea
                   className="w-full rounded border bg-background px-2 py-1.5 font-mono text-xs"
@@ -1340,7 +1340,7 @@ typeof step.length === "string"
                   onChange={event => setExpression(event.target.value)}
                   placeholder={`xsd:double(?${source.id}) / xsd:double(?otherNodeId)`}
                 />
-              </label>
+              </Label>
             </TabsContent>
 
 

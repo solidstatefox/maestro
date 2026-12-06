@@ -65,8 +65,8 @@ function katexOptionHtml(latex:string):string {
   catch{return latex.replace(/[&<>"]/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[char]??char));}
 }
 const operands='<mo stretchy="false">(</mo><mi>?p</mi><mo>,</mo><msub><mi>?o</mi><mn>1</mn></msub><mo>,</mo><msub><mi>?o</mi><mn>2</mn></msub><mo stretchy="false">)</mo>';
-const distanceNotation='<mi>δ</mi>'+operands;
-const normalizationNotation='<mi>ν</mi><mo stretchy="false">(</mo>'+distanceNotation+'<mo stretchy="false">)</mo><mo>∈</mo><mo>[</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo>]</mo>';
+const distanceNotation='<mi>δ</mi><mo stretchy="false">(</mo><msub><mi>?o</mi><mn>1</mn></msub><mo>,</mo><msub><mi>?o</mi><mn>2</mn></msub><mo stretchy="false">)</mo>';
+const normalizationNotation='<mi>ν</mi><mo stretchy="false">(</mo><mi>δ</mi>'+operands+'<mo stretchy="false">)</mo><mo>∈</mo><mo>[</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo>]</mo>';
 const nu='<mi>ν</mi><mo stretchy="false">(</mo><mi>δ</mi><mo stretchy="false">)</mo><mo>=</mo>';
 const fraction='<mfrac><mi>δ</mi><mi>s</mi></mfrac>';
 const formulas:Record<string,string>={

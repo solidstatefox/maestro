@@ -913,7 +913,7 @@ typeof step.length === "string"
                               ...item,
                               srcRadix: nextSource,
                               tarRadix: nextTargets.includes(item.tarRadix as DerivedRadix)
-                                ? item.tarRadix
+                                ? item.tarRadix ?? nextTargets[0] ?? ""
                                 : nextTargets[0] ?? "",
                             }
                           : item

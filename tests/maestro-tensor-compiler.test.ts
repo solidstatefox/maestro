@@ -127,6 +127,7 @@ test("derived numeric facets compile as Resemblance scoring relationships",()=>{
  const child=parent.features[0].children.find(axis=>axis.branch.id==="ae");
  assert.ok(child,"derived facet should become a scored child axis");
  assert.equal(child.features[0].term.value,"555");
+ assert.equal(child.features[0].provenance,"metric","derived output must be a scored prototype operand, not a hard query-tree filter");
  assert.equal(child.specification.metric?.iri,MUI+"AbsoluteDistance");
  assert.equal(child.specification.normalization?.metadata.scale,100);
 });

@@ -885,7 +885,7 @@ typeof step.length === "string"
               const targets = supportedRadixConversions[source] ?? [];
 
               const target = targets.includes(step.tarRadix as DerivedRadix)
-                ? step.tarRadix
+                ? step.tarRadix ?? targets[0] ?? ""
                 : targets[0] ?? "";
 
               return (

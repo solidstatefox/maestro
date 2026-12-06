@@ -344,7 +344,7 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
   const aggregationVariables: {id:string;label:string}[]=[];
   const numericAggregationVariable=(n:FctQueryNode)=>{
     const values=scoredValues(n);
-    if(!values.length)return false;
+    if(!values.length||(Boolean(n.attributes.derive)&&values.length!==1))return false;
     return values.every(value=>{
       try {const resolved=resolveTensorOperand(prototypeTerm(value),MUI+"TensorNumberPair",kinds);return Number.isFinite(Number(resolved.value));}
       catch{return false;}

@@ -5,6 +5,8 @@ import { useEffect, useLayoutEffect, useRef, useMemo, useState } from "react";
 import { Braces, SquareFunction, Pencil, Copy, Check, ArrowRight, LoaderCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { LeftWidgetButtonTray, type LeftWidgetTrayAction } from "@/components/ui/left-widget-button-tray";
 import type { DerivedRegexField } from "@/lib/fct-derived-facets";
@@ -597,7 +599,7 @@ typeof step.length === "string"
   return <>
     <Tooltip>
       <TooltipTrigger render={
-        <button
+        <Button
           type="button"
           aria-label={editNode
             ? `Edit derived facet ${editNode.attributes.label || editNode.id}`
@@ -608,7 +610,7 @@ typeof step.length === "string"
           {editNode
             ? <Pencil className="size-4" aria-hidden="true" />
             : <SquareFunction className="size-4" aria-hidden="true" />}
-        </button>
+        </Button>
       } />
       <TooltipContent>
         {editNode ? "Edit derived facet" : "Derive… (Functions or SPARQL expression)"}
@@ -648,7 +650,7 @@ typeof step.length === "string"
                 </div>
                 {serverSoftwareLoading && <LoaderCircle className="size-3.5 shrink-0 animate-spin text-muted-foreground" aria-label="Checking graph server through proxy"/>}
 
-                <button
+                <Button
                   type="button"
                   className="inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-xs hover:bg-accent disabled:opacity-40"
                   disabled={!serverSoftware?.product}
@@ -660,7 +662,7 @@ typeof step.length === "string"
   : <Copy className="size-3.5" aria-hidden="true" />
 }
                   {serverCopyStatus || "Copy"}
-                </button>
+                </Button>
               </div>
             )}
 
@@ -677,7 +679,7 @@ typeof step.length === "string"
 
           <label className="block space-y-1 text-sm">
             Facet name
-            <input
+            <Input
               className="w-full rounded border bg-background px-2 py-1.5"
               required
               aria-required="true"
@@ -718,7 +720,7 @@ typeof step.length === "string"
       Preview uses one joint solution.
     </div>
 
-    <input
+    <Input
       aria-label="Search mathematical functions"
       value={catalogSearch}
       onChange={event => {
@@ -775,7 +777,7 @@ typeof step.length === "string"
         ))}
       </select>
 
-      <button
+      <Button
         type="button"
         className="rounded border px-3 py-1.5 hover:bg-accent"
         disabled={
@@ -791,7 +793,7 @@ typeof step.length === "string"
         onClick={addFunction}
       >
         + Add
-      </button>
+      </Button>
     </div>
 
     <ol className="space-y-1" aria-label="Function chain (inner to outer)">
@@ -931,7 +933,7 @@ typeof step.length === "string"
 
             {spec?.parameter && (
               <>
-                <input
+                <Input
                   aria-label={`${spec.label}: ${spec.parameter.label}`}
                   title={spec.parameter.label}
                   className="w-24 rounded border bg-background px-2 py-1 font-mono text-xs"
@@ -970,7 +972,7 @@ typeof step.length === "string"
               </>
             )}
 
-            <button
+            <Button
               type="button"
               aria-label={`Move function ${index + 1} inward`}
               disabled={index === 0}
@@ -978,9 +980,9 @@ typeof step.length === "string"
               onClick={() => moveStep(index, -1)}
             >
               ↑
-            </button>
+            </Button>
 
-            <button
+            <Button
               type="button"
               aria-label={`Move function ${index + 1} outward`}
               disabled={index === steps.length - 1}
@@ -988,9 +990,9 @@ typeof step.length === "string"
               onClick={() => moveStep(index, 1)}
             >
               ↓
-            </button>
+            </Button>
 
-            <button
+            <Button
               type="button"
               aria-label={`Remove function ${index + 1}`}
               className="rounded border px-2 py-1"
@@ -999,7 +1001,7 @@ typeof step.length === "string"
               )}
             >
               Remove
-            </button>
+            </Button>
           </li>
         );
       })}
@@ -1059,14 +1061,14 @@ typeof step.length === "string"
                       ))}
                     </select>
 
-                    <button
+                    <Button
                       type="button"
                       disabled={textSteps.length >= 32}
                       className="rounded border px-3 py-1.5 disabled:opacity-40"
                       onClick={addTextOperation}
                     >
                       + Add
-                    </button>
+                    </Button>
                   </div>
 
                   <p className="text-xs text-muted-foreground">
@@ -1113,7 +1115,7 @@ typeof step.length === "string"
                               ))}
                             </select>
 
-                            <button
+                            <Button
                               type="button"
                               aria-label={`Move text operation ${index + 1} inward`}
                               disabled={index === 0}
@@ -1121,9 +1123,9 @@ typeof step.length === "string"
                               onClick={() => moveTextStep(index, -1)}
                             >
                               ↑
-                            </button>
+                            </Button>
 
-                            <button
+                            <Button
                               type="button"
                               aria-label={`Move text operation ${index + 1} outward`}
                               disabled={index === textSteps.length - 1}
@@ -1131,9 +1133,9 @@ typeof step.length === "string"
                               onClick={() => moveTextStep(index, 1)}
                             >
                               ↓
-                            </button>
+                            </Button>
 
-                            <button
+                            <Button
                               type="button"
                               aria-label={`Remove text operation ${index + 1}`}
                               className="rounded border px-2 py-1"
@@ -1142,7 +1144,7 @@ typeof step.length === "string"
                               )}
                             >
                               Remove
-                            </button>
+                            </Button>
                           </div>
 
                           {spec && (
@@ -1155,7 +1157,7 @@ typeof step.length === "string"
                             <div className="grid gap-2 sm:grid-cols-2">
                               <label className="block space-y-1">
                                 <span className="text-xs">Pattern</span>
-                                <input
+                                <Input
                                   aria-label={`Pattern for text operation ${index + 1}`}
                                   className="w-full rounded border bg-background px-2 py-1 font-mono text-xs"
                                   value={step.pattern}
@@ -1171,7 +1173,7 @@ typeof step.length === "string"
 
                               <label className="block space-y-1">
                                 <span className="text-xs">Regex flags</span>
-                                <input
+                                <Input
                                   aria-label={`Regex flags for text operation ${index + 1}`}
                                   placeholder="i, m, s, x"
                                   className="w-full rounded border bg-background px-2 py-1 font-mono text-xs"
@@ -1196,7 +1198,7 @@ typeof step.length === "string"
                             <div className="grid gap-2 pl-9 sm:grid-cols-2">
                               <label className="block space-y-1">
                                 <span className="text-xs">Start (SPARQL one-based)</span>
-                                <input
+                                <Input
                                   type="number"
                                   min="1"
                                   step="1"
@@ -1215,7 +1217,7 @@ typeof step.length === "string"
 
                               <label className="block space-y-1">
                                 <span className="text-xs">Length</span>
-                                <input
+                                <Input
                                   type="number"
                                   min="0"
                                   step="1"
@@ -1241,7 +1243,7 @@ typeof step.length === "string"
                               <span className="text-xs">
                                 {step.operation === "replace" ? "Replacement" : "Suffix"}
                               </span>
-                              <input
+                              <Input
                                 aria-label={`${step.operation === "replace" ? "Replacement" : "Suffix"} for text operation ${index + 1}`}
                                 className="w-full rounded border bg-background px-2 py-1 font-mono text-xs"
                                 value={step.replacement}
@@ -1342,14 +1344,14 @@ typeof step.length === "string"
         ))}
       </select>
 
-      <button
+      <Button
         type="button"
         className="rounded border px-3 py-1.5 disabled:opacity-40"
         disabled={!availablePipelineModes.length || pipeline.length >= 3}
         onClick={addPipelinePass}
       >
         + Add
-      </button>
+      </Button>
     </div>
 
     <ol className="space-y-2">
@@ -1363,13 +1365,13 @@ typeof step.length === "string"
             {pipelineModes.find(item => item.value === pass)?.label}
           </span>
 
-          <button
+          <Button
             type="button"
             className="rounded border px-2 py-1 text-xs"
             onClick={() => removePipelinePass(pass)}
           >
             Remove
-          </button>
+          </Button>
         </li>
       ))}
 
@@ -1397,14 +1399,14 @@ typeof step.length === "string"
           <div className="space-y-2 rounded border p-2 text-xs" aria-live="polite">
             <div className="flex items-center justify-between gap-2">
               <strong>Preview</strong>
-              <button
+              <Button
                 type="button"
                 disabled={previewBusy || !expressionText.trim()}
                 className="rounded border px-2 py-1 disabled:opacity-40"
                 onClick={requestPreview}
               >
                 {previewBusy ? "Evaluating…" : "Preview input → output"}
-              </button>
+              </Button>
             </div>
 
             {preview?.error && (
@@ -1454,24 +1456,24 @@ typeof step.length === "string"
         </div>
       </div>
        <DialogFooter className="shrink-0 border-t pt-3">
-          <button
+          <Button
             type="button"
             className="rounded border px-3 py-1.5 text-sm hover:bg-accent"
             onClick={() => setOpen(false)}
           >
             Cancel
-          </button>
+          </Button>
 
-          <button
+          <Button
             type="button"
             className="rounded border px-3 py-1.5 text-sm hover:bg-accent disabled:opacity-40"
             disabled={!name.trim()}
             onClick={() => apply(false)}
           >
             Apply
-          </button>
+          </Button>
 
-          <button
+          <Button
             type="button"
             className="rounded bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-40"
             disabled={!name.trim()}
@@ -1481,7 +1483,7 @@ typeof step.length === "string"
   Apply and Go To
   <ArrowRight className="size-4" aria-hidden="true" />
 </span>
-          </button>
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

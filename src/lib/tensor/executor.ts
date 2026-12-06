@@ -91,11 +91,17 @@ function customAggregationValues(
   rows: readonly import("./evidence").EvidenceRow[],
   kinds: MaestroKindSnapshot,
   resolved?: ReadonlyMap<number,ReadonlyMap<string,number>>,
+  derivedNodeIds: ReadonlySet<string> = new Set(),
 ): Record<string, number> {
   const values: Record<string, number> = Object.create(null);
   for (const argument of custom.arguments) {
     const observed = new Set<number>();
     for (const rowIndex of witnessRows) {
+      if(derivedNodeIds.has(argument.nodeId)){
+        const value=resolved?.get(rowIndex)?.get(argument.nodeId);
+        if(typeof value!=="number"||!Number.isFinite(value))return fail("custom aggregation binding "+argument.nodeId+" has no unique finite derived-feature metric output");
+        observed.add(value);continue;
+      }
       if(resolved){
         const value=resolved.get(rowIndex)?.get(argument.nodeId);
         if(typeof value!=="number"||!Number.isFinite(value))return fail("custom aggregation binding "+argument.nodeId+" was not resolved to finite numeric evidence by the provider");
@@ -406,7 +412,24 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
       return Object.freeze({...a, activeWeight:weight});
     });
     if (state === "scored" && !maxActive) state = "unknown";
-    const base = state === "scored" ? unit(spec.customAggregation ? evaluateCustomAggregation(spec.customAggregation.latex, customAggregationValues(spec.customAggregation, witnessRows, evidence.rows, kinds, options.resolvedAggregationBindings===undefined?undefined:resolvedAggregationByRow), mathEngine, mathExpressions) : registry.aggregate(aggregation.iri, scores, weights, aggregation.metadata, aggregation.version)) : null;
+    const derivedAggregationNodeIds=new Set(weightedAxes.filter(axis=>axis.branch.iri.startsWith("urn:maestro:derived:")).map(axis=>axis.branchId));
+    const aggregationBindings=new Map<number,Map<string,number>>();
+    for(const axis of weightedAxes){
+      if(!derivedAggregationNodeIds.has(axis.branchId))continue;
+      const outputs=axis.features.filter(feature=>feature.state==="scored"&&feature.closeness!==null&&feature.weight>0);
+      if(outputs.length!==1)continue;
+      for(const rowIndex of witnessRows){
+        const bindings=aggregationBindings.get(rowIndex)??new Map<string,number>();
+        bindings.set(axis.branchId,unit(outputs[0].closeness!));
+        aggregationBindings.set(rowIndex,bindings);
+      }
+    }
+    if(options.resolvedAggregationBindings!==undefined)for(const [rowIndex,bindings] of resolvedAggregationByRow){
+      const target=aggregationBindings.get(rowIndex)??new Map<string,number>();
+      for(const [nodeId,value] of bindings)target.set(nodeId,value);
+      aggregationBindings.set(rowIndex,target);
+    }
+    const base = state === "scored" ? unit(spec.customAggregation ? evaluateCustomAggregation(spec.customAggregation.latex, customAggregationValues(spec.customAggregation, witnessRows, evidence.rows, kinds, aggregationBindings, derivedAggregationNodeIds), mathEngine, mathExpressions) : registry.aggregate(aggregation.iri, scores, weights, aggregation.metadata, aggregation.version)) : null;
     const score = base === null ? null : unit(registry.specification(specification.iri, base, groups, specification.version));
     check();
     const trace:PolygonTrace=Object.freeze({ prototype: termCopy(prototype), candidate: termCopy(candidate), witnessRows: witnessCopy(witnessRows), state, base, score, aggregation, specification, axes: Object.freeze(weightedAxes) });

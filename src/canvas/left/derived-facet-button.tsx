@@ -1026,7 +1026,7 @@ typeof step.length === "string"
                 current.filter(item => item.id !== step.id)
               )}
             >
-              <Trash2 className="mr-1 size-4" aria-hidden="true"/> <Trash2 className="mr-1 size-4" aria-hidden="true"/> Remove
+              <Trash2 className="mr-1 size-4" aria-hidden="true"/> Remove
             </Button>
           </li>
         );

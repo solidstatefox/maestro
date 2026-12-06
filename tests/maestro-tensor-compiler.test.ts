@@ -112,10 +112,10 @@ test("recursive Ontological Distance is presence-only unless a direct child axis
  assert.equal(parent.features[0].children.length,2);
  assert.match(serializeFctQuery(tree),/OntologicalDistance/);
 });
-test("derived numeric facets compile as Resemblance scoring relationships",()=>{
+test("derived numeric facets compile as Resemblance scoring relationships",async()=>{
  const tree=fixture();
  get(tree,"d").children=get(tree,"d").children.filter(child=>!["e","g"].includes(child.id));
- const derived=prop("ae","urn:maestro:derived:red",[lit("af","555")],{derive:"function",pid:"d",label:"Red"});
+ const derived=prop("ae","urn:maestro:derived:red",[lit("af","555")],{derive:"function",pid:"d",label:"Red",expression:"STR(?d)"});
  derived.children.push(n("ag","axis",{},[
   n("ah","metric",{iri:MUI+"AbsoluteDistance"}),
   n("ai","normalization",{iri:MUI+"LinearNormalization"},[n("aj","param",{name:"scale",value:"100"})]),
@@ -138,6 +138,10 @@ test("derived numeric facets compile as Resemblance scoring relationships",()=>{
  assert.equal(child.features[0].provenance,"metric","derived output must be a scored prototype operand, not a hard query-tree filter");
  assert.equal(child.specification.metric?.iri,MUI+"AbsoluteDistance");
  assert.equal(child.specification.normalization?.metadata.scale,100);
+ const {compileTensorExecutionPlan}=await import("../src/lib/tensor/execution-plan");
+ const execution=compileTensorExecutionPlan(tree,registry);
+ assert.ok(execution.projection.columns.some(column=>column.branchId==="ae"));
+ assert.match(execution.sparql,/BIND\s*\(/);
 });
 test("focused Resemblance evidence projects an unscored derived facet through its exact BIND",async()=>{
  const tree=fixture();

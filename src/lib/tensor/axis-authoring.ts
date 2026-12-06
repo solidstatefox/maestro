@@ -64,7 +64,7 @@ export function scoredAxisMetadata(node:{children:FctQueryNode[]}):FctQueryNode|
   const softGroups=new Set(soft.map(v=>v.attributes.uid).filter(Boolean));
   return {...axis,children:axis.children.filter(c=>!(c.name==="weight"&&hardIds.has(c.attributes.feature))&&!(c.name==="union-aggregation"&&hardGroups.has(c.attributes.uid)&&!softGroups.has(c.attributes.uid)))};
 }
-export function hasScoredDescendants(node:{children:FctQueryNode[]}):boolean {return node.children.some(n=>relationship(n)&&!n.attributes.uid&&!n.attributes.derive&&!n.attributes.pid&&!(["true","yes","1"].includes((n.attributes.exclude??"").toLowerCase()))&&(scoredValues(n).length>0||hasScoredDescendants(n)));}
+export function hasScoredDescendants(node:{children:FctQueryNode[]}):boolean {return node.children.some(n=>relationship(n)&&!n.attributes.uid&&!(["true","yes","1"].includes((n.attributes.exclude??"").toLowerCase()))&&((!n.attributes.derive&&!n.attributes.pid)||(["inline","function","regex","split"].includes(n.attributes.derive??"")&&Boolean(n.attributes.pid)))&&(scoredValues(n).length>0||hasScoredDescendants(n)));}
 export function axisFeatureIds(node:FctQueryNode):string[] {const values=scoredValues(node);return values.length?values.map(n=>n.id):hasScoredDescendants(node)?[node.id]:[];}
 export function pruneUnusedAxes(tree:FctQueryTree):FctQueryTree {
   const visit=(nodes:FctQueryNode[]):FctQueryNode[]=>nodes.map(n=>{const next={...n,children:visit(n.children)};if(!relationship(next))return next;

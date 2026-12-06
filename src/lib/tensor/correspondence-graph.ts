@@ -6,7 +6,7 @@ import { sankeyTermKey } from "../sankey-query-tree";
 /** One property, all actual comparisons in the selected candidate's recursive
  * trace. Distinguish identical RDF objects reached under different parents.
  * Never infer a comparison from a Spider vertex or from an interpolated radius. */
-export function projectTraceCorrespondence(axes: readonly PrototypeAxis[], traces: readonly PolygonTrace[], branchId: string, label: (value: string) => string): SankeyCoverageGraph {
+export function projectTraceCorrespondence(_axes: readonly PrototypeAxis[], traces: readonly PolygonTrace[], branchId: string, label: (value: string) => string): SankeyCoverageGraph {
   const graph: SankeyCoverageGraph = {nodes:[],links:[],displayedResources:traces.length,totalResources:traces.length,displayedPredicates:1,totalPredicates:1,coverage:[]};
   const left = new Map<string,number>(), right = new Map<string,number>(), links = new Set<string>();
   const labelTerm = (term:Readonly<SankeyTerm>) => term.type === "uri" ? label(term.value) : term.value;

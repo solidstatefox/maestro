@@ -40,14 +40,22 @@ export function prototypeTerm(n:FctQueryNode):SankeyTerm {
 // Derived facets are first-class scoring relationships: their canonical node ID
 // owns the BIND result, while pid identifies the source relationship. OR and
 // exclusion remain unsupported as scoring alternatives.
-const eligibleRelationship=(n:FctQueryNode)=>relation(n)&&!n.attributes.uid&&!truth(n.attributes.exclude)&&(!n.attributes.pid||Boolean(n.attributes.derive));
-const hasScoredChildAxisMetadata=(nodes:readonly FctQueryNode[]):boolean=>nodes.some(n=>relation(n)&&Boolean(axisChild(n)?.children.some(child=>["weight","metric","normalization"].includes(child.name))));
+const eligibleRelationship=(n:FctQueryNode)=>relation(n)&&!n.attributes.uid&&!truth(n.attributes.exclude)&&((!n.attributes.derive&&!n.attributes.pid)||(["inline","function","regex","split"].includes(n.attributes.derive??"")&&Boolean(n.attributes.pid)));
+const hasScoredChildAxisMetadata=(nodes:readonly FctQueryNode[]):boolean=>nodes.some(n=>eligibleRelationship(n)&&Boolean(axisChild(n)?.children.some(child=>["weight","metric","normalization"].includes(child.name))));
 /** An authored Axis owns its existing explicit feature declarations. Only
  * unconfigured relationships infer prototype features from constant bindings.
  * Nonconstant constraints and mixed nonconstant OR groups remain filters. */
 function relaxedValueIds(n:FctQueryNode):ReadonlySet<string> {
   const axis=axisChild(n);
-  if(axis)return new Set(axis.children.filter(isPrototypeWeight).map(w=>w.attributes.feature));
+  if(axis){
+    const explicit=axis.children.filter(isPrototypeWeight).map(w=>w.attributes.feature);
+    if(explicit.length)return new Set(explicit);
+    // A derived facet's single constant output is its prototype operand unless
+    // the author explicitly identifies feature-level weights.
+    if(["inline","function","regex","split"].includes(n.attributes.derive??"")&&n.attributes.pid)
+      return new Set(n.children.filter(v=>constantEquality(v)).map(v=>v.id));
+    return new Set();
+  }
   if(!eligibleRelationship(n))return new Set();
   const values=n.children.filter(v=>v.name==="value"&&v.attributes.enabled!=="false");
   const fixedGroups=new Set(values.filter(v=>v.attributes.uid&&!constantEquality(v)).map(v=>v.attributes.uid));

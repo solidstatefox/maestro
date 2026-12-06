@@ -137,7 +137,9 @@ export function compileAxis(registry: TensorCatalog, axis: FctQueryNode | undefi
       if (!registry.get(normalization.iri, normalization.version).accepts.includes(d.output)) fail("normalizer cannot accept metric output");
     }
   }
-  if (mode === "recursive" && hasMetricFeatures && (single(axis, "metric") || single(axis, "normalization"))) fail("recursive comparison consumes child polygon closeness directly");
+  const recursiveMetricNode=single(axis,"metric");
+  const recursiveOntologicalParent=mode==="recursive"&&hasChildren&&Boolean(recursiveMetricNode)&&functionRef(registry,recursiveMetricNode,MUI+"RDFTermIdentity",["DistanceFunction","SimilarityFunction"]).iri===MUI+"OntologicalDistance";
+  if (mode === "recursive" && hasMetricFeatures && (recursiveMetricNode || single(axis, "normalization")) && !recursiveOntologicalParent) fail("recursive comparison consumes child polygon closeness directly");
   if (mode === "terminal" && (single(axis, "aggregation") || single(axis, "specification"))) fail("terminal axis has no child polygon");
   const weights: Record<string, number> = Object.fromEntries(featureIds.map(id => [id, 5]));
   let propertyWeight=5;

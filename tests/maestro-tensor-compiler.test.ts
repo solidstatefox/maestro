@@ -134,13 +134,13 @@ test("focused Resemblance evidence projects an unscored derived facet through it
  const tree=fixture();
  const derived=prop("ae","urn:maestro:derived:n3",[],{derive:"function",pid:"d",expression:"STR(?d)"});
  get(tree,"d").children.push(derived);
- const plan=compileTensorAuthoring(tree,registry);
- const parent=plan.presentationBranches.find(branch=>branch.id==="d")!;
+ const {compileTensorExecutionPlan,compileTensorFocusedEvidencePlan}=await import("../src/lib/tensor/execution-plan");
+ const plan=compileTensorExecutionPlan(tree,registry);
+ const parent=plan.authoring.presentationBranches.find(branch=>branch.id==="d")!;
  const derivedBranch=parent.children.find(branch=>branch.id==="ae")!;
- const {compileTensorFocusedEvidencePlan}=await import("../src/lib/tensor/execution-plan");
- const focused=compileTensorFocusedEvidencePlan({authoring:plan,populationXml:plan.populationXml,branches:plan.branches,projection:undefined,sparql:"",timeoutMs:0} as never,[parent,derivedBranch]);
+ const focused=compileTensorFocusedEvidencePlan(plan,[parent,derivedBranch]);
  assert.ok(focused.authoring.branches.some(branch=>branch.id==="ae"&&branch.hardRid==="ae"));
- assert.match(focused.sparql,/BIND\s*\(/);
+ assert.match(focused.sparql,/BIND\\s*\\(/);
  assert.ok(focused.projection.columns.some(column=>column.branchId==="ae"));
 });
 test("invalid weight references are diagnosed before an empty prototype axis",()=>{

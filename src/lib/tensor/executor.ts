@@ -186,7 +186,7 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
   function validatePrototype(axes:readonly PrototypeAxis[],resource:SankeyTerm){
     for(const a of axes)for(const f of a.features){
       if(f.weight===0)continue;
-      if(a.specification.mode==="recursive")validatePrototype(f.children,f.term);
+      if(a.specification.mode==="recursive"&&!a.specification.recursivePresenceOnly)validatePrototype(f.children,f.term);
       else if(f.provenance!=="query-tree"&&(a.specification.customMetric!==undefined||a.specification.metric)){const input=a.specification.customMetric!==undefined?MUI+"TensorNumberPair":registry.get(a.specification.metric!.iri,a.specification.metric!.version).input;resolveOperand(f.term,input,a.branch,"prototype",resource);}
     }
   }
@@ -215,7 +215,7 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
   // starting IO. The same recursive witness rules apply as in polygon(). Local-only execution skips this pass.
   const remoteRaw=new Map<string,number>();
   const comparisonKey=(metric:FunctionReference,a:SankeyTerm,b:SankeyTerm)=>JSON.stringify([metric.iri,metric.version,metric.metadata,sankeyTermKey(a),sankeyTermKey(b)]);
-  const hasRemote=(axes:readonly PrototypeAxis[]):boolean=>axes.some(a=>Boolean(a.specification.metric&&registry.hasBatchAdapter(registry.get(a.specification.metric.iri,a.specification.metric.version).entryPoint))||a.features.some(f=>hasRemote(f.children)));
+  const hasRemote=(axes:readonly PrototypeAxis[]):boolean=>axes.some(a=>Boolean(a.specification.metric&&registry.hasBatchAdapter(registry.get(a.specification.metric.iri,a.specification.metric.version).entryPoint))||!a.specification.recursivePresenceOnly&&a.features.some(f=>hasRemote(f.children)));
   async function prefetchRemote(){
     type Group={metric:FunctionReference;pairs:Map<string,readonly [unknown,unknown]>};
     const groups=new Map<string,Group>();
@@ -228,9 +228,8 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
         for(const f of a.features)if(!Number.isFinite(f.weight)||f.weight<0)fail("invalid feature weight");
         for(const f of a.features){
           if(f.weight<=0)continue;
-          if(s.mode==="recursive"){
+          if(s.mode==="recursive"&&!s.recursivePresenceOnly){
             for(const o of objects){if(f.exactAlternative&&sankeyTermKey(o.term)!==sankeyTermKey(f.term))continue;
-              if(o.term.type!=="uri"&&o.term.type!=="bnode")continue;
               await visit(f.term,o.term,f.children,o.axes,o.witnessRows,s.polygon);}
           }else if(f.provenance!=="query-tree"&&s.metric){
             const metric=s.metric,d=registry.get(metric.iri,metric.version);
@@ -300,7 +299,7 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
           if (s.mode === "recursive") {
             for (const o of objects) {
               if(f.exactAlternative&&sankeyTermKey(o.term)!==sankeyTermKey(f.term))continue;
-              if (o.term.type !== "uri" && o.term.type !== "bnode") {pairs.push(incompatible(o,"recursive vertex is not a resource"));await checkpoint();continue;}
+              if(s.recursivePresenceOnly){pairs.push(Object.freeze({candidate:termCopy(o.term),candidateKey:sankeyTermKey(o.term),witnessRows:witnessCopy(o.witnessRows),state:"scored",raw:0,closeness:1,provenance:"metric"}));await checkpoint();continue;}
               const child = await polygon(f.term, o.term, f.children, o.axes, o.witnessRows, s.polygon);
               pairs.push(Object.freeze({ candidate: termCopy(o.term), candidateKey: sankeyTermKey(o.term), witnessRows: witnessCopy(o.witnessRows), state: child.state, raw: child.score, closeness: child.score, child }));
               await checkpoint();

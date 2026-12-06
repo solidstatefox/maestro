@@ -1,7 +1,7 @@
 "use client";
 import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import { ErrorDetails } from "@/components/ui/error-details";
-import { Children, isValidElement, useEffect, useLayoutEffect, useRef, useMemo, useState, type ReactNode } from "react";
+import { Children, isValidElement, useEffect, useLayoutEffect, useRef, useMemo, useState, type ReactNode, type ReactElement } from "react";
 import { Braces, SquareFunction, Pencil, Copy, Check, ArrowRight, ArrowUp, ArrowDown, LoaderCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -59,7 +59,7 @@ function StyledSelect({value,onChange,children,disabled,className,title,...props
   let placeholder:string|undefined;
   const append=(nodes:ReactNode[])=>Children.forEach(nodes,child=>{
     if(!isValidElement(child))return;
-    const element=child as React.ReactElement<NativeOptionProps>;
+    const element=child as ReactElement<NativeOptionProps>;
     if(element.type==="option"){
       const option=element.props;
       const optionValue=String(option.value??"");

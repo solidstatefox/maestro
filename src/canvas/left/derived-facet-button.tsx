@@ -1002,7 +1002,7 @@ typeof step.length === "string"
               className="rounded border px-2 py-1 disabled:opacity-40"
               onClick={() => moveStep(index, -1)}
             >
-              ↑
+              <ArrowUp className="size-4" aria-hidden="true"/>
             </Button>
 
             <Button
@@ -1012,7 +1012,7 @@ typeof step.length === "string"
               className="rounded border px-2 py-1 disabled:opacity-40"
               onClick={() => moveStep(index, 1)}
             >
-              ↓
+              <ArrowDown className="size-4" aria-hidden="true"/>
             </Button>
 
             <Button
@@ -1145,7 +1145,7 @@ typeof step.length === "string"
                               className="rounded border px-2 py-1 disabled:opacity-40"
                               onClick={() => moveTextStep(index, -1)}
                             >
-                              ↑
+                              <ArrowUp className="size-4" aria-hidden="true"/>
                             </Button>
 
                             <Button
@@ -1155,7 +1155,7 @@ typeof step.length === "string"
                               className="rounded border px-2 py-1 disabled:opacity-40"
                               onClick={() => moveTextStep(index, 1)}
                             >
-                              ↓
+                              <ArrowDown className="size-4" aria-hidden="true"/>
                             </Button>
 
                             <Button
@@ -1428,7 +1428,7 @@ typeof step.length === "string"
                 className="rounded border px-2 py-1 disabled:opacity-40"
                 onClick={requestPreview}
               >
-                {previewBusy ? "Evaluating…" : "Preview input → output"}
+                {previewBusy ? "Evaluating…" : "Preview input output"}
               </Button>
             </div>
 

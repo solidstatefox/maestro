@@ -2,7 +2,7 @@
 import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { Children, isValidElement, useEffect, useLayoutEffect, useRef, useMemo, useState, type ReactNode } from "react";
-import { Braces, SquareFunction, Pencil, Copy, Check, ArrowRight, LoaderCircle } from "lucide-react";
+import { Braces, SquareFunction, Pencil, Copy, Check, ArrowRight, ArrowUp, ArrowDown, LoaderCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -924,7 +924,7 @@ typeof step.length === "string"
                     ))}
                   </StyledSelect>
 
-                  <span aria-hidden="true">→</span>
+                  <ArrowRight className="size-3.5" aria-hidden="true"/>
                   <span className="text-xs font-medium text-muted-foreground">To</span>
 
                   <StyledSelect
@@ -1328,7 +1328,7 @@ typeof step.length === "string"
             <TabsContent value="expression">
               <label className="block space-y-1 text-sm">
                 SPARQL expression
-                <textarea
+                <Textarea
                   className="w-full rounded border bg-background px-2 py-1.5 font-mono text-xs"
                   rows={5}
                   maxLength={4096}

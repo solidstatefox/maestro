@@ -96,6 +96,24 @@ test("ontological parent metric is suppressed when scored child axes exist but r
  assert.equal(single.specification.mode,"terminal");
  assert.equal(single.specification.metric?.iri,MUI+"OntologicalDistance");
 });
+test("derived numeric facets compile as Resemblance scoring relationships",()=>{
+ const tree=fixture();
+ const derived=prop("ae","urn:maestro:derived:red",[lit("af","555")],{derive:"function",pid:"d",label:"Red"});
+ derived.children.push(n("ag","axis",{},[
+  n("ah","metric",{iri:MUI+"AbsoluteDistance"}),
+  n("ai","normalization",{iri:MUI+"LinearNormalization"},[n("aj","param",{name:"scale",value:"100"})]),
+  n("ak","weight",{},[],"5")
+ ]));
+ get(tree,"d").children.push(derived);
+ const plan=compileTensorAuthoring(tree,registry);
+ const parent=plan.prototype.axes.find(axis=>axis.branch.id==="d");
+ assert.ok(parent);
+ const child=parent.features[0].children.find(axis=>axis.branch.id==="ae");
+ assert.ok(child,"derived facet should become a scored child axis");
+ assert.equal(child.features[0].term.value,"555");
+ assert.equal(child.specification.metric?.iri,MUI+"AbsoluteDistance");
+ assert.equal(child.specification.normalization?.metadata.scale,100);
+});
 test("invalid weight references are diagnosed before an empty prototype axis",()=>{
  const dangling=fixture();get(dangling,"ab").attributes.feature="h";
  assert.throws(()=>compileTensorAuthoring(dangling,registry),/unknown or duplicate feature h/);

@@ -109,7 +109,7 @@ export function polygonSpecification(registry: TensorCatalog, axis?: FctQueryNod
   });
 }
 export function compileAxis(registry: TensorCatalog, axis: FctQueryNode | undefined,
-  featureIds: readonly string[], hasChildren: boolean, hasMetricFeatures = !hasChildren): AxisSpecification {
+  featureIds: readonly string[], hasChildren: boolean, hasMetricFeatures = !hasChildren, hasScoredChildMetadata = false): AxisSpecification {
   if (axis) {
     attrs(axis, ["mode"]);
     if (axis.children.some(n => !["metric", "normalization", "aggregation", "specification", "weight", "union-aggregation", "missing", "ties", "penalty"].includes(n.name))) fail("unknown axis element");
@@ -138,7 +138,7 @@ export function compileAxis(registry: TensorCatalog, axis: FctQueryNode | undefi
     }
   }
   const recursiveMetricNode=single(axis,"metric");
-  const recursiveOntologicalParent=mode==="recursive"&&hasChildren&&Boolean(recursiveMetricNode)&&functionRef(registry,recursiveMetricNode,MUI+"RDFTermIdentity",["DistanceFunction","SimilarityFunction"]).iri===MUI+"OntologicalDistance";
+  const recursiveOntologicalParent=mode==="recursive"&&hasChildren&&hasScoredChildMetadata&&Boolean(recursiveMetricNode)&&functionRef(registry,recursiveMetricNode,MUI+"RDFTermIdentity",["DistanceFunction","SimilarityFunction"]).iri===MUI+"OntologicalDistance";
   if (mode === "recursive" && hasMetricFeatures && (recursiveMetricNode || single(axis, "normalization")) && !recursiveOntologicalParent) fail("recursive comparison consumes child polygon closeness directly");
   if (mode === "terminal" && (single(axis, "aggregation") || single(axis, "specification"))) fail("terminal axis has no child polygon");
   const weights: Record<string, number> = Object.fromEntries(featureIds.map(id => [id, 5]));

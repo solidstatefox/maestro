@@ -86,6 +86,7 @@ test("ontological parent metric is suppressed when scored child axes exist but r
  ]));
  const parent=compileTensorAuthoring(tree,registry).prototype.axes[0];
  assert.equal(parent.specification.mode,"recursive");
+ assert.equal(parent.specification.recursivePresenceOnly,undefined);
  assert.equal(parent.specification.metric,undefined);
  assert.equal(parent.features[0].children.length,2);
  const terminal=fixture();

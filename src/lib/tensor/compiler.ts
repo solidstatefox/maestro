@@ -37,7 +37,10 @@ export function prototypeTerm(n:FctQueryNode):SankeyTerm {
   if(!iri(datatype)) error(`invalid prototype datatype ${n.id}`);
   return {type:"literal",value,datatype,...(lang?{lang}:{})};
 }
-// Derived facets are first-class scoring relationships: their canonical node ID\n// owns the BIND result, while pid identifies the source relationship. OR and\n// exclusion remain unsupported as scoring alternatives.\nconst eligibleRelationship=(n:FctQueryNode)=>relation(n)&&!n.attributes.uid&&!truth(n.attributes.exclude);
+// Derived facets are first-class scoring relationships: their canonical node ID
+// owns the BIND result, while pid identifies the source relationship. OR and
+// exclusion remain unsupported as scoring alternatives.
+const eligibleRelationship=(n:FctQueryNode)=>relation(n)&&!n.attributes.uid&&!truth(n.attributes.exclude);
 const hasScoredDescendantAxisMetadata=(nodes:readonly FctQueryNode[]):boolean=>nodes.some(n=>{const axis=axisChild(n);return Boolean(axis?.children.some(child=>["weight","metric","normalization"].includes(child.name)))||hasScoredDescendantAxisMetadata(n.children);});
 /** An authored Axis owns its existing explicit feature declarations. Only
  * unconfigured relationships infer prototype features from constant bindings.
@@ -118,8 +121,7 @@ export function compileTensorAuthoring(tree:FctQueryTree, registry:TensorCatalog
           }
           continue;}
         const branch=branchById.get(n.id);if(!branch||!iri(branch.iri)) return error(`invalid relationship ${n.id}`);
-//        if(n.attributes.uid||truth(n.attributes.exclude)||n.attributes.derive||n.attributes.pid) error(`scoring relationship ${n.id} cannot use OR, exclusion or derived binding`);
-        if(n.attributes.uid||truth(n.attributes.exclude)) error(`scoring relationship ${n.id} cannot use OR or exclusion`);
+if(n.attributes.uid||truth(n.attributes.exclude)) error(`scoring relationship ${n.id} cannot use OR or exclusion`);
         // Every candidate relationship remains obligatory. Project the bound
         // variable from that exact path. A mixed terminal hard/soft binding
         // also needs independent same-predicate operands for comparison.

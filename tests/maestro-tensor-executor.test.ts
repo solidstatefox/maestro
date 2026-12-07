@@ -12,7 +12,7 @@ import { hydrateMaestroKinds, clearMaestroKinds, snapshotMaestroKinds } from '..
 import { resolveTensorOperand } from '../src/lib/tensor/operand';
 import { parseAxisParameter } from '../src/lib/tensor/axis-specification';
 import { traceBadges } from '../src/lib/tensor/resemblance-presentation';
-import { executeTensorPlan, type TensorExecutorOptions, type MaterializedTensorPlan } from '../src/lib/tensor/executor';
+import { executeTensorPlan, previewCustomAggregation, type TensorExecutorOptions, type MaterializedTensorPlan } from '../src/lib/tensor/executor';
 const manifest = JSON.parse(readFileSync('graph/manifest.json','utf8')) as Record<string,string>;
 const seed: SeedTriple[] = Object.entries(manifest).filter(([,v])=>v==='tensor').flatMap(([f])=>{
   const quads = new Parser({format:'Turtle'}).parse(readFileSync('graph/'+f,'utf8'));
@@ -57,6 +57,30 @@ test('rank all root resources before paging; recursive child polygons remain cor
  const trace=result.ranked[0].trace.axes[0].features[0];
  assert.equal(trace.pairs.length,2);assert.equal(trace.pairs.find(p=>p.candidateKey===trace.winner)?.candidate.value,'urn:schoolB');
  assert.equal(trace.pairs[0].child?.axes.length,3);assert.ok(result.ranked[0].score<1);
+});
+test('custom aggregation preview shares raw polymorphic evaluation and derives M from normalization scales',async()=>{
+ const a=axis('n3',[feat('red',num(100))],spec({normalization:ref('LinearNormalization',{scale:100})}));
+ const custom={latex:String.raw`1-\\frac{\\delta(x_1)}{M}`,arguments:[{name:'x_1',nodeId:'n3'}]};
+ const ps={...polygon,customAggregation:custom};
+ const input=materialized([a],[candidate('candidate',[ca('n3',[object(num(90))])])],ps,{n3:num(90)});
+ const result=await executeTensorPlan(input,registry,{});
+ near(result.ranked[0].trace.base!,0.9);
+ const preview=await previewCustomAggregation(custom,result.ranked[0].trace,input.evidence.rows,registry,snapshotMaestroKinds());
+ assert.equal(preview.sample,'urn:candidate');
+ assert.deepEqual(preview.variables.map(v=>v.name),['x_1','\\\\delta(x_1)','M']);
+ assert.equal(preview.variables[0].value,'90');
+ assert.equal(preview.variables[1].value,'10');
+ assert.equal(preview.variables[2].value,'100');
+ near(preview.result,0.9);
+});
+test('polymorphic aggregation refuses a Distance function without LaTeX serialization at compute time',async()=>{
+ const a=axis('n3',[feat('red',num(100))]);
+ const custom={latex:String.raw`\\delta(x_1)`,arguments:[{name:'x_1',nodeId:'n3'}]};
+ const ps={...polygon,customAggregation:custom};
+ const stripped=seed.filter(triple=>!(triple.subject.value===MUI+'AbsoluteDistance'&&triple.predicate.value===MUI+'tensorLatex'));
+ const withoutLatex=new TensorRegistry(stripped);
+ const input=materialized([a],[candidate('candidate',[ca('n3',[object(num(90))])])],ps,{n3:num(90)});
+ await assert.rejects(executeTensorPlan(input,withoutLatex,{}),/LaTeX serialization unavailable for Distance function Absolute Distance/);
 });
 test('independent row maxima allow shared winners and retain all typed raw evidence',async()=>{
  const a=axis('p',[feat('f',num(100)),feat('g',num(90)),feat('h',num(40),0)]);

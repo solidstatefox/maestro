@@ -152,28 +152,6 @@ async function evaluatePolymorphicAggregation(
     resolvedColumns.push({name:argument.name,value:term.type==="uri"?`<${term.value}>`:term.type==="bnode"?`_:${term.value}`:term.value});
   }
   resolvedColumns.push(...distanceColumns);
-  if(/(^|[^A-Za-z0-9_])M([^A-Za-z0-9_]|$)/.test(expression)){
-    const scales:number[]=[];
-    const seen=new Set<string>();
-    for(const argument of custom.arguments){
-      if(seen.has(argument.nodeId))continue;
-      seen.add(argument.nodeId);
-      const axis=axes.find(item=>item.branchId===argument.nodeId);
-      const normalizationRef=axis?.specification.normalization;
-      if(!axis||!normalizationRef)return fail(`custom aggregation variable M requires a Normalization function on argument axis ${argument.name}`);
-      const normalization=registry.get(normalizationRef.iri,normalizationRef.version);
-      if(normalization.kind!=="NormalizationFunction")return fail(`custom aggregation variable M requires a compatible Normalization function on ${axis.predicate}`);
-      if(!normalization.latex?.trim())return fail(`LaTeX serialization unavailable for Normalization function ${normalization.label} (${normalization.iri})`);
-      const scaleParameter=normalization.parameters.find(parameter=>parameter.name.toLowerCase()==="scale");
-      const scaleName=scaleParameter?.name??"scale";
-      const scale=Number(normalizationRef.metadata[scaleName]);
-      if(!Number.isFinite(scale)||scale<=0)return fail(`custom aggregation variable M requires a finite positive ${scaleName} parameter on Normalization function ${normalization.label}`);
-      scales.push(scale);
-    }
-    if(!scales.length)return fail("custom aggregation variable M has no Added Argument axes");
-    values.M=Math.sqrt(scales.reduce((total,scale)=>total+scale*scale,0));
-    resolvedColumns.push({name:"M",value:String(values.M)});
-  }
   for(const argument of custom.arguments){
     const pattern=new RegExp(`(^|[^A-Za-z0-9_])${argument.name}([^A-Za-z0-9_]|$)`);
     if(pattern.test(expression)){

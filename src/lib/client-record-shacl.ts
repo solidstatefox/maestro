@@ -15,7 +15,7 @@ import rdf from "@zazuko/env";
 import { Writer } from "n3";
 import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";
 import { personalContext, selectPersonal, type PersonalContext } from "@/lib/client-personal-sparql";
-import { getPreparedShaclValidator, personalShaclCacheScope } from "@/lib/shacl-prepared-cache";
+import { validateWithPreparedShaclValidator, personalShaclCacheScope } from "@/lib/shacl-prepared-cache";
 import { createBlankNodeLabelAllocator } from "@/lib/bnode";
 import { isValidRdfIri as goodIri } from "@/lib/rdf-iri";
 
@@ -134,7 +134,7 @@ export async function validateClientShaclRows(
   if (!Array.isArray(triples) || triples.length > 10000) throw new Error("A bounded DESCRIBE triple list is required.");
   if (!focusUris.length || focusUris.length > 5000 || focusUris.some(uri => !goodIri(uri))) throw new Error("A bounded list of valid SHACL focus IRIs is required.");
   const cacheKey=JSON.stringify([cacheScope,shapeUri,[...focusUris].sort(),rows]);
-  const validator=getPreparedShaclValidator(cacheKey,()=>{
+  const buildShapes = () => {
     const shapes = rdf.dataset();
     const shapeBlankNodes = createBlankNodeLabelAllocator("sh");
     for (const row of rows) {
@@ -151,7 +151,7 @@ export async function validateClientShaclRows(
       throw new Error(`Shape ${shapeUri} uses sh:sparql; the SHACL Core validator cannot evaluate SHACL-SPARQL constraints.`);
     }
     return shapes;
-  });
+  };
   const data = rdf.dataset();
   const dataBlankNodes = createBlankNodeLabelAllocator("data");
   for (const [index, triple] of triples.entries()) {
@@ -176,7 +176,7 @@ export async function validateClientShaclRows(
       throw new Error(`Record RDF triple ${index + 1}: ${error instanceof Error ? error.message : String(error)}\n${JSON.stringify(triple)}`);
     }
   }
-  const report = await validator.validate(data);
+  const report = await validateWithPreparedShaclValidator(cacheKey, buildShapes, validator => validator.validate(data));
   const violations: StandardShaclViolation[] = report.results.map(result => ({
     path: result.path?.value ?? "",
     message: Array.isArray(result.message) ? result.message.map(msg => typeof msg === "string" ? msg : msg.value).join("; ") : String(result.message ?? "SHACL constraint violation"),

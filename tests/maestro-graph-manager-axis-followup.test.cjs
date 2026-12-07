@@ -166,7 +166,7 @@ test('graph links serialize the real FCT Home reset without changing the authori
  const dependencies=load('src/lib/fct-query-dependencies.ts',{'./fct-execution-address':address});
  const serialize=load('src/lib/fct-query-serialize.ts',{'./fct-node-identity':identity,'./fct-query-dependencies':dependencies});
  const store=load('src/lib/fct-query.ts',{react:{useMemo:x=>x,useSyncExternalStore:()=>({})},'./fct-node-identity':identity,'./tensor/axis-authoring':load('src/lib/tensor/axis-authoring.ts',{'../fct-node-identity':identity}),'./fct-query-clone':{cloneFctQueryTree:source=>structuredClone(source)},'./fct-query-serialize':serialize,'./fct-value-references':load('src/lib/fct-value-references.ts')});
- const {personalGraphHomeHref}=load('src/lib/personal-graph-home.ts',{'./fct-query-api':store,'./personal-graph-tree':graph,'./graph-server-directory':{validGraphServerUrl:s=>new URL(s).href}});
+ const {personalGraphHomeHref}=load('src/lib/personal-graph-home.ts',{'../constants':load('src/constants.ts'),'./fct-query-api':store,'./personal-graph-tree':graph,'./graph-server-directory':{validGraphServerUrl:s=>new URL(s).href}});
  const node=(id,name,attributes={},children=[],text)=>({id,name,attributes,children,text});
  const tree=identity.ensureFctQueryIds({name:'query',attributes:{id:'a',addr:'https://public.example/graph@https://public.example/sparql',graph:'https://public.example/graph',inference:'yes'},children:[node('b','class',{iri:'urn:class'}),node('c','property',{iri:'urn:predicate'},[node('d','value',{datatype:'uri'},[],'urn:value'),{...node('e','view',{type:'text',limit:'50',offset:'100'}),uiKey:'query-view'}]) ]});
  const before=JSON.stringify(tree),liveBefore=JSON.stringify(store.fctQueryTreeApi.getTree());

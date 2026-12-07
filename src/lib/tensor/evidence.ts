@@ -86,7 +86,7 @@ export function decodeTensorEvidence(plan:TensorAuthoringPlan,projection:TensorE
     if(keys.has(key))bad("duplicate DISTINCT evidence row");keys.add(key);
     rows.push(Object.freeze({root,bindings:Object.freeze(bindings)}));
   }
-  for(const seen of observedHard.values())if(seen.size!==hardIds.size)bad("hard relationship was not witnessed for a candidate root");
+  for(const seen of observedHard.values())if(seen.size!==hardIds.size)bad("evidence row is not a valid correlated relationship path: hard relationship was not witnessed for a candidate root");
   signal?.throwIfAborted();return Object.freeze({scope:response.scope,rows:Object.freeze(rows),
     // Diagnostic projection is computed only on demand. Ranking needs rows,
     // not a second object graph for every bound relationship.

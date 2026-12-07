@@ -189,6 +189,7 @@ const [mode,setMode]=useState<DerivedPassMode | "pipeline">("functions");
 const [bifSearch,setBifSearch]=useState("");
 const [bifStage,setBifStage]=useState<DerivedBifStage|null>(null);
 const [refreshingBif,setRefreshingBif]=useState(false);
+const [bifRefreshError,setBifRefreshError]=useState("");
 const bifCatalog: BifFunctionMetadata[] = graphServer?.metadata?.bif.complete ? graphServer.metadata.bif.functions.filter(item=>item.maxArgCount!==0) : [];
 const selectedBif = bifCatalog.find(item => item.canonicalName === bifStage?.canonicalName);
 const matchingBifs = bifCatalog.filter(item => [item.canonicalName,...item.aliases.map(alias=>alias.value),item.returnType?.value ?? ""].join(" ").toLowerCase().includes(bifSearch.trim().toLowerCase()));
@@ -197,8 +198,8 @@ useEffect(() => {
     const detail = (event as CustomEvent<{endpoint?:string;success?:boolean;error?:string}>).detail;
     if (detail?.endpoint !== graphServer?.url) return;
     setRefreshingBif(false);
-    if (!detail.success) setError(detail.error || "Graph Server metadata refresh failed.");
-    else setError("");
+    if (!detail.success) setBifRefreshError(detail.error || "Graph Server metadata refresh failed.");
+    else setBifRefreshError("");
   };
   window.addEventListener("maestro:graph-server-metadata-refresh-complete", onComplete);
   return () => window.removeEventListener("maestro:graph-server-metadata-refresh-complete", onComplete);
@@ -1356,11 +1357,13 @@ typeof step.length === "string"
       <Button type="button" size="sm" variant="outline" disabled={!graphServerUrl || refreshingBif} onClick={()=>{
         if (!graphServerUrl) return;
         setRefreshingBif(true);
+        setBifRefreshError("");
         window.dispatchEvent(new CustomEvent("maestro:graph-server-metadata-refresh",{detail:{endpoint:graphServerUrl}}));
       }}>
         <RefreshCw className={refreshingBif?"mr-1 size-3.5 animate-spin":"mr-1 size-3.5"} aria-hidden="true"/>
         {refreshingBif?"Refreshing…":"Refresh catalog"}
       </Button>
+      {bifRefreshError && <ErrorDetails prefix="BIF catalog refresh" error={bifRefreshError} iconOnly />}
     </div>
 
     <StyledSelect aria-label="Virtuoso BIF function" className="w-full" value={bifStage?.canonicalName ?? ""} onChange={event=>{

@@ -171,7 +171,9 @@ export async function mountResemblanceProvider(target:HTMLElement,api:MaestroPro
     // pagination into the latest request; never publish an old page's badges.
     let latest:ProviderResultsPage|undefined,renderedKey="",geometry:SpiderGeometry|undefined,busy=false,failed=false,correspondenceKey:string|undefined;
     const pageKey=(p:ProviderResultsPage)=>`${p.page}:${p.pageSize}`;
-    const render=()=>{if(disposed||renderFrame!==undefined)return;renderFrame=requestAnimationFrame(()=>{renderFrame=undefined;if(!disposed&&!signal.aborted&&latest&&geometry&&renderedKey===pageKey(latest)){const selectedKey=latest.selectedUri||latest.rows[0]?.uri||"";if(correspondenceKey!==selectedKey){correspondenceKey=selectedKey;publishCorrespondence(signal,{selectedKey,queryXml:context.queryXml,read:branchId=>data.worker.call("correspondence",{branchId,selectedKey},signal,phase),previewAggregation:(branchId,custom)=>data.worker.call("previewAggregation",{branchId,custom},signal,phase)});}root.render(<ResemblancePresentation key={renderedKey} data={data} page={latest} baseGeometry={geometry} api={api} signal={signal} memory={memory}/>);}});};
+    const publishActions=(selectedKey:string)=>{if(correspondenceKey===selectedKey)return;correspondenceKey=selectedKey;publishCorrespondence(signal,{selectedKey,queryXml:context.queryXml,read:branchId=>data.worker.call("correspondence",{branchId,selectedKey},signal,phase),previewAggregation:(branchId,selectedKey,custom)=>data.worker.call("previewAggregation",{branchId,selectedKey,custom},signal,phase)});};
+    publishActions(memory.selectedUri&&population.rows.some(row=>row.uri===memory.selectedUri)?memory.selectedUri:population.rows[0]?.uri??"");
+    const render=()=>{if(disposed||renderFrame!==undefined)return;renderFrame=requestAnimationFrame(()=>{renderFrame=undefined;if(!disposed&&!signal.aborted&&latest&&geometry&&renderedKey===pageKey(latest)){publishActions(latest.selectedUri||latest.rows[0]?.uri||"");root.render(<ResemblancePresentation key={renderedKey} data={data} page={latest} baseGeometry={geometry} api={api} signal={signal} memory={memory}/>);}});};
     const pump=async()=>{
       if(busy||failed||disposed||signal.aborted||!latest||latest.phase!=="ready"||renderedKey===pageKey(latest))return;
       busy=true;const requested=latest,id=pageKey(requested);renderedKey="";geometry=undefined;status("Preparing Spider page…");
@@ -181,6 +183,6 @@ export async function mountResemblanceProvider(target:HTMLElement,api:MaestroPro
         api.publishPageResults({complete:true,rows:projected.rows},signal);render();
       }catch(error){failed=true;fail(error);}finally{busy=false;if(!failed&&!disposed&&latest?.phase==="ready"&&renderedKey!==pageKey(latest))void pump();}
     };
-    unsubscribe=api.subscribeResultsPage(page=>{if(disposed||failed||signal.aborted)return;latest=page;memory.page=page.page;memory.selectedUri=page.selectedUri;if(renderedKey===pageKey(page))render();else void pump();},signal);
+    unsubscribe=api.subscribeResultsPage(page=>{if(disposed||failed||signal.aborted)return;latest=page;memory.page=page.page;memory.selectedUri=page.selectedUri;publishActions(page.selectedUri||page.rows[0]?.uri||"");if(renderedKey===pageKey(page))render();else void pump();},signal);
   } catch(error) {fail(error);}
 }

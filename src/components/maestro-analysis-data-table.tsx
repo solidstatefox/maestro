@@ -4,7 +4,8 @@ import {useCallback,useMemo,useState,isValidElement,type ReactNode,type CSSPrope
 import {CompactSelection,DataEditor,GridCellKind,type GridCell,type GridColumn,type GridSelection,type Item} from "@glideapps/glide-data-grid";
 
 export type MaestroDataColumn={id:string;heading:ReactNode;label:string;width?:number;headerStyle?:CSSProperties};
-export type MaestroDataRow={key:string;uri?:string;activate?:()=>void;cells:ReactNode[];sortValues?:string[];rowStyle?:CSSProperties};
+export type MaestroDataCell={display:string;copy:string;activate?:()=>void};
+export type MaestroDataRow={key:string;uri?:string;activate?:()=>void;cells:ReactNode[];cellValues?:MaestroDataCell[];sortValues?:string[];rowStyle?:CSSProperties};
 
 function nodeText(node:ReactNode):string{
  if(node===null||node===undefined||typeof node==="boolean")return "";
@@ -50,9 +51,9 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
  }),[selectedIndices]);
  const getCellContent=useCallback(([column,rowIndex]:Item):GridCell=>{
   const row=sortedRows[rowIndex],cell=row?.cells[column];
-  const text=nodeText(cell),present=isValidElement(cell)&&(cell.props as {["aria-label"]?:string})["aria-label"]==="Present";
-  const displayData=present?"●":text||"—";
-  const data=column===0&&row?.uri?row.uri:(nodeTitle(cell)??text)||"";
+  const source=row?.cellValues?.[column],text=source?.display??nodeText(cell),present=isValidElement(cell)&&(cell.props as {["aria-label"]?:string})["aria-label"]==="Present";
+  const displayData=present?"●":source?source.display:text||"—";
+  const data=source?.copy??(column===0&&row?.uri?row.uri:(nodeTitle(cell)??text)||"");
   return {kind:GridCellKind.Text,data,displayData,allowOverlay:false,allowWrapping:true,readonly:true,hoverEffect:column===0,copyData:data};
  },[sortedRows]);
  const handleSelection=useCallback((selection:GridSelection)=>{
@@ -69,7 +70,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
    headerHeight={34} rowHeight={42} minColumnWidth={88} maxColumnWidth={900}
    onHeaderClicked={columnIndex=>{const column=columns[columnIndex];if(!column)return;setSort(current=>current?.id===column.id?{id:column.id,desc:!current.desc}:{id:column.id,desc:false});}}
    onColumnResize={(column,width)=>{if(column.id){setWidths(current=>({...current,[column.id!]:width}));onColumnResize?.(column.id,width);}}}
-   onCellClicked={([column,rowIndex]:Item)=>{if(column===0)sortedRows[rowIndex]?.activate?.();}}
+   onCellClicked={([column,rowIndex]:Item)=>{const row=sortedRows[rowIndex];if(!row)return;const activate=row.cellValues?.[column]?.activate;if(activate)activate();else if(column===0)row.activate?.();}}
    smoothScrollX smoothScrollY
   />
  </div>;

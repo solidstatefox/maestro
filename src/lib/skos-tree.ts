@@ -30,7 +30,7 @@ export function buildSkosHierarchy(input:ReadonlyArray<{subject:string;predicate
  const add=(map:Map<string,Set<string>>,parent:string,child:string)=>{const values=map.get(parent)??new Set<string>();values.add(child);map.set(parent,values);};
  for(const row of input){
   if(!validIri(row.subject))continue;
-  if(row.predicate===RDFS+"label"||row.predicate===PREF_LABEL){concepts.add(row.subject);if(row.label&&(!labels.has(row.subject)||row.predicate===PREF_LABEL))labels.set(row.subject,row.label);continue;}
+  if(row.predicate===RDFS+"label"||row.predicate===PREF_LABEL){if(schemeNodes.has(row.subject)){if(row.label&&(!schemeLabels.has(row.subject)||row.predicate===PREF_LABEL))schemeLabels.set(row.subject,row.label);}else{concepts.add(row.subject);if(row.label&&(!labels.has(row.subject)||row.predicate===PREF_LABEL))labels.set(row.subject,row.label);}continue;}
   if(!validIri(row.object))continue;
   if(row.predicate===SKOS+"broader"){concepts.add(row.subject);concepts.add(row.object);add(direct,row.object,row.subject);}
   else if(row.predicate===SKOS+"narrower"){concepts.add(row.subject);concepts.add(row.object);add(direct,row.subject,row.object);}

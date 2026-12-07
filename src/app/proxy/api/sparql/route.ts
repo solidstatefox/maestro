@@ -666,7 +666,7 @@ async function handlePost(request: Request) {
       }
       const graphPrefix = namedGraphs.length ? `VALUES ?recordGraph { ${iriList(namedGraphs)} } GRAPH ?recordGraph { ` : "";
       const graphSuffix = namedGraphs.length ? " }" : "";
-      const typeFilterClause = typeof typeFilter === "string" ? `FILTER EXISTS { ?subject <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <${typeFilter}> . }` : "";
+      const typeFilterClause = typeof typeFilter === "string" ? `FILTER EXISTS { ${record} <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <${typeFilter}> . }` : "";
       // JSON.stringify escapes the validated BCP-47 language for SPARQL.
       const allowedLiteral = `FILTER(${preferredLanguage === "all" ? "true" : `!isLiteral(?object) || DATATYPE(?object) != <http://www.w3.org/1999/02/22-rdf-syntax-ns#langString> || LANGMATCHES(LANG(?object), ${JSON.stringify(preferredLanguage)})`})`;
       // Literal focus nodes have only incoming roles. The object is the focus

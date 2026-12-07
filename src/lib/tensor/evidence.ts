@@ -37,7 +37,7 @@ export function decodeTensorEvidence(plan:TensorAuthoringPlan,projection:TensorE
   const columnByBranch=new Map(projection.columns.map(c=>[c.branchId,c.column]));
   const paths=sankeyEvidencePaths(plan.branches);
   if(JSON.stringify(projection.paths)!==JSON.stringify(paths.map(path=>path.map(b=>b.id))))bad("invalid relationship path projection");
-  const pathSets=paths.map(path=>({ids:new Set(path.map(b=>b.id)),required:path.filter(b=>b.hardRid).map(b=>b.id)}));
+  const pathSets=paths.map(path=>({branches:path,ids:new Set(path.map(b=>b.id))}));
   const hardIds=new Set(paths.flatMap(path=>path.filter(b=>b.hardRid).map(b=>b.id)));
   const observedHard=new Map<string,Set<string>>();
   const expectedColumns=[projection.rootColumn,projection.countColumn,...projection.columns.map(c=>c.column)];
@@ -64,14 +64,14 @@ export function decodeTensorEvidence(plan:TensorAuthoringPlan,projection:TensorE
     }};descend(plan.branches,root);
     const boundIds=Object.keys(bindings);
     // A row may contain several sibling projections (for example RGB
-    // derived BINDs). Validate their union of rooted paths rather than forcing
-    // every bound branch into one linear path. Any path touched by a binding
-    // must still have all of its mandatory relationships bound.
-    const relevantPaths=pathSets.filter(path=>boundIds.some(id=>path.ids.has(id)));
-    if(!relevantPaths.length
-      ||!boundIds.every(id=>relevantPaths.some(path=>path.ids.has(id)))
-      ||relevantPaths.some(path=>path.required.some(id=>bindings[id]===undefined)))
-      bad("evidence row is not a valid correlated relationship path");
+    // derived BINDs). Validate each bound relationship against a rooted path:
+    // its mandatory ancestors must be present, but sibling/descendant paths
+    // are independent and need not be bound in this factorized row.
+    const validBoundPaths=boundIds.every(id=>pathSets.some(path=>{
+      const index=path.branches.findIndex(branch=>branch.id===id);
+      return index>=0&&path.branches.slice(0,index+1).every(branch=>!branch.hardRid||bindings[branch.id]!==undefined);
+    }));
+    if(!validBoundPaths)bad("evidence row is not a valid correlated relationship path");
     if(hardIds.size){const rootKey=sankeyTermKey(root),seen=observedHard.get(rootKey)??new Set<string>();
       for(const id of boundIds)if(hardIds.has(id))seen.add(id);observedHard.set(rootKey,seen);}
     const key=JSON.stringify([sankeyTermKey(root),projection.columns.map(c=>bindings[c.branchId]?sankeyTermKey(bindings[c.branchId]):null)]);

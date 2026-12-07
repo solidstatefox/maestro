@@ -331,6 +331,9 @@ export async function persistGraphServerMetadata(metadata: GraphServerMetadata, 
   scope: MaestroQueryScope): Promise<void> {
   if (metadata.bif.complete !== true || metadata.bif.functionCount !== metadata.bif.functions.length)
     throw new Error("Only a complete Graph Server BIF catalog can be persisted.");
+  const { metadataDigest, ...payload } = metadata;
+  if (!metadataDigest || await digestText(JSON.stringify(payload)) !== metadataDigest)
+    throw new Error("Graph Server metadata digest validation failed; the previous catalog was preserved.");
   const ctx = await personalContext();
   const subject = graphServerMetadataSubject(ctx.base, metadata.endpoint);
   const graph = resolveGraph(GRAPH.GRAPH_SERVERS, ctx.base);

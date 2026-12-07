@@ -6,7 +6,7 @@ const vm=require('node:vm');
 const codecSource=fs.readFileSync('src/lib/share-query-url.ts','utf8');
 const codecCode=ts.transpileModule(codecSource,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
 const codecModule={exports:{}};
-vm.runInNewContext(codecCode,{module:codecModule,exports:codecModule.exports,require,URL,TextEncoder,TextDecoder,Uint8Array,Map,btoa,atob}, {filename:'share-query-url.ts'});
+vm.runInNewContext(codecCode,{module:codecModule,exports:codecModule.exports,require,URL,URLSearchParams,TextEncoder,TextDecoder,Uint8Array,Map,btoa,atob}, {filename:'share-query-url.ts'});
 const codec=codecModule.exports;
 const source=fs.readFileSync('src/lib/bookmark-host-handoff.ts','utf8');
 const code=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;

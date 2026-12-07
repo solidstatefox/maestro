@@ -1,10 +1,10 @@
 "use client";
 
-import {useCallback,useMemo,useState,isValidElement,type ReactNode} from "react";
+import {useCallback,useMemo,useState,isValidElement,type ReactNode,type CSSProperties} from "react";
 import {CompactSelection,DataEditor,GridCellKind,type GridCell,type GridColumn,type GridSelection,type Item} from "@glideapps/glide-data-grid";
 
-export type MaestroDataColumn={id:string;heading:ReactNode;label:string;width?:number;headerStyle?:React.CSSProperties};
-export type MaestroDataRow={key:string;uri?:string;activate?:()=>void;cells:ReactNode[];sortValues?:string[];rowStyle?:React.CSSProperties};
+export type MaestroDataColumn={id:string;heading:ReactNode;label:string;width?:number;headerStyle?:CSSProperties};
+export type MaestroDataRow={key:string;uri?:string;activate?:()=>void;cells:ReactNode[];sortValues?:string[];rowStyle?:CSSProperties};
 
 function nodeText(node:ReactNode):string{
  if(node===null||node===undefined||typeof node==="boolean")return "";
@@ -24,6 +24,7 @@ function nodeTitle(node:ReactNode):string|undefined{
 export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onToggleAll,label,onColumnResize}:{
  columns:MaestroDataColumn[];rows:MaestroDataRow[];selectedKeys:string[];
  onToggle:(key:string,checked:boolean)=>void;onToggleAll:(checked:boolean)=>void;label:string;
+ headerStyle?:CSSProperties;cellStyle?:CSSProperties;tableStyle?:CSSProperties;
  onColumnResize?:(id:string,width:number)=>void;
 }){
  const [sort,setSort]=useState<{id:string;desc:boolean}|null>(null);
@@ -50,7 +51,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   const row=sortedRows[rowIndex],cell=row?.cells[column];
   const text=nodeText(cell),present=isValidElement(cell)&&(cell.props as {["aria-label"]?:string})["aria-label"]==="Present";
   const displayData=present?"●":text||"—";
-  const data=column===0&&row?.uri?row.uri:nodeTitle(cell)??text||"";
+  const data=column===0&&row?.uri?row.uri:(nodeTitle(cell)??text)||"";
   return {kind:GridCellKind.Text,data,displayData,allowOverlay:false,allowWrapping:true,readonly:true,hoverEffect:column===0,copyData:data};
  },[sortedRows]);
  const handleSelection=useCallback((selection:GridSelection)=>{
@@ -59,7 +60,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   if(selected.size===0){onToggleAll(false);return;}
   sortedRows.forEach((row,index)=>onToggle(row.key,selected.has(index)));
  },[sortedRows,onToggle,onToggleAll]);
- return <div role="region" aria-label={label} className="h-full min-h-[320px] w-full overflow-hidden">
+ return <div role="region" aria-label={label} className="h-full min-h-[320px] w-full overflow-hidden" style={tableStyle}>
   <DataEditor
    width="100%" height="100%" columns={gridColumns} rows={sortedRows.length} getCellContent={getCellContent}
    gridSelection={gridSelection} onGridSelectionChange={handleSelection} onSelectionCleared={()=>onToggleAll(false)}

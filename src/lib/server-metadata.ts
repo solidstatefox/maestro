@@ -268,7 +268,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   const discoveredAt = new Date().toISOString();
   const payload = { schemaVersion: 1 as const, endpoint, discoveredAt, software,
     bif: { complete: true as const, functionCount: count, functions },
-    responseDigest: await digestText(responseDigests.join("\\n")) };
+    responseDigest: await digestText(responseDigests.join("\n")) };
   return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
 }
 const graphServerMetadataLoads = new Map<string, Promise<GraphServerMetadata>>();

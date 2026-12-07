@@ -59,7 +59,6 @@ test("custom LaTeX distance formulas round-trip in the metric node without becom
  const formula=String.raw`\frac{|a-b|}{\max(|a|,|b|)}`;
  const axis=n("al","axis",{},[
   n("am","metric",{type:"custom"},[n("an","latex",{},[],formula)]),
-  n("ao","normalization",{iri:MUI+"LinearNormalization"}),
   n("ap","weight",{feature:"f"},[],"5")
  ]);
  get(tree,"e").children=get(tree,"e").children.filter(x=>x.name!=="axis");

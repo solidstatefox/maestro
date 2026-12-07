@@ -1859,12 +1859,11 @@ useEffect(() => {
           detail: { endpoint, success: true },
         }));
       }).catch(error => {
-        if (!(error instanceof DOMException && error.name === "AbortError")) {
-          browserLog.warn("graph-server.metadata.refresh-failed", { endpoint, error });
-          window.dispatchEvent(new CustomEvent("maestro:graph-server-metadata-refresh-complete", {
-            detail: { endpoint, success: false, error: error instanceof Error ? error.message : String(error) },
-          }));
-        }
+        const aborted = error instanceof DOMException && error.name === "AbortError";
+        if (!aborted) browserLog.warn("graph-server.metadata.refresh-failed", { endpoint, error });
+        window.dispatchEvent(new CustomEvent("maestro:graph-server-metadata-refresh-complete", {
+          detail: { endpoint, success: false, error: aborted ? "Metadata refresh was cancelled." : error instanceof Error ? error.message : String(error) },
+        }));
       });
     };
     window.addEventListener("maestro:graph-server-metadata-refresh", onRefresh);

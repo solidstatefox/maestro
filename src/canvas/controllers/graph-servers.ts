@@ -59,7 +59,7 @@ export function useGraphServersState() {
   /** Attach first-touch metadata to the existing endpoint objects; endpoint URL remains identity. */
   const updateEndpointMetadata = useCallback((url: string, metadata: GraphServerMetadata) => {
     const update = (rows: EndpointOption[]) => rows.map(row =>
-      row.url === url ? { ...row, metadata } : row);
+      row.url === url || graphServerUrlMatches(row.url, url, row.schemeInferred) ? { ...row, metadata } : row);
     setManagedEndpoints(update);
     setCourtesyEndpoints(update);
     setSharedEndpoints(update);

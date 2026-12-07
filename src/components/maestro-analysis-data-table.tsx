@@ -28,6 +28,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
  onColumnResize?:(id:string,width:number)=>void;
 }){
  const [sort,setSort]=useState<{id:string;desc:boolean}|null>(null);
+ const [widths,setWidths]=useState<Record<string,number>>({});
  const sortedRows=useMemo(()=>{
   if(!sort)return rows;
   const index=columns.findIndex(column=>column.id===sort.id);
@@ -40,7 +41,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
  },[rows,columns,sort]);
  const gridColumns=useMemo<GridColumn[]>(()=>columns.map(column=>({
   id:column.id,title:column.label+(sort?.id===column.id?(sort.desc?" ↓":" ↑"):""),
-  width:column.width??190,
+  width:widths[column.id]??column.width??190,
  })),[columns,sort]);
  const selectedIndices=useMemo(()=>sortedRows.flatMap((row,index)=>selectedKeys.includes(row.key)?[index]:[]),[sortedRows,selectedKeys]);
  const gridSelection=useMemo<GridSelection>(()=>({
@@ -67,7 +68,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
    rowMarkers="checkbox" rowSelectionMode="multi" rowMarkerWidth={36}
    headerHeight={34} rowHeight={42} minColumnWidth={88} maxColumnWidth={900}
    onHeaderClicked={columnIndex=>{const column=columns[columnIndex];if(!column)return;setSort(current=>current?.id===column.id?{id:column.id,desc:!current.desc}:{id:column.id,desc:false});}}
-   onColumnResize={(column,width)=>{if(column.id)onColumnResize?.(column.id,width);}}
+   onColumnResize={(column,width)=>{if(column.id){setWidths(current=>({...current,[column.id!]:width}));onColumnResize?.(column.id,width);}}}
    onCellClicked={([column,rowIndex]:Item)=>{if(column===0)sortedRows[rowIndex]?.activate?.();}}
    smoothScrollX smoothScrollY
   />

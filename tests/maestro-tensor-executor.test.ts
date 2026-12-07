@@ -274,8 +274,8 @@ test('custom aggregation gathers sibling arguments across factorized witness row
   {root,bindings:{nq:num(510)}}
  ];
  const cs=[{root,axes:ids.map((id,index)=>ca(id,[object(num([550,500,510][index]))])),witnessRows:[0,1,2]} as CandidateTensor];
- const input=materialized(axes,cs,custom,{});
- input.evidence.rows.splice(0,input.evidence.rows.length,...witnesses);
+ const baseInput=materialized(axes,cs,custom,{});
+ const input={...baseInput,evidence:{...baseInput.evidence,rows:witnesses}};
  const result=await executeTensorPlan(input,registry,{});
  const expected=1-Math.sqrt(5**2+8**2+2**2)/(255*Math.sqrt(3));
  near(result.ranked[0].trace.base!,expected);

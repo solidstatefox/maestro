@@ -108,7 +108,7 @@ test('rejected child pairs are ineligible; unknown child pairs propagate to root
  const rejected=await run([parent],[candidate('only-rejected-child',[ca('p',[object(u('child'),[ca('leaf',[])])])])]);
  assert.equal(rejected.ranked.length,0);
  assert.equal(rejected.rejected.length,1);
- assert.equal(rejected.rejected[0].trace.axes[0].features[0].state,'rejected');
+ assert.equal(rejected.rejected[0].axes[0].features[0].state,'rejected');
 });
 test('RDF identity preserves lexical, datatype and response-local blank-node identity',async()=>{
  const identity=spec({metric:ref('RDFTermIdentity'),normalization:ref('IdentityNormalization')});

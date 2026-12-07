@@ -213,31 +213,43 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   }
   const rows = (await select(endpoint, bifMetadataQuery(count), signal, transport)).results?.bindings as BifRow[] | undefined;
   if (!rows || rows.length !== count) throw new Error("Virtuoso BIF enumeration was incomplete; the previous catalog was preserved.");
-  const byName = new Map<string, { row: BifRow; aliasCount: number; aliases: BifMetadataTerm[] }>();
-  let maxAliases = 0;
+  const byName = new Map<string, { row: BifRow; metadataLength: number; aliasCount: number; aliases: BifMetadataTerm[] }>();
+  let maxAliases = 0, maxMetadataLength = 0;
   for (const row of rows) {
-    const canonicalName = row.name?.value ?? row.listedName?.value ?? "";
-    const aliasCount = integerTerm(term(row.aliasCount)) ?? 0;
-    if (!canonicalName || byName.has(canonicalName) || aliasCount < 0 || aliasCount > 128)
+    const canonicalName = term(row.meta1)?.value ?? "";
+    const metadataLength = integerTerm(term(row.metadataLength));
+    const aliasCount = integerTerm(term(row.aliasCount));
+    if (!canonicalName || metadataLength === null || metadataLength < 4 || metadataLength > 256 ||
+        metadataLength % 2 !== 0 || aliasCount === null || aliasCount < 0 ||
+        aliasCount > 128 || aliasCount % 2 !== 0 || byName.has(canonicalName))
       throw new Error("Virtuoso returned duplicate, malformed, or unsupported BIF metadata; the previous catalog was preserved.");
     maxAliases = Math.max(maxAliases, aliasCount);
-    const aliases = Array.from({ length: Math.min(aliasCount, 8) }, (_, index) => term(row["alias" + index]))
-      .filter((value): value is BifMetadataTerm => value !== null);
-    byName.set(canonicalName, { row, aliasCount, aliases });
+    maxMetadataLength = Math.max(maxMetadataLength, metadataLength);
+    const aliases = Array.from({ length: Math.min(aliasCount, 8) }, (_, index) => term(row["alias" + index]));
+    if (aliases.some(value => value === null))
+      throw new Error("Virtuoso alias metadata was incomplete; the previous catalog was preserved.");
+    byName.set(canonicalName, { row, metadataLength, aliasCount,
+      aliases: aliases.filter((value): value is BifMetadataTerm => value !== null) });
   }
-  if (maxAliases > 8) {
-    const tailRows = (await select(endpoint, bifMetadataQuery(count, 8, maxAliases), signal, transport)).results?.bindings as BifRow[] | undefined;
-    if (!tailRows || tailRows.length !== count) throw new Error("Virtuoso alias metadata was incomplete; the previous catalog was preserved.");
+  if (maxAliases > 8 || maxMetadataLength > 30) {
+    const tailRows = (await select(endpoint,
+      bifMetadataQuery(count, 8, maxAliases, 30, maxMetadataLength), signal, transport))
+      .results?.bindings as BifRow[] | undefined;
+    if (!tailRows || tailRows.length !== count)
+      throw new Error("Virtuoso BIF metadata tail was incomplete; the previous catalog was preserved.");
     for (const tail of tailRows) {
-      const canonicalName = tail.name?.value ?? tail.listedName?.value ?? "";
+      const canonicalName = term(tail.meta1)?.value ?? "";
       const entry = byName.get(canonicalName);
-      if (!entry) throw new Error("Virtuoso alias metadata did not match the canonical BIF registry.");
+      if (!entry) throw new Error("Virtuoso metadata tail did not match the canonical BIF registry.");
+      Object.assign(entry.row, tail);
       for (let index = 8; index < entry.aliasCount; index++) {
-        const value = term(tail["alias" + index]); if (value) entry.aliases.push(value);
+        const value = term(tail["alias" + index]);
+        if (!value) throw new Error("Virtuoso alias metadata was incomplete; the previous catalog was preserved.");
+        entry.aliases.push(value);
       }
     }
   }
-  const functions = [...byName.values()].map(({ row, aliasCount, aliases }) => makeBifFunction(row, aliasCount, aliases));
+  const functions = [...byName.values()].map(({ row, metadataLength, aliasCount, aliases }) => makeBifFunction(row, metadataLength, aliasCount, aliases));
   if (functions.length !== count) throw new Error("Virtuoso BIF catalog failed completeness validation.");
   const discoveredAt = new Date().toISOString();
   const payload = { schemaVersion: 1 as const, endpoint, discoveredAt, software,

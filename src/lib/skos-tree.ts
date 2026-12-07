@@ -1,7 +1,7 @@
 import {compileFctScopeToSparql} from "./fct-sparql-translator";
 import {splitCompiledSelect} from "./provider-fct-context";
 
-const SKOS="http://www.w3.org/2004/02/skos/core#";
+export const SKOS="http://www.w3.org/2004/02/skos/core#";
 const RDFS="http://www.w3.org/2000/01/rdf-schema#";
 const validIri=(value:string)=>/^[A-Za-z][A-Za-z0-9+.-]*:[^\s<>"{}|^`\\\\]+$/.test(value);
 

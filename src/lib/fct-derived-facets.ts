@@ -75,34 +75,27 @@ export function spawnInlineDerivedFacet(tree:FctQueryTree, sourceId:string, labe
   validateInlineFctExpression(expression,ids);
   if(!label.trim()||label.length>120)throw new Error("Derived facet name must contain 1–120 characters.");
   let matched=false;
-  const children=(nodes:FctQueryNode[]):FctQueryNode[]=>{
-    const found=nodes.find(n=>n.id===sourceId);
-    if(found){
-      if(found.name!=="property"&&found.name!=="property-of")throw new Error("Derive requires a property or role.");
-      if(!found.attributes.rid)throw new Error("The source relationship is missing its canonical rid.");
-      matched=true;
-      const derived:FctQueryNode = {
-  id:"new-inline-facet",
-  name:found.name,
-  attributes:{
-    iri:"urn:maestro:derived:pending",
-    label:label.trim(),
-    derive:mode,
-    expression:expression.trim(),
-    ...(functionChain?{functionChain}:{}),
-    pid:found.attributes.rid,
-  },
-  children:[],
-};
-
-return nodes.map(n =>
-  n.id === sourceId
-    ? {...n,children:[...n.children,derived]}
-    : {...n,children:children(n.children)}
-);
-    }
-    return nodes.map(n=>({...n,children:children(n.children)}));
-  };
+  const children=(nodes:FctQueryNode[]):FctQueryNode[]=>nodes.flatMap(node=>{
+    const updated={...node,children:children(node.children)};
+    if(node.id!==sourceId)return [updated];
+    if(node.name!=="property"&&node.name!=="property-of")throw new Error("Derive requires a property or role.");
+    if(!node.attributes.rid)throw new Error("The source relationship is missing its canonical rid.");
+    matched=true;
+    const derived:FctQueryNode={
+      id:"new-inline-facet",
+      name:node.name,
+      attributes:{
+        iri:"urn:maestro:derived:pending",
+        label:label.trim(),
+        derive:mode,
+        expression:expression.trim(),
+        ...(functionChain?{functionChain}:{}),
+        pid:node.attributes.rid,
+      },
+      children:[],
+    };
+    return [updated,derived];
+  });
   // Require source to be in scope; also permit references to source node siblings
   // that will be compiled before this appended derived relationship.
   const changed={...base,children:children(base.children)};

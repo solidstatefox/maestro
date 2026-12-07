@@ -51,7 +51,7 @@ export function LeftWidgetButtonTray({ actions, threshold = 4 }: {
   return <div data-left-widget-button-tray className="inline-flex shrink-0 items-center gap-1">
     {visible.map(action => <span key={action.id} data-tray-action={action.id} className={`inline-flex shrink-0 opacity-0 transition-opacity group-hover/header:opacity-100 ${action.id==="inline"||action.id==="edit-derived"?"pointer-events-none group-hover/header:pointer-events-auto has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100":"group-focus-within/header:opacity-100"}`}>{button(action)}</span>)}
     {hidden.length > 0 && <DropdownMenu>
-      <DropdownMenuTrigger asChild>{completeFacetButton(facetButtonFactory(<Ellipsis className="size-4" aria-hidden="true" />), {"type":"button", "aria-label":"More widget actions", "title":"More widget actions", "className":""})}</DropdownMenuTrigger>
+      <DropdownMenuTrigger asChild>{completeFacetButton(facetButtonFactory(<Ellipsis className="size-4" aria-hidden="true" />), {"type":"button", "aria-label":"More widget actions", "title":"More widget actions"})}</DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {hidden.map(action => <DropdownMenuItem key={action.id} disabled={action.disabled} onSelect={() => {
           if (action.onSelect) action.onSelect();

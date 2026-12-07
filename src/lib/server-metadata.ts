@@ -123,6 +123,7 @@ export type GraphServerMetadata = {
   schemaVersion: 1; endpoint: string; discoveredAt: string; software: GraphServerSoftware;
   bif: { complete: true; functionCount: number; functions: BifFunctionMetadata[] };
   responseDigest: string;
+  metadataDigest: string;
 };
 const BIF_FLAG_FIELDS = ["has_main_impl","has_vector_impl","has_sql_optimizer_impl",
   "has_sparql_optimizer_impl","is_aggregate","is_pure","is_dba_only","uses_index","no_cluster"] as const;

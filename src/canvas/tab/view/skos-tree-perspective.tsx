@@ -37,7 +37,7 @@ export function SkosTreePerspective({workspace}:{workspace:WorkspaceController})
    <td className="min-w-64 px-2 py-1.5" title={iri+(concept.schemes.length?" · "+concept.schemes.join(", "):"")}>
     <div className="flex items-center gap-1" style={{paddingInlineStart:depth*18}}>
      {children.length?<button type="button" className="size-5" aria-expanded={open} aria-label={(open?"Collapse ":"Expand ")+concept.label} onClick={()=>setClosed(old=>{const n=new Set(old);if(n.has(iri))n.delete(iri);else n.add(iri);return n;})}>{open?<ChevronDown className="size-4"/>:<ChevronRight className="size-4"/>}</button>:<span className="size-5"/>}
-     <span className="truncate font-medium">{concept.label}</span>{concept.schemes.length>0&&<span className="ml-1 truncate text-[10px] text-muted-foreground">{concept.schemes.map(s=>toLabel(s,"OBJECT")).join(", ")}</span>}{concept.explicitTop&&<span className="text-[10px] text-muted-foreground">Top</span>}
+     <span className="truncate font-medium">{concept.label}</span>{concept.schemes.length>0&&<span className="ml-1 truncate text-[10px] text-muted-foreground">{concept.schemes.map(s=>data.hierarchy.schemeLabels.get(s)??toLabel(s,"OBJECT")).join(", ")}</span>}{concept.explicitTop&&<span className="text-[10px] text-muted-foreground">Top</span>}
     </div>
    </td>
    {facets.map(f=>{const a=own?.get(f),b=rolled?.get(f);return <td key={f} className="min-w-32 border-l px-2 py-1.5 text-right tabular-nums" title={"Own "+(a?.sum??0)+" ("+(a?.count??0)+") · rolled "+(b?.sum??0)+" ("+(b?.count??0)+" unique samples)"}>{a?number(a.sum):"—"} <span className="text-muted-foreground">/ {b?number(b.sum):"—"}</span></td>; }),

@@ -103,6 +103,12 @@ test('rejected child pairs are ineligible; unknown child pairs propagate to root
   if(policy==='MissingReject'){near(r.ranked[0].score,.8);assert.equal(r.ranked[0].trace.axes[0].features[0].pairs.find(p=>p.candidate.value==='urn:missing')?.state,'rejected');}
   else {assert.equal(r.ranked.length,0);assert.equal(r.unresolved.length,1);}
  }
+ const rejectedLeaf=axis('leaf',[feat('f',num(100))],spec({missing:{iri:MUI+'MissingReject',version:'1.0.0'}}));
+ const parent=axis('p',[feat('pf',b('child'),1,[rejectedLeaf])],spec({mode:'recursive',metric:undefined,normalization:undefined,missing:{iri:MUI+'MissingZero',version:'1.0.0'}}));
+ const rejected=await run([parent],[candidate('only-rejected-child',[ca('p',[object(u('child'),[ca('leaf',[])])])])]);
+ assert.equal(rejected.ranked.length,0);
+ assert.equal(rejected.rejected.length,1);
+ assert.equal(rejected.rejected[0].trace.axes[0].features[0].state,'rejected');
 });
 test('RDF identity preserves lexical, datatype and response-local blank-node identity',async()=>{
  const identity=spec({metric:ref('RDFTermIdentity'),normalization:ref('IdentityNormalization')});

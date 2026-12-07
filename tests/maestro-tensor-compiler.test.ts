@@ -567,14 +567,14 @@ test("literal parent candidate expands derived RGB evidence into a recursive can
  ]};
  const str=(value:string)=>({type:"literal",value,datatype:"http://www.w3.org/2001/XMLSchema#string"});
  const integer=(value:string)=>({type:"literal",value,datatype:"http://www.w3.org/2001/XMLSchema#integer"});
- const rows=[
+ const rows:Record<string,unknown>[]=[
    {root:{type:"uri",value:"urn:candidate"},fillColor:str("ffe4e8"),red:integer("500")},
    {root:{type:"uri",value:"urn:candidate"},fillColor:str("ffe4e8"),green:integer("510")},
    {root:{type:"uri",value:"urn:candidate"},fillColor:str("ffe4e8"),blue:integer("515")},
  ];
  const evidence=decodeTensorEvidence(authoring,projection,{status:200,partial:false,scope:"rgb-literal-parent",payload:{
    head:{vars:["root","count","fillColor","red","green","blue"]},
-   results:{bindings:rows.map(row=>({root:row.root,count:integer("1"),fillColor:row.fillColor,red:row.red,green:row.green,blue:row.blue}))},
+   results:{bindings:rows.map(row=>({root:row.root,count:integer("3"),fillColor:row.fillColor,red:row.red,green:row.green,blue:row.blue}))},
  }});
  const candidates=expandFeatureTree(authoring,evidence);
  const parentAxis=candidates[0].axes.find(axis=>axis.branchId==="b")!;

@@ -505,3 +505,38 @@ test("Population Source mode persists in authoring XML but ordinary execution re
  assert.equal(parseFctAuthoringTree(snapshotFctQueryXml(xml,"data")).attributes.tensor,undefined);
  assert.equal(ordinaryFctExecutionTree(tree).attributes.tensor,undefined);assert.equal(tree.attributes.tensor,"true");
 });
+
+test("literal-valued parent retains recursive derived RGB child projections by canonical node ID",()=>{
+ const child=(id:string,valueId:string,value:string,axisId:string,metricId:string,normalizationId:string,weightId:string)=>prop(id,"urn:gpml:fillColor",[
+   lit(valueId,value,"integer"),
+   n(axisId,"axis",{},[
+     n(metricId,"metric",{iri:MUI+"AbsoluteDistance",version:"1.0.0"}),
+     n(normalizationId,"normalization",{iri:MUI+"LinearNormalization",version:"1.0.0"}),
+     n(weightId,"weight",{feature:valueId},[],"5"),
+   ]),
+ ],{derive:"function",pid:"b"});
+ const parent=prop("b","urn:gpml:fillColor",[
+   lit("c","ffe4e8","string"),
+   child("d","e","555","f","g","h","i"),
+   child("j","k","508","l","m","n","o"),
+   child("p","q","512","r","s","t","u"),
+   n("v","axis",{},[
+     n("w","metric",{iri:MUI+"OntologicalDistance",version:"1.0.0"}),
+     n("x","normalization",{iri:MUI+"ExactMatchNormalization",version:"1.0.0"}),
+   ]),
+ ]);
+ const tree=ensureFctQueryIds({name:"query",attributes:{id:"a",addr:"urn:g@https://example.org/sparql"},children:[parent,view]});
+ const plan=compileTensorAuthoring(tree,registry);
+ const scored=plan.prototype.axes.find(axis=>axis.branch.id==="b")!;
+ assert.equal(scored.specification.recursiveOntologicalSuppressed,true);
+ assert.equal(scored.specification.recursivePresenceOnly,undefined);
+ assert.deepEqual(scored.features[0].children.map(axis=>axis.branch.id),["d","j","p"]);
+ assert.deepEqual(plan.branches[0].children.map(branch=>branch.id),["d","j","p"]);
+ assert.ok(plan.branches[0].children.every(branch=>branch.derived===true));
+ const populationParent=plan.populationTree.children.find(node=>node.id==="b")!;
+ assert.ok(populationParent.children.some(node=>node.name==="value"&&node.text==="ffe4e8"));
+ for(const id of ["d","j","p"]){
+   const derived=populationParent.children.find(node=>node.id===id)!;
+   assert.ok(!derived.children.some(node=>node.name==="value"),"derived prototype output must not become a candidate equality filter");
+ }
+});

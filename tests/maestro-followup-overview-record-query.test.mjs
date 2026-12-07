@@ -53,3 +53,13 @@ test('cleared result selection exposes the normal Record hover Code Block with e
   assert.match(record,/commonPopulationXml: "", commonCountSparql: "", commonValuesSparql: ""/);
   assert.match(common,/queries:\{endpoint:queries\.endpoint,populationXml:queries\.populationXml,count:queries\.count,values:valuesQuery\}/);
 });
+
+test('Configure and Code Block tray triggers share fixed 28px geometry and rounded-md corners', () => {
+  const factory=read('components/ui/facet-button-factory.tsx');
+  const inspector=read('canvas/utils/query-inspector.tsx');
+  const tray=read('components/ui/left-widget-button-tray.tsx');
+  assert.match(factory,/facetTrayButtonClassName = "inline-flex size-7[^"]*rounded-md/);
+  assert.match(factory,/width:28,height:28,minWidth:28,minHeight:28,maxWidth:28,maxHeight:28/);
+  assert.match(inspector,/facetTrayButtonClassName[^\n]*headerTone \? "bg-sky-800 hover:bg-sky-700 dark:bg-sky-950 dark:hover:bg-sky-900"/);
+  assert.match(tray,/completeFacetButton\(facetButtonFactory\(action\.icon\)/);
+});

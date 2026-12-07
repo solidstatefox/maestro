@@ -54,12 +54,22 @@ test('cleared result selection exposes the normal Record hover Code Block with e
   assert.match(common,/queries:\{endpoint:queries\.endpoint,populationXml:queries\.populationXml,count:queries\.count,values:valuesQuery\}/);
 });
 
-test('Configure and Code Block tray triggers share fixed 28px geometry and rounded-md corners', () => {
+test('Configure, Code Block, Derived Facet and presentation actions use one factory-owned outer button shell', () => {
   const factory=read('components/ui/facet-button-factory.tsx');
   const inspector=read('canvas/utils/query-inspector.tsx');
   const tray=read('components/ui/left-widget-button-tray.tsx');
+  const derived=read('canvas/left/derived-facet-button.tsx');
+  const presentation=read('canvas/left/facet-presentation.tsx');
   assert.match(factory,/facetTrayButtonClassName = "inline-flex size-7[^"]*rounded-md/);
-  assert.match(factory,/width:28,height:28,minWidth:28,minHeight:28,maxWidth:28,maxHeight:28/);
-  assert.match(inspector,/facetTrayButtonClassName[^\n]*headerTone \? "bg-sky-800 hover:bg-sky-700 dark:bg-sky-950 dark:hover:bg-sky-900"/);
+  assert.match(factory,/className=\{facetTrayButtonClassName\} style=\{\{width:28,height:28,minWidth:28,minHeight:28,maxWidth:28,maxHeight:28\}\}/);
+  assert.match(factory,/children: ReactNode/);
+  assert.match(inspector,/completeFacetButton\(facetButtonFactory\(<Code2/);
+  assert.match(inspector,/headerTone \? "bg-sky-800 hover:bg-sky-700 dark:bg-sky-950 dark:hover:bg-sky-900"/);
+  assert.doesNotMatch(inspector,/facetTrayButtonClassName/);
   assert.match(tray,/completeFacetButton\(facetButtonFactory\(action\.icon\)/);
+  assert.doesNotMatch(tray,/facetTrayButtonClassName/);
+  assert.match(derived,/completeFacetButton\(facetButtonFactory\(<Braces/);
+  assert.doesNotMatch(derived,/facetTrayButtonClassName/);
+  assert.match(presentation,/facetButtonFactory\(<ProviderIcon/);
+  assert.doesNotMatch(presentation,/inline-flex size-7[^\n]*rounded/);
 });

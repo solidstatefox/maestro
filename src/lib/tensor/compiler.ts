@@ -125,7 +125,8 @@ export function compileTensorAuthoring(tree:FctQueryTree, registry:TensorCatalog
           const derivedRelationship=["inline","function","regex","split"].includes(n.attributes.derive??"");
           if(derivedRelationship){
             const b=branchById.get(n.id);
-            if(!b||!iri(b.iri)||!isValidFctNodeId(n.attributes.rid))error(`invalid derived evidence relationship ${n.id}`);
+            if(!b){error(`invalid derived evidence relationship ${n.id}`);continue;}
+            if(!iri(b.iri)||!isValidFctNodeId(n.attributes.rid)){error(`invalid derived evidence relationship ${n.id}`);continue;}
             evidence.push(Object.freeze({id:n.id,iri:b.iri,direction:b.direction,hardRid:n.attributes.rid,derived:true,...(n.attributes.inference?{inference:n.attributes.inference}:{}),...(truth(n.attributes.same_as)?{sameAs:true}:{}),children:child.evidence}));
           }else if((!parentIsRoot||compulsoryValues(n).length>0)&&n.attributes.rid&&!n.attributes.uid&&!truth(n.attributes.exclude)&&!n.attributes.derive&&!n.attributes.pid){
             // Retain exact mandatory structural evidence below a scored carrier.

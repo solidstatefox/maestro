@@ -63,7 +63,14 @@ export function decodeTensorEvidence(plan:TensorAuthoringPlan,projection:TensorE
       descend(b.children,child);
     }};descend(plan.branches,root);
     const boundIds=Object.keys(bindings);
-    if(!pathSets.some(path=>boundIds.every(id=>path.ids.has(id))&&path.required.every(id=>bindings[id]!==undefined)))
+    // A row may contain several sibling projections (for example RGB
+    // derived BINDs). Validate their union of rooted paths rather than forcing
+    // every bound branch into one linear path. Any path touched by a binding
+    // must still have all of its mandatory relationships bound.
+    const relevantPaths=pathSets.filter(path=>boundIds.some(id=>path.ids.has(id)));
+    if(!relevantPaths.length
+      ||!boundIds.every(id=>relevantPaths.some(path=>path.ids.has(id)))
+      ||relevantPaths.some(path=>path.required.some(id=>bindings[id]===undefined)))
       bad("evidence row is not a valid correlated relationship path");
     if(hardIds.size){const rootKey=sankeyTermKey(root),seen=observedHard.get(rootKey)??new Set<string>();
       for(const id of boundIds)if(hardIds.has(id))seen.add(id);observedHard.set(rootKey,seen);}

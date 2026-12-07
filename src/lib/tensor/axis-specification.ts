@@ -146,12 +146,16 @@ export function compileAxis(registry: TensorCatalog, axis: FctQueryNode | undefi
   const recursivePresenceOnly=Boolean(recursiveOntological&&hasChildren&&!hasScoredChildMetadata);
   const recursiveOntologicalSuppressed=Boolean(recursiveOntological&&hasChildren&&hasScoredChildMetadata);
   if(mode==="recursive"&&recursiveOntological){
-    metric=functionRef(registry,recursiveMetricNode,MUI+"RDFTermIdentity",["DistanceFunction","SimilarityFunction"]);
+    const recursiveMetric=functionRef(registry,recursiveMetricNode,MUI+"RDFTermIdentity",["DistanceFunction","SimilarityFunction"]);
     const normalizationNode=single(axis,"normalization");
     if(normalizationNode){
-      normalization=functionRef(registry,normalizationNode,MUI+"IdentityNormalization",["NormalizationFunction"]);
-      if(!registry.get(normalization.iri,normalization.version).accepts.includes(registry.get(metric.iri,metric.version).output))fail("normalizer cannot accept metric output");
+      const recursiveNormalization=functionRef(registry,normalizationNode,MUI+"IdentityNormalization",["NormalizationFunction"]);
+      if(!registry.get(recursiveNormalization.iri,recursiveNormalization.version).accepts.includes(registry.get(recursiveMetric.iri,recursiveMetric.version).output))fail("normalizer cannot accept metric output");
     }
+    // Recursive Ontological Distance is represented by the explicit policy
+    // flags below; it is never retained as an executable parent metric.
+    metric=undefined;
+    normalization=undefined;
   }
   if (mode === "recursive" && hasMetricFeatures && (recursiveMetricNode || single(axis, "normalization")) && !recursiveOntological) fail("recursive comparison consumes child polygon closeness directly");
   if (mode === "terminal" && (single(axis, "aggregation") || single(axis, "specification"))) fail("terminal axis has no child polygon");

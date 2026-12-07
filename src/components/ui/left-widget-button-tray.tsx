@@ -1,6 +1,6 @@
 "use client";
 
-import { facetButtonFactory, completeFacetButton, facetTrayButtonClassName } from "@/components/ui/facet-button-factory";
+import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import { useRef, type ReactNode } from "react";
 import { Ellipsis } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -45,13 +45,13 @@ export function LeftWidgetButtonTray({ actions, threshold = 4 }: {
   const visible = available.slice(0, directButtons);
   const hidden = available.slice(directButtons);
   const button = (action: LeftWidgetTrayAction) => action.render ?? <Tooltip>
-    <TooltipTrigger render={completeFacetButton(facetButtonFactory(action.icon), {"type":"button", "disabled":(action.disabled), "onClick":(action.onSelect), "aria-label":(action.label), "className":`${facetTrayButtonClassName} disabled:opacity-30`})} />
+    <TooltipTrigger render={completeFacetButton(facetButtonFactory(action.icon), {"type":"button", "disabled":(action.disabled), "onClick":(action.onSelect), "aria-label":(action.label), "className":"disabled:opacity-30"})} />
     <TooltipContent>{action.label}</TooltipContent>
   </Tooltip>;
   return <div data-left-widget-button-tray className="inline-flex shrink-0 items-center gap-1">
     {visible.map(action => <span key={action.id} data-tray-action={action.id} className={`inline-flex shrink-0 opacity-0 transition-opacity group-hover/header:opacity-100 ${action.id==="inline"||action.id==="edit-derived"?"pointer-events-none group-hover/header:pointer-events-auto has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100":"group-focus-within/header:opacity-100"}`}>{button(action)}</span>)}
     {hidden.length > 0 && <DropdownMenu>
-      <DropdownMenuTrigger asChild>{completeFacetButton(facetButtonFactory(<Ellipsis className="size-4" aria-hidden="true" />), {"type":"button", "aria-label":"More widget actions", "title":"More widget actions", "className":facetTrayButtonClassName})}</DropdownMenuTrigger>
+      <DropdownMenuTrigger asChild>{completeFacetButton(facetButtonFactory(<Ellipsis className="size-4" aria-hidden="true" />), {"type":"button", "aria-label":"More widget actions", "title":"More widget actions", "className":""})}</DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {hidden.map(action => <DropdownMenuItem key={action.id} disabled={action.disabled} onSelect={() => {
           if (action.onSelect) action.onSelect();

@@ -61,7 +61,7 @@ test('Configure, Code Block, Derived Facet and presentation actions use one fact
   const derived=read('canvas/left/derived-facet-button.tsx');
   const presentation=read('canvas/left/facet-presentation.tsx');
   assert.match(factory,/facetTrayButtonClassName = "inline-flex size-7[^"]*rounded-md/);
-  assert.match(factory,/className=\{facetTrayButtonClassName\} style=\{\{width:28,height:28,minWidth:28,minHeight:28,maxWidth:28,maxHeight:28\}\}/);
+  assert.match(factory,/className=\{content\s*\?/);assert.match(factory,/style=\{content \? undefined : \{width:28,height:28,minWidth:28,minHeight:28,maxWidth:28,maxHeight:28\}\}/);
   assert.match(factory,/children: ReactNode/);
   assert.match(inspector,/completeFacetButton\(facetButtonFactory\(<Code2/);
   assert.match(inspector,/headerTone \? "bg-sky-800 hover:bg-sky-700 dark:bg-sky-950 dark:hover:bg-sky-900"/);

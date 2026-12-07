@@ -188,7 +188,7 @@ function CustomAggregationEditor({node,onChange,branchId,selectedKey,variables,s
   const latex=latexNode?.text??referenced?.latex??"",args=node.children.filter(c=>c.name==="argument");
   const [computeBusy,setComputeBusy]=useState(false),[computed,setComputed]=useState<CustomAggregationPreview>(),[computeError,setComputeError]=useState("");
   const bindingKey=args.map(argument=>`${argument.attributes.name}:${argument.attributes.node}`).join("|");
-  useEffect(()=>{setComputed(undefined);setComputeError("");},[latex,bindingKey]);
+  useEffect(()=>{setComputed(undefined);setComputeError("");},[latex,bindingKey,selectedKey]);
   const traceSelectedKey=selectedKey;
   const compute=async()=>{if(!onCompute)return;setComputeBusy(true);setComputeError("");setComputed(undefined);try{const result=await onCompute(branchId,traceSelectedKey,{latex,arguments:args.map(argument=>({name:argument.attributes.name??"",nodeId:argument.attributes.node??""}))});setComputed(result);}catch(error){setComputeError(error instanceof Error?error.message:String(error));}finally{setComputeBusy(false);}};
   const [persist,setPersist]=useState(Boolean(latexNode?.attributes.ref)),[definitionName,setDefinitionName]=useState(latexNode?.attributes.ref?.replace(/^math:/,"")??"Custom_"+node.id),[definitionVersion,setDefinitionVersion]=useState(latexNode?.attributes.version??"1.0.0");

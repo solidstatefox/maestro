@@ -58,20 +58,27 @@ test('rank all root resources before paging; recursive child polygons remain cor
  assert.equal(trace.pairs.length,2);assert.equal(trace.pairs.find(p=>p.candidateKey===trace.winner)?.candidate.value,'urn:schoolB');
  assert.equal(trace.pairs[0].child?.axes.length,3);assert.ok(result.ranked[0].score<1);
 });
-test('custom aggregation preview shares raw polymorphic evaluation and derives M from normalization scales',async()=>{
- const a=axis('n3',[feat('red',num(100))],spec({normalization:ref('LinearNormalization',{scale:100})}));
- const custom={latex:String.raw`1-\frac{\delta(x_1)}{M}`,arguments:[{name:'x_1',nodeId:'n3'}]};
+test('custom aggregation preview shares raw polymorphic evaluation and derives RGB M from axis normalization scales',async()=>{
+ const axes=[
+  axis('n3',[feat('red',num(555))],spec({normalization:ref('LinearNormalization',{scale:555})})),
+  axis('np',[feat('green',num(508))],spec({normalization:ref('LinearNormalization',{scale:555})})),
+  axis('nq',[feat('blue',num(512))],spec({normalization:ref('LinearNormalization',{scale:555})}))
+ ];
+ const custom={latex:String.raw`1-\\frac{\\sqrt{\\delta(x_1)^2+\\delta(x_2)^2+\\delta(x_3)^2}}{M}`,arguments:[{name:'x_1',nodeId:'n3'},{name:'x_2',nodeId:'np'},{name:'x_3',nodeId:'nq'}]};
  const ps={...polygon,customAggregation:custom};
- const input=materialized([a],[candidate('candidate',[ca('n3',[object(num(90))])])],ps,{n3:num(90)});
+ const candidateAxes=[ca('n3',[object(num(550))]),ca('np',[object(num(500))]),ca('nq',[object(num(510))])];
+ const bindings={n3:num(550),np:num(500),nq:num(510)};
+ const input=materialized(axes,[candidate('candidate',candidateAxes)],ps,bindings);
  const result=await executeTensorPlan(input,registry,{});
- near(result.ranked[0].trace.base!,0.9);
+ const expected=1-Math.sqrt(5**2+8**2+2**2)/(555*Math.sqrt(3));
+ near(result.ranked[0].trace.base!,expected);
  const preview=await previewCustomAggregation(custom,result.ranked[0].trace,input.evidence.rows,registry,snapshotMaestroKinds());
  assert.equal(preview.sample,'urn:candidate');
- assert.deepEqual(preview.variables.map(v=>v.name),['x_1','\\delta(x_1)','M']);
- assert.equal(preview.variables[0].value,'90');
- assert.equal(preview.variables[1].value,'10');
- assert.equal(preview.variables[2].value,'100');
- near(preview.result,0.9);
+ assert.deepEqual(preview.variables.map(v=>v.name),['x_1','x_2','x_3','\\\\delta(x_1)','\\\\delta(x_2)','\\\\delta(x_3)','M']);
+ assert.deepEqual(preview.variables.slice(0,3).map(v=>v.value),['550','500','510']);
+ assert.deepEqual(preview.variables.slice(3,6).map(v=>v.value),['5','8','2']);
+ near(Number(preview.variables[6].value),555*Math.sqrt(3));
+ near(preview.result,expected);
 });
 test('polymorphic aggregation refuses a Distance function without LaTeX serialization at compute time',async()=>{
  const a=axis('n3',[feat('red',num(100))]);

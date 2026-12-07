@@ -2,10 +2,10 @@
 import { browserLog } from "@/lib/maestro-client-logging";
 
 
-/** Shared static colors for the Configure pane's green scheme. */
-export const CONFIGURE_LIST_BACKGROUND_COLOR = "#EFF6FC";
-export const CONFIGURE_HEADER_BACKGROUND_COLOR = "#6BA8E0"//"#0078D4";
-export const CONFIGURE_HEADER_BORDER_COLOR = "#005A9E";
+/** Theme-aware Configure pane colors; values are defined by the active CSS theme. */
+export const CONFIGURE_LIST_BACKGROUND_COLOR = "var(--maestro-configure-list-background)";
+export const CONFIGURE_HEADER_BACKGROUND_COLOR = "var(--maestro-configure-header-background)";
+export const CONFIGURE_HEADER_BORDER_COLOR = "var(--maestro-configure-header-border)";
 
 
 export type FacetAddCounts = {

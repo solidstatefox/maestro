@@ -268,7 +268,7 @@ test('custom aggregation gathers sibling arguments across factorized witness row
   arguments:ids.map((nodeId,index)=>({name:`x_${index+1}`,nodeId}))
  }};
  const root=u('candidate');
- const witnesses=[
+ const witnesses: MaterializedTensorPlan['evidence']['rows']=[
   {root,bindings:{n3:num(550)}},
   {root,bindings:{np:num(500)}},
   {root,bindings:{nq:num(510)}}

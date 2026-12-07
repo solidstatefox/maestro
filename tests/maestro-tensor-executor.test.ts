@@ -275,7 +275,7 @@ test('derived facet outputs participate in Resemblance using their configured nu
 test('normalized polymorphic delta uses raw candidate RDF values and the configured axis distance',async()=>{
  const base=axis('n3',[feat('n3value',num(555))],spec({metric:ref('AbsoluteDistance'),normalization:ref('LinearNormalization',{scale:100})}));
  const derived={...base,branch:{...base.branch,iri:'urn:maestro:derived:n3'}};
- const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\nu\\delta(x_1)`,arguments:[{name:'x_1',nodeId:'n3'}]}};
+ const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\nu\delta(x_1)`,arguments:[{name:'x_1',nodeId:'n3'}]}};
  const input=materialized([derived],[candidate('candidate',[ca('n3',[object(num(500))])])],custom,{n3:num(500)});
  const result=await executeTensorPlan(input,registry,{});
  near(result.ranked[0].trace.axes[0].features[0].closeness,.45);

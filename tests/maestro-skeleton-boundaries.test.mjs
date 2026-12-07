@@ -213,3 +213,21 @@ test('retrying a failed graph retains zero-data furniture instead of reentering 
   assert.equal(checking.graphSelector, 'loading');
   assert.deepEqual([checking.facets, checking.results, checking.record], ['ready','ready','ready']);
 });
+
+test('live Results cards and every Results loading skeleton share card geometry', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const fixture = fs.readFileSync(path.join(root, 'src/canvas/workspace-fixtures.tsx'), 'utf8');
+  const live = fs.readFileSync(path.join(root, 'src/canvas/tab/browse/results-view.tsx'), 'utf8');
+  const restore = fs.readFileSync(path.join(root, 'src/canvas/workspace-skeleton.tsx'), 'utf8');
+  const pending = fs.readFileSync(path.join(root, 'src/canvas/workspace-skeleton-parts.tsx'), 'utf8');
+  assert.match(fixture, /mb-2 rounded-md border/);
+  assert.match(live, /<ResultCardFixture/);
+  assert.match(live, /<Skeleton className="h-5 w-2\/5"/);
+  assert.match(live, /<Skeleton className="mt-1 h-4 w-3\/5"/);
+  assert.match(restore, /<ResultCardFixture/);
+  assert.match(restore, /<Skeleton className="h-5 w-2\/5"/);
+  assert.match(restore, /<Skeleton className="mt-1 h-4 w-3\/5"/);
+  assert.match(pending, /<ResultCardFixture/);
+  assert.match(pending, /<Skeleton className="h-5 w-2\/5"/);
+  assert.match(pending, /<Skeleton className="mt-1 h-4 w-3\/5"/);
+});

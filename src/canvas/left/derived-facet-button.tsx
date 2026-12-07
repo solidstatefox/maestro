@@ -141,6 +141,7 @@ const queryServerUrl = (tree.attributes.addr ?? "").split("@").slice(1).join("@"
   const graphServer = fctEndpoints.find(endpoint =>
     queryServerUrl && graphServerUrlMatches(endpoint.url, queryServerUrl, endpoint.schemeInferred)
   );
+  const graphServerUrl = graphServer?.url;
   const serverSoftware = graphServer?.metadata?.software ?? null;
   const serverSoftwareLoading = false;
   const serverSoftwareError = graphServer && !graphServer.metadata
@@ -1349,9 +1350,10 @@ typeof step.length === "string"
     <Input aria-label="Search BIF functions" value={bifSearch} onChange={event=>setBifSearch(event.target.value)} placeholder="Search canonical names and aliases…" />
     <div className="flex items-center justify-between gap-2">
       <span className="text-xs text-muted-foreground">{graphServer?.metadata?.bif.complete ? `${graphServer.metadata.bif.functionCount.toLocaleString()} functions · ${graphServer.metadata.discoveredAt}` : "Catalog not loaded"}</span>
-      <Button type="button" size="sm" variant="outline" disabled={!graphServer || refreshingBif} onClick={()=>{
+      <Button type="button" size="sm" variant="outline" disabled={!graphServerUrl || refreshingBif} onClick={()=>{
+        if (!graphServerUrl) return;
         setRefreshingBif(true);
-        window.dispatchEvent(new CustomEvent("maestro:graph-server-metadata-refresh",{detail:{endpoint:graphServer.url}}));
+        window.dispatchEvent(new CustomEvent("maestro:graph-server-metadata-refresh",{detail:{endpoint:graphServerUrl}}));
       }}>
         <RefreshCw className={refreshingBif?"mr-1 size-3.5 animate-spin":"mr-1 size-3.5"} aria-hidden="true"/>
         {refreshingBif?"Refreshing…":"Refresh catalog"}

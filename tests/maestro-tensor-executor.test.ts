@@ -226,7 +226,7 @@ test('custom aggregation resolves portable slots through query node IDs and repl
 });
 
 test('custom aggregation uses raw candidate RDF arguments and ignores provider-resolved projections',async()=>{
- const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\\frac{x_1+x_2}{2}`,arguments:[{name:'x_1',nodeId:'a1'},{name:'x_2',nodeId:'b2'}]}};
+ const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\frac{x_1+x_2}{2}`,arguments:[{name:'x_1',nodeId:'a1'},{name:'x_2',nodeId:'b2'}]}};
  const p=axis('p',[feat('f',num(100))]),cs=[candidate('c',[ca('p',[object(num(100))])])];
  const input=materialized([p],cs,custom,{a1:num(0.4),b2:num(0.8)});
  const resolved=[{row:0,nodeId:'a1',value:0.2},{row:0,nodeId:'b2',value:0.6}] as const;
@@ -239,7 +239,7 @@ test('custom aggregation uses raw candidate RDF arguments and ignores provider-r
 test('custom aggregation argument slots remain independent from canonical FCT node IDs',async()=>{
  const ids=['r','mo','n3','np','nq'] as const;
  const arguments_=ids.map((nodeId,index)=>({name:`x_${index+1}`,nodeId}));
- const latex=String.raw`\\frac{x_1+x_2+x_3+x_4+x_5}{5}`;
+ const latex=String.raw`\frac{x_1+x_2+x_3+x_4+x_5}{5}`;
  const custom:PolygonSpecification={...polygon,customAggregation:{latex,arguments:arguments_}};
  const p=axis('p',[feat('f',num(100))]),cs=[candidate('c',[ca('p',[object(num(100))])])];
  const raw=Object.fromEntries(ids.map((id,index)=>[id,num((index+1)/10)]));
@@ -275,7 +275,7 @@ test('derived facet outputs participate in Resemblance using their configured nu
 test('normalized polymorphic delta uses raw candidate RDF values and the configured axis distance',async()=>{
  const base=axis('n3',[feat('n3value',num(555))],spec({metric:ref('AbsoluteDistance'),normalization:ref('LinearNormalization',{scale:100})}));
  const derived={...base,branch:{...base.branch,iri:'urn:maestro:derived:n3'}};
- const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\\nu\\delta(x_1)`,arguments:[{name:'x_1',nodeId:'n3'}]}};
+ const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\nu\\delta(x_1)`,arguments:[{name:'x_1',nodeId:'n3'}]}};
  const input=materialized([derived],[candidate('candidate',[ca('n3',[object(num(500))])])],custom,{n3:num(500)});
  const result=await executeTensorPlan(input,registry,{});
  near(result.ranked[0].trace.axes[0].features[0].closeness,.45);
@@ -284,7 +284,7 @@ test('normalized polymorphic delta uses raw candidate RDF values and the configu
 
 test('polymorphic raw delta accepts a nonnumeric RDF argument through its selected lexical Distance',async()=>{
  const p=axis('name',[feat('name-value',text('Maestro'))],spec({metric:ref('LevenshteinDistance'),normalization:ref('LinearNormalization',{scale:10})}));
- const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\\delta(x_1)/10`,arguments:[{name:'x_1',nodeId:'name'}]}};
+ const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\delta(x_1)/10`,arguments:[{name:'x_1',nodeId:'name'}]}};
  const input=materialized([p],[candidate('candidate',[ca('name',[object(text('Maest'))])])],custom,{name:text('Maest')});
  const result=await executeTensorPlan(input,registry,{});
  near(result.ranked[0].trace.base!,0.1);

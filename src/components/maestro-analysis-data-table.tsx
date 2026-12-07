@@ -41,7 +41,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   });
  },[rows,columns,sort]);
  const gridColumns=useMemo<GridColumn[]>(()=>columns.map(column=>({
-  id:column.id,title:column.label+(sort?.id===column.id?(sort.desc?" ↓":" ↑"):""),
+  id:column.id,title:(nodeText(column.heading)||column.label)+(sort?.id===column.id?(sort.desc?" ↓":" ↑"):""),
   width:widths[column.id]??column.width??190,
  })),[columns,sort,widths]);
  const selectedIndices=useMemo(()=>sortedRows.flatMap((row,index)=>selectedKeys.includes(row.key)?[index]:[]),[sortedRows,selectedKeys]);
@@ -57,15 +57,17 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   return {kind:GridCellKind.Text,data,displayData,allowOverlay:false,allowWrapping:true,readonly:true,hoverEffect:column===0,copyData:data};
  },[sortedRows]);
  const handleSelection=useCallback((selection:GridSelection)=>{
-  const selected=new Set(selection.rows.toArray());
+  const indices=selection.rows.toArray(),previous=gridSelection.rows.toArray();
+  if(indices.length===previous.length&&indices.every((value,index)=>value===previous[index]))return;
+  const selected=new Set(indices);
   if(selected.size===sortedRows.length){onToggleAll(true);return;}
   if(selected.size===0){onToggleAll(false);return;}
   sortedRows.forEach((row,index)=>onToggle(row.key,selected.has(index)));
- },[sortedRows,onToggle,onToggleAll]);
+ },[sortedRows,onToggle,onToggleAll,gridSelection]);
  return <div role="region" aria-label={label} className="h-full min-h-[320px] w-full overflow-hidden" style={tableStyle}>
   <DataEditor
    width="100%" height="100%" columns={gridColumns} rows={sortedRows.length} getCellContent={getCellContent}
-   gridSelection={gridSelection} onGridSelectionChange={handleSelection} onSelectionCleared={()=>onToggleAll(false)}
+   gridSelection={gridSelection} onGridSelectionChange={handleSelection}
    rowMarkers="checkbox" rowSelectionMode="multi" rowMarkerWidth={36}
    headerHeight={34} rowHeight={42} minColumnWidth={88} maxColumnWidth={900}
    onHeaderClicked={columnIndex=>{const column=columns[columnIndex];if(!column)return;setSort(current=>current?.id===column.id?{id:column.id,desc:!current.desc}:{id:column.id,desc:false});}}

@@ -4,6 +4,7 @@ import {parseFctExecutionAddress} from "./fct-execution-address";
 
 export const SKOS="http://www.w3.org/2004/02/skos/core#";
 const RDFS="http://www.w3.org/2000/01/rdf-schema#";
+const RDF="http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const PREF_LABEL=SKOS+"prefLabel";
 const validIri=(value:string)=>/^[A-Za-z][A-Za-z0-9+.-]*:[^\s<>"{}|^`\\\\]+$/.test(value);
 
@@ -106,7 +107,7 @@ export function buildSkosPerspectiveQueries(queryXml:string,aggregateCards:reado
  const address=parseFctExecutionAddress(addr);
  if(!address)throw new Error("The active FCT query has no valid graph-server execution address.");
  const focus=compiled.target,scope=`{ SELECT DISTINCT ${focus} WHERE { ${where} } }`;
- const relation=`{ ?concept ?relation ?related . BIND(true AS ?outgoing) FILTER(?relation IN (<${SKOS}broader>, <${SKOS}narrower>, <${SKOS}broaderTransitive>, <${SKOS}narrowerTransitive>, <${SKOS}inScheme>, <${SKOS}hasTopConcept>, <${SKOS}topConceptOf>, <${SKOS}prefLabel>, <${RDFS}label>)) } UNION { ?related ?relation ?concept . BIND(false AS ?outgoing) FILTER(?relation IN (<${SKOS}broader>, <${SKOS}narrower>, <${SKOS}broaderTransitive>, <${SKOS}narrowerTransitive>, <${SKOS}hasTopConcept>)) }`;
+ const relation=`{ ?concept ?relation ?related . BIND(true AS ?outgoing) FILTER(?relation IN (<${SKOS}broader>, <${SKOS}narrower>, <${SKOS}broaderTransitive>, <${SKOS}narrowerTransitive>, <${SKOS}inScheme>, <${SKOS}hasTopConcept>, <${SKOS}topConceptOf>, <${SKOS}prefLabel>, <${RDFS}label>, <${RDF}type>)) } UNION { ?related ?relation ?concept . BIND(false AS ?outgoing) FILTER(?relation IN (<${SKOS}broader>, <${SKOS}narrower>, <${SKOS}broaderTransitive>, <${SKOS}narrowerTransitive>, <${SKOS}hasTopConcept>)) }`;
  const hierarchyQuery=`${prefix} SELECT DISTINCT ?concept ?relation ?related ?outgoing WHERE {
   ${scope}
   ?focus (<${SKOS}broader>|^<${SKOS}broader>|<${SKOS}narrower>|^<${SKOS}narrower>|<${SKOS}broaderTransitive>|^<${SKOS}broaderTransitive>|<${SKOS}narrowerTransitive>|^<${SKOS}narrowerTransitive>|<${SKOS}hasTopConcept>|^<${SKOS}hasTopConcept>|<${SKOS}inScheme>|^<${SKOS}inScheme>)* ?concept .

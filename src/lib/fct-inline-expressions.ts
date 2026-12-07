@@ -12,7 +12,7 @@ export function validateInlineFctExpression(raw: string, availableIds: ReadonlyS
   if (raw.length > 4096 || !raw.trim()) throw new Error("Inline expression must contain 1–4096 characters.");
   const ids = new Set<string>();
   const tokens: string[] = [];
-  const lex = /\s*(\?[a-z][a-z0-9]*|\"(?:[^\"\\\x00-\x1f]|\\[\"\\nrt])*\"|'(?:[^'\\\x00-\x1f]|\\['\\nrt])*'|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|(?:[a-zA-Z][a-zA-Z0-9_]*:)?[a-zA-Z][a-zA-Z0-9_]*|!=|<=|>=|&&|\|\||[()+*\/,%<>=!-])/gy;
+  const lex = /\s*(\?[a-z][a-z0-9]*|\"(?:[^\"\\\x00-\x1f]|\\[\"\\nrt])*\"|'(?:[^'\\\x00-\x1f]|\\['\\nrt])*'|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|(?:[a-zA-Z][a-zA-Z0-9_]*:)?[a-zA-Z_][a-zA-Z0-9_]*|!=|<=|>=|&&|\|\||[()+*\/,%<>=!-])/gy;
   for(let at=0;at<raw.length;) {
     if (!raw.slice(at).trim()) break;
     lex.lastIndex=at; const match=lex.exec(raw);

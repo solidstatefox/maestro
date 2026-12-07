@@ -74,7 +74,7 @@ test('custom aggregation preview shares raw polymorphic evaluation and derives R
  near(result.ranked[0].trace.base!,expected);
  const preview=await previewCustomAggregation(custom,result.ranked[0].trace,input.evidence.rows,registry,snapshotMaestroKinds());
  assert.equal(preview.sample,'urn:candidate');
- assert.deepEqual(preview.variables.map(v=>v.name),['x_1','x_2','x_3','\\\\delta(x_1)','\\\\delta(x_2)','\\\\delta(x_3)','M']);
+ assert.deepEqual(preview.variables.map(v=>v.name),['x_1','x_2','x_3','\\delta(x_1)','\\delta(x_2)','\\delta(x_3)','M']);
  assert.deepEqual(preview.variables.slice(0,3).map(v=>v.value),['550','500','510']);
  assert.deepEqual(preview.variables.slice(3,6).map(v=>v.value),['5','8','2']);
  near(Number(preview.variables[6].value),555*Math.sqrt(3));

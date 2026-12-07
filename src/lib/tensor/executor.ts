@@ -220,7 +220,7 @@ async function evaluatePolymorphicAggregation(
     }
   }
   const aggregationProgram=parseCustomAggregationProgram(expression);
-  if(/\\bM\\b/.test(expression)&&!aggregationProgram.assignments.some(assignment=>assignment.name==="M")&&values.M===undefined){
+  if(/\bM\b/.test(expression)&&!aggregationProgram.assignments.some(assignment=>assignment.name==="M")&&values.M===undefined){
     const scales=custom.arguments.map(argument=>{
       const axis=axes.find(item=>item.branchId===argument.nodeId);
       const scale=axis?.specification.normalization?.metadata.scale;

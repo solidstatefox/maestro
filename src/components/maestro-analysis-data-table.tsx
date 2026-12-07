@@ -21,7 +21,7 @@ function nodeTitle(node:ReactNode):string|undefined{
  const title=(node.props as {title?:unknown}).title;
  return typeof title==="string"&&title?title:undefined;
 }
-export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onToggleAll,label,onColumnResize}:{
+export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onToggleAll,label,onColumnResize,tableStyle}:{
  columns:MaestroDataColumn[];rows:MaestroDataRow[];selectedKeys:string[];
  onToggle:(key:string,checked:boolean)=>void;onToggleAll:(checked:boolean)=>void;label:string;
  headerStyle?:CSSProperties;cellStyle?:CSSProperties;tableStyle?:CSSProperties;
@@ -42,7 +42,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
  const gridColumns=useMemo<GridColumn[]>(()=>columns.map(column=>({
   id:column.id,title:column.label+(sort?.id===column.id?(sort.desc?" ↓":" ↑"):""),
   width:widths[column.id]??column.width??190,
- })),[columns,sort]);
+ })),[columns,sort,widths]);
  const selectedIndices=useMemo(()=>sortedRows.flatMap((row,index)=>selectedKeys.includes(row.key)?[index]:[]),[sortedRows,selectedKeys]);
  const gridSelection=useMemo<GridSelection>(()=>({
   rows:selectedIndices.reduce((selection,index)=>selection.add(index),CompactSelection.empty()),

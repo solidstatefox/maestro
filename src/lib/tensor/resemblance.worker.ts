@@ -6,6 +6,7 @@ import {TensorRegistry} from "./registry";
 import {snapshotMaestroKinds} from "../maestro-kinds";
 import {decodeTensorEvidence,expandFeatureTree,type TensorEvidence,type CandidateTensor} from "./evidence";
 import {projectTraceCorrespondence,rootContextsForFocus} from "./correspondence-graph";
+import {sankeyTermKey} from "../sankey-query-tree";
 import {executeTensorPlan,previewCustomAggregation,type TensorExecutionResult,type PolygonTrace,type TensorComparisonMemo} from "./executor";
 import {focusTensorPopulation,focusedResultRows,focusedEntryBadges,withFocusedStructuralBadges,focusedPageGeometry,unscoredResourceFocus,isLiteralOnlyFocus,makeSpiderGeometry,type FocusedTensorPopulation,type FocusedTensorEntry,type SpiderGeometry} from "./resemblance-presentation";
 import type {TensorExecutionPlan} from "./execution-plan";
@@ -76,7 +77,7 @@ async function run(request:TensorWorkerRequest):Promise<unknown>{
       const selected=byKey.get(request.input.selectedKey);
       const roots=selected?rootContextsForFocus(result.ranked.map(item=>item.trace),population.focusId,plan.authoring.rootId,selected.term):result.ranked.slice(0,1).map(item=>item.trace);
       if(!roots.length)throw new Error("The selected candidate has no completed Tensor trace for an aggregation preview.");
-      const selectedTermKey=selected?importTermKey(selected.term):undefined;
+      const selectedTermKey=selected?sankeyTermKey(selected.term):undefined;
       const find=(trace:PolygonTrace):PolygonTrace|undefined=>{
         if(request.input.branchId===plan!.authoring.rootId)return trace;
         for(const axis of trace.axes){

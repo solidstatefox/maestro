@@ -72,17 +72,25 @@ async function run(request:TensorWorkerRequest):Promise<unknown>{
       evidenceIdentity=nextEvidenceIdentity;metricIdentity=nextMetricIdentity;
       result=await phase("metric evaluation and ranking",()=>executeTensorPlan({plan:input.plan,evidence:evidence!,candidates:candidates!,complete:true},registry,{batchSize:4096,kinds:activeKinds,memo:comparisonMemo}));return null;}
     case "previewAggregation":{
-      if(!result||!evidence||!activeRegistry||!activeKinds||!plan)throw new Error("No completed Tensor evidence is available for an aggregation preview.");
-      const ranked=result.ranked[0];if(!ranked)throw new Error("No scored candidate is available for an aggregation preview.");
+      if(!result||!evidence||!activeRegistry||!activeKinds||!plan||!population)throw new Error("No completed Tensor evidence is available for an aggregation preview.");
+      const selected=byKey.get(request.input.selectedKey);
+      const roots=selected?rootContextsForFocus(result.ranked.map(item=>item.trace),population.focusId,plan.authoring.rootId,selected.term):result.ranked.slice(0,1).map(item=>item.trace);
+      if(!roots.length)throw new Error("The selected candidate has no completed Tensor trace for an aggregation preview.");
+      const selectedTermKey=selected?importTermKey(selected.term):undefined;
       const find=(trace:PolygonTrace):PolygonTrace|undefined=>{
-        if(request.input.branchId===plan!.authoring.rootId&&trace===ranked.trace)return trace;
-        for(const axis of trace.axes)if(axis.branchId===request.input.branchId){
-          for(const feature of axis.features)for(const pair of feature.pairs)if(pair.child)return pair.child;
+        if(request.input.branchId===plan!.authoring.rootId)return trace;
+        for(const axis of trace.axes){
+          if(axis.branchId===request.input.branchId){
+            const pairs=axis.features.flatMap(feature=>feature.pairs.filter(pair=>pair.child).map(pair=>({pair,winner:feature.winners.includes(pair.candidateKey)})));
+            const chosen=(selectedTermKey?pairs.find(item=>item.pair.candidateKey===selectedTermKey):undefined)??pairs.find(item=>item.winner)??pairs[0];
+            if(chosen?.pair.child)return chosen.pair.child;
+          }
+          for(const feature of axis.features)for(const pair of feature.pairs)if(pair.child){const found=find(pair.child);if(found)return found;}
         }
-        for(const axis of trace.axes)for(const feature of axis.features)for(const pair of feature.pairs)if(pair.child){const found=find(pair.child);if(found)return found;}
         return undefined;
       };
-      const target=find(ranked.trace);if(!target)throw new Error(`No evaluated candidate polygon is available for aggregation axis ${request.input.branchId}.`);
+      const target=roots.map(find).find((trace):trace is PolygonTrace=>Boolean(trace));
+      if(!target)throw new Error("No evaluated candidate polygon is available for aggregation axis "+request.input.branchId+".");
       return phase("custom aggregation preview",()=>previewCustomAggregation(request.input.custom,target,evidence!.rows,activeRegistry!,activeKinds!));
     }
     case "focus":{if(!result||!evidence)throw new Error("No completed root ranking.");plan=request.input.plan;

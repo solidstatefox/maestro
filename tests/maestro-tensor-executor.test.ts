@@ -256,6 +256,31 @@ test('custom aggregation resolves portable slots through query node IDs and repl
  assert.equal(result.ranked[0].trace.axes[0].features[0].closeness,1);
 });
 
+test('custom aggregation gathers sibling arguments across factorized witness rows and resolves prototype node aliases',async()=>{
+ const ids=['n3','np','nq'] as const;
+ const axes=[
+  axis('n3',[feat('red',num(555))]),
+  axis('np',[feat('green',num(508))]),
+  axis('nq',[feat('blue',num(512))])
+ ];
+ const custom:PolygonSpecification={...polygon,customAggregation:{
+  latex:String.raw`1-\\frac{\\sqrt{(?n3-x_1)^2+(?np-x_2)^2+(?nq-x_3)^2}}{255\\sqrt{3}}`,
+  arguments:ids.map((nodeId,index)=>({name:`x_${index+1}`,nodeId}))
+ }};
+ const root=u('candidate');
+ const witnesses=[
+  {root,bindings:{n3:num(550)}},
+  {root,bindings:{np:num(500)}},
+  {root,bindings:{nq:num(510)}}
+ ];
+ const cs=[{root,axes:ids.map((id,index)=>ca(id,[object(num([550,500,510][index]))])),witnessRows:[0,1,2]} as CandidateTensor];
+ const input=materialized(axes,cs,custom,{});
+ input.evidence.rows.splice(0,input.evidence.rows.length,...witnesses);
+ const result=await executeTensorPlan(input,registry,{});
+ const expected=1-Math.sqrt(5**2+8**2+2**2)/(255*Math.sqrt(3));
+ near(result.ranked[0].trace.base!,expected);
+});
+ 
 test('custom aggregation uses raw candidate RDF arguments and ignores provider-resolved projections',async()=>{
  const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\frac{x_1+x_2}{2}`,arguments:[{name:'x_1',nodeId:'a1'},{name:'x_2',nodeId:'b2'}]}};
  const p=axis('p',[feat('f',num(100))]),cs=[candidate('c',[ca('p',[object(num(100))])])];

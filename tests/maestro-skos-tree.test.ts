@@ -9,6 +9,7 @@ const iri=(n:string)=>`https://example.test/${n}`;
 test("SKOS roots honor scheme top concepts and broader/narrower inverse forms",()=>{
  const hierarchy=buildSkosHierarchy([
   {subject:iri("scheme"),predicate:S+"hasTopConcept",object:iri("root")},
+  {subject:iri("scheme"),predicate:R+"label",object:"Scheme",label:"Scheme"},
   {subject:iri("a"),predicate:S+"broader",object:iri("root")},
   {subject:iri("root"),predicate:S+"narrower",object:iri("b")},
   {subject:iri("a"),predicate:S+"inScheme",object:iri("scheme")},
@@ -19,6 +20,8 @@ test("SKOS roots honor scheme top concepts and broader/narrower inverse forms",(
  assert.deepEqual(hierarchy.children.get(iri("root")),[iri("a"),iri("b")]);
  assert.equal(hierarchy.concepts.get(iri("a"))?.label,"Alice Preferred");
  assert.deepEqual(hierarchy.concepts.get(iri("a"))?.schemes,[iri("scheme")]);
+ assert.equal(hierarchy.schemeLabels.get(iri("scheme")),"Scheme");
+ assert.equal(hierarchy.concepts.has(iri("scheme")),false);
 });
 
 test("transitive-only hierarchy edges are retained and cycles are bounded",()=>{

@@ -149,9 +149,12 @@ function bifCountQuery(): string {
 }
 function bifMetadataQuery(count: number, aliasStart = 0, aliasEnd = 8,
   metadataStart = 0, metadataEnd = 30): string {
-  const metadataFields = Array.from({ length: Math.max(0, metadataEnd - metadataStart) }, (_, offset) => metadataStart + offset)
-    .filter(index => index !== 3)
-    .map(index => "(bif:aref(?metadata, " + index + ") AS ?meta" + index + ")");
+  const metadataIndices = [...new Set([
+    ...Array.from({ length: Math.max(0, metadataEnd - metadataStart) }, (_, offset) => metadataStart + offset),
+    ...(metadataStart > 1 ? [1] : []),
+  ])].filter(index => index !== 3).sort((a, b) => a - b);
+  const metadataFields = metadataIndices.map(index =>
+    "(bif:aref(?metadata, " + index + ") AS ?meta" + index + ")");
   const aliasFields = [
     "(bif:length(bif:get_keyword('aliases', ?metadata, '')) AS ?aliasCount)",
     ...Array.from({ length: Math.max(0, aliasEnd - aliasStart) }, (_, offset) => {

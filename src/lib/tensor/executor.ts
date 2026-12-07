@@ -87,11 +87,10 @@ function customAssignment(part:string):{name:string;expression:string}|undefined
   for(let i=0;i<part.length;i++){const ch=part[i];if(ch==="{")braces++;else if(ch==="}")braces=Math.max(0,braces-1);else if(ch==="(")parens++;else if(ch===")")parens=Math.max(0,parens-1);else if(ch==="="&&braces===0&&parens===0&&part[i-1]!=="<"&&part[i-1]!==">"&&part[i-1]!=="!"&&part[i+1]!=="="){const name=part.slice(0,i).trim(),expression=part.slice(i+1).trim();if(!/^(?:[A-Za-z][A-Za-z0-9_]*|[A-Za-z]\s*_\s*\{(?:\\mathrm\s*\{[^{}]+\}|[^{}])+\})$/.test(name)||!expression)fail("invalid custom aggregation assignment: "+part);return {name,expression};}}
   return undefined;
 }
-function canonicalCustomSymbol(name:string):string {const normalized=name.replace(/\\mathrm\s*\{([^{}]+)\}/g,"$1").replace(/[{}\\\s]/g,"").replace(/[^A-Za-z0-9_]/g,"_");return "maestroVAR"+normalized.replace(/_/g,"");}
 function replaceCustomSymbol(source:string,name:string,symbol:string):string {let output="",cursor=0,index=0;const word=(ch:string)=>/[A-Za-z0-9_]/.test(ch);while((index=source.indexOf(name,cursor))>=0){const before=index?source[index-1]:"",after=source[index+name.length]??"";output+=source.slice(cursor,index);if((!before||!word(before))&&(!after||!word(after)))output+=symbol;else output+=name;cursor=index+name.length;}return output+source.slice(cursor);}
 function parseCustomAggregationProgram(latex:string):CustomAggregationProgram {
   const statements=splitCustomAggregationProgram(latex),assignments:CustomAggregationAssignment[]=[],seen=new Set<string>();let result:string|undefined;
-  for(const statement of statements){const assignment=customAssignment(statement);if(assignment){if(seen.has(assignment.name))fail("duplicate custom aggregation assignment "+JSON.stringify(assignment.name));seen.add(assignment.name);assignments.push({name:assignment.name,symbol:canonicalCustomSymbol(assignment.name),expression:assignment.expression});}else{if(result!==undefined)fail("custom aggregation must contain exactly one final expression");result=statement;}}
+  for(const statement of statements){const assignment=customAssignment(statement);if(assignment){if(seen.has(assignment.name))fail("duplicate custom aggregation assignment "+JSON.stringify(assignment.name));seen.add(assignment.name);assignments.push({name:assignment.name,symbol:"z_"+(assignments.length+1),expression:assignment.expression});}else{if(result!==undefined)fail("custom aggregation must contain exactly one final expression");result=statement;}}
   if(result===undefined)fail("custom aggregation has no result expression");
   const ordered=[...assignments].sort((a,b)=>b.name.length-a.name.length),canonicalize=(source:string)=>ordered.reduce((value,item)=>replaceCustomSymbol(value,item.name,item.symbol),source);
   return Object.freeze({assignments:Object.freeze(assignments.map(item=>({...item,expression:canonicalize(item.expression)}))),result:canonicalize(result)});
@@ -163,7 +162,7 @@ async function evaluatePolymorphicAggregation(
     catch{return fail("custom aggregation prototype reference ?"+argument.nodeId+" must be numeric");}
     const numeric=Number(operand.value);
     if(!Number.isFinite(numeric))return fail("custom aggregation prototype reference ?"+argument.nodeId+" is not finite numeric evidence");
-    const symbol="maestroPROTO"+argument.nodeId;
+    const symbol="p_"+(custom.arguments.indexOf(argument)+1);
     values[symbol]=numeric;
     expression=expression.replace(reference,symbol);
   }

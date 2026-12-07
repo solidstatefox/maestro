@@ -76,9 +76,9 @@ function customMathExpression(engine:ComputeEngine,cache:Map<string,CustomMathEx
   return expression;
 }
 function evaluateCustomAggregation(latex:string,values:Record<string,number>,engine:ComputeEngine,cache:Map<string,CustomMathExpression>):number {
-  const result=Number(customMathExpression(engine,cache,latex).subs(values).evaluate().N().numericValue);
-  if(!Number.isFinite(result)||result<0||result>1)return fail("custom aggregation must produce a finite unit-interval result; define any desired scaling in the formula itself");
-  return result;
+  const numericValue=customMathExpression(engine,cache,latex).subs(values).evaluate().N().numericValue;
+  if(typeof numericValue!=="number"||!Number.isFinite(numericValue)||numericValue<0||numericValue>1)return fail("custom aggregation must produce a finite unit-interval result; define any desired scaling in the formula itself");
+  return numericValue;
 }
 function evaluateCustomDistance(latex:string,v1:number,v2:number,engine:ComputeEngine,cache:Map<string,CustomMathExpression>):number {
   const result=Number(customMathExpression(engine,cache,latex).subs({v_1:v1,v_2:v2}).evaluate().N().numericValue);
@@ -95,7 +95,7 @@ async function evaluatePolymorphicAggregation(
   engine:ComputeEngine,
   cache:Map<string,CustomMathExpression>,
   decodeStructuredOperand?:TensorExecutorOptions["decodeStructuredOperand"],
-):Promise<number>{
+):Promise<{result:number;variables:readonly {name:string;value:string}[]}>{
   const raw=new Map<string,SankeyTerm>();
   for(const argument of custom.arguments){
     const observed=new Map<string,SankeyTerm>();
@@ -110,6 +110,7 @@ async function evaluatePolymorphicAggregation(
   let expression=custom.latex;
   const calls=[...expression.matchAll(/\\nu\\delta\\s*\\(\\s*(x_[1-9][0-9]*)\\s*\\)|\\delta\\s*\\(\\s*(x_[1-9][0-9]*)\\s*\\)/g)];
   const computed=new Map<string,number>();
+  const resolvedColumns:{name:string;value:string}[]=[];
   for(const call of calls){
     const argumentName=call[1]??call[2],normalized=Boolean(call[1]),term=raw.get(argumentName);
     if(!term)return fail(`polymorphic distance references unbound argument ${argumentName}`);
@@ -139,10 +140,37 @@ async function evaluatePolymorphicAggregation(
       }
       if(!Number.isFinite(value))return fail(`polymorphic distance ${argumentName} did not produce a finite result`);
       computed.set(cacheKey,value);
+      resolvedColumns.push({name:normalized?`\\nu\\delta(${argumentName})`:`\\delta(${argumentName})`,value:String(value)});
     }
     expression=expression.replace(call[0],`(${String(value)})`);
   }
   const values:Record<string,number>=Object.create(null);
+  for(const argument of custom.arguments){
+    const term=raw.get(argument.name)!;
+    resolvedColumns.push({name:argument.name,value:term.type==="uri"?`<${term.value}>`:term.type==="bnode"?`_:${term.value}`:term.value});
+  }
+  if(/(^|[^A-Za-z0-9_])M([^A-Za-z0-9_]|$)/.test(expression)){
+    const scales:number[]=[];
+    const seen=new Set<string>();
+    for(const argument of custom.arguments){
+      if(seen.has(argument.nodeId))continue;
+      seen.add(argument.nodeId);
+      const axis=axes.find(item=>item.branchId===argument.nodeId);
+      const normalizationRef=axis?.specification.normalization;
+      if(!axis||!normalizationRef)return fail(`custom aggregation variable M requires a Normalization function on argument axis ${argument.name}`);
+      const normalization=registry.get(normalizationRef.iri,normalizationRef.version);
+      if(normalization.kind!=="NormalizationFunction")return fail(`custom aggregation variable M requires a compatible Normalization function on ${axis.predicate}`);
+      if(!normalization.latex?.trim())return fail(`LaTeX serialization unavailable for Normalization function ${normalization.label} (${normalization.iri})`);
+      const scaleParameter=normalization.parameters.find(parameter=>parameter.name.toLowerCase()==="scale");
+      const scaleName=scaleParameter?.name??"scale";
+      const scale=Number(normalizationRef.metadata[scaleName]);
+      if(!Number.isFinite(scale)||scale<=0)return fail(`custom aggregation variable M requires a finite positive ${scaleName} parameter on Normalization function ${normalization.label}`);
+      scales.push(scale);
+    }
+    if(!scales.length)return fail("custom aggregation variable M has no Added Argument axes");
+    values.M=Math.sqrt(scales.reduce((total,scale)=>total+scale*scale,0));
+    resolvedColumns.push({name:"M",value:String(values.M)});
+  }
   for(const argument of custom.arguments){
     const pattern=new RegExp(`(^|[^A-Za-z0-9_])${argument.name}([^A-Za-z0-9_]|$)`);
     if(pattern.test(expression)){
@@ -155,7 +183,19 @@ async function evaluatePolymorphicAggregation(
       values[argument.name]=numeric;
     }
   }
-  return evaluateCustomAggregation(expression,values,engine,cache);
+  return {result:evaluateCustomAggregation(expression,values,engine,cache),variables:Object.freeze(resolvedColumns)};
+}
+export type CustomAggregationPreview=Readonly<{sample:string;variables:readonly {name:string;value:string}[];result:number}>;
+export async function previewCustomAggregation(
+  custom:NonNullable<PolygonSpecification["customAggregation"]>,
+  trace:PolygonTrace,
+  rows:readonly import("./evidence").EvidenceRow[],
+  registry:TensorRegistry,
+  kinds:MaestroKindSnapshot,
+  decodeStructuredOperand?:TensorExecutorOptions["decodeStructuredOperand"],
+):Promise<CustomAggregationPreview>{
+  const evaluated=await evaluatePolymorphicAggregation(custom,trace.witnessRows,rows,trace.axes,registry,kinds,new ComputeEngine(),new Map(),decodeStructuredOperand);
+  return Object.freeze({sample:trace.candidate.type==="uri"?trace.candidate.value:trace.candidate.type==="bnode"?`_:${trace.candidate.value}`:trace.candidate.value,variables:evaluated.variables,result:evaluated.result});
 }
 function functionTrace(registry: TensorRegistry, ref: FunctionReference): FunctionTrace {
   const d = registry.get(ref.iri, ref.version);
@@ -450,7 +490,7 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
       return Object.freeze({...a, activeWeight:weight});
     });
     if (state === "scored" && !maxActive) state = "unknown";
-    const base = state === "scored" ? unit(spec.customAggregation ? await evaluatePolymorphicAggregation(spec.customAggregation, witnessRows, evidence.rows, weightedAxes, registry, kinds, mathEngine, mathExpressions, options.decodeStructuredOperand) : registry.aggregate(aggregation.iri, scores, weights, aggregation.metadata, aggregation.version)) : null;
+    const base = state === "scored" ? unit(spec.customAggregation ? (await evaluatePolymorphicAggregation(spec.customAggregation, witnessRows, evidence.rows, weightedAxes, registry, kinds, mathEngine, mathExpressions, options.decodeStructuredOperand)).result : registry.aggregate(aggregation.iri, scores, weights, aggregation.metadata, aggregation.version)) : null;
     const score = base === null ? null : unit(registry.specification(specification.iri, base, groups, specification.version));
     check();
     const trace:PolygonTrace=Object.freeze({ prototype: termCopy(prototype), candidate: termCopy(candidate), witnessRows: witnessCopy(witnessRows), state, base, score, aggregation, specification, axes: Object.freeze(weightedAxes) });

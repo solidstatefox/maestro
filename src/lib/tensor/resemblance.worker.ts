@@ -6,7 +6,7 @@ import {TensorRegistry} from "./registry";
 import {snapshotMaestroKinds} from "../maestro-kinds";
 import {decodeTensorEvidence,expandFeatureTree,type TensorEvidence,type CandidateTensor} from "./evidence";
 import {projectTraceCorrespondence,rootContextsForFocus} from "./correspondence-graph";
-import {executeTensorPlan,type TensorExecutionResult,type PolygonTrace,type TensorComparisonMemo} from "./executor";
+import {executeTensorPlan,previewCustomAggregation,type TensorExecutionResult,type PolygonTrace,type TensorComparisonMemo} from "./executor";
 import {focusTensorPopulation,focusedResultRows,focusedEntryBadges,withFocusedStructuralBadges,focusedPageGeometry,unscoredResourceFocus,isLiteralOnlyFocus,makeSpiderGeometry,type FocusedTensorPopulation,type FocusedTensorEntry,type SpiderGeometry} from "./resemblance-presentation";
 import type {TensorExecutionPlan} from "./execution-plan";
 import type {PrototypeAxis} from "./compiler";
@@ -14,7 +14,7 @@ import type {TensorWorkerRequest,TensorWorkerReply,EvidenceBytes,LabelSnapshot,F
 const port=self as unknown as {onmessage:((event:MessageEvent<TensorWorkerRequest|RemoteComparisonReply>)=>void)|null;postMessage:(reply:TensorWorkerReply)=>void};
 let remoteSequence=0;
 const remotePending=new Map<number,{resolve:(values:number[])=>void;reject:(error:Error)=>void}>();
-let result:TensorExecutionResult|undefined,evidence:TensorEvidence|undefined,plan:TensorExecutionPlan|undefined,population:FocusedTensorPopulation|undefined;
+let result:TensorExecutionResult|undefined,evidence:TensorEvidence|undefined,plan:TensorExecutionPlan|undefined,population:FocusedTensorPopulation|undefined,activeRegistry:TensorRegistry|undefined,activeKinds:ReturnType<typeof snapshotMaestroKinds>|undefined;
 let candidates:readonly CandidateTensor[]|undefined, evidenceIdentity="", metricIdentity="", candidateShape="";
 let comparisonMemo:TensorComparisonMemo={raw:new Map(),normalized:new Map(),polygons:new Map(),limit:100000};
 let focusIdentity="", focusSummary:FocusSummary|undefined, pageIdentity="", pageProjection:{geometry:SpiderGeometry;rows:import("../provider-workspace-furniture").ProviderResultRow[]}|undefined;
@@ -58,7 +58,7 @@ async function run(request:TensorWorkerRequest):Promise<unknown>{
       const batches=Object.fromEntries((input.remoteEntryPoints??[]).map(entry=>[entry,(pairs:readonly (readonly [unknown,unknown])[],metadata:import("./value-domain").Metadata)=>new Promise<number[]>((resolve,reject)=>{
         const comparisonId=++remoteSequence;remotePending.set(comparisonId,{resolve,reject});port.postMessage({id:request.id,comparisonId,entry,pairs,metadata});
       })]));
-      const registry=new TensorRegistry(input.registry.builtin,input.registry.extensions,{batches});
+      const registry=new TensorRegistry(input.registry.builtin,input.registry.extensions,{batches});activeRegistry=registry;activeKinds=snapshotMaestroKinds(input.kinds);
       const nextEvidenceIdentity=JSON.stringify([input.plan.authoring.populationTree.attributes.addr,input.plan.sparql,input.plan.projection,input.plan.authoring.branches]);
       const nextMetricIdentity=JSON.stringify([input.registry,input.kinds,input.remoteEntryPoints]);
       const shape=(axes:readonly PrototypeAxis[]):unknown=>axes.map(a=>[a.branch.id,shape(a.features[0]?.children??[])]);
@@ -70,7 +70,21 @@ async function run(request:TensorWorkerRequest):Promise<unknown>{
       candidateShape=nextShape;
       if(nextMetricIdentity!==metricIdentity)comparisonMemo={raw:new Map(),normalized:new Map(),polygons:new Map(),limit:100000};
       evidenceIdentity=nextEvidenceIdentity;metricIdentity=nextMetricIdentity;
-      result=await phase("metric evaluation and ranking",()=>executeTensorPlan({plan:input.plan,evidence:evidence!,candidates:candidates!,complete:true},registry,{batchSize:4096,kinds:snapshotMaestroKinds(input.kinds),memo:comparisonMemo,resolvedAggregationBindings:input.resolvedAggregationBindings}));return null;}
+      result=await phase("metric evaluation and ranking",()=>executeTensorPlan({plan:input.plan,evidence:evidence!,candidates:candidates!,complete:true},registry,{batchSize:4096,kinds:activeKinds,memo:comparisonMemo,resolvedAggregationBindings:input.resolvedAggregationBindings}));return null;}
+    case "previewAggregation":{
+      if(!result||!evidence||!activeRegistry||!activeKinds||!plan)throw new Error("No completed Tensor evidence is available for an aggregation preview.");
+      const ranked=result.ranked[0];if(!ranked)throw new Error("No scored candidate is available for an aggregation preview.");
+      const find=(trace:PolygonTrace):PolygonTrace|undefined=>{
+        if(request.input.branchId===plan!.authoring.rootId&&trace===ranked.trace)return trace;
+        for(const axis of trace.axes)if(axis.branchId===request.input.branchId){
+          for(const feature of axis.features)for(const pair of feature.pairs)if(pair.child)return pair.child;
+        }
+        for(const axis of trace.axes)for(const feature of axis.features)for(const pair of feature.pairs)if(pair.child){const found=find(pair.child);if(found)return found;}
+        return undefined;
+      };
+      const target=find(ranked.trace);if(!target)throw new Error(`No evaluated candidate polygon is available for aggregation axis ${request.input.branchId}.`);
+      return phase("custom aggregation preview",()=>previewCustomAggregation(request.input.custom,target,evidence!.rows,activeRegistry!,activeKinds!));
+    }
     case "focus":{if(!result||!evidence)throw new Error("No completed root ranking.");plan=request.input.plan;
       const key=JSON.stringify([plan.authoring.rankKey,plan.authoring.configurationFocusId,request.input.labels]);
       if(focusIdentity===key&&focusSummary)return focusSummary;

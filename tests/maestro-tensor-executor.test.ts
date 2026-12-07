@@ -67,7 +67,7 @@ test('custom aggregation preview shares raw polymorphic evaluation and derives M
  near(result.ranked[0].trace.base!,0.9);
  const preview=await previewCustomAggregation(custom,result.ranked[0].trace,input.evidence.rows,registry,snapshotMaestroKinds());
  assert.equal(preview.sample,'urn:candidate');
- assert.deepEqual(preview.variables.map(v=>v.name),['x_1','\\\\delta(x_1)','M']);
+ assert.deepEqual(preview.variables.map(v=>v.name),['x_1','\\delta(x_1)','M']);
  assert.equal(preview.variables[0].value,'90');
  assert.equal(preview.variables[1].value,'10');
  assert.equal(preview.variables[2].value,'100');

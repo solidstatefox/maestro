@@ -18,7 +18,6 @@ export type SkosNumericCell=Readonly<{count:number;sum:number;min:number|null;ma
 export type SkosNumericRollups=ReadonlyMap<string,ReadonlyMap<string,SkosNumericCell>>;
 export type SkosAggregateCard=Readonly<{id:string;label:string;expression:string}>;
 
-const relationPredicates=new Set([SKOS+"broader",SKOS+"narrower",SKOS+"broaderTransitive",SKOS+"narrowerTransitive"]);
 const freezeMap=<K,V>(map:Map<K,V>)=>map as ReadonlyMap<K,V>;
 
 /** Build a multi-parent SKOS hierarchy. Transitive-only edges are retained only
@@ -90,14 +89,14 @@ export function rollupSkosNumericValues(
 /** Accept one aggregate expression, not a SPARQL query or graph pattern. */
 export function validateSkosAggregateExpression(expression:string):string{
  const value=expression.trim();
- if(!value||value.length>512||/[{};<>]/.test(value)||/\b(SELECT|WHERE|SERVICE|GRAPH|FROM|PREFIX|BASE|INSERT|DELETE|LOAD|CLEAR|DROP|BIND|VALUES|OPTIONAL|UNION)\b/i.test(value))
+ if(!value||value.length>512||/[{}<>]/.test(value)||/\b(SELECT|WHERE|SERVICE|GRAPH|FROM|PREFIX|BASE|INSERT|DELETE|LOAD|CLEAR|DROP|BIND|VALUES|OPTIONAL|UNION)\b/i.test(value))
   throw new Error("Enter one aggregate expression, such as COUNT(DISTINCT ?resource) or AVG(?value).");
  const allowed=/^(?:(?:COUNT|SUM|AVG|MIN|MAX|SAMPLE|GROUP_CONCAT)\s*\(\s*(?:DISTINCT\s+)?(?:\?[A-Za-z_][A-Za-z0-9_]*|\*|\?[A-Za-z_][A-Za-z0-9_]*\s*;\s*SEPARATOR\s*=\s*["'][^"']{0,40}["'])\s*\))(?:\s*[+*/-]\s*(?:\d+(?:\.\d+)?|(?:COUNT|SUM|AVG|MIN|MAX)\s*\(\s*(?:DISTINCT\s+)?\?[A-Za-z_][A-Za-z0-9_]*\s*\)))*$/i;
  if(!allowed.test(value))throw new Error("Only a single COUNT, SUM, AVG, MIN, MAX, SAMPLE, or GROUP_CONCAT aggregate expression is supported.");
  return value;
 }
 
-export function buildSkosPerspectiveQueries(queryXml:string,aggregateCards:readonly SkosAggregateCard[]=[]):{endpoint:string;hierarchyQuery:string;aggregateQuery:string|null}{
+export function buildSkosPerspectiveQueries(queryXml:string,aggregateCards:readonly SkosAggregateCard[]=[]): {endpoint:string;hierarchyQuery:string;numericQuery:string;aggregateQuery:string|null}{
  const compiled=compileFctScopeToSparql(queryXml);
  if(!/^\?[A-Za-z][A-Za-z0-9_]*$/.test(compiled.target))throw new Error("The active FCT view must focus resources.");
  const {prefix,where}=splitCompiledSelect(compiled.query);
@@ -112,11 +111,11 @@ export function buildSkosPerspectiveQueries(queryXml:string,aggregateCards:reado
   OPTIONAL { ${relation} }
   OPTIONAL { ?related ?relation ?concept . FILTER(?relation = <${SKOS}hasTopConcept>) }
  }`;
- let aggregateQuery:string|null=null;
+ const numericQuery=`${prefix} SELECT DISTINCT ?concept ?numericPredicate ?numericValue WHERE {\n  ${scope}\n  ?focus (<${SKOS}broader>|^<${SKOS}broader>|<${SKOS}narrower>|^<${SKOS}narrower>|<${SKOS}broaderTransitive>|^<${SKOS}broaderTransitive>|<${SKOS}narrowerTransitive>|^<${SKOS}narrowerTransitive>)* ?concept .\n  ?concept ?numericPredicate ?numericValue . FILTER(isNumeric(?numericValue))\n }`;\n let aggregateQuery:string|null=null;
  if(aggregateCards.length){
   if(aggregateCards.length>4)throw new Error("At most four custom aggregate cards are supported.");
   const projections=aggregateCards.map((card,index)=>`(${validateSkosAggregateExpression(card.expression)} AS ?aggregate${index+1})`).join(" ");
-  aggregateQuery=`${prefix} SELECT ${projections} WHERE { ${scope} }`;
+  aggregateQuery=`${prefix} SELECT ${projections} WHERE { ${where} }`;
  }
- return {endpoint,hierarchyQuery,aggregateQuery};
+ return {endpoint,hierarchyQuery,numericQuery,aggregateQuery};
 }

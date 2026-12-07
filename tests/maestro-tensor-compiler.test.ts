@@ -354,7 +354,7 @@ test("Stage 6: complete recursive ranking is the sole source of paged Spider geo
  const {parseFctAuthoringTree}=await import("../src/lib/fct-query-clone");
  const moved=parseFctAuthoringTree(xml);const view=moved.children.find(x=>x.name==="view")!;moved.children=moved.children.filter(x=>x!==view);get(moved,"e").children.push(view);
  const focusPlan=compileTensorExecutionPlan(moved,registry);assert.equal(focusPlan.authoring.rankKey,plan.authoring.rankKey);assert.equal(focusPlan.sparql,plan.sparql);
- const literalFocus=focusTensorPopulation(focusPlan.authoring,ranking,uri=>uri,materialized.evidence);assert.equal(literalFocus.focusId,"e");assert.match(literalFocus.note??"",/literal-valued/);
+ const literalFocus=focusTensorPopulation(focusPlan.authoring,ranking,uri=>uri,materialized.evidence);assert.equal(literalFocus.focusId,"e");assert.equal(literalFocus.note,undefined);
  get(moved,"e").children=get(moved,"e").children.filter(x=>x!==view);get(moved,"d").children.push(view);
  const schoolPlan=compileTensorExecutionPlan(moved,registry);assert.equal(schoolPlan.authoring.rankKey,plan.authoring.rankKey);assert.equal(schoolPlan.sparql,plan.sparql);
  const local=focusTensorPopulation(schoolPlan.authoring,ranking,uri=>uri,materialized.evidence);

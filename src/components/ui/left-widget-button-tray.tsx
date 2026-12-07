@@ -51,21 +51,18 @@ export function LeftWidgetButtonTray({ actions, threshold = 4 }: {
   return <div data-left-widget-button-tray className="inline-flex shrink-0 items-center gap-1">
     {visible.map(action => <span key={action.id} data-tray-action={action.id} className={`inline-flex shrink-0 opacity-0 transition-opacity group-hover/header:opacity-100 ${action.id==="inline"||action.id==="edit-derived"?"pointer-events-none group-hover/header:pointer-events-auto has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100":"group-focus-within/header:opacity-100"}`}>{button(action)}</span>)}
     {hidden.length > 0 && <span data-tray-action="overflow" className="inline-flex shrink-0 opacity-0 transition-opacity group-hover/header:opacity-100 group-focus-within/header:opacity-100">
-      <Tooltip>
-        <TooltipTrigger render={<DropdownMenu>
-          <DropdownMenuTrigger asChild>{completeFacetButton(facetButtonFactory(<Ellipsis className="size-4" aria-hidden="true" />), {"type":"button", "aria-label":"More widget actions", "title":"More widget actions"})}</DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {hidden.map(action => <DropdownMenuItem key={action.id} disabled={action.disabled} onSelect={() => {
-              if (action.onSelect) action.onSelect();
-              else hosts.current.get(action.id)?.querySelector<HTMLButtonElement>("button")?.click();
-            }} className="flex cursor-pointer items-center gap-2">
-              <span className="inline-flex size-4 shrink-0 items-center justify-center">{action.icon}</span>
-              <span>{action.label}</span>
-            </DropdownMenuItem>)}
-          </DropdownMenuContent>
-        </DropdownMenu>} />
-        <TooltipContent>More widget actions</TooltipContent>
-      </Tooltip>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>{completeFacetButton(facetButtonFactory(<Ellipsis className="size-4" aria-hidden="true" />), {"type":"button", "aria-label":"More widget actions", "title":"More widget actions"})}</DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {hidden.map(action => <DropdownMenuItem key={action.id} disabled={action.disabled} onSelect={() => {
+            if (action.onSelect) action.onSelect();
+            else hosts.current.get(action.id)?.querySelector<HTMLButtonElement>("button")?.click();
+          }} className="flex cursor-pointer items-center gap-2">
+            <span className="inline-flex size-4 shrink-0 items-center justify-center">{action.icon}</span>
+            <span>{action.label}</span>
+          </DropdownMenuItem>)}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </span>}
     {hidden.map(action => <span key={`host-${action.id}`} ref={node => { if (node) hosts.current.set(action.id, node); else hosts.current.delete(action.id); }}
       className="pointer-events-none invisible fixed -left-[10000px] -top-[10000px]" aria-hidden="true">{button(action)}</span>)}

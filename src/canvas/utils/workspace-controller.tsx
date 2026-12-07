@@ -1850,11 +1850,13 @@ useEffect(() => {
       if (!endpoint || !fctEndpoints.some(item => item.url === endpoint && graphServerUrlMatches(item.url, authoritativeServerUrl, item.schemeInferred))) return;
       const controller = new AbortController();
       void queryViewController.execute(foregroundOwner, async signal => {
-        const refreshed = await introspectGraphServerMetadata(authoritativeServerUrl, signal);
+        const target = validGraphServerUrl(authoritativeServerUrl);
+        if (!target) throw new Error("The active Graph Server URL is invalid.");
+        const refreshed = await introspectGraphServerMetadata(target, signal);
         await persistGraphServerMetadata(refreshed, signal, foregroundOwner);
         return refreshed;
       }, controller.signal, viewActorSnapshot.context.generation).then(metadata => {
-        updateEndpointMetadata(authoritativeServerUrl, metadata);
+        updateEndpointMetadata(metadata.endpoint, metadata);
         window.dispatchEvent(new CustomEvent("maestro:graph-server-metadata-refresh-complete", {
           detail: { endpoint, success: true },
         }));

@@ -560,20 +560,28 @@ test("literal parent candidate expands derived RGB evidence into a recursive can
      n("x","normalization",{iri:MUI+"ExactMatchNormalization",version:"1.0.0"}),
    ]),
  ]);
- const tree=ensureFctQueryIds({name:"query",attributes:{id:"a",addr:"urn:g@https://example.org/sparql"},children:[parent,view]});
+ const shapeType=prop("c","urn:gpml:shapeType",[
+   lit("d0","RoundedRectangle","string"),
+   n("d1","axis",{},[
+     n("d2","metric",{iri:MUI+"LevenshteinDistance",version:"1.0.0"}),
+     n("d3","normalization",{iri:MUI+"LinearNormalization",version:"1.0.0"},[n("d4","param",{name:"scale",value:"40"})]),
+     n("d5","weight",{feature:"d0"},[],"5"),
+   ]),
+ ]);
+ const tree=ensureFctQueryIds({name:"query",attributes:{id:"a",addr:"urn:g@https://example.org/sparql"},children:[shapeType,parent,view]});
  const authoring=compileTensorAuthoring(tree,registry);
- const projection:TensorEvidenceProjection={rootColumn:"root",countColumn:"count",paths:[["b","d"],["b","j"],["b","p"]],columns:[
-   {branchId:"b",column:"fillColor"},{branchId:"d",column:"red"},{branchId:"j",column:"green"},{branchId:"p",column:"blue"},
+ const projection:TensorEvidenceProjection={rootColumn:"root",countColumn:"count",paths:[["c"],["b","d"],["b","j"],["b","p"]],columns:[
+   {branchId:"c",column:"shapeType"},{branchId:"b",column:"fillColor"},{branchId:"d",column:"red"},{branchId:"j",column:"green"},{branchId:"p",column:"blue"},
  ]};
  const str=(value:string)=>({type:"literal",value,datatype:"http://www.w3.org/2001/XMLSchema#string"});
  const integer=(value:string)=>({type:"literal",value,datatype:"http://www.w3.org/2001/XMLSchema#integer"});
  const rows:Record<string,unknown>[]=[
-   {root:{type:"uri",value:"urn:candidate"},fillColor:str("ffe4e8"),red:integer("500")},
-   {root:{type:"uri",value:"urn:candidate"},fillColor:str("ffe4e8"),green:integer("510")},
-   {root:{type:"uri",value:"urn:candidate"},fillColor:str("ffe4e8"),blue:integer("515")},
+   {root:{type:"uri",value:"urn:candidate"},shapeType:str("RoundedRectangle"),fillColor:str("ffe4e8"),red:integer("500")},
+   {root:{type:"uri",value:"urn:candidate"},shapeType:str("RoundedRectangle"),fillColor:str("ffe4e8"),green:integer("510")},
+   {root:{type:"uri",value:"urn:candidate"},shapeType:str("RoundedRectangle"),fillColor:str("ffe4e8"),blue:integer("515")},
  ];
  const evidence=decodeTensorEvidence(authoring,projection,{status:200,partial:false,scope:"rgb-literal-parent",payload:{
-   head:{vars:["root","count","fillColor","red","green","blue"]},
+   head:{vars:["root","count","shapeType","fillColor","red","green","blue"]},
    results:{bindings:rows.map(row=>({root:row.root,count:integer("3"),fillColor:row.fillColor,red:row.red,green:row.green,blue:row.blue}))},
  }});
  const candidates=expandFeatureTree(authoring,evidence);
@@ -588,8 +596,9 @@ test("literal parent candidate expands derived RGB evidence into a recursive can
  const candidateSeries=geometry.series.find(series=>series.key==="urn:candidate")!;
  // The root polygon has exactly its two direct properties (shapeType and
  // fillColor); the three derived RGB axes belong to fillColor's child polygon.
- assert.equal(geometry.anchors.length,1,"this isolated fixture has one direct root property");
- assert.deepEqual([...new Set(candidateSeries.vertices.map(vertex=>vertex.branchId))],["b"]);
+ assert.equal(geometry.anchors.length,2,"the root has shapeType and fillColor, not the nested RGB children");
+ assert.deepEqual(geometry.anchors.map(anchor=>anchor.branchId),["c","b"]);
+ assert.deepEqual([...new Set(candidateSeries.vertices.map(vertex=>vertex.branchId))].sort(),["b","c"]);
  const childTrace=result.ranked[0].trace!.axes.find(axis=>axis.branchId==="b")!.features[0].pairs[0].child!;
  const childGeometry=makeSpiderGeometry(scored.features[0].children,[{key:"urn:candidate",label:"Candidate",color:"#2563eb",trace:childTrace}],iri=>iri,scored.features[0].children.map(axis=>axis.branch));
  assert.equal(childGeometry.anchors.length,3);

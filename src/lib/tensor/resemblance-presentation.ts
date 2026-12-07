@@ -26,9 +26,9 @@ export function currentRankedPage(result:TensorExecutionResult,page:ProviderResu
   return page.rows.map(row=>{const value=byUri.get(row.uri);if(!value)throw new Error("Published page is not part of the ranked population.");return value;});
 }
 export function makeSpiderGeometry(axes:readonly PrototypeAxis[],traces:readonly SpiderTraceSeries[],label:(iri:string)=>string,branches?:readonly SankeyQueryBranch[]):SpiderGeometry {
-  // The authoring tree and each scored PolygonTrace are recursive. Flatten both
-  // by canonical FCT node/feature identity; looking only at root axes leaves
-  // derived child paths as dashed, apparently unscored anchors.
+  // Keep this chart scoped to the supplied polygon level. Descendant axes are
+  // indexed recursively so their evidence remains available to nested/focused
+  // charts, but they must not become extra spokes in their parent's polygon.
   const axisById=new Map<string,PrototypeAxis>();
   const collectAxes=(items:readonly PrototypeAxis[])=>{
     for(const axis of items){
@@ -37,8 +37,7 @@ export function makeSpiderGeometry(axes:readonly PrototypeAxis[],traces:readonly
     }
   };
   collectAxes(axes);
-  const flattenBranches=(items:readonly SankeyQueryBranch[]):SankeyQueryBranch[]=>items.flatMap(branch=>[branch,...flattenBranches(branch.children)]);
-  const branchEntries=branches?flattenBranches(branches):[...axisById.values()].map(axis=>axis.branch);
+  const branchEntries=branches?[...branches]:axes.map(axis=>axis.branch);
   const entries=branchEntries.flatMap<{branch:SankeyQueryBranch;axis?:PrototypeAxis;feature?:PrototypeAxis["features"][number]}>(branch=>{
     const axis=axisById.get(branch.id);
     return axis?.features.length?axis.features.map(feature=>({branch,axis,feature})):[{branch,axis:undefined,feature:undefined}];

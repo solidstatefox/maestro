@@ -98,3 +98,136 @@ export async function graphServerDescription(
     ""
   ).slice(0, 320);
 }
+
+
+/** Lossless RDF/SPARQL JSON term retained from Virtuoso's BIF metadata. */
+export type BifMetadataTerm = {
+  type: string; value: string; datatype?: string; language?: string;
+};
+export type BifFunctionMetadata = {
+  canonicalName: string; minArgCount: number | null; argCountIncrement: number | null;
+  maxArgCount: number | null; returnType: BifMetadataTerm | null; aliases: BifMetadataTerm[];
+  aliasStructure: { length: number; terms: BifMetadataTerm[] };
+  flags: Record<string, BifMetadataTerm | null>;
+  raw: Record<string, BifMetadataTerm | BifMetadataTerm[] | null>;
+};
+export type GraphServerMetadata = {
+  schemaVersion: 1; endpoint: string; discoveredAt: string; software: GraphServerSoftware;
+  bif: { complete: true; functionCount: number; functions: BifFunctionMetadata[] };
+  responseDigest: string;
+};
+const BIF_METADATA_FIELDS = ["name","aliases","has_main_impl","has_vector_impl","has_sql_optimizer_impl",
+  "has_sparql_optimizer_impl","return_sql_dml_type","min_argcount","argcount_inc","max_argcount",
+  "is_aggregate","is_pure","is_dba_only","uses_index","no_cluster"] as const;
+const BIF_FLAG_FIELDS = ["has_main_impl","has_vector_impl","has_sql_optimizer_impl",
+  "has_sparql_optimizer_impl","is_aggregate","is_pure","is_dba_only","uses_index","no_cluster"] as const;
+type BifBinding = { type?: string; value?: string; datatype?: string; "xml:lang"?: string };
+type BifRow = Record<string, BifBinding>;
+function term(value: BifBinding | undefined): BifMetadataTerm | null {
+  if (!value || typeof value.value !== "string") return null;
+  return { type: value.type ?? "literal", value: value.value,
+    ...(value.datatype ? { datatype: value.datatype } : {}),
+    ...(value["xml:lang"] ? { language: value["xml:lang"] } : {}) };
+}
+function integerTerm(value: BifMetadataTerm | null): number | null {
+  if (!value || !/^-?\d+$/.test(value.value)) return null;
+  const parsed = Number(value.value); return Number.isSafeInteger(parsed) ? parsed : null;
+}
+function digestText(value: string): Promise<string> {
+  if (!globalThis.crypto?.subtle) throw new Error("Web Crypto is required to digest Graph Server metadata.");
+  return globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)).then(bytes =>
+    Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join(""));
+}
+function bifCountQuery(): string {
+  return "PREFIX bif: <bif:>\\nSELECT (bif:length(bif:bif_list_names(1)) AS ?count) " +
+    "(bif:sys_stat('st_dbms_name') AS ?product) (bif:sys_stat('st_dbms_ver') AS ?version) " +
+    "(bif:sys_stat('st_build_date') AS ?buildDate) WHERE {} LIMIT 1";
+}
+function bifMetadataQuery(count: number, aliasStart = 0, aliasEnd = 8): string {
+  const metadata = "bif:bif_metadata(?listedName, 1)";
+  const scalarFields = BIF_METADATA_FIELDS.filter(key => key !== "aliases").map(key =>
+    "(bif:get_keyword('" + key + "', " + metadata + ", '') AS ?" + key + ")");
+  const aliasFields = ["(bif:length(bif:get_keyword('aliases', " + metadata + ", '')) AS ?aliasCount)",
+    ...Array.from({ length: Math.max(0, aliasEnd - aliasStart) }, (_, offset) => {
+      const index = aliasStart + offset;
+      return "(bif:aref(bif:get_keyword('aliases', " + metadata + ", ''), " + index + ") AS ?alias" + index + ")";
+    })];
+  const branches = Array.from({ length: count }, (_, index) =>
+    "{ BIND(bif:aref(bif:bif_list_names(1), " + index + ") AS ?listedName) }");
+  return "PREFIX bif: <bif:>\\nSELECT ?listedName " + scalarFields.concat(aliasFields).join("\\n  ") +
+    "\\nWHERE {\\n" + branches.join("\\nUNION\\n") + "\\n}";
+}
+function makeBifFunction(row: BifRow, aliasCount: number, aliasTerms: BifMetadataTerm[]): BifFunctionMetadata {
+  const scalar: Record<string, BifMetadataTerm | null> = {};
+  for (const key of BIF_METADATA_FIELDS) if (key !== "aliases") scalar[key] = term(row[key]);
+  const canonicalName = scalar.name?.value ?? row.listedName?.value ?? "";
+  if (!canonicalName || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(canonicalName))
+    throw new Error("Virtuoso returned an invalid canonical BIF name.");
+  const raw: Record<string, BifMetadataTerm | BifMetadataTerm[] | null> = { ...scalar, aliases: aliasTerms };
+  const flags: Record<string, BifMetadataTerm | null> = {};
+  for (const key of BIF_FLAG_FIELDS) flags[key] = scalar[key] ?? null;
+  return { canonicalName, minArgCount: integerTerm(scalar.min_argcount ?? null),
+    argCountIncrement: integerTerm(scalar.argcount_inc ?? null), maxArgCount: integerTerm(scalar.max_argcount ?? null),
+    returnType: scalar.return_sql_dml_type ?? null, aliases: aliasTerms.filter((_, index) => index % 2 === 1),
+    aliasStructure: { length: aliasCount, terms: aliasTerms }, flags, raw };
+}
+
+/** Enumerate the actual main BIF registry via SPARQL. The server exposes its
+ * vector through constant-index aref calls, not a variable index. */
+export async function introspectGraphServerMetadata(endpoint: string, signal?: AbortSignal,
+  transport: SparqlTransport = attributedSparqlFetch): Promise<GraphServerMetadata> {
+  const countRow = (await select(endpoint, bifCountQuery(), signal, transport)).results?.bindings?.[0] as BifRow | undefined;
+  const count = integerTerm(term(countRow?.count));
+  if (count === null || count < 0 || count > 5000) throw new Error("Virtuoso returned an invalid or unsupported BIF registry size.");
+  const software: GraphServerSoftware = { product: countRow?.product?.value ?? "Unknown",
+    version: countRow?.version?.value ?? "", buildDate: countRow?.buildDate?.value ?? "" };
+  if (count === 0) {
+    const discoveredAt = new Date().toISOString();
+    const payload = { schemaVersion: 1 as const, endpoint, discoveredAt, software,
+      bif: { complete: true as const, functionCount: 0, functions: [] as BifFunctionMetadata[] } };
+    return { ...payload, responseDigest: await digestText(JSON.stringify(payload)) };
+  }
+  const rows = (await select(endpoint, bifMetadataQuery(count), signal, transport)).results?.bindings as BifRow[] | undefined;
+  if (!rows || rows.length !== count) throw new Error("Virtuoso BIF enumeration was incomplete; the previous catalog was preserved.");
+  const byName = new Map<string, { row: BifRow; aliasCount: number; aliases: BifMetadataTerm[] }>();
+  let maxAliases = 0;
+  for (const row of rows) {
+    const canonicalName = row.name?.value ?? row.listedName?.value ?? "";
+    const aliasCount = integerTerm(term(row.aliasCount)) ?? 0;
+    if (!canonicalName || byName.has(canonicalName) || aliasCount < 0 || aliasCount > 128)
+      throw new Error("Virtuoso returned duplicate, malformed, or unsupported BIF metadata; the previous catalog was preserved.");
+    maxAliases = Math.max(maxAliases, aliasCount);
+    const aliases = Array.from({ length: Math.min(aliasCount, 8) }, (_, index) => term(row["alias" + index]))
+      .filter((value): value is BifMetadataTerm => value !== null);
+    byName.set(canonicalName, { row, aliasCount, aliases });
+  }
+  if (maxAliases > 8) {
+    const tailRows = (await select(endpoint, bifMetadataQuery(count, 8, maxAliases), signal, transport)).results?.bindings as BifRow[] | undefined;
+    if (!tailRows || tailRows.length !== count) throw new Error("Virtuoso alias metadata was incomplete; the previous catalog was preserved.");
+    for (const tail of tailRows) {
+      const canonicalName = tail.name?.value ?? tail.listedName?.value ?? "";
+      const entry = byName.get(canonicalName);
+      if (!entry) throw new Error("Virtuoso alias metadata did not match the canonical BIF registry.");
+      for (let index = 8; index < entry.aliasCount; index++) {
+        const value = term(tail["alias" + index]); if (value) entry.aliases.push(value);
+      }
+    }
+  }
+  const functions = [...byName.values()].map(({ row, aliasCount, aliases }) => makeBifFunction(row, aliasCount, aliases));
+  if (functions.length !== count) throw new Error("Virtuoso BIF catalog failed completeness validation.");
+  const discoveredAt = new Date().toISOString();
+  const payload = { schemaVersion: 1 as const, endpoint, discoveredAt, software,
+    bif: { complete: true as const, functionCount: count, functions } };
+  return { ...payload, responseDigest: await digestText(JSON.stringify(payload)) };
+}
+const graphServerMetadataLoads = new Map<string, Promise<GraphServerMetadata>>();
+/** Deduplicate concurrent first-touch introspection for the same endpoint. */
+export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
+  transport: SparqlTransport = attributedSparqlFetch): Promise<GraphServerMetadata> {
+  const key = endpoint.trim(), current = graphServerMetadataLoads.get(key);
+  if (current) return current;
+  const pending = introspectGraphServerMetadata(key, signal, transport).finally(() => {
+    if (graphServerMetadataLoads.get(key) === pending) graphServerMetadataLoads.delete(key);
+  });
+  graphServerMetadataLoads.set(key, pending); return pending;
+}

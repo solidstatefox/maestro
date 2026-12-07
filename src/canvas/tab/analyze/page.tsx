@@ -141,6 +141,8 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
                     }))}
                     rows={analysisTable.rows.map((row, rowIndex): MaestroDataRow => ({
                       key: analysisRowKeys[rowIndex] ?? `${rowIndex}:${row.uri}`,
+                      uri: row.uri,
+                      activate: () => setSelectedUri(row.uri),
                       sortValues: [row.label, ...row.cells.map((cell) => cell.values.join(" "))],
                       rowStyle: analysisTable.rowStyle,
                       cells: [<button key="result" type="button" className="max-w-full break-words text-left text-primary hover:underline" onClick={() => { setSelectedUri(row.uri); }}>{row.label}</button>,

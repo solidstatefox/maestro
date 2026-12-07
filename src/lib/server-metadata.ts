@@ -119,9 +119,6 @@ export type GraphServerMetadata = {
   bif: { complete: true; functionCount: number; functions: BifFunctionMetadata[] };
   responseDigest: string;
 };
-const BIF_METADATA_FIELDS = ["name","aliases","has_main_impl","has_vector_impl","has_sql_optimizer_impl",
-  "has_sparql_optimizer_impl","return_sql_dml_type","min_argcount","argcount_inc","max_argcount",
-  "is_aggregate","is_pure","is_dba_only","uses_index","no_cluster"] as const;
 const BIF_FLAG_FIELDS = ["has_main_impl","has_vector_impl","has_sql_optimizer_impl",
   "has_sparql_optimizer_impl","is_aggregate","is_pure","is_dba_only","uses_index","no_cluster"] as const;
 type BifBinding = { type?: string; value?: string; datatype?: string; "xml:lang"?: string };
@@ -146,33 +143,57 @@ function bifCountQuery(): string {
     "(bif:sys_stat('st_dbms_name') AS ?product) (bif:sys_stat('st_dbms_ver') AS ?version) " +
     "(bif:sys_stat('st_build_date') AS ?buildDate) WHERE {} LIMIT 1";
 }
-function bifMetadataQuery(count: number, aliasStart = 0, aliasEnd = 8): string {
-  const metadata = "bif:bif_metadata(?listedName, 1)";
-  const scalarFields = BIF_METADATA_FIELDS.filter(key => key !== "aliases").map(key =>
-    "(bif:get_keyword('" + key + "', " + metadata + ", '') AS ?" + key + ")");
-  const aliasFields = ["(bif:length(bif:get_keyword('aliases', " + metadata + ", '')) AS ?aliasCount)",
+function bifMetadataQuery(count: number, aliasStart = 0, aliasEnd = 8,
+  metadataStart = 0, metadataEnd = 30): string {
+  const metadataFields = Array.from({ length: Math.max(0, metadataEnd - metadataStart) }, (_, offset) => metadataStart + offset)
+    .filter(index => index !== 3)
+    .map(index => "(bif:aref(?metadata, " + index + ") AS ?meta" + index + ")");
+  const aliasFields = [
+    "(bif:length(bif:get_keyword('aliases', ?metadata, '')) AS ?aliasCount)",
     ...Array.from({ length: Math.max(0, aliasEnd - aliasStart) }, (_, offset) => {
       const index = aliasStart + offset;
-      return "(bif:aref(bif:get_keyword('aliases', " + metadata + ", ''), " + index + ") AS ?alias" + index + ")";
-    })];
+      return "(bif:aref(bif:get_keyword('aliases', ?metadata, ''), " + index + ") AS ?alias" + index + ")";
+    }),
+  ];
   const branches = Array.from({ length: count }, (_, index) =>
     "{ BIND(bif:aref(bif:bif_list_names(1), " + index + ") AS ?listedName) }");
-  return "PREFIX bif: <bif:>\nSELECT ?listedName " + scalarFields.concat(aliasFields).join("\n  ") +
-    "\nWHERE {\n" + branches.join("\nUNION\n") + "\n}";
+  return "PREFIX bif: <bif:>\\nSELECT ?listedName (bif:length(?metadata) AS ?metadataLength) " +
+    metadataFields.concat(aliasFields).join("\\n  ") +
+    "\\nWHERE {\\n" + branches.join("\\nUNION\\n") +
+    "\\nBIND(bif:bif_metadata(?listedName, 1) AS ?metadata)\\n}";
 }
-function makeBifFunction(row: BifRow, aliasCount: number, aliasTerms: BifMetadataTerm[]): BifFunctionMetadata {
-  const scalar: Record<string, BifMetadataTerm | null> = {};
-  for (const key of BIF_METADATA_FIELDS) if (key !== "aliases") scalar[key] = term(row[key]);
-  const canonicalName = scalar.name?.value ?? row.listedName?.value ?? "";
+
+function makeBifFunction(row: BifRow, metadataLength: number, aliasCount: number,
+  aliasTerms: BifMetadataTerm[]): BifFunctionMetadata {
+  if (!Number.isSafeInteger(metadataLength) || metadataLength < 4 || metadataLength > 256 || metadataLength % 2 !== 0)
+    throw new Error("Virtuoso returned an unsupported BIF metadata vector length.");
+  const raw: Record<string, BifMetadataTerm | BifMetadataTerm[] | null> = {};
+  for (let index = 0; index < metadataLength; index += 2) {
+    const key = term(row["meta" + index])?.value;
+    if (!key || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key))
+      throw new Error("Virtuoso returned an invalid BIF metadata key.");
+    if (key === "aliases") continue;
+    const value = term(row["meta" + (index + 1)]);
+    if (!value) throw new Error("Virtuoso omitted a BIF metadata value; the catalog is incomplete.");
+    raw[key] = value;
+  }
+  raw.aliases = aliasTerms;
+  const canonicalName = (raw.name as BifMetadataTerm | undefined)?.value ?? row.listedName?.value ?? "";
   if (!canonicalName || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(canonicalName))
     throw new Error("Virtuoso returned an invalid canonical BIF name.");
-  const raw: Record<string, BifMetadataTerm | BifMetadataTerm[] | null> = { ...scalar, aliases: aliasTerms };
   const flags: Record<string, BifMetadataTerm | null> = {};
-  for (const key of BIF_FLAG_FIELDS) flags[key] = scalar[key] ?? null;
-  return { canonicalName, minArgCount: integerTerm(scalar.min_argcount ?? null),
-    argCountIncrement: integerTerm(scalar.argcount_inc ?? null), maxArgCount: integerTerm(scalar.max_argcount ?? null),
-    returnType: scalar.return_sql_dml_type ?? null, aliases: aliasTerms.filter((_, index) => index % 2 === 1),
-    aliasStructure: { length: aliasCount, terms: aliasTerms }, flags, raw };
+  for (const key of BIF_FLAG_FIELDS) flags[key] = (raw[key] as BifMetadataTerm | undefined) ?? null;
+  return {
+    canonicalName,
+    minArgCount: integerTerm((raw.min_argcount as BifMetadataTerm | undefined) ?? null),
+    argCountIncrement: integerTerm((raw.argcount_inc as BifMetadataTerm | undefined) ?? null),
+    maxArgCount: integerTerm((raw.max_argcount as BifMetadataTerm | undefined) ?? null),
+    returnType: (raw.return_sql_dml_type as BifMetadataTerm | undefined) ?? null,
+    aliases: aliasTerms.filter((_, index) => index % 2 === 1),
+    aliasStructure: { length: aliasCount, terms: aliasTerms },
+    flags,
+    raw,
+  };
 }
 
 /** Enumerate the actual main BIF registry via SPARQL. The server exposes its

@@ -582,7 +582,7 @@ test("literal parent candidate expands derived RGB evidence into a recursive can
  ];
  const evidence=decodeTensorEvidence(authoring,projection,{status:200,partial:false,scope:"rgb-literal-parent",payload:{
    head:{vars:["root","count","shapeType","fillColor","red","green","blue"]},
-   results:{bindings:rows.map(row=>({root:row.root,count:integer("3"),fillColor:row.fillColor,red:row.red,green:row.green,blue:row.blue}))},
+   results:{bindings:rows.map(row=>({root:row.root,count:integer("3"),shapeType:row.shapeType,fillColor:row.fillColor,red:row.red,green:row.green,blue:row.blue}))},
  }});
  const candidates=expandFeatureTree(authoring,evidence);
  const parentAxis=candidates[0].axes.find(axis=>axis.branchId==="b")!;

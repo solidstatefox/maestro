@@ -28,8 +28,9 @@ export function buildSkosHierarchy(input:ReadonlyArray<{subject:string;predicate
  const direct=new Map<string,Set<string>>(),transitive=new Map<string,Set<string>>(),concepts=new Set<string>();
  const add=(map:Map<string,Set<string>>,parent:string,child:string)=>{const values=map.get(parent)??new Set<string>();values.add(child);map.set(parent,values);};
  for(const row of input){
-  if(!validIri(row.subject)||!validIri(row.object))continue;
-  if(row.label&&row.predicate===RDFS+"label")labels.set(row.subject,row.label);
+  if(!validIri(row.subject))continue;
+  if(row.predicate===RDFS+"label"){if(row.label)labels.set(row.subject,row.label);continue;}
+  if(!validIri(row.object))continue;
   if(row.predicate===SKOS+"broader"){concepts.add(row.subject);concepts.add(row.object);add(direct,row.object,row.subject);}
   else if(row.predicate===SKOS+"narrower"){concepts.add(row.subject);concepts.add(row.object);add(direct,row.subject,row.object);}
   else if(row.predicate===SKOS+"broaderTransitive"){concepts.add(row.subject);concepts.add(row.object);add(transitive,row.object,row.subject);}
@@ -49,6 +50,8 @@ export function buildSkosHierarchy(input:ReadonlyArray<{subject:string;predicate
  const nodes=new Map<string,SkosConcept>();
  for(const iri of concepts)nodes.set(iri,Object.freeze({iri,label:labels.get(iri)||iri,schemes:schemesByConcept.get(iri)??[],explicitTop:top.has(iri)}));
  const roots=[...concepts].filter(iri=>top.has(iri)||!(parents.get(iri)?.size)).sort();
+ const reachable=new Set<string>(),mark=(iri:string)=>{if(reachable.has(iri))return;reachable.add(iri);for(const child of children.get(iri)??[])mark(child);};
+ roots.forEach(mark);for(const iri of [...concepts].sort())if(!reachable.has(iri)){roots.push(iri);mark(iri);}roots.sort();
  const cycleEdges:{parent:string;child:string}[]=[];
  const pathWalk=(iri:string,path:Set<string>)=>{for(const child of children.get(iri)??[]){if(path.has(child)){cycleEdges.push({parent:iri,child});continue;}const next=new Set(path);next.add(child);pathWalk(child,next);}};
  for(const root of roots)pathWalk(root,new Set([root]));
@@ -72,7 +75,9 @@ export function rollupSkosNumericValues(
    const samples=new Map<string,SkosNumericValue>();
    for(const node of descendants)for(const sample of own.get(node)?.get(facet)??[]){
     if(!sample.sampleId||!Number.isFinite(sample.value))continue;
-    if(!samples.has(sample.sampleId))samples.set(sample.sampleId,Object.freeze({sampleId:sample.sampleId,value:sample.value}));
+    const prior=samples.get(sample.sampleId);
+    if(prior&&prior.value!==sample.value)throw new Error(`Conflicting numeric values for sample ${sample.sampleId} in facet ${facet}.`);
+    if(!prior)samples.set(sample.sampleId,Object.freeze({sampleId:sample.sampleId,value:sample.value}));
    }
    const values=[...samples.values()],numbers=values.map(v=>v.value),sum=numbers.reduce((a,b)=>a+b,0);
    cells.set(facet,Object.freeze({count:values.length,sum,min:numbers.length?Math.min(...numbers):null,max:numbers.length?Math.max(...numbers):null,values:Object.freeze(values)}));
@@ -103,8 +108,9 @@ export function buildSkosPerspectiveQueries(queryXml:string,aggregateCards:reado
  const relation=`?concept ?relation ?related . FILTER(?relation IN (<${SKOS}broader>, <${SKOS}narrower>, <${SKOS}broaderTransitive>, <${SKOS}narrowerTransitive>, <${SKOS}inScheme>, <${SKOS}hasTopConcept>, <${SKOS}topConceptOf>, <${RDFS}label>))`;
  const hierarchyQuery=`${prefix} SELECT DISTINCT ?concept ?relation ?related WHERE {
   ${scope}
-  ?focus (<${SKOS}broader>|^<${SKOS}narrower>|<${SKOS}broaderTransitive>|^<${SKOS}narrowerTransitive>)* ?concept .
+  ?focus (<${SKOS}broader>|^<${SKOS}broader>|<${SKOS}narrower>|^<${SKOS}narrower>|<${SKOS}broaderTransitive>|^<${SKOS}broaderTransitive>|<${SKOS}narrowerTransitive>|^<${SKOS}narrowerTransitive>)* ?concept .
   OPTIONAL { ${relation} }
+  OPTIONAL { ?related ?relation ?concept . FILTER(?relation = <${SKOS}hasTopConcept>) }
  }`;
  let aggregateQuery:string|null=null;
  if(aggregateCards.length){

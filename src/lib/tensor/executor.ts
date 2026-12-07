@@ -356,7 +356,11 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
           }
           // An unresolved pair is not known to lose. Propagate rather than invent a winner.
           if (pairs.some(p => p.state === "unknown")) result = { state: "unknown", closeness: null };
-          else {
+          else if (pairs.some(p => p.state === "rejected") && !pairs.some(p => p.state === "scored")) {
+            // MissingZero applies only when evidence is absent. It must never
+            // convert an attempted, rejected recursive comparison into a score.
+            result = { state: "rejected", closeness: null };
+          } else {
             let best: number | null = null;
             if(pairs.some(p=>p.state==="scored")){
               pairs.forEach((p,j)=>{if(p.state==="scored")matrix.set(rowIndex,columnByKey.get(p.candidateKey)??j,unit(p.closeness!));});

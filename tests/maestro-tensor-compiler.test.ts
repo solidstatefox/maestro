@@ -586,5 +586,12 @@ test("literal parent candidate expands derived RGB evidence into a recursive can
  assert.equal(result.ranked.length,1);
  const geometry=makeSpiderGeometry(authoring.prototype.axes,[{key:"urn:candidate",label:"Candidate",color:"#2563eb",trace:result.ranked[0].trace}],iri=>iri,authoring.presentationBranches);
  const candidateSeries=geometry.series.find(series=>series.key==="urn:candidate")!;
- assert.deepEqual([...new Set(candidateSeries.vertices.map(vertex=>vertex.branchId))].sort(),["b","d","j","p"].sort());
+ // The root polygon has exactly its two direct properties (shapeType and
+ // fillColor); the three derived RGB axes belong to fillColor's child polygon.
+ assert.equal(geometry.anchors.length,1,"this isolated fixture has one direct root property");
+ assert.deepEqual([...new Set(candidateSeries.vertices.map(vertex=>vertex.branchId))],["b"]);
+ const childTrace=result.ranked[0].trace!.axes.find(axis=>axis.branchId==="b")!.features[0].pairs[0].child!;
+ const childGeometry=makeSpiderGeometry(scored.features[0].children,[{key:"urn:candidate",label:"Candidate",color:"#2563eb",trace:childTrace}],iri=>iri,scored.features[0].children.map(axis=>axis.branch));
+ assert.equal(childGeometry.anchors.length,3);
+ assert.deepEqual([...new Set(childGeometry.series.find(series=>series.key==="urn:candidate")!.vertices.map(vertex=>vertex.branchId))].sort(),["d","j","p"]);
 });

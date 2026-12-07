@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createGraphServerHealthController } from "@/lib/app-lifecycle/graph-server-health-actor";
 import { createGraphServerSelectionController } from "@/lib/app-lifecycle/graph-server-selection-actor";
 import { initializeMaestroStorage } from "@/lib/maestro-storage";
@@ -17,10 +17,16 @@ export function useGraphServersState() {
   const [courtesyEndpoints, setFctEndpoints] = useState<EndpointOption[]>([]);
   const [managedEndpoints, setManagedEndpoints] = useState<EndpointOption[]>([]);
   const [sharedEndpoints, setSharedEndpoints] = useState<EndpointOption[]>([]);
+  const graphServerMetadataByUrlRef = useRef(new Map<string, GraphServerMetadata>());
   const [graphServerDirectoryHydrated, setGraphServerDirectoryHydrated] = useState(false);
   const fctEndpoints = useMemo(() => {
     const seen = new Set<string>();
-    return [...managedEndpoints, ...courtesyEndpoints, ...sharedEndpoints].filter((entry) => {
+    return [...managedEndpoints, ...courtesyEndpoints, ...sharedEndpoints].map(entry => {
+      if (entry.metadata) return entry;
+      const metadata = [...graphServerMetadataByUrlRef.current.entries()].find(([url]) =>
+        graphServerUrlMatches(entry.url, url, entry.schemeInferred));
+      return metadata ? { ...entry, metadata: metadata[1] } : entry;
+    }).filter((entry) => {
       if (seen.has(entry.url)) return false;
       seen.add(entry.url); return true;
     });

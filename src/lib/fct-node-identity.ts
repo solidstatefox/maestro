@@ -136,9 +136,11 @@ export function ensureFctQueryIds<T extends IdentifiedQueryNode>(tree: Identifie
   };
   reserve(tree.attributes.id);
   tree.children.forEach(collect);
-  const version = tree.attributes.version ?? VERSION_0_8;
-  const counterEncoding = fctNodeCounterEncoding(version);
-  let counter = nextLetterLeadingFctCounter(Math.max(parseFctNodeCounter(tree.attributes.ctr, version), highestId + 1));
+  const sourceVersion = tree.attributes.version;
+  const version = sourceVersion && /^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:\\.(0|[1-9]\\d*))?$/.test(sourceVersion) ? sourceVersion : VERSION_0_8;
+  const counterEncoding = fctNodeCounterEncoding(sourceVersion);
+  const outputCounterEncoding = fctNodeCounterEncoding(version);
+  let counter = nextLetterLeadingFctCounter(Math.max(parseFctNodeCounter(tree.attributes.ctr, sourceVersion), highestId + 1));
   const used = new Set<string>();
   // Reuse one reserved-ID set across allocations. Rebuilding the union on
   // each new node made normalizing a large query tree quadratic.
@@ -221,7 +223,7 @@ export function ensureFctQueryIds<T extends IdentifiedQueryNode>(tree: Identifie
   });
   const relatedChildren = ensureRelations(children);
   return { ...tree, attributes: { ...tree.attributes, id: rootId, version,
-    ctr: serializeFctIdCounter(counter, counterEncoding), uctr: serializeFctIdCounter(nextGroup, "base36", pureLetterRange),
+    ctr: serializeFctIdCounter(counter, outputCounterEncoding), uctr: serializeFctIdCounter(nextGroup, "base36", pureLetterRange),
     rctr: serializeFctIdCounter(nextRelation, "base36") }, children: relatedChildren };
 }
 

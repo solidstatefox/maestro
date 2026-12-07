@@ -28,7 +28,7 @@ export function validateInlineFctExpression(raw: string, availableIds: ReadonlyS
       ids.add(id);
     } else if(token==="(") {if(++depth>48) throw new Error("Expression nesting exceeds 48 levels.");}
     else if(token===")") {if(--depth<0)throw new Error("Unbalanced expression parentheses.");}
-    else if(/^[a-z]/i.test(token) && !token.startsWith("xsd:") && !token.startsWith("bif:")) {
+    else if(/^[a-z]/i.test(token) && !token.startsWith("xsd:") && !token.startsWith("bif:") && !token.startsWith("sql:")) {
       if(!["true","false","and","or","not","in"].includes(lower) && !(tokens[i+1]==="(" && fns.has(lower)))throw new Error(`Unsupported function or identifier ${token}.`);
     } else if((token.startsWith("xsd:")||token.startsWith("bif:")||token.startsWith("sql:")) && !(tokens[i+1]==="(" && (fns.has(lower) || token.startsWith("bif:") && allowedBifFunctions.has(lower) || token.startsWith("sql:"))))throw new Error(`Unsupported scalar function ${token}.`);
   }

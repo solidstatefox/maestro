@@ -90,7 +90,7 @@ export function CodeBlock({
           ".cm-scroller": { overflow: "auto", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", lineHeight: "1.5rem" },
           ".cm-gutters": { backgroundColor: "#0d1117", color: "#64748b", border: "none", borderRight: "1px solid rgba(255,255,255,.1)" },
           ".cm-activeLineGutter, .cm-activeLine": { backgroundColor: "rgba(255,255,255,.04)" },
-          ".cm-content": { caretColor: "#e6edf3" },
+          ".cm-content": { caretColor: "#e6edf3", cursor: "text" },
           "&.cm-focused": { outline: "none" },
           ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: "rgba(56,139,253,.35)" },
         }),
@@ -196,7 +196,7 @@ export function CodeBlock({
           </button>
         </div>
       </div>
-      {editable ? <div ref={editorHost} className="min-h-0 flex-1 overflow-hidden" /> : <div className={`min-h-0 flex-1 overflow-auto py-2 font-mono leading-6 ${wrap ? "overflow-x-hidden" : ""}`}>
+      {editable ? <div ref={editorHost} className="min-h-0 flex-1 cursor-text overflow-hidden" /> : <div className={`min-h-0 flex-1 overflow-auto py-2 font-mono leading-6 ${wrap ? "overflow-x-hidden" : ""}`}>
         <pre className={wrap ? "w-full min-w-0" : "min-w-max"}><code>
           {lines.map((line, index) => (
             <span key={index} className="grid grid-cols-[3.5rem_minmax(0,1fr)] pr-4 hover:bg-white/[0.035]">

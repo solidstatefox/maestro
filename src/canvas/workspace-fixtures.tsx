@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 /** Stable Maestro fixture surfaces shared by the live panes and their skeletons.
  * Layout and semantic furniture do not change when query data arrives. */
@@ -19,6 +19,6 @@ export function RecordHeaderFixture({ children }: { children: ReactNode }) {
 }
 
 /** The live Results cards and loading cards share the same border, rhythm and padding. */
-export function ResultCardFixture({ children, selected = false, className = "", ...props }: React.ComponentProps<"div"> & { selected?: boolean }) {
+export function ResultCardFixture({ children, selected = false, className = "", ...props }: ComponentProps<"div"> & { selected?: boolean }) {
   return <div data-result-selected={selected ? "true" : "false"} className={[`mb-2 rounded-md border ${selected ? "border-primary" : "border-border"}`, className].filter(Boolean).join(" ")} {...props}>{children}</div>;
 }

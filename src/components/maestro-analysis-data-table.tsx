@@ -30,6 +30,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
 }){
  const [sort,setSort]=useState<{id:string;desc:boolean}|null>(null);
  const [widths,setWidths]=useState<Record<string,number>>({});
+ const [activeSelection,setActiveSelection]=useState<GridSelection>({rows:CompactSelection.empty(),columns:CompactSelection.empty()});
  const sortedRows=useMemo(()=>{
   if(!sort)return rows;
   const index=columns.findIndex(column=>column.id===sort.id);
@@ -45,10 +46,9 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   width:widths[column.id]??column.width??190,
  })),[columns,sort,widths]);
  const selectedIndices=useMemo(()=>sortedRows.flatMap((row,index)=>selectedKeys.includes(row.key)?[index]:[]),[sortedRows,selectedKeys]);
- const gridSelection=useMemo<GridSelection>(()=>({
+ const gridSelection=useMemo<GridSelection>(()=>({...activeSelection,
   rows:selectedIndices.reduce((selection,index)=>selection.add(index),CompactSelection.empty()),
-  columns:CompactSelection.empty(),
- }),[selectedIndices]);
+ }),[selectedIndices,activeSelection]);
  const getCellContent=useCallback(([column,rowIndex]:Item):GridCell=>{
   const row=sortedRows[rowIndex],cell=row?.cells[column];
   const source=row?.cellValues?.[column],text=source?.display??nodeText(cell),present=isValidElement(cell)&&(cell.props as {["aria-label"]?:string})["aria-label"]==="Present";
@@ -57,6 +57,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   return {kind:GridCellKind.Text,data,displayData,allowOverlay:false,allowWrapping:true,readonly:true,hoverEffect:column===0,copyData:data};
  },[sortedRows]);
  const handleSelection=useCallback((selection:GridSelection)=>{
+  setActiveSelection(selection);
   const indices=selection.rows.toArray(),previous=gridSelection.rows.toArray();
   if(indices.length===previous.length&&indices.every((value,index)=>value===previous[index]))return;
   const selected=new Set(indices);
@@ -70,7 +71,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
    gridSelection={gridSelection} onGridSelectionChange={handleSelection}
    rowMarkers="checkbox" rowSelectionMode="multi" rowMarkerWidth={36}
    headerHeight={34} rowHeight={42} minColumnWidth={88} maxColumnWidth={900}
-   onHeaderClicked={columnIndex=>{const column=columns[columnIndex];if(!column)return;setSort(current=>current?.id===column.id?{id:column.id,desc:!current.desc}:{id:column.id,desc:false});}}
+   onHeaderClicked={columnIndex=>{const column=columns[columnIndex];if(!column)return;setActiveSelection(current=>({...current,current:undefined}));setSort(current=>current?.id===column.id?{id:column.id,desc:!current.desc}:{id:column.id,desc:false});}}
    onColumnResize={(column,width)=>{if(column.id){setWidths(current=>({...current,[column.id!]:width}));onColumnResize?.(column.id,width);}}}
    onCellClicked={([column,rowIndex]:Item)=>{const row=sortedRows[rowIndex];if(!row)return;const activate=row.cellValues?.[column]?.activate;if(activate)activate();else if(column===0)row.activate?.();}}
    smoothScrollX smoothScrollY

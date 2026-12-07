@@ -1,5 +1,6 @@
 import {compileFctScopeToSparql} from "./fct-sparql-translator";
 import {splitCompiledSelect} from "./provider-fct-context";
+import {parseFctExecutionAddress} from "./fct-execution-address";
 
 export const SKOS="http://www.w3.org/2004/02/skos/core#";
 const RDFS="http://www.w3.org/2000/01/rdf-schema#";
@@ -102,8 +103,9 @@ export function buildSkosPerspectiveQueries(queryXml:string,aggregateCards:reado
  if(!/^\?[A-Za-z][A-Za-z0-9_]*$/.test(compiled.target))throw new Error("The active FCT view must focus resources.");
  const {prefix,where}=splitCompiledSelect(compiled.query);
  const addr=new DOMParser().parseFromString(queryXml,"application/xml").documentElement.getAttribute("addr")??"";
- const at=addr.lastIndexOf("@"),endpoint=at<0?"":addr.slice(at+1).trim();
- if(!/^https?:\/\//i.test(endpoint)||/[<>\s"{}]/.test(endpoint))throw new Error("The active FCT query has no valid graph-server endpoint.");
+ const address=parseFctExecutionAddress(addr);
+ if(!address)throw new Error("The active FCT query has no valid graph-server execution address.");
+ const endpoint=address.endpoint;
  const focus=compiled.target,scope=`{ SELECT DISTINCT ${focus} WHERE { ${where} } }`;
  const relation=`{ ?concept ?relation ?related . FILTER(?relation IN (<${SKOS}broader>, <${SKOS}narrower>, <${SKOS}broaderTransitive>, <${SKOS}narrowerTransitive>, <${SKOS}inScheme>, <${SKOS}topConceptOf>, <${SKOS}prefLabel>, <${RDFS}label>)) } UNION { ?related ?relation ?concept . FILTER(?relation = <${SKOS}hasTopConcept>) }`;
  const hierarchyQuery=`${prefix} SELECT DISTINCT ?concept ?relation ?related WHERE {

@@ -171,7 +171,7 @@ function bifMetadataQuery(functionIndices: number[], metadataLength: number, ali
   ];
   const branches = functionIndices.map(index =>
     "{ BIND(bif:aref(bif:bif_list_names(1), " + index + ") AS ?listedName) }");
-  return "PREFIX bif: <bif:>\\nSELECT ?listedName (bif:length(?metadata) AS ?metadataLength) " +
+  return "PREFIX bif: <bif:>\nSELECT ?listedName (bif:length(?metadata) AS ?metadataLength) " +
     metadataFields.concat(aliasFields).join("\n  ") +
     "\nWHERE {\n" + branches.join("\nUNION\n") +
     "\nBIND(bif:bif_metadata(?listedName, 1) AS ?metadata)\\n}";
@@ -268,7 +268,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     const indices = Array.from({ length: end - start }, (_, offset) => start + offset);
     const branches = indices.map(index =>
       "{ BIND(bif:aref(bif:bif_list_names(1), " + index + ") AS ?listedName) }");
-    const discoveryQuery = "PREFIX bif: <bif:>\\nSELECT ?listedName " +
+    const discoveryQuery = "PREFIX bif: <bif:>\nSELECT ?listedName " +
       "(bif:length(?metadata) AS ?metadataLength) " +
       "(bif:aref(?metadata, 1) AS ?meta1) " +
       "(bif:length(bif:get_keyword('aliases', ?metadata, '')) AS ?aliasCount) " +

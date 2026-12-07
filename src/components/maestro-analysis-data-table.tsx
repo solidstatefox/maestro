@@ -48,7 +48,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
  const [sort,setSort]=useState<{id:string;desc:boolean}|null>(null);
  const [widths,setWidths]=useState<Record<string,number>>({});
  const [activeSelection,setActiveSelection]=useState<GridSelection>({rows:CompactSelection.empty(),columns:CompactSelection.empty()});
- const theme=useMemo(()=>({...getDefaultTheme(),bgCell:"var(--background)",bgCellMedium:"var(--muted)",bgHeader:"var(--muted)",bgHeaderHovered:"var(--accent)",bgHeaderHasFocus:"var(--accent)",textDark:"var(--foreground)",textMedium:"var(--muted-foreground)",textLight:"var(--muted-foreground)",borderColor:"var(--border)"}),[]);
+ const theme=useMemo(()=>({...getDefaultTheme(),bgCell:"var(--background)",bgCellMedium:"var(--muted)",bgHeader:"var(--muted)",bgHeaderHovered:"var(--accent)",bgHeaderHasFocus:"var(--accent)",bgBubble:"var(--muted)",bgBubbleSelected:"var(--accent)",textBubble:"var(--foreground)",textDark:"var(--foreground)",textMedium:"var(--muted-foreground)",textLight:"var(--muted-foreground)",borderColor:"var(--border)"}),[]);
  const sortedRows=useMemo(()=>{
   if(!sort)return rows;
   const index=columns.findIndex(column=>column.id===sort.id);

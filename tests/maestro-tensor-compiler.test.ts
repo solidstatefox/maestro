@@ -560,18 +560,18 @@ test("literal parent candidate expands derived RGB evidence into a recursive can
      n("x","normalization",{iri:MUI+"ExactMatchNormalization",version:"1.0.0"}),
    ]),
  ]);
- const shapeType=prop("c","urn:gpml:shapeType",[
-   lit("d0","RoundedRectangle","string"),
-   n("d1","axis",{},[
-     n("d2","metric",{iri:MUI+"LevenshteinDistance",version:"1.0.0"}),
-     n("d3","normalization",{iri:MUI+"LinearNormalization",version:"1.0.0"},[n("d4","param",{name:"scale",value:"40"})]),
-     n("d5","weight",{feature:"d0"},[],"5"),
+ const shapeType=prop("z0","urn:gpml:shapeType",[
+   lit("z1","RoundedRectangle","string"),
+   n("z2","axis",{},[
+     n("z3","metric",{iri:MUI+"LevenshteinDistance",version:"1.0.0"}),
+     n("z4","normalization",{iri:MUI+"LinearNormalization",version:"1.0.0"},[n("z6","param",{name:"scale",value:"40"})]),
+     n("z5","weight",{feature:"z1"},[],"5"),
    ]),
  ]);
  const tree=ensureFctQueryIds({name:"query",attributes:{id:"a",addr:"urn:g@https://example.org/sparql"},children:[shapeType,parent,view]});
  const authoring=compileTensorAuthoring(tree,registry);
- const projection:TensorEvidenceProjection={rootColumn:"root",countColumn:"count",paths:[["c"],["b","d"],["b","j"],["b","p"]],columns:[
-   {branchId:"c",column:"shapeType"},{branchId:"b",column:"fillColor"},{branchId:"d",column:"red"},{branchId:"j",column:"green"},{branchId:"p",column:"blue"},
+ const projection:TensorEvidenceProjection={rootColumn:"root",countColumn:"count",paths:[["z0"],["b","d"],["b","j"],["b","p"]],columns:[
+   {branchId:"z0",column:"shapeType"},{branchId:"b",column:"fillColor"},{branchId:"d",column:"red"},{branchId:"j",column:"green"},{branchId:"p",column:"blue"},
  ]};
  const str=(value:string)=>({type:"literal",value,datatype:"http://www.w3.org/2001/XMLSchema#string"});
  const integer=(value:string)=>({type:"literal",value,datatype:"http://www.w3.org/2001/XMLSchema#integer"});
@@ -597,8 +597,8 @@ test("literal parent candidate expands derived RGB evidence into a recursive can
  // The root polygon has exactly its two direct properties (shapeType and
  // fillColor); the three derived RGB axes belong to fillColor's child polygon.
  assert.equal(geometry.anchors.length,2,"the root has shapeType and fillColor, not the nested RGB children");
- assert.deepEqual(geometry.anchors.map(anchor=>anchor.branchId),["c","b"]);
- assert.deepEqual([...new Set(candidateSeries.vertices.map(vertex=>vertex.branchId))].sort(),["b","c"]);
+ assert.deepEqual(geometry.anchors.map(anchor=>anchor.branchId),["z0","b"]);
+ assert.deepEqual([...new Set(candidateSeries.vertices.map(vertex=>vertex.branchId))].sort(),["b","z0"]);
  const childTrace=result.ranked[0].trace!.axes.find(axis=>axis.branchId==="b")!.features[0].pairs[0].child!;
  const prototypeFillColor=authoring.prototype.axes.find(axis=>axis.branch.id==="b")!;
  const childGeometry=makeSpiderGeometry(prototypeFillColor.features[0].children,[{key:"urn:candidate",label:"Candidate",color:"#2563eb",trace:childTrace}],iri=>iri,prototypeFillColor.features[0].children.map(axis=>axis.branch));

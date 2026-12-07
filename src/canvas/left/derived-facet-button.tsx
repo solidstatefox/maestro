@@ -144,7 +144,7 @@ const queryServerUrl = (tree.attributes.addr ?? "").split("@").slice(1).join("@"
   const serverSoftware = graphServer?.metadata?.software ?? null;
   const serverSoftwareLoading = false;
   const serverSoftwareError = graphServer && !graphServer.metadata
-    ? "Graph Server metadata has not yet been loaded for this endpoint."
+    ? "Graph Server metadata has not yet been loaded."
     : "";
   const supportedRadixConversions = useMemo(
     () => supportedRadixConversionsForServer(serverSoftware?.product ?? "", serverSoftware?.version ?? ""),
@@ -162,7 +162,7 @@ const queryServerUrl = (tree.attributes.addr ?? "").split("@").slice(1).join("@"
   const [open,setOpen]=useState(false),[name,setName]=useState("");
 
   const graphServerLine = graphServer
-    ? `Graph server: ${graphServer.label}${graphServer.group ? ` (${graphServer.group})` : ""} | ${serverSoftware?.product ?? "Unknown"}${serverSoftware?.version ? ` (${serverSoftware.version})` : ""}`
+    ? `Graph server: ${graphServer.label}${graphServer.group ? ` (${graphServer.group})` : ""} | ${serverSoftware?.product ?? "Metadata pending"}${serverSoftware?.version ? ` (${serverSoftware.version})` : ""}`
     : "";
 
 const copyGraphServerLine = async () => {
@@ -676,7 +676,7 @@ typeof step.length === "string"
 
             {serverSoftwareError && (
               <p className="text-xs text-muted-foreground">
-                Could not retrieve graph server software information: {serverSoftwareError}
+                {serverSoftwareError}
               </p>
             )}
 

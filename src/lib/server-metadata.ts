@@ -315,8 +315,8 @@ export async function readPersistedGraphServerMetadata(endpoint: string, signal:
         parsed.bif?.complete !== true || !Array.isArray(parsed.bif.functions) ||
         parsed.bif.functionCount !== parsed.bif.functions.length ||
         parsed.metadataDigest !== digest) return null;
-    const { responseDigest, ...payload } = parsed;
-    if (await digestText(JSON.stringify(payload)) !== responseDigest) return null;
+    const { metadataDigest, ...payload } = parsed;
+    if (await digestText(JSON.stringify(payload)) !== metadataDigest) return null;
     return parsed;
   } catch { return null; }
 }

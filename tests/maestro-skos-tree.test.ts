@@ -52,6 +52,7 @@ test("numeric rollups preserve own values and deduplicate a shared descendant",(
 test("custom aggregate cards accept bounded aggregate expressions only",()=>{
  assert.equal(validateSkosAggregateExpression("COUNT(DISTINCT ?resource)"),"COUNT(DISTINCT ?resource)");
  assert.equal(validateSkosAggregateExpression("AVG(?population) / 1000"),"AVG(?population) / 1000");
+ assert.equal(validateSkosAggregateExpression('GROUP_CONCAT(?label; SEPARATOR=\",\")'),'GROUP_CONCAT(?label; SEPARATOR=\",\")');
  assert.throws(()=>validateSkosAggregateExpression("COUNT(*) } UNION { ?s ?p ?o"),/aggregate expression/);
  assert.throws(()=>validateSkosAggregateExpression("SELECT * WHERE {?s ?p ?o}"),/aggregate expression/);
 });

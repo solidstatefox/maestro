@@ -19,6 +19,9 @@ export function buildBifFunctionExpression(spec: BifFunctionMetadata, stage: Der
   const min = Math.max(0, spec.minArgCount ?? 0), max = spec.maxArgCount;
   if (args.length < min || (max !== null && args.length > max))
     throw new Error("The BIF argument count is outside the active server's declared bounds.");
+  const increment = spec.argCountIncrement ?? 1;
+  if (increment > 0 && args.length > min && (args.length - min) % increment !== 0)
+    throw new Error("The BIF argument count does not match the server-declared argument increment.");
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(spec.canonicalName))
     throw new Error("The Graph Server returned an invalid BIF function name.");
   return `bif:${spec.canonicalName}(${args.join(", ")})`;

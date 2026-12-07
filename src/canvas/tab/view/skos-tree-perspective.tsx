@@ -18,7 +18,7 @@ export function SkosTreePerspective({workspace}:{workspace:WorkspaceController})
  const key=JSON.stringify([workspace.queryXml,cards]);
  const task=useMemo(()=>bindForegroundTask(workspace.foregroundCoordinator,{tab:"view",ribbon:URI},workspace.foregroundGeneration),[workspace.foregroundCoordinator,workspace.foregroundGeneration]);
  const transport=useMemo(()=>foregroundSparqlTransport({tab:"view",ribbon:URI}),[]);
- useEffect(()=>{if(!workspace.foregroundCapabilities.perspective||workspace.queryExecutionCancelled)return;
+ useEffect(()=>{if(!workspace.foregroundCapabilities.perspective||workspace.queryExecutionCancelled){setResult({key,data:null,error:"",loading:false});return;}
   const controller=new AbortController();setResult({key,data:null,error:"",loading:true});
   void task(signal=>readSkosPerspectiveData(workspace.queryXml,cards,signal,transport),controller.signal)
    .then(data=>{if(!controller.signal.aborted)setResult({key,data,error:"",loading:false});})

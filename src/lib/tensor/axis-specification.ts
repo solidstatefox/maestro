@@ -90,7 +90,7 @@ export function polygonSpecification(registry: TensorCatalog, axis?: FctQueryNod
     if (latexNodes.length !== 1) fail("custom aggregation requires exactly one LaTeX expression");
     const latexNode = latexNodes[0];
     const isReference=Boolean(latexNode.attributes.ref);
-    if (Object.keys(latexNode.attributes).some(k => !["id","ref","version"].includes(k)) || latexNode.children.length || (latexNode.text ?? "").length > 4096 || (!isReference && !(latexNode.text ?? "").trim()) || (isReference && (!/^math:[A-Za-z][A-Za-z0-9._-]*$/.test(latexNode.attributes.ref??"") || !/^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$/.test(latexNode.attributes.version??"")))) fail("invalid custom aggregation LaTeX");
+    if (Object.keys(latexNode.attributes).some(k => !["id","ref","version"].includes(k)) || latexNode.children.length || (latexNode.text ?? "").length > 4096 || (!isReference && !(latexNode.text ?? "").trim()) || (isReference && (!/^math:[A-Za-z][A-Za-z0-9._-]*$/.test(latexNode.attributes.ref??"") || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(latexNode.attributes.version??"")))) fail("invalid custom aggregation LaTeX");
     const args: CustomAggregationArgument[] = [];
     const names = new Set<string>();
     for (const argument of aggregationNode.children.filter(n => n.name === "argument")) {

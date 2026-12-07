@@ -225,28 +225,28 @@ test('custom aggregation resolves portable slots through query node IDs and repl
  assert.equal(result.ranked[0].trace.axes[0].features[0].closeness,1);
 });
 
-test('provider-resolved aggregation bindings are the only numeric inputs used by worker execution',async()=>{
+test('custom aggregation uses raw candidate RDF arguments and ignores provider-resolved projections',async()=>{
  const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\\frac{x_1+x_2}{2}`,arguments:[{name:'x_1',nodeId:'a1'},{name:'x_2',nodeId:'b2'}]}};
  const p=axis('p',[feat('f',num(100))]),cs=[candidate('c',[ca('p',[object(num(100))])])];
- const rawBindings={a1:text('not numeric'),b2:text('not numeric')};
- const input=materialized([p],cs,custom,rawBindings);
- const resolved=[{row:0,nodeId:'a1',value:0.2},{row:0,nodeId:'b2',value:0.8}] as const;
+ const input=materialized([p],cs,custom,{a1:num(0.4),b2:num(0.8)});
+ const resolved=[{row:0,nodeId:'a1',value:0.2},{row:0,nodeId:'b2',value:0.6}] as const;
  const result=await executeTensorPlan(input,registry,{resolvedAggregationBindings:resolved});
- near(result.ranked[0].trace.base!,0.5);
- await assert.rejects(executeTensorPlan(input,registry,{resolvedAggregationBindings:[]}),/not resolved to finite numeric evidence by the provider/);
+ near(result.ranked[0].trace.base!,0.6);
+ const nonNumeric=materialized([p],cs,custom,{a1:text('raw text'),b2:text('other text')});
+ await assert.rejects(executeTensorPlan(nonNumeric,registry,{resolvedAggregationBindings:resolved}),/must be numeric when used outside/);
 });
 
-test('provider aggregation bindings accept canonical FCT IDs independently of x_n formula slots',async()=>{
+test('custom aggregation argument slots remain independent from canonical FCT node IDs',async()=>{
  const ids=['r','mo','n3','np','nq'] as const;
  const arguments_=ids.map((nodeId,index)=>({name:`x_${index+1}`,nodeId}));
  const latex=String.raw`\\frac{x_1+x_2+x_3+x_4+x_5}{5}`;
  const custom:PolygonSpecification={...polygon,customAggregation:{latex,arguments:arguments_}};
  const p=axis('p',[feat('f',num(100))]),cs=[candidate('c',[ca('p',[object(num(100))])])];
- const input=materialized([p],cs,custom,Object.fromEntries(ids.map(id=>[id,text('not numeric')])));
- const bindings=ids.map((nodeId,index)=>({row:0,nodeId,value:(index+1)/10}));
- const result=await executeTensorPlan(input,registry,{resolvedAggregationBindings:bindings});
+ const raw=Object.fromEntries(ids.map((id,index)=>[id,num((index+1)/10)]));
+ const input=materialized([p],cs,custom,raw);
+ const resolved=ids.map((nodeId,index)=>({row:0,nodeId,value:1-(index+1)/10}));
+ const result=await executeTensorPlan(input,registry,{resolvedAggregationBindings:resolved});
  near(result.ranked[0].trace.base!,0.3);
- await assert.rejects(executeTensorPlan(input,registry,{resolvedAggregationBindings:[{row:0,nodeId:'x_1',value:0.2}]}),/invalid provider-resolved aggregation binding/);
 });
 test('Ontological distance scores axis presence, ignores candidate vertex values, and preserves missing-axis policy',async()=>{
  const ontology=spec({metric:ref('OntologicalDistance'),normalization:ref('ExactMatchNormalization')});
@@ -272,16 +272,23 @@ test('derived facet outputs participate in Resemblance using their configured nu
  assert.equal(pair.provenance,'metric');
 });
 
-test('custom aggregation resolves derived query variables from their scored feature output',async()=>{
+test('normalized polymorphic delta uses raw candidate RDF values and the configured axis distance',async()=>{
  const base=axis('n3',[feat('n3value',num(555))],spec({metric:ref('AbsoluteDistance'),normalization:ref('LinearNormalization',{scale:100})}));
  const derived={...base,branch:{...base.branch,iri:'urn:maestro:derived:n3'}};
- const custom:PolygonSpecification={...polygon,customAggregation:{latex:'x_1',arguments:[{name:'x_1',nodeId:'n3'}]}};
- const input=materialized([derived],[candidate('candidate',[ca('n3',[object(num(500))])])],custom);
+ const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\\nu\\delta(x_1)`,arguments:[{name:'x_1',nodeId:'n3'}]}};
+ const input=materialized([derived],[candidate('candidate',[ca('n3',[object(num(500))])])],custom,{n3:num(500)});
  const result=await executeTensorPlan(input,registry,{});
  near(result.ranked[0].trace.axes[0].features[0].closeness,.45);
  near(result.ranked[0].trace.base!,.45);
 });
 
+test('polymorphic raw delta accepts a nonnumeric RDF argument through its selected lexical Distance',async()=>{
+ const p=axis('name',[feat('name-value',text('Maestro'))],spec({metric:ref('LevenshteinDistance'),normalization:ref('LinearNormalization',{scale:10})}));
+ const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\\delta(x_1)/10`,arguments:[{name:'x_1',nodeId:'name'}]}};
+ const input=materialized([p],[candidate('candidate',[ca('name',[object(text('Maest'))])])],custom,{name:text('Maest')});
+ const result=await executeTensorPlan(input,registry,{});
+ near(result.ranked[0].trace.base!,0.1);
+});
 test('recursive Ontological Distance scores relationship presence and ignores values/descendants without scored child axes',async()=>{
  const childAxis=axis('gender',[feat('female',text('female'))],spec({metric:ref('RDFTermIdentity'),normalization:ref('IdentityNormalization')}));
  const parent=axis('hasChild',[feat('child',u('prototype-child'),1,[childAxis])],spec({mode:'recursive',recursivePresenceOnly:true,metric:ref('OntologicalDistance'),normalization:ref('ExactMatchNormalization')}));

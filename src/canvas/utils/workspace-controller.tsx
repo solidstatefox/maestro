@@ -59,7 +59,7 @@ import { PERSONAL_PERSPECTIVE_URI, personalPerspectiveFromUri, personalPerspecti
 
 
 import { callOpenApiService } from "@/lib/service-client";
-import { graphServerSoftware, graphServerDescription, loadGraphServerMetadata, readPersistedGraphServerMetadata, persistGraphServerMetadata, type GraphServerMetadata } from "@/lib/server-metadata";
+import { graphServerDescription, loadGraphServerMetadata, readPersistedGraphServerMetadata, persistGraphServerMetadata } from "@/lib/server-metadata";
 import { createMaestroViewDiscoveryController } from "@/lib/app-lifecycle/view-discovery";
 import { recordGraphServerStatusObservation, retryGraphServerStatusObservations } from "@/lib/client-graph-server-status-history";
 import { createAuthenticationActions, useAuthenticationSessionLifecycle } from "@/canvas/controllers/authentication";
@@ -10159,22 +10159,18 @@ useEffect(() => {
   const viewSoftwareIds = Array.from(new Set(viewRenderResult.graphRows.filter(row=>row.applicability==="applicable").map(row=>row.endpointId).filter(Boolean)));
   const viewSoftwareKey = JSON.stringify(viewSoftwareIds);
   useEffect(() => {
-    if (!foregroundCapabilities.perspective) return;
-    const controller = new AbortController();
-    void queryViewController.execute(foregroundOwner, async signal => {
-    await Promise.all((JSON.parse(viewSoftwareKey) as string[]).map(async id => {
-      if (viewServerSoftware[id]) return;
-        try {
-          const endpoint = fctEndpoints.find((item) => item.id === id);
-          if (!endpoint) return;
-          const data = await graphServerSoftware(endpoint.url, signal);
-          if (!signal.aborted) setViewServerSoftware((current) => ({ ...current, [id]: { product: data.product || "Unknown", version: data.version || "" } }));
-        } catch { /* Product detection is optional and must never gate the View. */ }
-    }));
-    }, controller.signal, viewActorSnapshot.context.generation).catch(error=>{if (!(error instanceof DOMException && error.name === "AbortError")) browserLog.warn("view.enrichment.failed",error);});
-    return () => controller.abort();
-  }, [foregroundCapabilities.perspective, selectedView?.uri, viewSoftwareKey, viewActorSnapshot.context.generation]);
-  
+    const ids = JSON.parse(viewSoftwareKey) as string[];
+    setViewServerSoftware(current => {
+      const next = { ...current };
+      for (const id of ids) {
+        const endpoint = fctEndpoints.find(item => item.id === id);
+        const software = endpoint?.metadata?.software;
+        if (software) next[id] = { product: software.product || "Unknown", version: software.version || "" };
+      }
+      return next;
+    });
+  }, [viewSoftwareKey, fctEndpoints, setViewServerSoftware]);
+
   useEffect(() => {
     if (!foregroundCapabilities.perspective) return;
     const controller = new AbortController();

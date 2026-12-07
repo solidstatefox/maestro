@@ -19,6 +19,22 @@ jobs:
           cache: npm
       - name: Regenerate exact npm lockfile
         run: npm install --package-lock-only --ignore-scripts
+      - name: Install exact lockfile dependencies
+        run: npm ci
+      - name: Targeted tests, TypeScript and targeted production build
+        shell: bash
+        run: |
+          set +e
+          npm run test:targeted
+          test_status=$?
+          npx tsc --noEmit
+          typecheck_status=$?
+          npm run build:targeted
+          build_status=$?
+          if [ "$test_status" -ne 0 ] || [ "$typecheck_status" -ne 0 ] || [ "$build_status" -ne 0 ]; then
+            echo "Targeted verification failed: tests=$test_status typecheck=$typecheck_status build=$build_status"
+            exit 1
+          fi
       - name: Commit lockfile when changed
         run: |
           if git diff --quiet -- package-lock.json; then

@@ -5439,7 +5439,7 @@ setGraphFacets(graphs);
     setRecordFormatError("");
     setRecordPolicyCheckedUri("");
     setIsDescribing(true);
-    setRecordDebug({ xml: "", sparql: "", compiledSparql: "", formatterXml: "", formatterSparql: "", policyDiscovery: "", templateLookup: "", commonCountSparql: "", commonValuesSparql: "" });
+    setRecordDebug({ xml: "", sparql: "", compiledSparql: "", formatterXml: "", formatterSparql: "", policyDiscovery: "", templateLookup: "", commonPopulationXml: "", commonCountSparql: "", commonValuesSparql: "" });
     async function loadDescription() {
       try {
         if (virtualCommon) {
@@ -5459,6 +5459,7 @@ setGraphFacets(graphs);
           setRecordDescriptionSnapshot(null); // No real subject, no DESCRIBE RDF to export.
           setRecordDebug(current => ({ ...current, xml: queryXml,
             sparql: common.queries.count,
+            commonPopulationXml: common.queries.populationXml,
             commonCountSparql: common.queries.count,
             commonValuesSparql: common.queries.values }));
           return;

@@ -1,7 +1,7 @@
 "use client";
 
 import {useCallback,useMemo,useState,isValidElement,type ReactNode,type CSSProperties} from "react";
-import {CompactSelection,DataEditor,GridCellKind,getDefaultTheme,type GridCell,type GridColumn,type GridSelection,type Item} from "@glideapps/glide-data-grid";
+import {CompactSelection,DataEditor,GridCellKind,getDefaultTheme,type GridCell,type GridColumn,type GridSelection,type Item,type Theme} from "@glideapps/glide-data-grid";
 
 export type MaestroDataColumn={id:string;heading:ReactNode;label:string;width?:number;headerStyle?:CSSProperties};
 export type MaestroDataCell={display:string;copy:string;bubbles?:string[];activate?:()=>void};
@@ -17,12 +17,29 @@ function nodeText(node:ReactNode):string{
  }
  return "";
 }
+function themeFromStyle(style:CSSProperties|undefined):Partial<Theme>{
+ if(!style)return {};
+ const theme:Partial<Theme>={};
+ if(typeof style.backgroundColor==="string")theme.bgCell=style.backgroundColor;
+ if(typeof style.color==="string")theme.textDark=style.color;
+ if(typeof style.borderColor==="string")theme.borderColor=style.borderColor;
+ if(style.fontSize||style.fontWeight||style.fontFamily){const size=typeof style.fontSize==="number"?style.fontSize+"px":style.fontSize??"12px";theme.baseFontStyle=[style.fontWeight??"normal",size,style.fontFamily??"Arial, sans-serif"].join(" ");}
+ return theme;
+}
+function headerThemeFromStyle(style:CSSProperties|undefined):Partial<Theme>{
+ const cell=themeFromStyle(style),theme:Partial<Theme>={};
+ if(cell.bgCell)theme.bgHeader=cell.bgCell;
+ if(cell.textDark)theme.textHeader=cell.textDark;
+ if(cell.borderColor)theme.borderColor=cell.borderColor;
+ if(cell.baseFontStyle)theme.headerFontStyle=cell.baseFontStyle;
+ return theme;
+}
 function nodeTitle(node:ReactNode):string|undefined{
  if(!isValidElement(node))return undefined;
  const title=(node.props as {title?:unknown}).title;
  return typeof title==="string"&&title?title:undefined;
 }
-export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onToggleAll,label,onColumnResize,tableStyle}:{
+export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onToggleAll,label,onColumnResize,tableStyle,headerStyle,cellStyle}:{
  columns:MaestroDataColumn[];rows:MaestroDataRow[];selectedKeys:string[];
  onToggle:(key:string,checked:boolean)=>void;onToggleAll:(checked:boolean)=>void;label:string;
  headerStyle?:CSSProperties;cellStyle?:CSSProperties;tableStyle?:CSSProperties;
@@ -44,7 +61,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
  },[rows,columns,sort]);
  const gridColumns=useMemo<GridColumn[]>(()=>columns.map(column=>({
   id:column.id,title:(nodeText(column.heading)||column.label)+(sort?.id===column.id?(sort.desc?" ↓":" ↑"):""),
-  width:widths[column.id]??column.width??190,
+  width:widths[column.id]??column.width??190,themeOverride:headerThemeFromStyle(headerStyle),
  })),[columns,sort,widths]);
  const selectedIndices=useMemo(()=>sortedRows.flatMap((row,index)=>selectedKeys.includes(row.key)?[index]:[]),[sortedRows,selectedKeys]);
  const gridSelection=useMemo<GridSelection>(()=>({...activeSelection,
@@ -53,11 +70,12 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
  const getCellContent=useCallback(([column,rowIndex]:Item):GridCell=>{
   const row=sortedRows[rowIndex],cell=row?.cells[column];
   const source=row?.cellValues?.[column],text=source?.display??nodeText(cell),present=isValidElement(cell)&&(cell.props as {["aria-label"]?:string})["aria-label"]==="Present";
-  if(source?.bubbles?.length)return {kind:GridCellKind.Bubble,data:source.bubbles,allowOverlay:false,copyData:source.copy};
+  const themeOverride=themeFromStyle({...cellStyle,...row?.rowStyle});
+  if(source?.bubbles?.length)return {kind:GridCellKind.Bubble,data:source.bubbles,allowOverlay:false,copyData:source.copy,themeOverride};
   const displayData=present?"●":source?source.display:text||"—";
   const data=source?.copy??(column===0&&row?.uri?row.uri:(nodeTitle(cell)??text)||"");
-  return {kind:GridCellKind.Text,data,displayData,allowOverlay:false,allowWrapping:true,readonly:true,hoverEffect:column===0,copyData:data};
- },[sortedRows]);
+  return {kind:GridCellKind.Text,data,displayData,allowOverlay:false,allowWrapping:true,readonly:true,hoverEffect:column===0,copyData:data,themeOverride,contentAlign:cellStyle?.textAlign==="right"||cellStyle?.textAlign==="center"?cellStyle.textAlign:"left"};
+ },[sortedRows,cellStyle]);
  const handleSelection=useCallback((selection:GridSelection)=>{
   setActiveSelection(selection);
   const indices=selection.rows.toArray(),previous=gridSelection.rows.toArray();

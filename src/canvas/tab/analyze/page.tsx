@@ -144,6 +144,26 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
                       uri: row.uri,
                       activate: () => setSelectedUri(row.uri),
                       sortValues: [row.label, ...row.cells.map((cell) => cell.values.join(" "))],
+                      cellValues: [
+                        { display: row.label, copy: row.uri, activate: () => setSelectedUri(row.uri) },
+                        ...row.cells.map((cell, index) => {
+                          if (isCompareAnalysis) return { display: cell.checked ? "●" : "", copy: cell.checked ? "Present" : "" };
+                          const column = analysisTable.columns[index + 1];
+                          const header = analyzeTableHeaderNodes.find((crumb) => crumb.id === column?.nodeId);
+                          if (!header) return { display: "—", copy: "" };
+                          const direction = header.name === "property-of" ? "reverse" : "forward";
+                          const currentResult = visibleResultsPage.find((item) => item.uri === row.uri);
+                          const scopes = [...(currentResult?.scopeValues ?? []), ...(readyAnalysisValues?.get(row.uri) ?? [])];
+                          const scope = [...scopes].reverse().find(value => header.name === "a"
+                            ? value.id === header.id : value.property === header.uri && value.direction === direction);
+                          const values = scope?.values.filter((value) => value.value && value.value !== "-") ?? [];
+                          return values.length && scope ? {
+                            display: values.map(value => value.type === "uri" ? toLabel(value.value, "OBJECT") : value.value).join(" "),
+                            copy: values.map(value => value.value + (value.lang ? " @" + value.lang : "") + (value.datatype ? "^^" + value.datatype : "")).join(" | "),
+                            activate: () => workspace.navigateResultBadge(scope.property, values[0], scope.direction),
+                          } : { display: "—", copy: "" };
+                        }),
+                      ],
                       rowStyle: analysisTable.rowStyle,
                       cells: [<button key="result" type="button" className="max-w-full break-words text-left text-primary hover:underline" onClick={() => { setSelectedUri(row.uri); }}>{row.label}</button>,
                         ...row.cells.map((cell, index) => {

@@ -45,6 +45,8 @@ import { serializeFctQuery } from "@/lib/fct-query";
 import { maestroQueryFetch } from "@/lib/client-query-cache";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
 import { derivedPipelineInputExpression } from "@/lib/derived-function-preview";
+import { buildBifFunctionExpression, defaultBifArguments, type DerivedBifStage } from "@/lib/derived-bif-catalog";
+import type { BifFunctionMetadata } from "@/lib/server-metadata";
 import { compileFctAnalysisObservations, compileFctScopeToSparql, type SparqlBindingTerm, type SparqlJsonResults } from "@/lib/fct-sparql-translator";
 
 import { graphServerUrlMatches } from "@/lib/graph-server-health";
@@ -177,9 +179,14 @@ window.setTimeout(() => setServerCopyStatus(""), 1200);
 
 
 
-  type DerivedPassMode = "functions" | "strings" | "expression";
+  type DerivedPassMode = "functions" | "strings" | "expression" | "bif";
 
 const [mode,setMode]=useState<DerivedPassMode | "pipeline">("functions");
+const [bifSearch,setBifSearch]=useState("");
+const [bifStage,setBifStage]=useState<DerivedBifStage|null>(null);
+const bifCatalog: BifFunctionMetadata[] = graphServer?.metadata?.bif.complete ? graphServer.metadata.bif.functions : [];
+const selectedBif = bifCatalog.find(item => item.canonicalName === bifStage?.canonicalName);
+const matchingBifs = bifCatalog.filter(item => [item.canonicalName,...item.aliases.map(alias=>alias.value),item.returnType?.value ?? ""].join(" ").toLowerCase().includes(bifSearch.trim().toLowerCase()));
 const [pipeline,setPipeline]=useState<DerivedPassMode[]>([]);
 const [nextPipelineMode,setNextPipelineMode]=useState<DerivedPassMode>("functions");
   const [expression,setExpression]=useState(""),[error,setError]=useState("");
@@ -249,6 +256,7 @@ const pipelineModes: { value: DerivedPassMode; label: string }[] = [
   { value: "functions", label: "Math" },
   { value: "strings", label: "Text" },
   { value: "expression", label: "SPARQL" },
+  { value: "bif", label: "BIF" },
 ];
 
 const availablePipelineModes = pipelineModes.filter(
@@ -681,6 +689,7 @@ typeof step.length === "string"
               <TabsTrigger value="functions">Math</TabsTrigger>
               <TabsTrigger value="strings">Text</TabsTrigger>
               <TabsTrigger value="expression">SPARQL</TabsTrigger>
+              <TabsTrigger value="bif">BIF</TabsTrigger>
 			  <TabsTrigger value="pipeline">Pipeline</TabsTrigger>
             </TabsList>
 
@@ -1292,6 +1301,49 @@ typeof step.length === "string"
 
 
 
+
+
+<TabsContent value="bif" className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden space-y-3 px-1 py-2">
+  <div className="space-y-3 rounded border p-3 text-sm">
+    <p className="text-xs text-muted-foreground">
+      Functions are enumerated from this Graph Server's Virtuoso BIF registry. The incoming pipeline value is bound to the first argument; remaining arguments are ordered SPARQL expressions.
+    </p>
+    <Input aria-label="Search BIF functions" value={bifSearch} onChange={event=>setBifSearch(event.target.value)} placeholder="Search canonical names and aliases…" />
+    <StyledSelect aria-label="Virtuoso BIF function" className="w-full" value={bifStage?.canonicalName ?? ""} onChange={event=>{
+      const spec=bifCatalog.find(item=>item.canonicalName===event.target.value);
+      if(!spec){setBifStage(null);return;}
+      setBifStage({canonicalName:spec.canonicalName,arguments:defaultBifArguments(spec,"{{input}}")});
+    }}>
+      <option value="">Choose a BIF function…</option>
+      {matchingBifs.map(item=><option key={item.canonicalName} value={item.canonicalName}>{item.canonicalName} · {item.minArgCount ?? "?"}–{item.maxArgCount ?? "?"} args</option>)}
+    </StyledSelect>
+    {!graphServer?.metadata?.bif.complete && <p className="text-xs text-muted-foreground">The complete BIF catalog is not yet available for this Graph Server. It is loaded on first use and retained in its Graph Servers metadata.</p>}
+    {selectedBif && bifStage && <>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+        <dt className="text-muted-foreground">Canonical name</dt><dd className="font-mono">bif:{selectedBif.canonicalName}</dd>
+        <dt className="text-muted-foreground">Namespace</dt><dd>bif:</dd>
+        <dt className="text-muted-foreground">Arguments</dt><dd>{selectedBif.minArgCount ?? "?"} minimum · {selectedBif.maxArgCount ?? "?"} maximum</dd>
+        <dt className="text-muted-foreground">Return type</dt><dd>{selectedBif.returnType?.value ?? "Not supplied"}</dd>
+        <dt className="text-muted-foreground">Aliases</dt><dd className="break-all">{selectedBif.aliases.map(alias=>alias.value).join(", ") || "None reported"}</dd>
+      </dl>
+      <div className="space-y-2">
+        <div className="text-xs font-medium">Ordered arguments</div>
+        {bifStage.arguments.map((argument,index)=><Label key={index} className="block space-y-1 text-xs">
+          Argument {index+1}{index===0?" · pipeline input":""}
+          {index===0
+            ? <Input value={`Pipeline input · ?${source.id}`} readOnly aria-label="First BIF argument, pipeline input"/>
+            : <Input value={argument} onChange={event=>setBifStage(current=>current?{...current,arguments:current.arguments.map((value,i)=>i===index?event.target.value:value)}:current)} placeholder="SPARQL expression" aria-label={`BIF argument ${index+1}`} className="font-mono text-xs"/>
+          }
+        </Label>)}
+        <Button type="button" variant="outline" size="sm" disabled={selectedBif.maxArgCount===null || bifStage.arguments.length>=selectedBif.maxArgCount} onClick={()=>setBifStage(current=>current?{...current,arguments:[...current.arguments,""]}:current)}>Add argument</Button>
+      </div>
+      <details className="text-xs">
+        <summary className="cursor-pointer">All server-supplied metadata</summary>
+        <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-2">{JSON.stringify(selectedBif.raw,null,2)}</pre>
+      </details>
+    </>}
+  </div>
+</TabsContent>
 
 <TabsContent value="pipeline" className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-1 py-2">
   <div className="space-y-3 rounded border p-3 text-sm">

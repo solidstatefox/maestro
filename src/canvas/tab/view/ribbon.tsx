@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactN
 import { createMaestroPerspectiveSelectionController } from "@/lib/app-lifecycle/perspective-selection";
 import { pendingApprovalController, selectPendingApprovalBadge } from "@/lib/app-lifecycle/pending-approvals";
 import { MaestroHoverExpand } from "@/components/ui/maestro-hover-expand";
-import { Filter, ShieldCheck, FileCode2, ArrowLeftRight, Landmark, Blocks, Route, Regex, Telescope, ChartNoAxesCombined, Network } from "lucide-react";
+import { Filter, ShieldCheck, FileCode2, ArrowLeftRight, Landmark, Blocks, Route, Regex, Telescope, ChartNoAxesCombined, FolderTree } from "lucide-react";
 import { ProviderIcon } from "@/components/ui/provider-icon";
 import type { ProviderKind } from "@/lib/provider-catalog-xslt";
 import { createMaestroViewDiscoveryController } from "@/lib/app-lifecycle/view-discovery";
@@ -113,7 +113,7 @@ export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredVie
             {breadcrumbs}
           </nav> },
           { id: "perspectives", label: "Perspectives", content: <ResponsiveRibbonCarousel label="View perspectives">
-            <button type="button" aria-pressed={!viewProvider && selectedViewUri === "urn:maestro:view:skos-tree"} onClick={() => onSelectView("urn:maestro:view:skos-tree")} className={`flex min-w-24 cursor-pointer flex-col items-center gap-1 rounded-md px-3 py-2 text-xs transition-colors ${!viewProvider && selectedViewUri === "urn:maestro:view:skos-tree" ? "bg-sky-100 font-semibold text-sky-700 dark:bg-sky-950 dark:text-sky-300" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}><Network className="size-7" aria-hidden="true"/>Tree</button>
+            <button type="button" aria-pressed={!viewProvider && selectedViewUri === "urn:maestro:view:skos-tree"} onClick={() => onSelectView("urn:maestro:view:skos-tree")} className={`flex min-w-24 cursor-pointer flex-col items-center gap-1 rounded-md px-3 py-2 text-xs transition-colors ${!viewProvider && selectedViewUri === "urn:maestro:view:skos-tree" ? "bg-sky-100 font-semibold text-sky-700 dark:bg-sky-950 dark:text-sky-300" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}><FolderTree className="size-7" aria-hidden="true"/>Tree</button>
             {visibleViews.filter(view => !personalPerspectiveFromUri(view.uri)).map((view) => {
               const active = !viewProvider && selectedViewUri === view.uri;
               // Provider metadata owns the identity; a widget icon is only a fallback.

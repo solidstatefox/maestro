@@ -1865,16 +1865,21 @@ useEffect(() => {
         }));
       }).catch(error => {
         const aborted = error instanceof DOMException && error.name === "AbortError";
-        if (!aborted) browserLog.warn("graph-server.metadata.refresh-failed", { endpoint, error });
+        const diagnostic = aborted ? "Metadata refresh was cancelled." : error instanceof Error ? error.message : String(error);
+        if (!aborted) {
+          browserLog.warn("graph-server.metadata.refresh-failed", { endpoint, error });
+          const failedEndpoint = fctEndpoints.find(item => graphServerUrlMatches(item.url, endpoint, item.schemeInferred));
+          if (failedEndpoint) reportGraphHealthFailure(failedEndpoint.id, endpoint, diagnostic);
+        }
         window.dispatchEvent(new CustomEvent("maestro:graph-server-metadata-refresh-complete", {
-          detail: { endpoint, success: false, error: aborted ? "Metadata refresh was cancelled." : error instanceof Error ? error.message : String(error) },
+          detail: { endpoint, success: false, error: diagnostic },
         }));
       });
     };
     window.addEventListener("maestro:graph-server-metadata-refresh", onRefresh);
     return () => window.removeEventListener("maestro:graph-server-metadata-refresh", onRefresh);
   }, [authoritativeServerUrl, queryViewController, foregroundOwner.tab, foregroundOwner.ribbon,
-      viewActorSnapshot.context.generation, updateEndpointMetadata, updateEndpointSoftware, fctEndpoints]);
+      viewActorSnapshot.context.generation, updateEndpointMetadata, updateEndpointSoftware, reportGraphHealthFailure, fctEndpoints]);
   const graphServerMetadataAttemptRef = useRef(new Set<string>());
   useEffect(() => {
     const endpoint = validGraphServerUrl(authoritativeServerUrl);

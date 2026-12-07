@@ -49,5 +49,5 @@ export async function readOverviewCommonProperties(liveXml:string,signal:AbortSi
     return isIri(predicate)&&value ? [{predicate,value,termType:row.value?.type??"literal",
       ...(row.value?.datatype?{datatype:row.value.datatype}:{}),
       ...(row.value?.["xml:lang"]?{lang:row.value["xml:lang"]}:{})}] : [];
-  })],queries:{endpoint:queries.endpoint,count:queries.count,values:valuesQuery}};
+  }),queries:{endpoint:queries.endpoint,populationXml:queries.populationXml,count:queries.count,values:valuesQuery}};
 }

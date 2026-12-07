@@ -8,6 +8,16 @@ export function fctVar(id: string, suffix?: string): string {
 }
 /** This is an expression-only surface, not a SPARQL statement editor.
  * Every byte must belong to the restricted scalar-expression token language. */
+export function allowedBifFunctionsFromChain(functionChain?: string): ReadonlySet<string> {
+  if (!functionChain) return new Set();
+  try {
+    const parsed = JSON.parse(functionChain) as {kind?:unknown;bifStage?:{canonicalName?:unknown}};
+    const name = parsed?.kind === "pipeline" ? parsed.bifStage?.canonicalName : undefined;
+    return typeof name === "string" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(name)
+      ? new Set([`bif:${name.toLowerCase()}`])
+      : new Set();
+  } catch { return new Set(); }
+}
 export function validateInlineFctExpression(raw: string, availableIds: ReadonlySet<string>, allowedBifFunctions: ReadonlySet<string> = new Set()): string[] {
   if (raw.length > 4096 || !raw.trim()) throw new Error("Inline expression must contain 1–4096 characters.");
   const ids = new Set<string>();

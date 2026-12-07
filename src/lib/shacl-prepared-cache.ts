@@ -26,6 +26,10 @@ export function getPreparedShaclValidator(key:string, buildShapes:()=>unknown, f
   return validator;
 }
 export function clearPreparedShaclValidators():void {cache.clear();}
+if(typeof window!=="undefined"){
+  window.addEventListener("maestro:personal-session-cleared",clearPreparedShaclValidators);
+  window.addEventListener("maestro:auth-bootstrap-updated",clearPreparedShaclValidators);
+}
 
 const validationQueues = new WeakMap<PreparedValidator, Promise<void>>();
 /** The package reuses prepared ShapesGraph state, but validate() mutates its

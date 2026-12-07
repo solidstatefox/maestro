@@ -83,11 +83,11 @@ test('labeled inspector uses native outline button and existing Code2 icon; ordi
   const props={query:'<query/>',filename:'test.xml'};
   const trigger=options=>flatten(QueryInspectorButton({...props,...options})).find(n=>n.type==='TooltipTrigger').props.render;
   const labeled=trigger({buttonText:'Roles Query',inputGroupTrigger:true,buttonGroupTrigger:true});
-  assert.equal(labeled.type,'Button');assert.equal(labeled.props.variant,'outline');assert.equal(labeled.props['aria-label'],'Roles Query');
+  assert.equal(labeled.type,'ordinary-facet-button');assert.equal(labeled.props.type,'button');assert.equal(labeled.props['aria-label'],'Roles Query');
   assert.match(labeled.props.className,/rounded-none border-0/);assert.ok(flatten(labeled).some(n=>n.type==='Code2'));
   const joined=trigger({buttonGroupTrigger:true,controlledOpen:true});assert.equal(joined.type,'Toggle');assert.equal(joined.props.pressed,true);
   const ordinary=trigger({});assert.equal(ordinary.type,'ordinary-facet-button');assert.match(ordinary.props.className,/group-hover\/header:opacity-100/);
-  assert.match(source,/<Button type="button" variant="outline" size="sm"[^]*?aria-label=\{buttonText\} onClick=\{\(\) => \{ setActiveTab\("widget"\); setOpen\(true\); \}\}>\s*<Code2[^>]*\/> \{buttonText\}/);
+  assert.match(source,/completeFacetButton\(facetButtonFactory\(<><Code2[^]*?buttonText/);
   assert.match(source,/completeFacetButton\(facetButtonFactory\(<Code2/);
   assert.match(source,/<CodeBlock[^>]*code=\{displayedCode\}/);
   assert.match(read('src/canvas/left/configure-pane.tsx'),/export function configureInspectorTabs\(/);

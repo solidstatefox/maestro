@@ -34,7 +34,7 @@ function fixture(){
  const channel=new furniture.ProviderFurnitureChannel(2),owner=new AbortController();channel.attach(owner.signal);
  const rows=[{uri:'urn:a',title:'A',score:.5},{uri:'urn:b',title:'B',score:.5},{uri:'urn:c',title:'C',score:.3}];channel.publish(owner.signal,{complete:true,rows});
  const props=()=>one(pane.ProviderResultsPane({workspace:{queryTreeHeightPercent:50,resultsPageSizeOptions:[2]},channel}),n=>n.type===browse.BrowseResults).props;
- const cards=()=>all(browse.BrowseResults(props()),n=>n.props['data-result-selected']!==undefined);
+ const cards=()=>all(browse.BrowseResults(props()),n=>n.type==='ResultCardFixture');
  const geometry={anchors:[{label:'rank',branchId:'b',angle:0}],series:[{key:'prototype',label:'Prototype',prototype:true,color:'#111111',vertices:[{angle:0,radius:1,label:'rank',branchId:'b',winner:true}]},...rows.slice(0,2).map(r=>({key:r.uri,label:r.title,color:'#123456',vertices:[{angle:0,radius:.5,label:'rank',branchId:'b',winner:true,values:[{label:'38',closeness:.5,state:'scored',winner:true},{label:'42',closeness:.2,state:'scored',winner:false}]}]}))]};
  const chart=()=>radar.RadarPresentation({chart:{chart:[],members:[],description:''},geometry,selectedKey:channel.getSnapshot().selectedUri,highlightedKey:channel.getSnapshot().highlightedUri,onHighlight:k=>channel.highlight(k==='prototype'?'':k),onSelect:k=>channel.select(k)});
  const plotSlots=[];const plot=()=>{const view=one(chart(),n=>typeof n.type==='function'&&n.type.name==='InterpolatedRadar');return mountRender(view.type,view.props,plotSlots)};
@@ -44,7 +44,7 @@ function fixture(){
 const click=(card,nested=false,inside=true)=>card.props.onClick({target:{closest:()=>nested?{}:null},currentTarget:{contains:()=>inside},shiftKey:false});
 test('provider card surface and accessible title use one channel selection; repeated click clears',()=>{
  const {channel,cards}=fixture();const a=cards()[0];click(a);assert.equal(channel.getSnapshot().selectedUri,'urn:a');
- assert.equal(cards()[0].props['data-result-selected'],'true');assert.match(cards()[0].props.className,/ring-2 ring-ring/);
+ assert.equal(cards()[0].props.selected,true);assert.match(cards()[0].props.className,/ring-2 ring-ring/);
  const title=one(cards()[0],n=>n.type==='button'&&n.props['aria-pressed']!==undefined);assert.equal(title.props['aria-pressed'],true);
  title.props.onClick({shiftKey:false});click(a,true);assert.equal(channel.getSnapshot().selectedUri,''); // bubbling must not toggle a second time
  click(cards()[1],false,false);assert.equal(channel.getSnapshot().selectedUri,''); // tooltip portal
@@ -64,7 +64,7 @@ test('legend mirrors and clears selection; pagination and inactive owner retain 
  click(cards()[0]);channel.setPage(1);assert.equal(channel.getSnapshot().selectedUri,'');assert.equal(channel.getSnapshot().highlightedUri,'');assert.equal(channel.getSnapshot().rows[0].uri,'urn:c');owner.abort();click(cards()[0]);assert.equal(channel.getSnapshot().selectedUri,'');
 });
 test('ordinary Browse does not gain whole-card selection or pressed semantics',()=>{
- const {props}=fixture();const cards=all(browse.BrowseResults({...props(),selectableCard:false}),n=>n.props['data-result-selected']!==undefined);assert.equal(cards[0].props.onClick,undefined);assert.equal(one(cards[0],n=>n.type==='button').props['aria-pressed'],undefined);
+ const {props}=fixture();const cards=all(browse.BrowseResults({...props(),selectableCard:false}),n=>n.type==='ResultCardFixture');assert.equal(cards[0].props.onClick,undefined);assert.equal(one(cards[0],n=>n.type==='button').props['aria-pressed'],undefined);
 });
 test('multi-axis polygon foreground and vertex actions do not alter interpolated geometry',()=>{
  const {geometry}=fixture();const axes=[0,120,240];const expanded={anchors:axes.map((angle,i)=>({angle,branchId:`b${i}`,label:`axis ${i}`})),series:geometry.series.map(s=>({...s,vertices:axes.map((angle,i)=>({...s.vertices[0],angle,branchId:`b${i}`,displayRadius:i===1?.8:undefined}))}))};

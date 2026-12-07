@@ -120,10 +120,15 @@ export function compileTensorAuthoring(tree:FctQueryTree, registry:TensorCatalog
         }
         const scoringAxis=scoredAxisMetadata(n);
         if(!scoring){
-          // Retain observed outgoing structural evidence below a scored carrier.
-          // Only exact mandatory bindings are projected; exclusions, derived or
-          // union branches cannot be treated as ordinary bound resources.
-          if((!parentIsRoot||compulsoryValues(n).length>0)&&n.attributes.rid&&!n.attributes.uid&&!truth(n.attributes.exclude)&&!n.attributes.derive&&!n.attributes.pid){
+          // A derived relationship is a candidate-side BIND even when it has
+          // no prototype axis. Preserve that exact binding in focused evidence.
+          const derivedRelationship=["inline","function","regex","split"].includes(n.attributes.derive??"");
+          if(derivedRelationship){
+            const b=branchById.get(n.id);
+            if(!b||!iri(b.iri)||!isValidFctNodeId(n.attributes.rid))error(`invalid derived evidence relationship ${n.id}`);
+            evidence.push(Object.freeze({id:n.id,iri:b.iri,direction:b.direction,hardRid:n.attributes.rid,derived:true,...(n.attributes.inference?{inference:n.attributes.inference}:{}),...(truth(n.attributes.same_as)?{sameAs:true}:{}),children:child.evidence}));
+          }else if((!parentIsRoot||compulsoryValues(n).length>0)&&n.attributes.rid&&!n.attributes.uid&&!truth(n.attributes.exclude)&&!n.attributes.derive&&!n.attributes.pid){
+            // Retain exact mandatory structural evidence below a scored carrier.
             const b=branchById.get(n.id);
             if(b)evidence.push(Object.freeze({id:n.id,iri:b.iri,direction:b.direction,hardRid:n.attributes.rid,children:child.evidence}));
           }
@@ -140,7 +145,7 @@ if(n.attributes.uid||truth(n.attributes.exclude)) error(`scoring relationship ${
         if(!isValidFctNodeId(n.attributes.rid)) error(`missing canonical relationship identity ${n.id}`);
         const allTerms=[...child.terms,...hardTerms];
         const featureTerms=allTerms.length?allTerms:[{id:n.id,term:bnode(n.id,scope),unionId:undefined}];
-        const spec=compileAxis(registry,scoringAxis,featureTerms.map(f=>f.id),child.axes.length>0,child.terms.length>0,hasScoredChildAxisMetadata(n.children.filter(child=>child.name!=="axis")));
+        const spec=compileAxis(registry,scoringAxis,featureTerms.map(f=>f.id),child.axes.length>0,child.terms.length>0||child.axes.length===0,hasScoredChildAxisMetadata(n.children.filter(child=>child.name!=="axis")));
         const features=featureTerms.map(f=>Object.freeze({...f,weight:spec.weights[f.id],children:child.axes}));
         const scoringBranch={...branch,children:child.axes.map(a=>a.branch)};
         axes.push(Object.freeze({branch:scoringBranch,features,specification:spec,...(correlated?{hardRid:n.attributes.rid}:{})}));

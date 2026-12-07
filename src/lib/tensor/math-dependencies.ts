@@ -48,8 +48,7 @@ function xmlRows(xml:string):BindingRow[] {
     return output;
   });
 }
-function localName(iri:string):string {
-  const name=iri.slice(MATH_NAMESPACE.length);
+function localName(name:string):string {
   if(!/^[A-Za-z][A-Za-z0-9._-]{0,95}$/.test(name))throw new Error("Invalid math definition name.");
   return name;
 }

@@ -3,6 +3,7 @@
 import { Skeleton } from "@/components/ui/skeleton";
 import { CONFIGURE_LIST_BACKGROUND_COLOR, CONFIGURE_HEADER_BACKGROUND_COLOR, CONFIGURE_HEADER_BORDER_COLOR } from "@/canvas/left/configure";
 import { LeftPaneNavigation } from "@/canvas/left/pane-navigation";
+import { ResultCardFixture } from "@/canvas/workspace-fixtures";
 import type { LeftPaneWorkspace } from "@/canvas/controllers/workspace-interfaces";
 import type { LeftSkeletonPane, LeftSkeletonWidget } from "@/lib/app-lifecycle/skeleton-boundaries";
 import { LeftPaneFrame, LeftPaneBody, CenterPaneFrame, CenterPaneBody, RightPaneFrame, RightPaneBody } from "@/canvas/workspace-pane-shells";
@@ -84,8 +85,15 @@ export function ResultsLoadingSkeleton({ wide = false }: { wide?: boolean }) {
     <section role="status" aria-busy="true" aria-label="Restoring Results" className="flex min-h-0 flex-1 flex-col">
       <div className="shrink-0 border-b px-3 py-2 text-sm font-medium">Results</div>
       <p className="px-3 pt-3 text-xs text-muted-foreground">Restoring query…</p>
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">{Array.from({ length: 2 }, (_, i) =>
-        <div key={i} className="space-y-2 rounded-md border p-3"><Skeleton className="h-4 w-3/5" /><Skeleton className="h-3 w-4/5" /></div>)}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto p-2">{Array.from({ length: 3 }, (_, i) =>
+        <ResultCardFixture key={i}>
+          <div className="flex items-start gap-2 p-3" aria-hidden="true">
+            <div className="min-w-0 flex-1">
+              <Skeleton className="h-5 w-2/5" />
+              <Skeleton className="mt-1 h-4 w-3/5" />
+            </div>
+          </div>
+        </ResultCardFixture>)}</div>
     </section>
   </CenterPaneBody></CenterPaneFrame>;
 }

@@ -53,6 +53,10 @@
 }
 
 :root {
+  /* Configure pane palette: retain the existing light blue in Light mode. */
+  --maestro-configure-list-background: #EFF6FC;
+  --maestro-configure-header-background: #6BA8E0;
+  --maestro-configure-header-border: #005A9E;
   /* Central default for uncustomized Lucide icons (2 is Lucide's own default). */
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
@@ -89,6 +93,10 @@
 }
 
 .dark {
+  /* Configure pane follows the active dark theme instead of fixed light blues. */
+  --maestro-configure-list-background: var(--card);
+  --maestro-configure-header-background: var(--secondary);
+  --maestro-configure-header-border: var(--border);
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);

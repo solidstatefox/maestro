@@ -363,7 +363,7 @@ export function useWorkspaceController() {
   } = useBookmarksState();
   const {
     endpointReloadRevision, setEndpointReloadRevision, queryRefreshRevision, setQueryRefreshRevision,
-    fctEndpoints, graphServerDirectoryHydrated, setFctEndpoints, setManagedEndpoints, selectedEndpointId, observeGraphServerQuery, updateEndpointMetadata,
+    fctEndpoints, graphServerDirectoryHydrated, setFctEndpoints, setManagedEndpoints, selectedEndpointId, observeGraphServerQuery, updateEndpointMetadata, updateEndpointSoftware,
     endpointStatuses, subscribeEndpointStatuses, getEndpointStatuses, reportGraphHealthFailure, reportGraphHealthProbe, reportGraphQuery, isCheckingEndpoints, setIsCheckingEndpoints,
     checkingEndpointIds, setCheckingEndpointIds, endpointChecksCompleted, setEndpointChecksCompleted,
     endpointChecksTotal, setEndpointChecksTotal, endpointMenuError, setEndpointMenuError,
@@ -1854,8 +1854,8 @@ useEffect(() => {
         if (!target) throw new Error("The active Graph Server URL is invalid.");
         const hasLoadedMetadata = fctEndpoints.some(item => item.metadata && graphServerUrlMatches(item.url, target, item.schemeInferred));
         const refreshed = hasLoadedMetadata
-          ? await introspectGraphServerMetadata(target, signal)
-          : await loadGraphServerMetadata(target, signal);
+          ? await introspectGraphServerMetadata(target, signal, undefined, software => updateEndpointSoftware(target, software))
+          : await loadGraphServerMetadata(target, signal, undefined, software => updateEndpointSoftware(target, software));
         await persistGraphServerMetadata(refreshed, signal, foregroundOwner);
         return refreshed;
       }, controller.signal, viewActorSnapshot.context.generation).then(metadata => {
@@ -1874,7 +1874,7 @@ useEffect(() => {
     window.addEventListener("maestro:graph-server-metadata-refresh", onRefresh);
     return () => window.removeEventListener("maestro:graph-server-metadata-refresh", onRefresh);
   }, [authoritativeServerUrl, queryViewController, foregroundOwner.tab, foregroundOwner.ribbon,
-      viewActorSnapshot.context.generation, updateEndpointMetadata, fctEndpoints]);
+      viewActorSnapshot.context.generation, updateEndpointMetadata, updateEndpointSoftware, fctEndpoints]);
   const graphServerMetadataAttemptRef = useRef(new Set<string>());
   useEffect(() => {
     const endpoint = validGraphServerUrl(authoritativeServerUrl);
@@ -1884,8 +1884,12 @@ useEffect(() => {
     const controller = new AbortController();
     void queryViewController.execute(foregroundOwner, async signal => {
       const cached = await readPersistedGraphServerMetadata(endpoint, signal, foregroundOwner).catch(() => null);
-      if (cached) return cached;
-      const discovered = await loadGraphServerMetadata(endpoint, signal);
+      if (cached) {
+        updateEndpointSoftware(endpoint, cached.software);
+        return cached;
+      }
+      const discovered = await loadGraphServerMetadata(endpoint, signal, undefined,
+        software => updateEndpointSoftware(endpoint, software));
       // A failed personal-store write must not discard a complete live catalog.
       await persistGraphServerMetadata(discovered, signal, foregroundOwner).catch(error => {
         browserLog.warn("graph-server.metadata.persist-failed", { endpoint, error });
@@ -1900,7 +1904,7 @@ useEffect(() => {
     });
     return () => { cancelled = true; controller.abort(); };
   }, [authoritativeServerUrl, queryViewController, foregroundOwner.tab, foregroundOwner.ribbon,
-      viewActorSnapshot.context.generation, updateEndpointMetadata]);
+      viewActorSnapshot.context.generation, updateEndpointMetadata, updateEndpointSoftware]);
 
   // Startup does NOT restore a menu selection. Browser preference is only a
   // candidate for constructing the initial FCT query. Once that full query is

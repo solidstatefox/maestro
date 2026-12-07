@@ -35,8 +35,8 @@ export function buildSkosHierarchy(input:ReadonlyArray<{subject:string;predicate
   else if(row.predicate===SKOS+"broaderTransitive"){concepts.add(row.subject);concepts.add(row.object);add(transitive,row.object,row.subject);}
   else if(row.predicate===SKOS+"narrowerTransitive"){concepts.add(row.subject);concepts.add(row.object);add(transitive,row.subject,row.object);}
   else if(row.predicate===SKOS+"inScheme"){concepts.add(row.subject);const set=schemes.get(row.subject)??new Set<string>();set.add(row.object);schemes.set(row.subject,set);}
-  else if(row.predicate===SKOS+"hasTopConcept"){top.add(row.object);concepts.add(row.object);}
-  else if(row.predicate===SKOS+"topConceptOf"){top.add(row.subject);concepts.add(row.subject);}
+  else if(row.predicate===SKOS+"hasTopConcept"){top.add(row.object);concepts.add(row.object);const set=schemes.get(row.object)??new Set<string>();set.add(row.subject);schemes.set(row.object,set);}
+  else if(row.predicate===SKOS+"topConceptOf"){top.add(row.subject);concepts.add(row.subject);const set=schemes.get(row.subject)??new Set<string>();set.add(row.object);schemes.set(row.subject,set);}
  }
  const parents=new Map<string,Set<string>>(),children=new Map<string,Set<string>>();
  for(const [parent,values] of direct)for(const child of values){add(children,parent,child);add(parents,child,parent);}

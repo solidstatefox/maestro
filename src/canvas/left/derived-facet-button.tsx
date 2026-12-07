@@ -654,9 +654,9 @@ typeof step.length === "string"
     >
       <DialogContent
   aria-label="Derived Facet"
-  className="flex max-h-[85dvh] w-full max-w-2xl flex-col overflow-hidden p-4"
+  className="flex h-[82dvh] max-h-[90dvh] w-full max-w-5xl flex-col overflow-hidden p-4"
 >
-  <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden pr-1">
+  <div className="flex min-h-0 flex-1 flex-col space-y-3 overflow-y-auto overflow-x-hidden pr-1">
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden pr-1">
           <div className="space-y-2">
             <DialogTitle>Derived Facet</DialogTitle>
@@ -1327,18 +1327,15 @@ typeof step.length === "string"
 
             </TabsContent>
 
-            <TabsContent value="expression">
-              <Label className="block space-y-1 text-sm">
-                SPARQL expression
-                <CodeBlock
-                  code={expression}
-                  language="sparql"
-                  filename="derived-facet.rq"
-                  editable
-                  onChange={setExpression}
-                  className="h-48"
-                />
-              </Label>
+            <TabsContent value="expression" className="flex min-h-0 flex-1 flex-col">
+              <CodeBlock
+                code={expression}
+                language="sparql"
+                filename="derived-facet.sparql"
+                editable
+                onChange={setExpression}
+                className="min-h-[24rem] w-full flex-1"
+              />
             </TabsContent>
 
 

@@ -24,6 +24,9 @@ const {chooseStartupGraphServer,createAddressedStartupQuery,prepareInitialFctQue
     '@/lib/maestro-storage':storage,
   });
 const endpoint = (id,url,group) => ({id,label:id,url,group});
+const executionAddress = loadTs('src/lib/fct-execution-address.ts', {'../constants':loadTs('src/constants.ts', {})});
+const queryDependencies = loadTs('src/lib/fct-query-dependencies.ts', {'./fct-execution-address':executionAddress});
+const serializeFctQueryWithIds = ids => loadTs('src/lib/fct-query-serialize.ts', {'./fct-node-identity':ids,'./fct-query-dependencies':queryDependencies});
 const publicServer = endpoint('public-a','https://public.example/sparql','Public');
 const publicServerB = endpoint('public-b','https://another.example/sparql','Public');
 const personalA = endpoint('personal-a','https://personal-a.example/sparql','Personal');
@@ -88,7 +91,7 @@ test('addressed startup helper builds an empty FCT query without copying old fil
   // Exercise the real FCT XML serializer and ID allocator. The XML sent to
   // Results must have the endpoint, not merely a selected dropdown label.
   const ids = loadTs('src/lib/fct-node-identity.ts', {'../constants':loadTs('src/constants.ts')});
-  const serializer = loadTs('src/lib/fct-query-serialize.ts', {'./fct-node-identity': ids});
+  const serializer = serializeFctQueryWithIds(ids);
   const xml = serializer.serializeFctQuery(root);
   assert.match(xml, /<query[^>]+addr="\$ALL\$@https:\/\/personal-b\.example\/sparql"/);
   assert.match(xml, /<view[^>]+type="text"/);
@@ -115,7 +118,7 @@ test('legacy q with no addr is corrected without discarding its filters, view or
   assert.equal(restored.children[0].attributes.iri,'http://example.org/Project');
   assert.equal(restored.children[1].attributes.offset,'4');
   const ids=loadTs('src/lib/fct-node-identity.ts', {'../constants':loadTs('src/constants.ts')});
-  const serializer=loadTs('src/lib/fct-query-serialize.ts',{'./fct-node-identity':ids});
+  const serializer=serializeFctQueryWithIds(ids);
   assert.match(serializer.serializeFctQuery(restored),/addr="\$ALL\$@https:\/\/personal-a\.example\/sparql"/);
   const existingGraph=prepareInitialFctQuery({...prior,attributes:{...prior.attributes,graph:'http://example.org/dataset'}},personalA.url);
   assert.equal(existingGraph.attributes.addr,'http://example.org/dataset@'+personalA.url);
@@ -135,7 +138,8 @@ test('startup commits explicit q or locally repaired addr before URL synchroniza
   assert.ok(syncStart > finish && syncEnd > syncStart);
   const urlSync = controller.slice(syncStart, syncEnd);
 
-  assert.match(boot, /const supplied = params\.get\("q"\)/);
+  assert.match(boot, /const suppliedParam\s*=\s*params\.get\("q"\)/);
+  assert.match(boot, /const supplied\s*=\s*suppliedParam === null \? null : decodeShareQueryParameter\(suppliedParam\)/);
   assert.match(boot, /const parsed = supplied\?\.trim\(\) \? parseFctQueryXml\(supplied\) : createBlankStartupQuery\(\)/);
   assert.match(boot, /const explicitServer =/);
   assert.match(boot, /if \(\!explicitServer\) \{/);

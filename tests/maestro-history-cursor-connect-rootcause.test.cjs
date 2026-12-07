@@ -20,7 +20,7 @@ const code=ts.transpileModule(labelHelper.getText(labelAst).replace(/^export\s+/
 const q1='<query id="a"><view type="list"/></query>',q2='<query id="a"><class iri="urn:class"/><view type="list"/></query>';
 function serialize(queryXml,committedXml,id,oldId='urn:old',selection={}){
   const url=new URL('http://localhost:3000/');url.searchParams.set('q',q1);url.searchParams.set('history',oldId);url.searchParams.set('ribbonButtonLabel','Previous provider');
-  const env={URL,window:{location:{href:url.href}},queryXml,historyVisitQueryRef:{current:committedXml},historyVisitIdRef:{current:id},APPBAR_TAB_NUMBER:{browse:0,view:1,analyze:2},VIEW_RIBBON_TAB_NUMBER:{trail:0},workspaceTab:'analyze',viewPanel:'trail',selectedViewUri:'',selectedViewLabel:'',selectedAnalysisUri:'',selectedAnalysisLabel:'',...selection};
+  const env={URL,window:{location:{href:url.href}},queryXml,historyVisitQueryRef:{current:committedXml},historyVisitIdRef:{current:id},APPBAR_TAB_NUMBER:{browse:0,view:1,analyze:2},VIEW_RIBBON_TAB_NUMBER:{trail:0},encodeShareQueryParameter:xml=>xml,decodeShareQueryParameter:xml=>xml,workspaceTab:'analyze',viewPanel:'trail',selectedViewUri:'',selectedViewLabel:'',selectedAnalysisUri:'',selectedAnalysisLabel:'',...selection};
   const state=serializer.getText(ast).match(/const state: ShareableUiState = \{([\s\S]*?)\n    \};/)[1];
   for(const line of state.split('\n')){const variable=line.trim().replace(/,$/,'').split(':').at(-1).trim();if(/^[\w]+$/.test(variable)&&!(variable in env))env[variable]=null;}
   return new URL(vm.runInNewContext(`${code}\nbuildCurrentShareUrl()`,env));

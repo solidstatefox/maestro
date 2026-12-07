@@ -48,7 +48,7 @@ const near=(a:number|null,b:number)=>assert.ok(a!==null&&Math.abs(a-b)<1e-12,`${
 
 test('rank all root resources before paging; recursive child polygons remain correlated (white paper universities)',async()=>{
  const leaves=['x','y','z'].map(id=>axis(id,[feat(id+'f',num(100))]));
- const a=axis('school',[feat('schoolf',b('school'),1,leaves)],spec({mode:'recursive',metric:undefined,normalization:undefined}));
+ const a=axis('school',[feat('schoolf',b('school'),1,leaves)],spec({mode:'recursive',recursiveOntologicalSuppressed:true,metric:ref('OntologicalDistance'),normalization:ref('ExactMatchNormalization')}));
  const child=(id:string,vs:number[])=>object(u(id),vs.map((v,i)=>ca(leaves[i].branch.id,[object(num(v))])));
  const A=child('schoolA',[100,20,20]), B=child('schoolB',[20,100,100]);
  const result=await run([a],[candidate('other',[ca('school',[A])]),candidate('best',[ca('school',[A,B])])]);
@@ -284,7 +284,7 @@ test('custom aggregation resolves derived query variables from their scored feat
 
 test('recursive Ontological Distance scores relationship presence and ignores values/descendants without scored child axes',async()=>{
  const childAxis=axis('gender',[feat('female',text('female'))],spec({metric:ref('RDFTermIdentity'),normalization:ref('IdentityNormalization')}));
- const parent=axis('hasChild',[feat('child',u('prototype-child'),1,[childAxis])],spec({mode:'recursive',recursivePresenceOnly:true,metric:undefined,normalization:undefined}));
+ const parent=axis('hasChild',[feat('child',u('prototype-child'),1,[childAxis])],spec({mode:'recursive',recursivePresenceOnly:true,metric:ref('OntologicalDistance'),normalization:ref('ExactMatchNormalization')}));
  const literalCandidate=object(text('candidate child value'),[ca('gender',[object(text('male'))])]);
  const result=await run([parent],[candidate('alice-match',[ca('hasChild',[literalCandidate])])]);
  near(result.ranked[0].score,1);
@@ -305,6 +305,8 @@ test('recursive Ontological parent yields to explicitly scored child features, i
  assert.equal(feature.pairs.find(pair=>pair.candidate.value==='child literal')?.child?.score,1);
  assert.equal(feature.pairs.find(pair=>pair.candidate.value==='urn:child-resource')?.child?.score,0);
  near(result.ranked[0].score,1);
+ assert.equal(result.ranked[0].trace.axes[0].specification.metric?.iri,MUI+'OntologicalDistance');
+ assert.equal(result.ranked[0].trace.axes[0].metric,undefined);
 });
 test('custom aggregation applies recursively without bypassing the parent polygon stages',async()=>{
  const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\frac{x_1+x_2}{2}`,arguments:[{name:'x_1',nodeId:'a1'},{name:'x_2',nodeId:'b2'}]}};

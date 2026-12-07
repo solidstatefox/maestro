@@ -1364,7 +1364,7 @@ typeof step.length === "string"
       setBifStage({canonicalName:spec.canonicalName,arguments:defaultBifArguments(spec,"{{input}}")});
     }}>
       <option value="">Choose a BIF function…</option>
-      {matchingBifs.map(item=><option key={item.canonicalName} value={item.canonicalName}>{item.canonicalName} · {item.minArgCount ?? "?"}–{item.maxArgCount ?? "?"} args</option>)}
+      {matchingBifs.map(item=><option key={item.canonicalName} value={item.canonicalName}>bif:{item.canonicalName} · {item.minArgCount ?? "?"}–{item.maxArgCount ?? "?"} args</option>)}
     </StyledSelect>
     {!graphServer?.metadata?.bif.complete && <p className="text-xs text-muted-foreground">The complete BIF catalog is not yet available for this Graph Server. It is loaded on first use and retained in its Graph Servers metadata.</p>}
     {selectedBif && bifStage && <>

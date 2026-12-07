@@ -295,7 +295,7 @@ test('recursive Ontological Distance scores relationship presence and ignores va
 
 test('recursive Ontological parent yields to explicitly scored child features, including literal-valued vertices',async()=>{
  const gender=axis('gender',[feat('female',text('female'))],spec({metric:ref('RDFTermIdentity'),normalization:ref('IdentityNormalization')}));
- const parent=axis('hasChild',[feat('child',u('prototype-child'),1,[gender])],spec({mode:'recursive',metric:undefined,normalization:undefined}));
+ const parent=axis('hasChild',[feat('child',u('prototype-child'),1,[gender])],spec({mode:'recursive',recursiveOntologicalSuppressed:true,metric:ref('OntologicalDistance'),normalization:ref('ExactMatchNormalization')}));
  const female=object(text('child literal'),[ca('gender',[object(text('female'))])]);
  const male=object(u('child-resource'),[ca('gender',[object(text('male'))])]);
  const result=await run([parent],[candidate('alice-female-child',[ca('hasChild',[female,male])])]);

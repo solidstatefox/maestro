@@ -3,6 +3,7 @@ import {splitCompiledSelect} from "./provider-fct-context";
 
 export const SKOS="http://www.w3.org/2004/02/skos/core#";
 const RDFS="http://www.w3.org/2000/01/rdf-schema#";
+const PREF_LABEL=SKOS+"prefLabel";
 const validIri=(value:string)=>/^[A-Za-z][A-Za-z0-9+.-]*:[^\s<>"{}|^`\\\\]+$/.test(value);
 
 export type SkosConcept=Readonly<{iri:string;label:string;schemes:readonly string[];explicitTop:boolean}>;
@@ -28,7 +29,7 @@ export function buildSkosHierarchy(input:ReadonlyArray<{subject:string;predicate
  const add=(map:Map<string,Set<string>>,parent:string,child:string)=>{const values=map.get(parent)??new Set<string>();values.add(child);map.set(parent,values);};
  for(const row of input){
   if(!validIri(row.subject))continue;
-  if(row.predicate===RDFS+"label"){concepts.add(row.subject);if(row.label)labels.set(row.subject,row.label);continue;}
+  if(row.predicate===RDFS+"label"||row.predicate===PREF_LABEL){concepts.add(row.subject);if(row.label&&(!labels.has(row.subject)||row.predicate===PREF_LABEL))labels.set(row.subject,row.label);continue;}
   if(!validIri(row.object))continue;
   if(row.predicate===SKOS+"broader"){concepts.add(row.subject);concepts.add(row.object);add(direct,row.object,row.subject);}
   else if(row.predicate===SKOS+"narrower"){concepts.add(row.subject);concepts.add(row.object);add(direct,row.subject,row.object);}
@@ -104,7 +105,7 @@ export function buildSkosPerspectiveQueries(queryXml:string,aggregateCards:reado
  const at=addr.lastIndexOf("@"),endpoint=at<0?"":addr.slice(at+1).trim();
  if(!/^https?:\/\//i.test(endpoint)||/[<>\s"{}]/.test(endpoint))throw new Error("The active FCT query has no valid graph-server endpoint.");
  const focus=compiled.target,scope=`{ SELECT DISTINCT ${focus} WHERE { ${where} } }`;
- const relation=`?concept ?relation ?related . FILTER(?relation IN (<${SKOS}broader>, <${SKOS}narrower>, <${SKOS}broaderTransitive>, <${SKOS}narrowerTransitive>, <${SKOS}inScheme>, <${SKOS}hasTopConcept>, <${SKOS}topConceptOf>, <${RDFS}label>))`;
+ const relation=`{ ?concept ?relation ?related . FILTER(?relation IN (<${SKOS}broader>, <${SKOS}narrower>, <${SKOS}broaderTransitive>, <${SKOS}narrowerTransitive>, <${SKOS}inScheme>, <${SKOS}topConceptOf>, <${SKOS}prefLabel>, <${RDFS}label>)) } UNION { ?related ?relation ?concept . FILTER(?relation = <${SKOS}hasTopConcept>) }`;
  const hierarchyQuery=`${prefix} SELECT DISTINCT ?concept ?relation ?related WHERE {
   ${scope}
   ?focus (<${SKOS}broader>|^<${SKOS}broader>|<${SKOS}narrower>|^<${SKOS}narrower>|<${SKOS}broaderTransitive>|^<${SKOS}broaderTransitive>|<${SKOS}narrowerTransitive>|^<${SKOS}narrowerTransitive>)* ?concept .
@@ -160,7 +161,7 @@ export async function readSkosPerspectiveData(
  for(const row of hierarchyRows){
   const concept=row.concept?.value??"",predicate=row.relation?.value??"",related=row.related?.value??"";
   if(!concept||!predicate||!related)continue;
-  if(predicate===RDFS+"label")hierarchyInput.push({subject:concept,predicate,object:related,label:related});
+  if(predicate===RDFS+"label"||predicate===PREF_LABEL)hierarchyInput.push({subject:concept,predicate,object:related,label:related});
   else if(predicate===SKOS+"hasTopConcept")hierarchyInput.push({subject:related,predicate,object:concept});
   else hierarchyInput.push({subject:concept,predicate,object:related});
  }

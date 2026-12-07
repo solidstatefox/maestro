@@ -1852,7 +1852,10 @@ useEffect(() => {
       void queryViewController.execute(foregroundOwner, async signal => {
         const target = validGraphServerUrl(authoritativeServerUrl);
         if (!target) throw new Error("The active Graph Server URL is invalid.");
-        const refreshed = await introspectGraphServerMetadata(target, signal);
+        const hasLoadedMetadata = fctEndpoints.some(item => item.metadata && graphServerUrlMatches(item.url, target, item.schemeInferred));
+        const refreshed = hasLoadedMetadata
+          ? await introspectGraphServerMetadata(target, signal)
+          : await loadGraphServerMetadata(target, signal);
         await persistGraphServerMetadata(refreshed, signal, foregroundOwner);
         return refreshed;
       }, controller.signal, viewActorSnapshot.context.generation).then(metadata => {

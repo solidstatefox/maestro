@@ -157,6 +157,7 @@ const queryServerUrl = (tree.attributes.addr ?? "").split("@").slice(1).join("@"
     [supportedRadixConversions],
   );
   const [serverCopyStatus, setServerCopyStatus] = useState("");
+  const [generatedCopyStatus, setGeneratedCopyStatus] = useState("");
 
 
   const [open,setOpen]=useState(false),[name,setName]=useState("");
@@ -466,6 +467,15 @@ const next = goToParent
       replaceTree(next);
       setError("");setOpen(false);setName("");setExpression("");setSteps([]);setPreview(null);
     }catch(problem){setError(problem instanceof Error?problem.message:String(problem));}
+  };
+  const copyGeneratedExpression = async () => {
+    try {
+      await navigator.clipboard.writeText(expressionText);
+      setGeneratedCopyStatus("Copied");
+      window.setTimeout(() => setGeneratedCopyStatus(""), 1200);
+    } catch {
+      setGeneratedCopyStatus("Copy failed");
+    }
   };
   const requestPreview=()=>{
     previewController.current?.abort();
@@ -1452,7 +1462,12 @@ typeof step.length === "string"
           </Tabs>
 
           <div className="min-w-0 space-y-1 rounded border p-2">
-            <div className="text-xs font-medium">Generated SPARQL expression</div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-medium">Generated SPARQL expression</div>
+              <Button type="button" size="sm" variant="outline" disabled={!expressionText.trim()} onClick={() => void copyGeneratedExpression()}>
+                <Copy className="mr-1 size-3.5" aria-hidden="true"/>{generatedCopyStatus || "Copy"}
+              </Button>
+            </div>
             <pre className="max-h-24 overflow-auto whitespace-pre-wrap break-all font-mono text-xs">
               {expressionText || `?${source.id}`}
             </pre>

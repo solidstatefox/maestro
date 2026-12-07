@@ -1,6 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Compartment, EditorState } from "@codemirror/state";
+import { EditorView, keymap, lineNumbers } from "@codemirror/view";
+import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { defaultHighlightStyle, StreamLanguage, syntaxHighlighting } from "@codemirror/language";
+import { sparql } from "@codemirror/legacy-modes/mode/sparql";
+import { stex } from "@codemirror/legacy-modes/mode/stex";
 import xmlFormat from "xml-formatter";
 import hljs from "highlight.js/lib/core";
 import xml from "highlight.js/lib/languages/xml";
@@ -40,6 +46,9 @@ type CodeBlockProps = Omit<HTMLAttributes<HTMLDivElement>, "children"> & {
   filename?: string;
   /** Graph@endpoint of this particular displayed query; never inferred from Browse. */
   executionAddr?: string;
+  /** Opt into a CodeMirror 6 editor; read-only source viewers remain unchanged. */
+  editable?: boolean;
+  onChange?: (value: string) => void;
 };
 
 /** Read-only, line-numbered source viewer with syntax highlighting and copy/download actions. */
@@ -49,12 +58,57 @@ export function CodeBlock({
   language = "xml",
   filename = "query.txt",
   executionAddr,
+  editable = false,
+  onChange,
   ...props
 }: CodeBlockProps) {
   const editorUrl = useMemo(() => language.trim().toLowerCase() === "sparql"
     ? sparqlEditorUrl(executionAddr, code) : null, [executionAddr, language, code]);
   const [copied, setCopied] = useState(false);
   const [wrap, setWrap] = useState(false);
+  const editorHost = useRef<HTMLDivElement | null>(null);
+  const editorView = useRef<EditorView | null>(null);
+  const wrapCompartment = useMemo(() => new Compartment(), []);
+  const onChangeRef = useRef(onChange);
+  useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
+  useEffect(() => {
+    if (!editable || !editorHost.current) return;
+    const mode = language.trim().toLowerCase();
+    const languageExtension = mode === "sparql" ? StreamLanguage.define(sparql)
+      : mode === "latex" ? StreamLanguage.define(stex) : [];
+    const state = EditorState.create({
+      doc: code,
+      extensions: [
+        lineNumbers(), history(), keymap.of([...defaultKeymap, ...historyKeymap]),
+        syntaxHighlighting(defaultHighlightStyle), languageExtension,
+        wrapCompartment.of(wrap ? EditorView.lineWrapping : []),
+        EditorView.updateListener.of(update => {
+          if (update.docChanged) onChangeRef.current?.(update.state.doc.toString());
+        }),
+        EditorView.theme({
+          "&": { height: "100%", backgroundColor: "#0d1117", color: "#e6edf3" },
+          ".cm-scroller": { overflow: "auto", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", lineHeight: "1.5rem" },
+          ".cm-gutters": { backgroundColor: "#0d1117", color: "#64748b", border: "none", borderRight: "1px solid rgba(255,255,255,.1)" },
+          ".cm-activeLineGutter, .cm-activeLine": { backgroundColor: "rgba(255,255,255,.04)" },
+          ".cm-content": { caretColor: "#e6edf3" },
+          "&.cm-focused": { outline: "none" },
+          ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: "rgba(56,139,253,.35)" },
+        }),
+      ],
+    });
+    const view = new EditorView({ state, parent: editorHost.current });
+    editorView.current = view;
+    return () => { view.destroy(); editorView.current = null; };
+  }, [editable, language, wrapCompartment]);
+  useEffect(() => {
+    const view = editorView.current;
+    if (!view) return;
+    const current = view.state.doc.toString();
+    if (current !== code) view.dispatch({ changes: { from: 0, to: current.length, insert: code } });
+  }, [code, editable]);
+  useEffect(() => {
+    editorView.current?.dispatch({ effects: wrapCompartment.reconfigure(wrap ? EditorView.lineWrapping : []) });
+  }, [wrap, wrapCompartment]);
   // Use the same xml-formatter settings as the center pane for every XML CodeBlock.
   // Non-XML (including SPARQL) and incomplete/error text are left untouched.
   const displayedCode = useMemo(() => {
@@ -142,7 +196,7 @@ export function CodeBlock({
           </button>
         </div>
       </div>
-      <div className={`min-h-0 flex-1 overflow-auto py-2 font-mono leading-6 ${wrap ? "overflow-x-hidden" : ""}`}>
+      {editable ? <div ref={editorHost} className="min-h-0 flex-1 overflow-hidden" /> : <div className={`min-h-0 flex-1 overflow-auto py-2 font-mono leading-6 ${wrap ? "overflow-x-hidden" : ""}`}>
         <pre className={wrap ? "w-full min-w-0" : "min-w-max"}><code>
           {lines.map((line, index) => (
             <span key={index} className="grid grid-cols-[3.5rem_minmax(0,1fr)] pr-4 hover:bg-white/[0.035]">
@@ -151,7 +205,7 @@ export function CodeBlock({
             </span>
           ))}
         </code></pre>
-      </div>
+      </div>}
     </div>
   );
 }

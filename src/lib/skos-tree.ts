@@ -119,3 +119,67 @@ export function buildSkosPerspectiveQueries(queryXml:string,aggregateCards:reado
  }
  return {endpoint,hierarchyQuery,numericQuery,aggregateQuery};
 }
+
+export type SkosPerspectiveData=Readonly<{
+ hierarchy:SkosHierarchy;
+ numericFacets:readonly string[];
+ numericOwn:ReadonlyMap<string,ReadonlyMap<string,readonly SkosNumericValue[]>>;
+ numericRollups:SkosNumericRollups;
+ aggregates:ReadonlyMap<string,string|null>;
+}>;
+
+type Binding=Readonly<{value?:string;type?:string;datatype?:string;["xml:lang"]?:string}>;
+type SparqlJson=Readonly<{results?:{bindings?:ReadonlyArray<Record<string,Binding>>};error?:string;message?:string}>;
+
+async function selectSkosQuery(endpoint:string,query:string,signal:AbortSignal,transport:(input:RequestInfo|URL,init:RequestInit)=>Promise<Response>,label:string):Promise<ReadonlyArray<Record<string,Binding>>>{
+ const response=await transport("/proxy/api/sparql",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/sparql-results+json","x-maestro-debug-source":"urn:maestro:component:SkosTree","x-maestro-debug-component":"Tree Perspective"},body:JSON.stringify({addr:`@${endpoint}`,query}),signal});
+ if(!response.ok)throw new Error(`Tree ${label} query failed (HTTP ${response.status}).`);
+ const data=await response.json() as SparqlJson;
+ if(data.error||!Array.isArray(data.results?.bindings))throw new Error(data.error||data.message||`Tree ${label} query returned no bindings.`);
+ if(data.results.bindings.length>50000)throw new Error(`Tree ${label} query exceeded the 50,000-row safety limit; no partial hierarchy was displayed.`);
+ return data.results.bindings;
+}
+
+/** Execute every Tree projection against the exact current FCT WHERE clause.
+ * No result-page sampling and no provider-specific query rewriting. */
+export async function readSkosPerspectiveData(
+ queryXml:string,
+ aggregateCards:readonly SkosAggregateCard[],
+ signal:AbortSignal,
+ transport:(input:RequestInfo|URL,init:RequestInit)=>Promise<Response>,
+):Promise<SkosPerspectiveData>{
+ const queries=buildSkosPerspectiveQueries(queryXml,aggregateCards);
+ const [hierarchyRows,numericRows,aggregateRows]=await Promise.all([
+  selectSkosQuery(queries.endpoint,queries.hierarchyQuery,signal,transport,"hierarchy"),
+  selectSkosQuery(queries.endpoint,queries.numericQuery,signal,transport,"numeric facets"),
+  queries.aggregateQuery?selectSkosQuery(queries.endpoint,queries.aggregateQuery,signal,transport,"aggregate"):Promise.resolve([]),
+ ]);
+ signal.throwIfAborted();
+ const hierarchyInput:Array<{subject:string;predicate:string;object:string;label?:string}>=[];
+ for(const row of hierarchyRows){
+  const concept=row.concept?.value??"",predicate=row.relation?.value??"",related=row.related?.value??"";
+  if(!concept||!predicate||!related)continue;
+  if(predicate===RDFS+"label")hierarchyInput.push({subject:concept,predicate,object:related,label:related});
+  else if(predicate===SKOS+"hasTopConcept")hierarchyInput.push({subject:related,predicate,object:concept});
+  else hierarchyInput.push({subject:concept,predicate,object:related});
+ }
+ const hierarchy=buildSkosHierarchy(hierarchyInput);
+ const mutable=new Map<string,Map<string,SkosNumericValue[]>>();
+ const numericFacets=new Set<string>();
+ for(const row of numericRows){
+  const concept=row.concept?.value??"",predicate=row.numericPredicate?.value??"",lexical=row.numericValue?.value??"";
+  const value=Number(lexical);
+  if(!hierarchy.concepts.has(concept)||!validIri(predicate)||!lexical||!Number.isFinite(value))continue;
+  numericFacets.add(predicate);
+  const facets=mutable.get(concept)??new Map<string,SkosNumericValue[]>();
+  const values=facets.get(predicate)??[];
+  values.push(Object.freeze({sampleId:`${concept}\u0000${predicate}\u0000${lexical}`,value}));
+  facets.set(predicate,values);mutable.set(concept,facets);
+ }
+ const numericOwn=new Map<string,ReadonlyMap<string,readonly SkosNumericValue[]>>();
+ for(const [concept,facets] of mutable)numericOwn.set(concept,new Map([...facets].map(([predicate,values])=>[predicate,Object.freeze(values)])));
+ const aggregates=new Map<string,string|null>();
+ const first=aggregateRows[0];
+ aggregateCards.forEach((card,index)=>aggregates.set(card.id,first?.[`aggregate${index+1}`]?.value??null));
+ return Object.freeze({hierarchy,numericFacets:Object.freeze([...numericFacets].sort()),numericOwn,numericRollups:rollupSkosNumericValues(hierarchy,numericOwn),aggregates});
+}

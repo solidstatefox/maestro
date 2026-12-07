@@ -16,7 +16,10 @@ function load(relative, imports={}) {
 }
 const app=load('src/constants.ts');
 const ids=load('src/lib/fct-node-identity.ts',{'../constants':app});
-const xml=load('src/lib/fct-query-serialize.ts',{'./fct-node-identity':ids});
+const xml=load('src/lib/fct-query-serialize.ts',{
+  './fct-node-identity':ids,
+  './fct-query-dependencies':{applyFctQueryDependencyRequirements:tree=>tree}
+});
 const node=(name,id,attrs={})=>({name,id,attributes:attrs,children:[]});
 const query=(ctr,version)=>({name:'query',attributes:{xmlns:'http://openlinksw.com/services/facets/1.0',id:'a',ctr,...(version?{version}:{})},children:[node('view','b',{type:'list'})]});
 test('VERSION_0_8 is an app-wide constant, with explicit base36 and decimal fallback',()=>{

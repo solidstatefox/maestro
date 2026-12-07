@@ -12,7 +12,6 @@ import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
  * those constraints fail explicitly instead of silently reporting conformance.
  */
 import rdf from "@zazuko/env";
-import SHACLValidator from "rdf-validate-shacl";
 import { Writer } from "n3";
 import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";
 import { personalContext, selectPersonal, type PersonalContext } from "@/lib/client-personal-sparql";

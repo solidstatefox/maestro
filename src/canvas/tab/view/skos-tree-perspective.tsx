@@ -5,6 +5,7 @@ import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {Textarea} from "@/components/ui/textarea";
 import {ErrorDetails} from "@/components/ui/error-details";
+import {IncompleteWidgetIndicator} from "@/canvas/utils/incomplete-widget";
 import type {WorkspaceController} from "@/canvas/utils/workspace-controller";
 import {bindForegroundTask} from "@/lib/app-lifecycle/foreground-task";
 import {foregroundSparqlTransport} from "@/lib/app-lifecycle/foreground-sparql";
@@ -15,7 +16,8 @@ const number=(n:number)=>new Intl.NumberFormat(undefined,{maximumFractionDigits:
 export function SkosTreePerspective({workspace}:{workspace:WorkspaceController}){
  const [cards,setCards]=useState<SkosAggregateCard[]>([]),[nextId,setNextId]=useState(1),[closed,setClosed]=useState<Set<string>>(()=>new Set());
  const [result,setResult]=useState<{key:string;data:SkosPerspectiveData|null;error:string;loading:boolean}>({key:"",data:null,error:"",loading:false});
- const key=JSON.stringify([workspace.queryXml,cards]);
+ const [retry,setRetry]=useState(0);
+ const key=JSON.stringify([workspace.queryXml,cards,retry]);
  const task=useMemo(()=>bindForegroundTask(workspace.foregroundCoordinator,{tab:"view",ribbon:URI},workspace.foregroundGeneration),[workspace.foregroundCoordinator,workspace.foregroundGeneration]);
  const transport=useMemo(()=>foregroundSparqlTransport({tab:"view",ribbon:URI}),[]);
  useEffect(()=>{if(!workspace.foregroundCapabilities.perspective||workspace.queryExecutionCancelled){setResult({key,data:null,error:"",loading:false});return;}
@@ -46,7 +48,7 @@ export function SkosTreePerspective({workspace}:{workspace:WorkspaceController})
  };
  if(!workspace.foregroundCapabilities.perspective)return <p role="status" className="p-4 text-sm text-muted-foreground">{workspace.searchError||"Waiting for the current Results execution context…"}</p>;
  return <div className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-label="SKOS Tree perspective">
-  <header className="flex items-center justify-between border-b px-3 py-2"><div><h2 className="text-sm font-semibold">SKOS Tree</h2><p className="text-xs text-muted-foreground">Current FCT scope · numeric columns show own / rolled sum</p></div>{current?.loading&&<span role="status" className="text-xs text-muted-foreground">Building Tree…</span>}</header>
+  <header className="flex items-center justify-between border-b px-3 py-2"><div><h2 className="text-sm font-semibold">SKOS Tree</h2><p className="text-xs text-muted-foreground">Current FCT scope · numeric columns show own / rolled sum</p></div><div className="flex items-center gap-2"><IncompleteWidgetIndicator source="SkosTree" localStatus={{incomplete:data?.incomplete===true,message:data?.incompleteMessage??"Virtuoso Anytime returned incomplete Tree results."}} onRetry={()=>setRetry(value=>value+1)}/>{current?.loading&&<span role="status" className="text-xs text-muted-foreground">Building Tree…</span>}</div></header>
   <div className="min-h-0 flex-1 space-y-3 overflow-auto p-3">
    <section className="space-y-2 rounded-md border p-3"><div className="flex items-center justify-between"><div><h3 className="text-sm font-semibold">Aggregate cards</h3><p className="text-xs text-muted-foreground">Custom SPARQL aggregates, scoped to the active FCT. Maximum four.</p></div><Button size="sm" variant="outline" disabled={cards.length===4} onClick={()=>{const id="aggregate-"+nextId;setNextId(n=>n+1);setCards(a=>[...a,{id,label:"Aggregate "+(a.length+1),expression:"COUNT(DISTINCT ?focus)"}]);}}><Plus/>Add</Button></div>
     <div className="grid gap-2 md:grid-cols-2">{cards.map((c,i)=><div key={c.id} className="space-y-2 rounded border p-2">

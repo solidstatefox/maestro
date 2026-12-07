@@ -157,9 +157,7 @@ function digestText(value: string): Promise<string> {
     Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join(""));
 }
 function bifCountQuery(): string {
-  return "PREFIX bif: <bif:>\nSELECT (bif:length(bif:bif_list_names(1)) AS ?count) " +
-    "(bif:sys_stat('st_dbms_name') AS ?product) (bif:sys_stat('st_dbms_ver') AS ?version) " +
-    "(bif:sys_stat('st_build_date') AS ?buildDate) WHERE {} LIMIT 1";
+  return "PREFIX bif: <bif:>\nSELECT (bif:length(bif:bif_list_names(1)) AS ?count) WHERE {} LIMIT 1";
 }
 function bifMetadataQuery(functionStart: number, functionEnd: number,
   aliasStart = 0, aliasEnd = 8, metadataStart = 0, metadataEnd = 30): string {

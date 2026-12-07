@@ -1,6 +1,7 @@
 "use client";
 
 import { BadgeQuestionMark, BadgeCheck, BadgeX, BadgeAlert } from "lucide-react";
+import type { GraphServerMetadata } from "@/lib/server-metadata";
 
 export type EndpointStatus = {
   id: string;
@@ -25,7 +26,7 @@ export function endpointHealthDetails(status?: EndpointStatus): string {
       a.durationMs === undefined ? "" : `${a.durationMs} ms`].filter(Boolean).join(" · "))].filter(Boolean).join("\n");
 }
 
-export type EndpointOption = { id: string; label: string; url: string; group: string; isPersonal?: boolean; schemeInferred?: boolean };
+export type EndpointOption = { id: string; label: string; url: string; group: string; isPersonal?: boolean; schemeInferred?: boolean; metadata?: GraphServerMetadata };
 
 export function EndpointStatusIcon({ status }: { status?: EndpointStatus }) {
   // Distinguish "not yet polled" from a completed probe without an HTTP response.

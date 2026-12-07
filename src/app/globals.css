@@ -130,6 +130,96 @@
   --sidebar-ring: oklch(0.556 0 0);
 }
 
+
+/* NEXUS is independent of the Light/Dark preference. The original :root and
+   .dark declarations remain the exact Default theme palettes. */
+html[data-maestro-theme="nexus"]:not(.dark) {
+  color-scheme: light;
+  --maestro-configure-list-background: var(--card);
+  --maestro-configure-header-background: var(--secondary);
+  --maestro-configure-header-border: var(--border);
+  --background: #F4F7FC;
+  --foreground: #15243B;
+  --card: #FFFFFF;
+  --card-foreground: #15243B;
+  --popover: #FFFFFF;
+  --popover-foreground: #15243B;
+  --primary: #2563EB;
+  --primary-foreground: #FFFFFF;
+  --secondary: #E8EFF8;
+  --secondary-foreground: #1E3554;
+  --muted: #E8EFF8;
+  --muted-foreground: #52657F;
+  --accent: #DCE8F7;
+  --accent-foreground: #17345D;
+  --destructive: #DC2626;
+  --border: #C9D6E7;
+  --input: #C9D6E7;
+  --ring: #3B82F6;
+  --chart-1: #2563EB;
+  --chart-2: #0891B2;
+  --chart-3: #7C3AED;
+  --chart-4: #0D9488;
+  --chart-5: #D97706;
+  --sidebar: #EDF3FB;
+  --sidebar-foreground: #15243B;
+  --sidebar-primary: #2563EB;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #DCE8F7;
+  --sidebar-accent-foreground: #17345D;
+  --sidebar-border: #C9D6E7;
+  --sidebar-ring: #3B82F6;
+}
+html.dark[data-maestro-theme="nexus"] {
+  color-scheme: dark;
+  --maestro-configure-list-background: var(--card);
+  --maestro-configure-header-background: var(--secondary);
+  --maestro-configure-header-border: var(--border);
+  --background: #080F20;
+  --foreground: #E5ECF7;
+  --card: #172641;
+  --card-foreground: #E5ECF7;
+  --popover: #172641;
+  --popover-foreground: #E5ECF7;
+  --primary: #5B9BFF;
+  --primary-foreground: #071326;
+  --secondary: #101B32;
+  --secondary-foreground: #D8E3F3;
+  --muted: #101B32;
+  --muted-foreground: #9BAEC9;
+  --accent: #233653;
+  --accent-foreground: #E5ECF7;
+  --destructive: #F87171;
+  --border: #263954;
+  --input: #263954;
+  --ring: #5B9BFF;
+  --chart-1: #5B9BFF;
+  --chart-2: #67D5E8;
+  --chart-3: #A78BFA;
+  --chart-4: #5EE0B5;
+  --chart-5: #FBBF72;
+  --sidebar: #101B32;
+  --sidebar-foreground: #E5ECF7;
+  --sidebar-primary: #5B9BFF;
+  --sidebar-primary-foreground: #071326;
+  --sidebar-accent: #233653;
+  --sidebar-accent-foreground: #E5ECF7;
+  --sidebar-border: #263954;
+  --sidebar-ring: #5B9BFF;
+}
+html[data-maestro-theme="nexus"] .focus-pane-checkbox {
+  border-color: var(--border);
+  background-color: var(--card);
+}
+html[data-maestro-theme="nexus"] .focus-pane-checkbox:checked {
+  border-color: var(--primary);
+  background-color: var(--primary);
+}
+html[data-maestro-theme="nexus"] .focus-pane-checkbox:checked::after {
+  border-color: var(--primary-foreground);
+}
+html[data-maestro-theme="nexus"] .focus-pane-checkbox:focus-visible { outline-color: var(--ring); }
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

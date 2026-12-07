@@ -108,5 +108,5 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
     .map(t => `<fct:row><fct:column termType="${t.subjectType}">${escapeXml(t.subject)}</fct:column><fct:column termType="uri">${escapeXml(t.predicate)}</fct:column><fct:column termType="${escapeXml(t.objectType)}"${t.datatype ? ` datatype="${escapeXml(t.datatype)}"` : ""}${t.lang ? ` xml:lang="${escapeXml(t.lang)}"` : ""}>${escapeXml(t.object)}</fct:column></fct:row>`).join("");
   return { rows: uniqueRows, xml: `<fct:facets xmlns:fct="${fctNs}"><fct:complete>${incomplete ? "no" : "yes"}</fct:complete><fct:result type="describe">${triplesXml}</fct:result></fct:facets>`,
     incomplete, query: data.query ?? "Record SELECT query unavailable.",
-    debug: `POST /proxy/api/sparql\n${JSON.stringify({ recordSelect: { iri: value, termType, datatype, lang, limit, preferredLanguage, graphs: graphs ?? [] } }, null, 2)}` };
+    debug: `POST /proxy/api/sparql\n${JSON.stringify({ recordSelect: { iri: value, termType, datatype, lang, typeFilter, limit, preferredLanguage, graphs: graphs ?? [] } }, null, 2)}` };
 }

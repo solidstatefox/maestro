@@ -248,6 +248,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
     selectedEndpointId,
     selectedGroupRecord,
     selectedRecordAuthor,
+    selectedRecordCategory,
     selectedRecordGraph,
     selectedRecordTemplateUri,
     selectedRecordTermType,
@@ -271,6 +272,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
     setRecordServiceTab,
     setRecordValidation,
     setSelectedRecordAuthor,
+    setSelectedRecordCategory,
     setSelectedRecordGraph,
     setSelectedRecordTemplateUri,
     setSelectedUri,
@@ -297,6 +299,10 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
   const existingKinds = new Set([...describedPropertyRows, ...describedRoleRows]
     .flatMap(item => item.values.map(value => classifyRecordValue(value.value, value.termType, value.datatype))));
   const availableRecordKinds = RECORD_VALUE_KINDS.filter(kind => existingKinds.has(kind) || kind === recordKindFilter);
+  const recordTypeOptions = [...new Set(describedRecord.filter(row =>
+    row.direction === "property" && row.property === "http://www.w3.org/1999/02/22-rdf-syntax-ns#type" &&
+    row.termType === "uri" && /^[a-z][a-z0-9+.-]*:/i.test(row.value)
+  ).map(row => row.value))].sort();
   const blankNodeSnapshotReady = selectedRecordTermType !== "bnode" || (activeBlankNodeTab >= 0 && recordDescriptionSnapshot?.key === currentRecordDescriptionKey && Boolean(blankNodeRecords[activeBlankNodeTab]));
   const visibleProperties = (blankNodeSnapshotReady ? describedPropertyRows : []).map(item => ({...item,values:item.values.filter(value => recordKindFilter === "all" || classifyRecordValue(value.value, value.termType, value.datatype) === recordKindFilter)})).filter(item => item.values.length > 0);
   const visibleRoles = (blankNodeSnapshotReady ? describedRoleRows : []).map(item => ({...item,values:item.values.filter(value => recordKindFilter === "all" || classifyRecordValue(value.value, value.termType, value.datatype) === recordKindFilter)})).filter(item => item.values.length > 0);
@@ -546,6 +552,21 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                   <RecordProviderIndicator loading={recordTitleLoading} identity={`${sessionIndex}:${currentRecordDescriptionKey}:${selectedUri ?? ""}`} />
                   </h2>
                   </div>
+                  {selectedUri && selectedRecordTermType === "uri" && recordTypeOptions.length > 0 && (
+                    <div className="flex shrink-0 items-center gap-1">
+                      <span className="text-[11px] text-muted-foreground">Category</span>
+                      <Select value={selectedRecordCategory || "__all_categories__"}
+                        onValueChange={value => setSelectedRecordCategory(value === "__all_categories__" ? "" : value)}>
+                        <SelectTrigger aria-label="Filter Record by category" className="h-7 min-w-0 max-w-[15rem] text-xs">
+                          <SelectValue placeholder="All categories" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__all_categories__">All categories</SelectItem>
+                          {recordTypeOptions.map(type => <SelectItem key={type} value={type}>{toLabel(type)}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
                   {!recordControlsOpen && <div className="ml-auto flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
                     <Separator orientation="vertical" className="h-4 shrink-0" />
                     <span className="truncate" title={selectedRecordTermType === "bnode" ? (recordGraphs[0] || "All graphs query scope") : selectedRecordGraph || "All graphs"}>{selectedRecordTermType === "bnode" ? (recordGraphs[0] ? toLabel(recordGraphs[0]) : "All graphs query scope") : selectedRecordGraph ? toLabel(selectedRecordGraph) : "All graphs"}</span>
@@ -810,7 +831,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                 </>
               ) : (
               <section id="maestro-record-viewer" about={selectedUri && selectedRecordTermType === "uri" ? selectedUri : undefined} className="min-h-0 flex-1 overflow-auto p-4">
-                {sessionIndex === 0 && recordSelectionCleared && !selectedUri && <p className="mb-3 text-xs text-muted-foreground">Virtual Record · properties and RDF values shared by every matching member of the active FCT result set.</p>}
+                {sessionIndex === 0 && recordSelectionCleared && !selectedUri && <p className="mb-3 text-xs text-muted-foreground">Virtual Record · features shared by every matching member of the active FCT population.</p>}
                 {selectedRecordTermType === "bnode" && blankNodeSnapshotReady && blankNodeRecords.length > 1 && (
                   <div className="mb-4" aria-label="Sibling blank-node records">
                     <Tabs value={String(activeBlankNodeTab)} onValueChange={(value) => {

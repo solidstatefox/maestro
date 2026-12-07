@@ -38,7 +38,7 @@ import { serializeFctQuery } from "@/lib/fct-query-api";
 import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
-import { Bot, SquarePlus, SquareX, SquareCheck, Split, Code2 } from "lucide-react";
+import { Bot, SquarePlus, SquareX, SquareCheck, Split, Code } from "lucide-react";
 import { shortenCount } from "@/lib/utils";
 import { formatPagePosition } from "@/canvas/utils/pagination";
 
@@ -515,7 +515,7 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
                               when: selectedItems.length > 0 && orEditing !== "Properties", disabled: orQuotaExceeded || facetListStale,
                               onSelect: () => beginOrGroup("Properties"),
                             }, {
-                              id: "inspect-properties", label: "Inspect Properties query", icon: <Code2 className="size-4" />,
+                              id: "inspect-properties", label: "Inspect Properties query", icon: <Code className="size-4" />,
                               render: <QueryInspectorButton
                                 query={queryWithoutPagingXml(FCT_VIEW_TYPES.PROPERTIES)}
                                 filename="properties-fct-query.xml"
@@ -531,7 +531,7 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
                               when: selectedItems.length > 0 && orEditing !== "Roles", disabled: orQuotaExceeded || facetListStale,
                               onSelect: () => beginOrGroup("Roles"),
                             }, {
-                              id: "inspect-roles", label: "Inspect Roles query", icon: <Code2 className="size-4" />,
+                              id: "inspect-roles", label: "Inspect Roles query", icon: <Code className="size-4" />,
                               render: <QueryInspectorButton
                                 query={queryWithoutPagingXml(FCT_VIEW_TYPES.PROPERTIES_IN)}
                                 filename="roles-fct-query.xml"

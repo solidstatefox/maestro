@@ -71,7 +71,7 @@ export function useRecordPivotWorkspace(
       graph.split("#", 1)[0] === own.selectedRecordGraph).join("\u0000") : "");
   const recordSelectionScope = [session.id, selectedUri, recordTermType,
     identity.datatype ?? "", identity.lang ?? "", identity.bnodeQueryXml ?? "",
-    own.selectedRecordGraph, own.selectedRecordAuthor, selectedGraphScope,
+    own.selectedRecordGraph, own.selectedRecordAuthor, own.selectedRecordCategory, selectedGraphScope,
     browse.recordDescriptionQueryLimit, browse.preferredAlphabetLanguage].join("\u0000");
   const retryRecord = useMaestroComponentRetry(`record:${session.id}`);
   const currentRecordDescriptionKey = [recordSelectionScope, retryRecord].join("\u0000");
@@ -138,7 +138,7 @@ export function useRecordPivotWorkspace(
         } else {
           const data = await loadRecordDescription({ queryXml: identity.queryXml,
             value: selectedUri, termType: recordTermType, datatype: identity.datatype,
-            lang: identity.lang, limit: browse.recordDescriptionQueryLimit,
+            lang: identity.lang, typeFilter: own.selectedRecordCategory || undefined, limit: browse.recordDescriptionQueryLimit,
             preferredLanguage: browse.preferredAlphabetLanguage, signal: request.signal,
             graphs: selectedGraphs });
           if (request.signal.aborted) return;
@@ -164,7 +164,7 @@ export function useRecordPivotWorkspace(
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.id, selectedUri, recordTermType, identity.bnodeQueryXml,
       identity.datatype, identity.lang, identity.queryXml, own.selectedRecordGraph,
-      own.selectedRecordAuthor, selectedGraphScope, browse.recordDescriptionQueryLimit,
+      own.selectedRecordAuthor, own.selectedRecordCategory, selectedGraphScope, browse.recordDescriptionQueryLimit,
       browse.preferredAlphabetLanguage, currentRecordDescriptionKey]);
 
   // Discovered graphs are independent of DESCRIBE. A graph-discovery timeout

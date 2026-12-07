@@ -1361,7 +1361,12 @@ typeof step.length === "string"
     <StyledSelect aria-label="Virtuoso BIF function" className="w-full" value={bifStage?.canonicalName ?? ""} onChange={event=>{
       const spec=bifCatalog.find(item=>item.canonicalName===event.target.value);
       if(!spec){setBifStage(null);return;}
+      if(!pipeline.includes("bif")) {
+        if(pipeline.length>=3){setError("The pipeline already has three stages. Remove a stage before adding BIF.");return;}
+        setPipeline(current=>current.includes("bif")?current:[...current,"bif"]);
+      }
       setBifStage({canonicalName:spec.canonicalName,arguments:defaultBifArguments(spec,"{{input}}")});
+      setError("");
     }}>
       <option value="">Choose a BIF function…</option>
       {matchingBifs.map(item=><option key={item.canonicalName} value={item.canonicalName}>bif:{item.canonicalName} · {item.minArgCount ?? "?"}–{item.maxArgCount ?? "?"} args</option>)}

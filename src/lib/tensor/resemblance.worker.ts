@@ -75,7 +75,11 @@ async function run(request:TensorWorkerRequest):Promise<unknown>{
     case "previewAggregation":{
       if(!result||!evidence||!activeRegistry||!activeKinds||!plan||!population)throw new Error("No completed Tensor evidence is available for an aggregation preview.");
       const selected=byKey.get(request.input.selectedKey);
-      const roots=selected?rootContextsForFocus(result.ranked.map(item=>item.trace),population.focusId,plan.authoring.rootId,selected.term):result.ranked.slice(0,1).map(item=>item.trace);
+      const roots=selected
+        ?isLiteralOnlyFocus(evidence,population.focusId)&&selected.trace
+          ?[selected.trace]
+          :rootContextsForFocus(result.ranked.map(item=>item.trace),population.focusId,plan.authoring.rootId,selected.term)
+        :result.ranked.slice(0,1).map(item=>item.trace);
       if(!roots.length)throw new Error("The selected candidate has no completed Tensor trace for an aggregation preview.");
       const selectedTermKey=selected?sankeyTermKey(selected.term):undefined;
       const find=(trace:PolygonTrace):PolygonTrace|undefined=>{

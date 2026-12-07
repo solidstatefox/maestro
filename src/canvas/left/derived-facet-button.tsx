@@ -654,10 +654,10 @@ typeof step.length === "string"
     >
       <DialogContent
   aria-label="Derived Facet"
-  className="flex h-[82dvh] max-h-[90dvh] w-full max-w-5xl flex-col overflow-hidden p-4"
+  className="flex h-[82dvh] max-h-[90dvh] w-full min-w-0 max-w-5xl flex-col overflow-hidden p-4"
 >
-  <div className="flex min-h-0 flex-1 flex-col space-y-3 overflow-hidden pr-1">
-        <div className="flex min-h-0 flex-1 flex-col space-y-3 overflow-y-auto overflow-x-hidden pr-1">
+  <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col space-y-3 overflow-hidden pr-1">
+        <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col space-y-3 overflow-y-auto overflow-x-hidden pr-1">
           <div className="space-y-2">
             <DialogTitle>Derived Facet</DialogTitle>
 
@@ -716,7 +716,7 @@ typeof step.length === "string"
           </Label>
 
           <Tabs
-            className="flex min-h-0 flex-1 flex-col"
+            className="flex min-h-0 min-w-0 w-full max-w-full flex-1 flex-col"
             value={mode}
             onValueChange={value => {
               if (
@@ -737,8 +737,8 @@ typeof step.length === "string"
             </TabsList>
 
 
-<TabsContent value="functions">
-  <div className="space-y-2 rounded border p-2 text-sm">
+<TabsContent value="functions" className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden space-y-3 px-1 py-2">
+  <div className="min-w-0 space-y-3 rounded border p-3 text-sm">
     <div className="text-xs text-muted-foreground">
       Mathematical functions shared by function-plot and SPARQL/Virtuoso.
       Parameters can use numeric literals or bound Query Tree IDs.
@@ -1070,7 +1070,7 @@ typeof step.length === "string"
   </div>
 </TabsContent>
 
-            <TabsContent value="strings">
+            <TabsContent value="strings" className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-1 py-2">
   <div className="max-h-[22vh] space-y-3 overflow-y-auto rounded border p-3 text-sm">
                 <div className="space-y-1">
                   <div className="font-medium">Add text operation</div>
@@ -1328,14 +1328,14 @@ typeof step.length === "string"
 
             </TabsContent>
 
-            <TabsContent value="expression" className="flex min-h-0 flex-1 flex-col">
+            <TabsContent value="expression" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
               <CodeBlock
                 code={expression}
                 language="sparql"
                 filename="derived-facet.sparql"
                 editable
                 onChange={setExpression}
-                className="min-h-[24rem] w-full flex-1"
+                className="h-full min-h-0 w-full min-w-0 max-w-full flex-1"
               />
             </TabsContent>
 
@@ -1345,7 +1345,7 @@ typeof step.length === "string"
 
 
 
-<TabsContent value="pipeline">
+<TabsContent value="pipeline" className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-1 py-2">
   <div className="space-y-3 rounded border p-3 text-sm">
     <div className="font-medium">Pipeline passes ({pipeline.length}/3)</div>
 
@@ -1411,14 +1411,14 @@ typeof step.length === "string"
 
           </Tabs>
 
-          <div className="space-y-1 rounded border p-2">
+          <div className="min-w-0 space-y-1 rounded border p-2">
             <div className="text-xs font-medium">Generated SPARQL expression</div>
             <pre className="max-h-24 overflow-auto whitespace-pre-wrap break-all font-mono text-xs">
               {expressionText || `?${source.id}`}
             </pre>
           </div>
 
-          <div className="space-y-2 rounded border p-2 text-xs" aria-live="polite">
+          <div className="min-w-0 space-y-2 rounded border p-3 text-xs" aria-live="polite">
             <div className="flex items-center justify-between gap-2">
               <strong>Preview</strong>
               <Button variant="outline"

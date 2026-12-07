@@ -4,7 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { defaultHighlightStyle, StreamLanguage, syntaxHighlighting } from "@codemirror/language";
+import { HighlightStyle, StreamLanguage, syntaxHighlighting } from "@codemirror/language";
+import { tags } from "@lezer/highlight";
+import { useTheme } from "next-themes";
 import { sparql } from "@codemirror/legacy-modes/mode/sparql";
 import { stex } from "@codemirror/legacy-modes/mode/stex";
 import xmlFormat from "xml-formatter";
@@ -62,6 +64,8 @@ export function CodeBlock({
   onChange,
   ...props
 }: CodeBlockProps) {
+  const { resolvedTheme } = useTheme();
+  const lightTheme = resolvedTheme === "light";
   const editorUrl = useMemo(() => language.trim().toLowerCase() === "sparql"
     ? sparqlEditorUrl(executionAddr, code) : null, [executionAddr, language, code]);
   const [copied, setCopied] = useState(false);
@@ -69,6 +73,19 @@ export function CodeBlock({
   const editorHost = useRef<HTMLDivElement | null>(null);
   const editorView = useRef<EditorView | null>(null);
   const wrapCompartment = useMemo(() => new Compartment(), []);
+  const codeHighlightStyle = useMemo(() => HighlightStyle.define([
+    { tag: tags.keyword, color: lightTheme ? "#7c3aed" : "#c4b5fd" },
+    { tag: tags.number, color: lightTheme ? "#b45309" : "#fdba74" },
+    { tag: tags.string, color: lightTheme ? "#047857" : "#6ee7b7" },
+    { tag: tags.comment, color: lightTheme ? "#64748b" : "#94a3b8", fontStyle: "italic" },
+    { tag: tags.operator, color: lightTheme ? "#0369a1" : "#7dd3fc" },
+    { tag: tags.variableName, color: lightTheme ? "#1d4ed8" : "#93c5fd" },
+    { tag: tags.typeName, color: lightTheme ? "#0f766e" : "#5eead4" },
+    { tag: tags.propertyName, color: lightTheme ? "#9a3412" : "#fdba74" },
+    { tag: tags.atom, color: lightTheme ? "#a21caf" : "#e879f9" },
+    { tag: tags.meta, color: lightTheme ? "#475569" : "#cbd5e1" },
+    { tag: tags.punctuation, color: lightTheme ? "#475569" : "#cbd5e1" },
+  ]), [lightTheme]);
   const onChangeRef = useRef(onChange);
   useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
   useEffect(() => {
@@ -80,26 +97,26 @@ export function CodeBlock({
       doc: code,
       extensions: [
         lineNumbers(), history(), keymap.of([...defaultKeymap, ...historyKeymap]),
-        syntaxHighlighting(defaultHighlightStyle), languageExtension,
+        syntaxHighlighting(codeHighlightStyle), languageExtension,
         wrapCompartment.of(wrap ? EditorView.lineWrapping : []),
         EditorView.updateListener.of(update => {
           if (update.docChanged) onChangeRef.current?.(update.state.doc.toString());
         }),
         EditorView.theme({
-          "&": { height: "100%", backgroundColor: "#0d1117", color: "#e6edf3" },
+          "&": { height: "100%", backgroundColor: lightTheme ? "#ffffff" : "#0d1117", color: lightTheme ? "#1f2937" : "#e6edf3" },
           ".cm-scroller": { overflow: "auto", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", lineHeight: "1.5rem" },
-          ".cm-gutters": { backgroundColor: "#0d1117", color: "#64748b", border: "none", borderRight: "1px solid rgba(255,255,255,.1)" },
-          ".cm-activeLineGutter, .cm-activeLine": { backgroundColor: "rgba(255,255,255,.04)" },
-          ".cm-content": { caretColor: "#e6edf3", cursor: "text" },
+          ".cm-gutters": { backgroundColor: lightTheme ? "#f8fafc" : "#0d1117", color: lightTheme ? "#64748b" : "#94a3b8", border: "none", borderRight: lightTheme ? "1px solid #e2e8f0" : "1px solid rgba(255,255,255,.1)" },
+          ".cm-activeLineGutter, .cm-activeLine": { backgroundColor: lightTheme ? "rgba(15,23,42,.045)" : "rgba(255,255,255,.04)" },
+          ".cm-content": { caretColor: lightTheme ? "#1f2937" : "#e6edf3", cursor: "text" },
           "&.cm-focused": { outline: "none" },
-          ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: "rgba(56,139,253,.35)" },
+          ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: lightTheme ? "rgba(37,99,235,.2)" : "rgba(56,139,253,.35)" },
         }),
       ],
     });
     const view = new EditorView({ state, parent: editorHost.current });
     editorView.current = view;
     return () => { view.destroy(); editorView.current = null; };
-  }, [editable, language, wrapCompartment]);
+  }, [editable, language, wrapCompartment, codeHighlightStyle, lightTheme]);
   useEffect(() => {
     const view = editorView.current;
     if (!view) return;
@@ -154,14 +171,14 @@ export function CodeBlock({
 
   return (
     <div
-      className={`flex min-h-0 flex-col overflow-hidden rounded-md border bg-[#0d1117] text-xs text-[#e6edf3] [&_.hljs-tag]:text-sky-300 [&_.hljs-name]:text-sky-200 [&_.hljs-attr]:text-amber-200 [&_.hljs-string]:text-emerald-300 [&_.hljs-keyword]:text-violet-300 [&_.hljs-built_in]:text-cyan-300 [&_.hljs-comment]:text-slate-500 [&_.hljs-number]:text-orange-300 ${className}`}
+      className={`flex min-h-0 flex-col overflow-hidden rounded-md border text-xs ${lightTheme ? "border-slate-200 bg-white text-slate-800 [&_.hljs-tag]:text-sky-700 [&_.hljs-name]:text-sky-800 [&_.hljs-attr]:text-amber-800 [&_.hljs-string]:text-emerald-700 [&_.hljs-keyword]:text-violet-700 [&_.hljs-built_in]:text-cyan-700 [&_.hljs-comment]:text-slate-500 [&_.hljs-number]:text-orange-700" : "border-slate-700 bg-[#0d1117] text-[#e6edf3] [&_.hljs-tag]:text-sky-300 [&_.hljs-name]:text-sky-200 [&_.hljs-attr]:text-amber-200 [&_.hljs-string]:text-emerald-300 [&_.hljs-keyword]:text-violet-300 [&_.hljs-built_in]:text-cyan-300 [&_.hljs-comment]:text-slate-400 [&_.hljs-number]:text-orange-300"} ${className}`}
       {...props}
     >
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-3 py-2">
-        <span className="truncate font-mono text-[11px] text-slate-300">{filename}</span>
+      <div className={`flex shrink-0 items-center justify-between gap-3 border-b px-3 py-2 ${lightTheme ? "border-slate-200" : "border-white/10"}`}>
+        <span className={`truncate font-mono text-[11px] ${lightTheme ? "text-slate-600" : "text-slate-300"}`}>{filename}</span>
         <div className="flex shrink-0 items-center gap-2">
           {editorUrl && <a href={editorUrl} target="_blank" rel="noopener noreferrer"
-            className="inline-flex h-7 items-center gap-1 rounded border border-white/15 px-2 text-slate-200 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+            className={`inline-flex h-7 items-center gap-1 rounded border px-2 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${lightTheme ? "border-slate-300 text-slate-700" : "border-white/15 text-slate-200 hover:bg-white/10"}`}
             aria-label="Open SPARQL in Virtuoso query editor" title="Open in Virtuoso SPARQL editor (does not execute automatically)">
             <Play className="size-3.5" aria-hidden="true" />Execute
           </a>}
@@ -169,7 +186,7 @@ export function CodeBlock({
           <button
             type="button"
             onClick={() => setWrap((current) => !current)}
-            className={`inline-flex size-7 items-center justify-center rounded border border-white/15 text-slate-200 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${wrap ? "bg-white/15" : ""}`}
+            className={`inline-flex size-7 items-center justify-center rounded border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${lightTheme ? "border-slate-300 text-slate-700 hover:bg-slate-100" : "border-white/15 text-slate-200 hover:bg-white/10"} ${wrap ? (lightTheme ? "bg-slate-100" : "bg-white/15") : ""}`}
             aria-label={wrap ? "Disable line wrapping" : "Enable line wrapping"}
             aria-pressed={wrap}
             title={wrap ? "Disable line wrapping" : "Enable line wrapping"}
@@ -179,7 +196,7 @@ export function CodeBlock({
           <button
             type="button"
             onClick={() => void copyCode()}
-            className="inline-flex size-7 items-center justify-center rounded border border-white/15 text-slate-200 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+            className={`inline-flex size-7 items-center justify-center rounded border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${lightTheme ? "border-slate-300 text-slate-700 hover:bg-slate-100" : "border-white/15 text-slate-200 hover:bg-white/10"}`}
             aria-label={copied ? "Copied code" : "Copy code"}
             title={copied ? "Copied" : "Copy code"}
           >
@@ -200,7 +217,7 @@ export function CodeBlock({
         <pre className={wrap ? "w-full min-w-0" : "min-w-max"}><code>
           {lines.map((line, index) => (
             <span key={index} className="grid grid-cols-[3.5rem_minmax(0,1fr)] pr-4 hover:bg-white/[0.035]">
-              <span aria-hidden="true" className="select-none border-r border-white/10 pr-3 text-right text-slate-500">{index + 1}</span>
+              <span aria-hidden="true" className={`select-none border-r pr-3 text-right ${lightTheme ? "border-slate-200 text-slate-500" : "border-white/10 text-slate-500"}`}>{index + 1}</span>
               <span className={`pl-4 ${wrap ? "whitespace-pre-wrap break-words" : "whitespace-pre"}`} dangerouslySetInnerHTML={{ __html: line }} />
             </span>
           ))}

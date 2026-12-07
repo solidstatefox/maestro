@@ -4,10 +4,12 @@ on:
     paths:
       - 'src/lib/tensor/**'
       - 'src/components/ui/tensor-axis-editor.tsx'
-      - 'src/canvas/tab/view/resemblance-provider.tsx'
+      - 'src/components/ui/code-block.tsx'
+      - 'src/canvas/left/derived-facet-button.tsx'
       - 'src/canvas/tab/view/resemblance-provider.tsx'
       - 'graph/tensor/**'
       - 'tests/maestro-tensor-*.test.*'
+      - 'tests/maestro-shared-codeblock-theme-and-aggregation-preview.test.cjs'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/maestro-tensor-targeted-verification.yml'

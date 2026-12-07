@@ -42,12 +42,14 @@ test('cleared result selection exposes the normal Record hover Code Block with e
   const pane=read('canvas/right/pane.tsx');
   const record=read('canvas/right/record.tsx');
   const common=read('lib/overview-common-properties.ts');
+  assert.match(ctrl,/commonPopulationXml: common\.queries\.populationXml/);
   assert.match(ctrl,/commonCountSparql: common\.queries\.count/);
   assert.match(ctrl,/commonValuesSparql: common\.queries\.values/);
   assert.match(pane,/\(selectedUri \|\| recordSelectionCleared\) && <div className="inline-flex max-w-0/);
   assert.match(pane,/query=\{recordSelectionCleared \? \(recordDebug\.commonCountSparql/);
   assert.match(pane,/common-record-source-fct/);
+  assert.match(pane,/common-record-population-fct/);
   assert.match(pane,/common-record-values/);
-  assert.match(record,/commonCountSparql: "", commonValuesSparql: ""/);
-  assert.match(common,/queries:\{endpoint:queries\.endpoint,count:queries\.count,values:valuesQuery\}/);
+  assert.match(record,/commonPopulationXml: "", commonCountSparql: "", commonValuesSparql: ""/);
+  assert.match(common,/queries:\{endpoint:queries\.endpoint,populationXml:queries\.populationXml,count:queries\.count,values:valuesQuery\}/);
 });

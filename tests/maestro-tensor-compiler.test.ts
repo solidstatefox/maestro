@@ -11,6 +11,7 @@ import {ensureFctQueryIds} from "../src/lib/fct-node-identity";
 import {sankeyTermKey} from "../src/lib/sankey-query-tree";
 import {compileTensorExecutionPlan,materializeTensorExecutionPlan} from "../src/lib/tensor/execution-plan";
 import {executeTensorPlan} from "../src/lib/tensor/executor";
+import {makeSpiderGeometry} from "../src/lib/tensor/resemblance-presentation";
 import {acquireSankeyDescendants} from "../src/lib/sankey-evidence";
 import type {FctQueryTree,FctQueryNode} from "../src/lib/fct-query";
 const manifest=JSON.parse(readFileSync("graph/manifest.json","utf8")) as Record<string,string>;
@@ -219,6 +220,8 @@ test("literal-valued parent projects nested derived facets as BIND evidence and 
  const result=await executeTensorPlan(materialized,registry,{});
  assert.equal(result.ranked.length,1);
  assert.equal(result.ranked[0].root.value,"urn:candidate");
+  const geometry=makeSpiderGeometry(plan.authoring.prototype.axes,[{key:"urn:candidate",label:"Candidate",color:"#2563eb",trace:result.ranked[0].trace}],value=>value,plan.authoring.presentationBranches);
+  for(const id of ["g","n","u"]){assert.ok(geometry.anchors.some(anchor=>anchor.branchId===id),`missing recursive Spider anchor ${id}`);assert.ok(geometry.series[1].vertices.some(vertex=>vertex.branchId===id),`missing recursive candidate polygon vertex ${id}`);}
 });
 
 test("unsupported semantics fail closed instead of inventing a population",()=>{

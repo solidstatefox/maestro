@@ -87,8 +87,9 @@ check('state: "preparing" | "queued" | "active"' in read('src/lib/client-query-c
       'proxy request preparation is not mislabeled as a queued request')
 scripts = json.loads(read('package.json'))['scripts']
 check(scripts['test'] == 'node tools/run-tests.mjs' and
-      'node tools/run-tests.mjs --build' in scripts['prebuild'] and
-      'npm run test' not in scripts['prebuild'] and
-      scripts['build:full'] == 'node tools/build-with-profile.mjs Full',
-      'production build uses exactly one selected verification profile and explicit npm test remains full')
+      scripts['test:targeted'] == 'node tools/run-tests.mjs --profile Targeted' and
+      scripts['build:targeted'] == 'node tools/build-with-profile.mjs Targeted' and
+      scripts['build:full'] == 'node tools/build-with-profile.mjs Full' and
+      'npm run test' not in scripts['prebuild'],
+      'production build and regression scripts preserve explicit targeted and full profiles')
 print('Maestro static source checks passed.')

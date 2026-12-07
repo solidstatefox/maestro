@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/components/u
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupButton } from "@/components/ui/input-group";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { CodeBlock } from "@/components/ui/code-block";
@@ -1354,16 +1355,20 @@ typeof step.length === "string"
     <Input aria-label="Search BIF functions" value={bifSearch} onChange={event=>setBifSearch(event.target.value)} placeholder="Search canonical names and aliases…" />
     <div className="flex items-center justify-between gap-2">
       <span className="text-xs text-muted-foreground">{graphServer?.metadata?.bif.complete ? `${graphServer.metadata.bif.functionCount.toLocaleString()} functions · ${graphServer.metadata.discoveredAt}` : "Catalog not loaded"}</span>
-      <Button type="button" size="sm" variant="outline" disabled={!graphServerUrl || refreshingBif} onClick={()=>{
-        if (!graphServerUrl) return;
-        setRefreshingBif(true);
-        setBifRefreshError("");
-        window.dispatchEvent(new CustomEvent("maestro:graph-server-metadata-refresh",{detail:{endpoint:graphServerUrl}}));
-      }}>
-        <RefreshCw className={refreshingBif?"mr-1 size-3.5 animate-spin":"mr-1 size-3.5"} aria-hidden="true"/>
-        {refreshingBif?"Refreshing…":"Refresh catalog"}
-      </Button>
-      {bifRefreshError && <ErrorDetails prefix="BIF catalog refresh" error={bifRefreshError} iconOnly />}
+      <InputGroup className="w-auto flex-nowrap">
+        <InputGroupButton type="button" variant="outline" disabled={!graphServerUrl || refreshingBif} onClick={()=>{
+          if (!graphServerUrl) return;
+          setRefreshingBif(true);
+          setBifRefreshError("");
+          window.dispatchEvent(new CustomEvent("maestro:graph-server-metadata-refresh",{detail:{endpoint:graphServerUrl}}));
+        }}>
+          <RefreshCw className={refreshingBif?"size-3.5 animate-spin":"size-3.5"} aria-hidden="true"/>
+          {refreshingBif?"Refreshing…":"Refresh catalog"}
+        </InputGroupButton>
+        {bifRefreshError && <InputGroupAddon align="inline-end" className="pl-0 pr-1">
+          <ErrorDetails prefix="BIF catalog refresh" error={bifRefreshError} iconOnly className="rounded p-1.5"/>
+        </InputGroupAddon>}
+      </InputGroup>
     </div>
 
     <StyledSelect aria-label="Virtuoso BIF function" className="w-full" value={bifStage?.canonicalName ?? ""} onChange={event=>{

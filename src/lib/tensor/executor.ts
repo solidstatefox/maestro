@@ -110,7 +110,7 @@ async function evaluatePolymorphicAggregation(
   let expression=custom.latex;
   const calls=[...expression.matchAll(/\\nu\\delta\\s*\\(\\s*(x_[1-9][0-9]*)\\s*\\)|\\delta\\s*\\(\\s*(x_[1-9][0-9]*)\\s*\\)/g)];
   const computed=new Map<string,number>();
-  const resolvedColumns:{name:string;value:string}[]=[];
+  const resolvedColumns:{name:string;value:string}[]=[],distanceColumns:{name:string;value:string}[]=[];
   for(const call of calls){
     const argumentName=call[1]??call[2],normalized=Boolean(call[1]),term=raw.get(argumentName);
     if(!term)return fail(`polymorphic distance references unbound argument ${argumentName}`);
@@ -140,7 +140,7 @@ async function evaluatePolymorphicAggregation(
       }
       if(!Number.isFinite(value))return fail(`polymorphic distance ${argumentName} did not produce a finite result`);
       computed.set(cacheKey,value);
-      resolvedColumns.push({name:normalized?`\\nu\\delta(${argumentName})`:`\\delta(${argumentName})`,value:String(value)});
+      distanceColumns.push({name:normalized?`\\nu\\delta(${argumentName})`:`\\delta(${argumentName})`,value:String(value)});
     }
     expression=expression.replace(call[0],`(${String(value)})`);
   }
@@ -149,6 +149,7 @@ async function evaluatePolymorphicAggregation(
     const term=raw.get(argument.name)!;
     resolvedColumns.push({name:argument.name,value:term.type==="uri"?`<${term.value}>`:term.type==="bnode"?`_:${term.value}`:term.value});
   }
+  resolvedColumns.push(...distanceColumns);
   if(/(^|[^A-Za-z0-9_])M([^A-Za-z0-9_]|$)/.test(expression)){
     const scales:number[]=[];
     const seen=new Set<string>();

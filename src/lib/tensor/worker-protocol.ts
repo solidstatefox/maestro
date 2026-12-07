@@ -16,7 +16,7 @@ export type EvidenceBytes={status:number;partial:boolean;scope:string;bytes:Arra
 export type LabelSnapshot=ReturnType<typeof snapshotTensorLabels>;
 export type FocusSummary=Omit<FocusedTensorPopulation,"entries"|"axes"|"branches"> & {count:number;rows:ProviderResultRow[];comparisons:number;needsFocused:boolean};
 export type TensorWorkerCommands={
-  compute:{input:{plan:TensorExecutionPlan;evidence?:EvidenceBytes;registry:ReturnType<TensorCatalog["workerSource"]>;kinds:ReturnType<typeof snapshotMaestroKindDefinitions>;remoteEntryPoints?:readonly string[];resolvedAggregationBindings:readonly {row:number;nodeId:string;value:number}[]};output:null};
+  compute:{input:{plan:TensorExecutionPlan;evidence?:EvidenceBytes;registry:ReturnType<TensorCatalog["workerSource"]>;kinds:ReturnType<typeof snapshotMaestroKindDefinitions>;remoteEntryPoints?:readonly string[]};output:null};
   focus:{input:{plan:TensorExecutionPlan;labels:LabelSnapshot};output:FocusSummary};
   previewAggregation:{input:{branchId:string;custom:CustomAggregation};output:CustomAggregationPreview};
   focusedEvidence:{input:{plan:TensorExecutionPlan;path:SankeyQueryBranch[];evidence:EvidenceBytes};output:FocusSummary};

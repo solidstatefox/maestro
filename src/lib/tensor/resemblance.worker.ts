@@ -70,7 +70,7 @@ async function run(request:TensorWorkerRequest):Promise<unknown>{
       candidateShape=nextShape;
       if(nextMetricIdentity!==metricIdentity)comparisonMemo={raw:new Map(),normalized:new Map(),polygons:new Map(),limit:100000};
       evidenceIdentity=nextEvidenceIdentity;metricIdentity=nextMetricIdentity;
-      result=await phase("metric evaluation and ranking",()=>executeTensorPlan({plan:input.plan,evidence:evidence!,candidates:candidates!,complete:true},registry,{batchSize:4096,kinds:activeKinds,memo:comparisonMemo,resolvedAggregationBindings:input.resolvedAggregationBindings}));return null;}
+      result=await phase("metric evaluation and ranking",()=>executeTensorPlan({plan:input.plan,evidence:evidence!,candidates:candidates!,complete:true},registry,{batchSize:4096,kinds:activeKinds,memo:comparisonMemo}));return null;}
     case "previewAggregation":{
       if(!result||!evidence||!activeRegistry||!activeKinds||!plan)throw new Error("No completed Tensor evidence is available for an aggregation preview.");
       const ranked=result.ranked[0];if(!ranked)throw new Error("No scored candidate is available for an aggregation preview.");

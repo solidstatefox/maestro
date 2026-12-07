@@ -20,7 +20,6 @@ import {REMOTE_TENSOR_ENTRY_POINTS} from "@/lib/tensor/remote-entry-points";
 import {providerComparisonExecutor} from "@/lib/tensor/provider-comparisons";
 import {providerTensorRegistry} from "@/lib/tensor/provider-registry";
 import {resolveTensorMathDependencies} from "@/lib/tensor/math-dependencies";
-import {resolveProviderAggregationBindings} from "@/lib/tensor/provider-aggregation-bindings";
 import {tensorFocusPath,type SpiderInterpolation,type SpiderGeometry,type SpiderVertex} from "@/lib/tensor/resemblance-presentation";
 import {configuredTimeoutMs} from "@/lib/maestro-query-timeouts";
 import {effectiveMaestroLanguage} from "@/lib/maestro-language";
@@ -133,26 +132,24 @@ export async function mountResemblanceProvider(target:HTMLElement,api:MaestroPro
     const key=JSON.stringify([evidenceKey,kinds.revision,plan.authoring.rankKey,registry.definitions,registry.missing,remoteEntryPoints]);
     api.publishPopulationQuery({xml:plan.authoring.populationXml,bnodeXml:context.queryXml,sparql:plan.sparql,addr:plan.authoring.populationTree.attributes.addr},signal);
     const cached=memo?.value as ResemblanceWorkerClient|undefined;
-    let resolvedAggregationBindings=memo?.tensorMathBindings as readonly {row:number;nodeId:string;value:number}[]|undefined;
     const reuse=Boolean(memo?.key===key&&cached?.alive);
     if(reuse&&cached)worker=cached;
-    else if(cached?.alive&&memo?.evidenceKey===evidenceKey&&resolvedAggregationBindings){
+    else if(cached?.alive&&memo?.evidenceKey===evidenceKey){
       worker=cached;
       status("Updating Tensor comparisons…");
-      await worker.call("compute",{plan,registry:registry.workerSource(),kinds,remoteEntryPoints,resolvedAggregationBindings},signal,phase,[],remote);
+      await worker.call("compute",{plan,registry:registry.workerSource(),kinds,remoteEntryPoints},signal,phase,[],remote);
     } else {
       memo?.dispose?.();
       worker=new ResemblanceWorkerClient();
       status("Acquiring complete relationship-path evidence…");
       const response=await api.executeEvidenceQuery({addr:plan.authoring.populationTree.attributes.addr,sparql:plan.sparql,timeoutMs:timeout},signal);
       signal.throwIfAborted();
-      resolvedAggregationBindings=resolveProviderAggregationBindings(plan,response,kinds);
       status("Comparing candidate tensors…");
-      await worker.call("compute",{plan,evidence:response,registry:registry.workerSource(),kinds,remoteEntryPoints,resolvedAggregationBindings},signal,phase,[response.bytes],remote);
+      await worker.call("compute",{plan,evidence:response,registry:registry.workerSource(),kinds,remoteEntryPoints},signal,phase,[response.bytes],remote);
     }
     signal.throwIfAborted();api.getWorkspaceContext(signal);
     const memories=memo?.evidenceKey===evidenceKey&&memo?.presentation?memo.presentation as Map<string,PresentationMemory>:new Map<string,PresentationMemory>();
-    if(memo){const owned=worker;memo.key=key;memo.evidenceKey=evidenceKey;memo.value=owned;memo.tensorMathBindings=resolvedAggregationBindings;memo.presentation=memories;memo.dispose=()=>owned.dispose();}
+    if(memo){const owned=worker;memo.key=key;memo.evidenceKey=evidenceKey;memo.value=owned;memo.presentation=memories;memo.dispose=()=>owned.dispose();}
     status("Preparing focused population…");
     let population=await worker.call("focus",{plan,labels:snapshotTensorLabels()},signal,phase);
     if(population.needsFocused){

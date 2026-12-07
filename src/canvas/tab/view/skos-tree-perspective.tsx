@@ -41,7 +41,7 @@ export function SkosTreePerspective({workspace}:{workspace:WorkspaceController})
      <span className="truncate font-medium">{label}</span>{concept.schemes.length>0&&<span className="ml-1 truncate text-[10px] text-muted-foreground">{concept.schemes.map(s=>data.hierarchy.schemeLabels.get(s)??toLabel(s,"OBJECT")).join(", ")}</span>}{concept.explicitTop&&<span className="text-[10px] text-muted-foreground">Top</span>}
     </div>
    </td>
-   {facets.map(f=>{const a=own?.get(f),b=rolled?.get(f);return <td key={f} className="min-w-32 border-l px-2 py-1.5 text-right tabular-nums" title={"Own "+(a?.sum??0)+" ("+(a?.count??0)+") · rolled "+(b?.sum??0)+" ("+(b?.count??0)+" unique samples)"}>{a?number(a.sum):"—"} <span className="text-muted-foreground">/ {b?number(b.sum):"—"}</span></td>; }),
+   {facets.map(f=>{const a=own?.get(f),b=rolled?.get(f);return <td key={f} className="min-w-32 border-l px-2 py-1.5 text-right tabular-nums" title={"Own "+(a?.sum??0)+" ("+(a?.count??0)+") · rolled "+(b?.sum??0)+" ("+(b?.count??0)+" unique samples)"}>{a?number(a.sum):"—"} <span className="text-muted-foreground">/ {b?number(b.sum):"—"}</span></td>; })}</tr>,
    ...(open?children.flatMap(child=>rows(child,next,depth+1)):[])];
  };
  if(!workspace.foregroundCapabilities.perspective)return <p role="status" className="p-4 text-sm text-muted-foreground">{workspace.searchError||"Waiting for the current Results execution context…"}</p>;

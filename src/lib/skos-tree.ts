@@ -97,7 +97,7 @@ export function validateSkosAggregateExpression(expression:string):string{
  return value;
 }
 
-export function buildSkosPerspectiveQueries(queryXml:string,aggregateCards:readonly SkosAggregateCard[]=[]): {endpoint:string;hierarchyQuery:string;numericQuery:string;aggregateQuery:string|null;aggregateColumns:readonly {id:string;column:string}[];aggregateErrors:ReadonlyMap<string,string>}{
+export function buildSkosPerspectiveQueries(queryXml:string,aggregateCards:readonly SkosAggregateCard[]=[]): {endpoint:string;hierarchyQuery:string;numericQuery:string;aggregateQuery:string|null;aggregateColumns:readonly {id:string;column:string}[];aggregateErrors:Map<string,string>}{
  const compiled=compileFctScopeToSparql(queryXml);
  if(!/^\?[A-Za-z][A-Za-z0-9_]*$/.test(compiled.target))throw new Error("The active FCT view must focus resources.");
  const {prefix,where}=splitCompiledSelect(compiled.query);

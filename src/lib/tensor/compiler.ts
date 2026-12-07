@@ -14,7 +14,7 @@ export type ComparisonProvenance = "query-tree" | "metric";
 type PrototypeTerm = {id:string;term:SankeyTerm;unionId?:string;provenance?:ComparisonProvenance;exactAlternative?:boolean};
 export type PrototypeFeature = Readonly<PrototypeTerm & {weight:number;children:readonly PrototypeAxis[]}>;
 export type PrototypeAxis = Readonly<{ branch: SankeyQueryBranch; features: readonly PrototypeFeature[]; specification: AxisSpecification; hardRid?: string }>;
-export type TensorEvidenceBranch = Readonly<{ id: string; iri: string; direction: "forward" | "reverse"; hardRid?: string; inference?: string; sameAs?: boolean; children: readonly TensorEvidenceBranch[] }>;
+export type TensorEvidenceBranch = Readonly<{ id: string; iri: string; direction: "forward" | "reverse"; hardRid?: string; derived?: boolean; inference?: string; sameAs?: boolean; children: readonly TensorEvidenceBranch[] }>;
 export type TensorAuthoringPlan = Readonly<{
   rootId: string; prototype: Readonly<{ term: SankeyTerm; sourceTerms: readonly SankeyTerm[]; axes: readonly PrototypeAxis[]; polygon: PolygonSpecification }>;
   populationTree: FctQueryTree; populationXml: string; branches: readonly TensorEvidenceBranch[];
@@ -144,7 +144,7 @@ if(n.attributes.uid||truth(n.attributes.exclude)) error(`scoring relationship ${
         const features=featureTerms.map(f=>Object.freeze({...f,weight:spec.weights[f.id],children:child.axes}));
         const scoringBranch={...branch,children:child.axes.map(a=>a.branch)};
         axes.push(Object.freeze({branch:scoringBranch,features,specification:spec,...(correlated?{hardRid:n.attributes.rid}:{})}));
-        evidence.push(Object.freeze({id:n.id,iri:branch.iri,direction:branch.direction,...(correlated?{hardRid:n.attributes.rid}:{}),...(n.attributes.inference?{inference:n.attributes.inference}:{}),...(truth(n.attributes.same_as)?{sameAs:true}:{}),children:child.evidence}));
+        evidence.push(Object.freeze({id:n.id,iri:branch.iri,direction:branch.direction,...(correlated?{hardRid:n.attributes.rid}:{}),...(["inline","function","regex","split"].includes(n.attributes.derive??"")?{derived:true}:{}),...(n.attributes.inference?{inference:n.attributes.inference}:{}),...(truth(n.attributes.same_as)?{sameAs:true}:{}),children:child.evidence}));
         continue;
       }
       if(n.name==="status") error("Status federation needs explicit authorized evidence execution; not supported in Stage 3");

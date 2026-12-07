@@ -60,6 +60,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
     // This controller is only the caller's withdrawal signal. It does not
     // authorize work or become the bridge mount signal.
     const intent = new AbortController();
+    setIncomplete(false);setIncompleteMessage("");
     const scope = {tab:"view",ribbon:`perspectives:${providerUri}`} as const;
     void foregroundCoordinator.execute(scope, async signal => {
       signal.throwIfAborted();

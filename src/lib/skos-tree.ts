@@ -110,7 +110,6 @@ export function buildSkosPerspectiveQueries(queryXml:string,aggregateCards:reado
   ${scope}
   ?focus (<${SKOS}broader>|^<${SKOS}broader>|<${SKOS}narrower>|^<${SKOS}narrower>|<${SKOS}broaderTransitive>|^<${SKOS}broaderTransitive>|<${SKOS}narrowerTransitive>|^<${SKOS}narrowerTransitive>)* ?concept .
   OPTIONAL { ${relation} }
-  OPTIONAL { ?related ?relation ?concept . FILTER(?relation = <${SKOS}hasTopConcept>) }
  }`;
  const numericQuery=`${prefix} SELECT DISTINCT ?concept ?numericPredicate ?numericValue WHERE {\n  ${scope}\n  ?focus (<${SKOS}broader>|^<${SKOS}broader>|<${SKOS}narrower>|^<${SKOS}narrower>|<${SKOS}broaderTransitive>|^<${SKOS}broaderTransitive>|<${SKOS}narrowerTransitive>|^<${SKOS}narrowerTransitive>)* ?concept .\n  ?concept ?numericPredicate ?numericValue . FILTER(isNumeric(?numericValue))\n }`;\n let aggregateQuery:string|null=null;
  if(aggregateCards.length){

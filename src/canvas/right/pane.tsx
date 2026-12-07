@@ -659,6 +659,19 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                     </DropdownMenuContent>
                     </DropdownMenu>
                   </div>
+                  {recordTypeOptions.length > 0 && <div className="inline-flex min-w-0 items-stretch overflow-hidden rounded-md border text-xs">
+                    <span className="inline-flex shrink-0 items-center border-r bg-muted/40 px-2 text-muted-foreground">Categories</span>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild><button type="button" aria-label="Record category" title="Filter Record description by rdf:type" className="inline-flex min-w-0 max-w-64 items-center gap-1 px-3 py-1.5 hover:bg-accent">
+                        <span className="truncate">{selectedRecordCategory ? toLabel(selectedRecordCategory) : "All categories"}</span><ChevronDown className="size-3.5 shrink-0" />
+                      </button></DropdownMenuTrigger>
+                      <DropdownMenuContent align="start" className="max-h-72 w-80 overflow-auto">
+                        <DropdownMenuItem onSelect={() => { setSelectedRecordCategory(""); setRecordDescriptionPage(0); setFormattedRecordHtml(""); }}>All categories</DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        {recordTypeOptions.map(type => <DropdownMenuItem key={type} onSelect={() => { setSelectedRecordCategory(type); setRecordDescriptionPage(0); setFormattedRecordHtml(""); }} title={type}>{toLabel(type)}</DropdownMenuItem>)}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>}
                   <div className="inline-flex min-w-0 items-stretch overflow-hidden rounded-md border text-xs">
                     <span className="inline-flex shrink-0 items-center border-r bg-muted/40 px-2 text-muted-foreground">Kind</span>
                     <DropdownMenu>

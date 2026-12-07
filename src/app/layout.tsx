@@ -4,6 +4,7 @@ import { ICON_STROKE_WIDTH } from "@/constants";
 import Script from "next/script";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import "@glideapps/glide-data-grid/dist/index.css";
 import { DisableNativeTooltips } from "@/components/ui/disable-native-tooltips";
 import { ThemeProvider } from "@/components/theme-provider";
 

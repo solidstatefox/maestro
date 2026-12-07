@@ -182,7 +182,7 @@ test('abort, missing evidence, malformed candidate axes and invalid input fail c
  const abort=new AbortController();abort.abort();await assert.rejects(executeTensorPlan(materialized([a],[c]),registry,{signal:abort.signal}),/abort/i);
  await assert.rejects(executeTensorPlan({...materialized([a],[c]),complete:false} as unknown as MaterializedTensorPlan,registry,{}),/complete evidence/);
  await assert.rejects(run([a],[candidate('x',[])]),/axis identity/);
- const incompatible=await run([a],[candidate('x',[ca('p',[object(text('100'))])])]);assert.equal(incompatible.ranked[0].score,0);assert.match(incompatible.ranked[0].trace.axes[0].features[0].pairs[0].incompatibility??'',/numeric datatype|typed numeric/);
+ const incompatible=await run([a],[candidate('x',[ca('p',[object(text('100'))])])]);assert.equal(incompatible.ranked.length,0);assert.equal(incompatible.rejected.length,1);assert.match(incompatible.rejected[0].axes[0].features[0].pairs[0].incompatibility??'',/numeric datatype|typed numeric/);
  await assert.rejects(run([a],[candidate('x',[ca('p',[object(num(100)),object(num(100))])])]),/duplicate candidate/);
  const empty=await run([a],[]);assert.equal(empty.populationSize,0);assert.deepEqual(empty.ranked,[]);
 });
@@ -292,7 +292,7 @@ test('custom aggregation gathers sibling arguments across factorized witness row
   axis('nq',[feat('blue',num(512))])
  ];
  const custom:PolygonSpecification={...polygon,customAggregation:{
-  latex:String.raw`1-\\frac{\\sqrt{(?n3-x_1)^2+(?np-x_2)^2+(?nq-x_3)^2}}{255\\sqrt{3}}`,
+  latex:String.raw`1-\frac{\sqrt{(?n3-x_1)^2+(?np-x_2)^2+(?nq-x_3)^2}}{255\sqrt{3}}`,
   arguments:ids.map((nodeId,index)=>({name:`x_${index+1}`,nodeId}))
  }};
  const root=u('candidate');
@@ -401,8 +401,8 @@ test('recursive Ontological parent yields to explicitly scored child features, i
 });
 test('custom aggregation applies recursively without bypassing the parent polygon stages',async()=>{
  const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\frac{x_1+x_2}{2}`,arguments:[{name:'x_1',nodeId:'a1'},{name:'x_2',nodeId:'b2'}]}};
- const child=axis('child',[feat('leaf',num(100))],spec({polygon:custom}));
- const parent=axis('parent',[feat('nested',b('nested'),1,[child])],spec({mode:'recursive',metric:undefined,normalization:undefined}));
+ const child=axis('child',[feat('leaf',num(100))]);
+ const parent=axis('parent',[feat('nested',b('nested'),1,[child])],spec({mode:'recursive',metric:undefined,normalization:undefined,polygon:custom}));
  const root=candidate('c',[ca('parent',[object(u('nested'),[ca('child',[object(num(100))])])])]);
  const result=await executeTensorPlan(materialized([parent],[root],polygon,{a1:num(0.2),b2:num(0.8)}),registry,{});
  near(result.ranked[0].trace.axes[0].features[0].pairs[0].child!.base!,0.5);

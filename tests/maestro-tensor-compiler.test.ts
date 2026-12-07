@@ -171,7 +171,7 @@ test("hard nested filters retain the exact parent relationship binding",()=>{
  const plan=compileTensorAuthoring(tree,registry);assert.equal(plan.branches[0].hardRid,"d");assert.equal(plan.branches[0].children[0].hardRid,"e");assert.match(plan.populationXml,/urn:school/);assert.match(plan.populationXml,/urn:country/);assert.match(plan.populationXml,/urn:enrollment/);
 });
 
-test("literal-valued parent projects nested derived facets as BIND evidence and scores candidate polygons",()=>{
+test("literal-valued parent projects nested derived facets as BIND evidence and scores candidate polygons",async()=>{
  const child=(id:string,valueId:string,axisId:string,metricId:string,normalizationId:string,paramId:string,weightId:string,value:string)=>prop(id,"urn:maestro:derived:"+id,[
   lit(valueId,value,"decimal"),
   n(axisId,"axis",{},[
@@ -216,7 +216,7 @@ test("literal-valued parent projects nested derived facets as BIND evidence and 
  assert.deepEqual(candidate.axes[0].objects[0].axes.map(a=>a.objects[0]?.term.value),["555","508","512"]);
  assert.equal(materialized.evidence.edges.length,3);
  assert.ok(materialized.evidence.edges.every(edge=>edge.branchId==="b"));
- const result=executeTensorPlan(materialized,registry,{});
+ const result=await executeTensorPlan(materialized,registry,{});
  assert.equal(result.ranked.length,1);
  assert.equal(result.ranked[0].root.value,"urn:candidate");
 });

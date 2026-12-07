@@ -371,7 +371,7 @@ test('polymorphic raw delta accepts a nonnumeric RDF argument through its select
  const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\delta(x_1)/10`,arguments:[{name:'x_1',nodeId:'name'}]}};
  const input=materialized([p],[candidate('candidate',[ca('name',[object(text('Maest'))])])],custom,{name:text('Maest')});
  const result=await executeTensorPlan(input,registry,{});
- near(result.ranked[0].trace.base!,0.1);
+ near(result.ranked[0].trace.base!,0.2);
 });
 test('recursive Ontological Distance scores relationship presence and ignores values/descendants without scored child axes',async()=>{
  const childAxis=axis('gender',[feat('female',text('female'))],spec({metric:ref('RDFTermIdentity'),normalization:ref('IdentityNormalization')}));

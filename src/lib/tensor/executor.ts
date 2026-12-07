@@ -93,7 +93,7 @@ function parseCustomAggregationProgram(latex:string):CustomAggregationProgram {
   for(const statement of statements){const assignment=customAssignment(statement);if(assignment){if(seen.has(assignment.name))fail("duplicate custom aggregation assignment "+JSON.stringify(assignment.name));seen.add(assignment.name);assignments.push({name:assignment.name,symbol:"z_"+(assignments.length+1),expression:assignment.expression});}else{if(result!==undefined)fail("custom aggregation must contain exactly one final expression");result=statement;}}
   if(result===undefined)fail("custom aggregation has no result expression");
   const ordered=[...assignments].sort((a,b)=>b.name.length-a.name.length),canonicalize=(source:string)=>ordered.reduce((value,item)=>replaceCustomSymbol(value,item.name,item.symbol),source);
-  return Object.freeze({assignments:Object.freeze(assignments.map(item=>({...item,expression:canonicalize(item.expression)}))),result:canonicalize(result)});
+  return Object.freeze({assignments:Object.freeze(assignments.map(item=>({...item,expression:canonicalize(item.expression)}))),result:canonicalize(result!)});
 }
 function evaluateCustomAggregation(latex:string,values:Record<string,number>,engine:ComputeEngine,cache:Map<string,CustomMathExpression>):{result:number;assignments:readonly {name:string;value:string}[]} {
   const program=parseCustomAggregationProgram(latex),resolved:Record<string,number>={...values},state=new Map<string,"visiting"|"done">(),assignmentValues:{name:string;value:string}[]=[];

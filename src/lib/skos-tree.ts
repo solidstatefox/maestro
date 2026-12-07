@@ -98,7 +98,7 @@ export function validateSkosAggregateExpression(expression:string):string{
  return value;
 }
 
-export function buildSkosPerspectiveQueries(queryXml:string,aggregateCards:readonly SkosAggregateCard[]=[]): {endpoint:string;hierarchyQuery:string;numericQuery:string;aggregateQuery:string|null;aggregateColumns:readonly {id:string;column:string}[];aggregateErrors:Map<string,string>}{
+export function buildSkosPerspectiveQueries(queryXml:string,aggregateCards:readonly SkosAggregateCard[]=[]): {addr:string;hierarchyQuery:string;numericQuery:string;aggregateQuery:string|null;aggregateColumns:readonly {id:string;column:string}[];aggregateErrors:Map<string,string>}{
  const compiled=compileFctScopeToSparql(queryXml);
  if(!/^\?[A-Za-z][A-Za-z0-9_]*$/.test(compiled.target))throw new Error("The active FCT view must focus resources.");
  const {prefix,where}=splitCompiledSelect(compiled.query);
@@ -117,7 +117,7 @@ export function buildSkosPerspectiveQueries(queryXml:string,aggregateCards:reado
  if(aggregateCards.length>4)throw new Error("At most four custom aggregate cards are supported.");
  const projections=aggregateCards.flatMap(card=>{try{const column=`aggregate${aggregateColumns.length+1}`;aggregateColumns.push({id:card.id,column});return [`(${validateSkosAggregateExpression(card.expression)} AS ?${column})`];}catch(error){aggregateErrors.set(card.id,error instanceof Error?error.message:String(error));return [];}}).join(" ");
  if(projections)aggregateQuery=`${prefix} SELECT ${projections} WHERE { ${where} }`;
- return {endpoint,hierarchyQuery,numericQuery,aggregateQuery,aggregateColumns:Object.freeze(aggregateColumns),aggregateErrors};
+ return {addr,hierarchyQuery,numericQuery,aggregateQuery,aggregateColumns:Object.freeze(aggregateColumns),aggregateErrors};
 }
 
 export type SkosPerspectiveData=Readonly<{
@@ -131,8 +131,8 @@ export type SkosPerspectiveData=Readonly<{
 type Binding=Readonly<{value?:string;type?:string;datatype?:string;["xml:lang"]?:string}>;
 type SparqlJson=Readonly<{results?:{bindings?:ReadonlyArray<Record<string,Binding>>};error?:string;message?:string}>;
 
-async function selectSkosQuery(endpoint:string,query:string,signal:AbortSignal,transport:(input:RequestInfo|URL,init:RequestInit)=>Promise<Response>,label:string):Promise<ReadonlyArray<Record<string,Binding>>>{
- const response=await transport("/proxy/api/sparql",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/sparql-results+json","x-maestro-debug-source":"urn:maestro:component:SkosTree","x-maestro-debug-component":"Tree Perspective"},body:JSON.stringify({addr:`@${endpoint}`,query}),signal});
+async function selectSkosQuery(addr:string,query:string,signal:AbortSignal,transport:(input:RequestInfo|URL,init:RequestInit)=>Promise<Response>,label:string):Promise<ReadonlyArray<Record<string,Binding>>>{
+ const response=await transport("/proxy/api/sparql",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/sparql-results+json","x-maestro-debug-source":"urn:maestro:component:SkosTree","x-maestro-debug-component":"Tree Perspective"},body:JSON.stringify({addr,query}),signal});
  if(!response.ok)throw new Error(`Tree ${label} query failed (HTTP ${response.status}).`);
  const data=await response.json() as SparqlJson & {incomplete?:boolean};
  if(data.incomplete||response.status===206||response.headers.get("X-Maestro-Incomplete")==="true")throw new Error(`Tree ${label} query returned incomplete results; partial values were discarded.`);
@@ -151,12 +151,12 @@ export async function readSkosPerspectiveData(
 ):Promise<SkosPerspectiveData>{
  const queries=buildSkosPerspectiveQueries(queryXml,aggregateCards);
  const [hierarchyRows,numericRows]=await Promise.all([
-  selectSkosQuery(queries.endpoint,queries.hierarchyQuery,signal,transport,"hierarchy"),
-  selectSkosQuery(queries.endpoint,queries.numericQuery,signal,transport,"numeric facets"),
+  selectSkosQuery(queries.addr,queries.hierarchyQuery,signal,transport,"hierarchy"),
+  selectSkosQuery(queries.addr,queries.numericQuery,signal,transport,"numeric facets"),
  ]);
  signal.throwIfAborted();
  let aggregateRows:ReadonlyArray<Record<string,Binding>>=[];
- if(queries.aggregateQuery){try{aggregateRows=await selectSkosQuery(queries.endpoint,queries.aggregateQuery,signal,transport,"aggregate");}catch(error){for(const card of queries.aggregateColumns)queries.aggregateErrors.set(card.id,error instanceof Error?error.message:String(error));}}
+ if(queries.aggregateQuery){try{aggregateRows=await selectSkosQuery(queries.addr,queries.aggregateQuery,signal,transport,"aggregate");}catch(error){for(const card of queries.aggregateColumns)queries.aggregateErrors.set(card.id,error instanceof Error?error.message:String(error));}}
  const hierarchyInput:Array<{subject:string;predicate:string;object:string;label?:string}>=[];
  for(const row of hierarchyRows){
   const concept=row.concept?.value??"",predicate=row.relation?.value??"",related=row.related?.value??"";

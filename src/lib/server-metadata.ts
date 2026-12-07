@@ -174,7 +174,8 @@ function bifMetadataQuery(functionIndices: number[], metadataLength: number, ali
   return "PREFIX bif: <bif:>\nSELECT ?listedName (bif:length(?metadata) AS ?metadataLength) " +
     metadataFields.concat(aliasFields).join("\n  ") +
     "\nWHERE {\n" + branches.join("\nUNION\n") +
-    "\nBIND(bif:bif_metadata(?listedName, 1) AS ?metadata)\\n}";
+    "\nBIND(bif:bif_metadata(?listedName, 1) AS ?metadata)
+}";
 }
 function makeBifFunction(row: BifRow, metadataLength: number, aliasCount: number,
   aliasTerms: BifMetadataTerm[]): BifFunctionMetadata {
@@ -273,7 +274,8 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
       "(bif:aref(?metadata, 1) AS ?meta1) " +
       "(bif:length(bif:get_keyword('aliases', ?metadata, '')) AS ?aliasCount) " +
       "\nWHERE {\n" + branches.join("\nUNION\n") +
-      "\nBIND(bif:bif_metadata(?listedName, 1) AS ?metadata)\\n}";
+      "\nBIND(bif:bif_metadata(?listedName, 1) AS ?metadata)
+}";
     const discovery = await select(endpoint, discoveryQuery, signal, transport);
     const discoveryRows = discovery.results?.bindings as BifRow[] | undefined;
     if (!discoveryRows || discoveryRows.length !== indices.length)

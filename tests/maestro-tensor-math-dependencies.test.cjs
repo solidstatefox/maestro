@@ -19,7 +19,8 @@ const math=load('src/lib/tensor/math-dependencies.ts',{
   'fast-xml-parser':require('fast-xml-parser'),
   '../fct-execution-address':{requireFctExecutionAddress:addr=>{const split=addr.indexOf('@');if(split<1)throw Error('bad address');return {graph:addr.slice(0,split),endpoint:addr.slice(split+1)};}},
   '../client-personal-sparql':{personalContext:async()=>{throw Error('No personal session');},selectPersonal:async()=>{throw Error('Unexpected authenticated read');},updatePersonal:async()=>{throw Error('Unexpected authenticated write');}},
-  '../constants/graphs':{GRAPH:{TENSOR:'urn:tensor'},resolveGraph:(_name,base)=>base}
+  '../constants/graphs':{GRAPH:{TENSOR:'urn:tensor'},resolveGraph:(_name,base)=>base},
+  './math-constants':{MATH_NAMESPACE:'gttp://ggg.maestro.ecosys/ns/math#'}
 });
 const clientRegistry=load('src/lib/tensor/client-registry.ts',{
   '../constants/graphs':{GRAPH:{TENSOR:'urn:tensor'},resolveGraph:(_name,base)=>base},

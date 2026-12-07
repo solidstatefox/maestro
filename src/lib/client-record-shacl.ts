@@ -15,7 +15,7 @@ import rdf from "@zazuko/env";
 import { Writer } from "n3";
 import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";
 import { personalContext, selectPersonal, type PersonalContext } from "@/lib/client-personal-sparql";
-import { getPreparedShaclValidator } from "@/lib/shacl-prepared-cache";
+import { getPreparedShaclValidator, personalShaclCacheScope } from "@/lib/shacl-prepared-cache";
 import { createBlankNodeLabelAllocator } from "@/lib/bnode";
 import { isValidRdfIri as goodIri } from "@/lib/rdf-iri";
 
@@ -121,7 +121,7 @@ export async function validateClientShaclRecord(
   const context=await personalContext();
   const rows = await readClientShaclShapeTriples(shapeUri, signal, {tab:"record",ribbon:"session"},context);
   if (signal?.aborted) throw signal.reason ?? new DOMException("Aborted", "AbortError");
-  const cacheScope=JSON.stringify([context.addr,context.session.graphStore,context.session.graphPrefix,context.session.authType]);
+  const cacheScope=personalShaclCacheScope(context);
   return validateClientShaclRows(shapeUri, focusUri, rows, triples,[focusUri],cacheScope);
 }
 

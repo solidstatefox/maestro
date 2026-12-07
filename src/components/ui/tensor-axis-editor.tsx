@@ -428,7 +428,7 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
       {validationError&&<p role="status" className="text-xs text-destructive">{validationError}</p>}
       {error&&<ErrorDetails prefix="Axis" error={error}/>}
     </div>
-    <DialogFooter className="shrink-0 flex-wrap"><Button variant="outline" onClick={reset}>Reset Axis defaults</Button><Button variant="outline" onClick={onCancel}>Cancel</Button><Button onClick={()=>void commit()} disabled={Boolean(validationError||shareError||!registry||!mathReady)}>Apply</Button></DialogFooter>
+    <DialogFooter className="mx-0 mb-0 shrink-0 flex-wrap px-0 py-3"><Button variant="outline" onClick={reset}>Reset Axis defaults</Button><Button variant="outline" onClick={onCancel}>Cancel</Button><Button onClick={()=>void commit()} disabled={Boolean(validationError||shareError||!registry||!mathReady)}>Apply</Button></DialogFooter>
   </div>;
 }
 function ImportanceSlider({label,value,onChange,onCommit,disabled=false}:{label:ReactNode;value:number;onChange:(v:number)=>void;onCommit?:(v:number)=>void;disabled?:boolean}){

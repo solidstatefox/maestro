@@ -1,7 +1,9 @@
 "use client";
 
-import {useCallback,useMemo,useState,isValidElement,type ReactNode,type CSSProperties} from "react";
+import {useCallback,useEffect,useMemo,useState,isValidElement,type ReactNode,type CSSProperties} from "react";
 import {CompactSelection,DataEditor,GridCellKind,getDefaultTheme,type GridCell,type GridColumn,type GridSelection,type Item,type Theme} from "@glideapps/glide-data-grid";
+import { useTheme } from "next-themes";
+import { useMaestroVisualTheme } from "@/components/theme-provider";
 
 export type MaestroDataColumn={id:string;heading:ReactNode;label:string;width?:number;headerStyle?:CSSProperties};
 export type MaestroDataCell={display:string;copy:string;bubbles?:string[];activate?:()=>void};
@@ -48,7 +50,10 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
  const [sort,setSort]=useState<{id:string;desc:boolean}|null>(null);
  const [widths,setWidths]=useState<Record<string,number>>({});
  const [activeSelection,setActiveSelection]=useState<GridSelection>({rows:CompactSelection.empty(),columns:CompactSelection.empty()});
- const theme=useMemo(()=>({...getDefaultTheme(),bgCell:"var(--background)",bgCellMedium:"var(--muted)",bgHeader:"var(--muted)",bgHeaderHovered:"var(--accent)",bgHeaderHasFocus:"var(--accent)",bgBubble:"var(--muted)",bgBubbleSelected:"var(--accent)",textBubble:"var(--foreground)",textDark:"var(--foreground)",textMedium:"var(--muted-foreground)",textLight:"var(--muted-foreground)",borderColor:"var(--border)"}),[]);
+ const { resolvedTheme } = useTheme();
+ const { visualTheme } = useMaestroVisualTheme();
+ const [theme,setTheme]=useState<Theme>(()=>getDefaultTheme());
+ useEffect(()=>{const styles=window.getComputedStyle(document.documentElement);const color=(token:string,fallback:string)=>styles.getPropertyValue(token).trim()||fallback;setTheme({...getDefaultTheme(),accentColor:color("--primary","#2563eb"),accentFg:color("--primary-foreground","#ffffff"),accentLight:color("--accent","#dbeafe"),bgCell:color("--background","#ffffff"),bgCellMedium:color("--muted","#f1f5f9"),bgHeader:color("--secondary","#e2e8f0"),bgHeaderHovered:color("--accent","#dbeafe"),bgHeaderHasFocus:color("--accent","#dbeafe"),bgBubble:color("--muted","#f1f5f9"),bgBubbleSelected:color("--accent","#dbeafe"),textBubble:color("--foreground","#111827"),textDark:color("--foreground","#111827"),textMedium:color("--muted-foreground","#64748b"),textLight:color("--muted-foreground","#64748b"),textHeader:color("--foreground","#111827"),borderColor:color("--border","#cbd5e1"),horizontalBorderColor:color("--border","#cbd5e1"),drilldownBorder:color("--border","#cbd5e1"),linkColor:color("--primary","#2563eb")});},[resolvedTheme,visualTheme]);
  const sortedRows=useMemo(()=>{
   if(!sort)return rows;
   const index=columns.findIndex(column=>column.id===sort.id);

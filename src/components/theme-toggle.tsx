@@ -1,7 +1,7 @@
 "use client";
 
 import { MaestroSelect } from "@/components/ui/maestro-select";
-import { useMaestroVisualTheme } from "@/components/theme-provider";
+import { MAESTRO_VISUAL_THEMES, MAESTRO_VISUAL_THEME_LABELS, isMaestroVisualTheme, useMaestroVisualTheme } from "@/components/theme-provider";
 import { useEffect, useState } from "react";
 import { useTheme } from "next-themes";
 
@@ -17,10 +17,9 @@ export function ThemeToggle() {
         <label htmlFor="maestro-visual-theme" className="whitespace-nowrap text-xs text-muted-foreground">Theme</label>
         <MaestroSelect id="maestro-visual-theme" aria-label="Visual theme"
           value={mounted ? visualTheme : "default"}
-          onChange={event => setVisualTheme(event.currentTarget.value === "nexus" ? "nexus" : "default")}
+          onChange={event => { const next=event.currentTarget.value; if(isMaestroVisualTheme(next)) setVisualTheme(next); }}
           className="rounded-sm bg-background text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <option value="default">Default</option>
-          <option value="nexus">NEXUS</option>
+          {MAESTRO_VISUAL_THEMES.map(theme=><option key={theme} value={theme}>{MAESTRO_VISUAL_THEME_LABELS[theme]}</option>)}
         </MaestroSelect>
       </div>
       <div className="flex items-center gap-2 rounded-md border px-2.5 py-1.5">

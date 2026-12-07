@@ -4,7 +4,10 @@ import { ThemeProvider as NextThemesProvider } from "next-themes";
 import type { ComponentProps } from "react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
-export type MaestroVisualTheme = "default" | "nexus";
+export const MAESTRO_VISUAL_THEMES = ["default","nexus","tally","moxie","muse","quanta","wander"] as const;
+export type MaestroVisualTheme = (typeof MAESTRO_VISUAL_THEMES)[number];
+export const MAESTRO_VISUAL_THEME_LABELS: Record<MaestroVisualTheme,string> = {default:"Default",nexus:"NEXUS",tally:"Tally",moxie:"Moxie",muse:"Muse",quanta:"Quanta",wander:"Wander"};
+export function isMaestroVisualTheme(value:string|null|undefined):value is MaestroVisualTheme { return !!value && (MAESTRO_VISUAL_THEMES as readonly string[]).includes(value); }
 const MAESTRO_VISUAL_THEME_STORAGE_KEY = "maestro:visual-theme:v1";
 
 type MaestroVisualThemeContextValue = {
@@ -25,7 +28,7 @@ export function ThemeProvider({ children, ...props }: ComponentProps<typeof Next
   useEffect(() => {
     let stored: string | null = null;
     try { stored = window.localStorage.getItem(MAESTRO_VISUAL_THEME_STORAGE_KEY); } catch { /* session-only fallback */ }
-    const initial: MaestroVisualTheme = stored === "nexus" ? "nexus" : "default";
+    const initial: MaestroVisualTheme = isMaestroVisualTheme(stored) ? stored : "default";
     document.documentElement.dataset.maestroTheme = initial;
     setVisualThemeState(initial);
   }, []);

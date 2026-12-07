@@ -17,7 +17,7 @@ import { DistinctCount, distinctCountQueryFor } from "@/canvas/left/filter";
 import { ellipsize, RDF_TYPE_URI } from "@/canvas/utils/query-controller";
 
 import { createFacetItem, type FacetItem, type FacetName } from "@/canvas/left/filter";
-import { CONFIGURE_HEADER_BACKGROUND_COLOR, CONFIGURE_HEADER_BORDER_COLOR } from "@/canvas/left/configure";
+import { CONFIGURE_HEADER_BACKGROUND_COLOR, CONFIGURE_HEADER_BORDER_COLOR, CONFIGURE_HEADER_FOREGROUND_COLOR } from "@/canvas/left/configure";
 
 import { FCT_VIEW_TYPES } from "@/lib/fct-view-types";
 
@@ -480,33 +480,33 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
                           className="mb-5"
                         >
                           <div
-                            className={`group/header flex w-full items-center gap-1 rounded-t-md border-b px-2 py-2 text-white ${group === "Properties" || group === "Roles" ? "mb-2" : ""}`}
-                            style={{ backgroundColor: CONFIGURE_HEADER_BACKGROUND_COLOR, borderColor: CONFIGURE_HEADER_BORDER_COLOR }}
+                            className={`group/header flex w-full items-center gap-1 rounded-t-md border-b px-2 py-2 ${group === "Properties" || group === "Roles" ? "mb-2" : ""}`}
+                            style={{ backgroundColor: CONFIGURE_HEADER_BACKGROUND_COLOR, borderColor: CONFIGURE_HEADER_BORDER_COLOR, color: CONFIGURE_HEADER_FOREGROUND_COLOR }}
                           >
                             <div className="min-w-0 flex items-center gap-1">
                               <IncompleteWidgetIndicator source={clockScope} inheritColor />
                               <button
                                 type="button"
-                                className="flex min-w-0 items-center gap-1 text-left text-white hover:brightness-90"
-                                style={{ backgroundColor: CONFIGURE_HEADER_BACKGROUND_COLOR }}
+                                className="flex min-w-0 items-center gap-1 text-left hover:brightness-90"
+                                style={{ backgroundColor: CONFIGURE_HEADER_BACKGROUND_COLOR, color: CONFIGURE_HEADER_FOREGROUND_COLOR }}
                                 onClick={() => setSelectedFacet(group)}
                               >
                                 <h2 className="truncate text-sm font-semibold">{group}</h2>
                               </button>
                             </div>
-                            {(group === "Properties" || group === "Roles") && checkingKinds && <span role="status" className="shrink-0 text-xs text-white/90"><ElapsedStatus label="Kinds" category="kinds" clockScope={`component:kinds:${direction}`} /></span>}
+                            {(group === "Properties" || group === "Roles") && checkingKinds && <span role="status" className="shrink-0 text-xs opacity-90"><ElapsedStatus label="Kinds" category="kinds" clockScope={`component:kinds:${direction}`} /></span>}
                             {(group === "Properties" || group === "Roles") && kindState.error && !checkingKinds &&
                               <span className="inline-flex shrink-0 items-center" data-kind-error="true">
                                 <ErrorDetails prefix="Kinds unavailable" error={kindState.error} iconOnly onRetry={retryKinds} />
 
                               </span>}
-                            {(group === "Properties" || group === "Roles") && kindState.partial && !checkingKinds && <button type="button" onClick={retryKinds} className="text-xs text-white underline" title="Anytime returned positive matches only; retry for complete availability">Incomplete · Retry</button>}
+                            {(group === "Properties" || group === "Roles") && kindState.partial && !checkingKinds && <button type="button" onClick={retryKinds} className="text-xs underline" title="Anytime returned positive matches only; retry for complete availability">Incomplete · Retry</button>}
                             {(group === "Properties" || group === "Roles") && kindState.ready && !checkingKinds && <MaestroSelect
                               aria-label={`${group} object kind`}
                               aria-busy={false}
                               value={group === "Properties" ? configurePropertyKind : configureRoleKind}
                               onChange={event => group === "Properties" ? setConfigurePropertyKind(event.target.value) : setConfigureRoleKind(event.target.value)}
-                              className={`max-w-32 rounded border border-white/40 bg-transparent px-1 py-1 text-xs text-white ${((group === "Properties" ? configurePropertyKind : configureRoleKind) === "all") ? "opacity-0 group-hover/header:opacity-100 focus:opacity-100" : ""}`}
+                              className={`max-w-32 rounded border border-current/40 bg-transparent px-1 py-1 text-xs text-[var(--maestro-configure-header-foreground)] ${((group === "Properties" ? configurePropertyKind : configureRoleKind) === "all") ? "opacity-0 group-hover/header:opacity-100 focus:opacity-100" : ""}`}
                             >
                               {["all", ...availableKinds(group === "Properties" ? "property" : "role", group === "Properties" ? configurePropertyKind : configureRoleKind)].map(kind => <option key={kind} className="bg-background text-foreground" value={kind}>{kind === "all" ? "All kinds" : kind}</option>)}
                             </MaestroSelect>}

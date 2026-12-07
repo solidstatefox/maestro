@@ -6,6 +6,7 @@ import { browserLog } from "@/lib/maestro-client-logging";
 export const CONFIGURE_LIST_BACKGROUND_COLOR = "var(--maestro-configure-list-background)";
 export const CONFIGURE_HEADER_BACKGROUND_COLOR = "var(--maestro-configure-header-background)";
 export const CONFIGURE_HEADER_BORDER_COLOR = "var(--maestro-configure-header-border)";
+export const CONFIGURE_HEADER_FOREGROUND_COLOR = "var(--maestro-configure-header-foreground)";
 
 
 export type FacetAddCounts = {

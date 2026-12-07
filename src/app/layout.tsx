@@ -36,7 +36,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <Script id="maestro-visual-theme-bootstrap" strategy="beforeInteractive">
           {`try {
             const savedTheme = window.localStorage.getItem("maestro:visual-theme:v1");
-            document.documentElement.dataset.maestroTheme = savedTheme === "nexus" ? "nexus" : "default";
+            document.documentElement.dataset.maestroTheme = ["default","nexus","tally","moxie","muse","quanta","wander"].includes(savedTheme) ? savedTheme : "default";
           } catch {
             document.documentElement.dataset.maestroTheme = "default";
           }`}

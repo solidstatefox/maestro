@@ -203,15 +203,15 @@ export function BrowseResults({ results, seenUris, selectedUri, expandedUris, se
                     pane with its established ElapsedStatus timer. They cannot
                     replace controls, swallow errors or launch requests. */}
                 {!results.length && !searchError && endpointReady && isLoading && !facetHoverPreview && (
-                  <div aria-hidden="true" className="space-y-2 px-3 pb-3">
-                    {[0, 1, 2].map(index => <div key={index} className="mb-2 rounded-md border">
+                  <div aria-hidden="true" className="px-2 pb-3">
+                    {[0, 1, 2].map(index => <ResultCardFixture key={index}>
                       <div className="flex items-start gap-2 p-3">
                         <div className="min-w-0 flex-1">
                           <Skeleton className="h-5 w-2/5" />
                           <Skeleton className="mt-1 h-4 w-3/5" />
                         </div>
                       </div>
-                    </div>)}
+                    </ResultCardFixture>)}
                   </div>
                 )}
                 {facetHoverPreview && tutorialMode && (

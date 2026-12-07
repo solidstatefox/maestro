@@ -1,6 +1,7 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
 import { installMaestroProviderBridge, mountMaestroProviderHtml, registerMaestroProviderMount, unregisterMaestroProviderMount, registerProviderFurniture, updateProviderFacetValues, registerProviderShareNavigation } from "@/lib/maestro-provider-dom";
 import type { ProviderFurnitureChannel, ProviderWorkspaceMemo } from "@/lib/provider-workspace-furniture";
 import { transformProviderXslt } from "@/lib/maestro-provider-xslt";
@@ -30,9 +31,22 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
   foregroundReady: boolean;
   onOpenShareUrl?: (url:string)=>boolean;
 }) {
+  const [incomplete,setIncomplete]=useState(false);
+  const [incompleteMessage,setIncompleteMessage]=useState("");
+  const [retryRevision,setRetryRevision]=useState(0);
   const facetSnapshot=useRef(facetValues);
   const shareNavigation=useRef(onOpenShareUrl);
   useLayoutEffect(()=>{shareNavigation.current=onOpenShareUrl;},[onOpenShareUrl]);
+  useLayoutEffect(()=>{
+    const receive=(event:Event)=>{
+      const detail=(event as CustomEvent<{componentUrn?:string;incomplete?:boolean;message?:string}>).detail;
+      if(detail?.componentUrn!==componentUrn)return;
+      setIncomplete(detail.incomplete===true);
+      setIncompleteMessage(detail.message??"");
+    };
+    window.addEventListener("maestro:provider-incomplete",receive);
+    return()=>window.removeEventListener("maestro:provider-incomplete",receive);
+  },[componentUrn]);
   const mountedLease=useRef<AbortSignal | null>(null);
   useLayoutEffect(() => {
     facetSnapshot.current=facetValues;
@@ -88,6 +102,9 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
       }
     });
     return () => intent.abort();
-  }, [providerUri, componentUrn, stylesheet, queryXml, resultXml, describeXml, approved, metadata, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource, foregroundCoordinator, foregroundGeneration, foregroundReady]);
-  return <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col" id={componentUrn} data-maestro-provider={providerUri} data-approved={approved ? "true" : "false"} />;
+  }, [providerUri, componentUrn, stylesheet, queryXml, resultXml, describeXml, approved, metadata, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource, foregroundCoordinator, foregroundGeneration, foregroundReady, retryRevision]);
+  return <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col">
+    <IncompleteWidgetIndicator source={providerUri} localStatus={{incomplete,message:incompleteMessage}} onRetry={()=>setRetryRevision(value=>value+1)}/>
+    <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col" id={componentUrn} data-maestro-provider={providerUri} data-approved={approved ? "true" : "false"} />
+  </div>;
 }

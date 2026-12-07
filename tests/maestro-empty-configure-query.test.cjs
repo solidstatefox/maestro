@@ -86,7 +86,7 @@ test('labeled inspector uses native outline button and existing Code2 icon; ordi
   assert.equal(labeled.type,'ordinary-facet-button');assert.equal(labeled.props.type,'button');assert.equal(labeled.props['aria-label'],'Roles Query');
   assert.match(labeled.props.className,/rounded-none border-0/);assert.ok(flatten(labeled).some(n=>n.type==='Code2'));
   const joined=trigger({buttonGroupTrigger:true,controlledOpen:true});assert.equal(joined.type,'Toggle');assert.equal(joined.props.pressed,true);
-  const ordinary=trigger({});assert.equal(ordinary.type,'ordinary-facet-button');assert.match(ordinary.props.className,/group-hover\/header:opacity-100/);
+  const ordinary=trigger({});assert.equal(ordinary.type,'ordinary-facet-button');assert.match(ordinary.props.className,/focus-visible:ring-2/);
   assert.match(source,/completeFacetButton\(facetButtonFactory\(<><Code2[^]*?buttonText/);
   assert.match(source,/completeFacetButton\(facetButtonFactory\(<Code2/);
   assert.match(source,/<CodeBlock[^>]*code=\{displayedCode\}/);

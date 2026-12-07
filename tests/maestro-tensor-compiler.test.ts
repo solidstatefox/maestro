@@ -154,7 +154,7 @@ test("focused Resemblance evidence projects an unscored derived facet through it
  const parent=plan.authoring.presentationBranches.find(branch=>branch.id==="d")!;
  const derivedBranch=parent.children.find(branch=>branch.id==="ae")!;
  const focused=compileTensorFocusedEvidencePlan(plan,[parent,derivedBranch]);
- assert.ok(focused.authoring.branches.some(branch=>branch.id==="ae"&&branch.hardRid==="ae"));
+ assert.ok(focused.authoring.branches.find(branch=>branch.id==="d")?.children.some(branch=>branch.id==="ae"&&branch.hardRid==="ae"));
  assert.match(focused.sparql,/BIND\s*\(/);
  assert.ok(focused.projection.columns.some(column=>column.branchId==="ae"));
 });
@@ -220,7 +220,12 @@ test("literal-valued parent projects nested derived facets as BIND evidence and 
  assert.equal(result.ranked.length,1);
  assert.equal(result.ranked[0].root.value,"urn:candidate");
   const geometry=makeSpiderGeometry(plan.authoring.prototype.axes,[{key:"urn:candidate",label:"Candidate",color:"#2563eb",trace:result.ranked[0].trace}],value=>value,plan.authoring.presentationBranches);
-  for(const id of ["g","n","u"]){assert.ok(geometry.anchors.some(anchor=>anchor.branchId===id),`missing recursive Spider anchor ${id}`);assert.ok(geometry.series[1].vertices.some(vertex=>vertex.branchId===id),`missing recursive candidate polygon vertex ${id}`);}
+  for(const id of ["g","n","u"]){assert.deepEqual(geometry.anchors.map(anchor=>anchor.branchId),["b"]);
+  assert.deepEqual([...new Set(geometry.series[1].vertices.map(vertex=>vertex.branchId))],["b"]);
+  const childTrace=result.ranked[0].trace!.axes.find(axis=>axis.branchId==="b")!.features[0].pairs[0].child!;
+  const childGeometry=makeSpiderGeometry(parent.features[0].children,[{key:"urn:candidate",label:"Candidate",color:"#2563eb",trace:childTrace}],value=>value,parent.features[0].children.map(axis=>axis.branch));
+  assert.deepEqual(childGeometry.anchors.map(anchor=>anchor.branchId),["g","n","u"]);
+  assert.ok(childGeometry.series[1].vertices.every(vertex=>["g","n","u"].includes(vertex.branchId)));}
 });
 
 test("unsupported semantics fail closed instead of inventing a population",()=>{
@@ -349,7 +354,7 @@ test("Stage 6: complete recursive ranking is the sole source of paged Spider geo
  const {parseFctAuthoringTree}=await import("../src/lib/fct-query-clone");
  const moved=parseFctAuthoringTree(xml);const view=moved.children.find(x=>x.name==="view")!;moved.children=moved.children.filter(x=>x!==view);get(moved,"e").children.push(view);
  const focusPlan=compileTensorExecutionPlan(moved,registry);assert.equal(focusPlan.authoring.rankKey,plan.authoring.rankKey);assert.equal(focusPlan.sparql,plan.sparql);
- const literalFocus=focusTensorPopulation(focusPlan.authoring,ranking,uri=>uri,materialized.evidence);assert.equal(literalFocus.focusId,"d");assert.match(literalFocus.note??"",/literal-valued/);
+ const literalFocus=focusTensorPopulation(focusPlan.authoring,ranking,uri=>uri,materialized.evidence);assert.equal(literalFocus.focusId,"e");assert.match(literalFocus.note??"",/literal-valued/);
  get(moved,"e").children=get(moved,"e").children.filter(x=>x!==view);get(moved,"d").children.push(view);
  const schoolPlan=compileTensorExecutionPlan(moved,registry);assert.equal(schoolPlan.authoring.rankKey,plan.authoring.rankKey);assert.equal(schoolPlan.sparql,plan.sparql);
  const local=focusTensorPopulation(schoolPlan.authoring,ranking,uri=>uri,materialized.evidence);

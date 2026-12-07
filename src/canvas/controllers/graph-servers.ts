@@ -68,7 +68,7 @@ export function useGraphServersState() {
     const update = (rows: EndpointOption[]) => rows.map(row =>
       row.url === url || graphServerUrlMatches(row.url, url, row.schemeInferred) ? { ...row, metadata } : row);
     setManagedEndpoints(update);
-    setCourtesyEndpoints(update);
+    setFctEndpoints(update);
     setSharedEndpoints(update);
   }, []);
 

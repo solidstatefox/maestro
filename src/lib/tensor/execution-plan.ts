@@ -36,14 +36,14 @@ export function compileTensorFocusedEvidencePlan(plan:TensorExecutionPlan,path:r
       if(!["property","property-of"].includes(c.name)||!c.attributes.iri||!c.attributes.rid||c.attributes.uid||["true","yes","1"].includes((c.attributes.exclude??"").toLowerCase()))return [];
       const derived=["inline","function","regex","split"].includes(c.attributes.derive??"")&&Boolean(c.attributes.pid);
       if((c.attributes.derive||c.attributes.pid)&&!derived)return [];
-      return [{id:c.id,iri:c.attributes.iri,direction:c.name==="property-of"?"reverse" as const:"forward" as const,hardRid:c.attributes.rid,children:[]}];
+      return [{id:c.id,iri:c.attributes.iri,direction:c.name==="property-of"?"reverse" as const:"forward" as const,hardRid:c.attributes.rid,...(["inline","function","regex","split"].includes(c.attributes.derive??"")?{derived:true}:{}),children:[]}];
     });
     if(scored)return [{...scored,children:i===path.length-1?scored.children:build(i+1,scored.children,hard?.children??[])}];
     // A derived branch is projected through its exact compiled BIND/rid,
     // never approximated as a new RDF predicate edge.
     const derived=Boolean(hard&&["inline","function","regex","split"].includes(hard.attributes.derive??"")&&hard.attributes.pid);
     if(!hard||!hard.attributes.rid||hard.attributes.uid||["true","yes","1"].includes((hard.attributes.exclude??"").toLowerCase())||((hard.attributes.derive||hard.attributes.pid)&&!derived))throw new Error(`Focused relationship ${b.id} has no supported exact resource projection.`);
-    return [{id:b.id,iri:b.iri,direction:b.direction,hardRid:hard.attributes.rid,children:i===path.length-1?direct(hard):build(i+1,[],hard.children)}];
+    return [{id:b.id,iri:b.iri,direction:b.direction,hardRid:hard.attributes.rid,...(derived?{derived:true}:{}),children:i===path.length-1?direct(hard):build(i+1,[],hard.children)}];
   };
   const branches=build(0,plan.authoring.branches,plan.authoring.populationTree.children);
   const authoring={...plan.authoring,branches};

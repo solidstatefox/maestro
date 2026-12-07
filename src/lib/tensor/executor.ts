@@ -87,7 +87,7 @@ function customAssignment(part:string):{name:string;expression:string}|undefined
   for(let i=0;i<part.length;i++){const ch=part[i];if(ch==="{")braces++;else if(ch==="}")braces=Math.max(0,braces-1);else if(ch==="(")parens++;else if(ch===")")parens=Math.max(0,parens-1);else if(ch==="="&&braces===0&&parens===0&&part[i-1]!=="<"&&part[i-1]!==">"&&part[i-1]!=="!"&&part[i+1]!=="="){const name=part.slice(0,i).trim(),expression=part.slice(i+1).trim();if(!/^(?:[A-Za-z][A-Za-z0-9_]*|[A-Za-z]\s*_\s*\{(?:\\mathrm\s*\{[^{}]+\}|[^{}])+\})$/.test(name)||!expression)fail("invalid custom aggregation assignment: "+part);return {name,expression};}}
   return undefined;
 }
-function canonicalCustomSymbol(name:string):string {const normalized=name.replace(/\\mathrm\s*\{([^{}]+)\}/g,"$1").replace(/[{}\\\s]/g,"").replace(/[^A-Za-z0-9_]/g,"_");return "maestro_"+normalized;}
+function canonicalCustomSymbol(name:string):string {const normalized=name.replace(/\\mathrm\s*\{([^{}]+)\}/g,"$1").replace(/[{}\\\s]/g,"").replace(/[^A-Za-z0-9_]/g,"_");return "maestroVAR"+normalized.replace(/_/g,"");}
 function replaceCustomSymbol(source:string,name:string,symbol:string):string {let output="",cursor=0,index=0;const word=(ch:string)=>/[A-Za-z0-9_]/.test(ch);while((index=source.indexOf(name,cursor))>=0){const before=index?source[index-1]:"",after=source[index+name.length]??"";output+=source.slice(cursor,index);if((!before||!word(before))&&(!after||!word(after)))output+=symbol;else output+=name;cursor=index+name.length;}return output+source.slice(cursor);}
 function parseCustomAggregationProgram(latex:string):CustomAggregationProgram {
   const statements=splitCustomAggregationProgram(latex),assignments:CustomAggregationAssignment[]=[],seen=new Set<string>();let result:string|undefined;
@@ -151,7 +151,7 @@ async function evaluatePolymorphicAggregation(
     catch{return fail("custom aggregation prototype reference ?"+argument.nodeId+" must be numeric");}
     const numeric=Number(operand.value);
     if(!Number.isFinite(numeric))return fail("custom aggregation prototype reference ?"+argument.nodeId+" is not finite numeric evidence");
-    const symbol="maestro_proto_"+argument.nodeId;
+    const symbol="maestroPROTO"+argument.nodeId;
     values[symbol]=numeric;
     expression=expression.replace(reference,symbol);
   }

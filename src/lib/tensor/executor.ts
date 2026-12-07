@@ -77,8 +77,10 @@ function customMathExpression(engine:ComputeEngine,cache:Map<string,CustomMathEx
 }
 function evaluateCustomAggregation(latex:string,values:Record<string,number>,engine:ComputeEngine,cache:Map<string,CustomMathExpression>):number {
   const numericValue=customMathExpression(engine,cache,latex).subs(values).evaluate().N().numericValue;
-  if(typeof numericValue!=="number"||!Number.isFinite(numericValue)||numericValue<0||numericValue>1)return fail("custom aggregation must produce a finite unit-interval result; define any desired scaling in the formula itself");
-  return numericValue;
+  if(numericValue===null||numericValue===undefined)return fail("custom aggregation formula did not resolve to a numeric result");
+  const result=Number(numericValue);
+  if(!Number.isFinite(result)||result<0||result>1)return fail("custom aggregation must produce a finite unit-interval result; define any desired scaling in the formula itself");
+  return result;
 }
 function evaluateCustomDistance(latex:string,v1:number,v2:number,engine:ComputeEngine,cache:Map<string,CustomMathExpression>):number {
   const result=Number(customMathExpression(engine,cache,latex).subs({v_1:v1,v_2:v2}).evaluate().N().numericValue);

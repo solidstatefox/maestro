@@ -123,10 +123,12 @@ export function QueryInspectorButton({
       <Code2 aria-hidden="true" className="size-4" />
     </Toggle>
   ) : buttonText ? (
-    <Button type="button" variant="outline" size="sm" className="cursor-pointer gap-1"
-      aria-label={buttonText} onClick={() => { setActiveTab("widget"); setOpen(true); }}>
-      <Code2 className="size-3.5" aria-hidden="true" /> {buttonText}
-    </Button>
+    completeFacetButton(facetButtonFactory(<><Code2 className="size-3.5" aria-hidden="true" /> {buttonText}</>, { content: true }), {
+      type: "button",
+      onClick: () => { setActiveTab("widget"); setOpen(true); },
+      "aria-label": buttonText,
+      className: `cursor-pointer opacity-100 ${inputGroupTrigger ? "h-full rounded-none border-0 shadow-none" : ""}`,
+    })
   ) : (
     completeFacetButton(facetButtonFactory(<Code2 className="size-4" aria-hidden="true" />), {"type":"button", "onClick":(() => { setActiveTab("widget"); setOpen(true); }), "aria-label":(`${label}: ${filename}`), "className":(`${toolbarButton ? "opacity-100" : ""} ${headerTone ? "bg-sky-800 hover:bg-sky-700 dark:bg-sky-950 dark:hover:bg-sky-900" : ""} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`)})
   );

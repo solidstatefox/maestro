@@ -97,7 +97,7 @@ export function validateSkosAggregateExpression(expression:string):string{
  return value;
 }
 
-export function buildSkosPerspectiveQueries(queryXml:string,aggregateCards:readonly SkosAggregateCard[]=[]): {endpoint:string;hierarchyQuery:string;numericQuery:string;aggregateQuery:string|null}{
+export function buildSkosPerspectiveQueries(queryXml:string,aggregateCards:readonly SkosAggregateCard[]=[]): {endpoint:string;hierarchyQuery:string;numericQuery:string;aggregateQuery:string|null;aggregateColumns:readonly {id:string;column:string}[];aggregateErrors:ReadonlyMap<string,string>}{
  const compiled=compileFctScopeToSparql(queryXml);
  if(!/^\?[A-Za-z][A-Za-z0-9_]*$/.test(compiled.target))throw new Error("The active FCT view must focus resources.");
  const {prefix,where}=splitCompiledSelect(compiled.query);
@@ -111,13 +111,11 @@ export function buildSkosPerspectiveQueries(queryXml:string,aggregateCards:reado
   ?focus (<${SKOS}broader>|^<${SKOS}broader>|<${SKOS}narrower>|^<${SKOS}narrower>|<${SKOS}broaderTransitive>|^<${SKOS}broaderTransitive>|<${SKOS}narrowerTransitive>|^<${SKOS}narrowerTransitive>)* ?concept .
   OPTIONAL { ${relation} }
  }`;
- const numericQuery=`${prefix} SELECT DISTINCT ?concept ?numericPredicate ?numericValue WHERE {\n  ${scope}\n  ?focus (<${SKOS}broader>|^<${SKOS}broader>|<${SKOS}narrower>|^<${SKOS}narrower>|<${SKOS}broaderTransitive>|^<${SKOS}broaderTransitive>|<${SKOS}narrowerTransitive>|^<${SKOS}narrowerTransitive>)* ?concept .\n  ?concept ?numericPredicate ?numericValue . FILTER(isNumeric(?numericValue))\n }`;\n let aggregateQuery:string|null=null;
- if(aggregateCards.length){
-  if(aggregateCards.length>4)throw new Error("At most four custom aggregate cards are supported.");
-  const projections=aggregateCards.map((card,index)=>`(${validateSkosAggregateExpression(card.expression)} AS ?aggregate${index+1})`).join(" ");
-  aggregateQuery=`${prefix} SELECT ${projections} WHERE { ${where} }`;
- }
- return {endpoint,hierarchyQuery,numericQuery,aggregateQuery};
+ const numericQuery=`${prefix} SELECT DISTINCT ?concept ?numericPredicate ?numericValue WHERE {\n  ${scope}\n  ?focus (<${SKOS}broader>|^<${SKOS}broader>|<${SKOS}narrower>|^<${SKOS}narrower>|<${SKOS}broaderTransitive>|^<${SKOS}broaderTransitive>|<${SKOS}narrowerTransitive>|^<${SKOS}narrowerTransitive>)* ?concept .\n  ?concept ?numericPredicate ?numericValue . FILTER(isNumeric(?numericValue))\n }`;\n let aggregateQuery:string|null=null;const aggregateColumns:{id:string;column:string}[]=[],aggregateErrors=new Map<string,string>();
+ if(aggregateCards.length>4)throw new Error("At most four custom aggregate cards are supported.");
+ const projections=aggregateCards.flatMap(card=>{try{const column=`aggregate${aggregateColumns.length+1}`;aggregateColumns.push({id:card.id,column});return [`(${validateSkosAggregateExpression(card.expression)} AS ?${column})`];}catch(error){aggregateErrors.set(card.id,error instanceof Error?error.message:String(error));return [];}}).join(" ");
+ if(projections)aggregateQuery=`${prefix} SELECT ${projections} WHERE { ${where} }`;
+ return {endpoint,hierarchyQuery,numericQuery,aggregateQuery,aggregateColumns:Object.freeze(aggregateColumns),aggregateErrors};
 }
 
 export type SkosPerspectiveData=Readonly<{
@@ -150,12 +148,13 @@ export async function readSkosPerspectiveData(
  transport:(input:RequestInfo|URL,init:RequestInit)=>Promise<Response>,
 ):Promise<SkosPerspectiveData>{
  const queries=buildSkosPerspectiveQueries(queryXml,aggregateCards);
- const [hierarchyRows,numericRows,aggregateRows]=await Promise.all([
+ const [hierarchyRows,numericRows]=await Promise.all([
   selectSkosQuery(queries.endpoint,queries.hierarchyQuery,signal,transport,"hierarchy"),
   selectSkosQuery(queries.endpoint,queries.numericQuery,signal,transport,"numeric facets"),
-  queries.aggregateQuery?selectSkosQuery(queries.endpoint,queries.aggregateQuery,signal,transport,"aggregate"):Promise.resolve([]),
  ]);
  signal.throwIfAborted();
+ let aggregateRows:ReadonlyArray<Record<string,Binding>>=[];
+ if(queries.aggregateQuery){try{aggregateRows=await selectSkosQuery(queries.endpoint,queries.aggregateQuery,signal,transport,"aggregate");}catch(error){for(const card of queries.aggregateColumns)queries.aggregateErrors.set(card.id,error instanceof Error?error.message:String(error));}}
  const hierarchyInput:Array<{subject:string;predicate:string;object:string;label?:string}>=[];
  for(const row of hierarchyRows){
   const concept=row.concept?.value??"",predicate=row.relation?.value??"",related=row.related?.value??"";
@@ -181,6 +180,6 @@ export async function readSkosPerspectiveData(
  for(const [concept,facets] of mutable)numericOwn.set(concept,new Map([...facets].map(([predicate,values])=>[predicate,Object.freeze(values)])));
  const aggregates=new Map<string,string|null>();
  const first=aggregateRows[0];
- aggregateCards.forEach((card,index)=>aggregates.set(card.id,first?.[`aggregate${index+1}`]?.value??null));
+ for(const card of aggregateCards){const error=queries.aggregateErrors.get(card.id);const column=queries.aggregateColumns.find(item=>item.id===card.id)?.column;aggregates.set(card.id,error?`Error: ${error}`:column?first?.[column]?.value??null:null);}
  return Object.freeze({hierarchy,numericFacets:Object.freeze([...numericFacets].sort()),numericOwn,numericRollups:rollupSkosNumericValues(hierarchy,numericOwn),aggregates});
 }

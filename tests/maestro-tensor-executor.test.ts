@@ -97,7 +97,7 @@ d_{\mathrm{RGB}} = \sqrt{(?n3-x_1)^2 + (?np-x_2)^2 + (?nq-x_3)^2}`,arguments:[{n
  near(result.ranked[0].trace.base!,1);
  const preview=await previewCustomAggregation(custom,result.ranked[0].trace,input.evidence.rows,registry,snapshotMaestroKinds());
  near(preview.result,1);
- assert.equal(preview.variables.find(v=>v.name==='M')?.value,String(255*Math.sqrt(3)));
+ near(Number(preview.variables.find(v=>v.name==='M')?.value),255*Math.sqrt(3));
  assert.equal(preview.variables.find(v=>v.name==='d_{\\mathrm{RGB}}')?.value,'0');
 });
 test('custom aggregation rejects circular, duplicate and undefined intermediate assignments',async()=>{

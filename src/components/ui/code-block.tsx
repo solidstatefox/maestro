@@ -40,7 +40,7 @@ import { Check, Copy, Download, WrapText, Play } from "lucide-react";
 import { sparqlEditorUrl } from "@/lib/fct-execution-address";
 import type { HTMLAttributes } from "react";
 
-type CodeBlockProps = Omit<HTMLAttributes<HTMLDivElement>, "children"> & {
+type CodeBlockProps = Omit<HTMLAttributes<HTMLDivElement>, "children" | "onChange"> & {
   code: string;
   language?: "xml" | "sparql" | string;
   filename?: string;

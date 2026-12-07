@@ -80,6 +80,11 @@ function evaluateCustomAggregation(latex:string,values:Record<string,number>,eng
   if(!Number.isFinite(result)||result<0||result>1)return fail("custom aggregation must produce a finite unit-interval result; define any desired scaling in the formula itself");
   return result;
 }
+function evaluateCustomDistance(latex:string,v1:number,v2:number,engine:ComputeEngine,cache:Map<string,CustomMathExpression>):number {
+  const result=Number(customMathExpression(engine,cache,latex).subs({v_1:v1,v_2:v2}).evaluate().N().numericValue);
+  if(!Number.isFinite(result)||result<0||result>1)return fail("custom distance formula must return a finite resemblance in [0,1]; include its scale in the formula");
+  return result;
+}
 async function evaluatePolymorphicAggregation(
   custom:NonNullable<PolygonSpecification["customAggregation"]>,
   witnessRows:readonly number[],

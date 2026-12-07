@@ -60,7 +60,7 @@ test('rank all root resources before paging; recursive child polygons remain cor
 });
 test('custom aggregation preview shares raw polymorphic evaluation and derives M from normalization scales',async()=>{
  const a=axis('n3',[feat('red',num(100))],spec({normalization:ref('LinearNormalization',{scale:100})}));
- const custom={latex:String.raw`1-\\frac{\\delta(x_1)}{M}`,arguments:[{name:'x_1',nodeId:'n3'}]};
+ const custom={latex:String.raw`1-\frac{\delta(x_1)}{M}`,arguments:[{name:'x_1',nodeId:'n3'}]};
  const ps={...polygon,customAggregation:custom};
  const input=materialized([a],[candidate('candidate',[ca('n3',[object(num(90))])])],ps,{n3:num(90)});
  const result=await executeTensorPlan(input,registry,{});
@@ -75,7 +75,7 @@ test('custom aggregation preview shares raw polymorphic evaluation and derives M
 });
 test('polymorphic aggregation refuses a Distance function without LaTeX serialization at compute time',async()=>{
  const a=axis('n3',[feat('red',num(100))]);
- const custom={latex:String.raw`\\delta(x_1)`,arguments:[{name:'x_1',nodeId:'n3'}]};
+ const custom={latex:String.raw`\delta(x_1)`,arguments:[{name:'x_1',nodeId:'n3'}]};
  const ps={...polygon,customAggregation:custom};
  const stripped=seed.filter(triple=>!(triple.subject.value===MUI+'AbsoluteDistance'&&triple.predicate.value===MUI+'tensorLatex'));
  const withoutLatex=new TensorRegistry(stripped);

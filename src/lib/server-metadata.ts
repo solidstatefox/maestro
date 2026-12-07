@@ -142,8 +142,7 @@ function digestText(value: string): Promise<string> {
     Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join(""));
 }
 function bifCountQuery(): string {
-  return "PREFIX bif: <bif:>\
-SELECT (bif:length(bif:bif_list_names(1)) AS ?count) " +
+  return "PREFIX bif: <bif:>\nSELECT (bif:length(bif:bif_list_names(1)) AS ?count) " +
     "(bif:sys_stat('st_dbms_name') AS ?product) (bif:sys_stat('st_dbms_ver') AS ?version) " +
     "(bif:sys_stat('st_build_date') AS ?buildDate) WHERE {} LIMIT 1";
 }
@@ -158,15 +157,8 @@ function bifMetadataQuery(count: number, aliasStart = 0, aliasEnd = 8): string {
     })];
   const branches = Array.from({ length: count }, (_, index) =>
     "{ BIND(bif:aref(bif:bif_list_names(1), " + index + ") AS ?listedName) }");
-  return "PREFIX bif: <bif:>\
-SELECT ?listedName " + scalarFields.concat(aliasFields).join("\
-  ") +
-    "\
-WHERE {\
-" + branches.join("\
-UNION\
-") + "\
-}";
+  return "PREFIX bif: <bif:>\nSELECT ?listedName " + scalarFields.concat(aliasFields).join("\n  ") +
+    "\nWHERE {\n" + branches.join("\nUNION\n") + "\n}";
 }
 function makeBifFunction(row: BifRow, aliasCount: number, aliasTerms: BifMetadataTerm[]): BifFunctionMetadata {
   const scalar: Record<string, BifMetadataTerm | null> = {};

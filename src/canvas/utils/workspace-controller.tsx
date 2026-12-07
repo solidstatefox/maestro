@@ -59,7 +59,7 @@ import { PERSONAL_PERSPECTIVE_URI, personalPerspectiveFromUri, personalPerspecti
 
 
 import { callOpenApiService } from "@/lib/service-client";
-import { graphServerSoftware, graphServerDescription } from "@/lib/server-metadata";
+import { graphServerSoftware, graphServerDescription, loadGraphServerMetadata, readPersistedGraphServerMetadata, persistGraphServerMetadata, type GraphServerMetadata } from "@/lib/server-metadata";
 import { createMaestroViewDiscoveryController } from "@/lib/app-lifecycle/view-discovery";
 import { recordGraphServerStatusObservation, retryGraphServerStatusObservations } from "@/lib/client-graph-server-status-history";
 import { createAuthenticationActions, useAuthenticationSessionLifecycle } from "@/canvas/controllers/authentication";
@@ -363,7 +363,7 @@ export function useWorkspaceController() {
   } = useBookmarksState();
   const {
     endpointReloadRevision, setEndpointReloadRevision, queryRefreshRevision, setQueryRefreshRevision,
-    fctEndpoints, graphServerDirectoryHydrated, setFctEndpoints, setManagedEndpoints, selectedEndpointId, observeGraphServerQuery,
+    fctEndpoints, graphServerDirectoryHydrated, setFctEndpoints, setManagedEndpoints, selectedEndpointId, observeGraphServerQuery, updateEndpointMetadata,
     endpointStatuses, subscribeEndpointStatuses, getEndpointStatuses, reportGraphHealthFailure, reportGraphHealthProbe, reportGraphQuery, isCheckingEndpoints, setIsCheckingEndpoints,
     checkingEndpointIds, setCheckingEndpointIds, endpointChecksCompleted, setEndpointChecksCompleted,
     endpointChecksTotal, setEndpointChecksTotal, endpointMenuError, setEndpointMenuError,
@@ -1841,6 +1841,35 @@ useEffect(() => {
   // not reconciled its ID yet; malformed addresses still fail closed.
   const graphRegistryReady = Boolean(validGraphServerUrl(authoritativeServerUrl));
   useLayoutEffect(() => { observeGraphServerQuery(authoritativeServerUrl); }, [authoritativeServerUrl, observeGraphServerQuery]);
+  // First actual use owns the one metadata load. Seed/directory registration
+  // remains network-free; all later consumers read the hydrated endpoint object.
+  const graphServerMetadataAttemptRef = useRef(new Set<string>());
+  useEffect(() => {
+    const endpoint = validGraphServerUrl(authoritativeServerUrl);
+    if (!endpoint || graphServerMetadataAttemptRef.current.has(endpoint)) return;
+    graphServerMetadataAttemptRef.current.add(endpoint);
+    let cancelled = false;
+    const controller = new AbortController();
+    void queryViewController.execute(foregroundOwner, async signal => {
+      const cached = await readPersistedGraphServerMetadata(endpoint, signal, foregroundOwner).catch(() => null);
+      if (cached) return cached;
+      const discovered = await loadGraphServerMetadata(endpoint, signal);
+      // A failed personal-store write must not discard a complete live catalog.
+      await persistGraphServerMetadata(discovered, signal, foregroundOwner).catch(error => {
+        browserLog.warn("graph-server.metadata.persist-failed", { endpoint, error });
+      });
+      return discovered;
+    }, controller.signal, viewActorSnapshot.context.generation).then(metadata => {
+      if (!cancelled) updateEndpointMetadata(endpoint, metadata);
+    }).catch(error => {
+      graphServerMetadataAttemptRef.current.delete(endpoint);
+      if (!cancelled && !(error instanceof DOMException && error.name === "AbortError"))
+        browserLog.warn("graph-server.metadata.first-touch-failed", { endpoint, error });
+    });
+    return () => { cancelled = true; controller.abort(); };
+  }, [authoritativeServerUrl, queryViewController, foregroundOwner.tab, foregroundOwner.ribbon,
+      viewActorSnapshot.context.generation, updateEndpointMetadata]);
+
   // Startup does NOT restore a menu selection. Browser preference is only a
   // candidate for constructing the initial FCT query. Once that full query is
   // committed, the selection actor observes addr and resolves the menu/health.

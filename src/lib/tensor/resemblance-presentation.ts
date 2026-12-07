@@ -26,35 +26,68 @@ export function currentRankedPage(result:TensorExecutionResult,page:ProviderResu
   return page.rows.map(row=>{const value=byUri.get(row.uri);if(!value)throw new Error("Published page is not part of the ranked population.");return value;});
 }
 export function makeSpiderGeometry(axes:readonly PrototypeAxis[],traces:readonly SpiderTraceSeries[],label:(iri:string)=>string,branches?:readonly SankeyQueryBranch[]):SpiderGeometry {
-  // A relationship without prototype features still belongs to the current
-  // Query Tree polygon. Show its structural anchor, never invent a score.
-  const axisById=new Map(axes.map(axis=>[axis.branch.id,axis]));
-  const entries=(branches??axes.map(axis=>axis.branch)).flatMap<{branch:SankeyQueryBranch;axis?:PrototypeAxis;feature?:PrototypeAxis["features"][number]}>(branch=>{
+  // The authoring tree and each scored PolygonTrace are recursive. Flatten both
+  // by canonical FCT node/feature identity; looking only at root axes leaves
+  // derived child paths as dashed, apparently unscored anchors.
+  const axisById=new Map<string,PrototypeAxis>();
+  const collectAxes=(items:readonly PrototypeAxis[])=>{
+    for(const axis of items){
+      if(!axisById.has(axis.branch.id))axisById.set(axis.branch.id,axis);
+      for(const feature of axis.features)collectAxes(feature.children);
+    }
+  };
+  collectAxes(axes);
+  const flattenBranches=(items:readonly SankeyQueryBranch[]):SankeyQueryBranch[]=>items.flatMap(branch=>[branch,...flattenBranches(branch.children)]);
+  const branchEntries=branches?flattenBranches(branches):[...axisById.values()].map(axis=>axis.branch);
+  const entries=branchEntries.flatMap<{branch:SankeyQueryBranch;axis?:PrototypeAxis;feature?:PrototypeAxis["features"][number]}>(branch=>{
     const axis=axisById.get(branch.id);
-    return axis?.features.length ? axis.features.map(feature=>({branch,axis,feature})) : [{branch,axis:undefined,feature:undefined}];
+    return axis?.features.length?axis.features.map(feature=>({branch,axis,feature})):[{branch,axis:undefined,feature:undefined}];
   });
   const arc=360/Math.max(1,entries.length);
   const anchors:SpiderAnchor[]=entries.map(({branch,axis,feature},i)=>({angle:i*arc,label:`${label(branch.iri)}${axis&&feature&&axis.features.length>1?` · ${feature.term.type==="bnode"?feature.id:feature.term.value}`:""}`,branchId:branch.id,...(!feature?{unscored:true}:{})}));
   const prototype:SpiderSeries={key:"prototype",label:"Prototype",color:"currentColor",prototype:true,vertices:entries.flatMap(({branch,feature},i)=>feature?[{angle:i*arc,radius:1,branchId:branch.id,featureId:feature.id,term:feature.term,label:anchors[i].label}]:[])};
   const series=traces.map(({key,label:seriesLabel,color,trace}):SpiderSeries=>{
-    const traceByBranch=new Map(trace?.axes.map(a=>[a.branchId,new Map(a.features.map(f=>[f.featureId,f]))]));
+    const traceByBranch=new Map<string,Map<string,FeatureTrace[]>>();
+    const seen=new WeakSet<object>();
+    const collectTrace=(current:PolygonTrace)=>{
+      if(seen.has(current as object))return;seen.add(current as object);
+      for(const axis of current.axes){
+        const byFeature=traceByBranch.get(axis.branchId)??new Map<string,FeatureTrace[]>();
+        traceByBranch.set(axis.branchId,byFeature);
+        for(const feature of axis.features){
+          const matches=byFeature.get(feature.featureId)??[];
+          matches.push(feature);byFeature.set(feature.featureId,matches);
+          for(const pair of feature.pairs)if(pair.child)collectTrace(pair.child);
+        }
+      }
+    };
+    if(trace)collectTrace(trace);
     return {key,label:seriesLabel,color,vertices:entries.flatMap<SpiderVertex>(({branch,feature},i)=>{
-    if(!feature)return [];
-    const f=traceByBranch.get(branch.id)?.get(feature.id);
-    if(!f||f.state!=="scored"||f.closeness===null)return [];
-    const base={branchId:branch.id,featureId:feature.id};
-    const scored=f.pairs.filter(p=>p.state==="scored"&&p.closeness!==null);
-    const winner=scored.find(p=>p.candidateKey===f.winner);
-    // The actual winning vertex anchors the arc. Competing actual objects
-    // interpolate toward the adjacent anchor; no invented RDF identities.
-    const winners=new Set(f.winners??(f.winner?[f.winner]:[]));
-    const values:SpiderValue[]=f.pairs.map(pair=>({candidateKey:pair.candidateKey,label:termLabel(pair.candidate,label),closeness:pair.closeness,state:pair.state,winner:winners.has(pair.candidateKey)}));
-    if(!winner)return [{...base,angle:i*arc,radius:f.groupCloseness??f.closeness,label:f.unionId?"Alternative":"Missing evidence",winner:f.unionId?false:undefined,values}];
-    // A single axis is a one-dimensional plot: one measured dot per row.
-    // Actual competing objects remain available in the Results evidence badges.
-    const ordered=entries.length===1?[winner]:[winner,...scored.filter(p=>p!==winner)];
-    return ordered.map((pair,j)=>({...base,angle:i*arc+(j*arc/ordered.length),radius:pair.closeness!,term:pair.candidate,child:pair.child,label:pair.candidate.type==="uri"?label(pair.candidate.value):pair.candidate.type==="bnode"?`_:${pair.candidate.value}`:pair.candidate.value,winner:j===0,values}));
-  })};});
+      if(!feature)return [];
+      const matches=traceByBranch.get(branch.id)?.get(feature.id)??[];
+      if(!matches.length)return [];
+      const points:Array<{radius:number;pair?:PairTrace;winner:boolean;unionId?:string}>=[];
+      const allValues:SpiderValue[]=matches.flatMap(item=>{
+        const winners=new Set(item.winners??(item.winner?[item.winner]:[]));
+        return item.pairs.map(pair=>({candidateKey:pair.candidateKey,label:termLabel(pair.candidate,label),closeness:pair.closeness,state:pair.state,winner:winners.has(pair.candidateKey)}));
+      });
+      for(const item of matches){
+        if(item.state!=="scored"||item.closeness===null)continue;
+        const scored=item.pairs.filter(pair=>pair.state==="scored"&&pair.closeness!==null);
+        const winners=new Set(item.winners??(item.winner?[item.winner]:[]));
+        if(!scored.length){points.push({radius:item.groupCloseness??item.closeness,winner:false,unionId:item.unionId});continue;}
+        for(const pair of scored)points.push({radius:pair.closeness!,pair,winner:winners.has(pair.candidateKey),unionId:item.unionId});
+      }
+      if(!points.length)return [];
+      points.sort((a,b)=>Number(b.winner)-Number(a.winner));
+      return points.map((point,j)=>{
+        const base={branchId:branch.id,featureId:feature.id};
+        if(!point.pair)return {...base,angle:i*arc+(j*arc/points.length),radius:point.radius,label:point.unionId?"Alternative":"Missing evidence",winner:false,values:allValues};
+        const pair=point.pair;
+        return {...base,angle:i*arc+(j*arc/points.length),radius:point.radius,term:pair.candidate,child:pair.child,label:pair.candidate.type==="uri"?label(pair.candidate.value):pair.candidate.type==="bnode"?`_:${pair.candidate.value}`:pair.candidate.value,winner:point.winner,values:allValues};
+      });
+    })};
+  });
   return {anchors,series:[prototype,...series]};
 }
 

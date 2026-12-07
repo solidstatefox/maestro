@@ -59,7 +59,7 @@ import { PERSONAL_PERSPECTIVE_URI, personalPerspectiveFromUri, personalPerspecti
 
 
 import { callOpenApiService } from "@/lib/service-client";
-import { graphServerDescription, loadGraphServerMetadata, readPersistedGraphServerMetadata, persistGraphServerMetadata } from "@/lib/server-metadata";
+import { graphServerDescription, loadGraphServerMetadata, readPersistedGraphServerMetadata, persistGraphServerMetadata, introspectGraphServerMetadata } from "@/lib/server-metadata";
 import { createMaestroViewDiscoveryController } from "@/lib/app-lifecycle/view-discovery";
 import { recordGraphServerStatusObservation, retryGraphServerStatusObservations } from "@/lib/client-graph-server-status-history";
 import { createAuthenticationActions, useAuthenticationSessionLifecycle } from "@/canvas/controllers/authentication";
@@ -1843,6 +1843,34 @@ useEffect(() => {
   useLayoutEffect(() => { observeGraphServerQuery(authoritativeServerUrl); }, [authoritativeServerUrl, observeGraphServerQuery]);
   // First actual use owns the one metadata load. Seed/directory registration
   // remains network-free; all later consumers read the hydrated endpoint object.
+
+  useEffect(() => {
+    const onRefresh = (event: Event) => {
+      const endpoint = (event as CustomEvent<{endpoint?:string}>).detail?.endpoint?.trim() ?? "";
+      if (!endpoint || !graphServerUrlMatches(endpoint, authoritativeServerUrl)) return;
+      const controller = new AbortController();
+      void queryViewController.execute(foregroundOwner, async signal => {
+        const refreshed = await introspectGraphServerMetadata(endpoint, signal);
+        await persistGraphServerMetadata(refreshed, signal, foregroundOwner);
+        return refreshed;
+      }, controller.signal, viewActorSnapshot.context.generation).then(metadata => {
+        updateEndpointMetadata(endpoint, metadata);
+        window.dispatchEvent(new CustomEvent("maestro:graph-server-metadata-refresh-complete", {
+          detail: { endpoint, success: true },
+        }));
+      }).catch(error => {
+        if (!(error instanceof DOMException && error.name === "AbortError")) {
+          browserLog.warn("graph-server.metadata.refresh-failed", { endpoint, error });
+          window.dispatchEvent(new CustomEvent("maestro:graph-server-metadata-refresh-complete", {
+            detail: { endpoint, success: false, error: error instanceof Error ? error.message : String(error) },
+          }));
+        }
+      });
+    };
+    window.addEventListener("maestro:graph-server-metadata-refresh", onRefresh);
+    return () => window.removeEventListener("maestro:graph-server-metadata-refresh", onRefresh);
+  }, [authoritativeServerUrl, queryViewController, foregroundOwner.tab, foregroundOwner.ribbon,
+      viewActorSnapshot.context.generation, updateEndpointMetadata]);
   const graphServerMetadataAttemptRef = useRef(new Set<string>());
   useEffect(() => {
     const endpoint = validGraphServerUrl(authoritativeServerUrl);

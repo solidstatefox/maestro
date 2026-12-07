@@ -59,6 +59,7 @@ export const ACTIVE_TARGETS = Object.freeze([
   'maestro-iri-constant-propagation.test.ts',
   'maestro-iri-constant-ast.test.cjs',
   'maestro-tensor-registry-rdf.test.ts',
+  'tensor-catalog.test.ts',
   'maestro-tensor-compiler.test.ts',
   'maestro-tensor-executor.test.ts',
   'maestro-property-synset.test.ts',

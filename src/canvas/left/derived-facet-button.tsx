@@ -267,11 +267,12 @@ const textStepCounter=useRef(0);
 
 
 
+const virtuosoBifSupported = /virtuoso/i.test(serverSoftware?.product ?? "");
 const pipelineModes: { value: DerivedPassMode; label: string }[] = [
   { value: "functions", label: "Math" },
   { value: "strings", label: "Text" },
   { value: "expression", label: "SPARQL" },
-  { value: "bif", label: "BIF" },
+  ...(virtuosoBifSupported ? [{ value: "bif" as const, label: "BIF" }] : []),
 ];
 
 const availablePipelineModes = pipelineModes.filter(
@@ -717,7 +718,7 @@ typeof step.length === "string"
   value === "functions" ||
   value === "strings" ||
   value === "expression" ||
-  value === "bif" ||
+  (value === "bif" && virtuosoBifSupported) ||
   value === "pipeline"
 ) {
   setMode(value);
@@ -728,7 +729,7 @@ typeof step.length === "string"
               <TabsTrigger value="functions">Math</TabsTrigger>
               <TabsTrigger value="strings">Text</TabsTrigger>
               <TabsTrigger value="expression">SPARQL</TabsTrigger>
-              <TabsTrigger value="bif">BIF</TabsTrigger>
+              {virtuosoBifSupported && <TabsTrigger value="bif">BIF</TabsTrigger>}
 			  <TabsTrigger value="pipeline">Pipeline</TabsTrigger>
             </TabsList>
 
@@ -1342,7 +1343,7 @@ typeof step.length === "string"
 
 
 
-<TabsContent value="bif" className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden space-y-3 px-1 py-2">
+{virtuosoBifSupported && <TabsContent value="bif" className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden space-y-3 px-1 py-2">
   <div className="space-y-3 rounded border p-3 text-sm">
     <p className="text-xs text-muted-foreground">
       Functions are enumerated from this Graph Server's Virtuoso BIF registry. The incoming pipeline value is bound to the first argument; remaining arguments are ordered SPARQL expressions.
@@ -1400,7 +1401,7 @@ typeof step.length === "string"
       </details>
     </>}
   </div>
-</TabsContent>
+</TabsContent>}
 
 <TabsContent value="pipeline" className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-1 py-2">
   <div className="space-y-3 rounded border p-3 text-sm">

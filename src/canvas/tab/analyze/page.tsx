@@ -159,6 +159,7 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
                           const values = scope?.values.filter((value) => value.value && value.value !== "-") ?? [];
                           return values.length && scope ? {
                             display: values.map(value => value.type === "uri" ? toLabel(value.value, "OBJECT") : value.value).join(" "),
+                            bubbles: values.map(value => value.type === "uri" ? toLabel(value.value, "OBJECT") : value.value),
                             copy: values.map(value => value.value + (value.lang ? " @" + value.lang : "") + (value.datatype ? "^^" + value.datatype : "")).join(" | "),
                             activate: () => workspace.navigateResultBadge(scope.property, values[0], scope.direction),
                           } : { display: "—", copy: "" };

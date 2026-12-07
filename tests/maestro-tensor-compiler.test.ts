@@ -9,6 +9,8 @@ import {decodeTensorEvidence,expandFeatureTree,type TensorEvidenceProjection} fr
 import {serializeFctQuery} from "../src/lib/fct-query-serialize";
 import {ensureFctQueryIds} from "../src/lib/fct-node-identity";
 import {sankeyTermKey} from "../src/lib/sankey-query-tree";
+import {materializeTensorExecutionPlan} from "../src/lib/tensor/execution-plan";
+import {executeTensorPlan} from "../src/lib/tensor/executor";
 import {acquireSankeyDescendants} from "../src/lib/sankey-evidence";
 import type {FctQueryTree,FctQueryNode} from "../src/lib/fct-query";
 const manifest=JSON.parse(readFileSync("graph/manifest.json","utf8")) as Record<string,string>;
@@ -168,6 +170,57 @@ test("hard nested filters retain the exact parent relationship binding",()=>{
  const tree=fixture();get(tree,"d").children.push(prop("l","urn:country",[uri("m","urn:country"),n("al","axis")]));
  const plan=compileTensorAuthoring(tree,registry);assert.equal(plan.branches[0].hardRid,"d");assert.equal(plan.branches[0].children[0].hardRid,"e");assert.match(plan.populationXml,/urn:school/);assert.match(plan.populationXml,/urn:country/);assert.match(plan.populationXml,/urn:enrollment/);
 });
+
+test("literal-valued parent projects nested derived facets as BIND evidence and scores candidate polygons",()=>{
+ const child=(id:string,valueId:string,value:string)=>prop(id,"urn:maestro:derived:"+id,[
+  lit(valueId,value,"decimal"),
+  n((parseInt(id.slice(1),36)+1).toString(36),"axis",{},[
+   n((parseInt(id.slice(1),36)+2).toString(36),"metric",{iri:MUI+"AbsoluteDistance"}),
+   n((parseInt(id.slice(1),36)+3).toString(36),"normalization",{iri:MUI+"LinearNormalization"},[
+    n((parseInt(id.slice(1),36)+4).toString(36),"param",{name:"scale",value:"100"})
+   ]),
+   n((parseInt(id.slice(1),36)+5).toString(36),"weight",{feature:valueId},[],"5")
+  ])
+ ],{derive:"function",pid:"b",expression:"STR(?b)"});
+ const tree=ensureFctQueryIds({name:"query",attributes:{id:"a",addr:"urn:g@https://example.org/sparql"},children:[
+  prop("b","urn:gpml:fillColor",[
+   lit("c","ffe4e8","string"),
+   n("d","axis",{},[
+    n("e","metric",{iri:MUI+"OntologicalDistance"}),
+    n("f","normalization",{iri:MUI+"ExactMatchNormalization"})
+   ]),
+   child("g","h","555"),child("m","n","508"),child("s","t","512")
+  ]),
+  view
+ ]});
+ const {compileTensorExecutionPlan}=require("../src/lib/tensor/execution-plan");
+ const plan=compileTensorExecutionPlan(tree,registry);
+ const parent=plan.authoring.prototype.axes.find(a=>a.branch.id==="b")!;
+ assert.equal(parent.specification.recursiveOntologicalSuppressed,true);
+ assert.equal(parent.features[0].term.value,"ffe4e8");
+ const derived=plan.authoring.branches[0].children;
+ assert.deepEqual(derived.map(b=>[b.id,b.derived,b.hardRid]),[["g",true,"g"],["m",true,"m"],["s",true,"s"]]);
+ const columns=new Map(plan.projection.columns.map(c=>[c.branchId,c.column]));
+ const term=(value:string,type="literal",datatype="http://www.w3.org/2001/XMLSchema#decimal")=>({type,value,datatype});
+ const rows=derived.map((branch,index)=>{
+  const row:Record<string,unknown>={[plan.projection.rootColumn]:U("urn:candidate"),[plan.projection.countColumn]:L("3"),[columns.get("b")!]:term("ffe4e8","literal","http://www.w3.org/2001/XMLSchema#string")};
+  row[columns.get(branch.id)!]=term(["555","508","512"][index]);
+  return row;
+ });
+ const response={status:200,partial:false,scope:"literal-parent-response",payload:{head:{vars:[plan.projection.rootColumn,plan.projection.countColumn,...plan.projection.columns.map(c=>c.column)]},results:{bindings:rows}}};
+ const materialized=materializeTensorExecutionPlan(plan,response);
+ const candidate=materialized.candidates[0];
+ assert.equal(candidate.axes[0].objects[0].term.value,"ffe4e8");
+ assert.deepEqual(candidate.axes[0].objects[0].axes.map(a=>a.objects[0]?.term.value),["555","508","512"]);
+ // Derived BINDs are logical scoring branches, not RDF triples whose subject
+ // is the literal-valued fillColor. Their diagnostic edge view omits them.
+ assert.equal(materialized.evidence.edges.length,3);
+ assert.ok(materialized.evidence.edges.every(edge=>edge.branchId==="b"));
+ const result=executeTensorPlan(materialized,registry,{});
+ assert.equal(result.ranked.length,1);
+ assert.equal(result.ranked[0].root.value,"urn:candidate");
+});
+
 test("unsupported semantics fail closed instead of inventing a population",()=>{
  const tree=fixture();get(tree,"d").attributes.uid="x";assert.throws(()=>compileTensorAuthoring(tree,registry),/cannot use OR/);delete get(tree,"d").attributes.uid;
  get(tree,"f").attributes.op=">";assert.throws(()=>compileTensorAuthoring(tree,registry),/non-constant|requires a direct|prototype/i);delete get(tree,"f").attributes.op;

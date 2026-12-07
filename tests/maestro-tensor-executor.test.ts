@@ -86,10 +86,10 @@ test('custom aggregation resolves forward assignments, prototype aliases and RGB
   axis('np',[feat('green',num(508))]),
   axis('nq',[feat('blue',num(512))])
  ];
- const custom={latex:String.raw`M = 255\\sqrt{3}
+ const custom={latex:String.raw`M = 255\sqrt{3}
 
-1 - \\frac{d_{\\mathrm{RGB}}}{M},
-d_{\\mathrm{RGB}} = \\sqrt{(?n3-x_1)^2 + (?np-x_2)^2 + (?nq-x_3)^2}`,arguments:[{name:'x_1',nodeId:'n3'},{name:'x_2',nodeId:'np'},{name:'x_3',nodeId:'nq'}]};
+1 - \frac{d_{\mathrm{RGB}}}{M},
+d_{\mathrm{RGB}} = \sqrt{(?n3-x_1)^2 + (?np-x_2)^2 + (?nq-x_3)^2}`,arguments:[{name:'x_1',nodeId:'n3'},{name:'x_2',nodeId:'np'},{name:'x_3',nodeId:'nq'}]};
  const ps={...polygon,customAggregation:custom};
  const bindings={n3:num(555),np:num(508),nq:num(512)};
  const input=materialized(axes,[candidate('same-rgb',[ca('n3',[object(num(555))]),ca('np',[object(num(508))]),ca('nq',[object(num(512))])])],ps,bindings);
@@ -98,7 +98,7 @@ d_{\\mathrm{RGB}} = \\sqrt{(?n3-x_1)^2 + (?np-x_2)^2 + (?nq-x_3)^2}`,arguments:[
  const preview=await previewCustomAggregation(custom,result.ranked[0].trace,input.evidence.rows,registry,snapshotMaestroKinds());
  near(preview.result,1);
  assert.equal(preview.variables.find(v=>v.name==='M')?.value,String(255*Math.sqrt(3)));
- assert.equal(preview.variables.find(v=>v.name==='d_{\\\\mathrm{RGB}}')?.value,'0');
+ assert.equal(preview.variables.find(v=>v.name==='d_{\\mathrm{RGB}}')?.value,'0');
 });
 test('polymorphic aggregation refuses a Distance function without LaTeX serialization at compute time',async()=>{
  const a=axis('n3',[feat('red',num(100))]);

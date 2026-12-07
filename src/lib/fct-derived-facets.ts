@@ -9,6 +9,16 @@ import type { FctQueryNode, FctQueryTree } from "./fct-query";
 export type DerivedRegexField = { iri: string; label: string; pattern: string; capture: string; sourceValuePredicate?: string; mode?: "regex" }
   | { iri: string; label: string; splitPattern: string; sourceValuePredicate?: string; mode: "split" };
 const validIri = (value: string) => /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^`\\]+$/i.test(value);
+function bifFunctionsFromChain(functionChain?: string): ReadonlySet<string> {
+  if (!functionChain) return new Set();
+  try {
+    const parsed = JSON.parse(functionChain) as {kind?:unknown;bifStage?:{canonicalName?:unknown}};
+    const name = parsed?.kind === "pipeline" ? parsed.bifStage?.canonicalName : undefined;
+    return typeof name === "string" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(name)
+      ? new Set([`bif:${name.toLowerCase()}`])
+      : new Set();
+  } catch { return new Set(); }
+}
 /** Insert siblings at the same FCT scope; each child has its own rid and pid
  * equal to the spawning source's rid. Existing children are never relocated. */
 export function spawnRegexDerivedFacets(tree: FctQueryTree, sourceId: string,
@@ -72,7 +82,7 @@ export function spawnInlineDerivedFacet(tree:FctQueryTree, sourceId:string, labe
   const ids=new Set<string>([base.attributes.id]);
   const visit=(nodes:FctQueryNode[])=>{for(const n of nodes){ids.add(n.id);visit(n.children);}};
   visit(base.children);
-  validateInlineFctExpression(expression,ids);
+  validateInlineFctExpression(expression,ids,bifFunctionsFromChain(functionChain));
   if(!label.trim()||label.length>120)throw new Error("Derived facet name must contain 1–120 characters.");
   let matched=false;
   const children=(nodes:FctQueryNode[]):FctQueryNode[]=>nodes.flatMap(node=>{
@@ -113,7 +123,7 @@ export function editInlineDerivedFacet(tree:FctQueryTree,id:string,label:string,
   if(!label.trim()||label.length>120)throw new Error("Derived facet name must contain 1–120 characters.");
   const ids=new Set<string>([tree.attributes.id]);
   function collect(nodes:FctQueryNode[]){for(const node of nodes){if(node.id!==id)ids.add(node.id);collect(node.children);}}
-  collect(tree.children);validateInlineFctExpression(expression,ids);
+  collect(tree.children);validateInlineFctExpression(expression,ids,bifFunctionsFromChain(functionChain));
   let found=false;
   function update(nodes:FctQueryNode[]):FctQueryNode[]{return nodes.map(node=>{
     if(node.id!==id)return {...node,children:update(node.children)};

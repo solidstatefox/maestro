@@ -1847,7 +1847,7 @@ useEffect(() => {
   useEffect(() => {
     const onRefresh = (event: Event) => {
       const endpoint = (event as CustomEvent<{endpoint?:string}>).detail?.endpoint?.trim() ?? "";
-      if (!endpoint || !graphServerUrlMatches(endpoint, authoritativeServerUrl)) return;
+      if (!endpoint || !fctEndpoints.some(item => item.url === endpoint && graphServerUrlMatches(item.url, authoritativeServerUrl, item.schemeInferred))) return;
       const controller = new AbortController();
       void queryViewController.execute(foregroundOwner, async signal => {
         const refreshed = await introspectGraphServerMetadata(endpoint, signal);

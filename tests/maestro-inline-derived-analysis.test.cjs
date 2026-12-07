@@ -22,7 +22,7 @@ test('inline derivation is a real sibling BIND and retains regex/split',()=>{
   assert.match(compiler,/derive === "split"/);
   const derivedUi=src('src/canvas/left/derived-facet-button.tsx');
   assert.match(derivedUi,/InlineDerivedFacetButton/);
-  assert.match(derivedUi,/compileFctAnalysisObservations\(xml,source.id,pageTerms,currentFormula\)/);
+  assert.match(derivedUi,/compileFctAnalysisObservations\(xml,source.id,pageTerms,currentFormula,previewInputExpression\)/);
   assert.match(derivedUi,/proxyDebugHeaders\("derived-function-sample","DerivedFunctionSample"\)/);
   assert.match(src('src/canvas/left/personal-widget-cards.tsx'),/pageTerms=\{workspace\.visibleResultsPage/);
 });
@@ -41,7 +41,7 @@ test('derived preview projects the actual pipelined input rather than the raw re
 });
 test('restored-view wait dialog has stable minimum height while startup text changes',()=>{
   const workspace=src('src/canvas/workspace.tsx');
-  assert.match(workspace,/<AlertDialogContent className="min-h-\\[220px\\]">/);
+  assert.match(workspace,/<AlertDialogContent className="min-h-\[220px\]">/);
 });
 
 test('Numeric SHACL providers validate individual node evidence and target computed values',()=>{

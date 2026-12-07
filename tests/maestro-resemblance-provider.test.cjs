@@ -136,7 +136,7 @@ test('Providers approval marker uses the actual normal, hover and selected butto
 
 test('Axis editor uses shared Kind operand validation and registry-driven required parameters',()=>{
  const ui=fs.readFileSync('src/components/ui/tensor-axis-editor.tsx','utf8');
- assert.match(ui,/const required=param\.required/);assert.match(ui,/"aria-required":required/);assert.match(ui,/"aria-invalid":Boolean\(invalid\)/);assert.match(ui,/htmlFor=\{id\}/);assert.match(ui,/parseAxisParameter\(param,value\)/);assert.match(ui,/resolveTensorOperand\(prototypeTerm\(n\),d\.input,kinds\)/);assert.match(ui,/disabled=\{Boolean\(validationError\|\|shareError\)\}/);assert.doesNotMatch(ui,/Required if declared/);
+ assert.match(ui,/const required=param\.required/);assert.match(ui,/"aria-required":required/);assert.match(ui,/"aria-invalid":Boolean\(invalid\)/);assert.match(ui,/htmlFor=\{id\}/);assert.match(ui,/parseAxisParameter\(param,value\)/);assert.match(ui,/resolveTensorOperand\(prototypeTerm\(n\),d\.input,kinds\)/);assert.match(ui,/disabled=\{Boolean\(validationError\|\|shareError\|\|!registry\|\|!mathReady\)\}/);assert.doesNotMatch(ui,/Required if declared/);
  const mount=fs.readFileSync('src/canvas/tab/view/resemblance-provider.tsx','utf8');assert.match(mount,/snapshotMaestroKindDefinitions\(\)/);assert.match(mount,/JSON\.stringify\(\[evidenceKey,kinds\.revision,plan\.authoring\.rankKey/);assert.match(mount,/worker.call\("compute",\{plan,evidence:response,registry:registry.workerSource\(\),kinds,remoteEntryPoints\},signal,phase,\[response.bytes\],remote\)/);assert.doesNotMatch(mount,/loadMaestroKinds\(/);
  const controller=fs.readFileSync('src/canvas/utils/workspace-controller.tsx','utf8');assert.match(controller,/queryTree\.attributes\.addr,kindsRevision\]\)/);assert.match(controller,/providerFurnitureKey: foregroundCapabilities.furnitureKey/);const authority=fs.readFileSync('src/lib/app-lifecycle/query-view-ownership.ts','utf8');assert.match(authority,/provider.editorTab === "axis"/);assert.match(authority,/implementation, e.providerRevision/);
 });
@@ -151,7 +151,7 @@ test('recursive correspondence comes from actual traces and supports a single pa
  const root={candidate:term('urn:John'),axes:[{branchId:'l',features:[{featureId:'q',pairs:[{candidate:term('urn:Idaho'),candidateKey:keys.sankeyTermKey(term('urn:Idaho')),child:nested}]}]}]};
  const graph=project.projectTraceCorrespondence([outer],[root],'r',x=>x);
  assert.equal(graph.nodes.length,2);assert.equal(graph.links.length,1);assert.equal(graph.links[0].winner,true);assert.equal(graph.links[0].similarity,1);
- const empty=project.projectTraceCorrespondence([outer],[],'r',x=>x);assert.equal(empty.nodes.length,1);assert.equal(empty.links.length,0);
+ const empty=project.projectTraceCorrespondence([outer],[],'r',x=>x);assert.equal(empty.nodes.length,0);assert.equal(empty.links.length,0);
  assert.equal(project.rootContextsForFocus([root],'l','a',term('urn:Idaho'))[0],root);
 });
 test('focused structural party badges use outgoing correlated evidence, not incoming governor comparison',()=>{
@@ -197,7 +197,7 @@ test('provider Results uses exactly the Browse joined toggle presentation and ac
 test('Axis normalization label and accessible name use the closed unit interval',()=>{
  const ui=fs.readFileSync('src/components/ui/tensor-axis-editor.tsx','utf8');
  assert.ok(ui.includes('<strong>Normalization</strong> <MathNotation markup={normalizationNotation}/>'));
- assert.match(ui,/const normalizationNotation=.*<mi>ν<\/mi>.*distanceNotation.*<mo>∈<\/mo><mo>\[<\/mo><mn>0<\/mn><mo>,<\/mo><mn>1<\/mn><mo>\]<\/mo>/);
+ assert.match(ui,/const normalizationNotation=.*<mi>ν<\/mi>.*<mi>δ<\/mi>.*<mo>∈<\/mo><mo>\[<\/mo><mn>0<\/mn><mo>,<\/mo><mn>1<\/mn><mo>\]<\/mo>/);
  assert.ok(ui.includes('ariaLabel="Normalization ν(δ(?p, ?o1, ?o2)) ∈ [0,1]"'));
  assert.ok(!ui.includes('∈ (0,1)'));
 });

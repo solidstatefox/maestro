@@ -27,11 +27,11 @@ test('no duplicated heading; plot and observations are separate accessible tabs 
 test('derived editor reopens saved node, exposes string tab and previews joint scope',()=>{
  const ui=read('src/canvas/left/derived-facet-button.tsx');
  assert.match(ui,/<Pencil/);
- assert.match(ui,/editInlineDerivedFacet\(tree,editNode\.id/);
+ assert.match(ui,/editInlineDerivedFacet\(\s*tree,\s*editNode\.id/);
  assert.match(ui,/JSON\.parse\(editNode\.attributes\.functionChain\)/);
  assert.match(ui,/<TabsContent value="strings"/);
  assert.match(ui,/Source: \{sourceLabel\} \(\{source\.attributes\.iri/);
- assert.match(ui,/compileFctAnalysisObservations\(xml,source\.id,pageTerms,currentFormula\)/);
+ assert.match(ui,/compileFctAnalysisObservations\(xml,source\.id,pageTerms,currentFormula,previewInputExpression\)/);
  assert.match(ui,/n\.attributes\.from\|\|n\.attributes\.fromView/);
  const compiler=read('src/lib/fct-sparql-translator.ts');
  assert.match(compiler,/validateInlineFctExpression\(observation\.previewExpression,permitted\)/);

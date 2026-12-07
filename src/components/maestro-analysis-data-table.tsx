@@ -1,7 +1,7 @@
 "use client";
 
 import {useCallback,useMemo,useState,isValidElement,type ReactNode,type CSSProperties} from "react";
-import {CompactSelection,DataEditor,GridCellKind,type GridCell,type GridColumn,type GridSelection,type Item} from "@glideapps/glide-data-grid";
+import {CompactSelection,DataEditor,GridCellKind,getDefaultTheme,type GridCell,type GridColumn,type GridSelection,type Item} from "@glideapps/glide-data-grid";
 
 export type MaestroDataColumn={id:string;heading:ReactNode;label:string;width?:number;headerStyle?:CSSProperties};
 export type MaestroDataCell={display:string;copy:string;bubbles?:string[];activate?:()=>void};
@@ -31,6 +31,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
  const [sort,setSort]=useState<{id:string;desc:boolean}|null>(null);
  const [widths,setWidths]=useState<Record<string,number>>({});
  const [activeSelection,setActiveSelection]=useState<GridSelection>({rows:CompactSelection.empty(),columns:CompactSelection.empty()});
+ const theme=useMemo(()=>({...getDefaultTheme(),bgCell:"var(--background)",bgCellMedium:"var(--muted)",bgHeader:"var(--muted)",bgHeaderHovered:"var(--accent)",bgHeaderHasFocus:"var(--accent)",textDark:"var(--foreground)",textMedium:"var(--muted-foreground)",textLight:"var(--muted-foreground)",borderColor:"var(--border)"}),[]);
  const sortedRows=useMemo(()=>{
   if(!sort)return rows;
   const index=columns.findIndex(column=>column.id===sort.id);
@@ -68,7 +69,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
  },[sortedRows,onToggle,onToggleAll,gridSelection]);
  return <div role="region" aria-label={label} className="h-full min-h-[320px] w-full overflow-hidden" style={tableStyle}>
   <DataEditor
-   width="100%" height="100%" columns={gridColumns} rows={sortedRows.length} getCellContent={getCellContent}
+   width="100%" height="100%" theme={theme} columns={gridColumns} rows={sortedRows.length} getCellContent={getCellContent}
    gridSelection={gridSelection} onGridSelectionChange={handleSelection}
    rowMarkers="checkbox" rowSelectionMode="multi" rowMarkerWidth={36}
    headerHeight={34} rowHeight={42} minColumnWidth={88} maxColumnWidth={900}

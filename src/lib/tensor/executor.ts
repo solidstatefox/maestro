@@ -79,100 +79,29 @@ type CustomAggregationAssignment=Readonly<{name:string;symbol:string;expression:
 type CustomAggregationProgram=Readonly<{assignments:readonly CustomAggregationAssignment[];result:string}>;
 function splitCustomAggregationProgram(latex:string):string[] {
   const parts:string[]=[];let start=0,braces=0,parens=0,brackets=0;
-  for(let i=0;i<latex.length;i++){
-    const ch=latex[i];
-    if(ch==="{")braces++;else if(ch==="}")braces=Math.max(0,braces-1);
-    else if(ch==="(")parens++;else if(ch===")")parens=Math.max(0,parens-1);
-    else if(ch==="[")brackets++;else if(ch==="]")brackets=Math.max(0,brackets-1);
-    if(braces===0&&parens===0&&brackets===0&&(ch===","||ch===";"||ch==="\n"||ch==="\r")){
-      const part=latex.slice(start,i).trim();if(part)parts.push(part);
-      if(ch==="\r"&&latex[i+1]==="\n")i++;
-      start=i+1;
-    }
-  }
-  const tail=latex.slice(start).trim();if(tail)parts.push(tail);
-  return parts;
+  for(let i=0;i<latex.length;i++){const ch=latex[i];if(ch==="{")braces++;else if(ch==="}")braces=Math.max(0,braces-1);else if(ch==="(")parens++;else if(ch===")")parens=Math.max(0,parens-1);else if(ch==="[")brackets++;else if(ch==="]")brackets=Math.max(0,brackets-1);if(braces===0&&parens===0&&brackets===0&&(ch===","||ch===";"||ch==="\n"||ch==="\r")){const part=latex.slice(start,i).trim();if(part)parts.push(part);if(ch==="\r"&&latex[i+1]==="\n")i++;start=i+1;}}
+  const tail=latex.slice(start).trim();if(tail)parts.push(tail);return parts;
 }
 function customAssignment(part:string):{name:string;expression:string}|undefined {
   let braces=0,parens=0;
-  for(let i=0;i<part.length;i++){
-    const ch=part[i];
-    if(ch==="{")braces++;else if(ch==="}")braces=Math.max(0,braces-1);
-    else if(ch==="(")parens++;else if(ch===")")parens=Math.max(0,parens-1);
-    else if(ch==="="&&braces===0&&parens===0&&part[i-1]!=="<"&&part[i-1]!==">"&&part[i-1]!=="!"&&part[i+1]!=="="){
-      const name=part.slice(0,i).trim(),expression=part.slice(i+1).trim();
-      if(!/^(?:[A-Za-z][A-Za-z0-9_]*|[A-Za-z]\s*_\s*\{[^{}]+\})$/.test(name)||!expression)fail("invalid custom aggregation assignment: "+part);
-      return {name,expression};
-    }
-  }
+  for(let i=0;i<part.length;i++){const ch=part[i];if(ch==="{")braces++;else if(ch==="}")braces=Math.max(0,braces-1);else if(ch==="(")parens++;else if(ch===")")parens=Math.max(0,parens-1);else if(ch==="="&&braces===0&&parens===0&&part[i-1]!=="<"&&part[i-1]!==">"&&part[i-1]!=="!"&&part[i+1]!=="="){const name=part.slice(0,i).trim(),expression=part.slice(i+1).trim();if(!/^(?:[A-Za-z][A-Za-z0-9_]*|[A-Za-z]\s*_\s*\{(?:\\mathrm\s*\{[^{}]+\}|[^{}])+\})$/.test(name)||!expression)fail("invalid custom aggregation assignment: "+part);return {name,expression};}}
   return undefined;
 }
-function canonicalCustomSymbol(name:string):string {
-  const normalized=name.replace(/\\mathrm\s*\{([^{}]+)\}/g,"$1").replace(/[{}\\\s]/g,"").replace(/[^A-Za-z0-9_]/g,"_");
-  return "maestro_"+normalized;
-}
-function replaceCustomSymbol(source:string,name:string,symbol:string):string {
-  const escaped=name.replace(/[.*+?^$()|[\]\\]/g,"\\function evaluateCustomAggregation(latex:string,values:Record<string,number>,engine:ComputeEngine,cache:Map<string,CustomMathExpression>):number {
-  const numericValue=customMathExpression(engine,cache,latex).subs(values).evaluate().N().numericValue;
-  if(numericValue===null||numericValue===undefined)return fail("custom aggregation formula did not resolve to a numeric result");
-  const result=Number(numericValue);
-  if(!Number.isFinite(result)||result<0||result>1)return fail("custom aggregation must produce a finite unit-interval result; define any desired scaling in the formula itself");
-  return result;
-}");
-  return source.replace(new RegExp("(^|[^A-Za-z0-9_])"+escaped+"(?=$|[^A-Za-z0-9_])","g"),(_match,prefix:string)=>prefix+symbol);
-}
+function canonicalCustomSymbol(name:string):string {const normalized=name.replace(/\\mathrm\s*\{([^{}]+)\}/g,"$1").replace(/[{}\\\s]/g,"").replace(/[^A-Za-z0-9_]/g,"_");return "maestro_"+normalized;}
+function replaceCustomSymbol(source:string,name:string,symbol:string):string {let output="",cursor=0,index=0;const word=(ch:string)=>/[A-Za-z0-9_]/.test(ch);while((index=source.indexOf(name,cursor))>=0){const before=index?source[index-1]:"",after=source[index+name.length]??"";output+=source.slice(cursor,index);if((!before||!word(before))&&(!after||!word(after)))output+=symbol;else output+=name;cursor=index+name.length;}return output+source.slice(cursor);}
 function parseCustomAggregationProgram(latex:string):CustomAggregationProgram {
-  const statements=splitCustomAggregationProgram(latex),assignments:CustomAggregationAssignment[]=[],seen=new Set<string>();
-  let result:string|undefined;
-  for(const statement of statements){
-    const assignment=customAssignment(statement);
-    if(assignment){
-      if(seen.has(assignment.name))fail("duplicate custom aggregation assignment "+JSON.stringify(assignment.name));
-      seen.add(assignment.name);
-      assignments.push({name:assignment.name,symbol:canonicalCustomSymbol(assignment.name),expression:assignment.expression});
-    }else{
-      if(result!==undefined)fail("custom aggregation must contain exactly one final expression");
-      result=statement;
-    }
-  }
+  const statements=splitCustomAggregationProgram(latex),assignments:CustomAggregationAssignment[]=[],seen=new Set<string>();let result:string|undefined;
+  for(const statement of statements){const assignment=customAssignment(statement);if(assignment){if(seen.has(assignment.name))fail("duplicate custom aggregation assignment "+JSON.stringify(assignment.name));seen.add(assignment.name);assignments.push({name:assignment.name,symbol:canonicalCustomSymbol(assignment.name),expression:assignment.expression});}else{if(result!==undefined)fail("custom aggregation must contain exactly one final expression");result=statement;}}
   if(result===undefined)fail("custom aggregation has no result expression");
-  const symbols=[...assignments].sort((a,b)=>b.name.length-a.name.length);
-  const canonicalize=(source:string)=>symbols.reduce((value,item)=>replaceCustomSymbol(value,item.name,item.symbol),source);
-  const canonicalAssignments=assignments.map(item=>({...item,expression:canonicalize(item.expression)}));
-  return Object.freeze({assignments:Object.freeze(canonicalAssignments),result:canonicalize(result)});
+  const ordered=[...assignments].sort((a,b)=>b.name.length-a.name.length),canonicalize=(source:string)=>ordered.reduce((value,item)=>replaceCustomSymbol(value,item.name,item.symbol),source);
+  return Object.freeze({assignments:Object.freeze(assignments.map(item=>({...item,expression:canonicalize(item.expression)}))),result:canonicalize(result)});
 }
 function evaluateCustomAggregation(latex:string,values:Record<string,number>,engine:ComputeEngine,cache:Map<string,CustomMathExpression>):{result:number;assignments:readonly {name:string;value:string}[]} {
-  const program=parseCustomAggregationProgram(latex),bySymbol=new Map(program.assignments.map(item=>[item.symbol,item]));
-  const resolved:Record<string,number>={...values},state=new Map<string,"visiting"|"done">(),assignmentValues:{name:string;value:string}[]=[];
-  const contains=(source:string,symbol:string)=>new RegExp("(^|[^A-Za-z0-9_])"+symbol+"(?=$|[^A-Za-z0-9_])").test(source);
-  const evaluate=(source:string,context:string):number=>{
-    let numericValue:number|null|undefined;
-    try{numericValue=customMathExpression(engine,cache,source).subs(resolved).evaluate().N().numericValue;}
-    catch(error){return fail(context+" could not be evaluated: "+(error instanceof Error?error.message:String(error)));}
-    if(numericValue===null||numericValue===undefined){
-      const stripped=source.replace(/\\mathrm\s*\{[^{}]*\}/g,"").replace(/\\[A-Za-z]+/g," ").replace(/[{}]/g," ");
-      const known=new Set([...Object.keys(resolved),...bySymbol.keys(),"pi","e","infty"]);
-      const unknown=[...new Set(stripped.match(/[A-Za-z][A-Za-z0-9_]*/g)??[])].filter(name=>!known.has(name)&&!["sqrt","frac","cdot","times","left","right","operatorname"].includes(name));
-      return fail(context+" has unresolved "+(unknown.length?"variable(s): "+unknown.join(", "):"non-numeric symbols"));
-    }
-    const result=Number(numericValue);
-    if(!Number.isFinite(result))return fail(context+" did not produce a finite numeric value");
-    return result;
-  };
-  const resolve=(item:CustomAggregationAssignment):number=>{
-    if(state.get(item.symbol)==="done")return resolved[item.symbol];
-    if(state.get(item.symbol)==="visiting")return fail("circular custom aggregation assignment involving "+JSON.stringify(item.name));
-    state.set(item.symbol,"visiting");
-    for(const dependency of program.assignments){
-      if(dependency.symbol!==item.symbol&&contains(item.expression,dependency.symbol))resolve(dependency);
-    }
-    const value=evaluate(item.expression,'custom aggregation assignment "'+item.name+'"');
-    resolved[item.symbol]=value;state.set(item.symbol,"done");assignmentValues.push({name:item.name,value:String(value)});return value;
-  };
+  const program=parseCustomAggregationProgram(latex),resolved:Record<string,number>={...values},state=new Map<string,"visiting"|"done">(),assignmentValues:{name:string;value:string}[]=[];
+  const evaluate=(source:string,context:string):number=>{let numericValue:number|null|undefined;try{numericValue=customMathExpression(engine,cache,source).subs(resolved).evaluate().N().numericValue;}catch(error){return fail(context+" could not be evaluated: "+(error instanceof Error?error.message:String(error)));}if(numericValue===null||numericValue===undefined)return fail(context+" did not resolve to a numeric result; check undefined variables");const value=Number(numericValue);if(!Number.isFinite(value))return fail(context+" did not produce a finite numeric value");return value;};
+  const resolve=(item:CustomAggregationAssignment):number=>{if(state.get(item.symbol)==="done")return resolved[item.symbol];if(state.get(item.symbol)==="visiting")return fail("circular custom aggregation assignment involving "+JSON.stringify(item.name));state.set(item.symbol,"visiting");for(const dependency of program.assignments){if(dependency.symbol!==item.symbol&&item.expression.includes(dependency.symbol))resolve(dependency);}const value=evaluate(item.expression,'custom aggregation assignment "'+item.name+'"');resolved[item.symbol]=value;state.set(item.symbol,"done");assignmentValues.push({name:item.name,value:String(value)});return value;};
   for(const assignment of program.assignments)resolve(assignment);
-  const result=evaluate(program.result,"custom aggregation result");
-  if(result<0||result>1)return fail("custom aggregation must produce a finite unit-interval result; define any desired scaling in the formula itself");
-  return {result,assignments:Object.freeze(assignmentValues)};
+  const result=evaluate(program.result,"custom aggregation result");if(result<0||result>1)return fail("custom aggregation must produce a finite unit-interval result; define any desired scaling in the formula itself");return {result,assignments:Object.freeze(assignmentValues)};
 }
 function evaluateCustomDistance(latex:string,v1:number,v2:number,engine:ComputeEngine,cache:Map<string,CustomMathExpression>):number {
   const result=Number(customMathExpression(engine,cache,latex).subs({v_1:v1,v_2:v2}).evaluate().N().numericValue);

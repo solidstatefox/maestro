@@ -96,10 +96,10 @@ async function evaluatePolymorphicAggregation(
     const observed=new Map<string,SankeyTerm>();
     for(const rowIndex of witnessRows){
       const term=rows[rowIndex]?.bindings[argument.nodeId];
-      if(!term)return fail(`custom aggregation raw argument ${argument.name} (?\u200b${argument.nodeId}) is absent from candidate evidence`);
+      if(!term)return fail(`custom aggregation raw argument ${argument.name} (?${argument.nodeId}) is absent from candidate evidence`);
       observed.set(sankeyTermKey(term),term);
     }
-    if(observed.size!==1)return fail(`custom aggregation raw argument ${argument.name} (?\u200b${argument.nodeId}) is missing or ambiguous across candidate evidence`);
+    if(observed.size!==1)return fail(`custom aggregation raw argument ${argument.name} (?${argument.nodeId}) is missing or ambiguous across candidate evidence`);
     raw.set(argument.name,observed.values().next().value!);
   }
   let expression=custom.latex;
@@ -139,7 +139,7 @@ async function evaluatePolymorphicAggregation(
   }
   const values:Record<string,number>=Object.create(null);
   for(const argument of custom.arguments){
-    const pattern=new RegExp(`(^|[^A-Za-z0-9_])${argument.name.replace(/[.*+?^${}()|[\\]\\\\]/g,"\\\\$&")}([^A-Za-z0-9_]|$)`);
+    const pattern=new RegExp(`(^|[^A-Za-z0-9_])${argument.name}([^A-Za-z0-9_]|$)`);
     if(pattern.test(expression)){
       const term=raw.get(argument.name)!;
       let operand:ResolvedOperand;

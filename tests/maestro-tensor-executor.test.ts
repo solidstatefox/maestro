@@ -272,6 +272,16 @@ test('derived facet outputs participate in Resemblance using their configured nu
  assert.equal(pair.provenance,'metric');
 });
 
+test('custom aggregation resolves derived query variables from their scored feature output',async()=>{
+ const base=axis('n3',[feat('n3value',num(555))],spec({metric:ref('AbsoluteDistance'),normalization:ref('LinearNormalization',{scale:100})}));
+ const derived={...base,branch:{...base.branch,iri:'urn:maestro:derived:n3'}};
+ const custom:PolygonSpecification={...polygon,customAggregation:{latex:'x_1',arguments:[{name:'x_1',nodeId:'n3'}]}};
+ const input=materialized([derived],[candidate('candidate',[ca('n3',[object(num(500))])])],custom);
+ const result=await executeTensorPlan(input,registry,{});
+ near(result.ranked[0].trace.axes[0].features[0].closeness,.45);
+ near(result.ranked[0].trace.base!,.45);
+});
+
 test('recursive Ontological Distance scores relationship presence and ignores values/descendants without scored child axes',async()=>{
  const childAxis=axis('gender',[feat('female',text('female'))],spec({metric:ref('RDFTermIdentity'),normalization:ref('IdentityNormalization')}));
  const parent=axis('hasChild',[feat('child',u('prototype-child'),1,[childAxis])],spec({mode:'recursive',recursivePresenceOnly:true,metric:undefined,normalization:undefined}));

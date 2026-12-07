@@ -166,10 +166,10 @@ function bifMetadataQuery(count: number, aliasStart = 0, aliasEnd = 8,
   ];
   const branches = Array.from({ length: count }, (_, index) =>
     "{ BIND(bif:aref(bif:bif_list_names(1), " + index + ") AS ?listedName) }");
-  return "PREFIX bif: <bif:>\\nSELECT ?listedName (bif:length(?metadata) AS ?metadataLength) " +
-    metadataFields.concat(aliasFields).join("\\n  ") +
-    "\\nWHERE {\\n" + branches.join("\\nUNION\\n") +
-    "\\nBIND(bif:bif_metadata(?listedName, 1) AS ?metadata)\\n}";
+  return "PREFIX bif: <bif:>\nSELECT ?listedName (bif:length(?metadata) AS ?metadataLength) " +
+    metadataFields.concat(aliasFields).join("\n  ") +
+    "\nWHERE {\n" + branches.join("\nUNION\n") +
+    "\nBIND(bif:bif_metadata(?listedName, 1) AS ?metadata)\n}";
 }
 
 function makeBifFunction(row: BifRow, metadataLength: number, aliasCount: number,

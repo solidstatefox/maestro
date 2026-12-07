@@ -4,7 +4,7 @@ import {useCallback,useMemo,useState,isValidElement,type ReactNode,type CSSPrope
 import {CompactSelection,DataEditor,GridCellKind,type GridCell,type GridColumn,type GridSelection,type Item} from "@glideapps/glide-data-grid";
 
 export type MaestroDataColumn={id:string;heading:ReactNode;label:string;width?:number;headerStyle?:CSSProperties};
-export type MaestroDataCell={display:string;copy:string;activate?:()=>void};
+export type MaestroDataCell={display:string;copy:string;bubbles?:string[];activate?:()=>void};
 export type MaestroDataRow={key:string;uri?:string;activate?:()=>void;cells:ReactNode[];cellValues?:MaestroDataCell[];sortValues?:string[];rowStyle?:CSSProperties};
 
 function nodeText(node:ReactNode):string{
@@ -52,6 +52,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
  const getCellContent=useCallback(([column,rowIndex]:Item):GridCell=>{
   const row=sortedRows[rowIndex],cell=row?.cells[column];
   const source=row?.cellValues?.[column],text=source?.display??nodeText(cell),present=isValidElement(cell)&&(cell.props as {["aria-label"]?:string})["aria-label"]==="Present";
+  if(source?.bubbles?.length)return {kind:GridCellKind.Bubble,data:source.bubbles,allowOverlay:false,copyData:source.copy};
   const displayData=present?"●":source?source.display:text||"—";
   const data=source?.copy??(column===0&&row?.uri?row.uri:(nodeTitle(cell)??text)||"");
   return {kind:GridCellKind.Text,data,displayData,allowOverlay:false,allowWrapping:true,readonly:true,hoverEffect:column===0,copyData:data};

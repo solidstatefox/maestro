@@ -28,7 +28,7 @@ export function buildSkosHierarchy(input:ReadonlyArray<{subject:string;predicate
  const add=(map:Map<string,Set<string>>,parent:string,child:string)=>{const values=map.get(parent)??new Set<string>();values.add(child);map.set(parent,values);};
  for(const row of input){
   if(!validIri(row.subject))continue;
-  if(row.predicate===RDFS+"label"){if(row.label)labels.set(row.subject,row.label);continue;}
+  if(row.predicate===RDFS+"label"){concepts.add(row.subject);if(row.label)labels.set(row.subject,row.label);continue;}
   if(!validIri(row.object))continue;
   if(row.predicate===SKOS+"broader"){concepts.add(row.subject);concepts.add(row.object);add(direct,row.object,row.subject);}
   else if(row.predicate===SKOS+"narrower"){concepts.add(row.subject);concepts.add(row.object);add(direct,row.subject,row.object);}
@@ -51,9 +51,9 @@ export function buildSkosHierarchy(input:ReadonlyArray<{subject:string;predicate
  const roots=[...concepts].filter(iri=>top.has(iri)||!(parents.get(iri)?.size)).sort();
  const reachable=new Set<string>(),mark=(iri:string)=>{if(reachable.has(iri))return;reachable.add(iri);for(const child of children.get(iri)??[])mark(child);};
  roots.forEach(mark);for(const iri of [...concepts].sort())if(!reachable.has(iri)){roots.push(iri);mark(iri);}roots.sort();
- const cycleEdges:{parent:string;child:string}[]=[];
- const pathWalk=(iri:string,path:Set<string>)=>{for(const child of children.get(iri)??[]){if(path.has(child)){cycleEdges.push({parent:iri,child});continue;}const next=new Set(path);next.add(child);pathWalk(child,next);}};
- for(const root of roots)pathWalk(root,new Set([root]));
+ const cycleEdges:{parent:string;child:string}[]=[],visitState=new Map<string,0|1|2>();
+ const visit=(iri:string)=>{visitState.set(iri,1);for(const child of children.get(iri)??[]){const state=visitState.get(child)??0;if(state===1)cycleEdges.push({parent:iri,child});else if(state===0)visit(child);}visitState.set(iri,2);};
+ for(const iri of concepts)if(!visitState.has(iri))visit(iri);
  return Object.freeze({concepts:freezeMap(nodes),parents:freezeMap(new Map([...parents].map(([k,v])=>[k,Object.freeze([...v].sort())]))),children:freezeMap(new Map([...children].map(([k,v])=>[k,Object.freeze([...v].sort())]))),roots:Object.freeze(roots),cycleEdges:Object.freeze(cycleEdges)});
 }
 
@@ -134,7 +134,8 @@ type SparqlJson=Readonly<{results?:{bindings?:ReadonlyArray<Record<string,Bindin
 async function selectSkosQuery(endpoint:string,query:string,signal:AbortSignal,transport:(input:RequestInfo|URL,init:RequestInit)=>Promise<Response>,label:string):Promise<ReadonlyArray<Record<string,Binding>>>{
  const response=await transport("/proxy/api/sparql",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/sparql-results+json","x-maestro-debug-source":"urn:maestro:component:SkosTree","x-maestro-debug-component":"Tree Perspective"},body:JSON.stringify({addr:`@${endpoint}`,query}),signal});
  if(!response.ok)throw new Error(`Tree ${label} query failed (HTTP ${response.status}).`);
- const data=await response.json() as SparqlJson;
+ const data=await response.json() as SparqlJson & {incomplete?:boolean};
+ if(data.incomplete||response.status===206||response.headers.get("X-Maestro-Incomplete")==="true")throw new Error(`Tree ${label} query returned incomplete results; partial values were discarded.`);
  if(data.error||!Array.isArray(data.results?.bindings))throw new Error(data.error||data.message||`Tree ${label} query returned no bindings.`);
  if(data.results.bindings.length>50000)throw new Error(`Tree ${label} query exceeded the 50,000-row safety limit; no partial hierarchy was displayed.`);
  return data.results.bindings;

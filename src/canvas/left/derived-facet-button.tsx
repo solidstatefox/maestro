@@ -625,20 +625,18 @@ typeof step.length === "string"
 
   return <>
     <Tooltip>
-      <TooltipTrigger render={
-        <Button variant="outline"
-          type="button"
-          aria-label={editNode
-            ? `Edit derived facet ${editNode.attributes.label || editNode.id}`
-            : `Derive a function from ${sourceLabel}`}
-          onClick={openEditor}
-          size="icon"
-        >
-          {editNode
-            ? <Pencil className="size-4" aria-hidden="true" />
-            : <SquareFunction className="size-4" aria-hidden="true" />}
-        </Button>
-      } />
+      <TooltipTrigger render={completeFacetButton(facetButtonFactory(
+        editNode
+          ? <Pencil className="size-4" aria-hidden="true" />
+          : <SquareFunction className="size-4" aria-hidden="true" />
+      ), {
+        type: "button",
+        "aria-label": editNode
+          ? `Edit derived facet ${editNode.attributes.label || editNode.id}`
+          : `Derive a function from ${sourceLabel}`,
+        onClick: openEditor,
+        className: "focus-visible:ring-2 focus-visible:ring-ring",
+      })} />
       <TooltipContent>
         {editNode ? "Edit derived facet" : "Derive… (Functions or SPARQL expression)"}
       </TooltipContent>

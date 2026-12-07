@@ -56,7 +56,7 @@ test('fallback delegates the exact facet XML, execution address and original tab
   compilerCalls.length=0;
   for (const [i,node] of fallback(nav()).entries()) {
     const groupControl=node.type(node.props);
-    assert.equal(groupControl.type,"InputGroup");
+    assert.equal(groupControl.type,"ButtonGroup");
     const inspector=flatten(groupControl).find(n=>n.type==="QueryInspectorButton");
     const group=i===0?'Properties':'Roles';
     const type=i===0?'properties':'properties-in';

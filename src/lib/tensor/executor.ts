@@ -215,7 +215,7 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
   // starting IO. The same recursive witness rules apply as in polygon(). Local-only execution skips this pass.
   const remoteRaw=new Map<string,number>();
   const comparisonKey=(metric:FunctionReference,a:SankeyTerm,b:SankeyTerm)=>JSON.stringify([metric.iri,metric.version,metric.metadata,sankeyTermKey(a),sankeyTermKey(b)]);
-  const hasRemote=(axes:readonly PrototypeAxis[]):boolean=>axes.some(a=>Boolean(a.specification.metric&&registry.hasBatchAdapter(registry.get(a.specification.metric.iri,a.specification.metric.version).entryPoint))||!a.specification.recursivePresenceOnly&&a.features.some(f=>hasRemote(f.children)));
+  const hasRemote=(axes:readonly PrototypeAxis[]):boolean=>axes.some(a=>Boolean(a.specification.metric&&!a.specification.recursiveOntologicalSuppressed&&!a.specification.recursivePresenceOnly&&registry.hasBatchAdapter(registry.get(a.specification.metric.iri,a.specification.metric.version).entryPoint))||!a.specification.recursivePresenceOnly&&a.features.some(f=>hasRemote(f.children)));
   async function prefetchRemote(){
     type Group={metric:FunctionReference;pairs:Map<string,readonly [unknown,unknown]>};
     const groups=new Map<string,Group>();
@@ -281,8 +281,8 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
     for (const a of prototypeAxes) {
       check();
       const s = a.specification, objects = checkedObjects(byId.get(a.branch.id)!);
-      const metric = s.metric ? traceFunction(s.metric) : undefined;
-      const normalization = s.normalization ? traceFunction(s.normalization) : undefined;
+      const metric = s.metric&&!s.recursiveOntologicalSuppressed&&!s.recursivePresenceOnly ? traceFunction(s.metric) : undefined;
+      const normalization = s.normalization&&!s.recursiveOntologicalSuppressed&&!s.recursivePresenceOnly ? traceFunction(s.normalization) : undefined;
       const features: FeatureTrace[] = [];
       const columnByKey=new Map(objects.map((o,j)=>[sankeyTermKey(o.term),j]));
       const positiveRows=a.features.filter(f=>f.weight>0).length;

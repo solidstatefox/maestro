@@ -64,7 +64,7 @@ test('custom aggregation preview shares raw polymorphic evaluation and derives R
   axis('np',[feat('green',num(508))],spec({normalization:ref('LinearNormalization',{scale:555})})),
   axis('nq',[feat('blue',num(512))],spec({normalization:ref('LinearNormalization',{scale:555})}))
  ];
- const custom={latex:String.raw`1-\\frac{\\sqrt{\\delta(x_1)^2+\\delta(x_2)^2+\\delta(x_3)^2}}{M}`,arguments:[{name:'x_1',nodeId:'n3'},{name:'x_2',nodeId:'np'},{name:'x_3',nodeId:'nq'}]};
+ const custom={latex:String.raw`1-\frac{\sqrt{\delta(x_1)^2+\delta(x_2)^2+\delta(x_3)^2}}{M}`,arguments:[{name:'x_1',nodeId:'n3'},{name:'x_2',nodeId:'np'},{name:'x_3',nodeId:'nq'}]};
  const ps={...polygon,customAggregation:custom};
  const candidateAxes=[ca('n3',[object(num(550))]),ca('np',[object(num(500))]),ca('nq',[object(num(510))])];
  const bindings={n3:num(550),np:num(500),nq:num(510)};

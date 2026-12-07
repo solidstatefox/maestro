@@ -28,5 +28,5 @@ test('no Spider implementation in the application runtime; declared policy drive
  for(const stage of ['prepare','load','validate'])assert.match(host,new RegExp(stage+'\\s*:[^;]*?foregroundCoordinator\\.execute\\(scope,'));
  assert.equal((host.match(/,intent,foregroundGeneration\)/g)||[]).length,3);assert.match(host,/state\.phase==="ready"&&state\.program\?\.radar/);
  const discovery=read('src/lib/personal-sparql-reads.ts');assert.match(discovery,/OPTIONAL \{ \?uri ma:pageValidationShape \?pageValidationShape \}/);assert.match(discovery,/approved\.has\(row\.uri\)/);
- const policy=read('src/lib/client-provider-validation.ts');assert.match(policy,/snapshot\.seedRevision,revision,shape/);assert.match(policy,/validateClientShaclRows/);
+ const policy=read('src/lib/client-provider-validation.ts');assert.match(policy,/personalShaclCacheScope\(ctx\),snapshot\?\.seedRevision\?\?"",revision,shape/);assert.match(policy,/validateClientShaclRows/);
 });

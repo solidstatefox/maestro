@@ -74,6 +74,17 @@ export function makeSpiderGeometry(axes:readonly PrototypeAxis[],traces:readonly
         if(item.state!=="scored"||item.closeness===null)continue;
         const scored=item.pairs.filter(pair=>pair.state==="scored"&&pair.closeness!==null);
         const winners=new Set(item.winners??(item.winner?[item.winner]:[]));
+        if(entries.length===1){
+          // A one-axis chart represents each ranked result with one exact dot.
+          // Keep every compared RDF operand in values for the tooltip/badges,
+          // but use the feature's aggregate closeness rather than fanning out
+          // one dot per candidate pair.
+          if(!scored.length){points.push({radius:item.groupCloseness??item.closeness,winner:false,unionId:item.unionId});continue;}
+          const representative=scored.find(pair=>winners.has(pair.candidateKey))
+            ??scored.reduce((best,pair)=>pair.closeness! > best.closeness! ? pair : best);
+          points.push({radius:item.closeness,pair:representative,winner:winners.has(representative.candidateKey),unionId:item.unionId});
+          continue;
+        }
         if(!scored.length){points.push({radius:item.groupCloseness??item.closeness,winner:false,unionId:item.unionId});continue;}
         for(const pair of scored)points.push({radius:pair.closeness!,pair,winner:winners.has(pair.candidateKey),unionId:item.unionId});
       }

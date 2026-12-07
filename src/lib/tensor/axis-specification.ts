@@ -130,6 +130,7 @@ export function compileAxis(registry: TensorCatalog, axis: FctQueryNode | undefi
       if (metricNode.text?.trim() || metricNode.children.length !== 1) fail("custom metric requires exactly one LaTeX child");
       const latex = metricNode.children[0];
       const isReference=Boolean(latex.attributes.ref);
+      if(latex.name==="latex"&&!isReference&&!(latex.text??"").trim())fail("custom metric requires a LaTeX expression");
       if (latex.name !== "latex" || Object.keys(latex.attributes).some(k => !["id","ref","version"].includes(k)) || latex.children.length || (latex.text ?? "").length > 4096 || (!isReference && !(latex.text ?? "").trim()) || (isReference && ((latex.text??"").length>0 || !/^math:[A-Za-z][A-Za-z0-9._-]*$/.test(latex.attributes.ref??"") || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(latex.attributes.version??"")))) fail("invalid custom metric LaTeX node");
       customMetric = latex.text ?? "";
       if(single(axis,"normalization"))fail("a custom distance formula supplies its own scale and cannot use a registered normalizer");

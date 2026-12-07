@@ -441,7 +441,7 @@ length: "1",
       source.id,
       name.trim(),
       expressionText,
-      mode==="functions"?"function":"inline",
+      mode==="functions"&&!pipeline.includes("bif")?"function":"inline",
       metadata,
     );
 

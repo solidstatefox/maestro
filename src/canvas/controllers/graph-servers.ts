@@ -6,6 +6,7 @@ import { createGraphServerSelectionController } from "@/lib/app-lifecycle/graph-
 import { initializeMaestroStorage } from "@/lib/maestro-storage";
 import { collectSharedGraphServer, flattenGraphServerDirectory, readGraphServerDirectory, validGraphServerUrl } from "@/lib/graph-server-directory";
 import type { EndpointOption, EndpointStatus } from "@/canvas/top/appbar";
+import type { GraphServerMetadata } from "@/lib/server-metadata";
 
 /** State owned by the graph-servers subsystem. Query-tree mutations still use the authoritative FCT store. */
 export function useGraphServersState() {
@@ -55,6 +56,15 @@ export function useGraphServersState() {
     });
   }, [selectionController]);
   const observeGraphServerQuery = observeAndCollectGraphServerQuery;
+  /** Attach first-touch metadata to the existing endpoint objects; endpoint URL remains identity. */
+  const updateEndpointMetadata = useCallback((url: string, metadata: GraphServerMetadata) => {
+    const update = (rows: EndpointOption[]) => rows.map(row =>
+      row.url === url ? { ...row, metadata } : row);
+    setManagedEndpoints(update);
+    setCourtesyEndpoints(update);
+    setSharedEndpoints(update);
+  }, []);
+
   // No direct menu-preference setter: the controller observes the committed
   // FCT execution address. A saved preference is read by query initialization,
   // never installed as a parallel menu-selected source of truth.

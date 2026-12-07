@@ -8,7 +8,7 @@ export function fctVar(id: string, suffix?: string): string {
 }
 /** This is an expression-only surface, not a SPARQL statement editor.
  * Every byte must belong to the restricted scalar-expression token language. */
-export function validateInlineFctExpression(raw: string, availableIds: ReadonlySet<string>): string[] {
+export function validateInlineFctExpression(raw: string, availableIds: ReadonlySet<string>, allowedBifFunctions: ReadonlySet<string> = new Set()): string[] {
   if (raw.length > 4096 || !raw.trim()) throw new Error("Inline expression must contain 1–4096 characters.");
   const ids = new Set<string>();
   const tokens: string[] = [];
@@ -30,7 +30,7 @@ export function validateInlineFctExpression(raw: string, availableIds: ReadonlyS
     else if(token===")") {if(--depth<0)throw new Error("Unbalanced expression parentheses.");}
     else if(/^[a-z]/i.test(token) && !token.startsWith("xsd:") && !token.startsWith("bif:")) {
       if(!["true","false","and","or","not","in"].includes(lower) && !(tokens[i+1]==="(" && fns.has(lower)))throw new Error(`Unsupported function or identifier ${token}.`);
-    } else if((token.startsWith("xsd:")||token.startsWith("bif:")) && !(tokens[i+1]==="(" && fns.has(lower)))throw new Error(`Unsupported scalar function ${token}.`);
+    } else if((token.startsWith("xsd:")||token.startsWith("bif:")) && !(tokens[i+1]==="(" && (fns.has(lower) || token.startsWith("bif:") && allowedBifFunctions.has(lower))))throw new Error(`Unsupported scalar function ${token}.`);
   }
   if(depth!==0 || !ids.size)throw new Error("Expression needs balanced parentheses and at least one bound Query Tree variable.");
   return [...ids];

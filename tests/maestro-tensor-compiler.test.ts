@@ -121,7 +121,7 @@ test("derived numeric facets compile as Resemblance scoring relationships",async
  derived.children.push(n("ag","axis",{},[
   n("ah","metric",{iri:MUI+"AbsoluteDistance"}),
   n("ai","normalization",{iri:MUI+"LinearNormalization"},[n("aj","param",{name:"scale",value:"100"})]),
-  n("ak","weight",{},[],"5")
+  n("ao","weight",{},[],"5")
  ]));
  get(tree,"d").children.push(derived);
  get(tree,"d").children.push(n("al","axis",{},[
@@ -510,7 +510,7 @@ test("literal-valued parent retains recursive derived RGB child projections by c
    lit(valueId,value,"integer"),
    n(axisId,"axis",{},[
      n(metricId,"metric",{iri:MUI+"AbsoluteDistance",version:"1.0.0"}),
-     n(normalizationId,"normalization",{iri:MUI+"LinearNormalization",version:"1.0.0"}),
+     n(normalizationId,"normalization",{iri:MUI+"LinearNormalization",version:"1.0.0"},[n(normalizationId+"0","param",{name:"scale",value:"100"})]),
      n(weightId,"weight",{feature:valueId},[],"5"),
    ]),
  ],{derive:"function",pid:"b"});
@@ -545,7 +545,7 @@ test("literal parent candidate expands derived RGB evidence into a recursive can
    lit(valueId,value,"integer"),
    n(axisId,"axis",{},[
      n(metricId,"metric",{iri:MUI+"AbsoluteDistance",version:"1.0.0"}),
-     n(normalizationId,"normalization",{iri:MUI+"LinearNormalization",version:"1.0.0"}),
+     n(normalizationId,"normalization",{iri:MUI+"LinearNormalization",version:"1.0.0"},[n(normalizationId+"0","param",{name:"scale",value:"100"})]),
      n(weightId,"weight",{feature:valueId},[],"5"),
    ]),
  ],{derive:"function",pid:"b"});

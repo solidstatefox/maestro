@@ -161,7 +161,9 @@ test('personal graph Home href uses the canonical Home reset on a supplied snaps
 });
 
 test('graph links serialize the real FCT Home reset without changing the authoritative live tree',()=>{
- const identity=load('src/lib/fct-node-identity.ts',{'../constants':load('src/constants.ts')}),serialize=load('src/lib/fct-query-serialize.ts',{'./fct-node-identity':identity});
+ const identity=load('src/lib/fct-node-identity.ts',{'../constants':load('src/constants.ts')});
+ const dependencies=load('src/lib/fct-query-dependencies.ts',{'./fct-execution-address':load('src/lib/fct-execution-address.ts')});
+ const serialize=load('src/lib/fct-query-serialize.ts',{'./fct-node-identity':identity,'./fct-query-dependencies':dependencies});
  const store=load('src/lib/fct-query.ts',{react:{useMemo:x=>x,useSyncExternalStore:()=>({})},'./fct-node-identity':identity,'./tensor/axis-authoring':load('src/lib/tensor/axis-authoring.ts',{'../fct-node-identity':identity}),'./fct-query-clone':{cloneFctQueryTree:source=>structuredClone(source)},'./fct-query-serialize':serialize,'./fct-value-references':load('src/lib/fct-value-references.ts')});
  const {personalGraphHomeHref}=load('src/lib/personal-graph-home.ts',{'./fct-query-api':store,'./personal-graph-tree':graph,'./graph-server-directory':{validGraphServerUrl:s=>new URL(s).href}});
  const node=(id,name,attributes={},children=[],text)=>({id,name,attributes,children,text});

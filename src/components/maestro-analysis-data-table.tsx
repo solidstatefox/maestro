@@ -1,58 +1,74 @@
 "use client";
 
-import { useMemo, useState, type ReactNode, type CSSProperties } from "react";
-import { flexRender, getCoreRowModel, getSortedRowModel, useReactTable, type ColumnDef, type SortingState } from "@tanstack/react-table";
-import { MoreHorizontal } from "lucide-react";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {useCallback,useMemo,useState,isValidElement,type ReactNode} from "react";
+import {CompactSelection,DataEditor,GridCellKind,type GridCell,type GridColumn,type GridSelection,type Item} from "@glideapps/glide-data-grid";
 
-export type MaestroDataColumn = { id: string; heading: ReactNode; label: string; width?: number; headerStyle?: CSSProperties };
-export type MaestroDataRow = { key: string; cells: ReactNode[]; sortValues?: string[]; rowStyle?: CSSProperties };
+export type MaestroDataColumn={id:string;heading:ReactNode;label:string;width?:number;headerStyle?:React.CSSProperties};
+export type MaestroDataRow={key:string;uri?:string;activate?:()=>void;cells:ReactNode[];sortValues?:string[];rowStyle?:React.CSSProperties};
 
-/** The shadcn Base Data Table pattern: TanStack owns columns, row model, sorting and resizing.
- * Maestro owns RDF presentation and server-driven pagination outside this component. */
-export function MaestroAnalysisDataTable({ columns, rows, selectedKeys, onToggle, onToggleAll, headerStyle, cellStyle, tableStyle, label }: {
-  columns: MaestroDataColumn[]; rows: MaestroDataRow[]; selectedKeys: string[];
-  onToggle: (key: string, checked: boolean) => void; onToggleAll: (checked: boolean) => void;
-  headerStyle?: CSSProperties; cellStyle?: CSSProperties; tableStyle?: CSSProperties; label: string;
-}) {
-  const [sorting, setSorting] = useState<SortingState>([]);
-  const defs = useMemo<ColumnDef<MaestroDataRow>[]>(() => columns.map((col, index) => ({
-    id: col.id,
-    accessorFn: (row) => row.sortValues?.[index] ?? "",
-    header: () => col.heading,
-    cell: ({ row }) => row.original.cells[index],
-    size: col.width ?? (index === 0 ? 240 : 190),
-    minSize: 88, maxSize: 900,
-    enableSorting: true,
-  })), [columns]);
-  const table = useReactTable({ data: rows, columns: defs, state: { sorting }, onSortingChange: setSorting,
-    getCoreRowModel: getCoreRowModel(), getSortedRowModel: getSortedRowModel(),
-    columnResizeMode: "onChange", getRowId: (row) => row.key });
-  const allSelected = rows.length > 0 && rows.every((row) => selectedKeys.includes(row.key));
-  return <Table aria-label={label} className="border-collapse text-xs" style={{ ...tableStyle, width: table.getTotalSize() + 68, tableLayout: "fixed" }}>
-    <TableHeader className="sticky top-0 z-20 bg-background"><TableRow>
-      <TableHead className="w-9 border px-1 py-0.5 text-center" style={headerStyle}>
-        <input type="checkbox" className="size-4 accent-primary" aria-label="Select all results on this page" checked={allSelected} disabled={!rows.length} onChange={(event) => onToggleAll(event.currentTarget.checked)}/>
-      </TableHead>
-      {table.getHeaderGroups()[0]?.headers.map((header, index) => <TableHead key={header.id} className="relative border px-1.5 py-0.5 text-left font-medium" style={{ ...headerStyle, ...columns[index]?.headerStyle, width: header.getSize() }}>
-        <div className="pr-1">{flexRender(header.column.columnDef.header, header.getContext())}</div>
-        <span role="separator" tabIndex={0} aria-label={`Resize ${columns[index]?.label ?? "column"}`} aria-orientation="vertical" title="Drag to resize" onMouseDown={header.getResizeHandler()} onTouchStart={header.getResizeHandler()} className="absolute right-0 top-0 z-30 h-full w-1.5 cursor-col-resize touch-none hover:bg-sky-300/40"/>
-      </TableHead>)}
-      <TableHead className="w-8 border px-1 py-0.5" style={headerStyle}><span className="sr-only">Actions</span></TableHead>
-    </TableRow></TableHeader>
-    <TableBody>{table.getRowModel().rows.map((row) => <TableRow key={row.id} className="hover:bg-accent/40" style={row.original.rowStyle}>
-      <TableCell className="w-9 border px-1 py-0.5 text-center" style={cellStyle}>
-        <input type="checkbox" className="size-4 accent-primary" aria-label={`Select ${row.original.sortValues?.[0] ?? row.id}`} checked={selectedKeys.includes(row.id)} onChange={(event) => onToggle(row.id, event.currentTarget.checked)}/>
-      </TableCell>
-      {row.getVisibleCells().map((cell) => <TableCell key={cell.id} className="border px-1.5 py-0.5 align-top" style={{ ...cellStyle, width: cell.column.getSize() }}>
-        {flexRender(cell.column.columnDef.cell, cell.getContext())}
-      </TableCell>)}
-      <TableCell className="w-8 border px-0.5 py-0.5 text-center" style={cellStyle}>
-        <DropdownMenu><DropdownMenuTrigger asChild><button type="button" className="inline-flex size-6 items-center justify-center rounded hover:bg-accent" aria-label="Row actions"><MoreHorizontal className="size-4"/></button></DropdownMenuTrigger>
-          <DropdownMenuContent align="end"><DropdownMenuItem disabled title="Export is coming soon">Export</DropdownMenuItem></DropdownMenuContent>
-        </DropdownMenu>
-      </TableCell>
-    </TableRow>)}</TableBody>
-  </Table>;
+function nodeText(node:ReactNode):string{
+ if(node===null||node===undefined||typeof node==="boolean")return "";
+ if(typeof node==="string"||typeof node==="number")return String(node);
+ if(Array.isArray(node))return node.map(nodeText).filter(Boolean).join(" ");
+ if(isValidElement(node)){
+  const props=node.props as {children?:ReactNode;["aria-label"]?:string};
+  return props["aria-label"]==="Present"?"Present":nodeText(props.children);
+ }
+ return "";
+}
+function nodeTitle(node:ReactNode):string|undefined{
+ if(!isValidElement(node))return undefined;
+ const title=(node.props as {title?:unknown}).title;
+ return typeof title==="string"&&title?title:undefined;
+}
+export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onToggleAll,label,onColumnResize}:{
+ columns:MaestroDataColumn[];rows:MaestroDataRow[];selectedKeys:string[];
+ onToggle:(key:string,checked:boolean)=>void;onToggleAll:(checked:boolean)=>void;label:string;
+ onColumnResize?:(id:string,width:number)=>void;
+}){
+ const [sort,setSort]=useState<{id:string;desc:boolean}|null>(null);
+ const sortedRows=useMemo(()=>{
+  if(!sort)return rows;
+  const index=columns.findIndex(column=>column.id===sort.id);
+  if(index<0)return rows;
+  return [...rows].sort((a,b)=>{
+   const left=a.sortValues?.[index]??"",right=b.sortValues?.[index]??"";
+   const result=left.localeCompare(right,undefined,{numeric:true,sensitivity:"base"});
+   return sort.desc?-result:result;
+  });
+ },[rows,columns,sort]);
+ const gridColumns=useMemo<GridColumn[]>(()=>columns.map(column=>({
+  id:column.id,title:column.label+(sort?.id===column.id?(sort.desc?" ↓":" ↑"):""),
+  width:column.width??190,
+ })),[columns,sort]);
+ const selectedIndices=useMemo(()=>sortedRows.flatMap((row,index)=>selectedKeys.includes(row.key)?[index]:[]),[sortedRows,selectedKeys]);
+ const gridSelection=useMemo<GridSelection>(()=>({
+  rows:selectedIndices.reduce((selection,index)=>selection.add(index),CompactSelection.empty()),
+  columns:CompactSelection.empty(),
+ }),[selectedIndices]);
+ const getCellContent=useCallback(([column,rowIndex]:Item):GridCell=>{
+  const row=sortedRows[rowIndex],cell=row?.cells[column];
+  const text=nodeText(cell),present=isValidElement(cell)&&(cell.props as {["aria-label"]?:string})["aria-label"]==="Present";
+  const displayData=present?"●":text||"—";
+  const data=column===0&&row?.uri?row.uri:nodeTitle(cell)??text||"";
+  return {kind:GridCellKind.Text,data,displayData,allowOverlay:false,allowWrapping:true,readonly:true,hoverEffect:column===0,copyData:data};
+ },[sortedRows]);
+ const handleSelection=useCallback((selection:GridSelection)=>{
+  const selected=new Set(selection.rows.toArray());
+  if(selected.size===sortedRows.length){onToggleAll(true);return;}
+  if(selected.size===0){onToggleAll(false);return;}
+  sortedRows.forEach((row,index)=>onToggle(row.key,selected.has(index)));
+ },[sortedRows,onToggle,onToggleAll]);
+ return <div role="region" aria-label={label} className="h-full min-h-[320px] w-full overflow-hidden">
+  <DataEditor
+   width="100%" height="100%" columns={gridColumns} rows={sortedRows.length} getCellContent={getCellContent}
+   gridSelection={gridSelection} onGridSelectionChange={handleSelection} onSelectionCleared={()=>onToggleAll(false)}
+   rowMarkers="checkbox" rowSelectionMode="multi" rowMarkerWidth={36}
+   headerHeight={34} rowHeight={42} minColumnWidth={88} maxColumnWidth={900}
+   onHeaderClicked={columnIndex=>{const column=columns[columnIndex];if(!column)return;setSort(current=>current?.id===column.id?{id:column.id,desc:!current.desc}:{id:column.id,desc:false});}}
+   onColumnResize={(column,width)=>{if(column.id)onColumnResize?.(column.id,width);}}
+   onCellClicked={([column,rowIndex]:Item)=>{if(column===0)sortedRows[rowIndex]?.activate?.();}}
+   smoothScrollX smoothScrollY
+  />
+ </div>;
 }

@@ -102,14 +102,35 @@ async function evaluatePolymorphicAggregation(
   for(const argument of custom.arguments){
     const observed=new Map<string,SankeyTerm>();
     for(const rowIndex of witnessRows){
+      // Tensor evidence deliberately factors independent sibling paths into
+      // separate UNION witnesses. A sibling binding is therefore absent from
+      // rows belonging to another path; gather each argument independently.
       const term=rows[rowIndex]?.bindings[argument.nodeId];
-      if(!term)return fail(`custom aggregation raw argument ${argument.name} (?${argument.nodeId}) is absent from candidate evidence`);
-      observed.set(sankeyTermKey(term),term);
+      if(term)observed.set(sankeyTermKey(term),term);
     }
-    if(observed.size!==1)return fail(`custom aggregation raw argument ${argument.name} (?${argument.nodeId}) is missing or ambiguous across candidate evidence`);
+    if(!observed.size)return fail(`custom aggregation raw argument ${argument.name} (?${argument.nodeId}) is absent from candidate evidence`);
+    if(observed.size!==1)return fail(`custom aggregation raw argument ${argument.name} (?${argument.nodeId}) is ambiguous across candidate evidence`);
     raw.set(argument.name,observed.values().next().value!);
   }
   let expression=custom.latex;
+  // Canonical FCT variables in a custom formula denote the corresponding
+  // prototype values; x_* denotes the candidate evidence selected above.
+  // Resolve these aliases before parsing LaTeX so formulas can express
+  // prototype-to-candidate distances without duplicating prototype constants.
+  for(const argument of custom.arguments){
+    const reference=new RegExp("\\?"+argument.nodeId+"\\b","g");
+    if(!reference.test(expression))continue;
+    const axis=axes.find(item=>item.branchId===argument.nodeId);
+    if(!axis)return fail(`custom aggregation prototype reference ?${argument.nodeId} cannot resolve its query axis`);
+    const prototypes=axis.features.filter(feature=>feature.weight>0);
+    if(prototypes.length!==1)return fail(`custom aggregation prototype reference ?${argument.nodeId} must resolve to exactly one positively weighted prototype value`);
+    let operand:ResolvedOperand;
+    try{operand=resolveTensorOperand(prototypes[0].prototype,MUI+"TensorNumberPair",kinds,decodeStructuredOperand);}
+    catch{return fail(`custom aggregation prototype reference ?${argument.nodeId} must be numeric`);}
+    const numeric=Number(operand.value);
+    if(!Number.isFinite(numeric))return fail(`custom aggregation prototype reference ?${argument.nodeId} is not finite numeric evidence`);
+    expression=expression.replace(reference,"("+String(numeric)+")");
+  }
   const calls=[...expression.matchAll(/\\nu\\delta\\s*\\(\\s*(x_[1-9][0-9]*)\\s*\\)|\\delta\\s*\\(\\s*(x_[1-9][0-9]*)\\s*\\)/g)];
   const computed=new Map<string,number>();
   const resolvedColumns:{name:string;value:string}[]=[],distanceColumns:{name:string;value:string}[]=[];

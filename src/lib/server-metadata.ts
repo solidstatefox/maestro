@@ -12,6 +12,7 @@ type SparqlResults = {
   results?: {
     bindings?: Record<string, Binding>[];
   };
+  __responseDigest?: string;
 };
 
 export type GraphServerSoftware = {

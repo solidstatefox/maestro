@@ -40,5 +40,5 @@ test('a throwing malformed q parser still falls back to the saved Bookmark XML',
  const current='http://localhost:3000/', saved='https://demo.example.org/?q=broken&tab=0';
  const canonical='<query xmlns="http://openlinksw.com/services/facets/1.0" addr="$ALL$@https://cordis.europa.eu/datalab/sparql"/>';
  const restored=bookmarkAtCurrentHost(saved,current,canonical,xml=>{if(xml==='broken')throw Error('malformed XML');return xml.includes('<query ')});
- assert.equal(new URL(restored).searchParams.get('q'),canonical);
+ assert.equal(codec.decodeShareQueryParameter(new URL(restored).searchParams.get('q')),canonical);
 });

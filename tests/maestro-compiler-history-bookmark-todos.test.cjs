@@ -159,5 +159,5 @@ test('root controls and Resemblance ribbon use the declared mirror-round icon, w
 });
 test('Axis removes shadowed exponential strength inputs and renders nowrap parameter cells and distinct delimiters',()=>{
  const s=read('src/components/ui/tensor-axis-editor.tsx');assert.match(s,/specification && !penaltyMatrix && current.entryPoint==="specification.exponential"/);assert.match(s,/matrixNames.includes\(param.name\)/);
- assert.equal((s.match(/<td className="w-px whitespace-nowrap/g)||[]).length,2);assert.match(s,/<mo stretchy="false">\(<\/mo><mi>δ<\/mi><mo stretchy="false">\)<\/mo>/);assert.match(s,/<mi>max<\/mi><mo stretchy="true">/);assert.match(s,/setScaleBase\(v\)/);assert.match(s,/scaleFromExponent\(v\[0\],base\)/);
+ assert.equal((s.match(/<td className="w-px whitespace-nowrap/g)||[]).length,2);assert.match(s,/<mo stretchy="false">\(<\/mo><mi>δ<\/mi><mo stretchy="false">\)<\/mo>/);assert.match(s,/<mi>max<\/mi><mo fence="true" stretchy="true">/);assert.match(s,/setScaleBase\(v\)/);assert.match(s,/scaleFromExponent\(v\[0\],base\)/);
 });

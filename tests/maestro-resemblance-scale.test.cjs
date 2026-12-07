@@ -104,7 +104,7 @@ test('real isolated worker yields identical recursive ranks, page badges, geomet
  }finally{await w.worker.terminate();}
 });
 test('dense interpolation shares one comparison array for every feature vertex and retains all original identities',()=>{
- const n=10000;const branches=[{id:'p',iri:'urn:p'},{id:'q',iri:'urn:q'}],axes=branches.map((branch,i)=>({branch,features:[{id:'f'+i,term:numeric(0)}]}));
+ const n=10000;const branches=[{id:'p',iri:'urn:p'},{id:'q',iri:'urn:q'}],axes=branches.map((branch,i)=>({branch,features:[{id:'f'+i,term:numeric(0),children:[]}]}));
  const pairs=Array.from({length:n},(_,i)=>({candidate:numeric(i),candidateKey:String(i),state:'scored',closeness:1-i/n}));
  const trace={axes:[{branchId:'p',features:[{featureId:'f0',state:'scored',closeness:1,winner:'0',winners:['0'],pairs}]},{branchId:'q',features:[{featureId:'f1',state:'scored',closeness:0,winner:null,pairs:[]}]}]};
  const geom=P.makeSpiderGeometry(axes,[{key:'urn:r',label:'R',color:'#123456',trace}],x=>x),vertices=geom.series[1].vertices;

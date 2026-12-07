@@ -49,7 +49,7 @@ test('ranking projection preserves complete order, zero scores, rejects unresolv
 });
 test('interpolated vertices preserve actual winners, child traces and prototype anchors',()=>{
  const axes=[{branch:{id:'b',iri:'urn:p'},features:[{id:'c',term:term('urn:prototype'),children:[]}]},{branch:{id:'d',iri:'urn:q'},features:[{id:'e',term:term('urn:other'),children:[]}]}];
- const child={score:.8};const trace={axes:[{branchId:'b',features:[{featureId:'c',state:'scored',closeness:.8,winner:'second',pairs:[{candidate:term('urn:first'),candidateKey:'first',state:'scored',closeness:.2},{candidate:term('urn:second'),candidateKey:'second',state:'scored',closeness:.8,child}]}]},{branchId:'d',features:[{featureId:'e',state:'scored',closeness:0,winner:null,pairs:[]}]}]};
+ const child={axes:[]};const trace={axes:[{branchId:'b',features:[{featureId:'c',state:'scored',closeness:.8,winner:'second',pairs:[{candidate:term('urn:first'),candidateKey:'first',state:'scored',closeness:.2},{candidate:term('urn:second'),candidateKey:'second',state:'scored',closeness:.8,child}]}]},{branchId:'d',features:[{featureId:'e',state:'scored',closeness:0,winner:null,pairs:[]}]}]};
  const geom=presentation.makeSpiderGeometry(axes,[{key:'urn:r',label:'R',color:'#123456',trace}],x=>x);
  assert.deepEqual(plain(geom.series[0].vertices.map(v=>[v.angle,v.radius])),[[0,1],[180,1]]);
  const [winning,alternative,missing]=geom.series[1].vertices;
@@ -205,7 +205,7 @@ test('Axis normalization label and accessible name use the closed unit interval'
 test('a compulsory structural branch is an unscored anchor, not a score or a lost recursive vertex',()=>{
  const school={id:'d',iri:'urn:school',direction:'forward',children:[]},country={id:'i',iri:'urn:country',direction:'forward',children:[]};
  const axis={branch:school,features:[{id:'d',term:{type:'bnode',value:'prototype',scope:'p'},children:[]}]};
- const child={score:.7};
+ const child={axes:[]};
  const pairs=['first','second'].map(value=>({candidate:{type:'bnode',value,scope:'response'},candidateKey:value,state:'scored',closeness:.7,raw:.7,child}));
  const trace={axes:[{branchId:'d',predicate:'urn:school',direction:'forward',features:[{featureId:'d',state:'scored',closeness:.7,winner:'first',winners:['first'],pairs}]}]};
  const entry={key:'urn:B',term:term('urn:B'),score:.7,trace};

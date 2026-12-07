@@ -44,7 +44,10 @@ const select = async (
     throw new Error(`SPARQL HTTP ${response.status}`);
   }
 
-  return await response.json() as SparqlResults;
+  const raw = await response.text();
+  const parsed = JSON.parse(raw) as SparqlResults;
+  parsed.__responseDigest = await digestText(raw);
+  return parsed;
 };
 
 export async function graphServerSoftware(
@@ -201,7 +204,7 @@ function makeBifFunction(row: BifRow, metadataLength: number, aliasCount: number
  * vector through constant-index aref calls, not a variable index. */
 export async function introspectGraphServerMetadata(endpoint: string, signal?: AbortSignal,
   transport: SparqlTransport = attributedSparqlFetch): Promise<GraphServerMetadata> {
-  const countRow = (await select(endpoint, bifCountQuery(), signal, transport)).results?.bindings?.[0] as BifRow | undefined;
+  const countResult = await select(endpoint, bifCountQuery(), signal, transport);\n  const countRow = countResult.results?.bindings?.[0] as BifRow | undefined;
   const count = integerTerm(term(countRow?.count));
   if (count === null || count < 0 || count > 5000) throw new Error("Virtuoso returned an invalid or unsupported BIF registry size.");
   const software: GraphServerSoftware = { product: countRow?.product?.value ?? "Unknown",
@@ -209,12 +212,13 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   if (count === 0) {
     const discoveredAt = new Date().toISOString();
     const payload = { schemaVersion: 1 as const, endpoint, discoveredAt, software,
-      bif: { complete: true as const, functionCount: 0, functions: [] as BifFunctionMetadata[] } };
-    return { ...payload, responseDigest: await digestText(JSON.stringify(payload)) };
+      bif: { complete: true as const, functionCount: 0, functions: [] as BifFunctionMetadata[] },
+      responseDigest: await digestText(countResult.__responseDigest ?? "") };
+    return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
   }
-  const rows = (await select(endpoint, bifMetadataQuery(count), signal, transport)).results?.bindings as BifRow[] | undefined;
+  const metadataResult = await select(endpoint, bifMetadataQuery(count), signal, transport);\n  const rows = metadataResult.results?.bindings as BifRow[] | undefined;
   if (!rows || rows.length !== count) throw new Error("Virtuoso BIF enumeration was incomplete; the previous catalog was preserved.");
-  const byName = new Map<string, { row: BifRow; metadataLength: number; aliasCount: number; aliases: BifMetadataTerm[] }>();
+  const responseDigests = [countResult.__responseDigest ?? "", metadataResult.__responseDigest ?? ""];\n  const byName = new Map<string, { row: BifRow; metadataLength: number; aliasCount: number; aliases: BifMetadataTerm[] }>();
   let maxAliases = 0, maxMetadataLength = 0;
   for (const row of rows) {
     const canonicalName = term(row.meta1)?.value ?? "";
@@ -254,8 +258,9 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   if (functions.length !== count) throw new Error("Virtuoso BIF catalog failed completeness validation.");
   const discoveredAt = new Date().toISOString();
   const payload = { schemaVersion: 1 as const, endpoint, discoveredAt, software,
-    bif: { complete: true as const, functionCount: count, functions } };
-  return { ...payload, responseDigest: await digestText(JSON.stringify(payload)) };
+    bif: { complete: true as const, functionCount: count, functions },
+    responseDigest: await digestText(responseDigests.join("\\n")) };
+  return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
 }
 const graphServerMetadataLoads = new Map<string, Promise<GraphServerMetadata>>();
 /** Deduplicate concurrent first-touch introspection for the same endpoint. */
@@ -305,7 +310,7 @@ export async function readPersistedGraphServerMetadata(endpoint: string, signal:
     if (parsed.schemaVersion !== 1 || parsed.endpoint !== endpoint ||
         parsed.bif?.complete !== true || !Array.isArray(parsed.bif.functions) ||
         parsed.bif.functionCount !== parsed.bif.functions.length ||
-        parsed.responseDigest !== digest) return null;
+        parsed.metadataDigest !== digest) return null;
     const { responseDigest, ...payload } = parsed;
     if (await digestText(JSON.stringify(payload)) !== responseDigest) return null;
     return parsed;
@@ -325,7 +330,7 @@ export async function persistGraphServerMetadata(metadata: GraphServerMetadata, 
     "> ?oldJson ; <" + GRAPH_SERVER_METADATA_DIGEST_PREDICATE + "> ?oldDigest . } } " +
     "INSERT { GRAPH <" + graph + "> { <" + subject + "> <" + GRAPH_SERVER_METADATA_PREDICATE +
     "> " + JSON.stringify(json) + " ; <" + GRAPH_SERVER_METADATA_DIGEST_PREDICATE + "> " +
-    JSON.stringify(metadata.responseDigest) + " . } } WHERE { OPTIONAL { GRAPH <" + graph + "> { <" +
+    JSON.stringify(metadata.metadataDigest) + " . } } WHERE { OPTIONAL { GRAPH <" + graph + "> { <" +
     subject + "> <" + GRAPH_SERVER_METADATA_PREDICATE + "> ?oldJson . } } OPTIONAL { GRAPH <" +
     graph + "> { <" + subject + "> <" + GRAPH_SERVER_METADATA_DIGEST_PREDICATE + "> ?oldDigest . } } }";
   await updatePersonal(update, signal, undefined, "GraphServerMetadata:Persist", ctx.session, "view", scope);

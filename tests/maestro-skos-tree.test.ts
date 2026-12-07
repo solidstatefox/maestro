@@ -13,10 +13,11 @@ test("SKOS roots honor scheme top concepts and broader/narrower inverse forms",(
   {subject:iri("root"),predicate:S+"narrower",object:iri("b")},
   {subject:iri("a"),predicate:S+"inScheme",object:iri("scheme")},
   {subject:iri("a"),predicate:R+"label",object:"Alice",label:"Alice"},
+  {subject:iri("a"),predicate:S+"prefLabel",object:"Alice Preferred",label:"Alice Preferred"},
  ]);
  assert.deepEqual(hierarchy.roots,[iri("root")]);
  assert.deepEqual(hierarchy.children.get(iri("root")),[iri("a"),iri("b")]);
- assert.equal(hierarchy.concepts.get(iri("a"))?.label,"Alice");
+ assert.equal(hierarchy.concepts.get(iri("a"))?.label,"Alice Preferred");
  assert.deepEqual(hierarchy.concepts.get(iri("a"))?.schemes,[iri("scheme")]);
 });
 

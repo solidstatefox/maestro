@@ -656,8 +656,8 @@ typeof step.length === "string"
   aria-label="Derived Facet"
   className="flex h-[82dvh] max-h-[90dvh] w-full max-w-5xl flex-col overflow-hidden p-4"
 >
-  <div className="flex min-h-0 flex-1 flex-col space-y-3 overflow-y-auto overflow-x-hidden pr-1">
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden pr-1">
+  <div className="flex min-h-0 flex-1 flex-col space-y-3 overflow-hidden pr-1">
+        <div className="flex min-h-0 flex-1 flex-col space-y-3 overflow-y-auto overflow-x-hidden pr-1">
           <div className="space-y-2">
             <DialogTitle>Derived Facet</DialogTitle>
 
@@ -716,6 +716,7 @@ typeof step.length === "string"
           </Label>
 
           <Tabs
+            className="flex min-h-0 flex-1 flex-col"
             value={mode}
             onValueChange={value => {
               if (

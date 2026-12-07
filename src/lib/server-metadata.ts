@@ -223,7 +223,8 @@ function makeBifFunction(row: BifRow, metadataLength: number, aliasCount: number
 /** Enumerate the actual main BIF registry via SPARQL. The server exposes its
  * vector through constant-index aref calls, not a variable index. */
 export async function introspectGraphServerMetadata(endpoint: string, signal?: AbortSignal,
-  transport: SparqlTransport = attributedSparqlFetch): Promise<GraphServerMetadata> {
+  transport: SparqlTransport = attributedSparqlFetch,
+  onSoftware?: (software: GraphServerSoftware) => void): Promise<GraphServerMetadata> {
   // Speak Virtuoso first. A SPARQL-level rejection of the Virtuoso-specific
   // sys_stat probe identifies a generic endpoint; transport failures and
   // size/authentication errors remain failures, never false capability results.
@@ -236,6 +237,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
       /(?:bif:|sys_stat|unknown function|undefined function|not defined|unrecognized function|unsupported function|syntax error)/i.test(message);
     if (!unsupported) throw error;
     software = { product: "Generic SPARQL Server", version: null, buildDate: "" };
+    onSoftware?.(software);
     const discoveredAt = new Date().toISOString();
     const payload = { schemaVersion: 1 as const, endpoint, discoveredAt, software,
       bif: { complete: true as const, functionCount: 0, functions: [] as BifFunctionMetadata[] },
@@ -244,12 +246,14 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   }
   if (!/virtuoso/i.test(software.product)) {
     software = { product: "Generic SPARQL Server", version: null, buildDate: "" };
+    onSoftware?.(software);
     const discoveredAt = new Date().toISOString();
     const payload = { schemaVersion: 1 as const, endpoint, discoveredAt, software,
       bif: { complete: true as const, functionCount: 0, functions: [] as BifFunctionMetadata[] },
       responseDigest: await digestText(JSON.stringify(software)) };
     return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
   }
+  onSoftware?.(software);
   const countResult = await select(endpoint, bifCountQuery(), signal, transport);
   const countRow = countResult.results?.bindings?.[0] as BifRow | undefined;
   const count = integerTerm(term(countRow?.count));
@@ -329,10 +333,11 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
 const graphServerMetadataLoads = new Map<string, Promise<GraphServerMetadata>>();
 /** Deduplicate concurrent first-touch introspection for the same endpoint. */
 export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
-  transport: SparqlTransport = attributedSparqlFetch): Promise<GraphServerMetadata> {
+  transport: SparqlTransport = attributedSparqlFetch,
+  onSoftware?: (software: GraphServerSoftware) => void): Promise<GraphServerMetadata> {
   const key = endpoint.trim(), current = graphServerMetadataLoads.get(key);
   if (current) return current;
-  const pending = introspectGraphServerMetadata(key, signal, transport).finally(() => {
+  const pending = introspectGraphServerMetadata(key, signal, transport, onSoftware).finally(() => {
     if (graphServerMetadataLoads.get(key) === pending) graphServerMetadataLoads.delete(key);
   });
   graphServerMetadataLoads.set(key, pending); return pending;

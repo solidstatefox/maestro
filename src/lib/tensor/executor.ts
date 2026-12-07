@@ -166,7 +166,7 @@ async function evaluatePolymorphicAggregation(
     values[symbol]=numeric;
     expression=expression.replace(reference,symbol);
   }
-  const calls=[...expression.matchAll(/\\nu\\delta\\s*\\(\\s*(x_[1-9][0-9]*)\\s*\\)|\\delta\\s*\\(\\s*(x_[1-9][0-9]*)\\s*\\)/g)];
+  const calls=[...expression.matchAll(/\\{1,2}nu\\{1,2}delta\s*\(\s*(x_[1-9][0-9]*)\s*\)|\\{1,2}delta\s*\(\s*(x_[1-9][0-9]*)\s*\)/g)];
   const computed=new Map<string,number>();
   const resolvedColumns:{name:string;value:string}[]=[],distanceColumns:{name:string;value:string}[]=[];
   for(const call of calls){

@@ -1394,7 +1394,7 @@ typeof step.length === "string"
       </div>
       <details className="text-xs">
         <summary className="cursor-pointer">All server-supplied metadata</summary>
-        <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-2">{JSON.stringify(selectedBif.raw,null,2)}</pre>
+        <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-2">{JSON.stringify(selectedBif,null,2)}</pre>
       </details>
     </>}
   </div>

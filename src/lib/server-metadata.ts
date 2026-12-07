@@ -1,6 +1,9 @@
 
 import type { SparqlTransport } from "./app-lifecycle/foreground-sparql";
 import { attributedSparqlFetch } from "@/lib/sparql-request-attribution";
+import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+import { personalContext, selectPersonal, updatePersonal } from "@/lib/client-personal-sparql";
+import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";
 
 /** Graph server metadata via the one SPARQL endpoint; no server-specific API route. */
 type Binding = { value?: string };
@@ -238,4 +241,51 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
     if (graphServerMetadataLoads.get(key) === pending) graphServerMetadataLoads.delete(key);
   });
   graphServerMetadataLoads.set(key, pending); return pending;
+}
+
+
+const GRAPH_SERVER_METADATA_PREDICATE = "urn:maestro:graph-server:metadata";
+const GRAPH_SERVER_METADATA_DIGEST_PREDICATE = "urn:maestro:graph-server:metadataDigest";
+function graphServerMetadataSubject(base: string, endpoint: string): string {
+  return resolveGraph(GRAPH.GRAPH_SERVERS, base) + "#endpoint-" + encodeURIComponent(endpoint.trim());
+}
+/** Read the persisted endpoint record from the authenticated personal Graph Servers RDF graph. */
+export async function readPersistedGraphServerMetadata(endpoint: string, signal: AbortSignal,
+  scope: MaestroQueryScope): Promise<GraphServerMetadata | null> {
+  const ctx = await personalContext();
+  const subject = graphServerMetadataSubject(ctx.base, endpoint);
+  const graph = resolveGraph(GRAPH.GRAPH_SERVERS, ctx.base);
+  const rows = await selectPersonal("SELECT ?json ?digest WHERE { GRAPH <" + graph + "> { <" + subject +
+    "> <" + GRAPH_SERVER_METADATA_PREDICATE + "> ?json ; <" + GRAPH_SERVER_METADATA_DIGEST_PREDICATE + "> ?digest . } } LIMIT 1",
+    ctx, signal, "GraphServerMetadata:Read", "view", scope);
+  const json = rows[0]?.json?.value, digest = rows[0]?.digest?.value;
+  if (typeof json !== "string" || typeof digest !== "string") return null;
+  try {
+    const parsed = JSON.parse(json) as GraphServerMetadata;
+    if (parsed.schemaVersion !== 1 || parsed.endpoint !== endpoint ||
+        parsed.bif?.complete !== true || !Array.isArray(parsed.bif.functions) ||
+        parsed.bif.functionCount !== parsed.bif.functions.length ||
+        parsed.responseDigest !== digest) return null;
+    const { responseDigest, ...payload } = parsed;
+    if (await digestText(JSON.stringify(payload)) !== responseDigest) return null;
+    return parsed;
+  } catch { return null; }
+}
+/** Replace the RDF metadata only after a complete, digest-verified introspection. */
+export async function persistGraphServerMetadata(metadata: GraphServerMetadata, signal: AbortSignal,
+  scope: MaestroQueryScope): Promise<void> {
+  if (metadata.bif.complete !== true || metadata.bif.functionCount !== metadata.bif.functions.length)
+    throw new Error("Only a complete Graph Server BIF catalog can be persisted.");
+  const ctx = await personalContext();
+  const subject = graphServerMetadataSubject(ctx.base, metadata.endpoint);
+  const graph = resolveGraph(GRAPH.GRAPH_SERVERS, ctx.base);
+  const json = JSON.stringify(metadata);
+  const update = "DELETE { GRAPH <" + graph + "> { <" + subject + "> <" + GRAPH_SERVER_METADATA_PREDICATE +
+    "> ?oldJson ; <" + GRAPH_SERVER_METADATA_DIGEST_PREDICATE + "> ?oldDigest . } } " +
+    "INSERT { GRAPH <" + graph + "> { <" + subject + "> <" + GRAPH_SERVER_METADATA_PREDICATE +
+    "> " + JSON.stringify(json) + " ; <" + GRAPH_SERVER_METADATA_DIGEST_PREDICATE + "> " +
+    JSON.stringify(metadata.responseDigest) + " . } } WHERE { OPTIONAL { GRAPH <" + graph + "> { <" +
+    subject + "> <" + GRAPH_SERVER_METADATA_PREDICATE + "> ?oldJson . } } OPTIONAL { GRAPH <" +
+    graph + "> { <" + subject + "> <" + GRAPH_SERVER_METADATA_DIGEST_PREDICATE + "> ?oldDigest . } } }";
+  await updatePersonal(update, signal, undefined, "GraphServerMetadata:Persist", ctx.session, "view", scope);
 }

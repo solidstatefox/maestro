@@ -65,7 +65,7 @@ function katexOptionHtml(latex:string):string {
   catch{return latex.replace(/[&<>"]/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[char]??char));}
 }
 const operands='<mo stretchy="false">(</mo><mi>?p</mi><mo>,</mo><msub><mi>?o</mi><mn>1</mn></msub><mo>,</mo><msub><mi>?o</mi><mn>2</mn></msub><mo stretchy="false">)</mo>';
-const distanceNotation='<mi>δ</mi><mo stretchy="false">(</mo><msub><mi>?o</mi><mn>1</mn></msub><mo>,</mo><msub><mi>?o</mi><mn>2</mn></msub><mo stretchy="false">)</mo>';
+const distanceNotation='<mi>δ</mi>'+operands;
 const normalizationNotation='<mi>ν</mi><mo stretchy="false">(</mo><mi>δ</mi>'+operands+'<mo stretchy="false">)</mo><mo>∈</mo><mo>[</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo>]</mo>';
 const nu='<mi>ν</mi><mo stretchy="false">(</mo><mi>δ</mi><mo stretchy="false">)</mo><mo>=</mo>';
 const fraction='<mfrac><mi>δ</mi><mi>s</mi></mfrac>';
@@ -75,8 +75,8 @@ const formulas:Record<string,string>={
  'normalization.reciprocal':'<mfrac><mn>1</mn><mrow><mn>1</mn><mo>+</mo>'+fraction+'</mrow></mfrac>',
  'normalization.exponential':'<msup><mi>e</mi><mrow><mo>−</mo>'+fraction+'</mrow></msup>',
  'normalization.gaussian':'<msup><mi>e</mi><mrow><mo>−</mo><msup><mrow><mo>(</mo>'+fraction+'<mo>)</mo></mrow><mn>2</mn></msup></mrow></msup>',
- 'normalization.exact':'<mn>1</mn><mtext> if </mtext><mi>δ</mi><mo>=</mo><mn>0</mn><mtext>; otherwise </mtext><mn>0</mn>',
- 'normalization.threshold':'<mn>1</mn><mtext> if </mtext><mi>δ</mi><mo>≤</mo><mi>tolerance</mi><mtext>; otherwise </mtext><mn>0</mn>',
+ 'normalization.exact':'<mn>1</mn><mspace width="0.25em"/><mtext>if</mtext><mspace width="0.25em"/><mi>δ</mi><mo>=</mo><mn>0</mn><mspace width="0.25em"/><mtext>; otherwise</mtext><mspace width="0.25em"/><mn>0</mn>',
+ 'normalization.threshold':'<mn>1</mn><mspace width="0.25em"/><mtext>if</mtext><mspace width="0.25em"/><mi>δ</mi><mo>≤</mo><mi>tolerance</mi><mspace width="0.25em"/><mtext>; otherwise</mtext><mspace width="0.25em"/><mn>0</mn>',
  'normalization.signedUnit':'<mfrac><mrow><mi>δ</mi><mo>+</mo><mn>1</mn></mrow><mn>2</mn></mfrac>',
  'normalization.bounded':'<mi>max</mi><mo>(</mo><mn>0</mn><mo>,</mo><mi>min</mi><mo>(</mo><mn>1</mn><mo>,</mo><mfrac><mrow><mi>δ</mi><mo>−</mo><mi>lower</mi></mrow><mrow><mi>upper</mi><mo>−</mo><mi>lower</mi></mrow></mfrac><mo>)</mo><mo>)</mo>'};
 const normalizationFormulas:Record<string,ReactNode>=Object.fromEntries(Object.entries(formulas).map(([k,v])=>[k,<MathNotation key={k} markup={nu+v}/>]));

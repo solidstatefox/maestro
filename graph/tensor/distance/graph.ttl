@@ -10,7 +10,7 @@ mui:ShortestPathDistance a mui:DistanceFunction ;
     mui:tensorDomain "No path within bound is unknown; directed graph scope." ;
     mui:tensorFamily mui:TensorGraph ;
     mui:tensorFormula "Shortest directed path length" ;
-    mui:tensorLatex "d_G(a,b)=\\min_{p\in\\mathcal{P}_{G}(a,b),\ |p|\\leq D}|p|" ;
+    mui:tensorLatex "d_G(a,b)=\\min_{p\\in\\mathcal{P}_{G}(a,b),\\ |p|\\leq D}|p|" ;
     mui:tensorAlgorithm "Compute the minimum number of directed edges connecting the two resources within the configured depth bound; no bounded path is unknown." ;
     mui:tensorImplementation mui:ShortestPathDistanceImplementation ;
     mui:tensorInputKind mui:TensorResourcePair ;

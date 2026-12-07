@@ -219,6 +219,18 @@ async function evaluatePolymorphicAggregation(
       values[argument.name]=numeric;
     }
   }
+  const aggregationProgram=parseCustomAggregationProgram(expression);
+  if(/\\bM\\b/.test(expression)&&!aggregationProgram.assignments.some(assignment=>assignment.name==="M")&&values.M===undefined){
+    const scales=custom.arguments.map(argument=>{
+      const axis=axes.find(item=>item.branchId===argument.nodeId);
+      const scale=axis?.specification.normalization?.metadata.scale;
+      return typeof scale==="number"?scale:Number(scale);
+    });
+    if(!scales.length||scales.some(scale=>!Number.isFinite(scale)||scale<=0))return fail("custom aggregation M requires a positive finite normalization scale for every argument axis");
+    const magnitude=Math.sqrt(scales.reduce((total,scale)=>total+scale*scale,0));
+    values.M=magnitude;
+    resolvedColumns.push({name:"M",value:String(magnitude)});
+  }
   const evaluated=evaluateCustomAggregation(expression,values,engine,cache);
   resolvedColumns.push(...evaluated.assignments);
   return {result:evaluated.result,variables:Object.freeze(resolvedColumns)};

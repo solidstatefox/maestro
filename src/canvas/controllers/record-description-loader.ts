@@ -15,6 +15,7 @@ export type RecordDescriptionRequest = {
   datatype?: string;
   lang?: string;
   focusPredicate?: string;
+  typeFilter?: string;
   graphs?: readonly string[];
   limit: number;
   preferredLanguage: string;
@@ -43,11 +44,12 @@ type Result = { error?: string; query?: string; incomplete?: boolean;
   results?: { bindings?: Array<Record<string, Binding>> } };
 
 export async function loadRecordDescription(request: RecordDescriptionRequest): Promise<RecordDescriptionResponse> {
-  const { queryXml, value, termType, datatype, lang, focusPredicate, graphs, limit,
+  const { queryXml, value, termType, datatype, lang, focusPredicate, typeFilter, graphs, limit,
     preferredLanguage, signal } = request;
   const select = {
     queryXml, iri: value, termType,
     ...(focusPredicate ? { focusPredicate } : {}),
+    ...(typeFilter ? { typeFilter } : {}),
     ...(datatype && datatype !== "string" && termType === "literal" ? { datatype } : {}),
     ...(lang ? { lang } : {}), limit, preferredLanguage,
     ...(graphs?.length ? { graphs: [...graphs] } : {}),

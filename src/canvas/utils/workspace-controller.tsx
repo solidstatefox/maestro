@@ -10525,10 +10525,19 @@ useEffect(() => {
           const projectionRoot = projectionDoc.documentElement;
           const projectionNodes = Array.from(projectionRoot.children).filter(node =>
             node.localName === "a" || ((node.localName === "property" || node.localName === "property-of") && node.getAttribute("column") !== "false"));
-          const projectedAliasIds = new Map(projectionNodes.map((node,index) => [
-            node.getAttribute("id") || "", analysisFacetKey.split("\u0000")[index]?.startsWith("alias:")
-              ? analysisFacetKey.split("\u0000")[index].slice(6) : "",
-          ]));
+          const projectedNodeIds = new Map(projectionNodes.map((node,index) => {
+            const key = analysisFacetKey.split("\u0000")[index] ?? "";
+            const sourceNodeId = key.startsWith("alias:")
+              ? key.slice(6)
+              : (() => {
+                  const separator = key.indexOf("|");
+                  const direction = key.slice(0, separator) === "reverse" ? "property-of" : "property";
+                  const iri = key.slice(separator + 1);
+                  return analyzeTableHeaderNodes.find(header =>
+                    header.name === direction && header.uri === iri)?.id ?? "";
+                })();
+            return [node.getAttribute("id") || "", sourceNodeId];
+          }));
           const response = await cachedFetchFct("/proxy/api/fct", {
             method: "POST", cache: "no-store", signal,
             headers: {"Content-Type": "text/xml; charset=utf-8", "x-maestro-view-tab": "analyze", "x-maestro-view-ribbon": `${selectedAnalysisUri}${analyzeHistogram ? ":histogram" : ""}`, ...proxyDebugHeaders("analyze-values", `AnalyzeListValues:${proxyDebugFingerprint(analysisRequestKey)}:${start / maxResourcesPerRequest + 1}`), ...componentRetryHeaders(analysisProjectionRetry)},
@@ -10539,7 +10548,7 @@ useEffect(() => {
           if (response.headers.get("x-maestro-incomplete") === "true") throw new Error("Analyze projection is incomplete; retry before validating the page.");
           for (const [uri, values] of parseListValuesXml(xml)) {
             const projected = values.map(value => ({ ...value,
-              id: projectedAliasIds.get(value.id || "") || value.id }));
+              id: projectedNodeIds.get(value.id || "") || value.id }));
             byUri.set(uri, [...(byUri.get(uri) ?? []), ...projected]);
           }
         }

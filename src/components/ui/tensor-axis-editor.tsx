@@ -328,19 +328,6 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
   const missing=childNamed(axis,"missing")?.attributes.iri??MUI+"MissingZero";
   const ties=childNamed(axis,"ties")?.attributes.policy??"first";
   const setPenalty=(kind:"semantic"|"cardinality",key:"under"|"over",v:string)=>{const prev=childNamed(penalty,kind)??axisNode(kind);setChild("penalty",replaceNamedChild(penalty,kind,{...prev,attributes:{...prev.attributes,[key]:v}}));};
-  const validateCustomAggregationBindings=(targetAxis:FctQueryNode)=>{const aggregation=childNamed(targetAxis,"aggregation");if(aggregation?.attributes.type!=="custom")return;const args=aggregation.children.filter(child=>child.name==="argument");if(!args.length)throw new Error("A custom aggregation formula requires at least one numeric query-variable binding.");for(const argument of args){const id=argument.attributes.node??"";if(!aggregationVariables.some(variable=>variable.id===id))throw new Error(`Custom aggregation argument ${argument.attributes.name??""} must bind to a projected numeric query variable.`);}};
-  let validationError="";
-  try {
-    if(root){const rootAxis=childNamed(node,"axis")??node;validateCustomAggregationBindings(rootAxis);if(registry)polygonSpecification(registry,rootAxis,true);}
-    else if(featureIds.length){validateCustomAggregationBindings(axis);if(registry){const spec=compileAxis(registry,scoredAxisMetadata(node),featureIds,children,hasMetricFeatures,hasScoredChildAxisMetadata(node.children.filter(child=>child.name!=="axis")));if(spec.metric&&!metrics.some(d=>d.iri===spec.metric!.iri&&d.version===spec.metric!.version))throw new Error("Select a metric compatible with all active prototype operands.");}if(customMetric&&!customMathCompatible)throw new Error("Every prototype operand used by a custom distance formula must resolve to a finite numeric value.");}
-    else if(scoredAxisMetadata(node)?.children.length)throw new Error("A comparison axis requires a prototype feature.");
-  }catch(e){validationError=e instanceof Error?e.message:String(e);}
-  const parentOf=(nodes:FctQueryNode[],id:string):FctQueryNode|undefined=>{for(const n of nodes){if(n.children.some(c=>c.id===id))return n;const found=parentOf(n.children,id);if(found)return found;}return undefined;};
-  const parent=parentOf(draft.children,nodeId);
-  const localNodes=(parent?.children??draft.children).filter(n=>(n.name==="property"||n.name==="property-of")&&axisFeatureIds(n).length);
-  const valueLabel=(n:FctQueryNode|undefined)=>n?.text?(n.attributes.datatype==="uri"?toLabel(n.text,"OBJECT"):n.text):(n?.attributes.label||toLabel(n?.attributes.iri??"",n?.name==="property-of"?"Role":"Property")||n?.id||"");
-  const groups=[...new Set(operands.map(v=>v.attributes.uid).filter((v):v is string=>Boolean(v)))];
-  const aggregationDefinitions=eligible.filter(d=>d.kind==="AggregationFunction");
   const aggregationVariables: {id:string;label:string}[]=[];
   const numericAggregationVariable=(n:FctQueryNode)=>{
     const values=scoredValues(n);
@@ -359,6 +346,19 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
     collectAggregationVariables(n.children,false);
   });
   collectAggregationVariables(draft.children);
+  const validateCustomAggregationBindings=(targetAxis:FctQueryNode)=>{const aggregation=childNamed(targetAxis,"aggregation");if(aggregation?.attributes.type!=="custom")return;const args=aggregation.children.filter(child=>child.name==="argument");if(!args.length)throw new Error("A custom aggregation formula requires at least one numeric query-variable binding.");for(const argument of args){const id=argument.attributes.node??"";if(!aggregationVariables.some(variable=>variable.id===id))throw new Error(`Custom aggregation argument ${argument.attributes.name??""} must bind to a projected numeric query variable.`);}};
+  let validationError="";
+  try {
+    if(root){const rootAxis=childNamed(node,"axis")??node;validateCustomAggregationBindings(rootAxis);if(registry)polygonSpecification(registry,rootAxis,true);}
+    else if(featureIds.length){validateCustomAggregationBindings(axis);if(registry){const spec=compileAxis(registry,scoredAxisMetadata(node),featureIds,children,hasMetricFeatures,hasScoredChildAxisMetadata(node.children.filter(child=>child.name!=="axis")));if(spec.metric&&!metrics.some(d=>d.iri===spec.metric!.iri&&d.version===spec.metric!.version))throw new Error("Select a metric compatible with all active prototype operands.");}if(customMetric&&!customMathCompatible)throw new Error("Every prototype operand used by a custom distance formula must resolve to a finite numeric value.");}
+    else if(scoredAxisMetadata(node)?.children.length)throw new Error("A comparison axis requires a prototype feature.");
+  }catch(e){validationError=e instanceof Error?e.message:String(e);}
+  const parentOf=(nodes:FctQueryNode[],id:string):FctQueryNode|undefined=>{for(const n of nodes){if(n.children.some(c=>c.id===id))return n;const found=parentOf(n.children,id);if(found)return found;}return undefined;};
+  const parent=parentOf(draft.children,nodeId);
+  const localNodes=(parent?.children??draft.children).filter(n=>(n.name==="property"||n.name==="property-of")&&axisFeatureIds(n).length);
+  const valueLabel=(n:FctQueryNode|undefined)=>n?.text?(n.attributes.datatype==="uri"?toLabel(n.text,"OBJECT"):n.text):(n?.attributes.label||toLabel(n?.attributes.iri??"",n?.name==="property-of"?"Role":"Property")||n?.id||"");
+  const groups=[...new Set(operands.map(v=>v.attributes.uid).filter((v):v is string=>Boolean(v)))];
+  const aggregationDefinitions=eligible.filter(d=>d.kind==="AggregationFunction");
   const unionNode=(uid:string)=>axis.children.find(c=>c.name==="union-aggregation"&&c.attributes.uid===uid)??(registry?{...defaultFunction(registry,"union-aggregation",MUI+"WeightedRadialRMS"),attributes:{...defaultFunction(registry,"union-aggregation",MUI+"WeightedRadialRMS").attributes,uid}}:axisNode("union-aggregation",{iri:MUI+"WeightedRadialRMS",uid}));
   const setUnion=(uid:string,n:FctQueryNode)=>{const old=axis.children.find(c=>c.name==="union-aggregation"&&c.attributes.uid===uid);update({...axis,children:[...axis.children.filter(c=>c!==old),{...n,id:old?.id??n.id,attributes:{...n.attributes,uid}}]});};
   let shares:ReturnType<typeof groupedImportance>|undefined,shareError="";

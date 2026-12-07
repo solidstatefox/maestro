@@ -160,8 +160,12 @@ function bifCountQuery(): string {
   return "PREFIX bif: <bif:>\nSELECT (bif:length(bif:bif_list_names(1)) AS ?count) WHERE {} LIMIT 1";
 }
 function bifMetadataQuery(functionIndices: number[], metadataLength: number, aliasCount: number): string {
-  const metadataFields = Array.from({ length: metadataLength }, (_, index) =>
-    "(bif:aref(?metadata, " + index + ") AS ?meta" + index + ")");
+  // The "aliases" metadata value at index 3 is an ARRAY_OF_POINTER.
+  // It cannot be serialized as a SPARQL Results binding; aliases are read
+  // separately through bif:get_keyword below.
+  const metadataFields = Array.from({ length: metadataLength }, (_, index) => index)
+    .filter(index => index !== 3)
+    .map(index => "(bif:aref(?metadata, " + index + ") AS ?meta" + index + ")");
   const aliasFields = [
     "(bif:length(bif:get_keyword('aliases', ?metadata, '')) AS ?aliasCount)",
     ...Array.from({ length: aliasCount }, (_, index) =>

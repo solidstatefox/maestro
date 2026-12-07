@@ -130,7 +130,7 @@ async function evaluatePolymorphicAggregation(
       if(prototypes.length!==1)return fail(`polymorphic distance axis ${axis.predicate} must have exactly one positively weighted prototype RDF value`);
       const prototype=resolveTensorOperand(prototypes[0].prototype,metric.input,kinds,decodeStructuredOperand);
       const candidate=resolveTensorOperand(term,metric.input,kinds,decodeStructuredOperand);
-      value=await registry.resolve(metric.iri,metric.version).compare(prototype.value,candidate.value,metricRef.metadata);
+      value=await registry.resolve(metric.iri,metric.version).compare(prototype.value,candidate.value,{...metricRef.metadata,predicate:axis.predicate});
       if(!Number.isFinite(value)||value<0)return fail(`Distance function ${metric.label} returned an invalid raw distance`);
       if(normalized){
         const normalizationRef=axis.specification.normalization;

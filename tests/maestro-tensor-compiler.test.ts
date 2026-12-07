@@ -9,7 +9,7 @@ import {decodeTensorEvidence,expandFeatureTree,type TensorEvidenceProjection} fr
 import {serializeFctQuery} from "../src/lib/fct-query-serialize";
 import {ensureFctQueryIds} from "../src/lib/fct-node-identity";
 import {sankeyTermKey} from "../src/lib/sankey-query-tree";
-import {materializeTensorExecutionPlan} from "../src/lib/tensor/execution-plan";
+import {compileTensorExecutionPlan,materializeTensorExecutionPlan} from "../src/lib/tensor/execution-plan";
 import {executeTensorPlan} from "../src/lib/tensor/executor";
 import {acquireSankeyDescendants} from "../src/lib/sankey-evidence";
 import type {FctQueryTree,FctQueryNode} from "../src/lib/fct-query";
@@ -195,7 +195,7 @@ test("literal-valued parent projects nested derived facets as BIND evidence and 
   ]),
   n("ab","view",{type:"list",limit:"10",offset:"0"})
  ]});
- const {compileTensorExecutionPlan}=require("../src/lib/tensor/execution-plan");
+
  const plan=compileTensorExecutionPlan(tree,registry);
  const parent=plan.authoring.prototype.axes.find(a=>a.branch.id==="b")!;
  assert.equal(parent.specification.recursiveOntologicalSuppressed,true);

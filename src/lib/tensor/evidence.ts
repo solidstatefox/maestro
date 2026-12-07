@@ -74,12 +74,15 @@ export function decodeTensorEvidence(plan:TensorAuthoringPlan,projection:TensorE
     // Factorization permits one ordinary RDF child path per parent row.
     // Multiple sibling bindings are valid together only when every sibling is
     // a derived BIND; those are independent projections, not RDF path joins.
-    const hasSiblingProduct=(branches:readonly TensorEvidenceBranch[]):boolean=>{
+    const hasSiblingProduct=(branches:readonly TensorEvidenceBranch[],enforceSiblingConstraint=true):boolean=>{
       const bound=branches.filter(branch=>bindings[branch.id]!==undefined);
-      return (bound.length>1&&!bound.every(branch=>branch.derived))
-        ||bound.some(branch=>hasSiblingProduct(branch.children));
+      // Multiple root properties are independent candidate axes, not a joined
+      // RDF child product. Apply the sibling-product guard only below a bound
+      // relationship, where branches share the same RDF parent resource.
+      return (enforceSiblingConstraint&&bound.length>1&&!bound.every(branch=>branch.derived))
+        ||bound.some(branch=>hasSiblingProduct(branch.children,true));
     };
-    if(!validBoundPaths||hasSiblingProduct(plan.branches))bad("evidence row is not a valid correlated relationship path");
+    if(!validBoundPaths||hasSiblingProduct(plan.branches,false))bad("evidence row is not a valid correlated relationship path");
     if(hardIds.size){const rootKey=sankeyTermKey(root),seen=observedHard.get(rootKey)??new Set<string>();
       for(const id of boundIds)if(hardIds.has(id))seen.add(id);observedHard.set(rootKey,seen);}
     const key=JSON.stringify([sankeyTermKey(root),projection.columns.map(c=>bindings[c.branchId]?sankeyTermKey(bindings[c.branchId]):null)]);

@@ -105,7 +105,6 @@ export function buildSkosPerspectiveQueries(queryXml:string,aggregateCards:reado
  const addr=new DOMParser().parseFromString(queryXml,"application/xml").documentElement.getAttribute("addr")??"";
  const address=parseFctExecutionAddress(addr);
  if(!address)throw new Error("The active FCT query has no valid graph-server execution address.");
- const endpoint=address.endpoint;
  const focus=compiled.target,scope=`{ SELECT DISTINCT ${focus} WHERE { ${where} } }`;
  const relation=`{ ?concept ?relation ?related . FILTER(?relation IN (<${SKOS}broader>, <${SKOS}narrower>, <${SKOS}broaderTransitive>, <${SKOS}narrowerTransitive>, <${SKOS}inScheme>, <${SKOS}topConceptOf>, <${SKOS}prefLabel>, <${RDFS}label>)) } UNION { ?related ?relation ?concept . FILTER(?relation = <${SKOS}hasTopConcept>) }`;
  const hierarchyQuery=`${prefix} SELECT DISTINCT ?concept ?relation ?related WHERE {

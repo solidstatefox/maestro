@@ -26,3 +26,27 @@ export function getPreparedShaclValidator(key:string, buildShapes:()=>unknown, f
   return validator;
 }
 export function clearPreparedShaclValidators():void {cache.clear();}
+
+const validationQueues = new WeakMap<PreparedValidator, Promise<void>>();
+/** The package reuses prepared ShapesGraph state, but validate() mutates its
+ * current data graph and validation engine. Serialize calls per cached
+ * validator so concurrent Records/History visits cannot cross-contaminate. */
+export async function validateWithPreparedShaclValidator<T>(
+  key:string,
+  buildShapes:()=>unknown,
+  validate:(validator:PreparedValidator)=>Promise<T>,
+  factory:typeof rdf = rdf,
+):Promise<T> {
+  const validator=getPreparedShaclValidator(key,buildShapes,factory);
+  const previous=validationQueues.get(validator)??Promise.resolve();
+  let release!:()=>void;
+  const gate=new Promise<void>(resolve=>{release=resolve;});
+  const queued=previous.then(()=>gate);
+  validationQueues.set(validator,queued);
+  await previous;
+  try { return await validate(validator); }
+  finally {
+    release();
+    if(validationQueues.get(validator)===queued)validationQueues.delete(validator);
+  }
+}

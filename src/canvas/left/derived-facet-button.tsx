@@ -36,7 +36,6 @@ import {
   type DerivedTextStep,
   type DerivedTextOperation,
 } from "@/lib/derived-text-catalog";
-import { graphServerSoftware } from "@/lib/server-metadata";
 import {
   supportedRadixConversionsForServer,
 } from "@/lib/derived-radix-capabilities";
@@ -136,32 +135,25 @@ export function InlineDerivedFacetButton({
   fctEndpoints: EndpointOption[];
 }) {
   const {tree,replaceTree}=useFctQuery();
-const [serverSoftware, setServerSoftware] = useState<{
-  product: string;
-  version: string;
-  buildDate: string;
-} | null>(null);
-
-const supportedRadixConversions = useMemo(
-  () =>
-    supportedRadixConversionsForServer(
-      serverSoftware?.product ?? "",
-      serverSoftware?.version ?? "",
+const queryServerUrl = (tree.attributes.addr ?? "").split("@").slice(1).join("@").trim();
+  const graphServer = fctEndpoints.find(endpoint =>
+    queryServerUrl && graphServerUrlMatches(endpoint.url, queryServerUrl, endpoint.schemeInferred)
+  );
+  const serverSoftware = graphServer?.metadata?.software ?? null;
+  const serverSoftwareLoading = false;
+  const serverSoftwareError = graphServer && !graphServer.metadata
+    ? "Graph Server metadata has not yet been loaded for this endpoint."
+    : "";
+  const supportedRadixConversions = useMemo(
+    () => supportedRadixConversionsForServer(serverSoftware?.product ?? "", serverSoftware?.version ?? ""),
+    [serverSoftware?.product, serverSoftware?.version],
+  );
+  const availableFunctionCatalog = useMemo(
+    () => DERIVED_FUNCTION_CATALOG.filter(spec =>
+      spec.id !== "toRadix" || Object.values(supportedRadixConversions).some(targets => targets.length > 0)
     ),
-  [serverSoftware?.product, serverSoftware?.version],
-);
-
-const availableFunctionCatalog = useMemo(
-  () => DERIVED_FUNCTION_CATALOG.filter(spec =>
-    spec.id !== "toRadix" ||
-    Object.values(supportedRadixConversions).some(targets => targets.length > 0)
-  ),
-  [supportedRadixConversions],
-);
-
-  const [serverSoftwareError, setServerSoftwareError] = useState("");
-  const [serverSoftwareLoading, setServerSoftwareLoading] = useState(false);
-  const [serverSoftwareElapsed, setServerSoftwareElapsed] = useState(0);
+    [supportedRadixConversions],
+  );
   const [serverCopyStatus, setServerCopyStatus] = useState("");
 
 
@@ -179,43 +171,7 @@ const availableFunctionCatalog = useMemo(
     ? `Graph server: ${graphServer.label}${graphServer.group ? ` (${graphServer.group})` : ""} | ${serverSoftware?.product ?? "Unknown"}${serverSoftware?.version ? ` (${serverSoftware.version})` : ""}`
     : "";
 
-useEffect(() => {
-  if (!open || !graphServer) {
-    setServerSoftware(null);
-    setServerSoftwareError("");
-    setServerSoftwareLoading(false);
-    return;
-  }
-
-  const controller = new AbortController();
-  const startedAt = performance.now();
-  setServerSoftware(null); setServerSoftwareError(""); setServerSoftwareElapsed(0); setServerSoftwareLoading(true);
-  const timer = window.setInterval(() => { if (!controller.signal.aborted) setServerSoftwareElapsed(Math.max(0,Math.floor((performance.now()-startedAt)/100)/10)); },100);
-  void coordinator.execute(
-    scope,
-    signal => graphServerSoftware(graphServer.url, signal),
-    controller.signal,
-    generation,
-  ).then(data => {
-    if (!controller.signal.aborted) {
-      setServerSoftware(data);
-    }
-  }).catch(problem => {
-    if (!controller.signal.aborted) {
-      setServerSoftwareError(
-        problem instanceof Error ? problem.message : String(problem),
-      );
-    }
-  }).finally(() => { window.clearInterval(timer); if (!controller.signal.aborted) { setServerSoftwareElapsed(Math.max(0,Math.floor((performance.now()-startedAt)/100)/10)); setServerSoftwareLoading(false); } });
-  return () => { window.clearInterval(timer); controller.abort(); };
-}, [open, graphServer?.id, coordinator, scope.tab, scope.ribbon, generation]);
-
-
-
-
-
-
-  const copyGraphServerLine = async () => {
+const copyGraphServerLine = async () => {
     if (!graphServer || !serverSoftware?.product) return;
 
     try {
@@ -669,8 +625,8 @@ typeof step.length === "string"
                     {graphServer.group ? ` (${graphServer.group})` : ""}
                   </div>
                   <div className="truncate">
-                    {serverSoftwareLoading ? `Checking via proxy… ${serverSoftwareElapsed.toFixed(1)}s` : serverSoftware?.product ?? (serverSoftwareError ? "Unavailable" : "Unknown")}
-                    {!serverSoftwareLoading && serverSoftware?.version ? ` (${serverSoftware.version})` : ""}
+                    {serverSoftware?.product ?? (serverSoftwareError ? "Metadata pending" : "Unknown")}
+                    {serverSoftware?.version ? ` (${serverSoftware.version})` : ""}
                   </div>
                 </div>
                 {serverSoftwareLoading && <LoaderCircle className="size-3.5 shrink-0 animate-spin text-muted-foreground" aria-label="Checking graph server through proxy"/>}

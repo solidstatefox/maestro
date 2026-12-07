@@ -99,7 +99,7 @@ function customAggregationValues(
     const observed = new Set<number>();
     for (const rowIndex of witnessRows) {
       if(derivedNodeIds.has(argument.nodeId)){
-        const value=resolved?.get(rowIndex)?.get(argument.nodeId);
+        const value=derivedResolved?.get(rowIndex)?.get(argument.nodeId);
         if(typeof value!=="number"||!Number.isFinite(value))return fail("custom aggregation binding "+argument.nodeId+" has no unique finite derived-feature metric output");
         observed.add(value);continue;
       }

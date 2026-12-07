@@ -1,5 +1,6 @@
 "use client";
 import { Ruler, SlidersHorizontal, LayoutGrid, Sigma, DiagramSankey } from "lucide-react";
+import { CodeBlock } from "@/components/ui/code-block";
 import katex from "katex";
 import {useEffect,useState,useId,useSyncExternalStore,useCallback,type ReactNode} from "react";
 import {DialogFooter} from "@/components/ui/dialog";

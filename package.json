@@ -73,7 +73,12 @@
     "@cortex-js/compute-engine": "0.126.2",
     "@glideapps/glide-data-grid": "6.0.3",
     "marked": "^4.3.0",
-    "react-responsive-carousel": "^3.2.23"
+    "react-responsive-carousel": "^3.2.23",
+    "@codemirror/commands": "^6.8.1",
+    "@codemirror/language": "^6.11.3",
+    "@codemirror/legacy-modes": "^6.5.2",
+    "@codemirror/state": "^6.5.2",
+    "@codemirror/view": "^6.38.6"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",

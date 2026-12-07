@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { CodeBlock } from "@/components/ui/code-block";
 import { LeftWidgetButtonTray, type LeftWidgetTrayAction } from "@/components/ui/left-widget-button-tray";
 import type { DerivedRegexField } from "@/lib/fct-derived-facets";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
@@ -1331,14 +1332,13 @@ typeof step.length === "string"
             <TabsContent value="expression">
               <Label className="block space-y-1 text-sm">
                 SPARQL expression
-                <Textarea
-                  className="w-full  font-mono text-xs"
-                  rows={5}
-                  maxLength={4096}
-                  spellCheck={false}
-                  value={expression}
-                  onChange={event => setExpression(event.target.value)}
-                  placeholder={`xsd:double(?${source.id}) / xsd:double(?otherNodeId)`}
+                <CodeBlock
+                  code={expression}
+                  language="sparql"
+                  filename="derived-facet.rq"
+                  editable
+                  onChange={setExpression}
+                  className="h-48"
                 />
               </Label>
             </TabsContent>

@@ -320,6 +320,10 @@ const buildPipelinePass = (
         ? expression.replaceAll("{{input}}", `(${inputExpression})`)
         : inputExpression;
 
+    case "bif":
+      return bifStage && selectedBif
+        ? buildBifFunctionExpression(selectedBif, bifStage, inputExpression)
+        : inputExpression;
   }
 };
 
@@ -406,6 +410,8 @@ length: "1",
   const apply=(goToParent: boolean)=>{
     try{
       if(!name.trim())throw new Error("Facet name is required.");
+      if(mode==="bif"&&!pipeline.includes("bif"))throw new Error("Add a BIF pass in Pipeline before configuring this tab.");
+      if(pipeline.includes("bif")&&(!bifStage||!selectedBif))throw new Error("Select a BIF function from the active Graph Server catalog.");
       if(expressionText.startsWith("ERROR:"))throw new Error(expressionText.slice(6).trim());
       if(!expressionText.trim())throw new Error(
   mode==="functions"
@@ -414,29 +420,13 @@ length: "1",
       ? "Add at least one text operation."
       : "Enter a SPARQL expression."
 );
-      const metadata=mode==="functions"
-  ? JSON.stringify(steps.map(({functionId,parameter,srcRadix,tarRadix})=>({
-    functionId,
-    parameter,
-    ...(functionId==="toRadix"?{srcRadix,tarRadix}:{}),
-  })))
-  : mode==="strings"
-    ? JSON.stringify(textSteps.map(({
-    operation,
-    pattern,
-    replacement,
-    flags,
-    start,
-    length,
-  }) => ({
-    operation,
-    pattern,
-    replacement,
-    flags,
-    start,
-    length,
-  })))
-    : undefined;
+      const metadata=pipeline.includes("bif")
+        ? JSON.stringify({kind:"pipeline",passes:pipeline,bifStage,mathSteps:steps.map(({functionId,parameter,srcRadix,tarRadix})=>({functionId,parameter,...(functionId==="toRadix"?{srcRadix,tarRadix}:{})})),textSteps})
+        : mode==="functions"
+          ? JSON.stringify(steps.map(({functionId,parameter,srcRadix,tarRadix})=>({functionId,parameter,...(functionId==="toRadix"?{srcRadix,tarRadix}:{})})))
+          : mode==="strings"
+            ? JSON.stringify(textSteps.map(({operation,pattern,replacement,flags,start,length})=>({operation,pattern,replacement,flags,start,length})))
+            : undefined;
       const structured=editNode
   ? editInlineDerivedFacet(
       tree,
@@ -504,6 +494,9 @@ const next = goToParent
 const openEditor=()=>{
   setTextSteps([]);
   textStepCounter.current=0;
+  setPipeline([]);
+  setBifStage(null);
+  setBifSearch("");
   setError("");
   setName(editNode?.attributes.label??"");
   setExpression(editNode?.attributes.expression??"");
@@ -514,6 +507,27 @@ const openEditor=()=>{
   if(editNode?.attributes.functionChain){
     try{
       const saved=JSON.parse(editNode.attributes.functionChain);
+
+      if(saved && !Array.isArray(saved) && saved.kind==="pipeline" &&
+        Array.isArray(saved.passes) && saved.passes.every((pass:string)=>pipelineModes.some(item=>item.value===pass)) &&
+        saved.passes.length<=3 &&
+        (!saved.bifStage || (typeof saved.bifStage.canonicalName==="string" && Array.isArray(saved.bifStage.arguments) && saved.bifStage.arguments.every((value:unknown)=>typeof value==="string")))) {
+        setPipeline(saved.passes);
+        if(saved.bifStage)setBifStage(saved.bifStage);
+        if(Array.isArray(saved.mathSteps))setSteps(saved.mathSteps.map((step:{functionId:string;parameter:string;srcRadix?:DerivedRadix;tarRadix?:DerivedRadix},index:number)=>({...step,id:String(index+1)})));
+        if(Array.isArray(saved.textSteps))setTextSteps(saved.textSteps.map((step:DerivedTextStep,index:number)=>({...step,id:String(index+1)})));
+        setMode("pipeline");
+      } else if (
+        Array.isArray(saved) && editNode.attributes.derive==="function" &&
+        saved.every(step=>step && typeof step.functionId==="string" && typeof step.parameter==="string" &&
+          DERIVED_FUNCTION_CATALOG.some(fn=>fn.id===step.functionId))
+      ) {
+        setSteps(saved.map((step:{functionId:string;parameter:string;srcRadix?:DerivedRadix;tarRadix?:DerivedRadix},index:number)=>({
+          ...step,id:String(index+1),
+          ...(step.functionId==="toRadix"?{srcRadix:step.srcRadix??"decimal",tarRadix:step.tarRadix??"base32"}:{})
+        })));
+        setMode("functions");
+      }
 
       // Restore an existing Math function chain.
       if(

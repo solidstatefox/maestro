@@ -25,6 +25,8 @@ jobs:
       - name: Targeted regression suite
         run: npm run test:targeted
       - name: TypeScript typecheck
+        if: always()
         run: npx tsc --noEmit
       - name: Targeted production build
+        if: always()
         run: npm run build:targeted

@@ -600,7 +600,8 @@ test("literal parent candidate expands derived RGB evidence into a recursive can
  assert.deepEqual(geometry.anchors.map(anchor=>anchor.branchId),["c","b"]);
  assert.deepEqual([...new Set(candidateSeries.vertices.map(vertex=>vertex.branchId))].sort(),["b","c"]);
  const childTrace=result.ranked[0].trace!.axes.find(axis=>axis.branchId==="b")!.features[0].pairs[0].child!;
- const childGeometry=makeSpiderGeometry(scored.features[0].children,[{key:"urn:candidate",label:"Candidate",color:"#2563eb",trace:childTrace}],iri=>iri,scored.features[0].children.map(axis=>axis.branch));
+ const prototypeFillColor=authoring.prototype.axes.find(axis=>axis.branch.id==="b")!;
+ const childGeometry=makeSpiderGeometry(prototypeFillColor.features[0].children,[{key:"urn:candidate",label:"Candidate",color:"#2563eb",trace:childTrace}],iri=>iri,prototypeFillColor.features[0].children.map(axis=>axis.branch));
  assert.equal(childGeometry.anchors.length,3);
  assert.deepEqual([...new Set(childGeometry.series.find(series=>series.key==="urn:candidate")!.vertices.map(vertex=>vertex.branchId))].sort(),["d","j","p"]);
 });

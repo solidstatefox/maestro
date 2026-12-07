@@ -90,33 +90,23 @@ function customAggregationValues(
   witnessRows: readonly number[],
   rows: readonly import("./evidence").EvidenceRow[],
   kinds: MaestroKindSnapshot,
-  resolved?: ReadonlyMap<number,ReadonlyMap<string,number>>,
-  derivedResolved?: ReadonlyMap<number,ReadonlyMap<string,number>>,
-  derivedNodeIds: ReadonlySet<string> = new Set(),
 ): Record<string, number> {
   const values: Record<string, number> = Object.create(null);
   for (const argument of custom.arguments) {
+    // Added Arguments are raw candidate RDF bindings. Never replace them with
+    // a derived axis's closeness or a provider-side projection.
     const observed = new Set<number>();
     for (const rowIndex of witnessRows) {
-      if(derivedNodeIds.has(argument.nodeId)){
-        const value=derivedResolved?.get(rowIndex)?.get(argument.nodeId);
-        if(typeof value!=="number"||!Number.isFinite(value))return fail("custom aggregation binding "+argument.nodeId+" has no unique finite derived-feature metric output");
-        observed.add(value);continue;
-      }
-      if(resolved){
-        const value=resolved.get(rowIndex)?.get(argument.nodeId);
-        if(typeof value!=="number"||!Number.isFinite(value))return fail("custom aggregation binding "+argument.nodeId+" was not resolved to finite numeric evidence by the provider");
-        observed.add(value);continue;
-      }
       const term=rows[rowIndex]?.bindings[argument.nodeId];
-      if(!term)return fail("custom aggregation binding "+argument.nodeId+" is absent from candidate evidence");
+      if(!term)return fail("custom aggregation raw argument "+argument.name+" (?"+argument.nodeId+") is absent from candidate evidence");
       let operand:ResolvedOperand;
-      try{operand=resolveTensorOperand(term,MUI+"TensorNumberPair",kinds);}catch{return fail("custom aggregation binding "+argument.nodeId+" must resolve to a finite numeric value");}
+      try{operand=resolveTensorOperand(term,MUI+"TensorNumberPair",kinds);}
+      catch{return fail("custom aggregation raw argument "+argument.name+" (?"+argument.nodeId+") must be a finite numeric RDF value unless consumed by a polymorphic distance operator");}
       const value=Number(operand.value);
-      if(!Number.isFinite(value))return fail("custom aggregation binding "+argument.nodeId+" is not finite");
+      if(!Number.isFinite(value))return fail("custom aggregation raw argument "+argument.name+" (?"+argument.nodeId+") is not finite");
       observed.add(value);
     }
-    if(observed.size!==1)return fail(`custom aggregation binding ${argument.nodeId} is missing or ambiguous across candidate evidence`);
+    if(observed.size!==1)return fail(`custom aggregation raw argument ${argument.name} (? ${argument.nodeId}) is missing or ambiguous across candidate evidence`);
     values[argument.name]=observed.values().next().value as number;
   }
   return values;
@@ -428,7 +418,7 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
         aggregationBindings.set(rowIndex,bindings);
       }
     }
-    const base = state === "scored" ? unit(spec.customAggregation ? evaluateCustomAggregation(spec.customAggregation.latex, customAggregationValues(spec.customAggregation, witnessRows, evidence.rows, kinds, options.resolvedAggregationBindings===undefined?undefined:resolvedAggregationByRow, aggregationBindings, derivedAggregationNodeIds), mathEngine, mathExpressions) : registry.aggregate(aggregation.iri, scores, weights, aggregation.metadata, aggregation.version)) : null;
+    const base = state === "scored" ? unit(spec.customAggregation ? evaluateCustomAggregation(spec.customAggregation.latex, customAggregationValues(spec.customAggregation, witnessRows, evidence.rows, kinds), mathEngine, mathExpressions) : registry.aggregate(aggregation.iri, scores, weights, aggregation.metadata, aggregation.version)) : null;
     const score = base === null ? null : unit(registry.specification(specification.iri, base, groups, specification.version));
     check();
     const trace:PolygonTrace=Object.freeze({ prototype: termCopy(prototype), candidate: termCopy(candidate), witnessRows: witnessCopy(witnessRows), state, base, score, aggregation, specification, axes: Object.freeze(weightedAxes) });

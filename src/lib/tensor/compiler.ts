@@ -144,7 +144,11 @@ if(n.attributes.uid||truth(n.attributes.exclude)) error(`scoring relationship ${
         const features=featureTerms.map(f=>Object.freeze({...f,weight:spec.weights[f.id],children:child.axes}));
         const scoringBranch={...branch,children:child.axes.map(a=>a.branch)};
         axes.push(Object.freeze({branch:scoringBranch,features,specification:spec,...(correlated?{hardRid:n.attributes.rid}:{})}));
-        evidence.push(Object.freeze({id:n.id,iri:branch.iri,direction:branch.direction,...(correlated?{hardRid:n.attributes.rid}:{}),...(["inline","function","regex","split"].includes(n.attributes.derive??"")?{derived:true}:{}),...(n.attributes.inference?{inference:n.attributes.inference}:{}),...(truth(n.attributes.same_as)?{sameAs:true}:{}),children:child.evidence}));
+        const derived=["inline","function","regex","split"].includes(n.attributes.derive??"");
+        // Derived facets are BINDs, not RDF predicate edges. Their rid always
+        // resolves to the compiled BIND variable, even when no hard value
+        // dependency would otherwise make this relationship correlated.
+        evidence.push(Object.freeze({id:n.id,iri:branch.iri,direction:branch.direction,...(correlated||derived?{hardRid:n.attributes.rid}:{}),...(derived?{derived:true}:{}),...(n.attributes.inference?{inference:n.attributes.inference}:{}),...(truth(n.attributes.same_as)?{sameAs:true}:{}),children:child.evidence}));
         continue;
       }
       if(n.name==="status") error("Status federation needs explicit authorized evidence execution; not supported in Stage 3");

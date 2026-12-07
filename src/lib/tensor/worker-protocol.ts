@@ -18,7 +18,7 @@ export type FocusSummary=Omit<FocusedTensorPopulation,"entries"|"axes"|"branches
 export type TensorWorkerCommands={
   compute:{input:{plan:TensorExecutionPlan;evidence?:EvidenceBytes;registry:ReturnType<TensorCatalog["workerSource"]>;kinds:ReturnType<typeof snapshotMaestroKindDefinitions>;remoteEntryPoints?:readonly string[]};output:null};
   focus:{input:{plan:TensorExecutionPlan;labels:LabelSnapshot};output:FocusSummary};
-  previewAggregation:{input:{branchId:string;custom:CustomAggregation};output:CustomAggregationPreview};
+  previewAggregation:{input:{branchId:string;selectedKey:string;custom:CustomAggregation};output:CustomAggregationPreview};
   focusedEvidence:{input:{plan:TensorExecutionPlan;path:SankeyQueryBranch[];evidence:EvidenceBytes};output:FocusSummary};
   page:{input:{rows:readonly ProviderResultRow[]};output:{geometry:SpiderGeometry;rows:ProviderResultRow[]}};
   correspondence:{input:{branchId:string;selectedKey:string};output:SankeyCoverageGraph};

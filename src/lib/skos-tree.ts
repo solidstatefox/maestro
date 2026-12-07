@@ -106,13 +106,13 @@ export function buildSkosPerspectiveQueries(queryXml:string,aggregateCards:reado
  const address=parseFctExecutionAddress(addr);
  if(!address)throw new Error("The active FCT query has no valid graph-server execution address.");
  const focus=compiled.target,scope=`{ SELECT DISTINCT ${focus} WHERE { ${where} } }`;
- const relation=`{ ?concept ?relation ?related . FILTER(?relation IN (<${SKOS}broader>, <${SKOS}narrower>, <${SKOS}broaderTransitive>, <${SKOS}narrowerTransitive>, <${SKOS}inScheme>, <${SKOS}topConceptOf>, <${SKOS}prefLabel>, <${RDFS}label>)) } UNION { ?related ?relation ?concept . FILTER(?relation = <${SKOS}hasTopConcept>) }`;
+ const relation=`{ ?concept ?relation ?related . BIND(true AS ?outgoing) FILTER(?relation IN (<${SKOS}broader>, <${SKOS}narrower>, <${SKOS}broaderTransitive>, <${SKOS}narrowerTransitive>, <${SKOS}inScheme>, <${SKOS}hasTopConcept>, <${SKOS}topConceptOf>, <${SKOS}prefLabel>, <${RDFS}label>)) } UNION { ?related ?relation ?concept . BIND(false AS ?outgoing) FILTER(?relation IN (<${SKOS}broader>, <${SKOS}narrower>, <${SKOS}broaderTransitive>, <${SKOS}narrowerTransitive>, <${SKOS}hasTopConcept>)) }`;
  const hierarchyQuery=`${prefix} SELECT DISTINCT ?concept ?relation ?related WHERE {
   ${scope}
-  ?focus (<${SKOS}broader>|^<${SKOS}broader>|<${SKOS}narrower>|^<${SKOS}narrower>|<${SKOS}broaderTransitive>|^<${SKOS}broaderTransitive>|<${SKOS}narrowerTransitive>|^<${SKOS}narrowerTransitive>)* ?concept .
+  ?focus (<${SKOS}broader>|^<${SKOS}broader>|<${SKOS}narrower>|^<${SKOS}narrower>|<${SKOS}broaderTransitive>|^<${SKOS}broaderTransitive>|<${SKOS}narrowerTransitive>|^<${SKOS}narrowerTransitive>|<${SKOS}hasTopConcept>|^<${SKOS}hasTopConcept>)* ?concept .
   OPTIONAL { ${relation} }
  }`;
- const numericQuery=`${prefix} SELECT DISTINCT ?concept ?numericPredicate ?numericValue WHERE {\n  ${scope}\n  ?focus (<${SKOS}broader>|^<${SKOS}broader>|<${SKOS}narrower>|^<${SKOS}narrower>|<${SKOS}broaderTransitive>|^<${SKOS}broaderTransitive>|<${SKOS}narrowerTransitive>|^<${SKOS}narrowerTransitive>)* ?concept .\n  ?concept ?numericPredicate ?numericValue . FILTER(isNumeric(?numericValue))\n }`;\n let aggregateQuery:string|null=null;const aggregateColumns:{id:string;column:string}[]=[],aggregateErrors=new Map<string,string>();
+ const numericQuery=`${prefix} SELECT DISTINCT ?concept ?numericPredicate ?numericValue WHERE {\n  ${scope}\n  ?focus (<${SKOS}broader>|^<${SKOS}broader>|<${SKOS}narrower>|^<${SKOS}narrower>|<${SKOS}broaderTransitive>|^<${SKOS}broaderTransitive>|<${SKOS}narrowerTransitive>|^<${SKOS}narrowerTransitive>|<${SKOS}hasTopConcept>|^<${SKOS}hasTopConcept>)* ?concept .\n  ?concept ?numericPredicate ?numericValue . FILTER(isNumeric(?numericValue))\n }`;\n let aggregateQuery:string|null=null;const aggregateColumns:{id:string;column:string}[]=[],aggregateErrors=new Map<string,string>();
  if(aggregateCards.length>4)throw new Error("At most four custom aggregate cards are supported.");
  const projections=aggregateCards.flatMap(card=>{try{const column=`aggregate${aggregateColumns.length+1}`;aggregateColumns.push({id:card.id,column});return [`(${validateSkosAggregateExpression(card.expression)} AS ?${column})`];}catch(error){aggregateErrors.set(card.id,error instanceof Error?error.message:String(error));return [];}}).join(" ");
  if(projections)aggregateQuery=`${prefix} SELECT ${projections} WHERE { ${where} }`;
@@ -160,9 +160,9 @@ export async function readSkosPerspectiveData(
  for(const row of hierarchyRows){
   const concept=row.concept?.value??"",predicate=row.relation?.value??"",related=row.related?.value??"";
   if(!concept||!predicate||!related)continue;
-  if(predicate===RDFS+"label"||predicate===PREF_LABEL)hierarchyInput.push({subject:concept,predicate,object:related,label:related});
-  else if(predicate===SKOS+"hasTopConcept")hierarchyInput.push({subject:related,predicate,object:concept});
-  else hierarchyInput.push({subject:concept,predicate,object:related});
+  const outgoing=row.outgoing?.value!=="false",subject=outgoing?concept:related,object=outgoing?related:concept;
+  if(predicate===RDFS+"label"||predicate===PREF_LABEL)hierarchyInput.push({subject,predicate,object,label:object});
+  else hierarchyInput.push({subject,predicate,object});
  }
  const hierarchy=buildSkosHierarchy(hierarchyInput);
  const mutable=new Map<string,Map<string,SkosNumericValue[]>>();

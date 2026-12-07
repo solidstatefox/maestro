@@ -157,15 +157,16 @@ export async function readSkosPerspectiveData(
  let aggregateRows:ReadonlyArray<Record<string,Binding>>=[];
  if(queries.aggregateQuery){try{aggregateRows=await selectSkosQuery(queries.addr,queries.aggregateQuery,signal,transport,"aggregate");}catch(error){signal.throwIfAborted();for(const card of queries.aggregateColumns)queries.aggregateErrors.set(card.id,error instanceof Error?error.message:String(error));}}
  signal.throwIfAborted();
- const hierarchyInput:Array<{subject:string;predicate:string;object:string;label?:string}>=[];
+ const hierarchyInput:Array<{subject:string;predicate:string;object:string;label?:string}>=[],focusConcepts=new Set<string>();
  for(const row of hierarchyRows){
   const concept=row.concept?.value??"",predicate=row.relation?.value??"",related=row.related?.value??"";
+  if(validIri(concept))focusConcepts.add(concept);
   if(!concept||!predicate||!related)continue;
   const outgoing=row.outgoing?.value!=="false",subject=outgoing?concept:related,object=outgoing?related:concept;
   if(predicate===RDFS+"label"||predicate===PREF_LABEL)hierarchyInput.push({subject,predicate,object,label:object});
   else hierarchyInput.push({subject,predicate,object});
  }
- const hierarchy=buildSkosHierarchy(hierarchyInput);
+ const hierarchy=buildSkosHierarchy(hierarchyInput,[...focusConcepts]);
  const mutable=new Map<string,Map<string,SkosNumericValue[]>>();
  const numericFacets=new Set<string>();
  for(const row of numericRows){

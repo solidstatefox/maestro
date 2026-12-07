@@ -142,10 +142,12 @@ const queryServerUrl = (tree.attributes.addr ?? "").split("@").slice(1).join("@"
     queryServerUrl && graphServerUrlMatches(endpoint.url, queryServerUrl, endpoint.schemeInferred)
   );
   const graphServerUrl = graphServer?.url;
-  const serverSoftware = graphServer?.metadata?.software ?? null;
-  const serverSoftwareLoading = false;
-  const serverSoftwareError = graphServer && !graphServer.metadata
-    ? "Graph Server metadata has not yet been loaded."
+  // The endpoint object receives the software/version probe before BIF
+  // enumeration finishes; persisted catalog metadata is the hydration fallback.
+  const serverSoftware = graphServer?.software ?? graphServer?.metadata?.software ?? null;
+  const serverSoftwareLoading = Boolean(graphServer && !serverSoftware);
+  const serverSoftwareError = graphServer && !serverSoftware
+    ? "Graph Server software identification is pending."
     : "";
   const supportedRadixConversions = useMemo(
     () => supportedRadixConversionsForServer(serverSoftware?.product ?? "", serverSoftware?.version ?? ""),

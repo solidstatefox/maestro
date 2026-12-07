@@ -80,36 +80,77 @@ function evaluateCustomAggregation(latex:string,values:Record<string,number>,eng
   if(!Number.isFinite(result)||result<0||result>1)return fail("custom aggregation must produce a finite unit-interval result; define any desired scaling in the formula itself");
   return result;
 }
-function evaluateCustomDistance(latex:string,v1:number,v2:number,engine:ComputeEngine,cache:Map<string,CustomMathExpression>):number {
-  const result=Number(customMathExpression(engine,cache,latex).subs({v_1:v1,v_2:v2}).evaluate().N().numericValue);
-  if(!Number.isFinite(result)||result<0||result>1)return fail("custom distance formula must return a finite resemblance in [0,1]; include its scale in the formula");
-  return result;
-}
-function customAggregationValues(
-  custom: NonNullable<PolygonSpecification["customAggregation"]>,
-  witnessRows: readonly number[],
-  rows: readonly import("./evidence").EvidenceRow[],
-  kinds: MaestroKindSnapshot,
-): Record<string, number> {
-  const values: Record<string, number> = Object.create(null);
-  for (const argument of custom.arguments) {
-    // Added Arguments are raw candidate RDF bindings. Never replace them with
-    // a derived axis's closeness or a provider-side projection.
-    const observed = new Set<number>();
-    for (const rowIndex of witnessRows) {
+async function evaluatePolymorphicAggregation(
+  custom:NonNullable<PolygonSpecification["customAggregation"]>,
+  witnessRows:readonly number[],
+  rows:readonly import("./evidence").EvidenceRow[],
+  axes:readonly AxisTrace[],
+  registry:TensorRegistry,
+  kinds:MaestroKindSnapshot,
+  engine:ComputeEngine,
+  cache:Map<string,CustomMathExpression>,
+  decodeStructuredOperand?:TensorExecutorOptions["decodeStructuredOperand"],
+):Promise<number>{
+  const raw=new Map<string,SankeyTerm>();
+  for(const argument of custom.arguments){
+    const observed=new Map<string,SankeyTerm>();
+    for(const rowIndex of witnessRows){
       const term=rows[rowIndex]?.bindings[argument.nodeId];
-      if(!term)return fail("custom aggregation raw argument "+argument.name+" (?"+argument.nodeId+") is absent from candidate evidence");
-      let operand:ResolvedOperand;
-      try{operand=resolveTensorOperand(term,MUI+"TensorNumberPair",kinds);}
-      catch{return fail("custom aggregation raw argument "+argument.name+" (?"+argument.nodeId+") must be a finite numeric RDF value unless consumed by a polymorphic distance operator");}
-      const value=Number(operand.value);
-      if(!Number.isFinite(value))return fail("custom aggregation raw argument "+argument.name+" (?"+argument.nodeId+") is not finite");
-      observed.add(value);
+      if(!term)return fail(`custom aggregation raw argument ${argument.name} (?\u200b${argument.nodeId}) is absent from candidate evidence`);
+      observed.set(sankeyTermKey(term),term);
     }
-    if(observed.size!==1)return fail(`custom aggregation raw argument ${argument.name} (? ${argument.nodeId}) is missing or ambiguous across candidate evidence`);
-    values[argument.name]=observed.values().next().value as number;
+    if(observed.size!==1)return fail(`custom aggregation raw argument ${argument.name} (?\u200b${argument.nodeId}) is missing or ambiguous across candidate evidence`);
+    raw.set(argument.name,observed.values().next().value!);
   }
-  return values;
+  let expression=custom.latex;
+  const calls=[...expression.matchAll(/\\nu\\delta\\s*\\(\\s*(x_[1-9][0-9]*)\\s*\\)|\\delta\\s*\\(\\s*(x_[1-9][0-9]*)\\s*\\)/g)];
+  const computed=new Map<string,number>();
+  for(const call of calls){
+    const argumentName=call[1]??call[2],normalized=Boolean(call[1]),term=raw.get(argumentName);
+    if(!term)return fail(`polymorphic distance references unbound argument ${argumentName}`);
+    const cacheKey=argumentName+(normalized?":normalized":":raw");
+    let value=computed.get(cacheKey);
+    if(value===undefined){
+      const axis=axes.find(item=>item.branchId===custom.arguments.find(argument=>argument.name===argumentName)?.nodeId);
+      if(!axis)return fail(`polymorphic distance ${normalized?"\\nu\\delta":"\\delta"}(${argumentName}) cannot resolve its configured query axis`);
+      const metricRef=axis.specification.metric;
+      if(!metricRef)return fail(`polymorphic distance axis ${axis.predicate} has no registered Distance function`);
+      const metric=registry.get(metricRef.iri,metricRef.version);
+      if(metric.kind!=="DistanceFunction")return fail(`polymorphic distance axis ${axis.predicate} does not select a Distance function`);
+      if(!metric.latex?.trim())return fail(`LaTeX serialization unavailable for Distance function ${metric.label} (${metric.iri})`);
+      const prototypes=axis.features.filter(feature=>feature.weight>0);
+      if(prototypes.length!==1)return fail(`polymorphic distance axis ${axis.predicate} must have exactly one positively weighted prototype RDF value`);
+      const prototype=resolveTensorOperand(prototypes[0].prototype,metric.input,kinds,decodeStructuredOperand);
+      const candidate=resolveTensorOperand(term,metric.input,kinds,decodeStructuredOperand);
+      value=await registry.resolve(metric.iri,metric.version).compare(prototype.value,candidate.value,metricRef.metadata);
+      if(!Number.isFinite(value)||value<0)return fail(`Distance function ${metric.label} returned an invalid raw distance`);
+      if(normalized){
+        const normalizationRef=axis.specification.normalization;
+        if(!normalizationRef)return fail(`polymorphic normalized distance axis ${axis.predicate} has no Normalization function`);
+        const normalization=registry.get(normalizationRef.iri,normalizationRef.version);
+        if(normalization.kind!=="NormalizationFunction")return fail(`polymorphic normalized distance axis ${axis.predicate} selects an incompatible Normalization function`);
+        if(!normalization.latex?.trim())return fail(`LaTeX serialization unavailable for Normalization function ${normalization.label} (${normalization.iri})`);
+        value=registry.normalize(normalization.iri,value,metric.output,normalizationRef.metadata,normalizationRef.version);
+      }
+      if(!Number.isFinite(value))return fail(`polymorphic distance ${argumentName} did not produce a finite result`);
+      computed.set(cacheKey,value);
+    }
+    expression=expression.replace(call[0],`(${String(value)})`);
+  }
+  const values:Record<string,number>=Object.create(null);
+  for(const argument of custom.arguments){
+    const pattern=new RegExp(`(^|[^A-Za-z0-9_])${argument.name.replace(/[.*+?^${}()|[\\]\\\\]/g,"\\\\$&")}([^A-Za-z0-9_]|$)`);
+    if(pattern.test(expression)){
+      const term=raw.get(argument.name)!;
+      let operand:ResolvedOperand;
+      try{operand=resolveTensorOperand(term,MUI+"TensorNumberPair",kinds,decodeStructuredOperand);}
+      catch{return fail(`custom aggregation raw argument ${argument.name} must be numeric when used outside \\\\delta`);}
+      const numeric=Number(operand.value);
+      if(!Number.isFinite(numeric))return fail(`custom aggregation raw argument ${argument.name} is not finite numeric evidence`);
+      values[argument.name]=numeric;
+    }
+  }
+  return evaluateCustomAggregation(expression,values,engine,cache);
 }
 function functionTrace(registry: TensorRegistry, ref: FunctionReference): FunctionTrace {
   const d = registry.get(ref.iri, ref.version);
@@ -153,8 +194,6 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
   const traceFunction=(ref:FunctionReference)=>{let trace=functions.get(ref);if(!trace){trace=functionTrace(registry,ref);functions.set(ref,trace);}return trace;};
   const kinds=options.kinds??snapshotMaestroKinds();
   const mathEngine=new ComputeEngine(),mathExpressions=new Map<string,CustomMathExpression>();
-  const resolvedAggregationByRow=new Map<number,Map<string,number>>();
-  if(options.resolvedAggregationBindings!==undefined){for(const binding of options.resolvedAggregationBindings){if(!Number.isSafeInteger(binding.row)||binding.row<0||binding.row>=evidence.rows.length||!isValidFctNodeId(binding.nodeId)||!Number.isFinite(binding.value))fail("invalid provider-resolved aggregation binding");const row=resolvedAggregationByRow.get(binding.row)??new Map<string,number>();if(row.has(binding.nodeId))fail("duplicate provider-resolved aggregation binding");row.set(binding.nodeId,binding.value);resolvedAggregationByRow.set(binding.row,row);}}
   const operands=new Map<string,ResolvedOperand>();
   function resolveOperand(t:SankeyTerm,input:string,branch:PrototypeAxis["branch"],role:string,resource:SankeyTerm):ResolvedOperand {
     const key=JSON.stringify([input,sankeyTermKey(t)]);
@@ -406,19 +445,7 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
       return Object.freeze({...a, activeWeight:weight});
     });
     if (state === "scored" && !maxActive) state = "unknown";
-    const derivedAggregationNodeIds=new Set(weightedAxes.filter(axis=>axis.predicate.startsWith("urn:maestro:derived:")).map(axis=>axis.branchId));
-    const aggregationBindings=new Map<number,Map<string,number>>();
-    for(const axis of weightedAxes){
-      if(!derivedAggregationNodeIds.has(axis.branchId))continue;
-      const outputs=axis.features.filter(feature=>feature.state==="scored"&&feature.closeness!==null&&feature.weight>0);
-      if(outputs.length!==1)continue;
-      for(const rowIndex of witnessRows){
-        const bindings=aggregationBindings.get(rowIndex)??new Map<string,number>();
-        bindings.set(axis.branchId,unit(outputs[0].closeness!));
-        aggregationBindings.set(rowIndex,bindings);
-      }
-    }
-    const base = state === "scored" ? unit(spec.customAggregation ? evaluateCustomAggregation(spec.customAggregation.latex, customAggregationValues(spec.customAggregation, witnessRows, evidence.rows, kinds), mathEngine, mathExpressions) : registry.aggregate(aggregation.iri, scores, weights, aggregation.metadata, aggregation.version)) : null;
+    const base = state === "scored" ? unit(spec.customAggregation ? await evaluatePolymorphicAggregation(spec.customAggregation, witnessRows, evidence.rows, weightedAxes, registry, kinds, mathEngine, mathExpressions, options.decodeStructuredOperand) : registry.aggregate(aggregation.iri, scores, weights, aggregation.metadata, aggregation.version)) : null;
     const score = base === null ? null : unit(registry.specification(specification.iri, base, groups, specification.version));
     check();
     const trace:PolygonTrace=Object.freeze({ prototype: termCopy(prototype), candidate: termCopy(candidate), witnessRows: witnessCopy(witnessRows), state, base, score, aggregation, specification, axes: Object.freeze(weightedAxes) });

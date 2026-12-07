@@ -17,7 +17,12 @@ export async function compileProviderXsltQuery(queryXml: string, shapeUri: strin
   const sparql = doc.documentElement.getElementsByTagName("sparql")[0]?.textContent?.trim() ?? "";
   if (!sparql || !/\bSELECT\b/i.test(sparql) || !/\bWHERE\b/i.test(sparql))
     throw new Error("Provider XSLT did not return an valid derived SPARQL query.");
-  return { sparql, timeoutMs: compiled.timeoutMs };
+  // Optional structured pieces let a provider's follow-up XSLT construct
+  // related projections without parsing or rewriting SPARQL in JavaScript.
+  const prefix = doc.documentElement.getElementsByTagName("prefix")[0]?.textContent ?? "";
+  const where = doc.documentElement.getElementsByTagName("where")[0]?.textContent ?? "";
+  const target = doc.documentElement.getAttribute("target") ?? "";
+  return { sparql, timeoutMs: compiled.timeoutMs, prefix, where, target };
 }
 
 /** Apply any provider-owned result stylesheet. The returned XML is deliberately

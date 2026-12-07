@@ -1870,7 +1870,7 @@ useEffect(() => {
     window.addEventListener("maestro:graph-server-metadata-refresh", onRefresh);
     return () => window.removeEventListener("maestro:graph-server-metadata-refresh", onRefresh);
   }, [authoritativeServerUrl, queryViewController, foregroundOwner.tab, foregroundOwner.ribbon,
-      viewActorSnapshot.context.generation, updateEndpointMetadata]);
+      viewActorSnapshot.context.generation, updateEndpointMetadata, fctEndpoints]);
   const graphServerMetadataAttemptRef = useRef(new Set<string>());
   useEffect(() => {
     const endpoint = validGraphServerUrl(authoritativeServerUrl);

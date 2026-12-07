@@ -1,6 +1,6 @@
 "use client";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { executeProviderDerivedQuery, executeProviderEvidenceQuery, type ProviderQueryRequest } from "@/lib/maestro-provider-query-executor";
+import { executeProviderDerivedQuery, executeProviderEvidenceQuery, sparqlBindingsToXml, type ProviderQueryRequest } from "@/lib/maestro-provider-query-executor";
 import { transformWithMaestroSaxon } from "@/lib/maestro-browser-xslt";
 import { compileProviderXsltQuery } from "@/lib/provider-xslt-query";
 import { cachedFetchFct } from "@/lib/client-query-cache";
@@ -144,6 +144,7 @@ export type MaestroProviderBrowserApi = {
   setResultsPage: (page:number,signal:AbortSignal) => void;
   getWorkspaceContext: (signal:AbortSignal) => {queryXml:string; scope:MaestroQueryScope};
   executeEvidenceQuery: (query:Parameters<typeof executeProviderEvidenceQuery>[0], signal:AbortSignal) => ReturnType<typeof executeProviderEvidenceQuery>;
+  bindingsToXml: typeof sparqlBindingsToXml;
   mountWorkspaceLibrary: (name:"resemblance"|"graph-manager",signal:AbortSignal) => Promise<void>;
 };
 declare global { interface Window { MaestroProvider?: MaestroProviderBrowserApi } }
@@ -193,7 +194,8 @@ export function installMaestroProviderBridge(): MaestroProviderBrowserApi {
       if (!furniture.queryXml) throw new Error("No workspace authoring snapshot.");
       return {queryXml:furniture.queryXml,scope};
     },
-    executeEvidenceQuery: (query,signal) => { requireFurniture(signal); return executeProviderEvidenceQuery(query,signal,requireMountScope(signal)); },
+    executeEvidenceQuery: (query,signal) => executeProviderEvidenceQuery(query,signal,requireMountScope(signal)),
+    bindingsToXml: sparqlBindingsToXml,
     mountWorkspaceLibrary: async (name,signal) => {
       if(name==="graph-manager"){
         const scope=requireMountScope(signal),urn="urn:maestro:component:view:provider";

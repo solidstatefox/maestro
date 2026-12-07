@@ -11,7 +11,7 @@ import { effectiveMaestroLanguage, validMaestroLanguage } from "./maestro-langua
 import type { TensorEvidenceBranch } from "./tensor/compiler";
 import type { TensorEvidenceProjection } from "./tensor/evidence";
 import { sankeyEvidencePaths } from "./sankey-evidence";
-import { fctVar,validateInlineFctExpression } from "./fct-inline-expressions";
+import { fctVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
 
 type XmlNode = {
   name: string;
@@ -581,7 +581,7 @@ function compileConstraints(
           // Available variables are the canonical variables of relationships
           // actually compiled in this scope, including their ancestors.
           const permitted = new Set<string>([state.references?.rootId || "", ...Array.from(state.relationBindings.values()).filter(t=>t.kind==="variable").map(t=>(t as {name:string}).name)]);
-          validateInlineFctExpression(expression,permitted);
+          validateInlineFctExpression(expression,permitted,allowedBifFunctionsFromChain(node.attributes.functionChain));
         } catch (e) {errors.push(e instanceof Error?e.message:String(e));continue;}
         const correlatedSubject = state.references?.subjects.get(id);
         if (correlatedSubject) patterns.push({kind:"bind",expression:termExpr(subject),as:variable(correlatedSubject)});
@@ -1487,7 +1487,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     });
     const original=selected.node.attributes.expression || "";
     const references=["inline","function"].includes(selected.node.attributes.derive ?? "")
-      ? validateInlineFctExpression(original,new Set([rootId,...Array.from(state.relationBindings.values()).filter(t=>t.kind==="variable").map(t=>(t as {name:string}).name)])) : [];
+      ? validateInlineFctExpression(original,new Set([rootId,...Array.from(state.relationBindings.values()).filter(t=>t.kind==="variable").map(t=>(t as {name:string}).name)]),allowedBifFunctionsFromChain(selected.node.attributes.functionChain)) : [];
     const projections:SparqlProjection[]=[
       {expression:termExpr(target),as:variable("obsItem")},
       {expression:termExpr(actualSubject),as:variable("obsSubject")},
@@ -1497,13 +1497,13 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     ];
     if(observation.previewExpression){
       const permitted=new Set([rootId,...Array.from(state.relationBindings.values()).filter(t=>t.kind==="variable").map(t=>(t as {name:string}).name)]);
-      const operands = validateInlineFctExpression(observation.previewExpression,permitted);
+      const operands = validateInlineFctExpression(observation.previewExpression,permitted,allowedBifFunctionsFromChain(selected.node.attributes.functionChain));
       for (const id of operands) projections.push({expression:termExpr(variable(id)),as:variable(`previewOperand_${id}`)});
       projections.push({expression:termExpr({kind:"raw-term",value:`(${observation.previewExpression})`}),as:variable("previewOutput")});
     }
     if(observation.previewInputExpression){
       const permitted=new Set([rootId,...Array.from(state.relationBindings.values()).filter(t=>t.kind==="variable").map(t=>(t as {name:string}).name)]);
-      validateInlineFctExpression(observation.previewInputExpression,permitted);
+      validateInlineFctExpression(observation.previewInputExpression,permitted,allowedBifFunctionsFromChain(selected.node.attributes.functionChain));
       projections.push({expression:termExpr({kind:"raw-term",value:`(${observation.previewInputExpression})`}),as:variable("previewInput")});
     }
     const observationWhere=[{kind:"values",variable:target,values:terms} satisfies SparqlPattern,...scopedWhere];

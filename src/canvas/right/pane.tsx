@@ -561,7 +561,8 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                       addr={selectedRecordTermType === "bnode" ? fctQueryExecutionAddress(recordDebug.xml) : (() => { const source = fctQueryExecutionAddress(queryXml); return source ? `$ALL$@${source.slice(source.indexOf("@")+1)}` : undefined; })()}
                       extraQueries={[
                         ...(recordSelectionCleared ? [
-                          { id: "common-record-source-fct", label: "Source FCT query", query: recordDebug.xml || queryXml, filename: "common-record-source.xml", language: "xml" as const, executable: false },
+                          { id: "common-record-source-fct", label: "Live source FCT query", query: recordDebug.xml || queryXml, filename: "common-record-source.xml", language: "xml" as const, executable: false },
+                          { id: "common-record-population-fct", label: "Population FCT query", query: recordDebug.commonPopulationXml || "# Common-value population FCT query is not available yet.", filename: "common-record-population.xml", language: "xml" as const, executable: false },
                           { id: "common-record-values", label: "Shared predicate/value intersections", query: recordDebug.commonValuesSparql || "# Common-value intersection query is not available yet.", filename: "common-record-values.sparql", language: "sparql" as const, executable: Boolean(recordDebug.commonValuesSparql) },
                         ] : []),
                         { id: "record-kinds-xml", label: "Kinds XML", query: recordKindsScopeXml, filename: "record-kinds-scope.xml", language: "xml" },

@@ -159,31 +159,23 @@ function digestText(value: string): Promise<string> {
 function bifCountQuery(): string {
   return "PREFIX bif: <bif:>\nSELECT (bif:length(bif:bif_list_names(1)) AS ?count) WHERE {} LIMIT 1";
 }
-function bifMetadataQuery(functionStart: number, functionEnd: number,
-  aliasStart = 0, aliasEnd = 8, metadataStart = 0, metadataEnd = 30): string {
-  const metadataIndices = [...new Set([
-    ...Array.from({ length: Math.max(0, metadataEnd - metadataStart) }, (_, offset) => metadataStart + offset),
-    ...(metadataStart > 1 ? [1] : []),
-  ])].filter(index => index !== 3).sort((a, b) => a - b);
+function bifMetadataQuery(functionIndices: number[], metadataLength: number, aliasCount: number): string {
+  const metadataIndices = Array.from({ length: metadataLength }, (_, index) => index)
+    .filter(index => index !== 3);
   const metadataFields = metadataIndices.map(index =>
     "(bif:aref(?metadata, " + index + ") AS ?meta" + index + ")");
   const aliasFields = [
     "(bif:length(bif:get_keyword('aliases', ?metadata, '')) AS ?aliasCount)",
-    ...Array.from({ length: Math.max(0, aliasEnd - aliasStart) }, (_, offset) => {
-      const index = aliasStart + offset;
-      return "(bif:aref(bif:get_keyword('aliases', ?metadata, ''), " + index + ") AS ?alias" + index + ")";
-    }),
+    ...Array.from({ length: aliasCount }, (_, index) =>
+      "(bif:aref(bif:get_keyword('aliases', ?metadata, ''), " + index + ") AS ?alias" + index + ")"),
   ];
-  const branches = Array.from({ length: Math.max(0, functionEnd - functionStart) }, (_, offset) => {
-    const index = functionStart + offset;
-    return "{ BIND(bif:aref(bif:bif_list_names(1), " + index + ") AS ?listedName) }";
-  });
-  return "PREFIX bif: <bif:>\nSELECT ?listedName (bif:length(?metadata) AS ?metadataLength) " +
-    metadataFields.concat(aliasFields).join("\n  ") +
-    "\nWHERE {\n" + branches.join("\nUNION\n") +
-    "\nBIND(bif:bif_metadata(?listedName, 1) AS ?metadata)\n}";
+  const branches = functionIndices.map(index =>
+    "{ BIND(bif:aref(bif:bif_list_names(1), " + index + ") AS ?listedName) }");
+  return "PREFIX bif: <bif:>\\nSELECT ?listedName (bif:length(?metadata) AS ?metadataLength) " +
+    metadataFields.concat(aliasFields).join("\\n  ") +
+    "\\nWHERE {\\n" + branches.join("\\nUNION\\n") +
+    "\\nBIND(bif:bif_metadata(?listedName, 1) AS ?metadata)\\n}";
 }
-
 function makeBifFunction(row: BifRow, metadataLength: number, aliasCount: number,
   aliasTerms: BifMetadataTerm[]): BifFunctionMetadata {
   if (!Number.isSafeInteger(metadataLength) || metadataLength < 4 || metadataLength > 256 || metadataLength % 2 !== 0)
@@ -265,24 +257,34 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
       responseDigest: await digestText(countResult.__responseDigest ?? "") };
     return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
   }
-  // Keep each request comfortably below common SPARQL proxy/body limits. The
-  // registry remains one logical catalog; batches are joined and validated
-  // before any metadata can replace the persisted last-known-good snapshot.
+  // First discover each function's actual vector and alias lengths. Never
+  // issue aref calls beyond a row's bounds: Virtuoso raises SR017 for those
+  // indexes instead of returning an unbound value.
   const BIF_ENUMERATION_BATCH_SIZE = 32;
   const rows: BifRow[] = [];
   const responseDigests = [countResult.__responseDigest ?? ""];
   for (let start = 0; start < count; start += BIF_ENUMERATION_BATCH_SIZE) {
     const end = Math.min(count, start + BIF_ENUMERATION_BATCH_SIZE);
-    const batch = await select(endpoint, bifMetadataQuery(start, end), signal, transport);
-    const batchRows = batch.results?.bindings as BifRow[] | undefined;
-    if (!batchRows || batchRows.length !== end - start)
-      throw new Error(`Virtuoso BIF enumeration was incomplete for registry entries ${start}–${end - 1}; the previous catalog was preserved.`);
-    rows.push(...batchRows);
-    responseDigests.push(batch.__responseDigest ?? "");
+    const indices = Array.from({ length: end - start }, (_, offset) => start + offset);
+    const branches = indices.map(index =>
+      "{ BIND(bif:aref(bif:bif_list_names(1), " + index + ") AS ?listedName) }");
+    const discoveryQuery = "PREFIX bif: <bif:>\\nSELECT ?listedName " +
+      "(bif:length(?metadata) AS ?metadataLength) " +
+      "(bif:aref(?metadata, 1) AS ?meta1) " +
+      "(bif:length(bif:get_keyword('aliases', ?metadata, '')) AS ?aliasCount) " +
+      "\\nWHERE {\\n" + branches.join("\\nUNION\\n") +
+      "\\nBIND(bif:bif_metadata(?listedName, 1) AS ?metadata)\\n}";
+    const discovery = await select(endpoint, discoveryQuery, signal, transport);
+    const discoveryRows = discovery.results?.bindings as BifRow[] | undefined;
+    if (!discoveryRows || discoveryRows.length !== indices.length)
+      throw new Error(`Virtuoso BIF discovery was incomplete for registry entries ${start}–${end - 1}; the previous catalog was preserved.`);
+    rows.push(...discoveryRows);
+    responseDigests.push(discovery.__responseDigest ?? "");
   }
+  const groups = new Map<string, { metadataLength: number; aliasCount: number; functionIndices: number[] }>();
   const byName = new Map<string, { row: BifRow; metadataLength: number; aliasCount: number; aliases: BifMetadataTerm[] }>();
-  let maxAliases = 0, maxMetadataLength = 0;
-  for (const row of rows) {
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index];
     const canonicalName = term(row.meta1)?.value ?? "";
     const metadataLength = integerTerm(term(row.metadataLength));
     const aliasCount = integerTerm(term(row.aliasCount));
@@ -290,33 +292,33 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
         metadataLength % 2 !== 0 || aliasCount === null || aliasCount < 0 ||
         aliasCount > 128 || aliasCount % 2 !== 0 || byName.has(canonicalName))
       throw new Error("Virtuoso returned duplicate, malformed, or unsupported BIF metadata; the previous catalog was preserved.");
-    maxAliases = Math.max(maxAliases, aliasCount);
-    maxMetadataLength = Math.max(maxMetadataLength, metadataLength);
-    const aliases = Array.from({ length: Math.min(aliasCount, 8) }, (_, index) => term(row["alias" + index]));
-    if (aliases.some(value => value === null))
-      throw new Error("Virtuoso alias metadata was incomplete; the previous catalog was preserved.");
-    byName.set(canonicalName, { row, metadataLength, aliasCount,
-      aliases: aliases.filter((value): value is BifMetadataTerm => value !== null) });
+    const key = metadataLength + ":" + aliasCount;
+    const group = groups.get(key) ?? { metadataLength, aliasCount, functionIndices: [] };
+    group.functionIndices.push(index);
+    groups.set(key, group);
+    byName.set(canonicalName, { row, metadataLength, aliasCount, aliases: [] });
   }
-  if (maxAliases > 8 || maxMetadataLength > 30) {
-    for (let start = 0; start < count; start += BIF_ENUMERATION_BATCH_SIZE) {
-      const end = Math.min(count, start + BIF_ENUMERATION_BATCH_SIZE);
-      const tailResult = await select(endpoint,
-        bifMetadataQuery(start, end, 8, maxAliases, 30, maxMetadataLength), signal, transport);
-      responseDigests.push(tailResult.__responseDigest ?? "");
-      const tailRows = tailResult.results?.bindings as BifRow[] | undefined;
-      if (!tailRows || tailRows.length !== end - start)
-        throw new Error(`Virtuoso BIF metadata tail was incomplete for registry entries ${start}–${end - 1}; the previous catalog was preserved.`);
-      for (const tail of tailRows) {
-        const canonicalName = term(tail.meta1)?.value ?? "";
+  // Fetch each exact metadata shape in bounded batches. Every aref index is
+  // now known to exist for every row in that request.
+  for (const group of groups.values()) {
+    for (let offset = 0; offset < group.functionIndices.length; offset += BIF_ENUMERATION_BATCH_SIZE) {
+      const functionIndices = group.functionIndices.slice(offset, offset + BIF_ENUMERATION_BATCH_SIZE);
+      const details = await select(endpoint,
+        bifMetadataQuery(functionIndices, group.metadataLength, group.aliasCount), signal, transport);
+      responseDigests.push(details.__responseDigest ?? "");
+      const detailRows = details.results?.bindings as BifRow[] | undefined;
+      if (!detailRows || detailRows.length !== functionIndices.length)
+        throw new Error("Virtuoso BIF metadata details were incomplete; the previous catalog was preserved.");
+      for (const detail of detailRows) {
+        const canonicalName = term(detail.meta1)?.value ?? "";
         const entry = byName.get(canonicalName);
-        if (!entry) throw new Error("Virtuoso metadata tail did not match the canonical BIF registry.");
-        Object.assign(entry.row, tail);
-        for (let index = 8; index < entry.aliasCount; index++) {
-          const value = term(tail["alias" + index]);
-          if (!value) throw new Error("Virtuoso alias metadata was incomplete; the previous catalog was preserved.");
-          entry.aliases.push(value);
-        }
+        if (!entry || entry.metadataLength !== group.metadataLength || entry.aliasCount !== group.aliasCount)
+          throw new Error("Virtuoso metadata details did not match the discovered BIF registry shape.");
+        entry.row = detail;
+        entry.aliases = Array.from({ length: group.aliasCount }, (_, aliasIndex) =>
+          term(detail["alias" + aliasIndex])).filter((value): value is BifMetadataTerm => value !== null);
+        if (entry.aliases.length !== group.aliasCount)
+          throw new Error("Virtuoso alias metadata was incomplete; the previous catalog was preserved.");
       }
     }
   }

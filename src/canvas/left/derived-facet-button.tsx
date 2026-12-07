@@ -184,7 +184,7 @@ window.setTimeout(() => setServerCopyStatus(""), 1200);
 const [mode,setMode]=useState<DerivedPassMode | "pipeline">("functions");
 const [bifSearch,setBifSearch]=useState("");
 const [bifStage,setBifStage]=useState<DerivedBifStage|null>(null);
-const bifCatalog: BifFunctionMetadata[] = graphServer?.metadata?.bif.complete ? graphServer.metadata.bif.functions : [];
+const bifCatalog: BifFunctionMetadata[] = graphServer?.metadata?.bif.complete ? graphServer.metadata.bif.functions.filter(item=>item.maxArgCount!==0) : [];
 const selectedBif = bifCatalog.find(item => item.canonicalName === bifStage?.canonicalName);
 const matchingBifs = bifCatalog.filter(item => [item.canonicalName,...item.aliases.map(alias=>alias.value),item.returnType?.value ?? ""].join(" ").toLowerCase().includes(bifSearch.trim().toLowerCase()));
 const [pipeline,setPipeline]=useState<DerivedPassMode[]>([]);
@@ -433,7 +433,7 @@ length: "1",
       editNode.id,
       name.trim(),
       expressionText,
-      mode==="functions"?"function":"inline",
+      mode==="functions"&&!pipeline.includes("bif")?"function":"inline",
       metadata,
     )
   : spawnInlineDerivedFacet(
@@ -693,6 +693,7 @@ typeof step.length === "string"
   value === "functions" ||
   value === "strings" ||
   value === "expression" ||
+  value === "bif" ||
   value === "pipeline"
 ) {
   setMode(value);
@@ -1336,9 +1337,10 @@ typeof step.length === "string"
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
         <dt className="text-muted-foreground">Canonical name</dt><dd className="font-mono">bif:{selectedBif.canonicalName}</dd>
         <dt className="text-muted-foreground">Namespace</dt><dd>bif:</dd>
-        <dt className="text-muted-foreground">Arguments</dt><dd>{selectedBif.minArgCount ?? "?"} minimum · {selectedBif.maxArgCount ?? "?"} maximum</dd>
+        <dt className="text-muted-foreground">Arguments</dt><dd>{selectedBif.minArgCount ?? "?"} minimum · {selectedBif.maxArgCount ?? "?"} maximum · increment {selectedBif.argCountIncrement ?? "?"}</dd>
         <dt className="text-muted-foreground">Return type</dt><dd>{selectedBif.returnType?.value ?? "Not supplied"}</dd>
         <dt className="text-muted-foreground">Aliases</dt><dd className="break-all">{selectedBif.aliases.map(alias=>alias.value).join(", ") || "None reported"}</dd>
+        <dt className="text-muted-foreground">Capability flags</dt><dd className="break-all">{Object.entries(selectedBif.flags).map(([key,value])=>`${key}=${value?.value ?? "unknown"}`).join(" · ")}</dd>
       </dl>
       <div className="space-y-2">
         <div className="text-xs font-medium">Ordered arguments</div>

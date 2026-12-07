@@ -65,8 +65,9 @@ test('fallback delegates the exact facet XML, execution address and original tab
     assert.equal(inspector.props.primaryTabLabel,"XML");
     assert.equal(inspector.props.query,base.queryWithoutPagingXml(type));
     assert.equal(inspector.props.addr,base.queryTree.attributes.addr);
-    assert.equal(inspector.props.toolbarButton,true);
-    assert.equal(inspector.props.inputGroupTrigger,true);
+    assert.equal(inspector.props.buttonText, `${group} Query`);
+    assert.equal(inspector.props.buttonVariant,"outline");
+    assert.equal(inspector.props.inputGroupTrigger,undefined);
     assert.equal(compilerCalls[i].xml,inspector.props.query);
     assert.equal(compilerCalls[i].direction,node.props.direction);
     assert.equal(compilerCalls[i].first,undefined);

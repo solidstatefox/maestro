@@ -36,11 +36,11 @@ test("numeric rollups preserve own values and deduplicate a shared descendant",(
   {subject:iri("b"),predicate:S+"narrower",object:iri("shared")},
   {subject:iri("shared"),predicate:S+"narrower",object:iri("leaf")},
  ]);
- const own=new Map([
-  [iri("a"),new Map([["population",[{sampleId:"a",value:10}]])],
-  [iri("b"),new Map([["population",[{sampleId:"b",value:20}]])],
-  [iri("shared"),new Map([["population",[{sampleId:"shared",value:5}]])],
-  [iri("leaf"),new Map([["population",[{sampleId:"leaf",value:2}]])],
+ const own=new Map<string,Map<string,{sampleId:string;value:number}[]>>([
+  [iri("a"),new Map([["population",[{sampleId:"a",value:10}]]])],
+  [iri("b"),new Map([["population",[{sampleId:"b",value:20}]]])],
+  [iri("shared"),new Map([["population",[{sampleId:"shared",value:5}]]])],
+  [iri("leaf"),new Map([["population",[{sampleId:"leaf",value:2}]]])],
  ]);
  const rolled=rollupSkosNumericValues(hierarchy,own);
  assert.equal(rolled.get(iri("a"))?.get("population")?.sum,17);

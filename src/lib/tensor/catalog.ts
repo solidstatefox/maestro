@@ -43,6 +43,8 @@ export type Definition = {
     embedding?: string;
     embeddingVersion?: string;
     formula: string;
+    /** Optional mathematical serialization used when composing registry functions in custom formulas. */
+    latex?: string;
     domain: string;
     status: string;
 };
@@ -157,14 +159,14 @@ export function decodeRegistry(triples: readonly SeedTriple[]) {
             validateValue(result, result.defaultValue); return Object.freeze(result); }).sort((a, b) => a.order - b.order);
         if (new Set(params.map(p => p.name)).size !== params.length || new Set(params.map(p => p.order)).size !== params.length)
             throw new Error("Duplicate parameters");
-        const def: Definition = { iri: s, kind: kinds[0], label: label(s, RDFS + "label"), family: val(s, MUI + "tensorFamily"), input: val(s, MUI + "tensorInputKind"), output: val(s, MUI + "tensorOutputKind"), version: val(s, MUI + "tensorVersion"), implementation: i, entryPoint: val(i, MUI + "tensorEntryPoint"), implementationVersion: val(i, MUI + "tensorVersion"), backend: val(i, MUI + "tensorBackend"), status: val(i, MUI + "tensorImplementationStatus"), parameters: Object.freeze(params), accepts: Object.freeze(all(s, MUI + "tensorAcceptsOutput").map(t => t.value)), normalization: opt(s, MUI + "tensorDefaultNormalization"), embedding: opt(s, MUI + "tensorEmbeddingFunction"), embeddingVersion: opt(s, MUI + "tensorEmbeddingVersion"), formula: val(s, MUI + "tensorFormula"), domain: val(s, MUI + "tensorDomain") };
+        const def: Definition = { iri: s, kind: kinds[0], label: label(s, RDFS + "label"), family: val(s, MUI + "tensorFamily"), input: val(s, MUI + "tensorInputKind"), output: val(s, MUI + "tensorOutputKind"), version: val(s, MUI + "tensorVersion"), implementation: i, entryPoint: val(i, MUI + "tensorEntryPoint"), implementationVersion: val(i, MUI + "tensorVersion"), backend: val(i, MUI + "tensorBackend"), status: val(i, MUI + "tensorImplementationStatus"), parameters: Object.freeze(params), accepts: Object.freeze(all(s, MUI + "tensorAcceptsOutput").map(t => t.value)), normalization: opt(s, MUI + "tensorDefaultNormalization"), embedding: opt(s, MUI + "tensorEmbeddingFunction"), embeddingVersion: opt(s, MUI + "tensorEmbeddingVersion"), formula: val(s, MUI + "tensorFormula"), latex: opt(s, MUI + "tensorLatex"), domain: val(s, MUI + "tensorDomain") };
         if (!/^\d+\.\d+\.\d+$/.test(def.version) || !/^\d+\.\d+\.\d+$/.test(def.implementationVersion))
             throw new Error("Invalid version");
         defs.push(Object.freeze(def));
     }
     return { definitions: Object.freeze(defs), missing: Object.freeze(missing) };
 }
-function sameContract(d: Definition, t: Definition) { return d.implementationVersion === t.implementationVersion && d.kind === t.kind && d.backend === t.backend && d.input === t.input && d.output === t.output && d.embedding === t.embedding && d.embeddingVersion === t.embeddingVersion && JSON.stringify([...d.accepts].sort()) === JSON.stringify([...t.accepts].sort()) && d.parameters.length === t.parameters.length && t.parameters.every(p => d.parameters.some(q => q.name === p.name && q.datatype === p.datatype && q.choiceSource === p.choiceSource)); }
+function sameContract(d: Definition, t: Definition) { return d.implementationVersion === t.implementationVersion && d.kind === t.kind && d.backend === t.backend && d.input === t.input && d.output === t.output && d.embedding === t.embedding && d.embeddingVersion === t.embeddingVersion && d.formula === t.formula && d.latex === t.latex && JSON.stringify([...d.accepts].sort()) === JSON.stringify([...t.accepts].sort()) && d.parameters.length === t.parameters.length && t.parameters.every(p => d.parameters.some(q => q.name === p.name && q.datatype === p.datatype && q.choiceSource === p.choiceSource)); }
 export class TensorCatalog {
     readonly definitions: readonly Definition[];
     readonly missing: readonly MissingPolicy[];

@@ -11,7 +11,6 @@ mui:AbsoluteDistance a mui:DistanceFunction ;
     mui:tensorFamily mui:TensorNumeric ;
     mui:tensorFormula "abs(a-b)" ;
     mui:tensorLatex "d(a,b)=|a-b|" ;
-    mui:tensorLatex "\\max\\left(0,1-\\frac{d}{s}\\right)" ;
     mui:tensorImplementation mui:AbsoluteDistanceImplementation ;
     mui:tensorInputKind mui:TensorNumberPair ;
     mui:tensorOutputKind mui:TensorNonNegativeDistance ;

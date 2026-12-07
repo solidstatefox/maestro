@@ -115,7 +115,7 @@ export function buildSkosPerspectiveQueries(queryXml:string,aggregateCards:reado
  const numericQuery=`${prefix} SELECT DISTINCT ?concept ?numericPredicate ?numericValue WHERE {\n  ${scope}\n  ?focus (<${SKOS}broader>|^<${SKOS}broader>|<${SKOS}narrower>|^<${SKOS}narrower>|<${SKOS}broaderTransitive>|^<${SKOS}broaderTransitive>|<${SKOS}narrowerTransitive>|^<${SKOS}narrowerTransitive>|<${SKOS}hasTopConcept>|^<${SKOS}hasTopConcept>)* ?concept .\n  ?concept ?numericPredicate ?numericValue . FILTER(isNumeric(?numericValue))\n }`;\n let aggregateQuery:string|null=null;const aggregateColumns:{id:string;column:string}[]=[],aggregateErrors=new Map<string,string>();
  if(aggregateCards.length>4)throw new Error("At most four custom aggregate cards are supported.");
  const projections=aggregateCards.flatMap(card=>{try{const column=`aggregate${aggregateColumns.length+1}`;aggregateColumns.push({id:card.id,column});return [`(${validateSkosAggregateExpression(card.expression)} AS ?${column})`];}catch(error){aggregateErrors.set(card.id,error instanceof Error?error.message:String(error));return [];}}).join(" ");
- if(projections)aggregateQuery=`${prefix} SELECT ${projections} WHERE { ${where} }`;
+ if(projections)aggregateQuery=`${prefix} SELECT ${projections} WHERE { ${scope} }`;
  return {addr,hierarchyQuery,numericQuery,aggregateQuery,aggregateColumns:Object.freeze(aggregateColumns),aggregateErrors};
 }
 

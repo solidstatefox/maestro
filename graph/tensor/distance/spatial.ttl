@@ -10,6 +10,7 @@ mui:CartesianDistance a mui:DistanceFunction ;
     mui:tensorDomain "Same projected coordinate system, equal nonempty dimensionality, common units." ;
     mui:tensorFamily mui:TensorSpatial ;
     mui:tensorFormula "sqrt(sum((a_i-b_i)^2))" ;
+    mui:tensorLatex "d(a,b)=\\sqrt{\\sum_{i=1}^{n}(a_i-b_i)^2}" ;
     mui:tensorImplementation mui:CartesianDistanceImplementation ;
     mui:tensorInputKind mui:TensorVectorPair ;
     mui:tensorOutputKind mui:TensorNonNegativeDistance ;

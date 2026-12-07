@@ -204,7 +204,8 @@ function makeBifFunction(row: BifRow, metadataLength: number, aliasCount: number
  * vector through constant-index aref calls, not a variable index. */
 export async function introspectGraphServerMetadata(endpoint: string, signal?: AbortSignal,
   transport: SparqlTransport = attributedSparqlFetch): Promise<GraphServerMetadata> {
-  const countResult = await select(endpoint, bifCountQuery(), signal, transport);\n  const countRow = countResult.results?.bindings?.[0] as BifRow | undefined;
+  const countResult = await select(endpoint, bifCountQuery(), signal, transport);
+  const countRow = countResult.results?.bindings?.[0] as BifRow | undefined;
   const count = integerTerm(term(countRow?.count));
   if (count === null || count < 0 || count > 5000) throw new Error("Virtuoso returned an invalid or unsupported BIF registry size.");
   const software: GraphServerSoftware = { product: countRow?.product?.value ?? "Unknown",
@@ -216,9 +217,11 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
       responseDigest: await digestText(countResult.__responseDigest ?? "") };
     return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
   }
-  const metadataResult = await select(endpoint, bifMetadataQuery(count), signal, transport);\n  const rows = metadataResult.results?.bindings as BifRow[] | undefined;
+  const metadataResult = await select(endpoint, bifMetadataQuery(count), signal, transport);
+  const rows = metadataResult.results?.bindings as BifRow[] | undefined;
   if (!rows || rows.length !== count) throw new Error("Virtuoso BIF enumeration was incomplete; the previous catalog was preserved.");
-  const responseDigests = [countResult.__responseDigest ?? "", metadataResult.__responseDigest ?? ""];\n  const byName = new Map<string, { row: BifRow; metadataLength: number; aliasCount: number; aliases: BifMetadataTerm[] }>();
+  const responseDigests = [countResult.__responseDigest ?? "", metadataResult.__responseDigest ?? ""];
+  const byName = new Map<string, { row: BifRow; metadataLength: number; aliasCount: number; aliases: BifMetadataTerm[] }>();
   let maxAliases = 0, maxMetadataLength = 0;
   for (const row of rows) {
     const canonicalName = term(row.meta1)?.value ?? "";
@@ -237,9 +240,10 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
       aliases: aliases.filter((value): value is BifMetadataTerm => value !== null) });
   }
   if (maxAliases > 8 || maxMetadataLength > 30) {
-    const tailRows = (await select(endpoint,
-      bifMetadataQuery(count, 8, maxAliases, 30, maxMetadataLength), signal, transport))
-      .results?.bindings as BifRow[] | undefined;
+    const tailResult = await select(endpoint,
+      bifMetadataQuery(count, 8, maxAliases, 30, maxMetadataLength), signal, transport);
+    responseDigests.push(tailResult.__responseDigest ?? "");
+    const tailRows = tailResult.results?.bindings as BifRow[] | undefined;
     if (!tailRows || tailRows.length !== count)
       throw new Error("Virtuoso BIF metadata tail was incomplete; the previous catalog was preserved.");
     for (const tail of tailRows) {

@@ -1,3 +1,4 @@
+"use client";
 
 import type { SparqlTransport } from "./app-lifecycle/foreground-sparql";
 import { attributedSparqlFetch } from "@/lib/sparql-request-attribution";

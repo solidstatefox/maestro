@@ -5439,7 +5439,7 @@ setGraphFacets(graphs);
     setRecordFormatError("");
     setRecordPolicyCheckedUri("");
     setIsDescribing(true);
-    setRecordDebug({ xml: "", sparql: "", compiledSparql: "", formatterXml: "", formatterSparql: "", policyDiscovery: "", templateLookup: "" });
+    setRecordDebug({ xml: "", sparql: "", compiledSparql: "", formatterXml: "", formatterSparql: "", policyDiscovery: "", templateLookup: "", commonCountSparql: "", commonValuesSparql: "" });
     async function loadDescription() {
       try {
         if (virtualCommon) {
@@ -5458,7 +5458,9 @@ setGraphFacets(graphs);
           setDescribedRecordUri("");
           setRecordDescriptionSnapshot(null); // No real subject, no DESCRIBE RDF to export.
           setRecordDebug(current => ({ ...current, xml: queryXml,
-            sparql: "Shared values: distinct FCT population and grouped predicate/value intersections." }));
+            sparql: common.queries.count,
+            commonCountSparql: common.queries.count,
+            commonValuesSparql: common.queries.values }));
           return;
         }
         let snapshotXml = "";

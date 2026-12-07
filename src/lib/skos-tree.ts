@@ -11,6 +11,7 @@ const validIri=(value:string)=>/^[A-Za-z][A-Za-z0-9+.-]*:[^\s<>"{}|^`\\\\]+$/.te
 export type SkosConcept=Readonly<{iri:string;label:string;schemes:readonly string[];explicitTop:boolean}>;
 export type SkosHierarchy=Readonly<{
  concepts:ReadonlyMap<string,SkosConcept>;
+ schemeLabels:ReadonlyMap<string,string>;
  parents:ReadonlyMap<string,readonly string[]>;
  children:ReadonlyMap<string,readonly string[]>;
  roots:readonly string[];
@@ -25,13 +26,20 @@ const freezeMap=<K,V>(map:Map<K,V>)=>map as ReadonlyMap<K,V>;
 
 /** Build a multi-parent SKOS hierarchy. Transitive-only edges are retained only
  * when no direct broader/narrower path already establishes that ancestry. */
-export function buildSkosHierarchy(input:ReadonlyArray<{subject:string;predicate:string;object:string;label?:string}>):SkosHierarchy{
+export function buildSkosHierarchy(input:ReadonlyArray<{subject:string;predicate:string;object:string;label?:string}>,additionalConcepts:readonly string[]=[]):SkosHierarchy{
+ const schemeNodes=new Set<string>(),schemeLabels=new Map<string,string>();
+ for(const row of input){
+  if(row.predicate===SKOS+"hasTopConcept"&&validIri(row.subject))schemeNodes.add(row.subject);
+  if(row.predicate===SKOS+"topConceptOf"&&validIri(row.object))schemeNodes.add(row.object);
+  if(row.predicate===RDF+"type"&&row.object===SKOS+"ConceptScheme"&&validIri(row.subject))schemeNodes.add(row.subject);
+ }
  const labels=new Map<string,string>(),schemes=new Map<string,Set<string>>(),top=new Set<string>();
  const direct=new Map<string,Set<string>>(),transitive=new Map<string,Set<string>>(),concepts=new Set<string>();
  const add=(map:Map<string,Set<string>>,parent:string,child:string)=>{const values=map.get(parent)??new Set<string>();values.add(child);map.set(parent,values);};
  for(const row of input){
   if(!validIri(row.subject))continue;
   if(row.predicate===RDFS+"label"||row.predicate===PREF_LABEL){if(schemeNodes.has(row.subject)){if(row.label&&(!schemeLabels.has(row.subject)||row.predicate===PREF_LABEL))schemeLabels.set(row.subject,row.label);}else{concepts.add(row.subject);if(row.label&&(!labels.has(row.subject)||row.predicate===PREF_LABEL))labels.set(row.subject,row.label);}continue;}
+  if(row.predicate===RDF+"type"&&row.object===SKOS+"ConceptScheme")continue;
   if(!validIri(row.object))continue;
   if(row.predicate===SKOS+"broader"){concepts.add(row.subject);concepts.add(row.object);add(direct,row.object,row.subject);}
   else if(row.predicate===SKOS+"narrower"){concepts.add(row.subject);concepts.add(row.object);add(direct,row.subject,row.object);}
@@ -41,6 +49,7 @@ export function buildSkosHierarchy(input:ReadonlyArray<{subject:string;predicate
   else if(row.predicate===SKOS+"hasTopConcept"){top.add(row.object);concepts.add(row.object);const set=schemes.get(row.object)??new Set<string>();set.add(row.subject);schemes.set(row.object,set);}
   else if(row.predicate===SKOS+"topConceptOf"){top.add(row.subject);concepts.add(row.subject);const set=schemes.get(row.subject)??new Set<string>();set.add(row.object);schemes.set(row.subject,set);}
  }
+ for(const iri of additionalConcepts)if(validIri(iri)&&!schemeNodes.has(iri))concepts.add(iri);
  const parents=new Map<string,Set<string>>(),children=new Map<string,Set<string>>();
  for(const [parent,values] of direct)for(const child of values){add(children,parent,child);add(parents,child,parent);}
  const directReachable=(start:string,target:string)=>{const seen=new Set<string>(),stack=[start];while(stack.length){const current=stack.pop()!;if(current===target)return true;if(seen.has(current))continue;seen.add(current);for(const child of children.get(current)??[])stack.push(child);}return false;};
@@ -57,7 +66,7 @@ export function buildSkosHierarchy(input:ReadonlyArray<{subject:string;predicate
  const cycleEdges:{parent:string;child:string}[]=[],visitState=new Map<string,0|1|2>();
  const visit=(iri:string)=>{visitState.set(iri,1);for(const child of children.get(iri)??[]){const state=visitState.get(child)??0;if(state===1)cycleEdges.push({parent:iri,child});else if(state===0)visit(child);}visitState.set(iri,2);};
  for(const iri of concepts)if(!visitState.has(iri))visit(iri);
- return Object.freeze({concepts:freezeMap(nodes),parents:freezeMap(new Map([...parents].map(([k,v])=>[k,Object.freeze([...v].sort())]))),children:freezeMap(new Map([...children].map(([k,v])=>[k,Object.freeze([...v].sort())]))),roots:Object.freeze(roots),cycleEdges:Object.freeze(cycleEdges)});
+ return Object.freeze({concepts:freezeMap(nodes),schemeLabels:freezeMap(schemeLabels),parents:freezeMap(new Map([...parents].map(([k,v])=>[k,Object.freeze([...v].sort())]))),children:freezeMap(new Map([...children].map(([k,v])=>[k,Object.freeze([...v].sort())]))),roots:Object.freeze(roots),cycleEdges:Object.freeze(cycleEdges)});
 }
 
 /** Aggregate each concept's own numeric samples plus the unique samples of all

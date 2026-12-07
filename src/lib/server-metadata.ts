@@ -4,6 +4,7 @@ import { attributedSparqlFetch } from "@/lib/sparql-request-attribution";
 import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
 import { personalContext, selectPersonal, updatePersonal } from "@/lib/client-personal-sparql";
 import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";
+import { deflate, inflate } from "pako";
 
 /** Graph server metadata via the one SPARQL endpoint; no server-specific API route. */
 type Binding = { value?: string };
@@ -269,6 +270,20 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
 }
 
 
+
+function encodePersistedMetadata(metadata: GraphServerMetadata): string {
+  const compressed = deflate(new TextEncoder().encode(JSON.stringify(metadata)), { level: 9 });
+  let binary = "";
+  for (let offset = 0; offset < compressed.length; offset += 0x8000)
+    binary += String.fromCharCode(...compressed.subarray(offset, Math.min(offset + 0x8000, compressed.length)));
+  return "deflate-base64:" + btoa(binary);
+}
+function decodePersistedMetadata(value: string): GraphServerMetadata {
+  if (!value.startsWith("deflate-base64:")) return JSON.parse(value) as GraphServerMetadata;
+  const binary = atob(value.slice("deflate-base64:".length));
+  const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(inflate(bytes))) as GraphServerMetadata;
+}
 const GRAPH_SERVER_METADATA_PREDICATE = "urn:maestro:graph-server:metadata";
 const GRAPH_SERVER_METADATA_DIGEST_PREDICATE = "urn:maestro:graph-server:metadataDigest";
 function graphServerMetadataSubject(base: string, endpoint: string): string {
@@ -286,7 +301,7 @@ export async function readPersistedGraphServerMetadata(endpoint: string, signal:
   const json = rows[0]?.json?.value, digest = rows[0]?.digest?.value;
   if (typeof json !== "string" || typeof digest !== "string") return null;
   try {
-    const parsed = JSON.parse(json) as GraphServerMetadata;
+    const parsed = decodePersistedMetadata(json);
     if (parsed.schemaVersion !== 1 || parsed.endpoint !== endpoint ||
         parsed.bif?.complete !== true || !Array.isArray(parsed.bif.functions) ||
         parsed.bif.functionCount !== parsed.bif.functions.length ||
@@ -304,7 +319,8 @@ export async function persistGraphServerMetadata(metadata: GraphServerMetadata, 
   const ctx = await personalContext();
   const subject = graphServerMetadataSubject(ctx.base, metadata.endpoint);
   const graph = resolveGraph(GRAPH.GRAPH_SERVERS, ctx.base);
-  const json = JSON.stringify(metadata);
+  const json = encodePersistedMetadata(metadata);
+  if (json.length > 90_000) throw new Error("Compressed Graph Server metadata exceeds the personal RDF update limit.");
   const update = "DELETE { GRAPH <" + graph + "> { <" + subject + "> <" + GRAPH_SERVER_METADATA_PREDICATE +
     "> ?oldJson ; <" + GRAPH_SERVER_METADATA_DIGEST_PREDICATE + "> ?oldDigest . } } " +
     "INSERT { GRAPH <" + graph + "> { <" + subject + "> <" + GRAPH_SERVER_METADATA_PREDICATE +

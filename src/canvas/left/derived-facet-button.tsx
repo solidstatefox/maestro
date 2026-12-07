@@ -159,14 +159,6 @@ const queryServerUrl = (tree.attributes.addr ?? "").split("@").slice(1).join("@"
 
   const [open,setOpen]=useState(false),[name,setName]=useState("");
 
-  // The query's addr is authoritative; don't use a potentially stale menu selection.
-  const queryServerUrl = (tree.attributes.addr ?? "").split("@").slice(1).join("@").trim();
-
-  const graphServer = fctEndpoints.find(endpoint =>
-    queryServerUrl &&
-    graphServerUrlMatches(endpoint.url, queryServerUrl, endpoint.schemeInferred)
-  );
-
   const graphServerLine = graphServer
     ? `Graph server: ${graphServer.label}${graphServer.group ? ` (${graphServer.group})` : ""} | ${serverSoftware?.product ?? "Unknown"}${serverSoftware?.version ? ` (${serverSoftware.version})` : ""}`
     : "";

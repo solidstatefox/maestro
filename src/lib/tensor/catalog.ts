@@ -125,7 +125,19 @@ export function decodeRegistry(triples: readonly SeedTriple[]) {
     const one = (s: string, p: string, optional = false) => { const v = all(s, p); if (v.length > 1 || (!optional && !v.length))
         throw new Error(`Invalid cardinality ${s} ${p}`); return v[0]; };
     const val = (s: string, p: string) => one(s, p).value;
-    const opt = (s: string, p: string) => one(s, p, true)?.value;
+    const opt = (s: string, p: string) => {
+        const values = all(s, p);
+        // tensorLatex is optional presentation metadata. A personal registry
+        // may contain conflicting legacy copies; discard only that annotation
+        // rather than making every built-in Axis option unavailable.
+        if (p === MUI + "tensorLatex" && values.length > 1) {
+            const lexicalValues = values.filter(t => t.termType === "Literal").map(t => t.value);
+            return lexicalValues.length === values.length && new Set(lexicalValues).size === 1
+                ? lexicalValues[0]
+                : undefined;
+        }
+        return one(s, p, true)?.value;
+    };
     const list = (t: SeedTerm) => { const a: SeedTerm[] = [], seen = new Set<string>(); let s = termId(t); while (s !== RDF + "nil") {
         if (seen.has(s) || a.length >= 1000)
             throw new Error("Cyclic or oversized RDF list");

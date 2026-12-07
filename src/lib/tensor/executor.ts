@@ -112,7 +112,7 @@ function evaluateCustomAggregation(latex:string,values:Record<string,number>,eng
     const value=evaluate(item.expression,'custom aggregation assignment "'+item.name+'"');resolved[item.symbol]=value;state.set(item.symbol,"done");assignmentValues.push({name:item.name,value:String(value)});return value;
   };
   for(const assignment of program.assignments)resolve(assignment);
-  const result=evaluate(program.result,"custom aggregation result");if(result<0||result>1)return fail("custom aggregation must produce a finite unit-interval result; define any desired scaling in the formula itself");return {result,assignments:Object.freeze(assignmentValues)};
+  const result=evaluate(program.result,"custom aggregation result");if(result<0||result>1)return fail(`custom aggregation produced ${result}, outside [0,1]; define any desired scaling in the formula itself`);return {result,assignments:Object.freeze(assignmentValues)};
 }
 function evaluateCustomDistance(latex:string,v1:number,v2:number,engine:ComputeEngine,cache:Map<string,CustomMathExpression>):number {
   const result=Number(customMathExpression(engine,cache,latex).subs({v_1:v1,v_2:v2}).evaluate().N().numericValue);

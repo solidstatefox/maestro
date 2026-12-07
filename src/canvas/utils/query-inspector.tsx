@@ -5,7 +5,7 @@ import { attributedSparqlFetch } from "@/lib/sparql-request-attribution";
 
 import { ErrorDetails } from "@/components/ui/error-details";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { Code2, X } from "lucide-react";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { Dialog, DialogFooter, DialogContent } from "@/components/ui/dialog";
@@ -32,6 +32,10 @@ export function QueryInspectorButton({
   inputGroupTrigger = false,
   buttonGroupTrigger = false,
   buttonText,
+  buttonVariant,
+  buttonSize,
+  buttonClassName,
+  buttonIcon,
   primaryTabLabel,
   addr,
   executionScope,
@@ -52,6 +56,11 @@ export function QueryInspectorButton({
   buttonGroupTrigger?: boolean;
   /** Labeled toolbar trigger; existing widget trays retain the icon-only trigger. */
   buttonText?: string;
+  /** Optional native shadcn Button treatment for labeled toolbar triggers. */
+  buttonVariant?: ComponentProps<typeof Button>["variant"];
+  buttonSize?: ComponentProps<typeof Button>["size"];
+  buttonClassName?: string;
+  buttonIcon?: ReactNode;
   primaryTabLabel?: string;
   addr?: string;
   executionScope?: {tab: "record"; ribbon: "session"} | {tab: "shared"; ribbon: "query"};
@@ -122,6 +131,18 @@ export function QueryInspectorButton({
       aria-label={`${label}: ${filename}`}>
       <Code2 aria-hidden="true" className="size-4" />
     </Toggle>
+  ) : buttonText && buttonVariant ? (
+    <Button
+      type="button"
+      variant={buttonVariant}
+      size={buttonSize ?? "sm"}
+      onClick={() => { setActiveTab("widget"); setOpen(true); }}
+      aria-label={buttonText}
+      className={buttonClassName ?? "cursor-pointer gap-1"}
+    >
+      {buttonIcon ?? <Code2 className="size-3.5" aria-hidden="true" />}
+      {buttonText}
+    </Button>
   ) : buttonText ? (
     completeFacetButton(facetButtonFactory(<><Code2 className="size-3.5" aria-hidden="true" /> {buttonText}</>, { content: true }), {
       type: "button",

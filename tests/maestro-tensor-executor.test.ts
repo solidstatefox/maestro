@@ -100,6 +100,14 @@ d_{\mathrm{RGB}} = \sqrt{(?n3-x_1)^2 + (?np-x_2)^2 + (?nq-x_3)^2}`,arguments:[{n
  assert.equal(preview.variables.find(v=>v.name==='M')?.value,String(255*Math.sqrt(3)));
  assert.equal(preview.variables.find(v=>v.name==='d_{\\mathrm{RGB}}')?.value,'0');
 });
+test('custom aggregation rejects circular, duplicate and undefined intermediate assignments',async()=>{
+ const a=axis('n3',[feat('red',num(100))]);
+ const make=(latex:string)=>({ ...polygon,customAggregation:{latex,arguments:[{name:'x_1',nodeId:'n3'}]} });
+ const input=(latex:string)=>materialized([a],[candidate('candidate',[ca('n3',[object(num(90))])])],make(latex),{n3:num(90)});
+ await assert.rejects(executeTensorPlan(input('a = b\nb = a\nx_1'),registry,{}),/circular custom aggregation assignment/);
+ await assert.rejects(executeTensorPlan(input('a = 1\na = 2\nx_1'),registry,{}),/duplicate custom aggregation assignment/);
+ await assert.rejects(executeTensorPlan(input('a = missing\nx_1'),registry,{}),/assignment "a" did not resolve to a numeric result/);
+});
 test('polymorphic aggregation refuses a Distance function without LaTeX serialization at compute time',async()=>{
  const a=axis('n3',[feat('red',num(100))]);
  const custom={latex:String.raw`\delta(x_1)`,arguments:[{name:'x_1',nodeId:'n3'}]};

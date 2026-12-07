@@ -192,11 +192,12 @@ function makeBifFunction(row: BifRow, metadataLength: number, aliasCount: number
     throw new Error("Virtuoso returned an invalid canonical BIF name.");
   const flags: Record<string, BifMetadataTerm | null> = {};
   for (const key of BIF_FLAG_FIELDS) flags[key] = (raw[key] as BifMetadataTerm | undefined) ?? null;
+  const rawMaximum = integerTerm((raw.max_argcount as BifMetadataTerm | undefined) ?? null);
   return {
     canonicalName,
     minArgCount: integerTerm((raw.min_argcount as BifMetadataTerm | undefined) ?? null),
     argCountIncrement: integerTerm((raw.argcount_inc as BifMetadataTerm | undefined) ?? null),
-    maxArgCount: integerTerm((raw.max_argcount as BifMetadataTerm | undefined) ?? null),
+    maxArgCount: rawMaximum !== null && rawMaximum < 0 ? null : rawMaximum,
     returnType: (raw.return_sql_dml_type as BifMetadataTerm | undefined) ?? null,
     aliases: aliasTerms.filter((_, index) => index % 2 === 1),
     aliasStructure: { length: aliasCount, terms: aliasTerms },

@@ -79,7 +79,7 @@ export function decodeTensorEvidence(plan:TensorAuthoringPlan,projection:TensorE
       const edges:CorrelatedEdge[]=[];
       for(let row=0;row<rows.length;row++){
         const {root,bindings}=rows[row];
-        const descend=(bs:readonly TensorEvidenceBranch[],parent:SankeyTerm|undefined)=>{for(const b of bs){const child=bindings[b.id];if(child&&parent)edges.push({...observedSankeyEdge(b,parent,child),root,row});descend(b.children,child);}};
+        const descend=(bs:readonly TensorEvidenceBranch[],parent:SankeyTerm|undefined)=>{for(const b of bs){const child=bindings[b.id];if(child&&parent&&!b.derived)edges.push({...observedSankeyEdge(b,parent,child),root,row});descend(b.children,child);}};
         descend(plan.branches,root);
       }
       return Object.freeze(edges);

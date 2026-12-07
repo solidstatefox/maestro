@@ -18,7 +18,7 @@ type SparqlResults = {
 
 export type GraphServerSoftware = {
   product: string;
-  version: string;
+  version: string | null;
   buildDate: string;
 };
 
@@ -224,12 +224,38 @@ function makeBifFunction(row: BifRow, metadataLength: number, aliasCount: number
  * vector through constant-index aref calls, not a variable index. */
 export async function introspectGraphServerMetadata(endpoint: string, signal?: AbortSignal,
   transport: SparqlTransport = attributedSparqlFetch): Promise<GraphServerMetadata> {
+  // Speak Virtuoso first. A SPARQL-level rejection of the Virtuoso-specific
+  // sys_stat probe identifies a generic endpoint; transport failures and
+  // size/authentication errors remain failures, never false capability results.
+  let software: GraphServerSoftware;
+  try {
+    software = await graphServerSoftware(endpoint, signal, transport);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const unsupported = /SPARQL HTTP (?:400|404|405|500|501)\\b/i.test(message) &&
+      /(?:bif:|sys_stat|unknown function|undefined function|not defined|unrecognized function|unsupported function|syntax error)/i.test(message);
+    if (!unsupported) throw error;
+    software = { product: "Generic SPARQL Server", version: null, buildDate: "" };
+    const discoveredAt = new Date().toISOString();
+    const payload = { schemaVersion: 1 as const, endpoint, discoveredAt, software,
+      bif: { complete: true as const, functionCount: 0, functions: [] as BifFunctionMetadata[] },
+      responseDigest: await digestText(message) };
+    return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
+  }
+  if (!/virtuoso/i.test(software.product)) {
+    software = { product: "Generic SPARQL Server", version: null, buildDate: "" };
+    const discoveredAt = new Date().toISOString();
+    const payload = { schemaVersion: 1 as const, endpoint, discoveredAt, software,
+      bif: { complete: true as const, functionCount: 0, functions: [] as BifFunctionMetadata[] },
+      responseDigest: await digestText(JSON.stringify(software)) };
+    return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
+  }
   const countResult = await select(endpoint, bifCountQuery(), signal, transport);
   const countRow = countResult.results?.bindings?.[0] as BifRow | undefined;
   const count = integerTerm(term(countRow?.count));
   if (count === null || count < 0 || count > 5000) throw new Error("Virtuoso returned an invalid or unsupported BIF registry size.");
-  const software: GraphServerSoftware = { product: countRow?.product?.value ?? "Unknown",
-    version: countRow?.version?.value ?? "", buildDate: countRow?.buildDate?.value ?? "" };
+  // Identity/version came from the successful Virtuoso probe above.
+  // Do not infer it again from the registry count response.
   if (count === 0) {
     const discoveredAt = new Date().toISOString();
     const payload = { schemaVersion: 1 as const, endpoint, discoveredAt, software,

@@ -21,7 +21,7 @@ export function decodeProviderEditorTab(iri: string, furniture?: ProviderFurnitu
   throw new Error("Unsupported Perspective Query Tree editor capability.");
 }
 /** One completed computation per current workspace context; never persistent. */
-export type ProviderWorkspaceMemo = { key?: string; evidenceKey?:string; registry?:unknown; value?: unknown; presentation?: unknown; dispose?:()=>void };
+export type ProviderWorkspaceMemo = { key?: string; evidenceKey?:string; registry?:unknown; value?: unknown; presentation?: unknown; tensorMathBindings?:readonly Readonly<{row:number;nodeId:string;value:number}>[]; dispose?:()=>void };
 export type ProviderFurniture = "results-and-provider";
 export function decodeProviderFurniture(layout: string, center: string, right: string): ProviderFurniture | undefined {
   if (!layout && !center && !right) return undefined;

@@ -9,6 +9,9 @@ import {decodeTensorEvidence,expandFeatureTree,type TensorEvidenceProjection} fr
 import {serializeFctQuery} from "../src/lib/fct-query-serialize";
 import {ensureFctQueryIds} from "../src/lib/fct-node-identity";
 import {sankeyTermKey} from "../src/lib/sankey-query-tree";
+import {compileTensorExecutionPlan,materializeTensorExecutionPlan} from "../src/lib/tensor/execution-plan";
+import {executeTensorPlan} from "../src/lib/tensor/executor";
+import {makeSpiderGeometry} from "../src/lib/tensor/resemblance-presentation";
 import {acquireSankeyDescendants} from "../src/lib/sankey-evidence";
 import type {FctQueryTree,FctQueryNode} from "../src/lib/fct-query";
 const manifest=JSON.parse(readFileSync("graph/manifest.json","utf8")) as Record<string,string>;
@@ -56,7 +59,6 @@ test("custom LaTeX distance formulas round-trip in the metric node without becom
  const formula=String.raw`\frac{|a-b|}{\max(|a|,|b|)}`;
  const axis=n("al","axis",{},[
   n("am","metric",{type:"custom"},[n("an","latex",{},[],formula)]),
-  n("ao","normalization",{iri:MUI+"LinearNormalization"}),
   n("ap","weight",{feature:"f"},[],"5")
  ]);
  get(tree,"e").children=get(tree,"e").children.filter(x=>x.name!=="axis");
@@ -78,6 +80,84 @@ test("custom LaTeX distance formulas round-trip in the metric node without becom
  get(oversized,"e").children.push(n("al","axis",{},[n("am","metric",{type:"custom"},[n("an","latex",{},[],"x".repeat(4097))]),n("ao","normalization",{iri:MUI+"LinearNormalization"}),n("ap","weight",{feature:"f"},[],"5")]));
  assert.throws(()=>compileTensorAuthoring(oversized,registry),/invalid custom metric LaTeX node/);
 });
+test("ontological parent metric is suppressed when scored child axes exist but retained without them",()=>{
+ const tree=fixture();
+ get(tree,"d").children.push(n("ae","axis",{},[
+  n("af","metric",{iri:MUI+"OntologicalDistance"}),
+  n("ag","normalization",{iri:MUI+"ExactMatchNormalization"})
+ ]));
+ const parent=compileTensorAuthoring(tree,registry).prototype.axes[0];
+ assert.equal(parent.specification.mode,"recursive");
+ assert.equal(parent.specification.recursivePresenceOnly,undefined);
+ assert.equal(parent.specification.metric,undefined);
+ assert.equal(parent.features[0].children.length,2);
+ const terminal=fixture();
+ get(terminal,"d").children=get(terminal,"d").children.filter(child=>child.name!=="property");
+ get(terminal,"d").children.push(lit("af","present"));
+ get(terminal,"d").children.push(n("ae","axis",{},[n("af2","metric",{iri:MUI+"OntologicalDistance"})]));
+ const single=compileTensorAuthoring(terminal,registry).prototype.axes[0];
+ assert.equal(single.specification.mode,"terminal");
+ assert.equal(single.specification.metric?.iri,MUI+"OntologicalDistance");
+});
+test("recursive Ontological Distance is presence-only unless a direct child axis carries scoring metadata",()=>{
+ const tree=fixture();
+ get(tree,"e").children=get(tree,"e").children.filter(child=>child.name!=="axis");
+ get(tree,"g").children=get(tree,"g").children.filter(child=>child.name!=="axis");
+ get(tree,"d").children.push(n("ae","axis",{},[
+  n("af","metric",{iri:MUI+"OntologicalDistance"}),
+  n("ag","normalization",{iri:MUI+"ExactMatchNormalization"})
+ ]));
+ const plan=compileTensorAuthoring(tree,registry);
+ const parent=plan.prototype.axes.find(axis=>axis.branch.id==="d")!;
+ assert.equal(parent.specification.recursivePresenceOnly,true);
+ assert.equal(parent.specification.metric,undefined);
+ assert.equal(parent.features[0].children.length,2);
+ assert.match(serializeFctQuery(tree),/OntologicalDistance/);
+});
+test("derived numeric facets compile as Resemblance scoring relationships",async()=>{
+ const tree=fixture();
+ get(tree,"d").children=get(tree,"d").children.filter(child=>!["e","g"].includes(child.id));
+ const derived=prop("ae","urn:maestro:derived:red",[lit("af","555")],{derive:"function",pid:"d",label:"Red",expression:"STR(?d)"});
+ derived.children.push(n("ag","axis",{},[
+  n("ah","metric",{iri:MUI+"AbsoluteDistance"}),
+  n("ai","normalization",{iri:MUI+"LinearNormalization"},[n("aj","param",{name:"scale",value:"100"})]),
+  n("ao","weight",{},[],"5")
+ ]));
+ get(tree,"d").children.push(derived);
+ get(tree,"d").children.push(n("al","axis",{},[
+  n("am","metric",{iri:MUI+"OntologicalDistance"}),
+  n("an","normalization",{iri:MUI+"ExactMatchNormalization"})
+ ]));
+ const plan=compileTensorAuthoring(tree,registry);
+ const parent=plan.prototype.axes.find(axis=>axis.branch.id==="d");
+ assert.ok(parent);
+ assert.equal(parent.specification.mode,"recursive");
+ assert.equal(parent.specification.metric,undefined);
+ assert.equal(parent.specification.recursivePresenceOnly,undefined);
+ const child=parent.features[0].children.find(axis=>axis.branch.id==="ae");
+ assert.ok(child,"derived facet should become a scored child axis");
+ assert.equal(child.features[0].term.value,"555");
+ assert.equal(child.features[0].provenance,"metric","derived output must be a scored prototype operand, not a hard query-tree filter");
+ assert.equal(child.specification.metric?.iri,MUI+"AbsoluteDistance");
+ assert.equal(child.specification.normalization?.metadata.scale,100);
+ const {compileTensorExecutionPlan}=await import("../src/lib/tensor/execution-plan");
+ const execution=compileTensorExecutionPlan(tree,registry);
+ assert.ok(execution.projection.columns.some(column=>column.branchId==="ae"));
+ assert.match(execution.sparql,/BIND\s*\(/);
+});
+test("focused Resemblance evidence projects an unscored derived facet through its exact BIND",async()=>{
+ const tree=fixture();
+ const derived=prop("ae","urn:maestro:derived:n3",[],{derive:"function",pid:"d",expression:"STR(?d)"});
+ get(tree,"d").children.push(derived);
+ const {compileTensorExecutionPlan,compileTensorFocusedEvidencePlan}=await import("../src/lib/tensor/execution-plan");
+ const plan=compileTensorExecutionPlan(tree,registry);
+ const parent=plan.authoring.presentationBranches.find(branch=>branch.id==="d")!;
+ const derivedBranch=parent.children.find(branch=>branch.id==="ae")!;
+ const focused=compileTensorFocusedEvidencePlan(plan,[parent,derivedBranch]);
+ assert.ok(focused.authoring.branches.find(branch=>branch.id==="d")?.children.some(branch=>branch.id==="ae"&&branch.hardRid==="ae"));
+ assert.match(focused.sparql,/BIND\s*\(/);
+ assert.ok(focused.projection.columns.some(column=>column.branchId==="ae"));
+});
 test("invalid weight references are diagnosed before an empty prototype axis",()=>{
  const dangling=fixture();get(dangling,"ab").attributes.feature="h";
  assert.throws(()=>compileTensorAuthoring(dangling,registry),/unknown or duplicate feature h/);
@@ -90,6 +170,64 @@ test("hard nested filters retain the exact parent relationship binding",()=>{
  const tree=fixture();get(tree,"d").children.push(prop("l","urn:country",[uri("m","urn:country"),n("al","axis")]));
  const plan=compileTensorAuthoring(tree,registry);assert.equal(plan.branches[0].hardRid,"d");assert.equal(plan.branches[0].children[0].hardRid,"e");assert.match(plan.populationXml,/urn:school/);assert.match(plan.populationXml,/urn:country/);assert.match(plan.populationXml,/urn:enrollment/);
 });
+
+test("literal-valued parent projects nested derived facets as BIND evidence and scores candidate polygons",async()=>{
+ const child=(id:string,valueId:string,axisId:string,metricId:string,normalizationId:string,paramId:string,weightId:string,value:string)=>prop(id,"urn:maestro:derived:"+id,[
+  lit(valueId,value,"decimal"),
+  n(axisId,"axis",{},[
+   n(metricId,"metric",{iri:MUI+"AbsoluteDistance"}),
+   n(normalizationId,"normalization",{iri:MUI+"LinearNormalization"},[
+    n(paramId,"param",{name:"scale",value:"100"})
+   ]),
+   n(weightId,"weight",{feature:valueId},[],"5")
+  ])
+ ],{derive:"function",pid:"b",expression:"STR(?b)"});
+ const tree=ensureFctQueryIds({name:"query",attributes:{id:"a",addr:"urn:g@https://example.org/sparql"},children:[
+  prop("b","urn:gpml:fillColor",[
+   lit("c","ffe4e8","string"),
+   n("d","axis",{},[
+    n("e","metric",{iri:MUI+"OntologicalDistance"}),
+    n("f","normalization",{iri:MUI+"ExactMatchNormalization"})
+   ]),
+   child("g","h","i","j","k","l","m","555"),
+   child("n","o","p","q","r","s","t","508"),
+   child("u","v","w","x","y","z","aa","512")
+  ]),
+  n("ab","view",{type:"list",limit:"10",offset:"0"})
+ ]});
+
+ const plan=compileTensorExecutionPlan(tree,registry);
+ const parent=plan.authoring.prototype.axes.find(a=>a.branch.id==="b")!;
+ assert.equal(parent.specification.recursiveOntologicalSuppressed,true);
+ assert.equal(parent.features.some(f=>f.term.value==="ffe4e8"),true);
+ const derived=plan.authoring.branches[0].children;
+ assert.deepEqual(derived.map(b=>[b.id,b.derived,b.hardRid]),[["g",true,"g"],["n",true,"n"],["u",true,"u"]]);
+ const columns=new Map(plan.projection.columns.map(c=>[c.branchId,c.column]));
+ const term=(value:string,type="literal",datatype="http://www.w3.org/2001/XMLSchema#decimal")=>({type,value,datatype});
+ const rows=derived.map((branch,index)=>{
+  const row:Record<string,unknown>={[plan.projection.rootColumn]:U("urn:candidate"),[plan.projection.countColumn]:L("3"),[columns.get("b")!]:term("ffe4e8","literal","http://www.w3.org/2001/XMLSchema#string")};
+  row[columns.get(branch.id)!]=term(["555","508","512"][index]);
+  return row;
+ });
+ const response={status:200,partial:false,scope:"literal-parent-response",payload:{head:{vars:[plan.projection.rootColumn,plan.projection.countColumn,...plan.projection.columns.map(c=>c.column)]},results:{bindings:rows}}};
+ const materialized=materializeTensorExecutionPlan(plan,response);
+ const candidate=materialized.candidates[0];
+ assert.equal(candidate.axes[0].objects[0].term.value,"ffe4e8");
+ assert.deepEqual(candidate.axes[0].objects[0].axes.map(a=>a.objects[0]?.term.value),["555","508","512"]);
+ assert.equal(materialized.evidence.edges.length,3);
+ assert.ok(materialized.evidence.edges.every(edge=>edge.branchId==="b"));
+ const result=await executeTensorPlan(materialized,registry,{});
+ assert.equal(result.ranked.length,1);
+ assert.equal(result.ranked[0].root.value,"urn:candidate");
+  const geometry=makeSpiderGeometry(plan.authoring.prototype.axes,[{key:"urn:candidate",label:"Candidate",color:"#2563eb",trace:result.ranked[0].trace}],value=>value,plan.authoring.presentationBranches);
+  for(const id of ["g","n","u"]){assert.deepEqual(geometry.anchors.map(anchor=>anchor.branchId),["b"]);
+  assert.deepEqual([...new Set(geometry.series[1].vertices.map(vertex=>vertex.branchId))],["b"]);
+  const childTrace=result.ranked[0].trace!.axes.find(axis=>axis.branchId==="b")!.features[0].pairs[0].child!;
+  const childGeometry=makeSpiderGeometry(parent.features[0].children,[{key:"urn:candidate",label:"Candidate",color:"#2563eb",trace:childTrace}],value=>value,parent.features[0].children.map(axis=>axis.branch));
+  assert.deepEqual(childGeometry.anchors.map(anchor=>anchor.branchId),["g","n","u"]);
+  assert.ok(childGeometry.series[1].vertices.every(vertex=>["g","n","u"].includes(vertex.branchId)));}
+});
+
 test("unsupported semantics fail closed instead of inventing a population",()=>{
  const tree=fixture();get(tree,"d").attributes.uid="x";assert.throws(()=>compileTensorAuthoring(tree,registry),/cannot use OR/);delete get(tree,"d").attributes.uid;
  get(tree,"f").attributes.op=">";assert.throws(()=>compileTensorAuthoring(tree,registry),/non-constant|requires a direct|prototype/i);delete get(tree,"f").attributes.op;
@@ -216,7 +354,7 @@ test("Stage 6: complete recursive ranking is the sole source of paged Spider geo
  const {parseFctAuthoringTree}=await import("../src/lib/fct-query-clone");
  const moved=parseFctAuthoringTree(xml);const view=moved.children.find(x=>x.name==="view")!;moved.children=moved.children.filter(x=>x!==view);get(moved,"e").children.push(view);
  const focusPlan=compileTensorExecutionPlan(moved,registry);assert.equal(focusPlan.authoring.rankKey,plan.authoring.rankKey);assert.equal(focusPlan.sparql,plan.sparql);
- const literalFocus=focusTensorPopulation(focusPlan.authoring,ranking,uri=>uri,materialized.evidence);assert.equal(literalFocus.focusId,"d");assert.match(literalFocus.note??"",/literal-valued/);
+ const literalFocus=focusTensorPopulation(focusPlan.authoring,ranking,uri=>uri,materialized.evidence);assert.equal(literalFocus.focusId,"e");assert.equal(literalFocus.note,undefined);
  get(moved,"e").children=get(moved,"e").children.filter(x=>x!==view);get(moved,"d").children.push(view);
  const schoolPlan=compileTensorExecutionPlan(moved,registry);assert.equal(schoolPlan.authoring.rankKey,plan.authoring.rankKey);assert.equal(schoolPlan.sparql,plan.sparql);
  const local=focusTensorPopulation(schoolPlan.authoring,ranking,uri=>uri,materialized.evidence);
@@ -370,4 +508,104 @@ test("Population Source mode persists in authoring XML but ordinary execution re
  assert.equal(cloneFctQueryTree(tree,"exact").attributes.tensor,"true");assert.equal(cloneFctQueryTree(tree,"data").attributes.tensor,undefined);
  assert.equal(parseFctAuthoringTree(snapshotFctQueryXml(xml,"data")).attributes.tensor,undefined);
  assert.equal(ordinaryFctExecutionTree(tree).attributes.tensor,undefined);assert.equal(tree.attributes.tensor,"true");
+});
+
+test("literal-valued parent retains recursive derived RGB child projections by canonical node ID",()=>{
+ const child=(id:string,valueId:string,value:string,axisId:string,metricId:string,normalizationId:string,weightId:string)=>prop(id,"urn:gpml:fillColor",[
+   lit(valueId,value,"integer"),
+   n(axisId,"axis",{},[
+     n(metricId,"metric",{iri:MUI+"AbsoluteDistance",version:"1.0.0"}),
+     n(normalizationId,"normalization",{iri:MUI+"LinearNormalization",version:"1.0.0"},[n(normalizationId+"0","param",{name:"scale",value:"100"})]),
+     n(weightId,"weight",{feature:valueId},[],"5"),
+   ]),
+ ],{derive:"function",pid:"b"});
+ const parent=prop("b","urn:gpml:fillColor",[
+   lit("c","ffe4e8","string"),
+   child("d","e","555","f","g","h","i"),
+   child("j","k","508","l","m","n","o"),
+   child("p","q","512","r","s","t","u"),
+   n("v","axis",{},[
+     n("w","metric",{iri:MUI+"OntologicalDistance",version:"1.0.0"}),
+     n("x","normalization",{iri:MUI+"ExactMatchNormalization",version:"1.0.0"}),
+   ]),
+ ]);
+ const tree=ensureFctQueryIds({name:"query",attributes:{id:"a",addr:"urn:g@https://example.org/sparql"},children:[parent,view]});
+ const plan=compileTensorAuthoring(tree,registry);
+ const scored=plan.prototype.axes.find(axis=>axis.branch.id==="b")!;
+ assert.equal(scored.specification.recursiveOntologicalSuppressed,true);
+ assert.equal(scored.specification.recursivePresenceOnly,undefined);
+ assert.deepEqual(scored.features[0].children.map(axis=>axis.branch.id),["d","j","p"]);
+ assert.deepEqual(plan.branches[0].children.map(branch=>branch.id),["d","j","p"]);
+ assert.ok(plan.branches[0].children.every(branch=>branch.derived===true));
+ const populationParent=plan.populationTree.children.find(node=>node.id==="b")!;
+ assert.ok(populationParent.children.some(node=>node.name==="value"&&node.text==="ffe4e8"));
+ for(const id of ["d","j","p"]){
+   const derived=populationParent.children.find(node=>node.id===id)!;
+   assert.ok(!derived.children.some(node=>node.name==="value"),"derived prototype output must not become a candidate equality filter");
+ }
+});
+
+test("literal parent candidate expands derived RGB evidence into a recursive candidate polygon",async()=>{
+ const child=(id:string,valueId:string,value:string,axisId:string,metricId:string,normalizationId:string,weightId:string)=>prop(id,"urn:gpml:fillColor",[
+   lit(valueId,value,"integer"),
+   n(axisId,"axis",{},[
+     n(metricId,"metric",{iri:MUI+"AbsoluteDistance",version:"1.0.0"}),
+     n(normalizationId,"normalization",{iri:MUI+"LinearNormalization",version:"1.0.0"},[n(normalizationId+"0","param",{name:"scale",value:"100"})]),
+     n(weightId,"weight",{feature:valueId},[],"5"),
+   ]),
+ ],{derive:"function",pid:"b"});
+ const parent=prop("b","urn:gpml:fillColor",[
+   lit("c","ffe4e8","string"),
+   child("d","e","555","f","g","h","i"),
+   child("j","k","508","l","m","n","o"),
+   child("p","q","512","r","s","t","u"),
+   n("v","axis",{},[
+     n("w","metric",{iri:MUI+"OntologicalDistance",version:"1.0.0"}),
+     n("x","normalization",{iri:MUI+"ExactMatchNormalization",version:"1.0.0"}),
+   ]),
+ ]);
+ const shapeType=prop("z0","urn:gpml:shapeType",[
+   lit("z1","RoundedRectangle","string"),
+   n("z2","axis",{},[
+     n("z3","metric",{iri:MUI+"LevenshteinDistance",version:"1.0.0"}),
+     n("z4","normalization",{iri:MUI+"LinearNormalization",version:"1.0.0"},[n("z6","param",{name:"scale",value:"40"})]),
+     n("z5","weight",{feature:"z1"},[],"5"),
+   ]),
+ ]);
+ const tree=ensureFctQueryIds({name:"query",attributes:{id:"a",addr:"urn:g@https://example.org/sparql"},children:[shapeType,parent,view]});
+ const authoring=compileTensorAuthoring(tree,registry);
+ const projection:TensorEvidenceProjection={rootColumn:"root",countColumn:"count",paths:[["z0"],["b","d"],["b","j"],["b","p"]],columns:[
+   {branchId:"z0",column:"shapeType"},{branchId:"b",column:"fillColor"},{branchId:"d",column:"red"},{branchId:"j",column:"green"},{branchId:"p",column:"blue"},
+ ]};
+ const str=(value:string)=>({type:"literal",value,datatype:"http://www.w3.org/2001/XMLSchema#string"});
+ const integer=(value:string)=>({type:"literal",value,datatype:"http://www.w3.org/2001/XMLSchema#integer"});
+ const rows:Record<string,unknown>[]=[
+   {root:{type:"uri",value:"urn:candidate"},shapeType:str("RoundedRectangle"),fillColor:str("ffe4e8"),red:integer("500")},
+   {root:{type:"uri",value:"urn:candidate"},shapeType:str("RoundedRectangle"),fillColor:str("ffe4e8"),green:integer("510")},
+   {root:{type:"uri",value:"urn:candidate"},shapeType:str("RoundedRectangle"),fillColor:str("ffe4e8"),blue:integer("515")},
+ ];
+ const evidence=decodeTensorEvidence(authoring,projection,{status:200,partial:false,scope:"rgb-literal-parent",payload:{
+   head:{vars:["root","count","shapeType","fillColor","red","green","blue"]},
+   results:{bindings:rows.map(row=>({root:row.root,count:integer("3"),shapeType:row.shapeType,fillColor:row.fillColor,red:row.red,green:row.green,blue:row.blue}))},
+ }});
+ const candidates=expandFeatureTree(authoring,evidence);
+ const parentAxis=candidates[0].axes.find(axis=>axis.branchId==="b")!;
+ const parentObject=parentAxis.objects[0];
+ assert.equal(parentObject.term.value,"ffe4e8");
+ assert.deepEqual(parentObject.axes.map(axis=>axis.branchId),["d","j","p"]);
+ assert.deepEqual(parentObject.axes.map(axis=>axis.objects[0]?.term.value),["500","510","515"]);
+ const result=await executeTensorPlan({plan:{authoring},evidence,candidates,complete:true} as unknown as import("../src/lib/tensor/executor").MaterializedTensorPlan,registry,{});
+ assert.equal(result.ranked.length,1);
+ const geometry=makeSpiderGeometry(authoring.prototype.axes,[{key:"urn:candidate",label:"Candidate",color:"#2563eb",trace:result.ranked[0].trace}],iri=>iri,authoring.presentationBranches);
+ const candidateSeries=geometry.series.find(series=>series.key==="urn:candidate")!;
+ // The root polygon has exactly its two direct properties (shapeType and
+ // fillColor); the three derived RGB axes belong to fillColor's child polygon.
+ assert.equal(geometry.anchors.length,2,"the root has shapeType and fillColor, not the nested RGB children");
+ assert.deepEqual(geometry.anchors.map(anchor=>anchor.branchId),["z0","b"]);
+ assert.deepEqual([...new Set(candidateSeries.vertices.map(vertex=>vertex.branchId))].sort(),["b","z0"]);
+ const childTrace=result.ranked[0].trace!.axes.find(axis=>axis.branchId==="b")!.features[0].pairs[0].child!;
+ const prototypeFillColor=authoring.prototype.axes.find(axis=>axis.branch.id==="b")!;
+ const childGeometry=makeSpiderGeometry(prototypeFillColor.features[0].children,[{key:"urn:candidate",label:"Candidate",color:"#2563eb",trace:childTrace}],iri=>iri,prototypeFillColor.features[0].children.map(axis=>axis.branch));
+ assert.equal(childGeometry.anchors.length,3);
+ assert.deepEqual([...new Set(childGeometry.series.find(series=>series.key==="urn:candidate")!.vertices.map(vertex=>vertex.branchId))].sort(),["d","j","p"]);
 });

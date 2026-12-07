@@ -1,5 +1,7 @@
+import type {CustomAggregation} from "./axis-specification";
+import type {CustomAggregationPreview} from "./executor";
 import type {SankeyCoverageGraph} from "../sankey-coverage";
-export type CorrespondenceSnapshot={selectedKey:string;queryXml:string;read:(branchId:string)=>Promise<SankeyCoverageGraph>};
+export type CorrespondenceSnapshot={selectedKey:string;queryXml:string;read:(branchId:string)=>Promise<SankeyCoverageGraph>;previewAggregation:(branchId:string,selectedKey:string,custom:CustomAggregation)=>Promise<CustomAggregationPreview>};
 const snapshots=new WeakMap<AbortSignal,CorrespondenceSnapshot>();
 const listeners=new WeakMap<AbortSignal,Set<()=>void>>();
 export function publishCorrespondence(signal:AbortSignal,snapshot:CorrespondenceSnapshot){if(signal.aborted)return;snapshots.set(signal,snapshot);listeners.get(signal)?.forEach(cb=>cb());}

@@ -5,7 +5,7 @@ import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
  * The Record validator uses the same rdf-validate-shacl processor and report
  * data contract; the visible report component is shared without duplication. */
 import rdf from "@zazuko/env";
-import SHACLValidator from "rdf-validate-shacl";
+import { getPreparedShaclValidator, personalShaclCacheScope } from "@/lib/shacl-prepared-cache";
 import { Writer } from "n3";
 import { createBlankNodeLabelAllocator } from "@/lib/bnode";
 import { personalContext, selectPersonal, type PersonalContext } from "@/lib/client-personal-sparql";
@@ -42,20 +42,24 @@ function completeShape(rows:Map<string,ShapeRead>,shape:string):Row[]{
 }
 /** The same SHACL Core algorithm as Record: explicit focus, actual RDF graph,
  * unsupported SHACL-SPARQL fails closed, N-Triples validation report. */
-async function evaluate(shape: string, focus: string, shapeTriples: Row[], triples: Triple[]): Promise<ShaclValidationReport> {
-  const shapeNodes = createBlankNodeLabelAllocator("query_shape");
-  const shapes = rdf.dataset();
-  for (const row of shapeTriples) {
-    if (!row.s || !row.p || !row.o) continue;
-    const subject = toTerm(row.s, shapeNodes), predicate = toTerm(row.p, shapeNodes);
-    if (subject.termType === "Literal" || predicate.termType !== "NamedNode") throw new Error("Invalid SHACL graph RDF term");
-    shapes.add(rdf.quad(subject, predicate, toTerm(row.o, shapeNodes)));
-  }
-  const shapeNode = rdf.namedNode(shape);
-  shapes.add(rdf.quad(shapeNode,rdf.namedNode(`${RDF}type`),rdf.namedNode(`${SH}NodeShape`)));
-  shapes.add(rdf.quad(shapeNode,rdf.namedNode(`${SH}targetNode`),rdf.namedNode(focus)));
-  if ([...shapes].some(q=>q.predicate.value === `${SH}sparql`))
-    throw new Error("SHACL-SPARQL constraints require a supported evaluator; cannot report conformance from SHACL Core alone.");
+async function evaluate(shape: string, focus: string, shapeTriples: Row[], triples: Triple[], cacheScope=""): Promise<ShaclValidationReport> {
+  const cacheKey=JSON.stringify([cacheScope,shape,focus,shapeTriples]);
+  const validator=getPreparedShaclValidator(cacheKey,()=>{
+    const shapeNodes = createBlankNodeLabelAllocator("query_shape");
+    const shapes = rdf.dataset();
+    for (const row of shapeTriples) {
+      if (!row.s || !row.p || !row.o) continue;
+      const subject = toTerm(row.s, shapeNodes), predicate = toTerm(row.p, shapeNodes);
+      if (subject.termType === "Literal" || predicate.termType !== "NamedNode") throw new Error("Invalid SHACL graph RDF term");
+      shapes.add(rdf.quad(subject, predicate, toTerm(row.o, shapeNodes)));
+    }
+    const shapeNode = rdf.namedNode(shape);
+    shapes.add(rdf.quad(shapeNode,rdf.namedNode(`${RDF}type`),rdf.namedNode(`${SH}NodeShape`)));
+    shapes.add(rdf.quad(shapeNode,rdf.namedNode(`${SH}targetNode`),rdf.namedNode(focus)));
+    if ([...shapes].some(q=>q.predicate.value === `${SH}sparql`))
+      throw new Error("SHACL-SPARQL constraints require a supported evaluator; cannot report conformance from SHACL Core alone.");
+    return shapes;
+  });
   const data = rdf.dataset();
   const dataBlanks = createBlankNodeLabelAllocator("query_data");
   for (const triple of triples) {
@@ -66,7 +70,7 @@ async function evaluate(shape: string, focus: string, shapeTriples: Row[], tripl
       : rdf.literal(triple.object, rdf.namedNode(triple.datatype || `${XSD}string`));
     data.add(rdf.quad(subject,rdf.namedNode(triple.predicate),object));
   }
-  const result = await new SHACLValidator(shapes,{factory:rdf}).validate(data);
+  const result = await validator.validate(data);
   const violations = result.results.map(v=>({ path:v.path?.value ?? "",
     message: Array.isArray(v.message) ? v.message.map(m=>typeof m === "string"?m:m.value).join("; ") : String(v.message ?? "SHACL constraint violation"),
     ...(v.value ? {value:v.value.value} : {}) }));
@@ -129,7 +133,7 @@ SELECT DISTINCT ?shape WHERE { GRAPH <${resolveGraph(GRAPH.SHACL_POLICIES, ctx.b
   const loadedShapes=await shapeRows(ctx,targetShapes,signal);
   const reports:ShaclValidationReport[]=[];
   for(const shape of targetShapes){signal.throwIfAborted();
-    reports.push(await evaluate(shape,root,completeShape(loadedShapes,shape),data));}
+    reports.push(await evaluate(shape,root,completeShape(loadedShapes,shape),data,personalShaclCacheScope(ctx)));}
   if(!reports.length) throw new Error("No usable query-context SHACL shapes were returned.");
   const report=mergeReports(reports);
   if(!report.conforms) return {historyId,queryRoot:root,report,queryProviders:[]};
@@ -192,7 +196,7 @@ SELECT ?provider ?shape (MAX(?envelopeFlag) AS ?envelope) WHERE {
     try {
       const shapeData=completeShape(loadedShapes,shape);
       const isEnvelope = ["true","1"].includes(row.envelope?.value ?? "");
-      const check=await evaluate(shape,isEnvelope?envelope:root,shapeData,isEnvelope?contextData:data);
+      const check=await evaluate(shape,isEnvelope?envelope:root,shapeData,isEnvelope?contextData:data,personalShaclCacheScope(ctx));
       outcomes.set(provider,(outcomes.get(provider)??true) && check.complete && check.conforms);
     } catch(error) {
       signal.throwIfAborted(); outcomes.set(provider,false);

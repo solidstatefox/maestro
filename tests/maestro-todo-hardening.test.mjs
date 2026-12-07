@@ -22,7 +22,8 @@ test('one common validation notice used for Record, query context and Spider',()
   assert.ok(existsSync(new URL('../src/components/ui/validation-notice.tsx',import.meta.url)));
   for(const filename of ['src/canvas/center/pane.tsx','src/canvas/right/pane.tsx','src/canvas/tab/analyze/page-provider.tsx'])
     assert.match(read(filename),/import \{[^}]*ValidationNotice[^}]*\} from "@\/components\/ui\/validation-notice"/);
-  assert.match(read('src/lib/client-record-shacl.ts'),/SHACLValidator/);
+  assert.match(read('src/lib/client-record-shacl.ts'),/validateWithPreparedShaclValidator/);
+  assert.match(read('src/lib/shacl-prepared-cache.ts'),/new SHACLValidator\(shapes/);
   assert.match(read('src/lib/client-provider-validation.ts'),/validateClientShaclRows/);
   assert.doesNotMatch(read('src/lib/client-provider-validation.ts'),/spider|numeric-query-validator/i);
   // The shared RDF bnode allocator accepts only alphanumeric/underscore prefixes.

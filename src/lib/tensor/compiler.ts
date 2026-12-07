@@ -14,7 +14,7 @@ export type ComparisonProvenance = "query-tree" | "metric";
 type PrototypeTerm = {id:string;term:SankeyTerm;unionId?:string;provenance?:ComparisonProvenance;exactAlternative?:boolean};
 export type PrototypeFeature = Readonly<PrototypeTerm & {weight:number;children:readonly PrototypeAxis[]}>;
 export type PrototypeAxis = Readonly<{ branch: SankeyQueryBranch; features: readonly PrototypeFeature[]; specification: AxisSpecification; hardRid?: string }>;
-export type TensorEvidenceBranch = Readonly<{ id: string; iri: string; direction: "forward" | "reverse"; hardRid?: string; inference?: string; sameAs?: boolean; children: readonly TensorEvidenceBranch[] }>;
+export type TensorEvidenceBranch = Readonly<{ id: string; iri: string; direction: "forward" | "reverse"; hardRid?: string; derived?: boolean; inference?: string; sameAs?: boolean; children: readonly TensorEvidenceBranch[] }>;
 export type TensorAuthoringPlan = Readonly<{
   rootId: string; prototype: Readonly<{ term: SankeyTerm; sourceTerms: readonly SankeyTerm[]; axes: readonly PrototypeAxis[]; polygon: PolygonSpecification }>;
   populationTree: FctQueryTree; populationXml: string; branches: readonly TensorEvidenceBranch[];
@@ -37,13 +37,25 @@ export function prototypeTerm(n:FctQueryNode):SankeyTerm {
   if(!iri(datatype)) error(`invalid prototype datatype ${n.id}`);
   return {type:"literal",value,datatype,...(lang?{lang}:{})};
 }
-const eligibleRelationship=(n:FctQueryNode)=>relation(n)&&!n.attributes.uid&&!truth(n.attributes.exclude)&&!n.attributes.derive&&!n.attributes.pid;
+// Derived facets are first-class scoring relationships: their canonical node ID
+// owns the BIND result, while pid identifies the source relationship. OR and
+// exclusion remain unsupported as scoring alternatives.
+const eligibleRelationship=(n:FctQueryNode)=>relation(n)&&!n.attributes.uid&&!truth(n.attributes.exclude)&&((!n.attributes.derive&&!n.attributes.pid)||(["inline","function","regex","split"].includes(n.attributes.derive??"")&&Boolean(n.attributes.pid)));
+export const hasScoredChildAxisMetadata=(nodes:readonly FctQueryNode[]):boolean=>nodes.some(n=>eligibleRelationship(n)&&Boolean(axisChild(n)?.children.some(child=>["weight","metric","normalization"].includes(child.name))));
 /** An authored Axis owns its existing explicit feature declarations. Only
  * unconfigured relationships infer prototype features from constant bindings.
  * Nonconstant constraints and mixed nonconstant OR groups remain filters. */
 function relaxedValueIds(n:FctQueryNode):ReadonlySet<string> {
   const axis=axisChild(n);
-  if(axis)return new Set(axis.children.filter(isPrototypeWeight).map(w=>w.attributes.feature));
+  if(axis){
+    const explicit=axis.children.filter(isPrototypeWeight).map(w=>w.attributes.feature);
+    if(explicit.length)return new Set(explicit);
+    // A derived facet's single constant output is its prototype operand unless
+    // the author explicitly identifies feature-level weights.
+    if(["inline","function","regex","split"].includes(n.attributes.derive??"")&&n.attributes.pid)
+      return new Set(n.children.filter(v=>constantEquality(v)).map(v=>v.id));
+    return new Set();
+  }
   if(!eligibleRelationship(n))return new Set();
   const values=n.children.filter(v=>v.name==="value"&&v.attributes.enabled!=="false");
   const fixedGroups=new Set(values.filter(v=>v.attributes.uid&&!constantEquality(v)).map(v=>v.attributes.uid));
@@ -108,17 +120,22 @@ export function compileTensorAuthoring(tree:FctQueryTree, registry:TensorCatalog
         }
         const scoringAxis=scoredAxisMetadata(n);
         if(!scoring){
-          // Retain observed outgoing structural evidence below a scored carrier.
-          // Only exact mandatory bindings are projected; exclusions, derived or
-          // union branches cannot be treated as ordinary bound resources.
-          if((!parentIsRoot||compulsoryValues(n).length>0)&&n.attributes.rid&&!n.attributes.uid&&!truth(n.attributes.exclude)&&!n.attributes.derive&&!n.attributes.pid){
+          // A derived relationship is a candidate-side BIND even when it has
+          // no prototype axis. Preserve that exact binding in focused evidence.
+          const derivedRelationship=["inline","function","regex","split"].includes(n.attributes.derive??"");
+          if(derivedRelationship){
+            const b=branchById.get(n.id);
+            if(!b){error(`invalid derived evidence relationship ${n.id}`);continue;}
+            if(!iri(b.iri)||!isValidFctNodeId(n.attributes.rid)){error(`invalid derived evidence relationship ${n.id}`);continue;}
+            evidence.push(Object.freeze({id:n.id,iri:b.iri,direction:b.direction,hardRid:n.attributes.rid,derived:true,...(n.attributes.inference?{inference:n.attributes.inference}:{}),...(truth(n.attributes.same_as)?{sameAs:true}:{}),children:child.evidence}));
+          }else if((!parentIsRoot||compulsoryValues(n).length>0)&&n.attributes.rid&&!n.attributes.uid&&!truth(n.attributes.exclude)&&!n.attributes.derive&&!n.attributes.pid){
+            // Retain exact mandatory structural evidence below a scored carrier.
             const b=branchById.get(n.id);
             if(b)evidence.push(Object.freeze({id:n.id,iri:b.iri,direction:b.direction,hardRid:n.attributes.rid,children:child.evidence}));
           }
           continue;}
         const branch=branchById.get(n.id);if(!branch||!iri(branch.iri)) return error(`invalid relationship ${n.id}`);
-//        if(n.attributes.uid||truth(n.attributes.exclude)||n.attributes.derive||n.attributes.pid) error(`scoring relationship ${n.id} cannot use OR, exclusion or derived binding`);
-        if(n.attributes.uid||truth(n.attributes.exclude)) error(`scoring relationship ${n.id} cannot use OR or exclusion`);
+if(n.attributes.uid||truth(n.attributes.exclude)) error(`scoring relationship ${n.id} cannot use OR or exclusion`);
         // Every candidate relationship remains obligatory. Project the bound
         // variable from that exact path. A mixed terminal hard/soft binding
         // also needs independent same-predicate operands for comparison.
@@ -129,11 +146,15 @@ export function compileTensorAuthoring(tree:FctQueryTree, registry:TensorCatalog
         if(!isValidFctNodeId(n.attributes.rid)) error(`missing canonical relationship identity ${n.id}`);
         const allTerms=[...child.terms,...hardTerms];
         const featureTerms=allTerms.length?allTerms:[{id:n.id,term:bnode(n.id,scope),unionId:undefined}];
-        const spec=compileAxis(registry,scoringAxis,featureTerms.map(f=>f.id),child.axes.length>0,child.terms.length>0);
+        const spec=compileAxis(registry,scoringAxis,featureTerms.map(f=>f.id),child.axes.length>0,child.terms.length>0||child.axes.length===0,hasScoredChildAxisMetadata(n.children.filter(child=>child.name!=="axis")));
         const features=featureTerms.map(f=>Object.freeze({...f,weight:spec.weights[f.id],children:child.axes}));
         const scoringBranch={...branch,children:child.axes.map(a=>a.branch)};
         axes.push(Object.freeze({branch:scoringBranch,features,specification:spec,...(correlated?{hardRid:n.attributes.rid}:{})}));
-        evidence.push(Object.freeze({id:n.id,iri:branch.iri,direction:branch.direction,...(correlated?{hardRid:n.attributes.rid}:{}),...(n.attributes.inference?{inference:n.attributes.inference}:{}),...(truth(n.attributes.same_as)?{sameAs:true}:{}),children:child.evidence}));
+        const derived=["inline","function","regex","split"].includes(n.attributes.derive??"");
+        // Derived facets are BINDs, not RDF predicate edges. Their rid always
+        // resolves to the compiled BIND variable, even when no hard value
+        // dependency would otherwise make this relationship correlated.
+        evidence.push(Object.freeze({id:n.id,iri:branch.iri,direction:branch.direction,...(correlated||derived?{hardRid:n.attributes.rid}:{}),...(derived?{derived:true}:{}),...(n.attributes.inference?{inference:n.attributes.inference}:{}),...(truth(n.attributes.same_as)?{sameAs:true}:{}),children:child.evidence}));
         continue;
       }
       if(n.name==="status") error("Status federation needs explicit authorized evidence execution; not supported in Stage 3");

@@ -283,7 +283,7 @@
       const batch = points.slice(i, i + 100);
       const xml = await api.projectValues(projectionXml, batch.map(point => ({ type: 'uri', value: point.uri })),
         [{ property: selected.iri, direction: selected.direction === 'class' ? 'forward' : selected.direction,
-          ...(selected.hops.length ? { hops: selected.hops } : {}) }], requestSignal);
+          ...(selected.hops.length ? { hops: selected.hops } : {}) }], signal, requestSignal);
       projectionRows(xml, projected, selected);
     }
     if (requestSignal.aborted) return;

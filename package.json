@@ -53,6 +53,7 @@
     "n3": "^2.13.12",
     "next": "16.4.0",
     "next-themes": "^0.4.6",
+    "pako": "2.1.0",
     "pino": "^10.4.0",
     "radix-ui": "^1.7.0",
     "rdf-validate-shacl": "^0.6.5",
@@ -68,20 +69,37 @@
     "undici": "7.30.0",
     "xml-formatter": "^3.7.0",
     "xslt3": "^2.7.0",
-    "xstate": "^5.33.4"
+    "xstate": "^5.33.4",
+    "@cortex-js/compute-engine": "0.126.2",
+    "@glideapps/glide-data-grid": "6.0.3",
+    "marked": "^4.3.0",
+    "react-responsive-carousel": "^3.2.23",
+    "@codemirror/commands": "^6.8.1",
+    "@codemirror/language": "^6.11.3",
+    "@codemirror/legacy-modes": "^6.5.2",
+    "@codemirror/state": "^6.5.2",
+    "@codemirror/view": "^6.38.6",
+    "@lezer/highlight": "^1.2.5"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",
     "@types/express": "^5.0.6",
+    "@types/katex": "^0.16.8",
     "@types/n3": "^1.26.6",
     "@types/node": "^20",
+    "@types/pako": "2.0.4",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.0",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
-    "typescript": "^5",
-    "@types/katex": "^0.16.8"
+    "typescript": "^5"
+  },
+  "overrides": {
+    "@glideapps/glide-data-grid": {
+      "react": "$react",
+      "react-dom": "$react-dom"
+    }
   }
 }

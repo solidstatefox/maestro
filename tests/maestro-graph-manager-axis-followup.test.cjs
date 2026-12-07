@@ -107,7 +107,7 @@ test('provider and Axis UI have generic mount, matching InputGroup controls, lea
  const bridge=read('src/lib/maestro-provider-dom.ts');assert.match(bridge,/scope.tab!=="view"\|\|scope.ribbon!=="perspectives:gttp:\/\/ggg.maestro.ui\/provider\/graph-manager"/);assert.match(bridge,/library=await import\("@\/canvas\/tab\/view\/personal-graph-manager"\);requireMountScope\(signal\)/);
  const toggle=read('src/components/ui/population-source-toggle.tsx');assert.match(toggle,/InputGroupButton[^>]*variant="ghost" size="icon-sm"/);assert.doesNotMatch(toggle,/ring-1 ring-inset|variant="outline"|border-r border-border/);
  const controller=read('src/canvas/utils/workspace-controller.tsx');assert.match(controller,/isRootCarrierRow&&<PopulationSourceToggles[^\n]+\n\s*\{NodeIcon/);
- const editor=read('src/components/ui/tensor-axis-editor.tsx');assert.match(editor,/<strong>\{param.label\|\|param.name\}<\/strong>/);assert.match(editor,/<MathNotation markup=\{distanceNotation\}/);assert.match(editor,/<MathNotation markup=\{normalizationNotation\}/);assert.match(editor,/const \[initialScale\]=useState/);
+ const editor=read('src/components/ui/tensor-axis-editor.tsx');assert.match(editor,/param\.label\|\|param\.name/);assert.match(editor,/<MathNotation markup=\{distanceNotation\}/);assert.match(editor,/<MathNotation markup=\{normalizationNotation\}/);assert.match(editor,/const \[initialScale\]=useState/);
 });
 test('sensitivity preview labels both axes and distinguishes a finite zero from asymptotic decay',()=>{
  const editor=read('src/components/ui/tensor-axis-editor.tsx');assert.match(editor,/Normalized resemblance ν\(δ\)/);assert.match(editor,/Candidate value \(distance from prototype\)/);assert.match(editor,/Raw distance δ/);assert.match(editor,/controls how quickly resemblance falls to zero/);assert.match(editor,/controls how quickly resemblance approaches zero/);assert.match(editor,/rather than reaching zero at a finite distance/);
@@ -161,9 +161,12 @@ test('personal graph Home href uses the canonical Home reset on a supplied snaps
 });
 
 test('graph links serialize the real FCT Home reset without changing the authoritative live tree',()=>{
- const identity=load('src/lib/fct-node-identity.ts',{'../constants':load('src/constants.ts')}),serialize=load('src/lib/fct-query-serialize.ts',{'./fct-node-identity':identity});
- const store=load('src/lib/fct-query.ts',{react:{useMemo:x=>x,useSyncExternalStore:()=>({})},'./fct-node-identity':identity,'./tensor/axis-authoring':load('src/lib/tensor/axis-authoring.ts',{'../fct-node-identity':identity}),'./fct-query-clone':{cloneFctQueryTree:source=>structuredClone(source)},'./fct-query-serialize':serialize,'./fct-value-references':load('src/lib/fct-value-references.ts')});
- const {personalGraphHomeHref}=load('src/lib/personal-graph-home.ts',{'./fct-query-api':store,'./personal-graph-tree':graph,'./graph-server-directory':{validGraphServerUrl:s=>new URL(s).href}});
+ const identity=load('src/lib/fct-node-identity.ts',{'../constants':load('src/constants.ts')});
+ const address=load('src/lib/fct-execution-address.ts',{'../constants':load('src/constants.ts')});
+ const dependencies=load('src/lib/fct-query-dependencies.ts',{'./fct-execution-address':address});
+ const serialize=load('src/lib/fct-query-serialize.ts',{'./fct-node-identity':identity,'./fct-query-dependencies':dependencies});
+ const store=load('src/lib/fct-query.ts',{react:{useMemo:x=>x,useSyncExternalStore:()=>({})},'../constants':load('src/constants.ts'),'./fct-node-identity':identity,'./tensor/axis-authoring':load('src/lib/tensor/axis-authoring.ts',{'../fct-node-identity':identity}),'./fct-query-clone':{cloneFctQueryTree:source=>structuredClone(source)},'./fct-query-serialize':serialize,'./fct-value-references':load('src/lib/fct-value-references.ts')});
+ const {personalGraphHomeHref}=load('src/lib/personal-graph-home.ts',{'../constants':load('src/constants.ts'),'./fct-query-api':store,'./personal-graph-tree':graph,'./graph-server-directory':{validGraphServerUrl:s=>new URL(s).href}});
  const node=(id,name,attributes={},children=[],text)=>({id,name,attributes,children,text});
  const tree=identity.ensureFctQueryIds({name:'query',attributes:{id:'a',addr:'https://public.example/graph@https://public.example/sparql',graph:'https://public.example/graph',inference:'yes'},children:[node('b','class',{iri:'urn:class'}),node('c','property',{iri:'urn:predicate'},[node('d','value',{datatype:'uri'},[],'urn:value'),{...node('e','view',{type:'text',limit:'50',offset:'100'}),uiKey:'query-view'}]) ]});
  const before=JSON.stringify(tree),liveBefore=JSON.stringify(store.fctQueryTreeApi.getTree());

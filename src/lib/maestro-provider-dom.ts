@@ -1,6 +1,6 @@
 "use client";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { executeProviderDerivedQuery, executeProviderEvidenceQuery, type ProviderQueryRequest } from "@/lib/maestro-provider-query-executor";
+import { executeProviderDerivedQuery, executeProviderEvidenceQuery, sparqlBindingsToXml, type ProviderQueryRequest } from "@/lib/maestro-provider-query-executor";
 import { transformWithMaestroSaxon } from "@/lib/maestro-browser-xslt";
 import { compileProviderXsltQuery } from "@/lib/provider-xslt-query";
 import { cachedFetchFct } from "@/lib/client-query-cache";
@@ -126,7 +126,7 @@ export type MaestroProviderBrowserApi = {
   compileQuery: typeof compileProviderXsltQuery;
   transformXml: (stylesheet: string, xml: string, signal?: AbortSignal) => Promise<string>;
   projectPage: typeof fctProjectPage;
-  projectValues: (queryXml: string, resources: { type: string; value: string }[], projections: { property: string; direction: string; hops?: Array<{ iri: string; direction: "forward" | "reverse" }> }[], signal?: AbortSignal) => Promise<string>;
+  projectValues: (queryXml: string, resources: { type: string; value: string }[], projections: { property: string; direction: string; hops?: Array<{ iri: string; direction: "forward" | "reverse" }> }[], mountSignal: AbortSignal, requestSignal?: AbortSignal) => Promise<string>;
   decorateFacets: (providerUri: string, stylesheet: string, facets: DecorationFacet[], selected: string, action: (name: string, facetKey: string) => void) => Promise<void>;
   clearFacetDecorations: (providerUri: string) => void;
   loadLibrary: typeof loadMaestroUiLibrary;
@@ -144,6 +144,7 @@ export type MaestroProviderBrowserApi = {
   setResultsPage: (page:number,signal:AbortSignal) => void;
   getWorkspaceContext: (signal:AbortSignal) => {queryXml:string; scope:MaestroQueryScope};
   executeEvidenceQuery: (query:Parameters<typeof executeProviderEvidenceQuery>[0], signal:AbortSignal) => ReturnType<typeof executeProviderEvidenceQuery>;
+  bindingsToXml: typeof sparqlBindingsToXml;
   mountWorkspaceLibrary: (name:"resemblance"|"graph-manager",signal:AbortSignal) => Promise<void>;
 };
 declare global { interface Window { MaestroProvider?: MaestroProviderBrowserApi } }
@@ -159,8 +160,9 @@ export function installMaestroProviderBridge(): MaestroProviderBrowserApi {
     transformXml: (stylesheet, xml, signal) => transformWithMaestroSaxon(stylesheet, xml, { signal }),
     projectPage: (xml, resources, columns, signal, bookmarked, fresh) =>
       fctProjectPage(xml, resources, columns, signal, bookmarked, fresh, requireMountScope(signal)),
-    projectValues: async (queryXml, resources, projections, signal) => {
-      const scope = requireMountScope(signal);
+    projectValues: async (queryXml, resources, projections, mountSignal, requestSignal) => {
+      const scope = requireMountScope(mountSignal);
+      const signal = requestSignal ? AbortSignal.any([mountSignal, requestSignal]) : mountSignal;
       const xml = mergeValuesQueryClone(queryXml,
         projections.map(({property,direction,hops}) => ({property, direction: direction === "reverse" ? "reverse" as const : "forward" as const, ...(hops?.length ? { hops } : {})})),
         resources.map(({type,value}) => ({type: type === "literal" ? "literal" as const : "uri" as const, value})));
@@ -192,7 +194,8 @@ export function installMaestroProviderBridge(): MaestroProviderBrowserApi {
       if (!furniture.queryXml) throw new Error("No workspace authoring snapshot.");
       return {queryXml:furniture.queryXml,scope};
     },
-    executeEvidenceQuery: (query,signal) => { requireFurniture(signal); return executeProviderEvidenceQuery(query,signal,requireMountScope(signal)); },
+    executeEvidenceQuery: (query,signal) => executeProviderEvidenceQuery(query,signal,requireMountScope(signal)),
+    bindingsToXml: sparqlBindingsToXml,
     mountWorkspaceLibrary: async (name,signal) => {
       if(name==="graph-manager"){
         const scope=requireMountScope(signal),urn="urn:maestro:component:view:provider";

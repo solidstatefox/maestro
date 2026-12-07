@@ -36,3 +36,40 @@ test('Virtual shared values go through standard Record row pipeline and renderer
   assert.doesNotMatch(pane,/VirtualCommonRecord/);
   assert.match(pane,/visibleProperties\.map\(/);
 });
+
+test('cleared result selection exposes the normal Record hover Code Block with every virtual-record query', () => {
+  const ctrl=read('canvas/utils/workspace-controller.tsx');
+  const pane=read('canvas/right/pane.tsx');
+  const record=read('canvas/right/record.tsx');
+  const common=read('lib/overview-common-properties.ts');
+  assert.match(ctrl,/commonPopulationXml: common\.queries\.populationXml/);
+  assert.match(ctrl,/commonCountSparql: common\.queries\.count/);
+  assert.match(ctrl,/commonValuesSparql: common\.queries\.values/);
+  assert.match(pane,/\(selectedUri \|\| recordSelectionCleared\) && <div className="inline-flex max-w-0/);
+  assert.match(pane,/query=\{recordSelectionCleared \? \(recordDebug\.commonCountSparql/);
+  assert.match(pane,/common-record-source-fct/);
+  assert.match(pane,/common-record-population-fct/);
+  assert.match(pane,/common-record-values/);
+  assert.match(record,/commonPopulationXml: "", commonCountSparql: "", commonValuesSparql: ""/);
+  assert.match(common,/queries:\{endpoint:queries\.endpoint,populationXml:queries\.populationXml,count:queries\.count,values:valuesQuery\}/);
+});
+
+test('Configure, Code Block, Derived Facet and presentation actions use one factory-owned outer button shell', () => {
+  const factory=read('components/ui/facet-button-factory.tsx');
+  const inspector=read('canvas/utils/query-inspector.tsx');
+  const tray=read('components/ui/left-widget-button-tray.tsx');
+  const derived=read('canvas/left/derived-facet-button.tsx');
+  const presentation=read('canvas/left/facet-presentation.tsx');
+  assert.match(factory,/facetTrayButtonClassName = "inline-flex size-7[^"]*rounded-md/);
+  assert.match(factory,/className=\{content\s*\?/);assert.match(factory,/style=\{content \? undefined : \{width:28,height:28,minWidth:28,minHeight:28,maxWidth:28,maxHeight:28\}\}/);
+  assert.match(factory,/children: ReactNode/);
+  assert.match(inspector,/completeFacetButton\(facetButtonFactory\(<Code2/);
+  assert.match(inspector,/headerTone \? "bg-sky-800 hover:bg-sky-700 dark:bg-sky-950 dark:hover:bg-sky-900"/);
+  assert.doesNotMatch(inspector,/facetTrayButtonClassName/);
+  assert.match(tray,/completeFacetButton\(facetButtonFactory\(action\.icon\)/);
+  assert.doesNotMatch(tray,/facetTrayButtonClassName/);
+  assert.match(derived,/completeFacetButton\(facetButtonFactory\(<Braces/);
+  assert.doesNotMatch(derived,/facetTrayButtonClassName/);
+  assert.match(presentation,/facetButtonFactory\(<ProviderIcon/);
+  assert.doesNotMatch(presentation,/inline-flex size-7[^\n]*rounded/);
+});

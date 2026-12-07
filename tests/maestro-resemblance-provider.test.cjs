@@ -49,7 +49,7 @@ test('ranking projection preserves complete order, zero scores, rejects unresolv
 });
 test('interpolated vertices preserve actual winners, child traces and prototype anchors',()=>{
  const axes=[{branch:{id:'b',iri:'urn:p'},features:[{id:'c',term:term('urn:prototype'),children:[]}]},{branch:{id:'d',iri:'urn:q'},features:[{id:'e',term:term('urn:other'),children:[]}]}];
- const child={score:.8};const trace={axes:[{branchId:'b',features:[{featureId:'c',state:'scored',closeness:.8,winner:'second',pairs:[{candidate:term('urn:first'),candidateKey:'first',state:'scored',closeness:.2},{candidate:term('urn:second'),candidateKey:'second',state:'scored',closeness:.8,child}]}]},{branchId:'d',features:[{featureId:'e',state:'scored',closeness:0,winner:null,pairs:[]}]}]};
+ const child={axes:[]};const trace={axes:[{branchId:'b',features:[{featureId:'c',state:'scored',closeness:.8,winner:'second',pairs:[{candidate:term('urn:first'),candidateKey:'first',state:'scored',closeness:.2},{candidate:term('urn:second'),candidateKey:'second',state:'scored',closeness:.8,child}]}]},{branchId:'d',features:[{featureId:'e',state:'scored',closeness:0,winner:null,pairs:[]}]}]};
  const geom=presentation.makeSpiderGeometry(axes,[{key:'urn:r',label:'R',color:'#123456',trace}],x=>x);
  assert.deepEqual(plain(geom.series[0].vertices.map(v=>[v.angle,v.radius])),[[0,1],[180,1]]);
  const [winning,alternative,missing]=geom.series[1].vertices;
@@ -136,7 +136,7 @@ test('Providers approval marker uses the actual normal, hover and selected butto
 
 test('Axis editor uses shared Kind operand validation and registry-driven required parameters',()=>{
  const ui=fs.readFileSync('src/components/ui/tensor-axis-editor.tsx','utf8');
- assert.match(ui,/const required=param\.required/);assert.match(ui,/"aria-required":required/);assert.match(ui,/"aria-invalid":Boolean\(invalid\)/);assert.match(ui,/htmlFor=\{id\}/);assert.match(ui,/parseAxisParameter\(param,value\)/);assert.match(ui,/resolveTensorOperand\(prototypeTerm\(n\),d\.input,kinds\)/);assert.match(ui,/disabled=\{Boolean\(validationError\|\|shareError\)\}/);assert.doesNotMatch(ui,/Required if declared/);
+ assert.match(ui,/const required=param\.required/);assert.match(ui,/"aria-required":required/);assert.match(ui,/"aria-invalid":Boolean\(invalid\)/);assert.match(ui,/htmlFor=\{id\}/);assert.match(ui,/parseAxisParameter\(param,value\)/);assert.match(ui,/resolveTensorOperand\(prototypeTerm\(n\),d\.input,kinds\)/);assert.match(ui,/disabled=\{Boolean\(validationError\|\|shareError\|\|!registry\|\|!mathReady\)\}/);assert.doesNotMatch(ui,/Required if declared/);
  const mount=fs.readFileSync('src/canvas/tab/view/resemblance-provider.tsx','utf8');assert.match(mount,/snapshotMaestroKindDefinitions\(\)/);assert.match(mount,/JSON\.stringify\(\[evidenceKey,kinds\.revision,plan\.authoring\.rankKey/);assert.match(mount,/worker.call\("compute",\{plan,evidence:response,registry:registry.workerSource\(\),kinds,remoteEntryPoints\},signal,phase,\[response.bytes\],remote\)/);assert.doesNotMatch(mount,/loadMaestroKinds\(/);
  const controller=fs.readFileSync('src/canvas/utils/workspace-controller.tsx','utf8');assert.match(controller,/queryTree\.attributes\.addr,kindsRevision\]\)/);assert.match(controller,/providerFurnitureKey: foregroundCapabilities.furnitureKey/);const authority=fs.readFileSync('src/lib/app-lifecycle/query-view-ownership.ts','utf8');assert.match(authority,/provider.editorTab === "axis"/);assert.match(authority,/implementation, e.providerRevision/);
 });
@@ -151,7 +151,7 @@ test('recursive correspondence comes from actual traces and supports a single pa
  const root={candidate:term('urn:John'),axes:[{branchId:'l',features:[{featureId:'q',pairs:[{candidate:term('urn:Idaho'),candidateKey:keys.sankeyTermKey(term('urn:Idaho')),child:nested}]}]}]};
  const graph=project.projectTraceCorrespondence([outer],[root],'r',x=>x);
  assert.equal(graph.nodes.length,2);assert.equal(graph.links.length,1);assert.equal(graph.links[0].winner,true);assert.equal(graph.links[0].similarity,1);
- const empty=project.projectTraceCorrespondence([outer],[],'r',x=>x);assert.equal(empty.nodes.length,1);assert.equal(empty.links.length,0);
+ const empty=project.projectTraceCorrespondence([outer],[],'r',x=>x);assert.equal(empty.nodes.length,0);assert.equal(empty.links.length,0);
  assert.equal(project.rootContextsForFocus([root],'l','a',term('urn:Idaho'))[0],root);
 });
 test('focused structural party badges use outgoing correlated evidence, not incoming governor comparison',()=>{
@@ -197,7 +197,7 @@ test('provider Results uses exactly the Browse joined toggle presentation and ac
 test('Axis normalization label and accessible name use the closed unit interval',()=>{
  const ui=fs.readFileSync('src/components/ui/tensor-axis-editor.tsx','utf8');
  assert.ok(ui.includes('<strong>Normalization</strong> <MathNotation markup={normalizationNotation}/>'));
- assert.match(ui,/const normalizationNotation=.*<mi>ν<\/mi>.*distanceNotation.*<mo>∈<\/mo><mo>\[<\/mo><mn>0<\/mn><mo>,<\/mo><mn>1<\/mn><mo>\]<\/mo>/);
+ assert.match(ui,/const normalizationNotation=.*<mi>ν<\/mi>.*<mi>δ<\/mi>.*<mo>∈<\/mo><mo>\[<\/mo><mn>0<\/mn><mo>,<\/mo><mn>1<\/mn><mo>\]<\/mo>/);
  assert.ok(ui.includes('ariaLabel="Normalization ν(δ(?p, ?o1, ?o2)) ∈ [0,1]"'));
  assert.ok(!ui.includes('∈ (0,1)'));
 });
@@ -205,7 +205,7 @@ test('Axis normalization label and accessible name use the closed unit interval'
 test('a compulsory structural branch is an unscored anchor, not a score or a lost recursive vertex',()=>{
  const school={id:'d',iri:'urn:school',direction:'forward',children:[]},country={id:'i',iri:'urn:country',direction:'forward',children:[]};
  const axis={branch:school,features:[{id:'d',term:{type:'bnode',value:'prototype',scope:'p'},children:[]}]};
- const child={score:.7};
+ const child={axes:[]};
  const pairs=['first','second'].map(value=>({candidate:{type:'bnode',value,scope:'response'},candidateKey:value,state:'scored',closeness:.7,raw:.7,child}));
  const trace={axes:[{branchId:'d',predicate:'urn:school',direction:'forward',features:[{featureId:'d',state:'scored',closeness:.7,winner:'first',winners:['first'],pairs}]}]};
  const entry={key:'urn:B',term:term('urn:B'),score:.7,trace};
@@ -231,4 +231,11 @@ test('complete evidence beyond former 5000-row ceiling is accepted, but truncati
  const evidence=decodeTensorEvidence(plan,projection,response);
  assert.equal(evidence.rows.length,5001);assert.equal(expandFeatureTree(plan,evidence).length,5001);
  assert.throws(()=>decodeTensorEvidence(plan,projection,{...response,payload:{...response.payload,results:{bindings:bindings.slice(0,5000)}}}),/row count mismatch/);
+});
+
+test('Tensor provider removes auxiliary graph routing before compiling the worker plan',()=>{
+ const source=fs.readFileSync('src/canvas/tab/view/resemblance-provider.tsx','utf8');
+ assert.match(source,/delete executionAttributes\["aux-addr"\]/);
+ assert.match(source,/delete executionAttributes\["xmlns:math"\]/);
+ assert.match(source,/const plan=compileTensorExecutionPlanFromXml\(executionXml,registry\)/);
 });

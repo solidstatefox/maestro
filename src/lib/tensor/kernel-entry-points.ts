@@ -2,6 +2,7 @@
  * Keep in exact agreement with kernels.ts; verified by the kernel suite. */
 export const LOCAL_KERNEL_ENTRY_POINTS = Object.freeze([
     "identity.rdfTerm",
+    "ontological.zeroDistance",
     "lexical.exact",
     "numeric.absolute",
     "numeric.relative",

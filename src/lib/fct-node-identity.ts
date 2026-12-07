@@ -1,5 +1,5 @@
-import { VERSION_0_8 } from "../constants";
-export { VERSION_0_8 };
+import { VERSION_0_8, VERSION_0_9, CURRENT_FCT_QUERY_VERSION } from "../constants";
+export { VERSION_0_8, VERSION_0_9, CURRENT_FCT_QUERY_VERSION };
 
 /** Persistent, document-local identities for Maestro's FCT query tree.
  * `ctr` and generated IDs are base-36 next-allocation offsets.
@@ -91,11 +91,20 @@ export function allocateLetterLeadingFctId(
 
 /** Explicit query-document version dispatch. Absent/unknown versions retain the
  * historic decimal ctr interpretation. Never infer a version from the digits. */
+export function isFctQueryVersionAtLeast(version: string | undefined, minimum: string): boolean {
+  const parse = (value: string) => {
+    const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?$/.exec(value);
+    return match ? [Number(match[1]), Number(match[2]), Number(match[3] ?? 0)] as const : undefined;
+  };
+  if (!version) return false;
+  const actual = parse(version), required = parse(minimum);
+  if (!actual || !required) return false;
+  for (let i = 0; i < 3; i++) if (actual[i] !== required[i]) return actual[i] > required[i];
+  return true;
+}
+/** All 0.8-era counter behavior remains active in every later format. */
 export function fctNodeCounterEncoding(version: string | undefined): FctCounterEncoding {
-  switch (version) {
-    case VERSION_0_8: return "base36";
-    default: return "decimal";
-  }
+  return isFctQueryVersionAtLeast(version, VERSION_0_8) ? "base36" : "decimal";
 }
 export function parseFctNodeCounter(value: string | undefined, version?: string): number {
   return parseFctIdCounter(value, fctNodeCounterEncoding(version));
@@ -127,7 +136,11 @@ export function ensureFctQueryIds<T extends IdentifiedQueryNode>(tree: Identifie
   };
   reserve(tree.attributes.id);
   tree.children.forEach(collect);
-  let counter = nextLetterLeadingFctCounter(Math.max(parseFctNodeCounter(tree.attributes.ctr, tree.attributes.version), highestId + 1));
+  const sourceVersion = tree.attributes.version;
+  const version = sourceVersion && /^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:\\.(0|[1-9]\\d*))?$/.test(sourceVersion) ? sourceVersion : VERSION_0_8;
+  const counterEncoding = fctNodeCounterEncoding(sourceVersion);
+  const outputCounterEncoding = fctNodeCounterEncoding(version);
+  let counter = nextLetterLeadingFctCounter(Math.max(parseFctNodeCounter(tree.attributes.ctr, sourceVersion), highestId + 1));
   const used = new Set<string>();
   // Reuse one reserved-ID set across allocations. Rebuilding the union on
   // each new node made normalizing a large query tree quadratic.
@@ -209,8 +222,8 @@ export function ensureFctQueryIds<T extends IdentifiedQueryNode>(tree: Identifie
     return { ...node, attributes, children: ensureRelations(node.children as T[]) };
   });
   const relatedChildren = ensureRelations(children);
-  return { ...tree, attributes: { ...tree.attributes, id: rootId, version: VERSION_0_8,
-    ctr: serializeFctNodeCounter(counter), uctr: serializeFctIdCounter(nextGroup, "base36", pureLetterRange),
+  return { ...tree, attributes: { ...tree.attributes, id: rootId, version,
+    ctr: serializeFctIdCounter(counter, outputCounterEncoding), uctr: serializeFctIdCounter(nextGroup, "base36", pureLetterRange),
     rctr: serializeFctIdCounter(nextRelation, "base36") }, children: relatedChildren };
 }
 

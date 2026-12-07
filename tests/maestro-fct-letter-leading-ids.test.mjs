@@ -84,7 +84,7 @@ test('version 0.8 decodes base36 ctr and missing/unknown version defaults to dec
 test('explicit version controls otherwise ambiguous digits; normalized documents use one namespace and version 0.8', () => {
   assert.equal(fctNodeCounterEncoding(undefined), 'decimal');
   assert.equal(fctNodeCounterEncoding('0.7'), 'decimal');
-  assert.equal(fctNodeCounterEncoding('1.0'), 'decimal');
+  assert.equal(fctNodeCounterEncoding('1.0'), 'base36');
   assert.equal(fctNodeCounterEncoding(VERSION_0_8), 'base36');
   assert.equal(parseFctNodeCounter('10'), 10);
   assert.equal(parseFctNodeCounter('10', VERSION_0_8), 360);

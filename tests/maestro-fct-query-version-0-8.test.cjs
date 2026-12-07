@@ -16,7 +16,10 @@ function load(relative, imports={}) {
 }
 const app=load('src/constants.ts');
 const ids=load('src/lib/fct-node-identity.ts',{'../constants':app});
-const xml=load('src/lib/fct-query-serialize.ts',{'./fct-node-identity':ids});
+const xml=load('src/lib/fct-query-serialize.ts',{
+  './fct-node-identity':ids,
+  './fct-query-dependencies':{applyFctQueryDependencyRequirements:tree=>tree}
+});
 const node=(name,id,attrs={})=>({name,id,attributes:attrs,children:[]});
 const query=(ctr,version)=>({name:'query',attributes:{xmlns:'http://openlinksw.com/services/facets/1.0',id:'a',ctr,...(version?{version}:{})},children:[node('view','b',{type:'list'})]});
 test('VERSION_0_8 is an app-wide constant, with explicit base36 and decimal fallback',()=>{
@@ -26,6 +29,8 @@ test('VERSION_0_8 is an app-wide constant, with explicit base36 and decimal fall
   assert.equal(ids.fctNodeCounterEncoding('0.7'), 'decimal');
   assert.equal(ids.fctNodeCounterEncoding('unknown'), 'decimal');
   assert.equal(ids.fctNodeCounterEncoding('0.8'), 'base36');
+  assert.equal(ids.fctNodeCounterEncoding('0.9'), 'base36');
+  assert.equal(ids.fctNodeCounterEncoding('1.0'), 'base36');
   assert.equal(ids.parseFctNodeCounter('10'),10);
   assert.equal(ids.parseFctNodeCounter('10','0.8'),360); // skip numeric-leading base36 block
 });
@@ -47,6 +52,7 @@ test('unqualified query version 0.8 identifies base36 ctr and normalization is i
 test('numeric counter digits are decoded by declared version, not guessed from characters',()=>{
   assert.equal(ids.ensureFctQueryIds(query('10')).attributes.ctr,'c');
   assert.equal(ids.ensureFctQueryIds(query('10','0.8')).attributes.ctr,'a0');
-  assert.equal(ids.ensureFctQueryIds(query('10','1.0')).attributes.ctr,'c');
+  assert.equal(ids.ensureFctQueryIds(query('10','1.0')).attributes.ctr,'a0');
+  assert.equal(ids.ensureFctQueryIds(query('10','0.9')).attributes.ctr,'a0');
   assert.equal(ids.ensureFctQueryIds(query('360')).attributes.ctr,'a0');
 });

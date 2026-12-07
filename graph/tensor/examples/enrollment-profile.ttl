@@ -25,6 +25,7 @@ ex:EnrollmentNormalization a mui:NormalizationFunction ;
     mui:tensorAcceptsOutput mui:TensorNonNegativeDistance ;
     mui:tensorVersion "1.0.0" ;
     mui:tensorFormula "max(0,1-d/scale)" ;
+    mui:tensorLatex "\\max\\left(0,1-\\frac{d}{s}\\right)" ;
     mui:tensorDomain "Nonnegative finite distance and positive scale in students." ;
     mui:tensorImplementation mui:LinearNormalizationImplementation ;
     mui:tensorParameter [ a mui:TensorParameter ;

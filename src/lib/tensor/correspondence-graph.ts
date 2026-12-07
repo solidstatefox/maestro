@@ -6,17 +6,19 @@ import { sankeyTermKey } from "../sankey-query-tree";
 /** One property, all actual comparisons in the selected candidate's recursive
  * trace. Distinguish identical RDF objects reached under different parents.
  * Never infer a comparison from a Spider vertex or from an interpolated radius. */
-export function projectTraceCorrespondence(axes: readonly PrototypeAxis[], traces: readonly PolygonTrace[], branchId: string, label: (value: string) => string): SankeyCoverageGraph {
+export function projectTraceCorrespondence(_axes: readonly PrototypeAxis[], traces: readonly PolygonTrace[], branchId: string, label: (value: string) => string): SankeyCoverageGraph {
   const graph: SankeyCoverageGraph = {nodes:[],links:[],displayedResources:traces.length,totalResources:traces.length,displayedPredicates:1,totalPredicates:1,coverage:[]};
   const left = new Map<string,number>(), right = new Map<string,number>(), links = new Set<string>();
   const labelTerm = (term:Readonly<SankeyTerm>) => term.type === "uri" ? label(term.value) : term.value;
   const prototypeNode = (id:string,term:Readonly<SankeyTerm>) => {
     let i=left.get(id); if(i===undefined){i=graph.nodes.push({kind:"predicate",name:labelTerm(term),term:{...term},tooltip:id})-1;left.set(id,i);}return i;
   };
-  const seed=(items:readonly PrototypeAxis[])=>{for(const a of items){for(const f of a.features){if(a.branch.id===branchId)prototypeNode(f.id,f.term);seed(f.children);}}};
-  seed(axes);
   const add=(a:AxisTrace,parent:Readonly<SankeyTerm>,context:string)=>{
-    for(const f of a.features){const source=prototypeNode(f.featureId,f.prototype);for(const pair of f.pairs){
+    for(const f of a.features){for(const pair of f.pairs){
+      // Only materialize a prototype node when there is an actual candidate
+      // comparison to connect it to. Pre-seeding prototype axes made an
+      // orphaned floating node when no completed correspondence existed.
+      const source=prototypeNode(f.featureId,f.prototype);
       const key=JSON.stringify([context,sankeyTermKey(parent),pair.candidateKey]);let target=right.get(key);
       if(target===undefined){target=graph.nodes.push({kind:"value",name:labelTerm(pair.candidate),term:{...pair.candidate},tooltip:`Candidate under ${labelTerm(parent)}${pair.incompatibility?` · Incompatible: ${pair.incompatibility}`:""}`})-1;right.set(key,target);}
       const edge=JSON.stringify([source,target,pair.state,pair.closeness,f.winners.includes(pair.candidateKey)]);

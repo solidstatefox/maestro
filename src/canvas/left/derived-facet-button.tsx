@@ -1,11 +1,15 @@
 "use client";
 import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import { ErrorDetails } from "@/components/ui/error-details";
-import { useEffect, useLayoutEffect, useRef, useMemo, useState } from "react";
-import { Braces, SquareFunction, Pencil, Copy, Check, ArrowRight, LoaderCircle } from "lucide-react";
-import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
+import { Children, isValidElement, useEffect, useLayoutEffect, useRef, useMemo, useState, type ReactNode, type ReactElement } from "react";
+import { Braces, SquareFunction, Pencil, Copy, Check, ArrowRight, ArrowUp, ArrowDown, LoaderCircle, Plus, Trash2 } from "lucide-react";
+import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { CodeBlock } from "@/components/ui/code-block";
 import { LeftWidgetButtonTray, type LeftWidgetTrayAction } from "@/components/ui/left-widget-button-tray";
 import type { DerivedRegexField } from "@/lib/fct-derived-facets";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
@@ -50,6 +54,31 @@ import type { EndpointOption } from "@/canvas/top/appbar";
 
 type DiscoveryAuthority = { coordinator: MaestroQueryViewCoordinator; scope: MaestroQueryScope; generation: number; sessionKey: string };
 const isCancelled = (error: unknown) => Boolean(error && typeof error === "object" && "name" in error && error.name === "AbortError");
+type NativeOptionProps = { value?: string; disabled?: boolean; children?: ReactNode; label?: string };
+function StyledSelect({value,onChange,children,disabled,className,title,...props}:{value:string;onChange:(event:{target:{value:string}})=>void;children:ReactNode;disabled?:boolean;className?:string;title?:string;"aria-label"?:string}) {
+  const items:ReactNode[]=[];
+  let placeholder:string|undefined;
+  const append=(nodes:ReactNode[])=>Children.forEach(nodes,child=>{
+    if(!isValidElement(child))return;
+    const element=child as ReactElement<NativeOptionProps>;
+    if(element.type==="option"){
+      const option=element.props;
+      const optionValue=String(option.value??"");
+      if(!optionValue){placeholder=String(option.children??"");return;}
+      items.push(<SelectItem key={optionValue} value={optionValue} disabled={option.disabled}>{option.children}</SelectItem>);
+    }else if(element.type==="optgroup"){
+      const group=element.props;
+      items.push(<SelectItem key={"group-"+items.length} value={"__group_"+items.length} disabled>{group.label}</SelectItem>);
+      append(Children.toArray(group.children));
+    }
+  });
+  append(Children.toArray(children));
+  return <Select value={value} onValueChange={next=>onChange({target:{value:next}})} disabled={disabled}>
+    <SelectTrigger className={className} title={title} {...props}><SelectValue placeholder={placeholder}/></SelectTrigger>
+    <SelectContent>{items}</SelectContent>
+  </Select>;
+}
+
 /** Generic action: the approval-filtered SHACL provider defines which
  * predicates and capture fields apply, never a hard-coded email name in JSX. */
 export function DerivedFacetButton({ source, coordinator, scope, generation, sessionKey, approvalRevision }: DiscoveryAuthority & { source: FctQueryNode; approvalRevision: number }) {
@@ -74,7 +103,7 @@ export function DerivedFacetButton({ source, coordinator, scope, generation, ses
     } finally {if (controller.current===next) {setBusy(false);controller.current=null;}}
   };
   return <div className="inline-flex items-center gap-1">
-    <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<Braces className="size-4" />), {"type":"button", "disabled":(busy), "className":"inline-flex size-7 shrink-0 items-center justify-center rounded border border-input bg-background text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40", "onClick":(() => void extract()), "aria-label":"Extract approved derived facets"})} /><TooltipContent>Extract fields using an approved facet provider</TooltipContent></Tooltip>
+    <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<Braces className="size-4" />), {"type":"button", "disabled":(busy), "className":"disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-ring", "onClick":(() => void extract()), "aria-label":"Extract approved derived facets"})} /><TooltipContent>Extract fields using an approved facet provider</TooltipContent></Tooltip>
     {error && <ErrorDetails prefix="Facet provider" error={error} />}
   </div>;
 }
@@ -132,6 +161,7 @@ const availableFunctionCatalog = useMemo(
 
   const [serverSoftwareError, setServerSoftwareError] = useState("");
   const [serverSoftwareLoading, setServerSoftwareLoading] = useState(false);
+  const [serverSoftwareElapsed, setServerSoftwareElapsed] = useState(0);
   const [serverCopyStatus, setServerCopyStatus] = useState("");
 
 
@@ -158,10 +188,9 @@ useEffect(() => {
   }
 
   const controller = new AbortController();
-  setServerSoftware(null);
-  setServerSoftwareError("");
-  setServerSoftwareLoading(true);
-
+  const startedAt = performance.now();
+  setServerSoftware(null); setServerSoftwareError(""); setServerSoftwareElapsed(0); setServerSoftwareLoading(true);
+  const timer = window.setInterval(() => { if (!controller.signal.aborted) setServerSoftwareElapsed(Math.max(0,Math.floor((performance.now()-startedAt)/100)/10)); },100);
   void coordinator.execute(
     scope,
     signal => graphServerSoftware(graphServer.url, signal),
@@ -177,11 +206,8 @@ useEffect(() => {
         problem instanceof Error ? problem.message : String(problem),
       );
     }
-  }).finally(() => {
-    if (!controller.signal.aborted) setServerSoftwareLoading(false);
-  });
-
-  return () => controller.abort();
+  }).finally(() => { window.clearInterval(timer); if (!controller.signal.aborted) { setServerSoftwareElapsed(Math.max(0,Math.floor((performance.now()-startedAt)/100)/10)); setServerSoftwareLoading(false); } });
+  return () => { window.clearInterval(timer); controller.abort(); };
 }, [open, graphServer?.id, coordinator, scope.tab, scope.ribbon, generation]);
 
 
@@ -599,20 +625,18 @@ typeof step.length === "string"
 
   return <>
     <Tooltip>
-      <TooltipTrigger render={
-        <button
-          type="button"
-          aria-label={editNode
-            ? `Edit derived facet ${editNode.attributes.label || editNode.id}`
-            : `Derive a function from ${sourceLabel}`}
-          onClick={openEditor}
-          className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded border border-input bg-background text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {editNode
-            ? <Pencil className="size-4" aria-hidden="true" />
-            : <SquareFunction className="size-4" aria-hidden="true" />}
-        </button>
-      } />
+      <TooltipTrigger render={completeFacetButton(facetButtonFactory(
+        editNode
+          ? <Pencil className="size-4" aria-hidden="true" />
+          : <SquareFunction className="size-4" aria-hidden="true" />
+      ), {
+        type: "button",
+        "aria-label": editNode
+          ? `Edit derived facet ${editNode.attributes.label || editNode.id}`
+          : `Derive a function from ${sourceLabel}`,
+        onClick: openEditor,
+        className: "focus-visible:ring-2 focus-visible:ring-ring",
+      })} />
       <TooltipContent>
         {editNode ? "Edit derived facet" : "Derive… (Functions or SPARQL expression)"}
       </TooltipContent>
@@ -630,12 +654,12 @@ typeof step.length === "string"
     >
       <DialogContent
   aria-label="Derived Facet"
-  className="flex max-h-[85dvh] w-full max-w-2xl flex-col overflow-hidden p-4"
+  className="flex h-[82dvh] max-h-[90dvh] w-full min-w-0 max-w-5xl flex-col overflow-hidden p-4"
 >
-  <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden pr-1">
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden pr-1">
+  <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col space-y-3 overflow-hidden pr-1">
+        <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col space-y-3 overflow-y-auto overflow-x-hidden pr-1">
           <div className="space-y-2">
-            <h2 className="text-sm font-semibold">Derived Facet</h2>
+            <DialogTitle>Derived Facet</DialogTitle>
 
             {graphServer && (
               <div className="flex min-w-0 items-center gap-2 rounded border px-2 py-1">
@@ -645,14 +669,15 @@ typeof step.length === "string"
                     {graphServer.group ? ` (${graphServer.group})` : ""}
                   </div>
                   <div className="truncate">
-                    {serverSoftware?.product ?? "Unknown"}
-                    {serverSoftware?.version ? ` (${serverSoftware.version})` : ""}
+                    {serverSoftwareLoading ? `Checking via proxy… ${serverSoftwareElapsed.toFixed(1)}s` : serverSoftware?.product ?? (serverSoftwareError ? "Unavailable" : "Unknown")}
+                    {!serverSoftwareLoading && serverSoftware?.version ? ` (${serverSoftware.version})` : ""}
                   </div>
                 </div>
+                {serverSoftwareLoading && <LoaderCircle className="size-3.5 shrink-0 animate-spin text-muted-foreground" aria-label="Checking graph server through proxy"/>}
 
-                <button
+                <Button variant="outline"
                   type="button"
-                  className="inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-xs hover:bg-accent disabled:opacity-40"
+                  size="sm"
                   disabled={!serverSoftware?.product}
                   onClick={() => void copyGraphServerLine()}
                   aria-label="Copy graph server information"
@@ -662,7 +687,7 @@ typeof step.length === "string"
   : <Copy className="size-3.5" aria-hidden="true" />
 }
                   {serverCopyStatus || "Copy"}
-                </button>
+                </Button>
               </div>
             )}
 
@@ -677,10 +702,10 @@ typeof step.length === "string"
             </p>
           </div>
 
-          <label className="block space-y-1 text-sm">
+          <Label className="block space-y-1 text-sm">
             Facet name
-            <input
-              className="w-full rounded border bg-background px-2 py-1.5"
+            <Input
+              className="w-full "
               required
               aria-required="true"
               maxLength={120}
@@ -688,9 +713,10 @@ typeof step.length === "string"
               onChange={event => setName(event.target.value)}
               placeholder="Population Density"
             />
-          </label>
+          </Label>
 
           <Tabs
+            className="flex min-h-0 min-w-0 w-full max-w-full flex-1 flex-col"
             value={mode}
             onValueChange={value => {
               if (
@@ -711,8 +737,8 @@ typeof step.length === "string"
             </TabsList>
 
 
-<TabsContent value="functions">
-  <div className="space-y-2 rounded border p-2 text-sm">
+<TabsContent value="functions" className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden space-y-3 px-1 py-2">
+  <div className="min-w-0 space-y-3 rounded border p-3 text-sm">
     <div className="text-xs text-muted-foreground">
       Mathematical functions shared by function-plot and SPARQL/Virtuoso.
       Parameters can use numeric literals or bound Query Tree IDs.
@@ -720,7 +746,7 @@ typeof step.length === "string"
       Preview uses one joint solution.
     </div>
 
-    <input
+    <Input
       aria-label="Search mathematical functions"
       value={catalogSearch}
       onChange={event => {
@@ -736,16 +762,16 @@ typeof step.length === "string"
 
         setNextFunction(found?.id ?? "");
       }}
-      className="w-full rounded border bg-background px-2 py-1"
+      className="w-full "
       placeholder="Search functions…"
     />
 
     <div className="flex flex-wrap items-center gap-2">
-      <select
+      <StyledSelect
         aria-label="Function catalogue"
         value={nextFunction}
         onChange={event => setNextFunction(event.target.value)}
-        className="min-w-[180px] flex-1 rounded border bg-background px-2 py-1.5"
+        className="min-w-[180px] flex-1"
       >
         {!availableFunctionCatalog.some(spec =>
           [spec.label, spec.id, spec.notation, spec.description]
@@ -775,11 +801,11 @@ typeof step.length === "string"
               ))}
           </optgroup>
         ))}
-      </select>
+      </StyledSelect>
 
-      <button
+      <Button variant="outline"
         type="button"
-        className="rounded border px-3 py-1.5 hover:bg-accent"
+        size="sm"
         disabled={
           !selectedFunction ||
           !availableFunctionCatalog.some(spec =>
@@ -792,8 +818,8 @@ typeof step.length === "string"
         }
         onClick={addFunction}
       >
-        + Add
-      </button>
+        <Plus className="mr-1 size-4" aria-hidden="true"/> Add
+      </Button>
     </div>
 
     <ol className="space-y-1" aria-label="Function chain (inner to outer)">
@@ -806,9 +832,9 @@ typeof step.length === "string"
               {index + 1}.
             </span>
 
-            <select
+            <StyledSelect
               aria-label={`Function ${index + 1}`}
-              className="min-w-[165px] flex-1 rounded border bg-background px-1.5 py-1"
+              className="min-w-[165px] flex-1"
               value={step.functionId}
               onChange={event => setSteps(current =>
                 current.map(item =>
@@ -841,7 +867,7 @@ typeof step.length === "string"
                     ))}
                 </optgroup>
               ))}
-            </select>
+            </StyledSelect>
 
             {step.functionId === "toRadix" && (() => {
               const availableSources = DERIVED_RADIX_OPTIONS.filter(option =>
@@ -859,7 +885,7 @@ typeof step.length === "string"
               const targets = supportedRadixConversions[source] ?? [];
 
               const target = targets.includes(step.tarRadix as DerivedRadix)
-                ? step.tarRadix
+                ? step.tarRadix ?? targets[0] ?? ""
                 : targets[0] ?? "";
 
               return (
@@ -871,9 +897,9 @@ typeof step.length === "string"
                     </span>
                   )}
                   <span className="text-xs font-medium text-muted-foreground">From</span>
-                  <select
+                  <StyledSelect
                     aria-label={`Source radix ${index + 1}`}
-                    className="rounded border bg-background px-2 py-1"
+                    
                     value={source}
                     disabled={serverSoftwareLoading || availableSources.length === 0}
                     title="Choose the input representation (Binary means octets)"
@@ -887,7 +913,7 @@ typeof step.length === "string"
                               ...item,
                               srcRadix: nextSource,
                               tarRadix: nextTargets.includes(item.tarRadix as DerivedRadix)
-                                ? item.tarRadix
+                                ? item.tarRadix ?? nextTargets[0] ?? ""
                                 : nextTargets[0] ?? "",
                             }
                           : item
@@ -899,15 +925,15 @@ typeof step.length === "string"
                         {option.label}
                       </option>
                     ))}
-                  </select>
+                  </StyledSelect>
 
-                  <span aria-hidden="true">→</span>
+                  <ArrowRight className="size-3.5" aria-hidden="true"/>
                   <span className="text-xs font-medium text-muted-foreground">To</span>
 
-                  <select
+                  <StyledSelect
                     aria-label={`Target radix ${index + 1}`}
-                    className="rounded border bg-background px-2 py-1"
-                    value={target}
+                    
+                    value={target ?? ""}
                     disabled={serverSoftwareLoading || targets.length === 0}
                     title="Choose the output representation"
                     onChange={event => setSteps(current => current.map(item =>
@@ -926,17 +952,17 @@ typeof step.length === "string"
                           {option.label}
                         </option>
                       ))}
-                  </select>
+                  </StyledSelect>
                 </div>
               );
             })()}
 
             {spec?.parameter && (
               <>
-                <input
+                <Input
                   aria-label={`${spec.label}: ${spec.parameter.label}`}
                   title={spec.parameter.label}
-                  className="w-24 rounded border bg-background px-2 py-1 font-mono text-xs"
+                  className="w-24  font-mono text-xs"
                   value={step.parameter}
                   onChange={event => setSteps(current =>
                     current.map(item =>
@@ -947,9 +973,9 @@ typeof step.length === "string"
                   )}
                 />
 
-                <select
+                <StyledSelect
                   aria-label={`Input binding ${index + 1}`}
-                  className="max-w-44 rounded border bg-background p-1 text-xs"
+                  className="max-w-44"
                   value={step.parameter.startsWith("?") ? step.parameter : ""}
                   onChange={event => setSteps(current =>
                     current.map(item =>
@@ -968,40 +994,40 @@ typeof step.length === "string"
                       {ref.kind}: {ref.label} · ?{ref.id}
                     </option>
                   ))}
-                </select>
+                </StyledSelect>
               </>
             )}
 
-            <button
+            <Button variant="outline"
               type="button"
               aria-label={`Move function ${index + 1} inward`}
               disabled={index === 0}
-              className="rounded border px-2 py-1 disabled:opacity-40"
+              size="icon"
               onClick={() => moveStep(index, -1)}
             >
-              ↑
-            </button>
+              <ArrowUp className="size-4" aria-hidden="true"/>
+            </Button>
 
-            <button
+            <Button variant="outline"
               type="button"
               aria-label={`Move function ${index + 1} outward`}
               disabled={index === steps.length - 1}
-              className="rounded border px-2 py-1 disabled:opacity-40"
+              size="icon"
               onClick={() => moveStep(index, 1)}
             >
-              ↓
-            </button>
+              <ArrowDown className="size-4" aria-hidden="true"/>
+            </Button>
 
-            <button
+            <Button variant="outline"
               type="button"
               aria-label={`Remove function ${index + 1}`}
-              className="rounded border px-2 py-1"
+              size="sm"
               onClick={() => setSteps(current =>
                 current.filter(item => item.id !== step.id)
               )}
             >
-              Remove
-            </button>
+              <Trash2 className="mr-1 size-4" aria-hidden="true"/> Remove
+            </Button>
           </li>
         );
       })}
@@ -1044,31 +1070,31 @@ typeof step.length === "string"
   </div>
 </TabsContent>
 
-            <TabsContent value="strings">
+            <TabsContent value="strings" className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-1 py-2">
   <div className="max-h-[22vh] space-y-3 overflow-y-auto rounded border p-3 text-sm">
                 <div className="space-y-1">
                   <div className="font-medium">Add text operation</div>
 
                   <div className="flex flex-wrap gap-2">
-                    <select
+                    <StyledSelect
                       aria-label="Next text operation"
-                      className="min-w-0 flex-1 rounded border bg-background px-2 py-1.5"
+                      className="min-w-0 flex-1 "
                       value={nextTextOperation}
                       onChange={event => setNextTextOperation(event.target.value as DerivedTextOperation)}
                     >
                       {DERIVED_TEXT_CATALOG.map(item => (
                         <option key={item.id} value={item.id}>{item.label}</option>
                       ))}
-                    </select>
+                    </StyledSelect>
 
-                    <button
+                    <Button variant="outline"
                       type="button"
                       disabled={textSteps.length >= 32}
-                      className="rounded border px-3 py-1.5 disabled:opacity-40"
+                      size="sm"
                       onClick={addTextOperation}
                     >
-                      + Add
-                    </button>
+                      <Plus className="mr-1 size-4" aria-hidden="true"/> Add
+                    </Button>
                   </div>
 
                   <p className="text-xs text-muted-foreground">
@@ -1090,9 +1116,9 @@ typeof step.length === "string"
                               {index + 1}.
                             </span>
 
-                            <select
+                            <StyledSelect
                               aria-label={`Text operation ${index + 1}`}
-                              className="min-w-[165px] flex-1 rounded border bg-background px-1.5 py-1"
+                              className="min-w-[165px] flex-1"
                               value={step.operation}
                               onChange={event => setTextSteps(current =>
                                 current.map(item =>
@@ -1113,38 +1139,38 @@ typeof step.length === "string"
                               {DERIVED_TEXT_CATALOG.map(item => (
                                 <option key={item.id} value={item.id}>{item.label}</option>
                               ))}
-                            </select>
+                            </StyledSelect>
 
-                            <button
+                            <Button variant="outline"
                               type="button"
                               aria-label={`Move text operation ${index + 1} inward`}
                               disabled={index === 0}
-                              className="rounded border px-2 py-1 disabled:opacity-40"
+                              size="icon"
                               onClick={() => moveTextStep(index, -1)}
                             >
-                              ↑
-                            </button>
+                              <ArrowUp className="size-4" aria-hidden="true"/>
+                            </Button>
 
-                            <button
+                            <Button variant="outline"
                               type="button"
                               aria-label={`Move text operation ${index + 1} outward`}
                               disabled={index === textSteps.length - 1}
-                              className="rounded border px-2 py-1 disabled:opacity-40"
+                              size="icon"
                               onClick={() => moveTextStep(index, 1)}
                             >
-                              ↓
-                            </button>
+                              <ArrowDown className="size-4" aria-hidden="true"/>
+                            </Button>
 
-                            <button
+                            <Button variant="outline"
                               type="button"
                               aria-label={`Remove text operation ${index + 1}`}
-                              className="rounded border px-2 py-1"
+                              size="sm"
                               onClick={() => setTextSteps(current =>
                                 current.filter(item => item.id !== step.id)
                               )}
                             >
-                              Remove
-                            </button>
+                              <Trash2 className="mr-1 size-4" aria-hidden="true"/> Remove
+                            </Button>
                           </div>
 
                           {spec && (
@@ -1155,11 +1181,11 @@ typeof step.length === "string"
 
                           {(step.operation === "replace" || step.operation === "regex") && (
                             <div className="grid gap-2 sm:grid-cols-2">
-                              <label className="block space-y-1">
+                              <Label className="block space-y-1">
                                 <span className="text-xs">Pattern</span>
-                                <input
+                                <Input
                                   aria-label={`Pattern for text operation ${index + 1}`}
-                                  className="w-full rounded border bg-background px-2 py-1 font-mono text-xs"
+                                  className="w-full  font-mono text-xs"
                                   value={step.pattern}
                                   onChange={event => setTextSteps(current =>
                                     current.map(item =>
@@ -1169,14 +1195,14 @@ typeof step.length === "string"
                                     )
                                   )}
                                 />
-                              </label>
+                              </Label>
 
-                              <label className="block space-y-1">
+                              <Label className="block space-y-1">
                                 <span className="text-xs">Regex flags</span>
-                                <input
+                                <Input
                                   aria-label={`Regex flags for text operation ${index + 1}`}
                                   placeholder="i, m, s, x"
-                                  className="w-full rounded border bg-background px-2 py-1 font-mono text-xs"
+                                  className="w-full  font-mono text-xs"
                                   value={step.flags}
                                   onChange={event => setTextSteps(current =>
                                     current.map(item =>
@@ -1186,7 +1212,7 @@ typeof step.length === "string"
                                     )
                                   )}
                                 />
-                              </label>
+                              </Label>
                             </div>
                           )}
 
@@ -1196,14 +1222,14 @@ typeof step.length === "string"
 
                           {step.operation === "substr" && (
                             <div className="grid gap-2 pl-9 sm:grid-cols-2">
-                              <label className="block space-y-1">
+                              <Label className="block space-y-1">
                                 <span className="text-xs">Start (SPARQL one-based)</span>
-                                <input
+                                <Input
                                   type="number"
                                   min="1"
                                   step="1"
                                   aria-label={`Substring start for text operation ${index + 1}`}
-                                  className="w-full rounded border bg-background px-2 py-1 font-mono text-xs"
+                                  className="w-full  font-mono text-xs"
                                   value={step.start}
                                   onChange={event => setTextSteps(current =>
                                     current.map(item =>
@@ -1213,16 +1239,16 @@ typeof step.length === "string"
                                     )
                                   )}
                                 />
-                              </label>
+                              </Label>
 
-                              <label className="block space-y-1">
+                              <Label className="block space-y-1">
                                 <span className="text-xs">Length</span>
-                                <input
+                                <Input
                                   type="number"
                                   min="0"
                                   step="1"
                                   aria-label={`Substring length for text operation ${index + 1}`}
-                                  className="w-full rounded border bg-background px-2 py-1 font-mono text-xs"
+                                  className="w-full  font-mono text-xs"
                                   value={step.length}
                                   onChange={event => setTextSteps(current =>
                                     current.map(item =>
@@ -1232,20 +1258,20 @@ typeof step.length === "string"
                                     )
                                   )}
                                 />
-                              </label>
+                              </Label>
                             </div>
                           )}
 
 
 
                           {(step.operation === "replace" || step.operation === "concat") && (
-                            <label className="block space-y-1 pl-9">
+                            <Label className="block space-y-1 pl-9">
                               <span className="text-xs">
                                 {step.operation === "replace" ? "Replacement" : "Suffix"}
                               </span>
-                              <input
+                              <Input
                                 aria-label={`${step.operation === "replace" ? "Replacement" : "Suffix"} for text operation ${index + 1}`}
-                                className="w-full rounded border bg-background px-2 py-1 font-mono text-xs"
+                                className="w-full  font-mono text-xs"
                                 value={step.replacement}
                                 onChange={event => setTextSteps(current =>
                                   current.map(item =>
@@ -1255,7 +1281,7 @@ typeof step.length === "string"
                                   )
                                 )}
                               />
-                            </label>
+                            </Label>
                           )}
                         </li>
                       );
@@ -1302,19 +1328,15 @@ typeof step.length === "string"
 
             </TabsContent>
 
-            <TabsContent value="expression">
-              <label className="block space-y-1 text-sm">
-                SPARQL expression
-                <textarea
-                  className="w-full rounded border bg-background px-2 py-1.5 font-mono text-xs"
-                  rows={5}
-                  maxLength={4096}
-                  spellCheck={false}
-                  value={expression}
-                  onChange={event => setExpression(event.target.value)}
-                  placeholder={`xsd:double(?${source.id}) / xsd:double(?otherNodeId)`}
-                />
-              </label>
+            <TabsContent value="expression" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+              <CodeBlock
+                code={expression}
+                language="sparql"
+                filename="derived-facet.sparql"
+                editable
+                onChange={setExpression}
+                className="h-full min-h-0 w-full min-w-0 max-w-full flex-1"
+              />
             </TabsContent>
 
 
@@ -1323,14 +1345,14 @@ typeof step.length === "string"
 
 
 
-<TabsContent value="pipeline">
+<TabsContent value="pipeline" className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-1 py-2">
   <div className="space-y-3 rounded border p-3 text-sm">
     <div className="font-medium">Pipeline passes ({pipeline.length}/3)</div>
 
     <div className="flex flex-wrap gap-2">
-      <select
+      <StyledSelect
         aria-label="Pipeline pass type"
-        className="min-w-0 flex-1 rounded border bg-background px-2 py-1.5"
+        className="min-w-0 flex-1 "
         value={nextPipelineMode}
         onChange={event =>
           setNextPipelineMode(event.target.value as DerivedPassMode)
@@ -1342,16 +1364,16 @@ typeof step.length === "string"
             {item.label}
           </option>
         ))}
-      </select>
+      </StyledSelect>
 
-      <button
+      <Button variant="outline"
         type="button"
-        className="rounded border px-3 py-1.5 disabled:opacity-40"
+        size="sm"
         disabled={!availablePipelineModes.length || pipeline.length >= 3}
         onClick={addPipelinePass}
       >
-        + Add
-      </button>
+        <Plus className="mr-1 size-4" aria-hidden="true"/> Add
+      </Button>
     </div>
 
     <ol className="space-y-2">
@@ -1365,13 +1387,13 @@ typeof step.length === "string"
             {pipelineModes.find(item => item.value === pass)?.label}
           </span>
 
-          <button
+          <Button variant="outline"
             type="button"
-            className="rounded border px-2 py-1 text-xs"
+            size="sm"
             onClick={() => removePipelinePass(pass)}
           >
-            Remove
-          </button>
+            <Trash2 className="mr-1 size-4" aria-hidden="true"/> Remove
+          </Button>
         </li>
       ))}
 
@@ -1389,24 +1411,24 @@ typeof step.length === "string"
 
           </Tabs>
 
-          <div className="space-y-1 rounded border p-2">
+          <div className="min-w-0 space-y-1 rounded border p-2">
             <div className="text-xs font-medium">Generated SPARQL expression</div>
             <pre className="max-h-24 overflow-auto whitespace-pre-wrap break-all font-mono text-xs">
               {expressionText || `?${source.id}`}
             </pre>
           </div>
 
-          <div className="space-y-2 rounded border p-2 text-xs" aria-live="polite">
+          <div className="min-w-0 space-y-2 rounded border p-3 text-xs" aria-live="polite">
             <div className="flex items-center justify-between gap-2">
-              <strong>Real FCT sample</strong>
-              <button
+              <strong>Preview</strong>
+              <Button variant="outline"
                 type="button"
                 disabled={previewBusy || !expressionText.trim()}
-                className="rounded border px-2 py-1 disabled:opacity-40"
+                size="sm"
                 onClick={requestPreview}
               >
-                {previewBusy ? "Evaluating…" : "Preview input → output"}
-              </button>
+                {previewBusy ? "Evaluating…" : "Preview input output"}
+              </Button>
             </div>
 
             {preview?.error && (
@@ -1456,26 +1478,26 @@ typeof step.length === "string"
         </div>
       </div>
        <DialogFooter className="shrink-0 border-t pt-3">
-          <button
+          <Button variant="outline"
             type="button"
-            className="rounded border px-3 py-1.5 text-sm hover:bg-accent"
+            size="default"
             onClick={() => setOpen(false)}
           >
             Cancel
-          </button>
+          </Button>
 
-          <button
+          <Button variant="outline"
             type="button"
-            className="rounded border px-3 py-1.5 text-sm hover:bg-accent disabled:opacity-40"
+            size="default"
             disabled={!name.trim()}
             onClick={() => apply(false)}
           >
             Apply
-          </button>
+          </Button>
 
-          <button
+          <Button variant="default"
             type="button"
-            className="rounded bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-40"
+            size="default"
             disabled={!name.trim()}
             onClick={() => apply(true)}
           >
@@ -1483,7 +1505,7 @@ typeof step.length === "string"
   Apply and Go To
   <ArrowRight className="size-4" aria-hidden="true" />
 </span>
-          </button>
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -1,5 +1,4 @@
 "use client";
-import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import { MaestroSelect } from "@/components/ui/maestro-select";
 import { MAESTRO_KIND_IDS, getMaestroKindsRevision, subscribeMaestroKinds } from "@/lib/maestro-kinds";
 import { browserLog } from "@/lib/maestro-client-logging";

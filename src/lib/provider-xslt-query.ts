@@ -6,7 +6,7 @@ import { readProviderShapeXml } from "@/lib/provider-shape";
 
 /** Run a provider-owned XSLT to derive SPARQL from the live query and
  * the provider's declared SHACL shape. No geographic predicates in Maestro. */
-export async function compileProviderXsltQuery(queryXml: string, shapeUri: string, stylesheet: string, signal?: AbortSignal): Promise<{ sparql: string; timeoutMs: number }> {
+export async function compileProviderXsltQuery(queryXml: string, shapeUri: string, stylesheet: string, signal?: AbortSignal): Promise<{ sparql: string; timeoutMs: number; prefix: string; where: string; target: string }> {
   if (!shapeUri || !stylesheet) throw new Error("The provider has no SHACL shape or query stylesheet.");
   const shapeXml = await readProviderShapeXml(shapeUri, signal);
   const compiled = providerFctContextXml(queryXml, shapeXml, shapeUri);
@@ -17,7 +17,12 @@ export async function compileProviderXsltQuery(queryXml: string, shapeUri: strin
   const sparql = doc.documentElement.getElementsByTagName("sparql")[0]?.textContent?.trim() ?? "";
   if (!sparql || !/\bSELECT\b/i.test(sparql) || !/\bWHERE\b/i.test(sparql))
     throw new Error("Provider XSLT did not return an valid derived SPARQL query.");
-  return { sparql, timeoutMs: compiled.timeoutMs };
+  // Optional structured pieces let a provider's follow-up XSLT construct
+  // related projections without parsing or rewriting SPARQL in JavaScript.
+  const prefix = doc.documentElement.getElementsByTagName("prefix")[0]?.textContent ?? "";
+  const where = doc.documentElement.getElementsByTagName("where")[0]?.textContent ?? "";
+  const target = doc.documentElement.getAttribute("target") ?? "";
+  return { sparql, timeoutMs: compiled.timeoutMs, prefix, where, target };
 }
 
 /** Apply any provider-owned result stylesheet. The returned XML is deliberately

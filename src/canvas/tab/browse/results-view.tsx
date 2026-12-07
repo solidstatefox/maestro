@@ -4,6 +4,7 @@ import { Fragment, memo, useState, type ReactNode, type Dispatch, type SetStateA
 import { CornerDownLeft } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ResultCardFixture } from "@/canvas/workspace-fixtures";
 import { DEFAULT_RECORD_TABLE, DEFAULT_RECORD_PROPERTY_CELL, DEFAULT_RECORD_VALUE_CELL, DEFAULT_RECORD_PROPERTY_BUTTON, DEFAULT_RECORD_VALUE_BUTTON } from "@/canvas/right/default-record-row-style";
 import { RDF_TYPE_URI } from "@/canvas/utils/query-controller";
 import type { ProviderResultRow } from "@/lib/provider-workspace-furniture";
@@ -69,9 +70,9 @@ export function BrowseResults({ results, seenUris, selectedUri, expandedUris, se
                   ));
 
                   return (
-                    <div
+                    <ResultCardFixture
                       key={`${item.uri}-${index}`}
-                      data-result-selected={selectedUri === item.uri ? "true" : "false"}
+                      selected={selectedUri === item.uri}
                       onClick={selectableCard ? event => {
                         // Nested buttons own their actions; tooltip portals are not card surfaces.
                         const target = event.target as Element;
@@ -81,11 +82,7 @@ export function BrowseResults({ results, seenUris, selectedUri, expandedUris, se
                       onMouseEnter={onHighlightResult ? () => onHighlightResult(item.uri) : undefined}
                       onMouseLeave={onHighlightResult ? () => onHighlightResult("") : undefined}
                       style={decoration?{contentVisibility:"auto",containIntrinsicSize:"auto 120px"}:undefined}
-                      className={`mb-2 rounded-md border ${
-                        selectedUri === item.uri
-                          ? "border-primary"
-                          : "border-border"
-                      } ${selectableCard ? "cursor-pointer" : ""} ${(selectableCard ? (selectedUri || highlightedUri) === item.uri : highlightedUri === item.uri) ? "ring-2 ring-ring" : ""}`}
+                      className={`${selectableCard ? "cursor-pointer" : ""} ${(selectableCard ? (selectedUri || highlightedUri) === item.uri : highlightedUri === item.uri) ? "ring-2 ring-ring" : ""}`}
                     >
                       {showResultBadges && item.termType === "uri" && recordClasses.length > 0 && (
                         <div
@@ -185,7 +182,7 @@ export function BrowseResults({ results, seenUris, selectedUri, expandedUris, se
                               }))}
                         </div>
                       )}
-                    </div>
+                    </ResultCardFixture>
                   );
                 })}
 
@@ -206,10 +203,15 @@ export function BrowseResults({ results, seenUris, selectedUri, expandedUris, se
                     pane with its established ElapsedStatus timer. They cannot
                     replace controls, swallow errors or launch requests. */}
                 {!results.length && !searchError && endpointReady && isLoading && !facetHoverPreview && (
-                  <div aria-hidden="true" className="space-y-2 px-3 pb-3">
-                    {[0, 1, 2].map(index => <div key={index} className="space-y-2 rounded-md border p-3">
-                      <Skeleton className="h-3 w-2/5" /><Skeleton className="h-2 w-3/5" />
-                    </div>)}
+                  <div aria-hidden="true" className="px-2 pb-3">
+                    {[0, 1, 2].map(index => <ResultCardFixture key={index}>
+                      <div className="flex items-start gap-2 p-3">
+                        <div className="min-w-0 flex-1">
+                          <Skeleton className="h-5 w-2/5" />
+                          <Skeleton className="mt-1 h-4 w-3/5" />
+                        </div>
+                      </div>
+                    </ResultCardFixture>)}
                   </div>
                 )}
                 {facetHoverPreview && tutorialMode && (

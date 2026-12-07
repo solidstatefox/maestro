@@ -36,9 +36,9 @@ export function PendingResultCards({ pending, rows = 5 }: { pending: boolean; ro
     {pending ? Array.from({ length: rows }, (_, i) =>
       <ResultCardFixture key={i}>
         <div className="flex items-start gap-2 p-3" aria-hidden="true">
-          <div className="min-w-0 flex-1 space-y-2">
-            <Skeleton className={`h-4 ${i % 3 === 0 ? "w-3/5" : "w-2/5"}`} />
-            <Skeleton className="h-3 w-4/5" />
+          <div className="min-w-0 flex-1">
+            <Skeleton className="h-5 w-2/5" />
+            <Skeleton className="mt-1 h-4 w-3/5" />
           </div>
         </div>
       </ResultCardFixture>)

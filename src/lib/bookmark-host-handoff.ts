@@ -1,3 +1,5 @@
+import { decodeShareQueryParameter, encodeShareQueryParameter } from "./share-query-url";
+
 /** Re-target a saved Maestro Bookmark to the current application origin.
  * The underlying FCT query owns its own addr; this operation MUST NOT rewrite
  * the graph-server URL or any filter, node identity, or view attribute.
@@ -16,15 +18,20 @@ export function bookmarkAtCurrentHost(
     const current = new URL(currentUrl);
     if (!/^https?:$/.test(saved.protocol) || !/^https?:$/.test(current.protocol)) return null;
     if (saved.origin === current.origin) return null;
-    const incomingQuery = saved.searchParams.get("q") ?? "";
+    const incomingParam = saved.searchParams.get("q") ?? "";
+    let incomingQuery = "";
+    try { incomingQuery = decodeShareQueryParameter(incomingParam); } catch { /* Recover only from this Bookmark’s canonical XML below. */ }
     const validQuery = (xml: string) => {
       try { return Boolean(xml.trim()) && acceptsQuery(xml); }
       catch { return false; }
     };
     if (!validQuery(incomingQuery)) {
       if (!validQuery(bookmarkQueryXml)) return null;
-      saved.searchParams.set("q", bookmarkQueryXml);
+      incomingQuery = bookmarkQueryXml;
     }
+    // Retargeting republishes the URL, so normalize legacy uncompressed q
+    // values as well as already-compressed ones at this URL boundary.
+    saved.searchParams.set("q", encodeShareQueryParameter(incomingQuery));
     // Preserve *everything* except the application origin; no cross-host
     // redirect, network fetch, server ID lookup, or new History visit here.
     return new URL(saved.pathname + saved.search + saved.hash, current.origin).href;

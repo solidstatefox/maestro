@@ -8,9 +8,11 @@ import type { ComparisonProvenance, PrototypeAxis, PrototypeFeature } from "./co
 import type { CandidateAxis, CandidateTensor, CandidateObject } from "./evidence";
 import type { materializeTensorExecutionPlan } from "./execution-plan";
 import { MUI, type TensorRegistry } from "./registry";
+import { ComputeEngine } from "@cortex-js/compute-engine";
 
 import { snapshotMaestroKinds, type MaestroKindSnapshot } from "../maestro-kinds";
 import { IncompatibleTensorOperand, resolveTensorOperand, type ResolvedOperand, type OperandInterpretation } from "./operand";
+import { isValidFctNodeId } from "../fct-node-identity";
 
 export type MaterializedTensorPlan = ReturnType<typeof materializeTensorExecutionPlan>;
 /** Scoped by the worker to the exact completed evidence, registry and Kind
@@ -23,6 +25,7 @@ export type TensorExecutorOptions = Readonly<{
   signal?: AbortSignal;
   /** Trusted, synchronous domain codec for structured RDF values only. No implicit JSON/list interpretation. */
   decodeStructuredOperand?: (term: Readonly<SankeyTerm>, inputKind: string) => unknown;
+  resolvedAggregationBindings?: readonly Readonly<{row:number;nodeId:string;value:number}>[];
 }>;
 export type ScoreState = "scored" | "unknown" | "rejected";
 type FeatureState = ScoreState | "excluded" | "zero-weight";
@@ -64,7 +67,186 @@ export type TensorExecutionResult = Readonly<{
 const fail = (message: string): never => { throw new Error(`Tensor executor: ${message}`); };
 const unit = (n: number): number => Number.isFinite(n) && n >= 0 && n <= 1 ? n : fail("invalid unit closeness");
 const keyOrder = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
-
+type CustomMathExpression = { subs(values: Record<string, number>): { evaluate(): { N(): { numericValue: number | null } } } };
+function customMathExpression(engine:ComputeEngine,cache:Map<string,CustomMathExpression>,latex:string):CustomMathExpression {
+  const cached=cache.get(latex);
+  if(cached)return cached;
+  const expression=engine.parse(latex) as unknown as CustomMathExpression;
+  if(cache.size<256)cache.set(latex,expression);
+  return expression;
+}
+type CustomAggregationAssignment=Readonly<{name:string;symbol:string;expression:string}>;
+type CustomAggregationProgram=Readonly<{assignments:readonly CustomAggregationAssignment[];result:string}>;
+function splitCustomAggregationProgram(latex:string):string[] {
+  const parts:string[]=[];let start=0,braces=0,parens=0,brackets=0;
+  for(let i=0;i<latex.length;i++){const ch=latex[i];if(ch==="{")braces++;else if(ch==="}")braces=Math.max(0,braces-1);else if(ch==="(")parens++;else if(ch===")")parens=Math.max(0,parens-1);else if(ch==="[")brackets++;else if(ch==="]")brackets=Math.max(0,brackets-1);if(braces===0&&parens===0&&brackets===0&&(ch===","||ch===";"||ch==="\n"||ch==="\r")){const part=latex.slice(start,i).trim();if(part)parts.push(part);if(ch==="\r"&&latex[i+1]==="\n")i++;start=i+1;}}
+  const tail=latex.slice(start).trim();if(tail)parts.push(tail);return parts;
+}
+function customAssignment(part:string):{name:string;expression:string}|undefined {
+  let braces=0,parens=0;
+  for(let i=0;i<part.length;i++){const ch=part[i];if(ch==="{")braces++;else if(ch==="}")braces=Math.max(0,braces-1);else if(ch==="(")parens++;else if(ch===")")parens=Math.max(0,parens-1);else if(ch==="="&&braces===0&&parens===0&&part[i-1]!=="<"&&part[i-1]!==">"&&part[i-1]!=="!"&&part[i+1]!=="="){const name=part.slice(0,i).trim(),expression=part.slice(i+1).trim();if(!/^(?:[A-Za-z][A-Za-z0-9_]*|[A-Za-z]\s*_\s*\{(?:\\mathrm\s*\{[^{}]+\}|[^{}])+\})$/.test(name)||!expression)fail("invalid custom aggregation assignment: "+part);return {name,expression};}}
+  return undefined;
+}
+function replaceCustomSymbol(source:string,name:string,symbol:string):string {let output="",cursor=0,index=0;const word=(ch:string)=>/[A-Za-z0-9_]/.test(ch);while((index=source.indexOf(name,cursor))>=0){const before=index?source[index-1]:"",after=source[index+name.length]??"";output+=source.slice(cursor,index);if((!before||!word(before))&&(!after||!word(after)))output+=symbol;else output+=name;cursor=index+name.length;}return output+source.slice(cursor);}
+function parseCustomAggregationProgram(latex:string):CustomAggregationProgram {
+  const statements=splitCustomAggregationProgram(latex),assignments:CustomAggregationAssignment[]=[],seen=new Set<string>();let result:string|undefined;
+  for(const statement of statements){const assignment=customAssignment(statement);if(assignment){if(seen.has(assignment.name))fail("duplicate custom aggregation assignment "+JSON.stringify(assignment.name));seen.add(assignment.name);assignments.push({name:assignment.name,symbol:"z_"+(assignments.length+1),expression:assignment.expression});}else{if(result!==undefined)fail("custom aggregation must contain exactly one final expression");result=statement;}}
+  if(result===undefined)fail("custom aggregation has no result expression");
+  const ordered=[...assignments].sort((a,b)=>b.name.length-a.name.length),canonicalize=(source:string)=>ordered.reduce((value,item)=>replaceCustomSymbol(value,item.name,item.symbol),source);
+  return Object.freeze({assignments:Object.freeze(assignments.map(item=>({...item,expression:canonicalize(item.expression)}))),result:canonicalize(result!)});
+}
+function evaluateCustomAggregation(latex:string,values:Record<string,number>,engine:ComputeEngine,cache:Map<string,CustomMathExpression>):{result:number;assignments:readonly {name:string;value:string}[]} {
+  const program=parseCustomAggregationProgram(latex),resolved:Record<string,number>={...values},state=new Map<string,"visiting"|"done">(),assignmentValues:{name:string;value:string}[]=[];
+  const evaluate=(source:string,context:string):number=>{
+    let numericValue:number|null|undefined;
+    try{numericValue=customMathExpression(engine,cache,source).subs(resolved).evaluate().N().numericValue;}catch(error){return fail(context+" could not be evaluated: "+(error instanceof Error?error.message:String(error)));}
+    if(numericValue===null||numericValue===undefined){const stripped=source.replace(/\\[A-Za-z]+/g," ").replace(/[{}]/g," ");const known=new Set([...Object.keys(resolved),"pi","e","infty"]);const unknown=[...new Set(stripped.match(/[A-Za-z][A-Za-z0-9_]*/g)??[])].filter(name=>!known.has(name));return fail(context+" did not resolve to a numeric result"+(unknown.length?"; undefined variable(s): "+unknown.join(", "):"; check undefined variables"));}
+    const value=Number(numericValue);if(!Number.isFinite(value))return fail(context+" did not produce a finite numeric value");return value;
+  };
+  const containsSymbol=(source:string,symbol:string)=>{let index=-1;while((index=source.indexOf(symbol,index+1))>=0){const before=index?source[index-1]:"",after=source[index+symbol.length]??"";const word=(ch:string)=>/[A-Za-z0-9_]/.test(ch);if((!before||!word(before))&&(!after||!word(after)))return true;}return false;};
+  const resolve=(item:CustomAggregationAssignment):number=>{
+    if(state.get(item.symbol)==="done")return resolved[item.symbol];
+    if(state.get(item.symbol)==="visiting")return fail("circular custom aggregation assignment involving "+JSON.stringify(item.name));
+    state.set(item.symbol,"visiting");
+    for(const dependency of program.assignments)if(containsSymbol(item.expression,dependency.symbol))resolve(dependency);
+    const value=evaluate(item.expression,'custom aggregation assignment "'+item.name+'"');resolved[item.symbol]=value;state.set(item.symbol,"done");assignmentValues.push({name:item.name,value:String(value)});return value;
+  };
+  for(const assignment of program.assignments)resolve(assignment);
+  const result=evaluate(program.result,"custom aggregation result");if(result<0||result>1)return fail(`custom aggregation produced ${result}, outside [0,1]; define any desired scaling in the formula itself`);return {result,assignments:Object.freeze(assignmentValues)};
+}
+function evaluateCustomDistance(latex:string,v1:number,v2:number,engine:ComputeEngine,cache:Map<string,CustomMathExpression>):number {
+  const result=Number(customMathExpression(engine,cache,latex).subs({v_1:v1,v_2:v2}).evaluate().N().numericValue);
+  if(!Number.isFinite(result)||result<0||result>1)return fail("custom distance formula must return a finite resemblance in [0,1]; include its scale in the formula");
+  return result;
+}
+async function evaluatePolymorphicAggregation(
+  custom:NonNullable<PolygonSpecification["customAggregation"]>,
+  witnessRows:readonly number[],
+  rows:readonly import("./evidence").EvidenceRow[],
+  axes:readonly AxisTrace[],
+  registry:TensorRegistry,
+  kinds:MaestroKindSnapshot,
+  engine:ComputeEngine,
+  cache:Map<string,CustomMathExpression>,
+  decodeStructuredOperand?:TensorExecutorOptions["decodeStructuredOperand"],
+):Promise<{result:number;variables:readonly {name:string;value:string}[]}>{
+  const raw=new Map<string,SankeyTerm>();
+  for(const argument of custom.arguments){
+    const observed=new Map<string,SankeyTerm>();
+    for(const rowIndex of witnessRows){
+      // Tensor evidence deliberately factors independent sibling paths into
+      // separate UNION witnesses. A sibling binding is therefore absent from
+      // rows belonging to another path; gather each argument independently.
+      const term=rows[rowIndex]?.bindings[argument.nodeId];
+      if(term)observed.set(sankeyTermKey(term),term);
+    }
+    if(!observed.size)return fail(`custom aggregation raw argument ${argument.name} (?${argument.nodeId}) is absent from candidate evidence`);
+    if(observed.size!==1)return fail(`custom aggregation raw argument ${argument.name} (?${argument.nodeId}) is ambiguous across candidate evidence`);
+    raw.set(argument.name,observed.values().next().value!);
+  }
+  let expression=custom.latex;
+  // Canonical FCT variables in a custom formula denote the corresponding
+  // prototype values; x_* denotes the candidate evidence selected above.
+  // Resolve these aliases before parsing LaTeX so formulas can express
+  // prototype-to-candidate distances without duplicating prototype constants.
+  const values:Record<string,number>=Object.create(null);
+  for(const argument of custom.arguments){
+    const reference=new RegExp("\\?"+argument.nodeId+"\\b","g");
+    if(!reference.test(expression))continue;
+    const axis=axes.find(item=>item.branchId===argument.nodeId);
+    if(!axis)return fail("custom aggregation prototype reference ?"+argument.nodeId+" cannot resolve its query axis");
+    const prototypes=axis.features.filter(feature=>feature.weight>0);
+    if(prototypes.length!==1)return fail("custom aggregation prototype reference ?"+argument.nodeId+" must resolve to exactly one positively weighted prototype value");
+    let operand:ResolvedOperand;
+    try{operand=resolveTensorOperand(prototypes[0].prototype,MUI+"TensorNumberPair",kinds,decodeStructuredOperand);}
+    catch{return fail("custom aggregation prototype reference ?"+argument.nodeId+" must be numeric");}
+    const numeric=Number(operand.value);
+    if(!Number.isFinite(numeric))return fail("custom aggregation prototype reference ?"+argument.nodeId+" is not finite numeric evidence");
+    const symbol="p_"+(custom.arguments.indexOf(argument)+1);
+    values[symbol]=numeric;
+    expression=expression.replace(reference,symbol);
+  }
+  const calls=[...expression.matchAll(/\\{1,2}nu\\{1,2}delta\s*\(\s*(x_[1-9][0-9]*)\s*\)|\\{1,2}delta\s*\(\s*(x_[1-9][0-9]*)\s*\)/g)];
+  const computed=new Map<string,number>();
+  const resolvedColumns:{name:string;value:string}[]=[],distanceColumns:{name:string;value:string}[]=[];
+  for(const call of calls){
+    const argumentName=call[1]??call[2],normalized=Boolean(call[1]),term=raw.get(argumentName);
+    if(!term)return fail(`polymorphic distance references unbound argument ${argumentName}`);
+    const cacheKey=argumentName+(normalized?":normalized":":raw");
+    let value=computed.get(cacheKey);
+    if(value===undefined){
+      const axis=axes.find(item=>item.branchId===custom.arguments.find(argument=>argument.name===argumentName)?.nodeId);
+      if(!axis)return fail(`polymorphic distance ${normalized?"\\nu\\delta":"\\delta"}(${argumentName}) cannot resolve its configured query axis`);
+      const metricRef=axis.specification.metric;
+      if(!metricRef)return fail(`polymorphic distance axis ${axis.predicate} has no registered Distance function`);
+      const metric=registry.get(metricRef.iri,metricRef.version);
+      if(metric.kind!=="DistanceFunction")return fail(`polymorphic distance axis ${axis.predicate} does not select a Distance function`);
+      if(!metric.latex?.trim())return fail(`LaTeX serialization unavailable for Distance function ${metric.label} (${metric.iri})`);
+      const prototypes=axis.features.filter(feature=>feature.weight>0);
+      if(prototypes.length!==1)return fail(`polymorphic distance axis ${axis.predicate} must have exactly one positively weighted prototype RDF value`);
+      const prototype=resolveTensorOperand(prototypes[0].prototype,metric.input,kinds,decodeStructuredOperand);
+      const candidate=resolveTensorOperand(term,metric.input,kinds,decodeStructuredOperand);
+      value=await registry.resolve(metric.iri,metric.version).compare(prototype.value,candidate.value,{...metricRef.metadata,predicate:axis.predicate});
+      if(!Number.isFinite(value)||value<0)return fail(`Distance function ${metric.label} returned an invalid raw distance`);
+      if(normalized){
+        const normalizationRef=axis.specification.normalization;
+        if(!normalizationRef)return fail(`polymorphic normalized distance axis ${axis.predicate} has no Normalization function`);
+        const normalization=registry.get(normalizationRef.iri,normalizationRef.version);
+        if(normalization.kind!=="NormalizationFunction")return fail(`polymorphic normalized distance axis ${axis.predicate} selects an incompatible Normalization function`);
+        if(!normalization.latex?.trim())return fail(`LaTeX serialization unavailable for Normalization function ${normalization.label} (${normalization.iri})`);
+        value=registry.normalize(normalization.iri,value,metric.output,normalizationRef.metadata,normalizationRef.version);
+      }
+      if(!Number.isFinite(value))return fail(`polymorphic distance ${argumentName} did not produce a finite result`);
+      computed.set(cacheKey,value);
+      distanceColumns.push({name:normalized?`\\nu\\delta(${argumentName})`:`\\delta(${argumentName})`,value:String(value)});
+    }
+    expression=expression.replace(call[0],`(${String(value)})`);
+  }
+  for(const argument of custom.arguments){
+    const term=raw.get(argument.name)!;
+    resolvedColumns.push({name:argument.name,value:term.type==="uri"?`<${term.value}>`:term.type==="bnode"?`_:${term.value}`:term.value});
+  }
+  resolvedColumns.push(...distanceColumns);
+  for(const argument of custom.arguments){
+    const pattern=new RegExp(`(^|[^A-Za-z0-9_])${argument.name}([^A-Za-z0-9_]|$)`);
+    if(pattern.test(expression)){
+      const term=raw.get(argument.name)!;
+      let operand:ResolvedOperand;
+      try{operand=resolveTensorOperand(term,MUI+"TensorNumberPair",kinds,decodeStructuredOperand);}
+      catch{return fail(`custom aggregation raw argument ${argument.name} must be numeric when used outside \\\\delta`);}
+      const numeric=Number(operand.value);
+      if(!Number.isFinite(numeric))return fail(`custom aggregation raw argument ${argument.name} is not finite numeric evidence`);
+      values[argument.name]=numeric;
+    }
+  }
+  const aggregationProgram=parseCustomAggregationProgram(expression);
+  if(/\bM\b/.test(expression)&&!aggregationProgram.assignments.some(assignment=>assignment.name==="M")&&values.M===undefined){
+    const scales=custom.arguments.map(argument=>{
+      const axis=axes.find(item=>item.branchId===argument.nodeId);
+      const scale=axis?.specification.normalization?.metadata.scale;
+      return typeof scale==="number"?scale:Number(scale);
+    });
+    if(!scales.length||scales.some(scale=>!Number.isFinite(scale)||scale<=0))return fail("custom aggregation M requires a positive finite normalization scale for every argument axis");
+    const magnitude=Math.sqrt(scales.reduce((total,scale)=>total+scale*scale,0));
+    values.M=magnitude;
+    resolvedColumns.push({name:"M",value:String(magnitude)});
+  }
+  const evaluated=evaluateCustomAggregation(expression,values,engine,cache);
+  resolvedColumns.push(...evaluated.assignments);
+  return {result:evaluated.result,variables:Object.freeze(resolvedColumns)};
+}
+export type CustomAggregationPreview=Readonly<{sample:string;variables:readonly {name:string;value:string}[];result:number}>;
+export async function previewCustomAggregation(
+  custom:NonNullable<PolygonSpecification["customAggregation"]>,
+  trace:PolygonTrace,
+  rows:readonly import("./evidence").EvidenceRow[],
+  registry:TensorRegistry,
+  kinds:MaestroKindSnapshot,
+  decodeStructuredOperand?:TensorExecutorOptions["decodeStructuredOperand"],
+):Promise<CustomAggregationPreview>{
+  const evaluated=await evaluatePolymorphicAggregation(custom,trace.witnessRows,rows,trace.axes,registry,kinds,new ComputeEngine(),new Map(),decodeStructuredOperand);
+  return Object.freeze({sample:trace.candidate.type==="uri"?trace.candidate.value:trace.candidate.type==="bnode"?`_:${trace.candidate.value}`:trace.candidate.value,variables:evaluated.variables,result:evaluated.result});
+}
 function functionTrace(registry: TensorRegistry, ref: FunctionReference): FunctionTrace {
   const d = registry.get(ref.iri, ref.version);
   if (!registry.isEligible(d)) return fail(`unavailable function ${ref.iri}`);
@@ -106,6 +288,7 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
   const functions=new WeakMap<FunctionReference,FunctionTrace>();
   const traceFunction=(ref:FunctionReference)=>{let trace=functions.get(ref);if(!trace){trace=functionTrace(registry,ref);functions.set(ref,trace);}return trace;};
   const kinds=options.kinds??snapshotMaestroKinds();
+  const mathEngine=new ComputeEngine(),mathExpressions=new Map<string,CustomMathExpression>();
   const operands=new Map<string,ResolvedOperand>();
   function resolveOperand(t:SankeyTerm,input:string,branch:PrototypeAxis["branch"],role:string,resource:SankeyTerm):ResolvedOperand {
     const key=JSON.stringify([input,sankeyTermKey(t)]);
@@ -127,8 +310,8 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
   function validatePrototype(axes:readonly PrototypeAxis[],resource:SankeyTerm){
     for(const a of axes)for(const f of a.features){
       if(f.weight===0)continue;
-      if(a.specification.mode==="recursive")validatePrototype(f.children,f.term);
-      else if(f.provenance!=="query-tree"&&a.specification.metric){const d=registry.get(a.specification.metric.iri,a.specification.metric.version);resolveOperand(f.term,d.input,a.branch,"prototype",resource);}
+      if(a.specification.mode==="recursive"&&!a.specification.recursivePresenceOnly)validatePrototype(f.children,f.term);
+      else if(f.provenance!=="query-tree"&&(a.specification.customMetric!==undefined||a.specification.metric)){const input=a.specification.customMetric!==undefined?MUI+"TensorNumberPair":registry.get(a.specification.metric!.iri,a.specification.metric!.version).input;resolveOperand(f.term,input,a.branch,"prototype",resource);}
     }
   }
   validatePrototype(plan.authoring.prototype.axes,plan.authoring.prototype.term);
@@ -156,7 +339,7 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
   // starting IO. The same recursive witness rules apply as in polygon(). Local-only execution skips this pass.
   const remoteRaw=new Map<string,number>();
   const comparisonKey=(metric:FunctionReference,a:SankeyTerm,b:SankeyTerm)=>JSON.stringify([metric.iri,metric.version,metric.metadata,sankeyTermKey(a),sankeyTermKey(b)]);
-  const hasRemote=(axes:readonly PrototypeAxis[]):boolean=>axes.some(a=>Boolean(a.specification.metric&&registry.hasBatchAdapter(registry.get(a.specification.metric.iri,a.specification.metric.version).entryPoint))||a.features.some(f=>hasRemote(f.children)));
+  const hasRemote=(axes:readonly PrototypeAxis[]):boolean=>axes.some(a=>Boolean(a.specification.metric&&!a.specification.recursiveOntologicalSuppressed&&!a.specification.recursivePresenceOnly&&registry.hasBatchAdapter(registry.get(a.specification.metric.iri,a.specification.metric.version).entryPoint))||!a.specification.recursivePresenceOnly&&a.features.some(f=>hasRemote(f.children)));
   async function prefetchRemote(){
     type Group={metric:FunctionReference;pairs:Map<string,readonly [unknown,unknown]>};
     const groups=new Map<string,Group>();
@@ -169,9 +352,8 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
         for(const f of a.features)if(!Number.isFinite(f.weight)||f.weight<0)fail("invalid feature weight");
         for(const f of a.features){
           if(f.weight<=0)continue;
-          if(s.mode==="recursive"){
+          if(s.mode==="recursive"&&!s.recursivePresenceOnly){
             for(const o of objects){if(f.exactAlternative&&sankeyTermKey(o.term)!==sankeyTermKey(f.term))continue;
-              if(o.term.type!=="uri"&&o.term.type!=="bnode")continue;
               await visit(f.term,o.term,f.children,o.axes,o.witnessRows,s.polygon);}
           }else if(f.provenance!=="query-tree"&&s.metric){
             const metric=s.metric,d=registry.get(metric.iri,metric.version);
@@ -223,8 +405,8 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
     for (const a of prototypeAxes) {
       check();
       const s = a.specification, objects = checkedObjects(byId.get(a.branch.id)!);
-      const metric = s.metric ? traceFunction(s.metric) : undefined;
-      const normalization = s.normalization ? traceFunction(s.normalization) : undefined;
+      const metric = s.metric&&!s.recursiveOntologicalSuppressed&&!s.recursivePresenceOnly ? traceFunction(s.metric) : undefined;
+      const normalization = s.normalization&&!s.recursiveOntologicalSuppressed&&!s.recursivePresenceOnly ? traceFunction(s.normalization) : undefined;
       const features: FeatureTrace[] = [];
       const columnByKey=new Map(objects.map((o,j)=>[sankeyTermKey(o.term),j]));
       const positiveRows=a.features.filter(f=>f.weight>0).length;
@@ -241,7 +423,7 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
           if (s.mode === "recursive") {
             for (const o of objects) {
               if(f.exactAlternative&&sankeyTermKey(o.term)!==sankeyTermKey(f.term))continue;
-              if (o.term.type !== "uri" && o.term.type !== "bnode") {pairs.push(incompatible(o,"recursive vertex is not a resource"));await checkpoint();continue;}
+              if(s.recursivePresenceOnly){pairs.push(Object.freeze({candidate:termCopy(o.term),candidateKey:sankeyTermKey(o.term),witnessRows:witnessCopy(o.witnessRows),state:"scored",raw:0,closeness:1,provenance:"metric"}));await checkpoint();continue;}
               const child = await polygon(f.term, o.term, f.children, o.axes, o.witnessRows, s.polygon);
               pairs.push(Object.freeze({ candidate: termCopy(o.term), candidateKey: sankeyTermKey(o.term), witnessRows: witnessCopy(o.witnessRows), state: child.state, raw: child.score, closeness: child.score, child }));
               await checkpoint();
@@ -255,8 +437,23 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
               pairs.push(Object.freeze({candidate:termCopy(o.term),candidateKey,witnessRows:witnessCopy(o.witnessRows),state:"scored",raw:0,closeness:1,provenance:"query-tree"}));
               await checkpoint();
             }
+          } else if(s.customMetric!==undefined) {
+            if(f.children.length)fail("custom distance formulas cannot evaluate recursive feature values");
+            const lhs=resolveOperand(f.term,MUI+"TensorNumberPair",a.branch,"prototype",prototype);
+            const left=Number(lhs.value);
+            if(!Number.isFinite(left))fail("custom distance prototype operand is not finite numeric evidence");
+            for(let i=0;i<objects.length;i+=batchSize){
+              check();const chunk=objects.slice(i,i+batchSize);
+              chunk.forEach((o,j)=>{
+                const operand=resolveOperand(o.term,MUI+"TensorNumberPair",a.branch,"candidate",candidate);
+                const right=Number(operand.value);
+                if(!Number.isFinite(right)){pairs.push(incompatible(o,"custom distance candidate operand is not finite numeric evidence"));return;}
+                const closeness=evaluateCustomDistance(s.customMetric!,left,right,mathEngine,mathExpressions);
+                pairs.push(Object.freeze({candidate:termCopy(o.term),candidateKey:sankeyTermKey(o.term),witnessRows:witnessCopy(o.witnessRows),state:"scored",raw:closeness,closeness,provenance:"metric"}));
+              });
+              await checkpoint(chunk.length);
+            }
           } else {
-            if (s.customMetric !== undefined) fail("Custom LaTeX distance functions are saved in query XML but cannot execute until the Cortex.js evaluator is enabled");
             if (!metric || !normalization || f.children.length) fail("invalid terminal comparison specification");
             const d = registry.get(metric!.iri, metric!.version), compare = registry.resolve(metric!.iri, metric!.version);
             const lhs = resolveOperand(f.term,d.input,a.branch,"prototype",prototype);
@@ -283,7 +480,11 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
           }
           // An unresolved pair is not known to lose. Propagate rather than invent a winner.
           if (pairs.some(p => p.state === "unknown")) result = { state: "unknown", closeness: null };
-          else {
+          else if (pairs.some(p => p.state === "rejected") && !pairs.some(p => p.state === "scored")) {
+            // MissingZero applies only when evidence is absent. It must never
+            // convert an attempted, rejected recursive comparison into a score.
+            result = { state: "rejected", closeness: null };
+          } else {
             let best: number | null = null;
             if(pairs.some(p=>p.state==="scored")){
               pairs.forEach((p,j)=>{if(p.state==="scored")matrix.set(rowIndex,columnByKey.get(p.candidateKey)??j,unit(p.closeness!));});
@@ -339,7 +540,7 @@ export async function executeTensorPlan(materialized: MaterializedTensorPlan, re
       return Object.freeze({...a, activeWeight:weight});
     });
     if (state === "scored" && !maxActive) state = "unknown";
-    const base = state === "scored" ? unit(registry.aggregate(aggregation.iri, scores, weights, aggregation.metadata, aggregation.version)) : null;
+    const base = state === "scored" ? unit(spec.customAggregation ? (await evaluatePolymorphicAggregation(spec.customAggregation, witnessRows, evidence.rows, weightedAxes, registry, kinds, mathEngine, mathExpressions, options.decodeStructuredOperand)).result : registry.aggregate(aggregation.iri, scores, weights, aggregation.metadata, aggregation.version)) : null;
     const score = base === null ? null : unit(registry.specification(specification.iri, base, groups, specification.version));
     check();
     const trace:PolygonTrace=Object.freeze({ prototype: termCopy(prototype), candidate: termCopy(candidate), witnessRows: witnessCopy(witnessRows), state, base, score, aggregation, specification, axes: Object.freeze(weightedAxes) });

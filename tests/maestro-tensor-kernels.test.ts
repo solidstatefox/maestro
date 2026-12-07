@@ -6,7 +6,7 @@ import { readSynsetPair, relationAgreement } from '../src/lib/predicate-synset';
 const term=(v:string)=>({termType:'NamedNode',value:`urn:${v}`});
 const lit=(v:number)=>({type:'literal' as const,value:String(v)});
 const cases: [string,unknown,unknown,Metadata,number][]=[
- ['identity.rdfTerm',term('a'),term('a'),{},1],['lexical.exact','abc','ABC',{},0],
+ ['identity.rdfTerm',term('a'),term('a'),{},1],['ontological.zeroDistance',null,null,{},0],['lexical.exact','abc','ABC',{},0],
  ['numeric.absolute',2,5,{},3],['numeric.relative',-1,1,{},2],['numeric.log',10,100,{base:10},1],['numeric.squared',2,5,{},9],['numeric.ratio',2,4,{},.5],
  ['lexical.levenshtein','kitten','sitting',{},3],['lexical.damerauLevenshtein','CA','ABC',{},2],['lexical.hamming','😀b','😀c',{},1],['lexical.jaro','MARTHA','MARHTA',{},.9444444444444445],['lexical.jaroWinkler','MARTHA','MARHTA',{prefixScale:.1},.9611111111111111],
  ['vector.euclidean',[0,0],[3,4],{},5],['vector.manhattan',[0,0],[3,4],{},7],['vector.chebyshev',[0,0],[3,4],{},4],['vector.minkowski',[0,0],[3,4],{order:2},5],['vector.cosine',[1,0],[-1,0],{},-1],['vector.cosineDistance',[1,0],[-1,0],{},2],['vector.dot',[2,3],[4,5],{},23],

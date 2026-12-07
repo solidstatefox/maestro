@@ -10,6 +10,10 @@ function loadTs(relative, mocks={}) {
  const mod={exports:{}};
  new Function('require','module','exports',js)(name => {
   if (Object.hasOwn(mocks,name)) return mocks[name];
+  if (relative === 'src/lib/fct-query.ts' && name === '../constants') return loadTs('src/constants.ts');
+  if ((relative === 'src/lib/fct-query.ts' || relative === 'src/lib/fct-query-serialize.ts') && name === './fct-query-dependencies') {
+   return {applyFctQueryDependencyRequirements:tree=>tree};
+  }
   throw Error(`Unmocked ${name} from ${relative}`);
  },mod,mod.exports);
  return mod.exports;

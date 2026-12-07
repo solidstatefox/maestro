@@ -3,7 +3,6 @@
 import { ErrorDetails } from "@/components/ui/error-details";
 import { retryMaestroComponent } from "@/lib/maestro-component-retry";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
-import { InputGroup } from "@/components/ui/input-group";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -37,19 +36,22 @@ function EmptyConfigureQueryButton({ workspace, direction }: {
   const xml = queryWithoutPagingXml(direction === "property" ? FCT_VIEW_TYPES.PROPERTIES : FCT_VIEW_TYPES.PROPERTIES_IN);
   const tabs = useMemo(() => configureInspectorTabs(queryTree, xml, direction), [queryTree, xml, direction]);
   const error = direction === "property" ? workspace.propertyFacetError : workspace.roleFacetError;
-  return <InputGroup className="h-8 w-auto flex-nowrap overflow-hidden" aria-label={`${group} query controls`}>
-    {error && <ErrorDetails prefix={group} error={error} iconOnly className="h-full shrink-0 rounded-none border-r border-border px-2" onRetry={() => retryMaestroComponent(direction === "property" ? "properties" : "roles")} />}
+  return <ButtonGroup aria-label={`${group} query controls`}>
+    {error && <ErrorDetails prefix={group} error={error} iconOnly className="h-7 shrink-0" onRetry={() => retryMaestroComponent(direction === "property" ? "properties" : "roles")} />}
     <QueryInspectorButton
-    query={xml}
-    filename={direction === "property" ? "properties-fct-query.xml" : "roles-fct-query.xml"}
-    label={`View ${group} widget query`}
-    toolbarButton
-    inputGroupTrigger
-    buttonText={`${group} Query`}
-    primaryTabLabel="XML"
-    addr={queryTree.attributes.addr}
-    extraQueries={tabs}
-  /></InputGroup>;
+      query={xml}
+      filename={direction === "property" ? "properties-fct-query.xml" : "roles-fct-query.xml"}
+      label={`View ${group} widget query`}
+      buttonText={`${group} Query`}
+      buttonVariant="outline"
+      buttonSize="sm"
+      buttonClassName="cursor-pointer gap-1"
+      buttonIcon={<MousePointerClick className="size-3.5" aria-hidden="true" />}
+      primaryTabLabel="XML"
+      addr={queryTree.attributes.addr}
+      extraQueries={tabs}
+    />
+  </ButtonGroup>;
 }
 
 /** The single, real left-pane toolbar, reused during restoration. The skeleton

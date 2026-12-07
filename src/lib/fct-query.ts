@@ -2,6 +2,7 @@
 import {pruneUnusedAxes} from "./tensor/axis-authoring";
 
 import { useMemo, useSyncExternalStore } from "react";
+import { CURRENT_FCT_QUERY_VERSION } from "../constants";
 import { mergeFctIdCounters, mergeFctNodeCounters, pureLetterRange, ensureFctQueryIds } from "./fct-node-identity";
 import { cloneFctQueryTree } from "./fct-query-clone";
 import { dependentFctNodeReferences, deletionReferenceId, FctNodeInUseError } from "./fct-value-references";
@@ -80,6 +81,7 @@ function createInitialState(): FctQueryState {
       name: "query",
       attributes: {
         xmlns: QUERY_NAMESPACE,
+        version: CURRENT_FCT_QUERY_VERSION,
         inference: "",
         "same-as": "",
       },

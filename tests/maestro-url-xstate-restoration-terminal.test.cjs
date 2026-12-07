@@ -19,7 +19,8 @@ const init = controller.slice(start, end);
 
 test('URL loading is one synchronous q -> addr -> canonical commit conveyor', () => {
   assert(start >= 0 && end > start);
-  assert.match(init, /const supplied = params\.get\("q"\)/);
+  assert.match(init, /const suppliedParam = params\.get\("q"\)/);
+  assert.match(init, /decodeShareQueryParameter\(suppliedParam\)/);
   assert.match(init, /supplied\?\.trim\(\) \? parseFctQueryXml\(supplied\) : createBlankStartupQuery\(\)/);
   assert.match(init, /const explicitServer =/);
   assert.match(init, /if \(!explicitServer\)/);
@@ -87,7 +88,7 @@ test('blank query contains no addr; only missing server gets filled; valid expli
 
 test('all modified TypeScript and TSX files have valid syntax', () => {
   for (const file of [
-    'src/lib/graph-server-startup.ts', 'src/canvas/utils/workspace-controller.tsx',
+    'src/lib/graph-server-startup.ts', 'src/lib/share-query-url.ts', 'src/canvas/utils/workspace-controller.tsx',
     'src/canvas/controllers/query-session.ts', 'src/lib/app-lifecycle/operations.ts',
     'src/canvas/diagnostics/use-maestro-operations.ts', 'src/canvas/workspace.tsx',
   ]) {

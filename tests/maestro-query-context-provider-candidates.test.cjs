@@ -37,6 +37,10 @@ function harness(providerRows=candidates,{rejectShapes=[],providerFailure,contro
   const imports={
     '@/lib/constants/graphs':{GRAPH:{HISTORY:history,SHACL_POLICIES:policy},resolveGraph:g=>g},
     '@zazuko/env':rdf,'rdf-validate-shacl':Validator,n3:{Writer},
+    '@/lib/shacl-prepared-cache':{
+      getPreparedShaclValidator:(_key,build)=>new Validator(build()),
+      personalShaclCacheScope:()=> 'test-session',
+    },
     '@/lib/bnode':{createBlankNodeLabelAllocator:()=>name=>name},
     '@/lib/history-query-rdf':{VFCT},
     '@/lib/shacl-shape-batch':{readShapeBatches:async(_graph,shapes)=>new Map(shapes.map(shape=>[shape,{rows:[]}]))},

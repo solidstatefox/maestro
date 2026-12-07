@@ -12,7 +12,7 @@ import { hydrateMaestroKinds, clearMaestroKinds, snapshotMaestroKinds } from '..
 import { resolveTensorOperand } from '../src/lib/tensor/operand';
 import { parseAxisParameter } from '../src/lib/tensor/axis-specification';
 import { traceBadges } from '../src/lib/tensor/resemblance-presentation';
-import { executeTensorPlan, type TensorExecutorOptions, type MaterializedTensorPlan } from '../src/lib/tensor/executor';
+import { executeTensorPlan, previewCustomAggregation, type TensorExecutorOptions, type MaterializedTensorPlan } from '../src/lib/tensor/executor';
 const manifest = JSON.parse(readFileSync('graph/manifest.json','utf8')) as Record<string,string>;
 const seed: SeedTriple[] = Object.entries(manifest).filter(([,v])=>v==='tensor').flatMap(([f])=>{
   const quads = new Parser({format:'Turtle'}).parse(readFileSync('graph/'+f,'utf8'));
@@ -38,17 +38,17 @@ const object=(term:SankeyTerm,axes:readonly CandidateAxis[]=[]):CandidateObject=
 const ca=(branchId:string,objects:readonly CandidateObject[]):CandidateAxis=>({branchId,objects,missing:!objects.length});
 const candidate=(name:string,axes:readonly CandidateAxis[]):CandidateTensor=>({root:u(name),axes,witnessRows:[0]});
 // Use exact Stage 3 output contracts; no fake metric or normalization engine.
-function materialized(axes:readonly PrototypeAxis[],candidates:readonly CandidateTensor[],ps=polygon):MaterializedTensorPlan {
+function materialized(axes:readonly PrototypeAxis[],candidates:readonly CandidateTensor[],ps=polygon,bindings:Record<string,SankeyTerm>={}):MaterializedTensorPlan {
   // Only unused transport/authoring fields are placeholders; actual evidence,
   // complete marker, candidate identities and specification are explicit.
-  return {complete:true,plan:{authoring:{rootId:'a',rankKey:'root-key',configurationFocusId:'deep',prototype:{term:b('a'),sourceTerms:[],axes,polygon:ps}}},evidence:{complete:true,scope:'response',rows:candidates.map(c=>({root:c.root,bindings:{}})),edges:[]},candidates} as unknown as MaterializedTensorPlan;
+  return {complete:true,plan:{authoring:{rootId:'a',rankKey:'root-key',configurationFocusId:'deep',prototype:{term:b('a'),sourceTerms:[],axes,polygon:ps}}},evidence:{complete:true,scope:'response',rows:candidates.map(c=>({root:c.root,bindings})),edges:[]},candidates} as unknown as MaterializedTensorPlan;
 }
 const run=(axes:readonly PrototypeAxis[],cs:readonly CandidateTensor[],opts:TensorExecutorOptions={},r=registry,ps=polygon)=>executeTensorPlan(materialized(axes,cs,ps),r,opts);
 const near=(a:number|null,b:number)=>assert.ok(a!==null&&Math.abs(a-b)<1e-12,`${a} != ${b}`);
 
 test('rank all root resources before paging; recursive child polygons remain correlated (white paper universities)',async()=>{
  const leaves=['x','y','z'].map(id=>axis(id,[feat(id+'f',num(100))]));
- const a=axis('school',[feat('schoolf',b('school'),1,leaves)],spec({mode:'recursive',metric:undefined,normalization:undefined}));
+ const a=axis('school',[feat('schoolf',b('school'),1,leaves)],spec({mode:'recursive',recursiveOntologicalSuppressed:true,metric:ref('OntologicalDistance'),normalization:ref('ExactMatchNormalization')}));
  const child=(id:string,vs:number[])=>object(u(id),vs.map((v,i)=>ca(leaves[i].branch.id,[object(num(v))])));
  const A=child('schoolA',[100,20,20]), B=child('schoolB',[20,100,100]);
  const result=await run([a],[candidate('other',[ca('school',[A])]),candidate('best',[ca('school',[A,B])])]);
@@ -57,6 +57,65 @@ test('rank all root resources before paging; recursive child polygons remain cor
  const trace=result.ranked[0].trace.axes[0].features[0];
  assert.equal(trace.pairs.length,2);assert.equal(trace.pairs.find(p=>p.candidateKey===trace.winner)?.candidate.value,'urn:schoolB');
  assert.equal(trace.pairs[0].child?.axes.length,3);assert.ok(result.ranked[0].score<1);
+});
+test('custom aggregation preview shares raw polymorphic evaluation and derives RGB M from axis normalization scales',async()=>{
+ const axes=[
+  axis('n3',[feat('red',num(555))],spec({normalization:ref('LinearNormalization',{scale:555})})),
+  axis('np',[feat('green',num(508))],spec({normalization:ref('LinearNormalization',{scale:555})})),
+  axis('nq',[feat('blue',num(512))],spec({normalization:ref('LinearNormalization',{scale:555})}))
+ ];
+ const custom={latex:String.raw`1-\frac{\sqrt{\delta(x_1)^2+\delta(x_2)^2+\delta(x_3)^2}}{M}`,arguments:[{name:'x_1',nodeId:'n3'},{name:'x_2',nodeId:'np'},{name:'x_3',nodeId:'nq'}]};
+ const ps={...polygon,customAggregation:custom};
+ const candidateAxes=[ca('n3',[object(num(550))]),ca('np',[object(num(500))]),ca('nq',[object(num(510))])];
+ const bindings={n3:num(550),np:num(500),nq:num(510)};
+ const input=materialized(axes,[candidate('candidate',candidateAxes)],ps,bindings);
+ const result=await executeTensorPlan(input,registry,{});
+ const expected=1-Math.sqrt(5**2+8**2+2**2)/(555*Math.sqrt(3));
+ near(result.ranked[0].trace.base!,expected);
+ const preview=await previewCustomAggregation(custom,result.ranked[0].trace,input.evidence.rows,registry,snapshotMaestroKinds());
+ assert.equal(preview.sample,'urn:candidate');
+ assert.deepEqual(preview.variables.map(v=>v.name),['x_1','x_2','x_3','\\delta(x_1)','\\delta(x_2)','\\delta(x_3)','M']);
+ assert.deepEqual(preview.variables.slice(0,3).map(v=>v.value),['550','500','510']);
+ assert.deepEqual(preview.variables.slice(3,6).map(v=>v.value),['5','8','2']);
+ near(Number(preview.variables[6].value),555*Math.sqrt(3));
+ near(preview.result,expected);
+});
+test('custom aggregation resolves forward assignments, prototype aliases and RGB intermediate variables',async()=>{
+ const axes=[
+  axis('n3',[feat('red',num(555))]),
+  axis('np',[feat('green',num(508))]),
+  axis('nq',[feat('blue',num(512))])
+ ];
+ const custom={latex:String.raw`M = 255\sqrt{3}
+
+1 - \frac{d_{\mathrm{RGB}}}{M},
+d_{\mathrm{RGB}} = \sqrt{(?n3-x_1)^2 + (?np-x_2)^2 + (?nq-x_3)^2}`,arguments:[{name:'x_1',nodeId:'n3'},{name:'x_2',nodeId:'np'},{name:'x_3',nodeId:'nq'}]};
+ const ps={...polygon,customAggregation:custom};
+ const bindings={n3:num(555),np:num(508),nq:num(512)};
+ const input=materialized(axes,[candidate('same-rgb',[ca('n3',[object(num(555))]),ca('np',[object(num(508))]),ca('nq',[object(num(512))])])],ps,bindings);
+ const result=await executeTensorPlan(input,registry,{});
+ near(result.ranked[0].trace.base!,1);
+ const preview=await previewCustomAggregation(custom,result.ranked[0].trace,input.evidence.rows,registry,snapshotMaestroKinds());
+ near(preview.result,1);
+ near(Number(preview.variables.find(v=>v.name==='M')?.value),255*Math.sqrt(3));
+ assert.equal(preview.variables.find(v=>v.name==='d_{\\mathrm{RGB}}')?.value,'0');
+});
+test('custom aggregation rejects circular, duplicate and undefined intermediate assignments',async()=>{
+ const a=axis('n3',[feat('red',num(100))]);
+ const make=(latex:string)=>({ ...polygon,customAggregation:{latex,arguments:[{name:'x_1',nodeId:'n3'}]} });
+ const input=(latex:string)=>materialized([a],[candidate('candidate',[ca('n3',[object(num(90))])])],make(latex),{n3:num(90)});
+ await assert.rejects(executeTensorPlan(input('a = b\nb = a\nx_1'),registry,{}),/circular custom aggregation assignment/);
+ await assert.rejects(executeTensorPlan(input('a = 1\na = 2\nx_1'),registry,{}),/duplicate custom aggregation assignment/);
+ await assert.rejects(executeTensorPlan(input('a = missing\nx_1'),registry,{}),/assignment "a" did not resolve to a numeric result/);
+});
+test('polymorphic aggregation refuses a Distance function without LaTeX serialization at compute time',async()=>{
+ const a=axis('n3',[feat('red',num(100))]);
+ const custom={latex:String.raw`\delta(x_1)`,arguments:[{name:'x_1',nodeId:'n3'}]};
+ const ps={...polygon,customAggregation:custom};
+ const stripped=seed.filter(triple=>!(triple.subject.value===MUI+'AbsoluteDistance'&&triple.predicate.value===MUI+'tensorLatex'));
+ const withoutLatex=new TensorRegistry(stripped);
+ const input=materialized([a],[candidate('candidate',[ca('n3',[object(num(90))])])],ps,{n3:num(90)});
+ await assert.rejects(executeTensorPlan(input,withoutLatex,{}),/LaTeX serialization unavailable for Distance function Absolute Distance/);
 });
 test('independent row maxima allow shared winners and retain all typed raw evidence',async()=>{
  const a=axis('p',[feat('f',num(100)),feat('g',num(90)),feat('h',num(40),0)]);
@@ -103,6 +162,12 @@ test('rejected child pairs are ineligible; unknown child pairs propagate to root
   if(policy==='MissingReject'){near(r.ranked[0].score,.8);assert.equal(r.ranked[0].trace.axes[0].features[0].pairs.find(p=>p.candidate.value==='urn:missing')?.state,'rejected');}
   else {assert.equal(r.ranked.length,0);assert.equal(r.unresolved.length,1);}
  }
+ const rejectedLeaf=axis('leaf',[feat('f',num(100))],spec({missing:{iri:MUI+'MissingReject',version:'1.0.0'}}));
+ const parent=axis('p',[feat('pf',b('child'),1,[rejectedLeaf])],spec({mode:'recursive',metric:undefined,normalization:undefined,missing:{iri:MUI+'MissingZero',version:'1.0.0'}}));
+ const rejected=await run([parent],[candidate('only-rejected-child',[ca('p',[object(u('child'),[ca('leaf',[])])])])]);
+ assert.equal(rejected.ranked.length,0);
+ assert.equal(rejected.rejected.length,1);
+ assert.equal(rejected.rejected[0].axes[0].features[0].state,'rejected');
 });
 test('RDF identity preserves lexical, datatype and response-local blank-node identity',async()=>{
  const identity=spec({metric:ref('RDFTermIdentity'),normalization:ref('IdentityNormalization')});
@@ -117,7 +182,7 @@ test('abort, missing evidence, malformed candidate axes and invalid input fail c
  const abort=new AbortController();abort.abort();await assert.rejects(executeTensorPlan(materialized([a],[c]),registry,{signal:abort.signal}),/abort/i);
  await assert.rejects(executeTensorPlan({...materialized([a],[c]),complete:false} as unknown as MaterializedTensorPlan,registry,{}),/complete evidence/);
  await assert.rejects(run([a],[candidate('x',[])]),/axis identity/);
- const incompatible=await run([a],[candidate('x',[ca('p',[object(text('100'))])])]);assert.equal(incompatible.ranked[0].score,0);assert.match(incompatible.ranked[0].trace.axes[0].features[0].pairs[0].incompatibility??'',/numeric datatype|typed numeric/);
+ const incompatible=await run([a],[candidate('x',[ca('p',[object(text('100'))])])]);assert.equal(incompatible.ranked.length,0);assert.equal(incompatible.rejected.length,1);assert.match(incompatible.rejected[0].axes[0].features[0].pairs[0].incompatibility??'',/numeric datatype|typed numeric/);
  await assert.rejects(run([a],[candidate('x',[ca('p',[object(num(100)),object(num(100))])])]),/duplicate candidate/);
  const empty=await run([a],[]);assert.equal(empty.populationSize,0);assert.deepEqual(empty.ranked,[]);
 });
@@ -202,4 +267,143 @@ test('prototype union is one requirement and its best alternative wins',async()=
  const r=await run([p],[candidate('c',[ca('p',[object(num(100)),object(num(20))])])]);
  const a=r.ranked[0].trace.axes[0];near(r.ranked[0].score,1);assert.equal(a.prototypeCardinality,2);near(a.measures!.Uc,0);near(a.measures!.Us,0);
  assert.equal(a.features[0].winners.length,0);assert.equal(a.features[1].winners.length,1);
+});
+
+test('custom distance formula executes with portable v_1 and v_2 operands',async()=>{
+ const custom=spec({metric:undefined,normalization:undefined,customMetric:String.raw`\frac{1}{1+(v_1-v_2)^2}`});
+ const p=axis('p',[feat('f',num(100))],custom);
+ const result=await run([p],[candidate('c',[ca('p',[object(num(90))])])]);
+ near(result.ranked[0].trace.axes[0].features[0].pairs[0].closeness,1/101);
+ await assert.rejects(run([p],[candidate("bad",[ca("p",[object(text("not numeric"))])])]),/candidate operand at/);
+});
+test('custom aggregation resolves portable slots through query node IDs and replaces the aggregate stage',async()=>{
+ const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\frac{x_1+x_2}{2}`,arguments:[{name:'x_1',nodeId:'a1'},{name:'x_2',nodeId:'b2'}]}};
+ const p=axis('p',[feat('f',num(100))]);
+ const result=await executeTensorPlan(materialized([p],[candidate('c',[ca('p',[object(num(100))])])],custom,{a1:num(0.2),b2:num(0.8)}),registry,{});
+ near(result.ranked[0].trace.base!,0.5);
+ assert.equal(result.ranked[0].trace.axes[0].features[0].closeness,1);
+});
+
+test('custom aggregation gathers sibling arguments across factorized witness rows and resolves prototype node aliases',async()=>{
+ const ids=['n3','np','nq'] as const;
+ const axes=[
+  axis('n3',[feat('red',num(555))]),
+  axis('np',[feat('green',num(508))]),
+  axis('nq',[feat('blue',num(512))])
+ ];
+ const custom:PolygonSpecification={...polygon,customAggregation:{
+  latex:String.raw`1-\frac{\sqrt{(?n3-x_1)^2+(?np-x_2)^2+(?nq-x_3)^2}}{255\sqrt{3}}`,
+  arguments:ids.map((nodeId,index)=>({name:`x_${index+1}`,nodeId}))
+ }};
+ const root=u('candidate');
+ const witnesses: MaterializedTensorPlan['evidence']['rows']=[
+  {root,bindings:{n3:num(550)}},
+  {root,bindings:{np:num(500)}},
+  {root,bindings:{nq:num(510)}}
+ ];
+ const cs=[{root,axes:ids.map((id,index)=>ca(id,[object(num([550,500,510][index]))])),witnessRows:[0,1,2]} as CandidateTensor];
+ const baseInput=materialized(axes,cs,custom,{});
+ const input={...baseInput,evidence:{...baseInput.evidence,rows:witnesses}};
+ const result=await executeTensorPlan(input,registry,{});
+ const expected=1-Math.sqrt(5**2+8**2+2**2)/(255*Math.sqrt(3));
+ near(result.ranked[0].trace.base!,expected);
+});
+ 
+test('custom aggregation uses raw candidate RDF arguments and ignores provider-resolved projections',async()=>{
+ const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\frac{x_1+x_2}{2}`,arguments:[{name:'x_1',nodeId:'a1'},{name:'x_2',nodeId:'b2'}]}};
+ const p=axis('p',[feat('f',num(100))]),cs=[candidate('c',[ca('p',[object(num(100))])])];
+ const input=materialized([p],cs,custom,{a1:num(0.4),b2:num(0.8)});
+ const resolved=[{row:0,nodeId:'a1',value:0.2},{row:0,nodeId:'b2',value:0.6}] as const;
+ const result=await executeTensorPlan(input,registry,{resolvedAggregationBindings:resolved});
+ near(result.ranked[0].trace.base!,0.6);
+ const nonNumeric=materialized([p],cs,custom,{a1:text('raw text'),b2:text('other text')});
+ await assert.rejects(executeTensorPlan(nonNumeric,registry,{resolvedAggregationBindings:resolved}),/must be numeric when used outside/);
+});
+
+test('custom aggregation argument slots remain independent from canonical FCT node IDs',async()=>{
+ const ids=['r','mo','n3','np','nq'] as const;
+ const arguments_=ids.map((nodeId,index)=>({name:`x_${index+1}`,nodeId}));
+ const latex=String.raw`\frac{x_1+x_2+x_3+x_4+x_5}{5}`;
+ const custom:PolygonSpecification={...polygon,customAggregation:{latex,arguments:arguments_}};
+ const p=axis('p',[feat('f',num(100))]),cs=[candidate('c',[ca('p',[object(num(100))])])];
+ const raw=Object.fromEntries(ids.map((id,index)=>[id,num((index+1)/10)]));
+ const input=materialized([p],cs,custom,raw);
+ const resolved=ids.map((nodeId,index)=>({row:0,nodeId,value:1-(index+1)/10}));
+ const result=await executeTensorPlan(input,registry,{resolvedAggregationBindings:resolved});
+ near(result.ranked[0].trace.base!,0.3);
+});
+test('Ontological distance scores axis presence, ignores candidate vertex values, and preserves missing-axis policy',async()=>{
+ const ontology=spec({metric:ref('OntologicalDistance'),normalization:ref('ExactMatchNormalization')});
+ const p=axis('ontology',[feat('required-feature',u('prototype-feature'))],ontology);
+ const present=await run([p],[candidate('candidate-with-value',[ca('ontology',[object(text('completely different value'))])])]);
+ near(present.ranked[0].trace.axes[0].features[0].pairs[0].raw,0);
+ near(present.ranked[0].trace.axes[0].features[0].closeness,1);
+ near(present.ranked[0].score,1);
+ const missingAxis=axis('ontology',[feat('required-feature',u('prototype-feature'))],spec({metric:ref('OntologicalDistance'),normalization:ref('ExactMatchNormalization'),missing:{iri:MUI+'MissingUnknown',version:'1.0.0'}}));
+ const absent=await run([missingAxis],[candidate('candidate-without-axis-value',[ca('ontology',[])])]);
+ assert.equal(absent.ranked.length,0);
+ assert.equal(absent.unresolved.length,1);
+ assert.equal(absent.unresolved[0].axes[0].features[0].state,'unknown');
+ assert.equal(absent.unresolved[0].axes[0].features[0].missing,true);
+});
+
+test('derived facet outputs participate in Resemblance using their configured numeric metric',async()=>{
+ const base=axis('n3',[feat('n3value',num(555))],spec({metric:ref('AbsoluteDistance'),normalization:ref('LinearNormalization',{scale:100})}));
+ const derived={...base,branch:{...base.branch,iri:'urn:maestro:derived:n3'}};
+ const result=await run([derived],[candidate('candidate',[ca('n3',[object(num(500))])])]);
+ const pair=result.ranked[0].trace.axes[0].features[0].pairs[0];
+ near(pair.raw,55);near(pair.closeness,.45);
+ assert.equal(pair.provenance,'metric');
+});
+
+test('normalized polymorphic delta uses raw candidate RDF values and the configured axis distance',async()=>{
+ const base=axis('n3',[feat('n3value',num(555))],spec({metric:ref('AbsoluteDistance'),normalization:ref('LinearNormalization',{scale:100})}));
+ const derived={...base,branch:{...base.branch,iri:'urn:maestro:derived:n3'}};
+ const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\nu\delta(x_1)`,arguments:[{name:'x_1',nodeId:'n3'}]}};
+ const input=materialized([derived],[candidate('candidate',[ca('n3',[object(num(500))])])],custom,{n3:num(500)});
+ const result=await executeTensorPlan(input,registry,{});
+ near(result.ranked[0].trace.axes[0].features[0].closeness,.45);
+ near(result.ranked[0].trace.base!,.45);
+});
+
+test('polymorphic raw delta accepts a nonnumeric RDF argument through its selected lexical Distance',async()=>{
+ const p=axis('name',[feat('name-value',text('Maestro'))],spec({metric:ref('LevenshteinDistance'),normalization:ref('LinearNormalization',{scale:10})}));
+ const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\delta(x_1)/10`,arguments:[{name:'x_1',nodeId:'name'}]}};
+ const input=materialized([p],[candidate('candidate',[ca('name',[object(text('Maest'))])])],custom,{name:text('Maest')});
+ const result=await executeTensorPlan(input,registry,{});
+ near(result.ranked[0].trace.base!,0.2);
+});
+test('recursive Ontological Distance scores relationship presence and ignores values/descendants without scored child axes',async()=>{
+ const childAxis=axis('gender',[feat('female',text('female'))],spec({metric:ref('RDFTermIdentity'),normalization:ref('IdentityNormalization')}));
+ const parent=axis('hasChild',[feat('child',u('prototype-child'),1,[childAxis])],spec({mode:'recursive',recursivePresenceOnly:true,metric:ref('OntologicalDistance'),normalization:ref('ExactMatchNormalization')}));
+ const literalCandidate=object(text('candidate child value'),[ca('gender',[object(text('male'))])]);
+ const result=await run([parent],[candidate('alice-match',[ca('hasChild',[literalCandidate])])]);
+ near(result.ranked[0].score,1);
+ const pair=result.ranked[0].trace.axes[0].features[0].pairs[0];
+ assert.equal(pair.raw,0);assert.equal(pair.closeness,1);assert.equal(pair.child,undefined);
+ assert.equal(result.ranked[0].trace.axes[0].features[0].pairs[0].provenance,'metric');
+});
+
+test('recursive Ontological parent yields to explicitly scored child features, including literal-valued vertices',async()=>{
+ const gender=axis('gender',[feat('female',text('female'))],spec({metric:ref('RDFTermIdentity'),normalization:ref('IdentityNormalization')}));
+ const parent=axis('hasChild',[feat('child',u('prototype-child'),1,[gender])],spec({mode:'recursive',recursiveOntologicalSuppressed:true,metric:ref('OntologicalDistance'),normalization:ref('ExactMatchNormalization')}));
+ const female=object(text('child literal'),[ca('gender',[object(text('female'))])]);
+ const male=object(u('child-resource'),[ca('gender',[object(text('male'))])]);
+ const result=await run([parent],[candidate('alice-female-child',[ca('hasChild',[female,male])])]);
+ const feature=result.ranked[0].trace.axes[0].features[0];
+ assert.equal(feature.pairs.length,2);
+ assert.ok(feature.pairs.every(pair=>pair.child));
+ assert.equal(feature.pairs.find(pair=>pair.candidate.value==='child literal')?.child?.score,1);
+ assert.equal(feature.pairs.find(pair=>pair.candidate.value==='urn:child-resource')?.child?.score,0);
+ near(result.ranked[0].score,1);
+ assert.equal(result.ranked[0].trace.axes[0].specification.metric?.iri,MUI+'OntologicalDistance');
+ assert.equal(result.ranked[0].trace.axes[0].metric,undefined);
+});
+test('custom aggregation applies recursively without bypassing the parent polygon stages',async()=>{
+ const custom:PolygonSpecification={...polygon,customAggregation:{latex:String.raw`\frac{x_1+x_2}{2}`,arguments:[{name:'x_1',nodeId:'a1'},{name:'x_2',nodeId:'b2'}]}};
+ const child=axis('child',[feat('leaf',num(100))]);
+ const parent=axis('parent',[feat('nested',b('nested'),1,[child])],spec({mode:'recursive',metric:undefined,normalization:undefined,polygon:custom}));
+ const root=candidate('c',[ca('parent',[object(u('nested'),[ca('child',[object(num(100))])])])]);
+ const result=await executeTensorPlan(materialized([parent],[root],polygon,{a1:num(0.2),b2:num(0.8)}),registry,{});
+ near(result.ranked[0].trace.axes[0].features[0].pairs[0].child!.base!,0.5);
 });

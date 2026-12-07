@@ -10,8 +10,9 @@ export type CommonProperty = { predicate:string; value:string; termType:string; 
 type Binding={type?:string;value?:string;datatype?:string;"xml:lang"?:string};
 type SparqlResponse={results?:{bindings?:Array<Record<string,Binding>>};incomplete?:boolean;error?:string};
 const isIri = (iri:string) => /^[A-Za-z][A-Za-z\d+.-]*:[^\s<>"{}|^`\\]+$/.test(iri);
-export function buildOverviewCommonPropertiesQueries(liveXml:string):{endpoint:string;count:string;values:(total:number)=>string} {
-  const compiled=compileFctScopeToSparql(cloneOverviewPopulationQuery(liveXml,1));
+export function buildOverviewCommonPropertiesQueries(liveXml:string):{endpoint:string;populationXml:string;count:string;values:(total:number)=>string} {
+  const populationXml=cloneOverviewPopulationQuery(liveXml,1);
+  const compiled=compileFctScopeToSparql(populationXml);
   const doc=new DOMParser().parseFromString(liveXml,"application/xml");
   const addr=doc.documentElement.getAttribute("addr")??"";
   const at=addr.indexOf("@");
@@ -23,7 +24,7 @@ export function buildOverviewCommonPropertiesQueries(liveXml:string):{endpoint:s
   const population=`{ SELECT DISTINCT ${focus} WHERE { ${where} } }`;
   const relation=`${focus} ?predicate ?value .`;
   const scoped=graph && graph!=="$ALL$"&&isIri(graph)?`GRAPH <${graph}> { ${relation} }`:relation;
-  return {endpoint,count:`${prefix} SELECT (COUNT(DISTINCT ${focus}) AS ?total) WHERE { ${population} }`,
+  return {endpoint,populationXml,count:`${prefix} SELECT (COUNT(DISTINCT ${focus}) AS ?total) WHERE { ${population} }`,
     values:(total:number)=>`${prefix} SELECT ?predicate ?value (COUNT(DISTINCT ${focus}) AS ?members) WHERE { ${population} ${scoped} }
       GROUP BY ?predicate ?value HAVING (COUNT(DISTINCT ${focus}) = ${total})`};
 }
@@ -34,16 +35,19 @@ async function aggregate(endpoint:string,query:string,signal:AbortSignal):Promis
   if(!json || json.incomplete || !Array.isArray(json.results?.bindings))throw new Error("Common Record query did not complete; no partial intersections shown.");
   return json;
 }
-export async function readOverviewCommonProperties(liveXml:string,signal:AbortSignal):Promise<{population:number;properties:CommonProperty[]}> {
+export async function readOverviewCommonProperties(liveXml:string,signal:AbortSignal):Promise<{
+  population:number;properties:CommonProperty[];queries:{endpoint:string;populationXml:string;count:string;values:string}
+}> {
   const queries=buildOverviewCommonPropertiesQueries(liveXml);
   const total=Number((await aggregate(queries.endpoint,queries.count,signal)).results?.bindings?.[0]?.total?.value);
   if(!Number.isSafeInteger(total)||total<0)throw new Error("Invalid FCT population count for virtual Record.");
-  if(total===0)return {population:0,properties:[]};
-  const rows=(await aggregate(queries.endpoint,queries.values(total),signal)).results?.bindings??[];
+  const valuesQuery=queries.values(total);
+  if(total===0)return {population:0,properties:[],queries:{endpoint:queries.endpoint,populationXml:queries.populationXml,count:queries.count,values:valuesQuery}};
+  const rows=(await aggregate(queries.endpoint,valuesQuery,signal)).results?.bindings??[];
   return {population:total,properties:rows.flatMap(row=>{
     const predicate=row.predicate?.value??"",value=row.value?.value??"";
     return isIri(predicate)&&value ? [{predicate,value,termType:row.value?.type??"literal",
       ...(row.value?.datatype?{datatype:row.value.datatype}:{}),
       ...(row.value?.["xml:lang"]?{lang:row.value["xml:lang"]}:{})}] : [];
-  })};
+  }),queries:{endpoint:queries.endpoint,populationXml:queries.populationXml,count:queries.count,values:valuesQuery}};
 }

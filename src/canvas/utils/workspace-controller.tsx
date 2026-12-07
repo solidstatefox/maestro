@@ -100,6 +100,7 @@ import { QueryInspectorButton } from "@/canvas/utils/query-inspector";
 import { mergeValuesQueryClone, parseListValuesXml, escapeXmlText, parseFctResponse, readFctResponse, presentServerError, facetLoadErrorMessage, groupValueKey, fctTermKey, facetValueKey, groupValueBinding, type EnrichedTerm, type ScopeValue, type FctResponseColumn, type FctMatch, type FctResult, type ParsedFctResponse, type ListValueProjection, type ListValueResource, type RelationshipDirection } from "@/canvas/utils/fct-response";
 import { DistinctCount, distinctCountQueryFor, personalFacetInspectorQueries, PersonalWidgetQueryListener, PersonalRoleWidget, getActiveViewPropertyFilters, getActiveViewRoleFilters, getPersonalRoleFacetNodes, treeHasPropertyFilter, compareGroupValues, type PersonalWidget, type ScopeRelationship, type GroupByOption, type GroupMembersState, type RoleWidgetStatus } from "@/canvas/left/filter";
 import { findQueryNode, queryTreeHasStatuses, querySourceAttribute, ellipsize, RDF_TYPE_URI, GROUP_BY_FACET_HIGHLIGHT_CLASSES, readGraphServerFromQueryXml, readShareableUiState, parseFctQueryXml, workbenchQueryTreeApi, type ShareableUiState, APPBAR_TAB_NUMBER, VIEW_RIBBON_TAB_NUMBER, copyRibbonUrlParams } from "@/canvas/utils/query-controller";
+import { decodeShareQueryParameter, encodeShareQueryParameter } from "@/lib/share-query-url";
 
 
 import { getLocalStorageUsageBytes, formatStorageBytes, useBrowserLoggingSettings, useLocalStorageUsage } from "@/canvas/sheet/settings";
@@ -2665,7 +2666,8 @@ useEffect(() => {
     if (initialUrlRestoredRef.current) return;
     try {
       const params = new URLSearchParams(arrivalSearchRef.current ?? window.location.search);
-      const supplied = params.get("q");
+      const suppliedParam = params.get("q");
+      const supplied = suppliedParam === null ? null : decodeShareQueryParameter(suppliedParam);
       const parsed = supplied?.trim() ? parseFctQueryXml(supplied) : createBlankStartupQuery();
       // A present but malformed q is not equivalent to a missing q. Reject it
       // visibly instead of silently discarding the user's saved filters.
@@ -2726,7 +2728,7 @@ useEffect(() => {
   function buildCurrentShareUrl(): string {
     const url = new URL(window.location.href);
     const params = url.searchParams;
-    params.set("q", queryXml);
+    params.set("q", encodeShareQueryParameter(queryXml));
     // Publish the cursor only alongside the exact query it was committed for.
     // While an ordinary visit is being persisted, the URL contains q alone.
     if (historyVisitQueryRef.current === queryXml && historyVisitIdRef.current)
@@ -2845,7 +2847,9 @@ useEffect(() => {
     // Persist the URL captured for this exact query visit, not the current URL.
     visitUrl.searchParams.set("history", payload.historyId);
     const currentParams = new URLSearchParams(window.location.search);
-    if (currentParams.get("q") === queryXmlSnapshot && historyVisitQueryRef.current === queryXmlSnapshot && historyVisitIdRef.current === payload.historyId) {
+    const currentQueryParam = currentParams.get("q");
+    const currentQueryXml = currentQueryParam === null ? null : decodeShareQueryParameter(currentQueryParam);
+    if (currentQueryXml === queryXmlSnapshot && historyVisitQueryRef.current === queryXmlSnapshot && historyVisitIdRef.current === payload.historyId) {
       currentParams.set("history", payload.historyId);
       window.history.replaceState(window.history.state, "", `${window.location.pathname}?${currentParams.toString()}${window.location.hash}`);
     }
@@ -5435,7 +5439,7 @@ setGraphFacets(graphs);
     setRecordFormatError("");
     setRecordPolicyCheckedUri("");
     setIsDescribing(true);
-    setRecordDebug({ xml: "", sparql: "", compiledSparql: "", formatterXml: "", formatterSparql: "", policyDiscovery: "", templateLookup: "" });
+    setRecordDebug({ xml: "", sparql: "", compiledSparql: "", formatterXml: "", formatterSparql: "", policyDiscovery: "", templateLookup: "", commonPopulationXml: "", commonCountSparql: "", commonValuesSparql: "" });
     async function loadDescription() {
       try {
         if (virtualCommon) {
@@ -5454,7 +5458,10 @@ setGraphFacets(graphs);
           setDescribedRecordUri("");
           setRecordDescriptionSnapshot(null); // No real subject, no DESCRIBE RDF to export.
           setRecordDebug(current => ({ ...current, xml: queryXml,
-            sparql: "Shared values: distinct FCT population and grouped predicate/value intersections." }));
+            sparql: common.queries.count,
+            commonPopulationXml: common.queries.populationXml,
+            commonCountSparql: common.queries.count,
+            commonValuesSparql: common.queries.values }));
           return;
         }
         let snapshotXml = "";
@@ -6674,7 +6681,7 @@ setGraphFacets(graphs);
             for (const snapshot of liveSnapshots) {
               if (snapshot === previousXml) continue;
               const url = new URL(window.location.href);
-              url.searchParams.set("q", snapshot);
+              url.searchParams.set("q", encodeShareQueryParameter(snapshot));
               finalVisitId = await writeHistoryVisit(snapshot, url.toString(), deriveHistoryAction(previousXml, snapshot));
               previousXml = snapshot;
             }
@@ -8139,7 +8146,7 @@ useEffect(() => {
       // Keep the current browser URL synchronized without navigating. The URL
       // remains a reflection of app state; it is not the source used to restore it.
       const params = new URLSearchParams(window.location.search);
-      params.set("q", serializeFctQuery(workbenchQueryTreeApi.getTree()));
+      params.set("q", encodeShareQueryParameter(serializeFctQuery(workbenchQueryTreeApi.getTree())));
       if (historyVisitIdRef.current) params.set("history", historyVisitIdRef.current);
       else params.delete("history");
       if (savedUrl?.searchParams.has("state")) params.set("state", savedUrl.searchParams.get("state")!);
@@ -8248,7 +8255,8 @@ useEffect(() => {
     stage = "Origin validation";
     if (destination.origin !== window.location.origin || !/^https?:$/.test(destination.protocol)) return fail();
     stage = "FCT XML parsing";
-    const xml = destination.searchParams.get("q");
+    const queryParam = destination.searchParams.get("q");
+    const xml = queryParam === null ? null : decodeShareQueryParameter(queryParam);
     trace.originalXml = xml;
     trace.parameters = Array.from(destination.searchParams.entries());
     const parsed = xml?.trim() ? parseFctQueryXml(xml) : null;
@@ -8321,7 +8329,8 @@ useEffect(() => {
     try { previous = new URL(urlValue, window.location.origin); }
     catch { return false; }
     if (previous.origin !== window.location.origin) return false;
-    const xml = previous.searchParams.get("q");
+    const queryParam = previous.searchParams.get("q");
+    const xml = queryParam === null ? null : decodeShareQueryParameter(queryParam);
     if (!xml || !parseFctQueryXml(xml)) return false;
     const restored = readShareableUiState(previous.search);
     resumeMaestroPage();
@@ -8514,7 +8523,7 @@ useEffect(() => {
         const restoredUiState = savedUrl ? readShareableUiState(savedUrl.search) : null;
         restoreQueryAndUiState(payload.queryXml, restoredUiState, payload.nextHistoryId);
         const params = new URLSearchParams(window.location.search);
-        params.set("q", serializeFctQuery(workbenchQueryTreeApi.getTree()));
+        params.set("q", encodeShareQueryParameter(serializeFctQuery(workbenchQueryTreeApi.getTree())));
         if (historyVisitIdRef.current) params.set("history", historyVisitIdRef.current);
         else params.delete("history");
         if (savedUrl?.searchParams.has("state")) params.set("state", savedUrl.searchParams.get("state")!);
@@ -10519,10 +10528,19 @@ useEffect(() => {
           const projectionRoot = projectionDoc.documentElement;
           const projectionNodes = Array.from(projectionRoot.children).filter(node =>
             node.localName === "a" || ((node.localName === "property" || node.localName === "property-of") && node.getAttribute("column") !== "false"));
-          const projectedAliasIds = new Map(projectionNodes.map((node,index) => [
-            node.getAttribute("id") || "", analysisFacetKey.split("\u0000")[index]?.startsWith("alias:")
-              ? analysisFacetKey.split("\u0000")[index].slice(6) : "",
-          ]));
+          const projectedNodeIds = new Map(projectionNodes.map((node,index) => {
+            const key = analysisFacetKey.split("\u0000")[index] ?? "";
+            const sourceNodeId = key.startsWith("alias:")
+              ? key.slice(6)
+              : (() => {
+                  const separator = key.indexOf("|");
+                  const direction = key.slice(0, separator) === "reverse" ? "property-of" : "property";
+                  const iri = key.slice(separator + 1);
+                  return analyzeTableHeaderNodes.find(header =>
+                    header.name === direction && header.uri === iri)?.id ?? "";
+                })();
+            return [node.getAttribute("id") || "", sourceNodeId];
+          }));
           const response = await cachedFetchFct("/proxy/api/fct", {
             method: "POST", cache: "no-store", signal,
             headers: {"Content-Type": "text/xml; charset=utf-8", "x-maestro-view-tab": "analyze", "x-maestro-view-ribbon": `${selectedAnalysisUri}${analyzeHistogram ? ":histogram" : ""}`, ...proxyDebugHeaders("analyze-values", `AnalyzeListValues:${proxyDebugFingerprint(analysisRequestKey)}:${start / maxResourcesPerRequest + 1}`), ...componentRetryHeaders(analysisProjectionRetry)},
@@ -10533,7 +10551,7 @@ useEffect(() => {
           if (response.headers.get("x-maestro-incomplete") === "true") throw new Error("Analyze projection is incomplete; retry before validating the page.");
           for (const [uri, values] of parseListValuesXml(xml)) {
             const projected = values.map(value => ({ ...value,
-              id: projectedAliasIds.get(value.id || "") || value.id }));
+              id: projectedNodeIds.get(value.id || "") || value.id }));
             byUri.set(uri, [...(byUri.get(uri) ?? []), ...projected]);
           }
         }

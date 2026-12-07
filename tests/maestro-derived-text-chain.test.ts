@@ -36,7 +36,7 @@ test("text catalogue has unique stable operation IDs", () => {
 
   assert.deepEqual(
     DERIVED_TEXT_CATALOG.map((item) => item.id),
-    ["replace", "regex", "concat", "lcase", "ucase", "strlen"],
+    ["replace", "regex", "concat", "lcase", "ucase", "strlen", "str", "substr"],
   );
 });
 

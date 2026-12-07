@@ -5,7 +5,7 @@ import { attributedSparqlFetch } from "@/lib/sparql-request-attribution";
 
 import { ErrorDetails } from "@/components/ui/error-details";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { Code2, X } from "lucide-react";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { Dialog, DialogFooter, DialogContent } from "@/components/ui/dialog";
@@ -32,6 +32,10 @@ export function QueryInspectorButton({
   inputGroupTrigger = false,
   buttonGroupTrigger = false,
   buttonText,
+  buttonVariant,
+  buttonSize,
+  buttonClassName,
+  buttonIcon,
   primaryTabLabel,
   addr,
   executionScope,
@@ -52,6 +56,11 @@ export function QueryInspectorButton({
   buttonGroupTrigger?: boolean;
   /** Labeled toolbar trigger; existing widget trays retain the icon-only trigger. */
   buttonText?: string;
+  /** Optional native shadcn Button treatment for labeled toolbar triggers. */
+  buttonVariant?: ComponentProps<typeof Button>["variant"];
+  buttonSize?: ComponentProps<typeof Button>["size"];
+  buttonClassName?: string;
+  buttonIcon?: ReactNode;
   primaryTabLabel?: string;
   addr?: string;
   executionScope?: {tab: "record"; ribbon: "session"} | {tab: "shared"; ribbon: "query"};
@@ -122,13 +131,27 @@ export function QueryInspectorButton({
       aria-label={`${label}: ${filename}`}>
       <Code2 aria-hidden="true" className="size-4" />
     </Toggle>
-  ) : buttonText ? (
-    <Button type="button" variant="outline" size="sm" className={`cursor-pointer gap-1 ${inputGroupTrigger ? "h-full rounded-none border-0 shadow-none" : ""}`}
-      aria-label={buttonText} onClick={() => { setActiveTab("widget"); setOpen(true); }}>
-      <Code2 className="size-3.5" aria-hidden="true" /> {buttonText}
+  ) : buttonText && buttonVariant ? (
+    <Button
+      type="button"
+      variant={buttonVariant}
+      size={buttonSize ?? "sm"}
+      onClick={() => { setActiveTab("widget"); setOpen(true); }}
+      aria-label={buttonText}
+      className={buttonClassName ?? "cursor-pointer gap-1"}
+    >
+      {buttonIcon ?? <Code2 className="size-3.5" aria-hidden="true" />}
+      {buttonText}
     </Button>
+  ) : buttonText ? (
+    completeFacetButton(facetButtonFactory(<><Code2 className="size-3.5" aria-hidden="true" /> {buttonText}</>, { content: true }), {
+      type: "button",
+      onClick: () => { setActiveTab("widget"); setOpen(true); },
+      "aria-label": buttonText,
+      className: `cursor-pointer opacity-100 ${inputGroupTrigger ? "h-full rounded-none border-0 shadow-none" : ""}`,
+    })
   ) : (
-    completeFacetButton(facetButtonFactory(<Code2 className="size-4" aria-hidden="true" />), {"type":"button", "onClick":(() => { setActiveTab("widget"); setOpen(true); }), "aria-label":(`${label}: ${filename}`), "className":(`inline-flex size-7 rounded border shrink-0 items-center justify-center ${toolbarButton ? "" : "opacity-0 transition-opacity focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover/header:opacity-100"} ${headerTone ? "border-sky-700 bg-sky-800 text-sky-50 hover:bg-sky-700 hover:text-sky-50 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-100 dark:hover:bg-sky-900" : "border-input bg-background text-muted-foreground hover:bg-accent hover:text-foreground"}`)})
+    completeFacetButton(facetButtonFactory(<Code2 className="size-4" aria-hidden="true" />), {"type":"button", "onClick":(() => { setActiveTab("widget"); setOpen(true); }), "aria-label":(`${label}: ${filename}`), "className":(`${toolbarButton ? "opacity-100" : ""} ${headerTone ? "bg-sky-800 hover:bg-sky-700 dark:bg-sky-950 dark:hover:bg-sky-900" : ""} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`)})
   );
   return (
     <>

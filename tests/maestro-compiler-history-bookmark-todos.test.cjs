@@ -12,7 +12,7 @@ const presentation=load('src/lib/tensor/resemblance-presentation.ts',{'../provid
 const term=value=>({type:'uri',value});
 function geometry(){
  const axes=['a','b','c','d'].map(id=>({branch:{id,iri:`urn:${id}`},features:[{id:`f${id}`,term:term(`urn:prototype:${id}`),children:[]}]}));
- const child={score:.9};const pair=(name,closeness,extra={})=>({candidate:term(`urn:${name}`),candidateKey:name,state:'scored',closeness,...extra});
+ const child={axes:[]};const pair=(name,closeness,extra={})=>({candidate:term(`urn:${name}`),candidateKey:name,state:'scored',closeness,...extra});
  const trace={axes:axes.map(({branch,features})=>({branchId:branch.id,features:[{featureId:features[0].id,state:'scored',closeness:.9,winner:'winner',winners:['winner'],pairs:branch.id==='a'?[pair('winner',.9,{child}),pair('loser',.2),pair('unknown',null,{state:'unknown'})]:[pair('winner',.9)]}]}))};
  return {child,trace,geom:presentation.makeSpiderGeometry(axes,[{key:'urn:r',label:'R',color:'#123456',trace}],x=>x)};
 }
@@ -159,5 +159,5 @@ test('root controls and Resemblance ribbon use the declared mirror-round icon, w
 });
 test('Axis removes shadowed exponential strength inputs and renders nowrap parameter cells and distinct delimiters',()=>{
  const s=read('src/components/ui/tensor-axis-editor.tsx');assert.match(s,/specification && !penaltyMatrix && current.entryPoint==="specification.exponential"/);assert.match(s,/matrixNames.includes\(param.name\)/);
- assert.equal((s.match(/<td className="w-px whitespace-nowrap/g)||[]).length,2);assert.match(s,/<mo stretchy="false">\(<\/mo><mi>δ<\/mi><mo stretchy="false">\)<\/mo>/);assert.match(s,/<mi>max<\/mi><mo stretchy="true">/);assert.match(s,/setScaleBase\(v\)/);assert.match(s,/scaleFromExponent\(v\[0\],base\)/);
+ assert.equal((s.match(/<td className="w-px whitespace-nowrap/g)||[]).length,2);assert.match(s,/<mo stretchy="false">\(<\/mo><mi>δ<\/mi><mo stretchy="false">\)<\/mo>/);assert.match(s,/<mi>max<\/mi><mo fence="true" stretchy="true">/);assert.match(s,/setScaleBase\(v\)/);assert.match(s,/scaleFromExponent\(v\[0\],base\)/);
 });

@@ -8,6 +8,8 @@ import type {SankeyCoverageGraph} from "../sankey-coverage";
 import type {SankeyQueryBranch} from "../sankey-query-tree";
 import type {Metadata} from "./value-domain";
 import type {OperandPair} from "./remote-graph";
+import type {CustomAggregation} from "./axis-specification";
+import type {CustomAggregationPreview} from "./executor";
 export type RemoteComparisonRequest={id:number;comparisonId:number;entry:string;pairs:readonly OperandPair[];metadata:Metadata};
 export type RemoteComparisonReply={comparisonId:number;values:number[]}|{comparisonId:number;error:string};
 export type EvidenceBytes={status:number;partial:boolean;scope:string;bytes:ArrayBuffer};
@@ -16,6 +18,7 @@ export type FocusSummary=Omit<FocusedTensorPopulation,"entries"|"axes"|"branches
 export type TensorWorkerCommands={
   compute:{input:{plan:TensorExecutionPlan;evidence?:EvidenceBytes;registry:ReturnType<TensorCatalog["workerSource"]>;kinds:ReturnType<typeof snapshotMaestroKindDefinitions>;remoteEntryPoints?:readonly string[]};output:null};
   focus:{input:{plan:TensorExecutionPlan;labels:LabelSnapshot};output:FocusSummary};
+  previewAggregation:{input:{branchId:string;selectedKey:string;custom:CustomAggregation};output:CustomAggregationPreview};
   focusedEvidence:{input:{plan:TensorExecutionPlan;path:SankeyQueryBranch[];evidence:EvidenceBytes};output:FocusSummary};
   page:{input:{rows:readonly ProviderResultRow[]};output:{geometry:SpiderGeometry;rows:ProviderResultRow[]}};
   correspondence:{input:{branchId:string;selectedKey:string};output:SankeyCoverageGraph};

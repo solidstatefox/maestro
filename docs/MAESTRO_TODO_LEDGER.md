@@ -30,3 +30,12 @@
 ## Testing limitations
 
 Source ZIPs have no `package.json`/`node_modules`; this environment cannot perform a production Next.js type-check, a running browser interaction test, or an authenticated Virtuoso reseed/query test. Static TypeScript/RDF checks and focused compiler tests are distinct from acceptance. Remaining runtime failures should be recorded with query XML, SPARQL, and transition traces, not silently marked resolved.
+
+
+## New — shared CodeBlock theme, Tensor aggregation preview, and editor layout
+
+- **Shared CodeBlock appearance:** every read-only and editable CodeBlock must follow the Sheet's Light/Dark/System theme setting (resolved theme), including CodeMirror surfaces, gutters, toolbar, selection, and syntax token colors. Keep strong contrast in both modes; numeric tokens must never render deep blue on a dark background.
+- **Tensor custom aggregation preview on literal-valued focus:** when a focused population intentionally retains root candidates and their completed root traces for a literal-only focus, preview must use the selected entry's retained trace. Do not try to match the selected root resource against the focused literal value; preserve strict nested-resource trace matching elsewhere.
+- **Axis editor → Aggregation tab cosmetics:** responsive editor layout, bounded/min-width-safe CodeBlock, readable argument-binding panel, predictable scrolling, and separated preview/result diagnostics. Presentation-only; preserve aggregation evaluation and bindings.
+- **Derived Facets dialog cosmetics:** constrain SPARQL CodeBlock to the dialog's available width; make Math tab content scroll within its pane; keep generated SPARQL, Preview, and diagnostics spaced and non-overlapping. Preserve Derived Facets behavior and query generation.
+- **Acceptance:** test all CodeBlocks in Light, Dark, and System settings; reproduce Compute on the supplied WikiPathways `fillColor` query; exercise nested resource focus; resize Axis and Derived Facets dialogs and verify no horizontal overflow or footer/preview overlap.

@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { ICON_STROKE_WIDTH } from "@/constants";
 import Script from "next/script";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import "@glideapps/glide-data-grid/dist/index.css";
 import { DisableNativeTooltips } from "@/components/ui/disable-native-tooltips";
 import { ThemeProvider } from "@/components/theme-provider";
 
@@ -22,7 +23,7 @@ export const metadata: Metadata = {
   description: "Virtuoso Faceted Browser",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="en"

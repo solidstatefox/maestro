@@ -37,7 +37,7 @@ export function decodeTensorEvidence(plan:TensorAuthoringPlan,projection:TensorE
   const columnByBranch=new Map(projection.columns.map(c=>[c.branchId,c.column]));
   const paths=sankeyEvidencePaths(plan.branches);
   if(JSON.stringify(projection.paths)!==JSON.stringify(paths.map(path=>path.map(b=>b.id))))bad("invalid relationship path projection");
-  const pathSets=paths.map(path=>({ids:new Set(path.map(b=>b.id)),required:path.filter(b=>b.hardRid).map(b=>b.id)}));
+  const pathSets=paths.map(path=>({branches:path,ids:new Set(path.map(b=>b.id))}));
   const hardIds=new Set(paths.flatMap(path=>path.filter(b=>b.hardRid).map(b=>b.id)));
   const observedHard=new Map<string,Set<string>>();
   const expectedColumns=[projection.rootColumn,projection.countColumn,...projection.columns.map(c=>c.column)];
@@ -63,15 +63,33 @@ export function decodeTensorEvidence(plan:TensorAuthoringPlan,projection:TensorE
       descend(b.children,child);
     }};descend(plan.branches,root);
     const boundIds=Object.keys(bindings);
-    if(!pathSets.some(path=>boundIds.every(id=>path.ids.has(id))&&path.required.every(id=>bindings[id]!==undefined)))
-      bad("evidence row is not a valid correlated relationship path");
+    // A row may contain several sibling projections (for example RGB
+    // derived BINDs). Validate each bound relationship against a rooted path:
+    // its mandatory ancestors must be present, but sibling/descendant paths
+    // are independent and need not be bound in this factorized row.
+    const validBoundPaths=boundIds.every(id=>pathSets.some(path=>{
+      const index=path.branches.findIndex(branch=>branch.id===id);
+      return index>=0&&path.branches.slice(0,index+1).every(branch=>!branch.hardRid||bindings[branch.id]!==undefined);
+    }));
+    // Factorization permits one ordinary RDF child path per parent row.
+    // Multiple sibling bindings are valid together only when every sibling is
+    // a derived BIND; those are independent projections, not RDF path joins.
+    const hasSiblingProduct=(branches:readonly TensorEvidenceBranch[],enforceSiblingConstraint=true):boolean=>{
+      const bound=branches.filter(branch=>bindings[branch.id]!==undefined);
+      // Multiple root properties are independent candidate axes, not a joined
+      // RDF child product. Apply the sibling-product guard only below a bound
+      // relationship, where branches share the same RDF parent resource.
+      return (enforceSiblingConstraint&&bound.length>1&&!bound.every(branch=>branch.derived))
+        ||bound.some(branch=>hasSiblingProduct(branch.children,true));
+    };
+    if(!validBoundPaths||hasSiblingProduct(plan.branches,false))bad("evidence row is not a valid correlated relationship path");
     if(hardIds.size){const rootKey=sankeyTermKey(root),seen=observedHard.get(rootKey)??new Set<string>();
       for(const id of boundIds)if(hardIds.has(id))seen.add(id);observedHard.set(rootKey,seen);}
     const key=JSON.stringify([sankeyTermKey(root),projection.columns.map(c=>bindings[c.branchId]?sankeyTermKey(bindings[c.branchId]):null)]);
     if(keys.has(key))bad("duplicate DISTINCT evidence row");keys.add(key);
     rows.push(Object.freeze({root,bindings:Object.freeze(bindings)}));
   }
-  for(const seen of observedHard.values())if(seen.size!==hardIds.size)bad("hard relationship was not witnessed for a candidate root");
+  for(const seen of observedHard.values())if(seen.size!==hardIds.size)bad("evidence row is not a valid correlated relationship path: hard relationship was not witnessed for a candidate root");
   signal?.throwIfAborted();return Object.freeze({scope:response.scope,rows:Object.freeze(rows),
     // Diagnostic projection is computed only on demand. Ranking needs rows,
     // not a second object graph for every bound relationship.
@@ -79,7 +97,7 @@ export function decodeTensorEvidence(plan:TensorAuthoringPlan,projection:TensorE
       const edges:CorrelatedEdge[]=[];
       for(let row=0;row<rows.length;row++){
         const {root,bindings}=rows[row];
-        const descend=(bs:readonly TensorEvidenceBranch[],parent:SankeyTerm|undefined)=>{for(const b of bs){const child=bindings[b.id];if(child&&parent)edges.push({...observedSankeyEdge(b,parent,child),root,row});descend(b.children,child);}};
+        const descend=(bs:readonly TensorEvidenceBranch[],parent:SankeyTerm|undefined)=>{for(const b of bs){const child=bindings[b.id];if(child&&parent&&!b.derived)edges.push({...observedSankeyEdge(b,parent,child),root,row});descend(b.children,child);}};
         descend(plan.branches,root);
       }
       return Object.freeze(edges);

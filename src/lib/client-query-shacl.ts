@@ -5,7 +5,7 @@ import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
  * The Record validator uses the same rdf-validate-shacl processor and report
  * data contract; the visible report component is shared without duplication. */
 import rdf from "@zazuko/env";
-import { getPreparedShaclValidator } from "@/lib/shacl-prepared-cache";
+import { getPreparedShaclValidator, personalShaclCacheScope } from "@/lib/shacl-prepared-cache";
 import { Writer } from "n3";
 import { createBlankNodeLabelAllocator } from "@/lib/bnode";
 import { personalContext, selectPersonal, type PersonalContext } from "@/lib/client-personal-sparql";
@@ -133,7 +133,7 @@ SELECT DISTINCT ?shape WHERE { GRAPH <${resolveGraph(GRAPH.SHACL_POLICIES, ctx.b
   const loadedShapes=await shapeRows(ctx,targetShapes,signal);
   const reports:ShaclValidationReport[]=[];
   for(const shape of targetShapes){signal.throwIfAborted();
-    reports.push(await evaluate(shape,root,completeShape(loadedShapes,shape),data,JSON.stringify([ctx.addr,ctx.session.graphStore,ctx.session.graphPrefix,ctx.session.authType])));}
+    reports.push(await evaluate(shape,root,completeShape(loadedShapes,shape),data,personalShaclCacheScope(ctx)));}
   if(!reports.length) throw new Error("No usable query-context SHACL shapes were returned.");
   const report=mergeReports(reports);
   if(!report.conforms) return {historyId,queryRoot:root,report,queryProviders:[]};
@@ -196,7 +196,7 @@ SELECT ?provider ?shape (MAX(?envelopeFlag) AS ?envelope) WHERE {
     try {
       const shapeData=completeShape(loadedShapes,shape);
       const isEnvelope = ["true","1"].includes(row.envelope?.value ?? "");
-      const check=await evaluate(shape,isEnvelope?envelope:root,shapeData,isEnvelope?contextData:data,JSON.stringify([ctx.addr,ctx.session.graphStore,ctx.session.graphPrefix,ctx.session.authType]));
+      const check=await evaluate(shape,isEnvelope?envelope:root,shapeData,isEnvelope?contextData:data,personalShaclCacheScope(ctx));
       outcomes.set(provider,(outcomes.get(provider)??true) && check.complete && check.conforms);
     } catch(error) {
       signal.throwIfAborted(); outcomes.set(provider,false);

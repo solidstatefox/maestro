@@ -933,7 +933,7 @@ typeof step.length === "string"
                   <StyledSelect
                     aria-label={`Target radix ${index + 1}`}
                     
-                    value={target}
+                    value={target ?? ""}
                     disabled={serverSoftwareLoading || targets.length === 0}
                     title="Choose the output representation"
                     onChange={event => setSteps(current => current.map(item =>

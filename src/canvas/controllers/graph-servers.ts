@@ -107,6 +107,7 @@ export function useGraphServersState() {
     setFctEndpoints,
     selectedEndpointId,
     observeGraphServerQuery,
+    updateEndpointMetadata,
     endpointStatuses,
     subscribeEndpointStatuses: healthController.subscribe,
     getEndpointStatuses: healthController.getSnapshot,

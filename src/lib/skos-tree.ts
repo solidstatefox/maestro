@@ -107,7 +107,7 @@ export function buildSkosPerspectiveQueries(queryXml:string,aggregateCards:reado
  if(!address)throw new Error("The active FCT query has no valid graph-server execution address.");
  const focus=compiled.target,scope=`{ SELECT DISTINCT ${focus} WHERE { ${where} } }`;
  const relation=`{ ?concept ?relation ?related . BIND(true AS ?outgoing) FILTER(?relation IN (<${SKOS}broader>, <${SKOS}narrower>, <${SKOS}broaderTransitive>, <${SKOS}narrowerTransitive>, <${SKOS}inScheme>, <${SKOS}hasTopConcept>, <${SKOS}topConceptOf>, <${SKOS}prefLabel>, <${RDFS}label>)) } UNION { ?related ?relation ?concept . BIND(false AS ?outgoing) FILTER(?relation IN (<${SKOS}broader>, <${SKOS}narrower>, <${SKOS}broaderTransitive>, <${SKOS}narrowerTransitive>, <${SKOS}hasTopConcept>)) }`;
- const hierarchyQuery=`${prefix} SELECT DISTINCT ?concept ?relation ?related WHERE {
+ const hierarchyQuery=`${prefix} SELECT DISTINCT ?concept ?relation ?related ?outgoing WHERE {
   ${scope}
   ?focus (<${SKOS}broader>|^<${SKOS}broader>|<${SKOS}narrower>|^<${SKOS}narrower>|<${SKOS}broaderTransitive>|^<${SKOS}broaderTransitive>|<${SKOS}narrowerTransitive>|^<${SKOS}narrowerTransitive>|<${SKOS}hasTopConcept>|^<${SKOS}hasTopConcept>)* ?concept .
   OPTIONAL { ${relation} }
@@ -155,7 +155,8 @@ export async function readSkosPerspectiveData(
  ]);
  signal.throwIfAborted();
  let aggregateRows:ReadonlyArray<Record<string,Binding>>=[];
- if(queries.aggregateQuery){try{aggregateRows=await selectSkosQuery(queries.addr,queries.aggregateQuery,signal,transport,"aggregate");}catch(error){for(const card of queries.aggregateColumns)queries.aggregateErrors.set(card.id,error instanceof Error?error.message:String(error));}}
+ if(queries.aggregateQuery){try{aggregateRows=await selectSkosQuery(queries.addr,queries.aggregateQuery,signal,transport,"aggregate");}catch(error){signal.throwIfAborted();for(const card of queries.aggregateColumns)queries.aggregateErrors.set(card.id,error instanceof Error?error.message:String(error));}}
+ signal.throwIfAborted();
  const hierarchyInput:Array<{subject:string;predicate:string;object:string;label?:string}>=[];
  for(const row of hierarchyRows){
   const concept=row.concept?.value??"",predicate=row.relation?.value??"",related=row.related?.value??"";

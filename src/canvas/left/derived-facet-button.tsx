@@ -1,5 +1,5 @@
 "use client";
-import { facetButtonFactory, completeFacetButton, facetTrayButtonClassName } from "@/components/ui/facet-button-factory";
+import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { Children, isValidElement, useEffect, useLayoutEffect, useRef, useMemo, useState, type ReactNode, type ReactElement } from "react";
 import { Braces, SquareFunction, Pencil, Copy, Check, ArrowRight, ArrowUp, ArrowDown, LoaderCircle, Plus, Trash2 } from "lucide-react";
@@ -102,7 +102,7 @@ export function DerivedFacetButton({ source, coordinator, scope, generation, ses
     } finally {if (controller.current===next) {setBusy(false);controller.current=null;}}
   };
   return <div className="inline-flex items-center gap-1">
-    <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<Braces className="size-4" />), {"type":"button", "disabled":(busy), "className":`${facetTrayButtonClassName} disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-ring`, "onClick":(() => void extract()), "aria-label":"Extract approved derived facets"})} /><TooltipContent>Extract fields using an approved facet provider</TooltipContent></Tooltip>
+    <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<Braces className="size-4" />), {"type":"button", "disabled":(busy), "className":"disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-ring", "onClick":(() => void extract()), "aria-label":"Extract approved derived facets"})} /><TooltipContent>Extract fields using an approved facet provider</TooltipContent></Tooltip>
     {error && <ErrorDetails prefix="Facet provider" error={error} />}
   </div>;
 }

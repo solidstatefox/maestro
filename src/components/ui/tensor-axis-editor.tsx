@@ -33,6 +33,7 @@ import type {SankeyCoverageGraph} from "@/lib/sankey-coverage";
 import {D3SankeyDiagram} from "@/canvas/tab/analyze/d3-sankey";
 import {OrUidIcon} from "@/components/ui/or-uid-label";
 import {Checkbox} from "@/components/ui/checkbox";
+import {InputGroup,InputGroupAddon,InputGroupText} from "@/components/ui/input-group";
 import {savePersonalMathDefinition,loadPersonalMathDefinitions,resolveTensorMathDependencies,collectReferencedMathDefinitions,MATH_NAMESPACE,type MathFormulaDefinition,type MathFormulaKind} from "@/lib/tensor/math-dependencies";
 import {applyFctQueryDependencyRequirements} from "@/lib/fct-query-dependencies";
 import {loadPersonalAuthSession} from "@/lib/personal-auth";
@@ -182,7 +183,7 @@ function DistanceFunctionEditor({definitions,node,onChange,savedDefinitions,sess
     {!custom&&current&&<p className="text-xs text-muted-foreground">{current.domain} {current.formula}</p>}
   </div>;
 }
-function CustomAggregationEditor({node,onChange,branchId,variables,savedDefinitions,sessionAvailable,onSavePreference,onCompute}:{node:FctQueryNode;onChange:(n:FctQueryNode)=>void;branchId:string;variables:readonly {id:string;label:string;uri:string}[];savedDefinitions:readonly MathFormulaDefinition[];sessionAvailable:boolean;onSavePreference?:(value:boolean,name:string,version:string,nodeId:string)=>void;onCompute?:(branchId:string,custom:CustomAggregation)=>Promise<CustomAggregationPreview>}) {
+function CustomAggregationEditor({node,onChange,branchId,variables,savedDefinitions,sessionAvailable,onSavePreference,onCompute}:{node:FctQueryNode;onChange:(n:FctQueryNode)=>void;branchId:string;variables:readonly {id:string;label:string}[];savedDefinitions:readonly MathFormulaDefinition[];sessionAvailable:boolean;onSavePreference?:(value:boolean,name:string,version:string,nodeId:string)=>void;onCompute?:(branchId:string,custom:CustomAggregation)=>Promise<CustomAggregationPreview>}) {
   const id=useId(),latexNode=node.children.find(c=>c.name==="latex"),referenced=latexNode?.attributes.ref?savedDefinitions.find(d=>d.kind==="aggregation"&&d.name===latexNode.attributes.ref?.replace(/^math:/,"")&&d.version===latexNode.attributes.version):undefined;
   const latex=latexNode?.text??referenced?.latex??"",args=node.children.filter(c=>c.name==="argument");
   const [computeBusy,setComputeBusy]=useState(false),[computed,setComputed]=useState<CustomAggregationPreview>(),[computeError,setComputeError]=useState("");
@@ -195,7 +196,7 @@ function CustomAggregationEditor({node,onChange,branchId,variables,savedDefiniti
   let preview="",previewError="";if(latex){try{preview=katex.renderToString(latex,{throwOnError:true,displayMode:true,strict:"error",trust:false});}catch(e){previewError=e instanceof Error?e.message:String(e);}}
   const setLatex=(value:string)=>{if(value.length<=4096)onChange({...node,attributes:{...node.attributes,type:"custom"},children:[{...axisNode("latex"),text:value},...args]});};
   const setArgument=(index:number,nodeId:string)=>{const next=[...args],old=next[index];next[index]={...old,attributes:{...old.attributes,name:old.attributes.name??"x_"+(index+1),node:nodeId}};onChange({...node,children:[...node.children.filter(c=>c.name!=="argument"),...next]});};
-  const add=()=>onChange({...node,children:[...node.children.filter(c=>c.name!=="argument"),...args,axisNode("argument",{name:"x_"+(args.length+1),node:variables[0]?.id??"",comment:variables[0]?.label??""})]});
+  const add=()=>onChange({...node,children:[...node.children.filter(c=>c.name!=="argument"),...args,axisNode("argument",{name:"x_"+(args.length+1),node:variables[0]?.id??""})]});
   const remove=()=>onChange({...node,children:[...node.children.filter(c=>c.name!=="argument"),...args.slice(0,-1)]});
   return <div className="space-y-3 rounded-md border p-3"><div className="space-y-1"><Label htmlFor={id+"-formula"}>Custom aggregation formula</Label><CodeBlock code={latex} language="latex" editable onChange={setLatex} filename="aggregation.tex" className="h-44"/><p className="text-right text-xs text-muted-foreground">{latex.length.toLocaleString()} / 4,096</p>
     {sessionAvailable&&<div className="flex items-center gap-2"><Checkbox id={id+"-persist"} checked={persist} disabled={!sessionAvailable||!onSavePreference} onCheckedChange={value=>{const checked=value===true;if(!checked&&latexNode?.attributes.ref){if(!referenced){setPersist(true);return;}setLatex(referenced.latex);}setPersist(checked);onSavePreference?.(checked,definitionName,definitionVersion,node.id);}}/><Label htmlFor={id+"-persist"}>Save to my personal graph and reference this version</Label></div>}
@@ -206,7 +207,22 @@ function CustomAggregationEditor({node,onChange,branchId,variables,savedDefiniti
     {computeError&&<p role="status" className="text-xs text-destructive">{computeError}</p>}
     {computed&&<div className="space-y-2 rounded-md border p-3"><p className="text-xs text-muted-foreground">Sample candidate: <span className="break-all font-mono">{computed.sample}</span></p><div className="overflow-x-auto"><table className="w-full border-collapse text-xs"><thead><tr>{computed.variables.map((variable,index)=><th key={index} className="border-b px-2 py-1 text-left font-medium">{variable.name}</th>)}<th className="border-b px-2 py-1 text-left font-semibold">Result</th></tr></thead><tbody><tr>{computed.variables.map((variable,index)=><td key={index} className="max-w-56 break-all px-2 py-2 font-mono">{variable.value}</td>)}<td className="px-2 py-2 font-mono font-semibold">{computed.result}</td></tr></tbody></table></div></div>}
   </div><div className="space-y-2"><div className="flex items-center justify-between"><Label>Formal arguments and query bindings</Label><div className="flex gap-2"><Button type="button" size="sm" variant="outline" disabled={!args.length} onClick={remove}>Remove</Button><Button type="button" size="sm" variant="outline" disabled={!variables.length||args.length>=16} onClick={add}>Add argument</Button></div></div>
-    {args.map((argument,index)=><div key={argument.attributes.name} className="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-2"><div className="space-y-1"><Label>{argument.attributes.name}</Label><Input aria-label={argument.attributes.name+" argument label"} value={argument.attributes.comment??""} placeholder="Argument label" onChange={e=>{const next=[...args];next[index]={...argument,attributes:{...argument.attributes,comment:e.target.value}};onChange({...node,children:[...node.children.filter(c=>c.name!=="argument"),...next]});}}/></div><Select value={argument.attributes.node??""} onValueChange={value=>setArgument(index,value)}><SelectTrigger aria-label={"Bind "+argument.attributes.name}><SelectValue placeholder="Choose a query variable">{variables.find(v=>v.id===argument.attributes.node)?.label?`${variables.find(v=>v.id===argument.attributes.node)!.label} → ${variables.find(v=>v.id===argument.attributes.node)!.uri} → ?${argument.attributes.node}`:undefined}</SelectValue></SelectTrigger><SelectContent>{variables.map(v=><SelectItem key={v.id} value={v.id}>{v.label} → {v.uri} → ?{v.id}</SelectItem>)}</SelectContent></Select></div>)}
+    {args.map((argument,index)=>{
+      const name=argument.attributes.name??`x_${index+1}`;
+      const latexName=katexOptionHtml(name);
+      const selected=variables.find(v=>v.id===argument.attributes.node);
+      return <InputGroup key={name} className="min-w-0 flex-nowrap">
+        <InputGroupAddon className="border-r">
+          <InputGroupText className="font-mono text-sm font-medium" dangerouslySetInnerHTML={{__html:latexName}}/>
+        </InputGroupAddon>
+        <Select value={argument.attributes.node??""} onValueChange={value=>setArgument(index,value)}>
+          <SelectTrigger aria-label={`Bind ${name}`} className="h-9 min-w-0 flex-1 border-0 bg-transparent shadow-none focus-visible:ring-0">
+            <SelectValue placeholder="Choose a direct child node">{selected?`${selected.label} · ?${selected.id}`:undefined}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>{variables.map(v=><SelectItem key={v.id} value={v.id}>{v.label} · ?{v.id}</SelectItem>)}</SelectContent>
+        </Select>
+      </InputGroup>;
+    })}
     {!variables.length&&<p className="text-xs text-muted-foreground">No projected query variables are available for raw candidate bindings.</p>}<p className="text-xs text-muted-foreground">The formula is portable; these bindings belong to this query. Added Arguments bind the raw RDF object from candidate evidence. Use \\delta(x_*) for the axis Distance function or \\nu\\delta(x_*) for its normalized form. Direct arithmetic requires a numeric literal; \\delta(x_*) overloads the selected axis's three-argument Distance function, and \\nu\\delta(x_*) applies that axis's configured Normalization.</p>
   </div></div>;
 }
@@ -337,16 +353,16 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
   const missing=childNamed(axis,"missing")?.attributes.iri??MUI+"MissingZero";
   const ties=childNamed(axis,"ties")?.attributes.policy??"first";
   const setPenalty=(kind:"semantic"|"cardinality",key:"under"|"over",v:string)=>{const prev=childNamed(penalty,kind)??axisNode(kind);setChild("penalty",replaceNamedChild(penalty,kind,{...prev,attributes:{...prev.attributes,[key]:v}}));};
-  const aggregationVariables: {id:string;label:string;uri:string}[]=[];
-  const collectAggregationVariables=(nodes:readonly FctQueryNode[],parentIsRoot=true)=>nodes.forEach(n=>{
-    if((n.name==="property"||n.name==="property-of")&&n.id){
-      const excluded=["true","yes","1"].includes((n.attributes.exclude??"").toLowerCase());
-      const projected=axisFeatureIds(n).length>0||(!parentIsRoot&&Boolean(n.attributes.rid)&&!n.attributes.uid&&!excluded);
-      if(projected)aggregationVariables.push({id:n.id,label:n.text||toLabel(n.attributes.iri??"",n.name==="property-of"?"Role":"Property")||n.id,uri:n.attributes.iri??""});
-    }
-    collectAggregationVariables(n.children,false);
+  // Custom aggregation arguments bind only to projected direct children of
+  // the node whose axis is being edited; never expose unrelated query branches.
+  const aggregationVariables: {id:string;label:string}[]=node.children.flatMap(child=>{
+    if((child.name!=="property"&&child.name!=="property-of")||!child.id)return [];
+    const excluded=["true","yes","1"].includes((child.attributes.exclude??"").toLowerCase());
+    const projected=axisFeatureIds(child).length>0||(Boolean(child.attributes.rid)&&!child.attributes.uid&&!excluded);
+    if(!projected)return [];
+    const label=child.attributes.label||child.text||toLabel(child.attributes.iri??"",child.name==="property-of"?"Role":"Property")||child.id;
+    return [{id:child.id,label}];
   });
-  collectAggregationVariables(draft.children);
   const validateCustomAggregationBindings=(targetAxis:FctQueryNode)=>{const aggregation=childNamed(targetAxis,"aggregation");if(aggregation?.attributes.type!=="custom")return;const args=aggregation.children.filter(child=>child.name==="argument");if(!args.length)throw new Error("A custom aggregation formula requires at least one raw query-variable binding.");for(const argument of args){const id=argument.attributes.node??"";if(!aggregationVariables.some(variable=>variable.id===id))throw new Error(`Custom aggregation argument ${argument.attributes.name??""} must bind to a projected query variable for raw candidate evidence.`);}};
   let validationError="";
   try {

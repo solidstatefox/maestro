@@ -71,7 +71,15 @@ export function decodeTensorEvidence(plan:TensorAuthoringPlan,projection:TensorE
       const index=path.branches.findIndex(branch=>branch.id===id);
       return index>=0&&path.branches.slice(0,index+1).every(branch=>!branch.hardRid||bindings[branch.id]!==undefined);
     }));
-    if(!validBoundPaths)bad("evidence row is not a valid correlated relationship path");
+    // Factorization permits one ordinary RDF child path per parent row.
+    // Multiple sibling bindings are valid together only when every sibling is
+    // a derived BIND; those are independent projections, not RDF path joins.
+    const hasSiblingProduct=(branches:readonly TensorEvidenceBranch[]):boolean=>{
+      const bound=branches.filter(branch=>bindings[branch.id]!==undefined);
+      return (bound.length>1&&!bound.every(branch=>branch.derived))
+        ||bound.some(branch=>hasSiblingProduct(branch.children));
+    };
+    if(!validBoundPaths||hasSiblingProduct(plan.branches))bad("evidence row is not a valid correlated relationship path");
     if(hardIds.size){const rootKey=sankeyTermKey(root),seen=observedHard.get(rootKey)??new Set<string>();
       for(const id of boundIds)if(hardIds.has(id))seen.add(id);observedHard.set(rootKey,seen);}
     const key=JSON.stringify([sankeyTermKey(root),projection.columns.map(c=>bindings[c.branchId]?sankeyTermKey(bindings[c.branchId]):null)]);

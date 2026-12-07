@@ -70,7 +70,10 @@
     "xml-formatter": "^3.7.0",
     "xslt3": "^2.7.0",
     "xstate": "^5.33.4",
-    "@cortex-js/compute-engine": "0.126.2"
+    "@cortex-js/compute-engine": "0.126.2",
+    "@glideapps/glide-data-grid": "6.0.3",
+    "marked": "^4.3.0",
+    "react-responsive-carousel": "^3.2.23"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",
@@ -86,5 +89,11 @@
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5"
+  },
+  "overrides": {
+    "@glideapps/glide-data-grid": {
+      "react": "$react",
+      "react-dom": "$react-dom"
+    }
   }
 }

@@ -175,7 +175,7 @@ export async function readSkosPerspectiveData(
   numericFacets.add(predicate);
   const facets=mutable.get(concept)??new Map<string,SkosNumericValue[]>();
   const values=facets.get(predicate)??[];
-  values.push(Object.freeze({sampleId:`${concept}\u0000${predicate}\u0000${lexical}`,value}));
+  values.push(Object.freeze({sampleId:`${concept}\u0000${predicate}\u0000${lexical}\u0000${row.numericValue?.datatype??""}\u0000${row.numericValue?.["xml:lang"]??""}`,value}));
   facets.set(predicate,values);mutable.set(concept,facets);
  }
  const numericOwn=new Map<string,ReadonlyMap<string,readonly SkosNumericValue[]>>();

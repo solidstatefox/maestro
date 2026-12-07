@@ -2,7 +2,7 @@
 import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { Children, isValidElement, useEffect, useLayoutEffect, useRef, useMemo, useState, type ReactNode, type ReactElement } from "react";
-import { Braces, SquareFunction, Pencil, Copy, Check, ArrowRight, ArrowUp, ArrowDown, LoaderCircle, Plus, Trash2 } from "lucide-react";
+import { Braces, SquareFunction, Pencil, Copy, Check, ArrowRight, ArrowUp, ArrowDown, LoaderCircle, Plus, Trash2, RefreshCw } from "lucide-react";
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -184,9 +184,22 @@ window.setTimeout(() => setServerCopyStatus(""), 1200);
 const [mode,setMode]=useState<DerivedPassMode | "pipeline">("functions");
 const [bifSearch,setBifSearch]=useState("");
 const [bifStage,setBifStage]=useState<DerivedBifStage|null>(null);
+const [refreshingBif,setRefreshingBif]=useState(false);
 const bifCatalog: BifFunctionMetadata[] = graphServer?.metadata?.bif.complete ? graphServer.metadata.bif.functions.filter(item=>item.maxArgCount!==0) : [];
 const selectedBif = bifCatalog.find(item => item.canonicalName === bifStage?.canonicalName);
 const matchingBifs = bifCatalog.filter(item => [item.canonicalName,...item.aliases.map(alias=>alias.value),item.returnType?.value ?? ""].join(" ").toLowerCase().includes(bifSearch.trim().toLowerCase()));
+useEffect(() => {
+  const onComplete = (event: Event) => {
+    const detail = (event as CustomEvent<{endpoint?:string;success?:boolean;error?:string}>).detail;
+    if (detail?.endpoint !== graphServer?.url) return;
+    setRefreshingBif(false);
+    if (!detail.success) setError(detail.error || "Graph Server metadata refresh failed.");
+    else setError("");
+  };
+  window.addEventListener("maestro:graph-server-metadata-refresh-complete", onComplete);
+  return () => window.removeEventListener("maestro:graph-server-metadata-refresh-complete", onComplete);
+}, [graphServer?.url]);
+
 const [pipeline,setPipeline]=useState<DerivedPassMode[]>([]);
 const [nextPipelineMode,setNextPipelineMode]=useState<DerivedPassMode>("functions");
   const [expression,setExpression]=useState(""),[error,setError]=useState("");
@@ -1324,6 +1337,17 @@ typeof step.length === "string"
       Functions are enumerated from this Graph Server's Virtuoso BIF registry. The incoming pipeline value is bound to the first argument; remaining arguments are ordered SPARQL expressions.
     </p>
     <Input aria-label="Search BIF functions" value={bifSearch} onChange={event=>setBifSearch(event.target.value)} placeholder="Search canonical names and aliases…" />
+    <div className="flex items-center justify-between gap-2">
+      <span className="text-xs text-muted-foreground">{graphServer?.metadata?.bif.complete ? `${graphServer.metadata.bif.functionCount.toLocaleString()} functions · ${graphServer.metadata.discoveredAt}` : "Catalog not loaded"}</span>
+      <Button type="button" size="sm" variant="outline" disabled={!graphServer || refreshingBif} onClick={()=>{
+        setRefreshingBif(true);
+        window.dispatchEvent(new CustomEvent("maestro:graph-server-metadata-refresh",{detail:{endpoint:graphServer.url}}));
+      }}>
+        <RefreshCw className={refreshingBif?"mr-1 size-3.5 animate-spin":"mr-1 size-3.5"} aria-hidden="true"/>
+        {refreshingBif?"Refreshing…":"Refresh catalog"}
+      </Button>
+    </div>
+
     <StyledSelect aria-label="Virtuoso BIF function" className="w-full" value={bifStage?.canonicalName ?? ""} onChange={event=>{
       const spec=bifCatalog.find(item=>item.canonicalName===event.target.value);
       if(!spec){setBifStage(null);return;}

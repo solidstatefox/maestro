@@ -12,7 +12,7 @@ const presentation=load('src/lib/tensor/resemblance-presentation.ts',{'../provid
 const term=value=>({type:'uri',value});
 function geometry(){
  const axes=['a','b','c','d'].map(id=>({branch:{id,iri:`urn:${id}`},features:[{id:`f${id}`,term:term(`urn:prototype:${id}`),children:[]}]}));
- const child={score:.9};const pair=(name,closeness,extra={})=>({candidate:term(`urn:${name}`),candidateKey:name,state:'scored',closeness,...extra});
+ const child={axes:[]};const pair=(name,closeness,extra={})=>({candidate:term(`urn:${name}`),candidateKey:name,state:'scored',closeness,...extra});
  const trace={axes:axes.map(({branch,features})=>({branchId:branch.id,features:[{featureId:features[0].id,state:'scored',closeness:.9,winner:'winner',winners:['winner'],pairs:branch.id==='a'?[pair('winner',.9,{child}),pair('loser',.2),pair('unknown',null,{state:'unknown'})]:[pair('winner',.9)]}]}))};
  return {child,trace,geom:presentation.makeSpiderGeometry(axes,[{key:'urn:r',label:'R',color:'#123456',trace}],x=>x)};
 }

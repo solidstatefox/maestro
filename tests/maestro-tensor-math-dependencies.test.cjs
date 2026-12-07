@@ -94,7 +94,8 @@ test('shared definitions are imported immutably into the recipient personal Tens
       selectPersonal:async query=>query.includes('COUNT(*)')?[{count:{type:'literal',value:String(localRows.length)}}]:localRows,
       updatePersonal:async update=>{writes.push(update);localRows=formulaRows();}
     },
-    '../constants/graphs':{GRAPH:{TENSOR:'urn:tensor'},resolveGraph:(_name,base)=>base}
+    '../constants/graphs':{GRAPH:{TENSOR:'urn:tensor'},resolveGraph:(_name,base)=>base},
+    './math-constants':{MATH_NAMESPACE:'gttp://ggg.maestro.ecosys/ns/math#'}
   });
   const calls=[],api={
     executeQuery:async request=>{calls.push(request);return request.sparql.includes('COUNT(*)')?xmlResult([{count:{type:'literal',value:String(formulaRows().length),datatype:'http://www.w3.org/2001/XMLSchema#integer'}}]):xmlResult(formulaRows());},

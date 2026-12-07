@@ -7,7 +7,7 @@ import { createGraphServerSelectionController } from "@/lib/app-lifecycle/graph-
 import { initializeMaestroStorage } from "@/lib/maestro-storage";
 import { collectSharedGraphServer, flattenGraphServerDirectory, readGraphServerDirectory, validGraphServerUrl } from "@/lib/graph-server-directory";
 import type { EndpointOption, EndpointStatus } from "@/canvas/top/appbar";
-import type { GraphServerMetadata } from "@/lib/server-metadata";
+import type { GraphServerMetadata, GraphServerSoftware } from "@/lib/server-metadata";
 
 /** State owned by the graph-servers subsystem. Query-tree mutations still use the authoritative FCT store. */
 export function useGraphServersState() {
@@ -63,6 +63,14 @@ export function useGraphServersState() {
     });
   }, [selectionController]);
   const observeGraphServerQuery = observeAndCollectGraphServerQuery;
+  /** Publish the software/version probe immediately, before potentially lengthy BIF enumeration. */
+  const updateEndpointSoftware = useCallback((url: string, software: GraphServerSoftware) => {
+    const update = (rows: EndpointOption[]) => rows.map(row =>
+      row.url === url || graphServerUrlMatches(row.url, url, row.schemeInferred) ? { ...row, software } : row);
+    setManagedEndpoints(update);
+    setFctEndpoints(update);
+    setSharedEndpoints(update);
+  }, []);
   /** Attach first-touch metadata to the existing endpoint objects; endpoint URL remains identity. */
   const updateEndpointMetadata = useCallback((url: string, metadata: GraphServerMetadata) => {
     const update = (rows: EndpointOption[]) => rows.map(row =>
@@ -108,6 +116,7 @@ export function useGraphServersState() {
     selectedEndpointId,
     observeGraphServerQuery,
     updateEndpointMetadata,
+    updateEndpointSoftware,
     endpointStatuses,
     subscribeEndpointStatuses: healthController.subscribe,
     getEndpointStatuses: healthController.getSnapshot,

@@ -81,7 +81,7 @@ LIMIT 1`;
 
   return {
     product: row?.product?.value ?? "Unknown",
-    version: row?.version?.value ?? "",
+    version: row?.version?.value ?? null,
     buildDate: row?.buildDate?.value ?? "",
   };
 }

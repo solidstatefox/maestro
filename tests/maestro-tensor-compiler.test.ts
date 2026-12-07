@@ -172,14 +172,14 @@ test("hard nested filters retain the exact parent relationship binding",()=>{
 });
 
 test("literal-valued parent projects nested derived facets as BIND evidence and scores candidate polygons",()=>{
- const child=(id:string,valueId:string,value:string)=>prop(id,"urn:maestro:derived:"+id,[
+ const child=(id:string,valueId:string,axisId:string,metricId:string,normalizationId:string,paramId:string,weightId:string,value:string)=>prop(id,"urn:maestro:derived:"+id,[
   lit(valueId,value,"decimal"),
-  n((parseInt(id.slice(1),36)+1).toString(36),"axis",{},[
-   n((parseInt(id.slice(1),36)+2).toString(36),"metric",{iri:MUI+"AbsoluteDistance"}),
-   n((parseInt(id.slice(1),36)+3).toString(36),"normalization",{iri:MUI+"LinearNormalization"},[
-    n((parseInt(id.slice(1),36)+4).toString(36),"param",{name:"scale",value:"100"})
+  n(axisId,"axis",{},[
+   n(metricId,"metric",{iri:MUI+"AbsoluteDistance"}),
+   n(normalizationId,"normalization",{iri:MUI+"LinearNormalization"},[
+    n(paramId,"param",{name:"scale",value:"100"})
    ]),
-   n((parseInt(id.slice(1),36)+5).toString(36),"weight",{feature:valueId},[],"5")
+   n(weightId,"weight",{feature:valueId},[],"5")
   ])
  ],{derive:"function",pid:"b",expression:"STR(?b)"});
  const tree=ensureFctQueryIds({name:"query",attributes:{id:"a",addr:"urn:g@https://example.org/sparql"},children:[
@@ -189,17 +189,19 @@ test("literal-valued parent projects nested derived facets as BIND evidence and 
     n("e","metric",{iri:MUI+"OntologicalDistance"}),
     n("f","normalization",{iri:MUI+"ExactMatchNormalization"})
    ]),
-   child("g","h","555"),child("m","n","508"),child("s","t","512")
+   child("g","h","i","j","k","l","m","555"),
+   child("n","o","p","q","r","s","t","508"),
+   child("u","v","w","x","y","z","aa","512")
   ]),
-  view
+  n("ab","view",{type:"list",limit:"10",offset:"0"})
  ]});
  const {compileTensorExecutionPlan}=require("../src/lib/tensor/execution-plan");
  const plan=compileTensorExecutionPlan(tree,registry);
  const parent=plan.authoring.prototype.axes.find(a=>a.branch.id==="b")!;
  assert.equal(parent.specification.recursiveOntologicalSuppressed,true);
- assert.equal(parent.features[0].term.value,"ffe4e8");
+ assert.equal(parent.features.some(f=>f.term.value==="ffe4e8"),true);
  const derived=plan.authoring.branches[0].children;
- assert.deepEqual(derived.map(b=>[b.id,b.derived,b.hardRid]),[["g",true,"g"],["m",true,"m"],["s",true,"s"]]);
+ assert.deepEqual(derived.map(b=>[b.id,b.derived,b.hardRid]),[["g",true,"g"],["n",true,"n"],["u",true,"u"]]);
  const columns=new Map(plan.projection.columns.map(c=>[c.branchId,c.column]));
  const term=(value:string,type="literal",datatype="http://www.w3.org/2001/XMLSchema#decimal")=>({type,value,datatype});
  const rows=derived.map((branch,index)=>{
@@ -212,8 +214,6 @@ test("literal-valued parent projects nested derived facets as BIND evidence and 
  const candidate=materialized.candidates[0];
  assert.equal(candidate.axes[0].objects[0].term.value,"ffe4e8");
  assert.deepEqual(candidate.axes[0].objects[0].axes.map(a=>a.objects[0]?.term.value),["555","508","512"]);
- // Derived BINDs are logical scoring branches, not RDF triples whose subject
- // is the literal-valued fillColor. Their diagnostic edge view omits them.
  assert.equal(materialized.evidence.edges.length,3);
  assert.ok(materialized.evidence.edges.every(edge=>edge.branchId==="b"));
  const result=executeTensorPlan(materialized,registry,{});

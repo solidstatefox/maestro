@@ -328,7 +328,7 @@ export function createPersonalFacetValuesQuery(
   const values = !href && direction === "reverse" && selected?.name === "property-of"
     ? createPersonalRoleValuesQuery(clean, selected)
     : createPropertyWidgetQuery(clean, propertyUri, direction, nodeId, true, href);
-  const countCarrierId = href ? (focus.attributes.id ?? clean.attributes.id ?? "s1") : findViewCarrierId(clean);
+  const countCarrierId = findViewCarrierId(clean);
   if (!/^[a-z][a-z0-9]*$/.test(countCarrierId)) throw new Error("Personal facet count requires a canonical focus node ID.");
   const countExpression = `COUNT(DISTINCT ?${countCarrierId})`;
   return setQueryViewAttributes(values, {

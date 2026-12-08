@@ -161,6 +161,62 @@ const literalTerm = (value: string, language?: string, datatype?: SparqlTerm): S
 const termExpr = (term: SparqlTerm): SparqlExpression => ({ kind: "term", term });
 const binary = (operator: string, left: SparqlExpression, right: SparqlExpression): SparqlExpression => ({ kind: "binary", operator, left, right });
 
+/** Parse producer-owned ORDER BY expressions. Only canonical FCT node-ID
+ * variables are permitted; compiler-private aliases are deliberately opaque. */
+function parseFctSortOrders(root: XmlNode, viewNode: XmlNode | null): SparqlOrder[] {
+  const ascending = (viewNode?.attributes["sort-asc"] ?? "").trim();
+  const descending = (viewNode?.attributes["sort-desc"] ?? "").trim();
+  if (ascending && descending) throw new Error("Malformed FCT Query: specify either sort-asc or sort-desc, not both.");
+  const source = ascending || descending;
+  if (!source) return [];
+  if (source.length > 8192) throw new Error("Malformed FCT Query: sort expression exceeds 8192 characters.");
+  const knownIds = new Set<string>();
+  const collect = (node: XmlNode): void => {
+    const id = node.attributes.id ?? "";
+    if (id) knownIds.add(id);
+    node.children.forEach(collect);
+  };
+  collect(root);
+  const fail = (): never => { throw new Error("Malformed FCT Query: invalid producer sort expression or unknown FCT node ID."); };
+  const expressions: string[] = [];
+  let start = 0, depth = 0, quote = "", iri = false, escaped = false;
+  const push = (end: number) => {
+    const expression = source.slice(start, end).trim();
+    if (!expression) fail();
+    expressions.push(expression);
+    start = end + 1;
+  };
+  for (let i = 0; i < source.length; i++) {
+    const ch = source[i];
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (ch === "\\\\") escaped = true;
+      else if (ch === quote) quote = "";
+      continue;
+    }
+    if (iri) { if (ch === ">") iri = false; continue; }
+    if (ch === '"' || ch === "'") { quote = ch; continue; }
+    if (ch === "<" && /[A-Za-z][A-Za-z0-9+.-]*:/.test(source.slice(i + 1))) { iri = true; continue; }
+    if (ch === "{" || ch === "}" || ch === ";" || ch === "#" || ch === "\\n" || ch === "\\r" || ch === "\\u0000") fail();
+    if (ch === "(") depth++;
+    else if (ch === ")") { if (--depth < 0) fail(); }
+    else if (ch === "?" ) {
+      const match = source.slice(i + 1).match(/^([A-Za-z][A-Za-z0-9]*)/);
+      if (!match || !/^[a-z][a-z0-9]*$/.test(match[1]) || !knownIds.has(match[1])) fail();
+      i += match[1].length;
+    } else if (ch === "," && depth === 0) push(i);
+  }
+  if (quote || iri || depth !== 0) fail();
+  const last = source.slice(start).trim();
+  if (!last) fail();
+  expressions.push(last);
+  if (expressions.some(expression => /^(?:ASC|DESC)\\s*\\(/i.test(expression))) fail();
+  return expressions.map(expression => ({
+    expression: termExpr({ kind: "raw-term", value: expression }),
+    direction: ascending ? "ASC" : "DESC",
+  }));
+}
+
 /** Parse the bounded, read-only expression fragment carried by kindFilter.
  * This grammar is generic: no Kind identifiers, registry or runtime state.
  * Only the reserved operand is substituted; literals and IRIs remain intact.
@@ -1127,7 +1183,7 @@ export type FctFederationContext = {
   providerOtcGraph?: string;
 };
 
-export function compileFctXmlToSparql(xml: string, requestedView?: string, graphOnly = false, countOnly = false, discoverGraph: boolean | "first" = false, countFreeFacet = false, federation?: FctFederationContext, preferredLanguage = effectiveMaestroLanguage(), statusCandidateIris?: readonly string[], predicateAnalysisStage?: PredicateAnalysisStage, tensorEvidenceStage?: TensorEvidenceStage, preserveScopeBindings = false, populationFirstFacetBenchmark = false, observation?: {facetId:string; page:readonly SparqlBindingTerm[]; previewExpression?:string; previewInputExpression?:string; allowedBifFunctions?:readonly string[]}, orderResults = false): CompiledFctQuery {
+export function compileFctXmlToSparql(xml: string, requestedView?: string, graphOnly = false, countOnly = false, discoverGraph: boolean | "first" = false, countFreeFacet = false, federation?: FctFederationContext, preferredLanguage = effectiveMaestroLanguage(), statusCandidateIris?: readonly string[], predicateAnalysisStage?: PredicateAnalysisStage, tensorEvidenceStage?: TensorEvidenceStage, preserveScopeBindings = false, populationFirstFacetBenchmark = false, observation?: {facetId:string; page:readonly SparqlBindingTerm[]; previewExpression?:string; previewInputExpression?:string; allowedBifFunctions?:readonly string[]}, _orderResults = false): CompiledFctQuery {
   if (!xml.trim()) throw new Error("The FCT query XML is empty.");
   const validation = XMLValidator.validate(xml);
   if (validation !== true) {
@@ -1295,8 +1351,10 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
   const timeoutRaw = parseFctViewTimeout(viewNode?.attributes.timeout) ?? Number(root.attributes.timeout ?? 0);
   const timeoutMs = Number.isSafeInteger(timeoutRaw) && timeoutRaw >= 0 ? timeoutRaw : 0;
   if (synset && (timeoutRaw !== timeoutMs || timeoutMs > 2147483647)) throw new Error("Invalid property synset timeout.");
-  // Sheet-wide ordering is request context, never part of the shared FCT XML.
-  const shouldOrder = orderResults;
+  // Only the two explicitly deprecated legacy producers below still consult the
+  // Sheet-level switch. All migrated FCT views use producer-owned expressions.
+  const legacyOrderResults = _orderResults;
+  const sortOrders = parseFctSortOrders(root, viewNode);
   const badgesAttr = (viewNode?.attributes.badges ?? root.attributes.badges ?? "").trim().toLowerCase();
   const badgesEnabled = ["yes", "true", "1", "on"].includes(badgesAttr);
   const textNode = root.children.find((node) => node.name === "text");
@@ -2153,20 +2211,11 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       projections,
       where: facetWhere,
       groupBy: classTree ? [termExpr(facet), termExpr(parent)] : [termExpr(facet)],
-      // With "Order results" on, every non-count query carries an ORDER BY. Count ordering is
-      // used when the active Group By facet requests it; otherwise order by the facet IRI so
-      // pages are deterministic. ORDER BY runs before LIMIT/OFFSET, so pages are globally sorted.
-      // The class tree is always ordered by parent hierarchy (roots, whose parent is unbound, come first),
-      // so a limit truncates deterministically.
+      // Deprecated exception: Categories hierarchy keeps its established
+      // parent/child order until its producer supplies an explicit replacement.
       ...(classTree
         ? { orderBy: [{ expression: termExpr(parent), direction: "ASC" as const }, { expression: termExpr(facet), direction: "ASC" as const }] }
-        : shouldOrder
-        ? {
-            orderBy: viewNode?.attributes.sort === "count"
-              ? [{ expression: termExpr(outputVariable("n")), direction: "DESC" as const }, { expression: { kind: "function", name: "STR", args: [termExpr(facet)] } as SparqlExpression, direction: "ASC" as const }]
-              : [{ expression: { kind: "function", name: "STR", args: [termExpr(facet)] } as SparqlExpression, direction: "ASC" as const }],
-          }
-        : {}),
+        : sortOrders.length ? { orderBy: sortOrders } : {}),
       limit,
       offset,
     });
@@ -2175,7 +2224,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     query = buildStatusSelect({ directives, projections: [
       { expression: termExpr(target), as: outputVariable("c1") },
       { expression: { kind: "aggregate", name: "COUNT", distinct: false, expression: { kind: "term", term: { kind: "raw-term", value: "*" } } }, as: outputVariable("n") },
-    ], where: valueLanguageWhere, groupBy: [termExpr(target)], orderBy: shouldOrder ? [{ expression: termExpr(outputVariable("n")), direction: "DESC" }] : undefined, limit, offset });
+    ], where: valueLanguageWhere, groupBy: [termExpr(target)], orderBy: sortOrders.length ? sortOrders : undefined, limit, offset });
   } else if (view === FCT_VIEW_TYPES.ALPHABET) {
     // Group once per initial, counting distinct resources in the *same* FCT
     // focus and label-language scope as a scalar indexed count. Grouping the
@@ -2221,7 +2270,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       { expression: { kind: "aggregate", name: "COUNT", distinct: true, expression: termExpr(variable(rootId)) }, as: outputVariable("n") },
     ], where: graphTerm
       ? [{ kind: "graph", graph: graphTerm, patterns: [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)] }]
-      : [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)], groupBy: [bucket], orderBy: shouldOrder ? [{ expression: bucket, direction: "ASC" }] : undefined, limit, offset });
+      : [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)], groupBy: [bucket], orderBy: sortOrders.length ? sortOrders : undefined, limit, offset });
   } else if (view === FCT_VIEW_TYPES.GEO) {
     const lat = privateVariable("geo_lat", "lat"); const long = privateVariable("geo_long", "long");
     const geoWhere: SparqlPattern[] = [...scopedWhere,
@@ -2232,7 +2281,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       { expression: termExpr(lat), as: outputVariable("c1") },
       { expression: termExpr(long), as: outputVariable("c2") },
       { expression: termExpr(target), as: outputVariable("c3") },
-    ], where: geoWhere, orderBy: shouldOrder ? [entityRankOrder(target)] : undefined, limit, offset });
+    ], where: geoWhere, orderBy: sortOrders.length ? sortOrders : undefined, limit, offset });
   } else if (view === FCT_VIEW_TYPES.DESCRIBE) {
     if (kindFilteredDescribe && !describeBounds) {
       const seed: SparqlTerm = target;
@@ -2335,9 +2384,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         projections.push({ expression: { kind: "aggregate", name: "SAMPLE", distinct: false, expression: termExpr(badgeCol.variable) }, as: variable(badgeCol.colName) });
       }
     }
-    const orderByList: SparqlOrder[] | undefined = shouldOrder
-      ? [entityRankOrder(target)]
-      : undefined;
+    const orderByList: SparqlOrder[] | undefined = sortOrders.length ? sortOrders : undefined;
     query = buildStatusSelect({ directives, distinct: true, projections, where: indexedWhere, orderBy: orderByList,
       ...((badgesEnabled && state.badgeColumns?.length) ? { groupBy: [termExpr(target),
         ...(searchText && textPatterns ? [termExpr(privateVariable("text_value")),termExpr(privateVariable("text_predicate"))] : [])] } : {}),
@@ -2410,9 +2457,11 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const counterpart = view === FCT_VIEW_TYPES.LIST_SUBJECTS ? usageObject : usageSubject;
     const usageWhere = scopeWith([...traversal, ...preferredValueLanguageFilter(projected, viewNode, viewParent, preferredLanguage)]);
     const countExpression: SparqlExpression = { kind: "aggregate", name: "COUNT", distinct: true, expression: termExpr(counterpart) };
-    const sorted: SparqlOrder[] | undefined = countSorted && shouldOrder
+    // Deprecated Subjects/Objects ordering: retain the existing compiler-owned
+    // count semantics and private variables until its producer migration.
+    const sorted: SparqlOrder[] | undefined = countSorted && legacyOrderResults
       ? [{ expression: countExpression, direction: "DESC" }, { expression: { kind: "function", name: "STR", args: [termExpr(projected)] }, direction: "ASC" }]
-      : shouldOrder ? [{ expression: { kind: "function", name: "STR", args: [termExpr(projected)] }, direction: "ASC" }] : undefined;
+      : legacyOrderResults ? [{ expression: { kind: "function", name: "STR", args: [termExpr(projected)] }, direction: "ASC" }] : undefined;
     query = buildStatusSelect({ directives, distinct: !countSorted,
       projections: [{ expression: termExpr(projected), as: outputVariable("c1") },
         ...(countSorted ? [{ expression: countExpression, as: outputVariable("ct") }] : [])],
@@ -2459,10 +2508,8 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       { expression: termExpr(groupKey), as: outputVariable("c1") },
       { expression: groupCount, as: outputVariable("ct") },
     ];
-    const orderBy: SparqlOrder[] = bucket === "weekday-hour"
-      ? [{ expression: termExpr(privateVariable("weekday", "weekday")), direction: "ASC" }, { expression: termExpr(privateVariable("hour", "hour")), direction: "ASC" }]
-      : [{ expression: groupCount, direction: "DESC" },
-        { expression: { kind: "function", name: "STR", args: [termExpr(groupKey)] }, direction: "ASC" }];
+    // Grouping and count semantics are produced above; ordering belongs to the FCT producer.
+    const orderBy: SparqlOrder[] | undefined = sortOrders.length ? sortOrders : undefined;
     query = buildStatusSelect({ directives, projections, where: groupWhere,
       groupBy: bucket === "weekday-hour" ? [termExpr(privateVariable("weekday", "weekday")), termExpr(privateVariable("hour", "hour"))] : [termExpr(groupKey)],
       orderBy, limit, offset });
@@ -2505,8 +2552,8 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         ],
         where: [{ kind: "subquery", query: population }],
         groupBy: [termExpr(value)],
-        // The root Order results switch still controls sorting, never counting.
-        orderBy: shouldOrder ? [
+        // Deprecated Group By value-list ordering is retained for compatibility.
+        orderBy: legacyOrderResults ? [
           { expression: termExpr(count), direction: "DESC" },
           { expression: { kind: "function", name: "STR", args: [termExpr(value)] }, direction: "ASC" },
         ] : undefined,
@@ -2524,7 +2571,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         ...(isCountSorted
           ? {
               groupBy: [termExpr(target)],
-              ...(shouldOrder
+              ...(legacyOrderResults
                 ? {
                     orderBy: [
                       { expression: { kind: "aggregate", name: "COUNT", distinct: true, expression: termExpr(subjectTerm) }, direction: "DESC" as const },
@@ -2533,15 +2580,13 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
                   }
                 : {}),
             }
-          : shouldOrder
-              ? { orderBy: [entityRankOrder(target)] }
-              : {}),
+          : sortOrders.length ? { orderBy: sortOrders } : {}),
         limit,
         offset,
       });
     }
   } else {
-    query = buildStatusSelect({ directives, distinct: true, projections: [{ expression: termExpr(target), as: outputVariable("c1") }], where: scopedWhere, orderBy: shouldOrder ? [{ expression: { kind: "function", name: "STR", args: [termExpr(target)] }, direction: "ASC" }] : undefined, limit, offset });
+    query = buildStatusSelect({ directives, distinct: true, projections: [{ expression: termExpr(target), as: outputVariable("c1") }], where: scopedWhere, orderBy: sortOrders.length ? sortOrders : undefined, limit, offset });
   }
   return {
     query: root.children.some(function hasInline(node:XmlNode):boolean {return ["inline","function"].includes(node.attributes.derive ?? "") && (node.attributes.expression || "").includes("xsd:") || node.children.some(hasInline);})

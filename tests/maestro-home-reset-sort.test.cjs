@@ -35,7 +35,7 @@ const api=mod.exports.fctQueryTreeApi;
 test('Home reset clears sort expressions whose facet nodes are removed and preserves other view settings',()=>{
  const tree={name:'query',attributes:{id:'a',ctr:'af'},children:[
   {id:'ac',name:'property',attributes:{iri:'urn:example:sort-key'},children:[]},
-  {id:'m',name:'view',attributes:{
+  {id:'m',uiKey:'query-view',name:'view',attributes:{
    type:'table',limit:'100',offset:'25',indexLabels:'rdfs:label',
    'sort-asc':'?ac','custom-view-setting':'keep'
   },children:[]}
@@ -56,7 +56,7 @@ test('Home reset clears sort expressions whose facet nodes are removed and prese
 test('Home reset clears each legacy and directional sort attribute',()=>{
  for(const sort of ['sort-asc','sort-desc','sort']){
   const tree={name:'query',attributes:{id:'a',ctr:'af'},children:[
-   {id:'m',name:'view',attributes:{type:'list',limit:'30',offset:'0',[sort]:'?ac'},children:[]}
+   {id:'m',uiKey:'query-view',name:'view',attributes:{type:'list',limit:'30',offset:'0',[sort]:'?ac'},children:[]}
   ]};
   const reset=api.resetQuery(tree);
   assert.equal(Object.hasOwn(reset.children.find(node=>node.name==='view').attributes,sort),false);

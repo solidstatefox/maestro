@@ -190,14 +190,14 @@ function parseFctSortOrders(root: XmlNode, viewNode: XmlNode | null): SparqlOrde
     const ch = source[i];
     if (quote) {
       if (escaped) escaped = false;
-      else if (ch === "\\\\") escaped = true;
+      else if (ch === "\\") escaped = true;
       else if (ch === quote) quote = "";
       continue;
     }
     if (iri) { if (ch === ">") iri = false; continue; }
     if (ch === '"' || ch === "'") { quote = ch; continue; }
     if (ch === "<" && /[A-Za-z][A-Za-z0-9+.-]*:/.test(source.slice(i + 1))) { iri = true; continue; }
-    if (ch === "{" || ch === "}" || ch === ";" || ch === "#" || ch === "\\n" || ch === "\\r" || ch === "\\u0000") fail();
+    if (/[{};#\\r\\n\\u0000]/.test(ch)) fail();
     if (ch === "(") depth++;
     else if (ch === ")") { if (--depth < 0) fail(); }
     else if (ch === "?" ) {

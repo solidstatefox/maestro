@@ -6,6 +6,7 @@
 
 <gttp://ggg.maestro.ecosys/shacl/provider/entrypoint> a mui:Provider ;
     rdfs:label "Graph Servers" ;
+    mui:icon "server" ;
     mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/entrypoint-input>,
         <gttp://ggg.maestro.ecosys/shacl/provider/dcat-service-input>,
         <gttp://ggg.maestro.ecosys/shacl/provider/dcat-distribution-input>,
@@ -13,44 +14,54 @@
     mui:widget <gttp://ggg.maestro.ecosys/shacl/view#EntryPointCards> .
 
 <gttp://ggg.maestro.ecosys/shacl/provider/record-0-template-0> a mui:Provider ;
+    mui:icon "bookmark" ;
     mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/record-0-input> ;
     mui:widget <gttp://ggg.maestro.ecosys/shacl/template#BookmarkQueryResultsTemplate> .
 
 <gttp://ggg.maestro.ecosys/shacl/provider/record-0-template-1> a mui:Provider ;
+    mui:icon "bookmark" ;
     mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/record-0-input> ;
     mui:widget <gttp://ggg.maestro.ecosys/shacl/template#BookmarkRecordTemplate> .
 
 <gttp://ggg.maestro.ecosys/shacl/provider/record-1-template-2> a mui:Provider ;
+    mui:icon "book-open" ;
     mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/record-1-input-class-1>,
         <gttp://ggg.maestro.ecosys/shacl/provider/record-1-input-class-2>,
         <gttp://ggg.maestro.ecosys/shacl/provider/record-1-input-class-3> ;
     mui:widget <gttp://ggg.maestro.ecosys/shacl/template#DbpediaBookRecordTemplate> .
 
 <gttp://ggg.maestro.ecosys/shacl/provider/record-2-template-3> a mui:Provider ;
+    mui:icon "clapperboard" ;
     mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/record-2-input> ;
     mui:widget <gttp://ggg.maestro.ecosys/shacl/template#DbpediaFilmRecordTemplate> .
 
 <gttp://ggg.maestro.ecosys/shacl/provider/record-3-template-4> a mui:Provider ;
+    mui:icon "building-2" ;
     mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/record-3-input> ;
     mui:widget <gttp://ggg.maestro.ecosys/shacl/template#DbpediaOrganisationRecordTemplate> .
 
 <gttp://ggg.maestro.ecosys/shacl/provider/record-4-template-5> a mui:Provider ;
+    mui:icon "user-round" ;
     mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/record-4-input> ;
     mui:widget <gttp://ggg.maestro.ecosys/shacl/template#DbpediaPersonRecordTemplate> .
 
 <gttp://ggg.maestro.ecosys/shacl/provider/record-5-template-6> a mui:Provider ;
+    mui:icon "map-pin" ;
     mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/record-5-input> ;
     mui:widget <gttp://ggg.maestro.ecosys/shacl/template#DbpediaPlaceRecordTemplate> .
 
 <gttp://ggg.maestro.ecosys/shacl/provider/record-6-template-7> a mui:Provider ;
+    mui:icon "paw-print" ;
     mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/record-6-input> ;
     mui:widget <gttp://ggg.maestro.ecosys/shacl/template#DbpediaSpeciesRecordTemplate> .
 
 <gttp://ggg.maestro.ecosys/shacl/provider/record-7-template-8> a mui:Provider ;
+    mui:icon "briefcase-business" ;
     mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/record-7-input> ;
     mui:widget <gttp://ggg.maestro.ecosys/shacl/template#DbpediaWorkRecordTemplate> .
 
 <gttp://ggg.maestro.ecosys/shacl/provider/record-8-template-9> a mui:Provider ;
+    mui:icon "history" ;
     mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/record-8-input> ;
     mui:widget <gttp://ggg.maestro.ecosys/shacl/template#QueryHistoryVisitRecordTemplate> .
 

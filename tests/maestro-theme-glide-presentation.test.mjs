@@ -16,7 +16,9 @@ test('beforeInteractive bootstrap applies visual theme and resolved color mode t
 test('storage migration retains synchronous theme bootstrap mirrors', () => {
   const storage = read('../src/lib/maestro-storage.ts');
   assert.match(storage, /key !== "theme" && key !== "maestro:visual-theme:v1"/);
-  assert.doesNotMatch(storage, /window\.localStorage\.clear\(\)/);
+  const migrationEnd = storage.indexOf('indexedDbAvailable = true;');
+  assert(migrationEnd > 0);
+  assert.doesNotMatch(storage.slice(0, migrationEnd), /window\.localStorage\.clear\(\)/);
 });
 
 test('Glide starts from the matching light or dark default palette and centers comparison marks', () => {

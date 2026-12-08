@@ -4,6 +4,7 @@
 
 <gttp://ggg.maestro.ecosys/shacl/provider/kinds> a mui:Provider, mui:KindProvider ;
   rdfs:label "Kinds" ;
+  mui:icon "shapes" ;
   dct:description "Typed RDF object classification, shared by Configure, FCT kind filters and Record."@en ;
   mui:widget <gttp://ggg.maestro.ecosys/shacl/provider/kinds/web-url>, <gttp://ggg.maestro.ecosys/shacl/provider/kinds/text>, <gttp://ggg.maestro.ecosys/shacl/provider/kinds/numeric>, <gttp://ggg.maestro.ecosys/shacl/provider/kinds/date>, <gttp://ggg.maestro.ecosys/shacl/provider/kinds/email>, <gttp://ggg.maestro.ecosys/shacl/provider/kinds/phone>, <gttp://ggg.maestro.ecosys/shacl/provider/kinds/anynomous> .
 

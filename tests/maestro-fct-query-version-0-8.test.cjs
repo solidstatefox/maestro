@@ -15,10 +15,12 @@ function load(relative, imports={}) {
   return mod.exports;
 }
 const app=load('src/constants.ts');
+const prefixes=load('src/lib/rdf-prefixes.ts');
 const ids=load('src/lib/fct-node-identity.ts',{'../constants':app});
 const xml=load('src/lib/fct-query-serialize.ts',{
   './fct-node-identity':ids,
-  './fct-query-dependencies':{applyFctQueryDependencyRequirements:tree=>tree}
+  './fct-query-dependencies':{applyFctQueryDependencyRequirements:tree=>tree},
+  './rdf-prefixes':prefixes
 });
 const node=(name,id,attrs={})=>({name,id,attributes:attrs,children:[]});
 const query=(ctr,version)=>({name:'query',attributes:{xmlns:'http://openlinksw.com/services/facets/1.0',id:'a',ctr,...(version?{version}:{})},children:[node('view','b',{type:'list'})]});

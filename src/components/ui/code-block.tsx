@@ -181,7 +181,7 @@ export function CodeBlock({
         <span className={`truncate font-mono text-[11px] ${nexusTheme ? "text-muted-foreground" : lightTheme ? "text-slate-600" : "text-slate-300"}`}>{filename}</span>
         <div className="flex shrink-0 items-center gap-2">
           {editorUrl && <a href={editorUrl} target="_blank" rel="noopener noreferrer"
-            className={`inline-flex h-7 items-center gap-1 rounded border px-2 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${nexusTheme ? "border-input text-foreground hover:bg-accent focus-visible:ring-ring" : lightTheme ? "border-slate-300 text-slate-700" : "border-white/15 text-slate-200 hover:bg-white/10"}`}
+            className="inline-flex h-7 items-center gap-1 rounded border border-input bg-background px-2 text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             aria-label="Open SPARQL in Virtuoso query editor" title="Open in Virtuoso SPARQL editor (does not execute automatically)">
             <Play className="size-3.5" aria-hidden="true" />Execute
           </a>}
@@ -189,7 +189,7 @@ export function CodeBlock({
           <button
             type="button"
             onClick={() => setWrap((current) => !current)}
-            className={`inline-flex size-7 items-center justify-center rounded border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${nexusTheme ? "border-input text-foreground hover:bg-accent focus-visible:ring-ring" : lightTheme ? "border-slate-300 text-slate-700 hover:bg-slate-100" : "border-white/15 text-slate-200 hover:bg-white/10"} ${wrap ? (nexusTheme ? "bg-accent" : lightTheme ? "bg-slate-100" : "bg-white/15") : ""}`}
+            className={`inline-flex size-7 items-center justify-center rounded border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${wrap ? "bg-accent text-accent-foreground" : ""}`}
             aria-label={wrap ? "Disable line wrapping" : "Enable line wrapping"}
             aria-pressed={wrap}
             title={wrap ? "Disable line wrapping" : "Enable line wrapping"}
@@ -199,7 +199,7 @@ export function CodeBlock({
           <button
             type="button"
             onClick={() => void copyCode()}
-            className={`inline-flex size-7 items-center justify-center rounded border focus-visible:outline-none focus-visible:ring-2 ${nexusTheme ? "border-input bg-background text-foreground hover:bg-accent focus-visible:ring-ring" : lightTheme ? "border-slate-300 bg-white text-slate-700 hover:bg-slate-100 focus-visible:ring-sky-400" : "border-white/15 bg-transparent text-slate-200 hover:bg-white/10 focus-visible:ring-sky-400"}`}
+            className="inline-flex size-7 items-center justify-center rounded border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             aria-label={copied ? "Copied code" : "Copy code"}
             title={copied ? "Copied" : "Copy code"}
           >
@@ -208,7 +208,7 @@ export function CodeBlock({
           <button
             type="button"
             onClick={downloadCode}
-            className={`inline-flex size-7 items-center justify-center rounded border focus-visible:outline-none focus-visible:ring-2 ${nexusTheme ? "border-input text-foreground hover:bg-accent focus-visible:ring-ring" : "border-white/15 text-slate-200 hover:bg-white/10 focus-visible:ring-sky-400"}`}
+            className="inline-flex size-7 items-center justify-center rounded border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             aria-label="Download code"
             title="Download code"
           >

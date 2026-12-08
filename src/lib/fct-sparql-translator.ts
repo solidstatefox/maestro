@@ -199,7 +199,7 @@ function parseFctSortOrders(_root: XmlNode, viewNode: XmlNode | null): SparqlOrd
   const last = source.slice(start).trim();
   if (!last) fail();
   expressions.push(last);
-  if (expressions.some(expression => /^(?:ASC|DESC)\\s*\\(/i.test(expression))) fail();
+  if (expressions.some(expression => /^(?:ASC|DESC)\s*\(/i.test(expression))) fail();
   return expressions.map(expression => ({
     expression: termExpr({ kind: "raw-term", value: expression }),
     direction: ascending ? "ASC" : "DESC",

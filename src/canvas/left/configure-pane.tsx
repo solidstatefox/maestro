@@ -543,7 +543,7 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
                               />,
                               }]} />}
                             <Tooltip><TooltipTrigger render={<span
-                              className={`ml-auto shrink-0 px-2 text-xs font-normal ${(group === "Properties" && propertyFacetError) || (group === "Classes" && classFacetError) || (group === "Roles" && roleFacetError) ? "text-red-100" : "text-white/90"}`}
+                              className={`ml-auto shrink-0 px-2 text-xs font-normal ${(group === "Properties" && propertyFacetError) || (group === "Classes" && classFacetError) || (group === "Roles" && roleFacetError) ? "text-destructive" : "opacity-90"}`}
                               aria-live="polite"
                             >
                               {/* The request actor owns loading (including queue wait); the existing clock observes dispatch. */}
@@ -620,16 +620,16 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
   className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded disabled:cursor-not-allowed"
 >
   {isFacetExcluded(group, item.key) ? (
-    <SquareX className="size-4 rounded-[3px] bg-black text-white overflow-hidden" aria-hidden="true" />
+    <SquareX className="size-4 rounded-[3px] bg-muted text-foreground overflow-hidden" aria-hidden="true" />
   ) : (
-    <SquareCheck className="size-4 rounded-[3px] bg-black text-white overflow-hidden" aria-hidden="true" />
+    <SquareCheck className="size-4 rounded-[3px] bg-muted text-foreground overflow-hidden" aria-hidden="true" />
   )}
 </button>}
 									  <div className="min-w-0 flex-1 flex flex-col items-start gap-0">
                                       {group === "Properties" ? (
                                         <Tooltip><TooltipTrigger render={<button
                                           type="button"
-                                          className={`min-w-0 break-all text-sm text-left underline-offset-2 hover:underline cursor-pointer ${facetHoverPreview?.kind === "facet" && facetHoverPreview.uri === item.key && facetHoverPreview.direction === "forward" ? "text-purple-700 dark:text-purple-300" : item.count === 0 ? "text-destructive" : ""}`}
+                                          className={`min-w-0 break-all text-sm text-left underline-offset-2 hover:underline cursor-pointer ${facetHoverPreview?.kind === "facet" && facetHoverPreview.uri === item.key && facetHoverPreview.direction === "forward" ? "text-primary" : item.count === 0 ? "text-destructive" : ""}`}
                                           onMouseEnter={() => beginFacetHoverPreview(item.key, "forward", item.label, "configure")}
                                           onMouseLeave={clearTutorialPreview}
                                           onClick={(event) => { clearTutorialPreview(); if (orEditing === group) return; navigateIntoRelationship(item.key, "forward"); }}
@@ -765,9 +765,9 @@ onMouseLeave={() => {
 	className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded disabled:cursor-not-allowed"
   >
     {shiftKeyDown && hoveredFacetKey === item.key ? (
-      <SquareX className="size-4 rounded bg-black text-white" aria-hidden="true" />
+      <SquareX className="size-4 rounded bg-muted text-foreground" aria-hidden="true" />
     ) : (
-      <SquarePlus className="size-4 rounded text-black hover:bg-black hover:text-white" aria-hidden="true" />
+      <SquarePlus className="size-4 rounded text-muted-foreground hover:bg-accent hover:text-foreground" aria-hidden="true" />
     )}
   </button>
 ) : group === "Classes" ? (

@@ -112,7 +112,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   if(source?.bubbles?.length)return {kind:GridCellKind.Bubble,data:source.bubbles,allowOverlay:false,copyData:source.copy,themeOverride};
   const displayData=present?"●":source?source.display:text||"—";
   const data=source?.copy??(column===0&&row?.uri?row.uri:(nodeTitle(cell)??text)||"");
-  return {kind:GridCellKind.Text,data,displayData,allowOverlay:false,allowWrapping:true,readonly:true,hoverEffect:column===0,copyData:data,themeOverride,contentAlign:source?.align??(cellStyle?.textAlign==="right"||cellStyle?.textAlign==="center"?cellStyle.textAlign:"left")};
+  return {kind:GridCellKind.Text,data,displayData,allowOverlay:false,allowWrapping:true,readonly:true,hoverEffect:column===0,copyData:data,themeOverride,contentAlign:source?.align??(present?"center":cellStyle?.textAlign==="right"||cellStyle?.textAlign==="center"?cellStyle.textAlign:"left")};
  },[rows,cellStyle]);
  const handleSelection=useCallback((selection:GridSelection)=>{
   setActiveSelection(selection);

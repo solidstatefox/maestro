@@ -2223,6 +2223,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       offset,
     });
   } else if (view === FCT_VIEW_TYPES.LIST_COUNT) {
+    // LIST_COUNT aggregation stays independent; the producer supplies any count sort expression.
     const valueLanguageWhere = graphTerm ? [{ kind: "graph", graph: graphTerm, patterns: [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)] } satisfies SparqlPattern] : [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)];
     query = buildStatusSelect({ directives, projections: [
       { expression: termExpr(target), as: outputVariable("c1") },

@@ -1419,7 +1419,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
     focusAncestors?: SparqlTerm[];
     statusBindings: Array<{ variable: string; uri: string; addr?: string }>;
     badgeColumns?: Array<{ colName: string; property: string; direction: "forward" | "reverse"; variable: SparqlTerm }>;
-    grouping: Array<{ subject: SparqlTerm; predicate: SparqlTerm; direction: "forward" | "reverse" }>;
+    grouping: Array<{ subject: SparqlTerm; predicate: SparqlTerm; direction: "forward" | "reverse"; nodeId: string }>;
     relationBindings: Map<string, SparqlTerm>;
     mergeProjectionNodes?: ReadonlySet<XmlNode>;
     references?: FctValueReferenceResolver;

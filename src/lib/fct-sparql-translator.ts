@@ -577,7 +577,7 @@ function compileConstraints(
   subject: SparqlTerm,
   patterns: SparqlPattern[],
   errors: string[],
-  state: { next: number; target: SparqlTerm | null; targetParent: SparqlTerm | null; focusParent?: { term: SparqlTerm; predicate: string; direction: "forward" | "reverse" }; focusAncestors?: SparqlTerm[]; statusBindings: Array<{ variable: string; uri: string; addr?: string }>; badgeColumns?: Array<{ colName: string; property: string; direction: "forward" | "reverse"; variable: SparqlTerm }>; grouping: Array<{ subject: SparqlTerm; predicate: SparqlTerm; direction: "forward" | "reverse" }>; relationBindings: Map<string, SparqlTerm>; mergeProjectionNodes?: ReadonlySet<XmlNode>; references?: FctValueReferenceResolver; tensorEvidence?: boolean },
+  state: { next: number; target: SparqlTerm | null; targetParent: SparqlTerm | null; focusParent?: { term: SparqlTerm; predicate: string; direction: "forward" | "reverse" }; focusAncestors?: SparqlTerm[]; statusBindings: Array<{ variable: string; uri: string; addr?: string }>; badgeColumns?: Array<{ colName: string; property: string; direction: "forward" | "reverse"; variable: SparqlTerm }>; grouping: Array<{ subject: SparqlTerm; predicate: SparqlTerm; direction: "forward" | "reverse"; nodeId: string }>; relationBindings: Map<string, SparqlTerm>; mergeProjectionNodes?: ReadonlySet<XmlNode>; references?: FctValueReferenceResolver; tensorEvidence?: boolean },
   isViewScope = true,
   ancestors: SparqlTerm[] = [subject],
 ): void {
@@ -754,7 +754,7 @@ function compileConstraints(
           throw new Error(`Malformed FCT Query: group="true" on <${node.name} iri="${node.attributes.iri ?? ""}">` +
             ` id="${node.attributes.id ?? ""}" has no <view> in its immediate scope.`);
         }
-        state.grouping.push({ subject, predicate, direction: node.name === "property" ? "forward" : "reverse" });
+        state.grouping.push({ subject, predicate, direction: node.name === "property" ? "forward" : "reverse", nodeId: node.attributes.id ?? "" });
       }
       const related = variable(node.attributes.id || `mc_s_${state.next++}`);
       // from="id" compares against the *subject at the referenced path*.
@@ -2474,16 +2474,28 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     // FCT <view type="list"> remains on the focus. Its immediate-scope
     // <property group="true"> or <property-of group="true"> supplies the
     // grouping predicate and direction. SPARQL is only emitted, never parsed.
-    const groupedTerm = privateVariable("group_value", "groupValue");
-    const edges: SparqlPattern[][] = state.grouping.map(({ subject, predicate, direction }) => [
-      { kind: "triple", subject: direction === "reverse" ? groupedTerm : subject,
-        predicate, object: direction === "reverse" ? subject : groupedTerm },
-    ]);
-    const groupEdge: SparqlPattern = edges.length === 1 ? edges[0][0] : { kind: "union", branches: edges };
+    // Bind each grouping relationship to its canonical FCT node-ID variable.
+    // UNION alternatives are coalesced only for the shared grouping key; producers
+    // can therefore sort by the node IDs they already know, never private aliases.
+    const groupedVariables = state.grouping.map(({ nodeId }, index) =>
+      nodeId && /^[a-z][a-z0-9]*$/.test(nodeId) ? variable(nodeId) : privateVariable(`group_value_${index}`, `groupValue${index}`));
+    const edges: SparqlPattern[][] = state.grouping.map(({ subject, predicate, direction }, index) => {
+      const groupedTerm = groupedVariables[index];
+      return [
+        { kind: "triple", subject: direction === "reverse" ? groupedTerm : subject,
+          predicate, object: direction === "reverse" ? subject : groupedTerm },
+        ...preferredValueLanguageFilter(groupedTerm, viewNode, viewParent, preferredLanguage),
+      ];
+    });
+    const groupEdge: SparqlPattern = edges.length === 1
+      ? { kind: "group", patterns: edges[0] }
+      : { kind: "union", branches: edges };
     const groupWhere: SparqlPattern[] = graphTerm
-      ? [{ kind: "graph", graph: graphTerm,
-          patterns: [...where, groupEdge, ...preferredValueLanguageFilter(groupedTerm, viewNode, viewParent, preferredLanguage)] }]
-      : [...where, groupEdge, ...preferredValueLanguageFilter(groupedTerm, viewNode, viewParent, preferredLanguage)];
+      ? [{ kind: "graph", graph: graphTerm, patterns: [...where, groupEdge] }]
+      : [...where, groupEdge];
+    const groupValueExpression: SparqlExpression = groupedVariables.length === 1
+      ? termExpr(groupedVariables[0])
+      : { kind: "function", name: "COALESCE", args: groupedVariables.map(termExpr) };
     const groupCount: SparqlExpression = { kind: "aggregate", name: "COUNT", distinct: true, expression: termExpr(target) };
     const bucket = (viewNode?.attributes.bucket ?? "").trim();
     const lexical = (viewNode?.attributes.lexical ?? "").trim() === "yes";
@@ -2492,29 +2504,29 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     if (bucket === "weekday-hour" && edges.length !== 1)
       throw new Error("A weekday-hour grouping requires one date/time property.");
     if (lexical) groupWhere.push({ kind: "bind",
-      expression: { kind: "function", name: "STR", args: [termExpr(groupedTerm)] }, as: privateVariable("group_label", "groupLabel") });
-    const groupKey = lexical ? privateVariable("group_label", "groupLabel") : groupedTerm;
+      expression: { kind: "function", name: "STR", args: [groupValueExpression] }, as: privateVariable("group_label", "groupLabel") });
+    const groupKey: SparqlExpression = lexical ? termExpr(privateVariable("group_label", "groupLabel")) : groupValueExpression;
     if (bucket === "weekday-hour") {
-      const datatype: SparqlExpression = { kind: "function", name: "DATATYPE", args: [termExpr(groupedTerm)] };
+      const datatype: SparqlExpression = { kind: "function", name: "DATATYPE", args: [groupValueExpression] };
       groupWhere.push({ kind: "filter", expression: binary("||",
         binary("=", datatype, termExpr(iriTerm("http://www.w3.org/2001/XMLSchema#dateTime"))),
         binary("=", datatype, termExpr(iriTerm("http://www.w3.org/2001/XMLSchema#date"))),
       ) });
-      groupWhere.push({ kind: "bind", expression: { kind: "function", name: "bif:dayname", args: [termExpr(groupedTerm)] }, as: privateVariable("weekday", "weekday") });
-      groupWhere.push({ kind: "bind", expression: { kind: "function", name: "bif:hour", args: [termExpr(groupedTerm)] }, as: privateVariable("hour", "hour") });
+      groupWhere.push({ kind: "bind", expression: { kind: "function", name: "bif:dayname", args: [groupValueExpression] }, as: privateVariable("weekday", "weekday") });
+      groupWhere.push({ kind: "bind", expression: { kind: "function", name: "bif:hour", args: [groupValueExpression] }, as: privateVariable("hour", "hour") });
     }
     const projections: SparqlProjection[] = bucket === "weekday-hour" ? [
       { expression: termExpr(privateVariable("weekday", "weekday")), as: outputVariable("c1") },
       { expression: termExpr(privateVariable("hour", "hour")), as: outputVariable("c2") },
       { expression: groupCount, as: outputVariable("ct") },
     ] : [
-      { expression: termExpr(groupKey), as: outputVariable("c1") },
+      { expression: groupKey, as: outputVariable("c1") },
       { expression: groupCount, as: outputVariable("ct") },
     ];
     // Grouping and count semantics are produced above; ordering belongs to the FCT producer.
     const orderBy: SparqlOrder[] | undefined = sortOrders.length ? sortOrders : undefined;
     query = buildStatusSelect({ directives, projections, where: groupWhere,
-      groupBy: bucket === "weekday-hour" ? [termExpr(privateVariable("weekday", "weekday")), termExpr(privateVariable("hour", "hour"))] : [termExpr(groupKey)],
+      groupBy: bucket === "weekday-hour" ? [termExpr(privateVariable("weekday", "weekday")), termExpr(privateVariable("hour", "hour"))] : [groupKey],
       orderBy, limit, offset });
   } else if (view === FCT_VIEW_TYPES.LIST || valueView) {
     const valueLanguageWhere = graphTerm ? [{ kind: "graph", graph: graphTerm, patterns: [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)] } satisfies SparqlPattern] : [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)];

@@ -13,7 +13,7 @@ import { BookmarkCharts, isBookmarkAnalysis } from "@/canvas/tab/analyze/bookmar
 
 import { toLabel } from "@/lib/uri-labels";
 
-import { MaestroAnalysisDataTable, type MaestroDataColumn, type MaestroDataRow } from "@/components/maestro-analysis-data-table";
+import { MaestroAnalysisDataTable, type MaestroDataCell, type MaestroDataColumn, type MaestroDataRow } from "@/components/maestro-analysis-data-table";
 
 import { ArrowsFromAxisDashedVertical, Dot, Download, ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -189,7 +189,7 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
                             display: values.map(value => value.type === "uri" ? toLabel(value.value, "OBJECT") : value.value).join(" "),
                             bubbles: values.map(value => value.type === "uri" ? toLabel(value.value, "OBJECT") : value.value),
                             copy: values.map(value => value.value + (value.lang ? " @" + value.lang : "") + (value.datatype ? "^^" + value.datatype : "")).join(" | "),
-                            termType: values.length === 1 ? (values[0].type === "uri" ? "uri" : values[0].type === "bnode" ? "bnode" : "literal") : undefined,
+                            termType: (values.length === 1 ? (values[0].type === "uri" ? "uri" : values[0].type === "bnode" ? "bnode" : "literal") : undefined) as MaestroDataCell["termType"],
                             datatype: values.length === 1 ? values[0].datatype : undefined,
                             lang: values.length === 1 ? values[0].lang : undefined,
                             activate: () => workspace.navigateResultBadge(scope.property, values[0], scope.direction),

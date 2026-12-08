@@ -600,7 +600,14 @@ function compileConstraints(
   }
   const handledOr = new Set<string>();
   for (const node of nodes) {
-    const uid = (node.name === "property" || node.name === "property-of") && !state.mergeProjectionNodes?.has(node) ? node.attributes.uid : undefined;
+    // In merge-values, direct relationships beside the authoritative view
+    // are projection declarations, not population constraints. Derived
+    // projection columns are evaluated later against the exact resource page
+    // by compileFctDerivedColumnObservation; do not run their BIND validation
+    // against a relation binding that this projection-only pass intentionally
+    // does not construct.
+    if (state.mergeProjectionNodes?.has(node)) continue;
+    const uid = (node.name === "property" || node.name === "property-of") ? node.attributes.uid : undefined;
     const alternatives = uid ? orGroups.get(uid) : undefined;
     if (uid && alternatives && alternatives.length > 1) {
       if (handledOr.has(uid)) continue;
@@ -743,7 +750,6 @@ function compileConstraints(
       // merge-values is an explicit population-preserving enrichment view.
       // Its added columns are never FCT WHERE constraints. list-values has
       // no such exception and retains ordinary AND/uid selection.
-      if (state.mergeProjectionNodes?.has(node)) continue;
       // Every relationship is an FCT constraint, regardless of who added it.
       const predicate = iri(node.attributes.iri ?? "");
       if (!predicate) {

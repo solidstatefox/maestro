@@ -1,7 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const source = fs.readFileSync(new URL('../src/lib/personal-sparql-reads.ts', import.meta.url), 'utf8');
+const path = require('node:path');
+const source = fs.readFileSync(path.join(__dirname, '..', 'src/lib/personal-sparql-reads.ts'), 'utf8');
 
 test('analysis discovery declares every prefixed name used by its generated SPARQL', () => {
   const start = source.indexOf('export function buildAnalysisDiscoverySparql');

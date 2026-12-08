@@ -12,7 +12,9 @@ import type { TensorEvidenceBranch } from "./tensor/compiler";
 import type { TensorEvidenceProjection } from "./tensor/evidence";
 import { sankeyEvidencePaths } from "./sankey-evidence";
 import { fctVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
-import { RDF_PREFIXES, expandRdfCurie, compactRdfIri } from "./rdf-prefixes";
+import { RDF_PREFIXES } from "./rdf-prefixes";
+
+let activeFctNamespaces: Readonly<Record<string, string>> = Object.freeze({});
 
 type XmlNode = {
   name: string;
@@ -279,7 +281,7 @@ function viewValueFilter(attributes:Record<string,string>|undefined, term:Sparql
 function serializeTerm(term: SparqlTerm): string {
   switch (term.kind) {
     case "variable": return `?${term.name}`;
-    case "iri": return compactRdfIri(term.value) ?? `<${term.value}>`;
+    case "iri": return `<${term.value}>`;
     case "raw-term": return term.value;
     case "literal": {
       // Prefer single-quoted syntax when it preserves Virtuoso's documented
@@ -460,7 +462,11 @@ function serializeSparqlQuery(document: SparqlDocument, optimize = true): string
   if (query.limit !== undefined) lines.push(`LIMIT ${query.limit}`);
   if (query.offset !== undefined) lines.push(`OFFSET ${query.offset}`);
   const body = lines.join("\n");
-  return optimize ? [...RDF_PREFIXES.map(({prefix,namespace})=>`PREFIX ${prefix}: <${namespace}>`),body].join("\n") : body;
+  if (!optimize) return body;
+  const lexicalBody = body.replace(/<[^<>]*>/g, " ").replace(/"(?:[^"\\\\]|\\\\.)*"|'(?:[^'\\\\]|\\\\.)*'/g, " ");
+  const used = new Set([...lexicalBody.matchAll(/\\b([A-Za-z][A-Za-z0-9_-]*):(?=[A-Za-z0-9_])/g)].map(match => match[1]));
+  const prologue = [...used].sort().flatMap(prefix => activeFctNamespaces[prefix] ? [`PREFIX ${prefix}: <${activeFctNamespaces[prefix]}>`] : []);
+  return [...prologue, body].join("\n");
 }
 
 function asArray<T>(value: T | T[] | undefined): T[] {
@@ -492,8 +498,9 @@ function toNode(name: string, value: unknown): XmlNode {
 
 function iri(value: string): SparqlTerm | null {
   const trimmed = value.trim();
-  const expanded = expandRdfCurie(trimmed);
-  return /^[A-Za-z][A-Za-z0-9+.-]*:[^\\s<>"{}|^`\\\\\\u0000-\\u0020]*$/.test(expanded) ? iriTerm(expanded) : null;
+  const prefixed = /^([A-Za-z][A-Za-z0-9_-]*):([A-Za-z0-9_][A-Za-z0-9._~-]*)$/.exec(trimmed);
+  if (prefixed && activeFctNamespaces[prefixed[1]]) return { kind: "raw-term", value: trimmed };
+  return /^[A-Za-z][A-Za-z0-9+.-]*:[^\\s<>"{}|^`\\\\\\u0000-\\u0020]*$/.test(trimmed) ? iriTerm(trimmed) : null;
 }
 
 function valueTerm(node: XmlNode, preserveLexicalForm = false): SparqlTerm | null {
@@ -1187,6 +1194,9 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
   const parsed = parser.parse(xml) as Record<string, unknown>;
   if (!parsed.query || typeof parsed.query !== "object" || Array.isArray(parsed.query)) throw new Error("The XML must have a query root element.");
   const root = toNode("query", parsed.query);
+  activeFctNamespaces = Object.freeze(Object.fromEntries(Object.entries(root.attributes)
+    .filter(([name, namespace]) => name.startsWith("xmlns:") && name.length > 6 && Boolean(namespace.trim()))
+    .map(([name, namespace]) => [name.slice(6), namespace.trim()])));
   const findView = (nodes: XmlNode[]): XmlNode | null => {
     for (const node of nodes) {
       if (node.name === "view") return node;

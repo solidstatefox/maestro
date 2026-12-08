@@ -1917,7 +1917,10 @@ useEffect(() => {
       settled = true;
       if (graphServerMetadataAttemptRef.current.get(endpoint) === attemptToken) graphServerMetadataAttemptRef.current.delete(endpoint);
       const timedOut = timeoutSignal.aborted && !controller.signal.aborted;
-      if (!cancelled && (timedOut || !(error instanceof DOMException && error.name === "AbortError"))) {
+      const aborted = error instanceof DOMException && error.name === "AbortError";
+      if (!cancelled && aborted) {
+        updateEndpointMetadataStatus(endpoint, "cancelled", "Metadata lookup was cancelled by the foreground query lifecycle.");
+      } else if (!cancelled) {
         const diagnostic = timedOut ? "Graph Server metadata identification timed out after 20 seconds." : error instanceof Error ? error.message : String(error);
         updateEndpointMetadataStatus(endpoint, "failed", diagnostic);
         browserLog.warn("graph-server.metadata.first-touch-failed", { endpoint, error });

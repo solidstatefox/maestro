@@ -130,7 +130,6 @@ test("count compiler and merge-values route retain derived observation and resul
 
 test("merge-values Regex captures execute through the real FCT route and map results to their resource columns", async () => {
   const resource = "https://example.org/merge-values-item";
-  const source = "https://example.org/publication";
   const firstIri = "urn:maestro:derived:user-regex:route-location";
   const secondIri = "urn:maestro:derived:user-regex:route-publisher";
   const first = regexNode({ iri: firstIri, id: "s", rid: "h", capture: "1" });
@@ -146,7 +145,7 @@ test("merge-values Regex captures execute through the real FCT route and map res
     queries.push(query);
     let payload: unknown;
     if (query.includes("obsValue")) {
-      const value = query.includes('AS ?s') ? "London" : "Oxford University Press";
+      const value = query.includes("?t AS ?obsValue") ? "Oxford University Press" : "London";
       payload = { head: { vars: ["obsItem", "obsValue"] }, results: { bindings: [{
         obsItem: { type: "uri", value: resource }, obsValue: { type: "literal", value },
       }] } };

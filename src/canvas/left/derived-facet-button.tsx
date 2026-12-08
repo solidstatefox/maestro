@@ -1672,7 +1672,7 @@ export function PersonalFacetButtonTray({
     render: source && enabledRegexFields.length ? <DerivedFacetButton source={source} coordinator={coordinator} scope={scope} generation={generation} sessionKey={sessionKey} approvalRevision={approvalRevision} enabledProviderUris={enabledRegexProviderUris} /> : undefined,
   } : action);
   return <>
-    <LeftWidgetButtonTray actions={available} />
+    <LeftWidgetButtonTray actions={available} alwaysVisible />
     {approvedForScope && approval.error && <ErrorDetails prefix="Derived facet provider discovery" error={approval.error} />}
   </>;
 }

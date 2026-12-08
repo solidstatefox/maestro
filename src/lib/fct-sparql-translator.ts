@@ -2544,6 +2544,14 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     // wrapper resolves the human-readable label; do not call the SQL-only
     // fct_label procedure from inside SPARQL. For an explicitly count-sorted
     const isCountSorted = viewNode?.attributes.sort === "count";
+    const producerCountSource = (viewNode?.attributes["count-expr"] ?? "").trim();
+    const producerCountOrders = producerCountSource && viewNode
+      ? parseFctSortOrders(root, { ...viewNode, attributes: { ...viewNode.attributes,
+        "sort-asc": producerCountSource, "sort-desc": "" } })
+      : [];
+    if (producerCountSource && (view !== FCT_VIEW_TYPES.LIST || producerCountOrders.length !== 1 || isCountSorted))
+      throw new Error("Producer count-expr is valid only once on an ordinary LIST view and cannot combine with legacy sort=count.");
+    const producerCountExpression = producerCountOrders[0]?.expression;
     let subjectTerm = state.targetParent ?? variable(rootId);
     if (view === FCT_VIEW_TYPES.LIST && isCountSorted && viewNode?.attributes.countAncestor !== undefined) {
       const lexical = viewNode.attributes.countAncestor;
@@ -2554,8 +2562,17 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       subjectTerm = path[path.length - 1 - distance];
     }
     const valueProjection: SparqlProjection = { expression: termExpr(target), as: outputVariable("c1") };
+    if (view === FCT_VIEW_TYPES.LIST && producerCountExpression) {
+      // Personal Properties/Roles producers supply both the aggregate and its
+      // ordering expression using canonical FCT focus IDs.
+      query = buildStatusSelect({
+        directives, distinct: false,
+        projections: [valueProjection, { expression: producerCountExpression, as: outputVariable("ct") }],
+        where: valueLanguageWhere, groupBy: [termExpr(target)],
+        orderBy: sortOrders.length ? sortOrders : undefined, limit, offset,
+      });
     // Deprecated Group By value-list producer path: preserve its existing counted projection and sort policy until migrated.
-    if (view === FCT_VIEW_TYPES.LIST && isCountSorted) {
+    } else if (view === FCT_VIEW_TYPES.LIST && isCountSorted) {
       // Start from the same DISTINCT value projection and scoped population as
       // Results, adding only the counted membership term. Deduplicate pairs
       // before aggregation; never alias a grouped RDF term in the aggregate

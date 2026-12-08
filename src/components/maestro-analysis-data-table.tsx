@@ -1,6 +1,6 @@
 "use client";
 
-import {useCallback,useEffect,useMemo,useState,isValidElement,type ReactNode,type CSSProperties} from "react";
+import {useCallback,useEffect,useMemo,useState,isValidElement,type ReactNode,type CSSProperties,type MouseEvent as ReactMouseEvent} from "react";
 import {CompactSelection,DataEditor,GridCellKind,getDefaultTheme,type GridCell,type GridColumn,type GridSelection,type Item,type Theme} from "@glideapps/glide-data-grid";
 import { useTheme } from "next-themes";
 import { useMaestroVisualTheme } from "@/components/theme-provider";
@@ -88,6 +88,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
  onSortChange?:(nodeId:string,desc:boolean,kind?:FctSortKind)=>void;
 }){
  const [widths,setWidths]=useState<Record<string,number>>({});
+ const [headerScrollOffset,setHeaderScrollOffset]=useState(0);
  const [activeSelection,setActiveSelection]=useState<GridSelection>({rows:CompactSelection.empty(),columns:CompactSelection.empty()});
  const { resolvedTheme } = useTheme();
  const { visualTheme } = useMaestroVisualTheme();
@@ -101,6 +102,11 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   id:column.id,title:(nodeText(column.heading)||column.label)+(sort && sort.nodeId===column.sortNodeId?(sort.desc?" ↓":" ↑"):""),
   width:compactColumns?Math.min(column.width??190,columns.indexOf(column)===0?180:120):widths[column.id]??column.width??190,themeOverride:headerThemeFromStyle(column.headerStyle??headerStyle),
  })),[columns,sort,widths,headerStyle,compactColumns]);
+ const handleHeaderSort=useCallback((column:MaestroDataColumn)=>{
+  const nodeId=column.sortNodeId;
+  if(!nodeId||!onSortChange)return;
+  onSortChange(nodeId,sort?.nodeId===nodeId?!sort.desc:false,column.sortKind??"text");
+ },[onSortChange,sort]);
  const selectedIndices=useMemo(()=>rows.flatMap((row,index)=>selectedKeys.includes(row.key)?[index]:[]),[rows,selectedKeys]);
  const gridSelection=useMemo<GridSelection>(()=>({...activeSelection,
   rows:selectedIndices.reduce((selection,index)=>selection.add(index),CompactSelection.empty()),
@@ -123,13 +129,37 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   if(selected.size===0){onToggleAll(false);return;}
   rows.forEach((row,index)=>onToggle(row.key,selected.has(index)));
  },[rows,onToggle,onToggleAll,gridSelection]);
- return <div role="region" aria-label={label} className="h-full min-h-[320px] w-full overflow-hidden" style={tableStyle}>
+ return <div role="region" aria-label={label} className="relative h-full min-h-[320px] w-full overflow-hidden" style={tableStyle}>
+  {/* Keep the real breadcrumb React nodes interactive above Glide's canvas header.
+      The visible-region transform keeps these DOM headers aligned while scrolling. */}
+  <div role="row" aria-label="Column headers" data-maestro-grid-header="true"
+    className="pointer-events-none absolute right-0 top-0 z-20 h-[34px] overflow-hidden border-b bg-muted/30"
+    style={{left:36}}>
+   <div className="flex h-full w-max items-stretch" style={{transform:\`translateX(\${headerScrollOffset}px)\`}}>
+    {columns.map((column,index)=>{
+     const active=Boolean(sort&&sort.nodeId===column.sortNodeId);
+     return <div key={column.id} role="columnheader" aria-label={column.label}
+       aria-sort={active?(sort!.desc?"descending":"ascending"):"none"}
+       className="pointer-events-auto relative flex h-full shrink-0 items-center overflow-hidden border-r border-border/60 px-1.5 text-left"
+       style={{width:gridColumns[index]?.width??190,...(column.headerStyle??headerStyle)}}
+       onClick={event=>{const target=event.target;if(target instanceof Element&&target.closest("button,a,input,[role='button']"))return;handleHeaderSort(column);}}>
+      <div className="min-w-0 flex-1 overflow-hidden pr-5">{column.heading}</div>
+      {column.sortNodeId&&onSortChange&&<button type="button"
+        aria-label={active?\`Change sort direction for \${column.label}\`:\`Sort by \${column.label}\`}
+        title={active?(sort!.desc?"Descending":"Ascending"):"Sort"}
+        className="absolute right-0 top-0 z-10 flex h-full w-5 items-center justify-center bg-background/90 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+        onClick={()=>handleHeaderSort(column)}>{active?(sort!.desc?"↓":"↑"):"↕"}</button>}
+     </div>;
+    })}
+   </div>
+  </div>
   <DataEditor
    width="100%" height="100%" theme={theme} columns={gridColumns} rows={rows.length} getCellContent={getCellContent}
    gridSelection={gridSelection} onGridSelectionChange={handleSelection}
    rowMarkers="checkbox" rowSelectionMode="multi" rowMarkerWidth={36}
    headerHeight={34} rowHeight={42} minColumnWidth={88} maxColumnWidth={900}
-   onHeaderClicked={columnIndex=>{const column=columns[columnIndex],nodeId=column?.sortNodeId;if(!nodeId||!onSortChange)return;setActiveSelection(current=>({...current,current:undefined}));onSortChange(nodeId,sort && sort.nodeId===nodeId?!sort.desc:false,column.sortKind??"text");}}
+   onVisibleRegionChanged={(_range,tx)=>setHeaderScrollOffset(tx)}
+   onHeaderClicked={columnIndex=>{const column=columns[columnIndex];if(column)handleHeaderSort(column);}}
    onColumnResize={(column,width)=>{if(column.id){setWidths(current=>({...current,[column.id!]:width}));onColumnResize?.(column.id,width);}}}
    onCellClicked={([column,rowIndex]:Item)=>{const row=rows[rowIndex];if(!row)return;const activate=row.cellValues?.[column]?.activate;if(activate)activate();else if(column===0)row.activate?.();}}
    smoothScrollX smoothScrollY

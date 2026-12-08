@@ -391,7 +391,7 @@ function renderPathBreadcrumb(crumb: WorkspaceController["tutorialBreadcrumbPath
                   ))}
                   {breadcrumbBoundValues.length > 1 && ", etc."}
                   {breadcrumbHasSuccessor && !breadcrumbIsRole ? "’s" : ""}
-                </InputGroupButton>} /><TooltipContent positionerClassName="z-[150]">{`Navigate to ${crumb.uri}${breadcrumbClasses.length ? ` · Classes: ${breadcrumbClasses.join(", ")}` : ""} · Shift+click to toggle transported facet when this node precedes the focus`}</TooltipContent></Tooltip>
+                </InputGroupButton>} /><TooltipContent positionerClassName="z-[150]">{tableHeader ? `${breadcrumbLabel} · ${crumb.uri}${breadcrumbClasses.length ? ` · Classes: ${breadcrumbClasses.join(", ")}` : ""}` : `Navigate to ${crumb.uri}${breadcrumbClasses.length ? ` · Classes: ${breadcrumbClasses.join(", ")}` : ""} · Shift+click to toggle transported facet when this node precedes the focus`}</TooltipContent></Tooltip>
                 <BreadcrumbNodeMinus variant="input"
                   ariaLabel={topBoundValue
                     ? `Remove value ${boundValueLabel(topBoundValue)} bound to ${breadcrumbLabel}`

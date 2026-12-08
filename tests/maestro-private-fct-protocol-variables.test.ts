@@ -98,7 +98,7 @@ test("producer sort expressions are serialized mechanically for LIST_COUNT", () 
   const descending = compileFctXmlToSparql(sortedListCountXml('sort-desc="COUNT(*)"'));
   assert.match(descending.query, /ORDER BY DESC\s*\(COUNT\(\*\)\)/);
   const compound = compileFctXmlToSparql(sortedListCountXml('sort-asc="STR(?p), COUNT(*)"'));
-  assert.match(compound.query, /ORDER BY ASC\s*\(STR\(\?p\)\) ASC\(COUNT\(\*\)\)/);
+  assert.match(compound.query, /ORDER BY ASC\s*\(STR\(\?p\)\) ASC\s*\(COUNT\(\*\)\)/);
 });
 
 test("migrated LIST_COUNT views have no implicit compiler ordering", () => {
@@ -156,7 +156,7 @@ test("grouped time-series expressions use canonical grouping and focus node IDs"
   const compiled = compileFctXmlToSparql(xml);
   assert.match(compiled.query, /bif:dayname\(\?p\)/);
   assert.match(compiled.query, /bif:hour\(\?p\)/);
-  assert.match(compiled.query, /ORDER BY ASC\s*\(bif:dayname\(\?p\)\) ASC\(bif:hour\(\?p\)\) ASC\(COUNT\(DISTINCT \?a\)\)/);
+  assert.match(compiled.query, /ORDER BY ASC\s*\(bif:dayname\(\?p\)\) ASC\s*\(bif:hour\(\?p\)\) ASC\s*\(COUNT\(DISTINCT \?a\)\)/);
   assert.doesNotMatch(compiled.query, /ORDER BY[^\n]*\?groupValue/);
 });
 
@@ -164,7 +164,7 @@ test("Categories hierarchy retains its deprecated parent-and-child ordering", ()
   const xml = `<query xmlns="${BASE}" id="a" addr="$ALL$@https://example.org/sparql">`+
     `<class id="c" iri="urn:Class"/><view type="classes" tree="yes" limit="20" offset="0" sort-asc="?a"/></query>`;
   const compiled = compileFctXmlToSparql(xml);
-  assert.match(compiled.query, /ORDER BY ASC\s*\(\?[a-z][a-z0-9_]*parent\) ASC\(\?[a-z][a-z0-9_]*facet_class\)/);
+  assert.match(compiled.query, /ORDER BY ASC\s*\(\?[a-z][a-z0-9_]*parent\) ASC\s*\(\?[a-z][a-z0-9_]*facet_class\)/);
   assert.doesNotMatch(compiled.query, /ORDER BY ASC\s*\(\?a\)/);
 });
 

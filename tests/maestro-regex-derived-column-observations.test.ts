@@ -11,7 +11,7 @@ const PAGE = [
 ] as const;
 const xmlAttribute = (value: string) => value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const regexNode = (options: { iri: string; id: string; rid: string; capture: string; pid?: string; pattern?: string; name?: "property" | "property-of" }) => {
-  const pattern = options.pattern ?? "^(.+?)\\s*:\\s*(.+?)$";
+  const pattern = options.pattern ?? "^(.+?)\\s*:\\s*(.+?)(?:\\s+(a)(b)(c)(d)(e)(f)(g))?$";
   return "<" + (options.name ?? "property") +
     ' iri="' + options.iri + '" label="Capture ' + options.capture +
     '" derive="regex" pattern="' + xmlAttribute(pattern) + '" capture="' + options.capture +

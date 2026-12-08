@@ -135,6 +135,7 @@ export function createCooccurringPropertyWidgetQuery(tree: FctQueryTree, propert
     const children = nodes.map(node => ({ ...node, attributes: { ...node.attributes }, children: withProjection(node.children) }));
     if (!inserted && nodes.some(node => node.id === selectedId && node.name === "property" && node.attributes.iri === propertyUri)) {
       inserted = true;
+      // Deprecated: retain the legacy count-sorted tag-cloud projection until its producer supplies an explicit expression.
       children.push({ id: `tag-cloud-projection-${encodeURIComponent(propertyUri)}`, name: "property",
         attributes: { iri: propertyUri }, children: [{ ...view, attributes: { ...view.attributes, type: FCT_VIEW_TYPES.LIST, sort: "count", offset: "0", limit: "300", ...countScope }, children: [] }] });
     }

@@ -48,7 +48,7 @@ import { maestroQueryFetch } from "@/lib/client-query-cache";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
 import { derivedPipelineInputExpression } from "@/lib/derived-function-preview";
 import { buildBifFunctionExpression, defaultBifArguments, type DerivedBifStage } from "@/lib/derived-bif-catalog";
-import type { BifFunctionMetadata } from "@/lib/server-metadata";
+import type { BifFunctionMetadata, BifCatalogProgress } from "@/lib/server-metadata";
 import { compileFctAnalysisObservations, compileFctScopeToSparql, type SparqlBindingTerm, type SparqlJsonResults } from "@/lib/fct-sparql-translator";
 
 import { graphServerUrlMatches } from "@/lib/graph-server-health";
@@ -197,19 +197,32 @@ const [bifSearch,setBifSearch]=useState("");
 const [bifStage,setBifStage]=useState<DerivedBifStage|null>(null);
 const [refreshingBif,setRefreshingBif]=useState(false);
 const [bifRefreshError,setBifRefreshError]=useState("");
-const bifCatalog: BifFunctionMetadata[] = graphServer?.metadata?.bif.complete ? graphServer.metadata.bif.functions.filter(item=>item.maxArgCount!==0) : [];
+const [bifProgress,setBifProgress]=useState<(BifCatalogProgress & {endpoint:string})|null>(null);
+const bifCatalog: BifFunctionMetadata[] = (bifProgress?.endpoint === graphServer?.url
+  ? bifProgress.functions
+  : graphServer?.metadata?.bif.complete ? graphServer.metadata.bif.functions : [])
+  .filter(item=>item.maxArgCount!==0);
 const selectedBif = bifCatalog.find(item => item.canonicalName === bifStage?.canonicalName);
 const matchingBifs = bifCatalog.filter(item => [item.canonicalName,...item.aliases.map(alias=>alias.value),item.returnType?.value ?? ""].join(" ").toLowerCase().includes(bifSearch.trim().toLowerCase()));
 useEffect(() => {
+  const onProgress = (event: Event) => {
+    const detail = (event as CustomEvent<BifCatalogProgress & {endpoint?:string}>).detail;
+    if (detail?.endpoint !== graphServer?.url) return;
+    setBifProgress({...detail,endpoint:detail.endpoint});
+  };
   const onComplete = (event: Event) => {
     const detail = (event as CustomEvent<{endpoint?:string;success?:boolean;error?:string}>).detail;
     if (detail?.endpoint !== graphServer?.url) return;
     setRefreshingBif(false);
-    if (!detail.success) setBifRefreshError(detail.error || "Graph Server metadata refresh failed.");
-    else setBifRefreshError("");
+    if (!detail.success) setBifRefreshError(detail.error || "Graph Server metadata refresh failed. Successful batches remain available.");
+    else { setBifRefreshError(""); setBifProgress(null); }
   };
+  window.addEventListener("maestro:graph-server-metadata-refresh-progress", onProgress);
   window.addEventListener("maestro:graph-server-metadata-refresh-complete", onComplete);
-  return () => window.removeEventListener("maestro:graph-server-metadata-refresh-complete", onComplete);
+  return () => {
+    window.removeEventListener("maestro:graph-server-metadata-refresh-progress", onProgress);
+    window.removeEventListener("maestro:graph-server-metadata-refresh-complete", onComplete);
+  };
 }, [graphServer?.url]);
 
 const [pipeline,setPipeline]=useState<DerivedPassMode[]>([]);
@@ -1360,11 +1373,12 @@ typeof step.length === "string"
     </p>
     <Input aria-label="Search BIF functions" value={bifSearch} onChange={event=>setBifSearch(event.target.value)} placeholder="Search canonical names and aliases…" />
     <div className="flex items-center justify-between gap-2">
-      <span className="text-xs text-muted-foreground">{graphServer?.metadata?.bif.complete ? `${graphServer.metadata.bif.functionCount.toLocaleString()} functions · ${graphServer.metadata.discoveredAt}` : "Catalog not loaded"}</span>
+      <span className="text-xs text-muted-foreground">{bifProgress?.endpoint === graphServer?.url ? `${bifProgress.completedCount.toLocaleString()} of ${bifProgress.functionCount.toLocaleString()} functions loaded` : graphServer?.metadata?.bif.complete ? `${graphServer.metadata.bif.functionCount.toLocaleString()} functions · ${graphServer.metadata.discoveredAt}` : "Catalog not loaded"}</span>
       <InputGroup className="w-auto flex-nowrap">
         <InputGroupButton type="button" variant="outline" disabled={!graphServerUrl || refreshingBif} onClick={()=>{
           if (!graphServerUrl) return;
           setRefreshingBif(true);
+          setBifProgress(null);
           setBifRefreshError("");
           window.dispatchEvent(new CustomEvent("maestro:graph-server-metadata-refresh",{detail:{endpoint:graphServerUrl}}));
         }}>
@@ -1390,7 +1404,8 @@ typeof step.length === "string"
       <option value="">Choose a BIF function…</option>
       {matchingBifs.map(item=><option key={item.canonicalName} value={item.canonicalName}>bif:{item.canonicalName} · {item.minArgCount ?? "?"}–{item.maxArgCount ?? "?"} args</option>)}
     </StyledSelect>
-    {!graphServer?.metadata?.bif.complete && <p className="text-xs text-muted-foreground">The complete BIF catalog is not yet available for this Graph Server. It is loaded on first use and retained in its Graph Servers metadata.</p>}
+    {!graphServer?.metadata?.bif.complete && !bifProgress?.functions.length && <p className="text-xs text-muted-foreground">The BIF catalog is not yet available for this Graph Server. Refresh to stream each successful batch into this list.</p>}
+    {bifProgress?.endpoint === graphServer?.url && <p className="text-xs text-muted-foreground">Catalog entries appear as metadata batches succeed. Failed batches are logged and skipped; available entries remain selectable.</p>}
     {selectedBif && bifStage && <>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
         <dt className="text-muted-foreground">Canonical name</dt><dd className="font-mono">bif:{selectedBif.canonicalName}</dd>

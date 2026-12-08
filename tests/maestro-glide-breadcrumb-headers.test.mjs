@@ -17,9 +17,9 @@ test('Glide renders interactive breadcrumb React nodes in a scroll-synchronized 
   const table=readFileSync(new URL('../src/components/maestro-analysis-data-table.tsx',import.meta.url),'utf8');
   assert.match(table,/data-maestro-grid-header="true"/);
   assert.match(table,/<div className="min-w-0 flex-1 overflow-hidden pr-5">\{column\.heading\}<\/div>/);
-  assert.match(table,/onVisibleRegionChanged=\{ \(_range,tx\)=>setHeaderScrollOffset\(tx\) \}/);
+  assert.match(table,/onVisibleRegionChanged=\{\(_range,tx\)=>setHeaderScrollOffset\(tx\)\}/);
   assert.match(table,/aria-sort=\{active\?/);
   assert.match(table,/target\.closest\("button,a,input,\[role='button'\]"\)/);
-  assert.match(source,/tableHeader \? \$\{breadcrumbLabel\}/);
+  assert.match(source,/tableHeader \? .*breadcrumbLabel.*crumb\.uri/);
   assert.match(source,/if \(!hasMenu \|\| tableHeader\) return null/);
 });

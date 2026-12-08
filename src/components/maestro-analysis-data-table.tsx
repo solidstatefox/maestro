@@ -1,6 +1,6 @@
 "use client";
 
-import {useCallback,useEffect,useMemo,useState,isValidElement,type ReactNode,type CSSProperties,type MouseEvent as ReactMouseEvent} from "react";
+import {useCallback,useEffect,useMemo,useState,isValidElement,type ReactNode,type CSSProperties} from "react";
 import {CompactSelection,DataEditor,GridCellKind,getDefaultTheme,type GridCell,type GridColumn,type GridSelection,type Item,type Theme} from "@glideapps/glide-data-grid";
 import { useTheme } from "next-themes";
 import { useMaestroVisualTheme } from "@/components/theme-provider";
@@ -135,7 +135,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   <div role="row" aria-label="Column headers" data-maestro-grid-header="true"
     className="pointer-events-none absolute right-0 top-0 z-20 h-[34px] overflow-hidden border-b bg-muted/30"
     style={{left:36}}>
-   <div className="flex h-full w-max items-stretch" style={{transform:\`translateX(\${headerScrollOffset}px)\`}}>
+   <div className="flex h-full w-max items-stretch" style={{transform:`translateX(${headerScrollOffset}px)`}}>
     {columns.map((column,index)=>{
      const active=Boolean(sort&&sort.nodeId===column.sortNodeId);
      return <div key={column.id} role="columnheader" aria-label={column.label}
@@ -145,7 +145,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
        onClick={event=>{const target=event.target;if(target instanceof Element&&target.closest("button,a,input,[role='button']"))return;handleHeaderSort(column);}}>
       <div className="min-w-0 flex-1 overflow-hidden pr-5">{column.heading}</div>
       {column.sortNodeId&&onSortChange&&<button type="button"
-        aria-label={active?\`Change sort direction for \${column.label}\`:\`Sort by \${column.label}\`}
+        aria-label={active?`Change sort direction for ${column.label}`:`Sort by ${column.label}`}
         title={active?(sort!.desc?"Descending":"Ascending"):"Sort"}
         className="absolute right-0 top-0 z-10 flex h-full w-5 items-center justify-center bg-background/90 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
         onClick={()=>handleHeaderSort(column)}>{active?(sort!.desc?"↓":"↑"):"↕"}</button>}

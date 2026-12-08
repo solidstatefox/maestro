@@ -31,7 +31,7 @@ test('derived editor reopens saved node, exposes string tab and previews joint s
  assert.match(ui,/JSON\.parse\(editNode\.attributes\.functionChain\)/);
  assert.match(ui,/<TabsContent value="strings"/);
  assert.match(ui,/Source: \{sourceLabel\} \(\{source\.attributes\.iri/);
- assert.match(ui,/compileFctAnalysisObservations\(xml,source\.id,pageTerms,currentFormula,previewInputExpression\)/);
+ assert.match(ui,/compileFctAnalysisObservations\\(xml,source\\.id,pageTerms,currentFormula,previewInputExpression,previewBifNames\\)/);
  assert.match(ui,/n\.attributes\.from\|\|n\.attributes\.fromView/);
  const compiler=read('src/lib/fct-sparql-translator.ts');
  assert.match(compiler,/validateInlineFctExpression\(observation\.previewExpression,permitted\)/);

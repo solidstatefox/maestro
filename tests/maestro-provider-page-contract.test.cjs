@@ -4,7 +4,7 @@ test('Spider is a discoverable seeded analysis provider and declares a numeric q
   assert.equal(manifest['spider/provider.ttl'],'shacl-policies');
   const rdf=read('graph/spider/provider.ttl');
   assert.match(rdf,/a mui:Provider, ma:Analysis, sh:NodeShape/);
-  assert.match(rdf,/ma:lucideIcon "chart-radar"/);
+  assert.match(rdf,/mui:icon "chart-radar"/);
   assert.match(rdf,/numeric-query-validator> a mui:ClassPolicy, sh:NodeShape/);
   assert.match(rdf,/mui:numericCoercion "finite-lexical-v1"/);
   assert.match(rdf,/m:breadcrumbs\/m:breadcrumb/);

@@ -108,7 +108,7 @@ test("FCT snapshots and clones preserve derived Regex metadata and disabled Matc
   assert.equal(match?.attributes.enabled, "false");
   assert.equal(derived?.attributes.iri, iri);
   assert.equal(derived?.attributes.derive, "regex");
-  assert.equal(derived?.attributes.pattern, "^(.+?)\\s*:\\s*(.+?)$");
+  assert.equal(derived?.attributes.pattern, "^(.+?)\\s*:\\s*(.+?)(?:\\s+(a)(b)(c)(d)(e)(f)(g))?$");
   assert.equal(derived?.attributes.capture, "1");
   assert.equal(derived?.attributes.pid, "g");
   assert.equal(derived?.attributes.rid, "h");

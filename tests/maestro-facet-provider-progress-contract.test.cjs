@@ -85,13 +85,13 @@ test('Configure observes existing request actor before retained count; UID glyph
 function loadModule(file,imports){const exports={};require('node:vm').runInNewContext(ts.transpileModule(read(file),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,require:id=>{if(!(id in imports))throw Error(id);return imports[id];},AbortController,console});return exports;}
 const plain=value=>JSON.parse(JSON.stringify(value));
 const val=value=>({type:'uri',value});
-const graphImports={'@/lib/constants/graphs':{GRAPH:{SHACL_POLICIES:'policies',OTC_TRANSCODERS:'otc',STATUS:'status',ONTOLOGY_CACHE:'ontology'},resolveGraph:(name,base)=>base+'/'+name}};
+const graphImports={'@/lib/constants/graphs':{GRAPH:{SHACL_POLICIES:'policies',OTC_TRANSCODERS:'otc',STATUS:'status',ONTOLOGY_CACHE:'ontology'},resolveGraph:(name,base)=>base+'/'+name},'@/components/ui/provider-icon':{isProviderIconName:name=>typeof name==='string'&&/^[a-z][a-z0-9-]*$/.test(name)}};
 test('facet discovery shares catalog and approval reads across datatype updates and never speculates for unknown or URI facets',async()=>{
  const counts=new Map(),count=key=>counts.set(key,(counts.get(key)||0)+1),xsd='http://www.w3.org/2001/XMLSchema#';
  const numeric='urn:numeric',calendar='urn:calendar',tag='urn:tag';
  const module=loadModule('src/lib/client-facet-providers.ts',{
    ...graphImports,
-   '@/lib/client-personal-sparql':{personalContext:async()=>({base:'urn:personal'}),selectPersonal:async q=>{count(q);if(q.includes('TagCloudFacetWidget'))return [{provider:val(tag),property:val('urn:tagProp')}];if(q.includes('SELECT DISTINCT ?provider ?property ?label ?range'))return [];if(q.includes('SELECT DISTINCT ?provider ?shape ?label'))return [{provider:val(calendar),shape:val('urn:dateShape')}];if(q.includes('NumericRangeFacetWidget'))return ['min','max'].map(alias=>({provider:val(numeric),shape:val('urn:numShape'),aggregate:val(alias.toUpperCase()),expression:val('xsd:decimal(?facetValue)'),alias:val(alias),subjectSlot:val('view'),predicateSlot:val('facetProperty'),objectSlot:val('facetValue')}));throw Error('Unexpected query');}},
+   '@/lib/client-personal-sparql':{personalContext:async()=>({base:'urn:personal'}),selectPersonal:async q=>{count(q);if(q.includes('TagCloudFacetWidget'))return [{provider:val(tag),property:val('urn:tagProp'),icon:val('tag')}];if(q.includes('SELECT DISTINCT ?provider ?property ?label ?range'))return [];if(q.includes('SELECT DISTINCT ?provider ?shape ?label'))return [{provider:val(calendar),shape:val('urn:dateShape'),icon:val('calendar')}];if(q.includes('NumericRangeFacetWidget'))return ['min','max'].map(alias=>({provider:val(numeric),shape:val('urn:numShape'),icon:val('chart-line'),aggregate:val(alias.toUpperCase()),expression:val('xsd:decimal(?facetValue)'),alias:val(alias),subjectSlot:val('view'),predicateSlot:val('facetProperty'),objectSlot:val('facetValue')}));throw Error('Unexpected query');}},
    '@/lib/maestro-client-logging':{browserLog:{warn(){}}},
    '@/lib/client-policy-approvals':{readClientPolicyApprovals:async ids=>{count('approval:'+ids.join(','));return ids.map(uri=>({uri,status:'Approved'}));}},
    '@/lib/client-provider-provenance':{writeClientProviderDiscovery:async()=>count('provenance')},
@@ -121,8 +121,8 @@ test('approved Calendar and Tag Cloud publish while Numeric discovery is pending
  const module=loadModule('src/lib/client-facet-providers.ts',{
    ...graphImports,
    '@/lib/client-personal-sparql':{personalContext:async()=>({base:'urn:personal'}),selectPersonal:async q=>{
-     if(q.includes('TagCloudFacetWidget'))return [{provider:val(tag),property:val(property)}];
-     if(q.includes('SELECT DISTINCT ?provider ?property ?label ?range'))return [{provider:val(calendar),property:val(property),acceptedDatatype:val(date)}];
+     if(q.includes('TagCloudFacetWidget'))return [{provider:val(tag),property:val(property),icon:val('tag')}];
+     if(q.includes('SELECT DISTINCT ?provider ?property ?label ?icon ?range'))return [{provider:val(calendar),property:val(property),acceptedDatatype:val(date),icon:val('calendar')}];
      if(q.includes('SELECT DISTINCT ?provider ?shape ?label'))return [];
      if(q.includes('NumericRangeFacetWidget')){await numericGate;throw Error('numeric unavailable');}
      throw Error('Unexpected query');

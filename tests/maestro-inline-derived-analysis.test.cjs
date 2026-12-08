@@ -31,7 +31,7 @@ test('derived preview projects the actual pipelined input rather than the raw re
   const translator=src('src/lib/fct-sparql-translator.ts');
   const helper=src('src/lib/derived-function-preview.ts');
   assert.match(derived,/derivedPipelineInputExpression\(/);
-  assert.match(derived,/compileFctAnalysisObservations\(xml,source\.id,pageTerms,currentFormula,previewInputExpression\)/);
+  assert.match(derived,/compileFctAnalysisObservations\\(xml,source\\.id,pageTerms,currentFormula,previewInputExpression,previewBifNames\\)/);
   assert.match(derived,/find\(row=>Boolean\(row\.previewInput&&row\.previewOutput\)\)/);
   assert.match(derived,/input:input\.value/);
   assert.doesNotMatch(derived,/const sourceTerm=sampleRow\?\.obsValue/);

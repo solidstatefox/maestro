@@ -236,3 +236,9 @@ test("Analyze Table header sorting updates FCT state and never reorders loaded r
   assert.match(workspace, /replaceQueryTree\(next\)/);
   assert.match(workspace, /"offset", "0"/);
 });
+
+test("Home root LIST regression: a producer expression is accepted even when its former facet node is absent", () => {
+  const xml = `<query xmlns="${BASE}" id="a" addr="@https://dbpedia.org/sparql" ctr="af" uctr="a" rctr="t" version="0.8" classTree="true"><view type="list" limit="100" offset="0" indexLabels="http://www.w3.org/2000/01/rdf-schema#label" index="" sort-asc="?ac" id="m"/></query>`;
+  const compiled = compileFctXmlToSparql(xml);
+  assert.match(compiled.query, /ORDER BY ASC\\s*\\(\\?ac\\)/);
+});

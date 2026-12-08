@@ -99,7 +99,7 @@ type Admission = { phase: "waiting" | "browse" | "catalog" | "discovery" | "pers
 const phase = (name: Admission["phase"], key = ""): Admission => ({ phase: name, key, furnitureKey: "", computationKey: "" });
 /** Pure transition guard input; only the machine calls this policy. Discovery
  * can proceed under its separately named prerequisite actor, not as a provider. */
-function perspectiveContextValid(e: ForegroundEvidence | null, access: AccessEvidence): e is ForegroundEvidence {
+function perspectiveContextValid(e: ForegroundEvidence | null, access: AccessEvidence): boolean {
   return Boolean(e && e.hydrated && !e.restoreError && e.queryAvailable && admitsPersonalSession(access,e.sessionKey) && e.policiesReady && e.historyId && e.contextPhase === "ready" && !e.contextLoading);
 }
 function reconcileObserved(context: Context, e: ForegroundEvidence): PerspectiveEligibility {
@@ -122,7 +122,7 @@ function resolveAdmission(selection: MaestroQueryViewSelection, e: ForegroundEvi
   // discovered Results-page perspective, its hierarchy and numeric projections
   // are independent of Results pagination/completion, but remain under the same
   // authenticated foreground owner and cancellation lifecycle.
-  if (selection.viewPanel !== "providers" && selection.selectedViewUri === SKOS_TREE_PERSPECTIVE_URI) {
+  if (selection.selectedViewUri === SKOS_TREE_PERSPECTIVE_URI) {
     const key = JSON.stringify([e.perspectiveScope, e.queryIdentity, e.queryOperation, SKOS_TREE_PERSPECTIVE_URI]);
     return { phase: "perspective", key, furnitureKey: "", computationKey: "" };
   }

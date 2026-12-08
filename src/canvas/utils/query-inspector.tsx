@@ -151,7 +151,7 @@ export function QueryInspectorButton({
       className: `cursor-pointer opacity-100 ${inputGroupTrigger ? "h-full rounded-none border-0 shadow-none" : ""}`,
     })
   ) : (
-    completeFacetButton(facetButtonFactory(<Code2 className="size-4" aria-hidden="true" />), {"type":"button", "onClick":(() => { setActiveTab("widget"); setOpen(true); }), "aria-label":(`${label}: ${filename}`), "className":(`${toolbarButton ? "opacity-100" : ""} ${headerTone ? "bg-sky-800 hover:bg-sky-700 dark:bg-sky-950 dark:hover:bg-sky-900" : ""} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`)})
+    completeFacetButton(facetButtonFactory(<Code2 className="size-4" aria-hidden="true" />), {"type":"button", "onClick":(() => { setActiveTab("widget"); setOpen(true); }), "aria-label":(`${label}: ${filename}`), "className":(`${toolbarButton ? "opacity-100" : ""} ${headerTone ? "border-[var(--maestro-configure-header-border)] bg-[var(--maestro-configure-header-background)] text-[var(--maestro-configure-header-foreground)] hover:brightness-95 dark:hover:brightness-110" : ""} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`)})
   );
   return (
     <>

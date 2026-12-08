@@ -2262,7 +2262,7 @@ useEffect(() => {
     return findCarrier(queryTree.children, queryTree.attributes.id ?? "s1") ?? queryTree.attributes.id ?? "s1";
   })();
   const analysisSortExpression = viewNode?.attributes["sort-asc"] || viewNode?.attributes["sort-desc"] || "";
-  const analysisSortMatch = /^\\?([a-z][a-z0-9]*)$/.exec(analysisSortExpression.trim());
+  const analysisSortMatch = /^\?([a-z][a-z0-9]*)$/.exec(analysisSortExpression.trim());
   const analysisSort = analysisSortMatch ? {
     nodeId: analysisSortMatch[1],
     desc: Boolean(viewNode?.attributes["sort-desc"]),

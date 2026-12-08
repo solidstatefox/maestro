@@ -303,7 +303,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     }
   }
   const groups = new Map<string, { metadataLength: number; aliasCount: number; functionIndices: number[] }>();
-  const byName = new Map<string, { row: BifRow; metadataLength: number; aliasCount: number; aliases: BifMetadataTerm[] }>();
+  const byName = new Map<string, { row: BifRow; metadataLength: number; aliasCount: number; aliases: BifMetadataTerm[]; detailsLoaded: boolean }>();
   const seenRegistryIndices = new Set<number>();
   for (const row of rows) {
     const canonicalName = term(row.meta1)?.value ?? "";
@@ -320,7 +320,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     const group = groups.get(key) ?? { metadataLength, aliasCount, functionIndices: [] };
     group.functionIndices.push(registryIndex);
     groups.set(key, group);
-    byName.set(canonicalName, { row, metadataLength, aliasCount, aliases: [] });
+    byName.set(canonicalName, { row, metadataLength, aliasCount, aliases: [], detailsLoaded:false });
   }
   // Failed discovery batches are intentionally skipped; successful batches
   // remain eligible for detail enumeration and are streamed to the caller.
@@ -346,8 +346,9 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
             term(detail["alias" + aliasIndex])).filter((value): value is BifMetadataTerm => value !== null);
           if (entry.aliases.length !== group.aliasCount)
             throw new Error("Virtuoso alias metadata was incomplete.");
+          entry.detailsLoaded = true;
         }
-        const completed = [...byName.values()].filter(entry => entry.aliases.length === entry.aliasCount && entry.aliasCount >= 0)
+        const completed = [...byName.values()].filter(entry => entry.detailsLoaded)
           .map(entry => makeBifFunction(entry.row, entry.metadataLength, entry.aliasCount, entry.aliases));
         onBifProgress?.({functions:completed,functionCount:count,completedCount:completed.length});
       } catch (error) {

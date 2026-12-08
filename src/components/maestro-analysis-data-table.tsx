@@ -97,7 +97,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   setTheme(createGridTheme(isDark));
  },[resolvedTheme,visualTheme]);
  const gridColumns=useMemo<GridColumn[]>(()=>columns.map(column=>({
-  id:column.id,title:(nodeText(column.heading)||column.label)+(sort?.nodeId===column.sortNodeId?(sort.desc?" ↓":" ↑"):""),
+  id:column.id,title:(nodeText(column.heading)||column.label)+(sort && sort.nodeId===column.sortNodeId?(sort.desc?" ↓":" ↑"):""),
   width:compactColumns?Math.min(column.width??190,columns.indexOf(column)===0?180:120):widths[column.id]??column.width??190,themeOverride:headerThemeFromStyle(column.headerStyle??headerStyle),
  })),[columns,sort,widths,headerStyle,compactColumns]);
  const selectedIndices=useMemo(()=>rows.flatMap((row,index)=>selectedKeys.includes(row.key)?[index]:[]),[rows,selectedKeys]);

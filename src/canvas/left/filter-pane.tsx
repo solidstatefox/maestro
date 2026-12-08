@@ -5,7 +5,7 @@ import { retryMaestroComponent } from "@/lib/maestro-component-retry";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
 
 import { FacetProviderIndicator, FacetProviderProgress } from "@/canvas/diagnostics/facet-provider-progress";
-import { renderPersonalWidgetCards } from "@/canvas/left/personal-widget-cards";
+import { PersonalWidgetCards } from "@/canvas/left/personal-widget-cards";
 import { UI_COMPONENT } from "@/lib/maestro-ui-component-ids";
 import { LiveQueryStatusWidget } from "@/canvas/left/status-widget";
 import { PropertyUsageWidget } from "@/canvas/left/property-usage-widget";
@@ -493,7 +493,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                       );
                     })}
                     {!focusWidgetsSuppressed && personalFacetProviders.error && <ErrorDetails prefix="Facet provider discovery" error={personalFacetProviders.error}/>}
-                    {!focusWidgetsSuppressed && renderPersonalWidgetCards(workspace, "column", {
+                    {!focusWidgetsSuppressed && <PersonalWidgetCards workspace={workspace} layout="column" temporal={{
                       providers: personalFacetProviders.temporal,
                       activity: personalFacetProviders.activity,
                       tagsResolved: personalFacetProviders.tagsResolved,
@@ -508,7 +508,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                       scopeNodes: activePropertyFilters,
                       queryXml: liveFacetQueryXml,
                       onRangeChange: setPersonalDateRange,
-                    })}
+                    }} />
                     <article className="flex min-w-0 flex-col">
                       <header className="group/header flex items-center gap-2 px-2 py-2">
                         <div className="flex min-w-0 flex-1 items-center gap-1">

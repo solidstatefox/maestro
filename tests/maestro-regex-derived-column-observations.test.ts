@@ -12,18 +12,22 @@ const PAGE = [
 const xmlAttribute = (value: string) => value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const regexNode = (options: { iri: string; id: string; rid: string; capture: string; pid?: string; pattern?: string; name?: "property" | "property-of" }) => {
   const pattern = options.pattern ?? "^(.+?)\\s*:\\s*(.+?)$";
-  return \`<\${options.name ?? "property"} iri="\${options.iri}" label="Capture \${options.capture}" derive="regex" pattern="\${xmlAttribute(pattern)}" capture="\${options.capture}" pid="\${options.pid ?? "g"}" rid="\${options.rid}" id="\${options.id}"/>\`;
+  return "<" + (options.name ?? "property") +
+    ' iri="' + options.iri + '" label="Capture ' + options.capture +
+    '" derive="regex" pattern="' + xmlAttribute(pattern) + '" capture="' + options.capture +
+    '" pid="' + (options.pid ?? "g") + '" rid="' + options.rid + '" id="' + options.id + '"/>';
 };
 const splitNode = (iri: string, id: string, rid: string, pid = "g") =>
-  \`<property iri="\${iri}" label="Split" derive="split" splitPattern="," pid="\${pid}" rid="\${rid}" id="\${id}"/>\`;
+  '<property iri="' + iri + '" label="Split" derive="split" splitPattern="," pid="' +
+  pid + '" rid="' + rid + '" id="' + id + '"/>';
 const queryXml = (derived: string, sourceChildren = "", sourceName: "property" | "property-of" = "property") =>
-  \`<?xml version="1.0" encoding="UTF-8"?>
-<query xmlns="http://openlinksw.com/services/facets/1.0/" inference="" same-as="" timeout="20000" addr="\${ADDRESS}" id="a" ctr="z" uctr="a" rctr="z" version="0.8">
-  <text id="o">christmas</text>
-  <\${sourceName} iri="https://example.org/source" rid="g" id="r">\${sourceChildren}</\${sourceName}>
-  \${derived}
-  <view type="text" limit="100" offset="0" id="m"/>
-</query>\`;
+  '<?xml version="1.0" encoding="UTF-8"?>\n' +
+  '<query xmlns="http://openlinksw.com/services/facets/1.0/" inference="" same-as="" timeout="20000" addr="' +
+  ADDRESS + '" id="a" ctr="z" uctr="a" rctr="z" version="0.8">\n' +
+  '  <text id="o">christmas</text>\n' +
+  '  <' + sourceName + ' iri="https://example.org/source" rid="g" id="r">' + sourceChildren +
+  '</' + sourceName + '>\n' + derived + '\n' +
+  '  <view type="text" limit="100" offset="0" id="m"/>\n</query>';
 const compile = (xml: string, iri: string) =>
   compileFctDerivedColumnObservation(xml, iri, PAGE, ADDRESS, "all");
 
@@ -31,15 +35,15 @@ test("Regex capture observations resolve provider virtual IRIs to canonical FCT 
   const ids = ["s", "t", "u", "v", "w", "x", "y", "z", "aa"];
   const rids = ["h", "i", "j", "k", "l", "m", "n", "o", "p"];
   const nodes = ids.map((id, index) => regexNode({
-    iri: \`urn:maestro:derived:user-regex:field-\${index + 1}\`,
+    iri: "urn:maestro:derived:user-regex:field-" + (index + 1),
     id, rid: rids[index], capture: String(index + 1),
   }));
   const xml = queryXml(nodes.join(""));
   for (let index = 0; index < ids.length; index++) {
-    const iri = \`urn:maestro:derived:user-regex:field-\${index + 1}\`;
+    const iri = "urn:maestro:derived:user-regex:field-" + (index + 1);
     const query = compile(xml, iri);
-    assert.ok(query.includes(\`"\$\${index + 1}"\`), \`Missing capture \${index + 1}\`);
-    assert.ok(query.includes(\`AS ?\${ids[index]}\`), \`Missing canonical node variable ?\${ids[index]}\`);
+    assert.ok(query.includes('"$' + (index + 1) + '"'), "Missing capture " + (index + 1));
+    assert.ok(query.includes("AS ?" + ids[index]), "Missing canonical node variable ?" + ids[index]);
     assert.ok(query.includes("<https://example.org/one>"));
     assert.ok(query.includes("<https://example.org/two>"));
     assert.doesNotMatch(query, /<urn:maestro:derived:/, "Virtual derived IRIs must never be emitted as RDF predicates");
@@ -47,9 +51,8 @@ test("Regex capture observations resolve provider virtual IRIs to canonical FCT 
 });
 
 test("Regex observations reject capture ten and preserve Regex Match enablement", () => {
-  const derived = regexNode({ iri: "urn:maestro:derived:user-regex:ten", id: "s", rid: "h", capture: "10" });
-  const disabled = queryXml(derived, '<value op="regex" enabled="false" id="q">NEVER_MATCH_ME</value>');
-  assert.throws(() => compile(disabled, "urn:maestro:derived:user-regex:ten"), /capture group|valid capture/i);
+  const ten = regexNode({ iri: "urn:maestro:derived:user-regex:ten", id: "s", rid: "h", capture: "10" });
+  assert.throws(() => compile(queryXml(ten), "urn:maestro:derived:user-regex:ten"), /capture group|valid capture/i);
 
   const enabledNode = regexNode({ iri: "urn:maestro:derived:user-regex:one", id: "s", rid: "h", capture: "1" });
   const disabledMatch = compile(queryXml(enabledNode, '<value op="regex" enabled="false" id="q">NEVER_MATCH_ME</value>'), "urn:maestro:derived:user-regex:one");

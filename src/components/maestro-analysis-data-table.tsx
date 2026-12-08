@@ -128,7 +128,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
    gridSelection={gridSelection} onGridSelectionChange={handleSelection}
    rowMarkers="checkbox" rowSelectionMode="multi" rowMarkerWidth={36}
    headerHeight={34} rowHeight={42} minColumnWidth={88} maxColumnWidth={900}
-   onHeaderClicked={columnIndex=>{const column=columns[columnIndex],nodeId=column?.sortNodeId;if(!nodeId||!onSortChange)return;setActiveSelection(current=>({...current,current:undefined}));onSortChange(nodeId,sort?.nodeId===nodeId?!sort.desc:false);}}
+   onHeaderClicked={columnIndex=>{const column=columns[columnIndex],nodeId=column?.sortNodeId;if(!nodeId||!onSortChange)return;setActiveSelection(current=>({...current,current:undefined}));onSortChange(nodeId,sort && sort.nodeId===nodeId?!sort.desc:false);}}
    onColumnResize={(column,width)=>{if(column.id){setWidths(current=>({...current,[column.id!]:width}));onColumnResize?.(column.id,width);}}}
    onCellClicked={([column,rowIndex]:Item)=>{const row=rows[rowIndex];if(!row)return;const activate=row.cellValues?.[column]?.activate;if(activate)activate();else if(column===0)row.activate?.();}}
    smoothScrollX smoothScrollY

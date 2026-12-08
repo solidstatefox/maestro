@@ -34,12 +34,15 @@ function escapeSparqlString(value: string): string {
     .replace(/\t/g, "\\t");
 }
 
-function iriTerm(value: string | undefined): string | null {
-  if (!value || !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(value) || /[<>"{}|^`\\\u0000-\u0020]/.test(value)) return null;
-  return `<${value}>`;
+function iriTerm(value: string | undefined, namespaces: Readonly<Record<string,string>> = {}): string | null {
+  if (!value) return null;
+  const qname = /^([A-Za-z][A-Za-z0-9_-]*):([A-Za-z_][A-Za-z0-9._~-]*)$/.exec(value);
+  const resolved = qname && namespaces[qname[1]] ? namespaces[qname[1]] + qname[2] : value;
+  if (!/^[A-Za-z][A-Za-z0-9+.-]*:/.test(resolved) || /[<>"{}|^`\\\u0000-\u0020]/.test(resolved)) return null;
+  return `<${resolved}>`;
 }
 
-function valueTerm(node: FctQueryNode): string | null {
+function valueTerm(node: FctQueryNode, namespaces: Readonly<Record<string,string>> = {}): string | null {
   const value = normalizeFctValue(node.text);
   const datatype = node.attributes.datatype ?? "";
   const language = node.attributes["xml:lang"] ?? node.attributes.lang ?? "";
@@ -231,7 +234,7 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
             break;
           }
           const sourceValuePredicate = node.attributes.sourceValuePredicate || "";
-          const predicate = sourceValuePredicate ? iriTerm(sourceValuePredicate) : null;
+          const predicate = sourceValuePredicate ? iriTerm(sourceValuePredicate, state.namespaces) : null;
           if (sourceValuePredicate && !predicate) {
             state.errors.push("Derived regex sourceValuePredicate must be a valid RDF predicate IRI.");
             break;
@@ -284,7 +287,7 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
         break;
       }
       case "class": {
-        const classIri = iriTerm(node.attributes.iri);
+        const classIri = iriTerm(node.attributes.iri, state.namespaces);
         if (!classIri) {
           state.errors.push("The query contains a class with a missing or unsupported IRI.");
           break;

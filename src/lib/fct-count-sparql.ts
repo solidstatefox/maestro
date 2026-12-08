@@ -525,7 +525,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
     // `?dateLiteral dcterms:created ?anotherValue`, which returns no matches.
     const focusedOnTemporalFacet = (() => {
       const contains = (nodes: FctQueryNode[]): boolean => nodes.some(node =>
-        node.name === "property" && node.attributes.iri === temporalPredicate && node.children.some(child => child.name === "view") ||
+        node.name === "property" && iriTerm(node.attributes.iri, state.namespaces) === iriTerm(temporalPredicate, state.namespaces) && node.children.some(child => child.name === "view") ||
         contains(node.children));
       return contains(tree.children);
     })();

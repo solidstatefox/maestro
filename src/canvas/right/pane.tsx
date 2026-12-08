@@ -280,7 +280,9 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
     workspaceTab,
   } = workspace;
   // Match the Graph Server menu: a dropdown trigger and a sibling action in one ButtonGroup.
-  const recordFormatButtonClass = `inline-flex min-h-8 items-center justify-center gap-1 rounded-md border border-input py-1.5 text-sm font-medium text-foreground disabled:cursor-wait disabled:opacity-50 ${recordFormatEnabled ? "border-primary bg-primary text-primary-foreground hover:bg-primary/90" : "bg-background hover:bg-accent hover:text-accent-foreground"}`;
+  const recordFormatButtonBaseClass = "inline-flex min-h-8 items-center justify-center gap-1 rounded-md border border-input py-1.5 text-sm font-medium disabled:cursor-wait disabled:opacity-50";
+  const recordFormatButtonClass = `${recordFormatButtonBaseClass} text-foreground ${recordFormatEnabled ? "border-primary bg-primary text-primary-foreground hover:bg-primary/90" : "bg-background hover:bg-accent hover:text-accent-foreground"}`;
+  const recordFormatPinButtonClass = `${recordFormatButtonBaseClass} ${recordFormatPinned ? "border-primary bg-primary text-primary-foreground hover:bg-primary/90" : "bg-background text-foreground hover:bg-accent hover:text-accent-foreground"}`;
   const recordTitleLoading = Boolean(selectedUri && (isDescribing || isLoadingRecordPolicy || isValidatingRecord || isFormattingRecord) && !workspace.queryExecutionCancelled);
   const recordHeaderLabel = selectedRecordTermType === "bnode" ? blankNodeRecords[activeBlankNodeTab]?.id ?? selectedUri : [selectedResult?.title, selectedGroupRecord?.title,
     recordUriLabelCacheRef.current.get(`${queryTree.attributes.addr ?? ""}\u0000${selectedUri}`)]
@@ -706,7 +708,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                         </DropdownMenuItem>)}
                       </DropdownMenuContent>
                     </DropdownMenu>
-                      <button type="button" className={`${recordFormatButtonClass} w-8`} aria-pressed={recordFormatPinned}
+                      <button type="button" className={`${recordFormatPinButtonClass} w-8`} aria-pressed={recordFormatPinned}
                         disabled={!recordFormatPreferenceLoaded} title={recordFormatPinned ? "Unpin Format" : "Pin Format"}
                         aria-label={recordFormatPinned ? "Unpin Format" : "Pin Format"} onClick={() => {
                           const pinned = !recordFormatPinned;

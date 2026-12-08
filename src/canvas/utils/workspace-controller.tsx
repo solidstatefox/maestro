@@ -1849,16 +1849,29 @@ useEffect(() => {
       const endpoint = (event as CustomEvent<{endpoint?:string}>).detail?.endpoint?.trim() ?? "";
       if (!endpoint || !fctEndpoints.some(item => item.url === endpoint && graphServerUrlMatches(item.url, authoritativeServerUrl, item.schemeInferred))) return;
       const controller = new AbortController();
-      const timeoutSignal = AbortSignal.timeout(20_000);
-      const executionSignal = AbortSignal.any([controller.signal, timeoutSignal]);
+      // Catalog enumeration is intentionally not capped by one 20-second
+      // deadline: a large registry is a sequence of independent SPARQL batches.
+      // Successful batches stream to the dialog while failed batches are logged
+      // and skipped by the introspector.
+      const executionSignal = controller.signal;
       updateEndpointMetadataStatus(endpoint, "loading");
       void queryViewController.execute(foregroundOwner, async signal => {
         const target = validGraphServerUrl(authoritativeServerUrl);
         if (!target) throw new Error("The active Graph Server URL is invalid.");
         const hasLoadedMetadata = fctEndpoints.some(item => item.metadata && graphServerUrlMatches(item.url, target, item.schemeInferred));
+        const onBifProgress = (progress: import("@/lib/server-metadata").BifCatalogProgress) => {
+          window.dispatchEvent(new CustomEvent("maestro:graph-server-metadata-refresh-progress", {
+            detail: {endpoint, ...progress},
+          }));
+        };
+        const onBifBatchError = (failure: import("@/lib/server-metadata").BifCatalogBatchError) => {
+          browserLog.warn("graph-server.metadata.bif-batch-failed", {
+            endpoint, phase:failure.phase, start:failure.start, end:failure.end, error:failure.error,
+          });
+        };
         const refreshed = hasLoadedMetadata
-          ? await introspectGraphServerMetadata(target, signal, undefined, software => updateEndpointSoftware(target, software))
-          : await loadGraphServerMetadata(target, signal, undefined, software => updateEndpointSoftware(target, software));
+          ? await introspectGraphServerMetadata(target, signal, undefined, software => updateEndpointSoftware(target, software), onBifProgress, onBifBatchError)
+          : await loadGraphServerMetadata(target, signal, undefined, software => updateEndpointSoftware(target, software), onBifProgress, onBifBatchError);
         await persistGraphServerMetadata(refreshed, signal, foregroundOwner);
         return refreshed;
       }, executionSignal, viewActorSnapshot.context.generation).then(metadata => {
@@ -1867,9 +1880,8 @@ useEffect(() => {
           detail: { endpoint, success: true },
         }));
       }).catch(error => {
-        const timedOut = timeoutSignal.aborted && !controller.signal.aborted;
         const aborted = controller.signal.aborted;
-        const diagnostic = timedOut ? "Graph Server metadata refresh timed out after 20 seconds." : aborted ? "Metadata refresh was cancelled." : error instanceof Error ? error.message : String(error);
+        const diagnostic = aborted ? "Metadata refresh was cancelled." : error instanceof Error ? error.message : String(error);
         updateEndpointMetadataStatus(endpoint, aborted ? "cancelled" : "failed", diagnostic);
         if (!aborted) {
           browserLog.warn("graph-server.metadata.refresh-failed", { endpoint, error });

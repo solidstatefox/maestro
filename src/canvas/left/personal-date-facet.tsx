@@ -24,7 +24,7 @@ import {
   type DateProviderMatch, type NumericProviderMatch, type TagProviderMatch, type FacetDiscoveryQuery,
 } from "@/lib/app-lifecycle/providers";
 
-export type TemporalFacetProvider = { uri: string; property: string; label: string };
+export type TemporalFacetProvider = { uri: string; property: string; label: string; icon: string };
 type Provider = TemporalFacetProvider;
 type Resolution = "years" | "months" | "weeks" | "days";
 type Props = {

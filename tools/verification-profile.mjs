@@ -56,6 +56,7 @@ export const ACTIVE_TARGETS = Object.freeze([
   'maestro-fct-letter-leading-ids.test.mjs',
   'maestro-fct-query-dependencies.test.cjs',
   'maestro-fct-query-version-0-8.test.cjs',
+  'maestro-home-reset-sort.test.cjs',
   'maestro-share-query-url.test.cjs',
   'maestro-bookmark-host-handoff-2026.test.cjs',
   'maestro-url-xstate-restoration-terminal.test.cjs',

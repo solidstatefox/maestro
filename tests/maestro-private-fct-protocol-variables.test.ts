@@ -129,3 +129,35 @@ test("producer ordering is identical across paginated FCT requests", () => {
   assert.match(second, order);
   assert.match(second, /OFFSET 20/);
 });
+
+
+test("Calendar producers sort by their canonical carrier bucket expressions", () => {
+  const xml = `<query xmlns="${BASE}" id="a" addr="$ALL$@https://example.org/sparql">`+
+    `<property id="p" iri="urn:date"><view type="years" limit="20" offset="0" sort-asc="SUBSTR(STR(?p), 1, 4)"/></property></query>`;
+  const compiled = compileFctXmlToSparql(xml);
+  assert.match(compiled.query, /ORDER BY ASC\\(SUBSTR\\(STR\\(\\?p\\), 1, 4\\)\\)/);
+});
+
+test("grouped time-series expressions use canonical grouping and focus node IDs", () => {
+  const xml = `<query xmlns="${BASE}" id="a" addr="$ALL$@https://example.org/sparql">`+
+    `<property id="p" iri="urn:date" group="true"/>`+
+    `<view type="list" bucket="weekday-hour" limit="20" offset="0" sort-asc="bif:dayname(?p), bif:hour(?p), COUNT(DISTINCT ?a)"/></query>`;
+  const compiled = compileFctXmlToSparql(xml);
+  assert.match(compiled.query, /bif:dayname\\(\\?p\\)/);
+  assert.match(compiled.query, /bif:hour\\(\\?p\\)/);
+  assert.match(compiled.query, /ORDER BY ASC\\(bif:dayname\\(\\?p\\)\\) ASC\\(bif:hour\\(\\?p\\)\\) ASC\\(COUNT\\(DISTINCT \\?a\\)\\)/);
+  assert.doesNotMatch(compiled.query, /ORDER BY[^\\n]*\\?groupValue/);
+});
+
+test("Categories hierarchy retains its deprecated parent-and-child ordering", () => {
+  const xml = `<query xmlns="${BASE}" id="a" addr="$ALL$@https://example.org/sparql">`+
+    `<class id="c" iri="urn:Class"/><view type="classes" tree="yes" limit="20" offset="0" sort-asc="?a"/></query>`;
+  const compiled = compileFctXmlToSparql(xml);
+  assert.match(compiled.query, /ORDER BY ASC\\(\\?class_parent\\) ASC\\(\\?facet_class\\)/);
+  assert.doesNotMatch(compiled.query, /ORDER BY ASC\\(\\?a\\)/);
+});
+
+test("sort attributes cannot refer to view IDs that do not bind SPARQL variables", () => {
+  const xml = sortedListCountXml('sort-asc="?v1"').replace('<view type="list-count"', '<view id="v1" type="list-count"');
+  assert.throws(() => compileFctXmlToSparql(xml), /unknown FCT node ID/i);
+});

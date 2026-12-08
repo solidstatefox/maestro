@@ -198,8 +198,9 @@ const [bifStage,setBifStage]=useState<DerivedBifStage|null>(null);
 const [refreshingBif,setRefreshingBif]=useState(false);
 const [bifRefreshError,setBifRefreshError]=useState("");
 const [bifProgress,setBifProgress]=useState<(BifCatalogProgress & {endpoint:string})|null>(null);
-const bifCatalog: BifFunctionMetadata[] = (bifProgress?.endpoint === graphServer?.url
-  ? bifProgress.functions
+const activeBifProgress = graphServerUrl && bifProgress?.endpoint === graphServerUrl ? bifProgress : null;
+const bifCatalog: BifFunctionMetadata[] = (activeBifProgress
+  ? activeBifProgress.functions
   : graphServer?.metadata?.bif.complete ? graphServer.metadata.bif.functions : [])
   .filter(item=>item.maxArgCount!==0);
 const selectedBif = bifCatalog.find(item => item.canonicalName === bifStage?.canonicalName);
@@ -207,12 +208,12 @@ const matchingBifs = bifCatalog.filter(item => [item.canonicalName,...item.alias
 useEffect(() => {
   const onProgress = (event: Event) => {
     const detail = (event as CustomEvent<BifCatalogProgress & {endpoint?:string}>).detail;
-    if (detail?.endpoint !== graphServer?.url) return;
-    setBifProgress({...detail,endpoint:detail.endpoint});
+    if (!graphServerUrl || detail?.endpoint !== graphServerUrl) return;
+    setBifProgress({...detail,endpoint:graphServerUrl});
   };
   const onComplete = (event: Event) => {
     const detail = (event as CustomEvent<{endpoint?:string;success?:boolean;error?:string}>).detail;
-    if (detail?.endpoint !== graphServer?.url) return;
+    if (!graphServerUrl || detail?.endpoint !== graphServerUrl) return;
     setRefreshingBif(false);
     if (!detail.success) setBifRefreshError(detail.error || "Graph Server metadata refresh failed. Successful batches remain available.");
     else { setBifRefreshError(""); setBifProgress(null); }
@@ -1373,7 +1374,7 @@ typeof step.length === "string"
     </p>
     <Input aria-label="Search BIF functions" value={bifSearch} onChange={event=>setBifSearch(event.target.value)} placeholder="Search canonical names and aliases…" />
     <div className="flex items-center justify-between gap-2">
-      <span className="text-xs text-muted-foreground">{bifProgress?.endpoint === graphServer?.url ? `${bifProgress.completedCount.toLocaleString()} of ${bifProgress.functionCount.toLocaleString()} functions loaded` : graphServer?.metadata?.bif.complete ? `${graphServer.metadata.bif.functionCount.toLocaleString()} functions · ${graphServer.metadata.discoveredAt}` : "Catalog not loaded"}</span>
+      <span className="text-xs text-muted-foreground">{activeBifProgress ? `${activeBifProgress.completedCount.toLocaleString()} of ${activeBifProgress.functionCount.toLocaleString()} functions loaded` : graphServer?.metadata?.bif.complete ? `${graphServer.metadata.bif.functionCount.toLocaleString()} functions · ${graphServer.metadata.discoveredAt}` : "Catalog not loaded"}</span>
       <InputGroup className="w-auto flex-nowrap">
         <InputGroupButton type="button" variant="outline" disabled={!graphServerUrl || refreshingBif} onClick={()=>{
           if (!graphServerUrl) return;
@@ -1404,8 +1405,8 @@ typeof step.length === "string"
       <option value="">Choose a BIF function…</option>
       {matchingBifs.map(item=><option key={item.canonicalName} value={item.canonicalName}>bif:{item.canonicalName} · {item.minArgCount ?? "?"}–{item.maxArgCount ?? "?"} args</option>)}
     </StyledSelect>
-    {!graphServer?.metadata?.bif.complete && !bifProgress?.functions.length && <p className="text-xs text-muted-foreground">The BIF catalog is not yet available for this Graph Server. Refresh to stream each successful batch into this list.</p>}
-    {bifProgress?.endpoint === graphServer?.url && <p className="text-xs text-muted-foreground">Catalog entries appear as metadata batches succeed. Failed batches are logged and skipped; available entries remain selectable.</p>}
+    {!graphServer?.metadata?.bif.complete && !activeBifProgress?.functions.length && <p className="text-xs text-muted-foreground">The BIF catalog is not yet available for this Graph Server. Refresh to stream each successful batch into this list.</p>}
+    {activeBifProgress && <p className="text-xs text-muted-foreground">Catalog entries appear as metadata batches succeed. Failed batches are logged and skipped; available entries remain selectable.</p>}
     {selectedBif && bifStage && <>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
         <dt className="text-muted-foreground">Canonical name</dt><dd className="font-mono">bif:{selectedBif.canonicalName}</dd>

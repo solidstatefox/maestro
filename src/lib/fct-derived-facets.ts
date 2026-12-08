@@ -7,7 +7,9 @@ import type { FctQueryNode, FctQueryTree } from "./fct-query";
 /** Each approved provider creates a distinct authoritative FCT sibling.
  * Regex captures produce one binding; split produces one binding per token. */
 export type DerivedRegexField = ({ iri: string; label: string; pattern: string; capture: string; sourceValuePredicate?: string; mode?: "regex" }
-  | { iri: string; label: string; splitPattern: string; sourceValuePredicate?: string; mode: "split" }) & { providerIcon?: string };
+  | { iri: string; label: string; splitPattern: string; sourceValuePredicate?: string; mode: "split" }) & {
+    providerUri?: string; providerLabel?: string; providerIcon?: string;
+  };
 const validIri = (value: string) => /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^`\\]+$/i.test(value);
 
 /** Insert siblings at the same FCT scope; each child has its own rid and pid

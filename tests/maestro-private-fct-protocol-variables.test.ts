@@ -242,3 +242,28 @@ test("Home root LIST regression: a producer expression is accepted even when its
   const compiled = compileFctXmlToSparql(xml);
   assert.match(compiled.query, /ORDER BY ASC\s*\(\?ac\)/);
 });
+
+
+test("FCT QName values remain prefixed names and carry only used XML namespaces into SPARQL", () => {
+  const makeXml = (type: "classes" | "list") =>
+    `<?xml version="1.0" encoding="UTF-8"?>
+    <query xmlns="${BASE}" xmlns:skos="http://www.w3.org/2004/02/skos/core#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" addr="$ALL$@https://vec.demo.openlinksw.com/sparql" id="a">
+      <value datatype="uri" id="g">skos:broader</value>
+      <view type="${type}" limit="30" offset="0" index="" id="c"/>
+    </query>`;
+  for (const type of ["classes", "list"] as const) {
+    const compiled = compileFctXmlToSparql(makeXml(type));
+    assert.match(compiled.query, /PREFIX skos: <http:\/\/www\.w3\.org\/2004\/02\/skos\/core#>/);
+    assert.match(compiled.query, /skos:broader/);
+    assert.doesNotMatch(compiled.query, /<http:\/\/www\.w3\.org\/2004\/02\/skos\/core#broader>/);
+    assert.doesNotMatch(compiled.query, /PREFIX rdf:/);
+  }
+});
+
+test("FCT XML serialization preserves QName text and omits unused namespace declarations", () => {
+  const source = `<query xmlns="${BASE}" xmlns:skos="http://www.w3.org/2004/02/skos/core#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" id="a" addr="urn:g@https://example.org/sparql"><value datatype="uri" id="g">skos:broader</value><view type="list" limit="30" offset="0"/></query>`;
+  const serialized = serializeFctQuery(parseFctAuthoringTree(source));
+  assert.match(serialized, /xmlns:skos="http:\/\/www\.w3\.org\/2004\/02\/skos\/core#"/);
+  assert.match(serialized, />skos:broader<\/value>/);
+  assert.doesNotMatch(serialized, /xmlns:rdf=/);
+});

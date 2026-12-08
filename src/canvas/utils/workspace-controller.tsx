@@ -1881,13 +1881,15 @@ useEffect(() => {
     window.addEventListener("maestro:graph-server-metadata-refresh", onRefresh);
     return () => window.removeEventListener("maestro:graph-server-metadata-refresh", onRefresh);
   }, [authoritativeServerUrl, queryViewController, foregroundOwner.tab, foregroundOwner.ribbon,
-      viewActorSnapshot.context.generation, updateEndpointMetadata, updateEndpointSoftware, reportGraphHealthFailure, fctEndpoints]);
+      viewActorSnapshot.context.generation, updateEndpointMetadata, updateEndpointMetadataStatus, updateEndpointSoftware, reportGraphHealthFailure, fctEndpoints]);
   const graphServerMetadataAttemptRef = useRef(new Set<string>());
   useEffect(() => {
     const endpoint = validGraphServerUrl(authoritativeServerUrl);
     if (!endpoint || graphServerMetadataAttemptRef.current.has(endpoint)) return;
     graphServerMetadataAttemptRef.current.add(endpoint);
     let cancelled = false;
+    let settled = false;
+    updateEndpointMetadataStatus(endpoint, "loading");
     const controller = new AbortController();
     void queryViewController.execute(foregroundOwner, async signal => {
       const cached = await readPersistedGraphServerMetadata(endpoint, signal, foregroundOwner).catch(() => null);
@@ -1903,15 +1905,24 @@ useEffect(() => {
       });
       return discovered;
     }, controller.signal, viewActorSnapshot.context.generation).then(metadata => {
+      settled = true;
       if (!cancelled) updateEndpointMetadata(endpoint, metadata);
     }).catch(error => {
+      settled = true;
       graphServerMetadataAttemptRef.current.delete(endpoint);
-      if (!cancelled && !(error instanceof DOMException && error.name === "AbortError"))
+      if (!cancelled && !(error instanceof DOMException && error.name === "AbortError")) {
+        const diagnostic = error instanceof Error ? error.message : String(error);
+        updateEndpointMetadataStatus(endpoint, "failed", diagnostic);
         browserLog.warn("graph-server.metadata.first-touch-failed", { endpoint, error });
+      }
     });
-    return () => { cancelled = true; controller.abort(); };
+    return () => {
+      cancelled = true;
+      if (!settled) updateEndpointMetadataStatus(endpoint, "cancelled", "Metadata lookup was cancelled before completion.");
+      controller.abort();
+    };
   }, [authoritativeServerUrl, queryViewController, foregroundOwner.tab, foregroundOwner.ribbon,
-      viewActorSnapshot.context.generation, updateEndpointMetadata, updateEndpointSoftware]);
+      viewActorSnapshot.context.generation, updateEndpointMetadata, updateEndpointMetadataStatus, updateEndpointSoftware]);
 
   // Startup does NOT restore a menu selection. Browser preference is only a
   // candidate for constructing the initial FCT query. Once that full query is

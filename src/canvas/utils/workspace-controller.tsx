@@ -1926,7 +1926,7 @@ useEffect(() => {
         browserLog.warn("graph-server.metadata.persist-failed", { endpoint, error });
       });
       return discovered;
-    }, executionSignal, viewActorSnapshot.context.generation).then(metadata => {
+    }, controller.signal, viewActorSnapshot.context.generation).then(metadata => {
       settled = true;
       if (!cancelled) updateEndpointMetadata(endpoint, metadata);
     }).catch(error => {

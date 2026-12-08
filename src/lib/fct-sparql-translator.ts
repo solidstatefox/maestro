@@ -1395,7 +1395,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
     const innerWhere:SparqlPattern[] = [];
     const innerState = {next:2,target:null as SparqlTerm|null,targetParent:null as SparqlTerm|null,
       statusBindings:[] as Array<{variable:string;uri:string;addr?:string}>,
-      grouping:[] as Array<{subject:SparqlTerm;predicate:SparqlTerm;direction:"forward"|"reverse"}>,
+      grouping:[] as Array<{subject:SparqlTerm;predicate:SparqlTerm;direction:"forward"|"reverse";nodeId:string}>,
       relationBindings:new Map<string,SparqlTerm>(),
       references:{rootId,subjects:referencedSubjects,buildPopulation,ancestors:omitted},tensorEvidence:Boolean(tensorEvidenceStage)};
     compileConstraints(cloned.children,variable(rootId),innerWhere,innerErrors,innerState);

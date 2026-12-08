@@ -34,7 +34,7 @@ test("ordinary discovered perspectives still wait for current Results page compl
    hydrated:true,restoreError:false,queryAvailable:true,sessionKey:"session-1",policiesReady:true,
    queryIdentity:"query-current",loadedIdentity:"query-old",queryOperation:"operation-current",committedOperation:"operation-old",
    searching:true,queryPhase:"loading",perspectiveScope:"scope-current",discoveryKey:"",expectedDiscoveryKey:"",discoveryPhase:"loading",
-   discoveryItems:[{uri:"urn:provider:ordinary"}],discoveryError:"",categoryEvidenceReady:true,explicitClassCount:1,contextLoading:false,
+   discoveryItems:[{uri:"urn:provider:ordinary",label:"Ordinary",template:"urn:template",matchedClass:"urn:class",stylesheet:"urn:stylesheet"}],discoveryError:"",categoryEvidenceReady:true,explicitClassCount:1,contextLoading:false,
    historyId:"history-current",contextPhase:"ready",analysisUris:[],providerRevision:"provider-rev",computationRevision:"compute-rev"
   }});
   assert.equal(selectForegroundCapabilities(actor.getSnapshot()).perspective,false);

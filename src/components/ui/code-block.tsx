@@ -199,7 +199,7 @@ export function CodeBlock({
           <button
             type="button"
             onClick={() => void copyCode()}
-            className={`inline-flex size-7 items-center justify-center rounded border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${lightTheme ? "border-slate-300 text-slate-700 hover:bg-slate-100" : "border-white/15 text-slate-200 hover:bg-white/10"}`}
+            className={`inline-flex size-7 items-center justify-center rounded border focus-visible:outline-none focus-visible:ring-2 ${nexusTheme ? "border-input bg-background text-foreground hover:bg-accent focus-visible:ring-ring" : lightTheme ? "border-slate-300 bg-white text-slate-700 hover:bg-slate-100 focus-visible:ring-sky-400" : "border-white/15 bg-transparent text-slate-200 hover:bg-white/10 focus-visible:ring-sky-400"}`}
             aria-label={copied ? "Copied code" : "Copy code"}
             title={copied ? "Copied" : "Copy code"}
           >

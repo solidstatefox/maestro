@@ -139,8 +139,8 @@ test("producer ordering is identical across paginated FCT requests", () => {
 
 
 test("Calendar producers sort by their canonical carrier bucket expressions", () => {
-  const xml = \`<query xmlns="\${BASE}" id="a" addr="$ALL$@https://example.org/sparql">\`+
-    \`<property id="p" iri="urn:date"><view type="years" limit="20" offset="0" bucket-expr="SUBSTR(STR(?p), 1, 4)" sort-asc="SUBSTR(STR(?p), 1, 4)"/></property></query>\`;
+  const xml = `<query xmlns="${BASE}" id="a" addr="$ALL$@https://example.org/sparql">`+
+    `<property id="p" iri="urn:date"><view type="years" limit="20" offset="0" bucket-expr="SUBSTR(STR(?p), 1, 4)" sort-asc="SUBSTR(STR(?p), 1, 4)"/></property></query>`;
   const compiled = compileFctXmlToSparql(xml);
   assert.match(compiled.query, /GROUP BY SUBSTR\(STR\(\?p\), 1, 4\)/);
   assert.match(compiled.query, /ORDER BY ASC\s*\(SUBSTR\(STR\(\?p\), 1, 4\)\)/);
@@ -156,9 +156,9 @@ test("Calendar producers sort by their canonical carrier bucket expressions", ()
 });
 
 test("grouped time-series expressions use canonical grouping and focus node IDs", () => {
-  const xml = \`<query xmlns="\${BASE}" id="a" addr="$ALL$@https://example.org/sparql">\`+
-    \`<property id="p" iri="urn:date" group="true"/>\`+
-    \`<view type="list" bucket="weekday-hour" group-by="bif:dayname(?p), bif:hour(?p)" group-count="COUNT(DISTINCT ?a)" limit="20" offset="0" sort-asc="bif:dayname(?p), bif:hour(?p), COUNT(DISTINCT ?a)"/></query>\`;
+  const xml = `<query xmlns="${BASE}" id="a" addr="$ALL$@https://example.org/sparql">`+
+    `<property id="p" iri="urn:date" group="true"/>`+
+    `<view type="list" bucket="weekday-hour" group-by="bif:dayname(?p), bif:hour(?p)" group-count="COUNT(DISTINCT ?a)" limit="20" offset="0" sort-asc="bif:dayname(?p), bif:hour(?p), COUNT(DISTINCT ?a)"/></query>`;
   const compiled = compileFctXmlToSparql(xml);
   assert.match(compiled.query, /bif:dayname\(\?p\)/);
   assert.match(compiled.query, /bif:hour\(\?p\)/);

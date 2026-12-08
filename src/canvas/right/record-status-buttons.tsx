@@ -7,7 +7,7 @@ export function RecordStarButton({ statuses }: { statuses: PersonalStatusPage })
   const starred = statuses.selectedRecordStatuses.includes("Starred");
   return <button type="button" aria-label={starred ? "Remove star" : "Star Record"} title={starred ? "Unstar" : "Star"}
     aria-pressed={starred} disabled={statuses.recordBusy} onClick={() => void statuses.toggleRecordStatus("Starred", !starred)}
-    className={`inline-flex size-7 items-center justify-center rounded-md border border-input bg-background text-muted-foreground hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 ${starred ? "border-amber-500/40 bg-amber-500/10 text-amber-600 hover:bg-amber-500/15 hover:text-amber-600" : ""}`}>
+    className={`inline-flex size-7 items-center justify-center rounded-md border border-input bg-background text-muted-foreground hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 ${starred ? "border-amber-500/40 bg-amber-500/10 text-amber-600 hover:bg-amber-500/15 hover:text-amber-600 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-300 dark:hover:bg-amber-400/15 dark:hover:text-amber-300" : ""}`}>
       <Star className={`size-4 ${starred ? "fill-current" : ""}`} aria-hidden="true" />
   </button>;
 }

@@ -131,7 +131,7 @@ test("producer sort identity survives query clone, serialization, and data snaps
 test("producer ordering is identical across paginated FCT requests", () => {
   const first = compileFctXmlToSparql(sortedListCountXml('sort-desc="COUNT(*)"', 0)).query;
   const second = compileFctXmlToSparql(sortedListCountXml('sort-desc="COUNT(*)"', 20)).query;
-  const order = /ORDER BY DESC\\(COUNT\\(\\*\\)\\)/;
+  const order = /ORDER BY DESC\(COUNT\(\*\)\)/;
   assert.match(first, order);
   assert.match(second, order);
   assert.match(second, /OFFSET 20/);

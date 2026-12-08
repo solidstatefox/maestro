@@ -1882,11 +1882,12 @@ useEffect(() => {
     return () => window.removeEventListener("maestro:graph-server-metadata-refresh", onRefresh);
   }, [authoritativeServerUrl, queryViewController, foregroundOwner.tab, foregroundOwner.ribbon,
       viewActorSnapshot.context.generation, updateEndpointMetadata, updateEndpointMetadataStatus, updateEndpointSoftware, reportGraphHealthFailure, fctEndpoints]);
-  const graphServerMetadataAttemptRef = useRef(new Set<string>());
+  const graphServerMetadataAttemptRef = useRef(new Map<string, symbol>());
   useEffect(() => {
     const endpoint = validGraphServerUrl(authoritativeServerUrl);
     if (!endpoint || graphServerMetadataAttemptRef.current.has(endpoint)) return;
-    graphServerMetadataAttemptRef.current.add(endpoint);
+    const attemptToken = Symbol(endpoint);
+    graphServerMetadataAttemptRef.current.set(endpoint, attemptToken);
     let cancelled = false;
     let settled = false;
     updateEndpointMetadataStatus(endpoint, "loading");
@@ -1909,7 +1910,7 @@ useEffect(() => {
       if (!cancelled) updateEndpointMetadata(endpoint, metadata);
     }).catch(error => {
       settled = true;
-      graphServerMetadataAttemptRef.current.delete(endpoint);
+      if (graphServerMetadataAttemptRef.current.get(endpoint) === attemptToken) graphServerMetadataAttemptRef.current.delete(endpoint);
       if (!cancelled && !(error instanceof DOMException && error.name === "AbortError")) {
         const diagnostic = error instanceof Error ? error.message : String(error);
         updateEndpointMetadataStatus(endpoint, "failed", diagnostic);
@@ -1922,7 +1923,7 @@ useEffect(() => {
         // Release the endpoint claim synchronously. The next foreground
         // generation (and React Strict Mode remount) must be able to retry;
         // waiting for the rejected promise's catch handler can strand it.
-        graphServerMetadataAttemptRef.current.delete(endpoint);
+        if (graphServerMetadataAttemptRef.current.get(endpoint) === attemptToken) graphServerMetadataAttemptRef.current.delete(endpoint);
         updateEndpointMetadataStatus(endpoint, "cancelled", "Metadata lookup was cancelled before completion.");
       }
       controller.abort();

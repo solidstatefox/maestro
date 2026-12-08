@@ -12,6 +12,7 @@ import type { TensorEvidenceBranch } from "./tensor/compiler";
 import type { TensorEvidenceProjection } from "./tensor/evidence";
 import { sankeyEvidencePaths } from "./sankey-evidence";
 import { fctVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
+import { RDF_PREFIXES, expandRdfCurie, compactRdfIri } from "./rdf-prefixes";
 
 type XmlNode = {
   name: string;
@@ -278,7 +279,7 @@ function viewValueFilter(attributes:Record<string,string>|undefined, term:Sparql
 function serializeTerm(term: SparqlTerm): string {
   switch (term.kind) {
     case "variable": return `?${term.name}`;
-    case "iri": return `<${term.value}>`;
+    case "iri": return compactRdfIri(term.value) ?? `<${term.value}>`;
     case "raw-term": return term.value;
     case "literal": {
       // Prefer single-quoted syntax when it preserves Virtuoso's documented
@@ -458,7 +459,8 @@ function serializeSparqlQuery(document: SparqlDocument, optimize = true): string
   if (query.orderBy?.length) lines.push(`ORDER BY ${query.orderBy.map((item) => `${item.direction} (${serializeExpression(item.expression)})`).join(" ")}`);
   if (query.limit !== undefined) lines.push(`LIMIT ${query.limit}`);
   if (query.offset !== undefined) lines.push(`OFFSET ${query.offset}`);
-  return lines.join("\n");
+  const body = lines.join("\n");
+  return [...RDF_PREFIXES.map(({prefix,namespace})=>`PREFIX ${prefix}: <${namespace}>`),body].join("\n");
 }
 
 function asArray<T>(value: T | T[] | undefined): T[] {
@@ -490,7 +492,8 @@ function toNode(name: string, value: unknown): XmlNode {
 
 function iri(value: string): SparqlTerm | null {
   const trimmed = value.trim();
-  return /^[A-Za-z][A-Za-z0-9+.-]*:[^\s<>"{}|^`\\\u0000-\u0020]*$/.test(trimmed) ? iriTerm(trimmed) : null;
+  const expanded = expandRdfCurie(trimmed);
+  return /^[A-Za-z][A-Za-z0-9+.-]*:[^\\s<>"{}|^`\\\\\\u0000-\\u0020]*$/.test(expanded) ? iriTerm(expanded) : null;
 }
 
 function valueTerm(node: XmlNode, preserveLexicalForm = false): SparqlTerm | null {
@@ -1560,7 +1563,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const observationWhere=[{kind:"values",variable:target,values:terms} satisfies SparqlPattern,...scopedWhere];
     const query=buildSelectQuery({directives:queryDirectives(root),distinct:true,projections,
       where:observationWhere,limit:2501,preserveScopeBindings:true});
-    return {query:(original.includes("xsd:")||observation.previewExpression?.includes("xsd:")) ? `PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\n${query}` : query,
+    return {query,
       view,limit:2501,offset:0,timeoutMs,target:serializeTerm(target),graphOnly:false,countOnly:false,statusBindings:state.statusBindings};
   }
   // Facet patterns must be evaluated in the same named graph as their focus

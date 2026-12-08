@@ -303,10 +303,10 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                 <PersonalTagCloud property={widget.uri} values={widget.values} tree={queryTree}
                   selected={boundNode} busy={widget.loading} enabled={endpointReadyForQuery}
                   onChange={changeFacetValue} />
-              ) : temporalProvider && providerFeatureEnabled ? (
+              ) : temporal && temporalProvider && providerFeatureEnabled ? (
                 <>
                   <TemporalFacetContent
-                    key={`${temporal.providers.get(widget.uri)!.uri}:${widget.uri}`}
+                    key={`${temporalProvider.uri}:${widget.uri}`}
                     provider={temporalProvider}
                     scopeNodes={temporal.scopeNodes}
                     queryXml={temporal.queryXml}

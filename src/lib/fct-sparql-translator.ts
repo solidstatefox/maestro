@@ -494,6 +494,10 @@ function toNode(name: string, value: unknown): XmlNode {
   return { name, attributes, text: nodeText(record["#text"] ?? (typeof value === "string" ? value : "")), children };
 }
 
+function isSafeAbsoluteIri(value: string): boolean {
+  return /^[A-Za-z][A-Za-z0-9+.-]*:[^\s<>"{}|^\`\\\u0000-\u0020]*$/.test(value);
+}
+
 function iri(value: string): SparqlTerm | null {
   const trimmed = value.trim();
   const prefixed = /^([A-Za-z][A-Za-z0-9_-]*):([A-Za-z0-9_][A-Za-z0-9._~-]*)$/.exec(trimmed);
@@ -501,16 +505,17 @@ function iri(value: string): SparqlTerm | null {
     if (activeFctNamespaces[prefixed[1]]) return { kind: "raw-term", value: trimmed };
     if (!["http", "https", "urn", "mailto", "ftp", "file", "data", "tag", "tel", "did", "ipfs"].includes(prefixed[1].toLowerCase())) return null;
   }
-  return /^[A-Za-z][A-Za-z0-9+.-]*:[^\s<>"{}|^\`\\\u0000-\u0020]*$/.test(trimmed) ? iriTerm(trimmed) : null;
+  return isSafeAbsoluteIri(trimmed) ? iriTerm(trimmed) : null;
 }
 
 function namespacesFromFctXml(xml: string, root: XmlNode): Readonly<Record<string, string>> {
   const rootTag = xml.match(/<query\b[^>]*>/i)?.[0] ?? "";
   const raw = [...rootTag.matchAll(/\bxmlns:([A-Za-z][A-Za-z0-9_-]*)\s*=\s*(["'])(.*?)\2/g)];
   const fromSource = Object.fromEntries(raw.map(match => [match[1], match[3]
-    .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")]));
+    .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")])
+    .filter(([, namespace]) => isSafeAbsoluteIri(namespace)));
   const fromParser = Object.fromEntries(Object.entries(root.attributes)
-    .filter(([name, namespace]) => name.startsWith("xmlns:") && name.length > 6 && Boolean(namespace.trim()))
+    .filter(([name, namespace]) => name.startsWith("xmlns:") && name.length > 6 && isSafeAbsoluteIri(namespace.trim()))
     .map(([name, namespace]) => [name.slice(6), namespace.trim()]));
   return Object.freeze({ ...fromParser, ...fromSource });
 }

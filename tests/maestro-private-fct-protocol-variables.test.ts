@@ -267,3 +267,13 @@ test("FCT XML serialization preserves QName text and omits unused namespace decl
   assert.match(serialized, />skos:broader<\/value>/);
   assert.doesNotMatch(serialized, /xmlns:rdf=/);
 });
+
+
+test("FCT namespace bindings are validated before they enter a SPARQL PREFIX prologue", () => {
+  const unsafe = `<?xml version="1.0" encoding="UTF-8"?>
+  <query xmlns="${BASE}" xmlns:skos="http://example.org/&gt; PREFIX evil: &lt;http://evil.example/" addr="$ALL$@https://vec.demo.openlinksw.com/sparql" id="a">
+    <value datatype="uri" id="g">skos:broader</value>
+    <view type="list" limit="30" offset="0" id="c"/>
+  </query>`;
+  assert.throws(() => compileFctXmlToSparql(unsafe), /cannot be represented safely as a SPARQL term/);
+});

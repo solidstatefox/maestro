@@ -19,19 +19,26 @@ export function useGraphServersState() {
   const [managedEndpoints, setManagedEndpoints] = useState<EndpointOption[]>([]);
   const [sharedEndpoints, setSharedEndpoints] = useState<EndpointOption[]>([]);
   const graphServerMetadataByUrlRef = useRef(new Map<string, GraphServerMetadata>());
+  const graphServerSoftwareByUrlRef = useRef(new Map<string, GraphServerSoftware>());
+  const [graphServerMetadataRevision, setGraphServerMetadataRevision] = useState(0);
   const [graphServerDirectoryHydrated, setGraphServerDirectoryHydrated] = useState(false);
   const fctEndpoints = useMemo(() => {
     const seen = new Set<string>();
     return [...managedEndpoints, ...courtesyEndpoints, ...sharedEndpoints].map(entry => {
-      if (entry.metadata) return entry;
       const metadata = [...graphServerMetadataByUrlRef.current.entries()].find(([url]) =>
-        graphServerUrlMatches(entry.url, url, entry.schemeInferred));
-      return metadata ? { ...entry, metadata: metadata[1] } : entry;
+        graphServerUrlMatches(entry.url, url, entry.schemeInferred))?.[1];
+      const software = [...graphServerSoftwareByUrlRef.current.entries()].find(([url]) =>
+        graphServerUrlMatches(entry.url, url, entry.schemeInferred))?.[1];
+      return {
+        ...entry,
+        ...(software ? { software } : {}),
+        ...(metadata ? { metadata } : {}),
+      };
     }).filter((entry) => {
       if (seen.has(entry.url)) return false;
       seen.add(entry.url); return true;
     });
-  }, [sharedEndpoints, courtesyEndpoints, managedEndpoints]);
+  }, [sharedEndpoints, courtesyEndpoints, managedEndpoints, graphServerMetadataRevision]);
   useEffect(() => {
     let live = true;
     void initializeMaestroStorage().then(() => {
@@ -65,6 +72,11 @@ export function useGraphServersState() {
   const observeGraphServerQuery = observeAndCollectGraphServerQuery;
   /** Publish the software/version probe immediately, before potentially lengthy BIF enumeration. */
   const updateEndpointSoftware = useCallback((url: string, software: GraphServerSoftware) => {
+    // Keep first-touch identity even if the endpoint's Shared directory row
+    // has not been registered yet. URL hydration and directory hydration race
+    // independently; the later row must inherit this already-resolved result.
+    graphServerSoftwareByUrlRef.current.set(url, software);
+    setGraphServerMetadataRevision(value => value + 1);
     const update = (rows: EndpointOption[]) => rows.map(row =>
       row.url === url || graphServerUrlMatches(row.url, url, row.schemeInferred) ? { ...row, software } : row);
     setManagedEndpoints(update);
@@ -73,8 +85,11 @@ export function useGraphServersState() {
   }, []);
   /** Attach first-touch metadata to the existing endpoint objects; endpoint URL remains identity. */
   const updateEndpointMetadata = useCallback((url: string, metadata: GraphServerMetadata) => {
+    graphServerMetadataByUrlRef.current.set(url, metadata);
+    graphServerSoftwareByUrlRef.current.set(url, metadata.software);
+    setGraphServerMetadataRevision(value => value + 1);
     const update = (rows: EndpointOption[]) => rows.map(row =>
-      row.url === url || graphServerUrlMatches(row.url, url, row.schemeInferred) ? { ...row, metadata } : row);
+      row.url === url || graphServerUrlMatches(row.url, url, row.schemeInferred) ? { ...row, software: metadata.software, metadata } : row);
     setManagedEndpoints(update);
     setFctEndpoints(update);
     setSharedEndpoints(update);

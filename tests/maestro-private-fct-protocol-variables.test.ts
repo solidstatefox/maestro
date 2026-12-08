@@ -28,7 +28,7 @@ function checkBindingMap(compiled: ReturnType<typeof compileFctXmlToSparql>, key
 test('node IDs n, p, o and c1 remain RDF bindings without shadowing FCT output columns', () => {
   for(const nodeId of ['n','p','o','c1']) for(const view of ['properties','properties-in','classes','list-count']) {
     const compiled=compileFctXmlToSparql(xml(view,'a',nodeId));
-    assert.match(compiled.query,new RegExp(`\\?a <urn:governor> \\?${nodeId} \\.`));
+    assert.match(compiled.query,new RegExp(`\?a <urn:governor> \?${nodeId} \\.`));
     assert.doesNotMatch(compiled.query,/\(COUNT\([^\n]*\) AS \?n\)/);
     checkBindingMap(compiled, nodeId, view==='list-count'?'n':'c1');
     if(view==='list-count')assert.match(compiled.query,/COUNT\(\*\) AS \?a_ct/);
@@ -38,8 +38,8 @@ test('node IDs n, p, o and c1 remain RDF bindings without shadowing FCT output c
 test('root IDs that look like old protocol columns remain canonical', () => {
   for(const rootId of ['n','p','o','c1']) {
     const compiled=compileFctXmlToSparql(xml('list-count',rootId,'f'));
-    assert.match(compiled.query,new RegExp(`\\?${rootId} <urn:governor> \\?f \\.`));
-    assert.match(compiled.query,new RegExp(`COUNT\\(\\*\\) AS \\?${rootId}_ct`));
+    assert.match(compiled.query,new RegExp(`\?${rootId} <urn:governor> \?f \\.`));
+    assert.match(compiled.query,new RegExp(`COUNT\(\\*\) AS \?${rootId}_ct`));
     checkBindingMap(compiled,rootId,'n');
   }
 });
@@ -114,9 +114,9 @@ test("migrated LIST_COUNT views have no implicit compiler ordering", () => {
 
 test("producer sort expressions are opaque SPARQL expressions, not FCT node references", () => {
   const unknownButValid = compileFctXmlToSparql(sortedListCountXml('sort-asc="?missing"'));
-  assert.match(unknownButValid.query, /ORDER BY ASC\\s*\\(\\?missing\\)/);
+  assert.match(unknownButValid.query, /ORDER BY ASC\s*\(\?missing\)/);
   const privateAlias = compileFctXmlToSparql(sortedListCountXml('sort-asc="?maestroUsageSubject"'));
-  assert.match(privateAlias.query, /ORDER BY ASC\\s*\\(\\?maestroUsageSubject\\)/);
+  assert.match(privateAlias.query, /ORDER BY ASC\s*\(\?maestroUsageSubject\)/);
   assert.throws(() => compileFctXmlToSparql(sortedListCountXml('sort-asc="?p" sort-desc="?a"')), /either sort-asc or sort-desc/i);
 });
 
@@ -182,7 +182,7 @@ test("Categories hierarchy retains its deprecated parent-and-child ordering", ()
 test("producer sort expressions are not reinterpreted as view or FCT node IDs", () => {
   const xml = sortedListCountXml('sort-asc="?v1"').replace('<view type="list-count"', '<view id="v1" type="list-count"');
   const compiled = compileFctXmlToSparql(xml);
-  assert.match(compiled.query, /ORDER BY ASC\\s*\\(\\?v1\\)/);
+  assert.match(compiled.query, /ORDER BY ASC\s*\(\?v1\)/);
 });
 
 
@@ -240,5 +240,5 @@ test("Analyze Table header sorting updates FCT state and never reorders loaded r
 test("Home root LIST regression: a producer expression is accepted even when its former facet node is absent", () => {
   const xml = `<query xmlns="${BASE}" id="a" addr="@https://dbpedia.org/sparql" ctr="af" uctr="a" rctr="t" version="0.8" classTree="true"><view type="list" limit="100" offset="0" indexLabels="http://www.w3.org/2000/01/rdf-schema#label" index="" sort-asc="?ac" id="m"/></query>`;
   const compiled = compileFctXmlToSparql(xml);
-  assert.match(compiled.query, /ORDER BY ASC\\s*\\(\\?ac\\)/);
+  assert.match(compiled.query, /ORDER BY ASC\s*\(\?ac\)/);
 });

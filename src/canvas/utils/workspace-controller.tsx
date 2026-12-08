@@ -2250,6 +2250,34 @@ useEffect(() => {
   }, [queryTree, propertyFacets, focusWidgetsSuppressed]);
 
   const viewNode = findQueryNode(queryTree.children, "query-view");
+  const analysisSortCarrierId = (() => {
+    const findCarrier = (nodes: FctQueryNode[], parentId: string): string | null => {
+      for (const node of nodes) {
+        if (node.name === "view") return parentId;
+        const nested = findCarrier(node.children, node.id);
+        if (nested) return nested;
+      }
+      return null;
+    };
+    return findCarrier(queryTree.children, queryTree.attributes.id ?? "s1") ?? queryTree.attributes.id ?? "s1";
+  })();
+  const analysisSortExpression = viewNode?.attributes["sort-asc"] || viewNode?.attributes["sort-desc"] || "";
+  const analysisSortMatch = /^\\?([a-z][a-z0-9]*)$/.exec(analysisSortExpression.trim());
+  const analysisSort = analysisSortMatch ? {
+    nodeId: analysisSortMatch[1],
+    desc: Boolean(viewNode?.attributes["sort-desc"]),
+  } : null;
+  const setAnalysisSort = (nodeId: string, desc: boolean) => {
+    if (!/^[a-z][a-z0-9]*$/.test(nodeId)) return;
+    const activeView = findQueryNode(queryTree.children, "query-view");
+    if (!activeView) return;
+    let next = workbenchQueryTreeApi.setNodeAttribute(queryTree, activeView.id, "sort", null);
+    next = workbenchQueryTreeApi.setNodeAttribute(next, activeView.id, "sort-asc", desc ? null : `?${nodeId}`);
+    next = workbenchQueryTreeApi.setNodeAttribute(next, activeView.id, "sort-desc", desc ? `?${nodeId}` : null);
+    next = workbenchQueryTreeApi.setNodeAttribute(next, activeView.id, "offset", "0");
+    replaceQueryTree(next);
+    setResultsUiPage(0);
+  };
   // Server batches and visible UI pages are independent. The active query view's
   // limit/offset are the main Results batch profile; the Group by query has its
   // own limit/offset below. The page-size preference is shared across both views.
@@ -11381,6 +11409,9 @@ useEffect(() => {
     setResultsPage,
     setResultsPageSize,
     setResultsUiPage,
+    analysisSortCarrierId,
+    analysisSort,
+    setAnalysisSort,
     setRoleValue,
     setRoleWidgetStatuses,
     setRolesPage,

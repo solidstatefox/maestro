@@ -43,6 +43,19 @@ function findQueryNode(nodes: FctQueryNode[], nodeId: string): FctQueryNode | nu
   return null;
 }
 
+/** Return the canonical FCT node ID whose scope carries the active <view>. */
+function findViewCarrierId(tree: FctQueryTree): string {
+  const visit = (nodes: FctQueryNode[], parentId: string): string | null => {
+    for (const node of nodes) {
+      if (node.name === "view") return parentId;
+      const nested = visit(node.children, node.id);
+      if (nested) return nested;
+    }
+    return null;
+  };
+  return visit(tree.children, tree.attributes.id ?? "s1") ?? tree.attributes.id ?? "s1";
+}
+
 function groupValueKey(value: QueryResultValue): string {
   return JSON.stringify([value.uri, value.termType ?? "uri", value.datatype ?? "", value.lang ?? ""]);
 }
@@ -290,10 +303,9 @@ function findQueryView(nodes: FctQueryNode[]): FctQueryNode | null {
  * Each group's members are then built by createGroupMemberQuery, which clones
  * the source query, binds the heading value to the property and keeps the view
  * on the result resources. */
-/** The single counted value-list used by Personal facets and Group By headings.
- * LIST + sort=count is the existing Group By contract, NOT the LIST_COUNT view.
- * href relocates the view; countAncestor identifies the original population
- * along that same path rather than counting the terminal's immediate parent. */
+/** Deprecated legacy count-sorted value-list used by Personal facets and Group By
+ * headings. Keep its existing aggregation and ordering unchanged in this patch;
+ * a later producer migration must preserve the countAncestor population scope. */
 export function createPersonalFacetValuesQuery(
   sourceTree: FctQueryTree,
   propertyUri: string,
@@ -327,9 +339,14 @@ export function createGroupValuesQuery(
   paging: { limit: number; offset: number } = { limit: 30, offset: 0 },
 ): FctQueryTree {
   if (!option.anchorId && option.direction === "forward" && option.uri === RDF_TYPE_URI) {
-    // Category groups retain the existing count-sorted classes view.
-    return setQueryViewAttributes(ungroupForMembers(sourceTree), {
-      type: FCT_VIEW_TYPES.CLASSES, sort: "count", limit: String(paging.limit), offset: String(paging.offset),
+    // Categories / Group By Categories owns its count ordering. The compiler
+    // receives only the complete aggregate expression, not a "count" policy.
+    const tree = ungroupForMembers(sourceTree);
+    const carrierId = findViewCarrierId(tree);
+    return setQueryViewAttributes(tree, {
+      type: FCT_VIEW_TYPES.CLASSES, sort: null, "sort-asc": null,
+      "sort-desc": `COUNT(DISTINCT ?${carrierId})`,
+      limit: String(paging.limit), offset: String(paging.offset),
     });
   }
   return createPersonalFacetValuesQuery(sourceTree, option.uri, option.direction, paging,

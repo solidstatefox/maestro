@@ -21,7 +21,7 @@ function serializeNode(node: FctQueryNode): string {
   if (node.name === "text" && !(node.text ?? "").trim() && node.children.length === 0) return "";
 
   const attributes = Object.entries({ ...node.attributes, id: node.id })
-    .filter(([name]) => !(node.name === "view" && name === "indexLang"))
+    .filter(([name]) => !(node.name === "view" && ["indexLang", "order", "sort"].includes(name)))
     .map(([name, value]) => ` ${name}="${escapeXml(value)}"`)
     .join("");
 
@@ -54,7 +54,7 @@ export function serializeFctQuery(tree: FctQueryTree, requirements?: FctQueryDep
   // field only and must never leak into executable query XML.
   const serializedTree = ensureFctQueryIds(applyFctQueryDependencyRequirements(tree, requirements));
   const attributes = Object.entries(serializedTree.attributes)
-    .filter(([name]) => name !== "graph")
+    .filter(([name]) => !["graph", "order", "order-results"].includes(name))
     .map(([name, value]) => ` ${name}="${escapeXml(value)}"`)
     .join("");
   return (

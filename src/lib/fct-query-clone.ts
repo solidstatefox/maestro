@@ -9,7 +9,12 @@ export type FctClonePlane = "exact" | "data";
 /** Clone an individual node without retaining ephemeral UI results. */
 export function cloneFctQueryNode(node: FctQueryNode, plane: FctClonePlane = "exact"): FctQueryNode {
   const attributes = { ...node.attributes };
-  if (node.name === "view") delete attributes.indexLang;
+  if (node.name === "view") {
+    delete attributes.indexLang;
+    // Ordering controls from old shared URLs are no longer query semantics.
+    delete attributes.order;
+    delete attributes.sort;
+  }
   if (plane === "data") {
     // Grouping describes the viewer, not the resource selection.
     delete attributes.group;
@@ -36,6 +41,8 @@ export function cloneFctQueryTree(tree: FctQueryTree, plane: FctClonePlane = "ex
     attributes: { ...tree.attributes, ...(executionAddr === undefined ? {} : { addr: executionAddr }) },
     children: tree.children.filter(node => plane !== "data" || (node.name !== "a" && node.name !== "axis")).map(node => cloneFctQueryNode(node, plane)),
   };
+  delete copy.attributes.order;
+  delete copy.attributes["order-results"];
   if(plane==="data")for(const attribute of populationSourceAttributes())delete copy.attributes[attribute];
   if (executionAddr !== undefined) {
     const target = requireFctExecutionAddress(executionAddr);

@@ -840,8 +840,12 @@ async function handlePost(request: Request) {
   // execution. For 'all', preserve normal browser Accept-Language fallback.
   const labelAcceptLanguage = effectiveLanguage === "all"
     ? request.headers.get("accept-language") : effectiveLanguage;
+  const orderResults = request.headers.get("x-maestro-order-results") === "true";
+  const compileWithOrderPreference = (includeOrder: boolean, ...args: Parameters<typeof compileFctXmlBase>) =>
+    compileFctXmlBase(args[0], args[1], args[2], args[3], args[4], args[5], args[6], effectiveLanguage,
+      args[8], args[9], args[10], args[11], args[12], args[13], includeOrder);
   const compileFctXmlToSparql = (...args: Parameters<typeof compileFctXmlBase>) =>
-    compileFctXmlBase(args[0], args[1], args[2], args[3], args[4], args[5], args[6], effectiveLanguage, args[8], args[9]);
+    compileWithOrderPreference(orderResults, ...args);
   logProxyCaller(request, "fct.POST");
   let stage: "compile" | "execute" = "compile";
   try {
@@ -1113,7 +1117,7 @@ async function handlePost(request: Request) {
       [FCT_VIEW_TYPES.PROPERTIES_RANK, FCT_VIEW_TYPES.PROPERTIES_CLUSTER, FCT_VIEW_TYPES.CLUSTERS].some(kind => kind === compiled.view) ? "fct-response-predicate-query-trace-v1" :
       compiled.graphOnly ? "fct-response-graphs-v2" : "fct-response-page-labels-v2-anytime-v1-counted-population-v1",
       endpoint.url,
-      JSON.stringify([queryXml, view ?? null, graphOnly, countOnly, valueColumns, labelAcceptLanguage ?? ""]),
+      JSON.stringify([queryXml, view ?? null, graphOnly, countOnly, valueColumns, labelAcceptLanguage ?? "", orderResults]),
     );
     // An already-selected resource page is expressed by root <value> terms
     // in the XML query itself. No parallel JSON resource list or projection
@@ -1329,10 +1333,7 @@ async function handlePost(request: Request) {
         !queryResult.response.ok && !isVirtuosoAnytime(queryResult.response, queryResult.text) &&
         virtuosoRankFailure(queryResult.text + " " + (queryResult.response.headers.get("X-SQL-Message") ?? "")) &&
         /<LONG::IRI_RANK>/i.test(activeQuery)) {
-      const unorderedXml = queryXml.replace(/<query\b[^>]*>/i, (tag) =>
-        /\border\s*=/.test(tag) ? tag.replace(/\border\s*=\s*(["']).*?\1/i, 'order="no"')
-          : tag.replace(/>$/, ' order="no">'));
-      const unorderedQuery = compileFctXmlToSparql(unorderedXml, view, graphOnly, countOnly, false, false,
+      const unorderedQuery = compileWithOrderPreference(false, queryXml, view, graphOnly, countOnly, false, false,
         hasStatusConstraints ? {liveEndpoint:endpoint.url,executionEndpoint,
           defaultStatusAddr:`${getPersonalStatusGraph(request)}@${executionEndpoint}`} : undefined).query;
       if (unorderedQuery !== activeQuery) {

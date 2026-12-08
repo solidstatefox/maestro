@@ -4065,13 +4065,12 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
     // Normal Results query: no blank-node ancestry projection or preflight.
     // Optional list-values badges remain independent of Record identity.
     badges: getActiveViewRoleFilters(queryTree).length > 0 ? "yes" : "no",
-    order: orderResults ? "yes" : "no",
   }));
   // Phase C: keyed graph/query/navigation XState actors orchestrate the
   // existing data-plane. The proxy scheduler remains the request authority.
   const operationGraphKey = queryGraphServer ?? "";
   const [committedResultsOperation,setCommittedResultsOperation]=useState("");
-  const operationQueryKey = `${queryGraphServer}\u0000${resultsRequestXml}\u0000${queryCountXml}\u0000${queryRefreshRevision}\u0000${retryResults}\u0000${searchPipelineRun}`;
+  const operationQueryKey = `${queryGraphServer}\u0000${resultsRequestXml}\u0000order:${orderResults}\u0000${queryCountXml}\u0000${queryRefreshRevision}\u0000${retryResults}\u0000${searchPipelineRun}`;
   const operations = useMaestroOperations({
     graphKey: operationGraphKey,
     graphRegistryReady,
@@ -4400,11 +4399,11 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
         const response = await (resultsQueryHasStatuses
           ? cachedFetchFct("/proxy/api/fct", {
               method: "POST", cache: "no-store", signal: controller.signal,
-              headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...componentRetryHeaders(retryResults) }, body: resultsRequestXml,
+              headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query", "x-maestro-order-results": orderResults ? "true" : "false", "Content-Type": "text/xml; charset=utf-8", ...componentRetryHeaders(retryResults) }, body: resultsRequestXml,
             })
           : cachedFetchFct("/proxy/api/fct", {
               method: "POST", cache: "no-store",
-              headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8",
+              headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query", "x-maestro-order-results": orderResults ? "true" : "false", "Content-Type": "text/xml; charset=utf-8",
                 ...proxyDebugHeaders("results-search", `ResultsSearch:${proxyDebugFingerprint(resultsRequestXml)}`), ...componentRetryHeaders(retryResults) },
               body: resultsRequestXml, signal: controller.signal,
             }));
@@ -8570,8 +8569,7 @@ useEffect(() => {
           ...queryTree.attributes,
           graph: graphIri,
           addr: addrAttr,
-          ...(orderResults ? { order: "yes" } : {}),
-        },
+                  },
         children: [
           { id: "history-bookmark-class", name: "class", attributes: { iri: classIri }, children: [] },
           { id: "query-view", name: "view", attributes: { type: FCT_VIEW_TYPES.TEXT, limit: "30", offset: "0" }, children: [] },

@@ -27,6 +27,7 @@ const select = async (
   query: string,
   signal?: AbortSignal,
   transport: SparqlTransport = attributedSparqlFetch,
+  requestTimeoutMs = 0,
 ): Promise<SparqlResults> => {
   const response = await transport("/proxy/api/sparql", {
     method: "POST",
@@ -39,7 +40,11 @@ const select = async (
       addr: `@${endpoint}`,
       query,
     }),
-    signal,
+    signal: (() => {
+      if (!requestTimeoutMs || requestTimeoutMs <= 0) return signal;
+      const timeout = AbortSignal.timeout(requestTimeoutMs);
+      return signal ? AbortSignal.any([signal, timeout]) : timeout;
+    })(),
   });
 
   if (!response.ok) {
@@ -67,6 +72,7 @@ export async function graphServerSoftware(
   endpoint: string,
   signal?: AbortSignal,
   transport: SparqlTransport = attributedSparqlFetch,
+  requestTimeoutMs = 0,
 ): Promise<GraphServerSoftware> {
   const query = `PREFIX bif: <bif:>
 SELECT
@@ -76,7 +82,7 @@ SELECT
 WHERE {}
 LIMIT 1`;
 
-  const row = (await select(endpoint, query, signal, transport))
+  const row = (await select(endpoint, query, signal, transport, requestTimeoutMs))
     .results?.bindings?.[0];
 
   return {
@@ -226,13 +232,14 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   transport: SparqlTransport = attributedSparqlFetch,
   onSoftware?: (software: GraphServerSoftware) => void,
   onBifProgress?: (progress: BifCatalogProgress) => void,
-  onBifBatchError?: (failure: BifCatalogBatchError) => void): Promise<GraphServerMetadata> {
+  onBifBatchError?: (failure: BifCatalogBatchError) => void,
+  requestTimeoutMs = 0): Promise<GraphServerMetadata> {
   // Speak Virtuoso first. A SPARQL-level rejection of the Virtuoso-specific
   // sys_stat probe identifies a generic endpoint; transport failures and
   // size/authentication errors remain failures, never false capability results.
   let software: GraphServerSoftware;
   try {
-    software = await graphServerSoftware(endpoint, signal, transport);
+    software = await graphServerSoftware(endpoint, signal, transport, requestTimeoutMs);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const unsupported = /SPARQL HTTP (?:400|404|405|500|501)\b/i.test(message) &&
@@ -256,7 +263,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
   }
   onSoftware?.(software);
-  const countResult = await select(endpoint, bifCountQuery(), signal, transport);
+  const countResult = await select(endpoint, bifCountQuery(), signal, transport, requestTimeoutMs);
   const countRow = countResult.results?.bindings?.[0] as BifRow | undefined;
   const count = integerTerm(term(countRow?.count));
   if (count === null || count < 0 || count > 5000) throw new Error("Virtuoso returned an invalid or unsupported BIF registry size.");
@@ -291,7 +298,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
       "}",
     ].join("\n");
     try {
-      const discovery = await select(endpoint, discoveryQuery, signal, transport);
+      const discovery = await select(endpoint, discoveryQuery, signal, transport, requestTimeoutMs);
       const discoveryRows = discovery.results?.bindings as BifRow[] | undefined;
       if (!discoveryRows || discoveryRows.length !== indices.length)
         throw new Error(`Virtuoso BIF discovery was incomplete for registry entries ${start}–${end - 1}.`);
@@ -331,7 +338,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
       const functionIndices = group.functionIndices.slice(offset, offset + BIF_ENUMERATION_BATCH_SIZE);
       try {
         const details = await select(endpoint,
-          bifMetadataQuery(functionIndices, group.metadataLength, group.aliasCount), signal, transport);
+          bifMetadataQuery(functionIndices, group.metadataLength, group.aliasCount), signal, transport, requestTimeoutMs);
         responseDigests.push(details.__responseDigest ?? "");
         const detailRows = details.results?.bindings as BifRow[] | undefined;
         if (!detailRows || detailRows.length !== functionIndices.length)
@@ -373,10 +380,11 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
   transport: SparqlTransport = attributedSparqlFetch,
   onSoftware?: (software: GraphServerSoftware) => void,
   onBifProgress?: (progress: BifCatalogProgress) => void,
-  onBifBatchError?: (failure: BifCatalogBatchError) => void): Promise<GraphServerMetadata> {
+  onBifBatchError?: (failure: BifCatalogBatchError) => void,
+  requestTimeoutMs = 0): Promise<GraphServerMetadata> {
   const key = endpoint.trim(), current = graphServerMetadataLoads.get(key);
   if (current) return current;
-  const pending = introspectGraphServerMetadata(key, signal, transport, onSoftware, onBifProgress, onBifBatchError).finally(() => {
+  const pending = introspectGraphServerMetadata(key, signal, transport, onSoftware, onBifProgress, onBifBatchError, requestTimeoutMs).finally(() => {
     if (graphServerMetadataLoads.get(key) === pending) graphServerMetadataLoads.delete(key);
   });
   graphServerMetadataLoads.set(key, pending); return pending;

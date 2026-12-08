@@ -220,9 +220,13 @@ function makeBifFunction(row: BifRow, metadataLength: number, aliasCount: number
 
 /** Enumerate the actual main BIF registry via SPARQL. The server exposes its
  * vector through constant-index aref calls, not a variable index. */
+export type BifCatalogProgress = { functions: BifFunctionMetadata[]; functionCount: number; completedCount: number };
+export type BifCatalogBatchError = { phase: "discovery" | "metadata"; start: number; end: number; error: unknown };
 export async function introspectGraphServerMetadata(endpoint: string, signal?: AbortSignal,
   transport: SparqlTransport = attributedSparqlFetch,
-  onSoftware?: (software: GraphServerSoftware) => void): Promise<GraphServerMetadata> {
+  onSoftware?: (software: GraphServerSoftware) => void,
+  onBifProgress?: (progress: BifCatalogProgress) => void,
+  onBifBatchError?: (failure: BifCatalogBatchError) => void): Promise<GraphServerMetadata> {
   // Speak Virtuoso first. A SPARQL-level rejection of the Virtuoso-specific
   // sys_stat probe identifies a generic endpoint; transport failures and
   // size/authentication errors remain failures, never false capability results.
@@ -286,12 +290,17 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
       "BIND(bif:bif_metadata(?listedName, 1) AS ?metadata)",
       "}",
     ].join("\n");
-    const discovery = await select(endpoint, discoveryQuery, signal, transport);
-    const discoveryRows = discovery.results?.bindings as BifRow[] | undefined;
-    if (!discoveryRows || discoveryRows.length !== indices.length)
-      throw new Error(`Virtuoso BIF discovery was incomplete for registry entries ${start}–${end - 1}; the previous catalog was preserved.`);
-    rows.push(...discoveryRows);
-    responseDigests.push(discovery.__responseDigest ?? "");
+    try {
+      const discovery = await select(endpoint, discoveryQuery, signal, transport);
+      const discoveryRows = discovery.results?.bindings as BifRow[] | undefined;
+      if (!discoveryRows || discoveryRows.length !== indices.length)
+        throw new Error(`Virtuoso BIF discovery was incomplete for registry entries ${start}–${end - 1}.`);
+      rows.push(...discoveryRows);
+      responseDigests.push(discovery.__responseDigest ?? "");
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      onBifBatchError?.({phase:"discovery",start,end:end-1,error});
+    }
   }
   const groups = new Map<string, { metadataLength: number; aliasCount: number; functionIndices: number[] }>();
   const byName = new Map<string, { row: BifRow; metadataLength: number; aliasCount: number; aliases: BifMetadataTerm[] }>();
@@ -313,34 +322,44 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     groups.set(key, group);
     byName.set(canonicalName, { row, metadataLength, aliasCount, aliases: [] });
   }
-  if (seenRegistryIndices.size !== count)
-    throw new Error("Virtuoso BIF discovery did not cover every registry entry; the previous catalog was preserved.");
+  // Failed discovery batches are intentionally skipped; successful batches
+  // remain eligible for detail enumeration and are streamed to the caller.
   // Fetch each exact metadata shape in bounded batches. Every aref index is
   // now known to exist for every row in that request.
   for (const group of groups.values()) {
     for (let offset = 0; offset < group.functionIndices.length; offset += BIF_ENUMERATION_BATCH_SIZE) {
       const functionIndices = group.functionIndices.slice(offset, offset + BIF_ENUMERATION_BATCH_SIZE);
-      const details = await select(endpoint,
-        bifMetadataQuery(functionIndices, group.metadataLength, group.aliasCount), signal, transport);
-      responseDigests.push(details.__responseDigest ?? "");
-      const detailRows = details.results?.bindings as BifRow[] | undefined;
-      if (!detailRows || detailRows.length !== functionIndices.length)
-        throw new Error("Virtuoso BIF metadata details were incomplete; the previous catalog was preserved.");
-      for (const detail of detailRows) {
-        const canonicalName = term(detail.meta1)?.value ?? "";
-        const entry = byName.get(canonicalName);
-        if (!entry || entry.metadataLength !== group.metadataLength || entry.aliasCount !== group.aliasCount)
-          throw new Error("Virtuoso metadata details did not match the discovered BIF registry shape.");
-        entry.row = detail;
-        entry.aliases = Array.from({ length: group.aliasCount }, (_, aliasIndex) =>
-          term(detail["alias" + aliasIndex])).filter((value): value is BifMetadataTerm => value !== null);
-        if (entry.aliases.length !== group.aliasCount)
-          throw new Error("Virtuoso alias metadata was incomplete; the previous catalog was preserved.");
+      try {
+        const details = await select(endpoint,
+          bifMetadataQuery(functionIndices, group.metadataLength, group.aliasCount), signal, transport);
+        responseDigests.push(details.__responseDigest ?? "");
+        const detailRows = details.results?.bindings as BifRow[] | undefined;
+        if (!detailRows || detailRows.length !== functionIndices.length)
+          throw new Error("Virtuoso BIF metadata details were incomplete.");
+        for (const detail of detailRows) {
+          const canonicalName = term(detail.meta1)?.value ?? "";
+          const entry = byName.get(canonicalName);
+          if (!entry || entry.metadataLength !== group.metadataLength || entry.aliasCount !== group.aliasCount)
+            throw new Error("Virtuoso metadata details did not match the discovered BIF registry shape.");
+          entry.row = detail;
+          entry.aliases = Array.from({ length: group.aliasCount }, (_, aliasIndex) =>
+            term(detail["alias" + aliasIndex])).filter((value): value is BifMetadataTerm => value !== null);
+          if (entry.aliases.length !== group.aliasCount)
+            throw new Error("Virtuoso alias metadata was incomplete.");
+        }
+        const completed = [...byName.values()].filter(entry => entry.aliases.length === entry.aliasCount && entry.aliasCount >= 0)
+          .map(entry => makeBifFunction(entry.row, entry.metadataLength, entry.aliasCount, entry.aliases));
+        onBifProgress?.({functions:completed,functionCount:count,completedCount:completed.length});
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        onBifBatchError?.({phase:"metadata",start:offset,end:Math.min(group.functionIndices.length,offset+BIF_ENUMERATION_BATCH_SIZE)-1,error});
       }
     }
   }
-  const functions = [...byName.values()].map(({ row, metadataLength, aliasCount, aliases }) => makeBifFunction(row, metadataLength, aliasCount, aliases));
-  if (functions.length !== count) throw new Error("Virtuoso BIF catalog failed completeness validation.");
+  const functions = [...byName.values()].filter(entry => entry.aliases.length === entry.aliasCount && entry.aliasCount >= 0)
+    .map(({ row, metadataLength, aliasCount, aliases }) => makeBifFunction(row, metadataLength, aliasCount, aliases));
+  if (functions.length !== count)
+    throw new Error(`Virtuoso BIF catalog partially loaded: ${functions.length} of ${count} functions are available. Successful batches were retained; failed batches were logged.`);
   const discoveredAt = new Date().toISOString();
   const payload = { schemaVersion: 1 as const, endpoint, discoveredAt, software,
     bif: { complete: true as const, functionCount: count, functions },
@@ -351,10 +370,12 @@ const graphServerMetadataLoads = new Map<string, Promise<GraphServerMetadata>>()
 /** Deduplicate concurrent first-touch introspection for the same endpoint. */
 export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
   transport: SparqlTransport = attributedSparqlFetch,
-  onSoftware?: (software: GraphServerSoftware) => void): Promise<GraphServerMetadata> {
+  onSoftware?: (software: GraphServerSoftware) => void,
+  onBifProgress?: (progress: BifCatalogProgress) => void,
+  onBifBatchError?: (failure: BifCatalogBatchError) => void): Promise<GraphServerMetadata> {
   const key = endpoint.trim(), current = graphServerMetadataLoads.get(key);
   if (current) return current;
-  const pending = introspectGraphServerMetadata(key, signal, transport, onSoftware).finally(() => {
+  const pending = introspectGraphServerMetadata(key, signal, transport, onSoftware, onBifProgress, onBifBatchError).finally(() => {
     if (graphServerMetadataLoads.get(key) === pending) graphServerMetadataLoads.delete(key);
   });
   graphServerMetadataLoads.set(key, pending); return pending;

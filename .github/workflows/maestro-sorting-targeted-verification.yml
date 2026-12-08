@@ -8,6 +8,7 @@ on:
       - 'src/lib/fct-sparql-translator.ts'
       - 'src/lib/fct-query-derived.ts'
       - 'tests/maestro-phase1-v021-groupby-contract.test.cjs'
+      - 'tests/maestro-personal-facet-href.test.ts'
       - 'tools/verification-profile.mjs'
       - 'src/lib/property-usage-query.ts'
       - 'src/canvas/utils/workspace-controller.tsx'

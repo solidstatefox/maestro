@@ -97,6 +97,7 @@ export function useGraphServersState() {
   const updateEndpointMetadata = useCallback((url: string, metadata: GraphServerMetadata) => {
     graphServerMetadataByUrlRef.current.set(url, metadata);
     graphServerSoftwareByUrlRef.current.set(url, metadata.software);
+    graphServerMetadataStatusByUrlRef.current.set(url, {status:"ready"});
     setGraphServerMetadataRevision(value => value + 1);
     const update = (rows: EndpointOption[]) => rows.map(row =>
       row.url === url || graphServerUrlMatches(row.url, url, row.schemeInferred) ? { ...row, software: metadata.software, metadata } : row);

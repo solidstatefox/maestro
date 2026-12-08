@@ -314,12 +314,13 @@ export function createPersonalFacetValuesQuery(
   paging: { limit: number; offset: number },
   nodeId?: string,
   href?: string,
+  legacyCountSort = false,
 ): FctQueryTree {
   const clean = ungroupForMembers(sourceTree);
   const selected = nodeId ? findQueryNode(clean.children, nodeId) : null;
+  const focus = findGroupCarrier(clean)?.parentOfCarrier ?? clean;
   let countAncestor: string | undefined;
   if (href) {
-    const focus = findGroupCarrier(clean)?.parentOfCarrier ?? clean;
     const path = getPath(indexFctPaths<FctQueryTree | FctQueryNode>(clean), focus, href);
     if (!path) throw new Error(`Personal facet href must resolve below the active focus: ${href}`);
     countAncestor = String(path.path.length);
@@ -327,10 +328,17 @@ export function createPersonalFacetValuesQuery(
   const values = !href && direction === "reverse" && selected?.name === "property-of"
     ? createPersonalRoleValuesQuery(clean, selected)
     : createPropertyWidgetQuery(clean, propertyUri, direction, nodeId, true, href);
+  const countCarrierId = href ? (focus.attributes.id ?? clean.attributes.id ?? "s1") : findViewCarrierId(clean);
+  if (!/^[a-z][a-z0-9]*$/.test(countCarrierId)) throw new Error("Personal facet count requires a canonical focus node ID.");
+  const countExpression = `COUNT(DISTINCT ?${countCarrierId})`;
   return setQueryViewAttributes(values, {
-    type: FCT_VIEW_TYPES.LIST, sort: "count",
+    type: FCT_VIEW_TYPES.LIST,
+    ...(legacyCountSort ? { sort: "count", "sort-asc": null, "sort-desc": null,
+      "count-expr": null, countAncestor: countAncestor ?? null } : {
+      sort: null, "sort-asc": null, "sort-desc": countExpression,
+      "count-expr": countExpression, countAncestor: null,
+    }),
     limit: String(paging.limit), offset: String(paging.offset),
-    ...(countAncestor !== undefined ? { countAncestor } : {}),
   });
 }
 
@@ -351,7 +359,7 @@ export function createGroupValuesQuery(
     });
   }
   return createPersonalFacetValuesQuery(sourceTree, option.uri, option.direction, paging,
-    option.nodeId, option.anchorId ? option.nodeId : undefined);
+    option.nodeId, option.anchorId ? option.nodeId : undefined, true);
 }
 
 /** Only Result group membership binds a heading to the existing path. The

@@ -333,6 +333,11 @@ mui:AppbarButtonProvider a owl:Class ; rdfs:subClassOf mui:Provider ;
 mui:icon a owl:DatatypeProperty ; rdfs:domain mui:Provider ; rdfs:range xsd:string ;
   rdfs:label "Lucide icon name"@en ;
   dcterms:description "Required kebab-case name of an icon in the installed Lucide catalog. Every mui:Provider declares this value and Maestro renders it in provider UI."@en .
+
+mui:ProviderIconShape a sh:NodeShape ;
+  sh:targetClass mui:Provider ;
+  sh:property [ sh:path mui:icon ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ;
+    sh:pattern "^[a-z][a-z0-9]*(-[a-z0-9]+)*$" ] .
 mui:tooltip a owl:DatatypeProperty ; rdfs:label "button tooltip"@en ;
   dcterms:description "Accessible tooltip text displayed for a personal appbar button provider."@en .
 

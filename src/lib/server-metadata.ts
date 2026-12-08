@@ -300,8 +300,11 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     try {
       const discovery = await select(endpoint, discoveryQuery, signal, transport, requestTimeoutMs);
       const discoveryRows = discovery.results?.bindings as BifRow[] | undefined;
-      if (!discoveryRows || discoveryRows.length !== indices.length)
-        throw new Error(`Virtuoso BIF discovery was incomplete for registry entries ${start}–${end - 1}.`);
+      if (!discoveryRows) throw new Error(`Virtuoso BIF discovery returned no bindings for registry entries ${start}–${end - 1}.`);
+      if (discoveryRows.length !== indices.length)
+        onBifBatchError?.({phase:"discovery",start,end:end-1,error:new Error(`Partial HTTP-success response: ${discoveryRows.length} of ${indices.length} registry rows returned.`)});
+      // Keep every valid row from a partial 200 response instead of discarding
+      // the entire batch because one registry entry was omitted.
       rows.push(...discoveryRows);
       responseDigests.push(discovery.__responseDigest ?? "");
     } catch (error) {
@@ -320,8 +323,11 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     if (!canonicalName || registryIndex === null || registryIndex < 0 || registryIndex >= count ||
         seenRegistryIndices.has(registryIndex) || metadataLength === null || metadataLength < 4 ||
         metadataLength > 256 || metadataLength % 2 !== 0 || aliasCount === null || aliasCount < 0 ||
-        aliasCount > 128 || aliasCount % 2 !== 0 || byName.has(canonicalName))
-      throw new Error("Virtuoso returned duplicate, malformed, or unsupported BIF metadata; the previous catalog was preserved.");
+        aliasCount > 128 || aliasCount % 2 !== 0 || byName.has(canonicalName)) {
+      const index = registryIndex !== null && registryIndex >= 0 ? registryIndex : -1;
+      onBifBatchError?.({phase:"discovery",start:index,end:index,error:new Error("Skipped a duplicate, malformed, or unsupported BIF registry row.")});
+      continue;
+    }
     seenRegistryIndices.add(registryIndex);
     const key = metadataLength + ":" + aliasCount;
     const group = groups.get(key) ?? { metadataLength, aliasCount, functionIndices: [] };
@@ -341,18 +347,27 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
           bifMetadataQuery(functionIndices, group.metadataLength, group.aliasCount), signal, transport, requestTimeoutMs);
         responseDigests.push(details.__responseDigest ?? "");
         const detailRows = details.results?.bindings as BifRow[] | undefined;
-        if (!detailRows || detailRows.length !== functionIndices.length)
-          throw new Error("Virtuoso BIF metadata details were incomplete.");
+        if (!detailRows) throw new Error("Virtuoso BIF metadata details returned no bindings.");
+        if (detailRows.length !== functionIndices.length)
+          onBifBatchError?.({phase:"metadata",start:functionIndices[0] ?? -1,end:functionIndices[functionIndices.length-1] ?? -1,
+            error:new Error(`Partial HTTP-success response: ${detailRows.length} of ${functionIndices.length} detail rows returned.`)});
         for (const detail of detailRows) {
           const canonicalName = term(detail.meta1)?.value ?? "";
           const entry = byName.get(canonicalName);
-          if (!entry || entry.metadataLength !== group.metadataLength || entry.aliasCount !== group.aliasCount)
-            throw new Error("Virtuoso metadata details did not match the discovered BIF registry shape.");
-          entry.row = detail;
-          entry.aliases = Array.from({ length: group.aliasCount }, (_, aliasIndex) =>
+          if (!entry || entry.metadataLength !== group.metadataLength || entry.aliasCount !== group.aliasCount) {
+            onBifBatchError?.({phase:"metadata",start:functionIndices[0] ?? -1,end:functionIndices[functionIndices.length-1] ?? -1,
+              error:new Error("Skipped a BIF detail row that did not match the discovered registry shape.")});
+            continue;
+          }
+          const aliases = Array.from({ length: group.aliasCount }, (_, aliasIndex) =>
             term(detail["alias" + aliasIndex])).filter((value): value is BifMetadataTerm => value !== null);
-          if (entry.aliases.length !== group.aliasCount)
-            throw new Error("Virtuoso alias metadata was incomplete.");
+          if (aliases.length !== group.aliasCount) {
+            onBifBatchError?.({phase:"metadata",start:functionIndices[0] ?? -1,end:functionIndices[functionIndices.length-1] ?? -1,
+              error:new Error(`Skipped incomplete alias metadata for ${canonicalName}.`)});
+            continue;
+          }
+          entry.row = detail;
+          entry.aliases = aliases;
           entry.detailsLoaded = true;
         }
         const completed = [...byName.values()].filter(entry => entry.detailsLoaded)

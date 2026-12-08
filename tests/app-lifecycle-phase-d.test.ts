@@ -10,7 +10,7 @@ import { createMaestroProviderCatalogController, selectProviderCatalog } from ".
 
 const numeric: ProviderMatches = {
   temporal: [], tags: [],
-  numeric: [{ uri: "urn:provider:numeric", eligibleProperties: ["urn:prop:year"], projections: [
+  numeric: [{ uri: "urn:provider:numeric", icon: "chart-no-axes-combined", eligibleProperties: ["urn:prop:year"], projections: [
     { aggregate: "MIN", expression: "xsd:decimal(?facetValue)", alias: "min" },
     { aggregate: "MAX", expression: "xsd:decimal(?facetValue)", alias: "max" },
   ] }],

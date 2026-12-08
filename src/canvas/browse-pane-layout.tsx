@@ -2,13 +2,17 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { initializeMaestroStorage, maestroStorageGet, maestroStorageSet } from "@/lib/maestro-storage";
+import { maestroThemeSettingsRestored } from "@/components/theme-provider";
 import { BROWSE_PANE_ORDER_STORAGE_KEY, DEFAULT_BROWSE_PANE_ORDER, isBrowsePaneOrder, readBrowsePaneOrder, type BrowsePane, type BrowsePaneOrder, BROWSE_PANE_SIZES_STORAGE_KEY, DEFAULT_BROWSE_PANE_SIZES, MIN_BROWSE_PANE_SIZES, readBrowsePaneSizes, type BrowsePaneSizes } from "@/canvas/browse-pane-order";
 
 export function useBrowsePanePreference() {
   const [{order,sizes,loaded},setPreference] = useState<{order:BrowsePaneOrder;sizes:BrowsePaneSizes;loaded:boolean}>({order:DEFAULT_BROWSE_PANE_ORDER,sizes:DEFAULT_BROWSE_PANE_SIZES,loaded:false});
   useEffect(() => {
     let active = true;
-    void initializeMaestroStorage().then(() => {
+    // Theme restoration owns the first browser-preference phase. Do not expose
+    // the saved Browse arrangement until both theme settings and the shared
+    // Maestro storage mirror are ready.
+    void maestroThemeSettingsRestored.then(() => initializeMaestroStorage()).then(() => {
       if (!active) return;
       setPreference({order:readBrowsePaneOrder(maestroStorageGet(BROWSE_PANE_ORDER_STORAGE_KEY)),
         sizes:readBrowsePaneSizes(maestroStorageGet(BROWSE_PANE_SIZES_STORAGE_KEY)),loaded:true});

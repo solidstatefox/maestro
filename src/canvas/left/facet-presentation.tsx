@@ -22,7 +22,7 @@ import { InputGroup, InputGroupAddon, InputGroupText } from "@/components/ui/inp
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ChevronDown } from "lucide-react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { ProviderIcon } from "@/components/ui/provider-icon";
+import { ProviderIcon, isProviderIconName } from "@/components/ui/provider-icon";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 const validIri = (value: string) => value.length > 0 && value.length <= 4096 && /^[a-z][a-z0-9+.-]*:[^\s<>\"{}|^`\\]+$/i.test(value);
@@ -66,9 +66,9 @@ export function useFacetPresentation({direction, predicate, enabled, approvalRev
             }
           } LIMIT 50`, ctx, controller.signal,"facet-presentation:useFacetPresentation","view",{tab:"shared",ribbon:"query"});
         const candidates = rows.map(row => ({uri:row.provider?.value??"",label:row.label?.value??"Facet view",
-          icon:row.icon?.value??"chart-pie",stylesheet:row.stylesheet?.value??"",
+          icon:row.icon?.value??"",stylesheet:row.stylesheet?.value??"",
           requestsClassTree:row.requestsClassTree?.value==="true"}))
-          .filter(row => validIri(row.uri) && row.stylesheet.length > 0 && row.stylesheet.length <= 250000);
+          .filter(row => validIri(row.uri) && isProviderIconName(row.icon) && row.stylesheet.length > 0 && row.stylesheet.length <= 250000);
         const decisions = await readClientPolicyApprovals(candidates.map(row=>row.uri), controller.signal);
         if (controller.signal.aborted) return;
         const approved = new Set(decisions.filter(row=>row.status === "Approved").map(row=>row.uri));

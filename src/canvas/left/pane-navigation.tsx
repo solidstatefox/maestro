@@ -6,7 +6,7 @@ import { ElapsedStatus } from "@/components/ui/elapsed-status";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { MousePointerClick, Tally1, Tally2, Tally3, Tally4, Tally5 } from "lucide-react";
+import { Code, MousePointerClick, Tally1, Tally2, Tally3, Tally4, Tally5 } from "lucide-react";
 import { ReturnToFiltersButton } from "@/canvas/left/return-to-filters";
 import { Skeleton } from "@/components/ui/skeleton";
 import { shortenCount } from "@/lib/utils";
@@ -46,7 +46,7 @@ function EmptyConfigureQueryButton({ workspace, direction }: {
       buttonVariant="outline"
       buttonSize="sm"
       buttonClassName="cursor-pointer gap-1"
-      buttonIcon={<MousePointerClick className="size-3.5" aria-hidden="true" />}
+      buttonIcon={<Code className="size-3.5" aria-hidden="true" />}
       primaryTabLabel="XML"
       addr={queryTree.attributes.addr}
       extraQueries={tabs}

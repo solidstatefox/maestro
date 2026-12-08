@@ -248,6 +248,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
     selectedEndpointId,
     selectedGroupRecord,
     selectedRecordAuthor,
+    selectedRecordCategory,
     selectedRecordGraph,
     selectedRecordTemplateUri,
     selectedRecordTermType,
@@ -271,6 +272,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
     setRecordServiceTab,
     setRecordValidation,
     setSelectedRecordAuthor,
+    setSelectedRecordCategory,
     setSelectedRecordGraph,
     setSelectedRecordTemplateUri,
     setSelectedUri,
@@ -278,7 +280,9 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
     workspaceTab,
   } = workspace;
   // Match the Graph Server menu: a dropdown trigger and a sibling action in one ButtonGroup.
-  const recordFormatButtonClass = `inline-flex items-center justify-center gap-1 rounded-md border py-1.5 text-sm font-medium disabled:cursor-wait disabled:opacity-50 ${recordFormatEnabled ? "border-primary bg-primary text-primary-foreground hover:bg-primary/90" : "bg-background hover:bg-accent"}`;
+  const recordFormatButtonBaseClass = "inline-flex min-h-8 items-center justify-center gap-1 rounded-md border border-input py-1.5 text-sm font-medium disabled:cursor-wait disabled:opacity-50";
+  const recordFormatButtonClass = `${recordFormatButtonBaseClass} text-foreground ${recordFormatEnabled ? "border-primary bg-primary text-primary-foreground hover:bg-primary/90" : "bg-background hover:bg-accent hover:text-accent-foreground"}`;
+  const recordFormatPinButtonClass = `${recordFormatButtonBaseClass} ${recordFormatPinned ? "border-primary bg-primary text-primary-foreground hover:bg-primary/90" : "bg-background text-foreground hover:bg-accent hover:text-accent-foreground"}`;
   const recordTitleLoading = Boolean(selectedUri && (isDescribing || isLoadingRecordPolicy || isValidatingRecord || isFormattingRecord) && !workspace.queryExecutionCancelled);
   const recordHeaderLabel = selectedRecordTermType === "bnode" ? blankNodeRecords[activeBlankNodeTab]?.id ?? selectedUri : [selectedResult?.title, selectedGroupRecord?.title,
     recordUriLabelCacheRef.current.get(`${queryTree.attributes.addr ?? ""}\u0000${selectedUri}`)]
@@ -297,6 +301,10 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
   const existingKinds = new Set([...describedPropertyRows, ...describedRoleRows]
     .flatMap(item => item.values.map(value => classifyRecordValue(value.value, value.termType, value.datatype))));
   const availableRecordKinds = RECORD_VALUE_KINDS.filter(kind => existingKinds.has(kind) || kind === recordKindFilter);
+  const recordTypeOptions = [...new Set(describedRecord.filter(row =>
+    row.direction === "property" && row.property === "http://www.w3.org/1999/02/22-rdf-syntax-ns#type" &&
+    row.termType === "uri" && /^[a-z][a-z0-9+.-]*:/i.test(row.value)
+  ).map(row => row.value))].sort();
   const blankNodeSnapshotReady = selectedRecordTermType !== "bnode" || (activeBlankNodeTab >= 0 && recordDescriptionSnapshot?.key === currentRecordDescriptionKey && Boolean(blankNodeRecords[activeBlankNodeTab]));
   const visibleProperties = (blankNodeSnapshotReady ? describedPropertyRows : []).map(item => ({...item,values:item.values.filter(value => recordKindFilter === "all" || classifyRecordValue(value.value, value.termType, value.datatype) === recordKindFilter)})).filter(item => item.values.length > 0);
   const visibleRoles = (blankNodeSnapshotReady ? describedRoleRows : []).map(item => ({...item,values:item.values.filter(value => recordKindFilter === "all" || classifyRecordValue(value.value, value.termType, value.datatype) === recordKindFilter)})).filter(item => item.values.length > 0);
@@ -638,6 +646,19 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                     </DropdownMenuContent>
                     </DropdownMenu>
                   </div>
+                  {recordTypeOptions.length > 0 && <div className="inline-flex min-w-0 items-stretch overflow-hidden rounded-md border text-xs">
+                    <span className="inline-flex shrink-0 items-center border-r bg-muted/40 px-2 text-muted-foreground">Categories</span>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild><button type="button" aria-label="Record category" title="Filter Record description by rdf:type" className="inline-flex min-w-0 max-w-64 items-center gap-1 px-3 py-1.5 hover:bg-accent">
+                        <span className="truncate">{selectedRecordCategory ? toLabel(selectedRecordCategory) : "All categories"}</span><ChevronDown className="size-3.5 shrink-0" />
+                      </button></DropdownMenuTrigger>
+                      <DropdownMenuContent align="start" className="max-h-72 w-80 overflow-auto">
+                        <DropdownMenuItem onSelect={() => { setSelectedRecordCategory(""); setRecordDescriptionPage(0); setFormattedRecordHtml(""); }}>All categories</DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        {recordTypeOptions.map(type => <DropdownMenuItem key={type} onSelect={() => { setSelectedRecordCategory(type); setRecordDescriptionPage(0); setFormattedRecordHtml(""); }} title={type}>{toLabel(type)}</DropdownMenuItem>)}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>}
                   <div className="inline-flex min-w-0 items-stretch overflow-hidden rounded-md border text-xs">
                     <span className="inline-flex shrink-0 items-center border-r bg-muted/40 px-2 text-muted-foreground">Kind</span>
                     <DropdownMenu>
@@ -654,10 +675,10 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                   {sessionIndex === 0 && workspace.accessCapabilities.canShowRecordStatusActions && recordStatus.enabled && selectedRecordTermType !== "bnode" && <RecordStatusButtons statuses={recordStatus} />}
                   {recordGraphError && endpointReadyForQuery && <ErrorDetails prefix="Graph discovery failed" error={recordGraphError} />}{loadingRecordAuthors && <span className="text-xs text-muted-foreground"><ElapsedStatus label="Loading authors" category="record" clockScope="recordAuthors" /></span>}{recordAuthorError && <ErrorDetails prefix="Author metadata" error={recordAuthorError} />}
                 </div>}
-                {(recordPolicy || isLoadingRecordPolicy || recordPolicyError) && <div id="record_button_bar" className="mt-3 flex flex-wrap items-center gap-2">
+                {(recordPolicy || isLoadingRecordPolicy || recordPolicyError) && <div id="record_button_bar" className="mt-3 flex flex-wrap items-center gap-2 text-foreground" role="group" aria-label="Record actions" data-record-button-tray>
                   {recordPolicy && <>
                     <DropdownMenu>
-                      <DropdownMenuTrigger asChild><button type="button" disabled={isValidatingRecord} title="Validate record" aria-label="Validate record" className="inline-flex items-center gap-1 rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-accent disabled:cursor-wait disabled:opacity-50">{isValidatingRecord ? <LoaderCircle className="size-4 animate-spin" aria-label="Validating record" /> : <ClipboardCheck className="size-4" aria-hidden="true" />}<span>Validate</span>{recordPolicies.length > 1 && <ChevronDown className="size-3.5" />}</button></DropdownMenuTrigger>
+                      <DropdownMenuTrigger asChild><button type="button" disabled={isValidatingRecord} title="Validate record" aria-label="Validate record" className="inline-flex min-h-8 items-center gap-1 rounded-md border border-input bg-background px-3 py-1.5 text-sm font-medium text-foreground hover:bg-accent hover:text-accent-foreground disabled:cursor-wait disabled:opacity-50">{isValidatingRecord ? <LoaderCircle className="size-4 animate-spin" aria-label="Validating record" /> : <ClipboardCheck className="size-4" aria-hidden="true" />}<span>Validate</span>{recordPolicies.length > 1 && <ChevronDown className="size-3.5" />}</button></DropdownMenuTrigger>
                       <DropdownMenuContent align="start" className={fullscreenPane ? "z-[120] w-72" : "w-72"}>
                         {recordPolicies.map((policy) => <DropdownMenuItem key={policy.uri} onSelect={() => { const templateUri = policy.templates[0]?.uri ?? ""; manualRecordFormatSelectionRef.current = { recordUri: selectedUri, queryXml, policyUri: policy.uri, templateUri }; setRecordPolicy(policy); setSelectedRecordTemplateUri(templateUri); setRecordValidation(null); try { const store = recordFormatMemoryEnabled() ? queryTreeHeightDbRef.current?.transaction("preferences", "readwrite").objectStore("preferences") : undefined; const policyKey = recordFormatPreferenceKey("policy"); const templateKey = recordFormatPreferenceKey("template"); if (policyKey) store?.put(policy.uri, policyKey); if (templateKey) store?.put(templateUri, templateKey); } catch (error) { browserLog.warn("record.policy.persist-failed", error); } void validateSelectedRecord(policy); }}>{policy.label}</DropdownMenuItem>)}
                       </DropdownMenuContent>
@@ -687,7 +708,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                         </DropdownMenuItem>)}
                       </DropdownMenuContent>
                     </DropdownMenu>
-                      <button type="button" className={`${recordFormatButtonClass} w-8`} aria-pressed={recordFormatPinned}
+                      <button type="button" className={`${recordFormatPinButtonClass} w-8`} aria-pressed={recordFormatPinned}
                         disabled={!recordFormatPreferenceLoaded} title={recordFormatPinned ? "Unpin Format" : "Pin Format"}
                         aria-label={recordFormatPinned ? "Unpin Format" : "Pin Format"} onClick={() => {
                           const pinned = !recordFormatPinned;
@@ -810,7 +831,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                 </>
               ) : (
               <section id="maestro-record-viewer" about={selectedUri && selectedRecordTermType === "uri" ? selectedUri : undefined} className="min-h-0 flex-1 overflow-auto p-4">
-                {sessionIndex === 0 && recordSelectionCleared && !selectedUri && <p className="mb-3 text-xs text-muted-foreground">Virtual Record · properties and RDF values shared by every matching member of the active FCT result set.</p>}
+                {sessionIndex === 0 && recordSelectionCleared && !selectedUri && <p className="mb-3 text-xs text-muted-foreground">Virtual Record · features shared by every matching member of the active FCT population.</p>}
                 {selectedRecordTermType === "bnode" && blankNodeSnapshotReady && blankNodeRecords.length > 1 && (
                   <div className="mb-4" aria-label="Sibling blank-node records">
                     <Tabs value={String(activeBlankNodeTab)} onValueChange={(value) => {

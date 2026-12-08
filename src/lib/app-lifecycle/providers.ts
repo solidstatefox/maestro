@@ -3,9 +3,10 @@ import { assign, createActor, setup } from "xstate";
 /** Phase D: the provider discovery response is already SHACL-validated and
  * approval-filtered by the personal graph server. Never infer applicability
  * from property names, result-page values or a previous unrelated query. */
-export type DateProviderMatch = { uri: string; property: string; label: string };
+export type DateProviderMatch = { uri: string; property: string; label: string; icon: string };
 export type NumericProviderMatch = {
   uri: string;
+  icon: string;
   eligibleProperties: string[];
   /** Distinct occurrence IDs approved by the same datatype-based SHACL shape. */
   eligibleNodes?: string[];
@@ -15,7 +16,7 @@ export type NumericProviderMatch = {
     alias: string;
   }>;
 };
-export type TagProviderMatch = { uri: string; property: string };
+export type TagProviderMatch = { uri: string; property: string; icon: string };
 export type ProviderMatches = {
   temporal: DateProviderMatch[];
   numeric: NumericProviderMatch[];

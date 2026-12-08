@@ -8,7 +8,7 @@
 # approve the provider (directly or through the curated provider list).
 <gttp://ggg.maestro.ui/provider/kanban> a mui:Provider ;
   rdfs:label "Kanban"@en ;
-  mui:icon "kanban" ;
+  mui:icon "columns-3" ;
   mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/kanban-input> ;
   mui:widget <gttp://ggg.maestro.ecosys/shacl/template#KanbanPerspective> .
 

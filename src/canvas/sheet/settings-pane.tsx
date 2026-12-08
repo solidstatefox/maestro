@@ -566,6 +566,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                         value={[widgetTimeouts[key]]} disabled={masterTimeoutEnabled}
                         onValueChange={(values) => setWidgetTimeouts((current) => ({ ...current, [key]: values[0] ?? 0 }))}
                         onValueCommit={(values) => changeWidgetTimeout(key, values[0] ?? 0)} />
+                      {key === "serverMetadata" && <p className="text-xs text-muted-foreground">Applied separately to each Graph Server identification, BIF discovery, and BIF detail request. It does not limit total catalog loading time; timed-out batches are logged and the remaining batches continue. 0 uses the normal request default.</p>}
                     </div>
                   ))}
                   </fieldset>

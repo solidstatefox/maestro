@@ -1,11 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createGraphServerHealthController } from "@/lib/app-lifecycle/graph-server-health-actor";
+import { graphServerUrlMatches } from "@/lib/graph-server-health";
 import { createGraphServerSelectionController } from "@/lib/app-lifecycle/graph-server-selection-actor";
 import { initializeMaestroStorage } from "@/lib/maestro-storage";
 import { collectSharedGraphServer, flattenGraphServerDirectory, readGraphServerDirectory, validGraphServerUrl } from "@/lib/graph-server-directory";
 import type { EndpointOption, EndpointStatus } from "@/canvas/top/appbar";
+import type { GraphServerMetadata, GraphServerSoftware } from "@/lib/server-metadata";
 
 /** State owned by the graph-servers subsystem. Query-tree mutations still use the authoritative FCT store. */
 export function useGraphServersState() {
@@ -16,14 +18,31 @@ export function useGraphServersState() {
   const [courtesyEndpoints, setFctEndpoints] = useState<EndpointOption[]>([]);
   const [managedEndpoints, setManagedEndpoints] = useState<EndpointOption[]>([]);
   const [sharedEndpoints, setSharedEndpoints] = useState<EndpointOption[]>([]);
+  const graphServerMetadataByUrlRef = useRef(new Map<string, GraphServerMetadata>());
+  const graphServerSoftwareByUrlRef = useRef(new Map<string, GraphServerSoftware>());
+  const graphServerMetadataStatusByUrlRef = useRef(new Map<string, {status: NonNullable<EndpointOption["metadataStatus"]>; error?: string}>());
+  const [graphServerMetadataRevision, setGraphServerMetadataRevision] = useState(0);
   const [graphServerDirectoryHydrated, setGraphServerDirectoryHydrated] = useState(false);
   const fctEndpoints = useMemo(() => {
     const seen = new Set<string>();
-    return [...managedEndpoints, ...courtesyEndpoints, ...sharedEndpoints].filter((entry) => {
+    return [...managedEndpoints, ...courtesyEndpoints, ...sharedEndpoints].map(entry => {
+      const metadata = [...graphServerMetadataByUrlRef.current.entries()].find(([url]) =>
+        graphServerUrlMatches(entry.url, url, entry.schemeInferred))?.[1];
+      const software = [...graphServerSoftwareByUrlRef.current.entries()].find(([url]) =>
+        graphServerUrlMatches(entry.url, url, entry.schemeInferred))?.[1];
+      const metadataStatus = [...graphServerMetadataStatusByUrlRef.current.entries()].find(([url]) =>
+        graphServerUrlMatches(entry.url, url, entry.schemeInferred))?.[1];
+      return {
+        ...entry,
+        ...(software ? { software } : {}),
+        ...(metadata ? { metadata } : {}),
+        ...(metadataStatus ? { metadataStatus: metadataStatus.status, ...(metadataStatus.error ? {metadataError: metadataStatus.error} : {}) } : {}),
+      };
+    }).filter((entry) => {
       if (seen.has(entry.url)) return false;
       seen.add(entry.url); return true;
     });
-  }, [sharedEndpoints, courtesyEndpoints, managedEndpoints]);
+  }, [sharedEndpoints, courtesyEndpoints, managedEndpoints, graphServerMetadataRevision]);
   useEffect(() => {
     let live = true;
     void initializeMaestroStorage().then(() => {
@@ -55,6 +74,38 @@ export function useGraphServersState() {
     });
   }, [selectionController]);
   const observeGraphServerQuery = observeAndCollectGraphServerQuery;
+  /** Publish a terminal or in-progress metadata lifecycle independently of query queue activity. */
+  const updateEndpointMetadataStatus = useCallback((url: string, status: NonNullable<EndpointOption["metadataStatus"]>, error = "") => {
+    graphServerMetadataStatusByUrlRef.current.set(url, {status, ...(error ? {error} : {})});
+    setGraphServerMetadataRevision(value => value + 1);
+  }, []);
+  /** Publish the software/version probe immediately, before potentially lengthy BIF enumeration. */
+  const updateEndpointSoftware = useCallback((url: string, software: GraphServerSoftware) => {
+    graphServerMetadataStatusByUrlRef.current.set(url, {status:"loading"});
+    // Keep first-touch identity even if the endpoint's Shared directory row
+    // has not been registered yet. URL hydration and directory hydration race
+    // independently; the later row must inherit this already-resolved result.
+    graphServerSoftwareByUrlRef.current.set(url, software);
+    setGraphServerMetadataRevision(value => value + 1);
+    const update = (rows: EndpointOption[]) => rows.map(row =>
+      row.url === url || graphServerUrlMatches(row.url, url, row.schemeInferred) ? { ...row, software } : row);
+    setManagedEndpoints(update);
+    setFctEndpoints(update);
+    setSharedEndpoints(update);
+  }, []);
+  /** Attach first-touch metadata to the existing endpoint objects; endpoint URL remains identity. */
+  const updateEndpointMetadata = useCallback((url: string, metadata: GraphServerMetadata) => {
+    graphServerMetadataByUrlRef.current.set(url, metadata);
+    graphServerSoftwareByUrlRef.current.set(url, metadata.software);
+    graphServerMetadataStatusByUrlRef.current.set(url, {status:"ready"});
+    setGraphServerMetadataRevision(value => value + 1);
+    const update = (rows: EndpointOption[]) => rows.map(row =>
+      row.url === url || graphServerUrlMatches(row.url, url, row.schemeInferred) ? { ...row, software: metadata.software, metadata } : row);
+    setManagedEndpoints(update);
+    setFctEndpoints(update);
+    setSharedEndpoints(update);
+  }, []);
+
   // No direct menu-preference setter: the controller observes the committed
   // FCT execution address. A saved preference is read by query initialization,
   // never installed as a parallel menu-selected source of truth.
@@ -90,6 +141,9 @@ export function useGraphServersState() {
     setFctEndpoints,
     selectedEndpointId,
     observeGraphServerQuery,
+    updateEndpointMetadata,
+    updateEndpointMetadataStatus,
+    updateEndpointSoftware,
     endpointStatuses,
     subscribeEndpointStatuses: healthController.subscribe,
     getEndpointStatuses: healthController.getSnapshot,

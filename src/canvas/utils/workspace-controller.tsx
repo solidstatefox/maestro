@@ -59,7 +59,7 @@ import { PERSONAL_PERSPECTIVE_URI, personalPerspectiveFromUri, personalPerspecti
 
 
 import { callOpenApiService } from "@/lib/service-client";
-import { graphServerSoftware, graphServerDescription } from "@/lib/server-metadata";
+import { graphServerDescription, loadGraphServerMetadata, readPersistedGraphServerMetadata, persistGraphServerMetadata, introspectGraphServerMetadata } from "@/lib/server-metadata";
 import { createMaestroViewDiscoveryController } from "@/lib/app-lifecycle/view-discovery";
 import { recordGraphServerStatusObservation, retryGraphServerStatusObservations } from "@/lib/client-graph-server-status-history";
 import { createAuthenticationActions, useAuthenticationSessionLifecycle } from "@/canvas/controllers/authentication";
@@ -363,7 +363,7 @@ export function useWorkspaceController() {
   } = useBookmarksState();
   const {
     endpointReloadRevision, setEndpointReloadRevision, queryRefreshRevision, setQueryRefreshRevision,
-    fctEndpoints, graphServerDirectoryHydrated, setFctEndpoints, setManagedEndpoints, selectedEndpointId, observeGraphServerQuery,
+    fctEndpoints, graphServerDirectoryHydrated, setFctEndpoints, setManagedEndpoints, selectedEndpointId, observeGraphServerQuery, updateEndpointMetadata, updateEndpointMetadataStatus, updateEndpointSoftware,
     endpointStatuses, subscribeEndpointStatuses, getEndpointStatuses, reportGraphHealthFailure, reportGraphHealthProbe, reportGraphQuery, isCheckingEndpoints, setIsCheckingEndpoints,
     checkingEndpointIds, setCheckingEndpointIds, endpointChecksCompleted, setEndpointChecksCompleted,
     endpointChecksTotal, setEndpointChecksTotal, endpointMenuError, setEndpointMenuError,
@@ -1841,6 +1841,120 @@ useEffect(() => {
   // not reconciled its ID yet; malformed addresses still fail closed.
   const graphRegistryReady = Boolean(validGraphServerUrl(authoritativeServerUrl));
   useLayoutEffect(() => { observeGraphServerQuery(authoritativeServerUrl); }, [authoritativeServerUrl, observeGraphServerQuery]);
+  // First actual use owns the one metadata load. Seed/directory registration
+  // remains network-free; all later consumers read the hydrated endpoint object.
+
+  useEffect(() => {
+    const onRefresh = (event: Event) => {
+      const endpoint = (event as CustomEvent<{endpoint?:string}>).detail?.endpoint?.trim() ?? "";
+      if (!endpoint || !fctEndpoints.some(item => item.url === endpoint && graphServerUrlMatches(item.url, authoritativeServerUrl, item.schemeInferred))) return;
+      const controller = new AbortController();
+      // Catalog enumeration is intentionally not capped by one 20-second
+      // deadline: a large registry is a sequence of independent SPARQL batches.
+      // Successful batches stream to the dialog while failed batches are logged
+      // and skipped by the introspector.
+      const executionSignal = controller.signal;
+      updateEndpointMetadataStatus(endpoint, "loading");
+      void queryViewController.execute(foregroundOwner, async signal => {
+        const target = validGraphServerUrl(authoritativeServerUrl);
+        if (!target) throw new Error("The active Graph Server URL is invalid.");
+        const hasLoadedMetadata = fctEndpoints.some(item => item.metadata && graphServerUrlMatches(item.url, target, item.schemeInferred));
+        const onBifProgress = (progress: import("@/lib/server-metadata").BifCatalogProgress) => {
+          window.dispatchEvent(new CustomEvent("maestro:graph-server-metadata-refresh-progress", {
+            detail: {endpoint, ...progress},
+          }));
+        };
+        const onBifBatchError = (failure: import("@/lib/server-metadata").BifCatalogBatchError) => {
+          browserLog.warn("graph-server.metadata.bif-batch-failed", {
+            endpoint, phase:failure.phase, start:failure.start, end:failure.end, error:failure.error,
+          });
+        };
+        // Manual refresh must own its progress callback even if a separate
+        // first-touch load for this endpoint is already in flight.
+        const metadataRequestTimeoutMs = readMaestroWidgetTimeouts().serverMetadata * 1000;
+        const refreshed = await introspectGraphServerMetadata(target, signal, undefined,
+          software => updateEndpointSoftware(target, software), onBifProgress, onBifBatchError, metadataRequestTimeoutMs);
+        await persistGraphServerMetadata(refreshed, signal, foregroundOwner);
+        return refreshed;
+      }, controller.signal, viewActorSnapshot.context.generation).then(metadata => {
+        updateEndpointMetadata(metadata.endpoint, metadata);
+        window.dispatchEvent(new CustomEvent("maestro:graph-server-metadata-refresh-complete", {
+          detail: { endpoint, success: true },
+        }));
+      }).catch(error => {
+        const aborted = controller.signal.aborted;
+        const diagnostic = aborted ? "Metadata refresh was cancelled." : error instanceof Error ? error.message : String(error);
+        updateEndpointMetadataStatus(endpoint, aborted ? "cancelled" : "failed", diagnostic);
+        if (!aborted) {
+          browserLog.warn("graph-server.metadata.refresh-failed", { endpoint, error });
+          const failedEndpoint = fctEndpoints.find(item => graphServerUrlMatches(item.url, endpoint, item.schemeInferred));
+          if (failedEndpoint) reportGraphHealthFailure(failedEndpoint.id, endpoint, diagnostic);
+        }
+        window.dispatchEvent(new CustomEvent("maestro:graph-server-metadata-refresh-complete", {
+          detail: { endpoint, success: false, error: diagnostic },
+        }));
+      });
+    };
+    window.addEventListener("maestro:graph-server-metadata-refresh", onRefresh);
+    return () => window.removeEventListener("maestro:graph-server-metadata-refresh", onRefresh);
+  }, [authoritativeServerUrl, queryViewController, foregroundOwner.tab, foregroundOwner.ribbon,
+      viewActorSnapshot.context.generation, updateEndpointMetadata, updateEndpointMetadataStatus, updateEndpointSoftware, reportGraphHealthFailure, fctEndpoints]);
+  const graphServerMetadataAttemptRef = useRef(new Map<string, symbol>());
+  useEffect(() => {
+    const endpoint = validGraphServerUrl(authoritativeServerUrl);
+    if (!endpoint || graphServerMetadataAttemptRef.current.has(endpoint)) return;
+    const attemptToken = Symbol(endpoint);
+    graphServerMetadataAttemptRef.current.set(endpoint, attemptToken);
+    let cancelled = false;
+    let settled = false;
+    updateEndpointMetadataStatus(endpoint, "loading");
+    const controller = new AbortController();
+    const metadataTimeoutSeconds = readMaestroWidgetTimeouts().serverMetadata;
+    // The Sheet value is a per-request deadline, not a deadline for the whole
+    // catalog. Every later batch gets a fresh timeout budget.
+    void queryViewController.execute(foregroundOwner, async signal => {
+      const cached = await readPersistedGraphServerMetadata(endpoint, signal, foregroundOwner).catch(() => null);
+      if (cached) {
+        updateEndpointSoftware(endpoint, cached.software);
+        return cached;
+      }
+      const discovered = await loadGraphServerMetadata(endpoint, signal, undefined,
+        software => updateEndpointSoftware(endpoint, software), undefined, undefined, metadataTimeoutSeconds * 1000);
+      // A failed personal-store write must not discard a complete live catalog.
+      await persistGraphServerMetadata(discovered, signal, foregroundOwner).catch(error => {
+        browserLog.warn("graph-server.metadata.persist-failed", { endpoint, error });
+      });
+      return discovered;
+    }, controller.signal, viewActorSnapshot.context.generation).then(metadata => {
+      settled = true;
+      if (!cancelled) updateEndpointMetadata(endpoint, metadata);
+    }).catch(error => {
+      settled = true;
+      if (graphServerMetadataAttemptRef.current.get(endpoint) === attemptToken) graphServerMetadataAttemptRef.current.delete(endpoint);
+      const timedOut = error instanceof DOMException && error.name === "TimeoutError";
+      const aborted = error instanceof DOMException && error.name === "AbortError";
+      if (!cancelled && aborted) {
+        updateEndpointMetadataStatus(endpoint, "cancelled", "Metadata lookup was cancelled by the foreground query lifecycle.");
+      } else if (!cancelled) {
+        const diagnostic = timedOut ? `Graph Server metadata identification request timed out after ${metadataTimeoutSeconds} seconds (Sheet setting).` : error instanceof Error ? error.message : String(error);
+        updateEndpointMetadataStatus(endpoint, "failed", diagnostic);
+        browserLog.warn("graph-server.metadata.first-touch-failed", { endpoint, error });
+      }
+    });
+    return () => {
+      cancelled = true;
+      if (!settled) {
+        // Release the endpoint claim synchronously. The next foreground
+        // generation (and React Strict Mode remount) must be able to retry;
+        // waiting for the rejected promise's catch handler can strand it.
+        if (graphServerMetadataAttemptRef.current.get(endpoint) === attemptToken) graphServerMetadataAttemptRef.current.delete(endpoint);
+        updateEndpointMetadataStatus(endpoint, "cancelled", "Metadata lookup was cancelled before completion.");
+      }
+      controller.abort();
+    };
+  }, [authoritativeServerUrl, queryViewController, foregroundOwner.tab, foregroundOwner.ribbon,
+      viewActorSnapshot.context.generation, updateEndpointMetadata, updateEndpointMetadataStatus, updateEndpointSoftware]);
+
   // Startup does NOT restore a menu selection. Browser preference is only a
   // candidate for constructing the initial FCT query. Once that full query is
   // committed, the selection actor observes addr and resolves the menu/health.
@@ -3780,7 +3894,7 @@ useEffect(() => {
   const effectiveResultsTotalCount = resultsTotalCount === null
     ? (resultsPageComplete ? results.length : null)
     : Math.max(resultsTotalCount, results.length);
-  const { blankNodeContext, chooseBlankNodeSibling, explicitBlankNodeAnchor, setExplicitBlankNodeAnchor, blankNodeResponse, setBlankNodeResponse, activeBlankNodeTab, setActiveBlankNodeTab, describedRecord, setDescribedRecord, describedRecordUri, setDescribedRecordUri, recordDescriptionSnapshot, setRecordDescriptionSnapshot, recordGraphs, setRecordGraphs, selectedRecordGraph, setSelectedRecordGraph, selectedRecordAuthor, setSelectedRecordAuthor, recordGraphError, setRecordGraphError, loadingRecordGraphs, setLoadingRecordGraphs, loadingRecordAuthors, setLoadingRecordAuthors, recordAuthorError, setRecordAuthorError, recordGraphAuthors, setRecordGraphAuthors, recordGraphOptions, graphsInSelectedFamily, recordAuthors, recordGraphFamily } = useRecordCoreState();
+  const { blankNodeContext, chooseBlankNodeSibling, explicitBlankNodeAnchor, setExplicitBlankNodeAnchor, blankNodeResponse, setBlankNodeResponse, activeBlankNodeTab, setActiveBlankNodeTab, describedRecord, setDescribedRecord, describedRecordUri, setDescribedRecordUri, recordDescriptionSnapshot, setRecordDescriptionSnapshot, selectedRecordCategory, setSelectedRecordCategory, recordGraphs, setRecordGraphs, selectedRecordGraph, setSelectedRecordGraph, selectedRecordAuthor, setSelectedRecordAuthor, recordGraphError, setRecordGraphError, loadingRecordGraphs, setLoadingRecordGraphs, loadingRecordAuthors, setLoadingRecordAuthors, recordAuthorError, setRecordAuthorError, recordGraphAuthors, setRecordGraphAuthors, recordGraphOptions, graphsInSelectedFamily, recordAuthors, recordGraphFamily } = useRecordCoreState();
   const { recordPolicies, setRecordPolicies, recordPolicy, setRecordPolicy, selectedRecordTemplateUri, setSelectedRecordTemplateUri, manualRecordFormatSelectionRef } = useRecordFormatSelection();
   // Format choices belong to the selected Category (rdf:type), never to an individual record.
   // Explicitly checked Categories take precedence when a resource has several types.
@@ -3930,7 +4044,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
     ? blankNodeAnchor?.parent : undefined;
   const recordSelectionScope = [selectedUri, blankNodeTerm ? "bnode" : currentRecordIdentity?.termType ?? "uri", blankNodeAnchor?.parent ?? "", blankNodeAnchor?.predicate ?? "", blankNodeAnchor?.direction ?? "", blankNodeAnchor?.depth ?? "", currentRecordIdentity?.datatype ?? "", currentRecordIdentity?.lang ?? "", queryGraphServer, queryTree.attributes.addr ?? "",
     queryTree.attributes.graph ?? "", queryTree.attributes.inference ?? "", queryTree.attributes["same-as"] ?? "",
-    selectedRecordGraph, selectedRecordAuthor, recordDescriptionQueryLimit, preferredAlphabetLanguage, blankNodeTerm ? JSON.stringify([queryXml, resultsUiPage, resultsPageSize, queryRefreshRevision]) : ""].join("\u0000");
+    selectedRecordGraph, selectedRecordAuthor, selectedRecordCategory, recordDescriptionQueryLimit, preferredAlphabetLanguage, blankNodeTerm ? JSON.stringify([queryXml, resultsUiPage, resultsPageSize, queryRefreshRevision]) : ""].join("\u0000");
   const currentRecordDescriptionKey = [recordSelectionScope, retryRecord].join("\u0000");
   const recordScopeKey = JSON.stringify([sharedScopeKey,currentRecordDescriptionKey]);
   const recordExecutionReady = useSyncExternalStore(queryViewController.subscribe,
@@ -5220,6 +5334,7 @@ setGraphFacets(graphs);
   const selectedResult = visibleResultsPage.find((item) => item.uri === selectedUri);
   const selectedGroupRecord = groupValues.find((item) => item.uri === selectedUri);
   // Preserve RDF identity when Record is focused on a literal FCT result.
+  useEffect(() => { setSelectedRecordCategory(""); }, [selectedUri, setSelectedRecordCategory]);
   const selectedRecordTerm = currentRecordIdentity ?? selectedResult ?? selectedGroupRecord;
   const selectedRecordTermType = blankNodeTerm ? "bnode" : selectedRecordTerm?.termType ?? "uri";
   const selectedRecordDatatype = selectedRecordTerm?.datatype;
@@ -5509,6 +5624,7 @@ setGraphFacets(graphs);
           termType: selectedRecordTermType as "uri" | "literal",
           datatype: selectedRecordDatatype, lang: selectedRecordLanguage,
           focusPredicate: recordFocusPredicate,
+          typeFilter: selectedRecordCategory || undefined,
           graphs: selectedGraphs, limit: recordDescriptionQueryLimit,
           preferredLanguage: preferredAlphabetLanguage, signal: controller.signal,
           retryRevision: retryRecord,
@@ -5539,7 +5655,7 @@ setGraphFacets(graphs);
     }
     void loadDescription();
     return () => { cancelled = true; controller.abort(); recordLifecycle.releaseAbort(currentRecordDescriptionKey, "description", controller); };
-  }, [selectedUri, selectedRecordTermType, selectedRecordDatatype, selectedRecordLanguage, recordFocusPredicate, blankNodeAnchor?.parent, blankNodeAnchor?.predicate, blankNodeAnchor?.depth, queryGraphServer, selectedRecordGraph, selectedRecordAuthor, filteredDescriptionGraphs, queryTree.attributes.addr, queryTree.attributes.graph, queryTree.attributes.inference, queryTree.attributes["same-as"], currentRecordDescriptionKey, recordDescriptionQueryLimit, preferredAlphabetLanguage, queryRefreshRevision, resultsRequestXml, blankNodeGraphQueryXml, recordIdentityPending, awaitingRecordIdentity, recordSelectionCleared, queryXml, recordExecutionReady]);
+  }, [selectedUri, selectedRecordTermType, selectedRecordDatatype, selectedRecordLanguage, recordFocusPredicate, blankNodeAnchor?.parent, blankNodeAnchor?.predicate, blankNodeAnchor?.depth, queryGraphServer, selectedRecordGraph, selectedRecordAuthor, selectedRecordCategory, filteredDescriptionGraphs, queryTree.attributes.addr, queryTree.attributes.graph, queryTree.attributes.inference, queryTree.attributes["same-as"], currentRecordDescriptionKey, recordDescriptionQueryLimit, preferredAlphabetLanguage, queryRefreshRevision, resultsRequestXml, blankNodeGraphQueryXml, recordIdentityPending, awaitingRecordIdentity, recordSelectionCleared, queryXml, recordExecutionReady]);
 
   // The separate Record graph dropdown loader already knows which named graphs
   // contain this resource. Reuse that list for optional bounded background
@@ -10128,22 +10244,18 @@ useEffect(() => {
   const viewSoftwareIds = Array.from(new Set(viewRenderResult.graphRows.filter(row=>row.applicability==="applicable").map(row=>row.endpointId).filter(Boolean)));
   const viewSoftwareKey = JSON.stringify(viewSoftwareIds);
   useEffect(() => {
-    if (!foregroundCapabilities.perspective) return;
-    const controller = new AbortController();
-    void queryViewController.execute(foregroundOwner, async signal => {
-    await Promise.all((JSON.parse(viewSoftwareKey) as string[]).map(async id => {
-      if (viewServerSoftware[id]) return;
-        try {
-          const endpoint = fctEndpoints.find((item) => item.id === id);
-          if (!endpoint) return;
-          const data = await graphServerSoftware(endpoint.url, signal);
-          if (!signal.aborted) setViewServerSoftware((current) => ({ ...current, [id]: { product: data.product || "Unknown", version: data.version || "" } }));
-        } catch { /* Product detection is optional and must never gate the View. */ }
-    }));
-    }, controller.signal, viewActorSnapshot.context.generation).catch(error=>{if (!(error instanceof DOMException && error.name === "AbortError")) browserLog.warn("view.enrichment.failed",error);});
-    return () => controller.abort();
-  }, [foregroundCapabilities.perspective, selectedView?.uri, viewSoftwareKey, viewActorSnapshot.context.generation]);
-  
+    const ids = JSON.parse(viewSoftwareKey) as string[];
+    setViewServerSoftware(current => {
+      const next = { ...current };
+      for (const id of ids) {
+        const endpoint = fctEndpoints.find(item => item.id === id);
+        const software = endpoint?.metadata?.software;
+        if (software) next[id] = { product: software.product || "Unknown", version: software.version || "" };
+      }
+      return next;
+    });
+  }, [viewSoftwareKey, fctEndpoints, setViewServerSoftware]);
+
   useEffect(() => {
     if (!foregroundCapabilities.perspective) return;
     const controller = new AbortController();
@@ -11145,6 +11257,7 @@ useEffect(() => {
     selectedGroupRecord,
     selectedProperties,
     selectedRecordAuthor,
+    selectedRecordCategory,
     selectedRecordGraph,
     selectedRecordTemplateUri,
     selectedRecordTermType,
@@ -11267,6 +11380,7 @@ useEffect(() => {
     setSelectedAnalysisUri,
     setSelectedFacet,
     setSelectedRecordAuthor,
+    setSelectedRecordCategory,
     setSelectedRecordGraph,
     setSelectedRecordTemplateUri,
     setSelectedUri,

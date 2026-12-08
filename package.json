@@ -101,5 +101,11 @@
       "react": "$react",
       "react-dom": "$react-dom"
     }
+  },
+  "allowScripts": {
+    "@google/genai@2.28.0": true,
+    "esbuild@0.28.2": true,
+    "protobufjs@7.6.6": true,
+    "unrs-resolver@1.12.2": true
   }
 }

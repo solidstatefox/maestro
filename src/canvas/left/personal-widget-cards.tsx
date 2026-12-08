@@ -28,7 +28,8 @@ import { shortenCount } from "@/lib/utils";
 import { facetPropertyLabel } from "@/lib/facet-property-label";
 import { dynamicUiComponentUrn } from "@/lib/maestro-ui-component-ids";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { ProviderIcon } from "@/components/ui/provider-icon";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
@@ -110,7 +111,7 @@ const TEXT_SEARCH_NAME_PROPERTIES = [
 ] as const;
 
 import type { PersonalWidgetCardsWorkspace } from "@/canvas/controllers/workspace-interfaces";
-export function renderPersonalWidgetCards(workspace: PersonalWidgetCardsWorkspace, layout: "column" | "grid", temporal?: {
+export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: PersonalWidgetCardsWorkspace; layout: "column" | "grid"; temporal?: {
   providers: Map<string, TemporalFacetProvider>;
   activity?: FacetProviderActivity;
   tagsResolved?: boolean;
@@ -125,7 +126,8 @@ export function renderPersonalWidgetCards(workspace: PersonalWidgetCardsWorkspac
   numericProviders?: NumericFacetProvider[];
   tagCloudProviders?: Map<string, TagCloudFacetProvider>;
   onNumericRangeChange?: (property: string, start: string, end: string, nodeId?: string) => void;
-}): ReactNode {
+} }): ReactNode {
+  const [providerFeatures, setProviderFeatures] = useState<Record<string, boolean>>({});
   // Personal means configured by the person, not stored in their personal RDF
   // graph. Public FCT facets work when signed out; only mui:Providers and
   // personal-store actions are gated by the XState access capability.
@@ -186,8 +188,22 @@ export function renderPersonalWidgetCards(workspace: PersonalWidgetCardsWorkspac
           // provider discovery must not hide the diagnostic that explains it.
           const datatypeSparql = (()=>{try{return compileFctXmlToSparql(inspectorXml).datatypeEvidenceQuery;}catch{return undefined;}})();
           const discoveryQueries = temporal?.participating?.has(widget.uri) ? temporal.discoveryQueries ?? [] : [];
-          const provider = temporal?.tagCloudProviders?.get(widget.uri)?.uri ?? temporal?.providers.get(widget.uri)?.uri ??
-            (!widget.error && temporal?.onNumericRangeChange ? numericProvider?.uri : undefined) ?? "";
+          const tagCloudProvider = temporal?.tagCloudProviders?.get(widget.uri);
+          const temporalProvider = temporal?.providers.get(widget.uri);
+          const tagCloudFeatureKey = `${widgetKey}|${tagCloudProvider?.uri ?? ""}`;
+          const temporalFeatureKey = `${widgetKey}|${temporalProvider?.uri ?? ""}`;
+          const numericFeatureKey = `${widgetKey}|${numericProvider?.uri ?? ""}`;
+          const tagCloudEnabled = Boolean(tagCloudProvider) && providerFeatures[tagCloudFeatureKey] !== false;
+          const temporalProviderEnabled = Boolean(temporalProvider) && providerFeatures[temporalFeatureKey] !== false;
+          const numericProviderEnabled = Boolean(numericProvider && temporal?.onNumericRangeChange) && providerFeatures[numericFeatureKey] !== false;
+          const providerFeatureEnabled = tagCloudEnabled || temporalProviderEnabled || numericProviderEnabled;
+          const provider = tagCloudEnabled ? tagCloudProvider?.uri ?? "" : temporalProviderEnabled ? temporalProvider?.uri ?? "" : numericProviderEnabled ? numericProvider?.uri ?? "" : "";
+          const providerToggleAction = (id: string, label: string, icon: string, enabled: boolean, key: string) => ({
+            id, label: `${enabled ? "Disable" : "Enable"} ${label}`,
+            icon: <ProviderIcon name={icon} fallbackName="sliders-horizontal" className="size-4" aria-hidden="true" />,
+            pressed: enabled,
+            onSelect: () => setProviderFeatures(current => ({...current, [key]: !enabled})),
+          });
           const observed=temporal?.requests?.get(widgetKey);
           const dataPhase=observed?.scope===temporal?.queryXml ? observed?.phase : undefined;
           const waitingForData=dataPhase === "failed" || dataPhase === "cancelled" ? false : widget.loading || Boolean(dataPhase && ["preloading","queued","running"].includes(dataPhase));
@@ -195,7 +211,7 @@ export function renderPersonalWidgetCards(workspace: PersonalWidgetCardsWorkspac
           <FacetProviderProgress key={widgetKey} activity={temporal?.activity && { ...temporal.activity,
             potential: temporal.potential?.has(widget.uri), requirePreflight: true,
             discovering: temporal.activity.discovering && !(temporal.tagsResolved && temporal.tagCloudProviders?.has(widget.uri)) }}
-            enabled={Boolean(temporal?.progressEnabled && temporal.participating?.has(widget.uri) && !widget.error)}
+            enabled={Boolean(providerFeatureEnabled && temporal?.progressEnabled && temporal.participating?.has(widget.uri) && !widget.error)}
             provider={provider} waitingForData={waitingForData} dataPhase={dataPhase??(widget.loading ? "preloading" : widget.error ? "failed" : "ready")}>
           <article
             id={componentId}
@@ -242,7 +258,10 @@ export function renderPersonalWidgetCards(workspace: PersonalWidgetCardsWorkspac
                     generation={workspace.foregroundGeneration} foregroundReady={workspace.foregroundCapabilities.facets}
                     sessionKey={workspace.accessController.getSnapshot().context.sessionKey}
                     sessionActive={workspace.accessCapabilities.canUsePersonalStore} actions={[
-                    { id: "inspector", label: "Inspect facet query", icon: <Code2 className="size-4"/>, render: <QueryInspectorButton
+                    ...(tagCloudProvider ? [providerToggleAction("provider-tag-cloud", "Tag cloud", tagCloudProvider.icon, tagCloudEnabled, tagCloudFeatureKey)] : []),
+                    ...(temporalProvider ? [providerToggleAction("provider-temporal", temporalProvider.label || "Date/time range", temporalProvider.icon, temporalProviderEnabled, temporalFeatureKey)] : []),
+                    ...(numericProvider && temporal?.onNumericRangeChange ? [providerToggleAction("provider-numeric", "Numeric range", numericProvider.icon, numericProviderEnabled, numericFeatureKey)] : []),
+                     { id: "inspector", label: "Inspect facet query", icon: <Code2 className="size-4"/>, render: <QueryInspectorButton
                       query={inspectorXml}
                       filename={`facet-${facetPropertyLabel(widget.uri).replace(/[^a-z0-9_-]+/gi, "-")}.xml`}
                       language="xml"
@@ -264,7 +283,7 @@ export function renderPersonalWidgetCards(workspace: PersonalWidgetCardsWorkspac
                             setGroupByPropertyUri(groupOptionKey);
                             setCentralTab("groups");
                           }
-                        }), "className":(`inline-flex size-7 shrink-0 items-center justify-center rounded border border-input bg-background text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/header:opacity-100 disabled:pointer-events-none disabled:opacity-30 ${isGroupByFacet ? "border-sky-300 bg-sky-200 text-sky-800 hover:bg-sky-200 hover:text-sky-800 dark:border-sky-700 dark:bg-sky-900/70 dark:text-sky-100 dark:hover:bg-sky-900/70 dark:hover:text-sky-100" : ""}`), "aria-label":(isGroupByFacet ? `Stop grouping by ${facetPropertyLabel(widget.uri)}` : `Group results by ${facetPropertyLabel(widget.uri)}`)})} /><TooltipContent>{isGroupByFacet ? `Stop grouping by ${facetPropertyLabel(widget.uri)}` : canGroupByFacet ? `Group results by ${facetPropertyLabel(widget.uri)}` : "Select this property in the active query before grouping by it"}</TooltipContent></Tooltip> },
+                        }), "className":(`disabled:pointer-events-none disabled:opacity-30 ${isGroupByFacet ? "border-sky-300 bg-sky-200 text-sky-800 hover:bg-sky-200 hover:text-sky-800 dark:border-sky-700 dark:bg-sky-900/70 dark:text-sky-100 dark:hover:bg-sky-900/70 dark:hover:text-sky-100" : ""}`), "aria-label":(isGroupByFacet ? `Stop grouping by ${facetPropertyLabel(widget.uri)}` : `Group results by ${facetPropertyLabel(widget.uri)}`)})} /><TooltipContent>{isGroupByFacet ? `Stop grouping by ${facetPropertyLabel(widget.uri)}` : canGroupByFacet ? `Group results by ${facetPropertyLabel(widget.uri)}` : "Select this property in the active query before grouping by it"}</TooltipContent></Tooltip> },
                     { id: "regex", label: "Create named regex filter", icon: <Regex className="size-4"/>, when: isStringFacet,
                       render: <NamedRegexCreateButton relationship={boundNode} propertyUri={widget.uri} /> },
                     { id: "derived", label: "Extract approved derived facets", icon: <Braces className="size-4"/>, when: Boolean(boundNode),
@@ -278,7 +297,7 @@ export function renderPersonalWidgetCards(workspace: PersonalWidgetCardsWorkspac
                         // notification reconciles all Personal facet instances.
                         const nodeId = alias?.id ?? boundNode?.id;
                         if (nodeId) guardedDeleteQueryNode(nodeId);
-                      }), "className":"inline-flex size-7 shrink-0 items-center justify-center rounded border border-input bg-background text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/header:opacity-100", "aria-label":(`Remove ${widget.excluded ? `Excluded: ${facetPropertyLabel(widget.uri)}` : facetPropertyLabel(widget.uri)} widget`)})} /><TooltipContent>{`Remove ${facetPropertyLabel(widget.uri)} facet`}</TooltipContent></Tooltip> },
+                      }), "aria-label":(`Remove ${widget.excluded ? `Excluded: ${facetPropertyLabel(widget.uri)}` : facetPropertyLabel(widget.uri)} widget`)})} /><TooltipContent>{`Remove ${facetPropertyLabel(widget.uri)} facet`}</TooltipContent></Tooltip> },
                   ]}/>
                 </div>
                 {widget.error ? <span className="inline-flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1 text-xs text-destructive" aria-live="polite">
@@ -292,21 +311,25 @@ export function renderPersonalWidgetCards(workspace: PersonalWidgetCardsWorkspac
               <Tooltip><TooltipTrigger render={<p className="mt-1 w-full truncate text-xs text-muted-foreground">{widget.uri}</p>} /><TooltipContent>{widget.uri}</TooltipContent></Tooltip>
             </header>
             <div className="min-h-0 flex-1 overflow-auto p-2">
-              {temporal?.tagCloudProviders?.has(widget.uri) ? (
+              {tagCloudProvider && tagCloudEnabled && (
                 <PersonalTagCloud property={widget.uri} values={widget.values} tree={queryTree}
                   selected={boundNode} busy={widget.loading} enabled={endpointReadyForQuery}
                   onChange={changeFacetValue} />
-              ) : temporal?.providers.get(widget.uri) ? (
-                <>
-                  <TemporalFacetContent
-                    key={`${temporal.providers.get(widget.uri)!.uri}:${widget.uri}`}
-                    provider={temporal.providers.get(widget.uri)!}
-                    scopeNodes={temporal.scopeNodes}
-                    queryXml={temporal.queryXml}
-                    onRangeChange={temporal.onRangeChange}
-                  />
-                </>
-              ) : (
+              )}
+              {temporal && temporalProvider && temporalProviderEnabled && (
+                <TemporalFacetContent
+                  key={`${temporalProvider.uri}:${widget.uri}`}
+                  provider={temporalProvider}
+                  scopeNodes={temporal.scopeNodes}
+                  queryXml={temporal.queryXml}
+                  onRangeChange={temporal.onRangeChange}
+                />
+              )}
+              {numericProvider && temporal?.onNumericRangeChange && numericProviderEnabled && (
+                <NumericFacetContent provider={numericProvider} tree={queryTree} property={widget.uri}
+                  selected={boundNode} nativeFiniteScope={nativeFiniteScope} onRangeChange={temporal.onNumericRangeChange} />
+              )}
+              {(!tagCloudEnabled && !temporalProviderEnabled) && (
                 <>
               {!widget.loading &&
                 !widget.error &&
@@ -445,12 +468,6 @@ export function renderPersonalWidgetCards(workspace: PersonalWidgetCardsWorkspac
                         </div>
                       )}
                       <div className="flex min-w-0 items-start gap-2">
-                        {numericProvider && temporal?.onNumericRangeChange && (
-                          <NumericFacetContent
-                            provider={numericProvider}
-                            tree={queryTree} property={widget.uri} selected={queryFilter} nativeFiniteScope={nativeFiniteScope}
-                            onRangeChange={temporal.onNumericRangeChange} />
-                        )}
                         <div className={`${FACET_ITEM_GAP_CLASS} min-w-0 flex-1`}>
                         {pageValues.map((value, valueIndex) => {
                           const groupedCount = facetMembershipCount(value);

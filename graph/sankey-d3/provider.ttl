@@ -7,7 +7,7 @@
 # Generic, query-contextual Analyze provider. This is a coverage visualization,
 # not a new RDF datatype, class policy, or graph server capability.
 <gttp://ggg.maestro.ecosys/analyze/sankey-d3> a mui:Provider, ma:Analysis, sh:NodeShape ;
-  rdfs:label "Sankey (D3)"@en ; ma:lucideIcon "diagram-sankey" ; ma:order 6 ;
+  rdfs:label "Sankey (D3)"@en ; mui:icon "workflow" ; ma:order 6 ;
   mui:accepts <gttp://ggg.maestro.ecosys/analyze/sankey-d3/input> ;
   mui:widget <gttp://ggg.maestro.ecosys/analyze/sankey-d3/widget> ;
   ma:stylesheet <gttp://ggg.maestro.ecosys/analyze/sankey-d3#xslt> .

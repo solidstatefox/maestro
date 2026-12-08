@@ -5,7 +5,7 @@
 @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 
 <gttp://ggg.maestro.ecosys/analyze/function-analysis> a mui:Provider, ma:Analysis, sh:NodeShape ;
-  rdfs:label "Function Analysis"@en ; ma:lucideIcon "chart-scatter" ; ma:order 7 ;
+  rdfs:label "Function Analysis"@en ; mui:icon "chart-scatter" ; ma:order 7 ;
   mui:accepts <gttp://ggg.maestro.ecosys/analyze/function-analysis/input> ;
   mui:widget <gttp://ggg.maestro.ecosys/analyze/function-analysis/widget> ;
   ma:stylesheet <gttp://ggg.maestro.ecosys/analyze/function-analysis#xslt> .

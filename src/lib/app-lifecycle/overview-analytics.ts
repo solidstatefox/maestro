@@ -19,7 +19,7 @@ export const overviewAnalyticsCapabilityMachine = setup({
   actors:{probe:fromPromise(async ({input,signal}:{input:{endpoint:string;execute:ForegroundTask;transport:SparqlTransport};signal:AbortSignal})=>input.execute(async actorSignal=>{
     const {product,version}=await graphServerSoftware(input.endpoint,actorSignal,input.transport);
     actorSignal.throwIfAborted();
-    return {endpoint:input.endpoint,capabilities:virtuosoAnalyticsCapabilities(product,version)};
+    return {endpoint:input.endpoint,capabilities:virtuosoAnalyticsCapabilities(product,version ?? "")};
   },signal))},
 }).createMachine({
   id:"overview-virtuoso-analytics-capability", initial:"idle",

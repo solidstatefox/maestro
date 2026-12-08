@@ -7,6 +7,7 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { HighlightStyle, StreamLanguage, syntaxHighlighting } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 import { useTheme } from "next-themes";
+import { useMaestroVisualTheme } from "@/components/theme-provider";
 import { sparql } from "@codemirror/legacy-modes/mode/sparql";
 import { stex } from "@codemirror/legacy-modes/mode/stex";
 import xmlFormat from "xml-formatter";
@@ -65,6 +66,8 @@ export function CodeBlock({
   ...props
 }: CodeBlockProps) {
   const { resolvedTheme } = useTheme();
+  const { visualTheme } = useMaestroVisualTheme();
+  const nexusTheme = visualTheme === "nexus";
   const lightTheme = resolvedTheme === "light";
   const editorUrl = useMemo(() => language.trim().toLowerCase() === "sparql"
     ? sparqlEditorUrl(executionAddr, code) : null, [executionAddr, language, code]);
@@ -103,20 +106,20 @@ export function CodeBlock({
           if (update.docChanged) onChangeRef.current?.(update.state.doc.toString());
         }),
         EditorView.theme({
-          "&": { height: "100%", backgroundColor: lightTheme ? "#ffffff" : "#0d1117", color: lightTheme ? "#1f2937" : "#e6edf3" },
+          "&": { height: "100%", backgroundColor: nexusTheme ? "var(--card)" : lightTheme ? "#ffffff" : "#0d1117", color: nexusTheme ? "var(--card-foreground)" : lightTheme ? "#1f2937" : "#e6edf3" },
           ".cm-scroller": { overflow: "auto", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", lineHeight: "1.5rem" },
-          ".cm-gutters": { backgroundColor: lightTheme ? "#f8fafc" : "#0d1117", color: lightTheme ? "#64748b" : "#94a3b8", border: "none", borderRight: lightTheme ? "1px solid #e2e8f0" : "1px solid rgba(255,255,255,.1)" },
-          ".cm-activeLineGutter, .cm-activeLine": { backgroundColor: lightTheme ? "rgba(15,23,42,.045)" : "rgba(255,255,255,.04)" },
-          ".cm-content": { caretColor: lightTheme ? "#1f2937" : "#e6edf3", cursor: "text" },
+          ".cm-gutters": { backgroundColor: nexusTheme ? "var(--card)" : lightTheme ? "#f8fafc" : "#0d1117", color: nexusTheme ? "var(--muted-foreground)" : lightTheme ? "#64748b" : "#94a3b8", border: "none", borderRight: nexusTheme ? "1px solid var(--border)" : lightTheme ? "1px solid #e2e8f0" : "1px solid rgba(255,255,255,.1)" },
+          ".cm-activeLineGutter, .cm-activeLine": { backgroundColor: nexusTheme ? "var(--accent)" : lightTheme ? "rgba(15,23,42,.045)" : "rgba(255,255,255,.04)" },
+          ".cm-content": { caretColor: nexusTheme ? "var(--foreground)" : lightTheme ? "#1f2937" : "#e6edf3", cursor: "text" },
           "&.cm-focused": { outline: "none" },
-          ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: lightTheme ? "rgba(37,99,235,.2)" : "rgba(56,139,253,.35)" },
+          ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: nexusTheme ? "color-mix(in srgb, var(--primary) 28%, transparent)" : lightTheme ? "rgba(37,99,235,.2)" : "rgba(56,139,253,.35)" },
         }),
       ],
     });
     const view = new EditorView({ state, parent: editorHost.current });
     editorView.current = view;
     return () => { view.destroy(); editorView.current = null; };
-  }, [editable, language, wrapCompartment, codeHighlightStyle, lightTheme]);
+  }, [editable, language, wrapCompartment, codeHighlightStyle, lightTheme, nexusTheme]);
   useEffect(() => {
     const view = editorView.current;
     if (!view) return;
@@ -171,14 +174,14 @@ export function CodeBlock({
 
   return (
     <div
-      className={`flex min-h-0 flex-col overflow-hidden rounded-md border text-xs ${lightTheme ? "border-slate-200 bg-white text-slate-800 [&_.hljs-tag]:text-sky-700 [&_.hljs-name]:text-sky-800 [&_.hljs-attr]:text-amber-800 [&_.hljs-string]:text-emerald-700 [&_.hljs-keyword]:text-violet-700 [&_.hljs-built_in]:text-cyan-700 [&_.hljs-comment]:text-slate-500 [&_.hljs-number]:text-orange-700" : "border-slate-700 bg-[#0d1117] text-[#e6edf3] [&_.hljs-tag]:text-sky-300 [&_.hljs-name]:text-sky-200 [&_.hljs-attr]:text-amber-200 [&_.hljs-string]:text-emerald-300 [&_.hljs-keyword]:text-violet-300 [&_.hljs-built_in]:text-cyan-300 [&_.hljs-comment]:text-slate-400 [&_.hljs-number]:text-orange-300"} ${className}`}
+      className={`flex min-h-0 flex-col overflow-hidden rounded-md border text-xs ${nexusTheme ? "border-border bg-card text-card-foreground" : lightTheme ? "border-slate-200 bg-white text-slate-800" : "border-slate-700 bg-[#0d1117] text-[#e6edf3]"} ${lightTheme ? "[&_.hljs-tag]:text-sky-700 [&_.hljs-name]:text-sky-800 [&_.hljs-attr]:text-amber-800 [&_.hljs-string]:text-emerald-700 [&_.hljs-keyword]:text-violet-700 [&_.hljs-built_in]:text-cyan-700 [&_.hljs-comment]:text-slate-500 [&_.hljs-number]:text-orange-700" : "[&_.hljs-tag]:text-sky-300 [&_.hljs-name]:text-sky-200 [&_.hljs-attr]:text-amber-200 [&_.hljs-string]:text-emerald-300 [&_.hljs-keyword]:text-violet-300 [&_.hljs-built_in]:text-cyan-300 [&_.hljs-comment]:text-slate-400 [&_.hljs-number]:text-orange-300"} ${className}`}
       {...props}
     >
-      <div className={`flex shrink-0 items-center justify-between gap-3 border-b px-3 py-2 ${lightTheme ? "border-slate-200" : "border-white/10"}`}>
-        <span className={`truncate font-mono text-[11px] ${lightTheme ? "text-slate-600" : "text-slate-300"}`}>{filename}</span>
+      <div className={`flex shrink-0 items-center justify-between gap-3 border-b px-3 py-2 ${nexusTheme ? "border-border" : lightTheme ? "border-slate-200" : "border-white/10"}`}>
+        <span className={`truncate font-mono text-[11px] ${nexusTheme ? "text-muted-foreground" : lightTheme ? "text-slate-600" : "text-slate-300"}`}>{filename}</span>
         <div className="flex shrink-0 items-center gap-2">
           {editorUrl && <a href={editorUrl} target="_blank" rel="noopener noreferrer"
-            className={`inline-flex h-7 items-center gap-1 rounded border px-2 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${lightTheme ? "border-slate-300 text-slate-700" : "border-white/15 text-slate-200 hover:bg-white/10"}`}
+            className="inline-flex h-7 items-center gap-1 rounded border border-input bg-background px-2 text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             aria-label="Open SPARQL in Virtuoso query editor" title="Open in Virtuoso SPARQL editor (does not execute automatically)">
             <Play className="size-3.5" aria-hidden="true" />Execute
           </a>}
@@ -186,7 +189,7 @@ export function CodeBlock({
           <button
             type="button"
             onClick={() => setWrap((current) => !current)}
-            className={`inline-flex size-7 items-center justify-center rounded border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${lightTheme ? "border-slate-300 text-slate-700 hover:bg-slate-100" : "border-white/15 text-slate-200 hover:bg-white/10"} ${wrap ? (lightTheme ? "bg-slate-100" : "bg-white/15") : ""}`}
+            className={`inline-flex size-7 items-center justify-center rounded border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${wrap ? "bg-accent text-accent-foreground" : ""}`}
             aria-label={wrap ? "Disable line wrapping" : "Enable line wrapping"}
             aria-pressed={wrap}
             title={wrap ? "Disable line wrapping" : "Enable line wrapping"}
@@ -196,7 +199,7 @@ export function CodeBlock({
           <button
             type="button"
             onClick={() => void copyCode()}
-            className={`inline-flex size-7 items-center justify-center rounded border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${lightTheme ? "border-slate-300 text-slate-700 hover:bg-slate-100" : "border-white/15 text-slate-200 hover:bg-white/10"}`}
+            className="inline-flex size-7 items-center justify-center rounded border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             aria-label={copied ? "Copied code" : "Copy code"}
             title={copied ? "Copied" : "Copy code"}
           >
@@ -205,7 +208,7 @@ export function CodeBlock({
           <button
             type="button"
             onClick={downloadCode}
-            className="inline-flex size-7 items-center justify-center rounded border border-white/15 text-slate-200 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+            className="inline-flex size-7 items-center justify-center rounded border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             aria-label="Download code"
             title="Download code"
           >
@@ -217,7 +220,7 @@ export function CodeBlock({
         <pre className={wrap ? "w-full min-w-0" : "min-w-max"}><code>
           {lines.map((line, index) => (
             <span key={index} className="grid grid-cols-[3.5rem_minmax(0,1fr)] pr-4 hover:bg-white/[0.035]">
-              <span aria-hidden="true" className={`select-none border-r pr-3 text-right ${lightTheme ? "border-slate-200 text-slate-500" : "border-white/10 text-slate-500"}`}>{index + 1}</span>
+              <span aria-hidden="true" className={`select-none border-r pr-3 text-right ${nexusTheme ? "border-border text-muted-foreground" : lightTheme ? "border-slate-200 text-slate-500" : "border-white/10 text-slate-500"}`}>{index + 1}</span>
               <span className={`pl-4 ${wrap ? "whitespace-pre-wrap break-words" : "whitespace-pre"}`} dangerouslySetInnerHTML={{ __html: line }} />
             </span>
           ))}

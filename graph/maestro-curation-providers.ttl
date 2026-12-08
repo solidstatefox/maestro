@@ -7,6 +7,7 @@
 # the presence of this file grants no authority by itself.
 <gttp://ggg.maestro.ecosys/shacl/curator/maestro-graph> a mui:CurationProvider ;
     rdfs:label "Maestro graph providers curator"@en ;
+    mui:icon "shield-check" ;
     dct:creator "Maestro" ;
     dct:description "Curates the provider resources declared by Maestro's /graph RDF files."@en ;
     mui:widget _:curatedProviderList .

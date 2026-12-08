@@ -2,17 +2,20 @@
 import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { Children, isValidElement, useEffect, useLayoutEffect, useRef, useMemo, useState, type ReactNode, type ReactElement } from "react";
-import { Braces, SquareFunction, Pencil, Copy, Check, ArrowRight, ArrowUp, ArrowDown, LoaderCircle, Plus, Trash2 } from "lucide-react";
+import { Braces, SquareFunction, Pencil, Copy, Check, ArrowRight, ArrowUp, ArrowDown, LoaderCircle, Plus, Trash2, RefreshCw, ChevronDown } from "lucide-react";
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupButton } from "@/components/ui/input-group";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { CodeBlock } from "@/components/ui/code-block";
 import { LeftWidgetButtonTray, type LeftWidgetTrayAction } from "@/components/ui/left-widget-button-tray";
 import type { DerivedRegexField } from "@/lib/fct-derived-facets";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
+import { ProviderIcon } from "@/components/ui/provider-icon";
 import { useFctQuery, type FctQueryNode } from "@/lib/fct-query";
 import { discoverApprovedRegexDerivations } from "@/lib/client-derived-facet-providers";
 import type { MaestroQueryScope, MaestroQueryViewCoordinator } from "@/lib/app-lifecycle/query-view-ownership";
@@ -36,7 +39,6 @@ import {
   type DerivedTextStep,
   type DerivedTextOperation,
 } from "@/lib/derived-text-catalog";
-import { graphServerSoftware } from "@/lib/server-metadata";
 import {
   supportedRadixConversionsForServer,
 } from "@/lib/derived-radix-capabilities";
@@ -46,6 +48,8 @@ import { serializeFctQuery } from "@/lib/fct-query";
 import { maestroQueryFetch } from "@/lib/client-query-cache";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
 import { derivedPipelineInputExpression } from "@/lib/derived-function-preview";
+import { buildBifFunctionExpression, defaultBifArguments, type DerivedBifStage } from "@/lib/derived-bif-catalog";
+import type { BifFunctionMetadata, BifCatalogProgress } from "@/lib/server-metadata";
 import { compileFctAnalysisObservations, compileFctScopeToSparql, type SparqlBindingTerm, type SparqlJsonResults } from "@/lib/fct-sparql-translator";
 
 import { graphServerUrlMatches } from "@/lib/graph-server-health";
@@ -81,12 +85,12 @@ function StyledSelect({value,onChange,children,disabled,className,title,...props
 
 /** Generic action: the approval-filtered SHACL provider defines which
  * predicates and capture fields apply, never a hard-coded email name in JSX. */
-export function DerivedFacetButton({ source, coordinator, scope, generation, sessionKey, approvalRevision }: DiscoveryAuthority & { source: FctQueryNode; approvalRevision: number }) {
+export function DerivedFacetButton({ source, coordinator, scope, generation, sessionKey, approvalRevision, enabledProviderUris }: DiscoveryAuthority & { source: FctQueryNode; approvalRevision: number; enabledProviderUris?: readonly string[] }) {
   const { tree, replaceTree } = useFctQuery();
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
   const controller=useRef<AbortController|null>(null);
-  useLayoutEffect(() => { setBusy(false); setError(""); return () => { controller.current?.abort(); controller.current=null; }; }, [source.id,source.attributes.iri,coordinator,scope.tab,scope.ribbon,generation,sessionKey,approvalRevision,tree]);
+  useLayoutEffect(() => { setBusy(false); setError(""); return () => { controller.current?.abort(); controller.current=null; }; }, [source.id,source.attributes.iri,coordinator,scope.tab,scope.ribbon,generation,sessionKey,approvalRevision,tree,enabledProviderUris]);
   const extract=async () => {
     if (busy) return;
     controller.current?.abort();
@@ -94,7 +98,10 @@ export function DerivedFacetButton({ source, coordinator, scope, generation, ses
     setBusy(true); setError("");
     try {
       // Revalidate approvals at click time so revocations never apply stale fields.
-      const currentFields = await coordinator.execute(scope, signal => discoverApprovedRegexDerivations(source.attributes.iri || "", signal, scope), next.signal, generation, {personalSessionKey:sessionKey});
+      const discoveredFields = await coordinator.execute(scope, signal => discoverApprovedRegexDerivations(source.attributes.iri || "", signal, scope), next.signal, generation, {personalSessionKey:sessionKey});
+      const currentFields = enabledProviderUris
+        ? discoveredFields.filter(field => enabledProviderUris.includes(field.providerUri ?? ""))
+        : discoveredFields;
       if (next.signal.aborted || !coordinator.isPersonalForegroundScope(scope,generation,sessionKey)) return;
       if (!currentFields.length) { setError("Derived facet provider approval changed; refresh this facet."); return; }
       replaceTree(spawnRegexDerivedFacets(tree,source.id,currentFields));
@@ -136,86 +143,41 @@ export function InlineDerivedFacetButton({
   fctEndpoints: EndpointOption[];
 }) {
   const {tree,replaceTree}=useFctQuery();
-const [serverSoftware, setServerSoftware] = useState<{
-  product: string;
-  version: string;
-  buildDate: string;
-} | null>(null);
-
-const supportedRadixConversions = useMemo(
-  () =>
-    supportedRadixConversionsForServer(
-      serverSoftware?.product ?? "",
-      serverSoftware?.version ?? "",
+const queryServerUrl = (tree.attributes.addr ?? "").split("@").slice(1).join("@").trim();
+  const graphServer = fctEndpoints.find(endpoint =>
+    queryServerUrl && graphServerUrlMatches(endpoint.url, queryServerUrl, endpoint.schemeInferred)
+  );
+  const graphServerUrl = graphServer?.url;
+  // The endpoint object receives the software/version probe before BIF
+  // enumeration finishes; persisted catalog metadata is the hydration fallback.
+  const serverSoftware = graphServer?.software ?? graphServer?.metadata?.software ?? null;
+  const serverSoftwareLoading = Boolean(graphServer && !serverSoftware && graphServer.metadataStatus === "loading");
+  const serverSoftwareError = graphServer && !serverSoftware && graphServer.metadataStatus === "failed"
+    ? graphServer.metadataError || "Graph Server software identification failed."
+    : graphServer && !serverSoftware && graphServer.metadataStatus === "cancelled"
+      ? "Graph Server software identification was cancelled."
+      : "";
+  const supportedRadixConversions = useMemo(
+    () => supportedRadixConversionsForServer(serverSoftware?.product ?? "", serverSoftware?.version ?? ""),
+    [serverSoftware?.product, serverSoftware?.version],
+  );
+  const availableFunctionCatalog = useMemo(
+    () => DERIVED_FUNCTION_CATALOG.filter(spec =>
+      spec.id !== "toRadix" || Object.values(supportedRadixConversions).some(targets => targets.length > 0)
     ),
-  [serverSoftware?.product, serverSoftware?.version],
-);
-
-const availableFunctionCatalog = useMemo(
-  () => DERIVED_FUNCTION_CATALOG.filter(spec =>
-    spec.id !== "toRadix" ||
-    Object.values(supportedRadixConversions).some(targets => targets.length > 0)
-  ),
-  [supportedRadixConversions],
-);
-
-  const [serverSoftwareError, setServerSoftwareError] = useState("");
-  const [serverSoftwareLoading, setServerSoftwareLoading] = useState(false);
-  const [serverSoftwareElapsed, setServerSoftwareElapsed] = useState(0);
+    [supportedRadixConversions],
+  );
   const [serverCopyStatus, setServerCopyStatus] = useState("");
+  const [generatedCopyStatus, setGeneratedCopyStatus] = useState("");
 
 
   const [open,setOpen]=useState(false),[name,setName]=useState("");
 
-  // The query's addr is authoritative; don't use a potentially stale menu selection.
-  const queryServerUrl = (tree.attributes.addr ?? "").split("@").slice(1).join("@").trim();
-
-  const graphServer = fctEndpoints.find(endpoint =>
-    queryServerUrl &&
-    graphServerUrlMatches(endpoint.url, queryServerUrl, endpoint.schemeInferred)
-  );
-
   const graphServerLine = graphServer
-    ? `Graph server: ${graphServer.label}${graphServer.group ? ` (${graphServer.group})` : ""} | ${serverSoftware?.product ?? "Unknown"}${serverSoftware?.version ? ` (${serverSoftware.version})` : ""}`
+    ? `Graph server: ${graphServer.label}${graphServer.group ? ` (${graphServer.group})` : ""} | ${serverSoftware?.product ?? "Metadata pending"}${serverSoftware?.version ? ` (${serverSoftware.version})` : ""}`
     : "";
 
-useEffect(() => {
-  if (!open || !graphServer) {
-    setServerSoftware(null);
-    setServerSoftwareError("");
-    setServerSoftwareLoading(false);
-    return;
-  }
-
-  const controller = new AbortController();
-  const startedAt = performance.now();
-  setServerSoftware(null); setServerSoftwareError(""); setServerSoftwareElapsed(0); setServerSoftwareLoading(true);
-  const timer = window.setInterval(() => { if (!controller.signal.aborted) setServerSoftwareElapsed(Math.max(0,Math.floor((performance.now()-startedAt)/100)/10)); },100);
-  void coordinator.execute(
-    scope,
-    signal => graphServerSoftware(graphServer.url, signal),
-    controller.signal,
-    generation,
-  ).then(data => {
-    if (!controller.signal.aborted) {
-      setServerSoftware(data);
-    }
-  }).catch(problem => {
-    if (!controller.signal.aborted) {
-      setServerSoftwareError(
-        problem instanceof Error ? problem.message : String(problem),
-      );
-    }
-  }).finally(() => { window.clearInterval(timer); if (!controller.signal.aborted) { setServerSoftwareElapsed(Math.max(0,Math.floor((performance.now()-startedAt)/100)/10)); setServerSoftwareLoading(false); } });
-  return () => { window.clearInterval(timer); controller.abort(); };
-}, [open, graphServer?.id, coordinator, scope.tab, scope.ribbon, generation]);
-
-
-
-
-
-
-  const copyGraphServerLine = async () => {
+const copyGraphServerLine = async () => {
     if (!graphServer || !serverSoftware?.product) return;
 
     try {
@@ -229,9 +191,42 @@ window.setTimeout(() => setServerCopyStatus(""), 1200);
 
 
 
-  type DerivedPassMode = "functions" | "strings" | "expression";
+  type DerivedPassMode = "functions" | "strings" | "expression" | "bif";
 
 const [mode,setMode]=useState<DerivedPassMode | "pipeline">("functions");
+const [bifSearch,setBifSearch]=useState("");
+const [bifStage,setBifStage]=useState<DerivedBifStage|null>(null);
+const [refreshingBif,setRefreshingBif]=useState(false);
+const [bifRefreshError,setBifRefreshError]=useState("");
+const [bifProgress,setBifProgress]=useState<(BifCatalogProgress & {endpoint:string})|null>(null);
+const activeBifProgress = graphServerUrl && bifProgress?.endpoint === graphServerUrl ? bifProgress : null;
+const bifCatalog: BifFunctionMetadata[] = (activeBifProgress
+  ? activeBifProgress.functions
+  : graphServer?.metadata?.bif.complete ? graphServer.metadata.bif.functions : [])
+  .filter(item=>item.maxArgCount!==0);
+const selectedBif = bifCatalog.find(item => item.canonicalName === bifStage?.canonicalName);
+const matchingBifs = bifCatalog.filter(item => [item.canonicalName,...item.aliases.map(alias=>alias.value),item.returnType?.value ?? ""].join(" ").toLowerCase().includes(bifSearch.trim().toLowerCase()));
+useEffect(() => {
+  const onProgress = (event: Event) => {
+    const detail = (event as CustomEvent<BifCatalogProgress & {endpoint?:string}>).detail;
+    if (!graphServerUrl || detail?.endpoint !== graphServerUrl) return;
+    setBifProgress({...detail,endpoint:graphServerUrl});
+  };
+  const onComplete = (event: Event) => {
+    const detail = (event as CustomEvent<{endpoint?:string;success?:boolean;error?:string}>).detail;
+    if (!graphServerUrl || detail?.endpoint !== graphServerUrl) return;
+    setRefreshingBif(false);
+    if (!detail.success) setBifRefreshError(detail.error || "Graph Server metadata refresh failed. Successful batches remain available.");
+    else { setBifRefreshError(""); setBifProgress(null); }
+  };
+  window.addEventListener("maestro:graph-server-metadata-refresh-progress", onProgress);
+  window.addEventListener("maestro:graph-server-metadata-refresh-complete", onComplete);
+  return () => {
+    window.removeEventListener("maestro:graph-server-metadata-refresh-progress", onProgress);
+    window.removeEventListener("maestro:graph-server-metadata-refresh-complete", onComplete);
+  };
+}, [graphServer?.url]);
+
 const [pipeline,setPipeline]=useState<DerivedPassMode[]>([]);
 const [nextPipelineMode,setNextPipelineMode]=useState<DerivedPassMode>("functions");
   const [expression,setExpression]=useState(""),[error,setError]=useState("");
@@ -297,10 +292,12 @@ const textStepCounter=useRef(0);
 
 
 
+const virtuosoBifSupported = /virtuoso/i.test(serverSoftware?.product ?? "");
 const pipelineModes: { value: DerivedPassMode; label: string }[] = [
   { value: "functions", label: "Math" },
   { value: "strings", label: "Text" },
   { value: "expression", label: "SPARQL" },
+  ...(virtuosoBifSupported ? [{ value: "bif" as const, label: "BIF" }] : []),
 ];
 
 const availablePipelineModes = pipelineModes.filter(
@@ -364,6 +361,10 @@ const buildPipelinePass = (
         ? expression.replaceAll("{{input}}", `(${inputExpression})`)
         : inputExpression;
 
+    case "bif":
+      return bifStage && selectedBif
+        ? buildBifFunctionExpression(selectedBif, bifStage, inputExpression)
+        : inputExpression;
   }
 };
 
@@ -450,6 +451,8 @@ length: "1",
   const apply=(goToParent: boolean)=>{
     try{
       if(!name.trim())throw new Error("Facet name is required.");
+      if(mode==="bif"&&!pipeline.includes("bif"))throw new Error("Add a BIF pass in Pipeline before configuring this tab.");
+      if(pipeline.includes("bif")&&(!bifStage||!selectedBif))throw new Error("Select a BIF function from the active Graph Server catalog.");
       if(expressionText.startsWith("ERROR:"))throw new Error(expressionText.slice(6).trim());
       if(!expressionText.trim())throw new Error(
   mode==="functions"
@@ -458,36 +461,20 @@ length: "1",
       ? "Add at least one text operation."
       : "Enter a SPARQL expression."
 );
-      const metadata=mode==="functions"
-  ? JSON.stringify(steps.map(({functionId,parameter,srcRadix,tarRadix})=>({
-    functionId,
-    parameter,
-    ...(functionId==="toRadix"?{srcRadix,tarRadix}:{}),
-  })))
-  : mode==="strings"
-    ? JSON.stringify(textSteps.map(({
-    operation,
-    pattern,
-    replacement,
-    flags,
-    start,
-    length,
-  }) => ({
-    operation,
-    pattern,
-    replacement,
-    flags,
-    start,
-    length,
-  })))
-    : undefined;
+      const metadata=pipeline.includes("bif")
+        ? JSON.stringify({kind:"pipeline",passes:pipeline,bifStage,mathSteps:steps.map(({functionId,parameter,srcRadix,tarRadix})=>({functionId,parameter,...(functionId==="toRadix"?{srcRadix,tarRadix}:{})})),textSteps})
+        : mode==="functions"
+          ? JSON.stringify(steps.map(({functionId,parameter,srcRadix,tarRadix})=>({functionId,parameter,...(functionId==="toRadix"?{srcRadix,tarRadix}:{})})))
+          : mode==="strings"
+            ? JSON.stringify(textSteps.map(({operation,pattern,replacement,flags,start,length})=>({operation,pattern,replacement,flags,start,length})))
+            : undefined;
       const structured=editNode
   ? editInlineDerivedFacet(
       tree,
       editNode.id,
       name.trim(),
       expressionText,
-      mode==="functions"?"function":"inline",
+      mode==="functions"&&!pipeline.includes("bif")?"function":"inline",
       metadata,
     )
   : spawnInlineDerivedFacet(
@@ -495,7 +482,7 @@ length: "1",
       source.id,
       name.trim(),
       expressionText,
-      mode==="functions"?"function":"inline",
+      mode==="functions"&&!pipeline.includes("bif")?"function":"inline",
       metadata,
     );
 
@@ -507,6 +494,15 @@ const next = goToParent
       replaceTree(next);
       setError("");setOpen(false);setName("");setExpression("");setSteps([]);setPreview(null);
     }catch(problem){setError(problem instanceof Error?problem.message:String(problem));}
+  };
+  const copyGeneratedExpression = async () => {
+    try {
+      await navigator.clipboard.writeText(expressionText);
+      setGeneratedCopyStatus("Copied");
+      window.setTimeout(() => setGeneratedCopyStatus(""), 1200);
+    } catch {
+      setGeneratedCopyStatus("Copy failed");
+    }
   };
   const requestPreview=()=>{
     previewController.current?.abort();
@@ -520,7 +516,8 @@ const next = goToParent
       // unscoped property scan is allowed.
       if(!pageTerms.length)throw new Error("The current Results page has no resources to sample.");
       const xml=serializeFctQuery(tree);
-      const sampleQuery=compileFctAnalysisObservations(xml,source.id,pageTerms,currentFormula,previewInputExpression);
+      const previewBifNames = bifCatalog.flatMap(item => [item.canonicalName, ...item.aliases.map(alias => alias.value)]);
+      const sampleQuery=compileFctAnalysisObservations(xml,source.id,pageTerms,currentFormula,previewInputExpression,previewBifNames);
       const sampleResponse=await maestroQueryFetch("/proxy/api/sparql",{method:"POST",signal,cache:"no-store",
         headers:{"Content-Type":"application/json","x-maestro-view-tab":scope.tab,"x-maestro-view-ribbon":scope.ribbon,
           ...proxyDebugHeaders("derived-function-sample","DerivedFunctionSample")},
@@ -548,6 +545,9 @@ const next = goToParent
 const openEditor=()=>{
   setTextSteps([]);
   textStepCounter.current=0;
+  setPipeline([]);
+  setBifStage(null);
+  setBifSearch("");
   setError("");
   setName(editNode?.attributes.label??"");
   setExpression(editNode?.attributes.expression??"");
@@ -558,6 +558,27 @@ const openEditor=()=>{
   if(editNode?.attributes.functionChain){
     try{
       const saved=JSON.parse(editNode.attributes.functionChain);
+
+      if(saved && !Array.isArray(saved) && saved.kind==="pipeline" &&
+        Array.isArray(saved.passes) && saved.passes.every((pass:string)=>pipelineModes.some(item=>item.value===pass)) &&
+        saved.passes.length<=3 &&
+        (!saved.bifStage || (typeof saved.bifStage.canonicalName==="string" && Array.isArray(saved.bifStage.arguments) && saved.bifStage.arguments.every((value:unknown)=>typeof value==="string")))) {
+        setPipeline(saved.passes);
+        if(saved.bifStage)setBifStage(saved.bifStage);
+        if(Array.isArray(saved.mathSteps))setSteps(saved.mathSteps.map((step:{functionId:string;parameter:string;srcRadix?:DerivedRadix;tarRadix?:DerivedRadix},index:number)=>({...step,id:String(index+1)})));
+        if(Array.isArray(saved.textSteps))setTextSteps(saved.textSteps.map((step:DerivedTextStep,index:number)=>({...step,id:String(index+1)})));
+        setMode("pipeline");
+      } else if (
+        Array.isArray(saved) && editNode.attributes.derive==="function" &&
+        saved.every(step=>step && typeof step.functionId==="string" && typeof step.parameter==="string" &&
+          DERIVED_FUNCTION_CATALOG.some(fn=>fn.id===step.functionId))
+      ) {
+        setSteps(saved.map((step:{functionId:string;parameter:string;srcRadix?:DerivedRadix;tarRadix?:DerivedRadix},index:number)=>({
+          ...step,id:String(index+1),
+          ...(step.functionId==="toRadix"?{srcRadix:step.srcRadix??"decimal",tarRadix:step.tarRadix??"base32"}:{})
+        })));
+        setMode("functions");
+      }
 
       // Restore an existing Math function chain.
       if(
@@ -669,8 +690,8 @@ typeof step.length === "string"
                     {graphServer.group ? ` (${graphServer.group})` : ""}
                   </div>
                   <div className="truncate">
-                    {serverSoftwareLoading ? `Checking via proxy… ${serverSoftwareElapsed.toFixed(1)}s` : serverSoftware?.product ?? (serverSoftwareError ? "Unavailable" : "Unknown")}
-                    {!serverSoftwareLoading && serverSoftware?.version ? ` (${serverSoftware.version})` : ""}
+                    {serverSoftware?.product ?? (serverSoftwareLoading ? "Identifying server…" : serverSoftwareError ? "Identification unavailable" : "Not identified")}
+                    {serverSoftware?.version ? ` (${serverSoftware.version})` : ""}
                   </div>
                 </div>
                 {serverSoftwareLoading && <LoaderCircle className="size-3.5 shrink-0 animate-spin text-muted-foreground" aria-label="Checking graph server through proxy"/>}
@@ -692,8 +713,8 @@ typeof step.length === "string"
             )}
 
             {serverSoftwareError && (
-              <p className="text-xs text-muted-foreground">
-                Could not retrieve graph server software information: {serverSoftwareError}
+              <p className="text-xs text-muted-foreground" title={serverSoftwareError}>
+                {serverSoftwareError}
               </p>
             )}
 
@@ -723,6 +744,7 @@ typeof step.length === "string"
   value === "functions" ||
   value === "strings" ||
   value === "expression" ||
+  (value === "bif" && virtuosoBifSupported) ||
   value === "pipeline"
 ) {
   setMode(value);
@@ -733,6 +755,7 @@ typeof step.length === "string"
               <TabsTrigger value="functions">Math</TabsTrigger>
               <TabsTrigger value="strings">Text</TabsTrigger>
               <TabsTrigger value="expression">SPARQL</TabsTrigger>
+              {virtuosoBifSupported && <TabsTrigger value="bif">BIF</TabsTrigger>}
 			  <TabsTrigger value="pipeline">Pipeline</TabsTrigger>
             </TabsList>
 
@@ -1345,6 +1368,85 @@ typeof step.length === "string"
 
 
 
+
+{virtuosoBifSupported && <TabsContent value="bif" className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden space-y-3 px-1 py-2">
+  <div className="space-y-3 rounded border p-3 text-sm">
+    <p className="text-xs text-muted-foreground">
+      Functions are enumerated from this Graph Server's Virtuoso BIF registry. The incoming pipeline value is bound to the first argument; remaining arguments are ordered SPARQL expressions.
+    </p>
+    <Input aria-label="Search BIF functions" value={bifSearch} onChange={event=>setBifSearch(event.target.value)} placeholder="Search canonical names and aliases…" />
+    <div className="flex items-center justify-between gap-2">
+      <span className="text-xs text-muted-foreground">{activeBifProgress ? `${activeBifProgress.completedCount.toLocaleString()} of ${activeBifProgress.functionCount.toLocaleString()} functions loaded` : graphServer?.metadata?.bif.complete ? `${graphServer.metadata.bif.functionCount.toLocaleString()} functions · ${graphServer.metadata.discoveredAt}` : "Catalog not loaded"}</span>
+      <InputGroup className="w-auto flex-nowrap">
+        <InputGroupAddon align="inline-end" className="gap-1 px-1">
+          <InputGroupButton type="button" variant="ghost" disabled={!graphServerUrl || refreshingBif} onClick={()=>{
+            if (!graphServerUrl) return;
+            setRefreshingBif(true);
+            setBifProgress(null);
+            setBifRefreshError("");
+            window.dispatchEvent(new CustomEvent("maestro:graph-server-metadata-refresh",{detail:{endpoint:graphServerUrl}}));
+          }}>
+            <RefreshCw className={refreshingBif?"size-3.5 animate-spin":"size-3.5"} aria-hidden="true"/>
+            {refreshingBif?"Refreshing…":"Refresh catalog"}
+          </InputGroupButton>
+          {bifRefreshError && <ErrorDetails prefix="BIF catalog refresh" error={bifRefreshError} iconOnly className="rounded p-1.5"/>}
+        </InputGroupAddon>
+      </InputGroup>
+    </div>
+
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="outline" className="w-full justify-between" aria-label="Virtuoso BIF function">
+          <span className="min-w-0 truncate">{selectedBif ? `bif:${selectedBif.canonicalName}` : "Choose a BIF function…"}</span>
+          <ChevronDown className="ml-2 size-4 shrink-0 opacity-60" aria-hidden="true"/>
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="max-h-72 w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto">
+        <DropdownMenuLabel>{matchingBifs.length.toLocaleString()} matching functions</DropdownMenuLabel>
+        {matchingBifs.length ? matchingBifs.map(item=><DropdownMenuItem key={item.canonicalName} onSelect={()=>{
+          if(!pipeline.includes("bif")) {
+            if(pipeline.length>=3){setError("The pipeline already has three stages. Remove a stage before adding BIF.");return;}
+            setPipeline(current=>current.includes("bif")?current:[...current,"bif"]);
+          }
+          setBifStage({canonicalName:item.canonicalName,arguments:defaultBifArguments(item,"{{input}}")});
+          setError("");
+        }}>
+          <span className="min-w-0 flex-1 truncate font-mono">bif:{item.canonicalName}</span>
+          <span className="shrink-0 text-xs text-muted-foreground">{item.minArgCount ?? "?"}–{item.maxArgCount ?? "?"}</span>
+          {selectedBif?.canonicalName===item.canonicalName && <Check className="size-3.5 shrink-0" aria-hidden="true"/>}
+        </DropdownMenuItem>) : <DropdownMenuItem disabled>No matching BIF functions</DropdownMenuItem>}
+      </DropdownMenuContent>
+    </DropdownMenu>
+    {!graphServer?.metadata?.bif.complete && !activeBifProgress?.functions.length && <p className="text-xs text-muted-foreground">The BIF catalog is not yet available for this Graph Server. Refresh to stream each successful batch into this list.</p>}
+    {activeBifProgress && <p className="text-xs text-muted-foreground">Catalog entries appear as metadata batches succeed. Failed batches are logged and skipped; available entries remain selectable.</p>}
+    {selectedBif && bifStage && <>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+        <dt className="text-muted-foreground">Canonical name</dt><dd className="font-mono">bif:{selectedBif.canonicalName}</dd>
+        <dt className="text-muted-foreground">Namespace</dt><dd>bif:</dd>
+        <dt className="text-muted-foreground">Arguments</dt><dd>{selectedBif.minArgCount ?? "?"} minimum · {selectedBif.maxArgCount ?? "?"} maximum · increment {selectedBif.argCountIncrement ?? "?"}</dd>
+        <dt className="text-muted-foreground">Return type</dt><dd>{selectedBif.returnType?.value ?? "Not supplied"}</dd>
+        <dt className="text-muted-foreground">Aliases</dt><dd className="break-all">{selectedBif.aliases.map(alias=>alias.value).join(", ") || "None reported"}</dd>
+        <dt className="text-muted-foreground">Capability flags</dt><dd className="break-all">{Object.entries(selectedBif.flags).map(([key,value])=>`${key}=${value?.value ?? "unknown"}`).join(" · ")}</dd>
+      </dl>
+      <div className="space-y-2">
+        <div className="text-xs font-medium">Ordered arguments</div>
+        {bifStage.arguments.map((argument,index)=><Label key={index} className="block space-y-1 text-xs">
+          Argument {index+1}{index===0?" · pipeline input":""}
+          {index===0
+            ? <Input value={`Pipeline input · ?${source.id}`} readOnly aria-label="First BIF argument, pipeline input"/>
+            : <Input value={argument} onChange={event=>setBifStage(current=>current?{...current,arguments:current.arguments.map((value,i)=>i===index?event.target.value:value)}:current)} placeholder="SPARQL expression" aria-label={`BIF argument ${index+1}`} className="font-mono text-xs"/>
+          }
+        </Label>)}
+        <Button type="button" variant="outline" size="sm" disabled={selectedBif.maxArgCount===null || bifStage.arguments.length>=selectedBif.maxArgCount} onClick={()=>setBifStage(current=>current?{...current,arguments:[...current.arguments,""]}:current)}>Add argument</Button>
+      </div>
+      <details className="text-xs">
+        <summary className="cursor-pointer">All server-supplied metadata</summary>
+        <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-2">{JSON.stringify(selectedBif,null,2)}</pre>
+      </details>
+    </>}
+  </div>
+</TabsContent>}
+
 <TabsContent value="pipeline" className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-1 py-2">
   <div className="space-y-3 rounded border p-3 text-sm">
     <div className="font-medium">Pipeline passes ({pipeline.length}/3)</div>
@@ -1412,7 +1514,12 @@ typeof step.length === "string"
           </Tabs>
 
           <div className="min-w-0 space-y-1 rounded border p-2">
-            <div className="text-xs font-medium">Generated SPARQL expression</div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-medium">Generated SPARQL expression</div>
+              <Button type="button" size="sm" variant="outline" disabled={!expressionText.trim()} onClick={() => void copyGeneratedExpression()}>
+                <Copy className="mr-1 size-3.5" aria-hidden="true"/>{generatedCopyStatus || "Copy"}
+              </Button>
+            </div>
             <pre className="max-h-24 overflow-auto whitespace-pre-wrap break-all font-mono text-xs">
               {expressionText || `?${source.id}`}
             </pre>
@@ -1535,6 +1642,7 @@ export function PersonalFacetButtonTray({
   fctEndpoints: EndpointOption[];
 }) {
   const property = source?.attributes.iri ?? "";
+  const [regexProviderEnabled, setRegexProviderEnabled] = useState<Record<string, boolean>>({});
   const [approval, setApproval] = useState<{
     property: string; revision: number; sessionKey: string; generation: number; fields: DerivedRegexField[]; error: string;
   } | null>(null);
@@ -1553,20 +1661,31 @@ export function PersonalFacetButtonTray({
   const approvedForScope = sessionActive && !!sessionKey && approval?.property === property &&
     approval.revision === approvalRevision && approval.sessionKey === sessionKey && approval.generation === generation && foregroundReady;
   const fields = approvedForScope ? approval.fields : [];
+  const regexProviders = useMemo(() => [...new Map(fields.filter(field => field.providerUri).map(field => [field.providerUri!, {
+    uri:field.providerUri!, label:field.providerLabel || field.label, icon:field.providerIcon || "mail",
+  }] as const)).values()], [fields]);
+  const enabledRegexProviderUris = useMemo(() => regexProviders.filter(provider => regexProviderEnabled[provider.uri] !== false).map(provider => provider.uri), [regexProviders, regexProviderEnabled]);
+  const enabledRegexFields = useMemo(() => fields.filter(field => enabledRegexProviderUris.includes(field.providerUri ?? "")), [fields, enabledRegexProviderUris]);
   const {tree}=useFctQuery();
   function byRid(nodes:FctQueryNode[],rid:string):FctQueryNode|undefined{for(const n of nodes){if(n.attributes.rid===rid)return n;const found=byRid(n.children,rid);if(found)return found;}}
   const editSource=source&&["inline","function"].includes(source.attributes.derive??"")&&source.attributes.pid?byRid(tree.children,source.attributes.pid):undefined;
   const available = [
     ...(editSource&&source?[{id:"edit-derived",label:"Edit derived facet",icon:<Pencil className="size-4"/>,render:<InlineDerivedFacetButton source={editSource} fctEndpoints={fctEndpoints} editNode={source} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/>}]:[]),
+    ...regexProviders.map((provider,index) => {
+      const enabled = regexProviderEnabled[provider.uri] !== false;
+      return {id:`regex-provider-${index}`,label:`${enabled ? "Disable" : "Enable"} ${provider.label}`,
+        icon:<ProviderIcon name={provider.icon} fallbackName="mail" className="size-4" aria-hidden="true"/>,
+        pressed:enabled,onSelect:()=>setRegexProviderEnabled(current=>({...current,[provider.uri]:!enabled}))};
+    }),
     ...actions,
     { id: "inline", label: "Derive…", icon: <SquareFunction className="size-4"/>, when: Boolean(source && (source.name === "property" || source.name === "property-of")),
       render: source ? <InlineDerivedFacetButton source={source} fctEndpoints={fctEndpoints} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/> : null } satisfies LeftWidgetTrayAction,
   ].map(action => action.id === "derived" ? {
-    ...action, when: Boolean(source && fields.length),
-    render: source && fields.length ? <DerivedFacetButton source={source} coordinator={coordinator} scope={scope} generation={generation} sessionKey={sessionKey} approvalRevision={approvalRevision} /> : undefined,
+    ...action, when: Boolean(source && enabledRegexFields.length),
+    render: source && enabledRegexFields.length ? <DerivedFacetButton source={source} coordinator={coordinator} scope={scope} generation={generation} sessionKey={sessionKey} approvalRevision={approvalRevision} enabledProviderUris={enabledRegexProviderUris} /> : undefined,
   } : action);
   return <>
-    <LeftWidgetButtonTray actions={available} />
+    <LeftWidgetButtonTray actions={available} alwaysVisible />
     {approvedForScope && approval.error && <ErrorDetails prefix="Derived facet provider discovery" error={approval.error} />}
   </>;
 }

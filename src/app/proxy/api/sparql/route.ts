@@ -642,7 +642,7 @@ async function handlePost(request: Request) {
     // Record triples. Filter inside WHERE, BEFORE LIMIT, so the limit counts
     // eligible triples rather than multilingual values that will be discarded.
     if (body?.recordSelect && typeof body.recordSelect === "object") {
-      const { iri, termType = "uri", datatype, lang, limit, graphs, focusPredicate, preferredLanguage, queryXml } = body.recordSelect as RecordSelectTerm & { limit?: unknown; graphs?: unknown; focusPredicate?: unknown; preferredLanguage?: unknown; queryXml?: unknown };
+      const { iri, termType = "uri", datatype, lang, limit, graphs, focusPredicate, typeFilter, preferredLanguage, queryXml } = body.recordSelect as RecordSelectTerm & { limit?: unknown; graphs?: unknown; focusPredicate?: unknown; typeFilter?: unknown; preferredLanguage?: unknown; queryXml?: unknown };
       // The Record uses the graph server in the originating FCT query.
       let recordEndpoint = fctEndpoint;
       if (typeof queryXml === "string" && queryXml.trim()) {
@@ -660,11 +660,13 @@ async function handlePost(request: Request) {
       const record = safeRecordSelectTerm({ iri, termType, datatype, lang });
       if (!record || !Number.isInteger(limit) || typeof limit !== "number" || limit < 1 || limit > 10000 || !namedGraphs ||
           (focusPredicate !== undefined && !isSafeIri(focusPredicate)) ||
+          (typeFilter !== undefined && (termType !== "uri" || !isSafeIri(typeFilter))) ||
           (typeof preferredLanguage !== "string" || (preferredLanguage !== "all" && !/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*$/.test(preferredLanguage)))) {
         return NextResponse.json({ error: "A valid Record RDF term, preferred language, limit (1–10000), and optional graph IRI list are required." }, { status: 400 });
       }
       const graphPrefix = namedGraphs.length ? `VALUES ?recordGraph { ${iriList(namedGraphs)} } GRAPH ?recordGraph { ` : "";
       const graphSuffix = namedGraphs.length ? " }" : "";
+      const typeFilterClause = typeof typeFilter === "string" ? `FILTER EXISTS { ${record} <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <${typeFilter}> . }` : "";
       // JSON.stringify escapes the validated BCP-47 language for SPARQL.
       const allowedLiteral = `FILTER(${preferredLanguage === "all" ? "true" : `!isLiteral(?object) || DATATYPE(?object) != <http://www.w3.org/1999/02/22-rdf-syntax-ns#langString> || LANGMATCHES(LANG(?object), ${JSON.stringify(preferredLanguage)})`})`;
       // Literal focus nodes have only incoming roles. The object is the focus
@@ -680,6 +682,7 @@ async function handlePost(request: Request) {
              ${graphPrefix}
                { ${record} ?predicate ?object . BIND(${record} AS ?subject) }
                UNION { ?subject ?predicate ${record} . BIND(${record} AS ?object) }
+             ${typeFilterClause}
              ${graphSuffix}
              ${allowedLiteral}
            } LIMIT ${limit}`;

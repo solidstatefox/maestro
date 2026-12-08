@@ -6,6 +6,7 @@
 # Properties are explicit RDF policy data, never regex-guessed by React.
 <gttp://ggg.maestro.ui/provider/tag-cloud> a mui:Provider, mui:FacetProvider ;
   rdfs:label "Tag cloud"@en ;
+  mui:icon "tags" ;
   mui:accepts <gttp://ggg.maestro.ui/provider/tag-cloud-input> ;
   mui:widget <gttp://ggg.maestro.ui/widget/tag-cloud> ;
   mui:tagProperty <http://www.w3.org/2004/02/skos/core#prefLabel> ;

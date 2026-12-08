@@ -33,6 +33,14 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     >
       <body className="h-full min-h-0 flex flex-col overflow-hidden font-sans">
         <Script src="/vendor/saxon-js/SaxonJS2.js" strategy="beforeInteractive" />
+        <Script id="maestro-visual-theme-bootstrap" strategy="beforeInteractive">
+          {`try {
+            const savedTheme = window.localStorage.getItem("maestro:visual-theme:v1");
+            document.documentElement.dataset.maestroTheme = ["default","nexus","tally","moxie","muse","quanta","wander"].includes(savedTheme) ? savedTheme : "default";
+          } catch {
+            document.documentElement.dataset.maestroTheme = "default";
+          }`}
+        </Script>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           <DisableNativeTooltips />
           {children}

@@ -8,6 +8,7 @@
 
 <gttp://ggg.maestro.ecosys/shacl/provider/bookmarks-perspective> a mui:Provider ;
   rdfs:label "Bookmarks"@en ;
+  mui:icon "bookmark" ;
   mui:perspectiveKind "bookmarks" ;
   mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/bookmarks-perspective-input> ;
   mui:widget <gttp://ggg.maestro.ecosys/shacl/template#BookmarksPerspective> .
@@ -57,6 +58,7 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
 
 <gttp://ggg.maestro.ecosys/shacl/provider/history-perspective> a mui:Provider ;
   rdfs:label "History"@en ;
+  mui:icon "history" ;
   mui:perspectiveKind "history" ;
   mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/history-perspective-input> ;
   mui:widget <gttp://ggg.maestro.ecosys/shacl/template#HistoryPerspective> .
@@ -104,6 +106,7 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
 # Provider acceptance remains an independent user/curator decision.
 <gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred> a mui:Provider, mui:FacetProvider ;
   rdfs:label "Calendar (typed date/time)"@en ;
+  mui:icon "calendar-days" ;
   mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred-input> ;
   mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> .
 <gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred-input> a mui:InputShape, sh:NodeShape ;
@@ -120,6 +123,7 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
 # For unknown rdfs:range metadata the provider can still inspect actual values.
 <gttp://ggg.maestro.ecosys/shacl/provider/temporal-created> a mui:Provider, mui:FacetProvider ;
   rdfs:label "Date/time"@en ;
+  mui:icon "calendar-days" ;
   mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/temporal-created-input> ;
   mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> .
 <gttp://ggg.maestro.ecosys/shacl/provider/temporal-created-input> a mui:InputShape ;

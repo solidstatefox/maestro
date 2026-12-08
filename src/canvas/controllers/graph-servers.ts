@@ -20,6 +20,7 @@ export function useGraphServersState() {
   const [sharedEndpoints, setSharedEndpoints] = useState<EndpointOption[]>([]);
   const graphServerMetadataByUrlRef = useRef(new Map<string, GraphServerMetadata>());
   const graphServerSoftwareByUrlRef = useRef(new Map<string, GraphServerSoftware>());
+  const graphServerMetadataStatusByUrlRef = useRef(new Map<string, {status: NonNullable<EndpointOption["metadataStatus"]>; error?: string}>());
   const [graphServerMetadataRevision, setGraphServerMetadataRevision] = useState(0);
   const [graphServerDirectoryHydrated, setGraphServerDirectoryHydrated] = useState(false);
   const fctEndpoints = useMemo(() => {

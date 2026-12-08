@@ -364,7 +364,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
       }
     }
   }
-  const functions = [...byName.values()].filter(entry => entry.aliases.length === entry.aliasCount && entry.aliasCount >= 0)
+  const functions = [...byName.values()].filter(entry => entry.detailsLoaded)
     .map(({ row, metadataLength, aliasCount, aliases }) => makeBifFunction(row, metadataLength, aliasCount, aliases));
   if (functions.length !== count)
     throw new Error(`Virtuoso BIF catalog partially loaded: ${functions.length} of ${count} functions are available. Successful batches were retained; failed batches were logged.`);

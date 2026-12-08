@@ -143,10 +143,15 @@ test("CORDIS Personal producer supplies its focus count while Group By preserves
   assert.match(personalQuery,/ORDER BY DESC\s*\(COUNT\(DISTINCT \?a\)\)/);
   assert.ok(personalQuery.includes(classificationValue));
   const [{view:groupView}]=views(groups);
-  assert.equal(groupView.attributes.sort,"count");
-  assert.equal(groupView.attributes.countAncestor,"3");
+  assert.equal(groupView.attributes.sort,undefined);
+  assert.equal(groupView.attributes["sort-asc"],undefined);
+  assert.equal(groupView.attributes["sort-desc"],undefined);
+  assert.equal(groupView.attributes["count-expr"],"COUNT(DISTINCT ?a)");
+  assert.equal(groupView.attributes.countAncestor,undefined);
   const groupQuery=compileFctXmlToSparql(serializeFctQuery(groups)).query;
-  assert.match(groupQuery,/SELECT \?a_out_c1 \(COUNT\(\*\) AS \?a_out_ct\)/);
+  assert.match(groupQuery,/\(COUNT\(DISTINCT \?a\) AS \?a_out_ct\)/);
+  assert.match(groupQuery,/GROUP BY \?a8/);
+  assert.doesNotMatch(groupQuery,/ORDER BY/);
   const groupedLive=structuredClone(tree);find(groupedLive,"a9").attributes.group="true";
   find(groupedLive,"a2").attributes.limit="30";
   assert.equal(serializeFctQuery(createPersonalFacetValuesQuery(groupedLive,terminal,"forward",paging,undefined,anchor.href)),personalXml);
@@ -165,8 +170,15 @@ test("Nested Personal facet count uses its authoritative view carrier rather tha
   assert.match(query,/\(\?a8 AS \?a_out_c1\)/);
   assert.match(query,/COUNT\(DISTINCT \?ab\) AS \?a_out_ct/);
   assert.match(query,/GROUP BY \?a8/);
-  const legacy=createPersonalFacetValuesQuery(tree,terminal,"forward",{limit:100,offset:0},undefined,"a8",true);
-  assert.throws(()=>compileFctXmlToSparql(serializeFctQuery(setQueryViewAttributes(legacy,{countAncestor:"99"}))),/countAncestor/);
+  const groupOption={uri:terminal,direction:"forward" as const,key:"nested",label:"Nested",nodeId:"a8",anchorId:"ab",parentId:"a8"};
+  const grouped=createGroupValuesQuery(tree,groupOption,{limit:100,offset:0});
+  const groupedView=views(grouped)[0].view;
+  assert.equal(groupedView.attributes.sort,undefined);
+  assert.equal(groupedView.attributes["sort-desc"],undefined);
+  assert.equal(groupedView.attributes.countAncestor,undefined);
+  const groupedQuery=compileFctXmlToSparql(serializeFctQuery(grouped)).query;
+  assert.match(groupedQuery,/COUNT\(DISTINCT \?ab\)/);
+  assert.doesNotMatch(groupedQuery,/ORDER BY/);
 });
 
 test("LIST_COUNT still compiles its original raw-row aggregate and normal grouped list keeps its established semantics",()=>{

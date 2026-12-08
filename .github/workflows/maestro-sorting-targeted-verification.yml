@@ -1,0 +1,35 @@
+name: Maestro sorting targeted verification
+on:
+  push:
+    branches:
+      - feat/selected-maestro-todos-20261205
+  pull_request:
+    paths:
+      - 'src/lib/fct-sparql-translator.ts'
+      - 'src/lib/fct-query-derived.ts'
+      - 'src/lib/property-usage-query.ts'
+      - 'src/canvas/utils/workspace-controller.tsx'
+      - 'src/canvas/tab/analyze/page.tsx'
+      - 'src/components/maestro-analysis-data-table.tsx'
+      - 'tests/maestro-private-fct-protocol-variables.test.ts'
+      - '.github/workflows/maestro-sorting-targeted-verification.yml'
+  workflow_dispatch:
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install exact lockfile dependencies
+        run: npm ci
+      - name: Targeted regression suite
+        run: npm run test:targeted
+      - name: TypeScript typecheck
+        if: always()
+        run: npx tsc --noEmit
+      - name: Targeted production build
+        if: always()
+        run: npm run build:targeted

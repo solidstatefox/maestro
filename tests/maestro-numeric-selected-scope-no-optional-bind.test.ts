@@ -124,3 +124,22 @@ test('John/Idaho prototype preserves explicit native area and population-rank do
   assert.deepEqual(facetCountProjection(q,true),{count:'a_ct',min:'a_out_min',max:'a_out_max'});
  }
 });
+
+
+test('count compiler expands class and property QNames from the FCT query namespace declarations',()=>{
+ const qnameTree: FctQueryTree={
+  name:'query',
+  attributes:{id:'a',addr:'@https://vec.demo.openlinksw.com/sparql',version:'0.8',ctr:'b4','xmlns:bookmark':'http://www.w3.org/2002/01/bookmark#','xmlns:dcterms':'http://purl.org/dc/terms/'},
+  children:[
+   {name:'class',id:'ac',attributes:{iri:'bookmark:Bookmark'},children:[]},
+   {name:'property',id:'ae',attributes:{iri:'dcterms:created'},children:[
+    {name:'view',id:'a6',attributes:{type:'text',limit:'30',offset:'0'},children:[]}
+   ]}
+  ]
+ };
+ const query=buildFctCountSparql(qnameTree,undefined,undefined,undefined,'http://purl.org/dc/terms/created');
+ assert.ok(query);
+ assert.match(query,/<http:\/\/www\.w3\.org\/2002\/01\/bookmark#Bookmark>/);
+ assert.match(query,/<http:\/\/purl\.org\/dc\/terms\/created>/);
+ assert.doesNotMatch(query,/<bookmark:Bookmark>|<dcterms:created>/);
+});

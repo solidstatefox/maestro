@@ -720,7 +720,7 @@ function compileConstraints(
       // predicate. Two values on one relationship mean A AND B, not that one
       // ?value variable must simultaneously equal two different terms.
       // Preserve the first binding as the view-bearing/badge variable.
-      const valueChildren = node.children.filter((child) => child.name === "value" && child.attributes.enabled !== "false");
+      const valueChildren = node.children.filter((child) => child.name === "value" && (child.attributes.op === "regex" ? child.attributes.enabled === "true" : child.attributes.enabled !== "false"));
       const valueGroups: typeof valueChildren[] = [];
       const unionValues = new Map<string, typeof valueChildren>();
       for (const v of valueChildren) {

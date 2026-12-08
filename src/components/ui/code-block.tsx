@@ -50,7 +50,7 @@ const regexEditorMode = StreamLanguage.define({
       if (!stream.eol()) stream.next();
       return "string";
     }
-    if (stream.match("(?:" ) || stream.match("(?=") || stream.match("(?!") ||
+    if (stream.match("(?:") || stream.match("(?=") || stream.match("(?!") ||
         stream.match("(?<=") || stream.match("(?<!")) return "keyword";
     if (stream.match(/\\d+/)) return "number";
     const ch = stream.next();

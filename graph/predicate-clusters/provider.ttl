@@ -10,7 +10,7 @@
 <gttp://ggg.maestro.ecosys/analyze/predicate-clusters>
   a mui:Provider, ma:Analysis, sh:NodeShape ;
   rdfs:label "Predicate Clusters"@en ;
-  ma:lucideIcon "network" ; ma:order 7 ;
+  mui:icon "network" ; ma:order 7 ;
   mui:accepts <gttp://ggg.maestro.ecosys/analyze/predicate-clusters/input> ;
   mui:widget <gttp://ggg.maestro.ecosys/analyze/predicate-clusters/widget> ;
   ma:stylesheet <gttp://ggg.maestro.ecosys/analyze/predicate-clusters#xslt> .

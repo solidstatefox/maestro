@@ -40,8 +40,8 @@ test('NEXUS visual theme is persisted independently from Light/Dark mode',()=>{
  const layout=read('src/app/layout.tsx');
  const css=read('src/app/globals.css');
  assert.match(provider,/maestro:visual-theme:v1/);
- assert.match(toggle,/<option value="default">Default<\/option>/);
- assert.match(toggle,/<option value="nexus">NEXUS<\/option>/);
+ assert.match(provider,/default:"Default",nexus:"NEXUS"/); assert.match(toggle,/MAESTRO_VISUAL_THEMES\.map\(theme=>/); assert.match(toggle,/MAESTRO_VISUAL_THEME_LABELS\[theme\]/);
+
  assert.match(toggle,/<option value="light">Light<\/option>/);
  assert.match(toggle,/<option value="dark">Dark<\/option>/);
  assert.match(layout,/maestro-visual-theme-bootstrap/);

@@ -22,7 +22,7 @@ test('inline derivation is a real sibling BIND and retains regex/split',()=>{
   assert.match(compiler,/derive === "split"/);
   const derivedUi=src('src/canvas/left/derived-facet-button.tsx');
   assert.match(derivedUi,/InlineDerivedFacetButton/);
-  assert.match(derivedUi,/compileFctAnalysisObservations\(xml,source.id,pageTerms,currentFormula,previewInputExpression\)/);
+  assert.match(derivedUi,/compileFctAnalysisObservations\(xml,source\.id,pageTerms,currentFormula,previewInputExpression,previewBifNames\)/);
   assert.match(derivedUi,/proxyDebugHeaders\("derived-function-sample","DerivedFunctionSample"\)/);
   assert.match(src('src/canvas/left/personal-widget-cards.tsx'),/pageTerms=\{workspace\.visibleResultsPage/);
 });
@@ -31,7 +31,7 @@ test('derived preview projects the actual pipelined input rather than the raw re
   const translator=src('src/lib/fct-sparql-translator.ts');
   const helper=src('src/lib/derived-function-preview.ts');
   assert.match(derived,/derivedPipelineInputExpression\(/);
-  assert.match(derived,/compileFctAnalysisObservations\\(xml,source\\.id,pageTerms,currentFormula,previewInputExpression,previewBifNames\\)/);
+  assert.match(derived,/compileFctAnalysisObservations\(xml,source\.id,pageTerms,currentFormula,previewInputExpression,previewBifNames\)/);
   assert.match(derived,/find\(row=>Boolean\(row\.previewInput&&row\.previewOutput\)\)/);
   assert.match(derived,/input:input\.value/);
   assert.doesNotMatch(derived,/const sourceTerm=sampleRow\?\.obsValue/);

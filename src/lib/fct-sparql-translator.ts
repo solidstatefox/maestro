@@ -2608,11 +2608,19 @@ export function compileFctDerivedColumnObservation(xml:string, property:string, 
   if(!parsed.query || typeof parsed.query!=="object" || Array.isArray(parsed.query))throw new Error("Derived projection requires one FCT query root.");
   const root=toNode("query",parsed.query);
   if(root.attributes.addr!==address || root.attributes.projectionScope)throw new Error("Derived projection source address or nesting is invalid.");
-  const id=property.slice("urn:maestro:derived:".length);
-  if(!property.startsWith("urn:maestro:derived:") || !/^[a-z][a-z0-9]*$/.test(id))throw new Error("Invalid virtual derived predicate.");
-  const find=(nodes:XmlNode[]):XmlNode|undefined=>{for(const node of nodes){if(node.attributes.id===id)return node;const nested=find(node.children);if(nested)return nested;}return undefined;};
-  const node=find(root.children);
-  if(!node || node.attributes.iri!==property || !["inline","function"].includes(node.attributes.derive??""))throw new Error("Derived column does not identify a source computation.");
+  const derivedPrefix="urn:maestro:derived:";
+  if(!property.startsWith(derivedPrefix))throw new Error("Invalid virtual derived predicate.");
+  // Virtual IRIs identify a computation; their suffix is provider-owned
+  // metadata, not the canonical FCT node ID. Resolve the exact IRI in the
+  // original query, then hand that node's ID to the ordinary FCT compiler.
+  const matches:XmlNode[]=[];
+  const find=(nodes:XmlNode[]):void=>{for(const node of nodes){if(node.attributes.iri===property)matches.push(node);find(node.children);}};
+  find(root.children);
+  if(matches.length!==1)throw new Error(matches.length ? "Derived column IRI is ambiguous in its source query." : "Derived column does not identify a source computation.");
+  const node=matches[0],id=node.attributes.id??"",derive=node.attributes.derive??"";
+  if(!["property","property-of"].includes(node.name) || !/^[a-z][a-z0-9]*$/.test(id) ||
+    !["inline","function","regex","split"].includes(derive))
+    throw new Error("Derived column does not identify a supported source computation.");
   const compiled=compileFctXmlToSparql(xml,"list",false,false,false,false,undefined,preferredLanguage,undefined,undefined,undefined,true,false,{facetId:id,page});
   if(compiled.statusBindings.length)throw new Error("Derived column observation requires status-aware scope resolution.");
   return compiled.query;

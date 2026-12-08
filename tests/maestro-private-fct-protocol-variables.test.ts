@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { compileFctXmlToSparql } from "../src/lib/fct-sparql-translator";
 import { cloneFctQueryTree, snapshotFctQueryXml, parseFctAuthoringTree } from "../src/lib/fct-query-clone";
 import { serializeFctQuery } from "../src/lib/fct-query-serialize";
-import { createGroupValuesQuery } from "../src/lib/fct-query-derived";
+import { createGroupValuesQuery, createPersonalFacetValuesQuery } from "../src/lib/fct-query-derived";
 import { normalizeCompiledFctBindings } from "../src/lib/fct-protocol-bindings";
 import { buildFctCountSparql } from "../src/lib/fct-count-sparql";
 import type { FctQueryTree } from "../src/lib/fct-query";
@@ -197,6 +197,29 @@ test("Categories Group By producer supplies its distinct-focus count expression"
   assert.match(xml, /sort-desc="COUNT\(DISTINCT \?a\)"/);
   const compiled = compileFctXmlToSparql(xml);
   assert.match(compiled.query, /ORDER BY DESC\s*\(COUNT\(DISTINCT \?a\)\)/);
+});
+
+test("Personal Properties and Roles producers publish explicit focus-count expressions", () => {
+  const makeTree = (name: "property" | "property-of", id: string): FctQueryTree => ({
+    name: "query", attributes: { id: "a", addr: "$ALL$@https://example.org/sparql" },
+    children: [
+      { name, id, attributes: { iri: "urn:facet" }, children: [] },
+      { name: "view", id: "v", attributes: { type: "list" }, children: [] },
+    ],
+  });
+  for (const [name, id] of [["property", "p"], ["property-of", "r"]] as const) {
+    const tree = makeTree(name, id);
+    const personal = createPersonalFacetValuesQuery(tree, "urn:facet",
+      name === "property" ? "forward" : "reverse", { limit: 20, offset: 0 }, name === "property-of" ? id : undefined);
+    const xml = serializeFctQuery(personal);
+    assert.match(xml, /count-expr="COUNT\(DISTINCT \?a\)"/);
+    assert.match(xml, /sort-desc="COUNT\(DISTINCT \?a\)"/);
+    assert.doesNotMatch(xml, /sort="count"|countAncestor=/);
+    const compiled = compileFctXmlToSparql(xml);
+    assert.match(compiled.query, /COUNT\(DISTINCT \?a\) AS \?a_ct/);
+    assert.match(compiled.query, /ORDER BY DESC\s*\(COUNT\(DISTINCT \?a\)\)/);
+    assert.match(compiled.query, /GROUP BY \?[pr]/);
+  }
 });
 
 test("Analyze Table header sorting updates FCT state and never reorders loaded rows locally", () => {

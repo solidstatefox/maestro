@@ -508,7 +508,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                       scopeNodes: activePropertyFilters,
                       queryXml: liveFacetQueryXml,
                       onRangeChange: setPersonalDateRange,
-                    }} />
+                    }} />}
                     <article className="flex min-w-0 flex-col">
                       <header className="group/header flex items-center gap-2 px-2 py-2">
                         <div className="flex min-w-0 flex-1 items-center gap-1">

@@ -6,7 +6,7 @@ import { useTheme } from "next-themes";
 import { useMaestroVisualTheme } from "@/components/theme-provider";
 
 export type MaestroDataColumn={id:string;sortNodeId?:string;heading:ReactNode;label:string;width?:number;headerStyle?:CSSProperties};
-export type MaestroDataCell={display:string;copy:string;bubbles?:string[];activate?:()=>void;align?:"left"|"center"|"right"};
+export type MaestroDataCell={display:string;copy:string;bubbles?:string[];activate?:()=>void;align?:"left"|"center"|"right";termType?:"uri"|"literal"|"bnode";datatype?:string;lang?:string};
 export type MaestroDataRow={key:string;uri?:string;activate?:()=>void;cells:ReactNode[];cellValues?:MaestroDataCell[];rowStyle?:CSSProperties};
 
 function nodeText(node:ReactNode):string{

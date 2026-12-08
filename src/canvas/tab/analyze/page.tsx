@@ -56,7 +56,7 @@ function exportAnalysisTable(table:AnalysisTable,format:"csv"|"html",compare:boo
 
 export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController }) {
  const { activeBreadcrumbIndex, analysisColumnWidths, analysisSortCarrierId, analysisSort, setAnalysisSort, analysisError, analysisLoading, analysisRowKeys, analysisSelectedKeys, analysisSelectionPageKey, analysisTable, analysisValuesError, analyzeBreadcrumbTrail, analyzeHistogram, analyzeTableHeaderNodes, availableCompareFacets, changeResultsPage, effectiveCompareFacet, effectivePageSize, effectiveResultsTotalCount, histogramColumns, isCompareAnalysis, isSearching, readyAnalysisValues, results, resultsBatchRequestPending, resultsPageComplete, resultsPageSize, resultsPageSizeOptions, resultsUiPage, selectedAnalysisUri, setAnalysisSelection, setCentralTab, setCompareFacet, setResultsPageSize, setResultsUiPage, setSelectedUri, setWorkspaceTab, toggleAnalysisRow, visibleResultsPage, workspaceTab } = workspace;
- const [compactColumns,setCompactColumns] = useState(false);
+ const [compactColumns,setCompactColumns] = useState(true);
  const { renderScopeValueBadge, renderRootBreadcrumb, renderPathBreadcrumb } = createBreadcrumbRenderers(workspace);
  const nodeAnalyticsSelected = selectedAnalysisUri===NODE_ANALYTICS_ANALYSIS_URI;
  const overviewSelected = selectedAnalysisUri===OVERVIEW_PERSPECTIVE_URI;
@@ -112,7 +112,7 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
                   </MaestroSelect>
                 </div>}
                 {<div role="toolbar" aria-label="Analyze table actions" className="flex shrink-0 items-center gap-2 border-b bg-muted/30 px-3 py-1 text-muted-foreground">
-                   <button type="button" aria-pressed={compactColumns} className="inline-flex items-center gap-1.5 rounded border border-border/60 bg-background px-3 py-1 text-xs font-medium hover:bg-accent" onClick={()=>setCompactColumns(value=>!value)}><ArrowsFromAxisDashedVertical aria-hidden="true" className="size-4"/>Compact columns</button>
+                   <button type="button" aria-pressed={compactColumns} className="inline-flex items-center gap-1.5 rounded border border-border/60 bg-background px-3 py-1 text-xs font-medium hover:bg-accent" onClick={()=>setCompactColumns(true)}><ArrowsFromAxisDashedVertical aria-hidden="true" className="size-4"/>Compact columns</button>
                    <button type="button" className="inline-flex items-center gap-1.5 rounded border border-border/60 bg-background px-3 py-1 text-xs font-medium hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50" onClick={()=>analysisTable&&exportAnalysisTable(analysisTable,"csv",isCompareAnalysis)} disabled={!analysisTable||analysisTable.rows.length===0}><Download aria-hidden="true" className="size-4"/>CSV</button>
                    <button type="button" className="inline-flex items-center gap-1.5 rounded border border-border/60 bg-background px-3 py-1 text-xs font-medium hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50" onClick={()=>analysisTable&&exportAnalysisTable(analysisTable,"html",isCompareAnalysis)} disabled={!analysisTable||analysisTable.rows.length===0}><Download aria-hidden="true" className="size-4"/>HTML</button>
                  </div>}
@@ -166,6 +166,9 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
                             display: values.map(value => value.type === "uri" ? toLabel(value.value, "OBJECT") : value.value).join(" "),
                             bubbles: values.map(value => value.type === "uri" ? toLabel(value.value, "OBJECT") : value.value),
                             copy: values.map(value => value.value + (value.lang ? " @" + value.lang : "") + (value.datatype ? "^^" + value.datatype : "")).join(" | "),
+                            termType: values.length === 1 ? (values[0].type === "uri" || values[0].type === "bnode" ? values[0].type : "literal") : undefined,
+                            datatype: values.length === 1 ? values[0].datatype : undefined,
+                            lang: values.length === 1 ? values[0].lang : undefined,
                             activate: () => workspace.navigateResultBadge(scope.property, values[0], scope.direction),
                           } : { display: "—", copy: "" };
                         }),

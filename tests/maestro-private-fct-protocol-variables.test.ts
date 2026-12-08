@@ -94,11 +94,11 @@ const sortedListCountXml = (attributes: string, offset = 0) =>
 
 test("producer sort expressions are serialized mechanically for LIST_COUNT", () => {
   const ascending = compileFctXmlToSparql(sortedListCountXml('sort-asc="?p"'));
-  assert.match(ascending.query, /ORDER BY ASC\\(\\?p\\)/);
+  assert.match(ascending.query, /ORDER BY ASC\(\?p\)/);
   const descending = compileFctXmlToSparql(sortedListCountXml('sort-desc="COUNT(*)"'));
-  assert.match(descending.query, /ORDER BY DESC\\(COUNT\\(\\*\\)\\)/);
+  assert.match(descending.query, /ORDER BY DESC\(COUNT\(\*\)\)/);
   const compound = compileFctXmlToSparql(sortedListCountXml('sort-asc="STR(?p), COUNT(*)"'));
-  assert.match(compound.query, /ORDER BY ASC\\(STR\\(\\?p\\)\\) ASC\\(COUNT\\(\\*\\)\\)/);
+  assert.match(compound.query, /ORDER BY ASC\(STR\(\?p\)\) ASC\(COUNT\(\*\)\)/);
 });
 
 test("migrated LIST_COUNT views have no implicit compiler ordering", () => {
@@ -108,8 +108,8 @@ test("migrated LIST_COUNT views have no implicit compiler ordering", () => {
     false, false, undefined, true);
   assert.doesNotMatch(compiled.query, /ORDER BY/i);
   assert.doesNotMatch(withLegacySheetFlag.query, /ORDER BY/i);
-  assert.match(compiled.query, /GROUP BY \\?p/);
-  assert.match(compiled.query, /COUNT\\(\\*\\)/);
+  assert.match(compiled.query, /GROUP BY \?p/);
+  assert.match(compiled.query, /COUNT\(\*\)/);
 });
 
 test("sort expressions reject unknown node IDs, private aliases, and conflicting directions", () => {
@@ -123,9 +123,9 @@ test("producer sort identity survives query clone, serialization, and data snaps
   const tree = parseFctAuthoringTree(source);
   const exactClone = cloneFctQueryTree(tree, "exact");
   const dataClone = cloneFctQueryTree(tree, "data");
-  assert.match(serializeFctQuery(exactClone), /sort-desc="COUNT\\(DISTINCT \\?p\\)"/);
-  assert.match(serializeFctQuery(dataClone), /sort-desc="COUNT\\(DISTINCT \\?p\\)"/);
-  assert.match(snapshotFctQueryXml(source, "data"), /sort-desc="COUNT\\(DISTINCT \\?p\\)"/);
+  assert.match(serializeFctQuery(exactClone), /sort-desc="COUNT\(DISTINCT \?p\)"/);
+  assert.match(serializeFctQuery(dataClone), /sort-desc="COUNT\(DISTINCT \?p\)"/);
+  assert.match(snapshotFctQueryXml(source, "data"), /sort-desc="COUNT\(DISTINCT \?p\)"/);
 });
 
 test("producer ordering is identical across paginated FCT requests", () => {
@@ -142,11 +142,11 @@ test("Calendar producers sort by their canonical carrier bucket expressions", ()
   const xml = `<query xmlns="${BASE}" id="a" addr="$ALL$@https://example.org/sparql">`+
     `<property id="p" iri="urn:date"><view type="years" limit="20" offset="0" sort-asc="SUBSTR(STR(?p), 1, 4)"/></property></query>`;
   const compiled = compileFctXmlToSparql(xml);
-  assert.match(compiled.query, /ORDER BY ASC\\(SUBSTR\\(STR\\(\\?p\\), 1, 4\\)\\)/);
+  assert.match(compiled.query, /ORDER BY ASC\(SUBSTR\(STR\(\?p\), 1, 4\)\)/);
   const weeksXml = xml.replace('type="years"', 'type="weeks"')
     .replace('SUBSTR(STR(?p), 1, 4)', 'sql:round_week(?p)');
   const weeks = compileFctXmlToSparql(weeksXml);
-  assert.match(weeks.query, /ORDER BY ASC\\(sql:round_week\\(\\?p\\)\\)/);
+  assert.match(weeks.query, /ORDER BY ASC\(sql:round_week\(\?p\)\)/);
 });
 
 test("grouped time-series expressions use canonical grouping and focus node IDs", () => {
@@ -154,18 +154,18 @@ test("grouped time-series expressions use canonical grouping and focus node IDs"
     `<property id="p" iri="urn:date" group="true"/>`+
     `<view type="list" bucket="weekday-hour" limit="20" offset="0" sort-asc="bif:dayname(?p), bif:hour(?p), COUNT(DISTINCT ?a)"/></query>`;
   const compiled = compileFctXmlToSparql(xml);
-  assert.match(compiled.query, /bif:dayname\\(\\?p\\)/);
-  assert.match(compiled.query, /bif:hour\\(\\?p\\)/);
-  assert.match(compiled.query, /ORDER BY ASC\\(bif:dayname\\(\\?p\\)\\) ASC\\(bif:hour\\(\\?p\\)\\) ASC\\(COUNT\\(DISTINCT \\?a\\)\\)/);
-  assert.doesNotMatch(compiled.query, /ORDER BY[^\\n]*\\?groupValue/);
+  assert.match(compiled.query, /bif:dayname\(\?p\)/);
+  assert.match(compiled.query, /bif:hour\(\?p\)/);
+  assert.match(compiled.query, /ORDER BY ASC\(bif:dayname\(\?p\)\) ASC\(bif:hour\(\?p\)\) ASC\(COUNT\(DISTINCT \?a\)\)/);
+  assert.doesNotMatch(compiled.query, /ORDER BY[^\n]*\?groupValue/);
 });
 
 test("Categories hierarchy retains its deprecated parent-and-child ordering", () => {
   const xml = `<query xmlns="${BASE}" id="a" addr="$ALL$@https://example.org/sparql">`+
     `<class id="c" iri="urn:Class"/><view type="classes" tree="yes" limit="20" offset="0" sort-asc="?a"/></query>`;
   const compiled = compileFctXmlToSparql(xml);
-  assert.match(compiled.query, /ORDER BY ASC\\(\\?[a-z][a-z0-9_]*parent\\) ASC\\(\\?[a-z][a-z0-9_]*facet_class\\)/);
-  assert.doesNotMatch(compiled.query, /ORDER BY ASC\\(\\?a\\)/);
+  assert.match(compiled.query, /ORDER BY ASC\(\?[a-z][a-z0-9_]*parent\) ASC\(\?[a-z][a-z0-9_]*facet_class\)/);
+  assert.doesNotMatch(compiled.query, /ORDER BY ASC\(\?a\)/);
 });
 
 test("sort attributes cannot refer to view IDs that do not bind SPARQL variables", () => {
@@ -185,9 +185,9 @@ test("Categories Group By producer supplies its distinct-focus count expression"
     direction: "forward", key: "class", label: "Categories", nodeId: "a",
   }, { limit: 20, offset: 0 });
   const xml = serializeFctQuery(categories);
-  assert.match(xml, /sort-desc="COUNT\\(DISTINCT \\?a\\)"/);
+  assert.match(xml, /sort-desc="COUNT\(DISTINCT \?a\)"/);
   const compiled = compileFctXmlToSparql(xml);
-  assert.match(compiled.query, /ORDER BY DESC\\(COUNT\\(DISTINCT \\?a\\)\\)/);
+  assert.match(compiled.query, /ORDER BY DESC\(COUNT\(DISTINCT \?a\)\)/);
 });
 
 test("Analyze Table header sorting updates FCT state and never reorders loaded rows locally", () => {
@@ -195,9 +195,9 @@ test("Analyze Table header sorting updates FCT state and never reorders loaded r
   const page = readFileSync(resolve(process.cwd(), "src/canvas/tab/analyze/page.tsx"), "utf8");
   const workspace = readFileSync(resolve(process.cwd(), "src/canvas/utils/workspace-controller.tsx"), "utf8");
   assert.doesNotMatch(table, /sortedRows|sortValues/);
-  assert.match(table, /onSortChange\\(nodeId/);
-  assert.match(page, /onSortChange=\\{setAnalysisSort\\}/);
-  assert.match(workspace, /setNodeAttribute\\(next, activeView\\.id, "sort-asc"/);
-  assert.match(workspace, /replaceQueryTree\\(next\\)/);
+  assert.match(table, /onSortChange\(nodeId/);
+  assert.match(page, /onSortChange=\{setAnalysisSort\}/);
+  assert.match(workspace, /setNodeAttribute\(next, activeView\.id, "sort-asc"/);
+  assert.match(workspace, /replaceQueryTree\(next\)/);
   assert.match(workspace, /"offset", "0"/);
 });

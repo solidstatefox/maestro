@@ -190,10 +190,20 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
           const discoveryQueries = temporal?.participating?.has(widget.uri) ? temporal.discoveryQueries ?? [] : [];
           const tagCloudProvider = temporal?.tagCloudProviders?.get(widget.uri);
           const temporalProvider = temporal?.providers.get(widget.uri);
-          const providerFeature = tagCloudProvider ? {...tagCloudProvider, label: "Tag cloud"} : temporalProvider ?? (numericProvider && temporal?.onNumericRangeChange ? {...numericProvider, label: "Numeric range"} : undefined);
-          const providerFeatureKey = `${widgetKey}|${providerFeature?.uri ?? ""}`;
-          const providerFeatureEnabled = Boolean(providerFeature) && providerFeatures[providerFeatureKey] !== false;
-          const provider = providerFeatureEnabled ? providerFeature?.uri ?? "" : "";
+          const tagCloudFeatureKey = `${widgetKey}|${tagCloudProvider?.uri ?? ""}`;
+          const temporalFeatureKey = `${widgetKey}|${temporalProvider?.uri ?? ""}`;
+          const numericFeatureKey = `${widgetKey}|${numericProvider?.uri ?? ""}`;
+          const tagCloudEnabled = Boolean(tagCloudProvider) && providerFeatures[tagCloudFeatureKey] !== false;
+          const temporalProviderEnabled = Boolean(temporalProvider) && providerFeatures[temporalFeatureKey] !== false;
+          const numericProviderEnabled = Boolean(numericProvider && temporal?.onNumericRangeChange) && providerFeatures[numericFeatureKey] !== false;
+          const providerFeatureEnabled = tagCloudEnabled || temporalProviderEnabled || numericProviderEnabled;
+          const provider = tagCloudEnabled ? tagCloudProvider?.uri ?? "" : temporalProviderEnabled ? temporalProvider?.uri ?? "" : numericProviderEnabled ? numericProvider?.uri ?? "" : "";
+          const providerToggleAction = (id: string, label: string, icon: string, enabled: boolean, key: string) => ({
+            id, label: `${enabled ? "Disable" : "Enable"} ${label}`,
+            icon: <ProviderIcon name={icon} fallbackName="sliders-horizontal" className="size-4" aria-hidden="true" />,
+            pressed: enabled,
+            onSelect: () => setProviderFeatures(current => ({...current, [key]: !enabled})),
+          });
           const observed=temporal?.requests?.get(widgetKey);
           const dataPhase=observed?.scope===temporal?.queryXml ? observed?.phase : undefined;
           const waitingForData=dataPhase === "failed" || dataPhase === "cancelled" ? false : widget.loading || Boolean(dataPhase && ["preloading","queued","running"].includes(dataPhase));
@@ -248,7 +258,9 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                     generation={workspace.foregroundGeneration} foregroundReady={workspace.foregroundCapabilities.facets}
                     sessionKey={workspace.accessController.getSnapshot().context.sessionKey}
                     sessionActive={workspace.accessCapabilities.canUsePersonalStore} actions={[
-                    ...(providerFeature ? [{ id: "provider-feature", label: `${providerFeatureEnabled ? "Disable" : "Enable"} ${providerFeature.label}`, icon: <ProviderIcon name={providerFeature.icon} fallbackName="sliders-horizontal" className="size-4" aria-hidden="true" />, render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<ProviderIcon name={providerFeature.icon} fallbackName="sliders-horizontal" className="size-4" aria-hidden="true" />), {"type":"button", "aria-pressed":providerFeatureEnabled, "onClick":(() => setProviderFeatures(current => ({...current, [providerFeatureKey]: !providerFeatureEnabled}))), "aria-label":`${providerFeatureEnabled ? "Disable" : "Enable"} ${providerFeature.label}`, "className":providerFeatureEnabled ? "border-sky-300 bg-sky-100 text-sky-800 dark:border-sky-700 dark:bg-sky-900/70 dark:text-sky-100" : ""})} /><TooltipContent>{providerFeatureEnabled ? `Disable ${providerFeature.label}` : `Enable ${providerFeature.label}`}</TooltipContent></Tooltip> }] : []),
+                    ...(tagCloudProvider ? [providerToggleAction("provider-tag-cloud", "Tag cloud", tagCloudProvider.icon, tagCloudEnabled, tagCloudFeatureKey)] : []),
+                    ...(temporalProvider ? [providerToggleAction("provider-temporal", temporalProvider.label || "Date/time range", temporalProvider.icon, temporalProviderEnabled, temporalFeatureKey)] : []),
+                    ...(numericProvider && temporal?.onNumericRangeChange ? [providerToggleAction("provider-numeric", "Numeric range", numericProvider.icon, numericProviderEnabled, numericFeatureKey)] : []),
                      { id: "inspector", label: "Inspect facet query", icon: <Code2 className="size-4"/>, render: <QueryInspectorButton
                       query={inspectorXml}
                       filename={`facet-${facetPropertyLabel(widget.uri).replace(/[^a-z0-9_-]+/gi, "-")}.xml`}
@@ -299,21 +311,25 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
               <Tooltip><TooltipTrigger render={<p className="mt-1 w-full truncate text-xs text-muted-foreground">{widget.uri}</p>} /><TooltipContent>{widget.uri}</TooltipContent></Tooltip>
             </header>
             <div className="min-h-0 flex-1 overflow-auto p-2">
-              {tagCloudProvider && providerFeatureEnabled ? (
+              {tagCloudProvider && tagCloudEnabled && (
                 <PersonalTagCloud property={widget.uri} values={widget.values} tree={queryTree}
                   selected={boundNode} busy={widget.loading} enabled={endpointReadyForQuery}
                   onChange={changeFacetValue} />
-              ) : temporal && temporalProvider && providerFeatureEnabled ? (
-                <>
-                  <TemporalFacetContent
-                    key={`${temporalProvider.uri}:${widget.uri}`}
-                    provider={temporalProvider}
-                    scopeNodes={temporal.scopeNodes}
-                    queryXml={temporal.queryXml}
-                    onRangeChange={temporal.onRangeChange}
-                  />
-                </>
-              ) : (
+              )}
+              {temporal && temporalProvider && temporalProviderEnabled && (
+                <TemporalFacetContent
+                  key={`${temporalProvider.uri}:${widget.uri}`}
+                  provider={temporalProvider}
+                  scopeNodes={temporal.scopeNodes}
+                  queryXml={temporal.queryXml}
+                  onRangeChange={temporal.onRangeChange}
+                />
+              )}
+              {numericProvider && temporal?.onNumericRangeChange && numericProviderEnabled && (
+                <NumericFacetContent provider={numericProvider} tree={queryTree} property={widget.uri}
+                  selected={boundNode} nativeFiniteScope={nativeFiniteScope} onRangeChange={temporal.onNumericRangeChange} />
+              )}
+              {(!tagCloudEnabled && !temporalProviderEnabled) && (
                 <>
               {!widget.loading &&
                 !widget.error &&
@@ -452,12 +468,6 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                         </div>
                       )}
                       <div className="flex min-w-0 items-start gap-2">
-                        {numericProvider && temporal?.onNumericRangeChange && providerFeatureEnabled && (
-                          <NumericFacetContent
-                            provider={numericProvider}
-                            tree={queryTree} property={widget.uri} selected={queryFilter} nativeFiniteScope={nativeFiniteScope}
-                            onRangeChange={temporal.onNumericRangeChange} />
-                        )}
                         <div className={`${FACET_ITEM_GAP_CLASS} min-w-0 flex-1`}>
                         {pageValues.map((value, valueIndex) => {
                           const groupedCount = facetMembershipCount(value);

@@ -12,6 +12,8 @@ import type { TensorEvidenceBranch } from "./tensor/compiler";
 import type { TensorEvidenceProjection } from "./tensor/evidence";
 import { sankeyEvidencePaths } from "./sankey-evidence";
 import { fctVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
+import { RDF_PREFIXES } from "./rdf-prefixes";
+
 let activeFctNamespaces: Readonly<Record<string, string>> = Object.freeze({});
 
 type XmlNode = {
@@ -461,8 +463,8 @@ function serializeSparqlQuery(document: SparqlDocument, optimize = true): string
   if (query.offset !== undefined) lines.push(`OFFSET ${query.offset}`);
   const body = lines.join("\n");
   if (!optimize) return body;
-  const lexicalBody = body.replace(/<[^<>]*>/g, " ").replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, " ");
-  const used = new Set([...lexicalBody.matchAll(/\b([A-Za-z][A-Za-z0-9_-]*):(?=[A-Za-z0-9_])/g)].map(match => match[1]));
+  const lexicalBody = body.replace(/<[^<>]*>/g, " ").replace(/"(?:[^"\\\\]|\\\\.)*"|'(?:[^'\\\\]|\\\\.)*'/g, " ");
+  const used = new Set([...lexicalBody.matchAll(/\\b([A-Za-z][A-Za-z0-9_-]*):(?=[A-Za-z0-9_])/g)].map(match => match[1]));
   const prologue = [...used].sort().flatMap(prefix => activeFctNamespaces[prefix] ? [`PREFIX ${prefix}: <${activeFctNamespaces[prefix]}>`] : []);
   return [...prologue, body].join("\n");
 }
@@ -498,7 +500,7 @@ function iri(value: string): SparqlTerm | null {
   const trimmed = value.trim();
   const prefixed = /^([A-Za-z][A-Za-z0-9_-]*):([A-Za-z0-9_][A-Za-z0-9._~-]*)$/.exec(trimmed);
   if (prefixed && activeFctNamespaces[prefixed[1]]) return { kind: "raw-term", value: trimmed };
-  return /^[A-Za-z][A-Za-z0-9+.-]*:[^\s<>"{}|^\`\\\u0000-\u0020]*$/.test(trimmed) ? iriTerm(trimmed) : null;
+  return /^[A-Za-z][A-Za-z0-9+.-]*:[^\\s<>"{}|^`\\\\\\u0000-\\u0020]*$/.test(trimmed) ? iriTerm(trimmed) : null;
 }
 
 function valueTerm(node: XmlNode, preserveLexicalForm = false): SparqlTerm | null {

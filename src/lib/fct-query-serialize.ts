@@ -2,6 +2,7 @@
  * Keep it outside the client-only query store so API handlers can create
  * canonical History/bookmark queries without invoking a client reference. */
 import { ensureFctQueryIds } from "./fct-node-identity";
+import { RDF_PREFIXES, compactRdfIri } from "./rdf-prefixes";
 import type { FctQueryNode, FctQueryTree } from "./fct-query";
 import { applyFctQueryDependencyRequirements, type FctQueryDependencyRequirements } from "./fct-query-dependencies";
 
@@ -22,7 +23,10 @@ function serializeNode(node: FctQueryNode): string {
 
   // Preserve the query tree's lexical values. QName interpretation belongs
   // to the SPARQL processor, using the namespace declarations on this XML.
-  const nodeAttributes = { ...node.attributes, id: node.id };
+  const nodeAttributes = Object.fromEntries(Object.entries({ ...node.attributes, id: node.id }).map(([name, value]) => [
+    name,
+    ["iri", "property", "predicate", "datatype"].includes(name) ? (compactRdfIri(value) ?? value) : value,
+  ]));
   const attributes = Object.entries(nodeAttributes)
     .filter(([name]) => !(node.name === "view" && ["indexLang", "order", "sort"].includes(name)))
     .map(([name, value]) => ` ${name}="${escapeXml(value)}"`)
@@ -33,7 +37,9 @@ function serializeNode(node: FctQueryNode): string {
   // Serialize the value text as supplied by the query tree. XML escaping
   // protects the document syntax; it must not add SPARQL IRI delimiters.
   const textContent = node.text ?? "";
-  const valueText = textContent;
+  const valueText = node.name === "value" && ["uri", "url"].includes((node.attributes.datatype ?? "").toLowerCase())
+    ? (compactRdfIri(textContent) ?? textContent)
+    : textContent;
   const serializedText = valueText ? escapeXml(valueText) : "";
   // FCT query filters must precede <view>. If a filter is appended after the
   // view node (for example when a user checks a facet after initial browse),
@@ -61,6 +67,10 @@ export function serializeFctQuery(tree: FctQueryTree, requirements?: FctQueryDep
   const xmlBody = serializedTree.children.map(serializeNode).join("");
   const lexicalXml = xmlBody.replace(/\bxmlns(?::[A-Za-z][A-Za-z0-9_-]*)?="[^"]*"/g, " ");
   const usedPrefixes = new Set([...lexicalXml.matchAll(/\b([A-Za-z][A-Za-z0-9_-]*):(?=[A-Za-z0-9_])/g)].map(match => match[1]));
+  const declared = new Set(Object.keys(rootAttributes).filter(name => name.startsWith("xmlns:")).map(name => name.slice(6)));
+  for (const { prefix, namespace } of RDF_PREFIXES) {
+    if (usedPrefixes.has(prefix) && !declared.has(prefix)) rootAttributes[`xmlns:${prefix}`] = namespace;
+  }
   for (const name of Object.keys(rootAttributes)) {
     if (name.startsWith("xmlns:") && !usedPrefixes.has(name.slice(6))) delete rootAttributes[name];
   }

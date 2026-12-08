@@ -80,7 +80,7 @@ const findView = nodes => {
   return null;
 };
 
-test('Stock sport grouping uses old count-sorted list view without mutating the live query', { skip: !ts }, () => {
+test('Stock sport grouping projects distinct counts without inheriting Personal facet ordering', { skip: !ts }, () => {
   const { createGroupValuesQuery } = loadDerived();
   const source = stockTree();
   const groups = createGroupValuesQuery(source, {
@@ -89,7 +89,10 @@ test('Stock sport grouping uses old count-sorted list view without mutating the 
   }, { limit: 20, offset: 0 });
   const derivedView = findView(groups.children);
   assert.equal(derivedView.attributes.type, 'list');
-  assert.equal(derivedView.attributes.sort, 'count', 'otherwise column 2 is SAMPLE(latitude), not count');
+  assert.equal(derivedView.attributes.sort, undefined, 'Group By must not use the legacy sort=count policy');
+  assert.equal(derivedView.attributes['count-expr'], 'COUNT(DISTINCT ?b)', 'column 2 remains the distinct focus-resource count');
+  assert.equal(derivedView.attributes['sort-desc'], undefined, 'count projection must not imply count ordering');
+  assert.equal(derivedView.attributes['sort-asc'], undefined);
   assert.equal(derivedView.attributes.limit, '20');
   assert.equal(derivedView.attributes.offset, '0');
   assert.ok(groups.children[0].children.find(node => node.id === 'd').children.some(node => node.name === 'view'),
@@ -99,7 +102,7 @@ test('Stock sport grouping uses old count-sorted list view without mutating the 
   assert.equal(findView(source.children).attributes.sort, '');
 });
 
-test('Category grouping uses the old count-sorted classes view', { skip: !ts }, () => {
+test('Category grouping retains class counts without implicit count ordering', { skip: !ts }, () => {
   const { createGroupValuesQuery } = loadDerived();
   const source = stockTree();
   const groups = createGroupValuesQuery(source, {
@@ -107,7 +110,9 @@ test('Category grouping uses the old count-sorted classes view', { skip: !ts }, 
     direction: 'forward', nodeId: 'c', label: 'Category',
   }, { limit: 30, offset: 5 });
   assert.equal(findView(groups.children).attributes.type, 'classes');
-  assert.equal(findView(groups.children).attributes.sort, 'count');
+  assert.equal(findView(groups.children).attributes.sort, undefined);
+  assert.equal(findView(groups.children).attributes['sort-desc'], undefined);
+  assert.equal(findView(groups.children).attributes['sort-asc'], undefined);
   assert.equal(findView(groups.children).attributes.offset, '5');
 });
 
@@ -118,8 +123,9 @@ test('Facet and center derive group headings with identical createGroupValuesQue
   assert.match(center, /createGroupValuesQuery\(queryTree, selectedGroupByOption/);
   assert.match(facet, /createPersonalFacetValuesQuery\(executionTree, propertyUri/);
   assert.match(facet, /createPersonalFacetValuesQuery\(ordinaryFctExecutionTree\(tree\), uri, "reverse"/);
-  assert.match(source, /return createPersonalFacetValuesQuery\(sourceTree, option\.uri, option\.direction, paging/);
-  assert.match(source, /sort:\s*"count"/);
+  assert.match(source, /const values = createPersonalFacetValuesQuery\(sourceTree, option\.uri, option\.direction, paging/);
+  assert.match(source, /setQueryViewAttributes\(values, \{ "sort-asc": null, "sort-desc": null \}\)/);
+  assert.doesNotMatch(source, /legacyCountSort/);
   const translator = read('src/lib/fct-sparql-translator.ts');
   assert.match(translator, /const isCountSorted = viewNode\?\.attributes\.sort === "count"/);
   assert.match(translator, /name: "COUNT", distinct: true/);

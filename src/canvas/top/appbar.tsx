@@ -26,7 +26,7 @@ export function endpointHealthDetails(status?: EndpointStatus): string {
       a.durationMs === undefined ? "" : `${a.durationMs} ms`].filter(Boolean).join(" · "))].filter(Boolean).join("\n");
 }
 
-export type EndpointOption = { id: string; label: string; url: string; group: string; isPersonal?: boolean; schemeInferred?: boolean; metadata?: GraphServerMetadata; software?: GraphServerSoftware };
+export type EndpointOption = { id: string; label: string; url: string; group: string; isPersonal?: boolean; schemeInferred?: boolean; metadata?: GraphServerMetadata; software?: GraphServerSoftware; metadataStatus?: "loading" | "ready" | "failed" | "cancelled"; metadataError?: string };
 
 export function EndpointStatusIcon({ status }: { status?: EndpointStatus }) {
   // Distinguish "not yet polled" from a completed probe without an HTTP response.

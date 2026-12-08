@@ -24,9 +24,10 @@ export async function discoverApprovedRegexDerivations(property: string,
   const graph = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`;
   const rows = await selectPersonal(`PREFIX mui: <${MUI}> PREFIX sh: <${SH}>
     PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
-    SELECT DISTINCT ?provider ?icon ?pattern ?splitPattern ?sourceValuePredicate ?resultIri ?fieldLabel ?capture WHERE {
+    SELECT DISTINCT ?provider ?providerLabel ?icon ?pattern ?splitPattern ?sourceValuePredicate ?resultIri ?fieldLabel ?capture WHERE {
       GRAPH <${graph}> {
         ?provider a mui:Provider ; mui:icon ?icon ; mui:accepts ?shape ; mui:derivedField ?field .
+        OPTIONAL { ?provider rdfs:label ?providerLabel }
         OPTIONAL { ?provider mui:sourcePattern ?pattern }
         OPTIONAL { ?provider mui:splitPattern ?splitPattern }
         OPTIONAL { ?provider mui:sourceValuePredicate ?sourceValuePredicate }
@@ -52,7 +53,7 @@ export async function discoverApprovedRegexDerivations(property: string,
     const sourceValuePredicate = row.sourceValuePredicate?.value || "";
     if (!validIri(iri) || !label.trim() ||
         (sourceValuePredicate && !validIri(sourceValuePredicate))) continue;
-    const metadata = {iri, label, providerIcon: row.icon.value, ...(sourceValuePredicate ? {sourceValuePredicate} : {})};
+    const metadata = {iri, label, providerUri:row.provider?.value || "", providerLabel:row.providerLabel?.value || "Derived fields", providerIcon: row.icon.value, ...(sourceValuePredicate ? {sourceValuePredicate} : {})};
     if (splitPattern && splitPattern.length <= 2000 && !pattern) {
       fields.push({...metadata, mode:"split", splitPattern});
     } else if (pattern && pattern.length <= 2000 && /^[1-9]$/.test(capture)) {

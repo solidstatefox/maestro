@@ -552,21 +552,6 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                   <RecordProviderIndicator loading={recordTitleLoading} identity={`${sessionIndex}:${currentRecordDescriptionKey}:${selectedUri ?? ""}`} />
                   </h2>
                   </div>
-                  {selectedUri && selectedRecordTermType === "uri" && recordTypeOptions.length > 0 && (
-                    <div className="flex shrink-0 items-center gap-1">
-                      <span className="text-[11px] text-muted-foreground">Category</span>
-                      <Select value={selectedRecordCategory || "__all_categories__"}
-                        onValueChange={value => setSelectedRecordCategory(value === "__all_categories__" ? "" : value)}>
-                        <SelectTrigger aria-label="Filter Record by category" className="h-7 min-w-0 max-w-[15rem] text-xs">
-                          <SelectValue placeholder="All categories" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="__all_categories__">All categories</SelectItem>
-                          {recordTypeOptions.map(type => <SelectItem key={type} value={type}>{toLabel(type)}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  )}
                   {!recordControlsOpen && <div className="ml-auto flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
                     <Separator orientation="vertical" className="h-4 shrink-0" />
                     <span className="truncate" title={selectedRecordTermType === "bnode" ? (recordGraphs[0] || "All graphs query scope") : selectedRecordGraph || "All graphs"}>{selectedRecordTermType === "bnode" ? (recordGraphs[0] ? toLabel(recordGraphs[0]) : "All graphs query scope") : selectedRecordGraph ? toLabel(selectedRecordGraph) : "All graphs"}</span>

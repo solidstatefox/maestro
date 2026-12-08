@@ -65,7 +65,15 @@ export function useFacetProviderRendered(ready: boolean) {
 }
 function ProgressGlyph({ context, label = "Loading facet provider" }: { context: ProgressContext; label?: string }) {
   const snapshot = useSyncExternalStore(context.controller.subscribe, context.controller.getSnapshot, context.controller.getSnapshot);
-  if (!context.enabled || !context.attempt || snapshot.context.input.renderer !== context.identity || snapshot.context.input.attempt !== context.attempt || !snapshot.matches("animating")) return null;
+  if (!context.enabled || !context.attempt || snapshot.context.input.attempt !== context.attempt) return null;
+  const activity = snapshot.context.input;
+  // Before SHACL has positively selected a provider, show only a neutral,
+  // static sparkle while discovery is underway. The XState animation remains
+  // reserved for a positively matched provider.
+  if (activity.discovering && activity.requirePreflight && activity.potential !== true) {
+    return <span className="inline-flex size-3.5 shrink-0 items-center justify-center" aria-hidden="true"><Sparkle className="size-3.5" /></span>;
+  }
+  if (activity.renderer !== context.identity || !snapshot.matches("animating")) return null;
   const frame = FACET_PROVIDER_FRAMES[snapshot.context.frame];
   return <span className="maestro-facet-provider-spectrum inline-flex size-3.5 shrink-0 items-center justify-center text-muted-foreground" role="status" aria-label={label} title={label}>
     <span aria-hidden="true" className="relative inline-flex size-full motion-reduce:hidden">

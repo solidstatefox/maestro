@@ -55,7 +55,11 @@ test('Record category filter is constrained by the Record URI rdf:type values an
  assert.ok(pane.includes('Filter Record by category'));
  assert.ok(pane.includes('recordTypeOptions'));
  assert.ok(loader.includes('typeFilter'));
- assert.ok(route.includes('FILTER EXISTS { ?subject <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <${typeFilter}> . }'));
+ assert.ok(route.includes('?recordType <http://www.w3.org/2000/01/rdf-schema#subClassOf>* <${typeFilter}>'));
+ assert.ok(route.includes('?schemaPredicate <http://www.w3.org/2000/01/rdf-schema#domain> ?schemaClass'));
+ assert.ok(route.includes('?schemaPredicate <http://www.w3.org/2000/01/rdf-schema#range> ?schemaClass'));
+ assert.ok(route.includes('?predicate <http://www.w3.org/2000/01/rdf-schema#subPropertyOf>* ?schemaPredicate'));
+ assert.ok(route.includes('<${typeFilter}> <http://www.w3.org/2000/01/rdf-schema#subClassOf>* ?schemaClass'));
 });
 test('Virtual Record label describes shared features across the active FCT population',()=>{
  const pane=read('src/canvas/right/pane.tsx');

@@ -80,13 +80,13 @@ ma:pageValidationShape a rdf:Property ; rdfs:label "Page validation shape"@en ; 
 <gttp://ggg.maestro.ecosys/analyze/bookmark-activity>
   a ma:Analysis, mui:Provider, sh:NodeShape ;
   rdfs:label "Bookmark activity"@en ;
-  ma:lucideIcon "chart-column" ; ma:order 10 ;
+  mui:icon "chart-column" ; ma:order 10 ;
   mui:accepts <gttp://ggg.maestro.ecosys/analyze/bookmark-input> ;
   ma:stylesheet <gttp://ggg.maestro.ecosys/analyze/bookmark-activity#xslt> .
 <gttp://ggg.maestro.ecosys/analyze/bookmark-tags>
   a ma:Analysis, mui:Provider, sh:NodeShape ;
   rdfs:label "Bookmark tags"@en ;
-  ma:lucideIcon "chart-pie" ; ma:order 11 ;
+  mui:icon "chart-pie" ; ma:order 11 ;
   mui:accepts <gttp://ggg.maestro.ecosys/analyze/bookmark-input> ;
   ma:stylesheet <gttp://ggg.maestro.ecosys/analyze/bookmark-tags#xslt> .
 <gttp://ggg.maestro.ecosys/analyze/bookmark-input> a sh:NodeShape, mui:InputShape ;

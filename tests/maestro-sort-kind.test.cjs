@@ -28,7 +28,7 @@ test('sort expressions preserve native typed ordering and use STR for text',()=>
  assert.deepEqual(sort.parseFctSortExpression('STR(?b)'),{nodeId:'b'});
  assert.deepEqual(sort.parseFctSortExpression('?b'),{nodeId:'b'});
  assert.equal(sort.parseFctSortExpression('COALESCE(?b, 0)'),null);
- assert.throws(()=>sort.fctSortExpression('v1','text'),/Invalid FCT sort node ID/);
+ assert.throws(()=>sort.fctSortExpression('bad-id','text'),/Invalid FCT sort node ID/);
 });
 test('shared sort control exposes the required datatype-specific direction icons and uses hover/focus expansion',()=>{
  const control=fs.readFileSync(path.join(root,'src/components/ui/fct-sort-control.tsx'),'utf8');

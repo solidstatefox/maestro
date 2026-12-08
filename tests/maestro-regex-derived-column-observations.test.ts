@@ -135,7 +135,7 @@ test("merge-values Regex captures execute through the real FCT route and map res
   const first = regexNode({ iri: firstIri, id: "s", rid: "h", capture: "1" });
   const second = regexNode({ iri: secondIri, id: "t", rid: "i", capture: "2" });
   const xml = queryXml(first + second, "", "property", "merge-values")
-    .replace('addr="' + ADDRESS + '"', 'addr="$ALL$@https://8.8.8.8/sparql"')
+    .replace('addr="' + ADDRESS + '"', 'addr="$ALL$@https://8.8.8.8/maestro-regex-route-test/sparql"')
     .replace('<property iri="https://example.org/source" rid="g" id="r">', '<property iri="https://example.org/source" rid="g" id="r"/>')
     .replace('</property>', '');
   const originalFetch = globalThis.fetch;
@@ -178,6 +178,8 @@ test("merge-values Regex captures execute through the real FCT route and map res
     assert.ok(body.includes('property="' + secondIri + '"'));
     assert.ok(body.includes("<fct:value>London</fct:value>"));
     assert.ok(body.includes("<fct:value>Oxford University Press</fct:value>"));
+    assert.ok(body.includes("<fct:value>London : Oxford University Press</fct:value>"));
+    assert.ok(body.includes(resource), "Derived observations must remain associated with the requested page resource");
     assert.ok(queries.some(query => query.includes("?resource ?column ?value")), "The physical source column must still use RDF triple projection");
   } finally {
     globalThis.fetch = originalFetch;

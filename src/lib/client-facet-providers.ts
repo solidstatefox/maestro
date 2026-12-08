@@ -214,7 +214,7 @@ export async function discoverClientFacetProviders(
   const statuses=await approvals(numeric.map(p=>p.uri));
   signal?.throwIfAborted();
   const approved=new Set(statuses.filter(p=>p.status==="Approved").map(p=>p.uri));
-  const ready=eligibleNumeric.filter(p=>approved.has(p.uri)).map(({uri,eligibleProperties,eligibleNodes,projections})=>({uri,eligibleProperties,eligibleNodes,projections}));
+  const ready=eligibleNumeric.filter(p=>approved.has(p.uri)).map(({uri,icon,eligibleProperties,eligibleNodes,projections})=>({uri,icon,eligibleProperties,eligibleNodes,projections}));
   onFamily?.("numeric",{temporal:[],tags:[],numeric:ready});
   return {numeric:ready,discovered:eligibleNumeric.map(p=>p.uri)};
   })().catch(error=>{reportFailure("Numeric",error);return {numeric:[],discovered:[]};});

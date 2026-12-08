@@ -102,7 +102,7 @@ test('facet discovery shares catalog and approval reads across datatype updates 
  const controller=new AbortController(),session=module.createFacetProviderReadSession(controller.signal);
  const input={properties:['urn:party','urn:governor','urn:numericProp','urn:dateProp','urn:tagProp'],queryXml:'<query/>',datatypeEvidence:{}};
  const first=await module.discoverClientFacetProviders(input,controller.signal,undefined,session);
- assert.deepEqual(plain(first),{temporal:[],numeric:[],tags:[{uri:tag,property:'urn:tagProp'}]});
+ assert.deepEqual(plain(first),{temporal:[],numeric:[],tags:[{uri:tag,property:'urn:tagProp',icon:'tag'}]});
  const readCounts=new Map([...counts].filter(([key])=>key!=='provenance'));
  input.datatypeEvidence={'urn:numericProp':[xsd+'integer'],'urn:dateProp':[xsd+'date'],'urn:party':['urn:IRI'],'urn:governor':['urn:IRI']};
  const second=await module.discoverClientFacetProviders(input,controller.signal,undefined,session);
@@ -139,8 +139,8 @@ test('approved Calendar and Tag Cloud publish while Numeric discovery is pending
    resolveTags,undefined,undefined,(family,matches)=>{families.push(family);if(family==='temporal')resolveCalendar(matches.temporal);},message=>failures.push(message)).then(result=>{finished=true;return result;});
  try {
    const [tags,dates]=await Promise.all([tagsReady,calendarReady]);
-   assert.deepEqual(plain(tags),[{uri:tag,property}]);
-   assert.deepEqual(plain(dates),[{uri:calendar,property,label:'Date/time range'}]);
+   assert.deepEqual(plain(tags),[{uri:tag,property,icon:'tag'}]);
+   assert.deepEqual(plain(dates),[{uri:calendar,property,label:'Date/time range',icon:'calendar'}]);
    assert.equal(finished,false,'the unrelated Numeric request is still pending');
    assert.deepEqual(families,['temporal']);
    releaseNumeric();

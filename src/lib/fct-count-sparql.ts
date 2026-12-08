@@ -364,7 +364,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
   // Canonical node IDs never contain underscores. Reserve underscore suffixes
   // for every compiler-owned scalar/domain projection, including this count.
   const countOwner = /^[a-z][a-z0-9]*$/.test(rootId ?? "") ? rootId : "a";
-  const countAlias = fctVar(countOwner, "out_ct");
+  const countAlias = fctVar(countOwner, "ct");
   const domainAlias = (name: string) => fctVar(countOwner, `out_${name.toLowerCase()}`);
   const subjects = new Map([...referencedSubjects].map(([id, name]) => [id, `?${name}`]));
   const graphAddress = tree.attributes.addr ?? "";

@@ -44,7 +44,7 @@ test('NEXUS visual theme is persisted independently from Light/Dark mode',()=>{
 
  assert.match(toggle,/<option value="light">Light<\/option>/);
  assert.match(toggle,/<option value="dark">Dark<\/option>/);
- assert.match(layout,/maestro-visual-theme-bootstrap/);
+ assert.match(layout,/maestro-theme-bootstrap/);
  for (const color of ['#080F20','#101B32','#172641','#233653','#263954','#E5ECF7','#D8E3F3','#9BAEC9','#5B9BFF','#071326']) assert.ok(css.includes(color),`Missing NEXUS dark palette color ${color}`);
  assert.ok(css.includes('html.dark[data-maestro-theme="nexus"]'));
 });
@@ -52,14 +52,15 @@ test('Record category filter is constrained by the Record URI rdf:type values an
  const pane=read('src/canvas/right/pane.tsx');
  const loader=read('src/canvas/controllers/record-description-loader.ts');
  const route=read('src/app/proxy/api/sparql/route.ts');
- assert.ok(pane.includes('Filter Record by category'));
+ assert.ok(pane.includes('title="Filter Record description by rdf:type"'));
  assert.ok(pane.includes('recordTypeOptions'));
  assert.ok(loader.includes('typeFilter'));
  assert.ok(route.includes('?recordType <http://www.w3.org/2000/01/rdf-schema#subClassOf>* <${typeFilter}>'));
- assert.ok(route.includes('?schemaPredicate <http://www.w3.org/2000/01/rdf-schema#domain> ?schemaClass'));
- assert.ok(route.includes('?schemaPredicate <http://www.w3.org/2000/01/rdf-schema#range> ?schemaClass'));
+ assert.ok(route.includes('const outgoingSchemaFilter = schemaPropertyFilter("domain")'));
+ assert.ok(route.includes('const incomingSchemaFilter = schemaPropertyFilter("range")'));
  assert.ok(route.includes('?predicate <http://www.w3.org/2000/01/rdf-schema#subPropertyOf>* ?schemaPredicate'));
  assert.ok(route.includes('<${typeFilter}> <http://www.w3.org/2000/01/rdf-schema#subClassOf>* ?schemaClass'));
+ assert.ok(route.includes('<http://www.w3.org/2000/01/rdf-schema#${facet}> ?schemaClass'));
 });
 test('Virtual Record label describes shared features across the active FCT population',()=>{
  const pane=read('src/canvas/right/pane.tsx');

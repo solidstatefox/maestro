@@ -346,15 +346,11 @@ export function createGroupValuesQuery(
   paging: { limit: number; offset: number } = { limit: 30, offset: 0 },
 ): FctQueryTree {
   if (!option.anchorId && option.direction === "forward" && option.uri === RDF_TYPE_URI) {
-    // Categories count distinct resources per class. Publish the complete
-    // producer expression on the FCT view; the compiler passes it through to
-    // ORDER BY without interpreting FCT node IDs.
+    // Group By consumes the class count column but does not impose an
+    // implicit order; explicit producer sorting remains a separate choice.
     const tree = ungroupForMembers(sourceTree);
-    const countCarrierId = findViewCarrierId(tree);
-    if (!/^[a-z][a-z0-9]*$/.test(countCarrierId)) throw new Error("Categories count requires a canonical focus node ID.");
-    const countExpression = `COUNT(DISTINCT ?${countCarrierId})`;
     return setQueryViewAttributes(tree, {
-      type: FCT_VIEW_TYPES.CLASSES, sort: null, "sort-asc": null, "sort-desc": countExpression,
+      type: FCT_VIEW_TYPES.CLASSES, sort: null, "sort-asc": null, "sort-desc": null,
       limit: String(paging.limit), offset: String(paging.offset),
     });
   }

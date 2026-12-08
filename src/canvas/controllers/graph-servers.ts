@@ -142,6 +142,7 @@ export function useGraphServersState() {
     selectedEndpointId,
     observeGraphServerQuery,
     updateEndpointMetadata,
+    updateEndpointMetadataStatus,
     updateEndpointSoftware,
     endpointStatuses,
     subscribeEndpointStatuses: healthController.subscribe,

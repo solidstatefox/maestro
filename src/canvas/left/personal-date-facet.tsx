@@ -66,7 +66,17 @@ function calendarQuery(queryXml: string, property: string, resolution: Resolutio
   // The view-bearing date property is bound by ordinary FCT traversal.
   view.remove();
   facet.appendChild(view);
+  const carrierId = facet.getAttribute("id") ?? "";
+  if (!/^[a-z][a-z0-9]*$/.test(carrierId)) return null;
+  const bucketLength = resolution === "years" ? 4 : resolution === "months" ? 7 : 10;
+  const bucketExpression = resolution === "weeks"
+    ? `sql:round_week(?${carrierId})`
+    : `SUBSTR(STR(?${carrierId}), 1, ${bucketLength})`;
   view.setAttribute("type", resolution);
+  view.setAttribute("bucket-expr", bucketExpression);
+  view.setAttribute("sort-asc", bucketExpression);
+  view.removeAttribute("sort-desc");
+  view.removeAttribute("sort");
   view.setAttribute("limit", "500");
   view.setAttribute("offset", "0");
   return new XMLSerializer().serializeToString(doc);

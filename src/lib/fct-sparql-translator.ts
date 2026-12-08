@@ -720,7 +720,7 @@ function compileConstraints(
       // predicate. Two values on one relationship mean A AND B, not that one
       // ?value variable must simultaneously equal two different terms.
       // Preserve the first binding as the view-bearing/badge variable.
-      const valueChildren = node.children.filter((child) => child.name === "value" && child.attributes.enabled !== "false");
+      const valueChildren = node.children.filter((child) => child.name === "value" && (child.attributes.op === "regex" ? child.attributes.enabled === "true" : child.attributes.enabled !== "false"));
       const valueGroups: typeof valueChildren[] = [];
       const unionValues = new Map<string, typeof valueChildren>();
       for (const v of valueChildren) {
@@ -814,7 +814,7 @@ function compileConstraints(
       compileConstraints(node.children, subject, patterns, errors, state, true, ancestors);
     } else if (node.name === "value") {
       // Keep named saved regexes in FCT XML without filtering until checked.
-      if (node.attributes.enabled === "false") continue;
+      if (node.attributes.op === "regex" ? node.attributes.enabled !== "true" : node.attributes.enabled === "false") continue;
       if (state.references?.ancestors?.has(node.attributes.id ?? "")) continue;
       const from = node.attributes.from;
       const fromView = node.attributes.fromView;
@@ -1214,7 +1214,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
   if (valueView && viewParent) {
     const index = indexFctPaths(root);
     const boundTerms = (target: XmlNode): SparqlBindingTerm[] => target.children.flatMap(child => {
-      if (child.name !== "value" || child.attributes.enabled === "false") return [];
+      if (child.name !== "value" || child.attributes.op === "regex" || child.attributes.enabled === "false") return [];
       const bound = valueTerm(child, true);
       if (bound?.kind === "iri") return [{ type: "uri", value: bound.value }];
       if (bound?.kind === "literal") return [{ type: "literal", value: bound.value,

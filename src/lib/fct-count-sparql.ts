@@ -366,6 +366,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
   const countOwner = /^[a-z][a-z0-9]*$/.test(rootId ?? "") ? rootId : "a";
   const countAlias = fctVar(countOwner, "ct");
   const domainAlias = (name: string) => fctVar(countOwner, `out_${name.toLowerCase()}`);
+  const domainCountAlias = domainAlias("ct");
   const subjects = new Map([...referencedSubjects].map(([id, name]) => [id, `?${name}`]));
   const graphAddress = tree.attributes.addr ?? "";
   const graphDelimiter = graphAddress.indexOf("@");
@@ -563,10 +564,10 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
         // The full-scope finite witness permits aggregation without removing
         // solution mappings. Count remains authoritative even for unbound rows.
         if (extension.nativeFiniteScope === true)
-          return [...prefix, `SELECT (COUNT(DISTINCT ${state.viewVariable}) AS ${countAlias}) ${aggregates} WHERE { ${whereBody} }`].join("\n");
+          return [...prefix, `SELECT (COUNT(DISTINCT ${state.viewVariable}) AS ${domainCountAlias}) ${aggregates} WHERE { ${whereBody} }`].join("\n");
         // Without a complete finite witness, preserve count independently.
         const domain = native ? `${whereBody} FILTER (bif:isfinitenumeric(${boundValue}) = 1)` : `${whereBody} ${numericFacetBinding(boundValue)}`;
-        return [...prefix, `SELECT ${countAlias} ${aliases} WHERE { { SELECT (COUNT(DISTINCT ${state.viewVariable}) AS ${countAlias}) WHERE { ${whereBody} } } { SELECT ${aggregates} WHERE { ${domain} } } }`].join("\n");
+        return [...prefix, `SELECT ${domainCountAlias} ${aliases} WHERE { { SELECT (COUNT(DISTINCT ${state.viewVariable}) AS ${domainCountAlias}) WHERE { ${whereBody} } } { SELECT ${aggregates} WHERE { ${domain} } } }`].join("\n");
       } else {
         whereBody += `\nBIND (${boundValue} AS ?facetValue)`;
       }

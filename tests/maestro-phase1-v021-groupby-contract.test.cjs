@@ -102,7 +102,7 @@ test('Stock sport grouping projects distinct counts without inheriting Personal 
   assert.equal(findView(source.children).attributes.sort, '');
 });
 
-test('Category grouping retains class counts without implicit count ordering', { skip: !ts }, () => {
+test('Category grouping retains class counts with explicit focus-count ordering', { skip: !ts }, () => {
   const { createGroupValuesQuery } = loadDerived();
   const source = stockTree();
   const groups = createGroupValuesQuery(source, {
@@ -111,7 +111,7 @@ test('Category grouping retains class counts without implicit count ordering', {
   }, { limit: 30, offset: 5 });
   assert.equal(findView(groups.children).attributes.type, 'classes');
   assert.equal(findView(groups.children).attributes.sort, undefined);
-  assert.equal(findView(groups.children).attributes['sort-desc'], undefined);
+  assert.equal(findView(groups.children).attributes['sort-desc'], 'COUNT(DISTINCT ?a)');
   assert.equal(findView(groups.children).attributes['sort-asc'], undefined);
   assert.equal(findView(groups.children).attributes.offset, '5');
 });

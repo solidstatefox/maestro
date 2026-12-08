@@ -1869,9 +1869,10 @@ useEffect(() => {
             endpoint, phase:failure.phase, start:failure.start, end:failure.end, error:failure.error,
           });
         };
-        const refreshed = hasLoadedMetadata
-          ? await introspectGraphServerMetadata(target, signal, undefined, software => updateEndpointSoftware(target, software), onBifProgress, onBifBatchError)
-          : await loadGraphServerMetadata(target, signal, undefined, software => updateEndpointSoftware(target, software), onBifProgress, onBifBatchError);
+        // Manual refresh must own its progress callback even if a separate
+        // first-touch load for this endpoint is already in flight.
+        const refreshed = await introspectGraphServerMetadata(target, signal, undefined,
+          software => updateEndpointSoftware(target, software), onBifProgress, onBifBatchError);
         await persistGraphServerMetadata(refreshed, signal, foregroundOwner);
         return refreshed;
       }, executionSignal, viewActorSnapshot.context.generation).then(metadata => {

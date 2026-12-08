@@ -55,7 +55,7 @@ function exportAnalysisTable(table:AnalysisTable,format:"csv"|"html",compare:boo
 }
 
 export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController }) {
- const { activeBreadcrumbIndex, analysisColumnWidths, analysisError, analysisLoading, analysisRowKeys, analysisSelectedKeys, analysisSelectionPageKey, analysisTable, analysisValuesError, analyzeBreadcrumbTrail, analyzeHistogram, analyzeTableHeaderNodes, availableCompareFacets, changeResultsPage, effectiveCompareFacet, effectivePageSize, effectiveResultsTotalCount, histogramColumns, isCompareAnalysis, isSearching, readyAnalysisValues, results, resultsBatchRequestPending, resultsPageComplete, resultsPageSize, resultsPageSizeOptions, resultsUiPage, selectedAnalysisUri, setAnalysisSelection, setCentralTab, setCompareFacet, setResultsPageSize, setResultsUiPage, setSelectedUri, setWorkspaceTab, toggleAnalysisRow, visibleResultsPage, workspaceTab } = workspace;
+ const { activeBreadcrumbIndex, analysisColumnWidths, analysisSortCarrierId, analysisSort, setAnalysisSort, analysisError, analysisLoading, analysisRowKeys, analysisSelectedKeys, analysisSelectionPageKey, analysisTable, analysisValuesError, analyzeBreadcrumbTrail, analyzeHistogram, analyzeTableHeaderNodes, availableCompareFacets, changeResultsPage, effectiveCompareFacet, effectivePageSize, effectiveResultsTotalCount, histogramColumns, isCompareAnalysis, isSearching, readyAnalysisValues, results, resultsBatchRequestPending, resultsPageComplete, resultsPageSize, resultsPageSizeOptions, resultsUiPage, selectedAnalysisUri, setAnalysisSelection, setCentralTab, setCompareFacet, setResultsPageSize, setResultsUiPage, setSelectedUri, setWorkspaceTab, toggleAnalysisRow, visibleResultsPage, workspaceTab } = workspace;
  const [compactColumns,setCompactColumns] = useState(false);
  const { renderScopeValueBadge, renderRootBreadcrumb, renderPathBreadcrumb } = createBreadcrumbRenderers(workspace);
  const nodeAnalyticsSelected = selectedAnalysisUri===NODE_ANALYTICS_ANALYSIS_URI;
@@ -127,11 +127,14 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
                   {!nodeAnalyticsSelected && analysisTable && analysisTable.rows.length > 0 && !(isCompareAnalysis && analyzeHistogram) && <MaestroAnalysisDataTable
                     label={isCompareAnalysis ? "Compare Table" : "Table"}
                     tableStyle={analysisTable.tableStyle} headerStyle={analysisTable.headerStyle} cellStyle={analysisTable.cellStyle} compactColumns={compactColumns}
+                    sort={analysisSort}
+                    onSortChange={setAnalysisSort}
                     selectedKeys={analysisSelectedKeys}
                     onToggle={toggleAnalysisRow}
                     onToggleAll={(checked) => setAnalysisSelection({ pageKey: analysisSelectionPageKey, keys: checked ? analysisRowKeys : [] })}
                     columns={analysisTable.columns.map((col, i): MaestroDataColumn => ({
                       id: col.nodeId || `${col.kind}:${col.label}:${i}`,
+                      sortNodeId: col.nodeId || (col.kind === "result" ? analysisSortCarrierId : undefined),
                       label: col.label,
                       width: analysisColumnWidths[col.nodeId || `${col.kind}:${col.label}`] ?? (i === 0 ? 240 : 190),
                       headerStyle: col.headerStyle,
@@ -145,7 +148,6 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
                       key: analysisRowKeys[rowIndex] ?? `${rowIndex}:${row.uri}`,
                       uri: row.uri,
                       activate: () => setSelectedUri(row.uri),
-                      sortValues: [row.label, ...row.cells.map((cell) => cell.values.join(" "))],
                       cellValues: [
                         { display: row.label, copy: row.uri, activate: () => setSelectedUri(row.uri) },
                         ...row.cells.map((cell, index) => {

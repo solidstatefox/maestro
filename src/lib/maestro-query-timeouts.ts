@@ -14,7 +14,7 @@ export const MAESTRO_TIMEOUT_CATEGORIES = [
   { key: "kinds", label: "Configure Kinds" },
   { key: "personal", label: "Personal facets" },
   { key: "graphs", label: "Graphs" },
-  { key: "serverMetadata", label: "Graph server metadata" },
+  { key: "serverMetadata", label: "Graph server metadata requests (per batch)" },
   { key: "groups", label: "Groups" },
   { key: "record", label: "Record DESCRIBE and enrichment" },
   { key: "policies", label: "Record policy queries" },

@@ -2261,14 +2261,14 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       { expression: { kind: "aggregate", name: "COUNT", distinct: true, expression: termExpr(target) }, as: outputVariable("n") },
     ], where: alphabetWhere, groupBy: [termExpr(letter)], limit: 26, offset: 0 });
   } else if (view === FCT_VIEW_TYPES.YEARS || view === FCT_VIEW_TYPES.MONTHS || view === FCT_VIEW_TYPES.WEEKS || view === FCT_VIEW_TYPES.DAYS) {
-    // Lexical bucketing accepts dateTime/date/gYearMonth/gYear without
-    // relying on casts that may fail for partial-date literals. Week needs
-    // a full date; use Virtuoso's week rounding for those values.
-    const length = view === FCT_VIEW_TYPES.YEARS ? 4 : view === FCT_VIEW_TYPES.MONTHS ? 7 : 10;
-    const lexical: SparqlExpression = { kind: "function", name: "STR", args: [termExpr(target)] };
-    const bucket: SparqlExpression = view === FCT_VIEW_TYPES.WEEKS
-      ? { kind: "function", name: "sql::round_week", args: [termExpr(target)] }
-      : { kind: "function", name: "SUBSTR", args: [lexical, termExpr(literalTerm("1", undefined, iriTerm("http://www.w3.org/2001/XMLSchema#integer"))), termExpr(literalTerm(String(length), undefined, iriTerm("http://www.w3.org/2001/XMLSchema#integer")))] };
+    // Temporal producers own their exact bucket expression. The compiler
+    // validates its canonical FCT node references and serializes it unchanged.
+    const bucketSource = (viewNode?.attributes["bucket-expr"] ?? "").trim();
+    const bucketOrders = bucketSource && viewNode
+      ? parseFctSortOrders(root, { ...viewNode, attributes: { ...viewNode.attributes, "sort-asc": bucketSource, "sort-desc": "" } })
+      : [];
+    if (bucketOrders.length !== 1) throw new Error("Temporal FCT views require one producer-supplied bucket-expr.");
+    const bucket = bucketOrders[0].expression;
     query = buildStatusSelect({ directives, projections: [
       { expression: bucket, as: outputVariable("c1") },
       { expression: { kind: "aggregate", name: "COUNT", distinct: true, expression: termExpr(variable(rootId)) }, as: outputVariable("n") },
@@ -2497,28 +2497,37 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const groupValueExpression: SparqlExpression = groupedVariables.length === 1
       ? termExpr(groupedVariables[0])
       : { kind: "function", name: "COALESCE", args: groupedVariables.map(termExpr) };
-    const groupCount: SparqlExpression = { kind: "aggregate", name: "COUNT", distinct: true, expression: termExpr(target) };
     const bucket = (viewNode?.attributes.bucket ?? "").trim();
     const lexical = (viewNode?.attributes.lexical ?? "").trim() === "yes";
     if (bucket && bucket !== "weekday-hour") throw new Error(`Unsupported grouping bucket: ${bucket}`);
     if (bucket && lexical) throw new Error("A list view cannot combine lexical and calendar bucketing.");
     if (bucket === "weekday-hour" && edges.length !== 1)
       throw new Error("A weekday-hour grouping requires one date/time property.");
-    if (lexical) groupWhere.push({ kind: "bind",
-      expression: { kind: "function", name: "STR", args: [groupValueExpression] }, as: privateVariable("group_label", "groupLabel") });
-    const groupKey: SparqlExpression = lexical ? termExpr(privateVariable("group_label", "groupLabel")) : groupValueExpression;
+    let groupCount: SparqlExpression = { kind: "aggregate", name: "COUNT", distinct: true, expression: termExpr(target) };
+    let producerTimeSeriesGroup: SparqlExpression[] = [];
     if (bucket === "weekday-hour") {
+      const parseProducerExpressions = (source: string): SparqlExpression[] => {
+        if (!viewNode || !source.trim()) return [];
+        return parseFctSortOrders(root, { ...viewNode, attributes: { ...viewNode.attributes,
+          "sort-asc": source, "sort-desc": "" } }).map(order => order.expression);
+      };
+      producerTimeSeriesGroup = parseProducerExpressions(viewNode?.attributes["group-by"] ?? "");
+      const producerCounts = parseProducerExpressions(viewNode?.attributes["group-count"] ?? "");
+      if (producerTimeSeriesGroup.length !== 2 || producerCounts.length !== 1)
+        throw new Error("Grouped time-series views require two producer group-by expressions and one group-count expression.");
+      groupCount = producerCounts[0];
       const datatype: SparqlExpression = { kind: "function", name: "DATATYPE", args: [groupValueExpression] };
       groupWhere.push({ kind: "filter", expression: binary("||",
         binary("=", datatype, termExpr(iriTerm("http://www.w3.org/2001/XMLSchema#dateTime"))),
         binary("=", datatype, termExpr(iriTerm("http://www.w3.org/2001/XMLSchema#date"))),
       ) });
-      groupWhere.push({ kind: "bind", expression: { kind: "function", name: "bif:dayname", args: [groupValueExpression] }, as: privateVariable("weekday", "weekday") });
-      groupWhere.push({ kind: "bind", expression: { kind: "function", name: "bif:hour", args: [groupValueExpression] }, as: privateVariable("hour", "hour") });
     }
+    if (lexical) groupWhere.push({ kind: "bind",
+      expression: { kind: "function", name: "STR", args: [groupValueExpression] }, as: privateVariable("group_label", "groupLabel") });
+    const groupKey: SparqlExpression = lexical ? termExpr(privateVariable("group_label", "groupLabel")) : groupValueExpression;
     const projections: SparqlProjection[] = bucket === "weekday-hour" ? [
-      { expression: termExpr(privateVariable("weekday", "weekday")), as: outputVariable("c1") },
-      { expression: termExpr(privateVariable("hour", "hour")), as: outputVariable("c2") },
+      { expression: producerTimeSeriesGroup[0], as: outputVariable("c1") },
+      { expression: producerTimeSeriesGroup[1], as: outputVariable("c2") },
       { expression: groupCount, as: outputVariable("ct") },
     ] : [
       { expression: groupKey, as: outputVariable("c1") },
@@ -2527,7 +2536,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     // Grouping and count semantics are produced above; ordering belongs to the FCT producer.
     const orderBy: SparqlOrder[] | undefined = sortOrders.length ? sortOrders : undefined;
     query = buildStatusSelect({ directives, projections, where: groupWhere,
-      groupBy: bucket === "weekday-hour" ? [termExpr(privateVariable("weekday", "weekday")), termExpr(privateVariable("hour", "hour"))] : [groupKey],
+      groupBy: bucket === "weekday-hour" ? producerTimeSeriesGroup : [groupKey],
       orderBy, limit, offset });
   } else if (view === FCT_VIEW_TYPES.LIST || valueView) {
     const valueLanguageWhere = graphTerm ? [{ kind: "graph", graph: graphTerm, patterns: [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)] } satisfies SparqlPattern] : [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)];

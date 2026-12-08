@@ -204,16 +204,16 @@ function parseFctSortOrders(root: XmlNode, viewNode: XmlNode | null): SparqlOrde
     if (ch === "(") depth++;
     else if (ch === ")") { if (--depth < 0) fail(); }
     else if (ch === "?" ) {
-      const match = source.slice(i + 1).match(/^([A-Za-z][A-Za-z0-9]*)/);
-      if (!match || !/^[a-z][a-z0-9]*$/.test(match[1]) || !knownIds.has(match[1])) fail();
-      i += match[1].length;
+      const nodeId = source.slice(i + 1).match(/^([A-Za-z][A-Za-z0-9]*)/)?.[1] ?? "";
+      if (!/^[a-z][a-z0-9]*$/.test(nodeId) || !knownIds.has(nodeId)) fail();
+      i += nodeId.length;
     } else if (ch === "," && depth === 0) push(i);
   }
   if (quote || iri || depth !== 0) fail();
   const last = source.slice(start).trim();
   if (!last) fail();
   expressions.push(last);
-  if (expressions.some(expression => /^(?:ASC|DESC)\\s*\\(/i.test(expression))) fail();
+  if (expressions.some(expression => /^(?:ASC|DESC)\s*\(/i.test(expression))) fail();
   return expressions.map(expression => ({
     expression: termExpr({ kind: "raw-term", value: expression }),
     direction: ascending ? "ASC" : "DESC",

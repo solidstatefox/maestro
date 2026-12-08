@@ -38,6 +38,7 @@ export function propertyUsageFacetQuery(tree: FctQueryTree, direction: PropertyU
   return setQueryViewAttributes(fctQueryTreeApi.getDataTree(tree), {
     type: direction === "subject" ? FCT_VIEW_TYPES.LIST_SUBJECTS : FCT_VIEW_TYPES.LIST_OBJECTS,
     limit: String(limit), offset: String(offset), sort: "count",
+    "sort-asc": null, "sort-desc": null, "count-expr": null, countAncestor: null,
   });
 }
 

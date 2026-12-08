@@ -319,6 +319,11 @@ export function createPersonalFacetValuesQuery(
 ): FctQueryTree {
   const clean = ungroupForMembers(sourceTree);
   const selected = nodeId ? findQueryNode(clean.children, nodeId) : null;
+  if (href) {
+    const focus = findGroupCarrier(clean)?.parentOfCarrier ?? clean;
+    const path = getPath(indexFctPaths<FctQueryTree | FctQueryNode>(clean), focus, href);
+    if (!path) throw new Error(`Personal facet href must resolve below the active focus: ${href}`);
+  }
   const values = !href && direction === "reverse" && selected?.name === "property-of"
     ? createPersonalRoleValuesQuery(clean, selected)
     : createPropertyWidgetQuery(clean, propertyUri, direction, nodeId, true, href);

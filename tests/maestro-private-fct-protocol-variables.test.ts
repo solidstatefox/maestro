@@ -94,11 +94,11 @@ const sortedListCountXml = (attributes: string, offset = 0) =>
 
 test("producer sort expressions are serialized mechanically for LIST_COUNT", () => {
   const ascending = compileFctXmlToSparql(sortedListCountXml('sort-asc="?p"'));
-  assert.match(ascending.query, /ORDER BY ASC\(\?p\)/);
+  assert.match(ascending.query, /ORDER BY ASC\s*\(\?p\)/);
   const descending = compileFctXmlToSparql(sortedListCountXml('sort-desc="COUNT(*)"'));
-  assert.match(descending.query, /ORDER BY DESC\(COUNT\(\*\)\)/);
+  assert.match(descending.query, /ORDER BY DESC\s*\(COUNT\(\*\)\)/);
   const compound = compileFctXmlToSparql(sortedListCountXml('sort-asc="STR(?p), COUNT(*)"'));
-  assert.match(compound.query, /ORDER BY ASC\(STR\(\?p\)\) ASC\(COUNT\(\*\)\)/);
+  assert.match(compound.query, /ORDER BY ASC\s*\(STR\(\?p\)\) ASC\(COUNT\(\*\)\)/);
 });
 
 test("migrated LIST_COUNT views have no implicit compiler ordering", () => {
@@ -131,7 +131,7 @@ test("producer sort identity survives query clone, serialization, and data snaps
 test("producer ordering is identical across paginated FCT requests", () => {
   const first = compileFctXmlToSparql(sortedListCountXml('sort-desc="COUNT(*)"', 0)).query;
   const second = compileFctXmlToSparql(sortedListCountXml('sort-desc="COUNT(*)"', 20)).query;
-  const order = /ORDER BY DESC\(COUNT\(\*\)\)/;
+  const order = /ORDER BY DESC\s*\(COUNT\(\*\)\)/;
   assert.match(first, order);
   assert.match(second, order);
   assert.match(second, /OFFSET 20/);
@@ -142,11 +142,11 @@ test("Calendar producers sort by their canonical carrier bucket expressions", ()
   const xml = `<query xmlns="${BASE}" id="a" addr="$ALL$@https://example.org/sparql">`+
     `<property id="p" iri="urn:date"><view type="years" limit="20" offset="0" sort-asc="SUBSTR(STR(?p), 1, 4)"/></property></query>`;
   const compiled = compileFctXmlToSparql(xml);
-  assert.match(compiled.query, /ORDER BY ASC\(SUBSTR\(STR\(\?p\), 1, 4\)\)/);
+  assert.match(compiled.query, /ORDER BY ASC\s*\(SUBSTR\(STR\(\?p\), 1, 4\)\)/);
   const weeksXml = xml.replace('type="years"', 'type="weeks"')
     .replace('SUBSTR(STR(?p), 1, 4)', 'sql:round_week(?p)');
   const weeks = compileFctXmlToSparql(weeksXml);
-  assert.match(weeks.query, /ORDER BY ASC\(sql:round_week\(\?p\)\)/);
+  assert.match(weeks.query, /ORDER BY ASC\s*\(sql:round_week\(\?p\)\)/);
 });
 
 test("grouped time-series expressions use canonical grouping and focus node IDs", () => {
@@ -156,7 +156,7 @@ test("grouped time-series expressions use canonical grouping and focus node IDs"
   const compiled = compileFctXmlToSparql(xml);
   assert.match(compiled.query, /bif:dayname\(\?p\)/);
   assert.match(compiled.query, /bif:hour\(\?p\)/);
-  assert.match(compiled.query, /ORDER BY ASC\(bif:dayname\(\?p\)\) ASC\(bif:hour\(\?p\)\) ASC\(COUNT\(DISTINCT \?a\)\)/);
+  assert.match(compiled.query, /ORDER BY ASC\s*\(bif:dayname\(\?p\)\) ASC\(bif:hour\(\?p\)\) ASC\(COUNT\(DISTINCT \?a\)\)/);
   assert.doesNotMatch(compiled.query, /ORDER BY[^\n]*\?groupValue/);
 });
 
@@ -164,8 +164,8 @@ test("Categories hierarchy retains its deprecated parent-and-child ordering", ()
   const xml = `<query xmlns="${BASE}" id="a" addr="$ALL$@https://example.org/sparql">`+
     `<class id="c" iri="urn:Class"/><view type="classes" tree="yes" limit="20" offset="0" sort-asc="?a"/></query>`;
   const compiled = compileFctXmlToSparql(xml);
-  assert.match(compiled.query, /ORDER BY ASC\(\?[a-z][a-z0-9_]*parent\) ASC\(\?[a-z][a-z0-9_]*facet_class\)/);
-  assert.doesNotMatch(compiled.query, /ORDER BY ASC\(\?a\)/);
+  assert.match(compiled.query, /ORDER BY ASC\s*\(\?[a-z][a-z0-9_]*parent\) ASC\(\?[a-z][a-z0-9_]*facet_class\)/);
+  assert.doesNotMatch(compiled.query, /ORDER BY ASC\s*\(\?a\)/);
 });
 
 test("sort attributes cannot refer to view IDs that do not bind SPARQL variables", () => {
@@ -187,7 +187,7 @@ test("Categories Group By producer supplies its distinct-focus count expression"
   const xml = serializeFctQuery(categories);
   assert.match(xml, /sort-desc="COUNT\(DISTINCT \?a\)"/);
   const compiled = compileFctXmlToSparql(xml);
-  assert.match(compiled.query, /ORDER BY DESC\(COUNT\(DISTINCT \?a\)\)/);
+  assert.match(compiled.query, /ORDER BY DESC\s*\(COUNT\(DISTINCT \?a\)\)/);
 });
 
 test("Analyze Table header sorting updates FCT state and never reorders loaded rows locally", () => {

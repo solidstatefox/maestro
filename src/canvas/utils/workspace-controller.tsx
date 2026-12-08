@@ -60,6 +60,7 @@ import { PERSONAL_PERSPECTIVE_URI, personalPerspectiveFromUri, personalPerspecti
 
 import { callOpenApiService } from "@/lib/service-client";
 import { graphServerDescription, loadGraphServerMetadata, readPersistedGraphServerMetadata, persistGraphServerMetadata, introspectGraphServerMetadata } from "@/lib/server-metadata";
+import { readMaestroWidgetTimeouts } from "@/lib/maestro-query-timeouts";
 import { createMaestroViewDiscoveryController } from "@/lib/app-lifecycle/view-discovery";
 import { recordGraphServerStatusObservation, retryGraphServerStatusObservations } from "@/lib/client-graph-server-status-history";
 import { createAuthenticationActions, useAuthenticationSessionLifecycle } from "@/canvas/controllers/authentication";
@@ -1871,11 +1872,12 @@ useEffect(() => {
         };
         // Manual refresh must own its progress callback even if a separate
         // first-touch load for this endpoint is already in flight.
+        const metadataRequestTimeoutMs = readMaestroWidgetTimeouts().serverMetadata * 1000;
         const refreshed = await introspectGraphServerMetadata(target, signal, undefined,
-          software => updateEndpointSoftware(target, software), onBifProgress, onBifBatchError);
+          software => updateEndpointSoftware(target, software), onBifProgress, onBifBatchError, metadataRequestTimeoutMs);
         await persistGraphServerMetadata(refreshed, signal, foregroundOwner);
         return refreshed;
-      }, executionSignal, viewActorSnapshot.context.generation).then(metadata => {
+      }, controller.signal, viewActorSnapshot.context.generation).then(metadata => {
         updateEndpointMetadata(metadata.endpoint, metadata);
         window.dispatchEvent(new CustomEvent("maestro:graph-server-metadata-refresh-complete", {
           detail: { endpoint, success: true },
@@ -1909,8 +1911,8 @@ useEffect(() => {
     updateEndpointMetadataStatus(endpoint, "loading");
     const controller = new AbortController();
     const metadataTimeoutSeconds = readMaestroWidgetTimeouts().serverMetadata;
-    const timeoutSignal = metadataTimeoutSeconds > 0 ? AbortSignal.timeout(metadataTimeoutSeconds * 1000) : null;
-    const executionSignal = timeoutSignal ? AbortSignal.any([controller.signal, timeoutSignal]) : controller.signal;
+    // The Sheet value is a per-request deadline, not a deadline for the whole
+    // catalog. Every later batch gets a fresh timeout budget.
     void queryViewController.execute(foregroundOwner, async signal => {
       const cached = await readPersistedGraphServerMetadata(endpoint, signal, foregroundOwner).catch(() => null);
       if (cached) {
@@ -1918,7 +1920,7 @@ useEffect(() => {
         return cached;
       }
       const discovered = await loadGraphServerMetadata(endpoint, signal, undefined,
-        software => updateEndpointSoftware(endpoint, software));
+        software => updateEndpointSoftware(endpoint, software), undefined, undefined, metadataTimeoutSeconds * 1000);
       // A failed personal-store write must not discard a complete live catalog.
       await persistGraphServerMetadata(discovered, signal, foregroundOwner).catch(error => {
         browserLog.warn("graph-server.metadata.persist-failed", { endpoint, error });
@@ -1930,12 +1932,12 @@ useEffect(() => {
     }).catch(error => {
       settled = true;
       if (graphServerMetadataAttemptRef.current.get(endpoint) === attemptToken) graphServerMetadataAttemptRef.current.delete(endpoint);
-      const timedOut = Boolean(timeoutSignal?.aborted && !controller.signal.aborted);
+      const timedOut = error instanceof DOMException && error.name === "TimeoutError";
       const aborted = error instanceof DOMException && error.name === "AbortError";
       if (!cancelled && aborted) {
         updateEndpointMetadataStatus(endpoint, "cancelled", "Metadata lookup was cancelled by the foreground query lifecycle.");
       } else if (!cancelled) {
-        const diagnostic = timedOut ? `Graph Server metadata identification timed out after ${metadataTimeoutSeconds} seconds (Sheet setting).` : error instanceof Error ? error.message : String(error);
+        const diagnostic = timedOut ? `Graph Server metadata identification request timed out after ${metadataTimeoutSeconds} seconds (Sheet setting).` : error instanceof Error ? error.message : String(error);
         updateEndpointMetadataStatus(endpoint, "failed", diagnostic);
         browserLog.warn("graph-server.metadata.first-touch-failed", { endpoint, error });
       }

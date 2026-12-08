@@ -493,7 +493,7 @@ function toNode(name: string, value: unknown): XmlNode {
 function iri(value: string): SparqlTerm | null {
   const trimmed = value.trim();
   const expanded = expandRdfCurie(trimmed);
-  return /^[A-Za-z][A-Za-z0-9+.-]*:[^\s<>"{}|^\\u0000-\u0020]*$/.test(expanded) ? iriTerm(expanded) : null;
+  return /^[A-Za-z][A-Za-z0-9+.-]*:[^\s<>"{}|^`\\]*$/.test(expanded) ? iriTerm(expanded) : null;
 }
 
 function valueTerm(node: XmlNode, preserveLexicalForm = false): SparqlTerm | null {

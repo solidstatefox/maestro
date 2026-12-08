@@ -74,8 +74,14 @@ export function useGraphServersState() {
     });
   }, [selectionController]);
   const observeGraphServerQuery = observeAndCollectGraphServerQuery;
+  /** Publish a terminal or in-progress metadata lifecycle independently of query queue activity. */
+  const updateEndpointMetadataStatus = useCallback((url: string, status: NonNullable<EndpointOption["metadataStatus"]>, error = "") => {
+    graphServerMetadataStatusByUrlRef.current.set(url, {status, ...(error ? {error} : {})});
+    setGraphServerMetadataRevision(value => value + 1);
+  }, []);
   /** Publish the software/version probe immediately, before potentially lengthy BIF enumeration. */
   const updateEndpointSoftware = useCallback((url: string, software: GraphServerSoftware) => {
+    graphServerMetadataStatusByUrlRef.current.set(url, {status:"loading"});
     // Keep first-touch identity even if the endpoint's Shared directory row
     // has not been registered yet. URL hydration and directory hydration race
     // independently; the later row must inherit this already-resolved result.

@@ -103,7 +103,11 @@ test("producer sort expressions are serialized mechanically for LIST_COUNT", () 
 
 test("migrated LIST_COUNT views have no implicit compiler ordering", () => {
   const compiled = compileFctXmlToSparql(sortedListCountXml(""));
+  const withLegacySheetFlag = compileFctXmlToSparql(sortedListCountXml(""),
+    undefined, false, false, false, false, undefined, undefined, undefined, undefined, undefined,
+    false, false, undefined, true);
   assert.doesNotMatch(compiled.query, /ORDER BY/i);
+  assert.doesNotMatch(withLegacySheetFlag.query, /ORDER BY/i);
   assert.match(compiled.query, /GROUP BY \\?p/);
   assert.match(compiled.query, /COUNT\\(\\*\\)/);
 });
@@ -139,6 +143,10 @@ test("Calendar producers sort by their canonical carrier bucket expressions", ()
     `<property id="p" iri="urn:date"><view type="years" limit="20" offset="0" sort-asc="SUBSTR(STR(?p), 1, 4)"/></property></query>`;
   const compiled = compileFctXmlToSparql(xml);
   assert.match(compiled.query, /ORDER BY ASC\\(SUBSTR\\(STR\\(\\?p\\), 1, 4\\)\\)/);
+  const weeksXml = xml.replace('type="years"', 'type="weeks"')
+    .replace('SUBSTR(STR(?p), 1, 4)', 'sql:round_week(?p)');
+  const weeks = compileFctXmlToSparql(weeksXml);
+  assert.match(weeks.query, /ORDER BY ASC\\(sql:round_week\\(\\?p\\)\\)/);
 });
 
 test("grouped time-series expressions use canonical grouping and focus node IDs", () => {

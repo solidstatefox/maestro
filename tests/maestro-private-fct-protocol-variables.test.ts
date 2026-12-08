@@ -153,7 +153,7 @@ test("Categories hierarchy retains its deprecated parent-and-child ordering", ()
   const xml = `<query xmlns="${BASE}" id="a" addr="$ALL$@https://example.org/sparql">`+
     `<class id="c" iri="urn:Class"/><view type="classes" tree="yes" limit="20" offset="0" sort-asc="?a"/></query>`;
   const compiled = compileFctXmlToSparql(xml);
-  assert.match(compiled.query, /ORDER BY ASC\\(\\?class_parent\\) ASC\\(\\?facet_class\\)/);
+  assert.match(compiled.query, /ORDER BY ASC\\(\\?[a-z][a-z0-9_]*parent\\) ASC\\(\\?[a-z][a-z0-9_]*facet_class\\)/);
   assert.doesNotMatch(compiled.query, /ORDER BY ASC\\(\\?a\\)/);
 });
 

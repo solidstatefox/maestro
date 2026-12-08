@@ -1849,6 +1849,7 @@ useEffect(() => {
       const endpoint = (event as CustomEvent<{endpoint?:string}>).detail?.endpoint?.trim() ?? "";
       if (!endpoint || !fctEndpoints.some(item => item.url === endpoint && graphServerUrlMatches(item.url, authoritativeServerUrl, item.schemeInferred))) return;
       const controller = new AbortController();
+      updateEndpointMetadataStatus(endpoint, "loading");
       void queryViewController.execute(foregroundOwner, async signal => {
         const target = validGraphServerUrl(authoritativeServerUrl);
         if (!target) throw new Error("The active Graph Server URL is invalid.");

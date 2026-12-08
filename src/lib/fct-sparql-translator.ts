@@ -170,10 +170,13 @@ function parseFctSortOrders(root: XmlNode, viewNode: XmlNode | null): SparqlOrde
   const source = ascending || descending;
   if (!source) return [];
   if (source.length > 8192) throw new Error("Malformed FCT Query: sort expression exceeds 8192 characters.");
-  const knownIds = new Set<string>();
+  const rootId = /^[a-z][a-z0-9]*$/.test(root.attributes.id ?? "") ? root.attributes.id : "s1";
+  const knownIds = new Set<string>([rootId]);
   const collect = (node: XmlNode): void => {
+    // Only query-root and relationship nodes introduce canonical SPARQL
+    // variables. View, class, value, anchor and axis IDs are not bindings.
     const id = node.attributes.id ?? "";
-    if (id) knownIds.add(id);
+    if (id && (node.name === "property" || node.name === "property-of")) knownIds.add(id);
     node.children.forEach(collect);
   };
   collect(root);

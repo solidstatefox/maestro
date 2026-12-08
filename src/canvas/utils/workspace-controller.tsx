@@ -1849,6 +1849,8 @@ useEffect(() => {
       const endpoint = (event as CustomEvent<{endpoint?:string}>).detail?.endpoint?.trim() ?? "";
       if (!endpoint || !fctEndpoints.some(item => item.url === endpoint && graphServerUrlMatches(item.url, authoritativeServerUrl, item.schemeInferred))) return;
       const controller = new AbortController();
+      const timeoutSignal = AbortSignal.timeout(20_000);
+      const executionSignal = AbortSignal.any([controller.signal, timeoutSignal]);
       updateEndpointMetadataStatus(endpoint, "loading");
       void queryViewController.execute(foregroundOwner, async signal => {
         const target = validGraphServerUrl(authoritativeServerUrl);
@@ -1859,14 +1861,15 @@ useEffect(() => {
           : await loadGraphServerMetadata(target, signal, undefined, software => updateEndpointSoftware(target, software));
         await persistGraphServerMetadata(refreshed, signal, foregroundOwner);
         return refreshed;
-      }, controller.signal, viewActorSnapshot.context.generation).then(metadata => {
+      }, executionSignal, viewActorSnapshot.context.generation).then(metadata => {
         updateEndpointMetadata(metadata.endpoint, metadata);
         window.dispatchEvent(new CustomEvent("maestro:graph-server-metadata-refresh-complete", {
           detail: { endpoint, success: true },
         }));
       }).catch(error => {
-        const aborted = error instanceof DOMException && error.name === "AbortError";
-        const diagnostic = aborted ? "Metadata refresh was cancelled." : error instanceof Error ? error.message : String(error);
+        const timedOut = timeoutSignal.aborted && !controller.signal.aborted;
+        const aborted = controller.signal.aborted;
+        const diagnostic = timedOut ? "Graph Server metadata refresh timed out after 20 seconds." : aborted ? "Metadata refresh was cancelled." : error instanceof Error ? error.message : String(error);
         updateEndpointMetadataStatus(endpoint, aborted ? "cancelled" : "failed", diagnostic);
         if (!aborted) {
           browserLog.warn("graph-server.metadata.refresh-failed", { endpoint, error });
@@ -1892,6 +1895,8 @@ useEffect(() => {
     let settled = false;
     updateEndpointMetadataStatus(endpoint, "loading");
     const controller = new AbortController();
+    const timeoutSignal = AbortSignal.timeout(20_000);
+    const executionSignal = AbortSignal.any([controller.signal, timeoutSignal]);
     void queryViewController.execute(foregroundOwner, async signal => {
       const cached = await readPersistedGraphServerMetadata(endpoint, signal, foregroundOwner).catch(() => null);
       if (cached) {
@@ -1905,14 +1910,15 @@ useEffect(() => {
         browserLog.warn("graph-server.metadata.persist-failed", { endpoint, error });
       });
       return discovered;
-    }, controller.signal, viewActorSnapshot.context.generation).then(metadata => {
+    }, executionSignal, viewActorSnapshot.context.generation).then(metadata => {
       settled = true;
       if (!cancelled) updateEndpointMetadata(endpoint, metadata);
     }).catch(error => {
       settled = true;
       if (graphServerMetadataAttemptRef.current.get(endpoint) === attemptToken) graphServerMetadataAttemptRef.current.delete(endpoint);
-      if (!cancelled && !(error instanceof DOMException && error.name === "AbortError")) {
-        const diagnostic = error instanceof Error ? error.message : String(error);
+      const timedOut = timeoutSignal.aborted && !controller.signal.aborted;
+      if (!cancelled && (timedOut || !(error instanceof DOMException && error.name === "AbortError"))) {
+        const diagnostic = timedOut ? "Graph Server metadata identification timed out after 20 seconds." : error instanceof Error ? error.message : String(error);
         updateEndpointMetadataStatus(endpoint, "failed", diagnostic);
         browserLog.warn("graph-server.metadata.first-touch-failed", { endpoint, error });
       }

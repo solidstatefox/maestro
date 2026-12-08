@@ -460,7 +460,7 @@ function serializeSparqlQuery(document: SparqlDocument, optimize = true): string
   if (query.limit !== undefined) lines.push(`LIMIT ${query.limit}`);
   if (query.offset !== undefined) lines.push(`OFFSET ${query.offset}`);
   const body = lines.join("\n");
-  return [...RDF_PREFIXES.map(({prefix,namespace})=>`PREFIX ${prefix}: <${namespace}>`),body].join("\n");
+  return optimize ? [...RDF_PREFIXES.map(({prefix,namespace})=>`PREFIX ${prefix}: <${namespace}>`),body].join("\n") : body;
 }
 
 function asArray<T>(value: T | T[] | undefined): T[] {
@@ -2621,8 +2621,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     query = buildStatusSelect({ directives, distinct: true, projections: [{ expression: termExpr(target), as: outputVariable("c1") }], where: scopedWhere, orderBy: sortOrders.length ? sortOrders : undefined, limit, offset });
   }
   return {
-    query: root.children.some(function hasInline(node:XmlNode):boolean {return ["inline","function"].includes(node.attributes.derive ?? "") && (node.attributes.expression || "").includes("xsd:") || node.children.some(hasInline);})
-      ? `PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\n${query}` : query,
+    query,
     view,
     bindingAliases,
     limit,

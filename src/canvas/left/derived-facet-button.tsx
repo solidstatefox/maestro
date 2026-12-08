@@ -89,7 +89,7 @@ export function DerivedFacetButton({ source, coordinator, scope, generation, ses
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
   const controller=useRef<AbortController|null>(null);
-  useLayoutEffect(() => { setBusy(false); setError(""); return () => { controller.current?.abort(); controller.current=null; }; }, [source.id,source.attributes.iri,coordinator,scope.tab,scope.ribbon,generation,sessionKey,approvalRevision,tree]);
+  useLayoutEffect(() => { setBusy(false); setError(""); return () => { controller.current?.abort(); controller.current=null; }; }, [source.id,source.attributes.iri,coordinator,scope.tab,scope.ribbon,generation,sessionKey,approvalRevision,tree,enabledProviderUris]);
   const extract=async () => {
     if (busy) return;
     controller.current?.abort();

@@ -304,9 +304,9 @@ function findQueryView(nodes: FctQueryNode[]): FctQueryNode | null {
  * Each group's members are then built by createGroupMemberQuery, which clones
  * the source query, binds the heading value to the property and keeps the view
  * on the result resources. */
-/** Deprecated legacy count-sorted value-list used by Personal facets and Group By
- * headings. Keep its existing aggregation and ordering unchanged in this patch;
- * a later producer migration must preserve the countAncestor population scope. */
+/** Personal Properties/Roles supply an explicit count expression over the
+ * authoritative view carrier. Group By headings opt into the deferred legacy
+ * countAncestor path because their historical population scope is distinct. */
 export function createPersonalFacetValuesQuery(
   sourceTree: FctQueryTree,
   propertyUri: string,

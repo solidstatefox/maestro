@@ -1633,11 +1633,11 @@ export function PersonalFacetButtonTray({
   const approvedForScope = sessionActive && !!sessionKey && approval?.property === property &&
     approval.revision === approvalRevision && approval.sessionKey === sessionKey && approval.generation === generation && foregroundReady;
   const fields = approvedForScope ? approval.fields : [];
-  const regexProviders = [...new Map(fields.filter(field => field.providerUri).map(field => [field.providerUri!, {
+  const regexProviders = useMemo(() => [...new Map(fields.filter(field => field.providerUri).map(field => [field.providerUri!, {
     uri:field.providerUri!, label:field.providerLabel || field.label, icon:field.providerIcon || "mail",
-  }] as const)).values()];
-  const enabledRegexProviderUris = regexProviders.filter(provider => regexProviderEnabled[provider.uri] !== false).map(provider => provider.uri);
-  const enabledRegexFields = fields.filter(field => enabledRegexProviderUris.includes(field.providerUri ?? ""));
+  }] as const)).values()], [fields]);
+  const enabledRegexProviderUris = useMemo(() => regexProviders.filter(provider => regexProviderEnabled[provider.uri] !== false).map(provider => provider.uri), [regexProviders, regexProviderEnabled]);
+  const enabledRegexFields = useMemo(() => fields.filter(field => enabledRegexProviderUris.includes(field.providerUri ?? "")), [fields, enabledRegexProviderUris]);
   const {tree}=useFctQuery();
   function byRid(nodes:FctQueryNode[],rid:string):FctQueryNode|undefined{for(const n of nodes){if(n.attributes.rid===rid)return n;const found=byRid(n.children,rid);if(found)return found;}}
   const editSource=source&&["inline","function"].includes(source.attributes.derive??"")&&source.attributes.pid?byRid(tree.children,source.attributes.pid):undefined;

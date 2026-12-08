@@ -295,9 +295,9 @@ function findQueryView(nodes: FctQueryNode[]): FctQueryNode | null {
  * query must return values of that paper's publisher property. Move the active
  * view out of the <property-of> breadcrumb and onto its matching <property>.
  */
-/** Build the value-list query for Group By. It is the SAME query the matching
- * Personal facet widget runs to list its values (count-sorted), so every group
- * heading carries exactly the count shown next to that value in the facet:
+/** Build the value-list query for Group By. Reuse the Personal facet value
+ * population and distinct-resource count, but do not inherit its ordering policy.
+ * Group By values are unordered unless an explicit sort expression is supplied:
  *  - Category (rdf:type): the Categories facet's `classes` view;
  *  - forward property: createPropertyWidgetQuery(..., forPersonalFacet = true);
  *  - reverse role: the Roles widget's query (selected role values removed so
@@ -306,9 +306,9 @@ function findQueryView(nodes: FctQueryNode[]): FctQueryNode | null {
  * Each group's members are then built by createGroupMemberQuery, which clones
  * the source query, binds the heading value to the property and keeps the view
  * on the result resources. */
-/** Personal Properties/Roles supply an explicit count expression over the
- * authoritative view carrier. Group By headings opt into the deferred legacy
- * countAncestor path because their historical population scope is distinct. */
+/** Personal Properties/Roles and Group By use the explicit count projection.
+ * Their ordering is independent: only a supplied sort-asc/sort-desc expression
+ * may add ORDER BY. */
 export function createPersonalFacetValuesQuery(
   sourceTree: FctQueryTree,
   propertyUri: string,
@@ -316,7 +316,6 @@ export function createPersonalFacetValuesQuery(
   paging: { limit: number; offset: number },
   nodeId?: string,
   href?: string,
-  legacyCountSort = false,
 ): FctQueryTree {
   const clean = ungroupForMembers(sourceTree);
   const selected = nodeId ? findQueryNode(clean.children, nodeId) : null;
@@ -335,11 +334,8 @@ export function createPersonalFacetValuesQuery(
   const countExpression = `COUNT(DISTINCT ?${countCarrierId})`;
   return setQueryViewAttributes(values, {
     type: FCT_VIEW_TYPES.LIST,
-    ...(legacyCountSort ? { sort: "count", "sort-asc": null, "sort-desc": null,
-      "count-expr": null, countAncestor: countAncestor ?? null } : {
-      sort: null, "sort-asc": null, "sort-desc": countExpression,
-      "count-expr": countExpression, countAncestor: null,
-    }),
+    sort: null, "sort-asc": null, "sort-desc": countExpression,
+    "count-expr": countExpression, countAncestor: null,
     limit: String(paging.limit), offset: String(paging.offset),
   });
 }
@@ -350,18 +346,19 @@ export function createGroupValuesQuery(
   paging: { limit: number; offset: number } = { limit: 30, offset: 0 },
 ): FctQueryTree {
   if (!option.anchorId && option.direction === "forward" && option.uri === RDF_TYPE_URI) {
-    // Categories / Group By Categories owns its count ordering. The compiler
-    // receives only the complete aggregate expression, not a "count" policy.
+    // Categories retain the compiler's distinct-resource count projection;
+    // ordering is intentionally absent unless a caller supplies an explicit
+    // sort expression on the view.
     const tree = ungroupForMembers(sourceTree);
-    const carrierId = findViewCarrierId(tree);
     return setQueryViewAttributes(tree, {
-      type: FCT_VIEW_TYPES.CLASSES, sort: null, "sort-asc": null,
-      "sort-desc": `COUNT(DISTINCT ?${carrierId})`,
+      type: FCT_VIEW_TYPES.CLASSES, sort: null, "sort-asc": null, "sort-desc": null,
       limit: String(paging.limit), offset: String(paging.offset),
     });
   }
-  return createPersonalFacetValuesQuery(sourceTree, option.uri, option.direction, paging,
-    option.nodeId, option.anchorId ? option.nodeId : undefined, true);
+  const values = createPersonalFacetValuesQuery(sourceTree, option.uri, option.direction, paging,
+    option.nodeId, option.anchorId ? option.nodeId : undefined);
+  // Group By consumes the Personal facet count column but has no implicit sort permission.
+  return setQueryViewAttributes(values, { "sort-asc": null, "sort-desc": null });
 }
 
 /** Only Result group membership binds a heading to the existing path. The

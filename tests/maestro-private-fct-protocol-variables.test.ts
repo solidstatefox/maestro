@@ -1,8 +1,11 @@
 import test from "node:test";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import assert from "node:assert/strict";
 import { compileFctXmlToSparql } from "../src/lib/fct-sparql-translator";
 import { cloneFctQueryTree, snapshotFctQueryXml, parseFctAuthoringTree } from "../src/lib/fct-query-clone";
 import { serializeFctQuery } from "../src/lib/fct-query-serialize";
+import { createGroupValuesQuery } from "../src/lib/fct-query-derived";
 import { normalizeCompiledFctBindings } from "../src/lib/fct-protocol-bindings";
 import { buildFctCountSparql } from "../src/lib/fct-count-sparql";
 import type { FctQueryTree } from "../src/lib/fct-query";
@@ -160,4 +163,33 @@ test("Categories hierarchy retains its deprecated parent-and-child ordering", ()
 test("sort attributes cannot refer to view IDs that do not bind SPARQL variables", () => {
   const xml = sortedListCountXml('sort-asc="?v1"').replace('<view type="list-count"', '<view id="v1" type="list-count"');
   assert.throws(() => compileFctXmlToSparql(xml), /unknown FCT node ID/i);
+});
+
+
+test("Categories Group By producer supplies its distinct-focus count expression", () => {
+  const tree: FctQueryTree = {
+    name: "query",
+    attributes: { id: "a", addr: "$ALL$@https://example.org/sparql" },
+    children: [{ name: "view", id: "v", attributes: { type: "text" }, children: [] }],
+  };
+  const categories = createGroupValuesQuery(tree, {
+    uri: "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
+    direction: "forward", key: "class", label: "Categories", nodeId: "a",
+  }, { limit: 20, offset: 0 });
+  const xml = serializeFctQuery(categories);
+  assert.match(xml, /sort-desc="COUNT\\(DISTINCT \\?a\\)"/);
+  const compiled = compileFctXmlToSparql(xml);
+  assert.match(compiled.query, /ORDER BY DESC\\(COUNT\\(DISTINCT \\?a\\)\\)/);
+});
+
+test("Analyze Table header sorting updates FCT state and never reorders loaded rows locally", () => {
+  const table = readFileSync(resolve(process.cwd(), "src/components/maestro-analysis-data-table.tsx"), "utf8");
+  const page = readFileSync(resolve(process.cwd(), "src/canvas/tab/analyze/page.tsx"), "utf8");
+  const workspace = readFileSync(resolve(process.cwd(), "src/canvas/utils/workspace-controller.tsx"), "utf8");
+  assert.doesNotMatch(table, /sortedRows|sortValues/);
+  assert.match(table, /onSortChange\\(nodeId/);
+  assert.match(page, /onSortChange=\\{setAnalysisSort\\}/);
+  assert.match(workspace, /setNodeAttribute\\(next, activeView\\.id, "sort-asc"/);
+  assert.match(workspace, /replaceQueryTree\\(next\\)/);
+  assert.match(workspace, /"offset", "0"/);
 });

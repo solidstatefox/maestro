@@ -197,7 +197,7 @@ function parseFctSortOrders(root: XmlNode, viewNode: XmlNode | null): SparqlOrde
     if (iri) { if (ch === ">") iri = false; continue; }
     if (ch === '"' || ch === "'") { quote = ch; continue; }
     if (ch === "<" && /[A-Za-z][A-Za-z0-9+.-]*:/.test(source.slice(i + 1))) { iri = true; continue; }
-    if (/[{};#\\r\\n\\u0000]/.test(ch)) fail();
+    if (ch === "{" || ch === "}" || ch === ";" || ch === "#" || ch.charCodeAt(0) < 0x20) fail();
     if (ch === "(") depth++;
     else if (ch === ")") { if (--depth < 0) fail(); }
     else if (ch === "?" ) {

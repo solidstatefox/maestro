@@ -139,25 +139,34 @@ test("producer ordering is identical across paginated FCT requests", () => {
 
 
 test("Calendar producers sort by their canonical carrier bucket expressions", () => {
-  const xml = `<query xmlns="${BASE}" id="a" addr="$ALL$@https://example.org/sparql">`+
-    `<property id="p" iri="urn:date"><view type="years" limit="20" offset="0" sort-asc="SUBSTR(STR(?p), 1, 4)"/></property></query>`;
+  const xml = \`<query xmlns="\${BASE}" id="a" addr="$ALL$@https://example.org/sparql">\`+
+    \`<property id="p" iri="urn:date"><view type="years" limit="20" offset="0" bucket-expr="SUBSTR(STR(?p), 1, 4)" sort-asc="SUBSTR(STR(?p), 1, 4)"/></property></query>\`;
   const compiled = compileFctXmlToSparql(xml);
+  assert.match(compiled.query, /GROUP BY SUBSTR\(STR\(\?p\), 1, 4\)/);
   assert.match(compiled.query, /ORDER BY ASC\s*\(SUBSTR\(STR\(\?p\), 1, 4\)\)/);
   const weeksXml = xml.replace('type="years"', 'type="weeks"')
-    .replace('SUBSTR(STR(?p), 1, 4)', 'sql:round_week(?p)');
+    .replaceAll('SUBSTR(STR(?p), 1, 4)', 'sql:round_week(?p)');
   const weeks = compileFctXmlToSparql(weeksXml);
+  assert.match(weeks.query, /GROUP BY sql:round_week\(\?p\)/);
   assert.match(weeks.query, /ORDER BY ASC\s*\(sql:round_week\(\?p\)\)/);
+  assert.throws(() => compileFctXmlToSparql(xml.replace(/ bucket-expr="[^"]+"/, "")), /bucket-expr/i);
+  const producer = readFileSync(resolve(process.cwd(), "src/canvas/left/personal-date-facet.tsx"), "utf8");
+  assert.match(producer, /setAttribute\("bucket-expr", bucketExpression\)/);
+  assert.match(producer, /setAttribute\("sort-asc", bucketExpression\)/);
 });
 
 test("grouped time-series expressions use canonical grouping and focus node IDs", () => {
-  const xml = `<query xmlns="${BASE}" id="a" addr="$ALL$@https://example.org/sparql">`+
-    `<property id="p" iri="urn:date" group="true"/>`+
-    `<view type="list" bucket="weekday-hour" limit="20" offset="0" sort-asc="bif:dayname(?p), bif:hour(?p), COUNT(DISTINCT ?a)"/></query>`;
+  const xml = \`<query xmlns="\${BASE}" id="a" addr="$ALL$@https://example.org/sparql">\`+
+    \`<property id="p" iri="urn:date" group="true"/>\`+
+    \`<view type="list" bucket="weekday-hour" group-by="bif:dayname(?p), bif:hour(?p)" group-count="COUNT(DISTINCT ?a)" limit="20" offset="0" sort-asc="bif:dayname(?p), bif:hour(?p), COUNT(DISTINCT ?a)"/></query>\`;
   const compiled = compileFctXmlToSparql(xml);
   assert.match(compiled.query, /bif:dayname\(\?p\)/);
   assert.match(compiled.query, /bif:hour\(\?p\)/);
+  assert.match(compiled.query, /GROUP BY bif:dayname\(\?p\), bif:hour\(\?p\)/);
   assert.match(compiled.query, /ORDER BY ASC\s*\(bif:dayname\(\?p\)\) ASC\s*\(bif:hour\(\?p\)\) ASC\s*\(COUNT\(DISTINCT \?a\)\)/);
   assert.doesNotMatch(compiled.query, /ORDER BY[^\n]*\?groupValue/);
+  assert.doesNotMatch(compiled.query, /AS \?a_(?:weekday|hour)\b/);
+  assert.throws(() => compileFctXmlToSparql(xml.replace(/ group-count="[^"]+"/, "")), /group-count/i);
 });
 
 test("Categories hierarchy retains its deprecated parent-and-child ordering", () => {

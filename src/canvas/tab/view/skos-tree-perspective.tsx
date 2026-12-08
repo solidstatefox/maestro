@@ -8,10 +8,11 @@ import {ErrorDetails} from "@/components/ui/error-details";
 import {IncompleteWidgetIndicator} from "@/canvas/utils/incomplete-widget";
 import type {WorkspaceController} from "@/canvas/utils/workspace-controller";
 import {bindForegroundTask} from "@/lib/app-lifecycle/foreground-task";
+import {SKOS_TREE_PERSPECTIVE_URI} from "@/lib/app-lifecycle/query-view-ownership";
 import {foregroundSparqlTransport} from "@/lib/app-lifecycle/foreground-sparql";
 import {readSkosPerspectiveData,type SkosAggregateCard,type SkosPerspectiveData} from "@/lib/skos-tree";
 import {toLabel} from "@/lib/uri-labels";
-const URI="urn:maestro:view:skos-tree";
+const URI=SKOS_TREE_PERSPECTIVE_URI;
 const number=(n:number)=>new Intl.NumberFormat(undefined,{maximumFractionDigits:3}).format(n);
 export function SkosTreePerspective({workspace}:{workspace:WorkspaceController}){
  const [cards,setCards]=useState<SkosAggregateCard[]>([]),[nextId,setNextId]=useState(1),[closed,setClosed]=useState<Set<string>>(()=>new Set());

@@ -31,6 +31,7 @@ export const lifecycleScope = (scope: MaestroQueryScope): MaestroLifecycleScope 
   (scope.tab === "record" || scope.tab === "personal") && scope.ribbon === "session" ? scope.tab :
   (scope.tab === "results" || scope.tab === "groups") && scope.ribbon === "presentation" ? scope.tab : null;
 
+export const SKOS_TREE_PERSPECTIVE_URI = "urn:maestro:view:skos-tree";
 export const DEFAULT_QUERY_VIEW_SELECTION: MaestroQueryViewSelection = {
   tab: "browse", viewPanel: "perspectives", viewProvider: null,
   selectedViewUri: "", selectedViewLabel: "", selectedAnalysisUri: "", selectedAnalysisLabel: "", histogram: false,
@@ -116,8 +117,16 @@ function resolveAdmission(selection: MaestroQueryViewSelection, e: ForegroundEvi
   if (!personal) return phase("waiting");
   const pageReady = !e.searching && e.queryPhase === "ready" && e.committedOperation === e.queryOperation && e.loadedIdentity === e.queryIdentity;
   if (selection.viewPanel === "providers") return selection.viewProvider && pageReady ? phase("catalog", e.sessionKey) : phase("discovery", e.sessionKey);
-  if (!perspectiveContextValid(e,access) || perspectives.scope !== e.perspectiveScope)
-    return phase("discovery", e.sessionKey);
+  if (!perspectiveContextValid(e,access)) return phase("discovery", e.sessionKey);
+  // The built-in SKOS Tree consumes the active FCT query directly. Unlike a
+  // discovered Results-page perspective, its hierarchy and numeric projections
+  // are independent of Results pagination/completion, but remain under the same
+  // authenticated foreground owner and cancellation lifecycle.
+  if (selection.viewPanel !== "providers" && selection.selectedViewUri === SKOS_TREE_PERSPECTIVE_URI) {
+    const key = JSON.stringify([e.perspectiveScope, e.queryIdentity, e.queryOperation, SKOS_TREE_PERSPECTIVE_URI]);
+    return { phase: "perspective", key, furnitureKey: "", computationKey: "" };
+  }
+  if (perspectives.scope !== e.perspectiveScope) return phase("discovery", e.sessionKey);
   const provider = perspectives.items.find(item => item.uri === selection.selectedViewUri);
   if (!provider || !pageReady)
     return phase("discovery", e.sessionKey);

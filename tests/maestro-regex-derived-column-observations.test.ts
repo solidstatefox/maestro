@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { compileFctDerivedColumnObservation } from "../src/lib/fct-sparql-translator";
+import { POST as fctPost } from "../src/app/proxy/api/fct/route";
 import { cloneFctQueryTree, parseFctAuthoringTree, snapshotFctQueryXml } from "../src/lib/fct-query-clone";
 
 const ADDRESS = "$ALL$@https://example.org/sparql";
@@ -20,14 +21,14 @@ const regexNode = (options: { iri: string; id: string; rid: string; capture: str
 const splitNode = (iri: string, id: string, rid: string, pid = "g") =>
   '<property iri="' + iri + '" label="Split" derive="split" splitPattern="," pid="' +
   pid + '" rid="' + rid + '" id="' + id + '"/>';
-const queryXml = (derived: string, sourceChildren = "", sourceName: "property" | "property-of" = "property") =>
+const queryXml = (derived: string, sourceChildren = "", sourceName: "property" | "property-of" = "property", viewType: "text" | "merge-values" = "text") =>
   '<?xml version="1.0" encoding="UTF-8"?>\n' +
   '<query xmlns="http://openlinksw.com/services/facets/1.0/" inference="" same-as="" timeout="20000" addr="' +
   ADDRESS + '" id="a" ctr="z" uctr="a" rctr="z" version="0.8">\n' +
   '  <text id="o">christmas</text>\n' +
   '  <' + sourceName + ' iri="https://example.org/source" rid="g" id="r">' + sourceChildren +
   '</' + sourceName + '>\n' + derived + '\n' +
-  '  <view type="text" limit="100" offset="0" id="m"/>\n</query>';
+  '  <view type="' + viewType + '" limit="100" offset="0" id="m"/>\n</query>';
 const compile = (xml: string, iri: string) =>
   compileFctDerivedColumnObservation(xml, iri, PAGE, ADDRESS, "all");
 
@@ -124,4 +125,62 @@ test("count compiler and merge-values route retain derived observation and resul
   assert.match(route, /compileFctDerivedColumnObservation\(args\.projectionScope/);
   assert.match(route, /const resource=row\.obsItem\?\.value,value=row\.obsValue/);
   assert.match(route, /rows\[key\]/);
+});
+
+
+test("merge-values Regex captures execute through the real FCT route and map results to their resource columns", async () => {
+  const resource = "https://example.org/merge-values-item";
+  const source = "https://example.org/publication";
+  const firstIri = "urn:maestro:derived:user-regex:route-location";
+  const secondIri = "urn:maestro:derived:user-regex:route-publisher";
+  const first = regexNode({ iri: firstIri, id: "s", rid: "h", capture: "1" });
+  const second = regexNode({ iri: secondIri, id: "t", rid: "i", capture: "2" });
+  const xml = queryXml(first + second, "", "property", "merge-values")
+    .replace('addr="' + ADDRESS + '"', 'addr="$ALL$@https://8.8.8.8/sparql"')
+    .replace('<property iri="https://example.org/source" rid="g" id="r">', '<property iri="https://example.org/source" rid="g" id="r"/>')
+    .replace('</property>', '');
+  const originalFetch = globalThis.fetch;
+  const queries: string[] = [];
+  globalThis.fetch = async (_input, init) => {
+    const query = new URLSearchParams(String(init?.body ?? "")).get("query") ?? "";
+    queries.push(query);
+    let payload: unknown;
+    if (query.includes("obsValue")) {
+      const value = query.includes('AS ?s') ? "London" : "Oxford University Press";
+      payload = { head: { vars: ["obsItem", "obsValue"] }, results: { bindings: [{
+        obsItem: { type: "uri", value: resource }, obsValue: { type: "literal", value },
+      }] } };
+    } else if (query.includes("?resource ?column ?value")) {
+      payload = { head: { vars: ["resource", "column", "value"] }, results: { bindings: [{
+        resource: { type: "uri", value: resource },
+        column: { type: "literal", value: "r" },
+        value: { type: "literal", value: "London : Oxford University Press" },
+      }] } };
+    } else {
+      payload = { head: { vars: ["c1"] }, results: { bindings: [{
+        c1: { type: "uri", value: resource },
+      }] } };
+    }
+    return new Response(JSON.stringify(payload), { status: 200, headers: { "Content-Type": "application/sparql-results+json" } });
+  };
+  try {
+    const response = await fctPost(new Request("http://localhost/proxy/api/fct", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ queryXml: xml }),
+    }));
+    const body = await response.text();
+    assert.equal(response.status, 200, body);
+    const observationQueries = queries.filter(query => query.includes("obsValue"));
+    assert.equal(observationQueries.length, 2, "The FCT route must dispatch each virtual derived column through the observation compiler");
+    assert.ok(observationQueries.some(query => query.includes('"$1"') && query.includes("AS ?s")));
+    assert.ok(observationQueries.some(query => query.includes('"$2"') && query.includes("AS ?t")));
+    assert.ok(body.includes('property="' + firstIri + '"'));
+    assert.ok(body.includes('property="' + secondIri + '"'));
+    assert.ok(body.includes("<fct:value>London</fct:value>"));
+    assert.ok(body.includes("<fct:value>Oxford University Press</fct:value>"));
+    assert.ok(queries.some(query => query.includes("?resource ?column ?value")), "The physical source column must still use RDF triple projection");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

@@ -134,7 +134,8 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
                     onToggleAll={(checked) => setAnalysisSelection({ pageKey: analysisSelectionPageKey, keys: checked ? analysisRowKeys : [] })}
                     columns={analysisTable.columns.map((col, i): MaestroDataColumn => ({
                       id: col.nodeId || `${col.kind}:${col.label}:${i}`,
-                      sortNodeId: col.nodeId || (col.kind === "result" ? analysisSortCarrierId : undefined),
+                      sortNodeId: col.kind === "result" ? analysisSortCarrierId
+                        : analyzeTableHeaderNodes.some((node) => node.id === col.nodeId && (node.name === "property" || node.name === "property-of")) ? col.nodeId : undefined,
                       label: col.label,
                       width: analysisColumnWidths[col.nodeId || `${col.kind}:${col.label}`] ?? (i === 0 ? 240 : 190),
                       headerStyle: col.headerStyle,

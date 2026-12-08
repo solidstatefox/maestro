@@ -33,10 +33,12 @@ export function facetTrayActions(actions: readonly LeftWidgetTrayAction[]) {
   };
 }
 export type FacetTrayActions = ReturnType<typeof facetTrayActions>;
-export function LeftWidgetButtonTray({ actions, threshold = 4 }: {
+export function LeftWidgetButtonTray({ actions, threshold = 4, alwaysVisible = false }: {
   actions: LeftWidgetTrayAction[];
   /** Number of direct buttons before overflow; remainder live in the ellipsis. */
   threshold?: number;
+  /** Use when the tray is embedded in a facet row rather than a hoverable header. */
+  alwaysVisible?: boolean;
 }) {
   const hosts = useRef(new Map<string, HTMLSpanElement>());
   const available = actions.filter(action => action.when !== false);
@@ -54,8 +56,8 @@ export function LeftWidgetButtonTray({ actions, threshold = 4 }: {
     <TooltipContent>{action.label}</TooltipContent>
   </Tooltip>;
   return <div data-left-widget-button-tray className="inline-flex shrink-0 items-center gap-1">
-    {visible.map(action => <span key={action.id} data-tray-action={action.id} className={`inline-flex h-7 w-7 shrink-0 items-center justify-center opacity-0 transition-opacity group-hover/header:opacity-100 group-focus-within/header:opacity-100 has-[:focus-visible]:opacity-100 [&>button]:!size-7 [&>button]:!min-h-7 [&>button]:!min-w-7 [&_[data-facet-tray-button]]:!size-7 [&_[data-facet-tray-button]]:!min-h-7 [&_[data-facet-tray-button]]:!min-w-7 ${action.id==="inline"||action.id==="edit-derived"?"pointer-events-none group-hover/header:pointer-events-auto has-[:focus-visible]:pointer-events-auto":""}`}>{button(action)}</span>)}
-    {hidden.length > 0 && <span data-tray-action="overflow" className="inline-flex shrink-0 opacity-0 transition-opacity group-hover/header:opacity-100 group-focus-within/header:opacity-100">
+    {visible.map(action => <span key={action.id} data-tray-action={action.id} className={`inline-flex h-7 w-7 shrink-0 items-center justify-center ${alwaysVisible ? "opacity-100" : "opacity-0 transition-opacity group-hover/header:opacity-100 group-focus-within/header:opacity-100 has-[:focus-visible]:opacity-100"} [&>button]:!size-7 [&>button]:!min-h-7 [&>button]:!min-w-7 [&_[data-facet-tray-button]]:!size-7 [&_[data-facet-tray-button]]:!min-h-7 [&_[data-facet-tray-button]]:!min-w-7 ${action.id==="inline"||action.id==="edit-derived"?"pointer-events-none group-hover/header:pointer-events-auto has-[:focus-visible]:pointer-events-auto":""}`}>{button(action)}</span>)}
+    {hidden.length > 0 && <span data-tray-action="overflow" className={`inline-flex shrink-0 ${alwaysVisible ? "opacity-100" : "opacity-0 transition-opacity group-hover/header:opacity-100 group-focus-within/header:opacity-100"}`}>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>{completeFacetButton(facetButtonFactory(<Ellipsis className="size-4" aria-hidden="true" />), {"type":"button", "aria-label":"More widget actions", "title":"More widget actions"})}</DropdownMenuTrigger>
         <DropdownMenuContent align="end">

@@ -22,6 +22,7 @@ type CompilerState = {
   patterns: string[];
   errors: string[];
   relationBindings: Map<string,string>;
+  namespaces: Readonly<Record<string,string>>;
 };
 
 function escapeSparqlString(value: string): string {
@@ -42,7 +43,7 @@ function valueTerm(node: FctQueryNode): string | null {
   const value = normalizeFctValue(node.text);
   const datatype = node.attributes.datatype ?? "";
   const language = node.attributes["xml:lang"] ?? node.attributes.lang ?? "";
-  if (datatype === "uri" || datatype === "url") return iriTerm(value);
+  if (datatype === "uri" || datatype === "url") return iriTerm(value, namespaces);
   if (datatype === "bnode" || datatype === "blank-node") return null;
   const lexical = `"${escapeSparqlString(value)}"`;
   if (language) {
@@ -54,7 +55,7 @@ function valueTerm(node: FctQueryNode): string | null {
   }
   // FCT's native datatype shortcuts (e.g. dateTime) are XSD types.
   const xsdTypes = new Set(["boolean", "decimal", "integer", "int", "long", "short", "byte", "double", "float", "date", "dateTime", "time", "gYear", "gYearMonth", "nonNegativeInteger", "positiveInteger", "unsignedLong", "unsignedInt"]);
-  const datatypeIri = iriTerm(xsdTypes.has(datatype) ? `http://www.w3.org/2001/XMLSchema#${datatype}` : datatype);
+  const datatypeIri = iriTerm(xsdTypes.has(datatype) ? `http://www.w3.org/2001/XMLSchema#${datatype}` : datatype, namespaces);
   return datatypeIri ? `${lexical}^^${datatypeIri}` : null;
 }
 
@@ -106,7 +107,7 @@ function appendValueFilter(node: FctQueryNode, subject: string, state: CompilerS
     }
     for (const [bound, operator] of [[start, ">="], [end, "<="]] as const) {
       if (bound === undefined) continue;
-      const term = valueTerm({ ...node, text: bound });
+      const term = valueTerm({ ...node, text: bound }, state.namespaces);
       if (!term) {
         state.errors.push("Invalid FCT range bound.");
         return;
@@ -115,7 +116,7 @@ function appendValueFilter(node: FctQueryNode, subject: string, state: CompilerS
     }
     return;
   }
-  const term = valueTerm(node);
+  const term = valueTerm(node, state.namespaces);
   if (!term) {
     state.errors.push("The query contains a value term that cannot be represented safely in SPARQL.");
     return;
@@ -199,7 +200,7 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
             break;
           }
           const sourceValuePredicate=node.attributes.sourceValuePredicate || "";
-          const predicate=sourceValuePredicate ? iriTerm(sourceValuePredicate) : null;
+          const predicate=sourceValuePredicate ? iriTerm(sourceValuePredicate, state.namespaces) : null;
           if (sourceValuePredicate && !predicate) {
             state.errors.push("Derived split sourceValuePredicate must be a valid RDF predicate IRI.");
             break;
@@ -247,7 +248,7 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
           compileNodes(node.children, related, state);
           break;
         }
-        const predicate = iriTerm(node.attributes.iri);
+        const predicate = iriTerm(node.attributes.iri, state.namespaces);
         if (!predicate) {
           state.errors.push(`The FCT <${node.name}> node has a missing or unsupported IRI.`);
           break;
@@ -386,7 +387,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
     };
     relocate(clone);
     const inner: CompilerState = {nextVariable: 1, viewVariable: null, patterns: [], errors: [],
-      relationBindings: new Map(), references: {rootId, subjects, omitted, buildPopulation}};
+      relationBindings: new Map(), namespaces: state.namespaces, references: {rootId, subjects, omitted, buildPopulation}};
     compileNodes(clone.children, `?${state.references?.rootId || "fct0"}`, inner);
     if (inner.errors.length) throw new Error(inner.errors.join(" "));
     if (!inner.viewVariable) throw new Error(`Malformed FCT Query: fromView target "${targetId}" has no population.`);
@@ -397,7 +398,11 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
       ? `GRAPH ${iriTerm(scopedGraph)} {\n      ${body}\n    }` : body;
     return `{ SELECT DISTINCT (${inner.viewVariable} AS ${member}) WHERE {\n    ${scopedBody}\n  } }`;
   };
+  const namespaces = Object.freeze(Object.fromEntries(Object.entries(tree.attributes)
+    .filter(([name, value]) => name.startsWith("xmlns:") && typeof value === "string" && value.length > 0)
+    .map(([name, value]) => [name.slice(6), value])));
   const state: CompilerState = {
+    namespaces,
     nextVariable: 0,
     viewVariable: null,
     patterns: [],
@@ -461,7 +466,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
   if (indexLetter) {
     if (!/^[A-Z]$/.test(indexLetter)) return null;
     const props = [...new Set((viewNode?.attributes.indexLabels || "http://www.w3.org/2000/01/rdf-schema#label").split(/[\s,]+/).filter(Boolean))];
-    if (!props.length || props.length > 20 || props.some((prop) => !iriTerm(prop))) return null;
+    if (!props.length || props.length > 20 || props.some((prop) => !iriTerm(prop, state.namespaces))) return null;
     const available = props.map((prop) => `<${prop}>`).join(", ");
     state.patterns.push(`${state.viewVariable} ?maestroIndexPredicate ?maestroIndexLabel .`);
     state.patterns.push(`FILTER (?maestroIndexPredicate IN (${available}))`);
@@ -510,7 +515,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
     // Normalize the provider's date, dateTime, gYearMonth, gYear and canonical
     // date-like strings to sortable *day* bounds. Partial dates have a different
     // earliest/latest possible day, so MIN and MAX use separate bindings.
-    const predicate = iriTerm(temporalPredicate);
+    const predicate = iriTerm(temporalPredicate, state.namespaces);
     if (!predicate || extension) return null;
     // A temporal-domain query carries its <view> directly on this property.
     // The view variable is therefore already the date literal: do not add
@@ -538,7 +543,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
     extraProjections = ` (MIN(?facetLex) AS ${domainAlias("min")}) (MAX(?facetLex) AS ${domainAlias("max")})`;
   }
   if (extension) {
-    const predicate = iriTerm(extension.predicate);
+    const predicate = iriTerm(extension.predicate, state.namespaces);
     const targetNode=extension.nodeId ? byId.get(extension.nodeId) : undefined;
     const valueNode=targetNode && (targetNode.name === "property" || targetNode.name === "property-of") ? targetNode : null;
     // A selected FCT relationship keeps the established ?root_ct binding;

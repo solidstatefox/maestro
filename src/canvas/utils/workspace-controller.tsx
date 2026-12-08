@@ -9052,7 +9052,7 @@ useEffect(() => {
   }
 
   function boundValueNodes(node: FctQueryNode | undefined): FctQueryNode[] {
-    return (node?.children ?? []).filter((child) => child.name === "value" && (Boolean(child.text) || hasValueRange(child) || Boolean(child.attributes.from || child.attributes.fromView)));
+    return (node?.children ?? []).filter((child) => child.name === "value" && (child.attributes.op !== "regex" || child.attributes.enabled === "true") && (Boolean(child.text) || hasValueRange(child) || Boolean(child.attributes.from || child.attributes.fromView)));
   }
 
   function boundValueLabel(value: FctQueryNode): string {
@@ -9588,7 +9588,7 @@ useEffect(() => {
     const showMinus = !isRootCarrierRow || rootTextOrValue || rootClassesOnThisNode.length > 0 || rootStatusesOnThisNode.length > 0;
     const lockedNode = protectedNode && !isRootCarrierRow;
     const visibleChildren = node.children.filter((child) =>
-      child.name !== "axis" && child.name !== "view" && (child.uiKey !== "query-view" && child.id !== "query-view") && child.name !== "class" && child.name !== "status" && !(inlinesValues && child.name === "value" && (Boolean(child.text) || hasValueRange(child) || child.attributes.from || child.attributes.fromView)));
+      child.name !== "axis" && child.name !== "view" && (child.uiKey !== "query-view" && child.id !== "query-view") && child.name !== "class" && child.name !== "status" && !(child.name === "value" && child.attributes.op === "regex" && child.attributes.enabled !== "true") && !(inlinesValues && child.name === "value" && (Boolean(child.text) || hasValueRange(child) || child.attributes.from || child.attributes.fromView)));
     const hasVisibleChildren = visibleChildren.length > 0;
     const isCollapsed = collapsedQueryNodeIds.has(node.id);
     const toggleCollapsed = () => setCollapsedQueryNodeIds((current) => {

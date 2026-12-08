@@ -43,9 +43,24 @@ import { Check, Copy, Download, WrapText, Play } from "lucide-react";
 import { sparqlEditorUrl } from "@/lib/fct-execution-address";
 import type { HTMLAttributes } from "react";
 
+const regexEditorMode = StreamLanguage.define({
+  token(stream) {
+    if (stream.match(/\\\\./)) return "string";
+    if (stream.match(/\\(\\?(?:[:=!]|<[=!])/)) return "keyword";
+    if (stream.match(/\\(\\?<[^>]+>/)) return "variableName";
+    if (stream.match(/\\[[^\\]]*\\]/)) return "string";
+    if (stream.match(/[(){}\\[\\]]/)) return "punctuation";
+    if (stream.match(/[|*+?]/)) return "operator";
+    if (stream.match(/[\\^$]/)) return "atom";
+    if (stream.match(/\\d+/)) return "number";
+    stream.next();
+    return null;
+  },
+});
+
 type CodeBlockProps = Omit<HTMLAttributes<HTMLDivElement>, "children" | "onChange"> & {
   code: string;
-  language?: "xml" | "sparql" | string;
+  language?: "xml" | "sparql" | "regex" | string;
   filename?: string;
   /** Graph@endpoint of this particular displayed query; never inferred from Browse. */
   executionAddr?: string;
@@ -95,7 +110,8 @@ export function CodeBlock({
     if (!editable || !editorHost.current) return;
     const mode = language.trim().toLowerCase();
     const languageExtension = mode === "sparql" ? StreamLanguage.define(sparql)
-      : mode === "latex" ? StreamLanguage.define(stex) : [];
+      : mode === "latex" ? StreamLanguage.define(stex)
+      : mode === "regex" ? regexEditorMode : [];
     const state = EditorState.create({
       doc: code,
       extensions: [

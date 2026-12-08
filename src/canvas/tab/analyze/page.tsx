@@ -132,7 +132,6 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
                     onToggleAll={(checked) => setAnalysisSelection({ pageKey: analysisSelectionPageKey, keys: checked ? analysisRowKeys : [] })}
                     columns={analysisTable.columns.map((col, i): MaestroDataColumn => ({
                       id: col.nodeId || `${col.kind}:${col.label}:${i}`,
-                      nodeId: col.nodeId,
                       label: col.label,
                       width: analysisColumnWidths[col.nodeId || `${col.kind}:${col.label}`] ?? (i === 0 ? 240 : 190),
                       headerStyle: col.headerStyle,

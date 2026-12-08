@@ -36,6 +36,43 @@ function headerThemeFromStyle(style:CSSProperties|undefined):Partial<Theme>{
  if(cell.baseFontStyle)theme.headerFontStyle=cell.baseFontStyle;
  return theme;
 }
+function createGridTheme(isDark:boolean):Theme{
+ const base=getDefaultTheme();
+ const styles=typeof document!=="undefined"?window.getComputedStyle(document.documentElement):null;
+ const color=(token:string,fallback:string)=>styles?.getPropertyValue(token).trim()||fallback;
+ const foreground=isDark?"#e5ecf7":"#111827";
+ const mutedForeground=isDark?"#94a3b8":"#64748b";
+ const border=isDark?"#263954":"#cbd5e1";
+ const muted=isDark?"#111c2e":"#f1f5f9";
+ const secondary=isDark?"#17243a":"#e2e8f0";
+ const accent=isDark?"#233653":"#dbeafe";
+ return {...base,
+  accentColor:color("--primary",isDark?"#7aa2f7":"#2563eb"),
+  accentFg:color("--primary-foreground","#ffffff"),
+  accentLight:color("--accent",accent),
+  bgCell:color("--background",isDark?"#080f20":"#ffffff"),
+  bgCellMedium:color("--muted",muted),
+  bgHeader:color("--secondary",secondary),
+  bgHeaderHovered:color("--accent",accent),
+  bgHeaderHasFocus:color("--accent",accent),
+  bgBubble:color("--muted",muted),
+  bgBubbleSelected:color("--accent",accent),
+  bgSearchResult:color("--accent",accent),
+  bgIconHeader:color("--secondary",secondary),
+  fgIconHeader:color("--foreground",foreground),
+  textBubble:color("--foreground",foreground),
+  textDark:color("--foreground",foreground),
+  textMedium:color("--muted-foreground",mutedForeground),
+  textLight:color("--muted-foreground",mutedForeground),
+  textHeader:color("--foreground",foreground),
+  textHeaderSelected:color("--primary-foreground","#ffffff"),
+  textGroupHeader:color("--foreground",foreground),
+  borderColor:color("--border",border),
+  horizontalBorderColor:color("--border",border),
+  drilldownBorder:color("--border",border),
+  linkColor:color("--primary",isDark?"#7aa2f7":"#2563eb"),
+ };
+}
 function nodeTitle(node:ReactNode):string|undefined{
  if(!isValidElement(node))return undefined;
  const title=(node.props as {title?:unknown}).title;
@@ -52,8 +89,12 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
  const [activeSelection,setActiveSelection]=useState<GridSelection>({rows:CompactSelection.empty(),columns:CompactSelection.empty()});
  const { resolvedTheme } = useTheme();
  const { visualTheme } = useMaestroVisualTheme();
- const [theme,setTheme]=useState<Theme>(()=>getDefaultTheme(typeof document!=="undefined"&&document.documentElement.classList.contains("dark")));
- useEffect(()=>{const isDark=resolvedTheme==="dark"||(resolvedTheme===undefined&&document.documentElement.classList.contains("dark"));const styles=window.getComputedStyle(document.documentElement);const color=(token:string,fallback:string)=>styles.getPropertyValue(token).trim()||fallback;setTheme({...getDefaultTheme(isDark),accentColor:color("--primary","#2563eb"),accentFg:color("--primary-foreground","#ffffff"),accentLight:color("--accent","#dbeafe"),bgCell:color("--background","#ffffff"),bgCellMedium:color("--muted","#f1f5f9"),bgHeader:color("--secondary","#e2e8f0"),bgHeaderHovered:color("--accent","#dbeafe"),bgHeaderHasFocus:color("--accent","#dbeafe"),bgBubble:color("--muted","#f1f5f9"),bgBubbleSelected:color("--accent","#dbeafe"),bgSearchResult:color("--accent","#dbeafe"),bgIconHeader:color("--secondary","#e2e8f0"),fgIconHeader:color("--foreground","#111827"),textBubble:color("--foreground","#111827"),textDark:color("--foreground","#111827"),textMedium:color("--muted-foreground","#64748b"),textLight:color("--muted-foreground","#64748b"),textHeader:color("--foreground","#111827"),textHeaderSelected:color("--primary-foreground","#ffffff"),textGroupHeader:color("--foreground","#111827"),borderColor:color("--border","#cbd5e1"),horizontalBorderColor:color("--border","#cbd5e1"),drilldownBorder:color("--border","#cbd5e1"),linkColor:color("--primary","#2563eb")});},[resolvedTheme,visualTheme]);
+ const [theme,setTheme]=useState<Theme>(()=>createGridTheme(typeof document!=="undefined"&&document.documentElement.classList.contains("dark")));
+ useEffect(()=>{
+  const root=document.documentElement;
+  const isDark=resolvedTheme==="dark"||(resolvedTheme!=="light"&&root.classList.contains("dark"));
+  setTheme(createGridTheme(isDark));
+ },[resolvedTheme,visualTheme]);
  const sortedRows=useMemo(()=>{
   if(!sort)return rows;
   const index=columns.findIndex(column=>column.id===sort.id);
@@ -79,7 +120,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   if(source?.bubbles?.length)return {kind:GridCellKind.Bubble,data:source.bubbles,allowOverlay:false,copyData:source.copy,themeOverride};
   const displayData=present?"●":source?source.display:text||"—";
   const data=source?.copy??(column===0&&row?.uri?row.uri:(nodeTitle(cell)??text)||"");
-  return {kind:GridCellKind.Text,data,displayData,allowOverlay:false,allowWrapping:true,readonly:true,hoverEffect:column===0,copyData:data,themeOverride,contentAlign:source?.align??(cellStyle?.textAlign==="right"||cellStyle?.textAlign==="center"?cellStyle.textAlign:"left"),verticalAlignment:"center"};
+  return {kind:GridCellKind.Text,data,displayData,allowOverlay:false,allowWrapping:true,readonly:true,hoverEffect:column===0,copyData:data,themeOverride,contentAlign:source?.align??(cellStyle?.textAlign==="right"||cellStyle?.textAlign==="center"?cellStyle.textAlign:"left")};
  },[sortedRows,cellStyle]);
  const handleSelection=useCallback((selection:GridSelection)=>{
   setActiveSelection(selection);

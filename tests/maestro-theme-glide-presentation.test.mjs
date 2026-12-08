@@ -23,9 +23,11 @@ test('storage migration retains synchronous theme bootstrap mirrors', () => {
 
 test('Glide starts from the matching light or dark default palette and centers comparison marks', () => {
   const table = read('../src/components/maestro-analysis-data-table.tsx');
-  assert.match(table, /getDefaultTheme\(isDark\)/);
+  assert.match(table, /getDefaultTheme\(\)/);
+  assert.match(table, /createGridTheme\(isDark\)/);
+  assert.match(table, /isDark\?"#e5ecf7":"#111827"/);
   assert.match(table, /source\?\.align/);
-  assert.match(table, /verticalAlignment:"center"/);
+  assert.match(table, /contentAlign:source\?\.align/);
   assert.match(table, /compactColumns/);
   const page = read('../src/canvas/tab/analyze/page.tsx');
   assert.match(page, /Compact columns/);

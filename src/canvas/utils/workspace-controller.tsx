@@ -1918,7 +1918,13 @@ useEffect(() => {
     });
     return () => {
       cancelled = true;
-      if (!settled) updateEndpointMetadataStatus(endpoint, "cancelled", "Metadata lookup was cancelled before completion.");
+      if (!settled) {
+        // Release the endpoint claim synchronously. The next foreground
+        // generation (and React Strict Mode remount) must be able to retry;
+        // waiting for the rejected promise's catch handler can strand it.
+        graphServerMetadataAttemptRef.current.delete(endpoint);
+        updateEndpointMetadataStatus(endpoint, "cancelled", "Metadata lookup was cancelled before completion.");
+      }
       controller.abort();
     };
   }, [authoritativeServerUrl, queryViewController, foregroundOwner.tab, foregroundOwner.ribbon,

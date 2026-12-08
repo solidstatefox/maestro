@@ -2544,6 +2544,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       subjectTerm = path[path.length - 1 - distance];
     }
     const valueProjection: SparqlProjection = { expression: termExpr(target), as: outputVariable("c1") };
+    // Deprecated Group By value-list producer path: preserve its existing counted projection and sort policy until migrated.
     if (view === FCT_VIEW_TYPES.LIST && isCountSorted) {
       // Start from the same DISTINCT value projection and scoped population as
       // Results, adding only the counted membership term. Deduplicate pairs

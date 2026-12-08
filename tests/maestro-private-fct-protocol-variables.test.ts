@@ -61,7 +61,7 @@ test('scalar numeric domain uses root-owned output aliases, not ?ct, ?min, or ?m
    {aggregate:'MAX',expression:'xsd:decimal(?facetValue)',alias:'max'}
  ]});
  assert.ok(query);
- assert.match(query,/COUNT\(DISTINCT \?a\) AS \?a_ct/);
+ assert.match(query,/COUNT\(DISTINCT \?a\) AS \?a_out_ct/);
  assert.match(query,/AS \?a_out_min/);
  assert.match(query,/AS \?a_out_max/);
  assert.doesNotMatch(query,/AS \?(?:ct|min|max)\b/);
@@ -162,7 +162,7 @@ test("grouped time-series expressions use canonical grouping and focus node IDs"
   const compiled = compileFctXmlToSparql(xml);
   assert.match(compiled.query, /bif:dayname\(\?p\)/);
   assert.match(compiled.query, /bif:hour\(\?p\)/);
-  assert.match(compiled.query, /GROUP BY bif:dayname\(\?p\), bif:hour\(\?p\)/);
+  assert.match(compiled.query, /GROUP BY bif:dayname\(\?p\) bif:hour\(\?p\)/);
   assert.match(compiled.query, /ORDER BY ASC\s*\(bif:dayname\(\?p\)\) ASC\s*\(bif:hour\(\?p\)\) ASC\s*\(COUNT\(DISTINCT \?a\)\)/);
   assert.doesNotMatch(compiled.query, /ORDER BY[^\n]*\?groupValue/);
   assert.doesNotMatch(compiled.query, /AS \?a_(?:weekday|hour)\b/);
@@ -216,7 +216,7 @@ test("Personal Properties and Roles producers publish explicit focus-count expre
     assert.match(xml, /sort-desc="COUNT\(DISTINCT \?a\)"/);
     assert.doesNotMatch(xml, /sort="count"|countAncestor=/);
     const compiled = compileFctXmlToSparql(xml);
-    assert.match(compiled.query, /COUNT\(DISTINCT \?a\) AS \?a_ct/);
+    assert.match(compiled.query, /COUNT\(DISTINCT \?a\) AS \?a_out_ct/);
     assert.match(compiled.query, /ORDER BY DESC\s*\(COUNT\(DISTINCT \?a\)\)/);
     assert.match(compiled.query, /GROUP BY \?[pr]/);
   }

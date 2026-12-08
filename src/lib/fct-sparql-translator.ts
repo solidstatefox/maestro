@@ -497,10 +497,23 @@ function toNode(name: string, value: unknown): XmlNode {
 function iri(value: string): SparqlTerm | null {
   const trimmed = value.trim();
   const prefixed = /^([A-Za-z][A-Za-z0-9_-]*):([A-Za-z0-9_][A-Za-z0-9._~-]*)$/.exec(trimmed);
-  if (prefixed && activeFctNamespaces[prefixed[1]]) return { kind: "raw-term", value: trimmed };
+  if (prefixed) {
+    if (activeFctNamespaces[prefixed[1]]) return { kind: "raw-term", value: trimmed };
+    if (!["http", "https", "urn", "mailto", "ftp", "file", "data", "tag", "tel", "did", "ipfs"].includes(prefixed[1].toLowerCase())) return null;
+  }
   return /^[A-Za-z][A-Za-z0-9+.-]*:[^\s<>"{}|^\`\\\u0000-\u0020]*$/.test(trimmed) ? iriTerm(trimmed) : null;
 }
 
+function namespacesFromFctXml(xml: string, root: XmlNode): Readonly<Record<string, string>> {
+  const rootTag = xml.match(/<query\b[^>]*>/i)?.[0] ?? "";
+  const raw = [...rootTag.matchAll(/\bxmlns:([A-Za-z][A-Za-z0-9_-]*)\s*=\s*(["'])(.*?)\2/g)];
+  const fromSource = Object.fromEntries(raw.map(match => [match[1], match[3]
+    .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")]));
+  const fromParser = Object.fromEntries(Object.entries(root.attributes)
+    .filter(([name, namespace]) => name.startsWith("xmlns:") && name.length > 6 && Boolean(namespace.trim()))
+    .map(([name, namespace]) => [name.slice(6), namespace.trim()]));
+  return Object.freeze({ ...fromParser, ...fromSource });
+}
 function valueTerm(node: XmlNode, preserveLexicalForm = false): SparqlTerm | null {
   const datatype = (node.attributes.datatype ?? "").trim();
   const language = (node.attributes["xml:lang"] ?? node.attributes.lang ?? "").trim();
@@ -1192,9 +1205,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
   const parsed = parser.parse(xml) as Record<string, unknown>;
   if (!parsed.query || typeof parsed.query !== "object" || Array.isArray(parsed.query)) throw new Error("The XML must have a query root element.");
   const root = toNode("query", parsed.query);
-  activeFctNamespaces = Object.freeze(Object.fromEntries(Object.entries(root.attributes)
-    .filter(([name, namespace]) => name.startsWith("xmlns:") && name.length > 6 && Boolean(namespace.trim()))
-    .map(([name, namespace]) => [name.slice(6), namespace.trim()])));
+  activeFctNamespaces = namespacesFromFctXml(xml, root);
   const findView = (nodes: XmlNode[]): XmlNode | null => {
     for (const node of nodes) {
       if (node.name === "view") return node;

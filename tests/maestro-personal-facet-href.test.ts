@@ -138,7 +138,7 @@ test("CORDIS Personal producer supplies its focus count while Group By preserves
   assert.doesNotMatch(personalXml,/<a\b|\bgroup=|transportedGroupTarget/);
   const personalQuery=compileFctXmlToSparql(personalXml).query;
   assert.match(personalQuery,/\(\?a8 AS \?a_out_c1\)/);
-  assert.match(personalQuery,/COUNT\(DISTINCT \?a\) AS \?a_ct/);
+  assert.match(personalQuery,/COUNT\(DISTINCT \?a\) AS \?a_out_ct/);
   assert.match(personalQuery,/GROUP BY \?a8/);
   assert.match(personalQuery,/ORDER BY DESC\s*\(COUNT\(DISTINCT \?a\)\)/);
   assert.ok(personalQuery.includes(classificationValue));
@@ -163,7 +163,7 @@ test("Nested Personal facet count uses its authoritative view carrier rather tha
   const personal=createPersonalFacetValuesQuery(tree,terminal,"forward",{limit:100,offset:0},undefined,"a8");
   const query=compileFctXmlToSparql(serializeFctQuery(personal)).query;
   assert.match(query,/\(\?a8 AS \?a_out_c1\)/);
-  assert.match(query,/COUNT\(DISTINCT \?ab\) AS \?a_ct/);
+  assert.match(query,/COUNT\(DISTINCT \?ab\) AS \?a_out_ct/);
   assert.match(query,/GROUP BY \?a8/);
   const legacy=createPersonalFacetValuesQuery(tree,terminal,"forward",{limit:100,offset:0},undefined,"a8",true);
   assert.throws(()=>compileFctXmlToSparql(serializeFctQuery(setQueryViewAttributes(legacy,{countAncestor:"99"}))),/countAncestor/);
@@ -173,7 +173,7 @@ test("LIST_COUNT still compiles its original raw-row aggregate and normal groupe
   const tree=source();
   const ordinary=createPersonalFacetValuesQuery(tree,classification,"forward",{limit:100,offset:0});
   const query=compileFctXmlToSparql(serializeFctQuery(ordinary)).query;
-  assert.match(query,/SELECT \(\?a3 AS \?a_out_c1\)\s+\(COUNT\(DISTINCT \?a\) AS \?a_ct\)/);
+  assert.match(query,/SELECT \(\?a3 AS \?a_out_c1\)\s+\(COUNT\(DISTINCT \?a\) AS \?a_out_ct\)/);
   assert.match(query,/GROUP BY \?a3/);
   assert.match(query,/ORDER BY DESC\s*\(COUNT\(DISTINCT \?a\)\)/);
   const listCount=compileFctXmlToSparql(serializeFctQuery(setQueryViewAttributes(ordinary,{type:"list-count",sort:"count","count-expr":null,"sort-desc":null}))).query;

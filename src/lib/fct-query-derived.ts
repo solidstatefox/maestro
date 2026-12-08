@@ -245,7 +245,9 @@ export function createPropertyWidgetQuery(
       propertyUri,
       direction === "forward" ? "property" : "property-of",
       copiedView,
-      `personal-${direction}-${encodeURIComponent(propertyUri)}`,
+      direction === "reverse" && selectedNodeId
+        ? selectedNodeId
+        : `personal-${direction}-${encodeURIComponent(propertyUri)}`,
     );
     // A personal facet still needs to enumerate values for an excluded
     // relationship. The exclusion remains untouched in the authoritative query;
@@ -344,12 +346,15 @@ export function createGroupValuesQuery(
   paging: { limit: number; offset: number } = { limit: 30, offset: 0 },
 ): FctQueryTree {
   if (!option.anchorId && option.direction === "forward" && option.uri === RDF_TYPE_URI) {
-    // Categories retain the compiler's distinct-resource count projection;
-    // ordering is intentionally absent unless a caller supplies an explicit
-    // sort expression on the view.
+    // Categories count distinct resources per class. Publish the complete
+    // producer expression on the FCT view; the compiler passes it through to
+    // ORDER BY without interpreting FCT node IDs.
     const tree = ungroupForMembers(sourceTree);
+    const countCarrierId = findViewCarrierId(tree);
+    if (!/^[a-z][a-z0-9]*$/.test(countCarrierId)) throw new Error("Categories count requires a canonical focus node ID.");
+    const countExpression = `COUNT(DISTINCT ?${countCarrierId})`;
     return setQueryViewAttributes(tree, {
-      type: FCT_VIEW_TYPES.CLASSES, sort: null, "sort-asc": null, "sort-desc": null,
+      type: FCT_VIEW_TYPES.CLASSES, sort: null, "sort-asc": null, "sort-desc": countExpression,
       limit: String(paging.limit), offset: String(paging.offset),
     });
   }

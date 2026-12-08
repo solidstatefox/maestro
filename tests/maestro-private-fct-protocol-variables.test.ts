@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { compileFctXmlToSparql } from "../src/lib/fct-sparql-translator";
+import { cloneFctQueryTree, snapshotFctQueryXml, parseFctAuthoringTree } from "../src/lib/fct-query-clone";
+import { serializeFctQuery } from "../src/lib/fct-query-serialize";
 import { normalizeCompiledFctBindings } from "../src/lib/fct-protocol-bindings";
 import { buildFctCountSparql } from "../src/lib/fct-count-sparql";
 import type { FctQueryTree } from "../src/lib/fct-query";
@@ -80,4 +82,50 @@ test('synset scoring also restores private c1, including when the population roo
     }]}}
   ,signal);
   assert.equal(rows[0].c1.value,'urn:match');
+});
+
+
+const sortedListCountXml = (attributes: string, offset = 0) =>
+  `<query xmlns="${BASE}" id="a" addr="$ALL$@https://example.org/sparql">`+
+  `<property iri="urn:governor" id="p"><view type="list-count" limit="20" offset="${offset}" ${attributes}/></property></query>`;
+
+test("producer sort expressions are serialized mechanically for LIST_COUNT", () => {
+  const ascending = compileFctXmlToSparql(sortedListCountXml('sort-asc="?p"'));
+  assert.match(ascending.query, /ORDER BY ASC\\(\\?p\\)/);
+  const descending = compileFctXmlToSparql(sortedListCountXml('sort-desc="COUNT(*)"'));
+  assert.match(descending.query, /ORDER BY DESC\\(COUNT\\(\\*\\)\\)/);
+  const compound = compileFctXmlToSparql(sortedListCountXml('sort-asc="STR(?p), COUNT(*)"'));
+  assert.match(compound.query, /ORDER BY ASC\\(STR\\(\\?p\\)\\) ASC\\(COUNT\\(\\*\\)\\)/);
+});
+
+test("migrated LIST_COUNT views have no implicit compiler ordering", () => {
+  const compiled = compileFctXmlToSparql(sortedListCountXml(""));
+  assert.doesNotMatch(compiled.query, /ORDER BY/i);
+  assert.match(compiled.query, /GROUP BY \\?p/);
+  assert.match(compiled.query, /COUNT\\(\\*\\)/);
+});
+
+test("sort expressions reject unknown node IDs, private aliases, and conflicting directions", () => {
+  assert.throws(() => compileFctXmlToSparql(sortedListCountXml('sort-asc="?missing"')), /unknown FCT node ID/i);
+  assert.throws(() => compileFctXmlToSparql(sortedListCountXml('sort-asc="?maestroUsageSubject"')), /unknown FCT node ID/i);
+  assert.throws(() => compileFctXmlToSparql(sortedListCountXml('sort-asc="?p" sort-desc="?a"')), /either sort-asc or sort-desc/i);
+});
+
+test("producer sort identity survives query clone, serialization, and data snapshots", () => {
+  const source = sortedListCountXml('sort-desc="COUNT(DISTINCT ?p)"');
+  const tree = parseFctAuthoringTree(source);
+  const exactClone = cloneFctQueryTree(tree, "exact");
+  const dataClone = cloneFctQueryTree(tree, "data");
+  assert.match(serializeFctQuery(exactClone), /sort-desc="COUNT\\(DISTINCT \\?p\\)"/);
+  assert.match(serializeFctQuery(dataClone), /sort-desc="COUNT\\(DISTINCT \\?p\\)"/);
+  assert.match(snapshotFctQueryXml(source, "data"), /sort-desc="COUNT\\(DISTINCT \\?p\\)"/);
+});
+
+test("producer ordering is identical across paginated FCT requests", () => {
+  const first = compileFctXmlToSparql(sortedListCountXml('sort-desc="COUNT(*)"', 0)).query;
+  const second = compileFctXmlToSparql(sortedListCountXml('sort-desc="COUNT(*)"', 20)).query;
+  const order = /ORDER BY DESC\\(COUNT\\(\\*\\)\\)/;
+  assert.match(first, order);
+  assert.match(second, order);
+  assert.match(second, /OFFSET 20/);
 });

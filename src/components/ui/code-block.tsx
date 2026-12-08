@@ -54,6 +54,7 @@ const regexEditorMode = StreamLanguage.define({
         stream.match("(?<=") || stream.match("(?<!")) return "keyword";
     if (stream.match(/\\d+/)) return "number";
     const ch = stream.next();
+    if (ch === undefined) return null;
     if ("()[]{}".includes(ch)) return "punctuation";
     if ("|*+?".includes(ch)) return "operator";
     if ("^$".includes(ch)) return "atom";

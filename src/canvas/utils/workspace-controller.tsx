@@ -1867,6 +1867,7 @@ useEffect(() => {
       }).catch(error => {
         const aborted = error instanceof DOMException && error.name === "AbortError";
         const diagnostic = aborted ? "Metadata refresh was cancelled." : error instanceof Error ? error.message : String(error);
+        updateEndpointMetadataStatus(endpoint, aborted ? "cancelled" : "failed", diagnostic);
         if (!aborted) {
           browserLog.warn("graph-server.metadata.refresh-failed", { endpoint, error });
           const failedEndpoint = fctEndpoints.find(item => graphServerUrlMatches(item.url, endpoint, item.schemeInferred));

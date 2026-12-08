@@ -22,7 +22,7 @@ export type LeftWidgetTrayAction = {
 };
 /** A capability built from only this widget's existing actions. No DOM clicks. */
 export function facetTrayActions(actions: readonly LeftWidgetTrayAction[]) {
-  const available = () => actions.filter(action => action.when !== false && action.onSelect);
+  const available = () => actions.filter(action => action.when !== false && action.render !== null && action.onSelect);
   return {
     list: () => available().map(({id,label,disabled}) => ({id,label,disabled: Boolean(disabled)})),
     press: (id: string): boolean => {
@@ -41,7 +41,9 @@ export function LeftWidgetButtonTray({ actions, threshold = 4, alwaysVisible = f
   alwaysVisible?: boolean;
 }) {
   const hosts = useRef(new Map<string, HTMLSpanElement>());
-  const available = actions.filter(action => action.when !== false);
+  // A null renderer without a selection handler is a placeholder, not an action.
+  // Keep it out of both direct slots and overflow so it cannot create a blank gap.
+  const available = actions.filter(action => action.when !== false && (action.render !== null || Boolean(action.onSelect)));
   const actionIds = new Set(available.map(action => action.id));
   if (actionIds.size !== available.length) throw new Error("Duplicate left-widget tray action id");
   const directButtons = Math.max(0, threshold);

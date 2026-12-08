@@ -103,7 +103,17 @@ export function initializeMaestroStorage(): Promise<void> {
       }
       // Remove legacy entries only after every non-disposable value has been
       // safely copied (or confirmed already present) in IndexedDB.
-      try { window.localStorage.clear(); } catch { /* legacy cleanup is best effort */ }
+      try {
+        // Keep the two synchronous bootstrap mirrors available to the
+        // beforeInteractive theme script. All other migrated legacy values
+        // can be removed because IndexedDB is now authoritative.
+        for (let index = window.localStorage.length - 1; index >= 0; index -= 1) {
+          const key = window.localStorage.key(index);
+          if (key !== null && key !== "theme" && key !== "maestro:visual-theme:v1") {
+            window.localStorage.removeItem(key);
+          }
+        }
+      } catch { /* legacy cleanup is best effort */ }
       indexedDbAvailable = true;
       initialized = true;
     } catch (error) {

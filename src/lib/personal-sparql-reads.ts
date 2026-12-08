@@ -71,7 +71,7 @@ export function buildAnalysisDiscoverySparql(graphs: DiscoveryGraphs, classes: s
   // A provider can match EITHER the FCT result population (legacy class
   // target) OR the validated structured RDF of the current History query.
   const queryConstraint = queryTargets.length ? `?uri IN (${queryTargets.map(uri=>`<${uri}>`).join(",")})` : "false";
-  return `PREFIX ma: <${MA}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
+  return `PREFIX ma: <${MA}> PREFIX mui: <${MUI}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
       SELECT ?uri ?label ?icon ?stylesheet ?order ?pageValidationShape WHERE {
         GRAPH <${shapes}> {
           ?uri a ma:Analysis, <${MUI}Provider> ; rdfs:label ?label ; mui:icon ?icon ; ma:stylesheet/rdf:value ?stylesheet .

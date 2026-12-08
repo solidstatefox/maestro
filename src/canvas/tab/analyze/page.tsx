@@ -14,7 +14,7 @@ import { toLabel } from "@/lib/uri-labels";
 
 import { MaestroAnalysisDataTable, type MaestroDataColumn, type MaestroDataRow } from "@/components/maestro-analysis-data-table";
 
-import { Dot, Download, ExternalLink } from "lucide-react";
+import { Columns3, Dot, Download, ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";
 import { readOverviewPopulation, type OverviewPopulation } from "@/lib/overview-population";
 import { OverviewNodeAnalytics } from "@/canvas/tab/view/overview-node-analytics";
@@ -56,6 +56,7 @@ function exportAnalysisTable(table:AnalysisTable,format:"csv"|"html",compare:boo
 
 export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController }) {
  const { activeBreadcrumbIndex, analysisColumnWidths, analysisError, analysisLoading, analysisRowKeys, analysisSelectedKeys, analysisSelectionPageKey, analysisTable, analysisValuesError, analyzeBreadcrumbTrail, analyzeHistogram, analyzeTableHeaderNodes, availableCompareFacets, changeResultsPage, effectiveCompareFacet, effectivePageSize, effectiveResultsTotalCount, histogramColumns, isCompareAnalysis, isSearching, readyAnalysisValues, results, resultsBatchRequestPending, resultsPageComplete, resultsPageSize, resultsPageSizeOptions, resultsUiPage, selectedAnalysisUri, setAnalysisSelection, setCentralTab, setCompareFacet, setResultsPageSize, setResultsUiPage, setSelectedUri, setWorkspaceTab, toggleAnalysisRow, visibleResultsPage, workspaceTab } = workspace;
+ const [compactColumns,setCompactColumns] = useState(false);
  const { renderScopeValueBadge, renderRootBreadcrumb, renderPathBreadcrumb } = createBreadcrumbRenderers(workspace);
  const nodeAnalyticsSelected = selectedAnalysisUri===NODE_ANALYTICS_ANALYSIS_URI;
  const overviewSelected = selectedAnalysisUri===OVERVIEW_PERSPECTIVE_URI;
@@ -111,6 +112,7 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
                   </MaestroSelect>
                 </div>}
                 {<div role="toolbar" aria-label="Analyze table actions" className="flex shrink-0 items-center gap-2 border-b bg-muted/30 px-3 py-1 text-muted-foreground">
+                   <button type="button" aria-pressed={compactColumns} className="inline-flex items-center gap-1.5 rounded border border-border/60 bg-background px-3 py-1 text-xs font-medium hover:bg-accent" onClick={()=>setCompactColumns(value=>!value)}><Columns3 aria-hidden="true" className="size-4"/>Compact columns</button>
                    <button type="button" className="inline-flex items-center gap-1.5 rounded border border-border/60 bg-background px-3 py-1 text-xs font-medium hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50" onClick={()=>analysisTable&&exportAnalysisTable(analysisTable,"csv",isCompareAnalysis)} disabled={!analysisTable||analysisTable.rows.length===0}><Download aria-hidden="true" className="size-4"/>CSV</button>
                    <button type="button" className="inline-flex items-center gap-1.5 rounded border border-border/60 bg-background px-3 py-1 text-xs font-medium hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50" onClick={()=>analysisTable&&exportAnalysisTable(analysisTable,"html",isCompareAnalysis)} disabled={!analysisTable||analysisTable.rows.length===0}><Download aria-hidden="true" className="size-4"/>HTML</button>
                  </div>}
@@ -124,12 +126,13 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
                   {!nodeAnalyticsSelected && analysisTable && analysisTable.rows.length === 0 && <MaestroEmptyResults onBrowse={() => setWorkspaceTab("browse")} title="No analysis results" description="No records match this analysis. Try the default Browse perspective."/>}
                   {!nodeAnalyticsSelected && analysisTable && analysisTable.rows.length > 0 && !(isCompareAnalysis && analyzeHistogram) && <MaestroAnalysisDataTable
                     label={isCompareAnalysis ? "Compare Table" : "Table"}
-                    tableStyle={analysisTable.tableStyle} headerStyle={analysisTable.headerStyle} cellStyle={analysisTable.cellStyle}
+                    tableStyle={analysisTable.tableStyle} headerStyle={analysisTable.headerStyle} cellStyle={analysisTable.cellStyle} compactColumns={compactColumns}
                     selectedKeys={analysisSelectedKeys}
                     onToggle={toggleAnalysisRow}
                     onToggleAll={(checked) => setAnalysisSelection({ pageKey: analysisSelectionPageKey, keys: checked ? analysisRowKeys : [] })}
                     columns={analysisTable.columns.map((col, i): MaestroDataColumn => ({
                       id: col.nodeId || `${col.kind}:${col.label}:${i}`,
+                      nodeId: col.nodeId,
                       label: col.label,
                       width: analysisColumnWidths[col.nodeId || `${col.kind}:${col.label}`] ?? (i === 0 ? 240 : 190),
                       headerStyle: col.headerStyle,
@@ -147,7 +150,7 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
                       cellValues: [
                         { display: row.label, copy: row.uri, activate: () => setSelectedUri(row.uri) },
                         ...row.cells.map((cell, index) => {
-                          if (isCompareAnalysis) return { display: cell.checked ? "●" : "", copy: cell.checked ? "Present" : "" };
+                          if (isCompareAnalysis) return { display: cell.checked ? "●" : "", copy: cell.checked ? "Present" : "", align: "center" as const };
                           const column = analysisTable.columns[index + 1];
                           const header = analyzeTableHeaderNodes.find((crumb) => crumb.id === column?.nodeId);
                           if (!header) return { display: "—", copy: "" };

@@ -33,12 +33,20 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     >
       <body className="h-full min-h-0 flex flex-col overflow-hidden font-sans">
         <Script src="/vendor/saxon-js/SaxonJS2.js" strategy="beforeInteractive" />
-        <Script id="maestro-visual-theme-bootstrap" strategy="beforeInteractive">
-          {`try {
+        <Script id="maestro-theme-bootstrap" strategy="beforeInteractive">
+          {`const root = document.documentElement;
+          try {
             const savedTheme = window.localStorage.getItem("maestro:visual-theme:v1");
-            document.documentElement.dataset.maestroTheme = ["default","nexus","tally","moxie","muse","quanta","wander"].includes(savedTheme) ? savedTheme : "default";
+            root.dataset.maestroTheme = ["default","nexus","tally","moxie","muse","quanta","wander"].includes(savedTheme) ? savedTheme : "default";
+            const savedMode = window.localStorage.getItem("theme");
+            const dark = savedMode === "dark" || (savedMode !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+            root.classList.toggle("dark", dark);
+            root.style.colorScheme = dark ? "dark" : "light";
           } catch {
-            document.documentElement.dataset.maestroTheme = "default";
+            root.dataset.maestroTheme = "default";
+            const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+            root.classList.toggle("dark", dark);
+            root.style.colorScheme = dark ? "dark" : "light";
           }`}
         </Script>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>

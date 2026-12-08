@@ -9,6 +9,7 @@
 <gttp://ggg.maestro.ecosys/shacl/provider/resource-status-machine>
     a mui:Provider, mui:StateMachineProvider ;
     rdfs:label "Resource read and visibility state machine"@en ;
+    mui:icon "eye" ;
     dct:description "Independent epistemic and visibility tracks sharing mui:status."@en ;
     sh:targetClass rdfs:Resource ;
     mui:statusTrack [ a mui:StatusTrack ; mui:trackDimension mui:ReadStatus ;
@@ -29,6 +30,7 @@
 <gttp://ggg.maestro.ecosys/shacl/provider/provider-approval-machine>
     a mui:Provider, mui:StateMachineProvider ;
     rdfs:label "Provider approval state machine"@en ;
+    mui:icon "shield-check" ;
     # ClassPolicy is not a mui:Provider. Its separate Record-formatting gate
     # remains directly approvable, but the same RDF/XState approval rules apply.
     sh:targetClass mui:Provider, mui:ClassPolicy ;
@@ -43,6 +45,7 @@
 <gttp://ggg.maestro.ecosys/shacl/provider/curator-approval-machine>
     a mui:Provider, mui:StateMachineProvider ;
     rdfs:label "Curator approval state machine"@en ;
+    mui:icon "shield" ;
     sh:targetClass mui:CurationProvider ;
     mui:statusTrack [ a mui:StatusTrack ; mui:trackDimension mui:ApprovalStatus ;
         mui:initialState mui:Pending ;

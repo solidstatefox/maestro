@@ -161,39 +161,24 @@ const literalTerm = (value: string, language?: string, datatype?: SparqlTerm): S
 const termExpr = (term: SparqlTerm): SparqlExpression => ({ kind: "term", term });
 const binary = (operator: string, left: SparqlExpression, right: SparqlExpression): SparqlExpression => ({ kind: "binary", operator, left, right });
 
-/** Parse producer-owned ORDER BY expressions. Only canonical FCT node-ID
- * variables are permitted; compiler-private aliases are deliberately opaque. */
-function parseFctSortOrders(root: XmlNode, viewNode: XmlNode | null): SparqlOrder[] {
+/** Parse producer-supplied SPARQL ORDER BY expressions.
+ * sort-asc/sort-desc are an opaque producer contract: the compiler does not
+ * resolve FCT node IDs, rewrite variables, or infer provider semantics. */
+function parseFctSortOrders(_root: XmlNode, viewNode: XmlNode | null): SparqlOrder[] {
   const ascending = (viewNode?.attributes["sort-asc"] ?? "").trim();
   const descending = (viewNode?.attributes["sort-desc"] ?? "").trim();
   if (ascending && descending) throw new Error("Malformed FCT Query: specify either sort-asc or sort-desc, not both.");
   const source = ascending || descending;
   if (!source) return [];
   if (source.length > 8192) throw new Error("Malformed FCT Query: sort expression exceeds 8192 characters.");
-  const rootId = /^[a-z][a-z0-9]*$/.test(root.attributes.id ?? "") ? root.attributes.id : "s1";
-  const knownIds = new Set<string>([rootId]);
-  const collect = (node: XmlNode): void => {
-    // Only query-root and relationship nodes introduce canonical SPARQL
-    // variables. View, class, value, anchor and axis IDs are not bindings.
-    const id = node.attributes.id ?? "";
-    if (id && (node.name === "property" || node.name === "property-of")) knownIds.add(id);
-    node.children.forEach(collect);
-  };
-  collect(root);
-  const fail = (): never => { throw new Error("Malformed FCT Query: invalid producer sort expression or unknown FCT node ID."); };
   const expressions: string[] = [];
   let start = 0, depth = 0, quote = "", iri = false, escaped = false;
-  const push = (end: number) => {
-    const expression = source.slice(start, end).trim();
-    if (!expression) fail();
-    expressions.push(expression);
-    start = end + 1;
-  };
+  const fail = (): never => { throw new Error("Malformed FCT Query: invalid producer-supplied ORDER BY expression."); };
   for (let i = 0; i < source.length; i++) {
     const ch = source[i];
     if (quote) {
       if (escaped) escaped = false;
-      else if (ch === "\\") escaped = true;
+      else if (ch === "\\\\") escaped = true;
       else if (ch === quote) quote = "";
       continue;
     }
@@ -203,17 +188,18 @@ function parseFctSortOrders(root: XmlNode, viewNode: XmlNode | null): SparqlOrde
     if (ch === "{" || ch === "}" || ch === ";" || ch === "#" || ch.charCodeAt(0) < 0x20) fail();
     if (ch === "(") depth++;
     else if (ch === ")") { if (--depth < 0) fail(); }
-    else if (ch === "?" ) {
-      const nodeId = source.slice(i + 1).match(/^([A-Za-z][A-Za-z0-9]*)/)?.[1] ?? "";
-      if (!/^[a-z][a-z0-9]*$/.test(nodeId) || !knownIds.has(nodeId)) fail();
-      i += nodeId.length;
-    } else if (ch === "," && depth === 0) push(i);
+    else if (ch === "," && depth === 0) {
+      const expression = source.slice(start, i).trim();
+      if (!expression) fail();
+      expressions.push(expression);
+      start = i + 1;
+    }
   }
   if (quote || iri || depth !== 0) fail();
   const last = source.slice(start).trim();
   if (!last) fail();
   expressions.push(last);
-  if (expressions.some(expression => /^(?:ASC|DESC)\s*\(/i.test(expression))) fail();
+  if (expressions.some(expression => /^(?:ASC|DESC)\\s*\\(/i.test(expression))) fail();
   return expressions.map(expression => ({
     expression: termExpr({ kind: "raw-term", value: expression }),
     direction: ascending ? "ASC" : "DESC",

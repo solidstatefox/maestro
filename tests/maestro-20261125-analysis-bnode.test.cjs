@@ -114,3 +114,9 @@ test('trusted built-in definitions match the seeded stylesheets and cannot be sh
  assert.equal(builtin.mergeAnalysisDiscoveryItems([a],[b]).length,0);
  assert.equal(builtin.mergeAnalysisDiscoveryItems(builtin.BUILTIN_ANALYSES).length,0);
 });
+
+
+test('blank-node Record parser accepts the supported blank-node term type aliases',()=>{
+ const records=bnode.parseBlankNodeRecordBindings([{node:{type:"blank-node",value:"alias"},candidate:{type:"literal",value:"1"},predicate:{type:"uri",value:"urn:p"},object:{type:"literal",value:"value"},direction:{type:"literal",value:"property"}}]);
+ assert.equal(records.length,1);assert.equal(records[0].id,"_:alias");assert.equal(records[0].candidate,true);assert.equal(records[0].rows[0].value,"value");
+});

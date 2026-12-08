@@ -8,7 +8,7 @@
 # A page-scoped Analyze provider. Axes are derived from all outgoing/incoming
 # relationship children of the current view carrier; no vocabulary IRIs are coded.
 <gttp://ggg.maestro.ecosys/analyze/spider> a mui:Provider, ma:Analysis, sh:NodeShape ;
-  rdfs:label "Spider"@en ; mui:icon "radar" ; ma:order 4 ;
+  rdfs:label "Spider"@en ; mui:icon "chart-radar" ; ma:order 4 ;
   mui:accepts <gttp://ggg.maestro.ecosys/analyze/spider/input> ;
   mui:widget <gttp://ggg.maestro.ecosys/analyze/spider/widget> ;
   ma:stylesheet <gttp://ggg.maestro.ecosys/analyze/spider#xslt> ;

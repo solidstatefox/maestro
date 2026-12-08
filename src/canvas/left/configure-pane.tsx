@@ -477,7 +477,7 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
                       return (
                         <section
                           key={group}
-                          className="mb-5"
+                          className="mb-5 text-foreground"
                         >
                           <div
                             className={`group/header flex w-full items-center gap-1 rounded-t-md border-b px-2 py-2 ${group === "Properties" || group === "Roles" ? "mb-2" : ""}`}
@@ -732,7 +732,7 @@ onMouseLeave={() => {
     setHoveredFacetKey(null);
   }
 }}
-                                className={`flex w-full items-start gap-2 rounded-md border px-2 ${group === "Properties" || group === "Roles" ? "py-[1px]" : "py-0.5"} text-sm hover:bg-accent/50 ${facetListStale ? "opacity-45" : ""} ${facetHoverPreview?.kind === "facet" && facetHoverPreview.uri === item.key && ((group === "Properties" && facetHoverPreview.direction === "forward") || (group === "Roles" && facetHoverPreview.direction === "reverse")) ? "!border-purple-500" : "border-transparent"}`}
+                                className={`flex w-full items-start gap-2 rounded-md border px-2 ${group === "Properties" || group === "Roles" ? "py-[1px]" : "py-0.5"} text-sm text-foreground hover:bg-accent/50 ${facetListStale ? "opacity-45" : ""} ${facetHoverPreview?.kind === "facet" && facetHoverPreview.uri === item.key && ((group === "Properties" && facetHoverPreview.direction === "forward") || (group === "Roles" && facetHoverPreview.direction === "reverse")) ? "!border-purple-500" : "border-transparent"}`}
                               >
                                 {group === "Graphs" ? (
                                   <input

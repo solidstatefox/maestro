@@ -137,11 +137,13 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
     style={{left:36}}>
    <div className="flex h-full w-max items-stretch" style={{transform:`translateX(${headerScrollOffset}px)`}}>
     {columns.map((column,index)=>{
+     const gridColumn=gridColumns[index];
+     const headerWidth=gridColumn&&"width" in gridColumn?gridColumn.width:column.width??190;
      const active=Boolean(sort&&sort.nodeId===column.sortNodeId);
      return <div key={column.id} role="columnheader" aria-label={column.label}
        aria-sort={active?(sort!.desc?"descending":"ascending"):"none"}
        className="pointer-events-auto relative flex h-full shrink-0 items-center overflow-hidden border-r border-border/60 px-1.5 text-left"
-       style={{width:gridColumns[index]?.width??190,...(column.headerStyle??headerStyle)}}
+       style={{width:headerWidth,...(column.headerStyle??headerStyle)}}
        onClick={event=>{const target=event.target;if(target instanceof Element&&target.closest("button,a,input,[role='button']"))return;handleHeaderSort(column);}}>
       <div className="min-w-0 flex-1 overflow-hidden pr-5">{column.heading}</div>
       {column.sortNodeId&&onSortChange&&<button type="button"

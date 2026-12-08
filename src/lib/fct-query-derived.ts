@@ -319,13 +319,6 @@ export function createPersonalFacetValuesQuery(
 ): FctQueryTree {
   const clean = ungroupForMembers(sourceTree);
   const selected = nodeId ? findQueryNode(clean.children, nodeId) : null;
-  const focus = findGroupCarrier(clean)?.parentOfCarrier ?? clean;
-  let countAncestor: string | undefined;
-  if (href) {
-    const path = getPath(indexFctPaths<FctQueryTree | FctQueryNode>(clean), focus, href);
-    if (!path) throw new Error(`Personal facet href must resolve below the active focus: ${href}`);
-    countAncestor = String(path.path.length);
-  }
   const values = !href && direction === "reverse" && selected?.name === "property-of"
     ? createPersonalRoleValuesQuery(clean, selected)
     : createPropertyWidgetQuery(clean, propertyUri, direction, nodeId, true, href);
@@ -335,7 +328,7 @@ export function createPersonalFacetValuesQuery(
   return setQueryViewAttributes(values, {
     type: FCT_VIEW_TYPES.LIST,
     sort: null, "sort-asc": null, "sort-desc": countExpression,
-    "count-expr": countExpression, countAncestor: null,
+    "count-expr": countExpression,
     limit: String(paging.limit), offset: String(paging.offset),
   });
 }

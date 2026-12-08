@@ -11,6 +11,7 @@ function loadTs(relative, mocks={}) {
  new Function('require','module','exports',js)(name => {
   if (Object.hasOwn(mocks,name)) return mocks[name];
   if (relative === 'src/lib/fct-query.ts' && name === '../constants') return loadTs('src/constants.ts');
+  if (relative === 'src/lib/fct-query-serialize.ts' && name === './rdf-prefixes') return loadTs('src/lib/rdf-prefixes.ts');
   if ((relative === 'src/lib/fct-query.ts' || relative === 'src/lib/fct-query-serialize.ts') && name === './fct-query-dependencies') {
    return {applyFctQueryDependencyRequirements:tree=>tree};
   }

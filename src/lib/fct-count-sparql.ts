@@ -365,6 +365,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
   // for every compiler-owned scalar/domain projection, including this count.
   const countOwner = /^[a-z][a-z0-9]*$/.test(rootId ?? "") ? rootId : "a";
   const countAlias = fctVar(countOwner, "ct");
+  let countProjectionAlias = countAlias;
   const domainAlias = (name: string) => fctVar(countOwner, `out_${name.toLowerCase()}`);
   const domainCountAlias = domainAlias("ct");
   const subjects = new Map([...referencedSubjects].map(([id, name]) => [id, `?${name}`]));
@@ -544,6 +545,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
     // an unselected scalar domain publishes its independent root-owned
     // ?root_out_ct projection alongside the min/max aliases.
     const extensionCountAlias = valueNode ? countAlias : domainCountAlias;
+    countProjectionAlias = extensionCountAlias;
     if ((!predicate && !valueNode) || (extension.nodeId && !valueNode) || !extension.projections.length || extension.projections.length > 8 ||
         extension.projections.some(item => !/^(MIN|MAX|AVG|SUM)$/.test(item.aggregate) ||
           !["xsd:decimal(?facetValue)", NUMERIC_FACET_PROJECTION].includes(item.expression) || !/^[A-Za-z][A-Za-z0-9_]{0,40}$/.test(item.alias)) ||
@@ -585,7 +587,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
     extraProjections = extension.projections.map(item =>
       ` (${item.aggregate}(${item.expression}) AS ${domainAlias(item.alias)})`).join("");
   }
-  const countQuery = `SELECT (COUNT(DISTINCT ${state.viewVariable}) AS ${countAlias})${extraProjections} WHERE {\n  ${whereBody.replace(/\n/g, "\n  ")}\n}`;
+  const countQuery = `SELECT (COUNT(DISTINCT ${state.viewVariable}) AS ${countProjectionAlias})${extraProjections} WHERE {\n  ${whereBody.replace(/\n/g, "\n  ")}\n}`;
   return [...queryAttributes, ...((extension || tree.children.some(function includesXsd(node:FctQueryNode):boolean {return ["inline","function"].includes(node.attributes.derive ?? "") && (node.attributes.expression || "").includes("xsd:") || node.children.some(includesXsd);})) ? ["PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>"] : []), countQuery].join("\n");
 }
 

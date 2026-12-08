@@ -111,7 +111,7 @@ test('Category grouping retains class counts with explicit focus-count ordering'
   }, { limit: 30, offset: 5 });
   assert.equal(findView(groups.children).attributes.type, 'classes');
   assert.equal(findView(groups.children).attributes.sort, undefined);
-  assert.equal(findView(groups.children).attributes['sort-desc'], 'COUNT(DISTINCT ?a)');
+  assert.equal(findView(groups.children).attributes['sort-desc'], 'COUNT(DISTINCT ?b)');
   assert.equal(findView(groups.children).attributes['sort-asc'], undefined);
   assert.equal(findView(groups.children).attributes.offset, '5');
 });

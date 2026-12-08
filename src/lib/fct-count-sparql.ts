@@ -540,6 +540,10 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
     const predicate = iriTerm(extension.predicate);
     const targetNode=extension.nodeId ? byId.get(extension.nodeId) : undefined;
     const valueNode=targetNode && (targetNode.name === "property" || targetNode.name === "property-of") ? targetNode : null;
+    // A selected FCT relationship keeps the established ?root_ct binding;
+    // an unselected scalar domain publishes its independent root-owned
+    // ?root_out_ct projection alongside the min/max aliases.
+    const extensionCountAlias = valueNode ? countAlias : domainCountAlias;
     if ((!predicate && !valueNode) || (extension.nodeId && !valueNode) || !extension.projections.length || extension.projections.length > 8 ||
         extension.projections.some(item => !/^(MIN|MAX|AVG|SUM)$/.test(item.aggregate) ||
           !["xsd:decimal(?facetValue)", NUMERIC_FACET_PROJECTION].includes(item.expression) || !/^[A-Za-z][A-Za-z0-9_]{0,40}$/.test(item.alias)) ||
@@ -564,10 +568,10 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
         // The full-scope finite witness permits aggregation without removing
         // solution mappings. Count remains authoritative even for unbound rows.
         if (extension.nativeFiniteScope === true)
-          return [...prefix, `SELECT (COUNT(DISTINCT ${state.viewVariable}) AS ${domainCountAlias}) ${aggregates} WHERE { ${whereBody} }`].join("\n");
+          return [...prefix, `SELECT (COUNT(DISTINCT ${state.viewVariable}) AS ${extensionCountAlias}) ${aggregates} WHERE { ${whereBody} }`].join("\n");
         // Without a complete finite witness, preserve count independently.
         const domain = native ? `${whereBody} FILTER (bif:isfinitenumeric(${boundValue}) = 1)` : `${whereBody} ${numericFacetBinding(boundValue)}`;
-        return [...prefix, `SELECT ${domainCountAlias} ${aliases} WHERE { { SELECT (COUNT(DISTINCT ${state.viewVariable}) AS ${domainCountAlias}) WHERE { ${whereBody} } } { SELECT ${aggregates} WHERE { ${domain} } } }`].join("\n");
+        return [...prefix, `SELECT ${extensionCountAlias} ${aliases} WHERE { { SELECT (COUNT(DISTINCT ${state.viewVariable}) AS ${extensionCountAlias}) WHERE { ${whereBody} } } { SELECT ${aggregates} WHERE { ${domain} } } }`].join("\n");
       } else {
         whereBody += `\nBIND (${boundValue} AS ?facetValue)`;
       }

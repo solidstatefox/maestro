@@ -23,3 +23,11 @@ test('Glide renders interactive breadcrumb React nodes in a scroll-synchronized 
   assert.match(source,/tableHeader \? .*breadcrumbLabel.*crumb\.uri/);
   assert.match(source,/if \(!hasMenu \|\| tableHeader\) return null/);
 });
+
+test('DOM header width narrows Glide auto columns without assuming a width field',()=>{
+  const table=readFileSync(new URL('../src/components/maestro-analysis-data-table.tsx',import.meta.url),'utf8');
+  assert.match(table,/const gridColumn=gridColumns\[index\]/);
+  assert.match(table,/"width" in gridColumn\?gridColumn\.width:column\.width\?\?190/);
+  assert.match(table,/style=\{\{width:headerWidth/);
+  assert.doesNotMatch(table,/gridColumns\[index\]\?\.width/);
+});

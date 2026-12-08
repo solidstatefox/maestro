@@ -2,13 +2,14 @@
 import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { Children, isValidElement, useEffect, useLayoutEffect, useRef, useMemo, useState, type ReactNode, type ReactElement } from "react";
-import { Braces, SquareFunction, Pencil, Copy, Check, ArrowRight, ArrowUp, ArrowDown, LoaderCircle, Plus, Trash2, RefreshCw } from "lucide-react";
+import { Braces, SquareFunction, Pencil, Copy, Check, ArrowRight, ArrowUp, ArrowDown, LoaderCircle, Plus, Trash2, RefreshCw, ChevronDown } from "lucide-react";
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupButton } from "@/components/ui/input-group";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { CodeBlock } from "@/components/ui/code-block";
 import { LeftWidgetButtonTray, type LeftWidgetTrayAction } from "@/components/ui/left-widget-button-tray";
@@ -515,7 +516,8 @@ const next = goToParent
       // unscoped property scan is allowed.
       if(!pageTerms.length)throw new Error("The current Results page has no resources to sample.");
       const xml=serializeFctQuery(tree);
-      const sampleQuery=compileFctAnalysisObservations(xml,source.id,pageTerms,currentFormula,previewInputExpression);
+      const previewBifNames = bifCatalog.flatMap(item => [item.canonicalName, ...item.aliases.map(alias => alias.value)]);
+      const sampleQuery=compileFctAnalysisObservations(xml,source.id,pageTerms,currentFormula,previewInputExpression,previewBifNames);
       const sampleResponse=await maestroQueryFetch("/proxy/api/sparql",{method:"POST",signal,cache:"no-store",
         headers:{"Content-Type":"application/json","x-maestro-view-tab":scope.tab,"x-maestro-view-ribbon":scope.ribbon,
           ...proxyDebugHeaders("derived-function-sample","DerivedFunctionSample")},
@@ -1376,7 +1378,7 @@ typeof step.length === "string"
     <div className="flex items-center justify-between gap-2">
       <span className="text-xs text-muted-foreground">{activeBifProgress ? `${activeBifProgress.completedCount.toLocaleString()} of ${activeBifProgress.functionCount.toLocaleString()} functions loaded` : graphServer?.metadata?.bif.complete ? `${graphServer.metadata.bif.functionCount.toLocaleString()} functions · ${graphServer.metadata.discoveredAt}` : "Catalog not loaded"}</span>
       <InputGroup className="w-auto flex-nowrap">
-        <InputGroupButton type="button" variant="outline" disabled={!graphServerUrl || refreshingBif} onClick={()=>{
+        <InputGroupButton type="button" variant="ghost" disabled={!graphServerUrl || refreshingBif} onClick={()=>{
           if (!graphServerUrl) return;
           setRefreshingBif(true);
           setBifProgress(null);
@@ -1392,19 +1394,29 @@ typeof step.length === "string"
       </InputGroup>
     </div>
 
-    <StyledSelect aria-label="Virtuoso BIF function" className="w-full" value={bifStage?.canonicalName ?? ""} onChange={event=>{
-      const spec=bifCatalog.find(item=>item.canonicalName===event.target.value);
-      if(!spec){setBifStage(null);return;}
-      if(!pipeline.includes("bif")) {
-        if(pipeline.length>=3){setError("The pipeline already has three stages. Remove a stage before adding BIF.");return;}
-        setPipeline(current=>current.includes("bif")?current:[...current,"bif"]);
-      }
-      setBifStage({canonicalName:spec.canonicalName,arguments:defaultBifArguments(spec,"{{input}}")});
-      setError("");
-    }}>
-      <option value="">Choose a BIF function…</option>
-      {matchingBifs.map(item=><option key={item.canonicalName} value={item.canonicalName}>bif:{item.canonicalName} · {item.minArgCount ?? "?"}–{item.maxArgCount ?? "?"} args</option>)}
-    </StyledSelect>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="outline" className="w-full justify-between" aria-label="Virtuoso BIF function">
+          <span className="min-w-0 truncate">{selectedBif ? `bif:${selectedBif.canonicalName}` : "Choose a BIF function…"}</span>
+          <ChevronDown className="ml-2 size-4 shrink-0 opacity-60" aria-hidden="true"/>
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="max-h-72 w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto">
+        <DropdownMenuLabel>{matchingBifs.length.toLocaleString()} matching functions</DropdownMenuLabel>
+        {matchingBifs.length ? matchingBifs.map(item=><DropdownMenuItem key={item.canonicalName} onSelect={()=>{
+          if(!pipeline.includes("bif")) {
+            if(pipeline.length>=3){setError("The pipeline already has three stages. Remove a stage before adding BIF.");return;}
+            setPipeline(current=>current.includes("bif")?current:[...current,"bif"]);
+          }
+          setBifStage({canonicalName:item.canonicalName,arguments:defaultBifArguments(item,"{{input}}")});
+          setError("");
+        }}>
+          <span className="min-w-0 flex-1 truncate font-mono">bif:{item.canonicalName}</span>
+          <span className="shrink-0 text-xs text-muted-foreground">{item.minArgCount ?? "?"}–{item.maxArgCount ?? "?"}</span>
+          {selectedBif?.canonicalName===item.canonicalName && <Check className="size-3.5 shrink-0" aria-hidden="true"/>}
+        </DropdownMenuItem>) : <DropdownMenuItem disabled>No matching BIF functions</DropdownMenuItem>}
+      </DropdownMenuContent>
+    </DropdownMenu>
     {!graphServer?.metadata?.bif.complete && !activeBifProgress?.functions.length && <p className="text-xs text-muted-foreground">The BIF catalog is not yet available for this Graph Server. Refresh to stream each successful batch into this list.</p>}
     {activeBifProgress && <p className="text-xs text-muted-foreground">Catalog entries appear as metadata batches succeed. Failed batches are logged and skipped; available entries remain selectable.</p>}
     {selectedBif && bifStage && <>

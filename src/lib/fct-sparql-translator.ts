@@ -1127,7 +1127,7 @@ export type FctFederationContext = {
   providerOtcGraph?: string;
 };
 
-export function compileFctXmlToSparql(xml: string, requestedView?: string, graphOnly = false, countOnly = false, discoverGraph: boolean | "first" = false, countFreeFacet = false, federation?: FctFederationContext, preferredLanguage = effectiveMaestroLanguage(), statusCandidateIris?: readonly string[], predicateAnalysisStage?: PredicateAnalysisStage, tensorEvidenceStage?: TensorEvidenceStage, preserveScopeBindings = false, populationFirstFacetBenchmark = false, observation?: {facetId:string; page:readonly SparqlBindingTerm[]; previewExpression?:string; previewInputExpression?:string}): CompiledFctQuery {
+export function compileFctXmlToSparql(xml: string, requestedView?: string, graphOnly = false, countOnly = false, discoverGraph: boolean | "first" = false, countFreeFacet = false, federation?: FctFederationContext, preferredLanguage = effectiveMaestroLanguage(), statusCandidateIris?: readonly string[], predicateAnalysisStage?: PredicateAnalysisStage, tensorEvidenceStage?: TensorEvidenceStage, preserveScopeBindings = false, populationFirstFacetBenchmark = false, observation?: {facetId:string; page:readonly SparqlBindingTerm[]; previewExpression?:string; previewInputExpression?:string; allowedBifFunctions?:readonly string[]}): CompiledFctQuery {
   if (!xml.trim()) throw new Error("The FCT query XML is empty.");
   const validation = XMLValidator.validate(xml);
   if (validation !== true) {
@@ -1488,6 +1488,10 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const original=selected.node.attributes.expression || "";
     const references=["inline","function"].includes(selected.node.attributes.derive ?? "")
       ? validateInlineFctExpression(original,new Set([rootId,...Array.from(state.relationBindings.values()).filter(t=>t.kind==="variable").map(t=>(t as {name:string}).name)]),allowedBifFunctionsFromChain(selected.node.attributes.functionChain)) : [];
+    const previewAllowedBifFunctions = new Set([
+      ...allowedBifFunctionsFromChain(selected.node.attributes.functionChain),
+      ...(observation.allowedBifFunctions ?? []).map(name => `bif:${name.toLowerCase()}`),
+    ]);
     const projections:SparqlProjection[]=[
       {expression:termExpr(target),as:variable("obsItem")},
       {expression:termExpr(actualSubject),as:variable("obsSubject")},
@@ -1497,13 +1501,13 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     ];
     if(observation.previewExpression){
       const permitted=new Set([rootId,...Array.from(state.relationBindings.values()).filter(t=>t.kind==="variable").map(t=>(t as {name:string}).name)]);
-      const operands = validateInlineFctExpression(observation.previewExpression,permitted,allowedBifFunctionsFromChain(selected.node.attributes.functionChain));
+      const operands = validateInlineFctExpression(observation.previewExpression,permitted,previewAllowedBifFunctions);
       for (const id of operands) projections.push({expression:termExpr(variable(id)),as:variable(`previewOperand_${id}`)});
       projections.push({expression:termExpr({kind:"raw-term",value:`(${observation.previewExpression})`}),as:variable("previewOutput")});
     }
     if(observation.previewInputExpression){
       const permitted=new Set([rootId,...Array.from(state.relationBindings.values()).filter(t=>t.kind==="variable").map(t=>(t as {name:string}).name)]);
-      validateInlineFctExpression(observation.previewInputExpression,permitted,allowedBifFunctionsFromChain(selected.node.attributes.functionChain));
+      validateInlineFctExpression(observation.previewInputExpression,permitted,previewAllowedBifFunctions);
       projections.push({expression:termExpr({kind:"raw-term",value:`(${observation.previewInputExpression})`}),as:variable("previewInput")});
     }
     const observationWhere=[{kind:"values",variable:target,values:terms} satisfies SparqlPattern,...scopedWhere];
@@ -2589,9 +2593,9 @@ export function compilePopulationFirstFacetBenchmark(xml:string):CompiledFctQuer
 
 /** Read-only Analysis adapter: sample actual property/role bindings against the
  * current FCT Results page, not a new unfettered population. */
-export function compileFctAnalysisObservations(xml:string, facetId:string, page:readonly SparqlBindingTerm[],previewExpression?:string,previewInputExpression?:string):string {
+export function compileFctAnalysisObservations(xml:string, facetId:string, page:readonly SparqlBindingTerm[],previewExpression?:string,previewInputExpression?:string,allowedBifFunctions:readonly string[]=[]):string {
   return compileFctXmlToSparql(xml,"list",false,false,false,false,undefined,effectiveMaestroLanguage(),undefined,undefined,undefined,true,false,
-    {facetId,page,previewExpression,previewInputExpression}).query;
+    {facetId,page,previewExpression,previewInputExpression,allowedBifFunctions}).query;
 }
 
 /** Reuse the ordinary derived BIND compiler for page-scoped merge-values.

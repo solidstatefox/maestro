@@ -25,3 +25,9 @@ test("editing preserves node identity, children and original source, rejecting s
  assert.equal(revised.children[2].attributes.functionChain,undefined);
  assert.throws(()=>editInlineDerivedFacet(tree,"am","Bad","?am + 1","inline"),/unavailable/);
 });
+
+test("endpoint-catalog BIFs are accepted only when explicitly supplied to expression validation",()=>{
+ const expression='bif:dict_contains_key(?ak, "population")';
+ assert.deepEqual(validateInlineFctExpression(expression,new Set(["ak"]),new Set(["bif:dict_contains_key"])),["ak"]);
+ assert.throws(()=>validateInlineFctExpression(expression,new Set(["ak"])),/Unsupported scalar function bif:dict_contains_key/);
+});

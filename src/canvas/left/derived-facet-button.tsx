@@ -147,10 +147,12 @@ const queryServerUrl = (tree.attributes.addr ?? "").split("@").slice(1).join("@"
   // The endpoint object receives the software/version probe before BIF
   // enumeration finishes; persisted catalog metadata is the hydration fallback.
   const serverSoftware = graphServer?.software ?? graphServer?.metadata?.software ?? null;
-  const serverSoftwareLoading = Boolean(graphServer && !serverSoftware);
-  const serverSoftwareError = graphServer && !serverSoftware
-    ? "Graph Server software identification is pending."
-    : "";
+  const serverSoftwareLoading = Boolean(graphServer && !serverSoftware && graphServer.metadataStatus === "loading");
+  const serverSoftwareError = graphServer && !serverSoftware && graphServer.metadataStatus === "failed"
+    ? graphServer.metadataError || "Graph Server software identification failed."
+    : graphServer && !serverSoftware && graphServer.metadataStatus === "cancelled"
+      ? "Graph Server software identification was cancelled."
+      : "";
   const supportedRadixConversions = useMemo(
     () => supportedRadixConversionsForServer(serverSoftware?.product ?? "", serverSoftware?.version ?? ""),
     [serverSoftware?.product, serverSoftware?.version],
@@ -669,7 +671,7 @@ typeof step.length === "string"
                     {graphServer.group ? ` (${graphServer.group})` : ""}
                   </div>
                   <div className="truncate">
-                    {serverSoftware?.product ?? (serverSoftwareError ? "Metadata pending" : "Unknown")}
+                    {serverSoftware?.product ?? (serverSoftwareLoading ? "Identifying server…" : serverSoftwareError ? "Identification unavailable" : "Not identified")}
                     {serverSoftware?.version ? ` (${serverSoftware.version})` : ""}
                   </div>
                 </div>
@@ -692,7 +694,7 @@ typeof step.length === "string"
             )}
 
             {serverSoftwareError && (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-muted-foreground" title={serverSoftwareError}>
                 {serverSoftwareError}
               </p>
             )}

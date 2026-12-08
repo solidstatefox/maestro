@@ -3288,26 +3288,37 @@ useEffect(() => {
   const propertyKindFilter=resolvedConfigureFilter("property",configurePropertyKind);
   const roleKindFilter=resolvedConfigureFilter("role",configureRoleKind);
   const queryWithoutPagingXml = useCallback(
-  (viewType?: FctViewType, sortByCount = false, classTree = false) =>
-    serializeFctQuery(
-      setQueryViewAttributes(ungroupForMembers(queryPopulationTree), {
-        ...(viewType ? { type: viewType } : {}),
-        sort: sortByCount ? "count" : "",
-        kind: viewType === FCT_VIEW_TYPES.PROPERTIES ? configurePropertyKind
-          : viewType === FCT_VIEW_TYPES.PROPERTIES_IN ? configureRoleKind : "",
-        kindFilter: (viewType === FCT_VIEW_TYPES.PROPERTIES ? propertyKindFilter
-          : viewType === FCT_VIEW_TYPES.PROPERTIES_IN ? roleKindFilter : "") || null,
-        "kindFilter-property": null, "kindFilter-role": null,
-        // tree="yes" adds every superclass up to the root, so the view returns one row per
-        // (class, parent) edge and needs a much larger window than the flat list.
-        limit: String(viewType === FCT_VIEW_TYPES.CLASSES ? leftWidgetLimits.categories
-          : viewType === FCT_VIEW_TYPES.PROPERTIES ? leftWidgetLimits.properties
-          : viewType === FCT_VIEW_TYPES.PROPERTIES_IN ? leftWidgetLimits.roles
-          : viewType === FCT_VIEW_TYPES.GRAPHS ? leftWidgetLimits.graphs : leftPanelLimit),
-        offset: "0",
-        ...(classTree ? { tree: "yes" } : {}),
-      }),
-    ),
+  (viewType?: FctViewType, sortByCount = false, classTree = false) => {
+    const source = ungroupForMembers(queryPopulationTree);
+    const findCarrier = (nodes: FctQueryNode[], parentId: string): string | null => {
+      for (const node of nodes) {
+        if (node.name === "view") return parentId;
+        const nested = findCarrier(node.children, node.id);
+        if (nested) return nested;
+      }
+      return null;
+    };
+    const carrierId = findCarrier(source.children, source.attributes.id ?? "s1") ?? source.attributes.id ?? "s1";
+    return serializeFctQuery(setQueryViewAttributes(source, {
+      ...(viewType ? { type: viewType } : {}),
+      sort: null,
+      "sort-asc": null,
+      "sort-desc": sortByCount && !classTree ? `COUNT(DISTINCT ?${carrierId})` : null,
+      kind: viewType === FCT_VIEW_TYPES.PROPERTIES ? configurePropertyKind
+        : viewType === FCT_VIEW_TYPES.PROPERTIES_IN ? configureRoleKind : "",
+      kindFilter: (viewType === FCT_VIEW_TYPES.PROPERTIES ? propertyKindFilter
+        : viewType === FCT_VIEW_TYPES.PROPERTIES_IN ? roleKindFilter : "") || null,
+      "kindFilter-property": null, "kindFilter-role": null,
+      // tree="yes" adds every superclass up to the root, so the view returns one row per
+      // (class, parent) edge and needs a much larger window than the flat list.
+      limit: String(viewType === FCT_VIEW_TYPES.CLASSES ? leftWidgetLimits.categories
+        : viewType === FCT_VIEW_TYPES.PROPERTIES ? leftWidgetLimits.properties
+        : viewType === FCT_VIEW_TYPES.PROPERTIES_IN ? leftWidgetLimits.roles
+        : viewType === FCT_VIEW_TYPES.GRAPHS ? leftWidgetLimits.graphs : leftPanelLimit),
+      offset: "0",
+      ...(classTree ? { tree: "yes" } : {}),
+    }));
+  },
   [queryPopulationTree, leftPanelLimit, leftWidgetLimits.categories, leftWidgetLimits.properties, leftWidgetLimits.roles, leftWidgetLimits.graphs, configurePropertyKind, configureRoleKind, propertyKindFilter, roleKindFilter],
 );
   const lastEffectiveLanguageRef = useRef(preferredAlphabetLanguage);

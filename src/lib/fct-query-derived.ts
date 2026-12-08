@@ -311,6 +311,9 @@ function findQueryView(nodes: FctQueryNode[]): FctQueryNode | null {
 /** Personal Properties/Roles and Group By use the explicit count projection.
  * Their ordering is independent: only a supplied sort-asc/sort-desc expression
  * may add ORDER BY. */
+/** @deprecated Retained for the existing Personal Properties/Roles and Group By
+ * value-list contract. Do not remove or alter its count/order semantics until a
+ * replacement projection is designed and verified across all consumers. */
 export function createPersonalFacetValuesQuery(
   sourceTree: FctQueryTree,
   propertyUri: string,
@@ -340,6 +343,9 @@ export function createPersonalFacetValuesQuery(
   });
 }
 
+/** @deprecated Retained for the existing Group By value-list contract. Keep
+ * Categories hierarchy, Subjects/Objects counts, and grouped membership behavior
+ * unchanged until a replacement projection is designed and verified. */
 export function createGroupValuesQuery(
   sourceTree: FctQueryTree,
   option: GroupByOption,

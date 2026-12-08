@@ -45,15 +45,18 @@ import type { HTMLAttributes } from "react";
 
 const regexEditorMode = StreamLanguage.define({
   token(stream) {
-    if (stream.match(/\\\\./)) return "string";
-    if (stream.match(/\\(\\?(?:[:=!]|<[=!])/)) return "keyword";
-    if (stream.match(/\\(\\?<[^>]+>/)) return "variableName";
-    if (stream.match(/\\[[^\\]]*\\]/)) return "string";
-    if (stream.match(/[(){}\\[\\]]/)) return "punctuation";
-    if (stream.match(/[|*+?]/)) return "operator";
-    if (stream.match(/[\\^$]/)) return "atom";
+    if (stream.peek() === "\\") {
+      stream.next();
+      if (!stream.eol()) stream.next();
+      return "string";
+    }
+    if (stream.match("(?:" ) || stream.match("(?=") || stream.match("(?!") ||
+        stream.match("(?<=") || stream.match("(?<!")) return "keyword";
     if (stream.match(/\\d+/)) return "number";
-    stream.next();
+    const ch = stream.next();
+    if ("()[]{}".includes(ch)) return "punctuation";
+    if ("|*+?".includes(ch)) return "operator";
+    if ("^$".includes(ch)) return "atom";
     return null;
   },
 });

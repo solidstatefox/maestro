@@ -37,6 +37,7 @@ export const ACTIVE_TARGETS = Object.freeze([
   'maestro-regex-derived-column-observations.test.ts',
   'maestro-record-literal-monospace.test.mjs',
   'maestro-theme-glide-presentation.test.mjs',
+  'maestro-fct-ordering-context.test.mjs',
   'maestro-function-analysis-standing-todos.test.cjs',
   'maestro-derived-facet-edit-multivariate.test.ts',
   'maestro-numeric-selected-scope-no-optional-bind.test.ts',

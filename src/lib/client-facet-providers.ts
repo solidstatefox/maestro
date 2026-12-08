@@ -112,7 +112,7 @@ export async function discoverClientFacetProviders(
   const dateUris=new Set(dateRows.map(row=>row.provider?.value??"").filter(valid));
   const dates:DateProviderMatch[]=[...new Map(dateRows.filter(row=>{const accepted=row.acceptedDatatype?.value,range=row.range?.value;const data=input.datatypeEvidence[row.property?.value??""]??[];return Boolean(accepted&&(data.length?data.includes(accepted)&&(!range||range===accepted):range===accepted));}).map(row=>({
       uri:row.provider?.value??"",property:row.property?.value??"",label:row.label?.value??"Date/time range",icon:row.icon?.value??"",
-    })).filter(row=>valid(row.uri)&&properties.includes(row.property)).map(row=>[`${row.uri}|${row.property}`,row] as const)).values()];
+    })).filter(row=>valid(row.uri)&&isProviderIconName(row.icon)&&properties.includes(row.property)).map(row=>[`${row.uri}|${row.property}`,row] as const)).values()];
   // Generic Calendar providers define SHACL datatype constraints instead of
   // naming particular properties. Materialize actual current-scope datatype
   // evidence and validate it against the provider's RDF shape in the browser.

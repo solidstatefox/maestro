@@ -84,7 +84,7 @@ function StyledSelect({value,onChange,children,disabled,className,title,...props
 
 /** Generic action: the approval-filtered SHACL provider defines which
  * predicates and capture fields apply, never a hard-coded email name in JSX. */
-export function DerivedFacetButton({ source, coordinator, scope, generation, sessionKey, approvalRevision }: DiscoveryAuthority & { source: FctQueryNode; approvalRevision: number }) {
+export function DerivedFacetButton({ source, coordinator, scope, generation, sessionKey, approvalRevision, enabledProviderUris }: DiscoveryAuthority & { source: FctQueryNode; approvalRevision: number; enabledProviderUris?: readonly string[] }) {
   const { tree, replaceTree } = useFctQuery();
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
@@ -97,7 +97,10 @@ export function DerivedFacetButton({ source, coordinator, scope, generation, ses
     setBusy(true); setError("");
     try {
       // Revalidate approvals at click time so revocations never apply stale fields.
-      const currentFields = await coordinator.execute(scope, signal => discoverApprovedRegexDerivations(source.attributes.iri || "", signal, scope), next.signal, generation, {personalSessionKey:sessionKey});
+      const discoveredFields = await coordinator.execute(scope, signal => discoverApprovedRegexDerivations(source.attributes.iri || "", signal, scope), next.signal, generation, {personalSessionKey:sessionKey});
+      const currentFields = enabledProviderUris
+        ? discoveredFields.filter(field => enabledProviderUris.includes(field.providerUri ?? ""))
+        : discoveredFields;
       if (next.signal.aborted || !coordinator.isPersonalForegroundScope(scope,generation,sessionKey)) return;
       if (!currentFields.length) { setError("Derived facet provider approval changed; refresh this facet."); return; }
       replaceTree(spawnRegexDerivedFacets(tree,source.id,currentFields));
@@ -1611,7 +1614,7 @@ export function PersonalFacetButtonTray({
   fctEndpoints: EndpointOption[];
 }) {
   const property = source?.attributes.iri ?? "";
-  const [regexProviderEnabled, setRegexProviderEnabled] = useState(true);
+  const [regexProviderEnabled, setRegexProviderEnabled] = useState<Record<string, boolean>>({});
   const [approval, setApproval] = useState<{
     property: string; revision: number; sessionKey: string; generation: number; fields: DerivedRegexField[]; error: string;
   } | null>(null);
@@ -1630,18 +1633,28 @@ export function PersonalFacetButtonTray({
   const approvedForScope = sessionActive && !!sessionKey && approval?.property === property &&
     approval.revision === approvalRevision && approval.sessionKey === sessionKey && approval.generation === generation && foregroundReady;
   const fields = approvedForScope ? approval.fields : [];
+  const regexProviders = [...new Map(fields.filter(field => field.providerUri).map(field => [field.providerUri!, {
+    uri:field.providerUri!, label:field.providerLabel || field.label, icon:field.providerIcon || "mail",
+  }] as const)).values()];
+  const enabledRegexProviderUris = regexProviders.filter(provider => regexProviderEnabled[provider.uri] !== false).map(provider => provider.uri);
+  const enabledRegexFields = fields.filter(field => enabledRegexProviderUris.includes(field.providerUri ?? ""));
   const {tree}=useFctQuery();
   function byRid(nodes:FctQueryNode[],rid:string):FctQueryNode|undefined{for(const n of nodes){if(n.attributes.rid===rid)return n;const found=byRid(n.children,rid);if(found)return found;}}
   const editSource=source&&["inline","function"].includes(source.attributes.derive??"")&&source.attributes.pid?byRid(tree.children,source.attributes.pid):undefined;
   const available = [
     ...(editSource&&source?[{id:"edit-derived",label:"Edit derived facet",icon:<Pencil className="size-4"/>,render:<InlineDerivedFacetButton source={editSource} fctEndpoints={fctEndpoints} editNode={source} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/>}]:[]),
-    ...(source && fields.length ? [{ id: "regex-provider-toggle", label: `${regexProviderEnabled ? "Disable" : "Enable"} ${fields[0].label ? "Email components" : "derived fields"}`, icon: <ProviderIcon name={fields[0].providerIcon} fallbackName="mail" className="size-4" aria-hidden="true" />, render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<ProviderIcon name={fields[0].providerIcon} fallbackName="mail" className="size-4" aria-hidden="true" />), {"type":"button", "aria-pressed":regexProviderEnabled, "onClick":(() => setRegexProviderEnabled(value => !value)), "aria-label":`${regexProviderEnabled ? "Disable" : "Enable"} Email components`, "className":regexProviderEnabled ? "border-sky-300 bg-sky-100 text-sky-800 dark:border-sky-700 dark:bg-sky-900/70 dark:text-sky-100" : ""})} /><TooltipContent>{regexProviderEnabled ? "Disable Email components" : "Enable Email components"}</TooltipContent></Tooltip> }] : []),
+    ...regexProviders.map((provider,index) => {
+      const enabled = regexProviderEnabled[provider.uri] !== false;
+      return {id:`regex-provider-${index}`,label:`${enabled ? "Disable" : "Enable"} ${provider.label}`,
+        icon:<ProviderIcon name={provider.icon} fallbackName="mail" className="size-4" aria-hidden="true"/>,
+        pressed:enabled,onSelect:()=>setRegexProviderEnabled(current=>({...current,[provider.uri]:!enabled}))};
+    }),
     ...actions,
     { id: "inline", label: "Derive…", icon: <SquareFunction className="size-4"/>, when: Boolean(source && (source.name === "property" || source.name === "property-of")),
       render: source ? <InlineDerivedFacetButton source={source} fctEndpoints={fctEndpoints} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/> : null } satisfies LeftWidgetTrayAction,
   ].map(action => action.id === "derived" ? {
-    ...action, when: Boolean(source && fields.length && regexProviderEnabled),
-    render: source && fields.length ? <DerivedFacetButton source={source} coordinator={coordinator} scope={scope} generation={generation} sessionKey={sessionKey} approvalRevision={approvalRevision} /> : undefined,
+    ...action, when: Boolean(source && enabledRegexFields.length),
+    render: source && enabledRegexFields.length ? <DerivedFacetButton source={source} coordinator={coordinator} scope={scope} generation={generation} sessionKey={sessionKey} approvalRevision={approvalRevision} enabledProviderUris={enabledRegexProviderUris} /> : undefined,
   } : action);
   return <>
     <LeftWidgetButtonTray actions={available} />

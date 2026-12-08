@@ -363,7 +363,7 @@ export function useWorkspaceController() {
   } = useBookmarksState();
   const {
     endpointReloadRevision, setEndpointReloadRevision, queryRefreshRevision, setQueryRefreshRevision,
-    fctEndpoints, graphServerDirectoryHydrated, setFctEndpoints, setManagedEndpoints, selectedEndpointId, observeGraphServerQuery, updateEndpointMetadata, updateEndpointSoftware,
+    fctEndpoints, graphServerDirectoryHydrated, setFctEndpoints, setManagedEndpoints, selectedEndpointId, observeGraphServerQuery, updateEndpointMetadata, updateEndpointMetadataStatus, updateEndpointSoftware,
     endpointStatuses, subscribeEndpointStatuses, getEndpointStatuses, reportGraphHealthFailure, reportGraphHealthProbe, reportGraphQuery, isCheckingEndpoints, setIsCheckingEndpoints,
     checkingEndpointIds, setCheckingEndpointIds, endpointChecksCompleted, setEndpointChecksCompleted,
     endpointChecksTotal, setEndpointChecksTotal, endpointMenuError, setEndpointMenuError,

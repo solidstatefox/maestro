@@ -38,6 +38,7 @@ export const ACTIVE_TARGETS = Object.freeze([
   'maestro-record-literal-monospace.test.mjs',
   'maestro-theme-glide-presentation.test.mjs',
   'maestro-fct-ordering-context.test.mjs',
+  'maestro-phase1-v021-groupby-contract.test.cjs',
   'maestro-private-fct-protocol-variables.test.ts',
   'maestro-glide-breadcrumb-headers.test.mjs',
   'maestro-function-analysis-standing-todos.test.cjs',

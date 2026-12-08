@@ -28,7 +28,7 @@ function checkBindingMap(compiled: ReturnType<typeof compileFctXmlToSparql>, key
 test('node IDs n, p, o and c1 remain RDF bindings without shadowing FCT output columns', () => {
   for(const nodeId of ['n','p','o','c1']) for(const view of ['properties','properties-in','classes','list-count']) {
     const compiled=compileFctXmlToSparql(xml(view,'a',nodeId));
-    assert.match(compiled.query,new RegExp(`\?a <urn:governor> \?${nodeId} \\.`));
+    assert.match(compiled.query,new RegExp(`\\?a <urn:governor> \\?${nodeId} \\.`));
     assert.doesNotMatch(compiled.query,/\(COUNT\([^\n]*\) AS \?n\)/);
     checkBindingMap(compiled, nodeId, view==='list-count'?'n':'c1');
     if(view==='list-count')assert.match(compiled.query,/COUNT\(\*\) AS \?a_ct/);
@@ -38,8 +38,8 @@ test('node IDs n, p, o and c1 remain RDF bindings without shadowing FCT output c
 test('root IDs that look like old protocol columns remain canonical', () => {
   for(const rootId of ['n','p','o','c1']) {
     const compiled=compileFctXmlToSparql(xml('list-count',rootId,'f'));
-    assert.match(compiled.query,new RegExp(`\?${rootId} <urn:governor> \?f \\.`));
-    assert.match(compiled.query,new RegExp(`COUNT\(\\*\) AS \?${rootId}_ct`));
+    assert.match(compiled.query,new RegExp(`\\?${rootId} <urn:governor> \\?f \\.`));
+    assert.match(compiled.query,new RegExp(`COUNT\\(\\*\\) AS \\?${rootId}_ct`));
     checkBindingMap(compiled,rootId,'n');
   }
 });

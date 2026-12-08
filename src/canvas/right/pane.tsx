@@ -612,7 +612,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                   {selectedUri && <p className="min-w-0 w-full break-all text-xs leading-tight text-muted-foreground">{selectedRecordTermType === "bnode" ? recordHeaderLabel : selectedUri}</p>}
                 </div>
                 <CollapsibleContent className="px-4 pb-2">
-                {selectedUri && <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Record actions" data-record-button-tray>
+                {selectedUri && <div className="mt-3 flex flex-wrap items-center gap-2">
                   <div className="inline-flex min-w-0 items-stretch overflow-hidden rounded-md border text-xs">
                     <span className="inline-flex shrink-0 items-center border-r bg-muted/40 px-2 text-muted-foreground">Graphs</span>
                     {selectedRecordTermType === "bnode" ? (
@@ -673,7 +673,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                   {sessionIndex === 0 && workspace.accessCapabilities.canShowRecordStatusActions && recordStatus.enabled && selectedRecordTermType !== "bnode" && <RecordStatusButtons statuses={recordStatus} />}
                   {recordGraphError && endpointReadyForQuery && <ErrorDetails prefix="Graph discovery failed" error={recordGraphError} />}{loadingRecordAuthors && <span className="text-xs text-muted-foreground"><ElapsedStatus label="Loading authors" category="record" clockScope="recordAuthors" /></span>}{recordAuthorError && <ErrorDetails prefix="Author metadata" error={recordAuthorError} />}
                 </div>}
-                {(recordPolicy || isLoadingRecordPolicy || recordPolicyError) && <div id="record_button_bar" className="mt-3 flex flex-wrap items-center gap-2">
+                {(recordPolicy || isLoadingRecordPolicy || recordPolicyError) && <div id="record_button_bar" className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Record actions" data-record-button-tray>
                   {recordPolicy && <>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild><button type="button" disabled={isValidatingRecord} title="Validate record" aria-label="Validate record" className="inline-flex min-h-8 items-center gap-1 rounded-md border border-input bg-background px-3 py-1.5 text-sm font-medium text-foreground hover:bg-accent hover:text-accent-foreground disabled:cursor-wait disabled:opacity-50">{isValidatingRecord ? <LoaderCircle className="size-4 animate-spin" aria-label="Validating record" /> : <ClipboardCheck className="size-4" aria-hidden="true" />}<span>Validate</span>{recordPolicies.length > 1 && <ChevronDown className="size-3.5" />}</button></DropdownMenuTrigger>

@@ -30,10 +30,13 @@ export function useGraphServersState() {
         graphServerUrlMatches(entry.url, url, entry.schemeInferred))?.[1];
       const software = [...graphServerSoftwareByUrlRef.current.entries()].find(([url]) =>
         graphServerUrlMatches(entry.url, url, entry.schemeInferred))?.[1];
+      const metadataStatus = [...graphServerMetadataStatusByUrlRef.current.entries()].find(([url]) =>
+        graphServerUrlMatches(entry.url, url, entry.schemeInferred))?.[1];
       return {
         ...entry,
         ...(software ? { software } : {}),
         ...(metadata ? { metadata } : {}),
+        ...(metadataStatus ? { metadataStatus: metadataStatus.status, ...(metadataStatus.error ? {metadataError: metadataStatus.error} : {}) } : {}),
       };
     }).filter((entry) => {
       if (seen.has(entry.url)) return false;

@@ -43,5 +43,5 @@ test('both ribbons and existing RDF icon consumers use the same component; no pr
 test('installed Lucide catalog provides all bundled Perspective and Analyze provider icon declarations, including graph-path',async()=>{
  const {iconNames}=await import('lucide-react/dynamic');
  const available=new Set(iconNames);
- for(const icon of ['graph-path','map-pin','diagram-sankey','chart-radar','mirror-round','network','history','bookmark','chart-column','chart-pie','table-2','table-properties','kanban','layout-grid','database','server','globe'])assert.ok(available.has(icon),`Installed Lucide is missing ${icon}`);
+ for(const icon of ['graph-path','map-pin','diagram-sankey','chart-radar','mirror-round','network','history','bookmark','chart-column','chart-pie','table-2','table-properties','kanban','layout-grid','database','server','globe','mail','shapes','sliders-horizontal','tags','chart-scatter','workflow','radar','columns-3','calendar-days','book-open','clapperboard','building-2','user-round','paw-print','briefcase-business','shield-check','eye','shield'])assert.ok(available.has(icon),`Installed Lucide is missing ${icon}`);
 });

@@ -4,8 +4,9 @@ import {useCallback,useEffect,useMemo,useState,isValidElement,type ReactNode,typ
 import {CompactSelection,DataEditor,GridCellKind,getDefaultTheme,type GridCell,type GridColumn,type GridSelection,type Item,type Theme} from "@glideapps/glide-data-grid";
 import { useTheme } from "next-themes";
 import { useMaestroVisualTheme } from "@/components/theme-provider";
+import type { FctSortKind } from "@/lib/fct-sort-kind";
 
-export type MaestroDataColumn={id:string;sortNodeId?:string;heading:ReactNode;label:string;width?:number;headerStyle?:CSSProperties};
+export type MaestroDataColumn={id:string;sortNodeId?:string;sortKind?:FctSortKind;heading:ReactNode;label:string;width?:number;headerStyle?:CSSProperties};
 export type MaestroDataCell={display:string;copy:string;bubbles?:string[];activate?:()=>void;align?:"left"|"center"|"right";termType?:"uri"|"literal"|"bnode";datatype?:string;lang?:string};
 export type MaestroDataRow={key:string;uri?:string;activate?:()=>void;cells:ReactNode[];cellValues?:MaestroDataCell[];rowStyle?:CSSProperties};
 
@@ -84,7 +85,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
  headerStyle?:CSSProperties;cellStyle?:CSSProperties;tableStyle?:CSSProperties;compactColumns?:boolean;
  onColumnResize?:(id:string,width:number)=>void;
  sort?:{nodeId:string;desc:boolean}|null;
- onSortChange?:(nodeId:string,desc:boolean)=>void;
+ onSortChange?:(nodeId:string,desc:boolean,kind?:FctSortKind)=>void;
 }){
  const [widths,setWidths]=useState<Record<string,number>>({});
  const [activeSelection,setActiveSelection]=useState<GridSelection>({rows:CompactSelection.empty(),columns:CompactSelection.empty()});
@@ -128,7 +129,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
    gridSelection={gridSelection} onGridSelectionChange={handleSelection}
    rowMarkers="checkbox" rowSelectionMode="multi" rowMarkerWidth={36}
    headerHeight={34} rowHeight={42} minColumnWidth={88} maxColumnWidth={900}
-   onHeaderClicked={columnIndex=>{const column=columns[columnIndex],nodeId=column?.sortNodeId;if(!nodeId||!onSortChange)return;setActiveSelection(current=>({...current,current:undefined}));onSortChange(nodeId,sort && sort.nodeId===nodeId?!sort.desc:false);}}
+   onHeaderClicked={columnIndex=>{const column=columns[columnIndex],nodeId=column?.sortNodeId;if(!nodeId||!onSortChange)return;setActiveSelection(current=>({...current,current:undefined}));onSortChange(nodeId,sort && sort.nodeId===nodeId?!sort.desc:false,column.sortKind??"text");}}
    onColumnResize={(column,width)=>{if(column.id){setWidths(current=>({...current,[column.id!]:width}));onColumnResize?.(column.id,width);}}}
    onCellClicked={([column,rowIndex]:Item)=>{const row=rows[rowIndex];if(!row)return;const activate=row.cellValues?.[column]?.activate;if(activate)activate();else if(column===0)row.activate?.();}}
    smoothScrollX smoothScrollY

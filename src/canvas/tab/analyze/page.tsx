@@ -1,5 +1,6 @@
 "use client";
 import { MaestroSelect } from "@/components/ui/maestro-select";
+import { FctSortControl } from "@/components/ui/fct-sort-control";
 import { retryMaestroComponent } from "@/lib/maestro-component-retry";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { MaestroEmptyResults } from "@/components/ui/maestro-empty-results";
@@ -33,6 +34,7 @@ import { formatPagePosition } from "@/canvas/utils/pagination";
 import { shortenCount } from "@/lib/utils";
 
 import { maestroStorageSet } from "@/lib/maestro-storage";
+import { inferRdfSortKind, type FctSortKind } from "@/lib/fct-sort-kind";
 
 import type { WorkspaceController } from "@/canvas/utils/workspace-controller";
 
@@ -58,6 +60,21 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
  const { activeBreadcrumbIndex, analysisColumnWidths, analysisSortCarrierId, analysisSort, setAnalysisSort, analysisError, analysisLoading, analysisRowKeys, analysisSelectedKeys, analysisSelectionPageKey, analysisTable, analysisValuesError, analyzeBreadcrumbTrail, analyzeHistogram, analyzeTableHeaderNodes, availableCompareFacets, changeResultsPage, effectiveCompareFacet, effectivePageSize, effectiveResultsTotalCount, histogramColumns, isCompareAnalysis, isSearching, readyAnalysisValues, results, resultsBatchRequestPending, resultsPageComplete, resultsPageSize, resultsPageSizeOptions, resultsUiPage, selectedAnalysisUri, setAnalysisSelection, setCentralTab, setCompareFacet, setResultsPageSize, setResultsUiPage, setSelectedUri, setWorkspaceTab, toggleAnalysisRow, visibleResultsPage, workspaceTab } = workspace;
  const [compactColumns,setCompactColumns] = useState(true);
  const { renderScopeValueBadge, renderRootBreadcrumb, renderPathBreadcrumb } = createBreadcrumbRenderers(workspace);
+ const analysisSortKinds = new Map(analyzeTableHeaderNodes.map(header => {
+  const direction = header.name === "property-of" ? "reverse" : "forward";
+  const terms = visibleResultsPage.flatMap(item => {
+   const scopes = [...(item.scopeValues ?? []), ...(readyAnalysisValues?.get(item.uri) ?? [])];
+   const scope = [...scopes].reverse().find(value => header.name === "a"
+    ? value.id === header.id : value.property === header.uri && value.direction === direction);
+   return scope?.values ?? [];
+  });
+  return [header.id, inferRdfSortKind(terms.map(term => ({
+   termType: term.type, datatype: term.datatype, lang: term.lang,
+  })))] as const;
+ }));
+ const activeSortKind: FctSortKind = analysisSort
+  ? (analysisSort.nodeId === analysisSortCarrierId ? "text" : analysisSortKinds.get(analysisSort.nodeId) ?? "text")
+  : "text";
  const nodeAnalyticsSelected = selectedAnalysisUri===NODE_ANALYTICS_ANALYSIS_URI;
  const overviewSelected = selectedAnalysisUri===OVERVIEW_PERSPECTIVE_URI;
  const pageProvider = workspace.analysisDefinitions.find(item => item.uri === selectedAnalysisUri && item.pageValidationShape);
@@ -112,6 +129,11 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
                   </MaestroSelect>
                 </div>}
                 {<div role="toolbar" aria-label="Analyze table actions" className="flex shrink-0 items-center gap-2 border-b bg-muted/30 px-3 py-1 text-muted-foreground">
+                   {analysisSort && <div className="inline-flex items-center gap-1 border-l border-border/60 pl-2" aria-label="Current sort direction">
+                     <span className="text-xs">Sort</span>
+                     <FctSortControl kind={activeSortKind} desc={analysisSort.desc}
+                       onChange={desc => setAnalysisSort(analysisSort.nodeId, desc, activeSortKind)} />
+                   </div>}
                    <button type="button" aria-pressed={compactColumns} className="inline-flex items-center gap-1.5 rounded border border-border/60 bg-background px-3 py-1 text-xs font-medium hover:bg-accent" onClick={()=>setCompactColumns(true)}><ArrowsFromAxisDashedVertical aria-hidden="true" className="size-4"/>Compact columns</button>
                    <button type="button" className="inline-flex items-center gap-1.5 rounded border border-border/60 bg-background px-3 py-1 text-xs font-medium hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50" onClick={()=>analysisTable&&exportAnalysisTable(analysisTable,"csv",isCompareAnalysis)} disabled={!analysisTable||analysisTable.rows.length===0}><Download aria-hidden="true" className="size-4"/>CSV</button>
                    <button type="button" className="inline-flex items-center gap-1.5 rounded border border-border/60 bg-background px-3 py-1 text-xs font-medium hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50" onClick={()=>analysisTable&&exportAnalysisTable(analysisTable,"html",isCompareAnalysis)} disabled={!analysisTable||analysisTable.rows.length===0}><Download aria-hidden="true" className="size-4"/>HTML</button>
@@ -134,6 +156,7 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
                     onToggleAll={(checked) => setAnalysisSelection({ pageKey: analysisSelectionPageKey, keys: checked ? analysisRowKeys : [] })}
                     columns={analysisTable.columns.map((col, i): MaestroDataColumn => ({
                       id: col.nodeId || `${col.kind}:${col.label}:${i}`,
+                      sortKind: col.kind === "result" ? "text" : analysisSortKinds.get(col.nodeId) ?? "text",
                       sortNodeId: col.kind === "result" ? analysisSortCarrierId
                         : analyzeTableHeaderNodes.some((node) => node.id === col.nodeId && (node.name === "property" || node.name === "property-of")) ? col.nodeId : undefined,
                       label: col.label,

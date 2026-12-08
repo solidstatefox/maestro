@@ -190,7 +190,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
           const discoveryQueries = temporal?.participating?.has(widget.uri) ? temporal.discoveryQueries ?? [] : [];
           const tagCloudProvider = temporal?.tagCloudProviders?.get(widget.uri);
           const temporalProvider = temporal?.providers.get(widget.uri);
-          const providerFeature = tagCloudProvider ?? temporalProvider ?? (numericProvider && temporal?.onNumericRangeChange ? {...numericProvider, label: "Numeric range"} : undefined);
+          const providerFeature = tagCloudProvider ? {...tagCloudProvider, label: "Tag cloud"} : temporalProvider ?? (numericProvider && temporal?.onNumericRangeChange ? {...numericProvider, label: "Numeric range"} : undefined);
           const providerFeatureKey = `${widgetKey}|${providerFeature?.uri ?? ""}`;
           const providerFeatureEnabled = Boolean(providerFeature) && providerFeatures[providerFeatureKey] !== false;
           const provider = providerFeatureEnabled ? providerFeature?.uri ?? "" : "";

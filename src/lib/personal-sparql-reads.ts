@@ -74,7 +74,7 @@ export function buildAnalysisDiscoverySparql(graphs: DiscoveryGraphs, classes: s
   return `PREFIX ma: <${MA}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
       SELECT ?uri ?label ?icon ?stylesheet ?order ?pageValidationShape WHERE {
         GRAPH <${shapes}> {
-          ?uri a ma:Analysis, <${MUI}Provider> ; rdfs:label ?label ; ma:lucideIcon ?icon ; ma:stylesheet/rdf:value ?stylesheet .
+          ?uri a ma:Analysis, <${MUI}Provider> ; rdfs:label ?label ; mui:icon ?icon ; ma:stylesheet/rdf:value ?stylesheet .
           OPTIONAL { ?uri ma:order ?order }
           OPTIONAL { ?uri ma:pageValidationShape ?pageValidationShape }
           OPTIONAL { ?uri <${MUI}accepts> / (<${SH}class>|<${SH}targetClass>) ?target }

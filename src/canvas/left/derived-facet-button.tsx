@@ -14,6 +14,7 @@ import { CodeBlock } from "@/components/ui/code-block";
 import { LeftWidgetButtonTray, type LeftWidgetTrayAction } from "@/components/ui/left-widget-button-tray";
 import type { DerivedRegexField } from "@/lib/fct-derived-facets";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
+import { ProviderIcon } from "@/components/ui/provider-icon";
 import { useFctQuery, type FctQueryNode } from "@/lib/fct-query";
 import { discoverApprovedRegexDerivations } from "@/lib/client-derived-facet-providers";
 import type { MaestroQueryScope, MaestroQueryViewCoordinator } from "@/lib/app-lifecycle/query-view-ownership";
@@ -1608,6 +1609,7 @@ export function PersonalFacetButtonTray({
   fctEndpoints: EndpointOption[];
 }) {
   const property = source?.attributes.iri ?? "";
+  const [regexProviderEnabled, setRegexProviderEnabled] = useState(true);
   const [approval, setApproval] = useState<{
     property: string; revision: number; sessionKey: string; generation: number; fields: DerivedRegexField[]; error: string;
   } | null>(null);
@@ -1631,11 +1633,12 @@ export function PersonalFacetButtonTray({
   const editSource=source&&["inline","function"].includes(source.attributes.derive??"")&&source.attributes.pid?byRid(tree.children,source.attributes.pid):undefined;
   const available = [
     ...(editSource&&source?[{id:"edit-derived",label:"Edit derived facet",icon:<Pencil className="size-4"/>,render:<InlineDerivedFacetButton source={editSource} fctEndpoints={fctEndpoints} editNode={source} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/>}]:[]),
+    ...(source && fields.length ? [{ id: "regex-provider-toggle", label: `${regexProviderEnabled ? "Disable" : "Enable"} ${fields[0].label ? "Email components" : "derived fields"}`, icon: <ProviderIcon name={fields[0].providerIcon} fallbackName="mail" className="size-4" aria-hidden="true" />, render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<ProviderIcon name={fields[0].providerIcon} fallbackName="mail" className="size-4" aria-hidden="true" />), {"type":"button", "aria-pressed":regexProviderEnabled, "onClick":(() => setRegexProviderEnabled(value => !value)), "aria-label":`${regexProviderEnabled ? "Disable" : "Enable"} Email components`, "className":regexProviderEnabled ? "border-sky-300 bg-sky-100 text-sky-800 dark:border-sky-700 dark:bg-sky-900/70 dark:text-sky-100" : ""})} /><TooltipContent>{regexProviderEnabled ? "Disable Email components" : "Enable Email components"}</TooltipContent></Tooltip> }] : []),
     ...actions,
     { id: "inline", label: "Derive…", icon: <SquareFunction className="size-4"/>, when: Boolean(source && (source.name === "property" || source.name === "property-of")),
       render: source ? <InlineDerivedFacetButton source={source} fctEndpoints={fctEndpoints} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/> : null } satisfies LeftWidgetTrayAction,
   ].map(action => action.id === "derived" ? {
-    ...action, when: Boolean(source && fields.length),
+    ...action, when: Boolean(source && fields.length && regexProviderEnabled),
     render: source && fields.length ? <DerivedFacetButton source={source} coordinator={coordinator} scope={scope} generation={generation} sessionKey={sessionKey} approvalRevision={approvalRevision} /> : undefined,
   } : action);
   return <>

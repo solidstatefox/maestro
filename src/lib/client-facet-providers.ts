@@ -10,6 +10,7 @@ import { readClientShaclShapeTriples, validateClientShaclRows } from "@/lib/clie
 import { UI_COMPONENT } from "@/lib/maestro-ui-component-ids";
 import { COERCIBLE_NUMERIC_MODE, NUMERIC_LEXICAL_PATTERN, NUMERIC_FACET_PROJECTION } from "@/lib/virtuoso-numeric-coercion";
 import type { DateProviderMatch, NumericProviderMatch, TagProviderMatch, ProviderMatches, FacetDiscoveryQuery } from "@/lib/app-lifecycle/providers";
+import { isProviderIconName } from "@/components/ui/provider-icon";
 
 const MUI="gttp://ggg.maestro.ecosys/ns/ui#", SH="http://www.w3.org/ns/shacl#";
 const RDF="http://www.w3.org/1999/02/22-rdf-syntax-ns#", RDFS="http://www.w3.org/2000/01/rdf-schema#";
@@ -75,16 +76,16 @@ export async function discoverClientFacetProviders(
   const reportFailure=(family:string,error:unknown)=>{if(signal?.aborted)return;browserLog.warn(`facet-provider.${family}-discovery.unavailable`,error);onFailure?.(`${family}: ${error instanceof Error?error.message:String(error)}`);};
   const tagDiscovery = (async (): Promise<TagProviderMatch[]> => {
     try {
-      const rows = await select("tag-cloud", "mui:Provider Tag Cloud SPARQL", `${prefixes} SELECT DISTINCT ?provider ?property WHERE { GRAPH <${graph}> {
-        ?provider a mui:Provider ; mui:accepts ?shape ; mui:widget ?widget ; mui:tagProperty ?property .
+      const rows = await select("tag-cloud", "mui:Provider Tag Cloud SPARQL", `${prefixes} SELECT DISTINCT ?provider ?property ?icon WHERE { GRAPH <${graph}> {
+        ?provider a mui:Provider ; mui:icon ?icon ; mui:accepts ?shape ; mui:widget ?widget ; mui:tagProperty ?property .
         ?widget a mui:TagCloudFacetWidget . ?shape a mui:InputShape .
         { { ?shape sh:property/sh:path ?property }
           UNION { ?shape sh:or/rdf:rest*/rdf:first/sh:property/sh:path ?property } }
         } VALUES ?property { ${values} }
       } LIMIT 200`);
       const candidates:TagProviderMatch[] = [...new Map(rows.map(row => ({
-        uri: row.provider?.value ?? "", property: row.property?.value ?? "",
-      })).filter(row => valid(row.uri) && properties.includes(row.property))
+        uri: row.provider?.value ?? "", property: row.property?.value ?? "", icon: row.icon?.value ?? "",
+      })).filter(row => valid(row.uri) && isProviderIconName(row.icon) && properties.includes(row.property))
         .map(row => [`${row.uri}|${row.property}`,row] as const)).values()];
       const decisions = await approvals(candidates.map(row => row.uri));
       signal?.throwIfAborted();
@@ -99,8 +100,8 @@ export async function discoverClientFacetProviders(
   })();
   const calendarDiscovery=(async()=>{
   signal?.throwIfAborted();
-  const dateRows=await select("calendar-path", "mui:Provider Calendar path SPARQL", `${prefixes} SELECT DISTINCT ?provider ?property ?label ?range ?acceptedDatatype WHERE {
-    GRAPH <${graph}> { ?provider a mui:Provider ; mui:accepts ?shape ; mui:widget ?widget .
+  const dateRows=await select("calendar-path", "mui:Provider Calendar path SPARQL", `${prefixes} SELECT DISTINCT ?provider ?property ?label ?icon ?range ?acceptedDatatype WHERE {
+    GRAPH <${graph}> { ?provider a mui:Provider ; mui:icon ?icon ; mui:accepts ?shape ; mui:widget ?widget .
       ?shape sh:path ?property . ?widget a mui:DateRangeFacetWidget .
       OPTIONAL { ?widget rdfs:label ?label }
       OPTIONAL { { ?shape sh:datatype ?acceptedDatatype } UNION { ?shape sh:or/rdf:rest*/rdf:first/sh:datatype ?acceptedDatatype } }
@@ -110,7 +111,7 @@ export async function discoverClientFacetProviders(
   } LIMIT 200`);
   const dateUris=new Set(dateRows.map(row=>row.provider?.value??"").filter(valid));
   const dates:DateProviderMatch[]=[...new Map(dateRows.filter(row=>{const accepted=row.acceptedDatatype?.value,range=row.range?.value;const data=input.datatypeEvidence[row.property?.value??""]??[];return Boolean(accepted&&(data.length?data.includes(accepted)&&(!range||range===accepted):range===accepted));}).map(row=>({
-      uri:row.provider?.value??"",property:row.property?.value??"",label:row.label?.value??"Date/time range",
+      uri:row.provider?.value??"",property:row.property?.value??"",label:row.label?.value??"Date/time range",icon:row.icon?.value??"",
     })).filter(row=>valid(row.uri)&&properties.includes(row.property)).map(row=>[`${row.uri}|${row.property}`,row] as const)).values()];
   // Generic Calendar providers define SHACL datatype constraints instead of
   // naming particular properties. Materialize actual current-scope datatype
@@ -121,9 +122,9 @@ export async function discoverClientFacetProviders(
   // on graph servers that cannot evaluate its SHACL discovery path.
   try {
   signal?.throwIfAborted();
-  const inferredDateRows=await select("calendar-datatype", "mui:Provider Calendar datatype SPARQL", `${prefixes} SELECT DISTINCT ?provider ?shape ?label WHERE {
+  const inferredDateRows=await select("calendar-datatype", "mui:Provider Calendar datatype SPARQL", `${prefixes} SELECT DISTINCT ?provider ?shape ?label ?icon WHERE {
     GRAPH <${graph}> {
-      ?provider a mui:Provider ; mui:accepts ?shape ; mui:widget ?widget .
+      ?provider a mui:Provider ; mui:icon ?icon ; mui:accepts ?shape ; mui:widget ?widget .
       ?widget a mui:DateRangeFacetWidget .
       ?shape a mui:InputShape ; sh:property/sh:path mui:inferredDatatype .
       OPTIONAL { ?widget rdfs:label ?label }
@@ -131,7 +132,7 @@ export async function discoverClientFacetProviders(
   } LIMIT 30`);
   for (const row of inferredDateRows) {
     const uri=row.provider?.value??"",shape=row.shape?.value??"";
-    if (!valid(uri) || !valid(shape)) continue;
+    if (!valid(uri) || !valid(shape) || !isProviderIconName(row.icon?.value)) continue;
     dateUris.add(uri);
     const shapeRows=await shapeRowsFor(shape);
     for (const property of properties) {
@@ -140,7 +141,7 @@ export async function discoverClientFacetProviders(
       signal?.throwIfAborted();
       const report=await validate(shape,property,shapeRows,evidence);
       if (report.conforms && !dates.some(item=>item.property===property && item.uri===uri)) {
-        dates.push({uri,property,label:row.label?.value??"Date/time range"});
+        dates.push({uri,property,label:row.label?.value??"Date/time range",icon:row.icon?.value??""});
       }
     }
   }
@@ -157,8 +158,8 @@ export async function discoverClientFacetProviders(
   })().catch(error=>{reportFailure("Calendar",error);return {temporal:[],discovered:[]};});
   const numericDiscovery=(async()=>{
   signal?.throwIfAborted();
-  const numericRows=await select("numeric", "mui:Provider Numeric SPARQL", `${prefixes} SELECT DISTINCT ?provider ?shape ?aggregate ?expression ?alias ?subjectSlot ?predicateSlot ?objectSlot ?coercion ?lexicalPattern WHERE {
-    GRAPH <${graph}> { ?provider a mui:Provider ; mui:accepts ?shape ; mui:widget ?widget ;
+  const numericRows=await select("numeric", "mui:Provider Numeric SPARQL", `${prefixes} SELECT DISTINCT ?provider ?shape ?icon ?aggregate ?expression ?alias ?subjectSlot ?predicateSlot ?objectSlot ?coercion ?lexicalPattern WHERE {
+    GRAPH <${graph}> { ?provider a mui:Provider ; mui:icon ?icon ; mui:accepts ?shape ; mui:widget ?widget ;
       mui:countProjection ?projection ; mui:countTriple ?triple .
       ?widget a mui:NumericRangeFacetWidget .
       OPTIONAL { ?provider mui:numericCoercion ?coercion ; mui:numericPattern ?lexicalPattern }
@@ -176,11 +177,11 @@ export async function discoverClientFacetProviders(
     const uri=row.provider?.value??"",shape=row.shape?.value??"",aggregate=row.aggregate?.value??"",
       expression=row.expression?.value??"",alias=row.alias?.value??"";
     const coercible=row.coercion?.value===COERCIBLE_NUMERIC_MODE&&row.lexicalPattern?.value===NUMERIC_LEXICAL_PATTERN;
-    if(!valid(uri)||!valid(shape)||!["MIN","MAX","AVG","SUM"].includes(aggregate)||
+    if(!valid(uri)||!valid(shape)||!isProviderIconName(row.icon?.value)||!["MIN","MAX","AVG","SUM"].includes(aggregate)||
       (coercible?expression!==NUMERIC_FACET_PROJECTION:expression!=="xsd:decimal(?facetValue)")||
       !/^[A-Za-z][A-Za-z0-9_]{0,40}$/.test(alias)||row.subjectSlot?.value!=="view"||
       row.predicateSlot?.value!=="facetProperty"||row.objectSlot?.value!=="facetValue")continue;
-    const entry:NumericEntry=numericByUri.get(uri)??{uri,shape,eligibleProperties:[],eligibleNodes:[],projections:[]};
+    const entry:NumericEntry=numericByUri.get(uri)??{uri,shape,icon:row.icon?.value??"",eligibleProperties:[],eligibleNodes:[],projections:[]};
     entry.projections.push({aggregate:aggregate as "MIN"|"MAX"|"AVG"|"SUM",
       expression:coercible?NUMERIC_FACET_PROJECTION:"xsd:decimal(?facetValue)",alias});
     numericByUri.set(uri,entry);

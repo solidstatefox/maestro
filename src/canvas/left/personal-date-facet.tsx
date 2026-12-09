@@ -17,7 +17,7 @@ import { readFctResponse } from "@/canvas/utils/fct-response";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { DateTimePicker } from "@/components/ui/date-time-picker";
-import { temporalDayDomain, temporalPageOverlapsDomain } from "@/lib/temporal-domain-bounds";
+import { calendarDayExpression, temporalDayDomain, temporalPageOverlapsDomain } from "@/lib/temporal-domain-bounds";
 import { restoredCalendarDate, restoredCalendarWeekStart } from "@/lib/temporal-calendar-restoration";
 import {
   createMaestroProviderDiscoveryController, selectProviderMatches, facetProviderApplicabilityKey,
@@ -68,10 +68,11 @@ function calendarQuery(queryXml: string, property: string, resolution: Resolutio
   facet.appendChild(view);
   const carrierId = facet.getAttribute("id") ?? "";
   if (!/^[a-z][a-z0-9]*$/.test(carrierId)) return null;
+  const dayExpression = calendarDayExpression(`?${carrierId}`, "min");
   const bucketLength = resolution === "years" ? 4 : resolution === "months" ? 7 : 10;
   const bucketExpression = resolution === "weeks"
-    ? `sql:round_week(?${carrierId})`
-    : `SUBSTR(STR(?${carrierId}), 1, ${bucketLength})`;
+    ? `sql:round_week(xsd:dateTime(CONCAT(${dayExpression}, "T00:00:00")))`
+    : `SUBSTR(${dayExpression}, 1, ${bucketLength})`;
   view.setAttribute("type", resolution);
   view.setAttribute("bucket-expr", bucketExpression);
   view.setAttribute("sort-asc", bucketExpression);

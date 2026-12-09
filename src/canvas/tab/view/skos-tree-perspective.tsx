@@ -55,7 +55,7 @@ export function SkosTreePerspective({workspace}:{workspace:WorkspaceController})
   if(!wasOpen)loadDavChildren(uri);
  };
  const key=JSON.stringify([workspace.queryXml,cards,retry]);
- const transport=useMemo(()=>foregroundSparqlTransport({tab:"view",ribbon:URI}),[]);
+ const transport=useMemo(()=>foregroundSparqlTransport({tab:"view",ribbon:`perspectives:${URI}`}),[]);
  useEffect(()=>{
   if(sourceMode!=="skos"||!workspace.queryXml.trim()){setResult({key,data:null,error:"",loading:false});return;}
   const controller=new AbortController();setResult({key,data:null,error:"",loading:true});

@@ -113,7 +113,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
   onNumericRangeChange?: (property: string, start: string, end: string, nodeId?: string) => void;
 } }): ReactNode {
   const [providerFeatures, setProviderFeatures] = useState<Record<string, boolean>>({});
-  const [providerMenuOpen,setProviderMenuOpen]=useState(false);
+  const [providerMenuOpen,setProviderMenuOpen]=useState<string | null>(null);
   const [selectedProviders,setSelectedProviders]=useState<Record<string,string>>({});
   // Personal means configured by the person, not stored in their personal RDF
   // graph. Public FCT facets work when signed out; only mui:Providers and
@@ -236,13 +236,13 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                     {alias ? widget.label : <OrUidLabel uid={boundNode?.attributes.uid}>{boundNode?.attributes.label || facetPropertyLabel(widget.uri)}</OrUidLabel>}
                   </button>} /><TooltipContent>{`Navigate to ${widget.excluded ? `Excluded: ${facetPropertyLabel(widget.uri)}` : facetPropertyLabel(widget.uri)} scope`}</TooltipContent></Tooltip>
                   <FacetProviderIndicator />
-                  {temporalProviders.length>1&&<DropdownMenu open={providerMenuOpen} onOpenChange={setProviderMenuOpen}>
-                    <DropdownMenuTrigger asChild><button type="button" onMouseEnter={()=>setProviderMenuOpen(true)} className="inline-flex max-w-40 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent" aria-label="Choose Calendar provider" title="Switch Calendar provider">
+                  {temporalProviders.length>1&&<DropdownMenu open={providerMenuOpen===widgetKey} onOpenChange={open=>setProviderMenuOpen(open?widgetKey:null)}>
+                    <DropdownMenuTrigger asChild><button type="button" onMouseEnter={()=>setProviderMenuOpen(widgetKey)} className="inline-flex max-w-40 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent" aria-label="Choose Calendar provider" title="Switch Calendar provider">
                       <ProviderIcon name={temporalProvider?.icon??"calendar"} fallbackName="calendar" className="size-3.5"/>
                       <span className="truncate">{temporalProvider?.label??"Calendar provider"}</span><ChevronDown className="size-3 shrink-0"/>
                     </button></DropdownMenuTrigger>
                     <DropdownMenuContent align="start">
-                      {temporalProviders.map(item=><DropdownMenuItem key={item.uri} onSelect={()=>{setSelectedProviders(current=>({...current,[widgetKey + "|calendar"]:item.uri}));setProviderMenuOpen(false);}}>
+                      {temporalProviders.map(item=><DropdownMenuItem key={item.uri} onSelect={()=>{setSelectedProviders(current=>({...current,[widgetKey + "|calendar"]:item.uri}));setProviderMenuOpen(null);}}>
                         <ProviderIcon name={item.icon} fallbackName="calendar" className="mr-2 size-3.5"/>{item.label||item.uri}
                       </DropdownMenuItem>)}
                     </DropdownMenuContent>

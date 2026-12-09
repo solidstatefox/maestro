@@ -163,7 +163,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
      return <div key={column.id} role="columnheader" aria-label={column.label}
        aria-sort={active?(active.desc?"descending":"ascending"):"none"}
        className="group relative flex h-full shrink-0 items-center overflow-visible border-r border-border/60 px-1.5 text-left"
-       style={{width:headerWidth,backgroundColor:"var(--muted)",...(column.headerStyle??headerStyle)}}>
+       style={{width:headerWidth,...(column.headerStyle??headerStyle),backgroundColor:"var(--muted)"}}>
       <div className="min-w-0 flex-1 overflow-hidden pr-8">{column.heading}</div>
       {column.sortNodeId&&onSortChange&&<div className="absolute right-1 top-0 z-30 flex h-full items-center">
        <button type="button" aria-label={active?choices.find(c=>c.desc===active.desc)?.label??"Sorted":"No sort"}

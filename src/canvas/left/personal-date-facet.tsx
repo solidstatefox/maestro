@@ -19,6 +19,7 @@ import { ButtonGroup } from "@/components/ui/button-group";
 import { DateTimePicker } from "@/components/ui/date-time-picker";
 import { calendarDayExpression, temporalDayDomain, temporalPageOverlapsDomain } from "@/lib/temporal-domain-bounds";
 import { restoredCalendarDate, restoredCalendarWeekStart } from "@/lib/temporal-calendar-restoration";
+import { createActiveCurieFactory } from "@/lib/rdf-prefixes";
 import {
   createMaestroProviderDiscoveryController, selectProviderMatches, facetProviderApplicabilityKey,
   type DateProviderMatch, type NumericProviderMatch, type TagProviderMatch, type FacetDiscoveryQuery,
@@ -34,6 +35,19 @@ type Props = {
   onRangeChange: (property: string, start: string, end: string, selection?: { resolution: Resolution; cell: string }) => void;
 };
 const DAY_MS = 86400000;
+/** Resolve full IRIs and CURIEs against the active query's own XML namespaces. */
+function queryCurieFactory(doc: XMLDocument) {
+  const namespaces: Record<string, string> = {};
+  for (const attribute of Array.from(doc.documentElement.attributes)) {
+    if (attribute.name === "xmlns") namespaces[""] = attribute.value;
+    else if (attribute.name.startsWith("xmlns:")) namespaces[attribute.name.slice(6)] = attribute.value;
+  }
+  return createActiveCurieFactory(namespaces);
+}
+function sameQueryIri(left: string, right: string, doc: XMLDocument): boolean {
+  const factory = queryCurieFactory(doc);
+  return factory.expand(left) === factory.expand(right);
+}
 const iso = (date: Date) => date.toISOString().slice(0, 10);
 function localDate(value: string): string {
   if (!value) return "";
@@ -60,7 +74,7 @@ function calendarQuery(queryXml: string, property: string, resolution: Resolutio
   const view = Array.from(doc.getElementsByTagName("*")).find(el => el.localName === "view");
   if (!view?.parentElement) return null;
   const scope = view.parentElement;
-  const facet = Array.from(scope.children).find(el => el.localName === "property" && el.getAttribute("iri") === property);
+  const facet = Array.from(scope.children).find(el => el.localName === "property" && sameQueryIri(el.getAttribute("iri") ?? "", property, doc));
   if (!facet) return null;
   Array.from(facet.children).filter(el => el.localName === "value").forEach(el => el.remove());
   // The view-bearing date property is bound by ordinary FCT traversal.
@@ -99,7 +113,7 @@ function temporalDomainQuery(queryXml: string, property: string, formats?: reado
 
   const view = Array.from(doc.getElementsByTagName("*")).find(el => el.localName === "view");
   if (!view?.parentElement) return { error: `Construction stage: locate Results view. No view with a parent scope was found in the active FCT query.\n\nFCT XML:\n${sourceXml}` };
-  const facet = Array.from(view.parentElement.children).find(el => el.localName === "property" && el.getAttribute("iri") === property);
+  const facet = Array.from(view.parentElement.children).find(el => el.localName === "property" && sameQueryIri(el.getAttribute("iri") ?? "", property, doc));
   if (!facet) return { error: `Construction stage: locate temporal property. Property <${property}> is not a sibling of the original Results view.\n\nFCT XML:\n${sourceXml}` };
 
   Array.from(facet.children).filter(el => el.localName === "value" &&

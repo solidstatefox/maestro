@@ -9,7 +9,7 @@ import { buildVirtuosoFullTextExpression } from "./virtuoso-full-text";
 import { guardedNumericRangeFilter, numericFacetBinding, NUMERIC_FACET_PROJECTION, isNativeNumericDatatype, isCoercibleNumericLexical } from "./virtuoso-numeric-coercion";
 import { fctVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
 import { createFctIriContext } from "./fct-iri";
-import { calendarDayExpression, calendarLexicalFilter } from "./temporal-domain-bounds";
+import { calendarLexicalFilter } from "./temporal-domain-bounds";
 
 type CountReferenceResolver = {
   rootId: string;
@@ -544,10 +544,24 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
       return contains(tree.children);
     })();
     const source = focusedOnTemporalFacet ? state.viewVariable : "?facetValue";
-    // Min/max of ISO lexical forms sorts chronologically for canonical years,
-    // months, days and datetimes. Avoid nested conditional BINDs which some
-    // Virtuoso builds silently leave unbound in aggregate SELECTs.
-    const normalize = `FILTER (isLiteral(${source})) FILTER (${calendarLexicalFilter(source, temporalFormats)}) BIND(${calendarDayExpression(source, "min", temporalFormats)} AS ?facetMinDay) BIND(${calendarDayExpression(source, "max", temporalFormats)} AS ?facetMaxDay)`;
+    // Keep the generic temporal-domain query deliberately small and portable:
+    // accept canonical ISO/SQL date lexicals, validate once, then derive the
+    // sortable day directly. Non-canonical formats belong in an optional
+    // graph-server parser/BIF path rather than duplicated client-side IF trees.
+    const simpleDateFormats = [
+      "urn:maestro:date-format:iso-date",
+      "urn:maestro:date-format:xsd-dateTime",
+      "urn:maestro:date-format:rfc3339",
+      "urn:maestro:date-format:sql-dateTime",
+    ];
+    const selectedSimpleFormats = temporalFormats?.length
+      ? simpleDateFormats.filter(format => temporalFormats.includes(format))
+      : simpleDateFormats;
+    const lexicalGuard = selectedSimpleFormats.length
+      ? calendarLexicalFilter(source, selectedSimpleFormats)
+      : "false";
+    const day = `SUBSTR(STR(${source}), 1, 10)`;
+    const normalize = `FILTER (isLiteral(${source})) FILTER (${lexicalGuard}) BIND(${day} AS ?facetMinDay) BIND(${day} AS ?facetMaxDay)`;
 
     if (focusedOnTemporalFacet) {
       // Avoid nesting a second graph pattern around the already scoped value.

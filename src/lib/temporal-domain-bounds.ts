@@ -114,6 +114,7 @@ export function calendarLexicalFilter(term: string, formats?: readonly string[])
   const supported = formats?.length ? CALENDAR_DATE_FORMATS.filter(format => formats.includes(format.uri)) : CALENDAR_DATE_FORMATS;
   const patterns = supported.map(format => sparqlRegexLiteral(format.pattern));
   if (!formats?.length) patterns.push("^[0-9]{4}$", "^[0-9]{4}-(0[1-9]|1[0-2])$");
+  if (!patterns.length) return "false";
   return "(" + patterns.map(pattern => "REGEX(" + lexical + ', "' + pattern + '")').join(" || ") + ")";
 }
 

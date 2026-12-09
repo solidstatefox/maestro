@@ -363,7 +363,7 @@ export type FacetCountExtension = {
 };
 
 /** Compile the app's supported FCT query-tree subset directly to a scalar SPARQL count. */
-export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountExtension, kindDirection?: "property" | "role", probeKind?: string, temporalPredicate?: string, effectiveLanguage = effectiveMaestroLanguage()): string | null {
+export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountExtension, kindDirection?: "property" | "role", probeKind?: string, temporalPredicate?: string, effectiveLanguage = effectiveMaestroLanguage(), temporalFormats?: readonly string[]): string | null {
   // Ordinary counts use a detached population snapshot, never authoring metadata.
   tree = cloneFctQueryTree(tree, "data");
   // The scalar/count compiler must honor the same declarative node references
@@ -539,7 +539,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
     // Min/max of ISO lexical forms sorts chronologically for canonical years,
     // months, days and datetimes. Avoid nested conditional BINDs which some
     // Virtuoso builds silently leave unbound in aggregate SELECTs.
-    const normalize = `FILTER (isLiteral(${source})) FILTER (${calendarLexicalFilter(source)}) BIND(${calendarDayExpression(source, "min")} AS ?facetMinDay) BIND(${calendarDayExpression(source, "max")} AS ?facetMaxDay)`;
+    const normalize = `FILTER (isLiteral(${source})) FILTER (${calendarLexicalFilter(source, temporalFormats)}) BIND(${calendarDayExpression(source, "min", temporalFormats)} AS ?facetMinDay) BIND(${calendarDayExpression(source, "max", temporalFormats)} AS ?facetMaxDay)`;
 
     if (focusedOnTemporalFacet) {
       // Avoid nesting a second graph pattern around the already scoped value.
@@ -612,6 +612,6 @@ export function buildFctKindAvailabilitySparql(tree: FctQueryTree, direction: "p
 
 /** Date provider domain, in the live FCT focus and graph scope. Values are ISO
  * calendar days; UI never changes the original RDF literals or query filters. */
-export function buildFctTemporalDomainSparql(tree: FctQueryTree, property: string): string | null {
-  return buildFctCountSparql(tree, undefined, undefined, undefined, property);
+export function buildFctTemporalDomainSparql(tree: FctQueryTree, property: string, formats?: readonly string[]): string | null {
+  return buildFctCountSparql(tree, undefined, undefined, undefined, property, undefined, formats);
 }

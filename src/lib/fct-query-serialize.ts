@@ -69,10 +69,31 @@ export function serializeFctQuery(tree: FctQueryTree, requirements?: FctQueryDep
   const expressionAttributes = new Set(["sort-asc", "sort-desc", "bucket-expr", "expression", "kindFilter"]);
   const iriAttributes = new Set(["iri", "property", "predicate", "datatype", "sourceValuePredicate"]);
   const addExpressionPrefixes = (source: string) => {
-    // Prefix-looking text inside SPARQL string literals and absolute <IRIs>
-    // is not a CURIE use and must not cause an xmlns declaration to leak.
-    const code = source.replace(/"(?:\\\\.|[^"\\\\])*"|'(?:\\\\.|[^'\\\\])*'|<[A-Za-z][A-Za-z0-9+.-]*:[^<>]*>/g, " ");
-    for (const match of code.matchAll(/\\b([A-Za-z][A-Za-z0-9_-]*):(?=[A-Za-z0-9_])/g)) usedPrefixes.add(match[1]);
+    // Ignore quoted literals and absolute <IRIs>; only CURIE-like tokens in
+    // expression syntax contribute namespace declarations.
+    let code = "", quote = "", inIri = false, escaped = false;
+    for (let index = 0; index < source.length; index++) {
+      const character = source[index];
+      if (quote) {
+        if (escaped) escaped = false;
+        else if (character === "\\") escaped = true;
+        else if (character === quote) quote = "";
+        code += " ";
+        continue;
+      }
+      if (inIri) {
+        if (character === ">") inIri = false;
+        code += " ";
+        continue;
+      }
+      if (character === '"' || character === "'") { quote = character; code += " "; continue; }
+      if (character === "<" && /^[A-Za-z][A-Za-z0-9+.-]*:/.test(source.slice(index + 1))) {
+        inIri = true; code += " "; continue;
+      }
+      code += character;
+    }
+    for (const match of code.matchAll(/(?:^|[^A-Za-z0-9_-])([A-Za-z][A-Za-z0-9_-]*):(?=[A-Za-z0-9_])/g))
+      usedPrefixes.add(match[1]);
   };
   const collectUsedPrefixes = (node: FctQueryNode) => {
     for (const [name, value] of Object.entries(node.attributes)) {

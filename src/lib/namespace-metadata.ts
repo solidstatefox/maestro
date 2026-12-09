@@ -1,3 +1,3 @@
-import { RDF_PREFIXES } from "./rdf-prefixes";
+import { FCT_RDF_PREFIXES } from "./fct-iri";
 const LABELS:Readonly<Record<string,string>>={rdf:"RDF Syntax",rdfs:"RDF Schema",owl:"Web Ontology Language",xsd:"XML Schema Datatypes",dcterms:"DCMI Metadata Terms",skos:"SKOS Vocabulary",scot:"Social Semantic Cloud of Tags Ontology",bookmark:"Annotea Bookmark Schema",a:"Annotea Annotation Schema",sioc:"Semantically-Interlinked Online Communities Ontology",schema:"Schema.org Vocabulary",foaf:"Friend of a Friend Vocabulary",vcard:"vCard Ontology",vfct:"Virtuoso Faceted Browser API"};
-export const NAMESPACE_METADATA=RDF_PREFIXES.map(({namespace,prefix})=>({namespace,prefix,label:LABELS[prefix]??prefix}));
+export const NAMESPACE_METADATA=FCT_RDF_PREFIXES.map(({namespace,prefix})=>({namespace,prefix,label:LABELS[prefix]??prefix}));

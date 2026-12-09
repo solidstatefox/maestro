@@ -2,7 +2,7 @@
  * Keep it outside the client-only query store so API handlers can create
  * canonical History/bookmark queries without invoking a client reference. */
 import { ensureFctQueryIds } from "./fct-node-identity";
-import { compactRdfIri, curieNamespaceDeclarations } from "./rdf-prefixes";
+import { createFctIriContext } from "./fct-iri";
 import type { FctQueryNode, FctQueryTree } from "./fct-query";
 import { applyFctQueryDependencyRequirements, type FctQueryDependencyRequirements } from "./fct-query-dependencies";
 
@@ -15,7 +15,7 @@ function escapeXml(value: string): string {
     .replace(/'/g, "&apos;");
 }
 
-function serializeNode(node: FctQueryNode): string {
+function serializeNode(node: FctQueryNode, iriContext: ReturnType<typeof createFctIriContext>): string {
   // An empty search means browse without full-text matching. Virtuoso FCT treats
   // <text></text> as a search for the placeholder token (NULL), not as no filter.
   // Keep the empty text node in the client query tree, but omit it on the wire.
@@ -26,7 +26,7 @@ function serializeNode(node: FctQueryNode): string {
   // only the prefixes actually used by the serialized query.
   const nodeAttributes = Object.fromEntries(Object.entries({ ...node.attributes, id: node.id }).map(([name, value]) => [
     name,
-    ["iri", "property", "predicate", "datatype", "sourceValuePredicate"].includes(name) ? (compactRdfIri(value) ?? value) : value,
+    ["iri", "property", "predicate", "datatype", "sourceValuePredicate"].includes(name) ? (iriContext.compact(value) ?? value) : value,
   ]));
   const attributes = Object.entries(nodeAttributes)
     .filter(([name]) => !(node.name === "view" && ["indexLang", "order", "sort"].includes(name)))
@@ -39,7 +39,7 @@ function serializeNode(node: FctQueryNode): string {
   // protects the document syntax; it must not add SPARQL IRI delimiters.
   const textContent = node.text ?? "";
   const valueText = node.name === "value" && ["uri", "url"].includes((node.attributes.datatype ?? "").toLowerCase())
-    ? (compactRdfIri(textContent) ?? textContent)
+    ? (iriContext.compact(textContent) ?? textContent)
     : textContent;
   const serializedText = valueText ? escapeXml(valueText) : "";
   // FCT query filters must precede <view>. If a filter is appended after the
@@ -51,10 +51,10 @@ function serializeNode(node: FctQueryNode): string {
     serializedText,
     ...node.children
       .filter((child) => child.name !== "view")
-      .map((child) => serializeNode(child)),
+      .map((child) => serializeNode(child, iriContext)),
     ...node.children
       .filter((child) => child.name === "view")
-      .map((child) => serializeNode(child)),
+      .map((child) => serializeNode(child, iriContext)),
   ].join("");
 
   return `<${node.name}${attributes}>${content}</${node.name}>`;
@@ -65,13 +65,16 @@ export function serializeFctQuery(tree: FctQueryTree, requirements?: FctQueryDep
   // field only and must never leak into executable query XML.
   const serializedTree = ensureFctQueryIds(applyFctQueryDependencyRequirements(tree, requirements));
   const rootAttributes: Record<string, string> = { ...serializedTree.attributes };
-  const xmlBody = serializedTree.children.map(serializeNode).join("");
+  const queryNamespaces = Object.fromEntries(Object.entries(rootAttributes).filter(([name]) => name.startsWith("xmlns:")).map(([name,value]) => [name.slice(6), value]));
+  const iriContext = createFctIriContext(queryNamespaces);
+  const xmlBody = serializedTree.children.map(node => serializeNode(node, iriContext)).join("");
   const usedPrefixes = new Set<string>();
   const expressionAttributes = new Set(["addr", "inference", "sort-asc", "sort-desc", "bucket-expr", "expression", "kindFilter"]);
   const iriAttributes = new Set(["iri", "property", "predicate", "datatype", "sourceValuePredicate"]);
   const addExpressionPrefixes = (source: string) => {
     // Ignore quoted literals and absolute <IRIs>; only CURIE-like tokens in
     // expression syntax contribute namespace declarations.
+    iriContext.collectExpressionPrefixes(source);
     let code = "", quote = "", inIri = false, escaped = false;
     for (let index = 0; index < source.length; index++) {
       const character = source[index];
@@ -98,16 +101,16 @@ export function serializeFctQuery(tree: FctQueryTree, requirements?: FctQueryDep
   };
   const collectUsedPrefixes = (node: FctQueryNode) => {
     for (const [name, value] of Object.entries(node.attributes)) {
-      if (iriAttributes.has(name)) addExpressionPrefixes(compactRdfIri(value) ?? value);
+      if (iriAttributes.has(name)) addExpressionPrefixes(iriContext.compact(value) ?? value);
       else if (expressionAttributes.has(name)) addExpressionPrefixes(value);
     }
     if (node.name === "value" && ["uri", "url"].includes((node.attributes.datatype ?? "").toLowerCase()))
-      addExpressionPrefixes(compactRdfIri(node.text ?? "") ?? node.text ?? "");
+      addExpressionPrefixes(iriContext.compact(node.text ?? "") ?? node.text ?? "");
     node.children.forEach(collectUsedPrefixes);
   };
   serializedTree.children.forEach(collectUsedPrefixes);
   const declared = new Set(Object.keys(rootAttributes).filter(name => name.startsWith("xmlns:")).map(name => name.slice(6)));
-  for (const [prefix, namespace] of Object.entries(curieNamespaceDeclarations(usedPrefixes))) {
+  for (const [prefix, namespace] of Object.entries(iriContext.declarations(usedPrefixes))) {
     if (!declared.has(prefix)) rootAttributes[`xmlns:${prefix}`] = namespace;
   }
   for (const name of Object.keys(rootAttributes)) {
@@ -122,11 +125,11 @@ export function serializeFctQuery(tree: FctQueryTree, requirements?: FctQueryDep
     `<query${attributes}>` +
     serializedTree.children
       .filter((child) => child.name !== "view")
-      .map((child) => serializeNode(child))
+      .map((child) => serializeNode(child, iriContext))
       .join("") +
     serializedTree.children
       .filter((child) => child.name === "view")
-      .map((child) => serializeNode(child))
+      .map((child) => serializeNode(child, iriContext))
       .join("") +
     `</query>`
   );

@@ -1,6 +1,6 @@
 import { BoundedValueCache } from "./bounded-value-cache";
 import { observeProxyFetch } from "./proxy-transport-observation";
-import { compactRdfIri, setCuriePrefixProviders } from "./rdf-prefixes";
+import { compactFctIri, setFctIriPrefixProviders } from "./fct-iri";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
 
 const uriToShortform = new BoundedValueCache<string>(10000,2*1024*1024);
@@ -12,7 +12,7 @@ let hydrated = false;
 
 /** Namespace prefixes and labels taken from the public vocabularies' RDF/ RDFS descriptions. */
 function syncCuriePrefixProviders() {
-  setCuriePrefixProviders(Object.fromEntries(
+  setFctIriPrefixProviders(Object.fromEntries(
     [...namespaceToPrefix].map(([namespace, prefix]) => [prefix, namespace]),
   ));
 }
@@ -152,7 +152,7 @@ export function rememberNamespaceMetadata(input: unknown) {
 
 /** Replace the active community prefix map; never overwrite actual RDF labels. */
 export function setNamespacePrefixSource(prefixes: Record<string, string>) {
-  setCuriePrefixProviders(prefixes);
+  setFctIriPrefixProviders(prefixes);
   namespaceToPrefix.clear();
   for (const item of KNOWN_NAMESPACE_METADATA) namespaceToPrefix.set(item.namespace, item.prefix);
   for (const [prefix, namespace] of Object.entries(prefixes)) {
@@ -251,7 +251,7 @@ export function toLabel(value: string, entityType?: EntityType): string {
   catch { decodedLocal = local; }
   // Reuse the same Sheet/built-in CURIE registry and nsN minting service as
   // FCT XML and SPARQL serialization. The label cache remains presentation-only.
-  const generatedLabel = compactRdfIri(uri) ?? (() => {
+  const generatedLabel = compactFctIri(uri) ?? (() => {
     let prefix = namespaceToPrefix.get(namespace);
     if (!prefix) {
       prefix = `ns${nextNamespaceNumber++}`;

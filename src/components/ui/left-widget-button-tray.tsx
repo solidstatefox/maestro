@@ -43,7 +43,7 @@ export function LeftWidgetButtonTray({ actions, threshold = 4, alwaysVisible = f
   const hosts = useRef(new Map<string, HTMLSpanElement>());
   // A null renderer without a selection handler is a placeholder, not an action.
   // Keep it out of both direct slots and overflow so it cannot create a blank gap.
-  const available = actions.filter(action => action.when !== false && (action.render !== null || Boolean(action.onSelect)));
+  const available = actions.filter(action => action.when !== false && (action.render != null || Boolean(action.onSelect)));
   const actionIds = new Set(available.map(action => action.id));
   if (actionIds.size !== available.length) throw new Error("Duplicate left-widget tray action id");
   const directButtons = Math.max(0, threshold);

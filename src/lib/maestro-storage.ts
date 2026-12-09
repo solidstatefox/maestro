@@ -133,6 +133,52 @@ export async function maestroStorageGetPersistent(key: string): Promise<string |
   return memory.get(key) ?? null;
 }
 
+const PREDICATE_DATATYPE_REGISTRY_KEY = "fct:predicate-datatype-registry:v1";
+export type PredicateDatatypeEvidence = { original: string[]; discovered: string[] };
+type PredicateDatatypeRegistry = Record<string, PredicateDatatypeEvidence>;
+
+/** Synchronous mirror read for render-time eligibility decisions. */
+export function getPredicateDatatypeEvidenceSync(predicateIri: string): PredicateDatatypeEvidence {
+  if (!predicateIri) return { original: [], discovered: [] };
+  const raw = maestroStorageGet(PREDICATE_DATATYPE_REGISTRY_KEY);
+  if (!raw) return { original: [], discovered: [] };
+  try {
+    const entry = (JSON.parse(raw) as PredicateDatatypeRegistry)[predicateIri];
+    return entry && Array.isArray(entry.original) && Array.isArray(entry.discovered)
+      ? { original: [...new Set(entry.original)], discovered: [...new Set(entry.discovered)] }
+      : { original: [], discovered: [] };
+  } catch { return { original: [], discovered: [] }; }
+}
+
+/** The shared, predicate-keyed datatype evidence reader. */
+export async function getPredicateDatatypeEvidence(predicateIri: string): Promise<PredicateDatatypeEvidence> {
+  if (!predicateIri) return { original: [], discovered: [] };
+  const raw = await maestroStorageGetPersistent(PREDICATE_DATATYPE_REGISTRY_KEY);
+  if (!raw) return { original: [], discovered: [] };
+  try {
+    const entry = (JSON.parse(raw) as PredicateDatatypeRegistry)[predicateIri];
+    return entry && Array.isArray(entry.original) && Array.isArray(entry.discovered)
+      ? { original: [...new Set(entry.original)], discovered: [...new Set(entry.discovered)] }
+      : { original: [], discovered: [] };
+  } catch { return { original: [], discovered: [] }; }
+}
+
+/** FCT response processing is the sole writer; evidence accumulates per predicate. */
+export async function updatePredicateDatatypeEvidence(entries: Array<{ predicate: string; datatype: string; originalDatatype?: string }>): Promise<void> {
+  if (!entries.length) return;
+  const raw = await maestroStorageGetPersistent(PREDICATE_DATATYPE_REGISTRY_KEY);
+  let registry: PredicateDatatypeRegistry = {};
+  try { if (raw) registry = JSON.parse(raw) as PredicateDatatypeRegistry; } catch { registry = {}; }
+  for (const item of entries) {
+    if (!item.predicate) continue;
+    const current = registry[item.predicate] ?? { original: [], discovered: [] };
+    if (item.originalDatatype) current.original = [...new Set([...current.original, item.originalDatatype])];
+    if (item.datatype) current.discovered = [...new Set([...current.discovered, item.datatype])];
+    registry[item.predicate] = current;
+  }
+  await maestroStorageSetPersistent(PREDICATE_DATATYPE_REGISTRY_KEY, JSON.stringify(registry));
+}
+
 /** Persist a value to IndexedDB before resolving; memory is updated only after commit. */
 export async function maestroStorageSetPersistent(key: string, value: string): Promise<void> {
   await initializeMaestroStorage();

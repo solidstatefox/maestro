@@ -1,4 +1,5 @@
 "use client";
+import { getPredicateDatatypeEvidenceSync } from "@/lib/maestro-storage";
 import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import { FacetDecorationControl, FacetItemDecoration } from "@/lib/facet-decoration-contract";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
@@ -320,7 +321,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                       render: <NamedRegexCreateButton relationship={boundNode} propertyUri={widget.uri} /> },
                     { id: "derived", label: "Extract approved derived facets", icon: <Braces className="size-4"/>, when: Boolean(boundNode),
                       render: null },
-                    { id: "use-as-label", label: boundNode?.attributes.useAsLabel === "true" ? "Remove resource label" : "Use as resource label", icon: <Tag className="size-4"/>, when: Boolean(boundNode && (widget.datatypeEvidence ?? []).some(datatype => {
+                    { id: "use-as-label", label: boundNode?.attributes.useAsLabel === "true" ? "Remove resource label" : "Use as resource label", icon: <Tag className="size-4"/>, when: Boolean(boundNode && ([...getPredicateDatatypeEvidenceSync(widget.uri).original, ...getPredicateDatatypeEvidenceSync(widget.uri).discovered]).some(datatype => {
                       const value=datatype.toLowerCase();
                       const xsd="http://www.w3.org/2001/XMLSchema#";
                       return value==="string" || value==="http://www.w3.org/1999/02/22-rdf-syntax-ns#langString" ||

@@ -16,3 +16,55 @@ export function temporalDayDomain(value: string | null | undefined, edge: "min" 
   if (day < 1 || day > lastDay) return null;
   return `${String(year).padStart(4,"0")}-${String(month).padStart(2,"0")}-${String(day).padStart(2,"0")}`;
 }
+
+
+const DATE_YEAR = "(?:000[1-9]|00[1-9][0-9]|0[1-9][0-9]{2}|[1-9][0-9]{3})";
+const DATE_LEAP_YEAR = "(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)";
+const DATE_MONTH_DAY = "(?:(?:01|03|05|07|08|10|12)-(?:0[1-9]|[12][0-9]|3[01])|(?:04|06|09|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))";
+const DATE_COMPACT_MONTH_DAY = "(?:(?:01|03|05|07|08|10|12)(?:0[1-9]|[12][0-9]|3[01])|(?:04|06|09|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))";
+const STRICT_ISO_DATE = "(?:" + DATE_YEAR + "-" + DATE_MONTH_DAY + "|" + DATE_LEAP_YEAR + "-02-29)";
+const STRICT_COMPACT_DATE = "(?:" + DATE_YEAR + DATE_COMPACT_MONTH_DAY + "|" + DATE_LEAP_YEAR + "0229)";
+const STRICT_TIME = "(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:[.][0-9]+)?";
+const OPTIONAL_ZONE = "(?:Z|[+-](?:0[0-9]|1[0-3]):[0-5][0-9]|[+]14:00|[-]14:00)?";
+
+export const CALENDAR_DATE_FORMATS = Object.freeze([
+  { id: "iso-date", uri: "urn:maestro:date-format:iso-date", label: "ISO / XML Schema date", pattern: "^" + STRICT_ISO_DATE + "$" },
+  { id: "xsd-dateTime", uri: "urn:maestro:date-format:xsd-dateTime", label: "XML Schema dateTime", pattern: "^" + STRICT_ISO_DATE + "T" + STRICT_TIME + OPTIONAL_ZONE + "$" },
+  { id: "rfc3339", uri: "urn:maestro:date-format:rfc3339", label: "RFC 3339 timestamp", pattern: "^" + STRICT_ISO_DATE + "T" + STRICT_TIME + "(?:Z|[+-](?:0[0-9]|1[0-3]):[0-5][0-9]|[+]14:00|[-]14:00)$" },
+  { id: "sql-dateTime", uri: "urn:maestro:date-format:sql-dateTime", label: "SQL date and time", pattern: "^" + STRICT_ISO_DATE + " " + STRICT_TIME + "$" },
+  { id: "compact-yyyyMMdd", uri: "urn:maestro:date-format:compact-yyyyMMdd", label: "Compact yyyyMMdd", pattern: "^" + STRICT_COMPACT_DATE + "$" },
+  { id: "us-M-d-yyyy", uri: "urn:maestro:date-format:us-M-d-yyyy", label: "US M/d/yyyy", pattern: "^(?:(?:0?[13578]|1[02])/(?:0?[1-9]|[12][0-9]|3[01])|(?:0?[469]|11)/(?:0?[1-9]|[12][0-9]|30)|0?2/(?:0?[1-9]|1[0-9]|2[0-8]))/" + DATE_YEAR + "|0?2/29/" + DATE_LEAP_YEAR + "$" },
+] as const);
+
+export type CalendarDateFormatId = typeof CALENDAR_DATE_FORMATS[number]["id"];
+
+/** Return the canonical calendar day only after strict Gregorian validation. */
+export function parseCalendarLexical(value: string, format: CalendarDateFormatId): string | null {
+  const source = value.trim();
+  const definition = CALENDAR_DATE_FORMATS.find(item => item.id === format);
+  if (!definition || !new RegExp(definition.pattern).test(source)) return null;
+  let year = 0, month = 0, day = 0, time = "";
+  if (format === "compact-yyyyMMdd") {
+    year = Number(source.slice(0, 4)); month = Number(source.slice(4, 6)); day = Number(source.slice(6, 8));
+  } else if (format === "us-M-d-yyyy") {
+    const parts = source.split("/");
+    month = Number(parts[0]); day = Number(parts[1]); year = Number(parts[2]);
+  } else {
+    year = Number(source.slice(0, 4)); month = Number(source.slice(5, 7)); day = Number(source.slice(8, 10));
+    if (format !== "iso-date") time = source.slice(11);
+  }
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (year < 1 || date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+  if (time) {
+    const timePart = time.replace(/(?:Z|[+-][0-9]{2}:[0-9]{2})$/, "");
+    const [clock, fraction] = timePart.split(".");
+    const [hour, minute, second] = clock.split(":").map(Number);
+    if (hour > 23 || minute > 59 || second > 59 || (fraction !== undefined && !/^[0-9]+$/.test(fraction))) return null;
+    const zone = time.slice(timePart.length);
+    if (zone && zone !== "Z") {
+      const [zoneHour, zoneMinute] = zone.slice(1).split(":").map(Number);
+      if (zoneHour > 14 || zoneMinute > 59 || (zoneHour === 14 && zoneMinute !== 0)) return null;
+    }
+  }
+  return String(year).padStart(4, "0") + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+}

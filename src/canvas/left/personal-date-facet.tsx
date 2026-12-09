@@ -56,7 +56,7 @@ function normalizedBucket(value: string, resolution: Resolution) {
 }
 /** Clone the live query, remove only this facet's date range, and move its view
  * to the matching Personal property, retaining graph scope and other filters. */
-function calendarQuery(queryXml: string, property: string, resolution: Resolution, formats?: readonly string[]): string | null {
+function calendarQuery(queryXml: string, property: string, formats?: readonly string[]): string | null {
   const sourceXml = snapshotFctQueryXml(queryXml, "data");
   const tree = parseFctQueryXml(sourceXml);
   if (!tree) return null;
@@ -315,7 +315,7 @@ export function TemporalFacetContent({ provider, scopeNodes, queryXml, onRangeCh
   // Year zoom shows month counts; month zoom shows week counts; week and day
   // zoom show individual day counts. These are bucket views on one property.
   const bucketView: Resolution = "days";
-  const query = useMemo(() => calendarQuery(queryXml, provider.property, bucketView, providerFormats), [queryXml, provider.property, bucketView, providerFormatsKey]);
+  const query = useMemo(() => calendarQuery(queryXml, provider.property, providerFormats), [queryXml, provider.property, bucketView, providerFormatsKey]);
   const [settledBuckets, setSettledBuckets] = useState<{ query: typeof query } | null>(null);
   useEffect(() => {
     const controller = new AbortController();

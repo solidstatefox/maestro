@@ -60,7 +60,7 @@ import { parseFctSortExpressions, serializeFctSortExpressions, type FctSortKind 
 
 
 import { callOpenApiService } from "@/lib/service-client";
-import { graphServerDescription, loadGraphServerMetadata, readPersistedGraphServerMetadata, persistGraphServerMetadata, introspectGraphServerMetadata, getCachedGraphServerMetadata, rememberGraphServerMetadata } from "@/lib/server-metadata";
+import { graphServerDescription, loadGraphServerMetadata, introspectGraphServerMetadata, storeGraphServerMetadata } from "@/lib/server-metadata";
 import { createMaestroViewDiscoveryController } from "@/lib/app-lifecycle/view-discovery";
 import { recordGraphServerStatusObservation, retryGraphServerStatusObservations } from "@/lib/client-graph-server-status-history";
 import { createAuthenticationActions, useAuthenticationSessionLifecycle } from "@/canvas/controllers/authentication";
@@ -1871,8 +1871,7 @@ useEffect(() => {
         const metadataRequestTimeoutMs = readMaestroWidgetTimeouts().serverMetadata * 1000;
         const refreshed = await introspectGraphServerMetadata(target, signal, undefined,
           software => updateEndpointSoftware(target, software), onBifProgress, onBifBatchError, metadataRequestTimeoutMs);
-        rememberGraphServerMetadata(refreshed);
-        await persistGraphServerMetadata(refreshed, signal, foregroundOwner);
+        await storeGraphServerMetadata(refreshed, signal, foregroundOwner, true);
         return refreshed;
       }, controller.signal, viewActorSnapshot.context.generation).then(metadata => {
         updateEndpointMetadata(metadata.endpoint, metadata);
@@ -1897,49 +1896,25 @@ useEffect(() => {
     return () => window.removeEventListener("maestro:graph-server-metadata-refresh", onRefresh);
   }, [authoritativeServerUrl, queryViewController, foregroundOwner.tab, foregroundOwner.ribbon,
       viewActorSnapshot.context.generation, updateEndpointMetadata, updateEndpointMetadataStatus, updateEndpointSoftware, reportGraphHealthFailure, fctEndpoints]);
-  const graphServerMetadataAttemptRef = useRef(new Map<string, symbol>());
   useEffect(() => {
     const endpoint = validGraphServerUrl(authoritativeServerUrl);
-    if (!endpoint || graphServerMetadataAttemptRef.current.has(endpoint)) return;
-    const attemptToken = Symbol(endpoint);
-    graphServerMetadataAttemptRef.current.set(endpoint, attemptToken);
+    if (!endpoint) return;
     let cancelled = false;
     const controller = new AbortController();
     const metadataTimeoutSeconds = readMaestroWidgetTimeouts().serverMetadata;
 
-    // Metadata is graph-server control-plane state, not query-result state.
-    // Do not route first-touch through queryViewController.execute: facet edits
-    // advance its generation and would cancel/restart this meet-and-greet.
+    // Meet-and-greet is URL-touch control-plane work. The shared loader owns
+    // the complete memory -> IndexedDB -> Personal ASK/read -> Virtuoso
+    // sequence and coalesces every consumer into one in-flight load.
     updateEndpointMetadataStatus(endpoint, "loading");
-    void (async () => {
-      const inMemory = getCachedGraphServerMetadata(endpoint);
-      if (inMemory) return inMemory;
-
-      const persisted = await readPersistedGraphServerMetadata(endpoint, controller.signal, foregroundOwner)
-        .catch(error => {
-          if (!controller.signal.aborted) browserLog.warn("graph-server.metadata.read-failed", { endpoint, error });
-          return null;
-        });
-      if (persisted) {
-        rememberGraphServerMetadata(persisted);
-        return persisted;
-      }
-
-      const discovered = await loadGraphServerMetadata(endpoint, controller.signal, undefined,
-        software => updateEndpointSoftware(endpoint, software), undefined, undefined, metadataTimeoutSeconds * 1000);
-      // A failed personal-store write must not discard the complete live catalog;
-      // loadGraphServerMetadata has already retained it in memory.
-      await persistGraphServerMetadata(discovered, controller.signal, foregroundOwner).catch(error => {
-        browserLog.warn("graph-server.metadata.persist-failed", { endpoint, error });
-      });
-      return discovered;
-    })().then(metadata => {
+    void loadGraphServerMetadata(endpoint, controller.signal, undefined,
+      software => updateEndpointSoftware(endpoint, software), undefined, undefined,
+      metadataTimeoutSeconds * 1000, foregroundOwner).then(metadata => {
       if (cancelled || controller.signal.aborted) return;
       updateEndpointSoftware(endpoint, metadata.software);
       updateEndpointMetadata(endpoint, metadata);
     }).catch(error => {
       if (cancelled || controller.signal.aborted) return;
-      if (graphServerMetadataAttemptRef.current.get(endpoint) === attemptToken) graphServerMetadataAttemptRef.current.delete(endpoint);
       const timedOut = error instanceof DOMException && error.name === "TimeoutError";
       const diagnostic = timedOut
         ? `Graph Server metadata identification request timed out after ${metadataTimeoutSeconds} seconds (Sheet setting).`
@@ -1949,12 +1924,10 @@ useEffect(() => {
     });
     return () => {
       cancelled = true;
-      // Discovery is control-plane work: let it finish and persist across UI-owner changes.
-      if (graphServerMetadataAttemptRef.current.get(endpoint) === attemptToken)
-        graphServerMetadataAttemptRef.current.delete(endpoint);
+      // Do not cancel or unregister shared control-plane work on query-owner
+      // changes. A later consumer for this URL joins the same in-flight load.
     };
-  }, [authoritativeServerUrl, foregroundOwner.tab, foregroundOwner.ribbon,
-      updateEndpointMetadata, updateEndpointMetadataStatus, updateEndpointSoftware]);
+  }, [authoritativeServerUrl, updateEndpointMetadata, updateEndpointMetadataStatus, updateEndpointSoftware]);
 
   // Startup does NOT restore a menu selection. Browser preference is only a
   // candidate for constructing the initial FCT query. Once that full query is

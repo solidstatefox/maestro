@@ -75,7 +75,7 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
  const resultOffset = Number.parseInt(resultView?.attributes.offset ?? "", 10);
  const rowMarkerStartIndex = Number.isSafeInteger(resultLimit) && resultLimit > 0 &&
   Number.isSafeInteger(resultOffset) && resultOffset >= 0 ? resultOffset + 1 : 1;
- const { renderScopeValueBadge } = createBreadcrumbRenderers(workspace);
+ const { renderScopeValueBadge, renderColumnBreadcrumb } = createBreadcrumbRenderers(workspace);
  const analysisSortKinds = new Map(analyzeTableHeaderNodes.map(header => {
   const direction = header.name === "property-of" ? "reverse" : "forward";
   const terms = visibleResultsPage.flatMap(item => {
@@ -204,7 +204,12 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
                       label: col.label,
                       width: analysisColumnWidths[col.nodeId || `${col.kind}:${col.label}`] ?? (i === 0 ? 240 : 190),
                       headerStyle: col.headerStyle,
-                      heading: col.kind === "result" && !isCompareAnalysis ? "Results" : col.label,
+                      heading: col.kind === "result"
+                        ? renderColumnBreadcrumb(analyzeBreadcrumbTrail.at(-1) ?? null)
+                        : (() => {
+                          const header = analyzeTableHeaderNodes.find(node => node.id === col.nodeId);
+                          return header ? renderColumnBreadcrumb(header, workspace.activeBreadcrumbIndex + 1) : col.label;
+                        })(),
                     }))}
                     rows={analysisTable.rows.map((row, rowIndex): MaestroDataRow => ({
                       key: analysisRowKeys[rowIndex] ?? `${rowIndex}:${row.uri}`,

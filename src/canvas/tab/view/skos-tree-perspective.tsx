@@ -9,15 +9,15 @@ import {IncompleteWidgetIndicator} from "@/canvas/utils/incomplete-widget";
 import type {WorkspaceController} from "@/canvas/utils/workspace-controller";
 import {SKOS_TREE_PERSPECTIVE_URI} from "@/lib/app-lifecycle/query-view-ownership";
 import {foregroundSparqlTransport} from "@/lib/app-lifecycle/foreground-sparql";
-import {readSkosPerspectiveData,readWebDavChildren,type SkosAggregateCard,type SkosPerspectiveData,type WebDavResource} from "@/lib/skos-tree";
+import {readTreePerspectiveData,readWebDavChildren,readWebDavAvailability,type TreeAggregateCard,type TreePerspectiveData,type WebDavResource} from "@/lib/tree-perspective";
 import {toLabel} from "@/lib/uri-labels";
 const URI=SKOS_TREE_PERSPECTIVE_URI;
 const number=(n:number)=>new Intl.NumberFormat(undefined,{maximumFractionDigits:3}).format(n);
-export function SkosTreePerspective({workspace}:{workspace:WorkspaceController}){
- const [cards,setCards]=useState<SkosAggregateCard[]>([]),[nextId,setNextId]=useState(1),[closed,setClosed]=useState<Set<string>>(()=>new Set());
- const [result,setResult]=useState<{key:string;data:SkosPerspectiveData|null;error:string;loading:boolean}>({key:"",data:null,error:"",loading:false});
+export function TreePerspective({workspace}:{workspace:WorkspaceController}){
+ const [cards,setCards]=useState<TreeAggregateCard[]>([]),[nextId,setNextId]=useState(1),[closed,setClosed]=useState<Set<string>>(()=>new Set());
+ const [result,setResult]=useState<{key:string;data:TreePerspectiveData|null;error:string;loading:boolean}>({key:"",data:null,error:"",loading:false});
  const [retry,setRetry]=useState(0);
- const [sourceMode,setSourceMode]=useState<"skos"|"dav">("skos");
+ const [sourceMode,setSourceMode]=useState<"tree"|"dav">("tree");
  const [davRoot,setDavRoot]=useState("");
  const [davNodes,setDavNodes]=useState<Map<string,WebDavResource>>(new Map());
  const [davChildren,setDavChildren]=useState<Map<string,string[]>>(new Map());
@@ -55,17 +55,27 @@ export function SkosTreePerspective({workspace}:{workspace:WorkspaceController})
   if(!wasOpen)loadDavChildren(uri);
  };
  const key=JSON.stringify([workspace.queryXml,cards,retry]);
- const transport=useMemo(()=>foregroundSparqlTransport({tab:"view",ribbon:`perspectives:${URI}`}),[]);
+   const transport=useMemo(()=>foregroundSparqlTransport({tab:"view",ribbon:`perspectives:${URI}`}),[]);
+  useEffect(()=>{
+   if(!workspace.queryXml.trim()){setWebDavState({key:workspace.queryXml,available:false});return;}
+   const controller=new AbortController();
+   void readWebDavAvailability(workspace.queryXml,controller.signal,transport).then(available=>{
+    if(!controller.signal.aborted)setWebDavState({key:workspace.queryXml,available});
+   }).catch(()=>{if(!controller.signal.aborted)setWebDavState({key:workspace.queryXml,available:false});});
+   return()=>controller.abort();
+  },[workspace.queryXml,transport]);
+  const webDavAvailable=webDavState.key===workspace.queryXml&&webDavState.available;
+  useEffect(()=>{if(!webDavAvailable&&sourceMode==="dav")setSourceMode("tree");},[webDavAvailable,sourceMode]);
  useEffect(()=>{
-  if(sourceMode!=="skos"||!workspace.queryXml.trim()){setResult({key,data:null,error:"",loading:false});return;}
+  if(sourceMode!=="tree"||!workspace.queryXml.trim()){setResult({key,data:null,error:"",loading:false});return;}
   const controller=new AbortController();setResult({key,data:null,error:"",loading:true});
-  void readSkosPerspectiveData(workspace.queryXml,cards,controller.signal,transport)
+  void readTreePerspectiveData(workspace.queryXml,cards,controller.signal,transport)
    .then(data=>{if(!controller.signal.aborted)setResult({key,data,error:"",loading:false});})
    .catch(e=>{if(!controller.signal.aborted)setResult({key,data:null,error:e instanceof Error?e.message:String(e),loading:false});});
   return()=>controller.abort();
  },[key,workspace.queryXml,cards,transport,sourceMode]);
  const current=result.key===key?result:null,data=current?.data??null,facets=data?.numericFacets??[];
- const edit=(id:string,patch:Partial<SkosAggregateCard>)=>setCards(items=>items.map(c=>c.id===id?{...c,...patch}:c));
+ const edit=(id:string,patch:Partial<TreeAggregateCard>)=>setCards(items=>items.map(c=>c.id===id?{...c,...patch}:c));
  const move=(i:number,d:number)=>setCards(items=>{const j=i+d;if(j<0||j>=items.length)return items;const next=[...items];[next[i],next[j]]=[next[j],next[i]];return next;});
  const rows=(iri:string,path:ReadonlySet<string>,depth:number):ReactNode[]=>{
   if(path.has(iri))return [];
@@ -99,11 +109,11 @@ export function SkosTreePerspective({workspace}:{workspace:WorkspaceController})
    {facets.map(f=>{const samples=own?.get(f)??[],ownSum=samples.reduce((sum,sample)=>sum+sample.value,0),ownCount=samples.length,b=rolled?.get(f);return <td key={f} className="min-w-32 border-l px-2 py-1.5 text-right tabular-nums" title={"Own "+ownSum+" ("+ownCount+") · rolled "+(b?.sum??0)+" ("+(b?.count??0)+" unique samples)"}>{ownCount?number(ownSum):"—"} <span className="text-muted-foreground">/ {b?number(b.sum):"—"}</span></td>; })}</tr>,
    ...(open?children.flatMap(child=>rows(child,next,depth+1)):[])];
  };
- return <div className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-label={sourceMode==="skos"?"SKOS Tree perspective":"WebDAV Tree perspective"}>
-  <header className="flex items-center justify-between border-b px-3 py-2"><div><h2 className="text-sm font-semibold">{sourceMode==="skos"?"SKOS Tree":"WebDAV Tree"}</h2><p className="text-xs text-muted-foreground">{sourceMode==="skos"?"Current FCT scope · numeric columns show own / rolled sum":"Authenticated WebDAV collection browser · lazy Depth: 1 enumeration"}</p></div><div className="flex items-center gap-2">{sourceMode==="skos"&&<IncompleteWidgetIndicator source="SkosTree" localStatus={{incomplete:data?.incomplete===true,message:data?.incompleteMessage??"Virtuoso Anytime returned incomplete Tree results."}} onRetry={()=>setRetry(value=>value+1)}/>}{sourceMode==="skos"&&current?.loading&&<span role="status" className="text-xs text-muted-foreground">Building Tree…</span>}</div></header>
+ return <div className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-label={sourceMode==="tree"?"Tree perspective":"WebDAV Tree perspective"}>
+  <header className="flex items-center justify-between border-b px-3 py-2"><div><h2 className="text-sm font-semibold">{sourceMode==="tree"?"Tree":"WebDAV Tree"}</h2><p className="text-xs text-muted-foreground">{sourceMode==="tree"?"Current FCT scope · numeric columns show own / rolled sum":"Authenticated WebDAV collection browser · lazy Depth: 1 enumeration"}</p></div><div className="flex items-center gap-2">{sourceMode==="tree"&&<IncompleteWidgetIndicator source="Tree" localStatus={{incomplete:data?.incomplete===true,message:data?.incompleteMessage??"Virtuoso Anytime returned incomplete Tree results."}} onRetry={()=>setRetry(value=>value+1)}/>}{sourceMode==="tree"&&current?.loading&&<span role="status" className="text-xs text-muted-foreground">Building Tree…</span>}</div></header>
   <div className="flex items-center gap-2 border-b px-3 py-2">
-   <Button size="sm" variant={sourceMode==="skos"?"default":"outline"} onClick={()=>setSourceMode("skos")}>SKOS</Button>
-   <Button size="sm" variant={sourceMode==="dav"?"default":"outline"} onClick={()=>setSourceMode("dav")}>WebDAV</Button>
+   <Button size="sm" variant={sourceMode==="tree"?"default":"outline"} onClick={()=>setSourceMode("tree")}>Tree</Button>
+   {webDavAvailable&&<Button size="sm" variant={sourceMode==="dav"?"default":"outline"} onClick={()=>setSourceMode("dav")}>WebDAV</Button>}
   </div>
   <div className="min-h-0 flex-1 space-y-3 overflow-auto p-3">
    {sourceMode==="dav"&&<section className="flex flex-wrap items-end gap-2 rounded-md border p-3">
@@ -111,20 +121,22 @@ export function SkosTreePerspective({workspace}:{workspace:WorkspaceController})
     <Button size="sm" onClick={openDavCollection}>Open collection</Button>
     {davErrors.get("root")&&<ErrorDetails prefix="WebDAV" error={davErrors.get("root")!}/>}
    </section>}
-   {sourceMode==="skos"&&workspace.queryXml.trim()&&<section className="space-y-2 rounded-md border p-3"><div className="flex items-center justify-between"><div><h3 className="text-sm font-semibold">Aggregate cards</h3><p className="text-xs text-muted-foreground">Custom SPARQL aggregates, scoped to the active FCT. Maximum four.</p></div><Button size="sm" variant="outline" disabled={cards.length===4} onClick={()=>{const id="aggregate-"+nextId;setNextId(n=>n+1);setCards(a=>[...a,{id,label:"Aggregate "+(a.length+1),expression:"COUNT(DISTINCT ?focus)"}]);}}><Plus/>Add</Button></div>
+   {sourceMode==="tree"&&workspace.queryXml.trim()&&<section className="space-y-2 rounded-md border p-3"><div className="flex items-center justify-between"><div><h3 className="text-sm font-semibold">Aggregate cards</h3><p className="text-xs text-muted-foreground">Custom SPARQL aggregates, scoped to the active FCT. Maximum four.</p></div><Button size="sm" variant="outline" disabled={cards.length===4} onClick={()=>{const id="aggregate-"+nextId;setNextId(n=>n+1);setCards(a=>[...a,{id,label:"Aggregate "+(a.length+1),expression:"COUNT(DISTINCT ?focus)"}]);}}><Plus/>Add</Button></div>
     <div className="grid gap-2 md:grid-cols-2">{cards.map((c,i)=><div key={c.id} className="space-y-2 rounded border p-2">
      <div className="flex gap-1"><Input aria-label="Aggregate title" value={c.label} onChange={e=>edit(c.id,{label:e.target.value})}/><Button size="icon-sm" variant="ghost" aria-label="Move up" disabled={!i} onClick={()=>move(i,-1)}><ArrowUp/></Button><Button size="icon-sm" variant="ghost" aria-label="Move down" disabled={i===cards.length-1} onClick={()=>move(i,1)}><ArrowDown/></Button><Button size="icon-sm" variant="ghost" aria-label="Remove aggregate" onClick={()=>setCards(a=>a.filter(x=>x.id!==c.id))}><Trash2/></Button></div>
      <Textarea rows={2} aria-label="SPARQL aggregate expression" value={c.expression} onChange={e=>edit(c.id,{expression:e.target.value})}/>
      <p className="text-xs text-muted-foreground" aria-live="polite">{current?.loading?"Calculating…":current?.error?"Unavailable":current?.data?.aggregates.get(c.id)??"—"}</p>
     </div>)}</div>
    </section>}
-   {sourceMode==="skos"&&!workspace.queryXml.trim()&&<p role="status" className="text-sm text-muted-foreground">Waiting for the current FCT query…</p>}{sourceMode==="skos"&&current?.error&&<ErrorDetails prefix="SKOS Tree" error={current.error}/>}
-   {sourceMode==="skos"&&data&&<div className="overflow-auto rounded border"><table className="w-full border-collapse text-xs"><thead className="sticky top-0 bg-muted"><tr><th className="border-b px-2 py-2 text-left">Concept / scheme</th>{facets.map(f=><th key={f} className="border-b border-l px-2 py-2 text-right" title={f}>{toLabel(f,"OBJECT")}<div className="font-normal text-muted-foreground">Own / rolled</div></th>)}</tr></thead><tbody>{data.hierarchy.roots.flatMap(root=>rows(root,new Set(),0))}</tbody></table></div>}
-   {sourceMode==="skos"&&data&&facets.length===0&&<p className="text-xs text-muted-foreground">No numeric facets were found; the hierarchy remains available.</p>}
-   {sourceMode==="skos"&&data&&data.hierarchy.roots.length===0&&<p className="text-sm text-muted-foreground">No SKOS hierarchy was found in the current FCT population.</p>}
-   {sourceMode==="skos"&&data&&data.hierarchy.cycleEdges.length>0&&<p className="text-xs text-muted-foreground">{data.hierarchy.cycleEdges.length} cyclic edges are omitted from recursive display.</p>}
+   {sourceMode==="tree"&&!workspace.queryXml.trim()&&<p role="status" className="text-sm text-muted-foreground">Waiting for the current FCT query…</p>}{sourceMode==="tree"&&current?.error&&<ErrorDetails prefix="Tree" error={current.error}/>}
+   {sourceMode==="tree"&&data&&<div className="overflow-auto rounded border"><table className="w-full border-collapse text-xs"><thead className="sticky top-0 bg-muted"><tr><th className="border-b px-2 py-2 text-left">Resource / hierarchy</th>{facets.map(f=><th key={f} className="border-b border-l px-2 py-2 text-right" title={f}>{toLabel(f,"OBJECT")}<div className="font-normal text-muted-foreground">Own / rolled</div></th>)}</tr></thead><tbody>{data.hierarchy.roots.flatMap(root=>rows(root,new Set(),0))}</tbody></table></div>}
+   {sourceMode==="tree"&&data&&facets.length===0&&<p className="text-xs text-muted-foreground">No numeric facets were found; the hierarchy remains available.</p>}
+   {sourceMode==="tree"&&data&&data.hierarchy.roots.length===0&&<p className="text-sm text-muted-foreground">No hierarchy was found in the current FCT population.</p>}
+   {sourceMode==="tree"&&data&&data.hierarchy.cycleEdges.length>0&&<p className="text-xs text-muted-foreground">{data.hierarchy.cycleEdges.length} cyclic edges are omitted from recursive display.</p>}
    {sourceMode==="dav"&&davRoot&&<div className="overflow-auto rounded border"><table className="w-full border-collapse text-xs"><thead className="sticky top-0 bg-muted"><tr><th className="border-b px-2 py-2 text-left">WebDAV resource</th><th className="border-b px-2 py-2 text-left">Properties</th></tr></thead><tbody>{rows(davRoot,new Set(),0)}</tbody></table></div>}{selectedDavUri&&davNodes.get(selectedDavUri)&&<section className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-xs" aria-label="Selected WebDAV resource"><div className="min-w-0"><h3 className="font-semibold">{davNodes.get(selectedDavUri)!.displayName}</h3><p className="break-all text-muted-foreground">{selectedDavUri}</p></div><a href={selectedDavUri} target="_blank" rel="noreferrer" className="shrink-0 rounded border px-2 py-1 font-medium hover:bg-accent">Open resource</a></section>}
    {sourceMode==="dav"&&!davRoot&&<p className="text-sm text-muted-foreground">Enter a WebDAV collection URI to browse its immediate children.</p>}
   </div>
  </div>;
 }
+
+export const SkosTreePerspective = TreePerspective;

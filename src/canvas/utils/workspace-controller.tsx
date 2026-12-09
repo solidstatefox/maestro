@@ -96,7 +96,7 @@ import { DEFAULT_RESULTS_PAGE_SIZE, RESULTS_PAGE_SIZE_STORAGE_KEY, RESULTS_BATCH
 
 
 import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
-import { componentRetryHeaders, useMaestroComponentRetry } from "@/lib/maestro-component-retry";
+import { componentRetryHeaders, retryMaestroComponent, useMaestroComponentRetry } from "@/lib/maestro-component-retry";
 import { QueryInspectorButton } from "@/canvas/utils/query-inspector";
 import { mergeValuesQueryClone, parseListValuesXml, escapeXmlText, parseFctResponse, readFctResponse, presentServerError, facetLoadErrorMessage, groupValueKey, fctTermKey, facetValueKey, groupValueBinding, type EnrichedTerm, type ScopeValue, type FctResponseColumn, type FctMatch, type FctResult, type ParsedFctResponse, type ListValueProjection, type ListValueResource, type RelationshipDirection } from "@/canvas/utils/fct-response";
 import { DistinctCount, distinctCountQueryFor, personalFacetInspectorQueries, PersonalWidgetQueryListener, PersonalRoleWidget, getActiveViewPropertyFilters, getActiveViewRoleFilters, getPersonalRoleFacetNodes, treeHasPropertyFilter, compareGroupValues, type PersonalWidget, type ScopeRelationship, type GroupByOption, type GroupMembersState, type RoleWidgetStatus } from "@/canvas/left/filter";
@@ -3412,6 +3412,15 @@ useEffect(() => {
   // independent DOMParser failure gate. The query-tree root owns addr; clones
   // used for counting and Results retain that same execution address.
   const queryGraphServer = graphRegistryReady ? authoritativeServerUrl : null;
+  const resultsRequestScopeKey = JSON.stringify([queryGraphServer ?? "", queryCountXml, queryRefreshRevision, resultsBatchSize]);
+  const [resultsRequestCursor,setResultsRequestCursor] = useState<{scopeKey:string;offset:number}|null>(null);
+  const activeResultsRequestOffset = resultsRequestCursor?.scopeKey === resultsRequestScopeKey ? resultsRequestCursor.offset : resultsOffset;
+  const previousResultsRequestScopeRef = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const previous = previousResultsRequestScopeRef.current;
+    previousResultsRequestScopeRef.current = resultsRequestScopeKey;
+    if (urlStateInitialized && previous && previous !== resultsRequestScopeKey) setResultsRequestCursor({scopeKey:resultsRequestScopeKey,offset:0});
+  }, [resultsRequestScopeKey, urlStateInitialized]);
   // Graph auto-fill is optional address enrichment, not graph-server health.
   // An inconclusive/failed discovery must not disable ordinary FCT queries.
   const graphAddress = queryTree.attributes.addr ?? "";
@@ -3705,18 +3714,15 @@ useEffect(() => {
   setSparqlExecutionAddr("");
   setSearchError("");
 
-  // Restart server-side paging at offset zero for the new query.
-  if (resultsOffset !== 0) {
-    setResultsPage(resultsBatchSize, 0);
-  }
+  // The request cursor is scoped independently from the live FCT tree. A new
+  // query scope resets it in the layout phase; page navigation never mutates
+  // the authoritative query or restarts unrelated query consumers.
 }, [
   queryResultsXml,
   queryGraphServer,
   urlStateInitialized,
   endpointReadyForQuery,
   resultsOffset,
-  resultsBatchSize,
-  setResultsPage,
 ]);
 
   function clearWidgetsForViewChange() {
@@ -3768,7 +3774,7 @@ useEffect(() => {
     replaceFacetAutofillCandidates("property-in", []);
     setFacetAutofillCandidates({ property: [], "property-in": [] });
 
-    if (resultsOffset !== 0) setResultsPage(resultsBatchSize, 0);
+    /* The new query scope resets the Results request cursor without editing the FCT tree. */
   }
 
   function navigateToPropertyPath(targetId: string) {
@@ -4104,7 +4110,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
   const resultsRequestXml = serializeFctQuery(setQueryViewAttributes(queryPopulationTree, {
     type: rootUriWithoutPath ? FCT_VIEW_TYPES.LIST : FCT_VIEW_TYPES.TEXT,
     limit: String(resultsBatchSize),
-    offset: String(resultsOffset),
+    offset: String(activeResultsRequestOffset),
     // Normal Results query: no blank-node ancestry projection or preflight.
     // Optional list-values badges remain independent of Record identity.
     badges: getActiveViewRoleFilters(queryTree).length > 0 ? "yes" : "no",
@@ -4163,7 +4169,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
   const returnButtonVisible = operations.snapshot.navigation.returnVisible;
   const historyNavigationPending = operations.snapshot.navigation.historyPending;
   const resultsCountRequestIdentity = `${queryGraphServer ?? ""}\u0000${resultsCountSparql ?? ""}`;
-  const completeFirstResultsPage = queryTree.children.some(node => node.name === "view") && resultsPageComplete && resultsOffset === 0 &&
+  const completeFirstResultsPage = queryTree.children.some(node => node.name === "view") && resultsPageComplete && activeResultsRequestOffset === 0 &&
     resultsLoadedQueryIdentityRef.current === activeQueryIdentityRef.current;
   // One invoked job per population/count revision. Loading observations and
   // React rendering do not rearm a settled count.
@@ -4200,11 +4206,11 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
     else if(countSnapshot.matches("failed")){setResultsTotalCount(null);browserLog.warn("results.count.failed",{error:countSnapshot.context.error});}
   },[countSnapshot,countKey,completeFirstResultsPage,results.length]);
   useEffect(() => {
-    if (!resultsPageComplete || resultsOffset !== 0 || isSearching || isCountingResults || resultsTotalCount === null || resultsLoadedQueryIdentityRef.current !== activeQueryIdentityRef.current) return;
+    if (!resultsPageComplete || activeResultsRequestOffset !== 0 || isSearching || isCountingResults || resultsTotalCount === null || resultsLoadedQueryIdentityRef.current !== activeQueryIdentityRef.current) return;
     if (resultsTotalCount > results.length) {
       setMaestroIncompleteResults("results", { incomplete: true, requestId: "", message: `Results returned ${results.length} distinct rows, but the same-scope count is ${resultsTotalCount}. Refresh or inspect the executed query and raw response.` });
     }
-  }, [resultsPageComplete, resultsOffset, isSearching, isCountingResults, resultsTotalCount, results.length]);
+  }, [resultsPageComplete, activeResultsRequestOffset, isSearching, isCountingResults, resultsTotalCount, results.length]);
 
   // Hydrate from the existing Maestro IndexedDB store (not the live query XML).
   useEffect(() => {
@@ -4483,7 +4489,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
         setResultsPageComplete(!data.incomplete && rawResults.length < resultsBatchSize);
         setMaestroIncompleteResults("results", { incomplete: data.incomplete, requestId: "", message: data.warning || "" });
         setResults((current) => {
-          if (resultsOffset === 0) return nextResults;
+          if (activeResultsRequestOffset === 0) return nextResults;
           const merged = new Map(current.map((item) => [item.uri, item]));
           for (const item of nextResults) {
             const prior = merged.get(item.uri);
@@ -4529,7 +4535,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
       setIsSearching(false);
       if (timerFired) operations.controller.send({ type: "RESULTS_CANCELLED", key: operationQueryKey });
     };
-  }, [urlStateInitialized, resultsRequestXml, resultsQueryHasStatuses, resultsBatchSize, queryCountXml, resultsOffset, queryGraphServer, endpointReadyForQuery, canExecuteMaestroQuery, operationQueryKey, operations.controller, searchPipelineRun, sharedExecutionReady]);
+  }, [urlStateInitialized, resultsRequestXml, resultsQueryHasStatuses, resultsBatchSize, queryCountXml, activeResultsRequestOffset, queryGraphServer, endpointReadyForQuery, canExecuteMaestroQuery, operationQueryKey, operations.controller, searchPipelineRun, sharedExecutionReady]);
 
   // Result badges are optional SPARQL enrichment. Keep this separate from the
   // FCT search pipeline so toggling badges never reloads/flickers the result set.
@@ -5361,7 +5367,7 @@ setGraphFacets(graphs);
   const liveQueryHasText = queryTree.children.some((node) => node.name === "text");
   const visibleResultsPage = useMemo(() => allLoadedResults.slice(resultsUiPage * resultsPageSize, (resultsUiPage + 1) * resultsPageSize), [allLoadedResults, resultsUiPage, resultsPageSize]);
   // The lit Bookmark button is the sole client-side provider gate for Personal states.
-  const recordStatus = usePersonalRecordStatus({ enabled: accessCapabilities.canShowRecordStatusActions, results: visibleResultsPage, selectedUri, queryXml, resultsReady: urlStateInitialized && !isSearching && endpointReadyForQuery && resultsLoadedQueryIdentityRef.current === activeQueryIdentityRef.current, pageIdentity: `${resultsOffset}:${resultsUiPage}:${resultsPageSize}:${queryRefreshRevision}`,
+  const recordStatus = usePersonalRecordStatus({ enabled: accessCapabilities.canShowRecordStatusActions, results: visibleResultsPage, selectedUri, queryXml, resultsReady: urlStateInitialized && !isSearching && endpointReadyForQuery && resultsLoadedQueryIdentityRef.current === activeQueryIdentityRef.current, pageIdentity: `${activeResultsRequestOffset}:${resultsUiPage}:${resultsPageSize}:${queryRefreshRevision}`,
     onHiddenChanged: refreshQuery, selectedStatuses: selectedStatusFilters, toggleSelectedStatus: toggleSelectedStatusFilter });
   // Save last *known* query-wide Results/New observations on the History visit.
   // Unavailable statistics are never converted to zero, and stale pipelines
@@ -5394,7 +5400,7 @@ setGraphFacets(graphs);
     if (!recordSelectionCleared && centralTab !== "groups" && !recordExplicitAnchor && visibleResultsPage.length > 0 && !visibleResultsPage.some((item) => item.uri === selectedUri && isRecordFocus(item.uri, item.termType))) {
       setSelectedUri(visibleResultsPage.find(item => isRecordFocus(item.uri, item.termType))?.uri ?? "");
     }
-  }, [centralTab, resultsOffset, resultsPageSize, resultsUiPage, visibleResultsPage, selectedUri, recordSelectionCleared, recordExplicitAnchor]);
+  }, [centralTab, activeResultsRequestOffset, resultsPageSize, resultsUiPage, visibleResultsPage, selectedUri, recordSelectionCleared, recordExplicitAnchor]);
 
   useEffect(() => {
     if (!urlStateInitialized || isSearching || !resultsPageComplete || results.length === 0) return;
@@ -8980,9 +8986,10 @@ useEffect(() => {
         results.length < (effectiveResultsTotalCount ?? Number.POSITIVE_INFINITY) &&
         !resultsPageComplete && !isSearching && !resultsBatchRequestPending.current) {
       resultsBatchRequestPending.current = true;
-      setResultsPage(resultsBatchSize, resultsOffset + Math.max(1, resultsPageMatchCount));
+      setResultsRequestCursor({scopeKey:resultsRequestScopeKey,offset:activeResultsRequestOffset + Math.max(1, resultsPageMatchCount)});
+       retryMaestroComponent("results");
     }
-  }, [resultsUiPage, effectiveResultsTotalCount, resultsPageSize, results.length, resultsPageComplete, isSearching, resultsBatchSize, resultsOffset, resultsPageMatchCount, setResultsPage]);
+  }, [resultsUiPage, effectiveResultsTotalCount, resultsPageSize, results.length, resultsPageComplete, isSearching, resultsBatchSize, activeResultsRequestOffset, resultsRequestScopeKey, resultsPageMatchCount]);
 
   useEffect(() => {
     if (centralTab !== "results") return;
@@ -9025,7 +9032,7 @@ useEffect(() => {
     const bounds = card.getBoundingClientRect();
     if (bounds.top < viewport.top) container.scrollTop += bounds.top - viewport.top;
     else if (bounds.bottom > viewport.bottom && bounds.height <= viewport.height) container.scrollTop += bounds.bottom - viewport.bottom;
-  }, [centralTab, selectedUri, resultsUiPage, resultsPageSize, resultsOffset]);
+  }, [centralTab, selectedUri, resultsUiPage, resultsPageSize, activeResultsRequestOffset]);
 
 
   function compactIri(value: string): string {

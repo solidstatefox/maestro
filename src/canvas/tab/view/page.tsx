@@ -20,7 +20,7 @@ import { bindForegroundTask } from "@/lib/app-lifecycle/foreground-task";
 import { type EndpointCandidate } from "@/lib/client-endpoint-discovery";
 import { GraphServerManager } from "@/canvas/tab/view/graph-server-manager";
 import { GraphServerHistoryScope } from "@/canvas/tab/view/graph-server-status-history";
-import { SkosTreePerspective } from "@/canvas/tab/view/skos-tree-perspective";
+import { TreePerspective } from "@/canvas/tab/view/skos-tree-perspective";
 import { personalPerspectiveFromUri, personalPerspectiveMatchesQuery } from "@/lib/personal-perspective-ids";
 
 import { Separator } from "@/components/ui/separator";
@@ -159,7 +159,7 @@ export function ViewTabCanvas({ workspace }: { workspace: WorkspaceController })
                   </div>
                 </div>;
  return <GraphServerHistoryScope foregroundCoordinator={workspace.foregroundCoordinator} foregroundGeneration={workspace.foregroundGeneration} active={isGraphServerPerspective && workspace.foregroundCapabilities.perspective} account={JSON.stringify([workspace.authSession?.graphStore,workspace.authSession?.graphPrefix,workspace.authSession?.username])} queryXml={workspace.queryXml}>
-{workspaceTab === "view" && selectedViewUri === "urn:maestro:view:skos-tree" ? workspace.foregroundCapabilities.perspective ? <SkosTreePerspective key={workspace.foregroundGeneration} workspace={workspace}/> : <p role="status" className="flex-1 p-4 text-sm text-muted-foreground">{workspace.searchError || (workspace.queryExecutionCancelled ? "Tree query cancelled." : "Waiting for the active SKOS Tree execution context…")}</p> : workspaceTab === "view" && <div className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-label="Views">
+{workspaceTab === "view" && selectedViewUri === "urn:maestro:view:skos-tree" ? workspace.foregroundCapabilities.perspective ? <TreePerspective key={workspace.foregroundGeneration} workspace={workspace}/> : <p role="status" className="flex-1 p-4 text-sm text-muted-foreground">{workspace.searchError || (workspace.queryExecutionCancelled ? "Tree query cancelled." : "Waiting for the active Tree execution context…")}</p> : workspaceTab === "view" && <div className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-label="Views">
                 {!viewProvider && selectedView && !selectedView.furniture && selectedView.execution !== "provider-host" && <div className="flex shrink-0 items-center justify-end border-b px-4 py-2">{viewPagination}</div>}
                 {selectedRdfProvider?.furniture && !viewProvider ? <p role="status" className="flex-1 p-4 text-sm text-muted-foreground">{workspace.searchError || workspace.viewDiscoveryError || (workspace.queryExecutionCancelled ? "Provider cancelled." : "Waiting for approved provider workspace…")}</p> : personalKind && !viewProvider && selectedView && workspace.viewPanel !== "providers" ? <>
                   {workspace.foregroundCapabilities.perspective ? <PersonalPerspectives key={`${selectedViewUri}:${workspace.foregroundGeneration}`} foregroundCoordinator={workspace.foregroundCoordinator} foregroundGeneration={workspace.foregroundGeneration} active={workspace.foregroundCapabilities.perspective} kind={personalKind} provider={selectedView} queryXml={workspace.queryXml} pageRows={pageUriRows} pageKey={pageKey} onReload={workspace.refreshQuery} onBrowse={() => workspace.setWorkspaceTab("browse")} onOpenShareUrl={workspace.openPinnedShareUrl}/> : <p role="status" className="flex-1 p-4 text-sm text-muted-foreground">{workspace.searchError || "Waiting for live Results…"}</p>}

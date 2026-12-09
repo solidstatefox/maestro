@@ -160,7 +160,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
    onPointerUp={()=>setResizeDrag(null)} onPointerCancel={()=>setResizeDrag(null)}>
   {/* Opaque DOM headers replace Glide's canvas titles while preserving interactive breadcrumbs. */}
   <div role="row" aria-label="Column headers" data-maestro-grid-header="true"
-    className="absolute right-0 top-0 z-20 h-[34px] overflow-visible border-b border-border bg-muted"
+    className="absolute right-0 top-0 z-20 h-[44px] overflow-visible border-b border-border bg-muted"
     style={{left:44,boxSizing:"border-box"}}>
    <div className="flex h-full w-max items-stretch" style={{transform:`translateX(${headerScrollOffset}px)`}}>
     {orderedColumns.map((column,index)=>{
@@ -179,14 +179,14 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
      const activeChoice=choices.find(choice=>choice.desc===active?.desc);
      return <div key={column.id} role="columnheader" aria-label={column.label}
        aria-sort={active?(active.desc?"descending":"ascending"):"none"}
-       className="relative box-border flex h-full shrink-0 items-center overflow-visible border-r border-border px-0 text-left"
+       className="relative box-border flex h-full shrink-0 items-center overflow-visible border-l border-border px-0 text-left"
        draggable
        onDragStart={event=>{if((event.target as HTMLElement).closest("button")){event.preventDefault();return;}setDraggedColumnId(column.id);event.dataTransfer.effectAllowed="move";event.dataTransfer.setData("text/plain",column.id);}}
        onDragOver={event=>{event.preventDefault();event.dataTransfer.dropEffect="move";}}
        onDrop={event=>{event.preventDefault();const dragged=draggedColumnId??event.dataTransfer.getData("text/plain");const from=orderedColumns.findIndex(item=>item.id===dragged);const to=orderedColumns.findIndex(item=>item.id===column.id);if(from<0||to<0||from===to)return;const next=orderedColumns.map(item=>item.id);const [moved]=next.splice(from,1);next.splice(to,0,moved);setColumnOrder(next);setDraggedColumnId(null);}}
        onDragEnd={()=>setDraggedColumnId(null)}
        style={{width:headerWidth,boxSizing:"border-box",backgroundColor:"var(--muted)",opacity:draggedColumnId===column.id?0.55:1}}>
-      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden px-2 text-xs font-medium text-foreground"><DatatypeIcon kind={column.datatypeKind??"text"}/><span className="truncate">{nodeText(column.heading)||column.label}</span></div>
+      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden px-1.5 text-xs font-medium text-foreground"><DatatypeIcon kind={column.datatypeKind??"text"}/><div className="min-w-0 flex-1">{column.heading ?? column.label}</div></div>
       {column.sortNodeId&&onSortChange&&<div className="group/sort relative flex h-full shrink-0 items-center">
        <button type="button" aria-label={active?choices.find(c=>c.desc===active.desc)?.label??"Sorted":"No sort"}
         title={active?`Priority ${priority+1} · ${activeChoice?.label}`:"No sort"}
@@ -220,7 +220,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
    width="100%" height="100%" theme={theme} columns={gridColumns} rows={rows.length} getCellContent={getCellContent}
    gridSelection={gridSelection} onGridSelectionChange={handleSelection}
    rowMarkers="both" rowMarkerStartIndex={rowMarkerStartIndex} rowSelectionMode="multi" rowMarkerWidth={44}
-   headerHeight={34} rowHeight={42} minColumnWidth={88} maxColumnWidth={900}
+   headerHeight={44} rowHeight={42} minColumnWidth={88} maxColumnWidth={900} verticalBorder={true}
    onVisibleRegionChanged={(_range,tx)=>setHeaderScrollOffset(tx)}
    onHeaderClicked={()=>{}}
    onColumnResize={(column,width)=>{if(column.id){setWidths(current=>({...current,[column.id!]:width}));onColumnResize?.(column.id,width);}}}

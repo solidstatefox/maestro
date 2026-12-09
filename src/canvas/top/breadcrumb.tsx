@@ -31,12 +31,12 @@ export function renderValueOperator(value: FctQueryNode, sizeClass = "size-3.5")
 
 /** Shared breadcrumb node pop control. Root specializes the host InputGroup,
  * but inherits this action presentation/semantics from normal breadcrumbs. */
-export function BreadcrumbNodeMinus({ variant, onPop, ariaLabel, tooltip }: {
-  variant: "button" | "input"; onPop: () => void; ariaLabel: string; tooltip: string;
+export function BreadcrumbNodeMinus({ variant, onPop, ariaLabel, tooltip, compact = false }: {
+  variant: "button" | "input"; onPop: () => void; ariaLabel: string; tooltip: string; compact?: boolean;
 }) {
-  const className = "h-9 w-7 shrink-0 self-stretch rounded-none py-0 text-base leading-none text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2";
+  const className = compact ? "size-7 shrink-0 self-center rounded-sm p-0 text-base leading-none text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2" : "h-9 w-7 shrink-0 self-stretch rounded-none py-0 text-base leading-none text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2";
   return <Tooltip><TooltipTrigger render={variant === "input"
     ? <InputGroupButton type="button" variant="ghost" size="icon-sm" onClick={onPop} className={className} aria-label={ariaLabel}>−</InputGroupButton>
-    : <Button type="button" variant="outline" size="icon" onClick={onPop} className={`${className} h-auto min-h-10`} aria-label={ariaLabel}>−</Button>}
+    : <Button type="button" variant="outline" size="icon" onClick={onPop} className={`${className} ${compact ? "" : "h-auto min-h-10"}`} aria-label={ariaLabel}>−</Button>}
   /><TooltipContent>{tooltip}</TooltipContent></Tooltip>;
 }

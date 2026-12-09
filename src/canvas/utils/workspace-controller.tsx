@@ -10345,7 +10345,7 @@ useEffect(() => {
 
   useEffect(() => {
     if (operations.controller.getSnapshot().query.globallyCancelled) return;
-    const view = view;
+    const view = selectedView;
     if (!view) {
       viewRenderController.observe("", false, async () => {
         throw new Error("No selected Perspective.");

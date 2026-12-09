@@ -210,11 +210,11 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
           // Datatype evidence precedes provider selection; an empty or failed
           // provider discovery must not hide the diagnostic that explains it.
           const datatypeSparql = (()=>{try{return compileFctXmlToSparql(inspectorXml).datatypeEvidenceQuery;}catch{return undefined;}})();
-          const providerFeatureKey = selectedProviderChoice ? widgetKey + "|" + selectedProviderChoice.uri : "";
+          const providerFeatureKey = selectedProviderChoice ? widgetKey + "|" + selectedProviderChoice.key : "";
           const providerEnabled = Boolean(selectedProviderChoice) && providerFeatures[providerFeatureKey] !== false;
           const provider = providerEnabled ? selectedProviderChoice?.uri ?? "" : "";
           const providerToggleAction = selectedProviderChoice ? {
-            id:"provider",
+            id:"mui:provider",
             label:(providerEnabled ? "Disable " : "Enable ") + selectedProviderChoice.label,
             icon:<ProviderIcon name={selectedProviderChoice.icon} fallbackName="sliders-horizontal" className="size-4" aria-hidden="true"/>,
             pressed:providerEnabled,
@@ -365,12 +365,12 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                 />
               )}
               <div className={numericProvider && temporal?.onNumericRangeChange && providerEnabled ? "flex min-w-0 items-start gap-2" : "contents"}>
-                {numericProvider && temporal?.onNumericRangeChange && numericProviderEnabled && (
+                {numericProvider && temporal?.onNumericRangeChange && providerEnabled && (
                   <NumericFacetContent provider={numericProvider} tree={queryTree} property={widget.uri}
                     selected={boundNode} nativeFiniteScope={nativeFiniteScope} onRangeChange={temporal.onNumericRangeChange} />
                 )}
                 <div className={numericProvider && temporal?.onNumericRangeChange && numericProviderEnabled ? "min-w-0 flex-1" : "contents"}>
-              {(!tagCloudProvider && !temporalProvider) && (
+              {((!tagCloudProvider || !providerEnabled) && (!temporalProvider || !providerEnabled)) && (
                 <>
               {!widget.loading &&
                 !widget.error &&

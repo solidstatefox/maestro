@@ -227,6 +227,54 @@ function parseFctSortOrders(root: XmlNode, viewNode: XmlNode | null): SparqlOrde
   });
 }
 
+/** Validate one producer-owned SPARQL scalar expression without interpreting it as ORDER BY syntax.
+ * Temporal bucket expressions may contain long REGEX normalization chains and
+ * commas inside function calls; they are not sort-expression lists. */
+function parseFctProducerExpression(root: XmlNode, source: string, contract: string): SparqlExpression {
+  const fail = (): never => { throw new Error(`Malformed FCT Query: invalid producer-supplied ${contract} expression.`); };
+  const expression = source.trim();
+  if (!expression || expression.length > 32768) return fail();
+  const knownNodeIds = new Set<string>();
+  const collectIds = (node: XmlNode) => {
+    const id = node.attributes.id ?? "";
+    if (/^[a-z][a-z0-9]*$/.test(id)) knownNodeIds.add(id);
+    for (const child of node.children) collectIds(child);
+  };
+  collectIds(root);
+  let depth = 0, quote = "", iri = false, escaped = false;
+  let code = "";
+  for (let index = 0; index < expression.length; index++) {
+    const character = expression[index];
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (character === "\\\\") escaped = true;
+      else if (character === quote) quote = "";
+      code += " ";
+      continue;
+    }
+    if (iri) {
+      if (character === ">") iri = false;
+      code += " ";
+      continue;
+    }
+    if (character === '"' || character === "'") { quote = character; code += " "; continue; }
+    if (character === "<" && /[A-Za-z][A-Za-z0-9+.-]*:/.test(expression.slice(index + 1))) {
+      iri = true; code += " "; continue;
+    }
+    if (character === ";" || character === "#" || character.charCodeAt(0) < 0x20) return fail();
+    if (character === "(") {
+      if (++depth > 128) return fail();
+    } else if (character === ")") {
+      if (--depth < 0) return fail();
+    } else if (character === "," && depth === 0) return fail();
+    code += character;
+  }
+  if (quote || iri || depth !== 0) return fail();
+  const referencedIds = [...code.matchAll(/\?([a-z][a-z0-9]*)/g)].map(match => match[1]);
+  if (!referencedIds.length || referencedIds.some(id => !knownNodeIds.has(id))) return fail();
+  return termExpr({ kind: "raw-term", value: expression });
+}
+
 /** Parse the bounded, read-only expression fragment carried by kindFilter.
  * This grammar is generic: no Kind identifiers, registry or runtime state.
  * Only the reserved operand is substituted; literals and IRIs remain intact.
@@ -518,7 +566,12 @@ function serializeSparqlQuery(document: SparqlDocument, optimize = true): string
   if (query.offset !== undefined) lines.push(`OFFSET ${query.offset}`);
   const body = lines.join("\n");
   // The context tracks CURIEs emitted while serializing the complete AST.
+  // Prefixes can be discovered while examining candidate expressions or
+  // datatype metadata that is not ultimately serialized. Emit only QNames
+  // present in the final query body, excluding literals and IRI references.
+  const serializedPrefixes = new Set(iriContext.collectExpressionPrefixes(body));
   const prologue = Object.entries(iriContext.declarations())
+    .filter(([prefix]) => serializedPrefixes.has(prefix))
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([prefix, namespace]) => `PREFIX ${prefix}: <${namespace}>`);
   return [...prologue, body].join("\n");
@@ -2395,11 +2448,8 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     // Temporal producers own their exact bucket expression. The compiler
     // validates its canonical FCT node references and serializes it unchanged.
     const bucketSource = (viewNode?.attributes["bucket-expr"] ?? "").trim();
-    const bucketOrders = bucketSource && viewNode
-      ? parseFctSortOrders(root, { ...viewNode, attributes: { ...viewNode.attributes, "sort-asc": bucketSource, "sort-desc": "" } })
-      : [];
-    if (bucketOrders.length !== 1) throw new Error("Temporal FCT views require one producer-supplied bucket-expr.");
-    const bucket = bucketOrders[0].expression;
+    if (!bucketSource) throw new Error("Temporal FCT views require one producer-supplied bucket-expr.");
+    const bucket = parseFctProducerExpression(root, bucketSource, "bucket-expr");
     query = buildStatusSelect({ directives, projections: [
       { expression: bucket, as: outputVariable("c1") },
       { expression: { kind: "aggregate", name: "COUNT", distinct: true, expression: termExpr(variable(rootId)) }, as: outputVariable("n") },

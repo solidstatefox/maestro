@@ -107,11 +107,17 @@ export function getPredicateDatatypeEvidenceSync(predicateIri: string): Predicat
 
 /** Read one IndexedDB key without hydrating the entire storage mirror. */
 async function readPersistentValueDirect(key: string): Promise<string | null> {
-  const db = await openDatabase();
-  const value = await requestResult(db.transaction(STORE_NAME, "readonly").objectStore(STORE_NAME).get(key));
-  if (typeof value === "string") { memory.set(key, value); return value; }
-  memory.delete(key);
-  return null;
+  try {
+    const db = await openDatabase();
+    const value = await requestResult(db.transaction(STORE_NAME, "readonly").objectStore(STORE_NAME).get(key));
+    if (typeof value === "string") { memory.set(key, value); return value; }
+    memory.delete(key);
+    return null;
+  } catch (error) {
+    // Preserve the in-memory fallback when IndexedDB is unavailable.
+    browserLog.warn("storage.datatype-registry.read-failed", error);
+    return memory.get(key) ?? null;
+  }
 }
 
 /** The shared, predicate-keyed datatype evidence reader. */

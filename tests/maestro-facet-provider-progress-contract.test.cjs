@@ -22,7 +22,7 @@ test('only Categories and Personal participating headers display the XState prog
  assert.match(pane,/Categories<\/button>\s*<FacetProviderIndicator\s*\/>\s*<LeftWidgetButtonTray/);
  assert.match(cards,/<FacetProviderProgress key=\{widgetKey\}/);assert.match(cards,/temporal.participating\?\.has\(widget.uri\)/);assert.match(cards,/<FacetProviderIndicator\s*\/>\s*\{autoConfiguredFacetKeys/);
  assert.equal((pane.match(/<FacetProviderIndicator\s*\/>/g)||[]).length,1);assert.equal((cards.match(/<FacetProviderIndicator\s*\/>/g)||[]).length,1);
- assert.match(progress,/snapshot.matches\("animating"\)/);assert.match(progress,/motion-reduce:hidden/);assert.match(progress,/motion-reduce:block/);assert.doesNotMatch(progress,/setInterval|setTimeout|requestAnimationFrame/);
+ assert.match(progress,/snapshot.matches\("animating"\)/);assert.match(progress,/activity.discovering && activity.requirePreflight && activity.potential !== true/);assert.match(progress,/<Sparkle className="size-3.5" \/>/);assert.match(cards,/enabled=\{Boolean\(temporal\?\.progressEnabled && temporal.participating\?\.has\(widget.uri\) && !widget.error\)\}/);assert.doesNotMatch(cards,/enabled=\{Boolean\(providerFeatureEnabled && temporal\?\.progressEnabled/);assert.match(progress,/motion-reduce:hidden/);assert.match(progress,/motion-reduce:block/);assert.doesNotMatch(progress,/setInterval|setTimeout|requestAnimationFrame/);
 });
 test('renderer completion is observed after commit, with exact current XSLT, calendar, numeric and tag scopes',()=>{
  const progress=read('src/canvas/diagnostics/facet-provider-progress.tsx'),date=read('src/canvas/left/personal-date-facet.tsx'),numeric=read('src/canvas/left/personal-numeric-facet.tsx'),tag=read('src/canvas/left/personal-tag-cloud.tsx'),category=read('src/canvas/left/facet-presentation.tsx');
@@ -85,13 +85,13 @@ test('Configure observes existing request actor before retained count; UID glyph
 function loadModule(file,imports){const exports={};require('node:vm').runInNewContext(ts.transpileModule(read(file),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,require:id=>{if(!(id in imports))throw Error(id);return imports[id];},AbortController,console});return exports;}
 const plain=value=>JSON.parse(JSON.stringify(value));
 const val=value=>({type:'uri',value});
-const graphImports={'@/lib/constants/graphs':{GRAPH:{SHACL_POLICIES:'policies',OTC_TRANSCODERS:'otc',STATUS:'status',ONTOLOGY_CACHE:'ontology'},resolveGraph:(name,base)=>base+'/'+name}};
+const graphImports={'@/lib/constants/graphs':{GRAPH:{SHACL_POLICIES:'policies',OTC_TRANSCODERS:'otc',STATUS:'status',ONTOLOGY_CACHE:'ontology'},resolveGraph:(name,base)=>base+'/'+name},'@/components/ui/provider-icon':{isProviderIconName:name=>typeof name==='string'&&/^[a-z][a-z0-9-]*$/.test(name)}};
 test('facet discovery shares catalog and approval reads across datatype updates and never speculates for unknown or URI facets',async()=>{
  const counts=new Map(),count=key=>counts.set(key,(counts.get(key)||0)+1),xsd='http://www.w3.org/2001/XMLSchema#';
  const numeric='urn:numeric',calendar='urn:calendar',tag='urn:tag';
  const module=loadModule('src/lib/client-facet-providers.ts',{
    ...graphImports,
-   '@/lib/client-personal-sparql':{personalContext:async()=>({base:'urn:personal'}),selectPersonal:async q=>{count(q);if(q.includes('TagCloudFacetWidget'))return [{provider:val(tag),property:val('urn:tagProp')}];if(q.includes('SELECT DISTINCT ?provider ?property ?label ?range'))return [];if(q.includes('SELECT DISTINCT ?provider ?shape ?label'))return [{provider:val(calendar),shape:val('urn:dateShape')}];if(q.includes('NumericRangeFacetWidget'))return ['min','max'].map(alias=>({provider:val(numeric),shape:val('urn:numShape'),aggregate:val(alias.toUpperCase()),expression:val('xsd:decimal(?facetValue)'),alias:val(alias),subjectSlot:val('view'),predicateSlot:val('facetProperty'),objectSlot:val('facetValue')}));throw Error('Unexpected query');}},
+   '@/lib/client-personal-sparql':{personalContext:async()=>({base:'urn:personal'}),selectPersonal:async q=>{count(q);if(q.includes('TagCloudFacetWidget'))return [{provider:val(tag),property:val('urn:tagProp'),icon:val('tag')}];if(q.includes('SELECT DISTINCT ?provider ?property ?label ?icon ?range'))return [];if(q.includes('SELECT DISTINCT ?provider ?shape ?label'))return [{provider:val(calendar),shape:val('urn:dateShape'),icon:val('calendar')}];if(q.includes('NumericRangeFacetWidget'))return ['min','max'].map(alias=>({provider:val(numeric),shape:val('urn:numShape'),icon:val('chart-line'),aggregate:val(alias.toUpperCase()),expression:val('xsd:decimal(?facetValue)'),alias:val(alias),subjectSlot:val('view'),predicateSlot:val('facetProperty'),objectSlot:val('facetValue')}));throw Error('Unexpected query');}},
    '@/lib/maestro-client-logging':{browserLog:{warn(){}}},
    '@/lib/client-policy-approvals':{readClientPolicyApprovals:async ids=>{count('approval:'+ids.join(','));return ids.map(uri=>({uri,status:'Approved'}));}},
    '@/lib/client-provider-provenance':{writeClientProviderDiscovery:async()=>count('provenance')},
@@ -102,7 +102,7 @@ test('facet discovery shares catalog and approval reads across datatype updates 
  const controller=new AbortController(),session=module.createFacetProviderReadSession(controller.signal);
  const input={properties:['urn:party','urn:governor','urn:numericProp','urn:dateProp','urn:tagProp'],queryXml:'<query/>',datatypeEvidence:{}};
  const first=await module.discoverClientFacetProviders(input,controller.signal,undefined,session);
- assert.deepEqual(plain(first),{temporal:[],numeric:[],tags:[{uri:tag,property:'urn:tagProp'}]});
+ assert.deepEqual(plain(first),{temporal:[],numeric:[],tags:[{uri:tag,property:'urn:tagProp',icon:'tag'}]});
  const readCounts=new Map([...counts].filter(([key])=>key!=='provenance'));
  input.datatypeEvidence={'urn:numericProp':[xsd+'integer'],'urn:dateProp':[xsd+'date'],'urn:party':['urn:IRI'],'urn:governor':['urn:IRI']};
  const second=await module.discoverClientFacetProviders(input,controller.signal,undefined,session);
@@ -121,8 +121,8 @@ test('approved Calendar and Tag Cloud publish while Numeric discovery is pending
  const module=loadModule('src/lib/client-facet-providers.ts',{
    ...graphImports,
    '@/lib/client-personal-sparql':{personalContext:async()=>({base:'urn:personal'}),selectPersonal:async q=>{
-     if(q.includes('TagCloudFacetWidget'))return [{provider:val(tag),property:val(property)}];
-     if(q.includes('SELECT DISTINCT ?provider ?property ?label ?range'))return [{provider:val(calendar),property:val(property),acceptedDatatype:val(date)}];
+     if(q.includes('TagCloudFacetWidget'))return [{provider:val(tag),property:val(property),icon:val('tag')}];
+     if(q.includes('SELECT DISTINCT ?provider ?property ?label ?icon ?range'))return [{provider:val(calendar),property:val(property),acceptedDatatype:val(date),icon:val('calendar')}];
      if(q.includes('SELECT DISTINCT ?provider ?shape ?label'))return [];
      if(q.includes('NumericRangeFacetWidget')){await numericGate;throw Error('numeric unavailable');}
      throw Error('Unexpected query');
@@ -139,8 +139,8 @@ test('approved Calendar and Tag Cloud publish while Numeric discovery is pending
    resolveTags,undefined,undefined,(family,matches)=>{families.push(family);if(family==='temporal')resolveCalendar(matches.temporal);},message=>failures.push(message)).then(result=>{finished=true;return result;});
  try {
    const [tags,dates]=await Promise.all([tagsReady,calendarReady]);
-   assert.deepEqual(plain(tags),[{uri:tag,property}]);
-   assert.deepEqual(plain(dates),[{uri:calendar,property,label:'Date/time range'}]);
+   assert.deepEqual(plain(tags),[{uri:tag,property,icon:'tag'}]);
+   assert.deepEqual(plain(dates),[{uri:calendar,property,label:'Date/time range',icon:'calendar'}]);
    assert.equal(finished,false,'the unrelated Numeric request is still pending');
    assert.deepEqual(families,['temporal']);
    releaseNumeric();

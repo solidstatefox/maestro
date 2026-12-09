@@ -1,4 +1,5 @@
 "use client";
+import { MONOSPACE_FONT_FAMILY } from "@/constants";
 import { fctQueryExecutionAddress } from "@/lib/fct-query-clone";
 import { RecordProviderIndicator } from "@/canvas/diagnostics/facet-provider-progress";
 
@@ -887,7 +888,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                                     ...(value.datatype ? { datatype: value.datatype } : {}),
                                     ...(value.lang ? { lang: value.lang } : {}),
                                   } : {})}
-                                  className="min-w-0 break-all">
+                                  className="min-w-0 break-all" style={value.termType === "literal" ? { fontFamily: MONOSPACE_FONT_FAMILY } : undefined}>
                             {value.termType === "bnode" ? (
                               selectedRecordTermType === "uri" ?
                                 <button type="button" className="text-primary" data-maestro-shift-only="true" title="Shift-click to open the blank-node Record" onClick={(event) => {
@@ -953,7 +954,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                                     ...(value.datatype ? { datatype: value.datatype } : {}),
                                     ...(value.lang ? { lang: value.lang } : {}),
                                   } : {})}
-                                  className="min-w-0 break-all">
+                                  className="min-w-0 break-all" style={value.termType === "literal" ? { fontFamily: MONOSPACE_FONT_FAMILY } : undefined}>
                             {value.termType === "bnode" ? (
                               selectedRecordTermType === "uri" ?
                                 <button type="button" className="text-primary" data-maestro-shift-only="true" title="Shift-click to open the blank-node Record" onClick={(event) => {

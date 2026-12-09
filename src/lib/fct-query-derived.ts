@@ -43,6 +43,19 @@ function findQueryNode(nodes: FctQueryNode[], nodeId: string): FctQueryNode | nu
   return null;
 }
 
+/** Return the canonical FCT node ID whose scope carries the active <view>. */
+function findViewCarrierId(tree: FctQueryTree): string {
+  const visit = (nodes: FctQueryNode[], parentId: string): string | null => {
+    for (const node of nodes) {
+      if (node.name === "view") return parentId;
+      const nested = visit(node.children, node.id);
+      if (nested) return nested;
+    }
+    return null;
+  };
+  return visit(tree.children, tree.attributes.id ?? "s1") ?? tree.attributes.id ?? "s1";
+}
+
 function groupValueKey(value: QueryResultValue): string {
   return JSON.stringify([value.uri, value.termType ?? "uri", value.datatype ?? "", value.lang ?? ""]);
 }
@@ -122,8 +135,11 @@ export function createCooccurringPropertyWidgetQuery(tree: FctQueryTree, propert
     const children = nodes.map(node => ({ ...node, attributes: { ...node.attributes }, children: withProjection(node.children) }));
     if (!inserted && nodes.some(node => node.id === selectedId && node.name === "property" && node.attributes.iri === propertyUri)) {
       inserted = true;
+      // Deprecated: retain the legacy count-sorted tag-cloud projection until its producer supplies an explicit expression.
+      const legacyAttributes = Object.fromEntries(Object.entries(view.attributes)
+        .filter(([key]) => !["count-expr", "sort-asc", "sort-desc", "countAncestor"].includes(key)));
       children.push({ id: `tag-cloud-projection-${encodeURIComponent(propertyUri)}`, name: "property",
-        attributes: { iri: propertyUri }, children: [{ ...view, attributes: { ...view.attributes, type: FCT_VIEW_TYPES.LIST, sort: "count", offset: "0", limit: "300", ...countScope }, children: [] }] });
+        attributes: { iri: propertyUri }, children: [{ ...view, attributes: { ...legacyAttributes, type: FCT_VIEW_TYPES.LIST, sort: "count", offset: "0", limit: "300", ...countScope }, children: [] }] });
     }
     return children;
   };
@@ -229,7 +245,9 @@ export function createPropertyWidgetQuery(
       propertyUri,
       direction === "forward" ? "property" : "property-of",
       copiedView,
-      `personal-${direction}-${encodeURIComponent(propertyUri)}`,
+      direction === "reverse" && selectedNodeId
+        ? selectedNodeId
+        : `personal-${direction}-${encodeURIComponent(propertyUri)}`,
     );
     // A personal facet still needs to enumerate values for an excluded
     // relationship. The exclusion remains untouched in the authoritative query;
@@ -279,9 +297,9 @@ function findQueryView(nodes: FctQueryNode[]): FctQueryNode | null {
  * query must return values of that paper's publisher property. Move the active
  * view out of the <property-of> breadcrumb and onto its matching <property>.
  */
-/** Build the value-list query for Group By. It is the SAME query the matching
- * Personal facet widget runs to list its values (count-sorted), so every group
- * heading carries exactly the count shown next to that value in the facet:
+/** Build the value-list query for Group By. Reuse the Personal facet value
+ * population and distinct-resource count, but do not inherit its ordering policy.
+ * Group By values are unordered unless an explicit sort expression is supplied:
  *  - Category (rdf:type): the Categories facet's `classes` view;
  *  - forward property: createPropertyWidgetQuery(..., forPersonalFacet = true);
  *  - reverse role: the Roles widget's query (selected role values removed so
@@ -290,10 +308,12 @@ function findQueryView(nodes: FctQueryNode[]): FctQueryNode | null {
  * Each group's members are then built by createGroupMemberQuery, which clones
  * the source query, binds the heading value to the property and keeps the view
  * on the result resources. */
-/** The single counted value-list used by Personal facets and Group By headings.
- * LIST + sort=count is the existing Group By contract, NOT the LIST_COUNT view.
- * href relocates the view; countAncestor identifies the original population
- * along that same path rather than counting the terminal's immediate parent. */
+/** Personal Properties/Roles and Group By use the explicit count projection.
+ * Their ordering is independent: only a supplied sort-asc/sort-desc expression
+ * may add ORDER BY. */
+/** @deprecated Retained for the existing Personal Properties/Roles and Group By
+ * value-list contract. Do not remove or alter its count/order semantics until a
+ * replacement projection is designed and verified across all consumers. */
 export function createPersonalFacetValuesQuery(
   sourceTree: FctQueryTree,
   propertyUri: string,
@@ -304,36 +324,50 @@ export function createPersonalFacetValuesQuery(
 ): FctQueryTree {
   const clean = ungroupForMembers(sourceTree);
   const selected = nodeId ? findQueryNode(clean.children, nodeId) : null;
-  let countAncestor: string | undefined;
   if (href) {
     const focus = findGroupCarrier(clean)?.parentOfCarrier ?? clean;
     const path = getPath(indexFctPaths<FctQueryTree | FctQueryNode>(clean), focus, href);
     if (!path) throw new Error(`Personal facet href must resolve below the active focus: ${href}`);
-    countAncestor = String(path.path.length);
   }
   const values = !href && direction === "reverse" && selected?.name === "property-of"
     ? createPersonalRoleValuesQuery(clean, selected)
     : createPropertyWidgetQuery(clean, propertyUri, direction, nodeId, true, href);
+  const countCarrierId = findViewCarrierId(clean);
+  if (!/^[a-z][a-z0-9]*$/.test(countCarrierId)) throw new Error("Personal facet count requires a canonical focus node ID.");
+  const countExpression = `COUNT(DISTINCT ?${countCarrierId})`;
   return setQueryViewAttributes(values, {
-    type: FCT_VIEW_TYPES.LIST, sort: "count",
+    type: FCT_VIEW_TYPES.LIST,
+    sort: null, "sort-asc": null, "sort-desc": countExpression,
+    "count-expr": countExpression,
     limit: String(paging.limit), offset: String(paging.offset),
-    ...(countAncestor !== undefined ? { countAncestor } : {}),
   });
 }
 
+/** @deprecated Retained for the existing Group By value-list contract. Keep
+ * Categories hierarchy, Subjects/Objects counts, and grouped membership behavior
+ * unchanged until a replacement projection is designed and verified. */
 export function createGroupValuesQuery(
   sourceTree: FctQueryTree,
   option: GroupByOption,
   paging: { limit: number; offset: number } = { limit: 30, offset: 0 },
 ): FctQueryTree {
   if (!option.anchorId && option.direction === "forward" && option.uri === RDF_TYPE_URI) {
-    // Category groups retain the existing count-sorted classes view.
-    return setQueryViewAttributes(ungroupForMembers(sourceTree), {
-      type: FCT_VIEW_TYPES.CLASSES, sort: "count", limit: String(paging.limit), offset: String(paging.offset),
+    // Categories count distinct resources per class. Publish the full
+    // producer expression on the view; the compiler passes it through to
+    // ORDER BY without interpreting FCT node IDs.
+    const tree = ungroupForMembers(sourceTree);
+    const countCarrierId = findViewCarrierId(tree);
+    if (!/^[a-z][a-z0-9]*$/.test(countCarrierId)) throw new Error("Categories count requires a canonical focus node ID.");
+    const countExpression = `COUNT(DISTINCT ?${countCarrierId})`;
+    return setQueryViewAttributes(tree, {
+      type: FCT_VIEW_TYPES.CLASSES, sort: null, "sort-asc": null, "sort-desc": countExpression,
+      limit: String(paging.limit), offset: String(paging.offset),
     });
   }
-  return createPersonalFacetValuesQuery(sourceTree, option.uri, option.direction, paging,
+  const values = createPersonalFacetValuesQuery(sourceTree, option.uri, option.direction, paging,
     option.nodeId, option.anchorId ? option.nodeId : undefined);
+  // Group By consumes the Personal facet count column but has no implicit sort permission.
+  return setQueryViewAttributes(values, { "sort-asc": null, "sort-desc": null });
 }
 
 /** Only Result group membership binds a heading to the existing path. The

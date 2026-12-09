@@ -531,7 +531,15 @@ function createQueryStore(initialTree?: FctQueryTree) {
       };
       const existingView = findNodeInTree(tree, "query-view");
       const viewNode: FctQueryNode = existingView
-        ? { ...existingView, children: [], attributes: { ...existingView.attributes, type: "list", offset: "0" } }
+        ? { ...existingView, children: [], attributes: {
+            ...Object.fromEntries(
+              Object.entries(existingView.attributes).filter(([name]) =>
+                name !== "sort-asc" && name !== "sort-desc" && name !== "sort",
+              ),
+            ),
+            type: "list",
+            offset: "0",
+          } }
         : {
             id: "query-view",
             name: "view",

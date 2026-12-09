@@ -666,7 +666,24 @@ async function handlePost(request: Request) {
       }
       const graphPrefix = namedGraphs.length ? `VALUES ?recordGraph { ${iriList(namedGraphs)} } GRAPH ?recordGraph { ` : "";
       const graphSuffix = namedGraphs.length ? " }" : "";
-      const typeFilterClause = typeof typeFilter === "string" ? `FILTER EXISTS { ${record} <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <${typeFilter}> . }` : "";
+      const typeFilterClause = typeof typeFilter === "string"
+        ? `FILTER EXISTS {
+            ${record} <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> ?recordType .
+            ?recordType <http://www.w3.org/2000/01/rdf-schema#subClassOf>* <${typeFilter}> .
+          }`
+        : "";
+      // Category selection constrains the schema of each returned predicate,
+      // not only the Record's rdf:type. Subproperty and subclass closure admit
+      // inherited domain/range declarations without requiring global inference.
+      const schemaPropertyFilter = (facet: "domain" | "range") => typeof typeFilter === "string"
+        ? `FILTER EXISTS {
+            ?predicate <http://www.w3.org/2000/01/rdf-schema#subPropertyOf>* ?schemaPredicate .
+            ?schemaPredicate <http://www.w3.org/2000/01/rdf-schema#${facet}> ?schemaClass .
+            <${typeFilter}> <http://www.w3.org/2000/01/rdf-schema#subClassOf>* ?schemaClass .
+          }`
+        : "";
+      const outgoingSchemaFilter = schemaPropertyFilter("domain");
+      const incomingSchemaFilter = schemaPropertyFilter("range");
       // JSON.stringify escapes the validated BCP-47 language for SPARQL.
       const allowedLiteral = `FILTER(${preferredLanguage === "all" ? "true" : `!isLiteral(?object) || DATATYPE(?object) != <http://www.w3.org/1999/02/22-rdf-syntax-ns#langString> || LANGMATCHES(LANG(?object), ${JSON.stringify(preferredLanguage)})`})`;
       // Literal focus nodes have only incoming roles. The object is the focus
@@ -680,8 +697,11 @@ async function handlePost(request: Request) {
            }`
         : `SELECT ?subject ?predicate ?object WHERE {
              ${graphPrefix}
-               { ${record} ?predicate ?object . BIND(${record} AS ?subject) }
-               UNION { ?subject ?predicate ${record} . BIND(${record} AS ?object) }
+               {
+                 { ${record} ?predicate ?object . BIND(${record} AS ?subject) ${outgoingSchemaFilter} }
+                 UNION
+                 { ?subject ?predicate ${record} . BIND(${record} AS ?object) ${incomingSchemaFilter} }
+               }
              ${typeFilterClause}
              ${graphSuffix}
              ${allowedLiteral}

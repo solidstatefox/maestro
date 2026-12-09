@@ -387,6 +387,21 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
               };
             })
           : [];
+                      // FCT/URIBurner can return the same predicate more than
+                      // once when labels or source bindings differ. Configure
+                      // is a predicate picker: one row per exact predicate IRI.
+                      if (group === "Properties" || group === "Roles") {
+                        const unique = new Map<string, typeof items[number]>();
+                        for (const item of items) {
+                          const previous = unique.get(item.key);
+                          unique.set(item.key, previous ? {
+                            ...previous,
+                            count: Math.max(previous.count, item.count),
+                            example: previous.example ?? item.example,
+                          } : item);
+                        }
+                        items = [...unique.values()];
+                      }
                       // Keep checked Properties/Roles in a separate pane above
                       // pagination. Only unchecked items participate in paging;
                       // preserve query order for selected items and FCT order below.

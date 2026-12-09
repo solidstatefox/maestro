@@ -69,7 +69,7 @@ test('HTTP 200 HTML editor is probe-error with actual HTTP 200, not success or u
 
 test('no approved regex derivation -> the tray action is filtered before allocating quota', () => {
   const src = read('src/canvas/left/derived-facet-button.tsx');
-  assert.match(src, /when: Boolean\(source && fields\.length\)/);
+  assert.match(src, /when: Boolean\(source && enabledRegexFields\.length\)/); assert.match(src, /render: source && enabledRegexFields\.length \?/);
   assert.match(src, /approval\.revision === approvalRevision && approval\.sessionKey === sessionKey/);
   assert.match(src, /coordinator\.execute\(scope, signal => discoverApprovedRegexDerivations\(property, signal, scope\)/);
   assert.match(read('src/canvas/left/personal-widget-cards.tsx'), /<PersonalFacetButtonTray source=\{boundNode\}/);

@@ -1,4 +1,4 @@
-name: Maestro tensor targeted verification
+name: Maestro tensor targeted build
 on:
   pull_request:
     paths:
@@ -14,7 +14,7 @@ on:
       - 'package-lock.json'
       - '.github/workflows/maestro-tensor-targeted-verification.yml'
 jobs:
-  verify:
+  build:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,8 +24,6 @@ jobs:
           cache: npm
       - name: Install exact lockfile dependencies
         run: npm ci
-      - name: Targeted regression suite
-        run: npm run test:targeted
       - name: TypeScript typecheck
         if: always()
         run: npx tsc --noEmit

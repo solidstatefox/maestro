@@ -15,10 +15,12 @@ function load(relative, imports={}) {
   return mod.exports;
 }
 const app=load('src/constants.ts');
+const prefixes=load('src/lib/rdf-prefixes.ts');
 const ids=load('src/lib/fct-node-identity.ts',{'../constants':app});
 const xml=load('src/lib/fct-query-serialize.ts',{
   './fct-node-identity':ids,
-  './fct-query-dependencies':{applyFctQueryDependencyRequirements:tree=>tree}
+  './fct-query-dependencies':{applyFctQueryDependencyRequirements:tree=>tree},
+  './rdf-prefixes':prefixes
 });
 const node=(name,id,attrs={})=>({name,id,attributes:attrs,children:[]});
 const query=(ctr,version)=>({name:'query',attributes:{xmlns:'http://openlinksw.com/services/facets/1.0',id:'a',ctr,...(version?{version}:{})},children:[node('view','b',{type:'list'})]});
@@ -55,4 +57,17 @@ test('numeric counter digits are decoded by declared version, not guessed from c
   assert.equal(ids.ensureFctQueryIds(query('10','1.0')).attributes.ctr,'a0');
   assert.equal(ids.ensureFctQueryIds(query('10','0.9')).attributes.ctr,'a0');
   assert.equal(ids.ensureFctQueryIds(query('360')).attributes.ctr,'a0');
+});
+
+test('FCT XML declares shared vocabulary prefixes and compacts URI-valued fields',()=>{
+ const tree={name:'query',attributes:{xmlns:'http://openlinksw.com/services/facets/1.0',id:'a',ctr:'a0'},children:[
+  {id:'p1',name:'property',attributes:{iri:'http://www.w3.org/1999/02/22-rdf-syntax-ns#type'},children:[
+   {id:'v1',name:'value',attributes:{datatype:'uri'},text:'http://www.w3.org/2000/01/rdf-schema#Class',children:[]}
+  ]},node('view','b',{type:'list'})
+ ]};
+ const serialized=xml.serializeFctQuery(tree);
+ assert.match(serialized,/xmlns:rdf="http:\/\/www\.w3\.org\/1999\/02\/22-rdf-syntax-ns#"/);
+ assert.match(serialized,/xmlns:rdfs="http:\/\/www\.w3\.org\/2000\/01\/rdf-schema#"/);
+ assert.match(serialized,/iri="rdf:type"/);
+ assert.match(serialized,/>rdfs:Class<\/value>/);
 });

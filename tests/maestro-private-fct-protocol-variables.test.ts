@@ -1,6 +1,11 @@
 import test from "node:test";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import assert from "node:assert/strict";
 import { compileFctXmlToSparql } from "../src/lib/fct-sparql-translator";
+import { cloneFctQueryTree, snapshotFctQueryXml, parseFctAuthoringTree } from "../src/lib/fct-query-clone";
+import { serializeFctQuery } from "../src/lib/fct-query-serialize";
+import { createGroupValuesQuery, createPersonalFacetValuesQuery } from "../src/lib/fct-query-derived";
 import { normalizeCompiledFctBindings } from "../src/lib/fct-protocol-bindings";
 import { buildFctCountSparql } from "../src/lib/fct-count-sparql";
 import type { FctQueryTree } from "../src/lib/fct-query";
@@ -56,7 +61,7 @@ test('scalar numeric domain uses root-owned output aliases, not ?ct, ?min, or ?m
    {aggregate:'MAX',expression:'xsd:decimal(?facetValue)',alias:'max'}
  ]});
  assert.ok(query);
- assert.match(query,/COUNT\(DISTINCT \?a\) AS \?a_ct/);
+ assert.match(query,/COUNT\(DISTINCT \?a\) AS \?a_out_ct/);
  assert.match(query,/AS \?a_out_min/);
  assert.match(query,/AS \?a_out_max/);
  assert.doesNotMatch(query,/AS \?(?:ct|min|max)\b/);
@@ -80,4 +85,195 @@ test('synset scoring also restores private c1, including when the population roo
     }]}}
   ,signal);
   assert.equal(rows[0].c1.value,'urn:match');
+});
+
+
+const sortedListCountXml = (attributes: string, offset = 0) =>
+  `<query xmlns="${BASE}" id="a" addr="$ALL$@https://example.org/sparql">`+
+  `<property iri="urn:governor" id="p"><view type="list-count" limit="20" offset="${offset}" ${attributes}/></property></query>`;
+
+test("producer sort expressions are serialized mechanically for LIST_COUNT", () => {
+  const ascending = compileFctXmlToSparql(sortedListCountXml('sort-asc="?p"'));
+  assert.match(ascending.query, /ORDER BY ASC\s*\(\?p\)/);
+  const descending = compileFctXmlToSparql(sortedListCountXml('sort-desc="COUNT(*)"'));
+  assert.match(descending.query, /ORDER BY DESC\s*\(COUNT\(\*\)\)/);
+  const compound = compileFctXmlToSparql(sortedListCountXml('sort-asc="STR(?p), COUNT(*)"'));
+  assert.match(compound.query, /ORDER BY ASC\s*\(STR\(\?p\)\) ASC\s*\(COUNT\(\*\)\)/);
+});
+
+test("migrated LIST_COUNT views have no implicit compiler ordering", () => {
+  const compiled = compileFctXmlToSparql(sortedListCountXml(""));
+  const withLegacySheetFlag = compileFctXmlToSparql(sortedListCountXml(""),
+    undefined, false, false, false, false, undefined, undefined, undefined, undefined, undefined,
+    false, false, undefined, true);
+  assert.doesNotMatch(compiled.query, /ORDER BY/i);
+  assert.doesNotMatch(withLegacySheetFlag.query, /ORDER BY/i);
+  assert.match(compiled.query, /GROUP BY \?p/);
+  assert.match(compiled.query, /COUNT\(\*\)/);
+});
+
+test("producer sort expressions are opaque SPARQL expressions, not FCT node references", () => {
+  const unknownButValid = compileFctXmlToSparql(sortedListCountXml('sort-asc="?missing"'));
+  assert.match(unknownButValid.query, /ORDER BY ASC\s*\(\?missing\)/);
+  const privateAlias = compileFctXmlToSparql(sortedListCountXml('sort-asc="?maestroUsageSubject"'));
+  assert.match(privateAlias.query, /ORDER BY ASC\s*\(\?maestroUsageSubject\)/);
+  assert.throws(() => compileFctXmlToSparql(sortedListCountXml('sort-asc="?p" sort-desc="?a"')), /either sort-asc or sort-desc/i);
+});
+
+test("producer sort identity survives query clone, serialization, and data snapshots", () => {
+  const source = sortedListCountXml('sort-desc="COUNT(DISTINCT ?p)"');
+  const tree = parseFctAuthoringTree(source);
+  const exactClone = cloneFctQueryTree(tree, "exact");
+  const dataClone = cloneFctQueryTree(tree, "data");
+  assert.match(serializeFctQuery(exactClone), /sort-desc="COUNT\(DISTINCT \?p\)"/);
+  assert.match(serializeFctQuery(dataClone), /sort-desc="COUNT\(DISTINCT \?p\)"/);
+  assert.match(snapshotFctQueryXml(source, "data"), /sort-desc="COUNT\(DISTINCT \?p\)"/);
+});
+
+test("producer ordering is identical across paginated FCT requests", () => {
+  const first = compileFctXmlToSparql(sortedListCountXml('sort-desc="COUNT(*)"', 0)).query;
+  const second = compileFctXmlToSparql(sortedListCountXml('sort-desc="COUNT(*)"', 20)).query;
+  const order = /ORDER BY DESC\s*\(COUNT\(\*\)\)/;
+  assert.match(first, order);
+  assert.match(second, order);
+  assert.match(second, /OFFSET 20/);
+});
+
+
+test("Calendar producers sort by their canonical carrier bucket expressions", () => {
+  const xml = `<query xmlns="${BASE}" id="a" addr="$ALL$@https://example.org/sparql">`+
+    `<property id="p" iri="urn:date"><view type="years" limit="20" offset="0" bucket-expr="SUBSTR(STR(?p), 1, 4)" sort-asc="SUBSTR(STR(?p), 1, 4)"/></property></query>`;
+  const compiled = compileFctXmlToSparql(xml);
+  assert.match(compiled.query, /GROUP BY SUBSTR\(STR\(\?p\), 1, 4\)/);
+  assert.match(compiled.query, /ORDER BY ASC\s*\(SUBSTR\(STR\(\?p\), 1, 4\)\)/);
+  const weeksXml = xml.replace('type="years"', 'type="weeks"')
+    .replaceAll('SUBSTR(STR(?p), 1, 4)', 'sql:round_week(?p)');
+  const weeks = compileFctXmlToSparql(weeksXml);
+  assert.match(weeks.query, /GROUP BY sql:round_week\(\?p\)/);
+  assert.match(weeks.query, /ORDER BY ASC\s*\(sql:round_week\(\?p\)\)/);
+  assert.throws(() => compileFctXmlToSparql(xml.replace(/ bucket-expr="[^"]+"/, "")), /bucket-expr/i);
+  const producer = readFileSync(resolve(process.cwd(), "src/canvas/left/personal-date-facet.tsx"), "utf8");
+  assert.match(producer, /setAttribute\("bucket-expr", bucketExpression\)/);
+  assert.match(producer, /setAttribute\("sort-asc", bucketExpression\)/);
+});
+
+test("grouped time-series expressions use canonical grouping and focus node IDs", () => {
+  const xml = `<query xmlns="${BASE}" id="a" addr="$ALL$@https://example.org/sparql">`+
+    `<property id="p" iri="urn:date" group="true"/>`+
+    `<view type="list" bucket="weekday-hour" group-by="bif:dayname(?p), bif:hour(?p)" group-count="COUNT(DISTINCT ?a)" limit="20" offset="0" sort-asc="bif:dayname(?p), bif:hour(?p), COUNT(DISTINCT ?a)"/></query>`;
+  const compiled = compileFctXmlToSparql(xml);
+  assert.match(compiled.query, /bif:dayname\(\?p\)/);
+  assert.match(compiled.query, /bif:hour\(\?p\)/);
+  assert.match(compiled.query, /GROUP BY bif:dayname\(\?p\) bif:hour\(\?p\)/);
+  assert.match(compiled.query, /ORDER BY ASC\s*\(bif:dayname\(\?p\)\) ASC\s*\(bif:hour\(\?p\)\) ASC\s*\(COUNT\(DISTINCT \?a\)\)/);
+  assert.doesNotMatch(compiled.query, /ORDER BY[^\n]*\?groupValue/);
+  assert.doesNotMatch(compiled.query, /AS \?a_(?:weekday|hour)\b/);
+  assert.throws(() => compileFctXmlToSparql(xml.replace(/ group-count="[^"]+"/, "")), /group-count/i);
+});
+
+test("Categories hierarchy retains its deprecated parent-and-child ordering", () => {
+  const xml = `<query xmlns="${BASE}" id="a" addr="$ALL$@https://example.org/sparql">`+
+    `<class id="c" iri="urn:Class"/><view type="classes" tree="yes" limit="20" offset="0" sort-asc="?a"/></query>`;
+  const compiled = compileFctXmlToSparql(xml);
+  assert.match(compiled.query, /ORDER BY ASC\s*\(\?[a-z][a-z0-9_]*parent\) ASC\s*\(\?[a-z][a-z0-9_]*facet_class\)/);
+  assert.doesNotMatch(compiled.query, /ORDER BY ASC\s*\(\?a\)/);
+});
+
+test("producer sort expressions are not reinterpreted as view or FCT node IDs", () => {
+  const xml = sortedListCountXml('sort-asc="?v1"').replace('<view type="list-count"', '<view id="v1" type="list-count"');
+  const compiled = compileFctXmlToSparql(xml);
+  assert.match(compiled.query, /ORDER BY ASC\s*\(\?v1\)/);
+});
+
+
+test("Categories Group By producer supplies its distinct-focus count expression", () => {
+  const tree: FctQueryTree = {
+    name: "query",
+    attributes: { id: "a", addr: "$ALL$@https://example.org/sparql" },
+    children: [{ name: "view", id: "v", attributes: { type: "text" }, children: [] }],
+  };
+  const categories = createGroupValuesQuery(tree, {
+    uri: "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
+    direction: "forward", key: "class", label: "Categories", nodeId: "a",
+  }, { limit: 20, offset: 0 });
+  const xml = serializeFctQuery(categories);
+  assert.match(xml, /sort-desc="COUNT\(DISTINCT \?a\)"/);
+  const compiled = compileFctXmlToSparql(xml);
+  assert.match(compiled.query, /ORDER BY DESC\s*\(COUNT\(DISTINCT \?a\)\)/);
+});
+
+test("Personal Properties and Roles producers publish explicit focus-count expressions", () => {
+  const makeTree = (name: "property" | "property-of", id: string): FctQueryTree => ({
+    name: "query", attributes: { id: "a", addr: "$ALL$@https://example.org/sparql" },
+    children: [
+      { name, id, attributes: { iri: "urn:facet" }, children: [] },
+      { name: "view", id: "v", attributes: { type: "list" }, children: [] },
+    ],
+  });
+  for (const [name, id] of [["property", "p"], ["property-of", "r"]] as const) {
+    const tree = makeTree(name, id);
+    const personal = createPersonalFacetValuesQuery(tree, "urn:facet",
+      name === "property" ? "forward" : "reverse", { limit: 20, offset: 0 }, name === "property-of" ? id : undefined);
+    const xml = serializeFctQuery(personal);
+    assert.match(xml, /count-expr="COUNT\(DISTINCT \?a\)"/);
+    assert.match(xml, /sort-desc="COUNT\(DISTINCT \?a\)"/);
+    assert.doesNotMatch(xml, /sort="count"|countAncestor=/);
+    const compiled = compileFctXmlToSparql(xml);
+    assert.match(compiled.query, /COUNT\(DISTINCT \?a\) AS \?a_out_ct/);
+    assert.match(compiled.query, /ORDER BY DESC\s*\(COUNT\(DISTINCT \?a\)\)/);
+    assert.match(compiled.query, /GROUP BY \?[pr]/);
+  }
+});
+
+test("Analyze Table header sorting updates FCT state and never reorders loaded rows locally", () => {
+  const table = readFileSync(resolve(process.cwd(), "src/components/maestro-analysis-data-table.tsx"), "utf8");
+  const page = readFileSync(resolve(process.cwd(), "src/canvas/tab/analyze/page.tsx"), "utf8");
+  const workspace = readFileSync(resolve(process.cwd(), "src/canvas/utils/workspace-controller.tsx"), "utf8");
+  assert.doesNotMatch(table, /sortedRows|sortValues/);
+  assert.match(table, /onSortChange\(nodeId/);
+  assert.match(page, /onSortChange=\{setAnalysisSort\}/);
+  assert.match(workspace, /setNodeAttribute\(next, activeView\.id, "sort-asc"/);
+  assert.match(workspace, /replaceQueryTree\(next\)/);
+  assert.match(workspace, /"offset", "0"/);
+});
+
+test("Home root LIST regression: a producer expression is accepted even when its former facet node is absent", () => {
+  const xml = `<query xmlns="${BASE}" id="a" addr="@https://dbpedia.org/sparql" ctr="af" uctr="a" rctr="t" version="0.8" classTree="true"><view type="list" limit="100" offset="0" indexLabels="http://www.w3.org/2000/01/rdf-schema#label" index="" sort-asc="?ac" id="m"/></query>`;
+  const compiled = compileFctXmlToSparql(xml);
+  assert.match(compiled.query, /ORDER BY ASC\s*\(\?ac\)/);
+});
+
+
+test("FCT QName values remain prefixed names and carry only used XML namespaces into SPARQL", () => {
+  const makeXml = (type: "classes" | "list") =>
+    `<?xml version="1.0" encoding="UTF-8"?>
+    <query xmlns="${BASE}" xmlns:skos="http://www.w3.org/2004/02/skos/core#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" addr="$ALL$@https://vec.demo.openlinksw.com/sparql" id="a">
+      <value datatype="uri" id="g">skos:broader</value>
+      <view type="${type}" limit="30" offset="0" index="" id="c"/>
+    </query>`;
+  for (const type of ["classes", "list"] as const) {
+    const compiled = compileFctXmlToSparql(makeXml(type));
+    assert.match(compiled.query, /PREFIX skos: <http:\/\/www\.w3\.org\/2004\/02\/skos\/core#>/);
+    assert.match(compiled.query, /skos:broader/);
+    assert.doesNotMatch(compiled.query, /<http:\/\/www\.w3\.org\/2004\/02\/skos\/core#broader>/);
+    assert.doesNotMatch(compiled.query, /PREFIX rdf:/);
+  }
+});
+
+test("FCT XML serialization preserves QName text and omits unused namespace declarations", () => {
+  const source = `<query xmlns="${BASE}" xmlns:skos="http://www.w3.org/2004/02/skos/core#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" id="a" addr="urn:g@https://example.org/sparql"><value datatype="uri" id="g">skos:broader</value><view type="list" limit="30" offset="0"/></query>`;
+  const serialized = serializeFctQuery(parseFctAuthoringTree(source));
+  assert.match(serialized, /xmlns:skos="http:\/\/www\.w3\.org\/2004\/02\/skos\/core#"/);
+  assert.match(serialized, />skos:broader<\/value>/);
+  assert.doesNotMatch(serialized, /xmlns:rdf=/);
+});
+
+
+test("FCT namespace bindings are validated before they enter a SPARQL PREFIX prologue", () => {
+  const unsafe = `<?xml version="1.0" encoding="UTF-8"?>
+  <query xmlns="${BASE}" xmlns:skos="http://example.org/&gt; PREFIX evil: &lt;http://evil.example/" addr="$ALL$@https://vec.demo.openlinksw.com/sparql" id="a">
+    <value datatype="uri" id="g">skos:broader</value>
+    <view type="list" limit="30" offset="0" id="c"/>
+  </query>`;
+  assert.throws(() => compileFctXmlToSparql(unsafe), /cannot be represented safely as a SPARQL term/);
 });

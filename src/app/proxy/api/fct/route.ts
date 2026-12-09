@@ -435,7 +435,7 @@ function fctResponseXml(args: {
   query: string; view: string; limit: number; offset: number; executionAddr?: string; bindings?: Record<string, SparqlBindingTerm>[];
   vars?: string[]; elapsedMs: number; complete: boolean; timeoutMs?: number; graphOnly?: boolean; countOnly?: boolean;
   labels?: Map<string, string>; error?: string;
-  datatypeEvidence?: Array<{ datatype: string; originalDatatype?: string; nativeFinite?: boolean; count: number }>;
+  datatypeEvidence?: Array<{ datatype: string; originalDatatype?: string; nativeFinite?: boolean; dateFormat?: string; count: number }>;
   badgeColumns?: Array<{ colName: string; property: string; direction: "forward" | "reverse" }>;
   sqlState?: string; sqlMessage?: string; execMilliseconds?: string; execDbActivity?: string;
   upstreamXml?: string;
@@ -469,7 +469,7 @@ function fctResponseXml(args: {
     sqlState, sqlMessage, execMilliseconds, execDbActivity,
   });
   const datatypeXml = args.datatypeEvidence?.length ? `<fct:datatypeEvidence>${args.datatypeEvidence.map(item =>
-    `<fct:datatype iri="${xmlText(item.datatype)}" originalDatatype="${xmlText(item.originalDatatype ?? "")}"${item.nativeFinite === undefined ? "" : ` nativeFinite="${item.nativeFinite ? "1" : "0"}"`} count="${item.count}"/>`).join("")}</fct:datatypeEvidence>` : "";
+    `<fct:datatype iri="${xmlText(item.datatype)}" originalDatatype="${xmlText(item.originalDatatype ?? "")}"${item.nativeFinite === undefined ? "" : ` nativeFinite="${item.nativeFinite ? "1" : "0"}"`}${item.dateFormat ? ` dateFormat="${xmlText(item.dateFormat)}"` : ""} count="${item.count}"/>`).join("")}</fct:datatypeEvidence>` : "";
   return `<fct:facets xmlns:fct="${FCT_NS}"${args.executionAddr ? ` execution-addr="${xmlText(args.executionAddr)}"` : ""}>${metadata}${args.upstreamXml ?? ""}${datatypeXml}<fct:result type="${xmlText(resultType)}">${rows}</fct:result></fct:facets>`;
 }
 
@@ -840,8 +840,12 @@ async function handlePost(request: Request) {
   // execution. For 'all', preserve normal browser Accept-Language fallback.
   const labelAcceptLanguage = effectiveLanguage === "all"
     ? request.headers.get("accept-language") : effectiveLanguage;
+  const orderResults = request.headers.get("x-maestro-order-results") === "true";
+  const compileWithOrderPreference = (includeOrder: boolean, ...args: Parameters<typeof compileFctXmlBase>) =>
+    compileFctXmlBase(args[0], args[1], args[2], args[3], args[4], args[5], args[6], effectiveLanguage,
+      args[8], args[9], args[10], args[11], args[12], args[13], includeOrder);
   const compileFctXmlToSparql = (...args: Parameters<typeof compileFctXmlBase>) =>
-    compileFctXmlBase(args[0], args[1], args[2], args[3], args[4], args[5], args[6], effectiveLanguage, args[8], args[9]);
+    compileWithOrderPreference(orderResults, ...args);
   logProxyCaller(request, "fct.POST");
   let stage: "compile" | "execute" = "compile";
   try {
@@ -1113,7 +1117,7 @@ async function handlePost(request: Request) {
       [FCT_VIEW_TYPES.PROPERTIES_RANK, FCT_VIEW_TYPES.PROPERTIES_CLUSTER, FCT_VIEW_TYPES.CLUSTERS].some(kind => kind === compiled.view) ? "fct-response-predicate-query-trace-v1" :
       compiled.graphOnly ? "fct-response-graphs-v2" : "fct-response-page-labels-v2-anytime-v1-counted-population-v1",
       endpoint.url,
-      JSON.stringify([queryXml, view ?? null, graphOnly, countOnly, valueColumns, labelAcceptLanguage ?? ""]),
+      JSON.stringify([queryXml, view ?? null, graphOnly, countOnly, valueColumns, labelAcceptLanguage ?? "", orderResults]),
     );
     // An already-selected resource page is expressed by root <value> terms
     // in the XML query itself. No parallel JSON resource list or projection
@@ -1329,10 +1333,7 @@ async function handlePost(request: Request) {
         !queryResult.response.ok && !isVirtuosoAnytime(queryResult.response, queryResult.text) &&
         virtuosoRankFailure(queryResult.text + " " + (queryResult.response.headers.get("X-SQL-Message") ?? "")) &&
         /<LONG::IRI_RANK>/i.test(activeQuery)) {
-      const unorderedXml = queryXml.replace(/<query\b[^>]*>/i, (tag) =>
-        /\border\s*=/.test(tag) ? tag.replace(/\border\s*=\s*(["']).*?\1/i, 'order="no"')
-          : tag.replace(/>$/, ' order="no">'));
-      const unorderedQuery = compileFctXmlToSparql(unorderedXml, view, graphOnly, countOnly, false, false,
+      const unorderedQuery = compileWithOrderPreference(false, queryXml, view, graphOnly, countOnly, false, false,
         hasStatusConstraints ? {liveEndpoint:endpoint.url,executionEndpoint,
           defaultStatusAddr:`${getPersonalStatusGraph(request)}@${executionEndpoint}`} : undefined).query;
       if (unorderedQuery !== activeQuery) {
@@ -1488,7 +1489,7 @@ async function handlePost(request: Request) {
     // FCT <complete> reports execution completion, not whether another page
     // exists. Virtuoso uses HTTP 206 for partial results.
     const complete = !partial;
-    let datatypeEvidence: Array<{ datatype: string; originalDatatype?: string; nativeFinite?: boolean; count: number }> = [];
+    let datatypeEvidence: Array<{ datatype: string; originalDatatype?: string; nativeFinite?: boolean; dateFormat?: string; count: number }> = [];
     let datatypeEvidenceUnavailable = false;
     if (compiled.datatypeEvidenceQuery && !countOnly && !partial) {
       try {
@@ -1519,8 +1520,9 @@ async function handlePost(request: Request) {
           const originalDatatype = evidenceValue("originalDatatype");
           const count = Number(evidenceValue("ct") ?? "0");
           const nativeFinite = evidenceValue("nativeFinite");
+          const dateFormat = evidenceValue("dateFormat");
           return typeof datatype === "string" && validProjectionIri(datatype) && Number.isFinite(count) && count > 0
-            ? [{ datatype, originalDatatype: originalDatatype && validProjectionIri(originalDatatype) ? originalDatatype : undefined, nativeFinite: nativeFinite === "1" || nativeFinite === "true" ? true : nativeFinite === "0" || nativeFinite === "false" ? false : undefined, count }] : [];
+            ? [{ datatype, originalDatatype: originalDatatype && validProjectionIri(originalDatatype) ? originalDatatype : undefined, nativeFinite: nativeFinite === "1" || nativeFinite === "true" ? true : nativeFinite === "0" || nativeFinite === "false" ? false : undefined, dateFormat: dateFormat && validProjectionIri(dateFormat) ? dateFormat : undefined, count }] : [];
         });
         if(datatypeEvidence.length !== (evidence.results?.bindings ?? []).length) throw new Error("Malformed datatype evidence row.");
       } catch (error) {

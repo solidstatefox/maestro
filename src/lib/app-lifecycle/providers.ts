@@ -3,7 +3,7 @@ import { assign, createActor, setup } from "xstate";
 /** Phase D: the provider discovery response is already SHACL-validated and
  * approval-filtered by the personal graph server. Never infer applicability
  * from property names, result-page values or a previous unrelated query. */
-export type DateProviderMatch = { uri: string; property: string; label: string; icon: string };
+export type DateProviderMatch = { uri: string; property: string; label: string; icon: string; /** Lexical formats explicitly accepted for this provider/property occurrence. */ dateFormats?: string[] };
 export type NumericProviderMatch = {
   uri: string;
   icon: string;

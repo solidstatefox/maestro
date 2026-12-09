@@ -15,7 +15,7 @@ import { isProviderIconName } from "@/components/ui/provider-icon";
 const MUI="gttp://ggg.maestro.ecosys/ns/ui#", SH="http://www.w3.org/ns/shacl#";
 const RDF="http://www.w3.org/1999/02/22-rdf-syntax-ns#", RDFS="http://www.w3.org/2000/01/rdf-schema#";
 const valid=(value:string)=>value.length>0&&value.length<4096&&/^[a-z][a-z0-9+.-]*:[^\s<>\"{}|^`\\]+$/i.test(value);
-type Input={properties:string[];queryXml:string;datatypeEvidence:Record<string,string[]>;
+type Input={properties:string[];queryXml:string;datatypeEvidence:Record<string,string[]>;dateFormatEvidence?:Record<string,{format:string;count:number}[]>;
   nodes?:readonly {id:string;iri:string}[];nodeDatatypeEvidence?:Record<string,string[]>};
 type NumericEntry=NumericProviderMatch & {shape:string};
 const unique=<T,>(values:T[])=>[...new Set(values)];
@@ -67,6 +67,14 @@ export async function discoverClientFacetProviders(
   const shapeRowsFor=(shape:string)=>once(`shape:${shape}`,()=>readClientShaclShapeTriples(shape,readSignal,{tab:"shared",ribbon:"query"}));
   const approvals=(uris:string[])=>{const batch=unique(uris).sort();return once(`approvals:${JSON.stringify(batch)}`,()=>readClientPolicyApprovals(batch,readSignal,"client-facet-providers:discovery-approval",{tab:"shared",ribbon:"query"}));};
   const validate=(shape:string,property:string,rows:Awaited<ReturnType<typeof readClientShaclShapeTriples>>,data:string[])=>once(`validation:${JSON.stringify([shape,property,data])}`,()=>validateClientShaclRows(shape,`urn:maestro:facet:${encodeURIComponent(property)}`,rows,data.map(datatype=>({subject:`urn:maestro:facet:${encodeURIComponent(property)}`,predicate:`${MUI}inferredDatatype`,object:datatype,objectType:"uri"}))));
+  const validateCalendarEvidence=(shape:string,property:string,rows:Awaited<ReturnType<typeof readClientShaclShapeTriples>>,datatypes:string[],formats:string[])=>{
+    const subject=`urn:maestro:facet:${encodeURIComponent(property)}`;
+    const triples=[
+      ...datatypes.map(datatype=>({subject,predicate:`${MUI}inferredDatatype`,object:datatype,objectType:"uri" as const})),
+      ...formats.map(format=>({subject,predicate:`${MUI}inferredDateFormat`,object:format,objectType:"uri" as const})),
+    ];
+    return once(`calendar-validation:${JSON.stringify([shape,property,datatypes,formats])}`,()=>validateClientShaclRows(shape,subject,rows,triples));
+  };
   const graph=`${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`,ontology=`${resolveGraph(GRAPH.ONTOLOGY_CACHE, ctx.base)}`;
   const values=properties.map(value=>`<${value}>`).join(" ");
   const prefixes=`PREFIX mui: <${MUI}> PREFIX sh: <${SH}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>`;
@@ -100,19 +108,33 @@ export async function discoverClientFacetProviders(
   })();
   const calendarDiscovery=(async()=>{
   signal?.throwIfAborted();
-  const dateRows=await select("calendar-path", "mui:Provider Calendar path SPARQL", `${prefixes} SELECT DISTINCT ?provider ?property ?label ?icon ?range ?acceptedDatatype WHERE {
+  const dateRows=await select("calendar-path", "mui:Provider Calendar path SPARQL", `${prefixes} SELECT DISTINCT ?provider ?property ?label ?icon ?range ?acceptedDatatype ?acceptedDateFormat WHERE {
     GRAPH <${graph}> { ?provider a mui:Provider ; mui:icon ?icon ; mui:accepts ?shape ; mui:widget ?widget .
       ?shape sh:path ?property . ?widget a mui:DateRangeFacetWidget .
       OPTIONAL { ?widget rdfs:label ?label }
       OPTIONAL { { ?shape sh:datatype ?acceptedDatatype } UNION { ?shape sh:or/rdf:rest*/rdf:first/sh:datatype ?acceptedDatatype } }
+      OPTIONAL { ?shape mui:dateFormat ?acceptedDateFormat }
     }
     VALUES ?property { ${values} }
     OPTIONAL { GRAPH <${ontology}> { ?property rdfs:range ?range } }
   } LIMIT 200`);
   const dateUris=new Set(dateRows.map(row=>row.provider?.value??"").filter(valid));
-  const dates:DateProviderMatch[]=[...new Map(dateRows.filter(row=>{const accepted=row.acceptedDatatype?.value,range=row.range?.value;const data=input.datatypeEvidence[row.property?.value??""]??[];return Boolean(accepted&&(data.length?data.includes(accepted)&&(!range||range===accepted):range===accepted));}).map(row=>({
-      uri:row.provider?.value??"",property:row.property?.value??"",label:row.label?.value??"Date/time range",icon:row.icon?.value??"",
-    })).filter(row=>valid(row.uri)&&isProviderIconName(row.icon)&&properties.includes(row.property)).map(row=>[`${row.uri}|${row.property}`,row] as const)).values()];
+  const datesByKey=new Map<string,DateProviderMatch>();
+  for (const row of dateRows) {
+    const property=row.property?.value??"",accepted=row.acceptedDatatype?.value,range=row.range?.value,acceptedFormat=row.acceptedDateFormat?.value;
+    const data=input.datatypeEvidence[property]??[],formats=input.dateFormatEvidence?.[property]??[];
+    const datatypeMatch=Boolean(accepted&&(data.length?data.includes(accepted)&&(!range||range===accepted):range===accepted));
+    const formatMatch=Boolean(acceptedFormat&&formats.some(item=>item.format===acceptedFormat&&item.count>0));
+    if ((!datatypeMatch&&!formatMatch)||!valid(row.provider?.value??"")||!isProviderIconName(row.icon?.value??"")||!properties.includes(property)) continue;
+    const uri=row.provider?.value??"",key=uri+"|"+property;
+    const prior=datesByKey.get(key);
+    const dateFormats=formatMatch&&acceptedFormat?[...(prior?.dateFormats??[]),acceptedFormat]:prior?.dateFormats??[];
+    datesByKey.set(key,{
+      uri,property,label:row.label?.value??"Date/time range",icon:row.icon?.value??"",
+      ...(dateFormats.length?{dateFormats:[...new Set(dateFormats)]}:{}),
+    });
+  }
+  const dates:DateProviderMatch[]=[...datesByKey.values()];
   // Generic Calendar providers define SHACL datatype constraints instead of
   // naming particular properties. Materialize actual current-scope datatype
   // evidence and validate it against the provider's RDF shape in the browser.
@@ -126,7 +148,8 @@ export async function discoverClientFacetProviders(
     GRAPH <${graph}> {
       ?provider a mui:Provider ; mui:icon ?icon ; mui:accepts ?shape ; mui:widget ?widget .
       ?widget a mui:DateRangeFacetWidget .
-      ?shape a mui:InputShape ; sh:property/sh:path mui:inferredDatatype .
+      ?shape a mui:InputShape ; sh:property/sh:path ?inferredProperty .
+      VALUES ?inferredProperty { mui:inferredDatatype mui:inferredDateFormat }
       OPTIONAL { ?widget rdfs:label ?label }
     }
   } LIMIT 30`);
@@ -137,11 +160,12 @@ export async function discoverClientFacetProviders(
     const shapeRows=await shapeRowsFor(shape);
     for (const property of properties) {
       const evidence=unique((input.datatypeEvidence?.[property]??[]).filter(valid)).slice(0,100);
-      if (!evidence.length) continue;
+      const formats=unique((input.dateFormatEvidence?.[property]??[]).filter(item=>valid(item.format)&&Number.isSafeInteger(item.count)&&item.count>0).map(item=>item.format)).slice(0,100);
+      if (!evidence.length&&!formats.length) continue;
       signal?.throwIfAborted();
-      const report=await validate(shape,property,shapeRows,evidence);
+      const report=await validateCalendarEvidence(shape,property,shapeRows,evidence,formats);
       if (report.conforms && !dates.some(item=>item.property===property && item.uri===uri)) {
-        dates.push({uri,property,label:row.label?.value??"Date/time range",icon:row.icon?.value??""});
+        dates.push({uri,property,label:row.label?.value??"Date/time range",icon:row.icon?.value??"",...(formats.length?{dateFormats:formats}:{})});
       }
     }
   }

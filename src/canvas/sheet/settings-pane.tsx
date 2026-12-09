@@ -28,7 +28,7 @@ import { clearMaestroRecordFormatCache, maestroRecordFormatCacheStats } from "@/
 import { readUriAutocompleteSettings, writeUriAutocompleteSettings } from "@/lib/uri-autocomplete-settings";
 import { readRootHoverDelayMs, writeRootHoverDelayMs } from "@/lib/root-breadcrumb-settings";
 
-import { initializeMaestroStorage, maestroStorageSet } from "@/lib/maestro-storage";
+import { initializeMaestroStorage, maestroStorageGet, maestroStorageSet } from "@/lib/maestro-storage";
 import { readIteraComputeKey, writeIteraComputeKey } from "@/lib/iteracompute-credential";
 import { RIBBON_DISCOVERY_OPTIONS } from "@/lib/ribbon-discovery-limits";
 import { readRecordGraphDiscoveryLimits, writeRecordGraphDiscoveryLimits, RECORD_GRAPH_CANDIDATE_OPTIONS, RECORD_GRAPH_RESULT_OPTIONS } from "@/lib/record-graph-limits";
@@ -91,24 +91,7 @@ const FACET_ITEM_GAP_CLASS = "space-y-0.5";
 const PROPERTY_ROLE_ITEM_GAP_CLASS = "space-y-0";
 /** Row window for the Categories tree query (type="classes" tree="yes"): one row per class/parent edge. */
 const CATEGORY_TREE_QUERY_LIMIT = 500;
-const RDFS_LABEL_URI = "http://www.w3.org/2000/01/rdf-schema#label";
 
-/** Common RDF vocabulary properties used as human-readable names or labels. */
-const TEXT_SEARCH_NAME_PROPERTIES = [
-  { label: "rdfs:label", description: "RDF Schema label", uri: RDFS_LABEL_URI },
-  { label: "skos:prefLabel", description: "Preferred label", uri: "http://www.w3.org/2004/02/skos/core#prefLabel" },
-  { label: "foaf:name", description: "FOAF name", uri: "http://xmlns.com/foaf/0.1/name" },
-  { label: "schema:name", description: "Schema.org name", uri: "https://schema.org/name" },
-  { label: "dcterms:title", description: "Dublin Core title", uri: "http://purl.org/dc/terms/title" },
-  { label: "dc:title", description: "Dublin Core title (legacy)", uri: "http://purl.org/dc/elements/1.1/title" },
-  { label: "vcard:fn", description: "Formatted name", uri: "http://www.w3.org/2006/vcard/ns#fn" },
-  { label: "foaf:nick", description: "Nickname", uri: "http://xmlns.com/foaf/0.1/nick" },
-  { label: "schema:alternateName", description: "Alternative name", uri: "https://schema.org/alternateName" },
-  { label: "skos:altLabel", description: "Alternative label", uri: "http://www.w3.org/2004/02/skos/core#altLabel" },
-  { label: "skos:hiddenLabel", description: "Hidden label", uri: "http://www.w3.org/2004/02/skos/core#hiddenLabel" },
-  { label: "schema:name (HTTP)", description: "Schema.org HTTP namespace", uri: "http://schema.org/name" },
-  { label: "schema:alternateName (HTTP)", description: "Schema.org HTTP namespace", uri: "http://schema.org/alternateName" },
-] as const;
 
 import type { SettingsPaneWorkspace } from "@/canvas/controllers/workspace-interfaces";
 

@@ -31,11 +31,14 @@ function fixedPropertyUri(scope: ReturnType<typeof propertyUsageScope>): string 
 
 const cloneNode = (node: FctQueryNode): FctQueryNode => cloneFctQueryNode(node, "data");
 
-/** A native property-usage view is a variable-predicate traversal, never an XSLT provider. */
+/** Deprecated legacy Subjects/Objects count-ordering producer.
+ * Keep its sort="count" request unchanged until the producer can expose a
+ * stable counterpart-count expression without compiler-private variables. */
 export function propertyUsageFacetQuery(tree: FctQueryTree, direction: PropertyUsageDirection, limit: number, offset = 0): FctQueryTree {
   return setQueryViewAttributes(fctQueryTreeApi.getDataTree(tree), {
     type: direction === "subject" ? FCT_VIEW_TYPES.LIST_SUBJECTS : FCT_VIEW_TYPES.LIST_OBJECTS,
     limit: String(limit), offset: String(offset), sort: "count",
+    "sort-asc": null, "sort-desc": null, "count-expr": null, countAncestor: null,
   });
 }
 

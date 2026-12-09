@@ -1,5 +1,6 @@
 "use client";
 import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+import { createActiveCurieFactory } from "@/lib/rdf-prefixes";
 import { maestroQueryFetch } from "@/lib/client-query-cache";
 
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
@@ -13,6 +14,19 @@ const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const RDFS = "http://www.w3.org/2000/01/rdf-schema#";
 const SH = "http://www.w3.org/ns/shacl#";
 const safe = (v: string) => v.length < 4096 && /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^`\\]+$/i.test(v);
+function queryClassIris(classes: readonly string[], queryXml: string): string[] {
+  const namespaces: Record<string,string> = {};
+  try {
+    const document = new DOMParser().parseFromString(queryXml, "application/xml");
+    const root = document.documentElement;
+    if (root?.localName === "query") {
+      for (const attribute of Array.from(root.attributes))
+        if (attribute.name.startsWith("xmlns:")) namespaces[attribute.name.slice(6)] = attribute.value;
+    }
+  } catch { /* malformed XML is rejected by the authoritative query compiler */ }
+  const curies = createActiveCurieFactory(namespaces);
+  return [...new Set(classes.map(value => curies.expand(value.trim())).filter(safe))].slice(0,100);
+}
 export type ClientPerspective = { uri: string; kind: PersonalPerspectiveKind; label: string };
 
 /** Follow the cached ontology as ordinary, bounded one-hop graph reads.
@@ -92,7 +106,7 @@ export async function discoverMatchedClientPerspectives(
   classes: string[], queryXml: string, record: string, history?: string, signal?: AbortSignal,
   queryProviders: string[] = [], selectedPerspectiveUri = "",
 ): Promise<ClientPerspective[]> {
-  const requested = [...new Set(classes.filter(safe))].slice(0,100);
+  const requested = queryClassIris(classes, queryXml);
   const contextual = [...new Set(queryProviders.filter(safe))].slice(0, 100);
   if (!requested.length && !contextual.length) return [];
   const ctx = await personalContext();

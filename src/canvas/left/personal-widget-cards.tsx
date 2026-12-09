@@ -32,8 +32,10 @@ import { useState, type ReactNode } from "react";
 import { ProviderIcon } from "@/components/ui/provider-icon";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { ChevronDown } from "lucide-react";
 
-import { Bot, CircleSlash, Trash2, UsersRound, Code2, Palette, Regex, Braces, Pickaxe, ExternalLink } from "lucide-react";
+import { Bot, CircleSlash, Trash2, UsersRound, Code2, Palette, Regex, Braces, Pickaxe, ExternalLink, Tag, Plus } from "lucide-react";
 
 import hljs from "highlight.js/lib/core";
 import xmlLanguage from "highlight.js/lib/languages/xml";
@@ -91,28 +93,32 @@ const FACET_ITEM_GAP_CLASS = "space-y-0.5";
 const PROPERTY_ROLE_ITEM_GAP_CLASS = "space-y-0";
 /** Row window for the Categories tree query (type="classes" tree="yes"): one row per class/parent edge. */
 const CATEGORY_TREE_QUERY_LIMIT = 500;
-const RDFS_LABEL_URI = "http://www.w3.org/2000/01/rdf-schema#label";
+/** Image is a facet value kind, not a new FCT term type. Keep the RDF term
+ * untouched and infer presentation only from an image MIME datatype or a
+ * conventional image filename suffix. A generic URL is never sufficient. */
+function imageFacetSource(value: FctResult): string | null {
+  const lexical = value.uri;
+  const datatype = (value.datatype ?? "").toLowerCase();
+  const mimeImage = datatype.startsWith("image/");
+  const path = lexical.split(/[?#]/, 1)[0];
+  if (!mimeImage && !/\\.(?:apng|avif|bmp|gif|jpe?g|png|svg|tiff?|webp)$/i.test(path)) return null;
+  // Only browser-fetchable web origins are rendered. Other absolute RDF IRIs
+  // remain image-kind values, but are not handed to the browser as img sources.
+  try {
+    const url = new URL(lexical);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    if (url.username || url.password) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
 
-/** Common RDF vocabulary properties used as human-readable names or labels. */
-const TEXT_SEARCH_NAME_PROPERTIES = [
-  { label: "rdfs:label", description: "RDF Schema label", uri: RDFS_LABEL_URI },
-  { label: "skos:prefLabel", description: "Preferred label", uri: "http://www.w3.org/2004/02/skos/core#prefLabel" },
-  { label: "foaf:name", description: "FOAF name", uri: "http://xmlns.com/foaf/0.1/name" },
-  { label: "schema:name", description: "Schema.org name", uri: "https://schema.org/name" },
-  { label: "dcterms:title", description: "Dublin Core title", uri: "http://purl.org/dc/terms/title" },
-  { label: "dc:title", description: "Dublin Core title (legacy)", uri: "http://purl.org/dc/elements/1.1/title" },
-  { label: "vcard:fn", description: "Formatted name", uri: "http://www.w3.org/2006/vcard/ns#fn" },
-  { label: "foaf:nick", description: "Nickname", uri: "http://xmlns.com/foaf/0.1/nick" },
-  { label: "schema:alternateName", description: "Alternative name", uri: "https://schema.org/alternateName" },
-  { label: "skos:altLabel", description: "Alternative label", uri: "http://www.w3.org/2004/02/skos/core#altLabel" },
-  { label: "skos:hiddenLabel", description: "Hidden label", uri: "http://www.w3.org/2004/02/skos/core#hiddenLabel" },
-  { label: "schema:name (HTTP)", description: "Schema.org HTTP namespace", uri: "http://schema.org/name" },
-  { label: "schema:alternateName (HTTP)", description: "Schema.org HTTP namespace", uri: "http://schema.org/alternateName" },
-] as const;
+
 
 import type { PersonalWidgetCardsWorkspace } from "@/canvas/controllers/workspace-interfaces";
 export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: PersonalWidgetCardsWorkspace; layout: "column" | "grid"; temporal?: {
-  providers: Map<string, TemporalFacetProvider>;
+  providers: Map<string, TemporalFacetProvider[]>;
   activity?: FacetProviderActivity;
   tagsResolved?: boolean;
   discoveryQueries?: readonly import("@/lib/app-lifecycle/providers").FacetDiscoveryQuery[];
@@ -128,10 +134,12 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
   onNumericRangeChange?: (property: string, start: string, end: string, nodeId?: string) => void;
 } }): ReactNode {
   const [providerFeatures, setProviderFeatures] = useState<Record<string, boolean>>({});
+  const [providerMenuOpen,setProviderMenuOpen]=useState<string | null>(null);
+  const [selectedProviders,setSelectedProviders]=useState<Record<string,string>>({});
   // Personal means configured by the person, not stored in their personal RDF
   // graph. Public FCT facets work when signed out; only mui:Providers and
   // personal-store actions are gated by the XState access capability.
-  const { FACET_PAGE_SIZE, activeLeafId, activePropertyFilters, autoConfiguredFacetKeys, beginFacetHoverPreview, clearTutorialPreview, guardedDeleteQueryNode, endpointReadyForQuery, facetHoverPreview, groupByOptions, navigateIntoRelationship, navigateToPropertyPath, personalWidgetCardRefs, personalWidgets, queryTree, scrollToGroupForFacetValue, setCentralTab, setGroupByPropertyUri, setPropertyValue, workspaceTab } = workspace;
+  const { FACET_PAGE_SIZE, activeLeafId, activePropertyFilters, autoConfiguredFacetKeys, beginFacetHoverPreview, clearTutorialPreview, guardedDeleteQueryNode, endpointReadyForQuery, facetHoverPreview, groupByOptions, navigateIntoRelationship, navigateToPropertyPath, personalWidgetCardRefs, personalWidgets, queryTree, scrollToGroupForFacetValue, setCentralTab, setGroupByPropertyUri, setNodeAttribute, setPropertyValue, workspaceTab } = workspace;
     return (
       <div
         className={
@@ -173,10 +181,12 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
           const canGroupByFacet = workspaceTab === "browse" && groupByOptions.some((option) => option.key === groupOptionKey);
           const inspectorXml = widget.valuesQueryXml ?? serializeFctQuery(createPersonalFacetValuesQuery(queryTree, widget.uri, valueRelationship.direction,
             { limit: workspace.leftWidgetLimits.personalFacets, offset: 0 }, undefined, valueRelationship.href));
-          const numericProvider = temporal?.numericProviders?.find(provider =>
+          const numericProviders = (temporal?.numericProviders ?? []).filter(provider =>
             (boundNode?.id ? provider.eligibleNodes?.includes(boundNode.id) ?? false : provider.eligibleProperties?.includes(widget.uri)) &&
             provider.projections.some(p => p.alias === "min") &&
             provider.projections.some(p => p.alias === "max"));
+          const selectedNumericProviderUri = selectedProviders[widgetKey + "|numeric"] ?? numericProviders[0]?.uri;
+          const numericProvider = numericProviders.find(provider => provider.uri === selectedNumericProviderUri);
           // The datatype probe is over the complete list scope, not the visible page.
           // Verify the actual relocated view is on the same canonical relationship.
           const evidenceDoc = widget.nativeFiniteEvidence && widget.valuesQueryXml && widget.datatypeEvidenceScope === temporal?.queryXml && widget.datatypeEvidenceScope === serializeFctQuery(ordinaryFctExecutionTree(queryTree)) && !widget.loading && !widget.error && !alias && boundNode &&
@@ -189,9 +199,11 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
           const datatypeSparql = (()=>{try{return compileFctXmlToSparql(inspectorXml).datatypeEvidenceQuery;}catch{return undefined;}})();
           const discoveryQueries = temporal?.participating?.has(widget.uri) ? temporal.discoveryQueries ?? [] : [];
           const tagCloudProvider = temporal?.tagCloudProviders?.get(widget.uri);
-          const temporalProvider = temporal?.providers.get(widget.uri);
-          const tagCloudFeatureKey = `${widgetKey}|${tagCloudProvider?.uri ?? ""}`;
-          const temporalFeatureKey = `${widgetKey}|${temporalProvider?.uri ?? ""}`;
+          const temporalProviders = temporal?.providers.get(widget.uri) ?? [];
+          const selectedTemporalProviderUri = selectedProviders[widgetKey + "|calendar"] ?? temporalProviders[0]?.uri;
+          const temporalProvider = temporalProviders.find(item=>item.uri===selectedTemporalProviderUri);
+          const tagCloudFeatureKey = widgetKey + "|" + (tagCloudProvider?.uri ?? "");
+          const temporalFeatureKey = widgetKey + "|" + (temporalProvider?.uri ?? "");
           const numericFeatureKey = `${widgetKey}|${numericProvider?.uri ?? ""}`;
           const tagCloudEnabled = Boolean(tagCloudProvider) && providerFeatures[tagCloudFeatureKey] !== false;
           const temporalProviderEnabled = Boolean(temporalProvider) && providerFeatures[temporalFeatureKey] !== false;
@@ -211,7 +223,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
           <FacetProviderProgress key={widgetKey} activity={temporal?.activity && { ...temporal.activity,
             potential: temporal.potential?.has(widget.uri), requirePreflight: true,
             discovering: temporal.activity.discovering && !(temporal.tagsResolved && temporal.tagCloudProviders?.has(widget.uri)) }}
-            enabled={Boolean(providerFeatureEnabled && temporal?.progressEnabled && temporal.participating?.has(widget.uri) && !widget.error)}
+            enabled={Boolean(temporal?.progressEnabled && temporal.participating?.has(widget.uri) && !widget.error)}
             provider={provider} waitingForData={waitingForData} dataPhase={dataPhase??(widget.loading ? "preloading" : widget.error ? "failed" : "ready")}>
           <article
             id={componentId}
@@ -247,6 +259,28 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                     {alias ? widget.label : <OrUidLabel uid={boundNode?.attributes.uid}>{boundNode?.attributes.label || facetPropertyLabel(widget.uri)}</OrUidLabel>}
                   </button>} /><TooltipContent>{`Navigate to ${widget.excluded ? `Excluded: ${facetPropertyLabel(widget.uri)}` : facetPropertyLabel(widget.uri)} scope`}</TooltipContent></Tooltip>
                   <FacetProviderIndicator />
+                  {temporalProviders.length>1&&<DropdownMenu open={providerMenuOpen===widgetKey} onOpenChange={open=>setProviderMenuOpen(open?widgetKey:null)}>
+                    <DropdownMenuTrigger asChild><button type="button" onMouseEnter={()=>setProviderMenuOpen(widgetKey)} className="inline-flex max-w-40 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent" aria-label="Choose Calendar provider" title="Switch Calendar provider">
+                      <ProviderIcon name={temporalProvider?.icon??"calendar"} fallbackName="calendar" className="size-3.5"/>
+                      <span className="truncate">{temporalProvider?.label??"Calendar provider"}</span><ChevronDown className="size-3 shrink-0"/>
+                    </button></DropdownMenuTrigger>
+                    <DropdownMenuContent align="start">
+                      {temporalProviders.map(item=><DropdownMenuItem key={item.uri} onSelect={()=>{setSelectedProviders(current=>({...current,[widgetKey + "|calendar"]:item.uri}));setProviderMenuOpen(null);}}>
+                        <ProviderIcon name={item.icon} fallbackName="calendar" className="mr-2 size-3.5"/>{item.label||item.uri}
+                      </DropdownMenuItem>)}
+                    </DropdownMenuContent>
+                  </DropdownMenu>}
+                  {numericProviders.length>1&&<DropdownMenu open={providerMenuOpen===widgetKey+"|numeric"} onOpenChange={open=>setProviderMenuOpen(open?widgetKey+"|numeric":null)}>
+                    <DropdownMenuTrigger asChild><button type="button" onMouseEnter={()=>setProviderMenuOpen(widgetKey+"|numeric")} className="inline-flex max-w-40 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent" aria-label="Choose Numeric provider" title="Switch Numeric provider">
+                      <ProviderIcon name={numericProvider?.icon??"calculator"} fallbackName="calculator" className="size-3.5"/>
+                      <span className="truncate">{numericProvider ? toLabel(numericProvider.uri) : "Numeric provider"}</span><ChevronDown className="size-3 shrink-0"/>
+                    </button></DropdownMenuTrigger>
+                    <DropdownMenuContent align="start">
+                      {numericProviders.map(item=><DropdownMenuItem key={item.uri} onSelect={()=>{setSelectedProviders(current=>({...current,[widgetKey + "|numeric"]:item.uri}));setProviderMenuOpen(null);}}>
+                        <ProviderIcon name={item.icon} fallbackName="calculator" className="mr-2 size-3.5"/>{toLabel(item.uri)}
+                      </DropdownMenuItem>)}
+                    </DropdownMenuContent>
+                  </DropdownMenu>}
                   {autoConfiguredFacetKeys.has(`property::${widget.uri}`) && (
                     <Bot className="size-3.5 text-muted-foreground" aria-label="Auto-configured" />
                   )}
@@ -288,6 +322,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                       render: <NamedRegexCreateButton relationship={boundNode} propertyUri={widget.uri} /> },
                     { id: "derived", label: "Extract approved derived facets", icon: <Braces className="size-4"/>, when: Boolean(boundNode),
                       render: null },
+                    { id: "use-as-label", label: boundNode?.attributes.useAsLabel === "true" ? "Remove resource label" : "Use as resource label", icon: <Tag className="size-4"/>, when: Boolean(boundNode), render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<span className="relative inline-flex"><Tag className="size-4" aria-hidden="true"/><Plus className="absolute -right-1 -top-1 size-2.5" aria-hidden="true"/></span>), {"type":"button","aria-pressed":(boundNode?.attributes.useAsLabel === "true"),"onClick":(()=>{if(boundNode)setNodeAttribute(boundNode.id,"useAsLabel",boundNode.attributes.useAsLabel === "true" ? null : "true");}),"aria-label":(boundNode?.attributes.useAsLabel === "true" ? "Stop using this facet as a resource label" : "Use this facet as a resource label"),"className":(boundNode?.attributes.useAsLabel === "true" ? "border-primary bg-accent text-foreground" : "")})}/><TooltipContent>{boundNode?.attributes.useAsLabel === "true" ? "Remove this predicate from resource labels" : "Use this predicate as a resource label"}</TooltipContent></Tooltip> },
                     { id: "decoration", label: "Provider decoration", icon: <Palette className="size-4"/>, render: <FacetDecorationControl direction={alias?.target.name === "property-of" ? "reverse" : "forward"} iri={widget.uri} anchorId={alias?.id}/> },
                     { id: "remove", label: `Remove ${facetPropertyLabel(widget.uri)} facet`, icon: <Trash2 className="size-4"/>, render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<Trash2 className="size-4" aria-hidden="true" />), {"type":"button", "onClick":(() => {
                         // IDs are normalized at share-URL/query-store ingress. Use
@@ -325,10 +360,12 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                   onRangeChange={temporal.onRangeChange}
                 />
               )}
-              {numericProvider && temporal?.onNumericRangeChange && numericProviderEnabled && (
-                <NumericFacetContent provider={numericProvider} tree={queryTree} property={widget.uri}
-                  selected={boundNode} nativeFiniteScope={nativeFiniteScope} onRangeChange={temporal.onNumericRangeChange} />
-              )}
+              <div className={numericProvider && temporal?.onNumericRangeChange && numericProviderEnabled ? "flex min-w-0 items-start gap-2" : "contents"}>
+                {numericProvider && temporal?.onNumericRangeChange && numericProviderEnabled && (
+                  <NumericFacetContent provider={numericProvider} tree={queryTree} property={widget.uri}
+                    selected={boundNode} nativeFiniteScope={nativeFiniteScope} onRangeChange={temporal.onNumericRangeChange} />
+                )}
+                <div className={numericProvider && temporal?.onNumericRangeChange && numericProviderEnabled ? "min-w-0 flex-1" : "contents"}>
               {(!tagCloudEnabled && !temporalProviderEnabled) && (
                 <>
               {!widget.loading &&
@@ -475,6 +512,8 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                           const valueInputId = `personal-facet-value-${personalWidgets.indexOf(widget)}-${valueIndex}`;
                           const valueLabel = numericLabelByLexical.get(value.uri) || value.title || (value.termType === "uri" ? toLabel(value.uri, "OBJECT") : value.uri);
                           const numericFormatted = numericLabelByLexical.has(value.uri) && valueLabel !== value.uri;
+                          const imageSource = imageFacetSource(value);
+                          const imageValue = Boolean(imageSource);
                           return (
                           <div
                             key={facetValueKey(value)}
@@ -505,17 +544,19 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                                 type="button"
                                 onClick={() => scrollToGroupForFacetValue(value)}
                                 className={`min-w-0 flex-1 cursor-pointer break-words text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${isZeroCount ? "text-destructive" : ""}`}
-                              >{valueLabel}</button>} /><TooltipContent>{numericFormatted ? `Exact numeric value: ${value.uri}` : `Scroll to group ${valueLabel}`}</TooltipContent></Tooltip>
+                              >{imageValue && <img src={imageSource!} alt="" loading="lazy" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }} className="mb-1 block h-16 max-w-28 rounded border border-border object-contain" />}{valueLabel}</button>} /><TooltipContent>{numericFormatted ? `Exact numeric value: ${value.uri}` : `Scroll to group ${valueLabel}`}</TooltipContent></Tooltip>
                             ) : (
                               numericFormatted ? (
                                 <Tooltip>
                                   <TooltipTrigger render={<label htmlFor={valueInputId} className={`min-w-0 flex-1 break-words cursor-pointer ${isZeroCount ? "text-destructive" : ""}`}>
+                                    {imageValue && <img src={imageSource!} alt="" loading="lazy" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }} className="mb-1 block h-16 max-w-28 rounded border border-border object-contain" />}
                                     {valueLabel}
                                   </label>} />
                                   <TooltipContent>Exact value: {value.uri}</TooltipContent>
                                 </Tooltip>
                               ) : (
                                 <label htmlFor={valueInputId} className={`min-w-0 flex-1 break-words cursor-pointer ${isZeroCount ? "text-destructive" : ""}`}>
+                                  {imageValue && <img src={imageSource!} alt="" loading="lazy" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }} className="mb-1 block h-16 max-w-28 rounded border border-border object-contain" />}
                                   {valueLabel}
                                 </label>
                               )
@@ -533,6 +574,8 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                 })()}
                 </>
               )}
+                </div>
+              </div>
             </div>
           </article>
           </FacetProviderProgress>

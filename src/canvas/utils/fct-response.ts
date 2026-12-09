@@ -189,7 +189,7 @@ export function escapeXmlText(value: string): string {
 }
 
 export type ParsedFctResponse = {
-  datatypeEvidence?: Array<{ datatype: string; originalDatatype?: string; nativeFinite?: boolean; count: number }>;
+  datatypeEvidence?: Array<{ datatype: string; originalDatatype?: string; nativeFinite?: boolean; dateFormat?: string; count: number }>;
   sparql: string;
   executionAddr?: string;
   viewType: string;
@@ -261,7 +261,7 @@ const dbActivity = getText("db-activity");
 
   if (error) return { sparql: getText("sparql"), viewType: "error", rows: [], complete: "no", rowCount: 0, results: [], properties: [], classes: [], roles: [], graphs: [], describe: [], count: undefined, shortforms: [], incomplete: true, error };
   const datatypeEvidence = byLocalName(root, "datatypeEvidence").flatMap(e => byLocalName(e, "datatype")).map(e => ({
-    datatype: e.getAttribute("iri") ?? "", originalDatatype: e.getAttribute("originalDatatype") ?? undefined, nativeFinite: e.getAttribute("nativeFinite") === "1" ? true : e.getAttribute("nativeFinite") === "0" ? false : undefined, count: Number(e.getAttribute("count") ?? "0"),
+    datatype: e.getAttribute("iri") ?? "", originalDatatype: e.getAttribute("originalDatatype") ?? undefined, nativeFinite: e.getAttribute("nativeFinite") === "1" ? true : e.getAttribute("nativeFinite") === "0" ? false : undefined, dateFormat: e.getAttribute("dateFormat") ?? undefined, count: Number(e.getAttribute("count") ?? "0"),
   })).filter(e => e.datatype && Number.isFinite(e.count) && e.count > 0);
   const resultNode = byLocalName(root, "result")[0];
   const resultType = resultNode?.getAttribute("type") ?? "text";

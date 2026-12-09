@@ -56,6 +56,7 @@ import { discoverAnalyses, discoverViews } from "@/lib/personal-sparql-reads";
 import { usesPerspectiveProviderHost } from "@/lib/provider-workspace-furniture";
 import { providerCatalogGraph, historyGraph } from "@/lib/graph-context";
 import { PERSONAL_PERSPECTIVE_URI, personalPerspectiveFromUri, personalPerspectiveMatchesQuery } from "@/lib/personal-perspective-ids";
+import { parseFctSortExpressions, serializeFctSortExpressions, type FctSortKind } from "@/lib/fct-sort-kind";
 
 
 import { callOpenApiService } from "@/lib/service-client";
@@ -95,7 +96,7 @@ import { DEFAULT_RESULTS_PAGE_SIZE, RESULTS_PAGE_SIZE_STORAGE_KEY, RESULTS_BATCH
 
 
 import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
-import { componentRetryHeaders, useMaestroComponentRetry } from "@/lib/maestro-component-retry";
+import { componentRetryHeaders, retryMaestroComponent, useMaestroComponentRetry } from "@/lib/maestro-component-retry";
 import { QueryInspectorButton } from "@/canvas/utils/query-inspector";
 import { mergeValuesQueryClone, parseListValuesXml, escapeXmlText, parseFctResponse, readFctResponse, presentServerError, facetLoadErrorMessage, groupValueKey, fctTermKey, facetValueKey, groupValueBinding, type EnrichedTerm, type ScopeValue, type FctResponseColumn, type FctMatch, type FctResult, type ParsedFctResponse, type ListValueProjection, type ListValueResource, type RelationshipDirection } from "@/canvas/utils/fct-response";
 import { DistinctCount, distinctCountQueryFor, personalFacetInspectorQueries, PersonalWidgetQueryListener, PersonalRoleWidget, getActiveViewPropertyFilters, getActiveViewRoleFilters, getPersonalRoleFacetNodes, treeHasPropertyFilter, compareGroupValues, type PersonalWidget, type ScopeRelationship, type GroupByOption, type GroupMembersState, type RoleWidgetStatus } from "@/canvas/left/filter";
@@ -126,7 +127,7 @@ import { useRecordValidationState, validateRecordSnapshot } from "@/canvas/right
 import { EndpointStatusIcon, type EndpointStatus, type EndpointOption } from "@/canvas/top/appbar";
 import { renderValueOperator } from "@/canvas/top/breadcrumb";
 
-import { decodeFctFacetGroupRows } from "@/lib/group-projection-contract";
+import { decodeFctFacetGroupRows, decodeSparqlAggregateGroupRows } from "@/lib/group-projection-contract";
 import { FCT_VIEW_TYPES, type FctViewType } from "@/lib/fct-view-types";
 import { findGroupCarrier, groupKeyFromCarrier, markFctGroup, markTransportedGroup, ungroupForMembers } from "@/lib/fct-groups-carrier";
 import { snapshotFctQueryXml } from "@/lib/fct-query-api";
@@ -287,23 +288,6 @@ const PROPERTY_ROLE_ITEM_GAP_CLASS = "space-y-0";
 /** Row window for the Categories tree query (type="classes" tree="yes"): one row per class/parent edge. */
 
 const RDFS_LABEL_URI = "http://www.w3.org/2000/01/rdf-schema#label";
-
-/** Common RDF vocabulary properties used as human-readable names or labels. */
-const TEXT_SEARCH_NAME_PROPERTIES = [
-  { label: "rdfs:label", description: "RDF Schema label", uri: RDFS_LABEL_URI },
-  { label: "skos:prefLabel", description: "Preferred label", uri: "http://www.w3.org/2004/02/skos/core#prefLabel" },
-  { label: "foaf:name", description: "FOAF name", uri: "http://xmlns.com/foaf/0.1/name" },
-  { label: "schema:name", description: "Schema.org name", uri: "https://schema.org/name" },
-  { label: "dcterms:title", description: "Dublin Core title", uri: "http://purl.org/dc/terms/title" },
-  { label: "dc:title", description: "Dublin Core title (legacy)", uri: "http://purl.org/dc/elements/1.1/title" },
-  { label: "vcard:fn", description: "Formatted name", uri: "http://www.w3.org/2006/vcard/ns#fn" },
-  { label: "foaf:nick", description: "Nickname", uri: "http://xmlns.com/foaf/0.1/nick" },
-  { label: "schema:alternateName", description: "Alternative name", uri: "https://schema.org/alternateName" },
-  { label: "skos:altLabel", description: "Alternative label", uri: "http://www.w3.org/2004/02/skos/core#altLabel" },
-  { label: "skos:hiddenLabel", description: "Hidden label", uri: "http://www.w3.org/2004/02/skos/core#hiddenLabel" },
-  { label: "schema:name (HTTP)", description: "Schema.org HTTP namespace", uri: "http://schema.org/name" },
-  { label: "schema:alternateName (HTTP)", description: "Schema.org HTTP namespace", uri: "http://schema.org/alternateName" },
-] as const;
 
 
 
@@ -1296,6 +1280,19 @@ useEffect(() => {
   // signals never overwrites the term belonging to the other mode.
   const [savedSearchDraft, setSavedSearchDraft] = useState(searchNode?.text ?? "");
   const [savedUriDraft, setSavedUriDraft] = useState(uriNode?.text ?? "");
+  const labelPredicates = (() => {
+    const byUri = new Map<string, { uri: string; label: string; description: string; useAsLabel: boolean }>();
+    const visit = (nodes: FctQueryNode[]) => nodes.forEach(node => {
+      const iri = node.attributes.iri?.trim();
+      if ((node.name === "property" || node.name === "property-of") && iri && node.attributes.useAsLabel === "true" && !byUri.has(iri)) {
+        const label = node.attributes.label?.trim() || toLabel(iri, "Property");
+        byUri.set(iri, { uri: iri, label, description: iri, useAsLabel: true });
+      }
+      visit(node.children);
+    });
+    visit(queryTree.children);
+    return [...byUri.values()];
+  })();
   const [selectedNamePropertyUris, setSelectedNamePropertyUris] = useState<string[]>(() => {
     const configured = (searchNode?.attributes.property ?? RDFS_LABEL_URI).trim();
     const parsed = configured.split(/[\s,]+/).filter(Boolean);
@@ -1360,7 +1357,7 @@ useEffect(() => {
       : "clear";
   const textSearchMode = rootSearchExpanded ? selectedSignalMode : effectiveCommittedSignal;
   const selectedNamePropertyLabel = selectedNamePropertyUris
-    .map((uri) => TEXT_SEARCH_NAME_PROPERTIES.find((property) => property.uri === uri)?.label ?? toLabel(uri))
+    .map((uri) => labelPredicates.find((property) => property.uri === uri)?.label ?? toLabel(uri))
     .join(", ") || "no properties";
   
   const signalOptions = [
@@ -2250,6 +2247,41 @@ useEffect(() => {
   }, [queryTree, propertyFacets, focusWidgetsSuppressed]);
 
   const viewNode = findQueryNode(queryTree.children, "query-view");
+  const analysisSortCarrierId = (() => {
+    const findCarrier = (nodes: FctQueryNode[], parentId: string): string | null => {
+      for (const node of nodes) {
+        if (node.name === "view") return parentId;
+        const nested = findCarrier(node.children, node.id);
+        if (nested) return nested;
+      }
+      return null;
+    };
+    return findCarrier(queryTree.children, queryTree.attributes.id ?? "s1") ?? queryTree.attributes.id ?? "s1";
+  })();
+  const analysisSorts = parseFctSortExpressions(viewNode?.attributes["sort-asc"], viewNode?.attributes["sort-desc"]);
+  const analysisSort = analysisSorts[0] ?? null;
+  const setAnalysisSort = (nodeId: string, desc: boolean, kind: FctSortKind = "text", additive = false, enabled = true) => {
+    if (!/^[a-z][a-z0-9]*$/.test(nodeId)) return;
+    const activeView = findQueryNode(queryTree.children, "query-view");
+    if (!activeView) return;
+    const selected = { nodeId, desc, kind };
+    let nextSorts = !enabled
+      ? analysisSorts.filter(item => item.nodeId !== nodeId)
+      : additive
+        ? [...analysisSorts.filter(item => item.nodeId !== nodeId), selected]
+        : analysisSorts[0]?.nodeId === nodeId
+          ? [selected, ...analysisSorts.slice(1)]
+          : [selected];
+    // A Shift-click on an existing secondary key moves it to the end of the
+    // priority chain; a normal click establishes a new primary sort.
+    const serialized = serializeFctSortExpressions(nextSorts);
+    let next = workbenchQueryTreeApi.setNodeAttribute(queryTree, activeView.id, "sort", null);
+    next = workbenchQueryTreeApi.setNodeAttribute(next, activeView.id, "sort-asc", serialized.ascending);
+    next = workbenchQueryTreeApi.setNodeAttribute(next, activeView.id, "sort-desc", serialized.descending);
+    next = workbenchQueryTreeApi.setNodeAttribute(next, activeView.id, "offset", "0");
+    replaceQueryTree(next);
+    setResultsUiPage(0);
+  };
   // Server batches and visible UI pages are independent. The active query view's
   // limit/offset are the main Results batch profile; the Group by query has its
   // own limit/offset below. The page-size preference is shared across both views.
@@ -3288,26 +3320,37 @@ useEffect(() => {
   const propertyKindFilter=resolvedConfigureFilter("property",configurePropertyKind);
   const roleKindFilter=resolvedConfigureFilter("role",configureRoleKind);
   const queryWithoutPagingXml = useCallback(
-  (viewType?: FctViewType, sortByCount = false, classTree = false) =>
-    serializeFctQuery(
-      setQueryViewAttributes(ungroupForMembers(queryPopulationTree), {
-        ...(viewType ? { type: viewType } : {}),
-        sort: sortByCount ? "count" : "",
-        kind: viewType === FCT_VIEW_TYPES.PROPERTIES ? configurePropertyKind
-          : viewType === FCT_VIEW_TYPES.PROPERTIES_IN ? configureRoleKind : "",
-        kindFilter: (viewType === FCT_VIEW_TYPES.PROPERTIES ? propertyKindFilter
-          : viewType === FCT_VIEW_TYPES.PROPERTIES_IN ? roleKindFilter : "") || null,
-        "kindFilter-property": null, "kindFilter-role": null,
-        // tree="yes" adds every superclass up to the root, so the view returns one row per
-        // (class, parent) edge and needs a much larger window than the flat list.
-        limit: String(viewType === FCT_VIEW_TYPES.CLASSES ? leftWidgetLimits.categories
-          : viewType === FCT_VIEW_TYPES.PROPERTIES ? leftWidgetLimits.properties
-          : viewType === FCT_VIEW_TYPES.PROPERTIES_IN ? leftWidgetLimits.roles
-          : viewType === FCT_VIEW_TYPES.GRAPHS ? leftWidgetLimits.graphs : leftPanelLimit),
-        offset: "0",
-        ...(classTree ? { tree: "yes" } : {}),
-      }),
-    ),
+  (viewType?: FctViewType, sortByCount = false, classTree = false) => {
+    const source = ungroupForMembers(queryPopulationTree);
+    const findCarrier = (nodes: FctQueryNode[], parentId: string): string | null => {
+      for (const node of nodes) {
+        if (node.name === "view") return parentId;
+        const nested = findCarrier(node.children, node.id);
+        if (nested) return nested;
+      }
+      return null;
+    };
+    const carrierId = findCarrier(source.children, source.attributes.id ?? "s1") ?? source.attributes.id ?? "s1";
+    return serializeFctQuery(setQueryViewAttributes(source, {
+      ...(viewType ? { type: viewType } : {}),
+      sort: null,
+      "sort-asc": null,
+      "sort-desc": sortByCount && !classTree ? `COUNT(DISTINCT ?${carrierId})` : null,
+      kind: viewType === FCT_VIEW_TYPES.PROPERTIES ? configurePropertyKind
+        : viewType === FCT_VIEW_TYPES.PROPERTIES_IN ? configureRoleKind : "",
+      kindFilter: (viewType === FCT_VIEW_TYPES.PROPERTIES ? propertyKindFilter
+        : viewType === FCT_VIEW_TYPES.PROPERTIES_IN ? roleKindFilter : "") || null,
+      "kindFilter-property": null, "kindFilter-role": null,
+      // tree="yes" adds every superclass up to the root, so the view returns one row per
+      // (class, parent) edge and needs a much larger window than the flat list.
+      limit: String(viewType === FCT_VIEW_TYPES.CLASSES ? leftWidgetLimits.categories
+        : viewType === FCT_VIEW_TYPES.PROPERTIES ? leftWidgetLimits.properties
+        : viewType === FCT_VIEW_TYPES.PROPERTIES_IN ? leftWidgetLimits.roles
+        : viewType === FCT_VIEW_TYPES.GRAPHS ? leftWidgetLimits.graphs : leftPanelLimit),
+      offset: "0",
+      ...(classTree ? { tree: "yes" } : {}),
+    }));
+  },
   [queryPopulationTree, leftPanelLimit, leftWidgetLimits.categories, leftWidgetLimits.properties, leftWidgetLimits.roles, leftWidgetLimits.graphs, configurePropertyKind, configureRoleKind, propertyKindFilter, roleKindFilter],
 );
   const lastEffectiveLanguageRef = useRef(preferredAlphabetLanguage);
@@ -3369,6 +3412,15 @@ useEffect(() => {
   // independent DOMParser failure gate. The query-tree root owns addr; clones
   // used for counting and Results retain that same execution address.
   const queryGraphServer = graphRegistryReady ? authoritativeServerUrl : null;
+  const resultsRequestScopeKey = JSON.stringify([queryGraphServer ?? "", queryCountXml, queryRefreshRevision, resultsBatchSize]);
+  const [resultsRequestCursor,setResultsRequestCursor] = useState<{scopeKey:string;offset:number}|null>(null);
+  const activeResultsRequestOffset = resultsRequestCursor?.scopeKey === resultsRequestScopeKey ? resultsRequestCursor.offset : resultsOffset;
+  const previousResultsRequestScopeRef = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const previous = previousResultsRequestScopeRef.current;
+    previousResultsRequestScopeRef.current = resultsRequestScopeKey;
+    if (urlStateInitialized && previous && previous !== resultsRequestScopeKey) setResultsRequestCursor({scopeKey:resultsRequestScopeKey,offset:0});
+  }, [resultsRequestScopeKey, urlStateInitialized]);
   // Graph auto-fill is optional address enrichment, not graph-server health.
   // An inconclusive/failed discovery must not disable ordinary FCT queries.
   const graphAddress = queryTree.attributes.addr ?? "";
@@ -3662,18 +3714,15 @@ useEffect(() => {
   setSparqlExecutionAddr("");
   setSearchError("");
 
-  // Restart server-side paging at offset zero for the new query.
-  if (resultsOffset !== 0) {
-    setResultsPage(resultsBatchSize, 0);
-  }
+  // The request cursor is scoped independently from the live FCT tree. A new
+  // query scope resets it in the layout phase; page navigation never mutates
+  // the authoritative query or restarts unrelated query consumers.
 }, [
   queryResultsXml,
   queryGraphServer,
   urlStateInitialized,
   endpointReadyForQuery,
   resultsOffset,
-  resultsBatchSize,
-  setResultsPage,
 ]);
 
   function clearWidgetsForViewChange() {
@@ -3725,7 +3774,7 @@ useEffect(() => {
     replaceFacetAutofillCandidates("property-in", []);
     setFacetAutofillCandidates({ property: [], "property-in": [] });
 
-    if (resultsOffset !== 0) setResultsPage(resultsBatchSize, 0);
+    /* The new query scope resets the Results request cursor without editing the FCT tree. */
   }
 
   function navigateToPropertyPath(targetId: string) {
@@ -4061,17 +4110,16 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
   const resultsRequestXml = serializeFctQuery(setQueryViewAttributes(queryPopulationTree, {
     type: rootUriWithoutPath ? FCT_VIEW_TYPES.LIST : FCT_VIEW_TYPES.TEXT,
     limit: String(resultsBatchSize),
-    offset: String(resultsOffset),
+    offset: String(activeResultsRequestOffset),
     // Normal Results query: no blank-node ancestry projection or preflight.
     // Optional list-values badges remain independent of Record identity.
     badges: getActiveViewRoleFilters(queryTree).length > 0 ? "yes" : "no",
-    order: orderResults ? "yes" : "no",
   }));
   // Phase C: keyed graph/query/navigation XState actors orchestrate the
   // existing data-plane. The proxy scheduler remains the request authority.
   const operationGraphKey = queryGraphServer ?? "";
   const [committedResultsOperation,setCommittedResultsOperation]=useState("");
-  const operationQueryKey = `${queryGraphServer}\u0000${resultsRequestXml}\u0000${queryCountXml}\u0000${queryRefreshRevision}\u0000${retryResults}\u0000${searchPipelineRun}`;
+  const operationQueryKey = `${queryGraphServer}\u0000${resultsRequestXml}\u0000order:${orderResults}\u0000${queryCountXml}\u0000${queryRefreshRevision}\u0000${retryResults}\u0000${searchPipelineRun}`;
   const operations = useMaestroOperations({
     graphKey: operationGraphKey,
     graphRegistryReady,
@@ -4121,7 +4169,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
   const returnButtonVisible = operations.snapshot.navigation.returnVisible;
   const historyNavigationPending = operations.snapshot.navigation.historyPending;
   const resultsCountRequestIdentity = `${queryGraphServer ?? ""}\u0000${resultsCountSparql ?? ""}`;
-  const completeFirstResultsPage = queryTree.children.some(node => node.name === "view") && resultsPageComplete && resultsOffset === 0 &&
+  const completeFirstResultsPage = queryTree.children.some(node => node.name === "view") && resultsPageComplete && activeResultsRequestOffset === 0 &&
     resultsLoadedQueryIdentityRef.current === activeQueryIdentityRef.current;
   // One invoked job per population/count revision. Loading observations and
   // React rendering do not rearm a settled count.
@@ -4158,11 +4206,11 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
     else if(countSnapshot.matches("failed")){setResultsTotalCount(null);browserLog.warn("results.count.failed",{error:countSnapshot.context.error});}
   },[countSnapshot,countKey,completeFirstResultsPage,results.length]);
   useEffect(() => {
-    if (!resultsPageComplete || resultsOffset !== 0 || isSearching || isCountingResults || resultsTotalCount === null || resultsLoadedQueryIdentityRef.current !== activeQueryIdentityRef.current) return;
+    if (!resultsPageComplete || activeResultsRequestOffset !== 0 || isSearching || isCountingResults || resultsTotalCount === null || resultsLoadedQueryIdentityRef.current !== activeQueryIdentityRef.current) return;
     if (resultsTotalCount > results.length) {
       setMaestroIncompleteResults("results", { incomplete: true, requestId: "", message: `Results returned ${results.length} distinct rows, but the same-scope count is ${resultsTotalCount}. Refresh or inspect the executed query and raw response.` });
     }
-  }, [resultsPageComplete, resultsOffset, isSearching, isCountingResults, resultsTotalCount, results.length]);
+  }, [resultsPageComplete, activeResultsRequestOffset, isSearching, isCountingResults, resultsTotalCount, results.length]);
 
   // Hydrate from the existing Maestro IndexedDB store (not the live query XML).
   useEffect(() => {
@@ -4400,11 +4448,11 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
         const response = await (resultsQueryHasStatuses
           ? cachedFetchFct("/proxy/api/fct", {
               method: "POST", cache: "no-store", signal: controller.signal,
-              headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...componentRetryHeaders(retryResults) }, body: resultsRequestXml,
+              headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query", "x-maestro-order-results": orderResults ? "true" : "false", "Content-Type": "text/xml; charset=utf-8", ...componentRetryHeaders(retryResults) }, body: resultsRequestXml,
             })
           : cachedFetchFct("/proxy/api/fct", {
               method: "POST", cache: "no-store",
-              headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8",
+              headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query", "x-maestro-order-results": orderResults ? "true" : "false", "Content-Type": "text/xml; charset=utf-8",
                 ...proxyDebugHeaders("results-search", `ResultsSearch:${proxyDebugFingerprint(resultsRequestXml)}`), ...componentRetryHeaders(retryResults) },
               body: resultsRequestXml, signal: controller.signal,
             }));
@@ -4441,7 +4489,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
         setResultsPageComplete(!data.incomplete && rawResults.length < resultsBatchSize);
         setMaestroIncompleteResults("results", { incomplete: data.incomplete, requestId: "", message: data.warning || "" });
         setResults((current) => {
-          if (resultsOffset === 0) return nextResults;
+          if (activeResultsRequestOffset === 0) return nextResults;
           const merged = new Map(current.map((item) => [item.uri, item]));
           for (const item of nextResults) {
             const prior = merged.get(item.uri);
@@ -4487,7 +4535,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
       setIsSearching(false);
       if (timerFired) operations.controller.send({ type: "RESULTS_CANCELLED", key: operationQueryKey });
     };
-  }, [urlStateInitialized, resultsRequestXml, resultsQueryHasStatuses, resultsBatchSize, queryCountXml, resultsOffset, queryGraphServer, endpointReadyForQuery, canExecuteMaestroQuery, operationQueryKey, operations.controller, searchPipelineRun, sharedExecutionReady]);
+  }, [urlStateInitialized, resultsRequestXml, resultsQueryHasStatuses, resultsBatchSize, queryCountXml, activeResultsRequestOffset, queryGraphServer, endpointReadyForQuery, canExecuteMaestroQuery, operationQueryKey, operations.controller, searchPipelineRun, sharedExecutionReady]);
 
   // Result badges are optional SPARQL enrichment. Keep this separate from the
   // FCT search pipeline so toggling badges never reloads/flickers the result set.
@@ -4664,30 +4712,59 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
     setGroupValuesError("");
     (async () => {
       try {
-        // Same query the Personal facet runs for this property/role/category (count-sorted),
-        // so each group heading count equals the count shown in that facet.
+        // Keep the established FCT tree as the semantic source for both paths.
+        // Ordinary property/role groups use its authoritative compiler to emit a
+        // standalone aggregate SELECT; Categories and status-scoped/transported
+        // groups retain the FCT value-list contract until their own projection
+        // contracts can be carried across the direct SPARQL boundary.
         const groupTree = createGroupValuesQuery(queryTree, selectedGroupByOption, {
           limit: effectiveGroupBatchSize, offset: effectiveGroupBatchOffset,
         });
-        const response = await cachedFetchFct("/proxy/api/fct", {
-          method: "POST", cache: "no-store",
-          headers: {"x-maestro-view-tab": "groups", "x-maestro-view-ribbon": "presentation",  "Content-Type": "text/xml; charset=utf-8", ...proxyDebugHeaders("group-values-fct", "GroupsValues"), ...componentRetryHeaders(retryGroups) },
-          body: serializeFctQuery(groupTree),
-          signal: controller.signal,
-        });
-        const data = await readFctResponse(response);
-        rememberShortforms(data?.shortforms);
-        if (!cancelled) setMaestroIncompleteResults("groups", { incomplete: data.incomplete, requestId: "", message: data.warning || data.sqlMessage || "" });
-        if (!cancelled) {
-          // A Group-by heading request is a clone of the matching Personal
-          // facet's FCT query, not a custom SELECT. Its FCT rows already carry
-          // the value and count in the established facet response contract.
-          // Do NOT parse the server's serialized SPARQL with regexes: aliases
-          // and formatting are compiler details, not data semantics.
-          const responseValues = decodeFctFacetGroupRows(
+        const groupXml = serializeFctQuery(groupTree);
+        let responseValues: FctResult[];
+        let responseIncomplete = false;
+        let responseWarning = '';
+        const compiledGroup = !isGroupByCategory && !selectedGroupByOption.anchorId && !queryTreeHasStatuses(queryTree)
+          ? compileFctXmlToSparql(groupXml)
+          : null;
+        // The direct Results SPARQL proxy has a strict public c1/ct projection
+        // contract. Compiler-generated scoped aliases such as ?a_out_c1 are
+        // valid SPARQL, but are not interchangeable with the proxy's required
+        // ?c1/?ct bindings. Keep those queries on the established FCT transport.
+        const hasDirectGroupProjection = Boolean(compiledGroup &&
+          /\bAS\s+\?c1\b/i.test(compiledGroup.query) &&
+          /\bAS\s+\?ct\b/i.test(compiledGroup.query));
+        if (compiledGroup && hasDirectGroupProjection && compiledGroup.view === FCT_VIEW_TYPES.LIST &&
+            compiledGroup.statusBindings.length === 0 && groupTree.attributes.addr) {
+          const response = await maestroQueryFetch('/proxy/api/sparql', {
+            method: 'POST', cache: 'no-store', signal: controller.signal,
+            headers: {'x-maestro-view-tab': 'groups', 'x-maestro-view-ribbon': 'presentation',
+              'Content-Type': 'application/json', ...proxyDebugHeaders('group-values-aggregate-sparql', 'GroupsAggregateSparql')},
+            body: JSON.stringify({ addr: groupTree.attributes.addr, resultsQuery: { sparql: compiledGroup.query } }),
+          });
+          const payload = await response.json().catch(() => null);
+          if (!response.ok) throw new Error(`Group aggregate SPARQL returned HTTP ${response.status}: ${payload?.error ?? response.statusText}`);
+          responseValues = decodeSparqlAggregateGroupRows(payload, (uri) => toLabel(uri), effectiveResultsTotalCount);
+          responseIncomplete = response.status === 206 || response.headers.get('X-Maestro-Incomplete') === 'true';
+          responseWarning = response.headers.get('X-Maestro-Upstream-SQL-Message') ?? '';
+        } else {
+          const response = await cachedFetchFct('/proxy/api/fct', {
+            method: 'POST', cache: 'no-store',
+            headers: {'x-maestro-view-tab': 'groups', 'x-maestro-view-ribbon': 'presentation', 'Content-Type': 'text/xml; charset=utf-8', ...proxyDebugHeaders('group-values-fct', 'GroupsValues'), ...componentRetryHeaders(retryGroups) },
+            body: groupXml,
+            signal: controller.signal,
+          });
+          const data = await readFctResponse(response);
+          rememberShortforms(data?.shortforms);
+          responseIncomplete = data.incomplete;
+          responseWarning = data.warning || data.sqlMessage || '';
+          responseValues = decodeFctFacetGroupRows(
             Array.isArray(data.results) ? data.results : [],
             (uri) => toLabel(uri), effectiveResultsTotalCount,
           );
+        }
+        if (!cancelled) setMaestroIncompleteResults('groups', { incomplete: responseIncomplete, requestId: '', message: responseWarning });
+        if (!cancelled) {
           // Virtuoso's classes facet can omit grouped rows although the same
           // Categories widget already has valid class/count pairs. Reuse the
           // existing facet projection only for Category grouping and only when
@@ -5290,7 +5367,7 @@ setGraphFacets(graphs);
   const liveQueryHasText = queryTree.children.some((node) => node.name === "text");
   const visibleResultsPage = useMemo(() => allLoadedResults.slice(resultsUiPage * resultsPageSize, (resultsUiPage + 1) * resultsPageSize), [allLoadedResults, resultsUiPage, resultsPageSize]);
   // The lit Bookmark button is the sole client-side provider gate for Personal states.
-  const recordStatus = usePersonalRecordStatus({ enabled: accessCapabilities.canShowRecordStatusActions, results: visibleResultsPage, selectedUri, queryXml, resultsReady: urlStateInitialized && !isSearching && endpointReadyForQuery && resultsLoadedQueryIdentityRef.current === activeQueryIdentityRef.current, pageIdentity: `${resultsOffset}:${resultsUiPage}:${resultsPageSize}:${queryRefreshRevision}`,
+  const recordStatus = usePersonalRecordStatus({ enabled: accessCapabilities.canShowRecordStatusActions, results: visibleResultsPage, selectedUri, queryXml, resultsReady: urlStateInitialized && !isSearching && endpointReadyForQuery && resultsLoadedQueryIdentityRef.current === activeQueryIdentityRef.current, pageIdentity: `${activeResultsRequestOffset}:${resultsUiPage}:${resultsPageSize}:${queryRefreshRevision}`,
     onHiddenChanged: refreshQuery, selectedStatuses: selectedStatusFilters, toggleSelectedStatus: toggleSelectedStatusFilter });
   // Save last *known* query-wide Results/New observations on the History visit.
   // Unavailable statistics are never converted to zero, and stale pipelines
@@ -5323,7 +5400,7 @@ setGraphFacets(graphs);
     if (!recordSelectionCleared && centralTab !== "groups" && !recordExplicitAnchor && visibleResultsPage.length > 0 && !visibleResultsPage.some((item) => item.uri === selectedUri && isRecordFocus(item.uri, item.termType))) {
       setSelectedUri(visibleResultsPage.find(item => isRecordFocus(item.uri, item.termType))?.uri ?? "");
     }
-  }, [centralTab, resultsOffset, resultsPageSize, resultsUiPage, visibleResultsPage, selectedUri, recordSelectionCleared, recordExplicitAnchor]);
+  }, [centralTab, activeResultsRequestOffset, resultsPageSize, resultsUiPage, visibleResultsPage, selectedUri, recordSelectionCleared, recordExplicitAnchor]);
 
   useEffect(() => {
     if (!urlStateInitialized || isSearching || !resultsPageComplete || results.length === 0) return;
@@ -8570,8 +8647,7 @@ useEffect(() => {
           ...queryTree.attributes,
           graph: graphIri,
           addr: addrAttr,
-          ...(orderResults ? { order: "yes" } : {}),
-        },
+                  },
         children: [
           { id: "history-bookmark-class", name: "class", attributes: { iri: classIri }, children: [] },
           { id: "query-view", name: "view", attributes: { type: FCT_VIEW_TYPES.TEXT, limit: "30", offset: "0" }, children: [] },
@@ -8910,9 +8986,10 @@ useEffect(() => {
         results.length < (effectiveResultsTotalCount ?? Number.POSITIVE_INFINITY) &&
         !resultsPageComplete && !isSearching && !resultsBatchRequestPending.current) {
       resultsBatchRequestPending.current = true;
-      setResultsPage(resultsBatchSize, resultsOffset + Math.max(1, resultsPageMatchCount));
+      setResultsRequestCursor({scopeKey:resultsRequestScopeKey,offset:activeResultsRequestOffset + Math.max(1, resultsPageMatchCount)});
+       retryMaestroComponent("results");
     }
-  }, [resultsUiPage, effectiveResultsTotalCount, resultsPageSize, results.length, resultsPageComplete, isSearching, resultsBatchSize, resultsOffset, resultsPageMatchCount, setResultsPage]);
+  }, [resultsUiPage, effectiveResultsTotalCount, resultsPageSize, results.length, resultsPageComplete, isSearching, resultsBatchSize, activeResultsRequestOffset, resultsRequestScopeKey, resultsPageMatchCount]);
 
   useEffect(() => {
     if (centralTab !== "results") return;
@@ -8955,7 +9032,7 @@ useEffect(() => {
     const bounds = card.getBoundingClientRect();
     if (bounds.top < viewport.top) container.scrollTop += bounds.top - viewport.top;
     else if (bounds.bottom > viewport.bottom && bounds.height <= viewport.height) container.scrollTop += bounds.bottom - viewport.bottom;
-  }, [centralTab, selectedUri, resultsUiPage, resultsPageSize, resultsOffset]);
+  }, [centralTab, selectedUri, resultsUiPage, resultsPageSize, activeResultsRequestOffset]);
 
 
   function compactIri(value: string): string {
@@ -9211,6 +9288,7 @@ useEffect(() => {
 
   function queryNodeLabel(node: FctQueryNode): string {
     const iri = node.attributes.iri;
+    if (node.name === "query") return "query";
     if ((node.uiKey === "query-everything" || node.id === "query-everything")) return "Everything";
     if (node.name === "text" || (node.uiKey === "query-text" || node.id === "query-text"))
       return node.text || "Everything";
@@ -9482,7 +9560,7 @@ useEffect(() => {
   // Prefer the Text node, otherwise attach root classes to a root Value node.
   const rootClassCarrierId = queryTree.children.find((node) => node.name === "text")?.id
     ?? queryTree.children.find((node) => node.name === "value")?.id
-    ?? "query-everything";
+    ?? queryTree.attributes.id ?? "query-everything";
   const classLabelsForQueryNode = (node: FctQueryNode): string[] => {
     const nested = node.children.filter((child) => child.name === "class").map((child) => child.attributes.iri).filter((iri): iri is string => Boolean(iri));
     const rootStack = node.id === rootClassCarrierId
@@ -9513,7 +9591,7 @@ useEffect(() => {
         ? "text-red-600 dark:text-red-400" : "text-muted-foreground";
   const rootPreviewNodeId = queryTree.children.find((node) => node.name === "value" && node.attributes.datatype === "uri")?.id
     ?? queryTree.children.find((node) => node.name === "text")?.id
-    ?? "query-everything";
+    ?? queryTree.attributes.id ?? "query-everything";
   const renderQueryNode = (
     node: FctQueryNode,
     depth = 0,
@@ -9524,14 +9602,14 @@ useEffect(() => {
     const transportedAnchorLabel = node.name === "a"
       ? pathLabel(transportedPath?.path ?? []) || "Transported facet"
       : null;
-    const protectedNode = node.name === "text" || (node.uiKey === "query-text" || node.id === "query-text") || (node.uiKey === "query-view" || node.id === "query-view") || (node.uiKey === "query-everything" || node.id === "query-everything");
+    const protectedNode = node.name === "text" || (node.uiKey === "query-text" || node.id === "query-text") || (node.uiKey === "query-view" || node.id === "query-view") || (node.uiKey === "query-everything" || node.id === "query-everything") || node.name === "query";
     const rootHasFocusView = queryTree.children.some((child) => child.name === "view");
     const isRoot = depth === 0;
     // A <view> belongs to its immediate parent. Color that parent's icon green
     // wherever it occurs in the tree; at the root, the standalone view focuses
     // the root search/value node instead.
     const hasAttachedFocusView = node.children.some((child) => child.name === "view");
-    const isRootFocusCarrier = isRoot && rootHasFocusView && (node.name === "text" || (node.uiKey === "query-text" || node.id === "query-text") || (node.uiKey === "query-everything" || node.id === "query-everything") || node.name === "value");
+    const isRootFocusCarrier = isRoot && rootHasFocusView && (node.name === "text" || (node.uiKey === "query-text" || node.id === "query-text") || (node.uiKey === "query-everything" || node.id === "query-everything") || node.name === "query" || node.name === "value");
     const isFocusCarrier = hasAttachedFocusView || isRootFocusCarrier;
     const inTransportedPreview = transportedPreviewIds.has(node.id) || (isRoot && transportedFocusAtRoot && isRootFocusCarrier && node.id === rootClassCarrierId);
     const isRootUriValue = isRoot && node.name === "value" && node.attributes.datatype === "uri";
@@ -9539,7 +9617,7 @@ useEffect(() => {
     const transportedDirection = transportedPath?.path.at(-1)?.direction;
     const NodeIcon = (node.name === "text" || node.uiKey === "query-text" || node.id === "query-text")
       ? SearchModeIcon
-      : (node.uiKey === "query-everything" || node.id === "query-everything")
+      : (node.uiKey === "query-everything" || node.id === "query-everything" || node.name === "query")
         ? SearchModeIcon
         : (node.uiKey === "query-view" || node.id === "query-view")
         ? null
@@ -9627,7 +9705,7 @@ useEffect(() => {
               <TooltipContent>{node.name === "property-of" ? "Role" : "Property"}</TooltipContent>
             </Tooltip>
           ) : (
-            (isRoot && node.name === "text") || (node.uiKey === "query-text" || node.id === "query-text") || (node.uiKey === "query-everything" || node.id === "query-everything")
+            (isRoot && node.name === "text") || (node.uiKey === "query-text" || node.id === "query-text") || (node.uiKey === "query-everything" || node.id === "query-everything" || node.name === "query")
               ? <span className="relative mt-0.5 flex size-4 shrink-0"><Signal className="absolute inset-0 size-4 text-muted-foreground/35" aria-hidden="true" /><NodeIcon className="absolute inset-0 size-4" aria-hidden="true" /></span>
               : <NodeIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           ))}
@@ -9650,7 +9728,7 @@ useEffect(() => {
                 {queryNodeLabel(node)}{node.name === "property-of" ? " of" : ""}{classLabelsForQueryNode(node).length > 0 ? ` (${classLabelsForQueryNode(node).join(", ")})` : ""}
               </button>} /><TooltipContent>{`Navigate to ${node.name === "property-of" ? "reverse-role" : "property"} scope: ${node.attributes.iri ?? queryNodeLabel(node)} · Shift+click to toggle transported facet`}</TooltipContent></Tooltip>
             ) : (
-              <Tooltip><TooltipTrigger render={isRoot && (node.name === "text" || node.name === "value" || node.name === "everything")
+              <Tooltip><TooltipTrigger render={isRoot && (node.name === "text" || node.name === "value" || node.name === "everything" || node.name === "query")
                 ? <button type="button" onMouseEnter={() => hoveredTransportedAnchor(queryTree.attributes.id ?? "")}
                     onMouseLeave={() => setHoveredTransportedTargetId(current => current === queryTree.attributes.id ? null : current)}
                     onClick={(event) => {if (!toggleTransportedAnchorAt(queryTree.attributes.id ?? "",event.shiftKey)) handleRootBreadcrumbClick();}}
@@ -9679,11 +9757,11 @@ useEffect(() => {
             ))}
           </span>
           {/* Canonical binding column: not part of the action tray or UID display. */}
-          <button type="button" title={`Copy ${node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id}`}
+          <button type="button" title={`Copy ${node.name === "query" || node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id}`}
             aria-label={`Copy Query Tree node ${node.id}`}
             className="mt-0.5 w-14 shrink-0 cursor-copy rounded px-1 text-right font-mono text-[10px] text-muted-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={()=>void navigator.clipboard?.writeText(node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id)}>
-            {node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id}
+            onClick={()=>void navigator.clipboard?.writeText(node.name === "query" || node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id)}>
+            {node.name === "query" || node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id}
           </button>
           <ButtonGroup className="ml-auto shrink-0 self-start" aria-label={`Query node controls for ${queryNodeLabel(node)}`}>
             {(node.name === "property" || node.name === "property-of") && !node.children.some(child=>child.name==="value") && (
@@ -9911,7 +9989,7 @@ useEffect(() => {
                             </DropdownMenuCheckboxItem>
                           ))}
                           <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground">Matching label predicates</div>
-                          {TEXT_SEARCH_NAME_PROPERTIES.map((property) => {
+                          {labelPredicates.filter(property => property.useAsLabel).map((property) => {
                             const checked = selectedNamePropertyUris.includes(property.uri);
                             return (
                               <DropdownMenuCheckboxItem
@@ -11372,6 +11450,10 @@ useEffect(() => {
     setResultsPage,
     setResultsPageSize,
     setResultsUiPage,
+    analysisSortCarrierId,
+    analysisSort,
+    analysisSorts,
+    setAnalysisSort,
     setRoleValue,
     setRoleWidgetStatuses,
     setRolesPage,
@@ -11401,7 +11483,7 @@ useEffect(() => {
     shiftKeyDown,
     // The Overview compares ALL predicates offered by the root name dropdown,
     // never just the predicates checked for search.
-    overviewNameProperties: TEXT_SEARCH_NAME_PROPERTIES,
+    overviewNameProperties: labelPredicates.filter(property => property.useAsLabel),
     showClassResults,
     showConfigureProperties,
     showConfigureRoles,

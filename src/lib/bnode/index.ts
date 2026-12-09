@@ -356,7 +356,7 @@ export function parseBlankNodeRecordBindings(bindings: readonly BNodeRecordBindi
   const groups = new Map<string, { rows: Map<string, RecordValueTerm>; parents: Set<string>; candidate: boolean }>();
   for (const binding of bindings) {
     const { node, predicate, object, parent } = binding;
-    if (!node || node.type !== "bnode" || !node.value) continue;
+    if (!node || !isBlankNodeTerm(node.type) || !node.value) continue;
     const id = blankNodeDisplayLabel(node.value);
     let group = groups.get(id);
     if (!group) { group = { rows: new Map(), parents: new Set(), candidate: false }; groups.set(id, group); }

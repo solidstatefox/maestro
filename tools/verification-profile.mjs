@@ -34,6 +34,14 @@ export const CORE_TARGETS = Object.freeze([
 // Current development subsystem. Later patches may extend this explicit list.
 export const ACTIVE_TARGETS = Object.freeze([
   'maestro-inline-derived-analysis.test.cjs',
+  'maestro-regex-derived-column-observations.test.ts',
+  'maestro-record-literal-monospace.test.mjs',
+  'maestro-theme-glide-presentation.test.mjs',
+  'maestro-fct-ordering-context.test.mjs',
+  'maestro-phase1-v021-groupby-contract.test.cjs',
+  'maestro-personal-facet-href.test.ts',
+  'maestro-private-fct-protocol-variables.test.ts',
+  'maestro-glide-breadcrumb-headers.test.mjs',
   'maestro-function-analysis-standing-todos.test.cjs',
   'maestro-derived-facet-edit-multivariate.test.ts',
   'maestro-numeric-selected-scope-no-optional-bind.test.ts',
@@ -48,6 +56,8 @@ export const ACTIVE_TARGETS = Object.freeze([
   'maestro-fct-letter-leading-ids.test.mjs',
   'maestro-fct-query-dependencies.test.cjs',
   'maestro-fct-query-version-0-8.test.cjs',
+  'maestro-home-reset-sort.test.cjs',
+  'maestro-sort-kind.test.cjs',
   'maestro-share-query-url.test.cjs',
   'maestro-bookmark-host-handoff-2026.test.cjs',
   'maestro-url-xstate-restoration-terminal.test.cjs',
@@ -96,6 +106,8 @@ export const ACTIVE_TARGETS = Object.freeze([
   'maestro-all-alert-dialog-footers.test.cjs',
   'maestro-client-memory-bounds.test.cjs',
   'maestro-query-health-actor.test.ts',
+  'maestro-skos-tree-independent-lifecycle.test.ts',
+  'maestro-glide-compare-dot-alignment.test.cjs',
 ]);
 export function selectVerificationTests(discovered, testDir, profile, additional = []) {
   profile = verificationProfile(profile);

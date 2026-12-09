@@ -183,6 +183,9 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
   const datatypeEvidence = Object.fromEntries(workspace.personalWidgets.map(widget => [
     widget.uri, widget.datatypeEvidenceScope === liveFacetQueryXml ? widget.datatypeEvidence ?? [] : [],
   ]));
+  const dateFormatEvidence = Object.fromEntries(workspace.personalWidgets.map(widget => [
+    widget.uri, widget.datatypeEvidenceScope === liveFacetQueryXml ? widget.dateFormatEvidence ?? [] : [],
+  ]));
   const personalFacetProviders = usePersonalFacetProviders(temporalProperties, liveFacetQueryXml, datatypeEvidence, {
     enabled: workspace.accessCapabilities.canUsePersonalStore && workspace.sharedExecutionReady && !workspace.queryExecutionCancelled && defaultLeftTab === "personal",
     sessionKey: workspace.accessController.getSnapshot().context.sessionKey,
@@ -190,6 +193,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
     refreshRevision: queryRefreshRevision,
     provenanceQueryXml: workspace.queryXml,
     nodes: activePropertyFilters.map(node=>({id:node.id,iri:node.attributes.iri||""})),
+    dateFormatEvidence,
     nodeDatatypeEvidence: Object.fromEntries(workspace.personalWidgets.map(widget=>[
       widget.key??widget.uri, widget.datatypeEvidenceScope===liveFacetQueryXml ? widget.datatypeEvidence??[] : [],
     ])),

@@ -12,6 +12,8 @@ import type { ProviderKind } from "@/lib/provider-catalog-xslt";
 import { createMaestroViewDiscoveryController } from "@/lib/app-lifecycle/view-discovery";
 import { discoverMatchedClientPerspectives, type ClientPerspective } from "@/lib/client-personal-perspectives";
 import { personalPerspectiveFromUri } from "@/lib/personal-perspective-ids";
+import { foregroundSparqlTransport } from "@/lib/app-lifecycle/foreground-sparql";
+import { readHierarchyAvailability } from "@/lib/tree-perspective";
 type ViewDefinition = { uri: string; label: string; icon?: string; stylesheet?: string };
 export interface ViewRibbonProps {
   viewPanel: "trail" | "perspectives" | "providers";
@@ -38,6 +40,22 @@ export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredVie
   const approvalSnapshot = useSyncExternalStore(pendingApprovalController.subscribe,
     pendingApprovalController.getSnapshot,pendingApprovalController.getSnapshot);
   const pendingByProvider = selectPendingApprovalBadge(approvalSnapshot).providersByKind;
+  const hierarchyTransport=useMemo(()=>foregroundSparqlTransport({tab:"view",ribbon:"perspectives:hierarchy-discovery"}),[]);
+  const [hierarchyState,setHierarchyState]=useState<{key:string;available:boolean}>({key:"",available:false});
+  useEffect(()=>{
+    if(viewPanel!=="perspectives"||viewDiscoveryLoading||!queryXml.trim()){
+      setHierarchyState({key:queryXml,available:false});
+      return;
+    }
+    const controller=new AbortController();
+    void readHierarchyAvailability(queryXml,controller.signal,hierarchyTransport).then(available=>{
+      if(!controller.signal.aborted)setHierarchyState({key:queryXml,available});
+    }).catch(()=>{
+      if(!controller.signal.aborted)setHierarchyState({key:queryXml,available:false});
+    });
+    return()=>controller.abort();
+  },[viewPanel,viewDiscoveryLoading,queryXml,hierarchyTransport]);
+  const hierarchyAvailable=hierarchyState.key===queryXml&&hierarchyState.available;
   // Discovery results belong to their exact FCT/History scope. A provider
   // approved for the previous query must not be offered for a different query
   // while its own SHACL validation is pending.
@@ -113,7 +131,7 @@ export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredVie
             {breadcrumbs}
           </nav> },
           { id: "perspectives", label: "Perspectives", content: <ResponsiveRibbonCarousel label="View perspectives">
-            <button type="button" aria-pressed={!viewProvider && selectedViewUri === "urn:maestro:view:skos-tree"} onClick={() => onSelectView("urn:maestro:view:skos-tree")} className={`flex min-w-24 cursor-pointer flex-col items-center gap-1 rounded-md px-3 py-2 text-xs transition-colors ${!viewProvider && selectedViewUri === "urn:maestro:view:skos-tree" ? "bg-sky-100 font-semibold text-sky-700 dark:bg-sky-950 dark:text-sky-300" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}><FolderTree className="size-7" aria-hidden="true"/>Tree</button>
+            {hierarchyAvailable&&<button type="button" aria-pressed={!viewProvider && selectedViewUri === "urn:maestro:view:skos-tree"} onClick={() => onSelectView("urn:maestro:view:skos-tree")} className={`flex min-w-24 cursor-pointer flex-col items-center gap-1 rounded-md px-3 py-2 text-xs transition-colors ${!viewProvider && selectedViewUri === "urn:maestro:view:skos-tree" ? "bg-sky-100 font-semibold text-sky-700 dark:bg-sky-950 dark:text-sky-300" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}><FolderTree className="size-7" aria-hidden="true"/>Tree</button>}
             {visibleViews.filter(view => !personalPerspectiveFromUri(view.uri)).map((view) => {
               const active = !viewProvider && selectedViewUri === view.uri;
               // Provider metadata owns the identity; a widget icon is only a fallback.

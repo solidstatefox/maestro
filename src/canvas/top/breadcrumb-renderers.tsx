@@ -156,7 +156,7 @@ function renderRootBreadcrumb(tableHeader = false, presentationStyle?: CSSProper
       }}
       style={{ zIndex: hoveredBreadcrumbBadgeId === "query-root" ? tutorialBreadcrumbPath.length + 100 : 1 }}>
       <InputGroup aria-label="Root breadcrumb" data-maestro-breadcrumb-node="root"
-        className={`relative isolate h-10 min-w-0 box-border flex-nowrap overflow-hidden rounded-md ${rootSearchExpanded ? "w-[min(34rem,calc(100vw-10rem))]" : "w-max max-w-[min(34rem,calc(100vw-10rem))]"} ${facetHoverPreview?.kind === "record" ? "text-purple-800 dark:text-purple-200" : ""} ${activeBreadcrumbIndex < 0 ? "border-ring bg-accent" : ""}`}>
+        className={`relative isolate ${tableHeader ? "h-8" : "h-10"} min-w-0 box-border flex-nowrap overflow-hidden rounded-md ${rootSearchExpanded ? "w-[min(34rem,calc(100vw-10rem))]" : "w-max max-w-[min(34rem,calc(100vw-10rem))]"} ${facetHoverPreview?.kind === "record" ? "text-purple-800 dark:text-purple-200" : ""} ${activeBreadcrumbIndex < 0 ? "border-ring bg-accent" : ""}`}>
         <PopulationSourceToggles toggles={workspace.rootPopulationToggles} attributes={queryTree.attributes} onToggle={workspace.togglePopulationSource} placement="breadcrumb"/>
         <span data-maestro-root-label-region="true" className="relative flex h-full min-w-0 flex-1 items-stretch"
           onMouseEnter={() => {
@@ -208,7 +208,7 @@ function renderRootBreadcrumb(tableHeader = false, presentationStyle?: CSSProper
           variant="input"
           ariaLabel="Remove the last root class or state constraint"
           tooltip="Remove the last root class or state constraint"
-          onPop={() => deleteNode(rootConstraints[rootConstraints.length - 1].id)} />}
+          onPop={() => deleteNode(rootConstraints[rootConstraints.length - 1].id)} compact={tableHeader} />}
         <InputGroupAddon align="inline-end" data-maestro-signal-region="true"
           className="h-full gap-0 bg-background px-0"
           aria-label="Root search signals"
@@ -224,7 +224,7 @@ function renderRootBreadcrumb(tableHeader = false, presentationStyle?: CSSProper
               <Tooltip key={mode}><TooltipTrigger render={<InputGroupButton
                 type="button" variant="ghost" size="icon-sm" aria-label={label}
                 aria-pressed={textSearchMode === mode}
-                className="h-9 w-8 rounded-none bg-background text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 aria-pressed:text-foreground"
+                className={`${tableHeader ? "size-7 rounded-sm" : "h-9 w-8 rounded-none"} bg-background text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 aria-pressed:text-foreground`}
                 onClick={() => {
                   // Keep the expanded text editor mounted while committing the
                   // selected signal. Otherwise blur/leave can restore a stale
@@ -243,7 +243,7 @@ function renderRootBreadcrumb(tableHeader = false, presentationStyle?: CSSProper
       </InputGroup>
           {showMetadata && (breadcrumbPreviewSummaries["query-root"] || breadcrumbPreviewPendingIds.has("query-root")) && (
             /* 15px centers this compact metadata badge beneath the next slash. */
-            <span className="absolute left-[calc(100%+15px)] top-full -translate-x-1/2 pt-1"
+            <span className={tableHeader ? "relative ml-1 shrink-0" : "absolute left-[calc(100%+15px)] top-full -translate-x-1/2 pt-1"}
                     onMouseEnter={() => setHoveredBreadcrumbBadgeId("query-root")}
                     onMouseLeave={() => setHoveredBreadcrumbBadgeId((current) => current === "query-root" ? null : current)}>
               {breadcrumbPreviewSummaries["query-root"] ? (
@@ -277,13 +277,14 @@ function renderRootBreadcrumb(tableHeader = false, presentationStyle?: CSSProper
     </span>;
   }
 
-function renderPathBreadcrumb(crumb: WorkspaceController["tutorialBreadcrumbPath"][number], index: number, tableHeader = false, presentationStyle?: CSSProperties, showMetadata = true) {
+function renderPathBreadcrumb(crumb: WorkspaceController["tutorialBreadcrumbPath"][number], index: number, tableHeader = false, presentationStyle?: CSSProperties, showMetadata = true, labelOverride?: string, roleOverride?: boolean) {
 
-  const isInactiveSuffix = index > activeBreadcrumbIndex;
+  const isInactiveSuffix = !tableHeader && index > activeBreadcrumbIndex;
           const breadcrumbClasses = classBreadcrumbLabels(crumb.id);
           const breadcrumbNode = findQueryNode(queryTree.children, crumb.id);
-          const breadcrumbIsRole = crumb.name === "property-of";
-          const breadcrumbBaseLabel = (breadcrumbNode?.attributes.label || toLabel(crumb.uri, breadcrumbIsRole ? "Role" : "Property")) + (breadcrumbIsRole ? " of" : "");
+          const breadcrumbIsRole = roleOverride ?? crumb.name === "property-of";
+          const rawBreadcrumbLabel = labelOverride || breadcrumbNode?.attributes.label || toLabel(crumb.uri, breadcrumbIsRole ? "Role" : "Property");
+          const breadcrumbBaseLabel = rawBreadcrumbLabel + (breadcrumbIsRole && !rawBreadcrumbLabel.trimEnd().endsWith(" of") ? " of" : "");
           const breadcrumbExcluded = breadcrumbNode?.attributes.exclude?.trim().toLowerCase() === "yes";
           const breadcrumbLabel = breadcrumbExcluded ? `Excluded: ${breadcrumbBaseLabel}` : breadcrumbBaseLabel;
           const breadcrumbSiblings = getBreadcrumbSiblings(crumb.id);
@@ -291,9 +292,9 @@ function renderPathBreadcrumb(crumb: WorkspaceController["tutorialBreadcrumbPath
           const topBoundValue = breadcrumbBoundValues[breadcrumbBoundValues.length - 1];
           // A crumb followed by another displayed crumb is possessive ("Alice’s friend’s name"): its
           // badge example takes "’s", and so does its label unless it is a role (property-of) crumb.
-          const breadcrumbHasSuccessor = tutorialBreadcrumbPath.some((entry, pathIndex) => entry.id === crumb.id && pathIndex < tutorialBreadcrumbPath.length - 1);
+          const breadcrumbHasSuccessor = tableHeader ? Boolean(breadcrumbNode?.children.some(node => node.name === "property" || node.name === "property-of")) : tutorialBreadcrumbPath.some((entry, pathIndex) => entry.id === crumb.id && pathIndex < tutorialBreadcrumbPath.length - 1);
           return (
-            <span key={crumb.id} className={tableHeader ? "relative flex max-w-full flex-col items-start gap-1" : "relative flex max-w-full items-center gap-1"}
+            <span key={crumb.id} className={tableHeader ? "relative flex h-full min-w-0 max-w-full items-center gap-1" : "relative flex max-w-full items-center gap-1"}
               style={{ zIndex: hoveredBreadcrumbBadgeId === crumb.id ? tutorialBreadcrumbPath.length + 100 : index + 2 }}
               onMouseEnter={() => {
                 setHoveredBreadcrumbBadgeId(crumb.id);
@@ -301,24 +302,24 @@ function renderPathBreadcrumb(crumb: WorkspaceController["tutorialBreadcrumbPath
               onMouseLeave={() => {
                 setHoveredBreadcrumbBadgeId((current) => current === crumb.id ? null : current);
               }}>
-              {!tableHeader && <span className="flex size-3.5 shrink-0 items-center justify-center">
+              {<span className="flex size-3.5 shrink-0 items-center justify-center">
                 <Slash aria-hidden="true" className="size-3.5 text-muted-foreground" />
               </span>}
-              {!tableHeader && showMetadata && (() => {
+              {showMetadata && (() => {
                 // Each relationship crumb displays its own scoped preview. The root has a
                 // separate query-root preview above the root breadcrumb button.
                 const isTutorialSuccessor = tutorialBreadcrumbTargetId === crumb.id;
                 const summary = breadcrumbPreviewSummaries[crumb.id] ?? breadcrumbNode?.uiResultSummary;
                 const isPending = breadcrumbPreviewPendingIds.has(crumb.id);
                 if (isTutorialSuccessor) return (
-                  <span className={tableHeader ? "order-2 mt-1" : "pointer-events-none absolute left-[calc(100%+15px)] top-full -translate-x-1/2 pt-1"}>
+                  <span className={tableHeader ? "relative ml-1 shrink-0" : "pointer-events-none absolute left-[calc(100%+15px)] top-full -translate-x-1/2 pt-1"}>
                     <Badge variant="outline" className="flex items-center gap-1 whitespace-nowrap bg-background border-purple-400/70 text-[10px] font-normal leading-3 text-purple-700 dark:text-purple-300">Preview · …</Badge>
                   </span>
                 );
                 if (openBreadcrumbDropdownId === crumb.id) return null;
                 return summary || isPending ? (
                   /* Match the next slash center: 8px nav gap + 7px half of the 14px icon. */
-                  <span className={tableHeader ? "order-2 mt-1" : "absolute left-[calc(100%+15px)] top-full -translate-x-1/2 pt-1"}
+                  <span className={tableHeader ? "relative ml-1 shrink-0" : "absolute left-[calc(100%+15px)] top-full -translate-x-1/2 pt-1"}
                     onMouseEnter={() => setHoveredBreadcrumbBadgeId(crumb.id)}
                     onMouseLeave={() => setHoveredBreadcrumbBadgeId((current) => current === crumb.id ? null : current)}>
                     {summary ? (
@@ -350,7 +351,7 @@ function renderPathBreadcrumb(crumb: WorkspaceController["tutorialBreadcrumbPath
                 ) : null;
               })()}
               {/* w-max lets the crumb stretch to its full "prop = value" statement; max-w-full only wraps it when it exceeds the whole bar. */}
-              <InputGroup aria-label={`Controls for ${breadcrumbLabel}`} data-maestro-breadcrumb-node={crumb.id} className={`h-10 w-max max-w-full flex-nowrap overflow-hidden ${breadcrumbNode?.attributes.group === "true" ? "border-sky-300 bg-sky-100/80 dark:border-sky-800 dark:bg-sky-950/50" : ""} ${tableHeader ? "border-0 shadow-none" : ""} ${tutorialBreadcrumbTargetId === crumb.id ? "text-purple-700 dark:text-purple-300" : ""}`}>
+              <InputGroup aria-label={`Controls for ${breadcrumbLabel}`} data-maestro-breadcrumb-node={crumb.id} className={`${tableHeader ? "h-8 min-w-0 w-max max-w-full flex-nowrap overflow-hidden rounded-md" : "h-10 w-max max-w-full flex-nowrap overflow-hidden"} ${breadcrumbNode?.attributes.group === "true" ? "border-sky-300 bg-sky-100/80 dark:border-sky-800 dark:bg-sky-950/50" : ""} ${tutorialBreadcrumbTargetId === crumb.id ? "text-purple-700 dark:text-purple-300" : ""}`}>
                 {(breadcrumbNode?.attributes.uid || breadcrumbBoundValues[0]?.attributes.uid) && <InputGroupAddon align="inline-start" className={`h-full min-h-0 min-w-7 w-auto justify-center border-r border-border bg-muted/30 px-1 ${transportedPreviewIds.has(crumb.id) ? "!bg-emerald-100/80 dark:!bg-emerald-950/55" : ""}`}><OrUidIcon uid={breadcrumbNode?.attributes.uid} bare />{breadcrumbBoundValues[0]?.attributes.uid && breadcrumbBoundValues[0].attributes.uid !== breadcrumbNode?.attributes.uid && <OrUidIcon uid={breadcrumbBoundValues[0].attributes.uid} bare /> }</InputGroupAddon>}
                 <Tooltip><TooltipTrigger render={<InputGroupButton
                   type="button" variant="ghost"
@@ -362,7 +363,7 @@ function renderPathBreadcrumb(crumb: WorkspaceController["tutorialBreadcrumbPath
                     if (!toggleTransportedAnchorAt(crumb.id, event.shiftKey)) handleBreadcrumbClick(crumb.id);
                   }}
                   style={presentationStyle}
-                  className={`relative h-full min-h-0 min-w-0 cursor-pointer break-words rounded-none px-2.5 text-left text-sm hover:bg-accent ${transportedPreviewIds.has(crumb.id) ? "!bg-emerald-100/80 !text-emerald-900 dark:!bg-emerald-950/50 dark:!text-emerald-100" : ""} ${breadcrumbClasses.length ? `${BREADCRUMB_NODE_BOTTOM_PADDING} pt-3` : "py-0"} ${
+                  className={`relative h-full min-h-0 min-w-0 flex-1 cursor-pointer break-words rounded-none px-2.5 text-left text-sm hover:bg-accent ${transportedPreviewIds.has(crumb.id) ? "!bg-emerald-100/80 !text-emerald-900 dark:!bg-emerald-950/50 dark:!text-emerald-100" : ""} ${breadcrumbClasses.length ? `${BREADCRUMB_NODE_BOTTOM_PADDING} pt-3` : "py-0"} ${
   tutorialBreadcrumbTargetId === crumb.id
     ? "!bg-purple-100/80 font-semibold text-purple-800 dark:!bg-purple-950/60 dark:text-purple-200"
     : index === activeBreadcrumbIndex
@@ -391,7 +392,7 @@ function renderPathBreadcrumb(crumb: WorkspaceController["tutorialBreadcrumbPath
                   ))}
                   {breadcrumbBoundValues.length > 1 && ", etc."}
                   {breadcrumbHasSuccessor && !breadcrumbIsRole ? "’s" : ""}
-                </InputGroupButton>} /><TooltipContent positionerClassName="z-[150]">{`Navigate to ${crumb.uri}${breadcrumbClasses.length ? ` · Classes: ${breadcrumbClasses.join(", ")}` : ""} · Shift+click to toggle transported facet when this node precedes the focus`}</TooltipContent></Tooltip>
+                </InputGroupButton>} /><TooltipContent positionerClassName="z-[150]">{tableHeader ? `${breadcrumbLabel} · ${crumb.uri}${breadcrumbClasses.length ? ` · Classes: ${breadcrumbClasses.join(", ")}` : ""}` : `Navigate to ${crumb.uri}${breadcrumbClasses.length ? ` · Classes: ${breadcrumbClasses.join(", ")}` : ""} · Shift+click to toggle transported facet when this node precedes the focus`}</TooltipContent></Tooltip>
                 <BreadcrumbNodeMinus variant="input"
                   ariaLabel={topBoundValue
                     ? `Remove value ${boundValueLabel(topBoundValue)} bound to ${breadcrumbLabel}`
@@ -399,7 +400,7 @@ function renderPathBreadcrumb(crumb: WorkspaceController["tutorialBreadcrumbPath
                   tooltip={topBoundValue
                     ? "Remove the bound value; click again to pop this relationship"
                     : "Pop this relationship and its descendants; preserve a sibling when available"}
-                  onPop={() => { clearTutorialPreview(); popBreadcrumbOrBinding(crumb); }} />
+                  onPop={() => { clearTutorialPreview(); popBreadcrumbOrBinding(crumb); }} compact={tableHeader} />
                 {(() => {
 					 const summary = breadcrumbPreviewSummaries[crumb.id] ?? breadcrumbNode?.uiResultSummary;
                   const hasMenu = breadcrumbSiblings.length > 0;
@@ -432,5 +433,33 @@ function renderPathBreadcrumb(crumb: WorkspaceController["tutorialBreadcrumbPath
             </span>
           );
   }
-  return { renderScopeValueBadge, renderRootBreadcrumb, renderPathBreadcrumb };
+  /** Grid headers receive breadcrumb actions/indicators only; the grid owns all header presentation. */
+  function renderColumnBreadcrumb(crumb: {id:string;uri:string;name:string;label?:string;hops?:readonly {iri:string;direction:"forward"|"reverse"}[]} | null, index = activeBreadcrumbIndex) {
+    if (!crumb) {
+      const rootConstraints = queryTree.children.filter(node => node.name === "class" || node.name === "status");
+      if (!rootConstraints.length) return null;
+      return <BreadcrumbNodeMinus variant="button"
+        ariaLabel="Remove the last root class or state constraint"
+        tooltip="Remove the last root class or state constraint"
+        onPop={() => deleteNode(rootConstraints[rootConstraints.length - 1].id)} compact />;
+    }
+    const pathCrumb = {id:crumb.id,uri:crumb.uri,name:crumb.name as WorkspaceController["tutorialBreadcrumbPath"][number]["name"]};
+    const node = findQueryNode(queryTree.children, crumb.id);
+    const boundValues = boundValueNodes(node);
+    const topBoundValue = boundValues[boundValues.length - 1];
+    const label = crumb.label || node?.attributes.label || toLabel(crumb.uri,
+      crumb.name === "property-of" || (crumb.name === "a" && crumb.hops?.at(-1)?.direction === "reverse") ? "Role" : "Property");
+    return <span key={crumb.id} data-maestro-column-node={crumb.id} data-maestro-column-node-index={index}
+      className="inline-flex min-w-0 shrink-0 items-center gap-1">
+      {(node?.attributes.uid || boundValues[0]?.attributes.uid) && <span className="inline-flex shrink-0 items-center gap-0.5" aria-label="UNION group">
+        <OrUidIcon uid={node?.attributes.uid} bare />
+        {boundValues[0]?.attributes.uid && boundValues[0].attributes.uid !== node?.attributes.uid && <OrUidIcon uid={boundValues[0].attributes.uid} bare />}
+      </span>}
+      <BreadcrumbNodeMinus variant="button"
+        ariaLabel={topBoundValue ? `Remove value ${boundValueLabel(topBoundValue)} bound to ${label}` : `Pop ${label} from the breadcrumb stack`}
+        tooltip={topBoundValue ? "Remove the bound value; click again to pop this relationship" : "Pop this relationship and its descendants; preserve a sibling when available"}
+        onPop={() => {clearTutorialPreview();popBreadcrumbOrBinding(pathCrumb);}} compact />
+    </span>;
+  }
+  return { renderScopeValueBadge, renderRootBreadcrumb, renderPathBreadcrumb, renderColumnBreadcrumb };
 }

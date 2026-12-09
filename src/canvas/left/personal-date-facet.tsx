@@ -17,14 +17,14 @@ import { readFctResponse } from "@/canvas/utils/fct-response";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { DateTimePicker } from "@/components/ui/date-time-picker";
-import { temporalDayDomain, temporalPageOverlapsDomain } from "@/lib/temporal-domain-bounds";
+import { calendarDayExpression, temporalDayDomain, temporalPageOverlapsDomain } from "@/lib/temporal-domain-bounds";
 import { restoredCalendarDate, restoredCalendarWeekStart } from "@/lib/temporal-calendar-restoration";
 import {
   createMaestroProviderDiscoveryController, selectProviderMatches, facetProviderApplicabilityKey,
   type DateProviderMatch, type NumericProviderMatch, type TagProviderMatch, type FacetDiscoveryQuery,
 } from "@/lib/app-lifecycle/providers";
 
-export type TemporalFacetProvider = { uri: string; property: string; label: string; icon: string };
+export type TemporalFacetProvider = { uri: string; property: string; label: string; icon: string; dateFormats?: string[] };
 type Provider = TemporalFacetProvider;
 type Resolution = "years" | "months" | "weeks" | "days";
 type Props = {
@@ -54,7 +54,7 @@ function normalizedBucket(value: string, resolution: Resolution) {
 }
 /** Clone the live query, remove only this facet's date range, and move its view
  * to the matching Personal property, retaining graph scope and other filters. */
-function calendarQuery(queryXml: string, property: string, resolution: Resolution): string | null {
+function calendarQuery(queryXml: string, property: string, resolution: Resolution, formats?: readonly string[]): string | null {
   const doc = new DOMParser().parseFromString(snapshotFctQueryXml(queryXml, "data"), "application/xml");
   if (doc.querySelector("parsererror")) return null;
   const view = Array.from(doc.getElementsByTagName("*")).find(el => el.localName === "view");
@@ -66,13 +66,24 @@ function calendarQuery(queryXml: string, property: string, resolution: Resolutio
   // The view-bearing date property is bound by ordinary FCT traversal.
   view.remove();
   facet.appendChild(view);
+  const carrierId = facet.getAttribute("id") ?? "";
+  if (!/^[a-z][a-z0-9]*$/.test(carrierId)) return null;
+  const dayExpression = calendarDayExpression(`?${carrierId}`, "min", formats);
+  const bucketLength = resolution === "years" ? 4 : resolution === "months" ? 7 : 10;
+  const bucketExpression = resolution === "weeks"
+    ? `sql:round_week(xsd:dateTime(CONCAT(${dayExpression}, "T00:00:00")))`
+    : `SUBSTR(${dayExpression}, 1, ${bucketLength})`;
   view.setAttribute("type", resolution);
+  view.setAttribute("bucket-expr", bucketExpression);
+  view.setAttribute("sort-asc", bucketExpression);
+  view.removeAttribute("sort-desc");
+  view.removeAttribute("sort");
   view.setAttribute("limit", "500");
   view.setAttribute("offset", "0");
   return new XMLSerializer().serializeToString(doc);
 }
 /** Preserve the live query's focus, removing only this facet's own range. */
-function temporalDomainQuery(queryXml: string, property: string): { query: string; addr: string } | null {
+function temporalDomainQuery(queryXml: string, property: string, formats?: readonly string[]): { query: string; addr: string } | null {
   // A temporal domain is a domain of *facet values*, not the parent focus.
   // Move the view to the exact same date-property carrier as calendarQuery.
   // In particular, don't join the date predicate a second time to an already
@@ -89,7 +100,7 @@ function temporalDomainQuery(queryXml: string, property: string): { query: strin
   facet.appendChild(view);
   const tree = parseFctQueryXml(new XMLSerializer().serializeToString(doc));
   if (!tree) return null;
-  const query = buildFctTemporalDomainSparql(tree, property);
+  const query = buildFctTemporalDomainSparql(tree, property, formats);
   return query ? { query, addr: tree.attributes.addr } : null;
 }
 function selectionBounds(start: Date, endExclusive: Date): [string, string] {
@@ -140,7 +151,9 @@ export function TemporalFacetContent({ provider, scopeNodes, queryXml, onRangeCh
     setMonth(focus.getUTCMonth());
     setWeekStart(restoredCalendarWeekStart(focus));
   }, [provider.property, savedStart, savedEnd, savedResolution, savedCell]);
-  const domainRequest = useMemo(() => temporalDomainQuery(queryXml, provider.property), [queryXml, provider.property]);
+  const providerFormatsKey = (provider.dateFormats ?? []).join("\u0000");
+  const providerFormats = providerFormatsKey ? providerFormatsKey.split("\u0000") : undefined;
+  const domainRequest = useMemo(() => temporalDomainQuery(queryXml, provider.property, providerFormats), [queryXml, provider.property, providerFormatsKey]);
   const [settledDomain, setSettledDomain] = useState<{ request: typeof domainRequest } | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -192,7 +205,7 @@ export function TemporalFacetContent({ provider, scopeNodes, queryXml, onRangeCh
   // Year zoom shows month counts; month zoom shows week counts; week and day
   // zoom show individual day counts. These are bucket views on one property.
   const bucketView: Resolution = "days";
-  const query = useMemo(() => calendarQuery(queryXml, provider.property, bucketView), [queryXml, provider.property, bucketView]);
+  const query = useMemo(() => calendarQuery(queryXml, provider.property, bucketView, providerFormats), [queryXml, provider.property, bucketView, providerFormatsKey]);
   const [settledBuckets, setSettledBuckets] = useState<{ query: typeof query } | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -357,14 +370,14 @@ export type NumericFacetProvider = NumericProviderMatch;
 export function usePersonalFacetProviders(
   properties: string[], queryXml = "", datatypeEvidence: Record<string, string[]> = {},
   options: { enabled?: boolean; approvalRevision?: number; refreshRevision?: number; sessionKey?: string; provenanceQueryXml?:string;
-    nodes?:readonly {id:string;iri:string}[];nodeDatatypeEvidence?:Record<string,string[]> } = {},
-): { temporal: Map<string, TemporalFacetProvider>; numeric: NumericFacetProvider[]; tags: Map<string, TagCloudFacetProvider>; phase: string; error: string; activity: FacetProviderActivity; participating: ReadonlySet<string>; potential: ReadonlySet<string>; tagsResolved: boolean; discoveryQueries: readonly FacetDiscoveryQuery[] } {
+    nodes?:readonly {id:string;iri:string}[];nodeDatatypeEvidence?:Record<string,string[]>;dateFormatEvidence?:Record<string,{format:string;count:number}[]> } = {},
+): { temporal: Map<string, TemporalFacetProvider[]>; numeric: NumericFacetProvider[]; tags: Map<string, TagCloudFacetProvider>; phase: string; error: string; activity: FacetProviderActivity; participating: ReadonlySet<string>; potential: ReadonlySet<string>; tagsResolved: boolean; discoveryQueries: readonly FacetDiscoveryQuery[] } {
   const provenance = useRef(options.provenanceQueryXml ?? queryXml);
   useLayoutEffect(()=>{provenance.current=options.provenanceQueryXml ?? queryXml;},[options.provenanceQueryXml,queryXml]);
   const key = [...new Set(properties)].sort().join("\n");
   const evidenceKey = facetDatatypeEvidenceKey(key.split("\n"), datatypeEvidence);
-  const nodeEvidenceKey=JSON.stringify((options.nodes??[]).map(node=>[node.id,node.iri,
-    [...new Set(options.nodeDatatypeEvidence?.[node.id]??[])].sort()]));
+  const nodeEvidenceKey=JSON.stringify([(options.nodes??[]).map(node=>[node.id,node.iri,
+    [...new Set(options.nodeDatatypeEvidence?.[node.id]??[])].sort()]),options.dateFormatEvidence??{}]);
   const enabled = options.enabled !== false && Boolean(options.sessionKey ?? "local");
   const applicabilityKey = useMemo(()=>enabled && key
     ? JSON.stringify([options.sessionKey ?? "", options.approvalRevision ?? 0, key, facetProviderApplicabilityKey(queryXml, key.split("\n"))]) : "",[enabled,key,queryXml,options.sessionKey,options.approvalRevision]);
@@ -383,7 +396,7 @@ export function usePersonalFacetProviders(
     registry.send({ type: "DISCOVERY_STARTED", requestKey: scope, applicabilityKey, evidenceKey });
     let published=false;
     void discoverClientFacetProviders({properties:key.split("\n"),queryXml:provenance.current,datatypeEvidence:JSON.parse(evidenceKey),
-      nodes:options.nodes,nodeDatatypeEvidence:options.nodeDatatypeEvidence},controller.signal,
+      dateFormatEvidence:options.dateFormatEvidence,nodes:options.nodes,nodeDatatypeEvidence:options.nodeDatatypeEvidence},controller.signal,
       (tags) => {
         if (!controller.signal.aborted) registry.send({ type: "DISCOVERY_TAGS_RESOLVED", requestKey: scope, tags });
       },session,matches=>{if(!controller.signal.aborted){published=true;registry.send({type:"DISCOVERY_RESOLVED",requestKey:scope,matches,evidenceKey});}},(family,matches)=>{if(!controller.signal.aborted)registry.send({type:"DISCOVERY_FAMILY_RESOLVED",requestKey:scope,family,matches,evidenceKey});},error=>{if(!controller.signal.aborted)registry.send({type:"DISCOVERY_DIAGNOSTIC",requestKey:scope,error});},query=>{if(!controller.signal.aborted)registry.send({type:"DISCOVERY_QUERY",requestKey:scope,query});})
@@ -396,12 +409,15 @@ export function usePersonalFacetProviders(
     return () => { controller.abort(); };
   }, [registry, scope, readScope, applicabilityKey, key, queryXml, evidenceKey, nodeEvidenceKey, watch]);
   const selected = selectProviderMatches(snapshot, scope, applicabilityKey, evidenceKey);
-  // Preserve the precedence of explicit path-bound Calendar policies over
-  // generic inferred-datatype matches for the same property. Provider discovery
-  // returns the explicit matches first; Map retains the first approved one.
+  // Preserve explicit path-bound Calendar policies first while retaining
+  // every approved provider that qualifies for the same property.
   const temporal = useMemo(() => {
-    const byProperty = new Map<string, TemporalFacetProvider>();
-    for (const item of selected.temporal) if (!byProperty.has(item.property)) byProperty.set(item.property, item);
+    const byProperty = new Map<string, TemporalFacetProvider[]>();
+    for (const item of selected.temporal) {
+      const matches = byProperty.get(item.property) ?? [];
+      if (!matches.some(existing => existing.uri === item.uri)) matches.push(item);
+      byProperty.set(item.property, matches);
+    }
     return byProperty;
   }, [selected.temporal]);
   const tags = useMemo(() => new Map(selected.tags.map(item => [item.property, item])), [selected.tags]);

@@ -208,8 +208,9 @@ export function BrowseResults({ results, seenUris, selectedUri, expandedUris, se
                       <div className="flex items-start gap-2 p-3">
                         <div className="min-w-0 flex-1">
                           <Skeleton className="h-5 w-2/5" />
-                          <Skeleton className="mt-1 h-4 w-3/5" />
+                          <Skeleton className="mt-1 h-3 w-3/5" />
                         </div>
+                        {isRootView && liveQueryHasText && search.trim().length > 0 && <Skeleton className="h-7 w-20 shrink-0" />}
                       </div>
                     </ResultCardFixture>)}
                   </div>

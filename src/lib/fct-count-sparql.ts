@@ -200,6 +200,7 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
           catch(error){state.errors.push(error instanceof Error?error.message:String(error));break;}
           const related=`?${state.variableOverrides?.get(node.id) ?? node.id}`;
           state.patterns.push(`BIND((${node.attributes.expression}) AS ${related})`);
+          if (state.variableOverrides?.has(node.id)) state.patterns.push(`BIND(${related} AS ?${node.id})`);
           if(node.attributes.rid)state.relationBindings.set(node.attributes.rid,related);
           compileNodes(node.children,related,state);
           break;
@@ -229,6 +230,7 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
           state.patterns.push(`FILTER (REGEX(${normalized}, ${tokenPattern}))`);
           state.patterns.push(`BIND(REPLACE(${normalized}, ${tokenPattern}, "$1") AS ${raw})`);
           state.patterns.push(`BIND(REPLACE(${raw}, "^\\\\s+|\\\\s+$", "") AS ${related})`);
+          if (state.variableOverrides?.has(node.id)) state.patterns.push(`BIND(${related} AS ?${node.id})`);
           state.patterns.push(`FILTER (STRLEN(${related}) > 0)`);
           if (node.attributes.rid) state.relationBindings.set(node.attributes.rid,related);
           compileNodes(node.children,related,state);
@@ -257,7 +259,8 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
           }
           const related = `?${state.variableOverrides?.get(node.id) ?? node.id}`;
           state.patterns.push(`FILTER (REGEX(STR(${lexicalSource}), "${escapeSparqlString(pattern)}"))`);
-          state.patterns.push(`BIND(REPLACE(STR(${lexicalSource}), "${escapeSparqlString(pattern)}", "$${capture}") AS ${related})`);
+          state.patterns.push(`BIND(REPLACE(STR(${lexicalSource}), "${escapeSparqlString(pattern)}", "${capture}") AS ${related})`);
+          if (state.variableOverrides?.has(node.id)) state.patterns.push(`BIND(${related} AS ?${node.id})`);
           if (node.attributes.rid) state.relationBindings.set(node.attributes.rid, related);
           compileNodes(node.children, related, state);
           break;
@@ -267,7 +270,7 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
           state.errors.push(`The FCT <${node.name}> node has a missing or unsupported IRI.`);
           break;
         }
-        const related = `?${node.id}`;
+        const related = `?${state.variableOverrides?.get(node.id) ?? node.id}`;
         const reference = state.references?.subjects.get(node.id);
         if (node.attributes.rid) state.relationBindings.set(node.attributes.rid, related);
         const relationshipPattern = node.name === "property"
@@ -288,6 +291,7 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
           state.patterns.push(`{ ${branches.join(" UNION ")} }`);
         };
         append(groups[0]??[],related,relationshipPattern);
+        if (state.variableOverrides?.has(node.id)) state.patterns.push(`BIND(${related} AS ?${node.id})`);
         if (state.variableOverrides?.has(node.id)) state.patterns.push(`BIND(${related} AS ?${node.id})`);
         if (reference) state.patterns.push(`BIND(${node.name === "property-of" ? related : subject} AS ${reference})`);
         // Candidate facet counts must mirror the click action: the candidate

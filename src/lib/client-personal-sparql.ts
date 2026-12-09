@@ -64,14 +64,44 @@ async function perform(input:{query?:string;update?:string;addr?:string;bookmark
   const ctx=await personalContext();
   if(expectedSession && ctx.session!==expectedSession)throw new Error("Personal user session changed.");
   const address=input.addr??ctx.addr;
-  const response=await personalAuthenticatedFetch(ctx.session,"/proxy/api/sparql",{
-    method:"POST",cache:"no-store",credentials:"same-origin",signal,
-    headers:{"Content-Type":"application/json","Accept":"application/json",
-      ...(scope ? {"x-maestro-view-tab":scope.tab,"x-maestro-view-ribbon":scope.ribbon} : {}),
-      ...(requestSource.startsWith("GraphManager") ? {"x-maestro-component-retry":"1"} : {}),
-      ...{"x-maestro-debug-source":requestSource.startsWith("urn:") ? requestSource : `urn:maestro:component:${requestSource}`,"x-maestro-debug-component":requestSource}},
-    body:JSON.stringify({...input,addr:input.addr??ctx.addr}),
-  },authority === "personal-initialization" || !scope && requestSource.includes("graph-server-status-history") ? observeProxyFetch : maestroQueryFetch);
+  let response:Response;
+  try {
+    response=await personalAuthenticatedFetch(ctx.session,"/proxy/api/sparql",{
+      method:"POST",cache:"no-store",credentials:"same-origin",signal,
+      headers:{"Content-Type":"application/json","Accept":"application/json",
+        ...(scope ? {"x-maestro-view-tab":scope.tab,"x-maestro-view-ribbon":scope.ribbon} : {}),
+        ...(requestSource.startsWith("GraphManager") ? {"x-maestro-component-retry":"1"} : {}),
+        ...{"x-maestro-debug-source":requestSource.startsWith("urn:") ? requestSource : `urn:maestro:component:${requestSource}`,"x-maestro-debug-component":requestSource}},
+      body:JSON.stringify({...input,addr:input.addr??ctx.addr}),
+    },authority === "personal-initialization" || !scope && requestSource.includes("graph-server-status-history") ? observeProxyFetch : maestroQueryFetch);
+  } catch(error) {
+    if(!(authority==="personal-initialization" && requestSource.startsWith("GraphSeed:")) || signal?.aborted) throw error;
+    const at=address.lastIndexOf("@");
+    const reason=signal?.reason;
+    const reasonText=reason instanceof Error ? `${reason.name}: ${reason.message}` : reason===undefined ? "not aborted" : String(reason);
+    const diagnostic=[
+      "Graph seed request failed before Maestro received an HTTP response.",
+      "",
+      "REQUEST",
+      `Operation: ${requestSource} (${input.personalWrite ? "SPARQL UPDATE" : "SPARQL SELECT/ASK"})`,
+      "Browser route: POST /proxy/api/sparql",
+      `Graph-server endpoint: ${sanitizeUpstreamDiagnostic(at>=0?address.slice(at+1):address,Infinity)}`,
+      `Graph: ${sanitizeUpstreamDiagnostic(at>=0?address.slice(0,at):"",Infinity)}`,
+      "Authorization: [OMITTED]",
+      "",
+      "SPARQL statement:",
+      sanitizeUpstreamDiagnostic((input.update??input.query??"").trim(),Infinity),
+      "",
+      "TRANSPORT / CLIENT FAILURE",
+      `Error: ${sanitizeUpstreamDiagnostic(error instanceof Error ? error.name : "Unknown error",Infinity)}`,
+      `Detail: ${describeUpstreamError(error)}`,
+      `Initialization signal: ${signal?.aborted ? "aborted" : "active"}`,
+      `Initialization signal reason: ${sanitizeUpstreamDiagnostic(reasonText,Infinity)}`,
+      "",
+      "No HTTP status, response headers, or graph-server response body were received by the browser. The failure may have occurred while waiting for the Digest/session lock, preparing the authenticated request, or waiting for the proxy/upstream response. Check the matching proxy/server log using the operation source above."
+    ].join("\\n");
+    throw new Error(diagnostic,{cause:error});
+  }
   // A successful personal SELECT/UPDATE is fresh evidence of availability;
   // a gateway 5xx contradicts a previously green probe. Ordinary query
   // errors (4xx) do not imply the endpoint itself is unavailable.

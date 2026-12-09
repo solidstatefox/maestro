@@ -83,25 +83,43 @@ function calendarQuery(queryXml: string, property: string, resolution: Resolutio
   return new XMLSerializer().serializeToString(doc);
 }
 /** Preserve the live query's focus, removing only this facet's own range. */
-function temporalDomainQuery(queryXml: string, property: string, formats?: readonly string[]): { query: string; addr: string } | null {
-  // A temporal domain is a domain of *facet values*, not the parent focus.
+type TemporalDomainRequest = { query: string; addr: string } | { error: string };
+function temporalDomainQuery(queryXml: string, property: string, formats?: readonly string[]): TemporalDomainRequest {
+  // A temporal domain is a domain of facet values, not the parent focus.
   // Move the view to the exact same date-property carrier as calendarQuery.
-  // In particular, don't join the date predicate a second time to an already
-  // bound date literal (a common source of empty MIN/MAX projections).
-  const doc = new DOMParser().parseFromString(snapshotFctQueryXml(queryXml, "data"), "application/xml");
-  if (doc.querySelector("parsererror")) return null;
+  let sourceXml = "";
+  try {
+    sourceXml = snapshotFctQueryXml(queryXml, "data");
+  } catch (cause) {
+    return { error: `Construction stage: FCT snapshot. Could not snapshot the active query: ${cause instanceof Error ? cause.message : String(cause)}` };
+  }
+  const doc = new DOMParser().parseFromString(sourceXml, "application/xml");
+  const parserError = doc.querySelector("parsererror");
+  if (parserError) return { error: `Construction stage: XML parse. The active FCT snapshot is not valid XML. Parser: ${parserError.textContent ?? "unknown parser error"}\n\nFCT XML:\n${sourceXml}` };
+
   const view = Array.from(doc.getElementsByTagName("*")).find(el => el.localName === "view");
-  if (!view?.parentElement) return null;
+  if (!view?.parentElement) return { error: `Construction stage: locate Results view. No view with a parent scope was found in the active FCT query.\n\nFCT XML:\n${sourceXml}` };
   const facet = Array.from(view.parentElement.children).find(el => el.localName === "property" && el.getAttribute("iri") === property);
-  if (!facet) return null;
+  if (!facet) return { error: `Construction stage: locate temporal property. Property <${property}> is not a sibling of the original Results view.\n\nFCT XML:\n${sourceXml}` };
+
   Array.from(facet.children).filter(el => el.localName === "value" &&
     (el.hasAttribute("rangeStart") || el.hasAttribute("rangeEnd"))).forEach(el => el.remove());
   view.remove();
   facet.appendChild(view);
-  const tree = parseFctQueryXml(new XMLSerializer().serializeToString(doc));
-  if (!tree) return null;
+  const relocatedXml = new XMLSerializer().serializeToString(doc);
+  const tree = parseFctQueryXml(relocatedXml);
+  if (!tree) return { error: `Construction stage: parse relocated FCT query. The FCT parser rejected the query after moving the view to <${property}>.\n\nRelocated FCT XML:\n${relocatedXml}` };
+
+  const address = tree.attributes.addr ?? "";
+  const delimiter = address.indexOf("@");
+  if (delimiter < 0 || !address.slice(delimiter + 1).trim())
+    return { error: `Construction stage: graph address. The FCT addr must contain graph@graph-server; received: ${address || "(missing)"}.\n\nRelocated FCT XML:\n${relocatedXml}` };
+  if (!property.trim())
+    return { error: `Construction stage: temporal predicate. The selected date property is empty.\n\nRelocated FCT XML:\n${relocatedXml}` };
+
   const query = buildFctTemporalDomainSparql(tree, property, formats);
-  return query ? { query, addr: tree.attributes.addr } : null;
+  if (!query) return { error: `Construction stage: FCT temporal count compiler. The relocated query parsed, but buildFctTemporalDomainSparql returned null. No temporal-domain SPARQL request was sent.\nGraph address: ${address}\nTemporal predicate: ${property}\n\nRelocated FCT XML:\n${relocatedXml}` };
+  return { query, addr: address };
 }
 function selectionBounds(start: Date, endExclusive: Date): [string, string] {
   return [start.toISOString().replace(/\.\d{3}Z$/, "Z"), new Date(endExclusive.getTime() - 1000).toISOString().replace(/\.\d{3}Z$/, "Z")];
@@ -158,16 +176,23 @@ export function TemporalFacetContent({ provider, scopeNodes, queryXml, onRangeCh
   useEffect(() => {
     const controller = new AbortController();
     setDomainLoading(true); setDomainError(""); setSettledDomain(null);setDomainAnytime("");
-    if (!domainRequest) { setDomain(null); setDomainError("Temporal domain query is unavailable."); setDomainLoading(false); setSettledDomain({request:domainRequest}); return () => controller.abort(); }
+    if ("error" in domainRequest) { setDomain(null); setDomainError(domainRequest.error); setDomainLoading(false); setSettledDomain({request:domainRequest}); return () => controller.abort(); }
     void (async () => {
+      let response: Response | null = null;
+      let responseBody = "";
       try {
-        const response = await maestroQueryFetch("/proxy/api/sparql", {
+        response = await maestroQueryFetch("/proxy/api/sparql", {
           method: "POST", cache: "no-store", signal: controller.signal,
           headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query", "x-maestro-debug-source":"urn:maestro:component:TemporalFacet:Domain","x-maestro-debug-component":"TemporalFacet:Domain", "Content-Type": "application/json", "X-Maestro-Query-Label": `TemporalFacet:domain:${provider.property}` },
           body: JSON.stringify({ facetValueCount: { ...domainRequest, sparql: domainRequest.query, temporalDomain: true } }),
         });
-        const data = await response.json() as { error?: string; incomplete?: boolean; min?: string | null; max?: string | null };
-        if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status}`);
+        responseBody = await response.text();
+        let data: { error?: string; incomplete?: boolean; min?: string | null; max?: string | null } = {};
+        if (responseBody) {
+          try { data = JSON.parse(responseBody) as typeof data; }
+          catch { throw new Error(`The temporal-domain endpoint returned non-JSON content: ${responseBody}`); }
+        }
+        if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status} ${response.statusText}`);
         if(controller.signal.aborted)return;const partial=data.incomplete===true||isVirtuosoAnytime(response);setDomainAnytime(partial?virtuosoAnytimeMessage(response):"");
 
         const min = temporalDayDomain(data.min, "min"), max = temporalDayDomain(data.max, "max");
@@ -176,7 +201,31 @@ export function TemporalFacetContent({ provider, scopeNodes, queryXml, onRangeCh
           throw new Error("No valid date domain returned for this property.");
         if (!controller.signal.aborted) setDomain({ min, max });
       } catch (cause) {
-        if (!controller.signal.aborted) { setDomainError(cause instanceof Error ? cause.message : "Date domain unavailable"); setDomain(null); }
+        if (!controller.signal.aborted) {
+          const message = cause instanceof Error ? cause.message : "Date domain unavailable";
+          const requestDiagnostic = [
+            message,
+            "",
+            "REQUEST",
+            "POST /proxy/api/sparql",
+            `Address: ${domainRequest.addr}`,
+            "",
+            "Temporal-domain SPARQL:",
+            domainRequest.query,
+          ];
+          if (response) {
+            requestDiagnostic.push("", "RESPONSE", `HTTP ${response.status} ${response.statusText}`);
+            for (const name of ["Content-Type", "X-Maestro-Upstream-Status", "X-Maestro-Failure-Origin", "X-Maestro-Incomplete", "X-Maestro-Upstream-SQL-State"]) {
+              const value = response.headers.get(name);
+              if (value) requestDiagnostic.push(`${name}: ${value}`);
+            }
+            requestDiagnostic.push("", "Response body:", responseBody || "(empty)");
+          } else {
+            requestDiagnostic.push("", "RESPONSE", "No HTTP request was sent.");
+          }
+          setDomainError(requestDiagnostic.join("\n"));
+          setDomain(null);
+        }
       } finally { if (!controller.signal.aborted) { setDomainLoading(false); setSettledDomain({request:domainRequest}); } }
     })();
     return () => controller.abort();

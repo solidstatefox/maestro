@@ -389,20 +389,44 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     responseDigest: await digestText(responseDigests.join("\n")) };
   return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
 }
+const graphServerMetadataCache = new Map<string, GraphServerMetadata>();
 const graphServerMetadataLoads = new Map<string, Promise<GraphServerMetadata>>();
-/** Deduplicate concurrent first-touch introspection for the same endpoint. */
+
+/** Completed catalogs survive query changes, facet additions, and component remounts. */
+export function getCachedGraphServerMetadata(endpoint: string): GraphServerMetadata | null {
+  return graphServerMetadataCache.get(endpoint.trim()) ?? null;
+}
+
+/** Hydrate or replace the process-local catalog from the authenticated personal store or refresh. */
+export function rememberGraphServerMetadata(metadata: GraphServerMetadata): void {
+  if (metadata.bif.complete !== true || metadata.bif.functionCount !== metadata.bif.functions.length) {
+    throw new Error("Only a complete Graph Server metadata catalog can be cached.");
+  }
+  graphServerMetadataCache.set(metadata.endpoint.trim(), metadata);
+}
+
+/** Load once per endpoint; share in-flight work and retain successful results. */
 export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
   transport: SparqlTransport = attributedSparqlFetch,
   onSoftware?: (software: GraphServerSoftware) => void,
   onBifProgress?: (progress: BifCatalogProgress) => void,
   onBifBatchError?: (failure: BifCatalogBatchError) => void,
   requestTimeoutMs = 0): Promise<GraphServerMetadata> {
-  const key = endpoint.trim(), current = graphServerMetadataLoads.get(key);
+  const key = endpoint.trim();
+  const cached = graphServerMetadataCache.get(key);
+  if (cached) return Promise.resolve(cached);
+  const current = graphServerMetadataLoads.get(key);
   if (current) return current;
-  const pending = introspectGraphServerMetadata(key, signal, transport, onSoftware, onBifProgress, onBifBatchError, requestTimeoutMs).finally(() => {
-    if (graphServerMetadataLoads.get(key) === pending) graphServerMetadataLoads.delete(key);
-  });
-  graphServerMetadataLoads.set(key, pending); return pending;
+  const pending = introspectGraphServerMetadata(key, signal, transport, onSoftware, onBifProgress, onBifBatchError, requestTimeoutMs)
+    .then(metadata => {
+      rememberGraphServerMetadata(metadata);
+      return metadata;
+    })
+    .finally(() => {
+      if (graphServerMetadataLoads.get(key) === pending) graphServerMetadataLoads.delete(key);
+    });
+  graphServerMetadataLoads.set(key, pending);
+  return pending;
 }
 
 
@@ -468,4 +492,5 @@ export async function persistGraphServerMetadata(metadata: GraphServerMetadata, 
     subject + "> <" + GRAPH_SERVER_METADATA_PREDICATE + "> ?oldJson . } } OPTIONAL { GRAPH <" +
     graph + "> { <" + subject + "> <" + GRAPH_SERVER_METADATA_DIGEST_PREDICATE + "> ?oldDigest . } } }";
   await updatePersonal(update, signal, undefined, "GraphServerMetadata:Persist", ctx.session, "view", scope);
+  rememberGraphServerMetadata(metadata);
 }

@@ -124,6 +124,8 @@ export type PersonalWidget = {
   excluded: boolean;
   values: FctResult[];
   datatypeEvidence?: string[];
+  /** Whole-population lexical Calendar format counts, independent of RDF datatype. */
+  dateFormatEvidence?: Array<{ format: string; count: number }>;
   nativeFiniteEvidence?: boolean;
   /** Exact live FCT query whose complete facet population produced the evidence. */
   datatypeEvidenceScope?: string;
@@ -538,6 +540,11 @@ export function PersonalWidgetQueryListener({
                   values,
                   valuesQuerySparql: data.sparql,
                   datatypeEvidence: [...new Set((data.datatypeEvidence ?? []).map(item => item.datatype))],
+                  dateFormatEvidence: (() => {
+                    const counts = new Map<string, number>();
+                    for (const item of data.datatypeEvidence ?? []) if (item.dateFormat) counts.set(item.dateFormat, (counts.get(item.dateFormat) ?? 0) + item.count);
+                    return [...counts].map(([format, count]) => ({ format, count }));
+                  })(),
                   nativeFiniteEvidence: !data.incomplete && !response.headers.has("x-maestro-enrichment-unavailable") && Boolean(data.datatypeEvidence?.length) && Boolean(data.datatypeEvidence?.every(item=>item.nativeFinite===true && isNativeNumericDatatype(item.originalDatatype) && Number.isSafeInteger(item.count) && item.count>0)),
                   datatypeEvidenceScope: response.headers.has("x-maestro-enrichment-unavailable") ? undefined : liveQueryScopeXml,
                   loading: false,

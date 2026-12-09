@@ -25,7 +25,7 @@ function serializeNode(node: FctQueryNode): string {
   // to the SPARQL processor, using the namespace declarations on this XML.
   const nodeAttributes = Object.fromEntries(Object.entries({ ...node.attributes, id: node.id }).map(([name, value]) => [
     name,
-    ["iri", "property", "predicate", "datatype"].includes(name) ? (compactRdfIri(value) ?? value) : value,
+    ["iri", "property", "predicate", "datatype", "sourceValuePredicate"].includes(name) ? (compactRdfIri(value) ?? value) : value,
   ]));
   const attributes = Object.entries(nodeAttributes)
     .filter(([name]) => !(node.name === "view" && ["indexLang", "order", "sort"].includes(name)))
@@ -65,8 +65,25 @@ export function serializeFctQuery(tree: FctQueryTree, requirements?: FctQueryDep
   const serializedTree = ensureFctQueryIds(applyFctQueryDependencyRequirements(tree, requirements));
   const rootAttributes: Record<string, string> = { ...serializedTree.attributes };
   const xmlBody = serializedTree.children.map(serializeNode).join("");
-  const lexicalXml = xmlBody.replace(/\bxmlns(?::[A-Za-z][A-Za-z0-9_-]*)?="[^"]*"/g, " ");
-  const usedPrefixes = new Set([...lexicalXml.matchAll(/\b([A-Za-z][A-Za-z0-9_-]*):(?=[A-Za-z0-9_])/g)].map(match => match[1]));
+  const usedPrefixes = new Set<string>();
+  const expressionAttributes = new Set(["sort-asc", "sort-desc", "bucket-expr", "expression", "kindFilter"]);
+  const iriAttributes = new Set(["iri", "property", "predicate", "datatype", "sourceValuePredicate"]);
+  const addExpressionPrefixes = (source: string) => {
+    // Prefix-looking text inside SPARQL string literals and absolute <IRIs>
+    // is not a CURIE use and must not cause an xmlns declaration to leak.
+    const code = source.replace(/"(?:\\\\.|[^"\\\\])*"|'(?:\\\\.|[^'\\\\])*'|<[A-Za-z][A-Za-z0-9+.-]*:[^<>]*>/g, " ");
+    for (const match of code.matchAll(/\\b([A-Za-z][A-Za-z0-9_-]*):(?=[A-Za-z0-9_])/g)) usedPrefixes.add(match[1]);
+  };
+  const collectUsedPrefixes = (node: FctQueryNode) => {
+    for (const [name, value] of Object.entries(node.attributes)) {
+      if (iriAttributes.has(name)) addExpressionPrefixes(compactRdfIri(value) ?? value);
+      else if (expressionAttributes.has(name)) addExpressionPrefixes(value);
+    }
+    if (node.name === "value" && ["uri", "url"].includes((node.attributes.datatype ?? "").toLowerCase()))
+      addExpressionPrefixes(compactRdfIri(node.text ?? "") ?? node.text ?? "");
+    node.children.forEach(collectUsedPrefixes);
+  };
+  serializedTree.children.forEach(collectUsedPrefixes);
   const declared = new Set(Object.keys(rootAttributes).filter(name => name.startsWith("xmlns:")).map(name => name.slice(6)));
   for (const [prefix, namespace] of Object.entries(curieNamespaceDeclarations(usedPrefixes))) {
     if (!declared.has(prefix)) rootAttributes[`xmlns:${prefix}`] = namespace;

@@ -9250,6 +9250,7 @@ useEffect(() => {
 
   function queryNodeLabel(node: FctQueryNode): string {
     const iri = node.attributes.iri;
+    if (node.name === "query") return "query";
     if ((node.uiKey === "query-everything" || node.id === "query-everything")) return "Everything";
     if (node.name === "text" || (node.uiKey === "query-text" || node.id === "query-text"))
       return node.text || "Everything";
@@ -9521,7 +9522,7 @@ useEffect(() => {
   // Prefer the Text node, otherwise attach root classes to a root Value node.
   const rootClassCarrierId = queryTree.children.find((node) => node.name === "text")?.id
     ?? queryTree.children.find((node) => node.name === "value")?.id
-    ?? "query-everything";
+    ?? queryTree.attributes.id ?? "query-everything";
   const classLabelsForQueryNode = (node: FctQueryNode): string[] => {
     const nested = node.children.filter((child) => child.name === "class").map((child) => child.attributes.iri).filter((iri): iri is string => Boolean(iri));
     const rootStack = node.id === rootClassCarrierId
@@ -9552,7 +9553,7 @@ useEffect(() => {
         ? "text-red-600 dark:text-red-400" : "text-muted-foreground";
   const rootPreviewNodeId = queryTree.children.find((node) => node.name === "value" && node.attributes.datatype === "uri")?.id
     ?? queryTree.children.find((node) => node.name === "text")?.id
-    ?? "query-everything";
+    ?? queryTree.attributes.id ?? "query-everything";
   const renderQueryNode = (
     node: FctQueryNode,
     depth = 0,
@@ -9563,14 +9564,14 @@ useEffect(() => {
     const transportedAnchorLabel = node.name === "a"
       ? pathLabel(transportedPath?.path ?? []) || "Transported facet"
       : null;
-    const protectedNode = node.name === "text" || (node.uiKey === "query-text" || node.id === "query-text") || (node.uiKey === "query-view" || node.id === "query-view") || (node.uiKey === "query-everything" || node.id === "query-everything");
+    const protectedNode = node.name === "text" || (node.uiKey === "query-text" || node.id === "query-text") || (node.uiKey === "query-view" || node.id === "query-view") || (node.uiKey === "query-everything" || node.id === "query-everything") || node.name === "query";
     const rootHasFocusView = queryTree.children.some((child) => child.name === "view");
     const isRoot = depth === 0;
     // A <view> belongs to its immediate parent. Color that parent's icon green
     // wherever it occurs in the tree; at the root, the standalone view focuses
     // the root search/value node instead.
     const hasAttachedFocusView = node.children.some((child) => child.name === "view");
-    const isRootFocusCarrier = isRoot && rootHasFocusView && (node.name === "text" || (node.uiKey === "query-text" || node.id === "query-text") || (node.uiKey === "query-everything" || node.id === "query-everything") || node.name === "value");
+    const isRootFocusCarrier = isRoot && rootHasFocusView && (node.name === "text" || (node.uiKey === "query-text" || node.id === "query-text") || (node.uiKey === "query-everything" || node.id === "query-everything") || node.name === "query" || node.name === "value");
     const isFocusCarrier = hasAttachedFocusView || isRootFocusCarrier;
     const inTransportedPreview = transportedPreviewIds.has(node.id) || (isRoot && transportedFocusAtRoot && isRootFocusCarrier && node.id === rootClassCarrierId);
     const isRootUriValue = isRoot && node.name === "value" && node.attributes.datatype === "uri";
@@ -9578,7 +9579,7 @@ useEffect(() => {
     const transportedDirection = transportedPath?.path.at(-1)?.direction;
     const NodeIcon = (node.name === "text" || node.uiKey === "query-text" || node.id === "query-text")
       ? SearchModeIcon
-      : (node.uiKey === "query-everything" || node.id === "query-everything")
+      : (node.uiKey === "query-everything" || node.id === "query-everything" || node.name === "query")
         ? SearchModeIcon
         : (node.uiKey === "query-view" || node.id === "query-view")
         ? null
@@ -9666,7 +9667,7 @@ useEffect(() => {
               <TooltipContent>{node.name === "property-of" ? "Role" : "Property"}</TooltipContent>
             </Tooltip>
           ) : (
-            (isRoot && node.name === "text") || (node.uiKey === "query-text" || node.id === "query-text") || (node.uiKey === "query-everything" || node.id === "query-everything")
+            (isRoot && node.name === "text") || (node.uiKey === "query-text" || node.id === "query-text") || (node.uiKey === "query-everything" || node.id === "query-everything" || node.name === "query")
               ? <span className="relative mt-0.5 flex size-4 shrink-0"><Signal className="absolute inset-0 size-4 text-muted-foreground/35" aria-hidden="true" /><NodeIcon className="absolute inset-0 size-4" aria-hidden="true" /></span>
               : <NodeIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           ))}
@@ -9689,7 +9690,7 @@ useEffect(() => {
                 {queryNodeLabel(node)}{node.name === "property-of" ? " of" : ""}{classLabelsForQueryNode(node).length > 0 ? ` (${classLabelsForQueryNode(node).join(", ")})` : ""}
               </button>} /><TooltipContent>{`Navigate to ${node.name === "property-of" ? "reverse-role" : "property"} scope: ${node.attributes.iri ?? queryNodeLabel(node)} · Shift+click to toggle transported facet`}</TooltipContent></Tooltip>
             ) : (
-              <Tooltip><TooltipTrigger render={isRoot && (node.name === "text" || node.name === "value" || node.name === "everything")
+              <Tooltip><TooltipTrigger render={isRoot && (node.name === "text" || node.name === "value" || node.name === "everything" || node.name === "query")
                 ? <button type="button" onMouseEnter={() => hoveredTransportedAnchor(queryTree.attributes.id ?? "")}
                     onMouseLeave={() => setHoveredTransportedTargetId(current => current === queryTree.attributes.id ? null : current)}
                     onClick={(event) => {if (!toggleTransportedAnchorAt(queryTree.attributes.id ?? "",event.shiftKey)) handleRootBreadcrumbClick();}}

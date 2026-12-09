@@ -7,7 +7,6 @@ import {Textarea} from "@/components/ui/textarea";
 import {ErrorDetails} from "@/components/ui/error-details";
 import {IncompleteWidgetIndicator} from "@/canvas/utils/incomplete-widget";
 import type {WorkspaceController} from "@/canvas/utils/workspace-controller";
-import {bindForegroundTask} from "@/lib/app-lifecycle/foreground-task";
 import {SKOS_TREE_PERSPECTIVE_URI} from "@/lib/app-lifecycle/query-view-ownership";
 import {foregroundSparqlTransport} from "@/lib/app-lifecycle/foreground-sparql";
 import {readSkosPerspectiveData,type SkosAggregateCard,type SkosPerspectiveData} from "@/lib/skos-tree";
@@ -19,15 +18,15 @@ export function SkosTreePerspective({workspace}:{workspace:WorkspaceController})
  const [result,setResult]=useState<{key:string;data:SkosPerspectiveData|null;error:string;loading:boolean}>({key:"",data:null,error:"",loading:false});
  const [retry,setRetry]=useState(0);
  const key=JSON.stringify([workspace.queryXml,cards,retry]);
- const task=useMemo(()=>bindForegroundTask(workspace.foregroundCoordinator,{tab:"view",ribbon:URI},workspace.foregroundGeneration),[workspace.foregroundCoordinator,workspace.foregroundGeneration]);
  const transport=useMemo(()=>foregroundSparqlTransport({tab:"view",ribbon:URI}),[]);
- useEffect(()=>{if(!workspace.foregroundCapabilities.perspective||workspace.queryExecutionCancelled){setResult({key,data:null,error:"",loading:false});return;}
+ useEffect(()=>{
+  if(!workspace.queryXml.trim()){setResult({key,data:null,error:"",loading:false});return;}
   const controller=new AbortController();setResult({key,data:null,error:"",loading:true});
-  void task(signal=>readSkosPerspectiveData(workspace.queryXml,cards,signal,transport),controller.signal)
+  void readSkosPerspectiveData(workspace.queryXml,cards,controller.signal,transport)
    .then(data=>{if(!controller.signal.aborted)setResult({key,data,error:"",loading:false});})
    .catch(e=>{if(!controller.signal.aborted)setResult({key,data:null,error:e instanceof Error?e.message:String(e),loading:false});});
   return()=>controller.abort();
- },[key,workspace.queryXml,cards,workspace.foregroundCapabilities.perspective,workspace.queryExecutionCancelled,task,transport]);
+ },[key,workspace.queryXml,cards,transport]);
  const current=result.key===key?result:null,data=current?.data??null,facets=data?.numericFacets??[];
  const edit=(id:string,patch:Partial<SkosAggregateCard>)=>setCards(items=>items.map(c=>c.id===id?{...c,...patch}:c));
  const move=(i:number,d:number)=>setCards(items=>{const j=i+d;if(j<0||j>=items.length)return items;const next=[...items];[next[i],next[j]]=[next[j],next[i]];return next;});
@@ -47,7 +46,7 @@ export function SkosTreePerspective({workspace}:{workspace:WorkspaceController})
    {facets.map(f=>{const samples=own?.get(f)??[],ownSum=samples.reduce((sum,sample)=>sum+sample.value,0),ownCount=samples.length,b=rolled?.get(f);return <td key={f} className="min-w-32 border-l px-2 py-1.5 text-right tabular-nums" title={"Own "+ownSum+" ("+ownCount+") · rolled "+(b?.sum??0)+" ("+(b?.count??0)+" unique samples)"}>{ownCount?number(ownSum):"—"} <span className="text-muted-foreground">/ {b?number(b.sum):"—"}</span></td>; })}</tr>,
    ...(open?children.flatMap(child=>rows(child,next,depth+1)):[])];
  };
- if(!workspace.foregroundCapabilities.perspective)return <p role="status" className="p-4 text-sm text-muted-foreground">{workspace.searchError||"Waiting for the current Results execution context…"}</p>;
+ if(!workspace.queryXml.trim())return <p role="status" className="p-4 text-sm text-muted-foreground">Waiting for the current FCT query…</p>;
  return <div className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-label="SKOS Tree perspective">
   <header className="flex items-center justify-between border-b px-3 py-2"><div><h2 className="text-sm font-semibold">SKOS Tree</h2><p className="text-xs text-muted-foreground">Current FCT scope · numeric columns show own / rolled sum</p></div><div className="flex items-center gap-2"><IncompleteWidgetIndicator source="SkosTree" localStatus={{incomplete:data?.incomplete===true,message:data?.incompleteMessage??"Virtuoso Anytime returned incomplete Tree results."}} onRetry={()=>setRetry(value=>value+1)}/>{current?.loading&&<span role="status" className="text-xs text-muted-foreground">Building Tree…</span>}</div></header>
   <div className="min-h-0 flex-1 space-y-3 overflow-auto p-3">

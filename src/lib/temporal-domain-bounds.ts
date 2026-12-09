@@ -33,7 +33,7 @@ export const CALENDAR_DATE_FORMATS = Object.freeze([
   { id: "rfc3339", uri: "urn:maestro:date-format:rfc3339", label: "RFC 3339 timestamp", pattern: "^" + STRICT_ISO_DATE + "T" + STRICT_TIME + "(?:Z|[+-](?:0[0-9]|1[0-3]):[0-5][0-9]|[+]14:00|[-]14:00)$" },
   { id: "sql-dateTime", uri: "urn:maestro:date-format:sql-dateTime", label: "SQL date and time", pattern: "^" + STRICT_ISO_DATE + " " + STRICT_TIME + "$" },
   { id: "compact-yyyyMMdd", uri: "urn:maestro:date-format:compact-yyyyMMdd", label: "Compact yyyyMMdd", pattern: "^" + STRICT_COMPACT_DATE + "$" },
-  { id: "us-M-d-yyyy", uri: "urn:maestro:date-format:us-M-d-yyyy", label: "US M/d/yyyy", pattern: "^(?:(?:0?[13578]|1[02])/(?:0?[1-9]|[12][0-9]|3[01])|(?:0?[469]|11)/(?:0?[1-9]|[12][0-9]|30)|0?2/(?:0?[1-9]|1[0-9]|2[0-8]))/" + DATE_YEAR + "|0?2/29/" + DATE_LEAP_YEAR + "$" },
+  { id: "us-M-d-yyyy", uri: "urn:maestro:date-format:us-M-d-yyyy", label: "US M/d/yyyy", pattern: "^(?:(?:(?:0?[13578]|1[02])/(?:0?[1-9]|[12][0-9]|3[01])|(?:0?[469]|11)/(?:0?[1-9]|[12][0-9]|30)|0?2/(?:0?[1-9]|1[0-9]|2[0-8]))/" + DATE_YEAR + "|0?2/29/" + DATE_LEAP_YEAR + ")$" },
 ] as const);
 
 export type CalendarDateFormatId = typeof CALENDAR_DATE_FORMATS[number]["id"];
@@ -53,7 +53,7 @@ export function parseCalendarLexical(value: string, format: CalendarDateFormatId
     year = Number(source.slice(0, 4)); month = Number(source.slice(5, 7)); day = Number(source.slice(8, 10));
     if (format !== "iso-date") time = source.slice(11);
   }
-  const date = new Date(Date.UTC(year, month - 1, day));
+  const date = new Date(0); date.setUTCFullYear(year, month - 1, day); date.setUTCHours(0, 0, 0, 0);
   if (year < 1 || date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
   if (time) {
     const timePart = time.replace(/(?:Z|[+-][0-9]{2}:[0-9]{2})$/, "");

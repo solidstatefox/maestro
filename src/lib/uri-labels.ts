@@ -1,5 +1,6 @@
 import { BoundedValueCache } from "./bounded-value-cache";
 import { observeProxyFetch } from "./proxy-transport-observation";
+import { setCuriePrefixProviders } from "./rdf-prefixes";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
 
 const uriToShortform = new BoundedValueCache<string>(10000,2*1024*1024);
@@ -144,6 +145,7 @@ export function rememberNamespaceMetadata(input: unknown) {
 
 /** Replace the active community prefix map; never overwrite actual RDF labels. */
 export function setNamespacePrefixSource(prefixes: Record<string, string>) {
+  setCuriePrefixProviders(prefixes);
   namespaceToPrefix.clear();
   for (const item of KNOWN_NAMESPACE_METADATA) namespaceToPrefix.set(item.namespace, item.prefix);
   for (const [prefix, namespace] of Object.entries(prefixes)) {

@@ -6,7 +6,8 @@ import { ErrorDetails } from "@/components/ui/error-details";
 import { useProviderWidgetLifecycle } from "@/canvas/diagnostics/use-provider-widget-lifecycle";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { snapshotFctQueryXml, type FctQueryNode } from "@/lib/fct-query-api";
+import { serializeFctQuery, snapshotFctQueryXml, type FctQueryNode } from "@/lib/fct-query-api";
+import { spawnInlineDerivedFacet } from "@/lib/fct-derived-facets";
 import { readMaestroWidgetTimeouts } from "@/lib/maestro-query-timeouts";
 import { cachedFetchFct, maestroQueryFetch } from "@/lib/client-query-cache";
 import { buildFctTemporalDomainSparql } from "@/lib/fct-count-sparql";
@@ -56,35 +57,91 @@ function normalizedBucket(value: string, resolution: Resolution) {
 /** Clone the live query, remove only this facet's date range, and move its view
  * to the matching Personal property, retaining graph scope and other filters. */
 function calendarQuery(queryXml: string, property: string, resolution: Resolution, formats?: readonly string[]): string | null {
-  const doc = new DOMParser().parseFromString(snapshotFctQueryXml(queryXml, "data"), "application/xml");
-  if (doc.querySelector("parsererror")) return null;
-  const view = Array.from(doc.getElementsByTagName("*")).find(el => el.localName === "view");
-  if (!view?.parentElement) return null;
-  const scope = view.parentElement;
-  const facet = Array.from(scope.children).find(el => el.localName === "property" && createFctIriContext().equals(el.getAttribute("iri") ?? "", property, el, el));
-  if (!facet) return null;
-  Array.from(facet.children).filter(el => el.localName === "value").forEach(el => el.remove());
-  // The view-bearing date property is bound by ordinary FCT traversal.
-  view.remove();
-  facet.appendChild(view);
-  const carrierId = facet.getAttribute("id") ?? "";
-  if (!/^[a-z][a-z0-9]*$/.test(carrierId)) return null;
+  const sourceXml = snapshotFctQueryXml(queryXml, "data");
+  const tree = parseFctQueryXml(sourceXml);
+  if (!tree) return null;
+
+  // Locate the active view and its owning scope. The date property may either
+  // be a sibling of the view or the relationship that currently owns it.
+  let view: FctQueryNode | null = null;
+  let viewParent: FctQueryNode | null = null;
+  let viewSiblings: FctQueryNode[] | null = null;
+  const locateView = (nodes: FctQueryNode[], parent: FctQueryNode | null = null): boolean => {
+    if (nodes.some(node => node.name === "view")) {
+      view = nodes.find(node => node.name === "view") ?? null;
+      viewParent = parent;
+      viewSiblings = nodes;
+      return true;
+    }
+    for (const node of nodes) if (locateView(node.children, node)) return true;
+    return false;
+  };
+  if (!locateView(tree.children) || !view) return null;
+
+  const matchesProperty = (node: FctQueryNode) =>
+    (node.name === "property" || node.name === "property-of") &&
+    createFctIriContext().equals(node.attributes.iri ?? "", property);
+  const source = viewParent && matchesProperty(viewParent)
+    ? viewParent
+    : viewSiblings?.find(matchesProperty) ?? null;
+  if (!source || !source.attributes.rid) return null;
+
+  const carrierId = source.id;
+  if (!/^[a-z][a-z0-9]*$/.test(carrierId) || !/^[a-z][a-z0-9]*$/.test(tree.attributes.id ?? "")) return null;
   const dayExpression = calendarDayExpression(`?${carrierId}`, "min", formats);
-  const bucketLength = resolution === "years" ? 4 : resolution === "months" ? 7 : 10;
-  const bucketExpression = resolution === "weeks"
-    ? `sql:round_week(xsd:dateTime(CONCAT(${dayExpression}, "T00:00:00")))`
-    : `SUBSTR(${dayExpression}, 1, ${bucketLength})`;
-  view.setAttribute("type", resolution);
-  view.setAttribute("bucket-expr", bucketExpression);
-  // The temporal FCT compiler orders bucket expressions chronologically by default.
-  // Do not repeat the complex bucket expression as producer sort-asc: it is
-  // validated through a separate, stricter producer-sort contract.
-  view.removeAttribute("sort-asc");
-  view.removeAttribute("sort-desc");
-  view.removeAttribute("sort");
-  view.setAttribute("limit", "500");
-  view.setAttribute("offset", "0");
-  return new XMLSerializer().serializeToString(doc);
+
+  // Remove the active view and only this source property's existing value
+  // constraints from the detached clone. The live query is never mutated.
+  const stripView = (nodes: FctQueryNode[]): FctQueryNode[] => nodes.flatMap(node => {
+    if (node.name === "view") return [];
+    const children = stripView(node.children);
+    return node.id === source.id
+      ? [{ ...node, children: children.filter(child => child.name !== "value") }]
+      : [{ ...node, children }];
+  });
+  const withoutView = { ...tree, children: stripView(tree.children) };
+
+  // Use the existing FCT Derived Facet contract. The compiler binds the
+  // normalized day expression to a canonical derived node ID; the ordinary
+  // LIST view then groups/counts those bound values like any other facet.
+  const priorIds = new Set<string>();
+  const collectIds = (nodes: FctQueryNode[]) => nodes.forEach(node => {
+    priorIds.add(node.id);
+    collectIds(node.children);
+  });
+  collectIds(tree.children);
+  const derivedTree = spawnInlineDerivedFacet(withoutView, source.id, "Calendar day", dayExpression, "inline");
+  let derived: FctQueryNode | null = null;
+  const findNewDerived = (nodes: FctQueryNode[]) => {
+    for (const node of nodes) {
+      if (!priorIds.has(node.id) && node.attributes.derive === "inline" && node.attributes.pid === source.attributes.rid) {
+        derived = node;
+        return;
+      }
+      findNewDerived(node.children);
+      if (derived) return;
+    }
+  };
+  findNewDerived(derivedTree.children);
+  if (!derived) return null;
+
+  const listView: FctQueryNode = {
+    ...view,
+    attributes: {
+      ...view.attributes,
+      type: "list",
+      "count-expr": `COUNT(DISTINCT ?${tree.attributes.id})`,
+      "sort-asc": `?${derived.id}`,
+      limit: "500",
+      offset: "0",
+    },
+    children: [],
+  };
+  const attachView = (nodes: FctQueryNode[]): FctQueryNode[] => nodes.map(node =>
+    node.id === derived!.id ? { ...node, children: [...node.children, listView] }
+      : { ...node, children: attachView(node.children) }
+  );
+  return serializeFctQuery({ ...derivedTree, children: attachView(derivedTree.children) });
 }
 /** Preserve the live query's focus, removing only this facet's own range. */
 type TemporalDomainRequest = { query: string; addr: string } | { error: string };

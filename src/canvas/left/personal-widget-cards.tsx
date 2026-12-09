@@ -224,7 +224,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                 <ProviderIcon name={selectedProviderChoice.icon} fallbackName="sliders-horizontal" className="size-3.5"/>
                 <ChevronDown className="size-3 shrink-0"/>
               </span>), {"type":"button", "onMouseEnter":(()=>setProviderMenuOpen(widgetKey+"|provider")),
-                "onClick":(()=>setProviderFeatures(current=>({...current,[providerFeatureKey]:!providerEnabled})),
+                "onClick":(()=>{setProviderFeatures(current=>({...current,[providerFeatureKey]:!providerEnabled}));}),
                 "aria-label":("Toggle Personal facet provider: "+selectedProviderChoice.label), "aria-pressed":(providerEnabled),
                 "title":("Toggle "+selectedProviderChoice.label+"; hover to choose provider")})}</DropdownMenuTrigger>
               <DropdownMenuContent align="end">

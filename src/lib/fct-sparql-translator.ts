@@ -736,6 +736,7 @@ function compileConstraints(
         const related = variable(state.variableOverrides?.get(nodeId) ?? nodeId);
         patterns.push({kind:"bind",as:related,expression:{kind:"function",name:"REPLACE",args:[
           termExpr(extracted),termExpr(literalTerm("^\\s+|\\s+$")),termExpr(literalTerm(""))]}});
+        if (state.variableOverrides?.has(nodeId)) patterns.push({kind:"bind",expression:termExpr(related),as:variable(nodeId)});
         patterns.push({kind:"filter",expression:binary(">",{kind:"function",name:"STRLEN",args:[termExpr(related)]},termExpr({kind:"raw-term",value:"0"}))});
         if (node.attributes.rid) state.relationBindings.set(node.attributes.rid, related);
         if (node.children.some(child=>child.name==="view")) {

@@ -662,6 +662,9 @@ function compileConstraints(
         if (branchState.focusParent) state.focusParent = branchState.focusParent;
         if (branchState.focusAncestors) state.focusAncestors = branchState.focusAncestors;
         state.statusBindings.push(...branchState.statusBindings.slice(state.statusBindings.length));
+        state.grouping.push(...branchState.grouping.slice(state.grouping.length));
+        if (state.badgeColumns && branchState.badgeColumns)
+          state.badgeColumns.push(...branchState.badgeColumns.slice(state.badgeColumns.length));
         for (const [rid, term] of branchState.relationBindings) if (!state.relationBindings.has(rid)) state.relationBindings.set(rid, term);
         branches.push(branch);
       }

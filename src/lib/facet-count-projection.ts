@@ -26,11 +26,21 @@ function scalar(query:string, domain:"numeric"|"temporal"|null, expected?:string
   return {count:count[1],...(domain?names:{})};
 }
 function domainProjection(rest:string,domain:"numeric"|"temporal",names:{min:string;max:string}):string|null{
-  const seen=new Set<string>();let source:string|undefined;const sourcePattern=domain==="numeric"?"[A-Za-z_][A-Za-z0-9_]*":"facetLex";
+  const seen=new Set<string>();let source:string|undefined;let temporalMode:"lexical"|"day"|undefined;
   for(let i=0;i<2;i++){
-    const match=new RegExp(`^\\s*\\(\\s*(MIN|MAX)\\s*\\(\\s*\\?(${sourcePattern})\\s*\\)\\s+AS\\s+\\?([A-Za-z_][A-Za-z0-9_]*)\\s*\\)`,"i").exec(rest);
+    const match=/^\\s*\\(\\s*(MIN|MAX)\\s*\\(\\s*\\?([A-Za-z_][A-Za-z0-9_]*)\\s*\\)\\s+AS\\s+\\?([A-Za-z_][A-Za-z0-9_]*)\\s*\\)/i.exec(rest);
     if(!match)return null;const kind=match[1].toLowerCase() as "min"|"max";
-    if(match[3]!==names[kind]||seen.has(kind)||source!==undefined&&source!==match[2])return null;source=match[2];seen.add(kind);rest=rest.slice(match[0].length);
+    if(match[3]!==names[kind]||seen.has(kind))return null;
+    if(domain==="temporal"){
+      const mode=match[2]==="facetLex"?"lexical"
+        :(kind==="min"&&match[2]==="facetMinDay"||kind==="max"&&match[2]==="facetMaxDay")?"day":undefined;
+      if(!mode||temporalMode!==undefined&&temporalMode!==mode)return null;
+      temporalMode=mode;
+    }else{
+      if(source!==undefined&&source!==match[2])return null;
+      source=match[2];
+    }
+    seen.add(kind);rest=rest.slice(match[0].length);
   }return rest;
 }
 export function facetCountProjection(query:string,numeric=false,temporal=false):FacetCountProjection|null{

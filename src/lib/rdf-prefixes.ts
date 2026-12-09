@@ -32,7 +32,7 @@ export type CurieFactory = {
 export function createCurieFactory(providers: Readonly<Record<string,string>> = {}): CurieFactory {
   const prefixToNamespace: Record<string,string> = { ...RDF_PREFIX_TO_NAMESPACE };
   for (const [prefix, namespace] of Object.entries(providers)) {
-    if (/^[A-Za-z][A-Za-z0-9_-]*$/.test(prefix) && /^https?:\\/\\//i.test(namespace) && !prefixToNamespace[prefix]) {
+    if (/^[A-Za-z][A-Za-z0-9_-]*$/.test(prefix) && (namespace.startsWith("http://") || namespace.startsWith("https://")) && !prefixToNamespace[prefix]) {
       prefixToNamespace[prefix] = namespace;
     }
   }

@@ -197,6 +197,9 @@ export async function clearMaestroStorage(): Promise<void> {
       transaction.onerror = () => reject(transaction.error ?? new Error("Could not clear IndexedDB."));
       transaction.onabort = () => reject(transaction.error ?? new Error("IndexedDB clear was aborted."));
     });
+  } catch (error) {
+    browserLog.error("storage.indexeddb.clear-failed", error);
+    throw error;
   }
 }
 

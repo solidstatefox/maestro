@@ -168,12 +168,19 @@ const binary = (operator: string, left: SparqlExpression, right: SparqlExpressio
 /** Parse producer-supplied SPARQL ORDER BY expressions.
  * sort-asc/sort-desc are an opaque producer contract: the compiler does not
  * resolve FCT node IDs, rewrite variables, or infer provider semantics. */
-function parseFctSortOrders(_root: XmlNode, viewNode: XmlNode | null): SparqlOrder[] {
+function parseFctSortOrders(root: XmlNode, viewNode: XmlNode | null): SparqlOrder[] {
   const ascending = (viewNode?.attributes["sort-asc"] ?? "").trim();
   const descending = (viewNode?.attributes["sort-desc"] ?? "").trim();
   if (ascending && descending) throw new Error("Malformed FCT Query: specify either sort-asc or sort-desc, not both.");
   const source = ascending || descending;
   if (!source) return [];
+  const knownNodeIds = new Set<string>();
+  const collectIds = (node: XmlNode) => {
+    const id = node.attributes.id ?? "";
+    if (/^[a-z][a-z0-9]*$/.test(id)) knownNodeIds.add(id);
+    for (const child of node.children) collectIds(child);
+  };
+  collectIds(root);
   if (source.length > 8192) throw new Error("Malformed FCT Query: sort expression exceeds 8192 characters.");
   const expressions: string[] = [];
   let start = 0, depth = 0, quote = "", iri = false, escaped = false;
@@ -207,6 +214,13 @@ function parseFctSortOrders(_root: XmlNode, viewNode: XmlNode | null): SparqlOrd
     const explicit = /^(ASC|DESC)\s*\(([\s\S]+)\)$/i.exec(sourceExpression);
     const expression = explicit ? explicit[2].trim() : sourceExpression;
     if (!expression) fail();
+    const withoutLiterals = expression
+      .replace(/"(?:\\\\.|[^"\\\\])*"|'(?:\\\\.|[^'\\\\])*'/g, "")
+      .replace(/<[^>]*>/g, "");
+    const referencedIds = [...withoutLiterals.matchAll(/\\?([a-z][a-z0-9]*)/g)].map(match => match[1]);
+    if (!referencedIds.length || referencedIds.some(id => !knownNodeIds.has(id))) {
+      throw new Error("Malformed FCT Query: sort expression references an unknown FCT node ID.");
+    }
     return {
       expression: termExpr({ kind: "raw-term", value: expression }),
       direction: explicit ? explicit[1].toUpperCase() as "ASC" | "DESC" : ascending ? "ASC" : "DESC",

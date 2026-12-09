@@ -24,6 +24,7 @@ export function SkosTreePerspective({workspace}:{workspace:WorkspaceController})
  const [davExpanded,setDavExpanded]=useState<Set<string>>(new Set());
  const [davLoading,setDavLoading]=useState<Set<string>>(new Set());
  const [davErrors,setDavErrors]=useState<Map<string,string>>(new Map());
+ const [selectedDavUri,setSelectedDavUri]=useState("");
  const davControllers=useRef(new Map<string,AbortController>());
  useEffect(()=>()=>{for(const controller of davControllers.current.values())controller.abort();davControllers.current.clear();},[]);
  const loadDavChildren=(uri:string,force=false)=>{
@@ -46,7 +47,7 @@ export function SkosTreePerspective({workspace}:{workspace:WorkspaceController})
   let url:URL;try{url=new URL(davRoot.trim());}catch{setDavErrors(new Map([["root","Enter a valid WebDAV collection URI."]]));return;}
   if(url.protocol!=="http:"&&url.protocol!=="https:"){setDavErrors(new Map([["root","WebDAV requires an HTTP or HTTPS URI."]]));return;}
   const uri=url.toString(),parts=url.pathname.split("/").filter(Boolean);let label=url.host;try{label=decodeURIComponent(parts.at(-1)??url.host);}catch{label=parts.at(-1)??url.host;}
-  for(const pending of davControllers.current.values())pending.abort();davControllers.current.clear();setDavRoot(uri);setDavNodes(new Map([[uri,{href:uri,displayName:label,collection:true}]]));setDavChildren(new Map());setDavErrors(new Map());setDavExpanded(new Set([uri]));setDavLoading(new Set());loadDavChildren(uri,true);
+  for(const pending of davControllers.current.values())pending.abort();davControllers.current.clear();setDavRoot(uri);setSelectedDavUri(uri);setDavNodes(new Map([[uri,{href:uri,displayName:label,collection:true}]]));setDavChildren(new Map());setDavErrors(new Map());setDavExpanded(new Set([uri]));setDavLoading(new Set());loadDavChildren(uri,true);
  };
  const toggleDavCollection=(uri:string)=>{
   const wasOpen=davExpanded.has(uri);
@@ -72,11 +73,11 @@ export function SkosTreePerspective({workspace}:{workspace:WorkspaceController})
    const resource=davNodes.get(iri);if(!resource)return [];
    const children=davChildren.get(iri)??[],open=davExpanded.has(iri),next=new Set(path);next.add(iri);
    const details=[resource.contentLength!==undefined?number(resource.contentLength)+" bytes":"",resource.lastModified??"",resource.contentType??""].filter(Boolean).join(" · ");
-   return [<tr key={[...path,iri].join("|")} className="border-b hover:bg-muted/30">
+   return [<tr key={[...path,iri].join("|")} aria-selected={selectedDavUri===iri} className={`border-b hover:bg-muted/30 ${selectedDavUri===iri?"bg-accent/60":""}`}>
     <td className="min-w-64 px-2 py-1.5" title={iri}><div className="flex items-center gap-1" style={{paddingInlineStart:depth*18}}>
      {resource.collection?<button type="button" className="size-5" aria-expanded={open} aria-label={(open?"Collapse ":"Expand ")+resource.displayName} onClick={()=>toggleDavCollection(iri)}>{open?<ChevronDown className="size-4"/>:<ChevronRight className="size-4"/>}</button>:<span className="size-5"/>}
      {resource.collection?<Folder className="size-4 shrink-0 text-amber-600"/>:<File className="size-4 shrink-0 text-muted-foreground"/>}
-     <span className="truncate font-medium">{resource.displayName}</span>
+     <button type="button" aria-pressed={selectedDavUri===iri} onClick={()=>setSelectedDavUri(iri)} className="min-w-0 truncate text-left font-medium hover:underline">{resource.displayName}</button>
      {davLoading.has(iri)&&<span className="text-[10px] text-muted-foreground">Loading…</span>}
     </div></td><td className="break-all px-2 py-1.5 text-[10px] text-muted-foreground" title={iri}>{details||iri}
      {davErrors.has(iri)&&<span className="ml-2 text-destructive">{davErrors.get(iri)} <button type="button" className="underline" onClick={()=>loadDavChildren(iri,true)}>Retry</button></span>}
@@ -122,7 +123,7 @@ export function SkosTreePerspective({workspace}:{workspace:WorkspaceController})
    {sourceMode==="skos"&&data&&facets.length===0&&<p className="text-xs text-muted-foreground">No numeric facets were found; the hierarchy remains available.</p>}
    {sourceMode==="skos"&&data&&data.hierarchy.roots.length===0&&<p className="text-sm text-muted-foreground">No SKOS hierarchy was found in the current FCT population.</p>}
    {sourceMode==="skos"&&data&&data.hierarchy.cycleEdges.length>0&&<p className="text-xs text-muted-foreground">{data.hierarchy.cycleEdges.length} cyclic edges are omitted from recursive display.</p>}
-   {sourceMode==="dav"&&davRoot&&<div className="overflow-auto rounded border"><table className="w-full border-collapse text-xs"><thead className="sticky top-0 bg-muted"><tr><th className="border-b px-2 py-2 text-left">WebDAV resource</th><th className="border-b px-2 py-2 text-left">Properties</th></tr></thead><tbody>{rows(davRoot,new Set(),0)}</tbody></table></div>}
+   {sourceMode==="dav"&&davRoot&&<div className="overflow-auto rounded border"><table className="w-full border-collapse text-xs"><thead className="sticky top-0 bg-muted"><tr><th className="border-b px-2 py-2 text-left">WebDAV resource</th><th className="border-b px-2 py-2 text-left">Properties</th></tr></thead><tbody>{rows(davRoot,new Set(),0)}</tbody></table></div>}{selectedDavUri&&davNodes.get(selectedDavUri)&&<section className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-xs" aria-label="Selected WebDAV resource"><div className="min-w-0"><h3 className="font-semibold">{davNodes.get(selectedDavUri)!.displayName}</h3><p className="break-all text-muted-foreground">{selectedDavUri}</p></div><a href={selectedDavUri} target="_blank" rel="noreferrer" className="shrink-0 rounded border px-2 py-1 font-medium hover:bg-accent">Open resource</a></section>}
    {sourceMode==="dav"&&!davRoot&&<p className="text-sm text-muted-foreground">Enter a WebDAV collection URI to browse its immediate children.</p>}
   </div>
  </div>;

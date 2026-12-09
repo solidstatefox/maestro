@@ -689,7 +689,7 @@ function compileConstraints(
         try {
           // Available variables are the canonical variables of relationships
           // actually compiled in this scope, including their ancestors.
-          const permitted = new Set<string>([state.references?.rootId || "", ...Array.from(state.relationBindings.values()).filter(t=>t.kind==="variable").map(t=>(t as {name:string}).name)]);
+          const permitted = new Set<string>([state.references?.rootId || "", ...Array.from(state.relationBindings.values()).filter(t=>t.kind==="variable").map(t=>(t as {name:string}).name), ...Array.from(state.variableOverrides?.keys() ?? [])]);
           validateInlineFctExpression(expression,permitted,allowedBifFunctionsFromChain(node.attributes.functionChain));
         } catch (e) {errors.push(e instanceof Error?e.message:String(e));continue;}
         const correlatedSubject = state.references?.subjects.get(id);

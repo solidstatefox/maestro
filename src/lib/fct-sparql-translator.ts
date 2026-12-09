@@ -1511,7 +1511,11 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
   if (xmlValuePage) {
     if (rootValues.length > 100) throw new Error("FCT XML resource pages are limited to 100 RDF terms.");
     const terms = rootValues.map(node => valueTerm(node, true));
-    if (terms.some(term => !term)) throw new Error("Invalid RDF term in list-values resource page.");
+    const rejected = rootValues.flatMap((node, index) => terms[index] ? [] : [{
+      index, id: node.attributes.id ?? "", datatype: node.attributes.datatype ?? "",
+      lang: node.attributes["xml:lang"] ?? node.attributes.lang ?? "", value: node.text.slice(0, 512),
+    }]);
+    if (rejected.length) throw new Error(`Invalid RDF term in list-values resource page: ${JSON.stringify(rejected)}`);
     constraints.push({ kind: "values", variable: variable(rootId), values: terms as SparqlTerm[] });
   } else if (multipleRootMembers) constraints.push({kind:"union",branches:rootMemberTerms.map(term=>[{kind:"bind",expression:termExpr(term!),as:variable(rootId)}])});
   compileConstraints((multipleRootMembers || xmlValuePage) ? root.children.filter(node=>node.name!=="value") : root.children,

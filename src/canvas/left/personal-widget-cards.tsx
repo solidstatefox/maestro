@@ -114,6 +114,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
 } }): ReactNode {
   const [providerFeatures, setProviderFeatures] = useState<Record<string, boolean>>({});
   const [providerMenuOpen,setProviderMenuOpen]=useState(false);
+  const [selectedProviders,setSelectedProviders]=useState<Record<string,string>>({});
   // Personal means configured by the person, not stored in their personal RDF
   // graph. Public FCT facets work when signed out; only mui:Providers and
   // personal-store actions are gated by the XState access capability.
@@ -176,7 +177,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
           const discoveryQueries = temporal?.participating?.has(widget.uri) ? temporal.discoveryQueries ?? [] : [];
           const tagCloudProvider = temporal?.tagCloudProviders?.get(widget.uri);
           const temporalProviders = temporal?.providers.get(widget.uri) ?? [];
-          const selectedTemporalProviderUri = providerFeatures[widgetKey + "|calendar-selected"] ?? temporalProviders[0]?.uri;
+          const selectedTemporalProviderUri = selectedProviders[widgetKey + "|calendar"] ?? temporalProviders[0]?.uri;
           const temporalProvider = temporalProviders.find(item=>item.uri===selectedTemporalProviderUri);
           const tagCloudFeatureKey = widgetKey + "|" + (tagCloudProvider?.uri ?? "");
           const temporalFeatureKey = widgetKey + "|" + (temporalProvider?.uri ?? "");
@@ -236,12 +237,12 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                   </button>} /><TooltipContent>{`Navigate to ${widget.excluded ? `Excluded: ${facetPropertyLabel(widget.uri)}` : facetPropertyLabel(widget.uri)} scope`}</TooltipContent></Tooltip>
                   <FacetProviderIndicator />
                   {temporalProviders.length>1&&<DropdownMenu open={providerMenuOpen} onOpenChange={setProviderMenuOpen}>
-                    <DropdownMenuTrigger asChild><button type="button" className="inline-flex max-w-40 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent" aria-label="Choose Calendar provider" title="Switch Calendar provider">
+                    <DropdownMenuTrigger asChild><button type="button" onMouseEnter={()=>setProviderMenuOpen(true)} className="inline-flex max-w-40 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent" aria-label="Choose Calendar provider" title="Switch Calendar provider">
                       <ProviderIcon name={temporalProvider?.icon??"calendar"} fallbackName="calendar" className="size-3.5"/>
                       <span className="truncate">{temporalProvider?.label??"Calendar provider"}</span><ChevronDown className="size-3 shrink-0"/>
                     </button></DropdownMenuTrigger>
                     <DropdownMenuContent align="start">
-                      {temporalProviders.map(item=><DropdownMenuItem key={item.uri} onSelect={()=>{setProviderFeatures(current=>({...current,[widgetKey + "|calendar-selected"]:item.uri}));setProviderMenuOpen(false);}}>
+                      {temporalProviders.map(item=><DropdownMenuItem key={item.uri} onSelect={()=>{setSelectedProviders(current=>({...current,[widgetKey + "|calendar"]:item.uri}));setProviderMenuOpen(false);}}>
                         <ProviderIcon name={item.icon} fallbackName="calendar" className="mr-2 size-3.5"/>{item.label||item.uri}
                       </DropdownMenuItem>)}
                     </DropdownMenuContent>

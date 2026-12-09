@@ -2,7 +2,7 @@
  * Keep it outside the client-only query store so API handlers can create
  * canonical History/bookmark queries without invoking a client reference. */
 import { ensureFctQueryIds } from "./fct-node-identity";
-import { RDF_PREFIXES, compactRdfIri } from "./rdf-prefixes";
+import { compactRdfIri, curieNamespaceDeclarations } from "./rdf-prefixes";
 import type { FctQueryNode, FctQueryTree } from "./fct-query";
 import { applyFctQueryDependencyRequirements, type FctQueryDependencyRequirements } from "./fct-query-dependencies";
 
@@ -68,8 +68,8 @@ export function serializeFctQuery(tree: FctQueryTree, requirements?: FctQueryDep
   const lexicalXml = xmlBody.replace(/\bxmlns(?::[A-Za-z][A-Za-z0-9_-]*)?="[^"]*"/g, " ");
   const usedPrefixes = new Set([...lexicalXml.matchAll(/\b([A-Za-z][A-Za-z0-9_-]*):(?=[A-Za-z0-9_])/g)].map(match => match[1]));
   const declared = new Set(Object.keys(rootAttributes).filter(name => name.startsWith("xmlns:")).map(name => name.slice(6)));
-  for (const { prefix, namespace } of RDF_PREFIXES) {
-    if (usedPrefixes.has(prefix) && !declared.has(prefix)) rootAttributes[`xmlns:${prefix}`] = namespace;
+  for (const [prefix, namespace] of Object.entries(curieNamespaceDeclarations(usedPrefixes))) {
+    if (!declared.has(prefix)) rootAttributes[`xmlns:${prefix}`] = namespace;
   }
   for (const name of Object.keys(rootAttributes)) {
     if (name.startsWith("xmlns:") && !usedPrefixes.has(name.slice(6))) delete rootAttributes[name];

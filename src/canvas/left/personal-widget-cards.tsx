@@ -220,13 +220,13 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
             pressed:providerEnabled,
             onSelect:()=>setProviderFeatures(current=>({...current,[providerFeatureKey]:!providerEnabled})),
             render:<DropdownMenu open={providerMenuOpen===widgetKey+"|provider"} onOpenChange={open=>setProviderMenuOpen(open?widgetKey+"|provider":null)}>
-              <DropdownMenuTrigger asChild><button type="button" onMouseEnter={()=>setProviderMenuOpen(widgetKey+"|provider")}
-                onClick={()=>setProviderFeatures(current=>({...current,[providerFeatureKey]:!providerEnabled}))}
-                className={"inline-flex items-center justify-center gap-1 rounded border px-1.5 text-[10px] text-muted-foreground hover:bg-accent "+(providerEnabled ? "border-sky-300 bg-sky-100 text-sky-800 dark:border-sky-700 dark:bg-sky-900/70 dark:text-sky-100" : "")}
-                aria-label={"Toggle Personal facet provider: "+selectedProviderChoice.label} aria-pressed={providerEnabled} title={"Toggle "+selectedProviderChoice.label+"; hover to choose provider"}>
+              <DropdownMenuTrigger asChild>{completeFacetButton(facetButtonFactory(<span className="inline-flex items-center gap-0.5">
                 <ProviderIcon name={selectedProviderChoice.icon} fallbackName="sliders-horizontal" className="size-3.5"/>
-                <span className="max-w-24 truncate">{selectedProviderChoice.label}</span><ChevronDown className="size-3 shrink-0"/>
-              </button></DropdownMenuTrigger>
+                <ChevronDown className="size-3 shrink-0"/>
+              </span>), {"type":"button", "onMouseEnter":(()=>setProviderMenuOpen(widgetKey+"|provider")),
+                "onClick":(()=>setProviderFeatures(current=>({...current,[providerFeatureKey]:!providerEnabled})),
+                "aria-label":("Toggle Personal facet provider: "+selectedProviderChoice.label), "aria-pressed":(providerEnabled),
+                "title":("Toggle "+selectedProviderChoice.label+"; hover to choose provider")})}</DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 {providerChoices.map(item=><DropdownMenuItem key={item.key} onSelect={()=>{
                   setSelectedProviders(current=>({...current,[widgetKey+"|provider"]:item.key}));

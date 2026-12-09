@@ -57,7 +57,7 @@ function exportAnalysisTable(table:AnalysisTable,format:"csv"|"html",compare:boo
 }
 
 export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController }) {
- const { activeBreadcrumbIndex, analysisColumnWidths, analysisSortCarrierId, analysisSort, setAnalysisSort, analysisError, analysisLoading, analysisRowKeys, analysisSelectedKeys, analysisSelectionPageKey, analysisTable, analysisValuesError, analyzeBreadcrumbTrail, analyzeHistogram, analyzeTableHeaderNodes, availableCompareFacets, changeResultsPage, effectiveCompareFacet, effectivePageSize, effectiveResultsTotalCount, histogramColumns, isCompareAnalysis, isSearching, readyAnalysisValues, results, resultsBatchRequestPending, resultsPageComplete, resultsPageSize, resultsPageSizeOptions, resultsUiPage, selectedAnalysisUri, setAnalysisSelection, setCentralTab, setCompareFacet, setResultsPageSize, setResultsUiPage, setSelectedUri, setWorkspaceTab, toggleAnalysisRow, visibleResultsPage, workspaceTab } = workspace;
+ const { activeBreadcrumbIndex, analysisColumnWidths, analysisSortCarrierId, analysisSort, analysisSorts, setAnalysisSort, analysisError, analysisLoading, analysisRowKeys, analysisSelectedKeys, analysisSelectionPageKey, analysisTable, analysisValuesError, analyzeBreadcrumbTrail, analyzeHistogram, analyzeTableHeaderNodes, availableCompareFacets, changeResultsPage, effectiveCompareFacet, effectivePageSize, effectiveResultsTotalCount, histogramColumns, isCompareAnalysis, isSearching, readyAnalysisValues, results, resultsBatchRequestPending, resultsPageComplete, resultsPageSize, resultsPageSizeOptions, resultsUiPage, selectedAnalysisUri, setAnalysisSelection, setCentralTab, setCompareFacet, setResultsPageSize, setResultsUiPage, setSelectedUri, setWorkspaceTab, toggleAnalysisRow, visibleResultsPage, workspaceTab } = workspace;
  const [compactColumns,setCompactColumns] = useState(true);
  const { renderScopeValueBadge, renderRootBreadcrumb, renderPathBreadcrumb } = createBreadcrumbRenderers(workspace);
  const analysisSortKinds = new Map(analyzeTableHeaderNodes.map(header => {
@@ -150,6 +150,7 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
                     label={isCompareAnalysis ? "Compare Table" : "Table"}
                     tableStyle={analysisTable.tableStyle} headerStyle={analysisTable.headerStyle} cellStyle={analysisTable.cellStyle} compactColumns={compactColumns}
                     sort={analysisSort}
+                    sorts={analysisSorts}
                     onSortChange={setAnalysisSort}
                     selectedKeys={analysisSelectedKeys}
                     onToggle={toggleAnalysisRow}

@@ -160,10 +160,12 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
           const canGroupByFacet = workspaceTab === "browse" && groupByOptions.some((option) => option.key === groupOptionKey);
           const inspectorXml = widget.valuesQueryXml ?? serializeFctQuery(createPersonalFacetValuesQuery(queryTree, widget.uri, valueRelationship.direction,
             { limit: workspace.leftWidgetLimits.personalFacets, offset: 0 }, undefined, valueRelationship.href));
-          const numericProvider = temporal?.numericProviders?.find(provider =>
+          const numericProviders = (temporal?.numericProviders ?? []).filter(provider =>
             (boundNode?.id ? provider.eligibleNodes?.includes(boundNode.id) ?? false : provider.eligibleProperties?.includes(widget.uri)) &&
             provider.projections.some(p => p.alias === "min") &&
             provider.projections.some(p => p.alias === "max"));
+          const selectedNumericProviderUri = selectedProviders[widgetKey + "|numeric"] ?? numericProviders[0]?.uri;
+          const numericProvider = numericProviders.find(provider => provider.uri === selectedNumericProviderUri);
           // The datatype probe is over the complete list scope, not the visible page.
           // Verify the actual relocated view is on the same canonical relationship.
           const evidenceDoc = widget.nativeFiniteEvidence && widget.valuesQueryXml && widget.datatypeEvidenceScope === temporal?.queryXml && widget.datatypeEvidenceScope === serializeFctQuery(ordinaryFctExecutionTree(queryTree)) && !widget.loading && !widget.error && !alias && boundNode &&
@@ -244,6 +246,17 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                     <DropdownMenuContent align="start">
                       {temporalProviders.map(item=><DropdownMenuItem key={item.uri} onSelect={()=>{setSelectedProviders(current=>({...current,[widgetKey + "|calendar"]:item.uri}));setProviderMenuOpen(null);}}>
                         <ProviderIcon name={item.icon} fallbackName="calendar" className="mr-2 size-3.5"/>{item.label||item.uri}
+                      </DropdownMenuItem>)}
+                    </DropdownMenuContent>
+                  </DropdownMenu>}
+                  {numericProviders.length>1&&<DropdownMenu open={providerMenuOpen===widgetKey+"|numeric"} onOpenChange={open=>setProviderMenuOpen(open?widgetKey+"|numeric":null)}>
+                    <DropdownMenuTrigger asChild><button type="button" onMouseEnter={()=>setProviderMenuOpen(widgetKey+"|numeric")} className="inline-flex max-w-40 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent" aria-label="Choose Numeric provider" title="Switch Numeric provider">
+                      <ProviderIcon name={numericProvider?.icon??"calculator"} fallbackName="calculator" className="size-3.5"/>
+                      <span className="truncate">{numericProvider ? toLabel(numericProvider.uri) : "Numeric provider"}</span><ChevronDown className="size-3 shrink-0"/>
+                    </button></DropdownMenuTrigger>
+                    <DropdownMenuContent align="start">
+                      {numericProviders.map(item=><DropdownMenuItem key={item.uri} onSelect={()=>{setSelectedProviders(current=>({...current,[widgetKey + "|numeric"]:item.uri}));setProviderMenuOpen(null);}}>
+                        <ProviderIcon name={item.icon} fallbackName="calculator" className="mr-2 size-3.5"/>{toLabel(item.uri)}
                       </DropdownMenuItem>)}
                     </DropdownMenuContent>
                   </DropdownMenu>}

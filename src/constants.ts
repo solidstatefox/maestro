@@ -13,3 +13,15 @@ export const VERSION_0_8 = "0.8" as const;
 export const VERSION_0_9 = "0.9" as const;
 /** New documents use the current format; restored documents retain their declared version. */
 export const CURRENT_FCT_QUERY_VERSION = VERSION_0_9;
+
+/** Lucide icon names used for RDF datatype column headers. */
+export const MAESTRO_DATATYPE_ICONS = {
+  text: "letters",
+  numeric: "numbers",
+  datetime: "calendar-clock",
+  date: "calendar",
+  time: "clock",
+  uri: "link",
+  image: "image",
+  bnode: "hat-glasses",
+} as const;

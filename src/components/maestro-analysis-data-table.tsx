@@ -3,7 +3,8 @@
 import {useCallback,useEffect,useMemo,useState,isValidElement,type ReactNode,type CSSProperties} from "react";
 import {CompactSelection,DataEditor,GridCellKind,getDefaultTheme,type GridCell,type GridColumn,type GridSelection,type Item,type Theme} from "@glideapps/glide-data-grid";
 import { useMaestroVisualTheme } from "@/components/theme-provider";
-import { ArrowDownAZ, ArrowDownZA, ArrowDown01, ArrowDown10, ClockArrowUp, ClockArrowDown, CalendarArrowUp, CalendarArrowDown, CableCar, CaseSensitive, Hash, CalendarClock, CalendarDays, Clock, Link as LinkIcon, Image as ImageIcon, Glasses } from "lucide-react";
+import { ArrowDownAZ, ArrowDownZA, ArrowDown01, ArrowDown10, ClockArrowUp, ClockArrowDown, CalendarArrowUp, CalendarArrowDown, CableCar, Letters, Numbers, CalendarClock, Calendar, Clock, Link, Image, HatGlasses } from "lucide-react";
+import { MAESTRO_DATATYPE_ICONS } from "@/constants";
 import type { FctSortKind } from "@/lib/fct-sort-kind";
 
 export type MaestroDataKind="text"|"numeric"|"datetime"|"date"|"time"|"uri"|"image"|"bnode";
@@ -64,8 +65,27 @@ function nodeTitle(node:ReactNode):string|undefined{
  return typeof title==="string"&&title?title:undefined;
 }
 function DatatypeIcon({kind}:{kind:MaestroDataKind}){
- const Icon=kind==="numeric"?Hash:kind==="datetime"?CalendarClock:kind==="date"?CalendarDays:kind==="time"?Clock:kind==="uri"?LinkIcon:kind==="image"?ImageIcon:kind==="bnode"?Glasses:CaseSensitive;
- return <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true"/>;
+ let iconName:string;
+ switch(kind){
+  case "text": iconName=MAESTRO_DATATYPE_ICONS.text; break;
+  case "numeric": iconName=MAESTRO_DATATYPE_ICONS.numeric; break;
+  case "datetime": iconName=MAESTRO_DATATYPE_ICONS.datetime; break;
+  case "date": iconName=MAESTRO_DATATYPE_ICONS.date; break;
+  case "time": iconName=MAESTRO_DATATYPE_ICONS.time; break;
+  case "uri": iconName=MAESTRO_DATATYPE_ICONS.uri; break;
+  case "image": iconName=MAESTRO_DATATYPE_ICONS.image; break;
+  case "bnode": iconName=MAESTRO_DATATYPE_ICONS.bnode; break;
+ }
+ switch(iconName){
+  case MAESTRO_DATATYPE_ICONS.text: return <Letters className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true"/>;
+  case MAESTRO_DATATYPE_ICONS.numeric: return <Numbers className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true"/>;
+  case MAESTRO_DATATYPE_ICONS.datetime: return <CalendarClock className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true"/>;
+  case MAESTRO_DATATYPE_ICONS.date: return <Calendar className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true"/>;
+  case MAESTRO_DATATYPE_ICONS.time: return <Clock className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true"/>;
+  case MAESTRO_DATATYPE_ICONS.uri: return <Link className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true"/>;
+  case MAESTRO_DATATYPE_ICONS.image: return <Image className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true"/>;
+  case MAESTRO_DATATYPE_ICONS.bnode: return <HatGlasses className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true"/>;
+ }
 }
 export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onToggleAll,label,onColumnResize,tableStyle,cellStyle,compactColumns=false,sort=null,sorts,onSortChange,rowMarkerStartIndex=1}:{
  columns:MaestroDataColumn[];rows:MaestroDataRow[];selectedKeys:string[];

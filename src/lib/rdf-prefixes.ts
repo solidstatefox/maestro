@@ -21,6 +21,21 @@ export const RDF_PREFIX_TO_NAMESPACE: Readonly<Record<string,string>> = Object.f
  * Sheet-selected prefix providers are registered here by the workspace; pure
  * server callers retain the deterministic built-in registry. */
 let activePrefixToNamespace: Readonly<Record<string,string>> = RDF_PREFIX_TO_NAMESPACE;
+const generatedPrefixToNamespace = new Map<string, string>();
+const generatedNamespaceToPrefix = new Map<string, string>();
+let nextGeneratedNamespacePrefix = 1;
+
+function generatedNamespacePrefix(namespace: string): string {
+  const existing = generatedNamespaceToPrefix.get(namespace);
+  if (existing) return existing;
+  let prefix = "";
+  do { prefix = `ns${nextGeneratedNamespacePrefix++}`; }
+  while (Object.prototype.hasOwnProperty.call(activePrefixToNamespace, prefix) ||
+    generatedPrefixToNamespace.has(prefix));
+  generatedNamespaceToPrefix.set(namespace, prefix);
+  generatedPrefixToNamespace.set(prefix, namespace);
+  return prefix;
+}
 
 export type CurieFactory = {
   expand(value: string): string;
@@ -30,7 +45,10 @@ export type CurieFactory = {
 };
 
 export function createCurieFactory(providers: Readonly<Record<string,string>> = {}, overrideBuiltins = false): CurieFactory {
-  const prefixToNamespace: Record<string,string> = { ...RDF_PREFIX_TO_NAMESPACE };
+  const prefixToNamespace: Record<string,string> = {
+    ...RDF_PREFIX_TO_NAMESPACE,
+    ...Object.fromEntries(generatedPrefixToNamespace),
+  };
   for (const [prefix, namespace] of Object.entries(providers)) {
     if (/^[A-Za-z][A-Za-z0-9_-]*$/.test(prefix) && (namespace.startsWith("http://") || namespace.startsWith("https://")) && (overrideBuiltins || !prefixToNamespace[prefix])) {
       prefixToNamespace[prefix] = namespace;
@@ -49,13 +67,29 @@ export function createCurieFactory(providers: Readonly<Record<string,string>> = 
         if (value.startsWith(namespace) && value.length > namespace.length &&
           (!match || namespace.length > match.namespace.length)) match = { prefix, namespace };
       }
+      if (!match) {
+        const hash = value.lastIndexOf("#");
+        const slash = value.lastIndexOf("/");
+        const colon = value.lastIndexOf(":");
+        const split = hash >= 0 ? hash + 1 : slash >= 0 ? slash + 1 : colon >= 0 ? colon + 1 : -1;
+        if (split > 0 && split < value.length) {
+          const namespace = value.slice(0, split);
+          const local = value.slice(split);
+          if (/^[A-Za-z0-9_][A-Za-z0-9._~-]*$/.test(local)) {
+            const prefix = generatedNamespacePrefix(namespace);
+            prefixToNamespace[prefix] = namespace;
+            namespaceToPrefix.set(namespace, prefix);
+            match = { prefix, namespace };
+          }
+        }
+      }
       return match ? match.prefix + ":" + value.slice(match.namespace.length) : undefined;
     },
     namespace(prefix: string) { return prefixToNamespace[prefix]; },
     declarations(prefixes: Iterable<string>) {
       const result: Record<string,string> = {};
       for (const prefix of new Set(prefixes)) {
-        const namespace = prefixToNamespace[prefix];
+        const namespace = prefixToNamespace[prefix] ?? generatedPrefixToNamespace.get(prefix);
         if (namespace) result[prefix] = namespace;
       }
       return result;

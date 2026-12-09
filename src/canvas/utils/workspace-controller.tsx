@@ -56,7 +56,7 @@ import { discoverAnalyses, discoverViews } from "@/lib/personal-sparql-reads";
 import { usesPerspectiveProviderHost } from "@/lib/provider-workspace-furniture";
 import { providerCatalogGraph, historyGraph } from "@/lib/graph-context";
 import { PERSONAL_PERSPECTIVE_URI, personalPerspectiveFromUri, personalPerspectiveMatchesQuery } from "@/lib/personal-perspective-ids";
-import { fctSortExpression, parseFctSortExpression, type FctSortKind } from "@/lib/fct-sort-kind";
+import { parseFctSortExpressions, serializeFctSortExpressions, type FctSortKind } from "@/lib/fct-sort-kind";
 
 
 import { callOpenApiService } from "@/lib/service-client";
@@ -2262,20 +2262,22 @@ useEffect(() => {
     };
     return findCarrier(queryTree.children, queryTree.attributes.id ?? "s1") ?? queryTree.attributes.id ?? "s1";
   })();
-  const analysisSortExpression = viewNode?.attributes["sort-asc"] || viewNode?.attributes["sort-desc"] || "";
-  const analysisSortMatch = parseFctSortExpression(analysisSortExpression);
-  const analysisSort = analysisSortMatch ? {
-    nodeId: analysisSortMatch.nodeId,
-    desc: Boolean(viewNode?.attributes["sort-desc"]),
-  } : null;
-  const setAnalysisSort = (nodeId: string, desc: boolean, kind: FctSortKind = "text") => {
+  const analysisSorts = parseFctSortExpressions(viewNode?.attributes["sort-asc"], viewNode?.attributes["sort-desc"]);
+  const analysisSort = analysisSorts[0] ?? null;
+  const setAnalysisSort = (nodeId: string, desc: boolean, kind: FctSortKind = "text", additive = false) => {
     if (!/^[a-z][a-z0-9]*$/.test(nodeId)) return;
     const activeView = findQueryNode(queryTree.children, "query-view");
     if (!activeView) return;
-    const expression = fctSortExpression(nodeId, kind);
+    const selected = { nodeId, desc, kind };
+    let nextSorts = additive
+      ? [...analysisSorts.filter(item => item.nodeId !== nodeId), selected]
+      : [selected];
+    // A Shift-click on an existing secondary key moves it to the end of the
+    // priority chain; a normal click establishes a new primary sort.
+    const serialized = serializeFctSortExpressions(nextSorts);
     let next = workbenchQueryTreeApi.setNodeAttribute(queryTree, activeView.id, "sort", null);
-    next = workbenchQueryTreeApi.setNodeAttribute(next, activeView.id, "sort-asc", desc ? null : expression);
-    next = workbenchQueryTreeApi.setNodeAttribute(next, activeView.id, "sort-desc", desc ? expression : null);
+    next = workbenchQueryTreeApi.setNodeAttribute(next, activeView.id, "sort-asc", serialized.ascending);
+    next = workbenchQueryTreeApi.setNodeAttribute(next, activeView.id, "sort-desc", serialized.descending);
     next = workbenchQueryTreeApi.setNodeAttribute(next, activeView.id, "offset", "0");
     replaceQueryTree(next);
     setResultsUiPage(0);
@@ -11414,6 +11416,7 @@ useEffect(() => {
     setResultsUiPage,
     analysisSortCarrierId,
     analysisSort,
+    analysisSorts,
     setAnalysisSort,
     setRoleValue,
     setRoleWidgetStatuses,

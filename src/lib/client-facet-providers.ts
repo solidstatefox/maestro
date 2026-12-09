@@ -119,15 +119,22 @@ export async function discoverClientFacetProviders(
     OPTIONAL { GRAPH <${ontology}> { ?property rdfs:range ?range } }
   } LIMIT 200`);
   const dateUris=new Set(dateRows.map(row=>row.provider?.value??"").filter(valid));
-  const dates:DateProviderMatch[]=[...new Map(dateRows.filter(row=>{
+  const datesByKey=new Map<string,DateProviderMatch>();
+  for (const row of dateRows) {
     const property=row.property?.value??"",accepted=row.acceptedDatatype?.value,range=row.range?.value,acceptedFormat=row.acceptedDateFormat?.value;
     const data=input.datatypeEvidence[property]??[],formats=input.dateFormatEvidence?.[property]??[];
     const datatypeMatch=Boolean(accepted&&(data.length?data.includes(accepted)&&(!range||range===accepted):range===accepted));
     const formatMatch=Boolean(acceptedFormat&&formats.some(item=>item.format===acceptedFormat&&item.count>0));
-    return datatypeMatch||formatMatch;
-  }).map(row=>({
-      uri:row.provider?.value??"",property:row.property?.value??"",label:row.label?.value??"Date/time range",icon:row.icon?.value??"",
-    })).filter(row=>valid(row.uri)&&isProviderIconName(row.icon)&&properties.includes(row.property)).map(row=>[`${row.uri}|${row.property}`,row] as const)).values()];
+    if ((!datatypeMatch&&!formatMatch)||!valid(row.provider?.value??"")||!isProviderIconName(row.icon?.value??"")||!properties.includes(property)) continue;
+    const uri=row.provider?.value??"",key=uri+"|"+property;
+    const prior=datesByKey.get(key);
+    const dateFormats=formatMatch&&acceptedFormat?[...(prior?.dateFormats??[]),acceptedFormat]:prior?.dateFormats??[];
+    datesByKey.set(key,{
+      uri,property,label:row.label?.value??"Date/time range",icon:row.icon?.value??"",
+      ...(dateFormats.length?{dateFormats:[...new Set(dateFormats)]}:{}),
+    });
+  }
+  const dates:DateProviderMatch[]=[...datesByKey.values()];
   // Generic Calendar providers define SHACL datatype constraints instead of
   // naming particular properties. Materialize actual current-scope datatype
   // evidence and validate it against the provider's RDF shape in the browser.
@@ -157,7 +164,7 @@ export async function discoverClientFacetProviders(
       signal?.throwIfAborted();
       const report=await validateCalendarEvidence(shape,property,shapeRows,evidence,formats);
       if (report.conforms && !dates.some(item=>item.property===property && item.uri===uri)) {
-        dates.push({uri,property,label:row.label?.value??"Date/time range",icon:row.icon?.value??""});
+        dates.push({uri,property,label:row.label?.value??"Date/time range",icon:row.icon?.value??"",...(formats.length?{dateFormats:formats}:{})});
       }
     }
   }

@@ -156,7 +156,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   <div role="row" aria-label="Column headers" data-maestro-grid-header="true"
     className="absolute right-0 top-0 z-20 h-[44px] overflow-visible border-b border-border bg-muted"
     style={{left:44,boxSizing:"border-box"}}>
-   <div className="flex h-full w-max items-stretch" style={{transform:`translateX(${headerScrollOffset}px)`}}>
+   <div className="flex h-full w-max items-stretch border-r border-border" style={{transform:`translateX(${headerScrollOffset}px)`}}>
     {orderedColumns.map((column,index)=>{
      const gridColumn=gridColumns[index];
      const headerWidth=gridColumn&&"width" in gridColumn?gridColumn.width:column.width??190;

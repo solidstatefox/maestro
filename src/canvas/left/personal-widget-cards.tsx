@@ -365,7 +365,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                   onRangeChange={temporal.onRangeChange}
                 />
               )}
-              <div className={numericProvider && temporal?.onNumericRangeChange && providerEnabled ? "flex min-w-0 items-start gap-2" : "contents"}>
+              <div className={numericProvider && temporal?.onNumericRangeChange && providerEnabled ? "flex w-full min-w-0 flex-nowrap items-start gap-2" : "contents"}>
                 {numericProvider && temporal?.onNumericRangeChange && providerEnabled && (
                   <NumericFacetContent provider={numericProvider} tree={queryTree} property={widget.uri}
                     selected={boundNode} nativeFiniteScope={nativeFiniteScope} onRangeChange={temporal.onNumericRangeChange} />

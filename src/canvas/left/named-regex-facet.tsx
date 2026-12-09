@@ -75,7 +75,7 @@ export function NamedRegexCreateButton({relationship,propertyUri}:{relationship?
     }catch(e){setError(e instanceof Error?e.message:String(e));}
   };
   return <>
-    <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<Regex className="size-4"/>),{"type":"button","onClick":()=>{setTab("match");setOpen(true);},"aria-label":"Add regex filter or derived facets","className":"inline-flex size-7 shrink-0 items-center justify-center rounded border border-input bg-background text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/header:opacity-100"})}/><TooltipContent>Regex filter / capture-group facets</TooltipContent></Tooltip>
+    <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<Regex className="size-4"/>),{"type":"button","onClick":()=>{setTab("match");setOpen(true);},"aria-label":"Add regex filter or derived facets","className":"opacity-0 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/header:opacity-100"})}/><TooltipContent>Regex filter / capture-group facets</TooltipContent></Tooltip>
     <Dialog open={open} onOpenChange={setOpen}><DialogContent aria-label="Regular expression" className="w-full max-w-2xl space-y-3 p-4">
       <header className="flex items-center justify-between gap-2"><h2 className="text-sm font-semibold">Regular expression</h2><button type="button" aria-label="Cancel regex dialog" onClick={close}><X className="size-4"/></button></header>
       <Tabs value={tab} onValueChange={value=>{setTab(value as "match"|"derived");setError("");}}>

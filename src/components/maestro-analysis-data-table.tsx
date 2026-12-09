@@ -79,13 +79,14 @@ function nodeTitle(node:ReactNode):string|undefined{
  const title=(node.props as {title?:unknown}).title;
  return typeof title==="string"&&title?title:undefined;
 }
-export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onToggleAll,label,onColumnResize,tableStyle,headerStyle,cellStyle,compactColumns=false,sort=null,onSortChange}:{
+export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onToggleAll,label,onColumnResize,tableStyle,headerStyle,cellStyle,compactColumns=false,sort=null,sorts,onSortChange}:{
  columns:MaestroDataColumn[];rows:MaestroDataRow[];selectedKeys:string[];
  onToggle:(key:string,checked:boolean)=>void;onToggleAll:(checked:boolean)=>void;label:string;
  headerStyle?:CSSProperties;cellStyle?:CSSProperties;tableStyle?:CSSProperties;compactColumns?:boolean;
  onColumnResize?:(id:string,width:number)=>void;
  sort?:{nodeId:string;desc:boolean}|null;
- onSortChange?:(nodeId:string,desc:boolean,kind?:FctSortKind)=>void;
+ sorts?:readonly {nodeId:string;desc:boolean}[];
+ onSortChange?:(nodeId:string,desc:boolean,kind?:FctSortKind,additive?:boolean)=>void;
 }){
  const [widths,setWidths]=useState<Record<string,number>>({});
  const [headerScrollOffset,setHeaderScrollOffset]=useState(0);
@@ -98,15 +99,20 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   const isDark=resolvedTheme==="dark"||(resolvedTheme!=="light"&&root.classList.contains("dark"));
   setTheme(createGridTheme(isDark));
  },[resolvedTheme,visualTheme]);
- const gridColumns=useMemo<GridColumn[]>(()=>columns.map(column=>({
-  id:column.id,title:(nodeText(column.heading)||column.label)+(sort && sort.nodeId===column.sortNodeId?(sort.desc?" ↓":" ↑"):""),
+ const orderedSorts=sorts??(sort?[sort]:[]);
+ const gridColumns=useMemo<GridColumn[]>(()=>columns.map(column=>{
+  const position=orderedSorts.findIndex(item=>item.nodeId===column.sortNodeId);
+  const active=position>=0?orderedSorts[position]:null;
+  return {
+  id:column.id,title:(nodeText(column.heading)||column.label)+(active?` ${position+1}${active.desc?" ↓":" ↑"}`:""),
   width:compactColumns?Math.min(column.width??190,columns.indexOf(column)===0?180:120):widths[column.id]??column.width??190,themeOverride:headerThemeFromStyle(column.headerStyle??headerStyle),
- })),[columns,sort,widths,headerStyle,compactColumns]);
- const handleHeaderSort=useCallback((column:MaestroDataColumn)=>{
+ }}),[columns,orderedSorts,widths,headerStyle,compactColumns]);
+ const handleHeaderSort=useCallback((column:MaestroDataColumn,additive=false)=>{
   const nodeId=column.sortNodeId;
   if(!nodeId||!onSortChange)return;
-  onSortChange(nodeId,sort?.nodeId===nodeId?!sort.desc:false,column.sortKind??"text");
- },[onSortChange,sort]);
+  const active=orderedSorts.find(item=>item.nodeId===nodeId);
+  onSortChange(nodeId,active?!active.desc:false,column.sortKind??"text",additive);
+ },[onSortChange,orderedSorts]);
  const selectedIndices=useMemo(()=>rows.flatMap((row,index)=>selectedKeys.includes(row.key)?[index]:[]),[rows,selectedKeys]);
  const gridSelection=useMemo<GridSelection>(()=>({...activeSelection,
   rows:selectedIndices.reduce((selection,index)=>selection.add(index),CompactSelection.empty()),
@@ -139,18 +145,19 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
     {columns.map((column,index)=>{
      const gridColumn=gridColumns[index];
      const headerWidth=gridColumn&&"width" in gridColumn?gridColumn.width:column.width??190;
-     const active=Boolean(sort&&sort.nodeId===column.sortNodeId);
+     const priority=orderedSorts.findIndex(item=>item.nodeId===column.sortNodeId);
+     const active=priority>=0?orderedSorts[priority]:null;
      return <div key={column.id} role="columnheader" aria-label={column.label}
-       aria-sort={active?(sort!.desc?"descending":"ascending"):"none"}
+       aria-sort={active?(active.desc?"descending":"ascending"):"none"}
        className="pointer-events-auto relative flex h-full shrink-0 items-center overflow-hidden border-r border-border/60 px-1.5 text-left"
        style={{width:headerWidth,...(column.headerStyle??headerStyle)}}
-       onClick={event=>{const target=event.target;if(target instanceof Element&&target.closest("button,a,input,[role='button']"))return;handleHeaderSort(column);}}>
+       onClick={event=>{const target=event.target;if(target instanceof Element&&target.closest("button,a,input,[role='button']"))return;handleHeaderSort(column,event.shiftKey);}}>
       <div className="min-w-0 flex-1 overflow-hidden pr-5">{column.heading}</div>
       {column.sortNodeId&&onSortChange&&<button type="button"
         aria-label={active?`Change sort direction for ${column.label}`:`Sort by ${column.label}`}
-        title={active?(sort!.desc?"Descending":"Ascending"):"Sort"}
-        className="absolute right-0 top-0 z-10 flex h-full w-5 items-center justify-center bg-background/90 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
-        onClick={()=>handleHeaderSort(column)}>{active?(sort!.desc?"↓":"↑"):"↕"}</button>}
+        title={active?`Priority ${priority+1} · ${active.desc?"Descending":"Ascending"} (Shift-click to reorder)`:"Sort (Shift-click to add secondary sort)"}
+        className="absolute right-0 top-0 z-10 flex h-full min-w-7 items-center justify-center gap-0.5 bg-background/90 px-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+        onClick={event=>handleHeaderSort(column,event.shiftKey)}>{active?`${priority+1}${active.desc?"↓":"↑"}`:"↕"}</button>}
      </div>;
     })}
    </div>

@@ -4,6 +4,7 @@ import {useCallback,useEffect,useMemo,useState,isValidElement,type ReactNode,typ
 import {CompactSelection,DataEditor,GridCellKind,getDefaultTheme,type GridCell,type GridColumn,type GridSelection,type Item,type Theme} from "@glideapps/glide-data-grid";
 import { useTheme } from "next-themes";
 import { useMaestroVisualTheme } from "@/components/theme-provider";
+import { ArrowDownAZ, ArrowDownZA, ArrowDown01, ArrowDown10, ClockArrowUp, ClockArrowDown, CalendarArrowUp, CalendarArrowDown, CableCar } from "lucide-react";
 import type { FctSortKind } from "@/lib/fct-sort-kind";
 
 export type MaestroDataColumn={id:string;sortNodeId?:string;sortKind?:FctSortKind;heading:ReactNode;label:string;width?:number;headerStyle?:CSSProperties};
@@ -86,10 +87,11 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
  onColumnResize?:(id:string,width:number)=>void;
  sort?:{nodeId:string;desc:boolean}|null;
  sorts?:readonly {nodeId:string;desc:boolean}[];
- onSortChange?:(nodeId:string,desc:boolean,kind?:FctSortKind,additive?:boolean)=>void;
+ onSortChange?:(nodeId:string,desc:boolean,kind?:FctSortKind,additive?:boolean,enabled?:boolean)=>void;
 }){
  const [widths,setWidths]=useState<Record<string,number>>({});
  const [headerScrollOffset,setHeaderScrollOffset]=useState(0);
+ const [resizeDrag,setResizeDrag]=useState<{id:string;startX:number;startWidth:number}|null>(null);
  const [activeSelection,setActiveSelection]=useState<GridSelection>({rows:CompactSelection.empty(),columns:CompactSelection.empty()});
  const { resolvedTheme } = useTheme();
  const { visualTheme } = useMaestroVisualTheme();
@@ -104,7 +106,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   const position=orderedSorts.findIndex(item=>item.nodeId===column.sortNodeId);
   const active=position>=0?orderedSorts[position]:null;
   return {
-  id:column.id,title:(nodeText(column.heading)||column.label)+(active?` ${position+1}${active.desc?" ↓":" ↑"}`:""),
+  id:column.id,title:"",
   width:compactColumns?Math.min(column.width??190,columns.indexOf(column)===0?180:120):widths[column.id]??column.width??190,themeOverride:headerThemeFromStyle(column.headerStyle??headerStyle),
  }}),[columns,orderedSorts,widths,headerStyle,compactColumns]);
  const handleHeaderSort=useCallback((column:MaestroDataColumn,additive=false)=>{
@@ -136,11 +138,12 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   if(selected.size===0){onToggleAll(false);return;}
   rows.forEach((row,index)=>onToggle(row.key,selected.has(index)));
  },[rows,onToggle,onToggleAll,gridSelection]);
- return <div role="region" aria-label={label} className="relative h-full min-h-[320px] w-full overflow-hidden" style={tableStyle}>
-  {/* Keep the real breadcrumb React nodes interactive above Glide's canvas header.
-      The visible-region transform keeps these DOM headers aligned while scrolling. */}
+ return <div role="region" aria-label={label} className="relative h-full min-h-[320px] w-full overflow-hidden" style={tableStyle}
+   onPointerMove={event=>{if(!resizeDrag)return;const width=Math.max(88,Math.min(900,resizeDrag.startWidth+event.clientX-resizeDrag.startX));setWidths(current=>({...current,[resizeDrag.id]:width}));onColumnResize?.(resizeDrag.id,width);}}
+   onPointerUp={()=>setResizeDrag(null)} onPointerCancel={()=>setResizeDrag(null)}>
+  {/* Opaque DOM headers replace Glide's canvas titles while preserving interactive breadcrumbs. */}
   <div role="row" aria-label="Column headers" data-maestro-grid-header="true"
-    className="pointer-events-none absolute right-0 top-0 z-20 h-[34px] overflow-hidden border-b bg-muted/30"
+    className="absolute right-0 top-0 z-20 h-[34px] overflow-visible border-b bg-muted"
     style={{left:36}}>
    <div className="flex h-full w-max items-stretch" style={{transform:`translateX(${headerScrollOffset}px)`}}>
     {columns.map((column,index)=>{
@@ -148,17 +151,45 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
      const headerWidth=gridColumn&&"width" in gridColumn?gridColumn.width:column.width??190;
      const priority=orderedSorts.findIndex(item=>item.nodeId===column.sortNodeId);
      const active=priority>=0?orderedSorts[priority]:null;
+     const kind=column.sortKind??"text";
+     const choices=kind==="numeric"
+       ? [{desc:false,Icon:ArrowDown01,label:"Numeric ascending"},{desc:true,Icon:ArrowDown10,label:"Numeric descending"}]
+       : kind==="time"
+         ? [{desc:false,Icon:ClockArrowUp,label:"Time ascending"},{desc:true,Icon:ClockArrowDown,label:"Time descending"}]
+         : kind==="date"
+           ? [{desc:false,Icon:CalendarArrowUp,label:"Date ascending"},{desc:true,Icon:CalendarArrowDown,label:"Date descending"}]
+           : [{desc:false,Icon:ArrowDownAZ,label:"Text ascending"},{desc:true,Icon:ArrowDownZA,label:"Text descending"}];
+     const activeChoice=choices.find(choice=>choice.desc===active?.desc);
      return <div key={column.id} role="columnheader" aria-label={column.label}
        aria-sort={active?(active.desc?"descending":"ascending"):"none"}
-       className="pointer-events-auto relative flex h-full shrink-0 items-center overflow-hidden border-r border-border/60 px-1.5 text-left"
-       style={{width:headerWidth,...(column.headerStyle??headerStyle)}}
-       onClick={event=>{const target=event.target;if(target instanceof Element&&target.closest("button,a,input,[role='button']"))return;handleHeaderSort(column,event.shiftKey);}}>
-      <div className="min-w-0 flex-1 overflow-hidden pr-5">{column.heading}</div>
-      {column.sortNodeId&&onSortChange&&<button type="button"
-        aria-label={active?`Change sort direction for ${column.label}`:`Sort by ${column.label}`}
-        title={active?`Priority ${priority+1} · ${active.desc?"Descending":"Ascending"} (Shift-click to reorder)`:"Sort (Shift-click to add secondary sort)"}
-        className="absolute right-0 top-0 z-10 flex h-full min-w-7 items-center justify-center gap-0.5 bg-background/90 px-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
-        onClick={event=>handleHeaderSort(column,event.shiftKey)}>{active?`${priority+1}${active.desc?"↓":"↑"}`:"↕"}</button>}
+       className="group relative flex h-full shrink-0 items-center overflow-visible border-r border-border/60 px-1.5 text-left"
+       style={{width:headerWidth,backgroundColor:"var(--muted)",...(column.headerStyle??headerStyle)}}>
+      <div className="min-w-0 flex-1 overflow-hidden pr-8">{column.heading}</div>
+      {column.sortNodeId&&onSortChange&&<div className="absolute right-1 top-0 z-30 flex h-full items-center">
+       <button type="button" aria-label={active?choices.find(c=>c.desc===active.desc)?.label??"Sorted":"No sort"}
+        title={active?`Priority ${priority+1} · ${activeChoice?.label}`:"No sort"}
+        className="flex size-7 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+        aria-haspopup="true" aria-expanded="false">
+        {activeChoice?<activeChoice.Icon className="size-4" aria-hidden="true"/>:<CableCar className="size-4" aria-hidden="true"/>}
+       </button>
+       <div role="group" aria-label={`Sort options for ${column.label}`}
+        className="absolute right-0 top-full z-50 hidden min-w-40 flex-col gap-1 rounded-md border bg-popover p-1 text-popover-foreground shadow-lg group-hover:flex group-focus-within:flex">
+        <button type="button" aria-pressed={!active}
+         className="flex items-center gap-2 rounded px-2 py-1.5 text-xs hover:bg-accent"
+         onClick={event=>{event.stopPropagation();onSortChange(column.sortNodeId!,false,kind,false,false);}}>
+         <CableCar className="size-4" aria-hidden="true"/>No sort
+        </button>
+        {choices.map(({desc,Icon,label:choiceLabel})=><button key={choiceLabel} type="button"
+         aria-pressed={active?.desc===desc}
+         className="flex items-center gap-2 rounded px-2 py-1.5 text-xs hover:bg-accent"
+         onClick={event=>{event.stopPropagation();onSortChange(column.sortNodeId!,desc,kind,event.shiftKey,true);}}>
+         <Icon className="size-4" aria-hidden="true"/>{choiceLabel}
+        </button>)}
+       </div>
+      </div>}
+      {!compactColumns&&<div role="separator" aria-orientation="vertical" aria-label={`Resize ${column.label} column`}
+       className="absolute right-0 top-0 z-40 h-full w-1.5 cursor-col-resize touch-none hover:bg-primary/40"
+       onPointerDown={event=>{event.preventDefault();event.stopPropagation();const width=widths[column.id]??column.width??190;setResizeDrag({id:column.id,startX:event.clientX,startWidth:width});event.currentTarget.setPointerCapture(event.pointerId);}}/>}
      </div>;
     })}
    </div>
@@ -169,7 +200,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
    rowMarkers="checkbox" rowSelectionMode="multi" rowMarkerWidth={36}
    headerHeight={34} rowHeight={42} minColumnWidth={88} maxColumnWidth={900}
    onVisibleRegionChanged={(_range,tx)=>setHeaderScrollOffset(tx)}
-   onHeaderClicked={columnIndex=>{const column=columns[columnIndex];if(column)handleHeaderSort(column);}}
+   onHeaderClicked={()=>{}}
    onColumnResize={(column,width)=>{if(column.id){setWidths(current=>({...current,[column.id!]:width}));onColumnResize?.(column.id,width);}}}
    onCellClicked={([column,rowIndex]:Item)=>{const row=rows[rowIndex];if(!row)return;const activate=row.cellValues?.[column]?.activate;if(activate)activate();else if(column===0)row.activate?.();}}
    smoothScrollX smoothScrollY

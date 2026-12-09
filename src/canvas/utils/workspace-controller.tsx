@@ -2255,16 +2255,18 @@ useEffect(() => {
   })();
   const analysisSorts = parseFctSortExpressions(viewNode?.attributes["sort-asc"], viewNode?.attributes["sort-desc"]);
   const analysisSort = analysisSorts[0] ?? null;
-  const setAnalysisSort = (nodeId: string, desc: boolean, kind: FctSortKind = "text", additive = false) => {
+  const setAnalysisSort = (nodeId: string, desc: boolean, kind: FctSortKind = "text", additive = false, enabled = true) => {
     if (!/^[a-z][a-z0-9]*$/.test(nodeId)) return;
     const activeView = findQueryNode(queryTree.children, "query-view");
     if (!activeView) return;
     const selected = { nodeId, desc, kind };
-    let nextSorts = additive
-      ? [...analysisSorts.filter(item => item.nodeId !== nodeId), selected]
-      : analysisSorts[0]?.nodeId === nodeId
-        ? [selected, ...analysisSorts.slice(1)]
-        : [selected];
+    let nextSorts = !enabled
+      ? analysisSorts.filter(item => item.nodeId !== nodeId)
+      : additive
+        ? [...analysisSorts.filter(item => item.nodeId !== nodeId), selected]
+        : analysisSorts[0]?.nodeId === nodeId
+          ? [selected, ...analysisSorts.slice(1)]
+          : [selected];
     // A Shift-click on an existing secondary key moves it to the end of the
     // priority chain; a normal click establishes a new primary sort.
     const serialized = serializeFctSortExpressions(nextSorts);

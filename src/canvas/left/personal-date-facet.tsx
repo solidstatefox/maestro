@@ -24,7 +24,7 @@ import {
   type DateProviderMatch, type NumericProviderMatch, type TagProviderMatch, type FacetDiscoveryQuery,
 } from "@/lib/app-lifecycle/providers";
 
-export type TemporalFacetProvider = { uri: string; property: string; label: string; icon: string };
+export type TemporalFacetProvider = { uri: string; property: string; label: string; icon: string; dateFormats?: string[] };
 type Provider = TemporalFacetProvider;
 type Resolution = "years" | "months" | "weeks" | "days";
 type Props = {
@@ -54,7 +54,7 @@ function normalizedBucket(value: string, resolution: Resolution) {
 }
 /** Clone the live query, remove only this facet's date range, and move its view
  * to the matching Personal property, retaining graph scope and other filters. */
-function calendarQuery(queryXml: string, property: string, resolution: Resolution): string | null {
+function calendarQuery(queryXml: string, property: string, resolution: Resolution, formats?: readonly string[]): string | null {
   const doc = new DOMParser().parseFromString(snapshotFctQueryXml(queryXml, "data"), "application/xml");
   if (doc.querySelector("parsererror")) return null;
   const view = Array.from(doc.getElementsByTagName("*")).find(el => el.localName === "view");
@@ -68,7 +68,7 @@ function calendarQuery(queryXml: string, property: string, resolution: Resolutio
   facet.appendChild(view);
   const carrierId = facet.getAttribute("id") ?? "";
   if (!/^[a-z][a-z0-9]*$/.test(carrierId)) return null;
-  const dayExpression = calendarDayExpression(`?${carrierId}`, "min");
+  const dayExpression = calendarDayExpression(`?${carrierId}`, "min", formats);
   const bucketLength = resolution === "years" ? 4 : resolution === "months" ? 7 : 10;
   const bucketExpression = resolution === "weeks"
     ? `sql:round_week(xsd:dateTime(CONCAT(${dayExpression}, "T00:00:00")))`
@@ -83,7 +83,7 @@ function calendarQuery(queryXml: string, property: string, resolution: Resolutio
   return new XMLSerializer().serializeToString(doc);
 }
 /** Preserve the live query's focus, removing only this facet's own range. */
-function temporalDomainQuery(queryXml: string, property: string): { query: string; addr: string } | null {
+function temporalDomainQuery(queryXml: string, property: string, formats?: readonly string[]): { query: string; addr: string } | null {
   // A temporal domain is a domain of *facet values*, not the parent focus.
   // Move the view to the exact same date-property carrier as calendarQuery.
   // In particular, don't join the date predicate a second time to an already
@@ -100,7 +100,7 @@ function temporalDomainQuery(queryXml: string, property: string): { query: strin
   facet.appendChild(view);
   const tree = parseFctQueryXml(new XMLSerializer().serializeToString(doc));
   if (!tree) return null;
-  const query = buildFctTemporalDomainSparql(tree, property);
+  const query = buildFctTemporalDomainSparql(tree, property, formats);
   return query ? { query, addr: tree.attributes.addr } : null;
 }
 function selectionBounds(start: Date, endExclusive: Date): [string, string] {
@@ -151,7 +151,9 @@ export function TemporalFacetContent({ provider, scopeNodes, queryXml, onRangeCh
     setMonth(focus.getUTCMonth());
     setWeekStart(restoredCalendarWeekStart(focus));
   }, [provider.property, savedStart, savedEnd, savedResolution, savedCell]);
-  const domainRequest = useMemo(() => temporalDomainQuery(queryXml, provider.property), [queryXml, provider.property]);
+  const providerFormatsKey = (provider.dateFormats ?? []).join("\u0000");
+  const providerFormats = providerFormatsKey ? providerFormatsKey.split("\u0000") : undefined;
+  const domainRequest = useMemo(() => temporalDomainQuery(queryXml, provider.property, providerFormats), [queryXml, provider.property, providerFormatsKey]);
   const [settledDomain, setSettledDomain] = useState<{ request: typeof domainRequest } | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -203,7 +205,7 @@ export function TemporalFacetContent({ provider, scopeNodes, queryXml, onRangeCh
   // Year zoom shows month counts; month zoom shows week counts; week and day
   // zoom show individual day counts. These are bucket views on one property.
   const bucketView: Resolution = "days";
-  const query = useMemo(() => calendarQuery(queryXml, provider.property, bucketView), [queryXml, provider.property, bucketView]);
+  const query = useMemo(() => calendarQuery(queryXml, provider.property, bucketView, providerFormats), [queryXml, provider.property, bucketView, providerFormatsKey]);
   const [settledBuckets, setSettledBuckets] = useState<{ query: typeof query } | null>(null);
   useEffect(() => {
     const controller = new AbortController();

@@ -86,7 +86,7 @@ export function serializeFctSortExpressions(specs: readonly FctSortSpec[]): { as
   if (!specs.length) return { ascending: null, descending: null };
   const expressions = specs.map(spec => {
     const expression = fctSortExpression(spec.nodeId, spec.kind);
-    return specs.length === 1 ? expression : \`\${spec.desc ? "DESC" : "ASC"}(\${expression})\`;
+    return specs.length === 1 ? expression : ` + "`" + `${spec.desc ? "DESC" : "ASC"}(${expression})` + "`" + `;
   });
   if (specs.length === 1) return specs[0].desc
     ? { ascending: null, descending: expressions[0] }

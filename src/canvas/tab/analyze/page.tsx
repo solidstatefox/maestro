@@ -59,6 +59,21 @@ function exportAnalysisTable(table:AnalysisTable,format:"csv"|"html",compare:boo
 export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController }) {
  const { activeBreadcrumbIndex, analysisColumnWidths, analysisSortCarrierId, analysisSort, analysisSorts, setAnalysisSort, analysisError, analysisLoading, analysisRowKeys, analysisSelectedKeys, analysisSelectionPageKey, analysisTable, analysisValuesError, analyzeBreadcrumbTrail, analyzeHistogram, analyzeTableHeaderNodes, availableCompareFacets, changeResultsPage, effectiveCompareFacet, effectivePageSize, effectiveResultsTotalCount, histogramColumns, isCompareAnalysis, isSearching, readyAnalysisValues, results, resultsBatchRequestPending, resultsPageComplete, resultsPageSize, resultsPageSizeOptions, resultsUiPage, selectedAnalysisUri, setAnalysisSelection, setCentralTab, setCompareFacet, setResultsPageSize, setResultsUiPage, setSelectedUri, setWorkspaceTab, toggleAnalysisRow, visibleResultsPage, workspaceTab } = workspace;
  const [compactColumns,setCompactColumns] = useState(true);
+ const resultView = (() => {
+  const findView = (nodes: typeof workspace.queryTree.children): (typeof workspace.queryTree.children)[number] | undefined => {
+   for (const node of nodes) {
+    if (node.name === "view") return node;
+    const nested = findView(node.children);
+    if (nested) return nested;
+   }
+   return undefined;
+  };
+  return findView(workspace.queryTree.children);
+ })();
+ const resultLimit = Number.parseInt(resultView?.attributes.limit ?? "", 10);
+ const resultOffset = Number.parseInt(resultView?.attributes.offset ?? "", 10);
+ const rowMarkerStartIndex = Number.isSafeInteger(resultLimit) && resultLimit > 0 &&
+  Number.isSafeInteger(resultOffset) && resultOffset >= 0 ? resultOffset + 1 : 1;
  const { renderScopeValueBadge, renderRootBreadcrumb, renderPathBreadcrumb } = createBreadcrumbRenderers(workspace);
  const analysisSortKinds = new Map(analyzeTableHeaderNodes.map(header => {
   const direction = header.name === "property-of" ? "reverse" : "forward";
@@ -153,6 +168,7 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
                     sorts={analysisSorts}
                     onSortChange={setAnalysisSort}
                     selectedKeys={analysisSelectedKeys}
+                    rowMarkerStartIndex={rowMarkerStartIndex}
                     onToggle={toggleAnalysisRow}
                     onToggleAll={(checked) => setAnalysisSelection({ pageKey: analysisSelectionPageKey, keys: checked ? analysisRowKeys : [] })}
                     columns={analysisTable.columns.map((col, i): MaestroDataColumn => ({

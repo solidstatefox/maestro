@@ -4716,7 +4716,14 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
         const compiledGroup = !isGroupByCategory && !selectedGroupByOption.anchorId && !queryTreeHasStatuses(queryTree)
           ? compileFctXmlToSparql(groupXml)
           : null;
-        if (compiledGroup && compiledGroup.view === FCT_VIEW_TYPES.LIST &&
+        // The direct Results SPARQL proxy has a strict public c1/ct projection
+        // contract. Compiler-generated scoped aliases such as ?a_out_c1 are
+        // valid SPARQL, but are not interchangeable with the proxy's required
+        // ?c1/?ct bindings. Keep those queries on the established FCT transport.
+        const hasDirectGroupProjection = Boolean(compiledGroup &&
+          /\bAS\s+\?c1\b/i.test(compiledGroup.query) &&
+          /\bAS\s+\?ct\b/i.test(compiledGroup.query));
+        if (compiledGroup && hasDirectGroupProjection && compiledGroup.view === FCT_VIEW_TYPES.LIST &&
             compiledGroup.statusBindings.length === 0 && groupTree.attributes.addr) {
           const response = await maestroQueryFetch('/proxy/api/sparql', {
             method: 'POST', cache: 'no-store', signal: controller.signal,
@@ -9738,11 +9745,11 @@ useEffect(() => {
             ))}
           </span>
           {/* Canonical binding column: not part of the action tray or UID display. */}
-          <button type="button" title={`Copy ${node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id}`}
+          <button type="button" title={`Copy ${node.name === "query" || node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id}`}
             aria-label={`Copy Query Tree node ${node.id}`}
             className="mt-0.5 w-14 shrink-0 cursor-copy rounded px-1 text-right font-mono text-[10px] text-muted-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={()=>void navigator.clipboard?.writeText(node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id)}>
-            {node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id}
+            onClick={()=>void navigator.clipboard?.writeText(node.name === "query" || node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id)}>
+            {node.name === "query" || node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id}
           </button>
           <ButtonGroup className="ml-auto shrink-0 self-start" aria-label={`Query node controls for ${queryNodeLabel(node)}`}>
             {(node.name === "property" || node.name === "property-of") && !node.children.some(child=>child.name==="value") && (

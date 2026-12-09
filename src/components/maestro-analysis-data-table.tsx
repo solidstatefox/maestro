@@ -80,7 +80,7 @@ function nodeTitle(node:ReactNode):string|undefined{
  const title=(node.props as {title?:unknown}).title;
  return typeof title==="string"&&title?title:undefined;
 }
-export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onToggleAll,label,onColumnResize,tableStyle,headerStyle,cellStyle,compactColumns=false,sort=null,sorts,onSortChange}:{
+export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onToggleAll,label,onColumnResize,tableStyle,headerStyle,cellStyle,compactColumns=false,sort=null,sorts,onSortChange,rowMarkerStartIndex=1}:{
  columns:MaestroDataColumn[];rows:MaestroDataRow[];selectedKeys:string[];
  onToggle:(key:string,checked:boolean)=>void;onToggleAll:(checked:boolean)=>void;label:string;
  headerStyle?:CSSProperties;cellStyle?:CSSProperties;tableStyle?:CSSProperties;compactColumns?:boolean;
@@ -88,6 +88,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
  sort?:{nodeId:string;desc:boolean}|null;
  sorts?:readonly {nodeId:string;desc:boolean}[];
  onSortChange?:(nodeId:string,desc:boolean,kind?:FctSortKind,additive?:boolean,enabled?:boolean)=>void;
+ rowMarkerStartIndex?:number;
 }){
  const [widths,setWidths]=useState<Record<string,number>>({});
  const [headerScrollOffset,setHeaderScrollOffset]=useState(0);
@@ -197,7 +198,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   <DataEditor
    width="100%" height="100%" theme={theme} columns={gridColumns} rows={rows.length} getCellContent={getCellContent}
    gridSelection={gridSelection} onGridSelectionChange={handleSelection}
-   rowMarkers="checkbox" rowSelectionMode="multi" rowMarkerWidth={36}
+   rowMarkers="both" rowMarkerStartIndex={rowMarkerStartIndex} rowSelectionMode="multi" rowMarkerWidth={44}
    headerHeight={34} rowHeight={42} minColumnWidth={88} maxColumnWidth={900}
    onVisibleRegionChanged={(_range,tx)=>setHeaderScrollOffset(tx)}
    onHeaderClicked={()=>{}}

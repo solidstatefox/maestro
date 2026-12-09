@@ -338,10 +338,12 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                   onRangeChange={temporal.onRangeChange}
                 />
               )}
-              {numericProvider && temporal?.onNumericRangeChange && numericProviderEnabled && (
-                <NumericFacetContent provider={numericProvider} tree={queryTree} property={widget.uri}
-                  selected={boundNode} nativeFiniteScope={nativeFiniteScope} onRangeChange={temporal.onNumericRangeChange} />
-              )}
+              <div className={numericProvider && temporal?.onNumericRangeChange && numericProviderEnabled ? "flex min-w-0 items-start gap-2" : "contents"}>
+                {numericProvider && temporal?.onNumericRangeChange && numericProviderEnabled && (
+                  <NumericFacetContent provider={numericProvider} tree={queryTree} property={widget.uri}
+                    selected={boundNode} nativeFiniteScope={nativeFiniteScope} onRangeChange={temporal.onNumericRangeChange} />
+                )}
+                <div className={numericProvider && temporal?.onNumericRangeChange && numericProviderEnabled ? "min-w-0 flex-1" : "contents"}>
               {(!tagCloudEnabled && !temporalProviderEnabled) && (
                 <>
               {!widget.loading &&
@@ -546,6 +548,8 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                 })()}
                 </>
               )}
+                </div>
+              </div>
             </div>
           </article>
           </FacetProviderProgress>

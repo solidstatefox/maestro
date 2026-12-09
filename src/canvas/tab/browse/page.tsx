@@ -144,9 +144,9 @@ export function BrowseQueryTreeCanvas({ workspace, presentation }: { workspace: 
                       <button type="button" className="rounded px-1 text-sm hover:bg-accent">Root (whole query)</button>
                     </li>}
                     {!search.trim() && !searchNode && !uriNode?.text?.trim() && renderQueryNode({
-                      id: "query-everything",
-                      name: "everything",
-                      attributes: {},
+                      id: queryTree.attributes.id ?? "a",
+                      name: "query",
+                      attributes: queryTree.attributes,
                       children: [],
                     })}
                     {/* <text> and <value> always lead the tree; the sort is stable, so the rest keep query order. */}

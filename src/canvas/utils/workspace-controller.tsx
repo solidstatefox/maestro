@@ -10345,7 +10345,14 @@ useEffect(() => {
 
   useEffect(() => {
     if (operations.controller.getSnapshot().query.globallyCancelled) return;
-    const key = genericPerspectiveActive && selectedView ? viewRenderInputKey : "";
+    const view = view;
+    if (!view) {
+      viewRenderController.observe("", false, async () => {
+        throw new Error("No selected Perspective.");
+      });
+      return;
+    }
+    const key = genericPerspectiveActive ? viewRenderInputKey : "";
     const ready = Boolean(key && !isSearching && operations.execution.queryPhase === "ready" &&
       committedResultsOperation === operationQueryKey &&
       resultsLoadedQueryIdentityRef.current === activeQueryIdentityRef.current);
@@ -10357,7 +10364,7 @@ useEffect(() => {
       const page = (JSON.parse(viewPageKey) as [string,string][]).map(([uri,title])=>({uri,title}));
       if(graphServerPerspective)setMaestroIncompleteResults("GraphServerSummary",{incomplete:false,requestId:"",message:""});
       let graphCardError="";const graphCardWarnings:string[]=[];const reportGraphCardIncomplete=(message:string)=>{if(signal.aborted)return;graphCardWarnings.push(message);setMaestroIncompleteResults("GraphServerSummary",{incomplete:true,requestId:"",message:graphCardWarnings.join("\n")});};
-      const populationGraphRows = graphServerPerspective ? await projectGraphServerPage(queryXml, visibleResultsPage.map(row=>({uri:row.uri,title:row.title,termType:row.termType})), fctEndpoints, dcatGraphServerPopulation, renderSignal, (uris,signal)=>readGraphCardSummaries(queryTree.attributes.addr??"",uris,signal,diagnostic=>{if(diagnostic.incomplete)reportGraphCardIncomplete(diagnostic.message);if(diagnostic.error)graphCardError=diagnostic.message;}),error=>{graphCardError=error instanceof Error?error.message:String(error);},reportGraphCardIncomplete,selectedView.acceptedClasses??[]) : [];
+      const populationGraphRows = graphServerPerspective ? await projectGraphServerPage(queryXml, visibleResultsPage.map(row=>({uri:row.uri,title:row.title,termType:row.termType})), fctEndpoints, dcatGraphServerPopulation, renderSignal, (uris,signal)=>readGraphCardSummaries(queryTree.attributes.addr??"",uris,signal,diagnostic=>{if(diagnostic.incomplete)reportGraphCardIncomplete(diagnostic.message);if(diagnostic.error)graphCardError=diagnostic.message;}),error=>{graphCardError=error instanceof Error?error.message:String(error);},reportGraphCardIncomplete,view.acceptedClasses??[]) : [];
       const graphRows = graphServerPerspective ? selectPageGraphServer(populationGraphRows.map(row=>({...row,metadataError:graphCardError})), fctEndpoints.find(item=>item.id===selectedEndpointId)) : [];
       const rows = graphServerPerspective ? graphRows.map((row,index)=>{
         const endpoint = fctEndpoints.find(item=>item.id === row.endpointId);
@@ -10374,7 +10381,7 @@ useEffect(() => {
           sourceResources:dcatGraphServerPopulation ? row.uri : "", protocols:row.summary?.languages.length?"":row.standards.join(", "), languages:row.summary?.languages.join(" · "), capabilities:row.summary?.capabilities.join(" · "), inputFormats:row.summary?.inputFormats.join(" · "), resultFormats:row.summary?.resultFormats.join(" · "), inheritedEndpoint:row.inheritedEndpoint?"true":"" };
       }) : page.map(row=>({uri:row.uri,label:row.title,group:""}));
       const pageRows = rows; // Already the authoritative, paged Results set.
-      const isKanban = selectedView.uri === "gttp://ggg.maestro.ui/provider/kanban";
+      const isKanban = view.uri === "gttp://ggg.maestro.ui/provider/kanban";
       const kanbanPageRows = visibleResultsPage.map(row => ({ uri: row.uri, label: row.title, group: "" }));
       const statusByUri = new Map<string, string[]>();
       const memberships = new Map<string, string[]>();
@@ -10387,7 +10394,7 @@ useEffect(() => {
           try {
             const ctx = await personalContext();
             const query = `SELECT ?resource ?status WHERE { VALUES ?resource { ${uris.map(uri => `<${uri}>`).join(" ")} } GRAPH <${resolveGraph(GRAPH.STATUS, ctx.base)}> { ?resource <gttp://ggg.maestro.ecosys/ns/ui#status> ?status } }`;
-            const assertions = await selectPersonal(query, ctx,renderSignal,"workspace-controller:useWorkspaceController","view",{tab:"view",ribbon:`perspectives:${selectedView.uri}`});
+            const assertions = await selectPersonal(query, ctx,renderSignal,"workspace-controller:useWorkspaceController","view",{tab:"view",ribbon:`perspectives:${view.uri}`});
             for (const assertion of assertions) {
               const uri = assertion.resource?.value ?? "", status = assertion.status?.value ?? "";
               if (!uris.includes(uri) || !status) continue;
@@ -10457,11 +10464,11 @@ useEffect(() => {
         if (bi >= 0) return 1;
         return 0;
       });
-      const html = await renderDiscoveredViewXslt(selectedView.stylesheet, displayRows, {
+      const html = await renderDiscoveredViewXslt(view.stylesheet, displayRows, {
         page: resultsUiPage, pageSize: effectivePageSize,signal:renderSignal,
       });
       const parsed = new DOMParser().parseFromString(html, "text/html");
-      if (selectedView.uri === "gttp://ggg.maestro.ui/provider/kanban" && displayRows.length > 0 && !parsed.querySelector("article")) {
+      if (view.uri === "gttp://ggg.maestro.ui/provider/kanban" && displayRows.length > 0 && !parsed.querySelector("article")) {
         throw new Error("Kanban transformation returned no cards for the populated FCT page.");
       }
       renderSignal.throwIfAborted();
@@ -10469,7 +10476,7 @@ useEffect(() => {
     } catch (error) {
       if (signal.aborted) throw error;
       if(renderSignal.aborted)throw new Error("Perspective rendering timed out.");
-      throw new Error(`Perspective ${selectedView.uri} · template ${selectedView.template}: ${error instanceof Error ? error.message : "View translation failed."}`, {cause:error});
+      throw new Error(`Perspective ${view.uri} · template ${view.template}: ${error instanceof Error ? error.message : "View translation failed."}`, {cause:error});
     }
     }, intent, viewActorSnapshot.context.generation), {
       cancelled: operations.execution.queryPhase === "cancelled",

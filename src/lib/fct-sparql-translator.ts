@@ -3,6 +3,7 @@ import { isBlankNodeTerm, bnodeDescribeBounds, RDF_REST_IRI } from "./bnode";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { normalizeFctValue } from "./fct-value-policy";
 import { NUMERIC_LEXICAL_PATTERN, guardedNumericRangeFilter } from "./virtuoso-numeric-coercion";
+import { CALENDAR_DATE_FORMATS } from "./temporal-domain-bounds";
 import { buildVirtuosoFullTextExpression } from "./virtuoso-full-text";
 import { ALL_GRAPHS } from "./graph-address-mode";
 import { getPath, indexFctPaths, type FctPathHop } from "./fct-get-path";
@@ -1822,6 +1823,15 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         termExpr(iriTerm("http://www.w3.org/2001/XMLSchema#anyURI")),
       ] },
     ] };
+    const dateFormat: SparqlExpression = CALENDAR_DATE_FORMATS.reduceRight<SparqlExpression>((fallback, format) => ({
+      kind: "function", name: "IF", args: [
+        { kind: "binary", operator: "&&",
+          left: { kind: "function", name: "isLiteral", args: [termExpr(target)] },
+          right: { kind: "function", name: "REGEX", args: [lexical, termExpr(literalTerm(format.pattern.replace(/\\(\\?:/g, "(")))] },
+        termExpr(iriTerm(format.uri)),
+        fallback,
+      ],
+    }), termExpr(literalTerm("")));
     const nativeFinite: SparqlExpression = {kind:"function",name:"bif:isfinitenumeric",args:[termExpr(target)]};
     const original: SparqlExpression = { kind: "function", name: "IF", args: [
       { kind: "function", name: "isLiteral", args: [termExpr(target)] },
@@ -1839,8 +1849,9 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         { expression: inferred, as: outputVariable("datatype") },
         { expression: original, as: outputVariable("originalDatatype") },
         { expression: nativeFinite, as: outputVariable("nativeFinite") },
+        { expression: dateFormat, as: outputVariable("dateFormat") },
         { expression: { kind: "aggregate", name: "COUNT", distinct: false, expression: termExpr({ kind: "raw-term", value: "*" }) }, as: outputVariable("ct") },
-      ], where: graphTerm ? [{kind:"graph",graph:graphTerm,patterns:where}] : where, groupBy: [inferred, original, nativeFinite] });
+      ], where: graphTerm ? [{kind:"graph",graph:graphTerm,patterns:where}] : where, groupBy: [inferred, original, nativeFinite, dateFormat] });
   }
   let graphDiscoveryHasSourcePattern: boolean | undefined;
   if (discoverGraph) {

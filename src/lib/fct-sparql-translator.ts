@@ -247,7 +247,7 @@ function parseFctProducerExpression(root: XmlNode, source: string, contract: str
     const character = expression[index];
     if (quote) {
       if (escaped) escaped = false;
-      else if (character === "\\\\") escaped = true;
+      else if (character === "\\") escaped = true;
       else if (character === quote) quote = "";
       code += " ";
       continue;

@@ -29,10 +29,10 @@ export type CurieFactory = {
   declarations(prefixes: Iterable<string>): Record<string,string>;
 };
 
-export function createCurieFactory(providers: Readonly<Record<string,string>> = {}): CurieFactory {
+export function createCurieFactory(providers: Readonly<Record<string,string>> = {}, overrideBuiltins = false): CurieFactory {
   const prefixToNamespace: Record<string,string> = { ...RDF_PREFIX_TO_NAMESPACE };
   for (const [prefix, namespace] of Object.entries(providers)) {
-    if (/^[A-Za-z][A-Za-z0-9_-]*$/.test(prefix) && (namespace.startsWith("http://") || namespace.startsWith("https://")) && !prefixToNamespace[prefix]) {
+    if (/^[A-Za-z][A-Za-z0-9_-]*$/.test(prefix) && (namespace.startsWith("http://") || namespace.startsWith("https://")) && (overrideBuiltins || !prefixToNamespace[prefix])) {
       prefixToNamespace[prefix] = namespace;
     }
   }
@@ -63,6 +63,11 @@ export function createCurieFactory(providers: Readonly<Record<string,string>> = 
   };
 }
 
+/** Active Sheet providers plus query-local XML declarations; query declarations win. */
+export function createActiveCurieFactory(queryNamespaces: Readonly<Record<string,string>> = {}): CurieFactory {
+  return createCurieFactory({ ...activePrefixToNamespace, ...queryNamespaces }, true);
+}
+
 export function setCuriePrefixProviders(providers: Readonly<Record<string,string>>) {
   activePrefixToNamespace = Object.freeze(Object.fromEntries(
     Object.entries(createCurieFactory(providers).declarations(
@@ -72,11 +77,11 @@ export function setCuriePrefixProviders(providers: Readonly<Record<string,string
 }
 
 export function expandRdfCurie(value:string):string {
- return createCurieFactory().expand(value);
+ return createActiveCurieFactory().expand(value);
 }
 export function compactRdfIri(value:string):string|undefined {
- return createCurieFactory(activePrefixToNamespace).compact(value);
+ return createActiveCurieFactory().compact(value);
 }
 export function curieNamespaceDeclarations(prefixes: Iterable<string>): Record<string,string> {
- return createCurieFactory(activePrefixToNamespace).declarations(prefixes);
+ return createActiveCurieFactory().declarations(prefixes);
 }

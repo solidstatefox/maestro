@@ -39,9 +39,10 @@ function escapeSparqlString(value: string): string {
 function iriTerm(value: string | undefined, namespaces: Readonly<Record<string,string>> = {}): string | null {
   if (!value) return null;
   const factory = createActiveCurieFactory(namespaces);
-  const prefixed = /^([A-Za-z][A-Za-z0-9_-]*):([A-Za-z_][A-Za-z0-9._~-]*)$/.exec(value);
-  const namespace = prefixed ? factory.namespace(prefixed[1]) : undefined;
-  if (prefixed && !namespace && !["http", "https", "urn", "mailto", "ftp", "file", "data", "tag", "tel", "did", "ipfs"].includes(prefixed[1].toLowerCase())) return null;
+  const separator = value.indexOf(":");
+  const prefix = separator > 0 ? value.slice(0, separator) : "";
+  const namespace = prefix ? factory.namespace(prefix) : undefined;
+  if (prefix && !namespace && !["http", "https", "urn", "mailto", "ftp", "file", "data", "tag", "tel", "did", "ipfs"].includes(prefix.toLowerCase())) return null;
   const resolved = namespace ? factory.expand(value) : value;
   if (!/^[A-Za-z][A-Za-z0-9+.-]*:/.test(resolved) || /[<>"{}|^\\\u0000-\u0020]/.test(resolved)) return null;
   return `<${resolved}>`;

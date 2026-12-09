@@ -105,10 +105,19 @@ export function getPredicateDatatypeEvidenceSync(predicateIri: string): Predicat
   } catch { return { original: [], discovered: [] }; }
 }
 
+/** Read one IndexedDB key without hydrating the entire storage mirror. */
+async function readPersistentValueDirect(key: string): Promise<string | null> {
+  const db = await openDatabase();
+  const value = await requestResult(db.transaction(STORE_NAME, "readonly").objectStore(STORE_NAME).get(key));
+  if (typeof value === "string") { memory.set(key, value); return value; }
+  memory.delete(key);
+  return null;
+}
+
 /** The shared, predicate-keyed datatype evidence reader. */
 export async function getPredicateDatatypeEvidence(predicateIri: string): Promise<PredicateDatatypeEvidence> {
   if (!predicateIri) return { original: [], discovered: [] };
-  const raw = await maestroStorageGetPersistent(PREDICATE_DATATYPE_REGISTRY_KEY);
+  const raw = await readPersistentValueDirect(PREDICATE_DATATYPE_REGISTRY_KEY);
   if (!raw) return { original: [], discovered: [] };
   try {
     const entry = (JSON.parse(raw) as PredicateDatatypeRegistry)[predicateIri];
@@ -123,7 +132,7 @@ let predicateDatatypeWriteQueue: Promise<void> = Promise.resolve();
 export function updatePredicateDatatypeEvidence(entries: Array<{ predicate: string; datatype: string; originalDatatype?: string }>): Promise<void> {
   if (!entries.length) return Promise.resolve();
   const write = async () => {
-    const raw = await maestroStorageGetPersistent(PREDICATE_DATATYPE_REGISTRY_KEY);
+    const raw = await readPersistentValueDirect(PREDICATE_DATATYPE_REGISTRY_KEY);
     let registry: PredicateDatatypeRegistry = {};
     try { if (raw) registry = JSON.parse(raw) as PredicateDatatypeRegistry; } catch { registry = {}; }
     for (const item of entries) {
@@ -133,7 +142,9 @@ export function updatePredicateDatatypeEvidence(entries: Array<{ predicate: stri
       if (item.datatype) current.discovered = [...new Set([...current.discovered, item.datatype])];
       registry[item.predicate] = current;
     }
-    await maestroStorageSetPersistent(PREDICATE_DATATYPE_REGISTRY_KEY, JSON.stringify(registry));
+    const serialized = JSON.stringify(registry);
+    await persistValue(PREDICATE_DATATYPE_REGISTRY_KEY, serialized);
+    memory.set(PREDICATE_DATATYPE_REGISTRY_KEY, serialized);
   };
   const next = predicateDatatypeWriteQueue.then(write, write);
   predicateDatatypeWriteQueue = next.catch(() => undefined);

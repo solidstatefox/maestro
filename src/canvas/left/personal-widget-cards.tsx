@@ -32,6 +32,8 @@ import { useState, type ReactNode } from "react";
 import { ProviderIcon } from "@/components/ui/provider-icon";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { ChevronDown } from "lucide-react";
 
 import { Bot, CircleSlash, Trash2, UsersRound, Code2, Palette, Regex, Braces, Pickaxe, ExternalLink } from "lucide-react";
 
@@ -91,24 +93,7 @@ const FACET_ITEM_GAP_CLASS = "space-y-0.5";
 const PROPERTY_ROLE_ITEM_GAP_CLASS = "space-y-0";
 /** Row window for the Categories tree query (type="classes" tree="yes"): one row per class/parent edge. */
 const CATEGORY_TREE_QUERY_LIMIT = 500;
-const RDFS_LABEL_URI = "http://www.w3.org/2000/01/rdf-schema#label";
 
-/** Common RDF vocabulary properties used as human-readable names or labels. */
-const TEXT_SEARCH_NAME_PROPERTIES = [
-  { label: "rdfs:label", description: "RDF Schema label", uri: RDFS_LABEL_URI },
-  { label: "skos:prefLabel", description: "Preferred label", uri: "http://www.w3.org/2004/02/skos/core#prefLabel" },
-  { label: "foaf:name", description: "FOAF name", uri: "http://xmlns.com/foaf/0.1/name" },
-  { label: "schema:name", description: "Schema.org name", uri: "https://schema.org/name" },
-  { label: "dcterms:title", description: "Dublin Core title", uri: "http://purl.org/dc/terms/title" },
-  { label: "dc:title", description: "Dublin Core title (legacy)", uri: "http://purl.org/dc/elements/1.1/title" },
-  { label: "vcard:fn", description: "Formatted name", uri: "http://www.w3.org/2006/vcard/ns#fn" },
-  { label: "foaf:nick", description: "Nickname", uri: "http://xmlns.com/foaf/0.1/nick" },
-  { label: "schema:alternateName", description: "Alternative name", uri: "https://schema.org/alternateName" },
-  { label: "skos:altLabel", description: "Alternative label", uri: "http://www.w3.org/2004/02/skos/core#altLabel" },
-  { label: "skos:hiddenLabel", description: "Hidden label", uri: "http://www.w3.org/2004/02/skos/core#hiddenLabel" },
-  { label: "schema:name (HTTP)", description: "Schema.org HTTP namespace", uri: "http://schema.org/name" },
-  { label: "schema:alternateName (HTTP)", description: "Schema.org HTTP namespace", uri: "http://schema.org/alternateName" },
-] as const;
 
 import type { PersonalWidgetCardsWorkspace } from "@/canvas/controllers/workspace-interfaces";
 export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: PersonalWidgetCardsWorkspace; layout: "column" | "grid"; temporal?: {
@@ -128,6 +113,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
   onNumericRangeChange?: (property: string, start: string, end: string, nodeId?: string) => void;
 } }): ReactNode {
   const [providerFeatures, setProviderFeatures] = useState<Record<string, boolean>>({});
+  const [providerMenuOpen,setProviderMenuOpen]=useState(false);
   // Personal means configured by the person, not stored in their personal RDF
   // graph. Public FCT facets work when signed out; only mui:Providers and
   // personal-store actions are gated by the XState access capability.
@@ -189,9 +175,11 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
           const datatypeSparql = (()=>{try{return compileFctXmlToSparql(inspectorXml).datatypeEvidenceQuery;}catch{return undefined;}})();
           const discoveryQueries = temporal?.participating?.has(widget.uri) ? temporal.discoveryQueries ?? [] : [];
           const tagCloudProvider = temporal?.tagCloudProviders?.get(widget.uri);
-          const temporalProvider = temporal?.providers.get(widget.uri);
-          const tagCloudFeatureKey = `${widgetKey}|${tagCloudProvider?.uri ?? ""}`;
-          const temporalFeatureKey = `${widgetKey}|${temporalProvider?.uri ?? ""}`;
+          const temporalProviders = temporal?.providers.get(widget.uri) ?? [];
+          const selectedTemporalProviderUri = providerFeatures[widgetKey + "|calendar-selected"] ?? temporalProviders[0]?.uri;
+          const temporalProvider = temporalProviders.find(item=>item.uri===selectedTemporalProviderUri);
+          const tagCloudFeatureKey = widgetKey + "|" + (tagCloudProvider?.uri ?? "");
+          const temporalFeatureKey = widgetKey + "|" + (temporalProvider?.uri ?? "");
           const numericFeatureKey = `${widgetKey}|${numericProvider?.uri ?? ""}`;
           const tagCloudEnabled = Boolean(tagCloudProvider) && providerFeatures[tagCloudFeatureKey] !== false;
           const temporalProviderEnabled = Boolean(temporalProvider) && providerFeatures[temporalFeatureKey] !== false;
@@ -247,6 +235,17 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                     {alias ? widget.label : <OrUidLabel uid={boundNode?.attributes.uid}>{boundNode?.attributes.label || facetPropertyLabel(widget.uri)}</OrUidLabel>}
                   </button>} /><TooltipContent>{`Navigate to ${widget.excluded ? `Excluded: ${facetPropertyLabel(widget.uri)}` : facetPropertyLabel(widget.uri)} scope`}</TooltipContent></Tooltip>
                   <FacetProviderIndicator />
+                  {temporalProviders.length>1&&<DropdownMenu open={providerMenuOpen} onOpenChange={setProviderMenuOpen}>
+                    <DropdownMenuTrigger asChild><button type="button" className="inline-flex max-w-40 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent" aria-label="Choose Calendar provider" title="Switch Calendar provider">
+                      <ProviderIcon name={temporalProvider?.icon??"calendar"} fallbackName="calendar" className="size-3.5"/>
+                      <span className="truncate">{temporalProvider?.label??"Calendar provider"}</span><ChevronDown className="size-3 shrink-0"/>
+                    </button></DropdownMenuTrigger>
+                    <DropdownMenuContent align="start">
+                      {temporalProviders.map(item=><DropdownMenuItem key={item.uri} onSelect={()=>{setProviderFeatures(current=>({...current,[widgetKey + "|calendar-selected"]:item.uri}));setProviderMenuOpen(false);}}>
+                        <ProviderIcon name={item.icon} fallbackName="calendar" className="mr-2 size-3.5"/>{item.label||item.uri}
+                      </DropdownMenuItem>)}
+                    </DropdownMenuContent>
+                  </DropdownMenu>}
                   {autoConfiguredFacetKeys.has(`property::${widget.uri}`) && (
                     <Bot className="size-3.5 text-muted-foreground" aria-label="Auto-configured" />
                   )}

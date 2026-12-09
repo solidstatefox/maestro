@@ -519,15 +519,14 @@ function isSafeAbsoluteIri(value: string): boolean {
 
 function iri(value: string): SparqlTerm | null {
   const trimmed = value.trim();
-  const prefixed = /^([A-Za-z][A-Za-z0-9_-]*):([A-Za-z0-9_][A-Za-z0-9._~-]*)$/.exec(trimmed);
-  if (prefixed) {
-    const namespace = activeCurieFactory.namespace(prefixed[1]);
-    if (namespace) {
-      const expanded = activeCurieFactory.expand(trimmed);
-      return isSafeAbsoluteIri(expanded) ? iriTerm(expanded) : null;
-    }
-    if (!["http", "https", "urn", "mailto", "ftp", "file", "data", "tag", "tel", "did", "ipfs"].includes(prefixed[1].toLowerCase())) return null;
+  const separator = trimmed.indexOf(":");
+  const prefix = separator > 0 ? trimmed.slice(0, separator) : "";
+  const namespace = prefix ? activeCurieFactory.namespace(prefix) : undefined;
+  if (namespace) {
+    const expanded = activeCurieFactory.expand(trimmed);
+    return isSafeAbsoluteIri(expanded) ? iriTerm(expanded) : null;
   }
+  if (prefix && !["http", "https", "urn", "mailto", "ftp", "file", "data", "tag", "tel", "did", "ipfs"].includes(prefix.toLowerCase())) return null;
   return isSafeAbsoluteIri(trimmed) ? iriTerm(trimmed) : null;
 }
 

@@ -214,10 +214,8 @@ function parseFctSortOrders(root: XmlNode, viewNode: XmlNode | null): SparqlOrde
     const explicit = /^(ASC|DESC)\s*\(([\s\S]+)\)$/i.exec(sourceExpression);
     const expression = explicit ? explicit[2].trim() : sourceExpression;
     if (!expression) fail();
-    const withoutLiterals = expression
-      .replace(/"(?:\\\\.|[^"\\\\])*"|'(?:\\\\.|[^'\\\\])*'/g, "")
-      .replace(/<[^>]*>/g, "");
-    const referencedIds = [...withoutLiterals.matchAll(/\\?([a-z][a-z0-9]*)/g)].map(match => match[1]);
+    const withoutLiterals = expression.replace(/"[^"]*"|'[^']*'/g, "").replace(/<[^>]*>/g, "");
+    const referencedIds = [...withoutLiterals.matchAll(/\?([a-z][a-z0-9]*)/g)].map(match => match[1]);
     if (!referencedIds.length || referencedIds.some(id => !knownNodeIds.has(id))) {
       throw new Error("Malformed FCT Query: sort expression references an unknown FCT node ID.");
     }

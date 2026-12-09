@@ -76,7 +76,10 @@ function calendarQuery(queryXml: string, property: string, resolution: Resolutio
     : `SUBSTR(${dayExpression}, 1, ${bucketLength})`;
   view.setAttribute("type", resolution);
   view.setAttribute("bucket-expr", bucketExpression);
-  view.setAttribute("sort-asc", bucketExpression);
+  // The temporal FCT compiler orders bucket expressions chronologically by default.
+  // Do not repeat the complex bucket expression as producer sort-asc: it is
+  // validated through a separate, stricter producer-sort contract.
+  view.removeAttribute("sort-asc");
   view.removeAttribute("sort-desc");
   view.removeAttribute("sort");
   view.setAttribute("limit", "500");

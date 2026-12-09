@@ -22,6 +22,8 @@ type XmlNode = {
   attributes: Record<string, string>;
   text: string;
   children: XmlNode[];
+  /** Namespace bindings inherited from ancestors, with local declarations shadowing them. */
+  namespaceBindings: Readonly<Record<string, string>>;
 };
 
 /** Internal compiler pass; never supplied in FCT XML or exposed as another view. */
@@ -298,11 +300,7 @@ function viewValueFilter(attributes:Record<string,string>|undefined, term:Sparql
 function serializeTerm(term: SparqlTerm): string {
   switch (term.kind) {
     case "variable": return `?${term.name}`;
-    case "iri": {
-      const curie = activeCurieFactory.compact(term.value);
-      if (!curie) throw new Error(`The FCT compiler could not mint a CURIE for IRI: ${term.value}`);
-      return curie;
-    }
+    case "iri": return `<${term.value}>`;
     case "raw-term": return term.value;
     case "literal": {
       // Prefer single-quoted syntax when it preserves Virtuoso's documented
@@ -483,14 +481,10 @@ function serializeSparqlQuery(document: SparqlDocument, optimize = true): string
   if (query.limit !== undefined) lines.push(`LIMIT ${query.limit}`);
   if (query.offset !== undefined) lines.push(`OFFSET ${query.offset}`);
   const body = lines.join("\n");
-  // Prefix declarations cover every CURIE serialized from the complete AST.
-  // The factory includes Sheet providers, query-local declarations, built-ins,
-  // and deterministic nsN namespace fallbacks.
-  const lexicalBody = body.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, " ");
+  if (!optimize) return body;
+  const lexicalBody = body.replace(/<[^<>]*>/g, " ").replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, " ");
   const used = new Set([...lexicalBody.matchAll(/\b([A-Za-z][A-Za-z0-9_-]*):(?=[A-Za-z0-9_])/g)].map(match => match[1]));
-  const prologue = Object.entries(activeCurieFactory.declarations(used))
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([prefix, namespace]) => `PREFIX ${prefix}: <${namespace}>`);
+  const prologue = [...used].sort().flatMap(prefix => activeFctNamespaces[prefix] ? [`PREFIX ${prefix}: <${activeFctNamespaces[prefix]}>`] : []);
   return [...prologue, body].join("\n");
 }
 
@@ -505,20 +499,38 @@ function nodeText(value: unknown): string {
   return "";
 }
 
-function toNode(name: string, value: unknown): XmlNode {
+function toNode(name: string, value: unknown, inheritedNamespaces: Readonly<Record<string, string>> = {}): XmlNode {
   const record = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
   const attributes = Object.fromEntries(Object.entries(record)
     .filter(([key, item]) => key.startsWith("@_") && item !== undefined && item !== null)
     .map(([key, item]) => [key.slice(2), String(item)]));
+  const namespaceBindings: Record<string, string> = { ...inheritedNamespaces };
+  for (const [attribute, namespace] of Object.entries(attributes)) {
+    if (attribute === "xmlns") namespaceBindings[""] = namespace;
+    else if (attribute.startsWith("xmlns:")) namespaceBindings[attribute.slice(6)] = namespace;
+  }
+  // FCT IRI-valued attributes are ordinary strings in XML. Resolve their
+  // QName/CURIE values explicitly against the declarations in scope here.
+  const iriAttributes = new Set(["iri", "property", "predicate", "datatype", "sourceValuePredicate"]);
+  for (const [attribute, lexical] of Object.entries(attributes)) {
+    if (!iriAttributes.has(attribute)) continue;
+    const match = /^([A-Za-z][A-Za-z0-9._-]*):(.+)$/.exec(lexical);
+    const namespace = match ? namespaceBindings[match[1]] : undefined;
+    if (namespace) attributes[attribute] = namespace + match![2];
+  }
   const children: XmlNode[] = [];
   for (const [childName, childValue] of Object.entries(record)) {
     if (childName.startsWith("@_") || childName === "#text") continue;
     // Explicit metadata whitelist: discard the entire Axis subtree before
     // reference inspection, view discovery or ordinary SPARQL compilation.
     if (childName === "axis") continue;
-    for (const child of asArray(childValue)) children.push(toNode(childName, child));
+    for (const child of asArray(childValue)) children.push(toNode(childName, child, namespaceBindings));
   }
-  return { name, attributes, text: nodeText(record["#text"] ?? (typeof value === "string" ? value : "")), children };
+  return {
+    name, attributes,
+    text: nodeText(record["#text"] ?? (typeof value === "string" ? value : "")),
+    children, namespaceBindings: Object.freeze(namespaceBindings),
+  };
 }
 
 function isSafeAbsoluteIri(value: string): boolean {
@@ -552,7 +564,11 @@ function valueTerm(node: XmlNode, preserveLexicalForm = false): SparqlTerm | nul
   const datatype = (node.attributes.datatype ?? "").trim();
   const language = (node.attributes["xml:lang"] ?? node.attributes.lang ?? "").trim();
   const value = preserveLexicalForm ? node.text : normalizeFctValue(node.text);
-  if (datatype.toLowerCase() === "uri" || datatype.toLowerCase() === "url") return iri(value);
+  if (datatype.toLowerCase() === "uri" || datatype.toLowerCase() === "url") {
+    const match = /^([A-Za-z][A-Za-z0-9._-]*):(.+)$/.exec(value);
+    const namespace = match ? node.namespaceBindings[match[1]] : undefined;
+    return iri(namespace ? namespace + match![2] : value);
+  }
   if (isBlankNodeTerm(datatype)) return null;
   if (language && !/^[A-Za-z]+(?:-[A-Za-z0-9]+)*$/.test(language)) return null;
   if (language) return literalTerm(value, language);

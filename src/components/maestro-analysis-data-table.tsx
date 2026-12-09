@@ -111,7 +111,8 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   const nodeId=column.sortNodeId;
   if(!nodeId||!onSortChange)return;
   const active=orderedSorts.find(item=>item.nodeId===nodeId);
-  onSortChange(nodeId,active?!active.desc:false,column.sortKind??"text",additive);
+  const desc=additive?(active?!active.desc:false):(sort?.nodeId===nodeId?!sort.desc:false);
+  onSortChange(nodeId,desc,column.sortKind??"text",additive);
  },[onSortChange,orderedSorts]);
  const selectedIndices=useMemo(()=>rows.flatMap((row,index)=>selectedKeys.includes(row.key)?[index]:[]),[rows,selectedKeys]);
  const gridSelection=useMemo<GridSelection>(()=>({...activeSelection,

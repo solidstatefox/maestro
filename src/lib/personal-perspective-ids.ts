@@ -1,3 +1,4 @@
+import { createActiveCurieFactory } from "./rdf-prefixes";
 /** Client-side selection IDs only; actual providers and stylesheets remain SHACL-discovered. */
 export const PERSONAL_PERSPECTIVE_URI = {
   bookmarks: "gttp://ggg.maestro.ecosys/shacl/provider/bookmarks-perspective",
@@ -22,15 +23,17 @@ export function personalPerspectiveMatchesQuery(uri: string, tree: {
   if (!kind) return true;
   // The FCT root addr is authoritative when a separate graph attribute is
   // absent (including restored query/share URLs).
+  const namespaces = Object.fromEntries(Object.entries(tree.attributes).filter(([name]) => name.startsWith("xmlns:")).map(([name,value]) => [name.slice(6),value]));
+  const curies = createActiveCurieFactory(namespaces);
   const addressGraph = (tree.attributes.addr || "").split("@")[0];
-  const namedGraph = (tree.attributes.graph || addressGraph).trim();
+  const namedGraph = curies.expand((tree.attributes.graph || addressGraph).trim());
   const expectedGraph = kind === "bookmarks" ? "#bookmarks" : "#history";
   if (!namedGraph.endsWith(expectedGraph)) return false;
   const expectedClass = kind === "bookmarks"
     ? "http://www.w3.org/2002/01/bookmark#Bookmark"
     : "https://vos.openlinksw.com/owiki/wiki/VOS/VirtFacetBrowserAPIs#QueryHistoryVisit";
   const containsClass = (nodes: Array<{name:string;attributes:Record<string,string>;children?:unknown[]}>): boolean =>
-    nodes.some(node => (node.name === "class" && node.attributes.iri === expectedClass) ||
+    nodes.some(node => (node.name === "class" && curies.expand(node.attributes.iri ?? "") === expectedClass) ||
       (Array.isArray(node.children) && containsClass(node.children as typeof nodes)));
   return containsClass(tree.children);
 }

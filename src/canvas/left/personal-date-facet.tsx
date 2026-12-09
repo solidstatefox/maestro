@@ -63,20 +63,21 @@ function calendarQuery(queryXml: string, property: string, formats?: readonly st
 
   // Locate the active view and its owning scope. The date property may either
   // be a sibling of the view or the relationship that currently owns it.
-  let view: FctQueryNode | null = null;
-  let viewParent: FctQueryNode | null = null;
-  let viewSiblings: FctQueryNode[] | null = null;
-  const locateView = (nodes: FctQueryNode[], parent: FctQueryNode | null = null): boolean => {
-    if (nodes.some(node => node.name === "view")) {
-      view = nodes.find(node => node.name === "view") ?? null;
-      viewParent = parent;
-      viewSiblings = nodes;
-      return true;
+  const locateView = (
+    nodes: FctQueryNode[],
+    parent: FctQueryNode | null = null,
+  ): { view: FctQueryNode; viewParent: FctQueryNode | null; viewSiblings: FctQueryNode[] } | null => {
+    const current = nodes.find(node => node.name === "view");
+    if (current) return { view: current, viewParent: parent, viewSiblings: nodes };
+    for (const node of nodes) {
+      const nested = locateView(node.children, node);
+      if (nested) return nested;
     }
-    for (const node of nodes) if (locateView(node.children, node)) return true;
-    return false;
+    return null;
   };
-  if (!locateView(tree.children) || !view) return null;
+  const locatedView = locateView(tree.children);
+  if (!locatedView) return null;
+  const { view, viewParent, viewSiblings } = locatedView;
 
   const matchesProperty = (node: FctQueryNode) =>
     (node.name === "property" || node.name === "property-of") &&
@@ -111,18 +112,17 @@ function calendarQuery(queryXml: string, property: string, formats?: readonly st
   });
   collectIds(tree.children);
   const derivedTree = spawnInlineDerivedFacet(withoutView, source.id, "Calendar day", dayExpression, "inline");
-  let derived: FctQueryNode | null = null;
-  const findNewDerived = (nodes: FctQueryNode[]) => {
+  const findNewDerived = (nodes: FctQueryNode[]): FctQueryNode | null => {
     for (const node of nodes) {
       if (!priorIds.has(node.id) && node.attributes.derive === "inline" && node.attributes.pid === source.attributes.rid) {
-        derived = node;
-        return;
+        return node;
       }
-      findNewDerived(node.children);
-      if (derived) return;
+      const nested = findNewDerived(node.children);
+      if (nested) return nested;
     }
+    return null;
   };
-  findNewDerived(derivedTree.children);
+  const derived = findNewDerived(derivedTree.children);
   if (!derived) return null;
 
   const listView: FctQueryNode = {
@@ -138,7 +138,7 @@ function calendarQuery(queryXml: string, property: string, formats?: readonly st
     children: [],
   };
   const attachView = (nodes: FctQueryNode[]): FctQueryNode[] => nodes.map(node =>
-    node.id === derived!.id ? { ...node, children: [...node.children, listView] }
+    node.id === derived.id ? { ...node, children: [...node.children, listView] }
       : { ...node, children: attachView(node.children) }
   );
   return serializeFctQuery({ ...derivedTree, children: attachView(derivedTree.children) });

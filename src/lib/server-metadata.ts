@@ -449,13 +449,14 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
   const pending = (async () => {
     signal?.throwIfAborted();
     let metadata: GraphServerMetadata | null = null;
+    let source: "indexeddb" | "personal" | null = null;
     const storageKey = graphServerMetadataStorageKey(key);
     // Tier 2: IndexedDB (its memory mirror is hydrated before this resolves).
     try {
       const stored = await maestroStorageGetPersistent(storageKey);
       if (stored) {
         const candidate = decodePersistedMetadata(stored);
-        if (await validateGraphServerMetadata(candidate, key)) metadata = candidate;
+        if (await validateGraphServerMetadata(candidate, key)) { metadata = candidate; source = "indexeddb"; }
       }
     } catch { /* invalid/unavailable IDB falls through to Personal ASK */ }
     signal?.throwIfAborted();
@@ -474,7 +475,7 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
         signal?.throwIfAborted();
         if (exists) {
           const candidate = await readPersistedGraphServerMetadata(key, signal ?? new AbortController().signal, scope);
-          if (candidate && await validateGraphServerMetadata(candidate, key)) metadata = candidate;
+          if (candidate && await validateGraphServerMetadata(candidate, key)) { metadata = candidate; source = "personal"; }
         }
       } catch (error) {
         if (signal?.aborted) throw error;
@@ -485,7 +486,7 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
 
     if (metadata) {
       // Fill parent tiers in order: IndexedDB, then in-memory.
-      await maestroStorageSetPersistent(storageKey, encodePersistedMetadata(metadata));
+      if (source === "personal") await maestroStorageSetPersistent(storageKey, encodePersistedMetadata(metadata));
       rememberGraphServerMetadata(metadata);
       return metadata;
     }

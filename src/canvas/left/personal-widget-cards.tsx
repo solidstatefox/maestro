@@ -97,7 +97,7 @@ const CATEGORY_TREE_QUERY_LIMIT = 500;
 
 import type { PersonalWidgetCardsWorkspace } from "@/canvas/controllers/workspace-interfaces";
 export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: PersonalWidgetCardsWorkspace; layout: "column" | "grid"; temporal?: {
-  providers: Map<string, TemporalFacetProvider>;
+  providers: Map<string, TemporalFacetProvider[]>;
   activity?: FacetProviderActivity;
   tagsResolved?: boolean;
   discoveryQueries?: readonly import("@/lib/app-lifecycle/providers").FacetDiscoveryQuery[];

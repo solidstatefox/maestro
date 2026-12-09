@@ -42,3 +42,54 @@ export function parseFctSortExpression(expression: string): { nodeId: string } |
   const match = /^(?:STR\(\?([a-z][a-z0-9]*)\)|\?([a-z][a-z0-9]*))$/.exec(value);
   return match ? { nodeId: match[1] ?? match[2] } : null;
 }
+
+
+export type FctSortSpec = { nodeId: string; kind: FctSortKind; desc: boolean };
+
+/** Parse Maestro's one-or-many producer sort keys, retaining direction and priority. */
+export function parseFctSortExpressions(ascending: string | undefined, descending: string | undefined): FctSortSpec[] {
+  const asc = (ascending ?? "").trim(), desc = (descending ?? "").trim();
+  if (asc && desc) return [];
+  const source = asc || desc;
+  if (!source) return [];
+  const parts: string[] = [];
+  let depth = 0, quote = "", escaped = false, start = 0;
+  for (let i = 0; i < source.length; i++) {
+    const ch = source[i];
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (ch === "\\\\") escaped = true;
+      else if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === '"' || ch === "'") { quote = ch; continue; }
+    if (ch === "(") depth++;
+    else if (ch === ")") { if (--depth < 0) return []; }
+    else if (ch === "," && depth === 0) { parts.push(source.slice(start, i).trim()); start = i + 1; }
+  }
+  if (quote || depth !== 0) return [];
+  parts.push(source.slice(start).trim());
+  const result: FctSortSpec[] = [];
+  for (const part of parts) {
+    const wrapped = /^(ASC|DESC)\\s*\\(([\\s\\S]+)\\)$/i.exec(part);
+    const expression = wrapped ? wrapped[2].trim() : part;
+    const match = /^(?:STR\\(\\?([a-z][a-z0-9]*)\\)|\\?([a-z][a-z0-9]*))$/.exec(expression);
+    if (!match) return [];
+    result.push({ nodeId: match[1] ?? match[2], kind: match[1] ? "text" : "numeric", desc: wrapped ? wrapped[1].toUpperCase() === "DESC" : Boolean(desc) });
+  }
+  return result;
+}
+
+/** Keep the FCT protocol's legacy single-key attributes for one key; mixed or
+ * secondary keys use explicit ASC()/DESC() expressions in sort-asc. */
+export function serializeFctSortExpressions(specs: readonly FctSortSpec[]): { ascending: string | null; descending: string | null } {
+  if (!specs.length) return { ascending: null, descending: null };
+  const expressions = specs.map(spec => {
+    const expression = fctSortExpression(spec.nodeId, spec.kind);
+    return specs.length === 1 ? expression : `${spec.desc ? "DESC" : "ASC"}(${expression})`;
+  });
+  if (specs.length === 1) return specs[0].desc
+    ? { ascending: null, descending: expressions[0] }
+    : { ascending: expressions[0], descending: null };
+  return { ascending: expressions.join(", "), descending: null };
+}

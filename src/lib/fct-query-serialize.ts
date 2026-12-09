@@ -66,7 +66,7 @@ export function serializeFctQuery(tree: FctQueryTree, requirements?: FctQueryDep
   const rootAttributes: Record<string, string> = { ...serializedTree.attributes };
   const xmlBody = serializedTree.children.map(serializeNode).join("");
   const usedPrefixes = new Set<string>();
-  const expressionAttributes = new Set(["sort-asc", "sort-desc", "bucket-expr", "expression", "kindFilter"]);
+  const expressionAttributes = new Set(["addr", "inference", "sort-asc", "sort-desc", "bucket-expr", "expression", "kindFilter"]);
   const iriAttributes = new Set(["iri", "property", "predicate", "datatype", "sourceValuePredicate"]);
   const addExpressionPrefixes = (source: string) => {
     // Ignore quoted literals and absolute <IRIs>; only CURIE-like tokens in

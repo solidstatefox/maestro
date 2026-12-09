@@ -261,7 +261,7 @@ function parseFctProducerExpression(root: XmlNode, source: string, contract: str
     if (character === "<" && /[A-Za-z][A-Za-z0-9+.-]*:/.test(expression.slice(index + 1))) {
       iri = true; code += " "; continue;
     }
-    if (character === ";" || character === "#" || character.charCodeAt(0) < 0x20) return fail();
+    if (character === "{" || character === "}" || character === ";" || character === "#" || character.charCodeAt(0) < 0x20) return fail();
     if (character === "(") {
       if (++depth > 128) return fail();
     } else if (character === ")") {

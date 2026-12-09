@@ -125,7 +125,7 @@ export async function discoverAnalyses(classes: string[], signal?: AbortSignal, 
 /** The exact candidate SELECT dispatched by discoverViews (eligibility is client-side). */
 export function buildViewDiscoverySparql({ shapes }: DiscoveryGraphs,limit:number=RIBBON_DISCOVERY_DEFAULTS.perspectives): string {
   return `PREFIX sh: <${SH}> PREFIX mui: <${MUI}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
-SELECT ?provider ?matchedClass ?targetClass ?label ?icon ?template ?stylesheet ?shapeUri ?runtimePredicate ?queryStylesheet ?resultStylesheet ?paletteStylesheet ?endpointDiscoveryQuery ?workspaceLayout ?centerPane ?rightPane ?queryTreeEditorTab ?execution WHERE {
+SELECT ?provider ?matchedClass ?targetClass ?label ?icon ?template ?stylesheet ?shapeUri ?runtimePredicate ?queryStylesheet ?resultStylesheet ?paletteStylesheet ?endpointDiscoveryQuery ?workspaceLayout ?centerPane ?rightPane ?queryTreeEditorTab ?execution ?showWhenEmpty WHERE {
   GRAPH <${shapes}> {
     ?provider a mui:Provider ; mui:widget ?template ; mui:accepts ?shapeUri .
     ?template a mui:PerspectiveWidget ; (rdf:value|mui:templateContent) ?stylesheet .
@@ -138,6 +138,7 @@ SELECT ?provider ?matchedClass ?targetClass ?label ?icon ?template ?stylesheet ?
     OPTIONAL { ?provider mui:queryTemplate ?qTemplate . ?qTemplate (rdf:value|mui:templateContent) ?queryStylesheet }
     OPTIONAL { ?provider mui:resultTemplate ?rTemplate . ?rTemplate (rdf:value|mui:templateContent) ?resultStylesheet }
     OPTIONAL { ?provider mui:paletteTemplate ?pTemplate . ?pTemplate (rdf:value|mui:templateContent) ?paletteStylesheet }
+    OPTIONAL { ?provider mui:showWhenEmpty ?showWhenEmpty }
     OPTIONAL { ?template mui:workspaceLayout ?workspaceLayout }
     OPTIONAL { ?template mui:centerPane ?centerPane }
     OPTIONAL { ?template mui:rightPane ?rightPane }
@@ -149,7 +150,7 @@ SELECT ?provider ?matchedClass ?targetClass ?label ?icon ?template ?stylesheet ?
 }
 
 export type DiscoveredViewProvider = {uri: string; label: string; icon?: string; template: string; matchedClass: string; stylesheet: string;
-  shapeUri?: string; acceptedClasses?: string[]; queryStylesheet?: string; resultStylesheet?: string; paletteStylesheet?: string; endpointDiscoveryQueries?: string[]; furniture?: ProviderFurniture; editorTab?: ProviderEditorTab; execution?: ProviderExecution};
+  shapeUri?: string; acceptedClasses?: string[]; queryStylesheet?: string; resultStylesheet?: string; paletteStylesheet?: string; showWhenEmpty?: boolean; endpointDiscoveryQueries?: string[]; furniture?: ProviderFurniture; editorTab?: ProviderEditorTab; execution?: ProviderExecution};
 /** A Perspective is an effectively approved provider whose declared SHACL
  * input applies to the active FCT population (or whose contextual query shape
  * has already matched). SHACL shapes are not independent approval subjects.
@@ -207,7 +208,7 @@ export async function discoverViews(classes: string[], signal?: AbortSignal, que
       uri, matchedClass, label: get(row, "label") || uri, icon: get(row, "icon") || undefined,
       template, stylesheet, furniture, editorTab, execution, shapeUri: get(row, "shapeUri"),
       queryStylesheet: get(row, "queryStylesheet"), resultStylesheet: get(row, "resultStylesheet"),
-      paletteStylesheet: get(row, "paletteStylesheet"), endpointDiscoveryQueries: previous?.endpointDiscoveryQueries ?? [],
+      paletteStylesheet: get(row, "paletteStylesheet"), showWhenEmpty: get(row, "showWhenEmpty").toLowerCase() === "true", endpointDiscoveryQueries: previous?.endpointDiscoveryQueries ?? [],
     });
     const recipes = byProvider.get(uri)!.endpointDiscoveryQueries!;
     if (recipe && recipe.length <= 10000 && recipes.length < 8 && !recipes.includes(recipe)) recipes.push(recipe);
@@ -228,10 +229,10 @@ export async function discoverViews(classes: string[], signal?: AbortSignal, que
       if (!queryXml || !view.shapeUri) continue;
       const { probeProviderPopulation } = await import("@/lib/provider-population-probe");
       signal?.throwIfAborted();onStage?.(`Checking applicability: ${view.label}`);
-      if (!await probeProviderPopulation(queryXml, view.shapeUri, view.queryStylesheet, view.uri, signal)) continue;
+      if (!await probeProviderPopulation(queryXml, view.shapeUri, view.queryStylesheet, view.uri, signal) && !view.showWhenEmpty) continue;
     }
     const key = view.template;
-    const implementation = JSON.stringify([view.stylesheet, view.queryStylesheet, view.resultStylesheet, view.paletteStylesheet, view.furniture, view.editorTab, view.execution]);
+    const implementation = JSON.stringify([view.stylesheet, view.queryStylesheet, view.resultStylesheet, view.paletteStylesheet, view.showWhenEmpty, view.furniture, view.editorTab, view.execution]);
     if (!widgets.has(key) && !implementations.has(implementation)) {
       widgets.set(key, {...view, acceptedClasses: [...(declarations.get(JSON.stringify([view.uri, view.template])) ?? [])].sort()});
       implementations.add(implementation);

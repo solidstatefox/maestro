@@ -19,6 +19,7 @@
   mui:queryTemplate <gttp://ggg.maestro.ecosys/shacl/template#MapGeographicQuery> ;
   mui:resultTemplate <gttp://ggg.maestro.ecosys/shacl/template#MapCoordinateResults> ;
   mui:paletteTemplate <gttp://ggg.maestro.ecosys/shacl/template#MapPalette> ;
+  mui:showWhenEmpty true ;
   schema:author "ChatGPT (GPT-6)" .
 
 <gttp://ggg.maestro.ecosys/shacl/provider/map-input> a mui:InputShape, sh:NodeShape ;

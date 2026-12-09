@@ -140,7 +140,7 @@ export function BrowseQueryTreeCanvas({ workspace, presentation }: { workspace: 
                   </div>
                   {workspace.pickingReferenceTarget && workspace.valueReferenceError ? <p role="alert" className="mb-2 text-xs text-destructive">{workspace.valueReferenceError}</p> : null}
                   <ul className="space-y-1" aria-label="Root FCT query" onClickCapture={workspace.captureReferenceTargetClick}>
-                    {workspace.pickingReferenceTarget && <li data-maestro-query-node="query-everything" className="px-2 py-1">
+                    {workspace.pickingReferenceTarget && <li data-maestro-query-node={queryTree.attributes.id ?? "a"} className="px-2 py-1">
                       <button type="button" className="rounded px-1 text-sm hover:bg-accent">Root (whole query)</button>
                     </li>}
                     {!search.trim() && !searchNode && !uriNode?.text?.trim() && renderQueryNode({

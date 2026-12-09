@@ -203,3 +203,58 @@ export async function readSkosPerspectiveData(
  for(const card of aggregateCards){const error=queries.aggregateErrors.get(card.id);const column=queries.aggregateColumns.find(item=>item.id===card.id)?.column;aggregates.set(card.id,error?`Error: ${error}`:column?first?.[column]?.value??null:null);}
  return Object.freeze({hierarchy,numericFacets:Object.freeze([...numericFacets].sort()),numericOwn,numericRollups:rollupSkosNumericValues(hierarchy,numericOwn),aggregates,incomplete,incompleteMessage:[...new Set(incompleteMessages)].join(" ")});
 }
+
+
+export type WebDavResource = Readonly<{
+ href: string;
+ displayName: string;
+ collection: boolean;
+ contentLength?: number;
+ lastModified?: string;
+ contentType?: string;
+}>;
+
+/** Lazily enumerate one authenticated WebDAV collection. Only the immediate
+ * children are requested; callers expand a collection to request its next level. */
+export async function readWebDavChildren(collectionUri:string,signal:AbortSignal):Promise<WebDavResource[]>{
+ let collection:URL;
+ try{collection=new URL(collectionUri);}catch{throw new Error("Enter a valid WebDAV collection URI.");}
+ if(!["http:","https:"].includes(collection.protocol))throw new Error("WebDAV requires an HTTP or HTTPS collection URI.");
+ const body='<?xml version="1.0" encoding="utf-8"?>'+
+  '<d:propfind xmlns:d="DAV:"><d:prop><d:displayname/><d:resourcetype/><d:getcontentlength/><d:getlastmodified/><d:getcontenttype/></d:prop></d:propfind>';
+ const response=await fetch(collection.toString(),{
+  method:"PROPFIND",
+  headers:{"Depth":"1","Content-Type":"application/xml; charset=utf-8","Accept":"application/xml, text/xml"},
+  body,credentials:"include",signal,
+ });
+ if(!response.ok)throw new Error("WebDAV PROPFIND failed (HTTP "+response.status+"). The server must allow authenticated browser WebDAV requests.");
+ const source=await response.text();
+ const document=new DOMParser().parseFromString(source,"application/xml");
+ if(document.querySelector("parsererror"))throw new Error("WebDAV returned malformed multistatus XML.");
+ const responses=Array.from(document.getElementsByTagNameNS("DAV:","response"));
+ const canonical=(url:URL)=>url.origin+url.pathname.replace(/\/+$/,"");
+ const parentKey=canonical(collection);
+ const entries:WebDavResource[]=[];
+ for(const item of responses){
+  const href=item.getElementsByTagNameNS("DAV:","href")[0]?.textContent?.trim();
+  if(!href)continue;
+  let resource:URL;
+  try{resource=new URL(href,collection);}catch{continue;}
+  if(resource.origin!==collection.origin)continue;
+  if(canonical(resource)===parentKey)continue;
+  const prop=item.getElementsByTagNameNS("DAV:","prop")[0];
+  if(!prop)continue;
+  const text=(name:string)=>prop.getElementsByTagNameNS("DAV:",name)[0]?.textContent?.trim()??"";
+  const collectionNode=prop.getElementsByTagNameNS("DAV:","resourcetype")[0]?.getElementsByTagNameNS("DAV:","collection").length??0;
+  const length=Number(text("getcontentlength"));
+  let displayName=text("displayname");
+  if(!displayName){const parts=resource.pathname.split("/").filter(Boolean);displayName=decodeURIComponent(parts.at(-1)??resource.pathname);}
+  entries.push(Object.freeze({
+   href:resource.toString(),displayName,collection:collectionNode>0,
+   ...(Number.isFinite(length)&&length>=0?{contentLength:length}:{}),
+   ...(text("getlastmodified")?{lastModified:text("getlastmodified")}:{}),
+   ...(text("getcontenttype")?{contentType:text("getcontenttype")}:{}),
+  }));
+ }
+ return entries.sort((a,b)=>Number(b.collection)-Number(a.collection)||a.displayName.localeCompare(b.displayName,undefined,{sensitivity:"base"}));
+}

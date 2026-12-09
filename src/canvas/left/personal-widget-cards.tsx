@@ -185,37 +185,59 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
             (boundNode?.id ? provider.eligibleNodes?.includes(boundNode.id) ?? false : provider.eligibleProperties?.includes(widget.uri)) &&
             provider.projections.some(p => p.alias === "min") &&
             provider.projections.some(p => p.alias === "max"));
-          const selectedNumericProviderUri = selectedProviders[widgetKey + "|numeric"] ?? numericProviders[0]?.uri;
-          const numericProvider = numericProviders.find(provider => provider.uri === selectedNumericProviderUri);
           // The datatype probe is over the complete list scope, not the visible page.
           // Verify the actual relocated view is on the same canonical relationship.
           const evidenceDoc = widget.nativeFiniteEvidence && widget.valuesQueryXml && widget.datatypeEvidenceScope === temporal?.queryXml && widget.datatypeEvidenceScope === serializeFctQuery(ordinaryFctExecutionTree(queryTree)) && !widget.loading && !widget.error && !alias && boundNode &&
             new DOMParser().parseFromString(widget.valuesQueryXml, "application/xml");
           const evidenceView = evidenceDoc ? Array.from(evidenceDoc.getElementsByTagName("*")).find(node=>node.localName==="view") : undefined;
           const nativeFiniteScope = !!boundNode && evidenceView?.parentElement?.getAttribute("id") === boundNode.id;
+          const discoveryQueries = temporal?.participating?.has(widget.uri) ? temporal.discoveryQueries ?? [] : [];
+          const tagCloudCandidate = temporal?.tagCloudProviders?.get(widget.uri);
+          const temporalProviders = temporal?.providers.get(widget.uri) ?? [];
+          const providerChoices = [
+            ...(tagCloudCandidate ? [{key:"tag-cloud|"+tagCloudCandidate.uri,family:"tag-cloud" as const,uri:tagCloudCandidate.uri,label:"Tag cloud",icon:tagCloudCandidate.icon}] : []),
+            ...temporalProviders.map(item=>({key:"temporal|"+item.uri,family:"temporal" as const,uri:item.uri,label:item.label || "Date/time range",icon:item.icon})),
+            ...(temporal?.onNumericRangeChange ? numericProviders.map(item=>({key:"numeric|"+item.uri,family:"numeric" as const,uri:item.uri,label:toLabel(item.uri),icon:item.icon})) : []),
+          ];
+          const selectedProviderKey = selectedProviders[widgetKey + "|provider"] ?? providerChoices[0]?.key;
+          const selectedProviderChoice = providerChoices.find(item=>item.key===selectedProviderKey);
+          const tagCloudProvider = selectedProviderChoice?.family === "tag-cloud" ? tagCloudCandidate : undefined;
+          const temporalProvider = selectedProviderChoice?.family === "temporal"
+            ? temporalProviders.find(item=>item.uri===selectedProviderChoice.uri) : undefined;
+          const numericProvider = selectedProviderChoice?.family === "numeric"
+            ? numericProviders.find(item=>item.uri===selectedProviderChoice.uri) : undefined;
           const numericDomain = numericProvider ? compileNumericFacetDomain(queryTree, widget.uri, numericProvider, boundNode, nativeFiniteScope) : null;
           // Datatype evidence precedes provider selection; an empty or failed
           // provider discovery must not hide the diagnostic that explains it.
           const datatypeSparql = (()=>{try{return compileFctXmlToSparql(inspectorXml).datatypeEvidenceQuery;}catch{return undefined;}})();
-          const discoveryQueries = temporal?.participating?.has(widget.uri) ? temporal.discoveryQueries ?? [] : [];
-          const tagCloudProvider = temporal?.tagCloudProviders?.get(widget.uri);
-          const temporalProviders = temporal?.providers.get(widget.uri) ?? [];
-          const selectedTemporalProviderUri = selectedProviders[widgetKey + "|calendar"] ?? temporalProviders[0]?.uri;
-          const temporalProvider = temporalProviders.find(item=>item.uri===selectedTemporalProviderUri);
-          const tagCloudFeatureKey = widgetKey + "|" + (tagCloudProvider?.uri ?? "");
-          const temporalFeatureKey = widgetKey + "|" + (temporalProvider?.uri ?? "");
-          const numericFeatureKey = `${widgetKey}|${numericProvider?.uri ?? ""}`;
-          const tagCloudEnabled = Boolean(tagCloudProvider) && providerFeatures[tagCloudFeatureKey] !== false;
-          const temporalProviderEnabled = Boolean(temporalProvider) && providerFeatures[temporalFeatureKey] !== false;
-          const numericProviderEnabled = Boolean(numericProvider && temporal?.onNumericRangeChange) && providerFeatures[numericFeatureKey] !== false;
-          const providerFeatureEnabled = tagCloudEnabled || temporalProviderEnabled || numericProviderEnabled;
-          const provider = tagCloudEnabled ? tagCloudProvider?.uri ?? "" : temporalProviderEnabled ? temporalProvider?.uri ?? "" : numericProviderEnabled ? numericProvider?.uri ?? "" : "";
-          const providerToggleAction = (id: string, label: string, icon: string, enabled: boolean, key: string) => ({
-            id, label: `${enabled ? "Disable" : "Enable"} ${label}`,
-            icon: <ProviderIcon name={icon} fallbackName="sliders-horizontal" className="size-4" aria-hidden="true" />,
-            pressed: enabled,
-            onSelect: () => setProviderFeatures(current => ({...current, [key]: !enabled})),
-          });
+          const providerFeatureKey = selectedProviderChoice ? widgetKey + "|" + selectedProviderChoice.uri : "";
+          const providerEnabled = Boolean(selectedProviderChoice) && providerFeatures[providerFeatureKey] !== false;
+          const provider = providerEnabled ? selectedProviderChoice?.uri ?? "" : "";
+          const providerToggleAction = selectedProviderChoice ? {
+            id:"provider",
+            label:(providerEnabled ? "Disable " : "Enable ") + selectedProviderChoice.label,
+            icon:<ProviderIcon name={selectedProviderChoice.icon} fallbackName="sliders-horizontal" className="size-4" aria-hidden="true"/>,
+            pressed:providerEnabled,
+            onSelect:()=>setProviderFeatures(current=>({...current,[providerFeatureKey]:!providerEnabled})),
+            render:<DropdownMenu open={providerMenuOpen===widgetKey+"|provider"} onOpenChange={open=>setProviderMenuOpen(open?widgetKey+"|provider":null)}>
+              <DropdownMenuTrigger asChild><button type="button" onMouseEnter={()=>setProviderMenuOpen(widgetKey+"|provider")}
+                onClick={()=>setProviderFeatures(current=>({...current,[providerFeatureKey]:!providerEnabled}))}
+                className={"inline-flex items-center justify-center gap-1 rounded border px-1.5 text-[10px] text-muted-foreground hover:bg-accent "+(providerEnabled ? "border-sky-300 bg-sky-100 text-sky-800 dark:border-sky-700 dark:bg-sky-900/70 dark:text-sky-100" : "")}
+                aria-label={"Toggle Personal facet provider: "+selectedProviderChoice.label} aria-pressed={providerEnabled} title={"Toggle "+selectedProviderChoice.label+"; hover to choose provider"}>
+                <ProviderIcon name={selectedProviderChoice.icon} fallbackName="sliders-horizontal" className="size-3.5"/>
+                <span className="max-w-24 truncate">{selectedProviderChoice.label}</span><ChevronDown className="size-3 shrink-0"/>
+              </button></DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {providerChoices.map(item=><DropdownMenuItem key={item.key} onSelect={()=>{
+                  setSelectedProviders(current=>({...current,[widgetKey+"|provider"]:item.key}));
+                  setProviderMenuOpen(null);
+                }}>
+                  <ProviderIcon name={item.icon} fallbackName="sliders-horizontal" className="mr-2 size-3.5"/>
+                  {item.label}
+                </DropdownMenuItem>)}
+              </DropdownMenuContent>
+            </DropdownMenu>,
+          } : null;
           const observed=temporal?.requests?.get(widgetKey);
           const dataPhase=observed?.scope===temporal?.queryXml ? observed?.phase : undefined;
           const waitingForData=dataPhase === "failed" || dataPhase === "cancelled" ? false : widget.loading || Boolean(dataPhase && ["preloading","queued","running"].includes(dataPhase));
@@ -259,28 +281,6 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                     {alias ? widget.label : <OrUidLabel uid={boundNode?.attributes.uid}>{boundNode?.attributes.label || facetPropertyLabel(widget.uri)}</OrUidLabel>}
                   </button>} /><TooltipContent>{`Navigate to ${widget.excluded ? `Excluded: ${facetPropertyLabel(widget.uri)}` : facetPropertyLabel(widget.uri)} scope`}</TooltipContent></Tooltip>
                   <FacetProviderIndicator />
-                  {temporalProviders.length>1&&<DropdownMenu open={providerMenuOpen===widgetKey} onOpenChange={open=>setProviderMenuOpen(open?widgetKey:null)}>
-                    <DropdownMenuTrigger asChild><button type="button" onMouseEnter={()=>setProviderMenuOpen(widgetKey)} className="inline-flex max-w-40 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent" aria-label="Choose Calendar provider" title="Switch Calendar provider">
-                      <ProviderIcon name={temporalProvider?.icon??"calendar"} fallbackName="calendar" className="size-3.5"/>
-                      <span className="truncate">{temporalProvider?.label??"Calendar provider"}</span><ChevronDown className="size-3 shrink-0"/>
-                    </button></DropdownMenuTrigger>
-                    <DropdownMenuContent align="start">
-                      {temporalProviders.map(item=><DropdownMenuItem key={item.uri} onSelect={()=>{setSelectedProviders(current=>({...current,[widgetKey + "|calendar"]:item.uri}));setProviderMenuOpen(null);}}>
-                        <ProviderIcon name={item.icon} fallbackName="calendar" className="mr-2 size-3.5"/>{item.label||item.uri}
-                      </DropdownMenuItem>)}
-                    </DropdownMenuContent>
-                  </DropdownMenu>}
-                  {numericProviders.length>1&&<DropdownMenu open={providerMenuOpen===widgetKey+"|numeric"} onOpenChange={open=>setProviderMenuOpen(open?widgetKey+"|numeric":null)}>
-                    <DropdownMenuTrigger asChild><button type="button" onMouseEnter={()=>setProviderMenuOpen(widgetKey+"|numeric")} className="inline-flex max-w-40 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent" aria-label="Choose Numeric provider" title="Switch Numeric provider">
-                      <ProviderIcon name={numericProvider?.icon??"calculator"} fallbackName="calculator" className="size-3.5"/>
-                      <span className="truncate">{numericProvider ? toLabel(numericProvider.uri) : "Numeric provider"}</span><ChevronDown className="size-3 shrink-0"/>
-                    </button></DropdownMenuTrigger>
-                    <DropdownMenuContent align="start">
-                      {numericProviders.map(item=><DropdownMenuItem key={item.uri} onSelect={()=>{setSelectedProviders(current=>({...current,[widgetKey + "|numeric"]:item.uri}));setProviderMenuOpen(null);}}>
-                        <ProviderIcon name={item.icon} fallbackName="calculator" className="mr-2 size-3.5"/>{toLabel(item.uri)}
-                      </DropdownMenuItem>)}
-                    </DropdownMenuContent>
-                  </DropdownMenu>}
                   {autoConfiguredFacetKeys.has(`property::${widget.uri}`) && (
                     <Bot className="size-3.5 text-muted-foreground" aria-label="Auto-configured" />
                   )}
@@ -292,9 +292,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                     generation={workspace.foregroundGeneration} foregroundReady={workspace.foregroundCapabilities.facets}
                     sessionKey={workspace.accessController.getSnapshot().context.sessionKey}
                     sessionActive={workspace.accessCapabilities.canUsePersonalStore} actions={[
-                    ...(tagCloudProvider ? [providerToggleAction("provider-tag-cloud", "Tag cloud", tagCloudProvider.icon, tagCloudEnabled, tagCloudFeatureKey)] : []),
-                    ...(temporalProvider ? [providerToggleAction("provider-temporal", temporalProvider.label || "Date/time range", temporalProvider.icon, temporalProviderEnabled, temporalFeatureKey)] : []),
-                    ...(numericProvider && temporal?.onNumericRangeChange ? [providerToggleAction("provider-numeric", "Numeric range", numericProvider.icon, numericProviderEnabled, numericFeatureKey)] : []),
+                    ...(providerToggleAction ? [providerToggleAction] : []),
                      { id: "inspector", label: "Inspect facet query", icon: <Code2 className="size-4"/>, render: <QueryInspectorButton
                       query={inspectorXml}
                       filename={`facet-${facetPropertyLabel(widget.uri).replace(/[^a-z0-9_-]+/gi, "-")}.xml`}
@@ -322,7 +320,13 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                       render: <NamedRegexCreateButton relationship={boundNode} propertyUri={widget.uri} /> },
                     { id: "derived", label: "Extract approved derived facets", icon: <Braces className="size-4"/>, when: Boolean(boundNode),
                       render: null },
-                    { id: "use-as-label", label: boundNode?.attributes.useAsLabel === "true" ? "Remove resource label" : "Use as resource label", icon: <Tag className="size-4"/>, when: Boolean(boundNode), render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<span className="relative inline-flex"><Tag className="size-4" aria-hidden="true"/><Plus className="absolute -right-1 -top-1 size-2.5" aria-hidden="true"/></span>), {"type":"button","aria-pressed":(boundNode?.attributes.useAsLabel === "true"),"onClick":(()=>{if(boundNode)setNodeAttribute(boundNode.id,"useAsLabel",boundNode.attributes.useAsLabel === "true" ? null : "true");}),"aria-label":(boundNode?.attributes.useAsLabel === "true" ? "Stop using this facet as a resource label" : "Use this facet as a resource label"),"className":(boundNode?.attributes.useAsLabel === "true" ? "border-primary bg-accent text-foreground" : "")})}/><TooltipContent>{boundNode?.attributes.useAsLabel === "true" ? "Remove this predicate from resource labels" : "Use this predicate as a resource label"}</TooltipContent></Tooltip> },
+                    { id: "use-as-label", label: boundNode?.attributes.useAsLabel === "true" ? "Remove resource label" : "Use as resource label", icon: <Tag className="size-4"/>, when: Boolean(boundNode && (widget.datatypeEvidence ?? []).some(datatype => {
+                      const value=datatype.toLowerCase();
+                      const xsd="http://www.w3.org/2001/XMLSchema#";
+                      return value==="string" || value==="http://www.w3.org/1999/02/22-rdf-syntax-ns#langString" ||
+                        value==="http://www.openlinksw.com/schemas/facets/dtp/plainstring" ||
+                        (value.startsWith(xsd) && ["string","normalizedstring","token","language","name","ncname","nmtoken"].includes(value.slice(xsd.length)));
+                    })), render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<span className="relative inline-flex"><Tag className="size-4" aria-hidden="true"/><Plus className="absolute -right-1 -top-1 size-2.5" aria-hidden="true"/></span>), {"type":"button","aria-pressed":(boundNode?.attributes.useAsLabel === "true"),"onClick":(()=>{if(boundNode)setNodeAttribute(boundNode.id,"useAsLabel",boundNode.attributes.useAsLabel === "true" ? null : "true");}),"aria-label":(boundNode?.attributes.useAsLabel === "true" ? "Stop using this facet as a resource label" : "Use this facet as a resource label"),"className":(boundNode?.attributes.useAsLabel === "true" ? "border-primary bg-accent text-foreground" : "")})}/><TooltipContent>{boundNode?.attributes.useAsLabel === "true" ? "Remove this predicate from resource labels" : "Use this predicate as a resource label"}</TooltipContent></Tooltip> },
                     { id: "decoration", label: "Provider decoration", icon: <Palette className="size-4"/>, render: <FacetDecorationControl direction={alias?.target.name === "property-of" ? "reverse" : "forward"} iri={widget.uri} anchorId={alias?.id}/> },
                     { id: "remove", label: `Remove ${facetPropertyLabel(widget.uri)} facet`, icon: <Trash2 className="size-4"/>, render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<Trash2 className="size-4" aria-hidden="true" />), {"type":"button", "onClick":(() => {
                         // IDs are normalized at share-URL/query-store ingress. Use
@@ -346,12 +350,12 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
               <Tooltip><TooltipTrigger render={<p className="mt-1 w-full truncate text-xs text-muted-foreground">{widget.uri}</p>} /><TooltipContent>{widget.uri}</TooltipContent></Tooltip>
             </header>
             <div className="min-h-0 flex-1 overflow-auto p-2">
-              {tagCloudProvider && tagCloudEnabled && (
+              {tagCloudProvider && providerEnabled && (
                 <PersonalTagCloud property={widget.uri} values={widget.values} tree={queryTree}
                   selected={boundNode} busy={widget.loading} enabled={endpointReadyForQuery}
                   onChange={changeFacetValue} />
               )}
-              {temporal && temporalProvider && temporalProviderEnabled && (
+              {temporal && temporalProvider && providerEnabled && (
                 <TemporalFacetContent
                   key={`${temporalProvider.uri}:${widget.uri}`}
                   provider={temporalProvider}
@@ -360,13 +364,13 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                   onRangeChange={temporal.onRangeChange}
                 />
               )}
-              <div className={numericProvider && temporal?.onNumericRangeChange && numericProviderEnabled ? "flex min-w-0 items-start gap-2" : "contents"}>
+              <div className={numericProvider && temporal?.onNumericRangeChange && providerEnabled ? "flex min-w-0 items-start gap-2" : "contents"}>
                 {numericProvider && temporal?.onNumericRangeChange && numericProviderEnabled && (
                   <NumericFacetContent provider={numericProvider} tree={queryTree} property={widget.uri}
                     selected={boundNode} nativeFiniteScope={nativeFiniteScope} onRangeChange={temporal.onNumericRangeChange} />
                 )}
                 <div className={numericProvider && temporal?.onNumericRangeChange && numericProviderEnabled ? "min-w-0 flex-1" : "contents"}>
-              {(!tagCloudEnabled && !temporalProviderEnabled) && (
+              {(!tagCloudProvider && !temporalProvider) && (
                 <>
               {!widget.loading &&
                 !widget.error &&

@@ -162,7 +162,6 @@ export function setNamespacePrefixSource(prefixes: Record<string, string>) {
   syncCuriePrefixProviders();
   // The older labels were computed with a different prefix source.
   uriToShortform.clear();
-  nextNamespaceNumber = 1;
 }
 
 /** Return the known human-readable title of a namespace, when available. */
@@ -251,15 +250,7 @@ export function toLabel(value: string, entityType?: EntityType): string {
   catch { decodedLocal = local; }
   // Reuse the same Sheet/built-in CURIE registry and nsN minting service as
   // FCT XML and SPARQL serialization. The label cache remains presentation-only.
-  const generatedLabel = compactFctIri(uri) ?? (() => {
-    let prefix = namespaceToPrefix.get(namespace);
-    if (!prefix) {
-      prefix = `ns${nextNamespaceNumber++}`;
-      namespaceToPrefix.set(namespace, prefix);
-      syncCuriePrefixProviders();
-    }
-    return `${prefix}:${decodedLocal}`;
-  })();
+  const generatedLabel = compactFctIri(uri) ?? decodedLocal;
   const mintedPrefix = /^([A-Za-z][A-Za-z0-9_.-]*):/.exec(generatedLabel)?.[1];
   if (mintedPrefix) namespaceToPrefix.set(namespace, mintedPrefix);
   const generatedNumber = /^ns(\d+)$/.exec(mintedPrefix ?? "");

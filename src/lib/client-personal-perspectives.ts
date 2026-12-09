@@ -1,6 +1,6 @@
 "use client";
 import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
-import { createActiveCurieFactory } from "@/lib/rdf-prefixes";
+import { createFctIriContext } from "@/lib/fct-iri";
 import { maestroQueryFetch } from "@/lib/client-query-cache";
 
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
@@ -24,7 +24,7 @@ function queryClassIris(classes: readonly string[], queryXml: string): string[] 
         if (attribute.name.startsWith("xmlns:")) namespaces[attribute.name.slice(6)] = attribute.value;
     }
   } catch { /* malformed XML is rejected by the authoritative query compiler */ }
-  const curies = createActiveCurieFactory(namespaces);
+  const curies = createFctIriContext(namespaces);
   return [...new Set(classes.map(value => curies.expand(value.trim())).filter(safe))].slice(0,100);
 }
 export type ClientPerspective = { uri: string; kind: PersonalPerspectiveKind; label: string };

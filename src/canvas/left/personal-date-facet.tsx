@@ -61,7 +61,7 @@ function calendarQuery(queryXml: string, property: string, resolution: Resolutio
   const view = Array.from(doc.getElementsByTagName("*")).find(el => el.localName === "view");
   if (!view?.parentElement) return null;
   const scope = view.parentElement;
-  const facet = Array.from(scope.children).find(el => el.localName === "property" && createFctIriContext().equals(el.getAttribute("iri") ?? "", property, el));
+  const facet = Array.from(scope.children).find(el => el.localName === "property" && createFctIriContext().equals(el.getAttribute("iri") ?? "", property, el, el));
   if (!facet) return null;
   Array.from(facet.children).filter(el => el.localName === "value").forEach(el => el.remove());
   // The view-bearing date property is bound by ordinary FCT traversal.

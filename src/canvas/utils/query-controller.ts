@@ -1,5 +1,5 @@
-import { resolveFctIri } from "@/lib/fct-iri";
 "use client";
+import { createFctIriContext } from "@/lib/fct-iri";
 
 import { savedRibbonLabel } from "@/lib/app-lifecycle/restored-view-entry";
 import type { ProviderKind } from "@/lib/provider-catalog-xslt";
@@ -137,6 +137,7 @@ export function copyRibbonUrlParams(source: URLSearchParams, target: URLSearchPa
 export function readGraphServerFromQueryXml(xml: string | null | undefined): string | null {
   if (!xml || typeof DOMParser === "undefined") return null;
   const document = new DOMParser().parseFromString(xml, "application/xml");
+  const iriContext = createFctIriContext();
   const root = document.documentElement;
   if (document.querySelector("parsererror") || root?.localName !== "query") return null;
   const address = root.getAttribute("addr") ?? "";
@@ -195,7 +196,7 @@ export function parseFctQueryXml(xml: string): FctQueryTree | null {
     for (const attribute of Array.from(element.attributes)) {
       if (name === "view" && attribute.name === "indexLang") continue;
       attributes[attribute.name] = ["iri", "property", "predicate", "datatype", "sourceValuePredicate"].includes(attribute.name)
-        ? resolveFctIri(attribute.value, element)
+        ? iriContext.expand(attribute.value, element)
         : attribute.value;
     }
     const xmlId = attributes.id;
@@ -232,7 +233,7 @@ export function parseFctQueryXml(xml: string): FctQueryTree | null {
       : undefined;
     const text = lexicalText !== undefined && name === "value" &&
       ["uri", "url"].includes((attributes.datatype ?? "").toLowerCase())
-      ? resolveFctIri(lexicalText, element)
+      ? iriContext.expand(lexicalText, element)
       : lexicalText;
     return { id, uiKey, name, attributes, ...(text !== undefined ? { text } : {}), children };
   };

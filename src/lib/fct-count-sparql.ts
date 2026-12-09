@@ -8,7 +8,7 @@ import { normalizeFctValue } from "./fct-value-policy";
 import { buildVirtuosoFullTextExpression } from "./virtuoso-full-text";
 import { guardedNumericRangeFilter, numericFacetBinding, NUMERIC_FACET_PROJECTION, isNativeNumericDatatype, isCoercibleNumericLexical } from "./virtuoso-numeric-coercion";
 import { fctVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
-import { createActiveCurieFactory } from "./rdf-prefixes";
+import { createFctIriContext } from "./fct-iri";
 import { calendarDayExpression, calendarLexicalFilter } from "./temporal-domain-bounds";
 
 type CountReferenceResolver = {
@@ -39,7 +39,7 @@ function escapeSparqlString(value: string): string {
 
 function iriTerm(value: string | undefined, namespaces: Readonly<Record<string,string>> = {}): string | null {
   if (!value) return null;
-  const factory = createActiveCurieFactory(namespaces);
+  const factory = createFctIriContext(namespaces);
   const separator = value.indexOf(":");
   const prefix = separator > 0 ? value.slice(0, separator) : "";
   const namespace = prefix ? factory.namespace(prefix) : undefined;

@@ -231,9 +231,7 @@ function parseFctSortOrders(root: XmlNode, viewNode: XmlNode | null): SparqlOrde
  * Temporal bucket expressions may contain long REGEX normalization chains and
  * commas inside function calls; they are not sort-expression lists. */
 function parseFctProducerExpression(root: XmlNode, source: string, contract: string): SparqlExpression {
-  const fail = (): never => { throw new Error(`Malformed FCT Query: invalid producer-supplied ${contract} expression.`); };
   const expression = source.trim();
-  if (!expression || expression.length > 32768) return fail();
   const knownNodeIds = new Set<string>();
   const collectIds = (node: XmlNode) => {
     const id = node.attributes.id ?? "";
@@ -241,13 +239,29 @@ function parseFctProducerExpression(root: XmlNode, source: string, contract: str
     for (const child of node.children) collectIds(child);
   };
   collectIds(root);
+  const diagnostic = (reason: string, index?: number): never => {
+    const referencedIds = [...expression.replace(/"(?:[^"\\\\]|\\\\.)*"|'(?:[^'\\\\]|\\\\.)*'|<[^>]*>/g, " ")
+      .matchAll(/\\?([a-z][a-z0-9]*)/g)].map(match => match[1]);
+    const details = [
+      `reason=${reason}`,
+      `contract=${contract}`,
+      `expressionLength=${expression.length}`,
+      ...(index === undefined ? [] : [`offset=${index}`, `character=${JSON.stringify(expression[index] ?? "")}`]),
+      `knownFctNodeIds=${[...knownNodeIds].sort().join(",") || "(none)"}`,
+      `referencedVariables=${[...new Set(referencedIds)].map(id => `?${id}`).join(",") || "(none)"}`,
+      `expression=${JSON.stringify(expression.slice(0, 32768))}`,
+    ];
+    throw new Error(`Malformed FCT Query: invalid producer-supplied ${contract} expression. Debug: ${details.join("; ")}`);
+  };
+  if (!expression) return diagnostic("empty expression");
+  if (expression.length > 32768) return diagnostic("expression exceeds 32768 characters");
   let depth = 0, quote = "", iri = false, escaped = false;
   let code = "";
   for (let index = 0; index < expression.length; index++) {
     const character = expression[index];
     if (quote) {
       if (escaped) escaped = false;
-      else if (character === "\\") escaped = true;
+      else if (character === "\\\\") escaped = true;
       else if (character === quote) quote = "";
       code += " ";
       continue;
@@ -261,17 +275,22 @@ function parseFctProducerExpression(root: XmlNode, source: string, contract: str
     if (character === "<" && /[A-Za-z][A-Za-z0-9+.-]*:/.test(expression.slice(index + 1))) {
       iri = true; code += " "; continue;
     }
-    if (character === "{" || character === "}" || character === ";" || character === "#" || character.charCodeAt(0) < 0x20) return fail();
+    if (character === "{" || character === "}" || character === ";" || character === "#" || character.charCodeAt(0) < 0x20)
+      return diagnostic(`disallowed character ${JSON.stringify(character)}`, index);
     if (character === "(") {
-      if (++depth > 128) return fail();
+      if (++depth > 128) return diagnostic("parenthesis nesting exceeds 128", index);
     } else if (character === ")") {
-      if (--depth < 0) return fail();
-    } else if (character === "," && depth === 0) return fail();
+      if (--depth < 0) return diagnostic("closing parenthesis has no matching opening parenthesis", index);
+    } else if (character === "," && depth === 0) return diagnostic("top-level comma is not allowed", index);
     code += character;
   }
-  if (quote || iri || depth !== 0) return fail();
-  const referencedIds = [...code.matchAll(/\?([a-z][a-z0-9]*)/g)].map(match => match[1]);
-  if (!referencedIds.length || referencedIds.some(id => !knownNodeIds.has(id))) return fail();
+  if (quote) return diagnostic("unterminated quoted string");
+  if (iri) return diagnostic("unterminated IRI reference");
+  if (depth !== 0) return diagnostic("unbalanced parentheses");
+  const referencedIds = [...code.matchAll(/\\?([a-z][a-z0-9]*)/g)].map(match => match[1]);
+  if (!referencedIds.length) return diagnostic("expression contains no FCT variable references");
+  const unknownIds = [...new Set(referencedIds)].filter(id => !knownNodeIds.has(id));
+  if (unknownIds.length) return diagnostic(`unknown FCT node ID(s): ${unknownIds.join(",")}`);
   return termExpr({ kind: "raw-term", value: expression });
 }
 

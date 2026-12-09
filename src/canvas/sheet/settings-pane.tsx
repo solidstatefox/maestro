@@ -181,7 +181,8 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
   const [newLabelPredicateUri,setNewLabelPredicateUri]=useState("");
   const persistLabelPredicates=(next:MaestroLabelPredicate[])=>{
     setLabelPredicates(next);
-    void maestroStorageSet(LABEL_PREDICATES_STORAGE_KEY,serializeLabelPredicateSettings(next)).then(()=>window.dispatchEvent(new Event("maestro-label-predicates-changed")));
+    maestroStorageSet(LABEL_PREDICATES_STORAGE_KEY,serializeLabelPredicateSettings(next));
+    window.dispatchEvent(new Event("maestro-label-predicates-changed"));
   };
   const [historyTransferBusy,setHistoryTransferBusy]=useState(false);
   const [iteraComputeKey, setIteraComputeKey] = useState("");

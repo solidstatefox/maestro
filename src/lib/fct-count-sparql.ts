@@ -9,6 +9,7 @@ import { buildVirtuosoFullTextExpression } from "./virtuoso-full-text";
 import { guardedNumericRangeFilter, numericFacetBinding, NUMERIC_FACET_PROJECTION, isNativeNumericDatatype, isCoercibleNumericLexical } from "./virtuoso-numeric-coercion";
 import { fctVar, validateInlineFctExpression } from "./fct-inline-expressions";
 import { createActiveCurieFactory } from "./rdf-prefixes";
+import { calendarDayExpression, calendarLexicalFilter } from "./temporal-domain-bounds";
 
 type CountReferenceResolver = {
   rootId: string;
@@ -537,7 +538,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
     // Min/max of ISO lexical forms sorts chronologically for canonical years,
     // months, days and datetimes. Avoid nested conditional BINDs which some
     // Virtuoso builds silently leave unbound in aggregate SELECTs.
-    const normalize = `FILTER (isLiteral(${source})) BIND(STR(${source}) AS ?facetLex) FILTER (REGEX(?facetLex, "^[0-9]{4}(-[0-9]{2}(-[0-9]{2}([T ].*)?)?)?$"))`;
+    const normalize = `FILTER (isLiteral(${source})) FILTER (${calendarLexicalFilter(source)}) BIND(${calendarDayExpression(source, "min")} AS ?facetMinDay) BIND(${calendarDayExpression(source, "max")} AS ?facetMaxDay)`;
 
     if (focusedOnTemporalFacet) {
       // Avoid nesting a second graph pattern around the already scoped value.
@@ -547,7 +548,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
       const extraPattern = graph && graph !== ALL_GRAPHS ? `GRAPH <${graph}> { ${relation} }` : relation;
       whereBody += `\nOPTIONAL { ${extraPattern} }`;
     }
-    extraProjections = ` (MIN(?facetLex) AS ${domainAlias("min")}) (MAX(?facetLex) AS ${domainAlias("max")})`;
+    extraProjections = ` (MIN(?facetMinDay) AS ${domainAlias("min")}) (MAX(?facetMaxDay) AS ${domainAlias("max")})`;
   }
   if (extension) {
     const predicate = iriTerm(extension.predicate, state.namespaces);
@@ -600,7 +601,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
       ` (${item.aggregate}(${item.expression}) AS ${domainAlias(item.alias)})`).join("");
   }
   const countQuery = `SELECT (COUNT(DISTINCT ${state.viewVariable}) AS ${countProjectionAlias})${extraProjections} WHERE {\n  ${whereBody.replace(/\n/g, "\n  ")}\n}`;
-  return [...queryAttributes, ...((extension || tree.children.some(function includesXsd(node:FctQueryNode):boolean {return ["inline","function"].includes(node.attributes.derive ?? "") && (node.attributes.expression || "").includes("xsd:") || node.children.some(includesXsd);})) ? ["PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>"] : []), countQuery].join("\n");
+  return [...queryAttributes, ...((extension || temporalPredicate || tree.children.some(function includesXsd(node:FctQueryNode):boolean {return ["inline","function"].includes(node.attributes.derive ?? "") && (node.attributes.expression || "").includes("xsd:") || node.children.some(includesXsd);})) ? ["PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>"] : []), countQuery].join("\n");
 }
 
 /** Batched FCT-scoped kind preflight. No independently assembled query path. */

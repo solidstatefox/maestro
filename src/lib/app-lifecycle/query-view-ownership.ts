@@ -132,7 +132,12 @@ function resolveAdmission(selection: MaestroQueryViewSelection, e: ForegroundEvi
     return phase("discovery", e.sessionKey);
   const implementation = perspectiveImplementationKey(provider);
   const key = JSON.stringify([e.perspectiveScope, e.queryIdentity, e.queryOperation, implementation, e.providerRevision]);
-  const computationKey = JSON.stringify([e.sessionKey, implementation, e.computationRevision]);
+  // Only furniture providers consume the shared computation memo. Generic
+  // Perspectives must not acquire a computation lease from unrelated Kinds
+  // or furniture metadata revisions.
+  const computationKey = provider.furniture
+    ? JSON.stringify([e.sessionKey, implementation, e.computationRevision])
+    : "";
   return { phase: provider.furniture ? provider.editorTab === "axis" ? "axis" : "furniture" : "perspective", key,
     furnitureKey: provider.furniture ? key : "", computationKey, provider };
 }
@@ -448,7 +453,11 @@ export function createMaestroQueryViewCoordinator() {
       ensureStarted();
       const current = actor.getSnapshot().context;
       if (current.owner.key !== ownerKey || current.generation !== generation || sameEvidence(current.evidence,evidence)) return;
-      const scope=JSON.stringify([evidence.sessionKey,evidence.computationRevision]);
+      // Memo lifetime follows the next authorized furniture computation,
+      // not every observed workspace revision.
+      const nextPerspectives = reconcileObserved(current,evidence);
+      const nextGrant = resolveAdmission(current.selection,evidence,current.access,nextPerspectives);
+      const scope=nextGrant.computationKey || JSON.stringify([evidence.sessionKey,"no-furniture-computation"]);
       if(scope!==modelScope){clearProviderModels();modelScope=scope;}
       actor.send({type:"EVIDENCE_OBSERVED",ownerKey,generation,evidence});
     },

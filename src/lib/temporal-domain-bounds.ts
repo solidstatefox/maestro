@@ -68,3 +68,36 @@ export function parseCalendarLexical(value: string, format: CalendarDateFormatId
   }
   return String(year).padStart(4, "0") + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
 }
+
+
+/** Parse a Sheet-configured localized date pattern (yyyy, M/MM, d/dd).
+ * Literal separators and localized words are preserved; Gregorian dates are
+ * validated after token extraction rather than accepted by regex alone. */
+export function parseConfiguredCalendarLexical(value: string, pattern: string): string | null {
+  const source = value.trim(), format = pattern.trim();
+  if (!source || !format || format.length > 128) return null;
+  const tokenPattern = /yyyy|MM|M|dd|d/g;
+  const tokens = [...format.matchAll(tokenPattern)];
+  if (tokens.length !== 3 || tokens.filter(item => item[0] === "yyyy").length !== 1 ||
+      tokens.filter(item => item[0] === "M" || item[0] === "MM").length !== 1 ||
+      tokens.filter(item => item[0] === "d" || item[0] === "dd").length !== 1) return null;
+  const escapeLiteral = (literal: string) => literal.replace(/[.*+?^()|[\]\\$]/g, "\\$&");
+  let regex = "^", cursor = 0;
+  const fields: Array<"year" | "month" | "day"> = [];
+  for (const token of tokens) {
+    regex += escapeLiteral(format.slice(cursor, token.index));
+    if (token[0] === "yyyy") { regex += "([0-9]{4})"; fields.push("year"); }
+    else if (token[0] === "MM" || token[0] === "dd") { regex += "([0-9]{2})"; fields.push(token[0] === "MM" ? "month" : "day"); }
+    else { regex += "([0-9]{1,2})"; fields.push(token[0] === "M" ? "month" : "day"); }
+    cursor = (token.index ?? 0) + token[0].length;
+  }
+  regex += escapeLiteral(format.slice(cursor)) + "$";
+  const match = new RegExp(regex).exec(source);
+  if (!match) return null;
+  const values = Object.fromEntries(fields.map((field, index) => [field, Number(match[index + 1])]));
+  const year = values.year, month = values.month, day = values.day;
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day) || year < 1 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const date = new Date(0); date.setUTCFullYear(year, month - 1, day); date.setUTCHours(0, 0, 0, 0);
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+  return String(year).padStart(4, "0") + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+}

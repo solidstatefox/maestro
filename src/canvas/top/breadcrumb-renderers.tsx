@@ -433,13 +433,33 @@ function renderPathBreadcrumb(crumb: WorkspaceController["tutorialBreadcrumbPath
             </span>
           );
   }
+  /** Grid headers receive breadcrumb actions/indicators only; the grid owns all header presentation. */
   function renderColumnBreadcrumb(crumb: {id:string;uri:string;name:string;label?:string;hops?:readonly {iri:string;direction:"forward"|"reverse"}[]} | null, index = activeBreadcrumbIndex) {
-    if (!crumb) return renderRootBreadcrumb(true, undefined, true);
-    const role = crumb.name === "property-of" || (crumb.name === "a" && crumb.hops?.at(-1)?.direction === "reverse");
-    return renderPathBreadcrumb(
-      { id: crumb.id, uri: crumb.uri, name: crumb.name as WorkspaceController["tutorialBreadcrumbPath"][number]["name"] },
-      index, true, undefined, true, crumb.label, role,
-    );
+    if (!crumb) {
+      const rootConstraints = queryTree.children.filter(node => node.name === "class" || node.name === "status");
+      if (!rootConstraints.length) return null;
+      return <BreadcrumbNodeMinus variant="button"
+        ariaLabel="Remove the last root class or state constraint"
+        tooltip="Remove the last root class or state constraint"
+        onPop={() => deleteNode(rootConstraints[rootConstraints.length - 1].id)} compact />;
+    }
+    const pathCrumb = {id:crumb.id,uri:crumb.uri,name:crumb.name as WorkspaceController["tutorialBreadcrumbPath"][number]["name"]};
+    const node = findQueryNode(queryTree.children, crumb.id);
+    const boundValues = boundValueNodes(node);
+    const topBoundValue = boundValues[boundValues.length - 1];
+    const label = crumb.label || node?.attributes.label || toLabel(crumb.uri,
+      crumb.name === "property-of" || (crumb.name === "a" && crumb.hops?.at(-1)?.direction === "reverse") ? "Role" : "Property");
+    return <span key={crumb.id} data-maestro-column-node={crumb.id} data-maestro-column-node-index={index}
+      className="inline-flex min-w-0 shrink-0 items-center gap-1">
+      {(node?.attributes.uid || boundValues[0]?.attributes.uid) && <span className="inline-flex shrink-0 items-center gap-0.5" aria-label="UNION group">
+        <OrUidIcon uid={node?.attributes.uid} bare />
+        {boundValues[0]?.attributes.uid && boundValues[0].attributes.uid !== node?.attributes.uid && <OrUidIcon uid={boundValues[0].attributes.uid} bare />}
+      </span>}
+      <BreadcrumbNodeMinus variant="button"
+        ariaLabel={topBoundValue ? `Remove value ${boundValueLabel(topBoundValue)} bound to ${label}` : `Pop ${label} from the breadcrumb stack`}
+        tooltip={topBoundValue ? "Remove the bound value; click again to pop this relationship" : "Pop this relationship and its descendants; preserve a sibling when available"}
+        onPop={() => {clearTutorialPreview();popBreadcrumbOrBinding(pathCrumb);}} compact />
+    </span>;
   }
   return { renderScopeValueBadge, renderRootBreadcrumb, renderPathBreadcrumb, renderColumnBreadcrumb };
 }

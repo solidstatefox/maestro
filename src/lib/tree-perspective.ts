@@ -222,36 +222,102 @@ async function selectTreeQuery(addr:string,query:string,signal:AbortSignal,trans
 }
 export async function readTreePerspectiveData(queryXml:string,aggregateCards:readonly TreeAggregateCard[],signal:AbortSignal,transport:Transport):Promise<TreePerspectiveData>{
  let discoveryBindings:ReadonlyArray<Record<string,Binding>>=[],discoveryIncomplete=false,discoveryMessage="";
- try{const discovery=buildTreeHierarchyDiscoveryQuery(queryXml);const discoveryResult=await selectTreeQuery(discovery.addr,discovery.query,signal,transport,"hierarchy property discovery");discoveryBindings=discoveryResult.bindings;discoveryIncomplete=discoveryResult.incomplete;discoveryMessage=discoveryResult.message;}
- catch(error){signal.throwIfAborted();discoveryIncomplete=true;discoveryMessage="Hierarchy property discovery unavailable; using the built-in LOD relation catalog. "+(error instanceof Error?error.message:String(error));}
- const additionalRelations=discoveredRelationDefinitions(discoveryBindings);
- const queries=buildTreePerspectiveQueries(queryXml,aggregateCards,additionalRelations);
- const [hierarchyResult,numericResult]=await Promise.all([selectTreeQuery(queries.addr,queries.hierarchyQuery,signal,transport,"hierarchy"),selectTreeQuery(queries.addr,queries.numericQuery,signal,transport,"numeric facets")]);
- let incomplete=discoveryIncomplete||hierarchyResult.incomplete||numericResult.incomplete;
- const incompleteMessages=[discoveryMessage,hierarchyResult.message,numericResult.message].filter(Boolean);signal.throwIfAborted();
- let aggregateRows:ReadonlyArray<Record<string,Binding>>=[];
- if(queries.aggregateQuery){try{const aggregate=await selectTreeQuery(queries.addr,queries.aggregateQuery,signal,transport,"aggregate");if(aggregate.incomplete){incomplete=true;incompleteMessages.push(aggregate.message||"Aggregate query returned incomplete results.");for(const card of queries.aggregateColumns)queries.aggregateErrors.set(card.id,"Incomplete aggregate results; retry to obtain an exact value.");}else aggregateRows=aggregate.bindings;}catch(error){signal.throwIfAborted();for(const card of queries.aggregateColumns)queries.aggregateErrors.set(card.id,error instanceof Error?error.message:String(error));}}
- signal.throwIfAborted();
- const hierarchyInput:HierarchyRow[]=[],focusConcepts=new Set<string>();
- for(const row of hierarchyResult.bindings){
-  const concept=row.concept?.value??"",predicate=row.relation?.value??"",related=row.related?.value??"";
-  if(validIri(concept))focusConcepts.add(concept);
-  if(predicate&&related){const outgoing=row.outgoing?.value!=="false";hierarchyInput.push({subject:outgoing?concept:related,predicate,object:outgoing?related:concept});}
-  if(row.label?.value&&row.labelPredicate?.value)hierarchyInput.push({subject:concept,predicate:row.labelPredicate.value,object:"",label:row.label.value});
+ try{
+  const discovery=buildTreeHierarchyDiscoveryQuery(queryXml);
+  const discoveryResult=await selectTreeQuery(discovery.addr,discovery.query,signal,transport,"hierarchy property discovery");
+  discoveryBindings=discoveryResult.bindings;discoveryIncomplete=discoveryResult.incomplete;discoveryMessage=discoveryResult.message;
+ }catch(error){
+  signal.throwIfAborted();discoveryIncomplete=true;
+  discoveryMessage="Hierarchy property discovery unavailable; using the built-in LOD relation catalog. "+(error instanceof Error?error.message:String(error));
  }
- const hierarchy=buildHierarchy(hierarchyInput,[...focusConcepts],additionalRelations);
+ const additionalRelations=discoveredRelationDefinitions(discoveryBindings);
+ const relationDefinitions=[...TREE_HIERARCHY_RELATIONS,...additionalRelations];
+ const relationValues=iriValues(relationDefinitions.map(item=>item.iri));
+ const {prefix,scope,addr}=queryScope(queryXml);
+ const focusQuery=prefix+" SELECT DISTINCT ?focus WHERE { "+scope+" }";
+ const focusResult=await selectTreeQuery(addr,focusQuery,signal,transport,"focus resources");
+ const focusNodes=new Set<string>();
+ for(const row of focusResult.bindings){const iri=row.focus?.value??"";if(validIri(iri))focusNodes.add(iri);}
+ const conceptNodes=new Set<string>(focusNodes);
+ const edgeRows:HierarchyRow[]=[];
+ const MAX_DEPTH=10,MAX_NODES=10000,BATCH_SIZE=200;
+ let frontier=[...focusNodes],depth=0,incomplete=discoveryIncomplete||focusResult.incomplete;
+ const incompleteMessages=[discoveryMessage,focusResult.message].filter(Boolean);
+ while(frontier.length&&depth<MAX_DEPTH&&conceptNodes.size<MAX_NODES){
+  const nextFrontier=new Set<string>();
+  for(let offset=0;offset<frontier.length;offset+=BATCH_SIZE){
+   signal.throwIfAborted();
+   const batch=frontier.slice(offset,offset+BATCH_SIZE);
+   const edgeQuery=prefix+" SELECT DISTINCT ?focus ?relation ?related ?outgoing WHERE { VALUES ?focus { "+iriValues(batch)+" } "+
+    " { ?focus ?relation ?related . BIND(true AS ?outgoing) } UNION { ?related ?relation ?focus . BIND(false AS ?outgoing) } "+
+    " FILTER(?relation IN ("+relationValues+")) } LIMIT 50000";
+   const edgeResult=await selectTreeQuery(addr,edgeQuery,signal,transport,"hierarchy edges");
+   if(edgeResult.incomplete){incomplete=true;if(edgeResult.message)incompleteMessages.push(edgeResult.message);}
+   for(const row of edgeResult.bindings){
+    const focus=row.focus?.value??"",related=row.related?.value??"",predicate=row.relation?.value??"";
+    if(!validIri(focus)||!validIri(related)||!relationDefinitions.some(item=>item.iri===predicate))continue;
+    const outgoing=row.outgoing?.value!=="false";
+    edgeRows.push({subject:outgoing?focus:related,predicate,object:outgoing?related:focus});
+    conceptNodes.add(focus);
+    if(!conceptNodes.has(related)){conceptNodes.add(related);nextFrontier.add(related);}
+   }
+   if(conceptNodes.size>=MAX_NODES)break;
+  }
+  frontier=[...nextFrontier];depth++;
+ }
+ if(frontier.length){incomplete=true;incompleteMessages.push(conceptNodes.size>=MAX_NODES
+  ?"Hierarchy traversal stopped at the 10,000-resource safety limit."
+  :"Hierarchy traversal stopped at the 10-level depth limit.");}
+ const conceptList=[...conceptNodes];
+ const hierarchyInput:HierarchyRow[]=[...edgeRows];
+ for(let offset=0;offset<conceptList.length;offset+=BATCH_SIZE){
+  signal.throwIfAborted();
+  const batch=conceptList.slice(offset,offset+BATCH_SIZE);
+  const labelQuery=prefix+" SELECT DISTINCT ?concept ?labelPredicate ?label WHERE { VALUES ?concept { "+iriValues(batch)+" } "+
+   " ?concept ?labelPredicate ?label . VALUES ?labelPredicate { "+iriValues(labelPredicates)+" } "+
+   " FILTER(LANG(?label) = \"\" || LANGMATCHES(LANG(?label), \"en\")) }";
+  const labels=await selectTreeQuery(addr,labelQuery,signal,transport,"hierarchy labels");
+  if(labels.incomplete){incomplete=true;if(labels.message)incompleteMessages.push(labels.message);}
+  for(const row of labels.bindings){
+   if(row.concept?.value&&row.labelPredicate?.value&&row.label?.value!==undefined)
+    hierarchyInput.push({subject:row.concept.value,predicate:row.labelPredicate.value,object:"",label:row.label.value});
+  }
+ }
+ const hierarchy=buildHierarchy(hierarchyInput,conceptList,additionalRelations);
  const mutable=new Map<string,Map<string,TreeNumericValue[]>>(),numericFacets=new Set<string>();
- for(const row of numericResult.bindings){
-  const concept=row.concept?.value??"",predicate=row.numericPredicate?.value??"",lexical=row.numericValue?.value??"",value=Number(lexical);
-  if(!hierarchy.concepts.has(concept)||!validIri(predicate)||!lexical||!Number.isFinite(value))continue;
-  numericFacets.add(predicate);const facets=mutable.get(concept)??new Map<string,TreeNumericValue[]>(),values=facets.get(predicate)??[];
-  values.push(Object.freeze({sampleId:concept+"\\u0000"+predicate+"\\u0000"+lexical+"\\u0000"+(row.numericValue?.datatype??"")+"\\u0000"+(row.numericValue?.["xml:lang"]??""),value}));
-  facets.set(predicate,values);mutable.set(concept,facets);
+ for(let offset=0;offset<conceptList.length;offset+=BATCH_SIZE){
+  signal.throwIfAborted();
+  const batch=conceptList.slice(offset,offset+BATCH_SIZE);
+  const numericQuery=prefix+" SELECT DISTINCT ?concept ?numericPredicate ?numericValue WHERE { VALUES ?concept { "+iriValues(batch)+" } "+
+   " ?concept ?numericPredicate ?numericValue . FILTER(isNumeric(?numericValue)) }";
+  const numericResult=await selectTreeQuery(addr,numericQuery,signal,transport,"numeric facets");
+  if(numericResult.incomplete){incomplete=true;if(numericResult.message)incompleteMessages.push(numericResult.message);}
+  for(const row of numericResult.bindings){
+   const concept=row.concept?.value??"",predicate=row.numericPredicate?.value??"",lexical=row.numericValue?.value??"",value=Number(lexical);
+   if(!hierarchy.concepts.has(concept)||!validIri(predicate)||!lexical||!Number.isFinite(value))continue;
+   numericFacets.add(predicate);
+   const facets=mutable.get(concept)??new Map<string,TreeNumericValue[]>(),values=facets.get(predicate)??[];
+   values.push(Object.freeze({sampleId:concept+"\\u0000"+predicate+"\\u0000"+lexical+"\\u0000"+(row.numericValue?.datatype??"")+"\\u0000"+(row.numericValue?.["xml:lang"]??""),value}));
+   facets.set(predicate,values);mutable.set(concept,facets);
+  }
  }
  const numericOwn=new Map<string,ReadonlyMap<string,readonly TreeNumericValue[]>>();
  for(const [concept,facets] of mutable)numericOwn.set(concept,new Map<string,readonly TreeNumericValue[]>([...facets].map(([predicate,values])=>[predicate,Object.freeze(values)] as const)));
- const aggregates=new Map<string,string|null>(),first=aggregateRows[0];
- for(const card of aggregateCards){const error=queries.aggregateErrors.get(card.id),column=queries.aggregateColumns.find(item=>item.id===card.id)?.column;aggregates.set(card.id,error?"Error: "+error:column?first?.[column]?.value??null:null);}
+ const aggregateQueries=buildTreePerspectiveQueries(queryXml,aggregateCards,additionalRelations);
+ const aggregates=new Map<string,string|null>();
+ let aggregateRows:ReadonlyArray<Record<string,Binding>>=[];
+ if(aggregateQueries.aggregateQuery){
+  try{
+   const aggregate=await selectTreeQuery(addr,aggregateQueries.aggregateQuery,signal,transport,"aggregate");
+   if(aggregate.incomplete){incomplete=true;incompleteMessages.push(aggregate.message||"Aggregate query returned incomplete results.");for(const card of aggregateQueries.aggregateColumns)aggregateQueries.aggregateErrors.set(card.id,"Incomplete aggregate results; retry to obtain an exact value.");}
+   else aggregateRows=aggregate.bindings;
+  }catch(error){signal.throwIfAborted();for(const card of aggregateQueries.aggregateColumns)aggregateQueries.aggregateErrors.set(card.id,error instanceof Error?error.message:String(error));}
+ }
+ const first=aggregateRows[0];
+ for(const card of aggregateCards){
+  const error=aggregateQueries.aggregateErrors.get(card.id),column=aggregateQueries.aggregateColumns.find(item=>item.id===card.id)?.column;
+  aggregates.set(card.id,error?"Error: "+error:column?first?.[column]?.value??null:null);
+ }
  return Object.freeze({hierarchy,numericFacets:Object.freeze([...numericFacets].sort()),numericOwn,numericRollups:rollupNumericValues(hierarchy,numericOwn),aggregates,incomplete,incompleteMessage:[...new Set(incompleteMessages)].join(" ")});
 }
 export type WebDavResource=Readonly<{href:string;displayName:string;collection:boolean;contentLength?:number;lastModified?:string;contentType?:string}>;

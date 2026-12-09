@@ -1,6 +1,5 @@
 "use client";
 import { MaestroSelect } from "@/components/ui/maestro-select";
-import { FctSortControl } from "@/components/ui/fct-sort-control";
 import { retryMaestroComponent } from "@/lib/maestro-component-retry";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { MaestroEmptyResults } from "@/components/ui/maestro-empty-results";
@@ -88,9 +87,6 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
    termType: term.type, datatype: term.datatype, lang: term.lang, value: term.value,
   })))] as const;
  }));
- const activeSortKind: FctSortKind = analysisSort
-  ? (analysisSort.nodeId === analysisSortCarrierId ? "text" : analysisSortKinds.get(analysisSort.nodeId) ?? "text")
-  : "text";
  const analysisDatatypeKinds = new Map(analyzeTableHeaderNodes.map(header => {
   const direction = header.name === "property-of" ? "reverse" : "forward";
   const terms = visibleResultsPage.flatMap(item => {
@@ -168,11 +164,6 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
                   </MaestroSelect>
                 </div>}
                 {<div role="toolbar" aria-label="Analyze table actions" className="flex shrink-0 items-center gap-2 border-b bg-muted/30 px-3 py-1 text-muted-foreground">
-                   {analysisSort && <div className="inline-flex items-center gap-1 border-l border-border/60 pl-2" aria-label="Current sort direction">
-                     <span className="text-xs">Sort</span>
-                     <FctSortControl kind={activeSortKind} desc={analysisSort.desc}
-                       onChange={desc => setAnalysisSort(analysisSort.nodeId, desc, activeSortKind)} />
-                   </div>}
                    <button type="button" aria-pressed={compactColumns} className="inline-flex items-center gap-1.5 rounded border border-border/60 bg-background px-3 py-1 text-xs font-medium hover:bg-accent" onClick={()=>setCompactColumns(value=>!value)}><ArrowsFromAxisDashedVertical aria-hidden="true" className="size-4"/>Compact columns</button>
                    <button type="button" className="inline-flex items-center gap-1.5 rounded border border-border/60 bg-background px-3 py-1 text-xs font-medium hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50" onClick={()=>analysisTable&&exportAnalysisTable(analysisTable,"csv",isCompareAnalysis)} disabled={!analysisTable||analysisTable.rows.length===0}><Download aria-hidden="true" className="size-4"/>CSV</button>
                    <button type="button" className="inline-flex items-center gap-1.5 rounded border border-border/60 bg-background px-3 py-1 text-xs font-medium hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50" onClick={()=>analysisTable&&exportAnalysisTable(analysisTable,"html",isCompareAnalysis)} disabled={!analysisTable||analysisTable.rows.length===0}><Download aria-hidden="true" className="size-4"/>HTML</button>

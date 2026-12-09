@@ -99,6 +99,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
 }){
  const [widths,setWidths]=useState<Record<string,number>>({});
  const [headerScrollOffset,setHeaderScrollOffset]=useState(0);
+ const [openSortColumnId,setOpenSortColumnId]=useState<string|null>(null);
  const [columnOrder,setColumnOrder]=useState<string[]>([]);
  const [draggedColumnId,setDraggedColumnId]=useState<string|null>(null);
  const [resizeDrag,setResizeDrag]=useState<{id:string;startX:number;startWidth:number}|null>(null);
@@ -126,13 +127,6 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   id:column.id,title:"",
   width:compactColumns?Math.min(widths[column.id]??column.width??190,orderedColumns.indexOf(column)===0?180:120):widths[column.id]??column.width??190,
  })),[orderedColumns,widths,compactColumns]);
- const handleHeaderSort=useCallback((column:MaestroDataColumn,additive=false)=>{
-  const nodeId=column.sortNodeId;
-  if(!nodeId||!onSortChange)return;
-  const active=orderedSorts.find(item=>item.nodeId===nodeId);
-  const desc=additive?(active?!active.desc:false):(sort?.nodeId===nodeId?!sort.desc:false);
-  onSortChange(nodeId,desc,column.sortKind??"text",additive);
- },[onSortChange,orderedSorts]);
  const selectedIndices=useMemo(()=>rows.flatMap((row,index)=>selectedKeys.includes(row.key)?[index]:[]),[rows,selectedKeys]);
  const gridSelection=useMemo<GridSelection>(()=>({...activeSelection,
   rows:selectedIndices.reduce((selection,index)=>selection.add(index),CompactSelection.empty()),
@@ -186,25 +180,30 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
        onDrop={event=>{event.preventDefault();const dragged=draggedColumnId??event.dataTransfer.getData("text/plain");const from=orderedColumns.findIndex(item=>item.id===dragged);const to=orderedColumns.findIndex(item=>item.id===column.id);if(from<0||to<0||from===to)return;const next=orderedColumns.map(item=>item.id);const [moved]=next.splice(from,1);next.splice(to,0,moved);setColumnOrder(next);setDraggedColumnId(null);}}
        onDragEnd={()=>setDraggedColumnId(null)}
        style={{width:headerWidth,boxSizing:"border-box",backgroundColor:"var(--muted)",opacity:draggedColumnId===column.id?0.55:1}}>
-      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden px-1.5 text-xs font-medium text-foreground"><DatatypeIcon kind={column.datatypeKind??"text"}/><div className="min-w-0 flex-1">{column.heading ?? column.label}</div></div>
+      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden px-1.5 text-xs font-medium text-foreground">
+       <DatatypeIcon kind={column.datatypeKind??"text"}/>
+       <div className="min-w-0 flex-1 truncate">{column.label}</div>
+       {column.heading && <div className="inline-flex min-w-0 shrink-0 items-center gap-1">{column.heading}</div>}
+      </div>
       {column.sortNodeId&&onSortChange&&<div className="group/sort relative flex h-full shrink-0 items-center">
        <button type="button" aria-label={active?choices.find(c=>c.desc===active.desc)?.label??"Sorted":"No sort"}
         title={active?`Priority ${priority+1} · ${activeChoice?.label}`:"No sort"}
         className="flex size-7 items-center justify-center rounded-none border-l border-border text-muted-foreground hover:bg-accent hover:text-foreground"
-        aria-haspopup="true" aria-expanded="false">
+        aria-haspopup="true" aria-expanded={openSortColumnId===column.id}
+        onClick={event=>{event.stopPropagation();setOpenSortColumnId(current=>current===column.id?null:column.id);}}>
         {activeChoice?<activeChoice.Icon className="size-4" aria-hidden="true"/>:<CableCar className="size-4" aria-hidden="true"/>}
        </button>
        <div role="group" aria-label={`Sort options for ${column.label}`}
-        className="absolute right-0 top-full z-50 hidden min-w-40 flex-col gap-1 rounded-md border bg-popover p-1 text-popover-foreground shadow-lg group-hover/sort:flex group-focus-within/sort:flex">
+        className={`absolute right-0 top-full z-50 min-w-40 flex-col gap-1 rounded-md border bg-popover p-1 text-popover-foreground shadow-lg ${openSortColumnId===column.id?"flex":"hidden group-hover/sort:flex group-focus-within/sort:flex"}`}>
         <button type="button" aria-pressed={!active}
          className="flex items-center gap-2 rounded px-2 py-1.5 text-xs hover:bg-accent"
-         onClick={event=>{event.stopPropagation();onSortChange(column.sortNodeId!,false,kind,false,false);}}>
+         onClick={event=>{event.stopPropagation();onSortChange(column.sortNodeId!,false,kind,false,false);setOpenSortColumnId(null);}}>
          <CableCar className="size-4" aria-hidden="true"/>No sort
         </button>
         {choices.map(({desc,Icon,label:choiceLabel})=><button key={choiceLabel} type="button"
          aria-pressed={active?.desc===desc}
          className="flex items-center gap-2 rounded px-2 py-1.5 text-xs hover:bg-accent"
-         onClick={event=>{event.stopPropagation();onSortChange(column.sortNodeId!,desc,kind,event.shiftKey,true);}}>
+         onClick={event=>{event.stopPropagation();onSortChange(column.sortNodeId!,desc,kind,event.shiftKey,true);setOpenSortColumnId(null);}}>
          <Icon className="size-4" aria-hidden="true"/>{choiceLabel}
         </button>)}
        </div>

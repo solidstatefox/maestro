@@ -611,7 +611,7 @@ function compileConstraints(
   subject: SparqlTerm,
   patterns: SparqlPattern[],
   errors: string[],
-  state: { next: number; target: SparqlTerm | null; targetParent: SparqlTerm | null; focusParent?: { term: SparqlTerm; predicate: string; direction: "forward" | "reverse" }; focusAncestors?: SparqlTerm[]; statusBindings: Array<{ variable: string; uri: string; addr?: string }>; badgeColumns?: Array<{ colName: string; property: string; direction: "forward" | "reverse"; variable: SparqlTerm }>; grouping: Array<{ subject: SparqlTerm; predicate: SparqlTerm; direction: "forward" | "reverse"; nodeId: string }>; relationBindings: Map<string, SparqlTerm>; mergeProjectionNodes?: ReadonlySet<XmlNode>; references?: FctValueReferenceResolver; tensorEvidence?: boolean },
+  state: { next: number; target: SparqlTerm | null; targetParent: SparqlTerm | null; focusParent?: { term: SparqlTerm; predicate: string; direction: "forward" | "reverse" }; focusAncestors?: SparqlTerm[]; statusBindings: Array<{ variable: string; uri: string; addr?: string }>; badgeColumns?: Array<{ colName: string; property: string; direction: "forward" | "reverse"; variable: SparqlTerm }>; grouping: Array<{ subject: SparqlTerm; predicate: SparqlTerm; direction: "forward" | "reverse"; nodeId: string }>; relationBindings: Map<string, SparqlTerm>; variableOverrides?: Map<string,string>; mergeProjectionNodes?: ReadonlySet<XmlNode>; references?: FctValueReferenceResolver; tensorEvidence?: boolean },
   isViewScope = true,
   ancestors: SparqlTerm[] = [subject],
 ): void {
@@ -642,13 +642,18 @@ function compileConstraints(
       const branches: SparqlPattern[][] = [];
       const next = state.next;
       let largestNext = next;
+      const viewCarrierId = alternatives.find(alternative => alternative.children.some(child => child.name === "view"))?.attributes.id ?? "";
       for (const alternative of alternatives) {
         const branch: SparqlPattern[] = [];
         const branchState = { ...state, next,
           statusBindings: [...state.statusBindings],
           grouping: [...state.grouping],
           relationBindings: new Map(state.relationBindings),
+          variableOverrides: new Map(state.variableOverrides ?? []),
           ...(state.badgeColumns ? { badgeColumns: [...state.badgeColumns] } : {}) };
+        const alternativeId = alternative.attributes.id ?? "";
+        if (viewCarrierId && alternativeId && alternativeId !== viewCarrierId)
+          branchState.variableOverrides!.set(alternativeId, viewCarrierId);
         compileConstraints([{ ...alternative, attributes: Object.fromEntries(Object.entries(alternative.attributes).filter(([key]) => key !== "uid")) }],
           subject, branch, errors, branchState, isViewScope, ancestors);
         largestNext = Math.max(largestNext, branchState.next);
@@ -657,6 +662,7 @@ function compileConstraints(
         if (branchState.focusParent) state.focusParent = branchState.focusParent;
         if (branchState.focusAncestors) state.focusAncestors = branchState.focusAncestors;
         state.statusBindings.push(...branchState.statusBindings.slice(state.statusBindings.length));
+        for (const [rid, term] of branchState.relationBindings) if (!state.relationBindings.has(rid)) state.relationBindings.set(rid, term);
         branches.push(branch);
       }
       state.next = largestNext;
@@ -685,7 +691,7 @@ function compileConstraints(
         } catch (e) {errors.push(e instanceof Error?e.message:String(e));continue;}
         const correlatedSubject = state.references?.subjects.get(id);
         if (correlatedSubject) patterns.push({kind:"bind",expression:termExpr(subject),as:variable(correlatedSubject)});
-        const related=variable(id);
+        const related=variable(state.variableOverrides?.get(id) ?? id);
         patterns.push({kind:"bind",expression:termExpr({kind:"raw-term",value:`(${expression})`}),as:related});
         if(node.attributes.rid)state.relationBindings.set(node.attributes.rid,related);
         if(node.children.some(c=>c.name==="view")){
@@ -725,7 +731,8 @@ function compileConstraints(
         const extracted = variable(`mc_s_${state.next++}`);
         patterns.push({kind:"bind",as:extracted,expression:{kind:"function",name:"REPLACE",args:[
           termExpr(normalized),tokenPattern,termExpr(literalTerm("$1"))]}});
-        const related = variable(node.attributes.id || `mc_s_${state.next++}`);
+        const nodeId = node.attributes.id || `mc_s_${state.next++}`;
+        const related = variable(state.variableOverrides?.get(nodeId) ?? nodeId);
         patterns.push({kind:"bind",as:related,expression:{kind:"function",name:"REPLACE",args:[
           termExpr(extracted),termExpr(literalTerm("^\\s+|\\s+$")),termExpr(literalTerm(""))]}});
         patterns.push({kind:"filter",expression:binary(">",{kind:"function",name:"STRLEN",args:[termExpr(related)]},termExpr({kind:"raw-term",value:"0"}))});
@@ -862,6 +869,9 @@ function compileConstraints(
         patterns.push({ kind: "not-exists", patterns: excludedPatterns });
       } else {
         appendGroup(primaryGroup,related,patterns,state,relationshipPattern);
+        const canonicalNodeId = node.attributes.id ?? "";
+        if (canonicalNodeId && state.variableOverrides?.get(canonicalNodeId))
+          patterns.push({kind:"bind",expression:termExpr(related),as:variable(canonicalNodeId)});
         // A forward relation's RDF subject is the parent; a reverse
         // relation's RDF subject is the incoming resource (related).
         // Bind only after the relationship exists, never from a missing path.

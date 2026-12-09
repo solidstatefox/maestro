@@ -470,7 +470,6 @@ function fctResponseXml(args: {
   });
   const datatypeXml = args.datatypeEvidence?.length ? `<fct:datatypeEvidence>${args.datatypeEvidence.map(item =>
     `<fct:datatype iri="${xmlText(item.datatype)}" originalDatatype="${xmlText(item.originalDatatype ?? "")}"${item.nativeFinite === undefined ? "" : ` nativeFinite="${item.nativeFinite ? "1" : "0"}"`}${item.dateFormat ? ` dateFormat="${xmlText(item.dateFormat)}"` : ""} count="${item.count}"/>`).join("")}</fct:datatypeEvidence>` : "";
-    `<fct:datatype iri="${xmlText(item.datatype)}" originalDatatype="${xmlText(item.originalDatatype ?? "")}"${item.nativeFinite === undefined ? "" : ` nativeFinite="${item.nativeFinite ? "1" : "0"}"`} count="${item.count}"/>`).join("")}</fct:datatypeEvidence>` : "";
   return `<fct:facets xmlns:fct="${FCT_NS}"${args.executionAddr ? ` execution-addr="${xmlText(args.executionAddr)}"` : ""}>${metadata}${args.upstreamXml ?? ""}${datatypeXml}<fct:result type="${xmlText(resultType)}">${rows}</fct:result></fct:facets>`;
 }
 

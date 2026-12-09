@@ -109,13 +109,11 @@ function sparqlRegexLiteral(pattern: string): string {
   return pattern.replaceAll("(?:", "(").replace(/\\/g, "\\\\").replace(/\"/g, '\\\"');
 }
 
-export function calendarLexicalFilter(term: string): string {
+export function calendarLexicalFilter(term: string, formats?: readonly string[]): string {
   const lexical = "STR(" + term + ")";
-  const patterns = [
-    ...CALENDAR_DATE_FORMATS.map(format => sparqlRegexLiteral(format.pattern)),
-    "^[0-9]{4}$",
-    "^[0-9]{4}-(0[1-9]|1[0-2])$",
-  ];
+  const supported = formats?.length ? CALENDAR_DATE_FORMATS.filter(format => formats.includes(format.uri)) : CALENDAR_DATE_FORMATS;
+  const patterns = supported.map(format => sparqlRegexLiteral(format.pattern));
+  if (!formats?.length) patterns.push("^[0-9]{4}$", "^[0-9]{4}-(0[1-9]|1[0-2])$");
   return "(" + patterns.map(pattern => "REGEX(" + lexical + ', "' + pattern + '")').join(" || ") + ")";
 }
 
@@ -123,8 +121,9 @@ export function calendarLexicalFilter(term: string): string {
  * Partial gYear/gYearMonth values use their first day for bucket grouping;
  * domain MAX retains the partial lexical form so temporalDayDomain can expand
  * it to the last day of its period. */
-export function calendarDayExpression(term: string, edge: "min" | "max" = "min"): string {
+export function calendarDayExpression(term: string, edge: "min" | "max" = "min", formats?: readonly string[]): string {
   const lexical = "STR(" + term + ")";
+  const supported = formats?.length ? CALENDAR_DATE_FORMATS.filter(format => formats.includes(format.uri)) : CALENDAR_DATE_FORMATS;
   let expression = lexical;
   const us = [
     "IF(REGEX(" + lexical + ', "^[0-9]/[0-9]/"), REPLACE(' + lexical + ', "^([0-9])/([0-9])/([0-9]{4})$", "$3-0$1-0$2"),',
@@ -132,16 +131,17 @@ export function calendarDayExpression(term: string, edge: "min" | "max" = "min")
     "IF(REGEX(" + lexical + ', "^[0-9]{1,2}/[0-9]/"), REPLACE(' + lexical + ', "^([0-9]{1,2})/([0-9])/([0-9]{4})$", "$3-$1-0$2"),',
     "REPLACE(" + lexical + ', "^([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})$", "$3-$1-$2")))',
   ].join(" ");
-  const normalizers: Array<{ pattern: string; value: string }> = [
-    { pattern: CALENDAR_DATE_FORMATS.find(format => format.id === "us-M-d-yyyy")!.pattern, value: us },
-    { pattern: CALENDAR_DATE_FORMATS.find(format => format.id === "compact-yyyyMMdd")!.pattern,
-      value: "CONCAT(SUBSTR(" + lexical + ", 1, 4), \"-\", SUBSTR(" + lexical + ", 5, 2), \"-\", SUBSTR(" + lexical + ", 7, 2))" },
-  ];
-  for (const format of [...CALENDAR_DATE_FORMATS].reverse()) {
+  const normalizers: Array<{ pattern: string; value: string }> = [];
+  const usFormat = supported.find(format => format.id === "us-M-d-yyyy");
+  const compactFormat = supported.find(format => format.id === "compact-yyyyMMdd");
+  if (usFormat) normalizers.push({ pattern: usFormat.pattern, value: us });
+  if (compactFormat) normalizers.push({ pattern: compactFormat.pattern,
+    value: "CONCAT(SUBSTR(" + lexical + ", 1, 4), \"-\", SUBSTR(" + lexical + ", 5, 2), \"-\", SUBSTR(" + lexical + ", 7, 2))" });
+  for (const format of [...supported].reverse()) {
     if (format.id === "us-M-d-yyyy" || format.id === "compact-yyyyMMdd") continue;
     normalizers.push({ pattern: format.pattern, value: "SUBSTR(" + lexical + ", 1, 10)" });
   }
-  if (edge === "min") {
+  if (!formats?.length && edge === "min") {
     normalizers.push({ pattern: "^[0-9]{4}$", value: "CONCAT(" + lexical + ', "-01-01")' });
     normalizers.push({ pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$", value: "CONCAT(" + lexical + ', "-01")' });
   }

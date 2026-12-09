@@ -85,3 +85,7 @@ export function compactRdfIri(value:string):string|undefined {
 export function curieNamespaceDeclarations(prefixes: Iterable<string>): Record<string,string> {
  return createActiveCurieFactory().declarations(prefixes);
 }
+
+export function activeCuriePrefixMap(): Readonly<Record<string,string>> {
+  return activePrefixToNamespace;
+}

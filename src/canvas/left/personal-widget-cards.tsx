@@ -93,6 +93,27 @@ const FACET_ITEM_GAP_CLASS = "space-y-0.5";
 const PROPERTY_ROLE_ITEM_GAP_CLASS = "space-y-0";
 /** Row window for the Categories tree query (type="classes" tree="yes"): one row per class/parent edge. */
 const CATEGORY_TREE_QUERY_LIMIT = 500;
+/** Image is a facet value kind, not a new FCT term type. Keep the RDF term
+ * untouched and infer presentation only from an image MIME datatype or a
+ * conventional image filename suffix. A generic URL is never sufficient. */
+function imageFacetSource(value: FctResult): string | null {
+  const lexical = value.uri;
+  const datatype = (value.datatype ?? "").toLowerCase();
+  const mimeImage = datatype.startsWith("image/");
+  const path = lexical.split(/[?#]/, 1)[0];
+  if (!mimeImage && !/\\.(?:apng|avif|bmp|gif|jpe?g|png|svg|tiff?|webp)$/i.test(path)) return null;
+  // Only browser-fetchable web origins are rendered. Other absolute RDF IRIs
+  // remain image-kind values, but are not handed to the browser as img sources.
+  try {
+    const url = new URL(lexical);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    if (url.username || url.password) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
 
 
 import type { PersonalWidgetCardsWorkspace } from "@/canvas/controllers/workspace-interfaces";
@@ -490,6 +511,8 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                           const valueInputId = `personal-facet-value-${personalWidgets.indexOf(widget)}-${valueIndex}`;
                           const valueLabel = numericLabelByLexical.get(value.uri) || value.title || (value.termType === "uri" ? toLabel(value.uri, "OBJECT") : value.uri);
                           const numericFormatted = numericLabelByLexical.has(value.uri) && valueLabel !== value.uri;
+                          const imageSource = imageFacetSource(value);
+                          const imageValue = Boolean(imageSource);
                           return (
                           <div
                             key={facetValueKey(value)}
@@ -520,17 +543,19 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                                 type="button"
                                 onClick={() => scrollToGroupForFacetValue(value)}
                                 className={`min-w-0 flex-1 cursor-pointer break-words text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${isZeroCount ? "text-destructive" : ""}`}
-                              >{valueLabel}</button>} /><TooltipContent>{numericFormatted ? `Exact numeric value: ${value.uri}` : `Scroll to group ${valueLabel}`}</TooltipContent></Tooltip>
+                              >{imageValue && <img src={imageSource!} alt="" loading="lazy" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }} className="mb-1 block h-16 max-w-28 rounded border border-border object-contain" />}{valueLabel}</button>} /><TooltipContent>{numericFormatted ? `Exact numeric value: ${value.uri}` : `Scroll to group ${valueLabel}`}</TooltipContent></Tooltip>
                             ) : (
                               numericFormatted ? (
                                 <Tooltip>
                                   <TooltipTrigger render={<label htmlFor={valueInputId} className={`min-w-0 flex-1 break-words cursor-pointer ${isZeroCount ? "text-destructive" : ""}`}>
+                                    {imageValue && <img src={imageSource!} alt="" loading="lazy" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }} className="mb-1 block h-16 max-w-28 rounded border border-border object-contain" />}
                                     {valueLabel}
                                   </label>} />
                                   <TooltipContent>Exact value: {value.uri}</TooltipContent>
                                 </Tooltip>
                               ) : (
                                 <label htmlFor={valueInputId} className={`min-w-0 flex-1 break-words cursor-pointer ${isZeroCount ? "text-destructive" : ""}`}>
+                                  {imageValue && <img src={imageSource!} alt="" loading="lazy" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }} className="mb-1 block h-16 max-w-28 rounded border border-border object-contain" />}
                                   {valueLabel}
                                 </label>
                               )

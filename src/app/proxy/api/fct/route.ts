@@ -435,7 +435,7 @@ function fctResponseXml(args: {
   query: string; view: string; limit: number; offset: number; executionAddr?: string; bindings?: Record<string, SparqlBindingTerm>[];
   vars?: string[]; elapsedMs: number; complete: boolean; timeoutMs?: number; graphOnly?: boolean; countOnly?: boolean;
   labels?: Map<string, string>; error?: string;
-  datatypeEvidence?: Array<{ datatype: string; originalDatatype?: string; nativeFinite?: boolean; count: number }>;
+  datatypeEvidence?: Array<{ datatype: string; originalDatatype?: string; nativeFinite?: boolean; dateFormat?: string; count: number }>;
   badgeColumns?: Array<{ colName: string; property: string; direction: "forward" | "reverse" }>;
   sqlState?: string; sqlMessage?: string; execMilliseconds?: string; execDbActivity?: string;
   upstreamXml?: string;
@@ -469,6 +469,7 @@ function fctResponseXml(args: {
     sqlState, sqlMessage, execMilliseconds, execDbActivity,
   });
   const datatypeXml = args.datatypeEvidence?.length ? `<fct:datatypeEvidence>${args.datatypeEvidence.map(item =>
+    `<fct:datatype iri="${xmlText(item.datatype)}" originalDatatype="${xmlText(item.originalDatatype ?? "")}"${item.nativeFinite === undefined ? "" : ` nativeFinite="${item.nativeFinite ? "1" : "0"}"`}${item.dateFormat ? ` dateFormat="${xmlText(item.dateFormat)}"` : ""} count="${item.count}"/>`).join("")}</fct:datatypeEvidence>` : "";
     `<fct:datatype iri="${xmlText(item.datatype)}" originalDatatype="${xmlText(item.originalDatatype ?? "")}"${item.nativeFinite === undefined ? "" : ` nativeFinite="${item.nativeFinite ? "1" : "0"}"`} count="${item.count}"/>`).join("")}</fct:datatypeEvidence>` : "";
   return `<fct:facets xmlns:fct="${FCT_NS}"${args.executionAddr ? ` execution-addr="${xmlText(args.executionAddr)}"` : ""}>${metadata}${args.upstreamXml ?? ""}${datatypeXml}<fct:result type="${xmlText(resultType)}">${rows}</fct:result></fct:facets>`;
 }
@@ -1489,7 +1490,7 @@ async function handlePost(request: Request) {
     // FCT <complete> reports execution completion, not whether another page
     // exists. Virtuoso uses HTTP 206 for partial results.
     const complete = !partial;
-    let datatypeEvidence: Array<{ datatype: string; originalDatatype?: string; nativeFinite?: boolean; count: number }> = [];
+    let datatypeEvidence: Array<{ datatype: string; originalDatatype?: string; nativeFinite?: boolean; dateFormat?: string; count: number }> = [];
     let datatypeEvidenceUnavailable = false;
     if (compiled.datatypeEvidenceQuery && !countOnly && !partial) {
       try {
@@ -1520,8 +1521,9 @@ async function handlePost(request: Request) {
           const originalDatatype = evidenceValue("originalDatatype");
           const count = Number(evidenceValue("ct") ?? "0");
           const nativeFinite = evidenceValue("nativeFinite");
+          const dateFormat = evidenceValue("dateFormat");
           return typeof datatype === "string" && validProjectionIri(datatype) && Number.isFinite(count) && count > 0
-            ? [{ datatype, originalDatatype: originalDatatype && validProjectionIri(originalDatatype) ? originalDatatype : undefined, nativeFinite: nativeFinite === "1" || nativeFinite === "true" ? true : nativeFinite === "0" || nativeFinite === "false" ? false : undefined, count }] : [];
+            ? [{ datatype, originalDatatype: originalDatatype && validProjectionIri(originalDatatype) ? originalDatatype : undefined, nativeFinite: nativeFinite === "1" || nativeFinite === "true" ? true : nativeFinite === "0" || nativeFinite === "false" ? false : undefined, dateFormat: dateFormat && validProjectionIri(dateFormat) ? dateFormat : undefined, count }] : [];
         });
         if(datatypeEvidence.length !== (evidence.results?.bindings ?? []).length) throw new Error("Malformed datatype evidence row.");
       } catch (error) {

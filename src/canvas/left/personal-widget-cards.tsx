@@ -35,7 +35,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ChevronDown } from "lucide-react";
 
-import { Bot, CircleSlash, Trash2, UsersRound, Code2, Palette, Regex, Braces, Pickaxe, ExternalLink } from "lucide-react";
+import { Bot, CircleSlash, Trash2, UsersRound, Code2, Palette, Regex, Braces, Pickaxe, ExternalLink, Tag, Plus } from "lucide-react";
 
 import hljs from "highlight.js/lib/core";
 import xmlLanguage from "highlight.js/lib/languages/xml";
@@ -139,7 +139,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
   // Personal means configured by the person, not stored in their personal RDF
   // graph. Public FCT facets work when signed out; only mui:Providers and
   // personal-store actions are gated by the XState access capability.
-  const { FACET_PAGE_SIZE, activeLeafId, activePropertyFilters, autoConfiguredFacetKeys, beginFacetHoverPreview, clearTutorialPreview, guardedDeleteQueryNode, endpointReadyForQuery, facetHoverPreview, groupByOptions, navigateIntoRelationship, navigateToPropertyPath, personalWidgetCardRefs, personalWidgets, queryTree, scrollToGroupForFacetValue, setCentralTab, setGroupByPropertyUri, setPropertyValue, workspaceTab } = workspace;
+  const { FACET_PAGE_SIZE, activeLeafId, activePropertyFilters, autoConfiguredFacetKeys, beginFacetHoverPreview, clearTutorialPreview, guardedDeleteQueryNode, endpointReadyForQuery, facetHoverPreview, groupByOptions, navigateIntoRelationship, navigateToPropertyPath, personalWidgetCardRefs, personalWidgets, queryTree, scrollToGroupForFacetValue, setCentralTab, setGroupByPropertyUri, setNodeAttribute, setPropertyValue, workspaceTab } = workspace;
     return (
       <div
         className={
@@ -322,6 +322,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                       render: <NamedRegexCreateButton relationship={boundNode} propertyUri={widget.uri} /> },
                     { id: "derived", label: "Extract approved derived facets", icon: <Braces className="size-4"/>, when: Boolean(boundNode),
                       render: null },
+                    { id: "use-as-label", label: boundNode?.attributes.useAsLabel === "true" ? "Remove resource label" : "Use as resource label", icon: <Tag className="size-4"/>, when: Boolean(boundNode), render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<span className="relative inline-flex"><Tag className="size-4" aria-hidden="true"/><Plus className="absolute -right-1 -top-1 size-2.5" aria-hidden="true"/></span>), {"type":"button","aria-pressed":(boundNode?.attributes.useAsLabel === "true"),"onClick":(()=>{if(boundNode)setNodeAttribute(boundNode.id,"useAsLabel",boundNode.attributes.useAsLabel === "true" ? null : "true");}),"aria-label":(boundNode?.attributes.useAsLabel === "true" ? "Stop using this facet as a resource label" : "Use this facet as a resource label"),"className":(boundNode?.attributes.useAsLabel === "true" ? "border-primary bg-accent text-foreground" : "")})}/><TooltipContent>{boundNode?.attributes.useAsLabel === "true" ? "Remove this predicate from resource labels" : "Use this predicate as a resource label"}</TooltipContent></Tooltip> },
                     { id: "decoration", label: "Provider decoration", icon: <Palette className="size-4"/>, render: <FacetDecorationControl direction={alias?.target.name === "property-of" ? "reverse" : "forward"} iri={widget.uri} anchorId={alias?.id}/> },
                     { id: "remove", label: `Remove ${facetPropertyLabel(widget.uri)} facet`, icon: <Trash2 className="size-4"/>, render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<Trash2 className="size-4" aria-hidden="true" />), {"type":"button", "onClick":(() => {
                         // IDs are normalized at share-URL/query-store ingress. Use

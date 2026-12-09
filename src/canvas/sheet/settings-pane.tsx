@@ -29,7 +29,6 @@ import { readUriAutocompleteSettings, writeUriAutocompleteSettings } from "@/lib
 import { readRootHoverDelayMs, writeRootHoverDelayMs } from "@/lib/root-breadcrumb-settings";
 
 import { initializeMaestroStorage, maestroStorageGet, maestroStorageSet } from "@/lib/maestro-storage";
-import { LABEL_PREDICATES_STORAGE_KEY, readLabelPredicateSettings, serializeLabelPredicateSettings, type MaestroLabelPredicate } from "@/lib/label-predicate-settings";
 import { readIteraComputeKey, writeIteraComputeKey } from "@/lib/iteracompute-credential";
 import { RIBBON_DISCOVERY_OPTIONS } from "@/lib/ribbon-discovery-limits";
 import { readRecordGraphDiscoveryLimits, writeRecordGraphDiscoveryLimits, RECORD_GRAPH_CANDIDATE_OPTIONS, RECORD_GRAPH_RESULT_OPTIONS } from "@/lib/record-graph-limits";
@@ -175,14 +174,6 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
   const guardedClear = (action: () => void) => {
     if (!canClearNow()) { toast.add({ title: "Cache clearing unavailable", description: "Finish login and personal graph seeding first.", type: "warning" }); return; }
     action();
-  };
-  const [labelPredicates,setLabelPredicates]=useState<MaestroLabelPredicate[]>(()=>readLabelPredicateSettings(maestroStorageGet(LABEL_PREDICATES_STORAGE_KEY)));
-  useEffect(()=>{let live=true;void initializeMaestroStorage().then(()=>{if(live)setLabelPredicates(readLabelPredicateSettings(maestroStorageGet(LABEL_PREDICATES_STORAGE_KEY)));});return()=>{live=false;};},[]);
-  const [newLabelPredicateUri,setNewLabelPredicateUri]=useState("");
-  const persistLabelPredicates=(next:MaestroLabelPredicate[])=>{
-    setLabelPredicates(next);
-    maestroStorageSet(LABEL_PREDICATES_STORAGE_KEY,serializeLabelPredicateSettings(next));
-    window.dispatchEvent(new Event("maestro-label-predicates-changed"));
   };
   const [historyTransferBusy,setHistoryTransferBusy]=useState(false);
   const [iteraComputeKey, setIteraComputeKey] = useState("");
@@ -407,19 +398,6 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                   <option value="builtin">Built-in list only</option>
                 </MaestroSelect>
                 <p className="text-xs text-muted-foreground">{prefixStatus}</p>
-              </div>
-              <div className="space-y-3 rounded-md border p-3">
-                <div><Label>Label predicates</Label><p className="text-xs text-muted-foreground">Choose which RDF predicates Maestro may use as resource names in Name search. The useAsLabel setting controls whether each predicate is offered.</p></div>
-                <div className="space-y-2">
-                  {labelPredicates.map((property)=> <div key={property.uri} className="flex min-w-0 items-center gap-2 rounded border p-2">
-                    <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{property.label}</p><p className="break-all text-[11px] text-muted-foreground">{property.uri}</p></div>
-                    <Label className="shrink-0 text-xs">useAsLabel</Label>
-                    <Switch checked={property.useAsLabel} onCheckedChange={checked=>persistLabelPredicates(labelPredicates.map(item=>item.uri===property.uri?{...item,useAsLabel:checked}:item))} aria-label={`Use ${property.label} as a resource label`}/>
-                  </div>)}
-                </div>
-                <div className="flex gap-2"><Input value={newLabelPredicateUri} onChange={event=>setNewLabelPredicateUri(event.target.value)} placeholder="https://example.org/vocab/name" aria-label="New label predicate IRI"/>
-                  <Button type="button" variant="outline" disabled={!(newLabelPredicateUri.trim().startsWith("http://")||newLabelPredicateUri.trim().startsWith("https://"))||(newLabelPredicateUri.trim().includes(" ")||newLabelPredicateUri.trim().includes("\t")||newLabelPredicateUri.trim().includes("\n"))||labelPredicates.some(item=>item.uri===newLabelPredicateUri.trim())||labelPredicates.length>=100}
-                    onClick={()=>{const uri=newLabelPredicateUri.trim();persistLabelPredicates([...labelPredicates,{uri,label:uri,description:"Custom label predicate",useAsLabel:true}]);setNewLabelPredicateUri("");}}>Add</Button></div>
               </div>
               <div className="flex items-center justify-between gap-3 rounded-md border p-3">
                 <Label>Appearance</Label>

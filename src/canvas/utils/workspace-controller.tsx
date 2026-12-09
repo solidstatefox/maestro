@@ -217,7 +217,6 @@ import { setMaestroIncompleteResults, getMaestroIncompleteResults, subscribeMaes
 import { resetMaestroIncompleteResults } from "@/lib/maestro-incomplete-results";
 import { resetMaestroQueryExecutionClocks } from "@/lib/maestro-query-execution-clock";
 import { initializeMaestroStorage, maestroStorageGet, maestroStorageSet, clearMaestroStorage } from "@/lib/maestro-storage";
-import { LABEL_PREDICATES_STORAGE_KEY, readLabelPredicateSettings, type MaestroLabelPredicate } from "@/lib/label-predicate-settings";
 import { ensureLoggedInPersonalServer, listPersonalGraphServers, asEndpointOption, PERSONAL_SERVERS_CHANGED } from "@/lib/client-personal-graph-servers";
 import { readGraphServerDirectory, replaceCourtesyGraphServers, flattenGraphServerDirectory, collectSharedGraphServer, validGraphServerUrl } from "@/lib/graph-server-directory";
 import { chooseStartupGraphServer, createBlankStartupQuery, prepareInitialFctQuery, readCachedPersonalGraphServers, rememberPersonalGraphServers } from "@/lib/graph-server-startup";
@@ -1281,13 +1280,19 @@ useEffect(() => {
   // signals never overwrites the term belonging to the other mode.
   const [savedSearchDraft, setSavedSearchDraft] = useState(searchNode?.text ?? "");
   const [savedUriDraft, setSavedUriDraft] = useState(uriNode?.text ?? "");
-  const [labelPredicates, setLabelPredicates] = useState<MaestroLabelPredicate[]>(() => readLabelPredicateSettings(maestroStorageGet(LABEL_PREDICATES_STORAGE_KEY)));
-  useEffect(() => {
-    const sync = () => setLabelPredicates(readLabelPredicateSettings(maestroStorageGet(LABEL_PREDICATES_STORAGE_KEY)));
-    window.addEventListener("maestro-label-predicates-changed", sync);
-    void initializeMaestroStorage().then(sync);
-    return () => window.removeEventListener("maestro-label-predicates-changed", sync);
-  }, []);
+  const labelPredicates = (() => {
+    const byUri = new Map<string, { uri: string; label: string; description: string; useAsLabel: boolean }>();
+    const visit = (nodes: FctQueryNode[]) => nodes.forEach(node => {
+      const iri = node.attributes.iri?.trim();
+      if ((node.name === "property" || node.name === "property-of") && iri && node.attributes.useAsLabel === "true" && !byUri.has(iri)) {
+        const label = node.attributes.label?.trim() || toLabel(iri, "PREDICATE");
+        byUri.set(iri, { uri: iri, label, description: iri, useAsLabel: true });
+      }
+      visit(node.children);
+    });
+    visit(queryTree.children);
+    return [...byUri.values()];
+  })();
   const [selectedNamePropertyUris, setSelectedNamePropertyUris] = useState<string[]>(() => {
     const configured = (searchNode?.attributes.property ?? RDFS_LABEL_URI).trim();
     const parsed = configured.split(/[\s,]+/).filter(Boolean);

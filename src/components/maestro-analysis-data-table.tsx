@@ -2,12 +2,12 @@
 
 import {useCallback,useEffect,useMemo,useState,isValidElement,type ReactNode,type CSSProperties} from "react";
 import {CompactSelection,DataEditor,GridCellKind,getDefaultTheme,type GridCell,type GridColumn,type GridSelection,type Item,type Theme} from "@glideapps/glide-data-grid";
-import { useTheme } from "next-themes";
 import { useMaestroVisualTheme } from "@/components/theme-provider";
-import { ArrowDownAZ, ArrowDownZA, ArrowDown01, ArrowDown10, ClockArrowUp, ClockArrowDown, CalendarArrowUp, CalendarArrowDown, CableCar } from "lucide-react";
+import { ArrowDownAZ, ArrowDownZA, ArrowDown01, ArrowDown10, ClockArrowUp, ClockArrowDown, CalendarArrowUp, CalendarArrowDown, CableCar, CaseSensitive, Hash, CalendarClock, CalendarDays, Clock, Link as LinkIcon, Image as ImageIcon, Glasses } from "lucide-react";
 import type { FctSortKind } from "@/lib/fct-sort-kind";
 
-export type MaestroDataColumn={id:string;sortNodeId?:string;sortKind?:FctSortKind;heading:ReactNode;label:string;width?:number;headerStyle?:CSSProperties};
+export type MaestroDataKind="text"|"numeric"|"datetime"|"date"|"time"|"uri"|"image"|"bnode";
+export type MaestroDataColumn={id:string;sortNodeId?:string;sortKind?:FctSortKind;datatypeKind?:MaestroDataKind;heading:ReactNode;label:string;width?:number;headerStyle?:CSSProperties};
 export type MaestroDataCell={display:string;copy:string;bubbles?:string[];activate?:()=>void;align?:"left"|"center"|"right";termType?:"uri"|"literal"|"bnode";datatype?:string;lang?:string};
 export type MaestroDataRow={key:string;uri?:string;activate?:()=>void;cells:ReactNode[];cellValues?:MaestroDataCell[];rowStyle?:CSSProperties};
 
@@ -20,23 +20,6 @@ function nodeText(node:ReactNode):string{
   return props["aria-label"]==="Present"?"Present":nodeText(props.children);
  }
  return "";
-}
-function themeFromStyle(style:CSSProperties|undefined):Partial<Theme>{
- if(!style)return {};
- const theme:Partial<Theme>={};
- if(typeof style.backgroundColor==="string")theme.bgCell=style.backgroundColor;
- if(typeof style.color==="string")theme.textDark=style.color;
- if(typeof style.borderColor==="string")theme.borderColor=style.borderColor;
- if(style.fontSize||style.fontWeight||style.fontFamily){const size=typeof style.fontSize==="number"?style.fontSize+"px":style.fontSize??"12px";theme.baseFontStyle=[style.fontWeight??"normal",size,style.fontFamily??"Arial, sans-serif"].join(" ");}
- return theme;
-}
-function headerThemeFromStyle(style:CSSProperties|undefined):Partial<Theme>{
- const cell=themeFromStyle(style),theme:Partial<Theme>={};
- if(cell.bgCell)theme.bgHeader=cell.bgCell;
- if(cell.textDark)theme.textHeader=cell.textDark;
- if(cell.borderColor)theme.borderColor=cell.borderColor;
- if(cell.baseFontStyle)theme.headerFontStyle=cell.baseFontStyle;
- return theme;
 }
 function createGridTheme(isDark:boolean):Theme{
  const base=getDefaultTheme();
@@ -80,7 +63,11 @@ function nodeTitle(node:ReactNode):string|undefined{
  const title=(node.props as {title?:unknown}).title;
  return typeof title==="string"&&title?title:undefined;
 }
-export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onToggleAll,label,onColumnResize,tableStyle,headerStyle,cellStyle,compactColumns=false,sort=null,sorts,onSortChange,rowMarkerStartIndex=1}:{
+function DatatypeIcon({kind}:{kind:MaestroDataKind}){
+ const Icon=kind==="numeric"?Hash:kind==="datetime"?CalendarClock:kind==="date"?CalendarDays:kind==="time"?Clock:kind==="uri"?LinkIcon:kind==="image"?ImageIcon:kind==="bnode"?Glasses:CaseSensitive;
+ return <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true"/>;
+}
+export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onToggleAll,label,onColumnResize,tableStyle,cellStyle,compactColumns=false,sort=null,sorts,onSortChange,rowMarkerStartIndex=1}:{
  columns:MaestroDataColumn[];rows:MaestroDataRow[];selectedKeys:string[];
  onToggle:(key:string,checked:boolean)=>void;onToggleAll:(checked:boolean)=>void;label:string;
  headerStyle?:CSSProperties;cellStyle?:CSSProperties;tableStyle?:CSSProperties;compactColumns?:boolean;
@@ -92,24 +79,33 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
 }){
  const [widths,setWidths]=useState<Record<string,number>>({});
  const [headerScrollOffset,setHeaderScrollOffset]=useState(0);
+ const [columnOrder,setColumnOrder]=useState<string[]>([]);
+ const [draggedColumnId,setDraggedColumnId]=useState<string|null>(null);
  const [resizeDrag,setResizeDrag]=useState<{id:string;startX:number;startWidth:number}|null>(null);
  const [activeSelection,setActiveSelection]=useState<GridSelection>({rows:CompactSelection.empty(),columns:CompactSelection.empty()});
- const { resolvedTheme } = useTheme();
  const { visualTheme } = useMaestroVisualTheme();
  const [theme,setTheme]=useState<Theme>(()=>createGridTheme(typeof document!=="undefined"&&document.documentElement.classList.contains("dark")));
  useEffect(()=>{
   const root=document.documentElement;
-  const isDark=resolvedTheme==="dark"||(resolvedTheme!=="light"&&root.classList.contains("dark"));
-  setTheme(createGridTheme(isDark));
- },[resolvedTheme,visualTheme]);
+  const update=()=>setTheme(createGridTheme(root.classList.contains("dark")));
+  update();
+  // Observe next-themes' resolved class, including OS-driven system-mode changes.
+  const observer=new MutationObserver(update);
+  observer.observe(root,{attributes:true,attributeFilter:["class","data-maestro-theme"]});
+  return ()=>observer.disconnect();
+ },[visualTheme]);
  const orderedSorts=sorts??(sort?[sort]:[]);
- const gridColumns=useMemo<GridColumn[]>(()=>columns.map(column=>{
-  const position=orderedSorts.findIndex(item=>item.nodeId===column.sortNodeId);
-  const active=position>=0?orderedSorts[position]:null;
-  return {
+ const orderedColumns=useMemo(()=>{
+  const byId=new Map(columns.map(column=>[column.id,column]));
+  const ordered=columnOrder.flatMap(id=>{const column=byId.get(id);return column?[column]:[];});
+  const present=new Set(ordered.map(column=>column.id));
+  return [...ordered,...columns.filter(column=>!present.has(column.id))];
+ },[columns,columnOrder]);
+ const sourceColumnIndices=useMemo(()=>orderedColumns.map(column=>columns.findIndex(item=>item.id===column.id)),[orderedColumns,columns]);
+ const gridColumns=useMemo<GridColumn[]>(()=>orderedColumns.map(column=>({
   id:column.id,title:"",
-  width:compactColumns?Math.min(column.width??190,columns.indexOf(column)===0?180:120):widths[column.id]??column.width??190,themeOverride:headerThemeFromStyle(column.headerStyle??headerStyle),
- }}),[columns,orderedSorts,widths,headerStyle,compactColumns]);
+  width:compactColumns?Math.min(widths[column.id]??column.width??190,orderedColumns.indexOf(column)===0?180:120):widths[column.id]??column.width??190,
+ })),[orderedColumns,widths,compactColumns]);
  const handleHeaderSort=useCallback((column:MaestroDataColumn,additive=false)=>{
   const nodeId=column.sortNodeId;
   if(!nodeId||!onSortChange)return;
@@ -122,14 +118,14 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   rows:selectedIndices.reduce((selection,index)=>selection.add(index),CompactSelection.empty()),
  }),[selectedIndices,activeSelection]);
  const getCellContent=useCallback(([column,rowIndex]:Item):GridCell=>{
-  const row=rows[rowIndex],cell=row?.cells[column];
-  const source=row?.cellValues?.[column],text=source?.display??nodeText(cell),present=isValidElement(cell)&&(cell.props as {["aria-label"]?:string})["aria-label"]==="Present";
-  const themeOverride=themeFromStyle({...cellStyle,...row?.rowStyle});
-  if(source?.bubbles?.length)return {kind:GridCellKind.Bubble,data:source.bubbles,allowOverlay:false,copyData:source.copy,themeOverride};
+  const sourceIndex=sourceColumnIndices[column]??column;
+  const row=rows[rowIndex],cell=row?.cells[sourceIndex];
+  const source=row?.cellValues?.[sourceIndex],text=source?.display??nodeText(cell),present=isValidElement(cell)&&(cell.props as {["aria-label"]?:string})["aria-label"]==="Present";
+  if(source?.bubbles?.length)return {kind:GridCellKind.Bubble,data:source.bubbles,allowOverlay:false,copyData:source.copy};
   const displayData=present?"●":source?source.display:text||"—";
-  const data=source?.copy??(column===0&&row?.uri?row.uri:(nodeTitle(cell)??text)||"");
-  return {kind:GridCellKind.Text,data,displayData,allowOverlay:false,allowWrapping:true,readonly:true,hoverEffect:column===0,copyData:data,themeOverride,contentAlign:source?.align??(present?"center":cellStyle?.textAlign==="right"||cellStyle?.textAlign==="center"?cellStyle.textAlign:"left")};
- },[rows,cellStyle]);
+  const data=source?.copy??(sourceIndex===0&&row?.uri?row.uri:(nodeTitle(cell)??text)||"");
+  return {kind:GridCellKind.Text,data,displayData,allowOverlay:false,allowWrapping:true,readonly:true,hoverEffect:sourceIndex===0,copyData:data,contentAlign:source?.align??(present?"center":cellStyle?.textAlign==="right"||cellStyle?.textAlign==="center"?cellStyle.textAlign:"left")};
+ },[rows,cellStyle,sourceColumnIndices]);
  const handleSelection=useCallback((selection:GridSelection)=>{
   setActiveSelection(selection);
   const indices=selection.rows.toArray(),previous=gridSelection.rows.toArray();
@@ -139,15 +135,15 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   if(selected.size===0){onToggleAll(false);return;}
   rows.forEach((row,index)=>onToggle(row.key,selected.has(index)));
  },[rows,onToggle,onToggleAll,gridSelection]);
- return <div role="region" aria-label={label} className="relative h-full min-h-[320px] w-full overflow-hidden" style={tableStyle}
+ return <div role="region" aria-label={label} className="relative h-full min-h-[320px] w-full overflow-hidden bg-background text-foreground" style={{...tableStyle,backgroundColor:"var(--background)",color:"var(--foreground)"}}
    onPointerMove={event=>{if(!resizeDrag)return;const width=Math.max(88,Math.min(900,resizeDrag.startWidth+event.clientX-resizeDrag.startX));setWidths(current=>({...current,[resizeDrag.id]:width}));onColumnResize?.(resizeDrag.id,width);}}
    onPointerUp={()=>setResizeDrag(null)} onPointerCancel={()=>setResizeDrag(null)}>
   {/* Opaque DOM headers replace Glide's canvas titles while preserving interactive breadcrumbs. */}
   <div role="row" aria-label="Column headers" data-maestro-grid-header="true"
-    className="absolute right-0 top-0 z-20 h-[34px] overflow-visible border-b bg-muted"
-    style={{left:36}}>
+    className="absolute right-0 top-0 z-20 h-[34px] overflow-visible border-b border-border bg-muted"
+    style={{left:44,boxSizing:"border-box"}}>
    <div className="flex h-full w-max items-stretch" style={{transform:`translateX(${headerScrollOffset}px)`}}>
-    {columns.map((column,index)=>{
+    {orderedColumns.map((column,index)=>{
      const gridColumn=gridColumns[index];
      const headerWidth=gridColumn&&"width" in gridColumn?gridColumn.width:column.width??190;
      const priority=orderedSorts.findIndex(item=>item.nodeId===column.sortNodeId);
@@ -163,18 +159,23 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
      const activeChoice=choices.find(choice=>choice.desc===active?.desc);
      return <div key={column.id} role="columnheader" aria-label={column.label}
        aria-sort={active?(active.desc?"descending":"ascending"):"none"}
-       className="group relative flex h-full shrink-0 items-center overflow-visible border-r border-border/60 px-1.5 text-left"
-       style={{width:headerWidth,...(column.headerStyle??headerStyle),backgroundColor:"var(--muted)"}}>
-      <div className="min-w-0 flex-1 overflow-hidden pr-8">{column.heading}</div>
-      {column.sortNodeId&&onSortChange&&<div className="absolute right-1 top-0 z-30 flex h-full items-center">
+       className="relative box-border flex h-full shrink-0 items-center overflow-visible border-r border-border px-0 text-left"
+       draggable
+       onDragStart={event=>{if((event.target as HTMLElement).closest("button")){event.preventDefault();return;}setDraggedColumnId(column.id);event.dataTransfer.effectAllowed="move";event.dataTransfer.setData("text/plain",column.id);}}
+       onDragOver={event=>{event.preventDefault();event.dataTransfer.dropEffect="move";}}
+       onDrop={event=>{event.preventDefault();const dragged=draggedColumnId??event.dataTransfer.getData("text/plain");const from=orderedColumns.findIndex(item=>item.id===dragged);const to=orderedColumns.findIndex(item=>item.id===column.id);if(from<0||to<0||from===to)return;const next=orderedColumns.map(item=>item.id);const [moved]=next.splice(from,1);next.splice(to,0,moved);setColumnOrder(next);setDraggedColumnId(null);}}
+       onDragEnd={()=>setDraggedColumnId(null)}
+       style={{width:headerWidth,boxSizing:"border-box",backgroundColor:"var(--muted)",opacity:draggedColumnId===column.id?0.55:1}}>
+      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden px-2 text-xs font-medium text-foreground"><DatatypeIcon kind={column.datatypeKind??"text"}/><span className="truncate">{nodeText(column.heading)||column.label}</span></div>
+      {column.sortNodeId&&onSortChange&&<div className="group/sort relative flex h-full shrink-0 items-center">
        <button type="button" aria-label={active?choices.find(c=>c.desc===active.desc)?.label??"Sorted":"No sort"}
         title={active?`Priority ${priority+1} · ${activeChoice?.label}`:"No sort"}
-        className="flex size-7 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+        className="flex size-7 items-center justify-center rounded-none border-l border-border text-muted-foreground hover:bg-accent hover:text-foreground"
         aria-haspopup="true" aria-expanded="false">
         {activeChoice?<activeChoice.Icon className="size-4" aria-hidden="true"/>:<CableCar className="size-4" aria-hidden="true"/>}
        </button>
        <div role="group" aria-label={`Sort options for ${column.label}`}
-        className="absolute right-0 top-full z-50 hidden min-w-40 flex-col gap-1 rounded-md border bg-popover p-1 text-popover-foreground shadow-lg group-hover:flex group-focus-within:flex">
+        className="absolute right-0 top-full z-50 hidden min-w-40 flex-col gap-1 rounded-md border bg-popover p-1 text-popover-foreground shadow-lg group-hover/sort:flex group-focus-within/sort:flex">
         <button type="button" aria-pressed={!active}
          className="flex items-center gap-2 rounded px-2 py-1.5 text-xs hover:bg-accent"
          onClick={event=>{event.stopPropagation();onSortChange(column.sortNodeId!,false,kind,false,false);}}>
@@ -203,7 +204,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
    onVisibleRegionChanged={(_range,tx)=>setHeaderScrollOffset(tx)}
    onHeaderClicked={()=>{}}
    onColumnResize={(column,width)=>{if(column.id){setWidths(current=>({...current,[column.id!]:width}));onColumnResize?.(column.id,width);}}}
-   onCellClicked={([column,rowIndex]:Item)=>{const row=rows[rowIndex];if(!row)return;const activate=row.cellValues?.[column]?.activate;if(activate)activate();else if(column===0)row.activate?.();}}
+   onCellClicked={([column,rowIndex]:Item)=>{const sourceIndex=sourceColumnIndices[column]??column;const row=rows[rowIndex];if(!row)return;const activate=row.cellValues?.[sourceIndex]?.activate;if(activate)activate();else if(sourceIndex===0)row.activate?.();}}
    smoothScrollX smoothScrollY
   />
  </div>;

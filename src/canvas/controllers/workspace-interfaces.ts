@@ -105,6 +105,7 @@ export type PersonalWidgetCardsWorkspace = Pick<WorkspaceController,
   | "setFacetCandidateCounts"
   | "setGroupByPropertyUri"
   | "setPersonalWidgets"
+  | "setNodeAttribute"
   | "setPropertyValue"
   | "workspaceTab"
   | "viewProvider"

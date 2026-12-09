@@ -15,7 +15,7 @@ import { toLabel } from "@/lib/uri-labels";
 
 import { MaestroAnalysisDataTable, type MaestroDataCell, type MaestroDataColumn, type MaestroDataRow } from "@/components/maestro-analysis-data-table";
 
-import { ArrowsFromAxisDashedVertical, Dot, Download, ExternalLink } from "lucide-react";
+import { ArrowsFromAxisDashedVertical, Dot, Download } from "lucide-react";
 import { useEffect, useState } from "react";
 import { readOverviewPopulation, type OverviewPopulation } from "@/lib/overview-population";
 import { OverviewNodeAnalytics } from "@/canvas/tab/view/overview-node-analytics";
@@ -35,6 +35,7 @@ import { shortenCount } from "@/lib/utils";
 
 import { maestroStorageSet } from "@/lib/maestro-storage";
 import { inferRdfSortKind, type FctSortKind } from "@/lib/fct-sort-kind";
+import type { MaestroDataKind } from "@/components/maestro-analysis-data-table";
 
 import type { WorkspaceController } from "@/canvas/utils/workspace-controller";
 
@@ -57,7 +58,7 @@ function exportAnalysisTable(table:AnalysisTable,format:"csv"|"html",compare:boo
 }
 
 export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController }) {
- const { activeBreadcrumbIndex, analysisColumnWidths, analysisSortCarrierId, analysisSort, analysisSorts, setAnalysisSort, analysisError, analysisLoading, analysisRowKeys, analysisSelectedKeys, analysisSelectionPageKey, analysisTable, analysisValuesError, analyzeBreadcrumbTrail, analyzeHistogram, analyzeTableHeaderNodes, availableCompareFacets, changeResultsPage, effectiveCompareFacet, effectivePageSize, effectiveResultsTotalCount, histogramColumns, isCompareAnalysis, isSearching, readyAnalysisValues, results, resultsBatchRequestPending, resultsPageComplete, resultsPageSize, resultsPageSizeOptions, resultsUiPage, selectedAnalysisUri, setAnalysisSelection, setCentralTab, setCompareFacet, setResultsPageSize, setResultsUiPage, setSelectedUri, setWorkspaceTab, toggleAnalysisRow, visibleResultsPage, workspaceTab } = workspace;
+ const { analysisColumnWidths, analysisSortCarrierId, analysisSort, analysisSorts, setAnalysisSort, analysisError, analysisLoading, analysisRowKeys, analysisSelectedKeys, analysisSelectionPageKey, analysisTable, analysisValuesError, analyzeBreadcrumbTrail, analyzeHistogram, analyzeTableHeaderNodes, availableCompareFacets, changeResultsPage, effectiveCompareFacet, effectivePageSize, effectiveResultsTotalCount, histogramColumns, isCompareAnalysis, isSearching, readyAnalysisValues, results, resultsBatchRequestPending, resultsPageComplete, resultsPageSize, resultsPageSizeOptions, resultsUiPage, selectedAnalysisUri, setAnalysisSelection, setCentralTab, setCompareFacet, setResultsPageSize, setResultsUiPage, setSelectedUri, setWorkspaceTab, toggleAnalysisRow, visibleResultsPage, workspaceTab } = workspace;
  const [compactColumns,setCompactColumns] = useState(true);
  const resultView = (() => {
   const findView = (nodes: typeof workspace.queryTree.children): (typeof workspace.queryTree.children)[number] | undefined => {
@@ -74,7 +75,7 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
  const resultOffset = Number.parseInt(resultView?.attributes.offset ?? "", 10);
  const rowMarkerStartIndex = Number.isSafeInteger(resultLimit) && resultLimit > 0 &&
   Number.isSafeInteger(resultOffset) && resultOffset >= 0 ? resultOffset + 1 : 1;
- const { renderScopeValueBadge, renderRootBreadcrumb, renderPathBreadcrumb } = createBreadcrumbRenderers(workspace);
+ const { renderScopeValueBadge } = createBreadcrumbRenderers(workspace);
  const analysisSortKinds = new Map(analyzeTableHeaderNodes.map(header => {
   const direction = header.name === "property-of" ? "reverse" : "forward";
   const terms = visibleResultsPage.flatMap(item => {
@@ -84,12 +85,31 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
    return scope?.values ?? [];
   });
   return [header.id, inferRdfSortKind(terms.map(term => ({
-   termType: term.type, datatype: term.datatype, lang: term.lang,
+   termType: term.type, datatype: term.datatype, lang: term.lang, value: term.value,
   })))] as const;
  }));
  const activeSortKind: FctSortKind = analysisSort
   ? (analysisSort.nodeId === analysisSortCarrierId ? "text" : analysisSortKinds.get(analysisSort.nodeId) ?? "text")
   : "text";
+ const analysisDatatypeKinds = new Map(analyzeTableHeaderNodes.map(header => {
+  const direction = header.name === "property-of" ? "reverse" : "forward";
+  const terms = visibleResultsPage.flatMap(item => {
+   const scopes = [...(item.scopeValues ?? []), ...(readyAnalysisValues?.get(item.uri) ?? [])];
+   const scope = [...scopes].reverse().find(value => header.name === "a"
+    ? value.id === header.id : value.property === header.uri && value.direction === direction);
+   return scope?.values ?? [];
+  });
+  const kinds = terms.map(term => ({type:term.type,datatype:term.datatype,value:term.value}));
+  let kind:MaestroDataKind="text";
+  if(kinds.length && kinds.every(term=>term.type==="bnode")) kind="bnode";
+  else if(kinds.some(term=>(term.datatype??"").toLowerCase().startsWith("image/")||/\.(?:apng|avif|bmp|gif|jpe?g|png|svg|tiff?|webp)(?:[?#]|$)/i.test(term.value??""))) kind="image";
+  else if(kinds.some(term=>term.type==="uri")) kind="uri";
+  else if(kinds.some(term=>/dateTime|dateTimeStamp/i.test(term.datatype??""))) kind="datetime";
+  else if(kinds.some(term=>/time$/i.test(term.datatype??""))) kind="time";
+  else if(kinds.some(term=>/date$|gYear|gMonth|gDay/i.test(term.datatype??""))) kind="date";
+  else if(analysisSortKinds.get(header.id)==="numeric") kind="numeric";
+  return [header.id,kind] as const;
+ }));
  const nodeAnalyticsSelected = selectedAnalysisUri===NODE_ANALYTICS_ANALYSIS_URI;
  const overviewSelected = selectedAnalysisUri===OVERVIEW_PERSPECTIVE_URI;
  const pageProvider = workspace.analysisDefinitions.find(item => item.uri === selectedAnalysisUri && item.pageValidationShape);
@@ -174,16 +194,13 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
                     columns={analysisTable.columns.map((col, i): MaestroDataColumn => ({
                       id: col.nodeId || `${col.kind}:${col.label}:${i}`,
                       sortKind: col.kind === "result" ? "text" : analysisSortKinds.get(col.nodeId) ?? "text",
+                      datatypeKind: col.kind === "result" ? "uri" : analysisDatatypeKinds.get(col.nodeId) ?? "text",
                       sortNodeId: col.kind === "result" ? analysisSortCarrierId
                         : analyzeTableHeaderNodes.some((node) => node.id === col.nodeId && (node.name === "property" || node.name === "property-of")) ? col.nodeId : undefined,
                       label: col.label,
                       width: analysisColumnWidths[col.nodeId || `${col.kind}:${col.label}`] ?? (i === 0 ? 240 : 190),
                       headerStyle: col.headerStyle,
-                      heading: col.kind === "result" && !isCompareAnalysis ? "Results" : col.kind === "breadcrumb" ? (() => {
-                        const header = analyzeTableHeaderNodes.find((crumb) => crumb.id === col.nodeId);
-                        return header?.name === "a" ? <span className="inline-flex items-center gap-1"><ExternalLink className="size-3.5 shrink-0 text-emerald-600" aria-hidden="true"/>{header.label}</span>
-                          : header ? renderPathBreadcrumb(header, activeBreadcrumbIndex + 1, true, col.breadcrumbStyle) : col.label;
-                      })() : col.kind === "value" && /^[a-z][a-z0-9+.-]*:/i.test(col.label) ? toLabel(col.label, "OBJECT") : col.label,
+                      heading: col.kind === "result" && !isCompareAnalysis ? "Results" : col.label,
                     }))}
                     rows={analysisTable.rows.map((row, rowIndex): MaestroDataRow => ({
                       key: analysisRowKeys[rowIndex] ?? `${rowIndex}:${row.uri}`,

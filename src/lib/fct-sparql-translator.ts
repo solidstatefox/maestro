@@ -526,7 +526,6 @@ function iri(value: string): SparqlTerm | null {
     const expanded = activeCurieFactory.expand(trimmed);
     return isSafeAbsoluteIri(expanded) ? iriTerm(expanded) : null;
   }
-  if (prefix && !["http", "https", "urn", "mailto", "ftp", "file", "data", "tag", "tel", "did", "ipfs"].includes(prefix.toLowerCase())) return null;
   return isSafeAbsoluteIri(trimmed) ? iriTerm(trimmed) : null;
 }
 

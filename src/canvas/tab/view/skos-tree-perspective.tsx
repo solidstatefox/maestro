@@ -17,6 +17,7 @@ export function TreePerspective({workspace}:{workspace:WorkspaceController}){
  const [cards,setCards]=useState<TreeAggregateCard[]>([]),[nextId,setNextId]=useState(1),[closed,setClosed]=useState<Set<string>>(()=>new Set());
  const [result,setResult]=useState<{key:string;data:TreePerspectiveData|null;error:string;loading:boolean}>({key:"",data:null,error:"",loading:false});
  const [retry,setRetry]=useState(0);
+ const [webDavState,setWebDavState]=useState<{key:string;available:boolean}>({key:"",available:false});
  const [sourceMode,setSourceMode]=useState<"tree"|"dav">("tree");
  const [davRoot,setDavRoot]=useState("");
  const [davNodes,setDavNodes]=useState<Map<string,WebDavResource>>(new Map());

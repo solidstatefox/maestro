@@ -248,7 +248,6 @@ function parseFctProducerExpression(root: XmlNode, source: string, contract: str
       `expressionLength=${expression.length}`,
       ...(index === undefined ? [] : [`offset=${index}`, `character=${JSON.stringify(expression[index] ?? "")}`]),
       `knownFctNodeIds=${[...knownNodeIds].sort().join(",") || "(none)"}`,
-      `referencedVariables=${[...new Set(referencedIds)].map(id => `?${id}`).join(",") || "(none)"}`,
       `expression=${JSON.stringify(expression.slice(0, 32768))}`,
     ];
     throw new Error(`Malformed FCT Query: invalid producer-supplied ${contract} expression. Debug: ${details.join("; ")}`);
@@ -261,7 +260,7 @@ function parseFctProducerExpression(root: XmlNode, source: string, contract: str
     const character = expression[index];
     if (quote) {
       if (escaped) escaped = false;
-      else if (character === "\\\\") escaped = true;
+      else if (character === "\\") escaped = true;
       else if (character === quote) quote = "";
       code += " ";
       continue;

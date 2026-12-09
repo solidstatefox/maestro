@@ -1838,7 +1838,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       kind: "function", name: "IF", args: [
         { kind: "binary", operator: "&&",
           left: { kind: "function", name: "isLiteral", args: [termExpr(target)] },
-          right: { kind: "function", name: "REGEX", args: [lexical, termExpr(literalTerm(format.pattern.replaceAll("(?:", "(")))] },
+          right: { kind: "function", name: "REGEX", args: [lexical, termExpr(literalTerm(format.pattern.replaceAll("(?:", "(")))] } },
         termExpr(iriTerm(format.uri)),
         fallback,
       ],

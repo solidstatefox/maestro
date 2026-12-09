@@ -623,7 +623,7 @@ function entityRankOrder(term: SparqlTerm): SparqlOrder {
   return { expression: { kind: "function", name: "<LONG::IRI_RANK>", args: [termExpr(term)] }, direction: "DESC" };
 }
 
-function fullTextPatterns(searchText: string, textProperty?: string, exact = false, typeFilter = "", rootBinding = "s1"): SparqlPattern[] | null {
+function fullTextPatterns(searchText: string, textProperty: string | undefined, exact: boolean, typeFilter: string, rootBinding: string, iriContext: FctIriContext): SparqlPattern[] | null {
   const search = searchTerms(searchText);
   if (!search) return null;
   const textObject = variable(fctVar(rootBinding, "text_value").slice(1));
@@ -652,7 +652,7 @@ function fullTextPatterns(searchText: string, textProperty?: string, exact = fal
   // An omitted text/@property (or property="none") searches any property.
   // Otherwise accept a whitespace- or comma-separated list of predicate IRIs.
   if (property && property.toLowerCase() !== "none") {
-    const propertyTerms = property.split(/[\s,]+/).filter(Boolean).map(iri);
+    const propertyTerms = property.split(/[\s,]+/).filter(Boolean).map(uri => iri(uri, iriContext));
     if (!propertyTerms.length || propertyTerms.some((term) => !term)) {
       throw new Error("The FCT <text> property attribute must contain one or more IRIs, or 'none'.");
     }
@@ -773,7 +773,7 @@ function compileConstraints(
           continue;
         }
         const sourceValuePredicate = node.attributes.sourceValuePredicate || "";
-        const predicate = sourceValuePredicate ? iri(sourceValuePredicate, iriContext) : null;
+        const predicate = sourceValuePredicate ? iri(sourceValuePredicate, node.iriContext) : null;
         if (sourceValuePredicate && !predicate) {
           errors.push("Malformed derived split facet: invalid source-value predicate.");
           continue;
@@ -1500,7 +1500,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
     const omitted = new Set([...(ancestors ?? []), valueId]);
     // Relocate only the synthetic view; the real Browse query is immutable.
     const cloned = structuredClone(root);
-    const movedView = structuredClone(viewNode ?? {name:"view",attributes:{type:"list"},text:"",children:[]});
+    const movedView = structuredClone(viewNode ?? {name:"view",attributes:{type:"list"},text:"",children:[],namespaceBindings:root.namespaceBindings,iriContext:root.iriContext});
     movedView.attributes = {...movedView.attributes,type:"list",offset:"0"};
     const reposition = (node: XmlNode): void => {
       node.children = node.children.filter(child => child.name !== "view");
@@ -1519,7 +1519,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
     if (innerErrors.length) throw new Error(innerErrors.join(" "));
     const subText = cloned.children.find(child => child.name === "text");
     const search = subText?.text.trim() ?? "";
-    if (search) innerWhere.unshift(...(fullTextPatterns(search,subText?.attributes.property,subText?.attributes.exact === "true",subText?.attributes.type ?? "", rootId) ?? []));
+    if (search) innerWhere.unshift(...(fullTextPatterns(search,subText?.attributes.property,subText?.attributes.exact === "true",subText?.attributes.type ?? "", rootId, iriContext) ?? []));
     if (!innerWhere.some(pattern=>["triple","full-text","graph","quad-map","union"].includes(pattern.kind)))
       innerWhere.unshift({kind:"triple",subject:variable(rootId),predicate:variable("maestroAnyPredicate"),object:variable("maestroAnyValue")});
     return {kind:"select",directives:[],distinct:true,
@@ -1589,7 +1589,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
   const describeLiteral = view === FCT_VIEW_TYPES.DESCRIBE && Boolean(rootLiteralNode) &&
     !root.children.some((node) => node.name === "property" || node.name === "property-of");
   const textNodeProperty = textNode?.attributes.property;
-  const textPatterns = searchText ? fullTextPatterns(searchText, textNodeProperty, textNode?.attributes.exact === "true", textNode?.attributes.type ?? "", rootId) : null;
+  const textPatterns = searchText ? fullTextPatterns(searchText, textNodeProperty, textNode?.attributes.exact === "true", textNode?.attributes.type ?? "", rootId, iriContext) : null;
   if (searchText && !textPatterns) throw new Error("The text search contains no searchable terms.");
   const where: SparqlPattern[] = [...(textPatterns ?? []), ...constraints];
   // A fixed subject expressed by a top-level <value> still needs a triple

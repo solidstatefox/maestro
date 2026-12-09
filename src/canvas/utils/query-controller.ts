@@ -137,8 +137,8 @@ export function copyRibbonUrlParams(source: URLSearchParams, target: URLSearchPa
 export function readGraphServerFromQueryXml(xml: string | null | undefined): string | null {
   if (!xml || typeof DOMParser === "undefined") return null;
   const document = new DOMParser().parseFromString(xml, "application/xml");
-  const iriContext = createFctIriContext();
   const root = document.documentElement;
+  const iriContext = createFctIriContext();
   if (document.querySelector("parsererror") || root?.localName !== "query") return null;
   const address = root.getAttribute("addr") ?? "";
   const delimiter = address.indexOf("@");
@@ -184,7 +184,8 @@ export function parseFctQueryXml(xml: string): FctQueryTree | null {
   const document = new DOMParser().parseFromString(xml, "application/xml");
   if (document.querySelector("parsererror") || document.documentElement?.localName !== "query") return null;
   const root = document.documentElement;
-  const rootAttributes: Record<string, string> = {};
+  const iriContext = createFctIriContext();
+  const rootAttributes: Record<string, string> = {}
   for (const attribute of Array.from(root.attributes)) rootAttributes[attribute.name] = attribute.value;
   const usedIds = new Set<string>();
   let hasQueryText = false;

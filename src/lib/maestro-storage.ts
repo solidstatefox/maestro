@@ -3,8 +3,7 @@ import { browserLog } from "@/lib/maestro-client-logging";
  * IndexedDB-backed key/value storage for Maestro's persistent browser state.
  *
  * The synchronous API is an in-memory mirror for existing call sites; writes are
- * persisted asynchronously. initializeMaestroStorage() hydrates that mirror,
- * migrates legacy localStorage entries once, then removes the legacy entries.
+ * persisted asynchronously. initializeMaestroStorage() hydrates that mirror from IndexedDB.
  */
 const DATABASE_NAME = "maestro-storage";
 const DATABASE_VERSION = 1;
@@ -53,7 +52,7 @@ async function persistValue(key: string, value: string | undefined): Promise<voi
   });
 }
 
-/** Load IndexedDB and migrate existing localStorage keys without overwriting newer IDB values. */
+/** Load IndexedDB into the in-memory mirror. */
 export function initializeMaestroStorage(): Promise<void> {
   if (initialization) return initialization;
   initialization = (async () => {
@@ -71,54 +70,10 @@ export function initializeMaestroStorage(): Promise<void> {
         }
       }
 
-      // Migrate legacy keys in one transaction, and only remove localStorage
-      // after the IndexedDB transaction commits successfully.
-      const legacy: Array<[string, string]> = [];
-      try {
-        for (let index = 0; index < window.localStorage.length; index += 1) {
-          const key = window.localStorage.key(index);
-          if (key === null) continue;
-          const value = window.localStorage.getItem(key);
-          // URI labels are a disposable derived cache. Migrating the old
-          // monolithic JSON blob would immediately recreate the memory spike.
-          if (value !== null && key !== "virtuoso-fct-uri-labels-v1") legacy.push([key, value]);
-        }
-      } catch {
-        // Private browsing or browser policy may disable localStorage.
-      }
-      if (legacy.length) {
-        const migration = db.transaction(STORE_NAME, "readwrite");
-        const target = migration.objectStore(STORE_NAME);
-        for (const [key, value] of legacy) {
-          if (!memory.has(key)) {
-            target.put(value, key);
-            memory.set(key, value);
-          }
-        }
-        await new Promise<void>((resolve, reject) => {
-          migration.oncomplete = () => resolve();
-          migration.onerror = () => reject(migration.error ?? new Error("Storage migration failed."));
-          migration.onabort = () => reject(migration.error ?? new Error("Storage migration was aborted."));
-        });
-      }
-      // Remove legacy entries only after every non-disposable value has been
-      // safely copied (or confirmed already present) in IndexedDB.
-      try {
-        // Keep the two synchronous bootstrap mirrors available to the
-        // beforeInteractive theme script. All other migrated legacy values
-        // can be removed because IndexedDB is now authoritative.
-        for (let index = window.localStorage.length - 1; index >= 0; index -= 1) {
-          const key = window.localStorage.key(index);
-          if (key !== null && key !== "theme" && key !== "maestro:visual-theme:v1") {
-            window.localStorage.removeItem(key);
-          }
-        }
-      } catch { /* legacy cleanup is best effort */ }
       indexedDbAvailable = true;
       initialized = true;
     } catch (error) {
-      // Keep the app usable when IndexedDB is blocked. Existing localStorage is
-      // retained as a fallback and writes remain in the in-memory mirror.
+      // Keep the app usable when IndexedDB is blocked; writes remain in the in-memory mirror.
       browserLog.error("storage.indexeddb.init-failed", error);
       indexedDbAvailable = false;
       initialized = true;
@@ -192,14 +147,9 @@ export async function maestroStorageSetPersistent(key: string, value: string): P
   memory.set(key, value);
 }
 
-/** Synchronous mirror read, with legacy localStorage fallback before initialization. */
+/** Synchronous read from the in-memory mirror. */
 export function maestroStorageGet(key: string): string | null {
-  const cached = memory.get(key);
-  if (cached !== undefined) return cached;
-  if (!indexedDbAvailable && typeof window !== "undefined") {
-    try { return window.localStorage.getItem(key); } catch { /* unavailable */ }
-  }
-  return null;
+  return memory.get(key) ?? null;
 }
 
 /** Update the memory mirror immediately and persist to IndexedDB asynchronously. */
@@ -218,7 +168,7 @@ export function maestroStorageRemove(key: string): void {
   });
 }
 
-/** Clear all Maestro-origin browser storage, including any remaining legacy keys. */
+/** Clear all Maestro-origin IndexedDB storage and its in-memory mirror. */
 export async function clearMaestroStorage(): Promise<void> {
   memory.clear();
   try {
@@ -230,8 +180,6 @@ export async function clearMaestroStorage(): Promise<void> {
       transaction.onerror = () => reject(transaction.error ?? new Error("Could not clear IndexedDB."));
       transaction.onabort = () => reject(transaction.error ?? new Error("IndexedDB clear was aborted."));
     });
-  } finally {
-    try { window.localStorage.clear(); } catch { /* best effort */ }
   }
 }
 

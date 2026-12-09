@@ -25,12 +25,13 @@ const generatedPrefixToNamespace = new Map<string, string>();
 const generatedNamespaceToPrefix = new Map<string, string>();
 let nextGeneratedNamespacePrefix = 1;
 
-function generatedNamespacePrefix(namespace: string): string {
+function generatedNamespacePrefix(namespace: string, reserved: Readonly<Record<string, string>> = {}): string {
   const existing = generatedNamespaceToPrefix.get(namespace);
-  if (existing) return existing;
+  if (existing && (!reserved[existing] || reserved[existing] === namespace)) return existing;
   let prefix = "";
   do { prefix = `ns${nextGeneratedNamespacePrefix++}`; }
   while (Object.prototype.hasOwnProperty.call(activePrefixToNamespace, prefix) ||
+    Object.prototype.hasOwnProperty.call(reserved, prefix) ||
     generatedPrefixToNamespace.has(prefix));
   generatedNamespaceToPrefix.set(namespace, prefix);
   generatedPrefixToNamespace.set(prefix, namespace);
@@ -76,7 +77,7 @@ export function createCurieFactory(providers: Readonly<Record<string,string>> = 
           const namespace = value.slice(0, split);
           const local = value.slice(split);
           if (/^[A-Za-z0-9_][A-Za-z0-9._~-]*$/.test(local)) {
-            const prefix = generatedNamespacePrefix(namespace);
+            const prefix = generatedNamespacePrefix(namespace, prefixToNamespace);
             prefixToNamespace[prefix] = namespace;
             namespaceToPrefix.set(namespace, prefix);
             match = { prefix, namespace };

@@ -297,11 +297,47 @@ function viewValueFilter(attributes:Record<string,string>|undefined, term:Sparql
   return [{kind:"filter",expression:termExpr({kind:"raw-term",value:`(${bindFctFilterExpression(raw,serializeTerm(term))})`})}];
 }
 
+function compactRawSparqlIris(source: string): string {
+  let output = "", quote = "", escaped = false;
+  for (let index = 0; index < source.length; index++) {
+    const character = source[index];
+    if (quote) {
+      output += character;
+      if (escaped) escaped = false;
+      else if (character === "\\") escaped = true;
+      else if (character === quote) quote = "";
+      continue;
+    }
+    if (character === '"' || character === "'") {
+      quote = character;
+      output += character;
+      continue;
+    }
+    if (character === "<") {
+      const end = source.indexOf(">", index + 1);
+      const candidate = end > index ? source.slice(index + 1, end) : "";
+      if (end > index && /^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s<>]+$/.test(candidate)) {
+        const curie = activeCurieFactory.compact(candidate);
+        if (!curie) throw new Error(`The FCT compiler could not mint a CURIE for IRI: ${candidate}`);
+        output += curie;
+        index = end;
+        continue;
+      }
+    }
+    output += character;
+  }
+  return output;
+}
+
 function serializeTerm(term: SparqlTerm): string {
   switch (term.kind) {
     case "variable": return `?${term.name}`;
-    case "iri": return `<${term.value}>`;
-    case "raw-term": return term.value;
+    case "iri": {
+      const curie = activeCurieFactory.compact(term.value);
+      if (!curie) throw new Error(`The FCT compiler could not mint a CURIE for IRI: ${term.value}`);
+      return curie;
+    }
+    case "raw-term": return compactRawSparqlIris(term.value);
     case "literal": {
       // Prefer single-quoted syntax when it preserves Virtuoso's documented
       // full-text form, e.g. '"Glossary*"'. Otherwise use escaped double quotes.
@@ -481,10 +517,14 @@ function serializeSparqlQuery(document: SparqlDocument, optimize = true): string
   if (query.limit !== undefined) lines.push(`LIMIT ${query.limit}`);
   if (query.offset !== undefined) lines.push(`OFFSET ${query.offset}`);
   const body = lines.join("\n");
-  if (!optimize) return body;
+  // Prefix declarations cover the CURIEs serialized from the complete AST.
+  // The factory includes Sheet providers, query-local declarations, built-ins,
+  // and deterministic nsN namespace fallbacks.
   const lexicalBody = body.replace(/<[^<>]*>/g, " ").replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, " ");
   const used = new Set([...lexicalBody.matchAll(/\b([A-Za-z][A-Za-z0-9_-]*):(?=[A-Za-z0-9_])/g)].map(match => match[1]));
-  const prologue = [...used].sort().flatMap(prefix => activeFctNamespaces[prefix] ? [`PREFIX ${prefix}: <${activeFctNamespaces[prefix]}>`] : []);
+  const prologue = Object.entries(activeCurieFactory.declarations(used))
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([prefix, namespace]) => `PREFIX ${prefix}: <${namespace}>`);
   return [...prologue, body].join("\n");
 }
 

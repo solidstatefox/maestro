@@ -177,11 +177,11 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
     action();
   };
   const [labelPredicates,setLabelPredicates]=useState<MaestroLabelPredicate[]>(()=>readLabelPredicateSettings(maestroStorageGet(LABEL_PREDICATES_STORAGE_KEY)));
+  useEffect(()=>{let live=true;void initializeMaestroStorage().then(()=>{if(live)setLabelPredicates(readLabelPredicateSettings(maestroStorageGet(LABEL_PREDICATES_STORAGE_KEY)));});return()=>{live=false;};},[]);
   const [newLabelPredicateUri,setNewLabelPredicateUri]=useState("");
   const persistLabelPredicates=(next:MaestroLabelPredicate[])=>{
     setLabelPredicates(next);
-    void maestroStorageSet(LABEL_PREDICATES_STORAGE_KEY,serializeLabelPredicateSettings(next));
-    window.dispatchEvent(new Event("maestro-label-predicates-changed"));
+    void maestroStorageSet(LABEL_PREDICATES_STORAGE_KEY,serializeLabelPredicateSettings(next)).then(()=>window.dispatchEvent(new Event("maestro-label-predicates-changed")));
   };
   const [historyTransferBusy,setHistoryTransferBusy]=useState(false);
   const [iteraComputeKey, setIteraComputeKey] = useState("");
@@ -417,7 +417,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                   </div>)}
                 </div>
                 <div className="flex gap-2"><Input value={newLabelPredicateUri} onChange={event=>setNewLabelPredicateUri(event.target.value)} placeholder="https://example.org/vocab/name" aria-label="New label predicate IRI"/>
-                  <Button type="button" variant="outline" disabled={!/^https?:\\/\\//i.test(newLabelPredicateUri.trim())||labelPredicates.some(item=>item.uri===newLabelPredicateUri.trim())||labelPredicates.length>=100}
+                  <Button type="button" variant="outline" disabled={!(newLabelPredicateUri.trim().startsWith("http://")||newLabelPredicateUri.trim().startsWith("https://"))||/\\s/.test(newLabelPredicateUri.trim())||labelPredicates.some(item=>item.uri===newLabelPredicateUri.trim())||labelPredicates.length>=100}
                     onClick={()=>{const uri=newLabelPredicateUri.trim();persistLabelPredicates([...labelPredicates,{uri,label:uri,description:"Custom label predicate",useAsLabel:true}]);setNewLabelPredicateUri("");}}>Add</Button></div>
               </div>
               <div className="flex items-center justify-between gap-3 rounded-md border p-3">

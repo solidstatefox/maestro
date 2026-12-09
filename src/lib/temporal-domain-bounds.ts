@@ -145,6 +145,9 @@ export function calendarDayExpression(term: string, edge: "min" | "max" = "min",
     normalizers.push({ pattern: "^[0-9]{4}$", value: "CONCAT(" + lexical + ', "-01-01")' });
     normalizers.push({ pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$", value: "CONCAT(" + lexical + ', "-01")' });
   }
+  if (!formats?.length && edge === "max") {
+    normalizers.push({ pattern: "^[0-9]{4}$", value: "CONCAT(" + lexical + ', "-12-31")' });
+  }
   for (const item of normalizers.reverse()) {
     expression = "IF(REGEX(" + lexical + ', "' + sparqlRegexLiteral(item.pattern) + '"), ' + item.value + ", " + expression + ")";
   }

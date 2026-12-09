@@ -429,11 +429,10 @@ export async function storeGraphServerMetadata(metadata: GraphServerMetadata, si
       // Continue with browser persistence if the personal store is unavailable.
     }
   }
-  try { await maestroStorageSetPersistent(graphServerMetadataStorageKey(metadata.endpoint), encodePersistedMetadata(metadata)); }
-  catch {
-    // IndexedDB may be blocked by browser policy; retain the completed
-    // catalog in memory rather than failing the graph-server meet-and-greet.
-  }
+  // IndexedDB is the durable browser tier. Do not report a successful
+  // hydration when this write failed: otherwise a reload silently starts the
+  // Personal/Virtuoso discovery sequence again.
+  await maestroStorageSetPersistent(graphServerMetadataStorageKey(metadata.endpoint), encodePersistedMetadata(metadata));
   rememberGraphServerMetadata(metadata);
 }
 
@@ -513,6 +512,34 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
 }
 
 
+/**
+ * Explicit refresh shares the same endpoint lock as first-touch hydration.
+ * A refresh joins an existing load instead of launching a second introspection;
+ * when idle, it deliberately bypasses completed caches and replaces the catalog.
+ */
+export function refreshGraphServerMetadata(endpoint: string, signal: AbortSignal,
+  transport: SparqlTransport = attributedSparqlFetch,
+  onSoftware?: (software: GraphServerSoftware) => void,
+  onBifProgress?: (progress: BifCatalogProgress) => void,
+  onBifBatchError?: (failure: BifCatalogBatchError) => void,
+  requestTimeoutMs = 0,
+  scope: MaestroQueryScope = {tab:"view",ribbon:"perspectives"}): Promise<GraphServerMetadata> {
+  const key = endpoint.trim();
+  const current = graphServerMetadataLoads.get(key);
+  if (current) return current;
+  const pending = (async () => {
+    signal.throwIfAborted();
+    const refreshed = await introspectGraphServerMetadata(key, signal, transport,
+      onSoftware, onBifProgress, onBifBatchError, requestTimeoutMs);
+    signal.throwIfAborted();
+    await storeGraphServerMetadata(refreshed, signal, scope, true);
+    return refreshed;
+  })().finally(() => {
+    if (graphServerMetadataLoads.get(key) === pending) graphServerMetadataLoads.delete(key);
+  });
+  graphServerMetadataLoads.set(key, pending);
+  return pending;
+}
 
 function encodePersistedMetadata(metadata: GraphServerMetadata): string {
   const compressed = deflate(new TextEncoder().encode(JSON.stringify(metadata)), { level: 9 });

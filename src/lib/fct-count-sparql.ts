@@ -195,7 +195,7 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
         if (["inline","function"].includes(node.attributes.derive ?? "")) {
           const source=state.relationBindings.get(node.attributes.pid || "");
           if(!source){state.errors.push("Inline derived facet requires a source relationship.");break;}
-          const permitted=new Set<string>([state.references?.rootId || "",...Array.from(state.relationBindings.values()).map(v=>v.slice(1))]);
+          const permitted=new Set<string>([state.references?.rootId || "",...Array.from(state.relationBindings.values()).map(v=>v.slice(1)),...Array.from(state.variableOverrides?.keys() ?? [])]);
           try {validateInlineFctExpression(node.attributes.expression || "",permitted);}
           catch(error){state.errors.push(error instanceof Error?error.message:String(error));break;}
           const related=`?${state.variableOverrides?.get(node.id) ?? node.id}`;

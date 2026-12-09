@@ -2262,7 +2262,9 @@ useEffect(() => {
     const selected = { nodeId, desc, kind };
     let nextSorts = additive
       ? [...analysisSorts.filter(item => item.nodeId !== nodeId), selected]
-      : [selected];
+      : analysisSorts[0]?.nodeId === nodeId
+        ? [selected, ...analysisSorts.slice(1)]
+        : [selected];
     // A Shift-click on an existing secondary key moves it to the end of the
     // priority chain; a normal click establishes a new primary sort.
     const serialized = serializeFctSortExpressions(nextSorts);

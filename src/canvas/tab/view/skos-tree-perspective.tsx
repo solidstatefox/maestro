@@ -45,8 +45,8 @@ export function SkosTreePerspective({workspace}:{workspace:WorkspaceController})
  const openDavCollection=()=>{
   let url:URL;try{url=new URL(davRoot.trim());}catch{setDavErrors(new Map([["root","Enter a valid WebDAV collection URI."]]));return;}
   if(url.protocol!=="http:"&&url.protocol!=="https:"){setDavErrors(new Map([["root","WebDAV requires an HTTP or HTTPS URI."]]));return;}
-  const uri=url.toString(),parts=url.pathname.split("/").filter(Boolean),label=decodeURIComponent(parts.at(-1)??url.host);
-  setDavRoot(uri);setDavNodes(new Map([[uri,{href:uri,displayName:label,collection:true}]]));setDavChildren(new Map());setDavErrors(new Map());setDavExpanded(new Set([uri]));setDavLoading(new Set());loadDavChildren(uri,true);
+  const uri=url.toString(),parts=url.pathname.split("/").filter(Boolean);let label=url.host;try{label=decodeURIComponent(parts.at(-1)??url.host);}catch{label=parts.at(-1)??url.host;}
+  for(const pending of davControllers.current.values())pending.abort();davControllers.current.clear();setDavRoot(uri);setDavNodes(new Map([[uri,{href:uri,displayName:label,collection:true}]]));setDavChildren(new Map());setDavErrors(new Map());setDavExpanded(new Set([uri]));setDavLoading(new Set());loadDavChildren(uri,true);
  };
  const toggleDavCollection=(uri:string)=>{
   const wasOpen=davExpanded.has(uri);
@@ -98,9 +98,8 @@ export function SkosTreePerspective({workspace}:{workspace:WorkspaceController})
    {facets.map(f=>{const samples=own?.get(f)??[],ownSum=samples.reduce((sum,sample)=>sum+sample.value,0),ownCount=samples.length,b=rolled?.get(f);return <td key={f} className="min-w-32 border-l px-2 py-1.5 text-right tabular-nums" title={"Own "+ownSum+" ("+ownCount+") · rolled "+(b?.sum??0)+" ("+(b?.count??0)+" unique samples)"}>{ownCount?number(ownSum):"—"} <span className="text-muted-foreground">/ {b?number(b.sum):"—"}</span></td>; })}</tr>,
    ...(open?children.flatMap(child=>rows(child,next,depth+1)):[])];
  };
- if(sourceMode==="skos"&&!workspace.queryXml.trim())return <p role="status" className="p-4 text-sm text-muted-foreground">Waiting for the current FCT query…</p>;
- return <div className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-label="SKOS Tree perspective">
-  <header className="flex items-center justify-between border-b px-3 py-2"><div><h2 className="text-sm font-semibold">{sourceMode==="skos"?"SKOS Tree":"WebDAV Tree"}</h2><p className="text-xs text-muted-foreground">{sourceMode==="skos"?"Current FCT scope · numeric columns show own / rolled sum":"Authenticated WebDAV collection browser · lazy Depth: 1 enumeration"}</p></div><div className="flex items-center gap-2"><IncompleteWidgetIndicator source="SkosTree" localStatus={{incomplete:data?.incomplete===true,message:data?.incompleteMessage??"Virtuoso Anytime returned incomplete Tree results."}} onRetry={()=>setRetry(value=>value+1)}/>{current?.loading&&<span role="status" className="text-xs text-muted-foreground">Building Tree…</span>}</div></header>
+ return <div className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-label={sourceMode==="skos"?"SKOS Tree perspective":"WebDAV Tree perspective"}>
+  <header className="flex items-center justify-between border-b px-3 py-2"><div><h2 className="text-sm font-semibold">{sourceMode==="skos"?"SKOS Tree":"WebDAV Tree"}</h2><p className="text-xs text-muted-foreground">{sourceMode==="skos"?"Current FCT scope · numeric columns show own / rolled sum":"Authenticated WebDAV collection browser · lazy Depth: 1 enumeration"}</p></div><div className="flex items-center gap-2">{sourceMode==="skos"&&<IncompleteWidgetIndicator source="SkosTree" localStatus={{incomplete:data?.incomplete===true,message:data?.incompleteMessage??"Virtuoso Anytime returned incomplete Tree results."}} onRetry={()=>setRetry(value=>value+1)}/>}{sourceMode==="skos"&&current?.loading&&<span role="status" className="text-xs text-muted-foreground">Building Tree…</span>}</div></header>
   <div className="flex items-center gap-2 border-b px-3 py-2">
    <Button size="sm" variant={sourceMode==="skos"?"default":"outline"} onClick={()=>setSourceMode("skos")}>SKOS</Button>
    <Button size="sm" variant={sourceMode==="dav"?"default":"outline"} onClick={()=>setSourceMode("dav")}>WebDAV</Button>
@@ -111,14 +110,14 @@ export function SkosTreePerspective({workspace}:{workspace:WorkspaceController})
     <Button size="sm" onClick={openDavCollection}>Open collection</Button>
     {davErrors.get("root")&&<ErrorDetails prefix="WebDAV" error={davErrors.get("root")!}/>}
    </section>}
-   {sourceMode==="skos"&&<section className="space-y-2 rounded-md border p-3"><div className="flex items-center justify-between"><div><h3 className="text-sm font-semibold">Aggregate cards</h3><p className="text-xs text-muted-foreground">Custom SPARQL aggregates, scoped to the active FCT. Maximum four.</p></div><Button size="sm" variant="outline" disabled={cards.length===4} onClick={()=>{const id="aggregate-"+nextId;setNextId(n=>n+1);setCards(a=>[...a,{id,label:"Aggregate "+(a.length+1),expression:"COUNT(DISTINCT ?focus)"}]);}}><Plus/>Add</Button></div>
+   {sourceMode==="skos"&&workspace.queryXml.trim()&&<section className="space-y-2 rounded-md border p-3"><div className="flex items-center justify-between"><div><h3 className="text-sm font-semibold">Aggregate cards</h3><p className="text-xs text-muted-foreground">Custom SPARQL aggregates, scoped to the active FCT. Maximum four.</p></div><Button size="sm" variant="outline" disabled={cards.length===4} onClick={()=>{const id="aggregate-"+nextId;setNextId(n=>n+1);setCards(a=>[...a,{id,label:"Aggregate "+(a.length+1),expression:"COUNT(DISTINCT ?focus)"}]);}}><Plus/>Add</Button></div>
     <div className="grid gap-2 md:grid-cols-2">{cards.map((c,i)=><div key={c.id} className="space-y-2 rounded border p-2">
      <div className="flex gap-1"><Input aria-label="Aggregate title" value={c.label} onChange={e=>edit(c.id,{label:e.target.value})}/><Button size="icon-sm" variant="ghost" aria-label="Move up" disabled={!i} onClick={()=>move(i,-1)}><ArrowUp/></Button><Button size="icon-sm" variant="ghost" aria-label="Move down" disabled={i===cards.length-1} onClick={()=>move(i,1)}><ArrowDown/></Button><Button size="icon-sm" variant="ghost" aria-label="Remove aggregate" onClick={()=>setCards(a=>a.filter(x=>x.id!==c.id))}><Trash2/></Button></div>
      <Textarea rows={2} aria-label="SPARQL aggregate expression" value={c.expression} onChange={e=>edit(c.id,{expression:e.target.value})}/>
      <p className="text-xs text-muted-foreground" aria-live="polite">{current?.loading?"Calculating…":current?.error?"Unavailable":current?.data?.aggregates.get(c.id)??"—"}</p>
     </div>)}</div>
    </section>}
-   {sourceMode==="skos"&&current?.error&&<ErrorDetails prefix="SKOS Tree" error={current.error}/>}
+   {sourceMode==="skos"&&!workspace.queryXml.trim()&&<p role="status" className="text-sm text-muted-foreground">Waiting for the current FCT query…</p>}{sourceMode==="skos"&&current?.error&&<ErrorDetails prefix="SKOS Tree" error={current.error}/>}
    {sourceMode==="skos"&&data&&<div className="overflow-auto rounded border"><table className="w-full border-collapse text-xs"><thead className="sticky top-0 bg-muted"><tr><th className="border-b px-2 py-2 text-left">Concept / scheme</th>{facets.map(f=><th key={f} className="border-b border-l px-2 py-2 text-right" title={f}>{toLabel(f,"OBJECT")}<div className="font-normal text-muted-foreground">Own / rolled</div></th>)}</tr></thead><tbody>{data.hierarchy.roots.flatMap(root=>rows(root,new Set(),0))}</tbody></table></div>}
    {sourceMode==="skos"&&data&&facets.length===0&&<p className="text-xs text-muted-foreground">No numeric facets were found; the hierarchy remains available.</p>}
    {sourceMode==="skos"&&data&&data.hierarchy.roots.length===0&&<p className="text-sm text-muted-foreground">No SKOS hierarchy was found in the current FCT population.</p>}

@@ -367,14 +367,14 @@ export type NumericFacetProvider = NumericProviderMatch;
 export function usePersonalFacetProviders(
   properties: string[], queryXml = "", datatypeEvidence: Record<string, string[]> = {},
   options: { enabled?: boolean; approvalRevision?: number; refreshRevision?: number; sessionKey?: string; provenanceQueryXml?:string;
-    nodes?:readonly {id:string;iri:string}[];nodeDatatypeEvidence?:Record<string,string[]> } = {},
+    nodes?:readonly {id:string;iri:string}[];nodeDatatypeEvidence?:Record<string,string[]>;dateFormatEvidence?:Record<string,{format:string;count:number}[]> } = {},
 ): { temporal: Map<string, TemporalFacetProvider[]>; numeric: NumericFacetProvider[]; tags: Map<string, TagCloudFacetProvider>; phase: string; error: string; activity: FacetProviderActivity; participating: ReadonlySet<string>; potential: ReadonlySet<string>; tagsResolved: boolean; discoveryQueries: readonly FacetDiscoveryQuery[] } {
   const provenance = useRef(options.provenanceQueryXml ?? queryXml);
   useLayoutEffect(()=>{provenance.current=options.provenanceQueryXml ?? queryXml;},[options.provenanceQueryXml,queryXml]);
   const key = [...new Set(properties)].sort().join("\n");
   const evidenceKey = facetDatatypeEvidenceKey(key.split("\n"), datatypeEvidence);
-  const nodeEvidenceKey=JSON.stringify((options.nodes??[]).map(node=>[node.id,node.iri,
-    [...new Set(options.nodeDatatypeEvidence?.[node.id]??[])].sort()]));
+  const nodeEvidenceKey=JSON.stringify([(options.nodes??[]).map(node=>[node.id,node.iri,
+    [...new Set(options.nodeDatatypeEvidence?.[node.id]??[])].sort()]),options.dateFormatEvidence??{}]);
   const enabled = options.enabled !== false && Boolean(options.sessionKey ?? "local");
   const applicabilityKey = useMemo(()=>enabled && key
     ? JSON.stringify([options.sessionKey ?? "", options.approvalRevision ?? 0, key, facetProviderApplicabilityKey(queryXml, key.split("\n"))]) : "",[enabled,key,queryXml,options.sessionKey,options.approvalRevision]);
@@ -393,7 +393,7 @@ export function usePersonalFacetProviders(
     registry.send({ type: "DISCOVERY_STARTED", requestKey: scope, applicabilityKey, evidenceKey });
     let published=false;
     void discoverClientFacetProviders({properties:key.split("\n"),queryXml:provenance.current,datatypeEvidence:JSON.parse(evidenceKey),
-      nodes:options.nodes,nodeDatatypeEvidence:options.nodeDatatypeEvidence},controller.signal,
+      dateFormatEvidence:options.dateFormatEvidence,nodes:options.nodes,nodeDatatypeEvidence:options.nodeDatatypeEvidence},controller.signal,
       (tags) => {
         if (!controller.signal.aborted) registry.send({ type: "DISCOVERY_TAGS_RESOLVED", requestKey: scope, tags });
       },session,matches=>{if(!controller.signal.aborted){published=true;registry.send({type:"DISCOVERY_RESOLVED",requestKey:scope,matches,evidenceKey});}},(family,matches)=>{if(!controller.signal.aborted)registry.send({type:"DISCOVERY_FAMILY_RESOLVED",requestKey:scope,family,matches,evidenceKey});},error=>{if(!controller.signal.aborted)registry.send({type:"DISCOVERY_DIAGNOSTIC",requestKey:scope,error});},query=>{if(!controller.signal.aborted)registry.send({type:"DISCOVERY_QUERY",requestKey:scope,query});})

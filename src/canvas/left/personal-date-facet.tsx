@@ -368,7 +368,7 @@ export function usePersonalFacetProviders(
   properties: string[], queryXml = "", datatypeEvidence: Record<string, string[]> = {},
   options: { enabled?: boolean; approvalRevision?: number; refreshRevision?: number; sessionKey?: string; provenanceQueryXml?:string;
     nodes?:readonly {id:string;iri:string}[];nodeDatatypeEvidence?:Record<string,string[]> } = {},
-): { temporal: Map<string, TemporalFacetProvider>; numeric: NumericFacetProvider[]; tags: Map<string, TagCloudFacetProvider>; phase: string; error: string; activity: FacetProviderActivity; participating: ReadonlySet<string>; potential: ReadonlySet<string>; tagsResolved: boolean; discoveryQueries: readonly FacetDiscoveryQuery[] } {
+): { temporal: Map<string, TemporalFacetProvider[]>; numeric: NumericFacetProvider[]; tags: Map<string, TagCloudFacetProvider>; phase: string; error: string; activity: FacetProviderActivity; participating: ReadonlySet<string>; potential: ReadonlySet<string>; tagsResolved: boolean; discoveryQueries: readonly FacetDiscoveryQuery[] } {
   const provenance = useRef(options.provenanceQueryXml ?? queryXml);
   useLayoutEffect(()=>{provenance.current=options.provenanceQueryXml ?? queryXml;},[options.provenanceQueryXml,queryXml]);
   const key = [...new Set(properties)].sort().join("\n");
@@ -406,12 +406,15 @@ export function usePersonalFacetProviders(
     return () => { controller.abort(); };
   }, [registry, scope, readScope, applicabilityKey, key, queryXml, evidenceKey, nodeEvidenceKey, watch]);
   const selected = selectProviderMatches(snapshot, scope, applicabilityKey, evidenceKey);
-  // Preserve the precedence of explicit path-bound Calendar policies over
-  // generic inferred-datatype matches for the same property. Provider discovery
-  // returns the explicit matches first; Map retains the first approved one.
+  // Preserve explicit path-bound Calendar policies first while retaining
+  // every approved provider that qualifies for the same property.
   const temporal = useMemo(() => {
-    const byProperty = new Map<string, TemporalFacetProvider>();
-    for (const item of selected.temporal) if (!byProperty.has(item.property)) byProperty.set(item.property, item);
+    const byProperty = new Map<string, TemporalFacetProvider[]>();
+    for (const item of selected.temporal) {
+      const matches = byProperty.get(item.property) ?? [];
+      if (!matches.some(existing => existing.uri === item.uri)) matches.push(item);
+      byProperty.set(item.property, matches);
+    }
     return byProperty;
   }, [selected.temporal]);
   const tags = useMemo(() => new Map(selected.tags.map(item => [item.property, item])), [selected.tags]);

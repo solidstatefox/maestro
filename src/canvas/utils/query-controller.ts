@@ -1,3 +1,4 @@
+import { resolveFctIri } from "@/lib/fct-iri";
 "use client";
 
 import { savedRibbonLabel } from "@/lib/app-lifecycle/restored-view-entry";
@@ -191,7 +192,12 @@ export function parseFctQueryXml(xml: string): FctQueryTree | null {
   const parseNode = (element: Element, path: string, isRootChild: boolean, metadata = false): FctQueryNode => {
     const name = element.localName;
     const attributes: Record<string, string> = {};
-    for (const attribute of Array.from(element.attributes)) if (!(name === "view" && attribute.name === "indexLang")) attributes[attribute.name] = attribute.value;
+    for (const attribute of Array.from(element.attributes)) {
+      if (name === "view" && attribute.name === "indexLang") continue;
+      attributes[attribute.name] = ["iri", "property", "predicate", "datatype", "sourceValuePredicate"].includes(attribute.name)
+        ? resolveFctIri(attribute.value, element)
+        : attribute.value;
+    }
     const xmlId = attributes.id;
     delete attributes.id;
     const iri = attributes.iri ?? "";
@@ -221,7 +227,13 @@ export function parseFctQueryXml(xml: string): FctQueryTree | null {
     if (usedIds.has(id)) id = `legacy-duplicate-${path}-${name}`;
     usedIds.add(id);
     const children = name === "view" ? [] : elementChildren(element).map((child, index) => parseNode(child, `${path}.${index}`, false, metadata || name === "axis"));
-    const text = name === "text" || name === "value" || name === "status" || name === "axis" || metadata ? Array.from(element.childNodes).filter(child => child.nodeType === 3 || child.nodeType === 4).map(child => child.nodeValue ?? "").join("") : undefined;
+    const lexicalText = name === "text" || name === "value" || name === "status" || name === "axis" || metadata
+      ? Array.from(element.childNodes).filter(child => child.nodeType === 3 || child.nodeType === 4).map(child => child.nodeValue ?? "").join("")
+      : undefined;
+    const text = lexicalText !== undefined && name === "value" &&
+      ["uri", "url"].includes((attributes.datatype ?? "").toLowerCase())
+      ? resolveFctIri(lexicalText, element)
+      : lexicalText;
     return { id, uiKey, name, attributes, ...(text !== undefined ? { text } : {}), children };
   };
   const children = elementChildren(root).map((child, index) => parseNode(child, String(index), true));

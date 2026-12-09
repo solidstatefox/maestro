@@ -21,8 +21,9 @@ function serializeNode(node: FctQueryNode): string {
   // Keep the empty text node in the client query tree, but omit it on the wire.
   if (node.name === "text" && !(node.text ?? "").trim() && node.children.length === 0) return "";
 
-  // Preserve the query tree's lexical values. QName interpretation belongs
-  // to the SPARQL processor, using the namespace declarations on this XML.
+  // The query controller stores FCT IRI values as expanded IRIs. Compact
+  // them here through the shared Sheet/built-in/nsN CURIE registry, declaring
+  // only the prefixes actually used by the serialized query.
   const nodeAttributes = Object.fromEntries(Object.entries({ ...node.attributes, id: node.id }).map(([name, value]) => [
     name,
     ["iri", "property", "predicate", "datatype", "sourceValuePredicate"].includes(name) ? (compactRdfIri(value) ?? value) : value,

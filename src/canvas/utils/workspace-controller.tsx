@@ -10209,32 +10209,24 @@ useEffect(() => {
   const providerPageUrisKey = visibleResultsPage.filter(item => !item.termType || item.termType === "uri").map(item => item.uri).join("\u0000");
   useEffect(() => {
     if (operations.controller.getSnapshot().query.globallyCancelled) return;
-    if (!providerCatalogKey || !viewProvider) {
-      providerCatalogController.send({ type: "CATALOG_INACTIVE" });
-      return;
-    }
-    // This catalog is an FCT result projection. Optional FSM and approval
-    // reads cannot veto Kinds, Curators, Transcoders or FSM discovery. Each
-    // provider's own actions enforce their separate acceptance prerequisites.
-    if (!foregroundCapabilities.catalog) {
-      providerCatalogController.send({ type: "CATALOG_WAITING", key: providerCatalogKey });
-      if (operations.execution.queryPhase === "failed") providerCatalogController.execute(providerCatalogKey, async () => { throw new Error(searchError || "Results query failed."); });
-      if (operations.execution.queryPhase === "cancelled") providerCatalogController.send({type:"CATALOG_CANCELLED",key:providerCatalogKey});
-      return;
-    }
-    const key = providerCatalogKey;
-    if (providerCatalogController.getSnapshot().value === "cancelled" &&
-        providerCatalogController.getSnapshot().context.key === key) return;
+    const key = providerCatalogKey && viewProvider ? providerCatalogKey : "";
     const providerKind = viewProvider;
     const uris = [...new Set(providerPageUrisKey.split("\u0000").filter(Boolean))];
-    // The invoked actor owns cancellation; no wall clock can cancel its dispatched reads.
-    providerCatalogController.execute(key, intent => queryViewController.execute(foregroundOwner, async signal => {
-      const decorated = await providerItemsFromFct(String(queryXml), uris, providerKind, verifiedQueryBookmarked, signal);
+    const ready = Boolean(key && foregroundCapabilities.catalog && !isSearching &&
+      operations.execution.queryPhase === "ready");
+    const error = !foregroundCapabilities.catalog && operations.execution.queryPhase === "failed"
+      ? searchError || "Results query failed." : "";
+    // React reports committed prerequisites and the executor. The actor owns
+    // the decision to start, deduplicate, retain or reject this execution.
+    providerCatalogController.observe(key, ready, intent => queryViewController.execute(foregroundOwner, async signal => {
+      const decorated = await providerItemsFromFct(String(queryXml), uris, providerKind!, verifiedQueryBookmarked, signal);
       signal.throwIfAborted();
-      const html = await renderDiscoveredViewXslt(PROVIDER_CATALOG_XSLT[providerKind], decorated, {signal});
+      const html = await renderDiscoveredViewXslt(PROVIDER_CATALOG_XSLT[providerKind!], decorated, {signal});
       signal.throwIfAborted();
       return { html, count: decorated.length };
-    }, intent, viewActorSnapshot.context.generation));
+    }, intent, viewActorSnapshot.context.generation), {
+      error, cancelled: operations.execution.queryPhase === "cancelled",
+    });
   }, [providerCatalogController, providerCatalogKey, providerPageUrisKey, isSearching, viewProvider, queryXml,
     verifiedQueryBookmarked, operations.execution.queryPhase, searchError, perspectivePageReady, foregroundCapabilities.catalog, viewActorSnapshot.context.generation]);
   const selectedView = foregroundCapabilities.provider ?? discoveredViews.find(view=>view.uri===selectedViewUri);
@@ -10353,25 +10345,26 @@ useEffect(() => {
 
   useEffect(() => {
     if (operations.controller.getSnapshot().query.globallyCancelled) return;
-    if (!genericPerspectiveActive || !selectedView) {
-      viewRenderController.send({type:"CATALOG_INACTIVE"});
+    const view = selectedView;
+    if (!view) {
+      viewRenderController.observe("", false, async () => {
+        throw new Error("No selected Perspective.");
+      });
       return;
     }
-    if(operations.execution.queryPhase === "failed" || operations.execution.queryPhase === "cancelled") {
-      viewRenderController.send({type:"CATALOG_WAITING",key:viewRenderInputKey});
-      if(operations.execution.queryPhase === "cancelled")viewRenderController.send({type:"CATALOG_CANCELLED",key:viewRenderInputKey});
-      return;
-    }
-    if (isSearching || operations.execution.queryPhase !== "ready" || committedResultsOperation!==operationQueryKey || resultsLoadedQueryIdentityRef.current !== activeQueryIdentityRef.current) {
-      viewRenderController.send({type:"CATALOG_WAITING",key:viewRenderInputKey});return;
-    }
-    viewRenderController.execute(viewRenderInputKey, intent => queryViewController.execute(foregroundOwner, async signal => {
+    const key = genericPerspectiveActive ? viewRenderInputKey : "";
+    const ready = Boolean(key && !isSearching && operations.execution.queryPhase === "ready" &&
+      committedResultsOperation === operationQueryKey &&
+      resultsLoadedQueryIdentityRef.current === activeQueryIdentityRef.current);
+    // The execution actor, not this React effect, decides whether this
+    // observation represents a new provider job or a duplicate subscription.
+    viewRenderController.observe(key, ready, intent => queryViewController.execute(foregroundOwner, async signal => {
     const renderSignal=signal;
     try {
       const page = (JSON.parse(viewPageKey) as [string,string][]).map(([uri,title])=>({uri,title}));
       if(graphServerPerspective)setMaestroIncompleteResults("GraphServerSummary",{incomplete:false,requestId:"",message:""});
       let graphCardError="";const graphCardWarnings:string[]=[];const reportGraphCardIncomplete=(message:string)=>{if(signal.aborted)return;graphCardWarnings.push(message);setMaestroIncompleteResults("GraphServerSummary",{incomplete:true,requestId:"",message:graphCardWarnings.join("\n")});};
-      const populationGraphRows = graphServerPerspective ? await projectGraphServerPage(queryXml, visibleResultsPage.map(row=>({uri:row.uri,title:row.title,termType:row.termType})), fctEndpoints, dcatGraphServerPopulation, renderSignal, (uris,signal)=>readGraphCardSummaries(queryTree.attributes.addr??"",uris,signal,diagnostic=>{if(diagnostic.incomplete)reportGraphCardIncomplete(diagnostic.message);if(diagnostic.error)graphCardError=diagnostic.message;}),error=>{graphCardError=error instanceof Error?error.message:String(error);},reportGraphCardIncomplete,selectedView.acceptedClasses??[]) : [];
+      const populationGraphRows = graphServerPerspective ? await projectGraphServerPage(queryXml, visibleResultsPage.map(row=>({uri:row.uri,title:row.title,termType:row.termType})), fctEndpoints, dcatGraphServerPopulation, renderSignal, (uris,signal)=>readGraphCardSummaries(queryTree.attributes.addr??"",uris,signal,diagnostic=>{if(diagnostic.incomplete)reportGraphCardIncomplete(diagnostic.message);if(diagnostic.error)graphCardError=diagnostic.message;}),error=>{graphCardError=error instanceof Error?error.message:String(error);},reportGraphCardIncomplete,view.acceptedClasses??[]) : [];
       const graphRows = graphServerPerspective ? selectPageGraphServer(populationGraphRows.map(row=>({...row,metadataError:graphCardError})), fctEndpoints.find(item=>item.id===selectedEndpointId)) : [];
       const rows = graphServerPerspective ? graphRows.map((row,index)=>{
         const endpoint = fctEndpoints.find(item=>item.id === row.endpointId);
@@ -10388,7 +10381,7 @@ useEffect(() => {
           sourceResources:dcatGraphServerPopulation ? row.uri : "", protocols:row.summary?.languages.length?"":row.standards.join(", "), languages:row.summary?.languages.join(" · "), capabilities:row.summary?.capabilities.join(" · "), inputFormats:row.summary?.inputFormats.join(" · "), resultFormats:row.summary?.resultFormats.join(" · "), inheritedEndpoint:row.inheritedEndpoint?"true":"" };
       }) : page.map(row=>({uri:row.uri,label:row.title,group:""}));
       const pageRows = rows; // Already the authoritative, paged Results set.
-      const isKanban = selectedView.uri === "gttp://ggg.maestro.ui/provider/kanban";
+      const isKanban = view.uri === "gttp://ggg.maestro.ui/provider/kanban";
       const kanbanPageRows = visibleResultsPage.map(row => ({ uri: row.uri, label: row.title, group: "" }));
       const statusByUri = new Map<string, string[]>();
       const memberships = new Map<string, string[]>();
@@ -10401,7 +10394,7 @@ useEffect(() => {
           try {
             const ctx = await personalContext();
             const query = `SELECT ?resource ?status WHERE { VALUES ?resource { ${uris.map(uri => `<${uri}>`).join(" ")} } GRAPH <${resolveGraph(GRAPH.STATUS, ctx.base)}> { ?resource <gttp://ggg.maestro.ecosys/ns/ui#status> ?status } }`;
-            const assertions = await selectPersonal(query, ctx,renderSignal,"workspace-controller:useWorkspaceController","view",{tab:"view",ribbon:`perspectives:${selectedView.uri}`});
+            const assertions = await selectPersonal(query, ctx,renderSignal,"workspace-controller:useWorkspaceController","view",{tab:"view",ribbon:`perspectives:${view.uri}`});
             for (const assertion of assertions) {
               const uri = assertion.resource?.value ?? "", status = assertion.status?.value ?? "";
               if (!uris.includes(uri) || !status) continue;
@@ -10471,11 +10464,11 @@ useEffect(() => {
         if (bi >= 0) return 1;
         return 0;
       });
-      const html = await renderDiscoveredViewXslt(selectedView.stylesheet, displayRows, {
+      const html = await renderDiscoveredViewXslt(view.stylesheet, displayRows, {
         page: resultsUiPage, pageSize: effectivePageSize,signal:renderSignal,
       });
       const parsed = new DOMParser().parseFromString(html, "text/html");
-      if (selectedView.uri === "gttp://ggg.maestro.ui/provider/kanban" && displayRows.length > 0 && !parsed.querySelector("article")) {
+      if (view.uri === "gttp://ggg.maestro.ui/provider/kanban" && displayRows.length > 0 && !parsed.querySelector("article")) {
         throw new Error("Kanban transformation returned no cards for the populated FCT page.");
       }
       renderSignal.throwIfAborted();
@@ -10483,9 +10476,11 @@ useEffect(() => {
     } catch (error) {
       if (signal.aborted) throw error;
       if(renderSignal.aborted)throw new Error("Perspective rendering timed out.");
-      throw new Error(`Perspective ${selectedView.uri} · template ${selectedView.template}: ${error instanceof Error ? error.message : "View translation failed."}`, {cause:error});
+      throw new Error(`Perspective ${view.uri} · template ${view.template}: ${error instanceof Error ? error.message : "View translation failed."}`, {cause:error});
     }
-    }, intent, viewActorSnapshot.context.generation));
+    }, intent, viewActorSnapshot.context.generation), {
+      cancelled: operations.execution.queryPhase === "cancelled",
+    });
   }, [viewRenderController, genericPerspectiveActive, selectedView?.uri, selectedView?.stylesheet, viewRenderInputKey, isSearching, operations.execution.queryPhase, perspectiveActive, committedResultsOperation,operationQueryKey,operations.snapshot.query.globallyCancelled,viewActorSnapshot.context.generation]);
   const isCompareAnalysis = selectedAnalysisUri.includes("compare-table");
   const histogramColumns = isCompareAnalysis && analysisTable ? analysisTable.columns.slice(1).map((column, index) => ({
@@ -10573,8 +10568,11 @@ useEffect(() => {
     categoryEvidenceReady, explicitClassCount: explicitViewClasses.length, contextLoading: queryContext.loading,
     historyId: currentHistoryQueryId, contextPhase: queryContext.phase,
     analysisUris: analysisDefinitions.map(item=>item.uri),
-    providerRevision: JSON.stringify([kindsRevision,queryRefreshRevision,policyApprovalRevision]),
-    computationRevision: JSON.stringify([policyApprovalRevision,queryRefreshRevision,queryTree.attributes.addr,kindsRevision]),
+    // Query refresh is an explicit provider invalidation. Kinds and policy
+    // revisions are not generic provider inputs: furniture has its own
+    // computation identity, while policy remains an admission prerequisite.
+    providerRevision: JSON.stringify([queryRefreshRevision]),
+    computationRevision: JSON.stringify([queryRefreshRevision,queryTree.attributes.addr,kindsRevision]),
   };
   // The coordinator deduplicates value-identical observations. Run after every
   // committed render because the page and discovery facts have distinct owners.

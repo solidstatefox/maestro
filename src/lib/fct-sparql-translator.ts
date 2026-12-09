@@ -227,72 +227,6 @@ function parseFctSortOrders(root: XmlNode, viewNode: XmlNode | null): SparqlOrde
   });
 }
 
-/** Validate one producer-owned SPARQL scalar expression without interpreting it as ORDER BY syntax.
- * Temporal bucket expressions may contain long REGEX normalization chains and
- * commas inside function calls; they are not sort-expression lists. */
-function parseFctProducerExpression(root: XmlNode, source: string, contract: string): SparqlExpression {
-  const expression = source.trim();
-  const knownNodeIds = new Set<string>();
-  const collectIds = (node: XmlNode) => {
-    const id = node.attributes.id ?? "";
-    if (/^[a-z][a-z0-9]*$/.test(id)) knownNodeIds.add(id);
-    for (const child of node.children) collectIds(child);
-  };
-  collectIds(root);
-  const diagnostic = (reason: string, index?: number): never => {
-    const details = [
-      `reason=${reason}`,
-      `contract=${contract}`,
-      `expressionLength=${expression.length}`,
-      ...(index === undefined ? [] : [`offset=${index}`, `character=${JSON.stringify(expression[index] ?? "")}`]),
-      `knownFctNodeIds=${[...knownNodeIds].sort().join(",") || "(none)"}`,
-      `expression=${JSON.stringify(expression.slice(0, 32768))}`,
-    ];
-    throw new Error(`Malformed FCT Query: invalid producer-supplied ${contract} expression. Debug: ${details.join("; ")}`);
-  };
-  if (!expression) return diagnostic("empty expression");
-  if (expression.length > 32768) return diagnostic("expression exceeds 32768 characters");
-  let depth = 0, quote = "", iri = false, escaped = false;
-  let code = "";
-  for (let index = 0; index < expression.length; index++) {
-    const character = expression[index];
-    if (quote) {
-      if (escaped) escaped = false;
-      else if (character === "\\") escaped = true;
-      else if (character === quote) quote = "";
-      code += " ";
-      continue;
-    }
-    if (iri) {
-      if (character === ">") iri = false;
-      code += " ";
-      continue;
-    }
-    if (character === '"' || character === "'") { quote = character; code += " "; continue; }
-    if (character === "<" && /[A-Za-z][A-Za-z0-9+.-]*:/.test(expression.slice(index + 1))) {
-      iri = true; code += " "; continue;
-    }
-    if (character === "{" || character === "}" || character === ";" || character === "#" || character.charCodeAt(0) < 0x20)
-      return diagnostic(`disallowed character ${JSON.stringify(character)}`, index);
-    if (character === "(") {
-      if (++depth > 128) return diagnostic("parenthesis nesting exceeds 128", index);
-    } else if (character === ")") {
-      if (--depth < 0) return diagnostic("closing parenthesis has no matching opening parenthesis", index);
-    } else if (character === "," && depth === 0) return diagnostic("top-level comma is not allowed", index);
-    code += character;
-  }
-  if (quote) return diagnostic("unterminated quoted string");
-  if (iri) return diagnostic("unterminated IRI reference");
-  if (depth !== 0) return diagnostic("unbalanced parentheses");
-  const referencedIds = code.split("?").slice(1)
-    .map(part => /^[a-z][a-z0-9]*/.exec(part)?.[0])
-    .filter((id): id is string => Boolean(id));
-  if (!referencedIds.length) return diagnostic("expression contains no FCT variable references");
-  const unknownIds = [...new Set(referencedIds)].filter(id => !knownNodeIds.has(id));
-  if (unknownIds.length) return diagnostic(`unknown FCT node ID(s): ${unknownIds.join(",")}`);
-  return termExpr({ kind: "raw-term", value: expression });
-}
-
 /** Parse the bounded, read-only expression fragment carried by kindFilter.
  * This grammar is generic: no Kind identifiers, registry or runtime state.
  * Only the reserved operand is substituted; literals and IRIs remain intact.
@@ -2462,23 +2396,6 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       { expression: termExpr(letter), as: outputVariable("c1") },
       { expression: { kind: "aggregate", name: "COUNT", distinct: true, expression: termExpr(target) }, as: outputVariable("n") },
     ], where: alphabetWhere, groupBy: [termExpr(letter)], limit: 26, offset: 0 });
-  } else if (view === FCT_VIEW_TYPES.YEARS || view === FCT_VIEW_TYPES.MONTHS || view === FCT_VIEW_TYPES.WEEKS || view === FCT_VIEW_TYPES.DAYS) {
-    // Temporal producers own their exact bucket expression. The compiler
-    // validates its canonical FCT node references and serializes it unchanged.
-    const bucketSource = (viewNode?.attributes["bucket-expr"] ?? "").trim();
-    if (!bucketSource) throw new Error("Temporal FCT views require one producer-supplied bucket-expr.");
-    const bucket = parseFctProducerExpression(root, bucketSource, "bucket-expr");
-    query = buildStatusSelect({ directives, projections: [
-      { expression: bucket, as: outputVariable("c1") },
-      { expression: { kind: "aggregate", name: "COUNT", distinct: true, expression: termExpr(variable(rootId)) }, as: outputVariable("n") },
-    ], where: graphTerm
-      ? [{ kind: "graph", graph: graphTerm, patterns: [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)] }]
-      : [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)], groupBy: [bucket],
-      // Temporal buckets are chronological by default. Without an explicit
-      // producer sort, SPARQL leaves GROUP BY row order undefined, which can
-      // make Calendar pages appear to skip or reshuffle adjacent periods.
-      orderBy: sortOrders.length ? sortOrders : [{ expression: bucket, direction: "ASC" }],
-      limit, offset });
   } else if (view === FCT_VIEW_TYPES.GEO) {
     const lat = privateVariable("geo_lat", "lat"); const long = privateVariable("geo_long", "long");
     const geoWhere: SparqlPattern[] = [...scopedWhere,

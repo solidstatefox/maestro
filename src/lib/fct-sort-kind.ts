@@ -58,7 +58,7 @@ export function parseFctSortExpressions(ascending: string | undefined, descendin
     const ch = source[i];
     if (quote) {
       if (escaped) escaped = false;
-      else if (ch === "\\\\") escaped = true;
+      else if (ch === "\\") escaped = true;
       else if (ch === quote) quote = "";
       continue;
     }
@@ -71,9 +71,9 @@ export function parseFctSortExpressions(ascending: string | undefined, descendin
   parts.push(source.slice(start).trim());
   const result: FctSortSpec[] = [];
   for (const part of parts) {
-    const wrapped = /^(ASC|DESC)\\s*\\(([\\s\\S]+)\\)$/i.exec(part);
+    const wrapped = /^(ASC|DESC)\s*\(([\s\S]+)\)$/i.exec(part);
     const expression = wrapped ? wrapped[2].trim() : part;
-    const match = /^(?:STR\\(\\?([a-z][a-z0-9]*)\\)|\\?([a-z][a-z0-9]*))$/.exec(expression);
+    const match = /^(?:STR\(\?([a-z][a-z0-9]*)\)|\?([a-z][a-z0-9]*))$/.exec(expression);
     if (!match) return [];
     result.push({ nodeId: match[1] ?? match[2], kind: match[1] ? "text" : "numeric", desc: wrapped ? wrapped[1].toUpperCase() === "DESC" : Boolean(desc) });
   }
@@ -86,7 +86,7 @@ export function serializeFctSortExpressions(specs: readonly FctSortSpec[]): { as
   if (!specs.length) return { ascending: null, descending: null };
   const expressions = specs.map(spec => {
     const expression = fctSortExpression(spec.nodeId, spec.kind);
-    return specs.length === 1 ? expression : `${spec.desc ? "DESC" : "ASC"}(${expression})`;
+    return specs.length === 1 ? expression : \`\${spec.desc ? "DESC" : "ASC"}(\${expression})\`;
   });
   if (specs.length === 1) return specs[0].desc
     ? { ascending: null, descending: expressions[0] }

@@ -16,12 +16,67 @@ export const RDF_PREFIXES = [
 {prefix:"vfct",namespace:"https://vos.openlinksw.com/owiki/wiki/VOS/VirtFacetBrowserAPIs#"},
 ] as const;
 export const RDF_PREFIX_TO_NAMESPACE: Readonly<Record<string,string>> = Object.freeze(Object.fromEntries(RDF_PREFIXES.map(({prefix,namespace})=>[prefix,namespace])));
+
+/** One CURIE factory shared by URI presentation and FCT XML/SPARQL compilation.
+ * Sheet-selected prefix providers are registered here by the workspace; pure
+ * server callers retain the deterministic built-in registry. */
+let activePrefixToNamespace: Readonly<Record<string,string>> = RDF_PREFIX_TO_NAMESPACE;
+
+export type CurieFactory = {
+  expand(value: string): string;
+  compact(value: string): string | undefined;
+  namespace(prefix: string): string | undefined;
+  declarations(prefixes: Iterable<string>): Record<string,string>;
+};
+
+export function createCurieFactory(providers: Readonly<Record<string,string>> = {}): CurieFactory {
+  const prefixToNamespace: Record<string,string> = { ...RDF_PREFIX_TO_NAMESPACE };
+  for (const [prefix, namespace] of Object.entries(providers)) {
+    if (/^[A-Za-z][A-Za-z0-9_-]*$/.test(prefix) && /^https?:\\/\\//i.test(namespace) && !prefixToNamespace[prefix]) {
+      prefixToNamespace[prefix] = namespace;
+    }
+  }
+  const namespaceToPrefix = new Map(Object.entries(prefixToNamespace).map(([prefix, namespace]) => [namespace, prefix]));
+  return {
+    expand(value: string) {
+      const match = /^([A-Za-z][A-Za-z0-9_-]*):(.+)$/.exec(value.trim());
+      const namespace = match ? prefixToNamespace[match[1]] : undefined;
+      return namespace ? namespace + match![2] : value;
+    },
+    compact(value: string) {
+      let match: { prefix: string; namespace: string } | undefined;
+      for (const [namespace, prefix] of namespaceToPrefix) {
+        if (value.startsWith(namespace) && value.length > namespace.length &&
+          (!match || namespace.length > match.namespace.length)) match = { prefix, namespace };
+      }
+      return match ? match.prefix + ":" + value.slice(match.namespace.length) : undefined;
+    },
+    namespace(prefix: string) { return prefixToNamespace[prefix]; },
+    declarations(prefixes: Iterable<string>) {
+      const result: Record<string,string> = {};
+      for (const prefix of new Set(prefixes)) {
+        const namespace = prefixToNamespace[prefix];
+        if (namespace) result[prefix] = namespace;
+      }
+      return result;
+    },
+  };
+}
+
+export function setCuriePrefixProviders(providers: Readonly<Record<string,string>>) {
+  activePrefixToNamespace = Object.freeze(Object.fromEntries(
+    Object.entries(createCurieFactory(providers).declarations(
+      [...Object.keys(RDF_PREFIX_TO_NAMESPACE), ...Object.keys(providers)]
+    )).map(([prefix, namespace]) => [prefix, namespace])
+  ));
+}
+
 export function expandRdfCurie(value:string):string {
- const match=/^([A-Za-z][A-Za-z0-9_-]*):(.+)$/.exec(value.trim());
- const namespace=match?RDF_PREFIX_TO_NAMESPACE[match[1]]:undefined;
- return namespace?namespace+match![2]:value;
+ return createCurieFactory().expand(value);
 }
 export function compactRdfIri(value:string):string|undefined {
- for(const {prefix,namespace} of RDF_PREFIXES) if(value.startsWith(namespace)&&value.length>namespace.length) return prefix+":"+value.slice(namespace.length);
- return undefined;
+ return createCurieFactory(activePrefixToNamespace).compact(value);
+}
+export function curieNamespaceDeclarations(prefixes: Iterable<string>): Record<string,string> {
+ return createCurieFactory(activePrefixToNamespace).declarations(prefixes);
 }

@@ -2348,7 +2348,12 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       { expression: { kind: "aggregate", name: "COUNT", distinct: true, expression: termExpr(variable(rootId)) }, as: outputVariable("n") },
     ], where: graphTerm
       ? [{ kind: "graph", graph: graphTerm, patterns: [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)] }]
-      : [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)], groupBy: [bucket], orderBy: sortOrders.length ? sortOrders : undefined, limit, offset });
+      : [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)], groupBy: [bucket],
+      // Temporal buckets are chronological by default. Without an explicit
+      // producer sort, SPARQL leaves GROUP BY row order undefined, which can
+      // make Calendar pages appear to skip or reshuffle adjacent periods.
+      orderBy: sortOrders.length ? sortOrders : [{ expression: bucket, direction: "ASC" }],
+      limit, offset });
   } else if (view === FCT_VIEW_TYPES.GEO) {
     const lat = privateVariable("geo_lat", "lat"); const long = privateVariable("geo_long", "long");
     const geoWhere: SparqlPattern[] = [...scopedWhere,

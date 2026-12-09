@@ -99,7 +99,7 @@ async function perform(input:{query?:string;update?:string;addr?:string;bookmark
       `Initialization signal reason: ${sanitizeUpstreamDiagnostic(reasonText,Infinity)}`,
       "",
       "No HTTP status, response headers, or graph-server response body were received by the browser. The failure may have occurred while waiting for the Digest/session lock, preparing the authenticated request, or waiting for the proxy/upstream response. Check the matching proxy/server log using the operation source above."
-    ].join("\\n");
+    ].join("\n");
     throw new Error(diagnostic,{cause:error});
   }
   // A successful personal SELECT/UPDATE is fresh evidence of availability;

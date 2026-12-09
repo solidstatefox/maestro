@@ -147,7 +147,10 @@ class SparqlQueryDocument implements SparqlDocument {
 }
 
 const parser = new XMLParser({
-  removeNSPrefix: true,
+  // Namespace declarations and qualified attributes (notably xmlns:prefix
+  // and xml:lang) are compiler input. Preserve their qualified names;
+  // FCT elements use the default namespace and need no prefix stripping.
+  removeNSPrefix: false,
   ignoreAttributes: false,
   attributeNamePrefix: "@_",
   textNodeName: "#text",

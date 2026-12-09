@@ -217,6 +217,7 @@ import { setMaestroIncompleteResults, getMaestroIncompleteResults, subscribeMaes
 import { resetMaestroIncompleteResults } from "@/lib/maestro-incomplete-results";
 import { resetMaestroQueryExecutionClocks } from "@/lib/maestro-query-execution-clock";
 import { initializeMaestroStorage, maestroStorageGet, maestroStorageSet, clearMaestroStorage } from "@/lib/maestro-storage";
+import { LABEL_PREDICATES_STORAGE_KEY, readLabelPredicateSettings, type MaestroLabelPredicate } from "@/lib/label-predicate-settings";
 import { ensureLoggedInPersonalServer, listPersonalGraphServers, asEndpointOption, PERSONAL_SERVERS_CHANGED } from "@/lib/client-personal-graph-servers";
 import { readGraphServerDirectory, replaceCourtesyGraphServers, flattenGraphServerDirectory, collectSharedGraphServer, validGraphServerUrl } from "@/lib/graph-server-directory";
 import { chooseStartupGraphServer, createBlankStartupQuery, prepareInitialFctQuery, readCachedPersonalGraphServers, rememberPersonalGraphServers } from "@/lib/graph-server-startup";
@@ -288,23 +289,6 @@ const PROPERTY_ROLE_ITEM_GAP_CLASS = "space-y-0";
 /** Row window for the Categories tree query (type="classes" tree="yes"): one row per class/parent edge. */
 
 const RDFS_LABEL_URI = "http://www.w3.org/2000/01/rdf-schema#label";
-
-/** Common RDF vocabulary properties used as human-readable names or labels. */
-const TEXT_SEARCH_NAME_PROPERTIES = [
-  { label: "rdfs:label", description: "RDF Schema label", uri: RDFS_LABEL_URI },
-  { label: "skos:prefLabel", description: "Preferred label", uri: "http://www.w3.org/2004/02/skos/core#prefLabel" },
-  { label: "foaf:name", description: "FOAF name", uri: "http://xmlns.com/foaf/0.1/name" },
-  { label: "schema:name", description: "Schema.org name", uri: "https://schema.org/name" },
-  { label: "dcterms:title", description: "Dublin Core title", uri: "http://purl.org/dc/terms/title" },
-  { label: "dc:title", description: "Dublin Core title (legacy)", uri: "http://purl.org/dc/elements/1.1/title" },
-  { label: "vcard:fn", description: "Formatted name", uri: "http://www.w3.org/2006/vcard/ns#fn" },
-  { label: "foaf:nick", description: "Nickname", uri: "http://xmlns.com/foaf/0.1/nick" },
-  { label: "schema:alternateName", description: "Alternative name", uri: "https://schema.org/alternateName" },
-  { label: "skos:altLabel", description: "Alternative label", uri: "http://www.w3.org/2004/02/skos/core#altLabel" },
-  { label: "skos:hiddenLabel", description: "Hidden label", uri: "http://www.w3.org/2004/02/skos/core#hiddenLabel" },
-  { label: "schema:name (HTTP)", description: "Schema.org HTTP namespace", uri: "http://schema.org/name" },
-  { label: "schema:alternateName (HTTP)", description: "Schema.org HTTP namespace", uri: "http://schema.org/alternateName" },
-] as const;
 
 
 
@@ -1297,6 +1281,13 @@ useEffect(() => {
   // signals never overwrites the term belonging to the other mode.
   const [savedSearchDraft, setSavedSearchDraft] = useState(searchNode?.text ?? "");
   const [savedUriDraft, setSavedUriDraft] = useState(uriNode?.text ?? "");
+  const [labelPredicates, setLabelPredicates] = useState<MaestroLabelPredicate[]>(() => readLabelPredicateSettings(maestroStorageGet(LABEL_PREDICATES_STORAGE_KEY)));
+  useEffect(() => {
+    const sync = () => setLabelPredicates(readLabelPredicateSettings(maestroStorageGet(LABEL_PREDICATES_STORAGE_KEY)));
+    window.addEventListener("maestro-label-predicates-changed", sync);
+    void initializeMaestroStorage().then(sync);
+    return () => window.removeEventListener("maestro-label-predicates-changed", sync);
+  }, []);
   const [selectedNamePropertyUris, setSelectedNamePropertyUris] = useState<string[]>(() => {
     const configured = (searchNode?.attributes.property ?? RDFS_LABEL_URI).trim();
     const parsed = configured.split(/[\s,]+/).filter(Boolean);
@@ -1361,7 +1352,7 @@ useEffect(() => {
       : "clear";
   const textSearchMode = rootSearchExpanded ? selectedSignalMode : effectiveCommittedSignal;
   const selectedNamePropertyLabel = selectedNamePropertyUris
-    .map((uri) => TEXT_SEARCH_NAME_PROPERTIES.find((property) => property.uri === uri)?.label ?? toLabel(uri))
+    .map((uri) => labelPredicates.find((property) => property.uri === uri)?.label ?? toLabel(uri))
     .join(", ") || "no properties";
   
   const signalOptions = [
@@ -9953,7 +9944,7 @@ useEffect(() => {
                             </DropdownMenuCheckboxItem>
                           ))}
                           <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground">Matching label predicates</div>
-                          {TEXT_SEARCH_NAME_PROPERTIES.map((property) => {
+                          {labelPredicates.filter(property => property.useAsLabel).map((property) => {
                             const checked = selectedNamePropertyUris.includes(property.uri);
                             return (
                               <DropdownMenuCheckboxItem
@@ -11447,7 +11438,7 @@ useEffect(() => {
     shiftKeyDown,
     // The Overview compares ALL predicates offered by the root name dropdown,
     // never just the predicates checked for search.
-    overviewNameProperties: TEXT_SEARCH_NAME_PROPERTIES,
+    overviewNameProperties: labelPredicates.filter(property => property.useAsLabel),
     showClassResults,
     showConfigureProperties,
     showConfigureRoles,

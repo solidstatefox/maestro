@@ -163,7 +163,7 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
       const branches: string[] = [];
       for (const member of members) {
         const branchState: CompilerState = { nextVariable: base, viewVariable: state.viewVariable,
-          patterns: [], errors: state.errors, relationBindings: new Map(state.relationBindings), references: state.references };
+          patterns: [], errors: state.errors, relationBindings: new Map(state.relationBindings), namespaces: state.namespaces, references: state.references };
         compileNodes([{ ...member, attributes: Object.fromEntries(Object.entries(member.attributes).filter(([key]) => key !== "uid")) }], subject, branchState);
         if (branchState.viewVariable) state.viewVariable = branchState.viewVariable;
         next = Math.max(next, branchState.nextVariable);
@@ -322,7 +322,7 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
         // list of IRIs; "none" (or an omitted property) searches every predicate.
         const textProperty = (node.attributes.property ?? "").trim();
         if (textProperty && textProperty.toLowerCase() !== "none") {
-          const properties = textProperty.split(/[\s,]+/).filter(Boolean).map(iriTerm);
+          const properties = textProperty.split(/[\s,]+/).filter(Boolean).map((value) => iriTerm(value, state.namespaces));
           if (!properties.length || properties.some((property) => !property)) {
             state.errors.push("The FCT <text> property attribute must contain one or more IRIs, or 'none'.");
             break;
@@ -418,7 +418,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
   const rootUriMembers = tree.children.filter(node=>node.name==="value" && node.attributes.datatype==="uri");
   const multipleRootMembers = rootUriMembers.length > 1;
   if (multipleRootMembers && (rootUriMembers.length > 120 || tree.children.some(node=>node.name==="value" && node.attributes.datatype!=="uri"))) return null;
-  const members = multipleRootMembers ? rootUriMembers.map(valueTerm) : [];
+  const members = multipleRootMembers ? rootUriMembers.map((node) => valueTerm(node, state.namespaces)) : [];
   if (members.some(member=>!member)) return null;
   compileNodes(multipleRootMembers ? tree.children.filter(node=>node.name!=="value") : tree.children, root, state);
   if (multipleRootMembers) state.patterns.unshift(`VALUES ${root} { ${members.join(" ")} }`);
@@ -470,7 +470,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
     if (!/^[A-Z]$/.test(indexLetter)) return null;
     const props = [...new Set((viewNode?.attributes.indexLabels || "http://www.w3.org/2000/01/rdf-schema#label").split(/[\s,]+/).filter(Boolean))];
     if (!props.length || props.length > 20 || props.some((prop) => !iriTerm(prop, state.namespaces))) return null;
-    const available = props.map((prop) => `<${prop}>`).join(", ");
+    const available = props.map((prop) => iriTerm(prop, state.namespaces)).join(", ");
     state.patterns.push(`${state.viewVariable} ?maestroIndexPredicate ?maestroIndexLabel .`);
     state.patterns.push(`FILTER (?maestroIndexPredicate IN (${available}))`);
     if (preferredLanguage !== "all") state.patterns.push(`FILTER (!isLiteral(?maestroIndexLabel) || DATATYPE(?maestroIndexLabel) != <http://www.w3.org/1999/02/22-rdf-syntax-ns#langString> || LANGMATCHES(LANG(?maestroIndexLabel), "${preferredLanguage}"))`);
@@ -486,7 +486,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
   if (addressDelimiter < 0 || !address.slice(addressDelimiter + 1).trim()) return null;
   const graph = address.slice(0, addressDelimiter).trim();
   if (graph && graph !== ALL_GRAPHS) {
-    const graphIri = iriTerm(graph);
+    const graphIri = iriTerm(graph, state.namespaces);
     if (!graphIri) return null;
     whereBody = `GRAPH ${graphIri} {\n    ${whereBody.replace(/\n/g, "\n    ")}\n  }`;
   }

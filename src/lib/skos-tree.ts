@@ -246,9 +246,9 @@ export async function readWebDavChildren(collectionUri:string,signal:AbortSignal
   if(!prop)continue;
   const text=(name:string)=>prop.getElementsByTagNameNS("DAV:",name)[0]?.textContent?.trim()??"";
   const collectionNode=prop.getElementsByTagNameNS("DAV:","resourcetype")[0]?.getElementsByTagNameNS("DAV:","collection").length??0;
-  const length=Number(text("getcontentlength"));
+  const lengthText=text("getcontentlength"),length=lengthText?Number(lengthText):NaN;
   let displayName=text("displayname");
-  if(!displayName){const parts=resource.pathname.split("/").filter(Boolean);displayName=decodeURIComponent(parts.at(-1)??resource.pathname);}
+  if(!displayName){const parts=resource.pathname.split("/").filter(Boolean);try{displayName=decodeURIComponent(parts.at(-1)??resource.pathname);}catch{displayName=parts.at(-1)??resource.pathname;}}
   entries.push(Object.freeze({
    href:resource.toString(),displayName,collection:collectionNode>0,
    ...(Number.isFinite(length)&&length>=0?{contentLength:length}:{}),

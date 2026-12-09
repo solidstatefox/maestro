@@ -23,7 +23,7 @@ export const DEFAULT_LABEL_PREDICATES: readonly MaestroLabelPredicate[] = [
   { label: "schema:alternateName (HTTP)", description: "Schema.org alternate name (HTTP)", uri: "http://schema.org/alternateName", useAsLabel: true },
 ];
 
-const validUri = (value: string) => /^https?:\/\//i.test(value) && !/[\\s<>"{}|^\\\\]/.test(value);
+const validUri = (value: string) => /^https?:\/\//i.test(value) && !/\s/.test(value) && !/[<>"{}|^\\]/.test(value);
 
 export function readLabelPredicateSettings(raw: string | null | undefined): MaestroLabelPredicate[] {
   if (!raw) return DEFAULT_LABEL_PREDICATES.map(item => ({ ...item }));

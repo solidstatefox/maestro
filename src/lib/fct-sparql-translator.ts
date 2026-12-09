@@ -693,6 +693,7 @@ function compileConstraints(
         if (correlatedSubject) patterns.push({kind:"bind",expression:termExpr(subject),as:variable(correlatedSubject)});
         const related=variable(state.variableOverrides?.get(id) ?? id);
         patterns.push({kind:"bind",expression:termExpr({kind:"raw-term",value:`(${expression})`}),as:related});
+        if (state.variableOverrides?.has(id)) patterns.push({kind:"bind",expression:termExpr(related),as:variable(id)});
         if(node.attributes.rid)state.relationBindings.set(node.attributes.rid,related);
         if(node.children.some(c=>c.name==="view")){
           state.targetParent=subject;
@@ -768,10 +769,12 @@ function compileConstraints(
           patterns.push({ kind: "triple", subject: source, predicate, object: sourceLexical });
           patterns.push({ kind: "filter", expression: { kind: "function", name: "isLiteral", args: [termExpr(sourceLexical)] } });
         }
-        const related = variable(node.attributes.id || `mc_s_${state.next++}`);
+        const nodeId = node.attributes.id || `mc_s_${state.next++}`;
+        const related = variable(state.variableOverrides?.get(nodeId) ?? nodeId);
         const lexical: SparqlExpression = { kind: "function", name: "STR", args: [termExpr(sourceLexical)] };
         patterns.push({kind: "filter", expression: {kind: "function", name: "REGEX", args: [lexical, termExpr(literalTerm(pattern))]}});
-        patterns.push({kind: "bind", expression: {kind: "function", name: "REPLACE", args: [lexical, termExpr(literalTerm(pattern)), termExpr(literalTerm(`$${capture}`))]}, as: related});
+        patterns.push({kind: "bind", expression: {kind: "function", name: "REPLACE", args: [lexical, termExpr(literalTerm(pattern)), termExpr(literalTerm(`${capture}`))]}, as: related});
+        if (state.variableOverrides?.has(nodeId)) patterns.push({kind:"bind",expression:termExpr(related),as:variable(nodeId)});
         if (node.attributes.rid) state.relationBindings.set(node.attributes.rid, related);
         if (node.children.some(child => child.name === "view")) {
           state.targetParent = subject;
@@ -803,7 +806,8 @@ function compileConstraints(
         }
         state.grouping.push({ subject, predicate, direction: node.name === "property" ? "forward" : "reverse", nodeId: node.attributes.id ?? "" });
       }
-      const related = variable(node.attributes.id || `mc_s_${state.next++}`);
+      const nodeId = node.attributes.id || `mc_s_${state.next++}`;
+        const related = variable(state.variableOverrides?.get(nodeId) ?? nodeId);
       // from="id" compares against the *subject at the referenced path*.
       // BIND is in the same OR branch as the referenced relationship, so an
       // absent branch never lends a binding to an unrelated solution.

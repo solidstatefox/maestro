@@ -8,6 +8,9 @@
  * particular, do not apply the XML default namespace to an unprefixed value.
  */
 export function resolveFctIri(value: string, context: Element): string {
+  // Absolute hierarchical IRIs are never QName/CURIE values, even if a
+  // document happens to declare a prefix named "http" or "https".
+  if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(value)) return value;
   const match = /^([A-Za-z][A-Za-z0-9._-]*):(.+)$/.exec(value);
   if (!match) return value;
 

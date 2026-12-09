@@ -553,7 +553,9 @@ function toNode(name: string, value: unknown, inheritedNamespaces: Readonly<Reco
   const iriAttributes = new Set(["iri", "property", "predicate", "datatype", "sourceValuePredicate"]);
   for (const [attribute, lexical] of Object.entries(attributes)) {
     if (!iriAttributes.has(attribute)) continue;
-    const match = /^([A-Za-z][A-Za-z0-9._-]*):(.+)$/.exec(lexical);
+    const match = /^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(lexical)
+      ? null
+      : /^([A-Za-z][A-Za-z0-9._-]*):(.+)$/.exec(lexical);
     const namespace = match ? namespaceBindings[match[1]] : undefined;
     if (namespace) attributes[attribute] = namespace + match![2];
   }

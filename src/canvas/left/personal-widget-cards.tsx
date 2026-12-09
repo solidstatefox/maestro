@@ -369,7 +369,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                   <NumericFacetContent provider={numericProvider} tree={queryTree} property={widget.uri}
                     selected={boundNode} nativeFiniteScope={nativeFiniteScope} onRangeChange={temporal.onNumericRangeChange} />
                 )}
-                <div className={numericProvider && temporal?.onNumericRangeChange && numericProviderEnabled ? "min-w-0 flex-1" : "contents"}>
+                <div className={numericProvider && temporal?.onNumericRangeChange && providerEnabled ? "min-w-0 flex-1" : "contents"}>
               {((!tagCloudProvider || !providerEnabled) && (!temporalProvider || !providerEnabled)) && (
                 <>
               {!widget.loading &&

@@ -1,6 +1,6 @@
 import { BoundedValueCache } from "./bounded-value-cache";
 import { observeProxyFetch } from "./proxy-transport-observation";
-import { setCuriePrefixProviders } from "./rdf-prefixes";
+import { compactRdfIri, setCuriePrefixProviders } from "./rdf-prefixes";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
 
 const uriToShortform = new BoundedValueCache<string>(10000,2*1024*1024);
@@ -11,6 +11,12 @@ let nextNamespaceNumber = 1;
 let hydrated = false;
 
 /** Namespace prefixes and labels taken from the public vocabularies' RDF/ RDFS descriptions. */
+function syncCuriePrefixProviders() {
+  setCuriePrefixProviders(Object.fromEntries(
+    [...namespaceToPrefix].map(([namespace, prefix]) => [prefix, namespace]),
+  ));
+}
+
 const KNOWN_NAMESPACE_METADATA = [
   { namespace: "http://www.w3.org/1999/02/22-rdf-syntax-ns#", prefix: "rdf", label: "RDF Syntax" },
   { namespace: "http://www.w3.org/2000/01/rdf-schema#", prefix: "rdfs", label: "RDF Schema" },
@@ -141,6 +147,7 @@ export function rememberNamespaceMetadata(input: unknown) {
     if (prefix) namespaceToPrefix.set(namespace, prefix);
     if (label) namespaceToLabel.set(namespace, label);
   }
+  syncCuriePrefixProviders();
 }
 
 /** Replace the active community prefix map; never overwrite actual RDF labels. */
@@ -152,6 +159,7 @@ export function setNamespacePrefixSource(prefixes: Record<string, string>) {
     if (!/^[a-z][a-z0-9_.-]*$/i.test(prefix) || !/^https?:\/\//i.test(namespace)) continue;
     if (!namespaceToPrefix.has(namespace)) namespaceToPrefix.set(namespace, prefix);
   }
+  syncCuriePrefixProviders();
   // The older labels were computed with a different prefix source.
   uriToShortform.clear();
   nextNamespaceNumber = 1;
@@ -238,15 +246,24 @@ export function toLabel(value: string, entityType?: EntityType): string {
   if (!/^[a-z][a-z0-9+.-]*:/i.test(uri) || !/^https?:\/\//i.test(uri) && !uri.includes("/")) return formatEntityLabel(classLocalLabel(value, entityType), entityType);
   const { namespace, local } = splitNamespace(uri);
   if (!namespace || !local) return formatEntityLabel(value, entityType);
-  let prefix = namespaceToPrefix.get(namespace);
-  if (!prefix) {
-    prefix = `ns${nextNamespaceNumber++}`;
-    namespaceToPrefix.set(namespace, prefix);
-    }
   let decodedLocal: string;
   try { decodedLocal = decodeURIComponent(local); }
   catch { decodedLocal = local; }
-  const generatedLabel = `${prefix}:${decodedLocal}`;
+  // Reuse the same Sheet/built-in CURIE registry and nsN minting service as
+  // FCT XML and SPARQL serialization. The label cache remains presentation-only.
+  const generatedLabel = compactRdfIri(uri) ?? (() => {
+    let prefix = namespaceToPrefix.get(namespace);
+    if (!prefix) {
+      prefix = `ns${nextNamespaceNumber++}`;
+      namespaceToPrefix.set(namespace, prefix);
+      syncCuriePrefixProviders();
+    }
+    return `${prefix}:${decodedLocal}`;
+  })();
+  const mintedPrefix = /^([A-Za-z][A-Za-z0-9_.-]*):/.exec(generatedLabel)?.[1];
+  if (mintedPrefix) namespaceToPrefix.set(namespace, mintedPrefix);
+  const generatedNumber = /^ns(\\d+)$/.exec(mintedPrefix ?? "");
+  if (generatedNumber) nextNamespaceNumber = Math.max(nextNamespaceNumber, Number(generatedNumber[1]) + 1);
   uriToShortform.set(uri, generatedLabel);
   return formatEntityLabel(classLocalLabel(generatedLabel, entityType), entityType);
 }

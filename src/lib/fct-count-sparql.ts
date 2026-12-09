@@ -7,7 +7,7 @@ import type { FctQueryNode, FctQueryTree } from "./fct-query";
 import { normalizeFctValue } from "./fct-value-policy";
 import { buildVirtuosoFullTextExpression } from "./virtuoso-full-text";
 import { guardedNumericRangeFilter, numericFacetBinding, NUMERIC_FACET_PROJECTION, isNativeNumericDatatype, isCoercibleNumericLexical } from "./virtuoso-numeric-coercion";
-import { fctVar, validateInlineFctExpression } from "./fct-inline-expressions";
+import { fctVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
 import { createActiveCurieFactory } from "./rdf-prefixes";
 import { calendarDayExpression, calendarLexicalFilter } from "./temporal-domain-bounds";
 
@@ -196,7 +196,7 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
           const source=state.relationBindings.get(node.attributes.pid || "");
           if(!source){state.errors.push("Inline derived facet requires a source relationship.");break;}
           const permitted=new Set<string>([state.references?.rootId || "",...Array.from(state.relationBindings.values()).map(v=>v.slice(1)),...Array.from(state.variableOverrides?.keys() ?? [])]);
-          try {validateInlineFctExpression(node.attributes.expression || "",permitted);}
+          try {validateInlineFctExpression(node.attributes.expression || "",permitted,allowedBifFunctionsFromChain(node.attributes.functionChain));}
           catch(error){state.errors.push(error instanceof Error?error.message:String(error));break;}
           const related=`?${state.variableOverrides?.get(node.id) ?? node.id}`;
           state.patterns.push(`BIND((${node.attributes.expression}) AS ${related})`);

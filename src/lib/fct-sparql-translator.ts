@@ -240,8 +240,6 @@ function parseFctProducerExpression(root: XmlNode, source: string, contract: str
   };
   collectIds(root);
   const diagnostic = (reason: string, index?: number): never => {
-    const referencedIds = [...expression.replace(/"(?:[^"\\\\]|\\\\.)*"|'(?:[^'\\\\]|\\\\.)*'|<[^>]*>/g, " ")
-      .matchAll(/\\?([a-z][a-z0-9]*)/g)].map(match => match[1]);
     const details = [
       `reason=${reason}`,
       `contract=${contract}`,
@@ -286,7 +284,9 @@ function parseFctProducerExpression(root: XmlNode, source: string, contract: str
   if (quote) return diagnostic("unterminated quoted string");
   if (iri) return diagnostic("unterminated IRI reference");
   if (depth !== 0) return diagnostic("unbalanced parentheses");
-  const referencedIds = [...code.matchAll(/\\?([a-z][a-z0-9]*)/g)].map(match => match[1]);
+  const referencedIds = code.split("?").slice(1)
+    .map(part => /^[a-z][a-z0-9]*/.exec(part)?.[0])
+    .filter((id): id is string => Boolean(id));
   if (!referencedIds.length) return diagnostic("expression contains no FCT variable references");
   const unknownIds = [...new Set(referencedIds)].filter(id => !knownNodeIds.has(id));
   if (unknownIds.length) return diagnostic(`unknown FCT node ID(s): ${unknownIds.join(",")}`);

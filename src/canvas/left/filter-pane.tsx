@@ -1,5 +1,6 @@
 "use client";
 import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
+import { getPredicateDatatypeEvidenceSync } from "@/lib/maestro-storage";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { retryMaestroComponent } from "@/lib/maestro-component-retry";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
@@ -180,9 +181,10 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
   const liveFacetQueryXml = workspace.populationExecutionXml;
   // Evidence from an earlier query must not authorize widgets on a new scope.
   // An ordinary refresh of the same query keeps its previous evidence.
-  const datatypeEvidence = Object.fromEntries(workspace.personalWidgets.map(widget => [
-    widget.uri, widget.datatypeEvidenceScope === liveFacetQueryXml ? widget.datatypeEvidence ?? [] : [],
-  ]));
+  const datatypeEvidence = Object.fromEntries(workspace.personalWidgets.map(widget => {
+    const evidence = getPredicateDatatypeEvidenceSync(widget.uri);
+    return [widget.uri, [...evidence.original, ...evidence.discovered]];
+  }));
   const dateFormatEvidence = Object.fromEntries(workspace.personalWidgets.map(widget => [
     widget.uri, widget.datatypeEvidenceScope === liveFacetQueryXml ? widget.dateFormatEvidence ?? [] : [],
   ]));
@@ -194,9 +196,10 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
     provenanceQueryXml: workspace.queryXml,
     nodes: activePropertyFilters.map(node=>({id:node.id,iri:node.attributes.iri||""})),
     dateFormatEvidence,
-    nodeDatatypeEvidence: Object.fromEntries(workspace.personalWidgets.map(widget=>[
-      widget.key??widget.uri, widget.datatypeEvidenceScope===liveFacetQueryXml ? widget.datatypeEvidence??[] : [],
-    ])),
+    nodeDatatypeEvidence: Object.fromEntries(workspace.personalWidgets.map(widget=>{
+      const evidence = getPredicateDatatypeEvidenceSync(widget.uri);
+      return [widget.key??widget.uri, [...evidence.original, ...evidence.discovered]];
+    })),
   });
   useEffect(() => {
     workspace.reportProviderLifecycle(personalFacetProviders.phase);

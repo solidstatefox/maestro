@@ -1,5 +1,6 @@
 "use client";
 import { MaestroSelect } from "@/components/ui/maestro-select";
+import { getPredicateDatatypeEvidenceSync } from "@/lib/maestro-storage";
 import { retryMaestroComponent } from "@/lib/maestro-component-retry";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { MaestroEmptyResults } from "@/components/ui/maestro-empty-results";
@@ -96,6 +97,8 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
    return scope?.values ?? [];
   });
   const kinds = terms.map(term => ({type:term.type,datatype:term.datatype,value:term.value}));
+  const predicateEvidence = getPredicateDatatypeEvidenceSync(header.uri);
+  const predicateDatatypes = [...predicateEvidence.original, ...predicateEvidence.discovered].map(value=>value.toLowerCase());
   let kind:MaestroDataKind="text";
   if(kinds.length && kinds.every(term=>term.type==="bnode")) kind="bnode";
   else if(kinds.some(term=>{
@@ -104,10 +107,10 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
     ["apng","avif","bmp","gif","jpeg","jpg","png","svg","tif","tiff","webp"].some(extension=>value.endsWith("."+extension));
   })) kind="image";
   else if(kinds.some(term=>term.type==="uri")) kind="uri";
-  else if(kinds.some(term=>/dateTime|dateTimeStamp/i.test(term.datatype??""))) kind="datetime";
-  else if(kinds.some(term=>/time$/i.test(term.datatype??""))) kind="time";
-  else if(kinds.some(term=>/date$|gYear|gMonth|gDay/i.test(term.datatype??""))) kind="date";
-  else if(analysisSortKinds.get(header.id)==="numeric") kind="numeric";
+  else if(predicateDatatypes.some(value=>/dateTime|dateTimeStamp/i.test(value)) || kinds.some(term=>/dateTime|dateTimeStamp/i.test(term.datatype??""))) kind="datetime";
+  else if(predicateDatatypes.some(value=>/time$/i.test(value)) || kinds.some(term=>/time$/i.test(term.datatype??""))) kind="time";
+  else if(predicateDatatypes.some(value=>/date$|gYear|gMonth|gDay/i.test(value)) || kinds.some(term=>/date$|gYear|gMonth|gDay/i.test(term.datatype??""))) kind="date";
+  else if(predicateDatatypes.some(value=>/XMLSchema#(integer|decimal|double|float|long|int|short|byte|nonNegativeInteger|positiveInteger|unsigned)/i.test(value)) || analysisSortKinds.get(header.id)==="numeric") kind="numeric";
   return [header.id,kind] as const;
  }));
  const nodeAnalyticsSelected = selectedAnalysisUri===NODE_ANALYTICS_ANALYSIS_URI;

@@ -3,6 +3,7 @@ import {allocateLetterLeadingFctId, mergeFctNodeCounters, VERSION_0_8} from "@/l
 import { resolveFacetIri } from "@/lib/fct-facet-iri";
 import { sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";
 import { browserLog } from "@/lib/maestro-client-logging";
+import { updatePredicateDatatypeEvidence } from "@/lib/maestro-storage";
 import { normalizeFctFacetItems } from "@/lib/fct-facet-normalization";
 
 
@@ -189,7 +190,7 @@ export function escapeXmlText(value: string): string {
 }
 
 export type ParsedFctResponse = {
-  datatypeEvidence?: Array<{ datatype: string; originalDatatype?: string; nativeFinite?: boolean; dateFormat?: string; count: number }>;
+  datatypeEvidence?: Array<{ predicate: string; datatype: string; originalDatatype?: string; nativeFinite?: boolean; dateFormat?: string; count: number }>;
   sparql: string;
   executionAddr?: string;
   viewType: string;
@@ -261,8 +262,8 @@ const dbActivity = getText("db-activity");
 
   if (error) return { sparql: getText("sparql"), viewType: "error", rows: [], complete: "no", rowCount: 0, results: [], properties: [], classes: [], roles: [], graphs: [], describe: [], count: undefined, shortforms: [], incomplete: true, error };
   const datatypeEvidence = byLocalName(root, "datatypeEvidence").flatMap(e => byLocalName(e, "datatype")).map(e => ({
-    datatype: e.getAttribute("iri") ?? "", originalDatatype: e.getAttribute("originalDatatype") ?? undefined, nativeFinite: e.getAttribute("nativeFinite") === "1" ? true : e.getAttribute("nativeFinite") === "0" ? false : undefined, dateFormat: e.getAttribute("dateFormat") ?? undefined, count: Number(e.getAttribute("count") ?? "0"),
-  })).filter(e => e.datatype && Number.isFinite(e.count) && e.count > 0);
+    predicate: e.getAttribute("predicate") ?? "", datatype: e.getAttribute("iri") ?? "", originalDatatype: e.getAttribute("originalDatatype") ?? undefined, nativeFinite: e.getAttribute("nativeFinite") === "1" ? true : e.getAttribute("nativeFinite") === "0" ? false : undefined, dateFormat: e.getAttribute("dateFormat") ?? undefined, count: Number(e.getAttribute("count") ?? "0"),
+  })).filter(e => e.predicate && e.datatype && Number.isFinite(e.count) && e.count > 0);
   const resultNode = byLocalName(root, "result")[0];
   const resultType = resultNode?.getAttribute("type") ?? "text";
   const documentBase = root.getAttributeNS("http://www.w3.org/XML/1998/namespace", "base") || resultNode?.getAttributeNS("http://www.w3.org/XML/1998/namespace", "base") || undefined;
@@ -465,6 +466,17 @@ export function facetLoadErrorMessage(error: unknown, fallback: string): string 
 export async function readFctResponse(response: Response, request?: {body: string; headers: HeadersInit; startedAt: number; selection: unknown}): Promise<ParsedFctResponse> {
   const text = await response.text();
   const data = parseFctResponse(text);
+  if (!data.incomplete && data.datatypeEvidence?.length) {
+    // Persist this optional evidence in the background. FCT result delivery
+    // must not wait for browser storage or IndexedDB initialization.
+    void updatePredicateDatatypeEvidence(data.datatypeEvidence.map(item => ({
+      predicate: item.predicate,
+      datatype: item.datatype,
+      originalDatatype: item.originalDatatype,
+    }))).catch(error => {
+      browserLog.warn("storage.datatype-registry.update-failed", error);
+    });
+  }
   const diagnostic = (message: string) => request ? sanitizeUpstreamDiagnostic(`${message}\nHTTP ${response.status} ${response.statusText}\n${JSON.stringify({ request: { url: "/proxy/api/fct", method: "POST", headers: Array.from(new Headers(request.headers).entries()).map(([key,value]) => [key, /authorization|cookie|token|secret|key/i.test(key) ? "[REDACTED]" : value]), body: request.body }, response: { url: response.url, headers: Array.from(response.headers.entries()).map(([key,value]) => [key, /authorization|cookie|token|secret|key/i.test(key) ? "[REDACTED]" : value]), body: text }, durationMs: Date.now()-request.startedAt, selection: request.selection }, null, 2)}`, Infinity) : message;
   if (!response.ok) {
     if (response.status === 504 && response.headers.get("X-Maestro-Failure-Origin") === "upstream-transport") {

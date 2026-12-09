@@ -2,6 +2,7 @@
 
 import { transformWithMaestroSaxon } from "@/lib/maestro-browser-xslt";
 import { snapshotFctQueryXml } from "@/lib/fct-query-api";
+import { getPredicateDatatypeEvidence } from "@/lib/maestro-storage";
 
 /** Generic XSLT input envelope. All providers receive mctx:query; Record
  * providers also receive mctx:describe. Derived FCT/SPARQL result XML is
@@ -21,6 +22,7 @@ export function createProviderXsltContext(options: {
   componentUrn?: string;
   metadata?: Record<string, string>;
   facetValues?: Record<string, string[]>;
+  datatypeEvidence?: Record<string, { original: string[]; discovered: string[] }>;
 }): string {
   // Keep the exact live XML only for resolving viewer-plane <a> references.
   // No <a> is ever passed as a data-plane WHERE constraint to a provider.
@@ -28,7 +30,7 @@ export function createProviderXsltContext(options: {
   const detachedQueryXml = snapshotFctQueryXml(options.queryXml, "data");
   const live = xmlDoc(detachedQueryXml, "FCT query snapshot");
   if (live.documentElement.localName !== "query") throw new Error("The provider requires an FCT query root.");
-  const context = xmlDoc(`<mctx:context xmlns:mctx="${MAESTRO_CONTEXT_NS}"><mctx:query/><mctx:describe/><mctx:results/><mctx:component/><mctx:metadata/><mctx:facet-values/><mctx:transported-facets/><mctx:query-text/><mctx:query-specification/></mctx:context>`, "provider context");
+  const context = xmlDoc(`<mctx:context xmlns:mctx="${MAESTRO_CONTEXT_NS}"><mctx:query/><mctx:describe/><mctx:results/><mctx:component/><mctx:metadata/><mctx:facet-values/><mctx:transported-facets/><mctx:query-text/><mctx:query-specification/><mctx:datatype-evidence/></mctx:context>`, "provider context");
   const attach = (name: string, source?: XMLDocument): void => {
     if (source) context.getElementsByTagNameNS(MAESTRO_CONTEXT_NS, name)[0].appendChild(context.importNode(source.documentElement, true));
   };
@@ -39,6 +41,20 @@ export function createProviderXsltContext(options: {
   if (options.resultXml) attach("results", xmlDoc(options.resultXml, "derived query results"));
   if (options.componentUrn) context.getElementsByTagNameNS(MAESTRO_CONTEXT_NS, "component")[0].setAttribute("uri", options.componentUrn);
   context.getElementsByTagNameNS(MAESTRO_CONTEXT_NS, "query-text")[0].textContent = detachedQueryXml;
+  const datatypeEvidence = context.getElementsByTagNameNS(MAESTRO_CONTEXT_NS, "datatype-evidence")[0];
+  for (const [predicate, evidence] of Object.entries(options.datatypeEvidence ?? {})) {
+    const entry = context.createElementNS(MAESTRO_CONTEXT_NS, "mctx:predicate");
+    entry.setAttribute("iri", predicate);
+    for (const datatype of evidence.original) {
+      const value = context.createElementNS(MAESTRO_CONTEXT_NS, "mctx:original");
+      value.textContent = datatype; entry.appendChild(value);
+    }
+    for (const datatype of evidence.discovered) {
+      const value = context.createElementNS(MAESTRO_CONTEXT_NS, "mctx:discovered");
+      value.textContent = datatype; entry.appendChild(value);
+    }
+    datatypeEvidence.appendChild(entry);
+  }
   const metadata = context.getElementsByTagNameNS(MAESTRO_CONTEXT_NS, "metadata")[0];
   for (const [name, value] of Object.entries(options.metadata ?? {})) {
     const entry = context.createElementNS(MAESTRO_CONTEXT_NS, "mctx:entry");
@@ -105,5 +121,11 @@ export async function transformProviderXslt(
   options: Parameters<typeof createProviderXsltContext>[0],
   signal?: AbortSignal,
 ): Promise<string> {
-  return transformWithMaestroSaxon(stylesheet, createProviderXsltContext(options), { signal, outputLimit: 24_000_000, providerExecutableMarkup: true });
+  const document = xmlDoc(options.queryXml, "live FCT query");
+  const predicates = [...new Set(Array.from(document.getElementsByTagName("*"))
+    .filter(node => (node.localName === "property" || node.localName === "property-of") && node.getAttribute("iri"))
+    .map(node => node.getAttribute("iri") as string))];
+  const datatypeEvidence = Object.fromEntries(await Promise.all(predicates.map(async predicate =>
+    [predicate, await getPredicateDatatypeEvidence(predicate)] as const)));
+  return transformWithMaestroSaxon(stylesheet, createProviderXsltContext({ ...options, datatypeEvidence }), { signal, outputLimit: 24_000_000, providerExecutableMarkup: true });
 }

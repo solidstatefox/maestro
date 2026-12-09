@@ -1,5 +1,6 @@
 "use client";
 import { isNativeNumericDatatype } from "@/lib/virtuoso-numeric-coercion";
+import { getPredicateDatatypeEvidence } from "@/lib/maestro-storage";
 import { browserLog } from "@/lib/maestro-client-logging";
 
 import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
@@ -514,6 +515,7 @@ export function PersonalWidgetQueryListener({
         });
         httpInfo = `HTTP ${response.status} ${response.statusText}; content-type: ${response.headers.get("content-type") || "not reported"}`;
         const data = await readFctResponse(response);
+        const predicateDatatypeEvidence = await getPredicateDatatypeEvidence(propertyUri);
         rememberShortforms(data?.shortforms);
         if (!response.ok)
           throw new Error(data.error ?? `Failed to load ${propertyUri}.`);
@@ -539,7 +541,7 @@ export function PersonalWidgetQueryListener({
                   ...widget,
                   values,
                   valuesQuerySparql: data.sparql,
-                  datatypeEvidence: [...new Set((data.datatypeEvidence ?? []).map(item => item.datatype))],
+                  datatypeEvidence: [...new Set([...predicateDatatypeEvidence.original, ...predicateDatatypeEvidence.discovered])],
                   dateFormatEvidence: (() => {
                     const counts = new Map<string, number>();
                     for (const item of data.datatypeEvidence ?? []) if (item.dateFormat) counts.set(item.dateFormat, (counts.get(item.dateFormat) ?? 0) + item.count);

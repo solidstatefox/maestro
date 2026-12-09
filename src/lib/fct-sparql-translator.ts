@@ -147,7 +147,10 @@ class SparqlQueryDocument implements SparqlDocument {
 }
 
 const parser = new XMLParser({
-  removeNSPrefix: true,
+  // Namespace declarations and qualified attributes (notably xmlns:prefix
+  // and xml:lang) are compiler input. Preserve their qualified names;
+  // FCT elements use the default namespace and need no prefix stripping.
+  removeNSPrefix: false,
   ignoreAttributes: false,
   attributeNamePrefix: "@_",
   textNodeName: "#text",
@@ -1938,14 +1941,17 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     datatypeLiteralProbeQuery = buildStatusAsk(directives, [...scopedValues,
       { kind: "filter", expression: { kind: "function", name: "isLiteral", args: [termExpr(target)] } },
     ]);
+    const predicateTerm = iri(viewParent.attributes.iri ?? "", iriContext);
+    if (!predicateTerm) throw new Error("Facet datatype evidence requires an absolute predicate IRI.");
     datatypeEvidenceQuery = buildStatusSelect({ directives,
       projections: [
+        { expression: termExpr(predicateTerm), as: outputVariable("predicate") },
         { expression: inferred, as: outputVariable("datatype") },
         { expression: original, as: outputVariable("originalDatatype") },
         { expression: nativeFinite, as: outputVariable("nativeFinite") },
         { expression: dateFormat, as: outputVariable("dateFormat") },
         { expression: { kind: "aggregate", name: "COUNT", distinct: false, expression: termExpr({ kind: "raw-term", value: "*" }) }, as: outputVariable("ct") },
-      ], where: graphTerm ? [{kind:"graph",graph:graphTerm,patterns:where}] : where, groupBy: [inferred, original, nativeFinite, dateFormat] });
+      ], where: graphTerm ? [{kind:"graph",graph:graphTerm,patterns:where}] : where, groupBy: [termExpr(predicateTerm), inferred, original, nativeFinite, dateFormat] });
   }
   let graphDiscoveryHasSourcePattern: boolean | undefined;
   if (discoverGraph) {

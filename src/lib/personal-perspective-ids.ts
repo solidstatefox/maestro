@@ -1,4 +1,4 @@
-import { createActiveCurieFactory } from "./rdf-prefixes";
+import { createFctIriContext } from "./fct-iri";
 /** Client-side selection IDs only; actual providers and stylesheets remain SHACL-discovered. */
 export const PERSONAL_PERSPECTIVE_URI = {
   bookmarks: "gttp://ggg.maestro.ecosys/shacl/provider/bookmarks-perspective",
@@ -24,7 +24,7 @@ export function personalPerspectiveMatchesQuery(uri: string, tree: {
   // The FCT root addr is authoritative when a separate graph attribute is
   // absent (including restored query/share URLs).
   const namespaces = Object.fromEntries(Object.entries(tree.attributes).filter(([name]) => name.startsWith("xmlns:")).map(([name,value]) => [name.slice(6),value]));
-  const curies = createActiveCurieFactory(namespaces);
+  const curies = createFctIriContext(namespaces);
   const addressGraph = (tree.attributes.addr || "").split("@")[0];
   const namedGraph = curies.expand((tree.attributes.graph || addressGraph).trim());
   const expectedGraph = kind === "bookmarks" ? "#bookmarks" : "#history";

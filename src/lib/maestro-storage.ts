@@ -127,6 +127,19 @@ export function initializeMaestroStorage(): Promise<void> {
   return initialization;
 }
 
+/** Await the IndexedDB hydration before reading a persistent value. */
+export async function maestroStorageGetPersistent(key: string): Promise<string | null> {
+  await initializeMaestroStorage();
+  return memory.get(key) ?? null;
+}
+
+/** Persist a value to IndexedDB before resolving; memory is updated only after commit. */
+export async function maestroStorageSetPersistent(key: string, value: string): Promise<void> {
+  await initializeMaestroStorage();
+  await persistValue(key, value);
+  memory.set(key, value);
+}
+
 /** Synchronous mirror read, with legacy localStorage fallback before initialization. */
 export function maestroStorageGet(key: string): string | null {
   const cached = memory.get(key);

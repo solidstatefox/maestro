@@ -66,7 +66,12 @@ let browserAssets:Promise<Array<{entry:Entry;asset:Asset}>>|null=null;
 function browserGraphAssets():Promise<Array<{entry:Entry;asset:Asset}>> {
   if(browserAssets)return browserAssets;
   browserAssets=(async()=>{
-    const manifest=await staticJson<Entry[]>(`${PREFIX}manifest.json`,AbortSignal.timeout(30_000));
+    let manifest:Entry[];
+    try {
+      manifest=await staticJson<Entry[]>(`${PREFIX}manifest.json`,AbortSignal.timeout(30_000));
+    } catch(error) {
+      throw new Error(`Static graph-seed manifest request failed before any graph-server request: ${error instanceof Error ? error.name+": "+error.message : String(error)}`,{cause:error});
+    }
     if(!Array.isArray(manifest)||!manifest.length)throw new Error("No static graph-seed manifest entries.");
     const entries=manifest.filter(entry=>!["dataserver-seed.ttl","eu-data/endpoints.ttl"].includes(entry.file));
     const assets:Array<{entry:Entry;asset:Asset}>=new Array(entries.length);
@@ -78,7 +83,12 @@ function browserGraphAssets():Promise<Array<{entry:Entry;asset:Asset}>> {
         const entry=entries[index];
         if(!/^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+$/.test(entry.file)||
           !/^[a-f0-9]{64}\.json$/.test(entry.asset))throw new Error("Unsafe static graph-seed entry.");
-        const asset=await staticJson<Asset>(`${PREFIX}${entry.asset}`,AbortSignal.timeout(30_000));
+        let asset:Asset;
+        try {
+          asset=await staticJson<Asset>(`${PREFIX}${entry.asset}`,AbortSignal.timeout(30_000));
+        } catch(error) {
+          throw new Error(`Static graph-seed asset request failed for ${entry.file} (${PREFIX}${entry.asset}) before any graph-server request: ${error instanceof Error ? error.name+": "+error.message : String(error)}`,{cause:error});
+        }
         if(asset.file!==entry.file||asset.destination!==entry.destination||
           !/^sha256:[0-9a-f]{64}$/.test(asset.digest)||!Array.isArray(asset.triples))
           throw new Error(`Invalid graph-seed asset for ${entry.file}.`);

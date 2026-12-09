@@ -1,4 +1,5 @@
 "use client";
+import { createFctIriContext } from "@/lib/fct-iri";
 
 import { savedRibbonLabel } from "@/lib/app-lifecycle/restored-view-entry";
 import type { ProviderKind } from "@/lib/provider-catalog-xslt";
@@ -137,6 +138,7 @@ export function readGraphServerFromQueryXml(xml: string | null | undefined): str
   if (!xml || typeof DOMParser === "undefined") return null;
   const document = new DOMParser().parseFromString(xml, "application/xml");
   const root = document.documentElement;
+  const iriContext = createFctIriContext();
   if (document.querySelector("parsererror") || root?.localName !== "query") return null;
   const address = root.getAttribute("addr") ?? "";
   const delimiter = address.indexOf("@");
@@ -182,7 +184,8 @@ export function parseFctQueryXml(xml: string): FctQueryTree | null {
   const document = new DOMParser().parseFromString(xml, "application/xml");
   if (document.querySelector("parsererror") || document.documentElement?.localName !== "query") return null;
   const root = document.documentElement;
-  const rootAttributes: Record<string, string> = {};
+  const iriContext = createFctIriContext();
+  const rootAttributes: Record<string, string> = {}
   for (const attribute of Array.from(root.attributes)) rootAttributes[attribute.name] = attribute.value;
   const usedIds = new Set<string>();
   let hasQueryText = false;
@@ -191,7 +194,12 @@ export function parseFctQueryXml(xml: string): FctQueryTree | null {
   const parseNode = (element: Element, path: string, isRootChild: boolean, metadata = false): FctQueryNode => {
     const name = element.localName;
     const attributes: Record<string, string> = {};
-    for (const attribute of Array.from(element.attributes)) if (!(name === "view" && attribute.name === "indexLang")) attributes[attribute.name] = attribute.value;
+    for (const attribute of Array.from(element.attributes)) {
+      if (name === "view" && attribute.name === "indexLang") continue;
+      attributes[attribute.name] = ["iri", "property", "predicate", "datatype", "sourceValuePredicate"].includes(attribute.name)
+        ? iriContext.expand(attribute.value, element)
+        : attribute.value;
+    }
     const xmlId = attributes.id;
     delete attributes.id;
     const iri = attributes.iri ?? "";
@@ -221,7 +229,13 @@ export function parseFctQueryXml(xml: string): FctQueryTree | null {
     if (usedIds.has(id)) id = `legacy-duplicate-${path}-${name}`;
     usedIds.add(id);
     const children = name === "view" ? [] : elementChildren(element).map((child, index) => parseNode(child, `${path}.${index}`, false, metadata || name === "axis"));
-    const text = name === "text" || name === "value" || name === "status" || name === "axis" || metadata ? Array.from(element.childNodes).filter(child => child.nodeType === 3 || child.nodeType === 4).map(child => child.nodeValue ?? "").join("") : undefined;
+    const lexicalText = name === "text" || name === "value" || name === "status" || name === "axis" || metadata
+      ? Array.from(element.childNodes).filter(child => child.nodeType === 3 || child.nodeType === 4).map(child => child.nodeValue ?? "").join("")
+      : undefined;
+    const text = lexicalText !== undefined && name === "value" &&
+      ["uri", "url"].includes((attributes.datatype ?? "").toLowerCase())
+      ? iriContext.expand(lexicalText, element)
+      : lexicalText;
     return { id, uiKey, name, attributes, ...(text !== undefined ? { text } : {}), children };
   };
   const children = elementChildren(root).map((child, index) => parseNode(child, String(index), true));

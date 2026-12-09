@@ -130,7 +130,7 @@ export function calendarDayExpression(term: string, edge: "min" | "max" = "min",
     "IF(REGEX(" + lexical + ', "^[0-9]/[0-9]/"), REPLACE(' + lexical + ', "^([0-9])/([0-9])/([0-9]{4})$", "$3-0$1-0$2"),',
     "IF(REGEX(" + lexical + ', "^[0-9]/"), REPLACE(' + lexical + ', "^([0-9])/([0-9]{1,2})/([0-9]{4})$", "$3-0$1-$2"),',
     "IF(REGEX(" + lexical + ', "^[0-9]{1,2}/[0-9]/"), REPLACE(' + lexical + ', "^([0-9]{1,2})/([0-9])/([0-9]{4})$", "$3-$1-0$2"),',
-    "REPLACE(" + lexical + ', "^([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})$", "$3-$1-$2")))',
+    "REPLACE(" + lexical + ', "^([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})$", "$3-$1-$2"))))',
   ].join(" ");
   const normalizers: Array<{ pattern: string; value: string }> = [];
   const usFormat = supported.find(format => format.id === "us-M-d-yyyy");

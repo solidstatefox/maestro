@@ -6,7 +6,8 @@ import { ErrorDetails } from "@/components/ui/error-details";
 import { useProviderWidgetLifecycle } from "@/canvas/diagnostics/use-provider-widget-lifecycle";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { snapshotFctQueryXml, type FctQueryNode } from "@/lib/fct-query-api";
+import { serializeFctQuery, snapshotFctQueryXml, type FctQueryNode } from "@/lib/fct-query-api";
+import { spawnInlineDerivedFacet } from "@/lib/fct-derived-facets";
 import { readMaestroWidgetTimeouts } from "@/lib/maestro-query-timeouts";
 import { cachedFetchFct, maestroQueryFetch } from "@/lib/client-query-cache";
 import { buildFctTemporalDomainSparql } from "@/lib/fct-count-sparql";
@@ -19,6 +20,7 @@ import { ButtonGroup } from "@/components/ui/button-group";
 import { DateTimePicker } from "@/components/ui/date-time-picker";
 import { calendarDayExpression, temporalDayDomain, temporalPageOverlapsDomain } from "@/lib/temporal-domain-bounds";
 import { restoredCalendarDate, restoredCalendarWeekStart } from "@/lib/temporal-calendar-restoration";
+import { createFctIriContext } from "@/lib/fct-iri";
 import {
   createMaestroProviderDiscoveryController, selectProviderMatches, facetProviderApplicabilityKey,
   type DateProviderMatch, type NumericProviderMatch, type TagProviderMatch, type FacetDiscoveryQuery,
@@ -54,54 +56,131 @@ function normalizedBucket(value: string, resolution: Resolution) {
 }
 /** Clone the live query, remove only this facet's date range, and move its view
  * to the matching Personal property, retaining graph scope and other filters. */
-function calendarQuery(queryXml: string, property: string, resolution: Resolution, formats?: readonly string[]): string | null {
-  const doc = new DOMParser().parseFromString(snapshotFctQueryXml(queryXml, "data"), "application/xml");
-  if (doc.querySelector("parsererror")) return null;
-  const view = Array.from(doc.getElementsByTagName("*")).find(el => el.localName === "view");
-  if (!view?.parentElement) return null;
-  const scope = view.parentElement;
-  const facet = Array.from(scope.children).find(el => el.localName === "property" && el.getAttribute("iri") === property);
-  if (!facet) return null;
-  Array.from(facet.children).filter(el => el.localName === "value").forEach(el => el.remove());
-  // The view-bearing date property is bound by ordinary FCT traversal.
-  view.remove();
-  facet.appendChild(view);
-  const carrierId = facet.getAttribute("id") ?? "";
-  if (!/^[a-z][a-z0-9]*$/.test(carrierId)) return null;
+function calendarQuery(queryXml: string, property: string, formats?: readonly string[]): string | null {
+  const sourceXml = snapshotFctQueryXml(queryXml, "data");
+  const tree = parseFctQueryXml(sourceXml);
+  if (!tree) return null;
+
+  // Locate the active view and its owning scope. The date property may either
+  // be a sibling of the view or the relationship that currently owns it.
+  const locateView = (
+    nodes: FctQueryNode[],
+    parent: FctQueryNode | null = null,
+  ): { view: FctQueryNode; viewParent: FctQueryNode | null; viewSiblings: FctQueryNode[] } | null => {
+    const current = nodes.find(node => node.name === "view");
+    if (current) return { view: current, viewParent: parent, viewSiblings: nodes };
+    for (const node of nodes) {
+      const nested = locateView(node.children, node);
+      if (nested) return nested;
+    }
+    return null;
+  };
+  const locatedView = locateView(tree.children);
+  if (!locatedView) return null;
+  const { view, viewParent, viewSiblings } = locatedView;
+
+  const matchesProperty = (node: FctQueryNode) =>
+    (node.name === "property" || node.name === "property-of") &&
+    createFctIriContext().equals(node.attributes.iri ?? "", property);
+  const source = viewParent && matchesProperty(viewParent)
+    ? viewParent
+    : viewSiblings?.find(matchesProperty) ?? null;
+  if (!source || !source.attributes.rid) return null;
+
+  const carrierId = source.id;
+  if (!/^[a-z][a-z0-9]*$/.test(carrierId) || !/^[a-z][a-z0-9]*$/.test(tree.attributes.id ?? "")) return null;
   const dayExpression = calendarDayExpression(`?${carrierId}`, "min", formats);
-  const bucketLength = resolution === "years" ? 4 : resolution === "months" ? 7 : 10;
-  const bucketExpression = resolution === "weeks"
-    ? `sql:round_week(xsd:dateTime(CONCAT(${dayExpression}, "T00:00:00")))`
-    : `SUBSTR(${dayExpression}, 1, ${bucketLength})`;
-  view.setAttribute("type", resolution);
-  view.setAttribute("bucket-expr", bucketExpression);
-  view.setAttribute("sort-asc", bucketExpression);
-  view.removeAttribute("sort-desc");
-  view.removeAttribute("sort");
-  view.setAttribute("limit", "500");
-  view.setAttribute("offset", "0");
-  return new XMLSerializer().serializeToString(doc);
+
+  // Remove the active view and only this source property's existing value
+  // constraints from the detached clone. The live query is never mutated.
+  const stripView = (nodes: FctQueryNode[]): FctQueryNode[] => nodes.flatMap(node => {
+    if (node.name === "view") return [];
+    const children = stripView(node.children);
+    return node.id === source.id
+      ? [{ ...node, children: children.filter(child => child.name !== "value") }]
+      : [{ ...node, children }];
+  });
+  const withoutView = { ...tree, children: stripView(tree.children) };
+
+  // Use the existing FCT Derived Facet contract. The compiler binds the
+  // normalized day expression to a canonical derived node ID; the ordinary
+  // LIST view then groups/counts those bound values like any other facet.
+  const priorIds = new Set<string>();
+  const collectIds = (nodes: FctQueryNode[]) => nodes.forEach(node => {
+    priorIds.add(node.id);
+    collectIds(node.children);
+  });
+  collectIds(tree.children);
+  const derivedTree = spawnInlineDerivedFacet(withoutView, source.id, "Calendar day", dayExpression, "inline");
+  const findNewDerived = (nodes: FctQueryNode[]): FctQueryNode | null => {
+    for (const node of nodes) {
+      if (!priorIds.has(node.id) && node.attributes.derive === "inline" && node.attributes.pid === source.attributes.rid) {
+        return node;
+      }
+      const nested = findNewDerived(node.children);
+      if (nested) return nested;
+    }
+    return null;
+  };
+  const derived = findNewDerived(derivedTree.children);
+  if (!derived) return null;
+
+  const listView: FctQueryNode = {
+    ...view,
+    attributes: {
+      ...view.attributes,
+      type: "list",
+      "count-expr": `COUNT(DISTINCT ?${tree.attributes.id})`,
+      "sort-asc": `?${derived.id}`,
+      limit: "500",
+      offset: "0",
+    },
+    children: [],
+  };
+  const attachView = (nodes: FctQueryNode[]): FctQueryNode[] => nodes.map(node =>
+    node.id === derived.id ? { ...node, children: [...node.children, listView] }
+      : { ...node, children: attachView(node.children) }
+  );
+  return serializeFctQuery({ ...derivedTree, children: attachView(derivedTree.children) });
 }
 /** Preserve the live query's focus, removing only this facet's own range. */
-function temporalDomainQuery(queryXml: string, property: string, formats?: readonly string[]): { query: string; addr: string } | null {
-  // A temporal domain is a domain of *facet values*, not the parent focus.
+type TemporalDomainRequest = { query: string; addr: string } | { error: string };
+function temporalDomainQuery(queryXml: string, property: string, formats?: readonly string[]): TemporalDomainRequest {
+  // A temporal domain is a domain of facet values, not the parent focus.
   // Move the view to the exact same date-property carrier as calendarQuery.
-  // In particular, don't join the date predicate a second time to an already
-  // bound date literal (a common source of empty MIN/MAX projections).
-  const doc = new DOMParser().parseFromString(snapshotFctQueryXml(queryXml, "data"), "application/xml");
-  if (doc.querySelector("parsererror")) return null;
+  let sourceXml = "";
+  try {
+    sourceXml = snapshotFctQueryXml(queryXml, "data");
+  } catch (cause) {
+    return { error: `Construction stage: FCT snapshot. Could not snapshot the active query: ${cause instanceof Error ? cause.message : String(cause)}` };
+  }
+  const doc = new DOMParser().parseFromString(sourceXml, "application/xml");
+  const parserError = doc.querySelector("parsererror");
+  if (parserError) return { error: `Construction stage: XML parse. The active FCT snapshot is not valid XML. Parser: ${parserError.textContent ?? "unknown parser error"}\n\nFCT XML:\n${sourceXml}` };
+
   const view = Array.from(doc.getElementsByTagName("*")).find(el => el.localName === "view");
-  if (!view?.parentElement) return null;
-  const facet = Array.from(view.parentElement.children).find(el => el.localName === "property" && el.getAttribute("iri") === property);
-  if (!facet) return null;
+  if (!view?.parentElement) return { error: `Construction stage: locate Results view. No view with a parent scope was found in the active FCT query.\n\nFCT XML:\n${sourceXml}` };
+  const facet = Array.from(view.parentElement.children).find(el => el.localName === "property" && createFctIriContext().equals(el.getAttribute("iri") ?? "", property, el));
+  if (!facet) return { error: `Construction stage: locate temporal property. Property <${property}> is not a sibling of the original Results view.\n\nFCT XML:\n${sourceXml}` };
+
   Array.from(facet.children).filter(el => el.localName === "value" &&
     (el.hasAttribute("rangeStart") || el.hasAttribute("rangeEnd"))).forEach(el => el.remove());
   view.remove();
   facet.appendChild(view);
-  const tree = parseFctQueryXml(new XMLSerializer().serializeToString(doc));
-  if (!tree) return null;
+  const relocatedXml = new XMLSerializer().serializeToString(doc);
+  const tree = parseFctQueryXml(relocatedXml);
+  if (!tree) return { error: `Construction stage: parse relocated FCT query. The FCT parser rejected the query after moving the view to <${property}>.\n\nRelocated FCT XML:\n${relocatedXml}` };
+
+  const address = tree.attributes.addr ?? "";
+  const delimiter = address.indexOf("@");
+  if (delimiter < 0 || !address.slice(delimiter + 1).trim())
+    return { error: `Construction stage: graph address. The FCT addr must contain graph@graph-server; received: ${address || "(missing)"}.\n\nRelocated FCT XML:\n${relocatedXml}` };
+  if (!property.trim())
+    return { error: `Construction stage: temporal predicate. The selected date property is empty.\n\nRelocated FCT XML:\n${relocatedXml}` };
+
   const query = buildFctTemporalDomainSparql(tree, property, formats);
-  return query ? { query, addr: tree.attributes.addr } : null;
+  if (!query) return { error: `Construction stage: FCT temporal count compiler. The relocated query parsed, but buildFctTemporalDomainSparql returned null. No temporal-domain SPARQL request was sent.\nGraph address: ${address}\nTemporal predicate: ${property}\n\nRelocated FCT XML:\n${relocatedXml}` };
+  return { query, addr: address };
 }
 function selectionBounds(start: Date, endExclusive: Date): [string, string] {
   return [start.toISOString().replace(/\.\d{3}Z$/, "Z"), new Date(endExclusive.getTime() - 1000).toISOString().replace(/\.\d{3}Z$/, "Z")];
@@ -158,16 +237,23 @@ export function TemporalFacetContent({ provider, scopeNodes, queryXml, onRangeCh
   useEffect(() => {
     const controller = new AbortController();
     setDomainLoading(true); setDomainError(""); setSettledDomain(null);setDomainAnytime("");
-    if (!domainRequest) { setDomain(null); setDomainError("Temporal domain query is unavailable."); setDomainLoading(false); setSettledDomain({request:domainRequest}); return () => controller.abort(); }
+    if ("error" in domainRequest) { setDomain(null); setDomainError(domainRequest.error); setDomainLoading(false); setSettledDomain({request:domainRequest}); return () => controller.abort(); }
     void (async () => {
+      let response: Response | null = null;
+      let responseBody = "";
       try {
-        const response = await maestroQueryFetch("/proxy/api/sparql", {
+        response = await maestroQueryFetch("/proxy/api/sparql", {
           method: "POST", cache: "no-store", signal: controller.signal,
           headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query", "x-maestro-debug-source":"urn:maestro:component:TemporalFacet:Domain","x-maestro-debug-component":"TemporalFacet:Domain", "Content-Type": "application/json", "X-Maestro-Query-Label": `TemporalFacet:domain:${provider.property}` },
           body: JSON.stringify({ facetValueCount: { ...domainRequest, sparql: domainRequest.query, temporalDomain: true } }),
         });
-        const data = await response.json() as { error?: string; incomplete?: boolean; min?: string | null; max?: string | null };
-        if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status}`);
+        responseBody = await response.text();
+        let data: { error?: string; incomplete?: boolean; min?: string | null; max?: string | null } = {};
+        if (responseBody) {
+          try { data = JSON.parse(responseBody) as typeof data; }
+          catch { throw new Error(`The temporal-domain endpoint returned non-JSON content: ${responseBody}`); }
+        }
+        if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status} ${response.statusText}`);
         if(controller.signal.aborted)return;const partial=data.incomplete===true||isVirtuosoAnytime(response);setDomainAnytime(partial?virtuosoAnytimeMessage(response):"");
 
         const min = temporalDayDomain(data.min, "min"), max = temporalDayDomain(data.max, "max");
@@ -176,7 +262,31 @@ export function TemporalFacetContent({ provider, scopeNodes, queryXml, onRangeCh
           throw new Error("No valid date domain returned for this property.");
         if (!controller.signal.aborted) setDomain({ min, max });
       } catch (cause) {
-        if (!controller.signal.aborted) { setDomainError(cause instanceof Error ? cause.message : "Date domain unavailable"); setDomain(null); }
+        if (!controller.signal.aborted) {
+          const message = cause instanceof Error ? cause.message : "Date domain unavailable";
+          const requestDiagnostic = [
+            message,
+            "",
+            "REQUEST",
+            "POST /proxy/api/sparql",
+            `Address: ${domainRequest.addr}`,
+            "",
+            "Temporal-domain SPARQL:",
+            domainRequest.query,
+          ];
+          if (response) {
+            requestDiagnostic.push("", "RESPONSE", `HTTP ${response.status} ${response.statusText}`);
+            for (const name of ["Content-Type", "X-Maestro-Upstream-Status", "X-Maestro-Failure-Origin", "X-Maestro-Incomplete", "X-Maestro-Upstream-SQL-State"]) {
+              const value = response.headers.get(name);
+              if (value) requestDiagnostic.push(`${name}: ${value}`);
+            }
+            requestDiagnostic.push("", "Response body:", responseBody || "(empty)");
+          } else {
+            requestDiagnostic.push("", "RESPONSE", "No HTTP request was sent.");
+          }
+          setDomainError(requestDiagnostic.join("\n"));
+          setDomain(null);
+        }
       } finally { if (!controller.signal.aborted) { setDomainLoading(false); setSettledDomain({request:domainRequest}); } }
     })();
     return () => controller.abort();
@@ -205,7 +315,7 @@ export function TemporalFacetContent({ provider, scopeNodes, queryXml, onRangeCh
   // Year zoom shows month counts; month zoom shows week counts; week and day
   // zoom show individual day counts. These are bucket views on one property.
   const bucketView: Resolution = "days";
-  const query = useMemo(() => calendarQuery(queryXml, provider.property, bucketView, providerFormats), [queryXml, provider.property, bucketView, providerFormatsKey]);
+  const query = useMemo(() => calendarQuery(queryXml, provider.property, providerFormats), [queryXml, provider.property, bucketView, providerFormatsKey]);
   const [settledBuckets, setSettledBuckets] = useState<{ query: typeof query } | null>(null);
   useEffect(() => {
     const controller = new AbortController();

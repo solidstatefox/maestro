@@ -467,13 +467,15 @@ export async function readFctResponse(response: Response, request?: {body: strin
   const text = await response.text();
   const data = parseFctResponse(text);
   if (!data.incomplete && data.datatypeEvidence?.length) {
-    try {
-      await updatePredicateDatatypeEvidence(data.datatypeEvidence.map(item => ({ predicate: item.predicate, datatype: item.datatype, originalDatatype: item.originalDatatype })));
-    } catch (error) {
-      // Datatype evidence is a persistent enhancement, never a reason to fail
-      // the authoritative FCT result when browser storage is unavailable.
+    // Persist this optional evidence in the background. FCT result delivery
+    // must not wait for browser storage or IndexedDB initialization.
+    void updatePredicateDatatypeEvidence(data.datatypeEvidence.map(item => ({
+      predicate: item.predicate,
+      datatype: item.datatype,
+      originalDatatype: item.originalDatatype,
+    }))).catch(error => {
       browserLog.warn("storage.datatype-registry.update-failed", error);
-    }
+    });
   }
   const diagnostic = (message: string) => request ? sanitizeUpstreamDiagnostic(`${message}\nHTTP ${response.status} ${response.statusText}\n${JSON.stringify({ request: { url: "/proxy/api/fct", method: "POST", headers: Array.from(new Headers(request.headers).entries()).map(([key,value]) => [key, /authorization|cookie|token|secret|key/i.test(key) ? "[REDACTED]" : value]), body: request.body }, response: { url: response.url, headers: Array.from(response.headers.entries()).map(([key,value]) => [key, /authorization|cookie|token|secret|key/i.test(key) ? "[REDACTED]" : value]), body: text }, durationMs: Date.now()-request.startedAt, selection: request.selection }, null, 2)}`, Infinity) : message;
   if (!response.ok) {

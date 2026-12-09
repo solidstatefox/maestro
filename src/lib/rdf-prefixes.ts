@@ -76,7 +76,7 @@ export function createCurieFactory(providers: Readonly<Record<string,string>> = 
         if (split > 0 && split < value.length) {
           const namespace = value.slice(0, split);
           const local = value.slice(split);
-          if (/^[A-Za-z0-9_][A-Za-z0-9._~-]*$/.test(local)) {
+          if (/^(?:[A-Za-z0-9_]|%[0-9A-Fa-f]{2})(?:[A-Za-z0-9._~-]|%[0-9A-Fa-f]{2})*$/.test(local)) {
             const prefix = generatedNamespacePrefix(namespace, prefixToNamespace);
             prefixToNamespace[prefix] = namespace;
             namespaceToPrefix.set(namespace, prefix);

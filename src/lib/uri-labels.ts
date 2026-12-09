@@ -262,7 +262,7 @@ export function toLabel(value: string, entityType?: EntityType): string {
   })();
   const mintedPrefix = /^([A-Za-z][A-Za-z0-9_.-]*):/.exec(generatedLabel)?.[1];
   if (mintedPrefix) namespaceToPrefix.set(namespace, mintedPrefix);
-  const generatedNumber = /^ns(\\d+)$/.exec(mintedPrefix ?? "");
+  const generatedNumber = /^ns(\d+)$/.exec(mintedPrefix ?? "");
   if (generatedNumber) nextNamespaceNumber = Math.max(nextNamespaceNumber, Number(generatedNumber[1]) + 1);
   uriToShortform.set(uri, generatedLabel);
   return formatEntityLabel(classLocalLabel(generatedLabel, entityType), entityType);

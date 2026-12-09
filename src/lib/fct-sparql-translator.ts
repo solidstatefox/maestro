@@ -13,8 +13,7 @@ import type { TensorEvidenceBranch } from "./tensor/compiler";
 import type { TensorEvidenceProjection } from "./tensor/evidence";
 import { sankeyEvidencePaths } from "./sankey-evidence";
 import { fctVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
-import { createActiveCurieFactory, activeCuriePrefixMap } from "./rdf-prefixes";
-let activeFctNamespaces: Readonly<Record<string, string>> = Object.freeze({});
+import { createActiveCurieFactory } from "./rdf-prefixes";
 let activeCurieFactory = createActiveCurieFactory();
 
 type XmlNode = {
@@ -1321,7 +1320,6 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
   const root = toNode("query", parsed.query);
   const queryNamespaces = namespacesFromFctXml(xml, root);
   activeCurieFactory = createActiveCurieFactory(queryNamespaces);
-  activeFctNamespaces = Object.freeze({ ...activeCuriePrefixMap(), ...queryNamespaces });
   const findView = (nodes: XmlNode[]): XmlNode | null => {
     for (const node of nodes) {
       if (node.name === "view") return node;

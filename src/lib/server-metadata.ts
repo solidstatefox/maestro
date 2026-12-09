@@ -429,7 +429,11 @@ export async function storeGraphServerMetadata(metadata: GraphServerMetadata, si
       // Continue with browser persistence if the personal store is unavailable.
     }
   }
-  await maestroStorageSetPersistent(graphServerMetadataStorageKey(metadata.endpoint), encodePersistedMetadata(metadata));
+  try { await maestroStorageSetPersistent(graphServerMetadataStorageKey(metadata.endpoint), encodePersistedMetadata(metadata)); }
+  catch {
+    // IndexedDB may be blocked by browser policy; retain the completed
+    // catalog in memory rather than failing the graph-server meet-and-greet.
+  }
   rememberGraphServerMetadata(metadata);
 }
 
@@ -486,7 +490,10 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
 
     if (metadata) {
       // Fill parent tiers in order: IndexedDB, then in-memory.
-      if (source === "personal") await maestroStorageSetPersistent(storageKey, encodePersistedMetadata(metadata));
+      if (source === "personal") {
+        try { await maestroStorageSetPersistent(storageKey, encodePersistedMetadata(metadata)); }
+        catch { /* keep the validated Personal-store result in memory */ }
+      }
       rememberGraphServerMetadata(metadata);
       return metadata;
     }

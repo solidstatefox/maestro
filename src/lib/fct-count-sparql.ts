@@ -24,6 +24,7 @@ type CompilerState = {
   patterns: string[];
   errors: string[];
   relationBindings: Map<string,string>;
+  variableOverrides?: Map<string,string>;
   namespaces: Readonly<Record<string,string>>;
 };
 
@@ -167,11 +168,15 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
       const base = state.nextVariable;
       let next = base;
       const branches: string[] = [];
+      const viewCarrierId = members.find(member => member.children.some(child => child.name === "view"))?.id ?? "";
       for (const member of members) {
         const branchState: CompilerState = { nextVariable: base, viewVariable: state.viewVariable,
-          patterns: [], errors: state.errors, relationBindings: new Map(state.relationBindings), namespaces: state.namespaces, references: state.references };
+          patterns: [], errors: state.errors, relationBindings: new Map(state.relationBindings),
+          variableOverrides: new Map(state.variableOverrides ?? []), namespaces: state.namespaces, references: state.references };
+        if (viewCarrierId && member.id && member.id !== viewCarrierId) branchState.variableOverrides!.set(member.id, viewCarrierId);
         compileNodes([{ ...member, attributes: Object.fromEntries(Object.entries(member.attributes).filter(([key]) => key !== "uid")) }], subject, branchState);
         if (branchState.viewVariable) state.viewVariable = branchState.viewVariable;
+        for (const [rid, term] of branchState.relationBindings) if (!state.relationBindings.has(rid)) state.relationBindings.set(rid, term);
         next = Math.max(next, branchState.nextVariable);
         branches.push(`{ ${branchState.patterns.join(" \n  ")} }`);
       }
@@ -193,7 +198,7 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
           const permitted=new Set<string>([state.references?.rootId || "",...Array.from(state.relationBindings.values()).map(v=>v.slice(1))]);
           try {validateInlineFctExpression(node.attributes.expression || "",permitted);}
           catch(error){state.errors.push(error instanceof Error?error.message:String(error));break;}
-          const related=`?${node.id}`;
+          const related=`?${state.variableOverrides?.get(node.id) ?? node.id}`;
           state.patterns.push(`BIND((${node.attributes.expression}) AS ${related})`);
           if(node.attributes.rid)state.relationBindings.set(node.attributes.rid,related);
           compileNodes(node.children,related,state);
@@ -217,7 +222,7 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
           const lexicalSource=predicate ? nextVariable(state) : source;
           if (predicate) state.patterns.push(`${source} ${predicate} ${lexicalSource} .`);
           state.patterns.push(`FILTER (isLiteral(${lexicalSource}))`);
-          const normalized=nextVariable(state), index=nextVariable(state), raw=nextVariable(state), related=`?${node.id}`;
+          const normalized=nextVariable(state), index=nextVariable(state), raw=nextVariable(state), related=`?${state.variableOverrides?.get(node.id) ?? node.id}`;
           state.patterns.push(`BIND(REPLACE(STR(${lexicalSource}), "${escapeSparqlString(delimiter)}", ";", "i") AS ${normalized})`);
           state.patterns.push(`VALUES ${index} { ${Array.from({length:64},(_,i)=>i).join(" ")} }`);
           const tokenPattern=`CONCAT("^(?:[^;]*;){", STR(${index}), "}([^;]+)(?:;.*)?$")`;
@@ -250,7 +255,7 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
             state.patterns.push(`${source} ${predicate} ${lexicalSource} .`);
             state.patterns.push(`FILTER (isLiteral(${lexicalSource}))`);
           }
-          const related = `?${node.id}`;
+          const related = `?${state.variableOverrides?.get(node.id) ?? node.id}`;
           state.patterns.push(`FILTER (REGEX(STR(${lexicalSource}), "${escapeSparqlString(pattern)}"))`);
           state.patterns.push(`BIND(REPLACE(STR(${lexicalSource}), "${escapeSparqlString(pattern)}", "$${capture}") AS ${related})`);
           if (node.attributes.rid) state.relationBindings.set(node.attributes.rid, related);
@@ -283,6 +288,7 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
           state.patterns.push(`{ ${branches.join(" UNION ")} }`);
         };
         append(groups[0]??[],related,relationshipPattern);
+        if (state.variableOverrides?.has(node.id)) state.patterns.push(`BIND(${related} AS ?${node.id})`);
         if (reference) state.patterns.push(`BIND(${node.name === "property-of" ? related : subject} AS ${reference})`);
         // Candidate facet counts must mirror the click action: the candidate
         // relationship constrains the current focus resources, so count the

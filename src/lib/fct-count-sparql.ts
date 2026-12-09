@@ -292,7 +292,6 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
         };
         append(groups[0]??[],related,relationshipPattern);
         if (state.variableOverrides?.has(node.id)) state.patterns.push(`BIND(${related} AS ?${node.id})`);
-        if (state.variableOverrides?.has(node.id)) state.patterns.push(`BIND(${related} AS ?${node.id})`);
         if (reference) state.patterns.push(`BIND(${node.name === "property-of" ? related : subject} AS ${reference})`);
         // Candidate facet counts must mirror the click action: the candidate
         // relationship constrains the current focus resources, so count the

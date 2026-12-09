@@ -28,7 +28,7 @@ function scalar(query:string, domain:"numeric"|"temporal"|null, expected?:string
 function domainProjection(rest:string,domain:"numeric"|"temporal",names:{min:string;max:string}):string|null{
   const seen=new Set<string>();let source:string|undefined;let temporalMode:"lexical"|"day"|undefined;
   for(let i=0;i<2;i++){
-    const match=/^\\s*\\(\\s*(MIN|MAX)\\s*\\(\\s*\\?([A-Za-z_][A-Za-z0-9_]*)\\s*\\)\\s+AS\\s+\\?([A-Za-z_][A-Za-z0-9_]*)\\s*\\)/i.exec(rest);
+    const match=/^\s*\(\s*(MIN|MAX)\s*\(\s*\?([A-Za-z_][A-Za-z0-9_]*)\s*\)\s+AS\s+\?([A-Za-z_][A-Za-z0-9_]*)\s*\)/i.exec(rest);
     if(!match)return null;const kind=match[1].toLowerCase() as "min"|"max";
     if(match[3]!==names[kind]||seen.has(kind))return null;
     if(domain==="temporal"){

@@ -200,11 +200,15 @@ function parseFctSortOrders(_root: XmlNode, viewNode: XmlNode | null): SparqlOrd
   const last = source.slice(start).trim();
   if (!last) fail();
   expressions.push(last);
-  if (expressions.some(expression => /^(?:ASC|DESC)\s*\(/i.test(expression))) fail();
-  return expressions.map(expression => ({
-    expression: termExpr({ kind: "raw-term", value: expression }),
-    direction: ascending ? "ASC" : "DESC",
-  }));
+    return expressions.map(sourceExpression => {
+    const explicit = /^(ASC|DESC)\s*\(([\s\S]+)\)$/i.exec(sourceExpression);
+    const expression = explicit ? explicit[2].trim() : sourceExpression;
+    if (!expression) fail();
+    return {
+      expression: termExpr({ kind: "raw-term", value: expression }),
+      direction: explicit ? explicit[1].toUpperCase() as "ASC" | "DESC" : ascending ? "ASC" : "DESC",
+    };
+  });
 }
 
 /** Parse the bounded, read-only expression fragment carried by kindFilter.

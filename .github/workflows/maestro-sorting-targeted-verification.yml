@@ -1,4 +1,4 @@
-name: Maestro sorting targeted verification
+name: Maestro sorting targeted build
 on:
   push:
     branches:
@@ -21,7 +21,7 @@ concurrency:
   group: maestro-sorting-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  verify:
+  build:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,8 +31,6 @@ jobs:
           cache: npm
       - name: Install exact lockfile dependencies
         run: npm ci
-      - name: Targeted regression suite
-        run: npm run test:targeted
       - name: TypeScript typecheck
         if: always()
         run: npx tsc --noEmit

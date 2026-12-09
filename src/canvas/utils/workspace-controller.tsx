@@ -1285,7 +1285,7 @@ useEffect(() => {
     const visit = (nodes: FctQueryNode[]) => nodes.forEach(node => {
       const iri = node.attributes.iri?.trim();
       if ((node.name === "property" || node.name === "property-of") && iri && node.attributes.useAsLabel === "true" && !byUri.has(iri)) {
-        const label = node.attributes.label?.trim() || toLabel(iri, "PREDICATE");
+        const label = node.attributes.label?.trim() || toLabel(iri, "Property");
         byUri.set(iri, { uri: iri, label, description: iri, useAsLabel: true });
       }
       visit(node.children);

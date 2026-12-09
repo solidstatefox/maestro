@@ -102,7 +102,11 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
   const kinds = terms.map(term => ({type:term.type,datatype:term.datatype,value:term.value}));
   let kind:MaestroDataKind="text";
   if(kinds.length && kinds.every(term=>term.type==="bnode")) kind="bnode";
-  else if(kinds.some(term=>(term.datatype??"").toLowerCase().startsWith("image/")||/\.(?:apng|avif|bmp|gif|jpe?g|png|svg|tiff?|webp)(?:[?#]|$)/i.test(term.value??""))) kind="image";
+  else if(kinds.some(term=>{
+   const value=String(term.value ?? "").toLowerCase().split("?")[0].split("#")[0];
+   return (term.datatype ?? "").toLowerCase().startsWith("image/") ||
+    ["apng","avif","bmp","gif","jpeg","jpg","png","svg","tif","tiff","webp"].some(extension=>value.endsWith("."+extension));
+  })) kind="image";
   else if(kinds.some(term=>term.type==="uri")) kind="uri";
   else if(kinds.some(term=>/dateTime|dateTimeStamp/i.test(term.datatype??""))) kind="datetime";
   else if(kinds.some(term=>/time$/i.test(term.datatype??""))) kind="time";

@@ -8,6 +8,7 @@ import { normalizeFctValue } from "./fct-value-policy";
 import { buildVirtuosoFullTextExpression } from "./virtuoso-full-text";
 import { guardedNumericRangeFilter, numericFacetBinding, NUMERIC_FACET_PROJECTION, isNativeNumericDatatype, isCoercibleNumericLexical } from "./virtuoso-numeric-coercion";
 import { fctVar, validateInlineFctExpression } from "./fct-inline-expressions";
+import { createActiveCurieFactory } from "./rdf-prefixes";
 
 type CountReferenceResolver = {
   rootId: string;
@@ -36,10 +37,13 @@ function escapeSparqlString(value: string): string {
 
 function iriTerm(value: string | undefined, namespaces: Readonly<Record<string,string>> = {}): string | null {
   if (!value) return null;
-  const qname = /^([A-Za-z][A-Za-z0-9_-]*):([A-Za-z_][A-Za-z0-9._~-]*)$/.exec(value);
-  const resolved = qname && namespaces[qname[1]] ? namespaces[qname[1]] + qname[2] : value;
-  if (!/^[A-Za-z][A-Za-z0-9+.-]*:/.test(resolved) || /[<>"{}|^`\\\u0000-\u0020]/.test(resolved)) return null;
-  return `<${resolved}>`;
+  const factory = createActiveCurieFactory(namespaces);
+  const prefixed = /^([A-Za-z][A-Za-z0-9_-]*):([A-Za-z_][A-Za-z0-9._~-]*)$/.exec(value);
+  const namespace = prefixed ? factory.namespace(prefixed[1]) : undefined;
+  if (prefixed && !namespace && !["http", "https", "urn", "mailto", "ftp", "file", "data", "tag", "tel", "did", "ipfs"].includes(prefixed[1].toLowerCase())) return null;
+  const resolved = namespace ? factory.expand(value) : value;
+  if (!/^[A-Za-z][A-Za-z0-9+.-]*:/.test(resolved) || /[<>"{}|^\\\u0000-\u0020]/.test(resolved)) return null;
+  return \`<\${resolved}>\`;
 }
 
 function valueTerm(node: FctQueryNode, namespaces: Readonly<Record<string,string>> = {}): string | null {

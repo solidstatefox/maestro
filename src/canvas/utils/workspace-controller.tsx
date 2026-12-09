@@ -60,7 +60,7 @@ import { parseFctSortExpressions, serializeFctSortExpressions, type FctSortKind 
 
 
 import { callOpenApiService } from "@/lib/service-client";
-import { graphServerDescription, loadGraphServerMetadata, introspectGraphServerMetadata, storeGraphServerMetadata } from "@/lib/server-metadata";
+import { graphServerDescription, loadGraphServerMetadata, refreshGraphServerMetadata } from "@/lib/server-metadata";
 import { createMaestroViewDiscoveryController } from "@/lib/app-lifecycle/view-discovery";
 import { recordGraphServerStatusObservation, retryGraphServerStatusObservations } from "@/lib/client-graph-server-status-history";
 import { createAuthenticationActions, useAuthenticationSessionLifecycle } from "@/canvas/controllers/authentication";
@@ -1855,7 +1855,6 @@ useEffect(() => {
       void queryViewController.execute(foregroundOwner, async signal => {
         const target = validGraphServerUrl(authoritativeServerUrl);
         if (!target) throw new Error("The active Graph Server URL is invalid.");
-        const hasLoadedMetadata = fctEndpoints.some(item => item.metadata && graphServerUrlMatches(item.url, target, item.schemeInferred));
         const onBifProgress = (progress: import("@/lib/server-metadata").BifCatalogProgress) => {
           window.dispatchEvent(new CustomEvent("maestro:graph-server-metadata-refresh-progress", {
             detail: {endpoint, ...progress},
@@ -1869,9 +1868,9 @@ useEffect(() => {
         // Manual refresh must own its progress callback even if a separate
         // first-touch load for this endpoint is already in flight.
         const metadataRequestTimeoutMs = readMaestroWidgetTimeouts().serverMetadata * 1000;
-        const refreshed = await introspectGraphServerMetadata(target, signal, undefined,
-          software => updateEndpointSoftware(target, software), onBifProgress, onBifBatchError, metadataRequestTimeoutMs);
-        await storeGraphServerMetadata(refreshed, signal, foregroundOwner, true);
+        const refreshed = await refreshGraphServerMetadata(target, signal, undefined,
+          software => updateEndpointSoftware(target, software), onBifProgress, onBifBatchError,
+          metadataRequestTimeoutMs, foregroundOwner);
         return refreshed;
       }, controller.signal, viewActorSnapshot.context.generation).then(metadata => {
         updateEndpointMetadata(metadata.endpoint, metadata);

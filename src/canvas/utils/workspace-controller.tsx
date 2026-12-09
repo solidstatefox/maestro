@@ -127,7 +127,7 @@ import { useRecordValidationState, validateRecordSnapshot } from "@/canvas/right
 import { EndpointStatusIcon, type EndpointStatus, type EndpointOption } from "@/canvas/top/appbar";
 import { renderValueOperator } from "@/canvas/top/breadcrumb";
 
-import { decodeFctFacetGroupRows } from "@/lib/group-projection-contract";
+import { decodeFctFacetGroupRows, decodeSparqlAggregateGroupRows } from "@/lib/group-projection-contract";
 import { FCT_VIEW_TYPES, type FctViewType } from "@/lib/fct-view-types";
 import { findGroupCarrier, groupKeyFromCarrier, markFctGroup, markTransportedGroup, ungroupForMembers } from "@/lib/fct-groups-carrier";
 import { snapshotFctQueryXml } from "@/lib/fct-query-api";
@@ -4699,30 +4699,52 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
     setGroupValuesError("");
     (async () => {
       try {
-        // Same query the Personal facet runs for this property/role/category (count-sorted),
-        // so each group heading count equals the count shown in that facet.
+        // Keep the established FCT tree as the semantic source for both paths.
+        // Ordinary property/role groups use its authoritative compiler to emit a
+        // standalone aggregate SELECT; Categories and status-scoped/transported
+        // groups retain the FCT value-list contract until their own projection
+        // contracts can be carried across the direct SPARQL boundary.
         const groupTree = createGroupValuesQuery(queryTree, selectedGroupByOption, {
           limit: effectiveGroupBatchSize, offset: effectiveGroupBatchOffset,
         });
-        const response = await cachedFetchFct("/proxy/api/fct", {
-          method: "POST", cache: "no-store",
-          headers: {"x-maestro-view-tab": "groups", "x-maestro-view-ribbon": "presentation",  "Content-Type": "text/xml; charset=utf-8", ...proxyDebugHeaders("group-values-fct", "GroupsValues"), ...componentRetryHeaders(retryGroups) },
-          body: serializeFctQuery(groupTree),
-          signal: controller.signal,
-        });
-        const data = await readFctResponse(response);
-        rememberShortforms(data?.shortforms);
-        if (!cancelled) setMaestroIncompleteResults("groups", { incomplete: data.incomplete, requestId: "", message: data.warning || data.sqlMessage || "" });
-        if (!cancelled) {
-          // A Group-by heading request is a clone of the matching Personal
-          // facet's FCT query, not a custom SELECT. Its FCT rows already carry
-          // the value and count in the established facet response contract.
-          // Do NOT parse the server's serialized SPARQL with regexes: aliases
-          // and formatting are compiler details, not data semantics.
-          const responseValues = decodeFctFacetGroupRows(
+        const groupXml = serializeFctQuery(groupTree);
+        let responseValues: FctResult[];
+        let responseIncomplete = false;
+        let responseWarning = '';
+        const compiledGroup = !isGroupByCategory && !selectedGroupByOption.anchorId && !queryTreeHasStatuses(queryTree)
+          ? compileFctXmlToSparql(groupXml)
+          : null;
+        if (compiledGroup && compiledGroup.view === FCT_VIEW_TYPES.LIST &&
+            compiledGroup.statusBindings.length === 0 && groupTree.attributes.addr) {
+          const response = await maestroQueryFetch('/proxy/api/sparql', {
+            method: 'POST', cache: 'no-store', signal: controller.signal,
+            headers: {'x-maestro-view-tab': 'groups', 'x-maestro-view-ribbon': 'presentation',
+              'Content-Type': 'application/json', ...proxyDebugHeaders('group-values-aggregate-sparql', 'GroupsAggregateSparql')},
+            body: JSON.stringify({ addr: groupTree.attributes.addr, resultsQuery: { sparql: compiledGroup.query } }),
+          });
+          const payload = await response.json().catch(() => null);
+          if (!response.ok) throw new Error(`Group aggregate SPARQL returned HTTP ${response.status}: ${payload?.error ?? response.statusText}`);
+          responseValues = decodeSparqlAggregateGroupRows(payload, (uri) => toLabel(uri), effectiveResultsTotalCount);
+          responseIncomplete = response.status === 206 || response.headers.get('X-Maestro-Incomplete') === 'true';
+          responseWarning = response.headers.get('X-Maestro-Upstream-SQL-Message') ?? '';
+        } else {
+          const response = await cachedFetchFct('/proxy/api/fct', {
+            method: 'POST', cache: 'no-store',
+            headers: {'x-maestro-view-tab': 'groups', 'x-maestro-view-ribbon': 'presentation', 'Content-Type': 'text/xml; charset=utf-8', ...proxyDebugHeaders('group-values-fct', 'GroupsValues'), ...componentRetryHeaders(retryGroups) },
+            body: groupXml,
+            signal: controller.signal,
+          });
+          const data = await readFctResponse(response);
+          rememberShortforms(data?.shortforms);
+          responseIncomplete = data.incomplete;
+          responseWarning = data.warning || data.sqlMessage || '';
+          responseValues = decodeFctFacetGroupRows(
             Array.isArray(data.results) ? data.results : [],
             (uri) => toLabel(uri), effectiveResultsTotalCount,
           );
+        }
+        if (!cancelled) setMaestroIncompleteResults('groups', { incomplete: responseIncomplete, requestId: '', message: responseWarning });
+        if (!cancelled) {
           // Virtuoso's classes facet can omit grouped rows although the same
           // Categories widget already has valid class/count pairs. Reuse the
           // existing facet projection only for Category grouping and only when

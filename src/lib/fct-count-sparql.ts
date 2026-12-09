@@ -43,7 +43,7 @@ function iriTerm(value: string | undefined, namespaces: Readonly<Record<string,s
   if (prefixed && !namespace && !["http", "https", "urn", "mailto", "ftp", "file", "data", "tag", "tel", "did", "ipfs"].includes(prefixed[1].toLowerCase())) return null;
   const resolved = namespace ? factory.expand(value) : value;
   if (!/^[A-Za-z][A-Za-z0-9+.-]*:/.test(resolved) || /[<>"{}|^\\\u0000-\u0020]/.test(resolved)) return null;
-  return \`<\${resolved}>\`;
+  return `<${resolved}>`;
 }
 
 function valueTerm(node: FctQueryNode, namespaces: Readonly<Record<string,string>> = {}): string | null {

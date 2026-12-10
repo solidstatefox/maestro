@@ -24,22 +24,22 @@ const normalize = (s: string) => stripLeadingPrefixes(s).replace(/\s+/g, " ").tr
 test("bookmark counted LIST wraps the exact Results population and preserves the c1/ct contract", () => {
   const results = compile(bookmarkXml('type="text"'));
   const facet = compile(bookmarkXml('type="list" count-expr="COUNT(DISTINCT ?a)" sort-desc="COUNT(DISTINCT ?a)"'));
-  assert.match(normalize(facet.query), /^SELECT \\?a_out_c1 \\(COUNT\\(\\*\\) AS \\?a_out_ct\\) WHERE/);
-  assert.match(facet.query, /SELECT DISTINCT \\(\\?f AS \\?a_out_c1\\) \\?a/);
-  assert.match(facet.query, /GROUP BY \\?a_out_c1/);
-  assert.match(facet.query, /ORDER BY DESC \\(\\?a_out_ct\\)/);
+  assert.match(normalize(facet.query), /^SELECT \?a_out_c1 \(COUNT\(\*\) AS \?a_out_ct\) WHERE/);
+  assert.match(facet.query, /SELECT DISTINCT \(\?f AS \?a_out_c1\) \?a/);
+  assert.match(facet.query, /GROUP BY \?a_out_c1/);
+  assert.match(facet.query, /ORDER BY DESC \(\?a_out_ct\)/);
   assert.match(facet.query, /LIMIT 30 OFFSET 0/);
-  assert.doesNotMatch(facet.query, /SELECT \\(\\?f AS \\?a_out_c1\\) \\(COUNT\\(DISTINCT \\?a\\)/);
+  assert.doesNotMatch(facet.query, /SELECT \(\?f AS \?a_out_c1\) \(COUNT\(DISTINCT \?a\)/);
   assert.equal(facet.target, results.target);
   assert.equal(facet.timeoutMs, 20000);
   assert.equal(facet.view, "list");
-  assert.doesNotMatch(facet.query, /GROUP BY \\?f|COUNT\\(DISTINCT \\?a\\) AS \\?a_out_ct/);
+  assert.doesNotMatch(facet.query, /GROUP BY \?f|COUNT\(DISTINCT \?a\) AS \?a_out_ct/);
 });
 
 test("legacy root ordering is ignored; explicit counted LIST ordering and pagination stay server-side", () => {
   const { query } = compile(bookmarkXml('type="list" count-expr="COUNT(DISTINCT ?a)" sort-desc="COUNT(DISTINCT ?a)"', "yes", 30));
   const body = stripLeadingPrefixes(query);
-  assert.match(body, /GROUP BY \\?a_out_c1\\nORDER BY DESC \\(\\?a_out_ct\\)\\nLIMIT 30\\nOFFSET 30$/);
+  assert.match(body, /GROUP BY \?a_out_c1\nORDER BY DESC \(\?a_out_ct\)\nLIMIT 30\nOFFSET 30$/);
   assert.equal((body.match(/\bLIMIT\b/g) ?? []).length, 1);
   assert.equal((body.match(/\bOFFSET\b/g) ?? []).length, 1);
 });
@@ -66,9 +66,10 @@ test("federated status conditions belong to the unpaginated distinct population 
     defaultStatusAddr: "urn:test:status@https://example.org/sparql",
   }, "en");
   const body = stripLeadingPrefixes(query);
-  assert.match(body, /^SELECT \\?a_out_c1\\s+\\(COUNT\\(\\*\\) AS \\?a_out_ct\\)\\nWHERE/);
-  assert.match(body, /SELECT DISTINCT \\(\\?f AS \\?a_out_c1\\) \\?a/);\n  assert.match(body, /GROUP BY \\?a_out_c1/);
-  assert.match(body, /ORDER BY DESC \\(\\?a_out_ct\\)/);
+  assert.match(body, /^SELECT \?a_out_c1\s+\(COUNT\(\*\) AS \?a_out_ct\)\nWHERE/);
+  assert.match(body, /SELECT DISTINCT \(\?f AS \?a_out_c1\) \?a/);
+  assert.match(body, /GROUP BY \?a_out_c1/);
+  assert.match(body, /ORDER BY DESC \(\?a_out_ct\)/);
   assert.match(body, /PREFIX ns\d+: <http:\/\/demo\.openlinksw\.com\/>/);
   assert.match(body, /SERVICE ns\d+:sparql/);
   assert.match(body, /PREFIX ns\d+: <urn:test:>/);

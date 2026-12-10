@@ -58,6 +58,7 @@ export type CompiledFctQuery = {
    * Its existence, unlike paginated LIST/LIST_COUNT rows, is SHACL evidence. */
   datatypeEvidenceQuery?: string;
   datatypeEvidenceViewId?: string;
+  datatypeEvidencePredicate?: string;
   /** Cheap population-scoped ASK; omit aggregate for resource-only properties. */
   datatypeLiteralProbeQuery?: string;
   /** A literal-focused DESCRIBE projects incoming Roles as SPARQL SELECT triples. */
@@ -1901,6 +1902,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
   let query: string;
   let datatypeEvidenceQuery: string | undefined;
   let datatypeEvidenceViewId: string | undefined;
+  let datatypeEvidencePredicate: string | undefined;
   let datatypeLiteralProbeQuery: string | undefined;
   // A Personal facet's values are enumerated through a view on a relationship.
   // The datatype aggregate examines the ENTIRE scoped value population before
@@ -1946,6 +1948,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const predicateTerm = iri(viewParent.attributes.iri ?? "", iriContext);
     if (!predicateTerm) throw new Error("Facet datatype evidence requires an absolute predicate IRI.");
     datatypeEvidenceViewId = viewNode?.attributes.id;
+    datatypeEvidencePredicate = predicateTerm.kind === "iri" ? predicateTerm.value : undefined;
     datatypeEvidenceQuery = buildStatusSelect({ directives,
       projections: [
         { expression: termExpr(predicateTerm), as: outputVariable("predicate") },
@@ -2781,6 +2784,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     statusBindings: state.statusBindings,
     datatypeEvidenceQuery,
     datatypeEvidenceViewId,
+    datatypeEvidencePredicate,
     datatypeLiteralProbeQuery,
     describeLiteral,
     describeExpanded,

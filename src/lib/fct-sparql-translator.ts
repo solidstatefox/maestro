@@ -2687,7 +2687,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       // projected as an aliased grouped term in the same aggregate SELECT.
       // Keep the RDF term in the inner DISTINCT population, then count those
       // rows in an outer query grouped by the projected value variable.
-      const distinctCountVariable = /^COUNT\\s*\\(\\s*DISTINCT\\s+(\\?[a-z][a-z0-9]*)\\s*\\)$/i.exec(producerCountSource)?.[1];
+      const distinctCountVariable = /^COUNT\s*\(\s*DISTINCT\s+(\?[a-z][a-z0-9]*)\s*\)$/i.exec(producerCountSource)?.[1];
       if (distinctCountVariable) {
         const value = outputVariable("c1");
         const count = outputVariable("ct");

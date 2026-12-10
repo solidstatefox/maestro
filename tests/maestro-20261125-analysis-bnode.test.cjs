@@ -15,7 +15,7 @@ const builtin = load('src/lib/builtin-analyses.ts');
 test('initial inverse role identification does not expand siblings; explicit exploration bounds nodes before descriptions',()=>{
  const input={compiledSelect:'SELECT ?c1 WHERE { ?s <urn:p> ?c1 } LIMIT 24',graphs:['urn:g'],preferredLanguage:'all',limit:100,windowLimit:24};
  for(const [direction,pattern] of [['forward','?parent <urn:p> ?node .'],['reverse','?node <urn:p> ?parent .']]) {
- const opts={...input,focusRelationship:{predicate:'urn:p',direction}};
+ const opts={...input,candidateNodeId:'a',focusRelationship:{predicate:'urn:p',direction}};
  const q=bnode.buildBlankNodeRecordSparql(opts);
  assert.ok(q.includes(`GRAPH ?parentGraph { ${pattern} }`));
  assert.ok(!q.includes('?seed'));assert.ok(!q.includes('GROUP BY'));assert.ok(!q.includes('ORDER BY DESC(?candidate)'));

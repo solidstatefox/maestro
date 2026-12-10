@@ -14,7 +14,22 @@ const compiled = ts.transpileModule(input, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 const moduleExports = {};
-const sandbox = { exports: moduleExports, require, JSON, Map, Error, RegExp, String, Boolean, Array, Object };
+const fctVarExports = {};
+const fctVarFilename = path.resolve(process.cwd(), 'src/lib/fct-inline-expressions.ts');
+const fctVarJs = ts.transpileModule(fs.readFileSync(fctVarFilename, 'utf8'), {
+  fileName: fctVarFilename,
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+vm.runInNewContext(fctVarJs, {
+  exports: fctVarExports,
+  require: (name) => name === "./fct-node-identity" ? { isValidFctNodeId: (id) => /^[a-z][a-z0-9]*$/.test(id) } : require(name),
+}, { filename: fctVarFilename });
+assert.equal(fctVarExports.fctCountVar("a"), "?a_ct");
+assert.equal(fctVarExports.fctOutputCountVar("a"), "?a_out_ct");
+assert.equal(fctVarExports.fctOutputColumnVar("a", "c1"), "?a_out_c1");
+assert.equal(fctVarExports.fctOutputVar("a", "n"), "?a_ct");
+assert.equal(fctVarExports.fctOutputColumnVar("a", "min"), "?a_out_min");
+const sandbox = { exports: moduleExports, require: (name) => name === "../fct-inline-expressions" ? fctVarExports : require(name), JSON, Map, Error, RegExp, String, Boolean, Array, Object };
 vm.runInNewContext(compiled, sandbox, { filename });
 const api = moduleExports;
 
@@ -53,10 +68,10 @@ assert.equal(allocate('a-b'), 'sh0');
 assert.equal(allocate('a_b'), 'sh1', 'punctuation-normalization collisions must not occur');
 assert.equal(allocate('ü'), 'sh2', 'generated identifiers must remain SPARQL-safe');
 
-const compiledSelect = 'DEFINE input:inference "facets"\nSELECT DISTINCT ?c1 WHERE { ?c1 <urn:p> ?b . } LIMIT 5';
-const q = api.buildBlankNodeRecordSparql({ compiledSelect, graphs: ['urn:g'], preferredLanguage: 'en', limit: 50 });
+const compiledSelect = 'DEFINE input:inference "facets"\nSELECT DISTINCT (?s1 AS ?a_out_c1) WHERE { ?s1 <urn:p> ?b . } LIMIT 5';
+const q = api.buildBlankNodeRecordSparql({ compiledSelect, candidateNodeId: "a", graphs: ['urn:g'], preferredLanguage: 'en', limit: 50 });
 assert.match(q, /^DEFINE input:inference "facets"\nSELECT \?node/);
-assert.match(q, /BIND\(\?c1 AS \?node\)/);
+assert.match(q, /BIND\(\?a_out_c1 AS \?node\)/);
 assert.match(q, /FILTER\(isBlank\(\?node\)\)/);
 assert.match(q, /GRAPH \?recordGraph \{ \?node \?predicate \?object/);
 assert.match(q, /GRAPH \?recordGraph \{ \?object \?predicate \?node/);
@@ -65,7 +80,7 @@ assert.match(q, /LIMIT 50$/);
 const local = api.buildBlankNodeRecordSparql({ compiledSelect, graphs: [], preferredLanguage: 'all', limit: 50 });
 assert.doesNotMatch(local, /GRAPH \?recordGraph/);
 assert.match(local, /FILTER\(true\)/);
-assert.throws(() => api.buildBlankNodeRecordSparql({ compiledSelect: 'DESCRIBE ?c1', graphs: [], preferredLanguage: 'en', limit: 50 }));
+assert.throws(() => api.buildBlankNodeRecordSparql({ compiledSelect: 'DESCRIBE ?c1', candidateNodeId: 'a', graphs: [], preferredLanguage: 'en', limit: 50 }));
 
 const records = api.parseBlankNodeRecordBindings([
   { node: { type: 'bnode', value: 'b1' }, predicate: { type: 'uri', value: 'urn:label' }, object: { type: 'literal', value: 'A & B', 'xml:lang': 'en' }, direction: { type: 'literal', value: 'property' } },

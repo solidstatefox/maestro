@@ -51,8 +51,8 @@ export async function loadBlankNodeRecord(input: Input): Promise<Result> {
   view.setAttribute("limit", String(seedLimit));
   const sourceXml = new XMLSerializer().serializeToString(document);
   const compiled = compileFctXmlToSparql(sourceXml, undefined, false, false, false, false, undefined, input.preferredLanguage);
-  if (compiled.view !== "list-values" || compiled.limit > seedLimit) throw new Error("Expected a bounded blank-node list-values query.");
-  const query = buildBlankNodeRecordSparql({ compiledSelect: compiled.query, focusRelationship: compiled.focusRelationship,
+  if (compiled.view !== "list-values" || compiled.limit > seedLimit || !compiled.rootNodeId) throw new Error("Expected a bounded blank-node list-values query with a canonical root node ID.");
+  const query = buildBlankNodeRecordSparql({ compiledSelect: compiled.query, candidateNodeId: compiled.rootNodeId, focusRelationship: compiled.focusRelationship,
     graphs, immediateParent: input.immediateParent, expansion: input.expansion, windowLimit,
     preferredLanguage: input.preferredLanguage, limit: rowLimit });
   const key = JSON.stringify([addr, sourceXml, query, configuredTimeoutMs("record-blank-node RecordDescription"), input.retryRevision ?? 0, maxResponseBytes]);

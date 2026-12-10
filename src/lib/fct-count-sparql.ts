@@ -7,7 +7,7 @@ import type { FctQueryNode, FctQueryTree } from "./fct-query";
 import { normalizeFctValue } from "./fct-value-policy";
 import { buildVirtuosoFullTextExpression } from "./virtuoso-full-text";
 import { guardedNumericRangeFilter, numericFacetBinding, NUMERIC_FACET_PROJECTION, isNativeNumericDatatype, isCoercibleNumericLexical } from "./virtuoso-numeric-coercion";
-import { fctVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
+import { fctCountVar, fctOutputCountVar, fctOutputColumnVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
 import { createFctIriContext } from "./fct-iri";
 import { calendarLexicalFilter } from "./temporal-domain-bounds";
 
@@ -382,9 +382,9 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
   // Canonical node IDs never contain underscores. Reserve underscore suffixes
   // for every compiler-owned scalar/domain projection, including this count.
   const countOwner = /^[a-z][a-z0-9]*$/.test(rootId ?? "") ? rootId : "a";
-  const countAlias = fctVar(countOwner, "ct");
+  const countAlias = fctCountVar(countOwner);
   let countProjectionAlias = countAlias;
-  const domainAlias = (name: string) => fctVar(countOwner, `out_${name.toLowerCase()}`);
+  const domainAlias = (name: string) => name.toLowerCase() === "ct" ? fctOutputCountVar(countOwner) : fctOutputColumnVar(countOwner, name);
   const domainCountAlias = domainAlias("ct");
   const subjects = new Map([...referencedSubjects].map(([id, name]) => [id, `?${name}`]));
   const graphAddress = tree.attributes.addr ?? "";

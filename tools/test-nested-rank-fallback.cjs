@@ -11,7 +11,7 @@ assert.ok(line, "SPARQL route must define rank-only fallback expression");
 const literal = line.trim().replace(/^const ranking = /, "").replace(/;$/, "");
 const rankSort = vm.runInNewContext(literal);
 assert.ok(rankSort instanceof Object || typeof rankSort.test === "function");
-const record = 'SELECT ?node WHERE { { SELECT DISTINCT (?s1 AS ?c1) WHERE { ?s1 a <https://schema.org/Person> } ORDER BY DESC (<LONG::IRI_RANK>(?s1)) LIMIT 30 OFFSET 0 } BIND(?c1 AS ?node) FILTER(isBlank(?node)) } LIMIT 10000';
+const record = 'SELECT ?node WHERE { { SELECT DISTINCT (?s1 AS ?c1) WHERE { ?s1 a <https://schema.org/Person> } ORDER BY DESC (<LONG::IRI_RANK>(?s1)) LIMIT 30 OFFSET 0 } BIND(?a_out_c1 AS ?node) FILTER(isBlank(?node)) } LIMIT 10000';
 const expected = record.replace('ORDER BY DESC (<LONG::IRI_RANK>(?s1)) ', ' ');
 assert.equal(record.replace(rankSort, ' '), expected, "Nested rank sort must be removed");
 const custom = 'SELECT ?s WHERE { ?s ?p ?o } ORDER BY DESC (?s) LIMIT 30';

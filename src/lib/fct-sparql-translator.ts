@@ -12,7 +12,7 @@ import { effectiveMaestroLanguage, validMaestroLanguage } from "./maestro-langua
 import type { TensorEvidenceBranch } from "./tensor/compiler";
 import type { TensorEvidenceProjection } from "./tensor/evidence";
 import { sankeyEvidencePaths } from "./sankey-evidence";
-import { fctVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
+import { fctVar, fctOutputVar, fctTextValueVar, fctTextPredicateVar, fctTextResourceTypeVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
 import { createFctIriContext, type FctIriContext } from "./fct-iri";
 
 type XmlNode = {
@@ -37,6 +37,8 @@ export type TensorEvidenceStage = { branches: readonly TensorEvidenceBranch[] };
 export type FctSparqlView = FctViewType;
 export type CompiledFctQuery = {
   query: string;
+  /** Canonical root Query Tree ID used to derive compiler projection names. */
+  rootNodeId?: string;
   tensorEvidence?: TensorEvidenceProjection;
   view: FctSparqlView;
   limit: number;
@@ -636,9 +638,9 @@ function entityRankOrder(term: SparqlTerm): SparqlOrder {
 function fullTextPatterns(searchText: string, textProperty: string | undefined, exact: boolean, typeFilter: string, rootBinding: string, iriContext: FctIriContext): SparqlPattern[] | null {
   const search = searchTerms(searchText);
   if (!search) return null;
-  const textObject = variable(fctVar(rootBinding, "text_value").slice(1));
-  const textPredicate = variable(fctVar(rootBinding, "text_predicate").slice(1));
-  const resourceType = variable(fctVar(rootBinding, "text_resource_type").slice(1));
+  const textObject = variable(fctTextValueVar(rootBinding).slice(1));
+  const textPredicate = variable(fctTextPredicateVar(rootBinding).slice(1));
+  const resourceType = variable(fctTextResourceTypeVar(rootBinding).slice(1));
   const patterns: SparqlPattern[] = [
     { kind: "triple", subject: variable(rootBinding), predicate: textPredicate, object: textObject },
     // Keep Virtuoso's full-text index as the candidate generator for both name modes.
@@ -1515,8 +1517,11 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
   };
   // Public FCT columns keep their historic names in XML, never as raw
   // in-scope SPARQL aliases that could overlap with a canonical ?nodeId.
-  const outputVariable = (column: string): SparqlTerm =>
-    privateVariable(column === "n" ? "ct" : `out_${column.toLowerCase()}`, column);
+  const outputVariable = (column: string): SparqlTerm => {
+    const name = fctOutputVar(rootId, column);
+    bindingAliases[name.slice(1)] = column;
+    return variable(name.slice(1));
+  };
   const buildPopulation: FctValueReferenceResolver["buildPopulation"] = (targetId, valueId, ancestors, member) => {
     if ((ancestors?.size ?? 0) > 20 || ancestors?.has(valueId))
       throw new Error(`Malformed FCT Query: cyclic fromView reference at ${valueId}.`);
@@ -2758,6 +2763,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
   }
   return {
     query,
+    rootNodeId: rootId,
     view,
     bindingAliases,
     limit,

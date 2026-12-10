@@ -62,8 +62,8 @@ test("federated status conditions belong to the unpaginated distinct population 
   const body = stripLeadingPrefixes(query);
   assert.match(body, /^SELECT \?a_out_c1\s+\(COUNT\(\*\) AS \?a_out_ct\)\nWHERE \{\n  \{\n    (?:PREFIX [^\n]+\n    )*SELECT DISTINCT/);
   const inner = body.slice(body.indexOf("SELECT DISTINCT"), body.indexOf("GROUP BY ?a_out_c1"));
-  assert.match(body, /PREFIX ns\\d+: <http:\/\/demo\.openlinksw\.com\/>/);
-  assert.match(inner, /SERVICE ns\\d+:sparql/);
+  assert.match(body, /PREFIX ns\d+: <http:\/\/demo\.openlinksw\.com\/>/);
+  assert.match(inner, /SERVICE ns\d+:sparql/);
   assert.match(body, /PREFIX ns\d+: <urn:test:>/);
   assert.match(inner, /GRAPH ns\d+:status/);
   assert.match(inner, /ns\d+:Approved/);
@@ -89,8 +89,8 @@ test("existing LIST datatype evidence remains attached to the selected relations
   assert.match(evidence, /"literal"/);
   assert.match(evidence, /"iri"/);
   assert.doesNotMatch(evidence, /XMLSchema#anyURI/);
-  assert.match(evidence, /PREFIX ns\\d+: <http:\/\/example\.org\/>/);
-  assert.match(evidence, /SELECT \(ns\\d+:name AS \?a_out_predicate\)/);
+  assert.match(evidence, /PREFIX ns\d+: <http:\/\/example\.org\/>/);
+  assert.match(evidence, /SELECT \(ns\d+:name AS \?a_out_predicate\)/);
   assert.match(evidence, /DATATYPE\(\?f\)/);
   assert.equal(compiled.datatypeEvidenceViewId, "e");
   assert.equal(compiled.datatypeEvidencePredicate, "http://example.org/name");

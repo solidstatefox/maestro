@@ -470,7 +470,7 @@ test("stock John/Idaho automatically relaxes only unconfigured property bindings
  assert.deepEqual(features.filter(f=>f.provenance==="query-tree").map(f=>f.id).sort(),retained.sort());
  assert.equal(serializeFctQuery(tree),before);assert.doesNotMatch(plan.authoring.populationXml,/<axis\b|prototypical=/);
  assert.equal(plan.projection.columns.length,7);assert.equal(plan.authoring.configurationFocusId,"a");
-  assert.match(plan.sparql,/JOHN/i);assert.match(plan.sparql,/Politician/);assert.match(plan.sparql,/PREFIX ns\\d+: <http:\/\/schema\.org\/>/);assert.match(plan.sparql,/ns\\d+:Person/);
+  assert.match(plan.sparql,/JOHN/i);assert.match(plan.sparql,/Politician/);assert.match(plan.sparql,/PREFIX ns\d+: <http:\/\/schema\.org\/>/);assert.match(plan.sparql,/ns\d+:Person/);
  assert.match(plan.sparql,/birthPlace/);assert.match(plan.sparql,/governor/);assert.match(plan.sparql,/timezone/);assert.match(plan.sparql,/dstOffset/);
 });
 

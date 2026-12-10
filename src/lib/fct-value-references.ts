@@ -144,7 +144,7 @@ export function dependentFctNodeReferences<T extends ReferenceNode>(root: T, rem
         const withoutLiteralsAndIris = expression
           .replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, "")
           .replace(/<[^>]*>/g, "");
-        const referenced = new Set([...withoutLiteralsAndIris.matchAll(/\\?([a-z][a-z0-9]*)/g)].map(match => match[1]));
+        const referenced = new Set([...withoutLiteralsAndIris.matchAll(/\?([a-z][a-z0-9]*)\b/g)].map(match => match[1]));
         for (const targetId of referenced) if (ids.has(targetId)) dependents.push({
           kind: attribute, valueId: id, sourceId: parent ? nodeId(parent) : "", targetId, expression,
         });

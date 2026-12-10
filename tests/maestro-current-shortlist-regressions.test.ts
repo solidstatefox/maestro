@@ -69,7 +69,7 @@ test("Analyze header compact sizing includes the breadcrumb and sort controls", 
   assert.ok(table.includes("analysisHeaderButtonFactory"));
   assert.ok(breadcrumb.includes("analysisHeaderButtonFactory"));
   assert.ok(factory.includes("rounded-none border-0"));
-  assert.ok(table.includes("whitespace-nowrap">{column.label}</div>"));
+  assert.ok(table.includes('whitespace-nowrap">{column.label}</div>'));
 });
 
 test("Personal facet button tray has no inter-button gap", () => {

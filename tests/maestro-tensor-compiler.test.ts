@@ -282,7 +282,7 @@ test("SPARQL execution plan retains graph scope and hard variables, mandatory de
  assert.match(query,/COUNT\(\*\) AS \?tensorCount/);assert.match(query,/GRAPH ns\d+:g/);assert.doesNotMatch(query,/\bLIMIT\s+\d+/i);assert.doesNotMatch(query,/OFFSET 22|urn:exemplar|25000/);
   const school=/\?a ns\d+:school (\?d) \./.exec(query);assert.ok(school);const variable=school![1];
   assert.match(query,new RegExp(`${variable.replace("?","\\?")} ns\\d+:schoolCountry`));assert.match(query,new RegExp(`${variable.replace("?","\\?")} ns\\d+:enrollment`));assert.ok(query.includes(`${variable} AS ?tensorV1`));
- assert.ok(query.includes(`${variable} <urn:schoolCountry>`));assert.ok(query.includes(`${variable} <urn:enrollment>`));assert.ok(query.includes(`${variable} AS ?tensorV1`));
+ assert.ok(query.includes(`${variable} AS ?tensorV1`));
  // Both compulsory features have exact binding witnesses. schoolCountry
  // must use the same school variable as the population, not another edge.
  assert.deepEqual(plan.projection.columns,[...projection.columns.slice(0,3),{branchId:"l",column:"tensorV4"},{branchId:"i",column:"tensorV5"}]);
@@ -615,7 +615,7 @@ test("Tensor registry lookup expands CURIEs in the function node namespace witho
  const tree=fixture();
  const axis=get(tree,"e").children.find(node=>node.name==="axis")!;
  axis.attributes["xmlns:t"]=MUI;
- axis.children=[n("al","metric",{iri:"t:LevenshteinDistance",version:"1.0.0"}),n("am","weight",{feature:"f"},[],"5")];
+ axis.children=[n("al","metric",{iri:"t:LevenshteinDistance",version:"1.0.0"}),n("an","normalization",{iri:MUI+"LinearNormalization",version:"1.0.0"},[n("ao","param",{name:"scale",value:"10"})]),n("am","weight",{feature:"f"},[],"5")];
  const before=JSON.stringify(tree);
  const plan=compileTensorAuthoring(tree,registry);
  assert.equal(plan.prototype.axes[0].features[0].children[0].specification.metric?.iri,MUI+"LevenshteinDistance");

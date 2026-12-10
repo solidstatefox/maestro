@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import { initializeMaestroStorage, maestroStorageGet, maestroStorageSet } from "@/lib/maestro-storage";
 
 export const MAESTRO_VISUAL_THEMES = ["default","nexus","tally","moxie","muse","quanta","wander"] as const;
@@ -75,7 +76,7 @@ function ThemeSettingsRestorer({
   return null;
 }
 
-export function ThemeProvider({ children }: { children: React.ReactNode }) {
+export function ThemeProvider({ children }: { children: ReactNode }) {
   const [visualTheme, setVisualThemeState] = useState<MaestroVisualTheme>("default");
   const [colorMode, setColorModeState] = useState<MaestroColorMode>("system");
   const [ready, setReady] = useState(false);

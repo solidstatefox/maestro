@@ -7,13 +7,13 @@ const ts = require('typescript');
 const { readSource: source, normalizeSourceText } = require('./source-text.cjs');
 function load(file) {
  const exports = {};
- vm.runInNewContext(ts.transpileModule(source(file), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,require(name){if(name==='./lifecycle')return {};throw Error(name);}});
+ vm.runInNewContext(ts.transpileModule(source(file), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,require(name){if(name==='./lifecycle')return {};if(name==='../fct-inline-expressions')return {fctOutputColumnVar:(id,column)=>`?${id}_out_${column.toLowerCase()}`};throw Error(name);}});
  return exports;
 }
 const bnode = load('src/lib/bnode/index.ts');
 const builtin = load('src/lib/builtin-analyses.ts');
 test('initial inverse role identification does not expand siblings; explicit exploration bounds nodes before descriptions',()=>{
- const input={compiledSelect:'SELECT ?c1 WHERE { ?s <urn:p> ?c1 } LIMIT 24',graphs:['urn:g'],preferredLanguage:'all',limit:100,windowLimit:24};
+ const input={compiledSelect:'SELECT (?c1 AS ?a_out_c1) WHERE { ?s <urn:p> ?c1 } LIMIT 24',graphs:['urn:g'],preferredLanguage:'all',limit:100,windowLimit:24};
  for(const [direction,pattern] of [['forward','?parent <urn:p> ?node .'],['reverse','?node <urn:p> ?parent .']]) {
  const opts={...input,candidateNodeId:'a',focusRelationship:{predicate:'urn:p',direction}};
  const q=bnode.buildBlankNodeRecordSparql(opts);

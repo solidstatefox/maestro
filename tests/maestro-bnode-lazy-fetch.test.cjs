@@ -11,7 +11,7 @@ function load(rel, modules = {}, globals = {}) {
     {exports, require(name){if (Object.hasOwn(modules,name)) return modules[name];throw Error(`Unexpected import ${name}`);}, AbortController, DOMException, ...globals});
   return exports;
 }
-const api = load('src/lib/bnode/index.ts',{'./lifecycle':{}});
+const api = load('src/lib/bnode/index.ts',{'./lifecycle':{},'../fct-inline-expressions':{fctOutputColumnVar:(id,column)=>`?${id}_out_${column.toLowerCase()}`}});
 const rank = load('src/lib/virtuoso-query-fallbacks.ts');
 const errors = load('src/lib/upstream-error.ts',{},{Error});
 function fixture(fetch, {ranked=false,limits={window:100,rows:2000,responseMiB:8}}={}) {

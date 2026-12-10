@@ -31,15 +31,19 @@ export async function fctRead(xml: string, signal?: AbortSignal, scope: MaestroQ
   let requestBody = xml;
   let contentType = "text/xml; charset=utf-8";
   if (view) {
-    const viewId = view.getAttribute("id") ?? "";
-    const predicateIri = view.parentElement?.getAttribute("iri") ?? "";
-    if (!viewId || !predicateIri) throw new Error("Datatype evidence requires a view ID and predicate IRI.");
-    // The client performs indexdb.exist(predicate_iri); the server receives
-    // only this boolean and never probes IndexedDB itself.
-    const exists = await hasPredicateDatatypeEvidence(predicateIri);
-    signal?.throwIfAborted();
-    requestBody = JSON.stringify({ queryXml: xml, datatypeEvidence: { [viewId]: exists } });
-    contentType = "application/json; charset=utf-8";
+    // Reuse the authoritative FCT compiler to expand a CURIE to the same
+    // absolute predicate IRI used by the server's datatype evidence query.
+    const compiled = compileFctXmlToSparql(xml);
+    const viewId = compiled.datatypeEvidenceViewId;
+    const predicateIri = compiled.datatypeEvidencePredicate;
+    if (viewId && predicateIri) {
+      // The client performs indexdb.exist(predicate_iri); the server receives
+      // only this boolean and never probes IndexedDB itself.
+      const exists = await hasPredicateDatatypeEvidence(predicateIri);
+      signal?.throwIfAborted();
+      requestBody = JSON.stringify({ queryXml: xml, datatypeEvidence: { [viewId]: exists } });
+      contentType = "application/json; charset=utf-8";
+    }
   }
   const response = await cachedFetchFct("/proxy/api/fct", { method: "POST", cache: "no-store", signal,
     headers: {"x-maestro-view-tab": scope.tab, "x-maestro-view-ribbon": scope.ribbon, "Content-Type": contentType }, body: requestBody });

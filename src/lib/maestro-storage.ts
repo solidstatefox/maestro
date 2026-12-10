@@ -137,8 +137,13 @@ function normalizePredicateDatatypeEvidence(value: unknown): PredicateDatatypeEv
     .filter(item => item && typeof item.format === "string" && item.format && Number.isFinite(item.count) && item.count > 0)
     .map(item => ({ format: item.format, count: item.count })) : [];
   return {
-    original: Array.isArray(entry.original) ? [...new Set(entry.original.filter((item): item is string => typeof item === "string" && !!item))] : [],
-    discovered: Array.isArray(entry.discovered) ? [...new Set(entry.discovered.filter((item): item is string => typeof item === "string" && !!item))] : [],
+    // Before term-kind was persisted, the evidence compiler used xsd:anyURI
+    // as a fallback for RDF IRIs. Discard that legacy false-positive so it
+    // cannot suppress a fresh evidence request or masquerade as a literal type.
+    original: Array.isArray(entry.original) ? [...new Set(entry.original.filter((item): item is string =>
+      typeof item === "string" && !!item && item !== "http://www.w3.org/2001/XMLSchema#anyURI"))] : [],
+    discovered: Array.isArray(entry.discovered) ? [...new Set(entry.discovered.filter((item): item is string =>
+      typeof item === "string" && !!item && item !== "http://www.w3.org/2001/XMLSchema#anyURI"))] : [],
     iriCount: Number.isSafeInteger(entry.iriCount) && (entry.iriCount ?? 0) > 0 ? entry.iriCount! : 0,
     nativeFinite: entry.nativeFinite === true ? true : entry.nativeFinite === false ? false : null,
     dateFormats: [...new Map(dateFormats.map(item => [item.format, item])).values()],

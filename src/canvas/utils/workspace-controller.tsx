@@ -4551,7 +4551,10 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
     try {
       return mergeValuesQueryClone(populationExecutionXml, projectionColumns,
         projectedPageTerms.slice(0, LIST_VALUES_MAX_RESOURCES));
-    } catch { return ""; }
+    } catch (error) {
+      browserLog.warn("results.list-values.xml-build-failed", error);
+      return "";
+    }
   })();
   const projectionGraph = (queryTree.attributes.addr ?? "").split("@")[0];
   const resultsListValuesSparql = resultsListValuesXml && resultListValuesDebug?.xml === resultsListValuesXml

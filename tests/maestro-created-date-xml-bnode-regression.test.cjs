@@ -27,13 +27,14 @@ test('Broom resets like Home, widens the graph address, and leaves the graph tex
 
 test('Merged Values XML Code Block does not format an empty projection source', () => {
   const pane = read('src/canvas/center/pane.tsx');
-  assert.match(pane, /resultsListValuesXml \? xmlFormat\(resultsListValuesXml, \{ indentation: "  " \}\) : "<!-- No Merged Values XML is available:/);
+  assert.match(pane, /resultsListValuesXml \? xmlFormat\(resultsListValuesXml, \{ indentation: "  " \}\) : "<!-- No Merged Values XML source was generated./);
 });
 
 test('blank-node Records remain on their independent request-scoped loading path', () => {
   const workspace = read('src/canvas/utils/workspace-controller.tsx');
   const loader = read('src/lib/bnode/client-record.ts');
   assert.match(workspace, /results\.filter\(item => item\.uri && item\.termType !== "bnode"\)/);
+  assert.match(workspace, /browserLog\.warn\("results\.list-values\.xml-build-failed", error\)/);
   assert.match(workspace, /await loadBlankNodeRecord\(/);
   assert.match(loader, /responseScope: "request"/);
   assert.match(loader, /buildBlankNodeRecordSparql\(/);

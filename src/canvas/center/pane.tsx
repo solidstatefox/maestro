@@ -447,7 +447,7 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                     code={isLiveBrowseQueryXml && liveQueryXmlEditing ? liveQueryXmlDraft : ribbonSource ? (ribbonInspectorXml && ribbonSource.xml ? ribbonSource.xml : ribbonSource.code) : querySourceFormat === "xml" ? prettyQueryXml
                       : querySourceFormat === "sparql" ? sourceSparql
                       : querySourceFormat === "alphabet-xml" ? xmlFormat(alphabetQueryXml, { indentation: "  " })
-                      : querySourceFormat === "list-values-xml" && showResultBadges ? (resultsListValuesXml ? xmlFormat(resultsListValuesXml, { indentation: "  " }) : "<!-- No Merged Values XML is available: this Results page has no URI or literal resources eligible for projection. -->")
+                      : querySourceFormat === "list-values-xml" && showResultBadges ? (resultsListValuesXml ? xmlFormat(resultsListValuesXml, { indentation: "  " }) : "<!-- No Merged Values XML source was generated. The page may have no eligible URI/literal terms; inspect browser diagnostics if unexpected. -->")
                       : querySourceFormat === "list-values-sparql" && showResultBadges ? resultsListValuesSparql
                       : querySourceFormat === "response" ? resultsRawResponse
                       : alphabetSparql}

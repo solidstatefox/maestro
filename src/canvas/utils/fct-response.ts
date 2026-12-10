@@ -190,7 +190,7 @@ export function escapeXmlText(value: string): string {
 }
 
 export type ParsedFctResponse = {
-  datatypeEvidence?: Array<{ predicate: string; datatype: string; originalDatatype?: string; nativeFinite?: boolean; dateFormat?: string; count: number }>;
+  datatypeEvidence?: Array<{ predicate: string; datatype?: string; originalDatatype?: string; termKind: "literal" | "iri"; nativeFinite?: boolean; dateFormat?: string; count: number }>;
   evidenceViewId?: string;
   evidenceStatus?: "cached" | "complete" | "unavailable" | "not-requested";
   sparql: string;
@@ -267,8 +267,12 @@ const dbActivity = getText("db-activity");
   const evidenceViewId = evidenceNode?.getAttribute("view-id") ?? undefined;
   const evidenceStatus = evidenceNode?.getAttribute("status") as ParsedFctResponse["evidenceStatus"];
   const datatypeEvidence = evidenceNode ? byLocalName(evidenceNode, "datatype").map(e => ({
-    predicate: e.getAttribute("predicate") ?? "", datatype: e.getAttribute("iri") ?? "", originalDatatype: e.getAttribute("originalDatatype") ?? undefined, nativeFinite: e.getAttribute("nativeFinite") === "1" ? true : e.getAttribute("nativeFinite") === "0" ? false : undefined, dateFormat: e.getAttribute("dateFormat") ?? undefined, count: Number(e.getAttribute("count") ?? "0"),
-  })).filter(e => e.predicate && e.datatype && Number.isFinite(e.count) && e.count > 0) : [];
+    predicate: e.getAttribute("predicate") ?? "", datatype: e.getAttribute("iri") || undefined,
+    originalDatatype: e.getAttribute("originalDatatype") || undefined,
+    termKind: e.getAttribute("term-kind") === "iri" ? "iri" as const : "literal" as const,
+    nativeFinite: e.getAttribute("nativeFinite") === "1" ? true : e.getAttribute("nativeFinite") === "0" ? false : undefined,
+    dateFormat: e.getAttribute("dateFormat") ?? undefined, count: Number(e.getAttribute("count") ?? "0"),
+  })).filter(e => e.predicate && (e.termKind === "iri" || Boolean(e.datatype)) && Number.isFinite(e.count) && e.count > 0) : [];
   // Only completed evidence for the requested view updates the canonical registry.
   if (evidenceStatus === "complete" && datatypeEvidence.length) {
     void updatePredicateDatatypeEvidence(datatypeEvidence).catch(error => {

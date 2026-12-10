@@ -167,6 +167,13 @@ export async function getPredicateDatatypeEvidence(predicateIri: string): Promis
   catch { return emptyPredicateDatatypeEvidence(); }
 }
 
+/** True only when IndexedDB contains usable datatype evidence for this predicate. */
+export async function hasPredicateDatatypeEvidence(predicateIri: string): Promise<boolean> {
+  const evidence = await getPredicateDatatypeEvidence(predicateIri);
+  return evidence.original.length > 0 || evidence.discovered.length > 0
+    || evidence.nativeFinite !== null || evidence.dateFormats.length > 0;
+}
+
 /** /fct response parsing is the only writer. Evidence is append/merge-only. */
 let predicateDatatypeWriteQueue: Promise<void> = Promise.resolve();
 export function updatePredicateDatatypeEvidence(entries: PredicateDatatypeEntry[]): Promise<void> {

@@ -1429,16 +1429,6 @@ useEffect(() => {
   // Reuse result-set metadata for the exact scoped query before issuing a breadcrumb-only request.
   
 
-  function setMainViewType(node: FctQueryNode, type: string): FctQueryNode {
-    return {
-      ...node,
-      attributes: (node.uiKey === "query-view" || node.id === "query-view")
-        ? { ...node.attributes, type, offset: "0" }
-        : node.attributes,
-      children: node.children.map((child) => setMainViewType(child, type)),
-    };
-  }
-
   /** Navigate from a Record predicate to that predicate URI as a new root. */
   const openRecordPropertyUri = (uri: string) => {
     if (!uri.trim()) return;
@@ -1453,7 +1443,7 @@ useEffect(() => {
     };
     const currentView = findView(queryTree.children);
     const rootView: FctQueryNode = currentView
-      ? { ...currentView, attributes: { ...currentView.attributes, type: FCT_VIEW_TYPES.LIST, offset: "0", index: "" }, children: [] }
+      ? { ...setMainBrowseViewType(currentView, FCT_VIEW_TYPES.LIST), attributes: { ...setMainBrowseViewType(currentView, FCT_VIEW_TYPES.LIST).attributes, index: "" } }
       : { id: "query-view", name: "view", attributes: { type: FCT_VIEW_TYPES.LIST, limit: "30", offset: "0" }, children: [] };
     const freshTree = { ...queryTree, children: [rootView] };
     const rooted = workbenchQueryTreeApi.setValue(freshTree, null, [{ text: uri, datatype: "uri" }], {
@@ -1528,7 +1518,7 @@ useEffect(() => {
     };
     const oldView = findView(queryTree.children);
     const newView: FctQueryNode = oldView
-      ? { ...oldView, attributes: { ...oldView.attributes, type: FCT_VIEW_TYPES.LIST, offset: "0", index: "" }, children: [] }
+      ? { ...setMainBrowseViewType(oldView, FCT_VIEW_TYPES.LIST), attributes: { ...setMainBrowseViewType(oldView, FCT_VIEW_TYPES.LIST).attributes, index: "" } }
       : { id: "query-view", name: "view", attributes: { type: FCT_VIEW_TYPES.LIST, limit: "30", offset: "0" }, children: [] };
     const freshRoot = { ...queryTree, children: [newView] };
     replaceQueryTree(workbenchQueryTreeApi.setValue(freshRoot, null, [{ text: uri, datatype: "uri" }], {
@@ -1559,7 +1549,7 @@ useEffect(() => {
         ...queryTree,
         children: queryTree.children
           .filter((node) => (node.uiKey !== "query-text" && node.id !== "query-text"))
-          .map((node) => setMainViewType(node, FCT_VIEW_TYPES.TEXT)),
+          .map((node) => setMainBrowseViewType(node, FCT_VIEW_TYPES.TEXT)),
       };
       replaceQueryTree(workbenchQueryTreeApi.setValue(withoutSearch, null, [], {
         replaceExisting: true,
@@ -1580,7 +1570,7 @@ useEffect(() => {
         ...queryTree,
         children: queryTree.children
           .filter((node) => node.name !== "text")
-          .map((node) => setMainViewType(node, FCT_VIEW_TYPES.LIST)),
+          .map((node) => setMainBrowseViewType(node, FCT_VIEW_TYPES.LIST)),
       };
       // Re-entering URI mode must also cross the XState gate. A stale saved
       // free-text draft is never allowed to create an invalid <value>.
@@ -1620,7 +1610,7 @@ useEffect(() => {
       ...queryTree,
       children: queryTree.children
         .filter((node) => (node.uiKey !== "query-text" && node.id !== "query-text"))
-        .map((node) => setMainViewType(node, FCT_VIEW_TYPES.TEXT)),
+        .map((node) => setMainBrowseViewType(node, FCT_VIEW_TYPES.TEXT)),
     };
     const withoutUri = workbenchQueryTreeApi.setValue(withoutSearch, null, [], {
       replaceExisting: true,
@@ -3796,7 +3786,7 @@ useEffect(() => {
     const server = address.includes("@") ? address.slice(address.indexOf("@") + 1) : "";
     const existingView = findQueryNode(queryTree.children, "query-view");
     const nextView: FctQueryNode = existingView
-      ? { ...existingView, attributes: { ...existingView.attributes, type: FCT_VIEW_TYPES.TEXT, offset: "0" }, children: [] }
+      ? setMainBrowseViewType(existingView, FCT_VIEW_TYPES.TEXT)
       : { id: "query-view", name: "view", attributes: { type: FCT_VIEW_TYPES.TEXT, limit: "30", offset: "0" }, children: [] };
     resetHomeQuery();
     replaceQueryTree({

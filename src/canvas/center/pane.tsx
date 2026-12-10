@@ -399,7 +399,22 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                         onPressedChange={(pressed) => { if (pressed) setQuerySourceFormat(value); }}
                         className="h-auto min-w-0 whitespace-normal rounded-none border-0 px-3 py-1.5 text-xs">{label}</Toggle>)}
                     </ButtonGroup>
-                    <button type="button" onClick={() => { setCentralTab(groupByPropertyUri ? "groups" : "results"); setQueryTreeOpen(true); }} className="shrink-0 rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-accent">Back to Query</button>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <button type="button" onClick={() => { setCentralTab(groupByPropertyUri ? "groups" : "results"); setQueryTreeOpen(true); }} className="rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-accent">Back to Query</button>
+                      {isLiveBrowseQueryXml && liveQueryXmlEditing && <>
+                        <button type="button" onClick={() => {
+                          try {
+                            workspace.applyLiveQueryXml(liveQueryXmlDraft);
+                            setLiveQueryXmlEditing(false);
+                            setLiveQueryXmlError("");
+                          } catch (error) {
+                            setLiveQueryXmlError(error instanceof Error ? error.message : String(error));
+                          }
+                        }} className="rounded-md border border-input bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90">Update</button>
+                        <button type="button" onClick={() => { setLiveQueryXmlEditing(false); setLiveQueryXmlDraft(""); setLiveQueryXmlError(""); }}
+                          className="rounded-md border border-input px-3 py-1.5 text-xs hover:bg-accent">Cancel</button>
+                      </>}
+                    </div>
                   </div>
                   {ribbonSource && <div className="mb-2 space-y-1 text-xs text-muted-foreground">
                     {querySourceFormat === "providers-sparql" && <label className="flex flex-wrap items-center gap-2">
@@ -414,20 +429,7 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                     <p>{ribbonSource.note}</p>
                     {ribbonSource.addr && <p className="break-all">Execution address: {ribbonSource.addr}</p>}
                   </div>}
-                  {isLiveBrowseQueryXml && liveQueryXmlEditing && <div className="mb-2 flex items-center gap-2">
-                    <button type="button" onClick={() => {
-                      try {
-                        workspace.applyLiveQueryXml(liveQueryXmlDraft);
-                        setLiveQueryXmlEditing(false);
-                        setLiveQueryXmlError("");
-                      } catch (error) {
-                        setLiveQueryXmlError(error instanceof Error ? error.message : String(error));
-                      }
-                    }} className="rounded-md border border-input bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90">Update</button>
-                    <button type="button" onClick={() => { setLiveQueryXmlEditing(false); setLiveQueryXmlDraft(""); setLiveQueryXmlError(""); }}
-                      className="rounded-md border border-input px-3 py-1.5 text-xs hover:bg-accent">Cancel</button>
-                    {liveQueryXmlError && <p role="alert" className="text-xs text-destructive">{liveQueryXmlError}</p>}
-                  </div>}
+                  {isLiveBrowseQueryXml && liveQueryXmlEditing && liveQueryXmlError && <p role="alert" className="mb-2 text-xs text-destructive">{liveQueryXmlError}</p>}
                   <CodeBlock
                     className={`h-full min-h-0 ${isLiveBrowseQueryXml && !liveQueryXmlEditing ? "cursor-pointer" : ""}`}
                     onClick={(event) => {

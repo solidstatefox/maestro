@@ -76,3 +76,54 @@ test('Analyze Table sort-kind inference also uses canonical predicate datatype e
   assert.match(source, /inferRdfSortKind\(datatypes\.map\(datatype => \(\{/);
   assert.doesNotMatch(source, /inferRdfSortKind\(terms\.map\(term =>/);
 });
+
+
+test('Datatype evidence requests are per-view booleans and empty evidence remains empty', () => {
+  const client = read('src/lib/fct-client.ts');
+  const storage = read('src/lib/maestro-storage.ts');
+  const parser = read('src/canvas/utils/fct-response.ts');
+  assert.match(client, /datatypeEvidence: \{ \[viewId\]: exists \}/);
+  assert.match(client, /await hasPredicateDatatypeEvidence\(predicateIri\)/);
+  assert.match(storage, /if \(!entries\.length\) return Promise\.resolve\(\)/);
+  assert.match(storage, /return evidence\.original\.length > 0 \|\| evidence\.discovered\.length > 0/);
+  assert.doesNotMatch(storage, /fetchedEmpty|evidenceFetched|completedEvidence/);
+  assert.match(parser, /evidenceStatus === "complete" && datatypeEvidence\.length/);
+});
+
+test('Browse CodeMirror edit gutter matches read-only gutter width and alignment', () => {
+  const source = read('src/components/ui/code-block.tsx');
+  assert.match(source, /\.cm-lineNumbers \.cm-gutterElement/);
+  assert.match(source, /width: "3\.5rem"/);
+  assert.match(source, /textAlign: "right"/);
+  assert.match(source, /highlightActiveLineGutter\(\)/);
+});
+
+test('Browse live XML Update and Cancel share the Back to Query toolbar row', () => {
+  const source = read('src/canvas/center/pane.tsx');
+  assert.match(source, /Back to Query[\s\S]*?Update[\s\S]*?Cancel/);
+  assert.doesNotMatch(source, /liveQueryXmlEditing && <div className="mb-2 flex items-center gap-2"/);
+});
+
+test('Personal facet inspector scopes provider tabs and exposes Tag Cloud co-occurrence SPARQL', () => {
+  const personal = read('src/canvas/left/personal-widget-cards.tsx');
+  const cloud = read('src/canvas/left/personal-tag-cloud.tsx');
+  assert.match(personal, /providerDiscoveryQueries = discoveryQueries\.filter/);
+  assert.match(personal, /tag-cloud-cooccurring-sparql/);
+  assert.match(personal, /onInspectorQuery=\{/);
+  assert.match(cloud, /compileFctXmlToSparql\(projectionXml\)/);
+});
+
+test('Tensor authoring expands declared CURIEs before registry function lookup', () => {
+  const source = read('src/lib/tensor/compiler.ts');
+  assert.match(source, /resolveTensorFunctionReferences\(tree\)/);
+  assert.match(source, /xmlns:/);
+  assert.match(source, /namespace \+ iri\.slice\(colon \+ 1\)/);
+});
+
+test('/fct failures retain sanitized request, compiled SPARQL and upstream response diagnostics', () => {
+  const source = read('src/app/proxy/api/fct/route.ts');
+  assert.match(source, /FCT request body:/);
+  assert.match(source, /Compiled SPARQL:/);
+  assert.match(source, /Upstream response body:/);
+  assert.match(source, /sanitizeUpstreamDiagnostic\(diagnosticRequestBody/);
+});

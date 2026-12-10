@@ -147,6 +147,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
   const [providerFeatures, setProviderFeatures] = useState<Record<string, boolean>>({});
   const [providerMenuOpen,setProviderMenuOpen]=useState<string | null>(null);
   const [selectedProviders,setSelectedProviders]=useState<Record<string,string>>({});
+  const [tagCloudInspectorQueries,setTagCloudInspectorQueries]=useState<Record<string,string>>({});
   // Personal means configured by the person, not stored in their personal RDF
   // graph. Public FCT facets work when signed out; only mui:Providers and
   // personal-store actions are gated by the XState access capability.
@@ -218,6 +219,10 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
             ? temporalProviders.find(item=>item.uri===selectedProviderChoice.uri) : undefined;
           const numericProvider = selectedProviderChoice?.family === "numeric"
             ? numericProviders.find(item=>item.uri===selectedProviderChoice.uri) : undefined;
+          const providerDiscoveryQueries = discoveryQueries.filter(item =>
+            selectedProviderChoice?.family === "tag-cloud" ? item.id === "tag-cloud"
+              : selectedProviderChoice?.family === "temporal" ? item.id === "calendar-path" || item.id === "calendar-datatype"
+                : selectedProviderChoice?.family === "numeric" ? item.id === "numeric" : false);
           const numericDomain = numericProvider ? compileNumericFacetDomain(queryTree, widget.uri, numericProvider, boundNode, nativeFiniteScope) : null;
           // Datatype evidence precedes provider selection; an empty or failed
           // provider discovery must not hide the diagnostic that explains it.
@@ -325,12 +330,12 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                       language="xml"
                       primaryTabLabel="XML"
                       executionScope={{tab:"shared",ribbon:"query"}}
-                      extraQueries={[...personalFacetInspectorQueries(inspectorXml, widget.valuesQuerySparql), ...(numericDomain ? [
+                      extraQueries={[...personalFacetInspectorQueries(inspectorXml, widget.valuesQuerySparql), ...(tagCloudInspectorQueries[widgetKey] ? [{id:"tag-cloud-cooccurring-sparql",label:"Tag Cloud SPARQL",query:tagCloudInspectorQueries[widgetKey],filename:"tag-cloud-cooccurring.sparql",language:"sparql" as const,addr:queryTree.attributes.addr}] : []), ...(numericDomain ? [
                         { id:"numeric-domain-xml", label:"Numeric XML", query:numericDomain.xml, filename:"numeric-domain.xml", language:"xml" as const },
                         { id:"numeric-domain-sparql", label:"Numeric SPARQL", query:numericDomain.sparql || `# ${numericDomain.error}`, filename:"numeric-domain.sparql", language:"sparql" as const, addr:queryTree.attributes.addr, executable:!!numericDomain.sparql },
                       ] : []), ...(datatypeSparql ? [{id:"numeric-datatype-sparql",label:"Datatype SPARQL",query:datatypeSparql,filename:"facet-datatype.sparql",language:"sparql" as const}] : []),
-                      ...(discoveryQueries.length && temporal?.queryXml ? [{id:"provider-scope-xml",label:"Provider scope XML",query:temporal.queryXml,filename:"provider-scope.xml",language:"xml" as const,executable:false}] : []),
-                      ...discoveryQueries.map(item=>({id:`provider-discovery-${item.id}`,label:item.label,query:item.query,filename:`provider-discovery-${item.id}.sparql`,language:"sparql" as const,addr:item.addr,personalRead:true,executable:Boolean(item.addr)}))]}
+                      ...(providerDiscoveryQueries.length && temporal?.queryXml ? [{id:"provider-scope-xml",label:"Provider scope XML",query:temporal.queryXml,filename:"provider-scope.xml",language:"xml" as const,executable:false}] : []),
+                      ...providerDiscoveryQueries.map(item=>({id:`provider-discovery-${item.id}`,label:item.label,query:item.query,filename:`provider-discovery-${item.id}.sparql`,language:"sparql" as const,addr:item.addr,personalRead:true,executable:Boolean(item.addr)}))]}
                     /> },
                     { id: "group", label: isGroupByFacet ? "Stop grouping" : "Group results", icon: <UsersRound className="size-4"/>,
                       when: workspaceTab === "browse" && !widget.excluded, disabled: !canGroupByFacet, render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<UsersRound className="size-4" aria-hidden="true" />), {"type":"button", "disabled":(!canGroupByFacet), "aria-pressed":(isGroupByFacet), "onClick":(() => {
@@ -375,7 +380,14 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
               {tagCloudProvider && providerEnabled && (
                 <PersonalTagCloud property={widget.uri} values={widget.values} tree={queryTree}
                   selected={boundNode} busy={widget.loading} enabled={endpointReadyForQuery}
-                  onChange={changeFacetValue} />
+                  onChange={changeFacetValue}
+                  onInspectorQuery={(query) => setTagCloudInspectorQueries(current => {
+                    if (current[widgetKey] === query) return current;
+                    const next = { ...current };
+                    if (query) next[widgetKey] = query;
+                    else delete next[widgetKey];
+                    return next;
+                  })} />
               )}
               {temporal && temporalProvider && providerEnabled && (
                 <TemporalFacetContent

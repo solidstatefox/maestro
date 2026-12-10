@@ -849,6 +849,10 @@ async function handlePost(request: Request) {
     compileWithOrderPreference(orderResults, ...args);
   logProxyCaller(request, "fct.POST");
   let stage: "compile" | "execute" = "compile";
+  let diagnosticRequestBody = "";
+  let diagnosticQueryXml = "";
+  let diagnosticSparql = "";
+  let diagnosticEndpoint = "";
   try {
     // Quotas travel with the FCT query instead of a separate preferences API.
     const clientQuota = request.headers.get("x-maestro-concurrency");
@@ -865,10 +869,12 @@ async function handlePost(request: Request) {
     }
     const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
     const requestBodyText = await request.text();
+    diagnosticRequestBody = requestBodyText;
     const body: Record<string, unknown> | null = contentType.includes("xml")
       ? { queryXml: requestBodyText }
       : (() => { try { return JSON.parse(requestBodyText) as Record<string, unknown>; } catch { return null; } })();
     let queryXml = typeof body?.queryXml === "string" ? body.queryXml.trim() : "";
+    diagnosticQueryXml = queryXml;
     if (!queryXml && typeof body?.text === "string") {
       return fctError('A text query must be wrapped in an FCT <query> containing addr.', 400);
     }
@@ -1099,6 +1105,7 @@ async function handlePost(request: Request) {
     if (isValidate && !getPersonalSession(request))
       return fctError("Log in before discovering SHACL shapes.", 401);
     const executionEndpoint = (hasStatusConstraints || isValidate) ? personalSparqlUrl(request).toString() : endpoint.url;
+    diagnosticEndpoint = executionEndpoint;
     if (hasStatusConstraints || isValidate) {
       // Compile all status constraints directly from the FCT XML. No SPARQL
       // post-processing, WHERE extraction, or variable rewriting is permitted.
@@ -1110,6 +1117,7 @@ async function handlePost(request: Request) {
         providerOtcGraph: graphForFile("otc-transcoders.rdf",request),
       });
     }
+    diagnosticSparql = compiled.query;
     const isDescribe = compiled.view === FCT_VIEW_TYPES.DESCRIBE;
     const datatypeEvidenceRequest = body?.datatypeEvidence && typeof body.datatypeEvidence === "object" && !Array.isArray(body.datatypeEvidence)
       ? body.datatypeEvidence as Record<string, unknown> : undefined;
@@ -1577,8 +1585,28 @@ async function handlePost(request: Request) {
     }
     proxyLog("error", "fct.POST.failed", { stage, err: error, message: describeUpstreamError(error) });
     const message = describeUpstreamError(error, "Failed to compile or execute the FCT query as SPARQL.");
+    const detailError = error as Error & { responseBody?: unknown; responseHeaders?: unknown; headers?: unknown };
+    const responseBody = error instanceof PersonalSparqlHttpError ? error.responseBody
+      : typeof detailError.responseBody === "string" ? detailError.responseBody : "";
+    const rawHeaders = detailError.responseHeaders ?? detailError.headers;
+    const responseHeaders = typeof Headers !== "undefined" && rawHeaders instanceof Headers
+      ? [...rawHeaders.entries()].map(([name,value]) => `${name}: ${value}`).join("\n")
+      : rawHeaders && typeof rawHeaders === "object" ? Object.entries(rawHeaders as Record<string,unknown>)
+        .map(([name,value]) => `${name}: ${String(value)}`).join("\n") : "";
+    const diagnostics = [
+      "FCT request body:\n" + sanitizeUpstreamDiagnostic(diagnosticRequestBody, 16000),
+      "FCT query XML:\n" + sanitizeUpstreamDiagnostic(diagnosticQueryXml, 16000),
+      "Compiled SPARQL:\n" + sanitizeUpstreamDiagnostic(diagnosticSparql, 16000),
+      diagnosticEndpoint ? "Execution endpoint: " + sanitizeUpstreamDiagnostic(diagnosticEndpoint, 2000) : "",
+      error instanceof PersonalSparqlHttpError ? `Upstream HTTP status: ${error.status}` : "",
+      responseHeaders ? "Upstream response headers:\n" + sanitizeUpstreamDiagnostic(responseHeaders, 8000) : "",
+      responseBody ? "Upstream response body:\n" + sanitizeUpstreamDiagnostic(responseBody, 16000) : "",
+      error instanceof UpstreamTransportError ? "Transport details: " + sanitizeUpstreamDiagnostic(message, 8000) : "",
+    ].filter(Boolean).join("\n\n");
     const origin = request.signal.aborted ? "cancelled" : error instanceof UpstreamTransportError ? "upstream-transport" : "proxy";
-    return fctError(message, stage === "compile" ? 400 : /aborted due to timeout|timed? out/i.test(message) ? 504 : 502, undefined, origin);
+    const failureStatus = error instanceof PersonalSparqlHttpError ? error.status
+      : stage === "compile" ? 400 : /aborted due to timeout|timed? out/i.test(message) ? 504 : 502;
+    return fctError(message, failureStatus, diagnostics, origin);
   }
 }
 

@@ -40,7 +40,8 @@ if (!hljs.getLanguage("turtle")) {
     ],
   }));
 }
-import { Check, Copy, Download, WrapText, Play } from "lucide-react";
+import { Download, WrapText, Play } from "lucide-react";
+import { CopyButton } from "@/components/ui/copy-button";
 import { sparqlEditorUrl } from "@/lib/fct-execution-address";
 import type { HTMLAttributes } from "react";
 
@@ -91,7 +92,6 @@ export function CodeBlock({
   const lightTheme = resolvedTheme === "light";
   const editorUrl = useMemo(() => language.trim().toLowerCase() === "sparql"
     ? sparqlEditorUrl(executionAddr, code) : null, [executionAddr, language, code]);
-  const [copied, setCopied] = useState(false);
   const [wrap, setWrap] = useState(false);
   const editorHost = useRef<HTMLDivElement | null>(null);
   const editorView = useRef<EditorView | null>(null);
@@ -134,6 +134,9 @@ export function CodeBlock({
           "&": { height: "100%", backgroundColor: nexusTheme ? "var(--card)" : lightTheme ? "#ffffff" : "#0d1117", color: nexusTheme ? "var(--card-foreground)" : lightTheme ? "#1f2937" : "#e6edf3" },
           ".cm-scroller": { overflow: "auto", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", lineHeight: "1.5rem" },
           ".cm-gutters": { backgroundColor: nexusTheme ? "var(--card)" : lightTheme ? "#f8fafc" : "#0d1117", color: nexusTheme ? "var(--muted-foreground)" : lightTheme ? "#64748b" : "#94a3b8", border: "none", borderRight: nexusTheme ? "1px solid var(--border)" : lightTheme ? "1px solid #e2e8f0" : "1px solid rgba(255,255,255,.1)" },
+          ".cm-lineNumbers .cm-gutterElement": { boxSizing: "border-box", width: "3.5rem", minWidth: "3.5rem", padding: "0 0.75rem 0 0", textAlign: "right", lineHeight: "1.5rem" },
+          ".cm-content": { padding: "0" },
+          ".cm-line": { padding: "0 0 0 1rem" },
           ".cm-activeLineGutter, .cm-activeLine": { backgroundColor: nexusTheme ? "var(--accent)" : lightTheme ? "rgba(15,23,42,.045)" : "rgba(255,255,255,.04)" },
           ".cm-content": { caretColor: nexusTheme ? "var(--foreground)" : lightTheme ? "#1f2937" : "#e6edf3", cursor: "text" },
           "&.cm-focused": { outline: "none" },
@@ -175,16 +178,6 @@ export function CodeBlock({
     });
   }, [displayedCode, language]);
 
-  async function copyCode() {
-    try {
-      await navigator.clipboard.writeText(displayedCode);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2500);
-    } catch {
-      setCopied(false);
-    }
-  }
-
   function downloadCode() {
     const blob = new Blob([displayedCode], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -221,15 +214,7 @@ export function CodeBlock({
           >
             <WrapText className="size-4" aria-hidden="true" />
           </button>
-          <button
-            type="button"
-            onClick={() => void copyCode()}
-            className="inline-flex size-7 items-center justify-center rounded border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label={copied ? "Copied code" : "Copy code"}
-            title={copied ? "Copied" : "Copy code"}
-          >
-            {copied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
-          </button>
+          <CopyButton text={displayedCode} label="Copy code" />
           <button
             type="button"
             onClick={downloadCode}

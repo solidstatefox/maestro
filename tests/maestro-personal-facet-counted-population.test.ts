@@ -72,36 +72,6 @@ test("the corrected FCT result namespace cannot replay pre-fix grouped responses
 });
 
 
-const predicateDiscoveryXml = (view: "properties" | "properties-in") => `<query xmlns="http://openlinksw.com/services/facets/1.0" inference="" same-as="" addr="@https://example.org/sparql" id="a">
-  <class iri="http://example.org/Thing" id="d"/>
-  <view type="${view}" limit="30" offset="0" id="e"/>
-</query>`;
-
-test("Properties datatype evidence pivots to each predicate's actual object values", () => {
-  const compiled = compileFctXmlToSparql(predicateDiscoveryXml("properties"));
-  const evidence = compiled.datatypeEvidenceQuery ?? "";
-  assert.ok(evidence, "Properties must compile a separate datatype-evidence query");
-  assert.match(evidence, /\?a_facet_predicate/);
-  assert.match(evidence, /\?a_facet_object/);
-  assert.match(evidence, /DATATYPE\(\?a_facet_object\)/);
-  assert.match(evidence, /GROUP BY[\s\S]*\?a_facet_predicate/);
-  assert.match(evidence, /\?a_facet_predicate[^\n]*\?a_facet_object/);
-  assert.doesNotMatch(evidence, /SAMPLE\(/);
-});
-
-test("Properties In datatype evidence uses the focus resource as the predicate object", () => {
-  const compiled = compileFctXmlToSparql(predicateDiscoveryXml("properties-in"));
-  const evidence = compiled.datatypeEvidenceQuery ?? "";
-  assert.ok(evidence, "Properties In must compile a separate datatype-evidence query");
-  assert.match(evidence, /\?a_facet_predicate/);
-  assert.match(evidence, /\?a_related/);
-  assert.match(evidence, /\?a_facet_predicate[^\n]*\?a/);
-  assert.match(evidence, /DATATYPE\(\?a\)/);
-  assert.match(evidence, /GROUP BY[\s\S]*\?a_facet_predicate/);
-  assert.doesNotMatch(evidence, /DATATYPE\(\?a_related\)/);
-  assert.doesNotMatch(evidence, /SAMPLE\(/);
-});
-
 test("existing LIST datatype evidence remains attached to the selected relationship value", () => {
   const xml = `<query xmlns="http://openlinksw.com/services/facets/1.0" inference="" same-as="" addr="@https://example.org/sparql" id="a">
     <property iri="http://example.org/name" rid="a" id="f"><view type="list" limit="30" offset="0" id="e"/></property>
@@ -111,6 +81,7 @@ test("existing LIST datatype evidence remains attached to the selected relations
   assert.ok(evidence);
   assert.match(evidence, /<http:\/\/example\.org\/name>/);
   assert.match(evidence, /DATATYPE\(\?f\)/);
+  assert.equal(compiled.datatypeEvidenceViewId, "e");
   assert.doesNotMatch(evidence, /facet_predicate/);
 });
 
@@ -128,4 +99,15 @@ test("the client supplies IndexedDB evidence existence and /fct returns one view
   assert.doesNotMatch(route, /<fct:datatypeEvidence>/);
   assert.match(parser, /byLocalName\(root, "evidence"\)/);
   assert.match(parser, /evidenceStatus === "complete"/);
+  const compiler = readFileSync("src/lib/fct-sparql-translator.ts", "utf8");
+  assert.doesNotMatch(compiler, /Predicate discovery also needs range evidence/);
+  assert.match(compiler, /datatypeEvidenceViewId = viewNode\?\.attributes\.id/);
+});
+
+
+test("Properties and Properties In do not compile datatype evidence queries", () => {
+  for (const type of ["properties", "properties-in"]) {
+    const xml = `<query xmlns="http://openlinksw.com/services/facets/1.0" inference="" same-as="" addr="@https://example.org/sparql" id="a"><class iri="http://example.org/Thing" id="d"/><view type="${type}" limit="30" offset="0" id="e"/></query>`;
+    assert.equal(compileFctXmlToSparql(xml).datatypeEvidenceQuery, undefined);
+  }
 });

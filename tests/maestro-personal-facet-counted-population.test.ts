@@ -67,7 +67,7 @@ test("federated status conditions belong to the unpaginated distinct population 
   }, "en");
   const body = stripLeadingPrefixes(query);
   assert.match(body, /^SELECT \?a_out_c1\s+\(COUNT\(\*\) AS \?a_out_ct\)\nWHERE/);
-  assert.match(body, /SELECT DISTINCT \(\?f AS \?a_out_c1\) \?a/);
+  assert.match(body, /SELECT DISTINCT \(\?f AS \?a_out_c1\) \\s+\\?a/);
   assert.match(body, /GROUP BY \?a_out_c1/);
   assert.match(body, /ORDER BY DESC \(\?a_out_ct\)/);
   assert.match(body, /PREFIX ns\d+: <http:\/\/demo\.openlinksw\.com\/>/);

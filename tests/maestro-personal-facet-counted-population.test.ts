@@ -253,7 +253,7 @@ test("Analyze Table sort changes preserve the current FCT offset and visible pag
 
 test("LIST_COUNT rejects view-level Kind filters instead of applying them to a value view", () => {
   const xml = `<query xmlns="http://openlinksw.com/services/facets/1.0" inference="" same-as="" addr="@https://example.org/sparql" id="a"><property iri="http://example.org/name" rid="a" id="f"><view type="list-count" kind="text" kindFilter="isLiteral(?value)" limit="30" offset="0" id="e"/></property></query>`;
-  assert.throws(() => compileFctXmlToSparql(xml), /Kind attributes are supported only on Properties and Properties-in views/);
+  assert.throws(() => compileFctXmlToSparql(xml), /view kind and kindFilter are valid only for properties and properties-in views/);
 });
 
 test("Browse view normalization changes its view type without rewriting unrelated attributes", async () => {

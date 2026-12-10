@@ -217,3 +217,25 @@ test("datatype evidence retains actual literal datatypes and mirrors both LIST f
   assert.match(compiled.datatypeEvidenceQuery ?? "", /DATATYPE/);
   assert.doesNotMatch(compiled.datatypeEvidenceQuery ?? "", /XMLSchema#double/);
 });
+
+test("fresh Browse view normalization removes legacy Configure-Kinds filters but preserves scoped population settings", async () => {
+  const { setMainBrowseViewType } = await import("../src/canvas/utils/query-controller");
+  const view: any = {
+    id: "query-view", name: "view",
+    attributes: {
+      type: "list", kind: "text", kindFilter: "isLiteral(?value)",
+      "kind-property": "text", "kindFilter-property": "isLiteral(?value)",
+      "kind-role": "uri", "kindFilter-role": "isIRI(?value)",
+    },
+    children: [],
+  };
+  const normalized = setMainBrowseViewType(view, "text");
+  assert.equal(normalized.attributes.type, "text");
+  assert.equal(normalized.attributes.offset, "0");
+  assert.equal(normalized.attributes.kind, undefined);
+  assert.equal(normalized.attributes.kindFilter, undefined);
+  assert.equal(normalized.attributes["kind-property"], "text");
+  assert.equal(normalized.attributes["kindFilter-property"], "isLiteral(?value)");
+  assert.equal(normalized.attributes["kind-role"], "uri");
+  assert.equal(normalized.attributes["kindFilter-role"], "isIRI(?value)");
+});

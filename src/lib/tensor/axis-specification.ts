@@ -146,14 +146,14 @@ export function compileAxis(registry: TensorCatalog, axis: FctQueryNode | undefi
     }
   }
   const recursiveMetricNode=single(axis,"metric");
-  const recursiveOntological=mode==="recursive"&&Boolean(recursiveMetricNode)&&functionRef(registry,recursiveMetricNode,MUI+"RDFTermIdentity",["DistanceFunction","SimilarityFunction"]).iri===MUI+"OntologicalDistance";
+  const recursiveOntological=mode==="recursive"&&Boolean(recursiveMetricNode)&&functionRef(registry,recursiveMetricNode,MUI+"RDFTermIdentity",["DistanceFunction","SimilarityFunction"],resolveIri).iri===MUI+"OntologicalDistance";
   const recursivePresenceOnly=Boolean(recursiveOntological&&hasChildren&&!hasScoredChildMetadata);
   const recursiveOntologicalSuppressed=Boolean(recursiveOntological&&hasChildren&&hasScoredChildMetadata);
   if(mode==="recursive"&&recursiveOntological){
-    const recursiveMetric=functionRef(registry,recursiveMetricNode,MUI+"RDFTermIdentity",["DistanceFunction","SimilarityFunction"]);
+    const recursiveMetric=functionRef(registry,recursiveMetricNode,MUI+"RDFTermIdentity",["DistanceFunction","SimilarityFunction"],resolveIri);
     const normalizationNode=single(axis,"normalization");
     if(normalizationNode){
-      const recursiveNormalization=functionRef(registry,normalizationNode,MUI+"IdentityNormalization",["NormalizationFunction"]);
+      const recursiveNormalization=functionRef(registry,normalizationNode,MUI+"IdentityNormalization",["NormalizationFunction"],resolveIri);
       if(!registry.get(recursiveNormalization.iri,recursiveNormalization.version).accepts.includes(registry.get(recursiveMetric.iri,recursiveMetric.version).output))fail("normalizer cannot accept metric output");
     }
     // Recursive Ontological Distance is represented by the explicit policy

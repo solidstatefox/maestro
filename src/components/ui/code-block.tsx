@@ -135,10 +135,10 @@ export function CodeBlock({
           ".cm-scroller": { overflow: "auto", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", lineHeight: "1.5rem" },
           ".cm-gutters": { backgroundColor: nexusTheme ? "var(--card)" : lightTheme ? "#f8fafc" : "#0d1117", color: nexusTheme ? "var(--muted-foreground)" : lightTheme ? "#64748b" : "#94a3b8", border: "none", borderRight: nexusTheme ? "1px solid var(--border)" : lightTheme ? "1px solid #e2e8f0" : "1px solid rgba(255,255,255,.1)" },
           ".cm-lineNumbers .cm-gutterElement": { boxSizing: "border-box", width: "3.5rem", minWidth: "3.5rem", padding: "0 0.75rem 0 0", textAlign: "right", lineHeight: "1.5rem" },
-          ".cm-content": { padding: "0" },
+          ".cm-content": { padding: "0", caretColor: nexusTheme ? "var(--foreground)" : lightTheme ? "#1f2937" : "#e6edf3", cursor: "text" },
           ".cm-line": { padding: "0 0 0 1rem" },
           ".cm-activeLineGutter, .cm-activeLine": { backgroundColor: nexusTheme ? "var(--accent)" : lightTheme ? "rgba(15,23,42,.045)" : "rgba(255,255,255,.04)" },
-          ".cm-content": { caretColor: nexusTheme ? "var(--foreground)" : lightTheme ? "#1f2937" : "#e6edf3", cursor: "text" },
+
           "&.cm-focused": { outline: "none" },
           ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: nexusTheme ? "color-mix(in srgb, var(--primary) 28%, transparent)" : lightTheme ? "rgba(37,99,235,.2)" : "rgba(56,139,253,.35)" },
         }),

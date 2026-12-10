@@ -330,7 +330,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                       language="xml"
                       primaryTabLabel="XML"
                       executionScope={{tab:"shared",ribbon:"query"}}
-                      extraQueries={[...personalFacetInspectorQueries(inspectorXml, widget.valuesQuerySparql), ...(tagCloudInspectorQueries[widgetKey] ? [{id:"tag-cloud-cooccurring-sparql",label:"Tag Cloud SPARQL",query:tagCloudInspectorQueries[widgetKey],filename:"tag-cloud-cooccurring.sparql",language:"sparql" as const,addr:queryTree.attributes.addr}] : []), ...(numericDomain ? [
+                      extraQueries={[...personalFacetInspectorQueries(inspectorXml, widget.valuesQuerySparql), ...(selectedProviderChoice?.family === "tag-cloud" && providerEnabled && tagCloudInspectorQueries[widgetKey] ? [{id:"tag-cloud-cooccurring-sparql",label:"Tag Cloud SPARQL",query:tagCloudInspectorQueries[widgetKey],filename:"tag-cloud-cooccurring.sparql",language:"sparql" as const,addr:queryTree.attributes.addr}] : []), ...(numericDomain ? [
                         { id:"numeric-domain-xml", label:"Numeric XML", query:numericDomain.xml, filename:"numeric-domain.xml", language:"xml" as const },
                         { id:"numeric-domain-sparql", label:"Numeric SPARQL", query:numericDomain.sparql || `# ${numericDomain.error}`, filename:"numeric-domain.sparql", language:"sparql" as const, addr:queryTree.attributes.addr, executable:!!numericDomain.sparql },
                       ] : []), ...(datatypeSparql ? [{id:"numeric-datatype-sparql",label:"Datatype SPARQL",query:datatypeSparql,filename:"facet-datatype.sparql",language:"sparql" as const}] : []),

@@ -41,7 +41,7 @@ test('The /fct response parser is the sole append-only datatype registry writer'
   const parser = read('src/canvas/utils/fct-response.ts');
   const client = read('src/lib/fct-client.ts');
   const storage = read('src/lib/maestro-storage.ts');
-  assert.match(parser, /if \(datatypeEvidence\.length\) \{[\s\S]*?updatePredicateDatatypeEvidence\(datatypeEvidence\)/);
+  assert.match(parser, /if \(evidenceStatus === "complete" && datatypeEvidence\.length\) \{[\s\S]*?updatePredicateDatatypeEvidence\(datatypeEvidence\)/);
   assert.match(parser, /await flushPredicateDatatypeEvidenceWrites\(\)/);
   assert.match(client, /await flushPredicateDatatypeEvidenceWrites\(\)/);
   assert.match(storage, /dateFormats: PredicateDateFormatEvidence\[\]/);
@@ -115,9 +115,8 @@ test('Personal facet inspector scopes provider tabs and exposes Tag Cloud co-occ
 
 test('Tensor authoring expands declared CURIEs before registry function lookup', () => {
   const source = read('src/lib/tensor/compiler.ts');
-  assert.match(source, /resolveTensorFunctionReferences\(tree\)/);
-  assert.match(source, /xmlns:/);
-  assert.match(source, /namespace \+ iri\.slice\(colon \+ 1\)/);
+  assert.match(source, /createFctQueryIriApi\(tree\)\.expandAttributes/);
+  assert.doesNotMatch(source, /resolveTensorFunctionReferences|xmlns:/);
 });
 
 test('/fct failures retain sanitized request, compiled SPARQL and upstream response diagnostics', () => {
@@ -126,4 +125,10 @@ test('/fct failures retain sanitized request, compiled SPARQL and upstream respo
   assert.match(source, /Compiled SPARQL:/);
   assert.match(source, /Upstream response body:/);
   assert.match(source, /sanitizeUpstreamDiagnostic\(diagnosticRequestBody/);
+});
+
+
+test('Tag Cloud co-occurrence inspector query is visible only for the active Tag Cloud provider', () => {
+  const source = read('src/canvas/left/personal-widget-cards.tsx');
+  assert.match(source, /selectedProviderChoice\?\.family === "tag-cloud" && providerEnabled && tagCloudInspectorQueries\[widgetKey\]/);
 });

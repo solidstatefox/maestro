@@ -1,6 +1,6 @@
 /** Pure root-scoped tensor authoring compiler. No application state or network. */
 import type { FctQueryNode, FctQueryTree } from "../fct-query";
-import { fctQueryTreeApi } from "../fct-query";
+import { createFctQueryIriApi } from "../fct-query-iri";
 import { isValidFctNodeId } from "../fct-node-identity";
 import { requireFctExecutionAddress } from "../fct-execution-address";
 import { serializeFctQuery } from "../fct-query-serialize";
@@ -73,7 +73,7 @@ export function deriveTensorCandidateTree(tree:FctQueryTree):FctQueryTree {
   return {...tree,attributes:{...tree.attributes},children:candidateNodes(tree.children)};
 }
 export function compileTensorAuthoring(tree:FctQueryTree, registry:TensorCatalog):TensorAuthoringPlan {
-  tree = fctQueryTreeApi.expandIriAttributes(tree, ["metric", "normalization", "aggregation", "specification", "union-aggregation", "missing"]);
+  tree = createFctQueryIriApi(tree).expandAttributes(["metric", "normalization", "aggregation", "specification", "union-aggregation", "missing"]);
   const rootId=tree.attributes.id;
   requireFctExecutionAddress(tree.attributes.addr??"");
   if(!isValidFctNodeId(rootId)) error("canonical root ID required");

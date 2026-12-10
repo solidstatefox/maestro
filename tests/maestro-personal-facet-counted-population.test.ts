@@ -126,6 +126,8 @@ test("LIST datatype evidence mirrors view Kind filters", () => {
   const evidence = compiled.datatypeEvidenceQuery ?? "";
   assert.match(evidence, /isLiteral/);
   assert.match(evidence, /DATATYPE/);
+  assert.match(compiled.query, /isLiteral/);
+  assert.match(compiled.query, /FILTER/);
 });
 
 test("LIST datatype evidence exposes the namespace-expanded predicate IRI", () => {
@@ -171,4 +173,14 @@ test("sort dependency inspection handles nested expressions and ignores literal/
   assert.equal(references.length, 1);
   assert.equal(references[0].kind, "sort-asc");
   assert.equal(references[0].targetId, "e");
+});
+
+
+test("ordinary lexical strings retain xsd:string evidence rather than being inferred as numeric", () => {
+  const xml = `<query xmlns="http://openlinksw.com/services/facets/1.0" inference="" same-as="" addr="@https://example.org/sparql" id="a">
+    <property iri="http://example.org/name" rid="a" id="f"><view type="list" limit="30" offset="0" id="e"/></property>
+  </query>`;
+  const evidence = compileFctXmlToSparql(xml).datatypeEvidenceQuery ?? "";
+  assert.match(evidence, /DATATYPE\(\?f\)/);
+  assert.doesNotMatch(evidence, /XMLSchema#double/);
 });

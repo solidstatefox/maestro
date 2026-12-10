@@ -28,9 +28,17 @@ let indexedDbAvailable = false;
 let initialization: Promise<void> | null = null;
 let databasePromise: Promise<IDBDatabase> | null = null;
 
+function waitForThemeBootstrap(): Promise<void> {
+  if (typeof window === "undefined" || document.documentElement.dataset.maestroThemeReady === "true")
+    return Promise.resolve();
+  return new Promise(resolve => {
+    window.addEventListener("maestro-theme-bootstrap-ready", () => resolve(), { once: true });
+  });
+}
+
 function openDatabase(): Promise<IDBDatabase> {
   if (databasePromise) return databasePromise;
-  databasePromise = new Promise((resolve, reject) => {
+  databasePromise = waitForThemeBootstrap().then(() => new Promise((resolve, reject) => {
     if (typeof indexedDB === "undefined") {
       reject(new Error("IndexedDB is unavailable in this browser."));
       return;
@@ -42,7 +50,7 @@ function openDatabase(): Promise<IDBDatabase> {
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error("Could not open Maestro storage."));
-  });
+  }));
   return databasePromise;
 }
 

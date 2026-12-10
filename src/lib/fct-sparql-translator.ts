@@ -1909,17 +1909,19 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
   // the ordinary LIST/LIST_COUNT output window, without copying LIMIT/OFFSET.
   if (!countOnly && !graphOnly && (view === FCT_VIEW_TYPES.LIST_COUNT || view === FCT_VIEW_TYPES.LIST) &&
       (viewParent?.name === "property" || viewParent?.name === "property-of")) {
+    const lexical: SparqlExpression = { kind: "function", name: "bif:trim", args: [
+      { kind: "function", name: "STR", args: [termExpr(target)] },
+    ] };
     const isLiteralValue: SparqlExpression = { kind: "function", name: "isLiteral", args: [termExpr(target)] };
     const termKind: SparqlExpression = { kind: "function", name: "IF", args: [
       isLiteralValue, termExpr(literalTerm("literal")), termExpr(literalTerm("iri")),
     ] };
     const iriTermMarker = iriTerm("urn:maestro:rdf-term-kind:iri");
+    // Use the RDF term's actual datatype. A lexical number typed xsd:string
+    // remains an ordinary string and must not be reclassified as xsd:double.
     const inferred: SparqlExpression = { kind: "function", name: "IF", args: [
-      isNumericLiteral, termExpr(iriTerm("http://www.w3.org/2001/XMLSchema#double")),
-      { kind: "function", name: "IF", args: [
-        isLiteralValue, { kind: "function", name: "DATATYPE", args: [termExpr(target)] },
-        termExpr(iriTermMarker),
-      ] },
+      isLiteralValue, { kind: "function", name: "DATATYPE", args: [termExpr(target)] },
+      termExpr(iriTermMarker),
     ] };
     const dateFormat: SparqlExpression = CALENDAR_DATE_FORMATS.reduceRight<SparqlExpression>((fallback, format) => ({
       kind: "function", name: "IF", args: [
@@ -2370,7 +2372,13 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     });
   } else if (view === FCT_VIEW_TYPES.LIST_COUNT) {
     // LIST_COUNT aggregation stays independent; the producer supplies any count sort expression.
-    const valueLanguageWhere = graphTerm ? [{ kind: "graph", graph: graphTerm, patterns: [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)] } satisfies SparqlPattern] : [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)];
+    const valueLanguageWhere = graphTerm ? [{ kind: "graph", graph: graphTerm, patterns: [
+      ...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage),
+      ...viewValueFilter(viewNode?.attributes, target, iriContext),
+    ] } satisfies SparqlPattern] : [
+      ...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage),
+      ...viewValueFilter(viewNode?.attributes, target, iriContext),
+    ];
     query = buildStatusSelect({ directives, projections: [
       { expression: termExpr(target), as: outputVariable("c1") },
       { expression: { kind: "aggregate", name: "COUNT", distinct: false, expression: { kind: "term", term: { kind: "raw-term", value: "*" } } }, as: outputVariable("n") },
@@ -2670,7 +2678,13 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       groupBy: bucket === "weekday-hour" ? producerTimeSeriesGroup : [groupKey],
       orderBy, limit, offset });
   } else if (view === FCT_VIEW_TYPES.LIST || valueView) {
-    const valueLanguageWhere = graphTerm ? [{ kind: "graph", graph: graphTerm, patterns: [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)] } satisfies SparqlPattern] : [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)];
+    const valueLanguageWhere = graphTerm ? [{ kind: "graph", graph: graphTerm, patterns: [
+      ...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage),
+      ...viewValueFilter(viewNode?.attributes, target, iriContext),
+    ] } satisfies SparqlPattern] : [
+      ...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage),
+      ...viewValueFilter(viewNode?.attributes, target, iriContext),
+    ];
     // Virtuoso FCT list view selects the RDF term. Its SQL/XML response
     // wrapper resolves the human-readable label; do not call the SQL-only
     // fct_label procedure from inside SPARQL. For an explicitly count-sorted

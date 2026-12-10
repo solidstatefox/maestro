@@ -234,7 +234,8 @@ test("Browse view normalization changes its view type without rewriting unrelate
 test("Browse live-query Code Block edits and executes the authored FCT XML on Update", () => {
   const center = readFileSync("src/canvas/center/pane.tsx", "utf8");
   const workspace = readFileSync("src/canvas/utils/workspace-controller.tsx", "utf8");
-  assert.match(center, /onClick=\{\(\) => \{/);
+  assert.match(center, /onClick=\{\(event\) => \{/);
+  assert.match(center, /closest\("button, a"\)/);
   assert.match(center, /editable=\{isLiveBrowseQueryXml && liveQueryXmlEditing\}/);
   assert.match(center, /onChange=\{isLiveBrowseQueryXml && liveQueryXmlEditing \? setLiveQueryXmlDraft : undefined\}/);
   assert.match(center, /workspace\.applyLiveQueryXml\(liveQueryXmlDraft\)/);

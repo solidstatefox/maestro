@@ -102,7 +102,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Do not let React apply a provisional default before IndexedDB has restored
-  // the mode already applied by the synchronous document bootstrap.
+  // the mode already applied by the pre-React document bootstrap.
   useEffect(() => {
     if (!ready) return;
     const media = window.matchMedia("(prefers-color-scheme: dark)");

@@ -174,7 +174,7 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import dynamic from "next/dynamic";
-const CopyQueryNodeButton = createCopyButton(<Copy className="size-3.5" aria-hidden="true" />, <Check className="size-3.5" aria-hidden="true" />);
+
 const TensorAxisEditor = dynamic(() => import("@/components/ui/tensor-axis-editor").then(module => module.TensorAxisEditor), { ssr: false });
 import { axisFeatureIds, childNamed, replaceNamedChild, updateAuthoringNode, prototypeValues, hasScoredDescendants, setCompulsoryValue, setPrototypicalValue } from "@/lib/tensor/axis-authoring";
 import { isValidRdfIri } from "@/lib/rdf-iri";
@@ -241,6 +241,8 @@ import sqlLanguage from "highlight.js/lib/languages/sql";
 import { serializeFctQuery, createPropertyWidgetQuery, createPersonalRoleValuesQuery, createGroupMemberQuery, createGroupValuesQuery, createDistinctCountQuery, setQueryViewAttributes } from "@/lib/fct-query-api";
 import { normalizeMaestroKind, maestroKindFilter, getMaestroKindsRevision, subscribeMaestroKinds } from "@/lib/maestro-kinds";
 import type { FctQueryNode, FctQueryTree, FctUiResultSummary, DistinctCountKind } from "@/lib/fct-query-api";
+
+const CopyQueryNodeButton = createCopyButton(<Copy className="size-3.5" aria-hidden="true" />, <Check className="size-3.5" aria-hidden="true" />);
 
 hljs.registerLanguage("xml", xmlLanguage);
 // SPARQL shares enough query syntax with SQL for useful keyword/string highlighting.

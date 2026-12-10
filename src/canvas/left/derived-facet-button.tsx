@@ -14,8 +14,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Textarea } from "@/components/ui/textarea";
 import { CodeBlock } from "@/components/ui/code-block";
 
-const CopyGraphServerButton = createCopyButton(<Copy className="size-3.5" aria-hidden="true"/>, <Check className="size-3.5" aria-hidden="true"/>, ["Copy graph server information", "Copied"]);
-const CopyExpressionButton = createCopyButton(<Copy className="size-3.5" aria-hidden="true"/>, <Check className="size-3.5" aria-hidden="true"/>, ["Copy", "Copied"]);
+
 import { LeftWidgetButtonTray, type LeftWidgetTrayAction } from "@/components/ui/left-widget-button-tray";
 import type { DerivedRegexField } from "@/lib/fct-derived-facets";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
@@ -58,6 +57,9 @@ import { compileFctAnalysisObservations, compileFctScopeToSparql, type SparqlBin
 
 import { graphServerUrlMatches } from "@/lib/graph-server-health";
 import type { EndpointOption } from "@/canvas/top/appbar";
+
+const CopyGraphServerButton = createCopyButton(<Copy className="size-3.5" aria-hidden="true"/>, <Check className="size-3.5" aria-hidden="true"/>, ["Copy graph server information", "Copied"]);
+const CopyExpressionButton = createCopyButton(<Copy className="size-3.5" aria-hidden="true"/>, <Check className="size-3.5" aria-hidden="true"/>, ["Copy", "Copied"]);
 
 
 type DiscoveryAuthority = { coordinator: MaestroQueryViewCoordinator; scope: MaestroQueryScope; generation: number; sessionKey: string };

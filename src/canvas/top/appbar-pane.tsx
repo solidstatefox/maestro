@@ -50,7 +50,7 @@ import { serializeFctQuery } from "@/lib/fct-query-api";
 
 // SPARQL shares enough query syntax with SQL for useful keyword/string highlighting.
 
-const CopyShareButton = createCopyButton(<Copy className="size-4" aria-hidden="true" />, <Check className="size-4" aria-hidden="true" />);
+
 const MAESTRO_ALPHABET_LANGUAGES = maestroLanguages;
 // Runtime bookmark shortcuts use Lucide's dynamic loader instead of importing
 // every icon into the appbar's initial bundle. Validate persisted names too.
@@ -164,6 +164,8 @@ const TEXT_SEARCH_NAME_PROPERTIES = [
 
 import { SettingsPane } from "@/canvas/sheet/settings-pane";
 import type { AppBarWorkspace } from "@/canvas/controllers/workspace-interfaces";
+
+const CopyShareButton = createCopyButton(<Copy className="size-4" aria-hidden="true" />, <Check className="size-4" aria-hidden="true" />);
 
 /** UI owned by AppBarSection. State and commands come from the shared workspace controller. */
 export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {

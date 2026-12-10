@@ -1348,6 +1348,9 @@ export const fctQueryTreeApi = {
   equalsIri(tree: FctQueryTree | undefined, left: string, right: string, leftNodeId?: string, rightNodeId?: string): boolean {
     return createFctQueryIriApi(tree ?? fctQueryStore.getSnapshot().tree).equals(left, right, leftNodeId, rightNodeId);
   },
+  equals(tree: FctQueryTree | undefined, left: string, right: string, leftNodeId?: string, rightNodeId?: string): boolean {
+    return createFctQueryIriApi(tree ?? fctQueryStore.getSnapshot().tree).equals(left, right, leftNodeId, rightNodeId);
+  },
   expandIriAttributes(tree: FctQueryTree | undefined, elementNames: readonly string[], attributeName = "iri"): FctQueryTree {
     return createFctQueryIriApi(tree ?? fctQueryStore.getSnapshot().tree).expandAttributes(elementNames, attributeName);
   },
@@ -1473,6 +1476,7 @@ export function useFctQuery() {
     tree,
     expandIri: iriApi.expand,
     equalsIri: iriApi.equals,
+    equals: iriApi.equals,
     replaceTree: fctQueryStore.replaceTree,
     setSearchText: fctQueryStore.setSearchText,
     resetQuery: fctQueryStore.resetQuery,

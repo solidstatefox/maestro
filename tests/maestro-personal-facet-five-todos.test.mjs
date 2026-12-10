@@ -100,7 +100,7 @@ test('Browse CodeMirror edit gutter matches read-only gutter width and alignment
 
 test('Browse live XML Update and Cancel share the Back to Query toolbar row', () => {
   const source = read('src/canvas/center/pane.tsx');
-  assert.match(source, /Back to Query[\s\S]*?Update[\s\S]*?Cancel/);
+  assert.match(source, /<ButtonGroup aria-label="Query source format"[\s\S]*?Back to Query[\s\S]*?ml-auto flex shrink-0 items-center gap-2[\s\S]*?Update[\s\S]*?Cancel/);
   assert.doesNotMatch(source, /liveQueryXmlEditing && <div className="mb-2 flex items-center gap-2"/);
 });
 

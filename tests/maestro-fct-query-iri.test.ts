@@ -52,3 +52,9 @@ test("FCT query API expands selected IRI attributes through inherited namespace 
   assert.equal(nested.children[0].attributes.iri, "https://example.test/nested#Distance");
   assert.equal(nested.children[1].children[0].attributes.iri, "https://example.test/deeper#Distance");
 });
+
+
+test("live/static FCT query API exposes the shared semantic equals method", () => {
+  const tree = fixture();
+  assert.equal(fctQueryTreeApi.equals(tree, "ex:Distance", "https://example.test/nested#Distance", "nestedMetric"), true);
+});

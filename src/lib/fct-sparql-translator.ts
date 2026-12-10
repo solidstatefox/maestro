@@ -1339,7 +1339,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
   }
   const viewType = viewNode?.attributes.type ?? "";
   if (viewNode && (Object.hasOwn(viewNode.attributes, "kind") || Object.hasOwn(viewNode.attributes, "kindFilter")) &&
-      ![FCT_VIEW_TYPES.PROPERTIES, FCT_VIEW_TYPES.PROPERTIES_IN].includes(viewType as FctSparqlView))
+      viewType !== FCT_VIEW_TYPES.PROPERTIES && viewType !== FCT_VIEW_TYPES.PROPERTIES_IN)
     throw new Error("Malformed FCT Query: view kind and kindFilter are valid only for properties and properties-in views.");
   if (viewNode && (Object.hasOwn(viewNode.attributes, "kind-property") || Object.hasOwn(viewNode.attributes, "kindFilter-property")) &&
       viewType !== FCT_VIEW_TYPES.PROPERTIES)

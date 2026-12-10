@@ -90,9 +90,9 @@ export function propertyUsageNavigation(
       if (selection.checked) relation.children.push(...valueNodes);
     }
     relation.children = relation.children.filter(node => (node.uiKey !== "query-view" && node.id !== "query-view"));
-    relation.children.push({ ...cloneNode(originalView),
-      attributes: { ...originalView.attributes, type: FCT_VIEW_TYPES.LIST, offset: "0", kind: null, kindFilter: null,
-        "kind-property": null, "kindFilter-property": null, "kind-role": null, "kindFilter-role": null }, children: [] });
+    const listViewAttributes: Record<string, string> = { ...originalView.attributes, type: FCT_VIEW_TYPES.LIST, offset: "0" };
+    for (const key of ["kind", "kindFilter", "kind-property", "kindFilter-property", "kind-role", "kindFilter-role"]) delete listViewAttributes[key];
+    relation.children.push({ ...cloneNode(originalView), attributes: listViewAttributes, children: [] });
     const replaceAtScope = (nodes: FctQueryNode[], parentId: string | null): FctQueryNode[] => {
       if (parentId === scope.parentId) {
         // Remove *only* the class that classified the predicate as rdf:Property,

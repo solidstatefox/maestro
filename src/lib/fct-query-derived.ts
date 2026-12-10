@@ -361,8 +361,10 @@ export function createGroupValuesQuery(
     if (!/^[a-z][a-z0-9]*$/.test(countCarrierId)) throw new Error("Categories count requires a canonical focus node ID.");
     const countExpression = `COUNT(DISTINCT ?${countCarrierId})`;
     return setQueryViewAttributes(tree, {
-      type: FCT_VIEW_TYPES.CLASSES, kind: null, kindFilter: null, "kind-property": null, "kindFilter-property": null, "kind-role": null, "kindFilter-role": null, "sort-asc": null, "sort-desc": countExpression,
-      limit: String(paging.limit), offset: String(paging.offset), kind: null, kindFilter: null, "kind-property": null, "kindFilter-property": null, "kind-role": null, "kindFilter-role": null,
+      type: FCT_VIEW_TYPES.CLASSES, kind: null, kindFilter: null,
+      "kind-property": null, "kindFilter-property": null, "kind-role": null, "kindFilter-role": null,
+      "sort-asc": null, "sort-desc": countExpression,
+      limit: String(paging.limit), offset: String(paging.offset),
     });
   }
   const values = createPersonalFacetValuesQuery(sourceTree, option.uri, option.direction, paging,
@@ -396,8 +398,8 @@ function projectTransportedGroupMember(source: FctQueryTree, option: GroupByOpti
   const bound = { ...clean, children: bind(clean.children) };
   if (!targetSeen || (option.parentId !== clean.attributes.id && !findQueryNode(clean.children, option.parentId)))
     throw new Error("The transported group path is no longer in the live FCT query.");
-  const memberViewAttributes = { ...originalView.attributes, type: FCT_VIEW_TYPES.LIST, offset: "0", kind: null, kindFilter: null,
-    "kind-property": null, "kindFilter-property": null, "kind-role": null, "kindFilter-role": null };
+  const memberViewAttributes: Record<string, string> = { ...originalView.attributes, type: FCT_VIEW_TYPES.LIST, offset: "0" };
+  for (const key of ["kind", "kindFilter", "kind-property", "kindFilter-property", "kind-role", "kindFilter-role"]) delete memberViewAttributes[key];
   return moveFctView(bound, option.parentId === clean.attributes.id ? null : option.parentId, memberViewAttributes);
 }
 

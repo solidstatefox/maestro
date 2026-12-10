@@ -124,7 +124,7 @@ export function decodeViewRibbonTab(value: string | null): "trail" | "perspectiv
 export function setMainBrowseViewType(node: FctQueryNode, type: string): FctQueryNode {
   const isMainView = node.name === "view" && (node.uiKey === "query-view" || node.id === "query-view");
   if (isMainView) {
-    const attributes = { ...node.attributes, type, offset: "0" };
+    const attributes: Record<string, string> = { ...node.attributes, type, offset: "0" };
     if (type !== FCT_VIEW_TYPES.PROPERTIES) {
       delete attributes["kind-property"];
       delete attributes["kindFilter-property"];

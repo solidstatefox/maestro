@@ -77,7 +77,7 @@ assert.match(q, /GRAPH \?recordGraph \{ \?node \?predicate \?object/);
 assert.match(q, /GRAPH \?recordGraph \{ \?object \?predicate \?node/);
 assert.match(q, /LANGMATCHES\(LANG\(\?object\), "en"\)/);
 assert.match(q, /LIMIT 50$/);
-const local = api.buildBlankNodeRecordSparql({ compiledSelect, graphs: [], preferredLanguage: 'all', limit: 50 });
+const local = api.buildBlankNodeRecordSparql({ compiledSelect, candidateNodeId: "a", graphs: [], preferredLanguage: 'all', limit: 50 });
 assert.doesNotMatch(local, /GRAPH \?recordGraph/);
 assert.match(local, /FILTER\(true\)/);
 assert.throws(() => api.buildBlankNodeRecordSparql({ compiledSelect: 'DESCRIBE ?c1', candidateNodeId: 'a', graphs: [], preferredLanguage: 'en', limit: 50 }));

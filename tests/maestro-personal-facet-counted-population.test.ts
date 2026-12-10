@@ -184,3 +184,35 @@ test("ordinary lexical strings retain xsd:string evidence rather than being infe
   assert.match(evidence, /DATATYPE\(\?f\)/);
   assert.doesNotMatch(evidence, /XMLSchema#double/);
 });
+
+
+test("Configure Kinds setters only write direction-scoped view attributes", () => {
+  const source = readFileSync("src/canvas/utils/workspace-controller.tsx", "utf8");
+  const start = source.indexOf("const setConfigureKind=");
+  const end = source.indexOf("const setConfigurePropertyKind=", start);
+  assert.ok(start >= 0 && end > start);
+  const setter = source.slice(start, end);
+  assert.match(setter, /kind-property|kind-role/);
+  assert.match(setter, /kindFilter-\$\{direction\}/);
+  assert.doesNotMatch(setter, /setNodeAttribute\([^\n]*"kind"/);
+  assert.doesNotMatch(setter, /setNodeAttribute\([^\n]*"kindFilter"/);
+});
+
+test("Analyze Table sort changes preserve the current FCT offset and visible page", () => {
+  const source = readFileSync("src/canvas/utils/workspace-controller.tsx", "utf8");
+  const start = source.indexOf("const setAnalysisSort =");
+  const end = source.indexOf("// Server batches and visible UI pages", start);
+  assert.ok(start >= 0 && end > start);
+  const setter = source.slice(start, end);
+  assert.doesNotMatch(setter, /setNodeAttribute\([^\n]*"offset"/);
+  assert.doesNotMatch(setter, /setResultsUiPage\(0\)/);
+});
+
+test("datatype evidence retains actual literal datatypes and mirrors both LIST filters", () => {
+  const xml = `<query xmlns="http://openlinksw.com/services/facets/1.0" inference="" same-as="" addr="@https://example.org/sparql" id="a"><property iri="http://example.org/name" rid="a" id="f"><view type="list-count" kind="text" kindFilter="isLiteral(?value)" limit="30" offset="0" id="e"/></property></query>`;
+  const compiled = compileFctXmlToSparql(xml);
+  assert.match(compiled.query, /isLiteral/);
+  assert.match(compiled.datatypeEvidenceQuery ?? "", /isLiteral/);
+  assert.match(compiled.datatypeEvidenceQuery ?? "", /DATATYPE/);
+  assert.doesNotMatch(compiled.datatypeEvidenceQuery ?? "", /XMLSchema#double/);
+});

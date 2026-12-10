@@ -34,3 +34,11 @@ test("theme restoration restores React state without a second competing persiste
   assert.match(provider, /maestroStorageGet\(COLOR_MODE_STORAGE_KEY\)/);
   assert.doesNotMatch(provider, /NextThemesProvider|useTheme\(/);
 });
+
+
+test("shared Maestro storage waits for theme bootstrap before opening IndexedDB", () => {
+  const storage = read("src/lib/maestro-storage.ts");
+  assert.match(storage, /function waitForThemeBootstrap\(\)/);
+  assert.match(storage, /maestro-theme-bootstrap-ready/);
+  assert.match(storage, /databasePromise = waitForThemeBootstrap\(\)/);
+});

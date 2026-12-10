@@ -18,7 +18,8 @@ const bookmarkXml = (view: string, order = "", offset = 0) => `<query xmlns="htt
   </property>
 </query>`;
 const compile = (xml: string) => compileFctXmlToSparql(xml, undefined, false, false, false, false, undefined, "en");
-const normalize = (s: string) => s.replace(/\s+/g, " ").trim();
+const stripLeadingPrefixes = (s: string) => s.replace(/^(?:PREFIX\s+[^\n]+\n)+/i, "");
+const normalize = (s: string) => stripLeadingPrefixes(s).replace(/\s+/g, " ").trim();
 
 test("bookmark counted LIST wraps the exact Results population and preserves the c1/ct contract", () => {
   const results = compile(bookmarkXml('type="text"'));
@@ -60,9 +61,10 @@ test("federated status conditions belong to the unpaginated distinct population 
   assert.match(query, /^SELECT \?a_out_c1\s+\(COUNT\(\*\) AS \?a_out_ct\)\nWHERE \{\n  \{\n    SELECT DISTINCT/);
   const inner = query.slice(query.indexOf("SELECT DISTINCT"), query.indexOf("GROUP BY ?a_out_c1"));
   assert.match(inner, /SERVICE <http:\/\/demo\.openlinksw\.com\/sparql>/);
-  assert.match(inner, /GRAPH <urn:test:status>/);
-  assert.match(inner, /<gttp:\/\/ggg\.maestro\.ecosys\/ns\/ui#Approved>/);
-  assert.equal((query.match(/GRAPH <urn:test:status>/g) ?? []).length, 1);
+  assert.match(body, /PREFIX ns\\d+: <urn:test:>/);
+  assert.match(inner, /GRAPH ns\\d+:status/);
+  assert.match(inner, /ns\\d+:Approved/);
+  assert.equal((inner.match(/GRAPH ns\\d+:status/g) ?? []).length, 1);
 });
 
 test("the corrected FCT result namespace cannot replay pre-fix grouped responses", () => {

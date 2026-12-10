@@ -5,8 +5,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { cn } from "cn";
 
 type CopyButtonSize = "xs" | "sm" | "icon-sm";
-export function CopyButton({ text, variant = "icon", size, className, label = "Copy", disabled = false }: {
-  text: string; variant?: "icon" | "label"; size?: CopyButtonSize; className?: string; label?: string; disabled?: boolean;
+export function CopyButton({ text, variant = "icon", size, className, label = "Copy", disabled = false, onCopied, onError }: {
+  text: string; variant?: "icon" | "label"; size?: CopyButtonSize; className?: string; label?: string; disabled?: boolean; onCopied?: (text: string) => void; onError?: (error: unknown) => void;
 }) {
   const [copied, setCopied] = useState(false);
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -15,12 +15,14 @@ export function CopyButton({ text, variant = "icon", size, className, label = "C
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
+      onCopied?.(text);
       if (resetTimer.current) clearTimeout(resetTimer.current);
       resetTimer.current = setTimeout(() => { resetTimer.current = null; setCopied(false); }, 1800);
     } catch {
       if (resetTimer.current) clearTimeout(resetTimer.current);
       resetTimer.current = null;
       setCopied(false);
+      onError?.(error);
     }
   };
   return <button type="button" data-slot="button" data-variant="outline"

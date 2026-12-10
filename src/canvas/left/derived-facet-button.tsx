@@ -2,7 +2,7 @@
 import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { Children, isValidElement, useEffect, useLayoutEffect, useRef, useMemo, useState, type ReactNode, type ReactElement } from "react";
-import { Braces, SquareFunction, Pencil, Copy, Check, ArrowRight, ArrowUp, ArrowDown, LoaderCircle, Plus, Trash2, RefreshCw, ChevronDown } from "lucide-react";
+import { Braces, SquareFunction, Pencil, Check, ArrowRight, ArrowUp, ArrowDown, LoaderCircle, Plus, Trash2, RefreshCw, ChevronDown } from "lucide-react";
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";

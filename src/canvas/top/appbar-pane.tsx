@@ -44,6 +44,7 @@ import { graphServerUrlMatches } from "@/lib/graph-server-health";
 
 import { Button } from "@/components/ui/button";
 import { noteMaestroClipboardCopy } from "@/lib/recent-clipboard";
+import { CopyButton } from "@/components/ui/copy-button";
 
 import { serializeFctQuery } from "@/lib/fct-query-api";
 
@@ -950,25 +951,18 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
         </Dialog>
         <Tooltip>
           <TooltipTrigger render={
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              aria-label="Copy share link"
+            <CopyButton text={window.location.href} label="Copy share link" variant="icon" size="icon-sm"
               className="text-muted-foreground hover:text-foreground"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(window.location.href);
-                  noteMaestroClipboardCopy(window.location.href);
-                  setShareLinkCopied(true);
-                  toast.add({ title: "Share link copied", description: "The query URL is on your clipboard.", type: "success" });
-                  window.setTimeout(() => setShareLinkCopied(false), 2500);
-                } catch (error) {
-                  setShareLinkCopied(false);
-                  toast.add({ title: "Could not copy share link", description: error instanceof Error ? error.message : String(error), type: "error" });
-                }
+              onCopied={(text) => {
+                noteMaestroClipboardCopy(text);
+                setShareLinkCopied(true);
+                toast.add({ title: "Share link copied", description: "The query URL is on your clipboard.", type: "success" });
+                window.setTimeout(() => setShareLinkCopied(false), 1800);
               }}
-            >{shareLinkCopied ? <Check aria-hidden="true" /> : <Link aria-hidden="true" />}</Button>
+              onError={(error) => {
+                setShareLinkCopied(false);
+                toast.add({ title: "Could not copy share link", description: error instanceof Error ? error.message : String(error), type: "error" });
+              }} />
           } />
           <TooltipContent>{shareLinkCopied ? "Share link copied" : "Copy share link"}</TooltipContent>
         </Tooltip>

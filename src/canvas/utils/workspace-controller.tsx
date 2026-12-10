@@ -2,6 +2,7 @@
 import { isRecordFocus } from "@/lib/record-focus";
 import { currentBootstrapPerspectiveSnapshot, emptyBootstrapPerspectiveSnapshot, selectBootstrapPerspectives, subscribeBootstrapButtons } from "@/lib/client-auth-bootstrap";
 import {PopulationSourceToggles} from "@/components/ui/population-source-toggle";
+import { CopyButton } from "@/components/ui/copy-button";
 import {populationSourceToggles,type PopulationSourceOffer} from "@/lib/population-source";
 import {createPopulationSourceController} from "@/lib/app-lifecycle/population-source";
 import { ordinaryFctExecutionTree } from "@/lib/fct-execution-tree";
@@ -9732,12 +9733,11 @@ useEffect(() => {
             ))}
           </span>
           {/* Canonical binding column: not part of the action tray or UID display. */}
-          <button type="button" title={`Copy ${node.name === "query" || node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id}`}
-            aria-label={`Copy Query Tree node ${node.id}`}
-            className="mt-0.5 w-14 shrink-0 cursor-copy rounded px-1 text-right font-mono text-[10px] text-muted-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={()=>void navigator.clipboard?.writeText(node.name === "query" || node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id)}>
-            {node.name === "query" || node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id}
-          </button>
+          <div className="mt-0.5 flex w-14 shrink-0 items-center justify-end gap-1 rounded px-1 font-mono text-[10px] text-muted-foreground">
+            <span>{node.name === "query" || node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id}</span>
+            <CopyButton text={node.name === "query" || node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id}
+              label={`Copy Query Tree node ${node.id}`} variant="icon" size="icon-sm" className="size-6 min-w-6 rounded border-0 p-0 hover:bg-accent" />
+          </div>
           <ButtonGroup className="ml-auto shrink-0 self-start" aria-label={`Query node controls for ${queryNodeLabel(node)}`}>
             {(node.name === "property" || node.name === "property-of") && !node.children.some(child=>child.name==="value") && (
               <Tooltip><TooltipTrigger render={<Button variant="outline" size="icon-sm" type="button" onClick={()=>openValueReferenceEditor(node.id)}

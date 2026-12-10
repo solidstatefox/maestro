@@ -5611,7 +5611,7 @@ setGraphFacets(graphs);
     setRecordFormatError("");
     setRecordPolicyCheckedUri("");
     setIsDescribing(true);
-    setRecordDebug({ xml: "", sparql: "", compiledSparql: "", formatterXml: "", formatterSparql: "", policyDiscovery: "", templateLookup: "", commonPopulationXml: "", commonCountSparql: "", commonValuesSparql: "" });
+    setRecordDebug({ xml: "", sparql: "", compiledSparql: "", diagnostic: "", formatterXml: "", formatterSparql: "", policyDiscovery: "", templateLookup: "", commonPopulationXml: "", commonCountSparql: "", commonValuesSparql: "" });
     async function loadDescription() {
       try {
         if (virtualCommon) {

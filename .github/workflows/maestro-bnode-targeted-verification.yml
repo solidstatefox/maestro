@@ -1,0 +1,43 @@
+name: Maestro blank-node targeted verification
+on:
+  push:
+    branches:
+      - feat/selected-maestro-todos-20261205
+    paths:
+      - 'src/lib/bnode/client-record.ts'
+      - 'src/canvas/controllers/record-session-controller.tsx'
+      - 'src/canvas/right/record.tsx'
+      - 'src/canvas/right/pane.tsx'
+      - 'tests/maestro-bnode-lazy-fetch.test.cjs'
+      - 'src/canvas/top/appbar-pane.tsx'
+      - 'src/canvas/utils/query-inspector.tsx'
+      - 'src/components/ui/code-block.tsx'
+      - 'src/canvas/utils/workspace-controller.tsx'
+      - 'tests/maestro-appbar-broom-home.test.cjs'
+      - '.github/workflows/maestro-bnode-targeted-verification.yml'
+  pull_request:
+    paths:
+      - 'src/lib/bnode/client-record.ts'
+      - 'src/canvas/controllers/record-session-controller.tsx'
+      - 'src/canvas/right/record.tsx'
+      - 'src/canvas/right/pane.tsx'
+      - 'tests/maestro-bnode-lazy-fetch.test.cjs'
+      - '.github/workflows/maestro-bnode-targeted-verification.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bnode-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install exact lockfile dependencies
+        run: npm ci
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+      - name: Run existing and new blank-node regression tests
+        run: node --test tests/maestro-bnode-lazy-fetch.test.cjs tests/maestro-appbar-broom-home.test.cjs

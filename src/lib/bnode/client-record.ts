@@ -9,7 +9,15 @@ import { virtuosoRankFailure } from "@/lib/virtuoso-query-fallbacks";
 import { buildBlankNodeRecordSparql, parseBlankNodeRecordBindings, type BNodeRecordBinding, type BlankNodeExpansion, type BlankNodeRecord } from "./index";
 
 type Input = { queryXml: string; immediateParent?: string; preferredLanguage: string; signal: AbortSignal; expansion?: BlankNodeExpansion; retryRevision?: number };
+export type BlankNodeRecordDiagnostics = {
+  sourceXml: string; compiledSparql: string; query: string; httpStatus: number | null;
+  responseDetails: string; bindingCount: number | null; nodeTermTypes: string[];
+  candidateMarkerValues: string[]; requestError?: string;
+};
 type Result = { records: BlankNodeRecord[]; incomplete: boolean; query: string; sourceXml: string; compiledSparql: string };
+function blankNodeRecordFailure(message: string, diagnostics: BlankNodeRecordDiagnostics): Error {
+  return Object.assign(new Error(message), { diagnostics });
+}
 type Flight = { controller: AbortController; subscribers: number; promise: Promise<Result> };
 // Pending-only single flight. Never cache a completed blank-node response.
 // Cancelling one session cannot cancel another session's live subscription.
@@ -55,25 +63,48 @@ export async function loadBlankNodeRecord(input: Input): Promise<Result> {
       let actualQuery = query;
       for (let attempt = 0; attempt < 2; attempt++) {
         controller.signal.throwIfAborted();
-        const response = await cachedFetchFct("/proxy/api/sparql", {
-          method: "POST", cache: "no-store", signal: controller.signal,
-          headers: {"x-maestro-view-tab": "record", "x-maestro-view-ribbon": "session",  "Content-Type": "application/json", ...proxyDebugHeaders("record-blank-node", "RecordDescription"),
-            ...(input.retryRevision ? { "X-Maestro-Component-Retry": "1" } : {}) },
-          body: JSON.stringify({ addr, query: actualQuery, responseScope: "request", maxResponseBytes }),
-        });
-        const payload = await response.json() as { error?: string; details?: string; code?: string; results?: { bindings?: BNodeRecordBinding[] } };
+        const diagnostics: BlankNodeRecordDiagnostics = {
+          sourceXml, compiledSparql: compiled.query, query: actualQuery, httpStatus: null,
+          responseDetails: "", bindingCount: null, nodeTermTypes: [], candidateMarkerValues: [],
+        };
+        let response: Response;
+        let payload: { error?: string; details?: string; code?: string; results?: { bindings?: BNodeRecordBinding[] } };
+        try {
+          response = await cachedFetchFct("/proxy/api/sparql", {
+            method: "POST", cache: "no-store", signal: controller.signal,
+            headers: {"x-maestro-view-tab": "record", "x-maestro-view-ribbon": "session",  "Content-Type": "application/json", ...proxyDebugHeaders("record-blank-node", "RecordDescription"),
+              ...(input.retryRevision ? { "X-Maestro-Component-Retry": "1" } : {}) },
+            body: JSON.stringify({ addr, query: actualQuery, responseScope: "request", maxResponseBytes }),
+          });
+          diagnostics.httpStatus = response.status;
+          payload = await response.json() as typeof payload;
+        } catch (error) {
+          if (controller.signal.aborted) throw error;
+          diagnostics.requestError = error instanceof Error ? error.message : String(error);
+          diagnostics.responseDetails = diagnostics.requestError;
+          throw blankNodeRecordFailure(diagnostics.requestError, diagnostics);
+        }
+        diagnostics.query = actualQuery;
+        diagnostics.responseDetails = [payload.error, payload.details, payload.code].filter(Boolean).join("\n") ||
+          (response.ok ? "HTTP response received." : `HTTP ${response.status} ${response.statusText}`);
         controller.signal.throwIfAborted();
         if (!response.ok) {
-          if (response.status === 413 && payload.code === "RESPONSE_LIMIT_EXCEEDED") throw new Error(`Blank-node response exceeded the ${limits.responseMiB} MiB limit in the Sheet. Adjust the limit or narrow the query, then retry explicitly.`);
-          if (response.status === 504 || payload.code === "UPSTREAM_TIMEOUT") throw new Error("The graph server did not return the blank-node window before the request deadline. Retry explicitly to reconstruct it.");
+          if (response.status === 413 && payload.code === "RESPONSE_LIMIT_EXCEEDED") throw blankNodeRecordFailure(`Blank-node response exceeded the ${limits.responseMiB} MiB limit in the Sheet. Adjust the limit or narrow the query, then retry explicitly.`, diagnostics);
+          if (response.status === 504 || payload.code === "UPSTREAM_TIMEOUT") throw blankNodeRecordFailure("The graph server did not return the blank-node window before the request deadline. Retry explicitly to reconstruct it.", diagnostics);
           const fallback = attempt === 0 ? rankFallback(actualQuery, `${payload.error ?? ""} ${payload.details ?? ""}`) : null;
           if (fallback) { actualQuery = fallback; continue; }
-          throw new Error(payload.details || payload.error || `Blank-node Record SELECT failed (HTTP ${response.status}).`);
+          throw blankNodeRecordFailure(payload.details || payload.error || `Blank-node Record SELECT failed (HTTP ${response.status}).`, diagnostics);
         }
         const bindings = payload.results?.bindings;
-        if (!Array.isArray(bindings)) throw new Error("Invalid blank-node Record SELECT response.");
+        if (!Array.isArray(bindings)) throw blankNodeRecordFailure("Invalid blank-node Record SELECT response.", diagnostics);
+        diagnostics.bindingCount = bindings.length;
+        diagnostics.nodeTermTypes = [...new Set(bindings.map(binding => binding.node?.type ?? "(missing)"))].slice(0, 20);
+        diagnostics.candidateMarkerValues = [...new Set(bindings.map(binding => binding.candidate?.value ?? "(missing)"))].slice(0, 20);
         const records = parseBlankNodeRecordBindings(bindings);
-        if (!records.some(record => record.candidate)) throw new Error("No blank-node Records were returned in this response.");
+        if (!records.some(record => record.candidate)) {
+          diagnostics.responseDetails = [diagnostics.responseDetails, "No candidate Records were parsed from the successful SELECT response."].filter(Boolean).join("\n");
+          throw blankNodeRecordFailure("No blank-node Records were returned in this response.", diagnostics);
+        }
         // An expansion window may be clipped by either the parent/node-pair
         // cap or the description row cap. Never present its size as a total.
         const pairs = records.reduce((n, record) => n + Math.max(1, record.parents.length), 0);

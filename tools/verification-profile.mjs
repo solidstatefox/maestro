@@ -98,6 +98,8 @@ export const ACTIVE_TARGETS = Object.freeze([
   'maestro-value-reference-and-lifecycle.test.cjs',
   'maestro-compiler-history-bookmark-todos.test.cjs',
   'maestro-graph-manager-axis-followup.test.cjs',
+  'maestro-bnode-lazy-fetch.test.cjs',
+  'maestro-appbar-broom-home.test.cjs',
   'maestro-20261124-provider-transport-followup.test.cjs',
   'maestro-phase1-v030-perspective-discovery.test.cjs',
   'maestro-perspective-eligibility.test.cjs',

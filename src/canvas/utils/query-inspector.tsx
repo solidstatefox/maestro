@@ -45,13 +45,13 @@ export function QueryInspectorButton({
   onControlledOpenChange,
 }: {
   query: string;
-  language?: "xml" | "sparql";
+  language?: "xml" | "sparql" | "json";
   filename: string;
   label?: string;
   countQuery?: string | null;
   countFilename?: string;
   countAddr?: string;
-  extraQueries?: { id: string; label: string; query: string; filename: string; language?: "xml" | "sparql"; addr?: string; executable?: boolean; personalRead?: boolean }[];
+  extraQueries?: { id: string; label: string; query: string; filename: string; language?: "xml" | "sparql" | "json"; addr?: string; executable?: boolean; personalRead?: boolean }[];
   headerTone?: boolean;
   toolbarButton?: boolean;
   inputGroupTrigger?: boolean;

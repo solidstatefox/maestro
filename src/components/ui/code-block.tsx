@@ -15,10 +15,12 @@ import xmlFormat from "xml-formatter";
 import hljs from "highlight.js/lib/core";
 import xml from "highlight.js/lib/languages/xml";
 import sql from "highlight.js/lib/languages/sql";
+import json from "highlight.js/lib/languages/json";
 // The CodeBlock is self-contained; other widgets must not have to register
 // these languages before View opens its Turtle source.
 if (!hljs.getLanguage("xml")) hljs.registerLanguage("xml", xml);
 if (!hljs.getLanguage("sparql")) hljs.registerLanguage("sparql", sql);
+if (!hljs.getLanguage("json")) hljs.registerLanguage("json", json);
 // highlight.js does not ship a bundled Turtle grammar. Register only the
 // constructs needed by this source viewer, without an extra dependency.
 if (!hljs.getLanguage("turtle")) {

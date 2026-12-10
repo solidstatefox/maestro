@@ -111,3 +111,39 @@ test('proxy forwards the browser byte budget and does not carry a blank-node-spe
  const sheet=fs.readFileSync(path.join(__dirname,'..','src/canvas/sheet/settings-pane.tsx'),'utf8');
  assert.match(sheet,/writeBlankNodeRecordLimits\(value\)/);assert.match(sheet,/Candidate \/ sibling window LIMIT/);assert.match(sheet,/\["rows", "SELECT Limit"\]/);assert.match(sheet,/Response size limit \(MiB\)/);
 });
+
+test('successful empty SELECT preserves reconstruction diagnostics',async()=>{
+ const {loadBlankNodeRecord}=fixture(async()=>new Response(JSON.stringify({results:{bindings:[]}})));
+ await assert.rejects(loadBlankNodeRecord(input(new AbortController().signal)),error=>{
+  assert.match(error.message,/No blank-node Records/);assert.equal(error.diagnostics.httpStatus,200);
+  assert.equal(error.diagnostics.bindingCount,0);assert.deepEqual(Array.from(error.diagnostics.nodeTermTypes),[]);
+  assert.deepEqual(Array.from(error.diagnostics.candidateMarkerValues),[]);
+  assert.ok(error.diagnostics.sourceXml);assert.match(error.diagnostics.compiledSparql,/SELECT \?c1/);
+  assert.match(error.diagnostics.query,/SELECT \?node/);return true;
+ });
+});
+test('unrecognized blank-node node term types are reported',async()=>{
+ const {loadBlankNodeRecord}=fixture(async()=>new Response(JSON.stringify({results:{bindings:[{node:{type:'blank',value:'a'},candidate:{type:'literal',value:'1'}}]}})));
+ await assert.rejects(loadBlankNodeRecord(input(new AbortController().signal)),error=>{
+  assert.deepEqual(Array.from(error.diagnostics.nodeTermTypes),['blank']);
+  assert.deepEqual(Array.from(error.diagnostics.candidateMarkerValues),['1']);assert.equal(error.diagnostics.bindingCount,1);return true;
+ });
+});
+test('missing and unexpected candidate markers are reported',async()=>{
+ for(const candidate of [undefined,{type:'literal',value:'true'},{type:'literal',value:'0'}]){
+  const binding={node:{type:'bnode',value:'a'},...(candidate?{candidate}:{})};
+  const {loadBlankNodeRecord}=fixture(async()=>new Response(JSON.stringify({results:{bindings:[binding]}})));
+  await assert.rejects(loadBlankNodeRecord(input(new AbortController().signal)),error=>{
+   assert.deepEqual(Array.from(error.diagnostics.nodeTermTypes),['bnode']);
+   assert.deepEqual(Array.from(error.diagnostics.candidateMarkerValues),[candidate?.value ?? '(missing)']);return true;
+  });
+ }
+});
+test('HTTP SELECT errors retain source, compiled and actual query plus response details',async()=>{
+ const {loadBlankNodeRecord}=fixture(async()=>new Response(JSON.stringify({error:'SPARQL failed',details:'Bad query',code:'SPARQL_ERROR'}),{status:500}));
+ await assert.rejects(loadBlankNodeRecord(input(new AbortController().signal)),error=>{
+  assert.equal(error.diagnostics.httpStatus,500);assert.match(error.diagnostics.responseDetails,/Bad query/);
+  assert.ok(error.diagnostics.sourceXml);assert.match(error.diagnostics.compiledSparql,/SELECT \?c1/);
+  assert.match(error.diagnostics.query,/SELECT \?node/);return true;
+ });
+});

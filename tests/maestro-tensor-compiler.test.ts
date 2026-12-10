@@ -613,8 +613,8 @@ test("literal parent candidate expands derived RGB evidence into a recursive can
 
 test("Tensor registry lookup expands CURIEs in the function node namespace without rewriting FCT XML",()=>{
  const tree=fixture();
- tree.attributes["xmlns:t"]=MUI;
  const axis=get(tree,"e").children.find(node=>node.name==="axis")!;
+ axis.attributes["xmlns:t"]=MUI;
  axis.children=[n("al","metric",{iri:"t:LevenshteinDistance",version:"1.0.0"}),n("am","weight",{feature:"f"},[],"5")];
  const before=JSON.stringify(tree);
  const plan=compileTensorAuthoring(tree,registry);

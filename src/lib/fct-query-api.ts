@@ -9,6 +9,8 @@ export {
   attachViewToPropertyInQueryTree,
   fctQueryTreeApi,
 } from "./fct-query";
+export { createFctQueryIriApi } from "./fct-query-iri";
+export type { FctQueryIriApi } from "./fct-query-iri";
 export type {
   FctQueryNode,
   FctQueryTree,

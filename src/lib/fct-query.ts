@@ -1467,9 +1467,12 @@ export function useFctQuery() {
   // Never return the store-owned tree to UI components. Memoize by real store
   // revision so UI-derived metadata can be attached without triggering fetch loops.
   const tree = useMemo(() => cloneQueryTree(state.tree), [state.tree]);
+  const iriApi = useMemo(() => createFctQueryIriApi(tree), [tree]);
   return {
     ...state,
     tree,
+    expandIri: iriApi.expand,
+    equalsIri: iriApi.equals,
     replaceTree: fctQueryStore.replaceTree,
     setSearchText: fctQueryStore.setSearchText,
     resetQuery: fctQueryStore.resetQuery,

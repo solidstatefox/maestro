@@ -1,6 +1,5 @@
 /** Pure root-scoped tensor authoring compiler. No application state or network. */
 import type { FctQueryNode, FctQueryTree } from "../fct-query";
-import { fctQueryTreeApi } from "../fct-query";
 import { isValidFctNodeId } from "../fct-node-identity";
 import { requireFctExecutionAddress } from "../fct-execution-address";
 import { serializeFctQuery } from "../fct-query-serialize";
@@ -72,8 +71,29 @@ export function deriveTensorCandidateTree(tree:FctQueryTree):FctQueryTree {
   });
   return {...tree,attributes:{...tree.attributes},children:candidateNodes(tree.children)};
 }
+function resolveTensorFunctionReferences(tree: FctQueryTree): FctQueryTree {
+  const namespaces: Record<string,string> = {};
+  for (const [name, value] of Object.entries(tree.attributes)) {
+    const match = /^xmlns:([A-Za-z_][A-Za-z0-9_.-]*)$/.exec(name);
+    if (match && value) namespaces[match[1]] = value;
+  }
+  const functionNodes = new Set(["metric","normalization","aggregation","specification","union-aggregation","missing"]);
+  const visit = (nodes: readonly FctQueryNode[]): FctQueryNode[] => nodes.map(node => {
+    const iri = node.attributes.iri;
+    const colon = iri?.indexOf(":") ?? -1;
+    const namespace = colon > 0 ? namespaces[iri!.slice(0, colon)] : undefined;
+    return {
+      ...node,
+      attributes: functionNodes.has(node.name) && iri && namespace
+        ? { ...node.attributes, iri: namespace + iri.slice(colon + 1) }
+        : { ...node.attributes },
+      children: visit(node.children),
+    };
+  });
+  return { ...tree, attributes: { ...tree.attributes }, children: visit(tree.children) };
+}
 export function compileTensorAuthoring(tree:FctQueryTree, registry:TensorCatalog):TensorAuthoringPlan {
-  tree = fctQueryTreeApi.expandIriAttributes(tree, ["metric", "normalization", "aggregation", "specification", "union-aggregation", "missing"]);
+  tree = resolveTensorFunctionReferences(tree);
   const rootId=tree.attributes.id;
   requireFctExecutionAddress(tree.attributes.addr??"");
   if(!isValidFctNodeId(rootId)) error("canonical root ID required");

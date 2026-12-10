@@ -48,3 +48,19 @@ test('Remove All clears sort attributes instead of attempting to delete the view
  assert.match(source,/dependent\.kind === "sort-asc" \|\| dependent\.kind === "sort-desc"/);
  assert.match(source,/delete attributes\[dependent\.kind\]/);
 });
+
+
+test('sort expression references are detected for both directions and ignore literals and IRIs',()=>{
+ const tree={name:'query',attributes:{},children:[
+  {name:'property',id:'d',attributes:{iri:'http://example.org/name'},children:[
+   {name:'value',id:'e',attributes:{},children:[]}
+  ]},
+  {name:'view',id:'query-view',attributes:{
+   'sort-asc':'STR(?e)',
+   'sort-desc':'CONCAT(STR(?e), "?literal", <urn:test:?iri>)'
+  },children:[]}
+ ]};
+ const found=refs.dependentFctNodeReferences(tree,'e');
+ assert.equal(found.length,2);
+ assert.deepEqual(found.map(item=>item.kind).sort(),['sort-asc','sort-desc']);
+});

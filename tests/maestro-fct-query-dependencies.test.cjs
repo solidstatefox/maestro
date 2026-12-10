@@ -21,6 +21,7 @@ const address={requireFctExecutionAddress(value){
  return value;
 }};
 const deps=load('src/lib/fct-query-dependencies.ts',{'./fct-execution-address':address});
+const refs=load('src/lib/fct-value-references.ts');
 test('query consumers can declare root attributes and XML namespaces generically',()=>{
  const tree={name:'query',attributes:{addr:'data@https://data.example/sparql',version:'0.9'},children:[]};
  const requirements=deps.mergeFctQueryDependencyRequirements(
@@ -39,4 +40,11 @@ test('dependency conflicts and missing auxiliary addresses fail closed',()=>{
  ),/Conflicting/);
  assert.throws(()=>deps.requireFctQueryAuxiliaryAddress({name:'query',attributes:{},children:[]}),/missing/);
  assert.throws(()=>deps.resolveFctQueryQualifiedName({name:'query',attributes:{},children:[]},'math:RelativeDistance'),/Undeclared/);
+});
+
+
+test('Remove All clears sort attributes instead of attempting to delete the view node',()=>{
+ const source=fs.readFileSync(path.join(root,'src/lib/fct-query.ts'),'utf8');
+ assert.match(source,/dependent\.kind === "sort-asc" \|\| dependent\.kind === "sort-desc"/);
+ assert.match(source,/delete attributes\[dependent\.kind\]/);
 });

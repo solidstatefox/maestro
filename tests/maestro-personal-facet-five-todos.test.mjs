@@ -150,7 +150,7 @@ test('all UI copy feedback uses the shared timed CopyButton pattern', () => {
   assert.doesNotMatch(derived, /navigator\.clipboard\.writeText/);
   const appbar = read("src/canvas/top/appbar-pane.tsx");
   const workspace = read("src/canvas/utils/workspace-controller.tsx");
-  assert.match(appbar, /<CopyButton text=\{window\.location\.href\}/);
+  assert.match(appbar, /<CopyButton text=\{typeof window === "undefined" \? "" : window\.location\.href\}/);
   assert.match(workspace, /label=\{`Copy Query Tree node \$\{node\.id\}`\} variant="icon"/);
   assert.doesNotMatch(appbar, /navigator\.clipboard\.writeText/);
   assert.doesNotMatch(workspace, /navigator\.clipboard\?\.writeText/);

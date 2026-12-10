@@ -46,6 +46,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             root.classList.toggle("dark", dark);
             root.style.colorScheme = dark ? "dark" : "light";
             root.dataset.maestroThemeReady = "true";
+            window.dispatchEvent(new Event("maestro-theme-bootstrap-ready"));
           };
           const fallback = () => apply(null, null);
           try {

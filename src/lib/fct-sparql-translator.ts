@@ -1356,6 +1356,11 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
     throw new Error(`The '${rawView}' view is not supported by the SPARQL translator.`);
   }
   const view: FctSparqlView = rawView;
+  const kindAttributes = ["kind", "kindFilter", "kind-property", "kindFilter-property", "kind-role", "kindFilter-role"];
+  if (viewNode && kindAttributes.some(name => Object.hasOwn(viewNode.attributes, name)) &&
+      ![FCT_VIEW_TYPES.PROPERTIES, FCT_VIEW_TYPES.PROPERTIES_IN].includes(viewNode.attributes.type as typeof FCT_VIEW_TYPES.PROPERTIES)) {
+    throw new Error("Malformed FCT Query: Kind attributes are supported only on Properties and Properties-in views.");
+  }
   const predicateAnalysisView = view === FCT_VIEW_TYPES.PROPERTIES_RANK ||
     view === FCT_VIEW_TYPES.PROPERTIES_CLUSTER || view === FCT_VIEW_TYPES.CLUSTERS;
   const synset = view === FCT_VIEW_TYPES.PROPERTIES_SYNSET;

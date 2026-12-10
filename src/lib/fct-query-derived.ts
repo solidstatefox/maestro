@@ -396,9 +396,9 @@ function projectTransportedGroupMember(source: FctQueryTree, option: GroupByOpti
   const bound = { ...clean, children: bind(clean.children) };
   if (!targetSeen || (option.parentId !== clean.attributes.id && !findQueryNode(clean.children, option.parentId)))
     throw new Error("The transported group path is no longer in the live FCT query.");
-  return moveFctView(bound, option.parentId === clean.attributes.id ? null : option.parentId, {
-    ...originalView.attributes, type: FCT_VIEW_TYPES.LIST, sort: "", offset: "0",
-  });
+  const memberViewAttributes = { ...originalView.attributes, type: FCT_VIEW_TYPES.LIST, offset: "0" };
+  delete memberViewAttributes.sort;
+  return moveFctView(bound, option.parentId === clean.attributes.id ? null : option.parentId, memberViewAttributes);
 }
 
 export function createGroupMemberQuery(

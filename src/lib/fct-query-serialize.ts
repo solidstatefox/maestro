@@ -15,9 +15,22 @@ function escapeXml(value: string): string {
     .replace(/'/g, "&apos;");
 }
 
-function serializeNode(node: FctQueryNode, iriContext: ReturnType<typeof createFctIriContext>): string {
+function serializeNode(node: FctQueryNode, iriContext: ReturnType<typeof createFctIriContext>, inheritedNamespaces: Readonly<Record<string, string>> = {}): string {
   if (node.name === "view" && Object.hasOwn(node.attributes, "sort")) {
     throw new Error("Malformed FCT Query: <view sort> is not supported; use sort-asc or sort-desc.");
+  }
+  const namespaceBindings = { ...inheritedNamespaces, ...Object.fromEntries(Object.entries(node.attributes)
+    .filter(([name]) => name.startsWith("xmlns:")).map(([name, value]) => [name.slice(6), value])) };
+  const compactIri = (value: string) => {
+    const prefix = /^([A-Za-z_][A-Za-z0-9_.-]*):/.exec(value)?.[1];
+    return prefix && namespaceBindings[prefix] ? value : (iriContext.compact(value) ?? value);
+  };
+  if (node.name === "view") {
+    const kindAttributes = ["kind", "kindFilter", "kind-property", "kindFilter-property", "kind-role", "kindFilter-role"];
+    if (kindAttributes.some(name => Object.hasOwn(node.attributes, name)) &&
+      !["properties", "properties-in"].includes(node.attributes.type ?? "")) {
+      throw new Error("Malformed FCT Query: Kind attributes are supported only on Properties and Properties-in views.");
+    }
   }
   // An empty search means browse without full-text matching. Virtuoso FCT treats
   // <text></text> as a search for the placeholder token (NULL), not as no filter.
@@ -29,7 +42,7 @@ function serializeNode(node: FctQueryNode, iriContext: ReturnType<typeof createF
   // only the prefixes actually used by the serialized query.
   const nodeAttributes = Object.fromEntries(Object.entries({ ...node.attributes, id: node.id }).map(([name, value]) => [
     name,
-    ["iri", "property", "predicate", "datatype", "sourceValuePredicate"].includes(name) ? (iriContext.compact(value) ?? value) : value,
+    ["iri", "property", "predicate", "datatype", "sourceValuePredicate"].includes(name) ? compactIri(value) : value,
   ]));
   const attributes = Object.entries(nodeAttributes)
     .filter(([name]) => !(node.name === "view" && ["indexLang", "order"].includes(name)))
@@ -42,7 +55,7 @@ function serializeNode(node: FctQueryNode, iriContext: ReturnType<typeof createF
   // protects the document syntax; it must not add SPARQL IRI delimiters.
   const textContent = node.text ?? "";
   const valueText = node.name === "value" && ["uri", "url"].includes((node.attributes.datatype ?? "").toLowerCase())
-    ? (iriContext.compact(textContent) ?? textContent)
+    ? compactIri(textContent)
     : textContent;
   const serializedText = valueText ? escapeXml(valueText) : "";
   // FCT query filters must precede <view>. If a filter is appended after the
@@ -54,10 +67,10 @@ function serializeNode(node: FctQueryNode, iriContext: ReturnType<typeof createF
     serializedText,
     ...node.children
       .filter((child) => child.name !== "view")
-      .map((child) => serializeNode(child, iriContext)),
+      .map((child) => serializeNode(child, iriContext, namespaceBindings)),
     ...node.children
       .filter((child) => child.name === "view")
-      .map((child) => serializeNode(child, iriContext)),
+      .map((child) => serializeNode(child, iriContext, namespaceBindings)),
   ].join("");
 
   return `<${node.name}${attributes}>${content}</${node.name}>`;
@@ -70,23 +83,29 @@ export function serializeFctQuery(tree: FctQueryTree, requirements?: FctQueryDep
   const rootAttributes: Record<string, string> = { ...serializedTree.attributes };
   const queryNamespaces = Object.fromEntries(Object.entries(rootAttributes).filter(([name]) => name.startsWith("xmlns:")).map(([name,value]) => [name.slice(6), value]));
   const iriContext = createFctIriContext(queryNamespaces);
-  const xmlBody = serializedTree.children.map(node => serializeNode(node, iriContext)).join("");
+  const xmlBody = serializedTree.children.map(node => serializeNode(node, iriContext, queryNamespaces)).join("");
   const usedPrefixes = new Set<string>();
-  const expressionAttributes = new Set(["addr", "inference", "sort-asc", "sort-desc", "bucket-expr", "expression", "kindFilter"]);
+  const expressionAttributes = new Set(["addr", "inference", "sort-asc", "sort-desc", "bucket-expr", "expression", "kindFilter", "kindFilter-property", "kindFilter-role"]);
   const iriAttributes = new Set(["iri", "property", "predicate", "datatype", "sourceValuePredicate"]);
   const addExpressionPrefixes = (source: string) => {
     for (const prefix of iriContext.collectExpressionPrefixes(source)) usedPrefixes.add(prefix);
   };
-  const collectUsedPrefixes = (node: FctQueryNode) => {
+  const collectUsedPrefixes = (node: FctQueryNode, inherited: Readonly<Record<string, string>> = {}) => {
+    const namespaces = { ...inherited, ...Object.fromEntries(Object.entries(node.attributes)
+      .filter(([name]) => name.startsWith("xmlns:")).map(([name, value]) => [name.slice(6), value])) };
+    const compactIri = (value: string) => {
+      const prefix = /^([A-Za-z_][A-Za-z0-9_.-]*):/.exec(value)?.[1];
+      return prefix && namespaces[prefix] ? value : (iriContext.compact(value) ?? value);
+    };
     for (const [name, value] of Object.entries(node.attributes)) {
-      if (iriAttributes.has(name)) addExpressionPrefixes(iriContext.compact(value) ?? value);
+      if (iriAttributes.has(name)) addExpressionPrefixes(compactIri(value));
       else if (expressionAttributes.has(name)) addExpressionPrefixes(value);
     }
     if (node.name === "value" && ["uri", "url"].includes((node.attributes.datatype ?? "").toLowerCase()))
-      addExpressionPrefixes(iriContext.compact(node.text ?? "") ?? node.text ?? "");
-    node.children.forEach(collectUsedPrefixes);
+      addExpressionPrefixes(compactIri(node.text ?? ""));
+    node.children.forEach(child => collectUsedPrefixes(child, namespaces));
   };
-  serializedTree.children.forEach(collectUsedPrefixes);
+  serializedTree.children.forEach(node => collectUsedPrefixes(node, queryNamespaces));
   const declared = new Set(Object.keys(rootAttributes).filter(name => name.startsWith("xmlns:")).map(name => name.slice(6)));
   for (const [prefix, namespace] of Object.entries(iriContext.declarations(usedPrefixes))) {
     if (!declared.has(prefix)) rootAttributes[`xmlns:${prefix}`] = namespace;
@@ -103,11 +122,11 @@ export function serializeFctQuery(tree: FctQueryTree, requirements?: FctQueryDep
     `<query${attributes}>` +
     serializedTree.children
       .filter((child) => child.name !== "view")
-      .map((child) => serializeNode(child, iriContext))
+      .map((child) => serializeNode(child, iriContext, queryNamespaces))
       .join("") +
     serializedTree.children
       .filter((child) => child.name === "view")
-      .map((child) => serializeNode(child, iriContext))
+      .map((child) => serializeNode(child, iriContext, queryNamespaces))
       .join("") +
     `</query>`
   );

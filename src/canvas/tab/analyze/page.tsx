@@ -79,15 +79,10 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
   Number.isSafeInteger(resultOffset) && resultOffset >= 0 ? resultOffset + 1 : 1;
  const { renderScopeValueBadge, renderColumnBreadcrumb } = createBreadcrumbRenderers(workspace);
  const analysisSortKinds = new Map(analyzeTableHeaderNodes.map(header => {
-  const direction = header.name === "property-of" ? "reverse" : "forward";
-  const terms = visibleResultsPage.flatMap(item => {
-   const scopes = [...(item.scopeValues ?? []), ...(readyAnalysisValues?.get(item.uri) ?? [])];
-   const scope = [...scopes].reverse().find(value => header.name === "a"
-    ? value.id === header.id : value.property === header.uri && value.direction === direction);
-   return scope?.values ?? [];
-  });
-  return [header.id, inferRdfSortKind(terms.map(term => ({
-   termType: term.type, datatype: term.datatype, lang: term.lang, value: term.value,
+  const evidence = getPredicateDatatypeEvidenceSync(header.uri);
+  const datatypes = [...evidence.original, ...evidence.discovered];
+  return [header.id, inferRdfSortKind(datatypes.map(datatype => ({
+   termType: "literal", datatype,
   })))] as const;
  }));
  const analysisDatatypeKinds = new Map(analyzeTableHeaderNodes.map(header => {

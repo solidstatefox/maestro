@@ -69,3 +69,10 @@ test('Analyze Table predicate datatype headers use only the canonical registry',
   assert.match(source, /subscribePredicateDatatypeRegistry/);
   assert.doesNotMatch(source, /kinds\.some\(term=>\/dateTime|kinds\.some\(term=>\/time\$|analysisSortKinds\.get\(header\.id\)==="numeric"/);
 });
+
+test('Analyze Table sort-kind inference also uses canonical predicate datatype evidence', () => {
+  const source = read('src/canvas/tab/analyze/page.tsx');
+  assert.match(source, /const evidence = getPredicateDatatypeEvidenceSync\(header\.uri\)/);
+  assert.match(source, /inferRdfSortKind\(datatypes\.map\(datatype => \(\{/);
+  assert.doesNotMatch(source, /inferRdfSortKind\(terms\.map\(term =>/);
+});

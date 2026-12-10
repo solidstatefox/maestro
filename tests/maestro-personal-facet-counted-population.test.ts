@@ -26,6 +26,7 @@ test("bookmark counted LIST wraps the exact Results population and preserves the
   const facet = compile(bookmarkXml('type="list" count-expr="COUNT(DISTINCT ?a)" sort-desc="COUNT(DISTINCT ?a)"'));
   assert.match(normalize(facet.query), /^SELECT \?a_out_c1 \(COUNT\(\*\) AS \?a_out_ct\) WHERE/);
   assert.match(facet.query, /SELECT DISTINCT \(\?f AS \?a_out_c1\)\s+\?a/);
+  assert.doesNotMatch(facet.query, /WHERE \{\s*\{\s*PREFIX\s/i, "PREFIX declarations must remain in the outer query prologue.");
   assert.match(facet.query, /GROUP BY \?a_out_c1/);
   assert.match(facet.query, /ORDER BY DESC \(\?a_out_ct\)/);
   assert.match(facet.query, /LIMIT 30\s+OFFSET 0/);

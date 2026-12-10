@@ -77,21 +77,20 @@ export function inspectFctValueReferences<T extends ReferenceNode>(root: T): {
   return {byId, references, referencedSubjects};
 }
 
-export type NodeDeletionReference = ValueReference | {kind:"feature";valueId:string;sourceId:string;targetId:string} | {
-  anchorId: string;
-  sourceId: string;
-  targetId: string;
-  kind: "href";
-};
+export type NodeDeletionReference = ValueReference
+  | {kind:"feature";valueId:string;sourceId:string;targetId:string}
+  | {kind:"sort-asc"|"sort-desc";valueId:string;sourceId:string;targetId:string;expression:string}
+  | {anchorId:string;sourceId:string;targetId:string;kind:"href"};
 
 export function deletionReferenceId(ref: NodeDeletionReference): string {
   return ref.kind === "href" ? ref.anchorId : ref.valueId;
 }
 
 export function describeDeletionReference(ref: NodeDeletionReference): string {
-  return ref.kind === "href"
-    ? `<a id="${ref.anchorId}" href="${ref.targetId}"/>`
-    : ref.kind === "feature" ? `<weight id="${ref.valueId}" feature="${ref.targetId}"/>` : `<value id="${ref.valueId}" ${ref.kind}="${ref.targetId}"/>`;
+  if (ref.kind === "href") return `<a id="${ref.anchorId}" href="${ref.targetId}"/>`;
+  if (ref.kind === "feature") return `<weight id="${ref.valueId}" feature="${ref.targetId}"/>`;
+  if (ref.kind === "sort-asc" || ref.kind === "sort-desc") return `<view id="${ref.valueId}" ${ref.kind}="${ref.expression}"/>`;
+  return `<value id="${ref.valueId}" ${ref.kind}="${ref.targetId}"/>`;
 }
 
 /** Native browser XPath over the canonical FCT XML. Compare href against
@@ -138,6 +137,19 @@ export function dependentFctNodeReferences<T extends ReferenceNode>(root: T, rem
     }
     const feature=node.attributes.feature;
     if(node.name==="weight"&&feature&&ids.has(feature)&&!ids.has(id))dependents.push({kind:"feature",valueId:id,sourceId:parent?nodeId(parent):"",targetId:feature});
+    if (node.name === "view" && id && !ids.has(id)) {
+      for (const attribute of ["sort-asc", "sort-desc"] as const) {
+        const expression = (node.attributes[attribute] ?? "").trim();
+        if (!expression) continue;
+        const withoutLiteralsAndIris = expression
+          .replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, "")
+          .replace(/<[^>]*>/g, "");
+        const referenced = new Set([...withoutLiteralsAndIris.matchAll(/\\?([a-z][a-z0-9]*)/g)].map(match => match[1]));
+        for (const targetId of referenced) if (ids.has(targetId)) dependents.push({
+          kind: attribute, valueId: id, sourceId: parent ? nodeId(parent) : "", targetId, expression,
+        });
+      }
+    }
     for (const child of node.children) visit(child, node);
   };
   visit(root, null);

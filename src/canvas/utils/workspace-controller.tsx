@@ -3283,8 +3283,7 @@ useEffect(() => {
   // discovery is used only to construct a new condition for a UI preference.
   const resolvedConfigureFilter=(direction:"property"|"role",kind:string)=>{
     if(kind==="all")return "";
-    if(activeKindView && (activeKindView.attributes[`kind-${direction}`]===kind ||
-      (direction==="property" && !activeKindView.attributes["kind-role"] && activeKindView.attributes.kind===kind))){
+    if(activeKindView && activeKindView.attributes[`kind-${direction}`]===kind){
       const saved=activeKindView.attributes[`kindFilter-${direction}`];
       if(saved)return saved;
     }

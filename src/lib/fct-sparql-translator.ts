@@ -1909,14 +1909,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
   // the ordinary LIST/LIST_COUNT output window, without copying LIMIT/OFFSET.
   if (!countOnly && !graphOnly && (view === FCT_VIEW_TYPES.LIST_COUNT || view === FCT_VIEW_TYPES.LIST) &&
       (viewParent?.name === "property" || viewParent?.name === "property-of")) {
-    const lexical: SparqlExpression = { kind: "function", name: "bif:trim", args: [
-      { kind: "function", name: "STR", args: [termExpr(target)] },
-    ] };
-    const numericLexical: SparqlExpression = { kind: "function", name: "REGEX", args: [
-      lexical, termExpr(literalTerm(NUMERIC_LEXICAL_PATTERN)),
-    ] };
     const isLiteralValue: SparqlExpression = { kind: "function", name: "isLiteral", args: [termExpr(target)] };
-    const isNumericLiteral: SparqlExpression = binary("&&", isLiteralValue, numericLexical);
     const termKind: SparqlExpression = { kind: "function", name: "IF", args: [
       isLiteralValue, termExpr(literalTerm("literal")), termExpr(literalTerm("iri")),
     ] };

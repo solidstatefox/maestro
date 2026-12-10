@@ -137,7 +137,7 @@ test("Properties and Properties In do not compile datatype evidence queries", ()
 
 test("LIST views reject view-level Kind filters; Properties views own that contract", () => {
   const listXml = `<query xmlns="http://openlinksw.com/services/facets/1.0" xmlns:ex="http://example.org/" inference="" same-as="" addr="@https://example.org/sparql" id="a"><property iri="ex:name" rid="a" id="f"><view type="list" kind="text" kindFilter="isLiteral(?value)" limit="30" offset="0" id="e"/></property></query>`;
-  assert.throws(() => compileFctXmlToSparql(listXml), /Kind attributes are supported only on Properties and Properties-in views/);
+  assert.throws(() => compileFctXmlToSparql(listXml), /view kind and kindFilter are valid only for properties and properties-in views/);
   const propertiesXml = `<query xmlns="http://openlinksw.com/services/facets/1.0" xmlns:ex="http://example.org/" inference="" same-as="" addr="@https://example.org/sparql" id="a"><class iri="ex:Thing" id="d"/><view type="properties" kind="text" kindFilter="isLiteral(?value)" limit="30" offset="0" id="e"/></query>`;
   assert.doesNotThrow(() => compileFctXmlToSparql(propertiesXml));
 });
@@ -198,13 +198,44 @@ test("ordinary lexical strings retain xsd:string evidence rather than being infe
 });
 
 
+
+
+test("date datatype evidence uses compact lexical shape checks", () => {
+  const xml = `<query xmlns="http://openlinksw.com/services/facets/1.0" inference="" same-as="" addr="@https://example.org/sparql" id="a">
+    <property iri="http://example.org/created" rid="a" id="f"><view type="list" limit="30" offset="0" id="e"/></property>
+  </query>`;
+  const evidence = compileFctXmlToSparql(xml).datatypeEvidenceQuery ?? "";
+  assert.ok(evidence.length < 6000, `Expected concise date evidence query, got ${evidence.length} characters.`);
+  assert.doesNotMatch(evidence, /000\[1-9\]|\[2468\]\[048\]/);
+  assert.match(evidence, /\^\[0-9\]\{4\}-\[0-9\]\{2\}-\[0-9\]\{2\}\$/);
+});
+
+test("CopyButton factory leaves native tooltip presentation to its caller", () => {
+  const source = readFileSync("src/components/ui/copy-button.tsx", "utf8");
+  assert.match(source, /aria-label=\{accessibleLabel\}/);
+  assert.doesNotMatch(source, /title=\{accessibleLabel\}/);
+});
+
+test("query inspectors name the source owner and explain the code purpose", () => {
+  const inspector = readFileSync("src/canvas/utils/query-inspector.tsx", "utf8");
+  const facets = readFileSync("src/canvas/left/filter-pane.tsx", "utf8");
+  const analysis = readFileSync("src/canvas/tab/analyze/predicate-query-inspector.tsx", "utf8");
+  assert.match(inspector, /<h2 className="text-sm font-semibold">\{codeOwner\}<\/h2>/);
+  assert.match(inspector, /<p className="text-xs text-muted-foreground">\{codeDescription\}<\/p>/);
+  assert.doesNotMatch(inspector, /Query inspector|Inspect the request used to populate this widget/);
+  assert.match(facets, /codeOwner="Categories"/);
+  assert.match(facets, /codeOwner="Personal roles"/);
+  assert.match(facets, /codeOwner="Named graphs"/);
+  assert.match(analysis, /<DialogTitle>\{selected\?\.label/);
+});
+
 test("Configure Kinds setters only write direction-scoped view attributes", () => {
   const source = readFileSync("src/canvas/utils/workspace-controller.tsx", "utf8");
   const start = source.indexOf("const setConfigureKind=");
   const end = source.indexOf("const setConfigurePropertyKind=", start);
   assert.ok(start >= 0 && end > start);
   const setter = source.slice(start, end);
-  assert.match(setter, /kind-property|kind-role/);
+  assert.ok(setter.includes("`kind-${direction}`"));
   assert.match(setter, /kindFilter-\$\{direction\}/);
   assert.doesNotMatch(setter, /setNodeAttribute\([^\n]*"kind"/);
   assert.doesNotMatch(setter, /setNodeAttribute\([^\n]*"kindFilter"/);

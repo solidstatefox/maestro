@@ -1936,15 +1936,30 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       isLiteralValue, { kind: "function", name: "DATATYPE", args: [termExpr(target)] },
       termExpr(iriTermMarker),
     ] };
-    const dateFormat: SparqlExpression = CALENDAR_DATE_FORMATS.reduceRight<SparqlExpression>((fallback, format) => ({
-      kind: "function", name: "IF", args: [
-        { kind: "binary", operator: "&&",
-          left: { kind: "function", name: "isLiteral", args: [termExpr(target)] },
-          right: { kind: "function", name: "REGEX", args: [lexical, termExpr(literalTerm(format.pattern.replaceAll("(?:", "(")))] } },
-        termExpr(iriTerm(format.uri)),
-        fallback,
-      ],
-    }), termExpr(literalTerm("")));
+    // Datatype evidence only needs to identify the lexical date family.
+    // Keep these shape checks deliberately small; strict Gregorian validation
+    // is performed by parseCalendarLexical before Calendar consumes a value.
+    const dateFormatCandidates = [
+      ["rfc3339", "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"],
+      ["xsd-dateTime", "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})?$"],
+      ["sql-dateTime", "^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?$"],
+      ["iso-date", "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"],
+      ["compact-yyyyMMdd", "^[0-9]{8}$"],
+      ["us-M-d-yyyy", "^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}$"],
+    ] as const;
+    const dateFormat: SparqlExpression = dateFormatCandidates.reduceRight<SparqlExpression>((fallback, [id, pattern]) => {
+      const format = CALENDAR_DATE_FORMATS.find(candidate => candidate.id === id);
+      if (!format) return fallback;
+      return {
+        kind: "function", name: "IF", args: [
+          { kind: "binary", operator: "&&",
+            left: isLiteralValue,
+            right: { kind: "function", name: "REGEX", args: [lexical, termExpr(literalTerm(pattern))] } },
+          termExpr(iriTerm(format.uri)),
+          fallback,
+        ],
+      };
+    }, termExpr(literalTerm("")));
     const nativeFinite: SparqlExpression = {kind:"function",name:"bif:isfinitenumeric",args:[termExpr(target)]};
     const original: SparqlExpression = { kind: "function", name: "IF", args: [
       isLiteralValue, { kind: "function", name: "DATATYPE", args: [termExpr(target)] }, termExpr(iriTermMarker),

@@ -37,6 +37,8 @@ export function QueryInspectorButton({
   buttonClassName,
   buttonIcon,
   primaryTabLabel,
+  codeOwner,
+  codeDescription,
   addr,
   executionScope,
   controlledOpen,
@@ -62,6 +64,10 @@ export function QueryInspectorButton({
   buttonClassName?: string;
   buttonIcon?: ReactNode;
   primaryTabLabel?: string;
+  /** Short name of the widget or analysis stage that owns this source. */
+  codeOwner: string;
+  /** What the displayed FCT/SPARQL code does for that owner. */
+  codeDescription: string;
   addr?: string;
   executionScope?: {tab: "record"; ribbon: "session"} | {tab: "shared"; ribbon: "query"};
   controlledOpen?: boolean;
@@ -170,8 +176,8 @@ export function QueryInspectorButton({
         <DialogContent aria-label={`${label}: ${filename}`} className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden p-3">
             <header className="mb-3 flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <h2 className="text-sm font-semibold">Query inspector</h2>
-                <p className="text-xs text-muted-foreground">Inspect the request used to populate this widget.</p>
+                <h2 className="text-sm font-semibold">{codeOwner}</h2>
+                <p className="text-xs text-muted-foreground">{codeDescription}</p>
               </div>
               <button type="button" onClick={() => setOpen(false)} className="inline-flex size-8 shrink-0 items-center justify-center rounded-md hover:bg-accent" aria-label="Close query viewer"><X className="size-4" /></button>
             </header>

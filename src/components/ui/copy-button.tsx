@@ -38,7 +38,7 @@ export function createCopyButton(
     };
     const accessibleLabel = labels?.[copied ? 1 : 0] ?? (copied ? "Copied" : "Copy");
     return <button type="button" disabled={disabled} onClick={() => void copy()}
-      aria-label={accessibleLabel} title={accessibleLabel} aria-live="polite">
+      aria-label={accessibleLabel} aria-live="polite">
       {copied ? successIcon : copyIcon}
       {labels && <span>{labels[copied ? 1 : 0]}</span>}
     </button>;

@@ -33,7 +33,7 @@ export function useMaestroVisualTheme() {
  * preferences so no layout preference can become visible ahead of the theme.
  */
 function ThemeSettingsRestorer({ setVisualThemeState }: { setVisualThemeState: (theme: MaestroVisualTheme) => void }) {
-  const { setTheme } = useTheme();
+  const { theme: colorMode, setTheme } = useTheme();
   useEffect(() => {
     if (themeSettingsRestoreStarted) return;
     themeSettingsRestoreStarted = true;
@@ -41,9 +41,11 @@ function ThemeSettingsRestorer({ setVisualThemeState }: { setVisualThemeState: (
       const storedVisual = maestroStorageGet(MAESTRO_VISUAL_THEME_STORAGE_KEY);
       const visualTheme = isMaestroVisualTheme(storedVisual) ? storedVisual : "default";
       const storedColorMode = maestroStorageGet(COLOR_MODE_STORAGE_KEY);
-      document.documentElement.dataset.maestroTheme = visualTheme;
+      const root = document.documentElement;
+      if (root.dataset.maestroTheme !== visualTheme) root.dataset.maestroTheme = visualTheme;
       setVisualThemeState(visualTheme);
-      if (storedColorMode === "light" || storedColorMode === "dark" || storedColorMode === "system") {
+      if ((storedColorMode === "light" || storedColorMode === "dark" || storedColorMode === "system") &&
+          colorMode !== undefined && colorMode !== storedColorMode) {
         setTheme(storedColorMode);
       }
     }).catch(() => {

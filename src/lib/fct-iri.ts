@@ -19,6 +19,74 @@ export const FCT_RDF_PREFIX_TO_NAMESPACE: Readonly<Record<string,string>> = Obje
   Object.fromEntries(FCT_RDF_PREFIXES.map(({prefix,namespace})=>[prefix,namespace])),
 );
 
+
+const PN_LOCAL_ESC_CHARS = new Set(Array.from("_~.!$&'()*+,;=/?#@%-"));
+function isPnCharsBase(value:string):boolean {
+  const cp=value.codePointAt(0)??-1;
+  return (cp>=0x41&&cp<=0x5a)||(cp>=0x61&&cp<=0x7a)||
+    (cp>=0x00c0&&cp<=0x00d6)||(cp>=0x00d8&&cp<=0x00f6)||
+    (cp>=0x00f8&&cp<=0x02ff)||(cp>=0x0370&&cp<=0x037d)||
+    (cp>=0x037f&&cp<=0x1fff)||(cp>=0x200c&&cp<=0x200d)||
+    (cp>=0x2070&&cp<=0x218f)||(cp>=0x2c00&&cp<=0x2fef)||
+    (cp>=0x3001&&cp<=0xd7ff)||(cp>=0xf900&&cp<=0xfdcf)||
+    (cp>=0xfdf0&&cp<=0xfffd)||(cp>=0x10000&&cp<=0xeffff);
+}
+function isPnCharsU(value:string):boolean { return value==="_"||isPnCharsBase(value); }
+function isPnChars(value:string):boolean {
+  const cp=value.codePointAt(0)??-1;
+  return isPnCharsU(value)||(cp>=0x30&&cp<=0x39)||value==="-"||cp===0x00b7||
+    (cp>=0x0300&&cp<=0x036f)||(cp>=0x203f&&cp<=0x2040);
+}
+function isPnPrefix(value:string):boolean {
+  const chars=Array.from(value);
+  return chars.length>0&&isPnCharsBase(chars[0])&&isPnChars(chars[chars.length-1])&&
+    chars.slice(1,-1).every(ch=>isPnChars(ch)||ch===".");
+}
+function encodePnLocal(value:string):string|undefined {
+  const chars=Array.from(value);
+  if(!chars.length)return undefined;
+  let result="";
+  for(let i=0;i<chars.length;i++){
+    const ch=chars[i],first=i===0,last=i===chars.length-1;
+    if(ch==="%"&&/^[0-9A-Fa-f]{2}$/.test(chars.slice(i+1,i+3).join(""))){
+      result+=ch+chars[i+1]+chars[i+2];i+=2;continue;
+    }
+    const raw=first?(isPnCharsU(ch)||ch===":"||/^[0-9]$/.test(ch)):
+      last?(isPnChars(ch)||ch===":"):(isPnChars(ch)||ch==="."||ch===":");
+    if(raw){result+=ch;continue;}
+    if(PN_LOCAL_ESC_CHARS.has(ch)){result+="\\"+ch;continue;}
+    return undefined;
+  }
+  return result;
+}
+function isValidPnLocal(value:string):boolean {
+  const chars=Array.from(value);
+  if(!chars.length)return false;
+  for(let i=0;i<chars.length;i++){
+    const ch=chars[i],first=i===0,last=i===chars.length-1;
+    if(ch==="\\"){
+      const escaped=chars[++i];
+      if(!escaped||!PN_LOCAL_ESC_CHARS.has(escaped))return false;
+      continue;
+    }
+    if(ch==="%"&&/^[0-9A-Fa-f]{2}$/.test(chars.slice(i+1,i+3).join(""))){i+=2;continue;}
+    const raw=first?(isPnCharsU(ch)||ch===":"||/^[0-9]$/.test(ch)):
+      last?(isPnChars(ch)||ch===":"):(isPnChars(ch)||ch==="."||ch===":");
+    if(!raw)return false;
+  }
+  return true;
+}
+function decodePnLocal(value:string):string|undefined {
+  if(!isValidPnLocal(value))return undefined;
+  let result="";
+  for(let i=0;i<value.length;i++){
+    const ch=value[i];
+    if(ch!=="\\"){result+=ch;continue;}
+    result+=value[++i];
+  }
+  return result;
+}
+
 let activePrefixToNamespace: Readonly<Record<string,string>> = FCT_RDF_PREFIX_TO_NAMESPACE;
 const generatedPrefixToNamespace = new Map<string,string>();
 const generatedNamespaceToPrefix = new Map<string,string>();
@@ -44,7 +112,7 @@ type PrefixFactory = {
 function createPrefixFactory(providers:Readonly<Record<string,string>>={}):PrefixFactory {
   const prefixToNamespace:Record<string,string>={...FCT_RDF_PREFIX_TO_NAMESPACE,...Object.fromEntries(generatedPrefixToNamespace)};
   for(const [prefix,namespace] of Object.entries(providers)) {
-    if(/^[A-Za-z][A-Za-z0-9_-]*$/.test(prefix)&&/^https?:\/\//i.test(namespace))prefixToNamespace[prefix]=namespace;
+    if(isPnPrefix(prefix)&&/^https?:\/\//i.test(namespace))prefixToNamespace[prefix]=namespace;
   }
   const namespaceToPrefix=new Map(Object.entries(prefixToNamespace).map(([prefix,namespace])=>[namespace,prefix]));
   return {
@@ -56,13 +124,17 @@ function createPrefixFactory(providers:Readonly<Record<string,string>>={}):Prefi
         const split=hash>=0?hash+1:slash>=0?slash+1:colon>=0?colon+1:-1;
         if(split>0&&split<value.length){
           const namespace=value.slice(0,split),local=value.slice(split);
-          if(/^(?:[A-Za-z0-9_]|%[0-9A-Fa-f]{2})(?:[A-Za-z0-9._~-]|%[0-9A-Fa-f]{2})*$/.test(local)){
+          const serializedLocal=encodePnLocal(local);
+          if(serializedLocal){
             const prefix=generatedNamespacePrefix(namespace,prefixToNamespace);
             prefixToNamespace[prefix]=namespace;namespaceToPrefix.set(namespace,prefix);match={prefix,namespace};
+            return prefix+":"+serializedLocal;
           }
         }
       }
-      return match?match.prefix+":"+value.slice(match.namespace.length):undefined;
+      if(!match)return undefined;
+      const local=encodePnLocal(value.slice(match.namespace.length));
+      return local?match.prefix+":"+local:undefined;
     },
     namespace(prefix){return prefixToNamespace[prefix];},
     declarations(prefixes){const result:Record<string,string>={};for(const prefix of new Set(prefixes)){const ns=prefixToNamespace[prefix]??generatedPrefixToNamespace.get(prefix);if(ns)result[prefix]=ns;}return result;},
@@ -89,10 +161,14 @@ export function createFctIriContext(queryNamespaces:Readonly<Record<string,strin
   };
   const expand=(value:string,scope?:FctIriNamespaceScope)=>{
     if(/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(value))return value;
-    const match=/^([A-Za-z][A-Za-z0-9._-]*):(.+)$/.exec(value.trim());
-    if(!match)return value;
-    const namespace=namespaceAt(match[1],scope);
-    return namespace?namespace+match[2]:value;
+    const colon=value.indexOf(":");
+    if(colon<=0)return value;
+    const prefix=value.slice(0,colon),local=value.slice(colon+1);
+    if(!isPnPrefix(prefix))return value;
+    const decodedLocal=decodePnLocal(local);
+    if(decodedLocal===undefined)return value;
+    const namespace=namespaceAt(prefix,scope);
+    return namespace?namespace+decodedLocal:value;
   };
   const collectExpressionPrefixes=(source:string):string[]=>{
     let code="",quote="",inIri=false,escaped=false;
@@ -104,7 +180,7 @@ export function createFctIriContext(queryNamespaces:Readonly<Record<string,strin
       if(ch==="<"&&/^[A-Za-z][A-Za-z0-9+.-]*:/.test(source.slice(i+1))){inIri=true;code+=" ";continue;}
       code+=ch;
     }
-    const prefixes=[...new Set([...code.matchAll(/(?:^|[^A-Za-z0-9_-])([A-Za-z][A-Za-z0-9_-]*):(?=[A-Za-z0-9_])/g)].map(m=>m[1]))];
+    const prefixes=[...new Set([...code.matchAll(/(?:^|[^A-Za-z0-9_-])([A-Za-z][A-Za-z0-9_-]*):(?=\\S)/g)].map(m=>m[1]))];
     prefixes.forEach(prefix=>usedPrefixes.add(prefix));
     return prefixes;
   };
@@ -121,7 +197,7 @@ export function createFctIriContext(queryNamespaces:Readonly<Record<string,strin
 /** Register namespace prefixes discovered by Maestro's active namespace providers. */
 export function setFctIriPrefixProviders(providers:Readonly<Record<string,string>>) {
   activePrefixToNamespace=Object.freeze(Object.fromEntries(
-    Object.entries(providers).filter(([prefix,namespace])=>/^[A-Za-z][A-Za-z0-9_-]*$/.test(prefix)&&/^https?:\/\//i.test(namespace)),
+    Object.entries(providers).filter(([prefix,namespace])=>isPnPrefix(prefix)&&/^https?:\/\//i.test(namespace)),
   ));
 }
 export function compactFctIri(iri:string):string|undefined {return createFctIriContext().compact(iri);}

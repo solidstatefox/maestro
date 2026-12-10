@@ -55,7 +55,7 @@
 :root {
   /* Configure pane palette: retain the existing light blue in Light mode. */
   --maestro-configure-list-background: #EFF6FC;
-  --maestro-configure-list-background:var(--card);--maestro-configure-header-background: #6BA8E0;
+  --maestro-configure-header-background: #6BA8E0;
   --maestro-configure-header-border: #005A9E;
   --maestro-configure-header-foreground: #FFFFFF;
   /* Central default for uncustomized Lucide icons (2 is Lucide's own default). */
@@ -96,7 +96,7 @@
 .dark {
   /* Configure pane follows the active dark theme instead of fixed light blues. */
   --maestro-configure-list-background: var(--card);
-  --maestro-configure-list-background:var(--card);--maestro-configure-header-background: var(--secondary);
+  --maestro-configure-header-background: var(--secondary);
   --maestro-configure-header-border: var(--border);
   --maestro-configure-header-foreground: var(--foreground);
   --background: oklch(0.145 0 0);
@@ -286,6 +286,14 @@ html, body { height: 100%; overflow: hidden; }
 .maestro-record-explorer *::-webkit-scrollbar-thumb,
 [data-panel] *::-webkit-scrollbar-thumb,
 [data-slot="scroll-area-viewport"]::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
+
+/* Analyze Table icon controls keep their existing fill and hover treatment,
+   but use a clean square silhouette with no outline border. */
+[data-maestro-analysis-table] button,
+[data-maestro-analysis-table-actions] button {
+  border: 0 !important;
+  border-radius: 0 !important;
+}
 
 /* All application icons share the constant supplied by RootLayout. SVG
    presentation attributes and utility classes must not override this token. */

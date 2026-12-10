@@ -59,6 +59,12 @@ function createGridTheme(isDark:boolean):Theme{
   linkColor:color("--primary",isDark?"#7aa2f7":"#2563eb"),
  };
 }
+function measuredTextWidth(value:string,context:CanvasRenderingContext2D|null,font:string):number {
+ if(context){context.font=font;return context.measureText(value).width;}
+ return Array.from(value).length*7;
+}
+function clampColumnWidth(width:number):number{return Math.max(88,Math.min(900,Math.ceil(width)));}
+
 function nodeTitle(node:ReactNode):string|undefined{
  if(!isValidElement(node))return undefined;
  const title=(node.props as {title?:unknown}).title;
@@ -123,10 +129,33 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   return [...ordered,...columns.filter(column=>!present.has(column.id))];
  },[columns,columnOrder]);
  const sourceColumnIndices=useMemo(()=>orderedColumns.map(column=>columns.findIndex(item=>item.id===column.id)),[orderedColumns,columns]);
+ const measuredColumnWidths=useMemo(()=> {
+  const canvas=typeof document!=="undefined"?document.createElement("canvas"):null;
+  const context=canvas?.getContext("2d")??null;
+  const result=new Map<string,number>();
+  orderedColumns.forEach((column,index)=>{
+   let width=0;
+   if(compactColumns){
+    // Compact mode fits the visible header label (plus its datatype icon and controls).
+    width=measuredTextWidth(column.label,context,"12px Arial")+36+(column.sortNodeId&&onSortChange?28:0);
+   }else{
+    // Expand mode fits the longest displayed cell value in this column.
+    const sourceIndex=sourceColumnIndices[index]??index;
+    for(const row of rows){
+     const cell=row.cellValues?.[sourceIndex];
+     const value=cell?.bubbles?.length?cell.bubbles.join("  "):cell?.display??nodeText(row.cells[sourceIndex]);
+     width=Math.max(width,measuredTextWidth(value,context,"13px Arial"));
+    }
+    width+=32;
+   }
+   result.set(column.id,clampColumnWidth(width));
+  });
+  return result;
+ },[orderedColumns,rows,compactColumns,sourceColumnIndices,onSortChange]);
+ useEffect(()=>{setWidths({});},[compactColumns]);
  const gridColumns=useMemo<GridColumn[]>(()=>orderedColumns.map(column=>({
-  id:column.id,title:"",
-  width:compactColumns?Math.min(widths[column.id]??column.width??190,orderedColumns.indexOf(column)===0?180:120):widths[column.id]??column.width??190,
- })),[orderedColumns,widths,compactColumns]);
+  id:column.id,title:"",width:widths[column.id]??measuredColumnWidths.get(column.id)??190,
+ })),[orderedColumns,widths,measuredColumnWidths]);
  const selectedIndices=useMemo(()=>rows.flatMap((row,index)=>selectedKeys.includes(row.key)?[index]:[]),[rows,selectedKeys]);
  const gridSelection=useMemo<GridSelection>(()=>({...activeSelection,
   rows:selectedIndices.reduce((selection,index)=>selection.add(index),CompactSelection.empty()),
@@ -149,7 +178,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   if(selected.size===0){onToggleAll(false);return;}
   rows.forEach((row,index)=>onToggle(row.key,selected.has(index)));
  },[rows,onToggle,onToggleAll,gridSelection]);
- return <div role="region" aria-label={label} className="relative h-full min-h-[320px] w-full overflow-hidden bg-background text-foreground" style={{...tableStyle,backgroundColor:"var(--background)",color:"var(--foreground)"}}
+ return <div role="region" aria-label={label} data-maestro-analysis-table="true" className="relative h-full min-h-[320px] w-full overflow-hidden bg-background text-foreground" style={{...tableStyle,backgroundColor:"var(--background)",color:"var(--foreground)"}}
    onPointerMove={event=>{if(!resizeDrag)return;const width=Math.max(88,Math.min(900,resizeDrag.startWidth+event.clientX-resizeDrag.startX));setWidths(current=>({...current,[resizeDrag.id]:width}));onColumnResize?.(resizeDrag.id,width);}}
    onPointerUp={()=>setResizeDrag(null)} onPointerCancel={()=>setResizeDrag(null)}>
   {/* Opaque DOM headers replace Glide's canvas titles while preserving interactive breadcrumbs. */}

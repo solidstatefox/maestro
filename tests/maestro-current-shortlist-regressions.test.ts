@@ -35,7 +35,7 @@ test("invalid PN_LOCAL characters do not mint a QName", () => {
 test("Analyze Table has only header-fit and cell-fit column sizing modes", () => {
   const table = readFileSync("src/components/maestro-analysis-data-table.tsx", "utf8");
   const page = readFileSync("src/canvas/tab/analyze/page.tsx", "utf8");
-  assert.ok(table.includes("Compact mode fits the visible header label"));
+  assert.ok(table.includes("breadcrumbActionWidth=column.heading?28:0"));
   assert.ok(table.includes("Expand mode fits the longest displayed cell value"));
   assert.ok(table.includes("measuredColumnWidths"));
   assert.ok(page.includes("Expand columns to fit cell values"));
@@ -60,4 +60,34 @@ test("theme restoration does not reapply already-bootstrapped theme values", () 
   assert.ok(provider.includes("root.dataset.maestroTheme !== visualTheme"));
   assert.ok(provider.includes("colorMode !== undefined && colorMode !== storedColorMode"));
   assert.ok(!css.includes("--maestro-configure-list-background:var(--card);--maestro-configure-list-background:"));
+});
+
+test("Analyze header compact sizing includes the breadcrumb and sort controls", () => {
+  const table = readFileSync("src/components/maestro-analysis-data-table.tsx", "utf8");
+  const breadcrumb = readFileSync("src/canvas/top/breadcrumb.tsx", "utf8");
+  const factory = readFileSync("src/components/ui/facet-button-factory.tsx", "utf8");
+  assert.ok(table.includes("analysisHeaderButtonFactory"));
+  assert.ok(breadcrumb.includes("analysisHeaderButtonFactory"));
+  assert.ok(factory.includes("rounded-none border-0"));
+  assert.ok(table.includes("whitespace-nowrap">{column.label}</div>"));
+});
+
+test("Personal facet button tray has no inter-button gap", () => {
+  const tray = readFileSync("src/components/ui/left-widget-button-tray.tsx", "utf8");
+  assert.ok(tray.includes('alwaysVisible ? "gap-0" : "gap-1"'));
+});
+
+test("Calendar provider discovery follows SHACL property shapes for named date predicates", () => {
+  const providers = readFileSync("src/lib/client-facet-providers.ts", "utf8");
+  assert.ok(providers.includes("?shape sh:property ?propertyShape ."));
+  assert.ok(providers.includes("?propertyShape sh:path ?property ."));
+  assert.ok(providers.includes("?propertyShape sh:datatype ?acceptedDatatype"));
+});
+
+test("Derived Facet uses the shared framework BIF catalog loader", () => {
+  const metadata = readFileSync("src/lib/server-metadata.ts", "utf8");
+  const dialog = readFileSync("src/canvas/left/derived-facet-button.tsx", "utf8");
+  assert.ok(metadata.includes("export async function loadGraphServerBifCatalog"));
+  assert.ok(metadata.includes("loadGraphServerMetadata(endpoint, options.signal"));
+  assert.ok(dialog.includes("loadGraphServerBifCatalog(graphServerUrl"));
 });

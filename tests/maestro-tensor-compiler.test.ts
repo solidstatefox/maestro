@@ -43,7 +43,7 @@ const reply=(bindings:Record<string,unknown>[],p=projection)=>factorizedReply(bi
 test("root prototype, soft branches, hard marker, original source and pagination are separated",()=>{
  const tree=fixture(), before=JSON.stringify(tree),plan=compileTensorAuthoring(tree,registry);
  assert.equal(JSON.stringify(tree),before);assert.equal(plan.prototype.term.type,"bnode");assert.equal(plan.prototype.term.value,"a");assert.equal(plan.prototype.sourceTerms.length,0);
- assert.deepEqual(plan.populationTree.children.map(x=>x.id),["b","d","i","z"]);assert.match(plan.populationXml,/urn:country/);assert.match(plan.populationXml,/urn:school/);assert.doesNotMatch(plan.populationXml,/25000|<axis\b/);assert.ok(!("executionXml" in plan));
+ assert.deepEqual(plan.populationTree.children.map(x=>x.id),["b","d","i","z"]);assert.match(plan.populationXml,/ns\d+:country/);assert.match(plan.populationXml,/ns\d+:school/);assert.doesNotMatch(plan.populationXml,/25000|<axis\b/);assert.ok(!("executionXml" in plan));
  assert.equal(plan.prototype.axes[0].features[0].term.type,"bnode");assert.equal(plan.prototype.axes[0].features[0].children.length,2);assert.equal(plan.configurationFocusId,"a");assert.equal(plan.prototype.axes.length,2);assert.equal(plan.prototype.axes[1].features[0].provenance,"query-tree");
  const deep=structuredClone(tree);deep.children=deep.children.filter(x=>x.name!=="view");get(deep,"e").children.push({...view,attributes:{type:"list",offset:"88",limit:"10"}});
  const moved=compileTensorAuthoring(deep,registry);assert.equal(moved.configurationFocusId,"e");assert.deepEqual(moved.presentationBranches[0].children.map(b=>b.id),["e","g"]);assert.equal(moved.rankKey,plan.rankKey);assert.notEqual(moved.populationXml,plan.populationXml);assert.ok(!("executionXml" in moved));
@@ -168,7 +168,7 @@ test("invalid weight references are diagnosed before an empty prototype axis",()
 });
 test("hard nested filters retain the exact parent relationship binding",()=>{
  const tree=fixture();get(tree,"d").children.push(prop("l","urn:country",[uri("m","urn:country"),n("al","axis")]));
- const plan=compileTensorAuthoring(tree,registry);assert.equal(plan.branches[0].hardRid,"d");assert.equal(plan.branches[0].children[0].hardRid,"e");assert.match(plan.populationXml,/urn:school/);assert.match(plan.populationXml,/urn:country/);assert.match(plan.populationXml,/urn:enrollment/);
+ const plan=compileTensorAuthoring(tree,registry);assert.equal(plan.branches[0].hardRid,"d");assert.equal(plan.branches[0].children[0].hardRid,"e");assert.match(plan.populationXml,/ns\d+:school/);assert.match(plan.populationXml,/ns\d+:country/);assert.match(plan.populationXml,/ns\d+:enrollment/);
 });
 
 test("literal-valued parent projects nested derived facets as BIND evidence and scores candidate polygons",async()=>{
@@ -279,14 +279,15 @@ test("SPARQL execution plan retains graph scope and hard variables, mandatory de
  const {compileTensorExecutionPlan,compileTensorExecutionPlanFromXml}=await import("../src/lib/tensor/execution-plan");
  const tree=fixture();get(tree,"d").children.push(prop("l","urn:schoolCountry",[uri("m","urn:country"),n("al","axis")]));
  const plan=compileTensorExecutionPlan(tree,registry),query=plan.sparql;
- assert.match(query,/COUNT\(\*\) AS \?tensorCount/);assert.match(query,/GRAPH <urn:g>/);assert.doesNotMatch(query,/\bLIMIT\s+\d+/i);assert.doesNotMatch(query,/OFFSET 22|urn:exemplar|25000/);
- const school=/\?a <urn:school> (\?d) \./.exec(query);assert.ok(school);const variable=school![1];
+ assert.match(query,/COUNT\(\*\) AS \?tensorCount/);assert.match(query,/GRAPH ns\d+:g/);assert.doesNotMatch(query,/\bLIMIT\s+\d+/i);assert.doesNotMatch(query,/OFFSET 22|urn:exemplar|25000/);
+  const school=/\?a ns\d+:school (\?d) \./.exec(query);assert.ok(school);const variable=school![1];
+  assert.match(query,new RegExp(`${variable.replace("?","\\?")} ns\\d+:schoolCountry`));assert.match(query,new RegExp(`${variable.replace("?","\\?")} ns\\d+:enrollment`));assert.ok(query.includes(`${variable} AS ?tensorV1`));
  assert.ok(query.includes(`${variable} <urn:schoolCountry>`));assert.ok(query.includes(`${variable} <urn:enrollment>`));assert.ok(query.includes(`${variable} AS ?tensorV1`));
  // Both compulsory features have exact binding witnesses. schoolCountry
  // must use the same school variable as the population, not another edge.
  assert.deepEqual(plan.projection.columns,[...projection.columns.slice(0,3),{branchId:"l",column:"tensorV4"},{branchId:"i",column:"tensorV5"}]);
  
- const country=new RegExp(`${variable.replace("?","\\?")} <urn:schoolCountry> (\\?l) \\.`).exec(query);assert.ok(country);
+  const country=new RegExp(`${variable.replace("?","\\?")} ns\\d+:schoolCountry (\\?l) \\.`).exec(query);assert.ok(country);
  assert.ok(query.includes(`${country![1]} AS ?tensorV4`));
  assert.equal(plan.authoring.branches[0].children.find(b=>b.id==="l")?.hardRid,"l");
  assert.deepEqual(plan.authoring.prototype.axes[0].features[0].children.map(a=>a.branch.id),["e","g","l"]);
@@ -373,7 +374,7 @@ test("unscored resource focus acquires its exact hard binding without changing t
  const plan=compileTensorExecutionPlan(tree,registry);const before=JSON.stringify(plan);
  const projection=compileTensorFocusedEvidencePlan(plan,tensorFocusPath(plan.authoring));
  assert.deepEqual(projection.projection.columns,[{branchId:"i",column:"tensorV1"}]);assert.deepEqual(projection.projection.paths,[["i"]]);assert.equal(projection.authoring.branches[0].hardRid,"i");
- assert.match(projection.sparql,/urn:country/);assert.match(projection.sparql,/COUNT\(\*\) AS \?tensorCount/);assert.match(projection.sparql,/urn:school/);assert.equal(JSON.stringify(plan),before);
+ assert.match(projection.sparql,/ns\d+:country/);assert.match(projection.sparql,/COUNT\(\*\) AS \?tensorCount/);assert.match(projection.sparql,/ns\d+:school/);assert.equal(JSON.stringify(plan),before);
  const evidence=decodeTensorEvidence(projection.authoring,projection.projection,{status:200,partial:false,scope:"focus",payload:{head:{vars:["tensorRoot","tensorCount","tensorV1"]},results:{bindings:[{tensorCount:L("2"),tensorRoot:U("urn:A"),tensorV1:U("urn:country")},{tensorCount:L("2"),tensorRoot:U("urn:B"),tensorV1:U("urn:country")}]}}});
  const local=unscoredResourceFocus({focusId:"i",focusLabel:"country",axes:[],branches:[],entries:[],firstFeature:false,rejected:0},evidence);
  assert.deepEqual(focusedResultRows(local,x=>x).map(r=>[r.uri,r.score]),[["urn:country",undefined]]);
@@ -396,7 +397,7 @@ test("query-tree alternatives use the ordinary bound value and do not invent a m
  const plan=compileTensorExecutionPlan(tree,registry);
  const data=reply([{tensorRoot:U("urn:A"),tensorV1:B("school"),tensorV2:L("25000"),tensorV3:L("100"),tensorV4:U("urn:other")}]);
  const ranking=await executeTensorPlan(materializeTensorExecutionPlan(plan,data),registry,{});
- assert.equal(ranking.ranked[0].trace.axes.length,2);assert.equal(ranking.ranked[0].score,1);assert.match(plan.authoring.populationXml,/urn:other/);
+ assert.equal(ranking.ranked[0].trace.axes.length,2);assert.equal(ranking.ranked[0].score,1);assert.match(plan.authoring.populationXml,/ns\d+:other/);
 });
 test("compulsory carrier keeps the original recursive child score without a new identity blend",async()=>{
  const {compileTensorExecutionPlan,materializeTensorExecutionPlan}=await import("../src/lib/tensor/execution-plan");
@@ -448,7 +449,7 @@ test("candidate shape preserves anchors, view, group and hard bindings; mixed di
  const tree=fixture();tree.children=tree.children.filter(v=>v.name!=="view");get(tree,"d").children.push(n("z","view",{type:"text",limit:"2",offset:"22"}));
  const plan=compileTensorExecutionPlan(tree,registry);
  assert.match(plan.authoring.populationXml,/<view[^>]*type="text"/);
- assert.match(plan.sparql,/urn:school/);assert.match(plan.sparql,/urn:enrollment/);assert.match(plan.sparql,/urn:endowment/);
+ assert.match(plan.sparql,/ns\d+:school/);assert.match(plan.sparql,/ns\d+:enrollment/);assert.match(plan.sparql,/ns\d+:endowment/);
  assert.doesNotMatch(plan.sparql,/25000|OFFSET 22/);
  assert.ok(plan.authoring.branches[0].hardRid);assert.ok(plan.authoring.branches[0].children.every(b=>b.hardRid));
  assert.equal((plan.sparql.match(/OPTIONAL/g)??[]).length,1); // count witness only
@@ -469,7 +470,7 @@ test("stock John/Idaho automatically relaxes only unconfigured property bindings
  assert.deepEqual(features.filter(f=>f.provenance==="query-tree").map(f=>f.id).sort(),retained.sort());
  assert.equal(serializeFctQuery(tree),before);assert.doesNotMatch(plan.authoring.populationXml,/<axis\b|prototypical=/);
  assert.equal(plan.projection.columns.length,7);assert.equal(plan.authoring.configurationFocusId,"a");
- assert.match(plan.sparql,/JOHN/i);assert.match(plan.sparql,/Politician/);assert.match(plan.sparql,/schema.org\/Person/);
+  assert.match(plan.sparql,/JOHN/i);assert.match(plan.sparql,/Politician/);assert.match(plan.sparql,/PREFIX ns\\d+: <http:\/\/schema\.org\/>/);assert.match(plan.sparql,/ns\\d+:Person/);
  assert.match(plan.sparql,/birthPlace/);assert.match(plan.sparql,/governor/);assert.match(plan.sparql,/timezone/);assert.match(plan.sparql,/dstOffset/);
 });
 
@@ -614,7 +615,7 @@ test("Tensor registry lookup expands CURIEs in the function node namespace witho
  const tree=fixture();
  tree.attributes["xmlns:t"]=MUI;
  const axis=get(tree,"e").children.find(node=>node.name==="axis")!;
- axis.children=[n("metricCurie","metric",{iri:"t:LevenshteinDistance",version:"1.0.0"}),n("weightCurie","weight",{feature:"f"},[],"5")];
+ axis.children=[n("al","metric",{iri:"t:LevenshteinDistance",version:"1.0.0"}),n("am","weight",{feature:"f"},[],"5")];
  const before=JSON.stringify(tree);
  const plan=compileTensorAuthoring(tree,registry);
  assert.equal(plan.prototype.axes[0].features[0].children[0].specification.metric?.iri,MUI+"LevenshteinDistance");

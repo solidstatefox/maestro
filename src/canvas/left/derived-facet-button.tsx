@@ -6,6 +6,7 @@ import { Braces, SquareFunction, Pencil, Copy, Check, ArrowRight, ArrowUp, Arrow
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { CopyButton } from "@/components/ui/copy-button";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupButton } from "@/components/ui/input-group";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
@@ -521,15 +522,7 @@ const next = goToParent
       setError("");setOpen(false);setName("");setExpression("");setSteps([]);setPreview(null);
     }catch(problem){setError(problem instanceof Error?problem.message:String(problem));}
   };
-  const copyGeneratedExpression = async () => {
-    try {
-      await navigator.clipboard.writeText(expressionText);
-      setGeneratedCopyStatus("Copied");
-      window.setTimeout(() => setGeneratedCopyStatus(""), 1200);
-    } catch {
-      setGeneratedCopyStatus("Copy failed");
-    }
-  };
+
   const requestPreview=()=>{
     previewController.current?.abort();
     const controller=new AbortController();previewController.current=controller;
@@ -722,19 +715,7 @@ typeof step.length === "string"
                 </div>
                 {serverSoftwareLoading && <LoaderCircle className="size-3.5 shrink-0 animate-spin text-muted-foreground" aria-label="Checking graph server through proxy"/>}
 
-                <Button variant="outline"
-                  type="button"
-                  size="sm"
-                  disabled={!serverSoftware?.product}
-                  onClick={() => void copyGraphServerLine()}
-                  aria-label="Copy graph server information"
-                >
-                  {serverCopyStatus
-  ? <Check className="size-3.5 text-green-600" aria-hidden="true" />
-  : <Copy className="size-3.5" aria-hidden="true" />
-}
-                  {serverCopyStatus || "Copy"}
-                </Button>
+                <CopyButton text={graphServerLine} variant="label" size="sm" label="Copy graph server information" disabled={!serverSoftware?.product} />       </Button>
               </div>
             )}
 
@@ -1542,9 +1523,7 @@ typeof step.length === "string"
           <div className="min-w-0 space-y-1 rounded border p-2">
             <div className="flex items-center justify-between gap-2">
               <div className="text-xs font-medium">Generated SPARQL expression</div>
-              <Button type="button" size="sm" variant="outline" disabled={!expressionText.trim()} onClick={() => void copyGeneratedExpression()}>
-                <Copy className="mr-1 size-3.5" aria-hidden="true"/>{generatedCopyStatus || "Copy"}
-              </Button>
+              <CopyButton text={expressionText} variant="label" size="sm" disabled={!expressionText.trim()} />     </Button>
             </div>
             <pre className="max-h-24 overflow-auto whitespace-pre-wrap break-all font-mono text-xs">
               {expressionText || `?${source.id}`}

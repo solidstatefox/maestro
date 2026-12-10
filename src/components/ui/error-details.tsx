@@ -53,8 +53,7 @@ export function ErrorDetails({ error, prefix, className, onRetry, verbatim = fal
           <div className="mb-2 flex items-start justify-between gap-2">
             <strong className="min-w-0 text-sm">{prefix ? `${prefix}: ${summary}` : summary}</strong>
             <ButtonGroup aria-label="Error actions" className="shrink-0">
-              <CopyButton text={fullDiagnostic} variant="label" label="Copy full error"
-                className="inline-flex h-7 items-center gap-1 rounded-md border border-input bg-background px-2 text-xs font-medium text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+              <CopyButton text={fullDiagnostic} variant="label" size="xs" label="Copy full error" />
               {onRetry && (iconOnly || isRetryableGatewayError(error)) && <Button type="button" variant="outline" size="xs"
                 onClick={onRetry} title="Retry this component only" aria-label="Retry this component only">
                 <RotateCw className="size-3.5" aria-hidden="true" />Retry

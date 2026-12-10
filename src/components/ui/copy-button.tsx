@@ -1,8 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy } from "lucide-react";
-export function CopyButton({ text, variant = "icon", className = "", label = "Copy" }: {
-  text: string; variant?: "icon" | "label"; className?: string; label?: string;
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "cn";
+
+type CopyButtonSize = "xs" | "sm" | "icon-sm";
+export function CopyButton({ text, variant = "icon", size, className, label = "Copy", disabled = false }: {
+  text: string; variant?: "icon" | "label"; size?: CopyButtonSize; className?: string; label?: string; disabled?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -13,14 +17,19 @@ export function CopyButton({ text, variant = "icon", className = "", label = "Co
       setCopied(true);
       if (resetTimer.current) clearTimeout(resetTimer.current);
       resetTimer.current = setTimeout(() => { resetTimer.current = null; setCopied(false); }, 1800);
-    } catch { setCopied(false); }
+    } catch {
+      if (resetTimer.current) clearTimeout(resetTimer.current);
+      resetTimer.current = null;
+      setCopied(false);
+    }
   };
-  return <button type="button" onClick={() => void copy()}
-    className={className || (variant === "icon"
-      ? "inline-flex size-7 items-center justify-center rounded border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      : "inline-flex h-7 items-center gap-1 rounded border border-input bg-background px-2 text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring")}
+  return <button type="button" data-slot="button" data-variant="outline"
+    data-size={size ?? (variant === "icon" ? "icon-sm" : "sm")}
+    disabled={disabled}
+    onClick={() => void copy()}
+    className={cn(buttonVariants({ variant: "outline", size: size ?? (variant === "icon" ? "icon-sm" : "sm") }), className)}
     aria-label={copied ? "Copied" : label} title={copied ? "Copied" : label} aria-live="polite">
-    {copied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
+    {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
     {variant === "label" && <span>{copied ? "Copied" : label}</span>}
   </button>;
 }

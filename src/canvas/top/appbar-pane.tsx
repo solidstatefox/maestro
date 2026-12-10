@@ -35,7 +35,7 @@ import { Dialog, DialogClose, DialogFooter, DialogContent, DialogDescription, Di
 import { toast } from "@/components/ui/toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Label } from "@/components/ui/label";
-import { Check, ChevronDown, Network, Link, CirclePlay, AtSign, X, LoaderCircle, ArrowLeft, ArrowRight, ClockArrowRight, Clock1, Clock2, Clock3, Clock4, Clock5, Clock6, Clock7, Clock8, Clock9, Clock10, Clock11, Clock12, Home, CornerDownLeft, RotateCw, RefreshCw, Bookmark, User, LogOut, KeyRound, Eye, EyeOff, Info, WandSparkles } from "lucide-react";
+import { Check, Copy, ChevronDown, Network, Link, CirclePlay, AtSign, X, LoaderCircle, ArrowLeft, ArrowRight, ClockArrowRight, Clock1, Clock2, Clock3, Clock4, Clock5, Clock6, Clock7, Clock8, Clock9, Clock10, Clock11, Clock12, Home, CornerDownLeft, RotateCw, RefreshCw, Bookmark, User, LogOut, KeyRound, Eye, EyeOff, Info, WandSparkles } from "lucide-react";
 import { shortenCount } from "@/lib/utils";
 import { canonicalQueryIdentityXml } from "@/lib/query-identity";
 import { AuthType, clearPersonalAuthSession, graphForPrefix } from "@/lib/personal-auth";
@@ -44,12 +44,13 @@ import { graphServerUrlMatches } from "@/lib/graph-server-health";
 
 import { Button } from "@/components/ui/button";
 import { noteMaestroClipboardCopy } from "@/lib/recent-clipboard";
-import { CopyButton } from "@/components/ui/copy-button";
+import { createCopyButton } from "@/components/ui/copy-button";
 
 import { serializeFctQuery } from "@/lib/fct-query-api";
 
 // SPARQL shares enough query syntax with SQL for useful keyword/string highlighting.
 
+const CopyShareButton = createCopyButton(<Copy className="size-4" aria-hidden="true" />, <Check className="size-4" aria-hidden="true" />);
 const MAESTRO_ALPHABET_LANGUAGES = maestroLanguages;
 // Runtime bookmark shortcuts use Lucide's dynamic loader instead of importing
 // every icon into the appbar's initial bundle. Validate persisted names too.
@@ -950,9 +951,8 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
             </DialogContent>
         </Dialog>
         <Tooltip>
-          <TooltipTrigger render={
-            <CopyButton text={typeof window === "undefined" ? "" : window.location.href} label="Copy share link" variant="icon" size="icon-sm"
-              className="text-muted-foreground hover:text-foreground"
+          <TooltipTrigger render={<span className="inline-flex [&>button]:inline-flex [&>button]:size-8 [&>button]:items-center [&>button]:justify-center [&>button]:rounded-md [&>button]:text-muted-foreground [&>button]:hover:text-foreground">
+            <CopyShareButton text={typeof window === "undefined" ? "" : window.location.href}
               onCopied={(text) => {
                 noteMaestroClipboardCopy(text);
                 setShareLinkCopied(true);
@@ -963,7 +963,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                 setShareLinkCopied(false);
                 toast.add({ title: "Could not copy share link", description: error instanceof Error ? error.message : String(error), type: "error" });
               }} />
-          } />
+          </span>} />
           <TooltipContent>{shareLinkCopied ? "Share link copied" : "Copy share link"}</TooltipContent>
         </Tooltip>
         {authSession ? (

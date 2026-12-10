@@ -1,8 +1,8 @@
 "use client";
 
 import { Popover } from "@base-ui/react/popover";
-import { AlertTriangle, RotateCw } from "lucide-react";
-import { CopyButton } from "@/components/ui/copy-button";
+import { AlertTriangle, Check, Copy, RotateCw } from "lucide-react";
+import { createCopyButton } from "@/components/ui/copy-button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { ScrollArea } from "@/components/ui/base-scroll-area";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { cn } from "cn";
 
 /** Summarize a remote error without losing the original diagnostics. Never display
  * an echoed SPARQL query, stack trace, or HTML response inline in a small widget. */
+const CopyDiagnosticButton = createCopyButton(<><Copy className="size-3.5" aria-hidden="true" />Copy</>, <><Check className="size-3.5" aria-hidden="true" />Copied</>, ["Copy full error", "Copied"]);
 export function shortErrorName(details: string): string {
   const value = details.trim();
   if (!value) return "Unknown error";
@@ -52,8 +53,8 @@ export function ErrorDetails({ error, prefix, className, onRetry, verbatim = fal
         <Popover.Popup className="w-[min(36rem,calc(100vw-2rem))] rounded-lg border bg-popover p-3 text-popover-foreground shadow-xl outline-none">
           <div className="mb-2 flex items-start justify-between gap-2">
             <strong className="min-w-0 text-sm">{prefix ? `${prefix}: ${summary}` : summary}</strong>
-            <ButtonGroup aria-label="Error actions" className="shrink-0">
-              <CopyButton text={fullDiagnostic} variant="label" size="xs" label="Copy full error" />
+            <ButtonGroup aria-label="Error actions" className="shrink-0 [&>span>button]:inline-flex [&>span>button]:items-center [&>span>button]:gap-1 [&>span>button]:rounded-md [&>span>button]:border [&>span>button]:border-input [&>span>button]:bg-background [&>span>button]:px-2 [&>span>button]:py-1 [&>span>button]:text-xs [&>span>button]:hover:bg-accent [&>span>button]:hover:text-accent-foreground">
+              <span><CopyDiagnosticButton text={fullDiagnostic} /></span>
               {onRetry && (iconOnly || isRetryableGatewayError(error)) && <Button type="button" variant="outline" size="xs"
                 onClick={onRetry} title="Retry this component only" aria-label="Retry this component only">
                 <RotateCw className="size-3.5" aria-hidden="true" />Retry

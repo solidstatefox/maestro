@@ -23,37 +23,41 @@ const normalize = (s: string) => stripLeadingPrefixes(s).replace(/\s+/g, " ").tr
 
 test("bookmark counted LIST wraps the exact Results population and preserves the c1/ct contract", () => {
   const results = compile(bookmarkXml('type="text"'));
-  const facet = compile(bookmarkXml('type="list" sort="count"'));
-  const population = results.query.slice(0, results.query.lastIndexOf("\nLIMIT"));
-  const expected = `SELECT ?a_out_c1 (COUNT(*) AS ?a_out_ct) WHERE { { ${population.replace("SELECT DISTINCT (?f AS ?a_out_c1)", "SELECT DISTINCT (?f AS ?a_out_c1) ?a")} } } GROUP BY ?a_out_c1 LIMIT 30 OFFSET 0`;
-  assert.equal(normalize(facet.query), normalize(expected));
+  const facet = compile(bookmarkXml('type="list" count-expr="COUNT(DISTINCT ?a)" sort-desc="COUNT(DISTINCT ?a)"'));
+  assert.match(normalize(facet.query), /^SELECT \(\?f AS \?a_out_c1\) \(COUNT\(DISTINCT \?a\) AS \?a_out_ct\) WHERE/);
+  assert.match(facet.query, /GROUP BY \?f/);
+  assert.match(facet.query, /ORDER BY COUNT\(DISTINCT \?a\) DESC/);
+  assert.match(facet.query, /LIMIT 30 OFFSET 0/);
   assert.equal(facet.target, results.target);
   assert.equal(facet.timeoutMs, 20000);
   assert.equal(facet.view, "list");
-  assert.doesNotMatch(facet.query, /COUNT\(DISTINCT|GROUP BY \?f|ORDER BY/);
+  assert.doesNotMatch(facet.query, /COUNT\(\*\)|GROUP BY \?a_out_c1/);
 });
 
-test("legacy root ordering is ignored; counted LIST pagination stays server-side", () => {
-  const { query } = compile(bookmarkXml('type="list" sort="count"', "yes", 30));
+test("legacy root ordering is ignored; explicit counted LIST ordering and pagination stay server-side", () => {
+  const { query } = compile(bookmarkXml('type="list" count-expr="COUNT(DISTINCT ?a)" sort-desc="COUNT(DISTINCT ?a)"', "yes", 30));
   const body = stripLeadingPrefixes(query);
-  assert.match(body, /GROUP BY \?a_out_c1\nLIMIT 30\nOFFSET 30$/);
+  assert.match(body, /GROUP BY \?f\nORDER BY COUNT\(DISTINCT \?a\) DESC\nLIMIT 30\nOFFSET 30$/);
   assert.equal((body.match(/\bLIMIT\b/g) ?? []).length, 1);
   assert.equal((body.match(/\bOFFSET\b/g) ?? []).length, 1);
-  assert.doesNotMatch(body, /\bORDER BY\b/);
+});
+
+test("the removed view sort attribute is rejected rather than silently stripped", () => {
+  assert.throws(() => compile(bookmarkXml('type="list" sort="count"')), /<view sort> is not supported/);
 });
 
 test("ordinary LIST and legacy LIST_COUNT retain their own projection contracts", () => {
   const list = compile(bookmarkXml('type="list"')).query;
   const results = compile(bookmarkXml('type="text"')).query;
   assert.equal(list, results);
-  const count = compile(bookmarkXml('type="list-count" sort="count"')).query;
+  const count = compile(bookmarkXml('type="list-count"')).query;
   assert.match(stripLeadingPrefixes(count), /^SELECT \(\?f AS \?a_out_c1\)\s+\(COUNT\(\*\) AS \?a_ct\)/);
   assert.match(count, /GROUP BY \?f/);
   assert.doesNotMatch(count, /SELECT DISTINCT/);
 });
 
 test("federated status conditions belong to the unpaginated distinct population exactly once", () => {
-  const xml = bookmarkXml('type="list" sort="count"').replace("</query>", '<status type="uri" addr="urn:test:status@https://example.org/sparql">gttp://ggg.maestro.ecosys/ns/ui#Approved</status></query>');
+  const xml = bookmarkXml('type="list" count-expr="COUNT(DISTINCT ?a)" sort-desc="COUNT(DISTINCT ?a)"').replace("</query>", '<status type="uri" addr="urn:test:status@https://example.org/sparql">gttp://ggg.maestro.ecosys/ns/ui#Approved</status></query>');
   const { query } = compileFctXmlToSparql(xml, undefined, false, false, false, false, {
     liveEndpoint: "http://demo.openlinksw.com/sparql",
     executionEndpoint: "https://example.org/sparql",
@@ -71,7 +75,7 @@ test("federated status conditions belong to the unpaginated distinct population 
 });
 
 test("the corrected FCT result namespace cannot replay pre-fix grouped responses", () => {
-  const body = bookmarkXml('type="list" sort="count"').replace(/http:\/\/demo\.openlinksw\.com\/ods\/home\/acme\/query#bookmarks/g, "urn:test:bookmarks");
+  const body = bookmarkXml('type="list" count-expr="COUNT(DISTINCT ?a)" sort-desc="COUNT(DISTINCT ?a)"').replace(/http:\/\/demo\.openlinksw\.com\/ods\/home\/acme\/query#bookmarks/g, "urn:test:bookmarks");
   const key = computeClientCacheKey("/proxy/api/fct", { method: "POST", body });
   assert.match(key ?? "", /fct-labels-v4::anytime-v1::counted-population-v1::/);
   assert.match(readFileSync("src/app/proxy/api/fct/route.ts", "utf8"), /fct-response-page-labels-v2-anytime-v1-counted-population-v1-datatype-term-kind-v2/);
@@ -127,14 +131,11 @@ test("Properties and Properties In do not compile datatype evidence queries", ()
 });
 
 
-test("LIST datatype evidence mirrors view Kind filters", () => {
-  const xml = `<query xmlns="http://openlinksw.com/services/facets/1.0" xmlns:ex="http://example.org/" inference="" same-as="" addr="@https://example.org/sparql" id="a"><property iri="ex:name" rid="a" id="f"><view type="list" kind="text" kindFilter="isLiteral(?value)" limit="30" offset="0" id="e"/></property></query>`;
-  const compiled = compileFctXmlToSparql(xml);
-  const evidence = compiled.datatypeEvidenceQuery ?? "";
-  assert.match(evidence, /isLiteral/);
-  assert.match(evidence, /DATATYPE/);
-  assert.match(compiled.query, /isLiteral/);
-  assert.match(compiled.query, /FILTER/);
+test("LIST views reject view-level Kind filters; Properties views own that contract", () => {
+  const listXml = `<query xmlns="http://openlinksw.com/services/facets/1.0" xmlns:ex="http://example.org/" inference="" same-as="" addr="@https://example.org/sparql" id="a"><property iri="ex:name" rid="a" id="f"><view type="list" kind="text" kindFilter="isLiteral(?value)" limit="30" offset="0" id="e"/></property></query>`;
+  assert.throws(() => compileFctXmlToSparql(listXml), /Kind attributes are supported only on Properties and Properties-in views/);
+  const propertiesXml = `<query xmlns="http://openlinksw.com/services/facets/1.0" xmlns:ex="http://example.org/" inference="" same-as="" addr="@https://example.org/sparql" id="a"><class iri="ex:Thing" id="d"/><view type="properties" kind="text" kindFilter="isLiteral(?value)" limit="30" offset="0" id="e"/></query>`;
+  assert.doesNotThrow(() => compileFctXmlToSparql(propertiesXml));
 });
 
 test("LIST datatype evidence exposes the namespace-expanded predicate IRI", () => {
@@ -215,13 +216,9 @@ test("Analyze Table sort changes preserve the current FCT offset and visible pag
   assert.doesNotMatch(setter, /setResultsUiPage\(0\)/);
 });
 
-test("datatype evidence retains actual literal datatypes and mirrors both LIST filters", () => {
+test("LIST_COUNT rejects view-level Kind filters instead of applying them to a value view", () => {
   const xml = `<query xmlns="http://openlinksw.com/services/facets/1.0" inference="" same-as="" addr="@https://example.org/sparql" id="a"><property iri="http://example.org/name" rid="a" id="f"><view type="list-count" kind="text" kindFilter="isLiteral(?value)" limit="30" offset="0" id="e"/></property></query>`;
-  const compiled = compileFctXmlToSparql(xml);
-  assert.match(compiled.query, /isLiteral/);
-  assert.match(compiled.datatypeEvidenceQuery ?? "", /isLiteral/);
-  assert.match(compiled.datatypeEvidenceQuery ?? "", /DATATYPE/);
-  assert.doesNotMatch(compiled.datatypeEvidenceQuery ?? "", /XMLSchema#double/);
+  assert.throws(() => compileFctXmlToSparql(xml), /Kind attributes are supported only on Properties and Properties-in views/);
 });
 
 test("Browse view normalization changes its view type without rewriting unrelated attributes", async () => {

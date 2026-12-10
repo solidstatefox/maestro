@@ -4,15 +4,18 @@ import { readFileSync } from 'node:fs';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 
-test('root and legacy view ordering flags are not serialized into shared FCT XML', () => {
+test('legacy root ordering is omitted, but a removed view sort attribute is rejected', () => {
   const serializer = read('../src/lib/fct-query-serialize.ts');
   const clone = read('../src/lib/fct-query-clone.ts');
   assert.match(serializer, /!\["graph", "order", "order-results"\]\.includes\(name\)/);
-  assert.match(serializer, /\["indexLang", "order", "sort"\]\.includes\(name\)/);
+  assert.match(serializer, /Object\.hasOwn\(node\.attributes, "sort"\)/);
+  assert.doesNotMatch(serializer, /\["indexLang", "order", "sort"\]/);
   assert.match(clone, /delete copy\.attributes\.order/);
   assert.match(clone, /delete copy\.attributes\["order-results"\]/);
   assert.match(clone, /delete attributes\.order/);
-  assert.match(clone, /delete attributes\.sort/);
+  assert.match(clone, /Object\.hasOwn\(attributes, "sort"\)/);
+  assert.match(clone, /Malformed FCT Query: <view sort> is not supported/);
+  assert.doesNotMatch(clone, /delete attributes\.sort/);
 });
 
 test('Sheet ordering preference reaches the FCT compiler as request context', () => {
@@ -25,7 +28,7 @@ test('Sheet ordering preference reaches the FCT compiler as request context', ()
   assert.match(route, /request\.headers\.get\("x-maestro-order-results"\) === "true"/);
   assert.match(route, /compileWithOrderPreference\(false,/);
   assert.match(route, /orderResults\]\)/);
-  assert.match(compiler, /const legacyOrderResults = _orderResults/);
+  assert.doesNotMatch(compiler, /legacyOrderResults|_orderResults/);
   assert.match(compiler, /parseFctSortOrders\(root, viewNode\)/);
   assert.doesNotMatch(compiler, /shouldOrder/);
   assert.doesNotMatch(compiler, /root\.attributes\.order|root\.attributes\["order-results"\]|viewNode\?\.attributes\.order/);

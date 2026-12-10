@@ -12,6 +12,7 @@ import { Dialog, DialogFooter, DialogContent } from "@/components/ui/dialog";
 import { CodeBlock } from "@/components/ui/code-block";
 import { Button } from "@/components/ui/button";
 import { Toggle } from "@/components/ui/toggle";
+import { WidgetButtonFactory } from "@/components/ui/widget-button-factory";
 import { fctQueryExecutionAddress, withFctQueryExecutionAddress } from "@/lib/fct-query-clone";
 
 const displayedQueryIdentity = (query: string, extra: { id: string; query: string; addr?: string }[], addr?: string, countAddr?: string) =>
@@ -36,6 +37,7 @@ export function QueryInspectorButton({
   buttonSize,
   buttonClassName,
   buttonIcon,
+  leadingActions = [],
   primaryTabLabel,
   codeOwner,
   codeDescription,
@@ -63,6 +65,8 @@ export function QueryInspectorButton({
   buttonSize?: ComponentProps<typeof Button>["size"];
   buttonClassName?: string;
   buttonIcon?: ReactNode;
+  /** Icon-only actions grouped with the query-inspector trigger. */
+  leadingActions?: ReactNode[];
   primaryTabLabel?: string;
   /** Short name of the widget or analysis stage that owns this source. */
   codeOwner: string;
@@ -161,7 +165,7 @@ export function QueryInspectorButton({
   );
   return (
     <>
-      {toolbarButton ? (
+      <WidgetButtonFactory iconButtons={leadingActions} mainButton={toolbarButton ? (
         <Tooltip>
           <TooltipTrigger render={inspectorButton} />
           <TooltipContent>{label}</TooltipContent>
@@ -171,7 +175,7 @@ export function QueryInspectorButton({
           <TooltipTrigger render={inspectorButton} />
           <TooltipContent>{label}</TooltipContent>
         </Tooltip>
-      )}
+      )} />
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent aria-label={`${label}: ${filename}`} className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden p-3">
             <header className="mb-3 flex items-center justify-between gap-3">

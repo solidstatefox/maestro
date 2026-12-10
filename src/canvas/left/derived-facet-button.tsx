@@ -1667,7 +1667,21 @@ export function PersonalFacetButtonTray({
   const {tree}=useFctQuery();
   function byRid(nodes:FctQueryNode[],rid:string):FctQueryNode|undefined{for(const n of nodes){if(n.attributes.rid===rid)return n;const found=byRid(n.children,rid);if(found)return found;}}
   const editSource=source&&["inline","function"].includes(source.attributes.derive??"")&&source.attributes.pid?byRid(tree.children,source.attributes.pid):undefined;
+  const inlineDeriveAction: LeftWidgetTrayAction = {
+    id: "inline",
+    label: "Derive…",
+    icon: <SquareFunction className="size-4"/>,
+    // Keep the action visible on every Personal facet. A facet without a
+    // resolved FCT relationship cannot launch the editor yet, so show the
+    // same action disabled rather than silently removing it from the tray.
+    render: source
+      ? <InlineDerivedFacetButton source={source} fctEndpoints={fctEndpoints} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/>
+      : <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<SquareFunction className="size-4" aria-hidden="true"/>), {
+          "type":"button", "disabled":true, "aria-label":"Derive…", "title":"Derive… requires a bound query-tree property",
+        })}/><TooltipContent>Derive… requires a bound query-tree property</TooltipContent></Tooltip>,
+  };
   const available = [
+    inlineDeriveAction,
     ...(editSource&&source?[{id:"edit-derived",label:"Edit derived facet",icon:<Pencil className="size-4"/>,render:<InlineDerivedFacetButton source={editSource} fctEndpoints={fctEndpoints} editNode={source} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/>}]:[]),
     ...regexProviders.map((provider,index) => {
       const enabled = regexProviderEnabled[provider.uri] !== false;
@@ -1676,8 +1690,6 @@ export function PersonalFacetButtonTray({
         pressed:enabled,onSelect:()=>setRegexProviderEnabled(current=>({...current,[provider.uri]:!enabled}))};
     }),
     ...actions,
-    { id: "inline", label: "Derive…", icon: <SquareFunction className="size-4"/>, when: Boolean(source && (source.name === "property" || source.name === "property-of")),
-      render: source ? <InlineDerivedFacetButton source={source} fctEndpoints={fctEndpoints} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/> : null } satisfies LeftWidgetTrayAction,
   ].map(action => action.id === "derived" ? {
     ...action, when: Boolean(source && enabledRegexFields.length),
     render: source && enabledRegexFields.length ? <DerivedFacetButton source={source} coordinator={coordinator} scope={scope} generation={generation} sessionKey={sessionKey} approvalRevision={approvalRevision} enabledProviderUris={enabledRegexProviderUris} /> : undefined,

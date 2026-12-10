@@ -5,8 +5,11 @@ import { retryMaestroComponent } from "@/lib/maestro-component-retry";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Button } from "@/components/ui/button";
+import { WidgetButtonFactory } from "@/components/ui/widget-button-factory";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { MAESTRO_KIND_IDS } from "@/lib/maestro-kinds";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { Code, MousePointerClick, Tally1, Tally2, Tally3, Tally4, Tally5 } from "lucide-react";
+import { Code, MousePointerClick, Tally1, Tally2, Tally3, Tally4, Tally5, Globe, Type, Hash, CalendarDays, Mail, Phone, Ghost } from "lucide-react";
 import { ReturnToFiltersButton } from "@/canvas/left/return-to-filters";
 import { Skeleton } from "@/components/ui/skeleton";
 import { shortenCount } from "@/lib/utils";
@@ -16,6 +19,34 @@ import { FCT_VIEW_TYPES } from "@/lib/fct-view-types";
 import { useMemo, useEffect, useState } from "react";
 import type { LeftPaneWorkspace } from "@/canvas/controllers/workspace-interfaces";
 import type { LeftSkeletonPane } from "@/lib/app-lifecycle/skeleton-boundaries";
+
+const kindIcons = {
+  "web-url": Globe, text: Type, numeric: Hash, date: CalendarDays,
+  email: Mail, phone: Phone, anynomous: Ghost,
+} as const;
+const kindLabel = (kind: string) => kind === "all" ? "All kinds" : kind === "anynomous" ? "Anonymous" : kind;
+function KindMenuButton({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const SelectedIcon = kindIcons[value as keyof typeof kindIcons] ?? Type;
+  return <DropdownMenu>
+    <DropdownMenuTrigger asChild>
+      <Button type="button" variant="outline" size="icon" className="size-7 h-7 w-7 shrink-0 p-0"
+        aria-label={`Object kind: ${kindLabel(value)}`} title={`Object kind: ${kindLabel(value)}`}>
+        <SelectedIcon className="size-4" aria-hidden="true" />
+      </Button>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="start" className="min-w-40">
+      <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
+        <DropdownMenuRadioItem value="all">All kinds</DropdownMenuRadioItem>
+        {MAESTRO_KIND_IDS.map(kind => {
+          const Icon = kindIcons[kind];
+          return <DropdownMenuRadioItem key={kind} value={kind}>
+            <Icon className="size-4" aria-hidden="true" />{kindLabel(kind)}
+          </DropdownMenuRadioItem>;
+        })}
+      </DropdownMenuRadioGroup>
+    </DropdownMenuContent>
+  </DropdownMenu>;
+}
 
 const tallyFrames=[Tally1,Tally2,Tally3,Tally4,Tally5];
 function ConfigureTally({label}:{label:string}){
@@ -36,9 +67,9 @@ function EmptyConfigureQueryButton({ workspace, direction }: {
   const xml = queryWithoutPagingXml(direction === "property" ? FCT_VIEW_TYPES.PROPERTIES : FCT_VIEW_TYPES.PROPERTIES_IN);
   const tabs = useMemo(() => configureInspectorTabs(queryTree, xml, direction), [queryTree, xml, direction]);
   const error = direction === "property" ? workspace.propertyFacetError : workspace.roleFacetError;
-  return <ButtonGroup aria-label={`${group} query controls`}>
-    {error && <ErrorDetails prefix={group} error={error} iconOnly className="h-7 shrink-0" onRetry={() => retryMaestroComponent(direction === "property" ? "properties" : "roles")} />}
-    <QueryInspectorButton
+  const selectedKind = direction === "property" ? workspace.configurePropertyKind : workspace.configureRoleKind;
+  const setSelectedKind = direction === "property" ? workspace.setConfigurePropertyKind : workspace.setConfigureRoleKind;
+  return <QueryInspectorButton
       query={xml}
       filename={direction === "property" ? "properties-fct-query.xml" : "roles-fct-query.xml"}
       codeOwner={group}
@@ -52,8 +83,11 @@ function EmptyConfigureQueryButton({ workspace, direction }: {
       primaryTabLabel="XML"
       addr={queryTree.attributes.addr}
       extraQueries={tabs}
-    />
-  </ButtonGroup>;
+      leadingActions={[
+        ...(error ? [<ErrorDetails key="error" prefix={group} error={error} iconOnly className="h-7 shrink-0" onRetry={() => retryMaestroComponent(direction === "property" ? "properties" : "roles")} />] : []),
+        <KindMenuButton key="kind" value={selectedKind} onChange={setSelectedKind} />,
+      ]}
+    />;
 }
 
 /** The single, real left-pane toolbar, reused during restoration. The skeleton
@@ -104,39 +138,19 @@ export function LeftPaneNavigation({ workspace, restoring = false, pane }: {
                       </span>
                     ) : null}
                     {!restoring && showConfigureProperties && (
-                      <ButtonGroup aria-label="Configure properties">
-                        <Button variant="outline" size="sm" type="button" onClick={() => { setFocusListOrder("Properties"); setResultsPage(resultsBatchSize, 0); setDefaultLeftTab("facets"); }} className="cursor-pointer gap-1" title="Configure Properties" aria-label="Configure Properties"><MousePointerClick className="size-3.5" aria-hidden="true" /> Properties</Button>
-
-                        <Tooltip><TooltipTrigger render={<Button variant="outline" size="sm"
-                          type="button"
-                          onClick={() => {
-                            setFocusListOrder("Properties");
-                            setResultsPage(resultsBatchSize, 0);
-                            setDefaultLeftTab("facets");
-                          }}
-                          className="cursor-pointer gap-1"
-                          aria-label={`Show Focus properties, ${propertyFacets.length} properties`}
-                        >{showPropertiesSpinner ? <ConfigureTally label="Loading properties"/> : shortenCount(propertyFacets.length)}</Button>} /><TooltipContent>{"Show Focus properties first"}</TooltipContent></Tooltip>
-                      </ButtonGroup>
+                      <WidgetButtonFactory
+                        mainButton={<Button variant="outline" size="sm" type="button" onClick={() => { setFocusListOrder("Properties"); setResultsPage(resultsBatchSize, 0); setDefaultLeftTab("facets"); }} className="cursor-pointer gap-1" title="Configure Properties" aria-label="Configure Properties"><MousePointerClick className="size-3.5" aria-hidden="true" /> Properties</Button>}
+                        counter={<Tooltip><TooltipTrigger render={<Button variant="outline" size="sm" type="button" onClick={() => { setFocusListOrder("Properties"); setResultsPage(resultsBatchSize, 0); setDefaultLeftTab("facets"); }} className="cursor-pointer gap-1" aria-label={`Show Focus properties, ${propertyFacets.length} properties`}>{showPropertiesSpinner ? <ConfigureTally label="Loading properties"/> : shortenCount(propertyFacets.length)}</Button>} /><TooltipContent>{"Show Focus properties first"}</TooltipContent></Tooltip>}
+                      />
                     )}
                     {!restoring && endpointReadyForQuery && !showConfigureProperties && !showPropertiesSpinner && !isLoadingProperties && propertyFacets.length === 0 && (
                       <EmptyConfigureQueryButton workspace={workspace} direction="property" />
                     )}
                     {!restoring && showConfigureRoles && (
-                      <ButtonGroup aria-label="Configure roles">
-                        <Button variant="outline" size="sm" type="button" onClick={() => { setFocusListOrder("Roles"); setResultsPage(resultsBatchSize, 0); setDefaultLeftTab("facets"); }} className="cursor-pointer gap-1" title="Configure Roles" aria-label="Configure Roles"><MousePointerClick className="size-3.5" aria-hidden="true" /> Roles</Button>
-
-                        <Tooltip><TooltipTrigger render={<Button variant="outline" size="sm"
-                          type="button"
-                          onClick={() => {
-                            setFocusListOrder("Roles");
-                            setResultsPage(resultsBatchSize, 0);
-                            setDefaultLeftTab("facets");
-                          }}
-                          className="cursor-pointer gap-1"
-                          aria-label={`Show Focus roles, ${roleFacets.length} roles`}
-                        >{showRolesSpinner ? <ConfigureTally label="Loading roles"/> : shortenCount(roleFacets.length)}</Button>} /><TooltipContent>{"Show Focus roles first"}</TooltipContent></Tooltip>
-                      </ButtonGroup>
+                      <WidgetButtonFactory
+                        mainButton={<Button variant="outline" size="sm" type="button" onClick={() => { setFocusListOrder("Roles"); setResultsPage(resultsBatchSize, 0); setDefaultLeftTab("facets"); }} className="cursor-pointer gap-1" title="Configure Roles" aria-label="Configure Roles"><MousePointerClick className="size-3.5" aria-hidden="true" /> Roles</Button>}
+                        counter={<Tooltip><TooltipTrigger render={<Button variant="outline" size="sm" type="button" onClick={() => { setFocusListOrder("Roles"); setResultsPage(resultsBatchSize, 0); setDefaultLeftTab("facets"); }} className="cursor-pointer gap-1" aria-label={`Show Focus roles, ${roleFacets.length} roles`}>{showRolesSpinner ? <ConfigureTally label="Loading roles"/> : shortenCount(roleFacets.length)}</Button>} /><TooltipContent>{"Show Focus roles first"}</TooltipContent></Tooltip>}
+                      />
                     )}
                     {!restoring && endpointReadyForQuery && !showConfigureRoles && !showRolesSpinner && !isLoadingRoles && roleFacets.length === 0 && (
                       <EmptyConfigureQueryButton workspace={workspace} direction="role" />

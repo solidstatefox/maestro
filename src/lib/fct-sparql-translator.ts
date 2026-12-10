@@ -1915,13 +1915,17 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const numericLexical: SparqlExpression = { kind: "function", name: "REGEX", args: [
       lexical, termExpr(literalTerm(NUMERIC_LEXICAL_PATTERN)),
     ] };
+    const isLiteralValue: SparqlExpression = { kind: "function", name: "isLiteral", args: [termExpr(target)] };
+    const isNumericLiteral: SparqlExpression = binary("&&", isLiteralValue, numericLexical);
+    const termKind: SparqlExpression = { kind: "function", name: "IF", args: [
+      isLiteralValue, termExpr(literalTerm("literal")), termExpr(literalTerm("iri")),
+    ] };
+    const iriTermMarker = iriTerm("urn:maestro:rdf-term-kind:iri");
     const inferred: SparqlExpression = { kind: "function", name: "IF", args: [
-      { kind: "function", name:"IF", args:[binary("=",{kind:"function",name:"bif:isfinitenumeric",args:[termExpr(target)]},termExpr({kind:"raw-term",value:"1"})),termExpr({kind:"raw-term",value:"true"}),{ kind: "binary", operator: "&&", left: { kind: "function", name: "isLiteral", args: [termExpr(target)] }, right: numericLexical }] },
-      termExpr(iriTerm("http://www.w3.org/2001/XMLSchema#double")),
+      isNumericLiteral, termExpr(iriTerm("http://www.w3.org/2001/XMLSchema#double")),
       { kind: "function", name: "IF", args: [
-        { kind: "function", name: "isLiteral", args: [termExpr(target)] },
-        { kind: "function", name: "DATATYPE", args: [termExpr(target)] },
-        termExpr(iriTerm("http://www.w3.org/2001/XMLSchema#anyURI")),
+        isLiteralValue, { kind: "function", name: "DATATYPE", args: [termExpr(target)] },
+        termExpr(iriTermMarker),
       ] },
     ] };
     const dateFormat: SparqlExpression = CALENDAR_DATE_FORMATS.reduceRight<SparqlExpression>((fallback, format) => ({
@@ -1935,13 +1939,12 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     }), termExpr(literalTerm("")));
     const nativeFinite: SparqlExpression = {kind:"function",name:"bif:isfinitenumeric",args:[termExpr(target)]};
     const original: SparqlExpression = { kind: "function", name: "IF", args: [
-      { kind: "function", name: "isLiteral", args: [termExpr(target)] },
-      { kind: "function", name: "DATATYPE", args: [termExpr(target)] },
-      termExpr(iriTerm("http://www.w3.org/2001/XMLSchema#anyURI")),
+      isLiteralValue, { kind: "function", name: "DATATYPE", args: [termExpr(target)] }, termExpr(iriTermMarker),
     ] };
-    const scopedValues = graphTerm ? [{ kind: "graph", graph: graphTerm,
-      patterns: [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)] } satisfies SparqlPattern]
-      : [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)];
+    const evidenceScope = [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage),
+      ...viewValueFilter(viewNode?.attributes, target, iriContext)];
+    const scopedValues = graphTerm ? [{ kind: "graph", graph: graphTerm, patterns: evidenceScope } satisfies SparqlPattern]
+      : evidenceScope;
     datatypeLiteralProbeQuery = buildStatusAsk(directives, [...scopedValues,
       { kind: "filter", expression: { kind: "function", name: "isLiteral", args: [termExpr(target)] } },
     ]);
@@ -1954,10 +1957,12 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         { expression: termExpr(predicateTerm), as: outputVariable("predicate") },
         { expression: inferred, as: outputVariable("datatype") },
         { expression: original, as: outputVariable("originalDatatype") },
+        { expression: termKind, as: outputVariable("termKind") },
         { expression: nativeFinite, as: outputVariable("nativeFinite") },
         { expression: dateFormat, as: outputVariable("dateFormat") },
         { expression: { kind: "aggregate", name: "COUNT", distinct: false, expression: termExpr({ kind: "raw-term", value: "*" }) }, as: outputVariable("ct") },
-      ], where: graphTerm ? [{kind:"graph",graph:graphTerm,patterns:where}] : where, groupBy: [termExpr(predicateTerm), inferred, original, nativeFinite, dateFormat] });
+      ], where: graphTerm ? [{kind:"graph",graph:graphTerm,patterns:evidenceScope}] : evidenceScope,
+      groupBy: [termExpr(predicateTerm), inferred, original, termKind, nativeFinite, dateFormat] });
   }
   let graphDiscoveryHasSourcePattern: boolean | undefined;
   if (discoverGraph) {

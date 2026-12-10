@@ -436,6 +436,7 @@ function fctResponseXml(args: {
   vars?: string[]; elapsedMs: number; complete: boolean; timeoutMs?: number; graphOnly?: boolean; countOnly?: boolean;
   labels?: Map<string, string>; error?: string;
   datatypeEvidence?: Array<{ predicate: string; datatype: string; originalDatatype?: string; nativeFinite?: boolean; dateFormat?: string; count: number }>;
+  evidenceViewId?: string; evidenceStatus?: "cached" | "complete" | "unavailable" | "not-requested";
   badgeColumns?: Array<{ colName: string; property: string; direction: "forward" | "reverse" }>;
   sqlState?: string; sqlMessage?: string; execMilliseconds?: string; execDbActivity?: string;
   upstreamXml?: string;
@@ -468,9 +469,9 @@ function fctResponseXml(args: {
     processed: bindings.length, limit, offset,
     sqlState, sqlMessage, execMilliseconds, execDbActivity,
   });
-  const datatypeXml = args.datatypeEvidence?.length ? `<fct:datatypeEvidence>${args.datatypeEvidence.map(item =>
-    `<fct:datatype predicate="${xmlText(item.predicate)}" iri="${xmlText(item.datatype)}" originalDatatype="${xmlText(item.originalDatatype ?? "")}"${item.nativeFinite === undefined ? "" : ` nativeFinite="${item.nativeFinite ? "1" : "0"}"`}${item.dateFormat ? ` dateFormat="${xmlText(item.dateFormat)}"` : ""} count="${item.count}"/>`).join("")}</fct:datatypeEvidence>` : "";
-  return `<fct:facets xmlns:fct="${FCT_NS}"${args.executionAddr ? ` execution-addr="${xmlText(args.executionAddr)}"` : ""}>${metadata}${args.upstreamXml ?? ""}${datatypeXml}<fct:result type="${xmlText(resultType)}">${rows}</fct:result></fct:facets>`;
+  const evidenceXml = args.evidenceViewId ? `<fct:evidence view-id="${xmlText(args.evidenceViewId)}" status="${args.evidenceStatus ?? "not-requested"}">${(args.datatypeEvidence ?? []).map(item =>
+    `<fct:datatype predicate="${xmlText(item.predicate)}" iri="${xmlText(item.datatype)}" originalDatatype="${xmlText(item.originalDatatype ?? "")}"${item.nativeFinite === undefined ? "" : ` nativeFinite="${item.nativeFinite ? "1" : "0"}`}${item.dateFormat ? ` dateFormat="${xmlText(item.dateFormat)}"` : ""} count="${item.count}"/>`).join("")}</fct:evidence>` : "";
+  return `<fct:facets xmlns:fct="${FCT_NS}"${args.executionAddr ? ` execution-addr="${xmlText(args.executionAddr)}"` : ""}>${metadata}${args.upstreamXml ?? ""}${evidenceXml}<fct:result type="${xmlText(resultType)}">${rows}</fct:result></fct:facets>`;
 }
 
 /** Safe absolute RDF IRIs may use schemes beyond HTTP (e.g. urn:, gttp:).
@@ -1110,6 +1111,12 @@ async function handlePost(request: Request) {
       });
     }
     const isDescribe = compiled.view === FCT_VIEW_TYPES.DESCRIBE;
+    const datatypeEvidenceRequest = body?.datatypeEvidence && typeof body.datatypeEvidence === "object" && !Array.isArray(body.datatypeEvidence)
+      ? body.datatypeEvidence as Record<string, unknown> : undefined;
+    const evidenceRequestedForView = compiled.datatypeEvidenceViewId
+      ? datatypeEvidenceRequest?.[compiled.datatypeEvidenceViewId] : undefined;
+    if (evidenceRequestedForView !== undefined && typeof evidenceRequestedForView !== "boolean")
+      return fctError("datatypeEvidence entries must be booleans keyed by FCT view ID.", 400);
     const responseCacheKey = queryCacheKey(
       // A Graphs response from an older query compiler must never survive
       // into the current grouped, rank-ordered Graphs pagination format.
@@ -1117,7 +1124,7 @@ async function handlePost(request: Request) {
       [FCT_VIEW_TYPES.PROPERTIES_RANK, FCT_VIEW_TYPES.PROPERTIES_CLUSTER, FCT_VIEW_TYPES.CLUSTERS].some(kind => kind === compiled.view) ? "fct-response-predicate-query-trace-v1" :
       compiled.graphOnly ? "fct-response-graphs-v2" : "fct-response-page-labels-v2-anytime-v1-counted-population-v1",
       endpoint.url,
-      JSON.stringify([queryXml, view ?? null, graphOnly, countOnly, valueColumns, labelAcceptLanguage ?? "", orderResults]),
+      JSON.stringify([queryXml, view ?? null, graphOnly, countOnly, valueColumns, labelAcceptLanguage ?? "", orderResults, evidenceRequestedForView ?? null]),
     );
     // An already-selected resource page is expressed by root <value> terms
     // in the XML query itself. No parallel JSON resource list or projection
@@ -1491,7 +1498,9 @@ async function handlePost(request: Request) {
     const complete = !partial;
     let datatypeEvidence: Array<{ predicate: string; datatype: string; originalDatatype?: string; nativeFinite?: boolean; dateFormat?: string; count: number }> = [];
     let datatypeEvidenceUnavailable = false;
-    if (compiled.datatypeEvidenceQuery && !countOnly && !partial) {
+    let evidenceStatus: "cached" | "complete" | "unavailable" | "not-requested" = evidenceRequestedForView === true ? "cached" : "not-requested";
+    if (compiled.datatypeEvidenceQuery && compiled.datatypeEvidenceViewId && evidenceRequestedForView === false && !countOnly && !partial) {
+      evidenceStatus = "complete";
       try {
         // A separate unpaginated aggregate over the exact same FCT population.
         // A failed probe is not a negative SHACL match; surface the error.
@@ -1530,11 +1539,14 @@ async function handlePost(request: Request) {
         datatypeEvidence = [];
         request.signal.throwIfAborted();
         datatypeEvidenceUnavailable = true;
+        evidenceStatus = "unavailable";
         proxyLog("warn", "fct.datatype-evidence-unavailable", { message: describeUpstreamError(error) });
       }
     }
     const xml = fctResponseXml({
       datatypeEvidence,
+      evidenceViewId: compiled.datatypeEvidenceViewId,
+      evidenceStatus,
       query: activeQuery, view: compiled.view, limit: compiled.limit, offset: compiled.offset,
       upstreamXml: partial ? predicateUpstreamResponseXml({phase:"fct",response,body:text,endpoint:executionEndpoint}) : undefined,
       executionAddr: updateFctExecutionAddress(address, {

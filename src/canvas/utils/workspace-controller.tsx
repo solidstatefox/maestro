@@ -3272,8 +3272,8 @@ useEffect(() => {
     if(!activeKindView)return;
     const scoped=workbenchQueryTreeApi.setNodeAttribute(queryTree,activeKindView.id,
       direction==="property"?"kind-property":"kind-role",normalized==="all"?null:normalized);
-    // This is the actual FCT view kind; generated facet variants override it
-    // with their own direction-specific value on each request.
+    // Configure Kinds constrains derived Properties/Roles populations only.
+    // Never write the main Browse result-set kind or kindFilter here.
     const directionFilter=workbenchQueryTreeApi.setNodeAttribute(scoped,activeKindView.id,`kindFilter-${direction}`,filter||null);
     replaceQueryTree(directionFilter);
   };

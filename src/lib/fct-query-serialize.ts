@@ -26,11 +26,14 @@ function serializeNode(node: FctQueryNode, iriContext: ReturnType<typeof createF
     return prefix && namespaceBindings[prefix] ? value : (iriContext.compact(value) ?? value);
   };
   if (node.name === "view") {
-    const kindAttributes = ["kind", "kindFilter", "kind-property", "kindFilter-property", "kind-role", "kindFilter-role"];
-    if (kindAttributes.some(name => Object.hasOwn(node.attributes, name)) &&
-      !["properties", "properties-in"].includes(node.attributes.type ?? "")) {
-      throw new Error("Malformed FCT Query: Kind attributes are supported only on Properties and Properties-in views.");
-    }
+    const type = node.attributes.type ?? "";
+    if ((Object.hasOwn(node.attributes, "kind") || Object.hasOwn(node.attributes, "kindFilter")) &&
+      !["properties", "properties-in"].includes(type))
+      throw new Error("Malformed FCT Query: view kind and kindFilter are valid only for properties and properties-in views.");
+    if ((Object.hasOwn(node.attributes, "kind-property") || Object.hasOwn(node.attributes, "kindFilter-property")) && type !== "properties")
+      throw new Error("Malformed FCT Query: property kind filters are valid only for properties views.");
+    if ((Object.hasOwn(node.attributes, "kind-role") || Object.hasOwn(node.attributes, "kindFilter-role")) && type !== "properties-in")
+      throw new Error("Malformed FCT Query: role kind filters are valid only for properties-in views.");
   }
   // An empty search means browse without full-text matching. Virtuoso FCT treats
   // <text></text> as a search for the placeholder token (NULL), not as no filter.

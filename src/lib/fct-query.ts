@@ -535,7 +535,8 @@ function createQueryStore(initialTree?: FctQueryTree) {
         ? { ...existingView, children: [], attributes: {
             ...Object.fromEntries(
               Object.entries(existingView.attributes).filter(([name]) =>
-                name !== "sort-asc" && name !== "sort-desc" && name !== "sort",
+                name !== "sort-asc" && name !== "sort-desc" &&
+                !["kind", "kindFilter", "kind-property", "kindFilter-property", "kind-role", "kindFilter-role"].includes(name),
               ),
             ),
             type: "list",

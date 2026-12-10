@@ -51,6 +51,14 @@ hljs.registerLanguage("xml", xmlLanguage);
 hljs.registerLanguage("sparql", sqlLanguage);
 
 const MAESTRO_ALPHABET_LANGUAGES = maestroLanguages;
+function isStringLiteralDatatype(datatype: string): boolean {
+  const value = datatype.toLowerCase();
+  const xsd = "http://www.w3.org/2001/XMLSchema#";
+  return value === "string" ||
+    value === "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString" ||
+    value === "http://www.openlinksw.com/schemas/facets/dtp/plainstring" ||
+    (value.startsWith(xsd) && ["string","normalizedstring","token","language","name","ncname","nmtoken"].includes(value.slice(xsd.length)));
+}
 
 /*
 const sampleResults = [
@@ -176,9 +184,10 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
             setPropertyValue(activeLeafId, widget.uri, binding, checked, boundNode?.id);
           const componentId = alias ? dynamicUiComponentUrn("property", alias.id)
             : boundNode ? dynamicUiComponentUrn("property", boundNode.id) : undefined;
+          const predicateDatatypeEvidence = getPredicateDatatypeEvidenceSync(widget.uri);
+          const predicateDatatypes = [...predicateDatatypeEvidence.original, ...predicateDatatypeEvidence.discovered];
           const isStringFacet = (boundNode?.children ?? []).some(node => node.name === "value" && node.attributes.op === "regex") ||
-            widget.values.some(value => value.termType === "literal" &&
-              !/((?:integer|decimal|double|float|long|int|short|byte|date|time|gYear|boolean))$/i.test(value.datatype ?? ""));
+            predicateDatatypes.some(isStringLiteralDatatype);
           const groupOptionKey = alias ? `alias:${alias.id}` : `forward:${widget.uri}`;
           const isGroupByFacet = workspaceTab === "browse" && workspace.groupByPropertyUri === groupOptionKey;
           const canGroupByFacet = workspaceTab === "browse" && groupByOptions.some((option) => option.key === groupOptionKey);
@@ -328,13 +337,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                       render: <NamedRegexCreateButton relationship={boundNode} propertyUri={widget.uri} /> },
                     { id: "derived", label: "Extract approved derived facets", icon: <Braces className="size-4"/>, when: Boolean(boundNode),
                       render: null },
-                    { id: "use-as-label", label: boundNode?.attributes.useAsLabel === "true" ? "Remove resource label" : "Use as resource label", icon: <Tag className="size-4"/>, when: Boolean(boundNode && ([...getPredicateDatatypeEvidenceSync(widget.uri).original, ...getPredicateDatatypeEvidenceSync(widget.uri).discovered]).some(datatype => {
-                      const value=datatype.toLowerCase();
-                      const xsd="http://www.w3.org/2001/XMLSchema#";
-                      return value==="string" || value==="http://www.w3.org/1999/02/22-rdf-syntax-ns#langString" ||
-                        value==="http://www.openlinksw.com/schemas/facets/dtp/plainstring" ||
-                        (value.startsWith(xsd) && ["string","normalizedstring","token","language","name","ncname","nmtoken"].includes(value.slice(xsd.length)));
-                    })), render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<span className="relative inline-flex"><Tag className="size-4" aria-hidden="true"/><Plus className="absolute -right-1 -top-1 size-2.5" aria-hidden="true"/></span>), {"type":"button","aria-pressed":(boundNode?.attributes.useAsLabel === "true"),"onClick":(()=>{if(boundNode)setNodeAttribute(boundNode.id,"useAsLabel",boundNode.attributes.useAsLabel === "true" ? null : "true");}),"aria-label":(boundNode?.attributes.useAsLabel === "true" ? "Stop using this facet as a resource label" : "Use this facet as a resource label"),"className":(boundNode?.attributes.useAsLabel === "true" ? "border-primary bg-accent text-foreground" : "")})}/><TooltipContent>{boundNode?.attributes.useAsLabel === "true" ? "Remove this predicate from resource labels" : "Use this predicate as a resource label"}</TooltipContent></Tooltip> },
+                    { id: "use-as-label", label: boundNode?.attributes.useAsLabel === "true" ? "Remove resource label" : "Use as resource label", icon: <Tag className="size-4"/>, when: Boolean(boundNode && predicateDatatypes.some(isStringLiteralDatatype)), render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<span className="relative inline-flex"><Tag className="size-4" aria-hidden="true"/><Plus className="absolute -right-1 -top-1 size-2.5" aria-hidden="true"/></span>), {"type":"button","aria-pressed":(boundNode?.attributes.useAsLabel === "true"),"onClick":(()=>{if(boundNode)setNodeAttribute(boundNode.id,"useAsLabel",boundNode.attributes.useAsLabel === "true" ? null : "true");}),"aria-label":(boundNode?.attributes.useAsLabel === "true" ? "Stop using this facet as a resource label" : "Use this facet as a resource label"),"className":(boundNode?.attributes.useAsLabel === "true" ? "border-primary bg-accent text-foreground" : "")})}/><TooltipContent>{boundNode?.attributes.useAsLabel === "true" ? "Remove this predicate from resource labels" : "Use this predicate as a resource label"}</TooltipContent></Tooltip> },
                     { id: "decoration", label: "Provider decoration", icon: <Palette className="size-4"/>,
                       when: hasFacetDecorationAction(alias?.target.name === "property-of" ? "reverse" : "forward", widget.uri, alias?.id),
                       render: <FacetDecorationControl direction={alias?.target.name === "property-of" ? "reverse" : "forward"} iri={widget.uri} anchorId={alias?.id}/> },

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-const read = file => fs.readFileSync(new URL(\`../\${file}\`, import.meta.url), 'utf8');
+const read = file => fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 
 test('Calendar SHACL discovery accepts direct paths and nested property shapes', () => {
   const source = read('src/lib/client-facet-providers.ts');
@@ -55,7 +55,9 @@ test('The /fct response parser is the sole append-only datatype registry writer'
 test('Personal facet consumers subscribe to and read the canonical predicate registry', () => {
   const personal = read('src/canvas/left/personal-widget-cards.tsx');
   const filter = read('src/canvas/left/filter-pane.tsx');
-  assert.match(personal, /getPredicateDatatypeEvidenceSync\(widget\.uri\)/);
+  assert.match(personal, /const predicateDatatypes = \[\.\.\.predicateDatatypeEvidence\.original, \.\.\.predicateDatatypeEvidence\.discovered\]/);
+  assert.match(personal, /predicateDatatypes\.some\(isStringLiteralDatatype\)/);
+  assert.doesNotMatch(personal, /widget\.values\.some\(value => value\.termType === "literal"/);
   assert.match(personal, /subscribePredicateDatatypeRegistry/);
   assert.match(filter, /getPredicateDatatypeEvidenceSync\(widget\.uri\)\.dateFormats/);
   assert.match(filter, /subscribePredicateDatatypeRegistry/);

@@ -430,12 +430,14 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                   </div>}
                   <CodeBlock
                     className={`h-full min-h-0 ${isLiveBrowseQueryXml && !liveQueryXmlEditing ? "cursor-pointer" : ""}`}
-                    onClick={() => {
+                    onClick={(event) => {
                       if (!isLiveBrowseQueryXml || liveQueryXmlEditing) return;
+                      if ((event.target as HTMLElement).closest("button, a")) return;
                       setLiveQueryXmlDraft(prettyQueryXml);
                       setLiveQueryXmlError("");
                       setLiveQueryXmlEditing(true);
                     }}
+                    title={isLiveBrowseQueryXml && !liveQueryXmlEditing ? "Click to edit the live FCT query XML" : undefined}
                     editable={isLiveBrowseQueryXml && liveQueryXmlEditing}
                     onChange={isLiveBrowseQueryXml && liveQueryXmlEditing ? setLiveQueryXmlDraft : undefined}
                     executionAddr={querySourceFormat === "sparql" ? sparqlExecutionAddr : ribbonSource ? ribbonSource.addr : queryTree.attributes.addr}

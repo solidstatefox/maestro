@@ -1,0 +1,66 @@
+# Distributed auxiliary nodes have stable IRIs for managed-slot reseeding.
+@prefix mui: <gttp://ggg.maestro.ecosys/ns/ui#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+mui:DirectionalTemporalDistance a mui:DistanceFunction ;
+    rdfs:label "Directional Temporal Distance"@en ;
+    mui:tensorDefaultNormalization mui:LinearNormalization ;
+    mui:tensorDomain "delta=candidate minus prototype in seconds; timezone-qualified inputs." ;
+    mui:tensorFamily mui:TensorTemporal ;
+    mui:tensorFormula "abs(delta)* (beforeFactor if delta<0 else afterFactor)" ;
+    mui:tensorLatex "d(t_1,t_2)=\\begin{cases}b|\\Delta t|&\\Delta t<0\\\\a|\\Delta t|&\\Delta t\\geq0\\end{cases}" ;
+    mui:tensorImplementation mui:DirectionalTemporalDistanceImplementation ;
+    mui:tensorInputKind mui:TensorDateTimePair ;
+    mui:tensorOutputKind mui:TensorNonNegativeDistance ;
+    mui:tensorParameter <urn:maestro:tensor:seed:distance-temporal.ttl:2b93cfcd986bc61f143b7fef50513f10>,
+        <urn:maestro:tensor:seed:distance-temporal.ttl:acd6dd9c741da91cd7ead45133dde58e> ;
+    mui:tensorSymmetric false ;
+    mui:tensorVersion "1.0.0" .
+
+mui:TemporalInterval a mui:DistanceFunction ;
+    rdfs:label "Temporal Interval"@en ;
+    mui:tensorDefaultNormalization mui:LinearNormalization ;
+    mui:tensorDomain "Timezone-qualified dateTime operands; raw seconds. Reject timezone-ambiguous values." ;
+    mui:tensorFamily mui:TensorTemporal ;
+    mui:tensorFormula "abs(epoch_seconds(a)-epoch_seconds(b))" ;
+    mui:tensorLatex "d(a,b)=|\\operatorname{epoch}(a)-\\operatorname{epoch}(b)|" ;
+    mui:tensorImplementation mui:TemporalIntervalImplementation ;
+    mui:tensorInputKind mui:TensorDateTimePair ;
+    mui:tensorOutputKind mui:TensorNonNegativeDistance ;
+    mui:tensorSymmetric true ;
+    mui:tensorVersion "1.0.0" .
+
+mui:DirectionalTemporalDistanceImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "temporal.directional" ;
+    mui:tensorImplementationStatus mui:TensorProposed ;
+    mui:tensorVersion "1.0.0" .
+
+mui:TemporalIntervalImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "temporal.interval" ;
+    mui:tensorImplementationStatus mui:TensorProposed ;
+    mui:tensorVersion "1.0.0" .
+
+<urn:maestro:tensor:seed:distance-temporal.ttl:2b93cfcd986bc61f143b7fef50513f10> a mui:TensorParameter ;
+    mui:tensorParameterName "beforeFactor" ;
+    sh:datatype xsd:decimal ;
+    sh:defaultValue 1.0 ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:minExclusive 0.0 ;
+    sh:name "Earlier factor"@en ;
+    sh:order 1 .
+
+<urn:maestro:tensor:seed:distance-temporal.ttl:acd6dd9c741da91cd7ead45133dde58e> a mui:TensorParameter ;
+    mui:tensorParameterName "afterFactor" ;
+    sh:datatype xsd:decimal ;
+    sh:defaultValue 1.0 ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:minExclusive 0.0 ;
+    sh:name "Later factor"@en ;
+    sh:order 2 .
+

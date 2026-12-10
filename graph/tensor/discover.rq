@@ -1,0 +1,16 @@
+PREFIX mui: <gttp://ggg.maestro.ecosys/ns/ui#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+# Run against the registry graph (or local catalog union) selected by the caller.
+# Declaration discovery only; never an executable-eligibility query.
+SELECT ?function ?kind ?label ?family ?version ?input ?output ?implementation ?backend ?entryPoint ?implementationVersion ?status ?normalization
+WHERE {
+  VALUES ?kind { mui:DistanceFunction mui:SimilarityFunction mui:NormalizationFunction mui:AggregationFunction mui:SpecificationFunction mui:EmbeddingFunction }
+  ?function a ?kind ; rdfs:label ?label ; mui:tensorFamily ?family ;
+      mui:tensorVersion ?version ; mui:tensorInputKind ?input ;
+      mui:tensorOutputKind ?output ; mui:tensorImplementation ?implementation .
+  ?implementation mui:tensorBackend ?backend ; mui:tensorEntryPoint ?entryPoint ;
+      mui:tensorVersion ?implementationVersion ; mui:tensorImplementationStatus ?status .
+  OPTIONAL { ?function mui:tensorDefaultNormalization ?normalization }
+  FILTER(LANG(?label) = "en" || LANG(?label) = "")
+}
+ORDER BY ?family ?label ?function

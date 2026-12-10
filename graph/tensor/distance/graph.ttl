@@ -1,0 +1,92 @@
+# Distributed auxiliary nodes have stable IRIs for managed-slot reseeding.
+@prefix mui: <gttp://ggg.maestro.ecosys/ns/ui#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+mui:ShortestPathDistance a mui:DistanceFunction ;
+    rdfs:label "Shortest Path Distance"@en ;
+    mui:tensorDefaultNormalization mui:LinearNormalization ;
+    mui:tensorDomain "No path within bound is unknown; directed graph scope." ;
+    mui:tensorFamily mui:TensorGraph ;
+    mui:tensorFormula "Shortest directed path length" ;
+    mui:tensorLatex "d_G(a,b)=\\min_{p\\in\\mathcal{P}_{G}(a,b),\\ |p|\\leq D}|p|" ;
+    mui:tensorAlgorithm "Compute the minimum number of directed edges connecting the two resources within the configured depth bound; no bounded path is unknown." ;
+    mui:tensorImplementation mui:ShortestPathDistanceImplementation ;
+    mui:tensorInputKind mui:TensorResourcePair ;
+    mui:tensorOutputKind mui:TensorNonNegativeDistance ;
+    mui:tensorParameter <urn:maestro:tensor:seed:distance-graph.ttl:9bdf10ad75418ee5605e555be71bd780>,
+        <urn:maestro:tensor:seed:distance-graph.ttl:fa087344a1716213baafeb0e80b0f81f> ;
+    mui:tensorVersion "1.0.0" .
+
+mui:TaxonomicDistance a mui:DistanceFunction ;
+    rdfs:label "Taxonomic Distance"@en ;
+    mui:tensorDefaultNormalization mui:ExponentialNormalization ;
+    mui:tensorDomain "Directional shortest weighted route through a shared ancestor; no path within bound is unknown." ;
+    mui:tensorFamily mui:TensorGraph ;
+    mui:tensorFormula "min(alpha*up + beta*down) via a common ancestor" ;
+    mui:tensorLatex "d_T(a,b)=\\min_{c\\in\\operatorname{Anc}(a)\\cap\\operatorname{Anc}(b)}(\\alpha\\,d(a,c)+\\beta\\,d(c,b))" ;
+    mui:tensorAlgorithm "Enumerate shared ancestors within the configured depth bound and minimize the weighted sum of upward and downward path lengths; no shared ancestor is unknown." ;
+    mui:tensorImplementation mui:TaxonomicDistanceImplementation ;
+    mui:tensorInputKind mui:TensorResourcePair ;
+    mui:tensorOutputKind mui:TensorNonNegativeDistance ;
+    mui:tensorParameter <urn:maestro:tensor:seed:distance-graph.ttl:ab9448c71776fcfbd9560690df25d855>,
+        <urn:maestro:tensor:seed:distance-graph.ttl:c63043a55e7da16a4c0636f08ddc4e64>, mui:TaxonomyUpWeight, mui:TaxonomyDownWeight ;
+    mui:tensorVersion "1.0.0" .
+
+mui:ShortestPathDistanceImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorSPARQL ;
+    mui:tensorEntryPoint "graph.shortestPath" ;
+    mui:tensorImplementationStatus mui:TensorDeferred ;
+    mui:tensorRequires "Authorized graph acquisition and metric-specific capability verification" ;
+    mui:tensorVersion "1.0.0" .
+
+mui:TaxonomicDistanceImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorSPARQL ;
+    mui:tensorEntryPoint "graph.taxonomy" ;
+    mui:tensorImplementationStatus mui:TensorDeferred ;
+    mui:tensorRequires "Authorized graph acquisition and metric-specific capability verification" ;
+    mui:tensorVersion "1.0.0" .
+
+<urn:maestro:tensor:seed:distance-graph.ttl:9bdf10ad75418ee5605e555be71bd780> a mui:TensorParameter ;
+    mui:tensorParameterName "maxDepth" ;
+    sh:datatype xsd:integer ;
+    sh:defaultValue 8 ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:minInclusive 1 ;
+    sh:maxInclusive 32 ;
+    sh:name "Maximum depth"@en ;
+    sh:order 2 .
+
+<urn:maestro:tensor:seed:distance-graph.ttl:ab9448c71776fcfbd9560690df25d855> a mui:TensorParameter ;
+    mui:tensorParameterName "maxDepth" ;
+    sh:datatype xsd:integer ;
+    sh:defaultValue 8 ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:minInclusive 1 ;
+    sh:maxInclusive 32 ;
+    sh:name "Maximum depth"@en ;
+    sh:order 2 .
+
+<urn:maestro:tensor:seed:distance-graph.ttl:c63043a55e7da16a4c0636f08ddc4e64> a mui:TensorParameter ;
+    mui:tensorParameterName "predicate" ;
+    sh:datatype xsd:anyURI ;
+    sh:defaultValue "http://www.w3.org/2000/01/rdf-schema#subClassOf"^^xsd:anyURI ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:name "Hierarchy predicate"@en ;
+    sh:order 1 .
+
+<urn:maestro:tensor:seed:distance-graph.ttl:fa087344a1716213baafeb0e80b0f81f> a mui:TensorParameter ;
+    mui:tensorParameterName "predicate" ;
+    sh:datatype xsd:anyURI ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:name "Edge predicate"@en ;
+    sh:order 1 .
+
+
+mui:TaxonomyUpWeight a mui:TensorParameter ; mui:tensorParameterName "upWeight" ; sh:datatype xsd:decimal ; sh:minCount 1 ; sh:maxCount 1 ; sh:defaultValue 1.0 ; sh:minExclusive 0 ; sh:maxInclusive 1000 ; sh:name "Upward (generalization) distance weight"@en ; sh:order 3 .
+mui:TaxonomyDownWeight a mui:TensorParameter ; mui:tensorParameterName "downWeight" ; sh:datatype xsd:decimal ; sh:minCount 1 ; sh:maxCount 1 ; sh:defaultValue 0.5 ; sh:minExclusive 0 ; sh:maxInclusive 1000 ; sh:name "Downward (specialization) distance weight"@en ; sh:order 4 .

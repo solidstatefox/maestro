@@ -1,0 +1,34 @@
+@prefix mui: <gttp://ggg.maestro.ecosys/ns/ui#> .
+@prefix ex: <urn:maestro:tensor:example:> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+
+# Illustrative profile: never loaded by default.
+ex:EnrollmentDistance a mui:DistanceFunction ;
+    rdfs:label "University enrollment distance"@en ;
+    mui:tensorFamily mui:TensorNumeric ;
+    mui:tensorInputKind mui:TensorNumberPair ;
+    mui:tensorOutputKind mui:TensorNonNegativeDistance ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorFormula "abs(a-b)" ;
+    mui:tensorDomain "Finite numbers of students measured using compatible definitions." ;
+    mui:tensorImplementation mui:AbsoluteDistanceImplementation ;
+    mui:tensorSymmetric true ;
+    mui:tensorDefaultNormalization ex:EnrollmentNormalization .
+
+ex:EnrollmentNormalization a mui:NormalizationFunction ;
+    rdfs:label "Enrollment normalization (20,000 students)"@en ;
+    mui:tensorFamily mui:TensorNormalization ;
+    mui:tensorInputKind mui:TensorScalar ;
+    mui:tensorOutputKind mui:TensorUnitCloseness ;
+    mui:tensorAcceptsOutput mui:TensorNonNegativeDistance ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorFormula "max(0,1-d/scale)" ;
+    mui:tensorLatex "\\max\\left(0,1-\\frac{d}{s}\\right)" ;
+    mui:tensorDomain "Nonnegative finite distance and positive scale in students." ;
+    mui:tensorImplementation mui:LinearNormalizationImplementation ;
+    mui:tensorParameter [ a mui:TensorParameter ;
+        mui:tensorParameterName "scale" ; sh:name "Scale (students)"@en ;
+        sh:datatype xsd:decimal ; sh:order 1 ; sh:minCount 1 ; sh:maxCount 1 ;
+        sh:minExclusive "0"^^xsd:decimal ; sh:defaultValue "20000"^^xsd:decimal ] .

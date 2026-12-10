@@ -1,0 +1,72 @@
+# Distributed auxiliary nodes have stable IRIs for managed-slot reseeding.
+@prefix mui: <gttp://ggg.maestro.ecosys/ns/ui#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+mui:ExactStringEquality a mui:SimilarityFunction ;
+    rdfs:label "Exact String Equality"@en ;
+    mui:tensorDefaultNormalization mui:IdentityNormalization ;
+    mui:tensorDomain "Unicode code-point comparison; no implicit case folding or normalization." ;
+    mui:tensorFamily mui:TensorLexical ;
+    mui:tensorFormula "1 if a=b, else 0" ;
+    mui:tensorImplementation mui:ExactStringEqualityImplementation ;
+    mui:tensorInputKind mui:TensorStringPair ;
+    mui:tensorOutputKind mui:TensorUnitCloseness ;
+    mui:tensorSymmetric true ;
+    mui:tensorVersion "1.0.0" .
+
+mui:JaroSimilarity a mui:SimilarityFunction ;
+    rdfs:label "Jaro Similarity"@en ;
+    mui:tensorDefaultNormalization mui:IdentityNormalization ;
+    mui:tensorDomain "Matching window max(0,floor(max(lengths)/2)-1); t=half transpositions; both empty=>1; no matches=>0." ;
+    mui:tensorFamily mui:TensorLexical ;
+    mui:tensorFormula "(m/|a| + m/|b| + (m-t)/m)/3" ;
+    mui:tensorImplementation mui:JaroSimilarityImplementation ;
+    mui:tensorInputKind mui:TensorStringPair ;
+    mui:tensorOutputKind mui:TensorUnitCloseness ;
+    mui:tensorSymmetric true ;
+    mui:tensorVersion "1.0.0" .
+
+mui:JaroWinklerSimilarity a mui:SimilarityFunction ;
+    rdfs:label "Jaro–Winkler similarity"@en ;
+    mui:tensorDefaultNormalization mui:IdentityNormalization ;
+    mui:tensorDomain "Prefix length l<=4; Unicode code points; Jaro edge cases." ;
+    mui:tensorFamily mui:TensorLexical ;
+    mui:tensorFormula "J + l*p*(1-J) if J>0.7, otherwise J" ;
+    mui:tensorImplementation mui:JaroWinklerSimilarityImplementation ;
+    mui:tensorInputKind mui:TensorStringPair ;
+    mui:tensorOutputKind mui:TensorUnitCloseness ;
+    mui:tensorParameter <urn:maestro:tensor:seed:similarity-lexical.ttl:dee352bc7ee38d181c6259796b5be556> ;
+    mui:tensorSymmetric true ;
+    mui:tensorVersion "1.0.0" .
+
+mui:ExactStringEqualityImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "lexical.exact" ;
+    mui:tensorImplementationStatus mui:TensorProposed ;
+    mui:tensorVersion "1.0.0" .
+
+mui:JaroSimilarityImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "lexical.jaro" ;
+    mui:tensorImplementationStatus mui:TensorProposed ;
+    mui:tensorVersion "1.0.0" .
+
+mui:JaroWinklerSimilarityImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "lexical.jaroWinkler" ;
+    mui:tensorImplementationStatus mui:TensorProposed ;
+    mui:tensorVersion "1.0.0" .
+
+<urn:maestro:tensor:seed:similarity-lexical.ttl:dee352bc7ee38d181c6259796b5be556> a mui:TensorParameter ;
+    mui:tensorParameterName "prefixScale" ;
+    sh:datatype xsd:decimal ;
+    sh:defaultValue 0.1 ;
+    sh:maxCount 1 ;
+    sh:maxInclusive 0.25 ;
+    sh:minCount 1 ;
+    sh:minInclusive 0.0 ;
+    sh:name "Prefix scale"@en ;
+    sh:order 1 .
+

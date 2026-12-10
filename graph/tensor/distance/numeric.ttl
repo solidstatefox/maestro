@@ -1,0 +1,93 @@
+# Distributed auxiliary nodes have stable IRIs for managed-slot reseeding.
+@prefix mui: <gttp://ggg.maestro.ecosys/ns/ui#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+mui:AbsoluteDistance a mui:DistanceFunction ;
+    rdfs:label "Absolute Distance"@en ;
+    mui:tensorDefaultNormalization mui:LinearNormalization ;
+    mui:tensorDomain "Finite numeric operands in the same units." ;
+    mui:tensorFamily mui:TensorNumeric ;
+    mui:tensorFormula "abs(a-b)" ;
+    mui:tensorLatex "d(a,b)=|a-b|" ;
+    mui:tensorImplementation mui:AbsoluteDistanceImplementation ;
+    mui:tensorInputKind mui:TensorNumberPair ;
+    mui:tensorOutputKind mui:TensorNonNegativeDistance ;
+    mui:tensorSymmetric true ;
+    mui:tensorVersion "1.0.0" .
+
+mui:LogarithmicDistance a mui:DistanceFunction ;
+    rdfs:label "Logarithmic Distance"@en ;
+    mui:tensorDefaultNormalization mui:LinearNormalization ;
+    mui:tensorDomain "Strictly positive finite operands; base > 1." ;
+    mui:tensorFamily mui:TensorNumeric ;
+    mui:tensorFormula "abs(log_b(a)-log_b(b))" ;
+    mui:tensorLatex "d(a,b)=|\\log_c a-\\log_c b|" ;
+    mui:tensorImplementation mui:LogarithmicDistanceImplementation ;
+    mui:tensorInputKind mui:TensorNumberPair ;
+    mui:tensorOutputKind mui:TensorNonNegativeDistance ;
+    mui:tensorParameter <urn:maestro:tensor:seed:distance-numeric.ttl:c38567b30da65e10e4df482c74b1bd5e> ;
+    mui:tensorSymmetric true ;
+    mui:tensorVersion "1.0.0" .
+
+mui:RelativeDistance a mui:DistanceFunction ;
+    rdfs:label "Relative Distance"@en ;
+    mui:tensorDefaultNormalization mui:LinearNormalization ;
+    mui:tensorDomain "Both zero => 0; finite numbers; output may reach 2." ;
+    mui:tensorFamily mui:TensorNumeric ;
+    mui:tensorFormula "abs(a-b)/max(abs(a),abs(b))" ;
+    mui:tensorLatex "d(a,b)=\\frac{|a-b|}{\\max(|a|,|b|)}" ;
+    mui:tensorImplementation mui:RelativeDistanceImplementation ;
+    mui:tensorInputKind mui:TensorNumberPair ;
+    mui:tensorOutputKind mui:TensorNonNegativeDistance ;
+    mui:tensorSymmetric true ;
+    mui:tensorVersion "1.0.0" .
+
+mui:SquaredDistance a mui:DistanceFunction ;
+    rdfs:label "Squared Distance"@en ;
+    mui:tensorDefaultNormalization mui:LinearNormalization ;
+    mui:tensorDomain "Finite same-unit inputs; reject overflow. Dissimilarity, not a strict metric." ;
+    mui:tensorFamily mui:TensorNumeric ;
+    mui:tensorFormula "(a-b)^2" ;
+    mui:tensorLatex "d(a,b)=(a-b)^2" ;
+    mui:tensorImplementation mui:SquaredDistanceImplementation ;
+    mui:tensorInputKind mui:TensorNumberPair ;
+    mui:tensorOutputKind mui:TensorNonNegativeDistance ;
+    mui:tensorSymmetric true ;
+    mui:tensorVersion "1.0.0" .
+
+mui:AbsoluteDistanceImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "numeric.absolute" ;
+    mui:tensorImplementationStatus mui:TensorProposed ;
+    mui:tensorVersion "1.0.0" .
+
+mui:LogarithmicDistanceImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "numeric.log" ;
+    mui:tensorImplementationStatus mui:TensorProposed ;
+    mui:tensorVersion "1.0.0" .
+
+mui:RelativeDistanceImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "numeric.relative" ;
+    mui:tensorImplementationStatus mui:TensorProposed ;
+    mui:tensorVersion "1.0.0" .
+
+mui:SquaredDistanceImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "numeric.squared" ;
+    mui:tensorImplementationStatus mui:TensorProposed ;
+    mui:tensorVersion "1.0.0" .
+
+<urn:maestro:tensor:seed:distance-numeric.ttl:c38567b30da65e10e4df482c74b1bd5e> a mui:TensorParameter ;
+    mui:tensorParameterName "base" ;
+    sh:datatype xsd:decimal ;
+    sh:defaultValue 10.0 ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:minExclusive 1.0 ;
+    sh:name "Log base"@en ;
+    sh:order 1 .
+

@@ -1,0 +1,626 @@
+"use client";
+
+import type { SparqlTransport } from "./app-lifecycle/foreground-sparql";
+import { attributedSparqlFetch } from "@/lib/sparql-request-attribution";
+import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+import { personalContext, selectPersonal, updatePersonal, askPersonal } from "@/lib/client-personal-sparql";
+import { maestroStorageGetPersistent, maestroStorageSetPersistent } from "@/lib/maestro-storage";
+import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";
+import { deflate, inflate } from "pako";
+
+/** Graph server metadata via the one SPARQL endpoint; no server-specific API route. */
+type Binding = { value?: string };
+type SparqlResults = {
+  results?: {
+    bindings?: Record<string, Binding>[];
+  };
+  __responseDigest?: string;
+};
+
+export type GraphServerSoftware = {
+  product: string;
+  version: string | null;
+  buildDate: string;
+};
+
+const select = async (
+  endpoint: string,
+  query: string,
+  signal?: AbortSignal,
+  transport: SparqlTransport = attributedSparqlFetch,
+  requestTimeoutMs = 0,
+): Promise<SparqlResults> => {
+  const response = await transport("/proxy/api/sparql", {
+    method: "POST",
+    headers: {
+      "x-maestro-debug-source": "urn:maestro:component:GraphServerMetadata",
+      "x-maestro-debug-component": "GraphServerMetadata",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      addr: `@${endpoint}`,
+      query,
+    }),
+    signal: (() => {
+      if (!requestTimeoutMs || requestTimeoutMs <= 0) return signal;
+      const timeout = AbortSignal.timeout(requestTimeoutMs);
+      return signal ? AbortSignal.any([signal, timeout]) : timeout;
+    })(),
+  });
+
+  if (!response.ok) {
+    const responseBody = await response.text().catch(error =>
+      `<unable to read response body: ${error instanceof Error ? error.message : String(error)}>`);
+    const responseHeaders = [...response.headers.entries()]
+      .map(([name, value]) => `${name}: ${value}`)
+      .join("\n");
+    const diagnostic = [
+      `SPARQL HTTP ${response.status} ${response.statusText}`.trim(),
+      `Endpoint: ${endpoint}`,
+      responseHeaders ? `Response headers:\n${responseHeaders}` : "",
+      responseBody ? `Response body:\n${responseBody}` : "Response body: <empty>",
+    ].filter(Boolean).join("\n\n");
+    throw new Error(diagnostic);
+  }
+
+  const raw = await response.text();
+  const parsed = JSON.parse(raw) as SparqlResults;
+  parsed.__responseDigest = await digestText(raw);
+  return parsed;
+};
+
+export async function graphServerSoftware(
+  endpoint: string,
+  signal?: AbortSignal,
+  transport: SparqlTransport = attributedSparqlFetch,
+  requestTimeoutMs = 0,
+): Promise<GraphServerSoftware> {
+  const query = `PREFIX bif: <bif:>
+SELECT
+  (bif:sys_stat('st_dbms_name') AS ?product)
+  (bif:sys_stat('st_dbms_ver') AS ?version)
+  (bif:sys_stat('st_build_date') AS ?buildDate)
+WHERE {}
+LIMIT 1`;
+
+  const row = (await select(endpoint, query, signal, transport, requestTimeoutMs))
+    .results?.bindings?.[0];
+
+  return {
+    product: row?.product?.value ?? "Unknown",
+    version: row?.version?.value ?? null,
+    buildDate: row?.buildDate?.value ?? "",
+  };
+}
+
+export async function graphServerDescription(
+  endpoint: string,
+  signal?: AbortSignal,
+): Promise<string> {
+  const iri = `<${endpoint.replace(/[<>]/g, "")}>`;
+
+  const query = `SELECT DISTINCT ?description WHERE {
+    { ?dataset <http://rdfs.org/ns/void#sparqlEndpoint> ${iri} . ?dataset ?p ?description . }
+    UNION { ?service <http://www.w3.org/ns/sparql-service-description#endpoint> ${iri} . ?service ?p ?description . }
+    UNION { ${iri} ?p ?description . }
+    VALUES ?p {
+      <http://purl.org/dc/terms/description>
+      <https://schema.org/description>
+      <http://www.w3.org/2000/01/rdf-schema#comment>
+    }
+    FILTER(
+      isLiteral(?description) &&
+      (LANG(?description) = "" || LANGMATCHES(LANG(?description), "en"))
+    )
+  } LIMIT 5`;
+
+  const rows = (await select(endpoint, query, signal)).results?.bindings ?? [];
+  const values = rows
+    .map(row => row.description?.value?.trim() ?? "")
+    .filter(Boolean);
+
+  return (
+    values.find(value => value.length >= 24) ??
+    values[0] ??
+    ""
+  ).slice(0, 320);
+}
+
+
+/** Lossless RDF/SPARQL JSON term retained from Virtuoso's BIF metadata. */
+export type BifMetadataTerm = {
+  type: string; value: string; datatype?: string; language?: string;
+};
+export type BifFunctionMetadata = {
+  canonicalName: string; minArgCount: number | null; argCountIncrement: number | null;
+  maxArgCount: number | null; returnType: BifMetadataTerm | null; aliases: BifMetadataTerm[];
+  aliasStructure: { length: number; terms: BifMetadataTerm[] };
+  flags: Record<string, BifMetadataTerm | null>;
+  raw: Record<string, BifMetadataTerm | BifMetadataTerm[] | null>;
+};
+export type GraphServerMetadata = {
+  schemaVersion: 1; endpoint: string; discoveredAt: string; software: GraphServerSoftware;
+  bif: { complete: true; functionCount: number; functions: BifFunctionMetadata[] };
+  responseDigest: string;
+  metadataDigest: string;
+};
+const BIF_FLAG_FIELDS = ["has_main_impl","has_vector_impl","has_sql_optimizer_impl",
+  "has_sparql_optimizer_impl","is_aggregate","is_pure","is_dba_only","uses_index","no_cluster"] as const;
+type BifBinding = { type?: string; value?: string; datatype?: string; "xml:lang"?: string };
+type BifRow = Record<string, BifBinding>;
+function term(value: BifBinding | undefined): BifMetadataTerm | null {
+  if (!value || typeof value.value !== "string") return null;
+  return { type: value.type ?? "literal", value: value.value,
+    ...(value.datatype ? { datatype: value.datatype } : {}),
+    ...(value["xml:lang"] ? { language: value["xml:lang"] } : {}) };
+}
+function integerTerm(value: BifMetadataTerm | null): number | null {
+  if (!value || !/^-?\d+$/.test(value.value)) return null;
+  const parsed = Number(value.value); return Number.isSafeInteger(parsed) ? parsed : null;
+}
+function digestText(value: string): Promise<string> {
+  if (!globalThis.crypto?.subtle) throw new Error("Web Crypto is required to digest Graph Server metadata.");
+  return globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)).then(bytes =>
+    Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join(""));
+}
+function bifCountQuery(): string {
+  return "PREFIX bif: <bif:>\nSELECT (bif:length(bif:bif_list_names(1)) AS ?count) WHERE {} LIMIT 1";
+}
+function bifMetadataQuery(functionIndices: number[], metadataLength: number, aliasCount: number): string {
+  // The "aliases" metadata value at index 3 is an ARRAY_OF_POINTER.
+  // It cannot be serialized as a SPARQL Results binding; aliases are read
+  // separately through bif:get_keyword below.
+  const metadataFields = Array.from({ length: metadataLength }, (_, index) => index)
+    .filter(index => index !== 3)
+    .map(index => "(bif:aref(?metadata, " + index + ") AS ?meta" + index + ")");
+  const aliasFields = [
+    "(bif:length(bif:get_keyword('aliases', ?metadata, '')) AS ?aliasCount)",
+    ...Array.from({ length: aliasCount }, (_, index) =>
+      "(bif:aref(bif:get_keyword('aliases', ?metadata, ''), " + index + ") AS ?alias" + index + ")"),
+  ];
+  const branches = functionIndices.map(index =>
+    "{ BIND(" + index + " AS ?listedIndex) BIND(bif:aref(bif:bif_list_names(1), " + index + ") AS ?listedName) }");
+  return [
+    "PREFIX bif: <bif:>",
+    "SELECT ?listedIndex ?listedName (bif:length(?metadata) AS ?metadataLength)",
+    ...metadataFields,
+    ...aliasFields,
+    "WHERE {",
+    branches.join("\nUNION\n"),
+    "BIND(bif:bif_metadata(?listedName, 1) AS ?metadata)",
+    "}",
+  ].join("\n");
+}
+function makeBifFunction(row: BifRow, metadataLength: number, aliasCount: number,
+  aliasTerms: BifMetadataTerm[]): BifFunctionMetadata {
+  if (!Number.isSafeInteger(metadataLength) || metadataLength < 4 || metadataLength > 256 || metadataLength % 2 !== 0)
+    throw new Error("Virtuoso returned an unsupported BIF metadata vector length.");
+  const raw: Record<string, BifMetadataTerm | BifMetadataTerm[] | null> = {};
+  for (let index = 0; index < metadataLength; index += 2) {
+    const key = term(row["meta" + index])?.value;
+    if (!key || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key))
+      throw new Error("Virtuoso returned an invalid BIF metadata key.");
+    if (key === "aliases") continue;
+    const value = term(row["meta" + (index + 1)]);
+    if (!value) throw new Error("Virtuoso omitted a BIF metadata value; the catalog is incomplete.");
+    raw[key] = value;
+  }
+  raw.aliases = aliasTerms;
+  const canonicalName = (raw.name as BifMetadataTerm | undefined)?.value ?? row.listedName?.value ?? "";
+  if (!canonicalName || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(canonicalName))
+    throw new Error("Virtuoso returned an invalid canonical BIF name.");
+  const flags: Record<string, BifMetadataTerm | null> = {};
+  for (const key of BIF_FLAG_FIELDS) flags[key] = (raw[key] as BifMetadataTerm | undefined) ?? null;
+  const rawMaximum = integerTerm((raw.max_argcount as BifMetadataTerm | undefined) ?? null);
+  return {
+    canonicalName,
+    minArgCount: integerTerm((raw.min_argcount as BifMetadataTerm | undefined) ?? null),
+    argCountIncrement: integerTerm((raw.argcount_inc as BifMetadataTerm | undefined) ?? null),
+    maxArgCount: rawMaximum !== null && rawMaximum < 0 ? null : rawMaximum,
+    returnType: (raw.return_sql_dml_type as BifMetadataTerm | undefined) ?? null,
+    aliases: aliasTerms.filter((_, index) => index % 2 === 1),
+    aliasStructure: { length: aliasCount, terms: aliasTerms },
+    flags,
+    raw,
+  };
+}
+
+/** Enumerate the actual main BIF registry via SPARQL. The server exposes its
+ * vector through constant-index aref calls, not a variable index. */
+export type BifCatalogProgress = { functions: BifFunctionMetadata[]; functionCount: number; completedCount: number };
+export type BifCatalogBatchError = { phase: "discovery" | "metadata"; start: number; end: number; error: unknown };
+export async function introspectGraphServerMetadata(endpoint: string, signal?: AbortSignal,
+  transport: SparqlTransport = attributedSparqlFetch,
+  onSoftware?: (software: GraphServerSoftware) => void,
+  onBifProgress?: (progress: BifCatalogProgress) => void,
+  onBifBatchError?: (failure: BifCatalogBatchError) => void,
+  requestTimeoutMs = 0): Promise<GraphServerMetadata> {
+  // Speak Virtuoso first. A SPARQL-level rejection of the Virtuoso-specific
+  // sys_stat probe identifies a generic endpoint; transport failures and
+  // size/authentication errors remain failures, never false capability results.
+  let software: GraphServerSoftware;
+  try {
+    software = await graphServerSoftware(endpoint, signal, transport, requestTimeoutMs);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const unsupported = /SPARQL HTTP (?:400|404|405|500|501)\b/i.test(message) &&
+      /(?:bif:|sys_stat|unknown function|undefined function|not defined|unrecognized function|unsupported function|syntax error)/i.test(message);
+    if (!unsupported) throw error;
+    software = { product: "Generic SPARQL Server", version: null, buildDate: "" };
+    onSoftware?.(software);
+    const discoveredAt = new Date().toISOString();
+    const payload = { schemaVersion: 1 as const, endpoint, discoveredAt, software,
+      bif: { complete: true as const, functionCount: 0, functions: [] as BifFunctionMetadata[] },
+      responseDigest: await digestText(message) };
+    return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
+  }
+  if (!/virtuoso/i.test(software.product)) {
+    software = { product: "Generic SPARQL Server", version: null, buildDate: "" };
+    onSoftware?.(software);
+    const discoveredAt = new Date().toISOString();
+    const payload = { schemaVersion: 1 as const, endpoint, discoveredAt, software,
+      bif: { complete: true as const, functionCount: 0, functions: [] as BifFunctionMetadata[] },
+      responseDigest: await digestText(JSON.stringify(software)) };
+    return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
+  }
+  onSoftware?.(software);
+  const countResult = await select(endpoint, bifCountQuery(), signal, transport, requestTimeoutMs);
+  const countRow = countResult.results?.bindings?.[0] as BifRow | undefined;
+  const count = integerTerm(term(countRow?.count));
+  if (count === null || count < 0 || count > 5000) throw new Error("Virtuoso returned an invalid or unsupported BIF registry size.");
+  // Identity/version came from the successful Virtuoso probe above.
+  // Do not infer it again from the registry count response.
+  if (count === 0) {
+    const discoveredAt = new Date().toISOString();
+    const payload = { schemaVersion: 1 as const, endpoint, discoveredAt, software,
+      bif: { complete: true as const, functionCount: 0, functions: [] as BifFunctionMetadata[] },
+      responseDigest: await digestText(countResult.__responseDigest ?? "") };
+    return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
+  }
+  // First discover each function's actual vector and alias lengths. Never
+  // issue aref calls beyond a row's bounds: Virtuoso raises SR017 for those
+  // indexes instead of returning an unbound value.
+  const BIF_ENUMERATION_BATCH_SIZE = 32;
+  const rows: BifRow[] = [];
+  const responseDigests = [countResult.__responseDigest ?? ""];
+  for (let start = 0; start < count; start += BIF_ENUMERATION_BATCH_SIZE) {
+    const end = Math.min(count, start + BIF_ENUMERATION_BATCH_SIZE);
+    const indices = Array.from({ length: end - start }, (_, offset) => start + offset);
+    const branches = indices.map(index =>
+      "{ BIND(" + index + " AS ?listedIndex) BIND(bif:aref(bif:bif_list_names(1), " + index + ") AS ?listedName) }");
+    const discoveryQuery = [
+      "PREFIX bif: <bif:>",
+      "SELECT ?listedIndex ?listedName (bif:length(?metadata) AS ?metadataLength)",
+      "(bif:aref(?metadata, 1) AS ?meta1)",
+      "(bif:length(bif:get_keyword('aliases', ?metadata, '')) AS ?aliasCount)",
+      "WHERE {",
+      branches.join("\nUNION\n"),
+      "BIND(bif:bif_metadata(?listedName, 1) AS ?metadata)",
+      "}",
+    ].join("\n");
+    try {
+      const discovery = await select(endpoint, discoveryQuery, signal, transport, requestTimeoutMs);
+      const discoveryRows = discovery.results?.bindings as BifRow[] | undefined;
+      if (!discoveryRows) throw new Error(`Virtuoso BIF discovery returned no bindings for registry entries ${start}–${end - 1}.`);
+      if (discoveryRows.length !== indices.length)
+        onBifBatchError?.({phase:"discovery",start,end:end-1,error:new Error(`Partial HTTP-success response: ${discoveryRows.length} of ${indices.length} registry rows returned.`)});
+      // Keep every valid row from a partial 200 response instead of discarding
+      // the entire batch because one registry entry was omitted.
+      rows.push(...discoveryRows);
+      responseDigests.push(discovery.__responseDigest ?? "");
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      onBifBatchError?.({phase:"discovery",start,end:end-1,error});
+    }
+  }
+  const groups = new Map<string, { metadataLength: number; aliasCount: number; functionIndices: number[] }>();
+  const byName = new Map<string, { row: BifRow; metadataLength: number; aliasCount: number; aliases: BifMetadataTerm[]; detailsLoaded: boolean }>();
+  const seenRegistryIndices = new Set<number>();
+  for (const row of rows) {
+    const canonicalName = term(row.meta1)?.value ?? "";
+    const registryIndex = integerTerm(term(row.listedIndex));
+    const metadataLength = integerTerm(term(row.metadataLength));
+    const aliasCount = integerTerm(term(row.aliasCount));
+    if (!canonicalName || registryIndex === null || registryIndex < 0 || registryIndex >= count ||
+        seenRegistryIndices.has(registryIndex) || metadataLength === null || metadataLength < 4 ||
+        metadataLength > 256 || metadataLength % 2 !== 0 || aliasCount === null || aliasCount < 0 ||
+        aliasCount > 128 || aliasCount % 2 !== 0 || byName.has(canonicalName)) {
+      const index = registryIndex !== null && registryIndex >= 0 ? registryIndex : -1;
+      onBifBatchError?.({phase:"discovery",start:index,end:index,error:new Error("Skipped a duplicate, malformed, or unsupported BIF registry row.")});
+      continue;
+    }
+    seenRegistryIndices.add(registryIndex);
+    const key = metadataLength + ":" + aliasCount;
+    const group = groups.get(key) ?? { metadataLength, aliasCount, functionIndices: [] };
+    group.functionIndices.push(registryIndex);
+    groups.set(key, group);
+    byName.set(canonicalName, { row, metadataLength, aliasCount, aliases: [], detailsLoaded:false });
+  }
+  // Failed discovery batches are intentionally skipped; successful batches
+  // remain eligible for detail enumeration and are streamed to the caller.
+  // Fetch each exact metadata shape in bounded batches. Every aref index is
+  // now known to exist for every row in that request.
+  for (const group of groups.values()) {
+    for (let offset = 0; offset < group.functionIndices.length; offset += BIF_ENUMERATION_BATCH_SIZE) {
+      const functionIndices = group.functionIndices.slice(offset, offset + BIF_ENUMERATION_BATCH_SIZE);
+      try {
+        const details = await select(endpoint,
+          bifMetadataQuery(functionIndices, group.metadataLength, group.aliasCount), signal, transport, requestTimeoutMs);
+        responseDigests.push(details.__responseDigest ?? "");
+        const detailRows = details.results?.bindings as BifRow[] | undefined;
+        if (!detailRows) throw new Error("Virtuoso BIF metadata details returned no bindings.");
+        if (detailRows.length !== functionIndices.length)
+          onBifBatchError?.({phase:"metadata",start:functionIndices[0] ?? -1,end:functionIndices[functionIndices.length-1] ?? -1,
+            error:new Error(`Partial HTTP-success response: ${detailRows.length} of ${functionIndices.length} detail rows returned.`)});
+        for (const detail of detailRows) {
+          const canonicalName = term(detail.meta1)?.value ?? "";
+          const entry = byName.get(canonicalName);
+          if (!entry || entry.metadataLength !== group.metadataLength || entry.aliasCount !== group.aliasCount) {
+            onBifBatchError?.({phase:"metadata",start:functionIndices[0] ?? -1,end:functionIndices[functionIndices.length-1] ?? -1,
+              error:new Error("Skipped a BIF detail row that did not match the discovered registry shape.")});
+            continue;
+          }
+          const aliases = Array.from({ length: group.aliasCount }, (_, aliasIndex) =>
+            term(detail["alias" + aliasIndex])).filter((value): value is BifMetadataTerm => value !== null);
+          if (aliases.length !== group.aliasCount) {
+            onBifBatchError?.({phase:"metadata",start:functionIndices[0] ?? -1,end:functionIndices[functionIndices.length-1] ?? -1,
+              error:new Error(`Skipped incomplete alias metadata for ${canonicalName}.`)});
+            continue;
+          }
+          entry.row = detail;
+          entry.aliases = aliases;
+          entry.detailsLoaded = true;
+        }
+        const completed = [...byName.values()].filter(entry => entry.detailsLoaded)
+          .map(entry => makeBifFunction(entry.row, entry.metadataLength, entry.aliasCount, entry.aliases));
+        onBifProgress?.({functions:completed,functionCount:count,completedCount:completed.length});
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        onBifBatchError?.({phase:"metadata",start:offset,end:Math.min(group.functionIndices.length,offset+BIF_ENUMERATION_BATCH_SIZE)-1,error});
+      }
+    }
+  }
+  const functions = [...byName.values()].filter(entry => entry.detailsLoaded)
+    .map(({ row, metadataLength, aliasCount, aliases }) => makeBifFunction(row, metadataLength, aliasCount, aliases));
+  if (functions.length !== count)
+    throw new Error(`Virtuoso BIF catalog partially loaded: ${functions.length} of ${count} functions are available. Successful batches were retained; failed batches were logged.`);
+  const discoveredAt = new Date().toISOString();
+  const payload = { schemaVersion: 1 as const, endpoint, discoveredAt, software,
+    bif: { complete: true as const, functionCount: count, functions },
+    responseDigest: await digestText(responseDigests.join("\n")) };
+  return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
+}
+const graphServerMetadataCache = new Map<string, GraphServerMetadata>();
+const graphServerMetadataLoads = new Map<string, Promise<GraphServerMetadata>>();
+const GRAPH_SERVER_METADATA_STORAGE_PREFIX = "maestro-graph-server-metadata-v1:";
+function graphServerMetadataStorageKey(endpoint: string): string {
+  return GRAPH_SERVER_METADATA_STORAGE_PREFIX + encodeURIComponent(endpoint.trim());
+}
+
+/** Completed catalogs survive query changes, facet additions, and component remounts. */
+export function getCachedGraphServerMetadata(endpoint: string): GraphServerMetadata | null {
+  return graphServerMetadataCache.get(endpoint.trim()) ?? null;
+}
+
+/** Hydrate or replace the process-local catalog from a validated source. */
+export function rememberGraphServerMetadata(metadata: GraphServerMetadata): void {
+  if (metadata.bif.complete !== true || metadata.bif.functionCount !== metadata.bif.functions.length)
+    throw new Error("Only a complete Graph Server metadata catalog can be cached.");
+  graphServerMetadataCache.set(metadata.endpoint.trim(), metadata);
+}
+
+function validateGraphServerMetadata(metadata: GraphServerMetadata, endpoint: string): Promise<boolean> {
+  if (metadata.schemaVersion !== 1 || metadata.endpoint !== endpoint ||
+      metadata.bif?.complete !== true || !Array.isArray(metadata.bif.functions) ||
+      metadata.bif.functionCount !== metadata.bif.functions.length) return Promise.resolve(false);
+  const { metadataDigest, ...payload } = metadata;
+  return digestText(JSON.stringify(payload)).then(digest => Boolean(metadataDigest && digest === metadataDigest)).catch(() => false);
+}
+
+/** Persist the catalog to Personal Graph Server, then IndexedDB, then memory. */
+export async function storeGraphServerMetadata(metadata: GraphServerMetadata, signal: AbortSignal,
+  scope: MaestroQueryScope, persistPersonal = true): Promise<void> {
+  if (!await validateGraphServerMetadata(metadata, metadata.endpoint))
+    throw new Error("Graph Server metadata failed digest validation.");
+  if (persistPersonal) {
+    try { await persistGraphServerMetadata(metadata, signal, scope); }
+    catch (error) {
+      if (signal.aborted) throw error;
+      // Continue with browser persistence if the personal store is unavailable.
+    }
+  }
+  // IndexedDB is the durable browser tier. Do not report a successful
+  // hydration when this write failed: otherwise a reload silently starts the
+  // Personal/Virtuoso discovery sequence again.
+  await maestroStorageSetPersistent(graphServerMetadataStorageKey(metadata.endpoint), encodePersistedMetadata(metadata));
+  rememberGraphServerMetadata(metadata);
+}
+
+/** Load once per endpoint using memory -> IndexedDB -> Personal ASK/read -> Virtuoso. */
+export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
+  transport: SparqlTransport = attributedSparqlFetch,
+  onSoftware?: (software: GraphServerSoftware) => void,
+  onBifProgress?: (progress: BifCatalogProgress) => void,
+  onBifBatchError?: (failure: BifCatalogBatchError) => void,
+  requestTimeoutMs = 0,
+  scope: MaestroQueryScope = {tab:"view",ribbon:"perspectives"}): Promise<GraphServerMetadata> {
+  const key = endpoint.trim();
+  const cached = graphServerMetadataCache.get(key);
+  if (cached) return Promise.resolve(cached);
+  const current = graphServerMetadataLoads.get(key);
+  if (current) return current;
+  const pending = (async () => {
+    signal?.throwIfAborted();
+    let metadata: GraphServerMetadata | null = null;
+    let source: "indexeddb" | "personal" | null = null;
+    const storageKey = graphServerMetadataStorageKey(key);
+    // Tier 2: IndexedDB (its memory mirror is hydrated before this resolves).
+    try {
+      const stored = await maestroStorageGetPersistent(storageKey);
+      if (stored) {
+        const candidate = decodePersistedMetadata(stored);
+        if (await validateGraphServerMetadata(candidate, key)) { metadata = candidate; source = "indexeddb"; }
+      }
+    } catch { /* invalid/unavailable IDB falls through to Personal ASK */ }
+    signal?.throwIfAborted();
+
+    // Tier 3: the short ASK is the only gate to the full Personal-store read.
+    if (!metadata) {
+      try {
+        const ctx = await personalContext();
+        const subject = graphServerMetadataSubject(ctx.base, key);
+        const graph = resolveGraph(GRAPH.GRAPH_SERVERS, ctx.base);
+        const exists = await askPersonal(
+          "ASK WHERE { GRAPH <" + graph + "> { <" + subject + "> <" +
+          GRAPH_SERVER_METADATA_PREDICATE + "> ?json ; <" +
+          GRAPH_SERVER_METADATA_DIGEST_PREDICATE + "> ?digest . } }",
+          ctx, signal ?? new AbortController().signal, "GraphServerMetadata:Exists", scope);
+        signal?.throwIfAborted();
+        if (exists) {
+          const candidate = await readPersistedGraphServerMetadata(key, signal ?? new AbortController().signal, scope);
+          if (candidate && await validateGraphServerMetadata(candidate, key)) { metadata = candidate; source = "personal"; }
+        }
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        // Missing login, absent record, or unavailable Personal store falls
+        // through once to the selected Virtuoso server.
+      }
+    }
+
+    if (metadata) {
+      // Fill parent tiers in order: IndexedDB, then in-memory.
+      if (source === "personal") {
+        try { await maestroStorageSetPersistent(storageKey, encodePersistedMetadata(metadata)); }
+        catch { /* keep the validated Personal-store result in memory */ }
+      }
+      rememberGraphServerMetadata(metadata);
+      return metadata;
+    }
+
+    // Tier 4: the selected Virtuoso endpoint is introspected only when all
+    // higher-priority sources were empty or invalid.
+    const discovered = await introspectGraphServerMetadata(key, signal, transport,
+      onSoftware, onBifProgress, onBifBatchError, requestTimeoutMs);
+    signal?.throwIfAborted();
+    await storeGraphServerMetadata(discovered, signal ?? new AbortController().signal, scope, true);
+    return discovered;
+  })().finally(() => {
+    if (graphServerMetadataLoads.get(key) === pending) graphServerMetadataLoads.delete(key);
+  });
+  graphServerMetadataLoads.set(key, pending);
+  return pending;
+}
+
+
+/** Framework-wide BIF catalog entry point. It deliberately delegates to the
+ * canonical metadata loader so every consumer gets memory -> IndexedDB ->
+ * Personal Graph Server -> live Virtuoso discovery, with shared endpoint
+ * deduplication and streamed batch progress. */
+export async function loadGraphServerBifCatalog(endpoint: string, options: {
+  signal?: AbortSignal;
+  transport?: SparqlTransport;
+  onSoftware?: (software: GraphServerSoftware) => void;
+  onProgress?: (progress: BifCatalogProgress) => void;
+  onBatchError?: (failure: BifCatalogBatchError) => void;
+  requestTimeoutMs?: number;
+  scope?: MaestroQueryScope;
+} = {}): Promise<BifCatalogProgress> {
+  const metadata = await loadGraphServerMetadata(endpoint, options.signal,
+    options.transport ?? attributedSparqlFetch, options.onSoftware, options.onProgress,
+    options.onBatchError, options.requestTimeoutMs ?? 0,
+    options.scope ?? {tab:"view",ribbon:"perspectives"});
+  return {functions:metadata.bif.functions,functionCount:metadata.bif.functionCount,
+    completedCount:metadata.bif.functions.length};
+}
+
+/**
+ * Explicit refresh shares the same endpoint lock as first-touch hydration.
+ * A refresh joins an existing load instead of launching a second introspection;
+ * when idle, it deliberately bypasses completed caches and replaces the catalog.
+ */
+export function refreshGraphServerMetadata(endpoint: string, signal: AbortSignal,
+  transport: SparqlTransport = attributedSparqlFetch,
+  onSoftware?: (software: GraphServerSoftware) => void,
+  onBifProgress?: (progress: BifCatalogProgress) => void,
+  onBifBatchError?: (failure: BifCatalogBatchError) => void,
+  requestTimeoutMs = 0,
+  scope: MaestroQueryScope = {tab:"view",ribbon:"perspectives"}): Promise<GraphServerMetadata> {
+  const key = endpoint.trim();
+  const current = graphServerMetadataLoads.get(key);
+  if (current) return current;
+  const pending = (async () => {
+    signal.throwIfAborted();
+    const refreshed = await introspectGraphServerMetadata(key, signal, transport,
+      onSoftware, onBifProgress, onBifBatchError, requestTimeoutMs);
+    signal.throwIfAborted();
+    await storeGraphServerMetadata(refreshed, signal, scope, true);
+    return refreshed;
+  })().finally(() => {
+    if (graphServerMetadataLoads.get(key) === pending) graphServerMetadataLoads.delete(key);
+  });
+  graphServerMetadataLoads.set(key, pending);
+  return pending;
+}
+
+function encodePersistedMetadata(metadata: GraphServerMetadata): string {
+  const compressed = deflate(new TextEncoder().encode(JSON.stringify(metadata)), { level: 9 });
+  let binary = "";
+  for (let offset = 0; offset < compressed.length; offset += 0x8000)
+    binary += String.fromCharCode(...compressed.subarray(offset, Math.min(offset + 0x8000, compressed.length)));
+  return "deflate-base64:" + btoa(binary);
+}
+function decodePersistedMetadata(value: string): GraphServerMetadata {
+  if (!value.startsWith("deflate-base64:")) return JSON.parse(value) as GraphServerMetadata;
+  const binary = atob(value.slice("deflate-base64:".length));
+  const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(inflate(bytes))) as GraphServerMetadata;
+}
+const GRAPH_SERVER_METADATA_PREDICATE = "urn:maestro:graph-server:metadata";
+const GRAPH_SERVER_METADATA_DIGEST_PREDICATE = "urn:maestro:graph-server:metadataDigest";
+function graphServerMetadataSubject(base: string, endpoint: string): string {
+  return resolveGraph(GRAPH.GRAPH_SERVERS, base) + "#endpoint-" + encodeURIComponent(endpoint.trim());
+}
+/** Read the persisted endpoint record from the authenticated personal Graph Servers RDF graph. */
+export async function readPersistedGraphServerMetadata(endpoint: string, signal: AbortSignal,
+  scope: MaestroQueryScope): Promise<GraphServerMetadata | null> {
+  const ctx = await personalContext();
+  const subject = graphServerMetadataSubject(ctx.base, endpoint);
+  const graph = resolveGraph(GRAPH.GRAPH_SERVERS, ctx.base);
+  const rows = await selectPersonal("SELECT ?json ?digest WHERE { GRAPH <" + graph + "> { <" + subject +
+    "> <" + GRAPH_SERVER_METADATA_PREDICATE + "> ?json ; <" + GRAPH_SERVER_METADATA_DIGEST_PREDICATE + "> ?digest . } } LIMIT 1",
+    ctx, signal, "GraphServerMetadata:Read", "view", scope);
+  const json = rows[0]?.json?.value, digest = rows[0]?.digest?.value;
+  if (typeof json !== "string" || typeof digest !== "string") return null;
+  try {
+    const parsed = decodePersistedMetadata(json);
+    if (parsed.schemaVersion !== 1 || parsed.endpoint !== endpoint ||
+        parsed.bif?.complete !== true || !Array.isArray(parsed.bif.functions) ||
+        parsed.bif.functionCount !== parsed.bif.functions.length ||
+        parsed.metadataDigest !== digest) return null;
+    const { metadataDigest, ...payload } = parsed;
+    if (await digestText(JSON.stringify(payload)) !== metadataDigest) return null;
+    return parsed;
+  } catch { return null; }
+}
+/** Replace the RDF metadata only after a complete, digest-verified introspection. */
+export async function persistGraphServerMetadata(metadata: GraphServerMetadata, signal: AbortSignal,
+  scope: MaestroQueryScope): Promise<void> {
+  if (metadata.bif.complete !== true || metadata.bif.functionCount !== metadata.bif.functions.length)
+    throw new Error("Only a complete Graph Server BIF catalog can be persisted.");
+  const { metadataDigest, ...payload } = metadata;
+  if (!metadataDigest || await digestText(JSON.stringify(payload)) !== metadataDigest)
+    throw new Error("Graph Server metadata digest validation failed; the previous catalog was preserved.");
+  const ctx = await personalContext();
+  const subject = graphServerMetadataSubject(ctx.base, metadata.endpoint);
+  const graph = resolveGraph(GRAPH.GRAPH_SERVERS, ctx.base);
+  const json = encodePersistedMetadata(metadata);
+  if (json.length > 90_000) throw new Error("Compressed Graph Server metadata exceeds the personal RDF update limit.");
+  const update = "DELETE { GRAPH <" + graph + "> { <" + subject + "> <" + GRAPH_SERVER_METADATA_PREDICATE +
+    "> ?oldJson ; <" + GRAPH_SERVER_METADATA_DIGEST_PREDICATE + "> ?oldDigest . } } " +
+    "INSERT { GRAPH <" + graph + "> { <" + subject + "> <" + GRAPH_SERVER_METADATA_PREDICATE +
+    "> " + JSON.stringify(json) + " ; <" + GRAPH_SERVER_METADATA_DIGEST_PREDICATE + "> " +
+    JSON.stringify(metadata.metadataDigest) + " . } } WHERE { OPTIONAL { GRAPH <" + graph + "> { <" +
+    subject + "> <" + GRAPH_SERVER_METADATA_PREDICATE + "> ?oldJson . } } OPTIONAL { GRAPH <" +
+    graph + "> { <" + subject + "> <" + GRAPH_SERVER_METADATA_DIGEST_PREDICATE + "> ?oldDigest . } } }";
+  await updatePersonal(update, signal, undefined, "GraphServerMetadata:Persist", ctx.session, "view", scope);
+}

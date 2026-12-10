@@ -1,0 +1,112 @@
+# Distributed auxiliary nodes have stable IRIs for managed-slot reseeding.
+@prefix mui: <gttp://ggg.maestro.ecosys/ns/ui#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+mui:ChebyshevDistance a mui:DistanceFunction ;
+    rdfs:label "Chebyshev Distance"@en ;
+    mui:tensorDefaultNormalization mui:LinearNormalization ;
+    mui:tensorDomain "Nonempty equal-dimensional finite vectors; common units or declared preprocessing." ;
+    mui:tensorFamily mui:TensorVector ;
+    mui:tensorFormula "max(abs(a_i-b_i))" ;
+    mui:tensorLatex "d_\\infty(\\mathbf a,\\mathbf b)=\\max_i|a_i-b_i|" ;
+    mui:tensorImplementation mui:ChebyshevDistanceImplementation ;
+    mui:tensorInputKind mui:TensorVectorPair ;
+    mui:tensorOutputKind mui:TensorNonNegativeDistance ;
+    mui:tensorSymmetric true ;
+    mui:tensorVersion "1.0.0" .
+
+mui:CosineDistance a mui:DistanceFunction ;
+    rdfs:label "Cosine Distance"@en ;
+    mui:tensorDefaultNormalization mui:LinearNormalization ;
+    mui:tensorDomain "Range [0,2]; zero norm invalid; dissimilarity not a strict metric." ;
+    mui:tensorFamily mui:TensorVector ;
+    mui:tensorFormula "1-cosine(a,b)" ;
+    mui:tensorLatex "d_{\\cos}(\\mathbf a,\\mathbf b)=1-\\frac{\\mathbf a\\cdot\\mathbf b}{\\|\\mathbf a\\|\\|\\mathbf b\\|}" ;
+    mui:tensorImplementation mui:CosineDistanceImplementation ;
+    mui:tensorInputKind mui:TensorVectorPair ;
+    mui:tensorOutputKind mui:TensorNonNegativeDistance ;
+    mui:tensorSymmetric true ;
+    mui:tensorVersion "1.0.0" .
+
+mui:EuclideanDistance a mui:DistanceFunction ;
+    rdfs:label "Euclidean Distance"@en ;
+    mui:tensorDefaultNormalization mui:LinearNormalization ;
+    mui:tensorDomain "Nonempty equal-dimensional finite vectors; common units or declared preprocessing." ;
+    mui:tensorFamily mui:TensorVector ;
+    mui:tensorFormula "sqrt(sum((a_i-b_i)^2))" ;
+    mui:tensorLatex "d(\\mathbf a,\\mathbf b)=\\sqrt{\\sum_{i=1}^{n}(a_i-b_i)^2}" ;
+    mui:tensorImplementation mui:EuclideanDistanceImplementation ;
+    mui:tensorInputKind mui:TensorVectorPair ;
+    mui:tensorOutputKind mui:TensorNonNegativeDistance ;
+    mui:tensorSymmetric true ;
+    mui:tensorVersion "1.0.0" .
+
+mui:ManhattanDistance a mui:DistanceFunction ;
+    rdfs:label "Manhattan Distance"@en ;
+    mui:tensorDefaultNormalization mui:LinearNormalization ;
+    mui:tensorDomain "Nonempty equal-dimensional finite vectors; common units or declared preprocessing." ;
+    mui:tensorFamily mui:TensorVector ;
+    mui:tensorFormula "sum(abs(a_i-b_i))" ;
+    mui:tensorLatex "d_1(\\mathbf a,\\mathbf b)=\\sum_i|a_i-b_i|" ;
+    mui:tensorImplementation mui:ManhattanDistanceImplementation ;
+    mui:tensorInputKind mui:TensorVectorPair ;
+    mui:tensorOutputKind mui:TensorNonNegativeDistance ;
+    mui:tensorSymmetric true ;
+    mui:tensorVersion "1.0.0" .
+
+mui:MinkowskiDistance a mui:DistanceFunction ;
+    rdfs:label "Minkowski Distance"@en ;
+    mui:tensorDefaultNormalization mui:LinearNormalization ;
+    mui:tensorDomain "Nonempty equal-dimensional finite vectors; common units or declared preprocessing." ;
+    mui:tensorFamily mui:TensorVector ;
+    mui:tensorFormula "(sum(abs(a_i-b_i)^p))^(1/p)" ;
+    mui:tensorLatex "d_p(\\mathbf a,\\mathbf b)=\\left(\\sum_i|a_i-b_i|^p\\right)^{1/p}" ;
+    mui:tensorImplementation mui:MinkowskiDistanceImplementation ;
+    mui:tensorInputKind mui:TensorVectorPair ;
+    mui:tensorOutputKind mui:TensorNonNegativeDistance ;
+    mui:tensorParameter <urn:maestro:tensor:seed:distance-vector.ttl:b277abd95cb342b2b140df6336aee74a> ;
+    mui:tensorSymmetric true ;
+    mui:tensorVersion "1.0.0" .
+
+mui:ChebyshevDistanceImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "vector.chebyshev" ;
+    mui:tensorImplementationStatus mui:TensorProposed ;
+    mui:tensorVersion "1.0.0" .
+
+mui:CosineDistanceImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "vector.cosineDistance" ;
+    mui:tensorImplementationStatus mui:TensorProposed ;
+    mui:tensorVersion "1.0.0" .
+
+mui:EuclideanDistanceImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "vector.euclidean" ;
+    mui:tensorImplementationStatus mui:TensorProposed ;
+    mui:tensorVersion "1.0.0" .
+
+mui:ManhattanDistanceImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "vector.manhattan" ;
+    mui:tensorImplementationStatus mui:TensorProposed ;
+    mui:tensorVersion "1.0.0" .
+
+mui:MinkowskiDistanceImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "vector.minkowski" ;
+    mui:tensorImplementationStatus mui:TensorProposed ;
+    mui:tensorVersion "1.0.0" .
+
+<urn:maestro:tensor:seed:distance-vector.ttl:b277abd95cb342b2b140df6336aee74a> a mui:TensorParameter ;
+    mui:tensorParameterName "order" ;
+    sh:datatype xsd:decimal ;
+    sh:defaultValue 2.0 ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:minInclusive 1.0 ;
+    sh:name "Norm order"@en ;
+    sh:order 1 .
+

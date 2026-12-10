@@ -1,0 +1,73 @@
+@prefix mui: <gttp://ggg.maestro.ecosys/ns/ui#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+
+mui:LevenshteinDistance
+    a mui:DistanceFunction ;
+    rdfs:label "Levenshtein Distance"@en ;
+    mui:tensorFamily mui:TensorLexical ;
+    mui:tensorInputKind mui:TensorStringPair ;
+    mui:tensorOutputKind mui:TensorNonNegativeDistance ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorFormula "minimum number of unit insertions, deletions and substitutions" ;
+    mui:tensorAlgorithm "Dynamic programming over Unicode code points; minimize unit insertion, deletion, and substitution costs." ;
+    mui:tensorLatex "d(a,b)=\\min_{\\pi\\in\\mathcal{P}(a,b)}\\operatorname{cost}(\\pi)" ;
+    mui:tensorDomain "Unicode code points; unit costs." ;
+    mui:tensorImplementation mui:LevenshteinDistanceImplementation ;
+    mui:tensorDefaultNormalization mui:LinearNormalization ;
+    mui:tensorSymmetric true .
+
+mui:LevenshteinDistanceImplementation
+    a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "lexical.levenshtein" ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorImplementationStatus mui:TensorProposed .
+
+mui:DamerauLevenshteinDistance
+    a mui:DistanceFunction ;
+    rdfs:label "Damerau–Levenshtein distance"@en ;
+    mui:tensorFamily mui:TensorLexical ;
+    mui:tensorInputKind mui:TensorStringPair ;
+    mui:tensorOutputKind mui:TensorNonNegativeDistance ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorFormula "minimum number of unit insertions, deletions, substitutions and adjacent transpositions" ;
+    mui:tensorAlgorithm "Unrestricted Damerau–Levenshtein dynamic programming over Unicode code points; minimize unit insertion, deletion, substitution, and adjacent transposition costs." ;
+    mui:tensorLatex "d(a,b)=\\min_{\\pi\\in\\mathcal{P}_{\\mathrm{DL}}(a,b)}\\operatorname{cost}(\\pi)" ;
+    mui:tensorDomain "Unrestricted Damerau-Levenshtein, not optimal string alignment; Unicode code points." ;
+    mui:tensorImplementation mui:DamerauLevenshteinDistanceImplementation ;
+    mui:tensorDefaultNormalization mui:LinearNormalization ;
+    mui:tensorSymmetric true .
+
+mui:DamerauLevenshteinDistanceImplementation
+    a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "lexical.damerauLevenshtein" ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorImplementationStatus mui:TensorProposed .
+
+mui:HammingDistance
+    a mui:DistanceFunction ;
+    rdfs:label "Hamming Distance"@en ;
+    mui:tensorFamily mui:TensorLexical ;
+    mui:tensorInputKind mui:TensorStringPair ;
+    mui:tensorOutputKind mui:TensorNonNegativeDistance ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorFormula "count(a_i != b_i)" ;
+    mui:tensorLatex "d(a,b)=\\sum_{i=1}^{n}\\mathbf{1}[a_i\\ne b_i]" ;
+    mui:tensorDomain "Equal code-point length required; otherwise invalid input." ;
+    mui:tensorImplementation mui:HammingDistanceImplementation ;
+    mui:tensorDefaultNormalization mui:LinearNormalization ;
+    mui:tensorSymmetric true .
+
+mui:HammingDistanceImplementation
+    a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "lexical.hamming" ;
+    mui:tensorVersion "1.0.0" ;
+    mui:tensorImplementationStatus mui:TensorProposed .
+

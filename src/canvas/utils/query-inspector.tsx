@@ -1,0 +1,199 @@
+"use client";
+import { maestroQueryFetch } from "@/lib/client-query-cache";
+import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
+import { attributedSparqlFetch } from "@/lib/sparql-request-attribution";
+
+import { ErrorDetails } from "@/components/ui/error-details";
+
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { Code2, X } from "lucide-react";
+import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
+import { Dialog, DialogFooter, DialogContent } from "@/components/ui/dialog";
+import { CodeBlock } from "@/components/ui/code-block";
+import { Button } from "@/components/ui/button";
+import { Toggle } from "@/components/ui/toggle";
+import { fctQueryExecutionAddress, withFctQueryExecutionAddress } from "@/lib/fct-query-clone";
+
+const displayedQueryIdentity = (query: string, extra: { id: string; query: string; addr?: string }[], addr?: string, countAddr?: string) =>
+  `${addr ?? ""}\u0000${countAddr ?? ""}\u0000${query}\u0000${extra.map(item => `${item.id}:${item.query}:${item.addr ?? ""}`).join("\u0000")}`;
+
+/** Hover-only query inspector for any widget backed by an FCT or SPARQL request. */
+export function QueryInspectorButton({
+  query,
+  language = "xml",
+  filename,
+  label = "View query",
+  countQuery,
+  countFilename,
+  countAddr,
+  extraQueries = [],
+  headerTone = false,
+  toolbarButton = false,
+  inputGroupTrigger = false,
+  buttonGroupTrigger = false,
+  buttonText,
+  buttonVariant,
+  buttonSize,
+  buttonClassName,
+  buttonIcon,
+  primaryTabLabel,
+  addr,
+  executionScope,
+  controlledOpen,
+  onControlledOpenChange,
+}: {
+  query: string;
+  language?: "xml" | "sparql";
+  filename: string;
+  label?: string;
+  countQuery?: string | null;
+  countFilename?: string;
+  countAddr?: string;
+  extraQueries?: { id: string; label: string; query: string; filename: string; language?: "xml" | "sparql"; addr?: string; executable?: boolean; personalRead?: boolean }[];
+  headerTone?: boolean;
+  toolbarButton?: boolean;
+  inputGroupTrigger?: boolean;
+  buttonGroupTrigger?: boolean;
+  /** Labeled toolbar trigger; existing widget trays retain the icon-only trigger. */
+  buttonText?: string;
+  /** Optional native shadcn Button treatment for labeled toolbar triggers. */
+  buttonVariant?: ComponentProps<typeof Button>["variant"];
+  buttonSize?: ComponentProps<typeof Button>["size"];
+  buttonClassName?: string;
+  buttonIcon?: ReactNode;
+  primaryTabLabel?: string;
+  addr?: string;
+  executionScope?: {tab: "record"; ribbon: "session"} | {tab: "shared"; ribbon: "query"};
+  controlledOpen?: boolean;
+  onControlledOpenChange?: (open:boolean)=>void;
+}) {
+  const [localOpen, setLocalOpen] = useState(false);
+  const open=controlledOpen??localOpen;
+  const setOpen=onControlledOpenChange??setLocalOpen;
+  const [activeTab, setActiveTab] = useState<string>("widget");
+  useEffect(()=>{if(open)setActiveTab("widget");},[open]);
+  const [execution, setExecution] = useState<{ code: string; error: string; loading: boolean }>({ code: "", error: "", loading: false });
+  useEffect(() => { setExecution({ code: "", error: "", loading: false }); }, [activeTab, displayedQueryIdentity(query, extraQueries, addr, countAddr)]);
+  const sourceAddr = language === "xml" ? fctQueryExecutionAddress(query) : undefined;
+  // Each tab may have its own execution target. Never borrow the Browse query's.
+  const selectedExtraQuery = extraQueries.find((item) => item.id === activeTab);
+  const showingCount = Boolean(countQuery?.trim()) && activeTab === "count";
+  // Discovery/execution tabs can disappear on scope changes. Return selection
+  // to the primary tab rather than leaving a stale query active.
+  useEffect(() => {
+    if (activeTab !== "widget" && !showingCount && !selectedExtraQuery) setActiveTab("widget");
+  }, [activeTab, showingCount, selectedExtraQuery]);
+  const displayedExecutionAddr = selectedExtraQuery?.executable===false ? undefined : (showingCount ? countAddr : selectedExtraQuery?.addr) ?? addr ?? sourceAddr;
+  const selectedCode = showingCount ? countQuery! : selectedExtraQuery?.query ?? query;
+  const displayedLanguage = showingCount ? "sparql" : selectedExtraQuery?.language ?? language;
+  // A derived XML inspector and its SPARQL Execute action share one address.
+  const displayedCode = (() => {
+    if (displayedLanguage !== "xml" || !displayedExecutionAddr || fctQueryExecutionAddress(selectedCode)===displayedExecutionAddr) return selectedCode;
+    try { return withFctQueryExecutionAddress(selectedCode, displayedExecutionAddr); }
+    catch { return selectedCode; } // Non-FCT XML/debug text is not a query clone.
+  })();
+  const displayedFilename = showingCount ? (countFilename ?? "first-item-count.sparql").replace(/\.xml$/i, ".sparql") : selectedExtraQuery?.filename ?? filename;
+  const execute = async () => {
+    if (selectedExtraQuery?.executable===false || !displayedExecutionAddr || !displayedCode.trim() || displayedLanguage !== "sparql") return;
+    const operation = new AbortController();
+    setExecution({ code: "", error: "", loading: true });
+    try {
+      if (selectedExtraQuery?.personalRead) {
+        if (!executionScope) throw new Error("Personal Record query has no execution scope.");
+        const { personalContext, selectPersonal, askPersonal } = await import("@/lib/client-personal-sparql");
+        const ctx = await personalContext();
+        const personalAddr = executionScope.tab === "shared" ? ctx.addr : `$ALL$@${ctx.session.graphStore}`;
+        if (personalAddr !== displayedExecutionAddr) throw new Error("The personal graph server changed; reopen the query inspector.");
+        const source = executionScope.tab === "shared" ? "QueryInspector:FacetProvider" : "QueryInspector:Record";
+        const value = /^\s*ASK\b/i.test(displayedCode)
+          ? { boolean: await askPersonal(displayedCode,ctx,operation.signal,source,executionScope) }
+          : { results: { bindings: await selectPersonal(displayedCode,ctx,operation.signal,source,"view",executionScope) } };
+        setExecution({ code: JSON.stringify(value,null,2), error: "", loading: false });
+        return;
+      }
+      const requestHeaders = {"x-maestro-debug-source":"urn:maestro:component:QueryInspector","x-maestro-debug-component":"QueryInspector", "Content-Type": "application/json"};
+      const requestInit: RequestInit = { method: "POST", cache: "no-store", signal: operation.signal,
+        body: JSON.stringify({ query: displayedCode, addr: displayedExecutionAddr }) };
+      const response = executionScope
+        ? await maestroQueryFetch("/proxy/api/sparql", { ...requestInit, headers: { ...requestHeaders, "x-maestro-view-tab": executionScope.tab, "x-maestro-view-ribbon": executionScope.ribbon } })
+        : await attributedSparqlFetch("/proxy/api/sparql", { ...requestInit, headers: requestHeaders });
+      const value = await response.json();
+      if (!response.ok) throw new Error(typeof value.error === "string" ? value.error : `SPARQL HTTP ${response.status}`);
+      setExecution({ code: JSON.stringify(value, null, 2), error: "", loading: false });
+    } catch (error) {
+      setExecution({ code: "", error: error instanceof Error ? error.message : String(error), loading: false });
+    }
+  };
+  if (!query.trim()) return null;
+  const inspectorButton = buttonGroupTrigger && !buttonText ? (
+    <Toggle pressed={open} onPressedChange={setOpen}
+      className="size-9 shrink-0 border-0 p-0 text-sm data-[state=on]:bg-black data-[state=on]:text-white dark:data-[state=on]:bg-black dark:data-[state=on]:text-white"
+      aria-label={`${label}: ${filename}`}>
+      <Code2 aria-hidden="true" className="size-4" />
+    </Toggle>
+  ) : buttonText && buttonVariant ? (
+    <Button
+      type="button"
+      variant={buttonVariant}
+      size={buttonSize ?? "sm"}
+      onClick={() => { setActiveTab("widget"); setOpen(true); }}
+      aria-label={buttonText}
+      className={buttonClassName ?? "cursor-pointer gap-1"}
+    >
+      {buttonIcon ?? <Code2 className="size-3.5" aria-hidden="true" />}
+      {buttonText}
+    </Button>
+  ) : buttonText ? (
+    completeFacetButton(facetButtonFactory(<><Code2 className="size-3.5" aria-hidden="true" /> {buttonText}</>, { content: true }), {
+      type: "button",
+      onClick: () => { setActiveTab("widget"); setOpen(true); },
+      "aria-label": buttonText,
+      className: `cursor-pointer opacity-100 ${inputGroupTrigger ? "h-full rounded-none border-0 shadow-none" : ""}`,
+    })
+  ) : (
+    completeFacetButton(facetButtonFactory(<Code2 className="size-4" aria-hidden="true" />), {"type":"button", "onClick":(() => { setActiveTab("widget"); setOpen(true); }), "aria-label":(`${label}: ${filename}`), "className":(`${toolbarButton ? "opacity-100" : ""} ${headerTone ? "border-[var(--maestro-configure-header-border)] bg-[var(--maestro-configure-header-background)] text-[var(--maestro-configure-header-foreground)] hover:brightness-95 dark:hover:brightness-110" : ""} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`)})
+  );
+  return (
+    <>
+      {toolbarButton ? (
+        <Tooltip>
+          <TooltipTrigger render={inspectorButton} />
+          <TooltipContent>{label}</TooltipContent>
+        </Tooltip>
+      ) : (
+        <Tooltip>
+          <TooltipTrigger render={inspectorButton} />
+          <TooltipContent>{label}</TooltipContent>
+        </Tooltip>
+      )}
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent aria-label={`${label}: ${filename}`} className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden p-3">
+            <header className="mb-3 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold">Query inspector</h2>
+                <p className="text-xs text-muted-foreground">Inspect the request used to populate this widget.</p>
+              </div>
+              <button type="button" onClick={() => setOpen(false)} className="inline-flex size-8 shrink-0 items-center justify-center rounded-md hover:bg-accent" aria-label="Close query viewer"><X className="size-4" /></button>
+            </header>
+            {(countQuery?.trim() || extraQueries.length > 0) && (
+              <div role="tablist" aria-label="Widget queries" className="mb-3 flex flex-wrap gap-1 border-b">
+                <button type="button" role="tab" aria-selected={activeTab === "widget"} onClick={() => setActiveTab("widget")} className={`rounded-t-md px-3 py-2 text-sm ${activeTab === "widget" ? "border border-b-0 bg-background font-medium" : "text-muted-foreground hover:bg-accent/50"}`}>{primaryTabLabel ?? (countQuery?.trim() ? "Results SPARQL" : "FCT query")}</button>
+                {countQuery?.trim() && <button type="button" role="tab" aria-selected={activeTab === "count"} onClick={() => setActiveTab("count")} className={`rounded-t-md px-3 py-2 text-sm ${activeTab === "count" ? "border border-b-0 bg-background font-medium" : "text-muted-foreground hover:bg-accent/50"}`}>Count SPARQL query</button>}
+                {extraQueries.map((item) => <button key={item.id} type="button" role="tab" aria-selected={activeTab === item.id} onClick={() => setActiveTab(item.id)} className={`rounded-t-md px-3 py-2 text-sm ${activeTab === item.id ? "border border-b-0 bg-background font-medium" : "text-muted-foreground hover:bg-accent/50"}`}>{item.label}</button>)}
+              </div>
+            )}
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span>{displayedFilename} · {displayedLanguage.toUpperCase()}</span>
+              {selectedExtraQuery?.executable!==false && displayedLanguage === "sparql" && displayedExecutionAddr && <button type="button" onClick={() => void execute()} disabled={execution.loading || !/\b(?:SELECT|ASK)\b/i.test(displayedCode)}
+                className="rounded border border-input px-3 py-1 text-foreground hover:bg-accent disabled:opacity-50">{execution.loading ? "Executing…" : "Execute Query"}</button>}
+            </div>
+            {execution.error && <ErrorDetails prefix="Query execution" error={execution.error} />}
+            {execution.code && <div className="max-h-44 overflow-auto rounded border p-2"><pre className="whitespace-pre-wrap break-all text-xs">{execution.code}</pre></div>}
+            <CodeBlock className="min-h-0 flex-1" code={displayedCode} language={displayedLanguage} filename={displayedFilename} executionAddr={displayedExecutionAddr} />
+        <DialogFooter className="-mx-3 -mb-3"><Button variant="outline" onClick={()=>setOpen(false)}>Close</Button></DialogFooter>
+    </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+

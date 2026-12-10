@@ -1,0 +1,22 @@
+@prefix mui: <gttp://ggg.maestro.ecosys/ns/ui#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+mui:OntologicalDistance
+    a mui:DistanceFunction ;
+    rdfs:label "Ontological Distance"@en ;
+    mui:tensorDefaultNormalization mui:ExactMatchNormalization ;
+    mui:tensorDomain "A prototype axis declares a feature requirement. Any candidate RDF vertex witnessed on that axis has distance zero regardless of its RDF value; an absent axis is handled by the configured missing-evidence policy. If the prototype axis has scored child axes, its ontological metric is suppressed for scoring and the child axes determine resemblance; this suppression is derived only from prototype metadata and does not rewrite stored metric metadata. With no scored child axes, ontological presence scoring applies and descendants are ignored." ;
+    mui:tensorFamily mui:TensorIdentity ;
+    mui:tensorFormula "0 when the candidate axis has at least one vertex; when scored child axes exist, suppress this parent metric and score those children; otherwise ignore candidate value and descendants; missing axis remains missing evidence" ;
+    mui:tensorLatex "d_{\\mathrm{ont}}(a,b)=0\\quad\\text{when the candidate relationship is present}" ;
+    mui:tensorImplementation mui:OntologicalDistanceImplementation ;
+    mui:tensorInputKind mui:TensorRDFTermPair ;
+    mui:tensorOutputKind mui:TensorNonNegativeDistance ;
+    mui:tensorVersion "1.0.0" .
+
+mui:OntologicalDistanceImplementation
+    a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "ontological.zeroDistance" ;
+    mui:tensorImplementationStatus mui:TensorProposed ;
+    mui:tensorVersion "1.0.0" .

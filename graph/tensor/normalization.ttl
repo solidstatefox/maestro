@@ -1,0 +1,236 @@
+# Distributed auxiliary nodes have stable IRIs for managed-slot reseeding.
+@prefix mui: <gttp://ggg.maestro.ecosys/ns/ui#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+mui:BoundedSimilarityNormalization a mui:NormalizationFunction ;
+    rdfs:label "Bounded Similarity Normalization"@en ;
+    mui:tensorAcceptsOutput mui:TensorRealScalar ;
+    mui:tensorDomain "Finite scalar; upper > lower; declared bounds required." ;
+    mui:tensorFamily mui:TensorNormalization ;
+    mui:tensorFormula "clamp((q-lower)/(upper-lower),0,1)" ;
+    mui:tensorLatex "\\operatorname{clamp}\\left(\\frac{q-\\ell}{u-\\ell},0,1\\right)" ;
+    mui:tensorImplementation mui:BoundedSimilarityNormalizationImplementation ;
+    mui:tensorInputKind mui:TensorScalar ;
+    mui:tensorOutputKind mui:TensorUnitCloseness ;
+    mui:tensorParameter <urn:maestro:tensor:seed:normalization.ttl:01281f9616a05a9cc0d8cb36b6fcd4f2>,
+        <urn:maestro:tensor:seed:normalization.ttl:d66dbdff3808a35a44e5a5992e72262d> ;
+    mui:tensorVersion "1.0.0" .
+
+mui:ExactMatchNormalization a mui:NormalizationFunction ;
+    rdfs:label "Exact Match Normalization"@en ;
+    mui:tensorAcceptsOutput mui:TensorNonNegativeDistance ;
+    mui:tensorDomain "Finite nonnegative distance." ;
+    mui:tensorFamily mui:TensorNormalization ;
+    mui:tensorFormula "1 if d=0, else 0" ;
+    mui:tensorLatex "\\begin{cases}1&d=0\\\\0&d>0\\end{cases}" ;
+    mui:tensorImplementation mui:ExactMatchNormalizationImplementation ;
+    mui:tensorInputKind mui:TensorScalar ;
+    mui:tensorOutputKind mui:TensorUnitCloseness ;
+    mui:tensorVersion "1.0.0" .
+
+mui:ExponentialNormalization a mui:NormalizationFunction ;
+    rdfs:label "Exponential Normalization"@en ;
+    mui:tensorAcceptsOutput mui:TensorNonNegativeDistance ;
+    mui:tensorDomain "Finite nonnegative distance, positive scale." ;
+    mui:tensorFamily mui:TensorNormalization ;
+    mui:tensorFormula "exp(-d/scale)" ;
+    mui:tensorLatex "e^{-d/s}" ;
+    mui:tensorImplementation mui:ExponentialNormalizationImplementation ;
+    mui:tensorInputKind mui:TensorScalar ;
+    mui:tensorOutputKind mui:TensorUnitCloseness ;
+    mui:tensorParameter <urn:maestro:tensor:seed:normalization.ttl:3e89f04d4ec483d3e812f413323211cb> ;
+    mui:tensorVersion "1.0.0" .
+
+mui:GaussianNormalization a mui:NormalizationFunction ;
+    rdfs:label "Gaussian Normalization"@en ;
+    mui:tensorAcceptsOutput mui:TensorNonNegativeDistance ;
+    mui:tensorDomain "Finite nonnegative distance, positive scale." ;
+    mui:tensorFamily mui:TensorNormalization ;
+    mui:tensorFormula "exp(-(d/scale)^2)" ;
+    mui:tensorLatex "e^{-(d/s)^2}" ;
+    mui:tensorImplementation mui:GaussianNormalizationImplementation ;
+    mui:tensorInputKind mui:TensorScalar ;
+    mui:tensorOutputKind mui:TensorUnitCloseness ;
+    mui:tensorParameter <urn:maestro:tensor:seed:normalization.ttl:26c0c0eb9600f5c0b8360b3e559ea381> ;
+    mui:tensorVersion "1.0.0" .
+
+mui:IdentityNormalization a mui:NormalizationFunction ;
+    rdfs:label "Identity Normalization"@en ;
+    mui:tensorAcceptsOutput mui:TensorUnitCloseness ;
+    mui:tensorDomain "Input already in [0,1]; reject values outside range." ;
+    mui:tensorFamily mui:TensorNormalization ;
+    mui:tensorFormula "q" ;
+    mui:tensorLatex "q" ;
+    mui:tensorImplementation mui:IdentityNormalizationImplementation ;
+    mui:tensorInputKind mui:TensorScalar ;
+    mui:tensorOutputKind mui:TensorUnitCloseness ;
+    mui:tensorVersion "1.0.0" .
+
+mui:LinearNormalization a mui:NormalizationFunction ;
+    rdfs:label "Linear Normalization"@en ;
+    mui:tensorAcceptsOutput mui:TensorNonNegativeDistance ;
+    mui:tensorDomain "Finite nonnegative distance, positive scale." ;
+    mui:tensorFamily mui:TensorNormalization ;
+    mui:tensorFormula "max(0,1-d/scale)" ;
+    mui:tensorLatex "\\max\\left(0,1-\\frac{d}{s}\\right)" ;
+    mui:tensorImplementation mui:LinearNormalizationImplementation ;
+    mui:tensorInputKind mui:TensorScalar ;
+    mui:tensorOutputKind mui:TensorUnitCloseness ;
+    mui:tensorParameter <urn:maestro:tensor:seed:normalization.ttl:27518604d81b1001c73619b49d35e816> ;
+    mui:tensorVersion "1.0.0" .
+
+mui:ReciprocalNormalization a mui:NormalizationFunction ;
+    rdfs:label "Reciprocal Normalization"@en ;
+    mui:tensorAcceptsOutput mui:TensorNonNegativeDistance ;
+    mui:tensorDomain "Finite nonnegative distance, positive scale." ;
+    mui:tensorFamily mui:TensorNormalization ;
+    mui:tensorFormula "1/(1+d/scale)" ;
+    mui:tensorLatex "\\frac{1}{1+d/s}" ;
+    mui:tensorImplementation mui:ReciprocalNormalizationImplementation ;
+    mui:tensorInputKind mui:TensorScalar ;
+    mui:tensorOutputKind mui:TensorUnitCloseness ;
+    mui:tensorParameter <urn:maestro:tensor:seed:normalization.ttl:7a787130f3af3df51755182dc2b5ab9d> ;
+    mui:tensorVersion "1.0.0" .
+
+mui:SignedUnitNormalization a mui:NormalizationFunction ;
+    rdfs:label "Signed Unit Normalization"@en ;
+    mui:tensorAcceptsOutput mui:TensorSignedUnitSimilarity ;
+    mui:tensorDomain "Input in [-1,1]." ;
+    mui:tensorFamily mui:TensorNormalization ;
+    mui:tensorFormula "(q+1)/2" ;
+    mui:tensorLatex "\\frac{q+1}{2}" ;
+    mui:tensorImplementation mui:SignedUnitNormalizationImplementation ;
+    mui:tensorInputKind mui:TensorScalar ;
+    mui:tensorOutputKind mui:TensorUnitCloseness ;
+    mui:tensorVersion "1.0.0" .
+
+mui:ThresholdNormalization a mui:NormalizationFunction ;
+    rdfs:label "Threshold Normalization"@en ;
+    mui:tensorAcceptsOutput mui:TensorNonNegativeDistance ;
+    mui:tensorDomain "Finite nonnegative distance." ;
+    mui:tensorFamily mui:TensorNormalization ;
+    mui:tensorFormula "1 if d<=tolerance, else 0" ;
+    mui:tensorLatex "\\begin{cases}1&d\\leq t\\\\0&d>t\\end{cases}" ;
+    mui:tensorImplementation mui:ThresholdNormalizationImplementation ;
+    mui:tensorInputKind mui:TensorScalar ;
+    mui:tensorOutputKind mui:TensorUnitCloseness ;
+    mui:tensorParameter <urn:maestro:tensor:seed:normalization.ttl:70d777868581f5479e2e5cd2ad116a98> ;
+    mui:tensorVersion "1.0.0" .
+
+mui:BoundedSimilarityNormalizationImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "normalization.bounded" ;
+    mui:tensorImplementationStatus mui:TensorProposed ;
+    mui:tensorVersion "1.0.0" .
+
+mui:ExactMatchNormalizationImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "normalization.exact" ;
+    mui:tensorImplementationStatus mui:TensorProposed ;
+    mui:tensorVersion "1.0.0" .
+
+mui:ExponentialNormalizationImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "normalization.exponential" ;
+    mui:tensorImplementationStatus mui:TensorProposed ;
+    mui:tensorVersion "1.0.0" .
+
+mui:GaussianNormalizationImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "normalization.gaussian" ;
+    mui:tensorImplementationStatus mui:TensorProposed ;
+    mui:tensorVersion "1.0.0" .
+
+mui:IdentityNormalizationImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "normalization.identity" ;
+    mui:tensorImplementationStatus mui:TensorProposed ;
+    mui:tensorVersion "1.0.0" .
+
+mui:LinearNormalizationImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "normalization.linear" ;
+    mui:tensorImplementationStatus mui:TensorProposed ;
+    mui:tensorVersion "1.0.0" .
+
+mui:ReciprocalNormalizationImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "normalization.reciprocal" ;
+    mui:tensorImplementationStatus mui:TensorProposed ;
+    mui:tensorVersion "1.0.0" .
+
+mui:SignedUnitNormalizationImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "normalization.signedUnit" ;
+    mui:tensorImplementationStatus mui:TensorProposed ;
+    mui:tensorVersion "1.0.0" .
+
+mui:ThresholdNormalizationImplementation a mui:TensorFunctionImplementation ;
+    mui:tensorBackend mui:TensorLocal ;
+    mui:tensorEntryPoint "normalization.threshold" ;
+    mui:tensorImplementationStatus mui:TensorProposed ;
+    mui:tensorVersion "1.0.0" .
+
+<urn:maestro:tensor:seed:normalization.ttl:01281f9616a05a9cc0d8cb36b6fcd4f2> a mui:TensorParameter ;
+    mui:tensorParameterName "lower" ;
+    sh:datatype xsd:decimal ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:name "Lower bound"@en ;
+    sh:order 1 .
+
+<urn:maestro:tensor:seed:normalization.ttl:26c0c0eb9600f5c0b8360b3e559ea381> a mui:TensorParameter ;
+    mui:tensorParameterName "scale" ;
+    sh:datatype xsd:decimal ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:minExclusive 0.0 ;
+    sh:name "Distance scale"@en ;
+    sh:order 1 .
+
+<urn:maestro:tensor:seed:normalization.ttl:27518604d81b1001c73619b49d35e816> a mui:TensorParameter ;
+    mui:tensorParameterName "scale" ;
+    sh:datatype xsd:decimal ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:minExclusive 0.0 ;
+    sh:name "Distance scale"@en ;
+    sh:order 1 .
+
+<urn:maestro:tensor:seed:normalization.ttl:3e89f04d4ec483d3e812f413323211cb> a mui:TensorParameter ;
+    mui:tensorParameterName "scale" ;
+    sh:datatype xsd:decimal ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:minExclusive 0.0 ;
+    sh:name "Distance scale"@en ;
+    sh:order 1 .
+
+<urn:maestro:tensor:seed:normalization.ttl:70d777868581f5479e2e5cd2ad116a98> a mui:TensorParameter ;
+    mui:tensorParameterName "tolerance" ;
+    sh:datatype xsd:decimal ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:minInclusive 0.0 ;
+    sh:name "Tolerance"@en ;
+    sh:order 1 .
+
+<urn:maestro:tensor:seed:normalization.ttl:7a787130f3af3df51755182dc2b5ab9d> a mui:TensorParameter ;
+    mui:tensorParameterName "scale" ;
+    sh:datatype xsd:decimal ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:minExclusive 0.0 ;
+    sh:name "Distance scale"@en ;
+    sh:order 1 .
+
+<urn:maestro:tensor:seed:normalization.ttl:d66dbdff3808a35a44e5a5992e72262d> a mui:TensorParameter ;
+    mui:tensorParameterName "upper" ;
+    sh:datatype xsd:decimal ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:name "Upper bound"@en ;
+    sh:order 2 .
+

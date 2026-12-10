@@ -79,6 +79,9 @@ test("existing LIST datatype evidence remains attached to the selected relations
   const compiled = compileFctXmlToSparql(xml);
   const evidence = compiled.datatypeEvidenceQuery ?? "";
   assert.ok(evidence);
+  assert.match(evidence, /"literal"/);
+  assert.match(evidence, /"iri"/);
+  assert.doesNotMatch(evidence, /XMLSchema#anyURI/);
   assert.match(evidence, /<http:\/\/example\.org\/name>/);
   assert.match(evidence, /DATATYPE\(\?f\)/);
   assert.equal(compiled.datatypeEvidenceViewId, "e");
@@ -100,6 +103,8 @@ test("the client supplies IndexedDB evidence existence and /fct returns one view
   assert.doesNotMatch(route, /<fct:datatypeEvidence>/);
   assert.match(parser, /byLocalName\(root, "evidence"\)/);
   assert.match(parser, /evidenceStatus === "complete"/);
+  assert.match(parser, /term-kind/);
+  assert.match(storage, /iriCount/);
   const compiler = readFileSync("src/lib/fct-sparql-translator.ts", "utf8");
   assert.doesNotMatch(compiler, /Predicate discovery also needs range evidence/);
   assert.match(compiler, /datatypeEvidenceViewId = viewNode\?\.attributes\.id/);
@@ -113,6 +118,14 @@ test("Properties and Properties In do not compile datatype evidence queries", ()
   }
 });
 
+
+test("LIST datatype evidence mirrors view Kind filters", () => {
+  const xml = `<query xmlns="http://openlinksw.com/services/facets/1.0" xmlns:ex="http://example.org/" inference="" same-as="" addr="@https://example.org/sparql" id="a"><property iri="ex:name" rid="a" id="f"><view type="list" kind="text" kindFilter="isLiteral(?value)" limit="30" offset="0" id="e"/></property></query>`;
+  const compiled = compileFctXmlToSparql(xml);
+  const evidence = compiled.datatypeEvidenceQuery ?? "";
+  assert.match(evidence, /isLiteral/);
+  assert.match(evidence, /DATATYPE/);
+});
 
 test("LIST datatype evidence exposes the namespace-expanded predicate IRI", () => {
   const xml = `<query xmlns="http://openlinksw.com/services/facets/1.0" xmlns:ex="http://example.org/" inference="" same-as="" addr="@https://example.org/sparql" id="a"><property iri="ex:name" rid="a" id="f"><view type="list" limit="30" offset="0" id="e"/></property></query>`;

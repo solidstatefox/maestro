@@ -23,7 +23,11 @@ export type AxisSpecification = Readonly<{
 }>;
 const fail = (message: string): never => { throw new Error(`Tensor axis: ${message}`); };
 const attrs = (n: FctQueryNode, allowed: string[]) => {
-  for (const k of Object.keys(n.attributes)) if (k !== "id" && !allowed.includes(k)) fail(`unexpected ${n.name}/@${k}`);
+  for (const k of Object.keys(n.attributes)) {
+    // XML namespace declarations are scope metadata, not Tensor grammar attributes.
+    if (k === "xmlns" || k.startsWith("xmlns:")) continue;
+    if (k !== "id" && !allowed.includes(k)) fail(`unexpected ${n.name}/@${k}`);
+  }
   if (n.text?.trim()) fail(`unexpected text in ${n.name}`);
 };
 const leaf = (n: FctQueryNode, allowed: string[]) => { attrs(n, allowed); if (n.children.length) fail(`unexpected children of ${n.name}`); };

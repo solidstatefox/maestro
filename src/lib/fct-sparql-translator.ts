@@ -581,9 +581,9 @@ function isSafeAbsoluteIri(value: string): boolean {
   return /^[A-Za-z][A-Za-z0-9+.-]*:[^\s<>"{}|^\`\\\u0000-\u0020]*$/.test(value);
 }
 
-function iri(value: string, iriContext?: FctIriContext): SparqlTerm | null {
+function iri(value: string, iriContext?: FctIriContext, namespaceScope?: Readonly<Record<string, string>>): SparqlTerm | null {
   const trimmed = value.trim();
-  const expanded = iriContext ? iriContext.expand(trimmed) : trimmed;
+  const expanded = iriContext ? iriContext.expand(trimmed, namespaceScope) : trimmed;
   return isSafeAbsoluteIri(expanded) ? iriTerm(expanded) : null;
 }
 
@@ -611,7 +611,7 @@ function valueTerm(node: XmlNode, preserveLexicalForm = false): SparqlTerm | nul
   const language = (node.attributes["xml:lang"] ?? node.attributes.lang ?? "").trim();
   const value = preserveLexicalForm ? node.text : normalizeFctValue(node.text);
   if (datatype.toLowerCase() === "uri" || datatype.toLowerCase() === "url") {
-    return iri(value, node.iriContext);
+    return iri(value, node.iriContext, node.namespaceBindings);
   }
   if (isBlankNodeTerm(datatype)) return null;
   if (language && !/^[A-Za-z]+(?:-[A-Za-z0-9]+)*$/.test(language)) return null;
@@ -619,7 +619,7 @@ function valueTerm(node: XmlNode, preserveLexicalForm = false): SparqlTerm | nul
   if (!datatype || ["string", "literal", "plainstring", "http://www.openlinksw.com/schemas/facets/dtp/plainstring"].includes(datatype.toLowerCase())) return literalTerm(value);
   // Native FCT datatype shortcuts are XSD types, not absolute IRIs.
   const xsdLocalTypes = new Set(["string", "boolean", "decimal", "integer", "int", "long", "short", "byte", "double", "float", "date", "dateTime", "time", "gYear", "gYearMonth", "nonNegativeInteger", "positiveInteger", "unsignedLong", "unsignedInt"]);
-  const datatypeIri = xsdLocalTypes.has(datatype) ? iri(`http://www.w3.org/2001/XMLSchema#${datatype}`, node.iriContext) : iri(datatype, node.iriContext);
+  const datatypeIri = xsdLocalTypes.has(datatype) ? iri(`http://www.w3.org/2001/XMLSchema#${datatype}`, node.iriContext) : iri(datatype, node.iriContext, node.namespaceBindings);
   return datatypeIri ? literalTerm(value, undefined, datatypeIri) : null;
 }
 

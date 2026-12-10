@@ -37,5 +37,5 @@ export {
 export type { DistinctCountKind } from "./fct-query-derived";
 
 /** The sole supported cloning interface for FCT clients and XSLT hosts. */
-export { cloneFctQueryTree, cloneFctQueryNode, snapshotFctQueryXml } from "./fct-query-clone";
+export { cloneFctQueryTree, cloneFctQueryNode, snapshotFctQueryXml, parseFctAuthoringTree } from "./fct-query-clone";
 export type { FctClonePlane } from "./fct-query-clone";

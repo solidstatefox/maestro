@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createFctQueryIriApi } from "../src/lib/fct-query-iri";
 import { fctQueryTreeApi, type FctQueryNode, type FctQueryTree } from "../src/lib/fct-query";
+import { parseFctAuthoringTree } from "../src/lib/fct-query-clone";
 
 const node = (id: string, name: string, attributes: Record<string, string> = {}, children: FctQueryNode[] = []): FctQueryNode =>
   ({ id, name, attributes, children });
@@ -57,4 +58,17 @@ test("FCT query API expands selected IRI attributes through inherited namespace 
 test("live/static FCT query API exposes the shared semantic equals method", () => {
   const tree = fixture();
   assert.equal(fctQueryTreeApi.equals(tree, "ex:Distance", "https://example.test/nested#Distance", "nestedMetric"), true);
+});
+
+test("static FCT API parses XML into a namespace-preserving query tree", () => {
+  const tree = parseFctAuthoringTree(`<query xmlns="http://openlinksw.com/services/facets/1.0" xmlns:ex="https://example.test/root#">
+    <metric id="rootMetric" iri="ex:Distance"/>
+    <axis id="nested" xmlns:ex="https://example.test/nested#">
+      <metric id="nestedMetric" iri="ex:Distance"/>
+    </axis>
+  </query>`);
+  const api = createFctQueryIriApi(tree);
+  assert.equal(api.expand("ex:Distance", "rootMetric"), "https://example.test/root#Distance");
+  assert.equal(api.expand("ex:Distance", "nestedMetric"), "https://example.test/nested#Distance");
+  assert.equal(api.equals("ex:Distance", "https://example.test/nested#Distance", "nestedMetric"), true);
 });

@@ -1953,6 +1953,78 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         { expression: { kind: "aggregate", name: "COUNT", distinct: false, expression: termExpr({ kind: "raw-term", value: "*" }) }, as: outputVariable("ct") },
       ], where: graphTerm ? [{kind:"graph",graph:graphTerm,patterns:where}] : where, groupBy: [termExpr(predicateTerm), inferred, original, nativeFinite, dateFormat] });
   }
+  // Predicate discovery also needs range evidence. PROPERTIES binds the
+  // discovered predicate and its actual object; PROPERTIES_IN binds the
+  // discovered predicate with the current focus as its object. In neither
+  // case is the predicate IRI or a sampled related subject the range value.
+  if (!countOnly && !graphOnly &&
+      (view === FCT_VIEW_TYPES.PROPERTIES || view === FCT_VIEW_TYPES.PROPERTIES_IN)) {
+    const predicate = privateVariable("facet_predicate", "p");
+    const related = privateVariable("related", "related");
+    const rangeValue = view === FCT_VIEW_TYPES.PROPERTIES
+      ? privateVariable("facet_object", "o") : target;
+    const discoveryPatterns: SparqlPattern[] = view === FCT_VIEW_TYPES.PROPERTIES
+      ? [
+          { kind: "triple", subject: target, predicate, object: rangeValue },
+          { kind: "filter", expression: binary("!=", termExpr(predicate), termExpr(iriTerm(RDF_TYPE))) },
+          ...preferredValueLanguageFilter(rangeValue, viewNode, viewParent, preferredLanguage),
+          ...viewValueFilter(viewNode?.attributes, rangeValue, iriContext),
+        ]
+      : [
+          { kind: "triple", subject: related, predicate, object: rangeValue },
+          ...viewValueFilter(viewNode?.attributes, related, iriContext),
+        ];
+    const lexical: SparqlExpression = { kind: "function", name: "bif:trim", args: [
+      { kind: "function", name: "STR", args: [termExpr(rangeValue)] },
+    ] };
+    const numericLexical: SparqlExpression = { kind: "function", name: "REGEX", args: [
+      lexical, termExpr(literalTerm(NUMERIC_LEXICAL_PATTERN)),
+    ] };
+    const inferred: SparqlExpression = { kind: "function", name: "IF", args: [
+      { kind: "function", name: "IF", args: [
+        binary("=", { kind: "function", name: "bif:isfinitenumeric", args: [termExpr(rangeValue)] }, termExpr({ kind: "raw-term", value: "1" })),
+        termExpr({ kind: "raw-term", value: "true" }),
+        { kind: "binary", operator: "&&",
+          left: { kind: "function", name: "isLiteral", args: [termExpr(rangeValue)] }, right: numericLexical },
+      ] },
+      termExpr(iriTerm("http://www.w3.org/2001/XMLSchema#double")),
+      { kind: "function", name: "IF", args: [
+        { kind: "function", name: "isLiteral", args: [termExpr(rangeValue)] },
+        { kind: "function", name: "DATATYPE", args: [termExpr(rangeValue)] },
+        termExpr(iriTerm("http://www.w3.org/2001/XMLSchema#anyURI")),
+      ] },
+    ] };
+    const dateFormat: SparqlExpression = CALENDAR_DATE_FORMATS.reduceRight<SparqlExpression>((fallback, format) => ({
+      kind: "function", name: "IF", args: [
+        { kind: "binary", operator: "&&",
+          left: { kind: "function", name: "isLiteral", args: [termExpr(rangeValue)] },
+          right: { kind: "function", name: "REGEX", args: [lexical, termExpr(literalTerm(format.pattern.replaceAll("(?:", "(")))] } },
+        termExpr(iriTerm(format.uri)),
+        fallback,
+      ],
+    }), termExpr(literalTerm("")));
+    const nativeFinite: SparqlExpression = {
+      kind: "function", name: "bif:isfinitenumeric", args: [termExpr(rangeValue)],
+    };
+    const original: SparqlExpression = { kind: "function", name: "IF", args: [
+      { kind: "function", name: "isLiteral", args: [termExpr(rangeValue)] },
+      { kind: "function", name: "DATATYPE", args: [termExpr(rangeValue)] },
+      termExpr(iriTerm("http://www.w3.org/2001/XMLSchema#anyURI")),
+    ] };
+    datatypeEvidenceQuery = buildStatusSelect({ directives,
+      projections: [
+        { expression: termExpr(predicate), as: outputVariable("predicate") },
+        { expression: inferred, as: outputVariable("datatype") },
+        { expression: original, as: outputVariable("originalDatatype") },
+        { expression: nativeFinite, as: outputVariable("nativeFinite") },
+        { expression: dateFormat, as: outputVariable("dateFormat") },
+        { expression: { kind: "aggregate", name: "COUNT", distinct: false,
+          expression: termExpr({ kind: "raw-term", value: "*" }) }, as: outputVariable("ct") },
+      ],
+      where: scopeWith(discoveryPatterns),
+      groupBy: [termExpr(predicate), inferred, original, nativeFinite, dateFormat],
+    });
+  }
   let graphDiscoveryHasSourcePattern: boolean | undefined;
   if (discoverGraph) {
     // Rank the *actual focus results* of the live view, then project the named

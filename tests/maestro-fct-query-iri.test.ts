@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createFctQueryIriApi } from "../src/lib/fct-query-iri";
+import { createFctIriContext } from "../src/lib/fct-iri";
 import { fctQueryTreeApi, type FctQueryNode, type FctQueryTree } from "../src/lib/fct-query";
 import { parseFctAuthoringTree } from "../src/lib/fct-query-clone";
 
@@ -71,4 +72,13 @@ test("static FCT API parses XML into a namespace-preserving query tree", () => {
   assert.equal(api.expand("ex:Distance", "rootMetric"), "https://example.test/root#Distance");
   assert.equal(api.expand("ex:Distance", "nestedMetric"), "https://example.test/nested#Distance");
   assert.equal(api.equals("ex:Distance", "https://example.test/nested#Distance", "nestedMetric"), true);
+});
+
+test("generated prefixes are isolated between independent FCT IRI contexts", () => {
+  const first = createFctIriContext();
+  const generated = first.compact("urn:context-one#Distance");
+  assert.ok(generated);
+  const second = createFctIriContext();
+  assert.equal(second.expand(generated), generated);
+  assert.equal(second.expand("urn:context-one#Distance"), "urn:context-one#Distance");
 });

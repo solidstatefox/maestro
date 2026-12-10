@@ -33,12 +33,13 @@ test("bookmark counted LIST wraps the exact Results population and preserves the
   assert.doesNotMatch(facet.query, /COUNT\(DISTINCT|GROUP BY \?f|ORDER BY/);
 });
 
-test("counted LIST sorts only after aggregation when root ordering is enabled; paging never truncates the inner population", () => {
+test("legacy root ordering is ignored; counted LIST pagination stays server-side", () => {
   const { query } = compile(bookmarkXml('type="list" sort="count"', "yes", 30));
-  assert.match(query, /GROUP BY \?a_out_c1\nORDER BY DESC \(\?a_out_ct\) ASC \(STR\(\?a_out_c1\)\)\nLIMIT 30\nOFFSET 30$/);
-  assert.equal((query.match(/\bLIMIT\b/g) ?? []).length, 1);
-  assert.equal((query.match(/\bOFFSET\b/g) ?? []).length, 1);
-  assert.equal((query.match(/\bORDER BY\b/g) ?? []).length, 1);
+  const body = stripLeadingPrefixes(query);
+  assert.match(body, /GROUP BY \?a_out_c1\nLIMIT 30\nOFFSET 30$/);
+  assert.equal((body.match(/\bLIMIT\b/g) ?? []).length, 1);
+  assert.equal((body.match(/\bOFFSET\b/g) ?? []).length, 1);
+  assert.doesNotMatch(body, /\bORDER BY\b/);
 });
 
 test("ordinary LIST and legacy LIST_COUNT retain their own projection contracts", () => {
@@ -58,13 +59,14 @@ test("federated status conditions belong to the unpaginated distinct population 
     executionEndpoint: "https://example.org/sparql",
     defaultStatusAddr: "urn:test:status@https://example.org/sparql",
   }, "en");
-  assert.match(query, /^SELECT \?a_out_c1\s+\(COUNT\(\*\) AS \?a_out_ct\)\nWHERE \{\n  \{\n    SELECT DISTINCT/);
-  const inner = query.slice(query.indexOf("SELECT DISTINCT"), query.indexOf("GROUP BY ?a_out_c1"));
+  const body = stripLeadingPrefixes(query);
+  assert.match(body, /^SELECT \?a_out_c1\s+\(COUNT\(\*\) AS \?a_out_ct\)\nWHERE \{\n  \{\n    (?:PREFIX [^\n]+\n    )*SELECT DISTINCT/);
+  const inner = body.slice(body.indexOf("SELECT DISTINCT"), body.indexOf("GROUP BY ?a_out_c1"));
   assert.match(inner, /SERVICE <http:\/\/demo\.openlinksw\.com\/sparql>/);
-  assert.match(body, /PREFIX ns\\d+: <urn:test:>/);
-  assert.match(inner, /GRAPH ns\\d+:status/);
-  assert.match(inner, /ns\\d+:Approved/);
-  assert.equal((inner.match(/GRAPH ns\\d+:status/g) ?? []).length, 1);
+  assert.match(body, /PREFIX ns\d+: <urn:test:>/);
+  assert.match(inner, /GRAPH ns\d+:status/);
+  assert.match(inner, /ns\d+:Approved/);
+  assert.equal((inner.match(/GRAPH ns\d+:status/g) ?? []).length, 1);
 });
 
 test("the corrected FCT result namespace cannot replay pre-fix grouped responses", () => {

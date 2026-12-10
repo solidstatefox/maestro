@@ -28,7 +28,7 @@ test("bookmark counted LIST wraps the exact Results population and preserves the
   assert.match(facet.query, /SELECT DISTINCT \(\?f AS \?a_out_c1\)\s+\?a/);
   assert.match(facet.query, /GROUP BY \?a_out_c1/);
   assert.match(facet.query, /ORDER BY DESC \(\?a_out_ct\)/);
-  assert.match(facet.query, /LIMIT 30 OFFSET 0/);
+  assert.match(facet.query, /LIMIT 30\s+OFFSET 0/);
   assert.doesNotMatch(facet.query, /SELECT \(\?f AS \?a_out_c1\) \(COUNT\(DISTINCT \?a\)/);
   assert.equal(facet.target, results.target);
   assert.equal(facet.timeoutMs, 20000);

@@ -7,6 +7,7 @@ import { mergeFctIdCounters, mergeFctNodeCounters, pureLetterRange, ensureFctQue
 import { cloneFctQueryTree } from "./fct-query-clone";
 import { dependentFctNodeReferences, deletionReferenceId, FctNodeInUseError } from "./fct-value-references";
 import { serializeFctQuery } from "./fct-query-serialize";
+import { createFctQueryIriApi } from "./fct-query-iri";
 export { serializeFctQuery } from "./fct-query-serialize";
 
 export type FctNodeName = string;
@@ -1340,6 +1341,16 @@ const fctQueryStore =
  * An explicitly supplied empty query is valid and remains empty until edited.
  */
 export const fctQueryTreeApi = {
+  /** CURIE-aware IRI operations use the namespace scope of the addressed node. */
+  expandIri(tree: FctQueryTree | undefined, value: string, nodeId?: string): string {
+    return createFctQueryIriApi(tree ?? fctQueryStore.getSnapshot().tree).expand(value, nodeId);
+  },
+  equalsIri(tree: FctQueryTree | undefined, left: string, right: string, leftNodeId?: string, rightNodeId?: string): boolean {
+    return createFctQueryIriApi(tree ?? fctQueryStore.getSnapshot().tree).equals(left, right, leftNodeId, rightNodeId);
+  },
+  expandIriAttributes(tree: FctQueryTree | undefined, elementNames: readonly string[], attributeName = "iri"): FctQueryTree {
+    return createFctQueryIriApi(tree ?? fctQueryStore.getSnapshot().tree).expandAttributes(elementNames, attributeName);
+  },
   getTree(tree?: FctQueryTree): FctQueryTree {
     if (tree !== undefined) {
       if (!isValidQueryTree(tree)) throw new TypeError("Invalid FCT query tree");

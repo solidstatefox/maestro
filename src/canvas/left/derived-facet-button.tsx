@@ -168,8 +168,6 @@ const queryServerUrl = (tree.attributes.addr ?? "").split("@").slice(1).join("@"
     ),
     [supportedRadixConversions],
   );
-  const [serverCopyStatus, setServerCopyStatus] = useState("");
-  const [generatedCopyStatus, setGeneratedCopyStatus] = useState("");
 
 
   const [open,setOpen]=useState(false),[name,setName]=useState("");
@@ -178,21 +176,7 @@ const queryServerUrl = (tree.attributes.addr ?? "").split("@").slice(1).join("@"
     ? `Graph server: ${graphServer.label}${graphServer.group ? ` (${graphServer.group})` : ""} | ${serverSoftware?.product ?? "Metadata pending"}${serverSoftware?.version ? ` (${serverSoftware.version})` : ""}`
     : "";
 
-const copyGraphServerLine = async () => {
-    if (!graphServer || !serverSoftware?.product) return;
-
-    try {
-      await navigator.clipboard.writeText(graphServerLine);
-      setServerCopyStatus("copied");
-window.setTimeout(() => setServerCopyStatus(""), 1200);
-    } catch {
-      setServerCopyStatus("Copy failed");
-    }
-  };
-
-
-
-  type DerivedPassMode = "functions" | "strings" | "expression" | "bif";
+type DerivedPassMode = "functions" | "strings" | "expression" | "bif";
 
 const [mode,setMode]=useState<DerivedPassMode | "pipeline">("functions");
 const [bifSearch,setBifSearch]=useState("");
@@ -715,7 +699,7 @@ typeof step.length === "string"
                 </div>
                 {serverSoftwareLoading && <LoaderCircle className="size-3.5 shrink-0 animate-spin text-muted-foreground" aria-label="Checking graph server through proxy"/>}
 
-                <CopyButton text={graphServerLine} variant="label" size="sm" label="Copy graph server information" disabled={!serverSoftware?.product} />       </Button>
+                <CopyButton text={graphServerLine} variant="label" size="sm" label="Copy graph server information" disabled={!serverSoftware?.product} />
               </div>
             )}
 
@@ -1523,7 +1507,7 @@ typeof step.length === "string"
           <div className="min-w-0 space-y-1 rounded border p-2">
             <div className="flex items-center justify-between gap-2">
               <div className="text-xs font-medium">Generated SPARQL expression</div>
-              <CopyButton text={expressionText} variant="label" size="sm" disabled={!expressionText.trim()} />     </Button>
+              <CopyButton text={expressionText} variant="label" size="sm" disabled={!expressionText.trim()} />
             </div>
             <pre className="max-h-24 overflow-auto whitespace-pre-wrap break-all font-mono text-xs">
               {expressionText || `?${source.id}`}

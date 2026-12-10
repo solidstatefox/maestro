@@ -47,7 +47,7 @@ test("ordinary LIST and legacy LIST_COUNT retain their own projection contracts"
   const results = compile(bookmarkXml('type="text"')).query;
   assert.equal(list, results);
   const count = compile(bookmarkXml('type="list-count" sort="count"')).query;
-  assert.match(count, /^SELECT \(\?f AS \?a_out_c1\)\s+\(COUNT\(\*\) AS \?a_ct\)/);
+  assert.match(stripLeadingPrefixes(count), /^SELECT \(\?f AS \?a_out_c1\)\s+\(COUNT\(\*\) AS \?a_ct\)/);
   assert.match(count, /GROUP BY \?f/);
   assert.doesNotMatch(count, /SELECT DISTINCT/);
 });

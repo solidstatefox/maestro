@@ -82,6 +82,7 @@ test("existing LIST datatype evidence remains attached to the selected relations
   assert.match(evidence, /<http:\/\/example\.org\/name>/);
   assert.match(evidence, /DATATYPE\(\?f\)/);
   assert.equal(compiled.datatypeEvidenceViewId, "e");
+  assert.equal(compiled.datatypeEvidencePredicate, "http://example.org/name");
   assert.doesNotMatch(evidence, /facet_predicate/);
 });
 
@@ -110,4 +111,12 @@ test("Properties and Properties In do not compile datatype evidence queries", ()
     const xml = `<query xmlns="http://openlinksw.com/services/facets/1.0" inference="" same-as="" addr="@https://example.org/sparql" id="a"><class iri="http://example.org/Thing" id="d"/><view type="${type}" limit="30" offset="0" id="e"/></query>`;
     assert.equal(compileFctXmlToSparql(xml).datatypeEvidenceQuery, undefined);
   }
+});
+
+
+test("LIST datatype evidence exposes the namespace-expanded predicate IRI", () => {
+  const xml = `<query xmlns="http://openlinksw.com/services/facets/1.0" xmlns:ex="http://example.org/" inference="" same-as="" addr="@https://example.org/sparql" id="a"><property iri="ex:name" rid="a" id="f"><view type="list" limit="30" offset="0" id="e"/></property></query>`;
+  const compiled = compileFctXmlToSparql(xml);
+  assert.equal(compiled.datatypeEvidenceViewId, "e");
+  assert.equal(compiled.datatypeEvidencePredicate, "http://example.org/name");
 });

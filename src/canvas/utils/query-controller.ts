@@ -119,12 +119,24 @@ export function decodeViewRibbonTab(value: string | null): "trail" | "perspectiv
   }
 }
 
-/** Change the live Browse view type and discard legacy unscoped Configure-Kinds
- * attributes. Direction-scoped attributes remain available to derived populations. */
+/** Change the live Browse view type and discard kind filters that do not belong
+ * to the selected Properties / Properties In view implementation. */
 export function setMainBrowseViewType(node: FctQueryNode, type: string): FctQueryNode {
   const isMainView = node.name === "view" && (node.uiKey === "query-view" || node.id === "query-view");
   if (isMainView) {
     const attributes = { ...node.attributes, type, offset: "0" };
+    if (type !== FCT_VIEW_TYPES.PROPERTIES) {
+      delete attributes["kind-property"];
+      delete attributes["kindFilter-property"];
+    }
+    if (type !== FCT_VIEW_TYPES.PROPERTIES_IN) {
+      delete attributes["kind-role"];
+      delete attributes["kindFilter-role"];
+    }
+    if (type !== FCT_VIEW_TYPES.PROPERTIES && type !== FCT_VIEW_TYPES.PROPERTIES_IN) {
+      delete attributes.kind;
+      delete attributes.kindFilter;
+    }
     return { ...node, attributes, children: [] };
   }
   return { ...node, children: node.children.map((child) => setMainBrowseViewType(child, type)) };

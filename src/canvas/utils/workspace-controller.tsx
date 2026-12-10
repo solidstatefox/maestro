@@ -2244,8 +2244,7 @@ useEffect(() => {
     // A Shift-click on an existing secondary key moves it to the end of the
     // priority chain; a normal click establishes a new primary sort.
     const serialized = serializeFctSortExpressions(nextSorts);
-    let next = workbenchQueryTreeApi.setNodeAttribute(queryTree, activeView.id, "sort", null);
-    next = workbenchQueryTreeApi.setNodeAttribute(next, activeView.id, "sort-asc", serialized.ascending);
+    let next = workbenchQueryTreeApi.setNodeAttribute(queryTree, activeView.id, "sort-asc", serialized.ascending);
     next = workbenchQueryTreeApi.setNodeAttribute(next, activeView.id, "sort-desc", serialized.descending);
     // Sorting changes server ordering, not the requested page; preserve offset
     // and the visible Results page.
@@ -3253,12 +3252,15 @@ useEffect(() => {
     return find(queryTree.children);
   },[queryTree]);
   // Share-URL FCT attributes take precedence over local preferences.
-  const kindViewKey=`${activeKindView?.id??""}\u0000${activeKindView?.attributes["kind-property"]??""}\u0000${activeKindView?.attributes["kind-role"]??""}`;
+  const kindViewKey=`${activeKindView?.id??""}\u0000${activeKindView?.attributes.type??""}\u0000${activeKindView?.attributes["kind-property"]??""}\u0000${activeKindView?.attributes["kind-role"]??""}\u0000${activeKindView?.attributes["kindFilter-property"]??""}\u0000${activeKindView?.attributes["kindFilter-role"]??""}`;
   useEffect(()=>{
     const stored=(direction:"property"|"role")=>{
       try{return window.localStorage.getItem(`maestro:kind:${direction}`)||"all";}catch{return "all";}
     };
-    const fromQuery=(direction:"property"|"role")=>activeKindView?.attributes[`kind-${direction}`];
+    const fromQuery=(direction:"property"|"role")=>{
+      const expectedType=direction==="property"?FCT_VIEW_TYPES.PROPERTIES:FCT_VIEW_TYPES.PROPERTIES_IN;
+      return activeKindView?.attributes.type===expectedType?activeKindView.attributes[`kind-${direction}`]:undefined;
+    };
     const kind=(direction:"property"|"role")=>normalizeMaestroKind(fromQuery(direction)||stored(direction))||"all";
     setConfigurePropertyKindState(kind("property"));
     setConfigureRoleKindState(kind("role"));
@@ -3273,13 +3275,12 @@ useEffect(() => {
     }
     if(direction==="property"){setConfigurePropertyKindState(normalized);setPropertiesPage(0);}else{setConfigureRoleKindState(normalized);setRolesPage(0);}
     if(typeof window!=="undefined")try{window.localStorage.setItem(`maestro:kind:${direction}`,normalized);}catch{}
-    if(!activeKindView)return;
-    const scoped=workbenchQueryTreeApi.setNodeAttribute(queryTree,activeKindView.id,
-      direction==="property"?"kind-property":"kind-role",normalized==="all"?null:normalized);
-    // Configure Kinds constrains derived Properties/Roles populations only.
-    // Never write the main Browse result-set kind or kindFilter here.
-    const directionFilter=workbenchQueryTreeApi.setNodeAttribute(scoped,activeKindView.id,`kindFilter-${direction}`,filter||null);
-    replaceQueryTree(directionFilter);
+    const expectedType=direction==="property"?FCT_VIEW_TYPES.PROPERTIES:FCT_VIEW_TYPES.PROPERTIES_IN;
+    if(activeKindView?.attributes.type===expectedType){
+      const scoped=workbenchQueryTreeApi.setNodeAttribute(queryTree,activeKindView.id,`kind-${direction}`,normalized==="all"?null:normalized);
+      const directionFilter=workbenchQueryTreeApi.setNodeAttribute(scoped,activeKindView.id,`kindFilter-${direction}`,filter||null);
+      replaceQueryTree(directionFilter);
+    }
   };
   const setConfigurePropertyKind=(kind:string)=>setConfigureKind("property",kind);
   const setConfigureRoleKind=(kind:string)=>setConfigureKind("role",kind);
@@ -3287,7 +3288,8 @@ useEffect(() => {
   // discovery is used only to construct a new condition for a UI preference.
   const resolvedConfigureFilter=(direction:"property"|"role",kind:string)=>{
     if(kind==="all")return "";
-    if(activeKindView && activeKindView.attributes[`kind-${direction}`]===kind){
+    const expectedType=direction==="property"?FCT_VIEW_TYPES.PROPERTIES:FCT_VIEW_TYPES.PROPERTIES_IN;
+    if(activeKindView?.attributes.type===expectedType && activeKindView.attributes[`kind-${direction}`]===kind){
       const saved=activeKindView.attributes[`kindFilter-${direction}`];
       if(saved)return saved;
     }
@@ -3309,14 +3311,13 @@ useEffect(() => {
     const carrierId = findCarrier(source.children, source.attributes.id ?? "s1") ?? source.attributes.id ?? "s1";
     return serializeFctQuery(setQueryViewAttributes(source, {
       ...(viewType ? { type: viewType } : {}),
-      sort: null,
       "sort-asc": null,
       "sort-desc": sortByCount && !classTree ? `COUNT(DISTINCT ?${carrierId})` : null,
       kind: viewType === FCT_VIEW_TYPES.PROPERTIES ? configurePropertyKind
-        : viewType === FCT_VIEW_TYPES.PROPERTIES_IN ? configureRoleKind : "",
+        : viewType === FCT_VIEW_TYPES.PROPERTIES_IN ? configureRoleKind : null,
       kindFilter: (viewType === FCT_VIEW_TYPES.PROPERTIES ? propertyKindFilter
         : viewType === FCT_VIEW_TYPES.PROPERTIES_IN ? roleKindFilter : "") || null,
-      "kindFilter-property": null, "kindFilter-role": null,
+      "kind-property": null, "kind-role": null, "kindFilter-property": null, "kindFilter-role": null,
       // tree="yes" adds every superclass up to the root, so the view returns one row per
       // (class, parent) edge and needs a much larger window than the flat list.
       limit: String(viewType === FCT_VIEW_TYPES.CLASSES ? leftWidgetLimits.categories
@@ -4968,7 +4969,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
             // Virtuoso manages to complete a global GROUP BY. Counts are
             // sample frequencies, never represented as exact totals.
             const sampleXml = serializeFctQuery(setQueryViewAttributes(queryTree, {
-              type: FCT_VIEW_TYPES.CLASSES, sample: "yes", tree: "", sort: "", offset: "0", limit: "500",
+              type: FCT_VIEW_TYPES.CLASSES, sample: "yes", tree: "", kind: null, kindFilter: null, "kind-property": null, "kind-role": null, "kindFilter-property": null, "kindFilter-role": null, offset: "0", limit: "500",
             }));
             const sampled = await loadCategories(sampleXml, "FacetLoader:classes-sample-fallback");
             const classSamples = new Map<string, { label: string; members: Set<string> }>();

@@ -243,7 +243,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
             pressed:providerEnabled,
             onSelect:toggleSelectedProvider,
             render:providerChoices.length>1 ? <Popover.Root open={providerMenuOpen===widgetKey+"|provider"} onOpenChange={open=>setProviderMenuOpen(open?widgetKey+"|provider":null)}>
-              <Popover.Trigger render={providerTrigger}/>
+              <Popover.Trigger render={providerTrigger!}/>
               <Popover.Portal>
                 <Popover.Positioner side="bottom" align="end" sideOffset={4}>
                   <Popover.Popup className="z-50 min-w-44 rounded-lg border bg-popover p-1 text-popover-foreground shadow-md outline-none">

@@ -1523,7 +1523,7 @@ async function handlePost(request: Request) {
         if (!evidence) throw new Error("Facet datatype evidence probe returned invalid SPARQL Results JSON.");
         if (!hasStatusConstraints && !isValidate && !componentRetry && evidenceResult.response.status === 200)
           setQueryCache(evidenceResult.key, evidenceResult.text);
-        datatypeEvidence = (evidence.results?.bindings ?? []).flatMap(row => {
+        datatypeEvidence = (evidence.results?.bindings ?? []).flatMap<(typeof datatypeEvidence)[number]>(row => {
           const evidenceValue = (name:string) => row[name]?.value ?? row[Object.keys(compiled.bindingAliases ?? {}).find(key=>compiled.bindingAliases?.[key]===name) ?? ""]?.value;
           const predicate = evidenceValue("predicate");
           const datatype = evidenceValue("datatype");

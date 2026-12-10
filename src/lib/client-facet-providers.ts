@@ -110,10 +110,12 @@ export async function discoverClientFacetProviders(
   signal?.throwIfAborted();
   const dateRows=await select("calendar-path", "mui:Provider Calendar path SPARQL", `${prefixes} SELECT DISTINCT ?provider ?property ?label ?icon ?range ?acceptedDatatype ?acceptedDateFormat WHERE {
     GRAPH <${graph}> { ?provider a mui:Provider ; mui:icon ?icon ; mui:accepts ?shape ; mui:widget ?widget .
-      ?shape sh:path ?property . ?widget a mui:DateRangeFacetWidget .
+      ?shape sh:property ?propertyShape .
+      ?propertyShape sh:path ?property .
+      ?widget a mui:DateRangeFacetWidget .
       OPTIONAL { ?widget rdfs:label ?label }
-      OPTIONAL { { ?shape sh:datatype ?acceptedDatatype } UNION { ?shape sh:or/rdf:rest*/rdf:first/sh:datatype ?acceptedDatatype } }
-      OPTIONAL { ?shape mui:dateFormat ?acceptedDateFormat }
+      OPTIONAL { { ?propertyShape sh:datatype ?acceptedDatatype } UNION { ?propertyShape sh:or/rdf:rest*/rdf:first/sh:datatype ?acceptedDatatype } }
+      OPTIONAL { ?propertyShape mui:dateFormat ?acceptedDateFormat }
     }
     VALUES ?property { ${values} }
     OPTIONAL { GRAPH <${ontology}> { ?property rdfs:range ?range } }

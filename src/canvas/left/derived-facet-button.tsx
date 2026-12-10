@@ -49,7 +49,7 @@ import { maestroQueryFetch } from "@/lib/client-query-cache";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
 import { derivedPipelineInputExpression } from "@/lib/derived-function-preview";
 import { buildBifFunctionExpression, defaultBifArguments, type DerivedBifStage } from "@/lib/derived-bif-catalog";
-import type { BifFunctionMetadata, BifCatalogProgress } from "@/lib/server-metadata";
+import { loadGraphServerBifCatalog, type BifFunctionMetadata, type BifCatalogProgress } from "@/lib/server-metadata";
 import { compileFctAnalysisObservations, compileFctScopeToSparql, type SparqlBindingTerm, type SparqlJsonResults } from "@/lib/fct-sparql-translator";
 
 import { graphServerUrlMatches } from "@/lib/graph-server-health";
@@ -206,6 +206,32 @@ const bifCatalog: BifFunctionMetadata[] = (activeBifProgress
   .filter(item=>item.maxArgCount!==0);
 const selectedBif = bifCatalog.find(item => item.canonicalName === bifStage?.canonicalName);
 const matchingBifs = bifCatalog.filter(item => [item.canonicalName,...item.aliases.map(alias=>alias.value),item.returnType?.value ?? ""].join(" ").toLowerCase().includes(bifSearch.trim().toLowerCase()));
+useEffect(() => {
+  if (!open || !graphServerUrl || graphServer?.metadata?.bif.complete) return;
+  const controller = new AbortController();
+  setRefreshingBif(true);
+  setBifRefreshError("");
+  void loadGraphServerBifCatalog(graphServerUrl, {
+    signal: controller.signal,
+    scope,
+    onProgress: progress => {
+      if (!controller.signal.aborted) setBifProgress({...progress,endpoint:graphServerUrl});
+    },
+    onBatchError: failure => {
+      if (!controller.signal.aborted) setBifRefreshError(`BIF ${failure.phase} batch ${failure.start}–${failure.end}: ${failure.error instanceof Error ? failure.error.message : String(failure.error)}`);
+    },
+  }).then(progress => {
+    if (controller.signal.aborted) return;
+    setBifProgress({...progress,endpoint:graphServerUrl});
+    setRefreshingBif(false);
+  }).catch(error => {
+    if (controller.signal.aborted) return;
+    setBifRefreshError(error instanceof Error ? error.message : String(error));
+    setRefreshingBif(false);
+  });
+  return () => controller.abort();
+}, [open,graphServerUrl,graphServer?.metadata?.bif.complete,scope.tab,scope.ribbon]);
+
 useEffect(() => {
   const onProgress = (event: Event) => {
     const detail = (event as CustomEvent<BifCatalogProgress & {endpoint?:string}>).detail;

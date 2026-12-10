@@ -5,6 +5,7 @@ import {CompactSelection,DataEditor,GridCellKind,getDefaultTheme,type GridCell,t
 import { useMaestroVisualTheme } from "@/components/theme-provider";
 import { ArrowDownAZ, ArrowDownZA, ArrowDown01, ArrowDown10, ClockArrowUp, ClockArrowDown, CalendarArrowUp, CalendarArrowDown, CableCar, Letters, Numbers, CalendarClock, Calendar, Clock, Link, Image, HatGlasses } from "lucide-react";
 import { MAESTRO_DATATYPE_ICONS } from "@/constants";
+import { analysisHeaderButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import type { FctSortKind } from "@/lib/fct-sort-kind";
 
 export type MaestroDataKind="text"|"numeric"|"datetime"|"date"|"time"|"uri"|"image"|"bnode";
@@ -135,8 +136,14 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   orderedColumns.forEach((column,index)=>{
    let width=0;
    if(compactColumns){
-    // Compact mode fits the visible header label (plus its datatype icon and controls).
-    width=measuredTextWidth(column.label)+36+(column.sortNodeId&&onSortChange?28:0);
+    // Measure the complete header: label, datatype icon, breadcrumb minus action,
+    // sort/dropdown trigger, inter-item gaps, and horizontal padding.
+    const datatypeWidth=14;
+    const breadcrumbActionWidth=column.heading?28:0;
+    const sortActionWidth=column.sortNodeId&&onSortChange?28:0;
+    const contentGaps=column.heading?12:8;
+    const horizontalPadding=12;
+    width=measuredTextWidth(column.label)+datatypeWidth+breadcrumbActionWidth+sortActionWidth+contentGaps+horizontalPadding+2;
    }else{
     // Expand mode fits the longest displayed cell value in this column.
     const sourceIndex=sourceColumnIndices[index]??index;
@@ -210,17 +217,18 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
        style={{width:headerWidth,boxSizing:"border-box",backgroundColor:"var(--muted)",opacity:draggedColumnId===column.id?0.55:1}}>
       <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden px-1.5 text-xs font-medium text-foreground">
        <DatatypeIcon kind={column.datatypeKind??"text"}/>
-       <div className="min-w-0 flex-1 truncate">{column.label}</div>
+       <div className="min-w-0 flex-1 whitespace-nowrap">{column.label}</div>
        {column.heading && <div className="inline-flex min-w-0 shrink-0 items-center gap-1">{column.heading}</div>}
       </div>
       {column.sortNodeId&&onSortChange&&<div className="group/sort relative flex h-full shrink-0 items-center">
-       <button type="button" aria-label={active?choices.find(c=>c.desc===active.desc)?.label??"Sorted":"No sort"}
-        title={active?`Priority ${priority+1} · ${activeChoice?.label}`:"No sort"}
-        className="flex size-7 items-center justify-center rounded-none border-l border-border text-muted-foreground hover:bg-accent hover:text-foreground"
-        aria-haspopup="true" aria-expanded={openSortColumnId===column.id}
-        onClick={event=>{event.stopPropagation();setOpenSortColumnId(current=>current===column.id?null:column.id);}}>
-        {activeChoice?<activeChoice.Icon className="size-4" aria-hidden="true"/>:<CableCar className="size-4" aria-hidden="true"/>}
-       </button>
+       {completeFacetButton(analysisHeaderButtonFactory(activeChoice?<activeChoice.Icon className="size-4" aria-hidden="true"/>:<CableCar className="size-4" aria-hidden="true"/>),{
+        "aria-label":active?choices.find(c=>c.desc===active.desc)?.label??"Sorted":"No sort",
+        title:active?`Priority ${priority+1} · ${activeChoice?.label}`:"No sort",
+        "aria-haspopup":true,
+        "aria-expanded":openSortColumnId===column.id,
+        className:"border-l border-border",
+        onClick:event=>{event.stopPropagation();setOpenSortColumnId(current=>current===column.id?null:column.id);},
+       })}
        <div role="group" aria-label={`Sort options for ${column.label}`}
         className={`absolute right-0 top-full z-50 min-w-40 flex-col gap-1 rounded-md border bg-popover p-1 text-popover-foreground shadow-lg ${openSortColumnId===column.id?"flex":"hidden group-hover/sort:flex group-focus-within/sort:flex"}`}>
         <button type="button" aria-pressed={!active}

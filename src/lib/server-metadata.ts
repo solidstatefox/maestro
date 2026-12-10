@@ -512,6 +512,27 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
 }
 
 
+/** Framework-wide BIF catalog entry point. It deliberately delegates to the
+ * canonical metadata loader so every consumer gets memory -> IndexedDB ->
+ * Personal Graph Server -> live Virtuoso discovery, with shared endpoint
+ * deduplication and streamed batch progress. */
+export async function loadGraphServerBifCatalog(endpoint: string, options: {
+  signal?: AbortSignal;
+  transport?: SparqlTransport;
+  onSoftware?: (software: GraphServerSoftware) => void;
+  onProgress?: (progress: BifCatalogProgress) => void;
+  onBatchError?: (failure: BifCatalogBatchError) => void;
+  requestTimeoutMs?: number;
+  scope?: MaestroQueryScope;
+} = {}): Promise<BifCatalogProgress> {
+  const metadata = await loadGraphServerMetadata(endpoint, options.signal,
+    options.transport ?? attributedSparqlFetch, options.onSoftware, options.onProgress,
+    options.onBatchError, options.requestTimeoutMs ?? 0,
+    options.scope ?? {tab:"view",ribbon:"perspectives"});
+  return {functions:metadata.bif.functions,functionCount:metadata.bif.functionCount,
+    completedCount:metadata.bif.functions.length};
+}
+
 /**
  * Explicit refresh shares the same endpoint lock as first-touch hydration.
  * A refresh joins an existing load instead of launching a second introspection;

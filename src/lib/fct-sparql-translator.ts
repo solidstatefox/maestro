@@ -2682,14 +2682,54 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const producerCountExpression = producerCountOrders[0]?.expression;
     const valueProjection: SparqlProjection = { expression: termExpr(target), as: outputVariable("c1") };
     if (view === FCT_VIEW_TYPES.LIST && producerCountExpression) {
-      // Personal Properties/Roles producers supply both the aggregate and its
-      // ordering expression using canonical FCT focus IDs.
-      query = buildStatusSelect({
-        directives, distinct: false,
-        projections: [valueProjection, { expression: producerCountExpression, as: outputVariable("ct") }],
-        where: valueLanguageWhere, groupBy: [termExpr(target)],
-        orderBy: sortOrders.length ? sortOrders : undefined, limit, offset,
-      });
+      // Counted LISTs must deduplicate (facet value, counted resource) pairs
+      // before aggregation. Virtuoso can repeat an RDF term when it is
+      // projected as an aliased grouped term in the same aggregate SELECT.
+      // Keep the RDF term in the inner DISTINCT population, then count those
+      // rows in an outer query grouped by the projected value variable.
+      const distinctCountVariable = /^COUNT\\s*\\(\\s*DISTINCT\\s+(\\?[a-z][a-z0-9]*)\\s*\\)$/i.exec(producerCountSource)?.[1];
+      if (distinctCountVariable) {
+        const value = outputVariable("c1");
+        const count = outputVariable("ct");
+        const population: SparqlSelectQuery = {
+          kind: "select", directives: [], distinct: true,
+          projections: [
+            valueProjection,
+            { expression: termExpr(variable(distinctCountVariable.slice(1))) },
+          ],
+          where: statusScope(valueLanguageWhere),
+        };
+        const orderBy = sortOrders.map(order => {
+          const raw = order.expression.kind === "term" && order.expression.term.kind === "raw-term"
+            ? order.expression.term.value.trim() : "";
+          return {
+            expression: raw.toLowerCase() === producerCountSource.toLowerCase()
+              ? termExpr(count) : order.expression,
+            direction: order.direction,
+          };
+        });
+        query = buildSelectQuery({
+          directives,
+          projections: [
+            { expression: termExpr(value) },
+            { expression: { kind: "aggregate", name: "COUNT", distinct: false,
+              expression: termExpr({ kind: "raw-term", value: "*" }) }, as: count },
+          ],
+          where: [{ kind: "subquery", query: population }],
+          groupBy: [termExpr(value)],
+          orderBy: orderBy.length ? orderBy : undefined,
+          limit, offset,
+        }, iriContext);
+      } else {
+        // Retain support for producer aggregates outside the simple
+        // COUNT(DISTINCT ?nodeId) contract.
+        query = buildStatusSelect({
+          directives, distinct: false,
+          projections: [valueProjection, { expression: producerCountExpression, as: outputVariable("ct") }],
+          where: valueLanguageWhere, groupBy: [termExpr(target)],
+          orderBy: sortOrders.length ? sortOrders : undefined, limit, offset,
+        });
+      }
     } else {
       query = buildStatusSelect({
         directives,

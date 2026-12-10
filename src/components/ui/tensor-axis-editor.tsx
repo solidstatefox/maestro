@@ -348,7 +348,7 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
   const eligible=registry?.definitions.filter(d=>registry.isEligible(d))??[];
   const kinds=snapshotMaestroKinds();
   const operands=root?[]:scoredValues(node);
-  const compatible=(d:Definition)=>{try{for(const n of softValues){resolveTensorOperand(prototypeTerm(n),d.input,kinds);}return true;}catch{return false;}};
+  const compatible=(d:Definition)=>{try{for(const n of operands){resolveTensorOperand(prototypeTerm(n),d.input,kinds);}return true;}catch{return false;}};
   const metrics=eligible.filter(d=>(d.kind==="DistanceFunction"||d.kind==="SimilarityFunction")&&supportedInputs.has(d.input)&&compatible(d));
   const metric=childNamed(axis,"metric")??(registry?defaultFunction(registry,"metric",MUI+"RDFTermIdentity"):axisNode("metric",{iri:MUI+"RDFTermIdentity"}));
   const customMetric=metric.attributes.type==="custom";

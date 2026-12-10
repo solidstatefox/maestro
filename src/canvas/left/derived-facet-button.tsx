@@ -2,17 +2,20 @@
 import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { Children, isValidElement, useEffect, useLayoutEffect, useRef, useMemo, useState, type ReactNode, type ReactElement } from "react";
-import { Braces, SquareFunction, Pencil, Check, ArrowRight, ArrowUp, ArrowDown, LoaderCircle, Plus, Trash2, RefreshCw, ChevronDown } from "lucide-react";
+import { Braces, SquareFunction, Pencil, Check, Copy, ArrowRight, ArrowUp, ArrowDown, LoaderCircle, Plus, Trash2, RefreshCw, ChevronDown } from "lucide-react";
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { CopyButton } from "@/components/ui/copy-button";
+import { createCopyButton } from "@/components/ui/copy-button";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupButton } from "@/components/ui/input-group";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { CodeBlock } from "@/components/ui/code-block";
+
+const CopyGraphServerButton = createCopyButton(<Copy className="size-3.5" aria-hidden="true"/>, <Check className="size-3.5" aria-hidden="true"/>, ["Copy graph server information", "Copied"]);
+const CopyExpressionButton = createCopyButton(<Copy className="size-3.5" aria-hidden="true"/>, <Check className="size-3.5" aria-hidden="true"/>, ["Copy", "Copied"]);
 import { LeftWidgetButtonTray, type LeftWidgetTrayAction } from "@/components/ui/left-widget-button-tray";
 import type { DerivedRegexField } from "@/lib/fct-derived-facets";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
@@ -699,7 +702,9 @@ typeof step.length === "string"
                 </div>
                 {serverSoftwareLoading && <LoaderCircle className="size-3.5 shrink-0 animate-spin text-muted-foreground" aria-label="Checking graph server through proxy"/>}
 
-                <CopyButton text={graphServerLine} variant="label" size="sm" label="Copy graph server information" disabled={!serverSoftware?.product} />
+                <div className="[&>button]:inline-flex [&>button]:h-7 [&>button]:items-center [&>button]:gap-1 [&>button]:rounded [&>button]:border [&>button]:border-input [&>button]:bg-background [&>button]:px-2.5 [&>button]:text-xs [&>button]:hover:bg-accent [&>button]:focus-visible:outline-none [&>button]:focus-visible:ring-2 [&>button]:focus-visible:ring-ring">
+                  <CopyGraphServerButton text={graphServerLine} disabled={!serverSoftware?.product}/>
+                </div>
               </div>
             )}
 
@@ -1507,7 +1512,9 @@ typeof step.length === "string"
           <div className="min-w-0 space-y-1 rounded border p-2">
             <div className="flex items-center justify-between gap-2">
               <div className="text-xs font-medium">Generated SPARQL expression</div>
-              <CopyButton text={expressionText} variant="label" size="sm" disabled={!expressionText.trim()} />
+              <div className="[&>button]:inline-flex [&>button]:h-7 [&>button]:items-center [&>button]:gap-1 [&>button]:rounded [&>button]:border [&>button]:border-input [&>button]:bg-background [&>button]:px-2.5 [&>button]:text-xs [&>button]:hover:bg-accent [&>button]:focus-visible:outline-none [&>button]:focus-visible:ring-2 [&>button]:focus-visible:ring-ring">
+                <CopyExpressionButton text={expressionText} disabled={!expressionText.trim()}/>
+              </div>
             </div>
             <pre className="max-h-24 overflow-auto whitespace-pre-wrap break-all font-mono text-xs">
               {expressionText || `?${source.id}`}

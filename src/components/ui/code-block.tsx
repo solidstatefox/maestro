@@ -44,7 +44,7 @@ import { Download, WrapText, Play, Copy, Check } from "lucide-react";
 import { createCopyButton } from "@/components/ui/copy-button";
 import { sparqlEditorUrl } from "@/lib/fct-execution-address";
 import type { HTMLAttributes } from "react";
-const CopyCodeButton = createCopyButton(<Copy className="size-4" aria-hidden="true" />, <Check className="size-4" aria-hidden="true" />, ["Copy code", "Copied"]);
+const CopyCodeButton = createCopyButton(<Copy className="size-4" aria-hidden="true" />, <Check className="size-4" aria-hidden="true" />);
 
 const regexEditorMode = StreamLanguage.define({
   token(stream) {

@@ -40,6 +40,7 @@ export function createCopyButton(
     return <button type="button" disabled={disabled} onClick={() => void copy()}
       aria-label={accessibleLabel} title={accessibleLabel} aria-live="polite">
       {copied ? successIcon : copyIcon}
+      {labels && <span>{labels[copied ? 1 : 0]}</span>}
     </button>;
   };
 }

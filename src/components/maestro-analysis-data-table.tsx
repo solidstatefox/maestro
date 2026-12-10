@@ -59,9 +59,10 @@ function createGridTheme(isDark:boolean):Theme{
   linkColor:color("--primary",isDark?"#7aa2f7":"#2563eb"),
  };
 }
-function measuredTextWidth(value:string,context:CanvasRenderingContext2D|null,font:string):number {
- if(context){context.font=font;return context.measureText(value).width;}
- return Array.from(value).length*7;
+function measuredTextWidth(value:string):number {
+ return Array.from(value).reduce((width,ch)=>width+(
+  /[MW@#%]/.test(ch)?10:/[il.,'\`|]/.test(ch)?4:/[^\x00-\x7f]/.test(ch)?13:7
+ ),0);
 }
 function clampColumnWidth(width:number):number{return Math.max(88,Math.min(900,Math.ceil(width)));}
 
@@ -130,21 +131,19 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
  },[columns,columnOrder]);
  const sourceColumnIndices=useMemo(()=>orderedColumns.map(column=>columns.findIndex(item=>item.id===column.id)),[orderedColumns,columns]);
  const measuredColumnWidths=useMemo(()=> {
-  const canvas=typeof document!=="undefined"?document.createElement("canvas"):null;
-  const context=canvas?.getContext("2d")??null;
   const result=new Map<string,number>();
   orderedColumns.forEach((column,index)=>{
    let width=0;
    if(compactColumns){
     // Compact mode fits the visible header label (plus its datatype icon and controls).
-    width=measuredTextWidth(column.label,context,"12px Arial")+36+(column.sortNodeId&&onSortChange?28:0);
+    width=measuredTextWidth(column.label)+36+(column.sortNodeId&&onSortChange?28:0);
    }else{
     // Expand mode fits the longest displayed cell value in this column.
     const sourceIndex=sourceColumnIndices[index]??index;
     for(const row of rows){
      const cell=row.cellValues?.[sourceIndex];
      const value=cell?.bubbles?.length?cell.bubbles.join("  "):cell?.display??nodeText(row.cells[sourceIndex]);
-     width=Math.max(width,measuredTextWidth(value,context,"13px Arial"));
+     width=Math.max(width,measuredTextWidth(value));
     }
     width+=32;
    }

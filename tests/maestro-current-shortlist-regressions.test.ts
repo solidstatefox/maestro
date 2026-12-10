@@ -23,6 +23,7 @@ test("SPARQL PN_LOCAL serialization escapes punctuation and expands it losslessl
   const parentheses = context.compact(iris[1]) ?? "";
   assert.ok(apostrophe.includes("\\'") && apostrophe.includes("\\,"));
   assert.ok(parentheses.includes("\\(") && parentheses.includes("\\)"));
+  assert.deepEqual(context.collectExpressionPrefixes("FILTER(?x = ns1:\\(United_States\\))"), ["ns1"]);
 });
 
 test("invalid PN_LOCAL characters do not mint a QName", () => {

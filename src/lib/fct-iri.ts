@@ -180,7 +180,7 @@ export function createFctIriContext(queryNamespaces:Readonly<Record<string,strin
       if(ch==="<"&&/^[A-Za-z][A-Za-z0-9+.-]*:/.test(source.slice(i+1))){inIri=true;code+=" ";continue;}
       code+=ch;
     }
-    const prefixes=[...new Set([...code.matchAll(/(?:^|[^A-Za-z0-9_-])([A-Za-z][A-Za-z0-9_-]*):(?=\\S)/g)].map(m=>m[1]))];
+    const prefixes=[...new Set([...code.matchAll(/(?:^|[^A-Za-z0-9_-])([A-Za-z][A-Za-z0-9_-]*):(?=\S)/g)].map(m=>m[1]))];
     prefixes.forEach(prefix=>usedPrefixes.add(prefix));
     return prefixes;
   };

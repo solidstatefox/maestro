@@ -61,7 +61,7 @@ function createGridTheme(isDark:boolean):Theme{
 }
 function measuredTextWidth(value:string):number {
  return Array.from(value).reduce((width,ch)=>width+(
-  /[MW@#%]/.test(ch)?10:/[il.,'\`|]/.test(ch)?4:/[^\x00-\x7f]/.test(ch)?13:7
+  /[MW@#%]/.test(ch)?10:/[il.,'|]/.test(ch)?4:/[^\x00-\x7f]/.test(ch)?13:7
  ),0);
 }
 function clampColumnWidth(width:number):number{return Math.max(88,Math.min(900,Math.ceil(width)));}

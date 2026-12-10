@@ -32,6 +32,7 @@ export function StatusFacetWidget<T extends string>({ names, selected, counts, t
           id: "inspector", label: "Inspect Status XML and SPARQL", icon: <Code2 className="size-4" />,
           render: <QueryInspectorButton query={fctQuery || query || ""} language={fctQuery ? "xml" : "sparql"}
             filename={fctQuery ? "status-list-status.xml" : filename ?? "statuses-query.sparql"}
+            codeOwner="Status" codeDescription="FCT and SPARQL used to retrieve the current resource status filters and their counts."
             extraQueries={fctQuery ? [{ id: "status-sparql", label: inspectorPreview ? "SPARQL preview" : "SPARQL (first batch)", query: countQuery || "# Status SPARQL preview unavailable", filename: "status-list-status.sparql", language: "sparql" as const }] : []}
             addr={inspectorAddr} primaryTabLabel={fctQuery ? "XML" : "Status SPARQL"} />,
         }]} />}

@@ -41,6 +41,8 @@ function EmptyConfigureQueryButton({ workspace, direction }: {
     <QueryInspectorButton
       query={xml}
       filename={direction === "property" ? "properties-fct-query.xml" : "roles-fct-query.xml"}
+      codeOwner={group}
+      codeDescription={direction === "property" ? "FCT and SPARQL used to enumerate outgoing predicates and values for the current resource." : "FCT and SPARQL used to enumerate incoming predicates and linked resources."}
       label={`View ${group} widget query`}
       buttonText={`${group} Query`}
       buttonVariant="outline"

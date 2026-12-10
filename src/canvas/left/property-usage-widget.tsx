@@ -131,6 +131,7 @@ export function PropertyUsageWidget({ tree, direction, limit, endpointReady, onN
         <LeftWidgetButtonTray threshold={4} actions={[{
           id: "inspector", label: `Inspect ${title} facet query`, icon: <Code2 className="size-4" />,
           render: <QueryInspectorButton query={queryXml} filename={`${direction}s-fct-query.xml`}
+            codeOwner={title} codeDescription={`FCT and SPARQL used to inspect ${title.toLowerCase()} of the current resources.`}
             extraQueries={sparql ? [{ id: "sparql", label: "SPARQL", query: sparql, filename: `${direction}s.sparql`, language: "sparql" }] : undefined} />,
         }]} />
       </div>

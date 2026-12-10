@@ -327,6 +327,8 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                      { id: "inspector", label: "Inspect facet query", icon: <Code2 className="size-4"/>, render: <QueryInspectorButton
                       query={inspectorXml}
                       filename={`facet-${facetPropertyLabel(widget.uri).replace(/[^a-z0-9_-]+/gi, "-")}.xml`}
+                      codeOwner={`Personal facet: ${facetPropertyLabel(widget.uri)}`}
+                      codeDescription="FCT and SPARQL used to retrieve values and provider metadata for this predicate."
                       language="xml"
                       primaryTabLabel="XML"
                       executionScope={{tab:"shared",ribbon:"query"}}

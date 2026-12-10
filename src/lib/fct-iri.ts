@@ -88,22 +88,6 @@ function decodePnLocal(value:string):string|undefined {
 }
 
 let activePrefixToNamespace: Readonly<Record<string,string>> = FCT_RDF_PREFIX_TO_NAMESPACE;
-const generatedPrefixToNamespace = new Map<string,string>();
-const generatedNamespaceToPrefix = new Map<string,string>();
-let nextGeneratedNamespacePrefix = 1;
-
-function generatedNamespacePrefix(namespace:string,reserved:Readonly<Record<string,string>>={}):string {
-  const existing=generatedNamespaceToPrefix.get(namespace);
-  if(existing&&(!reserved[existing]||reserved[existing]===namespace))return existing;
-  let prefix="";
-  do { prefix=`ns${nextGeneratedNamespacePrefix++}`; }
-  while(Object.prototype.hasOwnProperty.call(activePrefixToNamespace,prefix)||
-    Object.prototype.hasOwnProperty.call(reserved,prefix)||generatedPrefixToNamespace.has(prefix));
-  generatedNamespaceToPrefix.set(namespace,prefix);
-  generatedPrefixToNamespace.set(prefix,namespace);
-  return prefix;
-}
-
 type PrefixFactory = {
   compact(value:string):string|undefined;
   namespace(prefix:string):string|undefined;

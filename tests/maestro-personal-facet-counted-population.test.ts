@@ -64,14 +64,15 @@ test("federated status conditions belong to the unpaginated distinct population 
     defaultStatusAddr: "urn:test:status@https://example.org/sparql",
   }, "en");
   const body = stripLeadingPrefixes(query);
-  assert.match(body, /^SELECT \?a_out_c1\s+\(COUNT\(\*\) AS \?a_out_ct\)\nWHERE \{\n  \{\n    (?:PREFIX [^\n]+\n    )*SELECT DISTINCT/);
-  const inner = body.slice(body.indexOf("SELECT DISTINCT"), body.indexOf("GROUP BY ?a_out_c1"));
+  assert.match(body, /^SELECT \(\?f AS \?a_out_c1\)\s+\(COUNT\(DISTINCT \?a\) AS \?a_out_ct\)\nWHERE/);
+  assert.match(body, /GROUP BY \?f/);
+  assert.match(body, /ORDER BY COUNT\(DISTINCT \?a\) DESC/);
   assert.match(body, /PREFIX ns\d+: <http:\/\/demo\.openlinksw\.com\/>/);
-  assert.match(inner, /SERVICE ns\d+:sparql/);
+  assert.match(body, /SERVICE ns\d+:sparql/);
   assert.match(body, /PREFIX ns\d+: <urn:test:>/);
-  assert.match(inner, /GRAPH ns\d+:status/);
-  assert.match(inner, /ns\d+:Approved/);
-  assert.equal((inner.match(/GRAPH ns\d+:status/g) ?? []).length, 1);
+  assert.match(body, /GRAPH ns\d+:status/);
+  assert.match(body, /ns\d+:Approved/);
+  assert.equal((body.match(/GRAPH ns\d+:status/g) ?? []).length, 1);
 });
 
 test("the corrected FCT result namespace cannot replay pre-fix grouped responses", () => {

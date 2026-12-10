@@ -620,5 +620,5 @@ test("Tensor registry lookup expands CURIEs in the function node namespace witho
  const plan=compileTensorAuthoring(tree,registry);
  assert.equal(plan.prototype.axes[0].features[0].children[0].specification.metric?.iri,MUI+"LevenshteinDistance");
  assert.equal(JSON.stringify(tree),before);
- assert.match(serializeFctQuery(tree),/iri="(?:t|ns\\d+):LevenshteinDistance"/);
+ assert.match(serializeFctQuery(tree),/iri="(?:t|ns\d+):LevenshteinDistance"/);
 });

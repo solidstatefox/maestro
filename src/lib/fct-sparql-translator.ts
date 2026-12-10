@@ -391,7 +391,7 @@ function serializePattern(pattern: SparqlPattern, depth = 0, iriContext: FctIriC
     case "optional": return `${indent}OPTIONAL {\n${pattern.patterns.map((item) => serializePattern(item, depth + 1, iriContext)).join("\n")}\n${indent}}`;
     case "service": return `${indent}SERVICE ${serializeTerm(pattern.endpoint, iriContext)} {\n${pattern.patterns.map((item) => serializePattern(item, depth + 1, iriContext)).join("\n")}\n${indent}}`;
     case "graph": return `${indent}GRAPH ${serializeTerm(pattern.graph, iriContext)} {\n${pattern.patterns.map((item) => serializePattern(item, depth + 1, iriContext)).join("\n")}\n${indent}}`;
-    case "subquery": return `${indent}{\n${serializeSparqlQuery(new SparqlQueryDocument(pattern.query, iriContext), false).split("\n").map((line) => `${indent}  ${line}`).join("\n")}\n${indent}}`;
+    case "subquery": return `${indent}{\n${serializeSparqlQuery(new SparqlQueryDocument(pattern.query, iriContext), false, false).split("\n").map((line) => `${indent}  ${line}`).join("\n")}\n${indent}}`;
     case "quad-map": return `${indent}quad map ${serializeTerm(pattern.map, iriContext)} { graph ${serializeTerm(pattern.graph, iriContext)} {\n${pattern.patterns.map((item) => serializePattern(item, depth + 2, iriContext)).join("\n")}\n${indent}  } }`;
   }
 }
@@ -496,7 +496,7 @@ function isolateExistentialConstraints(query: SparqlSelectQuery): SparqlSelectQu
   return {...query, where: wrapper ? [{...wrapper, patterns: optimized}] : optimized};
 }
 
-function serializeSparqlQuery(document: SparqlDocument, optimize = true): string {
+function serializeSparqlQuery(document: SparqlDocument, optimize = true, includePrologue = true): string {
   const iriContext = document.iriContext;
   const query = optimize ? isolateExistentialConstraints(propagateMandatoryIris(document.query)) : document.query;
   const lines = query.directives.map((directive) => `DEFINE ${directive.name} ${serializeTerm(literalTerm(directive.value), iriContext)}`);
@@ -531,7 +531,7 @@ function serializeSparqlQuery(document: SparqlDocument, optimize = true): string
     .filter(([prefix]) => serializedPrefixes.has(prefix))
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([prefix, namespace]) => `PREFIX ${prefix}: <${namespace}>`);
-  return [...prologue, body].join("\n");
+  return includePrologue ? [...prologue, body].join("\n") : body;
 }
 
 function asArray<T>(value: T | T[] | undefined): T[] {

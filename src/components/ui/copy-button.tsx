@@ -18,7 +18,7 @@ export function CopyButton({ text, variant = "icon", size, className, label = "C
       onCopied?.(text);
       if (resetTimer.current) clearTimeout(resetTimer.current);
       resetTimer.current = setTimeout(() => { resetTimer.current = null; setCopied(false); }, 1800);
-    } catch {
+    } catch (error) {
       if (resetTimer.current) clearTimeout(resetTimer.current);
       resetTimer.current = null;
       setCopied(false);

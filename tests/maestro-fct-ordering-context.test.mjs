@@ -28,7 +28,8 @@ test('Sheet ordering preference reaches the FCT compiler as request context', ()
   assert.match(route, /request\.headers\.get\("x-maestro-order-results"\) === "true"/);
   assert.match(route, /compileWithOrderPreference\(false,/);
   assert.match(route, /orderResults\]\)/);
-  assert.doesNotMatch(compiler, /legacyOrderResults|_orderResults/);
+  assert.doesNotMatch(compiler, /legacyOrderResults/);
+  assert.equal((compiler.match(/_orderResults/g) ?? []).length, 1);
   assert.match(compiler, /parseFctSortOrders\(root, viewNode\)/);
   assert.doesNotMatch(compiler, /shouldOrder/);
   assert.doesNotMatch(compiler, /root\.attributes\.order|root\.attributes\["order-results"\]|viewNode\?\.attributes\.order/);

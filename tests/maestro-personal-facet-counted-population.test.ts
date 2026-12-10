@@ -113,3 +113,19 @@ test("existing LIST datatype evidence remains attached to the selected relations
   assert.match(evidence, /DATATYPE\(\?f\)/);
   assert.doesNotMatch(evidence, /facet_predicate/);
 });
+
+
+test("the client supplies IndexedDB evidence existence and /fct returns one view-scoped evidence element", () => {
+  const client = readFileSync("src/lib/fct-client.ts", "utf8");
+  const storage = readFileSync("src/lib/maestro-storage.ts", "utf8");
+  const route = readFileSync("src/app/proxy/api/fct/route.ts", "utf8");
+  const parser = readFileSync("src/canvas/utils/fct-response.ts", "utf8");
+  assert.match(client, /hasPredicateDatatypeEvidence\(predicateIri\)/);
+  assert.match(client, /datatypeEvidence:\s*\{\s*\[viewId\]: exists\s*\}/);
+  assert.match(storage, /export async function hasPredicateDatatypeEvidence\(predicateIri: string\)/);
+  assert.match(route, /evidenceRequestedForView === false/);
+  assert.match(route, /<fct:evidence view-id=/);
+  assert.doesNotMatch(route, /<fct:datatypeEvidence>/);
+  assert.match(parser, /byLocalName\(root, "evidence"\)/);
+  assert.match(parser, /evidenceStatus === "complete"/);
+});

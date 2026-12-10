@@ -119,6 +119,19 @@ export function decodeViewRibbonTab(value: string | null): "trail" | "perspectiv
   }
 }
 
+/** Change the live Browse view type and discard legacy unscoped Configure-Kinds
+ * attributes. Direction-scoped attributes remain available to derived populations. */
+export function setMainBrowseViewType(node: FctQueryNode, type: string): FctQueryNode {
+  const isMainView = node.name === "view" && (node.uiKey === "query-view" || node.id === "query-view");
+  if (isMainView) {
+    const attributes = { ...node.attributes, type, offset: "0" };
+    delete attributes.kind;
+    delete attributes.kindFilter;
+    return { ...node, attributes, children: [] };
+  }
+  return { ...node, children: node.children.map((child) => setMainBrowseViewType(child, type)) };
+}
+
 /** Accept current provider IRIs only; no legacy URI aliases. */
 export function validRibbonProviderUri(value: string | null): string | null {
   if (value === null || value.length > 2048 || !/^(?:https?:|gttp:|gttps:|urn:)/.test(value)) return null;

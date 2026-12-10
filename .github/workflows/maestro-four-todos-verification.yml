@@ -7,6 +7,10 @@ on:
       - 'src/lib/fct-value-references.ts'
       - 'src/lib/fct-query.ts'
       - 'src/lib/fct-sparql-translator.ts'
+      - 'src/canvas/left/filter-pane.tsx'
+      - 'src/canvas/tab/analyze/predicate-query-inspector.tsx'
+      - 'src/canvas/utils/query-inspector.tsx'
+      - 'src/components/ui/copy-button.tsx'
       - 'src/canvas/utils/workspace-controller.tsx'
       - 'tests/maestro-fct-query-dependencies.test.cjs'
       - 'tests/maestro-personal-facet-counted-population.test.ts'
@@ -33,5 +37,7 @@ jobs:
           cache: npm
       - name: Install exact lockfile dependencies
         run: npm ci
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
       - name: Run focused four-TODO regressions
         run: node --import tsx --test tests/maestro-fct-query-dependencies.test.cjs tests/maestro-personal-facet-counted-population.test.ts

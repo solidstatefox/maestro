@@ -134,3 +134,16 @@ test('Tag Cloud co-occurrence inspector query is visible only for the active Tag
   const source = read('src/canvas/left/personal-widget-cards.tsx');
   assert.match(source, /selectedProviderChoice\?\.family === "tag-cloud" && providerEnabled && tagCloudInspectorQueries\[widgetKey\]/);
 });
+
+
+test('all UI copy feedback uses the shared timed CopyButton pattern', () => {
+  const button = read('src/components/ui/copy-button.tsx');
+  const details = read('src/components/ui/error-details.tsx');
+  const code = read('src/components/ui/code-block.tsx');
+  assert.match(button, /variant\?: "icon" \| "label"/);
+  assert.match(button, /setTimeout\(\(\) => \{ resetTimer\.current = null; setCopied\(false\); \}, 1800\)/);
+  assert.match(button, /aria-live="polite"/);
+  assert.match(details, /<CopyButton text=\{fullDiagnostic\} variant="label"/);
+  assert.doesNotMatch(details, /navigator\.clipboard\.writeText/);
+  assert.match(code, /<CopyButton text=\{displayedCode\}/);
+});

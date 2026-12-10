@@ -191,6 +191,8 @@ export function escapeXmlText(value: string): string {
 
 export type ParsedFctResponse = {
   datatypeEvidence?: Array<{ predicate: string; datatype: string; originalDatatype?: string; nativeFinite?: boolean; dateFormat?: string; count: number }>;
+  evidenceViewId?: string;
+  evidenceStatus?: "cached" | "complete" | "unavailable" | "not-requested";
   sparql: string;
   executionAddr?: string;
   viewType: string;
@@ -261,12 +263,14 @@ const execMilliseconds = getText("exec-milliseconds");
 const dbActivity = getText("db-activity");
 
   if (error) return { sparql: getText("sparql"), viewType: "error", rows: [], complete: "no", rowCount: 0, results: [], properties: [], classes: [], roles: [], graphs: [], describe: [], count: undefined, shortforms: [], incomplete: true, error };
-  const datatypeEvidence = byLocalName(root, "datatypeEvidence").flatMap(e => byLocalName(e, "datatype")).map(e => ({
+  const evidenceNode = byLocalName(root, "evidence")[0];
+  const evidenceViewId = evidenceNode?.getAttribute("view-id") ?? undefined;
+  const evidenceStatus = evidenceNode?.getAttribute("status") as ParsedFctResponse["evidenceStatus"];
+  const datatypeEvidence = evidenceNode ? byLocalName(evidenceNode, "datatype").map(e => ({
     predicate: e.getAttribute("predicate") ?? "", datatype: e.getAttribute("iri") ?? "", originalDatatype: e.getAttribute("originalDatatype") ?? undefined, nativeFinite: e.getAttribute("nativeFinite") === "1" ? true : e.getAttribute("nativeFinite") === "0" ? false : undefined, dateFormat: e.getAttribute("dateFormat") ?? undefined, count: Number(e.getAttribute("count") ?? "0"),
-  })).filter(e => e.predicate && e.datatype && Number.isFinite(e.count) && e.count > 0);
-  // Parsing any /fct population feeds the one persistent predicate registry.
-  // Incomplete responses may add evidence but never clear earlier evidence.
-  if (datatypeEvidence.length) {
+  })).filter(e => e.predicate && e.datatype && Number.isFinite(e.count) && e.count > 0) : [];
+  // Only completed evidence for the requested view updates the canonical registry.
+  if (evidenceStatus === "complete" && datatypeEvidence.length) {
     void updatePredicateDatatypeEvidence(datatypeEvidence).catch(error => {
       browserLog.warn("storage.datatype-registry.update-failed", error);
     });
@@ -403,6 +407,8 @@ const dbActivity = getText("db-activity");
   const categoryWarning = invalidClassCount ? `${invalidClassCount} Category IRI(s) were relative without an XML base; those entries cannot be selected safely.` : "";
   return {
     datatypeEvidence,
+    evidenceViewId,
+    evidenceStatus,
     sparql: getText("sparql"),
     executionAddr,
     viewType: resultType,

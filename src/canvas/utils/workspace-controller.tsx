@@ -100,7 +100,7 @@ import { componentRetryHeaders, retryMaestroComponent, useMaestroComponentRetry 
 import { QueryInspectorButton } from "@/canvas/utils/query-inspector";
 import { mergeValuesQueryClone, parseListValuesXml, escapeXmlText, parseFctResponse, readFctResponse, presentServerError, facetLoadErrorMessage, groupValueKey, fctTermKey, facetValueKey, groupValueBinding, type EnrichedTerm, type ScopeValue, type FctResponseColumn, type FctMatch, type FctResult, type ParsedFctResponse, type ListValueProjection, type ListValueResource, type RelationshipDirection } from "@/canvas/utils/fct-response";
 import { DistinctCount, distinctCountQueryFor, personalFacetInspectorQueries, PersonalWidgetQueryListener, PersonalRoleWidget, getActiveViewPropertyFilters, getActiveViewRoleFilters, getPersonalRoleFacetNodes, treeHasPropertyFilter, compareGroupValues, type PersonalWidget, type ScopeRelationship, type GroupByOption, type GroupMembersState, type RoleWidgetStatus } from "@/canvas/left/filter";
-import { findQueryNode, queryTreeHasStatuses, querySourceAttribute, ellipsize, RDF_TYPE_URI, GROUP_BY_FACET_HIGHLIGHT_CLASSES, readGraphServerFromQueryXml, readShareableUiState, parseFctQueryXml, workbenchQueryTreeApi, type ShareableUiState, APPBAR_TAB_NUMBER, VIEW_RIBBON_TAB_NUMBER, copyRibbonUrlParams } from "@/canvas/utils/query-controller";
+import { findQueryNode, queryTreeHasStatuses, querySourceAttribute, ellipsize, RDF_TYPE_URI, GROUP_BY_FACET_HIGHLIGHT_CLASSES, readGraphServerFromQueryXml, readShareableUiState, parseFctQueryXml, workbenchQueryTreeApi, type ShareableUiState, APPBAR_TAB_NUMBER, VIEW_RIBBON_TAB_NUMBER, copyRibbonUrlParams, setMainBrowseViewType } from "@/canvas/utils/query-controller";
 import { decodeShareQueryParameter, encodeShareQueryParameter } from "@/lib/share-query-url";
 
 
@@ -1442,8 +1442,9 @@ useEffect(() => {
       return undefined;
     };
     const currentView = findView(queryTree.children);
-    const rootView: FctQueryNode = currentView
-      ? { ...setMainBrowseViewType(currentView, FCT_VIEW_TYPES.LIST), attributes: { ...setMainBrowseViewType(currentView, FCT_VIEW_TYPES.LIST).attributes, index: "" } }
+    const normalizedCurrentView = currentView ? setMainBrowseViewType(currentView, FCT_VIEW_TYPES.LIST) : null;
+    const rootView: FctQueryNode = normalizedCurrentView
+      ? { ...normalizedCurrentView, attributes: { ...normalizedCurrentView.attributes, index: "" } }
       : { id: "query-view", name: "view", attributes: { type: FCT_VIEW_TYPES.LIST, limit: "30", offset: "0" }, children: [] };
     const freshTree = { ...queryTree, children: [rootView] };
     const rooted = workbenchQueryTreeApi.setValue(freshTree, null, [{ text: uri, datatype: "uri" }], {
@@ -1517,8 +1518,9 @@ useEffect(() => {
       return undefined;
     };
     const oldView = findView(queryTree.children);
-    const newView: FctQueryNode = oldView
-      ? { ...setMainBrowseViewType(oldView, FCT_VIEW_TYPES.LIST), attributes: { ...setMainBrowseViewType(oldView, FCT_VIEW_TYPES.LIST).attributes, index: "" } }
+    const normalizedOldView = oldView ? setMainBrowseViewType(oldView, FCT_VIEW_TYPES.LIST) : null;
+    const newView: FctQueryNode = normalizedOldView
+      ? { ...normalizedOldView, attributes: { ...normalizedOldView.attributes, index: "" } }
       : { id: "query-view", name: "view", attributes: { type: FCT_VIEW_TYPES.LIST, limit: "30", offset: "0" }, children: [] };
     const freshRoot = { ...queryTree, children: [newView] };
     replaceQueryTree(workbenchQueryTreeApi.setValue(freshRoot, null, [{ text: uri, datatype: "uri" }], {

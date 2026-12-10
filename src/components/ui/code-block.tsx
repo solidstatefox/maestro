@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Compartment, EditorState } from "@codemirror/state";
-import { EditorView, keymap, lineNumbers } from "@codemirror/view";
+import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { HighlightStyle, StreamLanguage, syntaxHighlighting } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
@@ -10,6 +10,7 @@ import { useTheme } from "next-themes";
 import { useMaestroVisualTheme } from "@/components/theme-provider";
 import { sparql } from "@codemirror/legacy-modes/mode/sparql";
 import { stex } from "@codemirror/legacy-modes/mode/stex";
+import { xml as xmlMode } from "@codemirror/legacy-modes/mode/xml";
 import xmlFormat from "xml-formatter";
 import hljs from "highlight.js/lib/core";
 import xml from "highlight.js/lib/languages/xml";
@@ -96,6 +97,8 @@ export function CodeBlock({
   const editorView = useRef<EditorView | null>(null);
   const wrapCompartment = useMemo(() => new Compartment(), []);
   const codeHighlightStyle = useMemo(() => HighlightStyle.define([
+    { tag: tags.tagName, color: lightTheme ? "#0369a1" : "#7dd3fc" },
+    { tag: tags.attributeName, color: lightTheme ? "#9a3412" : "#fdba74" },
     { tag: tags.keyword, color: lightTheme ? "#7c3aed" : "#c4b5fd" },
     { tag: tags.number, color: lightTheme ? "#b45309" : "#fdba74" },
     { tag: tags.string, color: lightTheme ? "#047857" : "#6ee7b7" },
@@ -113,13 +116,15 @@ export function CodeBlock({
   useEffect(() => {
     if (!editable || !editorHost.current) return;
     const mode = language.trim().toLowerCase();
-    const languageExtension = mode === "sparql" ? StreamLanguage.define(sparql)
+    const languageExtension = mode === "xml" ? StreamLanguage.define(xmlMode)
+      : mode === "sparql" ? StreamLanguage.define(sparql)
       : mode === "latex" ? StreamLanguage.define(stex)
       : mode === "regex" ? regexEditorMode : [];
     const state = EditorState.create({
       doc: code,
       extensions: [
-        lineNumbers(), history(), keymap.of([...defaultKeymap, ...historyKeymap]),
+        lineNumbers(), highlightActiveLine(), highlightActiveLineGutter(),
+        history(), keymap.of([...defaultKeymap, ...historyKeymap]),
         syntaxHighlighting(codeHighlightStyle), languageExtension,
         wrapCompartment.of(wrap ? EditorView.lineWrapping : []),
         EditorView.updateListener.of(update => {

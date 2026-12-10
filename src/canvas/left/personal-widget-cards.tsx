@@ -33,7 +33,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import { ProviderIcon } from "@/components/ui/provider-icon";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Popover } from "@base-ui/react/popover";
 
 import { Bot, CircleSlash, Trash2, UsersRound, Code2, Palette, Regex, Braces, Pickaxe, ExternalLink, Tag, Plus } from "lucide-react";
 
@@ -242,18 +242,27 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
             icon:<ProviderIcon name={selectedProviderChoice.icon} fallbackName="sliders-horizontal" className="size-4" aria-hidden="true"/>,
             pressed:providerEnabled,
             onSelect:toggleSelectedProvider,
-            render:providerChoices.length>1 ? <DropdownMenu open={providerMenuOpen===widgetKey+"|provider"} onOpenChange={open=>setProviderMenuOpen(open?widgetKey+"|provider":null)}>
-              <DropdownMenuTrigger asChild>{providerTrigger}</DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-44">
-                {providerChoices.map(item=><DropdownMenuItem key={item.key} onSelect={()=>{
-                  setSelectedProviders(current=>({...current,[widgetKey+"|provider"]:item.key}));
-                  setProviderMenuOpen(null);
-                }}>
-                  <ProviderIcon name={item.icon} fallbackName="sliders-horizontal" className="mr-2 size-3.5"/>
-                  <span>{item.label}</span>
-                </DropdownMenuItem>)}
-              </DropdownMenuContent>
-            </DropdownMenu> : providerTrigger,
+            render:providerChoices.length>1 ? <Popover.Root open={providerMenuOpen===widgetKey+"|provider"} onOpenChange={open=>setProviderMenuOpen(open?widgetKey+"|provider":null)}>
+              <Popover.Trigger render={providerTrigger}/>
+              <Popover.Portal>
+                <Popover.Positioner side="bottom" align="end" sideOffset={4}>
+                  <Popover.Popup className="z-50 min-w-44 rounded-lg border bg-popover p-1 text-popover-foreground shadow-md outline-none">
+                    <div className="flex flex-col gap-1">
+                      {providerChoices.map(item=><button key={item.key} type="button"
+                        aria-pressed={item.key===selectedProviderChoice.key}
+                        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent"
+                        onClick={()=>{
+                          setSelectedProviders(current=>({...current,[widgetKey+"|provider"]:item.key}));
+                          setProviderMenuOpen(null);
+                        }}>
+                        <ProviderIcon name={item.icon} fallbackName="sliders-horizontal" className="size-3.5 shrink-0"/>
+                        <span>{item.label}</span>
+                      </button>)}
+                    </div>
+                  </Popover.Popup>
+                </Popover.Positioner>
+              </Popover.Portal>
+            </Popover.Root> : providerTrigger,
           } : null;
           const observed=temporal?.requests?.get(widgetKey);
           const dataPhase=observed?.scope===temporal?.queryXml ? observed?.phase : undefined;

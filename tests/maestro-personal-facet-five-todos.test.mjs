@@ -29,12 +29,12 @@ test('Decoration actions are registered only when the provider supplied a contro
 
 test('Provider picker is a hover/focus popover with named choices and a plain single-provider toggle', () => {
   const source = read('src/canvas/left/personal-widget-cards.tsx');
-  assert.match(source, /providerChoices\.length>1 \? <DropdownMenu/);
+  assert.match(source, /providerChoices\.length>1 \? <Popover\.Root/);
   assert.match(source, /onMouseEnter":\(\(\)=>providerChoices\.length>1/);
   assert.match(source, /onFocus":\(\(\)=>providerChoices\.length>1/);
   assert.match(source, /<span className="max-w-32 truncate text-xs">\{selectedProviderChoice\.label\}<\/span>/);
-  assert.match(source, /<DropdownMenuContent align="end" className="min-w-44">/);
-  assert.doesNotMatch(source, /ChevronDown/);
+  assert.match(source, /<Popover\.Popup className="z-50 min-w-44 rounded-lg border bg-popover/);
+  assert.doesNotMatch(source, /ChevronDown|DropdownMenu/);
 });
 
 test('The /fct response parser is the sole append-only datatype registry writer', () => {

@@ -59,22 +59,19 @@ function ThemeSettingsRestorer({
   useEffect(() => {
     if (themeSettingsRestoreStarted) return;
     themeSettingsRestoreStarted = true;
-    let active = true;
     const restoreFromIndexedDb = () => {
       void initializeMaestroStorage().then(() => {
-        if (!active) return;
         const storedVisual = maestroStorageGet(MAESTRO_VISUAL_THEME_STORAGE_KEY);
         const storedMode = maestroStorageGet(COLOR_MODE_STORAGE_KEY);
         setVisualThemeState(isMaestroVisualTheme(storedVisual) ? storedVisual : "default");
         setColorModeState(isMaestroColorMode(storedMode) ? storedMode : "system");
         setReady(true);
       }).catch(() => {
-        if (!active) return;
         setVisualThemeState("default");
         setColorModeState("system");
         setReady(true);
       }).finally(() => {
-        if (active) markThemeSettingsRestored();
+        markThemeSettingsRestored();
       });
     };
     const root = document.documentElement;
@@ -83,10 +80,6 @@ function ThemeSettingsRestorer({
     } else {
       window.addEventListener("maestro-theme-bootstrap-ready", restoreFromIndexedDb, { once: true });
     }
-    return () => {
-      active = false;
-      window.removeEventListener("maestro-theme-bootstrap-ready", restoreFromIndexedDb);
-    };
   }, [setColorModeState, setReady, setVisualThemeState]);
   return null;
 }

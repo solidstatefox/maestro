@@ -414,6 +414,7 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                       <button type="button" onClick={() => { setLiveQueryXmlEditing(false); setLiveQueryXmlDraft(""); setLiveQueryXmlError(""); }}
                         className="rounded-md border border-input px-3 py-1.5 text-xs hover:bg-accent">Cancel</button>
                     </div>}
+                    </div>
                   </div>
                   {ribbonSource && <div className="mb-2 space-y-1 text-xs text-muted-foreground">
                     {querySourceFormat === "providers-sparql" && <label className="flex flex-wrap items-center gap-2">

@@ -1229,7 +1229,21 @@ function findNode(node: FctQueryNode, nodeId: string): FctQueryNode | null {
           if (!confirmation?.removeDependents || !(error instanceof FctNodeInUseError)) throw error;
           if (visiting.has(target.id)) throw new Error("Cyclic query deletion dependencies.");
           visiting.add(target.id);
-          for (const dependent of error.dependents) tree = remove(tree, deletionReferenceId(dependent));
+          for (const dependent of error.dependents) {
+            if (dependent.kind === "sort-asc" || dependent.kind === "sort-desc") {
+              const clearSortReference = (nodes: FctQueryNode[]): FctQueryNode[] => nodes.map(node => {
+                if (node.id === dependent.valueId) {
+                  const attributes = { ...node.attributes };
+                  delete attributes[dependent.kind];
+                  return { ...node, attributes };
+                }
+                return { ...node, children: clearSortReference(node.children) };
+              });
+              tree = { ...tree, children: clearSortReference(tree.children) };
+            } else {
+              tree = remove(tree, deletionReferenceId(dependent));
+            }
+          }
           visiting.delete(target.id);
           assertFctNodeCanBeDeleted(tree, target.id);
         }

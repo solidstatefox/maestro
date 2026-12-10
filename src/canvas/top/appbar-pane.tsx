@@ -951,7 +951,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
         </Dialog>
         <Tooltip>
           <TooltipTrigger render={
-            <CopyButton text={window.location.href} label="Copy share link" variant="icon" size="icon-sm"
+            <CopyButton text={typeof window === "undefined" ? "" : window.location.href} label="Copy share link" variant="icon" size="icon-sm"
               className="text-muted-foreground hover:text-foreground"
               onCopied={(text) => {
                 noteMaestroClipboardCopy(text);

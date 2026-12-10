@@ -4,7 +4,6 @@ import type { FctQueryNode, FctQueryTree } from "./fct-query";
 export type FctQueryIriApi = Readonly<{
   expand(value: string, nodeId?: string): string;
   equals(left: string, right: string, leftNodeId?: string, rightNodeId?: string): boolean;
-  expandAttributes(elementNames: readonly string[], attributeName?: string): FctQueryTree;
 }>;
 
 function namespaceDeclarations(attributes: Readonly<Record<string, string>>): Record<string, string> {
@@ -41,24 +40,6 @@ export function createFctQueryIriApi(tree: FctQueryTree): FctQueryIriApi {
     equals(left: string, right: string, leftNodeId?: string, rightNodeId?: string) {
       return context.equals(left, right, scopeAt(leftNodeId), scopeAt(rightNodeId));
     },
-    expandAttributes(elementNames: readonly string[], attributeName = "iri") {
-      const targets = new Set(elementNames);
-      const expandNodes = (
-        nodes: readonly FctQueryNode[],
-        inherited: Readonly<Record<string, string>>,
-      ): FctQueryNode[] => nodes.map(node => {
-        const scope = { ...inherited, ...namespaceDeclarations(node.attributes) };
-        const attributes = { ...node.attributes };
-        if (targets.has(node.name) && attributes[attributeName] !== undefined) {
-          attributes[attributeName] = context.expand(attributes[attributeName], scope);
-        }
-        return { ...node, attributes, children: expandNodes(node.children, scope) };
-      });
-      return {
-        ...tree,
-        attributes: { ...tree.attributes },
-        children: expandNodes(tree.children, namespaceDeclarations(tree.attributes)),
-      };
-    },
+
   });
 }

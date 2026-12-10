@@ -1351,9 +1351,6 @@ export const fctQueryTreeApi = {
   equals(tree: FctQueryTree | undefined, left: string, right: string, leftNodeId?: string, rightNodeId?: string): boolean {
     return createFctQueryIriApi(tree ?? fctQueryStore.getSnapshot().tree).equals(left, right, leftNodeId, rightNodeId);
   },
-  expandIriAttributes(tree: FctQueryTree | undefined, elementNames: readonly string[], attributeName = "iri"): FctQueryTree {
-    return createFctQueryIriApi(tree ?? fctQueryStore.getSnapshot().tree).expandAttributes(elementNames, attributeName);
-  },
   getTree(tree?: FctQueryTree): FctQueryTree {
     if (tree !== undefined) {
       if (!isValidQueryTree(tree)) throw new TypeError("Invalid FCT query tree");

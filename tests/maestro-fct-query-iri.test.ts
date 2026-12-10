@@ -46,12 +46,12 @@ test("static query API exposes the same namespace-aware expansion and equality o
   assert.equal(fctQueryTreeApi.equalsIri(tree, "ex:Distance", "https://example.test/nested#Distance", "nestedMetric"), true);
 });
 
-test("FCT query API expands selected IRI attributes through inherited namespace scopes", () => {
-  const expanded = fctQueryTreeApi.expandIriAttributes(fixture(), ["metric"]);
-  const nested = expanded.children.find(child => child.id === "nested")!;
-  assert.equal(expanded.children[0].attributes.iri, "https://example.test/root#Distance");
-  assert.equal(nested.children[0].attributes.iri, "https://example.test/nested#Distance");
-  assert.equal(nested.children[1].children[0].attributes.iri, "https://example.test/deeper#Distance");
+test("FCT IRI expansion is a lookup operation and leaves authored CURIEs untouched", () => {
+  const tree = fixture();
+  const before = JSON.stringify(tree);
+  const api = createFctQueryIriApi(tree);
+  assert.equal(api.expand("ex:Distance", "nestedMetric"), "https://example.test/nested#Distance");
+  assert.equal(JSON.stringify(tree), before);
 });
 
 

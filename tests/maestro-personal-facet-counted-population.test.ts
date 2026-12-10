@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { compileFctXmlToSparql } from "../src/lib/fct-sparql-translator";
 import { computeClientCacheKey } from "../src/lib/client-query-cache";
 import { dependentFctNodeReferences, describeDeletionReference } from "../src/lib/fct-value-references";
+import type { ReferenceNode } from "../src/lib/fct-value-references";
 
 // Reproduce the user's bookmark label facet: the Results and counted LIST
 // differ only in projection, aggregation and final pagination.
@@ -139,7 +140,7 @@ test("LIST datatype evidence exposes the namespace-expanded predicate IRI", () =
 
 
 test("node deletion dependency inspection detects sort-asc and sort-desc node references", () => {
-  const makeTree = (attribute: "sort-asc" | "sort-desc", expression: string) => ({
+  const makeTree = (attribute: "sort-asc" | "sort-desc", expression: string): ReferenceNode => ({
     name: "query", attributes: {}, text: "", children: [
       { name: "property", id: "d", attributes: { iri: "http://example.org/name" }, text: "", children: [
         { name: "value", id: "e", attributes: {}, text: "", children: [] },
@@ -159,7 +160,7 @@ test("node deletion dependency inspection detects sort-asc and sort-desc node re
 });
 
 test("sort dependency inspection handles nested expressions and ignores literal/IRI text", () => {
-  const tree = {
+  const tree: ReferenceNode = {
     name: "query", attributes: {}, text: "", children: [
       { name: "property", id: "d", attributes: { iri: "http://example.org/name" }, text: "", children: [
         { name: "value", id: "e", attributes: {}, text: "", children: [] },

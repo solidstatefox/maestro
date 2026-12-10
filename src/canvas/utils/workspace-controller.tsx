@@ -2376,6 +2376,17 @@ useEffect(() => {
   const queryPopulationTree = useMemo(() => ordinaryFctExecutionTree(queryTree), [queryTree]);
   const populationExecutionXml = serializeFctQuery(queryPopulationTree);
   const queryXml = serializeFctQuery(queryTree);
+
+  /** Apply the XML authored in the live-query inspector, then schedule one Results execution. */
+  function applyLiveQueryXml(xml: string): void {
+    const nextTree = parseFctQueryXml(xml);
+    if (!nextTree) throw new Error("The edited live query must be well-formed FCT XML with a <query> root.");
+    replaceQueryTree(nextTree);
+    setResultsUiPage(0);
+    setCentralTab("results");
+    setSearchPipelineRun((current) => current + 1);
+  }
+
   useLayoutEffect(()=>setGraphQueryHealthScope(queryXml),[queryXml]);
   // Status filters are ordinary, scope-local FCT nodes, just like <class>.
   // No separate React selection state and no bookmark-dependent Results mode.
@@ -11215,6 +11226,7 @@ useEffect(() => {
     queryWithoutPagingXml,
     configurePropertyKind, setConfigurePropertyKind, configureRoleKind, setConfigureRoleKind,
     queryXml,
+    applyLiveQueryXml,
     populationExecutionXml,
     rdfSourceUrl,
     rdfTargetGraph,

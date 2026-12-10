@@ -131,6 +131,9 @@ export function QueryContextValidationNotice({ workspace }: { workspace: Workspa
 export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceController }) {
   const [inspectorProviderKind, setInspectorProviderKind] = useState<ProviderKind>("policies");
   const [ribbonInspectorXml,setRibbonInspectorXml]=useState(false);
+  const [liveQueryXmlEditing, setLiveQueryXmlEditing] = useState(false);
+  const [liveQueryXmlDraft, setLiveQueryXmlDraft] = useState("");
+  const [liveQueryXmlError, setLiveQueryXmlError] = useState("");
   const {
     activeBreadcrumbIndex,
     activeLeafId,
@@ -273,6 +276,8 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
         endpoints: workspace.fctEndpoints, batchSize: workspace.resultsBatchSize, limits: workspace.ribbonDiscoveryLimits, providerKind: inspectorProviderKind,
         analysisClasses: workspace.ribbonInspectorAnalysisClasses, contextualProviders: workspace.ribbonInspectorProviders })
     : null;
+  const isLiveBrowseQueryXml = workspaceTab === "browse" && centralTab === "view-query" &&
+    querySourceFormat === "xml" && !ribbonSource;
 
   const { renderScopeValueBadge, renderRootBreadcrumb, renderPathBreadcrumb } = createBreadcrumbRenderers(workspace);
   return (
@@ -409,11 +414,33 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                     <p>{ribbonSource.note}</p>
                     {ribbonSource.addr && <p className="break-all">Execution address: {ribbonSource.addr}</p>}
                   </div>}
+                  {isLiveBrowseQueryXml && liveQueryXmlEditing && <div className="mb-2 flex items-center gap-2">
+                    <button type="button" onClick={() => {
+                      try {
+                        workspace.applyLiveQueryXml(liveQueryXmlDraft);
+                        setLiveQueryXmlEditing(false);
+                        setLiveQueryXmlError("");
+                      } catch (error) {
+                        setLiveQueryXmlError(error instanceof Error ? error.message : String(error));
+                      }
+                    }} className="rounded-md border border-input bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90">Update</button>
+                    <button type="button" onClick={() => { setLiveQueryXmlEditing(false); setLiveQueryXmlDraft(""); setLiveQueryXmlError(""); }}
+                      className="rounded-md border border-input px-3 py-1.5 text-xs hover:bg-accent">Cancel</button>
+                    {liveQueryXmlError && <p role="alert" className="text-xs text-destructive">{liveQueryXmlError}</p>}
+                  </div>}
                   <CodeBlock
-                    className="h-full min-h-0"
+                    className={`h-full min-h-0 ${isLiveBrowseQueryXml && !liveQueryXmlEditing ? "cursor-pointer" : ""}`}
+                    onClick={() => {
+                      if (!isLiveBrowseQueryXml || liveQueryXmlEditing) return;
+                      setLiveQueryXmlDraft(prettyQueryXml);
+                      setLiveQueryXmlError("");
+                      setLiveQueryXmlEditing(true);
+                    }}
+                    editable={isLiveBrowseQueryXml && liveQueryXmlEditing}
+                    onChange={isLiveBrowseQueryXml && liveQueryXmlEditing ? setLiveQueryXmlDraft : undefined}
                     executionAddr={querySourceFormat === "sparql" ? sparqlExecutionAddr : ribbonSource ? ribbonSource.addr : queryTree.attributes.addr}
                     language={((ribbonSource?.xml && ribbonInspectorXml) || querySourceFormat === "xml" || querySourceFormat === "alphabet-xml" || querySourceFormat === "list-values-xml" || querySourceFormat === "response") ? "xml" : "sparql"}
-                    code={ribbonSource ? (ribbonInspectorXml && ribbonSource.xml ? ribbonSource.xml : ribbonSource.code) : querySourceFormat === "xml" ? prettyQueryXml
+                    code={isLiveBrowseQueryXml && liveQueryXmlEditing ? liveQueryXmlDraft : ribbonSource ? (ribbonInspectorXml && ribbonSource.xml ? ribbonSource.xml : ribbonSource.code) : querySourceFormat === "xml" ? prettyQueryXml
                       : querySourceFormat === "sparql" ? sourceSparql
                       : querySourceFormat === "alphabet-xml" ? xmlFormat(alphabetQueryXml, { indentation: "  " })
                       : querySourceFormat === "list-values-xml" && showResultBadges ? xmlFormat(resultsListValuesXml, { indentation: "  " })

@@ -125,8 +125,6 @@ export function setMainBrowseViewType(node: FctQueryNode, type: string): FctQuer
   const isMainView = node.name === "view" && (node.uiKey === "query-view" || node.id === "query-view");
   if (isMainView) {
     const attributes = { ...node.attributes, type, offset: "0" };
-    delete attributes.kind;
-    delete attributes.kindFilter;
     return { ...node, attributes, children: [] };
   }
   return { ...node, children: node.children.map((child) => setMainBrowseViewType(child, type)) };

@@ -218,24 +218,29 @@ test("datatype evidence retains actual literal datatypes and mirrors both LIST f
   assert.doesNotMatch(compiled.datatypeEvidenceQuery ?? "", /XMLSchema#double/);
 });
 
-test("fresh Browse view normalization removes legacy Configure-Kinds filters but preserves scoped population settings", async () => {
+test("Browse view normalization changes its view type without rewriting unrelated attributes", async () => {
   const { setMainBrowseViewType } = await import("../src/canvas/utils/query-controller");
-  const view: any = {
+  const view = {
     id: "query-view", name: "view",
-    attributes: {
-      type: "list", kind: "text", kindFilter: "isLiteral(?value)",
-      "kind-property": "text", "kindFilter-property": "isLiteral(?value)",
-      "kind-role": "uri", "kindFilter-role": "isIRI(?value)",
-    },
+    attributes: { type: "list", offset: "12", custom: "preserve" },
     children: [],
   };
   const normalized = setMainBrowseViewType(view, "text");
   assert.equal(normalized.attributes.type, "text");
   assert.equal(normalized.attributes.offset, "0");
-  assert.equal(normalized.attributes.kind, undefined);
-  assert.equal(normalized.attributes.kindFilter, undefined);
-  assert.equal(normalized.attributes["kind-property"], "text");
-  assert.equal(normalized.attributes["kindFilter-property"], "isLiteral(?value)");
-  assert.equal(normalized.attributes["kind-role"], "uri");
-  assert.equal(normalized.attributes["kindFilter-role"], "isIRI(?value)");
+  assert.equal(normalized.attributes.custom, "preserve");
+});
+
+test("Browse live-query Code Block edits and executes the authored FCT XML on Update", () => {
+  const center = readFileSync("src/canvas/center/pane.tsx", "utf8");
+  const workspace = readFileSync("src/canvas/utils/workspace-controller.tsx", "utf8");
+  assert.match(center, /onClick=\{\(\) => \{/);
+  assert.match(center, /editable=\{isLiveBrowseQueryXml && liveQueryXmlEditing\}/);
+  assert.match(center, /onChange=\{isLiveBrowseQueryXml && liveQueryXmlEditing \? setLiveQueryXmlDraft : undefined\}/);
+  assert.match(center, /workspace\.applyLiveQueryXml\(liveQueryXmlDraft\)/);
+  assert.match(center, />Update<\/button>/);
+  assert.match(workspace, /function applyLiveQueryXml\(xml: string\)/);
+  assert.match(workspace, /parseFctQueryXml\(xml\)/);
+  assert.match(workspace, /replaceQueryTree\(nextTree\)/);
+  assert.match(workspace, /setSearchPipelineRun\(\(current\) => current \+ 1\)/);
 });

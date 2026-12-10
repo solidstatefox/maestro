@@ -543,12 +543,14 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
               setSearchPipelineRun((current) => current + 1);
             }} aria-label="Reset query to home" className="size-9 text-muted-foreground hover:bg-accent hover:text-foreground"><Home className="size-4" aria-hidden="true" /></Button>} /><TooltipContent>Reset query</TooltipContent></Tooltip>
             <Tooltip><TooltipTrigger render={<Button type="button" variant="outline" size="icon" onClick={() => {
+              const address = workspace.queryTree.attributes.addr ?? "";
+              const server = address.includes("@") ? address.slice(address.indexOf("@") + 1) : "";
               resetQuery();
               setSearch("");
               if (centralTab === "groups") setCentralTab("results");
               setSearchPipelineRun((current) => current + 1);
-              setGraphText("");
-            }} aria-label="Reset query to home and clear graph" className="size-9 text-muted-foreground hover:bg-accent hover:text-foreground"><Broom className="size-4" aria-hidden="true" /></Button>} /><TooltipContent>Reset query and clear graph</TooltipContent></Tooltip>
+              if (server) workspace.setQueryAttribute("addr", `${ALL_GRAPHS}@${server}`);
+            }} aria-label="Reset query to home and search all graphs" className="size-9 text-muted-foreground hover:bg-accent hover:text-foreground"><Broom className="size-4" aria-hidden="true" /></Button>} /><TooltipContent>Reset query and search all graphs on this server</TooltipContent></Tooltip>
             <Tooltip disableHoverablePopup={false}>
               <TooltipTrigger render={<Button type="button" variant="outline" size="icon" onClick={() => { if (showCancel) cancelMaestroPage(); else void refreshMaestroPage(); }} aria-label={showCancel ? "Cancel pending queries" : "Refresh current query"} className="size-9 text-muted-foreground hover:bg-accent hover:text-foreground">{showCancel ? <X className="size-4" aria-hidden="true" /> : <RotateCw className="size-4" aria-hidden="true" />}</Button>} />
               <TooltipContent className={showCancel || initializationQueries.length ? "!max-w-none max-w-[min(32rem,calc(100vw-1rem))] p-2" : ""}>

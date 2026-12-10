@@ -517,7 +517,7 @@ function serializeSparqlQuery(document: SparqlDocument, optimize = true, include
   lines.push("WHERE {");
   lines.push(query.where.map((pattern) => serializePattern(pattern, 1, iriContext)).join("\n"));
   lines.push("}");
-  if (query.groupBy?.length) lines.push(`GROUP BY ${query.groupBy.map(expression => serializeExpression(expression, iriContext)).join(" ")}`);
+  if (query.groupBy?.length) lines.push(`GROUP BY ${query.groupBy.map(expression => `(${serializeExpression(expression, iriContext)})`).join(" ")}`);
   if (query.orderBy?.length) lines.push(`ORDER BY ${query.orderBy.map((item) => `${item.direction} (${serializeExpression(item.expression, iriContext)})`).join(" ")}`);
   if (query.limit !== undefined) lines.push(`LIMIT ${query.limit}`);
   if (query.offset !== undefined) lines.push(`OFFSET ${query.offset}`);
@@ -1939,27 +1939,25 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     // Datatype evidence only needs to identify the lexical date family.
     // Keep these shape checks deliberately small; strict Gregorian validation
     // is performed by parseCalendarLexical before Calendar consumes a value.
-    const dateFormatCandidates = [
-      ["rfc3339", "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"],
-      ["xsd-dateTime", "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})?$"],
-      ["sql-dateTime", "^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?$"],
-      ["iso-date", "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"],
-      ["compact-yyyyMMdd", "^[0-9]{8}$"],
-      ["us-M-d-yyyy", "^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}$"],
-    ] as const;
-    const dateFormat: SparqlExpression = dateFormatCandidates.reduceRight<SparqlExpression>((fallback, [id, pattern]) => {
-      const format = CALENDAR_DATE_FORMATS.find(candidate => candidate.id === id);
-      if (!format) return fallback;
-      return {
-        kind: "function", name: "IF", args: [
-          { kind: "binary", operator: "&&",
-            left: isLiteralValue,
-            right: { kind: "function", name: "REGEX", args: [lexical, termExpr(literalTerm(pattern))] } },
-          termExpr(iriTerm(format.uri)),
-          fallback,
-        ],
-      };
-    }, termExpr(literalTerm("")));
+    // Created Date evidence only needs the common ISO lexical forms.
+    // Calendar parsing still validates the complete Gregorian value client-side.
+    const isoDateTime = CALENDAR_DATE_FORMATS.find(format => format.id === "xsd-dateTime");
+    const isoDate = CALENDAR_DATE_FORMATS.find(format => format.id === "iso-date");
+    const dateFormat: SparqlExpression = {
+      kind: "function", name: "IF", args: [
+        { kind: "binary", operator: "&&", left: isLiteralValue,
+          right: { kind: "function", name: "REGEX", args: [lexical,
+            termExpr(literalTerm(isoDateTime?.pattern ?? "^[0-9]{4}-[0-9]{2}-[0-9]{2}T"))] } },
+        termExpr(iriTerm(isoDateTime?.uri ?? "urn:maestro:date-format:xsd-dateTime")),
+        { kind: "function", name: "IF", args: [
+          { kind: "binary", operator: "&&", left: isLiteralValue,
+            right: { kind: "function", name: "REGEX", args: [lexical,
+              termExpr(literalTerm(isoDate?.pattern ?? "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))] } },
+          termExpr(iriTerm(isoDate?.uri ?? "urn:maestro:date-format:iso-date")),
+          termExpr(literalTerm("")),
+        ] },
+      ],
+    };
     const nativeFinite: SparqlExpression = {kind:"function",name:"bif:isfinitenumeric",args:[termExpr(target)]};
     const original: SparqlExpression = { kind: "function", name: "IF", args: [
       isLiteralValue, { kind: "function", name: "DATATYPE", args: [termExpr(target)] }, termExpr(iriTermMarker),

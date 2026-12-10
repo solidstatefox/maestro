@@ -62,3 +62,10 @@ test('Personal facet consumers subscribe to and read the canonical predicate reg
   assert.match(filter, /getPredicateDatatypeEvidenceSync\(widget\.uri\)\.dateFormats/);
   assert.match(filter, /subscribePredicateDatatypeRegistry/);
 });
+
+test('Analyze Table predicate datatype headers use only the canonical registry', () => {
+  const source = read('src/canvas/tab/analyze/page.tsx');
+  assert.match(source, /getPredicateDatatypeEvidenceSync\(header\.uri\)/);
+  assert.match(source, /subscribePredicateDatatypeRegistry/);
+  assert.doesNotMatch(source, /kinds\.some\(term=>\/dateTime|kinds\.some\(term=>\/time\$|analysisSortKinds\.get\(header\.id\)==="numeric"/);
+});

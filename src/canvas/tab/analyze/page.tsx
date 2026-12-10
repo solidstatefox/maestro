@@ -1,6 +1,6 @@
 "use client";
 import { MaestroSelect } from "@/components/ui/maestro-select";
-import { getPredicateDatatypeEvidenceSync } from "@/lib/maestro-storage";
+import { getPredicateDatatypeEvidenceSync, initializeMaestroStorage, subscribePredicateDatatypeRegistry, getPredicateDatatypeRegistryRevision } from "@/lib/maestro-storage";
 import { retryMaestroComponent } from "@/lib/maestro-component-retry";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { MaestroEmptyResults } from "@/components/ui/maestro-empty-results";
@@ -16,7 +16,7 @@ import { toLabel } from "@/lib/uri-labels";
 import { MaestroAnalysisDataTable, type MaestroDataCell, type MaestroDataColumn, type MaestroDataRow } from "@/components/maestro-analysis-data-table";
 
 import { ArrowsFromAxisDashedVertical, Dot, Download } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { readOverviewPopulation, type OverviewPopulation } from "@/lib/overview-population";
 import { OverviewNodeAnalytics } from "@/canvas/tab/view/overview-node-analytics";
 import { NODE_ANALYTICS_ANALYSIS_URI } from "@/lib/overview-analytics-ids";
@@ -60,6 +60,8 @@ function exportAnalysisTable(table:AnalysisTable,format:"csv"|"html",compare:boo
 export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController }) {
  const { analysisColumnWidths, analysisSortCarrierId, analysisSort, analysisSorts, setAnalysisSort, analysisError, analysisLoading, analysisRowKeys, analysisSelectedKeys, analysisSelectionPageKey, analysisTable, analysisValuesError, analyzeBreadcrumbTrail, analyzeHistogram, analyzeTableHeaderNodes, availableCompareFacets, changeResultsPage, effectiveCompareFacet, effectivePageSize, effectiveResultsTotalCount, histogramColumns, isCompareAnalysis, isSearching, readyAnalysisValues, results, resultsBatchRequestPending, resultsPageComplete, resultsPageSize, resultsPageSizeOptions, resultsUiPage, selectedAnalysisUri, setAnalysisSelection, setCentralTab, setCompareFacet, setResultsPageSize, setResultsUiPage, setSelectedUri, setWorkspaceTab, toggleAnalysisRow, visibleResultsPage, workspaceTab } = workspace;
  const [compactColumns,setCompactColumns] = useState(true);
+ useSyncExternalStore(subscribePredicateDatatypeRegistry, getPredicateDatatypeRegistryRevision, getPredicateDatatypeRegistryRevision);
+ useEffect(() => { void initializeMaestroStorage(); }, []);
  const resultView = (() => {
   const findView = (nodes: typeof workspace.queryTree.children): (typeof workspace.queryTree.children)[number] | undefined => {
    for (const node of nodes) {
@@ -101,16 +103,15 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
   const predicateDatatypes = [...predicateEvidence.original, ...predicateEvidence.discovered].map(value=>value.toLowerCase());
   let kind:MaestroDataKind="text";
   if(kinds.length && kinds.every(term=>term.type==="bnode")) kind="bnode";
-  else if(kinds.some(term=>{
+  else if(predicateDatatypes.some(value=>value.startsWith("image/")) || kinds.some(term=>{
    const value=String(term.value ?? "").toLowerCase().split("?")[0].split("#")[0];
-   return (term.datatype ?? "").toLowerCase().startsWith("image/") ||
-    ["apng","avif","bmp","gif","jpeg","jpg","png","svg","tif","tiff","webp"].some(extension=>value.endsWith("."+extension));
+   return ["apng","avif","bmp","gif","jpeg","jpg","png","svg","tif","tiff","webp"].some(extension=>value.endsWith("."+extension));
   })) kind="image";
   else if(kinds.some(term=>term.type==="uri")) kind="uri";
-  else if(predicateDatatypes.some(value=>/dateTime|dateTimeStamp/i.test(value)) || kinds.some(term=>/dateTime|dateTimeStamp/i.test(term.datatype??""))) kind="datetime";
-  else if(predicateDatatypes.some(value=>/time$/i.test(value)) || kinds.some(term=>/time$/i.test(term.datatype??""))) kind="time";
-  else if(predicateDatatypes.some(value=>/date$|gYear|gMonth|gDay/i.test(value)) || kinds.some(term=>/date$|gYear|gMonth|gDay/i.test(term.datatype??""))) kind="date";
-  else if(predicateDatatypes.some(value=>/XMLSchema#(integer|decimal|double|float|long|int|short|byte|nonNegativeInteger|positiveInteger|unsigned)/i.test(value)) || analysisSortKinds.get(header.id)==="numeric") kind="numeric";
+  else if(predicateDatatypes.some(value=>/dateTime|dateTimeStamp/i.test(value))) kind="datetime";
+  else if(predicateDatatypes.some(value=>/time$/i.test(value))) kind="time";
+  else if(predicateDatatypes.some(value=>/date$|gYear|gMonth|gDay/i.test(value))) kind="date";
+  else if(predicateDatatypes.some(value=>/XMLSchema#(integer|decimal|double|float|long|int|short|byte|nonNegativeInteger|positiveInteger|unsigned)/i.test(value))) kind="numeric";
   return [header.id,kind] as const;
  }));
  const nodeAnalyticsSelected = selectedAnalysisUri===NODE_ANALYTICS_ANALYSIS_URI;

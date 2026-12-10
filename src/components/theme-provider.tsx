@@ -54,7 +54,7 @@ function ThemeSettingsRestorer({ setVisualThemeState }: { setVisualThemeState: (
     }).finally(() => {
       markThemeSettingsRestored();
     });
-  }, [setTheme, setVisualThemeState]);
+  }, [colorMode, setTheme, setVisualThemeState]);
   return null;
 }
 

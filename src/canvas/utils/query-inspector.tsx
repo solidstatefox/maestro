@@ -165,7 +165,7 @@ export function QueryInspectorButton({
   );
   return (
     <>
-      <WidgetButtonFactory iconButtons={leadingActions} mainButton={toolbarButton ? (
+      <WidgetButtonFactory ariaLabel={`${codeOwner} query controls`} iconButtons={leadingActions} mainButton={toolbarButton ? (
         <Tooltip>
           <TooltipTrigger render={inspectorButton} />
           <TooltipContent>{label}</TooltipContent>

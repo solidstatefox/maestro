@@ -58,7 +58,7 @@ export function LeftWidgetButtonTray({ actions, threshold = 4, alwaysVisible = f
     })} />
     <TooltipContent>{action.label}</TooltipContent>
   </Tooltip>;
-  return <WidgetButtonFactory dataLeftWidgetButtonTray
+  return <WidgetButtonFactory grouped={false} dataLeftWidgetButtonTray
     iconButtons={[
       ...visible.map(action => <span key={action.id} data-tray-action={action.id}
         className={`inline-flex h-7 w-7 shrink-0 items-center justify-center ${alwaysVisible ? "opacity-100" : "opacity-0 transition-opacity group-hover/header:opacity-100 group-focus-within/header:opacity-100 has-[:focus-visible]:opacity-100"} [&>button]:!size-7 [&>button]:!min-h-7 [&>button]:!min-w-7 [&_[data-facet-tray-button]]:!size-7 [&_[data-facet-tray-button]]:!min-h-7 [&_[data-facet-tray-button]]:!min-w-7 ${!alwaysVisible&&(action.id==="inline"||action.id==="edit-derived")?"pointer-events-none group-hover/header:pointer-events-auto has-[:focus-visible]:pointer-events-auto":""}`}>{button(action)}</span>),

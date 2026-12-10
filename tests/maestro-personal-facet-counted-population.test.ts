@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { compileFctXmlToSparql } from "../src/lib/fct-sparql-translator";
 import { computeClientCacheKey } from "../src/lib/client-query-cache";
+import { dependentFctNodeReferences, describeDeletionReference } from "../src/lib/fct-value-references";
 
 // Reproduce the user's bookmark label facet: the Results and counted LIST
 // differ only in projection, aggregation and final pagination.
@@ -132,4 +133,42 @@ test("LIST datatype evidence exposes the namespace-expanded predicate IRI", () =
   const compiled = compileFctXmlToSparql(xml);
   assert.equal(compiled.datatypeEvidenceViewId, "e");
   assert.equal(compiled.datatypeEvidencePredicate, "http://example.org/name");
+});
+
+
+test("node deletion dependency inspection detects sort-asc and sort-desc node references", () => {
+  const makeTree = (attribute: "sort-asc" | "sort-desc", expression: string) => ({
+    name: "query", attributes: {}, text: "", children: [
+      { name: "property", id: "d", attributes: { iri: "http://example.org/name" }, text: "", children: [
+        { name: "value", id: "e", attributes: {}, text: "", children: [] },
+      ] },
+      { name: "view", id: "c", attributes: { type: "list", [attribute]: expression }, text: "", children: [] },
+    ],
+  });
+  for (const attribute of ["sort-asc", "sort-desc"] as const) {
+    const tree = makeTree(attribute, "STR(?e)");
+    const references = dependentFctNodeReferences(tree, "e");
+    assert.equal(references.length, 1);
+    assert.equal(references[0].kind, attribute);
+    assert.equal(references[0].targetId, "e");
+    assert.equal(references[0].valueId, "c");
+    assert.match(describeDeletionReference(references[0]), new RegExp(attribute));
+  }
+});
+
+test("sort dependency inspection handles nested expressions and ignores literal/IRI text", () => {
+  const tree = {
+    name: "query", attributes: {}, text: "", children: [
+      { name: "property", id: "d", attributes: { iri: "http://example.org/name" }, text: "", children: [
+        { name: "value", id: "e", attributes: {}, text: "", children: [] },
+      ] },
+      { name: "view", id: "c", attributes: {
+        type: "list", "sort-asc": 'CONCAT(STR(?e), "?not-a-node", <urn:test:?also-not-a-node>)',
+      }, text: "", children: [] },
+    ],
+  };
+  const references = dependentFctNodeReferences(tree, "e");
+  assert.equal(references.length, 1);
+  assert.equal(references[0].kind, "sort-asc");
+  assert.equal(references[0].targetId, "e");
 });

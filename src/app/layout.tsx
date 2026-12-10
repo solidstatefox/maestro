@@ -37,15 +37,17 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <Script id="maestro-theme-bootstrap" strategy="beforeInteractive">
           {`const root = document.documentElement;
           const validThemes = ["default","nexus","tally","moxie","muse","quanta","wander"];
+          const validModes = ["light","dark","system"];
           const apply = (storedTheme, storedMode) => {
             const visualTheme = validThemes.includes(storedTheme) ? storedTheme : "default";
-            const mode = storedMode === "light" || storedMode === "dark" || storedMode === "system" ? storedMode : "system";
+            const mode = validModes.includes(storedMode) ? storedMode : "system";
             const dark = mode === "dark" || (mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
             root.dataset.maestroTheme = visualTheme;
             root.classList.toggle("dark", dark);
             root.style.colorScheme = dark ? "dark" : "light";
             root.dataset.maestroThemeReady = "true";
           };
+          const fallback = () => apply(null, null);
           try {
             const request = window.indexedDB.open("maestro-storage", 1);
             request.onupgradeneeded = () => {
@@ -55,31 +57,72 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             request.onsuccess = () => {
               const db = request.result;
               try {
-                const transaction = db.transaction("key-value", "readonly");
-                const store = transaction.objectStore("key-value");
+                const read = db.transaction("key-value", "readonly");
+                const store = read.objectStore("key-value");
                 const visual = store.get("maestro:visual-theme:v1");
                 const mode = store.get("theme");
-                transaction.oncomplete = () => {
-                  apply(typeof visual.result === "string" ? visual.result : null,
-                    typeof mode.result === "string" ? mode.result : null);
+                const migrated = store.get("maestro:theme-localstorage-migrated:v1");
+                read.oncomplete = () => {
+                  let visualValue = validThemes.includes(visual.result) ? visual.result : null;
+                  let modeValue = validModes.includes(mode.result) ? mode.result : null;
+                  if (migrated.result === "1") {
+                    apply(visualValue, modeValue);
+                    db.close();
+                    return;
+                  }
+                  // One-time migration only: after the preferences are copied
+                  // into IndexedDB, the legacy localStorage keys are removed.
+                  let legacyVisual = null;
+                  let legacyMode = null;
+                  try {
+                    legacyVisual = window.localStorage.getItem("maestro:visual-theme:v1");
+                    legacyMode = window.localStorage.getItem("theme");
+                  } catch { /* IndexedDB remains the sole preference authority. */ }
+                  if (!visualValue && validThemes.includes(legacyVisual)) visualValue = legacyVisual;
+                  if (!modeValue && validModes.includes(legacyMode)) modeValue = legacyMode;
+                  try {
+                    const write = db.transaction("key-value", "readwrite");
+                    const target = write.objectStore("key-value");
+                    if (visualValue) target.put(visualValue, "maestro:visual-theme:v1");
+                    if (modeValue) target.put(modeValue, "theme");
+                    target.put("1", "maestro:theme-localstorage-migrated:v1");
+                    write.oncomplete = () => {
+                      try {
+                        window.localStorage.removeItem("maestro:visual-theme:v1");
+                        window.localStorage.removeItem("theme");
+                      } catch { /* Old values are no longer read after this migration marker. */ }
+                      apply(visualValue, modeValue);
+                      db.close();
+                    };
+                    write.onerror = () => {
+                      fallback();
+                      db.close();
+                    };
+                    write.onabort = () => {
+                      fallback();
+                      db.close();
+                    };
+                  } catch {
+                    fallback();
+                    db.close();
+                  }
+                };
+                read.onerror = () => {
+                  fallback();
                   db.close();
                 };
-                transaction.onerror = () => {
-                  apply(null, null);
-                  db.close();
-                };
-                transaction.onabort = () => {
-                  apply(null, null);
+                read.onabort = () => {
+                  fallback();
                   db.close();
                 };
               } catch {
-                apply(null, null);
+                fallback();
                 db.close();
               }
             };
-            request.onerror = () => apply(null, null);
+            request.onerror = fallback;
           } catch {
-            apply(null, null);
+            fallback();
           }`}
         </Script>
         <ThemeProvider>

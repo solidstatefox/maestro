@@ -2254,9 +2254,9 @@ useEffect(() => {
     let next = workbenchQueryTreeApi.setNodeAttribute(queryTree, activeView.id, "sort", null);
     next = workbenchQueryTreeApi.setNodeAttribute(next, activeView.id, "sort-asc", serialized.ascending);
     next = workbenchQueryTreeApi.setNodeAttribute(next, activeView.id, "sort-desc", serialized.descending);
-    next = workbenchQueryTreeApi.setNodeAttribute(next, activeView.id, "offset", "0");
+    // Sorting changes server ordering, not the requested page; preserve offset
+    // and the visible Results page.
     replaceQueryTree(next);
-    setResultsUiPage(0);
   };
   // Server batches and visible UI pages are independent. The active query view's
   // limit/offset are the main Results batch profile; the Group by query has its
@@ -3254,8 +3254,7 @@ useEffect(() => {
     const stored=(direction:"property"|"role")=>{
       try{return window.localStorage.getItem(`maestro:kind:${direction}`)||"all";}catch{return "all";}
     };
-    const fromQuery=(direction:"property"|"role")=>activeKindView?.attributes[`kind-${direction}`] ||
-      (direction==="property" && !activeKindView?.attributes["kind-role"] ? activeKindView?.attributes.kind : undefined);
+    const fromQuery=(direction:"property"|"role")=>activeKindView?.attributes[`kind-${direction}`];
     const kind=(direction:"property"|"role")=>normalizeMaestroKind(fromQuery(direction)||stored(direction))||"all";
     setConfigurePropertyKindState(kind("property"));
     setConfigureRoleKindState(kind("role"));
@@ -3276,8 +3275,7 @@ useEffect(() => {
     // This is the actual FCT view kind; generated facet variants override it
     // with their own direction-specific value on each request.
     const directionFilter=workbenchQueryTreeApi.setNodeAttribute(scoped,activeKindView.id,`kindFilter-${direction}`,filter||null);
-    const typed=workbenchQueryTreeApi.setNodeAttribute(directionFilter,activeKindView.id,"kind",normalized==="all"?null:normalized);
-    replaceQueryTree(workbenchQueryTreeApi.setNodeAttribute(typed,activeKindView.id,"kindFilter",filter||null));
+    replaceQueryTree(directionFilter);
   };
   const setConfigurePropertyKind=(kind:string)=>setConfigureKind("property",kind);
   const setConfigureRoleKind=(kind:string)=>setConfigureKind("role",kind);
@@ -3289,7 +3287,6 @@ useEffect(() => {
       (direction==="property" && !activeKindView.attributes["kind-role"] && activeKindView.attributes.kind===kind))){
       const saved=activeKindView.attributes[`kindFilter-${direction}`];
       if(saved)return saved;
-      if(activeKindView.attributes.kind===kind && activeKindView.attributes.kindFilter)return activeKindView.attributes.kindFilter;
     }
     return maestroKindFilter(kind);
   };

@@ -1,8 +1,5 @@
 name: Maestro Personal facet five TODO verification
 on:
-  push:
-    branches:
-      - feat/selected-maestro-todos-20261205
   pull_request:
     paths:
       - 'src/lib/maestro-storage.ts'

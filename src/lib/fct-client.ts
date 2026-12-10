@@ -10,6 +10,7 @@ import { isClientQueryBookmarked } from "@/lib/client-provider-provenance";
 import { describeUpstreamError, sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";
 import { withFctQueryExecutionAddress } from "@/lib/fct-query-clone";
 import { parseFctResponse, parseListValuesXml, mergeValuesQueryClone, type EnrichedTerm } from "@/canvas/utils/fct-response";
+import { flushPredicateDatatypeEvidenceWrites } from "@/lib/maestro-storage";
 
 export type Projection = { property: string; direction: "forward" | "reverse"; path?: string[] };
 export type ProjectedRecord = { uri: string; label: string; properties: Map<string, EnrichedTerm[]> };
@@ -20,6 +21,7 @@ export async function fctRead(xml: string, signal?: AbortSignal, scope: MaestroQ
   const response = await cachedFetchFct("/proxy/api/fct", { method: "POST", cache: "no-store", signal,
     headers: {"x-maestro-view-tab": scope.tab, "x-maestro-view-ribbon": scope.ribbon, "Content-Type": "text/xml; charset=utf-8" }, body: xml });
   const result = parseFctResponse(await response.text());
+  await flushPredicateDatatypeEvidenceWrites();
   if (!response.ok || result.error) throw new Error(result.error || `FCT returned HTTP ${response.status}`);
   return result;
 }

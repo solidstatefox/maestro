@@ -1,7 +1,7 @@
 "use client";
-import { getPredicateDatatypeEvidenceSync } from "@/lib/maestro-storage";
+import { getPredicateDatatypeEvidenceSync, initializeMaestroStorage, subscribePredicateDatatypeRegistry, getPredicateDatatypeRegistryRevision } from "@/lib/maestro-storage";
 import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
-import { FacetDecorationControl, FacetItemDecoration } from "@/lib/facet-decoration-contract";
+import { FacetDecorationControl, FacetItemDecoration, hasFacetDecorationAction, useFacetDecorationRegistry } from "@/lib/facet-decoration-contract";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { retryMaestroComponent } from "@/lib/maestro-component-retry";
@@ -29,12 +29,11 @@ import { shortenCount } from "@/lib/utils";
 import { facetPropertyLabel } from "@/lib/facet-property-label";
 import { dynamicUiComponentUrn } from "@/lib/maestro-ui-component-ids";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ProviderIcon } from "@/components/ui/provider-icon";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { ChevronDown } from "lucide-react";
 
 import { Bot, CircleSlash, Trash2, UsersRound, Code2, Palette, Regex, Braces, Pickaxe, ExternalLink, Tag, Plus } from "lucide-react";
 
@@ -134,6 +133,9 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
   tagCloudProviders?: Map<string, TagCloudFacetProvider>;
   onNumericRangeChange?: (property: string, start: string, end: string, nodeId?: string) => void;
 } }): ReactNode {
+  useSyncExternalStore(subscribePredicateDatatypeRegistry, getPredicateDatatypeRegistryRevision, getPredicateDatatypeRegistryRevision);
+  useEffect(() => { void initializeMaestroStorage(); }, []);
+  useFacetDecorationRegistry();
   const [providerFeatures, setProviderFeatures] = useState<Record<string, boolean>>({});
   const [providerMenuOpen,setProviderMenuOpen]=useState<string | null>(null);
   const [selectedProviders,setSelectedProviders]=useState<Record<string,string>>({});
@@ -214,30 +216,35 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
           const providerFeatureKey = selectedProviderChoice ? widgetKey + "|" + selectedProviderChoice.key : "";
           const providerEnabled = Boolean(selectedProviderChoice) && providerFeatures[providerFeatureKey] !== false;
           const provider = providerEnabled ? selectedProviderChoice?.uri ?? "" : "";
+          const toggleSelectedProvider = () => setProviderFeatures(current=>({...current,[providerFeatureKey]:!providerEnabled}));
+          const providerTrigger = selectedProviderChoice ? completeFacetButton(facetButtonFactory(
+            <span className="inline-flex min-w-0 items-center gap-1">
+              <ProviderIcon name={selectedProviderChoice.icon} fallbackName="sliders-horizontal" className="size-3.5 shrink-0"/>
+              <span className="max-w-32 truncate text-xs">{selectedProviderChoice.label}</span>
+            </span>
+          ), {"type":"button", "onMouseEnter":(()=>providerChoices.length>1&&setProviderMenuOpen(widgetKey+"|provider")),
+            "onFocus":(()=>providerChoices.length>1&&setProviderMenuOpen(widgetKey+"|provider")),
+            "onClick":toggleSelectedProvider,
+            "aria-label":("Toggle Personal facet provider: "+selectedProviderChoice.label), "aria-pressed":(providerEnabled),
+            "title":("Toggle "+selectedProviderChoice.label+(providerChoices.length>1?"; hover or focus to choose provider":""))}) : null;
           const providerToggleAction = selectedProviderChoice ? {
             id:"mui:provider",
             label:(providerEnabled ? "Disable " : "Enable ") + selectedProviderChoice.label,
             icon:<ProviderIcon name={selectedProviderChoice.icon} fallbackName="sliders-horizontal" className="size-4" aria-hidden="true"/>,
             pressed:providerEnabled,
-            onSelect:()=>setProviderFeatures(current=>({...current,[providerFeatureKey]:!providerEnabled})),
-            render:<DropdownMenu open={providerMenuOpen===widgetKey+"|provider"} onOpenChange={open=>setProviderMenuOpen(open?widgetKey+"|provider":null)}>
-              <DropdownMenuTrigger asChild>{completeFacetButton(facetButtonFactory(<span className="inline-flex items-center gap-0.5">
-                <ProviderIcon name={selectedProviderChoice.icon} fallbackName="sliders-horizontal" className="size-3.5"/>
-                <ChevronDown className="size-3 shrink-0"/>
-              </span>), {"type":"button", "onMouseEnter":(()=>setProviderMenuOpen(widgetKey+"|provider")),
-                "onClick":(()=>{setProviderFeatures(current=>({...current,[providerFeatureKey]:!providerEnabled}));}),
-                "aria-label":("Toggle Personal facet provider: "+selectedProviderChoice.label), "aria-pressed":(providerEnabled),
-                "title":("Toggle "+selectedProviderChoice.label+"; hover to choose provider")})}</DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
+            onSelect:toggleSelectedProvider,
+            render:providerChoices.length>1 ? <DropdownMenu open={providerMenuOpen===widgetKey+"|provider"} onOpenChange={open=>setProviderMenuOpen(open?widgetKey+"|provider":null)}>
+              <DropdownMenuTrigger asChild>{providerTrigger}</DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-44">
                 {providerChoices.map(item=><DropdownMenuItem key={item.key} onSelect={()=>{
                   setSelectedProviders(current=>({...current,[widgetKey+"|provider"]:item.key}));
                   setProviderMenuOpen(null);
                 }}>
                   <ProviderIcon name={item.icon} fallbackName="sliders-horizontal" className="mr-2 size-3.5"/>
-                  {item.label}
+                  <span>{item.label}</span>
                 </DropdownMenuItem>)}
               </DropdownMenuContent>
-            </DropdownMenu>,
+            </DropdownMenu> : providerTrigger,
           } : null;
           const observed=temporal?.requests?.get(widgetKey);
           const dataPhase=observed?.scope===temporal?.queryXml ? observed?.phase : undefined;
@@ -328,7 +335,9 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                         value==="http://www.openlinksw.com/schemas/facets/dtp/plainstring" ||
                         (value.startsWith(xsd) && ["string","normalizedstring","token","language","name","ncname","nmtoken"].includes(value.slice(xsd.length)));
                     })), render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<span className="relative inline-flex"><Tag className="size-4" aria-hidden="true"/><Plus className="absolute -right-1 -top-1 size-2.5" aria-hidden="true"/></span>), {"type":"button","aria-pressed":(boundNode?.attributes.useAsLabel === "true"),"onClick":(()=>{if(boundNode)setNodeAttribute(boundNode.id,"useAsLabel",boundNode.attributes.useAsLabel === "true" ? null : "true");}),"aria-label":(boundNode?.attributes.useAsLabel === "true" ? "Stop using this facet as a resource label" : "Use this facet as a resource label"),"className":(boundNode?.attributes.useAsLabel === "true" ? "border-primary bg-accent text-foreground" : "")})}/><TooltipContent>{boundNode?.attributes.useAsLabel === "true" ? "Remove this predicate from resource labels" : "Use this predicate as a resource label"}</TooltipContent></Tooltip> },
-                    { id: "decoration", label: "Provider decoration", icon: <Palette className="size-4"/>, render: <FacetDecorationControl direction={alias?.target.name === "property-of" ? "reverse" : "forward"} iri={widget.uri} anchorId={alias?.id}/> },
+                    { id: "decoration", label: "Provider decoration", icon: <Palette className="size-4"/>,
+                      when: hasFacetDecorationAction(alias?.target.name === "property-of" ? "reverse" : "forward", widget.uri, alias?.id),
+                      render: <FacetDecorationControl direction={alias?.target.name === "property-of" ? "reverse" : "forward"} iri={widget.uri} anchorId={alias?.id}/> },
                     { id: "remove", label: `Remove ${facetPropertyLabel(widget.uri)} facet`, icon: <Trash2 className="size-4"/>, render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<Trash2 className="size-4" aria-hidden="true" />), {"type":"button", "onClick":(() => {
                         // IDs are normalized at share-URL/query-store ingress. Use
                         // the exact node that generated this widget, not a URI

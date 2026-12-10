@@ -1,6 +1,6 @@
 "use client";
 import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
-import { getPredicateDatatypeEvidenceSync } from "@/lib/maestro-storage";
+import { getPredicateDatatypeEvidenceSync, initializeMaestroStorage, subscribePredicateDatatypeRegistry, getPredicateDatatypeRegistryRevision } from "@/lib/maestro-storage";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { retryMaestroComponent } from "@/lib/maestro-component-retry";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
@@ -13,7 +13,7 @@ import { PropertyUsageWidget } from "@/canvas/left/property-usage-widget";
 import { propertyUsageScope } from "@/lib/property-usage-query";
 import { usePersonalFacetProviders } from "@/canvas/left/personal-date-facet";
 import { FACET_ITEM_GAP_CLASS } from "@/canvas/left/facet-layout";
-import { FacetDecorationControl, FacetItemDecoration, useFacetDecorationAction } from "@/lib/facet-decoration-contract";
+import { FacetDecorationControl, FacetItemDecoration, useFacetDecorationAction, hasFacetDecorationAction } from "@/lib/facet-decoration-contract";
 import { fctTermKey } from "@/canvas/utils/fct-response";
 
 import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
@@ -35,7 +35,7 @@ import { selectedFacetCount } from "@/lib/selected-facet-presentation";
 import { buildFctCountSparql } from "@/lib/fct-count-sparql";
 import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { GraphUriTree, buildGraphUriTree, graphTreeParentKeys } from "@/canvas/left/graph-uri-tree";
 import { ButtonGroup } from "@/components/ui/button-group";
 
@@ -171,6 +171,8 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
     toggleClass,
     visibleClassDisplayFacets,
   } = workspace;
+  useSyncExternalStore(subscribePredicateDatatypeRegistry, getPredicateDatatypeRegistryRevision, getPredicateDatatypeRegistryRevision);
+  useEffect(() => { void initializeMaestroStorage(); }, []);
   // Sorting is presentation-only. Do not rerun the SPARQL query when a sort
   // control changes; the lightweight graph projection does not fetch counts.
   // Discover presentation providers for the *existing* Personal facet widgets.
@@ -186,7 +188,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
     return [widget.uri, [...evidence.original, ...evidence.discovered]];
   }));
   const dateFormatEvidence = Object.fromEntries(workspace.personalWidgets.map(widget => [
-    widget.uri, widget.datatypeEvidenceScope === liveFacetQueryXml ? widget.dateFormatEvidence ?? [] : [],
+    widget.uri, getPredicateDatatypeEvidenceSync(widget.uri).dateFormats,
   ]));
   const personalFacetProviders = usePersonalFacetProviders(temporalProperties, liveFacetQueryXml, datatypeEvidence, {
     enabled: workspace.accessCapabilities.canUsePersonalStore && workspace.sharedExecutionReady && !workspace.queryExecutionCancelled && defaultLeftTab === "personal",
@@ -478,7 +480,8 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                                           setCentralTab("groups");
                                         }
                                       }), "className":(isGroupByRole ? "border-sky-300 bg-sky-200 text-sky-800 hover:bg-sky-200 hover:text-sky-800 dark:border-sky-700 dark:bg-sky-900/70 dark:text-sky-100 dark:hover:bg-sky-900/70 dark:hover:text-sky-100" : ""), "aria-label":(isGroupByRole ? `Stop grouping by ${roleLabel}` : `Group results by ${roleLabel}`)})} /><TooltipContent>{isGroupByRole ? `Stop grouping by ${roleLabel}` : `Group results by ${roleLabel}`}</TooltipContent></Tooltip> },
-                                  { id: "decoration", label: "Provider decoration", icon: <Palette className="size-4"/>, render: <FacetDecorationControl direction="reverse" iri={uri}/> },
+                                  { id: "decoration", label: "Provider decoration", icon: <Palette className="size-4"/>,
+                                    when: hasFacetDecorationAction("reverse", uri), render: <FacetDecorationControl direction="reverse" iri={uri}/> },
                                   { id: "remove", label: `Remove role filter ${roleLabel}`, icon: <Trash2 className="size-4"/>, render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<Trash2 className="size-4" aria-hidden="true" />), {"type":"button", "onClick":(() => deleteNode(roleNode.id)), "aria-label":(`Remove role filter ${label}`)})} /><TooltipContent>{`Remove role filter ${roleLabel}`}</TooltipContent></Tooltip> },
                                 ]}/>
                               </div>

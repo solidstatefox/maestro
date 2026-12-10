@@ -8,7 +8,21 @@ import { browserLog } from "@/lib/maestro-client-logging";
 const DATABASE_NAME = "maestro-storage";
 const DATABASE_VERSION = 1;
 const STORE_NAME = "key-value";
+const PREDICATE_DATATYPE_REGISTRY_KEY = "fct:predicate-datatype-registry:v1";
 const memory = new Map<string, string>();
+let predicateDatatypeRevision = 0;
+const predicateDatatypeListeners = new Set<() => void>();
+function notifyPredicateDatatypeRegistryChanged(): void {
+  predicateDatatypeRevision += 1;
+  for (const listener of predicateDatatypeListeners) {
+    try { listener(); } catch (error) { browserLog.warn("storage.datatype-registry.listener-failed", error); }
+  }
+}
+export function subscribePredicateDatatypeRegistry(listener: () => void): () => void {
+  predicateDatatypeListeners.add(listener);
+  return () => { predicateDatatypeListeners.delete(listener); };
+}
+export function getPredicateDatatypeRegistryRevision(): number { return predicateDatatypeRevision; }
 let initialized = false;
 let indexedDbAvailable = false;
 let initialization: Promise<void> | null = null;
@@ -40,6 +54,9 @@ function requestResult<T>(request: IDBRequest<T>): Promise<T> {
 }
 
 async function persistValue(key: string, value: string | undefined): Promise<void> {
+  if (key === PREDICATE_DATATYPE_REGISTRY_KEY && value === undefined) {
+    throw new Error("The predicate datatype registry can only be removed by clearing the entire Maestro IndexedDB.");
+  }
   const db = await openDatabase();
   const transaction = db.transaction(STORE_NAME, "readwrite");
   const store = transaction.objectStore(STORE_NAME);
@@ -78,6 +95,7 @@ export function initializeMaestroStorage(): Promise<void> {
       indexedDbAvailable = false;
       initialized = true;
     }
+    notifyPredicateDatatypeRegistryChanged();
   })();
   return initialization;
 }
@@ -88,77 +106,115 @@ export async function maestroStorageGetPersistent(key: string): Promise<string |
   return memory.get(key) ?? null;
 }
 
-const PREDICATE_DATATYPE_REGISTRY_KEY = "fct:predicate-datatype-registry:v1";
-export type PredicateDatatypeEvidence = { original: string[]; discovered: string[] };
+export type PredicateDateFormatEvidence = { format: string; count: number };
+export type PredicateDatatypeEvidence = {
+  original: string[];
+  discovered: string[];
+  nativeFinite: boolean | null;
+  dateFormats: PredicateDateFormatEvidence[];
+};
 type PredicateDatatypeRegistry = Record<string, PredicateDatatypeEvidence>;
-
-/** Synchronous mirror read for render-time eligibility decisions. */
-export function getPredicateDatatypeEvidenceSync(predicateIri: string): PredicateDatatypeEvidence {
-  if (!predicateIri) return { original: [], discovered: [] };
-  const raw = maestroStorageGet(PREDICATE_DATATYPE_REGISTRY_KEY);
-  if (!raw) return { original: [], discovered: [] };
-  try {
-    const entry = (JSON.parse(raw) as PredicateDatatypeRegistry)[predicateIri];
-    return entry && Array.isArray(entry.original) && Array.isArray(entry.discovered)
-      ? { original: [...new Set(entry.original)], discovered: [...new Set(entry.discovered)] }
-      : { original: [], discovered: [] };
-  } catch { return { original: [], discovered: [] }; }
+type PredicateDatatypeEntry = {
+  predicate: string; datatype: string; originalDatatype?: string;
+  nativeFinite?: boolean; dateFormat?: string; count?: number;
+};
+const emptyPredicateDatatypeEvidence = (): PredicateDatatypeEvidence => ({
+  original: [], discovered: [], nativeFinite: null, dateFormats: [],
+});
+function normalizePredicateDatatypeEvidence(value: unknown): PredicateDatatypeEvidence {
+  if (!value || typeof value !== "object") return emptyPredicateDatatypeEvidence();
+  const entry = value as Partial<PredicateDatatypeEvidence>;
+  const dateFormats = Array.isArray(entry.dateFormats) ? entry.dateFormats
+    .filter(item => item && typeof item.format === "string" && item.format && Number.isFinite(item.count) && item.count > 0)
+    .map(item => ({ format: item.format, count: item.count })) : [];
+  return {
+    original: Array.isArray(entry.original) ? [...new Set(entry.original.filter((item): item is string => typeof item === "string" && !!item))] : [],
+    discovered: Array.isArray(entry.discovered) ? [...new Set(entry.discovered.filter((item): item is string => typeof item === "string" && !!item))] : [],
+    nativeFinite: entry.nativeFinite === true ? true : entry.nativeFinite === false ? false : null,
+    dateFormats: [...new Map(dateFormats.map(item => [item.format, item])).values()],
+  };
 }
 
-/** Read one IndexedDB key without hydrating the entire storage mirror. */
+/** Synchronous mirror read. Components subscribe to the registry revision and
+ * trigger IndexedDB hydration before relying on this render-time snapshot. */
+export function getPredicateDatatypeEvidenceSync(predicateIri: string): PredicateDatatypeEvidence {
+  if (!predicateIri) return emptyPredicateDatatypeEvidence();
+  const raw = maestroStorageGet(PREDICATE_DATATYPE_REGISTRY_KEY);
+  if (!raw) return emptyPredicateDatatypeEvidence();
+  try { return normalizePredicateDatatypeEvidence((JSON.parse(raw) as PredicateDatatypeRegistry)[predicateIri]); }
+  catch { return emptyPredicateDatatypeEvidence(); }
+}
+
+/** Read the canonical registry directly from IndexedDB. */
 async function readPersistentValueDirect(key: string): Promise<string | null> {
   try {
     const db = await openDatabase();
     const value = await requestResult(db.transaction(STORE_NAME, "readonly").objectStore(STORE_NAME).get(key));
     if (typeof value === "string") { memory.set(key, value); return value; }
-    memory.delete(key);
-    return null;
+    return memory.get(key) ?? null;
   } catch (error) {
-    // Preserve the in-memory fallback when IndexedDB is unavailable.
     browserLog.warn("storage.datatype-registry.read-failed", error);
     return memory.get(key) ?? null;
   }
 }
 
-/** The shared, predicate-keyed datatype evidence reader. */
+/** All asynchronous predicate datatype reads use this same IndexedDB map. */
 export async function getPredicateDatatypeEvidence(predicateIri: string): Promise<PredicateDatatypeEvidence> {
-  if (!predicateIri) return { original: [], discovered: [] };
+  if (!predicateIri) return emptyPredicateDatatypeEvidence();
   const raw = await readPersistentValueDirect(PREDICATE_DATATYPE_REGISTRY_KEY);
-  if (!raw) return { original: [], discovered: [] };
-  try {
-    const entry = (JSON.parse(raw) as PredicateDatatypeRegistry)[predicateIri];
-    return entry && Array.isArray(entry.original) && Array.isArray(entry.discovered)
-      ? { original: [...new Set(entry.original)], discovered: [...new Set(entry.discovered)] }
-      : { original: [], discovered: [] };
-  } catch { return { original: [], discovered: [] }; }
+  if (!raw) return emptyPredicateDatatypeEvidence();
+  try { return normalizePredicateDatatypeEvidence((JSON.parse(raw) as PredicateDatatypeRegistry)[predicateIri]); }
+  catch { return emptyPredicateDatatypeEvidence(); }
 }
 
-/** FCT response processing is the sole writer; serialize concurrent widget responses. */
+/** /fct response parsing is the only writer. Evidence is append/merge-only. */
 let predicateDatatypeWriteQueue: Promise<void> = Promise.resolve();
-export function updatePredicateDatatypeEvidence(entries: Array<{ predicate: string; datatype: string; originalDatatype?: string }>): Promise<void> {
+export function updatePredicateDatatypeEvidence(entries: PredicateDatatypeEntry[]): Promise<void> {
   if (!entries.length) return Promise.resolve();
   const write = async () => {
     const raw = await readPersistentValueDirect(PREDICATE_DATATYPE_REGISTRY_KEY);
     let registry: PredicateDatatypeRegistry = {};
-    try { if (raw) registry = JSON.parse(raw) as PredicateDatatypeRegistry; } catch { registry = {}; }
-    for (const item of entries) {
-      if (!item.predicate) continue;
-      const current = registry[item.predicate] ?? { original: [], discovered: [] };
-      if (item.originalDatatype) current.original = [...new Set([...current.original, item.originalDatatype])];
-      if (item.datatype) current.discovered = [...new Set([...current.discovered, item.datatype])];
-      registry[item.predicate] = current;
+    if (raw) {
+      try { registry = JSON.parse(raw) as PredicateDatatypeRegistry; }
+      catch { throw new Error("Predicate datatype registry is malformed; refusing to overwrite persisted evidence."); }
     }
+    let changed = false;
+    for (const item of entries) {
+      if (!item.predicate || !item.datatype) continue;
+      const current = normalizePredicateDatatypeEvidence(registry[item.predicate]);
+      const original = item.originalDatatype ? [...new Set([...current.original, item.originalDatatype])] : current.original;
+      const discovered = [...new Set([...current.discovered, item.datatype])];
+      const nativeFinite = item.nativeFinite === true ? true : item.nativeFinite === false
+        ? (current.nativeFinite === null ? false : current.nativeFinite) : current.nativeFinite;
+      const dateFormats = [...current.dateFormats];
+      if (item.dateFormat && Number.isFinite(item.count) && (item.count ?? 0) > 0) {
+        const existing = dateFormats.find(value => value.format === item.dateFormat);
+        if (existing) existing.count = Math.max(existing.count, item.count!);
+        else dateFormats.push({ format: item.dateFormat, count: item.count! });
+      }
+      const next = { original, discovered, nativeFinite, dateFormats };
+      if (JSON.stringify(next) !== JSON.stringify(current)) changed = true;
+      registry[item.predicate] = next;
+    }
+    if (!changed) return;
     const serialized = JSON.stringify(registry);
     await persistValue(PREDICATE_DATATYPE_REGISTRY_KEY, serialized);
     memory.set(PREDICATE_DATATYPE_REGISTRY_KEY, serialized);
+    notifyPredicateDatatypeRegistryChanged();
   };
   const next = predicateDatatypeWriteQueue.then(write, write);
-  predicateDatatypeWriteQueue = next.catch(() => undefined);
+  predicateDatatypeWriteQueue = next.catch(error => {
+    browserLog.warn("storage.datatype-registry.update-failed", error);
+  });
   return next;
+}
+export function flushPredicateDatatypeEvidenceWrites(): Promise<void> {
+  return predicateDatatypeWriteQueue;
 }
 
 /** Persist a value to IndexedDB before resolving; memory is updated only after commit. */
 export async function maestroStorageSetPersistent(key: string, value: string): Promise<void> {
+  if (key === PREDICATE_DATATYPE_REGISTRY_KEY) throw new Error("Only /fct response parsing may write the predicate datatype registry.");
   await initializeMaestroStorage();
   await persistValue(key, value);
   memory.set(key, value);
@@ -171,6 +227,7 @@ export function maestroStorageGet(key: string): string | null {
 
 /** Update the memory mirror immediately and persist to IndexedDB asynchronously. */
 export function maestroStorageSet(key: string, value: string): void {
+  if (key === PREDICATE_DATATYPE_REGISTRY_KEY) throw new Error("Only /fct response parsing may write the predicate datatype registry.");
   memory.set(key, value);
   void persistValue(key, value).catch((error) => {
     browserLog.error("storage.indexeddb.write-failed", error);
@@ -179,6 +236,10 @@ export function maestroStorageSet(key: string, value: string): void {
 
 /** Remove one key from the memory mirror and IndexedDB. */
 export function maestroStorageRemove(key: string): void {
+  if (key === PREDICATE_DATATYPE_REGISTRY_KEY) {
+    browserLog.warn("storage.datatype-registry.delete-denied", "The registry is removed only with the entire IndexedDB.");
+    return;
+  }
   memory.delete(key);
   void persistValue(key, undefined).catch((error) => {
     browserLog.error("storage.indexeddb.remove-failed", error);
@@ -187,6 +248,8 @@ export function maestroStorageRemove(key: string): void {
 
 /** Clear all Maestro-origin IndexedDB storage and its in-memory mirror. */
 export async function clearMaestroStorage(): Promise<void> {
+  // The explicit Sheet destruction action is the only supported path that
+  // removes the predicate datatype map: it clears the entire Maestro IndexedDB.
   memory.clear();
   try {
     const db = await openDatabase();
@@ -197,6 +260,7 @@ export async function clearMaestroStorage(): Promise<void> {
       transaction.onerror = () => reject(transaction.error ?? new Error("Could not clear IndexedDB."));
       transaction.onabort = () => reject(transaction.error ?? new Error("IndexedDB clear was aborted."));
     });
+    notifyPredicateDatatypeRegistryChanged();
   } catch (error) {
     browserLog.error("storage.indexeddb.clear-failed", error);
     throw error;
@@ -205,11 +269,12 @@ export async function clearMaestroStorage(): Promise<void> {
 
 /** Remove a set of related keys, waiting for all IndexedDB deletions to finish. */
 export async function maestroStorageRemoveMany(keys: string[]): Promise<void> {
-  for (const key of keys) memory.delete(key);
+  const protectedKeys = keys.filter(key => key !== PREDICATE_DATATYPE_REGISTRY_KEY);
+  for (const key of protectedKeys) memory.delete(key);
   const db = await openDatabase();
   const transaction = db.transaction(STORE_NAME, "readwrite");
   const store = transaction.objectStore(STORE_NAME);
-  for (const key of keys) store.delete(key);
+  for (const key of protectedKeys) store.delete(key);
   await new Promise<void>((resolve, reject) => {
     transaction.oncomplete = () => resolve();
     transaction.onerror = () => reject(transaction.error ?? new Error("IndexedDB delete failed."));

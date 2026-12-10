@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const read = file => fs.readFileSync(new URL(\`../\${file}\`, import.meta.url), 'utf8');
+
+test('Calendar SHACL discovery accepts direct paths and nested property shapes', () => {
+  const source = read('src/lib/client-facet-providers.ts');
+  assert.match(source, /\?shape sh:path \?property \. BIND\(\?shape AS \?propertyShape\)/);
+  assert.match(source, /\?shape sh:property \?propertyShape \. \?propertyShape sh:path \?property/);
+  assert.match(source, /\?propertyShape sh:datatype \?acceptedDatatype/);
+  assert.match(source, /\?propertyShape mui:dateFormat \?acceptedDateFormat/);
+});
+
+test('Personal facet tray restores its previous inter-button spacing', () => {
+  const source = read('src/components/ui/left-widget-button-tray.tsx');
+  assert.match(source, /data-left-widget-button-tray className=\{.*items-center gap-1/);
+  assert.doesNotMatch(source, /alwaysVisible \? "gap-0"/);
+});
+
+test('Decoration actions are registered only when the provider supplied a control', () => {
+  const contract = read('src/lib/facet-decoration-contract.tsx');
+  const personal = read('src/canvas/left/personal-widget-cards.tsx');
+  const filter = read('src/canvas/left/filter-pane.tsx');
+  assert.match(contract, /export function hasFacetDecorationAction/);
+  assert.match(personal, /when: hasFacetDecorationAction\(/);
+  assert.match(filter, /when: hasFacetDecorationAction\("reverse", uri\)/);
+  assert.match(personal, /useFacetDecorationRegistry\(\)/);
+});
+
+test('Provider picker is a hover/focus popover with named choices and a plain single-provider toggle', () => {
+  const source = read('src/canvas/left/personal-widget-cards.tsx');
+  assert.match(source, /providerChoices\.length>1 \? <DropdownMenu/);
+  assert.match(source, /onMouseEnter":\(\(\)=>providerChoices\.length>1/);
+  assert.match(source, /onFocus":\(\(\)=>providerChoices\.length>1/);
+  assert.match(source, /<span className="max-w-32 truncate text-xs">\{selectedProviderChoice\.label\}<\/span>/);
+  assert.match(source, /<DropdownMenuContent align="end" className="min-w-44">/);
+  assert.doesNotMatch(source, /ChevronDown/);
+});
+
+test('The /fct response parser is the sole append-only datatype registry writer', () => {
+  const parser = read('src/canvas/utils/fct-response.ts');
+  const client = read('src/lib/fct-client.ts');
+  const storage = read('src/lib/maestro-storage.ts');
+  assert.match(parser, /if \(datatypeEvidence\.length\) \{[\s\S]*?updatePredicateDatatypeEvidence\(datatypeEvidence\)/);
+  assert.match(parser, /await flushPredicateDatatypeEvidenceWrites\(\)/);
+  assert.match(client, /await flushPredicateDatatypeEvidenceWrites\(\)/);
+  assert.match(storage, /dateFormats: PredicateDateFormatEvidence\[\]/);
+  assert.match(storage, /nativeFinite: boolean \| null/);
+  assert.match(storage, /Only \/fct response parsing may write the predicate datatype registry/);
+  assert.match(storage, /The predicate datatype registry can only be removed by clearing the entire Maestro IndexedDB/);
+  assert.match(storage, /const protectedKeys = keys\.filter\(key => key !== PREDICATE_DATATYPE_REGISTRY_KEY\)/);
+  assert.match(storage, /export async function clearMaestroStorage/);
+});
+
+test('Personal facet consumers subscribe to and read the canonical predicate registry', () => {
+  const personal = read('src/canvas/left/personal-widget-cards.tsx');
+  const filter = read('src/canvas/left/filter-pane.tsx');
+  assert.match(personal, /getPredicateDatatypeEvidenceSync\(widget\.uri\)/);
+  assert.match(personal, /subscribePredicateDatatypeRegistry/);
+  assert.match(filter, /getPredicateDatatypeEvidenceSync\(widget\.uri\)\.dateFormats/);
+  assert.match(filter, /subscribePredicateDatatypeRegistry/);
+});

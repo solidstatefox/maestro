@@ -16,6 +16,9 @@ function escapeXml(value: string): string {
 }
 
 function serializeNode(node: FctQueryNode, iriContext: ReturnType<typeof createFctIriContext>): string {
+  if (node.name === "view" && Object.hasOwn(node.attributes, "sort")) {
+    throw new Error("Malformed FCT Query: <view sort> is not supported; use sort-asc or sort-desc.");
+  }
   // An empty search means browse without full-text matching. Virtuoso FCT treats
   // <text></text> as a search for the placeholder token (NULL), not as no filter.
   // Keep the empty text node in the client query tree, but omit it on the wire.
@@ -29,7 +32,7 @@ function serializeNode(node: FctQueryNode, iriContext: ReturnType<typeof createF
     ["iri", "property", "predicate", "datatype", "sourceValuePredicate"].includes(name) ? (iriContext.compact(value) ?? value) : value,
   ]));
   const attributes = Object.entries(nodeAttributes)
-    .filter(([name]) => !(node.name === "view" && ["indexLang", "order", "sort"].includes(name)))
+    .filter(([name]) => !(node.name === "view" && ["indexLang", "order"].includes(name)))
     .map(([name, value]) => ` ${name}="${escapeXml(value)}"`)
     .join("");
 

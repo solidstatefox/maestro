@@ -1334,6 +1334,9 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
     return null;
   };
   const viewNode = findView(root.children);
+  if (viewNode && Object.hasOwn(viewNode.attributes, "sort")) {
+    throw new Error("Malformed FCT Query: <view sort> is not supported; use sort-asc or sort-desc.");
+  }
   // Find the exact scope carrying the authoritative <view>; list-values
   // columns live alongside that view, never in a JSON request.
   const findViewParent = (node: XmlNode): XmlNode | null => {

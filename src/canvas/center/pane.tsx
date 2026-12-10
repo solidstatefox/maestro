@@ -401,8 +401,7 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                         className="h-auto min-w-0 whitespace-normal rounded-none border-0 px-3 py-1.5 text-xs">{label}</Toggle>)}
                     </ButtonGroup>
                     <button type="button" onClick={() => { setCentralTab(groupByPropertyUri ? "groups" : "results"); setQueryTreeOpen(true); }} className="rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-accent">Back to Query</button>
-                  </div>
-                  {isLiveBrowseQueryXml && liveQueryXmlEditing && <div className="ml-auto flex shrink-0 items-center gap-2">
+                    {isLiveBrowseQueryXml && liveQueryXmlEditing && <div className="ml-auto flex shrink-0 items-center gap-2">
                         <button type="button" onClick={() => {
                           try {
                             workspace.applyLiveQueryXml(liveQueryXmlDraft);
@@ -414,7 +413,7 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                         }} className="rounded-md border border-input bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90">Update</button>
                         <button type="button" onClick={() => { setLiveQueryXmlEditing(false); setLiveQueryXmlDraft(""); setLiveQueryXmlError(""); }}
                           className="rounded-md border border-input px-3 py-1.5 text-xs hover:bg-accent">Cancel</button>
-                  </div>}
+                    </div>}
                   </div>
                   {ribbonSource && <div className="mb-2 space-y-1 text-xs text-muted-foreground">
                     {querySourceFormat === "providers-sparql" && <label className="flex flex-wrap items-center gap-2">

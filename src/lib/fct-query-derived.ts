@@ -124,8 +124,9 @@ export function createCooccurringPropertyWidgetQuery(tree: FctQueryTree, propert
   const view = findQueryView(data.children);
   if (!view) return createPersonalFacetValuesQuery(data, propertyUri, "forward", {limit: 300, offset: 0});
   const focus = findGroupCarrier(data)?.parentOfCarrier ?? data;
-  const selectedPath = getPath(indexFctPaths<FctQueryTree | FctQueryNode>(data), focus, selectedId);
-  const countScope: Record<string, string> = selectedPath ? { countAncestor: String(selectedPath.path.length) } : {};
+  const countCarrierId = findViewCarrierId(data);
+  if (!/^[a-z][a-z0-9]*$/.test(countCarrierId)) throw new Error("Co-occurring tag counts require a canonical focus node ID.");
+  const countExpression = `COUNT(DISTINCT ?${countCarrierId})`;
   const stripView = (nodes: FctQueryNode[]): FctQueryNode[] => nodes
     .filter(node => node.name !== "view")
     .map(node => ({ ...node, attributes: { ...node.attributes }, children: stripView(node.children) }));
@@ -135,11 +136,11 @@ export function createCooccurringPropertyWidgetQuery(tree: FctQueryTree, propert
     const children = nodes.map(node => ({ ...node, attributes: { ...node.attributes }, children: withProjection(node.children) }));
     if (!inserted && nodes.some(node => node.id === selectedId && node.name === "property" && node.attributes.iri === propertyUri)) {
       inserted = true;
-      // Deprecated: retain the legacy count-sorted tag-cloud projection until its producer supplies an explicit expression.
       const legacyAttributes = Object.fromEntries(Object.entries(view.attributes)
-        .filter(([key]) => !["count-expr", "sort-asc", "sort-desc", "countAncestor"].includes(key)));
+        .filter(([key]) => !["count-expr", "sort-asc", "sort-desc", "countAncestor", "sort"].includes(key)));
       children.push({ id: `tag-cloud-projection-${encodeURIComponent(propertyUri)}`, name: "property",
-        attributes: { iri: propertyUri }, children: [{ ...view, attributes: { ...legacyAttributes, type: FCT_VIEW_TYPES.LIST, sort: "count", offset: "0", limit: "300", ...countScope }, children: [] }] });
+        attributes: { iri: propertyUri }, children: [{ ...view, attributes: { ...legacyAttributes, type: FCT_VIEW_TYPES.LIST,
+          "sort-desc": countExpression, "count-expr": countExpression, offset: "0", limit: "300" }, children: [] }] });
     }
     return children;
   };

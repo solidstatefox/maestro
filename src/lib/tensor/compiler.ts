@@ -73,7 +73,8 @@ export function deriveTensorCandidateTree(tree:FctQueryTree):FctQueryTree {
   return {...tree,attributes:{...tree.attributes},children:candidateNodes(tree.children)};
 }
 export function compileTensorAuthoring(tree:FctQueryTree, registry:TensorCatalog):TensorAuthoringPlan {
-  tree = createFctQueryIriApi(tree).expandAttributes(["metric", "normalization", "aggregation", "specification", "union-aggregation", "missing"]);
+  const iriApi = createFctQueryIriApi(tree);
+  const resolveFunctionIri = (value: string, nodeId?: string) => iriApi.expand(value, nodeId);
   const rootId=tree.attributes.id;
   requireFctExecutionAddress(tree.attributes.addr??"");
   if(!isValidFctNodeId(rootId)) error("canonical root ID required");
@@ -85,7 +86,7 @@ export function compileTensorAuthoring(tree:FctQueryTree, registry:TensorCatalog
     if(n.name==="view"){if(metadata||view||!(parentName==="query"||parentName==="property"||parentName==="property-of")) error("exactly one live view required");view=n;focus=parent;}
     scan(n.children,n.id,metadata||n.name==="axis",n.name);
   }};scan(tree.children,rootId);if(!view) return error("missing live view");
-  const rootAxis=axisChild(tree);const polygon=polygonSpecification(registry,rootAxis,true);
+  const rootAxis=axisChild(tree);const polygon=polygonSpecification(registry,rootAxis,true,resolveFunctionIri);
   // Root prototype identity is a synthetic bnode, never the active view carrier.
   const scope="prototype:"+rootId;
   const sources:SankeyTerm[]=[];
@@ -148,7 +149,7 @@ if(n.attributes.uid||truth(n.attributes.exclude)) error(`scoring relationship ${
         if(!isValidFctNodeId(n.attributes.rid)) error(`missing canonical relationship identity ${n.id}`);
         const allTerms=[...child.terms,...hardTerms];
         const featureTerms=allTerms.length?allTerms:[{id:n.id,term:bnode(n.id,scope),unionId:undefined}];
-        const spec=compileAxis(registry,scoringAxis,featureTerms.map(f=>f.id),child.axes.length>0,child.terms.length>0||child.axes.length===0,hasScoredChildAxisMetadata(n.children.filter(child=>child.name!=="axis")));
+        const spec=compileAxis(registry,scoringAxis,featureTerms.map(f=>f.id),child.axes.length>0,child.terms.length>0||child.axes.length===0,hasScoredChildAxisMetadata(n.children.filter(child=>child.name!=="axis")),resolveFunctionIri);
         const features=featureTerms.map(f=>Object.freeze({...f,weight:spec.weights[f.id],children:child.axes}));
         const scoringBranch={...branch,children:child.axes.map(a=>a.branch)};
         axes.push(Object.freeze({branch:scoringBranch,features,specification:spec,...(correlated?{hardRid:n.attributes.rid}:{})}));

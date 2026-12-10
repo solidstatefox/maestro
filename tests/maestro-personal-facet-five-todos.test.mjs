@@ -115,7 +115,9 @@ test('Personal facet inspector scopes provider tabs and exposes Tag Cloud co-occ
 
 test('Tensor authoring expands declared CURIEs before registry function lookup', () => {
   const source = read('src/lib/tensor/compiler.ts');
-  assert.match(source, /createFctQueryIriApi\(tree\)\.expandAttributes/);
+  assert.match(source, /createFctQueryIriApi\(tree\)/);
+  assert.match(source, /resolveFunctionIri/);
+  assert.doesNotMatch(source, /expandAttributes\(\["metric"/);
   assert.doesNotMatch(source, /resolveTensorFunctionReferences|xmlns:/);
 });
 

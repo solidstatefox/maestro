@@ -56,10 +56,13 @@ export function parseAxisParameter(p:Parameter, raw:string):unknown {
   }
   validateValue(p,value);return value;
 }
+export type TensorFunctionIriResolver = (value: string, nodeId?: string) => string;
 export function functionRef(registry: TensorCatalog, n: FctQueryNode | undefined, fallback: string,
-  kinds: readonly Definition["kind"][]): FunctionReference {
+  kinds: readonly Definition["kind"][], resolveIri?: TensorFunctionIriResolver): FunctionReference {
   if (n) { attrs(n, ["iri", "version"]); }
-  const d = registry.get(n?.attributes.iri ?? fallback, n?.attributes.version);
+  const authoredIri = n?.attributes.iri;
+  const resolvedIri = authoredIri && resolveIri ? resolveIri(authoredIri, n?.id) : authoredIri;
+  const d = registry.get(resolvedIri ?? fallback, n?.attributes.version);
   if (!kinds.includes(d.kind) || !registry.isEligible(d)) fail(`unavailable or incompatible function ${d.iri}`);
   // Initialize registry defaults before overlaying explicitly supplied XML.
   const m: Record<string, unknown> = Object.assign(Object.create(null),
@@ -76,7 +79,7 @@ export function functionRef(registry: TensorCatalog, n: FctQueryNode | undefined
   }
   return Object.freeze({ iri: d.iri, version: d.version, metadata: validateParameters(d, m) });
 }
-export function polygonSpecification(registry: TensorCatalog, axis?: FctQueryNode, root = false): PolygonSpecification {
+export function polygonSpecification(registry: TensorCatalog, axis?: FctQueryNode, root = false, resolveIri?: TensorFunctionIriResolver): PolygonSpecification {
   if (root && axis) {
     attrs(axis, []);
     if (axis.children.some(n => !["aggregation", "specification"].includes(n.name))) fail("root axis accepts only polygon functions");
@@ -107,13 +110,13 @@ export function polygonSpecification(registry: TensorCatalog, axis?: FctQueryNod
     customAggregation = Object.freeze({ latex: latexNode.text ?? "", ...(isReference?{reference:latexNode.attributes.ref,version:latexNode.attributes.version}:{}), arguments: Object.freeze(args) }) as CustomAggregation;
   }
   return Object.freeze({
-    aggregation: functionRef(registry, aggregationNode?.attributes.type === "custom" ? undefined : aggregationNode, MUI + "WeightedRadialRMS", ["AggregationFunction"]),
+    aggregation: functionRef(registry, aggregationNode?.attributes.type === "custom" ? undefined : aggregationNode, MUI + "WeightedRadialRMS", ["AggregationFunction"], resolveIri),
     ...(customAggregation ? { customAggregation } : {}),
-    specification: functionRef(registry, single(axis, "specification"), MUI + "ExponentialSpecification", ["SpecificationFunction"]),
+    specification: functionRef(registry, single(axis, "specification"), MUI + "ExponentialSpecification", ["SpecificationFunction"], resolveIri),
   });
 }
 export function compileAxis(registry: TensorCatalog, axis: FctQueryNode | undefined,
-  featureIds: readonly string[], hasChildren: boolean, hasMetricFeatures = !hasChildren, hasScoredChildMetadata = false): AxisSpecification {
+  featureIds: readonly string[], hasChildren: boolean, hasMetricFeatures = !hasChildren, hasScoredChildMetadata = false, resolveIri?: TensorFunctionIriResolver): AxisSpecification {
   if (axis) {
     attrs(axis, ["mode"]);
     if (axis.children.some(n => !["metric", "normalization", "aggregation", "specification", "weight", "union-aggregation", "missing", "ties", "penalty"].includes(n.name))) fail("unknown axis element");
@@ -136,9 +139,9 @@ export function compileAxis(registry: TensorCatalog, axis: FctQueryNode | undefi
       if(single(axis,"normalization"))fail("a custom distance formula supplies its own scale and cannot use a registered normalizer");
       normalization = undefined;
     } else {
-      metric = functionRef(registry, metricNode, MUI + "RDFTermIdentity", ["DistanceFunction", "SimilarityFunction"]);
+      metric = functionRef(registry, metricNode, MUI + "RDFTermIdentity", ["DistanceFunction", "SimilarityFunction"], resolveIri);
       const d = registry.get(metric.iri, metric.version);
-      normalization = functionRef(registry, single(axis, "normalization"), d.normalization ?? MUI + "IdentityNormalization", ["NormalizationFunction"]);
+      normalization = functionRef(registry, single(axis, "normalization"), d.normalization ?? MUI + "IdentityNormalization", ["NormalizationFunction"], resolveIri);
       if (!registry.get(normalization.iri, normalization.version).accepts.includes(d.output)) fail("normalizer cannot accept metric output");
     }
   }
@@ -175,11 +178,12 @@ export function compileAxis(registry: TensorCatalog, axis: FctQueryNode | undefi
   for(const u of axis?.children.filter(n=>n.name==="union-aggregation")??[]){
     const {uid,...attributes}=u.attributes;
     if(!uid||!(/^[a-z]+$/.test(uid))||Object.hasOwn(unionAggregations,uid))fail("invalid or duplicate union aggregation");
-    unionAggregations[uid]=functionRef(registry,{...u,attributes},MUI+"WeightedRadialRMS",["AggregationFunction"]);
+    unionAggregations[uid]=functionRef(registry,{...u,attributes},MUI+"WeightedRadialRMS",["AggregationFunction"], resolveIri);
   }
   const missingNode = single(axis, "missing");
   if (missingNode) { leaf(missingNode, ["iri", "version"]);  }
-  const missing = registry.missing.find(p => p.iri === (missingNode?.attributes.iri ?? MUI + "MissingZero") && (!missingNode?.attributes.version || p.version === missingNode.attributes.version));
+  const missingIri = missingNode?.attributes.iri && resolveIri ? resolveIri(missingNode.attributes.iri, missingNode.id) : missingNode?.attributes.iri ?? MUI + "MissingZero";
+  const missing = registry.missing.find(p => p.iri === missingIri && (!missingNode?.attributes.version || p.version === missingNode.attributes.version));
   if (!missing) return fail("unknown missing-evidence policy");
   const tieNode = single(axis, "ties"); if (tieNode) leaf(tieNode, ["policy"]);
   const ties = tieNode?.attributes.policy ?? "first";
@@ -188,5 +192,5 @@ export function compileAxis(registry: TensorCatalog, axis: FctQueryNode | undefi
   const semantic = single(p,"semantic"), cardinality = single(p,"cardinality");
   for (const n of [semantic,cardinality]) if(n) leaf(n,["under","over"]);
   const penalty = Object.freeze({tau:decimal(p?.attributes.threshold,.5,0,1,true),semanticUnder:decimal(semantic?.attributes.under,0,0),semanticOver:decimal(semantic?.attributes.over,0,0),cardinalityUnder:decimal(cardinality?.attributes.under,0,0),cardinalityOver:decimal(cardinality?.attributes.over,0,0)});
-  return Object.freeze({mode,...(recursivePresenceOnly?{recursivePresenceOnly:true}:{}),...(recursiveOntologicalSuppressed?{recursiveOntologicalSuppressed:true}:{}),metric,normalization,...(customMetric!==undefined?{customMetric}:{}),polygon:polygonSpecification(registry,axis),weights:Object.freeze(weights),propertyWeight,unionAggregations:Object.freeze(unionAggregations),missing:Object.freeze({iri:missing.iri,version:missing.version}),ties,penalty});
+  return Object.freeze({mode,...(recursivePresenceOnly?{recursivePresenceOnly:true}:{}),...(recursiveOntologicalSuppressed?{recursiveOntologicalSuppressed:true}:{}),metric,normalization,...(customMetric!==undefined?{customMetric}:{}),polygon:polygonSpecification(registry,axis,false,resolveIri),weights:Object.freeze(weights),propertyWeight,unionAggregations:Object.freeze(unionAggregations),missing:Object.freeze({iri:missing.iri,version:missing.version}),ties,penalty});
 }

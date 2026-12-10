@@ -609,3 +609,15 @@ test("literal parent candidate expands derived RGB evidence into a recursive can
  assert.equal(childGeometry.anchors.length,3);
  assert.deepEqual([...new Set(childGeometry.series.find(series=>series.key==="urn:candidate")!.vertices.map(vertex=>vertex.branchId))].sort(),["d","j","p"]);
 });
+
+test("Tensor registry lookup expands CURIEs in the function node namespace without rewriting FCT XML",()=>{
+ const tree=fixture();
+ tree.attributes["xmlns:t"]=MUI;
+ const axis=get(tree,"e").children.find(node=>node.name==="axis")!;
+ axis.children=[n("metricCurie","metric",{iri:"t:LevenshteinDistance",version:"1.0.0"}),n("weightCurie","weight",{feature:"f"},[],"5")];
+ const before=JSON.stringify(tree);
+ const plan=compileTensorAuthoring(tree,registry);
+ assert.equal(plan.prototype.axes[0].features[0].children[0].specification.metric?.iri,MUI+"LevenshteinDistance");
+ assert.equal(JSON.stringify(tree),before);
+ assert.match(serializeFctQuery(tree),/iri="t:LevenshteinDistance"/);
+});

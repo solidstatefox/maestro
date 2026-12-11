@@ -11,6 +11,7 @@ Working branch: `feat/selected-maestro-todos-20261205`
 - [ ] **Make every loading indicator report its current lifecycle phase.** Spinners/timers should say what the operation is doing (checking cache, queued, dispatched/executing, fetching a page/batch, validating, persisting, completing, etc.) rather than keeping a generic label for the entire operation.
 - [ ] **Investigate and repair missing GraphServerMetadata capability discovery.** Ensure selected graph servers initiate the canonical metadata load, distinguish unsupported features from failed discovery, and retain useful server diagnostics.
 - [ ] **Keep the Inference and Sponger section header permanently visible.** The heading must remain present during discovery, after successful discovery with no supported options, and on discovery failure.
+- [ ] **Make the default Record Categories filter LOD-backed.** When a Category is selected, dereference that Category's `rdf:type` IRI using the Linked Data lookup path, inspect the returned RDF graph to discover its properties, and restrict the default Record viewer to properties applicable to the selected Categories. Preserve the existing graph-server Record description and behavior when no Category is selected; treat external lookup failure as non-fatal and retain local properties.
 
 ## Audit findings
 

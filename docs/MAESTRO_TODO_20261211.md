@@ -62,3 +62,11 @@ The old shared-scope timer path remains in the consumers listed above. Numeric f
 - [ ] Present discovery failures through the normal application-wide error popover pattern, reusing its established styling and interaction rather than introducing section-specific error UI.
 - [ ] Ensure the popover contains the complete error detail, including Virtuoso/SPARQL request and response diagnostics (request URL, method, headers/body, response status, headers, and response body where available).
 - [ ] Remove the bespoke Inference and Sponger copy button from the section; rely on the standard error-popover copy affordance. Do not add a separate copy button beside the explanation or error field.
+
+
+## Inference and Sponger capability discovery authority regression (2026-12-11)
+
+- [ ] Fix Graph-server capability discovery reporting `Query has no explicit active XState workspace/view authority` for endpoints that should be independently probed. Trace the discovery request through the active XState workspace/view lifecycle and provide the real, current authority context; do not bypass the authority guard or manufacture authority headers.
+- [ ] Ensure capability options are scoped to the currently selected endpoint. Do not reuse URIBurner (UB) capabilities for other endpoints merely because their own discovery failed; distinguish “probing failed” from “endpoint does not support Virtuoso”.
+- [ ] Correct UK Parliament endpoint identification: investigate why it is still classified as non-Virtuoso while other endpoints fall back to URIBurner options. Base the classification on that endpoint's own successful identity/capability evidence, not stale metadata or a failed probe.
+- [ ] Add regression tests covering active XState workspace/view authority, endpoint-specific capability isolation, discovery failure versus unsupported capability, and correct UK Parliament / Virtuoso identity classification.

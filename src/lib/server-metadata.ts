@@ -384,7 +384,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     software = { product: "Generic SPARQL Server", version: null, buildDate: "" };
     onSoftware?.(software);
     const discoveredAt = new Date().toISOString();
-    const payload = { schemaVersion: 2 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES,
+    const payload = { schemaVersion: 3 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES,
       bif: { complete: true as const, functionCount: 0, functions: [] as BifFunctionMetadata[] },
       responseDigest: await digestText(JSON.stringify(software)) };
     return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
@@ -401,7 +401,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   // Do not infer it again from the registry count response.
   if (count === 0) {
     const discoveredAt = new Date().toISOString();
-    const payload = { schemaVersion: 2 as const, endpoint, discoveredAt, software, reasoning,
+    const payload = { schemaVersion: 3 as const, endpoint, discoveredAt, software, reasoning,
       bif: { complete: true as const, functionCount: 0, functions: [] as BifFunctionMetadata[] },
       responseDigest: await digestText(countResult.__responseDigest ?? "") };
     return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
@@ -514,7 +514,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   if (functions.length !== count)
     throw new Error(`Virtuoso BIF catalog partially loaded: ${functions.length} of ${count} functions are available. Successful batches were retained; failed batches were logged.`);
   const discoveredAt = new Date().toISOString();
-  const payload = { schemaVersion: 2 as const, endpoint, discoveredAt, software, reasoning,
+  const payload = { schemaVersion: 3 as const, endpoint, discoveredAt, software, reasoning,
     bif: { complete: true as const, functionCount: count, functions },
     responseDigest: await digestText(responseDigests.join("\n")) };
   return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
@@ -727,7 +727,7 @@ export async function readPersistedGraphServerMetadata(endpoint: string, signal:
   if (typeof json !== "string" || typeof digest !== "string") return null;
   try {
     const parsed = decodePersistedMetadata(json);
-    if (parsed.schemaVersion !== 2 || parsed.endpoint !== endpoint ||
+    if (parsed.schemaVersion !== 3 || parsed.endpoint !== endpoint ||
         parsed.reasoning?.complete !== true || !Array.isArray(parsed.reasoning.inferenceRuleSets) || !Array.isArray(parsed.reasoning.sameAsValues) || !Array.isArray(parsed.reasoning.ifpValues) || !Array.isArray(parsed.reasoning.spongerModes) || parsed.bif?.complete !== true || !Array.isArray(parsed.bif.functions) ||
         parsed.bif.functionCount !== parsed.bif.functions.length ||
         parsed.metadataDigest !== digest) return null;

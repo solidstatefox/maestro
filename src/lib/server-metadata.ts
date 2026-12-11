@@ -22,6 +22,90 @@ export type GraphServerSoftware = {
   version: string | null;
   buildDate: string;
 };
+export type GraphServerReasoningCapabilities = {
+  complete: true;
+  inferenceRuleSets: string[];
+  sameAsValues: string[];
+  ifpValues: string[];
+  spongerModes: string[];
+  spongerOnModes: string[];
+  customInferenceRuleSets: boolean;
+};
+
+export const VIRTUOSO_INFERENCE_RULE_CANDIDATES = [
+  "urn:rdfs:subclass:subproperty:inference:rules",
+  "urn:owl:equivalent:class:inference:rules",
+  "urn:relationships:ontology:inference:rules",
+  "urn:class:inf",
+  "http://www.w3.org/2002/07/owl#",
+  "skos-trans", "facets", "b3s", "b3sifp", "eqinf", "ldp", "oplweb",
+  "virtrdf-label", "virtrdf-ifp", "virtrdf-url", "virtrdf-hashtag",
+  "virtrdf-meta-entity-class", "virtrdf-eturtle-containers", "virtpivot-rules",
+  "urn:det:rdf:label", "cciso", "ActivityStreamsMap", "asEquivalent",
+  "rel-me-auth", "urn:analytics:acqof:rule", "urn:com.openlinksw.outarde:inference",
+  "http://linkeddata.uriburner.com/dataspace",
+  "urn:why-the-triple-is-the-wrong-grain:equivalent-class-rules",
+] as const;
+
+export function isUnsupportedVirtuosoCapabilityError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /SPARQL HTTP (?:400|500|501)\b/i.test(message) &&
+    /(?:SP031|syntax error|unknown pragma|invalid pragma|unsupported pragma|unknown inference|unknown rule|rule set.*(?:not found|unknown|undefined)|not defined|undefined)/i.test(message);
+}
+
+const EMPTY_REASONING_CAPABILITIES: GraphServerReasoningCapabilities = {
+  complete: true, inferenceRuleSets: [], sameAsValues: [], ifpValues: [],
+  spongerModes: [], spongerOnModes: [], customInferenceRuleSets: false,
+};
+
+function sparqlString(value: string): string {
+  return '"' + value.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+}
+
+async function probeVirtuosoCapability(endpoint: string, define: string, signal?: AbortSignal,
+  transport: SparqlTransport = attributedSparqlFetch, requestTimeoutMs = 0): Promise<boolean> {
+  try {
+    await select(endpoint, define + "\nASK { }", signal, transport, requestTimeoutMs);
+    return true;
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    if (isUnsupportedVirtuosoCapabilityError(error)) return false;
+    throw error;
+  }
+}
+
+export async function discoverGraphServerReasoningCapabilities(endpoint: string, signal?: AbortSignal,
+  transport: SparqlTransport = attributedSparqlFetch, requestTimeoutMs = 0): Promise<GraphServerReasoningCapabilities> {
+  const probes: Array<{kind: "inference" | "sameAs" | "ifp" | "sponger"; value: string; define: string}> = [];
+  for (const value of VIRTUOSO_INFERENCE_RULE_CANDIDATES)
+    probes.push({kind:"inference",value,define:"DEFINE input:inference " + sparqlString(value)});
+  for (const value of ["SAME_AS_OFF","SAME_AS_S","SAME_AS_O","SAME_AS_S_O","SAME_AS","SAME_AS_P"])
+    probes.push({kind:"sameAs",value,define:"DEFINE input:same-as " + sparqlString(value)});
+  for (const value of ["IFP_OFF","IFP_S","IFP_O","IFP"])
+    probes.push({kind:"ifp",value,define:"DEFINE input:ifp " + sparqlString(value)});
+  probes.push(
+    {kind:"sponger",value:"soft",define:'DEFINE get:soft "soft"'},
+    {kind:"sponger",value:"replace",define:'DEFINE get:soft "replace"'},
+    {kind:"sponger",value:"grab-all",define:'DEFINE input:grab-all "yes"'},
+    {kind:"sponger",value:"grab-seealso",define:'DEFINE input:grab-all "yes"\nDEFINE input:grab-seealso <http://www.w3.org/2000/01/rdf-schema#seeAlso>'},
+    {kind:"sponger",value:"grab-everything",define:'DEFINE input:grab-all "yes"\nDEFINE input:grab-intermediate "yes"'},
+  );
+  const found: Record<string, string[]> = {inference:[],sameAs:[],ifp:[],sponger:[]};
+  for (let offset=0; offset<probes.length; offset+=4) {
+    signal?.throwIfAborted();
+    const batch=probes.slice(offset,offset+4);
+    const results=await Promise.all(batch.map(async probe=>({probe,ok:await probeVirtuosoCapability(endpoint,probe.define,signal,transport,requestTimeoutMs)})));
+    for (const {probe,ok} of results) if(ok) found[probe.kind].push(probe.value);
+  }
+  const spongerModes=found.sponger;
+  return {
+    complete:true, inferenceRuleSets:found.inference, sameAsValues:found.sameAs,
+    ifpValues:found.ifp, spongerModes,
+    spongerOnModes:spongerModes.length ? ["describe","all"] : [],
+    customInferenceRuleSets:true,
+  };
+}
+
 
 const select = async (
   endpoint: string,
@@ -139,7 +223,7 @@ export type BifFunctionMetadata = {
   raw: Record<string, BifMetadataTerm | BifMetadataTerm[] | null>;
 };
 export type GraphServerMetadata = {
-  schemaVersion: 1; endpoint: string; discoveredAt: string; software: GraphServerSoftware;
+  schemaVersion: 2; endpoint: string; discoveredAt: string; software: GraphServerSoftware;
   bif: { complete: true; functionCount: number; functions: BifFunctionMetadata[] };
   responseDigest: string;
   metadataDigest: string;
@@ -249,7 +333,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     software = { product: "Generic SPARQL Server", version: null, buildDate: "" };
     onSoftware?.(software);
     const discoveredAt = new Date().toISOString();
-    const payload = { schemaVersion: 1 as const, endpoint, discoveredAt, software,
+    const payload = { schemaVersion: 2 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES,
       bif: { complete: true as const, functionCount: 0, functions: [] as BifFunctionMetadata[] },
       responseDigest: await digestText(message) };
     return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
@@ -258,12 +342,13 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     software = { product: "Generic SPARQL Server", version: null, buildDate: "" };
     onSoftware?.(software);
     const discoveredAt = new Date().toISOString();
-    const payload = { schemaVersion: 1 as const, endpoint, discoveredAt, software,
+    const payload = { schemaVersion: 2 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES,
       bif: { complete: true as const, functionCount: 0, functions: [] as BifFunctionMetadata[] },
       responseDigest: await digestText(JSON.stringify(software)) };
     return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
   }
   onSoftware?.(software);
+  const reasoning = await discoverGraphServerReasoningCapabilities(endpoint, signal, transport, requestTimeoutMs);
   const countResult = await select(endpoint, bifCountQuery(), signal, transport, requestTimeoutMs);
   const countRow = countResult.results?.bindings?.[0] as BifRow | undefined;
   const count = integerTerm(term(countRow?.count));
@@ -272,7 +357,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   // Do not infer it again from the registry count response.
   if (count === 0) {
     const discoveredAt = new Date().toISOString();
-    const payload = { schemaVersion: 1 as const, endpoint, discoveredAt, software,
+    const payload = { schemaVersion: 2 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES,
       bif: { complete: true as const, functionCount: 0, functions: [] as BifFunctionMetadata[] },
       responseDigest: await digestText(countResult.__responseDigest ?? "") };
     return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
@@ -385,14 +470,14 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   if (functions.length !== count)
     throw new Error(`Virtuoso BIF catalog partially loaded: ${functions.length} of ${count} functions are available. Successful batches were retained; failed batches were logged.`);
   const discoveredAt = new Date().toISOString();
-  const payload = { schemaVersion: 1 as const, endpoint, discoveredAt, software,
+  const payload = { schemaVersion: 2 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES,
     bif: { complete: true as const, functionCount: count, functions },
     responseDigest: await digestText(responseDigests.join("\n")) };
   return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
 }
 const graphServerMetadataCache = new Map<string, GraphServerMetadata>();
 const graphServerMetadataLoads = new Map<string, Promise<GraphServerMetadata>>();
-const GRAPH_SERVER_METADATA_STORAGE_PREFIX = "maestro-graph-server-metadata-v1:";
+const GRAPH_SERVER_METADATA_STORAGE_PREFIX = "maestro-graph-server-metadata-v2:";
 function graphServerMetadataStorageKey(endpoint: string): string {
   return GRAPH_SERVER_METADATA_STORAGE_PREFIX + encodeURIComponent(endpoint.trim());
 }
@@ -404,14 +489,14 @@ export function getCachedGraphServerMetadata(endpoint: string): GraphServerMetad
 
 /** Hydrate or replace the process-local catalog from a validated source. */
 export function rememberGraphServerMetadata(metadata: GraphServerMetadata): void {
-  if (metadata.bif.complete !== true || metadata.bif.functionCount !== metadata.bif.functions.length)
+  if (metadata.reasoning?.complete !== true || metadata.bif.complete !== true || metadata.bif.functionCount !== metadata.bif.functions.length)
     throw new Error("Only a complete Graph Server metadata catalog can be cached.");
   graphServerMetadataCache.set(metadata.endpoint.trim(), metadata);
 }
 
 function validateGraphServerMetadata(metadata: GraphServerMetadata, endpoint: string): Promise<boolean> {
-  if (metadata.schemaVersion !== 1 || metadata.endpoint !== endpoint ||
-      metadata.bif?.complete !== true || !Array.isArray(metadata.bif.functions) ||
+  if (metadata.schemaVersion !== 2 || metadata.endpoint !== endpoint ||
+      metadata.reasoning?.complete !== true || !Array.isArray(metadata.reasoning.inferenceRuleSets) || !Array.isArray(metadata.reasoning.sameAsValues) || !Array.isArray(metadata.reasoning.ifpValues) || !Array.isArray(metadata.reasoning.spongerModes) || metadata.bif?.complete !== true || !Array.isArray(metadata.bif.functions) ||
       metadata.bif.functionCount !== metadata.bif.functions.length) return Promise.resolve(false);
   const { metadataDigest, ...payload } = metadata;
   return digestText(JSON.stringify(payload)).then(digest => Boolean(metadataDigest && digest === metadataDigest)).catch(() => false);
@@ -593,8 +678,8 @@ export async function readPersistedGraphServerMetadata(endpoint: string, signal:
   if (typeof json !== "string" || typeof digest !== "string") return null;
   try {
     const parsed = decodePersistedMetadata(json);
-    if (parsed.schemaVersion !== 1 || parsed.endpoint !== endpoint ||
-        parsed.bif?.complete !== true || !Array.isArray(parsed.bif.functions) ||
+    if (parsed.schemaVersion !== 2 || parsed.endpoint !== endpoint ||
+        parsed.reasoning?.complete !== true || !Array.isArray(parsed.reasoning.inferenceRuleSets) || !Array.isArray(parsed.reasoning.sameAsValues) || !Array.isArray(parsed.reasoning.ifpValues) || !Array.isArray(parsed.reasoning.spongerModes) || parsed.bif?.complete !== true || !Array.isArray(parsed.bif.functions) ||
         parsed.bif.functionCount !== parsed.bif.functions.length ||
         parsed.metadataDigest !== digest) return null;
     const { metadataDigest, ...payload } = parsed;
@@ -605,7 +690,7 @@ export async function readPersistedGraphServerMetadata(endpoint: string, signal:
 /** Replace the RDF metadata only after a complete, digest-verified introspection. */
 export async function persistGraphServerMetadata(metadata: GraphServerMetadata, signal: AbortSignal,
   scope: MaestroQueryScope): Promise<void> {
-  if (metadata.bif.complete !== true || metadata.bif.functionCount !== metadata.bif.functions.length)
+  if (metadata.reasoning?.complete !== true || metadata.bif.complete !== true || metadata.bif.functionCount !== metadata.bif.functions.length)
     throw new Error("Only a complete Graph Server BIF catalog can be persisted.");
   const { metadataDigest, ...payload } = metadata;
   if (!metadataDigest || await digestText(JSON.stringify(payload)) !== metadataDigest)

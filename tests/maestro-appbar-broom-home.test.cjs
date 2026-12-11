@@ -22,7 +22,9 @@ test('broom action repeats Home reset behavior and clears the graph text field',
   assert.ok(start >= 0 && end > start, 'broom action tooltip should exist');
   const button = source.slice(start - 450, end);
   assert.match(button, /resetQuery\(\)/);
-  assert.match(button, /workspace\.setQueryAttribute\("addr", "\$ALL\$"\)/);
+  assert.match(button, /fctQueryExecutionAddress\(workspace\.queryXml\)/);
+  assert.match(button, /workspace\.setQueryAttribute\("addr", server \? `\$ALL\$@\$\{server\}` : "\$ALL\$"\)/);
+  assert.match(button, /currentAddr\.slice\(currentAddr\.indexOf\("@"\) \+ 1\)/);
   assert.match(button, /setSearch\(""\)/);
   assert.match(button, /if \(centralTab === "groups"\) setCentralTab\("results"\)/);
   assert.match(button, /setSearchPipelineRun\(\(current\) => current \+ 1\)/);

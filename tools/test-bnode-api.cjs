@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
 const vm = require('node:vm');
-const filename = path.resolve(process.cwd(), 'src/lib/bnode.ts');
+const filename = path.resolve(process.cwd(), 'src/lib/bnode/index.ts');
 const input = fs.readFileSync(filename, 'utf8');
 const compiled = ts.transpileModule(input, {
   fileName: filename,
@@ -29,7 +29,7 @@ assert.equal(fctVarExports.fctOutputCountVar("a"), "?a_out_ct");
 assert.equal(fctVarExports.fctOutputColumnVar("a", "c1"), "?a_out_c1");
 assert.equal(fctVarExports.fctOutputVar("a", "n"), "?a_ct");
 assert.equal(fctVarExports.fctOutputColumnVar("a", "min"), "?a_out_min");
-const sandbox = { exports: moduleExports, require: (name) => name === "../fct-inline-expressions" ? fctVarExports : require(name), JSON, Map, Error, RegExp, String, Boolean, Array, Object };
+const sandbox = { exports: moduleExports, require: (name) => name === "../fct-inline-expressions" ? fctVarExports : name === "./lifecycle" ? {} : require(name), JSON, Map, Error, RegExp, String, Boolean, Array, Object };
 vm.runInNewContext(compiled, sandbox, { filename });
 const api = moduleExports;
 

@@ -15,6 +15,7 @@ on:
       - 'src/canvas/controllers/record-session-controller.tsx'
       - 'src/canvas/right/record.tsx'
       - 'src/canvas/right/pane.tsx'
+      - 'tools/test-bnode-api.cjs'
       - 'tests/maestro-bnode-lazy-fetch.test.cjs'
       - 'src/lib/bnode/index.ts'
       - 'src/lib/fct-inline-expressions.ts'

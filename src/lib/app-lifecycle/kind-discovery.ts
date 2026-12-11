@@ -1,4 +1,5 @@
 import { assign, createActor, fromPromise, setup } from "xstate";
+import { createMaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 
 export type KindDiscoveryResult = { kinds: string[]; incomplete: boolean };
 type Context = { key: string; result: KindDiscoveryResult | null; error: string; execute: ((signal: AbortSignal) => Promise<KindDiscoveryResult>) | null };
@@ -32,12 +33,15 @@ export function createMaestroKindDiscoveryController() {
   let snapshot = freshActor().getSnapshot();
   let subscription: { unsubscribe(): void } | null = null;
   const listeners = new Set<() => void>();
+  const clock = createMaestroOperationClock();
   const publish = () => { for(const listener of listeners) listener(); };
   return {
     start() { if(actor) return; actor=freshActor(); subscription=actor.subscribe(s=>{ snapshot=s; publish(); }); actor.start(); },
-    stop() { subscription?.unsubscribe(); subscription=null; actor?.stop(); actor=null; snapshot=freshActor().getSnapshot(); publish(); },
-    execute(key: string, run: NonNullable<Context["execute"]>) { actor?.send({type:"EXECUTE",key,execute:run}); },
-    clear() { actor?.send({type:"CLEAR"}); },
+    stop() { clock.stop(); subscription?.unsubscribe(); subscription=null; actor?.stop(); actor=null; snapshot=freshActor().getSnapshot(); publish(); },
+    execute(key: string, run: NonNullable<Context["execute"]>) { clock.reset(); actor?.send({type:"EXECUTE",key,execute:run}); },
+    clear() { clock.stop(); actor?.send({type:"CLEAR"}); },
+    getClock: () => clock,
+    getClockId: () => clock.id,
     getSnapshot: () => snapshot,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
   };

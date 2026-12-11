@@ -50,7 +50,7 @@ export const VIRTUOSO_INFERENCE_RULE_CANDIDATES = [
 export function isUnsupportedVirtuosoCapabilityError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
   return /SPARQL HTTP (?:400|500|501)\b/i.test(message) &&
-    /(?:SP031|syntax error|unknown pragma|invalid pragma|unsupported pragma|unknown inference|unknown rule|rule set.*(?:not found|unknown|undefined)|not defined|undefined)/i.test(message);
+    /(?:SP031|syntax error|unknown pragma|invalid pragma|unsupported pragma|unknown inference|unknown rule|rule set.*(?:not found|unknown|undefined|does not exist)|not defined|undefined)/i.test(message);
 }
 
 const EMPTY_REASONING_CAPABILITIES: GraphServerReasoningCapabilities = {
@@ -86,9 +86,9 @@ export async function discoverGraphServerReasoningCapabilities(endpoint: string,
   probes.push(
     {kind:"sponger",value:"soft",define:'DEFINE get:soft "soft"'},
     {kind:"sponger",value:"replace",define:'DEFINE get:soft "replace"'},
-    {kind:"sponger",value:"grab-all",define:'DEFINE input:grab-all "yes"'},
-    {kind:"sponger",value:"grab-seealso",define:'DEFINE input:grab-all "yes"\nDEFINE input:grab-seealso <http://www.w3.org/2000/01/rdf-schema#seeAlso>'},
-    {kind:"sponger",value:"grab-everything",define:'DEFINE input:grab-all "yes"\nDEFINE input:grab-intermediate "yes"'},
+    {kind:"sponger",value:"grab-all",define:'DEFINE input:grab-all "yes"\nDEFINE input:grab-depth 5\nDEFINE input:grab-limit 100'},
+    {kind:"sponger",value:"grab-seealso",define:'DEFINE input:grab-all "yes"\nDEFINE input:grab-depth 5\nDEFINE input:grab-limit 200\nDEFINE input:grab-seealso <http://www.w3.org/2000/01/rdf-schema#seeAlso>\nDEFINE input:grab-seealso <http://xmlns.com/foaf/0.1/seeAlso>'},
+    {kind:"sponger",value:"grab-everything",define:'DEFINE input:grab-all "yes"\nDEFINE input:grab-intermediate "yes"\nDEFINE input:grab-depth 5\nDEFINE input:grab-limit 500\nDEFINE input:grab-seealso <http://www.w3.org/2000/01/rdf-schema#seeAlso>\nDEFINE input:grab-seealso <http://xmlns.com/foaf/0.1/seeAlso>'},
   );
   const found: Record<string, string[]> = {inference:[],sameAs:[],ifp:[],sponger:[]};
   for (let offset=0; offset<probes.length; offset+=4) {

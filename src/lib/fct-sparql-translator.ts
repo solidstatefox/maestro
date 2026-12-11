@@ -891,8 +891,11 @@ function compileConstraints(
       const options: SparqlDirective[] = [];
       const inference = node.attributes.inference?.trim();
       if (inference) options.push({ name: "input:inference", value: inference });
-      if (["yes", "true", "1"].includes((node.attributes.same_as ?? "").trim().toLowerCase())) {
-        options.push({ name: "input:same-as", value: "yes" });
+      const nodeSameAs = (node.attributes.same_as ?? "").trim();
+      if (nodeSameAs) {
+        const value = ["yes", "true", "1"].includes(nodeSameAs.toLowerCase()) ? "SAME_AS_S_O" : nodeSameAs;
+        if (["SAME_AS_OFF", "SAME_AS_S", "SAME_AS_O", "SAME_AS_S_O", "SAME_AS", "SAME_AS_P"].includes(value))
+          options.push({ name: "input:same-as", value });
       }
       const relationshipPattern: SparqlPattern = node.name === "property"
         ? { kind: "triple", subject, predicate, object: related, ...(options.length ? { options } : {}) }

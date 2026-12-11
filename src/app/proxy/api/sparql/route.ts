@@ -635,9 +635,9 @@ async function handlePost(request: Request) {
       // Linked Data dereferencing is additive to the graph-server SELECT. It
       // runs for every URI Record, even when local rows exist or the local
       // endpoint failed; an external failure never discards local data.
-      const linkedDataPromise = termType === "uri"
+      const linkedDataPromise: Promise<LinkedDataDescription> = termType === "uri"
         ? fetchLinkedDataDescription(iri as string, request.signal)
-        : Promise.resolve({ status: "skipped" as const, triples: [] });
+        : Promise.resolve({ status: "skipped", requestedUrl: "", triples: [] });
       const [linkedData, categoryLinkedData] = await Promise.all([linkedDataPromise, categoryLinkedDataPromise]);
       const categoryProperties = typeof typeFilter === "string"
         ? discoverLinkedDataCategoryProperties(categoryLinkedData, typeFilter)

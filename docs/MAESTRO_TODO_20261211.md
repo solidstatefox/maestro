@@ -40,7 +40,7 @@ The old shared-scope timer path remains in the consumers listed above. Numeric f
 
 - [x] Omit disabled Same As / IFP Virtuoso pragmas from ordinary FCT SPARQL; keep explicit enabled selections.
 - [x] Scope displayed selected-server metadata to its endpoint identity so stale capabilities cannot label a different endpoint.
-- [x] Add a copy action for complete graph-server capability-discovery errors in Inference and Sponger.
+- [ ] Replace the bespoke Inference and Sponger discovery-error presentation with the standard application-wide error popover; remove the section-specific copy button.
 - [x] Make ButtonGroup bookend rounding apply to any direct child control, including non-native button triggers.
 - [ ] Diagnose the UK Parliament Categories / Graphs HTTP 200 plain-text error and ensure the generic-endpoint FCT compiler emits portable SPARQL.
 - [ ] Diagnose the vector-demo Graphs query SP031 syntax error independently of its Sponger RDF_GRAB permission failure; add exact compiler regressions.
@@ -54,3 +54,11 @@ The old shared-scope timer path remains in the consumers listed above. Numeric f
 - [x] Confirm the selected visual Theme item already uses Lucide `SwatchBook`; add a regression assertion to prevent icon drift.
 - [x] Fix graph-discovery language filtering to use positive standard RDF term predicates (`isIRI` / `isBlank`) instead of serializing the pseudo-function `!isLiteral`, which caused Virtuoso's Graphs discovery syntax error.
 - [x] Add a compiler regression that compiles a vector-demo Graphs discovery query and asserts the portable filter expression.
+
+
+## Inference and Sponger error presentation (2026-12-11)
+
+- [ ] Keep the existing explanatory text in the Inference and Sponger Settings section, but remove the bespoke inline red discovery-error message.
+- [ ] Present discovery failures through the normal application-wide error popover pattern, reusing its established styling and interaction rather than introducing section-specific error UI.
+- [ ] Ensure the popover contains the complete error detail, including Virtuoso/SPARQL request and response diagnostics (request URL, method, headers/body, response status, headers, and response body where available).
+- [ ] Remove the bespoke Inference and Sponger copy button from the section; rely on the standard error-popover copy affordance. Do not add a separate copy button beside the explanation or error field.

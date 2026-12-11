@@ -17,4 +17,5 @@ test("Record description clock is owned by the Record session and replaced on se
   assert.match(interfaces, /recordDescriptionClock\?: MaestroOperationClock/);
   assert.match(controller, /recordDescriptionClock: own\.recordLifecycle\.getClock\("description"\)/);
   assert.match(pane, /operationClock=\{workspace\.recordDescriptionClock\}/);
+  assert.match(pane, /operationClock=\{isDescribing \? workspace\.recordDescriptionClock : undefined\}/);
 });

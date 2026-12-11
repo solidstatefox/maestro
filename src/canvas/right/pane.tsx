@@ -790,7 +790,8 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
               ) : selectedRecordTermType !== "bnode" && recordFormatPreferenceLoaded && recordFormatEnabled && selectedUri && !recordDescriptionError && (isDescribing || isLoadingRecordPolicy || isFormattingRecord || isValidatingRecord) ? (
                 <FormattedRecordSkeleton
                   label={recordPolicy && selectedRecordTemplateUri ? ("Loading record (formatted)") : "Loading record"}
-                  clockScope={recordPolicy && selectedRecordTemplateUri ? "policies" : isDescribing ? "record" : "policies"}
+                  clockScope={recordPolicy && selectedRecordTemplateUri ? "policies" : undefined}
+                  operationClock={isDescribing ? workspace.recordDescriptionClock : undefined}
                   state="loading"
                 />
               ) : selectedRecordTermType !== "bnode" && currentFormattedRecordHtml ? (

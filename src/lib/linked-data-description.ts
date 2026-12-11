@@ -116,11 +116,15 @@ export async function fetchLinkedDataDescription(iri: string, requestSignal: Abo
       } else {
         parsed = await parseRdfDocument(body, extension, finalUrl) as LinkedDataTriple[];
       }
+      // A redirected document may describe its final URI rather than the
+      // original alias. Preserve the requested fragment when checking both.
+      const redirectedResource = finalUrl + requested.hash;
+      const targetIris = new Set([iri, redirectedResource]);
       // Keep only direct statements about the requested resource. The
       // endpoint's bounded DESCRIBE remains authoritative for its own graph.
       const triples = parsed.filter(triple =>
-        (triple.subject.termType === "NamedNode" && triple.subject.value === iri) ||
-        (triple.object.termType === "NamedNode" && triple.object.value === iri));
+        (triple.subject.termType === "NamedNode" && targetIris.has(triple.subject.value)) ||
+        (triple.object.termType === "NamedNode" && targetIris.has(triple.object.value)));
       return { status: "complete", requestedUrl: iri, finalUrl, triples };
     }
     throw new Error("Linked Data redirect limit exceeded.");

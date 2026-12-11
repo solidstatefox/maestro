@@ -56,6 +56,7 @@ let observationQueryAddr = "";
 /** Keep observations bound to the query that supplied the URI, not mutable cookies. */
 export function setObservationQueryAddr(addr: string) { const next = addr.trim(); if (observationQueryAddr !== next) { observationQueryAddr = next; publishUriLabels(); } }
 function subjectStatusKey(uri: string) { return observationQueryAddr ? `${observationQueryAddr}\\u0000${uri}` : uri; }
+export function knownUriIsSubject(uri: string): boolean | undefined { hydrate(); return uriToIsSubject.get(subjectStatusKey(uri)); }
 let observationLifecycleListenersRegistered = false;
 let observationFlushInFlight = false;
 let observationTimer: ReturnType<typeof setTimeout> | undefined;

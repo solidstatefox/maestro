@@ -557,23 +557,14 @@ async function handlePost(request: Request) {
             ?recordType <http://www.w3.org/2000/01/rdf-schema#subClassOf>* <${typeFilter}> .
           }`
         : "";
-      // A selected Category is itself dereferenced as Linked Data. Its SHACL
-      // property shapes and domain/range declarations determine the eligible
-      // predicates; failed/empty external metadata never suppresses local rows.
-      const categoryLinkedData = typeof typeFilter === "string"
-        ? await fetchLinkedDataDescription(typeFilter, request.signal)
-        : { status: "skipped" as const, triples: [] };
-      const categoryProperties = typeof typeFilter === "string"
-        ? discoverLinkedDataCategoryProperties(categoryLinkedData, typeFilter)
-        : { outgoing: [] as string[], incoming: [] as string[] };
-      const schemaPropertyFilter = (facet: "domain" | "range") => {
-        const properties = facet === "domain" ? categoryProperties.outgoing : categoryProperties.incoming;
-        return properties.length
-          ? `FILTER(?predicate IN (${properties.map(property => `<${property}>`).join(", ")}))`
-          : "";
-      };
-      const outgoingSchemaFilter = schemaPropertyFilter("domain");
-      const incomingSchemaFilter = schemaPropertyFilter("range");
+      // Start Category dereferencing while the graph-server Record SELECT runs.
+      // Its result is applied after the SELECT so a slow/unavailable LOD host
+      // never delays or suppresses the local Record description.
+      const categoryLinkedDataPromise = typeof typeFilter === "string"
+        ? fetchLinkedDataDescription(typeFilter, request.signal)
+        : Promise.resolve({ status: "skipped" as const, triples: [] });
+      const outgoingSchemaFilter = "";
+      const incomingSchemaFilter = "";
       // JSON.stringify escapes the validated BCP-47 language for SPARQL.
       const allowedLiteral = `FILTER(${preferredLanguage === "all" ? "true" : `!isLiteral(?object) || DATATYPE(?object) != <http://www.w3.org/1999/02/22-rdf-syntax-ns#langString> || LANGMATCHES(LANG(?object), ${JSON.stringify(preferredLanguage)})`})`;
       // Literal focus nodes have only incoming roles. The object is the focus
@@ -644,9 +635,16 @@ async function handlePost(request: Request) {
       // Linked Data dereferencing is additive to the graph-server SELECT. It
       // runs for every URI Record, even when local rows exist or the local
       // endpoint failed; an external failure never discards local data.
-      const linkedData = termType === "uri"
-        ? await fetchLinkedDataDescription(iri as string, request.signal)
-        : { status: "skipped" as const, triples: [] };
+      const linkedDataPromise = termType === "uri"
+        ? fetchLinkedDataDescription(iri as string, request.signal)
+        : Promise.resolve({ status: "skipped" as const, triples: [] });
+      const [linkedData, categoryLinkedData] = await Promise.all([linkedDataPromise, categoryLinkedDataPromise]);
+      const categoryProperties = typeof typeFilter === "string"
+        ? discoverLinkedDataCategoryProperties(categoryLinkedData, typeFilter)
+        : { outgoing: [] as string[], incoming: [] as string[] };
+      const categoryOutgoing = new Set(categoryProperties.outgoing);
+      const categoryIncoming = new Set(categoryProperties.incoming);
+      const categoryPropertyFilterActive = categoryOutgoing.size > 0 || categoryIncoming.size > 0;
       type RecordBinding = { type: string; value: string; datatype?: string; "xml:lang"?: string };
       const merged = new Map<string, { subject: RecordBinding; predicate: RecordBinding; object: RecordBinding; sources: Set<string> }>();
       const normalizeTerm = (term: RecordBinding): RecordBinding => {
@@ -680,10 +678,26 @@ async function handlePost(request: Request) {
       for (const triple of linkedData.triples) {
         addTriple(linkedTerm(triple.subject),linkedTerm(triple.predicate),linkedTerm(triple.object),"linked-data");
       }
-      const bindings = [...merged.values()].map(triple => ({
-        subject:triple.subject,predicate:triple.predicate,object:triple.object,
-        source:{type:"literal",value:[...triple.sources].sort().join(" ")},
-      }));
+      const bindings = [...merged.values()]
+        .filter(triple => {
+          if (!categoryPropertyFilterActive) return true;
+          const predicate = triple.predicate.value;
+          // Keep the Record's type and label statements so the Category
+          // selector and display title remain available after property filtering.
+          if (predicate === "http://www.w3.org/1999/02/22-rdf-syntax-ns#type" ||
+              predicate === "http://www.w3.org/2000/01/rdf-schema#label") return true;
+          if (triple.subject.type === "uri" && triple.subject.value === iri)
+            return categoryOutgoing.has(predicate);
+          if (triple.object.type === "uri" && triple.object.value === iri)
+            return categoryIncoming.has(predicate);
+          // Preserve nested blank-node statements belonging to an allowed
+          // property value; only direct Record properties are category-filtered.
+          return true;
+        })
+        .map(triple => ({
+          subject:triple.subject,predicate:triple.predicate,object:triple.object,
+          source:{type:"literal",value:[...triple.sources].sort().join(" ")},
+        }));
       const fallbackHead = { vars: ["subject","predicate","object"] };
       const baseHead = hasRecordColumns && parsed ? parsed.head : fallbackHead;
       const baseResults = hasRecordColumns && parsed ? parsed.results : { bindings: [] };

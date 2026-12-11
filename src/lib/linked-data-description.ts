@@ -62,7 +62,6 @@ async function boundedResponseText(response: Response): Promise<string> {
 
 export type LinkedDataCategoryProperties = { outgoing: string[]; incoming: string[] };
 
-const RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const SH_PROPERTY = "http://www.w3.org/ns/shacl#property";
 const SH_PATH = "http://www.w3.org/ns/shacl#path";
 const RDFS_SUBCLASS = "http://www.w3.org/2000/01/rdf-schema#subClassOf";

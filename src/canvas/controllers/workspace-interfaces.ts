@@ -420,7 +420,7 @@ export type RecordPaneWorkspace = Pick<WorkspaceController,
   | "validateSelectedRecord"
   | "workspaceTab"
   | "viewProvider"
-> & { recordDescriptionClock?: MaestroOperationClock | null };
+> & { recordDescriptionClock?: MaestroOperationClock };
 
 export type SettingsPaneWorkspace = Pick<WorkspaceController,
   | "fctEndpoints"

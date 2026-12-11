@@ -791,7 +791,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                 <FormattedRecordSkeleton
                   label={recordPolicy && selectedRecordTemplateUri ? ("Loading record (formatted)") : "Loading record"}
                   clockScope={recordPolicy && selectedRecordTemplateUri ? "policies" : undefined}
-                  operationClock={isDescribing ? workspace.recordDescriptionClock : undefined}
+                  operationClock={isDescribing ? workspace.recordDescriptionClock ?? undefined : undefined}
                   state="loading"
                 />
               ) : selectedRecordTermType !== "bnode" && currentFormattedRecordHtml ? (
@@ -989,7 +989,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                   <p className="mt-4 text-sm text-muted-foreground">
                     {describedRecord.length > 0
                       ? "No values match the preferred language in this Record view. Change Preferred language in the Sheet to see other language-tagged literals."
-                      : recordDescriptionError || (isDescribing ? <ElapsedStatus label="Loading record" category="record" operationClock={workspace.recordDescriptionClock} /> : recordSelectionCleared ? "No common property/value pairs were found across the result set. Try narrowing the query by applying more filters." : selectedUri ? "No description data returned." : "Select a result to describe it.")}
+                      : recordDescriptionError || (isDescribing ? <ElapsedStatus label="Loading record" category="record" operationClock={workspace.recordDescriptionClock ?? undefined} /> : recordSelectionCleared ? "No common property/value pairs were found across the result set. Try narrowing the query by applying more filters." : selectedUri ? "No description data returned." : "Select a result to describe it.")}
                   </p>
                 )}
               </section>

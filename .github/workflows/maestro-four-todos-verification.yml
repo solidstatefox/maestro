@@ -70,9 +70,13 @@ on:
       - '.github/workflows/maestro-four-todos-verification.yml'
 permissions:
   contents: read
+concurrency:
+  group: maestro-four-todo-verification-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: windows-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

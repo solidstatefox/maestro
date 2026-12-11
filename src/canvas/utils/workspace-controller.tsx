@@ -11491,6 +11491,7 @@ useEffect(() => {
     uriNode,
     urlStateInitialized,
     urlRestoreError,
+    queryWorkspaceId,
     foregroundCoordinator: queryViewController,
     foregroundOwner,
     foregroundGeneration: viewActorSnapshot.context.generation,

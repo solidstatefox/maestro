@@ -10,6 +10,9 @@ test("Record always attempts bounded Linked Data lookup for URI resources and un
   assert.match(route, /addTriple\(row\.subject,row\.predicate,row\.object,"graph-server"\)/);
   assert.match(route, /addTriple\(linkedTerm\(triple\.subject\),linkedTerm\(triple\.predicate\),linkedTerm\(triple\.object\),"linked-data"\)/);
   assert.match(route, /existing\.sources\.add\(source\)/);
+  assert.match(route, /const localBindings = graphServerError \? \[\] : parsed\?\.results\.bindings/);
+  assert.match(route, /const linkedData = termType === "uri"[\s\S]*?fetchLinkedDataDescription/);
+  assert.match(route, /graphServer:\{status:graphServerError \? "failed" : "complete"/);
   assert.match(helper, /redirect: "manual"/);
   assert.match(helper, /await checkGraphServerDestination\(url\)/);
   assert.match(helper, /MAX_REDIRECTS = 5/);
@@ -25,5 +28,7 @@ test("Record loader retains per-triple provenance and deduplicates source sets",
   assert.match(loader, /sources: sources\.length \? sources : \["graph-server"\]/);
   assert.match(loader, /new Set\(\[\.\.\.\(previous\.sources/);
   assert.match(loader, /<fct:row sources=/);
+  assert.match(loader, /const linkedDataXml = data\.linkedData/);
+  assert.match(loader, /const graphServerXml = data\.graphServer/);
   assert.match(loader, /linkedData: data\.linkedData/);
 });

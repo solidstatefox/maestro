@@ -420,7 +420,6 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     const discoveryQuery = [
       "PREFIX bif: <bif:>",
       "SELECT ?listedIndex ?listedName (bif:length(?metadata) AS ?metadataLength)",
-      "(bif:aref(?metadata, 1) AS ?meta1)",
       "(bif:length(bif:get_keyword('aliases', ?metadata, '')) AS ?aliasCount)",
       "WHERE {",
       branches.join("\nUNION\n"),
@@ -446,7 +445,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   const byName = new Map<string, { row: BifRow; metadataLength: number; aliasCount: number; aliases: BifMetadataTerm[]; detailsLoaded: boolean }>();
   const seenRegistryIndices = new Set<number>();
   for (const row of rows) {
-    const canonicalName = term(row.meta1)?.value ?? "";
+    const canonicalName = term(row.listedName)?.value ?? "";
     const registryIndex = integerTerm(term(row.listedIndex));
     const metadataLength = integerTerm(term(row.metadataLength));
     const aliasCount = integerTerm(term(row.aliasCount));
@@ -482,7 +481,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
           onBifBatchError?.({phase:"metadata",start:functionIndices[0] ?? -1,end:functionIndices[functionIndices.length-1] ?? -1,
             error:new Error(`Partial HTTP-success response: ${detailRows.length} of ${functionIndices.length} detail rows returned.`)});
         for (const detail of detailRows) {
-          const canonicalName = term(detail.meta1)?.value ?? "";
+          const canonicalName = term(detail.listedName)?.value ?? "";
           const entry = byName.get(canonicalName);
           if (!entry || entry.metadataLength !== group.metadataLength || entry.aliasCount !== group.aliasCount) {
             onBifBatchError?.({phase:"metadata",start:functionIndices[0] ?? -1,end:functionIndices[functionIndices.length-1] ?? -1,

@@ -140,6 +140,7 @@ export function useRecordPivotWorkspace(
             value: selectedUri, termType: recordTermType, datatype: identity.datatype,
             lang: identity.lang, typeFilter: own.selectedRecordCategory || undefined, limit: browse.recordDescriptionQueryLimit,
             preferredLanguage: browse.preferredAlphabetLanguage, signal: request.signal,
+            operationClockId: own.recordLifecycle.getClock("description").id,
             graphs: selectedGraphs });
           if (request.signal.aborted) return;
           own.setDescribedRecord(data.rows);
@@ -441,6 +442,7 @@ export function useRecordPivotWorkspace(
     recordDescriptionRetrySource: `record:${session.id}`,
     currentFormattedRecordHtml,
     currentRecordDescriptionKey,
+    recordDescriptionClock: own.recordLifecycle.getClock("description"),
     describedProperties,
     describedPropertyCount: describedProperties.filter(r => r.direction === "property").length,
     describedPropertyRows: visible.filter(r => r.direction === "property"),

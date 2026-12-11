@@ -1,6 +1,7 @@
 /** Narrow, compile-time checked interfaces for Canvas pane dependencies.
  * Runtime state remains in the one authoritative workspace controller. */
 import type { WorkspaceController } from "@/canvas/utils/workspace-controller";
+import type { MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 
 export type ConfigurePaneWorkspace = Pick<WorkspaceController,
   | "facetRequestSnapshot"
@@ -419,7 +420,7 @@ export type RecordPaneWorkspace = Pick<WorkspaceController,
   | "validateSelectedRecord"
   | "workspaceTab"
   | "viewProvider"
->;
+> & { recordDescriptionClock?: MaestroOperationClock };
 
 export type SettingsPaneWorkspace = Pick<WorkspaceController,
   | "fctEndpoints"

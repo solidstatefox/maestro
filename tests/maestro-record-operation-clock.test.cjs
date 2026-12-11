@@ -1,0 +1,20 @@
+const fs = require("node:fs");
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const lifecycle = fs.readFileSync("src/lib/app-lifecycle/record-session.ts", "utf8");
+const controller = fs.readFileSync("src/canvas/controllers/record-session-controller.tsx", "utf8");
+const loader = fs.readFileSync("src/canvas/controllers/record-description-loader.ts", "utf8");
+const pane = fs.readFileSync("src/canvas/right/pane.tsx", "utf8");
+const interfaces = fs.readFileSync("src/canvas/controllers/workspace-interfaces.ts", "utf8");
+
+test("Record description clock is owned by the Record session and replaced on selection", () => {
+  assert.match(lifecycle, /createMaestroOperationClock/);
+  assert.match(lifecycle, /const replaceClocks = \(\) =>/);
+  assert.match(lifecycle, /selectRecord\(key: string\)[\s\S]*?replaceClocks\(\)/);
+  assert.match(lifecycle, /getClock\(operation: RecordOperation\)/);
+  assert.match(controller, /operationClockId: own\.recordLifecycle\.getClock\("description"\)\.id/);
+  assert.match(loader, /X-Maestro-Operation-Clock/);
+  assert.match(interfaces, /recordDescriptionClock\?: MaestroOperationClock/);
+  assert.match(controller, /recordDescriptionClock: own\.recordLifecycle\.getClock\("description"\)/);
+  assert.match(pane, /operationClock=\{workspace\.recordDescriptionClock\}/);
+});

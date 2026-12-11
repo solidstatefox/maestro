@@ -21,6 +21,7 @@ export type RecordDescriptionRequest = {
   preferredLanguage: string;
   signal: AbortSignal;
   retryRevision?: number;
+  operationClockId?: string;
 };
 
 export type RecordDescriptionResponse = {
@@ -66,7 +67,7 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
     try {
       const response = await cachedFetchFct("/proxy/api/sparql", {
         method: "POST", cache: "no-store", signal,
-        headers: {"x-maestro-view-tab": "record", "x-maestro-view-ribbon": "session",  "Content-Type": "application/json", ...proxyDebugHeaders("record-select-language", "RecordDescription"), ...componentRetryHeaders(request.retryRevision ?? 0) },
+        headers: {"x-maestro-view-tab": "record", "x-maestro-view-ribbon": "session", "Content-Type": "application/json", ...(request.operationClockId ? { "X-Maestro-Operation-Clock": request.operationClockId } : {}), ...proxyDebugHeaders("record-select-language", "RecordDescription"), ...componentRetryHeaders(request.retryRevision ?? 0) },
         body: requestBody,
       });
       data = await response.json() as Result;

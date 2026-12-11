@@ -129,3 +129,11 @@ test("View diagnostics omit resources without a recorded caller", () => {
   assert.ok(hover.includes("entry.component.trim()"));
   assert.ok(!diagnostics.includes("No recorded caller"));
 });
+
+
+test("Graph Servers provider label is not shadowed by SHACL policy metadata", () => {
+  const policies = readFileSync("graph/maestro-resource-metadata-shacl-policies.ttl", "utf8");
+  const providers = readFileSync("graph/maestro-widget-providers.ttl", "utf8");
+  assert.doesNotMatch(policies, /<gttp:\/\/ggg\.maestro\.ecosys\/shacl\/provider\/entrypoint>\s+rdfs:label/);
+  assert.match(providers, /<gttp:\/\/ggg\.maestro\.ecosys\/shacl\/provider\/entrypoint>[\s\S]{0,240}?rdfs:label "Graph Servers"/);
+});

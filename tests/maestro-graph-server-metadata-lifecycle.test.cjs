@@ -30,7 +30,7 @@ test("metadata discovery failure uses the shared full-diagnostic error popover",
 
 test("selected endpoint metadata must match both endpoint identity and current schema", () => {
   assert.ok(sheet.includes("selectedGraphServer?.metadata?.schemaVersion === 3 && selectedGraphServer?.metadata?.endpoint === endpoint"));
-  assert.ok(sheet.includes("selectedGraphServer.metadata?.schemaVersion === 3 && selectedGraphServer.metadata?.endpoint === selectedGraphServer.url?.trim()"));
+  assert.ok(sheet.includes("selectedGraphServer.metadata?.schemaVersion === 3 && selectedGraphServer.metadata?.endpoint === graphMetadataEndpoint"));
   assert.ok(sheet.includes("discoveredGraphMetadata?.endpoint === graphMetadataEndpoint"));
   assert.ok(sheet.includes("const liveGraphServerUrl = (workspace.queryTree.attributes.addr ?? \"\").split(\"@\").slice(1).join(\"@\").trim()"));
   assert.ok(sheet.includes("const graphMetadataEndpoint = liveGraphServerUrl || selectedGraphServer?.url?.trim() || \"\";"));

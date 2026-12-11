@@ -1,9 +1,32 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const ts = require("typescript");
 
 const metadata = fs.readFileSync("src/lib/server-metadata.ts", "utf8");
 const sheet = fs.readFileSync("src/canvas/sheet/settings-pane.tsx", "utf8");
+
+const guardSource = fs.readFileSync("src/lib/sparql-read-guard.ts", "utf8");
+const guardOutput = ts.transpileModule(guardSource, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
+const guardModule = { exports: {} };
+new Function("require", "module", "exports", guardOutput)(() => { throw new Error("Unexpected guard import"); }, guardModule, guardModule.exports);
+const isBoundedReadOnlySparql = guardModule.exports.isBoundedReadOnlySparql;
+
+const metadataOutput = ts.transpileModule(metadata, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
+const metadataModule = { exports: {} };
+const metadataImports = {
+  "@/lib/sparql-request-attribution": { attributedSparqlFetch: async () => new Response("{}", { status: 200 }) },
+  "@/lib/constants/graphs": { GRAPH: {}, resolveGraph: value => value },
+  "@/lib/client-personal-sparql": { personalContext: async () => null, selectPersonal: async () => null, updatePersonal: async () => null, askPersonal: async () => null },
+  "@/lib/maestro-storage": { maestroStorageGetPersistent: async () => null, maestroStorageSetPersistent: async () => undefined },
+  "pako": { deflate: value => value, inflate: value => value },
+};
+new Function("require", "module", "exports", metadataOutput)((name) => {
+  if (Object.hasOwn(metadataImports, name)) return metadataImports[name];
+  throw new Error("Unexpected metadata import: " + name);
+}, metadataModule, metadataModule.exports);
+const isUnsupportedVirtuosoCapabilityError = metadataModule.exports.isUnsupportedVirtuosoCapabilityError;
+
 
 test("Graph Server metadata v3 includes runtime-probed reasoning and Sponger capabilities", () => {
   assert.match(metadata, /schemaVersion: 3/);
@@ -24,6 +47,8 @@ test("Graph Server metadata v3 includes runtime-probed reasoning and Sponger cap
 test("capability failures distinguish unsupported pragmas from transport and authentication failures", () => {
   assert.match(metadata, /SPARQL HTTP \(\?:400\|500\|501\)/);
   assert.match(metadata, /SP031/);
+  assert.match(metadata, /X-Maestro-Upstream-Source/);
+  assert.match(metadata, /hasUpstreamSparqlResponse\\(error\\)/);
   assert.match(metadata, /if \(signal\?\.aborted\) throw error/);
   assert.match(metadata, /if \(isUnsupportedVirtuosoCapabilityError\(error\)\) return false/);
   assert.match(metadata, /throw error/);
@@ -41,6 +66,29 @@ test("Sheet exposes only options discovered for the selected graph server", () =
   assert.match(sheet, /reasoningCapabilities\.ifpValues\.map/);
   assert.match(sheet, /reasoningCapabilities\.spongerModes\.map/);
   assert.match(sheet, /reasoningCapabilities\.spongerOnModes\.map/);
+});
+
+test("read guard admits only the bounded generated IFP and Sponger probe directives", () => {
+  const query = body => body + "\nSELECT * WHERE { ?s ?p ?o }";
+  assert.equal(isBoundedReadOnlySparql(query('DEFINE input:ifp "IFP"'), 10000), true);
+  assert.equal(isBoundedReadOnlySparql(query('DEFINE get:soft "replace"'), 10000), true);
+  assert.equal(isBoundedReadOnlySparql(query('DEFINE input:grab-all "yes"\nDEFINE input:grab-intermediate "yes"\nDEFINE input:grab-depth 5\nDEFINE input:grab-limit 500\nDEFINE input:grab-seealso <http://www.w3.org/2000/01/rdf-schema#seeAlso>\nDEFINE input:grab-seealso <http://xmlns.com/foaf/0.1/seeAlso>'), 10000), true);
+  assert.equal(isBoundedReadOnlySparql(query('DEFINE input:inference "urn:custom:rules"'), 10000), true);
+  assert.equal(isBoundedReadOnlySparql(query('DEFINE input:ifp "IFP_ANY"'), 10000), false);
+  assert.equal(isBoundedReadOnlySparql(query('DEFINE get:soft "other"'), 10000), false);
+  assert.equal(isBoundedReadOnlySparql(query('DEFINE input:grab-all "no"'), 10000), false);
+  assert.equal(isBoundedReadOnlySparql(query('DEFINE input:grab-depth 6'), 10000), false);
+  assert.equal(isBoundedReadOnlySparql(query('DEFINE input:grab-limit 1000'), 10000), false);
+  assert.equal(isBoundedReadOnlySparql(query('DEFINE input:grab-seealso <https://attacker.example/seeAlso>'), 10000), false);
+  assert.equal(isBoundedReadOnlySparql(query('DEFINE sql:select-option "x"'), 10000), false);
+});
+
+test("proxy validation failures are not downgraded to unsupported Virtuoso capabilities", () => {
+  const proxyValidation = new Error("SPARQL HTTP 400\nResponse headers:\nx-maestro-failure-origin: validation\nResponse body: SP031 syntax error");
+  const upstreamUnsupported = new Error("SPARQL HTTP 400\nResponse headers:\nx-maestro-upstream-source: network\nx-maestro-upstream-status: 400\nResponse body: SP031 syntax error");
+  assert.equal(isUnsupportedVirtuosoCapabilityError(proxyValidation), false);
+  assert.equal(isUnsupportedVirtuosoCapabilityError(upstreamUnsupported), true);
+  assert.match(metadata, /const unsupported = hasUpstreamSparqlResponse\(error\)/);
 });
 
 test("RDF_GRAB permission denial disables Sponger without failing unrelated reasoning discovery", () => {

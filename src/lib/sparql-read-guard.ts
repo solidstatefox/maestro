@@ -5,30 +5,59 @@
  * Likewise, do not confuse `?load`, `ex:Delete`, etc. with update operators.
  * Keep the existing query-size and SELECT/ASK-only restrictions.
  */
+const PREFIX_DIRECTIVE = /^PREFIX\s+(?:[A-Za-z_][\w.-]*)?:\s*<[^<>\s]*>\s*/i;
+const SAFE_DEFINE_DIRECTIVES = [
+  /^DEFINE\s+input:inference\s+(?:"(?:\\.|[^"\\])*"|<[^<>\s]+>)\s*/i,
+  /^DEFINE\s+input:same-as\s+"(?:SAME_AS_OFF|SAME_AS_S|SAME_AS_O|SAME_AS_S_O|SAME_AS|SAME_AS_P)"\s*/i,
+  /^DEFINE\s+input:ifp\s+"(?:IFP_OFF|IFP_S|IFP_O|IFP)"\s*/i,
+  /^DEFINE\s+get:soft\s+"(?:soft|replace)"\s*/i,
+  /^DEFINE\s+input:grab-all\s+"yes"\s*/i,
+  /^DEFINE\s+input:grab-intermediate\s+"yes"\s*/i,
+  /^DEFINE\s+input:grab-depth\s+5\s*/i,
+  /^DEFINE\s+input:grab-limit\s+(?:100|200|500)\s*/i,
+  /^DEFINE\s+input:grab-seealso\s+<(?:http:\/\/www\.w3\.org\/2000\/01\/rdf-schema#seeAlso|http:\/\/xmlns\.com\/foaf\/0\.1\/seeAlso)>\s*/i,
+];
+
+/** Consume only complete, generated read-only directives at the query head. */
+function stripAllowedLeadingDirectives(source: string): string | null {
+  let remaining = source;
+  const seen = new Set<string>();
+  while (true) {
+    remaining = remaining.replace(/^\s+/, "").replace(/^(?:#[^\r\n]*(?:\r?\n|$)\s*)+/, "");
+    const prefix = PREFIX_DIRECTIVE.exec(remaining);
+    if (prefix) {
+      remaining = remaining.slice(prefix[0].length);
+      continue;
+    }
+    let consumed = false;
+    for (const pattern of SAFE_DEFINE_DIRECTIVES) {
+      const match = pattern.exec(remaining);
+      if (!match) continue;
+      const name = /^DEFINE\s+([^\s]+)/i.exec(match[0])?.[1]?.toLowerCase() ?? "";
+      const key = name === "input:grab-seealso" ? match[0].trim().toLowerCase() : name;
+      if (seen.has(key)) return null;
+      seen.add(key);
+      remaining = remaining.slice(match[0].length);
+      consumed = true;
+      break;
+    }
+    if (!consumed) break;
+  }
+  return remaining;
+}
+
 export function isBoundedReadOnlySparql(query: string, maximumQueryLength: number): boolean {
   const trimmed = query.trim();
   if (!trimmed || trimmed.length > maximumQueryLength) return false;
-  // The FCT and Count compilers emit standard Virtuoso DEFINE input options.
-  // Permit ONLY these two quoted, generated directives before SELECT/ASK;
-  // never allow arbitrary DEFINE sql:... or update/federation operations.
-  // Parse only complete PREFIX declarations (prefix name + IRI). An older
-  // line-based matcher swallowed SELECT whenever a query wrote PREFIX and
-  // SELECT on the SAME line, as History query SHACL discovery does. SPARQL
-  // permits arbitrary whitespace between declarations and the query verb.
-  // Keep the DEFINE allowlist unchanged: never accept arbitrary directives.
-  // The Record Kinds inspector starts with two diagnostic comment lines.
-  // SPARQL allows such leading comments: strip ONLY complete leading comment
-  // lines for the safety gate; forward the original query unchanged.
+  // SPARQL permits leading comments. Strip complete comment lines for the
+  // safety gate but forward the original query unchanged to the endpoint.
   const withoutHeaderComments = trimmed.replace(/^(?:#[^\r\n]*(?:\r?\n|$)\s*)+/, "");
-  const withoutSafeDirectives = withoutHeaderComments.replace(
-    /^(?:(?:DEFINE\s+(?:input:(?:inference|same-as|ifp|grab-all|grab-intermediate|grab-depth|grab-limit|grab-seealso)|get:soft)\s+(?:"(?:\\.|[^"\\])*"|\d+|<[^<>\s]*>)\s*)|(?:PREFIX\s+(?:[A-Za-z_][\w.-]*)?:\s*<[^<>\s]*>\s*))+/i,
-    "",
-  );
-  if (!/^(?:SELECT|ASK)\b/i.test(withoutSafeDirectives)) return false;
+  const withoutSafeDirectives = stripAllowedLeadingDirectives(withoutHeaderComments);
+  if (!withoutSafeDirectives || !/^(?:SELECT|ASK)\b/i.test(withoutSafeDirectives)) return false;
 
   // Strings and IRI references are data, not SPARQL operators.
-  const executable = withoutHeaderComments.replace(/<[^>]*>|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, " ");
+  const executable = withoutSafeDirectives.replace(/<[^>]*>|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, " ");
   // A keyword must be a complete bare token. Variables and prefixed local
   // names may legitimately contain any of these words.
-  return !/(?<![\w?:$])(?:INSERT|DELETE|LOAD|CLEAR|CREATE|DROP|MOVE|COPY|ADD|SERVICE)(?![\w:-])/i.test(executable);
+  return !/(?<![\w?:$])(?:DEFINE|INSERT|DELETE|LOAD|CLEAR|CREATE|DROP|MOVE|COPY|ADD|SERVICE)(?![\w:-])/i.test(executable);
 }

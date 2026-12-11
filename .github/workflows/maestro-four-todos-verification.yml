@@ -31,6 +31,7 @@ on:
       - 'tests/maestro-fct-query-dependencies.test.cjs'
       - 'tests/maestro-personal-facet-counted-population.test.ts'
       - 'src/lib/server-metadata.ts'
+      - 'src/lib/sparql-read-guard.ts'
       - 'src/lib/app-lifecycle/record-session.ts'
       - 'src/canvas/controllers/record-session-controller.tsx'
       - 'src/canvas/controllers/record-description-loader.ts'
@@ -51,6 +52,7 @@ on:
       - '.github/workflows/maestro-four-todos-verification.yml'
   pull_request:
     paths:
+      - 'src/lib/sparql-read-guard.ts'
       - 'src/lib/fct-sparql-translator.ts'
       - 'src/canvas/center/pane.tsx'
       - 'src/canvas/utils/workspace-controller.tsx'

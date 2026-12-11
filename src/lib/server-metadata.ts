@@ -49,9 +49,16 @@ export const VIRTUOSO_INFERENCE_RULE_CANDIDATES = [
   "urn:why-the-triple-is-the-wrong-grain:equivalent-class-rules",
 ] as const;
 
+function hasUpstreamSparqlResponse(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /X-Maestro-Upstream-Source:\s*network/i.test(message) &&
+    /X-Maestro-Upstream-Status:\s*\d{3}/i.test(message);
+}
+
 export function isUnsupportedVirtuosoCapabilityError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
-  return /SPARQL HTTP (?:400|500|501)\b/i.test(message) &&
+  return hasUpstreamSparqlResponse(error) &&
+    /SPARQL HTTP (?:400|500|501)\b/i.test(message) &&
     /(?:SP031|syntax error|unknown pragma|invalid pragma|unsupported pragma|unknown inference|unknown rule|rule set.*(?:not found|unknown|undefined|does not exist)|not defined|undefined)/i.test(message);
 }
 
@@ -102,7 +109,7 @@ export async function discoverGraphServerReasoningCapabilities(endpoint: string,
       try { return {probe,ok:await probeVirtuosoCapability(endpoint,probe.define,signal,transport,requestTimeoutMs)}; }
       catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        if (probe.kind === "sponger" && /No permission to execute procedure DB\.DBA\.RDF_GRAB/i.test(message)) {
+        if (probe.kind === "sponger" && hasUpstreamSparqlResponse(error) && /No permission to execute procedure DB\.DBA\.RDF_GRAB/i.test(message)) {
           spongerPermissionDenied = true;
           return {probe,ok:false};
         }
@@ -364,7 +371,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     // reached Virtuoso even when its sys_stat probe failed. Do not downgrade
     // that endpoint to "Generic SPARQL Server" on a syntax/permission error.
     const hasVirtuosoFingerprint = /\bVirtuoso\b|\bSP\d{3}\b|\bSR\d{3}\b/i.test(message);
-    const unsupported = !hasVirtuosoFingerprint &&
+    const unsupported = hasUpstreamSparqlResponse(error) && !hasVirtuosoFingerprint &&
       /SPARQL HTTP (?:400|404|405|500|501)\b/i.test(message) &&
       /(?:bif:|sys_stat|unknown function|undefined function|not defined|unrecognized function|unsupported function|syntax error)/i.test(message);
     if (!unsupported) throw error;

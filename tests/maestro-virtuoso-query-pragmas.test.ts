@@ -2,21 +2,28 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildVirtuosoPragmas, DEFAULT_VIRTUOSO_INFERENCE } from "../src/lib/virtuoso-query-pragmas";
 
-test("Virtuoso inference supports the default, none, and custom rule names", () => {
-  assert.deepEqual(buildVirtuosoPragmas({}, false).find(item => item.name === "input:inference"), {
-    name: "input:inference", value: DEFAULT_VIRTUOSO_INFERENCE,
-  });
+test("Virtuoso inference has no assumed default; only explicit rule sets are emitted", () => {
+  assert.equal(DEFAULT_VIRTUOSO_INFERENCE, "");
+  assert.equal(buildVirtuosoPragmas({}, false).some(item => item.name === "input:inference"), false);
   assert.equal(buildVirtuosoPragmas({ inference: "none" }, false).some(item => item.name === "input:inference"), false);
   assert.deepEqual(buildVirtuosoPragmas({ inference: "urn:custom:rules" }, false).find(item => item.name === "input:inference"), {
     name: "input:inference", value: "urn:custom:rules",
   });
 });
 
-test("Virtuoso same-as and IFP options preserve their enum values", () => {
-  for (const value of ["SAME_AS_OFF", "SAME_AS_S", "SAME_AS_O", "SAME_AS_S_O", "SAME_AS", "SAME_AS_P"]) {
+test("disabled Same As and IFP settings emit no Virtuoso-only directives", () => {
+  const defaults = buildVirtuosoPragmas({}, false);
+  assert.equal(defaults.some(item => item.name === "input:same-as"), false);
+  assert.equal(defaults.some(item => item.name === "input:ifp"), false);
+  assert.equal(buildVirtuosoPragmas({ "same-as": "SAME_AS_OFF", ifp: "IFP_OFF" }, false)
+    .some(item => item.name === "input:same-as" || item.name === "input:ifp"), false);
+});
+
+test("explicit enabled Same As and IFP options preserve their enum values", () => {
+  for (const value of ["SAME_AS_S", "SAME_AS_O", "SAME_AS_S_O", "SAME_AS", "SAME_AS_P"]) {
     assert.equal(buildVirtuosoPragmas({ "same-as": value }, false).find(item => item.name === "input:same-as")?.value, value);
   }
-  for (const value of ["IFP_OFF", "IFP_S", "IFP_O", "IFP"]) {
+  for (const value of ["IFP_S", "IFP_O", "IFP"]) {
     assert.equal(buildVirtuosoPragmas({ ifp: value }, false).find(item => item.name === "input:ifp")?.value, value);
   }
 });

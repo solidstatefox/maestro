@@ -27,11 +27,14 @@ export function buildVirtuosoPragmas(
   if (inference && inference.toLowerCase() !== "none")
     pragmas.push({ name: "input:inference", value: inference });
 
+  // OFF is the protocol default and needs no Virtuoso-only DEFINE. Omitting
+  // disabled pragmas keeps ordinary FCT reads portable to non-Virtuoso
+  // SPARQL endpoints (which reject DEFINE input:* directives altogether).
   const sameAs = legacyEnum(attributes["same-as"] ?? "", VIRTUOSO_SAME_AS_VALUES, "SAME_AS_S_O");
-  pragmas.push({ name: "input:same-as", value: sameAs });
+  if (sameAs !== "SAME_AS_OFF") pragmas.push({ name: "input:same-as", value: sameAs });
 
   const ifp = legacyEnum(attributes.ifp ?? "IFP_OFF", VIRTUOSO_IFP_VALUES, "IFP");
-  pragmas.push({ name: "input:ifp", value: ifp });
+  if (ifp !== "IFP_OFF") pragmas.push({ name: "input:ifp", value: ifp });
 
   if (!includeSponger) return pragmas;
   const sponger = (attributes.sponger ?? "off").trim().toLowerCase();

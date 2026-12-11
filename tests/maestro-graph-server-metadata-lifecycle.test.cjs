@@ -21,3 +21,14 @@ test("Inference and Sponger heading remains visible in loading, failure and empt
   assert.match(sheet, /graphMetadataStatus === "failed"/);
   assert.match(sheet, /does not identify itself as Virtuoso/);
 });
+
+
+test("selected endpoint metadata is accepted only when its endpoint identity matches", () => {
+  assert.match(sheet, /selectedGraphServer\?\.metadata\?\.endpoint === endpoint/);
+  assert.match(sheet, /discoveredGraphMetadata\?\.endpoint === selectedGraphServer\?\.url\?\.trim\(\)/);
+});
+
+test("failed graph-server discovery diagnostics can be copied without truncation", () => {
+  assert.match(sheet, /CopyGraphMetadataErrorButton text=\{graphMetadataError\}/);
+  assert.match(sheet, /Copy discovery error/);
+});

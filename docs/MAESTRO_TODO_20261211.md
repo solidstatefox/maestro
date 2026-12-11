@@ -34,3 +34,14 @@ The old shared-scope timer path remains in the consumers listed above. Numeric f
 - [ ] **Remove the universal URIBurner inference-ruleset default.** Use no inference ruleset unless the selected endpoint metadata has established one; preserve explicit user/server-selected rulesets.
 - [ ] **Keep empty FCT inference settings empty through compilation.** Verify an empty inference setting never turns into a default DEFINE input:inference directive in Results, facets, counts, and derived queries.
 - [ ] **Add vector-demo regression coverage.** Cover the undefined URIBurner ruleset response, probe-guard acceptance, and endpoint-specific empty inference behavior. Validate against the live endpoint separately from local compiler tests.
+
+
+## UK Parliament and graph-discovery diagnostics (2026-12-11)
+
+- [x] Omit disabled Same As / IFP Virtuoso pragmas from ordinary FCT SPARQL; keep explicit enabled selections.
+- [x] Scope displayed selected-server metadata to its endpoint identity so stale capabilities cannot label a different endpoint.
+- [x] Add a copy action for complete graph-server capability-discovery errors in Inference and Sponger.
+- [x] Make ButtonGroup bookend rounding apply to any direct child control, including non-native button triggers.
+- [ ] Diagnose the UK Parliament Categories / Graphs HTTP 200 plain-text error and ensure the generic-endpoint FCT compiler emits portable SPARQL.
+- [ ] Diagnose the vector-demo Graphs query SP031 syntax error independently of its Sponger RDF_GRAB permission failure; add exact compiler regressions.
+- [ ] Verify the generic-server explanation against successful software identification, and distinguish unknown identity from confirmed non-Virtuoso identity in the UI.

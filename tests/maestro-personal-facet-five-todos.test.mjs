@@ -159,3 +159,18 @@ test('all UI copy feedback uses the shared timed CopyButton pattern', () => {
   assert.doesNotMatch(details, /navigator\.clipboard\.writeText/);
   assert.match(code, /<CopyCodeButton text=\{displayedCode\}/);
 });
+
+test('Generic Calendar datatype discovery accepts direct and nested SHACL paths', () => {
+  const source = read('src/lib/client-facet-providers.ts');
+  const start = source.indexOf('const inferredDateRows');
+  const end = source.indexOf('for (const row of inferredDateRows)', start);
+  const query = source.slice(start, end);
+  assert.match(query, /\?shape a mui:InputShape\s*\.\s*\{\s*\?shape sh:path \?inferredProperty\s*\.\s*\}\s*UNION\s*\{\s*\?shape sh:property\/sh:path \?inferredProperty\s*\.\s*\}/);
+});
+
+test('Personal provider picker uses a vertical Signal-style button group and recovers from stale selection', () => {
+  const source = read('src/canvas/left/personal-widget-cards.tsx');
+  assert.match(source, /providerChoices\.find\(item=>item\.key===selectedProviders\[widgetKey \+ "\|provider"\]\) \?\? providerChoices\[0\]/);
+  assert.match(source, /<ButtonGroup orientation="vertical" aria-label="Personal facet providers"/);
+  assert.match(source, /aria-pressed=\{item\.key===selectedProviderChoice\.key\}/);
+});

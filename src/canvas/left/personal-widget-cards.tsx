@@ -31,6 +31,7 @@ import { dynamicUiComponentUrn } from "@/lib/maestro-ui-component-ids";
 
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ProviderIcon } from "@/components/ui/provider-icon";
+import { ButtonGroup } from "@/components/ui/button-group";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Popover } from "@base-ui/react/popover";
@@ -212,8 +213,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
             ...temporalProviders.map(item=>({key:"temporal|"+item.uri,family:"temporal" as const,uri:item.uri,label:item.label || "Date/time range",icon:item.icon})),
             ...(temporal?.onNumericRangeChange ? numericProviders.map(item=>({key:"numeric|"+item.uri,family:"numeric" as const,uri:item.uri,label:toLabel(item.uri),icon:item.icon})) : []),
           ];
-          const selectedProviderKey = selectedProviders[widgetKey + "|provider"] ?? providerChoices[0]?.key;
-          const selectedProviderChoice = providerChoices.find(item=>item.key===selectedProviderKey);
+          const selectedProviderChoice = providerChoices.find(item=>item.key===selectedProviders[widgetKey + "|provider"]) ?? providerChoices[0];
           const tagCloudProvider = selectedProviderChoice?.family === "tag-cloud" ? tagCloudCandidate : undefined;
           const temporalProvider = selectedProviderChoice?.family === "temporal"
             ? temporalProviders.find(item=>item.uri===selectedProviderChoice.uri) : undefined;
@@ -252,10 +252,10 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
               <Popover.Portal>
                 <Popover.Positioner side="bottom" align="end" sideOffset={4}>
                   <Popover.Popup className="z-50 min-w-44 rounded-lg border bg-popover p-1 text-popover-foreground shadow-md outline-none">
-                    <div className="flex flex-col gap-1">
+                    <ButtonGroup orientation="vertical" aria-label="Personal facet providers" className="w-full">
                       {providerChoices.map(item=><button key={item.key} type="button"
                         aria-pressed={item.key===selectedProviderChoice.key}
-                        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent"
+                        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none transition-colors hover:bg-accent focus-visible:bg-accent aria-pressed:bg-accent aria-pressed:text-accent-foreground"
                         onClick={()=>{
                           setSelectedProviders(current=>({...current,[widgetKey+"|provider"]:item.key}));
                           setProviderMenuOpen(null);
@@ -263,7 +263,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                         <ProviderIcon name={item.icon} fallbackName="sliders-horizontal" className="size-3.5 shrink-0"/>
                         <span>{item.label}</span>
                       </button>)}
-                    </div>
+                    </ButtonGroup>
                   </Popover.Popup>
                 </Popover.Positioner>
               </Popover.Portal>

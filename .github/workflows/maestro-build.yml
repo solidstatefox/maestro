@@ -2,7 +2,7 @@ name: Maestro production build
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, feat/selected-maestro-todos-20261205]
   workflow_dispatch:
 jobs:
   build:

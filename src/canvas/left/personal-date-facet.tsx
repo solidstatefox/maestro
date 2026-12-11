@@ -21,6 +21,7 @@ import { DateTimePicker } from "@/components/ui/date-time-picker";
 import { calendarDayExpression, temporalDayDomain, temporalPageOverlapsDomain } from "@/lib/temporal-domain-bounds";
 import { restoredCalendarDate, restoredCalendarWeekStart } from "@/lib/temporal-calendar-restoration";
 import { createFctIriContext } from "@/lib/fct-iri";
+import { findTemporalPropertyCarrier } from "@/lib/temporal-property-carrier";
 import {
   createMaestroProviderDiscoveryController, selectProviderMatches, facetProviderApplicabilityKey,
   type DateProviderMatch, type NumericProviderMatch, type TagProviderMatch, type FacetDiscoveryQuery,
@@ -82,9 +83,7 @@ function calendarQuery(queryXml: string, property: string, formats?: readonly st
   const matchesProperty = (node: FctQueryNode) =>
     (node.name === "property" || node.name === "property-of") &&
     createFctIriContext().equals(node.attributes.iri ?? "", property);
-  const source = viewParent && matchesProperty(viewParent)
-    ? viewParent
-    : viewSiblings?.find(matchesProperty) ?? null;
+  const source = findTemporalPropertyCarrier(viewParent, viewSiblings ?? [], matchesProperty);
   if (!source || !source.attributes.rid) return null;
 
   const carrierId = source.id;
@@ -160,8 +159,12 @@ function temporalDomainQuery(queryXml: string, property: string, formats?: reado
 
   const view = Array.from(doc.getElementsByTagName("*")).find(el => el.localName === "view");
   if (!view?.parentElement) return { error: `Construction stage: locate Results view. No view with a parent scope was found in the active FCT query.\n\nFCT XML:\n${sourceXml}` };
-  const facet = Array.from(view.parentElement.children).find(el => el.localName === "property" && createFctIriContext().equals(el.getAttribute("iri") ?? "", property, el));
-  if (!facet) return { error: `Construction stage: locate temporal property. Property <${property}> is not a sibling of the original Results view.\n\nFCT XML:\n${sourceXml}` };
+  const parent = view.parentElement;
+  const matchesProperty = (el: Element) =>
+    (el.localName === "property" || el.localName === "property-of") &&
+    createFctIriContext().equals(el.getAttribute("iri") ?? "", property, el);
+  const facet = findTemporalPropertyCarrier(parent, Array.from(parent.children), matchesProperty);
+  if (!facet) return { error: `Construction stage: locate temporal property. Property <${property}> is neither the Results view's owner nor a sibling in the active FCT query.\n\nFCT XML:\n${sourceXml}` };
 
   Array.from(facet.children).filter(el => el.localName === "value" &&
     (el.hasAttribute("rangeStart") || el.hasAttribute("rangeEnd"))).forEach(el => el.remove());

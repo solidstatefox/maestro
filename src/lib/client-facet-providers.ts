@@ -151,7 +151,14 @@ export async function discoverClientFacetProviders(
     GRAPH <${graph}> {
       ?provider a mui:Provider ; mui:icon ?icon ; mui:accepts ?shape ; mui:widget ?widget .
       ?widget a mui:DateRangeFacetWidget .
-      ?shape a mui:InputShape ; sh:property/sh:path ?inferredProperty .
+      ?shape a mui:InputShape .
+      {
+        ?shape sh:path ?inferredProperty .
+      }
+      UNION
+      {
+        ?shape sh:property/sh:path ?inferredProperty .
+      }
       VALUES ?inferredProperty { mui:inferredDatatype mui:inferredDateFormat }
       OPTIONAL { ?widget rdfs:label ?label }
     }

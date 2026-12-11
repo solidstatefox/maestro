@@ -12,8 +12,9 @@ test('Calendar SHACL discovery accepts direct paths and nested property shapes',
 });
 
 test('Personal facet tray restores its previous inter-button spacing', () => {
-  const source = read('src/components/ui/left-widget-button-tray.tsx');
-  assert.match(source, /data-left-widget-button-tray className=\{.*items-center gap-1/);
+  const source = read('src/components/ui/widget-button-factory.tsx');
+  assert.match(source, /data-left-widget-button-tray=\{dataLeftWidgetButtonTray \|\| undefined\}/);
+  assert.match(source, /className=\{`inline-flex shrink-0 items-center gap-1/);
   assert.doesNotMatch(source, /alwaysVisible \? "gap-0"/);
 });
 

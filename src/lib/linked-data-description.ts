@@ -68,18 +68,20 @@ async function boundedResponseText(response: Response): Promise<string> {
 export async function fetchLinkedDataDescription(iri: string, requestSignal: AbortSignal): Promise<LinkedDataDescription> {
   let requested: URL;
   try { requested = new URL(iri); } catch { return { status: "skipped", triples: [] }; }
-  if (!(requested.protocol === "http:" || requested.protocol === "https:") || !permittedGraphServerTarget(requested.toString())) {
+  const requestUrl = new URL(requested);
+  requestUrl.hash = "";
+  if (!(requestUrl.protocol === "http:" || requestUrl.protocol === "https:") || !permittedGraphServerTarget(requestUrl.toString())) {
     return { status: "skipped", triples: [] };
   }
-  let current = requested;
+  let current = requestUrl;
   const visited = new Set<string>();
+  const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
   try {
     for (let redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount++) {
       const url = current.toString();
       if (visited.has(url)) throw new Error("Linked Data redirect cycle detected.");
       visited.add(url);
       await checkGraphServerDestination(url);
-      const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
       const response = await fetch(url, { method: "GET", headers: { Accept: ACCEPT }, redirect: "manual", signal });
       if ([301, 302, 303, 307, 308].includes(response.status)) {
         const location = response.headers.get("location");
@@ -87,6 +89,7 @@ export async function fetchLinkedDataDescription(iri: string, requestSignal: Abo
         if (!location) throw new Error(`Linked Data redirect HTTP ${response.status} did not include Location.`);
         if (redirectCount === MAX_REDIRECTS) throw new Error("Linked Data exceeded the five-redirect limit.");
         const next = new URL(location, current);
+        next.hash = "";
         if (!(next.protocol === "http:" || next.protocol === "https:") || !permittedGraphServerTarget(next.toString()))
           throw new Error("Linked Data redirect targeted an unsafe URL.");
         current = next;

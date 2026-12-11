@@ -679,15 +679,15 @@ async function handlePost(request: Request) {
         source:{type:"literal",value:[...triple.sources].sort().join(" ")},
       }));
       const fallbackHead = { vars: ["subject","predicate","object"] };
-      const baseHead = parsed?.head ?? fallbackHead;
-      const baseResults = parsed?.results ?? { bindings: [] };
+      const baseHead = hasRecordColumns && parsed ? parsed.head : fallbackHead;
+      const baseResults = hasRecordColumns && parsed ? parsed.results : { bindings: [] };
       return NextResponse.json({
         ...(parsed ?? {head:fallbackHead,results:{bindings:[]}}),
         head:{...baseHead,vars:[...baseHead.vars,"source"]},
         results:{...baseResults,bindings},
         incomplete:focusedFallback || partialUpstream || Boolean(graphServerError),
         query,
-        graphServer:{status:graphServerError ? "failed" : "complete",...(response ? {httpStatus:response.status} : {}),...(graphServerError ? {error:graphServerError} : {})},
+        graphServer:{status:graphServerError ? "failed" : partialUpstream ? "partial" : "complete",...(response ? {httpStatus:response.status} : {}),...(graphServerError ? {error:graphServerError} : {})},
         linkedData:{status:linkedData.status,requestedUrl:linkedData.requestedUrl,finalUrl:linkedData.finalUrl,
           tripleCount:linkedData.triples.length,...(linkedData.error?{error:linkedData.error}:{})},
       }, {

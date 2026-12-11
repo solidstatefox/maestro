@@ -116,7 +116,9 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
   };
   const uniqueTriples = mergeSources(triples,t => [t.subject,t.subjectType,t.predicate,t.object,t.objectType,t.datatype??"",t.lang??""].join("\u0000"));
   const uniqueRows = mergeSources(rows,r => [r.direction,r.property,r.value,r.termType,r.datatype??"",r.lang??""].join("\u0000"));
-  const graphServerTripleCount = new Set(triples.filter(triple => triple.sources.includes("graph-server"))\n    .map(triple => [triple.subject,triple.subjectType,triple.predicate,triple.object,triple.objectType,triple.datatype??"",triple.lang??""].join("\\u0000"))).size;\n  const incomplete = Boolean(data.incomplete) || graphServerTripleCount >= limit;
+  const graphServerTripleCount = new Set(triples.filter(triple => triple.sources.includes("graph-server"))
+    .map(triple => [triple.subject,triple.subjectType,triple.predicate,triple.object,triple.objectType,triple.datatype??"",triple.lang??""].join("\u0000"))).size;
+  const incomplete = Boolean(data.incomplete) || graphServerTripleCount >= limit;
   const fctNs = "http://openlinksw.com/services/facets/1.0/";
   const triplesXml = uniqueTriples
     .filter(t => termType === "uri" ? t.subject === value || t.object === value : t.object === value)

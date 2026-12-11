@@ -14,6 +14,7 @@ import type { TensorEvidenceProjection } from "./tensor/evidence";
 import { sankeyEvidencePaths } from "./sankey-evidence";
 import { fctVar, fctOutputVar, fctTextValueVar, fctTextPredicateVar, fctTextResourceTypeVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
 import { createFctIriContext, type FctIriContext } from "./fct-iri";
+import { buildVirtuosoPragmas, type VirtuosoPragma } from "./virtuoso-query-pragmas";
 
 type XmlNode = {
   name: string;
@@ -123,7 +124,7 @@ type FctValueReferenceResolver = {
 
 type SparqlProjection = { expression: SparqlExpression; as?: SparqlTerm };
 type SparqlOrder = { expression: SparqlExpression; direction: "ASC" | "DESC" };
-type SparqlDirective = { name: "input:inference" | "input:same-as"; value: string };
+type SparqlDirective = VirtuosoPragma;
 type SparqlSelectQuery = {
   kind: "select" | "describe" | "ask";
   describe?: SparqlTerm;
@@ -501,7 +502,7 @@ function isolateExistentialConstraints(query: SparqlSelectQuery): SparqlSelectQu
 function serializeSparqlQuery(document: SparqlDocument, optimize = true, includePrologue = true): string {
   const iriContext = document.iriContext;
   const query = optimize ? isolateExistentialConstraints(propagateMandatoryIris(document.query)) : document.query;
-  const lines = query.directives.map((directive) => `DEFINE ${directive.name} ${serializeTerm(literalTerm(directive.value), iriContext)}`);
+  const lines = query.directives.map((directive) => `DEFINE ${directive.name} ${directive.raw ? directive.value : serializeTerm(literalTerm(directive.value), iriContext)}`);
   // SPARQL 1.1 requires parenthesized SELECT expressions with AS aliases.
   // SAMPLE(...) aggregates remain supported for explicit badge projections;
   // ordinary FCT lists no longer add ancestry aggregation.
@@ -523,6 +524,7 @@ function serializeSparqlQuery(document: SparqlDocument, optimize = true, include
   if (query.orderBy?.length) lines.push(`ORDER BY ${query.orderBy.map((item) => `${item.direction} (${serializeExpression(item.expression, iriContext)})`).join(" ")}`);
   if (query.limit !== undefined) lines.push(`LIMIT ${query.limit}`);
   if (query.offset !== undefined) lines.push(`OFFSET ${query.offset}`);
+  const directiveLines = lines.splice(0, query.directives.length);
   const body = lines.join("\n");
   // The context tracks CURIEs emitted while serializing the complete AST.
   // Prefixes can be discovered while examining candidate expressions or
@@ -533,7 +535,7 @@ function serializeSparqlQuery(document: SparqlDocument, optimize = true, include
     .filter(([prefix]) => serializedPrefixes.has(prefix))
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([prefix, namespace]) => `PREFIX ${prefix}: <${namespace}>`);
-  return includePrologue ? [...prologue, body].join("\n") : body;
+  return [...directiveLines, ...(includePrologue ? prologue : []), body].filter(Boolean).join("\n");
 }
 
 function asArray<T>(value: T | T[] | undefined): T[] {
@@ -1079,13 +1081,8 @@ function compileConstraints(
   }
 }
 
-function queryDirectives(root: XmlNode): SparqlDirective[] {
-  const result: SparqlDirective[] = [];
-  const inference = root.attributes.inference?.trim();
-  if (inference) result.push({ name: "input:inference", value: inference });
-  const sameAs = (root.attributes["same-as"] ?? "").trim().toLowerCase();
-  if (["yes", "true", "1"].includes(sameAs)) result.push({ name: "input:same-as", value: "yes" });
-  return result;
+function queryDirectives(root: XmlNode, includeSponger = false): SparqlDirective[] {
+  return buildVirtuosoPragmas(root.attributes, includeSponger);
 }
 
 function buildAskQuery(directives: SparqlDirective[], where: SparqlPattern[], preserveScopeBindings = false, iriContext: FctIriContext = createFctIriContext()): string {
@@ -1721,7 +1718,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       projections.push({expression:termExpr({kind:"raw-term",value:`(${observation.previewInputExpression})`}),as:variable("previewInput")});
     }
     const observationWhere=[{kind:"values",variable:target,values:terms} satisfies SparqlPattern,...scopedWhere];
-    const query=buildSelectQuery({directives:queryDirectives(root),distinct:true,projections,
+    const query=buildSelectQuery({directives:queryDirectives(root, view === FCT_VIEW_TYPES.DESCRIBE),distinct:true,projections,
       where:observationWhere,limit:2501,preserveScopeBindings:true}, iriContext);
     return {query,
       view,limit:2501,offset:0,timeoutMs,target:serializeTerm(target, iriContext),graphOnly:false,countOnly:false,statusBindings:state.statusBindings};
@@ -1789,7 +1786,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     buildSelectQuery({ ...args, where: statusScope(args.where, statusList), preserveScopeBindings:preserveScopeBindings || state.statusBindings.length>0 }, iriContext);
   const buildStatusAsk = (directives: SparqlDirective[], patterns: SparqlPattern[]): string =>
     buildAskQuery(directives, statusScope(patterns), preserveScopeBindings || state.statusBindings.length>0, iriContext);
-  const directives = queryDirectives(root);
+  const directives = queryDirectives(root, view === FCT_VIEW_TYPES.DESCRIBE || root.attributes["sponger-on"] === "all");
   if (tensorEvidenceStage) {
     if (view !== FCT_VIEW_TYPES.LIST || graphOnly || countOnly || discoverGraph || federation || state.statusBindings.length)
       throw new Error("Tensor evidence requires an ordinary population without federation.");

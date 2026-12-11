@@ -9,6 +9,7 @@ import { buildVirtuosoFullTextExpression } from "./virtuoso-full-text";
 import { guardedNumericRangeFilter, numericFacetBinding, NUMERIC_FACET_PROJECTION, isNativeNumericDatatype, isCoercibleNumericLexical } from "./virtuoso-numeric-coercion";
 import { fctCountVar, fctOutputCountVar, fctOutputColumnVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
 import { createFctIriContext } from "./fct-iri";
+import { buildVirtuosoPragmas } from "./virtuoso-query-pragmas";
 import { calendarLexicalFilter } from "./temporal-domain-bounds";
 
 type CountReferenceResolver = {
@@ -441,14 +442,6 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
   // scalar counts still require an explicit finite scope.
   if (state.errors.length || !state.viewVariable || (!state.patterns.length && !kindDirection)) return null;
 
-  const queryAttributes: string[] = [];
-  const inference = tree.attributes.inference?.trim();
-  if (inference) queryAttributes.push(`DEFINE input:inference "${escapeSparqlString(inference)}"`);
-  const sameAs = tree.attributes["same-as"]?.trim().toLowerCase();
-  if (sameAs === "yes" || sameAs === "true" || sameAs === "1") {
-    queryAttributes.push('DEFINE input:same-as "yes"');
-  }
-
   // Mirror the view-level alphabet selection in scalar result counts.
   const findView = (nodes: FctQueryNode[]): FctQueryNode | null => {
     for (const node of nodes) {
@@ -459,6 +452,9 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
     return null;
   };
   const viewNode = findView(tree.children);
+  const includeSponger = tree.attributes["sponger-on"] === "all" || viewNode?.attributes.type === "describe";
+  const queryAttributes = buildVirtuosoPragmas(tree.attributes, includeSponger).map(({name,value,raw}) =>
+    `DEFINE ${name} ${raw ? value : `"${escapeSparqlString(value)}"`}`);
   const preferredLanguage = validMaestroLanguage(effectiveLanguage);
   if (!preferredLanguage) return null;
   // Same literal-focus restriction as Results; do not filter URI resources.

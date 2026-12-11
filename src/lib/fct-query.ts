@@ -83,8 +83,11 @@ function createInitialState(): FctQueryState {
       attributes: {
         xmlns: QUERY_NAMESPACE,
         version: CURRENT_FCT_QUERY_VERSION,
-        inference: "",
-        "same-as": "",
+        inference: "urn:rdfs:subclass:subproperty:inference:rules",
+        "same-as": "SAME_AS_OFF",
+        ifp: "IFP_OFF",
+        sponger: "off",
+        "sponger-on": "describe",
       },
       children: [
         {

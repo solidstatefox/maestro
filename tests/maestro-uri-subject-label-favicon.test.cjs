@@ -12,7 +12,8 @@ test("FCT URI label lookup projects subject existence independently of label pre
   assert.match(route, /labels\.isSubject\?\.set\(subject, isSubject === "true" \|\| isSubject === "1"\)/);
   assert.match(parser, /column\.attributes\?\.isSubject/);
   assert.match(parser, /isSubject === undefined \? \{\} : \{ isSubject \}/);
-  assert.match(labels, /uriToIsSubject\.set\(uri, isSubject\)/);
+  assert.match(labels, /uriToIsSubject\.set\(subjectStatusKey\(uri\), isSubject\)/);
+  assert.match(parser, /setObservationQueryAddr\(executionAddr\)/);
   assert.match(labels, /subjectStatus === false[\s\S]*?return uri/);
 });
 

@@ -41,7 +41,7 @@ export function useRecordPivotWorkspace(
   controller: RecordSessionsController,
   browse: RecordPaneWorkspace,
 ): RecordPaneWorkspace {
-  const own = useRecordSessionState(browse.preferredAlphabetLanguage);
+  const own = useRecordSessionState();
   // Fullscreen pivot controls are initially collapsed independently of
   // policy discovery and automated validation. User expansion is preserved.
   useEffect(() => { own.setRecordControlsOpen(false); }, []); // mount only

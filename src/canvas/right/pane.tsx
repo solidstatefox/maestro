@@ -34,7 +34,7 @@ import { InputGroup, InputGroupAddon, InputGroupText } from "@/components/ui/inp
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type MouseEvent as ReactMouseEvent } from "react";
 import { createRecordExplorerPresentationController } from "@/lib/app-lifecycle/record-explorer-presentation";
 import { getMaestroComponentPortals } from "@/components/maestro-xslt-components";
-import { toLabel, subscribeUriLabels, getUriLabelRevision } from "@/lib/uri-labels";
+import { toLabel, knownUriIsSubject, subscribeUriLabels, getUriLabelRevision } from "@/lib/uri-labels";
 
 import { Separator } from "@/components/ui/separator";
 import { RecordValuePages } from "@/components/ui/record-value-pages";
@@ -907,7 +907,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                                 }, item.direction === "property-of" ? "reverse" : "forward"); }}
                               ><span className="break-all">{value.termType === "uri"
                                 ? (() => {
-                                  const label = toLabel(value.value);
+                                  const label = toLabel(value.value, undefined, knownUriIsSubject(value.value));
                                   // Favicon eligibility is deliberately separate from label resolution.
                                   if (value.value === label) {
                                     try {

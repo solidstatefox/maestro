@@ -40,7 +40,7 @@ The old shared-scope timer path remains in the consumers listed above. Numeric f
 
 - [x] Omit disabled Same As / IFP Virtuoso pragmas from ordinary FCT SPARQL; keep explicit enabled selections.
 - [x] Scope displayed selected-server metadata to its endpoint identity so stale capabilities cannot label a different endpoint.
-- [ ] Replace the bespoke Inference and Sponger discovery-error presentation with the standard application-wide error popover; remove the section-specific copy button.
+- [x] Replace the bespoke Inference and Sponger discovery-error presentation with the standard application-wide error popover; remove the section-specific copy button.
 - [x] Make ButtonGroup bookend rounding apply to any direct child control, including non-native button triggers.
 - [ ] Diagnose the UK Parliament Categories / Graphs HTTP 200 plain-text error and ensure the generic-endpoint FCT compiler emits portable SPARQL.
 - [ ] Diagnose the vector-demo Graphs query SP031 syntax error independently of its Sponger RDF_GRAB permission failure; add exact compiler regressions.
@@ -58,15 +58,26 @@ The old shared-scope timer path remains in the consumers listed above. Numeric f
 
 ## Inference and Sponger error presentation (2026-12-11)
 
-- [ ] Keep the existing explanatory text in the Inference and Sponger Settings section, but remove the bespoke inline red discovery-error message.
-- [ ] Present discovery failures through the normal application-wide error popover pattern, reusing its established styling and interaction rather than introducing section-specific error UI.
-- [ ] Ensure the popover contains the complete error detail, including Virtuoso/SPARQL request and response diagnostics (request URL, method, headers/body, response status, headers, and response body where available).
-- [ ] Remove the bespoke Inference and Sponger copy button from the section; rely on the standard error-popover copy affordance. Do not add a separate copy button beside the explanation or error field.
+- [x] Keep the existing explanatory text in the Inference and Sponger Settings section, but remove the bespoke inline red discovery-error message.
+- [x] Present discovery failures through the normal application-wide error popover pattern, reusing its established styling and interaction rather than introducing section-specific error UI.
+- [x] Ensure the popover contains the complete error detail, including Virtuoso/SPARQL request and response diagnostics (request URL, method, headers/body, response status, headers, and response body where available).
+- [x] Remove the bespoke Inference and Sponger copy button from the section; rely on the standard error-popover copy affordance. Do not add a separate copy button beside the explanation or error field.
 
 
 ## Inference and Sponger capability discovery authority regression (2026-12-11)
 
-- [ ] Fix Graph-server capability discovery reporting `Query has no explicit active XState workspace/view authority` for endpoints that should be independently probed. Trace the discovery request through the active XState workspace/view lifecycle and provide the real, current authority context; do not bypass the authority guard or manufacture authority headers.
-- [ ] Ensure capability options are scoped to the currently selected endpoint. Do not reuse URIBurner (UB) capabilities for other endpoints merely because their own discovery failed; distinguish “probing failed” from “endpoint does not support Virtuoso”.
+- [x] Fix Graph-server capability discovery reporting `Query has no explicit active XState workspace/view authority` by running the metadata request under its own invoked XState discovery actor and supplying the registered workspace ID; the existing authority guard remains enforced.
+- [x] Ensure capability options are scoped to the currently selected endpoint. Do not reuse URIBurner (UB) capabilities for other endpoints merely because their own discovery failed; metadata must match the selected endpoint and current schema version, and discovery failures remain failures.
 - [ ] Correct UK Parliament endpoint identification: investigate why it is still classified as non-Virtuoso while other endpoints fall back to URIBurner options. Base the classification on that endpoint's own successful identity/capability evidence, not stale metadata or a failed probe.
-- [ ] Add regression tests covering active XState workspace/view authority, endpoint-specific capability isolation, discovery failure versus unsupported capability, and correct UK Parliament / Virtuoso identity classification.
+- [x] Add regression tests covering active XState workspace authority, endpoint-specific capability isolation, discovery failure versus unsupported capability, and unknown versus confirmed non-Virtuoso identity.
+
+
+## Inference and Sponger metadata authority implementation (2026-12-11)
+
+- [x] Give graph-server metadata discovery its own named XState actor authority. The invoked actor owns the request signal; the transport carries the registered workspace identity and remains subject to the normal query scheduler/guard.
+- [x] Scope cached metadata to the selected endpoint and current schema. Bump metadata to schema v3 so persisted schema-v2 generic classifications are rejected and re-probed rather than reused.
+- [x] Do not classify an empty or `Unknown` software product as a confirmed generic SPARQL server; retain it as an identification failure.
+- [x] Preserve full request and response details for successful-HTTP/non-JSON metadata responses as well as HTTP failures, so the shared `ErrorDetails` popover can copy the complete diagnostic.
+- [x] Replace the bespoke Settings error text/copy control with the app-wide `ErrorDetails` popover and retain the explanatory text.
+- [x] Add targeted regressions for the XState actor/workspace identity, endpoint/schema isolation, generic-versus-unknown classification, and full request/response diagnostics.
+- [ ] Live-verify `https://api.parliament.uk/sparql` and the other selected Virtuoso endpoints after the schema-v3 re-probe; confirm the live identity and discovered options from each endpoint.

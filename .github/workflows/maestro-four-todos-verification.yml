@@ -23,6 +23,8 @@ on:
       - 'tests/maestro-fct-query-dependencies.test.cjs'
       - 'tests/maestro-personal-facet-counted-population.test.ts'
       - 'src/lib/server-metadata.ts'
+      - 'docs/MAESTRO_TODO_20261211.md'
+      - 'tests/maestro-graph-server-metadata-lifecycle.test.cjs'
       - 'src/canvas/sheet/settings-pane.tsx'
       - 'src/canvas/controllers/workspace-interfaces.ts'
       - 'tests/maestro-graph-server-reasoning-capabilities.test.cjs'
@@ -74,4 +76,4 @@ jobs:
       - name: TypeScript typecheck
         run: npx tsc --noEmit
       - name: Run focused four-TODO regressions
-        run: node --import tsx --test tests/maestro-fct-query-dependencies.test.cjs tests/maestro-personal-facet-counted-population.test.ts tests/maestro-operation-clock.test.ts tests/maestro-graph-server-reasoning-capabilities.test.cjs tests/maestro-full-remediation-acceptance.test.cjs
+        run: node --import tsx --test tests/maestro-fct-query-dependencies.test.cjs tests/maestro-personal-facet-counted-population.test.ts tests/maestro-operation-clock.test.ts tests/maestro-graph-server-reasoning-capabilities.test.cjs tests/maestro-graph-server-metadata-lifecycle.test.cjs tests/maestro-full-remediation-acceptance.test.cjs

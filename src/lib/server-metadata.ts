@@ -319,11 +319,13 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   onSoftware?: (software: GraphServerSoftware) => void,
   onBifProgress?: (progress: BifCatalogProgress) => void,
   onBifBatchError?: (failure: BifCatalogBatchError) => void,
-  requestTimeoutMs = 0): Promise<GraphServerMetadata> {
+  requestTimeoutMs = 0,
+  onPhase?: (phase: string) => void): Promise<GraphServerMetadata> {
   // Speak Virtuoso first. A SPARQL-level rejection of the Virtuoso-specific
   // sys_stat probe identifies a generic endpoint; transport failures and
   // size/authentication errors remain failures, never false capability results.
   let software: GraphServerSoftware;
+  onPhase?.("Identifying graph-server software and version");
   try {
     software = await graphServerSoftware(endpoint, signal, transport, requestTimeoutMs);
   } catch (error) {
@@ -349,7 +351,9 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
   }
   onSoftware?.(software);
+  onPhase?.("Probing inference, Same As, IFP and Sponger options");
   const reasoning = await discoverGraphServerReasoningCapabilities(endpoint, signal, transport, requestTimeoutMs);
+  onPhase?.("Enumerating the Virtuoso BIF catalog");
   const countResult = await select(endpoint, bifCountQuery(), signal, transport, requestTimeoutMs);
   const countRow = countResult.results?.bindings?.[0] as BifRow | undefined;
   const count = integerTerm(term(countRow?.count));
@@ -529,7 +533,8 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
   onBifProgress?: (progress: BifCatalogProgress) => void,
   onBifBatchError?: (failure: BifCatalogBatchError) => void,
   requestTimeoutMs = 0,
-  scope: MaestroQueryScope = {tab:"view",ribbon:"perspectives"}): Promise<GraphServerMetadata> {
+  scope: MaestroQueryScope = {tab:"view",ribbon:"perspectives"},
+  onPhase?: (phase: string) => void): Promise<GraphServerMetadata> {
   const key = endpoint.trim();
   const cached = graphServerMetadataCache.get(key);
   if (cached) return Promise.resolve(cached);
@@ -540,6 +545,7 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
     let metadata: GraphServerMetadata | null = null;
     let source: "indexeddb" | "personal" | null = null;
     const storageKey = graphServerMetadataStorageKey(key);
+    onPhase?.("Checking the browser metadata cache");
     // Tier 2: IndexedDB (its memory mirror is hydrated before this resolves).
     try {
       const stored = await maestroStorageGetPersistent(storageKey);
@@ -552,6 +558,7 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
 
     // Tier 3: the short ASK is the only gate to the full Personal-store read.
     if (!metadata) {
+      onPhase?.("Checking the Personal Graph Server metadata catalog");
       try {
         const ctx = await personalContext();
         const subject = graphServerMetadataSubject(ctx.base, key);
@@ -586,8 +593,9 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
     // Tier 4: the selected Virtuoso endpoint is introspected only when all
     // higher-priority sources were empty or invalid.
     const discovered = await introspectGraphServerMetadata(key, signal, transport,
-      onSoftware, onBifProgress, onBifBatchError, requestTimeoutMs);
+      onSoftware, onBifProgress, onBifBatchError, requestTimeoutMs, onPhase);
     signal?.throwIfAborted();
+    onPhase?.("Saving the verified metadata catalog");
     await storeGraphServerMetadata(discovered, signal ?? new AbortController().signal, scope, true);
     return discovered;
   })().finally(() => {

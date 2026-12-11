@@ -1,0 +1,22 @@
+const fs = require("node:fs");
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const sheet = fs.readFileSync("src/canvas/sheet/settings-pane.tsx", "utf8");
+const metadata = fs.readFileSync("src/lib/server-metadata.ts", "utf8");
+
+test("Settings initiates metadata discovery with a proxy-dispatched operation clock", () => {
+  assert.match(sheet, /loadGraphServerMetadata\(endpoint, controller\.signal, transport/);
+  assert.match(sheet, /X-Maestro-Operation-Clock/);
+  assert.match(sheet, /createMaestroOperationClock\(\)/);
+  assert.match(sheet, /operationClock=\{graphMetadataClock/);
+  assert.match(metadata, /onPhase\?\.\("Identifying graph-server software and version"\)/);
+  assert.match(metadata, /onPhase\?\.\("Probing inference, Same As, IFP and Sponger options"\)/);
+  assert.match(metadata, /onPhase\?\.\("Enumerating the Virtuoso BIF catalog"\)/);
+});
+
+test("Inference and Sponger heading remains visible in loading, failure and empty-capability states", () => {
+  assert.match(sheet, /<section className="space-y-3 rounded-md border p-3">\s*<div className="space-y-1">\s*<h3 className="text-sm font-semibold">Inference and Sponger<\/h3>/);
+  assert.match(sheet, /graphMetadataStatus === "loading"/);
+  assert.match(sheet, /graphMetadataStatus === "failed"/);
+  assert.match(sheet, /does not identify itself as Virtuoso/);
+});

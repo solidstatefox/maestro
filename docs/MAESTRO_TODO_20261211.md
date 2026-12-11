@@ -1,0 +1,22 @@
+# Maestro fresh TODO list — 2026-12-11
+
+Working branch: `feat/selected-maestro-todos-20261205`
+
+## Active TODOs
+
+- [ ] **Migrate every legacy shared-scope elapsed timer to operation-owned clocks.** Preserve proxy-dispatch start/completion semantics. Give each operation its own clock identity and lifecycle, and ensure new Record selections cannot inherit elapsed time from earlier Records.
+  - Audit inventory: `src/canvas/right/pane.tsx`, `src/canvas/right/formatted-record-skeleton.tsx`, `src/canvas/tab/browse/results-view.tsx`, `src/canvas/tab/browse/page.tsx`, `src/canvas/center/pane.tsx`, `src/canvas/tab/view/page.tsx`, `src/canvas/left/pane-navigation.tsx`, `src/canvas/left/configure-pane.tsx`, `src/canvas/left/filter-pane.tsx`, `src/canvas/left/personal-widget-cards.tsx`, `src/canvas/left/property-usage-widget.tsx`, `src/canvas/left/status-widget.tsx`, `src/canvas/tab/view/ribbon.tsx`, `src/canvas/tab/view/view-components.tsx`, and `src/canvas/tab/analyze/page.tsx`.
+  - Remove the legacy scope fallback from `client-query-cache.ts`, `client-query-events.ts`, `maestro-query-execution-clock.ts`, and `ElapsedStatus` only after all consumers have migrated.
+- [ ] **Make every loading indicator report its current lifecycle phase.** Spinners/timers should say what the operation is doing (checking cache, queued, dispatched/executing, fetching a page/batch, validating, persisting, completing, etc.) rather than keeping a generic label for the entire operation.
+- [ ] **Investigate and repair missing GraphServerMetadata capability discovery.** Ensure selected graph servers initiate the canonical metadata load, distinguish unsupported features from failed discovery, and retain useful server diagnostics.
+- [ ] **Keep the Inference and Sponger section header permanently visible.** The heading must remain present during discovery, after successful discovery with no supported options, and on discovery failure.
+
+## Audit findings
+
+The old shared-scope timer path remains in the consumers listed above. Numeric facet and kind discovery already use operation clocks. Record, Results, facet configuration, View, and Analysis remain migration targets.
+
+## Progress
+
+- [x] Audited the legacy timer consumers and shared-scope fallback.
+- [x] Found the Settings pane was reading selected endpoint metadata without initiating the canonical metadata loader.
+- [ ] Complete implementation and regression verification for all four TODOs.

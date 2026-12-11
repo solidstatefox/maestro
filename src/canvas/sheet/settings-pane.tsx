@@ -38,6 +38,10 @@ import { Input } from "@/components/ui/input";
 import { readBlankNodeRecordLimits, writeBlankNodeRecordLimits, validBlankNodeRecordLimit, type BlankNodeRecordLimits } from "@/lib/bnode/limits";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import { useEffect, useState } from "react";
+import { ElapsedStatus } from "@/components/ui/elapsed-status";
+import { createMaestroOperationClock, type MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
+import { loadGraphServerMetadata, type GraphServerMetadata } from "@/lib/server-metadata";
+import { attributedSparqlFetch } from "@/lib/sparql-request-attribution";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -98,7 +102,52 @@ import type { SettingsPaneWorkspace } from "@/canvas/controllers/workspace-inter
 /** Full Settings sheet, independent of the application header. */
 export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }) {
   const selectedGraphServer = workspace.fctEndpoints.find((endpoint) => endpoint.id === workspace.selectedEndpointId) ?? null;
-  const reasoningCapabilities = selectedGraphServer?.metadata?.reasoning ?? null;
+  const [discoveredGraphMetadata, setDiscoveredGraphMetadata] = useState<GraphServerMetadata | null>(null);
+  const [graphMetadataStatus, setGraphMetadataStatus] = useState<"idle" | "loading" | "ready" | "failed">("idle");
+  const [graphMetadataPhase, setGraphMetadataPhase] = useState("Preparing metadata discovery");
+  const [graphMetadataError, setGraphMetadataError] = useState("");
+  const [graphMetadataClock, setGraphMetadataClock] = useState<MaestroOperationClock | null>(null);
+  useEffect(() => {
+    const endpoint = selectedGraphServer?.url?.trim() ?? "";
+    if (!endpoint) {
+      setDiscoveredGraphMetadata(null); setGraphMetadataStatus("idle"); setGraphMetadataError("");
+      setGraphMetadataClock(null); return;
+    }
+    if (selectedGraphServer?.metadata) {
+      setDiscoveredGraphMetadata(selectedGraphServer.metadata); setGraphMetadataStatus("ready");
+      setGraphMetadataError(""); setGraphMetadataClock(null); return;
+    }
+    const controller = new AbortController();
+    const clock = createMaestroOperationClock();
+    setDiscoveredGraphMetadata(null); setGraphMetadataStatus("loading");
+    setGraphMetadataPhase("Checking saved graph-server metadata");
+    setGraphMetadataError(""); setGraphMetadataClock(clock);
+    const transport = (input: RequestInfo | URL, init: RequestInit) => {
+      const headers = new Headers(init.headers);
+      headers.set("X-Maestro-Operation-Clock", clock.id);
+      return attributedSparqlFetch(input, { ...init, headers });
+    };
+    void loadGraphServerMetadata(endpoint, controller.signal, transport,
+      software => setGraphMetadataPhase(software.product === "Generic SPARQL Server"
+        ? "Checking generic SPARQL server capabilities" : "Probing Virtuoso reasoning and Sponger options"),
+      progress => setGraphMetadataPhase(`Reading BIF catalog: ${progress.completedCount} of ${progress.functionCount} functions`),
+      failure => setGraphMetadataPhase(`BIF catalog ${failure.phase} batch ${failure.start}–${failure.end} reported an error`),
+      0, { tab: "view", ribbon: "perspectives" }, setGraphMetadataPhase)
+      .then(metadata => {
+        if (controller.signal.aborted) return;
+        setDiscoveredGraphMetadata(metadata); setGraphMetadataStatus("ready");
+        setGraphMetadataPhase("Metadata discovery complete");
+      })
+      .catch(error => {
+        if (controller.signal.aborted) return;
+        setGraphMetadataStatus("failed");
+        setGraphMetadataError(error instanceof Error ? error.message : String(error));
+        setGraphMetadataPhase("Metadata discovery failed");
+      });
+    return () => { controller.abort(); clock.dispose(); };
+  }, [selectedGraphServer?.url, selectedGraphServer?.metadata?.metadataDigest]);
+  const effectiveGraphMetadata = selectedGraphServer?.metadata ?? discoveredGraphMetadata;
+  const reasoningCapabilities = effectiveGraphMetadata?.reasoning ?? null;
   const {
     authSession,
     accessCapabilities, accessController,
@@ -699,11 +748,12 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                   </section>
                 </CollapsibleContent>
               </Collapsible>
-              {reasoningCapabilities && (reasoningCapabilities.inferenceRuleSets.length > 0 || reasoningCapabilities.customInferenceRuleSets || reasoningCapabilities.sameAsValues.length > 0 || reasoningCapabilities.ifpValues.length > 0 || reasoningCapabilities.spongerModes.length > 0) && <section className="space-y-3 rounded-md border p-3">
+              <section className="space-y-3 rounded-md border p-3">
                 <div className="space-y-1">
                   <h3 className="text-sm font-semibold">Inference and Sponger</h3>
                   <p className="text-xs text-muted-foreground">Options are limited to capabilities probed on {selectedGraphServer?.label ?? "the selected graph server"}.</p>
                 </div>
+                {reasoningCapabilities && <>
                 {reasoningCapabilities.inferenceRuleSets.length > 0 && <div>
                   <Label htmlFor="fct-query-inference">Inference rule set</Label>
                   <MaestroSelect id="fct-query-inference" className="mt-1 w-full rounded-md border bg-background px-2 py-1.5 text-sm"
@@ -761,8 +811,15 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                 </div>}
                 {queryTree.attributes.inference && queryTree.attributes.inference !== "none" && !reasoningCapabilities.inferenceRuleSets.includes(queryTree.attributes.inference) && !reasoningCapabilities.customInferenceRuleSets &&
                   <p className="text-xs text-muted-foreground">The saved inference rule set is not supported by this graph server; its saved query attribute has been retained.</p>}
-              </section>}
-              {(!reasoningCapabilities || !(reasoningCapabilities.inferenceRuleSets.length > 0 || reasoningCapabilities.customInferenceRuleSets || reasoningCapabilities.sameAsValues.length > 0 || reasoningCapabilities.ifpValues.length > 0 || reasoningCapabilities.spongerModes.length > 0)) && <p className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">{reasoningCapabilities ? "This graph server did not report supported reasoning or Sponger options." : "Reasoning and Sponger controls are hidden until the selected graph server has completed capability discovery."}</p>}
+                </>}
+                {!reasoningCapabilities && graphMetadataStatus === "loading" && <div role="status" className="text-xs text-muted-foreground"><ElapsedStatus label={graphMetadataPhase} category="other" operationClock={graphMetadataClock ?? undefined} /></div>}
+                {!reasoningCapabilities && graphMetadataStatus === "failed" && <div className="space-y-2 text-xs"><p className="text-destructive">Graph-server capability discovery failed.</p><pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words">{graphMetadataError}</pre></div>}
+                {!reasoningCapabilities && graphMetadataStatus === "idle" && <p className="text-xs text-muted-foreground">Select a graph server to discover its reasoning and Sponger capabilities.</p>}
+                {reasoningCapabilities && !(reasoningCapabilities.inferenceRuleSets.length > 0 || reasoningCapabilities.customInferenceRuleSets || reasoningCapabilities.sameAsValues.length > 0 || reasoningCapabilities.ifpValues.length > 0 || reasoningCapabilities.spongerModes.length > 0) &&
+                  <p className="text-xs text-muted-foreground">{effectiveGraphMetadata?.software.product === "Generic SPARQL Server"
+                    ? "This endpoint does not identify itself as Virtuoso; Virtuoso reasoning and Sponger controls are not applicable."
+                    : `Capability discovery completed for ${effectiveGraphMetadata?.software.product ?? "this graph server"}, but it did not accept any of the tested reasoning or Sponger options.`}</p>}
+              </section>
               <div className="flex items-center justify-between gap-3 rounded-md border p-3">
                 <div className="min-w-0">
                   <Label htmlFor="fct-query-order-results">Order results</Label>

@@ -357,7 +357,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   // Do not infer it again from the registry count response.
   if (count === 0) {
     const discoveredAt = new Date().toISOString();
-    const payload = { schemaVersion: 2 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES,
+    const payload = { schemaVersion: 2 as const, endpoint, discoveredAt, software, reasoning,
       bif: { complete: true as const, functionCount: 0, functions: [] as BifFunctionMetadata[] },
       responseDigest: await digestText(countResult.__responseDigest ?? "") };
     return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
@@ -470,7 +470,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   if (functions.length !== count)
     throw new Error(`Virtuoso BIF catalog partially loaded: ${functions.length} of ${count} functions are available. Successful batches were retained; failed batches were logged.`);
   const discoveredAt = new Date().toISOString();
-  const payload = { schemaVersion: 2 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES,
+  const payload = { schemaVersion: 2 as const, endpoint, discoveredAt, software, reasoning,
     bif: { complete: true as const, functionCount: count, functions },
     responseDigest: await digestText(responseDigests.join("\n")) };
   return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };

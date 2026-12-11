@@ -647,7 +647,7 @@ async function handlePost(request: Request) {
       }
       const linkedTerm = (term: {termType:string;value:string;language?:string;datatype?:{value:string}}): RecordBinding => ({
         type: term.termType === "NamedNode" ? "uri" : term.termType === "BlankNode" ? "bnode" : "literal",
-        value: term.termType === "BlankNode" ? (term.value.startsWith("_:") ? term.value : `_:${term.value}`) : term.value,
+        value: term.termType === "BlankNode" ? `_:lod_${term.value.replace(/^_:/, "")}` : term.value,
         ...(term.datatype?.value ? {datatype:term.datatype.value} : {}),
         ...(term.language ? {"xml:lang":term.language} : {}),
       });

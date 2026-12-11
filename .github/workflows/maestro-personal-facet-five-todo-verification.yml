@@ -4,6 +4,13 @@ on:
     branches:
       - feat/selected-maestro-todos-20261205
     paths:
+      - 'src/lib/maestro-storage.ts'
+      - 'src/canvas/utils/fct-response.ts'
+      - 'src/lib/fct-client.ts'
+      - 'src/lib/facet-decoration-contract.tsx'
+      - 'src/canvas/left/filter-pane.tsx'
+      - 'src/components/ui/left-widget-button-tray.tsx'
+      - 'src/canvas/tab/analyze/page.tsx'
       - 'src/lib/temporal-property-carrier.ts'
       - 'src/canvas/left/personal-date-facet.tsx'
       - 'src/lib/client-facet-providers.ts'
@@ -17,6 +24,13 @@ on:
       - '.github/workflows/maestro-personal-facet-five-todo-verification.yml'
   pull_request:
     paths:
+      - 'src/lib/maestro-storage.ts'
+      - 'src/canvas/utils/fct-response.ts'
+      - 'src/lib/fct-client.ts'
+      - 'src/lib/facet-decoration-contract.tsx'
+      - 'src/canvas/left/filter-pane.tsx'
+      - 'src/components/ui/left-widget-button-tray.tsx'
+      - 'src/canvas/tab/analyze/page.tsx'
       - 'src/lib/temporal-property-carrier.ts'
       - 'src/canvas/left/personal-date-facet.tsx'
       - 'src/lib/client-facet-providers.ts'

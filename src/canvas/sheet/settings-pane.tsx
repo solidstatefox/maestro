@@ -763,7 +763,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
               <section className="space-y-3 rounded-md border p-3">
                 <div className="space-y-1">
                   <h3 className="text-sm font-semibold">Inference and Sponger</h3>
-                  <p className="text-xs text-muted-foreground">Options are limited to capabilities probed on {selectedGraphServer?.label ?? graphMetadataEndpoint || "the selected graph server"}.</p>
+                  <p className="text-xs text-muted-foreground">Options are limited to capabilities probed on {(selectedGraphServer?.label ?? graphMetadataEndpoint) || "the selected graph server"}.</p>
                 </div>
                 {reasoningCapabilities && <>
                 {reasoningCapabilities.inferenceRuleSets.length > 0 && <div>

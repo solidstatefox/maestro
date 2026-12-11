@@ -660,9 +660,10 @@ async function handlePost(request: Request) {
       };
       for (const row of localBindings) {
         const subject = row.subject, predicate = row.predicate, object = row.object;
-        if (!subject?.type || typeof subject.value !== "string" ||
-            !predicate?.type || typeof predicate.value !== "string" ||
-            !object?.type || typeof object.value !== "string") continue;
+        if (!subject || !predicate || !object ||
+            typeof subject.type !== "string" || typeof subject.value !== "string" ||
+            typeof predicate.type !== "string" || typeof predicate.value !== "string" ||
+            typeof object.type !== "string" || typeof object.value !== "string") continue;
         addTriple(subject as RecordBinding,predicate as RecordBinding,object as RecordBinding,"graph-server");
       }
       const linkedTerm = (term: {termType:string;value:string;language?:string;datatype?:{value:string}}): RecordBinding => ({

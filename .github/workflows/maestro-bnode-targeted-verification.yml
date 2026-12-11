@@ -37,6 +37,7 @@ on:
       - 'src/canvas/right/record.tsx'
       - 'src/canvas/right/pane.tsx'
       - 'tests/maestro-bnode-lazy-fetch.test.cjs'
+      - 'tools/test-bnode-api.cjs'
       - '.github/workflows/maestro-bnode-targeted-verification.yml'
   workflow_dispatch:
 permissions:

@@ -7,14 +7,14 @@ test('courtesy discovery consumes the actual graphs manifest destination', () =>
   const manifest = JSON.parse(read('graph/manifest.json'));
   const graphConstants = read('src/lib/constants/graphs.ts');
   const implementation = read('src/lib/personal-sparql.ts');
-  assert.equal(manifest['dataserver-seed.ttl'], 'graphs');
+  assert.equal(manifest['graphserver-seed.ttl'], 'graphs');
   assert.match(graphConstants, /GRAPHS\s*:\s*["']graphs["']/);
   assert.match(implementation, /dest\s*===\s*GRAPH\.GRAPHS\s*&&\s*\/\\\.\(\?:ttl\|n3\)/);
   assert.doesNotMatch(implementation, /dest\s*===\s*["']\/graph["']/);
   const sources = Object.entries(manifest)
     .filter(([file, dest]) => dest === 'graphs' && /\.(ttl|n3)$/i.test(file));
-  assert.ok(sources.some(([file]) => file === 'dataserver-seed.ttl'));
-  assert.match(read('graph/dataserver-seed.ttl'), /EntryPoint/);
+  assert.ok(sources.some(([file]) => file === 'graphserver-seed.ttl'));
+  assert.match(read('graph/graphserver-seed.ttl'), /EntryPoint/);
   for (const [file] of sources) assert.ok(fs.statSync('graph/' + file).size > 0, file);
 });
 

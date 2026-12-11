@@ -83,7 +83,7 @@ test('courtesy digest handshake only downloads list on a change and is independe
 
 test('provider seeding never clears browser-owned Shared or imports the courtesy flatfile', () => {
   const seed=read('src/lib/client-graph-seed.ts');
-  assert.match(seed,/"dataserver-seed.ttl","eu-data\/endpoints.ttl"/);
+  assert.match(seed,/"graphserver-seed.ttl","eu-data\/endpoints.ttl"/);
   assert.doesNotMatch(seed,/entry\.file === "dataserver-seed\.ttl"/);
   assert.match(seed,/destinationSeedDigest\(/);
 });

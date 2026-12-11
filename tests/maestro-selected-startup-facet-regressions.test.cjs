@@ -49,7 +49,7 @@ test('[01] browser seed startup failure can retry without poisoning authenticate
   const browser=instantiateBrowserSeed(async()=>{
     tries++;
     if(tries===1)throw Error('offline');
-    return {ok:true,json:async()=>[{file:'dataserver-seed.ttl',asset:'a'.repeat(64)+'.json',destination:'SKIP'}]};
+    return {ok:true,json:async()=>[{file:'graphserver-seed.ttl',asset:'a'.repeat(64)+'.json',destination:'SKIP'}]};
   });
   await assert.rejects(browser.initializeBrowserGraphAssets(),/offline/);
   await browser.initializeBrowserGraphAssets();

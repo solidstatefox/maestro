@@ -1,5 +1,4 @@
 {
-  "dataserver-seed.ttl": "graphs",
   "maestro-shacl-policies.ttl": "shacl-policies",
   "rdfs/maestro-ui-ontology.ttl": "ontology-cache",
   "rdfs/maestro-history-bookmark-schema.ttl": "ontology-cache",
@@ -67,5 +66,6 @@
   "tensor/similarity/vector.ttl": "tensor",
   "tensor/specification.ttl": "tensor",
   "tensor/vocabulary.ttl": "tensor",
-  "tensor/similarity/predicate.ttl": "tensor"
+  "tensor/similarity/predicate.ttl": "tensor",
+  "graphserver-seed.ttl": "graphs"
 }

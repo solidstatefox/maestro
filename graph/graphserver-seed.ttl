@@ -92,7 +92,7 @@
 
 <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric> a schema:EntryPoint ;
     rdfs:label "ISRIC - International Soil Reference and Information Centre"@en ;
-    schema:url <https://isric.org/sparql> ;
+    schema:url <https://virtuoso.isric.org/sparql> ;
     dcterms:isPartOf <gttp://ggg.maestro.ecosys/ids/dataservers/featured> ;
     schema:position "9"^^xsd:integer .
 

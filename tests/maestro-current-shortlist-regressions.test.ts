@@ -109,3 +109,23 @@ test("Graph-server BIF canonical identity uses the enumerated registry name", ()
   assert.match(metadata, /const canonicalName = row\.listedName\?\.value \?\? ""/);
   assert.doesNotMatch(metadata, /const canonicalName = \(raw\.name as BifMetadataTerm/);
 });
+
+
+test("Kinds discovery errors retain the complete upstream SPARQL response document", () => {
+  const route = readFileSync("src/app/proxy/api/sparql/route.ts", "utf8");
+  const pane = readFileSync("src/canvas/left/pane-navigation.tsx", "utf8");
+  assert.ok(route.includes("function upstreamResultDocument"));
+  assert.ok(route.includes("bodyBase64: Buffer.from(safeBody"));
+  assert.ok(route.includes("upstreamResponse:"));
+  assert.ok(pane.includes("Upstream response document:"));
+  assert.ok(pane.includes("Outbound request diagnostics:"));
+  assert.ok(pane.includes("SPARQL:\\n"));
+});
+
+test("View diagnostics omit resources without a recorded caller", () => {
+  const diagnostics = readFileSync("src/lib/client-provider-diagnostics.ts", "utf8");
+  const hover = readFileSync("src/canvas/top/view-diagnostics-hover.tsx", "utf8");
+  assert.ok(diagnostics.includes("FILTER(BOUND(?component))"));
+  assert.ok(hover.includes("entry.component.trim()"));
+  assert.ok(!diagnostics.includes("No recorded caller"));
+});

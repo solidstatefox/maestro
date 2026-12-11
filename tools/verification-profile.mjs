@@ -112,6 +112,8 @@ export const ACTIVE_TARGETS = Object.freeze([
   'maestro-query-health-actor.test.ts',
   'maestro-skos-tree-independent-lifecycle.test.ts',
   'maestro-glide-compare-dot-alignment.test.cjs',
+  'maestro-graph-server-metadata-lifecycle.test.cjs',
+  'maestro-graph-server-reasoning-capabilities.test.cjs',
 ]);
 export function selectVerificationTests(discovered, testDir, profile, additional = []) {
   profile = verificationProfile(profile);

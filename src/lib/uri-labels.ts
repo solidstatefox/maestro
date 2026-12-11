@@ -192,7 +192,7 @@ export function rememberShortforms(input: unknown) {
     const label = typeof record.label === "string" ? record.label.trim() : "";
     const isSubject = typeof record.isSubject === "boolean" ? record.isSubject : undefined;
     if (!uri) continue;
-    if (isSubject !== undefined) uriToIsSubject.set(uri, isSubject);
+    if (isSubject !== undefined && uriToIsSubject.get(uri) !== isSubject) { uriToIsSubject.set(uri, isSubject); changed = true; }
     const isNamedGraph = record.isNamedGraph === true || /^(graph|ggg):\/\//i.test(uri);
     enqueueObservation({uri,isNamedGraph,addr:observationQueryAddr});
     registerObservationFlushOnPageExit();

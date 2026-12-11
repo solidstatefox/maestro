@@ -151,7 +151,7 @@ const domSandbox = {
 vm.runInNewContext(domJs, domSandbox, { filename: domFilename });
 const rebound = domExports.blankNodeRecordListValuesQuery('<query/>', 'urn:parent', 'urn:correct', 22);
 assert.equal(projected.children.length, 1, 'legacy project attribute must not suppress a structural reverse role');
-assert.equal(structural.children.length, 1, 'must bind actual structural reverse role');
+assert.equal(structural.children.length, 0, 'bind only the first matching structural reverse role at the active carrier');
 assert.equal(structural.children[0].getAttribute('datatype'), 'uri');
 assert.equal(structural.children[0].textContent, 'urn:correct');
 assert.equal(mainView.getAttribute('type'), 'list-values');

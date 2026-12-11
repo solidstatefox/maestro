@@ -534,7 +534,7 @@ function serializeSparqlQuery(document: SparqlDocument, optimize = true, include
   // bif:contains is a Virtuoso extension, not an implicit built-in QName.
   // It is emitted by the FCT full-text AST and must always carry its prefix,
   // including for derived Categories/Graphs projections that reuse this scope.
-  const hasVirtuosoFullText = /\\bbif:contains\\b/i.test(body);
+  const hasVirtuosoFullText = /\bbif:contains\b/i.test(body);
   const declarations = { ...iriContext.declarations(), ...(hasVirtuosoFullText ? { bif: "bif:" } : {}) };
   const prologue = Object.entries(declarations)
     .filter(([prefix]) => serializedPrefixes.has(prefix) || (prefix === "bif" && hasVirtuosoFullText))

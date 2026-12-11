@@ -83,7 +83,8 @@ function createInitialState(): FctQueryState {
       attributes: {
         xmlns: QUERY_NAMESPACE,
         version: CURRENT_FCT_QUERY_VERSION,
-        inference: "urn:rdfs:subclass:subproperty:inference:rules",
+        // Never assume a Virtuoso inference ruleset exists on every endpoint.
+        inference: "",
         "same-as": "SAME_AS_OFF",
         ifp: "IFP_OFF",
         sponger: "off",

@@ -1,6 +1,7 @@
 export type VirtuosoPragma = { name: string; value: string; raw?: boolean };
 
-export const DEFAULT_VIRTUOSO_INFERENCE = "urn:rdfs:subclass:subproperty:inference:rules";
+/** No inference ruleset is assumed: rule-set availability is endpoint-specific. */
+export const DEFAULT_VIRTUOSO_INFERENCE = "";
 export const VIRTUOSO_SAME_AS_VALUES = ["SAME_AS_OFF", "SAME_AS_S", "SAME_AS_O", "SAME_AS_S_O", "SAME_AS", "SAME_AS_P"] as const;
 export const VIRTUOSO_IFP_VALUES = ["IFP_OFF", "IFP_S", "IFP_O", "IFP"] as const;
 
@@ -23,8 +24,8 @@ export function buildVirtuosoPragmas(
 ): VirtuosoPragma[] {
   const pragmas: VirtuosoPragma[] = [];
   const inference = (attributes.inference ?? "").trim();
-  if (inference.toLowerCase() !== "none")
-    pragmas.push({ name: "input:inference", value: inference || DEFAULT_VIRTUOSO_INFERENCE });
+  if (inference && inference.toLowerCase() !== "none")
+    pragmas.push({ name: "input:inference", value: inference });
 
   const sameAs = legacyEnum(attributes["same-as"] ?? "", VIRTUOSO_SAME_AS_VALUES, "SAME_AS_S_O");
   pragmas.push({ name: "input:same-as", value: sameAs });

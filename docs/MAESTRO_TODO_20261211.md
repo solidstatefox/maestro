@@ -25,3 +25,12 @@ The old shared-scope timer path remains in the consumers listed above. Numeric f
 - [x] Keep the Inference and Sponger heading visible during loading, failure, and completed-empty states.
 - [ ] Finish the application-wide operation-clock migration and lifecycle-phase labels.
 - [ ] Validate the metadata discovery fix with GitHub Actions and live Virtuoso endpoints; diagnose any remaining endpoint-specific probe failures.
+
+
+## Newly reported Inference and Sponger / vector-demo TODOs
+
+- [ ] **Allow only the exact read-only capability-probe pragmas through the SPARQL read guard.** Cover input:ifp, get:soft, and bounded Sponger input:grab-* directives with strict value grammar; continue rejecting arbitrary DEFINE directives.
+- [ ] **Make capability discovery endpoint-specific and truthful.** A proxy validation failure must be reported as discovery failure, not converted into an unsupported-capability result or a URIBurner fallback.
+- [ ] **Remove the universal URIBurner inference-ruleset default.** Use no inference ruleset unless the selected endpoint metadata has established one; preserve explicit user/server-selected rulesets.
+- [ ] **Keep empty FCT inference settings empty through compilation.** Verify an empty inference setting never turns into a default DEFINE input:inference directive in Results, facets, counts, and derived queries.
+- [ ] **Add vector-demo regression coverage.** Cover the undefined URIBurner ruleset response, probe-guard acceptance, and endpoint-specific empty inference behavior. Validate against the live endpoint separately from local compiler tests.

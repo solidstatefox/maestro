@@ -21,7 +21,7 @@ export function isBoundedReadOnlySparql(query: string, maximumQueryLength: numbe
   // lines for the safety gate; forward the original query unchanged.
   const withoutHeaderComments = trimmed.replace(/^(?:#[^\r\n]*(?:\r?\n|$)\s*)+/, "");
   const withoutSafeDirectives = withoutHeaderComments.replace(
-    /^(?:(?:DEFINE\s+input:(?:inference|same-as)\s+"(?:\\.|[^"\\])*"\s*)|(?:PREFIX\s+(?:[A-Za-z_][\w.-]*)?:\s*<[^<>\s]*>\s*))+/i,
+    /^(?:(?:DEFINE\s+(?:input:(?:inference|same-as|ifp|grab-all|grab-intermediate|grab-depth|grab-limit|grab-seealso)|get:soft)\s+(?:"(?:\\.|[^"\\])*"|\d+|<[^<>\s]*>)\s*)|(?:PREFIX\s+(?:[A-Za-z_][\w.-]*)?:\s*<[^<>\s]*>\s*))+/i,
     "",
   );
   if (!/^(?:SELECT|ASK)\b/i.test(withoutSafeDirectives)) return false;

@@ -237,7 +237,7 @@ export type BifFunctionMetadata = {
   raw: Record<string, BifMetadataTerm | BifMetadataTerm[] | null>;
 };
 export type GraphServerMetadata = {
-  schemaVersion: 2; endpoint: string; discoveredAt: string; software: GraphServerSoftware;
+  schemaVersion: 3; endpoint: string; discoveredAt: string; software: GraphServerSoftware;
   reasoning: GraphServerReasoningCapabilities;
   bif: { complete: true; functionCount: number; functions: BifFunctionMetadata[] };
   responseDigest: string;
@@ -355,10 +355,16 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     software = { product: "Generic SPARQL Server", version: null, buildDate: "" };
     onSoftware?.(software);
     const discoveredAt = new Date().toISOString();
-    const payload = { schemaVersion: 2 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES,
+    const payload = { schemaVersion: 3 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES,
       bif: { complete: true as const, functionCount: 0, functions: [] as BifFunctionMetadata[] },
       responseDigest: await digestText(message) };
     return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
+  }
+  // An empty/unknown product is not positive evidence of a generic server.
+  // Preserve it as an identification failure rather than publishing a false
+  // non-Virtuoso classification that suppresses the endpoint's controls.
+  if (!software.product.trim() || /^unknown$/i.test(software.product.trim())) {
+    throw new Error("Graph-server software identification returned no usable product for " + endpoint + ".");
   }
   if (!/virtuoso/i.test(software.product)) {
     software = { product: "Generic SPARQL Server", version: null, buildDate: "" };
@@ -501,7 +507,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
 }
 const graphServerMetadataCache = new Map<string, GraphServerMetadata>();
 const graphServerMetadataLoads = new Map<string, Promise<GraphServerMetadata>>();
-const GRAPH_SERVER_METADATA_STORAGE_PREFIX = "maestro-graph-server-metadata-v2:";
+const GRAPH_SERVER_METADATA_STORAGE_PREFIX = "maestro-graph-server-metadata-v3:";
 function graphServerMetadataStorageKey(endpoint: string): string {
   return GRAPH_SERVER_METADATA_STORAGE_PREFIX + encodeURIComponent(endpoint.trim());
 }
@@ -519,7 +525,7 @@ export function rememberGraphServerMetadata(metadata: GraphServerMetadata): void
 }
 
 function validateGraphServerMetadata(metadata: GraphServerMetadata, endpoint: string): Promise<boolean> {
-  if (metadata.schemaVersion !== 2 || metadata.endpoint !== endpoint ||
+  if (metadata.schemaVersion !== 3 || metadata.endpoint !== endpoint ||
       metadata.reasoning?.complete !== true || !Array.isArray(metadata.reasoning.inferenceRuleSets) || !Array.isArray(metadata.reasoning.sameAsValues) || !Array.isArray(metadata.reasoning.ifpValues) || !Array.isArray(metadata.reasoning.spongerModes) || metadata.bif?.complete !== true || !Array.isArray(metadata.bif.functions) ||
       metadata.bif.functionCount !== metadata.bif.functions.length) return Promise.resolve(false);
   const { metadataDigest, ...payload } = metadata;

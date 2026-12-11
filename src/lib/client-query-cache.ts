@@ -581,6 +581,7 @@ function scheduledGraphFetch(input: RequestInfo | URL, init?: RequestInit): Prom
     const scopedHeader = new Headers(init?.headers).get("x-maestro-clock-component") ?? "";
     const componentClockScope = scopedHeader.startsWith("component:") && scopedHeader.length <= 512
       ? scopedHeader as `component:${string}` : null;
+    const operationClockId = new Headers(init?.headers).get("x-maestro-operation-clock");
     const owner = init?.signal ? pendingQueryOwnerBySignal.get(init.signal) : undefined;
     const job: ScheduledRequest = { background, owner, signal: init?.signal, run: () => {
       started = true;
@@ -612,7 +613,7 @@ function scheduledGraphFetch(input: RequestInfo | URL, init?: RequestInit): Prom
         // The independent SSE subscription is ready before dispatch, so the
         // first queue/dispatch event cannot race ahead of its listener.
         const channel = await subscribeMaestroQueryEvents(telemetryId, clockScope,
-          init?.signal, onServerQueuePosition, componentClockScope, () => observeDispatchedQuery(init?.signal)).catch(() => null);
+          init?.signal, onServerQueuePosition, componentClockScope, () => observeDispatchedQuery(init?.signal), operationClockId).catch(() => null);
         if (channel) headers.set("x-maestro-telemetry-stream-id", channel.streamId);
         try {
           // The response remains ordinary FCT XML or SPARQL JSON/RDF; never

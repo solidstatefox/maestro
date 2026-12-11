@@ -12,7 +12,7 @@ import { buildFctKindAvailabilitySparql } from "@/lib/fct-count-sparql";
 import { maestroQueryFetch } from "@/lib/client-query-cache";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
 import { readMaestroWidgetTimeouts } from "@/lib/maestro-query-timeouts";
-import { resetMaestroQueryExecutionScope } from "@/lib/maestro-query-execution-clock";
+
 import { serializeFctQuery } from "@/lib/fct-query-api";
 import { browserLog } from "@/lib/maestro-client-logging";
 import { createMaestroKindDiscoveryController, selectKinds } from "@/lib/app-lifecycle/kind-discovery";
@@ -52,8 +52,6 @@ function useConfigureAvailableKinds(workspace: LeftPaneWorkspace, direction: "pr
     if (!key) { controller.clear(); return; }
     const snapshotTree = JSON.parse(JSON.stringify(workspace.queryTree));
     const address = workspace.queryTree.attributes.addr;
-    const clockScope = `component:kinds:${direction}` as const;
-    resetMaestroQueryExecutionScope(clockScope);
     controller.execute(key, async signal => {
       const timeoutMs = readMaestroWidgetTimeouts().kinds * 1000;
       async function run(query: string): Promise<{results?:{bindings?:Array<{maestroKind?:{value?:string}}>}; boolean?:boolean; incomplete?:boolean}> {
@@ -63,7 +61,7 @@ function useConfigureAvailableKinds(workspace: LeftPaneWorkspace, direction: "pr
             "x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query", "Content-Type": "application/json",
             "X-Maestro-Query-Label": `Configure:Kinds:${direction}`,
             ...proxyDebugHeaders("Configure:Kinds", `ConfigureKind:${direction}`),
-            "X-Maestro-Clock-Component": clockScope,
+            "X-Maestro-Operation-Clock": controller.getClockId(),
             ...(timeoutMs ? {"X-Maestro-Query-Timeout-Ms": String(timeoutMs)} : {}),
           },
           body: JSON.stringify({addr: address, query}),

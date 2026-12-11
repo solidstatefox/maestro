@@ -3,12 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Clock1, Clock2, Clock3, Clock4, Clock5, Clock6, Clock7, Clock8, Clock9, Clock10, Clock11, Clock12 } from "lucide-react";
 import { readMaestroWidgetTimeouts, type MaestroTimeoutCategory } from "@/lib/maestro-query-timeouts";
-import { getMaestroQueryExecutionSnapshot, type MaestroQueryClockScope } from "@/lib/maestro-query-execution-clock";
+import { getMaestroQueryExecutionSnapshot, type MaestroQueryClockScope, type MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 
 const CLOCKS = [Clock1, Clock2, Clock3, Clock4, Clock5, Clock6, Clock7, Clock8, Clock9, Clock10, Clock11, Clock12] as const;
 
 /** 100ms animated loading indicator. Queue time animates the clock but is not charged to the query ratio. */
-export function ElapsedStatus({ label, category, requestWaves = 1, clockScope }: { label: string; category?: MaestroTimeoutCategory; requestWaves?: number; clockScope?: MaestroQueryClockScope }) {
+export function ElapsedStatus({ label, category, requestWaves = 1, clockScope, operationClock }: { label: string; category?: MaestroTimeoutCategory; requestWaves?: number; clockScope?: MaestroQueryClockScope; operationClock?: MaestroOperationClock }) {
   const [elapsedMs, setElapsedMs] = useState(0);
   const [animationTick, setAnimationTick] = useState(0);
   const [hasDispatched, setHasDispatched] = useState(false);
@@ -23,7 +23,11 @@ export function ElapsedStatus({ label, category, requestWaves = 1, clockScope }:
     setHasDispatched(initialSnapshot ? initialSnapshot.lastStartedAt > 0 : false);
     const update = () => {
       setAnimationTick(Math.floor((performance.now() - mountedAt) / 100));
-      if (clockScope) {
+      if (operationClock) {
+        const nextElapsed = operationClock.getElapsedMs();
+        setElapsedMs(previous => Math.floor(previous / 1000) === Math.floor(nextElapsed / 1000) ? previous : nextElapsed);
+        setHasDispatched(previous => previous || operationClock.isRunning() || nextElapsed > 0);
+      } else if (clockScope) {
         const snapshot = getMaestroQueryExecutionSnapshot(clockScope);
         setElapsedMs(previous => Math.floor(previous / 1000) === Math.floor(snapshot.elapsedMs / 1000) ? previous : snapshot.elapsedMs);
         // The same mounted component may survive a live query change or Refresh.
@@ -45,7 +49,7 @@ export function ElapsedStatus({ label, category, requestWaves = 1, clockScope }:
     update();
     const timer = window.setInterval(update, 100);
     return () => window.clearInterval(timer);
-  }, [category, clockScope]);
+  }, [category, clockScope, operationClock]);
 
   const Clock = CLOCKS[animationTick % CLOCKS.length];
   const budgetMs = timeoutMs === null ? null : timeoutMs * Math.max(1, Math.ceil(requestWaves));

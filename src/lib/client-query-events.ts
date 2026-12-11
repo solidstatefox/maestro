@@ -1,5 +1,5 @@
 import { observeProxyFetch } from "./proxy-transport-observation";
-import { beginMaestroQueryExecution, type MaestroQueryClockScope } from "./maestro-query-execution-clock";
+import { beginMaestroQueryExecution, getMaestroOperationClock, type MaestroQueryClockScope } from "./maestro-query-execution-clock";
 
 export type MaestroQueryEventsSubscription = { close: () => void };
 type QueuePositionListener = (index: number, server: string, lane?: "light" | "heavy", laneIndex?: number, laneNumber?: number, lanePosition?: number) => void;
@@ -8,6 +8,7 @@ type TelemetryEvent = { requestId?: string; queryId?: number; queueIndex?: numbe
 type Subscriber = {
   scope: MaestroQueryClockScope | null;
   componentScope: MaestroQueryClockScope | null;
+  operationClockId: string | null;
   onQueuePosition?: QueuePositionListener;
   onDispatch?: () => void;
   running: Map<number, Array<(elapsedMs?: number) => void>>;
@@ -38,6 +39,7 @@ let sharedStream: SharedStream | null = null;
 
 function finishSubscriber(listener: Subscriber): void {
   for (const finish of listener.running.values()) for (const complete of finish) complete();
+  getMaestroOperationClock(listener.operationClockId)?.complete();
   listener.running.clear();
   listener.completedBeforeDispatch.clear();
 }
@@ -79,6 +81,7 @@ function dispatchTelemetry(stream: SharedStream, event: string, data: TelemetryE
   } else if (event === "dispatched" && Number.isInteger(data.queryId)) {
     if (!listener.completedBeforeDispatch.delete(data.queryId!)) {
       try { listener.onDispatch?.(); } catch { /* observation is passive */ }
+      getMaestroOperationClock(listener.operationClockId)?.start();
       const { scope, componentScope } = listener;
       const clocks: Array<(elapsedMs?: number) => void> = [];
       if (scope) clocks.push(beginMaestroQueryExecution(scope));
@@ -91,6 +94,7 @@ function dispatchTelemetry(stream: SharedStream, event: string, data: TelemetryE
       for (const complete of finish) complete(data.elapsedMs);
       listener.running.delete(data.queryId!);
     } else listener.completedBeforeDispatch.add(data.queryId!);
+    getMaestroOperationClock(listener.operationClockId)?.complete(data.elapsedMs);
   } else if (event === "finished") {
     // The result POST and SSE have independent delivery order. Retain the
     // subscriber until its server-side completion marker arrives, then release
@@ -177,11 +181,12 @@ export function subscribeMaestroQueryEvents(
   onQueuePosition?: QueuePositionListener,
   componentScope?: MaestroQueryClockScope | null,
   onDispatch?: () => void,
+  operationClockId?: string | null,
 ): Promise<MaestroQueryEventsSubscription & { streamId: string }> {
   if (signal?.aborted) return Promise.reject(new DOMException("Query canceled", "AbortError"));
   const stream = sharedStream && !sharedStream.controller.signal.aborted ? sharedStream : openSharedStream(id);
   clearTimeout(stream.idleTimer);
-  const listener: Subscriber = { scope, componentScope: componentScope ?? null, onQueuePosition, onDispatch,
+  const listener: Subscriber = { scope, componentScope: componentScope ?? null, operationClockId: operationClockId ?? null, onQueuePosition, onDispatch,
     running: new Map(), completedBeforeDispatch: new Set(), signal, closed: false, finished: false };
   stream.listeners.set(id, listener);
   return new Promise((resolve, reject) => {

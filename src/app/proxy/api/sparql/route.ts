@@ -644,12 +644,19 @@ async function handlePost(request: Request) {
         : { status: "skipped" as const, triples: [] };
       type RecordBinding = { type: string; value: string; datatype?: string; "xml:lang"?: string };
       const merged = new Map<string, { subject: RecordBinding; predicate: RecordBinding; object: RecordBinding; sources: Set<string> }>();
+      const normalizeTerm = (term: RecordBinding): RecordBinding => {
+        const datatype = term.datatype === "http://www.w3.org/2001/XMLSchema#string" ||
+          (Boolean(term["xml:lang"]) && term.datatype === "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString")
+          ? undefined : term.datatype;
+        return {...term,...(datatype ? {datatype} : {datatype:undefined})};
+      };
       const bindingKey = (term: RecordBinding) => JSON.stringify([term.type,term.value,term.datatype ?? "",term["xml:lang"] ?? ""]);
       const addTriple = (subject: RecordBinding, predicate: RecordBinding, object: RecordBinding, source: string) => {
-        const key = JSON.stringify([bindingKey(subject),bindingKey(predicate),bindingKey(object)]);
+        const normalizedSubject = normalizeTerm(subject), normalizedPredicate = normalizeTerm(predicate), normalizedObject = normalizeTerm(object);
+        const key = JSON.stringify([bindingKey(normalizedSubject),bindingKey(normalizedPredicate),bindingKey(normalizedObject)]);
         const existing = merged.get(key);
         if (existing) existing.sources.add(source);
-        else merged.set(key,{subject,predicate,object,sources:new Set([source])});
+        else merged.set(key,{subject:normalizedSubject,predicate:normalizedPredicate,object:normalizedObject,sources:new Set([source])});
       };
       for (const row of localBindings) {
         if (!row.subject || !row.predicate || !row.object) continue;

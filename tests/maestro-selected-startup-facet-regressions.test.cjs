@@ -65,12 +65,11 @@ test('[02] fresh courtesy server registry fetches list without requiring digest 
 });
 
 test('[06] protected anonymous graph discovery preserves Record and falls back to the live explicit graph scope',()=>{
-  const record = read('src/canvas/controllers/record-session-controller.tsx');
-  assert.match(record,/SR186|OAI\\.DBA\\.ASSISTANT_ID_TO_URI_INVERSE/);
-  assert.match(record,/Named-graph discovery is restricted by Virtuoso/);
-  assert.match(record,/explicitGraph && explicitGraph !== "\$ALL\$" \? \[explicitGraph\] : \[\]/);
-  assert.match(record,/own\.setRecordGraphError\(""/);
-  assert.match(record,/own\.setRecordGraphs\(/);
+  assert.match(work,/SR186|OAI\\.DBA\\.ASSISTANT_ID_TO_URI_INVERSE/);
+  assert.match(work,/Named-graph discovery is restricted by Virtuoso/);
+  assert.match(work,/setRecordGraphs\(explicitGraph \? \[scope\] : \[\]\)/);
+  assert.match(work,/setRecordGraphError\(""/);
+  assert.match(work,/record\.graph-discovery\.restricted/);
 });
 test('[07] Record IRI labels use Browse shared source and cache',()=>{
   const record = read('src/canvas/right/record.tsx');

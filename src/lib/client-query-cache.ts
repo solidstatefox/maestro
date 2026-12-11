@@ -577,11 +577,11 @@ function scheduledGraphFetch(input: RequestInfo | URL, init?: RequestInit): Prom
       reject(new DOMException("Query canceled", "AbortError"));
       dispatchScheduledRequests();
     };
-    const clockScope = maestroQueryClockScope(init?.headers ? new Headers(init.headers) : undefined);
-    const scopedHeader = new Headers(init?.headers).get("x-maestro-clock-component") ?? "";
-    const componentClockScope = scopedHeader.startsWith("component:") && scopedHeader.length <= 512
-      ? scopedHeader as `component:${string}` : null;
     const operationClockId = new Headers(init?.headers).get("x-maestro-operation-clock");
+    const clockScope = operationClockId ? null : maestroQueryClockScope(init?.headers ? new Headers(init.headers) : undefined);
+    const scopedHeader = new Headers(init?.headers).get("x-maestro-clock-component") ?? "";
+    const componentClockScope = operationClockId ? null : scopedHeader.startsWith("component:") && scopedHeader.length <= 512
+      ? scopedHeader as `component:${string}` : null;
     const owner = init?.signal ? pendingQueryOwnerBySignal.get(init.signal) : undefined;
     const job: ScheduledRequest = { background, owner, signal: init?.signal, run: () => {
       started = true;

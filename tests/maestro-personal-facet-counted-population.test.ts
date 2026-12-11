@@ -71,9 +71,9 @@ test("federated status conditions belong to the unpaginated distinct population 
   assert.match(body, /SELECT DISTINCT \(\?f AS \?a_out_c1\)\s+\?a/);
   assert.match(body, /GROUP BY \(\?a_out_c1\)/);
   assert.match(body, /ORDER BY DESC \(\?a_out_ct\)/);
-  assert.match(body, /PREFIX ns\d+: <http:\/\/demo\.openlinksw\.com\/>/);
-  assert.match(body, /SERVICE ns\d+:sparql/);
-  assert.match(body, /PREFIX ns\d+: <urn:test:>/);
+  assert.match(query, /PREFIX ns\d+: <http:\/\/demo\.openlinksw\.com\/>/);
+  assert.match(query, /SERVICE ns\d+:sparql/);
+  assert.match(query, /PREFIX ns\d+: <urn:test:>/);
   assert.match(body, /GRAPH ns\d+:status/);
   assert.match(body, /ns\d+:Approved/);
   assert.equal((body.match(/GRAPH ns\d+:status/g) ?? []).length, 1);

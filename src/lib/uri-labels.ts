@@ -213,8 +213,10 @@ export async function loadSharedUriLabels(args: { addr: string; uris: readonly s
   const priority = new Map(predicates.map((uri,index) => [uri,index]));
   const candidates = new Map<string,Array<{rank:number;lang:string;value:string}>>();
   for (const row of data.results?.bindings ?? []) { const uri=row.s?.value, pred=row.p?.value, label=row.label; const rank=priority.get(pred ?? ''); if(!uri || rank===undefined || label?.type!=='literal' || !label.value.trim()) continue; const list=candidates.get(uri) ?? []; list.push({rank,lang:String(label['xml:lang'] ?? '').toLowerCase(),value:label.value}); candidates.set(uri,list); }
-  const language=args.preferredLanguage.toLowerCase(); const found:Array<{uri:string;label:string}>=[];
-  for (const [uri,list] of candidates) { list.sort((a,b)=>a.rank-b.rank || ((a.lang===language)?-1:(b.lang===language)?1:0)); found.push({uri,label:list[0].value}); }
+  const languages=args.preferredLanguage==='all' && typeof navigator!=='undefined' ? navigator.languages.map(value=>value.toLowerCase()) : [args.preferredLanguage.toLowerCase()];
+  const languageRank=(value:string)=>{const index=languages.findIndex(language=>value===language||value.startsWith(language+'-'));return index<0?languages.length+1:index;};
+  const found:Array<{uri:string;label:string}>=[];
+  for (const [uri,list] of candidates) { list.sort((a,b)=>a.rank-b.rank || languageRank(a.lang)-languageRank(b.lang)); found.push({uri,label:list[0].value}); }
   if(found.length){setObservationQueryAddr(args.addr);rememberShortforms(found);}
 }
 function splitNamespace(uri: string): { namespace: string; local: string } {

@@ -10,7 +10,7 @@ const read = name => fs.readFileSync(path.join(root,name),'utf8');
 test('Numeric FCT count projection carries Sheet provenance and its own dispatch clock on initial load and refresh', () => {
   const s = read('src/canvas/left/personal-numeric-facet.tsx');
   assert.match(s,/proxyDebugHeaders\("facet:count:numeric-domain", `NumericFacet:/);
-  assert.match(s,/"X-Maestro-Clock-Component": `component:numeric:\$\{property\}`/);
+  assert.match(s,/"X-Maestro-Operation-Clock": operationClock.id/);
   assert.match(s,/createMaestroOperationClock/);
   assert.ok((s.match(/operationClock=\{operationClock\}/g)||[]).length>=2,'initial and refresh share the owned operation clock');
   assert.match(s,/Numeric domain HTTP \$\{response.status\}/);

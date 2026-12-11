@@ -66,7 +66,7 @@ test('[02] fresh courtesy server registry fetches list without requiring digest 
 
 test('[06] protected anonymous graph discovery preserves Record and falls back to the live explicit graph scope',()=>{
   assert.match(work,/SR186|OAI\\.DBA\\.ASSISTANT_ID_TO_URI_INVERSE/);
-  assert.match(work,/Named-graph discovery is restricted by Virtuoso/);
+  assert.match(work,/Virtuoso may prohibit anonymous GRAPH/);
   assert.match(work,/setRecordGraphs\(explicitGraph \? \[scope\] : \[\]\)/);
   assert.match(work,/setRecordGraphError\(""/);
   assert.match(work,/record\.graph-discovery\.restricted/);

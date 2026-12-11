@@ -1261,8 +1261,14 @@ function indexLanguage(_view: XmlNode | null, effectiveLanguage = effectiveMaest
  */
 function rdfLanguageExpression(value: SparqlTerm, language: string): SparqlExpression {
   const term = termExpr(value);
+  // Express non-literal eligibility using standard positive SPARQL
+  // predicates. The previous pseudo-function name "!isLiteral" serialized
+  // as !isLiteral(?term), which Virtuoso rejects in GRAPH discovery queries.
   return binary("||",
-    { kind: "function", name: "!isLiteral", args: [term] },
+    binary("||",
+      { kind: "function", name: "isIRI", args: [term] },
+      { kind: "function", name: "isBlank", args: [term] },
+    ),
     binary("||",
       binary("!=", { kind: "function", name: "DATATYPE", args: [term] },
         termExpr(iriTerm("http://www.w3.org/1999/02/22-rdf-syntax-ns#langString"))),

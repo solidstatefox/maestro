@@ -11,3 +11,11 @@ test('Graphs, Role values, and Configure Kinds show real dispatch clock not spin
  assert.match(clock,/return "component:kinds:property"/);
  assert.match(clock,/return "component:kinds:role"/);
 });
+
+test('pagination-triggered Results batch reload starts a fresh Results execution clock',()=>{
+ const workspace=read('src/canvas/utils/workspace-controller.tsx');
+ assert.match(workspace,/import \{ resetMaestroQueryExecutionScope \} from "@\/lib\/maestro-query-execution-clock"/);
+ const pagination=workspace.slice(workspace.indexOf('const changeResultsPage'),workspace.indexOf('useEffect(() => {\n    if (centralTab !== "results")'));
+ assert.match(pagination,/setResultsRequestCursor\([\s\S]*?resetMaestroQueryExecutionScope\("results"\)[\s\S]*?retryMaestroComponent\("results"\)/);
+ assert.doesNotMatch(pagination,/resetMaestroQueryExecutionScope\("results"\)[\s\S]*?setResultsUiPage\(nextPage\)/);
+});

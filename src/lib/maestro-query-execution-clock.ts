@@ -20,28 +20,28 @@ const operationClocks = new Map<string, MaestroOperationClock>();
 export function createMaestroOperationClock(): MaestroOperationClock {
   const id = `operation-${++operationClockSequence}-${Date.now().toString(36)}`;
   const listeners = new Set<() => void>();
-  let elapsedMs = 0, startedAt = 0, activeRequests = 0, paused = false;
+  let elapsedMs = 0, startedAt = 0, activeRequests = 0, paused = false, disposed = false;
   let tickTimer: ReturnType<typeof setInterval> | null = null;
   const publish = () => { for (const listener of listeners) listener(); };
   const startTicks = () => { if (tickTimer === null) tickTimer = setInterval(publish, 1000); };
   const stopTicks = () => { if (tickTimer !== null) clearInterval(tickTimer); tickTimer = null; };
   const clock: MaestroOperationClock = {
     id,
-    start() { if (paused) return; if (activeRequests++ === 0) { startedAt = performance.now(); startTicks(); } publish(); },
+    start() { if (disposed || paused) return; if (activeRequests++ === 0) { startedAt = performance.now(); startTicks(); } publish(); },
     complete(serverElapsedMs) {
-      if (activeRequests <= 0) return;
+      if (disposed || activeRequests <= 0) return;
       activeRequests--;
       if (activeRequests === 0) { elapsedMs += Math.max(0, serverElapsedMs ?? performance.now() - startedAt); startedAt = 0; stopTicks(); }
       publish();
     },
-    pause() { if (activeRequests > 0) elapsedMs += Math.max(0, performance.now() - startedAt); activeRequests = 0; paused = true; startedAt = 0; stopTicks(); publish(); },
-    resume() { if (!paused) return; paused = false; activeRequests = 1; startedAt = performance.now(); startTicks(); publish(); },
-    stop() { if (activeRequests > 0) elapsedMs += Math.max(0, performance.now() - startedAt); activeRequests = 0; paused = false; startedAt = 0; stopTicks(); publish(); },
-    reset() { elapsedMs = 0; activeRequests = 0; paused = false; startedAt = 0; stopTicks(); publish(); },
-    dispose() { activeRequests = 0; paused = false; startedAt = 0; stopTicks(); listeners.clear(); operationClocks.delete(id); },
+    pause() { if (disposed) return; if (activeRequests > 0) elapsedMs += Math.max(0, performance.now() - startedAt); activeRequests = 0; paused = true; startedAt = 0; stopTicks(); publish(); },
+    resume() { if (disposed || !paused) return; paused = false; activeRequests = 1; startedAt = performance.now(); startTicks(); publish(); },
+    stop() { if (disposed) return; if (activeRequests > 0) elapsedMs += Math.max(0, performance.now() - startedAt); activeRequests = 0; paused = false; startedAt = 0; stopTicks(); publish(); },
+    reset() { if (disposed) return; elapsedMs = 0; activeRequests = 0; paused = false; startedAt = 0; stopTicks(); publish(); },
+    dispose() { if (disposed) return; disposed = true; activeRequests = 0; paused = false; startedAt = 0; stopTicks(); listeners.clear(); operationClocks.delete(id); },
     getElapsedMs() { return elapsedMs + (activeRequests > 0 ? Math.max(0, performance.now() - startedAt) : 0); },
     isRunning() { return activeRequests > 0; },
-    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+    subscribe(listener) { if (disposed) return () => undefined; listeners.add(listener); return () => listeners.delete(listener); },
   };
   operationClocks.set(id, clock);
   return clock;

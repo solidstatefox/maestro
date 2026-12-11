@@ -55,5 +55,6 @@ test("disposed operation clocks release their registry entry and listeners", () 
   assert.equal(clock.isRunning(), false);
   const before = notifications;
   clock.start();
+  assert.equal(clock.isRunning(), false);
   assert.equal(notifications, before);
 });

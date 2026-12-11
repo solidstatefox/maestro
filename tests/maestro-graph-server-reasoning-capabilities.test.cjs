@@ -48,7 +48,7 @@ test("capability failures distinguish unsupported pragmas from transport and aut
   assert.match(metadata, /SPARQL HTTP \(\?:400\|500\|501\)/);
   assert.match(metadata, /SP031/);
   assert.match(metadata, /X-Maestro-Upstream-Source/);
-  assert.match(metadata, /hasUpstreamSparqlResponse\\(error\\)/);
+  assert.ok(metadata.includes("hasUpstreamSparqlResponse(error)"));
   assert.match(metadata, /if \(signal\?\.aborted\) throw error/);
   assert.match(metadata, /if \(isUnsupportedVirtuosoCapabilityError\(error\)\) return false/);
   assert.match(metadata, /throw error/);

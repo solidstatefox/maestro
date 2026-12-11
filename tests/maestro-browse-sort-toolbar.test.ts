@@ -11,15 +11,15 @@ const base = (sort: string) => `<?xml version="1.0"?>
 
 test("ROOT_LABEL compiles the selected root properties to the same c2 label used by Browse cards", () => {
   const compiled = compileFctXmlToSparql(base('sort-desc="ROOT_LABEL(?a, ?g, ?i)"'));
-  assert.match(compiled.query, /COALESCE\\s*\\(\\s*STR\\(\\?g\\)\\s*,\\s*STR\\(\\?i\\)\\s*\\)\\s+AS\\s+\\?a_out_c2/);
-  assert.match(compiled.query, /ORDER BY DESC\\s*\\(\\s*\\?a_out_c2\\s*\\)/);
+  assert.match(compiled.query, /COALESCE\s*\(\s*STR\(\?g\)\s*,\s*STR\(\?i\)\s*\)\s+AS\s+\?a_out_c2/);
+  assert.match(compiled.query, /ORDER BY DESC\s*\(\s*\?a_out_c2\s*\)/);
 });
 
 test("IRI_RANK is a valid producer sort and supports both directions", () => {
   const descending = compileFctXmlToSparql(base('sort-desc="<LONG::IRI_RANK>(?a)"'));
   const ascending = compileFctXmlToSparql(base('sort-asc="<LONG::IRI_RANK>(?a)"'));
-  assert.match(descending.query, /ORDER BY DESC\\s*\\(\\s*<LONG::IRI_RANK>\\s*\\(\\s*\\?a\\s*\\)\\s*\\)/);
-  assert.match(ascending.query, /ORDER BY ASC\\s*\\(\\s*<LONG::IRI_RANK>\\s*\\(\\s*\\?a\\s*\\)\\s*\\)/);
+  assert.match(descending.query, /ORDER BY DESC\s*\(\s*<LONG::IRI_RANK>\s*\(\s*\?a\s*\)\s*\)/);
+  assert.match(ascending.query, /ORDER BY ASC\s*\(\s*<LONG::IRI_RANK>\s*\(\s*\?a\s*\)\s*\)/);
 });
 
 test("ROOT_LABEL cannot reference non-root or unknown properties", () => {

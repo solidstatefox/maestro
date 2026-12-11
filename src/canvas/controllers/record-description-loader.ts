@@ -31,6 +31,7 @@ export type RecordDescriptionResponse = {
   query: string;
   debug: string;
   linkedData?: { status: "complete" | "skipped" | "failed"; requestedUrl?: string; finalUrl?: string; tripleCount?: number; error?: string };
+  graphServer?: { status: "complete" | "failed"; httpStatus?: number; error?: string };
 };
 
 /** XML 1.0 text must not contain C0 controls, U+FFFE/U+FFFF or
@@ -44,6 +45,7 @@ const escapeXml = (value: string) => cleanRecordXmlText(value).replace(/&/g, "&a
 type Binding = { type: string; value: string; datatype?: string; "xml:lang"?: string };
 type Result = { error?: string; query?: string; incomplete?: boolean;
   linkedData?: RecordDescriptionResponse["linkedData"];
+  graphServer?: RecordDescriptionResponse["graphServer"];
   results?: { bindings?: Array<Record<string, Binding> & { source?: Binding }> } };
 
 export async function loadRecordDescription(request: RecordDescriptionRequest): Promise<RecordDescriptionResponse> {
@@ -124,6 +126,6 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
     .filter(t => termType === "uri" ? t.subject === value || t.object === value : t.object === value)
     .map(t => `<fct:row sources="${escapeXml((t.sources ?? []).join(" "))}"><fct:column termType="${t.subjectType}">${escapeXml(t.subject)}</fct:column><fct:column termType="uri">${escapeXml(t.predicate)}</fct:column><fct:column termType="${escapeXml(t.objectType)}"${t.datatype ? ` datatype="${escapeXml(t.datatype)}"` : ""}${t.lang ? ` xml:lang="${escapeXml(t.lang)}"` : ""}>${escapeXml(t.object)}</fct:column></fct:row>`).join("");
   return { rows: uniqueRows, xml: `<fct:facets xmlns:fct="${fctNs}"><fct:complete>${incomplete ? "no" : "yes"}</fct:complete><fct:result type="describe">${triplesXml}</fct:result></fct:facets>`,
-    incomplete, query: data.query ?? "Record SELECT query unavailable.", linkedData: data.linkedData,
-    debug: `POST /proxy/api/sparql\n${JSON.stringify({ recordSelect: { iri: value, termType, datatype, lang, typeFilter, limit, preferredLanguage, graphs: graphs ?? [] }, linkedData: data.linkedData }, null, 2)}` };
+    incomplete, query: data.query ?? "Record SELECT query unavailable.", linkedData: data.linkedData, graphServer: data.graphServer,
+    debug: `POST /proxy/api/sparql\n${JSON.stringify({ recordSelect: { iri: value, termType, datatype, lang, typeFilter, limit, preferredLanguage, graphs: graphs ?? [] }, linkedData: data.linkedData, graphServer: data.graphServer }, null, 2)}` };
 }

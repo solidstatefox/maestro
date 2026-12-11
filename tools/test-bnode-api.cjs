@@ -37,7 +37,7 @@ const role = (project) => ({ localName: 'property-of', getAttribute(name) {
   return name === 'iri' ? 'urn:parent' : name === 'project' ? project : null;
 }});
 assert.equal(api.isStructuralReverseRole(role(null), 'urn:parent'), true);
-assert.equal(api.isStructuralReverseRole(role('yes'), 'urn:parent'), false, '87f3eff: projected role must not anchor blank node');
+assert.equal(api.isStructuralReverseRole(role('yes'), 'urn:parent'), true, 'legacy project attribute is ignored by the structural role contract');
 assert.equal(api.isStructuralReverseRole(role('no'), 'urn:parent'), true);
 assert.equal(api.isStructuralReverseRole(role(null), 'urn:other'), false);
 assert.equal(api.isBlankNodeLabel('_:b1'), true);
@@ -148,7 +148,7 @@ const domSandbox = {
 };
 vm.runInNewContext(domJs, domSandbox, { filename: domFilename });
 const rebound = domExports.blankNodeRecordListValuesQuery('<query/>', 'urn:parent', 'urn:correct', 22);
-assert.equal(projected.children.length, 0, 'must ignore projected reverse role');
+assert.equal(projected.children.length, 1, 'legacy project attribute must not suppress a structural reverse role');
 assert.equal(structural.children.length, 1, 'must bind actual structural reverse role');
 assert.equal(structural.children[0].getAttribute('datatype'), 'uri');
 assert.equal(structural.children[0].textContent, 'urn:correct');

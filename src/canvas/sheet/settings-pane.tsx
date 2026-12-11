@@ -116,7 +116,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
   useEffect(() => {
     const endpoint = selectedGraphServer?.url?.trim() ?? "";
     if (!endpoint) { graphMetadataActor.inactive(); setDiscoveredGraphMetadata(null); setGraphMetadataStatus("idle"); setGraphMetadataError(""); setGraphMetadataClock(null); return; }
-    if (selectedGraphServer?.metadata?.endpoint === endpoint) { graphMetadataActor.inactive(); setDiscoveredGraphMetadata(selectedGraphServer.metadata); setGraphMetadataStatus("ready"); setGraphMetadataError(""); setGraphMetadataClock(null); return; }
+    if (selectedGraphServer?.metadata?.schemaVersion === 3 && selectedGraphServer?.metadata?.endpoint === endpoint) { graphMetadataActor.inactive(); setDiscoveredGraphMetadata(selectedGraphServer.metadata); setGraphMetadataStatus("ready"); setGraphMetadataError(""); setGraphMetadataClock(null); return; }
     const clock = createMaestroOperationClock();
     setDiscoveredGraphMetadata(null); setGraphMetadataStatus("loading"); setGraphMetadataPhase("Checking saved graph-server metadata"); setGraphMetadataError(""); setGraphMetadataClock(clock);
     graphMetadataActor.discover(endpoint, async signal => {
@@ -147,7 +147,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
   // Never display capabilities from a different endpoint during selection
   // changes or while an older metadata object is being hydrated.
   const effectiveGraphMetadata =
-    (selectedGraphServer && selectedGraphServer.metadata?.endpoint === selectedGraphServer.url?.trim() ? selectedGraphServer.metadata : null) ??
+    (selectedGraphServer && selectedGraphServer.metadata?.schemaVersion === 3 && selectedGraphServer.metadata?.endpoint === selectedGraphServer.url?.trim() ? selectedGraphServer.metadata : null) ??
     (discoveredGraphMetadata?.endpoint === selectedGraphServer?.url?.trim() ? discoveredGraphMetadata : null);
   const reasoningCapabilities = effectiveGraphMetadata?.reasoning ?? null;
   const {

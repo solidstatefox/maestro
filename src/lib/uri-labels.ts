@@ -54,7 +54,8 @@ for (const item of KNOWN_NAMESPACE_METADATA) {
 const observationQueue = new Map<string, { uri: string; isNamedGraph: boolean; addr: string }>();
 let observationQueryAddr = "";
 /** Keep observations bound to the query that supplied the URI, not mutable cookies. */
-export function setObservationQueryAddr(addr: string) { observationQueryAddr = addr; }
+export function setObservationQueryAddr(addr: string) { const next = addr.trim(); if (observationQueryAddr !== next) { observationQueryAddr = next; publishUriLabels(); } }
+function subjectStatusKey(uri: string) { return observationQueryAddr ? `${observationQueryAddr}\\u0000${uri}` : uri; }
 let observationLifecycleListenersRegistered = false;
 let observationFlushInFlight = false;
 let observationTimer: ReturnType<typeof setTimeout> | undefined;
@@ -192,7 +193,7 @@ export function rememberShortforms(input: unknown) {
     const label = typeof record.label === "string" ? record.label.trim() : "";
     const isSubject = typeof record.isSubject === "boolean" ? record.isSubject : undefined;
     if (!uri) continue;
-    if (isSubject !== undefined && uriToIsSubject.get(uri) !== isSubject) { uriToIsSubject.set(uri, isSubject); changed = true; }
+    if (isSubject !== undefined && uriToIsSubject.get(subjectStatusKey(uri)) !== isSubject) { uriToIsSubject.set(subjectStatusKey(uri), isSubject); changed = true; }
     const isNamedGraph = record.isNamedGraph === true || /^(graph|ggg):\/\//i.test(uri);
     enqueueObservation({uri,isNamedGraph,addr:observationQueryAddr});
     registerObservationFlushOnPageExit();
@@ -275,7 +276,7 @@ export function toLabel(value: string, entityType?: EntityType, isSubject?: bool
   hydrate();
   // URI resources that are not subjects are intentionally shown as their
   // original IRI; this is independent of whether a label literal was found.
-  const subjectStatus = isSubject ?? uriToIsSubject.get(uri);
+  const subjectStatus = isSubject ?? uriToIsSubject.get(subjectStatusKey(uri));
   if (subjectStatus === false && /^[A-Za-z][A-Za-z0-9+.-]*:/u.test(uri)) return uri;
   const realLabel = uriToLabel.get(uri);
   if (realLabel && realLabel !== uri) return formatEntityLabel(classLocalLabel(realLabel, entityType), entityType);

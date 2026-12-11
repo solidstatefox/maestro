@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Slider } from "@/components/ui/slider";
 import { maestroQueryFetch } from "@/lib/client-query-cache";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
-import { resetMaestroQueryExecutionScope } from "@/lib/maestro-query-execution-clock";
+import { createMaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
 import { sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";
 import { serializeFctQuery } from "@/lib/fct-query-api";
@@ -72,6 +72,7 @@ export function NumericFacetContent({ provider, tree, property, selected, onRang
   const [domainKey, setDomainKey] = useState("");
   const [settledDomainKey, setSettledDomainKey] = useState("");
   const scopeKey = `${tree.attributes.addr}\u0000${query}`;
+  const [operationClock] = useState(createMaestroOperationClock);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState<[number, number] | null>(null);
@@ -89,7 +90,7 @@ export function NumericFacetContent({ provider, tree, property, selected, onRang
     // Keep the last valid same-endpoint domain mounted while the next FCT
     // scope is being measured. The slider is disabled until the new scope is
     // confirmed; no stale bound can be committed to the live query.
-    resetMaestroQueryExecutionScope(`component:numeric:${property}`);
+    operationClock.reset();
     setLoading(true); setDraft(null); setEditingBound(null); setError(""); setSettledDomainKey("");setAnytime("");
     if (!query) { setDomain(null); setError(domainCompilation.error || "Numeric domain could not be compiled for this FCT query scope."); setLoading(false); setSettledDomainKey(scopeKey); return () => controller.abort(); }
     void (async () => {
@@ -98,7 +99,7 @@ export function NumericFacetContent({ provider, tree, property, selected, onRang
           method: "POST", signal: controller.signal, cache: "no-store",
           headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "application/json", "X-Maestro-Query-Label": "NumericFacet:count-projection",
             ...proxyDebugHeaders("facet:count:numeric-domain", `NumericFacet:${provider.uri}:${property}`),
-            "X-Maestro-Clock-Component": `component:numeric:${property}` },
+            "X-Maestro-Operation-Clock": operationClock.id },
           body: JSON.stringify({ facetValueCount: { addr: tree.attributes.addr, sparql: query, numericDomain: true } }),
         });
         const responseBody = await response.text();
@@ -122,7 +123,8 @@ export function NumericFacetContent({ provider, tree, property, selected, onRang
       }
     })();
     return () => controller.abort();
-  }, [query, domainCompilation.error, domainCompilation.xml, tree.attributes.addr,retry]);
+  }, [query, domainCompilation.error, domainCompilation.xml, tree.attributes.addr,retry,operationClock]);
+  useEffect(() => () => operationClock.dispose(), [operationClock]);
   const domainIsCurrent = Boolean(domain && domainKey === scopeKey);
   const canRetainDomain = Boolean(domain && domainKey.startsWith(`${tree.attributes.addr}\u0000`));
   const refreshing = !domainIsCurrent || loading;
@@ -132,7 +134,7 @@ export function NumericFacetContent({ provider, tree, property, selected, onRang
   if ((!domain||!canRetainDomain)&&anytime&&!loading&&!error)return <div className="flex items-center gap-1">{marker}</div>;
   if (!domain || !canRetainDomain) return error ? <ErrorDetails prefix="Numeric facet" error={error} /> :
     <div data-provider-phase={widgetPhase} className="flex h-56 w-[104px] shrink-0 flex-col items-center gap-3 overflow-hidden border-r pr-2 text-[10px] leading-tight" aria-label="Loading numeric facet domain">
-      <span className="block w-full min-w-0 text-center text-[10px] leading-tight [&>span]:flex [&>span]:flex-wrap [&>span]:justify-center [&>span]:gap-0.5 [&>span]:whitespace-normal"><ElapsedStatus label="Updating range…" category="counts" clockScope={`component:numeric:${property}`} /></span>
+      <span className="block w-full min-w-0 text-center text-[10px] leading-tight [&>span]:flex [&>span]:flex-wrap [&>span]:justify-center [&>span]:gap-0.5 [&>span]:whitespace-normal"><ElapsedStatus label="Updating range…" category="counts" operationClock={operationClock} /></span>
       <div className="mx-auto h-full w-1.5 animate-pulse rounded bg-muted" />
     </div>;
   const [min,max] = domain;
@@ -165,7 +167,7 @@ export function NumericFacetContent({ provider, tree, property, selected, onRang
   // The first value is the lower bound (bottom thumb), the second is the
   // upper bound (top thumb). Keep those labels in the same visual order.
   return <div data-provider-phase={widgetPhase} aria-busy={refreshing} className={`flex h-56 w-[104px] shrink-0 flex-col items-center gap-1 border-r pr-2 text-[10px] tabular-nums ${refreshing ? "opacity-50" : ""}`} data-numeric-facet-provider={provider.uri}>{marker}
-    {(refreshing || error) && <div role="status" className="w-full min-w-0 text-center text-[10px] leading-tight text-muted-foreground">{error ? "Domain unavailable" : <span className="block w-full min-w-0 text-center text-[10px] leading-tight [&>span]:flex [&>span]:flex-wrap [&>span]:justify-center [&>span]:gap-0.5 [&>span]:whitespace-normal"><ElapsedStatus label="Updating range…" category="counts" clockScope={`component:numeric:${property}`} /></span>}</div>}
+    {(refreshing || error) && <div role="status" className="w-full min-w-0 text-center text-[10px] leading-tight text-muted-foreground">{error ? "Domain unavailable" : <span className="block w-full min-w-0 text-center text-[10px] leading-tight [&>span]:flex [&>span]:flex-wrap [&>span]:justify-center [&>span]:gap-0.5 [&>span]:whitespace-normal"><ElapsedStatus label="Updating range…" category="counts" operationClock={operationClock} /></span>}</div>}
     <div className="w-full text-center leading-tight" aria-label={`Domain maximum ${format(max)}; selected upper bound ${format(current[1])}`}>
       <div className="text-muted-foreground">Max {display(max)}</div>
       {editingBound === "upper" ? <input ref={editingRef} aria-label="Edit selected upper bound" inputMode="decimal" type="text"

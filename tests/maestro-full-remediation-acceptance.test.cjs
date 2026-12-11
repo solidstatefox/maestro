@@ -11,8 +11,8 @@ test('Numeric FCT count projection carries Sheet provenance and its own dispatch
   const s = read('src/canvas/left/personal-numeric-facet.tsx');
   assert.match(s,/proxyDebugHeaders\("facet:count:numeric-domain", `NumericFacet:/);
   assert.match(s,/"X-Maestro-Clock-Component": `component:numeric:\$\{property\}`/);
-  assert.match(s,/resetMaestroQueryExecutionScope\(`component:numeric:\$\{property\}`\)/);
-  assert.ok((s.match(/clockScope=\{`component:numeric:\$\{property\}`\}/g)||[]).length>=2,'initial and refresh have same timer');
+  assert.match(s,/createMaestroOperationClock/);
+  assert.ok((s.match(/operationClock=\{operationClock\}/g)||[]).length>=2,'initial and refresh share the owned operation clock');
   assert.match(s,/Numeric domain HTTP \$\{response.status\}/);
   assert.match(s,/Count projection SPARQL:\\n\$\{query\}/);
   assert.match(s,/Response:\\n\$\{responseBody\}/);

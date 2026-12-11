@@ -19,4 +19,8 @@ The old shared-scope timer path remains in the consumers listed above. Numeric f
 
 - [x] Audited the legacy timer consumers and shared-scope fallback.
 - [x] Found the Settings pane was reading selected endpoint metadata without initiating the canonical metadata loader.
-- [ ] Complete implementation and regression verification for all four TODOs.
+- [x] Connect Settings to the canonical selected-endpoint metadata loader; attach an operation clock ID to metadata SPARQL requests.
+- [x] Display metadata discovery phases and the elapsed timer while capability/BIF probes are dispatched.
+- [x] Keep the Inference and Sponger heading visible during loading, failure, and completed-empty states.
+- [ ] Finish the application-wide operation-clock migration and lifecycle-phase labels.
+- [ ] Validate the metadata discovery fix with GitHub Actions and live Virtuoso endpoints; diagnose any remaining endpoint-specific probe failures.

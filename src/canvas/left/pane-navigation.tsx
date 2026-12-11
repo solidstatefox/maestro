@@ -66,8 +66,30 @@ function useConfigureAvailableKinds(workspace: LeftPaneWorkspace, direction: "pr
           },
           body: JSON.stringify({addr: address, query}),
         });
-        const data = await response.json() as {results?:{bindings?:Array<{maestroKind?:{value?:string}}>};boolean?:boolean;error?:string;incomplete?:boolean};
-        if (!response.ok) throw Object.assign(new Error(data.error || `Kind discovery HTTP ${response.status}`), {status: response.status});
+        const responseText = await response.text();
+        let data: {results?:{bindings?:Array<{maestroKind?:{value?:string}}>};boolean?:boolean;error?:string;details?:string;incomplete?:boolean;query?:string;endpoint?:string;upstreamRequest?:unknown;upstreamResponse?:{url?:string;status?:number;statusText?:string;headers?:Record<string,string>;body?:string;bodyBase64?:string}};
+        try { data = JSON.parse(responseText) as typeof data; }
+        catch (error) {
+          throw new Error([
+            `Kind discovery proxy returned non-JSON HTTP ${response.status} ${response.statusText}.`,
+            `Content-Type: ${response.headers.get("content-type") ?? "unknown"}`,
+            `Proxy response body:\n${responseText}`,
+            `JSON parser: ${error instanceof Error ? error.message : String(error)}`,
+            `Endpoint: ${address}`,
+            `SPARQL:\n${query}`,
+          ].join("\n\n"));
+        }
+        if (!response.ok) {
+          const diagnostic = [
+            data.error || `Kind discovery HTTP ${response.status}`,
+            `HTTP: ${response.status} ${response.statusText}`,
+            `Endpoint: ${data.endpoint || address}`,
+            data.query ? `SPARQL:\n${data.query}` : `SPARQL:\n${query}`,
+            data.upstreamRequest ? `Outbound request diagnostics:\n${JSON.stringify(data.upstreamRequest, null, 2)}` : "",
+            data.upstreamResponse ? `Upstream response document:\nURL: ${data.upstreamResponse.url ?? ""}\nHTTP: ${data.upstreamResponse.status ?? ""} ${data.upstreamResponse.statusText ?? ""}\nHeaders:\n${JSON.stringify(data.upstreamResponse.headers ?? {}, null, 2)}\nBody:\n${data.upstreamResponse.body ?? data.details ?? ""}\nBody (base64):\n${data.upstreamResponse.bodyBase64 ?? ""}` : data.details ? `Upstream response body:\n${data.details}` : "",
+          ].filter(Boolean).join("\n\n");
+          throw Object.assign(new Error(diagnostic), {status: response.status});
+        }
         return {...data, incomplete: data.incomplete === true || response.headers.get("X-Maestro-Incomplete") === "true"};
       }
       const query = buildFctKindAvailabilitySparql(snapshotTree, direction);

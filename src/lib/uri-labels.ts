@@ -154,7 +154,6 @@ export function rememberNamespaceMetadata(input: unknown) {
     const namespace = typeof record.namespace === "string" ? record.namespace.trim() : "";
     const prefix = typeof record.prefix === "string" ? record.prefix.trim() : "";
     const label = typeof record.label === "string" ? record.label.trim() : "";
-    const isSubject = typeof record.isSubject === "boolean" ? record.isSubject : undefined;
     if (!namespace) continue;
     if (prefix) namespaceToPrefix.set(namespace, prefix);
     if (label) namespaceToLabel.set(namespace, label);
@@ -191,6 +190,7 @@ export function rememberShortforms(input: unknown) {
     const uri = typeof record.uri === "string" ? record.uri.trim() : "";
     const shortform = typeof record.shortform === "string" ? record.shortform.trim() : "";
     const label = typeof record.label === "string" ? record.label.trim() : "";
+    const isSubject = typeof record.isSubject === "boolean" ? record.isSubject : undefined;
     if (!uri) continue;
     if (isSubject !== undefined) uriToIsSubject.set(uri, isSubject);
     const isNamedGraph = record.isNamedGraph === true || /^(graph|ggg):\/\//i.test(uri);

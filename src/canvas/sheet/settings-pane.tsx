@@ -117,9 +117,10 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
     const endpoint = selectedGraphServer?.url?.trim() ?? "";
     if (!endpoint) { graphMetadataActor.inactive(); setDiscoveredGraphMetadata(null); setGraphMetadataStatus("idle"); setGraphMetadataError(""); setGraphMetadataClock(null); return; }
     if (selectedGraphServer?.metadata?.schemaVersion === 3 && selectedGraphServer?.metadata?.endpoint === endpoint) { graphMetadataActor.inactive(); setDiscoveredGraphMetadata(selectedGraphServer.metadata); setGraphMetadataStatus("ready"); setGraphMetadataError(""); setGraphMetadataClock(null); return; }
+    const discoveryKey = endpoint + "#retry:" + graphMetadataRetry;
     const clock = createMaestroOperationClock();
     setDiscoveredGraphMetadata(null); setGraphMetadataStatus("loading"); setGraphMetadataPhase("Checking saved graph-server metadata"); setGraphMetadataError(""); setGraphMetadataClock(clock);
-    graphMetadataActor.discover(endpoint, async signal => {
+    graphMetadataActor.discover(discoveryKey, async signal => {
       const transport = (input: RequestInfo | URL, init: RequestInit) => {
         const headers = new Headers(init.headers);
         headers.set("X-Maestro-Operation-Clock", clock.id);
@@ -131,7 +132,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
         progress => setGraphMetadataPhase(`Reading BIF catalog: ${progress.completedCount} of ${progress.functionCount} functions`),
         failure => setGraphMetadataPhase(`BIF catalog ${failure.phase} batch ${failure.start}–${failure.end} reported an error`),
         0, { tab: "view", ribbon: "perspectives" },
-        phase => { setGraphMetadataPhase(phase); graphMetadataActor.stage(endpoint, phase, signal); });
+        phase => { setGraphMetadataPhase(phase); graphMetadataActor.stage(discoveryKey, phase, signal); });
       signal.throwIfAborted(); setDiscoveredGraphMetadata(metadata); setGraphMetadataStatus("ready"); setGraphMetadataPhase("Metadata discovery complete");
       return [metadata];
     });

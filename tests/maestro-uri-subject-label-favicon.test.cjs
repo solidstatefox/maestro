@@ -19,5 +19,6 @@ test("FCT URI label lookup projects subject existence independently of label pre
 
 test("default Record formatter gates favicon rendering on exact URI-label equality", () => {
   const pane = read("src/canvas/right/pane.tsx");
-  assert.match(pane, /const label = toLabel\(value\.value\);[\s\S]*?if \(value\.value === label\)[\s\S]*?icons\.duckduckgo\.com\/ip3/);
+  assert.match(pane, /const label = toLabel\(value\.value, undefined, knownUriIsSubject\(value\.value\)\);[\s\S]*?if \(value\.value === label\)[\s\S]*?icons\.duckduckgo\.com\/ip3/);
+  assert.match(labels, /export function knownUriIsSubject\(uri: string\): boolean \| undefined/);
 });

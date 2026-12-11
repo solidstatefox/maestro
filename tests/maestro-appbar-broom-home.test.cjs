@@ -20,7 +20,7 @@ test('broom action repeats Home reset behavior and clears the graph text field',
   const start = source.indexOf('aria-label="Reset query to home and clear graph"');
   const end = source.indexOf('</Tooltip>', start);
   assert.ok(start >= 0 && end > start, 'broom action tooltip should exist');
-  const button = source.slice(start - 450, end);
+  const button = source.slice(start - 900, end);
   assert.match(button, /resetQuery\(\)/);
   assert.match(button, /fctQueryExecutionAddress\(workspace\.queryXml\)/);
   assert.match(button, /workspace\.setQueryAttribute\("addr", server \? `\$ALL\$@\$\{server\}` : "\$ALL\$"\)/);

@@ -209,7 +209,7 @@ export async function loadSharedUriLabels(args: { addr: string; uris: readonly s
   setSharedUriLabelLanguage(args.preferredLanguage);
   const uris = [...new Set(args.uris.filter(uri => uri && !knownUriLabel(uri)))].slice(0, 128);
   if (!uris.length || !args.addr.trim()) return;
-  const safe = uris.filter(uri => !/[<>\"{}|^`\\\\\\s]/u.test(uri));
+  const safe = uris.filter(uri => !/[<>"{}|^`\\\s]/u.test(uri));
   if (!safe.length) return;
   const predicates = ['http://www.w3.org/2000/01/rdf-schema#label','http://data.europa.eu/s66#title','http://www.w3.org/2004/02/skos/core#prefLabel','http://xmlns.com/foaf/0.1/name','http://purl.org/dc/terms/title','http://purl.org/dc/elements/1.1/title','https://schema.org/name','http://schema.org/name','http://www.openlinksw.com/schemas/virtrdf#label'];
   const query = 'SELECT ?s ?p ?label WHERE { VALUES ?s { ' + safe.map(uri => '<' + uri + '>').join(' ') + ' } VALUES ?p { ' + predicates.map(uri => '<' + uri + '>').join(' ') + ' } ?s ?p ?label . FILTER(isLiteral(?label)) } ORDER BY STR(?s)';

@@ -4,6 +4,9 @@ on:
     branches:
       - feat/selected-maestro-todos-20261205
     paths:
+      - 'src/lib/linked-data-description.ts'
+      - 'src/app/proxy/api/sparql/route.ts'
+      - 'tests/maestro-record-category-lod-filter.test.ts'
       - 'src/lib/fct-value-references.ts'
       - 'src/lib/fct-query.ts'
       - 'src/lib/fct-sparql-translator.ts'
@@ -44,6 +47,9 @@ on:
       - '.github/workflows/maestro-four-todos-verification.yml'
   pull_request:
     paths:
+      - 'src/lib/linked-data-description.ts'
+      - 'src/app/proxy/api/sparql/route.ts'
+      - 'tests/maestro-record-category-lod-filter.test.ts'
       - 'src/lib/fct-value-references.ts'
       - 'src/lib/fct-query.ts'
       - 'src/lib/fct-sparql-translator.ts'
@@ -99,5 +105,7 @@ jobs:
         run: node --import tsx --test tests/maestro-graph-server-metadata-lifecycle.test.cjs
       - name: Record operation-clock regressions
         run: node --import tsx --test tests/maestro-record-operation-clock.test.cjs
+      - name: Record Category Linked Data regressions
+        run: node --import tsx --test tests/maestro-record-category-lod-filter.test.ts
       - name: Full remediation acceptance regressions
         run: node --import tsx --test tests/maestro-full-remediation-acceptance.test.cjs

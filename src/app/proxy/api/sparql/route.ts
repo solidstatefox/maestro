@@ -20,7 +20,7 @@ import { isVirtuosoAnytime, virtuosoAnytimeMessage, anytimeResponseHeaders } fro
 import { fetchVirtuosoRead } from "@/lib/virtuoso-read-transport";
 import { inspectPersonalUpdateGraphs, hasExplicitPersonalUpdateTemplates, explicitPersonalGraphDropTarget, personalUpdateLengthLimit } from "@/lib/personal-update-graph-guard";
 import { isBoundedReadOnlySparql } from "@/lib/sparql-read-guard";
-import { fetchLinkedDataDescription } from "@/lib/linked-data-description";
+import { discoverLinkedDataCategoryProperties, fetchLinkedDataDescription } from "@/lib/linked-data-description";
 
 const privateUpstreamDiagnosticHeader = /^(?:set-cookie|set-cookie2|authorization|proxy-authorization|proxy-authenticate|www-authenticate|x-api-key|x-auth-token|x-access-token|x-maestro-iteracompute-key|connection|transfer-encoding|keep-alive|trailer|upgrade)$/i;
 
@@ -557,16 +557,21 @@ async function handlePost(request: Request) {
             ?recordType <http://www.w3.org/2000/01/rdf-schema#subClassOf>* <${typeFilter}> .
           }`
         : "";
-      // Category selection constrains the schema of each returned predicate,
-      // not only the Record's rdf:type. Subproperty and subclass closure admit
-      // inherited domain/range declarations without requiring global inference.
-      const schemaPropertyFilter = (facet: "domain" | "range") => typeof typeFilter === "string"
-        ? `FILTER EXISTS {
-            ?predicate <http://www.w3.org/2000/01/rdf-schema#subPropertyOf>* ?schemaPredicate .
-            ?schemaPredicate <http://www.w3.org/2000/01/rdf-schema#${facet}> ?schemaClass .
-            <${typeFilter}> <http://www.w3.org/2000/01/rdf-schema#subClassOf>* ?schemaClass .
-          }`
-        : "";
+      // A selected Category is itself dereferenced as Linked Data. Its SHACL
+      // property shapes and domain/range declarations determine the eligible
+      // predicates; failed/empty external metadata never suppresses local rows.
+      const categoryLinkedData = typeof typeFilter === "string"
+        ? await fetchLinkedDataDescription(typeFilter, request.signal)
+        : { status: "skipped" as const, triples: [] };
+      const categoryProperties = typeof typeFilter === "string"
+        ? discoverLinkedDataCategoryProperties(categoryLinkedData, typeFilter)
+        : { outgoing: [] as string[], incoming: [] as string[] };
+      const schemaPropertyFilter = (facet: "domain" | "range") => {
+        const properties = facet === "domain" ? categoryProperties.outgoing : categoryProperties.incoming;
+        return properties.length
+          ? `FILTER(?predicate IN (${properties.map(property => `<${property}>`).join(", ")}))`
+          : "";
+      };
       const outgoingSchemaFilter = schemaPropertyFilter("domain");
       const incomingSchemaFilter = schemaPropertyFilter("range");
       // JSON.stringify escapes the validated BCP-47 language for SPARQL.
@@ -691,6 +696,9 @@ async function handlePost(request: Request) {
         graphServer:{status:graphServerError ? "failed" : partialUpstream ? "partial" : "complete",...(response ? {httpStatus:response.status} : {}),...(graphServerError ? {error:graphServerError} : {})},
         linkedData:{status:linkedData.status,requestedUrl:linkedData.requestedUrl,finalUrl:linkedData.finalUrl,
           tripleCount:linkedData.triples.length,...(linkedData.error?{error:linkedData.error}:{})},
+        categoryLinkedData:{status:categoryLinkedData.status,requestedUrl:categoryLinkedData.requestedUrl,
+          finalUrl:categoryLinkedData.finalUrl,outgoingPropertyCount:categoryProperties.outgoing.length,
+          incomingPropertyCount:categoryProperties.incoming.length,...(categoryLinkedData.error?{error:categoryLinkedData.error}:{})},
       }, {
         headers: { "Cache-Control": "no-store", ...(response ? sparqlResponseHeaders(response, partialUpstream || Boolean(graphServerError)) : {}) },
       });

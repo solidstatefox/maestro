@@ -60,6 +60,70 @@ async function boundedResponseText(response: Response): Promise<string> {
   return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
 }
 
+export type LinkedDataCategoryProperties = { outgoing: string[]; incoming: string[] };
+
+const RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
+const SH_PROPERTY = "http://www.w3.org/ns/shacl#property";
+const SH_PATH = "http://www.w3.org/ns/shacl#path";
+const RDFS_SUBCLASS = "http://www.w3.org/2000/01/rdf-schema#subClassOf";
+const RDFS_DOMAIN = "http://www.w3.org/2000/01/rdf-schema#domain";
+const RDFS_RANGE = "http://www.w3.org/2000/01/rdf-schema#range";
+const OWL_EQUIVALENT_CLASS = "http://www.w3.org/2002/07/owl#equivalentClass";
+const OWL_ON_PROPERTY = "http://www.w3.org/2002/07/owl#onProperty";
+const DOMAIN_PREDICATES = new Set([RDFS_DOMAIN, "https://schema.org/domainIncludes", "http://schema.org/domainIncludes"]);
+const RANGE_PREDICATES = new Set([RDFS_RANGE, "https://schema.org/rangeIncludes", "http://schema.org/rangeIncludes"]);
+
+/** Extract predicates declared for a class by SHACL property shapes,
+ * OWL restrictions, and RDF Schema/Schema.org domain and range declarations.
+ * Failed or unsupported Linked Data lookups deliberately produce no filter:
+ * the graph-server Record description remains available.
+ */
+export function discoverLinkedDataCategoryProperties(
+  description: LinkedDataDescription,
+  categoryIri: string,
+): LinkedDataCategoryProperties {
+  const empty = { outgoing: [] as string[], incoming: [] as string[] };
+  if (description.status !== "complete") return empty;
+  const triples = description.triples;
+  const classes = new Set([categoryIri]);
+  for (const triple of triples) {
+    if (triple.subject.termType === "NamedNode" && triple.subject.value === categoryIri &&
+        [RDFS_SUBCLASS, OWL_EQUIVALENT_CLASS].includes(triple.predicate.value) &&
+        triple.object.termType === "NamedNode") classes.add(triple.object.value);
+  }
+  const shapeNodes = new Set<string>();
+  for (const triple of triples) {
+    if (triple.subject.termType === "NamedNode" && triple.subject.value === categoryIri &&
+        [SH_PROPERTY, RDFS_SUBCLASS, OWL_EQUIVALENT_CLASS].includes(triple.predicate.value) &&
+        triple.object.termType === "BlankNode") shapeNodes.add(triple.object.value);
+  }
+  // Follow only blank-node objects from the class's own SHACL/OWL structures.
+  // This retains property-shape paths without importing unrelated document data.
+  const queue = [...shapeNodes];
+  for (let index = 0; index < queue.length; index++) {
+    const current = queue[index];
+    for (const triple of triples) {
+      if (triple.subject.termType !== "BlankNode" || triple.subject.value !== current ||
+          triple.object.termType !== "BlankNode" || shapeNodes.has(triple.object.value)) continue;
+      shapeNodes.add(triple.object.value);
+      queue.push(triple.object.value);
+    }
+  }
+  const outgoing = new Set<string>();
+  const incoming = new Set<string>();
+  for (const triple of triples) {
+    if (triple.subject.termType === "BlankNode" && shapeNodes.has(triple.subject.value) &&
+        [SH_PATH, OWL_ON_PROPERTY].includes(triple.predicate.value) &&
+        triple.object.termType === "NamedNode") outgoing.add(triple.object.value);
+    if (triple.subject.termType === "NamedNode" && triple.object.termType === "NamedNode" &&
+        classes.has(triple.object.value)) {
+      if (DOMAIN_PREDICATES.has(triple.predicate.value)) outgoing.add(triple.subject.value);
+      if (RANGE_PREDICATES.has(triple.predicate.value)) incoming.add(triple.subject.value);
+    }
+  }
+  return { outgoing: [...outgoing].sort(), incoming: [...incoming].sort() };
+}
+
 /**
  * Dereference an HTTP(S) resource as Linked Data. Redirects are followed
  * manually so every destination is checked before a request is made. This
@@ -120,11 +184,43 @@ export async function fetchLinkedDataDescription(iri: string, requestSignal: Abo
       // original alias. Preserve the requested fragment when checking both.
       const redirectedResource = finalUrl + requested.hash;
       const targetIris = new Set([iri, redirectedResource]);
-      // Keep only direct statements about the requested resource. The
-      // endpoint's bounded DESCRIBE remains authoritative for its own graph.
-      const triples = parsed.filter(triple =>
+      // Retain direct statements about the requested resource and declarations
+      // that refer to its directly advertised superclass/equivalent class.
+      const classLinks = new Set([RDFS_SUBCLASS, OWL_EQUIVALENT_CLASS]);
+      const relatedClasses = new Set(targetIris);
+      let expanded = true;
+      while (expanded) {
+        expanded = false;
+        for (const triple of parsed) {
+          if (triple.subject.termType === "NamedNode" && relatedClasses.has(triple.subject.value) &&
+              classLinks.has(triple.predicate.value) && triple.object.termType === "NamedNode" &&
+              !relatedClasses.has(triple.object.value)) {
+            relatedClasses.add(triple.object.value);
+            expanded = true;
+          }
+        }
+      }
+      const direct = parsed.filter(triple =>
         (triple.subject.termType === "NamedNode" && targetIris.has(triple.subject.value)) ||
-        (triple.object.termType === "NamedNode" && targetIris.has(triple.object.value)));
+        (triple.object.termType === "NamedNode" && relatedClasses.has(triple.object.value)));
+      const included = new Set(direct);
+      const blankNodes = new Set(direct
+        .filter(triple => triple.subject.termType === "NamedNode" && targetIris.has(triple.subject.value) &&
+          triple.object.termType === "BlankNode")
+        .map(triple => triple.object.value));
+      const queue = [...blankNodes];
+      for (let index = 0; index < queue.length; index++) {
+        const current = queue[index];
+        for (const triple of parsed) {
+          if (triple.subject.termType !== "BlankNode" || triple.subject.value !== current || included.has(triple)) continue;
+          included.add(triple);
+          if (triple.object.termType === "BlankNode" && !blankNodes.has(triple.object.value)) {
+            blankNodes.add(triple.object.value);
+            queue.push(triple.object.value);
+          }
+        }
+      }
+      const triples = [...included];
       return { status: "complete", requestedUrl: iri, finalUrl, triples };
     }
     throw new Error("Linked Data redirect limit exceeded.");

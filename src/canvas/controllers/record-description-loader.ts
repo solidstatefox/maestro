@@ -31,6 +31,7 @@ export type RecordDescriptionResponse = {
   query: string;
   debug: string;
   linkedData?: { status: "complete" | "skipped" | "failed"; requestedUrl?: string; finalUrl?: string; tripleCount?: number; error?: string };
+  categoryLinkedData?: { status: "complete" | "skipped" | "failed"; requestedUrl?: string; finalUrl?: string; outgoingPropertyCount?: number; incomingPropertyCount?: number; error?: string };
   graphServer?: { status: "complete" | "partial" | "failed"; httpStatus?: number; error?: string };
 };
 
@@ -45,6 +46,7 @@ const escapeXml = (value: string) => cleanRecordXmlText(value).replace(/&/g, "&a
 type Binding = { type: string; value: string; datatype?: string; "xml:lang"?: string };
 type Result = { error?: string; query?: string; incomplete?: boolean;
   linkedData?: RecordDescriptionResponse["linkedData"];
+  categoryLinkedData?: RecordDescriptionResponse["categoryLinkedData"];
   graphServer?: RecordDescriptionResponse["graphServer"];
   results?: { bindings?: Array<Record<string, Binding> & { source?: Binding }> } };
 
@@ -128,6 +130,7 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
   const linkedDataXml = data.linkedData ? `<fct:linked-data status="${escapeXml(data.linkedData.status)}"${data.linkedData.requestedUrl ? ` requested-url="${escapeXml(data.linkedData.requestedUrl)}"` : ""}${data.linkedData.finalUrl ? ` final-url="${escapeXml(data.linkedData.finalUrl)}"` : ""}${data.linkedData.tripleCount === undefined ? "" : ` triple-count="${data.linkedData.tripleCount}"`}>${escapeXml(data.linkedData.error ?? "")}</fct:linked-data>` : "";
   const graphServerXml = data.graphServer ? `<fct:graph-server status="${escapeXml(data.graphServer.status)}"${data.graphServer.httpStatus === undefined ? "" : ` http-status="${data.graphServer.httpStatus}"`}>${escapeXml(data.graphServer.error ?? "")}</fct:graph-server>` : "";
   return { rows: uniqueRows, xml: `<fct:facets xmlns:fct="${fctNs}"><fct:complete>${incomplete ? "no" : "yes"}</fct:complete>${graphServerXml}${linkedDataXml}<fct:result type="describe">${triplesXml}</fct:result></fct:facets>`,
-    incomplete, query: data.query ?? "Record SELECT query unavailable.", linkedData: data.linkedData, graphServer: data.graphServer,
-    debug: `POST /proxy/api/sparql\n${JSON.stringify({ recordSelect: { iri: value, termType, datatype, lang, typeFilter, limit, preferredLanguage, graphs: graphs ?? [] }, linkedData: data.linkedData, graphServer: data.graphServer }, null, 2)}` };
+    incomplete, query: data.query ?? "Record SELECT query unavailable.", linkedData: data.linkedData,
+    categoryLinkedData: data.categoryLinkedData, graphServer: data.graphServer,
+    debug: `POST /proxy/api/sparql\n${JSON.stringify({ recordSelect: { iri: value, termType, datatype, lang, typeFilter, limit, preferredLanguage, graphs: graphs ?? [] }, linkedData: data.linkedData, categoryLinkedData: data.categoryLinkedData, graphServer: data.graphServer }, null, 2)}` };
 }

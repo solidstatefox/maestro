@@ -97,6 +97,8 @@ import type { SettingsPaneWorkspace } from "@/canvas/controllers/workspace-inter
 
 /** Full Settings sheet, independent of the application header. */
 export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }) {
+  const selectedGraphServer = workspace.fctEndpoints.find((endpoint) => endpoint.id === workspace.selectedEndpointId) ?? null;
+  const reasoningCapabilities = selectedGraphServer?.metadata?.reasoning ?? null;
   const {
     authSession,
     accessCapabilities, accessController,
@@ -697,96 +699,66 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                   </section>
                 </CollapsibleContent>
               </Collapsible>
-              <section className="space-y-3 rounded-md border p-3">
-                <div>
+              {reasoningCapabilities && <section className="space-y-3 rounded-md border p-3">
+                <div className="space-y-1">
+                  <h3 className="text-sm font-semibold">Inference and Sponger</h3>
+                  <p className="text-xs text-muted-foreground">Options are limited to capabilities probed on {selectedGraphServer?.label ?? "the selected graph server"}.</p>
+                </div>
+                {reasoningCapabilities.inferenceRuleSets.length > 0 && <div>
                   <Label htmlFor="fct-query-inference">Inference rule set</Label>
                   <MaestroSelect id="fct-query-inference" className="mt-1 w-full rounded-md border bg-background px-2 py-1.5 text-sm"
-                    value={!queryTree.attributes.inference || ["urn:rdfs:subclass:subproperty:inference:rules","urn:owl:equivalent:class:inference:rules","urn:relationships:ontology:inference:rules","urn:class:inf","http://www.w3.org/2002/07/owl#","skos-trans","facets","b3s","b3sifp","eqinf","ldp","oplweb","virtrdf-label","virtrdf-ifp","virtrdf-url","virtrdf-hashtag","virtrdf-meta-entity-class","virtrdf-eturtle-containers","virtpivot-rules","urn:det:rdf:label","cciso","ActivityStreamsMap","asEquivalent","rel-me-auth","urn:analytics:acqof:rule","urn:com.openlinksw.outarde:inference","http://linkeddata.uriburner.com/dataspace","urn:why-the-triple-is-the-wrong-grain:equivalent-class-rules"].includes(queryTree.attributes.inference ?? "") || queryTree.attributes.inference === "none" ? (queryTree.attributes.inference || "urn:rdfs:subclass:subproperty:inference:rules") : "__custom__"}
+                    value={queryTree.attributes.inference === "none" ? "none" : reasoningCapabilities.inferenceRuleSets.includes(queryTree.attributes.inference ?? "") ? queryTree.attributes.inference! : "__custom__"}
                     onChange={(event) => {
-                      const value = event.target.value;
-                      setQueryAttribute("inference", value === "__custom__" ? (queryTree.attributes.inference && queryTree.attributes.inference !== "none" && !["urn:rdfs:subclass:subproperty:inference:rules","urn:owl:equivalent:class:inference:rules","urn:relationships:ontology:inference:rules","urn:class:inf","http://www.w3.org/2002/07/owl#","skos-trans","facets","b3s","b3sifp","eqinf","ldp","oplweb","virtrdf-label","virtrdf-ifp","virtrdf-url","virtrdf-hashtag","virtrdf-meta-entity-class","virtrdf-eturtle-containers","virtpivot-rules","urn:det:rdf:label","cciso","ActivityStreamsMap","asEquivalent","rel-me-auth","urn:analytics:acqof:rule","urn:com.openlinksw.outarde:inference","http://linkeddata.uriburner.com/dataspace","urn:why-the-triple-is-the-wrong-grain:equivalent-class-rules"].includes(queryTree.attributes.inference) ? queryTree.attributes.inference : " ") : value);
+                      const value = event.currentTarget.value;
+                      setQueryAttribute("inference", value === "__custom__" ? (queryTree.attributes.inference && !reasoningCapabilities.inferenceRuleSets.includes(queryTree.attributes.inference) && queryTree.attributes.inference !== "none" ? queryTree.attributes.inference : "") : value);
                     }}>
-                    <option value="urn:rdfs:subclass:subproperty:inference:rules">Auto — RDFS subclass/subproperty (URIBurner)</option>
                     <option value="none">None</option>
-                    <option value="urn:owl:equivalent:class:inference:rules">OWL equivalent classes</option>
-                    <option value="urn:relationships:ontology:inference:rules">Relationships ontology</option>
-                    <option value="urn:class:inf">Class inference</option>
-                    <option value="http://www.w3.org/2002/07/owl#">OWL</option>
-                    <option value="skos-trans">SKOS transitive</option>
-                    <option value="facets">Facets</option>
-                    <option value="b3s">B3S</option>
-                    <option value="b3sifp">B3S IFP</option>
-                    <option value="eqinf">Equivalent inference</option>
-                    <option value="ldp">LDP</option>
-                    <option value="oplweb">OpenLink Web</option>
-                    <option value="virtrdf-label">Virtuoso RDF labels</option>
-                    <option value="virtrdf-ifp">Virtuoso IFP</option>
-                    <option value="virtrdf-url">Virtuoso URL</option>
-                    <option value="virtrdf-hashtag">Virtuoso hashtag</option>
-                    <option value="virtrdf-meta-entity-class">Virtuoso meta entity class</option>
-                    <option value="virtrdf-eturtle-containers">Virtuoso eTurtle containers</option>
-                    <option value="virtpivot-rules">Virtuoso Pivot</option>
-                    <option value="urn:det:rdf:label">RDF label detection</option>
-                    <option value="cciso">CC ISO</option>
-                    <option value="ActivityStreamsMap">ActivityStreams</option>
-                    <option value="asEquivalent">ActivityStreams equivalence</option>
-                    <option value="rel-me-auth">rel-me authentication</option>
-                    <option value="urn:analytics:acqof:rule">Analytics acquisition</option>
-                    <option value="urn:com.openlinksw.outarde:inference">Outarde</option>
-                    <option value="http://linkeddata.uriburner.com/dataspace">URIBurner dataspace</option>
-                    <option value="urn:why-the-triple-is-the-wrong-grain:equivalent-class-rules">Equivalent class rules</option>
-                    <option value="__custom__">Other rule set…</option>
+                    {reasoningCapabilities.inferenceRuleSets.map((rule) => <option key={rule} value={rule}>{rule === "urn:rdfs:subclass:subproperty:inference:rules" ? "Auto — RDFS subclass/subproperty" : rule}</option>)}
+                    {reasoningCapabilities.customInferenceRuleSets && <option value="__custom__">Other rule set…</option>}
                   </MaestroSelect>
-                  {!!queryTree.attributes.inference && !["urn:rdfs:subclass:subproperty:inference:rules","urn:owl:equivalent:class:inference:rules","urn:relationships:ontology:inference:rules","urn:class:inf","http://www.w3.org/2002/07/owl#","skos-trans","facets","b3s","b3sifp","eqinf","ldp","oplweb","virtrdf-label","virtrdf-ifp","virtrdf-url","virtrdf-hashtag","virtrdf-meta-entity-class","virtrdf-eturtle-containers","virtpivot-rules","urn:det:rdf:label","cciso","ActivityStreamsMap","asEquivalent","rel-me-auth","urn:analytics:acqof:rule","urn:com.openlinksw.outarde:inference","http://linkeddata.uriburner.com/dataspace","urn:why-the-triple-is-the-wrong-grain:equivalent-class-rules"].includes(queryTree.attributes.inference ?? "") && queryTree.attributes.inference !== "none" && <Input className="mt-2" aria-label="Custom inference rule set" placeholder="as listed in DB.DBA.SYS_RDF_SCHEMA"
-                    value={queryTree.attributes.inference?.trim() && !["urn:rdfs:subclass:subproperty:inference:rules","urn:owl:equivalent:class:inference:rules","urn:relationships:ontology:inference:rules","urn:class:inf","http://www.w3.org/2002/07/owl#","skos-trans","facets","b3s","b3sifp","eqinf","ldp","oplweb","virtrdf-label","virtrdf-ifp","virtrdf-url","virtrdf-hashtag","virtrdf-meta-entity-class","virtrdf-eturtle-containers","virtpivot-rules","urn:det:rdf:label","cciso","ActivityStreamsMap","asEquivalent","rel-me-auth","urn:analytics:acqof:rule","urn:com.openlinksw.outarde:inference","http://linkeddata.uriburner.com/dataspace","urn:why-the-triple-is-the-wrong-grain:equivalent-class-rules"].includes(queryTree.attributes.inference) ? queryTree.attributes.inference : ""}
-                    onChange={(event) => setQueryAttribute("inference", event.currentTarget.value)} />}
-                  <p className="mt-1 text-xs text-muted-foreground">Select a Virtuoso inference rule set or enter a custom name from DB.DBA.SYS_RDF_SCHEMA.</p>
-                </div>
-                <div>
+                  {queryTree.attributes.inference && queryTree.attributes.inference !== "none" && !reasoningCapabilities.inferenceRuleSets.includes(queryTree.attributes.inference) && reasoningCapabilities.customInferenceRuleSets &&
+                    <Input className="mt-2" aria-label="Custom inference rule set" placeholder="Rule set name from DB.DBA.SYS_RDF_SCHEMA"
+                      value={queryTree.attributes.inference}
+                      onChange={(event) => setQueryAttribute("inference", event.currentTarget.value)} />}
+                </div>}
+                {reasoningCapabilities.sameAsValues.length > 0 && <div>
                   <Label htmlFor="fct-query-same-as">Same As</Label>
                   <MaestroSelect id="fct-query-same-as" className="mt-1 w-full rounded-md border bg-background px-2 py-1.5 text-sm"
-                    value={queryTree.attributes["same-as"] || "SAME_AS_OFF"}
-                    onChange={(event) => setQueryAttribute("same-as", event.target.value)}>
-                    <option value="SAME_AS_OFF">Disabled (fastest)</option>
-                    <option value="SAME_AS_S">Subjects only</option>
-                    <option value="SAME_AS_O">Objects only</option>
-                    <option value="SAME_AS_S_O">Subjects + objects (recommended)</option>
-                    <option value="SAME_AS">Subjects + objects + predicates (not recommended on large datasets)</option>
-                    <option value="SAME_AS_P">Predicates only (special use cases)</option>
+                    value={reasoningCapabilities.sameAsValues.includes(queryTree.attributes["same-as"] || "SAME_AS_OFF") ? (queryTree.attributes["same-as"] || "SAME_AS_OFF") : reasoningCapabilities.sameAsValues[0]}
+                    onChange={(event) => setQueryAttribute("same-as", event.currentTarget.value)}>
+                    {reasoningCapabilities.sameAsValues.map((value) => <option key={value} value={value}>{{SAME_AS_OFF:"Disabled (fastest)",SAME_AS_S:"Subjects only",SAME_AS_O:"Objects only",SAME_AS_S_O:"Subjects + objects",SAME_AS:"Subjects + objects + predicates",SAME_AS_P:"Predicates only"}[value] ?? value}</option>)}
                   </MaestroSelect>
-                </div>
-                <div>
+                </div>}
+                {reasoningCapabilities.ifpValues.length > 0 && <div>
                   <Label htmlFor="fct-query-ifp">Inverse functional properties</Label>
                   <MaestroSelect id="fct-query-ifp" className="mt-1 w-full rounded-md border bg-background px-2 py-1.5 text-sm"
-                    value={queryTree.attributes.ifp || "IFP_OFF"} onChange={(event) => setQueryAttribute("ifp", event.target.value)}>
-                    <option value="IFP_OFF">Disabled</option>
-                    <option value="IFP_S">Subjects only</option>
-                    <option value="IFP_O">Objects only</option>
-                    <option value="IFP">Subjects + objects</option>
+                    value={reasoningCapabilities.ifpValues.includes(queryTree.attributes.ifp || "IFP_OFF") ? (queryTree.attributes.ifp || "IFP_OFF") : reasoningCapabilities.ifpValues[0]}
+                    onChange={(event) => setQueryAttribute("ifp", event.currentTarget.value)}>
+                    {reasoningCapabilities.ifpValues.map((value) => <option key={value} value={value}>{{IFP_OFF:"Disabled",IFP_S:"Subjects only",IFP_O:"Objects only",IFP:"Subjects + objects"}[value] ?? value}</option>)}
                   </MaestroSelect>
-                </div>
-                <div>
+                </div>}
+                {reasoningCapabilities.spongerModes.length > 0 && <div>
                   <Label htmlFor="fct-query-sponger">Sponger</Label>
                   <MaestroSelect id="fct-query-sponger" className="mt-1 w-full rounded-md border bg-background px-2 py-1.5 text-sm"
-                    value={queryTree.attributes.sponger || "off"} onChange={(event) => setQueryAttribute("sponger", event.target.value)}>
+                    value={reasoningCapabilities.spongerModes.includes(queryTree.attributes.sponger || "off") || (queryTree.attributes.sponger || "off") === "off" ? (queryTree.attributes.sponger || "off") : "off"}
+                    onChange={(event) => setQueryAttribute("sponger", event.currentTarget.value)}>
                     <option value="off">Off — use only data already in the store</option>
-                    <option value="soft">Fetch missing source documents (get:soft "soft")</option>
-                    <option value="replace">Re-fetch source documents (get:soft "replace")</option>
-                    <option value="grab-all">Fetch all missing data that might be useful</option>
-                    <option value="grab-seealso">Fetch useful data, including rdfs:seeAlso / foaf:seeAlso references</option>
-                    <option value="grab-everything">Try to fetch every referenced resource (slow)</option>
+                    {reasoningCapabilities.spongerModes.map((mode) => <option key={mode} value={mode}>{{soft:'Fetch missing source documents (soft)',replace:'Re-fetch source documents (replace)',"grab-all":"Fetch missing data that might be useful","grab-seealso":"Follow rdfs:seeAlso / foaf:seeAlso references","grab-everything":"Fetch all referenced resources"}[mode] ?? mode}</option>)}
                   </MaestroSelect>
-                </div>
-                <div>
+                </div>}
+                {reasoningCapabilities.spongerOnModes.length > 0 && <div>
                   <Label htmlFor="fct-query-sponger-on">Sponger on</Label>
                   <MaestroSelect id="fct-query-sponger-on" className="mt-1 w-full rounded-md border bg-background px-2 py-1.5 text-sm"
-                    value={queryTree.attributes["sponger-on"] || "describe"} onChange={(event) => setQueryAttribute("sponger-on", event.target.value)}>
-                    <option value="describe">Entity descriptions only (recommended)</option>
-                    <option value="all">Every query (lists, facets and counts too)</option>
+                    value={reasoningCapabilities.spongerOnModes.includes(queryTree.attributes["sponger-on"] || "describe") ? (queryTree.attributes["sponger-on"] || "describe") : reasoningCapabilities.spongerOnModes[0]}
+                    onChange={(event) => setQueryAttribute("sponger-on", event.currentTarget.value)}>
+                    {reasoningCapabilities.spongerOnModes.map((mode) => <option key={mode} value={mode}>{mode === "describe" ? "Entity descriptions only" : "Every query (lists, facets and counts too)"}</option>)}
                   </MaestroSelect>
                   <p className="mt-1 text-xs text-muted-foreground">Description-only mode does not sponge facet, list, or count queries.</p>
-                </div>
-              </section>
+                </div>}
+                {queryTree.attributes.inference && queryTree.attributes.inference !== "none" && !reasoningCapabilities.inferenceRuleSets.includes(queryTree.attributes.inference) && !reasoningCapabilities.customInferenceRuleSets &&
+                  <p className="text-xs text-muted-foreground">The saved inference rule set is not supported by this graph server; its saved query attribute has been retained.</p>}
+              </section>}
+              {!reasoningCapabilities && <p className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">Reasoning and Sponger controls are hidden until the selected graph server has completed capability discovery.</p>}
               <div className="flex items-center justify-between gap-3 rounded-md border p-3">
                 <div className="min-w-0">
                   <Label htmlFor="fct-query-order-results">Order results</Label>

@@ -422,6 +422,8 @@ export type RecordPaneWorkspace = Pick<WorkspaceController,
 >;
 
 export type SettingsPaneWorkspace = Pick<WorkspaceController,
+  | "fctEndpoints"
+  | "selectedEndpointId"
   | "ribbonDiscoveryLimits"
   | "setRibbonDiscoveryLimit"
   | "accessCapabilities"

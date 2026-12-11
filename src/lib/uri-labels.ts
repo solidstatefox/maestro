@@ -13,6 +13,11 @@ const uriLabelListeners = new Set<() => void>();
 export function subscribeUriLabels(listener: () => void) { uriLabelListeners.add(listener); return () => uriLabelListeners.delete(listener); }
 export function getUriLabelRevision() { return uriLabelRevision; }
 function publishUriLabels() { uriLabelRevision++; for (const listener of uriLabelListeners) listener(); }
+let sharedUriLabelLanguage = "";
+function setSharedUriLabelLanguage(language: string) {
+  if (sharedUriLabelLanguage && sharedUriLabelLanguage !== language) { uriToLabel.clear(); publishUriLabels(); }
+  sharedUriLabelLanguage = language;
+}
 let hydrated = false;
 
 /** Namespace prefixes and labels taken from the public vocabularies' RDF/ RDFS descriptions. */
@@ -201,6 +206,7 @@ export function rememberShortforms(input: unknown) {
 
 /** Load missing labels into the same URI-label cache populated by Browse FCT results. */
 export async function loadSharedUriLabels(args: { addr: string; uris: readonly string[]; preferredLanguage: string; signal?: AbortSignal }): Promise<void> {
+  setSharedUriLabelLanguage(args.preferredLanguage);
   const uris = [...new Set(args.uris.filter(uri => uri && !knownUriLabel(uri)))].slice(0, 128);
   if (!uris.length || !args.addr.includes('@')) return;
   const safe = uris.filter(uri => !/[<>\"{}|^`\\\\\\s]/u.test(uri));

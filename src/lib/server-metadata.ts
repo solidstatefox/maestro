@@ -128,6 +128,13 @@ const select = async (
   transport: SparqlTransport = attributedSparqlFetch,
   requestTimeoutMs = 0,
 ): Promise<SparqlResults> => {
+  const requestBody = JSON.stringify({ addr: `@${endpoint}`, query });
+  const requestDiagnostic = [
+    "Request: POST /proxy/api/sparql",
+    `Endpoint: ${endpoint}`,
+    "Content-Type: application/json",
+    `Request body: ${requestBody}`,
+  ].join("\n");
   const response = await transport("/proxy/api/sparql", {
     method: "POST",
     headers: {
@@ -135,10 +142,7 @@ const select = async (
       "x-maestro-debug-component": "GraphServerMetadata",
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({
-      addr: `@${endpoint}`,
-      query,
-    }),
+    body: requestBody,
     signal: (() => {
       if (!requestTimeoutMs || requestTimeoutMs <= 0) return signal;
       const timeout = AbortSignal.timeout(requestTimeoutMs);
@@ -146,23 +150,33 @@ const select = async (
     })(),
   });
 
+  const responseHeaders = [...response.headers.entries()]
+    .map(([name, value]) => `${name}: ${value}`)
+    .join("\n");
+  const raw = await response.text();
   if (!response.ok) {
-    const responseBody = await response.text().catch(error =>
-      `<unable to read response body: ${error instanceof Error ? error.message : String(error)}>`);
-    const responseHeaders = [...response.headers.entries()]
-      .map(([name, value]) => `${name}: ${value}`)
-      .join("\n");
     const diagnostic = [
       `SPARQL HTTP ${response.status} ${response.statusText}`.trim(),
-      `Endpoint: ${endpoint}`,
+      requestDiagnostic,
       responseHeaders ? `Response headers:\n${responseHeaders}` : "",
-      responseBody ? `Response body:\n${responseBody}` : "Response body: <empty>",
+      raw ? `Response body:\n${raw}` : "Response body: <empty>",
     ].filter(Boolean).join("\n\n");
     throw new Error(diagnostic);
   }
 
-  const raw = await response.text();
-  const parsed = JSON.parse(raw) as SparqlResults;
+  let parsed: SparqlResults;
+  try {
+    parsed = JSON.parse(raw) as SparqlResults;
+  } catch (error) {
+    throw new Error([
+      "Invalid SPARQL Results JSON returned by the graph server.",
+      requestDiagnostic,
+      `Response HTTP ${response.status} ${response.statusText}`.trim(),
+      responseHeaders ? `Response headers:\n${responseHeaders}` : "",
+      raw ? `Response body:\n${raw}` : "Response body: <empty>",
+      `JSON parser: ${error instanceof Error ? error.message : String(error)}`,
+    ].filter(Boolean).join("\n\n"));
+  }
   parsed.__responseDigest = await digestText(raw);
   return parsed;
 };
@@ -514,12 +528,13 @@ function graphServerMetadataStorageKey(endpoint: string): string {
 
 /** Completed catalogs survive query changes, facet additions, and component remounts. */
 export function getCachedGraphServerMetadata(endpoint: string): GraphServerMetadata | null {
-  return graphServerMetadataCache.get(endpoint.trim()) ?? null;
+  const metadata = graphServerMetadataCache.get(endpoint.trim()) ?? null;
+  return metadata?.schemaVersion === 3 ? metadata : null;
 }
 
 /** Hydrate or replace the process-local catalog from a validated source. */
 export function rememberGraphServerMetadata(metadata: GraphServerMetadata): void {
-  if (metadata.reasoning?.complete !== true || metadata.bif.complete !== true || metadata.bif.functionCount !== metadata.bif.functions.length)
+  if (metadata.schemaVersion !== 3 || metadata.reasoning?.complete !== true || metadata.bif.complete !== true || metadata.bif.functionCount !== metadata.bif.functions.length)
     throw new Error("Only a complete Graph Server metadata catalog can be cached.");
   graphServerMetadataCache.set(metadata.endpoint.trim(), metadata);
 }
@@ -562,7 +577,7 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
   onPhase?: (phase: string) => void): Promise<GraphServerMetadata> {
   const key = endpoint.trim();
   const cached = graphServerMetadataCache.get(key);
-  if (cached) return Promise.resolve(cached);
+  if (cached?.schemaVersion === 3) return Promise.resolve(cached);
   const current = graphServerMetadataLoads.get(key);
   if (current) return current;
   const pending = (async () => {

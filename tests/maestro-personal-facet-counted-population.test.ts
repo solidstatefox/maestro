@@ -27,7 +27,7 @@ test("bookmark counted LIST wraps the exact Results population and preserves the
   assert.match(normalize(facet.query), /^SELECT \?a_out_c1 \(COUNT\(\*\) AS \?a_out_ct\) WHERE/);
   assert.match(facet.query, /SELECT DISTINCT \(\?f AS \?a_out_c1\)\s+\?a/);
   assert.doesNotMatch(facet.query, /WHERE \{\s*\{\s*PREFIX\s/i, "PREFIX declarations must remain in the outer query prologue.");
-  assert.match(facet.query, /GROUP BY \?a_out_c1/);
+  assert.match(facet.query, /GROUP BY \(\?a_out_c1\)/);
   assert.match(facet.query, /ORDER BY DESC \(\?a_out_ct\)/);
   assert.match(facet.query, /LIMIT 30\s+OFFSET 0/);
   assert.doesNotMatch(facet.query, /SELECT \(\?f AS \?a_out_c1\) \(COUNT\(DISTINCT \?a\)/);
@@ -40,7 +40,7 @@ test("bookmark counted LIST wraps the exact Results population and preserves the
 test("legacy root ordering is ignored; explicit counted LIST ordering and pagination stay server-side", () => {
   const { query } = compile(bookmarkXml('type="list" count-expr="COUNT(DISTINCT ?a)" sort-desc="COUNT(DISTINCT ?a)"', "yes", 30));
   const body = stripLeadingPrefixes(query);
-  assert.match(body, /GROUP BY \?a_out_c1\nORDER BY DESC \(\?a_out_ct\)\nLIMIT 30\nOFFSET 30$/);
+  assert.match(body, /GROUP BY \(\?a_out_c1\)\nORDER BY DESC \(\?a_out_ct\)\nLIMIT 30\nOFFSET 30$/);
   assert.equal((body.match(/\bLIMIT\b/g) ?? []).length, 1);
   assert.equal((body.match(/\bOFFSET\b/g) ?? []).length, 1);
 });
@@ -55,7 +55,7 @@ test("ordinary LIST and legacy LIST_COUNT retain their own projection contracts"
   assert.equal(list, results);
   const count = compile(bookmarkXml('type="list-count"')).query;
   assert.match(stripLeadingPrefixes(count), /^SELECT \(\?f AS \?a_out_c1\)\s+\(COUNT\(\*\) AS \?a_ct\)/);
-  assert.match(count, /GROUP BY \?f/);
+  assert.match(count, /GROUP BY \(\?f\)/);
   assert.doesNotMatch(count, /SELECT DISTINCT/);
 });
 
@@ -69,7 +69,7 @@ test("federated status conditions belong to the unpaginated distinct population 
   const body = stripLeadingPrefixes(query);
   assert.match(body, /^SELECT \?a_out_c1\s+\(COUNT\(\*\) AS \?a_out_ct\)\nWHERE/);
   assert.match(body, /SELECT DISTINCT \(\?f AS \?a_out_c1\)\s+\?a/);
-  assert.match(body, /GROUP BY \?a_out_c1/);
+  assert.match(body, /GROUP BY \(\?a_out_c1\)/);
   assert.match(body, /ORDER BY DESC \(\?a_out_ct\)/);
   assert.match(body, /PREFIX ns\d+: <http:\/\/demo\.openlinksw\.com\/>/);
   assert.match(body, /SERVICE ns\d+:sparql/);

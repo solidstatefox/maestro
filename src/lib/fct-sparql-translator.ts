@@ -1948,16 +1948,18 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     // Calendar parsing still validates the complete Gregorian value client-side.
     const isoDateTime = CALENDAR_DATE_FORMATS.find(format => format.id === "xsd-dateTime");
     const isoDate = CALENDAR_DATE_FORMATS.find(format => format.id === "iso-date");
+    const dateTimeShape = "^[0-9]{4}-[0-9]{2}-[0-9]{2}T";
+    const dateShape = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$";
     const dateFormat: SparqlExpression = {
       kind: "function", name: "IF", args: [
         { kind: "binary", operator: "&&", left: isLiteralValue,
           right: { kind: "function", name: "REGEX", args: [lexical,
-            termExpr(literalTerm(isoDateTime?.pattern ?? "^[0-9]{4}-[0-9]{2}-[0-9]{2}T"))] } },
+            termExpr(literalTerm(dateTimeShape))] } },
         termExpr(iriTerm(isoDateTime?.uri ?? "urn:maestro:date-format:xsd-dateTime")),
         { kind: "function", name: "IF", args: [
           { kind: "binary", operator: "&&", left: isLiteralValue,
             right: { kind: "function", name: "REGEX", args: [lexical,
-              termExpr(literalTerm(isoDate?.pattern ?? "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))] } },
+              termExpr(literalTerm(dateShape))] } },
           termExpr(iriTerm(isoDate?.uri ?? "urn:maestro:date-format:iso-date")),
           termExpr(literalTerm("")),
         ] },

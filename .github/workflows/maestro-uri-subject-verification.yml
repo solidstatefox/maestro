@@ -8,6 +8,11 @@ on:
       - 'src/lib/uri-labels.ts'
       - 'src/canvas/utils/fct-response.ts'
       - 'src/canvas/right/pane.tsx'
+      - 'src/lib/linked-data-description.ts'
+      - 'src/app/proxy/api/sparql/route.ts'
+      - 'src/canvas/controllers/record-description-loader.ts'
+      - 'src/lib/bnode/index.ts'
+      - 'tests/maestro-record-linked-data-union.test.cjs'
       - 'tests/maestro-uri-subject-label-favicon.test.cjs'
       - '.github/workflows/maestro-uri-subject-verification.yml'
   pull_request:
@@ -34,4 +39,4 @@ jobs:
       - name: TypeScript typecheck
         run: npx tsc --noEmit
       - name: URI subject, Record favicon, and Results timer regressions
-        run: node --test tests/maestro-uri-subject-label-favicon.test.cjs tests/maestro-remaining-timer-scopes-2026.test.cjs
+        run: node --test tests/maestro-uri-subject-label-favicon.test.cjs tests/maestro-remaining-timer-scopes-2026.test.cjs tests/maestro-record-linked-data-union.test.cjs

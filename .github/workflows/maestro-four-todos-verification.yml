@@ -87,5 +87,17 @@ jobs:
         run: npm ci
       - name: TypeScript typecheck
         run: npx tsc --noEmit
-      - name: Run focused four-TODO regressions
-        run: node --import tsx --test tests/maestro-fct-query-dependencies.test.cjs tests/maestro-personal-facet-counted-population.test.ts tests/maestro-operation-clock.test.ts tests/maestro-graph-server-reasoning-capabilities.test.cjs tests/maestro-graph-server-metadata-lifecycle.test.cjs tests/maestro-record-operation-clock.test.cjs tests/maestro-full-remediation-acceptance.test.cjs
+      - name: FCT query dependency regressions
+        run: node --import tsx --test tests/maestro-fct-query-dependencies.test.cjs
+      - name: Personal facet counted-population regressions
+        run: node --import tsx --test tests/maestro-personal-facet-counted-population.test.ts
+      - name: Operation-clock regressions
+        run: node --import tsx --test tests/maestro-operation-clock.test.ts
+      - name: Graph Server reasoning capability regressions
+        run: node --import tsx --test tests/maestro-graph-server-reasoning-capabilities.test.cjs
+      - name: Graph Server metadata lifecycle regressions
+        run: node --import tsx --test tests/maestro-graph-server-metadata-lifecycle.test.cjs
+      - name: Record operation-clock regressions
+        run: node --import tsx --test tests/maestro-record-operation-clock.test.cjs
+      - name: Full remediation acceptance regressions
+        run: node --import tsx --test tests/maestro-full-remediation-acceptance.test.cjs

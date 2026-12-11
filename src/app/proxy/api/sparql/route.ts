@@ -20,6 +20,7 @@ import { isVirtuosoAnytime, virtuosoAnytimeMessage, anytimeResponseHeaders } fro
 import { fetchVirtuosoRead } from "@/lib/virtuoso-read-transport";
 import { inspectPersonalUpdateGraphs, hasExplicitPersonalUpdateTemplates, explicitPersonalGraphDropTarget, personalUpdateLengthLimit } from "@/lib/personal-update-graph-guard";
 import { isBoundedReadOnlySparql } from "@/lib/sparql-read-guard";
+import { fetchLinkedDataDescription } from "@/lib/linked-data-description";
 
 const privateUpstreamDiagnosticHeader = /^(?:set-cookie|set-cookie2|authorization|proxy-authorization|proxy-authenticate|www-authenticate|x-api-key|x-auth-token|x-access-token|x-maestro-iteracompute-key|connection|transfer-encoding|keep-alive|trailer|upgrade)$/i;
 
@@ -625,7 +626,46 @@ async function handlePost(request: Request) {
         return NextResponse.json({ error: "Record SELECT response lacks RDF triple columns." }, { status: 502, headers: upstreamDiagnosticHeaders(response) });
       }
       if (response.status === 200 && !incomplete && parsed) setQueryCache(key, responseText);
-      return NextResponse.json({ ...parsed, incomplete, query }, {
+
+      // Linked Data dereferencing is additive to the graph-server SELECT. It
+      // runs for every URI Record, even when the local endpoint returned rows.
+      const linkedData = termType === "uri"
+        ? await fetchLinkedDataDescription(iri as string, request.signal)
+        : { status: "skipped" as const, triples: [] };
+      type RecordBinding = { type: string; value: string; datatype?: string; "xml:lang"?: string };
+      const merged = new Map<string, { subject: RecordBinding; predicate: RecordBinding; object: RecordBinding; sources: Set<string> }>();
+      const bindingKey = (term: RecordBinding) => JSON.stringify([term.type,term.value,term.datatype ?? "",term["xml:lang"] ?? ""]);
+      const addTriple = (subject: RecordBinding, predicate: RecordBinding, object: RecordBinding, source: string) => {
+        const key = JSON.stringify([bindingKey(subject),bindingKey(predicate),bindingKey(object)]);
+        const existing = merged.get(key);
+        if (existing) existing.sources.add(source);
+        else merged.set(key,{subject,predicate,object,sources:new Set([source])});
+      };
+      for (const row of parsed.results.bindings) {
+        if (!row.subject || !row.predicate || !row.object) continue;
+        addTriple(row.subject,row.predicate,row.object,"graph-server");
+      }
+      const linkedTerm = (term: {termType:string;value:string;language?:string;datatype?:{value:string}}): RecordBinding => ({
+        type: term.termType === "NamedNode" ? "uri" : term.termType === "BlankNode" ? "bnode" : "literal",
+        value: term.termType === "BlankNode" ? (term.value.startsWith("_:") ? term.value : `_:${term.value}`) : term.value,
+        ...(term.datatype?.value ? {datatype:term.datatype.value} : {}),
+        ...(term.language ? {"xml:lang":term.language} : {}),
+      });
+      for (const triple of linkedData.triples) {
+        addTriple(linkedTerm(triple.subject),linkedTerm(triple.predicate),linkedTerm(triple.object),"linked-data");
+      }
+      const bindings = [...merged.values()].map(triple => ({
+        subject:triple.subject,predicate:triple.predicate,object:triple.object,
+        source:{type:"literal",value:[...triple.sources].sort().join(" ")},
+      }));
+      return NextResponse.json({
+        ...parsed,
+        head:{...parsed.head,vars:[...parsed.head.vars,"source"]},
+        results:{...parsed.results,bindings},
+        incomplete,query,
+        linkedData:{status:linkedData.status,requestedUrl:linkedData.requestedUrl,finalUrl:linkedData.finalUrl,
+          tripleCount:linkedData.triples.length,...(linkedData.error?{error:linkedData.error}:{})},
+      }, {
         headers: { "Cache-Control": "no-store", ...sparqlResponseHeaders(response, incomplete) },
       });
     }

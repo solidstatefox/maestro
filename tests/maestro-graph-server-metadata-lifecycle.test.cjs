@@ -4,9 +4,9 @@ const assert = require("node:assert/strict");
 const sheet = fs.readFileSync("src/canvas/sheet/settings-pane.tsx", "utf8");
 const metadata = fs.readFileSync("src/lib/server-metadata.ts", "utf8");
 
-test("Settings initiates metadata discovery with a proxy-dispatched operation clock", () => {
-  assert.match(sheet, /loadGraphServerMetadata\(endpoint, controller\.signal, transport/);
-  assert.match(sheet, /X-Maestro-Operation-Clock/);
+test("Settings initiates metadata discovery with an explicit XState actor and workspace authority", () => {
+  assert.match(sheet, /loadGraphServerMetadata\\(endpoint, signal, transport/);
+  assert.match(sheet, /X-Maestro-Operation-Clock/);\n  assert.match(sheet, /X-Maestro-Workspace-Id/);\n  assert.match(sheet, /createMaestroViewDiscoveryController<GraphServerMetadata>.*graph-server-metadata/);
   assert.match(sheet, /maestroQueryFetch\(input, \{ \.\.\.init, headers \}\)/);
   assert.match(sheet, /createMaestroOperationClock\(\)/);
   assert.match(sheet, /operationClock=\{graphMetadataClock/);
@@ -36,5 +36,5 @@ test("failed graph-server discovery diagnostics can be copied without truncation
 
 test("Virtuoso-specific software-probe errors are not downgraded to generic endpoints", () => {
   assert.match(metadata, /hasVirtuosoFingerprint/);
-  assert.match(metadata, /const unsupported = !hasVirtuosoFingerprint/);
+  assert.match(metadata, /const unsupported = !hasVirtuosoFingerprint/);\n  assert.match(metadata, /Graph-server software identification returned no usable product/);
 });

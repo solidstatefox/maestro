@@ -81,6 +81,8 @@ test('[07] Record IRI labels use Browse shared source and cache',()=>{
   assert.match(pane,/toLabel\(value\.value\)/);
   assert.match(pane,/subscribeUriLabels/);
   assert.match(controller,/loadSharedUriLabels/);
+  assert.match(work,/loadSharedUriLabels/);
+  assert.doesNotMatch(work,/recordUriLabelCacheRef|recordLabelRevision/);
   assert.match(labels,/export async function loadSharedUriLabels/);
   assert.match(results,/rememberShortforms\(\[\{ uri: first\.value, label: title \}\]\)/);
 });

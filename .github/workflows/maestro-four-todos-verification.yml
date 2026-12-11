@@ -27,6 +27,7 @@ on:
       - 'src/lib/app-lifecycle/record-session.ts'
       - 'src/canvas/controllers/record-session-controller.tsx'
       - 'src/canvas/controllers/record-description-loader.ts'
+      - 'src/lib/bnode/client-record.ts'
       - 'src/canvas/controllers/workspace-interfaces.ts'
       - 'tests/maestro-record-operation-clock.test.cjs'
       - 'docs/MAESTRO_TODO_20261211.md'

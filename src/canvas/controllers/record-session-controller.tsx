@@ -120,7 +120,8 @@ export function useRecordPivotWorkspace(
             // an immediate parent and must never constrain that join.
             immediateParent: identity.bnodeAnchor?.depth === undefined ? identity.bnodeAnchor?.parent : undefined,
             preferredLanguage: browse.preferredAlphabetLanguage,
-            retryRevision: retryRecord, signal: request.signal });
+            retryRevision: retryRecord, signal: request.signal,
+            operationClockId: own.recordLifecycle.getClock("description").id });
           if (request.signal.aborted) return;
           const { incomplete, query } = response;
           const { records, index } = initialBlankNodeFamily(response.records, selectedUri);

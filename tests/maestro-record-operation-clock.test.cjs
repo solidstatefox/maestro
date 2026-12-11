@@ -14,6 +14,9 @@ test("Record description clock is owned by the Record session and replaced on se
   assert.match(lifecycle, /getClock\(operation: RecordOperation\)/);
   assert.match(controller, /operationClockId: own\.recordLifecycle\.getClock\("description"\)\.id/);
   assert.match(loader, /X-Maestro-Operation-Clock/);
+  const blankNode = fs.readFileSync("src/lib/bnode/client-record.ts", "utf8");
+  assert.match(blankNode, /operationClockId\?: string/);
+  assert.match(blankNode, /X-Maestro-Operation-Clock/);
   assert.match(interfaces, /recordDescriptionClock\?: MaestroOperationClock/);
   assert.match(controller, /recordDescriptionClock: own\.recordLifecycle\.getClock\("description"\)/);
   assert.match(pane, /operationClock=\{workspace\.recordDescriptionClock\}/);

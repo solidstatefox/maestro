@@ -8,7 +8,7 @@ import { readBlankNodeRecordLimits, MIB } from "./limits";
 import { virtuosoRankFailure } from "@/lib/virtuoso-query-fallbacks";
 import { buildBlankNodeRecordSparql, parseBlankNodeRecordBindings, type BNodeRecordBinding, type BlankNodeExpansion, type BlankNodeRecord } from "./index";
 
-type Input = { queryXml: string; immediateParent?: string; preferredLanguage: string; signal: AbortSignal; expansion?: BlankNodeExpansion; retryRevision?: number };
+type Input = { queryXml: string; immediateParent?: string; preferredLanguage: string; signal: AbortSignal; expansion?: BlankNodeExpansion; retryRevision?: number; operationClockId?: string };
 export type BlankNodeRecordDiagnostics = {
   sourceXml: string; compiledSparql: string; query: string; httpStatus: number | null;
   responseDetails: string; bindingCount: number | null; nodeTermTypes: string[];
@@ -72,7 +72,7 @@ export async function loadBlankNodeRecord(input: Input): Promise<Result> {
         try {
           response = await cachedFetchFct("/proxy/api/sparql", {
             method: "POST", cache: "no-store", signal: controller.signal,
-            headers: {"x-maestro-view-tab": "record", "x-maestro-view-ribbon": "session",  "Content-Type": "application/json", ...proxyDebugHeaders("record-blank-node", "RecordDescription"),
+            headers: {"x-maestro-view-tab": "record", "x-maestro-view-ribbon": "session", "Content-Type": "application/json", ...(input.operationClockId ? { "X-Maestro-Operation-Clock": input.operationClockId } : {}), ...proxyDebugHeaders("record-blank-node", "RecordDescription"),
               ...(input.retryRevision ? { "X-Maestro-Component-Retry": "1" } : {}) },
             body: JSON.stringify({ addr, query: actualQuery, responseScope: "request", maxResponseBytes }),
           });

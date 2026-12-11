@@ -387,7 +387,6 @@ export type RecordPaneWorkspace = Pick<WorkspaceController,
   | "recordServiceResults"
   | "recordServiceTab"
   | "recordServices"
-  | "recordUriLabelCacheRef"
   | "recordValidation"
   | "selectedEndpointId"
   | "selectedGroupRecord"

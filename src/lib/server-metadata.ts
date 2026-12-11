@@ -65,15 +65,13 @@ function sparqlString(value: string): string {
 }
 
 async function probeVirtuosoCapability(endpoint: string, define: string, signal?: AbortSignal,
-  transport: SparqlTransport = attributedSparqlFetch, requestTimeoutMs = 0,
-  allowSpongerPermissionDenial = false): Promise<boolean> {
+  transport: SparqlTransport = attributedSparqlFetch, requestTimeoutMs = 0): Promise<boolean> {
   try {
     await select(endpoint, define + "\nASK { }", signal, transport, requestTimeoutMs);
     return true;
   } catch (error) {
     if (signal?.aborted) throw error;
     const message = error instanceof Error ? error.message : String(error);
-    if (allowSpongerPermissionDenial && /No permission to execute procedure DB\.DBA\.RDF_GRAB/i.test(message)) return false;
     if (isUnsupportedVirtuosoCapabilityError(error)) return false;
     throw error;
   }
@@ -101,7 +99,7 @@ export async function discoverGraphServerReasoningCapabilities(endpoint: string,
     signal?.throwIfAborted();
     const batch=probes.slice(offset,offset+4);
     const results=await Promise.all(batch.map(async probe=>{
-      try { return {probe,ok:await probeVirtuosoCapability(endpoint,probe.define,signal,transport,requestTimeoutMs,probe.kind==="sponger")}; }
+      try { return {probe,ok:await probeVirtuosoCapability(endpoint,probe.define,signal,transport,requestTimeoutMs)}; }
       catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         if (probe.kind === "sponger" && /No permission to execute procedure DB\.DBA\.RDF_GRAB/i.test(message)) {

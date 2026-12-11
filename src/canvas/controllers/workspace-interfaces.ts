@@ -423,6 +423,7 @@ export type RecordPaneWorkspace = Pick<WorkspaceController,
 > & { recordDescriptionClock?: MaestroOperationClock };
 
 export type SettingsPaneWorkspace = Pick<WorkspaceController,
+  | "queryWorkspaceId"
   | "fctEndpoints"
   | "selectedEndpointId"
   | "ribbonDiscoveryLimits"

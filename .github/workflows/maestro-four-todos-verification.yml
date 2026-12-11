@@ -22,6 +22,10 @@ on:
       - 'src/canvas/utils/workspace-controller.tsx'
       - 'tests/maestro-fct-query-dependencies.test.cjs'
       - 'tests/maestro-personal-facet-counted-population.test.ts'
+      - 'src/lib/server-metadata.ts'
+      - 'src/canvas/sheet/settings-pane.tsx'
+      - 'src/canvas/controllers/workspace-interfaces.ts'
+      - 'tests/maestro-graph-server-reasoning-capabilities.test.cjs'
       - 'src/lib/maestro-query-execution-clock.ts'
       - 'src/lib/app-lifecycle/kind-discovery.ts'
       - 'src/lib/client-query-events.ts'
@@ -68,4 +72,4 @@ jobs:
       - name: TypeScript typecheck
         run: npx tsc --noEmit
       - name: Run focused four-TODO regressions
-        run: node --import tsx --test tests/maestro-fct-query-dependencies.test.cjs tests/maestro-personal-facet-counted-population.test.ts tests/maestro-operation-clock.test.ts
+        run: node --import tsx --test tests/maestro-fct-query-dependencies.test.cjs tests/maestro-personal-facet-counted-population.test.ts tests/maestro-operation-clock.test.ts tests/maestro-graph-server-reasoning-capabilities.test.cjs

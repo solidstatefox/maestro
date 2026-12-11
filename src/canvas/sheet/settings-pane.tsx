@@ -699,7 +699,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                   </section>
                 </CollapsibleContent>
               </Collapsible>
-              {reasoningCapabilities && <section className="space-y-3 rounded-md border p-3">
+              {reasoningCapabilities && (reasoningCapabilities.inferenceRuleSets.length > 0 || reasoningCapabilities.customInferenceRuleSets || reasoningCapabilities.sameAsValues.length > 0 || reasoningCapabilities.ifpValues.length > 0 || reasoningCapabilities.spongerModes.length > 0) && <section className="space-y-3 rounded-md border p-3">
                 <div className="space-y-1">
                   <h3 className="text-sm font-semibold">Inference and Sponger</h3>
                   <p className="text-xs text-muted-foreground">Options are limited to capabilities probed on {selectedGraphServer?.label ?? "the selected graph server"}.</p>
@@ -716,9 +716,9 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                     {reasoningCapabilities.inferenceRuleSets.map((rule) => <option key={rule} value={rule}>{rule === "urn:rdfs:subclass:subproperty:inference:rules" ? "Auto — RDFS subclass/subproperty" : rule}</option>)}
                     {reasoningCapabilities.customInferenceRuleSets && <option value="__custom__">Other rule set…</option>}
                   </MaestroSelect>
-                  {queryTree.attributes.inference && queryTree.attributes.inference !== "none" && !reasoningCapabilities.inferenceRuleSets.includes(queryTree.attributes.inference) && reasoningCapabilities.customInferenceRuleSets &&
+                  {(!queryTree.attributes.inference || queryTree.attributes.inference !== "none") && !reasoningCapabilities.inferenceRuleSets.includes(queryTree.attributes.inference ?? "") && reasoningCapabilities.customInferenceRuleSets &&
                     <Input className="mt-2" aria-label="Custom inference rule set" placeholder="Rule set name from DB.DBA.SYS_RDF_SCHEMA"
-                      value={queryTree.attributes.inference}
+                      value={queryTree.attributes.inference ?? ""}
                       onChange={(event) => setQueryAttribute("inference", event.currentTarget.value)} />}
                 </div>}
                 {reasoningCapabilities.sameAsValues.length > 0 && <div>
@@ -758,7 +758,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                 {queryTree.attributes.inference && queryTree.attributes.inference !== "none" && !reasoningCapabilities.inferenceRuleSets.includes(queryTree.attributes.inference) && !reasoningCapabilities.customInferenceRuleSets &&
                   <p className="text-xs text-muted-foreground">The saved inference rule set is not supported by this graph server; its saved query attribute has been retained.</p>}
               </section>}
-              {!reasoningCapabilities && <p className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">Reasoning and Sponger controls are hidden until the selected graph server has completed capability discovery.</p>}
+              {(!reasoningCapabilities || !(reasoningCapabilities.inferenceRuleSets.length > 0 || reasoningCapabilities.customInferenceRuleSets || reasoningCapabilities.sameAsValues.length > 0 || reasoningCapabilities.ifpValues.length > 0 || reasoningCapabilities.spongerModes.length > 0)) && <p className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">{reasoningCapabilities ? "This graph server did not report supported reasoning or Sponger options." : "Reasoning and Sponger controls are hidden until the selected graph server has completed capability discovery."}</p>}
               <div className="flex items-center justify-between gap-3 rounded-md border p-3">
                 <div className="min-w-0">
                   <Label htmlFor="fct-query-order-results">Order results</Label>

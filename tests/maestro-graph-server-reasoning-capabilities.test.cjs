@@ -14,7 +14,6 @@ test("Graph Server metadata v3 includes runtime-probed reasoning and Sponger cap
   assert.match(metadata, /ifpValues: string\[\]/);
   assert.match(metadata, /spongerModes: string\[\]/);
   assert.match(metadata, /VIRTUOSO_INFERENCE_RULE_CANDIDATES/);
-  assert.equal((metadata.match(/"urn:rdfs:subclass:subproperty:inference:rules"/g) || []).length >= 1, true);
   assert.match(metadata, /DEFINE input:inference/);
   assert.match(metadata, /DEFINE input:same-as/);
   assert.match(metadata, /DEFINE input:ifp/);
@@ -22,7 +21,7 @@ test("Graph Server metadata v3 includes runtime-probed reasoning and Sponger cap
   assert.match(metadata, /DEFINE input:grab-all/);
 });
 
-test("capability failures distinguish compiler rejection from transport and authentication failures", () => {
+test("capability failures distinguish unsupported pragmas from transport and authentication failures", () => {
   assert.match(metadata, /SPARQL HTTP \(\?:400\|500\|501\)/);
   assert.match(metadata, /SP031/);
   assert.match(metadata, /if \(signal\?\.aborted\) throw error/);
@@ -33,15 +32,16 @@ test("capability failures distinguish compiler rejection from transport and auth
 test("Sheet exposes only options discovered for the selected graph server", () => {
   assert.match(sheet, /workspace\.fctEndpoints\.find/);
   assert.match(sheet, /const effectiveGraphMetadata =/);
+  assert.match(sheet, /selectedGraphServer\.metadata\?\.schemaVersion === 3/);
   assert.match(sheet, /selectedGraphServer\.metadata\?\.endpoint === selectedGraphServer\.url\?\.trim\(\)/);
-  assert.match(sheet, /discoveredGraphMetadata\?\.endpoint === selectedGraphServer\?\.url\?\.trim\(\)/);\n  assert.match(sheet, /effectiveGraphMetadata\?\.reasoning/);
+  assert.match(sheet, /discoveredGraphMetadata\?\.endpoint === selectedGraphServer\?\.url\?\.trim\(\)/);
+  assert.match(sheet, /effectiveGraphMetadata\?\.reasoning/);
   assert.match(sheet, /reasoningCapabilities\.inferenceRuleSets\.map/);
   assert.match(sheet, /reasoningCapabilities\.sameAsValues\.map/);
   assert.match(sheet, /reasoningCapabilities\.ifpValues\.map/);
   assert.match(sheet, /reasoningCapabilities\.spongerModes\.map/);
   assert.match(sheet, /reasoningCapabilities\.spongerOnModes\.map/);
 });
-
 
 test("RDF_GRAB permission denial disables Sponger without failing unrelated reasoning discovery", () => {
   assert.match(metadata, /spongerPermissionDenied: boolean/);

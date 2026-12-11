@@ -99,16 +99,17 @@ export function ThemeToggle() {
   const { colorMode, setColorMode } = useMaestroColorMode();
   const { visualTheme, setVisualTheme } = useMaestroVisualTheme();
   const [mounted, setMounted] = useState(false);
-  const [previewDark, setPreviewDark] = useState(false);
+  const [systemDark, setSystemDark] = useState(false);
   useEffect(() => {
     setMounted(true);
-    const syncPreviewMode = () => setPreviewDark(document.documentElement.classList.contains("dark"));
-    syncPreviewMode();
     const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const syncPreviewMode = () => setSystemDark(media.matches);
+    syncPreviewMode();
     if (colorMode !== "system") return;
     media.addEventListener("change", syncPreviewMode);
     return () => media.removeEventListener("change", syncPreviewMode);
   }, [colorMode]);
+  const previewDark = mounted && (colorMode === "dark" || (colorMode === "system" && systemDark));
 
   return (
     <div className="flex flex-wrap items-center justify-end gap-3">

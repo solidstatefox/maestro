@@ -33,5 +33,5 @@ jobs:
         run: npm ci
       - name: TypeScript typecheck
         run: npx tsc --noEmit
-      - name: URI subject and Record favicon regressions
-        run: node --test tests/maestro-uri-subject-label-favicon.test.cjs
+      - name: URI subject, Record favicon, and Results timer regressions
+        run: node --test tests/maestro-uri-subject-label-favicon.test.cjs tests/maestro-remaining-timer-scopes-2026.test.cjs

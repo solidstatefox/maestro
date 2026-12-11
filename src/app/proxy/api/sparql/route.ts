@@ -20,7 +20,7 @@ import { isVirtuosoAnytime, virtuosoAnytimeMessage, anytimeResponseHeaders } fro
 import { fetchVirtuosoRead } from "@/lib/virtuoso-read-transport";
 import { inspectPersonalUpdateGraphs, hasExplicitPersonalUpdateTemplates, explicitPersonalGraphDropTarget, personalUpdateLengthLimit } from "@/lib/personal-update-graph-guard";
 import { isBoundedReadOnlySparql } from "@/lib/sparql-read-guard";
-import { discoverLinkedDataCategoryProperties, fetchLinkedDataDescription } from "@/lib/linked-data-description";
+import { discoverLinkedDataCategoryProperties, fetchLinkedDataDescription, type LinkedDataDescription } from "@/lib/linked-data-description";
 
 const privateUpstreamDiagnosticHeader = /^(?:set-cookie|set-cookie2|authorization|proxy-authorization|proxy-authenticate|www-authenticate|x-api-key|x-auth-token|x-access-token|x-maestro-iteracompute-key|connection|transfer-encoding|keep-alive|trailer|upgrade)$/i;
 
@@ -560,9 +560,9 @@ async function handlePost(request: Request) {
       // Start Category dereferencing while the graph-server Record SELECT runs.
       // Its result is applied after the SELECT so a slow/unavailable LOD host
       // never delays or suppresses the local Record description.
-      const categoryLinkedDataPromise = typeof typeFilter === "string"
+      const categoryLinkedDataPromise: Promise<LinkedDataDescription> = typeof typeFilter === "string"
         ? fetchLinkedDataDescription(typeFilter, request.signal)
-        : Promise.resolve({ status: "skipped" as const, triples: [] });
+        : Promise.resolve({ status: "skipped", requestedUrl: "", triples: [] });
       const outgoingSchemaFilter = "";
       const incomingSchemaFilter = "";
       // JSON.stringify escapes the validated BCP-47 language for SPARQL.

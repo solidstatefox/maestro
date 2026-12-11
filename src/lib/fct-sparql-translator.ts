@@ -239,13 +239,13 @@ type RootLabelSort = { propertyNodeIds: string[]; direction: "ASC" | "DESC" };
 
 function parseRootLabelSort(root: XmlNode, viewNode: XmlNode | null, rootId: string, orders: SparqlOrder[]): RootLabelSort | null {
   const source = (viewNode?.attributes["sort-asc"] || viewNode?.attributes["sort-desc"] || "").trim();
-  if (!/\\bROOT_LABEL\\s*\\(/i.test(source)) return null;
-  const explicit = /^(ASC|DESC)\\s*\\(([\\s\\S]+)\\)$/i.exec(source);
+  if (!/\bROOT_LABEL\s*\(/i.test(source)) return null;
+  const explicit = /^(ASC|DESC)\s*\(([\s\S]+)\)$/i.exec(source);
   const expression = explicit ? explicit[2].trim() : source;
-  const match = /^ROOT_LABEL\\(([\\s\\S]+)\\)$/i.exec(expression);
+  const match = /^ROOT_LABEL\(([\s\S]+)\)$/i.exec(expression);
   if (!match) throw new Error("Malformed FCT Query: ROOT_LABEL sort must list the root and selected property node IDs.");
   const tokens = match[1].split(",").map(value => value.trim());
-  if (tokens.length < 2 || tokens.some(value => !/^\\?[a-z][a-z0-9]*$/.test(value)))
+  if (tokens.length < 2 || tokens.some(value => !/^\?[a-z][a-z0-9]*$/.test(value)))
     throw new Error("Malformed FCT Query: ROOT_LABEL sort requires at least one selected root property.");
   const ids = tokens.map(value => value.slice(1));
   if (ids[0] !== rootId) throw new Error("Malformed FCT Query: ROOT_LABEL sort must reference the current root node.");

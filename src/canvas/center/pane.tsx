@@ -310,6 +310,22 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
     workspace.setBrowseSort(rankSortExpression, true);
   }, [workspaceTab, centralTab, queryTree, browseView, browseSortAsc, browseSortDesc, rankSortExpression, workspace.setBrowseSort]);
 
+  useEffect(() => {
+    if (workspaceTab !== "browse" || centralTab !== "results" || !browseView) return;
+    const descendingLabel = browseSortDesc.startsWith("ROOT_LABEL(");
+    const ascendingLabel = browseSortAsc.startsWith("ROOT_LABEL(");
+    if (!descendingLabel && !ascendingLabel) return;
+    // Keep label sorting tied to the properties currently selected in the
+    // root breadcrumb; if none remain resolvable, return to the rank default.
+    if (!labelSortExpression) {
+      workspace.setBrowseSort(rankSortExpression, true);
+      return;
+    }
+    const current = descendingLabel ? browseSortDesc : browseSortAsc;
+    if (current !== labelSortExpression)
+      workspace.setBrowseSort(labelSortExpression, descendingLabel);
+  }, [workspaceTab, centralTab, browseView, browseSortAsc, browseSortDesc, labelSortExpression, rankSortExpression, workspace.setBrowseSort]);
+
   const { renderScopeValueBadge, renderRootBreadcrumb, renderPathBreadcrumb } = createBreadcrumbRenderers(workspace);
   return (
 <CenterPaneFrame defaultSize={workspaceTab === "browse" ? 45 : 75}>

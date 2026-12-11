@@ -98,6 +98,7 @@ import { DEFAULT_RESULTS_PAGE_SIZE, RESULTS_PAGE_SIZE_STORAGE_KEY, RESULTS_BATCH
 
 import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
 import { componentRetryHeaders, retryMaestroComponent, useMaestroComponentRetry } from "@/lib/maestro-component-retry";
+import { resetMaestroQueryExecutionScope } from "@/lib/maestro-query-execution-clock";
 import { QueryInspectorButton } from "@/canvas/utils/query-inspector";
 import { mergeValuesQueryClone, parseListValuesXml, escapeXmlText, parseFctResponse, readFctResponse, presentServerError, facetLoadErrorMessage, groupValueKey, fctTermKey, facetValueKey, groupValueBinding, type EnrichedTerm, type ScopeValue, type FctResponseColumn, type FctMatch, type FctResult, type ParsedFctResponse, type ListValueProjection, type ListValueResource, type RelationshipDirection } from "@/canvas/utils/fct-response";
 import { DistinctCount, distinctCountQueryFor, personalFacetInspectorQueries, PersonalWidgetQueryListener, PersonalRoleWidget, getActiveViewPropertyFilters, getActiveViewRoleFilters, getPersonalRoleFacetNodes, treeHasPropertyFilter, compareGroupValues, type PersonalWidget, type ScopeRelationship, type GroupByOption, type GroupMembersState, type RoleWidgetStatus } from "@/canvas/left/filter";
@@ -8869,7 +8870,10 @@ useEffect(() => {
         !resultsPageComplete && !isSearching && !resultsBatchRequestPending.current) {
       resultsBatchRequestPending.current = true;
       setResultsRequestCursor({scopeKey:resultsRequestScopeKey,offset:activeResultsRequestOffset + Math.max(1, resultsPageMatchCount)});
-       retryMaestroComponent("results");
+      // This is a new upstream Results execution even though the live FCT query
+      // and mounted Results panel remain unchanged. Start a fresh elapsed clock.
+      resetMaestroQueryExecutionScope("results");
+      retryMaestroComponent("results");
     }
   }, [resultsUiPage, effectiveResultsTotalCount, resultsPageSize, results.length, resultsPageComplete, isSearching, resultsBatchSize, activeResultsRequestOffset, resultsRequestScopeKey, resultsPageMatchCount]);
 

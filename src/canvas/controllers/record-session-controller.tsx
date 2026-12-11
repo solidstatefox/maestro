@@ -214,7 +214,19 @@ export function useRecordPivotWorkspace(
         }, request.signal);
         if (!request.signal.aborted) own.setRecordGraphs(graphs);
       } catch (error) {
-        if (!request.signal.aborted) own.setRecordGraphError(error instanceof Error ? error.message : String(error));
+        if (!request.signal.aborted) {
+          const message = error instanceof Error ? error.message : String(error);
+          // Virtuoso SR186 is an ACL boundary, not a failed Record. Do not
+          // retry anonymous GRAPH ?g discovery or surface it as a Record error.
+          // Retain a concrete graph already present in the live FCT addr;
+          // otherwise leave the selector in its honest All graphs state.
+          if (/\\bSR186\\b|OAI\\.DBA\\.ASSISTANT_ID_TO_URI_INVERSE/i.test(message)) {
+            const explicitGraph = (browse.queryTree.attributes.addr ?? "").split("@", 1)[0].trim();
+            own.setRecordGraphs(explicitGraph && explicitGraph !== "$ALL$" ? [explicitGraph] : []);
+            own.setRecordGraphError("");
+            browserLog.info("record.graph-discovery.restricted", { endpoint: browse.queryTree.attributes.addr ?? "", scope: explicitGraph || "$ALL$" });
+          } else own.setRecordGraphError(message);
+        }
       } finally {
         if (!request.signal.aborted) own.setLoadingRecordGraphs(false);
         release();

@@ -10642,7 +10642,7 @@ useEffect(() => {
 
   useEffect(() => {
     if (!foregroundCapabilities.analysis) return;
-    if (selectedAnalysisUri === NODE_ANALYTICS_ANALYSIS_URI || selectedAnalysisUri === OVERVIEW_PERSPECTIVE_URI || selectedAnalysisUri === PREDICATE_CLUSTERS_ANALYSIS_URI || selectedAnalysisUri === FUNCTION_ANALYSIS_URI || analysisDefinitions.some(item => item.uri === selectedAnalysisUri && item.pageValidationShape) || selectedAnalysisUri === SANKEY_ANALYSIS_URI || selectedAnalysisUri === D3_SANKEY_ANALYSIS_URI || selectedAnalysisUri === "gttp://ggg.maestro.ecosys/analyze/bookmark-activity" ||
+    if (selectedAnalysisUri === NODE_ANALYTICS_ANALYSIS_URI || selectedAnalysisUri === OVERVIEW_PERSPECTIVE_URI || selectedAnalysisUri === PREDICATE_CLUSTERS_ANALYSIS_URI || selectedAnalysisUri === FUNCTION_ANALYSIS_URI || selectedAnalysisUri === SANKEY_ANALYSIS_URI || selectedAnalysisUri === D3_SANKEY_ANALYSIS_URI || selectedAnalysisUri === "gttp://ggg.maestro.ecosys/analyze/bookmark-activity" ||
         selectedAnalysisUri === "gttp://ggg.maestro.ecosys/analyze/bookmark-tags") {
       setAnalysisTable(null);
       setAnalysisLoading(false);

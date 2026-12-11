@@ -43,6 +43,7 @@ export async function readClientProviderDiagnostics(signal?: AbortSignal): Promi
         UNION { ?report sh:result/sh:focusNode ?uri }
       } }
       OPTIONAL { GRAPH <${approvalGraph}> { ?uri mui:lastRequestComponent ?component } }
+      FILTER(BOUND(?component))
     } ORDER BY ?kind ?label ?uri LIMIT 500`, ctx, signal,"client-provider-diagnostics:readClientProviderDiagnostics","view",{tab:"personal",ribbon:"session"});
   const result = new Map<string, ProviderDiagnostic>();
   for (const row of rows) {
@@ -57,7 +58,7 @@ export async function readClientProviderDiagnostics(signal?: AbortSignal): Promi
     result.set(key, {
       uri, category,
       name: row.label?.value ?? existing?.name ?? uri.slice(uri.lastIndexOf("/") + 1),
-      component: row.component?.value ?? existing?.component ?? "No recorded caller",
+      component: row.component?.value ?? existing?.component ?? "",
       validation: validation === "unknown" ? existing?.validation ?? "unknown" : validation,
     });
   }

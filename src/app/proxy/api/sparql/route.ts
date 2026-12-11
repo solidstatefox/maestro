@@ -659,8 +659,11 @@ async function handlePost(request: Request) {
         else merged.set(key,{subject:normalizedSubject,predicate:normalizedPredicate,object:normalizedObject,sources:new Set([source])});
       };
       for (const row of localBindings) {
-        if (!row.subject || !row.predicate || !row.object) continue;
-        addTriple(row.subject,row.predicate,row.object,"graph-server");
+        const subject = row.subject, predicate = row.predicate, object = row.object;
+        if (!subject?.type || typeof subject.value !== "string" ||
+            !predicate?.type || typeof predicate.value !== "string" ||
+            !object?.type || typeof object.value !== "string") continue;
+        addTriple(subject as RecordBinding,predicate as RecordBinding,object as RecordBinding,"graph-server");
       }
       const linkedTerm = (term: {termType:string;value:string;language?:string;datatype?:{value:string}}): RecordBinding => ({
         type: term.termType === "NamedNode" ? "uri" : term.termType === "BlankNode" ? "bnode" : "literal",

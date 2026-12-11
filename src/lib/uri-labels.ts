@@ -5,6 +5,7 @@ import { proxyDebugHeaders } from "@/lib/proxy-debug";
 
 const uriToShortform = new BoundedValueCache<string>(10000,2*1024*1024);
 const uriToLabel = new BoundedValueCache<string>(10000,2*1024*1024);
+const uriToIsSubject = new BoundedValueCache<boolean>(10000,2*1024*1024);
 const namespaceToPrefix = new BoundedValueCache<string>(10000,2*1024*1024);
 const namespaceToLabel = new BoundedValueCache<string>(10000,2*1024*1024);
 let nextNamespaceNumber = 1;
@@ -153,6 +154,7 @@ export function rememberNamespaceMetadata(input: unknown) {
     const namespace = typeof record.namespace === "string" ? record.namespace.trim() : "";
     const prefix = typeof record.prefix === "string" ? record.prefix.trim() : "";
     const label = typeof record.label === "string" ? record.label.trim() : "";
+    const isSubject = typeof record.isSubject === "boolean" ? record.isSubject : undefined;
     if (!namespace) continue;
     if (prefix) namespaceToPrefix.set(namespace, prefix);
     if (label) namespaceToLabel.set(namespace, label);
@@ -190,6 +192,7 @@ export function rememberShortforms(input: unknown) {
     const shortform = typeof record.shortform === "string" ? record.shortform.trim() : "";
     const label = typeof record.label === "string" ? record.label.trim() : "";
     if (!uri) continue;
+    if (isSubject !== undefined) uriToIsSubject.set(uri, isSubject);
     const isNamedGraph = record.isNamedGraph === true || /^(graph|ggg):\/\//i.test(uri);
     enqueueObservation({uri,isNamedGraph,addr:observationQueryAddr});
     registerObservationFlushOnPageExit();
@@ -266,10 +269,14 @@ export function knownUriLabel(uri: string): string | undefined {
   return uriToLabel.get(uri.trim());
 }
 
-export function toLabel(value: string, entityType?: EntityType): string {
+export function toLabel(value: string, entityType?: EntityType, isSubject?: boolean): string {
   const uri = value.trim();
   if (!uri) return formatEntityLabel(value, entityType);
   hydrate();
+  // URI resources that are not subjects are intentionally shown as their
+  // original IRI; this is independent of whether a label literal was found.
+  const subjectStatus = isSubject ?? uriToIsSubject.get(uri);
+  if (subjectStatus === false && /^[A-Za-z][A-Za-z0-9+.-]*:/u.test(uri)) return uri;
   const realLabel = uriToLabel.get(uri);
   if (realLabel && realLabel !== uri) return formatEntityLabel(classLocalLabel(realLabel, entityType), entityType);
   const known = uriToShortform.get(uri);

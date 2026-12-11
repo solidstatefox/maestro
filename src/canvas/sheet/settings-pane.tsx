@@ -41,7 +41,7 @@ import { useEffect, useState } from "react";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
 import { createMaestroOperationClock, type MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 import { loadGraphServerMetadata, type GraphServerMetadata } from "@/lib/server-metadata";
-import { attributedSparqlFetch } from "@/lib/sparql-request-attribution";
+import { maestroQueryFetch } from "@/lib/client-query-cache";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -126,7 +126,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
     const transport = (input: RequestInfo | URL, init: RequestInit) => {
       const headers = new Headers(init.headers);
       headers.set("X-Maestro-Operation-Clock", clock.id);
-      return attributedSparqlFetch(input, { ...init, headers });
+      return maestroQueryFetch(input, { ...init, headers });
     };
     void loadGraphServerMetadata(endpoint, controller.signal, transport,
       software => setGraphMetadataPhase(software.product === "Generic SPARQL Server"

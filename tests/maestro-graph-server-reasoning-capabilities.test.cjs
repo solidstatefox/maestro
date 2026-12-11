@@ -5,9 +5,9 @@ const fs = require("node:fs");
 const metadata = fs.readFileSync("src/lib/server-metadata.ts", "utf8");
 const sheet = fs.readFileSync("src/canvas/sheet/settings-pane.tsx", "utf8");
 
-test("Graph Server metadata v2 includes runtime-probed reasoning and Sponger capabilities", () => {
-  assert.match(metadata, /schemaVersion: 2/);
-  assert.match(metadata, /maestro-graph-server-metadata-v2/);
+test("Graph Server metadata v3 includes runtime-probed reasoning and Sponger capabilities", () => {
+  assert.match(metadata, /schemaVersion: 3/);
+  assert.match(metadata, /maestro-graph-server-metadata-v3/);
   assert.match(metadata, /discoverGraphServerReasoningCapabilities/);
   assert.match(metadata, /inferenceRuleSets: string\[\]/);
   assert.match(metadata, /sameAsValues: string\[\]/);

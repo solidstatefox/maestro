@@ -19,7 +19,7 @@ export type LinkedDataDescription = {
 const MAX_DOCUMENT_BYTES = 1_000_000;
 const MAX_REDIRECTS = 5;
 const REQUEST_TIMEOUT_MS = 5_000;
-const ACCEPT = "text/turtle, application/rdf+xml;q=0.9, application/n-triples;q=0.8, text/n3;q=0.7, application/trig;q=0.6, application/n-quads;q=0.5";
+const ACCEPT = "text/turtle, application/rdf+xml;q=0.9, application/n-triples;q=0.8, text/n3;q=0.7, application/ld+json;q=0.65, application/trig;q=0.6, application/n-quads;q=0.5";
 
 function parserExtension(contentType: string): string | null {
   const mime = contentType.split(";", 1)[0].trim().toLowerCase();
@@ -29,6 +29,7 @@ function parserExtension(contentType: string): string | null {
   if (mime === "text/n3" || mime === "text/rdf+n3") return ".n3";
   if (mime === "application/trig") return ".trig";
   if (mime === "application/n-quads") return ".nq";
+  if (mime === "application/ld+json") return ".jsonld";
   return null;
 }
 
@@ -106,7 +107,15 @@ export async function fetchLinkedDataDescription(iri: string, requestSignal: Abo
       }
       const body = await boundedResponseText(response);
       const finalUrl = response.url || url;
-      const parsed = await parseRdfDocument(body, extension, finalUrl) as LinkedDataTriple[];
+      let parsed: LinkedDataTriple[];
+      if (extension === ".jsonld") {
+        const jsonld = (await import("jsonld")).default;
+        const nquads = await jsonld.toRDF(JSON.parse(body), { base: finalUrl, format: "application/n-quads",
+          documentLoader: async () => { throw new Error("External JSON-LD contexts are disabled for safe Linked Data dereferencing."); } });
+        parsed = await parseRdfDocument(String(nquads), ".nq", finalUrl) as LinkedDataTriple[];
+      } else {
+        parsed = await parseRdfDocument(body, extension, finalUrl) as LinkedDataTriple[];
+      }
       // Keep only direct statements about the requested resource. The
       // endpoint's bounded DESCRIBE remains authoritative for its own graph.
       const triples = parsed.filter(triple =>

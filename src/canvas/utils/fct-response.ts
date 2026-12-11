@@ -9,7 +9,7 @@ import { normalizeFctFacetItems } from "@/lib/fct-facet-normalization";
 
 import { FCT_VIEW_TYPES } from "@/lib/fct-view-types";
 import { snapshotFctQueryXml } from "@/lib/fct-query-api";
-import { toLabel } from "@/lib/uri-labels";
+import { toLabel, rememberShortforms } from "@/lib/uri-labels";
 import { rdfBindingKind } from "@/lib/bnode";
 
 export type RelationshipDirection = "forward" | "reverse";
@@ -321,6 +321,7 @@ const dbActivity = getText("db-activity");
     const title = first.termType === "uri"
       ? (first.label || labelColumn?.value || toLabel(first.value))
       : (labelColumn?.value || first.value);
+    if (first.termType === "uri" && title && title !== first.value) rememberShortforms([{ uri: first.value, label: title }]);
     const parsedScopeValues: ScopeValue[] = [];
     const scopeValueMap = new Map<string, ScopeValue>();
     for (const column of columns) {

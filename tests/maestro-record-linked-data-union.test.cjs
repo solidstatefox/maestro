@@ -1,0 +1,29 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const read = path => fs.readFileSync(path, "utf8");
+
+test("Record always attempts bounded Linked Data lookup for URI resources and unions sources", () => {
+  const route = read("src/app/proxy/api/sparql/route.ts");
+  const helper = read("src/lib/linked-data-description.ts");
+  assert.match(route, /termType === "uri"[\s\S]*?fetchLinkedDataDescription\(iri as string, request\.signal\)/);
+  assert.match(route, /addTriple\(row\.subject,row\.predicate,row\.object,"graph-server"\)/);
+  assert.match(route, /addTriple\(linkedTerm\(triple\.subject\),linkedTerm\(triple\.predicate\),linkedTerm\(triple\.object\),"linked-data"\)/);
+  assert.match(route, /existing\.sources\.add\(source\)/);
+  assert.match(helper, /redirect: "manual"/);
+  assert.match(helper, /await checkGraphServerDestination\(url\)/);
+  assert.match(helper, /MAX_REDIRECTS = 5/);
+  assert.match(helper, /MAX_DOCUMENT_BYTES = 1_000_000/);
+  assert.match(helper, /application\/ld\+json/);
+});
+
+test("Record loader retains per-triple provenance and deduplicates source sets", () => {
+  const loader = read("src/canvas/controllers/record-description-loader.ts");
+  const types = read("src/lib/bnode/index.ts");
+  assert.match(types, /sources\?: string\[\]/);
+  assert.match(loader, /binding\.source\?\.value/);
+  assert.match(loader, /sources: sources\.length \? sources : \["graph-server"\]/);
+  assert.match(loader, /new Set\(\[\.\.\.\(previous\.sources/);
+  assert.match(loader, /<fct:row sources=/);
+  assert.match(loader, /linkedData: data\.linkedData/);
+});

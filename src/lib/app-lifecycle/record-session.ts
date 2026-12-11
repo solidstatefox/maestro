@@ -93,9 +93,15 @@ export function createMaestroRecordSessionController() {
     format: createMaestroOperationClock(), validation: createMaestroOperationClock(),
   });
   let clocks = makeClocks();
-  const replaceClocks = () => {
+  let clocksDisposed = false;
+  const disposeClocks = () => {
     for (const clock of Object.values(clocks)) clock.dispose();
+    clocksDisposed = true;
+  };
+  const replaceClocks = () => {
+    disposeClocks();
     clocks = makeClocks();
+    clocksDisposed = false;
   };
   const abortAll = () => { for (const request of requests.values()) request.abort.abort(); requests.clear(); };
   const listeners = new Set<() => void>();
@@ -103,13 +109,14 @@ export function createMaestroRecordSessionController() {
   return {
     start() {
       if (actor) return;
+      if (clocksDisposed) { clocks = makeClocks(); clocksDisposed = false; }
       actor = newActor();
       subscription = actor.subscribe(next => { snapshot = next; publish(); });
       actor.start();
     },
     stop() {
       abortAll();
-      replaceClocks();
+      disposeClocks();
       subscription?.unsubscribe(); subscription = null;
       actor?.stop(); actor = null;
       snapshot = newActor().getSnapshot(); publish();

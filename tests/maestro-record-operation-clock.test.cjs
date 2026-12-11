@@ -10,6 +10,8 @@ const interfaces = fs.readFileSync("src/canvas/controllers/workspace-interfaces.
 test("Record description clock is owned by the Record session and replaced on selection", () => {
   assert.match(lifecycle, /createMaestroOperationClock/);
   assert.match(lifecycle, /const replaceClocks = \(\) =>/);
+  assert.match(lifecycle, /const disposeClocks = \(\) =>/);
+  assert.match(lifecycle, /if \(clocksDisposed\) \{ clocks = makeClocks\(\)/);
   assert.match(lifecycle, /selectRecord\(key: string\)[\s\S]*?replaceClocks\(\)/);
   assert.match(lifecycle, /getClock\(operation: RecordOperation\)/);
   assert.match(controller, /operationClockId: own\.recordLifecycle\.getClock\("description"\)\.id/);

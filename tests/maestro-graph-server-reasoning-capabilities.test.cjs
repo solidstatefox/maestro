@@ -32,7 +32,9 @@ test("capability failures distinguish compiler rejection from transport and auth
 
 test("Sheet exposes only options discovered for the selected graph server", () => {
   assert.match(sheet, /workspace\.fctEndpoints\.find/);
-  assert.match(sheet, /const effectiveGraphMetadata = selectedGraphServer\?\.metadata \?\? discoveredGraphMetadata/);\n  assert.match(sheet, /effectiveGraphMetadata\?\.reasoning/);
+  assert.match(sheet, /const effectiveGraphMetadata =/);
+  assert.match(sheet, /selectedGraphServer\.metadata\?\.endpoint === selectedGraphServer\.url\?\.trim\(\)/);
+  assert.match(sheet, /discoveredGraphMetadata\?\.endpoint === selectedGraphServer\?\.url\?\.trim\(\)/);\n  assert.match(sheet, /effectiveGraphMetadata\?\.reasoning/);
   assert.match(sheet, /reasoningCapabilities\.inferenceRuleSets\.map/);
   assert.match(sheet, /reasoningCapabilities\.sameAsValues\.map/);
   assert.match(sheet, /reasoningCapabilities\.ifpValues\.map/);

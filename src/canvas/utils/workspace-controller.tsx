@@ -3407,7 +3407,9 @@ useEffect(() => {
   const graphAddress = queryTree.attributes.addr ?? "";
   const graphSeparator = graphAddress.indexOf("@");
   const graphAlreadySelected = graphSeparator > 0 && Boolean(graphAddress.slice(0, graphSeparator).trim());
-  setObservationQueryAddr(queryTree.attributes.addr ?? "");
+  useEffect(() => {
+    setObservationQueryAddr(queryTree.attributes.addr ?? "");
+  }, [queryTree.attributes.addr]);
   // Reuse the existing canonical query identity, which excludes pagination.
   // Results page changes must not restart a potentially expensive graph probe.
   const graphProbeIdentity = `${canonicalQueryIdentityXml(populationExecutionXml)}\u0000${queryGraphServer ?? ""}\u0000${queryRefreshRevision}`;

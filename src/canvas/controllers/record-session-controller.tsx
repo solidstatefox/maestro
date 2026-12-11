@@ -20,6 +20,7 @@ import { readRecordGraphAuthors } from "@/lib/record-authors";
 import { recordGraphFctQuery, loadCompleteRecordGraphList } from "@/lib/record-graph-marshalling";
 import { readRecordGraphDiscoveryLimits } from "@/lib/record-graph-limits";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
+import { loadSharedUriLabels } from "@/lib/uri-labels";
 import { downloadRecordDescribeSnapshot, recordDownloadTitle } from "@/canvas/right/record";
 import type { RecordExportFormat } from "@/canvas/right/record-export";
 import { transformMaestroRecordXslt } from "@/lib/maestro-xslt";
@@ -131,6 +132,7 @@ export function useRecordPivotWorkspace(
           own.setBlankNodeResponse({ key: currentRecordDescriptionKey, records });
           own.setActiveBlankNodeTab(initial);
           own.setDescribedRecord(node.rows);
+          void loadSharedUriLabels({ addr: browse.queryTree.attributes.addr ?? "", uris: node.rows.filter(row => row.termType === "uri").map(row => row.value), preferredLanguage: browse.preferredAlphabetLanguage, signal: request.signal });
           own.setRecordDescriptionSnapshot({ key: currentRecordDescriptionKey, uri: selectedUri,
             xml: materializeBlankNodeRecord(node, incomplete), incomplete });
           own.setDescribedRecordUri(selectedUri);
@@ -145,6 +147,7 @@ export function useRecordPivotWorkspace(
             graphs: selectedGraphs });
           if (request.signal.aborted) return;
           own.setDescribedRecord(data.rows);
+          void loadSharedUriLabels({ addr: browse.queryTree.attributes.addr ?? "", uris: [selectedUri, ...data.rows.filter(row => row.termType === "uri").map(row => row.value)], preferredLanguage: browse.preferredAlphabetLanguage, signal: request.signal });
           own.setDescribedRecordUri(selectedUri);
           own.setRecordDescriptionSnapshot({ key: currentRecordDescriptionKey, uri: selectedUri,
             xml: data.xml, incomplete: data.incomplete });
@@ -489,7 +492,6 @@ export function useRecordPivotWorkspace(
     recordServiceResults: own.recordServiceResults,
     recordServiceTab: own.recordServiceTab,
     recordServices: own.recordServices,
-    recordUriLabelCacheRef: own.recordUriLabelCacheRef,
     recordValidation: validation.recordValidation,
     selectedGroupRecord: undefined,
     selectedRecordAuthor,

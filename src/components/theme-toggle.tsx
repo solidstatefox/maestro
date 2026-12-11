@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, ChevronDown, Palette } from "lucide-react";
+import { ChevronDown, Palette, SwatchBook } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -134,7 +134,7 @@ export function ThemeToggle() {
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2 font-medium">
                       {MAESTRO_VISUAL_THEME_LABELS[theme]}
-                      {selected && <Check className="size-4 shrink-0 text-primary" aria-label="Selected theme" />}
+                      {selected && <SwatchBook className="size-4 shrink-0 text-primary" aria-label="Selected theme" />}
                     </span>
                     <span className="block text-xs text-muted-foreground">Workspace palette preview</span>
                   </span>

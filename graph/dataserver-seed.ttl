@@ -90,6 +90,12 @@
     dcterms:isPartOf <gttp://ggg.maestro.ecosys/ids/dataservers/featured> ;
     schema:position "8"^^xsd:integer .
 
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric> a schema:EntryPoint ;
+    rdfs:label "ISRIC - International Soil Reference and Information Centre"@en ;
+    schema:url <https://isric.org/sparql> ;
+    dcterms:isPartOf <gttp://ggg.maestro.ecosys/ids/dataservers/featured> ;
+    schema:position "9"^^xsd:integer .
+
 <gttp://ggg.maestro.ecosys/ids/dataservers/most-reliable-endpoint-registry#eu-data-portal-cordis> a schema:EntryPoint ;
     rdfs:label "EU data portal (Cordis)" ;
     schema:url "data.europa.eu" ;

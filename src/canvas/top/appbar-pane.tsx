@@ -544,6 +544,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
             }} aria-label="Reset query to home" className="size-9 text-muted-foreground hover:bg-accent hover:text-foreground"><Home className="size-4" aria-hidden="true" /></Button>} /><TooltipContent>Reset query</TooltipContent></Tooltip>
             <Tooltip><TooltipTrigger render={<Button type="button" variant="outline" size="icon" onClick={() => {
               resetQuery();
+              workspace.setQueryAttribute("addr", "$ALL$");
               setSearch("");
               if (centralTab === "groups") setCentralTab("results");
               setSearchPipelineRun((current) => current + 1);

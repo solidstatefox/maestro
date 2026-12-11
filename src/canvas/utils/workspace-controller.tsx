@@ -142,7 +142,7 @@ import { LIST_VALUES_MAX_RESOURCES } from "@/lib/list-values-transport";
 import { listValuesProjectionSparql } from "@/lib/list-values-inspector";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { rememberNamespaceMetadata, rememberShortforms, setNamespacePrefixSource, setObservationQueryAddr, toLabel, knownUriLabel } from "@/lib/uri-labels";
+import { rememberNamespaceMetadata, rememberShortforms, setNamespacePrefixSource, setObservationQueryAddr, toLabel, knownUriLabel, loadSharedUriLabels, subscribeUriLabels, getUriLabelRevision } from "@/lib/uri-labels";
 import { proxyDebugFingerprint, proxyDebugHeaders } from "@/lib/proxy-debug";
 import { registerMaestroQueryWorkspace } from "@/lib/client-query-cache";
 import { browseFallbackUiState, decideRestoredViewEntry, decideRestoredViewStartup, restoredViewDestinationPath, savedRibbonLabel } from "@/lib/app-lifecycle/restored-view-entry";
@@ -213,7 +213,6 @@ import { DEFAULT_MAESTRO_CONCURRENCY, readMaestroConcurrency, writeMaestroConcur
 import { readRibbonDiscoveryLimits, writeRibbonDiscoveryLimits, ribbonDiscoveryLimit, type RibbonDiscoveryLimits } from "@/lib/ribbon-discovery-limits";
 import { MAESTRO_TIMEOUT_CATEGORIES, readMaestroWidgetTimeouts, writeMaestroWidgetTimeouts, type MaestroTimeoutCategory } from "@/lib/maestro-query-timeouts";
 import { readRecordGraphDiscoveryLimits } from "@/lib/record-graph-limits";
-import { recordLabelBatches } from "@/lib/record-label-batches";
 import { recordGraphFctQuery, loadCompleteRecordGraphList } from "@/lib/record-graph-marshalling";
 import { setMaestroIncompleteResults, getMaestroIncompleteResults, subscribeMaestroIncompleteResults } from "@/lib/maestro-incomplete-results";
 import { resetMaestroIncompleteResults } from "@/lib/maestro-incomplete-results";
@@ -300,6 +299,7 @@ const RDFS_LABEL_URI = "http://www.w3.org/2000/01/rdf-schema#label";
 
 /** Shared workspace lifecycle and query orchestration. The FCT query API remains authoritative. */
 export function useWorkspaceController() {
+  const uriLabelRevision = useSyncExternalStore(subscribeUriLabels, getUriLabelRevision, getUriLabelRevision);
   // Browser-local RDF hydration is first and never waits for login. Remote
   // personal-graph seeding remains an independent, authenticated operation.
   useEffect(() => { void initializeBrowserGraphAssets().catch(error =>
@@ -3948,7 +3948,7 @@ useEffect(() => {
   
   
   const { recordValidation, setRecordValidation, isValidatingRecord, setIsValidatingRecord } = useRecordValidationState(recordLifecycle);
-  const { formattedRecordHtml, setFormattedRecordHtml, recordLabelRevision, setRecordLabelRevision, formattedRecordButtonsHtml, setFormattedRecordButtonsHtml, recordFormatPreviews, setRecordFormatPreviews, recordFormatMenuOpen, setRecordFormatMenuOpen, recordControlsOpen, setRecordControlsOpen, recordFormatError, setRecordFormatError, bookmarkQueryDebugOpen, setBookmarkQueryDebugOpen, bookmarkQueryDebug, setBookmarkQueryDebug, recordServices, setRecordServices, recordServiceTab, setRecordServiceTab, recordServiceResults, setRecordServiceResults, recordServiceArguments, setRecordServiceArguments, recordServiceDom, setRecordServiceDom, recordDebug, setRecordDebug, recordUriLabelCacheRef, activeServiceRecordRef, formattedRecordContainerRef } = useRecordPresentationState(preferredAlphabetLanguage, recordLifecycle);
+  const { formattedRecordHtml, setFormattedRecordHtml, formattedRecordButtonsHtml, setFormattedRecordButtonsHtml, recordFormatPreviews, setRecordFormatPreviews, recordFormatMenuOpen, setRecordFormatMenuOpen, recordControlsOpen, setRecordControlsOpen, recordFormatError, setRecordFormatError, bookmarkQueryDebugOpen, setBookmarkQueryDebugOpen, bookmarkQueryDebug, setBookmarkQueryDebug, recordServices, setRecordServices, recordServiceTab, setRecordServiceTab, recordServiceResults, setRecordServiceResults, recordServiceArguments, setRecordServiceArguments, recordServiceDom, setRecordServiceDom, recordDebug, setRecordDebug, activeServiceRecordRef, formattedRecordContainerRef } = useRecordPresentationState(recordLifecycle);
   /** Download the RDF triples in the exact DESCRIBE snapshot shown in Record. */
   const downloadRecordDescribe = (format: RecordExportFormat = "ntriples") => downloadRecordDescribeSnapshot(
     recordDescriptionSnapshot,
@@ -5717,134 +5717,35 @@ setGraphFacets(graphs);
     return () => { cancelled = true; controller.abort(); recordLifecycle.releaseAbort(currentRecordDescriptionKey, "description", controller); };
   }, [selectedUri, selectedRecordTermType, selectedRecordDatatype, selectedRecordLanguage, recordFocusPredicate, blankNodeAnchor?.parent, blankNodeAnchor?.predicate, blankNodeAnchor?.depth, queryGraphServer, selectedRecordGraph, selectedRecordAuthor, selectedRecordCategory, filteredDescriptionGraphs, queryTree.attributes.addr, queryTree.attributes.graph, queryTree.attributes.inference, queryTree.attributes["same-as"], currentRecordDescriptionKey, recordDescriptionQueryLimit, preferredAlphabetLanguage, queryRefreshRevision, resultsRequestXml, blankNodeGraphQueryXml, recordIdentityPending, awaitingRecordIdentity, recordSelectionCleared, queryXml, recordExecutionReady]);
 
-  // The separate Record graph dropdown loader already knows which named graphs
-  // contain this resource. Reuse that list for optional bounded background
-  // label queries; never enumerate named graphs in the initial Record SELECT.
+  // Record URI labels use Browse's display-label query and shared URI cache.
+  // This is supplementary and never blocks the authoritative Record DESCRIBE.
   useEffect(() => {
-    if (!recordExecutionReady) return;
-    if (!selectedUri || describedRecordUri !== selectedUri || isDescribing ||
-        !describedRecord.length || !queryGraphServer ||
-        !endpointReadyForQuery) return;
-    const addr = queryTree.attributes.addr ?? "";
-    const labelCache = recordUriLabelCacheRef.current;
-    const valueUris = [...new Set(describedRecord
-      .filter((row) => /^https?:\/\//i.test(row.value))
-      .map((row) => row.value))];
-    const missing = valueUris.filter((uri) => !labelCache.has(`${addr}\u0000${uri}`)).slice(0, 128);
-    if (!missing.length) return;
-    const graphIris = selectedRecordAuthor
-      ? [selectedRecordAuthor]
-      : selectedRecordGraph
-        ? recordGraphs.filter((graph) => graph.split("#", 1)[0] === selectedRecordGraph)
-        : []; // All graphs: do not limit linked Grant/EuroSciVoc to the Project graphs.
-    if ((selectedRecordAuthor || selectedRecordGraph) && !graphIris.length) return;
+    if (!recordExecutionReady || !selectedUri || describedRecordUri !== selectedUri ||
+        isDescribing || !describedRecord.length || !queryGraphServer || !endpointReadyForQuery) return;
     const controller = new AbortController();
-    void (async () => {
-      const predicates = [
-        "http://www.w3.org/2000/01/rdf-schema#label",
-        "http://www.w3.org/2004/02/skos/core#prefLabel",
-        "http://www.w3.org/2008/05/skos-xl#prefLabel",
-        "http://schema.org/name", "https://schema.org/name",
-        "http://xmlns.com/foaf/0.1/name", "http://purl.org/dc/terms/title",
-        "http://data.europa.eu/s66#title", "http://data.europa.eu/s66#name",
-        "http://data.europa.eu/s66#legalName",
-        // EURIO explicit ontology paths: Grant -> FundingScheme -> label,
-        // and Acronym -> definition; fallback only after direct labels.
-        "http://data.europa.eu/s66#hasFundingScheme",
-        "http://data.europa.eu/s66#hasFundingSchemeProgramme",
-        "http://data.europa.eu/s66#hasFundingSchemeCall",
-        "http://data.europa.eu/s66#hasAssociatedFundingScheme",
-        "http://data.europa.eu/s66#isRoleOf",
-        "http://data.europa.eu/s66#hasFundingSchemeCategory",
-        "http://data.europa.eu/s66#roleLabel",
-        "http://data.europa.eu/s66#code",
-        "http://www.w3.org/2004/02/skos/core#notation",
-        "http://data.europa.eu/s66#definition",
-      ];
-      const requested = new Set(missing);
-      const best = new Map<string, { rank: number; text: string }>();
-      try {
-        // Graph/URI cross-products can overwhelm shared SPARQL servers.
-        // Keep the same graph coverage, but perform bounded, sequential reads;
-        // stop at the first transport failure instead of flooding the proxy.
-        for (const { uris, graphs } of recordLabelBatches(missing, graphIris)) {
-          if (controller.signal.aborted) return;
-          const response = await cachedFetchFct("/proxy/api/sparql", {
-            method: "POST", cache: "no-store", signal: controller.signal,
-            headers: {"x-maestro-view-tab": "record", "x-maestro-view-ribbon": "session",  "Content-Type": "application/json", ...proxyDebugHeaders("record-value-labels", "RecordValueLabels") },
-            body: JSON.stringify({ recordValueLabels: { addr, uris, graphs, preferredLanguage: preferredAlphabetLanguage, version: 2 } }),
-          });
-          if (response.status === 504) {
-            // Optional enrichment: a deadline is a normal outcome, even when
-            // an upstream server returns no JSON body. Finally retains labels
-            // from all completed batches.
-            browserLog.debug("record.labels.timeout", { status: 504, optional: true });
-            return;
-          }
-          const data = await response.json() as {
-            error?: string;
-            results?: { bindings?: Array<Record<string, { type: string; value: string; "xml:lang"?: string }>> };
-          };
-          if (!response.ok) throw new Error(data.error || `Record URI label lookup returned HTTP ${response.status}.`);
-          if (controller.signal.aborted) return;
-          for (const binding of data.results?.bindings ?? []) {
-            const uri = binding.labelResource?.value ?? "";
-            const label = binding.label;
-            if (!requested.has(uri) || binding.labelResource?.type !== "uri" ||
-                label?.type !== "literal" || !label.value.trim()) continue;
-            const predicate = predicates.indexOf(binding.labelPredicate?.value ?? "");
-            if (predicate < 0) continue;
-            const lang = (label["xml:lang"] ?? "").toLowerCase();
-            const rank = predicate * 2 + (lang === preferredAlphabetLanguage.toLowerCase() || lang.startsWith(`${preferredAlphabetLanguage.toLowerCase()}-`) ? 0 : 1);
-            const current = best.get(uri);
-            if (!current || rank < current.rank ||
-                (rank === current.rank && label.value.localeCompare(current.text) < 0)) {
-              best.set(uri, { rank, text: label.value });
-            }
-          }
-        }
-      } catch (error) {
-        // This is optional display enrichment, never a failure of the Record
-        // description or formatter. Keep labels already found in prior batches.
-        if (!controller.signal.aborted) browserLog[error instanceof Error &&
-          (error.name === "TimeoutError" || /aborted due to timeout|timed? out/i.test(error.message))
-          ? "debug" : "warn"]("record.labels.unavailable", { optional: true, error });
-      } finally {
-        if (!controller.signal.aborted) {
-          let updated = false;
-          for (const [uri, label] of best) {
-            const key = `${addr}\u0000${uri}`;
-            if (labelCache.get(key) !== label.text) {
-              labelCache.set(key, label.text);
-              updated = true;
-            }
-          }
-          if (updated) setRecordLabelRevision((value) => value + 1);
-        }
-      }
-    })();
+    void loadSharedUriLabels({
+      addr: queryTree.attributes.addr ?? "",
+      uris: [selectedUri, ...describedRecord.filter(row => row.termType === "uri").map(row => row.value)],
+      preferredLanguage: preferredAlphabetLanguage,
+      signal: controller.signal,
+    }).catch(error => {
+      if (!controller.signal.aborted) browserLog.debug("record.labels.unavailable", { optional: true, error });
+    });
     return () => controller.abort();
-  }, [selectedUri, describedRecordUri, describedRecord, isDescribing, recordGraphs,
-      selectedRecordGraph, selectedRecordAuthor, queryGraphServer, endpointReadyForQuery,
-      queryTree.attributes.addr, queryTree.attributes.graph, preferredAlphabetLanguage, recordExecutionReady]);
+  }, [selectedUri, describedRecordUri, describedRecord, isDescribing, queryGraphServer,
+      endpointReadyForQuery, queryTree.attributes.addr, preferredAlphabetLanguage, recordExecutionReady]);
 
-  // The formatted card may already be on screen when named-graph labels arrive.
-  // Update only its URI link text; do not rerun SHACL, XSLT, or the Record SELECT.
+  // Update generic URI text in prepared XSLT output when the shared cache changes.
   useEffect(() => {
     const root = formattedRecordContainerRef.current;
     if (!root || !formattedRecordHtml) return;
-    const addr = queryTree.attributes.addr ?? "";
     for (const element of Array.from(root.querySelectorAll<HTMLElement>("[data-maestro-record-uri]"))) {
-      // An XSLT-rendered label may include structure (participant fields, currency
-      // icons, acronym). A later generic URI-label update must not erase it.
       if (element.dataset.maestroPreserveFormattedLabel === "true") continue;
       const uri = element.getAttribute("data-maestro-record-uri") ?? "";
-      const label = recordUriLabelCacheRef.current.get(`${addr}\u0000${uri}`);
+      const label = knownUriLabel(uri);
       if (label) element.textContent = label;
     }
-  }, [recordLabelRevision, formattedRecordHtml, selectedUri, queryGraphServer,
-      queryTree.attributes.addr, queryTree.attributes.graph]);
-
+  }, [uriLabelRevision, formattedRecordHtml, selectedUri]);
   // A manual format is a choice for this visit, not unpinned category memory.
   useEffect(() => {
     const manual = manualRecordFormatSelectionRef.current;
@@ -6138,8 +6039,8 @@ setGraphFacets(graphs);
   // policy, or template changes. Previews share the same lifecycle.
   const recordFormatterAbortControllersRef = useRef(new Set<AbortController>());
   const recordLocalRerenderControllerRef = useRef<AbortController | null>(null);
-  const latestRecordLabelRevisionRef = useRef(recordLabelRevision);
-  latestRecordLabelRevisionRef.current = recordLabelRevision;
+  const latestUriLabelRevisionRef = useRef(uriLabelRevision);
+  latestUriLabelRevisionRef.current = uriLabelRevision;
   // Preserve only the selected Record's already-approved XSLT and prepared XML.
   // Late URI labels can then rerender the formatted card entirely in the browser,
   // without another DESCRIBE, policy lookup, enrichment query, or Commons request.
@@ -6154,7 +6055,6 @@ setGraphFacets(graphs);
     sourceXml: string;
     queryXml: string;
     selectedUri: string;
-    labelAddress: string;
     labelRevision: number;
     commonsImages: Array<{url: string; credit?: string; license?: string; source?: string; title?: string}>;
   } | null>(null);
@@ -6352,17 +6252,15 @@ setGraphFacets(graphs);
       // Apply the existing Record URI label cache to the prepared FCT XML.
       // EURIO's domain XSLT reads fct:column/@label for acronyms, parties,
       // and money, not only for generic links in the resulting HTML.
-      const labelAddress = prepared?.labelAddress ?? (queryTree.attributes.addr ?? "");
-      const cachedLabels = recordUriLabelCacheRef.current;
       for (const object of Array.from(sourceXml.getElementsByTagNameNS("http://openlinksw.com/services/facets/1.0/", "column"))) {
         if (object.getAttribute("datatype") !== "uri" && object.getAttribute("termType") !== "uri") continue;
         const uri = object.textContent?.trim() ?? "";
         if (!uri) continue;
-        const label = cachedLabels.get(`${labelAddress}\u0000${uri}`);
+        const label = knownUriLabel(uri);
         if (label) object.setAttribute("label", label);
       }
       const preparedXmlForReuse = new XMLSerializer().serializeToString(sourceXml);
-      const inputLabelRevision = latestRecordLabelRevisionRef.current;
+      const inputLabelRevision = latestUriLabelRevisionRef.current;
       const queryXmlForFormat = prepared?.queryXml ?? serializeFctQuery(queryTree);
       formatStage = "Record formatting (Maestro SaxonJS)";
       const renderStarted = performance.now();
@@ -6438,7 +6336,7 @@ setGraphFacets(graphs);
         const uri = target.getAttribute("data-maestro-record-uri") ?? "";
         if (!uri) continue;
         if (target.getAttribute("data-maestro-preserve-formatted-label") !== "true") {
-          target.textContent = cachedLabels.get(`${labelAddress}\u0000${uri}`) ?? toLabel(uri);
+          target.textContent = knownUriLabel(uri) ?? toLabel(uri);
         }
         target.setAttribute("title", uri);
         target.setAttribute("href", "#");
@@ -6899,7 +6797,7 @@ setGraphFacets(graphs);
         recordPreparedTemplateRef.current = { key: requestKey, templateUri, payload: templatePayload };
         recordPreparedFormatXmlRef.current = {
           key: requestKey, templateUri, sourceXml: preparedXmlForReuse,
-          queryXml: queryXmlForFormat, selectedUri, labelAddress,
+          queryXml: queryXmlForFormat, selectedUri, 
           labelRevision: inputLabelRevision, commonsImages,
         };
       }
@@ -6959,11 +6857,11 @@ setGraphFacets(graphs);
     const prepared = recordPreparedFormatXmlRef.current;
     if (!prepared || prepared.key !== currentRecordFormatKey ||
         prepared.selectedUri !== selectedUri || !currentFormattedRecordHtml ||
-        prepared.labelRevision >= recordLabelRevision) return;
-    prepared.labelRevision = recordLabelRevision;
+        prepared.labelRevision >= uriLabelRevision) return;
+    prepared.labelRevision = uriLabelRevision;
     void formatSelectedRecord(undefined, false, false, true);
     return () => { recordLocalRerenderControllerRef.current?.abort(); };
-  }, [recordExecutionReady, recordLabelRevision, currentRecordFormatKey, currentFormattedRecordHtml, selectedUri]);
+  }, [recordExecutionReady, uriLabelRevision, currentRecordFormatKey, currentFormattedRecordHtml, selectedUri]);
 
   // Formatters may request a second, bounded enrichment pass through their
   // graph-declared XSLT query pivot. This pipeline is independent of domain.
@@ -7224,7 +7122,7 @@ setGraphFacets(graphs);
         if (explicitUri) return row.termType === "uri" && row.value === explicitUri;
         if (normalize(row.value) === text) return true;
         if (row.termType !== "uri") return false;
-        const label = recordUriLabelCacheRef.current.get(`${addr}\u0000${row.value}`);
+        const label = knownUriLabel(row.value);
         return (label && normalize(label) === text) ||
           normalize((row.value.split(/[\/#]/).pop() ?? "").replace(/_/g, " ")) === text;
       });
@@ -11268,7 +11166,6 @@ useEffect(() => {
     recordServiceResults,
     recordServiceTab,
     recordServices,
-    recordUriLabelCacheRef,
     recordValidation,
     refreshFailedEndpointAndRetry,
     refreshMaestroPage,

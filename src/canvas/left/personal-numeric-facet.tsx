@@ -167,7 +167,7 @@ export function NumericFacetContent({ provider, tree, property, selected, onRang
   // The first value is the lower bound (bottom thumb), the second is the
   // upper bound (top thumb). Keep those labels in the same visual order.
   return <div data-provider-phase={widgetPhase} aria-busy={refreshing} className={`flex h-56 w-[104px] shrink-0 flex-col items-center gap-1 border-r pr-2 text-[10px] tabular-nums ${refreshing ? "opacity-50" : ""}`} data-numeric-facet-provider={provider.uri}>{marker}
-    {(refreshing || error) && <div role="status" className="w-full min-w-0 text-center text-[10px] leading-tight text-muted-foreground">{error ? "Domain unavailable" : <span className="block w-full min-w-0 text-center text-[10px] leading-tight [&>span]:flex [&>span]:flex-wrap [&>span]:justify-center [&>span]:gap-0.5 [&>span]:whitespace-normal"><ElapsedStatus label="Updating range…" category="counts" operationClock={operationClock} /></span>}</div>}
+    {(refreshing || error) && <div role="status" className="w-full min-w-0 text-center text-[10px] leading-tight text-muted-foreground">{error ? "Domain unavailable" : <span className="block w-full min-w-0 text-center text-[10px] leading-tight [&>span]:flex [&>span]:flex-wrap [&>span]:justify-center [&>span]:gap-0.5 [&>span]:whitespace-normal"><ElapsedStatus label="Updating range…" category="counts" operationClock={operationClock ?? undefined} /></span>}</div>}
     <div className="w-full text-center leading-tight" aria-label={`Domain maximum ${format(max)}; selected upper bound ${format(current[1])}`}>
       <div className="text-muted-foreground">Max {display(max)}</div>
       {editingBound === "upper" ? <input ref={editingRef} aria-label="Edit selected upper bound" inputMode="decimal" type="text"

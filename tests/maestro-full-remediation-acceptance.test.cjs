@@ -12,7 +12,7 @@ test('Numeric FCT count projection carries Sheet provenance and its own dispatch
   assert.match(s,/proxyDebugHeaders\("facet:count:numeric-domain", `NumericFacet:/);
   assert.match(s,/"X-Maestro-Operation-Clock": operationClock.id/);
   assert.match(s,/createMaestroOperationClock/);
-  assert.ok((s.match(/operationClock=\{operationClock\}/g)||[]).length>=2,'initial and refresh share the owned operation clock');
+  assert.ok((s.match(/operationClock=\\{operationClock \\?\\? undefined\\}/g)||[]).length>=2,'initial and refresh share the owned operation clock');
   assert.match(s,/Numeric domain HTTP \$\{response.status\}/);
   assert.match(s,/Count projection SPARQL:\\n\$\{query\}/);
   assert.match(s,/Response:\\n\$\{responseBody\}/);

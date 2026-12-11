@@ -315,7 +315,7 @@ function orderedPendingQueryDetails(): PendingMaestroQuery[] {
     // Account/session infrastructure has its own lifecycle and diagnostics. It is
     // not a presentation-component request in the navigation status list.
     if (query.viewOwnerKey === "personal:session" || (query.actorOwner &&
-        !["query-context","perspective-discovery","personal-perspective-discovery","analysis-discovery"].includes(query.actorOwner))) return false;
+        !["query-context","perspective-discovery","personal-perspective-discovery","analysis-discovery","graph-server-metadata"].includes(query.actorOwner))) return false;
     const workspace = queryWorkspaces.get(query.workspaceId);
     return workspace && (query.actorOwner ? actorQueryAllowed(query.actorOwner, workspace.getSelection()) : workspace.ownsPendingKey(query.viewOwnerKey)) && !workspace.getSnapshot().matches("cancelled");
   }).map(([,query])=>query).sort((a, b) => {

@@ -107,6 +107,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
   const [graphMetadataPhase, setGraphMetadataPhase] = useState("Preparing metadata discovery");
   const [graphMetadataError, setGraphMetadataError] = useState("");
   const [graphMetadataClock, setGraphMetadataClock] = useState<MaestroOperationClock | null>(null);
+  const [graphMetadataRetry, setGraphMetadataRetry] = useState(0);
   useEffect(() => {
     const endpoint = selectedGraphServer?.url?.trim() ?? "";
     if (!endpoint) {
@@ -145,7 +146,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
         setGraphMetadataPhase("Metadata discovery failed");
       });
     return () => { controller.abort(); clock.dispose(); };
-  }, [selectedGraphServer?.url, selectedGraphServer?.metadata?.metadataDigest]);
+  }, [selectedGraphServer?.url, selectedGraphServer?.metadata?.metadataDigest, graphMetadataRetry]);
   const effectiveGraphMetadata = selectedGraphServer?.metadata ?? discoveredGraphMetadata;
   const reasoningCapabilities = effectiveGraphMetadata?.reasoning ?? null;
   const {
@@ -813,7 +814,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                   <p className="text-xs text-muted-foreground">The saved inference rule set is not supported by this graph server; its saved query attribute has been retained.</p>}
                 </>}
                 {!reasoningCapabilities && graphMetadataStatus === "loading" && <div role="status" className="text-xs text-muted-foreground"><ElapsedStatus label={graphMetadataPhase} category="other" operationClock={graphMetadataClock ?? undefined} /></div>}
-                {!reasoningCapabilities && graphMetadataStatus === "failed" && <div className="space-y-2 text-xs"><p className="text-destructive">Graph-server capability discovery failed.</p><pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words">{graphMetadataError}</pre></div>}
+                {!reasoningCapabilities && graphMetadataStatus === "failed" && <div className="space-y-2 text-xs"><p className="text-destructive">Graph-server capability discovery failed.</p><pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words">{graphMetadataError}</pre><Button type="button" size="sm" variant="outline" onClick={() => setGraphMetadataRetry(value => value + 1)}>Retry capability discovery</Button></div>}
                 {!reasoningCapabilities && graphMetadataStatus === "idle" && <p className="text-xs text-muted-foreground">Select a graph server to discover its reasoning and Sponger capabilities.</p>}
                 {reasoningCapabilities && !(reasoningCapabilities.inferenceRuleSets.length > 0 || reasoningCapabilities.customInferenceRuleSets || reasoningCapabilities.sameAsValues.length > 0 || reasoningCapabilities.ifpValues.length > 0 || reasoningCapabilities.spongerModes.length > 0) &&
                   <p className="text-xs text-muted-foreground">{effectiveGraphMetadata?.software.product === "Generic SPARQL Server"

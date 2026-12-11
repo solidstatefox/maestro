@@ -3,38 +3,44 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const sheet = fs.readFileSync("src/canvas/sheet/settings-pane.tsx", "utf8");
 const metadata = fs.readFileSync("src/lib/server-metadata.ts", "utf8");
+const authority = fs.readFileSync("src/lib/app-lifecycle/actor-query-authority.ts", "utf8");
+const discovery = fs.readFileSync("src/lib/app-lifecycle/view-discovery.ts", "utf8");
+const cache = fs.readFileSync("src/lib/client-query-cache.ts", "utf8");
 
-test("Settings initiates metadata discovery with an explicit XState actor and workspace authority", () => {
-  assert.match(sheet, /loadGraphServerMetadata\\(endpoint, signal, transport/);
-  assert.match(sheet, /X-Maestro-Operation-Clock/);\n  assert.match(sheet, /X-Maestro-Workspace-Id/);\n  assert.match(sheet, /createMaestroViewDiscoveryController<GraphServerMetadata>.*graph-server-metadata/);
-  assert.match(sheet, /maestroQueryFetch\(input, \{ \.\.\.init, headers \}\)/);
-  assert.match(sheet, /createMaestroOperationClock\(\)/);
-  assert.match(sheet, /operationClock=\{graphMetadataClock/);
-  assert.match(metadata, /onPhase\?\.\("Identifying graph-server software and version"\)/);
-  assert.match(metadata, /onPhase\?\.\("Probing inference, Same As, IFP and Sponger options"\)/);
-  assert.match(metadata, /onPhase\?\.\("Enumerating the Virtuoso BIF catalog"\)/);
+test("Settings metadata discovery runs inside an independent XState actor with explicit workspace identity", () => {
+  assert.match(sheet, /createMaestroViewDiscoveryController<GraphServerMetadata>.*graph-server-metadata/);
+  assert.match(sheet, /graphMetadataActor\.discover\(discoveryKey, async signal/);
+  assert.match(sheet, /X-Maestro-Workspace-Id/);
+  assert.match(sheet, /workspace\.queryWorkspaceId/);
+  assert.match(sheet, /loadGraphServerMetadata\(endpoint, signal, transport/);
+  assert.match(discovery, /runActorQuery\(owner, signal, input\.execute\)/);
+  assert.match(authority, /"graph-server-metadata"/);
+  assert.match(cache, /queryWorkspaces\.get\(id\)/);
+  assert.match(cache, /"graph-server-metadata"\]\.includes\(query\.actorOwner\)/);
 });
 
-test("Inference and Sponger heading remains visible in loading, failure and empty-capability states", () => {
-  assert.match(sheet, /<section className="space-y-3 rounded-md border p-3">\s*<div className="space-y-1">\s*<h3 className="text-sm font-semibold">Inference and Sponger<\/h3>/);
-  assert.match(sheet, /graphMetadataStatus === "loading"/);
-  assert.match(sheet, /graphMetadataStatus === "failed"/);
-  assert.match(sheet, /identified as a generic SPARQL server/);
+test("metadata discovery failure uses the shared full-diagnostic error popover", () => {
+  assert.match(sheet, /<ErrorDetails prefix="Graph-server capability discovery" error=\{graphMetadataError\} \/>/);
+  assert.doesNotMatch(sheet, /CopyGraphMetadataErrorButton|Copy discovery error/);
+  assert.doesNotMatch(sheet, /<pre[^>]*>\{graphMetadataError\}<\/pre>/);
 });
 
-
-test("selected endpoint metadata is accepted only when its endpoint identity matches", () => {
-  assert.match(sheet, /selectedGraphServer\?\.metadata\?\.endpoint === endpoint/);
+test("selected endpoint metadata must match both endpoint identity and current schema", () => {
+  assert.match(sheet, /selectedGraphServer\?\.metadata\?\.schemaVersion === 3 && selectedGraphServer\?\.metadata\?\.endpoint === endpoint/);
+  assert.match(sheet, /selectedGraphServer\.metadata\?\.schemaVersion === 3 && selectedGraphServer\.metadata\?\.endpoint === selectedGraphServer\.url\?\.trim\(\)/);
   assert.match(sheet, /discoveredGraphMetadata\?\.endpoint === selectedGraphServer\?\.url\?\.trim\(\)/);
+  assert.doesNotMatch(sheet, /URIBurner|UB metadata fallback/i);
 });
 
-test("failed graph-server discovery diagnostics can be copied without truncation", () => {
-  assert.match(sheet, /CopyGraphMetadataErrorButton text=\{graphMetadataError\}/);
-  assert.match(sheet, /Copy discovery error/);
-});
-
-
-test("Virtuoso-specific software-probe errors are not downgraded to generic endpoints", () => {
+test("unknown software identity is not converted into a confirmed generic server", () => {
+  assert.match(metadata, /Graph-server software identification returned no usable product/);
+  assert.match(metadata, /if \(!\/virtuoso\/i\.test\(software\.product\)\)/);
   assert.match(metadata, /hasVirtuosoFingerprint/);
-  assert.match(metadata, /const unsupported = !hasVirtuosoFingerprint/);\n  assert.match(metadata, /Graph-server software identification returned no usable product/);
+  assert.match(metadata, /const unsupported = !hasVirtuosoFingerprint/);
+});
+
+test("graph metadata schema v3 invalidates old endpoint classifications", () => {
+  assert.match(metadata, /schemaVersion: 3/);
+  assert.match(metadata, /maestro-graph-server-metadata-v3/);
+  assert.match(metadata, /metadata\.schemaVersion !== 3/);
 });

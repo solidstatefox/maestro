@@ -31,7 +31,7 @@ export type RecordDescriptionResponse = {
   query: string;
   debug: string;
   linkedData?: { status: "complete" | "skipped" | "failed"; requestedUrl?: string; finalUrl?: string; tripleCount?: number; error?: string };
-  graphServer?: { status: "complete" | "failed"; httpStatus?: number; error?: string };
+  graphServer?: { status: "complete" | "partial" | "failed"; httpStatus?: number; error?: string };
 };
 
 /** XML 1.0 text must not contain C0 controls, U+FFFE/U+FFFF or

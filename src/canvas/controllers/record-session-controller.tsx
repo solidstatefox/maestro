@@ -220,7 +220,7 @@ export function useRecordPivotWorkspace(
           // retry anonymous GRAPH ?g discovery or surface it as a Record error.
           // Retain a concrete graph already present in the live FCT addr;
           // otherwise leave the selector in its honest All graphs state.
-          if (/\\bSR186\\b|OAI\\.DBA\\.ASSISTANT_ID_TO_URI_INVERSE/i.test(message)) {
+          if (/SR186|OAI\\.DBA\\.ASSISTANT_ID_TO_URI_INVERSE|Named-graph discovery is restricted by Virtuoso/i.test(message)) {
             const explicitGraph = (browse.queryTree.attributes.addr ?? "").split("@", 1)[0].trim();
             own.setRecordGraphs(explicitGraph && explicitGraph !== "$ALL$" ? [explicitGraph] : []);
             own.setRecordGraphError("");

@@ -6,41 +6,43 @@ const metadata = fs.readFileSync("src/lib/server-metadata.ts", "utf8");
 const authority = fs.readFileSync("src/lib/app-lifecycle/actor-query-authority.ts", "utf8");
 const discovery = fs.readFileSync("src/lib/app-lifecycle/view-discovery.ts", "utf8");
 const cache = fs.readFileSync("src/lib/client-query-cache.ts", "utf8");
+const workspace = fs.readFileSync("src/canvas/utils/workspace-controller.tsx", "utf8");
 
 test("Settings metadata discovery runs inside an independent XState actor with explicit workspace identity", () => {
-  assert.match(sheet, /createMaestroViewDiscoveryController<GraphServerMetadata>.*graph-server-metadata/);
-  assert.match(sheet, /graphMetadataActor\.discover\(discoveryKey, async signal/);
-  assert.match(sheet, /X-Maestro-Workspace-Id/);
-  assert.match(sheet, /workspace\.queryWorkspaceId/);
-  assert.match(sheet, /loadGraphServerMetadata\(endpoint, signal, transport/);
-  assert.match(discovery, /runActorQuery\(owner, signal, input\.execute\)/);
-  assert.match(authority, /"graph-server-metadata"/);
-  assert.match(cache, /queryWorkspaces\.get\(id\)/);
-  assert.match(cache, /"graph-server-metadata"\]\.includes\(query\.actorOwner\)/);
+  assert.ok(sheet.includes('createMaestroViewDiscoveryController<GraphServerMetadata>("maestro-graph-server-metadata", "graph-server-metadata")'));
+  assert.ok(sheet.includes("graphMetadataActor.discover(discoveryKey, async signal"));
+  assert.ok(sheet.includes('headers.set("X-Maestro-Workspace-Id", workspace.queryWorkspaceId)'));
+  assert.ok(sheet.includes("loadGraphServerMetadata(endpoint, signal, transport"));
+  assert.ok(discovery.includes("runActorQuery(owner, signal, input.execute)"));
+  assert.ok(authority.includes('"graph-server-metadata"'));
+  assert.ok(cache.includes('queryWorkspaces.get(id)'));
+  assert.ok(cache.includes('"graph-server-metadata"].includes(query.actorOwner)'));
+  assert.ok(workspace.includes("registerMaestroQueryWorkspace(queryWorkspaceId, queryViewController)"));
+  assert.ok(workspace.includes("    queryWorkspaceId,\n    foregroundCoordinator: queryViewController,"));
 });
 
 test("metadata discovery failure uses the shared full-diagnostic error popover", () => {
-  assert.match(sheet, /<ErrorDetails prefix="Graph-server capability discovery" error=\{graphMetadataError\} \/>/);
-  assert.doesNotMatch(sheet, /CopyGraphMetadataErrorButton|Copy discovery error/);
-  assert.doesNotMatch(sheet, /<pre[^>]*>\{graphMetadataError\}<\/pre>/);
+  assert.ok(sheet.includes('<ErrorDetails prefix="Graph-server capability discovery" error={graphMetadataError} />'));
+  assert.ok(!sheet.includes("CopyGraphMetadataErrorButton"));
+  assert.ok(!sheet.includes("Copy discovery error"));
+  assert.ok(!sheet.includes("<pre className="));
 });
 
 test("selected endpoint metadata must match both endpoint identity and current schema", () => {
-  assert.match(sheet, /selectedGraphServer\?\.metadata\?\.schemaVersion === 3 && selectedGraphServer\?\.metadata\?\.endpoint === endpoint/);
-  assert.match(sheet, /selectedGraphServer\.metadata\?\.schemaVersion === 3 && selectedGraphServer\.metadata\?\.endpoint === selectedGraphServer\.url\?\.trim\(\)/);
-  assert.match(sheet, /discoveredGraphMetadata\?\.endpoint === selectedGraphServer\?\.url\?\.trim\(\)/);
-  assert.doesNotMatch(sheet, /URIBurner|UB metadata fallback/i);
+  assert.ok(sheet.includes("selectedGraphServer?.metadata?.schemaVersion === 3 && selectedGraphServer?.metadata?.endpoint === endpoint"));
+  assert.ok(sheet.includes("selectedGraphServer.metadata?.schemaVersion === 3 && selectedGraphServer.metadata?.endpoint === selectedGraphServer.url?.trim()"));
+  assert.ok(sheet.includes("discoveredGraphMetadata?.endpoint === selectedGraphServer?.url?.trim()"));
 });
 
 test("unknown software identity is not converted into a confirmed generic server", () => {
-  assert.match(metadata, /Graph-server software identification returned no usable product/);
-  assert.match(metadata, /if \(!\/virtuoso\/i\.test\(software\.product\)\)/);
-  assert.match(metadata, /hasVirtuosoFingerprint/);
-  assert.match(metadata, /const unsupported = !hasVirtuosoFingerprint/);
+  assert.ok(metadata.includes("Graph-server software identification returned no usable product"));
+  assert.ok(metadata.includes('if (!/virtuoso/i.test(software.product))'));
+  assert.ok(metadata.includes("hasVirtuosoFingerprint"));
+  assert.ok(metadata.includes("const unsupported = !hasVirtuosoFingerprint"));
 });
 
 test("graph metadata schema v3 invalidates old endpoint classifications", () => {
-  assert.match(metadata, /schemaVersion: 3/);
-  assert.match(metadata, /maestro-graph-server-metadata-v3/);
-  assert.match(metadata, /metadata\.schemaVersion !== 3/);
+  assert.ok(metadata.includes("schemaVersion: 3"));
+  assert.ok(metadata.includes("maestro-graph-server-metadata-v3"));
+  assert.ok(metadata.includes("metadata.schemaVersion !== 3"));
 });

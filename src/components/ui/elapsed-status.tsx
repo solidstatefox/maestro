@@ -47,8 +47,12 @@ export function ElapsedStatus({ label, category, requestWaves = 1, clockScope, o
       setTimeoutMs(previous => previous === nextTimeout ? previous : nextTimeout);
     };
     update();
-    const timer = window.setInterval(update, 100);
-    return () => window.clearInterval(timer);
+    const unsubscribe = operationClock?.subscribe(update);
+    const timer = window.setInterval(() => {
+      setAnimationTick(Math.floor((performance.now() - mountedAt) / 100));
+      if (!operationClock) update();
+    }, 100);
+    return () => { unsubscribe?.(); window.clearInterval(timer); };
   }, [category, clockScope, operationClock]);
 
   const Clock = CLOCKS[animationTick % CLOCKS.length];

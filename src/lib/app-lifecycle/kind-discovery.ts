@@ -1,10 +1,10 @@
 import { assign, createActor, fromPromise, setup } from "xstate";
-import { createMaestroOperationClock } from "@/lib/maestro-query-execution-clock";
+import { createMaestroOperationClock, type MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 
 export type KindDiscoveryResult = { kinds: string[]; incomplete: boolean };
-type Context = { key: string; result: KindDiscoveryResult | null; error: string; execute: ((signal: AbortSignal) => Promise<KindDiscoveryResult>) | null };
+type Context = { key: string; result: KindDiscoveryResult | null; error: string; execute: ((signal: AbortSignal) => Promise<KindDiscoveryResult>) | null; clock: MaestroOperationClock };
 type Event = { type: "EXECUTE"; key: string; execute: (signal: AbortSignal) => Promise<KindDiscoveryResult> } | { type: "CLEAR" };
-const initial = (): Context => ({ key: "", result: null, error: "", execute: null });
+const initial = (): Context => ({ key: "", result: null, error: "", execute: null, clock: createMaestroOperationClock() });
 /** A distinct invoked actor owns each exact query scope and its cancellation. */
 export const maestroKindDiscoveryMachine = setup({
   types: { context: {} as Context, events: {} as Event },
@@ -12,8 +12,9 @@ export const maestroKindDiscoveryMachine = setup({
 }).createMachine({
   id: "maestro-kind-discovery", initial: "idle", context: initial,
   on: {
-    CLEAR: { target: ".idle", actions: assign(initial) },
-    EXECUTE: { guard: ({context,event}) => context.key !== event.key, target: ".loading", reenter:true, actions: assign(({ event }) => ({ ...initial(), key: event.key, execute: event.execute })) },
+    CLEAR: { target: ".idle", actions: assign(({ context }) => { context.clock.stop(); return initial(); }) },
+    EXECUTE: { guard: ({context,event}) => context.key !== event.key, target: ".loading", reenter:true,
+      actions: assign(({ context, event }) => { context.clock.reset(); return { ...context, key: event.key, result: null, error: "", execute: event.execute }; }) },
   },
   states: {
     idle: {},
@@ -33,15 +34,14 @@ export function createMaestroKindDiscoveryController() {
   let snapshot = freshActor().getSnapshot();
   let subscription: { unsubscribe(): void } | null = null;
   const listeners = new Set<() => void>();
-  const clock = createMaestroOperationClock();
   const publish = () => { for(const listener of listeners) listener(); };
   return {
     start() { if(actor) return; actor=freshActor(); subscription=actor.subscribe(s=>{ snapshot=s; publish(); }); actor.start(); },
-    stop() { clock.stop(); subscription?.unsubscribe(); subscription=null; actor?.stop(); actor=null; snapshot=freshActor().getSnapshot(); publish(); },
-    execute(key: string, run: NonNullable<Context["execute"]>) { clock.reset(); actor?.send({type:"EXECUTE",key,execute:run}); },
-    clear() { clock.stop(); actor?.send({type:"CLEAR"}); },
-    getClock: () => clock,
-    getClockId: () => clock.id,
+    stop() { snapshot.context.clock.stop(); subscription?.unsubscribe(); subscription=null; actor?.stop(); actor=null; snapshot=freshActor().getSnapshot(); publish(); },
+    execute(key: string, run: NonNullable<Context["execute"]>) { actor?.send({type:"EXECUTE",key,execute:run}); },
+    clear() { actor?.send({type:"CLEAR"}); },
+    getClock: () => snapshot.context.clock,
+    getClockId: () => snapshot.context.clock.id,
     getSnapshot: () => snapshot,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
   };

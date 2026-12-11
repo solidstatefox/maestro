@@ -12,7 +12,7 @@ test("Record always attempts bounded Linked Data lookup for URI resources and un
   assert.match(route, /existing\.sources\.add\(source\)/);
   assert.match(route, /const localBindings = graphServerError \? \[\] : parsed\?\.results\.bindings/);
   assert.match(route, /const linkedData = termType === "uri"[\s\S]*?fetchLinkedDataDescription/);
-  assert.match(route, /graphServer:\{status:graphServerError \? "failed" : "complete"/);
+  assert.match(route, /graphServer:\{status:graphServerError \? "failed" : partialUpstream \? "partial" : "complete"/);
   assert.match(helper, /redirect: "manual"/);
   assert.match(helper, /await checkGraphServerDestination\(url\)/);
   assert.match(helper, /MAX_REDIRECTS = 5/);

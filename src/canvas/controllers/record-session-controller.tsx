@@ -132,7 +132,7 @@ export function useRecordPivotWorkspace(
           own.setBlankNodeResponse({ key: currentRecordDescriptionKey, records });
           own.setActiveBlankNodeTab(initial);
           own.setDescribedRecord(node.rows);
-          void loadSharedUriLabels({ addr: browse.queryTree.attributes.addr ?? "", uris: node.rows.filter(row => row.termType === "uri").map(row => row.value), preferredLanguage: browse.preferredAlphabetLanguage, signal: request.signal });
+          void loadSharedUriLabels({ addr: browse.queryTree.attributes.addr ?? "", uris: node.rows.filter(row => row.termType === "uri").map(row => row.value), preferredLanguage: browse.preferredAlphabetLanguage, signal: request.signal }).catch(() => {});
           own.setRecordDescriptionSnapshot({ key: currentRecordDescriptionKey, uri: selectedUri,
             xml: materializeBlankNodeRecord(node, incomplete), incomplete });
           own.setDescribedRecordUri(selectedUri);
@@ -147,7 +147,7 @@ export function useRecordPivotWorkspace(
             graphs: selectedGraphs });
           if (request.signal.aborted) return;
           own.setDescribedRecord(data.rows);
-          void loadSharedUriLabels({ addr: browse.queryTree.attributes.addr ?? "", uris: [selectedUri, ...data.rows.filter(row => row.termType === "uri").map(row => row.value)], preferredLanguage: browse.preferredAlphabetLanguage, signal: request.signal });
+          void loadSharedUriLabels({ addr: browse.queryTree.attributes.addr ?? "", uris: [selectedUri, ...data.rows.filter(row => row.termType === "uri").map(row => row.value)], preferredLanguage: browse.preferredAlphabetLanguage, signal: request.signal }).catch(() => {});
           own.setDescribedRecordUri(selectedUri);
           own.setRecordDescriptionSnapshot({ key: currentRecordDescriptionKey, uri: selectedUri,
             xml: data.xml, incomplete: data.incomplete });

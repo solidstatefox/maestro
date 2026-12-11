@@ -224,6 +224,7 @@ export type BifFunctionMetadata = {
 };
 export type GraphServerMetadata = {
   schemaVersion: 2; endpoint: string; discoveredAt: string; software: GraphServerSoftware;
+  reasoning: GraphServerReasoningCapabilities;
   bif: { complete: true; functionCount: number; functions: BifFunctionMetadata[] };
   responseDigest: string;
   metadataDigest: string;

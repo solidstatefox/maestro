@@ -152,7 +152,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
   // Never display capabilities from a different endpoint during selection
   // changes or while an older metadata object is being hydrated.
   const effectiveGraphMetadata =
-    (selectedGraphServer?.metadata?.endpoint === selectedGraphServer?.url?.trim() ? selectedGraphServer.metadata : null) ??
+    (selectedGraphServer && selectedGraphServer.metadata?.endpoint === selectedGraphServer.url?.trim() ? selectedGraphServer.metadata : null) ??
     (discoveredGraphMetadata?.endpoint === selectedGraphServer?.url?.trim() ? discoveredGraphMetadata : null);
   const reasoningCapabilities = effectiveGraphMetadata?.reasoning ?? null;
   const {

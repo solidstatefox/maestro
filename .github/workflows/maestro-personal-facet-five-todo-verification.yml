@@ -1,0 +1,61 @@
+name: Maestro Personal facet five TODO verification
+on:
+  push:
+    branches:
+      - feat/selected-maestro-todos-20261205
+    paths:
+      - 'src/lib/maestro-storage.ts'
+      - 'src/canvas/utils/fct-response.ts'
+      - 'src/lib/fct-client.ts'
+      - 'src/lib/facet-decoration-contract.tsx'
+      - 'src/canvas/left/filter-pane.tsx'
+      - 'src/components/ui/left-widget-button-tray.tsx'
+      - 'src/canvas/tab/analyze/page.tsx'
+      - 'src/lib/temporal-property-carrier.ts'
+      - 'src/canvas/left/personal-date-facet.tsx'
+      - 'src/lib/client-facet-providers.ts'
+      - 'src/canvas/left/personal-widget-cards.tsx'
+      - 'src/components/theme-toggle.tsx'
+      - 'src/components/theme-provider.tsx'
+      - 'tests/maestro-personal-facet-five-todos.test.mjs'
+      - 'tests/maestro-temporal-domain-carrier.test.mjs'
+      - 'tests/maestro-theme-selector-preview.test.mjs'
+      - 'tests/maestro-personal-temporal-pagination-scope.test.mjs'
+      - '.github/workflows/maestro-personal-facet-five-todo-verification.yml'
+  pull_request:
+    paths:
+      - 'src/lib/maestro-storage.ts'
+      - 'src/canvas/utils/fct-response.ts'
+      - 'src/lib/fct-client.ts'
+      - 'src/lib/facet-decoration-contract.tsx'
+      - 'src/canvas/left/filter-pane.tsx'
+      - 'src/components/ui/left-widget-button-tray.tsx'
+      - 'src/canvas/tab/analyze/page.tsx'
+      - 'src/lib/temporal-property-carrier.ts'
+      - 'src/canvas/left/personal-date-facet.tsx'
+      - 'src/lib/client-facet-providers.ts'
+      - 'src/canvas/left/personal-widget-cards.tsx'
+      - 'src/components/theme-toggle.tsx'
+      - 'src/components/theme-provider.tsx'
+      - 'tests/maestro-personal-facet-five-todos.test.mjs'
+      - 'tests/maestro-temporal-domain-carrier.test.mjs'
+      - 'tests/maestro-theme-selector-preview.test.mjs'
+      - 'tests/maestro-personal-temporal-pagination-scope.test.mjs'
+      - '.github/workflows/maestro-personal-facet-five-todo-verification.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install exact lockfile dependencies
+        run: npm ci
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+      - name: Run shortlist regression tests
+        run: node --import tsx --test tests/maestro-personal-facet-five-todos.test.mjs tests/maestro-temporal-domain-carrier.test.mjs tests/maestro-theme-selector-preview.test.mjs tests/maestro-personal-temporal-pagination-scope.test.mjs

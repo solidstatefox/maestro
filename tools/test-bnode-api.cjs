@@ -7,14 +7,29 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
 const vm = require('node:vm');
-const filename = path.resolve(process.cwd(), 'src/lib/bnode.ts');
+const filename = path.resolve(process.cwd(), 'src/lib/bnode/index.ts');
 const input = fs.readFileSync(filename, 'utf8');
 const compiled = ts.transpileModule(input, {
   fileName: filename,
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 const moduleExports = {};
-const sandbox = { exports: moduleExports, require, JSON, Map, Error, RegExp, String, Boolean, Array, Object };
+const fctVarExports = {};
+const fctVarFilename = path.resolve(process.cwd(), 'src/lib/fct-inline-expressions.ts');
+const fctVarJs = ts.transpileModule(fs.readFileSync(fctVarFilename, 'utf8'), {
+  fileName: fctVarFilename,
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+vm.runInNewContext(fctVarJs, {
+  exports: fctVarExports,
+  require: (name) => name === "./fct-node-identity" ? { isValidFctNodeId: (id) => /^[a-z][a-z0-9]*$/.test(id) } : require(name),
+}, { filename: fctVarFilename });
+assert.equal(fctVarExports.fctCountVar("a"), "?a_ct");
+assert.equal(fctVarExports.fctOutputCountVar("a"), "?a_out_ct");
+assert.equal(fctVarExports.fctOutputColumnVar("a", "c1"), "?a_out_c1");
+assert.equal(fctVarExports.fctOutputVar("a", "n"), "?a_ct");
+assert.equal(fctVarExports.fctOutputColumnVar("a", "min"), "?a_out_min");
+const sandbox = { exports: moduleExports, require: (name) => name === "../fct-inline-expressions" ? fctVarExports : name === "./lifecycle" ? {} : require(name), JSON, Map, Error, RegExp, String, Boolean, Array, Object };
 vm.runInNewContext(compiled, sandbox, { filename });
 const api = moduleExports;
 
@@ -22,7 +37,7 @@ const role = (project) => ({ localName: 'property-of', getAttribute(name) {
   return name === 'iri' ? 'urn:parent' : name === 'project' ? project : null;
 }});
 assert.equal(api.isStructuralReverseRole(role(null), 'urn:parent'), true);
-assert.equal(api.isStructuralReverseRole(role('yes'), 'urn:parent'), false, '87f3eff: projected role must not anchor blank node');
+assert.equal(api.isStructuralReverseRole(role('yes'), 'urn:parent'), true, 'legacy project attribute is ignored by the structural role contract');
 assert.equal(api.isStructuralReverseRole(role('no'), 'urn:parent'), true);
 assert.equal(api.isStructuralReverseRole(role(null), 'urn:other'), false);
 assert.equal(api.isBlankNodeLabel('_:b1'), true);
@@ -53,19 +68,19 @@ assert.equal(allocate('a-b'), 'sh0');
 assert.equal(allocate('a_b'), 'sh1', 'punctuation-normalization collisions must not occur');
 assert.equal(allocate('ü'), 'sh2', 'generated identifiers must remain SPARQL-safe');
 
-const compiledSelect = 'DEFINE input:inference "facets"\nSELECT DISTINCT ?c1 WHERE { ?c1 <urn:p> ?b . } LIMIT 5';
-const q = api.buildBlankNodeRecordSparql({ compiledSelect, graphs: ['urn:g'], preferredLanguage: 'en', limit: 50 });
+const compiledSelect = 'DEFINE input:inference "facets"\nSELECT DISTINCT (?s1 AS ?a_out_c1) WHERE { ?s1 <urn:p> ?b . } LIMIT 5';
+const q = api.buildBlankNodeRecordSparql({ compiledSelect, candidateNodeId: "a", graphs: ['urn:g'], preferredLanguage: 'en', windowLimit: 50, limit: 50 });
 assert.match(q, /^DEFINE input:inference "facets"\nSELECT \?node/);
-assert.match(q, /BIND\(\?c1 AS \?node\)/);
+assert.match(q, /BIND\(\?a_out_c1 AS \?node\)/);
 assert.match(q, /FILTER\(isBlank\(\?node\)\)/);
 assert.match(q, /GRAPH \?recordGraph \{ \?node \?predicate \?object/);
 assert.match(q, /GRAPH \?recordGraph \{ \?object \?predicate \?node/);
 assert.match(q, /LANGMATCHES\(LANG\(\?object\), "en"\)/);
 assert.match(q, /LIMIT 50$/);
-const local = api.buildBlankNodeRecordSparql({ compiledSelect, graphs: [], preferredLanguage: 'all', limit: 50 });
+const local = api.buildBlankNodeRecordSparql({ compiledSelect, candidateNodeId: "a", graphs: [], preferredLanguage: 'all', windowLimit: 50, limit: 50 });
 assert.doesNotMatch(local, /GRAPH \?recordGraph/);
 assert.match(local, /FILTER\(true\)/);
-assert.throws(() => api.buildBlankNodeRecordSparql({ compiledSelect: 'DESCRIBE ?c1', graphs: [], preferredLanguage: 'en', limit: 50 }));
+assert.throws(() => api.buildBlankNodeRecordSparql({ compiledSelect: 'DESCRIBE ?c1', candidateNodeId: 'a', graphs: [], preferredLanguage: 'en', windowLimit: 50, limit: 50 }));
 
 const records = api.parseBlankNodeRecordBindings([
   { node: { type: 'bnode', value: 'b1' }, predicate: { type: 'uri', value: 'urn:label' }, object: { type: 'literal', value: 'A & B', 'xml:lang': 'en' }, direction: { type: 'literal', value: 'property' } },
@@ -77,7 +92,8 @@ assert.equal(records.length, 2);
 assert.equal(records[0].id, '_:b1');
 assert.equal(records[0].rows.length, 2);
 assert.equal(records[0].rows[1].direction, 'property-of');
-assert.match(records[0].xml, /A &amp; B/);
+assert.equal(records[0].rows[0].value, 'A & B');
+assert.match(api.materializeBlankNodeRecord(records[0], false), /A &amp; B/);
 assert.equal(records[1].id, '_:b2');
 assert.equal(records[1].rows.length, 0, 'preserve sibling tabs with no eligible triples');
 console.log('BNode API regression checks passed.');
@@ -120,7 +136,7 @@ const fakeDoc = {
   createElementNS: (_ns, name) => new FakeElement(name),
 };
 const domExports = {};
-const domFilename = path.resolve(process.cwd(), 'src/lib/bnode-dom.ts');
+const domFilename = path.resolve(process.cwd(), 'src/lib/bnode/dom.ts');
 const domJs = ts.transpileModule(fs.readFileSync(domFilename, 'utf8'), {
   fileName: domFilename, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
@@ -129,14 +145,15 @@ const domSandbox = {
   DOMParser: class { parseFromString() { return fakeDoc; } },
   XMLSerializer: class { serializeToString(doc) { return doc.documentElement.toXml(); } },
   require: (name) => name === '@/lib/bnode' ? api : name === '@/lib/fct-view-types'
-    ? { FCT_VIEW_TYPES: { LIST_VALUES: 'list-values' } } : require(name),
+    ? { FCT_VIEW_TYPES: { LIST_VALUES: 'list-values' } }
+    : name === '@/lib/fct-query-clone' ? { snapshotFctQueryXml: (xml) => xml } : require(name),
 };
 vm.runInNewContext(domJs, domSandbox, { filename: domFilename });
 const rebound = domExports.blankNodeRecordListValuesQuery('<query/>', 'urn:parent', 'urn:correct', 22);
-assert.equal(projected.children.length, 0, 'must ignore projected reverse role');
-assert.equal(structural.children.length, 1, 'must bind actual structural reverse role');
-assert.equal(structural.children[0].getAttribute('datatype'), 'uri');
-assert.equal(structural.children[0].textContent, 'urn:correct');
+assert.equal(projected.children.length, 1, 'legacy project attribute must not suppress a structural reverse role');
+assert.equal(structural.children.length, 0, 'only the first matching reverse role receives the URI anchor');
+assert.equal(projected.children[0].getAttribute('datatype'), 'uri');
+assert.equal(projected.children[0].textContent, 'urn:correct');
 assert.equal(mainView.getAttribute('type'), 'list-values');
 assert.equal(mainView.getAttribute('limit'), '22');
 assert.equal(mainView.getAttribute('badges'), null);

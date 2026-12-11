@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { AlertTriangle, Check, Copy, RotateCw } from "lucide-react";
+import { createCopyButton } from "@/components/ui/copy-button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { ScrollArea } from "@/components/ui/base-scroll-area";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { cn } from "cn";
 
 /** Summarize a remote error without losing the original diagnostics. Never display
  * an echoed SPARQL query, stack trace, or HTML response inline in a small widget. */
+const CopyDiagnosticButton = createCopyButton(<><Copy className="size-3.5" aria-hidden="true" />Copy</>, <><Check className="size-3.5" aria-hidden="true" />Copied</>, ["Copy full error", "Copied"]);
 export function shortErrorName(details: string): string {
   const value = details.trim();
   if (!value) return "Unknown error";
@@ -35,18 +36,12 @@ export function isRetryableGatewayError(error: string): boolean {
  * Render in the same place as an existing inline error; errors remain selectable and accessible.
  */
 export function ErrorDetails({ error, prefix, className, onRetry, verbatim = false, iconOnly = false }: { error: string; prefix?: string; className?: string; onRetry?: () => void; verbatim?: boolean; iconOnly?: boolean }) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => { setCopied(false); }, [error]);
   if (!error) return null;
   const summary = shortErrorName(error);
   // The prefix is part of the diagnostic context; do not discard it in the
   // details pane or clipboard (previously "Graph server" was lost on Copy).
   const fullDiagnostic = !verbatim && prefix && !error.trimStart().startsWith(`${prefix}:`)
     ? `${prefix}: ${error}` : error;
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(fullDiagnostic); setCopied(true); }
-    catch { setCopied(false); }
-  };
   return <Popover.Root>
     <Popover.Trigger aria-label={`Error details: ${prefix ? `${prefix}: ` : ""}${summary}`}
       className={cn("inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-left text-xs text-destructive hover:bg-destructive/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring", className)}>
@@ -58,12 +53,8 @@ export function ErrorDetails({ error, prefix, className, onRetry, verbatim = fal
         <Popover.Popup className="w-[min(36rem,calc(100vw-2rem))] rounded-lg border bg-popover p-3 text-popover-foreground shadow-xl outline-none">
           <div className="mb-2 flex items-start justify-between gap-2">
             <strong className="min-w-0 text-sm">{prefix ? `${prefix}: ${summary}` : summary}</strong>
-            <ButtonGroup aria-label="Error actions" className="shrink-0">
-              <Button type="button" variant="outline" size="xs" onClick={() => void copy()} title={copied ? "Copied" : "Copy full error"}
-                aria-label={copied ? "Error copied" : "Copy full error"}>
-                {copied ? <Check className="size-3.5" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
-                {copied ? "Copied" : "Copy"}
-              </Button>
+            <ButtonGroup aria-label="Error actions" className="shrink-0 [&>span>button]:inline-flex [&>span>button]:items-center [&>span>button]:gap-1 [&>span>button]:rounded-md [&>span>button]:border [&>span>button]:border-input [&>span>button]:bg-background [&>span>button]:px-2 [&>span>button]:py-1 [&>span>button]:text-xs [&>span>button]:hover:bg-accent [&>span>button]:hover:text-accent-foreground">
+              <span><CopyDiagnosticButton text={fullDiagnostic} /></span>
               {onRetry && (iconOnly || isRetryableGatewayError(error)) && <Button type="button" variant="outline" size="xs"
                 onClick={onRetry} title="Retry this component only" aria-label="Retry this component only">
                 <RotateCw className="size-3.5" aria-hidden="true" />Retry

@@ -35,7 +35,7 @@ import { Dialog, DialogClose, DialogFooter, DialogContent, DialogDescription, Di
 import { toast } from "@/components/ui/toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Label } from "@/components/ui/label";
-import { Check, ChevronDown, Network, Link, CirclePlay, AtSign, X, LoaderCircle, ArrowLeft, ArrowRight, ClockArrowRight, Clock1, Clock2, Clock3, Clock4, Clock5, Clock6, Clock7, Clock8, Clock9, Clock10, Clock11, Clock12, Home, CornerDownLeft, RotateCw, RefreshCw, Bookmark, User, LogOut, KeyRound, Eye, EyeOff, Info, WandSparkles } from "lucide-react";
+import { Check, Copy, ChevronDown, Network, Link, CirclePlay, AtSign, X, LoaderCircle, ArrowLeft, ArrowRight, ClockArrowRight, Clock1, Clock2, Clock3, Clock4, Clock5, Clock6, Clock7, Clock8, Clock9, Clock10, Clock11, Clock12, Home, BrushCleaning, CornerDownLeft, RotateCw, RefreshCw, Bookmark, User, LogOut, KeyRound, Eye, EyeOff, Info, WandSparkles } from "lucide-react";
 import { shortenCount } from "@/lib/utils";
 import { canonicalQueryIdentityXml } from "@/lib/query-identity";
 import { AuthType, clearPersonalAuthSession, graphForPrefix } from "@/lib/personal-auth";
@@ -44,10 +44,12 @@ import { graphServerUrlMatches } from "@/lib/graph-server-health";
 
 import { Button } from "@/components/ui/button";
 import { noteMaestroClipboardCopy } from "@/lib/recent-clipboard";
+import { createCopyButton } from "@/components/ui/copy-button";
 
 import { serializeFctQuery } from "@/lib/fct-query-api";
 
 // SPARQL shares enough query syntax with SQL for useful keyword/string highlighting.
+
 
 const MAESTRO_ALPHABET_LANGUAGES = maestroLanguages;
 // Runtime bookmark shortcuts use Lucide's dynamic loader instead of importing
@@ -162,6 +164,8 @@ const TEXT_SEARCH_NAME_PROPERTIES = [
 
 import { SettingsPane } from "@/canvas/sheet/settings-pane";
 import type { AppBarWorkspace } from "@/canvas/controllers/workspace-interfaces";
+
+const CopyShareButton = createCopyButton(<Copy className="size-4" aria-hidden="true" />, <Check className="size-4" aria-hidden="true" />);
 
 /** UI owned by AppBarSection. State and commands come from the shared workspace controller. */
 export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
@@ -538,6 +542,13 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
               if (centralTab === "groups") setCentralTab("results");
               setSearchPipelineRun((current) => current + 1);
             }} aria-label="Reset query to home" className="size-9 text-muted-foreground hover:bg-accent hover:text-foreground"><Home className="size-4" aria-hidden="true" /></Button>} /><TooltipContent>Reset query</TooltipContent></Tooltip>
+            <Tooltip><TooltipTrigger render={<Button type="button" variant="outline" size="icon" onClick={() => {
+              resetQuery();
+              setSearch("");
+              if (centralTab === "groups") setCentralTab("results");
+              setSearchPipelineRun((current) => current + 1);
+              setGraphText("");
+            }} aria-label="Reset query to home and clear graph" className="size-9 text-muted-foreground hover:bg-accent hover:text-foreground"><BrushCleaning className="size-4" aria-hidden="true" /></Button>} /><TooltipContent>Reset query and clear graph</TooltipContent></Tooltip>
             <Tooltip disableHoverablePopup={false}>
               <TooltipTrigger render={<Button type="button" variant="outline" size="icon" onClick={() => { if (showCancel) cancelMaestroPage(); else void refreshMaestroPage(); }} aria-label={showCancel ? "Cancel pending queries" : "Refresh current query"} className="size-9 text-muted-foreground hover:bg-accent hover:text-foreground">{showCancel ? <X className="size-4" aria-hidden="true" /> : <RotateCw className="size-4" aria-hidden="true" />}</Button>} />
               <TooltipContent className={showCancel || initializationQueries.length ? "!max-w-none max-w-[min(32rem,calc(100vw-1rem))] p-2" : ""}>
@@ -949,27 +960,19 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
             </DialogContent>
         </Dialog>
         <Tooltip>
-          <TooltipTrigger render={
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              aria-label="Copy share link"
-              className="text-muted-foreground hover:text-foreground"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(window.location.href);
-                  noteMaestroClipboardCopy(window.location.href);
-                  setShareLinkCopied(true);
-                  toast.add({ title: "Share link copied", description: "The query URL is on your clipboard.", type: "success" });
-                  window.setTimeout(() => setShareLinkCopied(false), 2500);
-                } catch (error) {
-                  setShareLinkCopied(false);
-                  toast.add({ title: "Could not copy share link", description: error instanceof Error ? error.message : String(error), type: "error" });
-                }
+          <TooltipTrigger render={<span className="inline-flex [&>button]:inline-flex [&>button]:size-8 [&>button]:items-center [&>button]:justify-center [&>button]:rounded-md [&>button]:text-muted-foreground [&>button]:hover:text-foreground">
+            <CopyShareButton text={typeof window === "undefined" ? "" : window.location.href}
+              onCopied={(text) => {
+                noteMaestroClipboardCopy(text);
+                setShareLinkCopied(true);
+                toast.add({ title: "Share link copied", description: "The query URL is on your clipboard.", type: "success" });
+                window.setTimeout(() => setShareLinkCopied(false), 1800);
               }}
-            >{shareLinkCopied ? <Check aria-hidden="true" /> : <Link aria-hidden="true" />}</Button>
-          } />
+              onError={(error) => {
+                setShareLinkCopied(false);
+                toast.add({ title: "Could not copy share link", description: error instanceof Error ? error.message : String(error), type: "error" });
+              }} />
+          </span>} />
           <TooltipContent>{shareLinkCopied ? "Share link copied" : "Copy share link"}</TooltipContent>
         </Tooltip>
         {authSession ? (

@@ -6,6 +6,46 @@ export function fctVar(id: string, suffix?: string): string {
   if (suffix !== undefined && !/^[a-z][a-z0-9_]*$/.test(suffix)) throw new Error("Invalid compiler variable suffix.");
   return `?${id}${suffix ? `_${suffix}` : ""}`;
 }
+
+/** Canonical suffixes for compiler-owned FCT projection variables. */
+export const FCT_VAR_SUFFIX = {
+  COUNT: "ct",
+  OUTPUT_COUNT: "out_ct",
+  OUTPUT_PREFIX: "out",
+  TEXT_VALUE: "text_value",
+  TEXT_PREDICATE: "text_predicate",
+  TEXT_RESOURCE_TYPE: "text_resource_type",
+} as const;
+
+export function fctCountVar(nodeId: string): string {
+  return fctVar(nodeId, FCT_VAR_SUFFIX.COUNT);
+}
+
+export function fctOutputCountVar(nodeId: string): string {
+  return fctVar(nodeId, FCT_VAR_SUFFIX.OUTPUT_COUNT);
+}
+
+export function fctOutputColumnVar(nodeId: string, column: string): string {
+  if (!/^[a-z][a-z0-9_]*$/i.test(column)) throw new Error("Invalid FCT output column.");
+  return fctVar(nodeId, `${FCT_VAR_SUFFIX.OUTPUT_PREFIX}_${column.toLowerCase()}`);
+}
+
+/** Match the translator's historic outputVariable("n") special case. */
+export function fctOutputVar(nodeId: string, column: string): string {
+  return column.toLowerCase() === "n" ? fctCountVar(nodeId) : fctOutputColumnVar(nodeId, column);
+}
+
+export function fctTextValueVar(nodeId: string): string {
+  return fctVar(nodeId, FCT_VAR_SUFFIX.TEXT_VALUE);
+}
+
+export function fctTextPredicateVar(nodeId: string): string {
+  return fctVar(nodeId, FCT_VAR_SUFFIX.TEXT_PREDICATE);
+}
+
+export function fctTextResourceTypeVar(nodeId: string): string {
+  return fctVar(nodeId, FCT_VAR_SUFFIX.TEXT_RESOURCE_TYPE);
+}
 /** This is an expression-only surface, not a SPARQL statement editor.
  * Every byte must belong to the restricted scalar-expression token language. */
 export function allowedBifFunctionsFromChain(functionChain?: string): ReadonlySet<string> {

@@ -32,3 +32,34 @@ test('actual FCT XML round-trip keeps the entire escaped predicate and its cache
     assert.throws(()=>compileFctXmlToSparql(serializeFctQuery(setQueryViewAttributes(clone,{kindFilter:null}))),/requires kindFilter/);
   } finally {clearMaestroKinds();}
 });
+
+
+test('legacy <view sort> is rejected by both serialization and SPARQL compilation',()=>{
+  const addr='http://dbpedia.org/resource/Daniel_Day-Lewis@https://linkeddata.uriburner.com/sparql';
+  const tree:FctQueryTree={name:'query',attributes:{id:'a',addr},children:[
+    {id:'b',name:'view',attributes:{type:'list',sort:'count'},children:[]}
+  ]};
+  assert.throws(()=>serializeFctQuery(tree),/<view sort> is not supported/);
+  const xml=`<query id="a" addr="${addr}"><view id="b" type="list" sort="count"/></query>`;
+  assert.throws(()=>compileFctXmlToSparql(xml),/<view sort> is not supported/);
+});
+
+test('Kind attributes are limited to Properties and Properties-in views',()=>{
+  const addr='http://dbpedia.org/resource/Daniel_Day-Lewis@https://linkeddata.uriburner.com/sparql';
+  const values:Record<string,string>={
+    kind:'web-url',kindFilter:'isIRI(?value)','kind-property':'web-url',
+    'kindFilter-property':'isIRI(?value)','kind-role':'web-url','kindFilter-role':'isIRI(?value)'
+  };
+  for(const [name,value] of Object.entries(values)){
+    const tree:FctQueryTree={name:'query',attributes:{id:'a',addr},children:[
+      {id:'b',name:'view',attributes:{type:'list',[name]:value},children:[]}
+    ]};
+    assert.throws(()=>serializeFctQuery(tree),/Kind attributes are supported only on Properties and Properties-in views/);
+  }
+  const xml=`<query id="a" addr="${addr}"><view id="b" type="list" kindFilter-property="isIRI(?value)"/></query>`;
+  assert.throws(()=>compileFctXmlToSparql(xml),/Kind attributes are supported only on Properties and Properties-in views/);
+  const allowed:FctQueryTree={name:'query',attributes:{id:'a',addr},children:[
+    {id:'b',name:'view',attributes:{type:'properties-in',kind:'web-url',kindFilter:'isIRI(?value)'},children:[]}
+  ]};
+  assert.doesNotThrow(()=>serializeFctQuery(allowed));
+});

@@ -124,8 +124,9 @@ export function createCooccurringPropertyWidgetQuery(tree: FctQueryTree, propert
   const view = findQueryView(data.children);
   if (!view) return createPersonalFacetValuesQuery(data, propertyUri, "forward", {limit: 300, offset: 0});
   const focus = findGroupCarrier(data)?.parentOfCarrier ?? data;
-  const selectedPath = getPath(indexFctPaths<FctQueryTree | FctQueryNode>(data), focus, selectedId);
-  const countScope: Record<string, string> = selectedPath ? { countAncestor: String(selectedPath.path.length) } : {};
+  const countCarrierId = "id" in focus ? focus.id : focus.attributes.id ?? "";
+  if (!/^[a-z][a-z0-9]*$/.test(countCarrierId)) throw new Error("Co-occurring tag counts require a canonical focus node ID.");
+  const countExpression = `COUNT(DISTINCT ?${countCarrierId})`;
   const stripView = (nodes: FctQueryNode[]): FctQueryNode[] => nodes
     .filter(node => node.name !== "view")
     .map(node => ({ ...node, attributes: { ...node.attributes }, children: stripView(node.children) }));
@@ -135,11 +136,11 @@ export function createCooccurringPropertyWidgetQuery(tree: FctQueryTree, propert
     const children = nodes.map(node => ({ ...node, attributes: { ...node.attributes }, children: withProjection(node.children) }));
     if (!inserted && nodes.some(node => node.id === selectedId && node.name === "property" && node.attributes.iri === propertyUri)) {
       inserted = true;
-      // Deprecated: retain the legacy count-sorted tag-cloud projection until its producer supplies an explicit expression.
       const legacyAttributes = Object.fromEntries(Object.entries(view.attributes)
-        .filter(([key]) => !["count-expr", "sort-asc", "sort-desc", "countAncestor"].includes(key)));
+        .filter(([key]) => !["count-expr", "sort-asc", "sort-desc", "countAncestor", "kind", "kindFilter", "kind-property", "kindFilter-property", "kind-role", "kindFilter-role"].includes(key)));
       children.push({ id: `tag-cloud-projection-${encodeURIComponent(propertyUri)}`, name: "property",
-        attributes: { iri: propertyUri }, children: [{ ...view, attributes: { ...legacyAttributes, type: FCT_VIEW_TYPES.LIST, sort: "count", offset: "0", limit: "300", ...countScope }, children: [] }] });
+        attributes: { iri: propertyUri }, children: [{ ...view, attributes: { ...legacyAttributes, type: FCT_VIEW_TYPES.LIST,
+          "sort-desc": countExpression, "count-expr": countExpression, offset: "0", limit: "300" }, children: [] }] });
     }
     return children;
   };
@@ -337,14 +338,14 @@ export function createPersonalFacetValuesQuery(
   const countExpression = `COUNT(DISTINCT ?${countCarrierId})`;
   return setQueryViewAttributes(values, {
     type: FCT_VIEW_TYPES.LIST,
-    sort: null, "sort-asc": null, "sort-desc": countExpression,
+    "sort-asc": null, "sort-desc": countExpression,
     "count-expr": countExpression,
     limit: String(paging.limit), offset: String(paging.offset),
   });
 }
 
 /** @deprecated Retained for the existing Group By value-list contract. Keep
- * Categories hierarchy, Subjects/Objects counts, and grouped membership behavior
+ * Categories hierarchy and grouped membership behavior
  * unchanged until a replacement projection is designed and verified. */
 export function createGroupValuesQuery(
   sourceTree: FctQueryTree,
@@ -360,7 +361,9 @@ export function createGroupValuesQuery(
     if (!/^[a-z][a-z0-9]*$/.test(countCarrierId)) throw new Error("Categories count requires a canonical focus node ID.");
     const countExpression = `COUNT(DISTINCT ?${countCarrierId})`;
     return setQueryViewAttributes(tree, {
-      type: FCT_VIEW_TYPES.CLASSES, sort: null, "sort-asc": null, "sort-desc": countExpression,
+      type: FCT_VIEW_TYPES.CLASSES, kind: null, kindFilter: null,
+      "kind-property": null, "kindFilter-property": null, "kind-role": null, "kindFilter-role": null,
+      "sort-asc": null, "sort-desc": countExpression,
       limit: String(paging.limit), offset: String(paging.offset),
     });
   }
@@ -395,9 +398,9 @@ function projectTransportedGroupMember(source: FctQueryTree, option: GroupByOpti
   const bound = { ...clean, children: bind(clean.children) };
   if (!targetSeen || (option.parentId !== clean.attributes.id && !findQueryNode(clean.children, option.parentId)))
     throw new Error("The transported group path is no longer in the live FCT query.");
-  return moveFctView(bound, option.parentId === clean.attributes.id ? null : option.parentId, {
-    ...originalView.attributes, type: FCT_VIEW_TYPES.LIST, sort: "", offset: "0",
-  });
+  const memberViewAttributes: Record<string, string> = { ...originalView.attributes, type: FCT_VIEW_TYPES.LIST, offset: "0" };
+  for (const key of ["kind", "kindFilter", "kind-property", "kindFilter-property", "kind-role", "kindFilter-role"]) delete memberViewAttributes[key];
+  return moveFctView(bound, option.parentId === clean.attributes.id ? null : option.parentId, memberViewAttributes);
 }
 
 export function createGroupMemberQuery(
@@ -724,7 +727,12 @@ export function createDistinctCountQuery(
         const attributes = { ...node.attributes };
         delete attributes.order;
         delete attributes["order-results"];
-        delete attributes.sort;
+        delete attributes.kind;
+        delete attributes.kindFilter;
+        delete attributes["kind-property"];
+        delete attributes["kindFilter-property"];
+        delete attributes["kind-role"];
+        delete attributes["kindFilter-role"];
         return {
           ...node,
           attributes: {

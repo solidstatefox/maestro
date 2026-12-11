@@ -1,14 +1,18 @@
 "use client";
 
-import { ThemeProvider as NextThemesProvider, useTheme } from "next-themes";
-import type { ComponentProps } from "react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { initializeMaestroStorage, maestroStorageGet } from "@/lib/maestro-storage";
+import type { ReactNode } from "react";
+import { initializeMaestroStorage, maestroStorageGet, maestroStorageSet } from "@/lib/maestro-storage";
 
 export const MAESTRO_VISUAL_THEMES = ["default","nexus","tally","moxie","muse","quanta","wander"] as const;
 export type MaestroVisualTheme = (typeof MAESTRO_VISUAL_THEMES)[number];
 export const MAESTRO_VISUAL_THEME_LABELS: Record<MaestroVisualTheme,string> = {default:"Default",nexus:"NEXUS",tally:"Tally",moxie:"Moxie",muse:"Muse",quanta:"Quanta",wander:"Wander"};
 export function isMaestroVisualTheme(value:string|null|undefined):value is MaestroVisualTheme { return !!value && (MAESTRO_VISUAL_THEMES as readonly string[]).includes(value); }
+
+export type MaestroColorMode = "light" | "dark" | "system";
+export function isMaestroColorMode(value:string|null|undefined):value is MaestroColorMode {
+  return value === "light" || value === "dark" || value === "system";
+}
 const MAESTRO_VISUAL_THEME_STORAGE_KEY = "maestro:visual-theme:v1";
 const COLOR_MODE_STORAGE_KEY = "theme";
 
@@ -16,60 +20,107 @@ let markThemeSettingsRestored!: () => void;
 export const maestroThemeSettingsRestored = new Promise<void>(resolve => { markThemeSettingsRestored = resolve; });
 let themeSettingsRestoreStarted = false;
 
-type MaestroVisualThemeContextValue = {
+type MaestroThemeContextValue = {
   visualTheme: MaestroVisualTheme;
   setVisualTheme: (theme: MaestroVisualTheme) => void;
+  colorMode: MaestroColorMode;
+  setColorMode: (mode: MaestroColorMode) => void;
 };
-const MaestroVisualThemeContext = createContext<MaestroVisualThemeContextValue | null>(null);
+const MaestroThemeContext = createContext<MaestroThemeContextValue | null>(null);
 
 export function useMaestroVisualTheme() {
-  const context = useContext(MaestroVisualThemeContext);
+  const context = useContext(MaestroThemeContext);
   if (!context) throw new Error("useMaestroVisualTheme must be used within ThemeProvider");
-  return context;
+  return { visualTheme: context.visualTheme, setVisualTheme: context.setVisualTheme };
+}
+export function useMaestroColorMode() {
+  const context = useContext(MaestroThemeContext);
+  if (!context) throw new Error("useMaestroColorMode must be used within ThemeProvider");
+  return { colorMode: context.colorMode, setColorMode: context.setColorMode };
 }
 
-/** Restore both Maestro's visual theme and next-themes color mode from the
- * hydrated browser store. The readiness promise gates browser-layout
- * preferences so no layout preference can become visible ahead of the theme.
+function applyColorMode(mode: MaestroColorMode): void {
+  const dark = mode === "dark" || (mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const root = document.documentElement;
+  root.classList.toggle("dark", dark);
+  root.style.colorScheme = dark ? "dark" : "light";
+}
+
+/** IndexedDB is hydrated once. The pre-React bootstrap has already applied
+ * these same values to the document; this component restores React state only.
  */
-function ThemeSettingsRestorer({ setVisualThemeState }: { setVisualThemeState: (theme: MaestroVisualTheme) => void }) {
-  const { setTheme } = useTheme();
+function ThemeSettingsRestorer({
+  setVisualThemeState, setColorModeState, setReady,
+}: {
+  setVisualThemeState: (theme: MaestroVisualTheme) => void;
+  setColorModeState: (mode: MaestroColorMode) => void;
+  setReady: (ready: boolean) => void;
+}) {
   useEffect(() => {
     if (themeSettingsRestoreStarted) return;
     themeSettingsRestoreStarted = true;
-    void initializeMaestroStorage().then(() => {
-      const storedVisual = maestroStorageGet(MAESTRO_VISUAL_THEME_STORAGE_KEY);
-      const visualTheme = isMaestroVisualTheme(storedVisual) ? storedVisual : "default";
-      const storedColorMode = maestroStorageGet(COLOR_MODE_STORAGE_KEY);
-      document.documentElement.dataset.maestroTheme = visualTheme;
-      setVisualThemeState(visualTheme);
-      if (storedColorMode === "light" || storedColorMode === "dark" || storedColorMode === "system") {
-        setTheme(storedColorMode);
-      }
-    }).catch(() => {
-      // Keep the already-bootstrapped theme and allow startup to continue if
-      // browser storage is unavailable.
-    }).finally(() => {
-      markThemeSettingsRestored();
-    });
-  }, [setTheme, setVisualThemeState]);
+    const restoreFromIndexedDb = () => {
+      void initializeMaestroStorage().then(() => {
+        const storedVisual = maestroStorageGet(MAESTRO_VISUAL_THEME_STORAGE_KEY);
+        const storedMode = maestroStorageGet(COLOR_MODE_STORAGE_KEY);
+        setVisualThemeState(isMaestroVisualTheme(storedVisual) ? storedVisual : "default");
+        setColorModeState(isMaestroColorMode(storedMode) ? storedMode : "system");
+        setReady(true);
+      }).catch(() => {
+        setVisualThemeState("default");
+        setColorModeState("system");
+        setReady(true);
+      }).finally(() => {
+        markThemeSettingsRestored();
+      });
+    };
+    const root = document.documentElement;
+    if (root.dataset.maestroThemeReady === "true") {
+      restoreFromIndexedDb();
+    } else {
+      window.addEventListener("maestro-theme-bootstrap-ready", restoreFromIndexedDb, { once: true });
+    }
+  }, [setColorModeState, setReady, setVisualThemeState]);
   return null;
 }
 
-export function ThemeProvider({ children, ...props }: ComponentProps<typeof NextThemesProvider>) {
+export function ThemeProvider({ children }: { children: ReactNode }) {
   const [visualTheme, setVisualThemeState] = useState<MaestroVisualTheme>("default");
+  const [colorMode, setColorModeState] = useState<MaestroColorMode>("system");
+  const [ready, setReady] = useState(false);
 
   const setVisualTheme = useCallback((next: MaestroVisualTheme) => {
     setVisualThemeState(next);
     document.documentElement.dataset.maestroTheme = next;
-    try { window.localStorage.setItem(MAESTRO_VISUAL_THEME_STORAGE_KEY, next); } catch { /* active session still updates */ }
+    maestroStorageSet(MAESTRO_VISUAL_THEME_STORAGE_KEY, next);
   }, []);
-  const contextValue = useMemo(() => ({ visualTheme, setVisualTheme }), [visualTheme, setVisualTheme]);
+  const setColorMode = useCallback((next: MaestroColorMode) => {
+    if (!isMaestroColorMode(next)) return;
+    setColorModeState(next);
+    applyColorMode(next);
+    maestroStorageSet(COLOR_MODE_STORAGE_KEY, next);
+  }, []);
 
-  return <NextThemesProvider {...props}>
-    <MaestroVisualThemeContext.Provider value={contextValue}>
-      <ThemeSettingsRestorer setVisualThemeState={setVisualThemeState} />
+  // Do not let React apply a provisional default before IndexedDB has restored
+  // the mode already applied by the pre-React document bootstrap.
+  useEffect(() => {
+    if (!ready) return;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => applyColorMode(colorMode);
+    apply();
+    if (colorMode !== "system") return;
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, [colorMode, ready]);
+
+  const contextValue = useMemo(() => ({ visualTheme, setVisualTheme, colorMode, setColorMode }),
+    [visualTheme, setVisualTheme, colorMode, setColorMode]);
+
+  return (
+    <MaestroThemeContext.Provider value={contextValue}>
+      <ThemeSettingsRestorer setVisualThemeState={setVisualThemeState}
+        setColorModeState={setColorModeState} setReady={setReady} />
       {children}
-    </MaestroVisualThemeContext.Provider>
-  </NextThemesProvider>;
+    </MaestroThemeContext.Provider>
+  );
 }

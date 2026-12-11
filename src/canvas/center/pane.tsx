@@ -131,6 +131,9 @@ export function QueryContextValidationNotice({ workspace }: { workspace: Workspa
 export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceController }) {
   const [inspectorProviderKind, setInspectorProviderKind] = useState<ProviderKind>("policies");
   const [ribbonInspectorXml,setRibbonInspectorXml]=useState(false);
+  const [liveQueryXmlEditing, setLiveQueryXmlEditing] = useState(false);
+  const [liveQueryXmlDraft, setLiveQueryXmlDraft] = useState("");
+  const [liveQueryXmlError, setLiveQueryXmlError] = useState("");
   const {
     activeBreadcrumbIndex,
     activeLeafId,
@@ -273,6 +276,8 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
         endpoints: workspace.fctEndpoints, batchSize: workspace.resultsBatchSize, limits: workspace.ribbonDiscoveryLimits, providerKind: inspectorProviderKind,
         analysisClasses: workspace.ribbonInspectorAnalysisClasses, contextualProviders: workspace.ribbonInspectorProviders })
     : null;
+  const isLiveBrowseQueryXml = workspaceTab === "browse" && centralTab === "view-query" &&
+    querySourceFormat === "xml" && !ribbonSource;
 
   const { renderScopeValueBadge, renderRootBreadcrumb, renderPathBreadcrumb } = createBreadcrumbRenderers(workspace);
   return (
@@ -380,6 +385,7 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                   className="min-h-0 flex-1 overflow-auto p-3"
                 >
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <ButtonGroup aria-label="Query source format" className="flex h-auto min-w-0 flex-wrap gap-1">
                       <Toggle pressed={querySourceFormat === "xml"} onPressedChange={(pressed) => { if (pressed) { setQuerySourceFormat("xml"); } }} className="rounded-none border-0 px-3 py-1.5 text-xs">XML</Toggle>
                       <Toggle pressed={querySourceFormat === "sparql"} onPressedChange={(pressed) => { if (pressed) { setQuerySourceFormat("sparql"); } }} className="rounded-none border-0 px-3 py-1.5 text-xs">SPARQL</Toggle>
@@ -394,7 +400,21 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                         onPressedChange={(pressed) => { if (pressed) setQuerySourceFormat(value); }}
                         className="h-auto min-w-0 whitespace-normal rounded-none border-0 px-3 py-1.5 text-xs">{label}</Toggle>)}
                     </ButtonGroup>
-                    <button type="button" onClick={() => { setCentralTab(groupByPropertyUri ? "groups" : "results"); setQueryTreeOpen(true); }} className="shrink-0 rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-accent">Back to Query</button>
+                    <button type="button" onClick={() => { setCentralTab(groupByPropertyUri ? "groups" : "results"); setQueryTreeOpen(true); }} className="rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-accent">Back to Query</button>
+                    {isLiveBrowseQueryXml && liveQueryXmlEditing && <div className="ml-auto flex shrink-0 items-center gap-2">
+                      <button type="button" onClick={() => {
+                        try {
+                          workspace.applyLiveQueryXml(liveQueryXmlDraft);
+                          setLiveQueryXmlEditing(false);
+                          setLiveQueryXmlError("");
+                        } catch (error) {
+                          setLiveQueryXmlError(error instanceof Error ? error.message : String(error));
+                        }
+                      }} className="rounded-md border border-input bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90">Update</button>
+                      <button type="button" onClick={() => { setLiveQueryXmlEditing(false); setLiveQueryXmlDraft(""); setLiveQueryXmlError(""); }}
+                        className="rounded-md border border-input px-3 py-1.5 text-xs hover:bg-accent">Cancel</button>
+                    </div>}
+                    </div>
                   </div>
                   {ribbonSource && <div className="mb-2 space-y-1 text-xs text-muted-foreground">
                     {querySourceFormat === "providers-sparql" && <label className="flex flex-wrap items-center gap-2">
@@ -409,14 +429,25 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                     <p>{ribbonSource.note}</p>
                     {ribbonSource.addr && <p className="break-all">Execution address: {ribbonSource.addr}</p>}
                   </div>}
+                  {isLiveBrowseQueryXml && liveQueryXmlEditing && liveQueryXmlError && <p role="alert" className="mb-2 text-xs text-destructive">{liveQueryXmlError}</p>}
                   <CodeBlock
-                    className="h-full min-h-0"
+                    className={`h-full min-h-0 ${isLiveBrowseQueryXml && !liveQueryXmlEditing ? "cursor-pointer" : ""}`}
+                    onClick={(event) => {
+                      if (!isLiveBrowseQueryXml || liveQueryXmlEditing) return;
+                      if ((event.target as HTMLElement).closest("button, a")) return;
+                      setLiveQueryXmlDraft(prettyQueryXml);
+                      setLiveQueryXmlError("");
+                      setLiveQueryXmlEditing(true);
+                    }}
+                    title={isLiveBrowseQueryXml && !liveQueryXmlEditing ? "Click to edit the live FCT query XML" : undefined}
+                    editable={isLiveBrowseQueryXml && liveQueryXmlEditing}
+                    onChange={isLiveBrowseQueryXml && liveQueryXmlEditing ? setLiveQueryXmlDraft : undefined}
                     executionAddr={querySourceFormat === "sparql" ? sparqlExecutionAddr : ribbonSource ? ribbonSource.addr : queryTree.attributes.addr}
                     language={((ribbonSource?.xml && ribbonInspectorXml) || querySourceFormat === "xml" || querySourceFormat === "alphabet-xml" || querySourceFormat === "list-values-xml" || querySourceFormat === "response") ? "xml" : "sparql"}
-                    code={ribbonSource ? (ribbonInspectorXml && ribbonSource.xml ? ribbonSource.xml : ribbonSource.code) : querySourceFormat === "xml" ? prettyQueryXml
+                    code={isLiveBrowseQueryXml && liveQueryXmlEditing ? liveQueryXmlDraft : ribbonSource ? (ribbonInspectorXml && ribbonSource.xml ? ribbonSource.xml : ribbonSource.code) : querySourceFormat === "xml" ? prettyQueryXml
                       : querySourceFormat === "sparql" ? sourceSparql
                       : querySourceFormat === "alphabet-xml" ? xmlFormat(alphabetQueryXml, { indentation: "  " })
-                      : querySourceFormat === "list-values-xml" && showResultBadges ? xmlFormat(resultsListValuesXml, { indentation: "  " })
+                      : querySourceFormat === "list-values-xml" && showResultBadges ? (resultsListValuesXml ? xmlFormat(resultsListValuesXml, { indentation: "  " }) : "<!-- No Merged Values XML source was generated. The page may have no eligible URI/literal terms; inspect browser diagnostics if unexpected. -->")
                       : querySourceFormat === "list-values-sparql" && showResultBadges ? resultsListValuesSparql
                       : querySourceFormat === "response" ? resultsRawResponse
                       : alphabetSparql}

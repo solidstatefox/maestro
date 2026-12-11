@@ -152,6 +152,13 @@ export function useRecordPivotWorkspace(
       } catch (error) {
         if (request.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) return;
         own.blankNodeContext.fail(currentRecordDescriptionKey);
+        const failure = error as Error & { diagnostics?: import("@/lib/bnode/client-record").BlankNodeRecordDiagnostics };
+        if (failure.diagnostics) own.setRecordDebug(current => ({ ...current,
+          xml: failure.diagnostics!.sourceXml,
+          compiledSparql: failure.diagnostics!.compiledSparql,
+          sparql: failure.diagnostics!.query,
+          diagnostic: JSON.stringify(failure.diagnostics, null, 2),
+        }));
         own.setRecordDescriptionError(error instanceof Error ? error.message : String(error));
       } finally {
         if (!request.signal.aborted) own.setIsDescribing(false);

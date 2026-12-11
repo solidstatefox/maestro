@@ -106,7 +106,7 @@ export function useRecordPresentationState(preferredAlphabetLanguage: string, li
   const [recordServiceDom, setRecordServiceDom] = useState<{tabs: HTMLElement; host: HTMLElement} | null>(null);
   const activeServiceRecordRef = useRef("");
   const formattedRecordContainerRef = useRef<HTMLDivElement>(null);
-  const [recordDebug, setRecordDebug] = useState({ xml: "", sparql: "", compiledSparql: "", formatterXml: "", formatterSparql: "", policyDiscovery: "", templateLookup: "", commonPopulationXml: "", commonCountSparql: "", commonValuesSparql: "" });
+  const [recordDebug, setRecordDebug] = useState({ xml: "", sparql: "", compiledSparql: "", diagnostic: "", formatterXml: "", formatterSparql: "", policyDiscovery: "", templateLookup: "", commonPopulationXml: "", commonCountSparql: "", commonValuesSparql: "" });
   return { formattedRecordHtml, setFormattedRecordHtml, recordLabelRevision, setRecordLabelRevision, formattedRecordButtonsHtml, setFormattedRecordButtonsHtml, recordFormatPreviews, setRecordFormatPreviews, recordFormatMenuOpen, setRecordFormatMenuOpen, recordControlsOpen, setRecordControlsOpen, recordFormatError, setRecordFormatError, bookmarkQueryDebugOpen, setBookmarkQueryDebugOpen, bookmarkQueryDebug, setBookmarkQueryDebug, recordServices, setRecordServices, recordServiceTab, setRecordServiceTab, recordServiceResults, setRecordServiceResults, recordServiceArguments, setRecordServiceArguments, recordServiceDom, setRecordServiceDom, recordDebug, setRecordDebug, recordUriLabelCacheRef, activeServiceRecordRef, formattedRecordContainerRef };
 }
 

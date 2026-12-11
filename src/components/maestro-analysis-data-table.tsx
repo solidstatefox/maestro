@@ -5,6 +5,7 @@ import {CompactSelection,DataEditor,GridCellKind,getDefaultTheme,type GridCell,t
 import { useMaestroVisualTheme } from "@/components/theme-provider";
 import { ArrowDownAZ, ArrowDownZA, ArrowDown01, ArrowDown10, ClockArrowUp, ClockArrowDown, CalendarArrowUp, CalendarArrowDown, CableCar, Letters, Numbers, CalendarClock, Calendar, Clock, Link, Image, HatGlasses } from "lucide-react";
 import { MAESTRO_DATATYPE_ICONS } from "@/constants";
+import { analysisHeaderButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import type { FctSortKind } from "@/lib/fct-sort-kind";
 
 export type MaestroDataKind="text"|"numeric"|"datetime"|"date"|"time"|"uri"|"image"|"bnode";
@@ -59,6 +60,13 @@ function createGridTheme(isDark:boolean):Theme{
   linkColor:color("--primary",isDark?"#7aa2f7":"#2563eb"),
  };
 }
+function measuredTextWidth(value:string):number {
+ return Array.from(value).reduce((width,ch)=>width+(
+  /[MW@#%]/.test(ch)?10:/[il.,'|]/.test(ch)?4:/[^\x00-\x7f]/.test(ch)?13:7
+ ),0);
+}
+function clampColumnWidth(width:number):number{return Math.max(88,Math.min(900,Math.ceil(width)));}
+
 function nodeTitle(node:ReactNode):string|undefined{
  if(!isValidElement(node))return undefined;
  const title=(node.props as {title?:unknown}).title;
@@ -123,10 +131,37 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   return [...ordered,...columns.filter(column=>!present.has(column.id))];
  },[columns,columnOrder]);
  const sourceColumnIndices=useMemo(()=>orderedColumns.map(column=>columns.findIndex(item=>item.id===column.id)),[orderedColumns,columns]);
+ const measuredColumnWidths=useMemo(()=> {
+  const result=new Map<string,number>();
+  orderedColumns.forEach((column,index)=>{
+   let width=0;
+   if(compactColumns){
+    // Measure the complete header: label, datatype icon, breadcrumb minus action,
+    // sort/dropdown trigger, inter-item gaps, and horizontal padding.
+    const datatypeWidth=14;
+    const breadcrumbActionWidth=column.heading?28:0;
+    const sortActionWidth=column.sortNodeId&&onSortChange?28:0;
+    const contentGaps=column.heading?12:8;
+    const horizontalPadding=12;
+    width=measuredTextWidth(column.label)+datatypeWidth+breadcrumbActionWidth+sortActionWidth+contentGaps+horizontalPadding+2;
+   }else{
+    // Expand mode fits the longest displayed cell value in this column.
+    const sourceIndex=sourceColumnIndices[index]??index;
+    for(const row of rows){
+     const cell=row.cellValues?.[sourceIndex];
+     const value=cell?.bubbles?.length?cell.bubbles.join("  "):cell?.display??nodeText(row.cells[sourceIndex]);
+     width=Math.max(width,measuredTextWidth(value));
+    }
+    width+=32;
+   }
+   result.set(column.id,clampColumnWidth(width));
+  });
+  return result;
+ },[orderedColumns,rows,compactColumns,sourceColumnIndices,onSortChange]);
+ useEffect(()=>{setWidths({});},[compactColumns]);
  const gridColumns=useMemo<GridColumn[]>(()=>orderedColumns.map(column=>({
-  id:column.id,title:"",
-  width:compactColumns?Math.min(widths[column.id]??column.width??190,orderedColumns.indexOf(column)===0?180:120):widths[column.id]??column.width??190,
- })),[orderedColumns,widths,compactColumns]);
+  id:column.id,title:"",width:widths[column.id]??measuredColumnWidths.get(column.id)??190,
+ })),[orderedColumns,widths,measuredColumnWidths]);
  const selectedIndices=useMemo(()=>rows.flatMap((row,index)=>selectedKeys.includes(row.key)?[index]:[]),[rows,selectedKeys]);
  const gridSelection=useMemo<GridSelection>(()=>({...activeSelection,
   rows:selectedIndices.reduce((selection,index)=>selection.add(index),CompactSelection.empty()),
@@ -149,7 +184,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   if(selected.size===0){onToggleAll(false);return;}
   rows.forEach((row,index)=>onToggle(row.key,selected.has(index)));
  },[rows,onToggle,onToggleAll,gridSelection]);
- return <div role="region" aria-label={label} className="relative h-full min-h-[320px] w-full overflow-hidden bg-background text-foreground" style={{...tableStyle,backgroundColor:"var(--background)",color:"var(--foreground)"}}
+ return <div role="region" aria-label={label} data-maestro-analysis-table="true" className="relative h-full min-h-[320px] w-full overflow-hidden bg-background text-foreground" style={{...tableStyle,backgroundColor:"var(--background)",color:"var(--foreground)"}}
    onPointerMove={event=>{if(!resizeDrag)return;const width=Math.max(88,Math.min(900,resizeDrag.startWidth+event.clientX-resizeDrag.startX));setWidths(current=>({...current,[resizeDrag.id]:width}));onColumnResize?.(resizeDrag.id,width);}}
    onPointerUp={()=>setResizeDrag(null)} onPointerCancel={()=>setResizeDrag(null)}>
   {/* Opaque DOM headers replace Glide's canvas titles while preserving interactive breadcrumbs. */}
@@ -182,17 +217,18 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
        style={{width:headerWidth,boxSizing:"border-box",backgroundColor:"var(--muted)",opacity:draggedColumnId===column.id?0.55:1}}>
       <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden px-1.5 text-xs font-medium text-foreground">
        <DatatypeIcon kind={column.datatypeKind??"text"}/>
-       <div className="min-w-0 flex-1 truncate">{column.label}</div>
+       <div className="min-w-0 flex-1 whitespace-nowrap">{column.label}</div>
        {column.heading && <div className="inline-flex min-w-0 shrink-0 items-center gap-1">{column.heading}</div>}
       </div>
       {column.sortNodeId&&onSortChange&&<div className="group/sort relative flex h-full shrink-0 items-center">
-       <button type="button" aria-label={active?choices.find(c=>c.desc===active.desc)?.label??"Sorted":"No sort"}
-        title={active?`Priority ${priority+1} · ${activeChoice?.label}`:"No sort"}
-        className="flex size-7 items-center justify-center rounded-none border-l border-border text-muted-foreground hover:bg-accent hover:text-foreground"
-        aria-haspopup="true" aria-expanded={openSortColumnId===column.id}
-        onClick={event=>{event.stopPropagation();setOpenSortColumnId(current=>current===column.id?null:column.id);}}>
-        {activeChoice?<activeChoice.Icon className="size-4" aria-hidden="true"/>:<CableCar className="size-4" aria-hidden="true"/>}
-       </button>
+       {completeFacetButton(analysisHeaderButtonFactory(activeChoice?<activeChoice.Icon className="size-4" aria-hidden="true"/>:<CableCar className="size-4" aria-hidden="true"/>),{
+        "aria-label":active?choices.find(c=>c.desc===active.desc)?.label??"Sorted":"No sort",
+        title:active?`Priority ${priority+1} · ${activeChoice?.label}`:"No sort",
+        "aria-haspopup":true,
+        "aria-expanded":openSortColumnId===column.id,
+        className:"border-l border-border",
+        onClick:event=>{event.stopPropagation();setOpenSortColumnId(current=>current===column.id?null:column.id);},
+       })}
        <div role="group" aria-label={`Sort options for ${column.label}`}
         className={`absolute right-0 top-full z-50 min-w-40 flex-col gap-1 rounded-md border bg-popover p-1 text-popover-foreground shadow-lg ${openSortColumnId===column.id?"flex":"hidden group-hover/sort:flex group-focus-within/sort:flex"}`}>
         <button type="button" aria-pressed={!active}

@@ -1,6 +1,6 @@
 "use client";
 import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
-import { getPredicateDatatypeEvidenceSync } from "@/lib/maestro-storage";
+import { getPredicateDatatypeEvidenceSync, initializeMaestroStorage, subscribePredicateDatatypeRegistry, getPredicateDatatypeRegistryRevision } from "@/lib/maestro-storage";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { retryMaestroComponent } from "@/lib/maestro-component-retry";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
@@ -13,7 +13,7 @@ import { PropertyUsageWidget } from "@/canvas/left/property-usage-widget";
 import { propertyUsageScope } from "@/lib/property-usage-query";
 import { usePersonalFacetProviders } from "@/canvas/left/personal-date-facet";
 import { FACET_ITEM_GAP_CLASS } from "@/canvas/left/facet-layout";
-import { FacetDecorationControl, FacetItemDecoration, useFacetDecorationAction } from "@/lib/facet-decoration-contract";
+import { FacetDecorationControl, FacetItemDecoration, useFacetDecorationAction, hasFacetDecorationAction } from "@/lib/facet-decoration-contract";
 import { fctTermKey } from "@/canvas/utils/fct-response";
 
 import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
@@ -35,7 +35,7 @@ import { selectedFacetCount } from "@/lib/selected-facet-presentation";
 import { buildFctCountSparql } from "@/lib/fct-count-sparql";
 import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { GraphUriTree, buildGraphUriTree, graphTreeParentKeys } from "@/canvas/left/graph-uri-tree";
 import { ButtonGroup } from "@/components/ui/button-group";
 
@@ -171,6 +171,8 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
     toggleClass,
     visibleClassDisplayFacets,
   } = workspace;
+  useSyncExternalStore(subscribePredicateDatatypeRegistry, getPredicateDatatypeRegistryRevision, getPredicateDatatypeRegistryRevision);
+  useEffect(() => { void initializeMaestroStorage(); }, []);
   // Sorting is presentation-only. Do not rerun the SPARQL query when a sort
   // control changes; the lightweight graph projection does not fetch counts.
   // Discover presentation providers for the *existing* Personal facet widgets.
@@ -186,7 +188,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
     return [widget.uri, [...evidence.original, ...evidence.discovered]];
   }));
   const dateFormatEvidence = Object.fromEntries(workspace.personalWidgets.map(widget => [
-    widget.uri, widget.datatypeEvidenceScope === liveFacetQueryXml ? widget.dateFormatEvidence ?? [] : [],
+    widget.uri, getPredicateDatatypeEvidenceSync(widget.uri).dateFormats,
   ]));
   const personalFacetProviders = usePersonalFacetProviders(temporalProperties, liveFacetQueryXml, datatypeEvidence, {
     enabled: workspace.accessCapabilities.canUsePersonalStore && workspace.sharedExecutionReady && !workspace.queryExecutionCancelled && defaultLeftTab === "personal",
@@ -238,7 +240,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
     else {setGroupByPropertyUri(`forward:${RDF_TYPE_URI}`);setCentralTab("groups");}};
   const categoryActions: LeftWidgetTrayAction[] = [
                             { id: "search", onSelect: startCategoryNameSearch, label: "Search categories by name", icon: <Search className="size-4"/>, render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<Search className="size-4" aria-hidden="true" />), {"type":"button", "onClick":(startCategoryNameSearch), "aria-label":"Search for categories by name", })} /><TooltipContent>Start a new search for resources by Category name</TooltipContent></Tooltip> },
-                            { id: "inspector", onSelect:()=>setCategoryInspectorOpen(true), label: "Inspect Categories query", icon: <Code2 className="size-4"/>, render: <QueryInspectorButton controlledOpen={categoryInspectorOpen} onControlledOpenChange={setCategoryInspectorOpen} query={`${queryWithoutPagingXml(FCT_VIEW_TYPES.CLASSES, false, false)}\n<!-- FCT API option: view=classes; tree relationships are loaded separately -->`} filename="categories-fct-query.xml" countQuery={visibleClassDisplayFacets[0]?.uri ? buildFctCountSparql(createDistinctCountQuery(queryTree, "class", visibleClassDisplayFacets[0].uri, undefined, undefined, FCT_VIEW_TYPES.CLASSES)) : undefined} countFilename="categories-first-item-count.sparql" primaryTabLabel="XML" extraQueries={facetQueryInspectorTabs(queryWithoutPagingXml(FCT_VIEW_TYPES.CLASSES, false, false), "categories")} /> },
+                            { id: "inspector", onSelect:()=>setCategoryInspectorOpen(true), label: "Inspect Categories query", icon: <Code2 className="size-4"/>, render: <QueryInspectorButton controlledOpen={categoryInspectorOpen} onControlledOpenChange={setCategoryInspectorOpen} query={`${queryWithoutPagingXml(FCT_VIEW_TYPES.CLASSES, false, false)}\n<!-- FCT API option: view=classes; tree relationships are loaded separately -->`} filename="categories-fct-query.xml" codeOwner="Categories" codeDescription="FCT and supporting SPARQL used to populate the Categories facet and its hierarchy." countQuery={visibleClassDisplayFacets[0]?.uri ? buildFctCountSparql(createDistinctCountQuery(queryTree, "class", visibleClassDisplayFacets[0].uri, undefined, undefined, FCT_VIEW_TYPES.CLASSES)) : undefined} countFilename="categories-first-item-count.sparql" primaryTabLabel="XML" extraQueries={facetQueryInspectorTabs(queryWithoutPagingXml(FCT_VIEW_TYPES.CLASSES, false, false), "categories")} /> },
                             { id: "facet-presentation", onSelect:classPresentation.toggle, label: "Facet provider presentation", when: Boolean(classPresentation.provider), icon: <Network className="size-4"/>, render: <FacetPresentationButton presentation={classPresentation}/> },
                             { id: "tree", onSelect:toggleCategoryTree, label: "Toggle category tree", icon: <Network className="size-4"/>, render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(categoriesTreeMode ? <List className="size-4" aria-hidden="true" /> : <Network className="size-4" aria-hidden="true" />), {"type":"button", "aria-pressed":(categoriesTreeMode), "onClick":(toggleCategoryTree), "className":(categoriesTreeMode ? "border-sky-300 bg-sky-100 text-sky-800 hover:bg-sky-100 hover:text-sky-800 dark:border-sky-700 dark:bg-sky-900/70 dark:text-sky-100 dark:hover:bg-sky-900/70 dark:hover:text-sky-100" : ""), "aria-label":(categoriesTreeMode ? "Show categories as a flat list" : "Show categories as a superclass tree")})} /><TooltipContent>{categoriesTreeMode ? "Show flat category list" : "Show category tree (superclass path of each category, up to the root)"}</TooltipContent></Tooltip> },
                             { id: "expand", onSelect:toggleCategoryExpansion, disabled:categoryTreeParentKeys.length===0, label: "Expand or collapse categories", icon: <ChevronsUpDown className="size-4"/>, when: categoriesTreeMode, render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(categoryTreeAllCollapsed ? <ChevronsUpDown className="size-4" aria-hidden="true" /> : <ChevronsDownUp className="size-4" aria-hidden="true" />), {"type":"button", "disabled":(categoryTreeParentKeys.length === 0), "onClick":(toggleCategoryExpansion), "className":"disabled:cursor-not-allowed disabled:opacity-0 group-hover/header:disabled:opacity-40", "aria-label":(categoryTreeAllCollapsed ? "Open all categories" : "Collapse all categories")})} /><TooltipContent>{categoryTreeAllCollapsed ? "Open all" : "Collapse all"}</TooltipContent></Tooltip> },
@@ -462,7 +464,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                                 <LeftWidgetButtonTray threshold={4} actions={[
                                   { id: "inspector", label: "Inspect role query", icon: <Code2 className="size-4"/>, render: <QueryInspectorButton
                                     query={roleInspectorXml}
-                                    filename="personal-role-values-fct-query.xml"
+                                    filename="personal-role-values-fct-query.xml" codeOwner="Personal roles" codeDescription="FCT and SPARQL used to retrieve resources linked to the current resource by this incoming predicate."
                                     label="View Personal role values query"
                                     language="xml"
                                     primaryTabLabel="XML"
@@ -478,7 +480,8 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                                           setCentralTab("groups");
                                         }
                                       }), "className":(isGroupByRole ? "border-sky-300 bg-sky-200 text-sky-800 hover:bg-sky-200 hover:text-sky-800 dark:border-sky-700 dark:bg-sky-900/70 dark:text-sky-100 dark:hover:bg-sky-900/70 dark:hover:text-sky-100" : ""), "aria-label":(isGroupByRole ? `Stop grouping by ${roleLabel}` : `Group results by ${roleLabel}`)})} /><TooltipContent>{isGroupByRole ? `Stop grouping by ${roleLabel}` : `Group results by ${roleLabel}`}</TooltipContent></Tooltip> },
-                                  { id: "decoration", label: "Provider decoration", icon: <Palette className="size-4"/>, render: <FacetDecorationControl direction="reverse" iri={uri}/> },
+                                  { id: "decoration", label: "Provider decoration", icon: <Palette className="size-4"/>,
+                                    when: hasFacetDecorationAction("reverse", uri), render: <FacetDecorationControl direction="reverse" iri={uri}/> },
                                   { id: "remove", label: `Remove role filter ${roleLabel}`, icon: <Trash2 className="size-4"/>, render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<Trash2 className="size-4" aria-hidden="true" />), {"type":"button", "onClick":(() => deleteNode(roleNode.id)), "aria-label":(`Remove role filter ${label}`)})} /><TooltipContent>{`Remove role filter ${roleLabel}`}</TooltipContent></Tooltip> },
                                 ]}/>
                               </div>
@@ -521,7 +524,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                         <div className="flex min-w-0 flex-1 items-center gap-1">
                           <IncompleteWidgetIndicator source="graphs" /><h2 className="text-sm font-semibold">Graphs</h2>
                           <LeftWidgetButtonTray threshold={4} actions={[
-                            { id: "inspector", label: "Inspect Graphs query", icon: <Code2 className="size-4"/>, render: <QueryInspectorButton query={`${queryWithoutPagingXml(FCT_VIEW_TYPES.GRAPHS)}\n<!-- FCT API option: graphOnly=true -->`} filename="graphs-fct-query.xml" primaryTabLabel="XML" extraQueries={[...facetQueryInspectorTabs(queryWithoutPagingXml(FCT_VIEW_TYPES.GRAPHS), "graphs"), { id: "graph-list-sparql", label: "Executed graph-list SPARQL", query: graphListSparql || "# Graph list SPARQL will appear after the endpoint returns a query.", filename: "graph-list.sparql", language: "sparql" as const }]} /> },
+                            { id: "inspector", label: "Inspect Graphs query", icon: <Code2 className="size-4"/>, render: <QueryInspectorButton query={`${queryWithoutPagingXml(FCT_VIEW_TYPES.GRAPHS)}\n<!-- FCT API option: graphOnly=true -->`} filename="graphs-fct-query.xml" codeOwner="Named graphs" codeDescription="FCT and SPARQL used to discover graph names and populate the graph browser." primaryTabLabel="XML" extraQueries={[...facetQueryInspectorTabs(queryWithoutPagingXml(FCT_VIEW_TYPES.GRAPHS), "graphs"), { id: "graph-list-sparql", label: "Executed graph-list SPARQL", query: graphListSparql || "# Graph list SPARQL will appear after the endpoint returns a query.", filename: "graph-list.sparql", language: "sparql" as const }]} /> },
                             { id: "tree", label: graphTreeMode ? "Flat graph list" : "Graph URI tree", icon: <Network className="size-4"/>, render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(graphTreeMode ? <List className="size-4" aria-hidden="true" /> : <Network className="size-4" aria-hidden="true" />), {"type":"button", "aria-pressed":(graphTreeMode), "onClick":(() => { setGraphTreeMode((mode) => !mode); setGraphsPage(0); setExpandedGraphNodes(new Set()); }), "className":(graphTreeMode ? "border-sky-300 bg-sky-100 text-sky-800 hover:bg-sky-100 hover:text-sky-800 dark:border-sky-700 dark:bg-sky-900/70 dark:text-sky-100 dark:hover:bg-sky-900/70 dark:hover:text-sky-100" : ""), "aria-label":(graphTreeMode ? "Show graphs as a flat list" : "Show graphs as a URI-prefix tree")})} /><TooltipContent>{graphTreeMode ? "Show flat graph list" : "Show graph tree"}</TooltipContent></Tooltip> },
                             { id: "expand", label: "Expand or collapse graphs", icon: <ChevronsUpDown className="size-4"/>, when: graphTreeMode, render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(graphTreeAllCollapsed ? <ChevronsUpDown className="size-4" aria-hidden="true" /> : <ChevronsDownUp className="size-4" aria-hidden="true" />), {"type":"button", "disabled":(graphParentKeys.length === 0), "onClick":(() => setExpandedGraphNodes(graphTreeAllCollapsed ? new Set(graphParentKeys) : new Set())), "className":"disabled:cursor-not-allowed disabled:opacity-0 group-hover/header:disabled:opacity-40", "aria-label":(graphTreeAllCollapsed ? "Open all graphs" : "Collapse all graphs")})} /><TooltipContent>{graphTreeAllCollapsed ? "Open all" : "Collapse all"}</TooltipContent></Tooltip> },
                             { id: "clear", label: "Clear graph selection", icon: <X className="size-4"/>, when: Boolean(queryTree.attributes.graph), render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<X className="size-4" aria-hidden="true" />), {"type":"button", "onClick":(clearGraph), "aria-label":"Clear graph selection"})} /><TooltipContent>{"Clear graph selection and Graph field"}</TooltipContent></Tooltip> },

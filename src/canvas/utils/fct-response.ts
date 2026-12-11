@@ -3,7 +3,7 @@ import {allocateLetterLeadingFctId, mergeFctNodeCounters, VERSION_0_8} from "@/l
 import { resolveFacetIri } from "@/lib/fct-facet-iri";
 import { sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";
 import { browserLog } from "@/lib/maestro-client-logging";
-import { updatePredicateDatatypeEvidence } from "@/lib/maestro-storage";
+import { updatePredicateDatatypeEvidence, flushPredicateDatatypeEvidenceWrites } from "@/lib/maestro-storage";
 import { normalizeFctFacetItems } from "@/lib/fct-facet-normalization";
 
 
@@ -190,7 +190,9 @@ export function escapeXmlText(value: string): string {
 }
 
 export type ParsedFctResponse = {
-  datatypeEvidence?: Array<{ predicate: string; datatype: string; originalDatatype?: string; nativeFinite?: boolean; dateFormat?: string; count: number }>;
+  datatypeEvidence?: Array<{ predicate: string; datatype?: string; originalDatatype?: string; termKind: "literal" | "iri"; nativeFinite?: boolean; dateFormat?: string; count: number }>;
+  evidenceViewId?: string;
+  evidenceStatus?: "cached" | "complete" | "unavailable" | "not-requested";
   sparql: string;
   executionAddr?: string;
   viewType: string;
@@ -261,9 +263,22 @@ const execMilliseconds = getText("exec-milliseconds");
 const dbActivity = getText("db-activity");
 
   if (error) return { sparql: getText("sparql"), viewType: "error", rows: [], complete: "no", rowCount: 0, results: [], properties: [], classes: [], roles: [], graphs: [], describe: [], count: undefined, shortforms: [], incomplete: true, error };
-  const datatypeEvidence = byLocalName(root, "datatypeEvidence").flatMap(e => byLocalName(e, "datatype")).map(e => ({
-    predicate: e.getAttribute("predicate") ?? "", datatype: e.getAttribute("iri") ?? "", originalDatatype: e.getAttribute("originalDatatype") ?? undefined, nativeFinite: e.getAttribute("nativeFinite") === "1" ? true : e.getAttribute("nativeFinite") === "0" ? false : undefined, dateFormat: e.getAttribute("dateFormat") ?? undefined, count: Number(e.getAttribute("count") ?? "0"),
-  })).filter(e => e.predicate && e.datatype && Number.isFinite(e.count) && e.count > 0);
+  const evidenceNode = byLocalName(root, "evidence")[0];
+  const evidenceViewId = evidenceNode?.getAttribute("view-id") ?? undefined;
+  const evidenceStatus = evidenceNode?.getAttribute("status") as ParsedFctResponse["evidenceStatus"];
+  const datatypeEvidence = evidenceNode ? byLocalName(evidenceNode, "datatype").map(e => ({
+    predicate: e.getAttribute("predicate") ?? "", datatype: e.getAttribute("iri") || undefined,
+    originalDatatype: e.getAttribute("originalDatatype") || undefined,
+    termKind: e.getAttribute("term-kind") === "iri" ? "iri" as const : "literal" as const,
+    nativeFinite: e.getAttribute("nativeFinite") === "1" ? true : e.getAttribute("nativeFinite") === "0" ? false : undefined,
+    dateFormat: e.getAttribute("dateFormat") ?? undefined, count: Number(e.getAttribute("count") ?? "0"),
+  })).filter(e => e.predicate && (e.termKind === "iri" || Boolean(e.datatype)) && Number.isFinite(e.count) && e.count > 0) : [];
+  // Only completed evidence for the requested view updates the canonical registry.
+  if (evidenceStatus === "complete" && datatypeEvidence.length) {
+    void updatePredicateDatatypeEvidence(datatypeEvidence).catch(error => {
+      browserLog.warn("storage.datatype-registry.update-failed", error);
+    });
+  }
   const resultNode = byLocalName(root, "result")[0];
   const resultType = resultNode?.getAttribute("type") ?? "text";
   const documentBase = root.getAttributeNS("http://www.w3.org/XML/1998/namespace", "base") || resultNode?.getAttributeNS("http://www.w3.org/XML/1998/namespace", "base") || undefined;
@@ -396,6 +411,8 @@ const dbActivity = getText("db-activity");
   const categoryWarning = invalidClassCount ? `${invalidClassCount} Category IRI(s) were relative without an XML base; those entries cannot be selected safely.` : "";
   return {
     datatypeEvidence,
+    evidenceViewId,
+    evidenceStatus,
     sparql: getText("sparql"),
     executionAddr,
     viewType: resultType,
@@ -466,17 +483,7 @@ export function facetLoadErrorMessage(error: unknown, fallback: string): string 
 export async function readFctResponse(response: Response, request?: {body: string; headers: HeadersInit; startedAt: number; selection: unknown}): Promise<ParsedFctResponse> {
   const text = await response.text();
   const data = parseFctResponse(text);
-  if (!data.incomplete && data.datatypeEvidence?.length) {
-    // Persist this optional evidence in the background. FCT result delivery
-    // must not wait for browser storage or IndexedDB initialization.
-    void updatePredicateDatatypeEvidence(data.datatypeEvidence.map(item => ({
-      predicate: item.predicate,
-      datatype: item.datatype,
-      originalDatatype: item.originalDatatype,
-    }))).catch(error => {
-      browserLog.warn("storage.datatype-registry.update-failed", error);
-    });
-  }
+  await flushPredicateDatatypeEvidenceWrites();
   const diagnostic = (message: string) => request ? sanitizeUpstreamDiagnostic(`${message}\nHTTP ${response.status} ${response.statusText}\n${JSON.stringify({ request: { url: "/proxy/api/fct", method: "POST", headers: Array.from(new Headers(request.headers).entries()).map(([key,value]) => [key, /authorization|cookie|token|secret|key/i.test(key) ? "[REDACTED]" : value]), body: request.body }, response: { url: response.url, headers: Array.from(response.headers.entries()).map(([key,value]) => [key, /authorization|cookie|token|secret|key/i.test(key) ? "[REDACTED]" : value]), body: text }, durationMs: Date.now()-request.startedAt, selection: request.selection }, null, 2)}`, Infinity) : message;
   if (!response.ok) {
     if (response.status === 504 && response.headers.get("X-Maestro-Failure-Origin") === "upstream-transport") {

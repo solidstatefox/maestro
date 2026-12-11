@@ -31,13 +31,13 @@ function fixedPropertyUri(scope: ReturnType<typeof propertyUsageScope>): string 
 
 const cloneNode = (node: FctQueryNode): FctQueryNode => cloneFctQueryNode(node, "data");
 
-/** Deprecated legacy Subjects/Objects count-ordering producer.
- * Keep its sort="count" request unchanged until the producer can expose a
- * stable counterpart-count expression without compiler-private variables. */
+/** Subjects/Objects discovery has no implicit count sort.
+ * Explicit sort buttons may supply ordinary FCT node-ID expressions. */
 export function propertyUsageFacetQuery(tree: FctQueryTree, direction: PropertyUsageDirection, limit: number, offset = 0): FctQueryTree {
   return setQueryViewAttributes(fctQueryTreeApi.getDataTree(tree), {
     type: direction === "subject" ? FCT_VIEW_TYPES.LIST_SUBJECTS : FCT_VIEW_TYPES.LIST_OBJECTS,
-    limit: String(limit), offset: String(offset), sort: "count",
+    limit: String(limit), offset: String(offset), kind: null, kindFilter: null,
+    "kind-property": null, "kindFilter-property": null, "kind-role": null, "kindFilter-role": null,
     "sort-asc": null, "sort-desc": null, "count-expr": null, countAncestor: null,
   });
 }
@@ -90,8 +90,9 @@ export function propertyUsageNavigation(
       if (selection.checked) relation.children.push(...valueNodes);
     }
     relation.children = relation.children.filter(node => (node.uiKey !== "query-view" && node.id !== "query-view"));
-    relation.children.push({ ...cloneNode(originalView),
-      attributes: { ...originalView.attributes, type: FCT_VIEW_TYPES.LIST, offset: "0", sort: "" }, children: [] });
+    const listViewAttributes: Record<string, string> = { ...originalView.attributes, type: FCT_VIEW_TYPES.LIST, offset: "0" };
+    for (const key of ["kind", "kindFilter", "kind-property", "kindFilter-property", "kind-role", "kindFilter-role"]) delete listViewAttributes[key];
+    relation.children.push({ ...cloneNode(originalView), attributes: listViewAttributes, children: [] });
     const replaceAtScope = (nodes: FctQueryNode[], parentId: string | null): FctQueryNode[] => {
       if (parentId === scope.parentId) {
         // Remove *only* the class that classified the predicate as rdf:Property,

@@ -2,16 +2,19 @@
 import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { Children, isValidElement, useEffect, useLayoutEffect, useRef, useMemo, useState, type ReactNode, type ReactElement } from "react";
-import { Braces, SquareFunction, Pencil, Copy, Check, ArrowRight, ArrowUp, ArrowDown, LoaderCircle, Plus, Trash2, RefreshCw, ChevronDown } from "lucide-react";
+import { Braces, SquareFunction, Pencil, Check, Copy, ArrowRight, ArrowUp, ArrowDown, LoaderCircle, Plus, Trash2, RefreshCw, ChevronDown } from "lucide-react";
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { createCopyButton } from "@/components/ui/copy-button";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupButton } from "@/components/ui/input-group";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { CodeBlock } from "@/components/ui/code-block";
+
+
 import { LeftWidgetButtonTray, type LeftWidgetTrayAction } from "@/components/ui/left-widget-button-tray";
 import type { DerivedRegexField } from "@/lib/fct-derived-facets";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
@@ -49,11 +52,14 @@ import { maestroQueryFetch } from "@/lib/client-query-cache";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
 import { derivedPipelineInputExpression } from "@/lib/derived-function-preview";
 import { buildBifFunctionExpression, defaultBifArguments, type DerivedBifStage } from "@/lib/derived-bif-catalog";
-import type { BifFunctionMetadata, BifCatalogProgress } from "@/lib/server-metadata";
+import { loadGraphServerBifCatalog, type BifFunctionMetadata, type BifCatalogProgress } from "@/lib/server-metadata";
 import { compileFctAnalysisObservations, compileFctScopeToSparql, type SparqlBindingTerm, type SparqlJsonResults } from "@/lib/fct-sparql-translator";
 
 import { graphServerUrlMatches } from "@/lib/graph-server-health";
 import type { EndpointOption } from "@/canvas/top/appbar";
+
+const CopyGraphServerButton = createCopyButton(<Copy className="size-3.5" aria-hidden="true"/>, <Check className="size-3.5" aria-hidden="true"/>, ["Copy graph server information", "Copied"]);
+const CopyExpressionButton = createCopyButton(<Copy className="size-3.5" aria-hidden="true"/>, <Check className="size-3.5" aria-hidden="true"/>, ["Copy", "Copied"]);
 
 
 type DiscoveryAuthority = { coordinator: MaestroQueryViewCoordinator; scope: MaestroQueryScope; generation: number; sessionKey: string };
@@ -167,8 +173,6 @@ const queryServerUrl = (tree.attributes.addr ?? "").split("@").slice(1).join("@"
     ),
     [supportedRadixConversions],
   );
-  const [serverCopyStatus, setServerCopyStatus] = useState("");
-  const [generatedCopyStatus, setGeneratedCopyStatus] = useState("");
 
 
   const [open,setOpen]=useState(false),[name,setName]=useState("");
@@ -177,21 +181,7 @@ const queryServerUrl = (tree.attributes.addr ?? "").split("@").slice(1).join("@"
     ? `Graph server: ${graphServer.label}${graphServer.group ? ` (${graphServer.group})` : ""} | ${serverSoftware?.product ?? "Metadata pending"}${serverSoftware?.version ? ` (${serverSoftware.version})` : ""}`
     : "";
 
-const copyGraphServerLine = async () => {
-    if (!graphServer || !serverSoftware?.product) return;
-
-    try {
-      await navigator.clipboard.writeText(graphServerLine);
-      setServerCopyStatus("copied");
-window.setTimeout(() => setServerCopyStatus(""), 1200);
-    } catch {
-      setServerCopyStatus("Copy failed");
-    }
-  };
-
-
-
-  type DerivedPassMode = "functions" | "strings" | "expression" | "bif";
+type DerivedPassMode = "functions" | "strings" | "expression" | "bif";
 
 const [mode,setMode]=useState<DerivedPassMode | "pipeline">("functions");
 const [bifSearch,setBifSearch]=useState("");
@@ -206,6 +196,32 @@ const bifCatalog: BifFunctionMetadata[] = (activeBifProgress
   .filter(item=>item.maxArgCount!==0);
 const selectedBif = bifCatalog.find(item => item.canonicalName === bifStage?.canonicalName);
 const matchingBifs = bifCatalog.filter(item => [item.canonicalName,...item.aliases.map(alias=>alias.value),item.returnType?.value ?? ""].join(" ").toLowerCase().includes(bifSearch.trim().toLowerCase()));
+useEffect(() => {
+  if (!open || !graphServerUrl || graphServer?.metadata?.bif.complete) return;
+  const controller = new AbortController();
+  setRefreshingBif(true);
+  setBifRefreshError("");
+  void loadGraphServerBifCatalog(graphServerUrl, {
+    signal: controller.signal,
+    scope,
+    onProgress: progress => {
+      if (!controller.signal.aborted) setBifProgress({...progress,endpoint:graphServerUrl});
+    },
+    onBatchError: failure => {
+      if (!controller.signal.aborted) setBifRefreshError(`BIF ${failure.phase} batch ${failure.start}–${failure.end}: ${failure.error instanceof Error ? failure.error.message : String(failure.error)}`);
+    },
+  }).then(progress => {
+    if (controller.signal.aborted) return;
+    setBifProgress({...progress,endpoint:graphServerUrl});
+    setRefreshingBif(false);
+  }).catch(error => {
+    if (controller.signal.aborted) return;
+    setBifRefreshError(error instanceof Error ? error.message : String(error));
+    setRefreshingBif(false);
+  });
+  return () => controller.abort();
+}, [open,graphServerUrl,graphServer?.metadata?.bif.complete,scope.tab,scope.ribbon]);
+
 useEffect(() => {
   const onProgress = (event: Event) => {
     const detail = (event as CustomEvent<BifCatalogProgress & {endpoint?:string}>).detail;
@@ -495,15 +511,7 @@ const next = goToParent
       setError("");setOpen(false);setName("");setExpression("");setSteps([]);setPreview(null);
     }catch(problem){setError(problem instanceof Error?problem.message:String(problem));}
   };
-  const copyGeneratedExpression = async () => {
-    try {
-      await navigator.clipboard.writeText(expressionText);
-      setGeneratedCopyStatus("Copied");
-      window.setTimeout(() => setGeneratedCopyStatus(""), 1200);
-    } catch {
-      setGeneratedCopyStatus("Copy failed");
-    }
-  };
+
   const requestPreview=()=>{
     previewController.current?.abort();
     const controller=new AbortController();previewController.current=controller;
@@ -696,19 +704,9 @@ typeof step.length === "string"
                 </div>
                 {serverSoftwareLoading && <LoaderCircle className="size-3.5 shrink-0 animate-spin text-muted-foreground" aria-label="Checking graph server through proxy"/>}
 
-                <Button variant="outline"
-                  type="button"
-                  size="sm"
-                  disabled={!serverSoftware?.product}
-                  onClick={() => void copyGraphServerLine()}
-                  aria-label="Copy graph server information"
-                >
-                  {serverCopyStatus
-  ? <Check className="size-3.5 text-green-600" aria-hidden="true" />
-  : <Copy className="size-3.5" aria-hidden="true" />
-}
-                  {serverCopyStatus || "Copy"}
-                </Button>
+                <div className="[&>button]:inline-flex [&>button]:h-7 [&>button]:items-center [&>button]:gap-1 [&>button]:rounded [&>button]:border [&>button]:border-input [&>button]:bg-background [&>button]:px-2.5 [&>button]:text-xs [&>button]:hover:bg-accent [&>button]:focus-visible:outline-none [&>button]:focus-visible:ring-2 [&>button]:focus-visible:ring-ring">
+                  <CopyGraphServerButton text={graphServerLine} disabled={!serverSoftware?.product}/>
+                </div>
               </div>
             )}
 
@@ -1516,9 +1514,9 @@ typeof step.length === "string"
           <div className="min-w-0 space-y-1 rounded border p-2">
             <div className="flex items-center justify-between gap-2">
               <div className="text-xs font-medium">Generated SPARQL expression</div>
-              <Button type="button" size="sm" variant="outline" disabled={!expressionText.trim()} onClick={() => void copyGeneratedExpression()}>
-                <Copy className="mr-1 size-3.5" aria-hidden="true"/>{generatedCopyStatus || "Copy"}
-              </Button>
+              <div className="[&>button]:inline-flex [&>button]:h-7 [&>button]:items-center [&>button]:gap-1 [&>button]:rounded [&>button]:border [&>button]:border-input [&>button]:bg-background [&>button]:px-2.5 [&>button]:text-xs [&>button]:hover:bg-accent [&>button]:focus-visible:outline-none [&>button]:focus-visible:ring-2 [&>button]:focus-visible:ring-ring">
+                <CopyExpressionButton text={expressionText} disabled={!expressionText.trim()}/>
+              </div>
             </div>
             <pre className="max-h-24 overflow-auto whitespace-pre-wrap break-all font-mono text-xs">
               {expressionText || `?${source.id}`}
@@ -1669,7 +1667,21 @@ export function PersonalFacetButtonTray({
   const {tree}=useFctQuery();
   function byRid(nodes:FctQueryNode[],rid:string):FctQueryNode|undefined{for(const n of nodes){if(n.attributes.rid===rid)return n;const found=byRid(n.children,rid);if(found)return found;}}
   const editSource=source&&["inline","function"].includes(source.attributes.derive??"")&&source.attributes.pid?byRid(tree.children,source.attributes.pid):undefined;
+  const inlineDeriveAction: LeftWidgetTrayAction = {
+    id: "inline",
+    label: "Derive…",
+    icon: <SquareFunction className="size-4"/>,
+    // Keep the action visible on every Personal facet. A facet without a
+    // resolved FCT relationship cannot launch the editor yet, so show the
+    // same action disabled rather than silently removing it from the tray.
+    render: source
+      ? <InlineDerivedFacetButton source={source} fctEndpoints={fctEndpoints} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/>
+      : <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<SquareFunction className="size-4" aria-hidden="true"/>), {
+          "type":"button", "disabled":true, "aria-label":"Derive…", "title":"Derive… requires a bound query-tree property",
+        })}/><TooltipContent>Derive… requires a bound query-tree property</TooltipContent></Tooltip>,
+  };
   const available = [
+    inlineDeriveAction,
     ...(editSource&&source?[{id:"edit-derived",label:"Edit derived facet",icon:<Pencil className="size-4"/>,render:<InlineDerivedFacetButton source={editSource} fctEndpoints={fctEndpoints} editNode={source} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/>}]:[]),
     ...regexProviders.map((provider,index) => {
       const enabled = regexProviderEnabled[provider.uri] !== false;
@@ -1678,8 +1690,6 @@ export function PersonalFacetButtonTray({
         pressed:enabled,onSelect:()=>setRegexProviderEnabled(current=>({...current,[provider.uri]:!enabled}))};
     }),
     ...actions,
-    { id: "inline", label: "Derive…", icon: <SquareFunction className="size-4"/>, when: Boolean(source && (source.name === "property" || source.name === "property-of")),
-      render: source ? <InlineDerivedFacetButton source={source} fctEndpoints={fctEndpoints} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/> : null } satisfies LeftWidgetTrayAction,
   ].map(action => action.id === "derived" ? {
     ...action, when: Boolean(source && enabledRegexFields.length),
     render: source && enabledRegexFields.length ? <DerivedFacetButton source={source} coordinator={coordinator} scope={scope} generation={generation} sessionKey={sessionKey} approvalRevision={approvalRevision} enabledProviderUris={enabledRegexProviderUris} /> : undefined,

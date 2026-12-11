@@ -534,6 +534,8 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
                               render: <QueryInspectorButton
                                 query={queryWithoutPagingXml(FCT_VIEW_TYPES.PROPERTIES)}
                                 filename="properties-fct-query.xml"
+                                codeOwner="Properties"
+                                codeDescription="FCT and SPARQL used to enumerate outgoing predicates and values for the current resource."
                                 label="View Properties widget query"
                                 headerTone
                                 primaryTabLabel="Properties XML"
@@ -550,6 +552,8 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
                               render: <QueryInspectorButton
                                 query={queryWithoutPagingXml(FCT_VIEW_TYPES.PROPERTIES_IN)}
                                 filename="roles-fct-query.xml"
+                                codeOwner="Roles"
+                                codeDescription="FCT and SPARQL used to enumerate incoming predicates and the resources linked to the current resource."
                                 label="View Roles widget query"
                                 headerTone
                                 primaryTabLabel="Roles XML"

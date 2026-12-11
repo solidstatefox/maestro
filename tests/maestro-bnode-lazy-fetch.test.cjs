@@ -11,7 +11,7 @@ function load(rel, modules = {}, globals = {}) {
     {exports, require(name){if (Object.hasOwn(modules,name)) return modules[name];throw Error(`Unexpected import ${name}`);}, AbortController, DOMException, ...globals});
   return exports;
 }
-const api = load('src/lib/bnode/index.ts',{'./lifecycle':{}});
+const api = load('src/lib/bnode/index.ts',{'./lifecycle':{},'../fct-inline-expressions':{fctOutputColumnVar:(id,column)=>`?${id}_out_${column.toLowerCase()}`}});
 const rank = load('src/lib/virtuoso-query-fallbacks.ts');
 const errors = load('src/lib/upstream-error.ts',{},{Error});
 function fixture(fetch, {ranked=false,limits={window:100,rows:2000,responseMiB:8}}={}) {
@@ -22,7 +22,7 @@ function fixture(fetch, {ranked=false,limits={window:100,rows:2000,responseMiB:8
   }}
   class XMLSerializer { serializeToString(doc){return doc.view.getAttribute('limit');} }
   return load('src/lib/bnode/client-record.ts',{
-    '@/lib/fct-sparql-translator':{compileFctXmlToSparql:limit=>({view:'list-values',limit:Number(limit),focusRelationship:{predicate:'urn:p',direction:'forward'},query:`SELECT ?c1 WHERE { ?s <urn:p> ?c1 } ${ranked?'ORDER BY DESC (<LONG::IRI_RANK>(?c1)) ':''}LIMIT ${limit}`})},
+    '@/lib/fct-sparql-translator':{compileFctXmlToSparql:limit=>({view:'list-values',limit:Number(limit),rootNodeId:'a',focusRelationship:{predicate:'urn:p',direction:'forward'},query:`SELECT ?c1 WHERE { ?s <urn:p> ?c1 } ${ranked?'ORDER BY DESC (<LONG::IRI_RANK>(?c1)) ':''}LIMIT ${limit}`})},
     '@/lib/client-query-cache':{cachedFetchFct:fetch},
     '@/lib/maestro-query-timeouts':{configuredTimeoutMs:()=>20000},
     '@/lib/proxy-debug':{proxyDebugHeaders:()=>({})},
@@ -110,4 +110,40 @@ test('proxy forwards the browser byte budget and does not carry a blank-node-spe
  assert.match(route,/Number.isSafeInteger\(maxResponseBytes\)/);assert.match(route,/readBoundedSparqlResponse\(response, maxResponseBytes\)/);assert.doesNotMatch(route,/REQUEST_SCOPED_RESPONSE_BYTES/);
  const sheet=fs.readFileSync(path.join(__dirname,'..','src/canvas/sheet/settings-pane.tsx'),'utf8');
  assert.match(sheet,/writeBlankNodeRecordLimits\(value\)/);assert.match(sheet,/Candidate \/ sibling window LIMIT/);assert.match(sheet,/\["rows", "SELECT Limit"\]/);assert.match(sheet,/Response size limit \(MiB\)/);
+});
+
+test('successful empty SELECT preserves reconstruction diagnostics',async()=>{
+ const {loadBlankNodeRecord}=fixture(async()=>new Response(JSON.stringify({results:{bindings:[]}})));
+ await assert.rejects(loadBlankNodeRecord(input(new AbortController().signal)),error=>{
+  assert.match(error.message,/No blank-node Records/);assert.equal(error.diagnostics.httpStatus,200);
+  assert.equal(error.diagnostics.bindingCount,0);assert.deepEqual(Array.from(error.diagnostics.nodeTermTypes),[]);
+  assert.deepEqual(Array.from(error.diagnostics.candidateMarkerValues),[]);
+  assert.ok(error.diagnostics.sourceXml);assert.match(error.diagnostics.compiledSparql,/SELECT \?c1/);
+  assert.match(error.diagnostics.query,/SELECT \?node/);return true;
+ });
+});
+test('unrecognized blank-node node term types are reported',async()=>{
+ const {loadBlankNodeRecord}=fixture(async()=>new Response(JSON.stringify({results:{bindings:[{node:{type:'blank',value:'a'},candidate:{type:'literal',value:'1'}}]}})));
+ await assert.rejects(loadBlankNodeRecord(input(new AbortController().signal)),error=>{
+  assert.deepEqual(Array.from(error.diagnostics.nodeTermTypes),['blank']);
+  assert.deepEqual(Array.from(error.diagnostics.candidateMarkerValues),['1']);assert.equal(error.diagnostics.bindingCount,1);return true;
+ });
+});
+test('missing and unexpected candidate markers are reported',async()=>{
+ for(const candidate of [undefined,{type:'literal',value:'true'},{type:'literal',value:'0'}]){
+  const binding={node:{type:'bnode',value:'a'},...(candidate?{candidate}:{})};
+  const {loadBlankNodeRecord}=fixture(async()=>new Response(JSON.stringify({results:{bindings:[binding]}})));
+  await assert.rejects(loadBlankNodeRecord(input(new AbortController().signal)),error=>{
+   assert.deepEqual(Array.from(error.diagnostics.nodeTermTypes),['bnode']);
+   assert.deepEqual(Array.from(error.diagnostics.candidateMarkerValues),[candidate?.value ?? '(missing)']);return true;
+  });
+ }
+});
+test('HTTP SELECT errors retain source, compiled and actual query plus response details',async()=>{
+ const {loadBlankNodeRecord}=fixture(async()=>new Response(JSON.stringify({error:'SPARQL failed',details:'Bad query',code:'SPARQL_ERROR'}),{status:500}));
+ await assert.rejects(loadBlankNodeRecord(input(new AbortController().signal)),error=>{
+  assert.equal(error.diagnostics.httpStatus,500);assert.match(error.diagnostics.responseDetails,/Bad query/);
+  assert.ok(error.diagnostics.sourceXml);assert.match(error.diagnostics.compiledSparql,/SELECT \?c1/);
+  assert.match(error.diagnostics.query,/SELECT \?node/);return true;
+ });
 });

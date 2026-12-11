@@ -110,10 +110,13 @@ export async function discoverClientFacetProviders(
   signal?.throwIfAborted();
   const dateRows=await select("calendar-path", "mui:Provider Calendar path SPARQL", `${prefixes} SELECT DISTINCT ?provider ?property ?label ?icon ?range ?acceptedDatatype ?acceptedDateFormat WHERE {
     GRAPH <${graph}> { ?provider a mui:Provider ; mui:icon ?icon ; mui:accepts ?shape ; mui:widget ?widget .
-      ?shape sh:path ?property . ?widget a mui:DateRangeFacetWidget .
+      ?widget a mui:DateRangeFacetWidget .
+      { ?shape sh:path ?property . BIND(?shape AS ?propertyShape) }
+      UNION
+      { ?shape sh:property ?propertyShape . ?propertyShape sh:path ?property }
       OPTIONAL { ?widget rdfs:label ?label }
-      OPTIONAL { { ?shape sh:datatype ?acceptedDatatype } UNION { ?shape sh:or/rdf:rest*/rdf:first/sh:datatype ?acceptedDatatype } }
-      OPTIONAL { ?shape mui:dateFormat ?acceptedDateFormat }
+      OPTIONAL { { ?propertyShape sh:datatype ?acceptedDatatype } UNION { ?propertyShape sh:or/rdf:rest*/rdf:first/sh:datatype ?acceptedDatatype } }
+      OPTIONAL { ?propertyShape mui:dateFormat ?acceptedDateFormat }
     }
     VALUES ?property { ${values} }
     OPTIONAL { GRAPH <${ontology}> { ?property rdfs:range ?range } }
@@ -148,7 +151,14 @@ export async function discoverClientFacetProviders(
     GRAPH <${graph}> {
       ?provider a mui:Provider ; mui:icon ?icon ; mui:accepts ?shape ; mui:widget ?widget .
       ?widget a mui:DateRangeFacetWidget .
-      ?shape a mui:InputShape ; sh:property/sh:path ?inferredProperty .
+      ?shape a mui:InputShape .
+      {
+        ?shape sh:path ?inferredProperty .
+      }
+      UNION
+      {
+        ?shape sh:property/sh:path ?inferredProperty .
+      }
       VALUES ?inferredProperty { mui:inferredDatatype mui:inferredDateFormat }
       OPTIONAL { ?widget rdfs:label ?label }
     }

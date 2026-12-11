@@ -10,6 +10,7 @@ import { isClientQueryBookmarked } from "@/lib/client-provider-provenance";
 import { describeUpstreamError, sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";
 import { withFctQueryExecutionAddress } from "@/lib/fct-query-clone";
 import { parseFctResponse, parseListValuesXml, mergeValuesQueryClone, type EnrichedTerm } from "@/canvas/utils/fct-response";
+import { flushPredicateDatatypeEvidenceWrites, hasPredicateDatatypeEvidence } from "@/lib/maestro-storage";
 
 export type Projection = { property: string; direction: "forward" | "reverse"; path?: string[] };
 export type ProjectedRecord = { uri: string; label: string; properties: Map<string, EnrichedTerm[]> };
@@ -17,9 +18,37 @@ const validIri = (iri: string) => /^[a-z][a-z\d+.-]*:[^\s<>"{}|^`\\]+$/i.test(ir
 
 /** Reuse the ordinary FCT XML pipeline and its client cache; never call a provider-specific API. */
 export async function fctRead(xml: string, signal?: AbortSignal, scope: MaestroQueryScope = { tab: "shared", ribbon: "query" }) {
+  signal?.throwIfAborted();
+  const document = new DOMParser().parseFromString(xml, "application/xml");
+  if (document.querySelector("parsererror")) throw new Error("The FCT query XML is malformed.");
+  const view = Array.from(document.getElementsByTagNameNS("*", "view")).find(node => {
+    const type = node.getAttribute("type");
+    const parent = node.parentElement;
+    return (type === "list" || type === "list-count") && parent
+      && (parent.localName === "property" || parent.localName === "property-of")
+      && Boolean(parent.getAttribute("iri"));
+  });
+  let requestBody = xml;
+  let contentType = "text/xml; charset=utf-8";
+  if (view) {
+    // Reuse the authoritative FCT compiler to expand a CURIE to the same
+    // absolute predicate IRI used by the server's datatype evidence query.
+    const compiled = compileFctXmlToSparql(xml);
+    const viewId = compiled.datatypeEvidenceViewId;
+    const predicateIri = compiled.datatypeEvidencePredicate;
+    if (viewId && predicateIri) {
+      // The client performs indexdb.exist(predicate_iri); the server receives
+      // only this boolean and never probes IndexedDB itself.
+      const exists = await hasPredicateDatatypeEvidence(predicateIri);
+      signal?.throwIfAborted();
+      requestBody = JSON.stringify({ queryXml: xml, datatypeEvidence: { [viewId]: exists } });
+      contentType = "application/json; charset=utf-8";
+    }
+  }
   const response = await cachedFetchFct("/proxy/api/fct", { method: "POST", cache: "no-store", signal,
-    headers: {"x-maestro-view-tab": scope.tab, "x-maestro-view-ribbon": scope.ribbon, "Content-Type": "text/xml; charset=utf-8" }, body: xml });
+    headers: {"x-maestro-view-tab": scope.tab, "x-maestro-view-ribbon": scope.ribbon, "Content-Type": contentType }, body: requestBody });
   const result = parseFctResponse(await response.text());
+  await flushPredicateDatatypeEvidenceWrites();
   if (!response.ok || result.error) throw new Error(result.error || `FCT returned HTTP ${response.status}`);
   return result;
 }

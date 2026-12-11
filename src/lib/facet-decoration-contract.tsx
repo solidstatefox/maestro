@@ -18,6 +18,13 @@ const listeners = new Set<() => void>();
 const facetKey = (direction: string, iri: string, anchorId?: string) => anchorId ? `alias:${anchorId}` : `${direction}|${iri}`;
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 const getSnapshot = () => snapshot;
+export function useFacetDecorationRegistry(): Snapshot {
+  return useSyncExternalStore(subscribe, getSnapshot, () => EMPTY);
+}
+export function hasFacetDecorationAction(direction: "class" | "forward" | "reverse", iri: string, anchorId?: string): boolean {
+  const rule = snapshot.facets.get(facetKey(direction, iri, anchorId));
+  return Boolean(rule?.action && snapshot.onAction);
+}
 function publish(value: Snapshot) { snapshot = value; listeners.forEach(listener => listener()); }
 export function resetFacetDecorations(source: string) { publishGeneration++; if (snapshot.source === source) publish(EMPTY); }
 const escapeAttr = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

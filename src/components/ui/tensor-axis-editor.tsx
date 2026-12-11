@@ -14,6 +14,7 @@ import {Tooltip,TooltipTrigger,TooltipContent} from "@/components/ui/tooltip";
 import {ErrorDetails} from "@/components/ui/error-details";
 import type {FctQueryTree,FctQueryNode} from "@/lib/fct-query-api";
 import {serializeFctQuery} from "@/lib/fct-query-serialize";
+import {createFctQueryIriApi} from "@/lib/fct-query-iri";
 import {axisFeatureIds,prototypeValues,axisNode,childNamed,findAuthoringNode,hasScoredDescendants,scoredValues,scoredAxisMetadata,replaceNamedChild,setNodeAxis,weightFor,setAxisWeight} from "@/lib/tensor/axis-authoring";
 import {compileAxis,polygonSpecification,parseAxisParameter,functionRef,type CustomAggregation} from "@/lib/tensor/axis-specification";
 import type {CustomAggregationPreview} from "@/lib/tensor/executor";
@@ -346,9 +347,11 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
     onApply(next,initialXml);
   }catch(e){setError(e instanceof Error?e.message:String(e));}};
   const eligible=registry?.definitions.filter(d=>registry.isEligible(d))??[];
+  const functionIriApi=createFctQueryIriApi(draft);
+  const resolveFunctionIri=(value:string,nodeId?:string)=>functionIriApi.expand(value,nodeId);
   const kinds=snapshotMaestroKinds();
   const operands=root?[]:scoredValues(node);
-  const compatible=(d:Definition)=>{try{for(const n of softValues){resolveTensorOperand(prototypeTerm(n),d.input,kinds);}return true;}catch{return false;}};
+  const compatible=(d:Definition)=>{try{for(const n of operands){resolveTensorOperand(prototypeTerm(n),d.input,kinds);}return true;}catch{return false;}};
   const metrics=eligible.filter(d=>(d.kind==="DistanceFunction"||d.kind==="SimilarityFunction")&&supportedInputs.has(d.input)&&compatible(d));
   const metric=childNamed(axis,"metric")??(registry?defaultFunction(registry,"metric",MUI+"RDFTermIdentity"):axisNode("metric",{iri:MUI+"RDFTermIdentity"}));
   const customMetric=metric.attributes.type==="custom";
@@ -356,7 +359,8 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
     try {const resolved=resolveTensorOperand(prototypeTerm(value),MUI+"TensorNumberPair",kinds);return Number.isFinite(Number(resolved.value));}
     catch{return false;}
   });
-  const metricDef=metrics.find(d=>d.iri===metric.attributes.iri&&(!metric.attributes.version||d.version===metric.attributes.version));
+  const metricIri=metric.attributes.iri?resolveFunctionIri(metric.attributes.iri,metric.id):"";
+  const metricDef=metrics.find(d=>d.iri===metricIri&&(!metric.attributes.version||d.version===metric.attributes.version));
   const normalization=childNamed(axis,"normalization")??(registry?defaultFunction(registry,"normalization",metricDef?.normalization??MUI+"IdentityNormalization"):axisNode("normalization",{iri:MUI+"IdentityNormalization"}));
   const rhs=metricDef?.input===MUI+"TensorNumberPair"?softValues.flatMap(v=>{try{const n=resolveTensorOperand(prototypeTerm(v),metricDef.input,kinds).value;return typeof n==="number"?[n]:[];}catch{return [];}}):[];
   const normalizers=eligible.filter(d=>d.kind==="NormalizationFunction"&&(customMetric?d.accepts.includes(MUI+"TensorNonNegativeDistance"):Boolean(metricDef&&d.accepts.includes(metricDef.output))));
@@ -378,7 +382,7 @@ export function TensorAxisEditor({tree,nodeId,valueId,sourceXml,onApply,onCancel
   let validationError="";
   try {
     if(root){const rootAxis=childNamed(node,"axis")??node;validateCustomAggregationBindings(rootAxis);if(registry)polygonSpecification(registry,rootAxis,true);}
-    else if(featureIds.length){validateCustomAggregationBindings(axis);if(registry){const spec=compileAxis(registry,scoredAxisMetadata(node),featureIds,children,hasMetricFeatures,hasScoredChildAxisMetadata(node.children.filter(child=>child.name!=="axis")));if(spec.metric&&!metrics.some(d=>d.iri===spec.metric!.iri&&d.version===spec.metric!.version))throw new Error("Select a metric compatible with all active prototype operands.");}if(customMetric&&!customMathCompatible)throw new Error("Every prototype operand used by a custom distance formula must resolve to a finite numeric value.");}
+    else if(featureIds.length){validateCustomAggregationBindings(axis);if(registry){const spec=compileAxis(registry,scoredAxisMetadata(node),featureIds,children,hasMetricFeatures,hasScoredChildAxisMetadata(node.children.filter(child=>child.name!=="axis")),resolveFunctionIri);if(spec.metric&&!metrics.some(d=>d.iri===spec.metric!.iri&&d.version===spec.metric!.version))throw new Error("Select a metric compatible with all active prototype operands.");}if(customMetric&&!customMathCompatible)throw new Error("Every prototype operand used by a custom distance formula must resolve to a finite numeric value.");}
     else if(scoredAxisMetadata(node)?.children.length)throw new Error("A comparison axis requires a prototype feature.");
   }catch(e){validationError=e instanceof Error?e.message:String(e);}
   const parentOf=(nodes:FctQueryNode[],id:string):FctQueryNode|undefined=>{for(const n of nodes){if(n.children.some(c=>c.id===id))return n;const found=parentOf(n.children,id);if(found)return found;}return undefined;};

@@ -7,6 +7,7 @@ import { mergeFctIdCounters, mergeFctNodeCounters, pureLetterRange, ensureFctQue
 import { cloneFctQueryTree } from "./fct-query-clone";
 import { dependentFctNodeReferences, deletionReferenceId, FctNodeInUseError } from "./fct-value-references";
 import { serializeFctQuery } from "./fct-query-serialize";
+import { createFctQueryIriApi } from "./fct-query-iri";
 export { serializeFctQuery } from "./fct-query-serialize";
 
 export type FctNodeName = string;
@@ -534,7 +535,8 @@ function createQueryStore(initialTree?: FctQueryTree) {
         ? { ...existingView, children: [], attributes: {
             ...Object.fromEntries(
               Object.entries(existingView.attributes).filter(([name]) =>
-                name !== "sort-asc" && name !== "sort-desc" && name !== "sort",
+                name !== "sort-asc" && name !== "sort-desc" &&
+                !["kind", "kindFilter", "kind-property", "kindFilter-property", "kind-role", "kindFilter-role"].includes(name),
               ),
             ),
             type: "list",
@@ -1229,7 +1231,21 @@ function findNode(node: FctQueryNode, nodeId: string): FctQueryNode | null {
           if (!confirmation?.removeDependents || !(error instanceof FctNodeInUseError)) throw error;
           if (visiting.has(target.id)) throw new Error("Cyclic query deletion dependencies.");
           visiting.add(target.id);
-          for (const dependent of error.dependents) tree = remove(tree, deletionReferenceId(dependent));
+          for (const dependent of error.dependents) {
+            if (dependent.kind === "sort-asc" || dependent.kind === "sort-desc") {
+              const clearSortReference = (nodes: FctQueryNode[]): FctQueryNode[] => nodes.map(node => {
+                if (node.id === dependent.valueId) {
+                  const attributes = { ...node.attributes };
+                  delete attributes[dependent.kind];
+                  return { ...node, attributes };
+                }
+                return { ...node, children: clearSortReference(node.children) };
+              });
+              tree = { ...tree, children: clearSortReference(tree.children) };
+            } else {
+              tree = remove(tree, deletionReferenceId(dependent));
+            }
+          }
           visiting.delete(target.id);
           assertFctNodeCanBeDeleted(tree, target.id);
         }
@@ -1326,6 +1342,16 @@ const fctQueryStore =
  * An explicitly supplied empty query is valid and remains empty until edited.
  */
 export const fctQueryTreeApi = {
+  /** CURIE-aware IRI operations use the namespace scope of the addressed node. */
+  expandIri(tree: FctQueryTree | undefined, value: string, nodeId?: string): string {
+    return createFctQueryIriApi(tree ?? fctQueryStore.getSnapshot().tree).expand(value, nodeId);
+  },
+  equalsIri(tree: FctQueryTree | undefined, left: string, right: string, leftNodeId?: string, rightNodeId?: string): boolean {
+    return createFctQueryIriApi(tree ?? fctQueryStore.getSnapshot().tree).equals(left, right, leftNodeId, rightNodeId);
+  },
+  equals(tree: FctQueryTree | undefined, left: string, right: string, leftNodeId?: string, rightNodeId?: string): boolean {
+    return createFctQueryIriApi(tree ?? fctQueryStore.getSnapshot().tree).equals(left, right, leftNodeId, rightNodeId);
+  },
   getTree(tree?: FctQueryTree): FctQueryTree {
     if (tree !== undefined) {
       if (!isValidQueryTree(tree)) throw new TypeError("Invalid FCT query tree");
@@ -1442,9 +1468,13 @@ export function useFctQuery() {
   // Never return the store-owned tree to UI components. Memoize by real store
   // revision so UI-derived metadata can be attached without triggering fetch loops.
   const tree = useMemo(() => cloneQueryTree(state.tree), [state.tree]);
+  const iriApi = useMemo(() => createFctQueryIriApi(tree), [tree]);
   return {
     ...state,
     tree,
+    expandIri: iriApi.expand,
+    equalsIri: iriApi.equals,
+    equals: iriApi.equals,
     replaceTree: fctQueryStore.replaceTree,
     setSearchText: fctQueryStore.setSearchText,
     resetQuery: fctQueryStore.resetQuery,

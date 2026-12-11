@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { analysisHeaderButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import { InputGroupButton } from "@/components/ui/input-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ReactNode } from "react";
@@ -37,6 +38,8 @@ export function BreadcrumbNodeMinus({ variant, onPop, ariaLabel, tooltip, compac
   const className = compact ? "size-7 shrink-0 self-center rounded-sm p-0 text-base leading-none text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2" : "h-9 w-7 shrink-0 self-stretch rounded-none py-0 text-base leading-none text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2";
   return <Tooltip><TooltipTrigger render={variant === "input"
     ? <InputGroupButton type="button" variant="ghost" size="icon-sm" onClick={onPop} className={className} aria-label={ariaLabel}>−</InputGroupButton>
-    : <Button type="button" variant="outline" size="icon" onClick={onPop} className={`${className} ${compact ? "" : "h-auto min-h-10"}`} aria-label={ariaLabel}>−</Button>}
+    : compact
+      ? completeFacetButton(analysisHeaderButtonFactory("−"), {onClick:onPop,"aria-label":ariaLabel,title:tooltip})
+      : <Button type="button" variant="outline" size="icon" onClick={onPop} className={`${className} h-auto min-h-10`} aria-label={ariaLabel}>−</Button>}
   /><TooltipContent>{tooltip}</TooltipContent></Tooltip>;
 }

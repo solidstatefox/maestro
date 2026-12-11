@@ -12,6 +12,7 @@ import { Dialog, DialogFooter, DialogContent } from "@/components/ui/dialog";
 import { CodeBlock } from "@/components/ui/code-block";
 import { Button } from "@/components/ui/button";
 import { Toggle } from "@/components/ui/toggle";
+import { WidgetButtonFactory } from "@/components/ui/widget-button-factory";
 import { fctQueryExecutionAddress, withFctQueryExecutionAddress } from "@/lib/fct-query-clone";
 
 const displayedQueryIdentity = (query: string, extra: { id: string; query: string; addr?: string }[], addr?: string, countAddr?: string) =>
@@ -36,20 +37,23 @@ export function QueryInspectorButton({
   buttonSize,
   buttonClassName,
   buttonIcon,
+  leadingActions = [],
   primaryTabLabel,
+  codeOwner,
+  codeDescription,
   addr,
   executionScope,
   controlledOpen,
   onControlledOpenChange,
 }: {
   query: string;
-  language?: "xml" | "sparql";
+  language?: "xml" | "sparql" | "json";
   filename: string;
   label?: string;
   countQuery?: string | null;
   countFilename?: string;
   countAddr?: string;
-  extraQueries?: { id: string; label: string; query: string; filename: string; language?: "xml" | "sparql"; addr?: string; executable?: boolean; personalRead?: boolean }[];
+  extraQueries?: { id: string; label: string; query: string; filename: string; language?: "xml" | "sparql" | "json"; addr?: string; executable?: boolean; personalRead?: boolean }[];
   headerTone?: boolean;
   toolbarButton?: boolean;
   inputGroupTrigger?: boolean;
@@ -61,7 +65,13 @@ export function QueryInspectorButton({
   buttonSize?: ComponentProps<typeof Button>["size"];
   buttonClassName?: string;
   buttonIcon?: ReactNode;
+  /** Icon-only actions grouped with the query-inspector trigger. */
+  leadingActions?: ReactNode[];
   primaryTabLabel?: string;
+  /** Short name of the widget or analysis stage that owns this source. */
+  codeOwner: string;
+  /** What the displayed FCT/SPARQL code does for that owner. */
+  codeDescription: string;
   addr?: string;
   executionScope?: {tab: "record"; ribbon: "session"} | {tab: "shared"; ribbon: "query"};
   controlledOpen?: boolean;
@@ -155,7 +165,7 @@ export function QueryInspectorButton({
   );
   return (
     <>
-      {toolbarButton ? (
+      <WidgetButtonFactory ariaLabel={`${codeOwner} query controls`} iconButtons={leadingActions} mainButton={toolbarButton ? (
         <Tooltip>
           <TooltipTrigger render={inspectorButton} />
           <TooltipContent>{label}</TooltipContent>
@@ -165,13 +175,13 @@ export function QueryInspectorButton({
           <TooltipTrigger render={inspectorButton} />
           <TooltipContent>{label}</TooltipContent>
         </Tooltip>
-      )}
+      )} />
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent aria-label={`${label}: ${filename}`} className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden p-3">
             <header className="mb-3 flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <h2 className="text-sm font-semibold">Query inspector</h2>
-                <p className="text-xs text-muted-foreground">Inspect the request used to populate this widget.</p>
+                <h2 className="text-sm font-semibold">{codeOwner}</h2>
+                <p className="text-xs text-muted-foreground">{codeDescription}</p>
               </div>
               <button type="button" onClick={() => setOpen(false)} className="inline-flex size-8 shrink-0 items-center justify-center rounded-md hover:bg-accent" aria-label="Close query viewer"><X className="size-4" /></button>
             </header>

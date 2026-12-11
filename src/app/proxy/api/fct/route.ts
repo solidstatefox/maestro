@@ -435,7 +435,8 @@ function fctResponseXml(args: {
   query: string; view: string; limit: number; offset: number; executionAddr?: string; bindings?: Record<string, SparqlBindingTerm>[];
   vars?: string[]; elapsedMs: number; complete: boolean; timeoutMs?: number; graphOnly?: boolean; countOnly?: boolean;
   labels?: Map<string, string>; error?: string;
-  datatypeEvidence?: Array<{ predicate: string; datatype: string; originalDatatype?: string; nativeFinite?: boolean; dateFormat?: string; count: number }>;
+  datatypeEvidence?: Array<{ predicate: string; datatype?: string; originalDatatype?: string; termKind: "literal" | "iri"; nativeFinite?: boolean; dateFormat?: string; count: number }>;
+  evidenceViewId?: string; evidenceStatus?: "cached" | "complete" | "unavailable" | "not-requested";
   badgeColumns?: Array<{ colName: string; property: string; direction: "forward" | "reverse" }>;
   sqlState?: string; sqlMessage?: string; execMilliseconds?: string; execDbActivity?: string;
   upstreamXml?: string;
@@ -468,9 +469,9 @@ function fctResponseXml(args: {
     processed: bindings.length, limit, offset,
     sqlState, sqlMessage, execMilliseconds, execDbActivity,
   });
-  const datatypeXml = args.datatypeEvidence?.length ? `<fct:datatypeEvidence>${args.datatypeEvidence.map(item =>
-    `<fct:datatype predicate="${xmlText(item.predicate)}" iri="${xmlText(item.datatype)}" originalDatatype="${xmlText(item.originalDatatype ?? "")}"${item.nativeFinite === undefined ? "" : ` nativeFinite="${item.nativeFinite ? "1" : "0"}"`}${item.dateFormat ? ` dateFormat="${xmlText(item.dateFormat)}"` : ""} count="${item.count}"/>`).join("")}</fct:datatypeEvidence>` : "";
-  return `<fct:facets xmlns:fct="${FCT_NS}"${args.executionAddr ? ` execution-addr="${xmlText(args.executionAddr)}"` : ""}>${metadata}${args.upstreamXml ?? ""}${datatypeXml}<fct:result type="${xmlText(resultType)}">${rows}</fct:result></fct:facets>`;
+  const evidenceXml = args.evidenceViewId ? `<fct:evidence view-id="${xmlText(args.evidenceViewId)}" status="${args.evidenceStatus ?? "not-requested"}">${(args.datatypeEvidence ?? []).map(item =>
+    `<fct:datatype predicate="${xmlText(item.predicate)}" ${item.datatype ? `iri="${xmlText(item.datatype)}"` : ""}${item.originalDatatype ? `originalDatatype="${xmlText(item.originalDatatype)}"` : ""} term-kind="${item.termKind}"${item.nativeFinite === undefined ? "" : ` nativeFinite="${item.nativeFinite ? "1" : "0"}`}${item.dateFormat ? ` dateFormat="${xmlText(item.dateFormat)}"` : ""} count="${item.count}"/>`).join("")}</fct:evidence>` : "";
+  return `<fct:facets xmlns:fct="${FCT_NS}"${args.executionAddr ? ` execution-addr="${xmlText(args.executionAddr)}"` : ""}>${metadata}${args.upstreamXml ?? ""}${evidenceXml}<fct:result type="${xmlText(resultType)}">${rows}</fct:result></fct:facets>`;
 }
 
 /** Safe absolute RDF IRIs may use schemes beyond HTTP (e.g. urn:, gttp:).
@@ -848,6 +849,10 @@ async function handlePost(request: Request) {
     compileWithOrderPreference(orderResults, ...args);
   logProxyCaller(request, "fct.POST");
   let stage: "compile" | "execute" = "compile";
+  let diagnosticRequestBody = "";
+  let diagnosticQueryXml = "";
+  let diagnosticSparql = "";
+  let diagnosticEndpoint = "";
   try {
     // Quotas travel with the FCT query instead of a separate preferences API.
     const clientQuota = request.headers.get("x-maestro-concurrency");
@@ -864,10 +869,12 @@ async function handlePost(request: Request) {
     }
     const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
     const requestBodyText = await request.text();
+    diagnosticRequestBody = requestBodyText;
     const body: Record<string, unknown> | null = contentType.includes("xml")
       ? { queryXml: requestBodyText }
       : (() => { try { return JSON.parse(requestBodyText) as Record<string, unknown>; } catch { return null; } })();
     let queryXml = typeof body?.queryXml === "string" ? body.queryXml.trim() : "";
+    diagnosticQueryXml = queryXml;
     if (!queryXml && typeof body?.text === "string") {
       return fctError('A text query must be wrapped in an FCT <query> containing addr.', 400);
     }
@@ -1098,6 +1105,7 @@ async function handlePost(request: Request) {
     if (isValidate && !getPersonalSession(request))
       return fctError("Log in before discovering SHACL shapes.", 401);
     const executionEndpoint = (hasStatusConstraints || isValidate) ? personalSparqlUrl(request).toString() : endpoint.url;
+    diagnosticEndpoint = executionEndpoint;
     if (hasStatusConstraints || isValidate) {
       // Compile all status constraints directly from the FCT XML. No SPARQL
       // post-processing, WHERE extraction, or variable rewriting is permitted.
@@ -1109,15 +1117,22 @@ async function handlePost(request: Request) {
         providerOtcGraph: graphForFile("otc-transcoders.rdf",request),
       });
     }
+    diagnosticSparql = compiled.query;
     const isDescribe = compiled.view === FCT_VIEW_TYPES.DESCRIBE;
+    const datatypeEvidenceRequest = body?.datatypeEvidence && typeof body.datatypeEvidence === "object" && !Array.isArray(body.datatypeEvidence)
+      ? body.datatypeEvidence as Record<string, unknown> : undefined;
+    const evidenceRequestedForView = compiled.datatypeEvidenceViewId
+      ? datatypeEvidenceRequest?.[compiled.datatypeEvidenceViewId] : undefined;
+    if (evidenceRequestedForView !== undefined && typeof evidenceRequestedForView !== "boolean")
+      return fctError("datatypeEvidence entries must be booleans keyed by FCT view ID.", 400);
     const responseCacheKey = queryCacheKey(
       // A Graphs response from an older query compiler must never survive
       // into the current grouped, rank-ordered Graphs pagination format.
       // Counted LIST also changes its projection without changing FCT XML.
       [FCT_VIEW_TYPES.PROPERTIES_RANK, FCT_VIEW_TYPES.PROPERTIES_CLUSTER, FCT_VIEW_TYPES.CLUSTERS].some(kind => kind === compiled.view) ? "fct-response-predicate-query-trace-v1" :
-      compiled.graphOnly ? "fct-response-graphs-v2" : "fct-response-page-labels-v2-anytime-v1-counted-population-v1",
+      compiled.graphOnly ? "fct-response-graphs-v2" : "fct-response-page-labels-v2-anytime-v1-counted-population-v1-datatype-term-kind-v2",
       endpoint.url,
-      JSON.stringify([queryXml, view ?? null, graphOnly, countOnly, valueColumns, labelAcceptLanguage ?? "", orderResults]),
+      JSON.stringify([queryXml, view ?? null, graphOnly, countOnly, valueColumns, labelAcceptLanguage ?? "", orderResults, evidenceRequestedForView ?? null]),
     );
     // An already-selected resource page is expressed by root <value> terms
     // in the XML query itself. No parallel JSON resource list or projection
@@ -1489,9 +1504,11 @@ async function handlePost(request: Request) {
     // FCT <complete> reports execution completion, not whether another page
     // exists. Virtuoso uses HTTP 206 for partial results.
     const complete = !partial;
-    let datatypeEvidence: Array<{ predicate: string; datatype: string; originalDatatype?: string; nativeFinite?: boolean; dateFormat?: string; count: number }> = [];
+    let datatypeEvidence: Array<{ predicate: string; datatype?: string; originalDatatype?: string; termKind: "literal" | "iri"; nativeFinite?: boolean; dateFormat?: string; count: number }> = [];
     let datatypeEvidenceUnavailable = false;
-    if (compiled.datatypeEvidenceQuery && !countOnly && !partial) {
+    let evidenceStatus: "cached" | "complete" | "unavailable" | "not-requested" = evidenceRequestedForView === true ? "cached" : "not-requested";
+    if (compiled.datatypeEvidenceQuery && compiled.datatypeEvidenceViewId && evidenceRequestedForView === false && !countOnly && !partial) {
+      evidenceStatus = "complete";
       try {
         // A separate unpaginated aggregate over the exact same FCT population.
         // A failed probe is not a negative SHACL match; surface the error.
@@ -1514,27 +1531,37 @@ async function handlePost(request: Request) {
         if (!evidence) throw new Error("Facet datatype evidence probe returned invalid SPARQL Results JSON.");
         if (!hasStatusConstraints && !isValidate && !componentRetry && evidenceResult.response.status === 200)
           setQueryCache(evidenceResult.key, evidenceResult.text);
-        datatypeEvidence = (evidence.results?.bindings ?? []).flatMap(row => {
+        datatypeEvidence = (evidence.results?.bindings ?? []).flatMap<(typeof datatypeEvidence)[number]>(row => {
           const evidenceValue = (name:string) => row[name]?.value ?? row[Object.keys(compiled.bindingAliases ?? {}).find(key=>compiled.bindingAliases?.[key]===name) ?? ""]?.value;
           const predicate = evidenceValue("predicate");
           const datatype = evidenceValue("datatype");
           const originalDatatype = evidenceValue("originalDatatype");
+          const termKind = evidenceValue("termKind");
           const count = Number(evidenceValue("ct") ?? "0");
           const nativeFinite = evidenceValue("nativeFinite");
           const dateFormat = evidenceValue("dateFormat");
-          return typeof predicate === "string" && validProjectionIri(predicate) && typeof datatype === "string" && validProjectionIri(datatype) && Number.isFinite(count) && count > 0
-            ? [{ predicate, datatype, originalDatatype: originalDatatype && validProjectionIri(originalDatatype) ? originalDatatype : undefined, nativeFinite: nativeFinite === "1" || nativeFinite === "true" ? true : nativeFinite === "0" || nativeFinite === "false" ? false : undefined, dateFormat: dateFormat && validProjectionIri(dateFormat) ? dateFormat : undefined, count }] : [];
+          if (typeof predicate !== "string" || !validProjectionIri(predicate) || !Number.isFinite(count) || count <= 0) return [];
+          if (termKind === "iri" && datatype === "urn:maestro:rdf-term-kind:iri") return [{ predicate, termKind: "iri" as const, count }];
+          if (termKind === "literal" && typeof datatype === "string" && validProjectionIri(datatype))
+            return [{ predicate, termKind: "literal" as const, datatype,
+              originalDatatype: originalDatatype && validProjectionIri(originalDatatype) ? originalDatatype : undefined,
+              nativeFinite: nativeFinite === "1" || nativeFinite === "true" ? true : nativeFinite === "0" || nativeFinite === "false" ? false : undefined,
+              dateFormat: dateFormat && validProjectionIri(dateFormat) ? dateFormat : undefined, count }];
+          return [];
         });
         if(datatypeEvidence.length !== (evidence.results?.bindings ?? []).length) throw new Error("Malformed datatype evidence row.");
       } catch (error) {
         datatypeEvidence = [];
         request.signal.throwIfAborted();
         datatypeEvidenceUnavailable = true;
+        evidenceStatus = "unavailable";
         proxyLog("warn", "fct.datatype-evidence-unavailable", { message: describeUpstreamError(error) });
       }
     }
     const xml = fctResponseXml({
       datatypeEvidence,
+      evidenceViewId: compiled.datatypeEvidenceViewId,
+      evidenceStatus,
       query: activeQuery, view: compiled.view, limit: compiled.limit, offset: compiled.offset,
       upstreamXml: partial ? predicateUpstreamResponseXml({phase:"fct",response,body:text,endpoint:executionEndpoint}) : undefined,
       executionAddr: updateFctExecutionAddress(address, {
@@ -1558,8 +1585,28 @@ async function handlePost(request: Request) {
     }
     proxyLog("error", "fct.POST.failed", { stage, err: error, message: describeUpstreamError(error) });
     const message = describeUpstreamError(error, "Failed to compile or execute the FCT query as SPARQL.");
+    const detailError = error as Error & { responseBody?: unknown; responseHeaders?: unknown; headers?: unknown };
+    const responseBody = error instanceof PersonalSparqlHttpError ? error.responseBody
+      : typeof detailError.responseBody === "string" ? detailError.responseBody : "";
+    const rawHeaders = detailError.responseHeaders ?? detailError.headers;
+    const responseHeaders = typeof Headers !== "undefined" && rawHeaders instanceof Headers
+      ? [...rawHeaders.entries()].map(([name,value]) => `${name}: ${value}`).join("\n")
+      : rawHeaders && typeof rawHeaders === "object" ? Object.entries(rawHeaders as Record<string,unknown>)
+        .map(([name,value]) => `${name}: ${String(value)}`).join("\n") : "";
+    const diagnostics = [
+      "FCT request body:\n" + sanitizeUpstreamDiagnostic(diagnosticRequestBody, 16000),
+      "FCT query XML:\n" + sanitizeUpstreamDiagnostic(diagnosticQueryXml, 16000),
+      "Compiled SPARQL:\n" + sanitizeUpstreamDiagnostic(diagnosticSparql, 16000),
+      diagnosticEndpoint ? "Execution endpoint: " + sanitizeUpstreamDiagnostic(diagnosticEndpoint, 2000) : "",
+      error instanceof PersonalSparqlHttpError ? `Upstream HTTP status: ${error.status}` : "",
+      responseHeaders ? "Upstream response headers:\n" + sanitizeUpstreamDiagnostic(responseHeaders, 8000) : "",
+      responseBody ? "Upstream response body:\n" + sanitizeUpstreamDiagnostic(responseBody, 16000) : "",
+      error instanceof UpstreamTransportError ? "Transport details: " + sanitizeUpstreamDiagnostic(message, 8000) : "",
+    ].filter(Boolean).join("\n\n");
     const origin = request.signal.aborted ? "cancelled" : error instanceof UpstreamTransportError ? "upstream-transport" : "proxy";
-    return fctError(message, stage === "compile" ? 400 : /aborted due to timeout|timed? out/i.test(message) ? 504 : 502, undefined, origin);
+    const failureStatus = error instanceof PersonalSparqlHttpError ? error.status
+      : stage === "compile" ? 400 : /aborted due to timeout|timed? out/i.test(message) ? 504 : 502;
+    return fctError(message, failureStatus, diagnostics, origin);
   }
 }
 

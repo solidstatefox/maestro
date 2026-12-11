@@ -1,3 +1,4 @@
+import { fctOutputColumnVar } from "../fct-inline-expressions";
 /**
  * MAESTRO BLANK-NODE API — FCT-DERIVED RECORD IDENTITY
  * ===================================================
@@ -238,6 +239,7 @@ export function createBlankNodeLabelAllocator(prefix: string): (label: string) =
 
 export type SparqlBlankNodeRecordOptions = {
   compiledSelect: string;
+  candidateNodeId: string;
   focusRelationship?: { predicate: string; direction: "forward" | "reverse" };
   graphs: readonly string[];
   immediateParent?: string;
@@ -253,7 +255,7 @@ export type SparqlBlankNodeRecordOptions = {
  * The caller validates its FCT query/IRI inputs before invoking this builder.
  */
 export function buildBlankNodeRecordSparql({
-  compiledSelect, focusRelationship, graphs, immediateParent, expansion, windowLimit, preferredLanguage, limit,
+  compiledSelect, candidateNodeId, focusRelationship, graphs, immediateParent, expansion, windowLimit, preferredLanguage, limit,
 }: SparqlBlankNodeRecordOptions): string {
   const compiledText = compiledSelect.trim();
   const preambleMatch = compiledText.match(/^((?:(?:DEFINE|PREFIX|BASE)\s+[^\n]*\n)*)/i);
@@ -292,7 +294,8 @@ export function buildBlankNodeRecordSparql({
     : pattern;
   const boundParent = expansion?.kind === "uri" ? expansion.parent : immediateParent;
   const parentValues = boundParent ? `VALUES ?parent { <${boundParent}> } ` : "";
-  const seed = `{ ${innerSelect} } BIND(?c1 AS ?node) FILTER(isBlank(?node))`;
+  const candidateVariable = fctOutputColumnVar(candidateNodeId, "c1");
+  const seed = `{ ${innerSelect} } BIND(${candidateVariable} AS ?node) FILTER(isBlank(?node))`;
   // Initial candidate request only identifies parents. A UNION branch keeps
   // membership rows separate from description rows (no parent × triple join).
   // Descriptions remain in the same response as the candidate IDs because
@@ -314,7 +317,7 @@ export function buildBlankNodeRecordSparql({
     // Limit parent/node pairs BEFORE retrieving any Properties or Roles.
     population = `{ SELECT DISTINCT ?node ?parent ?parentGraph WHERE {
       { SELECT DISTINCT ?parent ?parentGraph WHERE {
-        { ${innerSelect} } BIND(?c1 AS ?seed) FILTER(isBlank(?seed))
+        { ${innerSelect} } BIND(${candidateVariable} AS ?seed) FILTER(isBlank(?seed))
         ${parentValues}${scoped(relation("?seed"))}
       } LIMIT ${windowLimit} }
       ${scoped(relation("?node"))} FILTER(isBlank(?node))

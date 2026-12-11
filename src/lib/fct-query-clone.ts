@@ -10,10 +10,18 @@ export type FctClonePlane = "exact" | "data";
 export function cloneFctQueryNode(node: FctQueryNode, plane: FctClonePlane = "exact"): FctQueryNode {
   const attributes = { ...node.attributes };
   if (node.name === "view") {
+    if (Object.hasOwn(attributes, "sort"))
+      throw new Error("Malformed FCT Query: <view sort> is not supported; use sort-asc or sort-desc.");
+    const type = attributes.type ?? "";
+    if ((Object.hasOwn(attributes, "kind") || Object.hasOwn(attributes, "kindFilter")) && !["properties", "properties-in"].includes(type))
+      throw new Error("Malformed FCT Query: view kind and kindFilter are valid only for properties and properties-in views.");
+    if ((Object.hasOwn(attributes, "kind-property") || Object.hasOwn(attributes, "kindFilter-property")) && type !== "properties")
+      throw new Error("Malformed FCT Query: property kind filters are valid only for properties views.");
+    if ((Object.hasOwn(attributes, "kind-role") || Object.hasOwn(attributes, "kindFilter-role")) && type !== "properties-in")
+      throw new Error("Malformed FCT Query: role kind filters are valid only for properties-in views.");
     delete attributes.indexLang;
-    // Ordering controls from old shared URLs are no longer query semantics.
+    // Legacy <view order> is ignored; sorting is expressed only by sort-asc/sort-desc.
     delete attributes.order;
-    delete attributes.sort;
   }
   if (plane === "data") {
     // Grouping describes the viewer, not the resource selection.
@@ -59,6 +67,27 @@ const fctXmlOptions = { preserveOrder: true, ignoreAttributes: false, trimValues
 export function parseFctQuerySnapshot(xml: string): FctXmlNode[] {
   if (XMLValidator.validate(xml) !== true) throw new Error("Invalid FCT query XML for query API snapshot.");
   const nodes = new XMLParser(fctXmlOptions).parse(xml) as FctXmlNode[];
+  const validateViews = (entries: FctXmlNode[]): void => {
+    for (const entry of entries) {
+      const name = Object.keys(entry).find(key => !key.startsWith("#") && !key.startsWith("?") && key !== ":@");
+      if (!name) continue;
+      const attributes = (entry[":@"] ?? {}) as Record<string, string>;
+      if (name === "view") {
+        if (Object.hasOwn(attributes, "@_sort"))
+          throw new Error("Malformed FCT Query: <view sort> is not supported; use sort-asc or sort-desc.");
+        const type = attributes["@_type"] ?? "";
+        if ((Object.hasOwn(attributes, "@_kind") || Object.hasOwn(attributes, "@_kindFilter")) && !["properties", "properties-in"].includes(type))
+          throw new Error("Malformed FCT Query: view kind and kindFilter are valid only for properties and properties-in views.");
+        if ((Object.hasOwn(attributes, "@_kind-property") || Object.hasOwn(attributes, "@_kindFilter-property")) && type !== "properties")
+          throw new Error("Malformed FCT Query: property kind filters are valid only for properties views.");
+        if ((Object.hasOwn(attributes, "@_kind-role") || Object.hasOwn(attributes, "@_kindFilter-role")) && type !== "properties-in")
+          throw new Error("Malformed FCT Query: role kind filters are valid only for properties-in views.");
+      }
+      const children = entry[name];
+      if (Array.isArray(children)) validateViews(children as FctXmlNode[]);
+    }
+  };
+  validateViews(nodes);
   if (!Array.isArray(nodes) || !nodes.some(node => Object.keys(node).some(key => key === "query" || key.endsWith(":query")))) {
     throw new Error("The query API requires an FCT query root.");
   }

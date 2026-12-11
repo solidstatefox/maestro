@@ -119,6 +119,29 @@ export function decodeViewRibbonTab(value: string | null): "trail" | "perspectiv
   }
 }
 
+/** Change the live Browse view type and discard kind filters that do not belong
+ * to the selected Properties / Properties In view implementation. */
+export function setMainBrowseViewType(node: FctQueryNode, type: string): FctQueryNode {
+  const isMainView = node.name === "view" && (node.uiKey === "query-view" || node.id === "query-view");
+  if (isMainView) {
+    const attributes: Record<string, string> = { ...node.attributes, type, offset: "0" };
+    if (type !== FCT_VIEW_TYPES.PROPERTIES) {
+      delete attributes["kind-property"];
+      delete attributes["kindFilter-property"];
+    }
+    if (type !== FCT_VIEW_TYPES.PROPERTIES_IN) {
+      delete attributes["kind-role"];
+      delete attributes["kindFilter-role"];
+    }
+    if (type !== FCT_VIEW_TYPES.PROPERTIES && type !== FCT_VIEW_TYPES.PROPERTIES_IN) {
+      delete attributes.kind;
+      delete attributes.kindFilter;
+    }
+    return { ...node, attributes, children: [] };
+  }
+  return { ...node, children: node.children.map((child) => setMainBrowseViewType(child, type)) };
+}
+
 /** Accept current provider IRIs only; no legacy URI aliases. */
 export function validRibbonProviderUri(value: string | null): string | null {
   if (value === null || value.length > 2048 || !/^(?:https?:|gttp:|gttps:|urn:)/.test(value)) return null;

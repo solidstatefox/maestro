@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Compartment, EditorState } from "@codemirror/state";
-import { EditorView, keymap, lineNumbers } from "@codemirror/view";
+import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { HighlightStyle, StreamLanguage, syntaxHighlighting } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
@@ -10,14 +10,17 @@ import { useTheme } from "next-themes";
 import { useMaestroVisualTheme } from "@/components/theme-provider";
 import { sparql } from "@codemirror/legacy-modes/mode/sparql";
 import { stex } from "@codemirror/legacy-modes/mode/stex";
+import { xml as xmlMode } from "@codemirror/legacy-modes/mode/xml";
 import xmlFormat from "xml-formatter";
 import hljs from "highlight.js/lib/core";
 import xml from "highlight.js/lib/languages/xml";
 import sql from "highlight.js/lib/languages/sql";
+import json from "highlight.js/lib/languages/json";
 // The CodeBlock is self-contained; other widgets must not have to register
 // these languages before View opens its Turtle source.
 if (!hljs.getLanguage("xml")) hljs.registerLanguage("xml", xml);
 if (!hljs.getLanguage("sparql")) hljs.registerLanguage("sparql", sql);
+if (!hljs.getLanguage("json")) hljs.registerLanguage("json", json);
 // highlight.js does not ship a bundled Turtle grammar. Register only the
 // constructs needed by this source viewer, without an extra dependency.
 if (!hljs.getLanguage("turtle")) {
@@ -39,9 +42,11 @@ if (!hljs.getLanguage("turtle")) {
     ],
   }));
 }
-import { Check, Copy, Download, WrapText, Play } from "lucide-react";
+import { Download, WrapText, Play, Copy, Check } from "lucide-react";
+import { createCopyButton } from "@/components/ui/copy-button";
 import { sparqlEditorUrl } from "@/lib/fct-execution-address";
 import type { HTMLAttributes } from "react";
+const CopyCodeButton = createCopyButton(<Copy className="size-4" aria-hidden="true" />, <Check className="size-4" aria-hidden="true" />);
 
 const regexEditorMode = StreamLanguage.define({
   token(stream) {
@@ -90,12 +95,13 @@ export function CodeBlock({
   const lightTheme = resolvedTheme === "light";
   const editorUrl = useMemo(() => language.trim().toLowerCase() === "sparql"
     ? sparqlEditorUrl(executionAddr, code) : null, [executionAddr, language, code]);
-  const [copied, setCopied] = useState(false);
   const [wrap, setWrap] = useState(false);
   const editorHost = useRef<HTMLDivElement | null>(null);
   const editorView = useRef<EditorView | null>(null);
   const wrapCompartment = useMemo(() => new Compartment(), []);
   const codeHighlightStyle = useMemo(() => HighlightStyle.define([
+    { tag: tags.tagName, color: lightTheme ? "#0369a1" : "#7dd3fc" },
+    { tag: tags.attributeName, color: lightTheme ? "#9a3412" : "#fdba74" },
     { tag: tags.keyword, color: lightTheme ? "#7c3aed" : "#c4b5fd" },
     { tag: tags.number, color: lightTheme ? "#b45309" : "#fdba74" },
     { tag: tags.string, color: lightTheme ? "#047857" : "#6ee7b7" },
@@ -113,13 +119,15 @@ export function CodeBlock({
   useEffect(() => {
     if (!editable || !editorHost.current) return;
     const mode = language.trim().toLowerCase();
-    const languageExtension = mode === "sparql" ? StreamLanguage.define(sparql)
+    const languageExtension = mode === "xml" ? StreamLanguage.define(xmlMode)
+      : mode === "sparql" ? StreamLanguage.define(sparql)
       : mode === "latex" ? StreamLanguage.define(stex)
       : mode === "regex" ? regexEditorMode : [];
     const state = EditorState.create({
       doc: code,
       extensions: [
-        lineNumbers(), history(), keymap.of([...defaultKeymap, ...historyKeymap]),
+        lineNumbers(), highlightActiveLine(), highlightActiveLineGutter(),
+        history(), keymap.of([...defaultKeymap, ...historyKeymap]),
         syntaxHighlighting(codeHighlightStyle), languageExtension,
         wrapCompartment.of(wrap ? EditorView.lineWrapping : []),
         EditorView.updateListener.of(update => {
@@ -129,8 +137,11 @@ export function CodeBlock({
           "&": { height: "100%", backgroundColor: nexusTheme ? "var(--card)" : lightTheme ? "#ffffff" : "#0d1117", color: nexusTheme ? "var(--card-foreground)" : lightTheme ? "#1f2937" : "#e6edf3" },
           ".cm-scroller": { overflow: "auto", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", lineHeight: "1.5rem" },
           ".cm-gutters": { backgroundColor: nexusTheme ? "var(--card)" : lightTheme ? "#f8fafc" : "#0d1117", color: nexusTheme ? "var(--muted-foreground)" : lightTheme ? "#64748b" : "#94a3b8", border: "none", borderRight: nexusTheme ? "1px solid var(--border)" : lightTheme ? "1px solid #e2e8f0" : "1px solid rgba(255,255,255,.1)" },
+          ".cm-lineNumbers .cm-gutterElement": { boxSizing: "border-box", width: "3.5rem", minWidth: "3.5rem", padding: "0 0.75rem 0 0", textAlign: "right", lineHeight: "1.5rem" },
+          ".cm-content": { padding: "0", caretColor: nexusTheme ? "var(--foreground)" : lightTheme ? "#1f2937" : "#e6edf3", cursor: "text" },
+          ".cm-line": { padding: "0 0 0 1rem" },
           ".cm-activeLineGutter, .cm-activeLine": { backgroundColor: nexusTheme ? "var(--accent)" : lightTheme ? "rgba(15,23,42,.045)" : "rgba(255,255,255,.04)" },
-          ".cm-content": { caretColor: nexusTheme ? "var(--foreground)" : lightTheme ? "#1f2937" : "#e6edf3", cursor: "text" },
+
           "&.cm-focused": { outline: "none" },
           ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: nexusTheme ? "color-mix(in srgb, var(--primary) 28%, transparent)" : lightTheme ? "rgba(37,99,235,.2)" : "rgba(56,139,253,.35)" },
         }),
@@ -170,16 +181,6 @@ export function CodeBlock({
     });
   }, [displayedCode, language]);
 
-  async function copyCode() {
-    try {
-      await navigator.clipboard.writeText(displayedCode);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2500);
-    } catch {
-      setCopied(false);
-    }
-  }
-
   function downloadCode() {
     const blob = new Blob([displayedCode], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -216,15 +217,9 @@ export function CodeBlock({
           >
             <WrapText className="size-4" aria-hidden="true" />
           </button>
-          <button
-            type="button"
-            onClick={() => void copyCode()}
-            className="inline-flex size-7 items-center justify-center rounded border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label={copied ? "Copied code" : "Copy code"}
-            title={copied ? "Copied" : "Copy code"}
-          >
-            {copied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
-          </button>
+          <div className="[&>button]:inline-flex [&>button]:size-7 [&>button]:items-center [&>button]:justify-center [&>button]:rounded [&>button]:border [&>button]:border-input [&>button]:bg-background [&>button]:text-foreground [&>button]:hover:bg-accent [&>button]:hover:text-accent-foreground [&>button]:focus-visible:outline-none [&>button]:focus-visible:ring-2 [&>button]:focus-visible:ring-ring">
+            <CopyCodeButton text={displayedCode} />
+          </div>
           <button
             type="button"
             onClick={downloadCode}

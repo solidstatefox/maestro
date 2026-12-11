@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { cachedFetchFct } from "@/lib/client-query-cache";
 import { readFctResponse } from "@/canvas/utils/fct-response";
 import { serializeFctQuery } from "@/lib/fct-query-api";
+import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
 import { createCooccurringPropertyWidgetQuery } from "@/lib/fct-query-derived";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { toLabel } from "@/lib/uri-labels";
@@ -14,14 +15,22 @@ import type { FctQueryTree, FctQueryNode } from "@/lib/fct-query-api";
 
 /** A four-size, data-driven cloud. Counts are returned by the shared
  * count-sorted FCT value-list query, never invented from page position or label length. */
-export function PersonalTagCloud({ property, values, tree, selected, enabled, busy, onChange }: {
+export function PersonalTagCloud({ property, values, tree, selected, enabled, busy, onChange, onInspectorQuery }: {
   property: string; values: FctResult[]; tree: FctQueryTree; selected?: FctQueryNode;
   enabled: boolean; busy: boolean;
   onChange: (value: ReturnType<typeof groupValueBinding>, enabled: boolean) => void;
+  onInspectorQuery?: (query: string | undefined) => void;
 }) {
   const projectionXml = useMemo(() => selected?.children.some(node => node.name === "value")
     ? serializeFctQuery(createCooccurringPropertyWidgetQuery(tree, property, selected.id)) : "",
     [tree, property, selected]);
+  const inspectorSparql = useMemo(() => {
+    if (!projectionXml) return undefined;
+    try { return compileFctXmlToSparql(projectionXml).query; }
+    catch (error) { return `# Unable to compile co-occurring Tag Cloud query: ${error instanceof Error ? error.message : String(error)}`; }
+  }, [projectionXml]);
+  useEffect(() => { onInspectorQuery?.(enabled ? inspectorSparql : undefined); },
+    [enabled, inspectorSparql, onInspectorQuery]);
   const [cooccurrence, setCooccurrence] = useState<{ key: string; values: FctResult[] | null; error: string }>(
     { key: "", values: null, error: "" });
   const cooccurrenceKey = enabled ? projectionXml : "";

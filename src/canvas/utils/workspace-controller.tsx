@@ -2,6 +2,7 @@
 import { isRecordFocus } from "@/lib/record-focus";
 import { currentBootstrapPerspectiveSnapshot, emptyBootstrapPerspectiveSnapshot, selectBootstrapPerspectives, subscribeBootstrapButtons } from "@/lib/client-auth-bootstrap";
 import {PopulationSourceToggles} from "@/components/ui/population-source-toggle";
+import { createCopyButton } from "@/components/ui/copy-button";
 import {populationSourceToggles,type PopulationSourceOffer} from "@/lib/population-source";
 import {createPopulationSourceController} from "@/lib/app-lifecycle/population-source";
 import { ordinaryFctExecutionTree } from "@/lib/fct-execution-tree";
@@ -100,7 +101,7 @@ import { componentRetryHeaders, retryMaestroComponent, useMaestroComponentRetry 
 import { QueryInspectorButton } from "@/canvas/utils/query-inspector";
 import { mergeValuesQueryClone, parseListValuesXml, escapeXmlText, parseFctResponse, readFctResponse, presentServerError, facetLoadErrorMessage, groupValueKey, fctTermKey, facetValueKey, groupValueBinding, type EnrichedTerm, type ScopeValue, type FctResponseColumn, type FctMatch, type FctResult, type ParsedFctResponse, type ListValueProjection, type ListValueResource, type RelationshipDirection } from "@/canvas/utils/fct-response";
 import { DistinctCount, distinctCountQueryFor, personalFacetInspectorQueries, PersonalWidgetQueryListener, PersonalRoleWidget, getActiveViewPropertyFilters, getActiveViewRoleFilters, getPersonalRoleFacetNodes, treeHasPropertyFilter, compareGroupValues, type PersonalWidget, type ScopeRelationship, type GroupByOption, type GroupMembersState, type RoleWidgetStatus } from "@/canvas/left/filter";
-import { findQueryNode, queryTreeHasStatuses, querySourceAttribute, ellipsize, RDF_TYPE_URI, GROUP_BY_FACET_HIGHLIGHT_CLASSES, readGraphServerFromQueryXml, readShareableUiState, parseFctQueryXml, workbenchQueryTreeApi, type ShareableUiState, APPBAR_TAB_NUMBER, VIEW_RIBBON_TAB_NUMBER, copyRibbonUrlParams } from "@/canvas/utils/query-controller";
+import { findQueryNode, queryTreeHasStatuses, querySourceAttribute, ellipsize, RDF_TYPE_URI, GROUP_BY_FACET_HIGHLIGHT_CLASSES, readGraphServerFromQueryXml, readShareableUiState, parseFctQueryXml, workbenchQueryTreeApi, type ShareableUiState, APPBAR_TAB_NUMBER, VIEW_RIBBON_TAB_NUMBER, copyRibbonUrlParams, setMainBrowseViewType } from "@/canvas/utils/query-controller";
 import { decodeShareQueryParameter, encodeShareQueryParameter } from "@/lib/share-query-url";
 
 
@@ -173,6 +174,7 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import dynamic from "next/dynamic";
+
 const TensorAxisEditor = dynamic(() => import("@/components/ui/tensor-axis-editor").then(module => module.TensorAxisEditor), { ssr: false });
 import { axisFeatureIds, childNamed, replaceNamedChild, updateAuthoringNode, prototypeValues, hasScoredDescendants, setCompulsoryValue, setPrototypicalValue } from "@/lib/tensor/axis-authoring";
 import { isValidRdfIri } from "@/lib/rdf-iri";
@@ -196,7 +198,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Toaster, toast } from "@/components/ui/toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Label } from "@/components/ui/label";
-import { Ban, Bot, Check, ChevronDown, ChevronRight, ChevronLeft, ChevronsRightLeft, ChevronsDownUp, ChevronsUpDown, CircleSlash, Code2, Focus, List, MousePointerClick, Network, Settings, Link, SearchCode, SignalHigh, SignalLow, SignalMedium, SignalZero, Signal, Tag, Tags, Trash2, UsersRound, BetweenHorizontalStart, BetweenHorizontalEnd, ListTree, CornerDownLeft, CirclePlay, AtSign, Shapes, X, Slash, GlobeCode, LoaderCircle, ArrowDown01, ArrowDown10, ArrowDownAZ, ArrowDownZA, ArrowLeft, ArrowRight, ClockArrowRight, Equal, EqualApproximately, Regex, RotateCcw, RotateCw, RefreshCw, Bookmark, History, BadgeCheck, BadgeAlert, BadgeX, BadgeQuestionMark, SquarePlus, SquareX, SquareCheck, User, LogIn, LogOut, KeyRound, ShieldCheck, ClipboardCheck, ClipboardList, CircleFadingCheck, Download, Upload, Eye, EyeOff, Info, Table2, TableProperties, ChartColumn, Server, Database, Globe, LayoutGrid, FileCode2, ArrowLeftRight, Blocks, WandSparkles, Pencil, ExternalLink, ChartRadar } from "lucide-react";
+import { Ban, Bot, Check, Copy, ChevronDown, ChevronRight, ChevronLeft, ChevronsRightLeft, ChevronsDownUp, ChevronsUpDown, CircleSlash, Code2, Focus, List, MousePointerClick, Network, Settings, Link, SearchCode, SignalHigh, SignalLow, SignalMedium, SignalZero, Signal, Tag, Tags, Trash2, UsersRound, BetweenHorizontalStart, BetweenHorizontalEnd, ListTree, CornerDownLeft, CirclePlay, AtSign, Shapes, X, Slash, GlobeCode, LoaderCircle, ArrowDown01, ArrowDown10, ArrowDownAZ, ArrowDownZA, ArrowLeft, ArrowRight, ClockArrowRight, Equal, EqualApproximately, Regex, RotateCcw, RotateCw, RefreshCw, Bookmark, History, BadgeCheck, BadgeAlert, BadgeX, BadgeQuestionMark, SquarePlus, SquareX, SquareCheck, User, LogIn, LogOut, KeyRound, ShieldCheck, ClipboardCheck, ClipboardList, CircleFadingCheck, Download, Upload, Eye, EyeOff, Info, Table2, TableProperties, ChartColumn, Server, Database, Globe, LayoutGrid, FileCode2, ArrowLeftRight, Blocks, WandSparkles, Pencil, ExternalLink, ChartRadar } from "lucide-react";
 import { shortenCount } from "@/lib/utils";
 import { PersonalAuthSession, AuthType, loadPersonalAuthSession, savePersonalAuthSession, clearPersonalAuthSession, buildAuthHeader, graphForPrefix } from "@/lib/personal-auth";
 import { ALL_GRAPHS } from "@/lib/graph-address-mode";
@@ -239,6 +241,8 @@ import sqlLanguage from "highlight.js/lib/languages/sql";
 import { serializeFctQuery, createPropertyWidgetQuery, createPersonalRoleValuesQuery, createGroupMemberQuery, createGroupValuesQuery, createDistinctCountQuery, setQueryViewAttributes } from "@/lib/fct-query-api";
 import { normalizeMaestroKind, maestroKindFilter, getMaestroKindsRevision, subscribeMaestroKinds } from "@/lib/maestro-kinds";
 import type { FctQueryNode, FctQueryTree, FctUiResultSummary, DistinctCountKind } from "@/lib/fct-query-api";
+
+const CopyQueryNodeButton = createCopyButton(<Copy className="size-3.5" aria-hidden="true" />, <Check className="size-3.5" aria-hidden="true" />);
 
 hljs.registerLanguage("xml", xmlLanguage);
 // SPARQL shares enough query syntax with SQL for useful keyword/string highlighting.
@@ -1429,16 +1433,6 @@ useEffect(() => {
   // Reuse result-set metadata for the exact scoped query before issuing a breadcrumb-only request.
   
 
-  function setMainViewType(node: FctQueryNode, type: string): FctQueryNode {
-    return {
-      ...node,
-      attributes: (node.uiKey === "query-view" || node.id === "query-view")
-        ? { ...node.attributes, type, offset: "0" }
-        : node.attributes,
-      children: node.children.map((child) => setMainViewType(child, type)),
-    };
-  }
-
   /** Navigate from a Record predicate to that predicate URI as a new root. */
   const openRecordPropertyUri = (uri: string) => {
     if (!uri.trim()) return;
@@ -1452,8 +1446,9 @@ useEffect(() => {
       return undefined;
     };
     const currentView = findView(queryTree.children);
-    const rootView: FctQueryNode = currentView
-      ? { ...currentView, attributes: { ...currentView.attributes, type: FCT_VIEW_TYPES.LIST, offset: "0", index: "" }, children: [] }
+    const normalizedCurrentView = currentView ? setMainBrowseViewType(currentView, FCT_VIEW_TYPES.LIST) : null;
+    const rootView: FctQueryNode = normalizedCurrentView
+      ? { ...normalizedCurrentView, attributes: { ...normalizedCurrentView.attributes, index: "" } }
       : { id: "query-view", name: "view", attributes: { type: FCT_VIEW_TYPES.LIST, limit: "30", offset: "0" }, children: [] };
     const freshTree = { ...queryTree, children: [rootView] };
     const rooted = workbenchQueryTreeApi.setValue(freshTree, null, [{ text: uri, datatype: "uri" }], {
@@ -1527,8 +1522,9 @@ useEffect(() => {
       return undefined;
     };
     const oldView = findView(queryTree.children);
-    const newView: FctQueryNode = oldView
-      ? { ...oldView, attributes: { ...oldView.attributes, type: FCT_VIEW_TYPES.LIST, offset: "0", index: "" }, children: [] }
+    const normalizedOldView = oldView ? setMainBrowseViewType(oldView, FCT_VIEW_TYPES.LIST) : null;
+    const newView: FctQueryNode = normalizedOldView
+      ? { ...normalizedOldView, attributes: { ...normalizedOldView.attributes, index: "" } }
       : { id: "query-view", name: "view", attributes: { type: FCT_VIEW_TYPES.LIST, limit: "30", offset: "0" }, children: [] };
     const freshRoot = { ...queryTree, children: [newView] };
     replaceQueryTree(workbenchQueryTreeApi.setValue(freshRoot, null, [{ text: uri, datatype: "uri" }], {
@@ -1559,7 +1555,7 @@ useEffect(() => {
         ...queryTree,
         children: queryTree.children
           .filter((node) => (node.uiKey !== "query-text" && node.id !== "query-text"))
-          .map((node) => setMainViewType(node, FCT_VIEW_TYPES.TEXT)),
+          .map((node) => setMainBrowseViewType(node, FCT_VIEW_TYPES.TEXT)),
       };
       replaceQueryTree(workbenchQueryTreeApi.setValue(withoutSearch, null, [], {
         replaceExisting: true,
@@ -1580,7 +1576,7 @@ useEffect(() => {
         ...queryTree,
         children: queryTree.children
           .filter((node) => node.name !== "text")
-          .map((node) => setMainViewType(node, FCT_VIEW_TYPES.LIST)),
+          .map((node) => setMainBrowseViewType(node, FCT_VIEW_TYPES.LIST)),
       };
       // Re-entering URI mode must also cross the XState gate. A stale saved
       // free-text draft is never allowed to create an invalid <value>.
@@ -1620,7 +1616,7 @@ useEffect(() => {
       ...queryTree,
       children: queryTree.children
         .filter((node) => (node.uiKey !== "query-text" && node.id !== "query-text"))
-        .map((node) => setMainViewType(node, FCT_VIEW_TYPES.TEXT)),
+        .map((node) => setMainBrowseViewType(node, FCT_VIEW_TYPES.TEXT)),
     };
     const withoutUri = workbenchQueryTreeApi.setValue(withoutSearch, null, [], {
       replaceExisting: true,
@@ -2251,12 +2247,11 @@ useEffect(() => {
     // A Shift-click on an existing secondary key moves it to the end of the
     // priority chain; a normal click establishes a new primary sort.
     const serialized = serializeFctSortExpressions(nextSorts);
-    let next = workbenchQueryTreeApi.setNodeAttribute(queryTree, activeView.id, "sort", null);
-    next = workbenchQueryTreeApi.setNodeAttribute(next, activeView.id, "sort-asc", serialized.ascending);
+    let next = workbenchQueryTreeApi.setNodeAttribute(queryTree, activeView.id, "sort-asc", serialized.ascending);
     next = workbenchQueryTreeApi.setNodeAttribute(next, activeView.id, "sort-desc", serialized.descending);
-    next = workbenchQueryTreeApi.setNodeAttribute(next, activeView.id, "offset", "0");
+    // Sorting changes server ordering, not the requested page; preserve offset
+    // and the visible Results page.
     replaceQueryTree(next);
-    setResultsUiPage(0);
   };
   // Server batches and visible UI pages are independent. The active query view's
   // limit/offset are the main Results batch profile; the Group by query has its
@@ -2384,6 +2379,17 @@ useEffect(() => {
   const queryPopulationTree = useMemo(() => ordinaryFctExecutionTree(queryTree), [queryTree]);
   const populationExecutionXml = serializeFctQuery(queryPopulationTree);
   const queryXml = serializeFctQuery(queryTree);
+
+  /** Apply the XML authored in the live-query inspector, then schedule one Results execution. */
+  function applyLiveQueryXml(xml: string): void {
+    const nextTree = parseFctQueryXml(xml);
+    if (!nextTree) throw new Error("The edited live query must be well-formed FCT XML with a <query> root.");
+    replaceQueryTree(nextTree);
+    setResultsUiPage(0);
+    setCentralTab("results");
+    setSearchPipelineRun((current) => current + 1);
+  }
+
   useLayoutEffect(()=>setGraphQueryHealthScope(queryXml),[queryXml]);
   // Status filters are ordinary, scope-local FCT nodes, just like <class>.
   // No separate React selection state and no bookmark-dependent Results mode.
@@ -3249,13 +3255,15 @@ useEffect(() => {
     return find(queryTree.children);
   },[queryTree]);
   // Share-URL FCT attributes take precedence over local preferences.
-  const kindViewKey=`${activeKindView?.id??""}\u0000${activeKindView?.attributes["kind-property"]??""}\u0000${activeKindView?.attributes["kind-role"]??""}`;
+  const kindViewKey=`${activeKindView?.id??""}\u0000${activeKindView?.attributes.type??""}\u0000${activeKindView?.attributes["kind-property"]??""}\u0000${activeKindView?.attributes["kind-role"]??""}\u0000${activeKindView?.attributes["kindFilter-property"]??""}\u0000${activeKindView?.attributes["kindFilter-role"]??""}`;
   useEffect(()=>{
     const stored=(direction:"property"|"role")=>{
       try{return window.localStorage.getItem(`maestro:kind:${direction}`)||"all";}catch{return "all";}
     };
-    const fromQuery=(direction:"property"|"role")=>activeKindView?.attributes[`kind-${direction}`] ||
-      (direction==="property" && !activeKindView?.attributes["kind-role"] ? activeKindView?.attributes.kind : undefined);
+    const fromQuery=(direction:"property"|"role")=>{
+      const expectedType=direction==="property"?FCT_VIEW_TYPES.PROPERTIES:FCT_VIEW_TYPES.PROPERTIES_IN;
+      return activeKindView?.attributes.type===expectedType?activeKindView.attributes[`kind-${direction}`]:undefined;
+    };
     const kind=(direction:"property"|"role")=>normalizeMaestroKind(fromQuery(direction)||stored(direction))||"all";
     setConfigurePropertyKindState(kind("property"));
     setConfigureRoleKindState(kind("role"));
@@ -3270,14 +3278,12 @@ useEffect(() => {
     }
     if(direction==="property"){setConfigurePropertyKindState(normalized);setPropertiesPage(0);}else{setConfigureRoleKindState(normalized);setRolesPage(0);}
     if(typeof window!=="undefined")try{window.localStorage.setItem(`maestro:kind:${direction}`,normalized);}catch{}
-    if(!activeKindView)return;
-    const scoped=workbenchQueryTreeApi.setNodeAttribute(queryTree,activeKindView.id,
-      direction==="property"?"kind-property":"kind-role",normalized==="all"?null:normalized);
-    // This is the actual FCT view kind; generated facet variants override it
-    // with their own direction-specific value on each request.
-    const directionFilter=workbenchQueryTreeApi.setNodeAttribute(scoped,activeKindView.id,`kindFilter-${direction}`,filter||null);
-    const typed=workbenchQueryTreeApi.setNodeAttribute(directionFilter,activeKindView.id,"kind",normalized==="all"?null:normalized);
-    replaceQueryTree(workbenchQueryTreeApi.setNodeAttribute(typed,activeKindView.id,"kindFilter",filter||null));
+    const expectedType=direction==="property"?FCT_VIEW_TYPES.PROPERTIES:FCT_VIEW_TYPES.PROPERTIES_IN;
+    if(activeKindView?.attributes.type===expectedType){
+      const scoped=workbenchQueryTreeApi.setNodeAttribute(queryTree,activeKindView.id,`kind-${direction}`,normalized==="all"?null:normalized);
+      const directionFilter=workbenchQueryTreeApi.setNodeAttribute(scoped,activeKindView.id,`kindFilter-${direction}`,filter||null);
+      replaceQueryTree(directionFilter);
+    }
   };
   const setConfigurePropertyKind=(kind:string)=>setConfigureKind("property",kind);
   const setConfigureRoleKind=(kind:string)=>setConfigureKind("role",kind);
@@ -3285,11 +3291,10 @@ useEffect(() => {
   // discovery is used only to construct a new condition for a UI preference.
   const resolvedConfigureFilter=(direction:"property"|"role",kind:string)=>{
     if(kind==="all")return "";
-    if(activeKindView && (activeKindView.attributes[`kind-${direction}`]===kind ||
-      (direction==="property" && !activeKindView.attributes["kind-role"] && activeKindView.attributes.kind===kind))){
+    const expectedType=direction==="property"?FCT_VIEW_TYPES.PROPERTIES:FCT_VIEW_TYPES.PROPERTIES_IN;
+    if(activeKindView?.attributes.type===expectedType && activeKindView.attributes[`kind-${direction}`]===kind){
       const saved=activeKindView.attributes[`kindFilter-${direction}`];
       if(saved)return saved;
-      if(activeKindView.attributes.kind===kind && activeKindView.attributes.kindFilter)return activeKindView.attributes.kindFilter;
     }
     return maestroKindFilter(kind);
   };
@@ -3309,14 +3314,13 @@ useEffect(() => {
     const carrierId = findCarrier(source.children, source.attributes.id ?? "s1") ?? source.attributes.id ?? "s1";
     return serializeFctQuery(setQueryViewAttributes(source, {
       ...(viewType ? { type: viewType } : {}),
-      sort: null,
       "sort-asc": null,
       "sort-desc": sortByCount && !classTree ? `COUNT(DISTINCT ?${carrierId})` : null,
       kind: viewType === FCT_VIEW_TYPES.PROPERTIES ? configurePropertyKind
-        : viewType === FCT_VIEW_TYPES.PROPERTIES_IN ? configureRoleKind : "",
+        : viewType === FCT_VIEW_TYPES.PROPERTIES_IN ? configureRoleKind : null,
       kindFilter: (viewType === FCT_VIEW_TYPES.PROPERTIES ? propertyKindFilter
         : viewType === FCT_VIEW_TYPES.PROPERTIES_IN ? roleKindFilter : "") || null,
-      "kindFilter-property": null, "kindFilter-role": null,
+      "kind-property": null, "kind-role": null, "kindFilter-property": null, "kindFilter-role": null,
       // tree="yes" adds every superclass up to the root, so the view returns one row per
       // (class, parent) edge and needs a much larger window than the flat list.
       limit: String(viewType === FCT_VIEW_TYPES.CLASSES ? leftWidgetLimits.categories
@@ -3800,7 +3804,7 @@ useEffect(() => {
     const server = address.includes("@") ? address.slice(address.indexOf("@") + 1) : "";
     const existingView = findQueryNode(queryTree.children, "query-view");
     const nextView: FctQueryNode = existingView
-      ? { ...existingView, attributes: { ...existingView.attributes, type: FCT_VIEW_TYPES.TEXT, offset: "0" }, children: [] }
+      ? setMainBrowseViewType(existingView, FCT_VIEW_TYPES.TEXT)
       : { id: "query-view", name: "view", attributes: { type: FCT_VIEW_TYPES.TEXT, limit: "30", offset: "0" }, children: [] };
     resetHomeQuery();
     replaceQueryTree({
@@ -4547,7 +4551,10 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
     try {
       return mergeValuesQueryClone(populationExecutionXml, projectionColumns,
         projectedPageTerms.slice(0, LIST_VALUES_MAX_RESOURCES));
-    } catch { return ""; }
+    } catch (error) {
+      browserLog.warn("results.list-values.xml-build-failed", error);
+      return "";
+    }
   })();
   const projectionGraph = (queryTree.attributes.addr ?? "").split("@")[0];
   const resultsListValuesSparql = resultsListValuesXml && resultListValuesDebug?.xml === resultsListValuesXml
@@ -4968,7 +4975,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
             // Virtuoso manages to complete a global GROUP BY. Counts are
             // sample frequencies, never represented as exact totals.
             const sampleXml = serializeFctQuery(setQueryViewAttributes(queryTree, {
-              type: FCT_VIEW_TYPES.CLASSES, sample: "yes", tree: "", sort: "", offset: "0", limit: "500",
+              type: FCT_VIEW_TYPES.CLASSES, sample: "yes", tree: "", kind: null, kindFilter: null, "kind-property": null, "kind-role": null, "kindFilter-property": null, "kindFilter-role": null, offset: "0", limit: "500",
             }));
             const sampled = await loadCategories(sampleXml, "FacetLoader:classes-sample-fallback");
             const classSamples = new Map<string, { label: string; members: Set<string> }>();
@@ -5607,7 +5614,7 @@ setGraphFacets(graphs);
     setRecordFormatError("");
     setRecordPolicyCheckedUri("");
     setIsDescribing(true);
-    setRecordDebug({ xml: "", sparql: "", compiledSparql: "", formatterXml: "", formatterSparql: "", policyDiscovery: "", templateLookup: "", commonPopulationXml: "", commonCountSparql: "", commonValuesSparql: "" });
+    setRecordDebug({ xml: "", sparql: "", compiledSparql: "", diagnostic: "", formatterXml: "", formatterSparql: "", policyDiscovery: "", templateLookup: "", commonPopulationXml: "", commonCountSparql: "", commonValuesSparql: "" });
     async function loadDescription() {
       try {
         if (virtualCommon) {
@@ -9733,12 +9740,12 @@ useEffect(() => {
             ))}
           </span>
           {/* Canonical binding column: not part of the action tray or UID display. */}
-          <button type="button" title={`Copy ${node.name === "query" || node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id}`}
-            aria-label={`Copy Query Tree node ${node.id}`}
-            className="mt-0.5 w-14 shrink-0 cursor-copy rounded px-1 text-right font-mono text-[10px] text-muted-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={()=>void navigator.clipboard?.writeText(node.name === "query" || node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id)}>
-            {node.name === "query" || node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id}
-          </button>
+          <div className="mt-0.5 flex w-14 shrink-0 items-center justify-end gap-1 rounded px-1 font-mono text-[10px] text-muted-foreground">
+            <span>{node.name === "query" || node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id}</span>
+            <span className="[&>button]:inline-flex [&>button]:size-6 [&>button]:min-w-6 [&>button]:items-center [&>button]:justify-center [&>button]:rounded [&>button]:border-0 [&>button]:p-0 [&>button]:hover:bg-accent">
+              <CopyQueryNodeButton text={node.name === "query" || node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id} />
+            </span>
+          </div>
           <ButtonGroup className="ml-auto shrink-0 self-start" aria-label={`Query node controls for ${queryNodeLabel(node)}`}>
             {(node.name === "property" || node.name === "property-of") && !node.children.some(child=>child.name==="value") && (
               <Tooltip><TooltipTrigger render={<Button variant="outline" size="icon-sm" type="button" onClick={()=>openValueReferenceEditor(node.id)}
@@ -11227,6 +11234,7 @@ useEffect(() => {
     queryWithoutPagingXml,
     configurePropertyKind, setConfigurePropertyKind, configureRoleKind, setConfigureRoleKind,
     queryXml,
+    applyLiveQueryXml,
     populationExecutionXml,
     rdfSourceUrl,
     rdfTargetGraph,

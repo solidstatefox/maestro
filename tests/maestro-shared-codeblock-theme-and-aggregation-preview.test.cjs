@@ -14,6 +14,12 @@ test('all CodeBlocks derive editor and viewer appearance from the Sheet theme se
  assert.match(source,/nexusTheme \? "var\(--card\)"/);
  assert.match(source,/HighlightStyle\.define/);
  assert.match(source,/tags\.number/);
+ assert.match(source,/xml as xmlMode/);
+ assert.match(source,/mode === "xml".*StreamLanguage\.define\(xmlMode\)/);
+ assert.match(source,/highlightActiveLine\(\)/);
+ assert.match(source,/highlightActiveLineGutter\(\)/);
+ assert.match(source,/tag: tags\.tagName/);
+ assert.match(source,/tag: tags\.attributeName/);
  assert.match(source,/lightTheme \? "#ffffff" : "#0d1117"/);
  assert.doesNotMatch(source,/defaultHighlightStyle/);
 });

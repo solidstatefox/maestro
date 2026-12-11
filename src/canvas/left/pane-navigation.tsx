@@ -5,17 +5,129 @@ import { retryMaestroComponent } from "@/lib/maestro-component-retry";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Button } from "@/components/ui/button";
+import { WidgetButtonFactory } from "@/components/ui/widget-button-factory";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { MAESTRO_KIND_IDS, getMaestroKindsRevision, subscribeMaestroKinds } from "@/lib/maestro-kinds";
+import { buildFctKindAvailabilitySparql } from "@/lib/fct-count-sparql";
+import { maestroQueryFetch } from "@/lib/client-query-cache";
+import { proxyDebugHeaders } from "@/lib/proxy-debug";
+import { readMaestroWidgetTimeouts } from "@/lib/maestro-query-timeouts";
+import { resetMaestroQueryExecutionScope } from "@/lib/maestro-query-execution-clock";
+import { serializeFctQuery } from "@/lib/fct-query-api";
+import { browserLog } from "@/lib/maestro-client-logging";
+import { createMaestroKindDiscoveryController, selectKinds } from "@/lib/app-lifecycle/kind-discovery";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { Code, MousePointerClick, Tally1, Tally2, Tally3, Tally4, Tally5 } from "lucide-react";
+import { Code, MousePointerClick, Tally1, Tally2, Tally3, Tally4, Tally5, Globe, Type, Hash, CalendarDays, Mail, Phone, Ghost, ListFilter } from "lucide-react";
 import { ReturnToFiltersButton } from "@/canvas/left/return-to-filters";
 import { Skeleton } from "@/components/ui/skeleton";
 import { shortenCount } from "@/lib/utils";
 import { QueryInspectorButton } from "@/canvas/utils/query-inspector";
 import { configureInspectorTabs } from "@/canvas/left/configure-pane";
 import { FCT_VIEW_TYPES } from "@/lib/fct-view-types";
-import { useMemo, useEffect, useState } from "react";
+import { useMemo, useEffect, useState, useSyncExternalStore } from "react";
 import type { LeftPaneWorkspace } from "@/canvas/controllers/workspace-interfaces";
 import type { LeftSkeletonPane } from "@/lib/app-lifecycle/skeleton-boundaries";
+
+const kindIcons = {
+  all: ListFilter, "web-url": Globe, text: Type, numeric: Hash, date: CalendarDays,
+  email: Mail, phone: Phone, anynomous: Ghost,
+} as const;
+const kindLabel = (kind: string) => kind === "all" ? "All kinds" : kind === "anynomous" ? "Anonymous" : kind;
+
+/** Mirror Configure's discovery scope and availability filtering. The currently
+ * selected Kind remains selectable even when it has no matches in this scope. */
+function useConfigureAvailableKinds(workspace: LeftPaneWorkspace, direction: "property" | "role", selected: string) {
+  const [controller] = useState(createMaestroKindDiscoveryController);
+  const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
+  const kindsRevision = useSyncExternalStore(subscribeMaestroKinds, getMaestroKindsRevision, getMaestroKindsRevision);
+  const queryXml = serializeFctQuery(workspace.queryTree);
+  const key = workspace.sharedExecutionReady && !workspace.queryExecutionCancelled
+    ? `${queryXml}::patterns-${kindsRevision}::refresh-${workspace.queryRefreshRevision}::${direction}`
+    : "";
+  useEffect(() => {
+    controller.start();
+    return () => controller.stop();
+  }, [controller]);
+  useEffect(() => {
+    if (!key) { controller.clear(); return; }
+    const snapshotTree = JSON.parse(JSON.stringify(workspace.queryTree));
+    const address = workspace.queryTree.attributes.addr;
+    const clockScope = `component:kinds:${direction}` as const;
+    resetMaestroQueryExecutionScope(clockScope);
+    controller.execute(key, async signal => {
+      const timeoutMs = readMaestroWidgetTimeouts().kinds * 1000;
+      async function run(query: string): Promise<{results?:{bindings?:Array<{maestroKind?:{value?:string}}>}; boolean?:boolean; incomplete?:boolean}> {
+        const response = await maestroQueryFetch("/proxy/api/sparql", {
+          method: "POST", signal, cache: "no-store",
+          headers: {
+            "x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query", "Content-Type": "application/json",
+            "X-Maestro-Query-Label": `Configure:Kinds:${direction}`,
+            ...proxyDebugHeaders("Configure:Kinds", `ConfigureKind:${direction}`),
+            "X-Maestro-Clock-Component": clockScope,
+            ...(timeoutMs ? {"X-Maestro-Query-Timeout-Ms": String(timeoutMs)} : {}),
+          },
+          body: JSON.stringify({addr: address, query}),
+        });
+        const data = await response.json() as {results?:{bindings?:Array<{maestroKind?:{value?:string}}>};boolean?:boolean;error?:string;incomplete?:boolean};
+        if (!response.ok) throw Object.assign(new Error(data.error || `Kind discovery HTTP ${response.status}`), {status: response.status});
+        return {...data, incomplete: data.incomplete === true || response.headers.get("X-Maestro-Incomplete") === "true"};
+      }
+      const query = buildFctKindAvailabilitySparql(snapshotTree, direction);
+      if (!query) throw new Error(`Cannot compile ${direction} Kind scope.`);
+      try {
+        const batch = await run(query);
+        if (!Array.isArray(batch.results?.bindings)) throw new Error("Invalid Kinds SELECT result.");
+        const found = new Set(batch.results.bindings.map(row => row.maestroKind?.value));
+        return {kinds: MAESTRO_KIND_IDS.filter(kind => found.has(kind)), incomplete: batch.incomplete === true};
+      } catch (error) {
+        if (signal.aborted || (error as {status?: number}).status !== 400) throw error;
+        browserLog.warn("configure.kinds.batch-fallback", error);
+      }
+      const checks = await Promise.allSettled(MAESTRO_KIND_IDS.map(async kind => {
+        const ask = buildFctKindAvailabilitySparql(snapshotTree, direction, kind);
+        if (!ask) throw new Error(`Cannot compile ${kind} preflight.`);
+        const result = await run(ask);
+        if (typeof result.boolean !== "boolean") throw new Error("Invalid Kinds ASK result.");
+        return {kind, found: result.boolean, incomplete: result.incomplete === true};
+      }));
+      signal.throwIfAborted();
+      const success = checks.flatMap(check => check.status === "fulfilled" ? [check.value] : []);
+      if (!success.length) throw new Error("Kind availability queries failed.");
+      return {kinds: success.filter(check => check.found).map(check => check.kind),
+        incomplete: success.length !== checks.length || success.some(check => check.incomplete)};
+    });
+    return () => controller.clear();
+  }, [controller, key, direction]);
+  const state = selectKinds(snapshot, key);
+  return MAESTRO_KIND_IDS.filter(kind => state.availability?.includes(kind) || kind === selected);
+}
+
+function KindMenuButton({ value, availableKinds, onChange }: {
+  value: string;
+  availableKinds: readonly string[];
+  onChange: (value: string) => void;
+}) {
+  const SelectedIcon = kindIcons[value as keyof typeof kindIcons] ?? Type;
+  const options = ["all", ...availableKinds];
+  return <DropdownMenu>
+    <DropdownMenuTrigger asChild>
+      <Button type="button" variant="outline" size="icon" className="size-7 h-7 w-7 shrink-0 p-0"
+        aria-label={`Object kind: ${kindLabel(value)}`} title={`Object kind: ${kindLabel(value)}`}>
+        <SelectedIcon className="size-4" aria-hidden="true" />
+      </Button>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="start" className="min-w-40">
+      <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
+        {options.map(kind => {
+          const Icon = kindIcons[kind as keyof typeof kindIcons] ?? Type;
+          return <DropdownMenuRadioItem key={kind} value={kind}>
+            <Icon className="size-4" aria-hidden="true" />{kindLabel(kind)}
+          </DropdownMenuRadioItem>;
+        })}
+      </DropdownMenuRadioGroup>
+    </DropdownMenuContent>
+  </DropdownMenu>;
+}
 
 const tallyFrames=[Tally1,Tally2,Tally3,Tally4,Tally5];
 function ConfigureTally({label}:{label:string}){
@@ -36,11 +148,14 @@ function EmptyConfigureQueryButton({ workspace, direction }: {
   const xml = queryWithoutPagingXml(direction === "property" ? FCT_VIEW_TYPES.PROPERTIES : FCT_VIEW_TYPES.PROPERTIES_IN);
   const tabs = useMemo(() => configureInspectorTabs(queryTree, xml, direction), [queryTree, xml, direction]);
   const error = direction === "property" ? workspace.propertyFacetError : workspace.roleFacetError;
-  return <ButtonGroup aria-label={`${group} query controls`}>
-    {error && <ErrorDetails prefix={group} error={error} iconOnly className="h-7 shrink-0" onRetry={() => retryMaestroComponent(direction === "property" ? "properties" : "roles")} />}
-    <QueryInspectorButton
+  const selectedKind = direction === "property" ? workspace.configurePropertyKind : workspace.configureRoleKind;
+  const setSelectedKind = direction === "property" ? workspace.setConfigurePropertyKind : workspace.setConfigureRoleKind;
+  const availableKinds = useConfigureAvailableKinds(workspace, direction, selectedKind);
+  return <QueryInspectorButton
       query={xml}
       filename={direction === "property" ? "properties-fct-query.xml" : "roles-fct-query.xml"}
+      codeOwner={group}
+      codeDescription={direction === "property" ? "FCT and SPARQL used to enumerate outgoing predicates and values for the current resource." : "FCT and SPARQL used to enumerate incoming predicates and linked resources."}
       label={`View ${group} widget query`}
       buttonText={`${group} Query`}
       buttonVariant="outline"
@@ -50,8 +165,11 @@ function EmptyConfigureQueryButton({ workspace, direction }: {
       primaryTabLabel="XML"
       addr={queryTree.attributes.addr}
       extraQueries={tabs}
-    />
-  </ButtonGroup>;
+      leadingActions={[
+        ...(error ? [<ErrorDetails key="error" prefix={group} error={error} iconOnly className="h-7 shrink-0" onRetry={() => retryMaestroComponent(direction === "property" ? "properties" : "roles")} />] : []),
+        <KindMenuButton key="kind" value={selectedKind} availableKinds={availableKinds} onChange={setSelectedKind} />,
+      ]}
+    />;
 }
 
 /** The single, real left-pane toolbar, reused during restoration. The skeleton
@@ -102,39 +220,19 @@ export function LeftPaneNavigation({ workspace, restoring = false, pane }: {
                       </span>
                     ) : null}
                     {!restoring && showConfigureProperties && (
-                      <ButtonGroup aria-label="Configure properties">
-                        <Button variant="outline" size="sm" type="button" onClick={() => { setFocusListOrder("Properties"); setResultsPage(resultsBatchSize, 0); setDefaultLeftTab("facets"); }} className="cursor-pointer gap-1" title="Configure Properties" aria-label="Configure Properties"><MousePointerClick className="size-3.5" aria-hidden="true" /> Properties</Button>
-
-                        <Tooltip><TooltipTrigger render={<Button variant="outline" size="sm"
-                          type="button"
-                          onClick={() => {
-                            setFocusListOrder("Properties");
-                            setResultsPage(resultsBatchSize, 0);
-                            setDefaultLeftTab("facets");
-                          }}
-                          className="cursor-pointer gap-1"
-                          aria-label={`Show Focus properties, ${propertyFacets.length} properties`}
-                        >{showPropertiesSpinner ? <ConfigureTally label="Loading properties"/> : shortenCount(propertyFacets.length)}</Button>} /><TooltipContent>{"Show Focus properties first"}</TooltipContent></Tooltip>
-                      </ButtonGroup>
+                      <WidgetButtonFactory ariaLabel="Configure Properties"
+                        mainButton={<Button variant="outline" size="sm" type="button" onClick={() => { setFocusListOrder("Properties"); setResultsPage(resultsBatchSize, 0); setDefaultLeftTab("facets"); }} className="cursor-pointer gap-1" title="Configure Properties" aria-label="Configure Properties"><MousePointerClick className="size-3.5" aria-hidden="true" /> Properties</Button>}
+                        counter={<Tooltip><TooltipTrigger render={<Button variant="outline" size="sm" type="button" onClick={() => { setFocusListOrder("Properties"); setResultsPage(resultsBatchSize, 0); setDefaultLeftTab("facets"); }} className="cursor-pointer gap-1" aria-label={`Show Focus properties, ${propertyFacets.length} properties`}>{showPropertiesSpinner ? <ConfigureTally label="Loading properties"/> : shortenCount(propertyFacets.length)}</Button>} /><TooltipContent>{"Show Focus properties first"}</TooltipContent></Tooltip>}
+                      />
                     )}
                     {!restoring && endpointReadyForQuery && !showConfigureProperties && !showPropertiesSpinner && !isLoadingProperties && propertyFacets.length === 0 && (
                       <EmptyConfigureQueryButton workspace={workspace} direction="property" />
                     )}
                     {!restoring && showConfigureRoles && (
-                      <ButtonGroup aria-label="Configure roles">
-                        <Button variant="outline" size="sm" type="button" onClick={() => { setFocusListOrder("Roles"); setResultsPage(resultsBatchSize, 0); setDefaultLeftTab("facets"); }} className="cursor-pointer gap-1" title="Configure Roles" aria-label="Configure Roles"><MousePointerClick className="size-3.5" aria-hidden="true" /> Roles</Button>
-
-                        <Tooltip><TooltipTrigger render={<Button variant="outline" size="sm"
-                          type="button"
-                          onClick={() => {
-                            setFocusListOrder("Roles");
-                            setResultsPage(resultsBatchSize, 0);
-                            setDefaultLeftTab("facets");
-                          }}
-                          className="cursor-pointer gap-1"
-                          aria-label={`Show Focus roles, ${roleFacets.length} roles`}
-                        >{showRolesSpinner ? <ConfigureTally label="Loading roles"/> : shortenCount(roleFacets.length)}</Button>} /><TooltipContent>{"Show Focus roles first"}</TooltipContent></Tooltip>
-                      </ButtonGroup>
+                      <WidgetButtonFactory ariaLabel="Configure Roles"
+                        mainButton={<Button variant="outline" size="sm" type="button" onClick={() => { setFocusListOrder("Roles"); setResultsPage(resultsBatchSize, 0); setDefaultLeftTab("facets"); }} className="cursor-pointer gap-1" title="Configure Roles" aria-label="Configure Roles"><MousePointerClick className="size-3.5" aria-hidden="true" /> Roles</Button>}
+                        counter={<Tooltip><TooltipTrigger render={<Button variant="outline" size="sm" type="button" onClick={() => { setFocusListOrder("Roles"); setResultsPage(resultsBatchSize, 0); setDefaultLeftTab("facets"); }} className="cursor-pointer gap-1" aria-label={`Show Focus roles, ${roleFacets.length} roles`}>{showRolesSpinner ? <ConfigureTally label="Loading roles"/> : shortenCount(roleFacets.length)}</Button>} /><TooltipContent>{"Show Focus roles first"}</TooltipContent></Tooltip>}
+                      />
                     )}
                     {!restoring && endpointReadyForQuery && !showConfigureRoles && !showRolesSpinner && !isLoadingRoles && roleFacets.length === 0 && (
                       <EmptyConfigureQueryButton workspace={workspace} direction="role" />

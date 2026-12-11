@@ -3,6 +3,10 @@ on:
   pull_request:
     paths:
       - 'src/lib/tensor/**'
+      - 'src/lib/fct-query.ts'
+      - 'src/lib/fct-query-api.ts'
+      - 'src/lib/fct-query-iri.ts'
+      - 'tests/maestro-fct-query-iri.test.ts'
       - 'src/components/ui/tensor-axis-editor.tsx'
       - 'src/components/ui/code-block.tsx'
       - 'src/canvas/left/derived-facet-button.tsx'
@@ -27,6 +31,9 @@ jobs:
       - name: TypeScript typecheck
         if: always()
         run: npx tsc --noEmit
+      - name: FCT IRI and Tensor regressions
+        if: always()
+        run: node --import tsx --test tests/maestro-fct-query-iri.test.ts tests/maestro-tensor-compiler.test.ts tests/maestro-tensor-catalog-boundary.test.cjs
       - name: Targeted production build
         if: always()
         run: npm run build:targeted

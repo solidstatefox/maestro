@@ -7,6 +7,7 @@ const metadata = fs.readFileSync("src/lib/server-metadata.ts", "utf8");
 test("Settings initiates metadata discovery with a proxy-dispatched operation clock", () => {
   assert.match(sheet, /loadGraphServerMetadata\(endpoint, controller\.signal, transport/);
   assert.match(sheet, /X-Maestro-Operation-Clock/);
+  assert.match(sheet, /maestroQueryFetch\(input, \{ \.\.\.init, headers \}\)/);
   assert.match(sheet, /createMaestroOperationClock\(\)/);
   assert.match(sheet, /operationClock=\{graphMetadataClock/);
   assert.match(metadata, /onPhase\?\.\("Identifying graph-server software and version"\)/);

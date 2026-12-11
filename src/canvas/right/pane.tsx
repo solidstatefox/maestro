@@ -906,7 +906,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                                   ...(value.lang ? { lang: value.lang } : {}),
                                 }, item.direction === "property-of" ? "reverse" : "forward"); }}
                               ><span className="break-all">{value.termType === "uri"
-                                ? (recordUriLabelCacheRef.current.get(`${queryTree.attributes.addr ?? ""}\u0000${value.value}`) ?? value.value)
+                                ? (toLabel(value.value))
                                 : value.value}</span></button>} /><TooltipContent>{`${toLabel(item.property)}${item.direction === "property-of" ? " of" : ""}: ${value.value}${value.lang ? ` @${value.lang}` : ""}${value.datatype ? `^^${value.datatype}` : ""}`}</TooltipContent></Tooltip>
                             )}
                                 </div>
@@ -972,7 +972,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                                   ...(value.lang ? { lang: value.lang } : {}),
                                 }, item.direction === "property-of" ? "reverse" : "forward"); }}
                               ><span className="break-all">{value.termType === "uri"
-                                ? (recordUriLabelCacheRef.current.get(`${queryTree.attributes.addr ?? ""}\u0000${value.value}`) ?? value.value)
+                                ? (toLabel(value.value))
                                 : value.value}</span></button>} /><TooltipContent>{`${toLabel(item.property)}${item.direction === "property-of" ? " of" : ""}: ${value.value}${value.lang ? ` @${value.lang}` : ""}${value.datatype ? `^^${value.datatype}` : ""}`}</TooltipContent></Tooltip>
                             )}
                                 </div>

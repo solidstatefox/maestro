@@ -47,6 +47,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { selectMaestroCapabilities } from "@/lib/app-lifecycle/access";
 import { createMaestroViewDiscoveryController } from "@/lib/app-lifecycle/view-discovery";
+import { graphServerUrlMatches } from "@/lib/graph-server-health";
 import { ErrorDetails } from "@/components/ui/error-details";
 
 // SPARQL shares enough query syntax with SQL for useful keyword/string highlighting.
@@ -103,7 +104,15 @@ import type { SettingsPaneWorkspace } from "@/canvas/controllers/workspace-inter
 
 /** Full Settings sheet, independent of the application header. */
 export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }) {
-  const selectedGraphServer = workspace.fctEndpoints.find((endpoint) => endpoint.id === workspace.selectedEndpointId) ?? null;
+  // The live FCT query address is authoritative. selectedEndpointId is a
+  // navigation-menu selection and can lag a restored/imported query; never
+  // let that stale ID make another endpoint's metadata appear current.
+  const liveGraphServerUrl = (workspace.queryTree.attributes.addr ?? "").split("@").slice(1).join("@").trim();
+  const selectedGraphServer = liveGraphServerUrl
+    ? workspace.fctEndpoints.find(endpoint => endpoint.id === liveGraphServerUrl ||
+        graphServerUrlMatches(endpoint.url, liveGraphServerUrl, endpoint.schemeInferred)) ?? null
+    : workspace.fctEndpoints.find(endpoint => endpoint.id === workspace.selectedEndpointId) ?? null;
+  const graphMetadataEndpoint = liveGraphServerUrl || selectedGraphServer?.url?.trim() || "";
   const [discoveredGraphMetadata, setDiscoveredGraphMetadata] = useState<GraphServerMetadata | null>(null);
   const [graphMetadataStatus, setGraphMetadataStatus] = useState<"idle" | "loading" | "ready" | "failed">("idle");
   const [graphMetadataPhase, setGraphMetadataPhase] = useState("Preparing metadata discovery");
@@ -114,7 +123,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
   const graphMetadataSnapshot = useSyncExternalStore(graphMetadataActor.subscribe, graphMetadataActor.getSnapshot, graphMetadataActor.getSnapshot);
   useEffect(() => { graphMetadataActor.start(); return () => graphMetadataActor.stop(); }, [graphMetadataActor]);
   useEffect(() => {
-    const endpoint = selectedGraphServer?.url?.trim() ?? "";
+    const endpoint = graphMetadataEndpoint;
     if (!endpoint) { graphMetadataActor.inactive(); setDiscoveredGraphMetadata(null); setGraphMetadataStatus("idle"); setGraphMetadataError(""); setGraphMetadataClock(null); return; }
     if (selectedGraphServer?.metadata?.schemaVersion === 3 && selectedGraphServer?.metadata?.endpoint === endpoint) { graphMetadataActor.inactive(); setDiscoveredGraphMetadata(selectedGraphServer.metadata); setGraphMetadataStatus("ready"); setGraphMetadataError(""); setGraphMetadataClock(null); return; }
     const discoveryKey = endpoint + "#retry:" + graphMetadataRetry;
@@ -137,7 +146,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
       return [metadata];
     });
     return () => { clock.dispose(); };
-  }, [selectedGraphServer?.url, selectedGraphServer?.metadata?.metadataDigest, graphMetadataRetry, graphMetadataActor, workspace.queryWorkspaceId]);
+  }, [graphMetadataEndpoint, selectedGraphServer?.metadata?.metadataDigest, graphMetadataRetry, graphMetadataActor, workspace.queryWorkspaceId]);
   useEffect(() => {
     if (graphMetadataSnapshot.matches("failed") || graphMetadataSnapshot.matches("timedOut")) {
       setGraphMetadataStatus("failed"); setGraphMetadataError(graphMetadataSnapshot.context.error || "Graph-server capability discovery failed."); setGraphMetadataPhase("Metadata discovery failed");
@@ -148,8 +157,8 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
   // Never display capabilities from a different endpoint during selection
   // changes or while an older metadata object is being hydrated.
   const effectiveGraphMetadata =
-    (selectedGraphServer && selectedGraphServer.metadata?.schemaVersion === 3 && selectedGraphServer.metadata?.endpoint === selectedGraphServer.url?.trim() ? selectedGraphServer.metadata : null) ??
-    (discoveredGraphMetadata?.endpoint === selectedGraphServer?.url?.trim() ? discoveredGraphMetadata : null);
+    (selectedGraphServer && selectedGraphServer.metadata?.schemaVersion === 3 && selectedGraphServer.metadata?.endpoint === graphMetadataEndpoint ? selectedGraphServer.metadata : null) ??
+    (discoveredGraphMetadata?.endpoint === graphMetadataEndpoint ? discoveredGraphMetadata : null);
   const reasoningCapabilities = effectiveGraphMetadata?.reasoning ?? null;
   const {
     authSession,
@@ -754,7 +763,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
               <section className="space-y-3 rounded-md border p-3">
                 <div className="space-y-1">
                   <h3 className="text-sm font-semibold">Inference and Sponger</h3>
-                  <p className="text-xs text-muted-foreground">Options are limited to capabilities probed on {selectedGraphServer?.label ?? "the selected graph server"}.</p>
+                  <p className="text-xs text-muted-foreground">Options are limited to capabilities probed on {selectedGraphServer?.label ?? graphMetadataEndpoint || "the selected graph server"}.</p>
                 </div>
                 {reasoningCapabilities && <>
                 {reasoningCapabilities.inferenceRuleSets.length > 0 && <div>

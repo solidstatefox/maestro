@@ -21,6 +21,28 @@ import { fetchVirtuosoRead } from "@/lib/virtuoso-read-transport";
 import { inspectPersonalUpdateGraphs, hasExplicitPersonalUpdateTemplates, explicitPersonalGraphDropTarget, personalUpdateLengthLimit } from "@/lib/personal-update-graph-guard";
 import { isBoundedReadOnlySparql } from "@/lib/sparql-read-guard";
 
+const privateUpstreamDiagnosticHeader = /^(?:set-cookie|set-cookie2|authorization|proxy-authorization|proxy-authenticate|www-authenticate|x-api-key|x-auth-token|x-access-token|x-maestro-iteracompute-key|connection|transfer-encoding|keep-alive|trailer|upgrade)$/i;
+
+function upstreamResultDocument(response: Response, body: string, query: string) {
+  const safeBody = sanitizeUpstreamDiagnostic(body, Infinity);
+  const headers = Object.fromEntries([...response.headers.entries()]
+    .filter(([name]) => !privateUpstreamDiagnosticHeader.test(name))
+    .map(([name, value]) => [name, sanitizeUpstreamDiagnostic(value, Infinity)]));
+  return {
+    query,
+    upstreamRequest: upstreamRequestDiagnostic(response),
+    upstreamResponse: {
+      url: sanitizeUpstreamDiagnostic(response.url, Infinity),
+      redirected: response.redirected,
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+      body: safeBody,
+      bodyBase64: Buffer.from(safeBody, "utf8").toString("base64"),
+    },
+  };
+}
+
 function isSafeIri(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= 4096 &&
     !/[<>"{}|^`\\\u0000-\u0020]/.test(value);
@@ -812,9 +834,11 @@ async function handlePost(request: Request) {
       );
     }
     if (!contentType.toLowerCase().includes("json") && !(response.status === 206 || isVirtuosoAnytime(response, responseText))) {
+      const upstream = upstreamResultDocument(response, responseText, diagnosticQuery);
       return NextResponse.json(
-        { error: `Virtuoso SPARQL endpoint did not return JSON results${responseText.trim() ? `: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}` : "."}`, details: sanitizeUpstreamDiagnostic(responseText, Infinity), upstreamRequest: upstreamRequestDiagnostic(response) },
-        { status: response.status, headers: upstreamDiagnosticHeaders(response) },
+        { error: `Virtuoso SPARQL endpoint did not return JSON results${responseText.trim() ? `: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}` : "."}`,
+          details: sanitizeUpstreamDiagnostic(responseText, Infinity), ...upstream },
+        { status: 502, headers: upstreamDiagnosticHeaders(response) },
       );
     }
 
@@ -822,7 +846,14 @@ async function handlePost(request: Request) {
     if (incomplete) proxyLog("warn", "sparql.anytime", { operation: diagnosticOperation, message: virtuosoAnytimeMessage(response, responseText) });
     const parsed = parseSparqlResults(responseText);
     if (!parsed) {
-      return NextResponse.json({ error: "No usable SPARQL result document was delivered." }, { status: 502, headers: upstreamDiagnosticHeaders(response) });
+      const upstream = upstreamResultDocument(response, responseText, diagnosticQuery);
+      return NextResponse.json({
+        error: "No usable SPARQL result document was delivered.",
+        details: sanitizeUpstreamDiagnostic(responseText, Infinity),
+        incomplete,
+        endpoint: sanitizeUpstreamDiagnostic(diagnosticEndpoint, Infinity),
+        ...upstream,
+      }, { status: 502, headers: upstreamDiagnosticHeaders(response) });
     }
     if (response.status === 200 && !incomplete) setQueryCache(key, responseText);
     return NextResponse.json({ ...parsed, incomplete }, {

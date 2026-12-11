@@ -254,6 +254,8 @@ export function parseFctResponse(xmlText: string): ParsedFctResponse {
       `SPARQL submitted by Maestro:\n${getText("sparql") || "(not available)"}`,
     ].join("\n\n");
   }
+  // Preserve the proxy's endpoint identity as response metadata without mutating workspace state during parsing.
+  const executionAddr = root.getAttribute("execution-addr") ?? undefined;
   const warning = getText("warning");
 const sqlState = getText("sql-state");
 const sqlMessage = getText("sql-message");

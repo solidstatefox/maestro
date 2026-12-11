@@ -100,7 +100,7 @@ test("FCT full-text Categories and Graphs queries declare Virtuoso bif prefix", 
   const graphs = compileFctXmlToSparql(query("graphs"), undefined, true).query;
   for (const sparql of [categories, graphs]) {
     assert.match(sparql, /^PREFIX bif: <bif:>$/m, sparql);
-    assert.match(sparql, /\\?a_text_value bif:contains/, sparql);
+    assert.match(sparql, /\?a_text_value bif:contains/, sparql);
   }
 });
 

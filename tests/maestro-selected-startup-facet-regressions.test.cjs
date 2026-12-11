@@ -72,6 +72,24 @@ test('[06] protected anonymous graph discovery preserves Record and falls back t
   assert.match(record,/own\.setRecordGraphError\(""/);
   assert.match(record,/own\.setRecordGraphs\(/);
 });
+test('[07] Record IRI labels use Browse shared source and cache',()=>{
+  const record = read('src/canvas/right/record.tsx');
+  const pane = read('src/canvas/right/pane.tsx');
+  const controller = read('src/canvas/controllers/record-session-controller.tsx');
+  const labels = read('src/lib/uri-labels.ts');
+  const results = read('src/canvas/utils/fct-response.ts');
+  assert.doesNotMatch(record,/recordUriLabelCacheRef|recordLabelRevision/);
+  assert.match(pane,/toLabel\(value\.value\)/);
+  assert.match(pane,/subscribeUriLabels/);
+  assert.match(controller,/loadSharedUriLabels/);
+  assert.match(labels,/export async function loadSharedUriLabels/);
+  assert.match(results,/rememberShortforms\(\[\{ uri: first\.value, label: title \}\]\)/);
+});
+test('[08] selected visual Theme uses the swatch-book icon',()=>{
+  const theme = read('src/components/theme-toggle.tsx');
+  assert.match(theme,/<SwatchBook className="size-3\.5 text-muted-foreground"/);
+  assert.match(theme,/aria-label="Selected theme"/);
+});
 test('[12] Sheet history and bookmarks use distinct busy labels, without cross-contamination',()=>{
   const sheet=read('src/canvas/sheet/settings-pane.tsx');
   const state=read('src/canvas/controllers/history.ts');

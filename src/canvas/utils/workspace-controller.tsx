@@ -2254,6 +2254,16 @@ useEffect(() => {
     // and the visible Results page.
     replaceQueryTree(next);
   };
+
+  const setBrowseSort = (expression: string, desc: boolean) => {
+    if (!expression || expression.length > 8192) return;
+    const activeView = findQueryNode(queryTree.children, "query-view");
+    if (!activeView) return;
+    let next = workbenchQueryTreeApi.setNodeAttribute(queryTree, activeView.id, "sort-asc", desc ? null : expression);
+    next = workbenchQueryTreeApi.setNodeAttribute(next, activeView.id, "sort-desc", desc ? expression : null);
+    // Browse sorting is always server-side and preserves the current page offset.
+    replaceQueryTree(next);
+  };
   // Server batches and visible UI pages are independent. The active query view's
   // limit/offset are the main Results batch profile; the Group by query has its
   // own limit/offset below. The page-size preference is shared across both views.
@@ -11212,6 +11222,7 @@ useEffect(() => {
     search,
     searchError,
     searchNode,
+    selectedNamePropertyUris,
     selectedAnalysisUri,
     selectedClassDisplayFacets,
     selectedClasses,
@@ -11340,6 +11351,7 @@ useEffect(() => {
     analysisSort,
     analysisSorts,
     setAnalysisSort,
+    setBrowseSort,
     setRoleValue,
     setRoleWidgetStatuses,
     setRolesPage,

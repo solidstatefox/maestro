@@ -235,6 +235,28 @@ function parseFctSortOrders(root: XmlNode, viewNode: XmlNode | null): SparqlOrde
   });
 }
 
+type RootLabelSort = { propertyNodeIds: string[]; direction: "ASC" | "DESC" };
+
+function parseRootLabelSort(root: XmlNode, viewNode: XmlNode | null, rootId: string, orders: SparqlOrder[]): RootLabelSort | null {
+  const source = (viewNode?.attributes["sort-asc"] || viewNode?.attributes["sort-desc"] || "").trim();
+  if (!/\\bROOT_LABEL\\s*\\(/i.test(source)) return null;
+  const explicit = /^(ASC|DESC)\\s*\\(([\\s\\S]+)\\)$/i.exec(source);
+  const expression = explicit ? explicit[2].trim() : source;
+  const match = /^ROOT_LABEL\\(([\\s\\S]+)\\)$/i.exec(expression);
+  if (!match) throw new Error("Malformed FCT Query: ROOT_LABEL sort must list the root and selected property node IDs.");
+  const tokens = match[1].split(",").map(value => value.trim());
+  if (tokens.length < 2 || tokens.some(value => !/^\\?[a-z][a-z0-9]*$/.test(value)))
+    throw new Error("Malformed FCT Query: ROOT_LABEL sort requires at least one selected root property.");
+  const ids = tokens.map(value => value.slice(1));
+  if (ids[0] !== rootId) throw new Error("Malformed FCT Query: ROOT_LABEL sort must reference the current root node.");
+  const rootProperties = new Set(root.children.filter(node => node.name === "property")
+    .map(node => node.attributes.id ?? "").filter(Boolean));
+  if (ids.slice(1).some(id => !rootProperties.has(id)))
+    throw new Error("Malformed FCT Query: ROOT_LABEL sort may reference only properties selected at the root breadcrumb.");
+  if (orders.length !== 1) throw new Error("Malformed FCT Query: ROOT_LABEL sort must be the only sort key.");
+  return { propertyNodeIds: ids.slice(1), direction: orders[0].direction };
+}
+
 /** Parse the bounded, read-only expression fragment carried by kindFilter.
  * This grammar is generic: no Kind identifiers, registry or runtime state.
  * Only the reserved operand is substituted; literals and IRIs remain intact.
@@ -1520,6 +1542,9 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
   const {byId: referenceNodes, references: referenceEdges, referencedSubjects} =
     inspectFctValueReferences(root as ReferenceNode);
   const rootId = /^[a-z][a-z0-9]*$/.test(root.attributes.id ?? "") ? root.attributes.id : "s1";
+  const rootLabelSort = parseRootLabelSort(root, viewNode, rootId, sortOrders);
+  if (rootLabelSort && view !== FCT_VIEW_TYPES.LIST)
+    throw new Error("Malformed FCT Query: ROOT_LABEL sorting is supported only by the ordinary LIST view.");
   const bindingAliases: Record<string, string> = {};
   const privateVariable = (purpose: string, protocolName?: string): SparqlTerm => {
     const name = fctVar(rootId, purpose).slice(1);
@@ -2704,6 +2729,17 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     // wrapper resolves the human-readable label; do not call the SQL-only
     // fct_label procedure from inside SPARQL.
     const producerCountSource = (viewNode?.attributes["count-expr"] ?? "").trim();
+    if (rootLabelSort && producerCountSource)
+      throw new Error("Malformed FCT Query: ROOT_LABEL sorting cannot be combined with producer count-expr.");
+    const labelOutput = rootLabelSort ? outputVariable("c2") : null;
+    const labelParts: SparqlExpression[] = (rootLabelSort?.propertyNodeIds ?? []).map(id =>
+      ({ kind: "function", name: "STR", args: [termExpr(variable(id))] }));
+    const labelProjection: SparqlProjection | null = labelOutput && labelParts.length
+      ? { expression: labelParts.length === 1 ? labelParts[0] : { kind: "function", name: "COALESCE", args: labelParts }, as: labelOutput }
+      : null;
+    const listOrderBy: SparqlOrder[] = rootLabelSort && labelOutput
+      ? [{ expression: termExpr(labelOutput), direction: rootLabelSort.direction }]
+      : sortOrders;
     const producerCountOrders = producerCountSource && viewNode
       ? parseFctSortOrders(root, { ...viewNode, attributes: { ...viewNode.attributes,
         "sort-asc": producerCountSource, "sort-desc": "" } })
@@ -2765,9 +2801,9 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       query = buildStatusSelect({
         directives,
         distinct: true,
-        projections: [valueProjection],
+        projections: [valueProjection, ...(labelProjection ? [labelProjection] : [])],
         where: valueLanguageWhere,
-        orderBy: sortOrders.length ? sortOrders : undefined,
+        orderBy: listOrderBy.length ? listOrderBy : undefined,
         limit, offset,
       });
     }

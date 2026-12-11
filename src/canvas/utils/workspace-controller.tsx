@@ -5507,16 +5507,17 @@ setGraphFacets(graphs);
           // Virtuoso may prohibit anonymous GRAPH ?recordGraph enumeration.
           // This optional lookup must not discard an explicitly bound graph,
           // or suppress the independent Record SELECT / formatter.
-          if(protectedDiscovery){
-            const scope=(queryTree.attributes.addr??"").split("@",1)[0]??"";
-            if(/^[a-z][a-z0-9+.-]*:[^\s<>"{}|^`\\]+$/i.test(scope) && scope!==ALL_GRAPHS)
-              setRecordGraphs([scope]);
-          }
-          setRecordGraphError(protectedDiscovery
-            ? `Named-graph discovery is restricted by Virtuoso (SR186). Record data remains available${queryTree.attributes.addr?.split("@",1)[0] ? " under its explicit graph scope" : ""}. ${reason}`
-            : timedOut
+          if (protectedDiscovery) {
+            const scope = (queryTree.attributes.addr ?? "").split("@", 1)[0].trim();
+            const explicitGraph = /^[a-z][a-z0-9+.-]*:[^\\s<>"{}|^`\\]+$/i.test(scope) && scope !== ALL_GRAPHS;
+            setRecordGraphs(explicitGraph ? [scope] : []);
+            setRecordGraphError("");
+            browserLog.info("record.graph-discovery.restricted", { scope: explicitGraph ? scope : ALL_GRAPHS, reason });
+          } else {
+            setRecordGraphError(timedOut
               ? `Graph discovery timed out. Record data can still load without graph metadata: ${reason}`
               : reason);
+          }
         }
       } finally {
         if (!controller.signal.aborted) setLoadingRecordGraphs(false);

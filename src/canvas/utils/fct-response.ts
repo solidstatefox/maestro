@@ -9,7 +9,7 @@ import { normalizeFctFacetItems } from "@/lib/fct-facet-normalization";
 
 import { FCT_VIEW_TYPES } from "@/lib/fct-view-types";
 import { snapshotFctQueryXml } from "@/lib/fct-query-api";
-import { toLabel, rememberShortforms, setObservationQueryAddr } from "@/lib/uri-labels";
+import { toLabel, rememberShortforms } from "@/lib/uri-labels";
 import { rdfBindingKind } from "@/lib/bnode";
 
 export type RelationshipDirection = "forward" | "reverse";
@@ -254,9 +254,6 @@ export function parseFctResponse(xmlText: string): ParsedFctResponse {
       `SPARQL submitted by Maestro:\n${getText("sparql") || "(not available)"}`,
     ].join("\n\n");
   }
-  const executionAddr = root.getAttribute("execution-addr") ?? undefined;
-  if (executionAddr) setObservationQueryAddr(executionAddr);
-  
   const warning = getText("warning");
 const sqlState = getText("sql-state");
 const sqlMessage = getText("sql-message");

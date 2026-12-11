@@ -47,6 +47,7 @@ import { noteMaestroClipboardCopy } from "@/lib/recent-clipboard";
 import { createCopyButton } from "@/components/ui/copy-button";
 
 import { serializeFctQuery } from "@/lib/fct-query-api";
+import { fctQueryExecutionAddress } from "@/lib/fct-query-clone";
 
 // SPARQL shares enough query syntax with SQL for useful keyword/string highlighting.
 

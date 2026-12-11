@@ -24,6 +24,7 @@ test('only named prerequisite owners can enter the corresponding discovery zone'
  }
  for(const owner of ['query-context','perspective-discovery','personal-perspective-discovery']){assert.equal(actorQueryAllowed(owner,{tab:'view',viewPanel:'trail'}),true);assert.equal(actorQueryAllowed(owner,{tab:'view',viewPanel:'providers'}),false);}
  assert.equal(actorQueryAllowed('perspective-discovery',{tab:'view',viewPanel:'providers'}),false);
+ for(const tab of ['browse','view','analyze']) assert.equal(actorQueryAllowed('graph-server-metadata',{tab,viewPanel:'perspectives'}),true);
 });
 test('Kinds cannot start until Browse foreground is ready; the only error affordance is a hazard popover',()=>{
  const configure=read('src/canvas/left/configure-pane.tsx');

@@ -12,7 +12,11 @@ on:
       - 'src/app/proxy/api/sparql/route.ts'
       - 'src/canvas/controllers/record-description-loader.ts'
       - 'src/lib/bnode/index.ts'
-      - 'tests/maestro-record-linked-data-union.test.cjs'
+      - 'tests/maestro-record-linked-data-union.test.cjs tests/maestro-history-analysis-display.test.cjs'
+      - 'src/canvas/utils/workspace-controller.tsx'
+      - 'src/lib/personal-sparql-reads.ts'
+      - 'src/canvas/tab/analyze/page.tsx'
+      - 'tests/maestro-history-analysis-display.test.cjs'
       - 'tests/maestro-uri-subject-label-favicon.test.cjs'
       - '.github/workflows/maestro-uri-subject-verification.yml'
   pull_request:

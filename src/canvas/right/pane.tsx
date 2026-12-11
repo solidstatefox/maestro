@@ -1,6 +1,5 @@
 "use client";
 import { MONOSPACE_FONT_FAMILY } from "@/constants";
-import { knownUriLabel } from "@/lib/uri-labels";
 import { fctQueryExecutionAddress } from "@/lib/fct-query-clone";
 import { RecordProviderIndicator } from "@/canvas/diagnostics/facet-provider-progress";
 
@@ -907,13 +906,17 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                                   ...(value.lang ? { lang: value.lang } : {}),
                                 }, item.direction === "property-of" ? "reverse" : "forward"); }}
                               ><span className="break-all">{value.termType === "uri"
-                                ? (knownUriLabel(value.value) && knownUriLabel(value.value) !== value.value ? toLabel(value.value) : (() => {
-                                  try {
-                                    const url = new URL(value.value);
-                                    if (url.protocol === "http:" || url.protocol === "https:") return <span className="inline-flex min-w-0 items-center gap-1.5"><img src={`https://icons.duckduckgo.com/ip3/${url.hostname}.ico`} alt="" aria-hidden="true" className="size-4 shrink-0 object-contain" onError={event => { event.currentTarget.hidden = true; }} /><span className="break-all">{toLabel(value.value)}</span></span>;
-                                  } catch { /* not a valid web URL */ }
-                                  return toLabel(value.value);
-                                })())
+                                ? (() => {
+                                  const label = toLabel(value.value);
+                                  // Favicon eligibility is deliberately separate from label resolution.
+                                  if (value.value === label) {
+                                    try {
+                                      const url = new URL(value.value);
+                                      if (url.protocol === "http:" || url.protocol === "https:") return <span className="inline-flex min-w-0 items-center gap-1.5"><img src={`https://icons.duckduckgo.com/ip3/${url.hostname}.ico`} alt="" aria-hidden="true" className="size-4 shrink-0 object-contain" onError={event => { event.currentTarget.hidden = true; }} /><span className="break-all">{label}</span></span>;
+                                    } catch { /* not a valid web URL */ }
+                                  }
+                                  return label;
+                                })()
                                 : value.value}</span></button>} /><TooltipContent>{`${toLabel(item.property)}${item.direction === "property-of" ? " of" : ""}: ${value.value}${value.lang ? ` @${value.lang}` : ""}${value.datatype ? `^^${value.datatype}` : ""}`}</TooltipContent></Tooltip>
                             )}
                                 </div>

@@ -69,7 +69,7 @@ assert.equal(allocate('a_b'), 'sh1', 'punctuation-normalization collisions must 
 assert.equal(allocate('ü'), 'sh2', 'generated identifiers must remain SPARQL-safe');
 
 const compiledSelect = 'DEFINE input:inference "facets"\nSELECT DISTINCT (?s1 AS ?a_out_c1) WHERE { ?s1 <urn:p> ?b . } LIMIT 5';
-const q = api.buildBlankNodeRecordSparql({ compiledSelect, candidateNodeId: "a", graphs: ['urn:g'], preferredLanguage: 'en', limit: 50 });
+const q = api.buildBlankNodeRecordSparql({ compiledSelect, candidateNodeId: "a", graphs: ['urn:g'], preferredLanguage: 'en', windowLimit: 50, limit: 50 });
 assert.match(q, /^DEFINE input:inference "facets"\nSELECT \?node/);
 assert.match(q, /BIND\(\?a_out_c1 AS \?node\)/);
 assert.match(q, /FILTER\(isBlank\(\?node\)\)/);
@@ -77,10 +77,10 @@ assert.match(q, /GRAPH \?recordGraph \{ \?node \?predicate \?object/);
 assert.match(q, /GRAPH \?recordGraph \{ \?object \?predicate \?node/);
 assert.match(q, /LANGMATCHES\(LANG\(\?object\), "en"\)/);
 assert.match(q, /LIMIT 50$/);
-const local = api.buildBlankNodeRecordSparql({ compiledSelect, candidateNodeId: "a", graphs: [], preferredLanguage: 'all', limit: 50 });
+const local = api.buildBlankNodeRecordSparql({ compiledSelect, candidateNodeId: "a", graphs: [], preferredLanguage: 'all', windowLimit: 50, limit: 50 });
 assert.doesNotMatch(local, /GRAPH \?recordGraph/);
 assert.match(local, /FILTER\(true\)/);
-assert.throws(() => api.buildBlankNodeRecordSparql({ compiledSelect: 'DESCRIBE ?c1', candidateNodeId: 'a', graphs: [], preferredLanguage: 'en', limit: 50 }));
+assert.throws(() => api.buildBlankNodeRecordSparql({ compiledSelect: 'DESCRIBE ?c1', candidateNodeId: 'a', graphs: [], preferredLanguage: 'en', windowLimit: 50, limit: 50 }));
 
 const records = api.parseBlankNodeRecordBindings([
   { node: { type: 'bnode', value: 'b1' }, predicate: { type: 'uri', value: 'urn:label' }, object: { type: 'literal', value: 'A & B', 'xml:lang': 'en' }, direction: { type: 'literal', value: 'property' } },

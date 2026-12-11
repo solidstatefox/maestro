@@ -1422,7 +1422,12 @@ async function handlePost(request: Request) {
       const labels = partial || compiled.describeLiteral || compiled.describeExpanded ? new Map<string, string>()
         : await resolveFctLabels(endpoint.url, bindings, labelAcceptLanguage, compiled.timeoutMs, request.signal);
       const labelFor = (term: SparqlBindingTerm | undefined) => term?.type === "uri" ? labels.get(term.value) : undefined;
-      const describeRows = bindings.map((binding) => `<fct:row>${fctColumn(binding.s, labelFor(binding.s))}${fctColumn(binding.p, labelFor(binding.p))}${fctColumn(binding.o, labelFor(binding.o))}</fct:row>`).join("");
+      const subjectAttrs = (term: SparqlBindingTerm | undefined): Record<string, string> => {
+        if (term?.type !== "uri") return {};
+        const isSubject = labels.isSubject?.get(term.value);
+        return isSubject === undefined ? {} : { isSubject: isSubject ? "true" : "false" };
+      };
+      const describeRows = bindings.map((binding) => `<fct:row>${fctColumn(binding.s, labelFor(binding.s), subjectAttrs(binding.s))}${fctColumn(binding.p, labelFor(binding.p), subjectAttrs(binding.p))}${fctColumn(binding.o, labelFor(binding.o), subjectAttrs(binding.o))}</fct:row>`).join("");
       const describeComplete = !partial;
       const metadata = fctExecutionMetadataXml({
         query: compiled.query, elapsedMs: Date.now() - startedAt, complete: describeComplete,

@@ -45,3 +45,12 @@ The old shared-scope timer path remains in the consumers listed above. Numeric f
 - [ ] Diagnose the UK Parliament Categories / Graphs HTTP 200 plain-text error and ensure the generic-endpoint FCT compiler emits portable SPARQL.
 - [ ] Diagnose the vector-demo Graphs query SP031 syntax error independently of its Sponger RDF_GRAB permission failure; add exact compiler regressions.
 - [ ] Verify the generic-server explanation against successful software identification, and distinguish unknown identity from confirmed non-Virtuoso identity in the UI.
+
+
+## Navigation reset and selected-theme icon follow-up (2026-12-11)
+
+- [x] Replace the navigation reset control's `BrushCleaning` alias with the exact Lucide `Broom` icon.
+- [x] Preserve the broom action's existing reset behavior and explicitly set the live FCT `addr` to `$ALL$`; clear the graph text editor state.
+- [x] Confirm the selected visual Theme item already uses Lucide `SwatchBook`; add a regression assertion to prevent icon drift.
+- [x] Fix graph-discovery language filtering to use positive standard RDF term predicates (`isIRI` / `isBlank`) instead of serializing the pseudo-function `!isLiteral`, which caused Virtuoso's Graphs discovery syntax error.
+- [x] Add a compiler regression that compiles a vector-demo Graphs discovery query and asserts the portable filter expression.

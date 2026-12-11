@@ -21,7 +21,10 @@ test('Broom resets like Home, widens the graph address, and leaves the graph tex
   assert.match(broomAction, /resetQuery\(\)/);
   assert.match(broomAction, /setSearch\(" "\)|setSearch\(""/);
   assert.match(broomAction, /setSearchPipelineRun/);
-  assert.match(broomAction, /workspace\.setQueryAttribute\("addr", `\$\{ALL_GRAPHS\}@\$\{server\}`\)/);
+  assert.match(broomAction, /fctQueryExecutionAddress\(workspace\.queryXml\)/);
+  assert.match(broomAction, /\$ALL\$@\$\{server\}/);
+  assert.match(broomAction, /slice\(currentAddr\.indexOf\("@"\) \+ 1\)/);
+  assert.doesNotMatch(broomAction, /setQueryAttribute\("addr", "\$ALL\$"\)/);
   assert.doesNotMatch(broomAction, /setGraphText/);
 });
 

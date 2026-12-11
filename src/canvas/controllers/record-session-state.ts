@@ -14,7 +14,7 @@ import { useRecordFormatSelection } from "@/canvas/right/format";
  *
  * The XSLT runner is intentionally not passed a session ID.
  */
-export function useRecordSessionState(preferredLanguage: string) {
+export function useRecordSessionState(_preferredLanguage: string) {
   const lifecycle = useRecordState();
   const core = useRecordCoreState();
   const presentation = useRecordPresentationState(lifecycle.recordLifecycle);

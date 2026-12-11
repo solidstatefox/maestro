@@ -34,7 +34,7 @@ import { InputGroup, InputGroupAddon, InputGroupText } from "@/components/ui/inp
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type MouseEvent as ReactMouseEvent } from "react";
 import { createRecordExplorerPresentationController } from "@/lib/app-lifecycle/record-explorer-presentation";
 import { getMaestroComponentPortals } from "@/components/maestro-xslt-components";
-import { toLabel } from "@/lib/uri-labels";
+import { toLabel, subscribeUriLabels, getUriLabelRevision } from "@/lib/uri-labels";
 
 import { Separator } from "@/components/ui/separator";
 import { RecordValuePages } from "@/components/ui/record-value-pages";
@@ -244,7 +244,6 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
     recordServiceResults,
     recordServiceTab,
     recordServices,
-    recordUriLabelCacheRef,
     recordValidation,
     selectedEndpointId,
     selectedGroupRecord,
@@ -285,8 +284,8 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
   const recordFormatButtonClass = `${recordFormatButtonBaseClass} text-foreground ${recordFormatEnabled ? "border-primary bg-primary text-primary-foreground hover:bg-primary/90" : "bg-background hover:bg-accent hover:text-accent-foreground"}`;
   const recordFormatPinButtonClass = `${recordFormatButtonBaseClass} ${recordFormatPinned ? "border-primary bg-primary text-primary-foreground hover:bg-primary/90" : "bg-background text-foreground hover:bg-accent hover:text-accent-foreground"}`;
   const recordTitleLoading = Boolean(selectedUri && (isDescribing || isLoadingRecordPolicy || isValidatingRecord || isFormattingRecord) && !workspace.queryExecutionCancelled);
-  const recordHeaderLabel = selectedRecordTermType === "bnode" ? blankNodeRecords[activeBlankNodeTab]?.id ?? selectedUri : [selectedResult?.title, selectedGroupRecord?.title,
-    recordUriLabelCacheRef.current.get(`${queryTree.attributes.addr ?? ""}\u0000${selectedUri}`)]
+  useSyncExternalStore(subscribeUriLabels, getUriLabelRevision, getUriLabelRevision);
+  const recordHeaderLabel = selectedRecordTermType === "bnode" ? blankNodeRecords[activeBlankNodeTab]?.id ?? selectedUri : [selectedResult?.title, selectedGroupRecord?.title]
     .find(label => label?.trim() && label !== selectedUri) || toLabel(selectedUri);
   // Fullscreen is a Browse presentation, not a durable global navigation mode.
   // Leaving Browse or clearing session zero closes it without committing a Wand.

@@ -667,11 +667,11 @@ async function monitoredProxyFetch(input: RequestInfo | URL, init?: RequestInit)
   if (body.trimStart().startsWith("{")) {
     try {
       const parsed = JSON.parse(body);
-      const nested=parsed.recordSelect??parsed.recordValueLabels??parsed.facetValueCount;
+      const nested=parsed.recordSelect??parsed.facetValueCount;
       fctXml = typeof (nested?.queryXml??parsed.queryXml) === "string" ? nested?.queryXml??parsed.queryXml : "";
       if(!parsed.personalRead && !parsed.personalWrite && !parsed.update && parsed.operation!=="auth-probe"){
         directAddr=typeof (nested?.addr??parsed.addr)==="string" ? nested?.addr??parsed.addr : "";
-        directOperation=typeof parsed.query==="string" ? "query" : Object.keys(parsed).find(key=>["recordSelect","recordValueLabels","facetValueCount","resultsQuery","facetIntersection"].includes(key))??"";
+        directOperation=typeof parsed.query==="string" ? "query" : Object.keys(parsed).find(key=>["recordSelect","facetValueCount","resultsQuery","facetIntersection"].includes(key))??"";
       }
     } catch { fctXml = ""; }
   }

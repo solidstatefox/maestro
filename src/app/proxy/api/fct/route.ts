@@ -189,7 +189,7 @@ async function resolveFctLabels(
   timeoutMs: number,
   requestSignal?: AbortSignal,
   queryTrace?: PredicateQueryTraceEntry[],
-): Promise<Map<string, string>> {
+): Promise<Map<string, string> & { isSubject?: Map<string, boolean> }> {
   // Resolve every URI term in the result rows, not just the primary list-view
   // column. Properties, Roles, Classes, Graphs and DESCRIBE all need labels too.
   const uris = [...new Set(bindings.flatMap((row) => Object.values(row)).filter(
@@ -197,7 +197,8 @@ async function resolveFctLabels(
   ).map((term) => term.value))];
   // Keep only authoritative labels in this map. The browser's toLabel() owns
   // compact-IRI fallbacks when Virtuoso has no label for a URI.
-  const labels = new Map<string, string>();
+  const labels = new Map<string, string>() as Map<string, string> & { isSubject?: Map<string, boolean> };
+  labels.isSubject = new Map<string, boolean>();
   if (!uris.length) return labels;
 
   // Only use RDF IRIREF-safe values. Invalid terms retain the URI fallback.
@@ -207,7 +208,7 @@ async function resolveFctLabels(
   // Restrict both sides with VALUES. Besides avoiding a broad predicate scan,
   // this keeps the request to the selected page, not the original FCT WHERE.
   const query = [
-    "SELECT ?s ?p ?label WHERE {",
+    "SELECT ?s ?p ?label (EXISTS { ?s ?anyPredicate ?anyObject } AS ?isSubject) WHERE {",
     `  VALUES ?s { ${values} }`,
     "  VALUES ?p {",
     "    <http://www.w3.org/2000/01/rdf-schema#label>",
@@ -220,8 +221,7 @@ async function resolveFctLabels(
     "    <http://schema.org/name>",
     `    <${VIRTRDF_LABEL}>`,
     "  }",
-    "  ?s ?p ?label .",
-    "  FILTER (isLiteral(?label))",
+    "  OPTIONAL { ?s ?p ?label . FILTER (isLiteral(?label)) }",
     "}",
     "ORDER BY STR(?s)",
   ].join("\n");
@@ -249,6 +249,9 @@ async function resolveFctLabels(
       const subject = row.s?.value;
       const predicate = row.p?.value;
       const label = row.label;
+      const isSubject = row.isSubject?.value;
+      if (subject && (isSubject === "true" || isSubject === "1" || isSubject === "false" || isSubject === "0"))
+        labels.isSubject?.set(subject, isSubject === "true" || isSubject === "1");
       if (!subject || !predicate || !label || label.type !== "literal" || !predicatePriority.has(predicate)) continue;
       const existing = candidates.get(subject) ?? [];
       existing.push({ predicate, label });
@@ -449,6 +452,11 @@ function fctResponseXml(args: {
   let resultType = view === FCT_VIEW_TYPES.COUNT_DISTINCT ? FCT_VIEW_TYPES.COUNT_DISTINCT : args.countOnly ? "count" : args.graphOnly ? FCT_VIEW_TYPES.GRAPHS : view;
   const labelFor = (term: SparqlBindingTerm | undefined) =>
     term?.type === "uri" ? args.labels?.get(term.value) : undefined;
+  const subjectAttributes = (term: SparqlBindingTerm | undefined): Record<string, string> => {
+    if (term?.type !== "uri") return {};
+    const isSubject = args.labels?.isSubject?.get(term.value);
+    return isSubject === undefined ? {} : { isSubject: isSubject ? "true" : "false" };
+  };
   const rows = bindings.map((binding) => {
     if (args.countOnly || view === FCT_VIEW_TYPES.COUNT_DISTINCT) {
       const count = binding.n ?? Object.values(binding)[0];
@@ -461,7 +469,7 @@ function fctResponseXml(args: {
         extraAttrs.property = badgeInfo.property;
         extraAttrs.direction = badgeInfo.direction;
       }
-      return fctColumn(binding[name], labelFor(binding[name]), extraAttrs);
+      return fctColumn(binding[name], labelFor(binding[name]), { ...subjectAttributes(binding[name]), ...extraAttrs });
     }).join("")}</fct:row>`;
   }).join("");
   const metadata = fctExecutionMetadataXml({

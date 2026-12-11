@@ -13,8 +13,8 @@ test("Record description clock is owned by the Record session and replaced on se
   assert.match(lifecycle, /const disposeClocks = \(\) =>/);
   assert.match(lifecycle, /if \(clocksDisposed\) \{ clocks = makeClocks\(\)/);
   assert.match(lifecycle, /selectRecord\(key: string\)[\s\S]*?replaceClocks\(\)/);
-  assert.match(lifecycle, /getClock\(operation: RecordOperation\)/);
-  assert.match(controller, /operationClockId: own\.recordLifecycle\.getClock\("description"\)\.id/);
+  assert.match(lifecycle, /getClock\(operation: RecordOperation\): MaestroOperationClock \| null/);
+  assert.match(controller, /operationClockId: own\.recordLifecycle\.getClock\("description"\)\?\.id/);
   assert.match(loader, /X-Maestro-Operation-Clock/);
   const blankNode = fs.readFileSync("src/lib/bnode/client-record.ts", "utf8");
   assert.match(blankNode, /operationClockId\?: string/);

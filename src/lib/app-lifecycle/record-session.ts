@@ -92,16 +92,14 @@ export function createMaestroRecordSessionController() {
     description: createMaestroOperationClock(), policy: createMaestroOperationClock(),
     format: createMaestroOperationClock(), validation: createMaestroOperationClock(),
   });
-  let clocks = makeClocks();
-  let clocksDisposed = false;
+  let clocks: Record<RecordOperation, MaestroOperationClock> | null = null;
   const disposeClocks = () => {
-    for (const clock of Object.values(clocks)) clock.dispose();
-    clocksDisposed = true;
+    if (clocks) for (const clock of Object.values(clocks)) clock.dispose();
+    clocks = null;
   };
   const replaceClocks = () => {
     disposeClocks();
     clocks = makeClocks();
-    clocksDisposed = false;
   };
   const abortAll = () => { for (const request of requests.values()) request.abort.abort(); requests.clear(); };
   const listeners = new Set<() => void>();
@@ -109,10 +107,11 @@ export function createMaestroRecordSessionController() {
   return {
     start() {
       if (actor) return;
-      if (clocksDisposed) { clocks = makeClocks(); clocksDisposed = false; }
+      if (!clocks) clocks = makeClocks();
       actor = newActor();
       subscription = actor.subscribe(next => { snapshot = next; publish(); });
       actor.start();
+      publish();
     },
     stop() {
       abortAll();
@@ -140,7 +139,7 @@ export function createMaestroRecordSessionController() {
       if (key !== snapshot.context.key) { abortAll(); replaceClocks(); }
       actor?.send({ type: "SELECT_RECORD", key });
     },
-    getClock(operation: RecordOperation): MaestroOperationClock { return clocks[operation]; },
+    getClock(operation: RecordOperation): MaestroOperationClock | null { return clocks?.[operation] ?? null; },
     /** One current abort handle per Record operation and exact Record identity.
      * Starting another request supersedes that operation, not sibling stages. */
     scopedAbort(key: string, operation: RecordOperation): AbortController {

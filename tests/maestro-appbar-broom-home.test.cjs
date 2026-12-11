@@ -12,7 +12,7 @@ test('broom navigation button immediately follows Home and uses a broom-cleaning
   assert.ok(broom > home, 'broom button should follow Home');
   const between = source.slice(home, broom);
   assert.match(between, /<Home className="size-4"/);
-  assert.match(source.slice(broom - 500, broom + 500), /<BrushCleaning className="size-4"/);
+  assert.match(source.slice(broom - 500, broom + 500), /<Broom className="size-4"/);
   assert.ok(!source.slice(home, broom).includes('aria-label="Reset query to home and clear graph"'));
 });
 
@@ -22,6 +22,7 @@ test('broom action repeats Home reset behavior and clears the graph text field',
   assert.ok(start >= 0 && end > start, 'broom action tooltip should exist');
   const button = source.slice(start - 450, end);
   assert.match(button, /resetQuery\(\)/);
+  assert.match(button, /workspace\.setQueryAttribute\("addr", "\$ALL\$"\)/);
   assert.match(button, /setSearch\(""\)/);
   assert.match(button, /if \(centralTab === "groups"\) setCentralTab\("results"\)/);
   assert.match(button, /setSearchPipelineRun\(\(current\) => current \+ 1\)/);

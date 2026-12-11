@@ -39,3 +39,12 @@ test("Sheet exposes only options discovered for the selected graph server", () =
   assert.match(sheet, /reasoningCapabilities\.spongerModes\.map/);
   assert.match(sheet, /reasoningCapabilities\.spongerOnModes\.map/);
 });
+
+
+test("RDF_GRAB permission denial disables Sponger without failing unrelated reasoning discovery", () => {
+  assert.match(metadata, /spongerPermissionDenied: boolean/);
+  assert.match(metadata, /allowSpongerPermissionDenial/);
+  assert.match(metadata, /No permission to execute procedure DB\\.DBA\\.RDF_GRAB/);
+  assert.match(metadata, /customInferenceRuleSets:true, spongerPermissionDenied/);
+  assert.match(sheet, /Sponger is not available to the current endpoint identity/);
+});

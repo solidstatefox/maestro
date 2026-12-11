@@ -30,6 +30,8 @@ export type GraphServerReasoningCapabilities = {
   spongerModes: string[];
   spongerOnModes: string[];
   customInferenceRuleSets: boolean;
+  /** RDF_GRAB exists but the connected endpoint identity cannot execute it. */
+  spongerPermissionDenied: boolean;
 };
 
 export const VIRTUOSO_INFERENCE_RULE_CANDIDATES = [
@@ -55,7 +57,7 @@ export function isUnsupportedVirtuosoCapabilityError(error: unknown): boolean {
 
 const EMPTY_REASONING_CAPABILITIES: GraphServerReasoningCapabilities = {
   complete: true, inferenceRuleSets: [], sameAsValues: [], ifpValues: [],
-  spongerModes: [], spongerOnModes: [], customInferenceRuleSets: false,
+  spongerModes: [], spongerOnModes: [], customInferenceRuleSets: false, spongerPermissionDenied: false,
 };
 
 function sparqlString(value: string): string {
@@ -63,12 +65,15 @@ function sparqlString(value: string): string {
 }
 
 async function probeVirtuosoCapability(endpoint: string, define: string, signal?: AbortSignal,
-  transport: SparqlTransport = attributedSparqlFetch, requestTimeoutMs = 0): Promise<boolean> {
+  transport: SparqlTransport = attributedSparqlFetch, requestTimeoutMs = 0,
+  allowSpongerPermissionDenial = false): Promise<boolean> {
   try {
     await select(endpoint, define + "\nASK { }", signal, transport, requestTimeoutMs);
     return true;
   } catch (error) {
     if (signal?.aborted) throw error;
+    const message = error instanceof Error ? error.message : String(error);
+    if (allowSpongerPermissionDenial && /No permission to execute procedure DB\.DBA\.RDF_GRAB/i.test(message)) return false;
     if (isUnsupportedVirtuosoCapabilityError(error)) return false;
     throw error;
   }
@@ -91,10 +96,21 @@ export async function discoverGraphServerReasoningCapabilities(endpoint: string,
     {kind:"sponger",value:"grab-everything",define:'DEFINE input:grab-all "yes"\nDEFINE input:grab-intermediate "yes"\nDEFINE input:grab-depth 5\nDEFINE input:grab-limit 500\nDEFINE input:grab-seealso <http://www.w3.org/2000/01/rdf-schema#seeAlso>\nDEFINE input:grab-seealso <http://xmlns.com/foaf/0.1/seeAlso>'},
   );
   const found: Record<string, string[]> = {inference:[],sameAs:[],ifp:[],sponger:[]};
+  let spongerPermissionDenied = false;
   for (let offset=0; offset<probes.length; offset+=4) {
     signal?.throwIfAborted();
     const batch=probes.slice(offset,offset+4);
-    const results=await Promise.all(batch.map(async probe=>({probe,ok:await probeVirtuosoCapability(endpoint,probe.define,signal,transport,requestTimeoutMs)})));
+    const results=await Promise.all(batch.map(async probe=>{
+      try { return {probe,ok:await probeVirtuosoCapability(endpoint,probe.define,signal,transport,requestTimeoutMs,probe.kind==="sponger")}; }
+      catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (probe.kind === "sponger" && /No permission to execute procedure DB\.DBA\.RDF_GRAB/i.test(message)) {
+          spongerPermissionDenied = true;
+          return {probe,ok:false};
+        }
+        throw error;
+      }
+    }));
     for (const {probe,ok} of results) if(ok) found[probe.kind].push(probe.value);
   }
   const spongerModes=found.sponger;
@@ -102,7 +118,7 @@ export async function discoverGraphServerReasoningCapabilities(endpoint: string,
     complete:true, inferenceRuleSets:found.inference, sameAsValues:found.sameAs,
     ifpValues:found.ifp, spongerModes,
     spongerOnModes:spongerModes.length ? ["describe","all"] : [],
-    customInferenceRuleSets:true,
+    customInferenceRuleSets:true, spongerPermissionDenied,
   };
 }
 

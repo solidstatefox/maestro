@@ -545,7 +545,8 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
             }} aria-label="Reset query to home" className="size-9 text-muted-foreground hover:bg-accent hover:text-foreground"><Home className="size-4" aria-hidden="true" /></Button>} /><TooltipContent>Reset query</TooltipContent></Tooltip>
             <Tooltip><TooltipTrigger render={<Button type="button" variant="outline" size="icon" onClick={() => {
               // addr is graph@graph-server. Broom clears only the graph scope;
-              // preserve the currently selected live graph-server endpoint.
+              // preserve the live graph-server endpoint. Keep the established
+              // Home reset, search reset, and graph-text clearing behavior.
               const currentAddr = fctQueryExecutionAddress(workspace.queryXml) ?? "";
               const server = currentAddr.includes("@") ? currentAddr.slice(currentAddr.indexOf("@") + 1) : "";
               resetQuery();

@@ -81,3 +81,12 @@ The old shared-scope timer path remains in the consumers listed above. Numeric f
 - [x] Replace the bespoke Settings error text/copy control with the app-wide `ErrorDetails` popover and retain the explanatory text.
 - [x] Add targeted regressions for the XState actor/workspace identity, live FCT endpoint/schema isolation, generic-versus-unknown classification, and full request/response diagnostics.
 - [ ] Live-verify `https://api.parliament.uk/sparql` and the other selected Virtuoso endpoints after the schema-v3 re-probe; confirm the live identity and discovered options from each endpoint.
+
+
+
+## Pre-merge polish (2026-12-11)
+
+- [x] **Unify Record IRI label enrichment with Browse result labels.** Remove the Record-only URI cache; hydrate and render from the shared URI-label cache populated by Browse FCT result labels, and asynchronously resolve missing Record IRIs using the same label predicates and precedence.
+- [x] **Handle Virtuoso SR186 named-graph discovery restrictions without breaking Record.** Treat anonymous graph enumeration denial as an ACL/capability boundary, retain an explicit graph from the live FCT address when available, and otherwise leave Record in All graphs scope without surfacing a fatal Record error.
+- [x] **Use Lucide SwatchBook for the selected visual Theme control.** Replace the Theme trigger's Palette icon while retaining the selected-menu-item marker.
+- [ ] Run targeted regression tests and production build on this branch; live-check Record label enrichment and graph behavior against URIBurner and an endpoint permitting named-graph enumeration.

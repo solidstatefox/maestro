@@ -728,6 +728,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                     onChange={(event) => setQueryAttribute("same-as", event.currentTarget.value)}>
                     {reasoningCapabilities.sameAsValues.map((value) => <option key={value} value={value}>{{SAME_AS_OFF:"Disabled (fastest)",SAME_AS_S:"Subjects only",SAME_AS_O:"Objects only",SAME_AS_S_O:"Subjects + objects",SAME_AS:"Subjects + objects + predicates",SAME_AS_P:"Predicates only"}[value] ?? value}</option>)}
                   </MaestroSelect>
+                  {queryTree.attributes["same-as"] && !reasoningCapabilities.sameAsValues.includes(queryTree.attributes["same-as"]) && <p className="mt-1 text-xs text-muted-foreground">Saved value “{queryTree.attributes["same-as"]}” is not supported by this endpoint; it remains in the query until changed.</p>}
                 </div>}
                 {reasoningCapabilities.ifpValues.length > 0 && <div>
                   <Label htmlFor="fct-query-ifp">Inverse functional properties</Label>
@@ -736,6 +737,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                     onChange={(event) => setQueryAttribute("ifp", event.currentTarget.value)}>
                     {reasoningCapabilities.ifpValues.map((value) => <option key={value} value={value}>{{IFP_OFF:"Disabled",IFP_S:"Subjects only",IFP_O:"Objects only",IFP:"Subjects + objects"}[value] ?? value}</option>)}
                   </MaestroSelect>
+                  {queryTree.attributes.ifp && !reasoningCapabilities.ifpValues.includes(queryTree.attributes.ifp) && <p className="mt-1 text-xs text-muted-foreground">Saved value “{queryTree.attributes.ifp}” is not supported by this endpoint; it remains in the query until changed.</p>}
                 </div>}
                 {reasoningCapabilities.spongerModes.length > 0 && <div>
                   <Label htmlFor="fct-query-sponger">Sponger</Label>
@@ -745,6 +747,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                     <option value="off">Off — use only data already in the store</option>
                     {reasoningCapabilities.spongerModes.map((mode) => <option key={mode} value={mode}>{{soft:'Fetch missing source documents (soft)',replace:'Re-fetch source documents (replace)',"grab-all":"Fetch missing data that might be useful","grab-seealso":"Follow rdfs:seeAlso / foaf:seeAlso references","grab-everything":"Fetch all referenced resources"}[mode] ?? mode}</option>)}
                   </MaestroSelect>
+                  {queryTree.attributes.sponger && queryTree.attributes.sponger !== "off" && !reasoningCapabilities.spongerModes.includes(queryTree.attributes.sponger) && <p className="mt-1 text-xs text-muted-foreground">Saved Sponger mode “{queryTree.attributes.sponger}” is not supported by this endpoint; it remains in the query until changed.</p>}
                 </div>}
                 {reasoningCapabilities.spongerOnModes.length > 0 && <div>
                   <Label htmlFor="fct-query-sponger-on">Sponger on</Label>
@@ -754,6 +757,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                     {reasoningCapabilities.spongerOnModes.map((mode) => <option key={mode} value={mode}>{mode === "describe" ? "Entity descriptions only" : "Every query (lists, facets and counts too)"}</option>)}
                   </MaestroSelect>
                   <p className="mt-1 text-xs text-muted-foreground">Description-only mode does not sponge facet, list, or count queries.</p>
+                  {queryTree.attributes["sponger-on"] && !reasoningCapabilities.spongerOnModes.includes(queryTree.attributes["sponger-on"]) && <p className="mt-1 text-xs text-muted-foreground">Saved value “{queryTree.attributes["sponger-on"]}” is not supported by this endpoint; it remains in the query until changed.</p>}
                 </div>}
                 {queryTree.attributes.inference && queryTree.attributes.inference !== "none" && !reasoningCapabilities.inferenceRuleSets.includes(queryTree.attributes.inference) && !reasoningCapabilities.customInferenceRuleSets &&
                   <p className="text-xs text-muted-foreground">The saved inference rule set is not supported by this graph server; its saved query attribute has been retained.</p>}

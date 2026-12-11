@@ -19,7 +19,7 @@ test("Inference and Sponger heading remains visible in loading, failure and empt
   assert.match(sheet, /<section className="space-y-3 rounded-md border p-3">\s*<div className="space-y-1">\s*<h3 className="text-sm font-semibold">Inference and Sponger<\/h3>/);
   assert.match(sheet, /graphMetadataStatus === "loading"/);
   assert.match(sheet, /graphMetadataStatus === "failed"/);
-  assert.match(sheet, /does not identify itself as Virtuoso/);
+  assert.match(sheet, /identified as a generic SPARQL server/);
 });
 
 
@@ -31,4 +31,10 @@ test("selected endpoint metadata is accepted only when its endpoint identity mat
 test("failed graph-server discovery diagnostics can be copied without truncation", () => {
   assert.match(sheet, /CopyGraphMetadataErrorButton text=\{graphMetadataError\}/);
   assert.match(sheet, /Copy discovery error/);
+});
+
+
+test("Virtuoso-specific software-probe errors are not downgraded to generic endpoints", () => {
+  assert.match(metadata, /hasVirtuosoFingerprint/);
+  assert.match(metadata, /const unsupported = !hasVirtuosoFingerprint/);
 });

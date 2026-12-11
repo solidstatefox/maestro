@@ -330,7 +330,12 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     software = await graphServerSoftware(endpoint, signal, transport, requestTimeoutMs);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    const unsupported = /SPARQL HTTP (?:400|404|405|500|501)\b/i.test(message) &&
+    // A Virtuoso diagnostic (including SP031/SRxxx) proves the request
+    // reached Virtuoso even when its sys_stat probe failed. Do not downgrade
+    // that endpoint to "Generic SPARQL Server" on a syntax/permission error.
+    const hasVirtuosoFingerprint = /\bVirtuoso\b|\bSP\d{3}\b|\bSR\d{3}\b/i.test(message);
+    const unsupported = !hasVirtuosoFingerprint &&
+      /SPARQL HTTP (?:400|404|405|500|501)\b/i.test(message) &&
       /(?:bif:|sys_stat|unknown function|undefined function|not defined|unrecognized function|unsupported function|syntax error)/i.test(message);
     if (!unsupported) throw error;
     software = { product: "Generic SPARQL Server", version: null, buildDate: "" };

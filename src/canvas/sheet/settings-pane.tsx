@@ -824,7 +824,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                 {!reasoningCapabilities && graphMetadataStatus === "idle" && <p className="text-xs text-muted-foreground">Select a graph server to discover its reasoning and Sponger capabilities.</p>}
                 {reasoningCapabilities && !(reasoningCapabilities.inferenceRuleSets.length > 0 || reasoningCapabilities.customInferenceRuleSets || reasoningCapabilities.sameAsValues.length > 0 || reasoningCapabilities.ifpValues.length > 0 || reasoningCapabilities.spongerModes.length > 0) &&
                   <p className="text-xs text-muted-foreground">{effectiveGraphMetadata?.software.product === "Generic SPARQL Server"
-                    ? "This endpoint does not identify itself as Virtuoso; Virtuoso reasoning and Sponger controls are not applicable."
+                    ? "This endpoint was identified as a generic SPARQL server; Virtuoso reasoning and Sponger controls are not applicable."
                     : `Capability discovery completed for ${effectiveGraphMetadata?.software.product ?? "this graph server"}, but it did not accept any of the tested reasoning or Sponger options.`}</p>}
               </section>
               <div className="flex items-center justify-between gap-3 rounded-md border p-3">

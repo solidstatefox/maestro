@@ -136,7 +136,7 @@ const fakeDoc = {
   createElementNS: (_ns, name) => new FakeElement(name),
 };
 const domExports = {};
-const domFilename = path.resolve(process.cwd(), 'src/lib/bnode-dom.ts');
+const domFilename = path.resolve(process.cwd(), 'src/lib/bnode/dom.ts');
 const domJs = ts.transpileModule(fs.readFileSync(domFilename, 'utf8'), {
   fileName: domFilename, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
@@ -145,7 +145,8 @@ const domSandbox = {
   DOMParser: class { parseFromString() { return fakeDoc; } },
   XMLSerializer: class { serializeToString(doc) { return doc.documentElement.toXml(); } },
   require: (name) => name === '@/lib/bnode' ? api : name === '@/lib/fct-view-types'
-    ? { FCT_VIEW_TYPES: { LIST_VALUES: 'list-values' } } : require(name),
+    ? { FCT_VIEW_TYPES: { LIST_VALUES: 'list-values' } }
+    : name === '@/lib/fct-query-clone' ? { snapshotFctQueryXml: (xml) => xml } : require(name),
 };
 vm.runInNewContext(domJs, domSandbox, { filename: domFilename });
 const rebound = domExports.blankNodeRecordListValuesQuery('<query/>', 'urn:parent', 'urn:correct', 22);

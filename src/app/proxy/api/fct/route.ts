@@ -437,7 +437,7 @@ function fctUpstreamMetadata(response: Response, body: string): Pick<FctExecutio
 function fctResponseXml(args: {
   query: string; view: string; limit: number; offset: number; executionAddr?: string; bindings?: Record<string, SparqlBindingTerm>[];
   vars?: string[]; elapsedMs: number; complete: boolean; timeoutMs?: number; graphOnly?: boolean; countOnly?: boolean;
-  labels?: Map<string, string>; error?: string;
+  labels?: Map<string, string> & { isSubject?: Map<string, boolean> }; error?: string;
   datatypeEvidence?: Array<{ predicate: string; datatype?: string; originalDatatype?: string; termKind: "literal" | "iri"; nativeFinite?: boolean; dateFormat?: string; count: number }>;
   evidenceViewId?: string; evidenceStatus?: "cached" | "complete" | "unavailable" | "not-requested";
   badgeColumns?: Array<{ colName: string; property: string; direction: "forward" | "reverse" }>;

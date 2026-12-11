@@ -593,8 +593,9 @@ async function handlePost(request: Request) {
            } LIMIT ${limit}`;
       diagnosticOperation = termType === "literal" ? "Literal Record incoming Roles" : "Language-filtered Record SELECT";
       diagnosticQuery = query;
-      let result: SparqlQueryResult;
+      let result: SparqlQueryResult | undefined;
       let focusedFallback = false;
+      let graphServerError = "";
       try {
         // Don't make the user wait a full 20 seconds for a global Roles scan
         // when the focus property already establishes a useful incoming role.
@@ -602,33 +603,42 @@ async function handlePost(request: Request) {
           ? Math.min(queryTimeoutMs ?? 20000, 5000) : queryTimeoutMs;
         result = await querySparql(recordEndpoint, query, scanTimeout, request.signal, undefined, request.headers.get("x-maestro-component-retry") === "1");
       } catch (error) {
-        if (termType !== "literal" || !focusPredicate ||
-            !/timeout|abort|UND_ERR_CONNECT_TIMEOUT/i.test(String(error instanceof Error ? error.message + " " + String(error.cause) : error))) throw error;
-        focusedFallback = true;
-        query = `SELECT ?subject ?predicate ?object WHERE {
-          { SELECT ?subject WHERE {
-            ${graphPrefix}?subject <${focusPredicate}> ${record} .${graphSuffix}
-          } LIMIT ${limit} }
-          BIND(<${focusPredicate}> AS ?predicate)
-          BIND(${record} AS ?object)
-        }`;
-        diagnosticQuery = query;
-        result = await querySparql(recordEndpoint, query, queryTimeoutMs, request.signal, undefined, request.headers.get("x-maestro-component-retry") === "1");
+        const timedOut = /timeout|abort|UND_ERR_CONNECT_TIMEOUT/i.test(String(error instanceof Error ? error.message + " " + String(error.cause) : error));
+        if (termType === "literal" && focusPredicate && timedOut) {
+          focusedFallback = true;
+          query = `SELECT ?subject ?predicate ?object WHERE {
+            { SELECT ?subject WHERE {
+              ${graphPrefix}?subject <${focusPredicate}> ${record} .${graphSuffix}
+            } LIMIT ${limit} }
+            BIND(<${focusPredicate}> AS ?predicate)
+            BIND(${record} AS ?object)
+          }`;
+          diagnosticQuery = query;
+          try {
+            result = await querySparql(recordEndpoint, query, queryTimeoutMs, request.signal, undefined, request.headers.get("x-maestro-component-retry") === "1");
+          } catch (fallbackError) {
+            graphServerError = describeUpstreamError(fallbackError);
+          }
+        } else {
+          graphServerError = describeUpstreamError(error);
+        }
       }
-      const { responseText, response, key } = result;
-      const incomplete = focusedFallback || response.status === 206 || isVirtuosoAnytime(response, responseText);
-      if (!response.ok && !incomplete) {
-        return NextResponse.json({ error: `Virtuoso SPARQL endpoint returned HTTP ${response.status}: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}`, upstreamRequest: upstreamRequestDiagnostic(response) }, { status: response.status, headers: upstreamDiagnosticHeaders(response) });
+      const response = result?.response;
+      const responseText = result?.responseText ?? "";
+      const parsed = result ? parseSparqlResults(responseText) : null;
+      const hasRecordColumns = Boolean(parsed && ["subject", "predicate", "object"].every(name => parsed.head.vars.includes(name)));
+      const partialUpstream = Boolean(response && (response.status === 206 || isVirtuosoAnytime(response, responseText)));
+      if (response && !response.ok && !partialUpstream) {
+        graphServerError ||= `Virtuoso SPARQL endpoint returned HTTP ${response.status}: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}`;
+      } else if (!hasRecordColumns) {
+        graphServerError ||= "No usable Record SELECT result document with subject, predicate, and object columns was delivered.";
       }
-      const parsed = parseSparqlResults(responseText);
-      if (!parsed) return NextResponse.json({ error: "No usable Record SELECT result document was delivered." }, { status: 502, headers: upstreamDiagnosticHeaders(response) });
-      if (parsed && !["subject", "predicate", "object"].every((name) => parsed.head.vars.includes(name))) {
-        return NextResponse.json({ error: "Record SELECT response lacks RDF triple columns." }, { status: 502, headers: upstreamDiagnosticHeaders(response) });
-      }
-      if (response.status === 200 && !incomplete && parsed) setQueryCache(key, responseText);
+      if (response?.status === 200 && !partialUpstream && parsed && hasRecordColumns) setQueryCache(result!.key, responseText);
+      const localBindings = graphServerError ? [] : parsed?.results.bindings ?? [];
 
       // Linked Data dereferencing is additive to the graph-server SELECT. It
-      // runs for every URI Record, even when the local endpoint returned rows.
+      // runs for every URI Record, even when local rows exist or the local
+      // endpoint failed; an external failure never discards local data.
       const linkedData = termType === "uri"
         ? await fetchLinkedDataDescription(iri as string, request.signal)
         : { status: "skipped" as const, triples: [] };
@@ -641,7 +651,7 @@ async function handlePost(request: Request) {
         if (existing) existing.sources.add(source);
         else merged.set(key,{subject,predicate,object,sources:new Set([source])});
       };
-      for (const row of parsed.results.bindings) {
+      for (const row of localBindings) {
         if (!row.subject || !row.predicate || !row.object) continue;
         addTriple(row.subject,row.predicate,row.object,"graph-server");
       }
@@ -658,15 +668,20 @@ async function handlePost(request: Request) {
         subject:triple.subject,predicate:triple.predicate,object:triple.object,
         source:{type:"literal",value:[...triple.sources].sort().join(" ")},
       }));
+      const fallbackHead = { vars: ["subject","predicate","object"] };
+      const baseHead = parsed?.head ?? fallbackHead;
+      const baseResults = parsed?.results ?? { bindings: [] };
       return NextResponse.json({
-        ...parsed,
-        head:{...parsed.head,vars:[...parsed.head.vars,"source"]},
-        results:{...parsed.results,bindings},
-        incomplete,query,
+        ...(parsed ?? {head:fallbackHead,results:{bindings:[]}}),
+        head:{...baseHead,vars:[...baseHead.vars,"source"]},
+        results:{...baseResults,bindings},
+        incomplete:focusedFallback || partialUpstream || Boolean(graphServerError),
+        query,
+        graphServer:{status:graphServerError ? "failed" : "complete",...(response ? {httpStatus:response.status} : {}),...(graphServerError ? {error:graphServerError} : {})},
         linkedData:{status:linkedData.status,requestedUrl:linkedData.requestedUrl,finalUrl:linkedData.finalUrl,
           tripleCount:linkedData.triples.length,...(linkedData.error?{error:linkedData.error}:{})},
       }, {
-        headers: { "Cache-Control": "no-store", ...sparqlResponseHeaders(response, incomplete) },
+        headers: { "Cache-Control": "no-store", ...(response ? sparqlResponseHeaders(response, partialUpstream || Boolean(graphServerError)) : {}) },
       });
     }
 

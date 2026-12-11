@@ -12,7 +12,7 @@ export const maestroKindDiscoveryMachine = setup({
 }).createMachine({
   id: "maestro-kind-discovery", initial: "idle", context: initial,
   on: {
-    CLEAR: { target: ".idle", actions: assign(({ context }) => { context.clock.stop(); return initial(); }) },
+    CLEAR: { target: ".idle", actions: assign(({ context }) => { context.clock.dispose(); return initial(); }) },
     EXECUTE: { guard: ({context,event}) => context.key !== event.key, target: ".loading", reenter:true,
       actions: assign(({ context, event }) => { context.clock.reset(); return { ...context, key: event.key, result: null, error: "", execute: event.execute }; }) },
   },
@@ -37,7 +37,7 @@ export function createMaestroKindDiscoveryController() {
   const publish = () => { for(const listener of listeners) listener(); };
   return {
     start() { if(actor) return; actor=freshActor(); subscription=actor.subscribe(s=>{ snapshot=s; publish(); }); actor.start(); },
-    stop() { snapshot.context.clock.stop(); subscription?.unsubscribe(); subscription=null; actor?.stop(); actor=null; snapshot=freshActor().getSnapshot(); publish(); },
+    stop() { subscription?.unsubscribe(); subscription=null; const stopped=actor; actor=null; stopped?.stop(); snapshot=stopped?.getSnapshot() ?? snapshot; snapshot.context.clock.dispose(); publish(); },
     execute(key: string, run: NonNullable<Context["execute"]>) { actor?.send({type:"EXECUTE",key,execute:run}); },
     clear() { actor?.send({type:"CLEAR"}); },
     getClock: () => snapshot.context.clock,

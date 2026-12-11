@@ -9,6 +9,7 @@ export interface MaestroOperationClock {
   resume(): void;
   stop(): void;
   reset(): void;
+  dispose(): void;
   getElapsedMs(): number;
   isRunning(): boolean;
   subscribe(listener: () => void): () => void;
@@ -37,6 +38,7 @@ export function createMaestroOperationClock(): MaestroOperationClock {
     resume() { if (!paused) return; paused = false; activeRequests = 1; startedAt = performance.now(); startTicks(); publish(); },
     stop() { if (activeRequests > 0) elapsedMs += Math.max(0, performance.now() - startedAt); activeRequests = 0; paused = false; startedAt = 0; stopTicks(); publish(); },
     reset() { elapsedMs = 0; activeRequests = 0; paused = false; startedAt = 0; stopTicks(); publish(); },
+    dispose() { activeRequests = 0; paused = false; startedAt = 0; stopTicks(); listeners.clear(); operationClocks.delete(id); },
     getElapsedMs() { return elapsedMs + (activeRequests > 0 ? Math.max(0, performance.now() - startedAt) : 0); },
     isRunning() { return activeRequests > 0; },
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },

@@ -42,3 +42,18 @@ test("operation clock pause, resume, stop, and reset have explicit lifecycle sem
   assert.equal(clock.getElapsedMs(), 0);
   assert.equal(clock.isRunning(), false);
 });
+
+test("disposed operation clocks release their registry entry and listeners", () => {
+  const clock = createMaestroOperationClock();
+  const id = clock.id;
+  let notifications = 0;
+  clock.subscribe(() => { notifications++; });
+  assert.equal(getMaestroOperationClock(id), clock);
+  clock.start();
+  clock.dispose();
+  assert.equal(getMaestroOperationClock(id), null);
+  assert.equal(clock.isRunning(), false);
+  const before = notifications;
+  clock.start();
+  assert.equal(notifications, before);
+});

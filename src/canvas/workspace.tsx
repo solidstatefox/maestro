@@ -418,7 +418,6 @@ export function MaestroWorkspace() {
     recordServiceResults,
     recordServiceTab,
     recordServices,
-    recordUriLabelCacheRef,
     recordValidation,
     refreshFailedEndpointAndRetry,
     refreshMaestroPage,

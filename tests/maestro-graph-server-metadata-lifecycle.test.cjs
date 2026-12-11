@@ -45,4 +45,7 @@ test("graph metadata schema v3 invalidates old endpoint classifications", () => 
   assert.ok(metadata.includes("schemaVersion: 3"));
   assert.ok(metadata.includes("maestro-graph-server-metadata-v3"));
   assert.ok(metadata.includes("metadata.schemaVersion !== 3"));
+  assert.ok(metadata.includes("Request body: ${requestBody}"));
+  assert.ok(metadata.includes("Response headers:"));
+  assert.ok(metadata.includes("Response body:"));
 });

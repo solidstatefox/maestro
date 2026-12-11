@@ -319,7 +319,9 @@ function makeBifFunction(row: BifRow, metadataLength: number, aliasCount: number
     raw[key] = value;
   }
   raw.aliases = aliasTerms;
-  const canonicalName = (raw.name as BifMetadataTerm | undefined)?.value ?? row.listedName?.value ?? "";
+  // The registry is authoritative for executable SPARQL names. Metadata's
+  // name slot may be a display label or malformed on some Virtuoso versions.
+  const canonicalName = row.listedName?.value ?? "";
   if (!canonicalName || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(canonicalName))
     throw new Error("Virtuoso returned an invalid canonical BIF name.");
   const flags: Record<string, BifMetadataTerm | null> = {};

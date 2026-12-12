@@ -91,7 +91,7 @@ function dataTerm(iriOrBlank: string, bnodeId: (label: string) => string) {
  * Importantly, this does not query or download all policies in the personal graph.
  * A bounded result which reaches the limit is an error, never an apparent pass.
  */
-export async function readClientShaclShapeTriples(shapeUri: string, signal: AbortSignal | undefined, scope: MaestroQueryScope, context?:PersonalContext): Promise<BindingRow[]> {
+export async function readClientShaclShapeTriples(shapeUri: string, signal: AbortSignal | undefined, scope: MaestroQueryScope, context?:PersonalContext, operationClockId?: string): Promise<BindingRow[]> {
   if (!goodIri(shapeUri)) throw new Error("Invalid SHACL shape IRI.");
   const ctx = context ?? await personalContext();
   const shapesGraph = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`;
@@ -104,7 +104,7 @@ SELECT DISTINCT ?s ?p ?o WHERE {
     ?s ?p ?o .
   }
 } LIMIT ${max + 1}`;
-  const rows = await selectPersonal(sparql, ctx, signal,"client-record-shacl:readClientShaclShapeTriples","view",scope) as BindingRow[];
+  const rows = await selectPersonal(sparql, ctx, signal,"client-record-shacl:readClientShaclShapeTriples","view",scope,undefined,undefined,operationClockId) as BindingRow[];
   if (!rows.length) throw new Error(`SHACL shape ${shapeUri} is missing or inaccessible in ${shapesGraph}.`);
   if (rows.length > max) throw new Error("SHACL shape exceeds the 5000-triple validation limit.");
   return rows;
@@ -114,12 +114,12 @@ SELECT DISTINCT ?s ?p ?o WHERE {
  * shape triples are written to the user's personal named graphs.
  */
 export async function validateClientShaclRecord(
-  shapeUri: string, focusUri: string, triples: ShaclDataTriple[], signal?: AbortSignal,
+  shapeUri: string, focusUri: string, triples: ShaclDataTriple[], signal?: AbortSignal, operationClockId?: string,
 ): Promise<StandardShaclResult> {
   if (!goodIri(shapeUri) || !goodIri(focusUri)) throw new Error("A valid shape and focus-node IRI are required.");
   if (!Array.isArray(triples) || triples.length > 10000) throw new Error("A bounded DESCRIBE triple list is required.");
   const context=await personalContext();
-  const rows = await readClientShaclShapeTriples(shapeUri, signal, {tab:"record",ribbon:"session"},context);
+  const rows = await readClientShaclShapeTriples(shapeUri, signal, {tab:"record",ribbon:"session"},context,operationClockId);
   if (signal?.aborted) throw signal.reason ?? new DOMException("Aborted", "AbortError");
   const cacheScope=personalShaclCacheScope(context);
   return validateClientShaclRows(shapeUri, focusUri, rows, triples,[focusUri],cacheScope);

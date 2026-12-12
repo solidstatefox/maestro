@@ -179,7 +179,7 @@ export async function updatePersonal(update:string,signal:AbortSignal|undefined,
         });
       }
       const metadata=mutation.mode==='drop'?catalogDrop(ctx.base,mutation.targets[0]):await catalogUpsert(ctx.base,mutation.targets,mutation.mode);
-      if(metadata)await perform({addr:ctx.addr,update:metadata,personalWrite:true},signal,`${requestSource}:GraphIndex`,ctx.session,authority,scope,true);
+      if(metadata)await perform({addr:ctx.addr,update:metadata,personalWrite:true},signal,`${requestSource}:GraphIndex`,ctx.session,authority,scope,true,undefined,undefined,operationClockId);
     }catch(error){throw new Error(`Graph update returned success, but verification or index maintenance did not complete. Refresh or repair its metadata before retrying. ${error instanceof Error?error.message:String(error)}`,{cause:error});}
   }
 }

@@ -787,8 +787,8 @@ export function refreshGraphServerMetadata(endpoint: string, signal: AbortSignal
       onSoftware, onBifProgress, onBifBatchError, requestTimeoutMs);
     signal.throwIfAborted();
     const previous=graphServerMetadataCache.get(key);
-    if(previous?.metadataDigest===refreshed.metadataDigest){
-      // Fresh endpoint introspection proves the cached lists are unchanged.
+    if(previous?.responseDigest===refreshed.responseDigest){
+      // Fresh endpoint response digests prove the cached lists are unchanged.
       rememberGraphServerMetadata(refreshed);
       return refreshed;
     }

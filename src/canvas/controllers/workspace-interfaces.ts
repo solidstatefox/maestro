@@ -558,6 +558,8 @@ export type AppBarDirectWorkspace = Pick<WorkspaceController,
   | "deleteCurrentQueryHistory"
   | "endpointChecksCompleted"
   | "endpointChecksTotal"
+  | "endpointCheckClock"
+  | "viewDiscoveryClock"
   | "checkingEndpointIds"
   | "endpointMenuError"
   | "endpointStatuses"

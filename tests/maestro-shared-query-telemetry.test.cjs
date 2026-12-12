@@ -46,7 +46,7 @@ function harness() {
   });
   const client = loadTypescript('src/lib/client-query-events.ts', {
     './maestro-query-execution-clock': {
-      beginMaestroQueryExecution: () => { starts++; return () => { completes++; }; },
+      getMaestroOperationClock: () => ({start:()=>{starts++;},complete:()=>{completes++;}}),
     },
   }, { fetch: async (url, init) => {
     assert.equal(url, '/proxy/api/service');
@@ -86,7 +86,7 @@ test('six concurrent FCT requests multiplex queue and timer events through ONE O
     const ids = Array.from({ length: 6 }, (_, index) => id(index + 1));
     const positions = new Map();
     const channels = await Promise.all(ids.map(requestId => h.client.subscribeMaestroQueryEvents(
-      requestId, 'results', undefined,
+      requestId, undefined,
       (index, server, lane, laneIndex, laneNumber, lanePosition) => {
         positions.set(requestId, { index, server, lane, laneNumber, lanePosition });
       },
@@ -115,8 +115,8 @@ test('cancelling one query only releases its listener; other query remains conne
   const h = harness();
   try {
     const abort = new AbortController();
-    const first = await h.client.subscribeMaestroQueryEvents(id(7), 'results', abort.signal);
-    const second = await h.client.subscribeMaestroQueryEvents(id(8), 'results');
+    const first = await h.client.subscribeMaestroQueryEvents(id(7), abort.signal, undefined, undefined, id(7));
+    const second = await h.client.subscribeMaestroQueryEvents(id(8), undefined, undefined, undefined, id(8));
     assert.equal(first.streamId, second.streamId);
     abort.abort();
     assert.equal(h.streams().activeService, 1, 'abort must not close shared telemetry stream');
@@ -142,7 +142,7 @@ test('hung optional telemetry handshake fails within its deadline, without waiti
     './maestro-query-execution-clock': { beginMaestroQueryExecution: () => () => {} },
   }, { fetch: () => new Promise(() => {}) });
   const started = Date.now();
-  await assert.rejects(client.subscribeMaestroQueryEvents(id(9), 'results'), /Telemetry handshake timed out/);
+  await assert.rejects(client.subscribeMaestroQueryEvents(id(9), undefined, undefined, undefined, id(9)), /Telemetry handshake timed out/);
   const elapsed = Date.now() - started;
   assert.ok(elapsed >= 1000 && elapsed < 4000, `optional telemetry took ${elapsed}ms`);
 });
@@ -151,7 +151,7 @@ test('pre-aborted query does not open any telemetry connection', async () => {
   const h = harness();
   const signal = new AbortController();
   signal.abort();
-  await assert.rejects(h.client.subscribeMaestroQueryEvents(id(10), 'results', signal.signal), /Query canceled/);
+  await assert.rejects(h.client.subscribeMaestroQueryEvents(id(10), signal.signal, undefined, undefined, id(10)), /Query canceled/);
   assert.equal(h.streams().serviceCalls, 0);
 });
 
@@ -164,14 +164,11 @@ test('query result may arrive before its SSE completion without losing the clock
   const write = (event, data) => controller.enqueue(encoder.encode(
     `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
   const client = loadTypescript('src/lib/client-query-events.ts', {
-    './maestro-query-execution-clock': { beginMaestroQueryExecution: () => {
-      started++;
-      return () => completed++;
-    } },
+    './maestro-query-execution-clock': { getMaestroOperationClock: () => ({start:()=>started++,complete:()=>completed++}) },
   }, { fetch: async () => new Response(eventStream, { headers: { 'content-type': 'text/event-stream' } }) });
   const requestId = id(11);
   write('ready', {});
-  const channel = await client.subscribeMaestroQueryEvents(requestId, 'results');
+  const channel = await client.subscribeMaestroQueryEvents(requestId, undefined, undefined, undefined, requestId);
   // The native FCT POST settled already; the browser calls close before the
   // independently delivered dispatch/completion frames arrive.
   channel.close();

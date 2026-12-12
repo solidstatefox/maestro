@@ -41,9 +41,9 @@ export function makeDiscoveryMachine<T>(id: string, owner?: QueryActorOwner) { r
       ],
     } },
     ready: {},
-    partial: { on: { RETRY: { target: "loading", actions: assign({ error: "", items: () => [] }) } } },
-    failed: { on: { RETRY: { guard: ({context})=>context.execute!==null, target: "loading", actions: assign({ error: "", items: () => [] }) } } },
-    timedOut: { on: { RETRY: { target: "loading", actions: assign({ error: "", items: () => [] }) } } },
+    partial: { on: { RETRY: { target: "loading", actions: assign(({context})=>{context.clock?.dispose();return { error: "", items: [], clock:createMaestroOperationClock() };}) } } },
+    failed: { on: { RETRY: { guard: ({context})=>context.execute!==null, target: "loading", actions: assign(({context})=>{context.clock?.dispose();return { error: "", items: [], clock:createMaestroOperationClock() };}) } } },
+    timedOut: { on: { RETRY: { target: "loading", actions: assign(({context})=>{context.clock?.dispose();return { error: "", items: [], clock:createMaestroOperationClock() };}) } } },
     cancelled: {},
   },
 }); }

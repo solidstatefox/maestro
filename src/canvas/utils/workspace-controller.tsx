@@ -10880,10 +10880,10 @@ useEffect(() => {
         }); }
       } catch (error) {
         if (!signal.aborted) setAnalysisError(error instanceof Error ? error.message : "Analysis transformation failed.");
-      } finally { if (!signal.aborted) setAnalysisLoading(false); operationClock.complete(); operationClock.dispose(); setAnalysisOperationClock(current => current === operationClock ? null : current); }
+      } finally { if (!signal.aborted) setAnalysisLoading(false); operationClock.complete(); }
     }, controller.signal, viewActorSnapshot.context.generation).catch(error=>{
       if (!(error instanceof DOMException && error.name === "AbortError")) browserLog.warn("analysis.render.failed",error);
-    });
+    }).finally(() => { operationClock.stop(); operationClock.dispose(); setAnalysisOperationClock(current => current === operationClock ? null : current); });
     return () => { controller.abort(); operationClock.stop(); operationClock.dispose(); setAnalysisOperationClock(current => current === operationClock ? null : current); };
   }, [workspaceTab, analysisDefinitions, selectedAnalysisUri, queryXml, analyzeTableHeadersKey, analysisPageKey, effectiveCompareFacet, analysisRequestKey, analysisValuesState, analysisBaseKey, perspectivePageReady, operations.snapshot.query.globallyCancelled, foregroundCapabilities.analysis, viewActorSnapshot.context.generation]);
 

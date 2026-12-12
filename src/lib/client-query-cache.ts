@@ -5,7 +5,6 @@ import { requireSparqlAttribution } from "@/lib/sparql-request-attribution";
 import { maestroOffstageError, type MaestroQueryScope, type MaestroQueryViewCoordinator } from "@/lib/app-lifecycle/query-view-ownership";
 import { maestroLanguageHeader } from "./maestro-language";
 import { readMaestroConcurrency } from "./maestro-concurrency";
-import { maestroQueryClockScope } from "./maestro-query-execution-clock";
 import { subscribeMaestroQueryEvents } from "./client-query-events";
 import { setMaestroIncompleteResults } from "./maestro-incomplete-results";
 import { isVirtuosoAnytime, virtuosoAnytimeMessage } from "./virtuoso-anytime";
@@ -578,10 +577,6 @@ function scheduledGraphFetch(input: RequestInfo | URL, init?: RequestInit): Prom
       dispatchScheduledRequests();
     };
     const operationClockId = new Headers(init?.headers).get("x-maestro-operation-clock");
-    const clockScope = operationClockId ? null : maestroQueryClockScope(init?.headers ? new Headers(init.headers) : undefined);
-    const scopedHeader = new Headers(init?.headers).get("x-maestro-clock-component") ?? "";
-    const componentClockScope = operationClockId ? null : scopedHeader.startsWith("component:") && scopedHeader.length <= 512
-      ? scopedHeader as `component:${string}` : null;
     const owner = init?.signal ? pendingQueryOwnerBySignal.get(init.signal) : undefined;
     const job: ScheduledRequest = { background, owner, signal: init?.signal, run: () => {
       started = true;
@@ -612,8 +607,8 @@ function scheduledGraphFetch(input: RequestInfo | URL, init?: RequestInit): Prom
       return (async () => {
         // The independent SSE subscription is ready before dispatch, so the
         // first queue/dispatch event cannot race ahead of its listener.
-        const channel = await subscribeMaestroQueryEvents(telemetryId, clockScope,
-          init?.signal, onServerQueuePosition, componentClockScope, () => observeDispatchedQuery(init?.signal), operationClockId).catch(() => null);
+        const channel = await subscribeMaestroQueryEvents(telemetryId,
+          init?.signal, onServerQueuePosition, () => observeDispatchedQuery(init?.signal), operationClockId).catch(() => null);
         if (channel) headers.set("x-maestro-telemetry-stream-id", channel.streamId);
         try {
           // The response remains ordinary FCT XML or SPARQL JSON/RDF; never

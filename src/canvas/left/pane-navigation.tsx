@@ -234,7 +234,7 @@ export function LeftPaneNavigation({ workspace, restoring = false, pane }: {
                     (isLoadingRoles && roleFacets.length === 0)) ? (
                       <span role="status" aria-live="polite" className="px-2 text-xs text-muted-foreground">
                         <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
-                          {isLoadingProperties && propertyFacets.length === 0 ? <ElapsedStatus label="Fetching properties" category="properties" clockScope="properties" /> : null}
+                          {isLoadingProperties && propertyFacets.length === 0 ? <ElapsedStatus label="Fetching properties" category="properties" operationClock={workspace.facetRequests.getClock("properties")} /> : null}
                           {isLoadingRoles && roleFacets.length === 0 ? <ElapsedStatus label="Fetching roles" category="roles" clockScope="roles" /> : null}
                         </span>
                       </span>

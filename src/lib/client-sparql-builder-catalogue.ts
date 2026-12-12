@@ -59,7 +59,7 @@ function catalogueFromTriples(triples:readonly Triple[],digest:string):SparqlBui
  const operations=new Set(["PortableSubstringMatch","VirtuosoBifContains","PlainStringExcerpt","VirtuosoSearchExcerpt","StringIriRank","VirtuosoLongIriRank","NoVendorTripleOptions","VirtuosoInputOptions","NoVendorDirectives","VirtuosoDefinePragmas"]);
  const capabilities=new Set(["BifContains","BifVector","BifSearchExcerpt","IriRank","InferenceRuleSets","SameAsValues"]);
  const declaredCapabilities=new Set(types("Capability").map(id=>id.slice(NS.length)));
- const catalogueSubject=NS+"catalogue",version=one(catalogueSubject,"catalogueVersion");
+ const catalogueSubject=NS+"catalogue",version=one(catalogueSubject,NS+"catalogueVersion");
  const defaultProfile=one(catalogueSubject,NS+"defaultProfile");
  const fallbackPolicy=one(catalogueSubject,NS+"unknownCapabilityPolicy");
  const evidencePolicy=one(catalogueSubject,NS+"capabilityEvidencePolicy");
@@ -81,11 +81,12 @@ function catalogueFromTriples(triples:readonly Triple[],digest:string):SparqlBui
  const templateIds=new Set(templates.map(t=>t.id));
  for(const template of templates)if(template.fallback&&!templateIds.has(template.fallback))throw new Error(`Builder template ${template.id} has an unknown fallback.`);
  const subclassPredicate="http://www.w3.org/2000/01/rdf-schema#subClassOf";
- const profiles:SparqlBuilderProfile[]=types("GSProfile").map(id=>{
+ const rawProfiles=types("GSProfile");
+ const profiles:SparqlBuilderProfile[]=rawProfiles.map(id=>{
   const brand=one(id,"https://schema.org/brand"),versionMajor=values(id,"https://schema.org/softwareVersion").map(Number);
   if(!["unknown","virtuoso","graphdb"].includes(brand)||versionMajor.some(v=>!Number.isInteger(v)||v<1||v>99))
    throw new Error(`Invalid graph-server profile ${id}.`);
-  return Object.freeze({id,brand,versionMajor:Object.freeze(versionMajor)});
+  return Object.freeze({id,brand,versionMajor:Object.freeze(versionMajor),templates:Object.freeze([]),sortToggles:Object.freeze([])});
  });
  const profileIds=new Set(profiles.map(p=>p.id));
  const profileTemplates=new Map<string,readonly string[]>();
@@ -115,7 +116,15 @@ function catalogueFromTriples(triples:readonly Triple[],digest:string):SparqlBui
    throw new Error(`Invalid Browse sort toggle definition ${id}.`);
   return Object.freeze({id:identifier,type,label,icon,direction,sparql,requiresCapability:Object.freeze(required)});
  });
- return Object.freeze({version,defaultProfile,profiles:Object.freeze(profiles.map(p=>Object.freeze({...p,templates:profileTemplates.get(p.id)??[]}))),templates:Object.freeze(templates),sortToggles:Object.freeze(sortToggles),digest});
+ const sortToggleByResource=new Map(types("SortToggleDefinition").map((id,index)=>[id,sortToggles[index]]));
+ const hydratedProfiles=profiles.map(profile=>{
+  const lineage=[profile.id,...ancestors(profile.id)];
+  const ids=[...new Set(lineage.flatMap(subject=>values(subject,NS+"sortToggle")))];
+  const toggles=ids.map(id=>sortToggleByResource.get(id));
+  if(toggles.some(toggle=>!toggle))throw new Error(`GSProfile ${profile.id} references an unknown sort toggle.`);
+  return Object.freeze({...profile,templates:profileTemplates.get(profile.id)??[],sortToggles:Object.freeze(toggles as SparqlBuilderSortToggle[])});
+ });
+ return Object.freeze({version,defaultProfile,profiles:Object.freeze(hydratedProfiles),templates:Object.freeze(templates),sortToggles:Object.freeze(sortToggles),digest});
 }
 async function readPersonalCatalogue(signal?:AbortSignal,authority:PersonalTransportAuthority="view"):Promise<CacheRecord>{
  const ctx=await personalContext(),graph=resolveGraph(GRAPH.BUILDER,ctx.base),key=keyFor(ctx.session.graphStore,graph,ctx.session.username??ctx.session.userName??"",ctx.session.authType);

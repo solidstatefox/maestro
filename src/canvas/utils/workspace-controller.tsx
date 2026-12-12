@@ -10365,13 +10365,13 @@ useEffect(() => {
       resultsLoadedQueryIdentityRef.current === activeQueryIdentityRef.current);
     // The execution actor, not this React effect, decides whether this
     // observation represents a new provider job or a duplicate subscription.
-    viewRenderController.observe(key, ready, intent => queryViewController.execute(foregroundOwner, async signal => {
+    viewRenderController.observe(key, ready, (intent, operationClockId) => queryViewController.execute(foregroundOwner, async signal => {
     const renderSignal=signal;
     try {
       const page = (JSON.parse(viewPageKey) as [string,string][]).map(([uri,title])=>({uri,title}));
       if(graphServerPerspective)setMaestroIncompleteResults("GraphServerSummary",{incomplete:false,requestId:"",message:""});
       let graphCardError="";const graphCardWarnings:string[]=[];const reportGraphCardIncomplete=(message:string)=>{if(signal.aborted)return;graphCardWarnings.push(message);setMaestroIncompleteResults("GraphServerSummary",{incomplete:true,requestId:"",message:graphCardWarnings.join("\n")});};
-      const populationGraphRows = graphServerPerspective ? await projectGraphServerPage(queryXml, visibleResultsPage.map(row=>({uri:row.uri,title:row.title,termType:row.termType})), fctEndpoints, dcatGraphServerPopulation, renderSignal, (uris,signal)=>readGraphCardSummaries(queryTree.attributes.addr??"",uris,signal,diagnostic=>{if(diagnostic.incomplete)reportGraphCardIncomplete(diagnostic.message);if(diagnostic.error)graphCardError=diagnostic.message;}),error=>{graphCardError=error instanceof Error?error.message:String(error);},reportGraphCardIncomplete,view.acceptedClasses??[]) : [];
+      const populationGraphRows = graphServerPerspective ? await projectGraphServerPage(queryXml, visibleResultsPage.map(row=>({uri:row.uri,title:row.title,termType:row.termType})), fctEndpoints, dcatGraphServerPopulation, renderSignal, (uris,signal)=>readGraphCardSummaries(queryTree.attributes.addr??"",uris,signal,diagnostic=>{if(diagnostic.incomplete)reportGraphCardIncomplete(diagnostic.message);if(diagnostic.error)graphCardError=diagnostic.message;},operationClockId),error=>{graphCardError=error instanceof Error?error.message:String(error);},reportGraphCardIncomplete,view.acceptedClasses??[]) : [];
       const graphRows = graphServerPerspective ? selectPageGraphServer(populationGraphRows.map(row=>({...row,metadataError:graphCardError})), fctEndpoints.find(item=>item.id===selectedEndpointId)) : [];
       const rows = graphServerPerspective ? graphRows.map((row,index)=>{
         const endpoint = fctEndpoints.find(item=>item.id === row.endpointId);
@@ -10401,7 +10401,7 @@ useEffect(() => {
           try {
             const ctx = await personalContext();
             const query = `SELECT ?resource ?status WHERE { VALUES ?resource { ${uris.map(uri => `<${uri}>`).join(" ")} } GRAPH <${resolveGraph(GRAPH.STATUS, ctx.base)}> { ?resource <gttp://ggg.maestro.ecosys/ns/ui#status> ?status } }`;
-            const assertions = await selectPersonal(query, ctx,renderSignal,"workspace-controller:useWorkspaceController","view",{tab:"view",ribbon:`perspectives:${view.uri}`});
+            const assertions = await selectPersonal(query, ctx,renderSignal,"workspace-controller:useWorkspaceController","view",{tab:"view",ribbon:`perspectives:${view.uri}`},undefined,undefined,operationClockId);
             for (const assertion of assertions) {
               const uri = assertion.resource?.value ?? "", status = assertion.status?.value ?? "";
               if (!uris.includes(uri) || !status) continue;
@@ -10431,7 +10431,7 @@ useEffect(() => {
                   [{ property: option.uri, direction: alias?.path[0]?.direction ?? option.direction,
                     ...(alias ? { hops: alias.path.map(hop => ({ iri: hop.iri, direction: hop.direction })) } : {}) }], resources);
                 const response = await cachedFetchFct("/proxy/api/fct", {
-                  method: "POST", cache: "no-store", headers: {...activeViewQueryHeaders,  "Content-Type": "text/xml; charset=utf-8" },
+                  method: "POST", cache: "no-store", headers: {...activeViewQueryHeaders, "X-Maestro-Operation-Clock": operationClockId ?? "", "Content-Type": "text/xml; charset=utf-8" },
                   body: projectionXml, signal: renderSignal,
                 });
                 if (!response.ok) throw new Error(`Kanban facet projection HTTP ${response.status}`);

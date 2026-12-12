@@ -24,6 +24,7 @@ export type GraphServerSoftware = {
   product: string;
   version: string | null;
   buildDate: string;
+  build?: string;
 };
 export type GraphServerReasoningCapabilities = {
   complete: true;

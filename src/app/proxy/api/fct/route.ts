@@ -41,6 +41,7 @@ import { virtuosoRankFailure, virtuosoAggregateFailure, stripUnsupportedVirtuoso
 import { isVirtuosoAnytime, virtuosoAnytimeMessage, anytimeResponseHeaders } from "@/lib/virtuoso-anytime";
 import { fetchVirtuosoRead } from "@/lib/virtuoso-read-transport";
 import { predicateUpstreamResponseXml, predicateAnalyticsUpstreamFailure, predicateAnalyticsEndpointWithTimeout, PredicateAnalyticsUpstreamError, type PredicateUpstreamPhase } from "@/lib/predicate-analytics-upstream";
+import type { GraphServerCompilerProfile } from "@/lib/sparql-fragment-factories";
 
 
 function parseResults(text: string): SparqlJsonResults | null {
@@ -850,9 +851,17 @@ async function handlePost(request: Request) {
   const labelAcceptLanguage = effectiveLanguage === "all"
     ? request.headers.get("accept-language") : effectiveLanguage;
   const orderResults = request.headers.get("x-maestro-order-results") === "true";
+  let serverProfile: GraphServerCompilerProfile | undefined;
+  try {
+    const candidate = JSON.parse(request.headers.get("x-maestro-graph-server-profile") ?? "null") as GraphServerCompilerProfile | null;
+    if (candidate && typeof candidate.endpoint === "string" && typeof candidate.software?.product === "string" &&
+        (candidate.software.version === null || typeof candidate.software.version === "string") &&
+        candidate.capabilities && ["iriRank","bifContains","bifVector","bifSearchExcerpt"].every(key => typeof candidate.capabilities[key as keyof typeof candidate.capabilities] === "boolean"))
+      serverProfile = candidate;
+  } catch { /* Missing or malformed Sheet metadata selects portable SPARQL 1.1. */ }
   const compileWithOrderPreference = (includeOrder: boolean, ...args: Parameters<typeof compileFctXmlBase>) =>
     compileFctXmlBase(args[0], args[1], args[2], args[3], args[4], args[5], args[6], effectiveLanguage,
-      args[8], args[9], args[10], args[11], args[12], args[13], includeOrder);
+      args[8], args[9], args[10], args[11], args[12], args[13], includeOrder, serverProfile);
   const compileFctXmlToSparql = (...args: Parameters<typeof compileFctXmlBase>) =>
     compileWithOrderPreference(orderResults, ...args);
   logProxyCaller(request, "fct.POST");
@@ -904,6 +913,7 @@ async function handlePost(request: Request) {
     // addr is the execution authority. The seed list is not an allowlist.
     // Reject unsafe proxy targets, not previously unknown Shared addresses.
     if (!permittedGraphServerTarget(serverAddress)) return fctError("Invalid or unsafe graph server in query addr.", 400);
+    if (serverProfile && serverProfile.endpoint !== serverAddress) serverProfile = undefined;
     const endpoint = { url: serverAddress };
 
     // Explicit <status addr> may only federate against configured graph servers.

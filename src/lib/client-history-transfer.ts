@@ -2,7 +2,7 @@
 import { Parser } from "n3";
 import { parseFctQuerySnapshot } from "./fct-query-clone";
 import { personalContext, selectPersonal, updatePersonal, type PersonalContext } from "@/lib/client-personal-sparql";
-import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+import { GRAPH, resolveGraph } from "@/constants";
 import { HISTORY_ARCHIVE_CHARS, historyMergeStatements, validateHistoryArchive, type HistoryTriple } from "./history-archive";
 import { readRdfArchive } from "./paged-rdf-archive";
 import { archiveZip } from "./rdf-archive-zip";

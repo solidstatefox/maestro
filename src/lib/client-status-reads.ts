@@ -1,5 +1,5 @@
 "use client";
-import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+import { GRAPH, resolveGraph } from "@/constants";
 /** Read-only Record statuses and query-hash facet counts now run against the
  * existing authenticated /sparql gateway. The browser evaluates virtual
  * initial states using the same RDF -> XState adapter as the trusted writer.
@@ -66,7 +66,7 @@ export async function readClientStatusFacetCounts(queryHash: string, signal?: Ab
   if (!/^sha256:[0-9a-f]{64}$/.test(queryHash)) throw new Error("A valid bookmarked-query hash is required.");
   const ctx = await personalContext();
   const status = iri(`${resolveGraph(GRAPH.STATUS, ctx.base)}`);
-  const observation = iri(`${resolveGraph(GRAPH.STATUS, ctx.base)}/${queryHash}`);
+  const observation = iri(`${resolveGraph(GRAPH.OBSERVATIONS, ctx.base)}/${queryHash}`);
   const located = `GRAPH ${observation} { ?c1 ${iri(MUI_LAST_LOCATED_AT)} ?located }`;
   const definitions: Record<"New" | "Seen" | "Starred" | "Hidden", string> = {
     New: `${located} GRAPH ${status} { ?c1 ${iri(MUI_STATUS)} ${iri(RECORD_STATUSES.Unseen)} }`,

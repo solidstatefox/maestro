@@ -64,6 +64,7 @@ test("builder selects vendor operations only for matching version and positive c
   assert.equal(virtuoso.buildTextMatch("Oxford University").kind,"virtuoso-bif-contains");
   assert.equal(virtuoso.buildTextExcerpt("?value").kind,"virtuoso-search-excerpt");
   assert.equal(virtuoso.buildResourceRank("?resource").kind,"virtuoso-long-iri-rank");
+  assert.equal(virtuoso.buildSortExpression("<LONG::IRI_RANK>(?resource)"),"<LONG::IRI_RANK>(?resource)");
   assert.deepEqual(virtuoso.buildTripleOptions({inference:"RDFS",same_as:"yes"}),[
    {name:"input:inference",value:"RDFS"},{name:"input:same-as",value:"SAME_AS_S_O"},
   ]);
@@ -71,6 +72,7 @@ test("builder selects vendor operations only for matching version and positive c
   assert.equal(missing.buildTextMatch("Oxford").kind,"portable-substring");
   assert.equal(missing.buildTextExcerpt("?value").kind,"plain-string");
   assert.equal(missing.buildResourceRank("?resource").kind,"lexical-string");
+  assert.equal(missing.buildSortExpression("<LONG::IRI_RANK>(?resource)"),"STR(?resource)");
   assert.deepEqual(missing.buildTripleOptions({inference:"RDFS",same_as:"yes"}),[]);
   const graphdb=createSparqlBuilder(profile("Ontotext GraphDB","11.5.2",{bifContains:true,iriRank:true}));
   assert.equal(graphdb.buildTextMatch("Oxford").kind,"portable-substring");

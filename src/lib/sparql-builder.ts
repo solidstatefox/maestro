@@ -106,7 +106,7 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
     },
     buildSortExpression(expression:string):string {
       if(iriRank)return expression;
-      return expression.replace(/<LONG::IRI_RANK>\\s*\\(\\s*(\\?[A-Za-z][A-Za-z0-9_]*)\\s*\\)|\\bIRI_RANK\\s*\\(\\s*(\\?[A-Za-z][A-Za-z0-9_]*)\\s*\\)/gi,(_match,longTerm:string|undefined,shortTerm:string|undefined)=>`STR(${longTerm??shortTerm})`);
+      return expression.replace(/<LONG::IRI_RANK>\s*\(\s*(\?[A-Za-z][A-Za-z0-9_]*)\s*\)|\bIRI_RANK\s*\(\s*(\?[A-Za-z][A-Za-z0-9_]*)\s*\)/gi,(_match,longTerm:string|undefined,shortTerm:string|undefined)=>`STR(${longTerm??shortTerm})`);
     },
     buildTripleOptions(attributes:Readonly<Record<string,string>>):readonly SparqlBuilderDirective[] {
       if(!allowTripleOptions)return [];

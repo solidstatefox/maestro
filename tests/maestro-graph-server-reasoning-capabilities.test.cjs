@@ -116,7 +116,7 @@ test("invalid Virtuoso BIF registry names are excluded without discarding other 
   const isExecutableBifName = metadataModule.exports.isExecutableBifName;
   assert.equal(isExecutableBifName("bif_length"), true);
   assert.equal(isExecutableBifName("st_geometryn"), true);
-  assert.equal(isExecutableBifName("OAI.DBA.ASSISTANT_ID_TO_URI_INVERSE"), false);
+  assert.equal(isExecutableBifName("example.proc_name"), false);
   assert.equal(isExecutableBifName("http://example.com/function"), false);
   assert.match(metadata, /bifIssues\.push\(\{index,name:canonicalName,reason\}\)/);
   assert.match(metadata, /complete: bifIssues\.length === 0 && functions\.length === count/);
@@ -136,7 +136,7 @@ test("capability discovery error popover occupies its own row above explanation 
 test("BIF count and registry transport failures preserve independently discovered reasoning", () => {
   assert.match(metadata, /const partialBifResult = async/);
   assert.match(metadata, /countResult = await select\(endpoint, bifCountQuery\(\), signal, transport, requestTimeoutMs\);[\s\S]*?catch \(error\) \{\s*return partialBifResult\(error\);/);
-  assert.match(metadata, /bif:\{complete:false,functionCount:0,functions:\[\],issues:\[issue\]\}/);
+  assert.match(metadata, /bif:\{complete:false,functionCount:0,functions:\[\](?: as BifFunctionMetadata\[\])?,issues:\[issue\]\}/);
   assert.match(metadata, /reasoning,\s*bif:/);
   assert.match(metadata, /registryFunctionCount: count, functions, issues: bifIssues/);
 });

@@ -70,6 +70,7 @@ function dispatchTelemetry(stream: SharedStream, event: string, data: TelemetryE
   const listener = stream.listeners.get(requestId);
   if (!listener || listener.closed) return;
   if (event === "queue-position" && Number.isSafeInteger(data.queueIndex) && (data.queueIndex ?? -1) >= 0) {
+    getMaestroOperationClock(listener.operationClockId)?.setPhase(`Queued · position ${data.queueIndex}`);
     listener.onQueuePosition?.(data.queueIndex!, typeof data.server === "string" ? data.server : "",
       data.lane === "light" || data.lane === "heavy" ? data.lane : undefined,
       Number.isInteger(data.laneIndex) && (data.laneIndex ?? -1) >= 0 ? data.laneIndex : undefined,

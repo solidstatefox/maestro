@@ -13,7 +13,7 @@ test("Settings metadata discovery runs inside an independent XState actor with e
   assert.ok(sheet.includes("graphMetadataActor.discover(discoveryKey, async signal"));
   assert.ok(sheet.includes('headers.set("X-Maestro-Workspace-Id", workspace.queryWorkspaceId)'));
   assert.ok(sheet.includes("loadGraphServerMetadata(endpoint, signal, transport"));
-  assert.ok(discovery.includes("runActorQuery(owner, signal, input.execute)"));
+  assert.ok(discovery.includes("runActorQuery(owner, signal, owned => input.execute(owned, input.operationClockId)"));
   assert.ok(authority.includes('"graph-server-metadata"'));
   assert.ok(cache.includes('queryWorkspaces.get(id)'));
   assert.ok(cache.includes('"graph-server-metadata"].includes(query.actorOwner)'));
@@ -40,7 +40,7 @@ test("unknown software identity is not converted into a confirmed generic server
   assert.ok(metadata.includes("Graph-server software identification returned no usable product"));
   assert.ok(metadata.includes('if (!/virtuoso/i.test(software.product))'));
   assert.ok(metadata.includes("hasVirtuosoFingerprint"));
-  assert.ok(metadata.includes("const unsupported = !hasVirtuosoFingerprint"));
+  assert.ok(metadata.includes("const unsupported = hasUpstreamSparqlResponse(error) && !hasVirtuosoFingerprint"));
 });
 
 test("graph metadata schema v3 invalidates old endpoint classifications", () => {

@@ -104,7 +104,7 @@ test("Results, alphabet and group-values requests use separate operation clocks"
   const results = fs.readFileSync("src/canvas/tab/browse/results-view.tsx", "utf8");
   const page = fs.readFileSync("src/canvas/tab/browse/page.tsx", "utf8");
   const center = fs.readFileSync("src/canvas/center/pane.tsx", "utf8");
-  assert.match(workspace, /resultsOperationClock = createMaestroOperationClock\(\)/);
+  assert.match(workspace, /useState<MaestroOperationClock \| null>\(null\)/);\n  assert.match(workspace, /setResultsOperationClock\(operationClock\)/);\n  assert.match(workspace, /resultsOperationClock,/);
   assert.match(workspace, /alphabet-counts[\s\S]*?X-Maestro-Operation-Clock/);
   assert.match(workspace, /group-values-aggregate-sparql[\s\S]*?X-Maestro-Operation-Clock/);
   assert.match(workspace, /group-values-fct[\s\S]*?X-Maestro-Operation-Clock/);

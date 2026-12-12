@@ -48,7 +48,7 @@ export function createRootUriAutocompleteQuery(
   const portableFilters = tokens.map(token => "CONTAINS(LCASE(STR(?matchedLabel)), " + JSON.stringify(token.toLowerCase()) + ")").join(" && ");
   const triple = useBif
     ? "?uri ?matchedPredicate ?matchedLabel .\n      ?matchedLabel bif:contains " + JSON.stringify(operand) + " ."
-    : "?uri ?matchedPredicate ?matchedLabel .\\n      FILTER (" + portableFilters + ")";
+    : "?uri ?matchedPredicate ?matchedLabel .\n      FILTER (" + portableFilters + ")";
   const candidate = scope ? `GRAPH <${scope}> { ${triple} }` : triple;
   const typeTriple = `?uri <${RDF_TYPE}> ?type .`;
   const types = scope ? `GRAPH <${scope}> { ${typeTriple} }` : typeTriple;

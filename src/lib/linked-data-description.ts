@@ -232,9 +232,10 @@ export async function fetchLinkedDataDescription(iri: string, requestSignal: Abo
     throw new Error("Linked Data redirect limit exceeded.");
   } catch (error) {
     if (requestSignal.aborted) throw requestSignal.reason;
-    const timedOut = error instanceof Error &&
-      (error.name === "TimeoutError" || /aborted due to timeout|timed out/i.test(error.message));
     const cause = describeDereferenceCause(error);
+    const timedOut = (error instanceof Error &&
+      (error.name === "TimeoutError" || /aborted due to timeout|timed out/i.test(error.message))) ||
+      /timeout|timed out/i.test(cause);
     const diagnostic = [
       "Linked Data dereferencing failed.",
       `Stage: ${stage}.`,

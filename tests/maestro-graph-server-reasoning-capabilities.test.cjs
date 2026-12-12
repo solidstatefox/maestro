@@ -84,6 +84,19 @@ test("read guard admits only the bounded generated IFP and Sponger probe directi
   assert.equal(isBoundedReadOnlySparql(query('DEFINE sql:select-option "x"'), 10000), false);
 });
 
+test("empty FCT inference settings remain empty and emit no default inference pragma", () => {
+  const query = fs.readFileSync("src/lib/fct-query.ts", "utf8");
+  const translator = fs.readFileSync("src/lib/fct-sparql-translator.ts", "utf8");
+  assert.match(query, /inference: ""/);
+  assert.match(translator, /const inference = node\.attributes\.inference\?\.trim\(\);\s*if \(inference\) options\.push\(\{ name: "input:inference", value: inference \}\)/);
+  assert.doesNotMatch(query, /inference:\s*["']https?:\/\/linkeddata\.uriburner\.com/);
+});
+
+test("Inference and Sponger section heading remains visible independently of discovered options", () => {
+  assert.match(sheet, /<h3 className="text-sm font-semibold">Inference and Sponger<\/h3>/);
+  assert.match(sheet, /Options are limited to capabilities probed on/);
+});
+
 test("proxy validation failures are not downgraded to unsupported Virtuoso capabilities", () => {
   const proxyValidation = new Error("SPARQL HTTP 400\nResponse headers:\nx-maestro-failure-origin: validation\nResponse body: SP031 syntax error");
   const upstreamUnsupported = new Error("SPARQL HTTP 400\nResponse headers:\nx-maestro-upstream-source: network\nx-maestro-upstream-status: 400\nResponse body: SP031 syntax error");

@@ -1124,8 +1124,7 @@ function compileConstraints(
 
 function queryDirectives(root: XmlNode, includeSponger = false, serverProfile?: GraphServerCompilerProfile): SparqlDirective[] {
   const builder=createSparqlBuilder(serverProfile);
-  return builder.buildPrologue(root.attributes,includeSponger).vendorDirectivesAllowed
-    ? buildVirtuosoPragmas(root.attributes, includeSponger, serverProfile) : [];
+  return [...builder.buildPrologue(root.attributes,includeSponger)];
 }
 
 function buildAskQuery(directives: SparqlDirective[], where: SparqlPattern[], preserveScopeBindings = false, iriContext: FctIriContext = createFctIriContext()): string {

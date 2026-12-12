@@ -6,6 +6,7 @@ import { clientQueryFavorites } from "@/lib/client-query-favorites";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
+import { createMaestroOperationClock, type MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 import { UI_COMPONENT } from "@/lib/maestro-ui-component-ids";
 
 import { EndpointStatusIcon, endpointHealthDetails } from "@/canvas/top/appbar";
@@ -492,6 +493,9 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
     pulsingAmber:"bg-amber-500 animate-pulse motion-reduce:animate-none"}[workspace.accessCapabilities.userSignal];
   const personalAuthBadgeLabel = workspace.accessCapabilities.userSignalLabel;
   const [metadataController]=useState(createBookmarkMetadataController);
+  const [bookmarkSaveClock,setBookmarkSaveClock] = useState<MaestroOperationClock|null>(null);
+  const [avatarOperationClock,setAvatarOperationClock] = useState<MaestroOperationClock|null>(null);
+  const runFetchProfile = async () => { const clock=createMaestroOperationClock(); setAvatarOperationClock(clock); clock.start(); try { await handleFetchProfile(); } finally { clock.complete(); clock.dispose(); setAvatarOperationClock(current=>current===clock?null:current); } };
   const metadataSnapshot=useSyncExternalStore(metadataController.subscribe,metadataController.getSnapshot,metadataController.getSnapshot);
   const editingMetadata=!metadataSnapshot.matches("closed");
   const metadataBusy=metadataSnapshot.matches("reading")||metadataSnapshot.matches("saving");
@@ -893,10 +897,14 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                 event.preventDefault();
                 if(editingMetadata){metadataController.send({type:"SAVE"});return;}
                 setBookmarkSaving(true);
+                const operationClock=createMaestroOperationClock();
+                setBookmarkSaveClock(operationClock);
+                operationClock.setPhase("Waiting for History write queue");
                 try {
                   // Serialize against pending query visits so a save never races
                   // the RDF insert for the current query's History item.
                   await historyWriteQueueRef.current;
+                  operationClock.start();
                   const currentHistoryId = await workspace.ensureHistoryVisitForBookmark();
                   const targetHistoryId = currentHistoryId || matchingBookmarkId;
                   if (!targetHistoryId) throw new Error("The current query's History item could not be resolved. Please wait for History to synchronize and retry.");
@@ -932,11 +940,13 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                   const message = error instanceof Error ? error.message : "Could not save query bookmark.";
                   toast.add({ title: "Could not save bookmark", description: message, type: "error" });
                 } finally {
+                  operationClock.complete(); operationClock.dispose();
+                  setBookmarkSaveClock(current=>current===operationClock?null:current);
                   setBookmarkSaving(false);
                 }
               }}>
                 {editingMetadata && metadataSnapshot.context.error && <ErrorDetails error={metadataSnapshot.context.error}/>}
-                {metadataBusy && <ElapsedStatus label={metadataSnapshot.matches("reading") ? "Loading Bookmark metadata" : "Updating Bookmark"} category="other"/>}
+                {metadataBusy && <ElapsedStatus label={metadataSnapshot.matches("reading") ? "Loading Bookmark metadata" : "Updating Bookmark"} category="other" operationClock={metadataSnapshot.context.clock ?? undefined}/>}
                 <fieldset disabled={editingMetadata ? !metadataEditable : bookmarkSaving} className="flex flex-col gap-4">
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="maestro-bookmark-title">Title</Label>
@@ -962,7 +972,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                 </fieldset>
                 <DialogFooter className="-mx-5 -mb-5">
                   <Button type="button" variant="outline" disabled={dialogBusy} onClick={closeBookmarkDialog}>Cancel</Button>
-                  <Button type="submit" disabled={dialogBusy || (editingMetadata && !metadataEditable)}>{dialogBusy ? <ElapsedStatus label="Updating…" category="other" /> : editingMetadata ? "Update" : "Update bookmark"}</Button>
+                  <Button type="submit" disabled={dialogBusy || (editingMetadata && !metadataEditable)}>{dialogBusy ? <ElapsedStatus label="Updating…" category="other" operationClock={editingMetadata ? metadataSnapshot.context.clock ?? undefined : bookmarkSaveClock ?? undefined} /> : editingMetadata ? "Update" : "Update bookmark"}</Button>
                 </DialogFooter>
               </form>
             </DialogContent>
@@ -1247,11 +1257,11 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                         <Label htmlFor="oauth-profile-url">OpenID Profile / UserInfo URL (optional)</Label>
                         <button
                           type="button"
-                          onClick={handleFetchProfile}
+                          onClick={() => void runFetchProfile()}
                           disabled={isFetchingAvatar || !loginOauthProfileUrl}
                           className="text-xs text-primary hover:underline disabled:opacity-50"
                         >
-                          {isFetchingAvatar ? <ElapsedStatus label="Fetching" category="other" /> : "Grab Avatar & Name"}
+                          {isFetchingAvatar ? <ElapsedStatus label="Fetching profile" category="other" operationClock={avatarOperationClock ?? undefined} /> : "Grab Avatar & Name"}
                         </button>
                       </div>
                       <Input

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Clock1, Clock2, Clock3, Clock4, Clock5, Clock6, Clock7, Clock8, Clock9, Clock10, Clock11, Clock12 } from "lucide-react";
 import { readMaestroWidgetTimeouts, type MaestroTimeoutCategory } from "@/lib/maestro-query-timeouts";
 import type { MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
@@ -14,7 +14,6 @@ export function ElapsedStatus({ label, category, requestWaves = 1, operationCloc
   const [hasDispatched, setHasDispatched] = useState(false);
   const [phase, setPhase] = useState("Queued");
   const [timeoutMs, setTimeoutMs] = useState<number | null>(null);
-  const displayedGeneration = useRef<number | null>(null);
 
   useEffect(() => {
     const mountedAt = performance.now();

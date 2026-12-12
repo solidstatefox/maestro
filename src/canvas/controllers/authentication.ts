@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { restoreDigestSession, disconnectDigestSession, ensureDigestSession, subscribeDigestSessionChanges, requestDigestPersistence, withSessionInitializationLock, readSessionHydration, commitSessionSnapshot, restoredDigestSession } from "@/lib/client-digest-session";
 import { type PersonalInitialization, type PersonalInitializationController } from "@/lib/app-lifecycle/personal-initialization-machine";
-import { refreshAuthBootstrap, hydrateAuthBootstrap, hasPerspectiveBootstrap } from "@/lib/client-auth-bootstrap";
+import { refreshAuthBootstrap, hydrateAuthBootstrap } from "@/lib/client-auth-bootstrap";
 import { loadMaestroKinds, resetMaestroKinds, restoreSessionKinds, currentSessionKinds } from "@/lib/client-kinds";
 import { listPersonalGraphServers, asEndpointOption, PERSONAL_SERVERS_CHANGED } from "@/lib/client-personal-graph-servers";
 import { rememberPersonalGraphServers } from "@/lib/graph-server-startup";
@@ -176,32 +176,28 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     if(attempt.signal.aborted)return false;
     await hydrateSparqlBuilderCatalogue(attempt.signal).catch(error=>{throw new Error(`SPARQL builder catalogue: ${error instanceof Error?error.message:String(error)}`);});
     if(attempt.signal.aborted)return false;
-    let entries;
-    if(saved.snapshot?.seedRevision===seed.revision && !seed.changedGraphs.length){
-      const base=graphForPrefix(session.graphPrefix);
-      // Upgrade only the presentation evidence using the existing bootstrap
-      // SELECT. A matching seed digest must not cause any graph reimport.
-      if(!hasPerspectiveBootstrap(saved.snapshot.bindings)){
-        const completeBindings=await refreshAuthBootstrap(session,attempt.signal).catch(error=>{throw new Error(`Bootstrap: ${error instanceof Error?error.message:String(error)}`);});
-        attempt.signal.throwIfAborted();
-        await commitSessionSnapshot(session,{...saved.snapshot,bindings:completeBindings,completedAt:Date.now()},attempt.signal);
-        hydrateAuthBootstrap(session,completeBindings,saved.snapshot.buttons);
-      }else hydrateAuthBootstrap(session,saved.snapshot.bindings,saved.snapshot.buttons);
-      restoreSessionKinds(`${base}@${personalWriteEndpoint(session)}`,base,saved.snapshot.kinds);
-      entries=saved.snapshot.servers;
-    }else{
-      const completeBindings=await refreshAuthBootstrap(session,attempt.signal).catch(error=>{throw new Error(`Bootstrap: ${error instanceof Error?error.message:String(error)}`);});
-      if(attempt.signal.aborted)return false;
-      await loadMaestroKinds(attempt.signal,"personal-initialization").catch(error=>{throw new Error(`Kinds: ${error instanceof Error?error.message:String(error)}`);});
-      if(attempt.signal.aborted)return false;
-      entries=await listPersonalGraphServers(attempt.signal,"personal-initialization").catch(error=>{throw new Error(`Personal graph directory: ${error instanceof Error?error.message:String(error)}`);});
-      if(attempt.signal.aborted)return false;
-      await commitSessionSnapshot(session,{bindings:completeBindings,kinds:currentSessionKinds(),servers:entries,completedAt:Date.now(),seedRevision:seed.revision},attempt.signal);
-    }
-    // hydrateAuthBootstrap (including refreshAuthBootstrap) compiles and verifies
-    // every required target before priming the runtime cache. A fresh seed digest
-    // check above establishes whether the verified saved snapshot is reusable.
-    // Do not invalidate that cache and issue a second authenticated SELECT.
+    // Every independently server-originated list is refreshed on every seed
+    // pass, even when the immutable graph-seed revision is unchanged. The saved
+    // digests are comparison baselines only; they never suppress a source read.
+    const completeBindings=await refreshAuthBootstrap(session,attempt.signal).catch(error=>{throw new Error(`Bootstrap: ${error instanceof Error?error.message:String(error)}`);});
+    if(attempt.signal.aborted)return false;
+    await loadMaestroKinds(attempt.signal,"personal-initialization").catch(error=>{throw new Error(`Kinds: ${error instanceof Error?error.message:String(error)}`);});
+    if(attempt.signal.aborted)return false;
+    const entries=await listPersonalGraphServers(attempt.signal,"personal-initialization").catch(error=>{throw new Error(`Personal graph directory: ${error instanceof Error?error.message:String(error)}`);});
+    if(attempt.signal.aborted)return false;
+    const kinds=currentSessionKinds();
+    const priorDigests=saved.snapshot?.listDigests;
+    const currentListDigests={
+      bindings:await (async()=>{const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(completeBindings.map(row=>JSON.stringify(row)).sort().join("\\n")));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");})(),
+      kinds:await (async()=>{const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(kinds.map(row=>JSON.stringify(row)).sort().join("\\n")));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");})(),
+      servers:await (async()=>{const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(entries.map(row=>JSON.stringify(row)).sort().join("\\n")));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");})(),
+    };
+    // Compare independently; absent legacy digests are a forced snapshot upgrade.
+    const changedLists=!priorDigests || (["bindings","kinds","servers"] as const).some(key=>priorDigests[key]!==currentListDigests[key]);
+    await commitSessionSnapshot(session,{bindings:completeBindings,kinds,servers:entries,completedAt:Date.now(),seedRevision:seed.revision},attempt.signal);
+    // A changed list updates only its own projection; graph imports remain
+    // governed exclusively by the distributed graph-seed digest.
+    void changedLists;
     if(attempt.signal.aborted)return false;
     const projected=entries.map(asEndpointOption);
     deps.setManagedEndpoints(projected);

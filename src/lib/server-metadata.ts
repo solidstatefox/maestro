@@ -726,6 +726,9 @@ export async function storeGraphServerMetadata(metadata: GraphServerMetadata, si
 }
 
 /** Load once per endpoint using memory -> IndexedDB -> Personal ASK/read -> Virtuoso. */
+/** Every load performs a source freshness check. A locally valid digest proves
+ * integrity, not freshness; only a fresh endpoint introspection can establish
+ * that the current capability lists still match the cached version. */
 export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
   transport: SparqlTransport = attributedSparqlFetch,
   onSoftware?: (software: GraphServerSoftware) => void,
@@ -734,76 +737,10 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
   requestTimeoutMs = 0,
   scope: MaestroQueryScope = {tab:"view",ribbon:"perspectives"},
   onPhase?: (phase: string) => void): Promise<GraphServerMetadata> {
-  const key = endpoint.trim();
-  const cached = graphServerMetadataCache.get(key);
-  if (cached?.schemaVersion === 4) return Promise.resolve(cached);
-  const current = graphServerMetadataLoads.get(key);
-  if (current) return current;
-  const pending = (async () => {
-    signal?.throwIfAborted();
-    let metadata: GraphServerMetadata | null = null;
-    let source: "indexeddb" | "personal" | null = null;
-    const storageKey = graphServerMetadataStorageKey(key);
-    onPhase?.("Checking the browser metadata cache");
-    // Tier 2: IndexedDB (its memory mirror is hydrated before this resolves).
-    try {
-      const stored = await maestroStorageGetPersistent(storageKey);
-      if (stored) {
-        const candidate = decodePersistedMetadata(stored);
-        if (await validateGraphServerMetadata(candidate, key)) { metadata = candidate; source = "indexeddb"; }
-      }
-    } catch { /* invalid/unavailable IDB falls through to Personal ASK */ }
-    signal?.throwIfAborted();
-
-    // Tier 3: the short ASK is the only gate to the full Personal-store read.
-    if (!metadata) {
-      onPhase?.("Checking the Personal Graph Server metadata catalog");
-      try {
-        const ctx = await personalContext();
-        const subject = graphServerMetadataSubject(ctx.base, key);
-        const graph = resolveGraph(GRAPH.GRAPH_SERVERS, ctx.base);
-        const exists = await askPersonal(
-          "ASK WHERE { GRAPH <" + graph + "> { <" + subject + "> <" +
-          GRAPH_SERVER_METADATA_PREDICATE + "> ?json ; <" +
-          GRAPH_SERVER_METADATA_DIGEST_PREDICATE + "> ?digest . } }",
-          ctx, signal ?? new AbortController().signal, "GraphServerMetadata:Exists", scope);
-        signal?.throwIfAborted();
-        if (exists) {
-          const candidate = await readPersistedGraphServerMetadata(key, signal ?? new AbortController().signal, scope);
-          if (candidate && await validateGraphServerMetadata(candidate, key)) { metadata = candidate; source = "personal"; }
-        }
-      } catch (error) {
-        if (signal?.aborted) throw error;
-        // Missing login, absent record, or unavailable Personal store falls
-        // through once to the selected Virtuoso server.
-      }
-    }
-
-    if (metadata) {
-      // Fill parent tiers in order: IndexedDB, then in-memory.
-      if (source === "personal") {
-        try { await maestroStorageSetPersistent(storageKey, encodePersistedMetadata(metadata)); }
-        catch { /* keep the validated Personal-store result in memory */ }
-      }
-      rememberGraphServerMetadata(metadata);
-      return metadata;
-    }
-
-    // Tier 4: the selected Virtuoso endpoint is introspected only when all
-    // higher-priority sources were empty or invalid.
-    const discovered = await introspectGraphServerMetadata(key, signal, transport,
-      onSoftware, onBifProgress, onBifBatchError, requestTimeoutMs, onPhase);
-    signal?.throwIfAborted();
-    onPhase?.("Saving the verified metadata catalog");
-    await storeGraphServerMetadata(discovered, signal ?? new AbortController().signal, scope, true);
-    return discovered;
-  })().finally(() => {
-    if (graphServerMetadataLoads.get(key) === pending) graphServerMetadataLoads.delete(key);
-  });
-  graphServerMetadataLoads.set(key, pending);
-  return pending;
+  onPhase?.("Checking the current Graph Server metadata digest");
+  return refreshGraphServerMetadata(endpoint,signal ?? new AbortController().signal,transport,
+    onSoftware,onBifProgress,onBifBatchError,requestTimeoutMs,scope);
 }
-
 
 /** Framework-wide BIF catalog entry point. It deliberately delegates to the
  * canonical metadata loader so every consumer gets memory -> IndexedDB ->
@@ -846,6 +783,12 @@ export function refreshGraphServerMetadata(endpoint: string, signal: AbortSignal
     const refreshed = await introspectGraphServerMetadata(key, signal, transport,
       onSoftware, onBifProgress, onBifBatchError, requestTimeoutMs);
     signal.throwIfAborted();
+    const previous=graphServerMetadataCache.get(key);
+    if(previous?.metadataDigest===refreshed.metadataDigest){
+      // Fresh endpoint introspection proves the cached lists are unchanged.
+      rememberGraphServerMetadata(refreshed);
+      return refreshed;
+    }
     await storeGraphServerMetadata(refreshed, signal, scope, true);
     return refreshed;
   })().finally(() => {

@@ -32,7 +32,8 @@ export async function loadMaestroKinds(signal?: AbortSignal, authority: Personal
   if (authority === "personal-initialization" && !signal) throw new Error("Kinds initialization requires its XState signal.");
   const ctx = await personalContext();
   const key = `${ctx.addr}\u0000${ctx.base}`;
-  if (loadedSessionKey === key) return;
+  // Always re-read the authoritative provider list during seeding. The
+  // saved session snapshot is a comparison baseline, never freshness proof.
   const existing = inFlight.get(key);
   if (existing) return existing;
   const currentGeneration = generation;

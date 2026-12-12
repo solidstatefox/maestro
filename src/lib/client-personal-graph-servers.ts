@@ -3,7 +3,7 @@ import { GRAPH, resolveGraph } from "@/constants";
 /** Personal graph-server registry: browser-owned RDF/SPARQL, separate from the
  * statically reseeded /graph and from the public courtesy endpoints. */
 import { personalContext, selectPersonal, updatePersonal, type PersonalTransportAuthority } from "@/lib/client-personal-sparql";
-import { readSessionHydration, updateSessionSnapshot } from "@/lib/client-digest-session";
+import { updateSessionSnapshot } from "@/lib/client-digest-session";
 import { personalReadEndpoint } from "@/lib/personal-auth";
 import { validGraphServerUrl } from "@/lib/graph-server-directory";
 import type { EndpointOption } from "@/canvas/top/appbar";
@@ -108,9 +108,9 @@ export async function ensureLoggedInPersonalServer(): Promise<string> {
 export async function listPersonalGraphServers(signal?: AbortSignal,authority: PersonalTransportAuthority = "view"): Promise<PersonalGraphServer[]> {
   if (authority === "personal-initialization" && !signal) throw new Error("Personal directory initialization requires its XState signal.");
   const ctx=await personalContext();
-  const saved=await readSessionHydration(ctx.session);
-  signal?.throwIfAborted();
-  return saved.snapshot ? saved.snapshot.servers : fetchPersonalGraphServers(ctx,signal,authority);
+  // Always ask the Personal Graph Server for the current directory. A saved
+  // session snapshot is only a digest baseline, not proof of freshness.
+  return fetchPersonalGraphServers(ctx,signal,authority);
 }
 async function refreshPersonalGraphServers(session:Awaited<ReturnType<typeof personalContext>>["session"]):Promise<void>{
   const ctx=await personalContext();

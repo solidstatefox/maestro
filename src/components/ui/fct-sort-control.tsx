@@ -3,11 +3,12 @@
 import { useState, type FocusEvent } from "react";
 import {
   ArrowDownAZ, ArrowDownZA, ArrowDown01, ArrowDown10,
-  ClockArrowUp, ClockArrowDown, CalendarArrowUp, CalendarArrowDown,
+  ClockArrowUp, ClockArrowDown, CalendarArrowUp, CalendarArrowDown, ArrowDown01, ArrowDown10, CableCar,
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { FctSortKind } from "@/lib/fct-sort-kind";
+import type { SortToggleDefinition } from "@/lib/sparql-builder-catalogue-store";
 
 const SORT_ICONS: Record<FctSortKind, { asc: LucideIcon; desc: LucideIcon; label: string }> = {
   text: { asc: ArrowDownAZ, desc: ArrowDownZA, label: "text" },
@@ -66,4 +67,28 @@ export function FctSortControl({ kind, desc, onChange }: {
       )}
     </div>
   );
+}
+
+const PROFILE_SORT_ICONS:Record<string,LucideIcon>={
+  "arrow-down-0-1":ArrowDown01,"arrow-down-1-0":ArrowDown10,"cable-car":CableCar,
+};
+export function FctSortToggleGroup({definitions,activeSort,activeDirection}:{
+  definitions:readonly SortToggleDefinition[];activeSort?:string;activeDirection?:"ASC"|"DESC";
+}){
+  const groups=new Map<string,SortToggleDefinition[]>();
+  for(const definition of definitions){const group=groups.get(definition.type)??[];group.push(definition);groups.set(definition.type,group);}
+  return <div className="inline-flex items-center gap-1" data-maestro-profile-sort>
+    {[...groups.entries()].map(([type,items])=><div key={type} className="inline-flex items-center gap-0.5">
+      {items.map(definition=>{
+        const Icon=PROFILE_SORT_ICONS[definition.icon];
+        if(!Icon)return null;
+        const selected=activeSort===definition.sparql&&activeDirection===definition.direction;
+        return <Button key={definition.id} type="button" variant={selected?"secondary":"ghost"} size="icon"
+          className="size-8" aria-label={definition.label} aria-pressed={selected}
+          title={definition.label} onClick={()=>definition.onSort(definition.sparql,definition.direction)}>
+          <Icon className="size-4" aria-hidden="true"/>
+        </Button>;
+      })}
+    </div>)}
+  </div>;
 }

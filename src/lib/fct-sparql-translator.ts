@@ -661,9 +661,13 @@ function searchTerms(searchText: string): SparqlTerm | null {
   return expression === null ? null : literalTerm(expression);
 }
 
-/** Use vendor rank only when the Sheet profile positively verifies it. */
-function entityRankOrder(term: SparqlTerm, serverProfile?: GraphServerCompilerProfile): SparqlOrder {
-  const name = createSparqlBuilder(serverProfile).buildResourceRank(term.kind === "variable" ? `?${term.name}` : "?rank").kind === "virtuoso-long-iri-rank" ? "<LONG::IRI_RANK>" : "STR";
+/** Use vendor rank only when the Sheet profile positively verifies it.
+ * GraphDB's FCT dialect does not accept descending ORDER BY, so omit the
+ * implicit entity-rank order entirely for that builder. */
+function entityRankOrder(term: SparqlTerm, serverProfile?: GraphServerCompilerProfile): SparqlOrder | null {
+  const builder = createSparqlBuilder(serverProfile);
+  if (!builder.supportsDescendingOrder) return null;
+  const name = builder.buildResourceRank(term.kind === "variable" ? `?${term.name}` : "?rank").kind === "virtuoso-long-iri-rank" ? "<LONG::IRI_RANK>" : "STR";
   return { expression: { kind: "function", name, args: [termExpr(term)] }, direction: "DESC" };
 }
 

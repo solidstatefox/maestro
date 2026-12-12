@@ -17,6 +17,8 @@ export type SparqlBuilderDirective = Readonly<{name:string;value:string;raw?:boo
 export interface SparqlBuilder {
   readonly brand: "virtuoso" | "graphdb" | "unknown";
   readonly majorVersion: number | null;
+  /** GraphDB's current FCT dialect omits descending ORDER BY clauses. */
+  readonly supportsDescendingOrder: boolean;
   buildTextMatch(text: string): SparqlTextMatchPlan;
   buildTextExcerpt(value: string): SparqlTextExcerptPlan;
   buildResourceRank(variable: string): SparqlResourceRankPlan;
@@ -93,7 +95,7 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
   const allowTripleOptions=catalogue?tripleOperation==="VirtuosoInputOptions":virtuoso;
   const allowVendorDirectives=catalogue?prologueOperation==="VirtuosoDefinePragmas":virtuoso;
   return Object.freeze({
-    brand,majorVersion:major,
+    brand,majorVersion:major,supportsDescendingOrder:brand!=="graphdb",
     buildTextMatch(text:string):SparqlTextMatchPlan {
       const tokens=text.match(/[\p{L}\p{N}_]+/gu)??[];
       return bifContains?{kind:"virtuoso-bif-contains",searchText:text}:{kind:"portable-substring",tokens};

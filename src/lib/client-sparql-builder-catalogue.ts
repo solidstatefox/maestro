@@ -21,7 +21,7 @@ function openDb():Promise<IDBDatabase>{
  }).catch(error=>{dbPromise=null;throw error;});
  return dbPromise;
 }
-const keyFor=(endpoint:string,graph:string)=>`${endpoint}\u0000${graph}`;
+const keyFor=(endpoint:string,graph:string,username:string,authType:string)=>`${endpoint}\u0000${graph}\u0000${authType}\u0000${username}`;
 async function readIndexed(key:string):Promise<CacheRecord|null>{
  try{const db=await openDb(),tx=db.transaction(STORE,"readonly"),request=tx.objectStore(STORE).get(key);
   return await new Promise((resolve,reject)=>{request.onsuccess=()=>resolve((request.result as CacheRecord|undefined)??null);request.onerror=()=>reject(request.error);});
@@ -85,7 +85,7 @@ function catalogueFromTriples(triples:readonly Triple[],digest:string):SparqlBui
  return Object.freeze({version,defaultDialect,dialects:Object.freeze(dialects),templates:Object.freeze(templates),digest});
 }
 async function readPersonalCatalogue(signal?:AbortSignal,authority:PersonalTransportAuthority="view"):Promise<CacheRecord>{
- const ctx=await personalContext(),graph=resolveGraph(GRAPH.BUILDER,ctx.base),key=keyFor(ctx.session.graphStore,graph);
+ const ctx=await personalContext(),graph=resolveGraph(GRAPH.BUILDER,ctx.base),key=keyFor(ctx.session.graphStore,graph,ctx.session.username??ctx.session.userName??"",ctx.session.authType);
  const query=`SELECT ?s ?p ?o ?total WHERE {
   { SELECT (COUNT(*) AS ?total) WHERE { GRAPH <${graph}> { ?s ?p ?o } } }
   UNION { GRAPH <${graph}> { ?s ?p ?o } }
@@ -116,3 +116,4 @@ export async function getSparqlBuilderCatalogue(signal?:AbortSignal):Promise<Spa
  await writeIndexed(source);signal?.throwIfAborted();memory.set(key,source);setActiveSparqlBuilderCatalogue(catalogue);return catalogue;
 }
 export function clearSparqlBuilderCatalogueCache():void{memory.clear();setActiveSparqlBuilderCatalogue(null);}
+if(typeof window!=="undefined")window.addEventListener("maestro:personal-session-cleared",clearSparqlBuilderCatalogueCache);

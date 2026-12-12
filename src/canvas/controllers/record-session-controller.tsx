@@ -155,7 +155,7 @@ export function useRecordPivotWorkspace(
               own.setLinkedDataImportGraph("");
               own.setLinkedDataImportError(data.linkedData?.error || "Linked Data dereferencing did not complete; the graph-server Record remains available.");
               displayRows = data.rows.filter(row => row.sources?.includes("graph-server"));
-              displayXml = data.xml.replace(/<fct:row sources="linked-data">[\\s\\S]*?<\\/fct:row>/g, "");
+              displayXml = data.xml.replace(/<fct:row sources="linked-data">[\s\S]*?<\/fct:row>/g, "");
             } else {
               try {
                 const disjointTriples = data.triples.filter(triple =>
@@ -168,7 +168,7 @@ export function useRecordPivotWorkspace(
                 own.setLinkedDataImportGraph("");
                 own.setLinkedDataImportError(error instanceof Error ? error.message : String(error));
                 displayRows = data.rows.filter(row => row.sources?.includes("graph-server"));
-                displayXml = data.xml.replace(/<fct:row sources="linked-data">[\\s\\S]*?<\\/fct:row>/g, "");
+                displayXml = data.xml.replace(/<fct:row sources="linked-data">[\s\S]*?<\/fct:row>/g, "");
               }
             }
           } else {

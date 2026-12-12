@@ -289,7 +289,11 @@ export function FacetPresentationSurface({presentation,items,tree,onToggle,stora
             if(frameBoundsRef.current)persistFrame(frameBoundsRef.current);
           }
           paintBoundsRef.current=paint;
-          applyFrame(svg,includePaint(frameBoundsRef.current,paint),true);
+          // Each completed provider render starts from a content-tight frame.
+          // Keep the user's saved zoom, but discard stale whitespace from the
+          // previous dataset/provider instead of unioning it into the new bounds.
+          const fitted:FrameDimensions={...paint,...(frameBoundsRef.current?.scale===undefined?{}:{scale:frameBoundsRef.current.scale})};
+          applyFrame(svg,fitted,true);
           settledSvg=svg;
         }
       } catch(error) {

@@ -6,6 +6,7 @@
 import { cachedFetchFct } from "@/lib/client-query-cache";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
 import { componentRetryHeaders } from "@/lib/maestro-component-retry";
+import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
 import type { RdfTermKind, RecordValueTerm } from "@/lib/bnode";
 
 export type RecordDescriptionRequest = {
@@ -17,6 +18,7 @@ export type RecordDescriptionRequest = {
   focusPredicate?: string;
   typeFilter?: string;
   includeLinkedData?: boolean;
+  linkedDataGraph?: string;
   graphs?: readonly string[];
   limit: number;
   preferredLanguage: string;
@@ -85,6 +87,36 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
     } catch (cause) {
       if (signal.aborted) throw signal.reason;
       if (attempt === 1 || !retryable(cause instanceof Error ? cause.message : String(cause))) throw cause;
+    }
+  }
+  // The imported graph lives on the authenticated Personal Graph Server,
+  // which may be a different endpoint from the graph-server DESCRIBE. When a
+  // Category is selected, query that graph with SPARQL as an additive source;
+  // the ordinary Record SELECT above retains its existing typeFilter clause.
+  if (request.linkedDataGraph && typeFilter && termType === "uri") {
+    try {
+      const safeIri = (value: string) => /^[a-z][a-z0-9+.-]*:[^\\s<>"{}|^\\x60\\\\]+$/i.test(value);
+      if (safeIri(request.linkedDataGraph) && safeIri(value) && safeIri(typeFilter)) {
+        const personal = await personalContext();
+        const personalQuery = `SELECT ?subject ?predicate ?object WHERE {
+          VALUES ?selectedCategory { <${typeFilter}> }
+          GRAPH <${request.linkedDataGraph}> {
+            { <${value}> ?predicate ?object . BIND(<${value}> AS ?subject) }
+            UNION
+            { ?subject ?predicate <${value}> . BIND(<${value}> AS ?object) }
+          }
+        }`;
+        const personalRows = await selectPersonal(personalQuery, personal, signal, "RecordLinkedDataCategories");
+        const bindings = personalRows.flatMap(row => {
+          const subject = row.subject, predicate = row.predicate, object = row.object;
+          if (!subject?.value || !predicate?.value || typeof object?.value !== "string") return [];
+          return [{ subject, predicate, object, source: { type: "literal", value: "linked-data" } }];
+        });
+        data.results = { bindings: [...(data.results?.bindings ?? []), ...bindings] };
+      }
+    } catch {
+      // A Personal Graph Server query failure must not discard the normal
+      // graph-server-backed Record or its already imported data.
     }
   }
   const triples: Array<{ subject: string; subjectType: "uri" | "bnode"; predicate: string; object: string; objectType: RdfTermKind; datatype?: string; lang?: string; sources: string[] }> = [];

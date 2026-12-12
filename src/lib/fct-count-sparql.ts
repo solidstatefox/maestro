@@ -433,9 +433,9 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
   const namespaces = Object.freeze(Object.fromEntries(Object.entries(tree.attributes)
     .filter(([name, value]) => name.startsWith("xmlns:") && typeof value === "string" && value.length > 0)
     .map(([name, value]) => [name.slice(6), value])));
-  const address = tree.attributes.addr ?? "";
-  const addressDelimiter = address.indexOf("@");
-  const selectedEndpoint = addressDelimiter >= 0 ? address.slice(addressDelimiter + 1).trim() : "";
+  const profileAddress = tree.attributes.addr ?? "";
+  const profileAddressDelimiter = profileAddress.indexOf("@");
+  const selectedEndpoint = profileAddressDelimiter >= 0 ? profileAddress.slice(profileAddressDelimiter + 1).trim() : "";
   const serverProfile = suppliedProfile ?? (selectedEndpoint ? getCachedGraphServerCompilerProfile(selectedEndpoint) : null);
   const state: CompilerState = {
     namespaces,
@@ -472,7 +472,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
   };
   const viewNode = findView(tree.children);
   const includeSponger = tree.attributes["sponger-on"] === "all" || viewNode?.attributes.type === "describe";
-  const queryAttributes = buildVirtuosoPragmas(tree.attributes, includeSponger, serverProfile).map(({name,value,raw}) =>
+  const queryAttributes = buildVirtuosoPragmas(tree.attributes, includeSponger, serverProfile ?? undefined).map(({name,value,raw}) =>
     `DEFINE ${name} ${raw ? value : `"${escapeSparqlString(value)}"`}`);
   const queryPrologue = [...queryAttributes, ...(/\\bbif:[A-Za-z_][A-Za-z0-9_]*/i.test(state.patterns.join("\\n")) ? ["PREFIX bif: <http://www.openlinksw.com/schemas/bif#>"] : [])];
   const preferredLanguage = validMaestroLanguage(effectiveLanguage);

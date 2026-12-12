@@ -140,3 +140,9 @@ test("BIF count and registry transport failures preserve independently discovere
   assert.match(metadata, /reasoning,\s*bif:/);
   assert.match(metadata, /registryFunctionCount: count, functions, issues: bifIssues/);
 });
+
+test("Settings distinguishes unknown software identity from confirmed generic SPARQL", () => {
+  assert.match(sheet, /software identity remains unknown/);
+  assert.match(sheet, /does not establish that the endpoint is non-Virtuoso/);
+  assert.match(sheet, /positively identified as a generic SPARQL server/);
+});

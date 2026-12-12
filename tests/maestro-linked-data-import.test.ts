@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildLinkedDataImportUpdates, linkedDataRecordGraphIri, uriBurnerStylePrefix, type LinkedDataImportTriple } from "../src/lib/linked-data-import";
+import { rdfTripleSetDifference, type SparqlRdfTriple } from "../src/lib/rdf-term-identity";
 
 const record = "https://data.example.test/id/person/42?view=full#me";
 const triple: LinkedDataImportTriple = {
@@ -25,6 +26,26 @@ test("Linked Data import stores triples and per-triple provenance in separate de
   assert.match(updates[2], /"Ada \\"Lovelace\\""@en/);
   assert.match(updates[2], /prov#wasDerivedFrom/);
   assert.match(updates[2], /rdf-syntax-ns#Statement/);
+});
+
+test("Linked Data set difference uses RDF term identity, including language, datatype and blank nodes", () => {
+  const subject = { type: "uri", value: "https://example.test/subject" };
+  const predicate = { type: "uri", value: "https://example.test/p" };
+  const described: SparqlRdfTriple[] = [
+    { subject, predicate, object: { type: "literal", value: "same", datatype: "http://www.w3.org/2001/XMLSchema#string" } },
+    { subject, predicate, object: { type: "uri", value: "https://example.test/value" } },
+    { subject, predicate, object: { type: "bnode", value: "_:shared" } },
+  ];
+  const linked: SparqlRdfTriple[] = [
+    { subject, predicate, object: { type: "literal", value: "same" } },
+    { subject, predicate, object: { type: "literal", value: "same", "xml:lang": "en" } },
+    { subject, predicate, object: { type: "uri", value: "https://example.test/value" } },
+    { subject, predicate, object: { type: "bnode", value: "_:shared" } },
+    { subject, predicate, object: { type: "bnode", value: "_:lod_shared" } },
+  ];
+  const difference = rdfTripleSetDifference(linked, described);
+  assert.deepEqual(difference.map(item => item.object.value), ["same", "_:lod_shared"]);
+  assert.equal(difference[0].object["xml:lang"], "en");
 });
 
 test("URI-Burner import rejects non-HTTP identifiers and invalid RDF IRIs", () => {

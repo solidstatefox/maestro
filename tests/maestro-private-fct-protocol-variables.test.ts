@@ -102,6 +102,29 @@ test("producer sort expressions are serialized mechanically for LIST_COUNT", () 
   assert.match(compound.query, /ORDER BY ASC\s*\(STR\(\?p\)\) ASC\s*\(COUNT\(\*\)\)/);
 });
 
+test("GraphDB builder omits descending producer ORDER BY but retains ascending order", () => {
+  const graphDbProfile = {
+    endpoint: "https://example.org/sparql",
+    software: { product: "GraphDB", version: "8.8.0" },
+    capabilities: {
+      iriRank: false, bifContains: false, bifVector: false, bifSearchExcerpt: false,
+      inferenceRuleSets: [], sameAsValues: [], ifpValues: [], spongerModes: [],
+      spongerOnModes: [], customInferenceRuleSets: false,
+    },
+  };
+  const compileForGraphDb = (attributes: string) => compileFctXmlToSparql(
+    sortedListCountXml(attributes), undefined, false, false, false, false,
+    undefined, undefined, undefined, undefined, undefined, false, false, undefined,
+    false, graphDbProfile,
+  );
+  const descending = compileForGraphDb('sort-desc="?p"');
+  assert.doesNotMatch(descending.query, /ORDER BY/i);
+  const ascending = compileForGraphDb('sort-asc="?p"');
+  assert.match(ascending.query, /ORDER BY ASC\\s*\\(\\?p\\)/);
+  const portable = compileFctXmlToSparql(sortedListCountXml('sort-desc="?p"'));
+  assert.match(portable.query, /ORDER BY DESC\\s*\\(\\?p\\)/);
+});
+
 test("migrated LIST_COUNT views have no implicit compiler ordering", () => {
   const compiled = compileFctXmlToSparql(sortedListCountXml(""));
   const withLegacySheetFlag = compileFctXmlToSparql(sortedListCountXml(""),

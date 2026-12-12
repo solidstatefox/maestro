@@ -3,10 +3,11 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const read = path => fs.readFileSync(path, "utf8");
 
-test("Record always attempts bounded Linked Data lookup for URI resources and unions sources", () => {
+test("Record performs bounded Linked Data lookup only when opted in and unions RDF-term sources", () => {
   const route = read("src/app/proxy/api/sparql/route.ts");
   const helper = read("src/lib/linked-data-description.ts");
-  assert.match(route, /termType === "uri"[\s\S]*?fetchLinkedDataDescription\(iri as string, request\.signal\)/);
+  assert.match(route, /termType === "uri" && includeLinkedData === true[\s\S]*?fetchLinkedDataDescription\(iri as string, request\.signal\)/);
+  assert.match(route, /includeLinkedData !== undefined && typeof includeLinkedData !== "boolean"/);
   assert.match(route, /addTriple\(subject as RecordBinding\s*,\s*predicate as RecordBinding\s*,\s*object as RecordBinding\s*,\s*"graph-server"\)/);
   assert.match(route, /addTriple\(linkedTerm\(triple\.subject\),linkedTerm\(triple\.predicate\),linkedTerm\(triple\.object\),"linked-data"\)/);
   assert.match(route, /existing\.sources\.add\(source\)/);
@@ -22,8 +23,11 @@ test("Record always attempts bounded Linked Data lookup for URI resources and un
 
 test("Record loader retains per-triple provenance and deduplicates source sets", () => {
   const loader = read("src/canvas/controllers/record-description-loader.ts");
+  const controller = read("src/canvas/controllers/record-session-controller.tsx");
+  const importer = read("src/lib/linked-data-import.ts");
   const types = read("src/lib/bnode/index.ts");
   assert.match(types, /sources\?: string\[\]/);
+  assert.match(loader, /includeLinkedData: request\.includeLinkedData === true/);
   assert.match(loader, /binding\.source\?\.value/);
   assert.match(loader, /sources: sources\.length \? sources : \["graph-server"\]/);
   assert.match(loader, /new Set\(\[\.\.\.\(previous\.sources/);
@@ -31,4 +35,9 @@ test("Record loader retains per-triple provenance and deduplicates source sets",
   assert.match(loader, /const linkedDataXml = data\.linkedData/);
   assert.match(loader, /const graphServerXml = data\.graphServer/);
   assert.match(loader, /linkedData: data\.linkedData/);
+  assert.match(controller, /persistLinkedDataRecordImport\(selectedUri, disjointTriples, request\.signal\)/);
+  assert.match(controller, /triple\.sources\.includes\("linked-data"\) && !triple\.sources\.includes\("graph-server"\)/);
+  assert.match(importer, /linkedDataRecordGraphIri/);
+  assert.match(importer, /DROP SILENT GRAPH/);
+  assert.match(importer, /prov#wasDerivedFrom/);
 });

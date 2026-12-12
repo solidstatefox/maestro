@@ -61,7 +61,6 @@ builder:NoVendorTripleOptions a builder:Template ;
     builder:default true .
 builder:VirtuosoTripleOptions a builder:Template ;
     builder:method "buildTripleOptions" ; builder:operation builder:VirtuosoInputOptions ;
-    builder:requiresCapability builder:InferenceRuleSets, builder:SameAsValues ;
     builder:fallback builder:NoVendorTripleOptions .
 
 builder:NoVendorDirectives a builder:Template ;
@@ -69,7 +68,6 @@ builder:NoVendorDirectives a builder:Template ;
     builder:default true .
 builder:VirtuosoDirectives a builder:Template ;
     builder:method "buildPrologue" ; builder:operation builder:VirtuosoDefinePragmas ;
-    builder:requiresCapability builder:InferenceRuleSets, builder:SameAsValues ;
     builder:fallback builder:NoVendorDirectives .
 
 builder:BifContains a builder:Capability .

@@ -125,7 +125,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
   useEffect(() => {
     const endpoint = graphMetadataEndpoint;
     if (!endpoint) { graphMetadataActor.inactive(); setDiscoveredGraphMetadata(null); setGraphMetadataStatus("idle"); setGraphMetadataError(""); setGraphMetadataClock(null); return; }
-    if (selectedGraphServer?.metadata?.schemaVersion === 3 && selectedGraphServer?.metadata?.endpoint === endpoint) { graphMetadataActor.inactive(); setDiscoveredGraphMetadata(selectedGraphServer.metadata); setGraphMetadataStatus("ready"); setGraphMetadataError(""); setGraphMetadataClock(null); return; }
+    if (selectedGraphServer?.metadata?.schemaVersion === 4 && selectedGraphServer?.metadata?.endpoint === endpoint) { graphMetadataActor.inactive(); setDiscoveredGraphMetadata(selectedGraphServer.metadata); setGraphMetadataStatus("ready"); setGraphMetadataError(""); setGraphMetadataClock(null); return; }
     const discoveryKey = endpoint + "#retry:" + graphMetadataRetry;
     const clock = createMaestroOperationClock();
     setDiscoveredGraphMetadata(null); setGraphMetadataStatus("loading"); setGraphMetadataPhase("Checking saved graph-server metadata"); setGraphMetadataError(""); setGraphMetadataClock(clock);
@@ -157,7 +157,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
   // Never display capabilities from a different endpoint during selection
   // changes or while an older metadata object is being hydrated.
   const effectiveGraphMetadata =
-    (selectedGraphServer && selectedGraphServer.metadata?.schemaVersion === 3 && selectedGraphServer.metadata?.endpoint === graphMetadataEndpoint ? selectedGraphServer.metadata : null) ??
+    (selectedGraphServer && selectedGraphServer.metadata?.schemaVersion === 4 && selectedGraphServer.metadata?.endpoint === graphMetadataEndpoint ? selectedGraphServer.metadata : null) ??
     (discoveredGraphMetadata?.endpoint === graphMetadataEndpoint ? discoveredGraphMetadata : null);
   const reasoningCapabilities = effectiveGraphMetadata?.reasoning ?? null;
   const {

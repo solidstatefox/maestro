@@ -4956,7 +4956,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
         try {
           const loadCategories = async (xml: string, source: string) => {
             const startedAt = Date.now();
-            const requestHeaders = {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...proxyDebugHeaders("facet-load", source), ...componentRetryHeaders(retryCategories) };
+            const requestHeaders = {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...(facetRequests.getClock("categories") ? {"X-Maestro-Operation-Clock":facetRequests.getClock("categories")!.id} : {}), ...proxyDebugHeaders("facet-load", source), ...componentRetryHeaders(retryCategories) };
             const response = await cachedFetchFct("/proxy/api/fct", {
               method: "POST",
               headers: { ...requestHeaders, "x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query" },
@@ -5108,7 +5108,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
       void (async () => {
         try {
           const startedAt = Date.now();
-            const requestHeaders = {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...proxyDebugHeaders("facet-load", "FacetLoader:properties"), ...componentRetryHeaders(retryProperties) };
+            const requestHeaders = {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...(facetRequests.getClock("properties") ? {"X-Maestro-Operation-Clock":facetRequests.getClock("properties")!.id} : {}), ...proxyDebugHeaders("facet-load", "FacetLoader:properties"), ...componentRetryHeaders(retryProperties) };
             const response = await cachedFetchFct("/proxy/api/fct", {
             method: "POST",
             headers: { ...requestHeaders, "x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query" },
@@ -5167,7 +5167,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
       void (async () => {
         try {
           const startedAt = Date.now();
-            const requestHeaders = {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...proxyDebugHeaders("facet-load", "FacetLoader:roles"), ...componentRetryHeaders(retryRoles) };
+            const requestHeaders = {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...(facetRequests.getClock("roles") ? {"X-Maestro-Operation-Clock":facetRequests.getClock("roles")!.id} : {}), ...proxyDebugHeaders("facet-load", "FacetLoader:roles"), ...componentRetryHeaders(retryRoles) };
             const response = await cachedFetchFct("/proxy/api/fct", {
             method: "POST",
             headers: { ...requestHeaders, "x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query" },
@@ -5254,7 +5254,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
         });
         const response = await maestroQueryFetch("/proxy/api/fct", {
           method: "POST", cache: "no-store",
-          headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...proxyDebugHeaders("graph-list", "GraphList"), ...componentRetryHeaders(retryGraphs) },
+          headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...(facetRequests.getClock("graphs") ? {"X-Maestro-Operation-Clock":facetRequests.getClock("graphs")!.id} : {}), ...proxyDebugHeaders("graph-list", "GraphList"), ...componentRetryHeaders(retryGraphs) },
           body: graphQueryXml,
           signal: controller.signal,
         });

@@ -83,11 +83,11 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
   const rankOperation=catalogueOperation(catalogue,profile,brand,major,"buildResourceRank");
   const tripleOperation=catalogueOperation(catalogue,profile,brand,major,"buildTripleOptions");
   const prologueOperation=catalogueOperation(catalogue,profile,brand,major,"buildPrologue");
-  const bifContains=textOperation?textOperation==="VirtuosoBifContains":Boolean(virtuoso&&caps?.bifContains);
-  const bifExcerpt=excerptOperation?excerptOperation==="VirtuosoSearchExcerpt":Boolean(virtuoso&&caps?.bifVector&&caps?.bifSearchExcerpt);
-  const iriRank=rankOperation?rankOperation==="VirtuosoLongIriRank":Boolean(virtuoso&&caps?.iriRank);
-  const allowTripleOptions=tripleOperation?tripleOperation==="VirtuosoInputOptions":virtuoso;
-  const allowVendorDirectives=prologueOperation?prologueOperation==="VirtuosoDefinePragmas":virtuoso;
+  const bifContains=catalogue?textOperation==="VirtuosoBifContains":Boolean(virtuoso&&caps?.bifContains);
+  const bifExcerpt=catalogue?excerptOperation==="VirtuosoSearchExcerpt":Boolean(virtuoso&&caps?.bifVector&&caps?.bifSearchExcerpt);
+  const iriRank=catalogue?rankOperation==="VirtuosoLongIriRank":Boolean(virtuoso&&caps?.iriRank);
+  const allowTripleOptions=catalogue?tripleOperation==="VirtuosoInputOptions":virtuoso;
+  const allowVendorDirectives=catalogue?prologueOperation==="VirtuosoDefinePragmas":virtuoso;
   const hasInference=Boolean(virtuoso&&(caps?.customInferenceRuleSets||caps?.inferenceRuleSets.length));
   const hasSameAs=Boolean(virtuoso&&caps?.sameAsValues.length);
   return Object.freeze({

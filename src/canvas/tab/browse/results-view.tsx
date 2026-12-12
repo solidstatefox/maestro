@@ -10,6 +10,7 @@ import { RDF_TYPE_URI } from "@/canvas/utils/query-controller";
 import type { ProviderResultRow } from "@/lib/provider-workspace-furniture";
 import { toLabel } from "@/lib/uri-labels";
 import type { FctResult, ScopeValue } from "@/canvas/utils/fct-response";
+import type { MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 type Preview = { kind: "record" | "facet"; label: string; direction: "forward" | "reverse" } | null;
 /** Exact evidence remains available without mounting thousands of badges. */
 const EvidenceBadges=memo(function EvidenceBadges({badges}:{badges:NonNullable<ProviderResultRow["badges"]>}) {
@@ -42,6 +43,7 @@ export interface BrowseResultsProps {
   search: string;
   searchError: string;
   isLoading: boolean;
+  operationClock?: MaestroOperationClock;
   endpointReady: boolean;
   facetHoverPreview: Preview;
   tutorialMode: boolean;
@@ -56,7 +58,7 @@ export function recordMatchBoldMarkup(excerpt: string): string {
   return excerpt.replace(/&lt;(\/?)b&gt;/gi, "<$1b>")
     .replace(/<[^>]*>/g, tag => /^<\/?b>$/i.test(tag) ? tag : tag.replace(/</g, "&lt;").replace(/>/g, "&gt;"));
 }
-export function BrowseResults({ results, seenUris, selectedUri, expandedUris, setExpandedUris, showResultBadges, isRootView, liveQueryHasText, search, searchError, isLoading, endpointReady, facetHoverPreview, tutorialMode, onSelectResult, onNavigateClass, onNavigateMatchProperty, renderBadge, scoreByUri, highlightedUri, onHighlightResult, emptyMessage, selectableCard = false }: BrowseResultsProps) {
+export function BrowseResults({ results, seenUris, selectedUri, expandedUris, setExpandedUris, showResultBadges, isRootView, liveQueryHasText, search, searchError, isLoading, operationClock, endpointReady, facetHoverPreview, tutorialMode, onSelectResult, onNavigateClass, onNavigateMatchProperty, renderBadge, scoreByUri, highlightedUri, onHighlightResult, emptyMessage, selectableCard = false }: BrowseResultsProps) {
   return               <div data-results-scroll className="relative min-h-0 flex-1 overflow-y-auto p-2">
                 {!facetHoverPreview && results.map((item, index) => {
                   const isExpanded = expandedUris.has(item.uri);
@@ -193,7 +195,7 @@ export function BrowseResults({ results, seenUris, selectedUri, expandedUris, se
                       : !endpointReady
                         ? "The selected graph server is not configured for this query. Review the graph-server selector."
                       : isLoading
-                        ? <ElapsedStatus label="Locating" category="results" clockScope="results" />
+                        ? <ElapsedStatus label="Locating" category="results" operationClock={operationClock} />
                         : emptyMessage ?? (!search.trim()
                           ? "No resources returned for the initial empty-text query."
                           : "No matching results.")}

@@ -16,7 +16,7 @@ import { fctVar, fctOutputVar, fctTextValueVar, fctTextPredicateVar, fctTextReso
 import { createFctIriContext, type FctIriContext } from "./fct-iri";
 import { buildVirtuosoPragmas, type VirtuosoPragma } from "./virtuoso-query-pragmas";
 import { createIriRankExpressionFactory, createIriRankFactory, createSparqlFragmentFactories, type GraphServerCompilerProfile } from "./sparql-fragment-factories";
-import { createSparqlBuilder } from "./sparql-builder";
+import { createSparqlBuilder, type SparqlBuilder } from "./sparql-builder";
 
 type XmlNode = {
   name: string;
@@ -667,10 +667,10 @@ function entityRankOrder(term: SparqlTerm, serverProfile?: GraphServerCompilerPr
   return { expression: { kind: "function", name, args: [termExpr(term)] }, direction: "DESC" };
 }
 
-function fullTextPatterns(searchText: string, textProperty: string | undefined, exact: boolean, typeFilter: string, rootBinding: string, iriContext: FctIriContext, factories: ReturnType<typeof createSparqlFragmentFactories>): SparqlPattern[] | null {
-  const matchPlan = createSparqlBuilder().buildTextMatch(searchText);
-  const strategy = factories.textMatch;
-  const search = strategy === "virtuoso-bif" ? searchTerms(searchText) : null;
+function fullTextPatterns(searchText: string, textProperty: string | undefined, exact: boolean, typeFilter: string, rootBinding: string, iriContext: FctIriContext, builder: SparqlBuilder): SparqlPattern[] | null {
+  const matchPlan = builder.buildTextMatch(searchText);
+  const strategy = matchPlan.kind === "virtuoso-bif-contains" ? "virtuoso-bif" : "portable-substring";
+  const search = matchPlan.kind === "virtuoso-bif-contains" ? searchTerms(matchPlan.searchText) : null;
   const tokens = searchText.match(/[\\p{L}\\p{N}_]+/gu) ?? [];
   if (!tokens.length || (strategy === "virtuoso-bif" && !search)) return null;
   const textObject = variable(fctTextValueVar(rootBinding).slice(1));
@@ -1599,7 +1599,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
     if (innerErrors.length) throw new Error(innerErrors.join(" "));
     const subText = cloned.children.find(child => child.name === "text");
     const search = subText?.text.trim() ?? "";
-    if (search) innerWhere.unshift(...(fullTextPatterns(search,subText?.attributes.property,subText?.attributes.exact === "true",subText?.attributes.type ?? "", rootId, iriContext, fragmentFactories) ?? []));
+    if (search) innerWhere.unshift(...(fullTextPatterns(search,subText?.attributes.property,subText?.attributes.exact === "true",subText?.attributes.type ?? "", rootId, iriContext, createSparqlBuilder(serverProfile)) ?? []));
     if (!innerWhere.some(pattern=>["triple","full-text","graph","quad-map","union"].includes(pattern.kind)))
       innerWhere.unshift({kind:"triple",subject:variable(rootId),predicate:variable("maestroAnyPredicate"),object:variable("maestroAnyValue")});
     return {kind:"select",directives:[],distinct:true,
@@ -1669,7 +1669,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
   const describeLiteral = view === FCT_VIEW_TYPES.DESCRIBE && Boolean(rootLiteralNode) &&
     !root.children.some((node) => node.name === "property" || node.name === "property-of");
   const textNodeProperty = textNode?.attributes.property;
-  const textPatterns = searchText ? fullTextPatterns(searchText, textNodeProperty, textNode?.attributes.exact === "true", textNode?.attributes.type ?? "", rootId, iriContext, fragmentFactories) : null;
+  const textPatterns = searchText ? fullTextPatterns(searchText, textNodeProperty, textNode?.attributes.exact === "true", textNode?.attributes.type ?? "", rootId, iriContext, createSparqlBuilder(serverProfile)) : null;
   if (searchText && !textPatterns) throw new Error("The text search contains no searchable terms.");
   const where: SparqlPattern[] = [...(textPatterns ?? []), ...constraints];
   // A fixed subject expressed by a top-level <value> still needs a triple

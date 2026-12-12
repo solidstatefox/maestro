@@ -12,7 +12,7 @@ import { createFctIriContext } from "./fct-iri";
 import { buildVirtuosoPragmas } from "./virtuoso-query-pragmas";
 import { calendarLexicalFilter } from "./temporal-domain-bounds";
 import { getCachedGraphServerCompilerProfile } from "./graph-server-compiler-profile-cache";
-import { createTextMatchFactory, type GraphServerCompilerProfile } from "./sparql-fragment-factories";
+import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";
 import { createSparqlBuilder } from "./sparql-builder";
 
 type CountReferenceResolver = {

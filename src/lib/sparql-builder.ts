@@ -26,7 +26,6 @@ export interface SparqlBuilder {
 
 const BIF_NS = "http://www.openlinksw.com/schemas/bif#";
 const VIRTUOSO_SAME_AS = new Set(["SAME_AS_OFF","SAME_AS_S","SAME_AS_O","SAME_AS_S_O","SAME_AS","SAME_AS_P"]);
-const VIRTUOSO_IFP = new Set(["IFP_OFF","IFP_S","IFP_O","IFP"]);
 const BIF_SCALAR_FUNCTIONS = new Set([
   "log","log10","exp","power","sqrt","sin","cos","tan","floor","ceiling","round",
   "asin","acos","atan","sinh","cosh","tanh","mod","pi","encode_b32_num","decode_b32_num",
@@ -44,12 +43,6 @@ function verifiedVirtuoso(profile:GraphServerCompilerProfile|undefined|null,majo
 function safeVariable(value:string):string {
   if(!/^\?[A-Za-z][A-Za-z0-9_]*$/.test(value))throw new Error("SPARQL builder requires a validated variable.");
   return value;
-}
-function normalizeEnum(value:string,allowed:ReadonlySet<string>,enabled:string):string{
-  const v=value.trim().toUpperCase();
-  if(allowed.has(v))return v;
-  if(["YES","TRUE","1","ON"].includes(v))return enabled;
-  return [...allowed][0]!;
 }
 
 /** Server identity chooses a dialect; verified capability evidence opens

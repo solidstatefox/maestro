@@ -2,7 +2,6 @@ import { isRootUriOrPrefix } from "@/lib/root-uri-policy";
 import { readUriAutocompleteSettings } from "@/lib/uri-autocomplete-settings";
 import { buildVirtuosoFullTextExpression } from "@/lib/virtuoso-full-text";
 import { getCachedGraphServerCompilerProfile } from "@/lib/graph-server-compiler-profile-cache";
-import { createIriRankFactory, createTextMatchFactory } from "@/lib/sparql-fragment-factories";
 import { createSparqlBuilder } from "@/lib/sparql-builder";
 /** Search the selected endpoint's verified text index when available, otherwise
  * use portable SPARQL 1.1 substring matching. IRI rank is likewise conditional

@@ -835,7 +835,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                           {operation.label}
                         </button>)}
                       </div>
-                      {result?.loading && <p role="status" className="text-sm text-muted-foreground"><ElapsedStatus label={`Loading ${result.name}`} category="policies" clockScope="policies" /></p>}
+                      {result?.loading && <p role="status" className="text-sm text-muted-foreground"><ElapsedStatus label={`Loading ${result.name}`} category="policies" operationClock={result.operationClock} /></p>}
                       {result?.error && <ErrorDetails error={result.error} />}
                       {result?.html && <div className="max-h-[36rem] overflow-auto rounded-md border bg-background p-3" dangerouslySetInnerHTML={{__html:result.html}} />}
                       {!result && <p className="text-sm text-muted-foreground">Select an action to retrieve service data.</p>}

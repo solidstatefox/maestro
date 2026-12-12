@@ -1,7 +1,7 @@
 "use client";
 import { GRAPH, resolveGraph } from "@/constants";
 import { personalContext, selectPersonal, type PersonalRows, type PersonalTransportAuthority } from "@/lib/client-personal-sparql";
-import { parseSparqlBuilderBoolean, setActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue, type SparqlBuilderDialect, type SparqlBuilderTemplate } from "./sparql-builder-catalogue-store";
+import { parseSparqlBuilderBoolean, setActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue, type SparqlBuilderTemplate } from "./sparql-builder-catalogue-store";
 
 const NS="https://w3id.org/maestro/sparql-builder#";
 const RDF_TYPE="http://www.w3.org/1999/02/22-rdf-syntax-ns#type";

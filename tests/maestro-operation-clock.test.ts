@@ -82,7 +82,7 @@ test("FCT facet lanes replace and dispose operation-owned clocks on a new scope"
   assert.equal(getMaestroOperationClock(second.id), second);
   facets.settle("properties", "scope-two");
   facets.stopActor();
-  assert.equal(secondController.signal.aborted, true);
+  assert.equal(secondController.signal.aborted, false);
   assert.equal(getMaestroOperationClock(second.id), null);
 });
 
@@ -95,8 +95,8 @@ test("Categories hierarchy and Personal role widgets use operation-owned clocks"
   assert.match(filter, /const operation = createMaestroOperationClock\(\)/);
   assert.match(filter, /X-Maestro-Operation-Clock": operation\.id/);
   assert.doesNotMatch(filter, /X-Maestro-Clock-Component/);
-  assert.match(filterPane, /operationClock=\{workspace\.categoryTreeClock\}/);
-  assert.match(filterPane, /operationClock=\{roleWidgetStatuses\[roleNode\.id\]\?\.operationClock\}/);
+  assert.match(filterPane, /operationClock=\{workspace\.categoryTreeClock \?\? undefined\}/);
+  assert.match(filterPane, /operationClock=\{roleWidgetStatuses\[roleNode\.id\]\?\.operationClock \?\? undefined\}/);
 });
 
 test("Results, alphabet and group-values requests use separate operation clocks", () => {

@@ -506,6 +506,7 @@ export function useWorkspaceController() {
   useLayoutEffect(() => { navigationTransactions.start(); return () => navigationTransactions.stop(); }, [navigationTransactions]);
   const [facetRequests] = useState(createMaestroFacetRequestController);
   const [categoryTreeClock,setCategoryTreeClock] = useState<MaestroOperationClock | null>(null);
+  const [resultsOperationClock,setResultsOperationClock] = useState<MaestroOperationClock | null>(null);
   const facetRequestSnapshot = useSyncExternalStore(facetRequests.subscribe, facetRequests.getSnapshot, facetRequests.getSnapshot);
   useLayoutEffect(() => { facetRequests.startActor(); return () => facetRequests.stopActor(); }, [facetRequests]);
   // Close login-dependent overlays on confirmed logout. Capability gates in
@@ -4401,6 +4402,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
     // One controller owns both stages of this Results run. When the query,
     // endpoint, or page changes, cleanup aborts any in-flight client requests.
     const controller = new AbortController();
+    let operationClock: MaestroOperationClock | null = null;
     const requestQueryIdentity = `${queryGraphServer ?? ""}\u0000${queryCountXml}`;
 
     // Do not fetch the default tree while a shared query is restoring, or
@@ -4432,6 +4434,8 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
       const claimed = operations.controller.getSnapshot().query;
       if (claimed.key !== operationQueryKey || claimed.phase !== "executing") return;
       timerFired = true;
+      operationClock = createMaestroOperationClock();
+      setResultsOperationClock(operationClock);
       browserLog.debug("browse.results.debounce.fired", { component: "ResultsGate", code: "fired" });
       setIsSearching(true);
       setSearchError("");
@@ -4444,11 +4448,11 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
         const response = await (resultsQueryHasStatuses
           ? cachedFetchFct("/proxy/api/fct", {
               method: "POST", cache: "no-store", signal: controller.signal,
-              headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query", "x-maestro-order-results": orderResults ? "true" : "false", "Content-Type": "text/xml; charset=utf-8", ...componentRetryHeaders(retryResults) }, body: resultsRequestXml,
+              headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query", "x-maestro-order-results": orderResults ? "true" : "false", "Content-Type": "text/xml; charset=utf-8", "X-Maestro-Operation-Clock": operationClock.id, ...componentRetryHeaders(retryResults) }, body: resultsRequestXml,
             })
           : cachedFetchFct("/proxy/api/fct", {
               method: "POST", cache: "no-store",
-              headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query", "x-maestro-order-results": orderResults ? "true" : "false", "Content-Type": "text/xml; charset=utf-8",
+              headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query", "x-maestro-order-results": orderResults ? "true" : "false", "Content-Type": "text/xml; charset=utf-8", "X-Maestro-Operation-Clock": operationClock.id,
                 ...proxyDebugHeaders("results-search", `ResultsSearch:${proxyDebugFingerprint(resultsRequestXml)}`), ...componentRetryHeaders(retryResults) },
               body: resultsRequestXml, signal: controller.signal,
             }));
@@ -4516,6 +4520,8 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
       } finally {
         resultsBatchRequestPending.current = false;
         if (!cancelled) setIsSearching(false);
+        operationClock?.dispose();
+        setResultsOperationClock(current => current === operationClock ? null : current);
       }
     }, 350);
 
@@ -4526,6 +4532,8 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
       cancelled = true;
       clearTimeout(timer);
       controller.abort();
+      operationClock?.dispose();
+      setResultsOperationClock(current => current === operationClock ? null : current);
       // Cleanup runs before the replacement Results effect. A canceled old
       // request must not leave `isSearching` true if no new request can start.
       setIsSearching(false);

@@ -31,9 +31,9 @@ const toTerm = (value: Cell, bnode: (name: string) => string) => {
   if (value.type === "bnode") return rdf.blankNode(bnode(value.value));
   return value["xml:lang"] ? rdf.literal(value.value, value["xml:lang"]) : rdf.literal(value.value, rdf.namedNode(value.datatype || `${XSD}string`));
 };
-async function shapeRows(ctx:PersonalContext,shapes:readonly string[],signal:AbortSignal):Promise<Map<string,ShapeRead>> {
+async function shapeRows(ctx:PersonalContext,shapes:readonly string[],signal:AbortSignal,operationClockId?:string):Promise<Map<string,ShapeRead>> {
   return readShapeBatches(resolveGraph(GRAPH.SHACL_POLICIES,ctx.base),shapes,4001,
-    (query,requestSignal)=>selectPersonal(query,ctx,requestSignal,"QueryContextValidation:Shapes"),signal);
+    (query,requestSignal)=>selectPersonal(query,ctx,requestSignal,"QueryContextValidation:Shapes",undefined,undefined,undefined,undefined,operationClockId),signal);
 }
 function completeShape(rows:Map<string,ShapeRead>,shape:string):Row[]{
   const result=rows.get(shape);
@@ -90,7 +90,7 @@ function mergeReports(reports: ShaclValidationReport[]): ShaclValidationReport {
     violations:reports.flatMap(r=>r.violations), optionalMissing:reports.flatMap(r=>r.optionalMissing ?? []),
     unsupportedConstraints:reports.flatMap(r=>r.unsupportedConstraints), reportNTriples:reports.map(r=>r.reportNTriples??"").join("\n"), standard:"SHACL Core" };
 }
-export async function validateCurrentHistoryQuery(historyId: string, queryXml: string, signal: AbortSignal): Promise<ValidatedHistoryQuery> {
+export async function validateCurrentHistoryQuery(historyId: string, queryXml: string, signal: AbortSignal, operationClockId?: string): Promise<ValidatedHistoryQuery> {
   safe(historyId);
   const ctx=await personalContext();
   const historyGraph=safe(`${resolveGraph(GRAPH.HISTORY, ctx.base)}`);
@@ -99,7 +99,7 @@ export async function validateCurrentHistoryQuery(historyId: string, queryXml: s
   const visits=await selectPersonal(`PREFIX vfct: <${VFCT}> PREFIX bookmark: <${BOOKMARK}>
 SELECT ?root ?xml WHERE { GRAPH ${historyGraph} {
   ${safe(historyId)} a vfct:QueryHistoryVisit ; vfct:historyQueryXML ?xml ; bookmark:recalls ?root .
-} } LIMIT 2`,ctx,signal,"QueryContextValidation:History") as Row[];
+} } LIMIT 2`,ctx,signal,"QueryContextValidation:History",undefined,undefined,undefined,undefined,operationClockId) as Row[];
   if(visits.length!==1 || !visits[0].root?.value || !visits[0].xml?.value)
     throw new Error("Current History visit is missing its structured query RDF; legacy XML-only visits are unsupported.");
   const root=visits[0].root.value;safe(root);
@@ -108,7 +108,7 @@ SELECT ?root ?xml WHERE { GRAPH ${historyGraph} {
   const dataRows=await selectPersonal(`PREFIX vfct: <${VFCT}> PREFIX bookmark: <${BOOKMARK}> SELECT ?s ?p ?o WHERE { GRAPH ${historyGraph} {
     ${safe(historyId)} bookmark:recalls ${safe(root)} .
     ${safe(root)} (vfct:child|vfct:attribute)* ?s . ?s ?p ?o .
-  } } LIMIT 10001`, ctx,signal,"QueryContextValidation:Data") as Row[];
+  } } LIMIT 10001`, ctx,signal,"QueryContextValidation:Data",undefined,undefined,undefined,undefined,operationClockId) as Row[];
   if (!dataRows.length || dataRows.length >=10001) throw new Error("History query RDF is empty or incomplete.");
   const data:Triple[]=dataRows.filter(row=>row.s?.value && row.p?.value && row.o?.value!==undefined).map(row=>({
     subject:row.s.value!, predicate:row.p.value!, object:row.o.value!, type:row.o.type??"literal",datatype:row.o.datatype,lang:row.o["xml:lang"] }));
@@ -125,12 +125,12 @@ SELECT DISTINCT ?shape WHERE { GRAPH <${resolveGraph(GRAPH.SHACL_POLICIES, ctx.b
    EXISTS { ?shape sh:targetObjectsOf ?p . GRAPH ${historyGraph} { ?s ?p ${safe(root)} } }
  )
 } } ORDER BY ?shape LIMIT 101`;
-  const targets=await selectPersonal(targetQuery,ctx,signal,"QueryContextValidation:Targets");
+  const targets=await selectPersonal(targetQuery,ctx,signal,"QueryContextValidation:Targets",undefined,undefined,undefined,undefined,operationClockId);
   if(targets.length>=101) throw new Error("Too many query-context SHACL shapes; discovery incomplete.");
   if(!targets.length) throw new Error("No SHACL shape targets the current History query RDF. Seed the query-context shape.");
   const targetShapes=[...new Set(targets.map(target=>target.shape?.value??""))];
   if(targetShapes.some(shape=>!valid(shape)))throw new Error("Invalid query-context SHACL target.");
-  const loadedShapes=await shapeRows(ctx,targetShapes,signal);
+  const loadedShapes=await shapeRows(ctx,targetShapes,signal,operationClockId);
   const reports:ShaclValidationReport[]=[];
   for(const shape of targetShapes){signal.throwIfAborted();
     reports.push(await evaluate(shape,root,completeShape(loadedShapes,shape),data,personalShaclCacheScope(ctx)));}
@@ -170,7 +170,7 @@ SELECT ?provider ?shape (MAX(?envelopeFlag) AS ?envelope) WHERE {
    }
    VALUES ?envelopeFlag { 0 }
  }
-} GROUP BY ?provider ?shape ORDER BY ?provider ?shape LIMIT 101`,ctx,signal,"QueryContextValidation:Providers");
+} GROUP BY ?provider ?shape ORDER BY ?provider ?shape LIMIT 101`,ctx,signal,"QueryContextValidation:Providers",undefined,undefined,undefined,undefined,operationClockId);
   if(providerRows.length>=101) throw new Error("More than 100 query-target providers; discovery incomplete.");
   const matches:string[]=[];
   const providerErrors:string[]=[];

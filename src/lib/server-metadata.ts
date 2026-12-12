@@ -7,6 +7,8 @@ import { personalContext, selectPersonal, updatePersonal, askPersonal } from "@/
 import { maestroStorageGetPersistent, maestroStorageSetPersistent } from "@/lib/maestro-storage";
 import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";
 import { deflate, inflate } from "pako";
+import { rememberGraphServerCompilerProfile } from "./graph-server-compiler-profile-cache";
+import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";
 
 /** Graph server metadata via the one SPARQL endpoint; no server-specific API route. */
 type Binding = { value?: string };
@@ -194,7 +196,7 @@ export async function graphServerSoftware(
   transport: SparqlTransport = attributedSparqlFetch,
   requestTimeoutMs = 0,
 ): Promise<GraphServerSoftware> {
-  const query = `PREFIX bif: <bif:>
+  const query = `PREFIX bif: <http://www.openlinksw.com/schemas/bif#>
 SELECT
   (bif:sys_stat('st_dbms_name') AS ?product)
   (bif:sys_stat('st_dbms_ver') AS ?version)
@@ -257,8 +259,11 @@ export type BifFunctionMetadata = {
   flags: Record<string, BifMetadataTerm | null>;
   raw: Record<string, BifMetadataTerm | BifMetadataTerm[] | null>;
 };
+export type GraphServerCompilerCapabilities = { iriRank: boolean; bifContains: boolean; bifVector: boolean; bifSearchExcerpt: boolean };
+const EMPTY_COMPILER_CAPABILITIES: GraphServerCompilerCapabilities = { iriRank: false, bifContains: false, bifVector: false, bifSearchExcerpt: false };
 export type GraphServerMetadata = {
   schemaVersion: 3; endpoint: string; discoveredAt: string; software: GraphServerSoftware;
+  compilerCapabilities?: GraphServerCompilerCapabilities;
   reasoning: GraphServerReasoningCapabilities;
   bif: { complete: boolean; functionCount: number; registryFunctionCount?: number; functions: BifFunctionMetadata[]; issues?: { index: number; name: string; reason: string }[] };
   responseDigest: string;
@@ -355,6 +360,27 @@ function makeBifFunction(row: BifRow, metadataLength: number, aliasCount: number
  * vector through constant-index aref calls, not a variable index. */
 export type BifCatalogProgress = { functions: BifFunctionMetadata[]; functionCount: number; completedCount: number };
 export type BifCatalogBatchError = { phase: "discovery" | "metadata"; start: number; end: number; error: unknown };
+export async function discoverGraphServerCompilerCapabilities(endpoint: string, signal?: AbortSignal,
+  transport: SparqlTransport = attributedSparqlFetch, requestTimeoutMs = 0): Promise<GraphServerCompilerCapabilities> {
+  const probes: Array<[keyof GraphServerCompilerCapabilities, string]> = [
+    ["iriRank", "SELECT (<LONG::IRI_RANK>(<urn:maestro:iri-rank-probe>) AS ?value) WHERE {} LIMIT 1"],
+    ["bifContains", "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>\nASK { ?s ?p ?value . ?value bif:contains '\\"MAESTRO_PROBE\\"' }"],
+    ["bifVector", "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>\nSELECT (bif:vector('MAESTRO_PROBE') AS ?value) WHERE {} LIMIT 1"],
+    ["bifSearchExcerpt", "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>\nSELECT (bif:search_excerpt(bif:vector('MAESTRO_PROBE'), 'MAESTRO_PROBE') AS ?value) WHERE {} LIMIT 1"],
+  ];
+  const found = { ...EMPTY_COMPILER_CAPABILITIES };
+  for (const [capability, query] of probes) {
+    signal?.throwIfAborted();
+    try { await select(endpoint, query, signal, transport, requestTimeoutMs); found[capability] = true; }
+    catch (error) {
+      if (signal?.aborted) throw error;
+      if (isUnsupportedVirtuosoCapabilityError(error)) { found[capability] = false; continue; }
+      throw error;
+    }
+  }
+  return found;
+}
+
 export async function introspectGraphServerMetadata(endpoint: string, signal?: AbortSignal,
   transport: SparqlTransport = attributedSparqlFetch,
   onSoftware?: (software: GraphServerSoftware) => void,
@@ -383,6 +409,8 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     onSoftware?.(software);
     const discoveredAt = new Date().toISOString();
     const payload = { schemaVersion: 3 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES,
+      compilerCapabilities: EMPTY_COMPILER_CAPABILITIES,
+      compilerCapabilities: EMPTY_COMPILER_CAPABILITIES,
       bif: { complete: true, functionCount: 0, registryFunctionCount: 0, functions: [] as BifFunctionMetadata[], issues: [] as {index:number;name:string;reason:string}[] },
       responseDigest: await digestText(message) };
     return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
@@ -405,6 +433,8 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   onSoftware?.(software);
   onPhase?.("Probing inference, Same As, IFP and Sponger options");
   const reasoning = await discoverGraphServerReasoningCapabilities(endpoint, signal, transport, requestTimeoutMs);
+  onPhase?.("Probing optional SPARQL compiler capabilities");
+  const compilerCapabilities = await discoverGraphServerCompilerCapabilities(endpoint, signal, transport, requestTimeoutMs);
   onPhase?.("Enumerating the Virtuoso BIF catalog");
   const partialBifResult = async (error: unknown, responseDigest = ""): Promise<GraphServerMetadata> => {
     if (signal?.aborted) throw error;
@@ -412,7 +442,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     const issue = {index:-1,name:"",reason};
     onBifBatchError?.({phase:"discovery",start:-1,end:-1,error});
     const discoveredAt = new Date().toISOString();
-    const payload = {schemaVersion:3 as const,endpoint,discoveredAt,software,reasoning,
+    const payload = {schemaVersion:3 as const,endpoint,discoveredAt,software,reasoning,compilerCapabilities,
       bif:{complete:false,functionCount:0,functions:[] as BifFunctionMetadata[],issues:[issue]},
       responseDigest:await digestText([responseDigest,reason].join("\\n"))};
     return {...payload,metadataDigest:await digestText(JSON.stringify(payload))};
@@ -431,7 +461,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   // Do not infer it again from the registry count response.
   if (count === 0) {
     const discoveredAt = new Date().toISOString();
-    const payload = { schemaVersion: 3 as const, endpoint, discoveredAt, software, reasoning,
+    const payload = { schemaVersion: 3 as const, endpoint, discoveredAt, software, reasoning, compilerCapabilities,
       bif: { complete: true, functionCount: 0, registryFunctionCount: 0, functions: [] as BifFunctionMetadata[], issues: [] as {index:number;name:string;reason:string}[] },
       responseDigest: await digestText(countResult.__responseDigest ?? "") };
     return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
@@ -567,7 +597,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     }
   }
   const discoveredAt = new Date().toISOString();
-  const payload = { schemaVersion: 3 as const, endpoint, discoveredAt, software, reasoning,
+  const payload = { schemaVersion: 3 as const, endpoint, discoveredAt, software, reasoning, compilerCapabilities,
     bif: { complete: bifIssues.length === 0 && functions.length === count, functionCount: functions.length,
       registryFunctionCount: count, functions, issues: bifIssues },
     responseDigest: await digestText(responseDigests.join("\n")) };
@@ -591,6 +621,9 @@ export function rememberGraphServerMetadata(metadata: GraphServerMetadata): void
   if (metadata.schemaVersion !== 3 || metadata.reasoning?.complete !== true || metadata.bif.functionCount !== metadata.bif.functions.length)
     throw new Error("Graph Server metadata must have a consistent validated BIF function count before caching.");
   graphServerMetadataCache.set(metadata.endpoint.trim(), metadata);
+  const profile: GraphServerCompilerProfile = { endpoint: metadata.endpoint, software: metadata.software,
+    capabilities: metadata.compilerCapabilities ?? EMPTY_COMPILER_CAPABILITIES };
+  rememberGraphServerCompilerProfile(profile);
 }
 
 function validateGraphServerMetadata(metadata: GraphServerMetadata, endpoint: string): Promise<boolean> {

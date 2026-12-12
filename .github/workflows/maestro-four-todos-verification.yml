@@ -48,6 +48,7 @@ on:
       - 'tests/maestro-graph-server-reasoning-capabilities.test.cjs'
       - 'src/canvas/left/personal-numeric-facet.tsx'
       - 'tests/maestro-full-remediation-acceptance.test.cjs'
+      - 'tests/maestro-20261212-followup-todos.test.cjs'
       - 'src/lib/maestro-query-execution-clock.ts'
       - 'src/lib/app-lifecycle/kind-discovery.ts'
       - 'src/lib/client-query-events.ts'
@@ -126,3 +127,5 @@ jobs:
         run: node --import tsx --test tests/maestro-browse-sort-toolbar.test.ts
       - name: Full remediation acceptance regressions
         run: node --import tsx --test tests/maestro-full-remediation-acceptance.test.cjs
+      - name: December 12 follow-up TODO regressions
+        run: node --import tsx --test tests/maestro-20261212-followup-todos.test.cjs

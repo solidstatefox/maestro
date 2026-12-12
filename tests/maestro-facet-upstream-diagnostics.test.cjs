@@ -49,7 +49,7 @@ for(const [status,statusText,proxyStatus] of [[405,'Not Allowed',405],[500,'Inte
   const result=parser.parseFctResponse(await make().text());
   assert.equal(result.viewType,'error');assert.equal(result.incomplete,true);assert.equal(result.results.length,0);
   const diagnostic=result.error;
-  assert.ok(diagnostic.startsWith(`fct: Virtuoso HTTP ${status} ${statusText}`));
+  assert.ok(diagnostic.startsWith(`fct: Graph server HTTP ${status} ${statusText}`));
   assert.ok(diagnostic.includes('Upstream response body:\n'+body+'\n\nSPARQL submitted by Maestro:'));
   assert.ok(diagnostic.includes(`Upstream HTTP ${status} ${statusText}`));
   assert.ok(diagnostic.includes('allow: GET, HEAD'));assert.ok(diagnostic.includes('x-sql-state: S1000'));assert.ok(diagnostic.includes('x-exec-milliseconds: 120'));assert.ok(diagnostic.includes('x-sql-message: original SQL message'));

@@ -35,11 +35,11 @@ export function rdfTripleIdentity<T extends SparqlRdfBinding>(triple: SparqlRdfT
 export function rdfTripleSetDifference<T extends SparqlRdfBinding>(
   linkedData: readonly SparqlRdfTriple<T>[],
   describe: readonly SparqlRdfTriple<T>[],
-): T[] {
+): SparqlRdfTriple<T>[] {
   const existing = new Set(describe.map(rdfTripleIdentity));
   return linkedData.filter(triple => !existing.has(rdfTripleIdentity(triple))).map(triple => ({
-    subject: normalizeRdfBinding(triple.subject),
-    predicate: normalizeRdfBinding(triple.predicate),
-    object: normalizeRdfBinding(triple.object),
-  })) as T[];
+    subject: normalizeRdfBinding(triple.subject) as T,
+    predicate: normalizeRdfBinding(triple.predicate) as T,
+    object: normalizeRdfBinding(triple.object) as T,
+  }));
 }

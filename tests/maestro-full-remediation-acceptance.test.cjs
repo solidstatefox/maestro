@@ -38,6 +38,11 @@ test('Personal facet requests and headers map to their own execution clock, not 
   assert.match(client,/subscribeMaestroQueryEvents\(telemetryId, clockScope,[\s\S]*componentClockScope, \(\) => observeDispatchedQuery\(init\?\.signal\)\)/);
 });
 
+test('ElapsedStatus clears its dispatched state when an operation-owned clock is reset',()=>{
+  const status = read('src/components/ui/elapsed-status.tsx');
+  assert.match(status,/setHasDispatched\(operationClock\.isRunning\(\) \|\| nextElapsed > 0\)/);
+  assert.doesNotMatch(status,/setHasDispatched\(previous => previous \|\| operationClock\.isRunning\(\)/);
+});
 test('A scoped execution clock can be reset without disturbing other components',()=>{
   const js = ts.transpileModule(read('src/lib/maestro-query-execution-clock.ts'),
     {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;

@@ -276,7 +276,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                         >
                           {isLoadingClasses || (categoriesTreeMode && isLoadingCategoryTree)
                             ? <span className="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-                                {isLoadingClasses ? <ElapsedStatus label="Fetching categories" category="categories" clockScope="categories" requestWaves={2} /> : null}
+                                {isLoadingClasses ? <ElapsedStatus label="Fetching categories" category="categories" operationClock={workspace.facetRequests.getClock("categories")} requestWaves={2} /> : null}
                                 {categoriesTreeMode && isLoadingCategoryTree ? <ElapsedStatus label="Building tree" category="categories" clockScope="categoryTree" /> : null}
                               </span>
                             : classFacetError

@@ -140,3 +140,18 @@ test("Personal Status and live Status reads use operation-owned clocks", () => {
   assert.doesNotMatch(statusWidget, /clockScope="statuses"/);
   assert.match(fct, /X-Maestro-Operation-Clock":operationClockId/);
 });
+
+test("Query context SHACL validation owns and propagates its operation clock", () => {
+  const context = fs.readFileSync("src/lib/app-lifecycle/query-context.ts", "utf8");
+  const shacl = fs.readFileSync("src/lib/client-query-shacl.ts", "utf8");
+  const workspace = fs.readFileSync("src/canvas/utils/workspace-controller.tsx", "utf8");
+  const center = fs.readFileSync("src/canvas/center/pane.tsx", "utf8");
+  assert.match(context, /operationClock=createMaestroOperationClock\(\)/);
+  assert.match(context, /operationClockId:event\.operationClockId/);
+  assert.match(context, /getClock:\(\)=>operationClock/);
+  assert.match(shacl, /operationClockId\?: string/);
+  assert.match(shacl, /QueryContextValidation:History[\s\S]*?operationClockId/);
+  assert.match(workspace, /queryContextClock: queryContextController\.getClock\(\)/);
+  assert.match(center, /operationClock=\{workspace\.queryContextClock\}/);
+  assert.doesNotMatch(center, /clockScope="component:query-context"/);
+});

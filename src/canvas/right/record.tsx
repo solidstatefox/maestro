@@ -32,6 +32,9 @@ export function useRecordCoreState() {
   }, [blankNodeContext]);
   const [describedRecord, setDescribedRecord] = useState<RecordValueTerm[]>([]);
   const [selectedRecordCategory, setSelectedRecordCategory] = useState("");
+  const [includeLinkedData, setIncludeLinkedData] = useState(false);
+  const [linkedDataImportGraph, setLinkedDataImportGraph] = useState("");
+  const [linkedDataImportError, setLinkedDataImportError] = useState("");
   const [describedRecordUri, setDescribedRecordUri] = useState("");
   // One authoritative SELECT snapshot feeds both Default and graph-stored XSLT formats.
   // Keep its XML, record identity, and completion flag together to prevent stale formatting.
@@ -57,7 +60,7 @@ export function useRecordCoreState() {
   );
   const recordAuthors = recordGraphAuthors.filter((entry) => graphsInSelectedFamily.includes(entry.graph));
 
-  return { blankNodeContext, chooseBlankNodeSibling, explicitBlankNodeAnchor, setExplicitBlankNodeAnchor, blankNodeResponse, setBlankNodeResponse, activeBlankNodeTab, setActiveBlankNodeTab, describedRecord, setDescribedRecord, describedRecordUri, setDescribedRecordUri, recordDescriptionSnapshot, setRecordDescriptionSnapshot, selectedRecordCategory, setSelectedRecordCategory, recordGraphs, setRecordGraphs, selectedRecordGraph, setSelectedRecordGraph, selectedRecordAuthor, setSelectedRecordAuthor, recordGraphError, setRecordGraphError, loadingRecordGraphs, setLoadingRecordGraphs, loadingRecordAuthors, setLoadingRecordAuthors, recordAuthorError, setRecordAuthorError, recordGraphAuthors, setRecordGraphAuthors, recordGraphOptions, graphsInSelectedFamily, recordAuthors, recordGraphFamily };
+  return { blankNodeContext, chooseBlankNodeSibling, explicitBlankNodeAnchor, setExplicitBlankNodeAnchor, blankNodeResponse, setBlankNodeResponse, activeBlankNodeTab, setActiveBlankNodeTab, describedRecord, setDescribedRecord, describedRecordUri, setDescribedRecordUri, recordDescriptionSnapshot, setRecordDescriptionSnapshot, selectedRecordCategory, setSelectedRecordCategory, includeLinkedData, setIncludeLinkedData, linkedDataImportGraph, setLinkedDataImportGraph, linkedDataImportError, setLinkedDataImportError, recordGraphs, setRecordGraphs, selectedRecordGraph, setSelectedRecordGraph, selectedRecordAuthor, setSelectedRecordAuthor, recordGraphError, setRecordGraphError, loadingRecordGraphs, setLoadingRecordGraphs, loadingRecordAuthors, setLoadingRecordAuthors, recordAuthorError, setRecordAuthorError, recordGraphAuthors, setRecordGraphAuthors, recordGraphOptions, graphsInSelectedFamily, recordAuthors, recordGraphFamily };
 }
 
 export type RecordService = { uri: string; label: string; operations: { uri: string; label: string; requires: string[] }[] };

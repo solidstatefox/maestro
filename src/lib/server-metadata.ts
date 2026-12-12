@@ -260,7 +260,7 @@ export type BifFunctionMetadata = {
 export type GraphServerMetadata = {
   schemaVersion: 3; endpoint: string; discoveredAt: string; software: GraphServerSoftware;
   reasoning: GraphServerReasoningCapabilities;
-  bif: { complete: true; functionCount: number; functions: BifFunctionMetadata[] };
+  bif: { complete: boolean; functionCount: number; registryFunctionCount?: number; functions: BifFunctionMetadata[]; issues?: { index: number; name: string; reason: string }[] };
   responseDigest: string;
   metadataDigest: string;
 };
@@ -379,7 +379,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     onSoftware?.(software);
     const discoveredAt = new Date().toISOString();
     const payload = { schemaVersion: 3 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES,
-      bif: { complete: true as const, functionCount: 0, functions: [] as BifFunctionMetadata[] },
+      bif: { complete: true, functionCount: 0, registryFunctionCount: 0, functions: [] as BifFunctionMetadata[], issues: [] as {index:number;name:string;reason:string}[] },
       responseDigest: await digestText(message) };
     return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
   }
@@ -394,7 +394,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     onSoftware?.(software);
     const discoveredAt = new Date().toISOString();
     const payload = { schemaVersion: 3 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES,
-      bif: { complete: true as const, functionCount: 0, functions: [] as BifFunctionMetadata[] },
+      bif: { complete: true, functionCount: 0, registryFunctionCount: 0, functions: [] as BifFunctionMetadata[], issues: [] as {index:number;name:string;reason:string}[] },
       responseDigest: await digestText(JSON.stringify(software)) };
     return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
   }
@@ -411,7 +411,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   if (count === 0) {
     const discoveredAt = new Date().toISOString();
     const payload = { schemaVersion: 3 as const, endpoint, discoveredAt, software, reasoning,
-      bif: { complete: true as const, functionCount: 0, functions: [] as BifFunctionMetadata[] },
+      bif: { complete: true, functionCount: 0, registryFunctionCount: 0, functions: [] as BifFunctionMetadata[], issues: [] as {index:number;name:string;reason:string}[] },
       responseDigest: await digestText(countResult.__responseDigest ?? "") };
     return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
   }
@@ -420,6 +420,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   // indexes instead of returning an unbound value.
   const BIF_ENUMERATION_BATCH_SIZE = 32;
   const rows: BifRow[] = [];
+  const bifIssues: {index:number;name:string;reason:string}[] = [];
   const responseDigests = [countResult.__responseDigest ?? ""];
   for (let start = 0; start < count; start += BIF_ENUMERATION_BATCH_SIZE) {
     const end = Math.min(count, start + BIF_ENUMERATION_BATCH_SIZE);
@@ -439,14 +440,18 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
       const discovery = await select(endpoint, discoveryQuery, signal, transport, requestTimeoutMs);
       const discoveryRows = discovery.results?.bindings as BifRow[] | undefined;
       if (!discoveryRows) throw new Error(`Virtuoso BIF discovery returned no bindings for registry entries ${start}–${end - 1}.`);
-      if (discoveryRows.length !== indices.length)
-        onBifBatchError?.({phase:"discovery",start,end:end-1,error:new Error(`Partial HTTP-success response: ${discoveryRows.length} of ${indices.length} registry rows returned.`)});
+      if (discoveryRows.length !== indices.length) {
+        const error = new Error(`Partial HTTP-success response: ${discoveryRows.length} of ${indices.length} registry rows returned.`);
+        bifIssues.push({index:start,name:"",reason:error.message});
+        onBifBatchError?.({phase:"discovery",start,end:end-1,error});
+      }
       // Keep every valid row from a partial 200 response instead of discarding
       // the entire batch because one registry entry was omitted.
       rows.push(...discoveryRows);
       responseDigests.push(discovery.__responseDigest ?? "");
     } catch (error) {
       if (signal?.aborted) throw error;
+      bifIssues.push({index:start,name:"",reason:error instanceof Error ? error.message : String(error)});
       onBifBatchError?.({phase:"discovery",start,end:end-1,error});
     }
   }
@@ -458,12 +463,16 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     const registryIndex = integerTerm(term(row.listedIndex));
     const metadataLength = integerTerm(term(row.metadataLength));
     const aliasCount = integerTerm(term(row.aliasCount));
-    if (!canonicalName || registryIndex === null || registryIndex < 0 || registryIndex >= count ||
+    if (!canonicalName || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(canonicalName) || registryIndex === null || registryIndex < 0 || registryIndex >= count ||
         seenRegistryIndices.has(registryIndex) || metadataLength === null || metadataLength < 4 ||
         metadataLength > 256 || metadataLength % 2 !== 0 || aliasCount === null || aliasCount < 0 ||
         aliasCount > 128 || aliasCount % 2 !== 0 || byName.has(canonicalName)) {
       const index = registryIndex !== null && registryIndex >= 0 ? registryIndex : -1;
-      onBifBatchError?.({phase:"discovery",start:index,end:index,error:new Error("Skipped a duplicate, malformed, or unsupported BIF registry row.")});
+      const reason = canonicalName && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(canonicalName)
+        ? "Registry name is not a valid executable BIF identifier; entry was excluded."
+        : "Skipped a duplicate, malformed, or unsupported BIF registry row.";
+      bifIssues.push({index,name:canonicalName,reason});
+      onBifBatchError?.({phase:"discovery",start:index,end:index,error:new Error(reason)});
       continue;
     }
     seenRegistryIndices.add(registryIndex);
@@ -486,22 +495,26 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
         responseDigests.push(details.__responseDigest ?? "");
         const detailRows = details.results?.bindings as BifRow[] | undefined;
         if (!detailRows) throw new Error("Virtuoso BIF metadata details returned no bindings.");
-        if (detailRows.length !== functionIndices.length)
-          onBifBatchError?.({phase:"metadata",start:functionIndices[0] ?? -1,end:functionIndices[functionIndices.length-1] ?? -1,
-            error:new Error(`Partial HTTP-success response: ${detailRows.length} of ${functionIndices.length} detail rows returned.`)});
+        if (detailRows.length !== functionIndices.length) {
+          const error = new Error(`Partial HTTP-success response: ${detailRows.length} of ${functionIndices.length} detail rows returned.`);
+          bifIssues.push({index:functionIndices[0] ?? -1,name:"",reason:error.message});
+          onBifBatchError?.({phase:"metadata",start:functionIndices[0] ?? -1,end:functionIndices[functionIndices.length-1] ?? -1,error});
+        }
         for (const detail of detailRows) {
           const canonicalName = term(detail.listedName)?.value ?? "";
           const entry = byName.get(canonicalName);
           if (!entry || entry.metadataLength !== group.metadataLength || entry.aliasCount !== group.aliasCount) {
-            onBifBatchError?.({phase:"metadata",start:functionIndices[0] ?? -1,end:functionIndices[functionIndices.length-1] ?? -1,
-              error:new Error("Skipped a BIF detail row that did not match the discovered registry shape.")});
+            const error = new Error("Skipped a BIF detail row that did not match the discovered registry shape.");
+            bifIssues.push({index:functionIndices[0] ?? -1,name:canonicalName,reason:error.message});
+            onBifBatchError?.({phase:"metadata",start:functionIndices[0] ?? -1,end:functionIndices[functionIndices.length-1] ?? -1,error});
             continue;
           }
           const aliases = Array.from({ length: group.aliasCount }, (_, aliasIndex) =>
             term(detail["alias" + aliasIndex])).filter((value): value is BifMetadataTerm => value !== null);
           if (aliases.length !== group.aliasCount) {
-            onBifBatchError?.({phase:"metadata",start:functionIndices[0] ?? -1,end:functionIndices[functionIndices.length-1] ?? -1,
-              error:new Error(`Skipped incomplete alias metadata for ${canonicalName}.`)});
+            const error = new Error(`Skipped incomplete alias metadata for ${canonicalName}.`);
+            bifIssues.push({index:functionIndices[0] ?? -1,name:canonicalName,reason:error.message});
+            onBifBatchError?.({phase:"metadata",start:functionIndices[0] ?? -1,end:functionIndices[functionIndices.length-1] ?? -1,error});
             continue;
           }
           entry.row = detail;
@@ -513,17 +526,29 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
         onBifProgress?.({functions:completed,functionCount:count,completedCount:completed.length});
       } catch (error) {
         if (signal?.aborted) throw error;
+        bifIssues.push({index:group.functionIndices[offset] ?? -1,name:"",reason:error instanceof Error ? error.message : String(error)});
         onBifBatchError?.({phase:"metadata",start:offset,end:Math.min(group.functionIndices.length,offset+BIF_ENUMERATION_BATCH_SIZE)-1,error});
       }
     }
   }
-  const functions = [...byName.values()].filter(entry => entry.detailsLoaded)
-    .map(({ row, metadataLength, aliasCount, aliases }) => makeBifFunction(row, metadataLength, aliasCount, aliases));
-  if (functions.length !== count)
-    throw new Error(`Virtuoso BIF catalog partially loaded: ${functions.length} of ${count} functions are available. Successful batches were retained; failed batches were logged.`);
+  const functions: BifFunctionMetadata[] = [];
+  for (const [name, entry] of byName) {
+    const index = integerTerm(term(entry.row.listedIndex)) ?? -1;
+    if (!entry.detailsLoaded) {
+      bifIssues.push({index,name,reason:"BIF metadata details were not returned."});
+      continue;
+    }
+    try { functions.push(makeBifFunction(entry.row, entry.metadataLength, entry.aliasCount, entry.aliases)); }
+    catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      bifIssues.push({index,name,reason});
+      onBifBatchError?.({phase:"metadata",start:index,end:index,error});
+    }
+  }
   const discoveredAt = new Date().toISOString();
   const payload = { schemaVersion: 3 as const, endpoint, discoveredAt, software, reasoning,
-    bif: { complete: true as const, functionCount: count, functions },
+    bif: { complete: bifIssues.length === 0 && functions.length === count, functionCount: functions.length,
+      registryFunctionCount: count, functions, issues: bifIssues },
     responseDigest: await digestText(responseDigests.join("\n")) };
   return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
 }
@@ -542,15 +567,16 @@ export function getCachedGraphServerMetadata(endpoint: string): GraphServerMetad
 
 /** Hydrate or replace the process-local catalog from a validated source. */
 export function rememberGraphServerMetadata(metadata: GraphServerMetadata): void {
-  if (metadata.schemaVersion !== 3 || metadata.reasoning?.complete !== true || metadata.bif.complete !== true || metadata.bif.functionCount !== metadata.bif.functions.length)
+  if (metadata.schemaVersion !== 3 || metadata.reasoning?.complete !== true || metadata.bif.functionCount !== metadata.bif.functions.length)
     throw new Error("Only a complete Graph Server metadata catalog can be cached.");
   graphServerMetadataCache.set(metadata.endpoint.trim(), metadata);
 }
 
 function validateGraphServerMetadata(metadata: GraphServerMetadata, endpoint: string): Promise<boolean> {
   if (metadata.schemaVersion !== 3 || metadata.endpoint !== endpoint ||
-      metadata.reasoning?.complete !== true || !Array.isArray(metadata.reasoning.inferenceRuleSets) || !Array.isArray(metadata.reasoning.sameAsValues) || !Array.isArray(metadata.reasoning.ifpValues) || !Array.isArray(metadata.reasoning.spongerModes) || metadata.bif?.complete !== true || !Array.isArray(metadata.bif.functions) ||
-      metadata.bif.functionCount !== metadata.bif.functions.length) return Promise.resolve(false);
+      metadata.reasoning?.complete !== true || !Array.isArray(metadata.reasoning.inferenceRuleSets) || !Array.isArray(metadata.reasoning.sameAsValues) || !Array.isArray(metadata.reasoning.ifpValues) || !Array.isArray(metadata.reasoning.spongerModes) || typeof metadata.bif?.complete !== "boolean" || !Array.isArray(metadata.bif.functions) ||
+      metadata.bif.functionCount !== metadata.bif.functions.length ||
+      (metadata.bif.registryFunctionCount !== undefined && (!Number.isSafeInteger(metadata.bif.registryFunctionCount) || metadata.bif.registryFunctionCount < metadata.bif.functionCount))) return Promise.resolve(false);
   const { metadataDigest, ...payload } = metadata;
   return digestText(JSON.stringify(payload)).then(digest => Boolean(metadataDigest && digest === metadataDigest)).catch(() => false);
 }
@@ -671,7 +697,7 @@ export async function loadGraphServerBifCatalog(endpoint: string, options: {
     options.transport ?? attributedSparqlFetch, options.onSoftware, options.onProgress,
     options.onBatchError, options.requestTimeoutMs ?? 0,
     options.scope ?? {tab:"view",ribbon:"perspectives"});
-  return {functions:metadata.bif.functions,functionCount:metadata.bif.functionCount,
+  return {functions:metadata.bif.functions,functionCount:metadata.bif.registryFunctionCount ?? metadata.bif.functionCount,
     completedCount:metadata.bif.functions.length};
 }
 

@@ -674,14 +674,23 @@ function fullTextPatterns(searchText: string, textProperty: string | undefined, 
   const textObject = variable(fctTextValueVar(rootBinding).slice(1));
   const textPredicate = variable(fctTextPredicateVar(rootBinding).slice(1));
   const resourceType = variable(fctTextResourceTypeVar(rootBinding).slice(1));
+  const portableTextFilters: SparqlExpression[] = tokens.map((token): SparqlExpression => ({
+    kind: "function",
+    name: "CONTAINS",
+    args: [
+      { kind: "function", name: "LCASE", args: [{ kind: "function", name: "STR", args: [termExpr(textObject)] }] },
+      termExpr(literalTerm(token.toLowerCase())),
+    ],
+  }));
+  const portableTextExpression = portableTextFilters.slice(1).reduce(
+    (left, right) => binary("&&", left, right),
+    portableTextFilters[0],
+  );
   const patterns: SparqlPattern[] = [
     { kind: "triple", subject: variable(rootBinding), predicate: textPredicate, object: textObject },
-    ...(strategy === "virtuoso-bif" && search ? [{ kind: "full-text", value: textObject, search } satisfies SparqlPattern] : [{
-      kind: "filter", expression: tokens.map(token => ({ kind: "function", name: "CONTAINS", args: [
-        { kind: "function", name: "LCASE", args: [{ kind: "function", name: "STR", args: [termExpr(textObject)] }] },
-        termExpr(literalTerm(token.toLowerCase())),
-      ] } satisfies SparqlExpression)).reduce((left, right) => binary("&&", left, right)),
-    } satisfies SparqlPattern]),
+    ...(strategy === "virtuoso-bif" && search
+      ? [{ kind: "full-text", value: textObject, search } satisfies SparqlPattern]
+      : [{ kind: "filter", expression: portableTextExpression } satisfies SparqlPattern]),
     ...(exact ? [{ kind: "filter", expression: binary("=",
       { kind: "function", name: "LCASE", args: [{ kind: "function", name: "STR", args: [termExpr(textObject)] }] },
       termExpr(literalTerm(searchText.toLowerCase()))) } satisfies SparqlPattern] : []),

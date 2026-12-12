@@ -492,7 +492,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                               aria-live="polite"
                             >
                               {roleWidgetStatuses[roleNode.id]?.loading ?? true
-                                ? <ElapsedStatus label="Updating…" category="roles" clockScope="personal" />
+                                ? <ElapsedStatus label="Updating…" category="roles" operationClock={roleWidgetStatuses[roleNode.id]?.operationClock} />
                                 : roleWidgetStatuses[roleNode.id]?.error
                                   ? "Update failed"
                                   : shortenCount(roleWidgetStatuses[roleNode.id]?.count ?? 0)}

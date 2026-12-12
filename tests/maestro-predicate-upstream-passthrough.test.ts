@@ -49,10 +49,10 @@ test("invalid upstream HTTP 200 can be rejected as proxy 502 without losing HTTP
   const upstream = new Response("<html>broken & partial</html>",{status:200});
   const forwarded = predicateAnalyticsUpstreamFailure({phase:"counts",response:upstream,
     body:"<html>broken & partial</html>",query:"SELECT ...",endpoint:"https://example.org/sparql",
-    proxyStatus:502,explanation:"Invalid SPARQL Results JSON returned by Virtuoso"}).toResponse();
+    proxyStatus:502,explanation:"Invalid SPARQL Results JSON returned by graph server"}).toResponse();
   assert.equal(forwarded.status,502);
   assert.equal(forwarded.headers.get("x-maestro-upstream-status"),"200");
-  assert.match(await forwarded.text(),/Invalid SPARQL Results JSON returned by Virtuoso/);
+  assert.match(await forwarded.text(),/Invalid SPARQL Results JSON returned by graph server/);
 });
 
 test("full response diagnostics are not truncated, but secrets are redacted", async () => {

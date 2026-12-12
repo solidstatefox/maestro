@@ -81,7 +81,6 @@ function catalogueFromTriples(triples:readonly Triple[],digest:string):SparqlBui
  const templateIds=new Set(templates.map(t=>t.id));
  for(const template of templates)if(template.fallback&&!templateIds.has(template.fallback))throw new Error(`Builder template ${template.id} has an unknown fallback.`);
  const subclassPredicate="http://www.w3.org/2000/01/rdf-schema#subClassOf";
- const rawProfiles=types("GSProfile");
  const profiles:SparqlBuilderProfile[]=rawProfiles.map(id=>{
   const brand=one(id,"https://schema.org/brand"),versionMajor=values(id,"https://schema.org/softwareVersion").map(Number);
   if(!["unknown","virtuoso","graphdb"].includes(brand)||versionMajor.some(v=>!Number.isInteger(v)||v<1||v>99))

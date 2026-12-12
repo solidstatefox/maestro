@@ -144,10 +144,16 @@ async function readPersonalCatalogue(signal?:AbortSignal,authority:PersonalTrans
 /** Startup hydration is intentionally source-first: Personal Graph Server -> IndexedDB -> memory. */
 export async function hydrateSparqlBuilderCatalogue(signal?:AbortSignal):Promise<SparqlBuilderCatalogue>{
  signal?.throwIfAborted();
+ // Always re-pull from the authoritative Personal Graph Server, then compare
+ // the content digest with the last accepted version. Local cache presence is
+ // never treated as evidence that the source is unchanged.
  const record=await readPersonalCatalogue(signal,"personal-initialization");
  signal?.throwIfAborted();
+ const previous=memory.get(record.key)??await readIndexed(record.key);
+ const unchanged=previous?.digest===record.digest;
  const catalogue=catalogueFromTriples(record.triples,record.digest);
- await writeIndexed(record);signal?.throwIfAborted();
+ if(!unchanged)await writeIndexed(record);
+ signal?.throwIfAborted();
  memory.set(record.key,record);setActiveSparqlBuilderCatalogue(catalogue);
  return catalogue;
 }

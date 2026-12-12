@@ -98,6 +98,23 @@ export function createBrowseSortToggleDefinitions(
     .map(toggle=>Object.freeze({...toggle,sparql:toggle.sparql.replace("{nodeId}",carrierNodeId),onSort}));
 }
 
+export function createBrowseSortToggleDefinitions(
+  profile:GraphServerCompilerProfile|null|undefined,
+  carrierNodeId:string,
+  onSort:(sparql:string,direction:"ASC"|"DESC")=>void,
+):SortToggleDefinition[]{
+  if(!/^[a-z][a-z0-9]*$/.test(carrierNodeId))return [];
+  const builder=createSparqlBuilder(profile);
+  if(!builder.supportsIriRank)return [];
+  const catalogue=getActiveSparqlBuilderCatalogue();
+  if(!catalogue)return [];
+  const {brand,major}=identity(profile);
+  const selected=catalogue.profiles.find(p=>p.brand===brand&&p.versionMajor.includes(major??-1));
+  if(!selected)return [];
+  return selected.sortToggles.filter(toggle=>toggle.requiresCapability.every(cap=>capabilityAvailable(profile,cap)))
+    .map(toggle=>Object.freeze({...toggle,sparql:toggle.sparql.replace("{nodeId}",carrierNodeId),onSort}));
+}
+
 export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):SparqlBuilder {
   const {brand,major}=identity(profile);
   const virtuoso=brand==="virtuoso"&&verifiedVirtuoso(profile,major);

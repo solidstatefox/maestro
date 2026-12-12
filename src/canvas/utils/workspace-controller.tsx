@@ -5750,14 +5750,14 @@ setGraphFacets(graphs);
         let displayXml = record.xml;
         setLinkedDataImportError("");
         if (includeLinkedData && selectedRecordTermType === "uri") {
-          if (record.linkedData?.status !== "complete") {
+          if (record.dereferencedData?.status !== "complete") {
             setLinkedDataImportGraph("");
-            setLinkedDataImportError(record.linkedData?.error || "Linked Data dereferencing did not complete; the graph-server Record remains available.");
+            setLinkedDataImportError(record.dereferencedData?.error || "Dereferenced data retrieval did not complete; the graph-server Record remains available.");
             displayRows = record.rows.filter(row => row.sources?.includes("graph-server"));
-            displayXml = record.xml.replace(/<fct:row sources="linked-data">[\s\S]*?<\/fct:row>/g, "");
+            displayXml = record.xml.replace(/<fct:row sources="dereferenced-data">[\s\S]*?<\/fct:row>/g, "");
           } else {
             try {
-              const graphIri = await persistLinkedDataRecordImport(selectedUri, record.linkedDataImportTriples, controller.signal);
+              const graphIri = await persistLinkedDataRecordImport(selectedUri, record.dereferencedTripleDelta, controller.signal);
               if (cancelled || controller.signal.aborted) return;
               setLinkedDataImportGraph(graphIri);
               const categoryMatched = selectedRecordCategory && record.rows.some(row =>
@@ -5779,8 +5779,8 @@ setGraphFacets(graphs);
                 } else {
                   displayRows = categoryRecord.rows;
                   displayXml = categoryRecord.xml;
-                  record = { ...categoryRecord, linkedData: record.linkedData,
-                    linkedDataImportTriples: record.linkedDataImportTriples };
+                  record = { ...categoryRecord, dereferencedData: record.dereferencedData,
+                    dereferencedTripleDelta: record.dereferencedTripleDelta };
                 }
               }
             } catch (error) {
@@ -5788,7 +5788,7 @@ setGraphFacets(graphs);
               setLinkedDataImportGraph("");
               setLinkedDataImportError(error instanceof Error ? error.message : String(error));
               displayRows = record.rows.filter(row => row.sources?.includes("graph-server"));
-              displayXml = record.xml.replace(/<fct:row sources="linked-data">[\s\S]*?<\/fct:row>/g, "");
+              displayXml = record.xml.replace(/<fct:row sources="dereferenced-data">[\s\S]*?<\/fct:row>/g, "");
             }
           }
         } else {

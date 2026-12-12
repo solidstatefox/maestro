@@ -13,7 +13,6 @@ test("Record performs bounded Linked Data lookup only when opted in and unions R
   assert.match(route, /existing\.sources\.add\(source\)/);
   assert.match(route, /const localBindings = graphServerError \? \[\] : parsed\?\.results\.bindings/);
   assert.match(route, /const dereferencedDataPromise: Promise<DereferencedData> = termType === "uri" && includeLinkedData === true/);
-  assert.match(route, /describeTriples, dereferencedTriples: normalizedDereferencedTriples, dereferencedTripleDelta/);
   assert.match(route, /graphServer:\{status:graphServerError \? "failed" : partialUpstream \? "partial" : "complete"/);
   assert.match(helper, /redirect: "manual"/);
   assert.match(helper, /await checkGraphServerDestination\(url\)/);

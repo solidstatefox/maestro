@@ -1,18 +1,18 @@
 import { checkGraphServerDestination, permittedGraphServerTarget } from "@/lib/graph-server-target";
 import { parseRdfDocument } from "@/lib/rdf-to-sparql";
 
-export type DereferencedTerm = {
+export type LinkedDataTerm = {
   termType: "NamedNode" | "BlankNode" | "Literal";
   value: string;
   language?: string;
   datatype?: { value: string };
 };
-export type DereferencedTriple = { subject: DereferencedTerm; predicate: DereferencedTerm; object: DereferencedTerm };
-export type DereferencedData = {
+export type LinkedDataTriple = { subject: LinkedDataTerm; predicate: LinkedDataTerm; object: LinkedDataTerm };
+export type LinkedDataDescription = {
   status: "complete" | "skipped" | "failed";
   requestedUrl?: string;
   finalUrl?: string;
-  triples: DereferencedTriple[];
+  triples: LinkedDataTriple[];
   error?: string;
 };
 
@@ -77,8 +77,8 @@ const RANGE_PREDICATES = new Set([RDFS_RANGE, "https://schema.org/rangeIncludes"
  * Failed or unsupported Linked Data lookups deliberately produce no filter:
  * the graph-server Record description remains available.
  */
-export function discoverDereferencedCategoryProperties(
-  description: DereferencedData,
+export function discoverLinkedDataCategoryProperties(
+  description: LinkedDataDescription,
   categoryIri: string,
 ): LinkedDataCategoryProperties {
   const empty = { outgoing: [] as string[], incoming: [] as string[] };
@@ -129,7 +129,7 @@ export function discoverDereferencedCategoryProperties(
  * helper is additive: failures are returned as evidence and never throw away
  * the graph-server description already obtained by Record SELECT.
  */
-export async function fetchDereferencedData(iri: string, requestSignal: AbortSignal): Promise<DereferencedData> {
+export async function fetchLinkedDataDescription(iri: string, requestSignal: AbortSignal): Promise<LinkedDataDescription> {
   let requested: URL;
   try { requested = new URL(iri); } catch { return { status: "skipped", triples: [] }; }
   const requestUrl = new URL(requested);
@@ -170,14 +170,14 @@ export async function fetchDereferencedData(iri: string, requestSignal: AbortSig
       }
       const body = await boundedResponseText(response);
       const finalUrl = response.url || url;
-      let parsed: DereferencedTriple[];
+      let parsed: LinkedDataTriple[];
       if (extension === ".jsonld") {
         const jsonld = (await import("jsonld")).default;
         const nquads = await jsonld.toRDF(JSON.parse(body), { base: finalUrl, format: "application/n-quads",
-          documentLoader: async () => { throw new Error("External JSON-LD contexts are disabled for safe Resource dereferencing."); } });
-        parsed = await parseRdfDocument(String(nquads), ".nq", finalUrl) as DereferencedTriple[];
+          documentLoader: async () => { throw new Error("External JSON-LD contexts are disabled for safe Linked Data dereferencing."); } });
+        parsed = await parseRdfDocument(String(nquads), ".nq", finalUrl) as LinkedDataTriple[];
       } else {
-        parsed = await parseRdfDocument(body, extension, finalUrl) as DereferencedTriple[];
+        parsed = await parseRdfDocument(body, extension, finalUrl) as LinkedDataTriple[];
       }
       // A redirected document may describe its final URI rather than the
       // original alias. Preserve the requested fragment when checking both.
@@ -229,7 +229,7 @@ export async function fetchDereferencedData(iri: string, requestSignal: AbortSig
       (error.name === "TimeoutError" || /aborted due to timeout|timed out/i.test(error.message));
     return { status: "failed", requestedUrl: iri, triples: [],
       error: timedOut
-        ? `Resource dereferencing timed out after ${REQUEST_TIMEOUT_MS / 1000} seconds.`
+        ? `Linked Data dereferencing timed out after ${REQUEST_TIMEOUT_MS / 1000} seconds.`
         : error instanceof Error ? error.message : String(error) };
   }
 }

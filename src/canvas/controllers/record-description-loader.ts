@@ -39,8 +39,8 @@ export type RecordDescriptionResponse = {
   incomplete: boolean;
   query: string;
   debug: string;
-  linkedData?: { status: "complete" | "skipped" | "failed"; requestedUrl?: string; finalUrl?: string; tripleCount?: number; error?: string };
-  categoryLinkedData?: { status: "complete" | "skipped" | "failed"; requestedUrl?: string; finalUrl?: string; outgoingPropertyCount?: number; incomingPropertyCount?: number; error?: string };
+  dereferencedData?: { status: "complete" | "skipped" | "failed"; requestedUrl?: string; finalUrl?: string; tripleCount?: number; error?: string };
+  categoryDereferencedData?: { status: "complete" | "skipped" | "failed"; requestedUrl?: string; finalUrl?: string; outgoingPropertyCount?: number; incomingPropertyCount?: number; error?: string };
   graphServer?: { status: "complete" | "partial" | "failed"; httpStatus?: number; error?: string };
   personalGraphError?: string;
 };
@@ -199,7 +199,7 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
         const bindings = personalRows.flatMap(row => {
           const subject = toBinding(row.subject), predicate = toBinding(row.predicate), object = toBinding(row.object);
           if (!subject || !predicate || !object) return [];
-          return [{ subject, predicate, object, source: { type: "literal", value: "linked-data" } }];
+          return [{ subject, predicate, object, source: { type: "literal", value: "dereferenced-data" } }];
         });
         data.results = { bindings: [...(data.results?.bindings ?? []), ...bindings] };
       }
@@ -210,19 +210,15 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
     }
   }
   const convertDereferencedTriples = (items: Array<{subject:Binding;predicate:Binding;object:Binding}> | undefined): LinkedDataImportTriple[] => (items ?? []).flatMap(triple => {
-  const convert = (value: Binding, predicate = false) => {
-      if (typeof value.value !== "string") return null;
-      const termType = value.type === "uri" ? "NamedNode" as const
-        : value.type === "bnode" ? "BlankNode" as const : "Literal" as const;
-      if (predicate && termType !== "NamedNode") return null;
-      return { termType, value: value.value,
-        ...(value.datatype ? { datatype: value.datatype } : {}),
-        ...(value["xml:lang"] ? { language: value["xml:lang"] } : {}) };
+    const convert = (term: Binding, isPredicate = false) => {
+      if (typeof term.value !== "string") return null;
+      const termType = term.type === "uri" ? "NamedNode" as const
+        : term.type === "bnode" ? "BlankNode" as const : "Literal" as const;
+      if (isPredicate && termType !== "NamedNode") return null;
+      return { termType, value: term.value,
+        ...(term.datatype ? { datatype: term.datatype } : {}),
+        ...(term["xml:lang"] ? { language: term["xml:lang"] } : {}) };
     };
-    const subject = convert(triple.subject), rawPredicate = convert(triple.predicate, true), object = convert(triple.object);
-    const predicate = rawPredicate ? { ...rawPredicate, value: normalizeRecordPredicateIri(rawPredicate.value, value) } : null;
-    return subject && subject.termType !== "Literal" && predicate && predicate.termType === "NamedNode" && object ? [{ subject, predicate, object }] : [];
-  });
     const subject = convert(triple.subject), rawPredicate = convert(triple.predicate, true), object = convert(triple.object);
     const predicate = rawPredicate ? { ...rawPredicate, value: normalizeRecordPredicateIri(rawPredicate.value, value) } : null;
     return subject && subject.termType !== "Literal" && predicate && predicate.termType === "NamedNode" && object ? [{ subject, predicate, object }] : [];
@@ -238,7 +234,7 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
     const subjectType = subject.type === "bnode" ? "bnode" : "uri";
     const subjectValue = subjectType === "bnode" && !subject.value.startsWith("_:") ? `_:${subject.value}` : subject.value;
     const objectType: RdfTermKind = object.type === "uri" ? "uri" : object.type === "bnode" ? "bnode" : "literal";
-    const sources = (binding.source?.value ?? "graph-server").split(/\s+/).filter(source => source === "graph-server" || source === "linked-data");
+    const sources = (binding.source?.value ?? "graph-server").split(/\s+/).filter(source => source === "graph-server" || source === "dereferenced-data");
     const objectValue = objectType === "bnode" ? (object.value.startsWith("_:") ? object.value : `_:${object.value}`) : object.value;
     const predicateValue = normalizeRecordPredicateIri(predicate.value, value);
     triples.push({ subject: subjectValue, subjectType, predicate: predicateValue, object: objectValue, objectType,
@@ -279,7 +275,7 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
     objectType: triple.object.termType === "NamedNode" ? "uri" : triple.object.termType === "BlankNode" ? "bnode" : "literal",
     ...(triple.object.datatype ? { datatype: triple.object.datatype } : {}),
     ...(triple.object.language ? { lang: triple.object.language } : {}),
-    sources: ["linked-data"],
+    sources: ["dereferenced-data"],
   }));
   const describeFormatterTriples: RecordFormatterTriple[] = describeTriples.map(triple => ({
     subject: triple.subject.value, subjectType: triple.subject.termType === "NamedNode" ? "uri" : "bnode",

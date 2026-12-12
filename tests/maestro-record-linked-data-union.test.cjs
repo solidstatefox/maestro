@@ -9,7 +9,7 @@ test("Record performs bounded Linked Data lookup only when opted in and unions R
   assert.match(route, /termType === "uri" && includeLinkedData === true[\s\S]*?fetchDereferencedData\(iri as string, request\.signal\)/);
   assert.match(route, /includeLinkedData !== undefined && typeof includeLinkedData !== "boolean"/);
   assert.match(route, /addTriple\(subject as RecordBinding\s*,\s*predicate as RecordBinding\s*,\s*object as RecordBinding\s*,\s*"graph-server"\)/);
-  assert.match(route, /addTriple\(linkedTerm\(triple\.subject\),linkedTerm\(triple\.predicate\),linkedTerm\(triple\.object\),"linked-data"\)/);
+  assert.match(route, /addTriple\(imported\.subject,imported\.predicate,imported\.object,"dereferenced-data"\)/);
   assert.match(route, /existing\.sources\.add\(source\)/);
   assert.match(route, /const localBindings = graphServerError \? \[\] : parsed\?\.results\.bindings/);
   assert.match(route, /const dereferencedDataPromise: Promise<DereferencedData> = termType === "uri" && includeLinkedData === true/);
@@ -35,13 +35,16 @@ test("Record loader retains per-triple provenance and deduplicates source sets",
   assert.match(loader, /sources: sources\.length \? sources : \["graph-server"\]/);
   assert.match(loader, /new Set\(\[\.\.\.\(previous\.sources/);
   assert.match(loader, /<fct:row sources=/);
-  assert.match(loader, /const linkedDataXml = data\.linkedData/);
+  assert.match(loader, /rdfBindingIdentity\(\{ type: "uri", value: predicate \}\)/);
+  assert.match(loader, /objectIdentity\(triple\)/);
+  assert.match(route, /describeTriples, dereferencedTriples: normalizedDereferencedTriples, dereferencedTripleDelta/);
+  assert.match(loader, /const dereferencedDataXml = data\.dereferencedData/);
   assert.match(loader, /const graphServerXml = data\.graphServer/);
-  assert.match(loader, /linkedData: data\.linkedData/);
+  assert.match(loader, /dereferencedData: data\.dereferencedData/);
   assert.match(loader, /selectPersonal\(personalQuery, personal, signal, "RecordLinkedDataCategories"\)/);
   assert.match(loader, /data\.categoryProperties\?\.outgoing/);
   assert.match(controller, /persistLinkedDataRecordImport\(selectedUri, disjointTriples, request\.signal\)/);
-  assert.match(route, /rdfTripleSetDifference\(dereferencedTriples, graphServerTriples\)/);
+  assert.match(route, /rdfTripleSetDifference\(normalizedDereferencedTriples, describeTriples\)/);
   assert.match(route, /rdfTripleIdentity\(\{subject:normalizedSubject,predicate:normalizedPredicate,object:normalizedObject\}\)/);
   assert.match(identity, /term\.type === "typed-literal" \? "literal" : term\.type/);
   assert.match(identity, /term\["xml:lang"\]\.toLowerCase\(\)/);

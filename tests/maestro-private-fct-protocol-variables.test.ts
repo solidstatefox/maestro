@@ -9,6 +9,7 @@ import { createGroupValuesQuery, createPersonalFacetValuesQuery } from "../src/l
 import { normalizeCompiledFctBindings } from "../src/lib/fct-protocol-bindings";
 import { buildFctCountSparql } from "../src/lib/fct-count-sparql";
 import type { FctQueryTree } from "../src/lib/fct-query";
+import { clearFctSortAttributes } from "../src/lib/fct-sort-state";
 
 const BASE = 'http://openlinksw.com/services/facets/1.0';
 const xml = (type: string, rootId: string, nodeId: string) =>
@@ -238,7 +239,6 @@ test("Analyze Table header sorting updates FCT state and never reorders loaded r
 });
 
 test("root/Home navigation clears producer sorts that reference the previous query tree", () => {
-  const { clearFctSortAttributes } = require("../src/lib/fct-sort-state");
   const view = { id: "m", name: "view", attributes: { type: "list", "sort-asc": "?ac", "sort-desc": "COUNT(*)", limit: "30" }, children: [] };
   const reset = clearFctSortAttributes(view);
   assert.equal(reset.attributes["sort-asc"], undefined);

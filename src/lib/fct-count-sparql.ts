@@ -418,7 +418,8 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
     };
     relocate(clone);
     const inner: CompilerState = {nextVariable: 1, viewVariable: null, patterns: [], errors: [],
-      relationBindings: new Map(), namespaces: state.namespaces, references: {rootId, subjects, omitted, buildPopulation}};
+      relationBindings: new Map(), namespaces: state.namespaces, references: {rootId, subjects, omitted, buildPopulation},
+      serverProfile: state.serverProfile};
     compileNodes(clone.children, `?${state.references?.rootId || "fct0"}`, inner);
     if (inner.errors.length) throw new Error(inner.errors.join(" "));
     if (!inner.viewVariable) throw new Error(`Malformed FCT Query: fromView target "${targetId}" has no population.`);

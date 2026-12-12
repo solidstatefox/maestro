@@ -174,6 +174,16 @@ mui:enrichmentTemplate a owl:ObjectProperty ;
     rdfs:comment "Optional XSLT query-pivot implementation used to retrieve linked RDF data for a Record formatter."@en .
 
 mui:Provider a owl:Class ; rdfs:label "widget provider"@en .
+mui:SortWidget a owl:Class ; rdfs:label "Sort widget"@en ;
+    rdfs:comment "A Browse provider widget that renders its declared sort buttons against the active FCT query."@en .
+mui:SortButton a owl:Class ; rdfs:label "Sort button"@en ;
+    rdfs:comment "A provider-supplied Browse sorting action and its presentation metadata."@en .
+mui:profile a owl:ObjectProperty ; rdfs:domain mui:Provider ; rdfs:range rdfs:Class .
+mui:sortButton a owl:ObjectProperty ; rdfs:domain mui:Provider ; rdfs:range mui:SortButton .
+mui:icon a owl:DatatypeProperty ; rdfs:domain mui:SortButton ; rdfs:range xsd:string .
+mui:direction a owl:DatatypeProperty ; rdfs:domain mui:SortButton ; rdfs:range xsd:string .
+mui:sparqlExpression a owl:DatatypeProperty ; rdfs:domain mui:SortButton ; rdfs:range xsd:string .
+mui:requiresCapability a owl:ObjectProperty ; rdfs:domain mui:SortButton .
 # Specialized provider catalog and numeric comparison components.
 mui:KindProvider a owl:Class ; rdfs:subClassOf mui:Provider ; rdfs:label "Kinds provider"@en .
 mui:AnalysisWidget a owl:Class ; rdfs:label "Analysis widget"@en .

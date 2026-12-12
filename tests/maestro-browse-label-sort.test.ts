@@ -39,6 +39,11 @@ test("the label metadata contract is isLabel throughout Browse and Personal face
   assert.match(workspace, /attributes\.isLabel/);
   assert.match(personal, /attributes\.isLabel/);
   assert.match(translator, /attributes\.isLabel/);
-  assert.match(browse, /FctSortControl kind="text"/);
-  assert.match(browse, /workspace\.setBrowseSort\(labelSortExpression, desc\)/);
+  assert.match(browse, /FctBrowseSortToolbar/);
+  assert.match(browse, /workspace\.setBrowseSort\(labelSortExpression,desc\)/);
+  const toolbar = readFileSync("src/components/ui/fct-sort-control.tsx", "utf8");
+  assert.match(toolbar, /CableCar/);
+  assert.match(toolbar, /ArrowDownAZ/);
+  assert.match(toolbar, /ArrowDownZA/);
+  assert.match(toolbar, /LoaderCircle/);
 });

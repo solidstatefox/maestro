@@ -13,10 +13,7 @@ const catalogue:SparqlBuilderCatalogue={
  version:"2",digest:"test",defaultProfile:ns+"Sparql11",
  profiles:[
   {id:ns+"Sparql11",brand:"unknown",versionMajor:[],templates:ids(["TextMatchPortable","TextExcerptPortable","IriRankLexical","NoVendorTripleOptions","NoVendorDirectives"]),sortToggles:[]},
-  {id:ns+"Virtuoso",brand:"virtuoso",versionMajor:[7,8,9],templates:ids(["TextMatchPortable","TextMatchBif","TextExcerptPortable","TextExcerptBif","IriRankLexical","IriRankLong","NoVendorTripleOptions","VirtuosoTripleOptions","NoVendorDirectives","VirtuosoDirectives"]),sortToggles:[
-   {id:"iri-rank-asc",type:"iri-rank",label:"Sort resources by Virtuoso IRI rank, ascending",icon:"arrow-down-0-1",direction:"ASC",sparql:"<LONG::IRI_RANK>(?{nodeId})",requiresCapability:["IriRank"]},
-   {id:"iri-rank-desc",type:"iri-rank",label:"Sort resources by Virtuoso IRI rank, descending",icon:"arrow-down-1-0",direction:"DESC",sparql:"<LONG::IRI_RANK>(?{nodeId})",requiresCapability:["IriRank"]},
-  ]},
+  {id:ns+"Virtuoso",brand:"virtuoso",versionMajor:[7,8,9],templates:ids(["TextMatchPortable","TextMatchBif","TextExcerptPortable","TextExcerptBif","IriRankLexical","IriRankLong","NoVendorTripleOptions","VirtuosoTripleOptions","NoVendorDirectives","VirtuosoDirectives"]),sortToggles:[]},
   {id:ns+"GraphDB",brand:"graphdb",versionMajor:[8,9,10,11],templates:ids(["TextMatchPortable","TextExcerptPortable","IriRankLexical","NoVendorTripleOptions","NoVendorDirectives"]),sortToggles:[]},
  ],
  templates:[
@@ -35,7 +32,11 @@ const catalogue:SparqlBuilderCatalogue={
   operation:operation as string,requiresCapability:requiresCapability as string[],
   ...(fallback?{fallback:ns+fallback}:{}),isDefault:isDefault as boolean,
  })),
- sortToggles:[], 
+ sortToggles:[],
+ sortProviders:[{id:"urn:maestro:provider:virtuoso-iri-rank",profile:ns+"Virtuoso",sortButtons:[
+  {id:"iri-rank-asc",provider:"urn:maestro:provider:virtuoso-iri-rank",type:"iri-rank",label:"IRI rank ascending",icon:"arrow-down-0-1",direction:"ASC",sparql:"<LONG::IRI_RANK>(?{nodeId})",requiresCapability:["IriRank"]},
+  {id:"iri-rank-desc",provider:"urn:maestro:provider:virtuoso-iri-rank",type:"iri-rank",label:"IRI rank descending",icon:"arrow-down-1-0",direction:"DESC",sparql:"<LONG::IRI_RANK>(?{nodeId})",requiresCapability:["IriRank"]},
+ ]}],
 };
 const profile=(product:string,version:string|null,caps:Partial<{
  iriRank:boolean;bifContains:boolean;bifVector:boolean;bifSearchExcerpt:boolean;

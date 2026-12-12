@@ -4,6 +4,7 @@ import { personalContext, selectPersonal, type PersonalRows, type PersonalTransp
 import { parseSparqlBuilderBoolean, setActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue, type SparqlBuilderProfile, type SparqlBuilderSortToggle, type SparqlBuilderTemplate } from "./sparql-builder-catalogue-store";
 
 const NS="https://w3id.org/maestro/sparql-builder#";
+const MUI="gttp://ggg.maestro.ecosys/ns/ui#";
 const RDF_TYPE="http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const MAX_TRIPLES=512;
 type Triple={s:string;p:string;o:string;kind:"uri"|"literal";datatype?:string};
@@ -113,23 +114,30 @@ function catalogueFromTriples(triples:readonly Triple[],digest:string):SparqlBui
    throw new Error("GSProfile hierarchy omits required method "+method+".");
  }
  if(!profiles.some(p=>p.id===defaultProfile&&p.brand==="unknown"))throw new Error("Default GSProfile must be the unknown/portable profile.");
- const sortToggles:SparqlBuilderSortToggle[]=types("SortToggleDefinition").map(id=>{
-  const identifier=one(id,"https://schema.org/identifier"),label=one(id,"https://schema.org/description"),type=one(id,"https://schema.org/category");
-  const icon=one(id,NS+"icon"),direction=one(id,NS+"direction"),sparql=one(id,NS+"sparqlExpression");
-  const required=values(id,NS+"requiresCapability").map(value=>value.slice(NS.length));
+ const sortButtonIds=triples.filter(t=>t.p===RDF_TYPE&&t.o===MUI+"SortButton").map(t=>t.s);
+ const sortToggles:SparqlBuilderSortToggle[]=sortButtonIds.map(id=>{
+  const identifier=one(id,"https://schema.org/identifier"),label=one(id,"https://schema.org/name"),type=one(id,"https://schema.org/category");
+  const icon=one(id,MUI+"icon"),direction=one(id,MUI+"direction"),sparql=one(id,MUI+"sparqlExpression");
+  const required=values(id,MUI+"requiresCapability").map(value=>value.slice(NS.length));
   if(!/^[a-z0-9-]+$/.test(identifier)||!label.trim()||!/^[a-z][a-z0-9-]*$/.test(type)||!/^[a-z0-9-]+$/.test(icon)||!(direction==="ASC"||direction==="DESC")||sparql!=="<LONG::IRI_RANK>(?{nodeId})"||required.some(cap=>!capabilities.has(cap)||!declaredCapabilities.has(cap)))
-   throw new Error(`Invalid Browse sort toggle definition ${id}.`);
-  return Object.freeze({id:identifier,type,label,icon,direction,sparql,requiresCapability:Object.freeze(required)});
+   throw new Error(`Invalid mui:SortButton definition ${id}.`);
+  return Object.freeze({id:identifier,provider:"",type,label,icon,direction,sparql,requiresCapability:Object.freeze(required)});
  });
- const sortToggleByResource=new Map(types("SortToggleDefinition").map((id,index)=>[id,sortToggles[index]]));
- const hydratedProfiles=profiles.map(profile=>{
-  const lineage=[profile.id,...ancestors(profile.id)];
-  const ids=[...new Set(lineage.flatMap(subject=>values(subject,NS+"sortToggle")))];
-  const toggles=ids.map(id=>sortToggleByResource.get(id));
-  if(toggles.some(toggle=>!toggle))throw new Error(`GSProfile ${profile.id} references an unknown sort toggle.`);
-  return Object.freeze({...profile,templates:profileTemplates.get(profile.id)??[],sortToggles:Object.freeze(toggles as SparqlBuilderSortToggle[])});
- });
- return Object.freeze({version,defaultProfile,profiles:Object.freeze(hydratedProfiles),templates:Object.freeze(templates),sortToggles:Object.freeze(sortToggles),digest});
+ const sortToggleByResource=new Map(sortButtonIds.map((id,index)=>[id,sortToggles[index]]));
+ const sortProviders=triples.filter(t=>t.p===RDF_TYPE&&t.o===MUI+"Provider").map(t=>t.s)
+  .filter(id=>values(id,MUI+"widget").includes(MUI+"SortWidget")).map(id=>{
+   const profile=one(id,MUI+"profile");
+   if(!profileIds.has(profile))throw new Error(`Sort provider ${id} references unknown GSProfile ${profile}.`);
+   const buttons=values(id,MUI+"sortButton").map(button=>{
+    const definition=sortToggleByResource.get(button);
+    if(!definition)throw new Error(`Sort provider ${id} references unknown mui:SortButton ${button}.`);
+    return Object.freeze({...definition,provider:id});
+   });
+   if(!buttons.length)throw new Error(`Sort provider ${id} supplies no sort buttons.`);
+   return Object.freeze({id,profile,sortButtons:Object.freeze(buttons)});
+  });
+ const hydratedProfiles=profiles.map(profile=>Object.freeze({...profile,templates:profileTemplates.get(profile.id)??[],sortToggles:Object.freeze([])}));
+ return Object.freeze({version,defaultProfile,profiles:Object.freeze(hydratedProfiles),templates:Object.freeze(templates),sortToggles:Object.freeze(sortToggles),sortProviders:Object.freeze(sortProviders),digest});
 }
 async function readPersonalCatalogue(signal?:AbortSignal,authority:PersonalTransportAuthority="view"):Promise<CacheRecord>{
  const ctx=await personalContext(),graph=resolveGraph(GRAPH.BUILDER,ctx.base),key=keyFor(ctx.session.graphStore,graph,ctx.session.username??ctx.session.userName??"",ctx.session.authType);

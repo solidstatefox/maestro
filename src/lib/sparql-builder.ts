@@ -92,14 +92,14 @@ export function createBrowseSortToggleDefinitions(
   onSort:(sparql:string,direction:"ASC"|"DESC")=>void,
 ):SortToggleDefinition[]{
   if(!/^[a-z][a-z0-9]*$/.test(carrierNodeId))return [];
-  const builder=createSparqlBuilder(profile);
-  if(!builder.supportsIriRank)return [];
   const catalogue=getActiveSparqlBuilderCatalogue();
   if(!catalogue)return [];
   const {brand,major}=identity(profile);
   const selected=catalogue.profiles.find(p=>p.brand===brand&&p.versionMajor.includes(major??-1));
   if(!selected)return [];
-  return selected.sortToggles.filter(toggle=>toggle.requiresCapability.every(cap=>capabilityAvailable(profile,cap)))
+  return catalogue.sortProviders.filter(provider=>provider.profile===selected.id)
+    .flatMap(provider=>provider.sortButtons)
+    .filter(toggle=>toggle.requiresCapability.every(cap=>capabilityAvailable(profile,cap)))
     .map(toggle=>Object.freeze({...toggle,sparql:toggle.sparql.replace("{nodeId}",carrierNodeId),onSort}));
 }
 

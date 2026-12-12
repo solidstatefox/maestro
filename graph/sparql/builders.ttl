@@ -1,6 +1,7 @@
 @prefix builder: <https://w3id.org/maestro/sparql-builder#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix schema: <https://schema.org/> .
+@prefix mui: <gttp://ggg.maestro.ecosys/ns/ui#> .
 
 # The catalogue is RDF data. Standard RDF/RDFS and Schema.org terms are used
 # wherever they describe the resource; builder terms are limited to SPARQL-specific
@@ -32,8 +33,7 @@ builder:Virtuoso
     schema:brand "virtuoso" ;
     schema:softwareVersion "7", "8", "9" ;
     builder:template builder:TextMatchBif, builder:TextExcerptBif,
-        builder:IriRankLong, builder:VirtuosoTripleOptions, builder:VirtuosoDirectives ;
-    builder:sortToggle builder:IriRankAscending, builder:IriRankDescending .
+        builder:IriRankLong, builder:VirtuosoTripleOptions, builder:VirtuosoDirectives .
 
 builder:GraphDB
     a builder:GSProfile, rdfs:Class ;
@@ -80,31 +80,25 @@ builder:VirtuosoDirectives a builder:Template ;
     builder:method "buildPrologue" ; builder:operation builder:VirtuosoDefinePragmas ;
     builder:fallback builder:NoVendorDirectives .
 
-# Browse sort actions are profile data, not hard-coded vendor branches in the UI.
-# schema:identifier/name/description provide interoperable action metadata.
-builder:SortToggleDefinition a rdfs:Class ;
-    rdfs:subClassOf schema:Action ;
-    rdfs:label "Sort toggle definition" .
+# Browse sorting is exposed as an ordinary mui:Provider service.
+builder:VirtuosoSortProvider a mui:Provider ;
+    schema:name "Virtuoso IRI Rank Sorting" ;
+    mui:widget mui:SortWidget ; mui:profile builder:Virtuoso ;
+    mui:sortButton builder:IriRankAscending, builder:IriRankDescending .
 
-builder:IriRankAscending a builder:SortToggleDefinition ;
-    schema:identifier "iri-rank-asc" ;
-    schema:name "IRI rank" ;
+builder:IriRankAscending a mui:SortButton ;
+    schema:identifier "iri-rank-asc" ; schema:name "IRI rank ascending" ;
     schema:description "Sort resources by Virtuoso IRI rank, ascending" ;
-    schema:category "iri-rank" ;
-    builder:icon "arrow-down-0-1" ;
-    builder:direction "ASC" ;
-    builder:sparqlExpression "<LONG::IRI_RANK>(?{nodeId})" ;
-    builder:requiresCapability builder:IriRank .
+    schema:category "iri-rank" ; mui:icon "arrow-down-0-1" ;
+    mui:direction "ASC" ; mui:sparqlExpression "<LONG::IRI_RANK>(?{nodeId})" ;
+    mui:requiresCapability builder:IriRank .
 
-builder:IriRankDescending a builder:SortToggleDefinition ;
-    schema:identifier "iri-rank-desc" ;
-    schema:name "IRI rank" ;
+builder:IriRankDescending a mui:SortButton ;
+    schema:identifier "iri-rank-desc" ; schema:name "IRI rank descending" ;
     schema:description "Sort resources by Virtuoso IRI rank, descending" ;
-    schema:category "iri-rank" ;
-    builder:icon "arrow-down-1-0" ;
-    builder:direction "DESC" ;
-    builder:sparqlExpression "<LONG::IRI_RANK>(?{nodeId})" ;
-    builder:requiresCapability builder:IriRank .
+    schema:category "iri-rank" ; mui:icon "arrow-down-1-0" ;
+    mui:direction "DESC" ; mui:sparqlExpression "<LONG::IRI_RANK>(?{nodeId})" ;
+    mui:requiresCapability builder:IriRank .
 
 builder:BifContains a builder:Capability .
 builder:BifVector a builder:Capability .

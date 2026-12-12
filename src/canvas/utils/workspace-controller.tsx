@@ -2272,11 +2272,11 @@ useEffect(() => {
   };
 
   const setBrowseSort = (expression: string, desc: boolean) => {
-    if (!expression || expression.length > 8192) return;
+    if (expression.length > 8192) return;
     const activeView = findQueryNode(queryTree.children, "query-view");
     if (!activeView) return;
-    let next = workbenchQueryTreeApi.setNodeAttribute(queryTree, activeView.id, "sort-asc", desc ? null : expression);
-    next = workbenchQueryTreeApi.setNodeAttribute(next, activeView.id, "sort-desc", desc ? expression : null);
+    let next = workbenchQueryTreeApi.setNodeAttribute(queryTree, activeView.id, "sort-asc", expression ? (desc ? null : expression) : null);
+    next = workbenchQueryTreeApi.setNodeAttribute(next, activeView.id, "sort-desc", expression ? (desc ? expression : null) : null);
     // Browse sorting is always server-side and preserves the current page offset.
     replaceQueryTree(next);
   };

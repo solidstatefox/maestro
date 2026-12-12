@@ -9,10 +9,9 @@ import type { MaestroOperationClock } from "@/lib/maestro-query-execution-clock"
  * When there is no selection, this is a static placeholder (not fake loading).
  */
 export function FormattedRecordSkeleton({
-  label, clockScope, operationClock, pending = true, state,
+  label, operationClock, pending = true, state,
 }: {
   label: string;
-  clockScope?: "record" | "policies";
   operationClock?: MaestroOperationClock;
   pending?: boolean;
   state?: "unconfirmed" | "loading";
@@ -22,7 +21,7 @@ export function FormattedRecordSkeleton({
   return <div className="min-h-0 flex-1 overflow-auto p-4" data-maestro-record-state={state} role="status" aria-busy={pending} aria-label={label}>
     <div className="mx-auto w-full max-w-3xl space-y-5" data-maestro-record-skeleton="formatted">
       <div className="text-xs text-muted-foreground">
-        {pending && operationClock ? <ElapsedStatus label={label} category="record" operationClock={operationClock} /> : clockScope && pending ? <ElapsedStatus label={label} category="record" clockScope={clockScope} /> : label}
+        {pending && operationClock ? <ElapsedStatus label={label} category="record" operationClock={operationClock} /> : label}
       </div>
       <div className="border-l-[3px] border-muted pl-3">
         <div className="flex items-center justify-between gap-3 bg-muted/25 px-2 py-2">

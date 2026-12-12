@@ -26,6 +26,7 @@ test("Record loader retains per-triple provenance and deduplicates source sets",
   const loader = read("src/canvas/controllers/record-description-loader.ts");
   const controller = read("src/canvas/controllers/record-session-controller.tsx");
   const importer = read("src/lib/linked-data-import.ts");
+  const identity = read("src/lib/rdf-term-identity.ts");
   const types = read("src/lib/bnode/index.ts");
   assert.match(types, /sources\?: string\[\]/);
   assert.match(loader, /includeLinkedData: request\.includeLinkedData === true/);
@@ -39,7 +40,10 @@ test("Record loader retains per-triple provenance and deduplicates source sets",
   assert.match(loader, /selectPersonal\(personalQuery, personal, signal, "RecordLinkedDataCategories"\)/);
   assert.match(loader, /data\.categoryProperties\?\.outgoing/);
   assert.match(controller, /persistLinkedDataRecordImport\(selectedUri, disjointTriples, request\.signal\)/);
-  assert.match(route, /triple\.sources\.has\("linked-data"\) && !triple\.sources\.has\("graph-server"\)/);
+  assert.match(route, /rdfTripleSetDifference\(linkedDataTriples, graphServerTriples\)/);
+  assert.match(route, /rdfTripleIdentity\(\{subject:normalizedSubject,predicate:normalizedPredicate,object:normalizedObject\}\)/);
+  assert.match(identity, /term\.type === "typed-literal" \? "literal" : term\.type/);
+  assert.match(identity, /term\["xml:lang"\]\.toLowerCase\(\)/);
   assert.match(route, /linkedDataImportTriples/);
   assert.match(controller, /data\.linkedDataImportTriples/);
   assert.match(importer, /linkedDataRecordGraphIri/);

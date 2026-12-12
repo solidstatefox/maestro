@@ -37,10 +37,11 @@ import { describeUpstreamError, sanitizeUpstreamDiagnostic, withUpstreamTranspor
 import { updateFctExecutionAddress } from "@/lib/fct-execution-address";
 import { proxyLog } from "@/lib/maestro-logger";
 import { withGraphServerSlot } from "@/lib/server-query-scheduler";
-import { virtuosoRankFailure, virtuosoAggregateFailure } from "@/lib/virtuoso-query-fallbacks";
+import { virtuosoRankFailure, virtuosoAggregateFailure, stripUnsupportedVirtuosoRankOrder } from "@/lib/virtuoso-query-fallbacks";
 import { isVirtuosoAnytime, virtuosoAnytimeMessage, anytimeResponseHeaders } from "@/lib/virtuoso-anytime";
 import { fetchVirtuosoRead } from "@/lib/virtuoso-read-transport";
 import { predicateUpstreamResponseXml, predicateAnalyticsUpstreamFailure, predicateAnalyticsEndpointWithTimeout, PredicateAnalyticsUpstreamError, type PredicateUpstreamPhase } from "@/lib/predicate-analytics-upstream";
+import type { GraphServerCompilerProfile } from "@/lib/sparql-fragment-factories";
 
 
 function parseResults(text: string): SparqlJsonResults | null {
@@ -189,7 +190,7 @@ async function resolveFctLabels(
   timeoutMs: number,
   requestSignal?: AbortSignal,
   queryTrace?: PredicateQueryTraceEntry[],
-): Promise<Map<string, string>> {
+): Promise<Map<string, string> & { isSubject?: Map<string, boolean> }> {
   // Resolve every URI term in the result rows, not just the primary list-view
   // column. Properties, Roles, Classes, Graphs and DESCRIBE all need labels too.
   const uris = [...new Set(bindings.flatMap((row) => Object.values(row)).filter(
@@ -197,7 +198,8 @@ async function resolveFctLabels(
   ).map((term) => term.value))];
   // Keep only authoritative labels in this map. The browser's toLabel() owns
   // compact-IRI fallbacks when Virtuoso has no label for a URI.
-  const labels = new Map<string, string>();
+  const labels = new Map<string, string>() as Map<string, string> & { isSubject?: Map<string, boolean> };
+  labels.isSubject = new Map<string, boolean>();
   if (!uris.length) return labels;
 
   // Only use RDF IRIREF-safe values. Invalid terms retain the URI fallback.
@@ -207,7 +209,7 @@ async function resolveFctLabels(
   // Restrict both sides with VALUES. Besides avoiding a broad predicate scan,
   // this keeps the request to the selected page, not the original FCT WHERE.
   const query = [
-    "SELECT ?s ?p ?label WHERE {",
+    "SELECT ?s ?p ?label (EXISTS { ?s ?anyPredicate ?anyObject } AS ?isSubject) WHERE {",
     `  VALUES ?s { ${values} }`,
     "  VALUES ?p {",
     "    <http://www.w3.org/2000/01/rdf-schema#label>",
@@ -220,8 +222,7 @@ async function resolveFctLabels(
     "    <http://schema.org/name>",
     `    <${VIRTRDF_LABEL}>`,
     "  }",
-    "  ?s ?p ?label .",
-    "  FILTER (isLiteral(?label))",
+    "  OPTIONAL { ?s ?p ?label . FILTER (isLiteral(?label)) }",
     "}",
     "ORDER BY STR(?s)",
   ].join("\n");
@@ -249,6 +250,9 @@ async function resolveFctLabels(
       const subject = row.s?.value;
       const predicate = row.p?.value;
       const label = row.label;
+      const isSubject = row.isSubject?.value;
+      if (subject && (isSubject === "true" || isSubject === "1" || isSubject === "false" || isSubject === "0"))
+        labels.isSubject?.set(subject, isSubject === "true" || isSubject === "1");
       if (!subject || !predicate || !label || label.type !== "literal" || !predicatePriority.has(predicate)) continue;
       const existing = candidates.get(subject) ?? [];
       existing.push({ predicate, label });
@@ -434,7 +438,7 @@ function fctUpstreamMetadata(response: Response, body: string): Pick<FctExecutio
 function fctResponseXml(args: {
   query: string; view: string; limit: number; offset: number; executionAddr?: string; bindings?: Record<string, SparqlBindingTerm>[];
   vars?: string[]; elapsedMs: number; complete: boolean; timeoutMs?: number; graphOnly?: boolean; countOnly?: boolean;
-  labels?: Map<string, string>; error?: string;
+  labels?: Map<string, string> & { isSubject?: Map<string, boolean> }; error?: string;
   datatypeEvidence?: Array<{ predicate: string; datatype?: string; originalDatatype?: string; termKind: "literal" | "iri"; nativeFinite?: boolean; dateFormat?: string; count: number }>;
   evidenceViewId?: string; evidenceStatus?: "cached" | "complete" | "unavailable" | "not-requested";
   badgeColumns?: Array<{ colName: string; property: string; direction: "forward" | "reverse" }>;
@@ -449,6 +453,11 @@ function fctResponseXml(args: {
   let resultType = view === FCT_VIEW_TYPES.COUNT_DISTINCT ? FCT_VIEW_TYPES.COUNT_DISTINCT : args.countOnly ? "count" : args.graphOnly ? FCT_VIEW_TYPES.GRAPHS : view;
   const labelFor = (term: SparqlBindingTerm | undefined) =>
     term?.type === "uri" ? args.labels?.get(term.value) : undefined;
+  const subjectAttributes = (term: SparqlBindingTerm | undefined): Record<string, string> => {
+    if (term?.type !== "uri") return {};
+    const isSubject = args.labels?.isSubject?.get(term.value);
+    return isSubject === undefined ? {} : { isSubject: isSubject ? "true" : "false" };
+  };
   const rows = bindings.map((binding) => {
     if (args.countOnly || view === FCT_VIEW_TYPES.COUNT_DISTINCT) {
       const count = binding.n ?? Object.values(binding)[0];
@@ -461,7 +470,7 @@ function fctResponseXml(args: {
         extraAttrs.property = badgeInfo.property;
         extraAttrs.direction = badgeInfo.direction;
       }
-      return fctColumn(binding[name], labelFor(binding[name]), extraAttrs);
+      return fctColumn(binding[name], labelFor(binding[name]), { ...subjectAttributes(binding[name]), ...extraAttrs });
     }).join("")}</fct:row>`;
   }).join("");
   const metadata = fctExecutionMetadataXml({
@@ -842,9 +851,19 @@ async function handlePost(request: Request) {
   const labelAcceptLanguage = effectiveLanguage === "all"
     ? request.headers.get("accept-language") : effectiveLanguage;
   const orderResults = request.headers.get("x-maestro-order-results") === "true";
+  let serverProfile: GraphServerCompilerProfile | undefined;
+  try {
+    const candidate = JSON.parse(request.headers.get("x-maestro-graph-server-profile") ?? "null") as GraphServerCompilerProfile | null;
+    if (candidate && typeof candidate.endpoint === "string" && typeof candidate.software?.product === "string" &&
+        (candidate.software.version === null || typeof candidate.software.version === "string") &&
+        candidate.capabilities &&
+        ["iriRank","bifContains","bifVector","bifSearchExcerpt","customInferenceRuleSets"].every(key => typeof candidate.capabilities[key as keyof typeof candidate.capabilities] === "boolean") &&
+        ["inferenceRuleSets","sameAsValues","ifpValues","spongerModes","spongerOnModes"].every(key => Array.isArray(candidate.capabilities[key as keyof typeof candidate.capabilities])))
+      serverProfile = candidate;
+  } catch { /* Missing or malformed Sheet metadata selects portable SPARQL 1.1. */ }
   const compileWithOrderPreference = (includeOrder: boolean, ...args: Parameters<typeof compileFctXmlBase>) =>
     compileFctXmlBase(args[0], args[1], args[2], args[3], args[4], args[5], args[6], effectiveLanguage,
-      args[8], args[9], args[10], args[11], args[12], args[13], includeOrder);
+      args[8], args[9], args[10], args[11], args[12], args[13], includeOrder, serverProfile);
   const compileFctXmlToSparql = (...args: Parameters<typeof compileFctXmlBase>) =>
     compileWithOrderPreference(orderResults, ...args);
   logProxyCaller(request, "fct.POST");
@@ -896,6 +915,7 @@ async function handlePost(request: Request) {
     // addr is the execution authority. The seed list is not an allowlist.
     // Reject unsafe proxy targets, not previously unknown Shared addresses.
     if (!permittedGraphServerTarget(serverAddress)) return fctError("Invalid or unsafe graph server in query addr.", 400);
+    if (serverProfile && serverProfile.endpoint !== serverAddress) serverProfile = undefined;
     const endpoint = { url: serverAddress };
 
     // Explicit <status addr> may only federate against configured graph servers.
@@ -1348,10 +1368,8 @@ async function handlePost(request: Request) {
         !queryResult.response.ok && !isVirtuosoAnytime(queryResult.response, queryResult.text) &&
         virtuosoRankFailure(queryResult.text + " " + (queryResult.response.headers.get("X-SQL-Message") ?? "")) &&
         /<LONG::IRI_RANK>/i.test(activeQuery)) {
-      const unorderedQuery = compileWithOrderPreference(false, queryXml, view, graphOnly, countOnly, false, false,
-        hasStatusConstraints ? {liveEndpoint:endpoint.url,executionEndpoint,
-          defaultStatusAddr:`${getPersonalStatusGraph(request)}@${executionEndpoint}`} : undefined).query;
-      if (unorderedQuery !== activeQuery) {
+      const unorderedQuery = stripUnsupportedVirtuosoRankOrder(activeQuery);
+      if (unorderedQuery) {
         activeQuery = unorderedQuery;
         queryResult = await executeSparql(executionEndpoint, activeQuery, undefined, compiled.timeoutMs, request.signal, hasStatusConstraints || componentRetry);
         unorderedFallback = true;
@@ -1414,7 +1432,12 @@ async function handlePost(request: Request) {
       const labels = partial || compiled.describeLiteral || compiled.describeExpanded ? new Map<string, string>()
         : await resolveFctLabels(endpoint.url, bindings, labelAcceptLanguage, compiled.timeoutMs, request.signal);
       const labelFor = (term: SparqlBindingTerm | undefined) => term?.type === "uri" ? labels.get(term.value) : undefined;
-      const describeRows = bindings.map((binding) => `<fct:row>${fctColumn(binding.s, labelFor(binding.s))}${fctColumn(binding.p, labelFor(binding.p))}${fctColumn(binding.o, labelFor(binding.o))}</fct:row>`).join("");
+      const subjectAttrs = (term: SparqlBindingTerm | undefined): Record<string, string> => {
+        if (term?.type !== "uri") return {};
+        const isSubject = (labels as Map<string, string> & { isSubject?: Map<string, boolean> }).isSubject?.get(term.value);
+        return isSubject === undefined ? {} : { isSubject: isSubject ? "true" : "false" };
+      };
+      const describeRows = bindings.map((binding) => `<fct:row>${fctColumn(binding.s, labelFor(binding.s), subjectAttrs(binding.s))}${fctColumn(binding.p, labelFor(binding.p), subjectAttrs(binding.p))}${fctColumn(binding.o, labelFor(binding.o), subjectAttrs(binding.o))}</fct:row>`).join("");
       const describeComplete = !partial;
       const metadata = fctExecutionMetadataXml({
         query: compiled.query, elapsedMs: Date.now() - startedAt, complete: describeComplete,

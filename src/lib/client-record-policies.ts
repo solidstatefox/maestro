@@ -18,9 +18,9 @@ export type ClientRecordPolicyInput = {action:"discover"|"template"|"validate";r
 
 /** Supports the prior response contract for the existing Record UI while the
  * execution and policy checks run entirely in the browser. */
-export async function requestClientRecordPolicy(input:ClientRecordPolicyInput,signal?:AbortSignal):Promise<unknown>{
+export async function requestClientRecordPolicy(input:ClientRecordPolicyInput,signal?:AbortSignal,operationClockId?:string):Promise<unknown>{
   if(input.action==="template"){
-    return loadClientPolicyTemplate(str(input.template),signal);
+    return loadClientPolicyTemplate(str(input.template),signal,operationClockId);
   }
   const ctx=await personalContext(),shapes=`<${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}>`;
   if(input.action==="validate"){
@@ -28,10 +28,10 @@ export async function requestClientRecordPolicy(input:ClientRecordPolicyInput,si
       throw new Error("Record URI, SHACL shape, and bounded DESCRIBE triples are required.");
     const matches=await selectPersonal(`PREFIX mui: <${MUI}> SELECT DISTINCT ?policy WHERE {
       GRAPH ${shapes} { ?policy a mui:ClassPolicy ; mui:recordShape <${input.recordShape}> }
-    } LIMIT 40`,ctx,signal,"client-record-policies:requestClientRecordPolicy","view",{tab:"record",ribbon:"session"});
-    const approvals=await readClientPolicyApprovals(matches.map(row=>row.policy?.value??"").filter(safe),signal,"RecordPolicyApprovalLookup",{tab:"record",ribbon:"session"});
+    } LIMIT 40`,ctx,signal,"client-record-policies:requestClientRecordPolicy","view",{tab:"record",ribbon:"session"},undefined,undefined,operationClockId);
+    const approvals=await readClientPolicyApprovals(matches.map(row=>row.policy?.value??"").filter(safe),signal,"RecordPolicyApprovalLookup",{tab:"record",ribbon:"session"},operationClockId);
     if(!approvals.some(row=>row.status==="Approved"))throw new Error("This SHACL policy has not been Approved.");
-    return {report:await validateClientShaclRecord(input.recordShape,input.recordUri,input.triples,signal)};
+    return {report:await validateClientShaclRecord(input.recordShape,input.recordUri,input.triples,signal,operationClockId)};
   }
   if(input.action!=="discover")throw new Error("Unknown Record policy action.");
   const types=[...new Set((input.recordTypes??[]).filter(safe))];
@@ -48,7 +48,7 @@ export async function requestClientRecordPolicy(input:ClientRecordPolicyInput,si
         OPTIONAL { ?template rdfs:label ?templateLabel }
       }
     } } ORDER BY LCASE(STR(?policyLabel)) LCASE(STR(?templateLabel)) LIMIT 100`;
-  const rows=await selectPersonal(query,ctx,signal,"client-record-policies:requestClientRecordPolicy","view",{tab:"record",ribbon:"session"});
+  const rows=await selectPersonal(query,ctx,signal,"client-record-policies:requestClientRecordPolicy","view",{tab:"record",ribbon:"session"},undefined,undefined,operationClockId);
   const grouped=new Map<string,{uri:string;label:string;recordShape:string;matchedClasses:string[];templates:{uri:string;label:string;provider:string}[]}>();
   for(const row of rows){
     const uri=row.policy?.value??"",recordShape=row.recordShape?.value??"";
@@ -66,7 +66,7 @@ export async function requestClientRecordPolicy(input:ClientRecordPolicyInput,si
     const conforms=new Map<string,boolean>();
     for(const shape of [...new Set(discovered.map(item=>item.recordShape))]){
       if(signal?.aborted)throw signal.reason;
-      conforms.set(shape,(await validateClientShaclRecord(shape,input.recordUri,input.triples,signal)).conforms);
+      conforms.set(shape,(await validateClientShaclRecord(shape,input.recordUri,input.triples,signal,operationClockId)).conforms);
     }
     discovered=discovered.filter(item=>conforms.get(item.recordShape)===true);
   }
@@ -75,9 +75,9 @@ export async function requestClientRecordPolicy(input:ClientRecordPolicyInput,si
     await writeClientProviderDiscovery(policyUris,{
       component:UI_COMPONENT.recordPolicyDiscovery,queryXml:input.queryXml??"",record:input.recordUri,
       ...(safe(input.historyUri)?{history:input.historyUri}:{}),
-    },signal);
+    },signal,operationClockId);
   }
-  const approved=new Set((await readClientPolicyApprovals(policyUris,signal,"RecordPolicyApprovalLookup",{tab:"record",ribbon:"session"})).filter(item=>item.status==="Approved").map(item=>item.uri));
+  const approved=new Set((await readClientPolicyApprovals(policyUris,signal,"RecordPolicyApprovalLookup",{tab:"record",ribbon:"session"},operationClockId)).filter(item=>item.status==="Approved").map(item=>item.uri));
   const policies:ClientRecordPolicy[]=discovered.filter(item=>approved.has(item.uri)).map(item=>({
     uri:item.uri,label:item.label,recordShape:item.recordShape,matchedClasses:item.matchedClasses,
     templates:item.templates.filter(t=>approved.has(t.provider)).map(({uri,label})=>({uri,label})),
@@ -88,7 +88,7 @@ export async function requestClientRecordPolicy(input:ClientRecordPolicyInput,si
  * request/result/abort handling without a Maestro-specific HTTP endpoint. */
 export async function clientRecordPolicyResponse(init:RequestInit):Promise<Response>{
   const input=JSON.parse(str(init.body)) as ClientRecordPolicyInput;
-  try{return Response.json(await requestClientRecordPolicy(input,init.signal??undefined),{headers:{"Cache-Control":"no-store"}});}
+  try{return Response.json(await requestClientRecordPolicy(input,init.signal??undefined,new Headers(init.headers).get("X-Maestro-Operation-Clock") ?? undefined),{headers:{"Cache-Control":"no-store"}});}
   catch(error){if(init.signal?.aborted)throw error;
     return Response.json({error:error instanceof Error?error.message:String(error)},{status:400,headers:{"Cache-Control":"no-store"}});
   }

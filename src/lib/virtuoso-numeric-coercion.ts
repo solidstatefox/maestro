@@ -20,18 +20,18 @@ export function isCoercibleNumericLexical(value: string): boolean {
  * Native numeric terms never need lexical conversion; reject invalid/nonfinite
  * lexical values rather than interpreting a fallback zero as evidence. */
 export function numericLexicalEligible(term: string): string {
-  const lexical = `bif:trim(STR(${term}))`;
+  const lexical = `STR(${term})`;
   return `IF(isLiteral(${term}) && !isNumeric(${term}), REGEX(${lexical}, "${NUMERIC_LEXICAL_PATTERN}"), false)`;
 }
 export function safeLexicalNumericCast(term: string): string {
-  return `<http://www.w3.org/2001/XMLSchema#double>(IF(${numericLexicalEligible(term)}, bif:trim(STR(${term})), "0"))`;
+  return `<http://www.w3.org/2001/XMLSchema#double>(IF(${numericLexicalEligible(term)}, STR(${term}), "0"))`;
 }
 export function guardedNumericRangeFilter(term: string, operator: ">=" | "<=", bound: string): string {
   const converted = safeLexicalNumericCast(term);
-  return `(IF(bif:isfinitenumeric(${term}) = 1, ${term} ${operator} ${bound}, IF(${numericLexicalEligible(term)}, bif:isfinitenumeric(${converted}) = 1 && ${converted} ${operator} ${bound}, false)))`;
+  return `(IF(isNumeric(${term}), ${term} ${operator} ${bound}, IF(${numericLexicalEligible(term)}, isNumeric(${converted}) && ${converted} ${operator} ${bound}, false)))`;
 }
 export function numericFacetBinding(term = "?facetValue"): string {
-  return `BIND (IF(bif:isfinitenumeric(${term}) = 1, ${term}, ${safeLexicalNumericCast(term)}) AS ?facetNumber) FILTER ((bif:isfinitenumeric(${term}) = 1 || ${numericLexicalEligible(term)}) && bif:isfinitenumeric(?facetNumber) = 1)`;
+  return `BIND (IF(isNumeric(${term}), ${term}, ${safeLexicalNumericCast(term)}) AS ?facetNumber) FILTER ((isNumeric(${term}) || ${numericLexicalEligible(term)}) && isNumeric(?facetNumber))`;
 }
 /** Exact finite XSD numeric types, not inferred numeric-looking strings. */
 export function isNativeNumericDatatype(datatype: string | undefined): boolean {

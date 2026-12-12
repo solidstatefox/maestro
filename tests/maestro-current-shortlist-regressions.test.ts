@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { createFctIriContext } from "../src/lib/fct-iri";
+import { compileFctXmlToSparql } from "../src/lib/fct-sparql-translator";
 
 test("SPARQL PN_LOCAL serialization escapes punctuation and expands it losslessly", () => {
   const iris = [
@@ -90,4 +91,49 @@ test("Derived Facet uses the shared framework BIF catalog loader", () => {
   assert.ok(metadata.includes("export async function loadGraphServerBifCatalog"));
   assert.ok(metadata.includes("loadGraphServerMetadata(endpoint, options.signal"));
   assert.ok(dialog.includes("loadGraphServerBifCatalog(graphServerUrl"));
+});
+
+
+test("FCT full-text Categories and Graphs queries declare Virtuoso bif prefix", () => {
+  const query = (type: "classes" | "graphs") => `<query xmlns="http://openlinksw.com/services/facets/1.0" addr="$ALL$@https://api.parliament.uk/sparql" id="a"><text id="d">ELIZABETH</text><view type="${type}" limit="400" offset="0" id="c"/></query>`;
+  const categories = compileFctXmlToSparql(query("classes")).query;
+  const graphs = compileFctXmlToSparql(query("graphs"), undefined, true).query;
+  for (const sparql of [categories, graphs]) {
+    assert.match(sparql, /^PREFIX bif: <bif:>$/m, sparql);
+    assert.match(sparql, /\?a_text_value bif:contains/, sparql);
+  }
+});
+
+test("Graph-server BIF canonical identity uses the enumerated registry name", () => {
+  const metadata = readFileSync("src/lib/server-metadata.ts", "utf8");
+  assert.match(metadata, /const canonicalName = row\.listedName\?\.value \?\? ""/);
+  assert.doesNotMatch(metadata, /const canonicalName = \(raw\.name as BifMetadataTerm/);
+});
+
+
+test("Kinds discovery errors retain the complete upstream SPARQL response document", () => {
+  const route = readFileSync("src/app/proxy/api/sparql/route.ts", "utf8");
+  const pane = readFileSync("src/canvas/left/pane-navigation.tsx", "utf8");
+  assert.ok(route.includes("function upstreamResultDocument"));
+  assert.ok(route.includes("bodyBase64: Buffer.from(safeBody"));
+  assert.ok(route.includes("upstreamResponse:"));
+  assert.ok(pane.includes("Upstream response document:"));
+  assert.ok(pane.includes("Outbound request diagnostics:"));
+  assert.ok(pane.includes("SPARQL:\\n"));
+});
+
+test("View diagnostics omit resources without a recorded caller", () => {
+  const diagnostics = readFileSync("src/lib/client-provider-diagnostics.ts", "utf8");
+  const hover = readFileSync("src/canvas/top/view-diagnostics-hover.tsx", "utf8");
+  assert.ok(diagnostics.includes("FILTER(BOUND(?component))"));
+  assert.ok(hover.includes("entry.component.trim()"));
+  assert.ok(!diagnostics.includes("No recorded caller"));
+});
+
+
+test("Graph Servers provider label is not shadowed by SHACL policy metadata", () => {
+  const policies = readFileSync("graph/maestro-resource-metadata-shacl-policies.ttl", "utf8");
+  const providers = readFileSync("graph/maestro-widget-providers.ttl", "utf8");
+  assert.doesNotMatch(policies, /<gttp:\/\/ggg\.maestro\.ecosys\/shacl\/provider\/entrypoint>\s+rdfs:label/);
+  assert.match(providers, /<gttp:\/\/ggg\.maestro\.ecosys\/shacl\/provider\/entrypoint>[\s\S]{0,240}?rdfs:label "Graph Servers"/);
 });

@@ -373,7 +373,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                   <ErrorDetails prefix={`Personal facet ${facetPropertyLabel(widget.uri)}`} error={widget.error}
                     onRetry={() => retryMaestroComponent(`personal:${widgetKey}`)} />
                 </span> : <span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground" aria-live="polite">
-                  {widget.loading ? <ElapsedStatus label="Updating…" category="personal" clockScope={`component:personal:${widgetKey}`} /> : shortenCount(widget.values.length)}
+                  {widget.loading ? <ElapsedStatus label="Updating…" category="personal" operationClock={temporal?.requests?.get(widgetKey)?.clock} /> : shortenCount(widget.values.length)}
                 </span>}
               </div>
               <Tooltip><TooltipTrigger render={<p className="mt-1 w-full truncate text-xs text-muted-foreground">{widget.uri}</p>} /><TooltipContent>{widget.uri}</TooltipContent></Tooltip>

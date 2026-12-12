@@ -10,11 +10,11 @@ const read = name => fs.readFileSync(path.join(root,name),'utf8');
 test('Numeric FCT count projection carries Sheet provenance and its own dispatch clock on initial load and refresh', () => {
   const s = read('src/canvas/left/personal-numeric-facet.tsx');
   assert.match(s,/proxyDebugHeaders\("facet:count:numeric-domain", `NumericFacet:/);
-  assert.match(s,/"X-Maestro-Clock-Component": `component:numeric:\$\{property\}`/);
-  assert.match(s,/resetMaestroQueryExecutionScope\(`component:numeric:\$\{property\}`\)/);
-  assert.ok((s.match(/clockScope=\{`component:numeric:\$\{property\}`\}/g)||[]).length>=2,'initial and refresh have same timer');
+  assert.match(s,/"X-Maestro-Operation-Clock": operationClock.id/);
+  assert.match(s,/createMaestroOperationClock/);
+  assert.ok((s.match(/operationClock=\\{operationClock \\?\\? undefined\\}/g)||[]).length>=2,'initial and refresh share the owned operation clock');
   assert.match(s,/Numeric domain HTTP \$\{response.status\}/);
-  assert.match(s,/Count projection SPARQL:\\n\$\{query\}/);
+  assert.match(s,/Count projection SPARQL:\n\$\{query\}/);
   assert.match(s,/Response:\\n\$\{responseBody\}/);
   assert.match(s,/throw new Error\(diagnostic\("No finite numeric values in this FCT query scope\."\)\)/);
   const timeouts = read('src/lib/maestro-query-timeouts.ts');
@@ -23,38 +23,45 @@ test('Numeric FCT count projection carries Sheet provenance and its own dispatch
   assert.match(proxy,/x-maestro-query-timeout-ms/);
 });
 
-test('Personal facet requests and headers map to their own execution clock, not the global personal category',()=>{
+test('Personal facets and role values use request-owned operation clocks',()=>{
   const filter = read('src/canvas/left/filter.tsx');
   const cards = read('src/canvas/left/personal-widget-cards.tsx');
-  assert.match(filter,/const clockScope = `component:personal:\$\{identity\}` as const;\s*resetMaestroQueryExecutionScope\(clockScope\)/);
-  assert.match(filter,/"X-Maestro-Clock-Component": `component:personal:\$\{identity\}`/);
-  assert.match(cards,/clockScope=\{`component:personal:\$\{widgetKey\}`\}/);
-  assert.match(filter,/"X-Maestro-Clock-Component": `component:personal-role:\$\{uri\}`/);
+  const lanes = read('src/lib/app-lifecycle/facet-requests.ts');
+  assert.match(filter,/"X-Maestro-Operation-Clock": request\.clock\.id/);
+  assert.match(filter,/"X-Maestro-Operation-Clock": operation\.id/);
+  assert.match(cards,/operationClock=\{temporal\?\.requests\?\.get\(widgetKey\)\?\.clock\}/);
+  assert.match(lanes,/clock: MaestroOperationClock/);
+  assert.match(lanes,/const controller=new AbortController\(\), run=\+\+token, clock=createMaestroOperationClock\(\)/);
+  assert.doesNotMatch(filter,/X-Maestro-Clock-Component|resetMaestroQueryExecutionScope/);
   const events = read('src/lib/client-query-events.ts');
-  assert.match(events,/componentScope\?: MaestroQueryClockScope \| null/);
-  assert.match(events,/beginMaestroQueryExecution\(componentScope\)/);
-  assert.match(events,/for \(const complete of finish\) complete\(data.elapsedMs\)/);
+  assert.match(events,/getMaestroOperationClock\(listener\.operationClockId\)\?\.start\(\)/);
+  assert.match(events,/getMaestroOperationClock\(listener\.operationClockId\)\?\.complete/);
+  assert.doesNotMatch(events,/MaestroQueryClockScope|beginMaestroQueryExecution|componentScope/);
   const client = read('src/lib/client-query-cache.ts');
-  assert.match(client,/subscribeMaestroQueryEvents\(telemetryId, clockScope,[\s\S]*componentClockScope, \(\) => observeDispatchedQuery\(init\?\.signal\)\)/);
+  assert.match(client,/subscribeMaestroQueryEvents\(telemetryId,[\s\S]*operationClockId\)/);
+  assert.doesNotMatch(client,/maestroQueryClockScope|x-maestro-clock-component/);
 });
 
-test('A scoped execution clock can be reset without disturbing other components',()=>{
+test('ElapsedStatus reports operation lifecycle phases without shared-scope fallback',()=>{
+  const status = read('src/components/ui/elapsed-status.tsx');
+  assert.match(status,/operationClock\.getPhase\(\)/);
+  assert.match(status,/<span className="text-muted-foreground text-\[11px\]">\{phase\}<\/span>/);
+  assert.doesNotMatch(status,/clockScope|getMaestroQueryExecutionSnapshot/);
+});
+
+test('operation clocks are independent and report queued, executing and completed phases',()=>{
   const js = ts.transpileModule(read('src/lib/maestro-query-execution-clock.ts'),
     {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
   const module = {exports:{}};
-  vm.runInNewContext(`(function(require,module,exports){${js}\n})`, {performance,Headers})(()=>{throw Error('Unexpected runtime import')},module,module.exports);
-  const c = module.exports;
-  const other='component:personal:https://example.test/role';
-  const mine='component:personal:https://example.test/predicate';
-  const completeOther=c.beginMaestroQueryExecution(other);
-  c.beginMaestroQueryExecution(mine);
-  assert.equal(c.getMaestroQueryExecutionSnapshot(other).active,1);
-  c.resetMaestroQueryExecutionScope(mine);
-  assert.equal(c.getMaestroQueryExecutionSnapshot(mine).active,0);
-  assert.equal(c.getMaestroQueryExecutionSnapshot(other).active,1);
-  completeOther(200);
-  assert.equal(c.getMaestroQueryExecutionSnapshot(other).active,0);
-  assert.ok(c.getMaestroQueryExecutionSnapshot(other).elapsedMs>=200);
+  vm.runInNewContext(`(function(require,module,exports){${js}\n})`, {performance,Headers,Date,setInterval,clearInterval})(()=>{throw Error('Unexpected runtime import')},module,module.exports);
+  const a = module.exports.createMaestroOperationClock(), b = module.exports.createMaestroOperationClock();
+  assert.notEqual(a.id,b.id);
+  assert.equal(a.getPhase(),"Queued");
+  a.start(); assert.equal(a.getPhase(),"Executing");
+  a.complete(200); assert.equal(a.getPhase(),"Completed");
+  assert.equal(a.getElapsedMs(),200);
+  assert.equal(b.getPhase(),"Queued");
+  a.dispose(); b.dispose();
 });
 
 test('Optional FCT datatype evidence never fails the main facet LIST, and successful evidence can be cached',()=>{

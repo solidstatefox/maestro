@@ -16,6 +16,7 @@ import { formatPagePosition } from "@/canvas/utils/pagination";
 import { toLabel } from "@/lib/uri-labels";
 import { FCT_VIEW_TYPES } from "@/lib/fct-view-types";
 import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
+import { createMaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 
 /** Built-in, property-class-only facets; intentionally not XSLT providers. */
 export function PropertyUsageWidget({ tree, direction, limit, endpointReady, onNavigate }: {
@@ -64,12 +65,15 @@ export function PropertyUsageWidget({ tree, direction, limit, endpointReady, onN
   const [error, setError] = useState("");
   const [incomplete, setIncomplete] = useState(false);
   const [countAvailable, setCountAvailable] = useState(true);
+  const [operationClock] = useState(() => createMaestroOperationClock());
+  useEffect(() => () => operationClock.dispose(), [operationClock]);
   const selectedValues = selectedPropertyUsageValues(tree, direction);
   const selectedKeys = new Set(selectedValues.map(value => fctTermKey(value.text, value.datatype, value.lang)));
 
   useEffect(() => {
     if (!endpointReady || !queryXml) { setItems([]); setIncomplete(false); return; }
     const controller = new AbortController();
+    operationClock.reset();
     setLoading(true);
     setError("");
     void (async () => {
@@ -81,6 +85,7 @@ export function PropertyUsageWidget({ tree, direction, limit, endpointReady, onN
               "Content-Type": "text/xml; charset=utf-8",
               "x-maestro-debug-source": "facet-load",
               "x-maestro-debug-component": `property-usage-${direction}`,
+              "X-Maestro-Operation-Clock": operationClock.id,
             },
             body: xml, signal: controller.signal,
           });
@@ -119,7 +124,7 @@ export function PropertyUsageWidget({ tree, direction, limit, endpointReady, onN
       } finally { if (!controller.signal.aborted) setLoading(false); }
     })();
     return () => controller.abort();
-  }, [endpointReady, queryXml, title, page]);
+  }, [endpointReady, queryXml, title, page, operationClock]);
 
   if (!scope) return null;
   const sparql = (() => { try { return compileFctXmlToSparql(queryXml).query; } catch { return ""; } })();
@@ -135,7 +140,7 @@ export function PropertyUsageWidget({ tree, direction, limit, endpointReady, onN
             extraQueries={sparql ? [{ id: "sparql", label: "SPARQL", query: sparql, filename: `${direction}s.sparql`, language: "sparql" }] : undefined} />,
         }]} />
       </div>
-      <span className="text-xs text-muted-foreground tabular-nums">{!endpointReady || loading ? <ElapsedStatus label={`Fetching ${title.toLowerCase()}`} category="personal" clockScope="personal" /> : incomplete && !items.length ? "Incomplete" : knownTotal === null ? "—" : shortenCount(knownTotal)}</span>
+      <span className="text-xs text-muted-foreground tabular-nums">{!endpointReady || loading ? <ElapsedStatus label={`Fetching ${title.toLowerCase()}`} category="personal" operationClock={operationClock} /> : incomplete && !items.length ? "Incomplete" : knownTotal === null ? "—" : shortenCount(knownTotal)}</span>
     </header>
     <div className={FACET_ITEM_GAP_CLASS}>
       {items.map(item => {

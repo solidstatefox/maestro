@@ -54,7 +54,7 @@ export async function fctRead(xml: string, signal?: AbortSignal, scope: MaestroQ
 }
 
 /** Read the selected page with a self-contained FCT XML merge-values query. */
-export async function fctProjectPage(liveXml: string, resources: string[], columns: Projection[], signal?: AbortSignal, _isBookmarked = false, fresh = false, scope: MaestroQueryScope = { tab:"shared", ribbon:"query" }, onIncomplete?: (message:string)=>void): Promise<ProjectedRecord[]> {
+export async function fctProjectPage(liveXml: string, resources: string[], columns: Projection[], signal?: AbortSignal, _isBookmarked = false, fresh = false, scope: MaestroQueryScope = { tab:"shared", ribbon:"query" }, onIncomplete?: (message:string)=>void, operationClockId?: string): Promise<ProjectedRecord[]> {
   const unique = [...new Set(resources.filter(validIri))];
   if (!unique.length) return [];
   const records = new Map<string, ProjectedRecord>();
@@ -63,7 +63,7 @@ export async function fctProjectPage(liveXml: string, resources: string[], colum
     const projectionIds: string[] = [];
     const queryXml = mergeValuesQueryClone(liveXml, columns, batch.map(value => ({ type: "uri", value })), projectionIds);
     const response = await cachedFetchFct("/proxy/api/fct", { method: "POST", cache: "no-store", signal,
-      headers: {"x-maestro-view-tab": scope.tab, "x-maestro-view-ribbon": scope.ribbon, "Content-Type": "text/xml; charset=utf-8", ...(fresh ? {"X-Maestro-Component-Retry":"1"} : {}) }, body: queryXml });
+      headers: {"x-maestro-view-tab": scope.tab, "x-maestro-view-ribbon": scope.ribbon, "Content-Type": "text/xml; charset=utf-8", ...(operationClockId ? {"X-Maestro-Operation-Clock":operationClockId} : {}), ...(fresh ? {"X-Maestro-Component-Retry":"1"} : {}) }, body: queryXml });
     const xml = await response.text();
     if (!response.ok) {
       const parsed = parseFctResponse(xml);
@@ -106,9 +106,9 @@ export function fctListStatusClone(liveXml: string, executionAddr?: string): str
   return executionAddr ? withFctQueryExecutionAddress(clone, executionAddr) : clone;
 }
 
-export async function fctStatusFacet(liveXml: string, signal?: AbortSignal) {
+export async function fctStatusFacet(liveXml: string, signal?: AbortSignal, operationClockId?: string) {
   const fctQuery = fctListStatusClone(liveXml);
-  if (!(await isClientQueryBookmarked(liveXml, signal)))
+  if (!(await isClientQueryBookmarked(liveXml, signal, operationClockId)))
     throw new Error("Bookmark the live query before reading Status.");
   const ctx = await personalContext();
   const xml = new DOMParser().parseFromString(liveXml, "application/xml");
@@ -123,7 +123,7 @@ export async function fctStatusFacet(liveXml: string, signal?: AbortSignal) {
   const predicate = `<gttp://ggg.maestro.ecosys/ns/ui#status>`;
   const where = `GRAPH ${graph} { ?s ${predicate} ?status } FILTER(isIRI(?s) && isIRI(?status))`;
   const countQuery = `SELECT (COUNT(*) AS ?ct) WHERE { ${where} }`;
-  const totalRows = await selectPersonal(countQuery, ctx, signal, "status-facet-count","view",{tab:"shared",ribbon:"query"});
+  const totalRows = await selectPersonal(countQuery, ctx, signal, "status-facet-count","view",{tab:"shared",ribbon:"query"},undefined,undefined,operationClockId);
   const total = Number(totalRows[0]?.ct?.value ?? NaN);
   if (!Number.isSafeInteger(total) || total < 0)
     throw new Error("The personal Status graph returned an invalid resource count.");
@@ -134,7 +134,7 @@ export async function fctStatusFacet(liveXml: string, signal?: AbortSignal) {
   const batchSize = 400;
   while (received < total) {
     const query = `SELECT ?s ?status WHERE { ${where} } ORDER BY ?s ?status LIMIT ${batchSize} OFFSET ${received}`;
-    const rows = await selectPersonal(query, ctx, signal, "status-facet-personal","view",{tab:"shared",ribbon:"query"});
+    const rows = await selectPersonal(query, ctx, signal, "status-facet-personal","view",{tab:"shared",ribbon:"query"},undefined,undefined,operationClockId);
     if (!rows.length) throw new Error(`Personal Status pagination ended after ${received} of ${total} assertions.`);
     received += rows.length;
     for (const row of rows) {
@@ -171,7 +171,7 @@ export async function fctStatusFacet(liveXml: string, signal?: AbortSignal) {
     const response = await cachedFetchFct("/proxy/api/sparql", {
       method: "POST", credentials: "same-origin", cache: "no-store", signal,
       headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "application/json", "Accept": "application/json",
-        "x-maestro-debug-source": "urn:maestro:component:status-facet-remote", "x-maestro-debug-component": "StatusFacet" },
+        "x-maestro-debug-source": "urn:maestro:component:status-facet-remote", "x-maestro-debug-component": "StatusFacet", ...(operationClockId ? {"X-Maestro-Operation-Clock":operationClockId} : {}) },
       body: JSON.stringify({ addr: sourceAddr, query: compiled.query }),
     });
     const raw = await response.text();

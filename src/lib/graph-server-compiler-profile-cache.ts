@@ -1,0 +1,12 @@
+import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";
+
+const profiles = new Map<string, GraphServerCompilerProfile>();
+
+export function rememberGraphServerCompilerProfile(profile: GraphServerCompilerProfile): void {
+  if (!profile.endpoint.trim() || !profile.software.product.trim()) return;
+  profiles.set(profile.endpoint.trim(), profile);
+}
+
+export function getCachedGraphServerCompilerProfile(endpoint: string): GraphServerCompilerProfile | null {
+  return profiles.get(endpoint.trim()) ?? null;
+}

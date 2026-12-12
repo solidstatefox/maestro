@@ -6,6 +6,7 @@ import { createCopyButton } from "@/components/ui/copy-button";
 import {populationSourceToggles,type PopulationSourceOffer} from "@/lib/population-source";
 import {createPopulationSourceController} from "@/lib/app-lifecycle/population-source";
 import { ordinaryFctExecutionTree } from "@/lib/fct-execution-tree";
+import { clearFctSortAttributes } from "@/lib/fct-sort-state";
 import { observeProxyFetch } from "@/lib/proxy-transport-observation";
 import { attributedSparqlFetch } from "@/lib/sparql-request-attribution";
 
@@ -42,6 +43,7 @@ import { BUILTIN_ANALYSES, mergeAnalysisDiscoveryItems } from "@/lib/builtin-ana
 import { createMaestroAnalyzeDiscoveryController } from "@/lib/app-lifecycle/analyze-discovery";
 import { BoundedValueCache } from "@/lib/bounded-value-cache";
 import { createMaestroFacetRequestController } from "@/lib/app-lifecycle/facet-requests";
+import { createMaestroOperationClock, type MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 import { createMaestroNavigationTransactionController } from "@/lib/app-lifecycle/navigation-transaction";
 import { clientQueryFavorites } from "@/lib/client-query-favorites";
 import { discoverRecordServices } from "@/lib/client-record-services";
@@ -86,6 +88,7 @@ import { useMaestroOperations } from "@/canvas/diagnostics/use-maestro-operation
 import { selectMaestroExecution } from "@/lib/app-lifecycle/operations";
 import { useRecordState } from "@/canvas/controllers/record";
 import { loadRecordDescription } from "@/canvas/controllers/record-description-loader";
+import { persistLinkedDataRecordImport } from "@/lib/linked-data-import";
 import { readOverviewCommonProperties } from "@/lib/overview-common-properties";
 import { rdfBindingKind } from "@/lib/bnode";
 import { useViewState } from "@/canvas/controllers/view";
@@ -142,7 +145,7 @@ import { LIST_VALUES_MAX_RESOURCES } from "@/lib/list-values-transport";
 import { listValuesProjectionSparql } from "@/lib/list-values-inspector";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { rememberNamespaceMetadata, rememberShortforms, setNamespacePrefixSource, setObservationQueryAddr, toLabel, knownUriLabel } from "@/lib/uri-labels";
+import { rememberNamespaceMetadata, rememberShortforms, setNamespacePrefixSource, setObservationQueryAddr, toLabel, knownUriLabel, loadSharedUriLabels, subscribeUriLabels, getUriLabelRevision } from "@/lib/uri-labels";
 import { proxyDebugFingerprint, proxyDebugHeaders } from "@/lib/proxy-debug";
 import { registerMaestroQueryWorkspace } from "@/lib/client-query-cache";
 import { browseFallbackUiState, decideRestoredViewEntry, decideRestoredViewStartup, restoredViewDestinationPath, savedRibbonLabel } from "@/lib/app-lifecycle/restored-view-entry";
@@ -213,11 +216,9 @@ import { DEFAULT_MAESTRO_CONCURRENCY, readMaestroConcurrency, writeMaestroConcur
 import { readRibbonDiscoveryLimits, writeRibbonDiscoveryLimits, ribbonDiscoveryLimit, type RibbonDiscoveryLimits } from "@/lib/ribbon-discovery-limits";
 import { MAESTRO_TIMEOUT_CATEGORIES, readMaestroWidgetTimeouts, writeMaestroWidgetTimeouts, type MaestroTimeoutCategory } from "@/lib/maestro-query-timeouts";
 import { readRecordGraphDiscoveryLimits } from "@/lib/record-graph-limits";
-import { recordLabelBatches } from "@/lib/record-label-batches";
 import { recordGraphFctQuery, loadCompleteRecordGraphList } from "@/lib/record-graph-marshalling";
 import { setMaestroIncompleteResults, getMaestroIncompleteResults, subscribeMaestroIncompleteResults } from "@/lib/maestro-incomplete-results";
 import { resetMaestroIncompleteResults } from "@/lib/maestro-incomplete-results";
-import { resetMaestroQueryExecutionClocks } from "@/lib/maestro-query-execution-clock";
 import { initializeMaestroStorage, maestroStorageGet, maestroStorageSet, clearMaestroStorage } from "@/lib/maestro-storage";
 import { ensureLoggedInPersonalServer, listPersonalGraphServers, asEndpointOption, PERSONAL_SERVERS_CHANGED } from "@/lib/client-personal-graph-servers";
 import { readGraphServerDirectory, replaceCourtesyGraphServers, flattenGraphServerDirectory, collectSharedGraphServer, validGraphServerUrl } from "@/lib/graph-server-directory";
@@ -300,6 +301,7 @@ const RDFS_LABEL_URI = "http://www.w3.org/2000/01/rdf-schema#label";
 
 /** Shared workspace lifecycle and query orchestration. The FCT query API remains authoritative. */
 export function useWorkspaceController() {
+  const uriLabelRevision = useSyncExternalStore(subscribeUriLabels, getUriLabelRevision, getUriLabelRevision);
   // Browser-local RDF hydration is first and never waits for login. Remote
   // personal-graph seeding remains an independent, authenticated operation.
   useEffect(() => { void initializeBrowserGraphAssets().catch(error =>
@@ -357,6 +359,7 @@ export function useWorkspaceController() {
     endpointChecksTotal, setEndpointChecksTotal, endpointMenuError, setEndpointMenuError,
     endpointHealthToast, setEndpointHealthToast, isRefreshingFailedEndpoint, setIsRefreshingFailedEndpoint,
   } = useGraphServersState();
+  const [endpointCheckClock,setEndpointCheckClock] = useState<MaestroOperationClock | null>(null);
   const {
     personalSparqlEndpoint, setPersonalSparqlEndpoint, graphInfoOpen, setGraphInfoOpen,
     graphInfoRequestRef,
@@ -502,6 +505,11 @@ export function useWorkspaceController() {
   const [navigationTransactions] = useState(createMaestroNavigationTransactionController);
   useLayoutEffect(() => { navigationTransactions.start(); return () => navigationTransactions.stop(); }, [navigationTransactions]);
   const [facetRequests] = useState(createMaestroFacetRequestController);
+  const [categoryTreeClock,setCategoryTreeClock] = useState<MaestroOperationClock | null>(null);
+  const [resultsOperationClock,setResultsOperationClock] = useState<MaestroOperationClock | null>(null);
+  const [alphabetOperationClock,setAlphabetOperationClock] = useState<MaestroOperationClock | null>(null);
+  const [groupValuesOperationClock,setGroupValuesOperationClock] = useState<MaestroOperationClock | null>(null);
+  const [analysisOperationClock,setAnalysisOperationClock] = useState<MaestroOperationClock | null>(null);
   const facetRequestSnapshot = useSyncExternalStore(facetRequests.subscribe, facetRequests.getSnapshot, facetRequests.getSnapshot);
   useLayoutEffect(() => { facetRequests.startActor(); return () => facetRequests.stopActor(); }, [facetRequests]);
   // Close login-dependent overlays on confirmed logout. Capability gates in
@@ -1446,7 +1454,7 @@ useEffect(() => {
       return undefined;
     };
     const currentView = findView(queryTree.children);
-    const normalizedCurrentView = currentView ? setMainBrowseViewType(currentView, FCT_VIEW_TYPES.LIST) : null;
+    const normalizedCurrentView = currentView ? clearFctSortAttributes(setMainBrowseViewType(currentView, FCT_VIEW_TYPES.LIST)) : null;
     const rootView: FctQueryNode = normalizedCurrentView
       ? { ...normalizedCurrentView, attributes: { ...normalizedCurrentView.attributes, index: "" } }
       : { id: "query-view", name: "view", attributes: { type: FCT_VIEW_TYPES.LIST, limit: "30", offset: "0" }, children: [] };
@@ -1522,7 +1530,7 @@ useEffect(() => {
       return undefined;
     };
     const oldView = findView(queryTree.children);
-    const normalizedOldView = oldView ? setMainBrowseViewType(oldView, FCT_VIEW_TYPES.LIST) : null;
+    const normalizedOldView = oldView ? clearFctSortAttributes(setMainBrowseViewType(oldView, FCT_VIEW_TYPES.LIST)) : null;
     const newView: FctQueryNode = normalizedOldView
       ? { ...normalizedOldView, attributes: { ...normalizedOldView.attributes, index: "" } }
       : { id: "query-view", name: "view", attributes: { type: FCT_VIEW_TYPES.LIST, limit: "30", offset: "0" }, children: [] };
@@ -2027,7 +2035,7 @@ useEffect(() => {
 
   /** Health-check precisely one registered server, using the authoritative
    * live-query addr when it is a permitted alias of a host-only registry URL. */
-  async function checkSelectedGraphServer(endpoint: EndpointOption, manageProgress = true, targetUrl?: string): Promise<EndpointStatus> {
+  async function checkSelectedGraphServer(endpoint: EndpointOption, manageProgress = true, targetUrl?: string, sharedClock?: MaestroOperationClock): Promise<EndpointStatus> {
     const liveServerUrl = targetUrl ?? readGraphServerFromQueryXml(queryXml) ?? "";
     const testedUrl = graphServerUrlMatches(endpoint.url, liveServerUrl, endpoint.schemeInferred) ? liveServerUrl : endpoint.url;
     const probeStartedAt = Date.now();
@@ -2042,11 +2050,15 @@ useEffect(() => {
       setEndpointChecksCompleted(0);
       setEndpointChecksTotal(1);
     }
+    const ownClock = manageProgress ? createMaestroOperationClock() : null;
+    const operationClock = sharedClock ?? ownClock;
+    if (manageProgress) setEndpointCheckClock(ownClock);
+    operationClock?.start();
     let status: EndpointStatus;
     try {
       const response = await observeProxyFetch(
         `/proxy/api/fct?health=1&endpointId=${encodeURIComponent(endpoint.id)}${endpoint.schemeInferred && endpoint.url.startsWith("https://") && testedUrl === endpoint.url ? "" : `&graphServerUrl=${encodeURIComponent(testedUrl)}`}`,
-        { cache: "no-store", headers: proxyDebugHeaders("endpoint-health", `EndpointHealth:${endpoint.id}`) },
+        { cache: "no-store", headers: { ...(operationClock ? {"X-Maestro-Operation-Clock":operationClock.id} : {}), ...proxyDebugHeaders("endpoint-health", `EndpointHealth:${endpoint.id}`) } },
       );
       const body = await response.text();
       let data: { check?: EndpointStatus; error?: string; details?: string } | null = null;
@@ -2065,6 +2077,11 @@ useEffect(() => {
       status = { id: endpoint.id, status: null, state: "probe-error", testedUrl,
         diagnostic: describeUpstreamError(error, "Health proxy request failed") };
     } finally {
+      operationClock?.complete();
+      if (manageProgress) {
+        ownClock?.dispose();
+        setEndpointCheckClock(current => current === ownClock ? null : current);
+      }
       if (isCurrent()) {
         setCheckingEndpointIds((current) => ({ ...current, [endpoint.id]: false }));
         if (manageProgress) {
@@ -2251,6 +2268,16 @@ useEffect(() => {
     next = workbenchQueryTreeApi.setNodeAttribute(next, activeView.id, "sort-desc", serialized.descending);
     // Sorting changes server ordering, not the requested page; preserve offset
     // and the visible Results page.
+    replaceQueryTree(next);
+  };
+
+  const setBrowseSort = (expression: string, desc: boolean) => {
+    if (!expression || expression.length > 8192) return;
+    const activeView = findQueryNode(queryTree.children, "query-view");
+    if (!activeView) return;
+    let next = workbenchQueryTreeApi.setNodeAttribute(queryTree, activeView.id, "sort-asc", desc ? null : expression);
+    next = workbenchQueryTreeApi.setNodeAttribute(next, activeView.id, "sort-desc", desc ? expression : null);
+    // Browse sorting is always server-side and preserves the current page offset.
     replaceQueryTree(next);
   };
   // Server batches and visible UI pages are independent. The active query view's
@@ -3406,7 +3433,9 @@ useEffect(() => {
   const graphAddress = queryTree.attributes.addr ?? "";
   const graphSeparator = graphAddress.indexOf("@");
   const graphAlreadySelected = graphSeparator > 0 && Boolean(graphAddress.slice(0, graphSeparator).trim());
-  setObservationQueryAddr(queryTree.attributes.addr ?? "");
+  useEffect(() => {
+    setObservationQueryAddr(queryTree.attributes.addr ?? "");
+  }, [queryTree.attributes.addr]);
   // Reuse the existing canonical query identity, which excludes pagination.
   // Results page changes must not restart a potentially expensive graph probe.
   const graphProbeIdentity = `${canonicalQueryIdentityXml(populationExecutionXml)}\u0000${queryGraphServer ?? ""}\u0000${queryRefreshRevision}`;
@@ -3506,7 +3535,7 @@ useEffect(() => {
     if (historyRestoreInProgressRef.current || operations.controller.getSnapshot().query.globallyCancelled) return;
     abortQueryScopedMaestroQueries();
     resumePendingMaestroQueries();
-    resetMaestroQueryExecutionClocks();
+
     resetMaestroIncompleteResults();
     // Clear visible data immediately, not after the next request settles.
     setResults([]);
@@ -3560,6 +3589,8 @@ useEffect(() => {
     setEndpointChecksCompleted(0);
     setEndpointChecksTotal(3);
     setIsCheckingEndpoints(true);
+    const operationClock = createMaestroOperationClock();
+    setEndpointCheckClock(operationClock);
     void (async () => {
       try {
         // Bounded retries absorb a cold proxy startup. They use the existing
@@ -3568,7 +3599,7 @@ useEffect(() => {
         for (let attempt = 0; attempt < 3; attempt += 1) {
           if (attempt > 0) await new Promise<void>((resolve) => window.setTimeout(resolve, attempt * 900));
           if (preflightInFlightRef.current !== probeKey) return;
-          health = await checkSelectedGraphServer(selected, false, testedUrl);
+          health = await checkSelectedGraphServer(selected, false, testedUrl, operationClock);
           if (preflightInFlightRef.current !== probeKey) return;
           setEndpointChecksCompleted(attempt + 1);
           if (health.state === "ok" && health.status === 200) break;
@@ -3582,6 +3613,8 @@ useEffect(() => {
           setEndpointHealthToast(null);
         }
       } finally {
+        operationClock.dispose();
+        setEndpointCheckClock(current => current === operationClock ? null : current);
         if (preflightInFlightRef.current === probeKey) {
           preflightInFlightRef.current = "";
           setEndpointChecksCompleted(3);
@@ -3609,15 +3642,18 @@ useEffect(() => {
     setIsLoadingAlphabet(false);
     setAlphabetError("");
     if (!queryGraphServer || !endpointReadyForQuery) {
+      setAlphabetOperationClock(null);
       setAlphabetPreflight("unavailable");
       return () => controller.abort();
     }
+    const operationClock = createMaestroOperationClock();
+    setAlphabetOperationClock(operationClock);
     setIsLoadingAlphabet(true);
     void (async () => {
       try {
         const response = await cachedFetchFct("/proxy/api/fct", {
           method: "POST", cache: "no-store", signal: controller.signal,
-          headers: {"x-maestro-view-tab": "results", "x-maestro-view-ribbon": "presentation",  "Content-Type": "text/xml; charset=utf-8", ...proxyDebugHeaders("alphabet-counts", "AlphabetGroupedCounts"), ...componentRetryHeaders(retryAlphabet) },
+          headers: {"x-maestro-view-tab": "results", "x-maestro-view-ribbon": "presentation",  "Content-Type": "text/xml; charset=utf-8", "X-Maestro-Operation-Clock": operationClock.id, ...proxyDebugHeaders("alphabet-counts", "AlphabetGroupedCounts"), ...componentRetryHeaders(retryAlphabet) },
           body: alphabetQueryXml,
         });
         if (!response.ok) throw new Error(`Alphabet aggregate returned HTTP ${response.status}`);
@@ -3646,10 +3682,14 @@ useEffect(() => {
         // Preserve last valid counts for the same alphabet scope on failure.
       } finally {
         if (!controller.signal.aborted) setIsLoadingAlphabet(false);
+        operationClock.dispose();
+        setAlphabetOperationClock(current => current === operationClock ? null : current);
       }
     })();
     return () => {
       controller.abort();
+      operationClock.dispose();
+      setAlphabetOperationClock(current => current === operationClock ? null : current);
       setIsLoadingAlphabet(false);
     };
   }, [alphabetQueryXml, queryGraphServer, endpointReadyForQuery, queryRefreshRevision, retryAlphabet, resultsPresentationReady]);
@@ -3784,7 +3824,7 @@ useEffect(() => {
   function resetHomeQuery() {
     resumeMaestroPage();
     abortQueryScopedMaestroQueries();
-    resetMaestroQueryExecutionClocks();
+
     resetMaestroIncompleteResults();
     setIsLoadingAlphabet(false);
     setAlphabetPreflight("checking");
@@ -3804,7 +3844,7 @@ useEffect(() => {
     const server = address.includes("@") ? address.slice(address.indexOf("@") + 1) : "";
     const existingView = findQueryNode(queryTree.children, "query-view");
     const nextView: FctQueryNode = existingView
-      ? setMainBrowseViewType(existingView, FCT_VIEW_TYPES.TEXT)
+      ? clearFctSortAttributes(setMainBrowseViewType(existingView, FCT_VIEW_TYPES.TEXT))
       : { id: "query-view", name: "view", attributes: { type: FCT_VIEW_TYPES.TEXT, limit: "30", offset: "0" }, children: [] };
     resetHomeQuery();
     replaceQueryTree({
@@ -3848,7 +3888,7 @@ useEffect(() => {
     setLoadingRecordAuthors(false);
     setIsLoadingRecordPolicy(false);
     setIsDescribing(false);
-    resetMaestroQueryExecutionClocks();
+
     navigationTransactions.cancel();
     facetRequests.reset();
     if (queryContextController.getSnapshot().value === "validating") queryContextController.clear();
@@ -3923,7 +3963,7 @@ useEffect(() => {
   const effectiveResultsTotalCount = resultsTotalCount === null
     ? (resultsPageComplete ? results.length : null)
     : Math.max(resultsTotalCount, results.length);
-  const { blankNodeContext, chooseBlankNodeSibling, explicitBlankNodeAnchor, setExplicitBlankNodeAnchor, blankNodeResponse, setBlankNodeResponse, activeBlankNodeTab, setActiveBlankNodeTab, describedRecord, setDescribedRecord, describedRecordUri, setDescribedRecordUri, recordDescriptionSnapshot, setRecordDescriptionSnapshot, selectedRecordCategory, setSelectedRecordCategory, recordGraphs, setRecordGraphs, selectedRecordGraph, setSelectedRecordGraph, selectedRecordAuthor, setSelectedRecordAuthor, recordGraphError, setRecordGraphError, loadingRecordGraphs, setLoadingRecordGraphs, loadingRecordAuthors, setLoadingRecordAuthors, recordAuthorError, setRecordAuthorError, recordGraphAuthors, setRecordGraphAuthors, recordGraphOptions, graphsInSelectedFamily, recordAuthors, recordGraphFamily } = useRecordCoreState();
+  const { blankNodeContext, chooseBlankNodeSibling, explicitBlankNodeAnchor, setExplicitBlankNodeAnchor, blankNodeResponse, setBlankNodeResponse, activeBlankNodeTab, setActiveBlankNodeTab, describedRecord, setDescribedRecord, describedRecordUri, setDescribedRecordUri, recordDescriptionSnapshot, setRecordDescriptionSnapshot, selectedRecordCategory, setSelectedRecordCategory, includeLinkedData, setIncludeLinkedData, linkedDataImportGraph, setLinkedDataImportGraph, linkedDataImportError, setLinkedDataImportError, recordGraphs, setRecordGraphs, selectedRecordGraph, setSelectedRecordGraph, selectedRecordAuthor, setSelectedRecordAuthor, recordGraphError, setRecordGraphError, loadingRecordGraphs, setLoadingRecordGraphs, loadingRecordAuthors, setLoadingRecordAuthors, recordAuthorError, setRecordAuthorError, recordGraphAuthors, setRecordGraphAuthors, recordGraphOptions, graphsInSelectedFamily, recordAuthors, recordGraphFamily } = useRecordCoreState();
   const { recordPolicies, setRecordPolicies, recordPolicy, setRecordPolicy, selectedRecordTemplateUri, setSelectedRecordTemplateUri, manualRecordFormatSelectionRef } = useRecordFormatSelection();
   // Format choices belong to the selected Category (rdf:type), never to an individual record.
   // Explicitly checked Categories take precedence when a resource has several types.
@@ -3948,7 +3988,8 @@ useEffect(() => {
   
   
   const { recordValidation, setRecordValidation, isValidatingRecord, setIsValidatingRecord } = useRecordValidationState(recordLifecycle);
-  const { formattedRecordHtml, setFormattedRecordHtml, recordLabelRevision, setRecordLabelRevision, formattedRecordButtonsHtml, setFormattedRecordButtonsHtml, recordFormatPreviews, setRecordFormatPreviews, recordFormatMenuOpen, setRecordFormatMenuOpen, recordControlsOpen, setRecordControlsOpen, recordFormatError, setRecordFormatError, bookmarkQueryDebugOpen, setBookmarkQueryDebugOpen, bookmarkQueryDebug, setBookmarkQueryDebug, recordServices, setRecordServices, recordServiceTab, setRecordServiceTab, recordServiceResults, setRecordServiceResults, recordServiceArguments, setRecordServiceArguments, recordServiceDom, setRecordServiceDom, recordDebug, setRecordDebug, recordUriLabelCacheRef, activeServiceRecordRef, formattedRecordContainerRef } = useRecordPresentationState(preferredAlphabetLanguage, recordLifecycle);
+  const { formattedRecordHtml, setFormattedRecordHtml, formattedRecordButtonsHtml, setFormattedRecordButtonsHtml, recordFormatPreviews, setRecordFormatPreviews, recordFormatMenuOpen, setRecordFormatMenuOpen, recordControlsOpen, setRecordControlsOpen, recordFormatError, setRecordFormatError, bookmarkQueryDebugOpen, setBookmarkQueryDebugOpen, bookmarkQueryDebug, setBookmarkQueryDebug, recordServices, setRecordServices, recordServiceTab, setRecordServiceTab, recordServiceResults, setRecordServiceResults, recordServiceArguments, setRecordServiceArguments, recordServiceDom, setRecordServiceDom, recordDebug, setRecordDebug, activeServiceRecordRef, formattedRecordContainerRef } = useRecordPresentationState(recordLifecycle);
+  const recordServiceInvocationRef = useRef(new Map<string,{controller:AbortController;clock:MaestroOperationClock}>());
   /** Download the RDF triples in the exact DESCRIBE snapshot shown in Record. */
   const downloadRecordDescribe = (format: RecordExportFormat = "ntriples") => downloadRecordDescribeSnapshot(
     recordDescriptionSnapshot,
@@ -4073,7 +4114,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
     ? blankNodeAnchor?.parent : undefined;
   const recordSelectionScope = [selectedUri, blankNodeTerm ? "bnode" : currentRecordIdentity?.termType ?? "uri", blankNodeAnchor?.parent ?? "", blankNodeAnchor?.predicate ?? "", blankNodeAnchor?.direction ?? "", blankNodeAnchor?.depth ?? "", currentRecordIdentity?.datatype ?? "", currentRecordIdentity?.lang ?? "", queryGraphServer, queryTree.attributes.addr ?? "",
     queryTree.attributes.graph ?? "", queryTree.attributes.inference ?? "", queryTree.attributes["same-as"] ?? "",
-    selectedRecordGraph, selectedRecordAuthor, selectedRecordCategory, recordDescriptionQueryLimit, preferredAlphabetLanguage, blankNodeTerm ? JSON.stringify([queryXml, resultsUiPage, resultsPageSize, queryRefreshRevision]) : ""].join("\u0000");
+    selectedRecordGraph, selectedRecordAuthor, selectedRecordCategory, includeLinkedData, recordDescriptionQueryLimit, preferredAlphabetLanguage, blankNodeTerm ? JSON.stringify([queryXml, resultsUiPage, resultsPageSize, queryRefreshRevision]) : ""].join("\u0000");
   const currentRecordDescriptionKey = [recordSelectionScope, retryRecord].join("\u0000");
   const recordScopeKey = JSON.stringify([sharedScopeKey,currentRecordDescriptionKey]);
   const recordExecutionReady = useSyncExternalStore(queryViewController.subscribe,
@@ -4385,6 +4426,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
     // One controller owns both stages of this Results run. When the query,
     // endpoint, or page changes, cleanup aborts any in-flight client requests.
     const controller = new AbortController();
+    let operationClock: MaestroOperationClock | null = null;
     const requestQueryIdentity = `${queryGraphServer ?? ""}\u0000${queryCountXml}`;
 
     // Do not fetch the default tree while a shared query is restoring, or
@@ -4416,6 +4458,8 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
       const claimed = operations.controller.getSnapshot().query;
       if (claimed.key !== operationQueryKey || claimed.phase !== "executing") return;
       timerFired = true;
+      operationClock = createMaestroOperationClock();
+      setResultsOperationClock(operationClock);
       browserLog.debug("browse.results.debounce.fired", { component: "ResultsGate", code: "fired" });
       setIsSearching(true);
       setSearchError("");
@@ -4428,11 +4472,11 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
         const response = await (resultsQueryHasStatuses
           ? cachedFetchFct("/proxy/api/fct", {
               method: "POST", cache: "no-store", signal: controller.signal,
-              headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query", "x-maestro-order-results": orderResults ? "true" : "false", "Content-Type": "text/xml; charset=utf-8", ...componentRetryHeaders(retryResults) }, body: resultsRequestXml,
+              headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query", "x-maestro-order-results": orderResults ? "true" : "false", "Content-Type": "text/xml; charset=utf-8", "X-Maestro-Operation-Clock": operationClock.id, ...componentRetryHeaders(retryResults) }, body: resultsRequestXml,
             })
           : cachedFetchFct("/proxy/api/fct", {
               method: "POST", cache: "no-store",
-              headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query", "x-maestro-order-results": orderResults ? "true" : "false", "Content-Type": "text/xml; charset=utf-8",
+              headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query", "x-maestro-order-results": orderResults ? "true" : "false", "Content-Type": "text/xml; charset=utf-8", "X-Maestro-Operation-Clock": operationClock.id,
                 ...proxyDebugHeaders("results-search", `ResultsSearch:${proxyDebugFingerprint(resultsRequestXml)}`), ...componentRetryHeaders(retryResults) },
               body: resultsRequestXml, signal: controller.signal,
             }));
@@ -4500,6 +4544,8 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
       } finally {
         resultsBatchRequestPending.current = false;
         if (!cancelled) setIsSearching(false);
+        operationClock?.dispose();
+        setResultsOperationClock(current => current === operationClock ? null : current);
       }
     }, 350);
 
@@ -4510,6 +4556,8 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
       cancelled = true;
       clearTimeout(timer);
       controller.abort();
+      operationClock?.dispose();
+      setResultsOperationClock(current => current === operationClock ? null : current);
       // Cleanup runs before the replacement Results effect. A canceled old
       // request must not leave `isSearching` true if no new request can start.
       setIsSearching(false);
@@ -4691,6 +4739,8 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
       return;
     }
     const controller = new AbortController();
+    const operationClock = createMaestroOperationClock();
+    setGroupValuesOperationClock(operationClock);
     setGroupValuesLoading(true);
     setGroupValuesError("");
     (async () => {
@@ -4722,7 +4772,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
           const response = await maestroQueryFetch('/proxy/api/sparql', {
             method: 'POST', cache: 'no-store', signal: controller.signal,
             headers: {'x-maestro-view-tab': 'groups', 'x-maestro-view-ribbon': 'presentation',
-              'Content-Type': 'application/json', ...proxyDebugHeaders('group-values-aggregate-sparql', 'GroupsAggregateSparql')},
+              'Content-Type': 'application/json', 'X-Maestro-Operation-Clock': operationClock.id, ...proxyDebugHeaders('group-values-aggregate-sparql', 'GroupsAggregateSparql')},
             body: JSON.stringify({ addr: groupTree.attributes.addr, resultsQuery: { sparql: compiledGroup.query } }),
           });
           const payload = await response.json().catch(() => null);
@@ -4733,7 +4783,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
         } else {
           const response = await cachedFetchFct('/proxy/api/fct', {
             method: 'POST', cache: 'no-store',
-            headers: {'x-maestro-view-tab': 'groups', 'x-maestro-view-ribbon': 'presentation', 'Content-Type': 'text/xml; charset=utf-8', ...proxyDebugHeaders('group-values-fct', 'GroupsValues'), ...componentRetryHeaders(retryGroups) },
+            headers: {'x-maestro-view-tab': 'groups', 'x-maestro-view-ribbon': 'presentation', 'Content-Type': 'text/xml; charset=utf-8', 'X-Maestro-Operation-Clock': operationClock.id, ...proxyDebugHeaders('group-values-fct', 'GroupsValues'), ...componentRetryHeaders(retryGroups) },
             body: groupXml,
             signal: controller.signal,
           });
@@ -4789,9 +4839,11 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
         setGroupValuesError(presentServerError(error instanceof Error ? error.message : "Failed to load group values."));
       } finally {
         if (!cancelled) setGroupValuesLoading(false);
+        operationClock.dispose();
+        setGroupValuesOperationClock(current => current === operationClock ? null : current);
       }
     })();
-    return () => { cancelled = true; controller.abort(); };
+    return () => { cancelled = true; controller.abort(); operationClock.dispose(); setGroupValuesOperationClock(current => current === operationClock ? null : current); };
   }, [centralTab, search, queryCountXml, groupByPropertyUri, selectedGroupByOption?.key, effectiveGroupBatchSize, effectiveGroupBatchOffset, queryRefreshRevision, retryGroups, classFacets, effectiveResultsTotalCount, getPropertyPath, groupsPresentationReady]);
 
   // Member lists are independently keyed by the committed group scope. A
@@ -4801,6 +4853,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
   // "Group members have not been loaded." Do not tie request cancellation to
   // incidental React renders, transient facet changes, or list reordering.
   const groupMemberRequestControllers = useRef(new Map<string, AbortController>());
+  const groupMemberRequestClocks = useRef(new Map<string, MaestroOperationClock>());
   const groupMemberScope = JSON.stringify([
     queryXml, selectedGroupByOption?.key ?? "", selectedGroupByOption?.nodeId ?? "",
     resultsBatchSize, queryRefreshRevision,
@@ -4810,11 +4863,15 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
     activeGroupMemberScope.current = groupMemberScope;
     for (const request of groupMemberRequestControllers.current.values()) request.abort();
     groupMemberRequestControllers.current.clear();
+    for (const clock of groupMemberRequestClocks.current.values()) clock.dispose();
+    groupMemberRequestClocks.current.clear();
     groupMemberRequestStates.current.clear();
     setGroupMembers({});
     return () => {
       for (const request of groupMemberRequestControllers.current.values()) request.abort();
       groupMemberRequestControllers.current.clear();
+      for (const clock of groupMemberRequestClocks.current.values()) clock.dispose();
+      groupMemberRequestClocks.current.clear();
       groupMemberRequestStates.current.clear();
     };
   }, [groupMemberScope, groupsPresentationReady]);
@@ -4836,10 +4893,12 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
       const key = `${selectedGroupByOption.key}::${groupValueKey(groupValue)}`;
       if (groupMemberRequestControllers.current.has(key) || groupMembers[key]) continue;
       const requestController = new AbortController();
+      const operationClock = createMaestroOperationClock();
       groupMemberRequestControllers.current.set(key, requestController);
+      groupMemberRequestClocks.current.set(key, operationClock);
       groupMemberRequestStates.current.set(key, "loading");
       setGroupMembers(current => ({ ...current, [key]: {
-        results: current[key]?.results ?? [], loading: true, error: "",
+        results: current[key]?.results ?? [], loading: true, error: "", operationClock,
       } }));
       void (async () => {
         try {
@@ -4854,7 +4913,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
           setGroupMembers(current => ({ ...current, [key]: { ...current[key], queryXml: memberXml } }));
           const response = await cachedFetchFct("/proxy/api/fct", {
             method: "POST", cache: "no-store",
-            headers: {"x-maestro-view-tab": "groups", "x-maestro-view-ribbon": "presentation",  "Content-Type": "text/xml; charset=utf-8",
+            headers: {"x-maestro-view-tab": "groups", "x-maestro-view-ribbon": "presentation",  "Content-Type": "text/xml; charset=utf-8", "X-Maestro-Operation-Clock": operationClock.id,
               ...proxyDebugHeaders("group-members-fct", "GroupsMembers") },
             body: memberXml, signal: requestController.signal,
           });
@@ -4872,18 +4931,21 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
           groupMemberRequestStates.current.set(key, "loaded");
           setGroupMembers(current => ({ ...current, [key]: {
             results: Array.from(uniqueResults.values()), count: uniqueResults.size, loading: false, error: "",
-            queryXml: memberXml, sparql: data.sparql, executionAddr: data.executionAddr,
+            queryXml: memberXml, sparql: data.sparql, executionAddr: data.executionAddr, operationClock,
           } }));
         } catch (error) {
           if (requestController.signal.aborted || activeGroupMemberScope.current !== requestScope) return;
           groupMemberRequestStates.current.delete(key);
           setGroupMembers(current => ({ ...current, [key]: {
             ...current[key], results: [], loading: false,
-            error: error instanceof Error ? error.message : "Failed to load group items.",
+            error: error instanceof Error ? error.message : "Failed to load group items.", operationClock,
           } }));
         } finally {
           if (groupMemberRequestControllers.current.get(key) === requestController)
             groupMemberRequestControllers.current.delete(key);
+          if (groupMemberRequestClocks.current.get(key) === operationClock)
+            groupMemberRequestClocks.current.delete(key);
+          operationClock.dispose();
         }
       })();
     }
@@ -4942,7 +5004,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
         try {
           const loadCategories = async (xml: string, source: string) => {
             const startedAt = Date.now();
-            const requestHeaders = {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...proxyDebugHeaders("facet-load", source), ...componentRetryHeaders(retryCategories) };
+            const requestHeaders = {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...(facetRequests.getClock("categories") ? {"X-Maestro-Operation-Clock":facetRequests.getClock("categories")!.id} : {}), ...proxyDebugHeaders("facet-load", source), ...componentRetryHeaders(retryCategories) };
             const response = await cachedFetchFct("/proxy/api/fct", {
               method: "POST",
               headers: { ...requestHeaders, "x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query" },
@@ -5031,19 +5093,22 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
   useEffect(() => {
     if (!sharedExecutionReady) return;
     if (!categoriesTreeMode || (!search.trim() && !endpointReadyForQuery)) {
+      setCategoryTreeClock(null);
       setIsLoadingCategoryTree(false);
       setClassTreeEdges([]);
       return;
     }
     let cancelled = false;
     const controller = new AbortController();
+    const operationClock = createMaestroOperationClock();
+    setCategoryTreeClock(operationClock);
     setIsLoadingCategoryTree(true);
     const timer = window.setTimeout(() => {
       void (async () => {
         try {
           const response = await cachedFetchFct("/proxy/api/fct", {
             method: "POST",
-            headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...proxyDebugHeaders("facet-load", "FacetLoader:classes-hierarchy"), ...componentRetryHeaders(retryCategories) },
+            headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", "X-Maestro-Operation-Clock": operationClock.id, ...proxyDebugHeaders("facet-load", "FacetLoader:classes-hierarchy"), ...componentRetryHeaders(retryCategories) },
             body: queryWithoutPagingXml(FCT_VIEW_TYPES.CLASSES, false, true),
             signal: controller.signal,
           });
@@ -5070,7 +5135,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
         }
       })();
     }, 250);
-    return () => { cancelled = true; window.clearTimeout(timer); controller.abort(); setIsLoadingCategoryTree(false); };
+    return () => { cancelled = true; window.clearTimeout(timer); controller.abort(); operationClock.dispose(); setCategoryTreeClock(current => current === operationClock ? null : current); setIsLoadingCategoryTree(false); };
   }, [categoriesTreeMode, classFacetQueryXml, queryGraphServer, endpointReadyForQuery, queryRefreshRevision, retryCategories, sharedExecutionReady]);
 
   // Properties has a completely separate request lifecycle from Categories and Roles.
@@ -5094,7 +5159,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
       void (async () => {
         try {
           const startedAt = Date.now();
-            const requestHeaders = {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...proxyDebugHeaders("facet-load", "FacetLoader:properties"), ...componentRetryHeaders(retryProperties) };
+            const requestHeaders = {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...(facetRequests.getClock("properties") ? {"X-Maestro-Operation-Clock":facetRequests.getClock("properties")!.id} : {}), ...proxyDebugHeaders("facet-load", "FacetLoader:properties"), ...componentRetryHeaders(retryProperties) };
             const response = await cachedFetchFct("/proxy/api/fct", {
             method: "POST",
             headers: { ...requestHeaders, "x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query" },
@@ -5153,7 +5218,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
       void (async () => {
         try {
           const startedAt = Date.now();
-            const requestHeaders = {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...proxyDebugHeaders("facet-load", "FacetLoader:roles"), ...componentRetryHeaders(retryRoles) };
+            const requestHeaders = {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...(facetRequests.getClock("roles") ? {"X-Maestro-Operation-Clock":facetRequests.getClock("roles")!.id} : {}), ...proxyDebugHeaders("facet-load", "FacetLoader:roles"), ...componentRetryHeaders(retryRoles) };
             const response = await cachedFetchFct("/proxy/api/fct", {
             method: "POST",
             headers: { ...requestHeaders, "x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query" },
@@ -5240,7 +5305,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
         });
         const response = await maestroQueryFetch("/proxy/api/fct", {
           method: "POST", cache: "no-store",
-          headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...proxyDebugHeaders("graph-list", "GraphList"), ...componentRetryHeaders(retryGraphs) },
+          headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...(facetRequests.getClock("graphs") ? {"X-Maestro-Operation-Clock":facetRequests.getClock("graphs")!.id} : {}), ...proxyDebugHeaders("graph-list", "GraphList"), ...componentRetryHeaders(retryGraphs) },
           body: graphQueryXml,
           signal: controller.signal,
         });
@@ -5507,16 +5572,17 @@ setGraphFacets(graphs);
           // Virtuoso may prohibit anonymous GRAPH ?recordGraph enumeration.
           // This optional lookup must not discard an explicitly bound graph,
           // or suppress the independent Record SELECT / formatter.
-          if(protectedDiscovery){
-            const scope=(queryTree.attributes.addr??"").split("@",1)[0]??"";
-            if(/^[a-z][a-z0-9+.-]*:[^\s<>"{}|^`\\]+$/i.test(scope) && scope!==ALL_GRAPHS)
-              setRecordGraphs([scope]);
-          }
-          setRecordGraphError(protectedDiscovery
-            ? `Named-graph discovery is restricted by Virtuoso (SR186). Record data remains available${queryTree.attributes.addr?.split("@",1)[0] ? " under its explicit graph scope" : ""}. ${reason}`
-            : timedOut
+          if (protectedDiscovery) {
+            const scope = (queryTree.attributes.addr ?? "").split("@", 1)[0].trim();
+            const explicitGraph = /^[a-z][a-z0-9+.-]*:[^\\s<>"{}|^`\\]+$/i.test(scope) && scope !== ALL_GRAPHS;
+            setRecordGraphs(explicitGraph ? [scope] : []);
+            setRecordGraphError("");
+            browserLog.info("record.graph-discovery.restricted", { scope: explicitGraph ? scope : ALL_GRAPHS, reason });
+          } else {
+            setRecordGraphError(timedOut
               ? `Graph discovery timed out. Record data can still load without graph metadata: ${reason}`
               : reason);
+          }
         }
       } finally {
         if (!controller.signal.aborted) setLoadingRecordGraphs(false);
@@ -5679,22 +5745,70 @@ setGraphFacets(graphs);
           setRecordDebug(current => ({ ...current, xml: response.sourceXml, compiledSparql: response.compiledSparql, sparql: query }));
           return;
         }
-        const record = await loadRecordDescription({
+        let record = await loadRecordDescription({
           queryXml: serializeFctQuery(queryTree), value: selectedUri,
           termType: selectedRecordTermType as "uri" | "literal",
           datatype: selectedRecordDatatype, lang: selectedRecordLanguage,
           focusPredicate: recordFocusPredicate,
           typeFilter: selectedRecordCategory || undefined,
-          graphs: selectedGraphs, limit: recordDescriptionQueryLimit,
+          includeLinkedData, graphs: selectedGraphs, limit: recordDescriptionQueryLimit,
           preferredLanguage: preferredAlphabetLanguage, signal: controller.signal,
           retryRevision: retryRecord,
         });
+        let displayRows = record.rows;
+        let displayXml = record.xml;
+        setLinkedDataImportError("");
+        if (includeLinkedData && selectedRecordTermType === "uri") {
+          if (record.linkedData?.status !== "complete") {
+            setLinkedDataImportGraph("");
+            setLinkedDataImportError(record.linkedData?.error || "Linked Data dereferencing did not complete; the graph-server Record remains available.");
+            displayRows = record.rows.filter(row => row.sources?.includes("graph-server"));
+            displayXml = record.xml.replace(/<fct:row sources="linked-data">[\s\S]*?<\/fct:row>/g, "");
+          } else {
+            try {
+              const graphIri = await persistLinkedDataRecordImport(selectedUri, record.linkedDataImportTriples, controller.signal);
+              if (cancelled || controller.signal.aborted) return;
+              setLinkedDataImportGraph(graphIri);
+              const categoryMatched = selectedRecordCategory && record.rows.some(row =>
+                row.direction === "property" && row.property === "http://www.w3.org/1999/02/22-rdf-syntax-ns#type");
+              if (categoryMatched) {
+                const categoryRecord = await loadRecordDescription({
+                  queryXml: serializeFctQuery(queryTree), value: selectedUri,
+                  termType: selectedRecordTermType as "uri" | "literal",
+                  datatype: selectedRecordDatatype, lang: selectedRecordLanguage,
+                  focusPredicate: recordFocusPredicate, typeFilter: selectedRecordCategory || undefined,
+                  includeLinkedData: false, linkedDataGraph: graphIri,
+                  graphs: selectedGraphs, limit: recordDescriptionQueryLimit,
+                  preferredLanguage: preferredAlphabetLanguage, signal: controller.signal,
+                  retryRevision: retryRecord,
+                });
+                if (cancelled || controller.signal.aborted) return;
+                if (categoryRecord.personalGraphError) {
+                  setLinkedDataImportError(categoryRecord.personalGraphError);
+                } else {
+                  displayRows = categoryRecord.rows;
+                  displayXml = categoryRecord.xml;
+                  record = { ...categoryRecord, linkedData: record.linkedData,
+                    linkedDataImportTriples: record.linkedDataImportTriples };
+                }
+              }
+            } catch (error) {
+              if (cancelled || controller.signal.aborted) return;
+              setLinkedDataImportGraph("");
+              setLinkedDataImportError(error instanceof Error ? error.message : String(error));
+              displayRows = record.rows.filter(row => row.sources?.includes("graph-server"));
+              displayXml = record.xml.replace(/<fct:row sources="linked-data">[\s\S]*?<\/fct:row>/g, "");
+            }
+          }
+        } else {
+          setLinkedDataImportGraph("");
+        }
         if (!cancelled) {
           setRecordDescribeIncomplete(record.incomplete);
           setRecordDebug(current => ({ ...current, xml: record.debug, compiledSparql: "", sparql: record.query }));
           setRecordDescriptionSnapshot({ key: currentRecordDescriptionKey, uri: selectedUri,
-            xml: record.xml, incomplete: record.incomplete });
-          setDescribedRecord(record.rows);
+            xml: displayXml, incomplete: record.incomplete });
+          setDescribedRecord(displayRows);
           setDescribedRecordUri(selectedUri);
         }
       } catch (error) {
@@ -5717,134 +5831,35 @@ setGraphFacets(graphs);
     return () => { cancelled = true; controller.abort(); recordLifecycle.releaseAbort(currentRecordDescriptionKey, "description", controller); };
   }, [selectedUri, selectedRecordTermType, selectedRecordDatatype, selectedRecordLanguage, recordFocusPredicate, blankNodeAnchor?.parent, blankNodeAnchor?.predicate, blankNodeAnchor?.depth, queryGraphServer, selectedRecordGraph, selectedRecordAuthor, selectedRecordCategory, filteredDescriptionGraphs, queryTree.attributes.addr, queryTree.attributes.graph, queryTree.attributes.inference, queryTree.attributes["same-as"], currentRecordDescriptionKey, recordDescriptionQueryLimit, preferredAlphabetLanguage, queryRefreshRevision, resultsRequestXml, blankNodeGraphQueryXml, recordIdentityPending, awaitingRecordIdentity, recordSelectionCleared, queryXml, recordExecutionReady]);
 
-  // The separate Record graph dropdown loader already knows which named graphs
-  // contain this resource. Reuse that list for optional bounded background
-  // label queries; never enumerate named graphs in the initial Record SELECT.
+  // Record URI labels use Browse's display-label query and shared URI cache.
+  // This is supplementary and never blocks the authoritative Record DESCRIBE.
   useEffect(() => {
-    if (!recordExecutionReady) return;
-    if (!selectedUri || describedRecordUri !== selectedUri || isDescribing ||
-        !describedRecord.length || !queryGraphServer ||
-        !endpointReadyForQuery) return;
-    const addr = queryTree.attributes.addr ?? "";
-    const labelCache = recordUriLabelCacheRef.current;
-    const valueUris = [...new Set(describedRecord
-      .filter((row) => /^https?:\/\//i.test(row.value))
-      .map((row) => row.value))];
-    const missing = valueUris.filter((uri) => !labelCache.has(`${addr}\u0000${uri}`)).slice(0, 128);
-    if (!missing.length) return;
-    const graphIris = selectedRecordAuthor
-      ? [selectedRecordAuthor]
-      : selectedRecordGraph
-        ? recordGraphs.filter((graph) => graph.split("#", 1)[0] === selectedRecordGraph)
-        : []; // All graphs: do not limit linked Grant/EuroSciVoc to the Project graphs.
-    if ((selectedRecordAuthor || selectedRecordGraph) && !graphIris.length) return;
+    if (!recordExecutionReady || !selectedUri || describedRecordUri !== selectedUri ||
+        isDescribing || !describedRecord.length || !queryGraphServer || !endpointReadyForQuery) return;
     const controller = new AbortController();
-    void (async () => {
-      const predicates = [
-        "http://www.w3.org/2000/01/rdf-schema#label",
-        "http://www.w3.org/2004/02/skos/core#prefLabel",
-        "http://www.w3.org/2008/05/skos-xl#prefLabel",
-        "http://schema.org/name", "https://schema.org/name",
-        "http://xmlns.com/foaf/0.1/name", "http://purl.org/dc/terms/title",
-        "http://data.europa.eu/s66#title", "http://data.europa.eu/s66#name",
-        "http://data.europa.eu/s66#legalName",
-        // EURIO explicit ontology paths: Grant -> FundingScheme -> label,
-        // and Acronym -> definition; fallback only after direct labels.
-        "http://data.europa.eu/s66#hasFundingScheme",
-        "http://data.europa.eu/s66#hasFundingSchemeProgramme",
-        "http://data.europa.eu/s66#hasFundingSchemeCall",
-        "http://data.europa.eu/s66#hasAssociatedFundingScheme",
-        "http://data.europa.eu/s66#isRoleOf",
-        "http://data.europa.eu/s66#hasFundingSchemeCategory",
-        "http://data.europa.eu/s66#roleLabel",
-        "http://data.europa.eu/s66#code",
-        "http://www.w3.org/2004/02/skos/core#notation",
-        "http://data.europa.eu/s66#definition",
-      ];
-      const requested = new Set(missing);
-      const best = new Map<string, { rank: number; text: string }>();
-      try {
-        // Graph/URI cross-products can overwhelm shared SPARQL servers.
-        // Keep the same graph coverage, but perform bounded, sequential reads;
-        // stop at the first transport failure instead of flooding the proxy.
-        for (const { uris, graphs } of recordLabelBatches(missing, graphIris)) {
-          if (controller.signal.aborted) return;
-          const response = await cachedFetchFct("/proxy/api/sparql", {
-            method: "POST", cache: "no-store", signal: controller.signal,
-            headers: {"x-maestro-view-tab": "record", "x-maestro-view-ribbon": "session",  "Content-Type": "application/json", ...proxyDebugHeaders("record-value-labels", "RecordValueLabels") },
-            body: JSON.stringify({ recordValueLabels: { addr, uris, graphs, preferredLanguage: preferredAlphabetLanguage, version: 2 } }),
-          });
-          if (response.status === 504) {
-            // Optional enrichment: a deadline is a normal outcome, even when
-            // an upstream server returns no JSON body. Finally retains labels
-            // from all completed batches.
-            browserLog.debug("record.labels.timeout", { status: 504, optional: true });
-            return;
-          }
-          const data = await response.json() as {
-            error?: string;
-            results?: { bindings?: Array<Record<string, { type: string; value: string; "xml:lang"?: string }>> };
-          };
-          if (!response.ok) throw new Error(data.error || `Record URI label lookup returned HTTP ${response.status}.`);
-          if (controller.signal.aborted) return;
-          for (const binding of data.results?.bindings ?? []) {
-            const uri = binding.labelResource?.value ?? "";
-            const label = binding.label;
-            if (!requested.has(uri) || binding.labelResource?.type !== "uri" ||
-                label?.type !== "literal" || !label.value.trim()) continue;
-            const predicate = predicates.indexOf(binding.labelPredicate?.value ?? "");
-            if (predicate < 0) continue;
-            const lang = (label["xml:lang"] ?? "").toLowerCase();
-            const rank = predicate * 2 + (lang === preferredAlphabetLanguage.toLowerCase() || lang.startsWith(`${preferredAlphabetLanguage.toLowerCase()}-`) ? 0 : 1);
-            const current = best.get(uri);
-            if (!current || rank < current.rank ||
-                (rank === current.rank && label.value.localeCompare(current.text) < 0)) {
-              best.set(uri, { rank, text: label.value });
-            }
-          }
-        }
-      } catch (error) {
-        // This is optional display enrichment, never a failure of the Record
-        // description or formatter. Keep labels already found in prior batches.
-        if (!controller.signal.aborted) browserLog[error instanceof Error &&
-          (error.name === "TimeoutError" || /aborted due to timeout|timed? out/i.test(error.message))
-          ? "debug" : "warn"]("record.labels.unavailable", { optional: true, error });
-      } finally {
-        if (!controller.signal.aborted) {
-          let updated = false;
-          for (const [uri, label] of best) {
-            const key = `${addr}\u0000${uri}`;
-            if (labelCache.get(key) !== label.text) {
-              labelCache.set(key, label.text);
-              updated = true;
-            }
-          }
-          if (updated) setRecordLabelRevision((value) => value + 1);
-        }
-      }
-    })();
+    void loadSharedUriLabels({
+      addr: queryTree.attributes.addr ?? "",
+      uris: [selectedUri, ...describedRecord.filter(row => row.termType === "uri").map(row => row.value)],
+      preferredLanguage: preferredAlphabetLanguage,
+      signal: controller.signal,
+    }).catch(error => {
+      if (!controller.signal.aborted) browserLog.debug("record.labels.unavailable", { optional: true, error });
+    });
     return () => controller.abort();
-  }, [selectedUri, describedRecordUri, describedRecord, isDescribing, recordGraphs,
-      selectedRecordGraph, selectedRecordAuthor, queryGraphServer, endpointReadyForQuery,
-      queryTree.attributes.addr, queryTree.attributes.graph, preferredAlphabetLanguage, recordExecutionReady]);
+  }, [selectedUri, describedRecordUri, describedRecord, isDescribing, queryGraphServer,
+      endpointReadyForQuery, queryTree.attributes.addr, preferredAlphabetLanguage, recordExecutionReady]);
 
-  // The formatted card may already be on screen when named-graph labels arrive.
-  // Update only its URI link text; do not rerun SHACL, XSLT, or the Record SELECT.
+  // Update generic URI text in prepared XSLT output when the shared cache changes.
   useEffect(() => {
     const root = formattedRecordContainerRef.current;
     if (!root || !formattedRecordHtml) return;
-    const addr = queryTree.attributes.addr ?? "";
     for (const element of Array.from(root.querySelectorAll<HTMLElement>("[data-maestro-record-uri]"))) {
-      // An XSLT-rendered label may include structure (participant fields, currency
-      // icons, acronym). A later generic URI-label update must not erase it.
       if (element.dataset.maestroPreserveFormattedLabel === "true") continue;
       const uri = element.getAttribute("data-maestro-record-uri") ?? "";
-      const label = recordUriLabelCacheRef.current.get(`${addr}\u0000${uri}`);
+      const label = knownUriLabel(uri);
       if (label) element.textContent = label;
     }
-  }, [recordLabelRevision, formattedRecordHtml, selectedUri, queryGraphServer,
-      queryTree.attributes.addr, queryTree.attributes.graph]);
-
+  }, [uriLabelRevision, formattedRecordHtml, selectedUri]);
   // A manual format is a choice for this visit, not unpinned category memory.
   useEffect(() => {
     const manual = manualRecordFormatSelectionRef.current;
@@ -6138,8 +6153,8 @@ setGraphFacets(graphs);
   // policy, or template changes. Previews share the same lifecycle.
   const recordFormatterAbortControllersRef = useRef(new Set<AbortController>());
   const recordLocalRerenderControllerRef = useRef<AbortController | null>(null);
-  const latestRecordLabelRevisionRef = useRef(recordLabelRevision);
-  latestRecordLabelRevisionRef.current = recordLabelRevision;
+  const latestUriLabelRevisionRef = useRef(uriLabelRevision);
+  latestUriLabelRevisionRef.current = uriLabelRevision;
   // Preserve only the selected Record's already-approved XSLT and prepared XML.
   // Late URI labels can then rerender the formatted card entirely in the browser,
   // without another DESCRIBE, policy lookup, enrichment query, or Commons request.
@@ -6154,7 +6169,6 @@ setGraphFacets(graphs);
     sourceXml: string;
     queryXml: string;
     selectedUri: string;
-    labelAddress: string;
     labelRevision: number;
     commonsImages: Array<{url: string; credit?: string; license?: string; source?: string; title?: string}>;
   } | null>(null);
@@ -6352,17 +6366,15 @@ setGraphFacets(graphs);
       // Apply the existing Record URI label cache to the prepared FCT XML.
       // EURIO's domain XSLT reads fct:column/@label for acronyms, parties,
       // and money, not only for generic links in the resulting HTML.
-      const labelAddress = prepared?.labelAddress ?? (queryTree.attributes.addr ?? "");
-      const cachedLabels = recordUriLabelCacheRef.current;
       for (const object of Array.from(sourceXml.getElementsByTagNameNS("http://openlinksw.com/services/facets/1.0/", "column"))) {
         if (object.getAttribute("datatype") !== "uri" && object.getAttribute("termType") !== "uri") continue;
         const uri = object.textContent?.trim() ?? "";
         if (!uri) continue;
-        const label = cachedLabels.get(`${labelAddress}\u0000${uri}`);
+        const label = knownUriLabel(uri);
         if (label) object.setAttribute("label", label);
       }
       const preparedXmlForReuse = new XMLSerializer().serializeToString(sourceXml);
-      const inputLabelRevision = latestRecordLabelRevisionRef.current;
+      const inputLabelRevision = latestUriLabelRevisionRef.current;
       const queryXmlForFormat = prepared?.queryXml ?? serializeFctQuery(queryTree);
       formatStage = "Record formatting (Maestro SaxonJS)";
       const renderStarted = performance.now();
@@ -6438,7 +6450,7 @@ setGraphFacets(graphs);
         const uri = target.getAttribute("data-maestro-record-uri") ?? "";
         if (!uri) continue;
         if (target.getAttribute("data-maestro-preserve-formatted-label") !== "true") {
-          target.textContent = cachedLabels.get(`${labelAddress}\u0000${uri}`) ?? toLabel(uri);
+          target.textContent = knownUriLabel(uri) ?? toLabel(uri);
         }
         target.setAttribute("title", uri);
         target.setAttribute("href", "#");
@@ -6899,7 +6911,7 @@ setGraphFacets(graphs);
         recordPreparedTemplateRef.current = { key: requestKey, templateUri, payload: templatePayload };
         recordPreparedFormatXmlRef.current = {
           key: requestKey, templateUri, sourceXml: preparedXmlForReuse,
-          queryXml: queryXmlForFormat, selectedUri, labelAddress,
+          queryXml: queryXmlForFormat, selectedUri, 
           labelRevision: inputLabelRevision, commonsImages,
         };
       }
@@ -6959,11 +6971,11 @@ setGraphFacets(graphs);
     const prepared = recordPreparedFormatXmlRef.current;
     if (!prepared || prepared.key !== currentRecordFormatKey ||
         prepared.selectedUri !== selectedUri || !currentFormattedRecordHtml ||
-        prepared.labelRevision >= recordLabelRevision) return;
-    prepared.labelRevision = recordLabelRevision;
+        prepared.labelRevision >= uriLabelRevision) return;
+    prepared.labelRevision = uriLabelRevision;
     void formatSelectedRecord(undefined, false, false, true);
     return () => { recordLocalRerenderControllerRef.current?.abort(); };
-  }, [recordExecutionReady, recordLabelRevision, currentRecordFormatKey, currentFormattedRecordHtml, selectedUri]);
+  }, [recordExecutionReady, uriLabelRevision, currentRecordFormatKey, currentFormattedRecordHtml, selectedUri]);
 
   // Formatters may request a second, bounded enrichment pass through their
   // graph-declared XSLT query pivot. This pipeline is independent of domain.
@@ -7032,7 +7044,7 @@ setGraphFacets(graphs);
     }).catch((error: unknown) => {
       if (!controller.signal.aborted) browserLog.info("record.services.discovery-unavailable", error);
     });
-    return () => controller.abort();
+    return () => { controller.abort(); for (const request of recordServiceInvocationRef.current.values()) { request.controller.abort(); request.clock.dispose(); } recordServiceInvocationRef.current.clear(); };
   }, [recordExecutionReady, selectedUri, currentRecordDescriptionKey, selectedRecordTemplateUri, describedRecordUri, isDescribing, personalStoreReady, recordDescriptionSnapshot?.key]);
 
   // The stylesheet opts a text field into the generic expandable-text behavior.
@@ -7126,12 +7138,17 @@ setGraphFacets(graphs);
     const key = `${selectedUri}\u0000${currentRecordDescriptionKey}\u0000${selectedRecordTemplateUri}`;
     const argumentsForService = recordServiceArguments[service.uri] ?? {};
     if (operation.requires.some((name) => !argumentsForService[name])) return;
-    setRecordServiceResults((previous) => ({...previous,[service.uri]:{html:"",error:"",loading:true,name:operation.label}}));
+    const previousRequest = recordServiceInvocationRef.current.get(service.uri);
+    previousRequest?.controller.abort(); previousRequest?.clock.dispose();
+    const controller = new AbortController();
+    const operationClock = createMaestroOperationClock();
+    recordServiceInvocationRef.current.set(service.uri,{controller,clock:operationClock});
+    setRecordServiceResults((previous) => ({...previous,[service.uri]:{html:"",error:"",loading:true,name:operation.label,operationClock}}));
     try {
       const result = await invokeClientRecordService({
         service:service.uri,operation:operation.uri,recordUri:selectedUri,
         queryXml,fctXml:snapshot.xml,arguments:argumentsForService,
-      });
+      },controller.signal,operationClock.id);
       if (activeServiceRecordRef.current !== key) return;
       if (result.values) setRecordServiceArguments((previous) => ({...previous,
         [service.uri]:{...previous[service.uri],...result.values}}));
@@ -7153,6 +7170,9 @@ setGraphFacets(graphs);
     } catch (error) {
       if (activeServiceRecordRef.current === key) setRecordServiceResults((previous) => ({...previous,
         [service.uri]:{html:"",error:error instanceof Error?error.message:"Service failed.",loading:false,name:operation.label}}));
+    } finally {
+      if (recordServiceInvocationRef.current.get(service.uri)?.clock === operationClock) recordServiceInvocationRef.current.delete(service.uri);
+      operationClock.dispose();
     }
   }
 
@@ -7224,7 +7244,7 @@ setGraphFacets(graphs);
         if (explicitUri) return row.termType === "uri" && row.value === explicitUri;
         if (normalize(row.value) === text) return true;
         if (row.termType !== "uri") return false;
-        const label = recordUriLabelCacheRef.current.get(`${addr}\u0000${row.value}`);
+        const label = knownUriLabel(row.value);
         return (label && normalize(label) === text) ||
           normalize((row.value.split(/[\/#]/).pop() ?? "").replace(/_/g, " ")) === text;
       });
@@ -8282,7 +8302,7 @@ useEffect(() => {
       // History navigation is a new query pipeline, not a pagination operation.
       // Commit teardown only after the History item and endpoint are validated.
     stopPendingMaestroQueries();
-    resetMaestroQueryExecutionClocks();
+
     resetMaestroIncompleteResults();
     setResults([]);
     setResultsTotalCount(null);
@@ -8387,7 +8407,7 @@ useEffect(() => {
       // Home-style teardown before installing the one authoritative query;
       // do not reset the store to an intermediate empty query.
       abortQueryScopedMaestroQueries();
-      resetMaestroQueryExecutionClocks();
+
       resetMaestroIncompleteResults();
       clearWidgetsForViewChange();
       // Capture the exact displaced query before the authoritative store
@@ -8479,7 +8499,7 @@ useEffect(() => {
     ++providerNavigationSequenceRef.current;
     navigationTransactions.cancel();
     abortQueryScopedMaestroQueries();
-    resetMaestroQueryExecutionClocks();
+
     resetMaestroIncompleteResults();
     clearWidgetsForViewChange();
     stage = "Store restoration";
@@ -8512,7 +8532,7 @@ useEffect(() => {
     resumeMaestroPage();
     navigationTransactions.cancel();
     abortQueryScopedMaestroQueries();
-    resetMaestroQueryExecutionClocks();
+
     resetMaestroIncompleteResults();
     clearWidgetsForViewChange();
     if (!restoreQueryAndUiState(xml, restored)) return false;
@@ -8970,7 +8990,10 @@ useEffect(() => {
         !resultsPageComplete && !isSearching && !resultsBatchRequestPending.current) {
       resultsBatchRequestPending.current = true;
       setResultsRequestCursor({scopeKey:resultsRequestScopeKey,offset:activeResultsRequestOffset + Math.max(1, resultsPageMatchCount)});
-       retryMaestroComponent("results");
+      // This is a new upstream Results execution even though the live FCT query
+      // and mounted Results panel remain unchanged. Start a fresh elapsed clock.
+
+      retryMaestroComponent("results");
     }
   }, [resultsUiPage, effectiveResultsTotalCount, resultsPageSize, results.length, resultsPageComplete, isSearching, resultsBatchSize, activeResultsRequestOffset, resultsRequestScopeKey, resultsPageMatchCount]);
 
@@ -10191,8 +10214,8 @@ useEffect(() => {
     if (perspectivePrerequisiteError) { viewDiscoveryController.block(viewDiscoveryScope,perspectivePrerequisiteError); return; }
     if (perspectivePrerequisiteWaiting) { viewDiscoveryController.wait(viewDiscoveryScope,perspectivePrerequisiteWaiting); return; }
     const classes = JSON.parse(viewClassKey) as string[];
-    viewDiscoveryController.discover(viewDiscoveryScope, (signal) =>
-      discoverViews(classes, signal, queryMatchedProvidersKey.split("\u0000").filter(Boolean), queryXml,ribbonDiscoveryLimits.perspectives,stage=>viewDiscoveryController.stage(viewDiscoveryScope,stage,signal)));
+    viewDiscoveryController.discover(viewDiscoveryScope, (signal, operationClockId) =>
+      discoverViews(classes, signal, queryMatchedProvidersKey.split("\u0000").filter(Boolean), queryXml,ribbonDiscoveryLimits.perspectives,stage=>viewDiscoveryController.stage(viewDiscoveryScope,stage,signal),operationClockId));
     // The actor owns invocation cancellation on a new key or explicit exit.
   }, [viewDiscoveryController, viewDiscoveryScope, viewClassKey, perspectiveActive, authSession, perspectivePrerequisiteWaiting, perspectivePrerequisiteError, queryXml, queryMatchedProvidersKey,ribbonDiscoveryLimits.perspectives,operations.snapshot.query.globallyCancelled]);
   const viewDiscoveryLoading = !operations.snapshot.query.globallyCancelled && perspectiveActive && personalStoreReady && !perspectivePrerequisiteError &&
@@ -10365,13 +10388,13 @@ useEffect(() => {
       resultsLoadedQueryIdentityRef.current === activeQueryIdentityRef.current);
     // The execution actor, not this React effect, decides whether this
     // observation represents a new provider job or a duplicate subscription.
-    viewRenderController.observe(key, ready, intent => queryViewController.execute(foregroundOwner, async signal => {
+    viewRenderController.observe(key, ready, (intent, operationClockId) => queryViewController.execute(foregroundOwner, async signal => {
     const renderSignal=signal;
     try {
       const page = (JSON.parse(viewPageKey) as [string,string][]).map(([uri,title])=>({uri,title}));
       if(graphServerPerspective)setMaestroIncompleteResults("GraphServerSummary",{incomplete:false,requestId:"",message:""});
       let graphCardError="";const graphCardWarnings:string[]=[];const reportGraphCardIncomplete=(message:string)=>{if(signal.aborted)return;graphCardWarnings.push(message);setMaestroIncompleteResults("GraphServerSummary",{incomplete:true,requestId:"",message:graphCardWarnings.join("\n")});};
-      const populationGraphRows = graphServerPerspective ? await projectGraphServerPage(queryXml, visibleResultsPage.map(row=>({uri:row.uri,title:row.title,termType:row.termType})), fctEndpoints, dcatGraphServerPopulation, renderSignal, (uris,signal)=>readGraphCardSummaries(queryTree.attributes.addr??"",uris,signal,diagnostic=>{if(diagnostic.incomplete)reportGraphCardIncomplete(diagnostic.message);if(diagnostic.error)graphCardError=diagnostic.message;}),error=>{graphCardError=error instanceof Error?error.message:String(error);},reportGraphCardIncomplete,view.acceptedClasses??[]) : [];
+      const populationGraphRows = graphServerPerspective ? await projectGraphServerPage(queryXml, visibleResultsPage.map(row=>({uri:row.uri,title:row.title,termType:row.termType})), fctEndpoints, dcatGraphServerPopulation, renderSignal, (uris,signal)=>readGraphCardSummaries(queryTree.attributes.addr??"",uris,signal,diagnostic=>{if(diagnostic.incomplete)reportGraphCardIncomplete(diagnostic.message);if(diagnostic.error)graphCardError=diagnostic.message;},operationClockId),error=>{graphCardError=error instanceof Error?error.message:String(error);},reportGraphCardIncomplete,view.acceptedClasses??[]) : [];
       const graphRows = graphServerPerspective ? selectPageGraphServer(populationGraphRows.map(row=>({...row,metadataError:graphCardError})), fctEndpoints.find(item=>item.id===selectedEndpointId)) : [];
       const rows = graphServerPerspective ? graphRows.map((row,index)=>{
         const endpoint = fctEndpoints.find(item=>item.id === row.endpointId);
@@ -10401,7 +10424,7 @@ useEffect(() => {
           try {
             const ctx = await personalContext();
             const query = `SELECT ?resource ?status WHERE { VALUES ?resource { ${uris.map(uri => `<${uri}>`).join(" ")} } GRAPH <${resolveGraph(GRAPH.STATUS, ctx.base)}> { ?resource <gttp://ggg.maestro.ecosys/ns/ui#status> ?status } }`;
-            const assertions = await selectPersonal(query, ctx,renderSignal,"workspace-controller:useWorkspaceController","view",{tab:"view",ribbon:`perspectives:${view.uri}`});
+            const assertions = await selectPersonal(query, ctx,renderSignal,"workspace-controller:useWorkspaceController","view",{tab:"view",ribbon:`perspectives:${view.uri}`},undefined,undefined,operationClockId);
             for (const assertion of assertions) {
               const uri = assertion.resource?.value ?? "", status = assertion.status?.value ?? "";
               if (!uris.includes(uri) || !status) continue;
@@ -10431,7 +10454,7 @@ useEffect(() => {
                   [{ property: option.uri, direction: alias?.path[0]?.direction ?? option.direction,
                     ...(alias ? { hops: alias.path.map(hop => ({ iri: hop.iri, direction: hop.direction })) } : {}) }], resources);
                 const response = await cachedFetchFct("/proxy/api/fct", {
-                  method: "POST", cache: "no-store", headers: {...activeViewQueryHeaders,  "Content-Type": "text/xml; charset=utf-8" },
+                  method: "POST", cache: "no-store", headers: {...activeViewQueryHeaders, ...(operationClockId ? {"X-Maestro-Operation-Clock":operationClockId} : {}), "Content-Type": "text/xml; charset=utf-8" },
                   body: projectionXml, signal: renderSignal,
                 });
                 if (!response.ok) throw new Error(`Kanban facet projection HTTP ${response.status}`);
@@ -10667,7 +10690,7 @@ useEffect(() => {
         analysisProjectionController.wait(projectionOperationKey,"Waiting for committed Results page");
       return;
     }
-    analysisProjectionController.discover(projectionOperationKey, intent => queryViewController.execute(foregroundOwner, async signal => {
+    analysisProjectionController.discover(projectionOperationKey, (intent, operationClockId) => queryViewController.execute(foregroundOwner, async signal => {
       if (!analysisFacetKey || analysisResourceKey === "[]") return [{requestKey: analysisRequestKey, byUri:new Map<string,ScopeValue[]>()}];
         const columns: ListValueProjection[] = analysisFacetKey.split("\u0000").filter(Boolean).map(key => {
           if (key.startsWith("alias:")) {
@@ -10714,7 +10737,7 @@ useEffect(() => {
           }));
           const response = await cachedFetchFct("/proxy/api/fct", {
             method: "POST", cache: "no-store", signal,
-            headers: {"Content-Type": "text/xml; charset=utf-8", "x-maestro-view-tab": "analyze", "x-maestro-view-ribbon": `${selectedAnalysisUri}${analyzeHistogram ? ":histogram" : ""}`, ...proxyDebugHeaders("analyze-values", `AnalyzeListValues:${proxyDebugFingerprint(analysisRequestKey)}:${start / maxResourcesPerRequest + 1}`), ...componentRetryHeaders(analysisProjectionRetry)},
+            headers: {"Content-Type": "text/xml; charset=utf-8", ...(operationClockId ? {"X-Maestro-Operation-Clock":operationClockId} : {}), "x-maestro-view-tab": "analyze", "x-maestro-view-ribbon": `${selectedAnalysisUri}${analyzeHistogram ? ":histogram" : ""}`, ...proxyDebugHeaders("analyze-values", `AnalyzeListValues:${proxyDebugFingerprint(analysisRequestKey)}:${start / maxResourcesPerRequest + 1}`), ...componentRetryHeaders(analysisProjectionRetry)},
             body: projectionQueryXml,
           });
           const xml = await response.text();
@@ -10739,7 +10762,7 @@ useEffect(() => {
 
   useEffect(() => {
     if (!foregroundCapabilities.analysis) return;
-    if (selectedAnalysisUri === NODE_ANALYTICS_ANALYSIS_URI || selectedAnalysisUri === OVERVIEW_PERSPECTIVE_URI || selectedAnalysisUri === PREDICATE_CLUSTERS_ANALYSIS_URI || selectedAnalysisUri === FUNCTION_ANALYSIS_URI || analysisDefinitions.some(item => item.uri === selectedAnalysisUri && item.pageValidationShape) || selectedAnalysisUri === SANKEY_ANALYSIS_URI || selectedAnalysisUri === D3_SANKEY_ANALYSIS_URI || selectedAnalysisUri === "gttp://ggg.maestro.ecosys/analyze/bookmark-activity" ||
+    if (selectedAnalysisUri === NODE_ANALYTICS_ANALYSIS_URI || selectedAnalysisUri === OVERVIEW_PERSPECTIVE_URI || selectedAnalysisUri === PREDICATE_CLUSTERS_ANALYSIS_URI || selectedAnalysisUri === FUNCTION_ANALYSIS_URI || selectedAnalysisUri === SANKEY_ANALYSIS_URI || selectedAnalysisUri === D3_SANKEY_ANALYSIS_URI || selectedAnalysisUri === "gttp://ggg.maestro.ecosys/analyze/bookmark-activity" ||
         selectedAnalysisUri === "gttp://ggg.maestro.ecosys/analyze/bookmark-tags") {
       setAnalysisTable(null);
       setAnalysisLoading(false);
@@ -10786,6 +10809,9 @@ useEffect(() => {
       return;
     }
     const controller = new AbortController();
+    const operationClock = createMaestroOperationClock();
+    setAnalysisOperationClock(operationClock);
+    operationClock.start();
     // Keep the previous table visible while a genuinely new page/focus loads.
     setAnalysisLoading(true);
     setAnalysisError("");
@@ -10868,11 +10894,11 @@ useEffect(() => {
         }); }
       } catch (error) {
         if (!signal.aborted) setAnalysisError(error instanceof Error ? error.message : "Analysis transformation failed.");
-      } finally { if (!signal.aborted) setAnalysisLoading(false); }
+      } finally { if (!signal.aborted) setAnalysisLoading(false); operationClock.complete(); }
     }, controller.signal, viewActorSnapshot.context.generation).catch(error=>{
       if (!(error instanceof DOMException && error.name === "AbortError")) browserLog.warn("analysis.render.failed",error);
-    });
-    return () => controller.abort();
+    }).finally(() => { operationClock.stop(); operationClock.dispose(); setAnalysisOperationClock(current => current === operationClock ? null : current); });
+    return () => { controller.abort(); operationClock.stop(); operationClock.dispose(); setAnalysisOperationClock(current => current === operationClock ? null : current); };
   }, [workspaceTab, analysisDefinitions, selectedAnalysisUri, queryXml, analyzeTableHeadersKey, analysisPageKey, effectiveCompareFacet, analysisRequestKey, analysisValuesState, analysisBaseKey, perspectivePageReady, operations.snapshot.query.globallyCancelled, foregroundCapabilities.analysis, viewActorSnapshot.context.generation]);
 
   // One interactive value badge renderer for Browse cards and Analyze cells.
@@ -10967,6 +10993,7 @@ useEffect(() => {
     analysisDiscoveryPhase, analysisDiscoveryError, analysisDiscoveryWaiting, retryAnalysisDiscovery,
     analysisError,
     analysisLoading,
+    analysisOperationClock: analysisOperationClock ?? undefined,
     analysisRowKeys,
     analysisSelectedKeys,
     analysisSelectionPageKey,
@@ -11059,6 +11086,7 @@ useEffect(() => {
     effectiveResultsTotalCount,
     endpointChecksCompleted,
     endpointChecksTotal,
+    endpointCheckClock: endpointCheckClock ?? undefined,
     endpointHealthToast,
     endpointMenuError,
     graphRegistryReady,
@@ -11268,7 +11296,6 @@ useEffect(() => {
     recordServiceResults,
     recordServiceTab,
     recordServices,
-    recordUriLabelCacheRef,
     recordValidation,
     refreshFailedEndpointAndRetry,
     refreshMaestroPage,
@@ -11278,6 +11305,10 @@ useEffect(() => {
     renderValueReferenceDialog,
     facetRequestSnapshot,
     facetRequests,
+    categoryTreeClock,
+    resultsOperationClock,
+    alphabetOperationClock,
+    groupValuesOperationClock,
     highlightProviderQueryNode,bindProviderQueryResource,
     pickingReferenceTarget,
     valueReferenceError,
@@ -11308,6 +11339,7 @@ useEffect(() => {
     search,
     searchError,
     searchNode,
+    selectedNamePropertyUris,
     selectedAnalysisUri,
     selectedClassDisplayFacets,
     selectedClasses,
@@ -11318,6 +11350,7 @@ useEffect(() => {
     selectedProperties,
     selectedRecordAuthor,
     selectedRecordCategory,
+    includeLinkedData, linkedDataImportGraph, linkedDataImportError,
     selectedRecordGraph,
     selectedRecordTemplateUri,
     selectedRecordTermType,
@@ -11436,6 +11469,7 @@ useEffect(() => {
     analysisSort,
     analysisSorts,
     setAnalysisSort,
+    setBrowseSort,
     setRoleValue,
     setRoleWidgetStatuses,
     setRolesPage,
@@ -11445,6 +11479,7 @@ useEffect(() => {
     setSelectedFacet,
     setSelectedRecordAuthor,
     setSelectedRecordCategory,
+    setIncludeLinkedData, setLinkedDataImportGraph, setLinkedDataImportError,
     setSelectedRecordGraph,
     setSelectedRecordTemplateUri,
     setSelectedUri,
@@ -11491,6 +11526,7 @@ useEffect(() => {
     uriNode,
     urlStateInitialized,
     urlRestoreError,
+    queryWorkspaceId,
     foregroundCoordinator: queryViewController,
     foregroundOwner,
     foregroundGeneration: viewActorSnapshot.context.generation,
@@ -11510,6 +11546,7 @@ useEffect(() => {
     validateSelectedRecord,
     viewDiscoveryError,
     viewDiscoveryLoading,
+    viewDiscoveryClock: viewDiscoveryController.getClock() ?? undefined,
     viewDiscoveryWaiting,
     viewDiscoveryStage,
     viewProvider,
@@ -11523,6 +11560,7 @@ useEffect(() => {
     setPolicyApprovalRevision,
     queryContextReady,
     queryContextLoading: queryContext.loading,
+    queryContextClock: queryContextController.getClock() ?? undefined,
     queryContextReport: queryContext.report,
     queryContextError: queryContext.error,
     queryMatchedProviders: queryContext.matchedProviders,
@@ -11530,6 +11568,7 @@ useEffect(() => {
     kanbanGroupingOptions, kanbanGroupKey, setKanbanGroupChoice, kanbanMoveCard,
     viewHtml,
     viewRenderPhase,perspectivePageReady,
+    viewRenderClock: viewRenderController.getClock() ?? undefined,
     providerComputationContextKey: foregroundCapabilities.computationKey,
     providerFurnitureKey: foregroundCapabilities.furnitureKey,
     foregroundCapabilities,

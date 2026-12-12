@@ -276,8 +276,8 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                         >
                           {isLoadingClasses || (categoriesTreeMode && isLoadingCategoryTree)
                             ? <span className="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-                                {isLoadingClasses ? <ElapsedStatus label="Fetching categories" category="categories" clockScope="categories" requestWaves={2} /> : null}
-                                {categoriesTreeMode && isLoadingCategoryTree ? <ElapsedStatus label="Building tree" category="categories" clockScope="categoryTree" /> : null}
+                                {isLoadingClasses ? <ElapsedStatus label="Fetching categories" category="categories" operationClock={workspace.facetRequests.getClock("categories") ?? undefined} requestWaves={2} /> : null}
+                                {categoriesTreeMode && isLoadingCategoryTree ? <ElapsedStatus label="Building tree" category="categories" operationClock={workspace.categoryTreeClock ?? undefined} /> : null}
                               </span>
                             : classFacetError
                               ? "Update failed"
@@ -492,7 +492,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                               aria-live="polite"
                             >
                               {roleWidgetStatuses[roleNode.id]?.loading ?? true
-                                ? <ElapsedStatus label="Updating…" category="roles" clockScope="personal" />
+                                ? <ElapsedStatus label="Updating…" category="roles" operationClock={roleWidgetStatuses[roleNode.id]?.operationClock ?? undefined} />
                                 : roleWidgetStatuses[roleNode.id]?.error
                                   ? "Update failed"
                                   : shortenCount(roleWidgetStatuses[roleNode.id]?.count ?? 0)}
@@ -534,7 +534,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                               onSelect: () => { setGraphsPage(0); setGraphSort("label-desc"); } },
                           ]}/>
                           <span className="ml-auto shrink-0 text-xs text-muted-foreground" aria-live="polite">
-                            {isLoadingGraphs ? <ElapsedStatus label="Updating…" category="graphs" clockScope="graphs" /> : shortenCount(graphFacets.length)}
+                            {isLoadingGraphs ? <ElapsedStatus label="Updating…" category="graphs" operationClock={workspace.facetRequests.getClock("graphs") ?? undefined} /> : shortenCount(graphFacets.length)}
                           </span>
                         </div>
                       </header>

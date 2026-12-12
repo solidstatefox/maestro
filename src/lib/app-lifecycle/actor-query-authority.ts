@@ -4,7 +4,7 @@
  * Debug headers, an arbitrary AbortSignal, and an expired job confer no authority. */
 export type QueryActorOwner = "query-context" | "perspective-discovery" | "analysis-discovery"
   | "personal-perspective-discovery" | "bookmark-verification" | "pending-approvals"
-  | "personal-initialization" | "provider-policy" | "personal-directory" | "history-navigation" | "bookmark-metadata";
+  | "personal-initialization" | "provider-policy" | "personal-directory" | "history-navigation" | "bookmark-metadata" | "graph-server-metadata";
 type Authority = { readonly owner: QueryActorOwner; active: boolean };
 const authorities = new WeakMap<AbortSignal, Authority>();
 export async function runActorQuery<T>(owner: QueryActorOwner, signal: AbortSignal, run: (signal: AbortSignal) => Promise<T>): Promise<T> {

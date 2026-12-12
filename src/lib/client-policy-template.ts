@@ -18,7 +18,7 @@ export type ClientPolicyTemplate = { templateXslt: string; enrichmentXslt: strin
  * Resolve the XSLT from the authenticated personal RDF graph. BOTH the
  * ClassPolicy and its provider must currently be directly or curator-approved.
  * This is a presentation gate only; privileged actions reverify on server. */
-export async function loadClientPolicyTemplate(template: string, signal?: AbortSignal): Promise<ClientPolicyTemplate> {
+export async function loadClientPolicyTemplate(template: string, signal?: AbortSignal, operationClockId?: string): Promise<ClientPolicyTemplate> {
   if (!validIri(template)) throw new Error("A valid XSLT template URI is required.");
   const ctx = await personalContext();
   const graph = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`;
@@ -33,9 +33,9 @@ export async function loadClientPolicyTemplate(template: string, signal?: AbortS
           ?enrichmentTemplate (rdf:value|mui:templateContent) ?enrichmentXslt }
       }
     } LIMIT 50`;
-  const rows = await selectPersonal(query, ctx, signal,"client-policy-template:loadClientPolicyTemplate","view",{tab:"record",ribbon:"session"});
+  const rows = await selectPersonal(query, ctx, signal,"client-policy-template:loadClientPolicyTemplate","view",{tab:"record",ribbon:"session"},undefined,undefined,operationClockId);
   const actors = [...new Set(rows.flatMap(row => [row.policy?.value ?? "", row.provider?.value ?? ""]).filter(validIri))];
-  const approvals = await readClientPolicyApprovals(actors, signal,"RecordTemplateApprovalLookup",{tab:"record",ribbon:"session"});
+  const approvals = await readClientPolicyApprovals(actors, signal,"RecordTemplateApprovalLookup",{tab:"record",ribbon:"session"},operationClockId);
   const approved = new Set(approvals.filter(entry => entry.status === "Approved").map(entry => entry.uri));
   const selected = rows.find(row => approved.has(row.policy?.value ?? "") && approved.has(row.provider?.value ?? ""));
   const templateXslt = selected?.templateXslt?.value ?? "";

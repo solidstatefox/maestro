@@ -26,6 +26,9 @@ const compiler = loadTs('src/lib/fct-count-sparql.ts', {
   './graph-address-mode': { ALL_GRAPHS: 'Everywhere' },
   './fct-value-policy': { normalizeFctValue: v => v ?? '' },
   './virtuoso-full-text': { buildVirtuosoFullTextExpression: v => `\"${v.toUpperCase()}\"` },
+  './graph-server-compiler-profile-cache': { getCachedGraphServerCompilerProfile: () => null },
+  './sparql-fragment-factories': { createTextMatchFactory: () => 'portable-substring' },
+  './virtuoso-query-pragmas': { buildVirtuosoPragmas: () => [] },
   './virtuoso-numeric-coercion': { guardedNumericRangeFilter: () => 'true', numericFacetBinding: () => 'FILTER(isNumeric(?facetValue))', NUMERIC_FACET_PROJECTION: 'xsd:decimal(?facetValue)' },
 });
 const n = (name, attributes = {}, children = [], id = name) => ({ name, attributes, children, id });

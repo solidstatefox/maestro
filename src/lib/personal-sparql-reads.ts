@@ -33,14 +33,14 @@ const get = (row: Row, key: string) => row[key]?.value ?? "";
  * special Analyze/View JSON shape. Ontology joins aren't currently expressible
  * by the FCT constraint grammar without changing their meaning. */
 async function personalSelect(makeQuery: (graphs: DiscoveryGraphs) => string,
-  signal?: AbortSignal): Promise<Row[]> {
+  signal?: AbortSignal, operationClockId?: string): Promise<Row[]> {
   const session = await loadPersonalAuthSession();
   if (!session) throw new Error("Log in to discover personal providers.");
   const { graphs, addr } = personalDiscoveryTarget(session);
   const query = makeQuery(graphs);
   if (query.length > 100000) throw new Error("Provider discovery query is too long.");
   const response = await personalAuthenticatedFetch(session,"/proxy/api/sparql", { method: "POST", cache: "no-store", signal,
-    headers: { "Content-Type": "application/json", ...proxyDebugHeaders("urn:maestro:component:view-discover", "view-perspective:provider-discovery") },
+    headers: { "Content-Type": "application/json", ...(operationClockId ? {"X-Maestro-Operation-Clock":operationClockId} : {}), ...proxyDebugHeaders("urn:maestro:component:view-discover", "view-perspective:provider-discovery") },
     body: JSON.stringify({ addr, query, personalRead: true }) }, maestroQueryFetch);
   // The retired separate discovery routes returned JSON.
   // Their replacement is a W3C SPARQL Results SELECT through /proxy/api/sparql.
@@ -85,9 +85,9 @@ export function buildAnalysisDiscoverySparql(graphs: DiscoveryGraphs, classes: s
 
 export type AnalysisProvider = {uri: string; label: string; icon: string; stylesheet: string; order: number; pageValidationShape?: string};
 /** Preserve the original cross-graph subclass acceptance test in one SELECT. */
-export async function discoverAnalyses(classes: string[], signal?: AbortSignal, queryProviders: string[] = [], limit:number=RIBBON_DISCOVERY_DEFAULTS.analysis): Promise<DiscoveryResult<AnalysisProvider>> {
+export async function discoverAnalyses(classes: string[], signal?: AbortSignal, queryProviders: string[] = [], limit:number=RIBBON_DISCOVERY_DEFAULTS.analysis, operationClockId?: string): Promise<DiscoveryResult<AnalysisProvider>> {
   const boundedLimit=ribbonDiscoveryLimit("analysis",limit);
-  const rows = await personalSelect(graphs => buildAnalysisDiscoverySparql(graphs, classes, queryProviders,boundedLimit), signal);
+  const rows = await personalSelect(graphs => buildAnalysisDiscoverySparql(graphs, classes, queryProviders,boundedLimit), signal, operationClockId);
   if(rows.length>=boundedLimit)throw new Error("Analysis discovery reached its Sheet LIMIT; eligibility may be incomplete.");
   const definitions = rows.map(row => ({uri:get(row,"uri"),label:get(row,"label"),icon:get(row,"icon"),
     stylesheet:get(row,"stylesheet"),order:Number(get(row,"order") || 100),pageValidationShape:get(row,"pageValidationShape") || undefined}))
@@ -111,7 +111,7 @@ export async function discoverAnalyses(classes: string[], signal?: AbortSignal, 
     signal?.throwIfAborted();
     const batch = candidates.slice(offset, offset + 20);
     try {
-      const decisions = await readClientPolicyApprovals(batch.map(row => row.uri), signal, "urn:maestro:component:view-discover");
+      const decisions = await readClientPolicyApprovals(batch.map(row => row.uri), signal, "urn:maestro:component:view-discover",undefined,operationClockId);
       const approved = new Set(decisions.filter(row => row.status === "Approved").map(row => row.uri));
       eligible.push(...batch.filter(row => approved.has(row.uri)));
     } catch (error) {
@@ -157,7 +157,7 @@ export type DiscoveredViewProvider = {uri: string; label: string; icon?: string;
  * The caller supplies actual population classes, not just syntactic FCT class
  * constraints, so a query of EntryPoint resources remains eligible without a
  * hand-authored <class> filter. */
-export async function discoverViews(classes: string[], signal?: AbortSignal, queryProviders: string[] = [], queryXml?: string,limit:number=RIBBON_DISCOVERY_DEFAULTS.perspectives,onStage?:(stage:string)=>void): Promise<DiscoveredViewProvider[]> {
+export async function discoverViews(classes: string[], signal?: AbortSignal, queryProviders: string[] = [], queryXml?: string,limit:number=RIBBON_DISCOVERY_DEFAULTS.perspectives,onStage?:(stage:string)=>void,operationClockId?:string): Promise<DiscoveredViewProvider[]> {
   const requested = [...new Set(classes.filter(safeIri))].slice(0, 70);
   const contextual = [...new Set(queryProviders.filter(safeIri))].slice(0, 100);
   // Fetch the actual input declarations with their widget. Do not join a
@@ -165,7 +165,7 @@ export async function discoverViews(classes: string[], signal?: AbortSignal, que
   // Each declaration is tested against the current population in the browser.
   const boundedLimit=ribbonDiscoveryLimit("perspectives",limit);
   signal?.throwIfAborted();onStage?.("Reading Perspective declarations");
-  const rows = await personalSelect(graphs=>buildViewDiscoverySparql(graphs,boundedLimit), signal);
+  const rows = await personalSelect(graphs=>buildViewDiscoverySparql(graphs,boundedLimit), signal, operationClockId);
   if (rows.length >= boundedLimit) throw new Error("Perspective discovery exceeded its bounded result size; eligibility is incomplete.");
   const byProvider = new Map<string, DiscoveredViewProvider>();
   const declarations = new Map<string, Set<string>>();
@@ -216,7 +216,7 @@ export async function discoverViews(classes: string[], signal?: AbortSignal, que
   if (!byProvider.size) return [];
   const { readClientPolicyApprovals } = await import("@/lib/client-policy-approvals");
   signal?.throwIfAborted();onStage?.("Checking Perspective approvals");
-  const decisions = await readClientPolicyApprovals([...byProvider.keys()], signal, "urn:maestro:component:view-discover");
+  const decisions = await readClientPolicyApprovals([...byProvider.keys()], signal, "urn:maestro:component:view-discover",undefined,operationClockId);
   const approved = new Set(decisions.filter(decision => decision.status === "Approved").map(decision => decision.uri));
   const widgets = new Map<string, DiscoveredViewProvider>();
   const implementations = new Set<string>();
@@ -229,7 +229,7 @@ export async function discoverViews(classes: string[], signal?: AbortSignal, que
       if (!queryXml || !view.shapeUri) continue;
       const { probeProviderPopulation } = await import("@/lib/provider-population-probe");
       signal?.throwIfAborted();onStage?.(`Checking applicability: ${view.label}`);
-      if (!await probeProviderPopulation(queryXml, view.shapeUri, view.queryStylesheet, view.uri, signal) && !view.showWhenEmpty) continue;
+      if (!await probeProviderPopulation(queryXml, view.shapeUri, view.queryStylesheet, view.uri, signal, operationClockId) && !view.showWhenEmpty) continue;
     }
     const key = view.template;
     const implementation = JSON.stringify([view.stylesheet, view.queryStylesheet, view.resultStylesheet, view.paletteStylesheet, view.showWhenEmpty, view.furniture, view.editorTab, view.execution]);

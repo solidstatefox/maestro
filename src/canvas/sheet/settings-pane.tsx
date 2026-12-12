@@ -37,11 +37,18 @@ import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
 import { readBlankNodeRecordLimits, writeBlankNodeRecordLimits, validBlankNodeRecordLimit, type BlankNodeRecordLimits } from "@/lib/bnode/limits";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { ElapsedStatus } from "@/components/ui/elapsed-status";
+import { createMaestroOperationClock, type MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
+import { loadGraphServerMetadata, type GraphServerMetadata } from "@/lib/server-metadata";
+import { maestroQueryFetch } from "@/lib/client-query-cache";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { selectMaestroCapabilities } from "@/lib/app-lifecycle/access";
+import { createMaestroViewDiscoveryController } from "@/lib/app-lifecycle/view-discovery";
+import { graphServerUrlMatches } from "@/lib/graph-server-health";
+import { ErrorDetails } from "@/components/ui/error-details";
 
 // SPARQL shares enough query syntax with SQL for useful keyword/string highlighting.
 
@@ -97,6 +104,62 @@ import type { SettingsPaneWorkspace } from "@/canvas/controllers/workspace-inter
 
 /** Full Settings sheet, independent of the application header. */
 export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }) {
+  // The live FCT query address is authoritative. selectedEndpointId is a
+  // navigation-menu selection and can lag a restored/imported query; never
+  // let that stale ID make another endpoint's metadata appear current.
+  const liveGraphServerUrl = (workspace.queryTree.attributes.addr ?? "").split("@").slice(1).join("@").trim();
+  const selectedGraphServer = liveGraphServerUrl
+    ? workspace.fctEndpoints.find(endpoint => endpoint.id === liveGraphServerUrl ||
+        graphServerUrlMatches(endpoint.url, liveGraphServerUrl, endpoint.schemeInferred)) ?? null
+    : workspace.fctEndpoints.find(endpoint => endpoint.id === workspace.selectedEndpointId) ?? null;
+  const graphMetadataEndpoint = liveGraphServerUrl || selectedGraphServer?.url?.trim() || "";
+  const [discoveredGraphMetadata, setDiscoveredGraphMetadata] = useState<GraphServerMetadata | null>(null);
+  const [graphMetadataStatus, setGraphMetadataStatus] = useState<"idle" | "loading" | "ready" | "failed">("idle");
+  const [graphMetadataPhase, setGraphMetadataPhase] = useState("Preparing metadata discovery");
+  const [graphMetadataError, setGraphMetadataError] = useState("");
+  const [graphMetadataClock, setGraphMetadataClock] = useState<MaestroOperationClock | null>(null);
+  const [graphMetadataRetry, setGraphMetadataRetry] = useState(0);
+  const [graphMetadataActor] = useState(() => createMaestroViewDiscoveryController<GraphServerMetadata>("maestro-graph-server-metadata", "graph-server-metadata"));
+  const graphMetadataSnapshot = useSyncExternalStore(graphMetadataActor.subscribe, graphMetadataActor.getSnapshot, graphMetadataActor.getSnapshot);
+  useEffect(() => { graphMetadataActor.start(); return () => graphMetadataActor.stop(); }, [graphMetadataActor]);
+  useEffect(() => {
+    const endpoint = graphMetadataEndpoint;
+    if (!endpoint) { graphMetadataActor.inactive(); setDiscoveredGraphMetadata(null); setGraphMetadataStatus("idle"); setGraphMetadataError(""); setGraphMetadataClock(null); return; }
+    if (selectedGraphServer?.metadata?.schemaVersion === 4 && selectedGraphServer?.metadata?.endpoint === endpoint) { graphMetadataActor.inactive(); setDiscoveredGraphMetadata(selectedGraphServer.metadata); setGraphMetadataStatus("ready"); setGraphMetadataError(""); setGraphMetadataClock(null); return; }
+    const discoveryKey = endpoint + "#retry:" + graphMetadataRetry;
+    const clock = createMaestroOperationClock();
+    setDiscoveredGraphMetadata(null); setGraphMetadataStatus("loading"); setGraphMetadataPhase("Checking saved graph-server metadata"); setGraphMetadataError(""); setGraphMetadataClock(clock);
+    graphMetadataActor.discover(discoveryKey, async signal => {
+      const transport = (input: RequestInfo | URL, init: RequestInit) => {
+        const headers = new Headers(init.headers);
+        headers.set("X-Maestro-Operation-Clock", clock.id);
+        headers.set("X-Maestro-Workspace-Id", workspace.queryWorkspaceId);
+        return maestroQueryFetch(input, { ...init, headers });
+      };
+      const metadata = await loadGraphServerMetadata(endpoint, signal, transport,
+        software => setGraphMetadataPhase(software.product === "Generic SPARQL Server" ? "Checking generic SPARQL server capabilities" : /graphdb/i.test(software.product) ? "Reading Ontotext GraphDB SYSINFO and capabilities" : `Probing ${software.product} reasoning and Sponger options`),
+        progress => setGraphMetadataPhase(`Reading BIF catalog: ${progress.completedCount} of ${progress.functionCount} functions`),
+        failure => setGraphMetadataPhase(`BIF catalog ${failure.phase} batch ${failure.start}–${failure.end} reported an error`),
+        0, { tab: "view", ribbon: "perspectives" },
+        phase => { setGraphMetadataPhase(phase); graphMetadataActor.stage(discoveryKey, phase, signal); });
+      signal.throwIfAborted(); setDiscoveredGraphMetadata(metadata); setGraphMetadataStatus("ready"); setGraphMetadataPhase("Metadata discovery complete");
+      return [metadata];
+    });
+    return () => { clock.dispose(); };
+  }, [graphMetadataEndpoint, selectedGraphServer?.metadata?.metadataDigest, graphMetadataRetry, graphMetadataActor, workspace.queryWorkspaceId]);
+  useEffect(() => {
+    if (graphMetadataSnapshot.matches("failed") || graphMetadataSnapshot.matches("timedOut")) {
+      setGraphMetadataStatus("failed"); setGraphMetadataError(graphMetadataSnapshot.context.error || "Graph-server capability discovery failed."); setGraphMetadataPhase("Metadata discovery failed");
+    } else if (graphMetadataSnapshot.matches("ready") || graphMetadataSnapshot.matches("partial")) {
+      setGraphMetadataStatus("ready"); setGraphMetadataError(graphMetadataSnapshot.context.error);
+    }
+  }, [graphMetadataSnapshot]);
+  // Never display capabilities from a different endpoint during selection
+  // changes or while an older metadata object is being hydrated.
+  const effectiveGraphMetadata =
+    (selectedGraphServer && selectedGraphServer.metadata?.schemaVersion === 4 && selectedGraphServer.metadata?.endpoint === graphMetadataEndpoint ? selectedGraphServer.metadata : null) ??
+    (discoveredGraphMetadata?.endpoint === graphMetadataEndpoint ? discoveredGraphMetadata : null);
+  const reasoningCapabilities = effectiveGraphMetadata?.reasoning ?? null;
   const {
     authSession,
     accessCapabilities, accessController,
@@ -697,18 +760,94 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                   </section>
                 </CollapsibleContent>
               </Collapsible>
-              <div className="flex items-center justify-between gap-3 rounded-md border p-3">
-                <div className="min-w-0">
-                  <Label htmlFor="fct-query-same-as">Aliases</Label>
-                  <p className="mt-1 text-xs text-muted-foreground">Include owl:sameAs relationships.</p>
+              <section className="space-y-3 rounded-md border p-3">
+                <div className="space-y-1">
+                  <h3 className="text-sm font-semibold">Inference and Sponger</h3>
+                  <p className="text-xs text-muted-foreground">Options are limited to capabilities probed on {(selectedGraphServer?.label ?? graphMetadataEndpoint) || "the selected graph server"}.</p>
                 </div>
-                <Switch
-                  id="fct-query-same-as"
-                  checked={queryTree.attributes["same-as"] === "yes"}
-                  onCheckedChange={(checked) => setQueryAttribute("same-as", checked ? "yes" : "no")}
-                  aria-label="Include owl:sameAs relationships"
-                />
-              </div>
+                {reasoningCapabilities && <>
+                {reasoningCapabilities.inferenceRuleSets.length > 0 && <div>
+                  <Label htmlFor="fct-query-inference">Inference rule set</Label>
+                  <MaestroSelect id="fct-query-inference" className="mt-1 w-full rounded-md border bg-background px-2 py-1.5 text-sm"
+                    value={queryTree.attributes.inference === "none" ? "none" : reasoningCapabilities.inferenceRuleSets.includes(queryTree.attributes.inference ?? "") ? queryTree.attributes.inference! : "__custom__"}
+                    onChange={(event) => {
+                      const value = event.currentTarget.value;
+                      setQueryAttribute("inference", value === "__custom__" ? (queryTree.attributes.inference && !reasoningCapabilities.inferenceRuleSets.includes(queryTree.attributes.inference) && queryTree.attributes.inference !== "none" ? queryTree.attributes.inference : "") : value);
+                    }}>
+                    <option value="none">None</option>
+                    {reasoningCapabilities.inferenceRuleSets.map((rule) => <option key={rule} value={rule}>{rule === "urn:rdfs:subclass:subproperty:inference:rules" ? "Auto — RDFS subclass/subproperty" : rule}</option>)}
+                    {reasoningCapabilities.customInferenceRuleSets && <option value="__custom__">Other rule set…</option>}
+                  </MaestroSelect>
+                  {(!queryTree.attributes.inference || queryTree.attributes.inference !== "none") && !reasoningCapabilities.inferenceRuleSets.includes(queryTree.attributes.inference ?? "") && reasoningCapabilities.customInferenceRuleSets &&
+                    <Input className="mt-2" aria-label="Custom inference rule set" placeholder="Rule set name from DB.DBA.SYS_RDF_SCHEMA"
+                      value={queryTree.attributes.inference ?? ""}
+                      onChange={(event) => setQueryAttribute("inference", event.currentTarget.value)} />}
+                </div>}
+                {reasoningCapabilities.sameAsValues.length > 0 && <div>
+                  <Label htmlFor="fct-query-same-as">Same As</Label>
+                  <MaestroSelect id="fct-query-same-as" className="mt-1 w-full rounded-md border bg-background px-2 py-1.5 text-sm"
+                    value={reasoningCapabilities.sameAsValues.includes(queryTree.attributes["same-as"] || "SAME_AS_OFF") ? (queryTree.attributes["same-as"] || "SAME_AS_OFF") : reasoningCapabilities.sameAsValues[0]}
+                    onChange={(event) => setQueryAttribute("same-as", event.currentTarget.value)}>
+                    {reasoningCapabilities.sameAsValues.map((value) => <option key={value} value={value}>{{SAME_AS_OFF:"Disabled (fastest)",SAME_AS_S:"Subjects only",SAME_AS_O:"Objects only",SAME_AS_S_O:"Subjects + objects",SAME_AS:"Subjects + objects + predicates",SAME_AS_P:"Predicates only"}[value] ?? value}</option>)}
+                  </MaestroSelect>
+                  {queryTree.attributes["same-as"] && !reasoningCapabilities.sameAsValues.includes(queryTree.attributes["same-as"]) && <p className="mt-1 text-xs text-muted-foreground">Saved value “{queryTree.attributes["same-as"]}” is not supported by this endpoint; it remains in the query until changed.</p>}
+                </div>}
+                {reasoningCapabilities.ifpValues.length > 0 && <div>
+                  <Label htmlFor="fct-query-ifp">Inverse functional properties</Label>
+                  <MaestroSelect id="fct-query-ifp" className="mt-1 w-full rounded-md border bg-background px-2 py-1.5 text-sm"
+                    value={reasoningCapabilities.ifpValues.includes(queryTree.attributes.ifp || "IFP_OFF") ? (queryTree.attributes.ifp || "IFP_OFF") : reasoningCapabilities.ifpValues[0]}
+                    onChange={(event) => setQueryAttribute("ifp", event.currentTarget.value)}>
+                    {reasoningCapabilities.ifpValues.map((value) => <option key={value} value={value}>{{IFP_OFF:"Disabled",IFP_S:"Subjects only",IFP_O:"Objects only",IFP:"Subjects + objects"}[value] ?? value}</option>)}
+                  </MaestroSelect>
+                  {queryTree.attributes.ifp && !reasoningCapabilities.ifpValues.includes(queryTree.attributes.ifp) && <p className="mt-1 text-xs text-muted-foreground">Saved value “{queryTree.attributes.ifp}” is not supported by this endpoint; it remains in the query until changed.</p>}
+                </div>}
+                {reasoningCapabilities.spongerModes.length > 0 && <div>
+                  <Label htmlFor="fct-query-sponger">Sponger</Label>
+                  <MaestroSelect id="fct-query-sponger" className="mt-1 w-full rounded-md border bg-background px-2 py-1.5 text-sm"
+                    value={reasoningCapabilities.spongerModes.includes(queryTree.attributes.sponger || "off") || (queryTree.attributes.sponger || "off") === "off" ? (queryTree.attributes.sponger || "off") : "off"}
+                    onChange={(event) => setQueryAttribute("sponger", event.currentTarget.value)}>
+                    <option value="off">Off — use only data already in the store</option>
+                    {reasoningCapabilities.spongerModes.map((mode) => <option key={mode} value={mode}>{{soft:'Fetch missing source documents (soft)',replace:'Re-fetch source documents (replace)',"grab-all":"Fetch missing data that might be useful","grab-seealso":"Follow rdfs:seeAlso / foaf:seeAlso references","grab-everything":"Fetch all referenced resources"}[mode] ?? mode}</option>)}
+                  </MaestroSelect>
+                  {queryTree.attributes.sponger && queryTree.attributes.sponger !== "off" && !reasoningCapabilities.spongerModes.includes(queryTree.attributes.sponger) && <p className="mt-1 text-xs text-muted-foreground">Saved Sponger mode “{queryTree.attributes.sponger}” is not supported by this endpoint; it remains in the query until changed.</p>}
+                </div>}
+                {reasoningCapabilities.spongerOnModes.length > 0 && <div>
+                  <Label htmlFor="fct-query-sponger-on">Sponger on</Label>
+                  <MaestroSelect id="fct-query-sponger-on" className="mt-1 w-full rounded-md border bg-background px-2 py-1.5 text-sm"
+                    value={reasoningCapabilities.spongerOnModes.includes(queryTree.attributes["sponger-on"] || "describe") ? (queryTree.attributes["sponger-on"] || "describe") : reasoningCapabilities.spongerOnModes[0]}
+                    onChange={(event) => setQueryAttribute("sponger-on", event.currentTarget.value)}>
+                    {reasoningCapabilities.spongerOnModes.map((mode) => <option key={mode} value={mode}>{mode === "describe" ? "Entity descriptions only" : "Every query (lists, facets and counts too)"}</option>)}
+                  </MaestroSelect>
+                  <p className="mt-1 text-xs text-muted-foreground">Description-only mode does not sponge facet, list, or count queries.</p>
+                  {queryTree.attributes["sponger-on"] && !reasoningCapabilities.spongerOnModes.includes(queryTree.attributes["sponger-on"]) && <p className="mt-1 text-xs text-muted-foreground">Saved value “{queryTree.attributes["sponger-on"]}” is not supported by this endpoint; it remains in the query until changed.</p>}
+                </div>}
+                {queryTree.attributes.inference && queryTree.attributes.inference !== "none" && !reasoningCapabilities.inferenceRuleSets.includes(queryTree.attributes.inference) && !reasoningCapabilities.customInferenceRuleSets &&
+                  <p className="text-xs text-muted-foreground">The saved inference rule set is not supported by this graph server; its saved query attribute has been retained.</p>}
+                </>}
+                {!reasoningCapabilities && graphMetadataStatus === "loading" && <div role="status" className="text-xs text-muted-foreground"><ElapsedStatus label={graphMetadataPhase} category="other" operationClock={graphMetadataClock ?? undefined} /></div>}
+                {!reasoningCapabilities && graphMetadataStatus === "failed" && <div className="space-y-2">
+                  <div className="flex items-center"><ErrorDetails prefix="Graph-server capability discovery" error={graphMetadataError} /></div>
+                  <div className="flex items-center gap-2 text-xs"><span className="text-muted-foreground">Capability discovery could not be completed.</span><Button type="button" size="sm" variant="outline" onClick={() => setGraphMetadataRetry(value => value + 1)}>Retry</Button></div>
+                </div>}
+                {effectiveGraphMetadata?.bif && !effectiveGraphMetadata.bif.complete && <div className="space-y-1 text-xs text-muted-foreground">
+                  <p>{effectiveGraphMetadata.bif.registryFunctionCount === undefined
+                    ? "BIF catalog could not be fully enumerated; no registry count was available. Discovered reasoning and Sponger capabilities remain usable."
+                    : `BIF catalog is partial: ${effectiveGraphMetadata.bif.functionCount} of ${effectiveGraphMetadata.bif.registryFunctionCount} registry entries are available. Invalid or unreadable entries were excluded; discovered reasoning and Sponger capabilities remain usable.`}</p>
+                  {!!effectiveGraphMetadata.bif.issues?.length && <ul className="list-disc space-y-0.5 pl-4">
+                    {effectiveGraphMetadata.bif.issues.map((issue,index)=><li key={`${issue.index}:${issue.name}:${index}`}>
+                      {issue.index >= 0 ? `#${issue.index}: ` : ""}{issue.name ? <code>{issue.name}</code> : "Registry batch"} — {issue.reason}
+                    </li>)}
+                  </ul>}
+                </div>}
+                {!reasoningCapabilities && graphMetadataStatus === "idle" && <p className="text-xs text-muted-foreground">Select a graph server to discover its reasoning and Sponger capabilities.</p>}
+                {reasoningCapabilities?.spongerPermissionDenied && <p className="text-xs text-muted-foreground">Sponger is not available to the current endpoint identity: Virtuoso denied permission to execute DB.DBA.RDF_GRAB. Other reasoning capabilities were probed independently.</p>}
+                {reasoningCapabilities && !(reasoningCapabilities.inferenceRuleSets.length > 0 || reasoningCapabilities.customInferenceRuleSets || reasoningCapabilities.sameAsValues.length > 0 || reasoningCapabilities.ifpValues.length > 0 || reasoningCapabilities.spongerModes.length > 0) &&
+                  <p className="text-xs text-muted-foreground">{effectiveGraphMetadata?.software.product === "Generic SPARQL Server"
+                     ? "This endpoint was positively identified as a generic SPARQL server; Virtuoso reasoning and Sponger controls are not applicable."
+                     : !effectiveGraphMetadata?.software.product || effectiveGraphMetadata.software.product === "Unknown"
+                       ? "The endpoint's software identity remains unknown. The tested capability probes returned no supported options; this does not establish that the endpoint is non-Virtuoso."
+                       : `Capability discovery completed for ${effectiveGraphMetadata.software.product}, but it did not accept any of the tested reasoning or Sponger options.`}</p>}
+              </section>
               <div className="flex items-center justify-between gap-3 rounded-md border p-3">
                 <div className="min-w-0">
                   <Label htmlFor="fct-query-order-results">Order results</Label>

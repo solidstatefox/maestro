@@ -4,12 +4,23 @@ on:
     branches:
       - feat/selected-maestro-todos-20261205
     paths:
+      - 'src/lib/linked-data-description.ts'
+      - 'src/lib/rdf-term-identity.ts'
+      - 'src/app/proxy/api/sparql/route.ts'
+      - 'tests/maestro-record-category-lod-filter.test.ts'
+      - 'tests/maestro-linked-data-import.test.ts'
+      - 'tests/maestro-record-linked-data-union.test.cjs'
+      - 'src/lib/fct-sparql-translator.ts'
+      - 'src/canvas/center/pane.tsx'
+      - 'src/canvas/utils/workspace-controller.tsx'
+      - 'tests/maestro-browse-sort-toolbar.test.ts'
       - 'src/lib/fct-value-references.ts'
       - 'src/lib/fct-query.ts'
       - 'src/lib/fct-sparql-translator.ts'
       - 'src/canvas/tab/view/provider-workspace-panes.tsx'
       - 'src/canvas/tab/browse/page.tsx'
       - 'src/canvas/right/pane.tsx'
+      - 'src/canvas/right/formatted-record-skeleton.tsx'
       - 'src/canvas/left/status-widget.tsx'
       - 'src/canvas/left/property-usage-widget.tsx'
       - 'src/canvas/left/personal-widget-cards.tsx'
@@ -22,15 +33,43 @@ on:
       - 'src/canvas/utils/workspace-controller.tsx'
       - 'tests/maestro-fct-query-dependencies.test.cjs'
       - 'tests/maestro-personal-facet-counted-population.test.ts'
+      - 'src/lib/server-metadata.ts'
+      - 'src/lib/sparql-read-guard.ts'
+      - 'src/lib/app-lifecycle/record-session.ts'
+      - 'src/canvas/controllers/record-session-controller.tsx'
+      - 'src/canvas/controllers/record-description-loader.ts'
+      - 'src/lib/bnode/client-record.ts'
+      - 'src/canvas/controllers/workspace-interfaces.ts'
+      - 'tests/maestro-record-operation-clock.test.cjs'
+      - 'docs/MAESTRO_TODO_20261211.md'
+      - 'tests/maestro-graph-server-metadata-lifecycle.test.cjs'
+      - 'src/canvas/sheet/settings-pane.tsx'
+      - 'src/canvas/controllers/workspace-interfaces.ts'
+      - 'tests/maestro-graph-server-reasoning-capabilities.test.cjs'
+      - 'src/canvas/left/personal-numeric-facet.tsx'
+      - 'tests/maestro-full-remediation-acceptance.test.cjs'
+      - 'src/lib/maestro-query-execution-clock.ts'
+      - 'src/lib/app-lifecycle/kind-discovery.ts'
+      - 'src/lib/client-query-events.ts'
+      - 'tests/maestro-operation-clock.test.ts'
       - '.github/workflows/maestro-four-todos-verification.yml'
   pull_request:
     paths:
+      - 'src/lib/sparql-read-guard.ts'
+      - 'src/lib/fct-sparql-translator.ts'
+      - 'src/canvas/center/pane.tsx'
+      - 'src/canvas/utils/workspace-controller.tsx'
+      - 'tests/maestro-browse-sort-toolbar.test.ts'
+      - 'src/lib/linked-data-description.ts'
+      - 'src/app/proxy/api/sparql/route.ts'
+      - 'tests/maestro-record-category-lod-filter.test.ts'
       - 'src/lib/fct-value-references.ts'
       - 'src/lib/fct-query.ts'
       - 'src/lib/fct-sparql-translator.ts'
       - 'src/canvas/tab/view/provider-workspace-panes.tsx'
       - 'src/canvas/tab/browse/page.tsx'
       - 'src/canvas/right/pane.tsx'
+      - 'src/canvas/right/formatted-record-skeleton.tsx'
       - 'src/canvas/left/status-widget.tsx'
       - 'src/canvas/left/property-usage-widget.tsx'
       - 'src/canvas/left/personal-widget-cards.tsx'
@@ -43,12 +82,20 @@ on:
       - 'src/canvas/utils/workspace-controller.tsx'
       - 'tests/maestro-fct-query-dependencies.test.cjs'
       - 'tests/maestro-personal-facet-counted-population.test.ts'
+      - 'src/lib/maestro-query-execution-clock.ts'
+      - 'src/lib/app-lifecycle/kind-discovery.ts'
+      - 'src/lib/client-query-events.ts'
+      - 'tests/maestro-operation-clock.test.ts'
       - '.github/workflows/maestro-four-todos-verification.yml'
 permissions:
   contents: read
+concurrency:
+  group: maestro-four-todo-verification-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: windows-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -59,5 +106,23 @@ jobs:
         run: npm ci
       - name: TypeScript typecheck
         run: npx tsc --noEmit
-      - name: Run focused four-TODO regressions
-        run: node --import tsx --test tests/maestro-fct-query-dependencies.test.cjs tests/maestro-personal-facet-counted-population.test.ts
+      - name: FCT query dependency regressions
+        run: node --import tsx --test tests/maestro-fct-query-dependencies.test.cjs
+      - name: Personal facet counted-population regressions
+        run: node --import tsx --test tests/maestro-personal-facet-counted-population.test.ts
+      - name: Operation-clock regressions
+        run: node --import tsx --test tests/maestro-operation-clock.test.ts
+      - name: Graph Server reasoning capability regressions
+        run: node --import tsx --test tests/maestro-graph-server-reasoning-capabilities.test.cjs
+      - name: Graph Server metadata lifecycle regressions
+        run: node --import tsx --test tests/maestro-graph-server-metadata-lifecycle.test.cjs
+      - name: Record operation-clock regressions
+        run: node --import tsx --test tests/maestro-record-operation-clock.test.cjs
+      - name: Record Category Linked Data regressions
+        run: node --import tsx --test tests/maestro-record-category-lod-filter.test.ts
+      - name: Linked Data PGS import regressions
+        run: node --import tsx --test tests/maestro-linked-data-import.test.ts tests/maestro-record-linked-data-union.test.cjs
+      - name: Browse sort toolbar regressions
+        run: node --import tsx --test tests/maestro-browse-sort-toolbar.test.ts
+      - name: Full remediation acceptance regressions
+        run: node --import tsx --test tests/maestro-full-remediation-acceptance.test.cjs

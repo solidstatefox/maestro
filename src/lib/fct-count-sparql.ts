@@ -9,7 +9,10 @@ import { buildVirtuosoFullTextExpression } from "./virtuoso-full-text";
 import { guardedNumericRangeFilter, numericFacetBinding, NUMERIC_FACET_PROJECTION, isNativeNumericDatatype, isCoercibleNumericLexical } from "./virtuoso-numeric-coercion";
 import { fctCountVar, fctOutputCountVar, fctOutputColumnVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
 import { createFctIriContext } from "./fct-iri";
+import { buildVirtuosoPragmas } from "./virtuoso-query-pragmas";
 import { calendarLexicalFilter } from "./temporal-domain-bounds";
+import { getCachedGraphServerCompilerProfile } from "./graph-server-compiler-profile-cache";
+import { createTextMatchFactory, type GraphServerCompilerProfile } from "./sparql-fragment-factories";
 
 type CountReferenceResolver = {
   rootId: string;
@@ -26,6 +29,7 @@ type CompilerState = {
   relationBindings: Map<string,string>;
   variableOverrides?: Map<string,string>;
   namespaces: Readonly<Record<string,string>>;
+  serverProfile?: GraphServerCompilerProfile | null;
 };
 
 function escapeSparqlString(value: string): string {
@@ -171,7 +175,8 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
       for (const member of members) {
         const branchState: CompilerState = { nextVariable: base, viewVariable: state.viewVariable,
           patterns: [], errors: state.errors, relationBindings: new Map(state.relationBindings),
-          variableOverrides: new Map(state.variableOverrides ?? []), namespaces: state.namespaces, references: state.references };
+          variableOverrides: new Map(state.variableOverrides ?? []), namespaces: state.namespaces, references: state.references,
+          serverProfile: state.serverProfile };
         if (viewCarrierId && member.id && member.id !== viewCarrierId) branchState.variableOverrides!.set(member.id, viewCarrierId);
         compileNodes([{ ...member, attributes: Object.fromEntries(Object.entries(member.attributes).filter(([key]) => key !== "uid")) }], subject, branchState);
         if (branchState.viewVariable) state.viewVariable = branchState.viewVariable;
@@ -321,16 +326,25 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
       case "text": {
         const text = node.text?.trim() ?? "";
         if (!text) break;
-        const expression = buildVirtuosoFullTextExpression(text);
-        if (!expression) {
-          state.errors.push("The FCT text filter cannot be represented as a SPARQL full-text expression.");
-          break;
-        }
         const textValue = nextVariable(state);
         const textPredicate = nextVariable(state);
         state.patterns.push(`${subject} ${textPredicate} ${textValue} .`);
-        state.patterns.push(`FILTER (bif:contains(${textValue}, "${escapeSparqlString(expression)}"))`);
-
+        if (createTextMatchFactory(state.serverProfile) === "virtuoso-bif") {
+          const expression = buildVirtuosoFullTextExpression(text);
+          if (!expression) {
+            state.errors.push("The FCT text filter cannot be represented as a SPARQL full-text expression.");
+            break;
+          }
+          state.patterns.push(`FILTER (bif:contains(${textValue}, "${escapeSparqlString(expression)}"))`);
+        } else {
+          const tokens = text.match(/[\p{L}\p{N}_]+/gu) ?? [];
+          if (!tokens.length) {
+            state.errors.push("The FCT text filter contains no searchable terms.");
+            break;
+          }
+          const filters = tokens.map(token => `CONTAINS(LCASE(STR(${textValue})), ${JSON.stringify(token.toLowerCase())})`);
+          state.patterns.push(`FILTER (${filters.join(" && ")})`);
+        }
         // Keep the count query's full-text scope identical to the Results
         // query. The property attribute accepts a whitespace- or comma-separated
         // list of IRIs; "none" (or an omitted property) searches every predicate.
@@ -371,7 +385,7 @@ export type FacetCountExtension = {
 };
 
 /** Compile the app's supported FCT query-tree subset directly to a scalar SPARQL count. */
-export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountExtension, kindDirection?: "property" | "role", probeKind?: string, temporalPredicate?: string, effectiveLanguage = effectiveMaestroLanguage(), temporalFormats?: readonly string[]): string | null {
+export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountExtension, kindDirection?: "property" | "role", probeKind?: string, temporalPredicate?: string, effectiveLanguage = effectiveMaestroLanguage(), temporalFormats?: readonly string[], suppliedProfile?: GraphServerCompilerProfile): string | null {
   // Ordinary counts use a detached population snapshot, never authoring metadata.
   tree = cloneFctQueryTree(tree, "data");
   // The scalar/count compiler must honor the same declarative node references
@@ -404,7 +418,8 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
     };
     relocate(clone);
     const inner: CompilerState = {nextVariable: 1, viewVariable: null, patterns: [], errors: [],
-      relationBindings: new Map(), namespaces: state.namespaces, references: {rootId, subjects, omitted, buildPopulation}};
+      relationBindings: new Map(), namespaces: state.namespaces, references: {rootId, subjects, omitted, buildPopulation},
+      serverProfile: state.serverProfile};
     compileNodes(clone.children, `?${state.references?.rootId || "fct0"}`, inner);
     if (inner.errors.length) throw new Error(inner.errors.join(" "));
     if (!inner.viewVariable) throw new Error(`Malformed FCT Query: fromView target "${targetId}" has no population.`);
@@ -418,8 +433,13 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
   const namespaces = Object.freeze(Object.fromEntries(Object.entries(tree.attributes)
     .filter(([name, value]) => name.startsWith("xmlns:") && typeof value === "string" && value.length > 0)
     .map(([name, value]) => [name.slice(6), value])));
+  const address = tree.attributes.addr ?? "";
+  const addressDelimiter = address.indexOf("@");
+  const selectedEndpoint = addressDelimiter >= 0 ? address.slice(addressDelimiter + 1).trim() : "";
+  const serverProfile = suppliedProfile ?? (selectedEndpoint ? getCachedGraphServerCompilerProfile(selectedEndpoint) : null);
   const state: CompilerState = {
     namespaces,
+    serverProfile,
     nextVariable: 0,
     viewVariable: null,
     patterns: [],
@@ -441,14 +461,6 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
   // scalar counts still require an explicit finite scope.
   if (state.errors.length || !state.viewVariable || (!state.patterns.length && !kindDirection)) return null;
 
-  const queryAttributes: string[] = [];
-  const inference = tree.attributes.inference?.trim();
-  if (inference) queryAttributes.push(`DEFINE input:inference "${escapeSparqlString(inference)}"`);
-  const sameAs = tree.attributes["same-as"]?.trim().toLowerCase();
-  if (sameAs === "yes" || sameAs === "true" || sameAs === "1") {
-    queryAttributes.push('DEFINE input:same-as "yes"');
-  }
-
   // Mirror the view-level alphabet selection in scalar result counts.
   const findView = (nodes: FctQueryNode[]): FctQueryNode | null => {
     for (const node of nodes) {
@@ -459,6 +471,10 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
     return null;
   };
   const viewNode = findView(tree.children);
+  const includeSponger = tree.attributes["sponger-on"] === "all" || viewNode?.attributes.type === "describe";
+  const queryAttributes = buildVirtuosoPragmas(tree.attributes, includeSponger, serverProfile).map(({name,value,raw}) =>
+    `DEFINE ${name} ${raw ? value : `"${escapeSparqlString(value)}"`}`);
+  const queryPrologue = [...queryAttributes, ...(/\\bbif:[A-Za-z_][A-Za-z0-9_]*/i.test(state.patterns.join("\\n")) ? ["PREFIX bif: <http://www.openlinksw.com/schemas/bif#>"] : [])];
   const preferredLanguage = validMaestroLanguage(effectiveLanguage);
   if (!preferredLanguage) return null;
   // Same literal-focus restriction as Results; do not filter URI resources.
@@ -525,7 +541,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
       ? `${pattern}\n  ${condition}`
       : `VALUES ?maestroKind { ${kindValues} }\n  FILTER EXISTS { ${pattern} ${condition} }`;
     const inner = `${whereBody}\n  ${discoveryBody}`;
-    return [...queryAttributes, `${probeKind ? "ASK" : "SELECT DISTINCT ?maestroKind"} WHERE {\n  ${inner.replace(/\n/g, "\n  ")}\n}`].join("\n");
+    return [...queryPrologue, `${probeKind ? "ASK" : "SELECT DISTINCT ?maestroKind"} WHERE {\n  ${inner.replace(/\n/g, "\n  ")}\n}`].join("\n");
   }
   let extraProjections = "";
   if (temporalPredicate) {
@@ -602,13 +618,13 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
         const aggregateSource = native ? boundValue : "?facetNumber";
         const aggregates = extension.projections.map(item => `(${item.aggregate}(${aggregateSource}) AS ${domainAlias(item.alias)})`).join(" ");
         const aliases = extension.projections.map(item => domainAlias(item.alias)).join(" ");
-        const prefix = [...queryAttributes, "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>"];
+        const prefix = [...queryPrologue, "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>"];
         // The full-scope finite witness permits aggregation without removing
         // solution mappings. Count remains authoritative even for unbound rows.
         if (extension.nativeFiniteScope === true)
           return [...prefix, `SELECT (COUNT(DISTINCT ${state.viewVariable}) AS ${extensionCountAlias}) ${aggregates} WHERE { ${whereBody} }`].join("\n");
         // Without a complete finite witness, preserve count independently.
-        const domain = native ? `${whereBody} FILTER (bif:isfinitenumeric(${boundValue}) = 1)` : `${whereBody} ${numericFacetBinding(boundValue)}`;
+        const domain = native ? `${whereBody} FILTER (isNumeric(${boundValue}))` : `${whereBody} ${numericFacetBinding(boundValue)}`;
         return [...prefix, `SELECT ${extensionCountAlias} ${aliases} WHERE { { SELECT (COUNT(DISTINCT ${state.viewVariable}) AS ${extensionCountAlias}) WHERE { ${whereBody} } } { SELECT ${aggregates} WHERE { ${domain} } } }`].join("\n");
       } else {
         whereBody += `\nBIND (${boundValue} AS ?facetValue)`;
@@ -624,16 +640,16 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
       ` (${item.aggregate}(${item.expression}) AS ${domainAlias(item.alias)})`).join("");
   }
   const countQuery = `SELECT (COUNT(DISTINCT ${state.viewVariable}) AS ${countProjectionAlias})${extraProjections} WHERE {\n  ${whereBody.replace(/\n/g, "\n  ")}\n}`;
-  return [...queryAttributes, ...((extension || temporalPredicate || tree.children.some(function includesXsd(node:FctQueryNode):boolean {return ["inline","function"].includes(node.attributes.derive ?? "") && (node.attributes.expression || "").includes("xsd:") || node.children.some(includesXsd);})) ? ["PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>"] : []), countQuery].join("\n");
+  return [...queryPrologue, ...((extension || temporalPredicate || tree.children.some(function includesXsd(node:FctQueryNode):boolean {return ["inline","function"].includes(node.attributes.derive ?? "") && (node.attributes.expression || "").includes("xsd:") || node.children.some(includesXsd);})) ? ["PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>"] : []), countQuery].join("\n");
 }
 
 /** Batched FCT-scoped kind preflight. No independently assembled query path. */
-export function buildFctKindAvailabilitySparql(tree: FctQueryTree, direction: "property" | "role", kind?: string): string | null {
-  return buildFctCountSparql(tree, undefined, direction, kind);
+export function buildFctKindAvailabilitySparql(tree: FctQueryTree, direction: "property" | "role", kind?: string, profile?: GraphServerCompilerProfile): string | null {
+  return buildFctCountSparql(tree, undefined, direction, kind, undefined, undefined, undefined, profile);
 }
 
 /** Date provider domain, in the live FCT focus and graph scope. Values are ISO
  * calendar days; UI never changes the original RDF literals or query filters. */
-export function buildFctTemporalDomainSparql(tree: FctQueryTree, property: string, formats?: readonly string[]): string | null {
-  return buildFctCountSparql(tree, undefined, undefined, undefined, property, undefined, formats);
+export function buildFctTemporalDomainSparql(tree: FctQueryTree, property: string, formats?: readonly string[], profile?: GraphServerCompilerProfile): string | null {
+  return buildFctCountSparql(tree, undefined, undefined, undefined, property, undefined, formats, profile);
 }

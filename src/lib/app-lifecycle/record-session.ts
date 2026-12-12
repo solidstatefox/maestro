@@ -1,9 +1,10 @@
 import { assign, createActor, setup } from "xstate";
+import { createMaestroOperationClock, type MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 
 /** Record sessions own lifecycle only; the immutable FCT SELECT, policy RDF,
  * SHACL report and sanitized XSLT HTML remain in their existing data stores.
  * Keys are supplied by the existing Record identity and request scope. */
-export type RecordOperation = "description" | "policy" | "format" | "validation";
+export type RecordOperation = "description" | "graphs" | "authors" | "policy" | "format" | "validation";
 export type RecordOperationPhase = "idle" | "loading" | "ready" | "failed";
 type RecordContext = {
   key: string;
@@ -17,10 +18,10 @@ export type RecordSessionEvent =
   | { type: "OP_FAILED"; key: string; operation: RecordOperation; error: string; requestId?: string }
   | { type: "ERROR_CLEARED"; key: string; operation: RecordOperation }
   | { type: "CLOSE" };
-const phases = (): RecordContext["phases"] => ({ description: "idle", policy: "idle", format: "idle", validation: "idle" });
-const errors = (): RecordContext["errors"] => ({ description: "", policy: "", format: "", validation: "" });
+const phases = (): RecordContext["phases"] => ({ description: "idle", graphs: "idle", authors: "idle", policy: "idle", format: "idle", validation: "idle" });
+const errors = (): RecordContext["errors"] => ({ description: "", graphs: "", authors: "", policy: "", format: "", validation: "" });
 const blank = (key = ""): RecordContext => ({
-  key, phases: phases(), errors: errors(), requestIds: { description: "", policy: "", format: "", validation: "" },
+  key, phases: phases(), errors: errors(), requestIds: { description: "", graphs: "", authors: "", policy: "", format: "", validation: "" },
 });
 const matchesRequest = (context: RecordContext, event: { operation: RecordOperation; requestId?: string }) =>
   event.requestId === undefined || context.requestIds[event.operation] === event.requestId;
@@ -87,24 +88,42 @@ export function createMaestroRecordSessionController() {
   // Abort handles are held outside XState context; they are request resources,
   // not durable Record data. Record identity and operation phases remain in XState.
   const requests = new Map<RecordOperation, { key: string; abort: AbortController }>();
+  const makeClocks = (): Record<RecordOperation, MaestroOperationClock> => ({
+    description: createMaestroOperationClock(), graphs: createMaestroOperationClock(), authors: createMaestroOperationClock(), policy: createMaestroOperationClock(),
+    format: createMaestroOperationClock(), validation: createMaestroOperationClock(),
+  });
+  let clocks: Record<RecordOperation, MaestroOperationClock> | null = null;
+  const disposeClocks = () => {
+    if (clocks) for (const clock of Object.values(clocks)) clock.dispose();
+    clocks = null;
+  };
+  const replaceClocks = () => {
+    disposeClocks();
+    clocks = makeClocks();
+  };
   const abortAll = () => { for (const request of requests.values()) request.abort.abort(); requests.clear(); };
   const listeners = new Set<() => void>();
   const publish = () => { for (const listener of listeners) listener(); };
   return {
     start() {
       if (actor) return;
+      if (!clocks) clocks = makeClocks();
       actor = newActor();
       subscription = actor.subscribe(next => { snapshot = next; publish(); });
       actor.start();
+      publish();
     },
     stop() {
       abortAll();
+      disposeClocks();
       subscription?.unsubscribe(); subscription = null;
       actor?.stop(); actor = null;
       snapshot = newActor().getSnapshot(); publish();
     },
     send(event: RecordSessionEvent) {
-      if ((event.type === "SELECT_RECORD" && event.key !== snapshot.context.key) || event.type === "CLOSE") abortAll();
+      if ((event.type === "SELECT_RECORD" && event.key !== snapshot.context.key) || event.type === "CLOSE") {
+        abortAll(); replaceClocks();
+      }
       actor?.send(event);
     },
     cancelPending() {
@@ -117,9 +136,10 @@ export function createMaestroRecordSessionController() {
     getSnapshot: () => snapshot,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     selectRecord(key: string) {
-      if (key !== snapshot.context.key) abortAll();
+      if (key !== snapshot.context.key) { abortAll(); replaceClocks(); }
       actor?.send({ type: "SELECT_RECORD", key });
     },
+    getClock(operation: RecordOperation): MaestroOperationClock | null { return clocks?.[operation] ?? null; },
     /** One current abort handle per Record operation and exact Record identity.
      * Starting another request supersedes that operation, not sibling stages. */
     scopedAbort(key: string, operation: RecordOperation): AbortController {

@@ -49,7 +49,7 @@ test('[01] browser seed startup failure can retry without poisoning authenticate
   const browser=instantiateBrowserSeed(async()=>{
     tries++;
     if(tries===1)throw Error('offline');
-    return {ok:true,json:async()=>[{file:'dataserver-seed.ttl',asset:'a'.repeat(64)+'.json',destination:'SKIP'}]};
+    return {ok:true,json:async()=>[{file:'graphserver-seed.ttl',asset:'a'.repeat(64)+'.json',destination:'SKIP'}]};
   });
   await assert.rejects(browser.initializeBrowserGraphAssets(),/offline/);
   await browser.initializeBrowserGraphAssets();
@@ -64,13 +64,33 @@ test('[02] fresh courtesy server registry fetches list without requiring digest 
   assert.match(work,/for\(let attempt=0;attempt<2&&!cancelled;attempt\+\+\)/);
 });
 
-test('[06] protected anonymous graph discovery does not discard a Record',()=>{
-  assert.match(work,/SR186\\b\|OAI\\.DBA\\.ASSISTANT_ID_TO_URI_INVERSE/);
-  assert.match(work,/Named-graph discovery is restricted by Virtuoso/);
-  assert.match(work,/setRecordGraphError\(/);
-  assert.match(work,/setRecordGraphs\(/);
+test('[06] protected anonymous graph discovery preserves Record and falls back to the live explicit graph scope',()=>{
+  assert.match(work,/SR186|OAI\\.DBA\\.ASSISTANT_ID_TO_URI_INVERSE/);
+  assert.match(work,/Virtuoso may prohibit anonymous GRAPH/);
+  assert.match(work,/setRecordGraphs\(explicitGraph \? \[scope\] : \[\]\)/);
+  assert.match(work,/setRecordGraphError\(""/);
+  assert.match(work,/record\.graph-discovery\.restricted/);
 });
-
+test('[07] Record IRI labels use Browse shared source and cache',()=>{
+  const record = read('src/canvas/right/record.tsx');
+  const pane = read('src/canvas/right/pane.tsx');
+  const controller = read('src/canvas/controllers/record-session-controller.tsx');
+  const labels = read('src/lib/uri-labels.ts');
+  const results = read('src/canvas/utils/fct-response.ts');
+  assert.doesNotMatch(record,/recordUriLabelCacheRef|recordLabelRevision/);
+  assert.match(pane,/toLabel\(value\.value\)/);
+  assert.match(pane,/subscribeUriLabels/);
+  assert.match(controller,/loadSharedUriLabels/);
+  assert.match(work,/loadSharedUriLabels/);
+  assert.doesNotMatch(work,/recordUriLabelCacheRef|recordLabelRevision/);
+  assert.match(labels,/export async function loadSharedUriLabels/);
+  assert.match(results,/rememberShortforms\(\[\{ uri: first\.value, label: title \}\]\)/);
+});
+test('[08] selected visual Theme uses the swatch-book icon',()=>{
+  const theme = read('src/components/theme-toggle.tsx');
+  assert.match(theme,/<SwatchBook className="size-3\.5 text-muted-foreground"/);
+  assert.match(theme,/aria-label="Selected theme"/);
+});
 test('[12] Sheet history and bookmarks use distinct busy labels, without cross-contamination',()=>{
   const sheet=read('src/canvas/sheet/settings-pane.tsx');
   const state=read('src/canvas/controllers/history.ts');

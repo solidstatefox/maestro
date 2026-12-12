@@ -1,51 +1,49 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Clock1, Clock2, Clock3, Clock4, Clock5, Clock6, Clock7, Clock8, Clock9, Clock10, Clock11, Clock12 } from "lucide-react";
 import { readMaestroWidgetTimeouts, type MaestroTimeoutCategory } from "@/lib/maestro-query-timeouts";
-import { getMaestroQueryExecutionSnapshot, type MaestroQueryClockScope } from "@/lib/maestro-query-execution-clock";
+import type { MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 
 const CLOCKS = [Clock1, Clock2, Clock3, Clock4, Clock5, Clock6, Clock7, Clock8, Clock9, Clock10, Clock11, Clock12] as const;
 
 /** 100ms animated loading indicator. Queue time animates the clock but is not charged to the query ratio. */
-export function ElapsedStatus({ label, category, requestWaves = 1, clockScope }: { label: string; category?: MaestroTimeoutCategory; requestWaves?: number; clockScope?: MaestroQueryClockScope }) {
+export function ElapsedStatus({ label, category, requestWaves = 1, operationClock }: { label: string; category?: MaestroTimeoutCategory; requestWaves?: number; operationClock?: MaestroOperationClock }) {
   const [elapsedMs, setElapsedMs] = useState(0);
   const [animationTick, setAnimationTick] = useState(0);
   const [hasDispatched, setHasDispatched] = useState(false);
+  const [phase, setPhase] = useState("Queued");
   const [timeoutMs, setTimeoutMs] = useState<number | null>(null);
-  const displayedGeneration = useRef<number | null>(null);
 
   useEffect(() => {
     const mountedAt = performance.now();
     // If the status mounts after its request has already started, keep the ratio visible.
-    const initialSnapshot = clockScope ? getMaestroQueryExecutionSnapshot(clockScope) : null;
-    displayedGeneration.current = initialSnapshot?.generation ?? null;
-    setHasDispatched(initialSnapshot ? initialSnapshot.lastStartedAt > 0 : false);
+    setHasDispatched(operationClock ? operationClock.isRunning() || operationClock.getElapsedMs() > 0 : false);
+    setPhase(operationClock?.getPhase() ?? "Queued");
     const update = () => {
       setAnimationTick(Math.floor((performance.now() - mountedAt) / 100));
-      if (clockScope) {
-        const snapshot = getMaestroQueryExecutionSnapshot(clockScope);
-        setElapsedMs(previous => Math.floor(previous / 1000) === Math.floor(snapshot.elapsedMs / 1000) ? previous : snapshot.elapsedMs);
-        // The same mounted component may survive a live query change or Refresh.
-        // The next pipeline starts queued with no ratio until its first dispatch.
-        if (displayedGeneration.current !== snapshot.generation) {
-          displayedGeneration.current = snapshot.generation;
-          setHasDispatched(snapshot.lastStartedAt > 0);
-        } else if (snapshot.lastStartedAt > 0) {
-          setHasDispatched(true);
-        }
+      if (operationClock) {
+        const nextElapsed = operationClock.getElapsedMs();
+        setElapsedMs(previous => Math.floor(previous / 1000) === Math.floor(nextElapsed / 1000) ? previous : nextElapsed);
+        setHasDispatched(operationClock.isRunning() || nextElapsed > 0);
+        setPhase(operationClock.getPhase());
       } else {
-        // Non-query operations animate but have no Virtuoso dispatch clock.
+        // An indicator without an operation clock represents local queued work.
         setElapsedMs(0);
+        setPhase("Working");
       }
       const configured = category ? readMaestroWidgetTimeouts()[category] : 0;
       const nextTimeout = configured > 0 ? configured * 1000 : null;
       setTimeoutMs(previous => previous === nextTimeout ? previous : nextTimeout);
     };
     update();
-    const timer = window.setInterval(update, 100);
-    return () => window.clearInterval(timer);
-  }, [category, clockScope]);
+    const unsubscribe = operationClock?.subscribe(update);
+    const timer = window.setInterval(() => {
+      setAnimationTick(Math.floor((performance.now() - mountedAt) / 100));
+      if (!operationClock) update();
+    }, 100);
+    return () => { unsubscribe?.(); window.clearInterval(timer); };
+  }, [category, operationClock]);
 
   const Clock = CLOCKS[animationTick % CLOCKS.length];
   const budgetMs = timeoutMs === null ? null : timeoutMs * Math.max(1, Math.ceil(requestWaves));
@@ -61,6 +59,7 @@ export function ElapsedStatus({ label, category, requestWaves = 1, clockScope }:
     <span className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap" aria-live="off">
       <Clock className="size-3.5 shrink-0" aria-hidden="true" />
       <span>{cleanLabel}</span>
+      <span className="text-muted-foreground text-[11px]">{phase}</span>
       {hasDispatched && (
         <>
           <span aria-hidden="true" className="text-muted-foreground/60">·</span>

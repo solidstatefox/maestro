@@ -45,7 +45,6 @@ export const QUERY_COMPONENT_NAMES: Readonly<Record<string, string>> = Object.fr
   "RecordDescription": "Record description",
   "RecordGraphs": "Record graphs",
   "RecordAuthors": "Record authors",
-  "RecordValueLabels": "Record value labels",
   "RecordPolicyDiscovery": "Record policy discovery",
   "RecordPolicyValidation": "Record policy validation",
   "RecordPolicyTemplate": "Record policy template",

@@ -4,13 +4,13 @@ import {useCallback,useEffect,useMemo,useState,isValidElement,type ReactNode,typ
 import {CompactSelection,DataEditor,GridCellKind,getDefaultTheme,type GridCell,type GridColumn,type GridSelection,type Item,type Theme} from "@glideapps/glide-data-grid";
 import { useMaestroVisualTheme } from "@/components/theme-provider";
 import { ArrowDownAZ, ArrowDownZA, ArrowDown01, ArrowDown10, ClockArrowUp, ClockArrowDown, CalendarArrowUp, CalendarArrowDown, CableCar, Letters, Numbers, CalendarClock, Calendar, Clock, Link, Image, HatGlasses } from "lucide-react";
-import { MAESTRO_DATATYPE_ICONS } from "@/constants";
+import { MAESTRO_DATATYPE_ICONS, MONOSPACE_FONT_FAMILY } from "@/constants";
 import { analysisHeaderButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import type { FctSortKind } from "@/lib/fct-sort-kind";
 
 export type MaestroDataKind="text"|"numeric"|"datetime"|"date"|"time"|"uri"|"image"|"bnode";
 export type MaestroDataColumn={id:string;sortNodeId?:string;sortKind?:FctSortKind;datatypeKind?:MaestroDataKind;heading:ReactNode;label:string;width?:number;headerStyle?:CSSProperties};
-export type MaestroDataCell={display:string;copy:string;bubbles?:string[];activate?:()=>void;align?:"left"|"center"|"right";termType?:"uri"|"literal"|"bnode";datatype?:string;lang?:string};
+export type MaestroDataCell={display:string;copy:string;bubbles?:string[];activate?:()=>void;align?:"left"|"center"|"right";termType?:"uri"|"literal"|"bnode";datatype?:string;lang?:string;literal?:boolean};
 export type MaestroDataRow={key:string;uri?:string;activate?:()=>void;cells:ReactNode[];cellValues?:MaestroDataCell[];rowStyle?:CSSProperties};
 
 function nodeText(node:ReactNode):string{
@@ -170,10 +170,10 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   const sourceIndex=sourceColumnIndices[column]??column;
   const row=rows[rowIndex],cell=row?.cells[sourceIndex];
   const source=row?.cellValues?.[sourceIndex],text=source?.display??nodeText(cell),present=isValidElement(cell)&&(cell.props as {["aria-label"]?:string})["aria-label"]==="Present";
-  if(source?.bubbles?.length)return {kind:GridCellKind.Bubble,data:source.bubbles,allowOverlay:false,copyData:source.copy};
+  if(source?.bubbles?.length && !source.literal)return {kind:GridCellKind.Bubble,data:source.bubbles,allowOverlay:false,copyData:source.copy};
   const displayData=present?"●":source?source.display:text||"—";
   const data=source?.copy??(sourceIndex===0&&row?.uri?row.uri:(nodeTitle(cell)??text)||"");
-  return {kind:GridCellKind.Text,data,displayData,allowOverlay:false,allowWrapping:true,readonly:true,hoverEffect:sourceIndex===0,copyData:data,contentAlign:source?.align??(present?"center":cellStyle?.textAlign==="right"||cellStyle?.textAlign==="center"?cellStyle.textAlign:"left")};
+  return {kind:GridCellKind.Text,data,displayData,allowOverlay:false,allowWrapping:true,readonly:true,hoverEffect:sourceIndex===0,copyData:data,themeOverride:source?.literal?{fontFamily:MONOSPACE_FONT_FAMILY}:undefined,contentAlign:source?.align??(present?"center":cellStyle?.textAlign==="right"||cellStyle?.textAlign==="center"?cellStyle.textAlign:"left")};
  },[rows,cellStyle,sourceColumnIndices]);
  const handleSelection=useCallback((selection:GridSelection)=>{
   setActiveSelection(selection);

@@ -5,6 +5,7 @@ import { retryMaestroComponent } from "@/lib/maestro-component-retry";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { describeFctSource } from "@/lib/rdf-source";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
+import type { MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 import { ProviderCatalogLoadingSkeleton } from "@/canvas/workspace-skeleton";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -35,6 +36,7 @@ export interface ViewPageProps {
   selectedViewUri?: string;
   viewSelectionPending?: boolean;
   viewRenderError: string;
+  viewRenderClock?: MaestroOperationClock;
   viewHtml: string;
   viewRenderPhase: import("@/lib/app-lifecycle/provider-catalog").ProviderCatalogPhase;
   kanbanGroupingOptions?: { key: string; label: string }[];
@@ -54,7 +56,7 @@ export interface ViewPageProps {
   onSelectGraphCard?: (uri: string) => void;
   onRegisterEndpoint?: (candidate:EndpointCandidate)=>void;
 }
-export function ViewPage({ queryXml = "", requiresBookmark = false, viewProvider, viewProviderLoading, viewProviderError, viewProviderCount, viewProviderHtml, viewDiscoveryLoading, viewDiscoveryError, selectedView, selectedViewUri = "", viewSelectionPending = false, viewRenderError, viewHtml, viewRenderPhase, onSelectEndpoint, onRefreshEndpoint, onPolicyAction, onOpenResource, onSelectProvider, onBrowse, kanbanGroupingOptions = [], kanbanGroupKey = "none", onKanbanGroupChange, onKanbanMoveCard, graphServerCards = [], datasetCounts = {}, datasetCountsPending = false, datasetDiagnostic, canReadGraphHistory = false, selectedGraphCardUri = "", onSelectGraphCard, onRegisterEndpoint }: ViewPageProps) {
+export function ViewPage({ queryXml = "", requiresBookmark = false, viewProvider, viewProviderLoading, viewProviderError, viewProviderCount, viewProviderHtml, viewDiscoveryLoading, viewDiscoveryError, selectedView, selectedViewUri = "", viewSelectionPending = false, viewRenderError, viewRenderClock, viewHtml, viewRenderPhase, onSelectEndpoint, onRefreshEndpoint, onPolicyAction, onOpenResource, onSelectProvider, onBrowse, kanbanGroupingOptions = [], kanbanGroupKey = "none", onKanbanGroupChange, onKanbanMoveCard, graphServerCards = [], datasetCounts = {}, datasetCountsPending = false, datasetDiagnostic, canReadGraphHistory = false, selectedGraphCardUri = "", onSelectGraphCard, onRegisterEndpoint }: ViewPageProps) {
   const kanbanActive = selectedViewUri === "gttp://ggg.maestro.ui/provider/kanban" && selectedView?.uri === selectedViewUri && !viewProvider;
   // The XSLT still owns cards. Decorate its *sanitized* HTML with trusted,
   // page-bounded selection metadata so native React can implement a toggle
@@ -177,7 +179,7 @@ export function ViewPage({ queryXml = "", requiresBookmark = false, viewProvider
                     : viewRenderError ? <ErrorDetails prefix="View rendering" error={viewRenderError} />
                     : viewRenderPhase === "waitingForResults" ? <p role="status" className="text-sm text-muted-foreground">Waiting for results…</p>
                     : viewRenderPhase === "cancelled" ? <p role="status" className="text-sm text-muted-foreground">Perspective rendering cancelled.</p>
-                    : viewRenderPhase === "resolving" || viewRenderPhase === "rendering" ? <p role="status" className="text-sm text-muted-foreground"><ElapsedStatus label="Rendering perspective" category="other" clockScope="views"/></p>
+                    : viewRenderPhase === "resolving" || viewRenderPhase === "rendering" ? <p role="status" className="text-sm text-muted-foreground"><ElapsedStatus label="Rendering perspective" category="other" operationClock={viewRenderClock}/></p>
                     : !viewHtml.trim() ? <MaestroEmptyResults onBrowse={onBrowse} title="No results to display" description="This Perspective returned no cards for the current page. Try the default Browse perspective."/>
                     : <PerspectiveHtmlSurface key={JSON.stringify([selectedView.uri, graphServerHtml])}
                         graphServerHtml={graphServerHtml} graphServerCards={graphServerCards} datasetDiagnostic={datasetDiagnostic} datasetCounts={datasetCounts} datasetCountsPending={datasetCountsPending}

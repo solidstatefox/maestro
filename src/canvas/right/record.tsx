@@ -5,6 +5,7 @@ import { sanitizeDownloadFilename } from "@/lib/download-filename";
 
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from "react";
 import type { MaestroRecordSessionController } from "@/lib/app-lifecycle/record-session";
+import type { MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 
 /** State and graph-provenance selection shared by Record subviews. */
 import { createBlankNodeRecordContext, type RecordValueTerm, type BlankNodeRecord } from "@/lib/bnode";
@@ -32,6 +33,9 @@ export function useRecordCoreState() {
   }, [blankNodeContext]);
   const [describedRecord, setDescribedRecord] = useState<RecordValueTerm[]>([]);
   const [selectedRecordCategory, setSelectedRecordCategory] = useState("");
+  const [includeLinkedData, setIncludeLinkedData] = useState(false);
+  const [linkedDataImportGraph, setLinkedDataImportGraph] = useState("");
+  const [linkedDataImportError, setLinkedDataImportError] = useState("");
   const [describedRecordUri, setDescribedRecordUri] = useState("");
   // One authoritative SELECT snapshot feeds both Default and graph-stored XSLT formats.
   // Keep its XML, record identity, and completion flag together to prevent stale formatting.
@@ -57,14 +61,14 @@ export function useRecordCoreState() {
   );
   const recordAuthors = recordGraphAuthors.filter((entry) => graphsInSelectedFamily.includes(entry.graph));
 
-  return { blankNodeContext, chooseBlankNodeSibling, explicitBlankNodeAnchor, setExplicitBlankNodeAnchor, blankNodeResponse, setBlankNodeResponse, activeBlankNodeTab, setActiveBlankNodeTab, describedRecord, setDescribedRecord, describedRecordUri, setDescribedRecordUri, recordDescriptionSnapshot, setRecordDescriptionSnapshot, selectedRecordCategory, setSelectedRecordCategory, recordGraphs, setRecordGraphs, selectedRecordGraph, setSelectedRecordGraph, selectedRecordAuthor, setSelectedRecordAuthor, recordGraphError, setRecordGraphError, loadingRecordGraphs, setLoadingRecordGraphs, loadingRecordAuthors, setLoadingRecordAuthors, recordAuthorError, setRecordAuthorError, recordGraphAuthors, setRecordGraphAuthors, recordGraphOptions, graphsInSelectedFamily, recordAuthors, recordGraphFamily };
+  return { blankNodeContext, chooseBlankNodeSibling, explicitBlankNodeAnchor, setExplicitBlankNodeAnchor, blankNodeResponse, setBlankNodeResponse, activeBlankNodeTab, setActiveBlankNodeTab, describedRecord, setDescribedRecord, describedRecordUri, setDescribedRecordUri, recordDescriptionSnapshot, setRecordDescriptionSnapshot, selectedRecordCategory, setSelectedRecordCategory, includeLinkedData, setIncludeLinkedData, linkedDataImportGraph, setLinkedDataImportGraph, linkedDataImportError, setLinkedDataImportError, recordGraphs, setRecordGraphs, selectedRecordGraph, setSelectedRecordGraph, selectedRecordAuthor, setSelectedRecordAuthor, recordGraphError, setRecordGraphError, loadingRecordGraphs, setLoadingRecordGraphs, loadingRecordAuthors, setLoadingRecordAuthors, recordAuthorError, setRecordAuthorError, recordGraphAuthors, setRecordGraphAuthors, recordGraphOptions, graphsInSelectedFamily, recordAuthors, recordGraphFamily };
 }
 
 export type RecordService = { uri: string; label: string; operations: { uri: string; label: string; requires: string[] }[] };
-export type ServiceResult = { html: string; error: string; loading: boolean; name: string };
+export type ServiceResult = { html: string; error: string; loading: boolean; name: string; operationClock?: MaestroOperationClock };
 
 /** Renderer state shared by Record default, format, and service views. */
-export function useRecordPresentationState(preferredAlphabetLanguage: string, lifecycle: MaestroRecordSessionController) {
+export function useRecordPresentationState(lifecycle: MaestroRecordSessionController) {
   const [formattedRecordHtml, setFormattedRecordHtmlState] = useState("");
   // Record enrichment can complete after its initial DOM snapshot is visible.
   // Resolve functional updates against the latest committed value immediately,
@@ -79,12 +83,6 @@ export function useRecordPresentationState(preferredAlphabetLanguage: string, li
     if (html) lifecycle.operation("format", "OP_SUCCEEDED", snapshot.context.key);
     else if (snapshot.context.phases.format === "ready") lifecycle.operation("format", "OP_RESET", snapshot.context.key);
   };
-  // URI label lookups are presentation enhancements; never block the initial card.
-  const recordUriLabelCacheRef = useRef(new Map<string, string>());
-  // URI display labels also obey the preferred language. Never reuse labels
-  // cached under a different selection.
-  useEffect(() => { recordUriLabelCacheRef.current.clear(); }, [preferredAlphabetLanguage]);
-  const [recordLabelRevision, setRecordLabelRevision] = useState(0);
   const [formattedRecordButtonsHtml, setFormattedRecordButtonsHtml] = useState<Record<string, string>>({});
   const [recordFormatPreviews, setRecordFormatPreviews] = useState<Record<string, string>>({});
   const [recordFormatMenuOpen, setRecordFormatMenuOpen] = useState(false);
@@ -107,7 +105,7 @@ export function useRecordPresentationState(preferredAlphabetLanguage: string, li
   const activeServiceRecordRef = useRef("");
   const formattedRecordContainerRef = useRef<HTMLDivElement>(null);
   const [recordDebug, setRecordDebug] = useState({ xml: "", sparql: "", compiledSparql: "", diagnostic: "", formatterXml: "", formatterSparql: "", policyDiscovery: "", templateLookup: "", commonPopulationXml: "", commonCountSparql: "", commonValuesSparql: "" });
-  return { formattedRecordHtml, setFormattedRecordHtml, recordLabelRevision, setRecordLabelRevision, formattedRecordButtonsHtml, setFormattedRecordButtonsHtml, recordFormatPreviews, setRecordFormatPreviews, recordFormatMenuOpen, setRecordFormatMenuOpen, recordControlsOpen, setRecordControlsOpen, recordFormatError, setRecordFormatError, bookmarkQueryDebugOpen, setBookmarkQueryDebugOpen, bookmarkQueryDebug, setBookmarkQueryDebug, recordServices, setRecordServices, recordServiceTab, setRecordServiceTab, recordServiceResults, setRecordServiceResults, recordServiceArguments, setRecordServiceArguments, recordServiceDom, setRecordServiceDom, recordDebug, setRecordDebug, recordUriLabelCacheRef, activeServiceRecordRef, formattedRecordContainerRef };
+  return { formattedRecordHtml, setFormattedRecordHtml, formattedRecordButtonsHtml, setFormattedRecordButtonsHtml, recordFormatPreviews, setRecordFormatPreviews, recordFormatMenuOpen, setRecordFormatMenuOpen, recordControlsOpen, setRecordControlsOpen, recordFormatError, setRecordFormatError, bookmarkQueryDebugOpen, setBookmarkQueryDebugOpen, bookmarkQueryDebug, setBookmarkQueryDebug, recordServices, setRecordServices, recordServiceTab, setRecordServiceTab, recordServiceResults, setRecordServiceResults, recordServiceArguments, setRecordServiceArguments, recordServiceDom, setRecordServiceDom, recordDebug, setRecordDebug, activeServiceRecordRef, formattedRecordContainerRef };
 }
 
 /** Record paging and pending panel-size preferences. */

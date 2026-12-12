@@ -1,6 +1,7 @@
 "use client";
 
 import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
+import { getCachedGraphServerCompilerProfile } from "@/lib/graph-server-compiler-profile-cache";
 import { cachedFetchFct } from "@/lib/client-query-cache";
 import { configuredTimeoutMs } from "@/lib/maestro-query-timeouts";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
@@ -8,7 +9,7 @@ import { readBlankNodeRecordLimits, MIB } from "./limits";
 import { virtuosoRankFailure } from "@/lib/virtuoso-query-fallbacks";
 import { buildBlankNodeRecordSparql, parseBlankNodeRecordBindings, type BNodeRecordBinding, type BlankNodeExpansion, type BlankNodeRecord } from "./index";
 
-type Input = { queryXml: string; immediateParent?: string; preferredLanguage: string; signal: AbortSignal; expansion?: BlankNodeExpansion; retryRevision?: number };
+type Input = { queryXml: string; immediateParent?: string; preferredLanguage: string; signal: AbortSignal; expansion?: BlankNodeExpansion; retryRevision?: number; operationClockId?: string };
 export type BlankNodeRecordDiagnostics = {
   sourceXml: string; compiledSparql: string; query: string; httpStatus: number | null;
   responseDetails: string; bindingCount: number | null; nodeTermTypes: string[];
@@ -50,7 +51,9 @@ export async function loadBlankNodeRecord(input: Input): Promise<Result> {
   const windowLimit = input.expansion ? Math.min(limits.window, rowLimit) : seedLimit;
   view.setAttribute("limit", String(seedLimit));
   const sourceXml = new XMLSerializer().serializeToString(document);
-  const compiled = compileFctXmlToSparql(sourceXml, undefined, false, false, false, false, undefined, input.preferredLanguage);
+  const serverProfile = getCachedGraphServerCompilerProfile(addr.slice(addr.indexOf("@") + 1).trim());
+  const compiled = compileFctXmlToSparql(sourceXml, undefined, false, false, false, false, undefined, input.preferredLanguage,
+    undefined, undefined, undefined, false, false, undefined, false, serverProfile ?? undefined);
   if (compiled.view !== "list-values" || compiled.limit > seedLimit || !compiled.rootNodeId) throw new Error("Expected a bounded blank-node list-values query with a canonical root node ID.");
   const query = buildBlankNodeRecordSparql({ compiledSelect: compiled.query, candidateNodeId: compiled.rootNodeId, focusRelationship: compiled.focusRelationship,
     graphs, immediateParent: input.immediateParent, expansion: input.expansion, windowLimit,
@@ -72,7 +75,7 @@ export async function loadBlankNodeRecord(input: Input): Promise<Result> {
         try {
           response = await cachedFetchFct("/proxy/api/sparql", {
             method: "POST", cache: "no-store", signal: controller.signal,
-            headers: {"x-maestro-view-tab": "record", "x-maestro-view-ribbon": "session",  "Content-Type": "application/json", ...proxyDebugHeaders("record-blank-node", "RecordDescription"),
+            headers: {"x-maestro-view-tab": "record", "x-maestro-view-ribbon": "session", "Content-Type": "application/json", ...(input.operationClockId ? { "X-Maestro-Operation-Clock": input.operationClockId } : {}), ...proxyDebugHeaders("record-blank-node", "RecordDescription"),
               ...(input.retryRevision ? { "X-Maestro-Component-Retry": "1" } : {}) },
             body: JSON.stringify({ addr, query: actualQuery, responseScope: "request", maxResponseBytes }),
           });

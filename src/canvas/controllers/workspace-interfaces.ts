@@ -1,9 +1,11 @@
 /** Narrow, compile-time checked interfaces for Canvas pane dependencies.
  * Runtime state remains in the one authoritative workspace controller. */
 import type { WorkspaceController } from "@/canvas/utils/workspace-controller";
+import type { MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 
 export type ConfigurePaneWorkspace = Pick<WorkspaceController,
   | "facetRequestSnapshot"
+  | "facetRequests"
   | "workspaceTab"
   | "sharedExecutionReady"
   | "queryExecutionCancelled"
@@ -124,6 +126,7 @@ export type FilterPaneDirectWorkspace = Pick<WorkspaceController,
   | "categoriesWidgetRef"
   | "categoryPageCount"
   | "categoryTreeAllCollapsed"
+  | "categoryTreeClock"
   | "categoryTreeRoots"
   | "categoryTreePages"
   | "selectedCategoryTreeRoots"
@@ -386,12 +389,17 @@ export type RecordPaneWorkspace = Pick<WorkspaceController,
   | "recordServiceResults"
   | "recordServiceTab"
   | "recordServices"
-  | "recordUriLabelCacheRef"
   | "recordValidation"
   | "selectedEndpointId"
   | "selectedGroupRecord"
   | "selectedRecordAuthor"
   | "selectedRecordCategory"
+  | "includeLinkedData"
+  | "setIncludeLinkedData"
+  | "linkedDataImportGraph"
+  | "linkedDataImportError"
+  | "setLinkedDataImportGraph"
+  | "setLinkedDataImportError"
   | "selectedRecordGraph"
   | "selectedRecordTemplateUri"
   | "selectedRecordTermType"
@@ -419,9 +427,12 @@ export type RecordPaneWorkspace = Pick<WorkspaceController,
   | "validateSelectedRecord"
   | "workspaceTab"
   | "viewProvider"
->;
+> & { recordDescriptionClock?: MaestroOperationClock; recordGraphClock?: MaestroOperationClock; recordAuthorClock?: MaestroOperationClock; recordPolicyClock?: MaestroOperationClock; recordFormatClock?: MaestroOperationClock; recordValidationClock?: MaestroOperationClock };
 
 export type SettingsPaneWorkspace = Pick<WorkspaceController,
+  | "queryWorkspaceId"
+  | "fctEndpoints"
+  | "selectedEndpointId"
   | "ribbonDiscoveryLimits"
   | "setRibbonDiscoveryLimit"
   | "accessCapabilities"
@@ -547,6 +558,8 @@ export type AppBarDirectWorkspace = Pick<WorkspaceController,
   | "deleteCurrentQueryHistory"
   | "endpointChecksCompleted"
   | "endpointChecksTotal"
+  | "endpointCheckClock"
+  | "viewDiscoveryClock"
   | "checkingEndpointIds"
   | "endpointMenuError"
   | "endpointStatuses"
@@ -706,6 +719,6 @@ export type AppBarDirectWorkspace = Pick<WorkspaceController,
   | "viewProvider"
 >;
 
-export type FilterPaneWorkspace = FilterPaneDirectWorkspace & PersonalWidgetCardsWorkspace & Pick<WorkspaceController, "populationExecutionXml" | "facetRequestSnapshot" | "sharedExecutionReady" | "queryExecutionCancelled" | "setPersonalDateRange" | "setPersonalNumericRange" | "propertyFacets" | "activePropertyFilters" | "viewProvider" | "policyApprovalRevision" | "togglePolicyStatusFilter" | "toggleLiveStatusFilter" | "isQueryBookmarked" | "accessCapabilities" | "accessController" | "reportProviderLifecycle" | "queryXml" | "authSession">;
+export type FilterPaneWorkspace = FilterPaneDirectWorkspace & PersonalWidgetCardsWorkspace & Pick<WorkspaceController, "populationExecutionXml" | "facetRequestSnapshot" | "facetRequests" | "sharedExecutionReady" | "queryExecutionCancelled" | "setPersonalDateRange" | "setPersonalNumericRange" | "propertyFacets" | "activePropertyFilters" | "viewProvider" | "policyApprovalRevision" | "togglePolicyStatusFilter" | "toggleLiveStatusFilter" | "isQueryBookmarked" | "accessCapabilities" | "accessController" | "reportProviderLifecycle" | "queryXml" | "authSession">;
 export type LeftPaneWorkspace = LeftPaneDirectWorkspace & FilterPaneWorkspace & ConfigurePaneWorkspace;
 export type AppBarWorkspace = AppBarDirectWorkspace & SettingsPaneWorkspace;

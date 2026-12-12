@@ -10,7 +10,7 @@ const spawn=loadTs('src/lib/fct-derived-facets.ts',{'./fct-node-identity':identi
 const spawned=spawn(original,'b',[{iri:derived.attributes.iri,label:'email: username',pattern:derived.attributes.pattern,capture:'1'}]);
 assert.equal(spawned.children.length,3);assert.equal(spawned.children[2].attributes.pid,spawned.children[1].attributes.rid);assert(identity.isValidFctNodeId(spawned.children[2].attributes.rid));
 assert.equal(spawn(spawned,'b',[{iri:derived.attributes.iri,label:'email: username',pattern:derived.attributes.pattern,capture:'1'}]).children.length,3);
-const kinds={'./fct-inline-expressions':inlineExpressions,'./fct-query-clone':loadTs('src/lib/fct-query-clone.ts',{'./population-source':loadTs('src/lib/population-source.ts'),'fast-xml-parser':{},'./fct-execution-address':loadTs('src/lib/fct-execution-address.ts')}),'./maestro-language':{effectiveMaestroLanguage:()=> 'en',validMaestroLanguage:(value)=>value},'./maestro-kinds':{MAESTRO_KIND_IDS:[],normalizeMaestroKind:()=>null,maestroKindSparql:()=>''},'./fct-value-references':loadTs('src/lib/fct-value-references.ts'),'./graph-address-mode':{ALL_GRAPHS:'$ALL$'},'./fct-value-policy':{normalizeFctValue:s=>s??''},'./virtuoso-full-text':{buildVirtuosoFullTextExpression:()=>null},'./virtuoso-numeric-coercion':{guardedNumericRangeFilter:()=>'',numericFacetBinding:()=>'',NUMERIC_FACET_PROJECTION:''}};
+const kinds={'./fct-inline-expressions':inlineExpressions,'./fct-query-clone':loadTs('src/lib/fct-query-clone.ts',{'./population-source':loadTs('src/lib/population-source.ts'),'fast-xml-parser':{},'./fct-execution-address':loadTs('src/lib/fct-execution-address.ts')}),'./maestro-language':{effectiveMaestroLanguage:()=> 'en',validMaestroLanguage:(value)=>value},'./maestro-kinds':{MAESTRO_KIND_IDS:[],normalizeMaestroKind:()=>null,maestroKindSparql:()=>''},'./fct-value-references':loadTs('src/lib/fct-value-references.ts'),'./graph-address-mode':{ALL_GRAPHS:'$ALL$'},'./fct-value-policy':{normalizeFctValue:s=>s??''},'./virtuoso-full-text':{buildVirtuosoFullTextExpression:()=>null},'./graph-server-compiler-profile-cache':{getCachedGraphServerCompilerProfile:()=>null},'./sparql-fragment-factories':loadTs('src/lib/sparql-fragment-factories.ts'),'./virtuoso-query-pragmas':{buildVirtuosoPragmas:()=>[]},'./virtuoso-numeric-coercion':{guardedNumericRangeFilter:()=>'',numericFacetBinding:()=>'',NUMERIC_FACET_PROJECTION:''}};
 const buildCount=loadTs('src/lib/fct-count-sparql.ts',kinds).buildFctCountSparql;
 const count=buildCount({...original,children:[original.children[0],source,derived]});
 assert(count&&count.includes('BIND(REPLACE('),count);assert(count.includes('$1'),count);assert(count.includes('REGEX(STR('),count);
@@ -25,6 +25,8 @@ const expressionMock={'./fct-inline-expressions':inlineExpressions,
  './fct-value-policy':kinds['./fct-value-policy'],
  './virtuoso-numeric-coercion':{NUMERIC_LEXICAL_PATTERN:'^[-+]?\\d+$'},
  './virtuoso-full-text':kinds['./virtuoso-full-text'],
+ './sparql-fragment-factories':kinds['./sparql-fragment-factories'],
+ './virtuoso-query-pragmas':kinds['./virtuoso-query-pragmas'],
  './graph-address-mode':kinds['./graph-address-mode'],
 };
 const compile=loadTs('src/lib/fct-sparql-translator.ts',{...expressionMock,'./fct-get-path':loadTs('src/lib/fct-get-path.ts'),'./sankey-evidence':loadTs('src/lib/sankey-evidence.ts',{'./sankey-query-tree':loadTs('src/lib/sankey-query-tree.ts')})}).compileFctXmlToSparql;

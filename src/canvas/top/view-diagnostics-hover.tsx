@@ -40,8 +40,8 @@ export function ViewDiagnosticsHover({ children, enabled }: { children: ReactNod
       {error && <ErrorDetails prefix="View diagnostics" error={error} />}
       {(["Policies", "mui:Providers"] as const).map(category => <span key={category} className="block pb-2">
         <span className="block border-b py-1 text-xs font-semibold">{category}</span>
-        {!loading && !entries.some(entry => entry.category === category) && <span className="block py-1 text-xs text-muted-foreground">No definitions found</span>}
-        {entries.filter(entry => entry.category === category).map(entry => {
+        {!loading && !entries.some(entry => entry.category === category && entry.component.trim()) && <span className="block py-1 text-xs text-muted-foreground">No definitions found</span>}
+        {entries.filter(entry => entry.category === category && entry.component.trim()).map(entry => {
           const Indicator = entry.validation === "pass" ? CircleCheck : entry.validation === "fail" ? CircleX : CircleAlert;
           const color = entry.validation === "pass" ? "text-green-600 dark:text-green-400" : entry.validation === "fail" ? "text-red-600 dark:text-red-400" : "text-amber-600 dark:text-amber-400";
           return <span key={`${category}:${entry.uri}`} className="flex items-start gap-2 border-b border-border/40 px-1 py-1.5 text-xs">

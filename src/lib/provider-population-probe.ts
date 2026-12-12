@@ -15,7 +15,7 @@ import { browserLog } from "@/lib/maestro-client-logging";
  * uses the existing Results transport, which preserves Anytime evidence.
  * No coordinates or provider identifiers are hardcoded in the host. */
 export async function probeProviderPopulation(
-  queryXml: string, shapeUri: string, stylesheet: string, providerUri: string, signal?: AbortSignal,
+  queryXml: string, shapeUri: string, stylesheet: string, providerUri: string, signal?: AbortSignal, operationClockId?: string,
 ): Promise<boolean> {
   try {
     signal?.throwIfAborted();
@@ -31,7 +31,7 @@ export async function probeProviderPopulation(
     if (!isBoundedReadOnlySparql(sparql, 100000)) return false;
     const response = await maestroQueryFetch("/proxy/api/sparql", {
       method: "POST", cache: "no-store", signal,
-      headers: {"x-maestro-view-tab": "view", "x-maestro-view-ribbon": `perspectives:${providerUri}`,  "Content-Type": "application/json", ...proxyDebugHeaders("view-discover", `PerspectiveEligibility:${providerUri}`),
+      headers: {"x-maestro-view-tab": "view", "x-maestro-view-ribbon": `perspectives:${providerUri}`,  "Content-Type": "application/json", ...(operationClockId ? {"X-Maestro-Operation-Clock":operationClockId} : {}), ...proxyDebugHeaders("view-discover", `PerspectiveEligibility:${providerUri}`),
         "X-Maestro-Query-Timeout-Ms": String(Math.min(5000, Math.max(1000, compiled.timeoutMs || 5000))) },
       body: JSON.stringify({ addr, resultsQuery: { sparql } }),
     });

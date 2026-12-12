@@ -1,7 +1,7 @@
 import type { SparqlBindingTerm, SparqlJsonResults } from "./fct-sparql-translator";
 import { virtuosoAnalyticsCapabilities } from "./overview-node-metrics";
 
-export const SYNSET_VERSION_QUERY = `PREFIX bif: <bif:>\nSELECT (bif:sys_stat('st_dbms_name') AS ?product) (bif:sys_stat('st_dbms_ver') AS ?version) WHERE {} LIMIT 1`;
+export const SYNSET_VERSION_QUERY = `PREFIX bif: <http://www.openlinksw.com/schemas/bif#>\nSELECT (bif:sys_stat('st_dbms_name') AS ?product) (bif:sys_stat('st_dbms_ver') AS ?version) WHERE {} LIMIT 1`;
 /** Small, data-independent witness for the nested grouped joins, UNION,
  * distinct projections, arithmetic and canonical body keys used by RuleAlign. */
 export const SYNSET_BI_PROBE = `SELECT (COUNT(*) AS ?n) WHERE {

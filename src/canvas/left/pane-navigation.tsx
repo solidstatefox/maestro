@@ -12,7 +12,7 @@ import { buildFctKindAvailabilitySparql } from "@/lib/fct-count-sparql";
 import { maestroQueryFetch } from "@/lib/client-query-cache";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
 import { readMaestroWidgetTimeouts } from "@/lib/maestro-query-timeouts";
-import { resetMaestroQueryExecutionScope } from "@/lib/maestro-query-execution-clock";
+
 import { serializeFctQuery } from "@/lib/fct-query-api";
 import { browserLog } from "@/lib/maestro-client-logging";
 import { createMaestroKindDiscoveryController, selectKinds } from "@/lib/app-lifecycle/kind-discovery";
@@ -52,8 +52,6 @@ function useConfigureAvailableKinds(workspace: LeftPaneWorkspace, direction: "pr
     if (!key) { controller.clear(); return; }
     const snapshotTree = JSON.parse(JSON.stringify(workspace.queryTree));
     const address = workspace.queryTree.attributes.addr;
-    const clockScope = `component:kinds:${direction}` as const;
-    resetMaestroQueryExecutionScope(clockScope);
     controller.execute(key, async signal => {
       const timeoutMs = readMaestroWidgetTimeouts().kinds * 1000;
       async function run(query: string): Promise<{results?:{bindings?:Array<{maestroKind?:{value?:string}}>}; boolean?:boolean; incomplete?:boolean}> {
@@ -63,13 +61,35 @@ function useConfigureAvailableKinds(workspace: LeftPaneWorkspace, direction: "pr
             "x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query", "Content-Type": "application/json",
             "X-Maestro-Query-Label": `Configure:Kinds:${direction}`,
             ...proxyDebugHeaders("Configure:Kinds", `ConfigureKind:${direction}`),
-            "X-Maestro-Clock-Component": clockScope,
+            "X-Maestro-Operation-Clock": controller.getClockId(),
             ...(timeoutMs ? {"X-Maestro-Query-Timeout-Ms": String(timeoutMs)} : {}),
           },
           body: JSON.stringify({addr: address, query}),
         });
-        const data = await response.json() as {results?:{bindings?:Array<{maestroKind?:{value?:string}}>};boolean?:boolean;error?:string;incomplete?:boolean};
-        if (!response.ok) throw Object.assign(new Error(data.error || `Kind discovery HTTP ${response.status}`), {status: response.status});
+        const responseText = await response.text();
+        let data: {results?:{bindings?:Array<{maestroKind?:{value?:string}}>};boolean?:boolean;error?:string;details?:string;incomplete?:boolean;query?:string;endpoint?:string;upstreamRequest?:unknown;upstreamResponse?:{url?:string;status?:number;statusText?:string;headers?:Record<string,string>;body?:string;bodyBase64?:string}};
+        try { data = JSON.parse(responseText) as typeof data; }
+        catch (error) {
+          throw new Error([
+            `Kind discovery proxy returned non-JSON HTTP ${response.status} ${response.statusText}.`,
+            `Content-Type: ${response.headers.get("content-type") ?? "unknown"}`,
+            `Proxy response body:\n${responseText}`,
+            `JSON parser: ${error instanceof Error ? error.message : String(error)}`,
+            `Endpoint: ${address}`,
+            `SPARQL:\n${query}`,
+          ].join("\n\n"));
+        }
+        if (!response.ok) {
+          const diagnostic = [
+            data.error || `Kind discovery HTTP ${response.status}`,
+            `HTTP: ${response.status} ${response.statusText}`,
+            `Endpoint: ${data.endpoint || address}`,
+            data.query ? `SPARQL:\n${data.query}` : `SPARQL:\n${query}`,
+            data.upstreamRequest ? `Outbound request diagnostics:\n${JSON.stringify(data.upstreamRequest, null, 2)}` : "",
+            data.upstreamResponse ? `Upstream response document:\nURL: ${data.upstreamResponse.url ?? ""}\nHTTP: ${data.upstreamResponse.status ?? ""} ${data.upstreamResponse.statusText ?? ""}\nHeaders:\n${JSON.stringify(data.upstreamResponse.headers ?? {}, null, 2)}\nBody:\n${data.upstreamResponse.body ?? data.details ?? ""}\nBody (base64):\n${data.upstreamResponse.bodyBase64 ?? ""}` : data.details ? `Upstream response body:\n${data.details}` : "",
+          ].filter(Boolean).join("\n\n");
+          throw Object.assign(new Error(diagnostic), {status: response.status});
+        }
         return {...data, incomplete: data.incomplete === true || response.headers.get("X-Maestro-Incomplete") === "true"};
       }
       const query = buildFctKindAvailabilitySparql(snapshotTree, direction);
@@ -214,8 +234,8 @@ export function LeftPaneNavigation({ workspace, restoring = false, pane }: {
                     (isLoadingRoles && roleFacets.length === 0)) ? (
                       <span role="status" aria-live="polite" className="px-2 text-xs text-muted-foreground">
                         <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
-                          {isLoadingProperties && propertyFacets.length === 0 ? <ElapsedStatus label="Fetching properties" category="properties" clockScope="properties" /> : null}
-                          {isLoadingRoles && roleFacets.length === 0 ? <ElapsedStatus label="Fetching roles" category="roles" clockScope="roles" /> : null}
+                          {isLoadingProperties && propertyFacets.length === 0 ? <ElapsedStatus label="Fetching properties" category="properties" operationClock={workspace.facetRequests.getClock("properties") ?? undefined} /> : null}
+                          {isLoadingRoles && roleFacets.length === 0 ? <ElapsedStatus label="Fetching roles" category="roles" operationClock={workspace.facetRequests.getClock("roles") ?? undefined} /> : null}
                         </span>
                       </span>
                     ) : null}

@@ -32,8 +32,8 @@ test('selected burglary domain uses bound ?ak directly, not a RHS-only OPTIONAL 
  assert.match(query,/\(COUNT\(DISTINCT \?ai\) AS \?a_ct\)/);
  assert.match(query,/\(MIN\(\?facetNumber\) AS \?a_out_min\)/);
  assert.match(query,/\(MAX\(\?facetNumber\) AS \?a_out_max\)/);
- assert.match(query,/bif:isfinitenumeric\(\?ak\) = 1/);
- assert.match(query,/BIND \(IF\(bif:isfinitenumeric\(\?ak\) = 1, \?ak,/);
+ assert.match(query,/isNumeric\(\?ak\) = 1/);
+ assert.match(query,/BIND \(IF\(isNumeric\(\?ak\) = 1, \?ak,/);
  assert.doesNotMatch(query,/bif:number\(/);
  assert.doesNotMatch(query,/OPTIONAL\s*\{\s*BIND\s*\(\?ak\s+AS\s+\?facetValue\)/);
  assert.doesNotMatch(query,/FILTER\s*\(isLiteral\(\?facetValue\)\)/);
@@ -94,7 +94,7 @@ test('explicit native singleton uses direct numeric domain with independent popu
  assert.ok(q);
  assert.match(q,/MIN\(\?ak\) AS \?a_out_min/);
  assert.match(q,/MAX\(\?ak\) AS \?a_out_max/);
- assert.match(q,/bif:isfinitenumeric\(\?ak\) = 1/);
+ assert.match(q,/isNumeric\(\?ak\) = 1/);
  assert.doesNotMatch(q,/bif:number\(|\?facetNumber/);
  assert.deepEqual(facetCountProjection(q,true),{count:'a_ct',min:'a_out_min',max:'a_out_max'});
 });

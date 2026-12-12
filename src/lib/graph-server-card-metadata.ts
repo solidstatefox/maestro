@@ -35,8 +35,8 @@ export function graphCardDatasetCountQuery(addr:string,uris:readonly string[]){
 }
 type Binding={type?:string;value?:string};type Row=Record<string,Binding>;
 export type GraphCardDiagnostic={incomplete:boolean;message:string;error?:boolean};
-async function read(addr:string,sparql:string,signal:AbortSignal):Promise<{rows:Row[];incomplete:boolean;message:string}>{
- const result=await executeProviderEvidenceQuery({addr,sparql,timeoutMs:15000,maxResponseBytes:4_000_000,allowPartial:true},signal,scope);
+async function read(addr:string,sparql:string,signal:AbortSignal,operationClockId?:string):Promise<{rows:Row[];incomplete:boolean;message:string}>{
+ const result=await executeProviderEvidenceQuery({addr,sparql,timeoutMs:15000,maxResponseBytes:4_000_000,allowPartial:true},signal,scope,operationClockId);
  const raw=new TextDecoder().decode(result.bytes);let body:{incomplete?:boolean;error?:string;results?:{bindings?:Row[]}};
  try{body=JSON.parse(raw);}catch{throw new Error(`Invalid graph card SPARQL results.\n${sparql}\n${raw.slice(0,4000)}`);}
  signal.throwIfAborted();if(!Array.isArray(body.results?.bindings)||body.error)throw new Error(`Graph card SPARQL failed: ${body.error??"no usable bindings"}\n${sparql}\n${raw.slice(0,4000)}`);
@@ -45,10 +45,10 @@ async function read(addr:string,sparql:string,signal:AbortSignal):Promise<{rows:
 }
 const formatNames:Record<string,string>={Turtle:'Turtle',RDF_XML:'RDF/XML',JSON_LD:'JSON-LD','JSON-LD':'JSON-LD',N_Triples:'N-Triples','N-Triples':'N-Triples',SPARQL_Results_JSON:'SPARQL JSON',SPARQL_Results_XML:'SPARQL XML',SPARQL_Results_CSV:'CSV',SPARQL_Results_TSV:'TSV','text/turtle':'Turtle','application/rdf+xml':'RDF/XML','application/ld+json':'JSON-LD','application/n-triples':'N-Triples','application/sparql-results+json':'SPARQL JSON','application/sparql-results+xml':'SPARQL XML','text/csv':'CSV','text/tab-separated-values':'TSV',SPARQL11Query:'SPARQL 1.1 Query',SPARQL11Update:'SPARQL 1.1 Update',SPARQL10Query:'SPARQL 1.0 Query',BasicFederatedQuery:'Federated query',UnionDefaultGraph:'Union default graph'};
 function display(v:string){const tail=v.startsWith('http://www.w3.org/ns/')||v.startsWith('http://www.w3.org/2001/')?v.split(/[#/]/).pop()??v:v;return formatNames[v]??formatNames[tail]??tail;}
-export async function readGraphCardSummaries(addr:string,uris:readonly string[],signal:AbortSignal,onDiagnostic?:(diagnostic:GraphCardDiagnostic)=>void):Promise<Map<string,CardSummary>>{
+export async function readGraphCardSummaries(addr:string,uris:readonly string[],signal:AbortSignal,onDiagnostic?:(diagnostic:GraphCardDiagnostic)=>void,operationClockId?:string):Promise<Map<string,CardSummary>>{
  const result=new Map<string,CardSummary>();let incomplete=false,error=false;const messages:string[]=[];
  for(let start=0;start<uris.length;start+=20){const batch=uris.slice(start,start+20);for(let offset=0;;offset+=500){
-  try{signal.throwIfAborted();const page=await read(addr,graphCardSummaryQuery(addr,batch,offset),signal);const rows=page.rows;if(rows.length>500)throw new Error("Invalid summary page");
+  try{signal.throwIfAborted();const page=await read(addr,graphCardSummaryQuery(addr,batch,offset),signal,operationClockId);const rows=page.rows;if(rows.length>500)throw new Error("Invalid summary page");
   for(const row of rows){const root=row.root?.value,field=row.field?.value as keyof CardSummary,value=row.value?.value;if(row.root?.type!=="uri"||!root||!batch.includes(root)||!value||!fields.some(([key])=>key===field))throw new Error("Invalid graph card metadata");
    if(field==='endpoint'&&row.value.type!=='uri')continue;if(field==='languages'&&!/sparql/i.test(value))continue;const entry=result.get(root)??{endpoint:[],languages:[],capabilities:[],inputFormats:[],resultFormats:[]};const text=field==='endpoint'?value:display(value);if(!entry[field].includes(text))entry[field].push(text);result.set(root,entry);
   }if(page.incomplete){incomplete=true;messages.push(page.message);break;}if(rows.length<500)break;if(offset>=4500){incomplete=true;messages.push("Graph card metadata reached its bounded summary budget.");break;}

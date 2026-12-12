@@ -6,6 +6,8 @@
 import { cachedFetchFct } from "@/lib/client-query-cache";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
 import { componentRetryHeaders } from "@/lib/maestro-component-retry";
+import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
+import type { LinkedDataImportTriple } from "@/lib/linked-data-import";
 import type { RdfTermKind, RecordValueTerm } from "@/lib/bnode";
 
 export type RecordDescriptionRequest = {
@@ -16,19 +18,28 @@ export type RecordDescriptionRequest = {
   lang?: string;
   focusPredicate?: string;
   typeFilter?: string;
+  includeLinkedData?: boolean;
+  linkedDataGraph?: string;
   graphs?: readonly string[];
   limit: number;
   preferredLanguage: string;
   signal: AbortSignal;
   retryRevision?: number;
+  operationClockId?: string;
 };
 
 export type RecordDescriptionResponse = {
   rows: RecordValueTerm[];
+  triples: Array<{subject:{termType:"NamedNode"|"BlankNode";value:string};predicate:{termType:"NamedNode";value:string};object:{termType:"NamedNode"|"BlankNode"|"Literal";value:string;datatype?:string;language?:string};sources:string[]}>;
+  linkedDataImportTriples: LinkedDataImportTriple[];
   xml: string;
   incomplete: boolean;
   query: string;
   debug: string;
+  linkedData?: { status: "complete" | "skipped" | "failed"; requestedUrl?: string; finalUrl?: string; tripleCount?: number; error?: string };
+  categoryLinkedData?: { status: "complete" | "skipped" | "failed"; requestedUrl?: string; finalUrl?: string; outgoingPropertyCount?: number; incomingPropertyCount?: number; error?: string };
+  graphServer?: { status: "complete" | "partial" | "failed"; httpStatus?: number; error?: string };
+  personalGraphError?: string;
 };
 
 /** XML 1.0 text must not contain C0 controls, U+FFFE/U+FFFF or
@@ -41,7 +52,12 @@ const escapeXml = (value: string) => cleanRecordXmlText(value).replace(/&/g, "&a
 
 type Binding = { type: string; value: string; datatype?: string; "xml:lang"?: string };
 type Result = { error?: string; query?: string; incomplete?: boolean;
-  results?: { bindings?: Array<Record<string, Binding>> } };
+  linkedData?: RecordDescriptionResponse["linkedData"];
+  categoryLinkedData?: RecordDescriptionResponse["categoryLinkedData"];
+  graphServer?: RecordDescriptionResponse["graphServer"];
+  linkedDataImportTriples?: Array<{subject:Binding;predicate:Binding;object:Binding}>;
+  categoryProperties?: {outgoing?: string[]; incoming?: string[]};
+  results?: { bindings?: Array<Record<string, Binding> & { source?: Binding }> } };
 
 export async function loadRecordDescription(request: RecordDescriptionRequest): Promise<RecordDescriptionResponse> {
   const { queryXml, value, termType, datatype, lang, focusPredicate, typeFilter, graphs, limit,
@@ -50,6 +66,7 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
     queryXml, iri: value, termType,
     ...(focusPredicate ? { focusPredicate } : {}),
     ...(typeFilter ? { typeFilter } : {}),
+    includeLinkedData: request.includeLinkedData === true,
     ...(datatype && datatype !== "string" && termType === "literal" ? { datatype } : {}),
     ...(lang ? { lang } : {}), limit, preferredLanguage,
     ...(graphs?.length ? { graphs: [...graphs] } : {}),
@@ -61,12 +78,13 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
   const retryable = (message: string) =>
     /UND_ERR_RES_CONTENT_LENGTH_MISMATCH|Response body length does not match content-length|UND_ERR_CONNECT_TIMEOUT/i.test(message);
   let data: Result = {};
+  let personalGraphError = "";
   for (let attempt = 0; attempt < 2; attempt++) {
     if (signal.aborted) throw signal.reason;
     try {
       const response = await cachedFetchFct("/proxy/api/sparql", {
         method: "POST", cache: "no-store", signal,
-        headers: {"x-maestro-view-tab": "record", "x-maestro-view-ribbon": "session",  "Content-Type": "application/json", ...proxyDebugHeaders("record-select-language", "RecordDescription"), ...componentRetryHeaders(request.retryRevision ?? 0) },
+        headers: {"x-maestro-view-tab": "record", "x-maestro-view-ribbon": "session", "Content-Type": "application/json", ...(request.operationClockId ? { "X-Maestro-Operation-Clock": request.operationClockId } : {}), ...proxyDebugHeaders("record-select-language", "RecordDescription"), ...componentRetryHeaders(request.retryRevision ?? 0) },
         body: requestBody,
       });
       data = await response.json() as Result;
@@ -77,7 +95,69 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
       if (attempt === 1 || !retryable(cause instanceof Error ? cause.message : String(cause))) throw cause;
     }
   }
-  const triples: Array<{ subject: string; subjectType: "uri" | "bnode"; predicate: string; object: string; objectType: RdfTermKind; datatype?: string; lang?: string }> = [];
+  // The imported graph lives on the authenticated Personal Graph Server,
+  // which may be a different endpoint from the graph-server DESCRIBE. When a
+  // Category is selected, query that graph with SPARQL as an additive source;
+  // the ordinary Record SELECT above retains its existing typeFilter clause.
+  if (request.linkedDataGraph && typeFilter && termType === "uri") {
+    try {
+      const safeIri = (value: string) => /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^\x60\\]+$/i.test(value);
+      if (safeIri(request.linkedDataGraph) && safeIri(value) && safeIri(typeFilter)) {
+        const personal = await personalContext();
+        const outgoing = [...new Set(data.categoryProperties?.outgoing ?? [])].filter(safeIri);
+        const incoming = [...new Set(data.categoryProperties?.incoming ?? [])].filter(safeIri);
+        const alwaysOutgoing = [
+          "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
+          "http://www.w3.org/2000/01/rdf-schema#label",
+        ];
+        const outgoingPredicates = [...new Set([...outgoing, ...alwaysOutgoing])];
+        const predicateValues = (values: string[]) => values.length
+          ? `VALUES ?predicate { ${values.map(item => `<${item}>`).join(" ")} }` : "";
+        const hasCategoryPropertyScope = outgoing.length > 0 || incoming.length > 0;
+        const outgoingPattern = `{ <${value}> ?predicate ?object . ${hasCategoryPropertyScope ? predicateValues(outgoingPredicates) : ""} BIND(<${value}> AS ?subject) }`;
+        const incomingPattern = incoming.length || !hasCategoryPropertyScope
+          ? `{ ?subject ?predicate <${value}> . ${hasCategoryPropertyScope ? predicateValues(incoming) : ""} BIND(<${value}> AS ?object) }`
+          : "";
+        const personalQuery = `SELECT ?subject ?predicate ?object WHERE {
+          BIND(<${typeFilter}> AS ?selectedCategory)
+          GRAPH <${request.linkedDataGraph}> {
+            ${[outgoingPattern, incomingPattern].filter(Boolean).join(" UNION ")}
+          }
+        }`;
+        const personalRows = await selectPersonal(personalQuery, personal, signal, "RecordLinkedDataCategories");
+        const toBinding = (value: { type?: string; value?: string; datatype?: string; "xml:lang"?: string } | undefined): Binding | null => {
+          if (typeof value?.type !== "string" || typeof value.value !== "string") return null;
+          return { type: value.type, value: value.value,
+            ...(value.datatype ? { datatype: value.datatype } : {}),
+            ...(value["xml:lang"] ? { "xml:lang": value["xml:lang"] } : {}) };
+        };
+        const bindings = personalRows.flatMap(row => {
+          const subject = toBinding(row.subject), predicate = toBinding(row.predicate), object = toBinding(row.object);
+          if (!subject || !predicate || !object) return [];
+          return [{ subject, predicate, object, source: { type: "literal", value: "linked-data" } }];
+        });
+        data.results = { bindings: [...(data.results?.bindings ?? []), ...bindings] };
+      }
+    } catch (error) {
+      personalGraphError = error instanceof Error ? error.message : String(error);
+      // A Personal Graph Server query failure must not discard the normal
+      // graph-server-backed Record or its already imported data.
+    }
+  }
+  const linkedDataImportTriples: LinkedDataImportTriple[] = (data.linkedDataImportTriples ?? []).flatMap(triple => {
+    const convert = (value: Binding, predicate = false) => {
+      if (typeof value.value !== "string") return null;
+      const termType = value.type === "uri" ? "NamedNode" as const
+        : value.type === "bnode" ? "BlankNode" as const : "Literal" as const;
+      if (predicate && termType !== "NamedNode") return null;
+      return { termType, value: value.value,
+        ...(value.datatype ? { datatype: value.datatype } : {}),
+        ...(value["xml:lang"] ? { language: value["xml:lang"] } : {}) };
+    };
+    const subject = convert(triple.subject), predicate = convert(triple.predicate, true), object = convert(triple.object);
+    return subject && subject.termType !== "Literal" && predicate && predicate.termType === "NamedNode" && object ? [{ subject, predicate, object }] : [];
+  });
+  const triples: Array<{ subject: string; subjectType: "uri" | "bnode"; predicate: string; object: string; objectType: RdfTermKind; datatype?: string; lang?: string; sources: string[] }> = [];
   const rows: RecordValueTerm[] = [];
   for (const binding of data.results?.bindings ?? []) {
     const subject = binding.subject, predicate = binding.predicate, object = binding.object;
@@ -85,10 +165,11 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
     const subjectType = subject.type === "bnode" ? "bnode" : "uri";
     const subjectValue = subjectType === "bnode" && !subject.value.startsWith("_:") ? `_:${subject.value}` : subject.value;
     const objectType: RdfTermKind = object.type === "uri" ? "uri" : object.type === "bnode" ? "bnode" : "literal";
+    const sources = (binding.source?.value ?? "graph-server").split(/\s+/).filter(source => source === "graph-server" || source === "linked-data");
     const objectValue = objectType === "bnode" ? (object.value.startsWith("_:") ? object.value : `_:${object.value}`) : object.value;
     triples.push({ subject: subjectValue, subjectType, predicate: predicate.value, object: objectValue, objectType,
       ...(object.datatype ? { datatype: object.datatype } : {}),
-      ...(object["xml:lang"] ? { lang: object["xml:lang"] } : {}) });
+      ...(object["xml:lang"] ? { lang: object["xml:lang"] } : {}), sources: sources.length ? sources : ["graph-server"] });
     const matchesObject = object.value === value &&
       (termType === "uri" ? object.type === "uri" :
        object.type === "literal" && (object["xml:lang"] ?? "").toLowerCase() === (lang ?? "").toLowerCase() &&
@@ -99,16 +180,38 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
     rows.push({ property: predicate.value, value: direction === "property" ? objectValue : subjectValue,
       direction, termType: direction === "property" ? objectType : subjectType,
       ...(direction === "property" && object.datatype ? { datatype: object.datatype } : {}),
-      ...(direction === "property" && object["xml:lang"] ? { lang: object["xml:lang"] } : {}) });
+      ...(direction === "property" && object["xml:lang"] ? { lang: object["xml:lang"] } : {}), sources: sources.length ? sources : ["graph-server"] });
   }
-  const uniqueTriples = [...new Map(triples.map(t => [[t.subject,t.subjectType,t.predicate,t.object,t.objectType,t.datatype??"",t.lang??""].join("\u0000"),t])).values()];
-  const uniqueRows = [...new Map(rows.map(r => [[r.direction,r.property,r.value,r.termType,r.datatype??"",r.lang??""].join("\u0000"),r])).values()];
-  const incomplete = Boolean(data.incomplete) || uniqueTriples.length >= limit;
+  const mergeSources = <T extends { sources?: string[] }>(items: T[], keyOf: (item: T) => string): T[] => {
+    const unique = new Map<string,T>();
+    for (const item of items) {
+      const key = keyOf(item), previous = unique.get(key);
+      if (!previous) unique.set(key,item);
+      else unique.set(key,{...previous,sources:[...new Set([...(previous.sources ?? []),...(item.sources ?? [])])].sort()});
+    }
+    return [...unique.values()];
+  };
+  const uniqueTriples = mergeSources(triples,t => [t.subject,t.subjectType,t.predicate,t.object,t.objectType,t.datatype??"",t.lang??""].join("\u0000"));
+  const uniqueRows = mergeSources(rows,r => [r.direction,r.property,r.value,r.termType,r.datatype??"",r.lang??""].join("\u0000"));
+  const graphServerTripleCount = new Set(triples.filter(triple => triple.sources.includes("graph-server"))
+    .map(triple => [triple.subject,triple.subjectType,triple.predicate,triple.object,triple.objectType,triple.datatype??"",triple.lang??""].join("\u0000"))).size;
+  const incomplete = Boolean(data.incomplete) || graphServerTripleCount >= limit;
   const fctNs = "http://openlinksw.com/services/facets/1.0/";
   const triplesXml = uniqueTriples
     .filter(t => termType === "uri" ? t.subject === value || t.object === value : t.object === value)
-    .map(t => `<fct:row><fct:column termType="${t.subjectType}">${escapeXml(t.subject)}</fct:column><fct:column termType="uri">${escapeXml(t.predicate)}</fct:column><fct:column termType="${escapeXml(t.objectType)}"${t.datatype ? ` datatype="${escapeXml(t.datatype)}"` : ""}${t.lang ? ` xml:lang="${escapeXml(t.lang)}"` : ""}>${escapeXml(t.object)}</fct:column></fct:row>`).join("");
-  return { rows: uniqueRows, xml: `<fct:facets xmlns:fct="${fctNs}"><fct:complete>${incomplete ? "no" : "yes"}</fct:complete><fct:result type="describe">${triplesXml}</fct:result></fct:facets>`,
-    incomplete, query: data.query ?? "Record SELECT query unavailable.",
-    debug: `POST /proxy/api/sparql\n${JSON.stringify({ recordSelect: { iri: value, termType, datatype, lang, typeFilter, limit, preferredLanguage, graphs: graphs ?? [] } }, null, 2)}` };
+    .map(t => `<fct:row sources="${escapeXml((t.sources ?? []).join(" "))}"><fct:column termType="${t.subjectType}">${escapeXml(t.subject)}</fct:column><fct:column termType="uri">${escapeXml(t.predicate)}</fct:column><fct:column termType="${escapeXml(t.objectType)}"${t.datatype ? ` datatype="${escapeXml(t.datatype)}"` : ""}${t.lang ? ` xml:lang="${escapeXml(t.lang)}"` : ""}>${escapeXml(t.object)}</fct:column></fct:row>`).join("");
+  const linkedDataXml = data.linkedData ? `<fct:linked-data status="${escapeXml(data.linkedData.status)}"${data.linkedData.requestedUrl ? ` requested-url="${escapeXml(data.linkedData.requestedUrl)}"` : ""}${data.linkedData.finalUrl ? ` final-url="${escapeXml(data.linkedData.finalUrl)}"` : ""}${data.linkedData.tripleCount === undefined ? "" : ` triple-count="${data.linkedData.tripleCount}"`}>${escapeXml(data.linkedData.error ?? "")}</fct:linked-data>` : "";
+  const graphServerXml = data.graphServer ? `<fct:graph-server status="${escapeXml(data.graphServer.status)}"${data.graphServer.httpStatus === undefined ? "" : ` http-status="${data.graphServer.httpStatus}"`}>${escapeXml(data.graphServer.error ?? "")}</fct:graph-server>` : "";
+  const importTriples = uniqueTriples.map(t => ({
+    subject: { termType: t.subjectType === "uri" ? "NamedNode" as const : "BlankNode" as const, value: t.subject },
+    predicate: { termType: "NamedNode" as const, value: t.predicate },
+    object: { termType: t.objectType === "uri" ? "NamedNode" as const : t.objectType === "bnode" ? "BlankNode" as const : "Literal" as const,
+      value: t.object, ...(t.datatype ? { datatype: t.datatype } : {}), ...(t.lang ? { language: t.lang } : {}) },
+    sources: [...(t.sources ?? [])],
+  }));
+  return { rows: uniqueRows, triples: importTriples, linkedDataImportTriples, xml: `<fct:facets xmlns:fct="${fctNs}"><fct:complete>${incomplete ? "no" : "yes"}</fct:complete>${graphServerXml}${linkedDataXml}<fct:result type="describe">${triplesXml}</fct:result></fct:facets>`,
+    incomplete, query: data.query ?? "Record SELECT query unavailable.", linkedData: data.linkedData,
+    categoryLinkedData: data.categoryLinkedData, graphServer: data.graphServer,
+    ...(personalGraphError ? { personalGraphError } : {}),
+    debug: `POST /proxy/api/sparql\n${JSON.stringify({ recordSelect: { iri: value, termType, datatype, lang, typeFilter, limit, preferredLanguage, graphs: graphs ?? [] }, linkedData: data.linkedData, categoryLinkedData: data.categoryLinkedData, graphServer: data.graphServer }, null, 2)}` };
 }

@@ -10,6 +10,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRecordSessionState } from "@/canvas/controllers/record-session-state";
 import { useRecordValidationState, validateRecordSnapshot } from "@/canvas/right/validator";
 import { loadRecordDescription } from "@/canvas/controllers/record-description-loader";
+import { persistLinkedDataRecordImport } from "@/lib/linked-data-import";
 import type { RecordPaneWorkspace } from "@/canvas/controllers/workspace-interfaces";
 import type { RecordSessionDescriptor, RecordSessionsController } from "@/canvas/controllers/record-session-model";
 import { initialBlankNodeFamily, materializeBlankNodeRecord, type RecordValueTerm } from "@/lib/bnode";
@@ -20,6 +21,7 @@ import { readRecordGraphAuthors } from "@/lib/record-authors";
 import { recordGraphFctQuery, loadCompleteRecordGraphList } from "@/lib/record-graph-marshalling";
 import { readRecordGraphDiscoveryLimits } from "@/lib/record-graph-limits";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
+import { loadSharedUriLabels } from "@/lib/uri-labels";
 import { downloadRecordDescribeSnapshot, recordDownloadTitle } from "@/canvas/right/record";
 import type { RecordExportFormat } from "@/canvas/right/record-export";
 import { transformMaestroRecordXslt } from "@/lib/maestro-xslt";
@@ -40,7 +42,7 @@ export function useRecordPivotWorkspace(
   controller: RecordSessionsController,
   browse: RecordPaneWorkspace,
 ): RecordPaneWorkspace {
-  const own = useRecordSessionState(browse.preferredAlphabetLanguage);
+  const own = useRecordSessionState();
   // Fullscreen pivot controls are initially collapsed independently of
   // policy discovery and automated validation. User expansion is preserved.
   useEffect(() => { own.setRecordControlsOpen(false); }, []); // mount only
@@ -71,7 +73,7 @@ export function useRecordPivotWorkspace(
       graph.split("#", 1)[0] === own.selectedRecordGraph).join("\u0000") : "");
   const recordSelectionScope = [session.id, selectedUri, recordTermType,
     identity.datatype ?? "", identity.lang ?? "", identity.bnodeQueryXml ?? "",
-    own.selectedRecordGraph, own.selectedRecordAuthor, own.selectedRecordCategory, selectedGraphScope,
+    own.selectedRecordGraph, own.selectedRecordAuthor, own.selectedRecordCategory, own.includeLinkedData, selectedGraphScope,
     browse.recordDescriptionQueryLimit, browse.preferredAlphabetLanguage].join("\u0000");
   const retryRecord = useMaestroComponentRetry(`record:${session.id}`);
   const currentRecordDescriptionKey = [recordSelectionScope, retryRecord].join("\u0000");
@@ -120,7 +122,8 @@ export function useRecordPivotWorkspace(
             // an immediate parent and must never constrain that join.
             immediateParent: identity.bnodeAnchor?.depth === undefined ? identity.bnodeAnchor?.parent : undefined,
             preferredLanguage: browse.preferredAlphabetLanguage,
-            retryRevision: retryRecord, signal: request.signal });
+            retryRevision: retryRecord, signal: request.signal,
+            operationClockId: own.recordLifecycle.getClock("description")?.id });
           if (request.signal.aborted) return;
           const { incomplete, query } = response;
           const { records, index } = initialBlankNodeFamily(response.records, selectedUri);
@@ -130,22 +133,71 @@ export function useRecordPivotWorkspace(
           own.setBlankNodeResponse({ key: currentRecordDescriptionKey, records });
           own.setActiveBlankNodeTab(initial);
           own.setDescribedRecord(node.rows);
+          void loadSharedUriLabels({ addr: browse.queryTree.attributes.addr ?? "", uris: node.rows.filter(row => row.termType === "uri").map(row => row.value), preferredLanguage: browse.preferredAlphabetLanguage, signal: request.signal }).catch(() => {});
           own.setRecordDescriptionSnapshot({ key: currentRecordDescriptionKey, uri: selectedUri,
             xml: materializeBlankNodeRecord(node, incomplete), incomplete });
           own.setDescribedRecordUri(selectedUri);
           own.setRecordDescribeIncomplete(incomplete);
           own.setRecordDebug(current => ({ ...current, xml: response.sourceXml, compiledSparql: response.compiledSparql, sparql: query }));
         } else {
-          const data = await loadRecordDescription({ queryXml: identity.queryXml,
+          let data = await loadRecordDescription({ queryXml: identity.queryXml,
             value: selectedUri, termType: recordTermType, datatype: identity.datatype,
-            lang: identity.lang, typeFilter: own.selectedRecordCategory || undefined, limit: browse.recordDescriptionQueryLimit,
+            lang: identity.lang, typeFilter: own.selectedRecordCategory || undefined, includeLinkedData: own.includeLinkedData, limit: browse.recordDescriptionQueryLimit,
             preferredLanguage: browse.preferredAlphabetLanguage, signal: request.signal,
+            operationClockId: own.recordLifecycle.getClock("description")?.id,
             graphs: selectedGraphs });
           if (request.signal.aborted) return;
-          own.setDescribedRecord(data.rows);
+          let displayRows = data.rows;
+          let displayXml = data.xml;
+          own.setLinkedDataImportError("");
+          if (own.includeLinkedData && recordTermType === "uri") {
+            if (data.linkedData?.status !== "complete") {
+              own.setLinkedDataImportGraph("");
+              own.setLinkedDataImportError(data.linkedData?.error || "Linked Data dereferencing did not complete; the graph-server Record remains available.");
+              displayRows = data.rows.filter(row => row.sources?.includes("graph-server"));
+              displayXml = data.xml.replace(/<fct:row sources="linked-data">[\s\S]*?<\/fct:row>/g, "");
+            } else {
+              try {
+                const disjointTriples = data.linkedDataImportTriples;
+                const graphIri = await persistLinkedDataRecordImport(selectedUri, disjointTriples, request.signal);
+                if (request.signal.aborted) return;
+                own.setLinkedDataImportGraph(graphIri);
+                const categoryMatched = own.selectedRecordCategory && data.rows.some(row =>
+                  row.direction === "property" && row.property === "http://www.w3.org/1999/02/22-rdf-syntax-ns#type");
+                if (categoryMatched) {
+                  const categoryData = await loadRecordDescription({
+                    queryXml: identity.queryXml, value: selectedUri, termType: recordTermType,
+                    datatype: identity.datatype, lang: identity.lang,
+                    typeFilter: own.selectedRecordCategory, includeLinkedData: false, linkedDataGraph: graphIri,
+                    limit: browse.recordDescriptionQueryLimit, preferredLanguage: browse.preferredAlphabetLanguage,
+                    signal: request.signal, operationClockId: own.recordLifecycle.getClock("description")?.id,
+                    graphs: selectedGraphs,
+                  });
+                  if (request.signal.aborted) return;
+                  if (categoryData.personalGraphError) {
+                    own.setLinkedDataImportError(categoryData.personalGraphError);
+                  } else {
+                    displayRows = categoryData.rows;
+                    displayXml = categoryData.xml;
+                    data = { ...categoryData, linkedData: data.linkedData, linkedDataImportTriples: data.linkedDataImportTriples };
+                  }
+                }
+              } catch (error) {
+                if (request.signal.aborted) return;
+                own.setLinkedDataImportGraph("");
+                own.setLinkedDataImportError(error instanceof Error ? error.message : String(error));
+                displayRows = data.rows.filter(row => row.sources?.includes("graph-server"));
+                displayXml = data.xml.replace(/<fct:row sources="linked-data">[\s\S]*?<\/fct:row>/g, "");
+              }
+            }
+          } else {
+            own.setLinkedDataImportGraph("");
+          }
+          own.setDescribedRecord(displayRows);
+          void loadSharedUriLabels({ addr: browse.queryTree.attributes.addr ?? "", uris: [selectedUri, ...displayRows.filter(row => row.termType === "uri").map(row => row.value)], preferredLanguage: browse.preferredAlphabetLanguage, signal: request.signal }).catch(() => {});
           own.setDescribedRecordUri(selectedUri);
           own.setRecordDescriptionSnapshot({ key: currentRecordDescriptionKey, uri: selectedUri,
-            xml: data.xml, incomplete: data.incomplete });
+            xml: displayXml, incomplete: data.incomplete });
           own.setRecordDescribeIncomplete(data.incomplete);
           own.setRecordDebug(current => ({...current, xml: data.debug, compiledSparql: "", sparql: data.query }));
         }
@@ -199,7 +251,7 @@ export function useRecordPivotWorkspace(
         const graphs = await loadCompleteRecordGraphList(projection, async (pageXml) => {
           const response = await cachedFetchFct("/proxy/api/fct", {
             method: "POST", cache: "no-store", signal: request.signal,
-            headers: {"x-maestro-view-tab": "record", "x-maestro-view-ribbon": "session",  "Content-Type": "application/json", ...proxyDebugHeaders("record-graph-fct", "RecordGraphs") },
+            headers: {"x-maestro-view-tab": "record", "x-maestro-view-ribbon": "session",  "Content-Type": "application/json", ...(own.recordLifecycle.getClock("graphs") ? {"X-Maestro-Operation-Clock":own.recordLifecycle.getClock("graphs")!.id} : {}), ...proxyDebugHeaders("record-graph-fct", "RecordGraphs") },
             body: JSON.stringify({ queryXml: pageXml }),
           });
           const raw = await response.text();
@@ -209,7 +261,19 @@ export function useRecordPivotWorkspace(
         }, request.signal);
         if (!request.signal.aborted) own.setRecordGraphs(graphs);
       } catch (error) {
-        if (!request.signal.aborted) own.setRecordGraphError(error instanceof Error ? error.message : String(error));
+        if (!request.signal.aborted) {
+          const message = error instanceof Error ? error.message : String(error);
+          // Virtuoso SR186 is an ACL boundary, not a failed Record. Do not
+          // retry anonymous GRAPH ?g discovery or surface it as a Record error.
+          // Retain a concrete graph already present in the live FCT addr;
+          // otherwise leave the selector in its honest All graphs state.
+          if (/SR186|OAI\\.DBA\\.ASSISTANT_ID_TO_URI_INVERSE|Named-graph discovery is restricted by Virtuoso/i.test(message)) {
+            const explicitGraph = (browse.queryTree.attributes.addr ?? "").split("@", 1)[0].trim();
+            own.setRecordGraphs(explicitGraph && explicitGraph !== "$ALL$" ? [explicitGraph] : []);
+            own.setRecordGraphError("");
+            browserLog.info("record.graph-discovery.restricted", { endpoint: browse.queryTree.attributes.addr ?? "", scope: explicitGraph || "$ALL$" });
+          } else own.setRecordGraphError(message);
+        }
       } finally {
         if (!request.signal.aborted) own.setLoadingRecordGraphs(false);
         release();
@@ -230,7 +294,7 @@ export function useRecordPivotWorkspace(
     const request = new AbortController();
     const release = controller.registerRequest(session.id, request);
     own.setLoadingRecordAuthors(true);
-    void readRecordGraphAuthors(browse.queryTree.attributes.addr ?? "", graphsInSelectedFamily, request.signal)
+    void readRecordGraphAuthors(browse.queryTree.attributes.addr ?? "", graphsInSelectedFamily, request.signal, own.recordLifecycle.getClock("authors")?.id)
       .then(authors => { if (!request.signal.aborted) {
         own.setRecordGraphAuthors(authors);
         own.setSelectedRecordAuthor(previous => authors.some(author => author.graph === previous) ? previous : "");
@@ -267,7 +331,7 @@ export function useRecordPivotWorkspace(
       try {
         const response = await clientRecordPolicyResponse({
           method: "POST", cache: "no-store", signal: request.signal,
-          headers: { "Content-Type": "application/json", ...proxyDebugHeaders("record-policy-discover", "RecordPolicyDiscovery") },
+          headers: { "Content-Type": "application/json", ...(own.recordLifecycle.getClock("policy") ? {"X-Maestro-Operation-Clock":own.recordLifecycle.getClock("policy")!.id} : {}), ...proxyDebugHeaders("record-policy-discover", "RecordPolicyDiscovery") },
           body: JSON.stringify({ action: "discover", recordTypes, recordUri: selectedUri,
             queryXml: identity.queryXml,
             triples: describedRecord.filter(r => r.direction === "property").map(r => ({
@@ -339,7 +403,7 @@ export function useRecordPivotWorkspace(
     validation.setIsValidatingRecord(true);
     validation.setRecordValidation(null);
     try {
-      const result = await validateRecordSnapshot(policyOverride, snapshot, request.signal);
+      const result = await validateRecordSnapshot(policyOverride, snapshot, request.signal, own.recordLifecycle.getClock("validation")?.id);
       if (!request.signal.aborted && requestKeyRef.current === snapshot.key) validation.setRecordValidation(result);
     } catch (error) {
       if (!request.signal.aborted) {
@@ -372,13 +436,13 @@ export function useRecordPivotWorkspace(
     own.recordLifecycle.operation("format", "OP_STARTED", currentRecordDescriptionKey, formatRequestKey);
     void (async () => {
       try {
-        const report = await validateRecordSnapshot(recordPolicy, snapshot, request.signal);
+        const report = await validateRecordSnapshot(recordPolicy, snapshot, request.signal, own.recordLifecycle.getClock("format")?.id);
         if (request.signal.aborted) return;
         validation.setRecordValidation(report);
         if (!report.complete || !report.conforms) throw new Error("Record format requires a complete, conforming SHACL description.");
         const response = await clientRecordPolicyResponse({
           method: "POST", cache: "no-store", signal: request.signal,
-          headers: { "Content-Type": "application/json", ...proxyDebugHeaders("record-policy-template", "RecordPolicyTemplate") },
+          headers: { "Content-Type": "application/json", ...(own.recordLifecycle.getClock("format") ? {"X-Maestro-Operation-Clock":own.recordLifecycle.getClock("format")!.id} : {}), ...proxyDebugHeaders("record-policy-template", "RecordPolicyTemplate") },
           body: JSON.stringify({ action: "template", template: selectedRecordTemplateUri }),
         });
         const data = await response.json() as { templateXslt?: string; error?: string; debugSparql?: string };
@@ -441,6 +505,12 @@ export function useRecordPivotWorkspace(
     recordDescriptionRetrySource: `record:${session.id}`,
     currentFormattedRecordHtml,
     currentRecordDescriptionKey,
+    recordDescriptionClock: own.recordLifecycle.getClock("description") ?? undefined,
+    recordGraphClock: own.recordLifecycle.getClock("graphs") ?? undefined,
+    recordAuthorClock: own.recordLifecycle.getClock("authors") ?? undefined,
+    recordPolicyClock: own.recordLifecycle.getClock("policy") ?? undefined,
+    recordFormatClock: own.recordLifecycle.getClock("format") ?? undefined,
+    recordValidationClock: own.recordLifecycle.getClock("validation") ?? undefined,
     describedProperties,
     describedPropertyCount: describedProperties.filter(r => r.direction === "property").length,
     describedPropertyRows: visible.filter(r => r.direction === "property"),
@@ -486,7 +556,6 @@ export function useRecordPivotWorkspace(
     recordServiceResults: own.recordServiceResults,
     recordServiceTab: own.recordServiceTab,
     recordServices: own.recordServices,
-    recordUriLabelCacheRef: own.recordUriLabelCacheRef,
     recordValidation: validation.recordValidation,
     selectedGroupRecord: undefined,
     selectedRecordAuthor,

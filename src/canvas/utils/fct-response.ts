@@ -9,7 +9,7 @@ import { normalizeFctFacetItems } from "@/lib/fct-facet-normalization";
 
 import { FCT_VIEW_TYPES } from "@/lib/fct-view-types";
 import { snapshotFctQueryXml } from "@/lib/fct-query-api";
-import { toLabel } from "@/lib/uri-labels";
+import { toLabel, rememberShortforms } from "@/lib/uri-labels";
 import { rdfBindingKind } from "@/lib/bnode";
 
 export type RelationshipDirection = "forward" | "reverse";
@@ -207,7 +207,7 @@ export type ParsedFctResponse = {
   graphs: { uri: string; label: string; count: number }[];
   describe: { subject: FctResponseColumn; predicate: FctResponseColumn; object: FctResponseColumn }[];
   count?: number;
-  shortforms: { uri: string; shortform?: string; label?: string }[];
+  shortforms: { uri: string; shortform?: string; label?: string; isSubject?: boolean }[];
     warning?: string;
   sqlState?: string;
   sqlMessage?: string;
@@ -254,8 +254,8 @@ export function parseFctResponse(xmlText: string): ParsedFctResponse {
       `SPARQL submitted by Maestro:\n${getText("sparql") || "(not available)"}`,
     ].join("\n\n");
   }
+  // Preserve the proxy's endpoint identity as response metadata without mutating workspace state during parsing.
   const executionAddr = root.getAttribute("execution-addr") ?? undefined;
-  
   const warning = getText("warning");
 const sqlState = getText("sql-state");
 const sqlMessage = getText("sql-message");
@@ -321,6 +321,7 @@ const dbActivity = getText("db-activity");
     const title = first.termType === "uri"
       ? (first.label || labelColumn?.value || toLabel(first.value))
       : (labelColumn?.value || first.value);
+    if (first.termType === "uri" && title && title !== first.value) rememberShortforms([{ uri: first.value, label: title }]);
     const parsedScopeValues: ScopeValue[] = [];
     const scopeValueMap = new Map<string, ScopeValue>();
     for (const column of columns) {
@@ -397,14 +398,17 @@ const dbActivity = getText("db-activity");
     }];
   });
   const describe = rowColumns.flatMap((columns) => columns.length >= 3 ? [{ subject: columns[0], predicate: columns[1], object: columns[2] }] : []);
-  const uris = new Map<string, { shortform?: string; label?: string }>();
+  const uris = new Map<string, { shortform?: string; label?: string; isSubject?: boolean }>();
   for (const columns of rowColumns) {
     for (const column of columns) {
       if (column.termType !== "uri") continue;
       const previous = uris.get(column.value);
+      const isSubjectAttribute = column.attributes?.isSubject;
+      const isSubject = isSubjectAttribute === "true" ? true : isSubjectAttribute === "false" ? false : previous?.isSubject;
       uris.set(column.value, {
         ...(column.shortform || previous?.shortform ? { shortform: column.shortform || previous?.shortform } : {}),
         ...(column.label || previous?.label ? { label: column.label || previous?.label } : {}),
+        ...(isSubject === undefined ? {} : { isSubject }),
       });
     }
   }

@@ -2,6 +2,7 @@
 import { ResponsiveRibbonCarousel } from "@/components/ui/responsive-ribbon-carousel";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
+import type { MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Dispatch, type SetStateAction } from "react";
 import { createMaestroPerspectiveSelectionController } from "@/lib/app-lifecycle/perspective-selection";
 import { pendingApprovalController, selectPendingApprovalBadge } from "@/lib/app-lifecycle/pending-approvals";
@@ -27,6 +28,7 @@ export interface ViewRibbonProps {
   selectedViewUri: string;
   onSelectView: (uri: string, explicit?: boolean) => void;
   viewDiscoveryLoading: boolean;
+  viewDiscoveryClock?: MaestroOperationClock;
   viewDiscoveryError: string;
   viewDiscoveryWaiting?: string;
   viewDiscoveryStage?: string;
@@ -36,7 +38,7 @@ export interface ViewRibbonProps {
   triggerUri: string;
   historyUri?: string;
 }
-export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredViews, viewProvider, setViewProvider, onSelectProvider, onFeaturesEntered, selectedViewUri, onSelectView, viewDiscoveryLoading, viewDiscoveryError, viewDiscoveryWaiting, viewDiscoveryStage, queryClassUris, queryMatchedProviders = [], queryXml, triggerUri, historyUri }: ViewRibbonProps) {
+export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredViews, viewProvider, setViewProvider, onSelectProvider, onFeaturesEntered, selectedViewUri, onSelectView, viewDiscoveryLoading, viewDiscoveryClock, viewDiscoveryError, viewDiscoveryWaiting, viewDiscoveryStage, queryClassUris, queryMatchedProviders = [], queryXml, triggerUri, historyUri }: ViewRibbonProps) {
   const approvalSnapshot = useSyncExternalStore(pendingApprovalController.subscribe,
     pendingApprovalController.getSnapshot,pendingApprovalController.getSnapshot);
   const pendingByProvider = selectPendingApprovalBadge(approvalSnapshot).providersByKind;
@@ -155,7 +157,7 @@ export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredVie
             })}
             {viewDiscoveryError && <ErrorDetails prefix="Perspective discovery" error={viewDiscoveryError} />}
             {personalDiscoveryError && <ErrorDetails prefix="Personal perspective discovery" error={personalDiscoveryError} />}
-            {viewDiscoveryLoading && <span className="px-3 text-xs text-muted-foreground">{viewDiscoveryWaiting || <ElapsedStatus label={viewDiscoveryStage || "Locating perspectives"} category="policies" clockScope="views" />}</span>}
+            {viewDiscoveryLoading && <span className="px-3 text-xs text-muted-foreground">{viewDiscoveryWaiting || <ElapsedStatus label={viewDiscoveryStage || "Locating perspectives"} category="policies" operationClock={viewDiscoveryClock} />}</span>}
           </ResponsiveRibbonCarousel> },
           { id: "providers", label: "Providers", content: <ResponsiveRibbonCarousel label="View providers">
             {([

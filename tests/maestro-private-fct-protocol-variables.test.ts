@@ -9,6 +9,7 @@ import { createGroupValuesQuery, createPersonalFacetValuesQuery } from "../src/l
 import { normalizeCompiledFctBindings } from "../src/lib/fct-protocol-bindings";
 import { buildFctCountSparql } from "../src/lib/fct-count-sparql";
 import type { FctQueryTree } from "../src/lib/fct-query";
+import { clearFctSortAttributes } from "../src/lib/fct-sort-state";
 
 const BASE = 'http://openlinksw.com/services/facets/1.0';
 const xml = (type: string, rootId: string, nodeId: string) =>
@@ -235,6 +236,18 @@ test("Analyze Table header sorting updates FCT state and never reorders loaded r
   assert.match(workspace, /setNodeAttribute\(next, activeView\.id, "sort-asc"/);
   assert.match(workspace, /replaceQueryTree\(next\)/);
   assert.match(workspace, /"offset", "0"/);
+});
+
+test("root/Home navigation clears producer sorts that reference the previous query tree", () => {
+  const view = { id: "m", name: "view", attributes: { type: "list", "sort-asc": "?ac", "sort-desc": "COUNT(*)", limit: "30" }, children: [] };
+  const reset = clearFctSortAttributes(view);
+  assert.equal(reset.attributes["sort-asc"], undefined);
+  assert.equal(reset.attributes["sort-desc"], undefined);
+  assert.equal(reset.attributes.limit, "30");
+  const workspace = readFileSync(resolve(process.cwd(), "src/canvas/utils/workspace-controller.tsx"), "utf8");
+  assert.match(workspace, /clearFctSortAttributes\(setMainBrowseViewType\(currentView, FCT_VIEW_TYPES\.LIST\)\)/);
+  assert.match(workspace, /clearFctSortAttributes\(setMainBrowseViewType\(oldView, FCT_VIEW_TYPES\.LIST\)\)/);
+  assert.match(workspace, /clearFctSortAttributes\(setMainBrowseViewType\(existingView, FCT_VIEW_TYPES\.TEXT\)\)/);
 });
 
 test("Home root LIST regression: a producer expression is accepted even when its former facet node is absent", () => {

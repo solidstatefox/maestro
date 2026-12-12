@@ -20,6 +20,30 @@ import { isVirtuosoAnytime, virtuosoAnytimeMessage, anytimeResponseHeaders } fro
 import { fetchVirtuosoRead } from "@/lib/virtuoso-read-transport";
 import { inspectPersonalUpdateGraphs, hasExplicitPersonalUpdateTemplates, explicitPersonalGraphDropTarget, personalUpdateLengthLimit } from "@/lib/personal-update-graph-guard";
 import { isBoundedReadOnlySparql } from "@/lib/sparql-read-guard";
+import { discoverLinkedDataCategoryProperties, fetchLinkedDataDescription, type LinkedDataDescription } from "@/lib/linked-data-description";
+import { normalizeRdfBinding, rdfTripleIdentity, rdfTripleSetDifference } from "@/lib/rdf-term-identity";
+
+const privateUpstreamDiagnosticHeader = /^(?:set-cookie|set-cookie2|authorization|proxy-authorization|proxy-authenticate|www-authenticate|x-api-key|x-auth-token|x-access-token|x-maestro-iteracompute-key|connection|transfer-encoding|keep-alive|trailer|upgrade)$/i;
+
+function upstreamResultDocument(response: Response, body: string, query: string) {
+  const safeBody = sanitizeUpstreamDiagnostic(body, Infinity);
+  const headers = Object.fromEntries([...response.headers.entries()]
+    .filter(([name]) => !privateUpstreamDiagnosticHeader.test(name))
+    .map(([name, value]) => [name, sanitizeUpstreamDiagnostic(value, Infinity)]));
+  return {
+    query,
+    upstreamRequest: upstreamRequestDiagnostic(response),
+    upstreamResponse: {
+      url: sanitizeUpstreamDiagnostic(response.url, Infinity),
+      redirected: response.redirected,
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+      body: safeBody,
+      bodyBase64: Buffer.from(safeBody, "utf8").toString("base64"),
+    },
+  };
+}
 
 function isSafeIri(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= 4096 &&
@@ -198,11 +222,11 @@ async function readBoundedSparqlResponse(response: Response, maxBytes: number): 
 
 async function querySparqlTransport(endpoint: string, query: string, configuredTimeoutMs?: number,
   requestSignal?: AbortSignal, priorityOverride?: QueryPriority, bypassCache = false,
-  personalRequest?: Request, authorization?: string, writing = false, maxResponseBytes?: number): Promise<SparqlQueryResult> {
+  personalRequest?: Request, authorization?: string, writing = false, maxResponseBytes?: number, accept = "application/sparql-results+json, application/json;q=0.9"): Promise<SparqlQueryResult> {
   const timeoutMs = configuredTimeoutMs ?? 20000;
   // A read has no local delivery deadline; writes retain their separate safety policy.
   const sparqlUrl = endpoint;
-  const key = queryCacheKey("sparql", sparqlUrl.toString(), `${timeoutMs}\u0000${query}`);
+  const key = queryCacheKey("sparql", sparqlUrl.toString(), `${timeoutMs}\u0000${accept}\u0000${query}`);
   const pendingKey = `${currentProxyClient()}:${key}:${timeoutMs}`;
   const cached = bypassCache || authorization ? undefined : getQueryCache<string>(key);
   if (cached !== undefined) {
@@ -231,7 +255,7 @@ async function querySparqlTransport(endpoint: string, query: string, configuredT
       method: "POST",
       headers: {
         "Content-Type": writing ? "application/sparql-update" : "application/x-www-form-urlencoded; charset=UTF-8",
-        Accept: writing ? "text/plain, application/json;q=0.9" : "application/sparql-results+json, application/json;q=0.9",
+        Accept: writing ? "text/plain, application/json;q=0.9" : accept,
         ...(authorization ? { Authorization: authorization } : {}),
       },
       body: writing ? query : new URLSearchParams({ query, ...(timeoutMs >= 1000 ? { timeout: String(timeoutMs) } : {}) }).toString(),
@@ -305,8 +329,8 @@ async function handlePost(request: Request) {
     const body = await request.json().catch(() => null);
     // Ordinary anonymous SPARQL execution only.
     const querySparql = (endpoint:string, query:string, timeout?:number,
-      signal?:AbortSignal, priority?:QueryPriority, bypass=false, maxResponseBytes?:number) =>
-      querySparqlTransport(endpoint,query,timeout,signal,priority,bypass,request,undefined,false,maxResponseBytes);
+      signal?:AbortSignal, priority?:QueryPriority, bypass=false, maxResponseBytes?:number, accept?:string) =>
+      querySparqlTransport(endpoint,query,timeout,signal,priority,bypass,request,undefined,false,maxResponseBytes,accept);
     // Connect's first request obtains the challenge only. The SPA sends the
     // same authenticated seed digest SELECT through the ordinary personal READ path.
     if (body?.operation === "auth-probe" && typeof body?.update !== "string") {
@@ -425,7 +449,7 @@ async function handlePost(request: Request) {
       return NextResponse.json({...parsed,incomplete},{headers});
     }
     // Every SPARQL request carries the address of its originating FCT query.
-    const nested = body?.recordSelect ?? body?.recordValueLabels ?? body?.facetValueCount;
+    const nested = body?.recordSelect ?? body?.facetValueCount;
     const explicitAddr = (typeof nested?.addr === "string" ? nested.addr : "") ||
       (typeof body?.addr === "string" ? body.addr : "") ||
       fctAddrFromXml(nested?.queryXml ?? body?.queryXml);
@@ -434,6 +458,21 @@ async function handlePost(request: Request) {
     diagnosticEndpoint = fctEndpoint ?? "";
     if (!fctEndpoint) {
       return NextResponse.json({ error: "SPARQL operation requires a valid graph server in query addr." }, { status: 400 });
+    }
+
+    // GraphDB exposes system metadata through its documented SYSINFO DESCRIBE.
+    // Keep this narrowly scoped: no general DESCRIBE or arbitrary RDF response
+    // negotiation is exposed by this route.
+    if (body?.graphDbSysInfo === true) {
+      const query = typeof body.query === "string" ? body.query.trim().replace(/\s+/g, " ") : "";
+      const expected = "DESCRIBE <http://www.ontotext.com/SYSINFO> FROM <http://www.ontotext.com/SYSINFO>";
+      if (query !== expected)
+        return NextResponse.json({error:"GraphDB SYSINFO probe requires the exact documented DESCRIBE query."},{status:400,headers:{"Cache-Control":"no-store"}});
+      const {responseText,response} = await querySparqlTransport(fctEndpoint, expected, queryTimeoutMs, request.signal,
+        "initialization", true, request, undefined, false, 128_000, "text/turtle, application/rdf+xml;q=0.9");
+      const headers = {"Cache-Control":"no-store", ...sparqlResponseHeaders(response, false)};
+      if (!response.ok) return NextResponse.json({error:"GraphDB SYSINFO HTTP "+response.status,details:sanitizeUpstreamDiagnostic(responseText,Infinity)}, {status:response.status,headers});
+      return NextResponse.json({graphResult:responseText,contentType:response.headers.get("content-type") ?? ""},{headers});
     }
 
     // Generic read-only SPARQL transport. Used for diagnostics that cannot be
@@ -460,24 +499,28 @@ async function handlePost(request: Request) {
       if (maxResponseBytes !== undefined && (typeof maxResponseBytes !== "number" || !Number.isSafeInteger(maxResponseBytes) || maxResponseBytes < 1)) {
         return NextResponse.json({ error: "If supplied, maxResponseBytes must be a positive integer." }, { status: 400 });
       }
-      // A priority autocomplete request is a bounded ranked *resource* lookup.
-      // The single-query form now enriches only the inner top N URIs with
-      // OPTIONAL rdf:type and removes asserted superclasses. Do not reject
-      // legitimate GROUP BY / OPTIONAL merely because class metadata is in the
-      // same request, and do not promote arbitrary read-only SPARQL to priority.
+      // Priority autocomplete is a bounded resource lookup. Its ordering must
+      // match the selected Sheet profile: verified Virtuoso rank or portable
+      // SPARQL 1.1 lexical order. Only the inner top N URIs are type-enriched.
       const candidateLimits = [...query.matchAll(/\bLIMIT\s+(\d+)\b/gi)].map(match => Number(match[1]));
-      const mergedRankedAutocomplete = /^SELECT\s+\?uri\s+\?label\s+\?type\s+WHERE\s*\{\s*\{\s*SELECT\s+\?uri\s+\(SAMPLE\(\?matchedLabel\)\s+AS\s+\?label\)/i.test(query) &&
-        /GROUP\s+BY\s+\?uri\s+ORDER\s+BY\s+DESC\s*\(\s*<LONG::IRI_RANK>\s*\(\?uri\)\s*\)/i.test(query) &&
-        /\?matchedLabel\s+bif:contains\s+/i.test(query) &&
-        /FILTER\(LCASE\(STR\(\?matchedLabel\)\)\s*=\s*/i.test(query) &&
+      const mergedAutocompleteShape = /^SELECT\s+\?uri\s+\?label\s+\?type\s+WHERE\s*\{\s*\{\s*SELECT\s+\?uri\s+\(SAMPLE\(\?matchedLabel\)\s+AS\s+\?label\)/i.test(query) &&
+        /FILTER\s*\(\s*LCASE\(STR\(\?matchedLabel\)\)\s*=\s*/i.test(query) &&
         /OPTIONAL\s*\{[\s\S]*\?uri\s+<http:\/\/www\.w3\.org\/1999\/02\/22-rdf-syntax-ns#type>\s+\?type/i.test(query) &&
         /FILTER\s+NOT\s+EXISTS\s*\{/i.test(query) &&
-        /<http:\/\/www\.w3\.org\/2000\/01\/rdf-schema#subClassOf>\+\s+\?type/i.test(query) &&
+        /<http:\/\/www\.w3\.org\/2000\/01\/rdf-schema#subClassOf>\+\s+\?type/i.test(query);
+      const mergedRankedAutocomplete = mergedAutocompleteShape &&
+        /GROUP\s+BY\s+\?uri\s+ORDER\s+BY\s+DESC\s*\(\s*<LONG::IRI_RANK>\s*\(\?uri\)\s*\)/i.test(query) &&
+        /\?matchedLabel\s+bif:contains\s+/i.test(query) &&
         /ORDER\s+BY\s+DESC\s*\(\s*<LONG::IRI_RANK>\s*\(\?uri\)\s*\)[\s\S]*$/.test(query);
-      if (autocomplete && (query.length > 4000 || !mergedRankedAutocomplete ||
+      const mergedPortableAutocomplete = mergedAutocompleteShape &&
+        /GROUP\s+BY\s+\?uri\s+ORDER\s+BY\s+ASC\s*\(\s*STR\(\?uri\)\s*\)/i.test(query) &&
+        /FILTER\s*\(\s*CONTAINS\s*\(\s*LCASE\(STR\(\?matchedLabel\)\)\s*,/i.test(query) &&
+        /ORDER\s+BY\s+ASC\s*\(\s*STR\(\?uri\)\s*\)/i.test(query) &&
+        !/\bbif:|LONG::IRI_RANK/i.test(query);
+      if (autocomplete && (query.length > 4000 || !(mergedRankedAutocomplete || mergedPortableAutocomplete) ||
           candidateLimits.length !== 1 || candidateLimits[0] < 1 || candidateLimits[0] > 10 ||
           /\b(?:SERVICE|UNION|VALUES|CONSTRUCT|DESCRIBE|INSERT|DELETE|LOAD|CLEAR|DROP|CREATE)\b/i.test(query))) {
-        return NextResponse.json({error:"Autocomplete priority requires an indexed, ranked, bounded URI lookup with optional class enrichment."},{status:400});
+        return NextResponse.json({error:"Autocomplete priority requires a bounded metadata-appropriate URI lookup with optional class enrichment."},{status:400});
       }
       diagnosticOperation = autocomplete ? "priority URI autocomplete" : "generic read-only SPARQL";
       diagnosticQuery = query;
@@ -499,150 +542,12 @@ async function handlePost(request: Request) {
       return NextResponse.json({ ...parsed, incomplete }, { headers });
     }
 
-    // Resolve still-missing URI labels only in named graphs that the existing
-    // Record graph dropdown has already discovered. This is a separate, bounded
-    // operation: the initial Record SELECT never waits for graph enumeration.
-    if (body?.recordValueLabels && typeof body.recordValueLabels === "object") {
-      const { uris, graphs, preferredLanguage } = body.recordValueLabels as { uris?: unknown; graphs?: unknown; preferredLanguage?: unknown };
-      const resources = uniqueIris(uris, 128);
-      const namedGraphs = uniqueIris(graphs, 500);
-      if (!resources || !namedGraphs || resources.length === 0 ||
-          typeof preferredLanguage !== "string" || (preferredLanguage !== "all" && !/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*$/.test(preferredLanguage))) {
-        return NextResponse.json({ error: "Record label enrichment requires URI values and a valid language." }, { status: 400 });
-      }
-      // EURIO v2.4 object-property ranges, used only for already selected
-      // Record-linked URIs: Project -> Grant -> FundingScheme (including the
-      // Programme/Call subproperties), Project -> Role -> Organisation/Person,
-      // and Project -> EuroSciVoc Concept -> SKOS-XL Label. Each hop can live
-      // in a DIFFERENT named graph: do not bind all hops to one ?labelGraph.
-      // Explicit Record graph selections remain confined to their graphs.
-      const graphScope = (variable: string) => namedGraphs.length
-        ? `VALUES ?${variable} { ${iriList(namedGraphs)} }` : "";
-      const directLabels = `
-        <http://www.w3.org/2000/01/rdf-schema#label>
-        <http://www.w3.org/2004/02/skos/core#prefLabel>
-        <http://schema.org/name>
-        <https://schema.org/name>
-        <http://xmlns.com/foaf/0.1/name>
-        <http://purl.org/dc/terms/title>
-        <http://www.w3.org/2004/02/skos/core#notation>
-        <http://data.europa.eu/s66#title>
-        <http://data.europa.eu/s66#name>
-        <http://data.europa.eu/s66#legalName>
-        <http://data.europa.eu/s66#roleLabel>
-        <http://data.europa.eu/s66#code>
-        <http://data.europa.eu/s66#definition>`;
-      const query = `SELECT DISTINCT ?labelResource ?labelPredicate ?label WHERE {
-        VALUES ?labelResource { ${iriList(resources)} }
-        {
-          # Direct names: Project, Result, Grant, FundingScheme, Organisation,
-          # Role and Acronym all use the properties above as appropriate.
-          ${graphScope("directGraph")}
-          GRAPH ?directGraph {
-            VALUES ?labelPredicate { ${directLabels} }
-            ?labelResource ?labelPredicate ?label .
-          }
-        }
-        UNION
-        {
-          # EuroSciVoc, FundingScheme categories and other SKOS-XL concepts.
-          ${graphScope("conceptGraph")}
-          GRAPH ?conceptGraph {
-            ?labelResource <http://www.w3.org/2008/05/skos-xl#prefLabel> ?xlLabel .
-          }
-          ${graphScope("xlGraph")}
-          GRAPH ?xlGraph { ?xlLabel <http://www.w3.org/2008/05/skos-xl#literalForm> ?label . }
-          BIND(<http://www.w3.org/2008/05/skos-xl#prefLabel> AS ?labelPredicate)
-        }
-        UNION
-        {
-          # The ontology declares both Programme and Call as subproperties of
-          # hasFundingScheme. CORDIS may assert only the specific predicates.
-          VALUES ?schemeLink {
-            <http://data.europa.eu/s66#hasFundingScheme>
-            <http://data.europa.eu/s66#hasFundingSchemeProgramme>
-            <http://data.europa.eu/s66#hasFundingSchemeCall>
-            <http://data.europa.eu/s66#hasAssociatedFundingScheme>
-          }
-          ${graphScope("grantGraph")}
-          GRAPH ?grantGraph { ?labelResource ?schemeLink ?scheme . }
-          ${graphScope("schemeGraph")}
-          GRAPH ?schemeGraph {
-            VALUES ?schemePredicate { ${directLabels} }
-            ?scheme ?schemePredicate ?label .
-          }
-          BIND(?schemeLink AS ?labelPredicate)
-        }
-        UNION
-        {
-          # A Role does not always have its own label. Its real participant
-          # name is on the connected Organisation/Person (eurio:legalName etc).
-          ${graphScope("roleGraph")}
-          GRAPH ?roleGraph {
-            ?labelResource <http://data.europa.eu/s66#isRoleOf> ?actor .
-          }
-          ${graphScope("actorGraph")}
-          GRAPH ?actorGraph {
-            VALUES ?actorNamePredicate { ${directLabels} }
-            ?actor ?actorNamePredicate ?label .
-          }
-          BIND(<http://data.europa.eu/s66#isRoleOf> AS ?labelPredicate)
-        }
-        UNION
-        {
-          # Funding schemes sometimes have only a coded classification.
-          ${graphScope("categorySchemeGraph")}
-          GRAPH ?categorySchemeGraph {
-            ?labelResource <http://data.europa.eu/s66#hasFundingSchemeCategory> ?category .
-          }
-          ${graphScope("categoryGraph")}
-          GRAPH ?categoryGraph {
-            ?category <http://www.w3.org/2008/05/skos-xl#prefLabel> ?categoryLabel .
-          }
-          ${graphScope("categoryLabelGraph")}
-          GRAPH ?categoryLabelGraph {
-            ?categoryLabel <http://www.w3.org/2008/05/skos-xl#literalForm> ?label .
-          }
-          BIND(<http://data.europa.eu/s66#hasFundingSchemeCategory> AS ?labelPredicate)
-        }
-        FILTER(isLiteral(?label) && (${preferredLanguage === "all" ? "true" : `DATATYPE(?label) != <http://www.w3.org/1999/02/22-rdf-syntax-ns#langString> || LANGMATCHES(LANG(?label), ${JSON.stringify(preferredLanguage)})`}))
-      } LIMIT 4096`;
-      diagnosticOperation = "Record URI labels (including nested SKOS-XL)";
-      diagnosticQuery = query;
-      // A user may open a blank-node Record from a ranked FCT Results page.
-      // The Results SELECT is nested in this Record query; on Virtuoso instances
-      // without the Facet VAD, retry without ONLY the generated IRI_RANK sort.
-      let recordQuery = query;
-      let recordResult = await querySparql(fctEndpoint, recordQuery, queryTimeoutMs, request.signal);
-      if (!recordResult.response.ok && recordResult.response.status !== 206 &&
-          !isVirtuosoAnytime(recordResult.response, recordResult.responseText)) {
-        const fallback = unorderedIriRankFallback(recordQuery, recordResult.responseText + " " +
-          (recordResult.response.headers.get("X-SQL-Message") ?? ""));
-        if (fallback) {
-          recordQuery = fallback;
-          recordResult = await querySparql(fctEndpoint, recordQuery, queryTimeoutMs, request.signal);
-          diagnosticQuery = recordQuery;
-        }
-      }
-      const { responseText, response, key } = recordResult;
-      const incomplete = response.status === 206 || isVirtuosoAnytime(response, responseText);
-      if (!response.ok && !incomplete) {
-        return NextResponse.json({ error: `Virtuoso SPARQL endpoint returned HTTP ${response.status}: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}`, upstreamRequest: upstreamRequestDiagnostic(response) }, { status: response.status, headers: upstreamDiagnosticHeaders(response) });
-      }
-      const parsed = parseSparqlResults(responseText);
-      if (!parsed) return NextResponse.json({ error: "Invalid Record label SELECT results JSON." }, { status: 502, headers: upstreamDiagnosticHeaders(response) });
-      if (response.status === 200 && !incomplete) setQueryCache(key, responseText);
-      return NextResponse.json({ ...parsed, incomplete, query }, {
-        headers: { "Cache-Control": "no-store", ...sparqlResponseHeaders(response, incomplete) },
-      });
-    }
-
     // One authoritative, language-filtered Record snapshot. This query does not
     // join labels: URI display names are enriched asynchronously and are not
     // Record triples. Filter inside WHERE, BEFORE LIMIT, so the limit counts
     // eligible triples rather than multilingual values that will be discarded.
     if (body?.recordSelect && typeof body.recordSelect === "object") {
-      const { iri, termType = "uri", datatype, lang, limit, graphs, focusPredicate, typeFilter, preferredLanguage, queryXml } = body.recordSelect as RecordSelectTerm & { limit?: unknown; graphs?: unknown; focusPredicate?: unknown; typeFilter?: unknown; preferredLanguage?: unknown; queryXml?: unknown };
+      const { iri, termType = "uri", datatype, lang, limit, graphs, focusPredicate, typeFilter, includeLinkedData, preferredLanguage, queryXml } = body.recordSelect as RecordSelectTerm & { limit?: unknown; graphs?: unknown; focusPredicate?: unknown; typeFilter?: unknown; includeLinkedData?: unknown; preferredLanguage?: unknown; queryXml?: unknown };
       // The Record uses the graph server in the originating FCT query.
       let recordEndpoint = fctEndpoint;
       if (typeof queryXml === "string" && queryXml.trim()) {
@@ -661,6 +566,7 @@ async function handlePost(request: Request) {
       if (!record || !Number.isInteger(limit) || typeof limit !== "number" || limit < 1 || limit > 10000 || !namedGraphs ||
           (focusPredicate !== undefined && !isSafeIri(focusPredicate)) ||
           (typeFilter !== undefined && (termType !== "uri" || !isSafeIri(typeFilter))) ||
+          (includeLinkedData !== undefined && typeof includeLinkedData !== "boolean") ||
           (typeof preferredLanguage !== "string" || (preferredLanguage !== "all" && !/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*$/.test(preferredLanguage)))) {
         return NextResponse.json({ error: "A valid Record RDF term, preferred language, limit (1–10000), and optional graph IRI list are required." }, { status: 400 });
       }
@@ -672,18 +578,14 @@ async function handlePost(request: Request) {
             ?recordType <http://www.w3.org/2000/01/rdf-schema#subClassOf>* <${typeFilter}> .
           }`
         : "";
-      // Category selection constrains the schema of each returned predicate,
-      // not only the Record's rdf:type. Subproperty and subclass closure admit
-      // inherited domain/range declarations without requiring global inference.
-      const schemaPropertyFilter = (facet: "domain" | "range") => typeof typeFilter === "string"
-        ? `FILTER EXISTS {
-            ?predicate <http://www.w3.org/2000/01/rdf-schema#subPropertyOf>* ?schemaPredicate .
-            ?schemaPredicate <http://www.w3.org/2000/01/rdf-schema#${facet}> ?schemaClass .
-            <${typeFilter}> <http://www.w3.org/2000/01/rdf-schema#subClassOf>* ?schemaClass .
-          }`
-        : "";
-      const outgoingSchemaFilter = schemaPropertyFilter("domain");
-      const incomingSchemaFilter = schemaPropertyFilter("range");
+      // Start Category dereferencing while the graph-server Record SELECT runs.
+      // Its result is applied after the SELECT so a slow/unavailable LOD host
+      // never delays or suppresses the local Record description.
+      const categoryLinkedDataPromise: Promise<LinkedDataDescription> = typeof typeFilter === "string"
+        ? fetchLinkedDataDescription(typeFilter, request.signal)
+        : Promise.resolve({ status: "skipped", requestedUrl: "", triples: [] });
+      const outgoingSchemaFilter = "";
+      const incomingSchemaFilter = "";
       // JSON.stringify escapes the validated BCP-47 language for SPARQL.
       const allowedLiteral = `FILTER(${preferredLanguage === "all" ? "true" : `!isLiteral(?object) || DATATYPE(?object) != <http://www.w3.org/1999/02/22-rdf-syntax-ns#langString> || LANGMATCHES(LANG(?object), ${JSON.stringify(preferredLanguage)})`})`;
       // Literal focus nodes have only incoming roles. The object is the focus
@@ -708,8 +610,9 @@ async function handlePost(request: Request) {
            } LIMIT ${limit}`;
       diagnosticOperation = termType === "literal" ? "Literal Record incoming Roles" : "Language-filtered Record SELECT";
       diagnosticQuery = query;
-      let result: SparqlQueryResult;
+      let result: SparqlQueryResult | undefined;
       let focusedFallback = false;
+      let graphServerError = "";
       try {
         // Don't make the user wait a full 20 seconds for a global Roles scan
         // when the focus property already establishes a useful incoming role.
@@ -717,32 +620,124 @@ async function handlePost(request: Request) {
           ? Math.min(queryTimeoutMs ?? 20000, 5000) : queryTimeoutMs;
         result = await querySparql(recordEndpoint, query, scanTimeout, request.signal, undefined, request.headers.get("x-maestro-component-retry") === "1");
       } catch (error) {
-        if (termType !== "literal" || !focusPredicate ||
-            !/timeout|abort|UND_ERR_CONNECT_TIMEOUT/i.test(String(error instanceof Error ? error.message + " " + String(error.cause) : error))) throw error;
-        focusedFallback = true;
-        query = `SELECT ?subject ?predicate ?object WHERE {
-          { SELECT ?subject WHERE {
-            ${graphPrefix}?subject <${focusPredicate}> ${record} .${graphSuffix}
-          } LIMIT ${limit} }
-          BIND(<${focusPredicate}> AS ?predicate)
-          BIND(${record} AS ?object)
-        }`;
-        diagnosticQuery = query;
-        result = await querySparql(recordEndpoint, query, queryTimeoutMs, request.signal, undefined, request.headers.get("x-maestro-component-retry") === "1");
+        const timedOut = /timeout|abort|UND_ERR_CONNECT_TIMEOUT/i.test(String(error instanceof Error ? error.message + " " + String(error.cause) : error));
+        if (termType === "literal" && focusPredicate && timedOut) {
+          focusedFallback = true;
+          query = `SELECT ?subject ?predicate ?object WHERE {
+            { SELECT ?subject WHERE {
+              ${graphPrefix}?subject <${focusPredicate}> ${record} .${graphSuffix}
+            } LIMIT ${limit} }
+            BIND(<${focusPredicate}> AS ?predicate)
+            BIND(${record} AS ?object)
+          }`;
+          diagnosticQuery = query;
+          try {
+            result = await querySparql(recordEndpoint, query, queryTimeoutMs, request.signal, undefined, request.headers.get("x-maestro-component-retry") === "1");
+          } catch (fallbackError) {
+            graphServerError = describeUpstreamError(fallbackError);
+          }
+        } else {
+          graphServerError = describeUpstreamError(error);
+        }
       }
-      const { responseText, response, key } = result;
-      const incomplete = focusedFallback || response.status === 206 || isVirtuosoAnytime(response, responseText);
-      if (!response.ok && !incomplete) {
-        return NextResponse.json({ error: `Virtuoso SPARQL endpoint returned HTTP ${response.status}: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}`, upstreamRequest: upstreamRequestDiagnostic(response) }, { status: response.status, headers: upstreamDiagnosticHeaders(response) });
+      const response = result?.response;
+      const responseText = result?.responseText ?? "";
+      const parsed = result ? parseSparqlResults(responseText) : null;
+      const hasRecordColumns = Boolean(parsed && ["subject", "predicate", "object"].every(name => parsed.head.vars.includes(name)));
+      const partialUpstream = Boolean(response && (response.status === 206 || isVirtuosoAnytime(response, responseText)));
+      if (response && !response.ok && !partialUpstream) {
+        graphServerError ||= `Virtuoso SPARQL endpoint returned HTTP ${response.status}: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}`;
+      } else if (!hasRecordColumns) {
+        graphServerError ||= "No usable Record SELECT result document with subject, predicate, and object columns was delivered.";
       }
-      const parsed = parseSparqlResults(responseText);
-      if (!parsed) return NextResponse.json({ error: "No usable Record SELECT result document was delivered." }, { status: 502, headers: upstreamDiagnosticHeaders(response) });
-      if (parsed && !["subject", "predicate", "object"].every((name) => parsed.head.vars.includes(name))) {
-        return NextResponse.json({ error: "Record SELECT response lacks RDF triple columns." }, { status: 502, headers: upstreamDiagnosticHeaders(response) });
+      if (response?.status === 200 && !partialUpstream && parsed && hasRecordColumns) setQueryCache(result!.key, responseText);
+      const localBindings = graphServerError ? [] : parsed?.results.bindings ?? [];
+
+      // Linked Data dereferencing is an explicitly opted-in additive
+      // source for URI Records; a dereference failure never discards the
+      // graph-server-backed Record.
+      const linkedDataPromise: Promise<LinkedDataDescription> = termType === "uri" && includeLinkedData === true
+        ? fetchLinkedDataDescription(iri as string, request.signal)
+        : Promise.resolve({ status: "skipped", requestedUrl: "", triples: [] });
+      const [linkedData, categoryLinkedData] = await Promise.all([linkedDataPromise, categoryLinkedDataPromise]);
+      const categoryProperties = typeof typeFilter === "string"
+        ? discoverLinkedDataCategoryProperties(categoryLinkedData, typeFilter)
+        : { outgoing: [] as string[], incoming: [] as string[] };
+      const categoryOutgoing = new Set(categoryProperties.outgoing);
+      const categoryIncoming = new Set(categoryProperties.incoming);
+      const categoryPropertyFilterActive = categoryOutgoing.size > 0 || categoryIncoming.size > 0;
+      type RecordBinding = { type: string; value: string; datatype?: string; "xml:lang"?: string };
+      const merged = new Map<string, { subject: RecordBinding; predicate: RecordBinding; object: RecordBinding; sources: Set<string> }>();
+      const graphServerTriples: Array<{subject:RecordBinding;predicate:RecordBinding;object:RecordBinding}> = [];
+      const linkedDataTriples: Array<{subject:RecordBinding;predicate:RecordBinding;object:RecordBinding}> = [];
+      const addTriple = (subject: RecordBinding, predicate: RecordBinding, object: RecordBinding, source: string) => {
+        const normalizedSubject = normalizeRdfBinding(subject), normalizedPredicate = normalizeRdfBinding(predicate), normalizedObject = normalizeRdfBinding(object);
+        const key = rdfTripleIdentity({subject:normalizedSubject,predicate:normalizedPredicate,object:normalizedObject});
+        const existing = merged.get(key);
+        if (existing) existing.sources.add(source);
+        else merged.set(key,{subject:normalizedSubject,predicate:normalizedPredicate,object:normalizedObject,sources:new Set([source])});
+      };
+      for (const row of localBindings) {
+        const subject = row.subject, predicate = row.predicate, object = row.object;
+        if (!subject || !predicate || !object ||
+            typeof subject.type !== "string" || typeof subject.value !== "string" ||
+            typeof predicate.type !== "string" || typeof predicate.value !== "string" ||
+            typeof object.type !== "string" || typeof object.value !== "string") continue;
+        const triple = {subject:subject as RecordBinding,predicate:predicate as RecordBinding,object:object as RecordBinding};
+        graphServerTriples.push(triple);
+        addTriple(triple.subject,triple.predicate,triple.object,"graph-server");
       }
-      if (response.status === 200 && !incomplete && parsed) setQueryCache(key, responseText);
-      return NextResponse.json({ ...parsed, incomplete, query }, {
-        headers: { "Cache-Control": "no-store", ...sparqlResponseHeaders(response, incomplete) },
+      const linkedTerm = (term: {termType:string;value:string;language?:string;datatype?:{value:string}}): RecordBinding => ({
+        type: term.termType === "NamedNode" ? "uri" : term.termType === "BlankNode" ? "bnode" : "literal",
+        value: term.termType === "BlankNode" ? `_:lod_${term.value.replace(/^_:/, "")}` : term.value,
+        ...(term.datatype?.value ? {datatype:term.datatype.value} : {}),
+        ...(term.language ? {"xml:lang":term.language} : {}),
+      });
+      for (const triple of linkedData.triples) {
+        const imported = {subject:linkedTerm(triple.subject),predicate:linkedTerm(triple.predicate),object:linkedTerm(triple.object)};
+        linkedDataTriples.push(imported);
+        addTriple(imported.subject,imported.predicate,imported.object,"linked-data");
+      }
+      const linkedDataImportTriples = rdfTripleSetDifference(linkedDataTriples, graphServerTriples);
+      const bindings = [...merged.values()]
+        .filter(triple => {
+          if (!categoryPropertyFilterActive) return true;
+          const predicate = triple.predicate.value;
+          // Keep the Record's type and label statements so the Category
+          // selector and display title remain available after property filtering.
+          if (predicate === "http://www.w3.org/1999/02/22-rdf-syntax-ns#type" ||
+              predicate === "http://www.w3.org/2000/01/rdf-schema#label") return true;
+          if (triple.subject.type === "uri" && triple.subject.value === iri)
+            return categoryOutgoing.has(predicate);
+          if (triple.object.type === "uri" && triple.object.value === iri)
+            return categoryIncoming.has(predicate);
+          // Preserve nested blank-node statements belonging to an allowed
+          // property value; only direct Record properties are category-filtered.
+          return true;
+        })
+        .map(triple => ({
+          subject:triple.subject,predicate:triple.predicate,object:triple.object,
+          source:{type:"literal",value:[...triple.sources].sort().join(" ")},
+        }));
+      const fallbackHead = { vars: ["subject","predicate","object"] };
+      const baseHead = hasRecordColumns && parsed ? parsed.head : fallbackHead;
+      const baseResults = hasRecordColumns && parsed ? parsed.results : { bindings: [] };
+      return NextResponse.json({
+        ...(parsed ?? {head:fallbackHead,results:{bindings:[]}}),
+        head:{...baseHead,vars:[...baseHead.vars,"source"]},
+        results:{...baseResults,bindings},
+        linkedDataImportTriples,
+        incomplete:focusedFallback || partialUpstream || Boolean(graphServerError),
+        query,
+        graphServer:{status:graphServerError ? "failed" : partialUpstream ? "partial" : "complete",...(response ? {httpStatus:response.status} : {}),...(graphServerError ? {error:graphServerError} : {})},
+        linkedData:{status:linkedData.status,requestedUrl:linkedData.requestedUrl,finalUrl:linkedData.finalUrl,
+          tripleCount:linkedData.triples.length,...(linkedData.error?{error:linkedData.error}:{})},
+        categoryLinkedData:{status:categoryLinkedData.status,requestedUrl:categoryLinkedData.requestedUrl,
+          finalUrl:categoryLinkedData.finalUrl,outgoingPropertyCount:categoryProperties.outgoing.length,
+          incomingPropertyCount:categoryProperties.incoming.length,...(categoryLinkedData.error?{error:categoryLinkedData.error}:{})},
+        categoryProperties,
+      }, {
+        headers: { "Cache-Control": "no-store", ...(response ? sparqlResponseHeaders(response, partialUpstream || Boolean(graphServerError)) : {}) },
       });
     }
 
@@ -950,9 +945,11 @@ async function handlePost(request: Request) {
       );
     }
     if (!contentType.toLowerCase().includes("json") && !(response.status === 206 || isVirtuosoAnytime(response, responseText))) {
+      const upstream = upstreamResultDocument(response, responseText, diagnosticQuery);
       return NextResponse.json(
-        { error: `Virtuoso SPARQL endpoint did not return JSON results${responseText.trim() ? `: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}` : "."}`, details: sanitizeUpstreamDiagnostic(responseText, Infinity), upstreamRequest: upstreamRequestDiagnostic(response) },
-        { status: response.status, headers: upstreamDiagnosticHeaders(response) },
+        { error: `Virtuoso SPARQL endpoint did not return JSON results${responseText.trim() ? `: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}` : "."}`,
+          details: sanitizeUpstreamDiagnostic(responseText, Infinity), ...upstream },
+        { status: 502, headers: upstreamDiagnosticHeaders(response) },
       );
     }
 
@@ -960,7 +957,14 @@ async function handlePost(request: Request) {
     if (incomplete) proxyLog("warn", "sparql.anytime", { operation: diagnosticOperation, message: virtuosoAnytimeMessage(response, responseText) });
     const parsed = parseSparqlResults(responseText);
     if (!parsed) {
-      return NextResponse.json({ error: "No usable SPARQL result document was delivered." }, { status: 502, headers: upstreamDiagnosticHeaders(response) });
+      const upstream = upstreamResultDocument(response, responseText, diagnosticQuery);
+      return NextResponse.json({
+        error: "No usable SPARQL result document was delivered.",
+        details: sanitizeUpstreamDiagnostic(responseText, Infinity),
+        incomplete,
+        endpoint: sanitizeUpstreamDiagnostic(diagnosticEndpoint, Infinity),
+        ...upstream,
+      }, { status: 502, headers: upstreamDiagnosticHeaders(response) });
     }
     if (response.status === 200 && !incomplete) setQueryCache(key, responseText);
     return NextResponse.json({ ...parsed, incomplete }, {

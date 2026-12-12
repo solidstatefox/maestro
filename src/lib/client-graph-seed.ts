@@ -73,7 +73,7 @@ function browserGraphAssets():Promise<Array<{entry:Entry;asset:Asset}>> {
       throw new Error(`Static graph-seed manifest request failed before any graph-server request: ${error instanceof Error ? error.name+": "+error.message : String(error)}`,{cause:error});
     }
     if(!Array.isArray(manifest)||!manifest.length)throw new Error("No static graph-seed manifest entries.");
-    const entries=manifest.filter(entry=>!["dataserver-seed.ttl","eu-data/endpoints.ttl"].includes(entry.file));
+    const entries=manifest.filter(entry=>!["graphserver-seed.ttl","eu-data/endpoints.ttl"].includes(entry.file));
     const assets:Array<{entry:Entry;asset:Asset}>=new Array(entries.length);
     let cursor=0;
     const worker=async()=>{

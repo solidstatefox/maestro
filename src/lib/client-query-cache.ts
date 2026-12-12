@@ -1,12 +1,13 @@
 import { inheritQueryQueueObservation, observeAdmittedQuery, observeDispatchedQuery } from "./query-queue-observation";
+import { getCachedGraphServerCompilerProfile } from "@/lib/graph-server-compiler-profile-cache";
 import { actorQueryAllowed, getActorQueryAuthority, type QueryActorOwner } from "./app-lifecycle/actor-query-authority";
 import { observeProxyFetch, stopProxyQueryGeneration, resumeProxyQueryGeneration } from "@/lib/proxy-transport-observation";
 import { requireSparqlAttribution } from "@/lib/sparql-request-attribution";
 import { maestroOffstageError, type MaestroQueryScope, type MaestroQueryViewCoordinator } from "@/lib/app-lifecycle/query-view-ownership";
 import { maestroLanguageHeader } from "./maestro-language";
 import { readMaestroConcurrency } from "./maestro-concurrency";
-import { maestroQueryClockScope } from "./maestro-query-execution-clock";
 import { subscribeMaestroQueryEvents } from "./client-query-events";
+import { getMaestroOperationClock } from "./maestro-query-execution-clock";
 import { setMaestroIncompleteResults } from "./maestro-incomplete-results";
 import { isVirtuosoAnytime, virtuosoAnytimeMessage } from "./virtuoso-anytime";
 import { resolveFctRequestTimeout, configuredTimeoutMs } from "./maestro-query-timeouts";
@@ -315,7 +316,7 @@ function orderedPendingQueryDetails(): PendingMaestroQuery[] {
     // Account/session infrastructure has its own lifecycle and diagnostics. It is
     // not a presentation-component request in the navigation status list.
     if (query.viewOwnerKey === "personal:session" || (query.actorOwner &&
-        !["query-context","perspective-discovery","personal-perspective-discovery","analysis-discovery"].includes(query.actorOwner))) return false;
+        !["query-context","perspective-discovery","personal-perspective-discovery","analysis-discovery","graph-server-metadata"].includes(query.actorOwner))) return false;
     const workspace = queryWorkspaces.get(query.workspaceId);
     return workspace && (query.actorOwner ? actorQueryAllowed(query.actorOwner, workspace.getSelection()) : workspace.ownsPendingKey(query.viewOwnerKey)) && !workspace.getSnapshot().matches("cancelled");
   }).map(([,query])=>query).sort((a, b) => {
@@ -577,10 +578,8 @@ function scheduledGraphFetch(input: RequestInfo | URL, init?: RequestInit): Prom
       reject(new DOMException("Query canceled", "AbortError"));
       dispatchScheduledRequests();
     };
-    const clockScope = maestroQueryClockScope(init?.headers ? new Headers(init.headers) : undefined);
-    const scopedHeader = new Headers(init?.headers).get("x-maestro-clock-component") ?? "";
-    const componentClockScope = scopedHeader.startsWith("component:") && scopedHeader.length <= 512
-      ? scopedHeader as `component:${string}` : null;
+    const operationClockId = new Headers(init?.headers).get("x-maestro-operation-clock");
+    if (operationClockId) getMaestroOperationClock(operationClockId)?.setPhase("Checking cache");
     const owner = init?.signal ? pendingQueryOwnerBySignal.get(init.signal) : undefined;
     const job: ScheduledRequest = { background, owner, signal: init?.signal, run: () => {
       started = true;
@@ -611,8 +610,8 @@ function scheduledGraphFetch(input: RequestInfo | URL, init?: RequestInit): Prom
       return (async () => {
         // The independent SSE subscription is ready before dispatch, so the
         // first queue/dispatch event cannot race ahead of its listener.
-        const channel = await subscribeMaestroQueryEvents(telemetryId, clockScope,
-          init?.signal, onServerQueuePosition, componentClockScope, () => observeDispatchedQuery(init?.signal)).catch(() => null);
+        const channel = await subscribeMaestroQueryEvents(telemetryId,
+          init?.signal, onServerQueuePosition, () => observeDispatchedQuery(init?.signal), operationClockId).catch(() => null);
         if (channel) headers.set("x-maestro-telemetry-stream-id", channel.streamId);
         try {
           // The response remains ordinary FCT XML or SPARQL JSON/RDF; never
@@ -666,11 +665,11 @@ async function monitoredProxyFetch(input: RequestInfo | URL, init?: RequestInit)
   if (body.trimStart().startsWith("{")) {
     try {
       const parsed = JSON.parse(body);
-      const nested=parsed.recordSelect??parsed.recordValueLabels??parsed.facetValueCount;
+      const nested=parsed.recordSelect??parsed.facetValueCount;
       fctXml = typeof (nested?.queryXml??parsed.queryXml) === "string" ? nested?.queryXml??parsed.queryXml : "";
       if(!parsed.personalRead && !parsed.personalWrite && !parsed.update && parsed.operation!=="auth-probe"){
         directAddr=typeof (nested?.addr??parsed.addr)==="string" ? nested?.addr??parsed.addr : "";
-        directOperation=typeof parsed.query==="string" ? "query" : Object.keys(parsed).find(key=>["recordSelect","recordValueLabels","facetValueCount","resultsQuery","facetIntersection"].includes(key))??"";
+        directOperation=typeof parsed.query==="string" ? "query" : Object.keys(parsed).find(key=>["recordSelect","facetValueCount","resultsQuery","facetIntersection"].includes(key))??"";
       }
     } catch { fctXml = ""; }
   }
@@ -774,6 +773,21 @@ async function cachedFetchFctImpl(input: RequestInfo | URL, init?: RequestInit):
     const resolved = resolveFctRequestTimeout(debugSource, init.body);
     if (resolved.timeoutMs !== undefined) requestHeaders.set("x-maestro-query-timeout-ms", String(resolved.timeoutMs));
     init = { ...init, body: resolved.body, headers: requestHeaders };
+    // The Sheet's validated Graph Server metadata is the sole compiler-profile
+    // source. No cached profile means the server compiler uses SPARQL 1.1.
+    let queryXml = resolved.body;
+    if (queryXml.trimStart().startsWith("{")) {
+      try {
+        const payload = JSON.parse(queryXml) as { queryXml?: unknown };
+        if (typeof payload.queryXml === "string") queryXml = payload.queryXml;
+      } catch { /* Non-FCT JSON requests have no compiler profile. */ }
+    }
+    const address = /<query\\b[^>]*\\baddr\\s*=\\s*(["'])(.*?)\\1/i.exec(queryXml)?.[2]
+      ?.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+    const at = address?.indexOf("@") ?? -1;
+    const endpoint = at >= 0 ? address!.slice(at + 1).trim() : "";
+    const profile = endpoint && typeof getCachedGraphServerCompilerProfile === "function" ? getCachedGraphServerCompilerProfile(endpoint) : null;
+    if (profile) requestHeaders.set("x-maestro-graph-server-profile", JSON.stringify(profile));
   } else {
     const timeoutMs = configuredTimeoutMs(debugSource);
     if (timeoutMs) requestHeaders.set("x-maestro-query-timeout-ms", String(timeoutMs));

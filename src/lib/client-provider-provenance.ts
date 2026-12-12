@@ -15,17 +15,17 @@ const valid = (value: string): boolean => value.length > 0 && value.length <= 40
 const iri = (value: string): string => { if (!valid(value)) throw new Error("Invalid policy provenance IRI."); return `<${value}>`; };
 const quote = (value: string): string => JSON.stringify(value);
 
-export async function isClientQueryBookmarked(queryXml: string, signal?: AbortSignal): Promise<boolean> {
+export async function isClientQueryBookmarked(queryXml: string, signal?: AbortSignal, operationClockId?: string): Promise<boolean> {
   if (!queryXml || queryXml.length > 200_000) return false;
   const ctx = await personalContext();
   const canonical = canonicalQueryIdentityXml(queryXml);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
   const hash = `sha256:${[...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2,"0")).join("")}`;
-  return personalExists(`GRAPH ${iri(`${resolveGraph(GRAPH.BOOKMARKS, ctx.base)}`)} { ?bookmark <${SCHEMA}> ${quote(hash)} }`, ctx, signal,"client-provider-provenance:isClientQueryBookmarked",{tab:"personal",ribbon:"session"});
+  return personalExists(`GRAPH ${iri(`${resolveGraph(GRAPH.BOOKMARKS, ctx.base)}`)} { ?bookmark <${SCHEMA}> ${quote(hash)} }`, ctx, signal,"client-provider-provenance:isClientQueryBookmarked",{tab:"personal",ribbon:"session"},operationClockId);
 }
 
 export type ClientPolicyDiscoveryContext = { component: string; queryXml: string; history?: string; record?: string };
-export async function writeClientProviderDiscovery(uris: string[], context: ClientPolicyDiscoveryContext, signal?: AbortSignal): Promise<void> {
+export async function writeClientProviderDiscovery(uris: string[], context: ClientPolicyDiscoveryContext, signal?: AbortSignal, operationClockId?: string): Promise<void> {
   if (!valid(context.component) || !(context.component.startsWith("gttp://ggg.maestro.ui/component/") || context.component.startsWith("urn:maestro:component:")))
     throw new Error("Provider discovery must have a registered Maestro UI component.");
   if (context.record && !valid(context.record)) throw new Error("Invalid provider discovery Record IRI.");
@@ -42,7 +42,7 @@ export async function writeClientProviderDiscovery(uris: string[], context: Clie
   const historyValid = Boolean(context.history && context.queryXml.length <= 200_000 &&
     await personalExists(`GRAPH ${iri(`${resolveGraph(GRAPH.HISTORY, ctx.base)}`)} {
       ${iri(context.history!)} a <${HISTORY_VISIT}> ; <${HISTORY_QUERY}> ${quote(context.queryXml)} .
-    }`, ctx, signal,"client-provider-provenance:writeClientProviderDiscovery",{tab:"personal",ribbon:"session"}));
+    }`, ctx, signal,"client-provider-provenance:writeClientProviderDiscovery",{tab:"personal",ribbon:"session"},operationClockId));
   const match = iri(context.record ?? context.component);
   const metadata = [
     `<${MUI}lastRequestedBy> ${match}`,
@@ -56,5 +56,5 @@ export async function writeClientProviderDiscovery(uris: string[], context: Clie
     INSERT { GRAPH ${graph} { ?policy ${metadata.join(" ; ")} . } }
     WHERE { VALUES ?policy { ${policies.map(iri).join(" ")} } BIND(NOW() AS ?now)
       ${remove.map((name,index) => `OPTIONAL { GRAPH ${graph} { ?policy <${MUI}${name}> ?old${index} } }`).join(" ")}
-    }`,signal,undefined,"client-provider-provenance:writeClientProviderDiscovery",undefined,"view",{tab:"personal",ribbon:"session"});
+    }`,signal,undefined,"client-provider-provenance:writeClientProviderDiscovery",undefined,"view",{tab:"personal",ribbon:"session"},false,operationClockId);
 }

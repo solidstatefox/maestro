@@ -6,6 +6,7 @@ import { clientQueryFavorites } from "@/lib/client-query-favorites";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
+import { createMaestroOperationClock, type MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 import { UI_COMPONENT } from "@/lib/maestro-ui-component-ids";
 
 import { EndpointStatusIcon, endpointHealthDetails } from "@/canvas/top/appbar";
@@ -35,7 +36,7 @@ import { Dialog, DialogClose, DialogFooter, DialogContent, DialogDescription, Di
 import { toast } from "@/components/ui/toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Label } from "@/components/ui/label";
-import { Check, Copy, ChevronDown, Network, Link, CirclePlay, AtSign, X, LoaderCircle, ArrowLeft, ArrowRight, ClockArrowRight, Clock1, Clock2, Clock3, Clock4, Clock5, Clock6, Clock7, Clock8, Clock9, Clock10, Clock11, Clock12, Home, BrushCleaning, CornerDownLeft, RotateCw, RefreshCw, Bookmark, User, LogOut, KeyRound, Eye, EyeOff, Info, WandSparkles } from "lucide-react";
+import { Check, Copy, ChevronDown, Network, Link, CirclePlay, AtSign, X, LoaderCircle, ArrowLeft, ArrowRight, ClockArrowRight, Clock1, Clock2, Clock3, Clock4, Clock5, Clock6, Clock7, Clock8, Clock9, Clock10, Clock11, Clock12, Home, Broom, CornerDownLeft, RotateCw, RefreshCw, Bookmark, User, LogOut, KeyRound, Eye, EyeOff, Info, WandSparkles } from "lucide-react";
 import { shortenCount } from "@/lib/utils";
 import { canonicalQueryIdentityXml } from "@/lib/query-identity";
 import { AuthType, clearPersonalAuthSession, graphForPrefix } from "@/lib/personal-auth";
@@ -47,6 +48,7 @@ import { noteMaestroClipboardCopy } from "@/lib/recent-clipboard";
 import { createCopyButton } from "@/components/ui/copy-button";
 
 import { serializeFctQuery } from "@/lib/fct-query-api";
+import { fctQueryExecutionAddress } from "@/lib/fct-query-clone";
 
 // SPARQL shares enough query syntax with SQL for useful keyword/string highlighting.
 
@@ -491,6 +493,9 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
     pulsingAmber:"bg-amber-500 animate-pulse motion-reduce:animate-none"}[workspace.accessCapabilities.userSignal];
   const personalAuthBadgeLabel = workspace.accessCapabilities.userSignalLabel;
   const [metadataController]=useState(createBookmarkMetadataController);
+  const [bookmarkSaveClock,setBookmarkSaveClock] = useState<MaestroOperationClock|null>(null);
+  const [avatarOperationClock,setAvatarOperationClock] = useState<MaestroOperationClock|null>(null);
+  const runFetchProfile = async () => { const clock=createMaestroOperationClock(); setAvatarOperationClock(clock); clock.start(); try { await handleFetchProfile(); } finally { clock.complete(); clock.dispose(); setAvatarOperationClock(current=>current===clock?null:current); } };
   const metadataSnapshot=useSyncExternalStore(metadataController.subscribe,metadataController.getSnapshot,metadataController.getSnapshot);
   const editingMetadata=!metadataSnapshot.matches("closed");
   const metadataBusy=metadataSnapshot.matches("reading")||metadataSnapshot.matches("saving");
@@ -543,12 +548,19 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
               setSearchPipelineRun((current) => current + 1);
             }} aria-label="Reset query to home" className="size-9 text-muted-foreground hover:bg-accent hover:text-foreground"><Home className="size-4" aria-hidden="true" /></Button>} /><TooltipContent>Reset query</TooltipContent></Tooltip>
             <Tooltip><TooltipTrigger render={<Button type="button" variant="outline" size="icon" onClick={() => {
+              // addr is graph@graph-server. Broom clears only the graph scope;
+              // preserve the live graph-server endpoint. Read it from the
+              // authoritative FCT execution address, not the editable graph draft.
+              // Keep the established Home/search/graph-text reset behavior.
+              const currentAddr = fctQueryExecutionAddress(workspace.queryXml) ?? "";
+              const server = currentAddr.includes("@") ? currentAddr.slice(currentAddr.indexOf("@") + 1) : "";
               resetQuery();
+              workspace.setQueryAttribute("addr", server ? `$ALL$@${server}` : "$ALL$");
               setSearch("");
               if (centralTab === "groups") setCentralTab("results");
               setSearchPipelineRun((current) => current + 1);
               setGraphText("");
-            }} aria-label="Reset query to home and clear graph" className="size-9 text-muted-foreground hover:bg-accent hover:text-foreground"><BrushCleaning className="size-4" aria-hidden="true" /></Button>} /><TooltipContent>Reset query and clear graph</TooltipContent></Tooltip>
+            }} aria-label="Reset query to home and clear graph" className="size-9 text-muted-foreground hover:bg-accent hover:text-foreground"><Broom className="size-4" aria-hidden="true" /></Button>} /><TooltipContent>Reset query and clear graph</TooltipContent></Tooltip>
             <Tooltip disableHoverablePopup={false}>
               <TooltipTrigger render={<Button type="button" variant="outline" size="icon" onClick={() => { if (showCancel) cancelMaestroPage(); else void refreshMaestroPage(); }} aria-label={showCancel ? "Cancel pending queries" : "Refresh current query"} className="size-9 text-muted-foreground hover:bg-accent hover:text-foreground">{showCancel ? <X className="size-4" aria-hidden="true" /> : <RotateCw className="size-4" aria-hidden="true" />}</Button>} />
               <TooltipContent className={showCancel || initializationQueries.length ? "!max-w-none max-w-[min(32rem,calc(100vw-1rem))] p-2" : ""}>
@@ -739,7 +751,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                   {isCheckingEndpoints && (
                     <span className="inline-flex items-center gap-1.5 px-2 text-xs text-muted-foreground" role="status" aria-live="polite">
                       <span className="sr-only">{fctEndpoints.length === 0 ? "Loading graph servers" : "Updating graph servers"}</span>
-                      {fctEndpoints.length === 0 ? <ElapsedStatus label="Loading graph servers" category="other" /> : <ElapsedStatus label={`Updating ${endpointChecksCompleted}/${endpointChecksTotal}`} category="other" />}
+                      {fctEndpoints.length === 0 ? <ElapsedStatus label="Loading graph servers" category="other" operationClock={workspace.endpointCheckClock} /> : <ElapsedStatus label={`Updating ${endpointChecksCompleted}/${endpointChecksTotal}`} category="other" operationClock={workspace.endpointCheckClock} />}
                     </span>
                   )}
             </div>
@@ -885,10 +897,14 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                 event.preventDefault();
                 if(editingMetadata){metadataController.send({type:"SAVE"});return;}
                 setBookmarkSaving(true);
+                const operationClock=createMaestroOperationClock();
+                setBookmarkSaveClock(operationClock);
+                operationClock.setPhase("Waiting for History write queue");
                 try {
                   // Serialize against pending query visits so a save never races
                   // the RDF insert for the current query's History item.
                   await historyWriteQueueRef.current;
+                  operationClock.start();
                   const currentHistoryId = await workspace.ensureHistoryVisitForBookmark();
                   const targetHistoryId = currentHistoryId || matchingBookmarkId;
                   if (!targetHistoryId) throw new Error("The current query's History item could not be resolved. Please wait for History to synchronize and retry.");
@@ -924,11 +940,13 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                   const message = error instanceof Error ? error.message : "Could not save query bookmark.";
                   toast.add({ title: "Could not save bookmark", description: message, type: "error" });
                 } finally {
+                  operationClock.complete(); operationClock.dispose();
+                  setBookmarkSaveClock(current=>current===operationClock?null:current);
                   setBookmarkSaving(false);
                 }
               }}>
                 {editingMetadata && metadataSnapshot.context.error && <ErrorDetails error={metadataSnapshot.context.error}/>}
-                {metadataBusy && <ElapsedStatus label={metadataSnapshot.matches("reading") ? "Loading Bookmark metadata" : "Updating Bookmark"} category="other"/>}
+                {metadataBusy && <ElapsedStatus label={metadataSnapshot.matches("reading") ? "Loading Bookmark metadata" : "Updating Bookmark"} category="other" operationClock={metadataSnapshot.context.clock ?? undefined}/>}
                 <fieldset disabled={editingMetadata ? !metadataEditable : bookmarkSaving} className="flex flex-col gap-4">
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="maestro-bookmark-title">Title</Label>
@@ -954,7 +972,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                 </fieldset>
                 <DialogFooter className="-mx-5 -mb-5">
                   <Button type="button" variant="outline" disabled={dialogBusy} onClick={closeBookmarkDialog}>Cancel</Button>
-                  <Button type="submit" disabled={dialogBusy || (editingMetadata && !metadataEditable)}>{dialogBusy ? <ElapsedStatus label="Updating…" category="other" /> : editingMetadata ? "Update" : "Update bookmark"}</Button>
+                  <Button type="submit" disabled={dialogBusy || (editingMetadata && !metadataEditable)}>{dialogBusy ? <ElapsedStatus label="Updating…" category="other" operationClock={editingMetadata ? metadataSnapshot.context.clock ?? undefined : bookmarkSaveClock ?? undefined} /> : editingMetadata ? "Update" : "Update bookmark"}</Button>
                 </DialogFooter>
               </form>
             </DialogContent>
@@ -1239,11 +1257,11 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                         <Label htmlFor="oauth-profile-url">OpenID Profile / UserInfo URL (optional)</Label>
                         <button
                           type="button"
-                          onClick={handleFetchProfile}
+                          onClick={() => void runFetchProfile()}
                           disabled={isFetchingAvatar || !loginOauthProfileUrl}
                           className="text-xs text-primary hover:underline disabled:opacity-50"
                         >
-                          {isFetchingAvatar ? <ElapsedStatus label="Fetching" category="other" /> : "Grab Avatar & Name"}
+                          {isFetchingAvatar ? <ElapsedStatus label="Fetching profile" category="other" operationClock={avatarOperationClock ?? undefined} /> : "Grab Avatar & Name"}
                         </button>
                       </div>
                       <Input
@@ -1292,7 +1310,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                           disabled={isFetchingAvatar || !loginWebIdUri}
                           className="text-xs text-primary hover:underline disabled:opacity-50"
                         >
-                          {isFetchingAvatar ? <ElapsedStatus label="Fetching" category="other" /> : "Grab Avatar & Name"}
+                          {isFetchingAvatar ? <ElapsedStatus label="Fetching profile" category="other" operationClock={avatarOperationClock ?? undefined} /> : "Grab Avatar & Name"}
                         </button>
                       </div>
                       <Input

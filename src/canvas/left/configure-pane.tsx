@@ -2,7 +2,7 @@
 import { MaestroSelect } from "@/components/ui/maestro-select";
 import { MAESTRO_KIND_IDS, getMaestroKindsRevision, subscribeMaestroKinds } from "@/lib/maestro-kinds";
 import { browserLog } from "@/lib/maestro-client-logging";
-import { resetMaestroQueryExecutionScope } from "@/lib/maestro-query-execution-clock";
+
 import { ErrorDetails } from "@/components/ui/error-details";
 
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
@@ -274,15 +274,13 @@ export function ConfigureWorkspaceContent({ workspace }: { workspace: ConfigureP
     if (!key) { controller.clear(); return; }
     const snapshotTree = JSON.parse(JSON.stringify(queryTree));
     const address = queryTree.attributes.addr;
-    const clockScope = `component:kinds:${direction}` as const;
-    resetMaestroQueryExecutionScope(clockScope);
     controller.execute(key, async signal => {
       const timeoutMs = readMaestroWidgetTimeouts().kinds * 1000;
       async function run(query: string): Promise<{results?:{bindings?:Array<{maestroKind?:{value?:string}}>}; boolean?:boolean; incomplete?:boolean}> {
         const response = await maestroQueryFetch("/proxy/api/sparql", {
           method: "POST", signal, cache: "no-store",
           headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type":"application/json", "X-Maestro-Query-Label":`Configure:Kinds:${direction}`, ...proxyDebugHeaders("Configure:Kinds",`ConfigureKind:${direction}`),
-            "X-Maestro-Clock-Component":clockScope, ...(retry ? {"X-Maestro-Component-Retry":"1"} : {}),
+            "X-Maestro-Operation-Clock":controller.getClockId(), ...(retry ? {"X-Maestro-Component-Retry":"1"} : {}),
             ...(timeoutMs ? {"X-Maestro-Query-Timeout-Ms":String(timeoutMs)} : {}) },
           body:JSON.stringify({addr:address,query}),
         });
@@ -488,7 +486,7 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
                       const checkingKinds = kindState.loading;
                       const clockScope = group === "Properties" ? "properties" : group === "Roles" ? "roles" : group === "Classes" ? "categories" : "graphs";
                       const requestPending = workspace.facetRequestSnapshot.context[clockScope].controller !== null;
-                      const retryKinds = () => { resetMaestroQueryExecutionScope(`component:kinds:${direction}`); setKindRetry(value=>({...value,[direction]:value[direction]+1})); };
+                      const retryKinds = () => { setKindRetry(value=>({...value,[direction]:value[direction]+1})); };
                       return (
                         <section
                           key={group}
@@ -509,7 +507,7 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
                                 <h2 className="truncate text-sm font-semibold">{group}</h2>
                               </button>
                             </div>
-                            {(group === "Properties" || group === "Roles") && checkingKinds && <span role="status" className="shrink-0 text-xs opacity-90"><ElapsedStatus label="Kinds" category="kinds" clockScope={`component:kinds:${direction}`} /></span>}
+                            {(group === "Properties" || group === "Roles") && checkingKinds && <span role="status" className="shrink-0 text-xs opacity-90"><ElapsedStatus label="Kinds" category="kinds" operationClock={direction === "property" ? propertyKindController.getClock() : roleKindController.getClock()} /></span>}
                             {(group === "Properties" || group === "Roles") && kindState.error && !checkingKinds &&
                               <span className="inline-flex shrink-0 items-center" data-kind-error="true">
                                 <ErrorDetails prefix="Kinds unavailable" error={kindState.error} iconOnly onRetry={retryKinds} />
@@ -566,11 +564,11 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
                               aria-live="polite"
                             >
                               {/* The request actor owns loading (including queue wait); the existing clock observes dispatch. */}
-                              {requestPending ? <ElapsedStatus label="" category={clockScope} clockScope={clockScope} requestWaves={group === "Classes" ? 2 : 1} /> : (group === "Properties" ? propertyFacets.length : group === "Roles" ? roleFacets.length : group === "Classes" ? classFacets.length : items.length) > 0
+                              {requestPending ? <ElapsedStatus label="" category={clockScope} operationClock={workspace.facetRequests.getClock(clockScope) ?? undefined} requestWaves={group === "Classes" ? 2 : 1} /> : (group === "Properties" ? propertyFacets.length : group === "Roles" ? roleFacets.length : group === "Classes" ? classFacets.length : items.length) > 0
                                 ? shortenCount(group === "Properties" ? propertyFacets.length : group === "Roles" ? roleFacets.length : group === "Classes" ? classFacets.length : items.length)
                                 : (group === "Properties" && isLoadingProperties) || (group === "Classes" && isLoadingClasses) || (group === "Roles" && isLoadingRoles)
                                   ? <ElapsedStatus label="Updating" category={group === "Properties" ? "properties" : group === "Roles" ? "roles" : "categories"}
-                                      clockScope={group === "Properties" ? "properties" : group === "Roles" ? "roles" : "categories"}
+                                      operationClock={workspace.facetRequests.getClock(group === "Properties" ? "properties" : group === "Roles" ? "roles" : "categories") ?? undefined}
                                       requestWaves={group === "Classes" ? 2 : 1} />
                                   : (group === "Properties" && propertyFacetError) || (group === "Classes" && classFacetError) || (group === "Roles" && roleFacetError)
                                     ? "Update failed"

@@ -14,7 +14,7 @@ import { readClientPolicyApprovals } from "@/lib/client-policy-approvals";
 import { transformWithMaestroSaxon } from "@/lib/maestro-browser-xslt";
 import type { FacetTrayActions } from "@/components/ui/left-widget-button-tray";
 import { providerStorage } from "@/lib/maestro-storage";
-import { FRAME_EDGES, frameScale, includePaint, readFrameBounds, resizeFrameCorner, resizeFrameEdge, sameFrame, type FrameBounds, type FrameDimensions, type FrameHandle } from "@/lib/facet-frame-bounds";
+import { FRAME_EDGES, frameScale, readFrameBounds, resizeFrameCorner, resizeFrameEdge, sameFrame, type FrameBounds, type FrameDimensions, type FrameHandle } from "@/lib/facet-frame-bounds";
 import { browserLog } from "@/lib/maestro-client-logging";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -289,7 +289,11 @@ export function FacetPresentationSurface({presentation,items,tree,onToggle,stora
             if(frameBoundsRef.current)persistFrame(frameBoundsRef.current);
           }
           paintBoundsRef.current=paint;
-          applyFrame(svg,includePaint(frameBoundsRef.current,paint),true);
+          // Each completed provider render starts from a content-tight frame.
+          // Keep the user's saved zoom, but discard stale whitespace from the
+          // previous dataset/provider instead of unioning it into the new bounds.
+          const fitted:FrameDimensions={...paint,...(frameBoundsRef.current?.scale===undefined?{}:{scale:frameBoundsRef.current.scale})};
+          applyFrame(svg,fitted,true);
           settledSvg=svg;
         }
       } catch(error) {

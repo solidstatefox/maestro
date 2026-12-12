@@ -76,7 +76,7 @@
 <gttp://ggg.maestro.ecosys/shacl/provider/bookmarks-perspective-input> rdfs:label "bookmarks perspective input" ;
     dcterms:description "Defines the SHACL input constraints for bookmarks perspective input provider discovery and matching." .
 
-<gttp://ggg.maestro.ecosys/shacl/provider/entrypoint> rdfs:label "entrypoint" ;
+<gttp://ggg.maestro.ecosys/shacl/provider/entrypoint>
     dcterms:description "Provides the entrypoint provider through Maestro policy discovery, using the Entry Point Cards widget." .
 
 <gttp://ggg.maestro.ecosys/shacl/provider/entrypoint-input> rdfs:label "entrypoint input" ;

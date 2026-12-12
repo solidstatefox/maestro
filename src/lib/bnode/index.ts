@@ -84,6 +84,7 @@ export type RecordValueTerm = {
   termType: RdfTermKind;
   datatype?: string;
   lang?: string;
+  sources?: string[];
 };
 export type BlankNodeRecord = { id: string; rows: RecordValueTerm[]; parents: string[]; candidate: boolean };
 /** Parent keys are meaningful only within this exact response. Graph-scoped

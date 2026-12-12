@@ -214,6 +214,29 @@ LIMIT 1`;
   };
 }
 
+/** Identify GraphDB through its documented Ontotext SYSINFO pseudo-graph.
+ * A successful non-empty response with Ontotext system predicates is positive
+ * vendor evidence; an empty or inaccessible graph is not. */
+export async function graphDbSoftware(
+  endpoint: string,
+  signal?: AbortSignal,
+  transport: SparqlTransport = attributedSparqlFetch,
+  requestTimeoutMs = 0,
+): Promise<GraphServerSoftware | null> {
+  const query = `SELECT ?predicate ?value
+FROM <http://www.ontotext.com/SYSINFO>
+WHERE { <http://www.ontotext.com/SYSINFO> ?predicate ?value }
+LIMIT 100`;
+  const rows = (await select(endpoint, query, signal, transport, requestTimeoutMs)).results?.bindings ?? [];
+  const evidence = rows.filter(row => /^https?:\\/\\/(?:www\\.)?ontotext\\.com\\//i.test(row.predicate?.value ?? ""));
+  if (!evidence.length) return null;
+  const versionRow = evidence.find(row => /(?:version|release)/i.test(row.predicate?.value ?? "") &&
+    /\\b\\d+\\.\\d+(?:\\.\\d+)?\\b/.test(row.value?.value ?? ""));
+  const buildRow = evidence.find(row => /build/i.test(row.predicate?.value ?? ""));
+  const version = versionRow?.value?.value?.match(/\\b\\d+\\.\\d+(?:\\.\\d+)?\\b/)?.[0] ?? null;
+  return { product: "GraphDB", version, buildDate: buildRow?.value?.value ?? "" };
+}
+
 export async function graphServerDescription(
   endpoint: string,
   signal?: AbortSignal,
@@ -405,7 +428,13 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
       /SPARQL HTTP (?:400|404|405|500|501)\b/i.test(message) &&
       /(?:bif:|sys_stat|unknown function|undefined function|not defined|unrecognized function|unsupported function|syntax error)/i.test(message);
     if (!unsupported) throw error;
-    software = { product: "Generic SPARQL Server", version: null, buildDate: "" };
+    let graphDb: GraphServerSoftware | null = null;
+    try { graphDb = await graphDbSoftware(endpoint, signal, transport, requestTimeoutMs); }
+    catch (probeError) {
+      if (signal?.aborted) throw probeError;
+      if (!hasUpstreamSparqlResponse(probeError)) throw probeError;
+    }
+    software = graphDb ?? { product: "Generic SPARQL Server", version: null, buildDate: "" };
     onSoftware?.(software);
     const discoveredAt = new Date().toISOString();
     const payload = { schemaVersion: 3 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES,

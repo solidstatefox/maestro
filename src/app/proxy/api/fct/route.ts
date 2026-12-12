@@ -371,7 +371,12 @@ function fctError(message: string, status: number, details?: string, origin = "p
 }
 
 function fctColumn(term: SparqlBindingTerm | undefined, label?: string, extraAttrs?: Record<string, string>): string {
-  if (!term) return "<fct:column/>";
+  if (!term) {
+    const extraAttrStr = extraAttrs
+      ? Object.entries(extraAttrs).map(([k, v]) => ` ${k}="${xmlText(v)}"`).join("")
+      : "";
+    return `<fct:column${extraAttrStr}/>`;
+  }
   const datatype = term.type === "uri" ? "uri" : isBlankNodeTerm(term.type) ? "bnode" : term.datatype;
   const safeLabel = term.type === "uri" && label && label !== term.value ? label : "";
   const extraAttrStr = extraAttrs
@@ -480,7 +485,7 @@ function fctResponseXml(args: {
   });
   const evidenceXml = args.evidenceViewId ? `<fct:evidence view-id="${xmlText(args.evidenceViewId)}" status="${args.evidenceStatus ?? "not-requested"}">${(args.datatypeEvidence ?? []).map(item =>
     `<fct:datatype predicate="${xmlText(item.predicate)}" ${item.datatype ? `iri="${xmlText(item.datatype)}"` : ""}${item.originalDatatype ? `originalDatatype="${xmlText(item.originalDatatype)}"` : ""} term-kind="${item.termKind}"${item.nativeFinite === undefined ? "" : ` nativeFinite="${item.nativeFinite ? "1" : "0"}`}${item.dateFormat ? ` dateFormat="${xmlText(item.dateFormat)}"` : ""} count="${item.count}"/>`).join("")}</fct:evidence>` : "";
-  return `<fct:facets xmlns:fct="${FCT_NS}"${args.executionAddr ? ` execution-addr="${xmlText(args.executionAddr)}"` : ""}>${metadata}${args.upstreamXml ?? ""}${evidenceXml}<fct:result type="${xmlText(resultType)}">${rows}</fct:result></fct:facets>`;
+  return `<fct:facets xmlns:fct="${FCT_NS}"${args.executionAddr ? ` execution-addr="${xmlText(args.executionAddr)}"` : ""}>${metadata}${args.upstreamXml ?? ""}${evidenceXml}<fct:result type="${xmlText(resultType)}" columns="${xmlText(vars.join(" "))}">${rows}</fct:result></fct:facets>`;
 }
 
 /** Safe absolute RDF IRIs may use schemes beyond HTTP (e.g. urn:, gttp:).
@@ -1514,16 +1519,9 @@ async function handlePost(request: Request) {
         if (!hasStatusConstraints) setQueryCache(responseCacheKey, { body: xml, contentType: "application/xml; charset=utf-8", status: 200 });
       return new Response(xml, { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "no-store", ...anytimeResponseHeaders(response, partial || !expansion.complete), ...incompleteHeaders } });
     }
-    if ((compiled.view === FCT_VIEW_TYPES.LIST || compiled.view === FCT_VIEW_TYPES.LIST_SUBJECTS || compiled.view === FCT_VIEW_TYPES.LIST_OBJECTS) && !countOnly && !graphOnly) {
-      bindings = bindings.map((binding) => {
-        const uri = binding.c1?.type === "uri" ? binding.c1.value : "";
-        if (!uri) return binding;
-        // FCT list views expose the label as column 2. If no RDF label exists,
-        // provide a compact URI-segment fallback instead of the full IRI.
-        return { ...binding, c2: { type: "literal", value: labels.get(uri) ?? uriFallbackLabel(uri) } };
-      });
-      if (!vars.includes("c2")) vars = [...vars, "c2"];
-    }
+    // c2/c3 are compiler projections. Never manufacture c2 from a URI or
+    // from the post-query display-label resolver: an absent c2 means that
+    // this response has no authoritative label sort key.
     // FCT <complete> reports execution completion, not whether another page
     // exists. Virtuoso uses HTTP 206 for partial results.
     const complete = !partial;

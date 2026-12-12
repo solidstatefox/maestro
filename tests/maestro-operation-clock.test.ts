@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { createMaestroOperationClock, getMaestroOperationClock } from "../src/lib/maestro-query-execution-clock";
 import { createMaestroFacetRequestController } from "../src/lib/app-lifecycle/facet-requests";
 
@@ -80,4 +81,17 @@ test("FCT facet lanes replace and dispose operation-owned clocks on a new scope"
   facets.stopActor();
   assert.equal(secondController.signal.aborted, true);
   assert.equal(getMaestroOperationClock(second.id), null);
+});
+
+test("Categories hierarchy and Personal role widgets use operation-owned clocks", () => {
+  const workspace = fs.readFileSync("src/canvas/utils/workspace-controller.tsx", "utf8");
+  const filter = fs.readFileSync("src/canvas/left/filter.tsx", "utf8");
+  const filterPane = fs.readFileSync("src/canvas/left/filter-pane.tsx", "utf8");
+  assert.match(workspace, /const operationClock = createMaestroOperationClock\(\);[\s\S]*?FacetLoader:classes-hierarchy[\s\S]*?X-Maestro-Operation-Clock/);
+  assert.match(workspace, /categoryTreeClock,/);
+  assert.match(filter, /const operation = createMaestroOperationClock\(\)/);
+  assert.match(filter, /X-Maestro-Operation-Clock": operation\.id/);
+  assert.doesNotMatch(filter, /X-Maestro-Clock-Component/);
+  assert.match(filterPane, /operationClock=\{workspace\.categoryTreeClock\}/);
+  assert.match(filterPane, /operationClock=\{roleWidgetStatuses\[roleNode\.id\]\?\.operationClock\}/);
 });

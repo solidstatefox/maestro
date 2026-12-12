@@ -2,7 +2,7 @@
 
 import type { SparqlTransport } from "./app-lifecycle/foreground-sparql";
 import { attributedSparqlFetch } from "@/lib/sparql-request-attribution";
-import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+import { GRAPH, resolveGraph } from "@/constants";
 import { personalContext, selectPersonal, updatePersonal, askPersonal } from "@/lib/client-personal-sparql";
 import { maestroStorageGetPersistent, maestroStorageSetPersistent } from "@/lib/maestro-storage";
 import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";

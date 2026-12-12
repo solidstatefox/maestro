@@ -1,5 +1,5 @@
 "use client";
-import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+import { GRAPH, resolveGraph } from "@/constants";
 
 import { cachedFetchFct } from "@/lib/client-query-cache";
 import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";

@@ -1,6 +1,6 @@
 "use client";
 import { decodeProviderFurniture, decodeProviderEditorTab, decodeProviderExecution, type ProviderExecution, type ProviderEditorTab, type ProviderFurniture } from "./provider-workspace-furniture";
-import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+import { GRAPH, resolveGraph } from "@/constants";
 
 import { loadPersonalAuthSession, graphForPrefix, type PersonalAuthSession } from "@/lib/personal-auth";
 import { describeUpstreamError, sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";

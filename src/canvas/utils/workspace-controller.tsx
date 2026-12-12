@@ -7029,7 +7029,7 @@ setGraphFacets(graphs);
     }).catch((error: unknown) => {
       if (!controller.signal.aborted) browserLog.info("record.services.discovery-unavailable", error);
     });
-    return () => controller.abort();
+    return () => { controller.abort(); for (const request of recordServiceInvocationRef.current.values()) { request.controller.abort(); request.clock.dispose(); } recordServiceInvocationRef.current.clear(); };
   }, [recordExecutionReady, selectedUri, currentRecordDescriptionKey, selectedRecordTemplateUri, describedRecordUri, isDescribing, personalStoreReady, recordDescriptionSnapshot?.key]);
 
   // The stylesheet opts a text field into the generic expandable-text behavior.
@@ -7123,12 +7123,17 @@ setGraphFacets(graphs);
     const key = `${selectedUri}\u0000${currentRecordDescriptionKey}\u0000${selectedRecordTemplateUri}`;
     const argumentsForService = recordServiceArguments[service.uri] ?? {};
     if (operation.requires.some((name) => !argumentsForService[name])) return;
-    setRecordServiceResults((previous) => ({...previous,[service.uri]:{html:"",error:"",loading:true,name:operation.label}}));
+    const previousRequest = recordServiceInvocationRef.current.get(service.uri);
+    previousRequest?.controller.abort(); previousRequest?.clock.dispose();
+    const controller = new AbortController();
+    const operationClock = createMaestroOperationClock();
+    recordServiceInvocationRef.current.set(service.uri,{controller,clock:operationClock});
+    setRecordServiceResults((previous) => ({...previous,[service.uri]:{html:"",error:"",loading:true,name:operation.label,operationClock}}));
     try {
       const result = await invokeClientRecordService({
         service:service.uri,operation:operation.uri,recordUri:selectedUri,
         queryXml,fctXml:snapshot.xml,arguments:argumentsForService,
-      });
+      },controller.signal,operationClock.id);
       if (activeServiceRecordRef.current !== key) return;
       if (result.values) setRecordServiceArguments((previous) => ({...previous,
         [service.uri]:{...previous[service.uri],...result.values}}));
@@ -7150,6 +7155,9 @@ setGraphFacets(graphs);
     } catch (error) {
       if (activeServiceRecordRef.current === key) setRecordServiceResults((previous) => ({...previous,
         [service.uri]:{html:"",error:error instanceof Error?error.message:"Service failed.",loading:false,name:operation.label}}));
+    } finally {
+      if (recordServiceInvocationRef.current.get(service.uri)?.clock === operationClock) recordServiceInvocationRef.current.delete(service.uri);
+      operationClock.dispose();
     }
   }
 

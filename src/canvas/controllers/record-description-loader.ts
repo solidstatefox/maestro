@@ -68,9 +68,9 @@ type RecordFormatterTriple = {
   sources: string[];
 };
 
-/** Preserve the DESCRIBE snapshot and add only dereference triples not already
- * represented by it. The resulting formatter input is a deduplicated union. */
-export function mergeRecordFormatterTriples(
+/** Return the dereference-side portion of the symmetric difference:
+ * dereference \ DESCRIBE. DESCRIBE-only and overlapping triples are excluded. */
+export function recordDereferenceDelta(
   describeTriples: RecordFormatterTriple[],
   dereferenceTriples: RecordFormatterTriple[],
 ): RecordFormatterTriple[] {
@@ -78,15 +78,17 @@ export function mergeRecordFormatterTriples(
     triple.subject, triple.subjectType, triple.predicate, triple.object,
     triple.objectType, triple.datatype ?? "", triple.lang ?? "",
   ].join("\u0000");
-  const merged = new Map<string, RecordFormatterTriple>();
-  for (const triple of [...describeTriples, ...dereferenceTriples]) {
+  const describeKeys = new Set(describeTriples.map(keyOf));
+  const delta = new Map<string, RecordFormatterTriple>();
+  for (const triple of dereferenceTriples) {
     const key = keyOf(triple);
-    const previous = merged.get(key);
-    merged.set(key, previous
+    if (describeKeys.has(key)) continue;
+    const previous = delta.get(key);
+    delta.set(key, previous
       ? { ...previous, sources: [...new Set([...previous.sources, ...triple.sources])].sort() }
       : { ...triple, sources: [...triple.sources] });
   }
-  return [...merged.values()];
+  return [...delta.values()];
 }
 
 type Binding = { type: string; value: string; datatype?: string; "xml:lang"?: string };
@@ -249,7 +251,7 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
     sources: ["linked-data"],
   }));
   const formatterTriples = request.includeLinkedData
-    ? mergeRecordFormatterTriples(uniqueTriples, dereferenceFormatterTriples)
+    ? recordDereferenceDelta(uniqueTriples, dereferenceFormatterTriples)
     : uniqueTriples;
   const triplesXml = formatterTriples
     .filter(t => termType === "uri" ? t.subject === value || t.object === value : t.object === value)

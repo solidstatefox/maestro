@@ -15,6 +15,7 @@ import { sankeyEvidencePaths } from "./sankey-evidence";
 import { fctVar, fctOutputVar, fctTextValueVar, fctTextPredicateVar, fctTextResourceTypeVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
 import { createFctIriContext, type FctIriContext } from "./fct-iri";
 import { buildVirtuosoPragmas, type VirtuosoPragma } from "./virtuoso-query-pragmas";
+import { createBifNamespaceFactory, createIriRankExpressionFactory, createTextExcerptFactory, createTextMatchFactory, type GraphServerCompilerProfile } from "./sparql-fragment-factories";
 
 type XmlNode = {
   name: string;
@@ -177,7 +178,7 @@ const binary = (operator: string, left: SparqlExpression, right: SparqlExpressio
 /** Parse producer-supplied SPARQL ORDER BY expressions.
  * sort-asc/sort-desc are an opaque producer contract: the compiler does not
  * resolve FCT node IDs, rewrite variables, or infer provider semantics. */
-function parseFctSortOrders(root: XmlNode, viewNode: XmlNode | null): SparqlOrder[] {
+function parseFctSortOrders(root: XmlNode, viewNode: XmlNode | null, serverProfile?: GraphServerCompilerProfile): SparqlOrder[] {
   const ascending = (viewNode?.attributes["sort-asc"] ?? "").trim();
   const descending = (viewNode?.attributes["sort-desc"] ?? "").trim();
   if (ascending && descending) throw new Error("Malformed FCT Query: specify either sort-asc or sort-desc, not both.");
@@ -221,8 +222,9 @@ function parseFctSortOrders(root: XmlNode, viewNode: XmlNode | null): SparqlOrde
   expressions.push(last);
     return expressions.map(sourceExpression => {
     const explicit = /^(ASC|DESC)\s*\(([\s\S]+)\)$/i.exec(sourceExpression);
-    const expression = explicit ? explicit[2].trim() : sourceExpression;
-    if (!expression) fail();
+    const rawExpression = explicit ? explicit[2].trim() : sourceExpression;
+    if (!rawExpression) fail();
+    const expression = createIriRankExpressionFactory(rawExpression, serverProfile);
     const withoutLiterals = expression.replace(/"[^"]*"|'[^']*'/g, "").replace(/<[^>]*>/g, "");
     const referencedIds = [...withoutLiterals.matchAll(/\?([a-z][a-z0-9]*)/g)].map(match => match[1]);
     if (!referencedIds.length || referencedIds.some(id => !knownNodeIds.has(id))) {
@@ -557,7 +559,7 @@ function serializeSparqlQuery(document: SparqlDocument, optimize = true, include
   // It is emitted by the FCT full-text AST and must always carry its prefix,
   // including for derived Categories/Graphs projections that reuse this scope.
   const hasVirtuosoFullText = /\bbif:contains\b/i.test(body);
-  const declarations = { ...iriContext.declarations(), ...(hasVirtuosoFullText ? { bif: "bif:" } : {}) };
+  const declarations = { ...iriContext.declarations(), ...(hasVirtuosoFullText ? { bif: "http://www.openlinksw.com/schemas/bif#" } : {}) };
   const prologue = Object.entries(declarations)
     .filter(([prefix]) => serializedPrefixes.has(prefix) || (prefix === "bif" && hasVirtuosoFullText))
     .sort(([left], [right]) => left.localeCompare(right))
@@ -664,16 +666,22 @@ function entityRankOrder(term: SparqlTerm): SparqlOrder {
   return { expression: { kind: "function", name: "<LONG::IRI_RANK>", args: [termExpr(term)] }, direction: "DESC" };
 }
 
-function fullTextPatterns(searchText: string, textProperty: string | undefined, exact: boolean, typeFilter: string, rootBinding: string, iriContext: FctIriContext): SparqlPattern[] | null {
-  const search = searchTerms(searchText);
-  if (!search) return null;
+function fullTextPatterns(searchText: string, textProperty: string | undefined, exact: boolean, typeFilter: string, rootBinding: string, iriContext: FctIriContext, serverProfile?: GraphServerCompilerProfile): SparqlPattern[] | null {
+  const strategy = createTextMatchFactory(serverProfile);
+  const search = strategy === "virtuoso-bif" ? searchTerms(searchText) : null;
+  const tokens = searchText.match(/[\\p{L}\\p{N}_]+/gu) ?? [];
+  if (!tokens.length || (strategy === "virtuoso-bif" && !search)) return null;
   const textObject = variable(fctTextValueVar(rootBinding).slice(1));
   const textPredicate = variable(fctTextPredicateVar(rootBinding).slice(1));
   const resourceType = variable(fctTextResourceTypeVar(rootBinding).slice(1));
   const patterns: SparqlPattern[] = [
     { kind: "triple", subject: variable(rootBinding), predicate: textPredicate, object: textObject },
-    // Keep Virtuoso's full-text index as the candidate generator for both name modes.
-    { kind: "full-text", value: textObject, search },
+    ...(strategy === "virtuoso-bif" && search ? [{ kind: "full-text", value: textObject, search } satisfies SparqlPattern] : [{
+      kind: "filter", expression: tokens.map(token => ({ kind: "function", name: "CONTAINS", args: [
+        { kind: "function", name: "LCASE", args: [{ kind: "function", name: "STR", args: [termExpr(textObject)] }] },
+        termExpr(literalTerm(token.toLowerCase())),
+      ] } satisfies SparqlExpression)).reduce((left, right) => binary("&&", left, right)),
+    } satisfies SparqlPattern]),
     ...(exact ? [{ kind: "filter", expression: binary("=",
       { kind: "function", name: "LCASE", args: [{ kind: "function", name: "STR", args: [termExpr(textObject)] }] },
       termExpr(literalTerm(searchText.toLowerCase()))) } satisfies SparqlPattern] : []),
@@ -1534,7 +1542,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
   const timeoutRaw = parseFctViewTimeout(viewNode?.attributes.timeout) ?? Number(root.attributes.timeout ?? 0);
   const timeoutMs = Number.isSafeInteger(timeoutRaw) && timeoutRaw >= 0 ? timeoutRaw : 0;
   if (synset && (timeoutRaw !== timeoutMs || timeoutMs > 2147483647)) throw new Error("Invalid property synset timeout.");
-  const sortOrders = parseFctSortOrders(root, viewNode);
+  const sortOrders = parseFctSortOrders(root, viewNode, serverProfile);
   const badgesAttr = (viewNode?.attributes.badges ?? root.attributes.badges ?? "").trim().toLowerCase();
   const badgesEnabled = ["yes", "true", "1", "on"].includes(badgesAttr);
   const textNode = root.children.find((node) => node.name === "text");
@@ -1585,7 +1593,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
     if (innerErrors.length) throw new Error(innerErrors.join(" "));
     const subText = cloned.children.find(child => child.name === "text");
     const search = subText?.text.trim() ?? "";
-    if (search) innerWhere.unshift(...(fullTextPatterns(search,subText?.attributes.property,subText?.attributes.exact === "true",subText?.attributes.type ?? "", rootId, iriContext) ?? []));
+    if (search) innerWhere.unshift(...(fullTextPatterns(search,subText?.attributes.property,subText?.attributes.exact === "true",subText?.attributes.type ?? "", rootId, iriContext, serverProfile) ?? []));
     if (!innerWhere.some(pattern=>["triple","full-text","graph","quad-map","union"].includes(pattern.kind)))
       innerWhere.unshift({kind:"triple",subject:variable(rootId),predicate:variable("maestroAnyPredicate"),object:variable("maestroAnyValue")});
     return {kind:"select",directives:[],distinct:true,
@@ -1653,7 +1661,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
   const describeLiteral = view === FCT_VIEW_TYPES.DESCRIBE && Boolean(rootLiteralNode) &&
     !root.children.some((node) => node.name === "property" || node.name === "property-of");
   const textNodeProperty = textNode?.attributes.property;
-  const textPatterns = searchText ? fullTextPatterns(searchText, textNodeProperty, textNode?.attributes.exact === "true", textNode?.attributes.type ?? "", rootId, iriContext) : null;
+  const textPatterns = searchText ? fullTextPatterns(searchText, textNodeProperty, textNode?.attributes.exact === "true", textNode?.attributes.type ?? "", rootId, iriContext, serverProfile) : null;
   if (searchText && !textPatterns) throw new Error("The text search contains no searchable terms.");
   const where: SparqlPattern[] = [...(textPatterns ?? []), ...constraints];
   // A fixed subject expressed by a top-level <value> still needs a triple
@@ -2690,7 +2698,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       const parseProducerExpressions = (source: string): SparqlExpression[] => {
         if (!viewNode || !source.trim()) return [];
         return parseFctSortOrders(root, { ...viewNode, attributes: { ...viewNode.attributes,
-          "sort-asc": source, "sort-desc": "" } }).map(order => order.expression);
+          "sort-asc": source, "sort-desc": "" } }, serverProfile).map(order => order.expression);
       };
       producerTimeSeriesGroup = parseProducerExpressions(viewNode?.attributes["group-by"] ?? "");
       const producerCounts = parseProducerExpressions(viewNode?.attributes["group-count"] ?? "");
@@ -2742,7 +2750,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       : sortOrders;
     const producerCountOrders = producerCountSource && viewNode
       ? parseFctSortOrders(root, { ...viewNode, attributes: { ...viewNode.attributes,
-        "sort-asc": producerCountSource, "sort-desc": "" } })
+        "sort-asc": producerCountSource, "sort-desc": "" } }, serverProfile)
       : [];
     if (producerCountSource && (view !== FCT_VIEW_TYPES.LIST || producerCountOrders.length !== 1))
       throw new Error("Producer count-expr is valid only once on an ordinary LIST view.");

@@ -396,6 +396,8 @@ export type RecordPaneWorkspace = Pick<WorkspaceController,
   | "setIncludeLinkedData"
   | "linkedDataImportGraph"
   | "linkedDataImportError"
+  | "setLinkedDataImportGraph"
+  | "setLinkedDataImportError"
   | "selectedRecordGraph"
   | "selectedRecordTemplateUri"
   | "selectedRecordTermType"

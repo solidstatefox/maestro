@@ -11,7 +11,9 @@ import { findQueryNode, RDF_TYPE_URI } from "@/canvas/utils/query-controller";
 import { MaestroChatPane } from "@/canvas/center/chat";
 
 import { BrowseResults } from "@/canvas/tab/browse/results-view";
-import { FctSortControl } from "@/components/ui/fct-sort-control";
+import { FctSortControl, FctSortToggleGroup } from "@/components/ui/fct-sort-control";
+import { createBrowseSortToggleDefinitions } from "@/lib/sparql-builder";
+import { getCachedGraphServerCompilerProfile } from "@/lib/graph-server-compiler-profile-cache";
 
 import { Fragment } from "react";
 import { PresentationQueryLease } from "@/canvas/workspace-pane-shells";
@@ -42,6 +44,15 @@ export function BrowseResultsCanvas({ workspace }: { workspace: WorkspaceControl
  const labelSortDirection = resultView?.attributes["sort-desc"] === labelSortExpression
    ? true : resultView?.attributes["sort-asc"] === labelSortExpression ? false : null;
  const showBrowseTextSort = isRootView && resultView?.attributes.type === "list" && Boolean(labelSortExpression);
+ const queryAddress=workspace.queryTree.attributes.addr??"";
+ const addressSeparator=queryAddress.indexOf("@");
+ const graphServerEndpoint=addressSeparator>=0?queryAddress.slice(addressSeparator+1):queryAddress;
+ const compilerProfile=getCachedGraphServerCompilerProfile(graphServerEndpoint);
+ const profileSortToggles=createBrowseSortToggleDefinitions(compilerProfile,rootId,
+   (sparql,direction)=>workspace.setBrowseSort(sparql,direction==="DESC"));
+ const activeProfileSortDirection=resultView?.attributes["sort-desc"]?.includes("<LONG::IRI_RANK>")?"DESC":
+   resultView?.attributes["sort-asc"]?.includes("<LONG::IRI_RANK>")?"ASC":undefined;
+ const activeProfileSort=resultView?.attributes["sort-desc"]??resultView?.attributes["sort-asc"];
  return <>
 {workspaceTab === "browse" && centralTab === "results" && (
                 <PresentationQueryLease coordinator={workspace.foregroundCoordinator} ownerKey={workspace.foregroundOwner.key} scope="results">
@@ -51,6 +62,11 @@ export function BrowseResultsCanvas({ workspace }: { workspace: WorkspaceControl
                   aria-labelledby="central-tab-results"
                   className="flex min-h-0 flex-1 flex-col overflow-hidden"
                 >
+              {isRootView && resultView?.attributes.type === "list" && profileSortToggles.length>0 && (
+                <div className="flex shrink-0 items-center justify-end gap-1 px-2 py-1" data-maestro-browse-sort="profile">
+                  <FctSortToggleGroup definitions={profileSortToggles} activeSort={activeProfileSort} activeDirection={activeProfileSortDirection}/>
+                </div>
+              )}
               {showBrowseTextSort && (
                 <div className="flex shrink-0 items-center justify-end gap-1 px-2 py-1" data-maestro-browse-sort="text">
                   <span className="text-xs text-muted-foreground">Sort by label</span>

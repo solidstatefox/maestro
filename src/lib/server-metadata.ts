@@ -766,8 +766,9 @@ export async function readPersistedGraphServerMetadata(endpoint: string, signal:
   try {
     const parsed = decodePersistedMetadata(json);
     if (parsed.schemaVersion !== 3 || parsed.endpoint !== endpoint ||
-        parsed.reasoning?.complete !== true || !Array.isArray(parsed.reasoning.inferenceRuleSets) || !Array.isArray(parsed.reasoning.sameAsValues) || !Array.isArray(parsed.reasoning.ifpValues) || !Array.isArray(parsed.reasoning.spongerModes) || parsed.bif?.complete !== true || !Array.isArray(parsed.bif.functions) ||
+        parsed.reasoning?.complete !== true || !Array.isArray(parsed.reasoning.inferenceRuleSets) || !Array.isArray(parsed.reasoning.sameAsValues) || !Array.isArray(parsed.reasoning.ifpValues) || !Array.isArray(parsed.reasoning.spongerModes) || typeof parsed.bif?.complete !== "boolean" || !Array.isArray(parsed.bif.functions) ||
         parsed.bif.functionCount !== parsed.bif.functions.length ||
+        (parsed.bif.registryFunctionCount !== undefined && (!Number.isSafeInteger(parsed.bif.registryFunctionCount) || parsed.bif.registryFunctionCount < parsed.bif.functionCount)) ||
         parsed.metadataDigest !== digest) return null;
     const { metadataDigest, ...payload } = parsed;
     if (await digestText(JSON.stringify(payload)) !== metadataDigest) return null;
@@ -777,7 +778,7 @@ export async function readPersistedGraphServerMetadata(endpoint: string, signal:
 /** Replace the RDF metadata only after a complete, digest-verified introspection. */
 export async function persistGraphServerMetadata(metadata: GraphServerMetadata, signal: AbortSignal,
   scope: MaestroQueryScope): Promise<void> {
-  if (metadata.reasoning?.complete !== true || metadata.bif.complete !== true || metadata.bif.functionCount !== metadata.bif.functions.length)
+  if (metadata.reasoning?.complete !== true || metadata.bif.functionCount !== metadata.bif.functions.length)
     throw new Error("Only a complete Graph Server BIF catalog can be persisted.");
   const { metadataDigest, ...payload } = metadata;
   if (!metadataDigest || await digestText(JSON.stringify(payload)) !== metadataDigest)

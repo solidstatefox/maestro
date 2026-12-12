@@ -834,7 +834,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                     ? "BIF catalog could not be fully enumerated; no registry count was available. Discovered reasoning and Sponger capabilities remain usable."
                     : `BIF catalog is partial: ${effectiveGraphMetadata.bif.functionCount} of ${effectiveGraphMetadata.bif.registryFunctionCount} registry entries are available. Invalid or unreadable entries were excluded; discovered reasoning and Sponger capabilities remain usable.`}</p>
                   {!!effectiveGraphMetadata.bif.issues?.length && <ul className="list-disc space-y-0.5 pl-4">
-                    {effectiveGraphMetadata.bif.issues.slice(0,5).map((issue,index)=><li key={`${issue.index}:${issue.name}:${index}`}>
+                    {effectiveGraphMetadata.bif.issues.map((issue,index)=><li key={`${issue.index}:${issue.name}:${index}`}>
                       {issue.index >= 0 ? `#${issue.index}: ` : ""}{issue.name ? <code>{issue.name}</code> : "Registry batch"} — {issue.reason}
                     </li>)}
                   </ul>}

@@ -35,6 +35,7 @@ test("Linked Data set difference uses RDF term identity, including language, dat
     { subject, predicate, object: { type: "literal", value: "same", datatype: "http://www.w3.org/2001/XMLSchema#string" } },
     { subject, predicate, object: { type: "uri", value: "https://example.test/value" } },
     { subject, predicate, object: { type: "bnode", value: "_:shared" } },
+    { subject, predicate, object: { type: "literal", value: "bonjour", datatype: "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString", "xml:lang": "en" } },
   ];
   const linked: SparqlRdfTriple[] = [
     { subject, predicate, object: { type: "literal", value: "same" } },
@@ -42,6 +43,7 @@ test("Linked Data set difference uses RDF term identity, including language, dat
     { subject, predicate, object: { type: "uri", value: "https://example.test/value" } },
     { subject, predicate, object: { type: "bnode", value: "_:shared" } },
     { subject, predicate, object: { type: "bnode", value: "_:lod_shared" } },
+    { subject, predicate, object: { type: "typed-literal", value: "bonjour", datatype: "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString", "xml:lang": "EN" } },
   ];
   const difference = rdfTripleSetDifference(linked, described);
   assert.deepEqual(difference.map(item => item.object.value), ["same", "_:lod_shared"]);

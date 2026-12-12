@@ -174,7 +174,13 @@ export function useRecordPivotWorkspace(
                     graphs: selectedGraphs,
                   });
                   if (request.signal.aborted) return;
-                  data = { ...categoryData, linkedData: data.linkedData, linkedDataImportTriples: data.linkedDataImportTriples };
+                  if (categoryData.personalGraphError) {
+                    own.setLinkedDataImportError(categoryData.personalGraphError);
+                  } else {
+                    displayRows = categoryData.rows;
+                    displayXml = categoryData.xml;
+                    data = { ...categoryData, linkedData: data.linkedData, linkedDataImportTriples: data.linkedDataImportTriples };
+                  }
                 }
               } catch (error) {
                 if (request.signal.aborted) return;

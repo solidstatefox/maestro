@@ -499,11 +499,9 @@ async function handlePost(request: Request) {
       if (maxResponseBytes !== undefined && (typeof maxResponseBytes !== "number" || !Number.isSafeInteger(maxResponseBytes) || maxResponseBytes < 1)) {
         return NextResponse.json({ error: "If supplied, maxResponseBytes must be a positive integer." }, { status: 400 });
       }
-      // A priority autocomplete request is a bounded ranked *resource* lookup.
-      // The single-query form now enriches only the inner top N URIs with
-      // OPTIONAL rdf:type and removes asserted superclasses. Do not reject
-      // legitimate GROUP BY / OPTIONAL merely because class metadata is in the
-      // same request, and do not promote arbitrary read-only SPARQL to priority.
+      // Priority autocomplete is a bounded resource lookup. Its ordering must
+      // match the selected Sheet profile: verified Virtuoso rank or portable
+      // SPARQL 1.1 lexical order. Only the inner top N URIs are type-enriched.
       const candidateLimits = [...query.matchAll(/\bLIMIT\s+(\d+)\b/gi)].map(match => Number(match[1]));
       const mergedAutocompleteShape = /^SELECT\s+\?uri\s+\?label\s+\?type\s+WHERE\s*\{\s*\{\s*SELECT\s+\?uri\s+\(SAMPLE\(\?matchedLabel\)\s+AS\s+\?label\)/i.test(query) &&
         /FILTER\s*\(\s*LCASE\(STR\(\?matchedLabel\)\)\s*=\s*/i.test(query) &&
@@ -522,7 +520,7 @@ async function handlePost(request: Request) {
       if (autocomplete && (query.length > 4000 || !(mergedRankedAutocomplete || mergedPortableAutocomplete) ||
           candidateLimits.length !== 1 || candidateLimits[0] < 1 || candidateLimits[0] > 10 ||
           /\b(?:SERVICE|UNION|VALUES|CONSTRUCT|DESCRIBE|INSERT|DELETE|LOAD|CLEAR|DROP|CREATE)\b/i.test(query))) {
-        return NextResponse.json({error:"Autocomplete priority requires an indexed, ranked, bounded URI lookup with optional class enrichment."},{status:400});
+        return NextResponse.json({error:"Autocomplete priority requires a bounded metadata-appropriate URI lookup with optional class enrichment."},{status:400});
       }
       diagnosticOperation = autocomplete ? "priority URI autocomplete" : "generic read-only SPARQL";
       diagnosticQuery = query;

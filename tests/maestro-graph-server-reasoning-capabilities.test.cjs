@@ -123,7 +123,9 @@ test("invalid Virtuoso BIF registry names are excluded without discarding other 
   assert.match(metadata, /registryFunctionCount: count, functions, issues: bifIssues/);
   assert.match(metadata, /typeof metadata\.bif\?\.complete !== "boolean"/);
   assert.match(metadata, /typeof parsed\.bif\?\.complete !== "boolean"/);
-  assert.match(metadata, /Only a complete Graph Server BIF catalog can be cached/);
+  assert.match(metadata, /Graph Server metadata must have a consistent validated BIF function count before caching/);
+  assert.match(metadata, /partial BIF catalogs retain their valid entries and issue diagnostics/);
+  assert.match(metadata, /Graph Server metadata has an inconsistent BIF function count and cannot be persisted/);
   assert.match(sheet, /BIF catalog is partial:/);
 });
 

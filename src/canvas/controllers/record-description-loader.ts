@@ -146,7 +146,7 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
         ...(value["xml:lang"] ? { language: value["xml:lang"] } : {}) };
     };
     const subject = convert(triple.subject), predicate = convert(triple.predicate, true), object = convert(triple.object);
-    return subject && predicate && object ? [{ subject, predicate, object }] : [];
+    return subject && subject.termType !== "Literal" && predicate && predicate.termType === "NamedNode" && object ? [{ subject, predicate, object }] : [];
   });
   const triples: Array<{ subject: string; subjectType: "uri" | "bnode"; predicate: string; object: string; objectType: RdfTermKind; datatype?: string; lang?: string; sources: string[] }> = [];
   const rows: RecordValueTerm[] = [];

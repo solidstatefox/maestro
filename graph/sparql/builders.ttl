@@ -1,0 +1,83 @@
+@prefix builder: <https://w3id.org/maestro/sparql-builder#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+# Declarative builder catalogue. These RDF terms are data, not executable code.
+# Runtime selection is restricted to typed, allow-listed SPARQL AST operations.
+
+builder:catalogue
+    a builder:Catalogue ;
+    builder:catalogueVersion "1" ;
+    builder:defaultDialect builder:Sparql11 ;
+    builder:unknownCapabilityPolicy builder:UsePortableDefault ;
+    builder:capabilityEvidencePolicy builder:PositiveVerifiedEvidenceOnly .
+
+builder:Sparql11
+    a builder:Dialect ;
+    builder:brand "unknown" ;
+    builder:default true ;
+    builder:template builder:TextMatchPortable, builder:TextExcerptPortable,
+        builder:IriRankLexical, builder:NoVendorTripleOptions, builder:NoVendorDirectives .
+
+builder:Virtuoso
+    a builder:Dialect ;
+    builder:brand "virtuoso" ;
+    builder:versionMajor 7, 8, 9 ;
+    builder:inherits builder:Sparql11 ;
+    builder:template builder:TextMatchBif, builder:TextExcerptBif,
+        builder:IriRankLong, builder:VirtuosoTripleOptions, builder:VirtuosoDirectives .
+
+builder:GraphDB
+    a builder:Dialect ;
+    builder:brand "graphdb" ;
+    builder:versionMajor 8, 9, 10, 11 ;
+    builder:inherits builder:Sparql11 ;
+    builder:template builder:TextMatchPortable, builder:TextExcerptPortable,
+        builder:IriRankLexical, builder:NoVendorTripleOptions, builder:NoVendorDirectives .
+
+builder:TextMatchPortable a builder:Template ;
+    builder:method "buildTextMatch" ; builder:operation builder:PortableSubstringMatch ;
+    builder:default true .
+builder:TextMatchBif a builder:Template ;
+    builder:method "buildTextMatch" ; builder:operation builder:VirtuosoBifContains ;
+    builder:requiresCapability builder:BifContains ; builder:fallback builder:TextMatchPortable .
+
+builder:TextExcerptPortable a builder:Template ;
+    builder:method "buildTextExcerpt" ; builder:operation builder:PlainStringExcerpt ;
+    builder:default true .
+builder:TextExcerptBif a builder:Template ;
+    builder:method "buildTextExcerpt" ; builder:operation builder:VirtuosoSearchExcerpt ;
+    builder:requiresCapability builder:BifVector, builder:BifSearchExcerpt ;
+    builder:fallback builder:TextExcerptPortable .
+
+builder:IriRankLexical a builder:Template ;
+    builder:method "buildResourceRank" ; builder:operation builder:StringIriRank ;
+    builder:default true .
+builder:IriRankLong a builder:Template ;
+    builder:method "buildResourceRank" ; builder:operation builder:VirtuosoLongIriRank ;
+    builder:requiresCapability builder:IriRank ; builder:fallback builder:IriRankLexical .
+
+builder:NoVendorTripleOptions a builder:Template ;
+    builder:method "buildTripleOptions" ; builder:operation builder:NoVendorTripleOptions ;
+    builder:default true .
+builder:VirtuosoTripleOptions a builder:Template ;
+    builder:method "buildTripleOptions" ; builder:operation builder:VirtuosoInputOptions ;
+    builder:requiresCapability builder:InferenceRuleSets, builder:SameAsValues ;
+    builder:fallback builder:NoVendorTripleOptions .
+
+builder:NoVendorDirectives a builder:Template ;
+    builder:method "buildPrologue" ; builder:operation builder:NoVendorDirectives ;
+    builder:default true .
+builder:VirtuosoDirectives a builder:Template ;
+    builder:method "buildPrologue" ; builder:operation builder:VirtuosoDefinePragmas ;
+    builder:requiresCapability builder:InferenceRuleSets, builder:SameAsValues ;
+    builder:fallback builder:NoVendorDirectives .
+
+builder:BifContains a builder:Capability .
+builder:BifVector a builder:Capability .
+builder:BifSearchExcerpt a builder:Capability .
+builder:IriRank a builder:Capability .
+builder:InferenceRuleSets a builder:Capability .
+builder:SameAsValues a builder:Capability .
+
+builder:UsePortableDefault a builder:CapabilityFallbackPolicy ;
+    rdfs:comment "Absent, stale, failed, inconclusive, or unknown capability evidence selects portable SPARQL 1.1." .

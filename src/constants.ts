@@ -7,6 +7,10 @@ export const MONOSPACE_FONT_FAMILY = "ui-monospace, SFMono-Regular, Menlo, Monac
 /** Maximum UTF-8 bytes of an explicit RDF data UPDATE or authorized bulk Bookmark update. */
 export const SPARQL_UPDATE_MAX_BYTES = 2_000_000;
 
+/** Canonical named-graph keys and resolver, re-exported for application-wide use. */
+export { GRAPH, resolveGraph, graphRegistry } from "./lib/constants/graphs";
+export type { GraphKey } from "./lib/constants/graphs";
+
 /** Maestro FCT query-document format, independent of XML 1.0 and Virtuoso's namespace. */
 export const VERSION_0_8 = "0.8" as const;
 /** Version 0.9 adds portable auxiliary-definition dependencies. */

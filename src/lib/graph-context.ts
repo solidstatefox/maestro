@@ -17,5 +17,4 @@ export function historyGraph(session: PersonalAuthSession | null | undefined) {
 }
 
 /** Private per-account graph for append-only Graph Server health history. */
-export const GRAPH_SERVER_STATUS_GRAPH_SUFFIX = "/graph/server-status" as const;
-export const graphServerStatusGraph = (base: string) => `${base}${GRAPH_SERVER_STATUS_GRAPH_SUFFIX}`;
+export const graphServerStatusGraph = (base: string) => resolveGraph(GRAPH.SERVER_STATUS, base);

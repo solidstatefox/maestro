@@ -67,5 +67,6 @@
   "tensor/specification.ttl": "tensor",
   "tensor/vocabulary.ttl": "tensor",
   "tensor/similarity/predicate.ttl": "tensor",
-  "graphserver-seed.ttl": "graphs"
+  "graphserver-seed.ttl": "graphs",
+  "sparql/builders.ttl": "builder"
 }

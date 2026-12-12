@@ -132,3 +132,11 @@ test("invalid Virtuoso BIF registry names are excluded without discarding other 
 test("capability discovery error popover occupies its own row above explanation and retry", () => {
   assert.match(sheet, /<div className="space-y-2">\s*<div className="flex items-center"><ErrorDetails prefix="Graph-server capability discovery" error=\{graphMetadataError\} \/><\/div>\s*<div className="flex items-center gap-2 text-xs">[\s\S]*?Capability discovery could not be completed\.[\s\S]*?<Button[\s\S]*?>Retry<\/Button>/);
 });
+
+test("BIF count and registry transport failures preserve independently discovered reasoning", () => {
+  assert.match(metadata, /const partialBifResult = async/);
+  assert.match(metadata, /countResult = await select\(endpoint, bifCountQuery\(\), signal, transport, requestTimeoutMs\);[\s\S]*?catch \(error\) \{\s*return partialBifResult\(error\);/);
+  assert.match(metadata, /bif:\{complete:false,functionCount:0,functions:\[\],issues:\[issue\]\}/);
+  assert.match(metadata, /reasoning,\s*bif:/);
+  assert.match(metadata, /registryFunctionCount: count, functions, issues: bifIssues/);
+});

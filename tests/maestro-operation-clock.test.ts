@@ -110,3 +110,15 @@ test("Results, alphabet and group-values requests use separate operation clocks"
   assert.match(page, /workspace\.groupValuesOperationClock/);
   assert.match(center, /workspace\.alphabetOperationClock/);
 });
+
+test("Group member requests have independent clocks and render the active request timer", () => {
+  const workspace = fs.readFileSync("src/canvas/utils/workspace-controller.tsx", "utf8");
+  const filter = fs.readFileSync("src/canvas/left/filter.tsx", "utf8");
+  const page = fs.readFileSync("src/canvas/tab/browse/page.tsx", "utf8");
+  assert.match(workspace, /groupMemberRequestClocks = useRef\(new Map<string, MaestroOperationClock>\(\)\)/);
+  assert.match(workspace, /const operationClock = createMaestroOperationClock\(\);[\s\S]*?groupMemberRequestClocks\.current\.set\(key, operationClock\)/);
+  assert.match(workspace, /group-members-fct[\s\S]*?X-Maestro-Operation-Clock/);
+  assert.match(workspace, /operationClock\.dispose\(\)/);
+  assert.match(filter, /operationClock\?: MaestroOperationClock/);
+  assert.match(page, /operationClock=\{members\.operationClock\}/);
+});

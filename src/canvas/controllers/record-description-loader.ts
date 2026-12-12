@@ -55,6 +55,7 @@ type Result = { error?: string; query?: string; incomplete?: boolean;
   categoryLinkedData?: RecordDescriptionResponse["categoryLinkedData"];
   graphServer?: RecordDescriptionResponse["graphServer"];
   linkedDataImportTriples?: Array<{subject:Binding;predicate:Binding;object:Binding}>;
+  categoryProperties?: {outgoing?: string[]; incoming?: string[]};
   results?: { bindings?: Array<Record<string, Binding> & { source?: Binding }> } };
 
 export async function loadRecordDescription(request: RecordDescriptionRequest): Promise<RecordDescriptionResponse> {
@@ -101,12 +102,24 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
       const safeIri = (value: string) => /^[a-z][a-z0-9+.-]*:[^\\s<>"{}|^\\x60\\\\]+$/i.test(value);
       if (safeIri(request.linkedDataGraph) && safeIri(value) && safeIri(typeFilter)) {
         const personal = await personalContext();
+        const outgoing = [...new Set(data.categoryProperties?.outgoing ?? [])].filter(safeIri);
+        const incoming = [...new Set(data.categoryProperties?.incoming ?? [])].filter(safeIri);
+        const alwaysOutgoing = [
+          "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
+          "http://www.w3.org/2000/01/rdf-schema#label",
+        ];
+        const outgoingPredicates = [...new Set([...outgoing, ...alwaysOutgoing])];
+        const predicateValues = (values: string[]) => values.length
+          ? `VALUES ?predicate { ${values.map(item => `<${item}>`).join(" ")} }` : "";
+        const hasCategoryPropertyScope = outgoing.length > 0 || incoming.length > 0;
+        const outgoingPattern = `{ <${value}> ?predicate ?object . ${hasCategoryPropertyScope ? predicateValues(outgoingPredicates) : ""} BIND(<${value}> AS ?subject) }`;
+        const incomingPattern = incoming.length
+          ? `{ ?subject ?predicate <${value}> . ${predicateValues(incoming)} BIND(<${value}> AS ?object) }`
+          : "";
         const personalQuery = `SELECT ?subject ?predicate ?object WHERE {
-          VALUES ?selectedCategory { <${typeFilter}> }
+          BIND(<${typeFilter}> AS ?selectedCategory)
           GRAPH <${request.linkedDataGraph}> {
-            { <${value}> ?predicate ?object . BIND(<${value}> AS ?subject) }
-            UNION
-            { ?subject ?predicate <${value}> . BIND(<${value}> AS ?object) }
+            ${[outgoingPattern, incomingPattern].filter(Boolean).join(" UNION ")}
           }
         }`;
         const personalRows = await selectPersonal(personalQuery, personal, signal, "RecordLinkedDataCategories");

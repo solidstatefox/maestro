@@ -13,7 +13,7 @@ const DB_NAME="maestro-sparql-builder-catalogue",DB_VERSION=1,STORE="catalogues"
 let dbPromise:Promise<IDBDatabase>|null=null;
 function openDb():Promise<IDBDatabase>{
  if(dbPromise)return dbPromise;
- dbPromise=new Promise((resolve,reject)=>{
+ dbPromise=new Promise<IDBDatabase>((resolve,reject)=>{
   if(typeof indexedDB==="undefined"){reject(new Error("IndexedDB is unavailable."));return;}
   const request=indexedDB.open(DB_NAME,DB_VERSION);
   request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains(STORE))request.result.createObjectStore(STORE,{keyPath:"key"});};

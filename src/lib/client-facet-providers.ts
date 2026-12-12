@@ -1,5 +1,5 @@
 "use client";
-import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+import { GRAPH, resolveGraph } from "@/constants";
 /** SHACL-selected Personal facet providers are discovered, validated and
  * approval-filtered exclusively in the browser and the user's RDF graphs. */
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";

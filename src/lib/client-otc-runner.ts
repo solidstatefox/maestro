@@ -1,7 +1,7 @@
 "use client";
 import { attributedSparqlFetch } from "@/lib/sparql-request-attribution";
 
-import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+import { GRAPH, resolveGraph } from "@/constants";
 /** Browser-owned OTC execution. The graph server supplies RDF, SPARQL and
  * persistence; Liquid/SHACL/LLM orchestration executes entirely in the SPA.
  * No Maestro-specific RPC is used. */

@@ -2,7 +2,7 @@ import { upstreamRequestDiagnostic } from "@/lib/endpoint-cooldown";
 import { facetCountProjection } from "@/lib/facet-count-projection";
 import { restoredDigestRecord, restoredDigestAuthorization, initialDigestIdentity, initialDigestRecord, staleDigestRecord, digestRecordAuthorization } from "@/lib/digest-auth";
 import { digestEndpoint } from "@/lib/digest-session-record";
-import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+import { GRAPH, resolveGraph } from "@/constants";
 import { currentProxyClient, withProxyClient } from "@/lib/maestro-proxy-client-preferences";
 import { weightMaestroQuery, type QueryPriority } from "@/lib/graph-server-query-scheduler";
 import { withProxyQueryTelemetry } from "@/lib/proxy-query-telemetry";

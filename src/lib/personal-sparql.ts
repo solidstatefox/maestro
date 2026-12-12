@@ -1,4 +1,4 @@
-import { GRAPH, resolveGraph, type GraphKey } from "@/lib/constants/graphs";
+import { GRAPH, resolveGraph, type GraphKey } from "@/constants";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { permittedGraphServerTarget, checkGraphServerDestination } from "./graph-server-target";

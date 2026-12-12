@@ -3,7 +3,7 @@
  * graph import sequence and talks to the graph server using SPARQL Update.
  * The Next.js host never reads graph/ at request time or seeds user accounts. */
 import { SPARQL_UPDATE_MAX_BYTES } from "../constants";
-import { GRAPH, resolveGraph, type GraphKey } from "@/lib/constants/graphs";
+import { GRAPH, resolveGraph, type GraphKey } from "@/constants";
 import { personalContext, selectPersonal, updatePersonal, type PersonalRows } from "@/lib/client-personal-sparql";
 import { invalidateClientStatusMachines } from "@/lib/status-machine-client";
 import { createBlankNodeLabelAllocator } from "@/lib/bnode";

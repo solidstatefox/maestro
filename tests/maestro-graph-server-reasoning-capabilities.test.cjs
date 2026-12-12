@@ -17,6 +17,7 @@ const metadataModule = { exports: {} };
 const metadataImports = {
   "@/lib/sparql-request-attribution": { attributedSparqlFetch: async () => new Response("{}", { status: 200 }) },
   "@/lib/constants/graphs": { GRAPH: {}, resolveGraph: value => value },
+  "@/constants": { GRAPH: {}, resolveGraph: value => value },
   "@/lib/client-personal-sparql": { personalContext: async () => null, selectPersonal: async () => null, updatePersonal: async () => null, askPersonal: async () => null },
   "@/lib/maestro-storage": { maestroStorageGetPersistent: async () => null, maestroStorageSetPersistent: async () => undefined },
   "pako": { deflate: value => value, inflate: value => value },

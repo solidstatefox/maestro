@@ -112,15 +112,18 @@ test("GraphDB builder omits descending producer ORDER BY but retains ascending o
       spongerOnModes: [], customInferenceRuleSets: false,
     },
   };
-  const compileForGraphDb = (attributes: string) => compileFctXmlToSparql(
-    sortedListCountXml(attributes), undefined, false, false, false, false,
+  const compileForGraphDb = (xml: string) => compileFctXmlToSparql(
+    xml, undefined, false, false, false, false,
     undefined, undefined, undefined, undefined, undefined, false, false, undefined,
     false, graphDbProfile,
   );
-  const descending = compileForGraphDb('sort-desc="?p"');
+  const descending = compileForGraphDb(sortedListCountXml('sort-desc="?p"'));
   assert.doesNotMatch(descending.query, /ORDER BY/i);
-  const ascending = compileForGraphDb('sort-asc="?p"');
+  const ascending = compileForGraphDb(sortedListCountXml('sort-asc="?p"'));
   assert.match(ascending.query, /ORDER BY ASC\\s*\\(\\?p\\)/);
+  const defaultResourceOrderXml = `<query xmlns="${BASE}" id="a" addr="$ALL$@https://example.org/sparql"><view type="list" limit="30" offset="0" sort-desc="STR(?a)"/></query>`;
+  const graphDbList = compileForGraphDb(defaultResourceOrderXml);
+  assert.doesNotMatch(graphDbList.query, /ORDER BY DESC\\s*\\(STR\\(\\?a\\)\\)/i);
   const portable = compileFctXmlToSparql(sortedListCountXml('sort-desc="?p"'));
   assert.match(portable.query, /ORDER BY DESC\\s*\\(\\?p\\)/);
 });

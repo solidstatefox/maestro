@@ -44,7 +44,7 @@ export async function setClientHidden(uri: string, enabled: boolean, signal?: Ab
 
 /** A query-hash graph is a persistent RDF bus. Never synthesize an Unseen
  * assertion just because the resource appeared in Results. */
-export async function recordClientLocatedPage(hash: string, uris: readonly string[], executionTime: string, signal?: AbortSignal): Promise<void> {
+export async function recordClientLocatedPage(hash: string, uris: readonly string[], executionTime: string, signal?: AbortSignal, operationClockId?: string): Promise<void> {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(executionTime) || !Number.isFinite(Date.parse(executionTime)))
     throw new Error("Invalid execution timestamp.");
   const unique = [...new Set(uris)];
@@ -66,5 +66,5 @@ export async function recordClientLocatedPage(hash: string, uris: readonly strin
         <http://purl.org/dc/terms/description> ${JSON.stringify(description)} .
     } }
     WHERE { VALUES ?s { ${unique.map(iri).join(" ")} }
-      OPTIONAL { GRAPH ${g} { ?s ${locatedPredicate} ?old } } }`, signal,undefined,"client-status-writes:recordClientLocatedPage",undefined,"view",{tab:"personal",ribbon:"session"});
+      OPTIONAL { GRAPH ${g} { ?s ${locatedPredicate} ?old } } }`, signal,undefined,"client-status-writes:recordClientLocatedPage",undefined,"view",{tab:"personal",ribbon:"session"},false,operationClockId);
 }

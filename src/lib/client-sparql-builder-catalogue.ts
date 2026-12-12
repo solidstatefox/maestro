@@ -1,6 +1,6 @@
 "use client";
 import { GRAPH, resolveGraph } from "@/constants";
-import { personalContext, selectPersonal, type PersonalRows } from "@/lib/client-personal-sparql";
+import { personalContext, selectPersonal, type PersonalRows, type PersonalTransportAuthority } from "@/lib/client-personal-sparql";
 import { setActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue, type SparqlBuilderDialect, type SparqlBuilderTemplate } from "./sparql-builder-catalogue-store";
 
 const NS="https://w3id.org/maestro/sparql-builder#";
@@ -84,20 +84,20 @@ function catalogueFromTriples(triples:readonly Triple[],digest:string):SparqlBui
   throw new Error("SPARQL builder default dialect must be the unknown/portable dialect.");
  return Object.freeze({version,defaultDialect,dialects:Object.freeze(dialects),templates:Object.freeze(templates),digest});
 }
-async function readPersonalCatalogue(signal?:AbortSignal):Promise<CacheRecord>{
+async function readPersonalCatalogue(signal?:AbortSignal,authority:PersonalTransportAuthority="view"):Promise<CacheRecord>{
  const ctx=await personalContext(),graph=resolveGraph(GRAPH.BUILDER,ctx.base),key=keyFor(ctx.session.graphStore,graph);
  const query=`SELECT ?s ?p ?o ?total WHERE {
   { SELECT (COUNT(*) AS ?total) WHERE { GRAPH <${graph}> { ?s ?p ?o } } }
   UNION { GRAPH <${graph}> { ?s ?p ?o } }
  } LIMIT ${MAX_TRIPLES+1}`;
- const rows=await selectPersonal(query,ctx,signal,"SparqlBuilderCatalogue:hydrate","personal-initialization",{tab:"personal",ribbon:"session"});
+ const rows=await selectPersonal(query,ctx,signal,"SparqlBuilderCatalogue:hydrate",authority,{tab:"personal",ribbon:"session"});
  const triples=validateTriples(rows),digest=await digestTriples(triples);
  return {key,endpoint:ctx.session.graphStore,graph,digest,triples,storedAt:Date.now()};
 }
 /** Startup hydration is intentionally source-first: Personal Graph Server -> IndexedDB -> memory. */
 export async function hydrateSparqlBuilderCatalogue(signal?:AbortSignal):Promise<SparqlBuilderCatalogue>{
  signal?.throwIfAborted();
- const record=await readPersonalCatalogue(signal);
+ const record=await readPersonalCatalogue(signal,"personal-initialization");
  signal?.throwIfAborted();
  const catalogue=catalogueFromTriples(record.triples,record.digest);
  await writeIndexed(record);signal?.throwIfAborted();
@@ -112,7 +112,7 @@ export async function getSparqlBuilderCatalogue(signal?:AbortSignal):Promise<Spa
  if(hot){const catalogue=catalogueFromTriples(hot.triples,hot.digest);setActiveSparqlBuilderCatalogue(catalogue);return catalogue;}
  const persisted=await readIndexed(key);
  if(persisted){signal?.throwIfAborted();memory.set(key,persisted);const catalogue=catalogueFromTriples(persisted.triples,persisted.digest);setActiveSparqlBuilderCatalogue(catalogue);return catalogue;}
- const source=await readPersonalCatalogue(signal),catalogue=catalogueFromTriples(source.triples,source.digest);
+ const source=await readPersonalCatalogue(signal,"view"),catalogue=catalogueFromTriples(source.triples,source.digest);
  await writeIndexed(source);signal?.throwIfAborted();memory.set(key,source);setActiveSparqlBuilderCatalogue(catalogue);return catalogue;
 }
 export function clearSparqlBuilderCatalogueCache():void{memory.clear();setActiveSparqlBuilderCatalogue(null);}

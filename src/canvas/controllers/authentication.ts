@@ -11,6 +11,7 @@ import type { EndpointOption } from "@/canvas/top/appbar";
 import type { FormEvent } from "react";
 import { graphForPrefix, personalWriteEndpoint, type AuthType, type PersonalAuthSession } from "@/lib/personal-auth";
 import { preparePersonalSeed, seedPersonalGraphs, type SeedPlan } from "@/lib/client-graph-seed";
+import { hydrateSparqlBuilderCatalogue } from "@/lib/client-sparql-builder-catalogue";
 import type { PersonalRows } from "@/lib/client-personal-sparql";
 import { loginConnectionMessage } from "@/lib/login-connection-error";
 import { hydratePersonalHttpOutcome } from "@/lib/personal-session-hint";
@@ -172,6 +173,8 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     // policy readiness. Reuse it while the authenticated seed check runs.
     if(saved.snapshot)deps.setManagedEndpoints(saved.snapshot.servers.map(asEndpointOption));
     const seed=await seedPersonalGraphs(attempt.signal,plan,bindings).catch(error=>{throw new Error(`Graph seed: ${error instanceof Error?error.message:String(error)}`);});
+    if(attempt.signal.aborted)return false;
+    await hydrateSparqlBuilderCatalogue(attempt.signal).catch(error=>{throw new Error(`SPARQL builder catalogue: ${error instanceof Error?error.message:String(error)}`);});
     if(attempt.signal.aborted)return false;
     let entries;
     if(saved.snapshot?.seedRevision===seed.revision && !seed.changedGraphs.length){

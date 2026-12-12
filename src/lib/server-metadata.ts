@@ -214,28 +214,45 @@ LIMIT 1`;
   };
 }
 
-/** Identify GraphDB through its documented Ontotext SYSINFO pseudo-graph.
- * A successful non-empty response with Ontotext system predicates is positive
- * vendor evidence; an empty or inaccessible graph is not. */
+/** Identify GraphDB through its documented Ontotext SYSINFO DESCRIBE result.
+ * The dedicated proxy operation only permits this exact read-only query and
+ * negotiates an RDF serialization; no general DESCRIBE endpoint is exposed. */
+type GraphDbSoftwareEvidence = { software: GraphServerSoftware; responseDigest: string };
 export async function graphDbSoftware(
   endpoint: string,
   signal?: AbortSignal,
   transport: SparqlTransport = attributedSparqlFetch,
   requestTimeoutMs = 0,
-): Promise<GraphServerSoftware | null> {
-  const query = `SELECT ?predicate ?value
-FROM <http://www.ontotext.com/SYSINFO>
-WHERE { ?subject ?predicate ?value }
-LIMIT 100`;
-  const rows = (await select(endpoint, query, signal, transport, requestTimeoutMs)).results?.bindings ?? [];
-  const evidence = rows.filter(row => /^https?:\\/\\/(?:www\\.)?ontotext\\.com\\//i.test(row.predicate?.value ?? ""));
-  if (!evidence.length) return null;
-  const versionRow = evidence.find(row => /(?:version|release|build)/i.test(row.predicate?.value ?? "") &&
-    /\\b\\d+\\.\\d+(?:\\.\\d+)?\\b/.test(row.value?.value ?? ""));
-  const buildRow = evidence.find(row => /build/i.test(row.predicate?.value ?? ""));
-  const version = versionRow?.value?.value?.match(/\\b\\d+\\.\\d+(?:\\.\\d+)?\\b/)?.[0] ??
-    evidence.map(row => row.value?.value ?? "").map(value => value.match(/\\b\\d+\\.\\d+\\.\\d+\\b/)?.[0]).find(Boolean) ?? null;
-  return { product: "GraphDB", version, buildDate: buildRow?.value?.value ?? "" };
+): Promise<GraphDbSoftwareEvidence | null> {
+  const query = "DESCRIBE <http://www.ontotext.com/SYSINFO> FROM <http://www.ontotext.com/SYSINFO>";
+  const requestBody = JSON.stringify({ addr: `@${endpoint}`, query, graphDbSysInfo: true });
+  const timeout = requestTimeoutMs > 0 ? AbortSignal.timeout(requestTimeoutMs) : undefined;
+  const response = await transport("/proxy/api/sparql", {
+    method: "POST",
+    headers: {
+      "x-maestro-debug-source": "urn:maestro:component:GraphServerMetadata",
+      "x-maestro-debug-component": "GraphServerMetadata",
+      "Content-Type": "application/json",
+    },
+    body: requestBody,
+    signal: timeout ? (signal ? AbortSignal.any([signal, timeout]) : timeout) : signal,
+  });
+  const raw = await response.text();
+  if (!response.ok) throw new Error(`GraphDB SYSINFO HTTP ${response.status}: ${raw.slice(0, 4000)}`);
+  let payload: { graphResult?: unknown; contentType?: unknown };
+  try { payload = JSON.parse(raw) as typeof payload; }
+  catch { throw new Error("GraphDB SYSINFO proxy returned invalid JSON."); }
+  if (typeof payload.graphResult !== "string") return null;
+  const graphResult = payload.graphResult;
+  const ontotextEvidence = /http:\/\/www\.ontotext\.com\/(?:owlim\/system#|SYSINFO)/i.test(graphResult);
+  if (!ontotextEvidence) return null;
+  const versionText = graphResult.match(/(?:[A-Za-z0-9_-]+:)?(?:version|release)\\s+(?:"([^"]+)"|'([^']+)'|([^;\\s.]+))/i)?.slice(1).find(Boolean) ??
+    graphResult.match(/<(?:[A-Za-z0-9_-]+:)?(?:version|release)[^>]*>\\s*([^<]+)</i)?.[1] ?? "";
+  const version = versionText.match(/\\b\\d+\\.\\d+(?:\\.\\d+)?\\b/)?.[0] ?? null;
+  const buildText = graphResult.match(/(?:[A-Za-z0-9_-]+:)?build(?:Number|Id)?\\s+(?:"([^"]+)"|'([^']+)'|([^;\\s.]+))/i)?.slice(1).find(Boolean) ??
+    graphResult.match(/<(?:[A-Za-z0-9_-]+:)?build(?:Number|Id)?[^>]*>\\s*([^<]+)</i)?.[1] ?? "";
+  const software: GraphServerSoftware = { product: "GraphDB", version, buildDate: buildText.trim() };
+  return { software, responseDigest: await digestText(graphResult) };
 }
 
 export async function graphServerDescription(
@@ -443,13 +460,13 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
       if (signal?.aborted) throw probeError;
       if (!hasUpstreamSparqlResponse(probeError)) throw probeError;
     }
-    software = graphDb ?? { product: "Generic SPARQL Server", version: null, buildDate: "" };
+    software = graphDb?.software ?? { product: "Generic SPARQL Server", version: null, buildDate: "" };
     onSoftware?.(software);
     const discoveredAt = new Date().toISOString();
     const payload = { schemaVersion: 4 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES,
       compilerCapabilities: EMPTY_COMPILER_CAPABILITIES,
       bif: { complete: true, functionCount: 0, registryFunctionCount: 0, functions: [] as BifFunctionMetadata[], issues: [] as {index:number;name:string;reason:string}[] },
-      responseDigest: await digestText(message) };
+      responseDigest: graphDb?.responseDigest ?? await digestText(message) };
     return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
   }
   // A successful but unrecognized sys_stat response is not positive vendor
@@ -468,7 +485,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     const payload = { schemaVersion: 4 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES,
       compilerCapabilities: EMPTY_COMPILER_CAPABILITIES,
       bif: { complete: true, functionCount: 0, registryFunctionCount: 0, functions: [] as BifFunctionMetadata[], issues: [] as {index:number;name:string;reason:string}[] },
-      responseDigest: await digestText(JSON.stringify(software)) };
+      responseDigest: graphDb?.responseDigest ?? await digestText(JSON.stringify(software)) };
     return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
   }
   onSoftware?.(software);

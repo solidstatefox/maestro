@@ -77,7 +77,7 @@ export function usePersonalRecordStatus({ enabled, results, selectedUri, results
   useEffect(() => {
     if (!enabled || !hash || !resultsReady || pageKey) return;
     const controller = new AbortController();
-    void readClientStatusFacetCounts(hash, controller.signal, operation.id)
+    void readClientStatusFacetCounts(hash, controller.signal)
       .then((facet) => { if (!controller.signal.aborted) { setFederatedCounts(facet.counts); setFederatedQuery(facet.sparql); } })
       .catch((error) => { if (!controller.signal.aborted) setError(error instanceof Error ? error.message : "Federated status count failed."); });
     return () => controller.abort();
@@ -122,7 +122,7 @@ export function usePersonalRecordStatus({ enabled, results, selectedUri, results
         // The browser's shared RDF/XState evaluator supplies effective page states.
         // Do not independently infer Unseen in a second React state machine.
         try {
-          const facet = await readClientStatusFacetCounts(hash, controller.signal);
+          const facet = await readClientStatusFacetCounts(hash, controller.signal, operation.id);
           if (!controller.signal.aborted) { setFederatedCounts(facet.counts); setFederatedQuery(facet.sparql); }
         } catch (e) { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "Authoritative Status count failed."); }
       } catch (e) { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "Could not load Status."); }

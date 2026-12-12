@@ -42,6 +42,7 @@ import { BUILTIN_ANALYSES, mergeAnalysisDiscoveryItems } from "@/lib/builtin-ana
 import { createMaestroAnalyzeDiscoveryController } from "@/lib/app-lifecycle/analyze-discovery";
 import { BoundedValueCache } from "@/lib/bounded-value-cache";
 import { createMaestroFacetRequestController } from "@/lib/app-lifecycle/facet-requests";
+import { createMaestroOperationClock, type MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 import { createMaestroNavigationTransactionController } from "@/lib/app-lifecycle/navigation-transaction";
 import { clientQueryFavorites } from "@/lib/client-query-favorites";
 import { discoverRecordServices } from "@/lib/client-record-services";
@@ -504,6 +505,7 @@ export function useWorkspaceController() {
   const [navigationTransactions] = useState(createMaestroNavigationTransactionController);
   useLayoutEffect(() => { navigationTransactions.start(); return () => navigationTransactions.stop(); }, [navigationTransactions]);
   const [facetRequests] = useState(createMaestroFacetRequestController);
+  const [categoryTreeClock,setCategoryTreeClock] = useState<MaestroOperationClock | null>(null);
   const facetRequestSnapshot = useSyncExternalStore(facetRequests.subscribe, facetRequests.getSnapshot, facetRequests.getSnapshot);
   useLayoutEffect(() => { facetRequests.startActor(); return () => facetRequests.stopActor(); }, [facetRequests]);
   // Close login-dependent overlays on confirmed logout. Capability gates in
@@ -5045,19 +5047,22 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
   useEffect(() => {
     if (!sharedExecutionReady) return;
     if (!categoriesTreeMode || (!search.trim() && !endpointReadyForQuery)) {
+      setCategoryTreeClock(null);
       setIsLoadingCategoryTree(false);
       setClassTreeEdges([]);
       return;
     }
     let cancelled = false;
     const controller = new AbortController();
+    const operationClock = createMaestroOperationClock();
+    setCategoryTreeClock(operationClock);
     setIsLoadingCategoryTree(true);
     const timer = window.setTimeout(() => {
       void (async () => {
         try {
           const response = await cachedFetchFct("/proxy/api/fct", {
             method: "POST",
-            headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...proxyDebugHeaders("facet-load", "FacetLoader:classes-hierarchy"), ...componentRetryHeaders(retryCategories) },
+            headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", "X-Maestro-Operation-Clock": operationClock.id, ...proxyDebugHeaders("facet-load", "FacetLoader:classes-hierarchy"), ...componentRetryHeaders(retryCategories) },
             body: queryWithoutPagingXml(FCT_VIEW_TYPES.CLASSES, false, true),
             signal: controller.signal,
           });
@@ -5084,7 +5089,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
         }
       })();
     }, 250);
-    return () => { cancelled = true; window.clearTimeout(timer); controller.abort(); setIsLoadingCategoryTree(false); };
+    return () => { cancelled = true; window.clearTimeout(timer); controller.abort(); operationClock.dispose(); setCategoryTreeClock(current => current === operationClock ? null : current); setIsLoadingCategoryTree(false); };
   }, [categoriesTreeMode, classFacetQueryXml, queryGraphServer, endpointReadyForQuery, queryRefreshRevision, retryCategories, sharedExecutionReady]);
 
   // Properties has a completely separate request lifecycle from Categories and Roles.

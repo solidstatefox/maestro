@@ -166,6 +166,7 @@ test("Personal facet request owns and disposes its own clock", () => {
   const request = facets.startPersonal(identity, "query-one");
   const stored = facets.getSnapshot().context.personal.get(identity);
   assert.ok(request.clock);
+  assert.ok(stored);
   assert.equal(stored.clock, request.clock);
   assert.equal(getMaestroOperationClock(request.clock.id), request.clock);
   request.settle("ready");

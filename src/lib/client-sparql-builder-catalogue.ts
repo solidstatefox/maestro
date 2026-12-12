@@ -58,13 +58,16 @@ function catalogueFromTriples(triples:readonly Triple[],digest:string):SparqlBui
  const methods=new Set(["buildTextMatch","buildTextExcerpt","buildResourceRank","buildTripleOptions","buildPrologue"]);
  const operations=new Set(["PortableSubstringMatch","VirtuosoBifContains","PlainStringExcerpt","VirtuosoSearchExcerpt","StringIriRank","VirtuosoLongIriRank","NoVendorTripleOptions","VirtuosoInputOptions","NoVendorDirectives","VirtuosoDefinePragmas"]);
  const capabilities=new Set(["BifContains","BifVector","BifSearchExcerpt","IriRank","InferenceRuleSets","SameAsValues"]);
+ const declaredCapabilities=new Set(types("Capability").map(id=>id.slice(NS.length)));
  const catalogueSubject=NS+"catalogue",version=one(catalogueSubject,"catalogueVersion");
  const defaultDialect=one(catalogueSubject,"defaultDialect");
- if(version!=="1"||!types("Catalogue").includes(catalogueSubject)||!types("CapabilityFallbackPolicy").includes(one(catalogueSubject,"unknownCapabilityPolicy")))
+ const fallbackPolicy=one(catalogueSubject,"unknownCapabilityPolicy");
+ const evidencePolicy=one(catalogueSubject,"capabilityEvidencePolicy");
+ if(version!=="1"||!types("Catalogue").includes(catalogueSubject)||!types("CapabilityFallbackPolicy").includes(fallbackPolicy)||fallbackPolicy!==NS+"UsePortableDefault"||!types("CapabilityEvidencePolicy").includes(evidencePolicy)||evidencePolicy!==NS+"PositiveVerifiedEvidenceOnly")
   throw new Error("Unsupported or unsafe SPARQL builder catalogue version/policy.");
  const templates:SparqlBuilderTemplate[]=types("Template").map(id=>{
   const method=one(id,"method"),operation=one(id,"operation"),required=values(id,"requiresCapability").map(value=>value.slice(NS.length));
-  if(!methods.has(method)||!operation.startsWith(NS)||!operations.has(operation.slice(NS.length))||required.some(cap=>!capabilities.has(cap)))
+  if(!methods.has(method)||!operation.startsWith(NS)||!operations.has(operation.slice(NS.length))||required.some(cap=>!capabilities.has(cap)||!declaredCapabilities.has(cap)))
    throw new Error(`Builder template ${id} contains an unknown method, operation, or capability.`);
   const fallback=values(id,"fallback");
   if(fallback.length>1)throw new Error(`Builder template ${id} has multiple fallbacks.`);
@@ -82,6 +85,10 @@ function catalogueFromTriples(triples:readonly Triple[],digest:string):SparqlBui
  });
  if(!dialects.some(d=>d.id===defaultDialect)||!dialects.some(d=>d.brand==="unknown"&&d.id===defaultDialect))
   throw new Error("SPARQL builder default dialect must be the unknown/portable dialect.");
+ for(const dialect of dialects)for(const method of methods){
+  if(!dialect.templates.some(id=>templates.some(template=>template.id===id&&template.method===method)))
+   throw new Error("SPARQL builder dialect omits required method "+method+".");
+ }
  return Object.freeze({version,defaultDialect,dialects:Object.freeze(dialects),templates:Object.freeze(templates),digest});
 }
 async function readPersonalCatalogue(signal?:AbortSignal,authority:PersonalTransportAuthority="view"):Promise<CacheRecord>{

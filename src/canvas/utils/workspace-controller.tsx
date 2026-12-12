@@ -11531,6 +11531,7 @@ useEffect(() => {
     setPolicyApprovalRevision,
     queryContextReady,
     queryContextLoading: queryContext.loading,
+    queryContextClock: queryContextController.getClock() ?? undefined,
     queryContextReport: queryContext.report,
     queryContextError: queryContext.error,
     queryMatchedProviders: queryContext.matchedProviders,

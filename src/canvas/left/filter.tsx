@@ -19,7 +19,7 @@ import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
 import { cachedFetchFct, maestroQueryFetch } from "@/lib/client-query-cache";
 import { setMaestroIncompleteResults } from "@/lib/maestro-incomplete-results";
 import { componentRetryHeaders, useMaestroComponentRetry } from "@/lib/maestro-component-retry";
-import { createMaestroOperationClock, type MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
+import { createMaestroOperationClock, resetMaestroQueryExecutionScope, type MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 import { configuredTimeoutMs } from "@/lib/maestro-query-timeouts";
 import { shortenCount } from "@/lib/utils";
 import { ordinaryFctExecutionTree } from "@/lib/fct-execution-tree";

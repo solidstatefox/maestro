@@ -572,7 +572,7 @@ export function getCachedGraphServerMetadata(endpoint: string): GraphServerMetad
 /** Hydrate or replace the process-local catalog from a validated source. */
 export function rememberGraphServerMetadata(metadata: GraphServerMetadata): void {
   if (metadata.schemaVersion !== 3 || metadata.reasoning?.complete !== true || metadata.bif.functionCount !== metadata.bif.functions.length)
-    throw new Error("Only a complete Graph Server metadata catalog can be cached.");
+    throw new Error("Graph Server metadata must have a consistent validated BIF function count before caching.");
   graphServerMetadataCache.set(metadata.endpoint.trim(), metadata);
 }
 
@@ -775,7 +775,7 @@ export async function readPersistedGraphServerMetadata(endpoint: string, signal:
     return parsed;
   } catch { return null; }
 }
-/** Replace the RDF metadata only after a complete, digest-verified introspection. */
+/** Replace the RDF metadata only after a digest-verified introspection; partial BIF catalogs retain their valid entries and issue diagnostics. */
 export async function persistGraphServerMetadata(metadata: GraphServerMetadata, signal: AbortSignal,
   scope: MaestroQueryScope): Promise<void> {
   if (metadata.reasoning?.complete !== true || metadata.bif.functionCount !== metadata.bif.functions.length)

@@ -174,3 +174,33 @@ test("Personal facet request owns and disposes its own clock", () => {
   assert.equal(getMaestroOperationClock(request.clock.id), null);
   facets.stopActor();
 });
+
+test("Perspective discovery and render each own a separate operation clock", () => {
+  const discovery = fs.readFileSync("src/lib/app-lifecycle/view-discovery.ts", "utf8");
+  const reads = fs.readFileSync("src/lib/personal-sparql-reads.ts", "utf8");
+  const catalog = fs.readFileSync("src/lib/app-lifecycle/provider-catalog.ts", "utf8");
+  const workspace = fs.readFileSync("src/canvas/utils/workspace-controller.tsx", "utf8");
+  const ribbon = fs.readFileSync("src/canvas/tab/view/ribbon.tsx", "utf8");
+  const view = fs.readFileSync("src/canvas/tab/view/view-components.tsx", "utf8");
+  assert.match(discovery, /clock: MaestroOperationClock \| null/);
+  assert.match(discovery, /input\.execute\(owned, input\.operationClockId\)/);
+  assert.match(reads, /operationClockId\?:string/);
+  assert.match(catalog, /clock:createMaestroOperationClock\(\)/);
+  assert.match(catalog, /input\.execute\(signal,input\.operationClockId\)/);
+  assert.match(workspace, /viewDiscoveryClock: viewDiscoveryController\.getClock\(\)/);
+  assert.match(workspace, /viewRenderClock: viewRenderController\.getClock\(\)/);
+  assert.match(ribbon, /operationClock=\{viewDiscoveryClock\}/);
+  assert.match(view, /operationClock=\{viewRenderClock\}/);
+});
+
+test("Analyze table rendering and Record service invocations own clocks", () => {
+  const workspace = fs.readFileSync("src/canvas/utils/workspace-controller.tsx", "utf8");
+  const analyze = fs.readFileSync("src/canvas/tab/analyze/page.tsx", "utf8");
+  const services = fs.readFileSync("src/lib/client-record-service-invocation.ts", "utf8");
+  const recordPane = fs.readFileSync("src/canvas/right/pane.tsx", "utf8");
+  assert.match(workspace, /const operationClock = createMaestroOperationClock\(\);[\s\S]*?operationClock\.start\(\);[\s\S]*?analysisOperationClock/);
+  assert.match(workspace, /invokeClientRecordService\([\s\S]*?controller\.signal,operationClock\.id/);
+  assert.match(services, /operationClockId\?:string/);
+  assert.match(analyze, /operationClock=\{workspace\.analysisOperationClock\}/);
+  assert.match(recordPane, /operationClock=\{result\.operationClock\}/);
+});

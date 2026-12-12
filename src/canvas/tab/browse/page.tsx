@@ -72,7 +72,7 @@ export function BrowseGroupsCanvas({ workspace }: { workspace: WorkspaceControll
                 <div id="central-panel-groups" role="tabpanel" aria-labelledby="central-tab-groups" className="flex min-h-0 flex-1 flex-col overflow-hidden">
                   {groupByOptions.length > 0 ? (
                     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-                      {groupValuesLoading ? <p className="m-3 shrink-0 rounded-md border border-dashed p-4 text-sm text-muted-foreground"><ElapsedStatus label="Loading group values" category="groups" /></p> : null}
+                      {groupValuesLoading ? <p className="m-3 shrink-0 rounded-md border border-dashed p-4 text-sm text-muted-foreground"><ElapsedStatus label="Loading group values" category="groups" operationClock={workspace.groupValuesOperationClock ?? undefined} /></p> : null}
                       {groupValuesError ? <ErrorDetails prefix="Grouped results" error={groupValuesError} /> : null}
                       {!groupValuesLoading && !groupValuesError && groupValues.length === 0 && !(isGroupByCategory && isLoadingClasses) ? <p className="m-3 shrink-0 rounded-md border border-dashed p-4 text-sm text-muted-foreground">No values found for this relationship in the current scope.</p> : null}
                       <div className="min-w-0 flex-1 overflow-y-auto p-3">

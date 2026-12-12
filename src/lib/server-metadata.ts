@@ -282,8 +282,16 @@ export type BifFunctionMetadata = {
   flags: Record<string, BifMetadataTerm | null>;
   raw: Record<string, BifMetadataTerm | BifMetadataTerm[] | null>;
 };
-export type GraphServerCompilerCapabilities = { iriRank: boolean; bifContains: boolean; bifVector: boolean; bifSearchExcerpt: boolean };
-const EMPTY_COMPILER_CAPABILITIES: GraphServerCompilerCapabilities = { iriRank: false, bifContains: false, bifVector: false, bifSearchExcerpt: false };
+export type GraphServerCompilerCapabilities = {
+  iriRank: boolean; bifContains: boolean; bifVector: boolean; bifSearchExcerpt: boolean;
+  inferenceRuleSets: string[]; sameAsValues: string[]; ifpValues: string[];
+  spongerModes: string[]; spongerOnModes: string[]; customInferenceRuleSets: boolean;
+};
+const EMPTY_COMPILER_CAPABILITIES: GraphServerCompilerCapabilities = {
+  iriRank: false, bifContains: false, bifVector: false, bifSearchExcerpt: false,
+  inferenceRuleSets: [], sameAsValues: [], ifpValues: [], spongerModes: [], spongerOnModes: [],
+  customInferenceRuleSets: false,
+};
 export type GraphServerMetadata = {
   schemaVersion: 3; endpoint: string; discoveredAt: string; software: GraphServerSoftware;
   compilerCapabilities?: GraphServerCompilerCapabilities;
@@ -463,7 +471,15 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   onPhase?.("Probing inference, Same As, IFP and Sponger options");
   const reasoning = await discoverGraphServerReasoningCapabilities(endpoint, signal, transport, requestTimeoutMs);
   onPhase?.("Probing optional SPARQL compiler capabilities");
-  const compilerCapabilities = await discoverGraphServerCompilerCapabilities(endpoint, signal, transport, requestTimeoutMs);
+  const compilerCapabilities = {
+    ...await discoverGraphServerCompilerCapabilities(endpoint, signal, transport, requestTimeoutMs),
+    inferenceRuleSets: reasoning.inferenceRuleSets,
+    sameAsValues: reasoning.sameAsValues,
+    ifpValues: reasoning.ifpValues,
+    spongerModes: reasoning.spongerModes,
+    spongerOnModes: reasoning.spongerOnModes,
+    customInferenceRuleSets: reasoning.customInferenceRuleSets,
+  };
   onPhase?.("Enumerating the Virtuoso BIF catalog");
   const partialBifResult = async (error: unknown, responseDigest = ""): Promise<GraphServerMetadata> => {
     if (signal?.aborted) throw error;
@@ -657,7 +673,10 @@ export function rememberGraphServerMetadata(metadata: GraphServerMetadata): void
 
 function validateGraphServerMetadata(metadata: GraphServerMetadata, endpoint: string): Promise<boolean> {
   if (metadata.schemaVersion !== 3 || metadata.endpoint !== endpoint ||
-      (metadata.compilerCapabilities !== undefined && !["iriRank","bifContains","bifVector","bifSearchExcerpt"].every(key => typeof metadata.compilerCapabilities?.[key as keyof GraphServerCompilerCapabilities] === "boolean")) ||
+      (metadata.compilerCapabilities !== undefined && (
+        !["iriRank","bifContains","bifVector","bifSearchExcerpt","customInferenceRuleSets"].every(key => typeof metadata.compilerCapabilities?.[key as keyof GraphServerCompilerCapabilities] === "boolean") ||
+        !["inferenceRuleSets","sameAsValues","ifpValues","spongerModes","spongerOnModes"].every(key => Array.isArray(metadata.compilerCapabilities?.[key as keyof GraphServerCompilerCapabilities]))
+      )) ||
       metadata.reasoning?.complete !== true || !Array.isArray(metadata.reasoning.inferenceRuleSets) || !Array.isArray(metadata.reasoning.sameAsValues) || !Array.isArray(metadata.reasoning.ifpValues) || !Array.isArray(metadata.reasoning.spongerModes) || typeof metadata.bif?.complete !== "boolean" || !Array.isArray(metadata.bif.functions) ||
       metadata.bif.functionCount !== metadata.bif.functions.length ||
       (metadata.bif.registryFunctionCount !== undefined && (!Number.isSafeInteger(metadata.bif.registryFunctionCount) || metadata.bif.registryFunctionCount < metadata.bif.functionCount))) return Promise.resolve(false);

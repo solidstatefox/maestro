@@ -915,14 +915,14 @@ function compileConstraints(
       // merge-values is an explicit population-preserving enrichment view.
       // Its added columns are never FCT WHERE constraints. list-values has
       // no such exception and retains ordinary AND/uid selection.
-      // Every relationship is an FCT constraint, regardless of who added it.
+      // Every other relationship is an FCT constraint, regardless of who added it.
       // A root-level isLabel property with no children is a label declaration,
       // not a population constraint. Its value is fetched only through the
       // opt-in OPTIONAL label-sort patterns, so resources lacking that label
       // remain in the Browse population. A property with values or a nested
       // view remains an ordinary FCT constraint.
       if (ancestors.length === 1 && node.name === "property" &&
-          /^(true|1|yes)$/i.test(node.attributes.isLabel ?? "") && node.children.length === 0) continue;
+          /^(true|1|yes)$/i.test(node.attributes.isLabel ?? "") && node.children.length === 0 && !node.attributes.rid && !node.attributes.uid) continue;
       const predicate = iri(node.attributes.iri ?? "", node.iriContext);
       if (!predicate) {
         errors.push(`The FCT <${node.name}> node has a missing or invalid IRI.`);

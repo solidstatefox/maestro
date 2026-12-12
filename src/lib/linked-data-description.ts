@@ -21,28 +21,6 @@ const MAX_REDIRECTS = 5;
 const REQUEST_TIMEOUT_MS = 20_000;
 const ACCEPT = "text/turtle, application/rdf+xml;q=0.9, application/n-triples;q=0.8, text/n3;q=0.7, application/ld+json;q=0.65, application/trig;q=0.6, application/n-quads;q=0.5";
 
-/**
- * DBpedia's /page/ path is an HTML document URL, not its Linked Data entity
- * identifier. Map only this exact DBpedia host/path convention to /resource/
- * for RDF content negotiation, while retaining both HTTP and HTTPS entity
- * spellings because DBpedia RDF datasets commonly use the HTTP namespace.
- */
-export function dbpediaPageResourceIris(iri: string): { requestUrl: string; resourceIris: string[] } | null {
-  try {
-    const page = new URL(iri);
-    if (page.hostname.toLowerCase() !== "dbpedia.org" || !page.pathname.startsWith("/page/")) return null;
-    const resourcePath = page.pathname.replace(/^\/page\//, "/resource/");
-    if (resourcePath === "/resource/" || resourcePath.includes("/../")) return null;
-    const httpsResource = new URL(page.toString());
-    httpsResource.protocol = "https:";
-    httpsResource.pathname = resourcePath;
-    httpsResource.search = "";
-    const httpResource = new URL(httpsResource.toString());
-    httpResource.protocol = "http:";
-    return { requestUrl: httpsResource.toString(), resourceIris: [httpsResource.toString(), httpResource.toString()] };
-  } catch { return null; }
-}
-
 function parserExtension(contentType: string): string | null {
   const mime = contentType.split(";", 1)[0].trim().toLowerCase();
   if (mime === "text/turtle" || mime === "application/x-turtle") return ".ttl";
@@ -154,8 +132,7 @@ export function discoverLinkedDataCategoryProperties(
 export async function fetchLinkedDataDescription(iri: string, requestSignal: AbortSignal): Promise<LinkedDataDescription> {
   let requested: URL;
   try { requested = new URL(iri); } catch { return { status: "skipped", triples: [] }; }
-  const dbpediaResource = dbpediaPageResourceIris(iri);
-  const requestUrl = new URL(dbpediaResource?.requestUrl ?? requested);
+  const requestUrl = new URL(requested);
   requestUrl.hash = "";
   if (!(requestUrl.protocol === "http:" || requestUrl.protocol === "https:") || !permittedGraphServerTarget(requestUrl.toString())) {
     return { status: "skipped", triples: [] };
@@ -202,47 +179,10 @@ export async function fetchLinkedDataDescription(iri: string, requestSignal: Abo
       } else {
         parsed = await parseRdfDocument(body, extension, finalUrl) as LinkedDataTriple[];
       }
-      // A redirected document may describe its final URI rather than the
-      // original alias. Preserve the requested fragment when checking both.
-      const redirectedResource = finalUrl + requested.hash;
-      const targetIris = new Set([iri, ...(dbpediaResource?.resourceIris ?? []), redirectedResource]);
-      // Retain direct statements about the requested resource and declarations
-      // that refer to its directly advertised superclass/equivalent class.
-      const classLinks = new Set([RDFS_SUBCLASS, OWL_EQUIVALENT_CLASS]);
-      const relatedClasses = new Set(targetIris);
-      let expanded = true;
-      while (expanded) {
-        expanded = false;
-        for (const triple of parsed) {
-          if (triple.subject.termType === "NamedNode" && relatedClasses.has(triple.subject.value) &&
-              classLinks.has(triple.predicate.value) && triple.object.termType === "NamedNode" &&
-              !relatedClasses.has(triple.object.value)) {
-            relatedClasses.add(triple.object.value);
-            expanded = true;
-          }
-        }
-      }
-      const direct = parsed.filter(triple =>
-        (triple.subject.termType === "NamedNode" && targetIris.has(triple.subject.value)) ||
-        (triple.object.termType === "NamedNode" && relatedClasses.has(triple.object.value)));
-      const included = new Set(direct);
-      const blankNodes = new Set(direct
-        .filter(triple => triple.subject.termType === "NamedNode" && targetIris.has(triple.subject.value) &&
-          triple.object.termType === "BlankNode")
-        .map(triple => triple.object.value));
-      const queue = [...blankNodes];
-      for (let index = 0; index < queue.length; index++) {
-        const current = queue[index];
-        for (const triple of parsed) {
-          if (triple.subject.termType !== "BlankNode" || triple.subject.value !== current || included.has(triple)) continue;
-          included.add(triple);
-          if (triple.object.termType === "BlankNode" && !blankNodes.has(triple.object.value)) {
-            blankNodes.add(triple.object.value);
-            queue.push(triple.object.value);
-          }
-        }
-      }
-      const triples = [...included];
+      // The RDF representation is authoritative. Statement subjects need not
+      // equal the retrieval URI or final representation URL, so retain the
+      // complete parsed document without provider-specific IRI rewriting.
+      const triples = parsed;
       return { status: "complete", requestedUrl: iri, finalUrl, triples };
     }
     throw new Error("Linked Data redirect limit exceeded.");

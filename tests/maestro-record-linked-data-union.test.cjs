@@ -18,6 +18,8 @@ test("Record performs bounded Linked Data lookup only when opted in and unions R
   assert.match(helper, /await checkGraphServerDestination\(url\)/);
   assert.match(helper, /MAX_REDIRECTS = 5/);
   assert.match(helper, /MAX_DOCUMENT_BYTES = 1_000_000/);
+  assert.doesNotMatch(helper, /dbpedia/i);
+  assert.match(helper, /const triples = parsed;/);
   assert.match(helper, /application\/ld\+json/);
 });
 

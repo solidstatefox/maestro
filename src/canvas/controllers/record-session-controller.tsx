@@ -174,7 +174,7 @@ export function useRecordPivotWorkspace(
                     graphs: selectedGraphs,
                   });
                   if (request.signal.aborted) return;
-                  data = { ...categoryData, linkedData: data.linkedData };
+                  data = { ...categoryData, linkedData: data.linkedData, linkedDataImportTriples: data.linkedDataImportTriples };
                 }
               } catch (error) {
                 if (request.signal.aborted) return;

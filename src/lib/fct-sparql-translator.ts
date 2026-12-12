@@ -14,9 +14,8 @@ import type { TensorEvidenceProjection } from "./tensor/evidence";
 import { sankeyEvidencePaths } from "./sankey-evidence";
 import { fctVar, fctOutputVar, fctTextValueVar, fctTextPredicateVar, fctTextResourceTypeVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
 import { createFctIriContext, type FctIriContext } from "./fct-iri";
-import type { VirtuosoPragma } from "./virtuoso-query-pragmas";
 import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";
-import { createSparqlBuilder, type SparqlBuilder } from "./sparql-builder";
+import { createSparqlBuilder, type SparqlBuilder, type SparqlBuilderDirective } from "./sparql-builder";
 
 type XmlNode = {
   name: string;
@@ -126,7 +125,7 @@ type FctValueReferenceResolver = {
 
 type SparqlProjection = { expression: SparqlExpression; as?: SparqlTerm };
 type SparqlOrder = { expression: SparqlExpression; direction: "ASC" | "DESC" };
-type SparqlDirective = VirtuosoPragma;
+type SparqlDirective = SparqlBuilderDirective;
 type SparqlSelectQuery = {
   kind: "select" | "describe" | "ask";
   describe?: SparqlTerm;

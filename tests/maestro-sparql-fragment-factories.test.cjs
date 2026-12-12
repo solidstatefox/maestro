@@ -45,3 +45,31 @@ test('Sheet metadata probes and persists the canonical Virtuoso BIF namespace an
  assert.match(metadata,/iriRank/);
  assert.doesNotMatch(metadata,/PREFIX bif: <bif:>/);
 });
+
+test('Virtuoso pragmas are emitted only for positively verified Sheet capabilities',()=>{
+ const f=load('src/lib/sparql-fragment-factories.ts');
+ const m=load('src/lib/virtuoso-query-pragmas.ts',{'./sparql-fragment-factories':f});
+ const attrs={inference:'urn:rules', 'same-as':'SAME_AS_S', ifp:'IFP_S', sponger:'soft', 'sponger-on':'describe'};
+ assert.deepEqual(m.buildVirtuosoPragmas(attrs,true),[]);
+ const graphdb={endpoint:'https://g.example/sparql',software:{product:'GraphDB',version:'8.8.0'},capabilities:{iriRank:false,bifContains:false,bifVector:false,bifSearchExcerpt:false,inferenceRuleSets:[],sameAsValues:[],ifpValues:[],spongerModes:[],spongerOnModes:[],customInferenceRuleSets:false}};
+ assert.deepEqual(m.buildVirtuosoPragmas(attrs,true,graphdb),[]);
+ const virtuoso={endpoint:'https://v.example/sparql',software:{product:'Virtuoso',version:'07.20.3230'},capabilities:{iriRank:true,bifContains:true,bifVector:true,bifSearchExcerpt:true,inferenceRuleSets:['urn:rules'],sameAsValues:['SAME_AS_S'],ifpValues:['IFP_S'],spongerModes:['soft'],spongerOnModes:['describe'],customInferenceRuleSets:false}};
+ const pragmas=m.buildVirtuosoPragmas(attrs,true,virtuoso);
+ assert.deepEqual(pragmas.map(x=>x.name),['input:inference','input:same-as','input:ifp','get:soft']);
+});
+
+test('GraphDB identification uses the documented Ontotext SYSINFO pseudo-graph and never enables Virtuoso extensions',()=>{
+ const metadata=read('src/lib/server-metadata.ts');
+ assert.match(metadata,/FROM <http:\/\/www\.ontotext\.com\/SYSINFO>/);
+ assert.match(metadata,/product: "GraphDB"/);
+ assert.match(metadata,/compilerCapabilities: EMPTY_COMPILER_CAPABILITIES/);
+ assert.match(metadata,/graphDbSoftware\(endpoint/);
+});
+
+test('Personal Perspective provider discovery explicitly declares mui prefix',()=>{
+ const source=read('src/lib/personal-sparql-reads.ts');
+ const start=source.indexOf('export function buildAnalysisDiscoverySparql');
+ const end=source.indexOf('export function buildViewDiscoverySparql',start);
+ assert.ok(start>=0 && end>start);
+ assert.match(source.slice(start,end),/PREFIX[^\n]*mui:/);
+});

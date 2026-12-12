@@ -491,7 +491,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     const issue = {index:-1,name:"",reason};
     onBifBatchError?.({phase:"discovery",start:-1,end:-1,error});
     const discoveredAt = new Date().toISOString();
-    const payload = {schemaVersion:3 as const,endpoint,discoveredAt,software,reasoning,compilerCapabilities,
+    const payload = {schemaVersion:4 as const,endpoint,discoveredAt,software,reasoning,compilerCapabilities,
       bif:{complete:false,functionCount:0,functions:[] as BifFunctionMetadata[],issues:[issue]},
       responseDigest:await digestText([responseDigest,reason].join("\\n"))};
     return {...payload,metadataDigest:await digestText(JSON.stringify(payload))};

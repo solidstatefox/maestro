@@ -36,7 +36,7 @@ const HANDSHAKE_MS = 1500;
 let sharedStream: SharedStream | null = null;
 
 function finishSubscriber(listener: Subscriber): void {
-  for (const _queryId of listener.running) getMaestroOperationClock(listener.operationClockId)?.complete();
+  for (let index = 0; index < listener.running.size; index++) getMaestroOperationClock(listener.operationClockId)?.complete();
   listener.running.clear();
   listener.completedBeforeDispatch.clear();
 }

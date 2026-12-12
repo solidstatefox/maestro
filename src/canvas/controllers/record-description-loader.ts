@@ -113,8 +113,8 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
           ? `VALUES ?predicate { ${values.map(item => `<${item}>`).join(" ")} }` : "";
         const hasCategoryPropertyScope = outgoing.length > 0 || incoming.length > 0;
         const outgoingPattern = `{ <${value}> ?predicate ?object . ${hasCategoryPropertyScope ? predicateValues(outgoingPredicates) : ""} BIND(<${value}> AS ?subject) }`;
-        const incomingPattern = incoming.length
-          ? `{ ?subject ?predicate <${value}> . ${predicateValues(incoming)} BIND(<${value}> AS ?object) }`
+        const incomingPattern = incoming.length || !hasCategoryPropertyScope
+          ? `{ ?subject ?predicate <${value}> . ${hasCategoryPropertyScope ? predicateValues(incoming) : ""} BIND(<${value}> AS ?object) }`
           : "";
         const personalQuery = `SELECT ?subject ?predicate ?object WHERE {
           BIND(<${typeFilter}> AS ?selectedCategory)

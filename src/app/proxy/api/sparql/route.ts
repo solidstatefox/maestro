@@ -634,9 +634,9 @@ async function handlePost(request: Request) {
       if (response?.status === 200 && !partialUpstream && parsed && hasRecordColumns) setQueryCache(result!.key, responseText);
       const localBindings = graphServerError ? [] : parsed?.results.bindings ?? [];
 
-      // Linked Data dereferencing is additive to the graph-server SELECT. It
-      // runs for every URI Record, even when local rows exist or the local
-      // endpoint failed; an external failure never discards local data.
+      // Linked Data dereferencing is an explicitly opted-in additive
+      // source for URI Records; a dereference failure never discards the
+      // graph-server-backed Record.
       const linkedDataPromise: Promise<LinkedDataDescription> = termType === "uri" && includeLinkedData === true
         ? fetchLinkedDataDescription(iri as string, request.signal)
         : Promise.resolve({ status: "skipped", requestedUrl: "", triples: [] });

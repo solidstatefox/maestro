@@ -22,14 +22,14 @@ export function uriBurnerStylePrefix(resourceUri: string): string {
 
 /** Keep the original resource URI visible and reversible in the graph path. */
 export function linkedDataRecordGraphIri(personalGraphBase: string, resourceUri: string): string {
-  const base = personalGraphBase.trim().replace(/\\/+$/, "");
-  if (!/^[a-z][a-z0-9+.-]*:[^\\s<>"{}|^\x60\\\\]+$/i.test(base))
+  const base = personalGraphBase.trim().replace(/\/+$/, "");
+  if (!/^[a-z][a-z0-9+.-]*:[^\s<>"{}|^\x60\\]+$/i.test(base))
     throw new Error("The Personal Graph Server base IRI is invalid.");
   return `${base}/dref/${uriBurnerStylePrefix(resourceUri)}`;
 }
 
 function iri(value: string): string {
-  if (!/^[a-z][a-z0-9+.-]*:[^\\s<>"{}|^\x60\\\\]+$/i.test(value))
+  if (!/^[a-z][a-z0-9+.-]*:[^\s<>"{}|^\x60\\]+$/i.test(value))
     throw new Error("A Linked Data triple contains an invalid IRI.");
   return `<${value}>`;
 }
@@ -74,10 +74,10 @@ export function buildLinkedDataImportUpdates(graphIri: string, resourceUri: stri
   ];
   if (ordered.length) updates.push(`INSERT DATA {
     GRAPH ${graph} {
-      ${ordered.map(tripleLine).join("\\n      ")}
+      ${ordered.map(tripleLine).join("\n      ")}
     }
     GRAPH ${provenanceGraph} {
-      ${statements.join("\\n      ")}
+      ${statements.join("\n      ")}
     }
   }`);
   return updates;

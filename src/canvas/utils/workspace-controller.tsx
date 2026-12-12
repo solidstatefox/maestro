@@ -4838,6 +4838,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
   // "Group members have not been loaded." Do not tie request cancellation to
   // incidental React renders, transient facet changes, or list reordering.
   const groupMemberRequestControllers = useRef(new Map<string, AbortController>());
+  const groupMemberRequestClocks = useRef(new Map<string, MaestroOperationClock>());
   const groupMemberScope = JSON.stringify([
     queryXml, selectedGroupByOption?.key ?? "", selectedGroupByOption?.nodeId ?? "",
     resultsBatchSize, queryRefreshRevision,
@@ -4847,11 +4848,15 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
     activeGroupMemberScope.current = groupMemberScope;
     for (const request of groupMemberRequestControllers.current.values()) request.abort();
     groupMemberRequestControllers.current.clear();
+    for (const clock of groupMemberRequestClocks.current.values()) clock.dispose();
+    groupMemberRequestClocks.current.clear();
     groupMemberRequestStates.current.clear();
     setGroupMembers({});
     return () => {
       for (const request of groupMemberRequestControllers.current.values()) request.abort();
       groupMemberRequestControllers.current.clear();
+      for (const clock of groupMemberRequestClocks.current.values()) clock.dispose();
+      groupMemberRequestClocks.current.clear();
       groupMemberRequestStates.current.clear();
     };
   }, [groupMemberScope, groupsPresentationReady]);
@@ -4873,10 +4878,12 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
       const key = `${selectedGroupByOption.key}::${groupValueKey(groupValue)}`;
       if (groupMemberRequestControllers.current.has(key) || groupMembers[key]) continue;
       const requestController = new AbortController();
+      const operationClock = createMaestroOperationClock();
       groupMemberRequestControllers.current.set(key, requestController);
+      groupMemberRequestClocks.current.set(key, operationClock);
       groupMemberRequestStates.current.set(key, "loading");
       setGroupMembers(current => ({ ...current, [key]: {
-        results: current[key]?.results ?? [], loading: true, error: "",
+        results: current[key]?.results ?? [], loading: true, error: "", operationClock,
       } }));
       void (async () => {
         try {
@@ -4891,7 +4898,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
           setGroupMembers(current => ({ ...current, [key]: { ...current[key], queryXml: memberXml } }));
           const response = await cachedFetchFct("/proxy/api/fct", {
             method: "POST", cache: "no-store",
-            headers: {"x-maestro-view-tab": "groups", "x-maestro-view-ribbon": "presentation",  "Content-Type": "text/xml; charset=utf-8",
+            headers: {"x-maestro-view-tab": "groups", "x-maestro-view-ribbon": "presentation",  "Content-Type": "text/xml; charset=utf-8", "X-Maestro-Operation-Clock": operationClock.id,
               ...proxyDebugHeaders("group-members-fct", "GroupsMembers") },
             body: memberXml, signal: requestController.signal,
           });
@@ -4909,18 +4916,21 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
           groupMemberRequestStates.current.set(key, "loaded");
           setGroupMembers(current => ({ ...current, [key]: {
             results: Array.from(uniqueResults.values()), count: uniqueResults.size, loading: false, error: "",
-            queryXml: memberXml, sparql: data.sparql, executionAddr: data.executionAddr,
+            queryXml: memberXml, sparql: data.sparql, executionAddr: data.executionAddr, operationClock,
           } }));
         } catch (error) {
           if (requestController.signal.aborted || activeGroupMemberScope.current !== requestScope) return;
           groupMemberRequestStates.current.delete(key);
           setGroupMembers(current => ({ ...current, [key]: {
             ...current[key], results: [], loading: false,
-            error: error instanceof Error ? error.message : "Failed to load group items.",
+            error: error instanceof Error ? error.message : "Failed to load group items.", operationClock,
           } }));
         } finally {
           if (groupMemberRequestControllers.current.get(key) === requestController)
             groupMemberRequestControllers.current.delete(key);
+          if (groupMemberRequestClocks.current.get(key) === operationClock)
+            groupMemberRequestClocks.current.delete(key);
+          operationClock.dispose();
         }
       })();
     }

@@ -10191,8 +10191,8 @@ useEffect(() => {
     if (perspectivePrerequisiteError) { viewDiscoveryController.block(viewDiscoveryScope,perspectivePrerequisiteError); return; }
     if (perspectivePrerequisiteWaiting) { viewDiscoveryController.wait(viewDiscoveryScope,perspectivePrerequisiteWaiting); return; }
     const classes = JSON.parse(viewClassKey) as string[];
-    viewDiscoveryController.discover(viewDiscoveryScope, (signal) =>
-      discoverViews(classes, signal, queryMatchedProvidersKey.split("\u0000").filter(Boolean), queryXml,ribbonDiscoveryLimits.perspectives,stage=>viewDiscoveryController.stage(viewDiscoveryScope,stage,signal)));
+    viewDiscoveryController.discover(viewDiscoveryScope, (signal, operationClockId) =>
+      discoverViews(classes, signal, queryMatchedProvidersKey.split("\u0000").filter(Boolean), queryXml,ribbonDiscoveryLimits.perspectives,stage=>viewDiscoveryController.stage(viewDiscoveryScope,stage,signal),operationClockId));
     // The actor owns invocation cancellation on a new key or explicit exit.
   }, [viewDiscoveryController, viewDiscoveryScope, viewClassKey, perspectiveActive, authSession, perspectivePrerequisiteWaiting, perspectivePrerequisiteError, queryXml, queryMatchedProvidersKey,ribbonDiscoveryLimits.perspectives,operations.snapshot.query.globallyCancelled]);
   const viewDiscoveryLoading = !operations.snapshot.query.globallyCancelled && perspectiveActive && personalStoreReady && !perspectivePrerequisiteError &&
@@ -11518,6 +11518,7 @@ useEffect(() => {
     validateSelectedRecord,
     viewDiscoveryError,
     viewDiscoveryLoading,
+    viewDiscoveryClock: viewDiscoveryController.getClock() ?? undefined,
     viewDiscoveryWaiting,
     viewDiscoveryStage,
     viewProvider,

@@ -30,6 +30,18 @@ export function personalGraphTree(base:string,graphs:readonly PersonalGraphCount
  for(const g of graphs){if(!isPersonalGraph(base,g.iri))throw new Error('Invalid personal graph inventory.');attachGraph(root,nodes,g,pathParts(g.iri.slice(base.length)));}
  return rollTree(root);
 }
+/** Root the inventory at the active FCT addr graph, preserving its descendants. */
+export function graphAddressTree(addressGraph:string,graphs:readonly PersonalGraphCount[]):PersonalGraphNode{
+ if(!isValidRdfIri(addressGraph))throw new Error('Invalid FCT address graph.');
+ const root=node(addressGraph,addressGraph),nodes=new Map([[addressGraph,root]]);
+ for(const g of graphs){
+  if(!isValidRdfIri(g.iri))throw new Error('Invalid graph inventory.');
+  if(g.iri===addressGraph){if(root.actual)throw new Error('Duplicate graph inventory.');root.actual=true;root.statistics=graphStats(g);root.own=g.count;continue;}
+  if(!['/','#',':','?'].some(delimiter=>g.iri.startsWith(addressGraph+delimiter)))continue;
+  attachGraph(root,nodes,g,pathParts(g.iri.slice(addressGraph.length)));
+ }
+ return rollTree(root);
+}
 /** Public trees retain exact RDF graph IRIs. The synthetic server root has no graph identity. */
 export function graphServerTree(endpoint:string,graphs:readonly PersonalGraphCount[]):PersonalGraphNode{
  const root=node('',endpoint),nodes=new Map<string,PersonalGraphNode>([['',root]]);

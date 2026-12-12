@@ -17,6 +17,12 @@ const logger = pino({
 let enabled = false;
 let logLevel: BrowserLogLevel = "debug";
 let installed = false;
+const loggingListeners = new Set<() => void>();
+export function subscribeMaestroBrowserLogging(listener: () => void): () => void {
+  loggingListeners.add(listener);
+  return () => loggingListeners.delete(listener);
+}
+export function getMaestroBrowserLoggingEnabled(): boolean { return enabled; }
 
 /** Events are stable identifiers; the details allow-list prevents RDF/query leaks. */
 export function logMaestroBrowser(level: BrowserLogLevel, event: string, ...details: unknown[]): void {
@@ -37,9 +43,11 @@ export const browserLog = {
 };
 
 export function configureMaestroBrowserLogging(active: boolean, level: BrowserLogLevel): void {
+  const changed = enabled !== active;
   enabled = active;
   logLevel = level;
   logger.level = active ? level : "silent";
+  if (changed) for (const listener of loggingListeners) listener();
   if (installed || typeof window === "undefined") return;
   installed = true;
   const original = window.fetch.bind(window);

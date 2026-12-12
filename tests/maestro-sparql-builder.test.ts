@@ -62,6 +62,9 @@ test("builder selects vendor operations and sort actions from inherited GSProfil
   assert.equal(virtuoso.buildTextMatch("Oxford University").kind,"virtuoso-bif-contains");
   assert.equal(virtuoso.buildTextExcerpt("?value").kind,"virtuoso-search-excerpt");
   assert.equal(virtuoso.buildResourceRank("?resource").kind,"virtuoso-long-iri-rank");
+  assert.deepEqual(virtuoso.buildTripleOptions({inference:"RDFS",same_as:"yes"}),[
+   {name:"input:inference",value:"RDFS"},{name:"input:same-as",value:"SAME_AS_S_O"},
+  ]);
   assert.equal(virtuoso.allowsExtensionFunction("bif:log"),true);
   const actions=createBrowseSortToggleDefinitions(virtuosoProfile,"a",(sparql,direction)=>{
    assert.equal(sparql,"<LONG::IRI_RANK>(?a)");
@@ -76,10 +79,11 @@ test("builder selects vendor operations and sort actions from inherited GSProfil
   assert.equal(missing.buildTextMatch("Oxford").kind,"portable-substring");
   assert.equal(missing.buildTextExcerpt("?value").kind,"plain-string");
   assert.equal(missing.buildResourceRank("?resource").kind,"lexical-string");
-  assert.equal(missing.buildSortExpression("<LONG::IRI_RANK>(?resource)"),"STR(?resource)");
+  assert.throws(()=>missing.buildSortExpression("<LONG::IRI_RANK>(?resource)"),/requires a verified Virtuoso capability/);
   const graphdb=createSparqlBuilder(profile("Ontotext GraphDB","11.5.2",{bifContains:true,iriRank:true}));
   assert.equal(graphdb.buildTextMatch("Oxford").kind,"portable-substring");
   assert.equal(graphdb.buildResourceRank("?resource").kind,"lexical-string");
+  assert.throws(()=>graphdb.buildSortExpression("<LONG::IRI_RANK>(?resource)"),/requires a verified Virtuoso capability/);
   assert.equal(graphdb.allowsExtensionFunction("bif:log"),false);
   const unknown=createSparqlBuilder(profile("Unknown Server",null,{bifContains:true,iriRank:true}));
   assert.equal(unknown.buildTextMatch("Oxford").kind,"portable-substring");
@@ -87,6 +91,13 @@ test("builder selects vendor operations and sort actions from inherited GSProfil
  }finally{setActiveSparqlBuilderCatalogue(null);}
 });
 
+test("GSProfile declarations are RDFS classes with explicit subclass inheritance",()=>{
+ const ttl=readFileSync(resolve(root,"graph/sparql/builders.ttl"),"utf8");
+ assert.match(ttl,/builder:GSProfile\s+a rdfs:Class/);
+ assert.match(ttl,/builder:Virtuoso\s+a builder:GSProfile, rdfs:Class;\s*rdfs:subClassOf builder:Sparql11/);
+ assert.match(ttl,/builder:GraphDB\s+a builder:GSProfile, rdfs:Class;\s*rdfs:subClassOf builder:Sparql11/);
+ assert.doesNotMatch(ttl,/builder:inherits/);
+});
 test("RDF xsd:boolean default flags accept all legal lexical forms",()=>{
  assert.equal(parseSparqlBuilderBoolean("true"),true);
  assert.equal(parseSparqlBuilderBoolean("1"),true);

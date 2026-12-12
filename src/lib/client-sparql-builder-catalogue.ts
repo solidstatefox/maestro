@@ -1,7 +1,7 @@
 "use client";
 import { GRAPH, resolveGraph } from "@/constants";
 import { personalContext, selectPersonal, type PersonalRows, type PersonalTransportAuthority } from "@/lib/client-personal-sparql";
-import { parseSparqlBuilderBoolean, setActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue, type SparqlBuilderTemplate } from "./sparql-builder-catalogue-store";
+import { parseSparqlBuilderBoolean, setActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue, type SparqlBuilderProfile, type SparqlBuilderSortToggle, type SparqlBuilderTemplate } from "./sparql-builder-catalogue-store";
 
 const NS="https://w3id.org/maestro/sparql-builder#";
 const RDF_TYPE="http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
@@ -81,6 +81,12 @@ function catalogueFromTriples(triples:readonly Triple[],digest:string):SparqlBui
  const templateIds=new Set(templates.map(t=>t.id));
  for(const template of templates)if(template.fallback&&!templateIds.has(template.fallback))throw new Error(`Builder template ${template.id} has an unknown fallback.`);
  const subclassPredicate="http://www.w3.org/2000/01/rdf-schema#subClassOf";
+ const rdfsClass="http://www.w3.org/2000/01/rdf-schema#Class";
+ const rawProfiles=types("GSProfile");
+ if(!triples.some(t=>t.s===NS+"GSProfile"&&t.p===RDF_TYPE&&t.o===rdfsClass)||rawProfiles.length===0)
+  throw new Error("Builder RDF is missing the GSProfile class or its profile declarations.");
+ if(rawProfiles.some(id=>!objects(id,RDF_TYPE).some(t=>t.o===rdfsClass)))
+  throw new Error("Every GSProfile declaration must be an RDFS class with a GSProfile type.");
  const profiles:SparqlBuilderProfile[]=rawProfiles.map(id=>{
   const brand=one(id,"https://schema.org/brand"),versionMajor=values(id,"https://schema.org/softwareVersion").map(Number);
   if(!["unknown","virtuoso","graphdb"].includes(brand)||versionMajor.some(v=>!Number.isInteger(v)||v<1||v>99))

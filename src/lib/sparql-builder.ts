@@ -61,18 +61,22 @@ function capabilityAvailable(profile:GraphServerCompilerProfile|undefined|null,n
   default:return false;
  }
 }
-function catalogueOperation(catalogue:SparqlBuilderCatalogue|null,profile:GraphServerCompilerProfile|undefined|null,brand:string,major:number|null,method:SparqlBuilderMethod):string|null{
+function catalogueOperation(catalogue:SparqlBuilderCatalogue|null,serverProfile:GraphServerCompilerProfile|undefined|null,brand:string,major:number|null,method:SparqlBuilderMethod):string|null{
  if(!catalogue)return null;
- const profile=catalogue.profiles.find(p=>p.brand===brand&&p.versionMajor.includes(major??-1))
+ const selectedProfile=catalogue.profiles.find(p=>p.brand===brand&&p.versionMajor.includes(major??-1))
   ??catalogue.profiles.find(p=>p.id===catalogue.defaultProfile);
- if(!profile)return null;
+ if(!selectedProfile)return null;
  const templates=new Map(catalogue.templates.map(t=>[t.id,t]));
- const candidates=profile.templates.map(id=>templates.get(id)).filter((t)=>Boolean(t&&t.method===method));
- const selected=[...candidates].filter((t):t is NonNullable<typeof t>=>Boolean(t&&t.requiresCapability.length&&t.requiresCapability.every(cap=>capabilityAvailable(profile,cap))))
+ const candidates=selectedProfile.templates.map(id=>templates.get(id)).filter((t)=>Boolean(t&&t.method===method));
+ const applicable=[...candidates].filter((t): t is NonNullable<typeof t>=>Boolean(t&&!t.isDefault&&t.requiresCapability.every(cap=>capabilityAvailable(serverProfile,cap))))
   .sort((a,b)=>b.requiresCapability.length-a.requiresCapability.length)[0];
- if(selected)return selected.operation;
- const fallback=candidates.find(t=>t?.fallback);
- if(fallback?.fallback){const resolved=templates.get(fallback.fallback);if(resolved&&resolved.method===method)return resolved.operation;}
+ if(applicable)return applicable.operation;
+ const unavailable=candidates.find(t=>Boolean(t&&!t.isDefault&&t.requiresCapability.length&&
+  !t.requiresCapability.every(cap=>capabilityAvailable(serverProfile,cap))&&t.fallback));
+ if(unavailable?.fallback){
+  const fallback=templates.get(unavailable.fallback);
+  if(fallback&&fallback.method===method)return fallback.operation;
+ }
  return candidates.find(t=>t?.isDefault)?.operation??null;
 }
 function safeVariable(value:string):string {
@@ -129,8 +133,9 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
       return iriRank?{kind:"virtuoso-long-iri-rank",variable:term}:{kind:"lexical-string",variable:term};
     },
     buildSortExpression(expression:string):string {
-      if(iriRank)return expression;
-      return expression.replace(/<LONG::IRI_RANK>\s*\(\s*(\?[A-Za-z][A-Za-z0-9_]*)\s*\)|\bIRI_RANK\s*\(\s*(\?[A-Za-z][A-Za-z0-9_]*)\s*\)/gi,(_match,longTerm:string|undefined,shortTerm:string|undefined)=>`STR(${longTerm??shortTerm})`);
+      if(/<LONG::IRI_RANK>|\bIRI_RANK\s*\(/i.test(expression)&&!iriRank)
+        throw new Error("IRI_RANK sorting requires a verified Virtuoso capability.");
+      return expression;
     },
     buildTripleOptions(attributes:Readonly<Record<string,string>>):readonly SparqlBuilderDirective[] {
       if(!allowTripleOptions)return [];

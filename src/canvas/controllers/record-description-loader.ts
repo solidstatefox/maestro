@@ -7,6 +7,7 @@ import { cachedFetchFct } from "@/lib/client-query-cache";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
 import { componentRetryHeaders } from "@/lib/maestro-component-retry";
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
+import type { LinkedDataImportTriple } from "@/lib/linked-data-import";
 import type { RdfTermKind, RecordValueTerm } from "@/lib/bnode";
 
 export type RecordDescriptionRequest = {
@@ -30,6 +31,7 @@ export type RecordDescriptionRequest = {
 export type RecordDescriptionResponse = {
   rows: RecordValueTerm[];
   triples: Array<{subject:{termType:"NamedNode"|"BlankNode";value:string};predicate:{termType:"NamedNode";value:string};object:{termType:"NamedNode"|"BlankNode"|"Literal";value:string;datatype?:string;language?:string};sources:string[]}>;
+  linkedDataImportTriples: LinkedDataImportTriple[];
   xml: string;
   incomplete: boolean;
   query: string;
@@ -52,6 +54,7 @@ type Result = { error?: string; query?: string; incomplete?: boolean;
   linkedData?: RecordDescriptionResponse["linkedData"];
   categoryLinkedData?: RecordDescriptionResponse["categoryLinkedData"];
   graphServer?: RecordDescriptionResponse["graphServer"];
+  linkedDataImportTriples?: Array<{subject:Binding;predicate:Binding;object:Binding}>;
   results?: { bindings?: Array<Record<string, Binding> & { source?: Binding }> } };
 
 export async function loadRecordDescription(request: RecordDescriptionRequest): Promise<RecordDescriptionResponse> {
@@ -119,6 +122,19 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
       // graph-server-backed Record or its already imported data.
     }
   }
+  const linkedDataImportTriples: LinkedDataImportTriple[] = (data.linkedDataImportTriples ?? []).flatMap(triple => {
+    const convert = (value: Binding, predicate = false) => {
+      if (typeof value.value !== "string") return null;
+      const termType = value.type === "uri" ? "NamedNode" as const
+        : value.type === "bnode" ? "BlankNode" as const : "Literal" as const;
+      if (predicate && termType !== "NamedNode") return null;
+      return { termType, value: value.value,
+        ...(value.datatype ? { datatype: value.datatype } : {}),
+        ...(value["xml:lang"] ? { language: value["xml:lang"] } : {}) };
+    };
+    const subject = convert(triple.subject), predicate = convert(triple.predicate, true), object = convert(triple.object);
+    return subject && predicate && object ? [{ subject, predicate, object }] : [];
+  });
   const triples: Array<{ subject: string; subjectType: "uri" | "bnode"; predicate: string; object: string; objectType: RdfTermKind; datatype?: string; lang?: string; sources: string[] }> = [];
   const rows: RecordValueTerm[] = [];
   for (const binding of data.results?.bindings ?? []) {
@@ -171,7 +187,7 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
       value: t.object, ...(t.datatype ? { datatype: t.datatype } : {}), ...(t.lang ? { language: t.lang } : {}) },
     sources: [...(t.sources ?? [])],
   }));
-  return { rows: uniqueRows, triples: importTriples, xml: `<fct:facets xmlns:fct="${fctNs}"><fct:complete>${incomplete ? "no" : "yes"}</fct:complete>${graphServerXml}${linkedDataXml}<fct:result type="describe">${triplesXml}</fct:result></fct:facets>`,
+  return { rows: uniqueRows, triples: importTriples, linkedDataImportTriples, xml: `<fct:facets xmlns:fct="${fctNs}"><fct:complete>${incomplete ? "no" : "yes"}</fct:complete>${graphServerXml}${linkedDataXml}<fct:result type="describe">${triplesXml}</fct:result></fct:facets>`,
     incomplete, query: data.query ?? "Record SELECT query unavailable.", linkedData: data.linkedData,
     categoryLinkedData: data.categoryLinkedData, graphServer: data.graphServer,
     debug: `POST /proxy/api/sparql\n${JSON.stringify({ recordSelect: { iri: value, termType, datatype, lang, typeFilter, limit, preferredLanguage, graphs: graphs ?? [] }, linkedData: data.linkedData, categoryLinkedData: data.categoryLinkedData, graphServer: data.graphServer }, null, 2)}` };

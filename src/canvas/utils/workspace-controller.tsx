@@ -218,7 +218,6 @@ import { readRecordGraphDiscoveryLimits } from "@/lib/record-graph-limits";
 import { recordGraphFctQuery, loadCompleteRecordGraphList } from "@/lib/record-graph-marshalling";
 import { setMaestroIncompleteResults, getMaestroIncompleteResults, subscribeMaestroIncompleteResults } from "@/lib/maestro-incomplete-results";
 import { resetMaestroIncompleteResults } from "@/lib/maestro-incomplete-results";
-import { resetMaestroQueryExecutionClocks } from "@/lib/maestro-query-execution-clock";
 import { initializeMaestroStorage, maestroStorageGet, maestroStorageSet, clearMaestroStorage } from "@/lib/maestro-storage";
 import { ensureLoggedInPersonalServer, listPersonalGraphServers, asEndpointOption, PERSONAL_SERVERS_CHANGED } from "@/lib/client-personal-graph-servers";
 import { readGraphServerDirectory, replaceCourtesyGraphServers, flattenGraphServerDirectory, collectSharedGraphServer, validGraphServerUrl } from "@/lib/graph-server-directory";
@@ -3525,7 +3524,7 @@ useEffect(() => {
     if (historyRestoreInProgressRef.current || operations.controller.getSnapshot().query.globallyCancelled) return;
     abortQueryScopedMaestroQueries();
     resumePendingMaestroQueries();
-    resetMaestroQueryExecutionClocks();
+
     resetMaestroIncompleteResults();
     // Clear visible data immediately, not after the next request settles.
     setResults([]);
@@ -3810,7 +3809,7 @@ useEffect(() => {
   function resetHomeQuery() {
     resumeMaestroPage();
     abortQueryScopedMaestroQueries();
-    resetMaestroQueryExecutionClocks();
+
     resetMaestroIncompleteResults();
     setIsLoadingAlphabet(false);
     setAlphabetPreflight("checking");
@@ -3874,7 +3873,7 @@ useEffect(() => {
     setLoadingRecordAuthors(false);
     setIsLoadingRecordPolicy(false);
     setIsDescribing(false);
-    resetMaestroQueryExecutionClocks();
+
     navigationTransactions.cancel();
     facetRequests.reset();
     if (queryContextController.getSnapshot().value === "validating") queryContextController.clear();
@@ -8287,7 +8286,7 @@ useEffect(() => {
       // History navigation is a new query pipeline, not a pagination operation.
       // Commit teardown only after the History item and endpoint are validated.
     stopPendingMaestroQueries();
-    resetMaestroQueryExecutionClocks();
+
     resetMaestroIncompleteResults();
     setResults([]);
     setResultsTotalCount(null);
@@ -8392,7 +8391,7 @@ useEffect(() => {
       // Home-style teardown before installing the one authoritative query;
       // do not reset the store to an intermediate empty query.
       abortQueryScopedMaestroQueries();
-      resetMaestroQueryExecutionClocks();
+
       resetMaestroIncompleteResults();
       clearWidgetsForViewChange();
       // Capture the exact displaced query before the authoritative store
@@ -8484,7 +8483,7 @@ useEffect(() => {
     ++providerNavigationSequenceRef.current;
     navigationTransactions.cancel();
     abortQueryScopedMaestroQueries();
-    resetMaestroQueryExecutionClocks();
+
     resetMaestroIncompleteResults();
     clearWidgetsForViewChange();
     stage = "Store restoration";
@@ -8517,7 +8516,7 @@ useEffect(() => {
     resumeMaestroPage();
     navigationTransactions.cancel();
     abortQueryScopedMaestroQueries();
-    resetMaestroQueryExecutionClocks();
+
     resetMaestroIncompleteResults();
     clearWidgetsForViewChange();
     if (!restoreQueryAndUiState(xml, restored)) return false;
@@ -8977,7 +8976,7 @@ useEffect(() => {
       setResultsRequestCursor({scopeKey:resultsRequestScopeKey,offset:activeResultsRequestOffset + Math.max(1, resultsPageMatchCount)});
       // This is a new upstream Results execution even though the live FCT query
       // and mounted Results panel remain unchanged. Start a fresh elapsed clock.
-      resetMaestroQueryExecutionScope("results");
+
       retryMaestroComponent("results");
     }
   }, [resultsUiPage, effectiveResultsTotalCount, resultsPageSize, results.length, resultsPageComplete, isSearching, resultsBatchSize, activeResultsRequestOffset, resultsRequestScopeKey, resultsPageMatchCount]);

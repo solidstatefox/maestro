@@ -1,5 +1,5 @@
 "use client";
-import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+import { GRAPH, resolveGraph } from "@/constants";
 /** Read-only provider and policy diagnostic inventory. Personal RDF is the
  * authority. A missing SHACL ValidationReport is inconclusive (amber), never
  * inferred as passing from approval, presence or type alone. */

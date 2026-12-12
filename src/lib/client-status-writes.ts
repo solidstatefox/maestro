@@ -1,5 +1,5 @@
 "use client";
-import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+import { GRAPH, resolveGraph } from "@/constants";
 /** Record-status mutations are browser-owned RDF/XState operations. The host
  * sees only ordinary SPARQL UPDATE bytes and never interprets a Status event. */
 import { personalContext, selectPersonal, updatePersonal } from "@/lib/client-personal-sparql";

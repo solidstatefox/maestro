@@ -1,5 +1,5 @@
 "use client";
-import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+import { GRAPH, resolveGraph } from "@/constants";
 /** Personal graph-server registry: browser-owned RDF/SPARQL, separate from the
  * statically reseeded /graph and from the public courtesy endpoints. */
 import { personalContext, selectPersonal, updatePersonal, type PersonalTransportAuthority } from "@/lib/client-personal-sparql";

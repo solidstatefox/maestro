@@ -1,5 +1,5 @@
 "use client";
-import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+import { GRAPH, resolveGraph } from "@/constants";
 /** Provider-discovery provenance and the bookmark precondition are browser
  * workflows over the user's personal RDF graphs.  The hosting proxy does not
  * interpret a policy, decide approval, or persist discovery metadata. */

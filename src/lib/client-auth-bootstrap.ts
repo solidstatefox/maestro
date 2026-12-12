@@ -2,7 +2,7 @@
 import { inheritActorQueryAuthority } from "./app-lifecycle/actor-query-authority";
 /** One authenticated SELECT hydrates appbar and the existing RDF->XState adapter.
  * Graphs remain independent; the browser owns all XState readiness guards. */
-import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+import { GRAPH, resolveGraph } from "@/constants";
 import { graphForPrefix, type PersonalAuthSession } from "@/lib/personal-auth";
 import { personalWriteEndpoint } from "@/lib/personal-endpoints";
 import { updateSessionSnapshot } from "@/lib/client-digest-session";

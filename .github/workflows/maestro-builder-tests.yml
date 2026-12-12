@@ -1,0 +1,40 @@
+name: Maestro SPARQL builder verification
+
+on:
+  push:
+    branches:
+      - feat/selected-maestro-todos-20261205
+    paths:
+      - "graph/graph-registry.json"
+      - "graph/manifest.json"
+      - "graph/sparql/**"
+      - "src/constants.ts"
+      - "src/lib/constants/graphs.ts"
+      - "src/lib/sparql-builder*.ts"
+      - "src/lib/client-sparql-builder-catalogue.ts"
+      - "src/lib/fct-sparql-translator.ts"
+      - "src/lib/fct-count-sparql.ts"
+      - "src/lib/uri-autocomplete-query.ts"
+      - "src/canvas/controllers/authentication.ts"
+      - "tests/maestro-sparql-builder.test.ts"
+      - ".github/workflows/maestro-builder-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  builder-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MAESTRO_TARGET_TESTS: '["maestro-sparql-builder.test.ts"]'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install exact lockfile dependencies
+        run: npm ci
+      - name: Run SPARQL builder and graph registry regressions
+        run: npm run test:targeted

@@ -406,10 +406,27 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   onPhase?.("Probing inference, Same As, IFP and Sponger options");
   const reasoning = await discoverGraphServerReasoningCapabilities(endpoint, signal, transport, requestTimeoutMs);
   onPhase?.("Enumerating the Virtuoso BIF catalog");
-  const countResult = await select(endpoint, bifCountQuery(), signal, transport, requestTimeoutMs);
+  const partialBifResult = async (error: unknown, responseDigest = ""): Promise<GraphServerMetadata> => {
+    if (signal?.aborted) throw error;
+    const reason = error instanceof Error ? error.message : String(error);
+    const issue = {index:-1,name:"",reason};
+    onBifBatchError?.({phase:"discovery",start:-1,end:-1,error});
+    const discoveredAt = new Date().toISOString();
+    const payload = {schemaVersion:3 as const,endpoint,discoveredAt,software,reasoning,
+      bif:{complete:false,functionCount:0,functions:[] as BifFunctionMetadata[],issues:[issue]},
+      responseDigest:await digestText([responseDigest,reason].join("\\n"))};
+    return {...payload,metadataDigest:await digestText(JSON.stringify(payload))};
+  };
+  let countResult: SparqlResults;
+  try {
+    countResult = await select(endpoint, bifCountQuery(), signal, transport, requestTimeoutMs);
+  } catch (error) {
+    return partialBifResult(error);
+  }
   const countRow = countResult.results?.bindings?.[0] as BifRow | undefined;
   const count = integerTerm(term(countRow?.count));
-  if (count === null || count < 0 || count > 5000) throw new Error("Virtuoso returned an invalid or unsupported BIF registry size.");
+  if (count === null || count < 0 || count > 5000)
+    return partialBifResult(new Error("Virtuoso returned an invalid or unsupported BIF registry size."),countResult.__responseDigest ?? "");
   // Identity/version came from the successful Virtuoso probe above.
   // Do not infer it again from the registry count response.
   if (count === 0) {

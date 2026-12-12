@@ -2008,7 +2008,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         ] },
       ],
     };
-    const nativeFinite: SparqlExpression = {kind:"function",name:"bif:isfinitenumeric",args:[termExpr(target)]};
+    const nativeFinite: SparqlExpression = {kind:"function",name:"isNumeric",args:[termExpr(target)]};
     const original: SparqlExpression = { kind: "function", name: "IF", args: [
       isLiteralValue, { kind: "function", name: "DATATYPE", args: [termExpr(target)] }, termExpr(iriTermMarker),
     ] };

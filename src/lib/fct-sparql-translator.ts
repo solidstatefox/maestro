@@ -15,7 +15,7 @@ import { sankeyEvidencePaths } from "./sankey-evidence";
 import { fctVar, fctOutputVar, fctTextValueVar, fctTextPredicateVar, fctTextResourceTypeVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
 import { createFctIriContext, type FctIriContext } from "./fct-iri";
 import { buildVirtuosoPragmas, type VirtuosoPragma } from "./virtuoso-query-pragmas";
-import { createIriRankExpressionFactory, createIriRankFactory, createSparqlFragmentFactories, type GraphServerCompilerProfile } from "./sparql-fragment-factories";
+import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";
 import { createSparqlBuilder, type SparqlBuilder } from "./sparql-builder";
 
 type XmlNode = {
@@ -225,7 +225,7 @@ function parseFctSortOrders(root: XmlNode, viewNode: XmlNode | null, serverProfi
     const explicit = /^(ASC|DESC)\s*\(([\s\S]+)\)$/i.exec(sourceExpression);
     const rawExpression = explicit ? explicit[2].trim() : sourceExpression;
     if (!rawExpression) fail();
-    const expression = createIriRankExpressionFactory(rawExpression, serverProfile);
+    const expression = createSparqlBuilder(serverProfile).buildSortExpression(rawExpression);
     const withoutLiterals = expression.replace(/"[^"]*"|'[^']*'/g, "").replace(/<[^>]*>/g, "");
     const referencedIds = [...withoutLiterals.matchAll(/\?([a-z][a-z0-9]*)/g)].map(match => match[1]);
     if (!referencedIds.length || referencedIds.some(id => !knownNodeIds.has(id))) {
@@ -1373,7 +1373,6 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
   const queryNamespaces = collectFctXmlNamespaces(parsed.query);
   const iriContext = createFctIriContext(queryNamespaces);
   const root = toNode("query", parsed.query, {}, iriContext);
-  const fragmentFactories = createSparqlFragmentFactories(serverProfile);
   const findView = (nodes: XmlNode[]): XmlNode | null => {
     for (const node of nodes) {
       if (node.name === "view") return node;
@@ -2086,7 +2085,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       projections: [
         { expression: termExpr(privateVariable("graph", "g")), as: outputVariable("c1") },
         { expression: { kind: "aggregate", name: "MAX", distinct: false,
-            expression: { kind: "function", name: createIriRankFactory(serverProfile) === "virtuoso-iri-rank" ? "<LONG::IRI_RANK>" : "STR", args: [termExpr(target)] } },
+            expression: { kind: "function", name: createSparqlBuilder(serverProfile).buildResourceRank("?rank").kind === "virtuoso-long-iri-rank" ? "<LONG::IRI_RANK>" : "STR", args: [termExpr(target)] } },
           as: variable("bestRank") },
       ],
       where: [{ kind: "graph", graph: privateVariable("graph", "g"), patterns: discoveryWhere }],
@@ -2577,10 +2576,10 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const indexedWhere = buildIndexedTextWhere();
     const projections: SparqlProjection[] = [{ expression: termExpr(target), as: outputVariable("c1") }];
     if (searchText && textPatterns) {
-      const tokens = searchText.match(/[\\p{L}\\p{N}_]+/gu) ?? [];
-      const excerptStrategy = fragmentFactories.textExcerpt;
+      const tokens = searchText.match(/[\p{L}\p{N}_]+/gu) ?? [];
+      const excerptStrategy = createSparqlBuilder(serverProfile).buildTextExcerpt("?text_value").kind;
       const vector: SparqlExpression = { kind: "function", name: "bif:vector", args: tokens.map((token) => termExpr(literalTerm(token.toUpperCase()))) };
-      projections.push({ expression: textNode?.attributes.exact === "true" || excerptStrategy !== "virtuoso-excerpt"
+      projections.push({ expression: textNode?.attributes.exact === "true" || excerptStrategy !== "virtuoso-search-excerpt"
         ? { kind: "function", name: "STR", args: [termExpr(privateVariable("text_value"))] }
         : { kind: "function", name: "bif:search_excerpt", args: [vector, termExpr(privateVariable("text_value"))] }, as: outputVariable("c2") });
       // The root-owned matched predicate is already bound by the indexed text pattern; carry its URI

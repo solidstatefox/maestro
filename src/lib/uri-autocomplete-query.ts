@@ -42,7 +42,7 @@ export function createRootUriAutocompleteQuery(
   const useBif = matchPlan.kind === "virtuoso-bif-contains";
   const operand = useBif ? buildVirtuosoFullTextExpression(text) : null;
   if (useBif && !operand) return null;
-  const tokens = text.match(/[\\p{L}\\p{N}_]+/gu) ?? [];
+  const tokens = text.match(/[\p{L}\p{N}_]+/gu) ?? [];
   if (!tokens.length) return null;
   const limit = Math.max(1, Math.min(10, Math.trunc(options.limit)));
   const graph = addr.slice(0, addr.indexOf("@"));

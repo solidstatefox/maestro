@@ -37,7 +37,7 @@ import { describeUpstreamError, sanitizeUpstreamDiagnostic, withUpstreamTranspor
 import { updateFctExecutionAddress } from "@/lib/fct-execution-address";
 import { proxyLog } from "@/lib/maestro-logger";
 import { withGraphServerSlot } from "@/lib/server-query-scheduler";
-import { virtuosoRankFailure, virtuosoAggregateFailure } from "@/lib/virtuoso-query-fallbacks";
+import { virtuosoRankFailure, virtuosoAggregateFailure, stripUnsupportedVirtuosoRankOrder } from "@/lib/virtuoso-query-fallbacks";
 import { isVirtuosoAnytime, virtuosoAnytimeMessage, anytimeResponseHeaders } from "@/lib/virtuoso-anytime";
 import { fetchVirtuosoRead } from "@/lib/virtuoso-read-transport";
 import { predicateUpstreamResponseXml, predicateAnalyticsUpstreamFailure, predicateAnalyticsEndpointWithTimeout, PredicateAnalyticsUpstreamError, type PredicateUpstreamPhase } from "@/lib/predicate-analytics-upstream";
@@ -1356,10 +1356,8 @@ async function handlePost(request: Request) {
         !queryResult.response.ok && !isVirtuosoAnytime(queryResult.response, queryResult.text) &&
         virtuosoRankFailure(queryResult.text + " " + (queryResult.response.headers.get("X-SQL-Message") ?? "")) &&
         /<LONG::IRI_RANK>/i.test(activeQuery)) {
-      const unorderedQuery = compileWithOrderPreference(false, queryXml, view, graphOnly, countOnly, false, false,
-        hasStatusConstraints ? {liveEndpoint:endpoint.url,executionEndpoint,
-          defaultStatusAddr:`${getPersonalStatusGraph(request)}@${executionEndpoint}`} : undefined).query;
-      if (unorderedQuery !== activeQuery) {
+      const unorderedQuery = stripUnsupportedVirtuosoRankOrder(activeQuery);
+      if (unorderedQuery) {
         activeQuery = unorderedQuery;
         queryResult = await executeSparql(executionEndpoint, activeQuery, undefined, compiled.timeoutMs, request.signal, hasStatusConstraints || componentRetry);
         unorderedFallback = true;

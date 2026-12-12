@@ -463,12 +463,14 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                     if (checkedValueKeys.has(facetValueKey(value))) return true;
                     return (facetMembershipCount(value) ?? 0) > 0;
                   });
+                  const selectedValues = orderedValues.filter(value => checkedValueKeys.has(facetValueKey(value)));
+                  const unselectedValues = orderedValues.filter(value => !checkedValueKeys.has(facetValueKey(value)));
                   const pageCount = Math.max(
                     1,
-                    Math.ceil(orderedValues.length / FACET_PAGE_SIZE),
+                    Math.ceil(unselectedValues.length / FACET_PAGE_SIZE),
                   );
                   const page = Math.min(widget.page, pageCount - 1);
-                  const pageValues = orderedValues.slice(
+                  const pageValues = unselectedValues.slice(
                     page * FACET_PAGE_SIZE,
                     (page + 1) * FACET_PAGE_SIZE,
                   );
@@ -491,8 +493,28 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                   return (
                     <>
                       {queryFilter && <NamedRegexList relationship={queryFilter} />}
+                      {selectedValues.length > 0 && (
+                        <div className="mx-0 mt-2 mb-2 rounded-md border border-border/70 bg-background/80 p-2">
+                          <div className="mb-1 px-1 text-xs font-medium text-muted-foreground">Selected</div>
+                          <div className={FACET_ITEM_GAP_CLASS}>
+                            {selectedValues.map(value => {
+                              const valueIndex = orderedValues.indexOf(value);
+                              const valueInputId = `personal-facet-value-${personalWidgets.indexOf(widget)}-${valueIndex}`;
+                              const valueLabel = numericLabelByLexical.get(value.uri) || value.title || (value.termType === "uri" ? toLabel(value.uri, "OBJECT") : value.uri);
+                              const binding = groupValueBinding(value);
+                              return <div key={facetValueKey(value)} className="flex w-full items-start gap-2 rounded-md px-2 py-0.5 text-sm">
+                                <input id={valueInputId} type="checkbox" checked disabled={widget.loading}
+                                  onChange={() => changeFacetValue({ text: binding.text, datatype: binding.datatype, ...(binding.lang ? { lang: binding.lang } : {}) }, false)}
+                                  aria-label={`Unselect ${valueLabel}`} className="mt-0.5 size-4 shrink-0 accent-current"/>
+                                <span className="min-w-0 flex-1 break-words">{valueLabel}</span>
+                                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{facetMembershipCount(value) === undefined ? "—" : shortenCount(facetMembershipCount(value)!)}</span>
+                              </div>;
+                            })}
+                          </div>
+                        </div>
+                      )}
                       {orderedValues.length > FACET_PAGE_SIZE && (
-                        <div className="mb-2 flex items-center justify-between gap-2 px-1 text-xs">
+                        <div className="mt-2 mb-2 flex items-center justify-between gap-2 px-1 text-xs">
                           <button
                             type="button"
                             className="rounded px-2 py-1 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"

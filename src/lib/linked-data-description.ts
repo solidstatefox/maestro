@@ -139,14 +139,26 @@ export async function fetchLinkedDataDescription(iri: string, requestSignal: Abo
   }
   let current = requestUrl;
   const visited = new Set<string>();
+  const redirects: string[] = [];
+  let stage = "validating the requested destination";
+  let responseStatus: number | undefined;
+  let responseStatusText = "";
+  let responseContentType = "";
+  let responseUrl = requestUrl.toString();
   const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
   try {
     for (let redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount++) {
       const url = current.toString();
       if (visited.has(url)) throw new Error("Linked Data redirect cycle detected.");
       visited.add(url);
+      stage = "checking redirect destination safety";
       await checkGraphServerDestination(url);
+      stage = "requesting an RDF representation";
       const response = await fetch(url, { method: "GET", headers: { Accept: ACCEPT }, redirect: "manual", signal });
+      responseStatus = response.status;
+      responseStatusText = response.statusText;
+      responseContentType = response.headers.get("content-type") ?? "";
+      responseUrl = response.url || url;
       if ([301, 302, 303, 307, 308].includes(response.status)) {
         const location = response.headers.get("location");
         await response.body?.cancel();
@@ -154,23 +166,28 @@ export async function fetchLinkedDataDescription(iri: string, requestSignal: Abo
         if (redirectCount === MAX_REDIRECTS) throw new Error("Linked Data exceeded the five-redirect limit.");
         const next = new URL(location, current);
         next.hash = "";
+        redirects.push(`HTTP ${response.status} ${url} -> ${next.toString()}`);
         if (!(next.protocol === "http:" || next.protocol === "https:") || !permittedGraphServerTarget(next.toString()))
           throw new Error("Linked Data redirect targeted an unsafe URL.");
         current = next;
         continue;
       }
+      stage = "validating the HTTP response";
       if (!response.ok) {
         await response.body?.cancel();
-        throw new Error(`Linked Data HTTP ${response.status} ${response.statusText}.`);
+        throw new Error(`HTTP ${response.status} ${response.statusText || "(no status text)"}`);
       }
-      const extension = parserExtension(response.headers.get("content-type") ?? "");
+      stage = "validating the RDF response media type";
+      const extension = parserExtension(responseContentType);
       if (!extension) {
         await response.body?.cancel();
-        throw new Error(`Linked Data returned an unsupported RDF media type: ${response.headers.get("content-type") ?? "not reported"}.`);
+        throw new Error(`The server returned ${responseContentType || "no Content-Type"} instead of a supported RDF representation.`);
       }
+      stage = "reading the RDF response body";
       const body = await boundedResponseText(response);
-      const finalUrl = response.url || url;
+      const finalUrl = responseUrl;
       let parsed: LinkedDataTriple[];
+      stage = `parsing RDF response as ${responseContentType}`;
       if (extension === ".jsonld") {
         const jsonld = (await import("jsonld")).default;
         const nquads = await jsonld.toRDF(JSON.parse(body), { base: finalUrl, format: "application/n-quads",
@@ -190,9 +207,19 @@ export async function fetchLinkedDataDescription(iri: string, requestSignal: Abo
     if (requestSignal.aborted) throw requestSignal.reason;
     const timedOut = error instanceof Error &&
       (error.name === "TimeoutError" || /aborted due to timeout|timed out/i.test(error.message));
-    return { status: "failed", requestedUrl: iri, triples: [],
-      error: timedOut
-        ? `Linked Data dereferencing timed out after ${REQUEST_TIMEOUT_MS / 1000} seconds.`
-        : error instanceof Error ? error.message : String(error) };
+    const cause = error instanceof Error ? error.message : String(error);
+    const diagnostic = [
+      "Linked Data dereferencing failed.",
+      `Stage: ${stage}.`,
+      `Requested IRI: ${iri}`,
+      `Request URL: ${requestUrl.toString()}`,
+      `Redirects: ${redirects.length ? redirects.join(" | ") : "none"}`,
+      `Final URL: ${responseUrl || current.toString()}`,
+      `HTTP response: ${responseStatus === undefined ? "no response received" : `${responseStatus} ${responseStatusText}`.trim()}`,
+      `Content-Type: ${responseContentType || "not reported"}`,
+      `Accept sent: ${ACCEPT}`,
+      `Cause: ${timedOut ? `request timed out after ${REQUEST_TIMEOUT_MS / 1000} seconds` : cause}`,
+    ];
+    return { status: "failed", requestedUrl: iri, finalUrl: responseUrl || current.toString(), triples: [], error: diagnostic.join("\\n") };
   }
 }

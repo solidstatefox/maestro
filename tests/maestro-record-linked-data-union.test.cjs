@@ -21,6 +21,11 @@ test("Record performs bounded Linked Data lookup only when opted in and unions R
   assert.doesNotMatch(helper, /dbpedia/i);
   assert.match(helper, /const triples = parsed;/);
   assert.match(helper, /application\/ld\+json/);
+  assert.match(helper, /Stage: \\$\{stage\\}/);
+  assert.match(helper, /Redirects: \\$\{redirects/);
+  assert.match(helper, /Content-Type: \\$\{responseContentType/);
+  assert.match(helper, /Accept sent: \\$\{ACCEPT\\}/);
+  assert.match(helper, /HTTP response: \\$\{responseStatus/);
 });
 
 test("Record loader retains per-triple provenance and deduplicates source sets", () => {

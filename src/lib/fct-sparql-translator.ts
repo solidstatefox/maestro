@@ -225,6 +225,8 @@ function parseFctSortOrders(root: XmlNode, viewNode: XmlNode | null, serverProfi
     const explicit = /^(ASC|DESC)\s*\(([\s\S]+)\)$/i.exec(sourceExpression);
     const rawExpression = explicit ? explicit[2].trim() : sourceExpression;
     if (!rawExpression) fail();
+    if (/(?:<LONG::IRI_RANK>|\bIRI_RANK)\s*\(/i.test(rawExpression) && !builder.supportsIriRank)
+      throw new Error("Malformed FCT Query: IRI_RANK sorting requires a verified Virtuoso capability.");
     const expression = builder.buildSortExpression(rawExpression);
     const withoutLiterals = expression.replace(/"[^"]*"|'[^']*'/g, "").replace(/<[^>]*>/g, "");
     const referencedIds = [...withoutLiterals.matchAll(/\?([a-z][a-z0-9]*)/g)].map(match => match[1]);

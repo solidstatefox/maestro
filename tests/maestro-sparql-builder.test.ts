@@ -13,8 +13,8 @@ const catalogue:SparqlBuilderCatalogue={
  version:"2",digest:"test",defaultProfile:ns+"Sparql11",
  profiles:[
   {id:ns+"Sparql11",brand:"unknown",versionMajor:[],templates:ids(["TextMatchPortable","TextExcerptPortable","IriRankLexical","NoVendorTripleOptions","NoVendorDirectives"])},
-  {id:ns+"Virtuoso",brand:"virtuoso",versionMajor:[7,8,9],templates:ids(["TextMatchPortable","TextMatchBif","TextExcerptPortable","TextExcerptBif","IriRankLexical","IriRankLong","NoVendorTripleOptions","VirtuosoTripleOptions","NoVendorDirectives","VirtuosoDirectives"]),sortToggles:[]},
-  {id:ns+"GraphDB",brand:"graphdb",versionMajor:[8,9,10,11],templates:ids(["TextMatchPortable","TextExcerptPortable","IriRankLexical","NoVendorTripleOptions","NoVendorDirectives"]),sortToggles:[]},
+  {id:ns+"Virtuoso",brand:"virtuoso",versionMajor:[7,8,9],templates:ids(["TextMatchPortable","TextMatchBif","TextExcerptPortable","TextExcerptBif","IriRankLexical","IriRankLong","NoVendorTripleOptions","VirtuosoTripleOptions","NoVendorDirectives","VirtuosoDirectives"])},
+  {id:ns+"GraphDB",brand:"graphdb",versionMajor:[8,9,10,11],templates:ids(["TextMatchPortable","TextExcerptPortable","IriRankLexical","NoVendorTripleOptions","NoVendorDirectives"])},
  ],
  templates:[
   ["TextMatchPortable","buildTextMatch","PortableSubstringMatch",[],undefined,true],
@@ -50,7 +50,7 @@ test("graph registry and builder seed remain connected",()=>{
  assert.equal(manifest["sparql/builders.ttl"],"builder");
 });
 
-test("builder selects vendor operations and sort actions from inherited GSProfiles",()=>{
+test("builder selects vendor operations from inherited GSProfiles",()=>{
  setActiveSparqlBuilderCatalogue(catalogue);
  try{
   const virtuosoProfile=profile("Virtuoso","7.2.11",{bifContains:true,bifVector:true,bifSearchExcerpt:true,iriRank:true,inferenceRuleSets:["RDFS"],sameAsValues:["SAME_AS_S_O"],ifpValues:["IFP"],spongerModes:["soft"],spongerOnModes:["describe"]});
@@ -62,8 +62,6 @@ test("builder selects vendor operations and sort actions from inherited GSProfil
    {name:"input:inference",value:"RDFS"},{name:"input:same-as",value:"SAME_AS_S_O"},
   ]);
   assert.equal(virtuoso.allowsExtensionFunction("bif:log"),true);
-  assert.equal(createBrowseSortToggleDefinitions(profile("Ontotext GraphDB","11.5.2",{iriRank:true}),"a",()=>{}).length,0);
-  assert.equal(createBrowseSortToggleDefinitions(virtuosoProfile,"bad-node!",()=>{}).length,0);
   assert.equal(virtuoso.buildSortExpression("<LONG::IRI_RANK>(?resource)"),"<LONG::IRI_RANK>(?resource)");
   const missing=createSparqlBuilder(profile("Virtuoso","7.2.11"));
   assert.equal(missing.buildTextMatch("Oxford").kind,"portable-substring");

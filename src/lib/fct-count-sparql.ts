@@ -325,16 +325,25 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
       case "text": {
         const text = node.text?.trim() ?? "";
         if (!text) break;
-        const expression = buildVirtuosoFullTextExpression(text);
-        if (!expression) {
-          state.errors.push("The FCT text filter cannot be represented as a SPARQL full-text expression.");
-          break;
-        }
         const textValue = nextVariable(state);
         const textPredicate = nextVariable(state);
         state.patterns.push(`${subject} ${textPredicate} ${textValue} .`);
-        state.patterns.push(`FILTER (bif:contains(${textValue}, "${escapeSparqlString(expression)}"))`);
-
+        if (createTextMatchFactory(state.serverProfile) === "virtuoso-bif") {
+          const expression = buildVirtuosoFullTextExpression(text);
+          if (!expression) {
+            state.errors.push("The FCT text filter cannot be represented as a SPARQL full-text expression.");
+            break;
+          }
+          state.patterns.push(`FILTER (bif:contains(${textValue}, "${escapeSparqlString(expression)}"))`);
+        } else {
+          const tokens = text.match(/[\p{L}\p{N}_]+/gu) ?? [];
+          if (!tokens.length) {
+            state.errors.push("The FCT text filter contains no searchable terms.");
+            break;
+          }
+          const filters = tokens.map(token => `CONTAINS(LCASE(STR(${textValue})), ${JSON.stringify(token.toLowerCase())})`);
+          state.patterns.push(`FILTER (${filters.join(" && ")})`);
+        }
         // Keep the count query's full-text scope identical to the Results
         // query. The property attribute accepts a whitespace- or comma-separated
         // list of IRIs; "none" (or an omitted property) searches every predicate.

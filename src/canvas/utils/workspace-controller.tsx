@@ -3974,6 +3974,7 @@ useEffect(() => {
   
   const { recordValidation, setRecordValidation, isValidatingRecord, setIsValidatingRecord } = useRecordValidationState(recordLifecycle);
   const { formattedRecordHtml, setFormattedRecordHtml, formattedRecordButtonsHtml, setFormattedRecordButtonsHtml, recordFormatPreviews, setRecordFormatPreviews, recordFormatMenuOpen, setRecordFormatMenuOpen, recordControlsOpen, setRecordControlsOpen, recordFormatError, setRecordFormatError, bookmarkQueryDebugOpen, setBookmarkQueryDebugOpen, bookmarkQueryDebug, setBookmarkQueryDebug, recordServices, setRecordServices, recordServiceTab, setRecordServiceTab, recordServiceResults, setRecordServiceResults, recordServiceArguments, setRecordServiceArguments, recordServiceDom, setRecordServiceDom, recordDebug, setRecordDebug, activeServiceRecordRef, formattedRecordContainerRef } = useRecordPresentationState(recordLifecycle);
+  const recordServiceInvocationRef = useRef(new Map<string,{controller:AbortController;clock:MaestroOperationClock}>());
   /** Download the RDF triples in the exact DESCRIBE snapshot shown in Record. */
   const downloadRecordDescribe = (format: RecordExportFormat = "ntriples") => downloadRecordDescribeSnapshot(
     recordDescriptionSnapshot,

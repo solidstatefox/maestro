@@ -9,7 +9,7 @@ function extractFunction(path,name,extraNames=[]){
  const wanted=new Set([name,...extraNames]);
  const declarations=source.statements.filter(statement=>ts.isFunctionDeclaration(statement)&&statement.name&&wanted.has(statement.name.text));
  for(const item of wanted)assert.ok(declarations.some(statement=>statement.name.text===item),`Missing function ${item} in ${path}`);
- const code=declarations.map(statement=>statement.getText(source).replace(/^export\\s+/, '')).join('\n')+`\nreturn ${name};`;
+ const code=declarations.map(statement=>statement.getText(source).replace(/^export /, '')).join('\n')+`\nreturn ${name};`;
  return new Function(ts.transpileModule(code,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText)();
 }
 function loadTs(path,imports={}){

@@ -229,7 +229,7 @@ export async function discoverViews(classes: string[], signal?: AbortSignal, que
       if (!queryXml || !view.shapeUri) continue;
       const { probeProviderPopulation } = await import("@/lib/provider-population-probe");
       signal?.throwIfAborted();onStage?.(`Checking applicability: ${view.label}`);
-      if (!await probeProviderPopulation(queryXml, view.shapeUri, view.queryStylesheet, view.uri, signal) && !view.showWhenEmpty) continue;
+      if (!await probeProviderPopulation(queryXml, view.shapeUri, view.queryStylesheet, view.uri, signal, operationClockId) && !view.showWhenEmpty) continue;
     }
     const key = view.template;
     const implementation = JSON.stringify([view.stylesheet, view.queryStylesheet, view.resultStylesheet, view.paletteStylesheet, view.showWhenEmpty, view.furniture, view.editorTab, view.execution]);

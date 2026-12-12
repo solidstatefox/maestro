@@ -829,7 +829,16 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                   <div className="flex items-center"><ErrorDetails prefix="Graph-server capability discovery" error={graphMetadataError} /></div>
                   <div className="flex items-center gap-2 text-xs"><span className="text-muted-foreground">Capability discovery could not be completed.</span><Button type="button" size="sm" variant="outline" onClick={() => setGraphMetadataRetry(value => value + 1)}>Retry</Button></div>
                 </div>}
-                {effectiveGraphMetadata?.bif && !effectiveGraphMetadata.bif.complete && <p className="text-xs text-muted-foreground">BIF catalog is partial: {effectiveGraphMetadata.bif.functionCount} of {effectiveGraphMetadata.bif.registryFunctionCount ?? effectiveGraphMetadata.bif.functionCount} registry entries are available. Invalid or unreadable entries were excluded; the discovered reasoning and Sponger capabilities remain usable.</p>}
+                {effectiveGraphMetadata?.bif && !effectiveGraphMetadata.bif.complete && <div className="space-y-1 text-xs text-muted-foreground">
+                  <p>{effectiveGraphMetadata.bif.registryFunctionCount === undefined
+                    ? "BIF catalog could not be fully enumerated; no registry count was available. Discovered reasoning and Sponger capabilities remain usable."
+                    : `BIF catalog is partial: ${effectiveGraphMetadata.bif.functionCount} of ${effectiveGraphMetadata.bif.registryFunctionCount} registry entries are available. Invalid or unreadable entries were excluded; discovered reasoning and Sponger capabilities remain usable.`}</p>
+                  {!!effectiveGraphMetadata.bif.issues?.length && <ul className="list-disc space-y-0.5 pl-4">
+                    {effectiveGraphMetadata.bif.issues.slice(0,5).map((issue,index)=><li key={`${issue.index}:${issue.name}:${index}`}>
+                      {issue.index >= 0 ? `#${issue.index}: ` : ""}{issue.name ? <code>{issue.name}</code> : "Registry batch"} — {issue.reason}
+                    </li>)}
+                  </ul>}
+                </div>}
                 {!reasoningCapabilities && graphMetadataStatus === "idle" && <p className="text-xs text-muted-foreground">Select a graph server to discover its reasoning and Sponger capabilities.</p>}
                 {reasoningCapabilities?.spongerPermissionDenied && <p className="text-xs text-muted-foreground">Sponger is not available to the current endpoint identity: Virtuoso denied permission to execute DB.DBA.RDF_GRAB. Other reasoning capabilities were probed independently.</p>}
                 {reasoningCapabilities && !(reasoningCapabilities.inferenceRuleSets.length > 0 || reasoningCapabilities.customInferenceRuleSets || reasoningCapabilities.sameAsValues.length > 0 || reasoningCapabilities.ifpValues.length > 0 || reasoningCapabilities.spongerModes.length > 0) &&

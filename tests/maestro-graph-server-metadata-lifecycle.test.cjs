@@ -88,13 +88,13 @@ test("GraphDB SYSINFO SI_has_Revision supplies the displayed version and build",
   const compiled = ts.transpileModule(identification, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   });
-  const module = { exports: {} };
-  new Function("module", "exports", compiled.outputText)(module, module.exports);
+  const loadedModule = { exports: {} };
+  new Function("module", "exports", compiled.outputText)(loadedModule, loadedModule.exports);
   const turtle = `
     <http://www.ontotext.com/SI_fingerprint> <http://www.ontotext.com/SYSINFO> "fingerprint" .
     <http://www.ontotext.com/SI_has_Revision> <http://www.ontotext.com/SYSINFO> "11.5.2+sha.8d4951b7" .
   `;
-  assert.deepEqual(module.exports.parseGraphDbSysInfo(turtle), {
+  assert.deepEqual(loadedModule.exports.parseGraphDbSysInfo(turtle), {
     product: "GraphDB", version: "11.5.2", buildDate: "", build: "sha.8d4951b7",
   });
 });

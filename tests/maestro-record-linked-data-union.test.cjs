@@ -12,7 +12,7 @@ test("Record performs bounded Linked Data lookup only when opted in and unions R
   assert.match(route, /addTriple\(linkedTerm\(triple\.subject\),linkedTerm\(triple\.predicate\),linkedTerm\(triple\.object\),"linked-data"\)/);
   assert.match(route, /existing\.sources\.add\(source\)/);
   assert.match(route, /const localBindings = graphServerError \? \[\] : parsed\?\.results\.bindings/);
-  assert.match(route, /const linkedData = termType === "uri"[\s\S]*?fetchLinkedDataDescription/);
+  assert.match(route, /const linkedDataPromise: Promise<LinkedDataDescription> = termType === "uri" && includeLinkedData === true/);
   assert.match(route, /graphServer:\{status:graphServerError \? "failed" : partialUpstream \? "partial" : "complete"/);
   assert.match(helper, /redirect: "manual"/);
   assert.match(helper, /await checkGraphServerDestination\(url\)/);
@@ -22,6 +22,7 @@ test("Record performs bounded Linked Data lookup only when opted in and unions R
 });
 
 test("Record loader retains per-triple provenance and deduplicates source sets", () => {
+  const route = read("src/app/proxy/api/sparql/route.ts");
   const loader = read("src/canvas/controllers/record-description-loader.ts");
   const controller = read("src/canvas/controllers/record-session-controller.tsx");
   const importer = read("src/lib/linked-data-import.ts");

@@ -555,13 +555,12 @@ function serializeSparqlQuery(document: SparqlDocument, optimize = true, include
   // datatype metadata that is not ultimately serialized. Emit only QNames
   // present in the final query body, excluding literals and IRI references.
   const serializedPrefixes = new Set(iriContext.collectExpressionPrefixes(body));
-  // bif:contains is a Virtuoso extension, not an implicit built-in QName.
-  // It is emitted by the FCT full-text AST and must always carry its prefix,
-  // including for derived Categories/Graphs projections that reuse this scope.
-  const hasVirtuosoFullText = /\bbif:contains\b/i.test(body);
-  const declarations = { ...iriContext.declarations(), ...(hasVirtuosoFullText ? { bif: "http://www.openlinksw.com/schemas/bif#" } : {}) };
+  // Every Virtuoso BIF QName must carry the canonical schema namespace,
+  // including functions used by projections without bif:contains.
+  const hasVirtuosoBif = /\bbif:[A-Za-z_][A-Za-z0-9_]*/i.test(body);
+  const declarations = { ...iriContext.declarations(), ...(hasVirtuosoBif ? { bif: "http://www.openlinksw.com/schemas/bif#" } : {}) };
   const prologue = Object.entries(declarations)
-    .filter(([prefix]) => serializedPrefixes.has(prefix) || (prefix === "bif" && hasVirtuosoFullText))
+    .filter(([prefix]) => serializedPrefixes.has(prefix) || (prefix === "bif" && hasVirtuosoBif))
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([prefix, namespace]) => `PREFIX ${prefix}: <${namespace}>`);
   return [...directiveLines, ...(includePrologue ? prologue : []), body].filter(Boolean).join("\n");

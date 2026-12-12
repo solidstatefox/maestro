@@ -48,7 +48,7 @@ export async function requestClientRecordPolicy(input:ClientRecordPolicyInput,si
         OPTIONAL { ?template rdfs:label ?templateLabel }
       }
     } } ORDER BY LCASE(STR(?policyLabel)) LCASE(STR(?templateLabel)) LIMIT 100`;
-  const rows=await selectPersonal(query,ctx,signal,"client-record-policies:requestClientRecordPolicy","view",{tab:"record",ribbon:"session"});
+  const rows=await selectPersonal(query,ctx,signal,"client-record-policies:requestClientRecordPolicy","view",{tab:"record",ribbon:"session"},undefined,undefined,operationClockId);
   const grouped=new Map<string,{uri:string;label:string;recordShape:string;matchedClasses:string[];templates:{uri:string;label:string;provider:string}[]}>();
   for(const row of rows){
     const uri=row.policy?.value??"",recordShape=row.recordShape?.value??"";
@@ -66,7 +66,7 @@ export async function requestClientRecordPolicy(input:ClientRecordPolicyInput,si
     const conforms=new Map<string,boolean>();
     for(const shape of [...new Set(discovered.map(item=>item.recordShape))]){
       if(signal?.aborted)throw signal.reason;
-      conforms.set(shape,(await validateClientShaclRecord(shape,input.recordUri,input.triples,signal)).conforms);
+      conforms.set(shape,(await validateClientShaclRecord(shape,input.recordUri,input.triples,signal,operationClockId)).conforms);
     }
     discovered=discovered.filter(item=>conforms.get(item.recordShape)===true);
   }
@@ -77,7 +77,7 @@ export async function requestClientRecordPolicy(input:ClientRecordPolicyInput,si
       ...(safe(input.historyUri)?{history:input.historyUri}:{}),
     },signal,operationClockId);
   }
-  const approved=new Set((await readClientPolicyApprovals(policyUris,signal,"RecordPolicyApprovalLookup",{tab:"record",ribbon:"session"})).filter(item=>item.status==="Approved").map(item=>item.uri));
+  const approved=new Set((await readClientPolicyApprovals(policyUris,signal,"RecordPolicyApprovalLookup",{tab:"record",ribbon:"session"},operationClockId)).filter(item=>item.status==="Approved").map(item=>item.uri));
   const policies:ClientRecordPolicy[]=discovered.filter(item=>approved.has(item.uri)).map(item=>({
     uri:item.uri,label:item.label,recordShape:item.recordShape,matchedClasses:item.matchedClasses,
     templates:item.templates.filter(t=>approved.has(t.provider)).map(({uri,label})=>({uri,label})),

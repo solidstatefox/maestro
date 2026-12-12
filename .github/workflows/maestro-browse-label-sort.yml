@@ -9,6 +9,11 @@ on:
       - 'src/canvas/utils/workspace-controller.tsx'
       - 'src/canvas/tab/browse/page.tsx'
       - 'src/components/ui/fct-sort-control.tsx'
+      - 'src/lib/sparql-builder.ts'
+      - 'src/lib/client-sparql-builder-catalogue.ts'
+      - 'src/lib/sparql-builder-catalogue-store.ts'
+      - 'graph/sparql/builders.ttl'
+      - 'tests/maestro-sparql-builder.test.ts'
       - 'tests/maestro-browse-label-sort.test.ts'
       - '.github/workflows/maestro-browse-label-sort.yml'
   pull_request:
@@ -38,6 +43,8 @@ jobs:
         run: npm ci
       - name: TypeScript typecheck
         run: npx tsc --noEmit
+      - name: SPARQL builder profile regressions
+        run: node --import tsx --test tests/maestro-sparql-builder.test.ts
       - name: Browse label sort regressions
         run: node --import tsx --test tests/maestro-browse-label-sort.test.ts
       - name: Production build

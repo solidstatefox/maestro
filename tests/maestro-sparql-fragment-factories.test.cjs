@@ -75,3 +75,18 @@ test('Personal Perspective provider discovery explicitly declares mui prefix',()
  assert.ok(start>=0 && end>start);
  assert.match(source.slice(start,end),/PREFIX[^\n]*mui:/);
 });
+
+test('FCT count, URI autocomplete, and Record perspectives all consume the selected Sheet profile',()=>{
+ const count=read('src/lib/fct-count-sparql.ts');
+ assert.match(count,/getCachedGraphServerCompilerProfile/);
+ assert.match(count,/createTextMatchFactory\(state\.serverProfile\)/);
+ assert.match(count,/isNumeric\(/);
+ assert.doesNotMatch(count,/bif:isfinitenumeric|bif:trim/);
+ const autocomplete=read('src/lib/uri-autocomplete-query.ts');
+ assert.match(autocomplete,/getCachedGraphServerCompilerProfile\(endpoint\)/);
+ assert.match(autocomplete,/createTextMatchFactory\(profile\)/);
+ assert.match(autocomplete,/createIriRankFactory\(profile\)/);
+ const record=read('src/lib/bnode/client-record.ts');
+ assert.match(record,/getCachedGraphServerCompilerProfile/);
+ assert.match(record,/serverProfile \?\? undefined/);
+});

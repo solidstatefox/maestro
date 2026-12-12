@@ -117,3 +117,71 @@ export function createBifNamespaceFactory(profile?: GraphServerCompilerProfile |
     ? "http://www.openlinksw.com/schemas/bif#"
     : null;
 }
+
+
+/** Standard SPARQL 1.1 operations remain the default for these categories.
+ * Vendor branches are explicit so future extensions can only be enabled after
+ * a version-specific capability probe has been added to Sheet metadata. */
+export type PortableFragmentStrategy = "sparql-1.1";
+
+export function createStringFunctionsFactory(profile?: GraphServerCompilerProfile | null): PortableFragmentStrategy {
+  switch (graphServerBrand(profile)) {
+    case "virtuoso": switch (majorVersion(profile)) { case 7: case 8: case 9: default: return "sparql-1.1"; }
+    case "graphdb": switch (majorVersion(profile)) { case 8: case 9: case 10: default: return "sparql-1.1"; }
+    default: return "sparql-1.1";
+  }
+}
+
+export function createRegexFactory(profile?: GraphServerCompilerProfile | null): PortableFragmentStrategy {
+  switch (graphServerBrand(profile)) {
+    case "virtuoso": switch (majorVersion(profile)) { case 7: case 8: case 9: default: return "sparql-1.1"; }
+    case "graphdb": switch (majorVersion(profile)) { case 8: case 9: case 10: default: return "sparql-1.1"; }
+    default: return "sparql-1.1";
+  }
+}
+
+export function createAggregateFactory(profile?: GraphServerCompilerProfile | null): PortableFragmentStrategy {
+  switch (graphServerBrand(profile)) {
+    case "virtuoso": switch (majorVersion(profile)) { case 7: case 8: case 9: default: return "sparql-1.1"; }
+    case "graphdb": switch (majorVersion(profile)) { case 8: case 9: case 10: default: return "sparql-1.1"; }
+    default: return "sparql-1.1";
+  }
+}
+
+export function createGeoFactory(profile?: GraphServerCompilerProfile | null): PortableFragmentStrategy {
+  switch (graphServerBrand(profile)) {
+    case "virtuoso": switch (majorVersion(profile)) { case 7: case 8: case 9: default: return "sparql-1.1"; }
+    case "graphdb": switch (majorVersion(profile)) { case 8: case 9: case 10: default: return "sparql-1.1"; }
+    default: return "sparql-1.1";
+  }
+}
+
+export function createDateTimeFactory(profile?: GraphServerCompilerProfile | null): PortableFragmentStrategy {
+  switch (graphServerBrand(profile)) {
+    case "virtuoso": switch (majorVersion(profile)) { case 7: case 8: case 9: default: return "sparql-1.1"; }
+    case "graphdb": switch (majorVersion(profile)) { case 8: case 9: case 10: default: return "sparql-1.1"; }
+    default: return "sparql-1.1";
+  }
+}
+
+export function createNumericCoercionFactory(profile?: GraphServerCompilerProfile | null): PortableFragmentStrategy {
+  switch (graphServerBrand(profile)) {
+    case "virtuoso": switch (majorVersion(profile)) { case 7: case 8: case 9: default: return "sparql-1.1"; }
+    case "graphdb": switch (majorVersion(profile)) { case 8: case 9: case 10: default: return "sparql-1.1"; }
+    default: return "sparql-1.1";
+  }
+}
+
+export function createSparqlFragmentFactories(profile?: GraphServerCompilerProfile | null) {
+  return {
+    textMatch: createTextMatchFactory(profile),
+    textExcerpt: createTextExcerptFactory(profile),
+    iriRank: createIriRankFactory(profile),
+    stringFunctions: createStringFunctionsFactory(profile),
+    regex: createRegexFactory(profile),
+    aggregates: createAggregateFactory(profile),
+    geospatial: createGeoFactory(profile),
+    dateTime: createDateTimeFactory(profile),
+    numericCoercion: createNumericCoercionFactory(profile),
+  } as const;
+}

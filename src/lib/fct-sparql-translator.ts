@@ -660,9 +660,10 @@ function searchTerms(searchText: string): SparqlTerm | null {
   return expression === null ? null : literalTerm(expression);
 }
 
-/** Entity-rank ordering from the Virtuoso faceted-views documentation: ORDER BY DESC ( <LONG::IRI_RANK> (?s) ). Requires the Facet (fct) VAD. */
-function entityRankOrder(term: SparqlTerm): SparqlOrder {
-  return { expression: { kind: "function", name: "<LONG::IRI_RANK>", args: [termExpr(term)] }, direction: "DESC" };
+/** Use vendor rank only when the Sheet profile positively verifies it. */
+function entityRankOrder(term: SparqlTerm, serverProfile?: GraphServerCompilerProfile): SparqlOrder {
+  const name = createIriRankFactory(serverProfile) === "virtuoso-iri-rank" ? "<LONG::IRI_RANK>" : "STR";
+  return { expression: { kind: "function", name, args: [termExpr(term)] }, direction: "DESC" };
 }
 
 function fullTextPatterns(searchText: string, textProperty: string | undefined, exact: boolean, typeFilter: string, rootBinding: string, iriContext: FctIriContext, factories: ReturnType<typeof createSparqlFragmentFactories>): SparqlPattern[] | null {

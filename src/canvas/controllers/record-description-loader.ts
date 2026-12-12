@@ -16,6 +16,7 @@ export type RecordDescriptionRequest = {
   lang?: string;
   focusPredicate?: string;
   typeFilter?: string;
+  includeLinkedData?: boolean;
   graphs?: readonly string[];
   limit: number;
   preferredLanguage: string;
@@ -26,6 +27,7 @@ export type RecordDescriptionRequest = {
 
 export type RecordDescriptionResponse = {
   rows: RecordValueTerm[];
+  triples: Array<{subject:{termType:"NamedNode"|"BlankNode";value:string};predicate:{termType:"NamedNode";value:string};object:{termType:"NamedNode"|"BlankNode"|"Literal";value:string;datatype?:string;language?:string};sources:string[]}>;
   xml: string;
   incomplete: boolean;
   query: string;
@@ -57,6 +59,7 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
     queryXml, iri: value, termType,
     ...(focusPredicate ? { focusPredicate } : {}),
     ...(typeFilter ? { typeFilter } : {}),
+    includeLinkedData: request.includeLinkedData === true,
     ...(datatype && datatype !== "string" && termType === "literal" ? { datatype } : {}),
     ...(lang ? { lang } : {}), limit, preferredLanguage,
     ...(graphs?.length ? { graphs: [...graphs] } : {}),
@@ -129,7 +132,14 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
     .map(t => `<fct:row sources="${escapeXml((t.sources ?? []).join(" "))}"><fct:column termType="${t.subjectType}">${escapeXml(t.subject)}</fct:column><fct:column termType="uri">${escapeXml(t.predicate)}</fct:column><fct:column termType="${escapeXml(t.objectType)}"${t.datatype ? ` datatype="${escapeXml(t.datatype)}"` : ""}${t.lang ? ` xml:lang="${escapeXml(t.lang)}"` : ""}>${escapeXml(t.object)}</fct:column></fct:row>`).join("");
   const linkedDataXml = data.linkedData ? `<fct:linked-data status="${escapeXml(data.linkedData.status)}"${data.linkedData.requestedUrl ? ` requested-url="${escapeXml(data.linkedData.requestedUrl)}"` : ""}${data.linkedData.finalUrl ? ` final-url="${escapeXml(data.linkedData.finalUrl)}"` : ""}${data.linkedData.tripleCount === undefined ? "" : ` triple-count="${data.linkedData.tripleCount}"`}>${escapeXml(data.linkedData.error ?? "")}</fct:linked-data>` : "";
   const graphServerXml = data.graphServer ? `<fct:graph-server status="${escapeXml(data.graphServer.status)}"${data.graphServer.httpStatus === undefined ? "" : ` http-status="${data.graphServer.httpStatus}"`}>${escapeXml(data.graphServer.error ?? "")}</fct:graph-server>` : "";
-  return { rows: uniqueRows, xml: `<fct:facets xmlns:fct="${fctNs}"><fct:complete>${incomplete ? "no" : "yes"}</fct:complete>${graphServerXml}${linkedDataXml}<fct:result type="describe">${triplesXml}</fct:result></fct:facets>`,
+  const importTriples = uniqueTriples.map(t => ({
+    subject: { termType: t.subjectType === "uri" ? "NamedNode" as const : "BlankNode" as const, value: t.subject },
+    predicate: { termType: "NamedNode" as const, value: t.predicate },
+    object: { termType: t.objectType === "uri" ? "NamedNode" as const : t.objectType === "bnode" ? "BlankNode" as const : "Literal" as const,
+      value: t.object, ...(t.datatype ? { datatype: t.datatype } : {}), ...(t.lang ? { language: t.lang } : {}) },
+    sources: [...(t.sources ?? [])],
+  }));
+  return { rows: uniqueRows, triples: importTriples, xml: `<fct:facets xmlns:fct="${fctNs}"><fct:complete>${incomplete ? "no" : "yes"}</fct:complete>${graphServerXml}${linkedDataXml}<fct:result type="describe">${triplesXml}</fct:result></fct:facets>`,
     incomplete, query: data.query ?? "Record SELECT query unavailable.", linkedData: data.linkedData,
     categoryLinkedData: data.categoryLinkedData, graphServer: data.graphServer,
     debug: `POST /proxy/api/sparql\n${JSON.stringify({ recordSelect: { iri: value, termType, datatype, lang, typeFilter, limit, preferredLanguage, graphs: graphs ?? [] }, linkedData: data.linkedData, categoryLinkedData: data.categoryLinkedData, graphServer: data.graphServer }, null, 2)}` };

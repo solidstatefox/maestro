@@ -1832,7 +1832,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     buildSelectQuery({ ...args, where: statusScope(args.where, statusList), preserveScopeBindings:preserveScopeBindings || state.statusBindings.length>0 }, iriContext);
   const buildStatusAsk = (directives: SparqlDirective[], patterns: SparqlPattern[]): string =>
     buildAskQuery(directives, statusScope(patterns), preserveScopeBindings || state.statusBindings.length>0, iriContext);
-  const directives = queryDirectives(root, view === FCT_VIEW_TYPES.DESCRIBE || root.attributes["sponger-on"] === "all");
+  const directives = queryDirectives(root, view === FCT_VIEW_TYPES.DESCRIBE || root.attributes["sponger-on"] === "all", serverProfile);
   if (tensorEvidenceStage) {
     if (view !== FCT_VIEW_TYPES.LIST || graphOnly || countOnly || discoverGraph || federation || state.statusBindings.length)
       throw new Error("Tensor evidence requires an ordinary population without federation.");
@@ -1848,9 +1848,10 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         const bound=branch.hardRid?state.relationBindings.get(branch.hardRid):undefined;
         if(branch.hardRid&&(!bound||optionalParent))throw new Error(`Unresolved hard Tensor relationship ${branch.id}.`);
         const related=bound??variable(`tensorEdge${columns.length+1}`);
-        const options:SparqlDirective[]=[];
-        if(branch.inference)options.push({name:"input:inference",value:branch.inference});
-        if(branch.sameAs)options.push({name:"input:same-as",value:"yes"});
+        const options:SparqlDirective[]=buildVirtuosoPragmas({
+          inference: branch.inference ?? "",
+          "same-as": branch.sameAs ? "yes" : "",
+        }, false, serverProfile);
         const edge:SparqlPattern|undefined=bound?undefined:branch.direction==="forward"
           ? {kind:"triple",subject:parent,predicate,object:related,...(options.length?{options}:{})}
           : {kind:"triple",subject:related,predicate,object:parent,...(options.length?{options}:{})};

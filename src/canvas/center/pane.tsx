@@ -120,7 +120,7 @@ export function QueryContextValidationNotice({ workspace }: { workspace: Workspa
   const contextValidationPending = showingContextValidation && workspace.queryContextLoading;
   const contextValidationProblem = showingContextValidation ? workspace.queryContextError : "";
   return showingContextValidation ? <div className="shrink-0 px-4 pb-2">
-    {contextValidationPending && <p role="status" className="py-2 text-xs text-muted-foreground"><ElapsedStatus label="Validating query context" category="other" clockScope="component:query-context" /></p>}
+    {contextValidationPending && <p role="status" className="py-2 text-xs text-muted-foreground"><ElapsedStatus label="Validating query context" category="other" operationClock={workspace.queryContextClock} /></p>}
     {contextValidationProblem && <ErrorDetails prefix="Query SHACL validation" error={contextValidationProblem} />}
     {contextReportKey !== dismissedQueryValidation &&
       <ValidationNotice report={contextValidation} onDismiss={() => setDismissedQueryValidation(contextReportKey)} />}

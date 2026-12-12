@@ -13,7 +13,7 @@ const blank = <T>(): Context<T> => ({ key: "", items: [], error: "", execute: nu
  * scheduler's execution budget. Transport timeouts are terminal outcomes. */
 export function makeDiscoveryMachine<T>(id: string, owner?: QueryActorOwner) { return setup({
   types: { context: {} as Context<T>, events: {} as DiscoveryEvent<T> },
-  actors: { load: fromPromise(async ({ input, signal }: { input: { key: string; execute: DiscoveryExecutor<T> }; signal: AbortSignal }) => {
+  actors: { load: fromPromise(async ({ input, signal }: { input: { key: string; execute: DiscoveryExecutor<T>; operationClockId: string }; signal: AbortSignal }) => {
     const result = owner ? await runActorQuery(owner, signal, owned => input.execute(owned, input.operationClockId)) : await input.execute(signal, input.operationClockId);
     signal.throwIfAborted();
     return { key: input.key, ...(Array.isArray(result) ? { items: result, warnings: [] } : result) };

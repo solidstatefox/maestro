@@ -1851,7 +1851,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         const options:SparqlDirective[]=buildVirtuosoPragmas({
           inference: branch.inference ?? "",
           "same-as": branch.sameAs ? "yes" : "",
-        }, false, serverProfile);
+        }, false, serverProfile).map(({name,value}) => ({name: name as SparqlDirective["name"], value}));
         const edge:SparqlPattern|undefined=bound?undefined:branch.direction==="forward"
           ? {kind:"triple",subject:parent,predicate,object:related,...(options.length?{options}:{})}
           : {kind:"triple",subject:related,predicate,object:parent,...(options.length?{options}:{})};

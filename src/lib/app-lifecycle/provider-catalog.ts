@@ -29,7 +29,7 @@ export const maestroProviderCatalogMachine = setup({
     // React reports committed inputs and readiness; this actor decides whether
     // a provider execution is new, already running, complete, blocked or cancelled.
     CATALOG_OBSERVE: [
-      { guard: ({ event }) => !event.key, target: ".inactive", actions: assign(() => ({ ...empty })) },
+      { guard: ({ event }) => !event.key, target: ".inactive", actions: assign(({context})=>{context.clock?.dispose();return {...empty};}) },
       { guard: ({ event }) => Boolean(event.cancelled), target: ".cancelled", actions: assign(({ context,event }) => {context.clock?.dispose();return { ...empty, key: event.key, completed: true };}) },
       { guard: ({ event }) => Boolean(event.error), target: ".failed", actions: assign(({ context,event }) => {context.clock?.dispose();return { ...empty, key: event.key, error: event.error!, completed: true };}) },
       { guard: ({ context, event }) => event.ready && (context.key !== event.key || (!context.inFlight && !context.completed)),
@@ -37,11 +37,11 @@ export const maestroProviderCatalogMachine = setup({
       { guard: ({ context, event }) => !event.ready && context.key !== event.key,
         target: ".waitingForResults", actions: assign(({ context,event }) => {context.clock?.dispose();return { ...empty, key: event.key };}) },
     ],
-    CATALOG_WAITING: { guard: ({ context, event }) => context.key !== event.key, target: ".waitingForResults", actions: assign(({ event }) => ({ ...empty, key: event.key })) },
-    CATALOG_STARTED: { guard: ({ context, event }) => context.key !== event.key, target: ".resolving", actions: assign(({ event }) => ({ ...empty, key: event.key, inFlight: true })) },
+    CATALOG_WAITING: { guard: ({ context, event }) => context.key !== event.key, target: ".waitingForResults", actions: assign(({context,event})=>{context.clock?.dispose();return {...empty,key:event.key};}) },
+    CATALOG_STARTED: { guard: ({ context, event }) => context.key !== event.key, target: ".resolving", actions: assign(({context,event})=>{context.clock?.dispose();return {...empty,key:event.key,inFlight:true};}) },
     // Actor exit automatically aborts the exact scoped job on provider/query change.
     CATALOG_EXECUTE: { guard: ({ context, event }) => context.key !== event.key, target: ".executing", reenter: true, actions: assign(({ event }) => ({
-      ...empty, key: event.key, inFlight: true, executor: event.execute,
+      ...empty, key: event.key, inFlight: true, executor: event.execute, clock:createMaestroOperationClock(),
     })) },
     CATALOG_RENDERING: { guard: ({ context, event }) => context.key === event.key && context.inFlight,
       target: ".rendering" },
@@ -54,7 +54,7 @@ export const maestroProviderCatalogMachine = setup({
     CATALOG_FAILED: { guard: ({ context, event }) => context.key === event.key && context.inFlight,
       target: ".failed", actions: assign(({ event }) => ({ html: "", count: 0, error: event.error, inFlight: false, completed: true })) },
     CATALOG_CANCELLED: { guard: ({ context, event }) => context.key === event.key && context.inFlight,
-      target: ".cancelled", actions: assign({ html: "", count: 0, error: "", inFlight: false, completed: true }) },
+      target: ".cancelled", actions: assign(({context})=>{context.clock?.dispose();return { html: "", count: 0, error: "", inFlight: false, completed: true, clock:null };}) },
   },
   states: {
     inactive: {}, waitingForResults: { on: { CATALOG_STARTED: { target: "resolving", actions: assign(({ event }) => ({ ...empty, key: event.key, inFlight: true })) }, CATALOG_CANCELLED: { guard: ({context,event}) => context.key === event.key, target: "cancelled" }, CATALOG_EXECUTE: { target: "executing", actions: assign(({ event }) => ({ ...empty, key: event.key, inFlight: true, executor: event.execute, clock:createMaestroOperationClock() })) } } }, resolving: {}, rendering: {}, ready: {}, empty: {}, failed: {}, cancelled: {},

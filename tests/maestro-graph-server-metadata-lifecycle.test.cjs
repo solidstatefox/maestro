@@ -6,6 +6,7 @@ const metadata = fs.readFileSync("src/lib/server-metadata.ts", "utf8");
 const authority = fs.readFileSync("src/lib/app-lifecycle/actor-query-authority.ts", "utf8");
 const discovery = fs.readFileSync("src/lib/app-lifecycle/view-discovery.ts", "utf8");
 const cache = fs.readFileSync("src/lib/client-query-cache.ts", "utf8");
+const sparqlRoute = fs.readFileSync("src/app/proxy/api/sparql/route.ts", "utf8");
 const workspace = fs.readFileSync("src/canvas/utils/workspace-controller.tsx", "utf8");
 
 test("Settings metadata discovery runs inside an independent XState actor with explicit workspace identity", () => {
@@ -46,9 +47,18 @@ test("unknown software identity probes GraphDB SYSINFO before portable generic f
   assert.ok(metadata.includes("graphDbSoftware(endpoint"));
   assert.ok(metadata.includes("FROM <http://www.ontotext.com/SYSINFO>"));
   assert.ok(metadata.includes('if (!/virtuoso/i.test(software.product))'));
-  assert.ok(metadata.includes('software = graphDb ?? { product: "Generic SPARQL Server"'));
+  assert.ok(metadata.includes('software = graphDb?.software ?? { product: "Generic SPARQL Server"'));
   assert.ok(metadata.includes("hasVirtuosoFingerprint"));
   assert.ok(metadata.includes("const unsupported = hasUpstreamSparqlResponse(error) && !hasVirtuosoFingerprint"));
+});
+
+test("GraphDB SYSINFO DESCRIBE is a narrowly scoped RDF-negotiated proxy operation", () => {
+  assert.ok(metadata.includes('query = "DESCRIBE <http://www.ontotext.com/SYSINFO> FROM <http://www.ontotext.com/SYSINFO>"'));
+  assert.ok(metadata.includes("graphDbSysInfo: true"));
+  assert.ok(sparqlRoute.includes("if (body?.graphDbSysInfo === true)"));
+  assert.ok(sparqlRoute.includes("const expected = \"DESCRIBE <http://www.ontotext.com/SYSINFO> FROM <http://www.ontotext.com/SYSINFO>\""));
+  assert.ok(sparqlRoute.includes('text/turtle, application/rdf+xml;q=0.9'));
+  assert.ok(sparqlRoute.includes("GraphDB SYSINFO probe requires the exact documented DESCRIBE query."));
 });
 
 test("graph metadata schema v4 invalidates old endpoint classifications and requires compiler capabilities", () => {

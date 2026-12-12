@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createMaestroOperationClock, getMaestroOperationClock } from "../src/lib/maestro-query-execution-clock";
+import { createMaestroFacetRequestController } from "../src/lib/app-lifecycle/facet-requests";
 
 test("operation clock is independently addressable and accumulates server execution time", () => {
   const clock = createMaestroOperationClock();
@@ -57,4 +58,26 @@ test("disposed operation clocks release their registry entry and listeners", () 
   clock.start();
   assert.equal(clock.isRunning(), false);
   assert.equal(notifications, before);
+});
+
+test("FCT facet lanes replace and dispose operation-owned clocks on a new scope", () => {
+  const facets = createMaestroFacetRequestController();
+  facets.startActor();
+  const firstController = facets.start("properties", "scope-one");
+  const first = facets.getClock("properties");
+  assert.ok(first);
+  assert.equal(getMaestroOperationClock(first.id), first);
+  first.start();
+  first.complete(25);
+  const secondController = facets.start("properties", "scope-two");
+  const second = facets.getClock("properties");
+  assert.ok(second);
+  assert.notEqual(second.id, first.id);
+  assert.equal(firstController.signal.aborted, true);
+  assert.equal(getMaestroOperationClock(first.id), null);
+  assert.equal(getMaestroOperationClock(second.id), second);
+  facets.settle("properties", "scope-two");
+  facets.stopActor();
+  assert.equal(secondController.signal.aborted, true);
+  assert.equal(getMaestroOperationClock(second.id), null);
 });

@@ -1253,7 +1253,7 @@ async function handlePost(request: Request) {
           catch (cause) {
             if (signal.aborted) throw cause;
             const detail = describeUpstreamError(cause);
-            throw new PredicateAnalyticsQueryError(`Predicate analysis ${phase} transport failed before Virtuoso returned an HTTP response: ${detail}`,
+            throw new PredicateAnalyticsQueryError(`Predicate analysis ${phase} transport failed before the graph server returned an HTTP response: ${detail}`,
               /timed? out|timeout|abort/i.test(detail) ? 504 : 502);
           }
           const interrupted = upstream.response.status === 206 || isVirtuosoAnytime(upstream.response, upstream.text);
@@ -1263,7 +1263,7 @@ async function handlePost(request: Request) {
           const data = parseResults(upstream.text);
           if (!data) throw predicateAnalyticsUpstreamFailure({phase, response: upstream.response,
             body: upstream.text, query, endpoint: analyticsSparqlEndpoint,
-            proxyStatus: 502, explanation: "Invalid SPARQL Results JSON returned by Virtuoso"});
+            proxyStatus: 502, explanation: "Invalid SPARQL Results JSON returned by graph server"});
           return data;
         };
         const pageSize = 500;
@@ -1456,7 +1456,7 @@ async function handlePost(request: Request) {
       let askBoolean: boolean | undefined;
       try { const result = JSON.parse(text) as { boolean?: unknown }; if (typeof result.boolean === "boolean") askBoolean = result.boolean; } catch { /* invalid upstream result */ }
       if (partial || askBoolean === undefined) return fctUpstreamFailure("ask", response, text, activeQuery, executionEndpoint,
-        partial ? undefined : 502, "Virtuoso did not complete the ASK preflight");
+        partial ? undefined : 502, "The graph server did not complete the ASK preflight");
       const metadata = fctExecutionMetadataXml({
         query: compiled.query, elapsedMs, complete: true, timeoutMs: compiled.timeoutMs,
         processed: 1, limit: compiled.limit, offset: compiled.offset,
@@ -1469,7 +1469,7 @@ async function handlePost(request: Request) {
     const parsedRaw = parseResults(text);
     const parsed = parsedRaw && normalizeCompiledFctBindings(parsedRaw, compiled.bindingAliases);
     if (!parsed) return fctUpstreamFailure("fct-json", response, text, activeQuery, executionEndpoint,
-      partial ? undefined : 502, partial ? "No usable result set delivered by Virtuoso" : "Invalid SPARQL Results JSON returned by Virtuoso");
+      partial ? undefined : 502, partial ? "No usable result set delivered by graph server" : "Invalid SPARQL Results JSON returned by graph server");
     let bindings = parsed?.results?.bindings ?? [];
     let vars = parsed?.head?.vars ?? [];
     if (!hasStatusConstraints && !isValidate && response.status === 200 && !partial) setQueryCache(key, text);

@@ -3,7 +3,7 @@ import {personalContext,askPersonal,type PersonalContext,type PersonalRows} from
 import {readPersonalGraphs,measurePersonalGraph,parseGraphStatistics,refreshPersonalGraphStatistics,measureStatisticsWithFallback,type GraphMeasurement} from './client-personal-graph-manager';
 import {foregroundSparqlTransport} from './app-lifecycle/foreground-sparql';
 import type {MaestroQueryScope} from './app-lifecycle/query-view-ownership';
-import {GRAPH,resolveGraph} from './constants/graphs';
+import {GRAPH,resolveGraph} from '../constants';
 import {validGraphServerUrl} from './graph-server-directory';
 import {isValidRdfIri} from './rdf-iri';
 import {graphServerTree,type PersonalGraphCount,type GraphStatistics} from './personal-graph-tree';

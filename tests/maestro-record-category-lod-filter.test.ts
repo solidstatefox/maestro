@@ -1,19 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { discoverDereferencedCategoryProperties, type DereferencedData, type DereferencedTerm } from "../src/lib/linked-data-description";
+import { discoverLinkedDataCategoryProperties, type LinkedDataDescription, type LinkedDataTerm } from "../src/lib/linked-data-description";
 
-const iri = (value: string): DereferencedTerm => ({ termType: "NamedNode", value });
+const iri = (value: string): LinkedDataTerm => ({ termType: "NamedNode", value });
 const blank = (value: string): DereferencedTerm => ({ termType: "BlankNode", value });
 const triple = (subject: DereferencedTerm, predicate: string, object: DereferencedTerm) => ({
   subject, predicate: iri(predicate), object,
 });
 const category = "https://example.test/vocab/Person";
-const description = (triples: DereferencedData["triples"]): DereferencedData => ({
+const description = (triples: LinkedDataDescription["triples"]): DereferencedData => ({
   status: "complete", requestedUrl: category, finalUrl: category, triples,
 });
 
 test("Category SHACL paths and OWL restrictions discover outgoing properties through blank-node shapes", () => {
-  const result = discoverDereferencedCategoryProperties(description([
+  const result = discoverLinkedDataCategoryProperties(description([
     triple(iri(category), "http://www.w3.org/ns/shacl#property", blank("shape")),
     triple(blank("shape"), "http://www.w3.org/ns/shacl#path", iri("https://example.test/name")),
     triple(iri(category), "http://www.w3.org/2000/01/rdf-schema#subClassOf", blank("restriction")),

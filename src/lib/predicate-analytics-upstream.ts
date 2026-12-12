@@ -70,7 +70,7 @@ export class PredicateAnalyticsUpstreamError extends Error {
     const sqlMessage = sanitizeUpstreamDiagnostic(response.headers.get("X-SQL-Message") || "", Infinity);
     const safeQuery = sanitizeUpstreamDiagnostic(query, Infinity);
     const safeEndpoint = sanitizeUpstreamDiagnostic(endpoint, Infinity);
-    const message = (response.headers.has("x-maestro-endpoint-cooldown") ? `${phase}: Maestro endpoint cooldown (no upstream request dispatched)` : `${phase}: Virtuoso HTTP ${upstreamStatus} ${response.statusText || ""}`).trim() +
+    const message = (response.headers.has("x-maestro-endpoint-cooldown") ? `${phase}: Maestro endpoint cooldown (no upstream request dispatched)` : `${phase}: Graph server HTTP ${upstreamStatus} ${response.statusText || ""}`).trim() +
       (sqlState ? ` (${sqlState})` : "") + (sqlMessage ? `: ${sqlMessage}` : "") +
       (explanation ? `; ${explanation}` : "") + (incomplete ? "; incomplete statistics cannot be used" : "");
     super(message);

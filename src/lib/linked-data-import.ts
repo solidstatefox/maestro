@@ -52,7 +52,7 @@ function graphChildIri(graphIri: string, child: string): string {
   const split = graphIri.search(/[?#]/);
   const path = split < 0 ? graphIri : graphIri.slice(0, split);
   const suffix = split < 0 ? "" : graphIri.slice(split);
-  return `${path.replace(/\\/+$/, "")}/${child}${suffix}`;
+  return `${path.replace(/\/+$/, "")}/${child}${suffix}`;
 }
 function tripleLine(triple: LinkedDataImportTriple): string {
   if (triple.predicate.termType !== "NamedNode") throw new Error("An RDF predicate must be an IRI.");

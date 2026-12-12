@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildLinkedDataImportUpdates, linkedDataRecordGraphIri, uriBurnerStylePrefix, type LinkedDataImportTriple } from "../src/lib/linked-data-import";
 import { rdfTripleSetDifference, type SparqlRdfTriple } from "../src/lib/rdf-term-identity";
+import { dbpediaPageResourceIris } from "../src/lib/linked-data-description";
 
 const record = "https://data.example.test/id/person/42?view=full#me";
 const triple: LinkedDataImportTriple = {
@@ -56,4 +57,18 @@ test("URI-Burner import rejects non-HTTP identifiers and invalid RDF IRIs", () =
   assert.throws(() => buildLinkedDataImportUpdates("https://pgs.example.test/dref/x", record, [{
     ...triple, predicate: { termType: "NamedNode", value: "not an IRI" },
   }]), /invalid IRI/);
+});
+
+
+test("DBpedia /page/ document URLs dereference their /resource/ entity with HTTP and HTTPS RDF aliases", () => {
+  const result = dbpediaPageResourceIris("https://dbpedia.org/page/Aleksandr_Dzhigero");
+  assert.deepEqual(result, {
+    requestUrl: "https://dbpedia.org/resource/Aleksandr_Dzhigero",
+    resourceIris: [
+      "https://dbpedia.org/resource/Aleksandr_Dzhigero",
+      "http://dbpedia.org/resource/Aleksandr_Dzhigero",
+    ],
+  });
+  assert.equal(dbpediaPageResourceIris("https://example.org/page/Aleksandr_Dzhigero"), null);
+  assert.equal(dbpediaPageResourceIris("https://dbpedia.org/resource/Aleksandr_Dzhigero"), null);
 });

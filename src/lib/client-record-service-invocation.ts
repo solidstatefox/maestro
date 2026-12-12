@@ -1,5 +1,5 @@
 "use client";
-import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+import { GRAPH, resolveGraph } from "@/constants";
 /** Browser-owned execution of graph-described Record service providers.
  * SPARQL reads service definitions; Saxon-JS handles request/response XSLT;
  * the generic HTTP bridge transports the authorized outbound GET unchanged.

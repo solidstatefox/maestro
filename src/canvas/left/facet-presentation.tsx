@@ -2,7 +2,7 @@
 import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import { useFacetProviderQueue, useFacetProviderRendered } from "@/canvas/diagnostics/facet-provider-progress";
 import type { FacetProviderActivity } from "@/lib/app-lifecycle/facet-provider-progress";
-import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+import { GRAPH, resolveGraph } from "@/constants";
 
 /** A neutral host for approved, SHACL-applicable facet presentation providers.
  * Provider XSLT owns shapes, ordering, palette, labels, controls and geometry.

@@ -679,6 +679,9 @@ async function handlePost(request: Request) {
       for (const triple of linkedData.triples) {
         addTriple(linkedTerm(triple.subject),linkedTerm(triple.predicate),linkedTerm(triple.object),"linked-data");
       }
+      const linkedDataImportTriples = [...merged.values()]
+        .filter(triple => triple.sources.has("linked-data") && !triple.sources.has("graph-server"))
+        .map(triple => ({subject:triple.subject,predicate:triple.predicate,object:triple.object}));
       const bindings = [...merged.values()]
         .filter(triple => {
           if (!categoryPropertyFilterActive) return true;
@@ -706,6 +709,7 @@ async function handlePost(request: Request) {
         ...(parsed ?? {head:fallbackHead,results:{bindings:[]}}),
         head:{...baseHead,vars:[...baseHead.vars,"source"]},
         results:{...baseResults,bindings},
+        linkedDataImportTriples,
         incomplete:focusedFallback || partialUpstream || Boolean(graphServerError),
         query,
         graphServer:{status:graphServerError ? "failed" : partialUpstream ? "partial" : "complete",...(response ? {httpStatus:response.status} : {}),...(graphServerError ? {error:graphServerError} : {})},

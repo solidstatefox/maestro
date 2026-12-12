@@ -11,6 +11,8 @@ import { fctCountVar, fctOutputCountVar, fctOutputColumnVar, validateInlineFctEx
 import { createFctIriContext } from "./fct-iri";
 import { buildVirtuosoPragmas } from "./virtuoso-query-pragmas";
 import { calendarLexicalFilter } from "./temporal-domain-bounds";
+import { getCachedGraphServerCompilerProfile } from "./graph-server-compiler-profile-cache";
+import { createTextMatchFactory, type GraphServerCompilerProfile } from "./sparql-fragment-factories";
 
 type CountReferenceResolver = {
   rootId: string;
@@ -27,6 +29,7 @@ type CompilerState = {
   relationBindings: Map<string,string>;
   variableOverrides?: Map<string,string>;
   namespaces: Readonly<Record<string,string>>;
+  serverProfile?: GraphServerCompilerProfile | null;
 };
 
 function escapeSparqlString(value: string): string {
@@ -372,7 +375,7 @@ export type FacetCountExtension = {
 };
 
 /** Compile the app's supported FCT query-tree subset directly to a scalar SPARQL count. */
-export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountExtension, kindDirection?: "property" | "role", probeKind?: string, temporalPredicate?: string, effectiveLanguage = effectiveMaestroLanguage(), temporalFormats?: readonly string[]): string | null {
+export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountExtension, kindDirection?: "property" | "role", probeKind?: string, temporalPredicate?: string, effectiveLanguage = effectiveMaestroLanguage(), temporalFormats?: readonly string[], suppliedProfile?: GraphServerCompilerProfile): string | null {
   // Ordinary counts use a detached population snapshot, never authoring metadata.
   tree = cloneFctQueryTree(tree, "data");
   // The scalar/count compiler must honor the same declarative node references
@@ -419,8 +422,13 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
   const namespaces = Object.freeze(Object.fromEntries(Object.entries(tree.attributes)
     .filter(([name, value]) => name.startsWith("xmlns:") && typeof value === "string" && value.length > 0)
     .map(([name, value]) => [name.slice(6), value])));
+  const address = tree.attributes.addr ?? "";
+  const addressDelimiter = address.indexOf("@");
+  const selectedEndpoint = addressDelimiter >= 0 ? address.slice(addressDelimiter + 1).trim() : "";
+  const serverProfile = suppliedProfile ?? (selectedEndpoint ? getCachedGraphServerCompilerProfile(selectedEndpoint) : null);
   const state: CompilerState = {
     namespaces,
+    serverProfile,
     nextVariable: 0,
     viewVariable: null,
     patterns: [],
@@ -453,7 +461,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
   };
   const viewNode = findView(tree.children);
   const includeSponger = tree.attributes["sponger-on"] === "all" || viewNode?.attributes.type === "describe";
-  const queryAttributes = buildVirtuosoPragmas(tree.attributes, includeSponger).map(({name,value,raw}) =>
+  const queryAttributes = buildVirtuosoPragmas(tree.attributes, includeSponger, serverProfile).map(({name,value,raw}) =>
     `DEFINE ${name} ${raw ? value : `"${escapeSparqlString(value)}"`}`);
   const preferredLanguage = validMaestroLanguage(effectiveLanguage);
   if (!preferredLanguage) return null;
@@ -604,7 +612,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
         if (extension.nativeFiniteScope === true)
           return [...prefix, `SELECT (COUNT(DISTINCT ${state.viewVariable}) AS ${extensionCountAlias}) ${aggregates} WHERE { ${whereBody} }`].join("\n");
         // Without a complete finite witness, preserve count independently.
-        const domain = native ? `${whereBody} FILTER (bif:isfinitenumeric(${boundValue}) = 1)` : `${whereBody} ${numericFacetBinding(boundValue)}`;
+        const domain = native ? `${whereBody} FILTER (isNumeric(${boundValue}))` : `${whereBody} ${numericFacetBinding(boundValue)}`;
         return [...prefix, `SELECT ${extensionCountAlias} ${aliases} WHERE { { SELECT (COUNT(DISTINCT ${state.viewVariable}) AS ${extensionCountAlias}) WHERE { ${whereBody} } } { SELECT ${aggregates} WHERE { ${domain} } } }`].join("\n");
       } else {
         whereBody += `\nBIND (${boundValue} AS ?facetValue)`;

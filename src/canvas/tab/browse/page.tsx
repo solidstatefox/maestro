@@ -11,6 +11,7 @@ import { findQueryNode, RDF_TYPE_URI } from "@/canvas/utils/query-controller";
 import { MaestroChatPane } from "@/canvas/center/chat";
 
 import { BrowseResults } from "@/canvas/tab/browse/results-view";
+import { FctSortControl } from "@/components/ui/fct-sort-control";
 
 import { Fragment } from "react";
 import { PresentationQueryLease } from "@/canvas/workspace-pane-shells";
@@ -30,6 +31,17 @@ export function BrowseResultsCanvas({ workspace }: { workspace: WorkspaceControl
  const { recordStatus } = workspace;
  const stateFilteredResults = visibleResultsPage; // Server applies state filters before LIMIT/OFFSET.
  const { renderScopeValueBadge } = createBreadcrumbRenderers(workspace);
+ const rootId = workspace.queryTree.attributes.id ?? "s1";
+ const rootLabelProperties = workspace.queryTree.children.filter(node =>
+   node.name === "property" && node.attributes.isLabel === "true" &&
+   /^[a-z][a-z0-9]*$/.test(node.id) && Boolean(node.attributes.iri));
+ const labelSortExpression = rootLabelProperties.length
+   ? `ROOT_LABEL(?${rootId},${rootLabelProperties.map(node => `?${node.id}`).join(",")})`
+   : "";
+ const resultView = findQueryNode(workspace.queryTree.children, "query-view");
+ const labelSortDirection = resultView?.attributes["sort-desc"] === labelSortExpression
+   ? true : resultView?.attributes["sort-asc"] === labelSortExpression ? false : null;
+ const showBrowseTextSort = isRootView && resultView?.attributes.type === "list" && Boolean(labelSortExpression);
  return <>
 {workspaceTab === "browse" && centralTab === "results" && (
                 <PresentationQueryLease coordinator={workspace.foregroundCoordinator} ownerKey={workspace.foregroundOwner.key} scope="results">
@@ -39,7 +51,13 @@ export function BrowseResultsCanvas({ workspace }: { workspace: WorkspaceControl
                   aria-labelledby="central-tab-results"
                   className="flex min-h-0 flex-1 flex-col overflow-hidden"
                 >
-
+              {showBrowseTextSort && (
+                <div className="flex shrink-0 items-center justify-end gap-1 px-2 py-1" data-maestro-browse-sort="text">
+                  <span className="text-xs text-muted-foreground">Sort by label</span>
+                  <FctSortControl kind="text" desc={labelSortDirection === true}
+                    onChange={(desc) => workspace.setBrowseSort(labelSortExpression, desc)} />
+                </div>
+              )}
               <BrowseResults results={stateFilteredResults} seenUris={recordStatus.enabled ? new Set(Object.entries(recordStatus.statuses).filter(([, statuses]) => statuses.includes("Seen")).map(([uri]) => uri)) : undefined} selectedUri={selectedUri} expandedUris={expandedUris} setExpandedUris={setExpandedUris} showResultBadges={showResultBadges} isRootView={isRootView} liveQueryHasText={liveQueryHasText} search={search} searchError={searchError} endpointReady={endpointReadyForQuery} operationClock={workspace.resultsOperationClock ?? undefined} isLoading={isSearching || resultsBatchRequestPending.current || (!resultsPageComplete && resultsUiPage * resultsPageSize >= results.length) || !urlStateInitialized || !endpointReadyForQuery || !initialBrowseTriggered || resultsLoadedQueryIdentityRef.current !== activeQueryIdentityRef.current} facetHoverPreview={facetHoverPreview} tutorialMode={tutorialMode} onSelectResult={workspace.selectBrowseResult} onNavigateClass={(iri) => navigateResultBadge(RDF_TYPE_URI, { value: iri, type: "uri" }, "forward", true)} onNavigateMatchProperty={workspace.openRecordPropertyUri} renderBadge={(scope, term, index) => renderScopeValueBadge(scope, term, index)} />
                 </div>
                 </PresentationQueryLease>

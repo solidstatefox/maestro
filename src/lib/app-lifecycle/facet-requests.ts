@@ -151,7 +151,7 @@ export function createMaestroFacetRequestController() {
     startPersonal(identity: string, scope: string) {
       const controller=new AbortController(), run=++token, clock=createMaestroOperationClock();
       const phase=(phase:PersonalFacetRequestPhase)=>actor?.send({type:"PERSONAL_PHASE",identity,token:run,phase});
-      if (!actor) controller.abort();
+      if (!actor) { controller.abort(); clock.dispose(); }
       else actor.send({type:"PERSONAL_STARTED",identity,request:{scope,token:run,phase:"preloading",controller,clock}});
       const stopObserve=observeQueryQueueAdmission(controller.signal,()=>phase("queued"),()=>phase("running"));
       return {controller, clock, settle(result:"ready"|"failed"|"cancelled"){stopObserve();phase(result);},

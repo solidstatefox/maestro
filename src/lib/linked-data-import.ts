@@ -100,7 +100,7 @@ export async function persistLinkedDataRecordImport(resourceUri: string,
   const updates = buildLinkedDataImportUpdates(graphIri, resourceUri, disjointTriples);
   for (const update of updates) {
     signal.throwIfAborted();
-    await updatePersonal(update, signal, undefined, "RecordLinkedDataImport", context.session);
+    await updatePersonal(update, signal, undefined, "RecordLinkedDataImport", context.session, "view", { tab: "shared", ribbon: "query" });
   }
   return graphIri;
 }

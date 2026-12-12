@@ -425,7 +425,7 @@ export type RecordPaneWorkspace = Pick<WorkspaceController,
   | "validateSelectedRecord"
   | "workspaceTab"
   | "viewProvider"
-> & { recordDescriptionClock?: MaestroOperationClock; recordGraphClock?: MaestroOperationClock; recordAuthorClock?: MaestroOperationClock };
+> & { recordDescriptionClock?: MaestroOperationClock; recordGraphClock?: MaestroOperationClock; recordAuthorClock?: MaestroOperationClock; recordPolicyClock?: MaestroOperationClock; recordFormatClock?: MaestroOperationClock; recordValidationClock?: MaestroOperationClock };
 
 export type SettingsPaneWorkspace = Pick<WorkspaceController,
   | "queryWorkspaceId"

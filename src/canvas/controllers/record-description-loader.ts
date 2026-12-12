@@ -99,7 +99,7 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
   // the ordinary Record SELECT above retains its existing typeFilter clause.
   if (request.linkedDataGraph && typeFilter && termType === "uri") {
     try {
-      const safeIri = (value: string) => /^[a-z][a-z0-9+.-]*:[^\\s<>"{}|^\\x60\\\\]+$/i.test(value);
+      const safeIri = (value: string) => /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^\x60\\]+$/i.test(value);
       if (safeIri(request.linkedDataGraph) && safeIri(value) && safeIri(typeFilter)) {
         const personal = await personalContext();
         const outgoing = [...new Set(data.categoryProperties?.outgoing ?? [])].filter(safeIri);

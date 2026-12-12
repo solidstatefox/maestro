@@ -1,5 +1,5 @@
 "use client";
-import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+import { GRAPH, resolveGraph } from "@/constants";
 import { personalContext, selectPersonal, updatePersonal } from "@/lib/client-personal-sparql";
 import { updateSessionSnapshot, readSessionHydration } from "@/lib/client-digest-session";
 import { hydrateAuthBootstrap } from "@/lib/client-auth-bootstrap";

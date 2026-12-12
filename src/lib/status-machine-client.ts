@@ -3,7 +3,7 @@
  * Record controls. Use the existing authenticated personal SPARQL transport;
  * reads use /sparql; updates use the authentication mode selected at login. */
 import { personalContext, selectPersonal, type PersonalTransportAuthority } from "@/lib/client-personal-sparql";
-import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+import { GRAPH, resolveGraph } from "@/constants";
 import { compileStatusMachines, statusMachineRows, statusMachineSelect, type CompiledStatusMachine } from "@/lib/status-machine-runtime";
 
 const cache = new Map<string, CompiledStatusMachine[]>();

@@ -10,6 +10,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRecordSessionState } from "@/canvas/controllers/record-session-state";
 import { useRecordValidationState, validateRecordSnapshot } from "@/canvas/right/validator";
 import { loadRecordDescription } from "@/canvas/controllers/record-description-loader";
+import { persistLinkedDataRecordImport } from "@/lib/linked-data-import";
 import type { RecordPaneWorkspace } from "@/canvas/controllers/workspace-interfaces";
 import type { RecordSessionDescriptor, RecordSessionsController } from "@/canvas/controllers/record-session-model";
 import { initialBlankNodeFamily, materializeBlankNodeRecord, type RecordValueTerm } from "@/lib/bnode";
@@ -72,7 +73,7 @@ export function useRecordPivotWorkspace(
       graph.split("#", 1)[0] === own.selectedRecordGraph).join("\u0000") : "");
   const recordSelectionScope = [session.id, selectedUri, recordTermType,
     identity.datatype ?? "", identity.lang ?? "", identity.bnodeQueryXml ?? "",
-    own.selectedRecordGraph, own.selectedRecordAuthor, own.selectedRecordCategory, selectedGraphScope,
+    own.selectedRecordGraph, own.selectedRecordAuthor, own.selectedRecordCategory, own.includeLinkedData, selectedGraphScope,
     browse.recordDescriptionQueryLimit, browse.preferredAlphabetLanguage].join("\u0000");
   const retryRecord = useMaestroComponentRetry(`record:${session.id}`);
   const currentRecordDescriptionKey = [recordSelectionScope, retryRecord].join("\u0000");
@@ -141,16 +142,43 @@ export function useRecordPivotWorkspace(
         } else {
           const data = await loadRecordDescription({ queryXml: identity.queryXml,
             value: selectedUri, termType: recordTermType, datatype: identity.datatype,
-            lang: identity.lang, typeFilter: own.selectedRecordCategory || undefined, limit: browse.recordDescriptionQueryLimit,
+            lang: identity.lang, typeFilter: own.selectedRecordCategory || undefined, includeLinkedData: own.includeLinkedData, limit: browse.recordDescriptionQueryLimit,
             preferredLanguage: browse.preferredAlphabetLanguage, signal: request.signal,
             operationClockId: own.recordLifecycle.getClock("description")?.id,
             graphs: selectedGraphs });
           if (request.signal.aborted) return;
-          own.setDescribedRecord(data.rows);
-          void loadSharedUriLabels({ addr: browse.queryTree.attributes.addr ?? "", uris: [selectedUri, ...data.rows.filter(row => row.termType === "uri").map(row => row.value)], preferredLanguage: browse.preferredAlphabetLanguage, signal: request.signal }).catch(() => {});
+          let displayRows = data.rows;
+          let displayXml = data.xml;
+          own.setLinkedDataImportError("");
+          if (own.includeLinkedData && recordTermType === "uri") {
+            if (data.linkedData?.status !== "complete") {
+              own.setLinkedDataImportGraph("");
+              own.setLinkedDataImportError(data.linkedData?.error || "Linked Data dereferencing did not complete; the graph-server Record remains available.");
+              displayRows = data.rows.filter(row => row.sources?.includes("graph-server"));
+              displayXml = data.xml.replace(/<fct:row sources="linked-data">[\\s\\S]*?<\\/fct:row>/g, "");
+            } else {
+              try {
+                const disjointTriples = data.triples.filter(triple =>
+                  triple.sources.includes("linked-data") && !triple.sources.includes("graph-server"));
+                const graphIri = await persistLinkedDataRecordImport(selectedUri, disjointTriples, request.signal);
+                if (request.signal.aborted) return;
+                own.setLinkedDataImportGraph(graphIri);
+              } catch (error) {
+                if (request.signal.aborted) return;
+                own.setLinkedDataImportGraph("");
+                own.setLinkedDataImportError(error instanceof Error ? error.message : String(error));
+                displayRows = data.rows.filter(row => row.sources?.includes("graph-server"));
+                displayXml = data.xml.replace(/<fct:row sources="linked-data">[\\s\\S]*?<\\/fct:row>/g, "");
+              }
+            }
+          } else {
+            own.setLinkedDataImportGraph("");
+          }
+          own.setDescribedRecord(displayRows);
+          void loadSharedUriLabels({ addr: browse.queryTree.attributes.addr ?? "", uris: [selectedUri, ...displayRows.filter(row => row.termType === "uri").map(row => row.value)], preferredLanguage: browse.preferredAlphabetLanguage, signal: request.signal }).catch(() => {});
           own.setDescribedRecordUri(selectedUri);
           own.setRecordDescriptionSnapshot({ key: currentRecordDescriptionKey, uri: selectedUri,
-            xml: data.xml, incomplete: data.incomplete });
+            xml: displayXml, incomplete: data.incomplete });
           own.setRecordDescribeIncomplete(data.incomplete);
           own.setRecordDebug(current => ({...current, xml: data.debug, compiledSparql: "", sparql: data.query }));
         }

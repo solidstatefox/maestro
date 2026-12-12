@@ -10431,7 +10431,7 @@ useEffect(() => {
                   [{ property: option.uri, direction: alias?.path[0]?.direction ?? option.direction,
                     ...(alias ? { hops: alias.path.map(hop => ({ iri: hop.iri, direction: hop.direction })) } : {}) }], resources);
                 const response = await cachedFetchFct("/proxy/api/fct", {
-                  method: "POST", cache: "no-store", headers: {...activeViewQueryHeaders, "X-Maestro-Operation-Clock": operationClockId ?? "", "Content-Type": "text/xml; charset=utf-8" },
+                  method: "POST", cache: "no-store", headers: {...activeViewQueryHeaders, ...(operationClockId ? {"X-Maestro-Operation-Clock":operationClockId} : {}), "Content-Type": "text/xml; charset=utf-8" },
                   body: projectionXml, signal: renderSignal,
                 });
                 if (!response.ok) throw new Error(`Kanban facet projection HTTP ${response.status}`);
@@ -11540,6 +11540,7 @@ useEffect(() => {
     kanbanGroupingOptions, kanbanGroupKey, setKanbanGroupChoice, kanbanMoveCard,
     viewHtml,
     viewRenderPhase,perspectivePageReady,
+    viewRenderClock: viewRenderController.getClock() ?? undefined,
     providerComputationContextKey: foregroundCapabilities.computationKey,
     providerFurnitureKey: foregroundCapabilities.furnitureKey,
     foregroundCapabilities,

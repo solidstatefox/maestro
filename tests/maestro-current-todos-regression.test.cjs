@@ -19,6 +19,7 @@ test('SQ074 and SR185 activate a targeted optional-rank fallback; unrelated erro
  const m=load('src/lib/virtuoso-query-fallbacks.ts');
  assert.equal(m.virtuosoRankFailure('SQ074: Raw SQL access to internal RDF functions is not allowed if user does not have SPARQL_SELECT_RAW priviledge'),true);
  assert.equal(m.virtuosoRankFailure('Virtuoso 42001 Error SR185: Undefined procedure DB.DBA.IRI_RANK.'),true);
+ assert.equal(m.virtuosoRankFailure('Virtuoso 42001 Error SR185: Undefined procedure DB.DBA.SOME_OTHER_PROC.'),false);
  assert.equal(m.virtuosoRankFailure("QName 'bif:contains' uses an undefined prefix"),false);
  const query='SELECT DISTINCT (?a AS ?a_out_c1) WHERE { ?a ?p ?o } ORDER BY DESC (<LONG::IRI_RANK>(?a)) LIMIT 30 OFFSET 0';
  assert.equal(m.stripUnsupportedVirtuosoRankOrder(query),'SELECT DISTINCT (?a AS ?a_out_c1) WHERE { ?a ?p ?o } LIMIT 30 OFFSET 0');

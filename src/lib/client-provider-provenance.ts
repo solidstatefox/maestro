@@ -25,7 +25,7 @@ export async function isClientQueryBookmarked(queryXml: string, signal?: AbortSi
 }
 
 export type ClientPolicyDiscoveryContext = { component: string; queryXml: string; history?: string; record?: string };
-export async function writeClientProviderDiscovery(uris: string[], context: ClientPolicyDiscoveryContext, signal?: AbortSignal): Promise<void> {
+export async function writeClientProviderDiscovery(uris: string[], context: ClientPolicyDiscoveryContext, signal?: AbortSignal, operationClockId?: string): Promise<void> {
   if (!valid(context.component) || !(context.component.startsWith("gttp://ggg.maestro.ui/component/") || context.component.startsWith("urn:maestro:component:")))
     throw new Error("Provider discovery must have a registered Maestro UI component.");
   if (context.record && !valid(context.record)) throw new Error("Invalid provider discovery Record IRI.");
@@ -42,7 +42,7 @@ export async function writeClientProviderDiscovery(uris: string[], context: Clie
   const historyValid = Boolean(context.history && context.queryXml.length <= 200_000 &&
     await personalExists(`GRAPH ${iri(`${resolveGraph(GRAPH.HISTORY, ctx.base)}`)} {
       ${iri(context.history!)} a <${HISTORY_VISIT}> ; <${HISTORY_QUERY}> ${quote(context.queryXml)} .
-    }`, ctx, signal,"client-provider-provenance:writeClientProviderDiscovery",{tab:"personal",ribbon:"session"}));
+    }`, ctx, signal,"client-provider-provenance:writeClientProviderDiscovery",{tab:"personal",ribbon:"session"},operationClockId));
   const match = iri(context.record ?? context.component);
   const metadata = [
     `<${MUI}lastRequestedBy> ${match}`,
@@ -56,5 +56,5 @@ export async function writeClientProviderDiscovery(uris: string[], context: Clie
     INSERT { GRAPH ${graph} { ?policy ${metadata.join(" ; ")} . } }
     WHERE { VALUES ?policy { ${policies.map(iri).join(" ")} } BIND(NOW() AS ?now)
       ${remove.map((name,index) => `OPTIONAL { GRAPH ${graph} { ?policy <${MUI}${name}> ?old${index} } }`).join(" ")}
-    }`,signal,undefined,"client-provider-provenance:writeClientProviderDiscovery",undefined,"view",{tab:"personal",ribbon:"session"});
+    }`,signal,undefined,"client-provider-provenance:writeClientProviderDiscovery",undefined,"view",{tab:"personal",ribbon:"session"},false,operationClockId);
 }

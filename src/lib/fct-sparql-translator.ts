@@ -684,7 +684,7 @@ function fullTextPatterns(searchText: string, textProperty: string | undefined, 
   }));
   const portableTextExpression = portableTextFilters.slice(1).reduce(
     (left, right) => binary("&&", left, right),
-    portableTextFilters[0],
+    portableTextFilters[0]!,
   );
   const patterns: SparqlPattern[] = [
     { kind: "triple", subject: variable(rootBinding), predicate: textPredicate, object: textObject },

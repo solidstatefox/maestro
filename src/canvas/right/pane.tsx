@@ -628,7 +628,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                       <DropdownMenuItem onSelect={() => { setSelectedRecordGraph(""); setRecordDescriptionPage(0); setFormattedRecordHtml(""); }}>All graphs</DropdownMenuItem>
                       <DropdownMenuSeparator />
                       {recordGraphOptions.map((graph) => <DropdownMenuItem key={graph} onSelect={() => { setSelectedRecordGraph(graph); setSelectedRecordAuthor(""); setRecordDescriptionPage(0); setFormattedRecordHtml(""); }} title={graph}>{toLabel(graph)}</DropdownMenuItem>)}
-                      {!recordGraphs.length && <DropdownMenuLabel>{loadingRecordGraphs ? <ElapsedStatus label="Loading graphs" category="record" clockScope="recordGraphs" /> : "No named graphs found"}</DropdownMenuLabel>}
+                      {!recordGraphs.length && <DropdownMenuLabel>{loadingRecordGraphs ? <ElapsedStatus label="Loading graphs" category="record" operationClock={workspace.recordGraphClock} /> : "No named graphs found"}</DropdownMenuLabel>}
                     </DropdownMenuContent>
                   </DropdownMenu>}
                   </div>
@@ -686,7 +686,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                   </Tooltip>
                   {linkedDataImportError && <ErrorDetails prefix="Linked Data import" error={linkedDataImportError} />}
                   {sessionIndex === 0 && workspace.accessCapabilities.canShowRecordStatusActions && recordStatus.enabled && selectedRecordTermType !== "bnode" && <RecordStatusButtons statuses={recordStatus} />}
-                  {recordGraphError && endpointReadyForQuery && <ErrorDetails prefix="Graph discovery failed" error={recordGraphError} />}{loadingRecordAuthors && <span className="text-xs text-muted-foreground"><ElapsedStatus label="Loading authors" category="record" clockScope="recordAuthors" /></span>}{recordAuthorError && <ErrorDetails prefix="Author metadata" error={recordAuthorError} />}
+                  {recordGraphError && endpointReadyForQuery && <ErrorDetails prefix="Graph discovery failed" error={recordGraphError} />}{loadingRecordAuthors && <span className="text-xs text-muted-foreground"><ElapsedStatus label="Loading authors" category="record" operationClock={workspace.recordAuthorClock} /></span>}{recordAuthorError && <ErrorDetails prefix="Author metadata" error={recordAuthorError} />}
                 </div>}
                 {(recordPolicy || isLoadingRecordPolicy || recordPolicyError) && <div id="record_button_bar" className="mt-3 flex flex-wrap items-center gap-2 text-foreground" role="group" aria-label="Record actions" data-record-button-tray>
                   {recordPolicy && <>

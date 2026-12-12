@@ -13,14 +13,15 @@ import { shortenCount } from "@/lib/utils";
 import { RECORD_STATUS_NAMES } from "@/lib/personal-status-vocabulary";
 import { toLabel } from "@/lib/uri-labels";
 import { fctStatusFacet, fctListStatusClone } from "@/lib/fct-client";
+import { createMaestroOperationClock, type MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 /** The same borderless Status fixture serves Record and policy facets. Counts
  * are optional; no count is invented when the personal graph has not answered. */
-export function StatusFacetWidget<T extends string>({ names, selected, counts, toggle, query, countQuery, fctQuery, loading, error, filename, labels, onNavigate, inspectorAddr, inspectorPreview = false, anytime, onRetry }:  {
+export function StatusFacetWidget<T extends string>({ names, selected, counts, toggle, query, countQuery, fctQuery, loading, operationClock, error, filename, labels, onNavigate, inspectorAddr, inspectorPreview = false, anytime, onRetry }:  {
   names: readonly T[]; selected: ReadonlySet<T>; counts: Partial<Record<T, number>> | null;
-  toggle: (name: T) => void; query?: string; countQuery?: string; fctQuery?: string; loading?: boolean; error?: string; filename?: string; labels?: Partial<Record<T,string>>; onNavigate?: () => void; inspectorAddr?: string; inspectorPreview?: boolean; anytime?: string; onRetry?:()=>void;
+  toggle: (name: T) => void; query?: string; countQuery?: string; fctQuery?: string; loading?: boolean; operationClock?: MaestroOperationClock; error?: string; filename?: string; labels?: Partial<Record<T,string>>; onNavigate?: () => void; inspectorAddr?: string; inspectorPreview?: boolean; anytime?: string; onRetry?:()=>void;
 }) {
   // Don't present a conspicuous "0" badge for an otherwise empty Status facet.
   // Checked statuses stay visible and removable even when their count is zero.
@@ -38,7 +39,7 @@ export function StatusFacetWidget<T extends string>({ names, selected, counts, t
         }]} />}
       </div>
       <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-        {loading && <ElapsedStatus label="Status" category="status" clockScope="statuses" />}
+        {loading && <ElapsedStatus label="Status" category="status" operationClock={operationClock} />}
         {showCounts && shortenCount(names.reduce((total, name) => total + (counts?.[name] ?? 0), 0))}
       </span>
     </header>
@@ -59,7 +60,7 @@ export function PersonalStatusWidget({ statuses }: { statuses: PersonalStatusPag
   return <StatusFacetWidget names={RECORD_STATUS_NAMES} selected={statuses.selectedStatuses}
     counts={statuses.counts} toggle={statuses.toggleSelectedStatus}
     query={statuses.federatedQuery} filename="statuses-federated-query.sparql"
-    loading={statuses.loading} error={statuses.error} />;
+    loading={statuses.loading} operationClock={statuses.operationClock} error={statuses.error} />;
 }
 
 /** A single bookmarked-query Status facet: the FCT list-status projection
@@ -78,6 +79,7 @@ export function LiveQueryStatusWidget({ tree, toggle, revision, queryXml, onNavi
   const [countQuery, setCountQuery] = useState("");
   const [executedAddr, setExecutedAddr] = useState("");
   const [loading, setLoading] = useState(false);
+  const [operationClock,setOperationClock] = useState<MaestroOperationClock | null>(null);
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<{scope:string;sparql:string;addr:string}>({scope:"",sparql:"",addr:""});
   const inspectorXml = useMemo(() => {
@@ -111,8 +113,10 @@ export function LiveQueryStatusWidget({ tree, toggle, revision, queryXml, onNavi
     .map(node => node.text?.trim() ?? "").filter(Boolean));
   useEffect(() => {
     const controller = new AbortController();
+    const operation = createMaestroOperationClock();
+    setOperationClock(operation);
     setLoading(true); setError("");
-    void fctStatusFacet(queryXml, controller.signal)
+    void fctStatusFacet(queryXml, controller.signal, operation.id)
       .then(data => { if (!controller.signal.aborted) {
         setEntries(data.entries); setEntriesScope(queryXml);setAnytime(data.incomplete?data.message||"Virtuoso Anytime results are incomplete.":""); setFctQuery(data.fctQuery); setCountQuery(data.sparql); setExecutedAddr(data.addr ?? "");
       } }).catch(reason => { if (!controller.signal.aborted) {
@@ -133,5 +137,5 @@ export function LiveQueryStatusWidget({ tree, toggle, revision, queryXml, onNavi
     fctQuery={entriesScope === queryXml ? fctQuery : inspectorXml}
     inspectorAddr={entriesScope === queryXml && executedAddr ? executedAddr : preview.scope === queryXml ? preview.addr : undefined}
     inspectorPreview={entriesScope !== queryXml}
-    anytime={entriesScope===queryXml?anytime:""} onRetry={()=>setRetry(v=>v+1)} filename="list-status.sparql" loading={loading || (!error && entriesScope !== queryXml)} error={error} />;
+    anytime={entriesScope===queryXml?anytime:""} onRetry={()=>setRetry(v=>v+1)} filename="list-status.sparql" loading={loading || (!error && entriesScope !== queryXml)} operationClock={operationClock ?? undefined} error={error} />;
 }

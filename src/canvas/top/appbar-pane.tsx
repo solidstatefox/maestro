@@ -747,7 +747,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                   {isCheckingEndpoints && (
                     <span className="inline-flex items-center gap-1.5 px-2 text-xs text-muted-foreground" role="status" aria-live="polite">
                       <span className="sr-only">{fctEndpoints.length === 0 ? "Loading graph servers" : "Updating graph servers"}</span>
-                      {fctEndpoints.length === 0 ? <ElapsedStatus label="Loading graph servers" category="other" /> : <ElapsedStatus label={`Updating ${endpointChecksCompleted}/${endpointChecksTotal}`} category="other" />}
+                      {fctEndpoints.length === 0 ? <ElapsedStatus label="Loading graph servers" category="other" operationClock={workspace.endpointCheckClock} /> : <ElapsedStatus label={`Updating ${endpointChecksCompleted}/${endpointChecksTotal}`} category="other" operationClock={workspace.endpointCheckClock} />}
                     </span>
                   )}
             </div>

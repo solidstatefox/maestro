@@ -34,9 +34,9 @@ export function createMaestroQueryContextController(){
   return {
     start(){if(actor)return;actor=fresh();sub=actor.subscribe(s=>{snapshot=s;if(String(s.value)!=="validating"){operationClock?.dispose();operationClock=null;}publish();});actor.start();},
     stop(){operationClock?.dispose();operationClock=null;sub?.unsubscribe();sub=null;actor?.stop();actor=null;snapshot=fresh().getSnapshot();publish();},
-    validate(key:string,historyId:string,queryXml:string){if(snapshot.context.key===key)return;operationClock?.dispose();operationClock=createMaestroOperationClock();actor?.send({type:"VALIDATE",key,historyId,queryXml,operationClockId:operationClock.id});},
+    validate(key:string,historyId:string,queryXml:string){if(!actor||snapshot.context.key===key)return;operationClock?.dispose();operationClock=createMaestroOperationClock();actor?.send({type:"VALIDATE",key,historyId,queryXml,operationClockId:operationClock.id});},
     clear(){operationClock?.dispose();operationClock=null;actor?.send({type:"CLEAR"});},
-    retry(){operationClock?.dispose();operationClock=createMaestroOperationClock();actor?.send({type:"RETRY",operationClockId:operationClock.id});},
+    retry(){if(!actor)return;operationClock?.dispose();operationClock=createMaestroOperationClock();actor.send({type:"RETRY",operationClockId:operationClock.id});},
     getClock:()=>operationClock,
     getSnapshot:()=>snapshot,
     subscribe(cb:()=>void){listeners.add(cb);return()=>{listeners.delete(cb);};},

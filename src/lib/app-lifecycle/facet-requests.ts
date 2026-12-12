@@ -31,7 +31,6 @@ const abortScope = (scope: Scope) => { scope.controller?.abort(); scope.clock?.d
 const startLane = (context: Context, event: Event, name: FacetLane): Partial<Context> => {
   if (event.type !== "FACET_STARTED") return {};
   abortScope(context[name]);
-  abortScope(context[name]);
   return { [name]: { key: event.key, controller: event.controller, error: "", clock: event.clock } };
 };
 const settleLane = (context: Context, event: Event, name: FacetLane): Partial<Context> => {
@@ -142,7 +141,8 @@ export function createMaestroFacetRequestController() {
     start(lane: FacetLane, key: string): AbortController {
       const controller = new AbortController();
       const clock = createMaestroOperationClock();
-      actor?.send({ type: "FACET_STARTED", lane, key, controller, clock });
+      if (actor) actor.send({ type: "FACET_STARTED", lane, key, controller, clock });
+      else { controller.abort(); clock.dispose(); }
       return controller;
     },
     getClock(lane: FacetLane): MaestroOperationClock | null { return snapshot.context[lane].clock; },

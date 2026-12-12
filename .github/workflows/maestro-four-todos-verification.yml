@@ -5,6 +5,7 @@ on:
       - feat/selected-maestro-todos-20261205
     paths:
       - 'src/lib/linked-data-description.ts'
+      - 'src/lib/rdf-term-identity.ts'
       - 'src/app/proxy/api/sparql/route.ts'
       - 'tests/maestro-record-category-lod-filter.test.ts'
       - 'tests/maestro-linked-data-import.test.ts'

@@ -11,12 +11,12 @@ const empty=():Context=>({key:"",output:null,error:"",historyId:"",queryXml:"",o
  * the invoked XState actor, not a React timer or a second request controller. */
 export const maestroQueryContextMachine=setup({
   types:{context:{} as Context,events:{} as Event},
-  actors:{check:fromPromise(async ({input,signal}:{input:{historyId:string;queryXml:string};signal:AbortSignal;operationClockId:string})=>
+  actors:{check:fromPromise(async ({input,signal}:{input:{historyId:string;queryXml:string;operationClockId:string};signal:AbortSignal})=>
     runActorQuery("query-context",signal,owned=>validateCurrentHistoryQuery(input.historyId,input.queryXml,owned,input.operationClockId)))},
 }).createMachine({
   id:"maestro-query-context",initial:"idle",context:empty,
   on:{CLEAR:{target:".idle",actions:assign(empty)},VALIDATE:{guard:({context,event})=>context.key!==event.key,target:".validating",reenter:true,actions:assign(({event})=>
-    ({...empty(),key:event.key,historyId:event.historyId,queryXml:event.queryXml}))}},
+    ({...empty(),key:event.key,historyId:event.historyId,queryXml:event.queryXml,operationClockId:event.operationClockId}))}},
   states:{
     idle:{},validating:{invoke:{src:"check",input:({context})=>({historyId:context.historyId,queryXml:context.queryXml,operationClockId:context.operationClockId}),
       onDone:[{guard:({event})=>event.output.report.conforms,target:"ready",actions:assign(({event})=>({output:event.output,error:""}))},
@@ -32,7 +32,7 @@ export function createMaestroQueryContextController(){
   let operationClock:MaestroOperationClock|null=null;
   const publish=()=>{for(const cb of listeners)cb();};
   return {
-    start(){if(actor)return;actor=fresh();sub=actor.subscribe(s=>{snapshot=s;publish();});actor.start();},
+    start(){if(actor)return;actor=fresh();sub=actor.subscribe(s=>{snapshot=s;if(String(s.value)!=="validating"){operationClock?.dispose();operationClock=null;}publish();});actor.start();},
     stop(){operationClock?.dispose();operationClock=null;sub?.unsubscribe();sub=null;actor?.stop();actor=null;snapshot=fresh().getSnapshot();publish();},
     validate(key:string,historyId:string,queryXml:string){if(snapshot.context.key===key)return;operationClock?.dispose();operationClock=createMaestroOperationClock();actor?.send({type:"VALIDATE",key,historyId,queryXml,operationClockId:operationClock.id});},
     clear(){operationClock?.dispose();operationClock=null;actor?.send({type:"CLEAR"});},

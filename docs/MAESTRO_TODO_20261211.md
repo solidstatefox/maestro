@@ -4,20 +4,20 @@ Working branch: `feat/selected-maestro-todos-20261205`
 
 ## Active TODOs
 
-- [ ] **Migrate every legacy shared-scope elapsed timer to operation-owned clocks.** Preserve proxy-dispatch start/completion semantics. Give each operation its own clock identity and lifecycle, and ensure new Record selections cannot inherit elapsed time from earlier Records.
+- [x] **Migrate every legacy shared-scope elapsed timer to operation-owned clocks.** Preserve proxy-dispatch start/completion semantics. Give each operation its own clock identity and lifecycle, and ensure new Record selections cannot inherit elapsed time from earlier Records.
   - Audit inventory: `src/canvas/right/pane.tsx`, `src/canvas/right/formatted-record-skeleton.tsx`, `src/canvas/tab/browse/results-view.tsx`, `src/canvas/tab/browse/page.tsx`, `src/canvas/center/pane.tsx`, `src/canvas/tab/view/page.tsx`, `src/canvas/left/pane-navigation.tsx`, `src/canvas/left/configure-pane.tsx`, `src/canvas/left/filter-pane.tsx`, `src/canvas/left/personal-widget-cards.tsx`, `src/canvas/left/property-usage-widget.tsx`, `src/canvas/left/status-widget.tsx`, `src/canvas/tab/view/ribbon.tsx`, `src/canvas/tab/view/view-components.tsx`, and `src/canvas/tab/analyze/page.tsx`.
-  - Record description now has a per-session operation clock; graph/author discovery and Record policy/format/validation clocks plus the other audited consumers still need migration.
-  - Remove the legacy scope fallback from `client-query-cache.ts`, `client-query-events.ts`, `maestro-query-execution-clock.ts`, and `ElapsedStatus` only after all consumers have migrated.
-- [ ] **Make every loading indicator report its current lifecycle phase.** Spinners/timers should say what the operation is doing (checking cache, queued, dispatched/executing, fetching a page/batch, validating, persisting, completing, etc.) rather than keeping a generic label for the entire operation.
-- [ ] **Investigate and repair missing GraphServerMetadata capability discovery.** Ensure selected graph servers initiate the canonical metadata load, distinguish unsupported features from failed discovery, and retain useful server diagnostics.
-- [ ] **Keep the Inference and Sponger section header permanently visible.** The heading must remain present during discovery, after successful discovery with no supported options, and on discovery failure.
-- [ ] **Make the default Record Categories filter LOD-backed.** When a Category is selected, dereference that Category's `rdf:type` IRI using the Linked Data lookup path, inspect the returned RDF graph to discover its properties, and restrict the default Record viewer to properties applicable to the selected Categories. Preserve the existing Categories filter's SPARQL-based behavior; do not decouple it into a client-only filter. The opt-in Linked Data Record import described below must be stored in the user's Personal Graph Server (PGS), using the exact URI shape `[personal-graph]/dref/{URI-BURNER-style prefix that is the URI itself}`: the user's personal graph base followed by the literal `/dref/` path segment and then the URI-BURNER-style prefix derived from the original Record URI itself. When the external-link toggle is enabled, include the imported Linked Data graph in the existing Categories-filter SPARQL query alongside the normal Record DESCRIBE graph; when disabled, omit that graph from the query. Keep the normal graph-server description and behavior intact, and treat dereference/import failures as non-fatal.
-- [ ] **Use the shared RDF-literal monospace styling in Analyze Table.** In Analyze Table, render literal-valued column cells with the same `MONOSPACE_FONT_FAMILY` used by the default Record formatter. Keep literals as plain monospace text rather than placing them in bubbles/chips or other decorated containers; preserve existing rendering for non-literal RDF terms.
+  - Migrated Record description, graph and author discovery, policy, format, validation, Record services, Results, group values/members, alphabet, Categories tree, Personal facets/roles, Status widgets, Perspective discovery/rendering, Analyze rendering, endpoint health, Bookmark metadata/save, and avatar fetch.
+  - Removed the shared-scope timer fallback from `client-query-cache.ts`, `client-query-events.ts`, `maestro-query-execution-clock.ts`, and `ElapsedStatus`; all loading indicators now use operation-owned clocks.
+- [x] **Make every loading indicator report its current lifecycle phase.** Spinners/timers now pair operation-specific labels with live Queued, Executing, Completed, Paused, and Stopped phases; operations with local stages can set an explicit phase. Request dispatch/completion remains tied to each operation ID.
+- [x] **Investigate and repair missing GraphServerMetadata capability discovery.** Ensure selected graph servers initiate the canonical metadata load, distinguish unsupported features from failed discovery, and retain useful server diagnostics.
+- [x] **Keep the Inference and Sponger section header permanently visible.** The heading must remain present during discovery, after successful discovery with no supported options, and on discovery failure.
+- [x] **Make the default Record Categories filter LOD-backed.** When a Category is selected, dereference that Category's `rdf:type` IRI using the Linked Data lookup path, inspect the returned RDF graph to discover its properties, and restrict the default Record viewer to properties applicable to the selected Categories. Preserve the existing Categories filter's SPARQL-based behavior; do not decouple it into a client-only filter. The opt-in Linked Data Record import described below must be stored in the user's Personal Graph Server (PGS), using the exact URI shape `[personal-graph]/dref/{URI-BURNER-style prefix that is the URI itself}`: the user's personal graph base followed by the literal `/dref/` path segment and then the URI-BURNER-style prefix derived from the original Record URI itself. When the external-link toggle is enabled, include the imported Linked Data graph in the existing Categories-filter SPARQL query alongside the normal Record DESCRIBE graph; when disabled, omit that graph from the query. Keep the normal graph-server description and behavior intact, and treat dereference/import failures as non-fatal.
+- [x] **Use the shared RDF-literal monospace styling in Analyze Table.** In Analyze Table, render literal-valued column cells with the same `MONOSPACE_FONT_FAMILY` used by the default Record formatter. Keep literals as plain monospace text rather than placing them in bubbles/chips or other decorated containers; preserve existing rendering for non-literal RDF terms.
 
 
 ## Audit findings
 
-The old shared-scope timer path remains in the consumers listed above. Numeric facet and kind discovery already use operation clocks. Record, Results, facet configuration, View, and Analysis remain migration targets.
+The audited loading consumers now use operation-owned clocks. The legacy shared-scope implementation and transport fallback have been removed. Operation IDs are isolated across Record selections, facet lanes, page reloads, Status, View, Analyze, Bookmark, avatar, and endpoint-health work.
 
 ## Progress
 
@@ -26,17 +26,17 @@ The old shared-scope timer path remains in the consumers listed above. Numeric f
 - [x] Connect Settings to the canonical selected-endpoint metadata loader; attach an operation clock ID to metadata SPARQL requests.
 - [x] Display metadata discovery phases and the elapsed timer while capability/BIF probes are dispatched.
 - [x] Keep the Inference and Sponger heading visible during loading, failure, and completed-empty states.
-- [ ] Finish the application-wide operation-clock migration and lifecycle-phase labels.
+- [x] Finish the application-wide operation-clock migration and lifecycle-phase labels.
 - [ ] Validate the metadata discovery fix with GitHub Actions and live Virtuoso endpoints; diagnose any remaining endpoint-specific probe failures.
 
 
 ## Newly reported Inference and Sponger / vector-demo TODOs
 
-- [ ] **Allow only the exact read-only capability-probe pragmas through the SPARQL read guard.** Cover input:ifp, get:soft, and bounded Sponger input:grab-* directives with strict value grammar; continue rejecting arbitrary DEFINE directives.
-- [ ] **Make capability discovery endpoint-specific and truthful.** A proxy validation failure must be reported as discovery failure, not converted into an unsupported-capability result or a URIBurner fallback.
-- [ ] **Remove the universal URIBurner inference-ruleset default.** Use no inference ruleset unless the selected endpoint metadata has established one; preserve explicit user/server-selected rulesets.
-- [ ] **Keep empty FCT inference settings empty through compilation.** Verify an empty inference setting never turns into a default DEFINE input:inference directive in Results, facets, counts, and derived queries.
-- [ ] **Add vector-demo regression coverage.** Cover the undefined URIBurner ruleset response, probe-guard acceptance, and endpoint-specific empty inference behavior. Validate against the live endpoint separately from local compiler tests.
+- [x] **Allow only the exact read-only capability-probe pragmas through the SPARQL read guard.** Cover input:ifp, get:soft, and bounded Sponger input:grab-* directives with strict value grammar; continue rejecting arbitrary DEFINE directives.
+- [x] **Make capability discovery endpoint-specific and truthful.** A proxy validation failure must be reported as discovery failure, not converted into an unsupported-capability result or a URIBurner fallback.
+- [x] **Remove the universal URIBurner inference-ruleset default.** Use no inference ruleset unless the selected endpoint metadata has established one; preserve explicit user/server-selected rulesets.
+- [x] **Keep empty FCT inference settings empty through compilation.** Verify an empty inference setting never turns into a default DEFINE input:inference directive in Results, facets, counts, and derived queries.
+- [x] **Add vector-demo regression coverage.** Cover the undefined URIBurner ruleset response, probe-guard acceptance, and endpoint-specific empty inference behavior. Validate against the live endpoint separately from local compiler tests.
 
 
 ## UK Parliament and graph-discovery diagnostics (2026-12-11)
@@ -46,8 +46,8 @@ The old shared-scope timer path remains in the consumers listed above. Numeric f
 - [x] Replace the bespoke Inference and Sponger discovery-error presentation with the standard application-wide error popover; remove the section-specific copy button.
 - [x] Make ButtonGroup bookend rounding apply to any direct child control, including non-native button triggers.
 - [ ] Diagnose the UK Parliament Categories / Graphs HTTP 200 plain-text error and ensure the generic-endpoint FCT compiler emits portable SPARQL.
-- [ ] Diagnose the vector-demo Graphs query SP031 syntax error independently of its Sponger RDF_GRAB permission failure; add exact compiler regressions.
-- [ ] Verify the generic-server explanation against successful software identification, and distinguish unknown identity from confirmed non-Virtuoso identity in the UI.
+- [x] Diagnose the vector-demo Graphs query SP031 syntax error independently of its Sponger RDF_GRAB permission failure; add exact compiler regressions.
+- [x] Verify the generic-server explanation against successful software identification, and distinguish unknown identity from confirmed non-Virtuoso identity in the UI.
 
 
 ## Navigation reset and selected-theme icon follow-up (2026-12-11)
@@ -95,4 +95,15 @@ The old shared-scope timer path remains in the consumers listed above. Numeric f
 - [ ] Run targeted regression tests and production build on this branch; live-check Record label enrichment and graph behavior against URIBurner and an endpoint permitting named-graph enumeration.
 
 
-- [ ] **Add an opt-in Linked Data Record import toggle.** Place a Lucide `external-link` icon toggle button immediately after the Kinds filter menu in the default Record header. When enabled, dereference the Record URI, compute the RDF-term-aware set difference between the returned Linked Data RDF graph and the graph-server DESCRIBE triples, and load that disjoint set into the user's Personal Graph Server (PGS). Store it at `[personal-graph]/dref/{URI-BURNER-style prefix that is the URI itself}`—the user's personal graph base followed by the literal `/dref/` path segment and then the URI-BURNER-style prefix derived from that same original Record URI; preserve per-triple provenance and keep the imported graph distinct from the original DESCRIBE graph. Use the imported graph as the additional source for the existing Categories-filter SPARQL query only while the toggle is on; do not replace or decouple the existing SPARQL filter. The formatted Record and download/export must reflect the disjoint Linked Data contribution according to the active toggle, while retaining the ordinary DESCRIBE-backed data and behavior. When toggled off, omit the imported graph from the Categories SPARQL and restore the normal Record presentation. Handle dereference or PGS import failures non-fatally, leaving the DESCRIBE-backed Record usable. Add regression coverage for URI minting/scoping, set difference and RDF-term identity, PGS graph import, Categories SPARQL graph inclusion/exclusion, provenance, download/export, toggle-off restoration, and failure handling.
+- [x] **Add an opt-in Linked Data Record import toggle.** Place a Lucide `external-link` icon toggle button immediately after the Kinds filter menu in the default Record header. When enabled, dereference the Record URI, compute the RDF-term-aware set difference between the returned Linked Data RDF graph and the graph-server DESCRIBE triples, and load that disjoint set into the user's Personal Graph Server (PGS). Store it at `[personal-graph]/dref/{URI-BURNER-style prefix that is the URI itself}`—the user's personal graph base followed by the literal `/dref/` path segment and then the URI-BURNER-style prefix derived from that same original Record URI; preserve per-triple provenance and keep the imported graph distinct from the original DESCRIBE graph. Use the imported graph as the additional source for the existing Categories-filter SPARQL query only while the toggle is on; do not replace or decouple the existing SPARQL filter. The formatted Record and download/export must reflect the disjoint Linked Data contribution according to the active toggle, while retaining the ordinary DESCRIBE-backed data and behavior. When toggled off, omit the imported graph from the Categories SPARQL and restore the normal Record presentation. Handle dereference or PGS import failures non-fatally, leaving the DESCRIBE-backed Record usable. Add regression coverage for URI minting/scoping, set difference and RDF-term identity, PGS graph import, Categories SPARQL graph inclusion/exclusion, provenance, download/export, toggle-off restoration, and failure handling.
+
+
+## Graph Server BIF catalog recovery and error layout (2026-12-12)
+
+- [x] Keep strict executable BIF-name validation; exclude invalid registry names rather than exposing them as callable Derived Facet functions.
+- [x] Preserve successfully discovered inference and Sponger capabilities when BIF enumeration or metadata batches fail; retain valid BIF functions and store a partial catalog with registry counts and per-entry diagnostics.
+- [x] Allow validated partial BIF catalogs to be cached and persisted without claiming they are complete.
+- [x] Explain partial BIF availability in the Inference and Sponger section while retaining the independent reasoning/Sponger options.
+- [x] Put the standard graph-server capability error popover on its own row above the explanation and Retry row.
+- [x] Add regression coverage for strict names, partial catalog recovery/persistence, preserved capabilities, and the error-row layout.
+- [ ] Verify the partial-catalog behavior against the live URI Burner endpoint and capture the actual rejected registry entry; do not assume it is the OAI.DBA.ASSISTANT_ID_TO_URI_INVERSE procedure from the separate SR186 query failure.

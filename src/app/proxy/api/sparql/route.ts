@@ -718,6 +718,7 @@ async function handlePost(request: Request) {
         categoryLinkedData:{status:categoryLinkedData.status,requestedUrl:categoryLinkedData.requestedUrl,
           finalUrl:categoryLinkedData.finalUrl,outgoingPropertyCount:categoryProperties.outgoing.length,
           incomingPropertyCount:categoryProperties.incoming.length,...(categoryLinkedData.error?{error:categoryLinkedData.error}:{})},
+        categoryProperties,
       }, {
         headers: { "Cache-Control": "no-store", ...(response ? sparqlResponseHeaders(response, partialUpstream || Boolean(graphServerError)) : {}) },
       });

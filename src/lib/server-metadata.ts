@@ -289,7 +289,7 @@ function digestText(value: string): Promise<string> {
     Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join(""));
 }
 function bifCountQuery(): string {
-  return "PREFIX bif: <bif:>\nSELECT (bif:length(bif:bif_list_names(1)) AS ?count) WHERE {} LIMIT 1";
+  return "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>\nSELECT (bif:length(bif:bif_list_names(1)) AS ?count) WHERE {} LIMIT 1";
 }
 function bifMetadataQuery(functionIndices: number[], metadataLength: number, aliasCount: number): string {
   // The "aliases" metadata value at index 3 is an ARRAY_OF_POINTER.
@@ -306,7 +306,7 @@ function bifMetadataQuery(functionIndices: number[], metadataLength: number, ali
   const branches = functionIndices.map(index =>
     "{ BIND(" + index + " AS ?listedIndex) BIND(bif:aref(bif:bif_list_names(1), " + index + ") AS ?listedName) }");
   return [
-    "PREFIX bif: <bif:>",
+    "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>",
     "SELECT ?listedIndex ?listedName (bif:length(?metadata) AS ?metadataLength)",
     ...metadataFields,
     ...aliasFields,
@@ -410,7 +410,6 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     const discoveredAt = new Date().toISOString();
     const payload = { schemaVersion: 3 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES,
       compilerCapabilities: EMPTY_COMPILER_CAPABILITIES,
-      compilerCapabilities: EMPTY_COMPILER_CAPABILITIES,
       bif: { complete: true, functionCount: 0, registryFunctionCount: 0, functions: [] as BifFunctionMetadata[], issues: [] as {index:number;name:string;reason:string}[] },
       responseDigest: await digestText(message) };
     return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
@@ -479,7 +478,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     const branches = indices.map(index =>
       "{ BIND(" + index + " AS ?listedIndex) BIND(bif:aref(bif:bif_list_names(1), " + index + ") AS ?listedName) }");
     const discoveryQuery = [
-      "PREFIX bif: <bif:>",
+      "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>",
       "SELECT ?listedIndex ?listedName (bif:length(?metadata) AS ?metadataLength)",
       "(bif:length(bif:get_keyword('aliases', ?metadata, '')) AS ?aliasCount)",
       "WHERE {",
@@ -628,6 +627,7 @@ export function rememberGraphServerMetadata(metadata: GraphServerMetadata): void
 
 function validateGraphServerMetadata(metadata: GraphServerMetadata, endpoint: string): Promise<boolean> {
   if (metadata.schemaVersion !== 3 || metadata.endpoint !== endpoint ||
+      (metadata.compilerCapabilities !== undefined && !["iriRank","bifContains","bifVector","bifSearchExcerpt"].every(key => typeof metadata.compilerCapabilities?.[key as keyof GraphServerCompilerCapabilities] === "boolean")) ||
       metadata.reasoning?.complete !== true || !Array.isArray(metadata.reasoning.inferenceRuleSets) || !Array.isArray(metadata.reasoning.sameAsValues) || !Array.isArray(metadata.reasoning.ifpValues) || !Array.isArray(metadata.reasoning.spongerModes) || typeof metadata.bif?.complete !== "boolean" || !Array.isArray(metadata.bif.functions) ||
       metadata.bif.functionCount !== metadata.bif.functions.length ||
       (metadata.bif.registryFunctionCount !== undefined && (!Number.isSafeInteger(metadata.bif.registryFunctionCount) || metadata.bif.registryFunctionCount < metadata.bif.functionCount))) return Promise.resolve(false);

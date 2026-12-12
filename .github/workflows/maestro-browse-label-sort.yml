@@ -1,4 +1,4 @@
-name: Maestro Browse label sort verification
+name: Maestro Browse sort removal verification
 on:
   push:
     branches:
@@ -14,8 +14,8 @@ on:
       - 'src/lib/sparql-builder-catalogue-store.ts'
       - 'graph/sparql/builders.ttl'
       - 'tests/maestro-sparql-builder.test.ts'
-      - 'tests/maestro-browse-label-sort.test.ts'
-      - '.github/workflows/maestro-browse-label-sort.yml'
+      - 'tests/maestro-browse-sort-removal.test.ts'
+      - '.github/workflows/maestro-browse-sort-removal.yml'
   pull_request:
     paths:
       - 'src/lib/fct-sparql-translator.ts'
@@ -23,13 +23,13 @@ on:
       - 'src/canvas/utils/workspace-controller.tsx'
       - 'src/canvas/tab/browse/page.tsx'
       - 'src/components/ui/fct-sort-control.tsx'
-      - 'tests/maestro-browse-label-sort.test.ts'
-      - '.github/workflows/maestro-browse-label-sort.yml'
+      - 'tests/maestro-browse-sort-removal.test.ts'
+      - '.github/workflows/maestro-browse-sort-removal.yml'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  browse-label-sort:
+  browse-sort-removal:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -45,7 +45,7 @@ jobs:
         run: npx tsc --noEmit
       - name: SPARQL builder profile regressions
         run: node --import tsx --test tests/maestro-sparql-builder.test.ts
-      - name: Browse label sort regressions
-        run: node --import tsx --test tests/maestro-browse-label-sort.test.ts
+      - name: Browse sort removal regressions
+        run: node --import tsx --test tests/maestro-browse-sort-removal.test.ts
       - name: Production build
         run: npm run build

@@ -200,7 +200,7 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
           const source=state.relationBindings.get(node.attributes.pid || "");
           if(!source){state.errors.push("Inline derived facet requires a source relationship.");break;}
           const permitted=new Set<string>([state.references?.rootId || "",...Array.from(state.relationBindings.values()).map(v=>v.slice(1)),...Array.from(state.variableOverrides?.keys() ?? [])]);
-          try {validateInlineFctExpression(node.attributes.expression || "",permitted,allowedBifFunctionsFromChain(node.attributes.functionChain));}
+          try {validateInlineFctExpression(node.attributes.expression || "",permitted,allowedBifFunctionsFromChain(node.attributes.functionChain,name=>createSparqlBuilder(state.serverProfile).allowsExtensionFunction(name)));}
           catch(error){state.errors.push(error instanceof Error?error.message:String(error));break;}
           const related=`?${state.variableOverrides?.get(node.id) ?? node.id}`;
           state.patterns.push(`BIND((${node.attributes.expression}) AS ${related})`);

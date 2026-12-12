@@ -807,7 +807,7 @@ function compileConstraints(
           // Available variables are the canonical variables of relationships
           // actually compiled in this scope, including their ancestors.
           const permitted = new Set<string>([state.references?.rootId || "", ...Array.from(state.relationBindings.values()).filter(t=>t.kind==="variable").map(t=>(t as {name:string}).name), ...Array.from(state.variableOverrides?.keys() ?? [])]);
-          validateInlineFctExpression(expression,permitted,allowedBifFunctionsFromChain(node.attributes.functionChain));
+          validateInlineFctExpression(expression,permitted,allowedBifFunctionsFromChain(node.attributes.functionChain,name=>createSparqlBuilder(state.serverProfile).allowsExtensionFunction(name)));
         } catch (e) {errors.push(e instanceof Error?e.message:String(e));continue;}
         const correlatedSubject = state.references?.subjects.get(id);
         if (correlatedSubject) patterns.push({kind:"bind",expression:termExpr(subject),as:variable(correlatedSubject)});
@@ -1747,10 +1747,10 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     });
     const original=selected.node.attributes.expression || "";
     const references=["inline","function"].includes(selected.node.attributes.derive ?? "")
-      ? validateInlineFctExpression(original,new Set([rootId,...Array.from(state.relationBindings.values()).filter(t=>t.kind==="variable").map(t=>(t as {name:string}).name)]),allowedBifFunctionsFromChain(selected.node.attributes.functionChain)) : [];
+      ? validateInlineFctExpression(original,new Set([rootId,...Array.from(state.relationBindings.values()).filter(t=>t.kind==="variable").map(t=>(t as {name:string}).name)]),allowedBifFunctionsFromChain(selected.node.attributes.functionChain,name=>createSparqlBuilder(serverProfile).allowsExtensionFunction(name))) : [];
     const previewAllowedBifFunctions = new Set([
-      ...allowedBifFunctionsFromChain(selected.node.attributes.functionChain),
-      ...(observation.allowedBifFunctions ?? []).map(name => `bif:${name.toLowerCase()}`),
+      ...allowedBifFunctionsFromChain(selected.node.attributes.functionChain,name=>createSparqlBuilder(serverProfile).allowsExtensionFunction(name)),
+      ...(observation.allowedBifFunctions ?? []).map(name => `bif:${name.toLowerCase()}`).filter(name=>createSparqlBuilder(serverProfile).allowsExtensionFunction(name)),
     ]);
     const projections:SparqlProjection[]=[
       {expression:termExpr(target),as:variable("obsItem")},

@@ -330,10 +330,14 @@ function compactRawSparqlIris(source: string, iriContext: FctIriContext): string
       const candidate = end > index ? source.slice(index + 1, end) : "";
       if (end > index && /^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s<>]+$/.test(candidate)) {
         const curie = iriContext.compact(candidate);
-        if (!curie) throw new Error(`The FCT compiler could not mint a CURIE for IRI: ${candidate}`);
-        output += curie;
-        index = end;
-        continue;
+        if (curie) {
+          output += curie;
+          index = end;
+          continue;
+        }
+        // Absolute IRIs such as a graph namespace ending in "/" have no
+        // non-empty QName local part. They remain valid SPARQL IRIs.
+
       }
     }
     output += character;
@@ -346,8 +350,7 @@ function serializeTerm(term: SparqlTerm, iriContext: FctIriContext = createFctIr
     case "variable": return `?${term.name}`;
     case "iri": {
       const curie = iriContext.compact(term.value);
-      if (!curie) throw new Error(`The FCT compiler could not mint a CURIE for IRI: ${term.value}`);
-      return curie;
+      return curie ?? `<${term.value}>`;
     }
     case "raw-term": return compactRawSparqlIris(term.value, iriContext);
     case "literal": {

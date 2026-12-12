@@ -17,6 +17,7 @@ export function createCopyButton(
   copyIcon: ReactNode,
   successIcon: ReactNode,
   labels?: readonly [copyLabel: string, successLabel: string],
+  resetAfterMs = 1800,
 ) {
   return function CopyButton({ text, disabled = false, onCopied, onError }: CopyButtonProps) {
     const [copied, setCopied] = useState(false);
@@ -28,7 +29,7 @@ export function createCopyButton(
         setCopied(true);
         onCopied?.(text);
         if (resetTimer.current) clearTimeout(resetTimer.current);
-        resetTimer.current = setTimeout(() => { resetTimer.current = null; setCopied(false); }, 1800);
+        resetTimer.current = setTimeout(() => { resetTimer.current = null; setCopied(false); }, resetAfterMs);
       } catch (error) {
         if (resetTimer.current) clearTimeout(resetTimer.current);
         resetTimer.current = null;

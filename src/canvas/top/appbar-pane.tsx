@@ -167,7 +167,7 @@ const TEXT_SEARCH_NAME_PROPERTIES = [
 import { SettingsPane } from "@/canvas/sheet/settings-pane";
 import type { AppBarWorkspace } from "@/canvas/controllers/workspace-interfaces";
 
-const CopyShareButton = createCopyButton(<Copy className="size-4" aria-hidden="true" />, <Check className="size-4" aria-hidden="true" />);
+const CopyShareButton = createCopyButton(<Link className="size-4" aria-hidden="true" />, <Check className="size-4" aria-hidden="true" />, undefined, 2500);
 
 /** UI owned by AppBarSection. State and commands come from the shared workspace controller. */
 export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
@@ -978,13 +978,13 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
             </DialogContent>
         </Dialog>
         <Tooltip>
-          <TooltipTrigger render={<span className="inline-flex [&>button]:inline-flex [&>button]:size-8 [&>button]:items-center [&>button]:justify-center [&>button]:rounded-md [&>button]:text-muted-foreground [&>button]:hover:text-foreground">
+          <TooltipTrigger render={<span className="inline-flex [&>button]:inline-flex [&>button]:size-8 [&>button]:items-center [&>button]:justify-center [&>button]:rounded-lg [&>button]:border [&>button]:border-border [&>button]:bg-background [&>button]:text-muted-foreground [&>button]:transition-all [&>button]:hover:bg-muted [&>button]:hover:text-foreground [&>button]:focus-visible:border-ring [&>button]:focus-visible:ring-3 [&>button]:focus-visible:ring-ring/50 [&>button]:disabled:pointer-events-none [&>button]:disabled:opacity-50 [&>button]:dark:border-input [&>button]:dark:bg-input/30 [&>button]:dark:hover:bg-input/50">
             <CopyShareButton text={typeof window === "undefined" ? "" : window.location.href}
               onCopied={(text) => {
                 noteMaestroClipboardCopy(text);
                 setShareLinkCopied(true);
                 toast.add({ title: "Share link copied", description: "The query URL is on your clipboard.", type: "success" });
-                window.setTimeout(() => setShareLinkCopied(false), 1800);
+                window.setTimeout(() => setShareLinkCopied(false), 2500);
               }}
               onError={(error) => {
                 setShareLinkCopied(false);

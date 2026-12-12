@@ -49,6 +49,13 @@ export const cleanRecordXmlText = (value: string): string => value.replace(
 ).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "\uFFFD");
 const escapeXml = (value: string) => cleanRecordXmlText(value).replace(/&/g, "&amp;").replace(/</g, "&lt;")
   .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+/** Resolve fragment-only predicates emitted by graph stores without their
+ * original RDF document base, so SHACL receives absolute RDF predicates. */
+export function normalizeRecordPredicateIri(predicate: string, focusIri: string): string {
+  if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(predicate)) return predicate;
+  if (!predicate.startsWith("#")) return predicate;
+  try { return new URL(predicate, focusIri).href; } catch { return predicate; }
+}
 
 type Binding = { type: string; value: string; datatype?: string; "xml:lang"?: string };
 type Result = { error?: string; query?: string; incomplete?: boolean;
@@ -154,7 +161,8 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
         ...(value.datatype ? { datatype: value.datatype } : {}),
         ...(value["xml:lang"] ? { language: value["xml:lang"] } : {}) };
     };
-    const subject = convert(triple.subject), predicate = convert(triple.predicate, true), object = convert(triple.object);
+    const subject = convert(triple.subject), rawPredicate = convert(triple.predicate, true), object = convert(triple.object);
+    const predicate = rawPredicate ? { ...rawPredicate, value: normalizeRecordPredicateIri(rawPredicate.value, value) } : null;
     return subject && subject.termType !== "Literal" && predicate && predicate.termType === "NamedNode" && object ? [{ subject, predicate, object }] : [];
   });
   const triples: Array<{ subject: string; subjectType: "uri" | "bnode"; predicate: string; object: string; objectType: RdfTermKind; datatype?: string; lang?: string; sources: string[] }> = [];
@@ -167,7 +175,8 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
     const objectType: RdfTermKind = object.type === "uri" ? "uri" : object.type === "bnode" ? "bnode" : "literal";
     const sources = (binding.source?.value ?? "graph-server").split(/\s+/).filter(source => source === "graph-server" || source === "linked-data");
     const objectValue = objectType === "bnode" ? (object.value.startsWith("_:") ? object.value : `_:${object.value}`) : object.value;
-    triples.push({ subject: subjectValue, subjectType, predicate: predicate.value, object: objectValue, objectType,
+    const predicateValue = normalizeRecordPredicateIri(predicate.value, value);
+    triples.push({ subject: subjectValue, subjectType, predicate: predicateValue, object: objectValue, objectType,
       ...(object.datatype ? { datatype: object.datatype } : {}),
       ...(object["xml:lang"] ? { lang: object["xml:lang"] } : {}), sources: sources.length ? sources : ["graph-server"] });
     const matchesObject = object.value === value &&
@@ -177,7 +186,7 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
     const direction: RecordValueTerm["direction"] | null = termType === "uri" && subjectType === "uri" && subjectValue === value
       ? "property" : matchesObject ? "property-of" : null;
     if (!direction) continue;
-    rows.push({ property: predicate.value, value: direction === "property" ? objectValue : subjectValue,
+    rows.push({ property: predicateValue, value: direction === "property" ? objectValue : subjectValue,
       direction, termType: direction === "property" ? objectType : subjectType,
       ...(direction === "property" && object.datatype ? { datatype: object.datatype } : {}),
       ...(direction === "property" && object["xml:lang"] ? { lang: object["xml:lang"] } : {}), sources: sources.length ? sources : ["graph-server"] });
@@ -197,7 +206,19 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
     .map(triple => [triple.subject,triple.subjectType,triple.predicate,triple.object,triple.objectType,triple.datatype??"",triple.lang??""].join("\u0000"))).size;
   const incomplete = Boolean(data.incomplete) || graphServerTripleCount >= limit;
   const fctNs = "http://openlinksw.com/services/facets/1.0/";
-  const triplesXml = uniqueTriples
+  const formatterTriples = request.includeLinkedData
+    ? linkedDataImportTriples.map(triple => ({
+        subject: triple.subject.value,
+        subjectType: triple.subject.termType === "NamedNode" ? "uri" as const : "bnode" as const,
+        predicate: triple.predicate.value,
+        object: triple.object.value,
+        objectType: triple.object.termType === "NamedNode" ? "uri" as const : triple.object.termType === "BlankNode" ? "bnode" as const : "literal" as const,
+        ...(triple.object.datatype ? { datatype: triple.object.datatype } : {}),
+        ...(triple.object.language ? { lang: triple.object.language } : {}),
+        sources: ["linked-data"],
+      }))
+    : uniqueTriples;
+  const triplesXml = formatterTriples
     .filter(t => termType === "uri" ? t.subject === value || t.object === value : t.object === value)
     .map(t => `<fct:row sources="${escapeXml((t.sources ?? []).join(" "))}"><fct:column termType="${t.subjectType}">${escapeXml(t.subject)}</fct:column><fct:column termType="uri">${escapeXml(t.predicate)}</fct:column><fct:column termType="${escapeXml(t.objectType)}"${t.datatype ? ` datatype="${escapeXml(t.datatype)}"` : ""}${t.lang ? ` xml:lang="${escapeXml(t.lang)}"` : ""}>${escapeXml(t.object)}</fct:column></fct:row>`).join("");
   const linkedDataXml = data.linkedData ? `<fct:linked-data status="${escapeXml(data.linkedData.status)}"${data.linkedData.requestedUrl ? ` requested-url="${escapeXml(data.linkedData.requestedUrl)}"` : ""}${data.linkedData.finalUrl ? ` final-url="${escapeXml(data.linkedData.finalUrl)}"` : ""}${data.linkedData.tripleCount === undefined ? "" : ` triple-count="${data.linkedData.tripleCount}"`}>${escapeXml(data.linkedData.error ?? "")}</fct:linked-data>` : "";

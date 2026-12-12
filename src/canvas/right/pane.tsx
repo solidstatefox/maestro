@@ -920,8 +920,17 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                               ><span className="break-all">{value.termType === "uri"
                                 ? (() => {
                                   const label = toLabel(value.value, undefined, knownUriIsSubject(value.value));
+                                  // Same-site links are part of the current Record's local vocabulary;
+                                  // keep their ordinary label treatment instead of repeating the site's favicon.
+                                  const sharesSubjectDomain = (() => {
+                                    try {
+                                      const subjectHost = new URL(selectedUri ?? "").hostname.toLowerCase();
+                                      const objectHost = new URL(value.value).hostname.toLowerCase();
+                                      return Boolean(subjectHost && objectHost && subjectHost === objectHost);
+                                    } catch { return false; }
+                                  })();
                                   // Favicon eligibility is deliberately separate from label resolution.
-                                  if (value.value === label) {
+                                  if (!sharesSubjectDomain && value.value === label) {
                                     try {
                                       const url = new URL(value.value);
                                       if (url.protocol === "http:" || url.protocol === "https:") return <span className="inline-flex min-w-0 items-center gap-1.5"><img src={`https://icons.duckduckgo.com/ip3/${url.hostname}.ico`} alt="" aria-hidden="true" className="size-4 shrink-0 object-contain" onError={event => { event.currentTarget.hidden = true; }} /><span className="break-all">{label}</span></span>;

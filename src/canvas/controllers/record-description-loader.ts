@@ -9,6 +9,7 @@ import { componentRetryHeaders } from "@/lib/maestro-component-retry";
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
 import type { LinkedDataImportTriple } from "@/lib/linked-data-import";
 import type { RdfTermKind, RecordValueTerm } from "@/lib/bnode";
+import { rdfBindingIdentity } from "@/lib/rdf-term-identity";
 
 export type RecordDescriptionRequest = {
   queryXml: string;
@@ -31,7 +32,9 @@ export type RecordDescriptionRequest = {
 export type RecordDescriptionResponse = {
   rows: RecordValueTerm[];
   triples: Array<{subject:{termType:"NamedNode"|"BlankNode";value:string};predicate:{termType:"NamedNode";value:string};object:{termType:"NamedNode"|"BlankNode"|"Literal";value:string;datatype?:string;language?:string};sources:string[]}>;
-  linkedDataImportTriples: LinkedDataImportTriple[];
+  describeTriples: LinkedDataImportTriple[];
+  dereferencedTriples: LinkedDataImportTriple[];
+  dereferencedTripleDelta: LinkedDataImportTriple[];
   xml: string;
   incomplete: boolean;
   query: string;
@@ -68,34 +71,43 @@ type RecordFormatterTriple = {
   sources: string[];
 };
 
-/** Return dereference triples whose property/value pair is not already
- * represented by DESCRIBE. Comparison intentionally uses predicate -> values,
- * independent of subject and RDF serialization metadata. */
+/** Return dereferenced property/value pairs not already represented by DESCRIBE.
+ * RDF-term identity compares expanded IRIs and preserves object kind, datatype and language. */
 export function recordDereferenceDelta(
   describeTriples: RecordFormatterTriple[],
   dereferenceTriples: RecordFormatterTriple[],
 ): RecordFormatterTriple[] {
+  const predicateIdentity = (predicate: string) => rdfBindingIdentity({ type: "uri", value: predicate });
+  const objectIdentity = (triple: RecordFormatterTriple) => rdfBindingIdentity({
+    type: triple.objectType === "uri" ? "uri" : triple.objectType === "bnode" ? "bnode" : "literal",
+    value: triple.object,
+    ...(triple.datatype ? { datatype: triple.datatype } : {}),
+    ...(triple.lang ? { "xml:lang": triple.lang } : {}),
+  });
   const describeValuesByProperty = new Map<string, Set<string>>();
   for (const triple of describeTriples) {
-    let values = describeValuesByProperty.get(triple.predicate);
+    const property = predicateIdentity(triple.predicate);
+    let values = describeValuesByProperty.get(property);
     if (!values) {
       values = new Set<string>();
-      describeValuesByProperty.set(triple.predicate, values);
+      describeValuesByProperty.set(property, values);
     }
-    values.add(triple.object);
+    values.add(objectIdentity(triple));
   }
 
   const addedValuesByProperty = new Map<string, Set<string>>();
   const additions: RecordFormatterTriple[] = [];
   for (const triple of dereferenceTriples) {
-    if (describeValuesByProperty.get(triple.predicate)?.has(triple.object)) continue;
-    let addedValues = addedValuesByProperty.get(triple.predicate);
+    const property = predicateIdentity(triple.predicate);
+    const valueIdentity = objectIdentity(triple);
+    if (describeValuesByProperty.get(property)?.has(valueIdentity)) continue;
+    let addedValues = addedValuesByProperty.get(property);
     if (!addedValues) {
       addedValues = new Set<string>();
-      addedValuesByProperty.set(triple.predicate, addedValues);
+      addedValuesByProperty.set(property, addedValues);
     }
-    if (addedValues.has(triple.object)) continue;
-    addedValues.add(triple.object);
+    if (addedValues.has(valueIdentity)) continue;
+    addedValues.add(valueIdentity);
     additions.push({ ...triple, sources: [...triple.sources] });
   }
   return additions;
@@ -103,10 +115,12 @@ export function recordDereferenceDelta(
 
 type Binding = { type: string; value: string; datatype?: string; "xml:lang"?: string };
 type Result = { error?: string; query?: string; incomplete?: boolean;
-  linkedData?: RecordDescriptionResponse["linkedData"];
-  categoryLinkedData?: RecordDescriptionResponse["categoryLinkedData"];
+  dereferencedData?: RecordDescriptionResponse["dereferencedData"];
+  categoryDereferencedData?: RecordDescriptionResponse["categoryDereferencedData"];
   graphServer?: RecordDescriptionResponse["graphServer"];
-  linkedDataImportTriples?: Array<{subject:Binding;predicate:Binding;object:Binding}>;
+  describeTriples?: Array<{subject:Binding;predicate:Binding;object:Binding}>;
+  dereferencedTriples?: Array<{subject:Binding;predicate:Binding;object:Binding}>;
+  dereferencedTripleDelta?: Array<{subject:Binding;predicate:Binding;object:Binding}>;
   categoryProperties?: {outgoing?: string[]; incoming?: string[]};
   results?: { bindings?: Array<Record<string, Binding> & { source?: Binding }> } };
 
@@ -195,8 +209,8 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
       // graph-server-backed Record or its already imported data.
     }
   }
-  const linkedDataImportTriples: LinkedDataImportTriple[] = (data.linkedDataImportTriples ?? []).flatMap(triple => {
-    const convert = (value: Binding, predicate = false) => {
+  const convertDereferencedTriples = (items: Array<{subject:Binding;predicate:Binding;object:Binding}> | undefined): LinkedDataImportTriple[] => (items ?? []).flatMap(triple => {
+  const convert = (value: Binding, predicate = false) => {
       if (typeof value.value !== "string") return null;
       const termType = value.type === "uri" ? "NamedNode" as const
         : value.type === "bnode" ? "BlankNode" as const : "Literal" as const;
@@ -209,6 +223,13 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
     const predicate = rawPredicate ? { ...rawPredicate, value: normalizeRecordPredicateIri(rawPredicate.value, value) } : null;
     return subject && subject.termType !== "Literal" && predicate && predicate.termType === "NamedNode" && object ? [{ subject, predicate, object }] : [];
   });
+    const subject = convert(triple.subject), rawPredicate = convert(triple.predicate, true), object = convert(triple.object);
+    const predicate = rawPredicate ? { ...rawPredicate, value: normalizeRecordPredicateIri(rawPredicate.value, value) } : null;
+    return subject && subject.termType !== "Literal" && predicate && predicate.termType === "NamedNode" && object ? [{ subject, predicate, object }] : [];
+  });
+  const describeTriples = convertDereferencedTriples(data.describeTriples);
+  const dereferencedTriples = convertDereferencedTriples(data.dereferencedTriples);
+  const dereferencedTripleDelta = convertDereferencedTriples(data.dereferencedTripleDelta);
   const triples: Array<{ subject: string; subjectType: "uri" | "bnode"; predicate: string; object: string; objectType: RdfTermKind; datatype?: string; lang?: string; sources: string[] }> = [];
   const rows: RecordValueTerm[] = [];
   for (const binding of data.results?.bindings ?? []) {
@@ -250,7 +271,7 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
     .map(triple => [triple.subject,triple.subjectType,triple.predicate,triple.object,triple.objectType,triple.datatype??"",triple.lang??""].join("\u0000"))).size;
   const incomplete = Boolean(data.incomplete) || graphServerTripleCount >= limit;
   const fctNs = "http://openlinksw.com/services/facets/1.0/";
-  const dereferenceFormatterTriples: RecordFormatterTriple[] = linkedDataImportTriples.map(triple => ({
+  const dereferenceFormatterTriples: RecordFormatterTriple[] = dereferencedTriples.map(triple => ({
     subject: triple.subject.value,
     subjectType: triple.subject.termType === "NamedNode" ? "uri" : "bnode",
     predicate: triple.predicate.value,
@@ -260,14 +281,20 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
     ...(triple.object.language ? { lang: triple.object.language } : {}),
     sources: ["linked-data"],
   }));
-  const describeFormatterTriples = uniqueTriples.filter(triple => triple.sources.includes("graph-server"));
+  const describeFormatterTriples: RecordFormatterTriple[] = describeTriples.map(triple => ({
+    subject: triple.subject.value, subjectType: triple.subject.termType === "NamedNode" ? "uri" : "bnode",
+    predicate: triple.predicate.value, object: triple.object.value,
+    objectType: triple.object.termType === "NamedNode" ? "uri" : triple.object.termType === "BlankNode" ? "bnode" : "literal",
+    ...(triple.object.datatype ? { datatype: triple.object.datatype } : {}),
+    ...(triple.object.language ? { lang: triple.object.language } : {}), sources: ["graph-server"],
+  }));
   const formatterTriples = request.includeLinkedData
     ? [...describeFormatterTriples, ...recordDereferenceDelta(describeFormatterTriples, dereferenceFormatterTriples)]
     : uniqueTriples;
   const triplesXml = formatterTriples
     .filter(t => termType === "uri" ? t.subject === value || t.object === value : t.object === value)
     .map(t => `<fct:row sources="${escapeXml((t.sources ?? []).join(" "))}"><fct:column termType="${t.subjectType}">${escapeXml(t.subject)}</fct:column><fct:column termType="uri">${escapeXml(t.predicate)}</fct:column><fct:column termType="${escapeXml(t.objectType)}"${t.datatype ? ` datatype="${escapeXml(t.datatype)}"` : ""}${t.lang ? ` xml:lang="${escapeXml(t.lang)}"` : ""}>${escapeXml(t.object)}</fct:column></fct:row>`).join("");
-  const linkedDataXml = data.linkedData ? `<fct:linked-data status="${escapeXml(data.linkedData.status)}"${data.linkedData.requestedUrl ? ` requested-url="${escapeXml(data.linkedData.requestedUrl)}"` : ""}${data.linkedData.finalUrl ? ` final-url="${escapeXml(data.linkedData.finalUrl)}"` : ""}${data.linkedData.tripleCount === undefined ? "" : ` triple-count="${data.linkedData.tripleCount}"`}>${escapeXml(data.linkedData.error ?? "")}</fct:linked-data>` : "";
+  const dereferencedDataXml = data.dereferencedData ? `<fct:dereferenced-data status="${escapeXml(data.dereferencedData.status)}"${data.dereferencedData.requestedUrl ? ` requested-url="${escapeXml(data.dereferencedData.requestedUrl)}"` : ""}${data.dereferencedData.finalUrl ? ` final-url="${escapeXml(data.dereferencedData.finalUrl)}"` : ""}${data.dereferencedData.tripleCount === undefined ? "" : ` triple-count="${data.dereferencedData.tripleCount}"`}>${escapeXml(data.dereferencedData.error ?? "")}</fct:dereferenced-data>` : "";
   const graphServerXml = data.graphServer ? `<fct:graph-server status="${escapeXml(data.graphServer.status)}"${data.graphServer.httpStatus === undefined ? "" : ` http-status="${data.graphServer.httpStatus}"`}>${escapeXml(data.graphServer.error ?? "")}</fct:graph-server>` : "";
   const importTriples = uniqueTriples.map(t => ({
     subject: { termType: t.subjectType === "uri" ? "NamedNode" as const : "BlankNode" as const, value: t.subject },
@@ -276,9 +303,9 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
       value: t.object, ...(t.datatype ? { datatype: t.datatype } : {}), ...(t.lang ? { language: t.lang } : {}) },
     sources: [...(t.sources ?? [])],
   }));
-  return { rows: uniqueRows, triples: importTriples, linkedDataImportTriples, xml: `<fct:facets xmlns:fct="${fctNs}"><fct:complete>${incomplete ? "no" : "yes"}</fct:complete>${graphServerXml}${linkedDataXml}<fct:result type="describe">${triplesXml}</fct:result></fct:facets>`,
-    incomplete, query: data.query ?? "Record SELECT query unavailable.", linkedData: data.linkedData,
-    categoryLinkedData: data.categoryLinkedData, graphServer: data.graphServer,
+  return { rows: uniqueRows, triples: importTriples, describeTriples, dereferencedTriples, dereferencedTripleDelta, xml: `<fct:facets xmlns:fct="${fctNs}"><fct:complete>${incomplete ? "no" : "yes"}</fct:complete>${graphServerXml}${dereferencedDataXml}<fct:result type="describe">${triplesXml}</fct:result></fct:facets>`,
+    incomplete, query: data.query ?? "Record SELECT query unavailable.", dereferencedData: data.dereferencedData,
+    categoryDereferencedData: data.categoryDereferencedData, graphServer: data.graphServer,
     ...(personalGraphError ? { personalGraphError } : {}),
-    debug: `POST /proxy/api/sparql\n${JSON.stringify({ recordSelect: { iri: value, termType, datatype, lang, typeFilter, limit, preferredLanguage, graphs: graphs ?? [] }, linkedData: data.linkedData, categoryLinkedData: data.categoryLinkedData, graphServer: data.graphServer }, null, 2)}` };
+    debug: `POST /proxy/api/sparql\n${JSON.stringify({ recordSelect: { iri: value, termType, datatype, lang, typeFilter, limit, preferredLanguage, graphs: graphs ?? [] }, dereferencedData: data.dereferencedData, categoryDereferencedData: data.categoryDereferencedData, graphServer: data.graphServer }, null, 2)}` };
 }

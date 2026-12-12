@@ -151,14 +151,14 @@ export function useRecordPivotWorkspace(
           let displayXml = data.xml;
           own.setLinkedDataImportError("");
           if (own.includeLinkedData && recordTermType === "uri") {
-            if (data.linkedData?.status !== "complete") {
+            if (data.dereferencedData?.status !== "complete") {
               own.setLinkedDataImportGraph("");
-              own.setLinkedDataImportError(data.linkedData?.error || "Linked Data dereferencing did not complete; the graph-server Record remains available.");
+              own.setLinkedDataImportError(data.dereferencedData?.error || "Linked Data dereferencing did not complete; the graph-server Record remains available.");
               displayRows = data.rows.filter(row => row.sources?.includes("graph-server"));
               displayXml = data.xml.replace(/<fct:row sources="linked-data">[\s\S]*?<\/fct:row>/g, "");
             } else {
               try {
-                const disjointTriples = data.linkedDataImportTriples;
+                const disjointTriples = data.dereferencedTripleDelta;
                 const graphIri = await persistLinkedDataRecordImport(selectedUri, disjointTriples, request.signal);
                 if (request.signal.aborted) return;
                 own.setLinkedDataImportGraph(graphIri);
@@ -179,7 +179,7 @@ export function useRecordPivotWorkspace(
                   } else {
                     displayRows = categoryData.rows;
                     displayXml = categoryData.xml;
-                    data = { ...categoryData, linkedData: data.linkedData, linkedDataImportTriples: data.linkedDataImportTriples };
+                    data = { ...categoryData, dereferencedData: data.dereferencedData, dereferencedTripleDelta: data.dereferencedTripleDelta, describeTriples: data.describeTriples, dereferencedTriples: data.dereferencedTriples };
                   }
                 }
               } catch (error) {

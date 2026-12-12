@@ -19,7 +19,7 @@ import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
 import { cachedFetchFct, maestroQueryFetch } from "@/lib/client-query-cache";
 import { setMaestroIncompleteResults } from "@/lib/maestro-incomplete-results";
 import { componentRetryHeaders, useMaestroComponentRetry } from "@/lib/maestro-component-retry";
-import { createMaestroOperationClock, resetMaestroQueryExecutionScope, type MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
+import { createMaestroOperationClock, type MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 import { configuredTimeoutMs } from "@/lib/maestro-query-timeouts";
 import { shortenCount } from "@/lib/utils";
 import { ordinaryFctExecutionTree } from "@/lib/fct-execution-tree";
@@ -489,8 +489,6 @@ export function PersonalWidgetQueryListener({
     let cancelled = false;
     const request = facetRequests.startPersonal(identity, liveQueryScopeXml);
     const controller = request.controller;
-    const clockScope = `component:personal:${identity}` as const;
-    resetMaestroQueryExecutionScope(clockScope);
     setPersonalWidgets((current) =>
       current.map((widget) =>
         (widget.key ?? widget.uri) === identity
@@ -508,8 +506,8 @@ export function PersonalWidgetQueryListener({
         const response = await cachedFetchFct("/proxy/api/fct", {
           method: "POST",
           cache: "no-store",
-          headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...attribution,
-            "X-Maestro-Clock-Component": `component:personal:${identity}`, ...componentRetryHeaders(retryRevision) },
+          headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", "X-Maestro-Operation-Clock": request.clock.id, ...attribution,
+            ...componentRetryHeaders(retryRevision) },
           body: widgetQueryXml,
           signal: controller.signal,
         });

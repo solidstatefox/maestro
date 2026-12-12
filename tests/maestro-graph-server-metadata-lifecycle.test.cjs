@@ -2,6 +2,11 @@ const fs = require("node:fs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const sheet = fs.readFileSync("src/canvas/sheet/settings-pane.tsx", "utf8");
+const clientCache = fs.readFileSync("src/lib/client-query-cache.ts", "utf8");
+const identification = fs.readFileSync("src/lib/graph-server-identification.ts", "utf8");
+const fctRoute = fs.readFileSync("src/app/proxy/api/fct/route.ts", "utf8");
+const upstream = fs.readFileSync("src/lib/predicate-analytics-upstream.ts", "utf8");
+const ts = require("typescript");
 const metadata = fs.readFileSync("src/lib/server-metadata.ts", "utf8");
 const authority = fs.readFileSync("src/lib/app-lifecycle/actor-query-authority.ts", "utf8");
 const discovery = fs.readFileSync("src/lib/app-lifecycle/view-discovery.ts", "utf8");
@@ -77,4 +82,35 @@ test("graph metadata schema v4 invalidates old endpoint classifications and requ
   assert.ok(metadata.includes("Request body: ${requestBody}"));
   assert.ok(metadata.includes("Response headers:"));
   assert.ok(metadata.includes("Response body:"));
+});
+
+test("GraphDB SYSINFO SI_has_Revision supplies the displayed version and build", () => {
+  const compiled = ts.transpileModule(identification, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  });
+  const module = { exports: {} };
+  new Function("module", "exports", compiled.outputText)(module, module.exports);
+  const turtle = `
+    <http://www.ontotext.com/SI_fingerprint> <http://www.ontotext.com/SYSINFO> "fingerprint" .
+    <http://www.ontotext.com/SI_has_Revision> <http://www.ontotext.com/SYSINFO> "11.5.2+sha.8d4951b7" .
+  `;
+  assert.deepEqual(module.exports.parseGraphDbSysInfo(turtle), {
+    product: "GraphDB", version: "11.5.2", buildDate: "", build: "sha.8d4951b7",
+  });
+});
+
+test("FCT requests extract the endpoint and attach its cached GraphDB compiler profile", () => {
+  assert.ok(clientCache.includes(String.raw`const address = /<query\\b[^>]*\\baddr\\s*=\\s*(["'])(.*?)\\1/i.exec(queryXml)?.[2]`));
+  assert.ok(clientCache.includes("getCachedGraphServerCompilerProfile(endpoint)"));
+  assert.ok(clientCache.includes('requestHeaders.set("x-maestro-graph-server-profile", JSON.stringify(profile))'));
+  assert.ok(clientCache.includes("graph-profile=${headers.get(\"x-maestro-graph-server-profile\")"));
+  assert.ok(fctRoute.includes('request.headers.get("x-maestro-graph-server-profile")'));
+  assert.ok(fctRoute.includes("serverProfile.endpoint !== serverAddress"));
+});
+
+test("generic upstream diagnostics do not identify every endpoint as Virtuoso", () => {
+  assert.ok(upstream.includes("${phase}: Graph server HTTP"));
+  assert.doesNotMatch(upstream, /Virtuoso HTTP/);
+  assert.ok(fctRoute.includes("Invalid SPARQL Results JSON returned by graph server"));
+  assert.ok(fctRoute.includes("No usable result set delivered by graph server"));
 });

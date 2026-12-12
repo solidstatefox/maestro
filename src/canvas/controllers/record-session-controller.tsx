@@ -163,7 +163,9 @@ export function useRecordPivotWorkspace(
                 const graphIri = await persistLinkedDataRecordImport(selectedUri, disjointTriples, request.signal);
                 if (request.signal.aborted) return;
                 own.setLinkedDataImportGraph(graphIri);
-                if (own.selectedRecordCategory) {
+                const categoryMatched = own.selectedRecordCategory && data.rows.some(row =>
+                  row.direction === "property" && row.property === "http://www.w3.org/1999/02/22-rdf-syntax-ns#type");
+                if (categoryMatched) {
                   const categoryData = await loadRecordDescription({
                     queryXml: identity.queryXml, value: selectedUri, termType: recordTermType,
                     datatype: identity.datatype, lang: identity.lang,

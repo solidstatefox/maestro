@@ -10,7 +10,7 @@ export type FacetLane = "properties" | "roles" | "categories" | "graphs";
 export type FacetLanePhase = "idle" | "loading" | "ready" | "failed";
 type Scope = { key: string; controller: AbortController | null; error: string; clock: MaestroOperationClock | null };
 export type PersonalFacetRequestPhase = "preloading" | "queued" | "running" | "ready" | "failed" | "cancelled";
-export type PersonalFacetRequest = { scope: string; token: number; phase: PersonalFacetRequestPhase; controller: AbortController };
+export type PersonalFacetRequest = { scope: string; token: number; phase: PersonalFacetRequestPhase; controller: AbortController; clock: MaestroOperationClock };
 type Context = Record<FacetLane, Scope> & { personal: ReadonlyMap<string, PersonalFacetRequest> };
 type Event =
   | { type: "FACET_STARTED"; lane: FacetLane; key: string; controller: AbortController; clock: MaestroOperationClock }
@@ -102,7 +102,7 @@ export const maestroFacetRequestMachine = facetMachineSetup.createMachine({
   id: "maestro-parallel-facet-requests", type: "parallel", context: initial,
   on: {
     PERSONAL_STARTED: { actions: assign(({context,event})=>{
-      const personal=new Map(context.personal); personal.get(event.identity)?.controller.abort();
+      const personal=new Map(context.personal); const previous=personal.get(event.identity); previous?.controller.abort(); previous?.clock.dispose();
       personal.set(event.identity,event.request); return {personal};
     }) },
     PERSONAL_PHASE: { actions: assign(({context,event})=>{
@@ -112,10 +112,10 @@ export const maestroFacetRequestMachine = facetMachineSetup.createMachine({
     }) },
     PERSONAL_REMOVED: { actions: assign(({context,event})=>{
       const previous=context.personal.get(event.identity); if(!previous || previous.token!==event.token) return {};
-      previous.controller.abort(); const personal=new Map(context.personal); personal.delete(event.identity); return {personal};
+      previous.controller.abort(); previous.clock.dispose(); const personal=new Map(context.personal); personal.delete(event.identity); return {personal};
     }) },
     PERSONAL_RESET: { actions: assign(({context})=>{
-      for(const request of context.personal.values()) request.controller.abort(); return {personal:new Map<string,PersonalFacetRequest>()};
+      for(const request of context.personal.values()){request.controller.abort();request.clock.dispose();} return {personal:new Map<string,PersonalFacetRequest>()};
     }) },
   },
   states: {
@@ -149,13 +149,13 @@ export function createMaestroFacetRequestController() {
     settle(lane: FacetLane, key: string, error?: string) { actor?.send({ type: "FACET_SETTLED", lane, key, error }); },
     cancel(lane: FacetLane, key: string) { actor?.send({ type: "FACET_CANCELLED", lane, key }); },
     startPersonal(identity: string, scope: string) {
-      const controller=new AbortController(), run=++token;
+      const controller=new AbortController(), run=++token, clock=createMaestroOperationClock();
       const phase=(phase:PersonalFacetRequestPhase)=>actor?.send({type:"PERSONAL_PHASE",identity,token:run,phase});
       if (!actor) controller.abort();
-      else actor.send({type:"PERSONAL_STARTED",identity,request:{scope,token:run,phase:"preloading",controller}});
+      else actor.send({type:"PERSONAL_STARTED",identity,request:{scope,token:run,phase:"preloading",controller,clock}});
       const stopObserve=observeQueryQueueAdmission(controller.signal,()=>phase("queued"),()=>phase("running"));
-      return {controller, settle(result:"ready"|"failed"|"cancelled"){stopObserve();phase(result);},
-        cancel(){stopObserve();controller.abort();actor?.send({type:"PERSONAL_REMOVED",identity,token:run});}};
+      return {controller, clock, settle(result:"ready"|"failed"|"cancelled"){stopObserve();phase(result);},
+        cancel(){stopObserve();controller.abort();clock.dispose();actor?.send({type:"PERSONAL_REMOVED",identity,token:run});}};
     },
     reset() { actor?.send({ type: "PERSONAL_RESET" }); actor?.send({ type: "FACETS_RESET" }); },
     snapshot: () => actor?.getSnapshot(),

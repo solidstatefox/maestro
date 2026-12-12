@@ -8,6 +8,7 @@ import { maestroStorageGetPersistent, maestroStorageSetPersistent } from "@/lib/
 import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";
 import { deflate, inflate } from "pako";
 import { rememberGraphServerCompilerProfile } from "./graph-server-compiler-profile-cache";
+import { parseGraphDbSysInfo } from "./graph-server-identification";
 import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";
 
 /** Graph server metadata via the one SPARQL endpoint; no server-specific API route. */
@@ -244,14 +245,8 @@ export async function graphDbSoftware(
   catch { throw new Error("GraphDB SYSINFO proxy returned invalid JSON."); }
   if (typeof payload.graphResult !== "string") return null;
   const graphResult = payload.graphResult;
-  const ontotextEvidence = /http:\/\/www\.ontotext\.com\/(?:owlim\/system#|SYSINFO)/i.test(graphResult);
-  if (!ontotextEvidence) return null;
-  const versionText = graphResult.match(/(?:[A-Za-z0-9_-]+:)?(?:version|release)>?\s+(?:"([^"]+)"|'([^']+)'|([^;\s.]+))/i)?.slice(1).find(Boolean) ??
-    graphResult.match(/<(?:[A-Za-z0-9_-]+:)?(?:version|release)[^>]*>\s*([^<]+)</i)?.[1] ?? "";
-  const version = versionText.match(/\b\d+\.\d+(?:\.\d+)?\b/)?.[0] ?? null;
-  const buildText = graphResult.match(/(?:[A-Za-z0-9_-]+:)?build(?:Number|Id)?>?\s+(?:"([^"]+)"|'([^']+)'|([^;\s.]+))/i)?.slice(1).find(Boolean) ??
-    graphResult.match(/<(?:[A-Za-z0-9_-]+:)?build(?:Number|Id)?[^>]*>\s*([^<]+)</i)?.[1] ?? "";
-  const software: GraphServerSoftware = { product: "GraphDB", version, buildDate: buildText.trim() };
+  const software = parseGraphDbSysInfo(graphResult);
+  if (!software) return null;
   return { software, responseDigest: await digestText(graphResult) };
 }
 

@@ -505,15 +505,21 @@ async function handlePost(request: Request) {
       // legitimate GROUP BY / OPTIONAL merely because class metadata is in the
       // same request, and do not promote arbitrary read-only SPARQL to priority.
       const candidateLimits = [...query.matchAll(/\bLIMIT\s+(\d+)\b/gi)].map(match => Number(match[1]));
-      const mergedRankedAutocomplete = /^SELECT\s+\?uri\s+\?label\s+\?type\s+WHERE\s*\{\s*\{\s*SELECT\s+\?uri\s+\(SAMPLE\(\?matchedLabel\)\s+AS\s+\?label\)/i.test(query) &&
-        /GROUP\s+BY\s+\?uri\s+ORDER\s+BY\s+DESC\s*\(\s*<LONG::IRI_RANK>\s*\(\?uri\)\s*\)/i.test(query) &&
-        /\?matchedLabel\s+bif:contains\s+/i.test(query) &&
-        /FILTER\(LCASE\(STR\(\?matchedLabel\)\)\s*=\s*/i.test(query) &&
+      const mergedAutocompleteShape = /^SELECT\s+\?uri\s+\?label\s+\?type\s+WHERE\s*\{\s*\{\s*SELECT\s+\?uri\s+\(SAMPLE\(\?matchedLabel\)\s+AS\s+\?label\)/i.test(query) &&
+        /FILTER\s*\(\s*LCASE\(STR\(\?matchedLabel\)\)\s*=\s*/i.test(query) &&
         /OPTIONAL\s*\{[\s\S]*\?uri\s+<http:\/\/www\.w3\.org\/1999\/02\/22-rdf-syntax-ns#type>\s+\?type/i.test(query) &&
         /FILTER\s+NOT\s+EXISTS\s*\{/i.test(query) &&
-        /<http:\/\/www\.w3\.org\/2000\/01\/rdf-schema#subClassOf>\+\s+\?type/i.test(query) &&
+        /<http:\/\/www\.w3\.org\/2000\/01\/rdf-schema#subClassOf>\+\s+\?type/i.test(query);
+      const mergedRankedAutocomplete = mergedAutocompleteShape &&
+        /GROUP\s+BY\s+\?uri\s+ORDER\s+BY\s+DESC\s*\(\s*<LONG::IRI_RANK>\s*\(\?uri\)\s*\)/i.test(query) &&
+        /\?matchedLabel\s+bif:contains\s+/i.test(query) &&
         /ORDER\s+BY\s+DESC\s*\(\s*<LONG::IRI_RANK>\s*\(\?uri\)\s*\)[\s\S]*$/.test(query);
-      if (autocomplete && (query.length > 4000 || !mergedRankedAutocomplete ||
+      const mergedPortableAutocomplete = mergedAutocompleteShape &&
+        /GROUP\s+BY\s+\?uri\s+ORDER\s+BY\s+ASC\s*\(\s*STR\(\?uri\)\s*\)/i.test(query) &&
+        /FILTER\s*\(\s*CONTAINS\s*\(\s*LCASE\(STR\(\?matchedLabel\)\)\s*,/i.test(query) &&
+        /ORDER\s+BY\s+ASC\s*\(\s*STR\(\?uri\)\s*\)/i.test(query) &&
+        !/\bbif:|LONG::IRI_RANK/i.test(query);
+      if (autocomplete && (query.length > 4000 || !(mergedRankedAutocomplete || mergedPortableAutocomplete) ||
           candidateLimits.length !== 1 || candidateLimits[0] < 1 || candidateLimits[0] > 10 ||
           /\b(?:SERVICE|UNION|VALUES|CONSTRUCT|DESCRIBE|INSERT|DELETE|LOAD|CLEAR|DROP|CREATE)\b/i.test(query))) {
         return NextResponse.json({error:"Autocomplete priority requires an indexed, ranked, bounded URI lookup with optional class enrichment."},{status:400});

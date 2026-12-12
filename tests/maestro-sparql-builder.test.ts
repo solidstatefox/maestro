@@ -60,7 +60,7 @@ test("graph registry is the complete shared graph-key source",()=>{
 test("builder selects vendor operations only for matching version and positive capabilities",()=>{
  setActiveSparqlBuilderCatalogue(catalogue);
  try{
-  const virtuoso=createSparqlBuilder(profile("Virtuoso","7.2.11",{bifContains:true,bifVector:true,bifSearchExcerpt:true,iriRank:true,inferenceRuleSets:["RDFS"],sameAsValues:["SAME_AS_S_O"]}));
+  const virtuoso=createSparqlBuilder(profile("Virtuoso","7.2.11",{bifContains:true,bifVector:true,bifSearchExcerpt:true,iriRank:true,inferenceRuleSets:["RDFS"],sameAsValues:["SAME_AS_S_O"],ifpValues:["IFP"],spongerModes:["soft"],spongerOnModes:["describe"]}));
   assert.equal(virtuoso.buildTextMatch("Oxford University").kind,"virtuoso-bif-contains");
   assert.equal(virtuoso.buildTextExcerpt("?value").kind,"virtuoso-search-excerpt");
   assert.equal(virtuoso.buildResourceRank("?resource").kind,"virtuoso-long-iri-rank");
@@ -68,12 +68,17 @@ test("builder selects vendor operations only for matching version and positive c
   assert.deepEqual(virtuoso.buildTripleOptions({inference:"RDFS",same_as:"yes"}),[
    {name:"input:inference",value:"RDFS"},{name:"input:same-as",value:"SAME_AS_S_O"},
   ]);
+  assert.deepEqual(virtuoso.buildPrologue({inference:"RDFS","same-as":"yes",ifp:"yes",sponger:"soft","sponger-on":"describe"},true),[
+   {name:"input:inference",value:"RDFS"},{name:"input:same-as",value:"SAME_AS_S_O"},
+   {name:"input:ifp",value:"IFP"},{name:"get:soft",value:"soft"},
+  ]);
   const missing=createSparqlBuilder(profile("Virtuoso","7.2.11"));
   assert.equal(missing.buildTextMatch("Oxford").kind,"portable-substring");
   assert.equal(missing.buildTextExcerpt("?value").kind,"plain-string");
   assert.equal(missing.buildResourceRank("?resource").kind,"lexical-string");
   assert.equal(missing.buildSortExpression("<LONG::IRI_RANK>(?resource)"),"STR(?resource)");
   assert.deepEqual(missing.buildTripleOptions({inference:"RDFS",same_as:"yes"}),[]);
+  assert.deepEqual(missing.buildPrologue({inference:"RDFS",sponger:"soft"},true),[]);
   const graphdb=createSparqlBuilder(profile("Ontotext GraphDB","11.5.2",{bifContains:true,iriRank:true}));
   assert.equal(graphdb.buildTextMatch("Oxford").kind,"portable-substring");
   assert.equal(graphdb.buildResourceRank("?resource").kind,"lexical-string");

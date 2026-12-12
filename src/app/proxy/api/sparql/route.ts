@@ -527,7 +527,7 @@ async function handlePost(request: Request) {
     // Record triples. Filter inside WHERE, BEFORE LIMIT, so the limit counts
     // eligible triples rather than multilingual values that will be discarded.
     if (body?.recordSelect && typeof body.recordSelect === "object") {
-      const { iri, termType = "uri", datatype, lang, limit, graphs, focusPredicate, typeFilter, preferredLanguage, queryXml } = body.recordSelect as RecordSelectTerm & { limit?: unknown; graphs?: unknown; focusPredicate?: unknown; typeFilter?: unknown; preferredLanguage?: unknown; queryXml?: unknown };
+      const { iri, termType = "uri", datatype, lang, limit, graphs, focusPredicate, typeFilter, includeLinkedData, preferredLanguage, queryXml } = body.recordSelect as RecordSelectTerm & { limit?: unknown; graphs?: unknown; focusPredicate?: unknown; typeFilter?: unknown; includeLinkedData?: unknown; preferredLanguage?: unknown; queryXml?: unknown };
       // The Record uses the graph server in the originating FCT query.
       let recordEndpoint = fctEndpoint;
       if (typeof queryXml === "string" && queryXml.trim()) {
@@ -546,6 +546,7 @@ async function handlePost(request: Request) {
       if (!record || !Number.isInteger(limit) || typeof limit !== "number" || limit < 1 || limit > 10000 || !namedGraphs ||
           (focusPredicate !== undefined && !isSafeIri(focusPredicate)) ||
           (typeFilter !== undefined && (termType !== "uri" || !isSafeIri(typeFilter))) ||
+          (includeLinkedData !== undefined && typeof includeLinkedData !== "boolean") ||
           (typeof preferredLanguage !== "string" || (preferredLanguage !== "all" && !/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*$/.test(preferredLanguage)))) {
         return NextResponse.json({ error: "A valid Record RDF term, preferred language, limit (1–10000), and optional graph IRI list are required." }, { status: 400 });
       }
@@ -635,7 +636,7 @@ async function handlePost(request: Request) {
       // Linked Data dereferencing is additive to the graph-server SELECT. It
       // runs for every URI Record, even when local rows exist or the local
       // endpoint failed; an external failure never discards local data.
-      const linkedDataPromise: Promise<LinkedDataDescription> = termType === "uri"
+      const linkedDataPromise: Promise<LinkedDataDescription> = termType === "uri" && includeLinkedData === true
         ? fetchLinkedDataDescription(iri as string, request.signal)
         : Promise.resolve({ status: "skipped", requestedUrl: "", triples: [] });
       const [linkedData, categoryLinkedData] = await Promise.all([linkedDataPromise, categoryLinkedDataPromise]);

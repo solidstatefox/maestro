@@ -5694,22 +5694,70 @@ setGraphFacets(graphs);
           setRecordDebug(current => ({ ...current, xml: response.sourceXml, compiledSparql: response.compiledSparql, sparql: query }));
           return;
         }
-        const record = await loadRecordDescription({
+        let record = await loadRecordDescription({
           queryXml: serializeFctQuery(queryTree), value: selectedUri,
           termType: selectedRecordTermType as "uri" | "literal",
           datatype: selectedRecordDatatype, lang: selectedRecordLanguage,
           focusPredicate: recordFocusPredicate,
           typeFilter: selectedRecordCategory || undefined,
-          graphs: selectedGraphs, limit: recordDescriptionQueryLimit,
+          includeLinkedData, graphs: selectedGraphs, limit: recordDescriptionQueryLimit,
           preferredLanguage: preferredAlphabetLanguage, signal: controller.signal,
           retryRevision: retryRecord,
         });
+        let displayRows = record.rows;
+        let displayXml = record.xml;
+        setLinkedDataImportError("");
+        if (includeLinkedData && selectedRecordTermType === "uri") {
+          if (record.linkedData?.status !== "complete") {
+            setLinkedDataImportGraph("");
+            setLinkedDataImportError(record.linkedData?.error || "Linked Data dereferencing did not complete; the graph-server Record remains available.");
+            displayRows = record.rows.filter(row => row.sources?.includes("graph-server"));
+            displayXml = record.xml.replace(/<fct:row sources="linked-data">[\\s\\S]*?<\\/fct:row>/g, "");
+          } else {
+            try {
+              const graphIri = await persistLinkedDataRecordImport(selectedUri, record.linkedDataImportTriples, controller.signal);
+              if (cancelled || controller.signal.aborted) return;
+              setLinkedDataImportGraph(graphIri);
+              const categoryMatched = selectedRecordCategory && record.rows.some(row =>
+                row.direction === "property" && row.property === "http://www.w3.org/1999/02/22-rdf-syntax-ns#type");
+              if (categoryMatched) {
+                const categoryRecord = await loadRecordDescription({
+                  queryXml: serializeFctQuery(queryTree), value: selectedUri,
+                  termType: selectedRecordTermType as "uri" | "literal",
+                  datatype: selectedRecordDatatype, lang: selectedRecordLanguage,
+                  focusPredicate: recordFocusPredicate, typeFilter: selectedRecordCategory || undefined,
+                  includeLinkedData: false, linkedDataGraph: graphIri,
+                  graphs: selectedGraphs, limit: recordDescriptionQueryLimit,
+                  preferredLanguage: preferredAlphabetLanguage, signal: controller.signal,
+                  retryRevision: retryRecord,
+                });
+                if (cancelled || controller.signal.aborted) return;
+                if (categoryRecord.personalGraphError) {
+                  setLinkedDataImportError(categoryRecord.personalGraphError);
+                } else {
+                  displayRows = categoryRecord.rows;
+                  displayXml = categoryRecord.xml;
+                  record = { ...categoryRecord, linkedData: record.linkedData,
+                    linkedDataImportTriples: record.linkedDataImportTriples };
+                }
+              }
+            } catch (error) {
+              if (cancelled || controller.signal.aborted) return;
+              setLinkedDataImportGraph("");
+              setLinkedDataImportError(error instanceof Error ? error.message : String(error));
+              displayRows = record.rows.filter(row => row.sources?.includes("graph-server"));
+              displayXml = record.xml.replace(/<fct:row sources="linked-data">[\\s\\S]*?<\\/fct:row>/g, "");
+            }
+          }
+        } else {
+          setLinkedDataImportGraph("");
+        }
         if (!cancelled) {
           setRecordDescribeIncomplete(record.incomplete);
           setRecordDebug(current => ({ ...current, xml: record.debug, compiledSparql: "", sparql: record.query }));
           setRecordDescriptionSnapshot({ key: currentRecordDescriptionKey, uri: selectedUri,
-            xml: record.xml, incomplete: record.incomplete });
-          setDescribedRecord(record.rows);
+            xml: displayXml, incomplete: record.incomplete });
+          setDescribedRecord(displayRows);
           setDescribedRecordUri(selectedUri);
         }
       } catch (error) {

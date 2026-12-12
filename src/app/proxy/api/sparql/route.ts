@@ -21,6 +21,7 @@ import { fetchVirtuosoRead } from "@/lib/virtuoso-read-transport";
 import { inspectPersonalUpdateGraphs, hasExplicitPersonalUpdateTemplates, explicitPersonalGraphDropTarget, personalUpdateLengthLimit } from "@/lib/personal-update-graph-guard";
 import { isBoundedReadOnlySparql } from "@/lib/sparql-read-guard";
 import { discoverLinkedDataCategoryProperties, fetchLinkedDataDescription, type LinkedDataDescription } from "@/lib/linked-data-description";
+import { normalizeRdfBinding, rdfTripleIdentity, rdfTripleSetDifference } from "@/lib/rdf-term-identity";
 
 const privateUpstreamDiagnosticHeader = /^(?:set-cookie|set-cookie2|authorization|proxy-authorization|proxy-authenticate|www-authenticate|x-api-key|x-auth-token|x-access-token|x-maestro-iteracompute-key|connection|transfer-encoding|keep-alive|trailer|upgrade)$/i;
 
@@ -648,16 +649,11 @@ async function handlePost(request: Request) {
       const categoryPropertyFilterActive = categoryOutgoing.size > 0 || categoryIncoming.size > 0;
       type RecordBinding = { type: string; value: string; datatype?: string; "xml:lang"?: string };
       const merged = new Map<string, { subject: RecordBinding; predicate: RecordBinding; object: RecordBinding; sources: Set<string> }>();
-      const normalizeTerm = (term: RecordBinding): RecordBinding => {
-        const datatype = term.datatype === "http://www.w3.org/2001/XMLSchema#string" ||
-          (Boolean(term["xml:lang"]) && term.datatype === "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString")
-          ? undefined : term.datatype;
-        return {...term,...(datatype ? {datatype} : {datatype:undefined})};
-      };
-      const bindingKey = (term: RecordBinding) => JSON.stringify([term.type,term.value,term.datatype ?? "",term["xml:lang"] ?? ""]);
+      const graphServerTriples: Array<{subject:RecordBinding;predicate:RecordBinding;object:RecordBinding}> = [];
+      const linkedDataTriples: Array<{subject:RecordBinding;predicate:RecordBinding;object:RecordBinding}> = [];
       const addTriple = (subject: RecordBinding, predicate: RecordBinding, object: RecordBinding, source: string) => {
-        const normalizedSubject = normalizeTerm(subject), normalizedPredicate = normalizeTerm(predicate), normalizedObject = normalizeTerm(object);
-        const key = JSON.stringify([bindingKey(normalizedSubject),bindingKey(normalizedPredicate),bindingKey(normalizedObject)]);
+        const normalizedSubject = normalizeRdfBinding(subject), normalizedPredicate = normalizeRdfBinding(predicate), normalizedObject = normalizeRdfBinding(object);
+        const key = rdfTripleIdentity({subject:normalizedSubject,predicate:normalizedPredicate,object:normalizedObject});
         const existing = merged.get(key);
         if (existing) existing.sources.add(source);
         else merged.set(key,{subject:normalizedSubject,predicate:normalizedPredicate,object:normalizedObject,sources:new Set([source])});
@@ -668,7 +664,9 @@ async function handlePost(request: Request) {
             typeof subject.type !== "string" || typeof subject.value !== "string" ||
             typeof predicate.type !== "string" || typeof predicate.value !== "string" ||
             typeof object.type !== "string" || typeof object.value !== "string") continue;
-        addTriple(subject as RecordBinding,predicate as RecordBinding,object as RecordBinding,"graph-server");
+        const triple = {subject:subject as RecordBinding,predicate:predicate as RecordBinding,object:object as RecordBinding};
+        graphServerTriples.push(triple);
+        addTriple(triple.subject,triple.predicate,triple.object,"graph-server");
       }
       const linkedTerm = (term: {termType:string;value:string;language?:string;datatype?:{value:string}}): RecordBinding => ({
         type: term.termType === "NamedNode" ? "uri" : term.termType === "BlankNode" ? "bnode" : "literal",
@@ -677,11 +675,11 @@ async function handlePost(request: Request) {
         ...(term.language ? {"xml:lang":term.language} : {}),
       });
       for (const triple of linkedData.triples) {
-        addTriple(linkedTerm(triple.subject),linkedTerm(triple.predicate),linkedTerm(triple.object),"linked-data");
+        const imported = {subject:linkedTerm(triple.subject),predicate:linkedTerm(triple.predicate),object:linkedTerm(triple.object)};
+        linkedDataTriples.push(imported);
+        addTriple(imported.subject,imported.predicate,imported.object,"linked-data");
       }
-      const linkedDataImportTriples = [...merged.values()]
-        .filter(triple => triple.sources.has("linked-data") && !triple.sources.has("graph-server"))
-        .map(triple => ({subject:triple.subject,predicate:triple.predicate,object:triple.object}));
+      const linkedDataImportTriples = rdfTripleSetDifference(linkedDataTriples, graphServerTriples);
       const bindings = [...merged.values()]
         .filter(triple => {
           if (!categoryPropertyFilterActive) return true;

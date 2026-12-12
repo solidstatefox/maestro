@@ -6,6 +6,7 @@ import { maestroOffstageError, type MaestroQueryScope, type MaestroQueryViewCoor
 import { maestroLanguageHeader } from "./maestro-language";
 import { readMaestroConcurrency } from "./maestro-concurrency";
 import { subscribeMaestroQueryEvents } from "./client-query-events";
+import { getMaestroOperationClock } from "./maestro-query-execution-clock";
 import { setMaestroIncompleteResults } from "./maestro-incomplete-results";
 import { isVirtuosoAnytime, virtuosoAnytimeMessage } from "./virtuoso-anytime";
 import { resolveFctRequestTimeout, configuredTimeoutMs } from "./maestro-query-timeouts";
@@ -577,6 +578,7 @@ function scheduledGraphFetch(input: RequestInfo | URL, init?: RequestInit): Prom
       dispatchScheduledRequests();
     };
     const operationClockId = new Headers(init?.headers).get("x-maestro-operation-clock");
+    if (operationClockId) getMaestroOperationClock(operationClockId)?.setPhase("Checking cache");
     const owner = init?.signal ? pendingQueryOwnerBySignal.get(init.signal) : undefined;
     const job: ScheduledRequest = { background, owner, signal: init?.signal, run: () => {
       started = true;

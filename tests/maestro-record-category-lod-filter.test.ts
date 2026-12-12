@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { discoverLinkedDataCategoryProperties, type LinkedDataDescription, type LinkedDataTerm } from "../src/lib/linked-data-description";
 
 const iri = (value: string): LinkedDataTerm => ({ termType: "NamedNode", value });
-const blank = (value: string): DereferencedTerm => ({ termType: "BlankNode", value });
-const triple = (subject: DereferencedTerm, predicate: string, object: DereferencedTerm) => ({
+const blank = (value: string): LinkedDataTerm => ({ termType: "BlankNode", value });
+const triple = (subject: LinkedDataTerm, predicate: string, object: LinkedDataTerm) => ({
   subject, predicate: iri(predicate), object,
 });
 const category = "https://example.test/vocab/Person";
-const description = (triples: LinkedDataDescription["triples"]): DereferencedData => ({
+const description = (triples: LinkedDataDescription["triples"]): LinkedDataDescription => ({
   status: "complete", requestedUrl: category, finalUrl: category, triples,
 });
 
@@ -26,7 +26,7 @@ test("Category SHACL paths and OWL restrictions discover outgoing properties thr
 });
 
 test("Category domainIncludes and rangeIncludes declarations discover forward and reverse properties", () => {
-  const result = discoverDereferencedCategoryProperties(description([
+  const result = discoverLinkedDataCategoryProperties(description([
     triple(iri("https://example.test/worksFor"), "https://schema.org/domainIncludes", iri(category)),
     triple(iri("https://example.test/memberOf"), "http://www.w3.org/2000/01/rdf-schema#range", iri(category)),
   ]), category);
@@ -38,7 +38,7 @@ test("Category domainIncludes and rangeIncludes declarations discover forward an
 
 test("Category superclass declarations admit inherited domain/range properties", () => {
   const parent = "https://example.test/vocab/Agent";
-  const result = discoverDereferencedCategoryProperties(description([
+  const result = discoverLinkedDataCategoryProperties(description([
     triple(iri(category), "http://www.w3.org/2000/01/rdf-schema#subClassOf", iri(parent)),
     triple(iri("https://example.test/identifier"), "http://www.w3.org/2000/01/rdf-schema#domain", iri(parent)),
   ]), category);
@@ -46,10 +46,10 @@ test("Category superclass declarations admit inherited domain/range properties",
 });
 
 test("failed or empty Category dereferencing never creates a property filter", () => {
-  assert.deepEqual(discoverDereferencedCategoryProperties({
+  assert.deepEqual(discoverLinkedDataCategoryProperties({
     status: "failed", requestedUrl: category, triples: [], error: "offline",
   }, category), { outgoing: [], incoming: [] });
-  assert.deepEqual(discoverDereferencedCategoryProperties(description([]), category), {
+  assert.deepEqual(discoverLinkedDataCategoryProperties(description([]), category), {
     outgoing: [], incoming: [],
   });
 });

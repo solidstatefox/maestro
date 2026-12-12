@@ -25,6 +25,7 @@ test("Record loader retains per-triple provenance and deduplicates source sets",
   const route = read("src/app/proxy/api/sparql/route.ts");
   const loader = read("src/canvas/controllers/record-description-loader.ts");
   const controller = read("src/canvas/controllers/record-session-controller.tsx");
+  const pane = read("src/canvas/right/pane.tsx");
   const importer = read("src/lib/linked-data-import.ts");
   const identity = read("src/lib/rdf-term-identity.ts");
   const types = read("src/lib/bnode/index.ts");
@@ -49,4 +50,14 @@ test("Record loader retains per-triple provenance and deduplicates source sets",
   assert.match(importer, /linkedDataRecordGraphIri/);
   assert.match(importer, /DROP SILENT GRAPH/);
   assert.match(importer, /prov#wasDerivedFrom/);
+  assert.match(importer, /updatePersonal\(update, signal, undefined, "RecordLinkedDataImport", context\.session\)/);
+  assert.match(controller, /includeLinkedData: own\.includeLinkedData/);
+  assert.match(controller, /if \(own\.includeLinkedData && recordTermType === "uri"\)/);
+  assert.match(controller, /linkedDataGraph: graphIri/);
+  assert.match(controller, /categoryData\.personalGraphError/);
+  assert.match(controller, /displayRows = categoryData\.rows/);
+  assert.match(controller, /setRecordDescriptionSnapshot\(\{ key: currentRecordDescriptionKey, uri: selectedUri,\s+xml: displayXml/);
+  assert.match(pane, /ExternalLink className="size-4"/);
+  assert.match(pane, /setIncludeLinkedData\(value => !value\)/);
+
 });

@@ -50,7 +50,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@
 import { Button } from "@/components/ui/button";
 import { RECORD_EXPORT_FORMATS, type RecordExportFormat } from "@/canvas/right/record-export";
 
-import { Check, ChevronDown, ChevronRight, LoaderCircle, ClipboardCheck, ClockFading, Download, Eye, Expand, FileSearch, Pin, PinOff } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, LoaderCircle, ClipboardCheck, ClockFading, Download, Eye, Expand, FileSearch, Pin, PinOff, ExternalLink } from "lucide-react";
 import { retryMaestroComponent } from "@/lib/maestro-component-retry";
 import { shortenCount } from "@/lib/utils";
 
@@ -249,6 +249,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
     selectedGroupRecord,
     selectedRecordAuthor,
     selectedRecordCategory,
+    includeLinkedData, setIncludeLinkedData, linkedDataImportGraph, linkedDataImportError,
     selectedRecordGraph,
     selectedRecordTemplateUri,
     selectedRecordTermType,
@@ -672,6 +673,18 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>
+                  <Tooltip>
+                    <TooltipTrigger render={<button type="button" disabled={selectedRecordTermType !== "uri" || !selectedUri}
+                      aria-label={includeLinkedData ? "Disable Linked Data import" : "Import Linked Data"}
+                      aria-pressed={includeLinkedData}
+                      title={includeLinkedData ? linkedDataImportGraph || "Linked Data import enabled" : "Import Linked Data into the Personal Graph Server"}
+                      onClick={() => setIncludeLinkedData(value => !value)}
+                      className={`inline-flex size-7 shrink-0 items-center justify-center rounded border border-input bg-background ${includeLinkedData ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground hover:bg-accent hover:text-foreground"} disabled:pointer-events-none disabled:opacity-40`}>
+                      <ExternalLink className="size-4" aria-hidden="true" />
+                    </button>} />
+                    <TooltipContent>{includeLinkedData ? "Linked Data import enabled" : "Import Linked Data into your Personal Graph Server"}</TooltipContent>
+                  </Tooltip>
+                  {linkedDataImportError && <ErrorDetails prefix="Linked Data import" error={linkedDataImportError} />}
                   {sessionIndex === 0 && workspace.accessCapabilities.canShowRecordStatusActions && recordStatus.enabled && selectedRecordTermType !== "bnode" && <RecordStatusButtons statuses={recordStatus} />}
                   {recordGraphError && endpointReadyForQuery && <ErrorDetails prefix="Graph discovery failed" error={recordGraphError} />}{loadingRecordAuthors && <span className="text-xs text-muted-foreground"><ElapsedStatus label="Loading authors" category="record" clockScope="recordAuthors" /></span>}{recordAuthorError && <ErrorDetails prefix="Author metadata" error={recordAuthorError} />}
                 </div>}

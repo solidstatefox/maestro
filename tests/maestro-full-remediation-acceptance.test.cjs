@@ -53,7 +53,7 @@ test('operation clocks are independent and report queued, executing and complete
   const js = ts.transpileModule(read('src/lib/maestro-query-execution-clock.ts'),
     {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
   const module = {exports:{}};
-  vm.runInNewContext(`(function(require,module,exports){${js}\\n})`, {performance,Headers,Date,setInterval,clearInterval})(()=>{throw Error('Unexpected runtime import')},module,module.exports);
+  vm.runInNewContext(`(function(require,module,exports){${js}\n})`, {performance,Headers,Date,setInterval,clearInterval})(()=>{throw Error('Unexpected runtime import')},module,module.exports);
   const a = module.exports.createMaestroOperationClock(), b = module.exports.createMaestroOperationClock();
   assert.notEqual(a.id,b.id);
   assert.equal(a.getPhase(),"Queued");

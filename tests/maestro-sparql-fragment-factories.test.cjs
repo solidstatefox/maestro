@@ -20,6 +20,8 @@ test('SPARQL fragment factories require verified capabilities for every vendor e
  assert.equal(f.createIriRankExpressionFactory('DESC (<LONG::IRI_RANK>(?a))',virtuosoWithoutRank),'DESC (STR(?a))');
  assert.equal(f.createBifNamespaceFactory(virtuoso),'http://www.openlinksw.com/schemas/bif#');
  assert.equal(f.createBifNamespaceFactory(graphdb),null);
+ const registry=f.createSparqlFragmentFactories(graphdb);
+ assert.deepEqual(registry,{textMatch:'portable-substring',textExcerpt:'plain-string',iriRank:'lexical',stringFunctions:'sparql-1.1',regex:'sparql-1.1',aggregates:'sparql-1.1',geospatial:'sparql-1.1',dateTime:'sparql-1.1',numericCoercion:'sparql-1.1'});
 });
 
 test('FCT compiler consumes the selected Sheet profile and has portable text/excerpt paths',()=>{

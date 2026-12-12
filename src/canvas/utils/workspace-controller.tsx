@@ -358,6 +358,7 @@ export function useWorkspaceController() {
     endpointChecksTotal, setEndpointChecksTotal, endpointMenuError, setEndpointMenuError,
     endpointHealthToast, setEndpointHealthToast, isRefreshingFailedEndpoint, setIsRefreshingFailedEndpoint,
   } = useGraphServersState();
+  const [endpointCheckClock,setEndpointCheckClock] = useState<MaestroOperationClock | null>(null);
   const {
     personalSparqlEndpoint, setPersonalSparqlEndpoint, graphInfoOpen, setGraphInfoOpen,
     graphInfoRequestRef,
@@ -2048,11 +2049,15 @@ useEffect(() => {
       setEndpointChecksCompleted(0);
       setEndpointChecksTotal(1);
     }
+    const ownClock = manageProgress ? createMaestroOperationClock() : null;
+    const operationClock = sharedClock ?? ownClock;
+    if (manageProgress) setEndpointCheckClock(ownClock);
+    operationClock?.start();
     let status: EndpointStatus;
     try {
       const response = await observeProxyFetch(
         `/proxy/api/fct?health=1&endpointId=${encodeURIComponent(endpoint.id)}${endpoint.schemeInferred && endpoint.url.startsWith("https://") && testedUrl === endpoint.url ? "" : `&graphServerUrl=${encodeURIComponent(testedUrl)}`}`,
-        { cache: "no-store", headers: proxyDebugHeaders("endpoint-health", `EndpointHealth:${endpoint.id}`) },
+        { cache: "no-store", headers: { ...(operationClock ? {"X-Maestro-Operation-Clock":operationClock.id} : {}), ...proxyDebugHeaders("endpoint-health", `EndpointHealth:${endpoint.id}`) } },
       );
       const body = await response.text();
       let data: { check?: EndpointStatus; error?: string; details?: string } | null = null;
@@ -2071,11 +2076,14 @@ useEffect(() => {
       status = { id: endpoint.id, status: null, state: "probe-error", testedUrl,
         diagnostic: describeUpstreamError(error, "Health proxy request failed") };
     } finally {
+      operationClock?.complete();
       if (isCurrent()) {
         setCheckingEndpointIds((current) => ({ ...current, [endpoint.id]: false }));
         if (manageProgress) {
           setEndpointChecksCompleted(1);
           setIsCheckingEndpoints(false);
+          ownClock?.dispose();
+          setEndpointCheckClock(current => current === ownClock ? null : current);
         }
       }
     }
@@ -3578,6 +3586,8 @@ useEffect(() => {
     setEndpointChecksCompleted(0);
     setEndpointChecksTotal(3);
     setIsCheckingEndpoints(true);
+    const operationClock = createMaestroOperationClock();
+    setEndpointCheckClock(operationClock);
     void (async () => {
       try {
         // Bounded retries absorb a cold proxy startup. They use the existing
@@ -3586,7 +3596,7 @@ useEffect(() => {
         for (let attempt = 0; attempt < 3; attempt += 1) {
           if (attempt > 0) await new Promise<void>((resolve) => window.setTimeout(resolve, attempt * 900));
           if (preflightInFlightRef.current !== probeKey) return;
-          health = await checkSelectedGraphServer(selected, false, testedUrl);
+          health = await checkSelectedGraphServer(selected, false, testedUrl, operationClock);
           if (preflightInFlightRef.current !== probeKey) return;
           setEndpointChecksCompleted(attempt + 1);
           if (health.state === "ok" && health.status === 200) break;
@@ -3604,6 +3614,8 @@ useEffect(() => {
           preflightInFlightRef.current = "";
           setEndpointChecksCompleted(3);
           setIsCheckingEndpoints(false);
+          operationClock.dispose();
+          setEndpointCheckClock(current => current === operationClock ? null : current);
         }
       }
     })();
@@ -11071,6 +11083,7 @@ useEffect(() => {
     effectiveResultsTotalCount,
     endpointChecksCompleted,
     endpointChecksTotal,
+    endpointCheckClock: endpointCheckClock ?? undefined,
     endpointHealthToast,
     endpointMenuError,
     graphRegistryReady,

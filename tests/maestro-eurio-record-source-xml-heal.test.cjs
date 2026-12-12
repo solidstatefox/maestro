@@ -102,6 +102,8 @@ test('EURIO derived fields use approved provider-declared RDF label input',()=>{
     './fct-value-policy':kinds['./fct-value-policy'],
     './virtuoso-numeric-coercion':{NUMERIC_LEXICAL_PATTERN:'^[-+]?\\d+$'},
     './virtuoso-full-text':kinds['./virtuoso-full-text'],
+    './sparql-fragment-factories':kinds['./sparql-fragment-factories'],
+    './virtuoso-query-pragmas':kinds['./virtuoso-query-pragmas'],
     './graph-address-mode':kinds['./graph-address-mode']
   };
   const compile=loadTs('src/lib/fct-sparql-translator.ts',{...mocks,'./fct-get-path':loadTs('src/lib/fct-get-path.ts'),'./sankey-evidence':loadTs('src/lib/sankey-evidence.ts',{'./sankey-query-tree':loadTs('src/lib/sankey-query-tree.ts')})}).compileFctXmlToSparql;

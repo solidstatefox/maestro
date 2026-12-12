@@ -125,9 +125,15 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
           }
         }`;
         const personalRows = await selectPersonal(personalQuery, personal, signal, "RecordLinkedDataCategories");
+        const toBinding = (value: { type?: string; value?: string; datatype?: string; "xml:lang"?: string } | undefined): Binding | null => {
+          if (typeof value?.type !== "string" || typeof value.value !== "string") return null;
+          return { type: value.type, value: value.value,
+            ...(value.datatype ? { datatype: value.datatype } : {}),
+            ...(value["xml:lang"] ? { "xml:lang": value["xml:lang"] } : {}) };
+        };
         const bindings = personalRows.flatMap(row => {
-          const subject = row.subject, predicate = row.predicate, object = row.object;
-          if (!subject?.value || !predicate?.value || typeof object?.value !== "string") return [];
+          const subject = toBinding(row.subject), predicate = toBinding(row.predicate), object = toBinding(row.object);
+          if (!subject || !predicate || !object) return [];
           return [{ subject, predicate, object, source: { type: "literal", value: "linked-data" } }];
         });
         data.results = { bindings: [...(data.results?.bindings ?? []), ...bindings] };

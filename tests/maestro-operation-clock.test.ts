@@ -95,3 +95,18 @@ test("Categories hierarchy and Personal role widgets use operation-owned clocks"
   assert.match(filterPane, /operationClock=\{workspace\.categoryTreeClock\}/);
   assert.match(filterPane, /operationClock=\{roleWidgetStatuses\[roleNode\.id\]\?\.operationClock\}/);
 });
+
+test("Results, alphabet and group-values requests use separate operation clocks", () => {
+  const workspace = fs.readFileSync("src/canvas/utils/workspace-controller.tsx", "utf8");
+  const results = fs.readFileSync("src/canvas/tab/browse/results-view.tsx", "utf8");
+  const page = fs.readFileSync("src/canvas/tab/browse/page.tsx", "utf8");
+  const center = fs.readFileSync("src/canvas/center/pane.tsx", "utf8");
+  assert.match(workspace, /resultsOperationClock = createMaestroOperationClock\(\)/);
+  assert.match(workspace, /alphabet-counts[\s\S]*?X-Maestro-Operation-Clock/);
+  assert.match(workspace, /group-values-aggregate-sparql[\s\S]*?X-Maestro-Operation-Clock/);
+  assert.match(workspace, /group-values-fct[\s\S]*?X-Maestro-Operation-Clock/);
+  assert.match(results, /operationClock=\{operationClock\}/);
+  assert.match(page, /workspace\.resultsOperationClock/);
+  assert.match(page, /workspace\.groupValuesOperationClock/);
+  assert.match(center, /workspace\.alphabetOperationClock/);
+});

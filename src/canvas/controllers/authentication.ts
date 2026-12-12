@@ -194,10 +194,11 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     };
     // Compare independently; absent legacy digests are a forced snapshot upgrade.
     const changedLists=!priorDigests || (["bindings","kinds","servers"] as const).some(key=>priorDigests[key]!==currentListDigests[key]);
-    await commitSessionSnapshot(session,{bindings:completeBindings,kinds,servers:entries,completedAt:Date.now(),seedRevision:seed.revision},attempt.signal);
+    if(changedLists || saved.snapshot?.seedRevision!==seed.revision){
+      await commitSessionSnapshot(session,{bindings:completeBindings,kinds,servers:entries,completedAt:Date.now(),seedRevision:seed.revision},attempt.signal);
+    }
     // A changed list updates only its own projection; graph imports remain
     // governed exclusively by the distributed graph-seed digest.
-    void changedLists;
     if(attempt.signal.aborted)return false;
     const projected=entries.map(asEndpointOption);
     deps.setManagedEndpoints(projected);

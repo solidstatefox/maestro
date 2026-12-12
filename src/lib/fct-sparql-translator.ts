@@ -2752,34 +2752,36 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const producerCountSource = (viewNode?.attributes["count-expr"] ?? "").trim();
     if (rootLabelSort && producerCountSource)
       throw new Error("Malformed FCT Query: ROOT_LABEL sorting cannot be combined with producer count-expr.");
-    const labelNodeIds = rootLabelSort?.propertyNodeIds ?? rootLabelProperties.map(node => node.attributes.id!);
-    const labelOutput = view === FCT_VIEW_TYPES.LIST && labelNodeIds.length ? outputVariable("c2") : null;
-    const predicateOutput = labelOutput ? outputVariable("c3") : null;
-    const labelParts: SparqlExpression[] = labelNodeIds.map(id =>
-      ({ kind: "function", name: "STR", args: [termExpr(variable(id))] }));
-    const labelProjection: SparqlProjection | null = labelOutput && labelParts.length
-      ? { expression: labelParts.length === 1 ? labelParts[0] : { kind: "function", name: "COALESCE", args: labelParts }, as: labelOutput }
-      : null;
-    const predicateNodes = labelNodeIds.map(id => rootLabelProperties.find(node => node.attributes.id === id))
-      .filter((node): node is XmlNode => Boolean(node?.attributes.iri));
-    const predicateFallback = predicateNodes.length ? termExpr(variable(predicateNodes[0].attributes.id!)) : null;
-    const predicateExpression: SparqlExpression | null = predicateFallback
-      ? predicateNodes.reduceRight((fallback, node) => ({
-          kind: "function" as const, name: "IF",
-          args: [
-            { kind: "function" as const, name: "BOUND", args: [termExpr(variable(node.attributes.id!))] },
-            termExpr(iriTerm(node.attributes.iri!)),
-            fallback,
-          ],
-        }), predicateFallback)
-      : null;
-    const predicateProjection: SparqlProjection | null = predicateOutput && predicateExpression
-      ? { expression: predicateExpression, as: predicateOutput } : null;
-    const listOrderBy: SparqlOrder[] = rootLabelSort && labelOutput
+    // Browse text sorting is opt-in. Keep label candidates entirely internal:
+    // OPTIONAL patterns retain resources without labels, and the BIND is used
+    // only by ORDER BY. No label/predicate values are added to SELECT columns.
+    const labelSortWhere: SparqlPattern[] = [];
+    const labelSortVariable = rootLabelSort ? privateVariable("browse_sort_label") : null;
+    const labelSortPredicates = rootLabelSort
+      ? [...new Set([DEFAULT_INDEX_LABEL, ...rootLabelProperties.map(node => node.attributes.iri!).filter(Boolean)])]
+      : [];
+    const labelSortCandidates = labelSortPredicates.map((predicate, index) => {
+      const candidate = privateVariable(`browse_sort_label_${index}`);
+      labelSortWhere.push({
+        kind: "optional",
+        patterns: [
+          { kind: "triple", subject: variable(rootId), predicate: iriTerm(predicate), object: candidate },
+          { kind: "filter", expression: { kind: "function", name: "isLiteral", args: [termExpr(candidate)] } },
+        ],
+      });
+      return { kind: "function" as const, name: "STR", args: [termExpr(candidate)] };
+    });
+    if (labelSortVariable && labelSortCandidates.length) {
+      labelSortWhere.push({
+        kind: "bind",
+        expression: { kind: "function", name: "COALESCE", args: labelSortCandidates },
+        as: labelSortVariable,
+      });
+    }
+    const listOrderBy: SparqlOrder[] = rootLabelSort && labelSortVariable
       ? [
-          { expression: termExpr(labelOutput), direction: rootLabelSort.direction },
-          ...(predicateOutput ? [{ expression: termExpr(predicateOutput), direction: "ASC" as const }] : []),
-          { expression: termExpr(outputVariable("c1")), direction: "ASC" as const },
+          { expression: termExpr(labelSortVariable), direction: rootLabelSort.direction },
+          { expression: termExpr(target), direction: "ASC" },
         ]
       : sortOrders;
     const producerCountOrders = producerCountSource && viewNode
@@ -2843,8 +2845,8 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       query = buildStatusSelect({
         directives,
         distinct: true,
-        projections: [valueProjection, ...(labelProjection ? [labelProjection] : []), ...(predicateProjection ? [predicateProjection] : [])],
-        where: valueLanguageWhere,
+        projections: [valueProjection],
+        where: [...valueLanguageWhere, ...labelSortWhere],
         orderBy: listOrderBy.length ? listOrderBy : undefined,
         limit, offset,
       });

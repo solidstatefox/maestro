@@ -80,6 +80,8 @@ test('dereference-enabled Record formatter uses the dereference-side disjoint se
  assert.equal(delta.length,1);
  assert.equal(delta[0].predicate,'urn:r');
  assert.deepEqual(delta[0].sources,['linked-data']);
+ const loader=read('src/canvas/controllers/record-description-loader.ts');
+ assert.match(loader,/recordDereferenceDelta\\(uniqueTriples\\.filter\\(triple => triple\\.sources\\.includes\\("graph-server"\\)\\), dereferenceFormatterTriples\\)/);
 });
 test('same-domain Record object links use labels without favicon decoration',()=>{
  const pane=read('src/canvas/right/pane.tsx');

@@ -251,7 +251,7 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
     sources: ["linked-data"],
   }));
   const formatterTriples = request.includeLinkedData
-    ? recordDereferenceDelta(uniqueTriples, dereferenceFormatterTriples)
+    ? recordDereferenceDelta(uniqueTriples.filter(triple => triple.sources.includes("graph-server")), dereferenceFormatterTriples)
     : uniqueTriples;
   const triplesXml = formatterTriples
     .filter(t => termType === "uri" ? t.subject === value || t.object === value : t.object === value)

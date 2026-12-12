@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const ts=require('typescript');
 const read=path=>fs.readFileSync(path,'utf8');
-function load(path){const m={exports:{}};new Function('module','exports','require',ts.transpileModule(read(path),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(m,m.exports,()=>{throw Error('unexpected dependency')});return m.exports;}
+function load(path,mocks={}){const m={exports:{}};new Function('module','exports','require',ts.transpileModule(read(path),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(m,m.exports,name=>{if(name in mocks)return mocks[name];throw Error('unexpected dependency: '+name)});return m.exports;}
 
 test('SPARQL fragment factories require verified capabilities for every vendor extension',()=>{
  const f=load('src/lib/sparql-fragment-factories.ts');

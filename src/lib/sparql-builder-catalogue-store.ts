@@ -7,7 +7,15 @@ export type SparqlBuilderSortProvider = Readonly<{id:string;profile:string;sortB
 export type SortToggleDefinition = Readonly<{id:string;provider:string;type:string;label:string;icon:string;direction:"ASC"|"DESC";sparql:string;onSort:(sparql:string,direction:"ASC"|"DESC")=>void}>;
 export type SparqlBuilderCatalogue = Readonly<{version:string;defaultProfile:string;profiles:readonly SparqlBuilderProfile[];templates:readonly SparqlBuilderTemplate[];sortToggles:readonly SparqlBuilderSortToggle[];sortProviders:readonly SparqlBuilderSortProvider[];digest:string}>;
 let active:SparqlBuilderCatalogue|null=null;
-export function setActiveSparqlBuilderCatalogue(value:SparqlBuilderCatalogue|null):void{active=value;}
+const listeners=new Set<()=>void>();
+let revision=0;
+function publish():void{revision+=1;for(const listener of listeners)listener();}
+export function subscribeSparqlBuilderCatalogue(listener:()=>void):()=>void{listeners.add(listener);return()=>listeners.delete(listener);}
+export function getSparqlBuilderCatalogueRevision():number{return revision;}
+export function setActiveSparqlBuilderCatalogue(value:SparqlBuilderCatalogue|null):void{
+  if(active?.digest===value?.digest)return;
+  active=value;publish();
+}
 export function getActiveSparqlBuilderCatalogue():SparqlBuilderCatalogue|null{return active;}
 /** Parse the four legal lexical forms of an RDF xsd:boolean literal. */
 export function parseSparqlBuilderBoolean(value:string):boolean|null {

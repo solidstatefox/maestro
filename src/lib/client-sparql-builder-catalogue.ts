@@ -119,7 +119,8 @@ function catalogueFromTriples(triples:readonly Triple[],digest:string):SparqlBui
   const identifier=one(id,"https://schema.org/identifier"),label=one(id,"https://schema.org/name"),type=one(id,"https://schema.org/category");
   const icon=one(id,MUI+"icon"),direction=one(id,MUI+"direction"),sparql=one(id,MUI+"sparqlExpression");
   const required=values(id,MUI+"requiresCapability").map(value=>value.slice(NS.length));
-  if(!/^[a-z0-9-]+$/.test(identifier)||!label.trim()||!/^[a-z][a-z0-9-]*$/.test(type)||!/^[a-z0-9-]+$/.test(icon)||!(direction==="ASC"||direction==="DESC")||sparql!=="<LONG::IRI_RANK>(?{nodeId})"||required.some(cap=>!capabilities.has(cap)||!declaredCapabilities.has(cap)))
+  const safeExpression=sparql.replace("?{nodeId}","?maestroSortNode");
+  if(!/^[a-z0-9-]+$/.test(identifier)||!label.trim()||!/^[a-z][a-z0-9-]*$/.test(type)||!/^[a-z0-9-]+$/.test(icon)||!(direction==="ASC"||direction==="DESC")||!sparql.includes("?{nodeId}")||(sparql.match(/\?\{nodeId\}/g)??[]).length!==1||sparql.length>8192||!/^[A-Za-z0-9_<>:?(),. +*/-]+$/.test(safeExpression)||required.some(cap=>!capabilities.has(cap)||!declaredCapabilities.has(cap)))
    throw new Error(`Invalid mui:SortButton definition ${id}.`);
   return Object.freeze({id:identifier,provider:"",type,label,icon,direction,sparql,requiresCapability:Object.freeze(required)});
  });

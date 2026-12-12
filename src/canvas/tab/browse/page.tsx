@@ -13,9 +13,10 @@ import { MaestroChatPane } from "@/canvas/center/chat";
 import { BrowseResults } from "@/canvas/tab/browse/results-view";
 import { FctBrowseSortToolbar } from "@/components/ui/fct-sort-control";
 import { createBrowseSortToggleDefinitions } from "@/lib/sparql-builder";
-import { getCachedGraphServerCompilerProfile } from "@/lib/graph-server-compiler-profile-cache";
+import { getCachedGraphServerCompilerProfile, getGraphServerCompilerProfileRevision, subscribeGraphServerCompilerProfileCache } from "@/lib/graph-server-compiler-profile-cache";
+import { getSparqlBuilderCatalogueRevision, subscribeSparqlBuilderCatalogue } from "@/lib/sparql-builder-catalogue-store";
 
-import { Fragment } from "react";
+import { Fragment, useSyncExternalStore } from "react";
 import { PresentationQueryLease } from "@/canvas/workspace-pane-shells";
 
 import { toLabel } from "@/lib/uri-labels";
@@ -29,6 +30,8 @@ import type { WorkspaceController } from "@/canvas/utils/workspace-controller";
 
 /** BrowseResultsCanvas: Browse-only content, using the shared query and result state. */
 export function BrowseResultsCanvas({ workspace }: { workspace: WorkspaceController }) {
+ useSyncExternalStore(subscribeGraphServerCompilerProfileCache, getGraphServerCompilerProfileRevision, getGraphServerCompilerProfileRevision);
+ useSyncExternalStore(subscribeSparqlBuilderCatalogue, getSparqlBuilderCatalogueRevision, getSparqlBuilderCatalogueRevision);
  const { activeQueryIdentityRef, centralTab, endpointReadyForQuery, expandedUris, facetHoverPreview, initialBrowseTriggered, isRootView, isSearching, liveQueryHasText, navigateResultBadge, results, resultsLoadedQueryIdentityRef, resultsBatchRequestPending, resultsPageComplete, resultsUiPage, resultsPageSize, search, searchError, selectedUri, setExpandedUris, setSelectedUri, showResultBadges, tutorialMode, urlStateInitialized, visibleResultsPage, workspaceTab } = workspace;
  const { recordStatus } = workspace;
  const stateFilteredResults = visibleResultsPage; // Server applies state filters before LIMIT/OFFSET.

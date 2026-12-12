@@ -541,7 +541,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
       ? `${pattern}\n  ${condition}`
       : `VALUES ?maestroKind { ${kindValues} }\n  FILTER EXISTS { ${pattern} ${condition} }`;
     const inner = `${whereBody}\n  ${discoveryBody}`;
-    return [...queryAttributes, `${probeKind ? "ASK" : "SELECT DISTINCT ?maestroKind"} WHERE {\n  ${inner.replace(/\n/g, "\n  ")}\n}`].join("\n");
+    return [...queryPrologue, `${probeKind ? "ASK" : "SELECT DISTINCT ?maestroKind"} WHERE {\n  ${inner.replace(/\n/g, "\n  ")}\n}`].join("\n");
   }
   let extraProjections = "";
   if (temporalPredicate) {

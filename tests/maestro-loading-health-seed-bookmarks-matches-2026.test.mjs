@@ -64,7 +64,7 @@ test('graph seeding preflights immutable manifest assets and only writes changed
   assert.match(seed,/GraphSeed:VerifyDefinitions[\s\S]*?await write\(`INSERT DATA/);
 });
 
-test('History and Status avoid unchanged writes and do not change query clock rules', () => {
+test('History and Status avoid unchanged writes and use operation-owned clocks', () => {
   const controller=read('src/canvas/utils/workspace-controller.tsx');
   const status=read('src/canvas/controllers/personal-record-status.ts');
   const mutation=read('src/lib/client-status-writes.ts');
@@ -73,7 +73,10 @@ test('History and Status avoid unchanged writes and do not change query clock ru
   assert.match(status,/locatedPageWritesRef/);
   assert.match(mutation,/DELETE \{ GRAPH/);
   assert.match(mutation,/INSERT \{ GRAPH/);
-  assert.match(controller,/resetMaestroQueryExecutionClocks\(/);
+  assert.match(status,/createMaestroOperationClock\(\)/);
+  assert.match(status,/operationClock: operationClock \?\? undefined/);
+  assert.match(status,/operationClock\.id/);
+  assert.doesNotMatch(controller,/resetMaestroQueryExecutionClocks|resetMaestroQueryExecutionScope/);
 });
 
 test('Bookmark card uses real Play button and joined shadcn right controls', () => {

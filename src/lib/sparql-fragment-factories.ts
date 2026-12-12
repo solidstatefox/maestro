@@ -13,6 +13,12 @@ export type GraphServerCompilerProfile = {
     bifContains: boolean;
     bifVector: boolean;
     bifSearchExcerpt: boolean;
+    inferenceRuleSets: string[];
+    sameAsValues: string[];
+    ifpValues: string[];
+    spongerModes: string[];
+    spongerOnModes: string[];
+    customInferenceRuleSets: boolean;
   };
 };
 

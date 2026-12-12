@@ -464,7 +464,7 @@ async function handlePost(request: Request) {
     // Keep this narrowly scoped: no general DESCRIBE or arbitrary RDF response
     // negotiation is exposed by this route.
     if (body?.graphDbSysInfo === true) {
-      const query = typeof body.query === "string" ? body.query.trim().replace(/\\s+/g, " ") : "";
+      const query = typeof body.query === "string" ? body.query.trim().replace(/\s+/g, " ") : "";
       const expected = "DESCRIBE <http://www.ontotext.com/SYSINFO> FROM <http://www.ontotext.com/SYSINFO>";
       if (query !== expected)
         return NextResponse.json({error:"GraphDB SYSINFO probe requires the exact documented DESCRIBE query."},{status:400,headers:{"Cache-Control":"no-store"}});

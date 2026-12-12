@@ -715,6 +715,6 @@ export type AppBarDirectWorkspace = Pick<WorkspaceController,
   | "viewProvider"
 >;
 
-export type FilterPaneWorkspace = FilterPaneDirectWorkspace & PersonalWidgetCardsWorkspace & Pick<WorkspaceController, "populationExecutionXml" | "facetRequestSnapshot" | "sharedExecutionReady" | "queryExecutionCancelled" | "setPersonalDateRange" | "setPersonalNumericRange" | "propertyFacets" | "activePropertyFilters" | "viewProvider" | "policyApprovalRevision" | "togglePolicyStatusFilter" | "toggleLiveStatusFilter" | "isQueryBookmarked" | "accessCapabilities" | "accessController" | "reportProviderLifecycle" | "queryXml" | "authSession">;
+export type FilterPaneWorkspace = FilterPaneDirectWorkspace & PersonalWidgetCardsWorkspace & Pick<WorkspaceController, "populationExecutionXml" | "facetRequestSnapshot" | "facetRequests" | "sharedExecutionReady" | "queryExecutionCancelled" | "setPersonalDateRange" | "setPersonalNumericRange" | "propertyFacets" | "activePropertyFilters" | "viewProvider" | "policyApprovalRevision" | "togglePolicyStatusFilter" | "toggleLiveStatusFilter" | "isQueryBookmarked" | "accessCapabilities" | "accessController" | "reportProviderLifecycle" | "queryXml" | "authSession">;
 export type LeftPaneWorkspace = LeftPaneDirectWorkspace & FilterPaneWorkspace & ConfigurePaneWorkspace;
 export type AppBarWorkspace = AppBarDirectWorkspace & SettingsPaneWorkspace;

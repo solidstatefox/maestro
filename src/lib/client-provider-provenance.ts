@@ -15,13 +15,13 @@ const valid = (value: string): boolean => value.length > 0 && value.length <= 40
 const iri = (value: string): string => { if (!valid(value)) throw new Error("Invalid policy provenance IRI."); return `<${value}>`; };
 const quote = (value: string): string => JSON.stringify(value);
 
-export async function isClientQueryBookmarked(queryXml: string, signal?: AbortSignal): Promise<boolean> {
+export async function isClientQueryBookmarked(queryXml: string, signal?: AbortSignal, operationClockId?: string): Promise<boolean> {
   if (!queryXml || queryXml.length > 200_000) return false;
   const ctx = await personalContext();
   const canonical = canonicalQueryIdentityXml(queryXml);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
   const hash = `sha256:${[...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2,"0")).join("")}`;
-  return personalExists(`GRAPH ${iri(`${resolveGraph(GRAPH.BOOKMARKS, ctx.base)}`)} { ?bookmark <${SCHEMA}> ${quote(hash)} }`, ctx, signal,"client-provider-provenance:isClientQueryBookmarked",{tab:"personal",ribbon:"session"});
+  return personalExists(`GRAPH ${iri(`${resolveGraph(GRAPH.BOOKMARKS, ctx.base)}`)} { ?bookmark <${SCHEMA}> ${quote(hash)} }`, ctx, signal,"client-provider-provenance:isClientQueryBookmarked",{tab:"personal",ribbon:"session"},operationClockId);
 }
 
 export type ClientPolicyDiscoveryContext = { component: string; queryXml: string; history?: string; record?: string };

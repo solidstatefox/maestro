@@ -2034,7 +2034,7 @@ useEffect(() => {
 
   /** Health-check precisely one registered server, using the authoritative
    * live-query addr when it is a permitted alias of a host-only registry URL. */
-  async function checkSelectedGraphServer(endpoint: EndpointOption, manageProgress = true, targetUrl?: string): Promise<EndpointStatus> {
+  async function checkSelectedGraphServer(endpoint: EndpointOption, manageProgress = true, targetUrl?: string, sharedClock?: MaestroOperationClock): Promise<EndpointStatus> {
     const liveServerUrl = targetUrl ?? readGraphServerFromQueryXml(queryXml) ?? "";
     const testedUrl = graphServerUrlMatches(endpoint.url, liveServerUrl, endpoint.schemeInferred) ? liveServerUrl : endpoint.url;
     const probeStartedAt = Date.now();

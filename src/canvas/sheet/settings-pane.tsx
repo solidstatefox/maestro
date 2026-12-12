@@ -834,8 +834,10 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                 {reasoningCapabilities?.spongerPermissionDenied && <p className="text-xs text-muted-foreground">Sponger is not available to the current endpoint identity: Virtuoso denied permission to execute DB.DBA.RDF_GRAB. Other reasoning capabilities were probed independently.</p>}
                 {reasoningCapabilities && !(reasoningCapabilities.inferenceRuleSets.length > 0 || reasoningCapabilities.customInferenceRuleSets || reasoningCapabilities.sameAsValues.length > 0 || reasoningCapabilities.ifpValues.length > 0 || reasoningCapabilities.spongerModes.length > 0) &&
                   <p className="text-xs text-muted-foreground">{effectiveGraphMetadata?.software.product === "Generic SPARQL Server"
-                    ? "This endpoint was identified as a generic SPARQL server; Virtuoso reasoning and Sponger controls are not applicable."
-                    : `Capability discovery completed for ${effectiveGraphMetadata?.software.product ?? "this graph server"}, but it did not accept any of the tested reasoning or Sponger options.`}</p>}
+                     ? "This endpoint was positively identified as a generic SPARQL server; Virtuoso reasoning and Sponger controls are not applicable."
+                     : !effectiveGraphMetadata?.software.product || effectiveGraphMetadata.software.product === "Unknown"
+                       ? "The endpoint's software identity remains unknown. The tested capability probes returned no supported options; this does not establish that the endpoint is non-Virtuoso."
+                       : `Capability discovery completed for ${effectiveGraphMetadata.software.product}, but it did not accept any of the tested reasoning or Sponger options.`}</p>}
               </section>
               <div className="flex items-center justify-between gap-3 rounded-md border p-3">
                 <div className="min-w-0">

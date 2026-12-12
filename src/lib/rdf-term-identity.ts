@@ -15,7 +15,12 @@ export function normalizeRdfBinding<T extends SparqlRdfBinding>(term: T): T {
   const datatype = term.datatype === "http://www.w3.org/2001/XMLSchema#string" ||
     (Boolean(term["xml:lang"]) && term.datatype === "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString")
     ? undefined : term.datatype;
-  return { ...term, ...(datatype ? { datatype } : { datatype: undefined }) };
+  return {
+    ...term,
+    type: term.type === "typed-literal" ? "literal" : term.type,
+    ...(term["xml:lang"] ? { "xml:lang": term["xml:lang"].toLowerCase() } : {}),
+    ...(datatype ? { datatype } : { datatype: undefined }),
+  };
 }
 
 /** RDF-term identity includes term kind, lexical value, datatype and language. */

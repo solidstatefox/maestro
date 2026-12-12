@@ -36,7 +36,7 @@ test("capability read failures propagate the original upstream error to the exec
 test("browser error/copy string retains decoded body, SQL headers, phase and complete proxy XML",()=>{
   const node=(localName:string,textContent="",children:unknown[]=[],attrs:Record<string,string>={})=>({localName,textContent,children,getAttribute:(key:string)=>attrs[key]??null});
   const full="original upstream message\n"+"d".repeat(10000)+"END";
-  const root=node("facets","",[node("error","synset-rule-budget: Virtuoso HTTP 504"),node("upstream","",[node("headers","",[node("header","S1TAT",[],{name:"x-sql-state"})]),node("body",full)],{phase:"synset-rule-budget",endpoint:"https://example.org/sparql",status:"504","status-text":"Gateway Time-out"}),node("sparql","SELECT ..."),node("query-trace","",[node("request","<query/>",[],{label:"FCT",language:"xml"}),node("request","SELECT ...",[],{label:"Score",language:"sparql"})])]);
+  const root=node("facets","",[node("error","synset-rule-budget: Graph server HTTP 504"),node("upstream","",[node("headers","",[node("header","S1TAT",[],{name:"x-sql-state"})]),node("body",full)],{phase:"synset-rule-budget",endpoint:"https://example.org/sparql",status:"504","status-text":"Gateway Time-out"}),node("sparql","SELECT ..."),node("query-trace","",[node("request","<query/>",[],{label:"FCT",language:"xml"}),node("request","SELECT ...",[],{label:"Score",language:"sparql"})])]);
   const original=globalThis.DOMParser;
   Object.defineProperty(globalThis,"DOMParser",{configurable:true,value:class {parseFromString(){return {documentElement:root};}}});
   try {

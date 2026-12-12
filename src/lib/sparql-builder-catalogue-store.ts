@@ -6,3 +6,12 @@ export type SparqlBuilderCatalogue = Readonly<{version:string;defaultDialect:str
 let active:SparqlBuilderCatalogue|null=null;
 export function setActiveSparqlBuilderCatalogue(value:SparqlBuilderCatalogue|null):void{active=value;}
 export function getActiveSparqlBuilderCatalogue():SparqlBuilderCatalogue|null{return active;}
+
+/** Parse the four legal lexical forms of an RDF xsd:boolean literal. */
+export function parseSparqlBuilderBoolean(value:string):boolean|null {
+  switch(value.trim()) {
+    case "true": case "1": return true;
+    case "false": case "0": return false;
+    default: return null;
+  }
+}

@@ -1,7 +1,7 @@
 "use client";
 import { GRAPH, resolveGraph } from "@/constants";
 import { personalContext, selectPersonal, type PersonalRows, type PersonalTransportAuthority } from "@/lib/client-personal-sparql";
-import { setActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue, type SparqlBuilderDialect, type SparqlBuilderTemplate } from "./sparql-builder-catalogue-store";
+import { parseSparqlBuilderBoolean, setActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue, type SparqlBuilderDialect, type SparqlBuilderTemplate } from "./sparql-builder-catalogue-store";
 
 const NS="https://w3id.org/maestro/sparql-builder#";
 const RDF_TYPE="http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
@@ -71,9 +71,13 @@ function catalogueFromTriples(triples:readonly Triple[],digest:string):SparqlBui
    throw new Error(`Builder template ${id} contains an unknown method, operation, or capability.`);
   const fallback=values(id,"fallback");
   if(fallback.length>1)throw new Error(`Builder template ${id} has multiple fallbacks.`);
-  const defaults=values(id,"default");
-  if(defaults.some(v=>v!=="true"&&v!=="false"))throw new Error(`Builder template ${id} has an invalid default flag.`);
-  return Object.freeze({id,method:method as SparqlBuilderTemplate["method"],operation:operation.slice(NS.length),requiresCapability:Object.freeze(required),...(fallback[0]?{fallback:fallback[0]}:{}),isDefault:defaults[0]==="true"});
+  const defaultTerms=objects(id,"default");
+  if(defaultTerms.length>1)throw new Error(`Builder template ${id} has multiple default flags.`);
+  const defaultTerm=defaultTerms[0];
+  const defaultValue=defaultTerm ? parseSparqlBuilderBoolean(defaultTerm.o) : false;
+  if(defaultTerm && (defaultTerm.kind!=="literal" || (defaultTerm.datatype && defaultTerm.datatype!=="http://www.w3.org/2001/XMLSchema#boolean") || defaultValue===null))
+   throw new Error(`Builder template ${id} has an invalid default flag.`);
+  return Object.freeze({id,method:method as SparqlBuilderTemplate["method"],operation:operation.slice(NS.length),requiresCapability:Object.freeze(required),...(fallback[0]?{fallback:fallback[0]}:{}),isDefault:defaultValue===true});
  });
  const templateIds=new Set(templates.map(t=>t.id));
  for(const template of templates)if(template.fallback&&!templateIds.has(template.fallback))throw new Error(`Builder template ${template.id} has an unknown fallback.`);

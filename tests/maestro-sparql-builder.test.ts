@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { GRAPH, graphRegistry, resolveGraph } from "../src/constants";
 import { createSparqlBuilder } from "../src/lib/sparql-builder";
-import { setActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue } from "../src/lib/sparql-builder-catalogue-store";
+import { parseSparqlBuilderBoolean, setActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue } from "../src/lib/sparql-builder-catalogue-store";
 
 const root=process.cwd();
 const catalogue:SparqlBuilderCatalogue={
@@ -89,4 +89,13 @@ test("builder selects vendor operations only for matching version and positive c
   assert.equal(unknown.buildResourceRank("?resource").kind,"lexical-string");
   assert.equal(unknown.allowsExtensionFunction("bif:log"),false);
  }finally{setActiveSparqlBuilderCatalogue(null);}
+});
+
+
+test("RDF xsd:boolean default flags accept all legal lexical forms",()=>{
+ assert.equal(parseSparqlBuilderBoolean("true"),true);
+ assert.equal(parseSparqlBuilderBoolean("1"),true);
+ assert.equal(parseSparqlBuilderBoolean("false"),false);
+ assert.equal(parseSparqlBuilderBoolean("0"),false);
+ assert.equal(parseSparqlBuilderBoolean("yes"),null);
 });

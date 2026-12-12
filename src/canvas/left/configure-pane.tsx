@@ -564,11 +564,11 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
                               aria-live="polite"
                             >
                               {/* The request actor owns loading (including queue wait); the existing clock observes dispatch. */}
-                              {requestPending ? <ElapsedStatus label="" category={clockScope} operationClock={workspace.facetRequests.getClock(clockScope)} requestWaves={group === "Classes" ? 2 : 1} /> : (group === "Properties" ? propertyFacets.length : group === "Roles" ? roleFacets.length : group === "Classes" ? classFacets.length : items.length) > 0
+                              {requestPending ? <ElapsedStatus label="" category={clockScope} operationClock={workspace.facetRequests.getClock(clockScope) ?? undefined} requestWaves={group === "Classes" ? 2 : 1} /> : (group === "Properties" ? propertyFacets.length : group === "Roles" ? roleFacets.length : group === "Classes" ? classFacets.length : items.length) > 0
                                 ? shortenCount(group === "Properties" ? propertyFacets.length : group === "Roles" ? roleFacets.length : group === "Classes" ? classFacets.length : items.length)
                                 : (group === "Properties" && isLoadingProperties) || (group === "Classes" && isLoadingClasses) || (group === "Roles" && isLoadingRoles)
                                   ? <ElapsedStatus label="Updating" category={group === "Properties" ? "properties" : group === "Roles" ? "roles" : "categories"}
-                                      operationClock={workspace.facetRequests.getClock(group === "Properties" ? "properties" : group === "Roles" ? "roles" : "categories")}
+                                      operationClock={workspace.facetRequests.getClock(group === "Properties" ? "properties" : group === "Roles" ? "roles" : "categories") ?? undefined}
                                       requestWaves={group === "Classes" ? 2 : 1} />
                                   : (group === "Properties" && propertyFacetError) || (group === "Classes" && classFacetError) || (group === "Roles" && roleFacetError)
                                     ? "Update failed"

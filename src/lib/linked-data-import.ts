@@ -1,0 +1,98 @@
+import { personalContext, updatePersonal } from "@/lib/client-personal-sparql";
+
+export type LinkedDataImportTerm = {
+  value: string;
+  termType: "NamedNode" | "BlankNode" | "Literal";
+  datatype?: string;
+  language?: string;
+};
+export type LinkedDataImportTriple = {
+  subject: LinkedDataImportTerm;
+  predicate: LinkedDataImportTerm;
+  object: LinkedDataImportTerm;
+};
+
+/** Virtuoso/URIBurner slash form: https://host/path becomes https/host/path. */
+export function uriBurnerStylePrefix(resourceUri: string): string {
+  const url = new URL(resourceUri);
+  if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password)
+    throw new Error("Linked Data import requires an absolute HTTP(S) Record URI without embedded credentials.");
+  return `${url.protocol.slice(0, -1)}/${url.host}${url.pathname}${url.search}${url.hash}`;
+}
+
+/** Keep the original resource URI visible and reversible in the graph path. */
+export function linkedDataRecordGraphIri(personalGraphBase: string, resourceUri: string): string {
+  const base = personalGraphBase.trim().replace(/\\/+$/, "");
+  if (!/^[a-z][a-z0-9+.-]*:[^\\s<>"{}|^\x60\\\\]+$/i.test(base))
+    throw new Error("The Personal Graph Server base IRI is invalid.");
+  return `${base}/dref/${uriBurnerStylePrefix(resourceUri)}`;
+}
+
+function iri(value: string): string {
+  if (!/^[a-z][a-z0-9+.-]*:[^\\s<>"{}|^\x60\\\\]+$/i.test(value))
+    throw new Error("A Linked Data triple contains an invalid IRI.");
+  return `<${value}>`;
+}
+function term(value: LinkedDataImportTerm): string {
+  if (value.termType === "NamedNode") return iri(value.value);
+  if (value.termType === "BlankNode") {
+    const label = value.value.replace(/^_:/, "");
+    if (!/^[A-Za-z_][A-Za-z0-9._-]*$/.test(label)) throw new Error("A Linked Data blank-node label is invalid.");
+    return `_:${label}`;
+  }
+  const lexical = JSON.stringify(value.value);
+  if (value.language) {
+    if (!/^[A-Za-z]+(?:-[A-Za-z0-9]+)*$/.test(value.language)) throw new Error("A Linked Data language tag is invalid.");
+    return `${lexical}@${value.language}`;
+  }
+  return value.datatype && value.datatype !== "http://www.w3.org/2001/XMLSchema#string"
+    ? `${lexical}^^${iri(value.datatype)}` : lexical;
+}
+function tripleLine(triple: LinkedDataImportTriple): string {
+  if (triple.predicate.termType !== "NamedNode") throw new Error("An RDF predicate must be an IRI.");
+  return `${term(triple.subject)} ${term(triple.predicate)} ${term(triple.object)} .`;
+}
+
+/** Replaces both deterministic graphs, then stores RDF triples and reified provenance separately. */
+export function buildLinkedDataImportUpdates(graphIri: string, resourceUri: string, triples: readonly LinkedDataImportTriple[]): string[] {
+  const graph = iri(graphIri);
+  const provenanceGraphIri = `${graphIri}/provenance`;
+  const provenanceGraph = iri(provenanceGraphIri);
+  const source = iri(resourceUri);
+  const ordered = [...triples].sort((a, b) => tripleLine(a).localeCompare(tripleLine(b)));
+  const statements = ordered.map((triple, index) => {
+    const statement = iri(`${graphIri}#statement-${index}`);
+    return `${statement} <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Statement> ;
+      <http://www.w3.org/1999/02/22-rdf-syntax-ns#subject> ${term(triple.subject)} ;
+      <http://www.w3.org/1999/02/22-rdf-syntax-ns#predicate> ${term(triple.predicate)} ;
+      <http://www.w3.org/1999/02/22-rdf-syntax-ns#object> ${term(triple.object)} ;
+      <http://www.w3.org/ns/prov#wasDerivedFrom> ${source} .`;
+  });
+  const updates = [
+    `DROP SILENT GRAPH ${graph}`,
+    `DROP SILENT GRAPH ${provenanceGraph}`,
+  ];
+  if (ordered.length) updates.push(`INSERT DATA {
+    GRAPH ${graph} {
+      ${ordered.map(tripleLine).join("\\n      ")}
+    }
+    GRAPH ${provenanceGraph} {
+      ${statements.join("\\n      ")}
+    }
+  }`);
+  return updates;
+}
+
+/** Persist only the caller-supplied Linked Data minus DESCRIBE set. */
+export async function persistLinkedDataRecordImport(resourceUri: string,
+  disjointTriples: readonly LinkedDataImportTriple[], signal: AbortSignal): Promise<string> {
+  signal.throwIfAborted();
+  const context = await personalContext();
+  const graphIri = linkedDataRecordGraphIri(context.base, resourceUri);
+  const updates = buildLinkedDataImportUpdates(graphIri, resourceUri, disjointTriples);
+  for (const update of updates) {
+    signal.throwIfAborted();
+    await updatePersonal(update, signal, undefined, "RecordLinkedDataImport", context.session);
+  }
+  return graphIri;
+}

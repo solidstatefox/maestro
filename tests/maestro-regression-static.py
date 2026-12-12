@@ -46,6 +46,9 @@ check(all(destination in registry for destination in manifest.values()),
 check(manifest.get('maestro-status-machines.ttl') == 'state-machines' and
       registry.get('state-machines') == '{base}/state-machines',
       'state machines have a dedicated canonical graph destination')
+check(manifest.get('sparql/builders.ttl') == 'builder' and
+      registry.get('builder') == '{base}/builder',
+      'SPARQL builder definitions have a dedicated canonical graph destination')
 
 compiled = ROOT/'public/maestro-seed/manifest.json'
 if compiled.exists():
@@ -65,8 +68,9 @@ seed=read('src/lib/client-graph-seed.ts')
 check('personalContext()' in seed and 'updatePersonal(' in seed and '/maestro-seed/' in seed,
       'graph seed module uses authenticated SPARQL transport')
 check('await seedPersonalGraphs(' in read('src/canvas/controllers/authentication.ts') and
+      'await hydrateSparqlBuilderCatalogue(' in read('src/canvas/controllers/authentication.ts') and
       'event.preventDefault()' in read('src/canvas/controllers/authentication.ts'),
-      'login invokes graph seeding before personal readiness')
+      'login seeds and hydrates the builder catalogue before personal readiness')
 check('SELECT DISTINCT ?provider ?kind ?pattern' in read('src/lib/client-kinds.ts'),
       'Kinds are discovered through provider RDF, not a TypeScript registry')
 check('RIBBON_ENTRY_FROM_BROWSE' in read('src/lib/app-lifecycle/operations.ts'),
@@ -75,9 +79,10 @@ check('createMachine' in read('src/lib/app-lifecycle/root-breadcrumb.ts'),
       'root breadcrumb uses the XState controller')
 check('const searchInputGroup = (' in read('src/canvas/utils/workspace-controller.tsx'),
       'root breadcrumb shares one editor')
-check('bif:contains' in read('src/lib/uri-autocomplete-query.ts') and
-      'ORDER BY DESC (<LONG::IRI_RANK>' in read('src/lib/uri-autocomplete-query.ts'),
-      'root autocomplete uses its existing indexed ranked SPARQL query')
+autocomplete = read('src/lib/uri-autocomplete-query.ts')
+check('bif:contains' in autocomplete and 'buildTextMatch' in autocomplete and
+      'buildResourceRank' in autocomplete,
+      'root autocomplete delegates matching and rank to the typed SPARQL builder')
 check('hasExplicitPersonalUpdateTemplates(structure)' in read('src/app/proxy/api/sparql/route.ts') and
       'updatePersonalSparql(' not in read('src/app/proxy/api/sparql/route.ts'),
       'personal SPARQL updates require explicit named graph templates')

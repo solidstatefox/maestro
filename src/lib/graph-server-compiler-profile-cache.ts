@@ -10,3 +10,8 @@ export function rememberGraphServerCompilerProfile(profile: GraphServerCompilerP
 export function getCachedGraphServerCompilerProfile(endpoint: string): GraphServerCompilerProfile | null {
   return profiles.get(endpoint.trim()) ?? null;
 }
+
+/** Withdraw a previously verified profile while its source is being rechecked. */
+export function forgetGraphServerCompilerProfile(endpoint: string): void {
+  profiles.delete(endpoint.trim());
+}

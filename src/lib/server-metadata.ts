@@ -7,7 +7,7 @@ import { personalContext, selectPersonal, updatePersonal, askPersonal } from "@/
 import { maestroStorageGetPersistent, maestroStorageSetPersistent } from "@/lib/maestro-storage";
 import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";
 import { deflate, inflate } from "pako";
-import { rememberGraphServerCompilerProfile } from "./graph-server-compiler-profile-cache";
+import { forgetGraphServerCompilerProfile, rememberGraphServerCompilerProfile } from "./graph-server-compiler-profile-cache";
 import { parseGraphDbSysInfo } from "./graph-server-identification";
 import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";
 
@@ -778,6 +778,9 @@ export function refreshGraphServerMetadata(endpoint: string, signal: AbortSignal
   const key = endpoint.trim();
   const current = graphServerMetadataLoads.get(key);
   if (current) return current;
+  // Do not let Browse render vendor-specific controls from the old identity
+  // while the endpoint's new identity and capability lists are being checked.
+  forgetGraphServerCompilerProfile(key);
   const pending = (async () => {
     signal.throwIfAborted();
     const refreshed = await introspectGraphServerMetadata(key, signal, transport,

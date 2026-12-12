@@ -5,7 +5,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { retryMaestroComponent } from "@/lib/maestro-component-retry";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
-import { Ban, ArrowDownAZ, ArrowDownZA, ArrowDownWideNarrow, ArrowDownNarrowWide } from "lucide-react";
+import { Ban } from "lucide-react";
 import { useEffect, useState } from "react";
 import { parseAlphabetSelections, toggleAlphabetSelection } from "@/lib/alphabet-selections";
 import { createBreadcrumbRenderers } from "@/canvas/top/breadcrumb-renderers";
@@ -220,7 +220,6 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
     selectedAnalysisUri,
     selectedEndpointId,
     selectedGroupByOption,
-    selectedNamePropertyUris,
     selectedUri,
     selectedView,
     selectedViewUri,
@@ -279,53 +278,6 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
     : null;
   const isLiveBrowseQueryXml = workspaceTab === "browse" && centralTab === "view-query" &&
     querySourceFormat === "xml" && !ribbonSource;
-  const findBrowseView = (nodes: typeof queryTree.children): (typeof queryTree.children)[number] | null => {
-    for (const node of nodes) {
-      if (node.name === "view") return node;
-      const nested = findBrowseView(node.children);
-      if (nested) return nested;
-    }
-    return null;
-  };
-  const browseView = findBrowseView(queryTree.children);
-  const browseRootId = queryTree.attributes.id ?? "a";
-  const rankSortExpression = `<LONG::IRI_RANK>(?${browseRootId})`;
-  const rootPropertyNodeIds = new Map(queryTree.children
-    .filter(node => node.name === "property" && node.attributes.iri && node.attributes.useAsLabel === "true")
-    .map(node => [node.attributes.iri, node.id] as const));
-  const selectedRootLabelNodeIds = selectedNamePropertyUris
-    .map(uri => rootPropertyNodeIds.get(uri)).filter((id): id is string => Boolean(id));
-  const labelSortExpression = selectedRootLabelNodeIds.length
-    ? `ROOT_LABEL(?${browseRootId}, ${selectedRootLabelNodeIds.map(id => `?${id}`).join(", ")})`
-    : "";
-  const browseSortAsc = browseView?.attributes["sort-asc"]?.trim() ?? "";
-  const browseSortDesc = browseView?.attributes["sort-desc"]?.trim() ?? "";
-  const activeBrowseSort = browseSortDesc === rankSortExpression ? "rank-desc"
-    : browseSortAsc === rankSortExpression ? "rank-asc"
-    : browseSortDesc === labelSortExpression && labelSortExpression ? "label-desc"
-    : browseSortAsc === labelSortExpression && labelSortExpression ? "label-asc" : "";
-  useEffect(() => {
-    if (workspaceTab !== "browse" || centralTab !== "results" || !browseView ||
-        browseSortAsc || browseSortDesc) return;
-    workspace.setBrowseSort(rankSortExpression, true);
-  }, [workspaceTab, centralTab, queryTree, browseView, browseSortAsc, browseSortDesc, rankSortExpression, workspace.setBrowseSort]);
-
-  useEffect(() => {
-    if (workspaceTab !== "browse" || centralTab !== "results" || !browseView) return;
-    const descendingLabel = browseSortDesc.startsWith("ROOT_LABEL(");
-    const ascendingLabel = browseSortAsc.startsWith("ROOT_LABEL(");
-    if (!descendingLabel && !ascendingLabel) return;
-    // Keep label sorting tied to the properties currently selected in the
-    // root breadcrumb; if none remain resolvable, return to the rank default.
-    if (!labelSortExpression) {
-      workspace.setBrowseSort(rankSortExpression, true);
-      return;
-    }
-    const current = descendingLabel ? browseSortDesc : browseSortAsc;
-    if (current !== labelSortExpression)
-      workspace.setBrowseSort(labelSortExpression, descendingLabel);
-  }, [workspaceTab, centralTab, browseView, browseSortAsc, browseSortDesc, labelSortExpression, rankSortExpression, workspace.setBrowseSort]);
-
   const { renderScopeValueBadge, renderRootBreadcrumb, renderPathBreadcrumb } = createBreadcrumbRenderers(workspace);
   return (
 <CenterPaneFrame defaultSize={workspaceTab === "browse" ? 45 : 75}>
@@ -545,24 +497,6 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                     aria-label="Results sorting, badges, and query inspector"
                     className="inline-flex min-w-0 shrink-0 items-center overflow-hidden rounded-md border border-input bg-background [&>*+*]:border-l [&>*+*]:border-input [&>button]:rounded-none [&>button]:border-0 [&>button]:shadow-none"
                   >
-                    {workspaceTab === "browse" && centralTab === "results" && <>
-                      <Tooltip><TooltipTrigger render={<Toggle pressed={activeBrowseSort === "label-desc"} disabled={!labelSortExpression}
-                        onPressedChange={pressed => { if (pressed) workspace.setBrowseSort(labelSortExpression, true); }}
-                        className="size-9 shrink-0 border-0 p-0 text-sm data-[state=on]:bg-black data-[state=on]:text-white dark:data-[state=on]:bg-black dark:data-[state=on]:text-white"
-                        aria-label="Sort by selected root label properties descending" data-maestro-browse-sort="label-desc"><ArrowDownAZ aria-hidden="true" className="size-4" /></Toggle>} /><TooltipContent>{labelSortExpression ? "Sort by the selected root label properties (descending)" : "Select label properties in the root breadcrumb to enable label sorting"}</TooltipContent></Tooltip>
-                      <Tooltip><TooltipTrigger render={<Toggle pressed={activeBrowseSort === "label-asc"} disabled={!labelSortExpression}
-                        onPressedChange={pressed => { if (pressed) workspace.setBrowseSort(labelSortExpression, false); }}
-                        className="size-9 shrink-0 border-0 p-0 text-sm data-[state=on]:bg-black data-[state=on]:text-white dark:data-[state=on]:bg-black dark:data-[state=on]:text-white"
-                        aria-label="Sort by selected root label properties ascending" data-maestro-browse-sort="label-asc"><ArrowDownZA aria-hidden="true" className="size-4" /></Toggle>} /><TooltipContent>Sort by the selected root label properties (ascending)</TooltipContent></Tooltip>
-                      <Tooltip><TooltipTrigger render={<Toggle pressed={activeBrowseSort === "rank-desc"}
-                        onPressedChange={pressed => { if (pressed) workspace.setBrowseSort(rankSortExpression, true); }}
-                        className="size-9 shrink-0 border-0 p-0 text-sm data-[state=on]:bg-black data-[state=on]:text-white dark:data-[state=on]:bg-black dark:data-[state=on]:text-white"
-                        aria-label="Sort by IRI rank descending" data-maestro-browse-sort="rank-desc"><ArrowDownWideNarrow aria-hidden="true" className="size-4" /></Toggle>} /><TooltipContent>Sort by IRI_RANK (descending)</TooltipContent></Tooltip>
-                      <Tooltip><TooltipTrigger render={<Toggle pressed={activeBrowseSort === "rank-asc"}
-                        onPressedChange={pressed => { if (pressed) workspace.setBrowseSort(rankSortExpression, false); }}
-                        className="size-9 shrink-0 border-0 p-0 text-sm data-[state=on]:bg-black data-[state=on]:text-white dark:data-[state=on]:bg-black dark:data-[state=on]:text-white"
-                        aria-label="Sort by IRI rank ascending" data-maestro-browse-sort="rank-asc"><ArrowDownNarrowWide aria-hidden="true" className="size-4" /></Toggle>} /><TooltipContent>Sort by IRI_RANK (ascending)</TooltipContent></Tooltip>
-                    </>}
                     <Tooltip>
                       <TooltipTrigger render={
                         <Toggle

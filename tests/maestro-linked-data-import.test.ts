@@ -20,7 +20,7 @@ test("Linked Data import stores triples and per-triple provenance in separate de
   const updates = buildLinkedDataImportUpdates(graph, record, [triple]);
   assert.equal(updates.length, 3);
   assert.match(updates[0], /^DROP SILENT GRAPH </);
-  assert.match(updates[1], /\/provenance>$/);
+  assert.match(updates[1], /\/provenance\?view=full#me>$/);
   assert.match(updates[2], /GRAPH <https:\/\/pgs\.example\.test\/user\/query\/dref\/https\/data\.example\.test\/id\/person\/42\?view=full#me>/);
   assert.match(updates[2], /"Ada \\"Lovelace\\""@en/);
   assert.match(updates[2], /prov#wasDerivedFrom/);

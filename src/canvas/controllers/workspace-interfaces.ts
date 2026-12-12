@@ -5,6 +5,7 @@ import type { MaestroOperationClock } from "@/lib/maestro-query-execution-clock"
 
 export type ConfigurePaneWorkspace = Pick<WorkspaceController,
   | "facetRequestSnapshot"
+  | "facetRequests"
   | "workspaceTab"
   | "sharedExecutionReady"
   | "queryExecutionCancelled"

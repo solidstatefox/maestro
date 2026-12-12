@@ -407,7 +407,8 @@ export type BifCatalogProgress = { functions: BifFunctionMetadata[]; functionCou
 export type BifCatalogBatchError = { phase: "discovery" | "metadata"; start: number; end: number; error: unknown };
 export async function discoverGraphServerCompilerCapabilities(endpoint: string, signal?: AbortSignal,
   transport: SparqlTransport = attributedSparqlFetch, requestTimeoutMs = 0): Promise<GraphServerCompilerCapabilities> {
-  const probes: Array<[keyof GraphServerCompilerCapabilities, string]> = [
+  type BooleanCompilerCapability = "iriRank" | "bifContains" | "bifVector" | "bifSearchExcerpt";
+  const probes: Array<[BooleanCompilerCapability, string]> = [
     ["iriRank", "SELECT (<LONG::IRI_RANK>(<urn:maestro:iri-rank-probe>) AS ?value) WHERE {} LIMIT 1"],
     ["bifContains", "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>\nSELECT (EXISTS { VALUES ?value { \"MAESTRO_PROBE\" } ?value bif:contains '\"MAESTRO_PROBE\"' } AS ?supported) WHERE {}"],
     ["bifVector", "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>\nSELECT (bif:vector('MAESTRO_PROBE') AS ?value) WHERE {} LIMIT 1"],

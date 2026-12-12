@@ -61,7 +61,7 @@ export function isUnsupportedVirtuosoCapabilityError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
   return hasUpstreamSparqlResponse(error) &&
     /SPARQL HTTP (?:400|500|501)\b/i.test(message) &&
-    /(?:SP031|syntax error|unknown pragma|invalid pragma|unsupported pragma|unknown inference|unknown rule|rule set.*(?:not found|unknown|undefined|does not exist)|not defined|undefined)/i.test(message);
+    /(?:SP031|syntax error|unknown pragma|invalid pragma|unsupported pragma|unknown inference|unknown rule|unknown function|unrecognized function|unsupported function|rule set.*(?:not found|unknown|undefined|does not exist)|not defined|undefined)/i.test(message);
 }
 
 const EMPTY_REASONING_CAPABILITIES: GraphServerReasoningCapabilities = {
@@ -396,7 +396,7 @@ export async function discoverGraphServerCompilerCapabilities(endpoint: string, 
   transport: SparqlTransport = attributedSparqlFetch, requestTimeoutMs = 0): Promise<GraphServerCompilerCapabilities> {
   const probes: Array<[keyof GraphServerCompilerCapabilities, string]> = [
     ["iriRank", "SELECT (<LONG::IRI_RANK>(<urn:maestro:iri-rank-probe>) AS ?value) WHERE {} LIMIT 1"],
-    ["bifContains", "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>\nASK { ?s ?p ?value . ?value bif:contains '\\"MAESTRO_PROBE\\"' }"],
+    ["bifContains", "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>\nSELECT (EXISTS { VALUES ?value { \"MAESTRO_PROBE\" } ?value bif:contains '\"MAESTRO_PROBE\"' } AS ?supported) WHERE {}"],
     ["bifVector", "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>\nSELECT (bif:vector('MAESTRO_PROBE') AS ?value) WHERE {} LIMIT 1"],
     ["bifSearchExcerpt", "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>\nSELECT (bif:search_excerpt(bif:vector('MAESTRO_PROBE'), 'MAESTRO_PROBE') AS ?value) WHERE {} LIMIT 1"],
   ];

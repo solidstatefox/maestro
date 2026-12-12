@@ -24,7 +24,7 @@ function harness(){
     '@/lib/personal-session-hint': { observePersonalAuthResponse: response => response },
     './maestro-language': {maestroLanguageHeader: ()=>'en'},
     './maestro-concurrency': {readMaestroConcurrency: () =>({proxyConnections:1})},
-    './maestro-query-execution-clock': {maestroQueryClockScope:()=>null},
+
     './client-query-events': {subscribeMaestroQueryEvents: async () => ({close(){}})},
     './maestro-incomplete-results': {setMaestroIncompleteResults:()=>{}},
      './virtuoso-anytime': (()=>{const mod={exports:{}};vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname,'../src/lib/virtuoso-anytime.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports:mod.exports});return mod.exports;})(),

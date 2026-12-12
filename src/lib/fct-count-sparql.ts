@@ -175,7 +175,8 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
       for (const member of members) {
         const branchState: CompilerState = { nextVariable: base, viewVariable: state.viewVariable,
           patterns: [], errors: state.errors, relationBindings: new Map(state.relationBindings),
-          variableOverrides: new Map(state.variableOverrides ?? []), namespaces: state.namespaces, references: state.references };
+          variableOverrides: new Map(state.variableOverrides ?? []), namespaces: state.namespaces, references: state.references,
+          serverProfile: state.serverProfile };
         if (viewCarrierId && member.id && member.id !== viewCarrierId) branchState.variableOverrides!.set(member.id, viewCarrierId);
         compileNodes([{ ...member, attributes: Object.fromEntries(Object.entries(member.attributes).filter(([key]) => key !== "uid")) }], subject, branchState);
         if (branchState.viewVariable) state.viewVariable = branchState.viewVariable;
@@ -472,6 +473,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
   const includeSponger = tree.attributes["sponger-on"] === "all" || viewNode?.attributes.type === "describe";
   const queryAttributes = buildVirtuosoPragmas(tree.attributes, includeSponger, serverProfile).map(({name,value,raw}) =>
     `DEFINE ${name} ${raw ? value : `"${escapeSparqlString(value)}"`}`);
+  const queryPrologue = [...queryAttributes, ...(/\\bbif:[A-Za-z_][A-Za-z0-9_]*/i.test(state.patterns.join("\\n")) ? ["PREFIX bif: <http://www.openlinksw.com/schemas/bif#>"] : [])];
   const preferredLanguage = validMaestroLanguage(effectiveLanguage);
   if (!preferredLanguage) return null;
   // Same literal-focus restriction as Results; do not filter URI resources.
@@ -615,7 +617,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
         const aggregateSource = native ? boundValue : "?facetNumber";
         const aggregates = extension.projections.map(item => `(${item.aggregate}(${aggregateSource}) AS ${domainAlias(item.alias)})`).join(" ");
         const aliases = extension.projections.map(item => domainAlias(item.alias)).join(" ");
-        const prefix = [...queryAttributes, "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>"];
+        const prefix = [...queryPrologue, "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>"];
         // The full-scope finite witness permits aggregation without removing
         // solution mappings. Count remains authoritative even for unbound rows.
         if (extension.nativeFiniteScope === true)
@@ -637,16 +639,16 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
       ` (${item.aggregate}(${item.expression}) AS ${domainAlias(item.alias)})`).join("");
   }
   const countQuery = `SELECT (COUNT(DISTINCT ${state.viewVariable}) AS ${countProjectionAlias})${extraProjections} WHERE {\n  ${whereBody.replace(/\n/g, "\n  ")}\n}`;
-  return [...queryAttributes, ...((extension || temporalPredicate || tree.children.some(function includesXsd(node:FctQueryNode):boolean {return ["inline","function"].includes(node.attributes.derive ?? "") && (node.attributes.expression || "").includes("xsd:") || node.children.some(includesXsd);})) ? ["PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>"] : []), countQuery].join("\n");
+  return [...queryPrologue, ...((extension || temporalPredicate || tree.children.some(function includesXsd(node:FctQueryNode):boolean {return ["inline","function"].includes(node.attributes.derive ?? "") && (node.attributes.expression || "").includes("xsd:") || node.children.some(includesXsd);})) ? ["PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>"] : []), countQuery].join("\n");
 }
 
 /** Batched FCT-scoped kind preflight. No independently assembled query path. */
-export function buildFctKindAvailabilitySparql(tree: FctQueryTree, direction: "property" | "role", kind?: string): string | null {
-  return buildFctCountSparql(tree, undefined, direction, kind);
+export function buildFctKindAvailabilitySparql(tree: FctQueryTree, direction: "property" | "role", kind?: string, profile?: GraphServerCompilerProfile): string | null {
+  return buildFctCountSparql(tree, undefined, direction, kind, undefined, undefined, undefined, profile);
 }
 
 /** Date provider domain, in the live FCT focus and graph scope. Values are ISO
  * calendar days; UI never changes the original RDF literals or query filters. */
-export function buildFctTemporalDomainSparql(tree: FctQueryTree, property: string, formats?: readonly string[]): string | null {
-  return buildFctCountSparql(tree, undefined, undefined, undefined, property, undefined, formats);
+export function buildFctTemporalDomainSparql(tree: FctQueryTree, property: string, formats?: readonly string[], profile?: GraphServerCompilerProfile): string | null {
+  return buildFctCountSparql(tree, undefined, undefined, undefined, property, undefined, formats, profile);
 }

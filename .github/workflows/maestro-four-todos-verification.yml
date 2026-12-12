@@ -7,6 +7,8 @@ on:
       - 'src/lib/linked-data-description.ts'
       - 'src/app/proxy/api/sparql/route.ts'
       - 'tests/maestro-record-category-lod-filter.test.ts'
+      - 'tests/maestro-linked-data-import.test.ts'
+      - 'tests/maestro-record-linked-data-union.test.cjs'
       - 'src/lib/fct-sparql-translator.ts'
       - 'src/canvas/center/pane.tsx'
       - 'src/canvas/utils/workspace-controller.tsx'
@@ -117,6 +119,8 @@ jobs:
         run: node --import tsx --test tests/maestro-record-operation-clock.test.cjs
       - name: Record Category Linked Data regressions
         run: node --import tsx --test tests/maestro-record-category-lod-filter.test.ts
+      - name: Linked Data PGS import regressions
+        run: node --import tsx --test tests/maestro-linked-data-import.test.ts tests/maestro-record-linked-data-union.test.cjs
       - name: Browse sort toolbar regressions
         run: node --import tsx --test tests/maestro-browse-sort-toolbar.test.ts
       - name: Full remediation acceptance regressions

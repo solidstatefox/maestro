@@ -25,6 +25,8 @@ test("Record performs bounded Linked Data lookup only when opted in and unions R
   assert.ok(helper.includes("Redirects: ${redirects.length"));
   assert.ok(helper.includes("Content-Type: ${responseContentType"));
   assert.ok(helper.includes("Accept sent: ${ACCEPT}"));
+  assert.match(helper, /describeDereferenceCause\(error\)/);
+  assert.match(helper, /UND_ERR_CONNECT_TIMEOUT/);
   assert.ok(helper.includes("HTTP response: ${responseStatus"));
 });
 

@@ -20,6 +20,33 @@ const MAX_DOCUMENT_BYTES = 1_000_000;
 const MAX_REDIRECTS = 5;
 const REQUEST_TIMEOUT_MS = 20_000;
 const ACCEPT = "text/turtle, application/rdf+xml;q=0.9, application/n-triples;q=0.8, text/n3;q=0.7, application/ld+json;q=0.65, application/trig;q=0.6, application/n-quads;q=0.5";
+/** Preserve nested Undici/TLS/socket causes instead of reducing network failures to "fetch failed". */
+function describeDereferenceCause(error: unknown): string {
+  const parts: string[] = [];
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && current !== undefined && current !== null; depth++) {
+    if (current instanceof Error) {
+      const details = [current.name, current.message];
+      const record = current as Error & { code?: unknown; errno?: unknown; syscall?: unknown; hostname?: unknown; address?: unknown; port?: unknown; cause?: unknown };
+      for (const key of ["code", "errno", "syscall", "hostname", "address", "port"] as const) {
+        if (record[key] !== undefined) details.push(`${key}=${String(record[key])}`);
+      }
+      parts.push(details.filter(Boolean).join(" "));
+      current = record.cause;
+    } else if (typeof current === "object") {
+      const record = current as Record<string, unknown>;
+      parts.push(Object.entries(record).filter(([key, value]) =>
+        key !== "cause" && (typeof value === "string" || typeof value === "number" || typeof value === "boolean"))
+        .map(([key, value]) => `${key}=${String(value)}`).join(" "));
+      current = record.cause;
+    } else {
+      parts.push(String(current));
+      break;
+    }
+  }
+  return parts.filter(Boolean).join(" <- ") || String(error);
+}
+
 
 function parserExtension(contentType: string): string | null {
   const mime = contentType.split(";", 1)[0].trim().toLowerCase();
@@ -207,7 +234,7 @@ export async function fetchLinkedDataDescription(iri: string, requestSignal: Abo
     if (requestSignal.aborted) throw requestSignal.reason;
     const timedOut = error instanceof Error &&
       (error.name === "TimeoutError" || /aborted due to timeout|timed out/i.test(error.message));
-    const cause = error instanceof Error ? error.message : String(error);
+    const cause = describeDereferenceCause(error);
     const diagnostic = [
       "Linked Data dereferencing failed.",
       `Stage: ${stage}.`,

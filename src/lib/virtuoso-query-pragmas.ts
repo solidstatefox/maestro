@@ -1,3 +1,5 @@
+import { graphServerBrand, type GraphServerCompilerProfile } from "./sparql-fragment-factories";
+
 export type VirtuosoPragma = { name: string; value: string; raw?: boolean };
 
 /** No inference ruleset is assumed: rule-set availability is endpoint-specific. */
@@ -21,23 +23,32 @@ function legacyEnum(value: string, values: readonly string[], enabled: string): 
 export function buildVirtuosoPragmas(
   attributes: Readonly<Record<string, string>>,
   includeSponger: boolean,
+  profile?: GraphServerCompilerProfile,
 ): VirtuosoPragma[] {
+  // DEFINE input:* and get:* are Virtuoso syntax. Unknown/GraphDB profiles
+  // deliberately emit no vendor pragmas and retain SPARQL 1.1 behavior.
+  if (graphServerBrand(profile) !== "virtuoso") return [];
+  const capabilities = profile.capabilities;
   const pragmas: VirtuosoPragma[] = [];
   const inference = (attributes.inference ?? "").trim();
-  if (inference && inference.toLowerCase() !== "none")
+  if (inference && inference.toLowerCase() !== "none" &&
+      (capabilities.customInferenceRuleSets || capabilities.inferenceRuleSets.includes(inference)))
     pragmas.push({ name: "input:inference", value: inference });
 
   // OFF is the protocol default and needs no Virtuoso-only DEFINE. Omitting
   // disabled pragmas keeps ordinary FCT reads portable to non-Virtuoso
   // SPARQL endpoints (which reject DEFINE input:* directives altogether).
   const sameAs = legacyEnum(attributes["same-as"] ?? "", VIRTUOSO_SAME_AS_VALUES, "SAME_AS_S_O");
-  if (sameAs !== "SAME_AS_OFF") pragmas.push({ name: "input:same-as", value: sameAs });
+  if (sameAs !== "SAME_AS_OFF" && capabilities.sameAsValues.includes(sameAs)) pragmas.push({ name: "input:same-as", value: sameAs });
 
   const ifp = legacyEnum(attributes.ifp ?? "IFP_OFF", VIRTUOSO_IFP_VALUES, "IFP");
-  if (ifp !== "IFP_OFF") pragmas.push({ name: "input:ifp", value: ifp });
+  if (ifp !== "IFP_OFF" && capabilities.ifpValues.includes(ifp)) pragmas.push({ name: "input:ifp", value: ifp });
 
   if (!includeSponger) return pragmas;
+  const spongerOn = (attributes["sponger-on"] ?? "describe").trim().toLowerCase();
+  if (!capabilities.spongerOnModes.includes(spongerOn)) return pragmas;
   const sponger = (attributes.sponger ?? "off").trim().toLowerCase();
+  if (!capabilities.spongerModes.includes(sponger)) return pragmas;
   if (sponger === "soft" || sponger === "replace") {
     pragmas.push({ name: "get:soft", value: sponger });
   } else if (sponger === "grab-all" || sponger === "grab-seealso" || sponger === "grab-everything") {

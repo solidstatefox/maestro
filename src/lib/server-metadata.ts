@@ -690,6 +690,10 @@ export function rememberGraphServerMetadata(metadata: GraphServerMetadata): void
 
 function validateGraphServerMetadata(metadata: GraphServerMetadata, endpoint: string): Promise<boolean> {
   if (metadata.schemaVersion !== 4 || metadata.endpoint !== endpoint ||
+      !metadata.software || typeof metadata.software.product !== "string" ||
+      (metadata.software.version !== null && typeof metadata.software.version !== "string") ||
+      typeof metadata.software.buildDate !== "string" ||
+      (metadata.software.build !== undefined && typeof metadata.software.build !== "string") ||
       (!metadata.compilerCapabilities || (
         !["iriRank","bifContains","bifVector","bifSearchExcerpt","customInferenceRuleSets"].every(key => typeof metadata.compilerCapabilities?.[key as keyof GraphServerCompilerCapabilities] === "boolean") ||
         !["inferenceRuleSets","sameAsValues","ifpValues","spongerModes","spongerOnModes"].every(key => Array.isArray(metadata.compilerCapabilities?.[key as keyof GraphServerCompilerCapabilities]))

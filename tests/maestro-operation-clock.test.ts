@@ -8,10 +8,13 @@ test("operation clock is independently addressable and accumulates server execut
   const clock = createMaestroOperationClock();
   assert.equal(getMaestroOperationClock(clock.id), clock);
   assert.equal(clock.getElapsedMs(), 0);
+  assert.equal(clock.getPhase(), "Queued");
   clock.start();
+  assert.equal(clock.getPhase(), "Executing");
   assert.equal(clock.isRunning(), true);
   clock.complete(125);
   assert.equal(clock.isRunning(), false);
+  assert.equal(clock.getPhase(), "Completed");
   assert.equal(clock.getElapsedMs(), 125);
 });
 
@@ -154,4 +157,20 @@ test("Query context SHACL validation owns and propagates its operation clock", (
   assert.match(workspace, /queryContextClock: queryContextController\.getClock\(\)/);
   assert.match(center, /operationClock=\{workspace\.queryContextClock\}/);
   assert.doesNotMatch(center, /clockScope="component:query-context"/);
+});
+
+test("Personal facet request owns and disposes its own clock", () => {
+  const facets = createMaestroFacetRequestController();
+  facets.startActor();
+  const identity = "personal-facet-test";
+  const request = facets.startPersonal(identity, "query-one");
+  const stored = facets.getSnapshot().context.personal.get(identity);
+  assert.ok(request.clock);
+  assert.equal(stored.clock, request.clock);
+  assert.equal(getMaestroOperationClock(request.clock.id), request.clock);
+  request.settle("ready");
+  assert.equal(getMaestroOperationClock(request.clock.id), request.clock);
+  request.cancel();
+  assert.equal(getMaestroOperationClock(request.clock.id), null);
+  facets.stopActor();
 });

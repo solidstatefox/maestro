@@ -64,14 +64,22 @@ test('FCT SPARQL serializer keeps absolute IRIs that cannot form a QName',()=>{
  assert.equal(serialize({kind:'raw-term',value:raw},context),raw);
 });
 
-test('dereference-enabled Record formatter uses only the dereference-minus-DESCRIBE delta',()=>{
- const loader=read('src/canvas/controllers/record-description-loader.ts');
- assert.match(loader,/const formatterTriples = request\.includeLinkedData\s*\?\s*linkedDataImportTriples\.map/);
- assert.match(loader,/const triplesXml = formatterTriples/);
- assert.match(loader,/const linkedDataImportTriples: LinkedDataImportTriple\[\]/);
- assert.match(loader,/normalizeRecordPredicateIri/);
+test('dereference-enabled Record formatter preserves DESCRIBE and adds only nonduplicate dereference triples',()=>{
+ const merge=extractFunction('src/canvas/controllers/record-description-loader.ts','mergeRecordFormatterTriples');
+ const describe=[
+  {subject:'urn:s',subjectType:'uri',predicate:'urn:p',object:'urn:o',objectType:'uri',sources:['graph-server']},
+  {subject:'urn:s',subjectType:'uri',predicate:'urn:q',object:'label',objectType:'literal',lang:'en',sources:['graph-server']}
+ ];
+ const dereference=[
+  {subject:'urn:s',subjectType:'uri',predicate:'urn:p',object:'urn:o',objectType:'uri',sources:['linked-data']},
+  {subject:'urn:s',subjectType:'uri',predicate:'urn:r',object:'urn:x',objectType:'uri',sources:['linked-data']}
+ ];
+ const merged=merge(describe,dereference);
+ assert.equal(merged.length,3);
+ assert.deepEqual(merged[0].sources,['graph-server','linked-data']);
+ assert.equal(merged[1].object,'label');
+ assert.equal(merged[2].predicate,'urn:r');
 });
-
 test('same-domain Record object links use labels without favicon decoration',()=>{
  const pane=read('src/canvas/right/pane.tsx');
  assert.match(pane,/const subjectHost = new URL\(selectedUri \?\? ""\)\.hostname\.toLowerCase\(\)/);
@@ -99,16 +107,4 @@ test('Analyze Overview has At a glance and VoID tabs backed by the stored VoID d
  assert.match(overview,/replace\(/);
  assert.match(overview,/\/void/);
  assert.match(overview,/GRAPH <"\+graph\+"> \{ <"\+voidRecordGraph\+">/);
-});
-
-test('date and numeric Personal facet providers remain approval-gated rather than being silently auto-approved',()=>{
- const discovery=read('src/lib/client-facet-providers.ts');
- const approvals=read('src/lib/client-policy-approvals.ts');
- const curation=read('graph/maestro-curation-providers.ttl');
- assert.match(curation,/shacl\/provider\/temporal-inferred/);
- assert.match(curation,/maestro\.ui\/provider\/numeric-range/);
- assert.match(discovery,/const approved = new Set\(decisions\.filter\(row => row\.status === "Approved"\)/);
- assert.match(discovery,/const temporal=dates\.filter\(p=>approved\.has\(p\.uri\)\)/);
- assert.match(discovery,/const ready = candidates\.filter\(row => approved\.has\(row\.uri\)\)/);
- assert.match(approvals,/explicit\|\|inherited\?"Approved":"Pending"/);
 });

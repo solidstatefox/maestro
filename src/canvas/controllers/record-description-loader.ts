@@ -57,6 +57,38 @@ export function normalizeRecordPredicateIri(predicate: string, focusIri: string)
   try { return new URL(predicate, focusIri).href; } catch { return predicate; }
 }
 
+type RecordFormatterTriple = {
+  subject: string;
+  subjectType: "uri" | "bnode";
+  predicate: string;
+  object: string;
+  objectType: RdfTermKind;
+  datatype?: string;
+  lang?: string;
+  sources: string[];
+};
+
+/** Preserve the DESCRIBE snapshot and add only dereference triples not already
+ * represented by it. The resulting formatter input is a deduplicated union. */
+export function mergeRecordFormatterTriples(
+  describeTriples: RecordFormatterTriple[],
+  dereferenceTriples: RecordFormatterTriple[],
+): RecordFormatterTriple[] {
+  const keyOf = (triple: RecordFormatterTriple) => [
+    triple.subject, triple.subjectType, triple.predicate, triple.object,
+    triple.objectType, triple.datatype ?? "", triple.lang ?? "",
+  ].join("\\u0000");
+  const merged = new Map<string, RecordFormatterTriple>();
+  for (const triple of [...describeTriples, ...dereferenceTriples]) {
+    const key = keyOf(triple);
+    const previous = merged.get(key);
+    merged.set(key, previous
+      ? { ...previous, sources: [...new Set([...previous.sources, ...triple.sources])].sort() }
+      : { ...triple, sources: [...triple.sources] });
+  }
+  return [...merged.values()];
+}
+
 type Binding = { type: string; value: string; datatype?: string; "xml:lang"?: string };
 type Result = { error?: string; query?: string; incomplete?: boolean;
   linkedData?: RecordDescriptionResponse["linkedData"];
@@ -206,17 +238,18 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
     .map(triple => [triple.subject,triple.subjectType,triple.predicate,triple.object,triple.objectType,triple.datatype??"",triple.lang??""].join("\u0000"))).size;
   const incomplete = Boolean(data.incomplete) || graphServerTripleCount >= limit;
   const fctNs = "http://openlinksw.com/services/facets/1.0/";
+  const dereferenceFormatterTriples: RecordFormatterTriple[] = linkedDataImportTriples.map(triple => ({
+    subject: triple.subject.value,
+    subjectType: triple.subject.termType === "NamedNode" ? "uri" : "bnode",
+    predicate: triple.predicate.value,
+    object: triple.object.value,
+    objectType: triple.object.termType === "NamedNode" ? "uri" : triple.object.termType === "BlankNode" ? "bnode" : "literal",
+    ...(triple.object.datatype ? { datatype: triple.object.datatype } : {}),
+    ...(triple.object.language ? { lang: triple.object.language } : {}),
+    sources: ["linked-data"],
+  }));
   const formatterTriples = request.includeLinkedData
-    ? linkedDataImportTriples.map(triple => ({
-        subject: triple.subject.value,
-        subjectType: triple.subject.termType === "NamedNode" ? "uri" as const : "bnode" as const,
-        predicate: triple.predicate.value,
-        object: triple.object.value,
-        objectType: triple.object.termType === "NamedNode" ? "uri" as const : triple.object.termType === "BlankNode" ? "bnode" as const : "literal" as const,
-        ...(triple.object.datatype ? { datatype: triple.object.datatype } : {}),
-        ...(triple.object.language ? { lang: triple.object.language } : {}),
-        sources: ["linked-data"],
-      }))
+    ? mergeRecordFormatterTriples(uniqueTriples, dereferenceFormatterTriples)
     : uniqueTriples;
   const triplesXml = formatterTriples
     .filter(t => termType === "uri" ? t.subject === value || t.object === value : t.object === value)

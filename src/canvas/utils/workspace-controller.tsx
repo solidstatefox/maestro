@@ -1293,12 +1293,12 @@ useEffect(() => {
   const [savedSearchDraft, setSavedSearchDraft] = useState(searchNode?.text ?? "");
   const [savedUriDraft, setSavedUriDraft] = useState(uriNode?.text ?? "");
   const labelPredicates = (() => {
-    const byUri = new Map<string, { uri: string; label: string; description: string; useAsLabel: boolean }>();
+    const byUri = new Map<string, { uri: string; label: string; description: string; isLabel: boolean }>();
     const visit = (nodes: FctQueryNode[]) => nodes.forEach(node => {
       const iri = node.attributes.iri?.trim();
-      if ((node.name === "property" || node.name === "property-of") && iri && node.attributes.useAsLabel === "true" && !byUri.has(iri)) {
+      if ((node.name === "property" || node.name === "property-of") && iri && node.attributes.isLabel === "true" && !byUri.has(iri)) {
         const label = node.attributes.label?.trim() || toLabel(iri, "Property");
-        byUri.set(iri, { uri: iri, label, description: iri, useAsLabel: true });
+        byUri.set(iri, { uri: iri, label, description: iri, isLabel: true });
       }
       visit(node.children);
     });
@@ -9995,7 +9995,7 @@ useEffect(() => {
                             </DropdownMenuCheckboxItem>
                           ))}
                           <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground">Matching label predicates</div>
-                          {labelPredicates.filter(property => property.useAsLabel).map((property) => {
+                          {labelPredicates.filter(property => property.isLabel).map((property) => {
                             const checked = selectedNamePropertyUris.includes(property.uri);
                             return (
                               <DropdownMenuCheckboxItem
@@ -11500,7 +11500,7 @@ useEffect(() => {
     shiftKeyDown,
     // The Overview compares ALL predicates offered by the root name dropdown,
     // never just the predicates checked for search.
-    overviewNameProperties: labelPredicates.filter(property => property.useAsLabel),
+    overviewNameProperties: labelPredicates.filter(property => property.isLabel),
     showClassResults,
     showConfigureProperties,
     showConfigureRoles,

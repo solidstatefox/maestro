@@ -140,7 +140,7 @@ export function useRecordPivotWorkspace(
           own.setRecordDescribeIncomplete(incomplete);
           own.setRecordDebug(current => ({ ...current, xml: response.sourceXml, compiledSparql: response.compiledSparql, sparql: query }));
         } else {
-          const data = await loadRecordDescription({ queryXml: identity.queryXml,
+          let data = await loadRecordDescription({ queryXml: identity.queryXml,
             value: selectedUri, termType: recordTermType, datatype: identity.datatype,
             lang: identity.lang, typeFilter: own.selectedRecordCategory || undefined, includeLinkedData: own.includeLinkedData, limit: browse.recordDescriptionQueryLimit,
             preferredLanguage: browse.preferredAlphabetLanguage, signal: request.signal,
@@ -163,6 +163,18 @@ export function useRecordPivotWorkspace(
                 const graphIri = await persistLinkedDataRecordImport(selectedUri, disjointTriples, request.signal);
                 if (request.signal.aborted) return;
                 own.setLinkedDataImportGraph(graphIri);
+                if (own.selectedRecordCategory) {
+                  const categoryData = await loadRecordDescription({
+                    queryXml: identity.queryXml, value: selectedUri, termType: recordTermType,
+                    datatype: identity.datatype, lang: identity.lang,
+                    typeFilter: own.selectedRecordCategory, includeLinkedData: false, linkedDataGraph: graphIri,
+                    limit: browse.recordDescriptionQueryLimit, preferredLanguage: browse.preferredAlphabetLanguage,
+                    signal: request.signal, operationClockId: own.recordLifecycle.getClock("description")?.id,
+                    graphs: selectedGraphs,
+                  });
+                  if (request.signal.aborted) return;
+                  data = { ...categoryData, linkedData: data.linkedData };
+                }
               } catch (error) {
                 if (request.signal.aborted) return;
                 own.setLinkedDataImportGraph("");

@@ -829,6 +829,11 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                   <div className="flex items-center"><ErrorDetails prefix="Graph-server capability discovery" error={graphMetadataError} /></div>
                   <div className="flex items-center gap-2 text-xs"><span className="text-muted-foreground">Capability discovery could not be completed.</span><Button type="button" size="sm" variant="outline" onClick={() => setGraphMetadataRetry(value => value + 1)}>Retry</Button></div>
                 </div>}
+                {effectiveGraphMetadata?.software && <p className="text-xs text-muted-foreground">
+                  Identified graph server: <strong>{effectiveGraphMetadata.software.product}</strong>
+                  {effectiveGraphMetadata.software.version ? ` · version ${effectiveGraphMetadata.software.version}` : " · version not reported"}
+                  {effectiveGraphMetadata.software.build ? ` · build ${effectiveGraphMetadata.software.build}` : ""}
+                </p>}
                 {effectiveGraphMetadata?.bif && !effectiveGraphMetadata.bif.complete && <div className="space-y-1 text-xs text-muted-foreground">
                   <p>{effectiveGraphMetadata.bif.registryFunctionCount === undefined
                     ? "BIF catalog could not be fully enumerated; no registry count was available. Discovered reasoning and Sponger capabilities remain usable."
@@ -844,9 +849,11 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                 {reasoningCapabilities && !(reasoningCapabilities.inferenceRuleSets.length > 0 || reasoningCapabilities.customInferenceRuleSets || reasoningCapabilities.sameAsValues.length > 0 || reasoningCapabilities.ifpValues.length > 0 || reasoningCapabilities.spongerModes.length > 0) &&
                   <p className="text-xs text-muted-foreground">{effectiveGraphMetadata?.software.product === "Generic SPARQL Server"
                      ? "This endpoint was positively identified as a generic SPARQL server; Virtuoso reasoning and Sponger controls are not applicable."
-                     : !effectiveGraphMetadata?.software.product || effectiveGraphMetadata.software.product === "Unknown"
-                       ? "The endpoint's software identity remains unknown. The tested capability probes returned no supported options; this does not establish that the endpoint is non-Virtuoso."
-                       : `Capability discovery completed for ${effectiveGraphMetadata.software.product}, but it did not accept any of the tested reasoning or Sponger options.`}</p>}
+                     : /graphdb/i.test(effectiveGraphMetadata?.software.product ?? "")
+                       ? "Ontotext GraphDB was identified. Virtuoso-specific reasoning and Sponger controls are not applicable; GraphDB-specific reasoning capabilities have not been probed."
+                       : !effectiveGraphMetadata?.software.product || effectiveGraphMetadata.software.product === "Unknown"
+                         ? "The endpoint's software identity remains unknown. The tested capability probes returned no supported options; this does not establish that the endpoint is non-Virtuoso."
+                         : `Capability discovery completed for ${effectiveGraphMetadata.software.product}, but it did not accept any of the tested reasoning or Sponger options.`}</p>}
               </section>
               <div className="flex items-center justify-between gap-3 rounded-md border p-3">
                 <div className="min-w-0">

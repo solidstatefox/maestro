@@ -230,10 +230,11 @@ LIMIT 100`;
   const rows = (await select(endpoint, query, signal, transport, requestTimeoutMs)).results?.bindings ?? [];
   const evidence = rows.filter(row => /^https?:\\/\\/(?:www\\.)?ontotext\\.com\\//i.test(row.predicate?.value ?? ""));
   if (!evidence.length) return null;
-  const versionRow = evidence.find(row => /(?:version|release)/i.test(row.predicate?.value ?? "") &&
+  const versionRow = evidence.find(row => /(?:version|release|build)/i.test(row.predicate?.value ?? "") &&
     /\\b\\d+\\.\\d+(?:\\.\\d+)?\\b/.test(row.value?.value ?? ""));
   const buildRow = evidence.find(row => /build/i.test(row.predicate?.value ?? ""));
-  const version = versionRow?.value?.value?.match(/\\b\\d+\\.\\d+(?:\\.\\d+)?\\b/)?.[0] ?? null;
+  const version = versionRow?.value?.value?.match(/\\b\\d+\\.\\d+(?:\\.\\d+)?\\b/)?.[0] ??
+    evidence.map(row => row.value?.value ?? "").map(value => value.match(/\\b\\d+\\.\\d+\\.\\d+\\b/)?.[0]).find(Boolean) ?? null;
   return { product: "GraphDB", version, buildDate: buildRow?.value?.value ?? "" };
 }
 
@@ -451,14 +452,17 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
       responseDigest: await digestText(message) };
     return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
   }
-  // An empty/unknown product is not positive evidence of a generic server.
-  // Preserve it as an identification failure rather than publishing a false
-  // non-Virtuoso classification that suppresses the endpoint's controls.
-  if (!software.product.trim() || /^unknown$/i.test(software.product.trim())) {
-    throw new Error("Graph-server software identification returned no usable product for " + endpoint + ".");
-  }
+  // A successful but unrecognized sys_stat response is not positive vendor
+  // evidence. Try GraphDB's documented SYSINFO graph before using the portable
+  // unknown-server profile.
   if (!/virtuoso/i.test(software.product)) {
-    software = { product: "Generic SPARQL Server", version: null, buildDate: "" };
+    let graphDb: GraphServerSoftware | null = null;
+    try { graphDb = await graphDbSoftware(endpoint, signal, transport, requestTimeoutMs); }
+    catch (probeError) {
+      if (signal?.aborted) throw probeError;
+      if (!hasUpstreamSparqlResponse(probeError)) throw probeError;
+    }
+    software = graphDb ?? { product: "Generic SPARQL Server", version: null, buildDate: "" };
     onSoftware?.(software);
     const discoveredAt = new Date().toISOString();
     const payload = { schemaVersion: 3 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES,

@@ -7,7 +7,7 @@ import { createGraphServerSelectionController } from "@/lib/app-lifecycle/graph-
 import { initializeMaestroStorage } from "@/lib/maestro-storage";
 import { collectSharedGraphServer, flattenGraphServerDirectory, readGraphServerDirectory, validGraphServerUrl } from "@/lib/graph-server-directory";
 import type { EndpointOption, EndpointStatus } from "@/canvas/top/appbar";
-import { getCachedGraphServerMetadata, loadGraphServerMetadata, type GraphServerMetadata, type GraphServerSoftware } from "@/lib/server-metadata";
+import type { GraphServerMetadata, GraphServerSoftware } from "@/lib/server-metadata";
 
 /** State owned by the graph-servers subsystem. Query-tree mutations still use the authoritative FCT store. */
 export function useGraphServersState() {
@@ -59,7 +59,6 @@ export function useGraphServersState() {
   const [selectionController] = useState(createGraphServerSelectionController);
   const selection = useSyncExternalStore(selectionController.subscribe, selectionController.getSnapshot, selectionController.getSnapshot);
   const selectedEndpointId = selection.selectedId;
-  const selectedEndpointUrl = fctEndpoints.find(endpoint => endpoint.id === selectedEndpointId)?.url ?? "";
   useLayoutEffect(() => { selectionController.start(); return () => selectionController.stop(); }, [selectionController]);
   useLayoutEffect(() => { selectionController.updateRegistry(fctEndpoints); }, [selectionController, fctEndpoints]);
   const observeAndCollectGraphServerQuery = useCallback((url: string) => {
@@ -106,31 +105,6 @@ export function useGraphServersState() {
     setFctEndpoints(update);
     setSharedEndpoints(update);
   }, []);
-
-  // The selected Sheet Graph Server metadata is the compiler's source of truth.
-  // Hydrate it once on selection so all subsequent FCT requests carry the same
-  // validated identity and capability snapshot through cachedFetchFct.
-  useEffect(() => {
-    if (!selectedEndpointUrl) return;
-    const cached = getCachedGraphServerMetadata(selectedEndpointUrl);
-    if (cached) {
-      updateEndpointMetadata(selectedEndpointUrl, cached);
-      return;
-    }
-    const controller = new AbortController();
-    updateEndpointMetadataStatus(selectedEndpointUrl, "loading");
-    void loadGraphServerMetadata(selectedEndpointUrl, controller.signal, undefined,
-      software => updateEndpointSoftware(selectedEndpointUrl, software),
-      undefined, undefined, 15000, {tab:"shared",ribbon:"query"})
-      .then(metadata => {
-        if (!controller.signal.aborted) updateEndpointMetadata(selectedEndpointUrl, metadata);
-      })
-      .catch(error => {
-        if (!controller.signal.aborted)
-          updateEndpointMetadataStatus(selectedEndpointUrl, "failed", error instanceof Error ? error.message : String(error));
-      });
-    return () => controller.abort();
-  }, [selectedEndpointUrl, updateEndpointMetadata, updateEndpointMetadataStatus, updateEndpointSoftware]);
 
   // No direct menu-preference setter: the controller observes the committed
   // FCT execution address. A saved preference is read by query initialization,

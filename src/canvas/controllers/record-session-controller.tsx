@@ -331,7 +331,7 @@ export function useRecordPivotWorkspace(
       try {
         const response = await clientRecordPolicyResponse({
           method: "POST", cache: "no-store", signal: request.signal,
-          headers: { "Content-Type": "application/json", ...proxyDebugHeaders("record-policy-discover", "RecordPolicyDiscovery") },
+          headers: { "Content-Type": "application/json", ...(own.recordLifecycle.getClock("policy") ? {"X-Maestro-Operation-Clock":own.recordLifecycle.getClock("policy")!.id} : {}), ...proxyDebugHeaders("record-policy-discover", "RecordPolicyDiscovery") },
           body: JSON.stringify({ action: "discover", recordTypes, recordUri: selectedUri,
             queryXml: identity.queryXml,
             triples: describedRecord.filter(r => r.direction === "property").map(r => ({
@@ -403,7 +403,7 @@ export function useRecordPivotWorkspace(
     validation.setIsValidatingRecord(true);
     validation.setRecordValidation(null);
     try {
-      const result = await validateRecordSnapshot(policyOverride, snapshot, request.signal);
+      const result = await validateRecordSnapshot(policyOverride, snapshot, request.signal, own.recordLifecycle.getClock("validation")?.id);
       if (!request.signal.aborted && requestKeyRef.current === snapshot.key) validation.setRecordValidation(result);
     } catch (error) {
       if (!request.signal.aborted) {
@@ -436,13 +436,13 @@ export function useRecordPivotWorkspace(
     own.recordLifecycle.operation("format", "OP_STARTED", currentRecordDescriptionKey, formatRequestKey);
     void (async () => {
       try {
-        const report = await validateRecordSnapshot(recordPolicy, snapshot, request.signal);
+        const report = await validateRecordSnapshot(recordPolicy, snapshot, request.signal, own.recordLifecycle.getClock("format")?.id);
         if (request.signal.aborted) return;
         validation.setRecordValidation(report);
         if (!report.complete || !report.conforms) throw new Error("Record format requires a complete, conforming SHACL description.");
         const response = await clientRecordPolicyResponse({
           method: "POST", cache: "no-store", signal: request.signal,
-          headers: { "Content-Type": "application/json", ...proxyDebugHeaders("record-policy-template", "RecordPolicyTemplate") },
+          headers: { "Content-Type": "application/json", ...(own.recordLifecycle.getClock("format") ? {"X-Maestro-Operation-Clock":own.recordLifecycle.getClock("format")!.id} : {}), ...proxyDebugHeaders("record-policy-template", "RecordPolicyTemplate") },
           body: JSON.stringify({ action: "template", template: selectedRecordTemplateUri }),
         });
         const data = await response.json() as { templateXslt?: string; error?: string; debugSparql?: string };
@@ -508,6 +508,9 @@ export function useRecordPivotWorkspace(
     recordDescriptionClock: own.recordLifecycle.getClock("description") ?? undefined,
     recordGraphClock: own.recordLifecycle.getClock("graphs") ?? undefined,
     recordAuthorClock: own.recordLifecycle.getClock("authors") ?? undefined,
+    recordPolicyClock: own.recordLifecycle.getClock("policy") ?? undefined,
+    recordFormatClock: own.recordLifecycle.getClock("format") ?? undefined,
+    recordValidationClock: own.recordLifecycle.getClock("validation") ?? undefined,
     describedProperties,
     describedPropertyCount: describedProperties.filter(r => r.direction === "property").length,
     describedPropertyRows: visible.filter(r => r.direction === "property"),

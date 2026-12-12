@@ -454,7 +454,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
       /SPARQL HTTP (?:400|404|405|500|501)\b/i.test(message) &&
       /(?:bif:|sys_stat|unknown function|undefined function|not defined|unrecognized function|unsupported function|syntax error)/i.test(message);
     if (!unsupported) throw error;
-    let graphDb: GraphServerSoftware | null = null;
+    let graphDb: GraphDbSoftwareEvidence | null = null;
     try { graphDb = await graphDbSoftware(endpoint, signal, transport, requestTimeoutMs); }
     catch (probeError) {
       if (signal?.aborted) throw probeError;
@@ -473,13 +473,13 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   // evidence. Try GraphDB's documented SYSINFO graph before using the portable
   // unknown-server profile.
   if (!/virtuoso/i.test(software.product)) {
-    let graphDb: GraphServerSoftware | null = null;
+    let graphDb: GraphDbSoftwareEvidence | null = null;
     try { graphDb = await graphDbSoftware(endpoint, signal, transport, requestTimeoutMs); }
     catch (probeError) {
       if (signal?.aborted) throw probeError;
       if (!hasUpstreamSparqlResponse(probeError)) throw probeError;
     }
-    software = graphDb ?? { product: "Generic SPARQL Server", version: null, buildDate: "" };
+    software = graphDb?.software ?? { product: "Generic SPARQL Server", version: null, buildDate: "" };
     onSoftware?.(software);
     const discoveredAt = new Date().toISOString();
     const payload = { schemaVersion: 4 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES,

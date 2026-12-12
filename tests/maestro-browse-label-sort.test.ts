@@ -15,6 +15,8 @@ test("Browse label sort adds optional rdfs:label and every isLabel predicate onl
   assert.match(sparql, /OPTIONAL\s*\{[\s\S]*?<http:\/\/www\.w3\.org\/2000\/01\/rdf-schema#label>/);
   assert.match(sparql, /OPTIONAL\s*\{[\s\S]*?<urn:example:displayName>/);
   assert.match(sparql, /OPTIONAL\s*\{[\s\S]*?<urn:example:alternateName>/);
+  assert.doesNotMatch(sparql, /\\?a <urn:example:displayName> \\?b \\./);
+  assert.doesNotMatch(sparql, /\\?a <urn:example:alternateName> \\?d \\./);
   assert.match(sparql, /BIND\s*\(\s*COALESCE\s*\(/);
   assert.match(sparql, /AS \?a_browse_sort_label/);
   const projection = sparql.match(/SELECT DISTINCT([\s\S]*?)WHERE\s*\{/i)?.[1] ?? "";

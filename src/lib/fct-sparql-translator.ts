@@ -1118,8 +1118,8 @@ function compileConstraints(
   }
 }
 
-function queryDirectives(root: XmlNode, includeSponger = false): SparqlDirective[] {
-  return buildVirtuosoPragmas(root.attributes, includeSponger);
+function queryDirectives(root: XmlNode, includeSponger = false, serverProfile?: GraphServerCompilerProfile): SparqlDirective[] {
+  return buildVirtuosoPragmas(root.attributes, includeSponger, serverProfile);
 }
 
 function buildAskQuery(directives: SparqlDirective[], where: SparqlPattern[], preserveScopeBindings = false, iriContext: FctIriContext = createFctIriContext()): string {
@@ -1764,7 +1764,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       projections.push({expression:termExpr({kind:"raw-term",value:`(${observation.previewInputExpression})`}),as:variable("previewInput")});
     }
     const observationWhere=[{kind:"values",variable:target,values:terms} satisfies SparqlPattern,...scopedWhere];
-    const query=buildSelectQuery({directives:queryDirectives(root, view === FCT_VIEW_TYPES.DESCRIBE || root.attributes["sponger-on"] === "all"),distinct:true,projections,
+    const query=buildSelectQuery({directives:queryDirectives(root, view === FCT_VIEW_TYPES.DESCRIBE || root.attributes["sponger-on"] === "all", serverProfile),distinct:true,projections,
       where:observationWhere,limit:2501,preserveScopeBindings:true}, iriContext);
     return {query,
       view,limit:2501,offset:0,timeoutMs,target:serializeTerm(target, iriContext),graphOnly:false,countOnly:false,statusBindings:state.statusBindings};

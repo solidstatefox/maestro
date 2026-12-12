@@ -6,6 +6,7 @@ import { createCopyButton } from "@/components/ui/copy-button";
 import {populationSourceToggles,type PopulationSourceOffer} from "@/lib/population-source";
 import {createPopulationSourceController} from "@/lib/app-lifecycle/population-source";
 import { ordinaryFctExecutionTree } from "@/lib/fct-execution-tree";
+import { clearFctSortAttributes } from "@/lib/fct-sort-state";
 import { observeProxyFetch } from "@/lib/proxy-transport-observation";
 import { attributedSparqlFetch } from "@/lib/sparql-request-attribution";
 
@@ -1453,7 +1454,7 @@ useEffect(() => {
       return undefined;
     };
     const currentView = findView(queryTree.children);
-    const normalizedCurrentView = currentView ? setMainBrowseViewType(currentView, FCT_VIEW_TYPES.LIST) : null;
+    const normalizedCurrentView = currentView ? clearFctSortAttributes(setMainBrowseViewType(currentView, FCT_VIEW_TYPES.LIST)) : null;
     const rootView: FctQueryNode = normalizedCurrentView
       ? { ...normalizedCurrentView, attributes: { ...normalizedCurrentView.attributes, index: "" } }
       : { id: "query-view", name: "view", attributes: { type: FCT_VIEW_TYPES.LIST, limit: "30", offset: "0" }, children: [] };
@@ -1529,7 +1530,7 @@ useEffect(() => {
       return undefined;
     };
     const oldView = findView(queryTree.children);
-    const normalizedOldView = oldView ? setMainBrowseViewType(oldView, FCT_VIEW_TYPES.LIST) : null;
+    const normalizedOldView = oldView ? clearFctSortAttributes(setMainBrowseViewType(oldView, FCT_VIEW_TYPES.LIST)) : null;
     const newView: FctQueryNode = normalizedOldView
       ? { ...normalizedOldView, attributes: { ...normalizedOldView.attributes, index: "" } }
       : { id: "query-view", name: "view", attributes: { type: FCT_VIEW_TYPES.LIST, limit: "30", offset: "0" }, children: [] };
@@ -3843,7 +3844,7 @@ useEffect(() => {
     const server = address.includes("@") ? address.slice(address.indexOf("@") + 1) : "";
     const existingView = findQueryNode(queryTree.children, "query-view");
     const nextView: FctQueryNode = existingView
-      ? setMainBrowseViewType(existingView, FCT_VIEW_TYPES.TEXT)
+      ? clearFctSortAttributes(setMainBrowseViewType(existingView, FCT_VIEW_TYPES.TEXT))
       : { id: "query-view", name: "view", attributes: { type: FCT_VIEW_TYPES.TEXT, limit: "30", offset: "0" }, children: [] };
     resetHomeQuery();
     replaceQueryTree({

@@ -3,6 +3,7 @@ import { readUriAutocompleteSettings } from "@/lib/uri-autocomplete-settings";
 import { buildVirtuosoFullTextExpression } from "@/lib/virtuoso-full-text";
 import { getCachedGraphServerCompilerProfile } from "@/lib/graph-server-compiler-profile-cache";
 import { createIriRankFactory, createTextMatchFactory } from "@/lib/sparql-fragment-factories";
+import { createSparqlBuilder } from "@/lib/sparql-builder";
 /** Search the selected endpoint's verified text index when available, otherwise
  * use portable SPARQL 1.1 substring matching. IRI rank is likewise conditional
  * on the selected Sheet metadata's positive capability probe. */
@@ -37,7 +38,9 @@ export function createRootUriAutocompleteQuery(
   const properties = [...new Set(propertyUris)].filter(validIri);
   if (!properties.length || properties.length !== new Set(propertyUris).size) return null;
   const profile = getCachedGraphServerCompilerProfile(endpoint);
-  const useBif = createTextMatchFactory(profile) === "virtuoso-bif";
+  const builder=createSparqlBuilder(profile);
+  const matchPlan=builder.buildTextMatch(text);
+  const useBif = matchPlan.kind === "virtuoso-bif-contains";
   const operand = useBif ? buildVirtuosoFullTextExpression(text) : null;
   if (useBif && !operand) return null;
   const tokens = text.match(/[\\p{L}\\p{N}_]+/gu) ?? [];
@@ -56,7 +59,7 @@ export function createRootUriAutocompleteQuery(
         ?moreSpecificType <${RDFS_SUBCLASS}>+ ?type .`;
   const subClasses = scope ? `GRAPH <${scope}> { ${subClassTriples} }` : subClassTriples;
   const allowed = properties.map(uri => `<${uri}>`).join(", ");
-  const rankOrder = createIriRankFactory(profile) === "virtuoso-iri-rank"
+  const rankOrder = builder.buildResourceRank("?uri").kind === "virtuoso-long-iri-rank"
     ? "DESC (<LONG::IRI_RANK> (?uri))" : "ASC(STR(?uri))";
   const prologue = useBif ? "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>\n" : "";
   return `${prologue}SELECT ?uri ?label ?type WHERE {

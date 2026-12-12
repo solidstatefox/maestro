@@ -13,6 +13,7 @@ import { buildVirtuosoPragmas } from "./virtuoso-query-pragmas";
 import { calendarLexicalFilter } from "./temporal-domain-bounds";
 import { getCachedGraphServerCompilerProfile } from "./graph-server-compiler-profile-cache";
 import { createTextMatchFactory, type GraphServerCompilerProfile } from "./sparql-fragment-factories";
+import { createSparqlBuilder } from "./sparql-builder";
 
 type CountReferenceResolver = {
   rootId: string;
@@ -329,7 +330,7 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
         const textValue = nextVariable(state);
         const textPredicate = nextVariable(state);
         state.patterns.push(`${subject} ${textPredicate} ${textValue} .`);
-        if (createTextMatchFactory(state.serverProfile) === "virtuoso-bif") {
+        if (createSparqlBuilder(state.serverProfile).buildTextMatch(text).kind === "virtuoso-bif-contains") {
           const expression = buildVirtuosoFullTextExpression(text);
           if (!expression) {
             state.errors.push("The FCT text filter cannot be represented as a SPARQL full-text expression.");

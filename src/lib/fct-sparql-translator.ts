@@ -16,6 +16,7 @@ import { fctVar, fctOutputVar, fctTextValueVar, fctTextPredicateVar, fctTextReso
 import { createFctIriContext, type FctIriContext } from "./fct-iri";
 import { buildVirtuosoPragmas, type VirtuosoPragma } from "./virtuoso-query-pragmas";
 import { createIriRankExpressionFactory, createIriRankFactory, createSparqlFragmentFactories, type GraphServerCompilerProfile } from "./sparql-fragment-factories";
+import { createSparqlBuilder } from "./sparql-builder";
 
 type XmlNode = {
   name: string;
@@ -662,11 +663,12 @@ function searchTerms(searchText: string): SparqlTerm | null {
 
 /** Use vendor rank only when the Sheet profile positively verifies it. */
 function entityRankOrder(term: SparqlTerm, serverProfile?: GraphServerCompilerProfile): SparqlOrder {
-  const name = createIriRankFactory(serverProfile) === "virtuoso-iri-rank" ? "<LONG::IRI_RANK>" : "STR";
+  const name = createSparqlBuilder(serverProfile).buildResourceRank(term.kind === "variable" ? `?${term.name}` : "?rank").kind === "virtuoso-long-iri-rank" ? "<LONG::IRI_RANK>" : "STR";
   return { expression: { kind: "function", name, args: [termExpr(term)] }, direction: "DESC" };
 }
 
 function fullTextPatterns(searchText: string, textProperty: string | undefined, exact: boolean, typeFilter: string, rootBinding: string, iriContext: FctIriContext, factories: ReturnType<typeof createSparqlFragmentFactories>): SparqlPattern[] | null {
+  const matchPlan = createSparqlBuilder().buildTextMatch(searchText);
   const strategy = factories.textMatch;
   const search = strategy === "virtuoso-bif" ? searchTerms(searchText) : null;
   const tokens = searchText.match(/[\\p{L}\\p{N}_]+/gu) ?? [];
@@ -726,7 +728,7 @@ function compileConstraints(
   subject: SparqlTerm,
   patterns: SparqlPattern[],
   errors: string[],
-  state: { next: number; target: SparqlTerm | null; targetParent: SparqlTerm | null; focusParent?: { term: SparqlTerm; predicate: string; direction: "forward" | "reverse" }; focusAncestors?: SparqlTerm[]; statusBindings: Array<{ variable: string; uri: string; addr?: string }>; badgeColumns?: Array<{ colName: string; property: string; direction: "forward" | "reverse"; variable: SparqlTerm }>; grouping: Array<{ subject: SparqlTerm; predicate: SparqlTerm; direction: "forward" | "reverse"; nodeId: string }>; relationBindings: Map<string, SparqlTerm>; variableOverrides?: Map<string,string>; mergeProjectionNodes?: ReadonlySet<XmlNode>; references?: FctValueReferenceResolver; tensorEvidence?: boolean },
+  state: { next: number; target: SparqlTerm | null; targetParent: SparqlTerm | null; serverProfile?: GraphServerCompilerProfile; focusParent?: { term: SparqlTerm; predicate: string; direction: "forward" | "reverse" }; focusAncestors?: SparqlTerm[]; statusBindings: Array<{ variable: string; uri: string; addr?: string }>; badgeColumns?: Array<{ colName: string; property: string; direction: "forward" | "reverse"; variable: SparqlTerm }>; grouping: Array<{ subject: SparqlTerm; predicate: SparqlTerm; direction: "forward" | "reverse"; nodeId: string }>; relationBindings: Map<string, SparqlTerm>; variableOverrides?: Map<string,string>; mergeProjectionNodes?: ReadonlySet<XmlNode>; references?: FctValueReferenceResolver; tensorEvidence?: boolean },
   isViewScope = true,
   ancestors: SparqlTerm[] = [subject],
 ): void {
@@ -932,15 +934,7 @@ function compileConstraints(
       // absent branch never lends a binding to an unrelated solution.
       const subjectReference = state.references?.subjects.get(node.attributes.id ?? "");
       if (node.attributes.rid) state.relationBindings.set(node.attributes.rid, related);
-      const options: SparqlDirective[] = [];
-      const inference = node.attributes.inference?.trim();
-      if (inference) options.push({ name: "input:inference", value: inference });
-      const nodeSameAs = (node.attributes.same_as ?? "").trim();
-      if (nodeSameAs) {
-        const value = ["yes", "true", "1"].includes(nodeSameAs.toLowerCase()) ? "SAME_AS_S_O" : nodeSameAs;
-        if (["SAME_AS_OFF", "SAME_AS_S", "SAME_AS_O", "SAME_AS_S_O", "SAME_AS", "SAME_AS_P"].includes(value))
-          options.push({ name: "input:same-as", value });
-      }
+      const options: SparqlDirective[] = [...createSparqlBuilder(state.serverProfile).buildTripleOptions(node.attributes)];
       const relationshipPattern: SparqlPattern = node.name === "property"
         ? { kind: "triple", subject, predicate, object: related, ...(options.length ? { options } : {}) }
         : { kind: "triple", subject: related, predicate, object: subject, ...(options.length ? { options } : {}) };
@@ -1044,7 +1038,7 @@ function compileConstraints(
       if (!classIri && node.attributes.iri?.trim()) errors.push("The FCT <class> IRI is invalid.");
       else {
         const inference = node.attributes.inference?.trim();
-        patterns.push({ kind: "triple", subject, predicate: iriTerm(RDF_TYPE), object: classIri ?? variable(`anyClass${state.next++}`), ...(inference ? { options: [{ name: "input:inference", value: inference }] } : {}) });
+        patterns.push({ kind: "triple", subject, predicate: iriTerm(RDF_TYPE), object: classIri ?? variable(`anyClass${state.next++}`), ...(createSparqlBuilder(state.serverProfile).buildTripleOptions({inference}).length ? { options: [...createSparqlBuilder(state.serverProfile).buildTripleOptions({inference})] } : {}) });
       }
       compileConstraints(node.children, subject, patterns, errors, state, true, ancestors);
     } else if (node.name === "value") {
@@ -1129,7 +1123,9 @@ function compileConstraints(
 }
 
 function queryDirectives(root: XmlNode, includeSponger = false, serverProfile?: GraphServerCompilerProfile): SparqlDirective[] {
-  return buildVirtuosoPragmas(root.attributes, includeSponger, serverProfile);
+  const builder=createSparqlBuilder(serverProfile);
+  return builder.buildPrologue(root.attributes,includeSponger).vendorDirectivesAllowed
+    ? buildVirtuosoPragmas(root.attributes, includeSponger, serverProfile) : [];
 }
 
 function buildAskQuery(directives: SparqlDirective[], where: SparqlPattern[], preserveScopeBindings = false, iriContext: FctIriContext = createFctIriContext()): string {
@@ -1622,6 +1618,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
     badgeColumns?: Array<{ colName: string; property: string; direction: "forward" | "reverse"; variable: SparqlTerm }>;
     grouping: Array<{ subject: SparqlTerm; predicate: SparqlTerm; direction: "forward" | "reverse"; nodeId: string }>;
     relationBindings: Map<string, SparqlTerm>;
+    serverProfile?: GraphServerCompilerProfile;
     mergeProjectionNodes?: ReadonlySet<XmlNode>;
     references?: FctValueReferenceResolver;
     tensorEvidence?: boolean;
@@ -1632,6 +1629,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
     statusBindings: [],
     grouping: [],
     relationBindings: new Map(),
+    serverProfile,
     references: referenceResolver, tensorEvidence: Boolean(tensorEvidenceStage),
     mergeProjectionNodes: view === FCT_VIEW_TYPES.MERGE_VALUES ? mergeProjectionNodes : undefined,
     badgeColumns: badgesEnabled ? [] : undefined,
@@ -1859,10 +1857,9 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         const bound=branch.hardRid?state.relationBindings.get(branch.hardRid):undefined;
         if(branch.hardRid&&(!bound||optionalParent))throw new Error(`Unresolved hard Tensor relationship ${branch.id}.`);
         const related=bound??variable(`tensorEdge${columns.length+1}`);
-        const options:SparqlDirective[]=buildVirtuosoPragmas({
-          inference: branch.inference ?? "",
-          "same-as": branch.sameAs ? "yes" : "",
-        }, false, serverProfile).map(({name,value}) => ({name: name as SparqlDirective["name"], value}));
+        const options:SparqlDirective[]=createSparqlBuilder(serverProfile).buildTripleOptions({
+          inference: branch.inference ?? "", "same_as": branch.sameAs ? "yes" : "",
+        }).map(({name,value}) => ({name: name as SparqlDirective["name"], value}));
         const edge:SparqlPattern|undefined=bound?undefined:branch.direction==="forward"
           ? {kind:"triple",subject:parent,predicate,object:related,...(options.length?{options}:{})}
           : {kind:"triple",subject:related,predicate,object:parent,...(options.length?{options}:{})};

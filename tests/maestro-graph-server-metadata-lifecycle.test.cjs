@@ -100,7 +100,7 @@ test("GraphDB SYSINFO SI_has_Revision supplies the displayed version and build",
 });
 
 test("FCT requests extract the endpoint and attach its cached GraphDB compiler profile", () => {
-  assert.ok(clientCache.includes(String.raw\`const address = /<query\b[^>]*\baddr\s*=\s*(["'])(.*?)\1/i.exec(queryXml)?.[2]\`));
+  assert.ok(clientCache.includes("const address = /<query\\b[^>]*\\baddr\\s*=\\s*([\"'])(.*?)\\1/i.exec(queryXml)?.[2]"));
   assert.ok(clientCache.includes("getCachedGraphServerCompilerProfile(endpoint)"));
   assert.ok(clientCache.includes('requestHeaders.set("x-maestro-graph-server-profile", JSON.stringify(profile))'));
   assert.ok(clientCache.includes("graph-profile=${headers.get(\"x-maestro-graph-server-profile\")"));

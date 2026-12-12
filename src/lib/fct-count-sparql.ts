@@ -473,7 +473,8 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
   };
   const viewNode = findView(tree.children);
   const includeSponger = tree.attributes["sponger-on"] === "all" || viewNode?.attributes.type === "describe";
-  const queryAttributes = buildVirtuosoPragmas(tree.attributes, includeSponger, serverProfile ?? undefined).map(({name,value,raw}) =>
+  const queryAttributes = (createSparqlBuilder(serverProfile).buildPrologue(tree.attributes,includeSponger).vendorDirectivesAllowed
+    ? buildVirtuosoPragmas(tree.attributes, includeSponger, serverProfile ?? undefined) : []).map(({name,value,raw}) =>
     `DEFINE ${name} ${raw ? value : `"${escapeSparqlString(value)}"`}`);
   const queryPrologue = [...queryAttributes, ...(/\\bbif:[A-Za-z_][A-Za-z0-9_]*/i.test(state.patterns.join("\\n")) ? ["PREFIX bif: <http://www.openlinksw.com/schemas/bif#>"] : [])];
   const preferredLanguage = validMaestroLanguage(effectiveLanguage);

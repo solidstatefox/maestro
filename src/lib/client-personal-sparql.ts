@@ -183,7 +183,7 @@ export async function updatePersonal(update:string,signal:AbortSignal|undefined,
     }catch(error){throw new Error(`Graph update returned success, but verification or index maintenance did not complete. Refresh or repair its metadata before retrying. ${error instanceof Error?error.message:String(error)}`,{cause:error});}
   }
 }
-export async function personalExists(pattern:string,ctx:PersonalContext,signal:AbortSignal|undefined,requestSource:string,scope?:MaestroQueryScope):Promise<boolean>{
-  const rows=await selectPersonal(`SELECT ?match WHERE { ${pattern} BIND(true AS ?match) } LIMIT 1`,ctx,signal,requestSource,"view",scope);
+export async function personalExists(pattern:string,ctx:PersonalContext,signal:AbortSignal|undefined,requestSource:string,scope?:MaestroQueryScope,operationClockId?:string):Promise<boolean>{
+  const rows=await selectPersonal(`SELECT ?match WHERE { ${pattern} BIND(true AS ?match) } LIMIT 1`,ctx,signal,requestSource,"view",scope,undefined,undefined,operationClockId);
   return rows.length>0;
 }

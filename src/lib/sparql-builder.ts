@@ -1,5 +1,5 @@
 import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";
-import { getActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue, type SparqlBuilderMethod } from "./sparql-builder-catalogue-store";
+import { getActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue, type SparqlBuilderMethod, type SortToggleDefinition } from "./sparql-builder-catalogue-store";
 
 /** Typed, deliberately narrow fragments accepted from the SPARQL compiler.
  * These are plans for AST construction, never raw SPARQL source strings. */
@@ -81,6 +81,23 @@ function safeVariable(value:string):string {
 
 /** Server identity chooses a dialect; verified capability evidence opens
  * individual gates. Every absent, stale or false capability uses SPARQL 1.1. */
+export function createBrowseSortToggleDefinitions(
+  profile:GraphServerCompilerProfile|null|undefined,
+  carrierNodeId:string,
+  onSort:(sparql:string,direction:"ASC"|"DESC")=>void,
+):SortToggleDefinition[]{
+  if(!/^[a-z][a-z0-9]*$/.test(carrierNodeId))return [];
+  const builder=createSparqlBuilder(profile);
+  if(!builder.supportsIriRank)return [];
+  const catalogue=getActiveSparqlBuilderCatalogue();
+  if(!catalogue)return [];
+  const {brand,major}=identity(profile);
+  const selected=catalogue.profiles.find(p=>p.brand===brand&&p.versionMajor.includes(major??-1));
+  if(!selected)return [];
+  return selected.sortToggles.filter(toggle=>toggle.requiresCapability.every(cap=>capabilityAvailable(profile,cap)))
+    .map(toggle=>Object.freeze({...toggle,sparql:toggle.sparql.replace("{nodeId}",carrierNodeId),onSort}));
+}
+
 export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):SparqlBuilder {
   const {brand,major}=identity(profile);
   const virtuoso=brand==="virtuoso"&&verifiedVirtuoso(profile,major);

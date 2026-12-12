@@ -15,7 +15,7 @@ export type LinkedDataImportTriple = {
 /** Virtuoso/URIBurner slash form: https://host/path becomes https/host/path. */
 export function uriBurnerStylePrefix(resourceUri: string): string {
   const url = new URL(resourceUri);
-  const match = /^(https?):\\/\\/([^/?#]+)([\\s\\S]*)$/i.exec(resourceUri);
+  const match = /^(https?):\/\/([^/?#]+)([\s\S]*)$/i.exec(resourceUri);
   if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password || !match || match[2].includes("@"))
     throw new Error("Linked Data import requires an absolute HTTP(S) Record URI without embedded credentials.");
   // Preserve the original authority, path, query and fragment spelling. The

@@ -15,9 +15,12 @@ export type LinkedDataImportTriple = {
 /** Virtuoso/URIBurner slash form: https://host/path becomes https/host/path. */
 export function uriBurnerStylePrefix(resourceUri: string): string {
   const url = new URL(resourceUri);
-  if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password)
+  const match = /^(https?):\\/\\/([^/?#]+)([\\s\\S]*)$/i.exec(resourceUri);
+  if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password || !match || match[2].includes("@"))
     throw new Error("Linked Data import requires an absolute HTTP(S) Record URI without embedded credentials.");
-  return `${url.protocol.slice(0, -1)}/${url.host}${url.pathname}${url.search}${url.hash}`;
+  // Preserve the original authority, path, query and fragment spelling. The
+  // only transformation is URI-Burner’s scheme:// -> scheme/ path form.
+  return `${match[1]}/${match[2]}${match[3]}`;
 }
 
 /** Keep the original resource URI visible and reversible in the graph path. */

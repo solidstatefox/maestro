@@ -251,7 +251,7 @@ export function useRecordPivotWorkspace(
         const graphs = await loadCompleteRecordGraphList(projection, async (pageXml) => {
           const response = await cachedFetchFct("/proxy/api/fct", {
             method: "POST", cache: "no-store", signal: request.signal,
-            headers: {"x-maestro-view-tab": "record", "x-maestro-view-ribbon": "session",  "Content-Type": "application/json", ...proxyDebugHeaders("record-graph-fct", "RecordGraphs") },
+            headers: {"x-maestro-view-tab": "record", "x-maestro-view-ribbon": "session",  "Content-Type": "application/json", ...(own.recordLifecycle.getClock("graphs") ? {"X-Maestro-Operation-Clock":own.recordLifecycle.getClock("graphs")!.id} : {}), ...proxyDebugHeaders("record-graph-fct", "RecordGraphs") },
             body: JSON.stringify({ queryXml: pageXml }),
           });
           const raw = await response.text();
@@ -294,7 +294,7 @@ export function useRecordPivotWorkspace(
     const request = new AbortController();
     const release = controller.registerRequest(session.id, request);
     own.setLoadingRecordAuthors(true);
-    void readRecordGraphAuthors(browse.queryTree.attributes.addr ?? "", graphsInSelectedFamily, request.signal)
+    void readRecordGraphAuthors(browse.queryTree.attributes.addr ?? "", graphsInSelectedFamily, request.signal, own.recordLifecycle.getClock("authors")?.id)
       .then(authors => { if (!request.signal.aborted) {
         own.setRecordGraphAuthors(authors);
         own.setSelectedRecordAuthor(previous => authors.some(author => author.graph === previous) ? previous : "");
@@ -506,6 +506,8 @@ export function useRecordPivotWorkspace(
     currentFormattedRecordHtml,
     currentRecordDescriptionKey,
     recordDescriptionClock: own.recordLifecycle.getClock("description") ?? undefined,
+    recordGraphClock: own.recordLifecycle.getClock("graphs") ?? undefined,
+    recordAuthorClock: own.recordLifecycle.getClock("authors") ?? undefined,
     describedProperties,
     describedPropertyCount: describedProperties.filter(r => r.direction === "property").length,
     describedPropertyRows: visible.filter(r => r.direction === "property"),

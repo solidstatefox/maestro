@@ -77,5 +77,7 @@ builder:IriRank a builder:Capability .
 builder:InferenceRuleSets a builder:Capability .
 builder:SameAsValues a builder:Capability .
 
+builder:PositiveVerifiedEvidenceOnly a builder:CapabilityEvidencePolicy .
+
 builder:UsePortableDefault a builder:CapabilityFallbackPolicy ;
     rdfs:comment "Absent, stale, failed, inconclusive, or unknown capability evidence selects portable SPARQL 1.1." .

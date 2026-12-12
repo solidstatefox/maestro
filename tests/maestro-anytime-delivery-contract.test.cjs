@@ -101,7 +101,7 @@ test('invalid result documents cannot be turned into successful invented rows',(
  assert.equal(parse('S1TAT error without rows'),null);assert.equal(parse('{"head":{"vars":["c1"]},"results":{"bindings":[null]}}'),null);assert.equal(parse(body).results.bindings.length,1);
  assert.doesNotMatch(sparql,/parseSparqlResults\(responseText\) \?\? \(incomplete \?/);
  assert.match(fct,/if \(!parsed\) return fctUpstreamFailure\("fct-json", response, text, activeQuery, executionEndpoint/);
-  assert.match(fct,/partial \? "No usable result set delivered by Virtuoso" : "Invalid SPARQL Results JSON returned by Virtuoso"/);
+  assert.match(fct,/partial \? "No usable result set delivered by graph server" : "Invalid SPARQL Results JSON returned by graph server"/);
   assert.doesNotMatch(fct,/if \(!parsed\) return fctError\(/);
  assert.match(sparql,/if \(!parsed\) \{\s*return NextResponse.json\(\{ error: "No usable SPARQL result/);
 });

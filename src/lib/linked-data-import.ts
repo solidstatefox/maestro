@@ -1,5 +1,3 @@
-import { personalContext, updatePersonal } from "@/lib/client-personal-sparql";
-
 export type LinkedDataImportTerm = {
   value: string;
   termType: "NamedNode" | "BlankNode" | "Literal";
@@ -96,6 +94,7 @@ export function buildLinkedDataImportUpdates(graphIri: string, resourceUri: stri
 export async function persistLinkedDataRecordImport(resourceUri: string,
   disjointTriples: readonly LinkedDataImportTriple[], signal: AbortSignal): Promise<string> {
   signal.throwIfAborted();
+  const { personalContext, updatePersonal } = await import("@/lib/client-personal-sparql");
   const context = await personalContext();
   const graphIri = linkedDataRecordGraphIri(context.base, resourceUri);
   const updates = buildLinkedDataImportUpdates(graphIri, resourceUri, disjointTriples);

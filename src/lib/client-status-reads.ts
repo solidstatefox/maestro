@@ -15,7 +15,7 @@ const iri = (uri: string): string => { if (!validIri(uri)) throw new Error("Inva
 const reverse = Object.fromEntries(Object.entries(RECORD_STATUSES).map(([name, uri]) => [uri, name])) as Record<string, RecordStatusName>;
 
 export type RecordPageProjection = { statuses: Record<string, RecordStatusName[]>; hidden: string[] };
-export async function readClientRecordPage(uris: readonly string[], signal?: AbortSignal): Promise<RecordPageProjection> {
+export async function readClientRecordPage(uris: readonly string[], signal?: AbortSignal, operationClockId?: string): Promise<RecordPageProjection> {
   const unique = [...new Set(uris)];
   if (unique.length > 150 || unique.some(uri => !validIri(uri))) throw new Error("Invalid Record status page.");
   if (!unique.length) return { statuses: {}, hidden: [] };
@@ -24,7 +24,7 @@ export async function readClientRecordPage(uris: readonly string[], signal?: Abo
   const rows = await selectPersonal(`SELECT ?s ?status WHERE {
     VALUES ?s { ${unique.map(iri).join(" ")} }
     OPTIONAL { GRAPH ${g} { ?s ${iri(MUI_STATUS)} ?status } }
-  }`, ctx, signal,"client-status-reads:readClientRecordPage","view",{tab:"shared",ribbon:"query"});
+  }`, ctx, signal,"client-status-reads:readClientRecordPage","view",{tab:"shared",ribbon:"query"},undefined,undefined,operationClockId);
   const statuses: Record<string, RecordStatusName[]> = {};
   const assertions = new Map<string, string[]>();
   const hidden = new Set<string>();
@@ -62,7 +62,7 @@ export async function readClientRecordPage(uris: readonly string[], signal?: Abo
 }
 
 export type StatusFacetProjection = { hasStatuses: boolean; counts: Record<StatusFacetName, number>; sparql: string };
-export async function readClientStatusFacetCounts(queryHash: string, signal?: AbortSignal): Promise<StatusFacetProjection> {
+export async function readClientStatusFacetCounts(queryHash: string, signal?: AbortSignal, operationClockId?: string): Promise<StatusFacetProjection> {
   if (!/^sha256:[0-9a-f]{64}$/.test(queryHash)) throw new Error("A valid bookmarked-query hash is required.");
   const ctx = await personalContext();
   const status = iri(`${resolveGraph(GRAPH.STATUS, ctx.base)}`);
@@ -76,7 +76,7 @@ export async function readClientStatusFacetCounts(queryHash: string, signal?: Ab
   };
   const query = (where: string) => `PREFIX mui: <${MUI_NS}>\nSELECT (COUNT(DISTINCT ?c1) AS ?ct) WHERE { ${where} }`;
   const entries = await Promise.all((Object.entries(definitions) as Array<[keyof typeof definitions, string]>).map(async ([name, where]) => {
-    const rows = await selectPersonal(query(where), ctx, signal,"client-status-reads:readClientStatusFacetCounts","view",{tab:"shared",ribbon:"query"});
+    const rows = await selectPersonal(query(where), ctx, signal,"client-status-reads:readClientStatusFacetCounts","view",{tab:"shared",ribbon:"query"},undefined,undefined,operationClockId);
     const value = Number(rows[0]?.ct?.value ?? NaN);
     if (!Number.isSafeInteger(value) || value < 0) throw new Error(`Invalid personal ${name} count.`);
     return [name, value] as const;

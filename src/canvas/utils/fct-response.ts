@@ -54,6 +54,8 @@ export type FctResult = {
   uri: string;
   title: string;
   label?: string;
+  /** Predicate whose literal supplied the compiler-projected c2 label. */
+  labelPredicate?: string;
   shortform?: string;
   graph?: string;
   score?: FctResponseColumn;
@@ -194,6 +196,8 @@ export type ParsedFctResponse = {
   evidenceViewId?: string;
   evidenceStatus?: "cached" | "complete" | "unavailable" | "not-requested";
   sparql: string;
+  /** SPARQL SELECT variables advertised by the FCT result, including empty result sets. */
+  columnVars: string[];
   executionAddr?: string;
   viewType: string;
   rows: FctResponseColumn[][];
@@ -262,7 +266,7 @@ const sqlMessage = getText("sql-message");
 const execMilliseconds = getText("exec-milliseconds");
 const dbActivity = getText("db-activity");
 
-  if (error) return { sparql: getText("sparql"), viewType: "error", rows: [], complete: "no", rowCount: 0, results: [], properties: [], classes: [], roles: [], graphs: [], describe: [], count: undefined, shortforms: [], incomplete: true, error };
+  if (error) return { sparql: getText("sparql"), columnVars: [], viewType: "error", rows: [], complete: "no", rowCount: 0, results: [], properties: [], classes: [], roles: [], graphs: [], describe: [], count: undefined, shortforms: [], incomplete: true, error };
   const evidenceNode = byLocalName(root, "evidence")[0];
   const evidenceViewId = evidenceNode?.getAttribute("view-id") ?? undefined;
   const evidenceStatus = evidenceNode?.getAttribute("status") as ParsedFctResponse["evidenceStatus"];
@@ -281,6 +285,7 @@ const dbActivity = getText("db-activity");
   }
   const resultNode = byLocalName(root, "result")[0];
   const resultType = resultNode?.getAttribute("type") ?? "text";
+  const columnVars = (resultNode?.getAttribute("columns") ?? "").split(/\s+/).filter(Boolean);
   const documentBase = root.getAttributeNS("http://www.w3.org/XML/1998/namespace", "base") || resultNode?.getAttributeNS("http://www.w3.org/XML/1998/namespace", "base") || undefined;
   const rows = resultNode ? byLocalName(resultNode, "row") : [];
   const termColumn = (element: Element, index: number): FctResponseColumn => {
@@ -318,8 +323,9 @@ const dbActivity = getText("db-activity");
       columns.slice(1).find((column) => column.attributes?.var === "c2" && isDisplayLabel(column))
       ?? columns.slice(1).find(isDisplayLabel)
     );
+    const labelPredicateColumn = columns.find(column => column.attributes?.var === "c3");
     const title = first.termType === "uri"
-      ? (first.label || labelColumn?.value || toLabel(first.value))
+      ? (labelColumn?.value || first.label || toLabel(first.value))
       : (labelColumn?.value || first.value);
     if (first.termType === "uri" && title && title !== first.value) rememberShortforms([{ uri: first.value, label: title }]);
     const parsedScopeValues: ScopeValue[] = [];
@@ -359,6 +365,7 @@ const dbActivity = getText("db-activity");
       termType: first.termType ?? "literal",
       ...(first.datatype ? { datatype: first.datatype } : {}),
       ...(first.lang ? { lang: first.lang } : {}),
+      ...(labelPredicateColumn?.termType === "uri" && labelPredicateColumn.value ? { labelPredicate: labelPredicateColumn.value } : {}),
       columns,
       matches: excerpt ? [{ excerpt, ...(isText && columns.find(column => column.attributes?.var === "matchPredicate")?.termType === "uri"
         ? { predicate: columns.find(column => column.attributes?.var === "matchPredicate")!.value } : {}), columns: columns.slice(1) }] : [],
@@ -418,6 +425,7 @@ const dbActivity = getText("db-activity");
     evidenceViewId,
     evidenceStatus,
     sparql: getText("sparql"),
+    columnVars: columnVars.length ? columnVars : (rowColumns[0] ?? []).map(column => column.attributes?.var ?? "").filter(Boolean),
     executionAddr,
     viewType: resultType,
     rows: rowColumns,

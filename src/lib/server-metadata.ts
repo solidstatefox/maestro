@@ -311,6 +311,10 @@ function bifMetadataQuery(functionIndices: number[], metadataLength: number, ali
     "}",
   ].join("\n");
 }
+export function isExecutableBifName(name: string): boolean {
+  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(name);
+}
+
 function makeBifFunction(row: BifRow, metadataLength: number, aliasCount: number,
   aliasTerms: BifMetadataTerm[]): BifFunctionMetadata {
   if (!Number.isSafeInteger(metadataLength) || metadataLength < 4 || metadataLength > 256 || metadataLength % 2 !== 0)
@@ -329,7 +333,7 @@ function makeBifFunction(row: BifRow, metadataLength: number, aliasCount: number
   // The registry is authoritative for executable SPARQL names. Metadata's
   // name slot may be a display label or malformed on some Virtuoso versions.
   const canonicalName = row.listedName?.value ?? "";
-  if (!canonicalName || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(canonicalName))
+  if (!isExecutableBifName(canonicalName))
     throw new Error("Virtuoso returned an invalid canonical BIF name.");
   const flags: Record<string, BifMetadataTerm | null> = {};
   for (const key of BIF_FLAG_FIELDS) flags[key] = (raw[key] as BifMetadataTerm | undefined) ?? null;
@@ -463,12 +467,12 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     const registryIndex = integerTerm(term(row.listedIndex));
     const metadataLength = integerTerm(term(row.metadataLength));
     const aliasCount = integerTerm(term(row.aliasCount));
-    if (!canonicalName || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(canonicalName) || registryIndex === null || registryIndex < 0 || registryIndex >= count ||
+    if (!isExecutableBifName(canonicalName) || registryIndex === null || registryIndex < 0 || registryIndex >= count ||
         seenRegistryIndices.has(registryIndex) || metadataLength === null || metadataLength < 4 ||
         metadataLength > 256 || metadataLength % 2 !== 0 || aliasCount === null || aliasCount < 0 ||
         aliasCount > 128 || aliasCount % 2 !== 0 || byName.has(canonicalName)) {
       const index = registryIndex !== null && registryIndex >= 0 ? registryIndex : -1;
-      const reason = canonicalName && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(canonicalName)
+      const reason = canonicalName && !isExecutableBifName(canonicalName)
         ? "Registry name is not a valid executable BIF identifier; entry was excluded."
         : "Skipped a duplicate, malformed, or unsupported BIF registry row.";
       bifIssues.push({index,name:canonicalName,reason});

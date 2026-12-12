@@ -122,3 +122,21 @@ test("Group member requests have independent clocks and render the active reques
   assert.match(filter, /operationClock\?: MaestroOperationClock/);
   assert.match(page, /operationClock=\{members\.operationClock\}/);
 });
+
+test("Personal Status and live Status reads use operation-owned clocks", () => {
+  const statusController = fs.readFileSync("src/canvas/controllers/personal-record-status.ts", "utf8");
+  const statusReads = fs.readFileSync("src/lib/client-status-reads.ts", "utf8");
+  const statusWrites = fs.readFileSync("src/lib/client-status-writes.ts", "utf8");
+  const statusWidget = fs.readFileSync("src/canvas/left/status-widget.tsx", "utf8");
+  const fct = fs.readFileSync("src/lib/fct-client.ts", "utf8");
+  assert.match(statusController, /const operation = createMaestroOperationClock\(\)/);
+  assert.match(statusController, /recordClientLocatedPage\([^\n]*operation\.id/);
+  assert.match(statusController, /readClientRecordPage\([^\n]*operation\.id/);
+  assert.match(statusController, /readClientStatusFacetCounts\(hash, controller\.signal, operation\.id\)/);
+  assert.match(statusReads, /operationClockId\?: string/);
+  assert.match(statusWrites, /operationClockId\?: string/);
+  assert.match(statusWidget, /fctStatusFacet\(queryXml, controller\.signal, operation\.id\)/);
+  assert.match(statusWidget, /operationClock=\{statuses\.operationClock\}/);
+  assert.doesNotMatch(statusWidget, /clockScope="statuses"/);
+  assert.match(fct, /X-Maestro-Operation-Clock":operationClockId/);
+});

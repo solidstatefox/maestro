@@ -157,7 +157,7 @@ export function computeClientCacheKey(url: string, init?: RequestInit): string |
     // replay pre-fix grouped rows under the same XML cache key.
     const predicateTrace = url.includes("/proxy/api/fct") && /<(?:[\w.-]+:)?view\b[^>]*\btype\s*=\s*\\?["'](?:properties-rank|properties-cluster|clusters|properties-synset)\\?["']/i.test(bodyStr);
     const responseRevision = url.includes("/proxy/api/fct") ? "fct-labels-v4::anytime-v1::counted-population-v1::" + (predicateTrace ? "predicate-query-trace-v1::" : "") : "public-v4::anytime-v1::";
-    return `POST::${responseRevision}${url}::lang=${language}::timeout=${headers.get("x-maestro-query-timeout-ms") ?? ""}::${bodyStr}`;
+    return `POST::${responseRevision}${url}::lang=${language}::timeout=${headers.get("x-maestro-query-timeout-ms") ?? ""}::graph-profile=${headers.get("x-maestro-graph-server-profile") ?? ""}::${bodyStr}`;
   }
   return null;
 }
@@ -782,7 +782,7 @@ async function cachedFetchFctImpl(input: RequestInfo | URL, init?: RequestInit):
         if (typeof payload.queryXml === "string") queryXml = payload.queryXml;
       } catch { /* Non-FCT JSON requests have no compiler profile. */ }
     }
-    const address = /<query\\b[^>]*\\baddr\\s*=\\s*(["'])(.*?)\\1/i.exec(queryXml)?.[2]
+    const address = /<query\b[^>]*\baddr\s*=\s*(["'])(.*?)\1/i.exec(queryXml)?.[2]
       ?.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
     const at = address?.indexOf("@") ?? -1;
     const endpoint = at >= 0 ? address!.slice(at + 1).trim() : "";

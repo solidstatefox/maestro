@@ -125,6 +125,7 @@ export type FilterPaneDirectWorkspace = Pick<WorkspaceController,
   | "categoriesWidgetRef"
   | "categoryPageCount"
   | "categoryTreeAllCollapsed"
+  | "categoryTreeClock"
   | "categoryTreeRoots"
   | "categoryTreePages"
   | "selectedCategoryTreeRoots"

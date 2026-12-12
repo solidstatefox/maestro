@@ -1,4 +1,5 @@
 import { inheritQueryQueueObservation, observeAdmittedQuery, observeDispatchedQuery } from "./query-queue-observation";
+import { getCachedGraphServerCompilerProfile } from "@/lib/graph-server-compiler-profile-cache";
 import { actorQueryAllowed, getActorQueryAuthority, type QueryActorOwner } from "./app-lifecycle/actor-query-authority";
 import { observeProxyFetch, stopProxyQueryGeneration, resumeProxyQueryGeneration } from "@/lib/proxy-transport-observation";
 import { requireSparqlAttribution } from "@/lib/sparql-request-attribution";
@@ -772,6 +773,21 @@ async function cachedFetchFctImpl(input: RequestInfo | URL, init?: RequestInit):
     const resolved = resolveFctRequestTimeout(debugSource, init.body);
     if (resolved.timeoutMs !== undefined) requestHeaders.set("x-maestro-query-timeout-ms", String(resolved.timeoutMs));
     init = { ...init, body: resolved.body, headers: requestHeaders };
+    // The Sheet's validated Graph Server metadata is the sole compiler-profile
+    // source. No cached profile means the server compiler uses SPARQL 1.1.
+    let queryXml = resolved.body;
+    if (queryXml.trimStart().startsWith("{")) {
+      try {
+        const payload = JSON.parse(queryXml) as { queryXml?: unknown };
+        if (typeof payload.queryXml === "string") queryXml = payload.queryXml;
+      } catch { /* Non-FCT JSON requests have no compiler profile. */ }
+    }
+    const address = /<query\\b[^>]*\\baddr\\s*=\\s*(["'])(.*?)\\1/i.exec(queryXml)?.[2]
+      ?.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+    const at = address?.indexOf("@") ?? -1;
+    const endpoint = at >= 0 ? address!.slice(at + 1).trim() : "";
+    const profile = endpoint ? getCachedGraphServerCompilerProfile(endpoint) : null;
+    if (profile) requestHeaders.set("x-maestro-graph-server-profile", JSON.stringify(profile));
   } else {
     const timeoutMs = configuredTimeoutMs(debugSource);
     if (timeoutMs) requestHeaders.set("x-maestro-query-timeout-ms", String(timeoutMs));

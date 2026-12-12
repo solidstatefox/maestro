@@ -35,8 +35,12 @@ test("Record loader retains per-triple provenance and deduplicates source sets",
   assert.match(loader, /const linkedDataXml = data\.linkedData/);
   assert.match(loader, /const graphServerXml = data\.graphServer/);
   assert.match(loader, /linkedData: data\.linkedData/);
+  assert.match(loader, /selectPersonal\(personalQuery, personal, signal, "RecordLinkedDataCategories"\)/);
+  assert.match(loader, /data\.categoryProperties\?\.outgoing/);
   assert.match(controller, /persistLinkedDataRecordImport\(selectedUri, disjointTriples, request\.signal\)/);
-  assert.match(controller, /triple\.sources\.includes\("linked-data"\) && !triple\.sources\.includes\("graph-server"\)/);
+  assert.match(route, /triple\.sources\.has\("linked-data"\) && !triple\.sources\.has\("graph-server"\)/);
+  assert.match(route, /linkedDataImportTriples/);
+  assert.match(controller, /data\.linkedDataImportTriples/);
   assert.match(importer, /linkedDataRecordGraphIri/);
   assert.match(importer, /DROP SILENT GRAPH/);
   assert.match(importer, /prov#wasDerivedFrom/);

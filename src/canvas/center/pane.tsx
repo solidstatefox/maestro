@@ -380,7 +380,7 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                     </ToggleGroupItem>
                   ))}
                   </ToggleGroup>
-                  {isLoadingAlphabet && <span className="text-xs text-muted-foreground"><ElapsedStatus label="Fetching alphabet" category="alphabet" clockScope="alphabet" requestWaves={1} /></span>}
+                  {isLoadingAlphabet && <span className="text-xs text-muted-foreground"><ElapsedStatus label="Fetching alphabet" category="alphabet" operationClock={workspace.alphabetOperationClock ?? undefined} requestWaves={1} /></span>}
                   
                 </div>
               )}

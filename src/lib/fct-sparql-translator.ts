@@ -14,7 +14,7 @@ import type { TensorEvidenceProjection } from "./tensor/evidence";
 import { sankeyEvidencePaths } from "./sankey-evidence";
 import { fctVar, fctOutputVar, fctTextValueVar, fctTextPredicateVar, fctTextResourceTypeVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
 import { createFctIriContext, type FctIriContext } from "./fct-iri";
-import { buildVirtuosoPragmas, type VirtuosoPragma } from "./virtuoso-query-pragmas";
+import type { VirtuosoPragma } from "./virtuoso-query-pragmas";
 import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";
 import { createSparqlBuilder, type SparqlBuilder } from "./sparql-builder";
 

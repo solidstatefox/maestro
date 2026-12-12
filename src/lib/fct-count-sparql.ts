@@ -9,7 +9,6 @@ import { buildVirtuosoFullTextExpression } from "./virtuoso-full-text";
 import { guardedNumericRangeFilter, numericFacetBinding, NUMERIC_FACET_PROJECTION, isNativeNumericDatatype, isCoercibleNumericLexical } from "./virtuoso-numeric-coercion";
 import { fctCountVar, fctOutputCountVar, fctOutputColumnVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
 import { createFctIriContext } from "./fct-iri";
-import { buildVirtuosoPragmas } from "./virtuoso-query-pragmas";
 import { calendarLexicalFilter } from "./temporal-domain-bounds";
 import { getCachedGraphServerCompilerProfile } from "./graph-server-compiler-profile-cache";
 import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";

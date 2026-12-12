@@ -92,8 +92,6 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
   const iriRank=catalogue?rankOperation==="VirtuosoLongIriRank":Boolean(virtuoso&&caps?.iriRank);
   const allowTripleOptions=catalogue?tripleOperation==="VirtuosoInputOptions":virtuoso;
   const allowVendorDirectives=catalogue?prologueOperation==="VirtuosoDefinePragmas":virtuoso;
-  const hasInference=Boolean(virtuoso&&(caps?.customInferenceRuleSets||caps?.inferenceRuleSets.length));
-  const hasSameAs=Boolean(virtuoso&&caps?.sameAsValues.length);
   return Object.freeze({
     brand,majorVersion:major,
     buildTextMatch(text:string):SparqlTextMatchPlan {

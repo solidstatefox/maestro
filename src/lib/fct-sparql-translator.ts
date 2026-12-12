@@ -671,7 +671,7 @@ function fullTextPatterns(searchText: string, textProperty: string | undefined, 
   const matchPlan = builder.buildTextMatch(searchText);
   const strategy = matchPlan.kind === "virtuoso-bif-contains" ? "virtuoso-bif" : "portable-substring";
   const search = matchPlan.kind === "virtuoso-bif-contains" ? searchTerms(matchPlan.searchText) : null;
-  const tokens = searchText.match(/[\\p{L}\\p{N}_]+/gu) ?? [];
+  const tokens = searchText.match(/[\p{L}\p{N}_]+/gu) ?? [];
   if (!tokens.length || (strategy === "virtuoso-bif" && !search)) return null;
   const textObject = variable(fctTextValueVar(rootBinding).slice(1));
   const textPredicate = variable(fctTextPredicateVar(rootBinding).slice(1));

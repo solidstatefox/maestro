@@ -4,6 +4,7 @@
  * /service handler. The authenticated /sparql proxy remains the sole gateway and
  * enforces graph access. No independent authorization decision is made here. */
 import { inheritActorQueryAuthority } from "./app-lifecycle/actor-query-authority";
+import { GRAPH, resolveGraph } from "@/constants";
 import { bookmarkSaveUpdate } from "@/lib/bookmark-save-update";
 import { bookmarkMetadataUpdate } from "@/lib/bookmark-metadata-update";
 import { canonicalQueryIdentityXml } from "@/lib/query-identity";
@@ -85,8 +86,8 @@ async function postFavorites(request: Request, ctx: PersonalContext) {
 
     const historyId = typeof body.historyId === "string" ? body.historyId.trim() : "";
     const baseGraph = ctx.base;
-    const graph = iri(`${baseGraph}#history`);
-    const bookmarkGraph = iri(`${baseGraph}#bookmarks`);
+    const graph = iri(`${resolveGraph(GRAPH.HISTORY, baseGraph)}`);
+    const bookmarkGraph = iri(`${resolveGraph(GRAPH.BOOKMARKS, baseGraph)}`);
     const historyNs = `${MAESTRO_IDS_NS}history#`;
     const historyQuery = `${VFCT_NS}historyQueryXML`;
     const historyState = `${VFCT_NS}historyStateUrl`;
@@ -208,8 +209,8 @@ async function postFavorites(request: Request, ctx: PersonalContext) {
       const valuesFor = (source: string, predicate: string) => bindings
         .filter((row) => row.source?.value === source && row.predicate?.value === predicate)
         .map((row) => row.value?.value ?? "").filter(Boolean);
-      const historyGraphIri = `${baseGraph}#history`;
-      const bookmarkGraphIri = `${baseGraph}#bookmarks`;
+      const historyGraphIri = `${resolveGraph(GRAPH.HISTORY, baseGraph)}`;
+      const bookmarkGraphIri = `${resolveGraph(GRAPH.BOOKMARKS, baseGraph)}`;
       // Once bookmarked, the bookmark graph is authoritative: an absent
       // description or tag means the user cleared it, not "inherit History".
       const savedBookmark = valuesFor(bookmarkGraphIri, `${RDF_NS}type`).includes(`${BOOKMARK_NS}Bookmark`);
@@ -239,7 +240,7 @@ async function postFavorites(request: Request, ctx: PersonalContext) {
     // Portable RDF-term archive. Import always targets this user's personal
     // Bookmarks graph; the archive cannot select or override the destination.
     if (action === "exportBookmarks") {
-      const triples=await readRdfArchive(`${baseGraph}#bookmarks`,q=>selectPersonal(q,ctx,request.signal,"HistoryBookmarks:exportBookmarks","view",{tab:"personal",ribbon:"session"}),request.signal);
+      const triples=await readRdfArchive(`${resolveGraph(GRAPH.BOOKMARKS, baseGraph)}`,q=>selectPersonal(q,ctx,request.signal,"HistoryBookmarks:exportBookmarks","view",{tab:"personal",ribbon:"session"}),request.signal);
       const entries=bookmarkBatchEntries(triples);
       const blob=archiveZip([...entries,{name:"manifest.json",content:JSON.stringify({format:"maestro-bookmarks-rdf-json-batches",version:1,count:triples.length,batches:entries.length},null,2)}]);
       request.signal.throwIfAborted();if((await personalContext()).session!==ctx.session)throw new Error("Personal session changed.");
@@ -328,7 +329,7 @@ async function postFavorites(request: Request, ctx: PersonalContext) {
       if (!historyId || typeof body.title !== "string" || typeof body.description !== "string" || !Array.isArray(body.tags) || !body.tags.every(tag=>typeof tag==="string") || !(body.tagVocabulary === "skos" || body.tagVocabulary === "dcterms" || body.tagVocabulary === "scot")) return json({error:"Invalid Bookmark metadata."},{status:400});
       const exists = `ASK WHERE { GRAPH ${bookmarkGraph} { ${iri(historyId)} a <${BOOKMARK_NS}Bookmark> } }`;
       if (!await askPersonal(exists)) return json({error:"Bookmark no longer exists."},{status:404});
-      const update=bookmarkMetadataUpdate(`${baseGraph}#bookmarks`,historyId,{title:body.title,description:body.description,tags:body.tags as string[],tagVocabulary:body.tagVocabulary});
+      const update=bookmarkMetadataUpdate(`${resolveGraph(GRAPH.BOOKMARKS, baseGraph)}`,historyId,{title:body.title,description:body.description,tags:body.tags as string[],tagVocabulary:body.tagVocabulary});
       await updatePersonal(update,request.signal,undefined,"HistoryBookmarks:updateMetadata",ctx.session,"view",{tab:"personal",ribbon:"session"});
       if (!await askPersonal(exists)) return json({error:"Bookmark no longer exists."},{status:404});
       return json({updated:true,historyId});

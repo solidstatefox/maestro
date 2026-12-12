@@ -1,13 +1,13 @@
 import { getPersonalStatusGraph } from "@/lib/personal-status-graph";
+import { GRAPH, resolveGraph } from "@/constants";
 import { loadServerStatusMachines } from "@/lib/status-machine-server";
 import { STATUS_MUI, effectiveStatus, machineForTarget } from "@/lib/status-machine-runtime";
 import { createHash } from "node:crypto";
 import { canonicalQueryIdentityXml } from "@/lib/query-identity";
-import { getHistoryGraph, getUserGraph, getShapesGraph, graphForFile, askPersonalSparql, queryPersonalSparql, updatePersonalSparql } from "@/lib/personal-sparql";
+import { getUserGraph, getShapesGraph, graphForFile, askPersonalSparql, queryPersonalSparql, updatePersonalSparql } from "@/lib/personal-sparql";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 const SCHEMA = "https://schema.org/identifier";
-const POLICY_GRAPH_SUFFIX = "#policy-approvals";
 export type PolicyApprovalStatus = "Approved" | "Pending" | null;
 export type PolicyApprovalEntry = { uri: string; status: PolicyApprovalStatus; triggeredBy: string[]; lastRequestedBy?: string; lastRequestDate?: string; matchedRecord?: string; lastRequestHistory?: string; lastRequestComponent?: string };
 export type PolicyMatchContext = { component: string; queryXml: string; history?: string; record?: string };
@@ -20,7 +20,7 @@ function iri(value: string): string {
   if (!validPolicyIri(value)) throw new Error("Invalid RDF IRI for policy approval.");
   return `<${value}>`;
 }
-export const policyApprovalGraph = (request: Request): string => `${getUserGraph(request)}${POLICY_GRAPH_SUFFIX}`;
+export const policyApprovalGraph = (request: Request): string => resolveGraph(GRAPH.POLICY_APPROVALS, getUserGraph(request));
 const statusGraph = (request: Request): string => getPersonalStatusGraph(request);
 
 /** Approval-management requests require the calling FCT query to be saved as a bookmark.
@@ -30,7 +30,7 @@ export async function verifyApprovalBookmark(queryXml: string, request: Request)
   if (!queryXml || queryXml.length > 200000) return false;
   const canonical = canonicalQueryIdentityXml(queryXml);
   const hash = `sha256:${createHash("sha256").update(canonical, "utf8").digest("hex")}`;
-  const graph = `${getHistoryGraph(request).split("#", 1)[0]}#bookmarks`;
+  const graph = resolveGraph(GRAPH.BOOKMARKS, getUserGraph(request));
   return askPersonalSparql(`ASK WHERE { GRAPH ${iri(graph)} { ?bookmark <${SCHEMA}> ${JSON.stringify(hash)} } }`, 15000, request);
 }
 
@@ -109,7 +109,7 @@ export async function discoverPolicyApprovals(uris: string[], context: PolicyMat
   const values = policies.map(iri).join(" ");
   // A History ID can lag discovery while the visit is being saved. Record it
   // only if the URI genuinely exists in this user's own History graph.
-  const historyGraph = iri(`${getHistoryGraph(request).split("#", 1)[0]}#history`);
+  const historyGraph = iri(resolveGraph(GRAPH.HISTORY, getUserGraph(request)));
   const historyIsValid = context.history && context.queryXml.length <= 200000 ? await askPersonalSparql(`ASK WHERE { GRAPH ${historyGraph} {
     ${iri(context.history)} a <https://vos.openlinksw.com/owiki/wiki/VOS/VirtFacetBrowserAPIs#QueryHistoryVisit> ;
       <https://vos.openlinksw.com/owiki/wiki/VOS/VirtFacetBrowserAPIs#historyQueryXML> ${JSON.stringify(context.queryXml)} .

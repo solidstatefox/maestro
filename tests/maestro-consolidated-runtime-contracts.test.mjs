@@ -9,10 +9,13 @@ const read = (file) => readFileSync(new URL(`../${file}`,import.meta.url),'utf8'
 const queryCode = read('src/lib/uri-autocomplete-query.ts');
 const result = ts.transpileModule(queryCode,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2017}});
 const module = {exports:{}};
+const virtuosoProfile = { endpoint: "https://demo.openlinksw.com/sparql", software: {product:"Virtuoso",version:"07.20.3230"}, capabilities: {iriRank:true,bifContains:true,bifVector:true,bifSearchExcerpt:true,inferenceRuleSets:[],sameAsValues:[],ifpValues:[],spongerModes:[],spongerOnModes:[],customInferenceRuleSets:false} };
 vm.runInNewContext(result.outputText,{module,exports:module.exports,URL,require:(name)=>{
   if (name.endsWith('root-uri-policy')) return {isRootUriOrPrefix:(value)=>/^(?:https?|ftp):|^urn:|^www\./i.test(value)};
   if (name.endsWith('uri-autocomplete-settings')) return {readUriAutocompleteSettings:()=>({limit:10,timeoutSeconds:5})};
   if (name.endsWith('virtuoso-full-text')) return {buildVirtuosoFullTextExpression:(s)=>`"${s.toUpperCase()}"`};
+  if (name.endsWith('graph-server-compiler-profile-cache')) return {getCachedGraphServerCompilerProfile:(endpoint)=>endpoint===virtuosoProfile.endpoint?virtuosoProfile:null};
+  if (name.endsWith('sparql-fragment-factories')) return require('../src/lib/sparql-fragment-factories.ts');
   throw new Error(`Unexpected import ${name}`);
 }}, {filename:'uri-autocomplete-query.js'});
 const make = module.exports.createRootUriAutocompleteQuery;

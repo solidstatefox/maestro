@@ -28,7 +28,7 @@ function envelope(queryXml:string,fctXml:string,args:Record<string,string>,respo
     Object.entries(args).map(([k,v])=>`<mctx:argument name="${escapeXml(k)}">${escapeXml(v)}</mctx:argument>`).join("")+
     `</mctx:arguments><mctx:response>${responseXml}</mctx:response></mctx:context>`;
 }
-async function describeOperation(service:string,operation:string,signal?:AbortSignal):Promise<Operation> {
+async function describeOperation(service:string,operation:string,signal?:AbortSignal,operationClockId?:string):Promise<Operation> {
   const ctx=await personalContext();
   const graph=`${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`;
   const query=`PREFIX svc: <${SVC}> PREFIX rdf: <${RDF}>
@@ -41,7 +41,7 @@ SELECT ?endpoint ?method ?inputXslt ?outputXslt ?requires ?queryParam ?paramName
     OPTIONAL { <${operation}> svc:extract ?param . ?param svc:name ?paramName ; svc:pointer ?pointer . OPTIONAL { ?param svc:format ?bindingFormat } }
   }
 } LIMIT 150`;
-  const rows=await selectPersonal(query,ctx,signal,"client-record-service-invocation:describeOperation","view",{tab:"record",ribbon:"session"});
+  const rows=await selectPersonal(query,ctx,signal,"client-record-service-invocation:describeOperation","view",{tab:"record",ribbon:"session"},undefined,undefined,operationClockId);
   if(!rows.length)throw new Error("Service operation is not described in the personal policy graph.");
   const first=rows[0], op:Operation={uri:operation,endpoint:first.endpoint?.value??"",method:first.method?.value??"",
     inputXslt:first.inputXslt?.value??"",outputXslt:first.outputXslt?.value??"",requires:[],queryParams:[],extracts:[]};
@@ -54,7 +54,7 @@ SELECT ?endpoint ?method ?inputXslt ?outputXslt ?requires ?queryParam ?paramName
   return op;
 }
 export async function invokeClientRecordService(input:{service:string;operation:string;recordUri:string;
-  queryXml:string;fctXml:string;arguments:Record<string,string>},signal?:AbortSignal):Promise<ClientRecordServiceResult> {
+  queryXml:string;fctXml:string;arguments:Record<string,string>},signal?:AbortSignal,operationClockId?:string):Promise<ClientRecordServiceResult> {
   if(!safeRecordServiceIri(input.service)||!safeRecordServiceIri(input.operation)||!safeRecordServiceIri(input.recordUri))
     throw new Error("Invalid service or Record identifier.");
   if(input.queryXml.length>200000||input.fctXml.length>600000||XMLValidator.validate(input.queryXml)!==true||
@@ -63,7 +63,7 @@ export async function invokeClientRecordService(input:{service:string;operation:
   const args=input.arguments??{};
   if(Object.entries(args).length>30||Object.entries(args).some(([k,v])=>!(/^[A-Za-z][A-Za-z0-9_-]{0,40}$/.test(k))||typeof v!=="string"||v.length>400))
     throw new Error("Invalid service arguments.");
-  const op=await describeOperation(input.service,input.operation,signal);
+  const op=await describeOperation(input.service,input.operation,signal,operationClockId);
   if(op.method!=="GET")throw new Error("Only read-only HTTP GET service operations are enabled.");
   if(op.requires.some(key=>!args[key]))throw new Error("The service requires additional input identifiers.");
   const requestXml=await executeServiceXslt(op.inputXslt,envelope(input.queryXml,input.fctXml,args),input.recordUri);

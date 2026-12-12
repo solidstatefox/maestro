@@ -220,7 +220,8 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
                           const values = scope?.values.filter((value) => value.value && value.value !== "-") ?? [];
                           return values.length && scope ? {
                             display: values.map(value => value.type === "uri" ? toLabel(value.value, "OBJECT") : value.value).join(" "),
-                            bubbles: values.map(value => value.type === "uri" ? toLabel(value.value, "OBJECT") : value.value),
+                            bubbles: values.every(value => value.type !== "literal") ? values.map(value => value.type === "uri" ? toLabel(value.value, "OBJECT") : value.value) : undefined,
+                            literal: values.every(value => value.type === "literal"),
                             copy: values.map(value => value.value + (value.lang ? " @" + value.lang : "") + (value.datatype ? "^^" + value.datatype : "")).join(" | "),
                             termType: (values.length === 1 ? (values[0].type === "uri" ? "uri" : values[0].type === "bnode" ? "bnode" : "literal") : undefined) as MaestroDataCell["termType"],
                             datatype: values.length === 1 ? values[0].datatype : undefined,

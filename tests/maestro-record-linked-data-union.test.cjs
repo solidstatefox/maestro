@@ -7,7 +7,7 @@ test("Record always attempts bounded Linked Data lookup for URI resources and un
   const route = read("src/app/proxy/api/sparql/route.ts");
   const helper = read("src/lib/linked-data-description.ts");
   assert.match(route, /termType === "uri"[\s\S]*?fetchLinkedDataDescription\(iri as string, request\.signal\)/);
-  assert.match(route, /addTriple\(row\.subject,row\.predicate,row\.object,"graph-server"\)/);
+  assert.match(route, /addTriple\(subject as RecordBinding\s*,\s*predicate as RecordBinding\s*,\s*object as RecordBinding\s*,\s*"graph-server"\)/);
   assert.match(route, /addTriple\(linkedTerm\(triple\.subject\),linkedTerm\(triple\.predicate\),linkedTerm\(triple\.object\),"linked-data"\)/);
   assert.match(route, /existing\.sources\.add\(source\)/);
   assert.match(route, /const localBindings = graphServerError \? \[\] : parsed\?\.results\.bindings/);

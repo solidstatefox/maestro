@@ -202,7 +202,7 @@ export function OverviewPerspective({workspace}: {workspace: WorkspaceController
     void execute(async signal=>{
       try {
         const ctx=await personalContext();
-        const graph=ctx.base.replace(/\\/+$/,"")+"/void";
+        const graph=ctx.base.replace(/\/+$/,"")+"/void";
         const query="SELECT ?predicate ?object WHERE { GRAPH <"+graph+"> { <"+voidRecordGraph+"> ?predicate ?object . } } ORDER BY ?predicate ?object LIMIT 500";
         const rows=await selectPersonal(query,ctx,signal,"Overview:VoIDRecord","view",{tab:"analyze",ribbon:OVERVIEW_PERSPECTIVE_URI});
         signal.throwIfAborted();

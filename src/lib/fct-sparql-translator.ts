@@ -15,7 +15,7 @@ import { sankeyEvidencePaths } from "./sankey-evidence";
 import { fctVar, fctOutputVar, fctTextValueVar, fctTextPredicateVar, fctTextResourceTypeVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
 import { createFctIriContext, type FctIriContext } from "./fct-iri";
 import { buildVirtuosoPragmas, type VirtuosoPragma } from "./virtuoso-query-pragmas";
-import { createIriRankExpressionFactory, createTextExcerptFactory, createTextMatchFactory, type GraphServerCompilerProfile } from "./sparql-fragment-factories";
+import { createIriRankExpressionFactory, createSparqlFragmentFactories, type GraphServerCompilerProfile } from "./sparql-fragment-factories";
 
 type XmlNode = {
   name: string;
@@ -665,8 +665,8 @@ function entityRankOrder(term: SparqlTerm): SparqlOrder {
   return { expression: { kind: "function", name: "<LONG::IRI_RANK>", args: [termExpr(term)] }, direction: "DESC" };
 }
 
-function fullTextPatterns(searchText: string, textProperty: string | undefined, exact: boolean, typeFilter: string, rootBinding: string, iriContext: FctIriContext, serverProfile?: GraphServerCompilerProfile): SparqlPattern[] | null {
-  const strategy = createTextMatchFactory(serverProfile);
+function fullTextPatterns(searchText: string, textProperty: string | undefined, exact: boolean, typeFilter: string, rootBinding: string, iriContext: FctIriContext, factories: ReturnType<typeof createSparqlFragmentFactories>): SparqlPattern[] | null {
+  const strategy = factories.textMatch;
   const search = strategy === "virtuoso-bif" ? searchTerms(searchText) : null;
   const tokens = searchText.match(/[\\p{L}\\p{N}_]+/gu) ?? [];
   if (!tokens.length || (strategy === "virtuoso-bif" && !search)) return null;
@@ -1367,6 +1367,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
   const queryNamespaces = collectFctXmlNamespaces(parsed.query);
   const iriContext = createFctIriContext(queryNamespaces);
   const root = toNode("query", parsed.query, {}, iriContext);
+  const fragmentFactories = createSparqlFragmentFactories(serverProfile);
   const findView = (nodes: XmlNode[]): XmlNode | null => {
     for (const node of nodes) {
       if (node.name === "view") return node;
@@ -1592,7 +1593,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
     if (innerErrors.length) throw new Error(innerErrors.join(" "));
     const subText = cloned.children.find(child => child.name === "text");
     const search = subText?.text.trim() ?? "";
-    if (search) innerWhere.unshift(...(fullTextPatterns(search,subText?.attributes.property,subText?.attributes.exact === "true",subText?.attributes.type ?? "", rootId, iriContext, serverProfile) ?? []));
+    if (search) innerWhere.unshift(...(fullTextPatterns(search,subText?.attributes.property,subText?.attributes.exact === "true",subText?.attributes.type ?? "", rootId, iriContext, fragmentFactories) ?? []));
     if (!innerWhere.some(pattern=>["triple","full-text","graph","quad-map","union"].includes(pattern.kind)))
       innerWhere.unshift({kind:"triple",subject:variable(rootId),predicate:variable("maestroAnyPredicate"),object:variable("maestroAnyValue")});
     return {kind:"select",directives:[],distinct:true,
@@ -1660,7 +1661,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
   const describeLiteral = view === FCT_VIEW_TYPES.DESCRIBE && Boolean(rootLiteralNode) &&
     !root.children.some((node) => node.name === "property" || node.name === "property-of");
   const textNodeProperty = textNode?.attributes.property;
-  const textPatterns = searchText ? fullTextPatterns(searchText, textNodeProperty, textNode?.attributes.exact === "true", textNode?.attributes.type ?? "", rootId, iriContext, serverProfile) : null;
+  const textPatterns = searchText ? fullTextPatterns(searchText, textNodeProperty, textNode?.attributes.exact === "true", textNode?.attributes.type ?? "", rootId, iriContext, fragmentFactories) : null;
   if (searchText && !textPatterns) throw new Error("The text search contains no searchable terms.");
   const where: SparqlPattern[] = [...(textPatterns ?? []), ...constraints];
   // A fixed subject expressed by a top-level <value> still needs a triple
@@ -2572,7 +2573,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const projections: SparqlProjection[] = [{ expression: termExpr(target), as: outputVariable("c1") }];
     if (searchText && textPatterns) {
       const tokens = searchText.match(/[\\p{L}\\p{N}_]+/gu) ?? [];
-      const excerptStrategy = createTextExcerptFactory(serverProfile);
+      const excerptStrategy = fragmentFactories.textExcerpt;
       const vector: SparqlExpression = { kind: "function", name: "bif:vector", args: tokens.map((token) => termExpr(literalTerm(token.toUpperCase()))) };
       projections.push({ expression: textNode?.attributes.exact === "true" || excerptStrategy !== "virtuoso-excerpt"
         ? { kind: "function", name: "STR", args: [termExpr(privateVariable("text_value"))] }

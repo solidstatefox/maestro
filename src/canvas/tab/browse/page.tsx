@@ -33,7 +33,7 @@ export function BrowseResultsCanvas({ workspace }: { workspace: WorkspaceControl
  const { renderScopeValueBadge } = createBreadcrumbRenderers(workspace);
  const rootId = workspace.queryTree.attributes.id ?? "s1";
  const rootLabelProperties = workspace.queryTree.children.filter(node =>
-   node.name === "property" && node.attributes.isLabel === "true" &&
+   node.name === "property" && /^(true|1|yes)$/i.test(node.attributes.isLabel ?? "") &&
    /^[a-z][a-z0-9]*$/.test(node.id) && Boolean(node.attributes.iri));
  const labelSortExpression = rootLabelProperties.length
    ? `ROOT_LABEL(?${rootId},${rootLabelProperties.map(node => `?${node.id}`).join(",")})`

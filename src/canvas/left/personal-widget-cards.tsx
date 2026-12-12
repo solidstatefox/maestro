@@ -513,7 +513,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                           </div>
                         </div>
                       )}
-                      {orderedValues.length > FACET_PAGE_SIZE && (
+                      {unselectedValues.length > FACET_PAGE_SIZE && (
                         <div className="mt-2 mb-2 flex items-center justify-between gap-2 px-1 text-xs">
                           <button
                             type="button"

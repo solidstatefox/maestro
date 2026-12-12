@@ -220,6 +220,6 @@ export async function fetchLinkedDataDescription(iri: string, requestSignal: Abo
       `Accept sent: ${ACCEPT}`,
       `Cause: ${timedOut ? `request timed out after ${REQUEST_TIMEOUT_MS / 1000} seconds` : cause}`,
     ];
-    return { status: "failed", requestedUrl: iri, finalUrl: responseUrl || current.toString(), triples: [], error: diagnostic.join("\\n") };
+    return { status: "failed", requestedUrl: iri, finalUrl: responseUrl || current.toString(), triples: [], error: diagnostic.join("\n") };
   }
 }

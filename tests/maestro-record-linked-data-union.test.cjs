@@ -21,11 +21,11 @@ test("Record performs bounded Linked Data lookup only when opted in and unions R
   assert.doesNotMatch(helper, /dbpedia/i);
   assert.match(helper, /const triples = parsed;/);
   assert.match(helper, /application\/ld\+json/);
-  assert.match(helper, /Stage: \\$\{stage\\}/);
-  assert.match(helper, /Redirects: \\$\{redirects/);
-  assert.match(helper, /Content-Type: \\$\{responseContentType/);
-  assert.match(helper, /Accept sent: \\$\{ACCEPT\\}/);
-  assert.match(helper, /HTTP response: \\$\{responseStatus/);
+  assert.ok(helper.includes("Stage: ${stage}."));
+  assert.ok(helper.includes("Redirects: ${redirects.length"));
+  assert.ok(helper.includes("Content-Type: ${responseContentType"));
+  assert.ok(helper.includes("Accept sent: ${ACCEPT}"));
+  assert.ok(helper.includes("HTTP response: ${responseStatus"));
 });
 
 test("Record loader retains per-triple provenance and deduplicates source sets", () => {
@@ -70,4 +70,20 @@ test("Record loader retains per-triple provenance and deduplicates source sets",
   assert.match(pane, /ExternalLink className="size-4"/);
   assert.match(pane, /setIncludeLinkedData\(value => !value\)/);
 
+});
+
+test("Record dereference failures expose transport diagnostics and Personal facets mirror Categories layout", () => {
+  const theme = read("src/components/theme-provider.tsx");
+  const bootstrap = read("src/app/layout.tsx");
+  const personal = read("src/canvas/left/personal-widget-cards.tsx");
+  const styles = read("src/app/globals.css");
+  assert.match(theme, /storedVisual\) \? storedVisual : "moxie"/);
+  assert.match(theme, /storedMode\) \? storedMode : "dark"/);
+  assert.match(bootstrap, /storedTheme\) \? storedTheme : "moxie"/);
+  assert.match(bootstrap, /storedMode\) \? storedMode : "dark"/);
+  assert.match(personal, /const selectedValues = orderedValues\.filter/);
+  assert.match(personal, /const unselectedValues = orderedValues\.filter/);
+  assert.match(personal, /mx-0 mt-2 mb-2 rounded-md border border-border\/70 bg-background\/80 p-2/);
+  assert.match(personal, /mt-2 mb-2 flex items-center justify-between gap-2 px-1 text-xs/);
+  assert.match(styles, /#record_button_bar button \{ border-radius: 0\.375rem; \}/);
 });

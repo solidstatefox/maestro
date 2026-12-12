@@ -20,7 +20,7 @@ import { isVirtuosoAnytime, virtuosoAnytimeMessage, anytimeResponseHeaders } fro
 import { fetchVirtuosoRead } from "@/lib/virtuoso-read-transport";
 import { inspectPersonalUpdateGraphs, hasExplicitPersonalUpdateTemplates, explicitPersonalGraphDropTarget, personalUpdateLengthLimit } from "@/lib/personal-update-graph-guard";
 import { isBoundedReadOnlySparql } from "@/lib/sparql-read-guard";
-import { discoverLinkedDataCategoryProperties, fetchLinkedDataDescription, type LinkedDataDescription } from "@/lib/linked-data-description";
+import { discoverDereferencedCategoryProperties, fetchDereferencedData, type DereferencedData } from "@/lib/linked-data-description";
 import { normalizeRdfBinding, rdfTripleIdentity, rdfTripleSetDifference } from "@/lib/rdf-term-identity";
 
 const privateUpstreamDiagnosticHeader = /^(?:set-cookie|set-cookie2|authorization|proxy-authorization|proxy-authenticate|www-authenticate|x-api-key|x-auth-token|x-access-token|x-maestro-iteracompute-key|connection|transfer-encoding|keep-alive|trailer|upgrade)$/i;
@@ -578,11 +578,14 @@ async function handlePost(request: Request) {
             ?recordType <http://www.w3.org/2000/01/rdf-schema#subClassOf>* <${typeFilter}> .
           }`
         : "";
-      // Start Category dereferencing while the graph-server Record SELECT runs.
+      // Start both dereferencing requests while the graph-server Record SELECT runs.
       // Its result is applied after the SELECT so a slow/unavailable LOD host
       // never delays or suppresses the local Record description.
-      const categoryLinkedDataPromise: Promise<LinkedDataDescription> = typeof typeFilter === "string"
-        ? fetchLinkedDataDescription(typeFilter, request.signal)
+      const categoryDereferencedDataPromise: Promise<DereferencedData> = typeof typeFilter === "string"
+        ? fetchDereferencedData(typeFilter, request.signal)
+        : Promise.resolve({ status: "skipped", requestedUrl: "", triples: [] });
+      const dereferencedDataPromise: Promise<DereferencedData> = termType === "uri" && includeLinkedData === true
+        ? fetchDereferencedData(iri as string, request.signal)
         : Promise.resolve({ status: "skipped", requestedUrl: "", triples: [] });
       const outgoingSchemaFilter = "";
       const incomingSchemaFilter = "";
@@ -653,15 +656,10 @@ async function handlePost(request: Request) {
       if (response?.status === 200 && !partialUpstream && parsed && hasRecordColumns) setQueryCache(result!.key, responseText);
       const localBindings = graphServerError ? [] : parsed?.results.bindings ?? [];
 
-      // Linked Data dereferencing is an explicitly opted-in additive
-      // source for URI Records; a dereference failure never discards the
-      // graph-server-backed Record.
-      const linkedDataPromise: Promise<LinkedDataDescription> = termType === "uri" && includeLinkedData === true
-        ? fetchLinkedDataDescription(iri as string, request.signal)
-        : Promise.resolve({ status: "skipped", requestedUrl: "", triples: [] });
-      const [linkedData, categoryLinkedData] = await Promise.all([linkedDataPromise, categoryLinkedDataPromise]);
+      // Both lookups are additive: failure never discards the graph-server Record.
+      const [dereferencedData, categoryDereferencedData] = await Promise.all([dereferencedDataPromise, categoryDereferencedDataPromise]);
       const categoryProperties = typeof typeFilter === "string"
-        ? discoverLinkedDataCategoryProperties(categoryLinkedData, typeFilter)
+        ? discoverDereferencedCategoryProperties(categoryDereferencedData, typeFilter)
         : { outgoing: [] as string[], incoming: [] as string[] };
       const categoryOutgoing = new Set(categoryProperties.outgoing);
       const categoryIncoming = new Set(categoryProperties.incoming);
@@ -669,7 +667,7 @@ async function handlePost(request: Request) {
       type RecordBinding = { type: string; value: string; datatype?: string; "xml:lang"?: string };
       const merged = new Map<string, { subject: RecordBinding; predicate: RecordBinding; object: RecordBinding; sources: Set<string> }>();
       const graphServerTriples: Array<{subject:RecordBinding;predicate:RecordBinding;object:RecordBinding}> = [];
-      const linkedDataTriples: Array<{subject:RecordBinding;predicate:RecordBinding;object:RecordBinding}> = [];
+      const dereferencedTriples: Array<{subject:RecordBinding;predicate:RecordBinding;object:RecordBinding}> = [];
       const addTriple = (subject: RecordBinding, predicate: RecordBinding, object: RecordBinding, source: string) => {
         const normalizedSubject = normalizeRdfBinding(subject), normalizedPredicate = normalizeRdfBinding(predicate), normalizedObject = normalizeRdfBinding(object);
         const key = rdfTripleIdentity({subject:normalizedSubject,predicate:normalizedPredicate,object:normalizedObject});
@@ -693,12 +691,18 @@ async function handlePost(request: Request) {
         ...(term.datatype?.value ? {datatype:term.datatype.value} : {}),
         ...(term.language ? {"xml:lang":term.language} : {}),
       });
-      for (const triple of linkedData.triples) {
+      for (const triple of dereferencedData.triples) {
         const imported = {subject:linkedTerm(triple.subject),predicate:linkedTerm(triple.predicate),object:linkedTerm(triple.object)};
-        linkedDataTriples.push(imported);
-        addTriple(imported.subject,imported.predicate,imported.object,"linked-data");
+        dereferencedTriples.push(imported);
+        addTriple(imported.subject,imported.predicate,imported.object,"dereferenced-data");
       }
-      const linkedDataImportTriples = rdfTripleSetDifference(linkedDataTriples, graphServerTriples);
+      const describeTriples = graphServerTriples.map(triple => ({
+        subject: normalizeRdfBinding(triple.subject), predicate: normalizeRdfBinding(triple.predicate), object: normalizeRdfBinding(triple.object),
+      }));
+      const normalizedDereferencedTriples = dereferencedTriples.map(triple => ({
+        subject: normalizeRdfBinding(triple.subject), predicate: normalizeRdfBinding(triple.predicate), object: normalizeRdfBinding(triple.object),
+      }));
+      const dereferencedTripleDelta = rdfTripleSetDifference(normalizedDereferencedTriples, describeTriples);
       const bindings = [...merged.values()]
         .filter(triple => {
           if (!categoryPropertyFilterActive) return true;
@@ -726,15 +730,15 @@ async function handlePost(request: Request) {
         ...(parsed ?? {head:fallbackHead,results:{bindings:[]}}),
         head:{...baseHead,vars:[...baseHead.vars,"source"]},
         results:{...baseResults,bindings},
-        linkedDataImportTriples,
+        describeTriples, dereferencedTriples: normalizedDereferencedTriples, dereferencedTripleDelta,
         incomplete:focusedFallback || partialUpstream || Boolean(graphServerError),
         query,
         graphServer:{status:graphServerError ? "failed" : partialUpstream ? "partial" : "complete",...(response ? {httpStatus:response.status} : {}),...(graphServerError ? {error:graphServerError} : {})},
-        linkedData:{status:linkedData.status,requestedUrl:linkedData.requestedUrl,finalUrl:linkedData.finalUrl,
-          tripleCount:linkedData.triples.length,...(linkedData.error?{error:linkedData.error}:{})},
-        categoryLinkedData:{status:categoryLinkedData.status,requestedUrl:categoryLinkedData.requestedUrl,
-          finalUrl:categoryLinkedData.finalUrl,outgoingPropertyCount:categoryProperties.outgoing.length,
-          incomingPropertyCount:categoryProperties.incoming.length,...(categoryLinkedData.error?{error:categoryLinkedData.error}:{})},
+        dereferencedData:{status:dereferencedData.status,requestedUrl:dereferencedData.requestedUrl,finalUrl:dereferencedData.finalUrl,
+          tripleCount:dereferencedData.triples.length,...(dereferencedData.error?{error:dereferencedData.error}:{})},
+        categoryDereferencedData:{status:categoryDereferencedData.status,requestedUrl:categoryDereferencedData.requestedUrl,
+          finalUrl:categoryDereferencedData.finalUrl,outgoingPropertyCount:categoryProperties.outgoing.length,
+          incomingPropertyCount:categoryProperties.incoming.length,...(categoryDereferencedData.error?{error:categoryDereferencedData.error}:{})},
         categoryProperties,
       }, {
         headers: { "Cache-Control": "no-store", ...(response ? sparqlResponseHeaders(response, partialUpstream || Boolean(graphServerError)) : {}) },

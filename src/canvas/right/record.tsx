@@ -5,6 +5,7 @@ import { sanitizeDownloadFilename } from "@/lib/download-filename";
 
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from "react";
 import type { MaestroRecordSessionController } from "@/lib/app-lifecycle/record-session";
+import type { MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 
 /** State and graph-provenance selection shared by Record subviews. */
 import { createBlankNodeRecordContext, type RecordValueTerm, type BlankNodeRecord } from "@/lib/bnode";
@@ -64,7 +65,7 @@ export function useRecordCoreState() {
 }
 
 export type RecordService = { uri: string; label: string; operations: { uri: string; label: string; requires: string[] }[] };
-export type ServiceResult = { html: string; error: string; loading: boolean; name: string };
+export type ServiceResult = { html: string; error: string; loading: boolean; name: string; operationClock?: MaestroOperationClock };
 
 /** Renderer state shared by Record default, format, and service views. */
 export function useRecordPresentationState(lifecycle: MaestroRecordSessionController) {

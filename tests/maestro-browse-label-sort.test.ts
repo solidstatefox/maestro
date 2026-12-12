@@ -3,7 +3,7 @@ import test from "node:test";
 import { compileFctXmlToSparql } from "../src/lib/fct-sparql-translator";
 import { readFileSync } from "node:fs";
 
-const query = (sort = "") => `<query id="a">
+const query = (sort = "") => `<query id="a" addr="@https://example.org/sparql">
   <property id="b" iri="urn:example:displayName" isLabel="true"/>
   <property id="d" iri="urn:example:alternateName" isLabel="yes"/>
   <view id="v" type="list" limit="25" offset="0" ${sort}/>

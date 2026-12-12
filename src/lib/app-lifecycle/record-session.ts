@@ -4,7 +4,7 @@ import { createMaestroOperationClock, type MaestroOperationClock } from "@/lib/m
 /** Record sessions own lifecycle only; the immutable FCT SELECT, policy RDF,
  * SHACL report and sanitized XSLT HTML remain in their existing data stores.
  * Keys are supplied by the existing Record identity and request scope. */
-export type RecordOperation = "description" | "policy" | "format" | "validation";
+export type RecordOperation = "description" | "graphs" | "authors" | "policy" | "format" | "validation";
 export type RecordOperationPhase = "idle" | "loading" | "ready" | "failed";
 type RecordContext = {
   key: string;
@@ -18,10 +18,10 @@ export type RecordSessionEvent =
   | { type: "OP_FAILED"; key: string; operation: RecordOperation; error: string; requestId?: string }
   | { type: "ERROR_CLEARED"; key: string; operation: RecordOperation }
   | { type: "CLOSE" };
-const phases = (): RecordContext["phases"] => ({ description: "idle", policy: "idle", format: "idle", validation: "idle" });
-const errors = (): RecordContext["errors"] => ({ description: "", policy: "", format: "", validation: "" });
+const phases = (): RecordContext["phases"] => ({ description: "idle", graphs: "idle", authors: "idle", policy: "idle", format: "idle", validation: "idle" });
+const errors = (): RecordContext["errors"] => ({ description: "", graphs: "", authors: "", policy: "", format: "", validation: "" });
 const blank = (key = ""): RecordContext => ({
-  key, phases: phases(), errors: errors(), requestIds: { description: "", policy: "", format: "", validation: "" },
+  key, phases: phases(), errors: errors(), requestIds: { description: "", graphs: "", authors: "", policy: "", format: "", validation: "" },
 });
 const matchesRequest = (context: RecordContext, event: { operation: RecordOperation; requestId?: string }) =>
   event.requestId === undefined || context.requestIds[event.operation] === event.requestId;
@@ -89,7 +89,7 @@ export function createMaestroRecordSessionController() {
   // not durable Record data. Record identity and operation phases remain in XState.
   const requests = new Map<RecordOperation, { key: string; abort: AbortController }>();
   const makeClocks = (): Record<RecordOperation, MaestroOperationClock> => ({
-    description: createMaestroOperationClock(), policy: createMaestroOperationClock(),
+    description: createMaestroOperationClock(), graphs: createMaestroOperationClock(), authors: createMaestroOperationClock(), policy: createMaestroOperationClock(),
     format: createMaestroOperationClock(), validation: createMaestroOperationClock(),
   });
   let clocks: Record<RecordOperation, MaestroOperationClock> | null = null;

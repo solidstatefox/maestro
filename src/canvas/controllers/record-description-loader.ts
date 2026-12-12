@@ -77,7 +77,7 @@ export function mergeRecordFormatterTriples(
   const keyOf = (triple: RecordFormatterTriple) => [
     triple.subject, triple.subjectType, triple.predicate, triple.object,
     triple.objectType, triple.datatype ?? "", triple.lang ?? "",
-  ].join("\\u0000");
+  ].join("\u0000");
   const merged = new Map<string, RecordFormatterTriple>();
   for (const triple of [...describeTriples, ...dereferenceTriples]) {
     const key = keyOf(triple);

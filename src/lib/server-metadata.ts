@@ -294,8 +294,8 @@ const EMPTY_COMPILER_CAPABILITIES: GraphServerCompilerCapabilities = {
   customInferenceRuleSets: false,
 };
 export type GraphServerMetadata = {
-  schemaVersion: 3; endpoint: string; discoveredAt: string; software: GraphServerSoftware;
-  compilerCapabilities?: GraphServerCompilerCapabilities;
+  schemaVersion: 4; endpoint: string; discoveredAt: string; software: GraphServerSoftware;
+  compilerCapabilities: GraphServerCompilerCapabilities;
   reasoning: GraphServerReasoningCapabilities;
   bif: { complete: boolean; functionCount: number; registryFunctionCount?: number; functions: BifFunctionMetadata[]; issues?: { index: number; name: string; reason: string }[] };
   responseDigest: string;
@@ -446,7 +446,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     software = graphDb ?? { product: "Generic SPARQL Server", version: null, buildDate: "" };
     onSoftware?.(software);
     const discoveredAt = new Date().toISOString();
-    const payload = { schemaVersion: 3 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES,
+    const payload = { schemaVersion: 4 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES,
       compilerCapabilities: EMPTY_COMPILER_CAPABILITIES,
       bif: { complete: true, functionCount: 0, registryFunctionCount: 0, functions: [] as BifFunctionMetadata[], issues: [] as {index:number;name:string;reason:string}[] },
       responseDigest: await digestText(message) };
@@ -465,7 +465,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     software = graphDb ?? { product: "Generic SPARQL Server", version: null, buildDate: "" };
     onSoftware?.(software);
     const discoveredAt = new Date().toISOString();
-    const payload = { schemaVersion: 3 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES,
+    const payload = { schemaVersion: 4 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES,
       compilerCapabilities: EMPTY_COMPILER_CAPABILITIES,
       bif: { complete: true, functionCount: 0, registryFunctionCount: 0, functions: [] as BifFunctionMetadata[], issues: [] as {index:number;name:string;reason:string}[] },
       responseDigest: await digestText(JSON.stringify(software)) };
@@ -510,7 +510,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   // Do not infer it again from the registry count response.
   if (count === 0) {
     const discoveredAt = new Date().toISOString();
-    const payload = { schemaVersion: 3 as const, endpoint, discoveredAt, software, reasoning, compilerCapabilities,
+    const payload = { schemaVersion: 4 as const, endpoint, discoveredAt, software, reasoning, compilerCapabilities,
       bif: { complete: true, functionCount: 0, registryFunctionCount: 0, functions: [] as BifFunctionMetadata[], issues: [] as {index:number;name:string;reason:string}[] },
       responseDigest: await digestText(countResult.__responseDigest ?? "") };
     return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
@@ -646,7 +646,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     }
   }
   const discoveredAt = new Date().toISOString();
-  const payload = { schemaVersion: 3 as const, endpoint, discoveredAt, software, reasoning, compilerCapabilities,
+  const payload = { schemaVersion: 4 as const, endpoint, discoveredAt, software, reasoning, compilerCapabilities,
     bif: { complete: bifIssues.length === 0 && functions.length === count, functionCount: functions.length,
       registryFunctionCount: count, functions, issues: bifIssues },
     responseDigest: await digestText(responseDigests.join("\n")) };
@@ -654,7 +654,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
 }
 const graphServerMetadataCache = new Map<string, GraphServerMetadata>();
 const graphServerMetadataLoads = new Map<string, Promise<GraphServerMetadata>>();
-const GRAPH_SERVER_METADATA_STORAGE_PREFIX = "maestro-graph-server-metadata-v3:";
+const GRAPH_SERVER_METADATA_STORAGE_PREFIX = "maestro-graph-server-metadata-v4:";
 function graphServerMetadataStorageKey(endpoint: string): string {
   return GRAPH_SERVER_METADATA_STORAGE_PREFIX + encodeURIComponent(endpoint.trim());
 }
@@ -662,22 +662,22 @@ function graphServerMetadataStorageKey(endpoint: string): string {
 /** Completed catalogs survive query changes, facet additions, and component remounts. */
 export function getCachedGraphServerMetadata(endpoint: string): GraphServerMetadata | null {
   const metadata = graphServerMetadataCache.get(endpoint.trim()) ?? null;
-  return metadata?.schemaVersion === 3 ? metadata : null;
+  return metadata?.schemaVersion === 4 ? metadata : null;
 }
 
 /** Hydrate or replace the process-local catalog from a validated source. */
 export function rememberGraphServerMetadata(metadata: GraphServerMetadata): void {
-  if (metadata.schemaVersion !== 3 || metadata.reasoning?.complete !== true || metadata.bif.functionCount !== metadata.bif.functions.length)
+  if (metadata.schemaVersion !== 4 || metadata.reasoning?.complete !== true || metadata.bif.functionCount !== metadata.bif.functions.length)
     throw new Error("Graph Server metadata must have a consistent validated BIF function count before caching.");
   graphServerMetadataCache.set(metadata.endpoint.trim(), metadata);
   const profile: GraphServerCompilerProfile = { endpoint: metadata.endpoint, software: metadata.software,
-    capabilities: metadata.compilerCapabilities ?? EMPTY_COMPILER_CAPABILITIES };
+    capabilities: metadata.compilerCapabilities };
   rememberGraphServerCompilerProfile(profile);
 }
 
 function validateGraphServerMetadata(metadata: GraphServerMetadata, endpoint: string): Promise<boolean> {
-  if (metadata.schemaVersion !== 3 || metadata.endpoint !== endpoint ||
-      (metadata.compilerCapabilities !== undefined && (
+  if (metadata.schemaVersion !== 4 || metadata.endpoint !== endpoint ||
+      (!metadata.compilerCapabilities || (
         !["iriRank","bifContains","bifVector","bifSearchExcerpt","customInferenceRuleSets"].every(key => typeof metadata.compilerCapabilities?.[key as keyof GraphServerCompilerCapabilities] === "boolean") ||
         !["inferenceRuleSets","sameAsValues","ifpValues","spongerModes","spongerOnModes"].every(key => Array.isArray(metadata.compilerCapabilities?.[key as keyof GraphServerCompilerCapabilities]))
       )) ||
@@ -718,7 +718,7 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
   onPhase?: (phase: string) => void): Promise<GraphServerMetadata> {
   const key = endpoint.trim();
   const cached = graphServerMetadataCache.get(key);
-  if (cached?.schemaVersion === 3) return Promise.resolve(cached);
+  if (cached?.schemaVersion === 4) return Promise.resolve(cached);
   const current = graphServerMetadataLoads.get(key);
   if (current) return current;
   const pending = (async () => {
@@ -868,7 +868,7 @@ export async function readPersistedGraphServerMetadata(endpoint: string, signal:
   if (typeof json !== "string" || typeof digest !== "string") return null;
   try {
     const parsed = decodePersistedMetadata(json);
-    if (parsed.schemaVersion !== 3 || parsed.endpoint !== endpoint ||
+    if (parsed.schemaVersion !== 4 || parsed.endpoint !== endpoint ||
         parsed.reasoning?.complete !== true || !Array.isArray(parsed.reasoning.inferenceRuleSets) || !Array.isArray(parsed.reasoning.sameAsValues) || !Array.isArray(parsed.reasoning.ifpValues) || !Array.isArray(parsed.reasoning.spongerModes) || typeof parsed.bif?.complete !== "boolean" || !Array.isArray(parsed.bif.functions) ||
         parsed.bif.functionCount !== parsed.bif.functions.length ||
         (parsed.bif.registryFunctionCount !== undefined && (!Number.isSafeInteger(parsed.bif.registryFunctionCount) || parsed.bif.registryFunctionCount < parsed.bif.functionCount)) ||

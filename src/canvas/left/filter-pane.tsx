@@ -534,7 +534,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                               onSelect: () => { setGraphsPage(0); setGraphSort("label-desc"); } },
                           ]}/>
                           <span className="ml-auto shrink-0 text-xs text-muted-foreground" aria-live="polite">
-                            {isLoadingGraphs ? <ElapsedStatus label="Updating…" category="graphs" clockScope="graphs" /> : shortenCount(graphFacets.length)}
+                            {isLoadingGraphs ? <ElapsedStatus label="Updating…" category="graphs" operationClock={workspace.facetRequests.getClock("graphs")} /> : shortenCount(graphFacets.length)}
                           </span>
                         </div>
                       </header>

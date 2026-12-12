@@ -856,7 +856,9 @@ async function handlePost(request: Request) {
     const candidate = JSON.parse(request.headers.get("x-maestro-graph-server-profile") ?? "null") as GraphServerCompilerProfile | null;
     if (candidate && typeof candidate.endpoint === "string" && typeof candidate.software?.product === "string" &&
         (candidate.software.version === null || typeof candidate.software.version === "string") &&
-        candidate.capabilities && ["iriRank","bifContains","bifVector","bifSearchExcerpt"].every(key => typeof candidate.capabilities[key as keyof typeof candidate.capabilities] === "boolean"))
+        candidate.capabilities &&
+        ["iriRank","bifContains","bifVector","bifSearchExcerpt","customInferenceRuleSets"].every(key => typeof candidate.capabilities[key as keyof typeof candidate.capabilities] === "boolean") &&
+        ["inferenceRuleSets","sameAsValues","ifpValues","spongerModes","spongerOnModes"].every(key => Array.isArray(candidate.capabilities[key as keyof typeof candidate.capabilities])))
       serverProfile = candidate;
   } catch { /* Missing or malformed Sheet metadata selects portable SPARQL 1.1. */ }
   const compileWithOrderPreference = (includeOrder: boolean, ...args: Parameters<typeof compileFctXmlBase>) =>

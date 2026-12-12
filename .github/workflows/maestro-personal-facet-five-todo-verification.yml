@@ -18,6 +18,7 @@ on:
       - 'src/components/theme-toggle.tsx'
       - 'src/components/theme-provider.tsx'
       - 'tests/maestro-personal-facet-five-todos.test.mjs'
+      - 'tests/maestro-analyze-literal-monospace.test.cjs'
       - 'tests/maestro-temporal-domain-carrier.test.mjs'
       - 'tests/maestro-theme-selector-preview.test.mjs'
       - 'tests/maestro-personal-temporal-pagination-scope.test.mjs'
@@ -59,3 +60,5 @@ jobs:
         run: npx tsc --noEmit
       - name: Run shortlist regression tests
         run: node --import tsx --test tests/maestro-personal-facet-five-todos.test.mjs tests/maestro-temporal-domain-carrier.test.mjs tests/maestro-theme-selector-preview.test.mjs tests/maestro-personal-temporal-pagination-scope.test.mjs
+      - name: Analyze Table literal typography regressions
+        run: node --test tests/maestro-analyze-literal-monospace.test.cjs

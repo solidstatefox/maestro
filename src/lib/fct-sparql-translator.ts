@@ -15,7 +15,7 @@ import { sankeyEvidencePaths } from "./sankey-evidence";
 import { fctVar, fctOutputVar, fctTextValueVar, fctTextPredicateVar, fctTextResourceTypeVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
 import { createFctIriContext, type FctIriContext } from "./fct-iri";
 import { buildVirtuosoPragmas, type VirtuosoPragma } from "./virtuoso-query-pragmas";
-import { createIriRankExpressionFactory, createSparqlFragmentFactories, type GraphServerCompilerProfile } from "./sparql-fragment-factories";
+import { createIriRankExpressionFactory, createIriRankFactory, createSparqlFragmentFactories, type GraphServerCompilerProfile } from "./sparql-fragment-factories";
 
 type XmlNode = {
   name: string;
@@ -2063,10 +2063,8 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       return false; // FILTER, BIND and NOT EXISTS alone cannot select a named graph.
     });
     graphDiscoveryHasSourcePattern = hasSourcePattern(discoveryWhere);
-    // A full-graph GROUP BY and MAX(IRI_RANK) can take minutes on large
-    // endpoints (and LONG::IRI_RANK is Virtuoso-specific). The service first
-    // attempts the original ranked discovery, then can retry this same FCT
-    // scope without aggregation as a bounded first-match fallback.
+    // Rank graph discovery only when the selected Sheet profile positively
+    // verifies IRI_RANK. Otherwise MAX(STR(...)) is portable SPARQL 1.1.
     if (discoverGraph === "first") {
       query = buildStatusSelect({
         directives,
@@ -2081,7 +2079,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       projections: [
         { expression: termExpr(privateVariable("graph", "g")), as: outputVariable("c1") },
         { expression: { kind: "aggregate", name: "MAX", distinct: false,
-            expression: { kind: "function", name: "<LONG::IRI_RANK>", args: [termExpr(target)] } },
+            expression: { kind: "function", name: createIriRankFactory(serverProfile) === "virtuoso-iri-rank" ? "<LONG::IRI_RANK>" : "STR", args: [termExpr(target)] } },
           as: variable("bestRank") },
       ],
       where: [{ kind: "graph", graph: privateVariable("graph", "g"), patterns: discoveryWhere }],

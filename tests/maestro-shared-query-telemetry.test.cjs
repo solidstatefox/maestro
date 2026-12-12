@@ -89,7 +89,7 @@ test('six concurrent FCT requests multiplex queue and timer events through ONE O
       requestId, undefined,
       (index, server, lane, laneIndex, laneNumber, lanePosition) => {
         positions.set(requestId, { index, server, lane, laneNumber, lanePosition });
-      },
+      }, undefined, requestId,
     )));
     assert.equal(h.streams().serviceCalls, 1, 'one SSE connection per tab, not six');
     assert.equal(new Set(channels.map(channel => channel.streamId)).size, 1);
@@ -139,7 +139,7 @@ test('native request transport sends both per-query and tab-stream UUIDs, withou
 
 test('hung optional telemetry handshake fails within its deadline, without waiting for fetch to settle', async () => {
   const client = loadTypescript('src/lib/client-query-events.ts', {
-    './maestro-query-execution-clock': { beginMaestroQueryExecution: () => () => {} },
+    './maestro-query-execution-clock': { getMaestroOperationClock: () => ({start:()=>{},complete:()=>{}}) },
   }, { fetch: () => new Promise(() => {}) });
   const started = Date.now();
   await assert.rejects(client.subscribeMaestroQueryEvents(id(9), undefined, undefined, undefined, id(9)), /Telemetry handshake timed out/);

@@ -11,7 +11,7 @@ export type SparqlRdfTriple<T extends SparqlRdfBinding = SparqlRdfBinding> = {
 };
 
 /** Normalize RDF 1.1 simple and language literal encodings before identity checks. */
-export function normalizeRdfBinding<T extends SparqlRdfBinding>(term: T): T {
+export function normalizeRdfBinding(term: SparqlRdfBinding): SparqlRdfBinding {
   const datatype = term.datatype === "http://www.w3.org/2001/XMLSchema#string" ||
     (Boolean(term["xml:lang"]) && term.datatype === "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString")
     ? undefined : term.datatype;

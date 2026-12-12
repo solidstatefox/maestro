@@ -58,8 +58,9 @@ test("Sheet exposes only options discovered for the selected graph server", () =
   assert.match(sheet, /workspace\.fctEndpoints\.find/);
   assert.match(sheet, /const effectiveGraphMetadata =/);
   assert.match(sheet, /selectedGraphServer\.metadata\?\.schemaVersion === 3/);
-  assert.match(sheet, /selectedGraphServer\.metadata\?\.endpoint === selectedGraphServer\.url\?\.trim\(\)/);
-  assert.match(sheet, /discoveredGraphMetadata\?\.endpoint === selectedGraphServer\?\.url\?\.trim\(\)/);
+  assert.match(sheet, /const liveGraphServerUrl = \(workspace\.queryTree\.attributes\.addr \?\? ""\)\.split\("@"\)\.slice\(1\)\.join\("@"\)\.trim\(\)/);
+  assert.match(sheet, /selectedGraphServer\?\.metadata\?\.endpoint === graphMetadataEndpoint/);
+  assert.match(sheet, /discoveredGraphMetadata\?\.endpoint === graphMetadataEndpoint/);
   assert.match(sheet, /effectiveGraphMetadata\?\.reasoning/);
   assert.match(sheet, /reasoningCapabilities\.inferenceRuleSets\.map/);
   assert.match(sheet, /reasoningCapabilities\.sameAsValues\.map/);

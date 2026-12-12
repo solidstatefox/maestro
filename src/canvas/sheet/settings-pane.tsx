@@ -137,7 +137,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
         return maestroQueryFetch(input, { ...init, headers });
       };
       const metadata = await loadGraphServerMetadata(endpoint, signal, transport,
-        software => setGraphMetadataPhase(software.product === "Generic SPARQL Server" ? "Checking generic SPARQL server capabilities" : "Probing Virtuoso reasoning and Sponger options"),
+        software => setGraphMetadataPhase(software.product === "Generic SPARQL Server" ? "Checking generic SPARQL server capabilities" : /graphdb/i.test(software.product) ? "Reading Ontotext GraphDB SYSINFO and capabilities" : `Probing ${software.product} reasoning and Sponger options`),
         progress => setGraphMetadataPhase(`Reading BIF catalog: ${progress.completedCount} of ${progress.functionCount} functions`),
         failure => setGraphMetadataPhase(`BIF catalog ${failure.phase} batch ${failure.start}–${failure.end} reported an error`),
         0, { tab: "view", ribbon: "perspectives" },

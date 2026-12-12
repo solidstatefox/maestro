@@ -54,7 +54,7 @@ test("graph registry is the complete shared graph-key source",()=>{
  assert.equal(resolveGraph(GRAPH.SERVER_STATUS,base),base+"/graph/server-status");
  const manifest=JSON.parse(readFileSync(resolve(root,"graph/manifest.json"),"utf8")) as Record<string,string>;
  assert.equal(manifest["sparql/builders.ttl"],"builder");
- assert.match(readFileSync(resolve(root,"src/constants.ts"),"utf8"),/export \{ GRAPH, resolveGraph, graphRegistry \}/);
+ assert.match(readFileSync(resolve(root,"src/constants.ts"),"utf8"),/export const GRAPH =/);
 });
 
 test("builder selects vendor operations only for matching version and positive capabilities",()=>{

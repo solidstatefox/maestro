@@ -5712,7 +5712,7 @@ setGraphFacets(graphs);
             setLinkedDataImportGraph("");
             setLinkedDataImportError(record.linkedData?.error || "Linked Data dereferencing did not complete; the graph-server Record remains available.");
             displayRows = record.rows.filter(row => row.sources?.includes("graph-server"));
-            displayXml = record.xml.replace(/<fct:row sources="linked-data">[\\s\\S]*?<\\/fct:row>/g, "");
+            displayXml = record.xml.replace(/<fct:row sources="linked-data">[\s\S]*?<\/fct:row>/g, "");
           } else {
             try {
               const graphIri = await persistLinkedDataRecordImport(selectedUri, record.linkedDataImportTriples, controller.signal);
@@ -5746,7 +5746,7 @@ setGraphFacets(graphs);
               setLinkedDataImportGraph("");
               setLinkedDataImportError(error instanceof Error ? error.message : String(error));
               displayRows = record.rows.filter(row => row.sources?.includes("graph-server"));
-              displayXml = record.xml.replace(/<fct:row sources="linked-data">[\\s\\S]*?<\\/fct:row>/g, "");
+              displayXml = record.xml.replace(/<fct:row sources="linked-data">[\s\S]*?<\/fct:row>/g, "");
             }
           }
         } else {
@@ -11282,6 +11282,7 @@ useEffect(() => {
     selectedProperties,
     selectedRecordAuthor,
     selectedRecordCategory,
+    includeLinkedData, linkedDataImportGraph, linkedDataImportError,
     selectedRecordGraph,
     selectedRecordTemplateUri,
     selectedRecordTermType,
@@ -11410,6 +11411,7 @@ useEffect(() => {
     setSelectedFacet,
     setSelectedRecordAuthor,
     setSelectedRecordCategory,
+    setIncludeLinkedData, setLinkedDataImportGraph, setLinkedDataImportError,
     setSelectedRecordGraph,
     setSelectedRecordTemplateUri,
     setSelectedUri,

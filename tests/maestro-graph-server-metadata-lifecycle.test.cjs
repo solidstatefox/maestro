@@ -22,6 +22,13 @@ test("Settings metadata discovery runs inside an independent XState actor with e
   assert.ok(workspace.includes("    queryWorkspaceId,\n    foregroundCoordinator: queryViewController,"));
 });
 
+test("Sheet shows identified server version/build and does not mislabel GraphDB as Virtuoso", () => {
+  assert.ok(sheet.includes("Identified graph server:"));
+  assert.ok(sheet.includes("version not reported"));
+  assert.ok(sheet.includes("Ontotext GraphDB was identified."));
+  assert.ok(sheet.includes("GraphDB-specific reasoning capabilities have not been probed."));
+});
+
 test("all rejected BIF registry entries retain their exact name and reason in Sheet diagnostics", () => {
   assert.ok(sheet.includes("effectiveGraphMetadata.bif.issues.map((issue,index)"));
   assert.ok(sheet.includes("{issue.name ? <code>{issue.name}</code> : \"Registry batch\"} — {issue.reason}"));

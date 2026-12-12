@@ -63,11 +63,11 @@ function capabilityAvailable(profile:GraphServerCompilerProfile|undefined|null,n
 }
 function catalogueOperation(catalogue:SparqlBuilderCatalogue|null,profile:GraphServerCompilerProfile|undefined|null,brand:string,major:number|null,method:SparqlBuilderMethod):string|null{
  if(!catalogue)return null;
- const dialect=catalogue.dialects.find(d=>d.brand===brand&&d.versionMajor.includes(major??-1))
-  ??catalogue.dialects.find(d=>d.id===catalogue.defaultDialect);
- if(!dialect)return null;
+ const profile=catalogue.profiles.find(p=>p.brand===brand&&p.versionMajor.includes(major??-1))
+  ??catalogue.profiles.find(p=>p.id===catalogue.defaultProfile);
+ if(!profile)return null;
  const templates=new Map(catalogue.templates.map(t=>[t.id,t]));
- const candidates=dialect.templates.map(id=>templates.get(id)).filter((t)=>Boolean(t&&t.method===method));
+ const candidates=profile.templates.map(id=>templates.get(id)).filter((t)=>Boolean(t&&t.method===method));
  const selected=candidates.find(t=>t&&t.requiresCapability.every(cap=>capabilityAvailable(profile,cap)));
  if(selected)return selected.operation;
  const fallback=candidates.find(t=>t?.fallback);
@@ -81,23 +81,6 @@ function safeVariable(value:string):string {
 
 /** Server identity chooses a dialect; verified capability evidence opens
  * individual gates. Every absent, stale or false capability uses SPARQL 1.1. */
-export function createBrowseSortToggleDefinitions(
-  profile:GraphServerCompilerProfile|null|undefined,
-  carrierNodeId:string,
-  onSort:(sparql:string,direction:"ASC"|"DESC")=>void,
-):SortToggleDefinition[]{
-  if(!/^[a-z][a-z0-9]*$/.test(carrierNodeId))return [];
-  const builder=createSparqlBuilder(profile);
-  if(!builder.supportsIriRank)return [];
-  const catalogue=getActiveSparqlBuilderCatalogue();
-  if(!catalogue)return [];
-  const {brand,major}=identity(profile);
-  const selected=catalogue.profiles.find(p=>p.brand===brand&&p.versionMajor.includes(major??-1));
-  if(!selected)return [];
-  return selected.sortToggles.filter(toggle=>toggle.requiresCapability.every(cap=>capabilityAvailable(profile,cap)))
-    .map(toggle=>Object.freeze({...toggle,sparql:toggle.sparql.replace("{nodeId}",carrierNodeId),onSort}));
-}
-
 export function createBrowseSortToggleDefinitions(
   profile:GraphServerCompilerProfile|null|undefined,
   carrierNodeId:string,

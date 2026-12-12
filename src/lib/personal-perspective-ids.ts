@@ -27,6 +27,7 @@ export function personalPerspectiveMatchesQuery(uri: string, tree: {
   const namespaces = Object.fromEntries(Object.entries(tree.attributes).filter(([name]) => name.startsWith("xmlns:")).map(([name,value]) => [name.slice(6),value]));
   const curies = createFctIriContext(namespaces);
   const addressGraph = (tree.attributes.addr || "").split("@")[0];
+  if (!/^[a-z][a-z\\d+.-]*:/i.test(addressGraph)) return false;
   const namedGraph = curies.expand((tree.attributes.graph || addressGraph).trim());
   const expectedGraph = resolveGraph(kind === "bookmarks" ? GRAPH.BOOKMARKS : GRAPH.HISTORY, addressGraph);
   if (namedGraph !== expectedGraph) return false;

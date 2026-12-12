@@ -107,7 +107,7 @@ export async function hydrateSparqlBuilderCatalogue(signal?:AbortSignal):Promise
 /** Consultation order is the reverse cascade: memory -> IndexedDB -> Personal Graph Server.
  * Each lower-tier hit is written through to every higher tier. */
 export async function getSparqlBuilderCatalogue(signal?:AbortSignal):Promise<SparqlBuilderCatalogue>{
- const ctx=await personalContext(),graph=resolveGraph(GRAPH.BUILDER,ctx.base),key=keyFor(ctx.session.graphStore,graph);
+ const ctx=await personalContext(),graph=resolveGraph(GRAPH.BUILDER,ctx.base),key=keyFor(ctx.session.graphStore,graph,ctx.session.username??ctx.session.userName??"",ctx.session.authType);
  const hot=memory.get(key);
  if(hot){const catalogue=catalogueFromTriples(hot.triples,hot.digest);setActiveSparqlBuilderCatalogue(catalogue);return catalogue;}
  const persisted=await readIndexed(key);

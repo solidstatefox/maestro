@@ -1310,7 +1310,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                           disabled={isFetchingAvatar || !loginWebIdUri}
                           className="text-xs text-primary hover:underline disabled:opacity-50"
                         >
-                          {isFetchingAvatar ? <ElapsedStatus label="Fetching" category="other" /> : "Grab Avatar & Name"}
+                          {isFetchingAvatar ? <ElapsedStatus label="Fetching profile" category="other" operationClock={avatarOperationClock ?? undefined} /> : "Grab Avatar & Name"}
                         </button>
                       </div>
                       <Input

@@ -102,7 +102,7 @@ test('proxy accepts portable SPARQL 1.1 autocomplete without weakening bounded q
 test('GraphDB SYSINFO parser identifies vendor and extracts only an explicit semantic version',()=>{
  const {parseGraphDbSysInfo}=load('src/lib/graph-server-identification.ts');
  const turtle='@prefix sys: <http://www.ontotext.com/owlim/system#> . <http://www.ontotext.com/SYSINFO> sys:version "8.8.0" ; sys:buildNumber "build-123" .';
- assert.deepEqual(parseGraphDbSysInfo(turtle),{product:'GraphDB',version:'8.8.0',buildDate:'build-123'});
+ assert.deepEqual(parseGraphDbSysInfo(turtle),{product:'GraphDB',version:'8.8.0',buildDate:'',build:'build-123'});
  const xml='<rdf:RDF xmlns:sys="http://www.ontotext.com/owlim/system#"><rdf:Description><sys:version>8.8.0</sys:version></rdf:Description></rdf:RDF>';
  assert.equal(parseGraphDbSysInfo(xml).version,'8.8.0');
  assert.equal(parseGraphDbSysInfo('<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"/>'),null);

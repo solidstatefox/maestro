@@ -2077,13 +2077,15 @@ useEffect(() => {
         diagnostic: describeUpstreamError(error, "Health proxy request failed") };
     } finally {
       operationClock?.complete();
+      if (manageProgress) {
+        ownClock?.dispose();
+        setEndpointCheckClock(current => current === ownClock ? null : current);
+      }
       if (isCurrent()) {
         setCheckingEndpointIds((current) => ({ ...current, [endpoint.id]: false }));
         if (manageProgress) {
           setEndpointChecksCompleted(1);
           setIsCheckingEndpoints(false);
-          ownClock?.dispose();
-          setEndpointCheckClock(current => current === ownClock ? null : current);
         }
       }
     }
@@ -3610,12 +3612,12 @@ useEffect(() => {
           setEndpointHealthToast(null);
         }
       } finally {
+        operationClock.dispose();
+        setEndpointCheckClock(current => current === operationClock ? null : current);
         if (preflightInFlightRef.current === probeKey) {
           preflightInFlightRef.current = "";
           setEndpointChecksCompleted(3);
           setIsCheckingEndpoints(false);
-          operationClock.dispose();
-          setEndpointCheckClock(current => current === operationClock ? null : current);
         }
       }
     })();

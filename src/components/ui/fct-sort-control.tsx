@@ -3,7 +3,7 @@
 import { useState, type FocusEvent } from "react";
 import {
   ArrowDownAZ, ArrowDownZA, ArrowDown01, ArrowDown10,
-  ClockArrowUp, ClockArrowDown, CalendarArrowUp, CalendarArrowDown, ArrowDown01, ArrowDown10, CableCar,
+  ClockArrowUp, ClockArrowDown, CalendarArrowUp, CalendarArrowDown, CableCar,
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";

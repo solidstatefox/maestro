@@ -437,9 +437,9 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   onBifBatchError?: (failure: BifCatalogBatchError) => void,
   requestTimeoutMs = 0,
   onPhase?: (phase: string) => void): Promise<GraphServerMetadata> {
-  // Speak Virtuoso first. A SPARQL-level rejection of the Virtuoso-specific
-  // sys_stat probe identifies a generic endpoint; transport failures and
-  // size/authentication errors remain failures, never false capability results.
+  // Probe Virtuoso first, then GraphDB's documented SYSINFO graph. Only after
+  // both vendor fingerprints are absent do we publish the portable generic
+  // endpoint profile; transport/authentication failures are not fingerprints.
   let software: GraphServerSoftware;
   onPhase?.("Identifying graph-server software and version");
   try {

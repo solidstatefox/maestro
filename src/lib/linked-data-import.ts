@@ -48,6 +48,12 @@ function term(value: LinkedDataImportTerm): string {
   return value.datatype && value.datatype !== "http://www.w3.org/2001/XMLSchema#string"
     ? `${lexical}^^${iri(value.datatype)}` : lexical;
 }
+function graphChildIri(graphIri: string, child: string): string {
+  const split = graphIri.search(/[?#]/);
+  const path = split < 0 ? graphIri : graphIri.slice(0, split);
+  const suffix = split < 0 ? "" : graphIri.slice(split);
+  return `${path.replace(/\\/+$/, "")}/${child}${suffix}`;
+}
 function tripleLine(triple: LinkedDataImportTriple): string {
   if (triple.predicate.termType !== "NamedNode") throw new Error("An RDF predicate must be an IRI.");
   return `${term(triple.subject)} ${term(triple.predicate)} ${term(triple.object)} .`;
@@ -56,12 +62,12 @@ function tripleLine(triple: LinkedDataImportTriple): string {
 /** Replaces both deterministic graphs, then stores RDF triples and reified provenance separately. */
 export function buildLinkedDataImportUpdates(graphIri: string, resourceUri: string, triples: readonly LinkedDataImportTriple[]): string[] {
   const graph = iri(graphIri);
-  const provenanceGraphIri = `${graphIri}/provenance`;
+  const provenanceGraphIri = graphChildIri(graphIri, "provenance");
   const provenanceGraph = iri(provenanceGraphIri);
   const source = iri(resourceUri);
   const ordered = [...triples].sort((a, b) => tripleLine(a).localeCompare(tripleLine(b)));
   const statements = ordered.map((triple, index) => {
-    const statement = iri(`${graphIri}#statement-${index}`);
+    const statement = iri(graphChildIri(graphIri, `statement/${index}`));
     return `${statement} <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Statement> ;
       <http://www.w3.org/1999/02/22-rdf-syntax-ns#subject> ${term(triple.subject)} ;
       <http://www.w3.org/1999/02/22-rdf-syntax-ns#predicate> ${term(triple.predicate)} ;

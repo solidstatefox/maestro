@@ -21,6 +21,12 @@ test("Settings metadata discovery runs inside an independent XState actor with e
   assert.ok(workspace.includes("    queryWorkspaceId,\n    foregroundCoordinator: queryViewController,"));
 });
 
+test("all rejected BIF registry entries retain their exact name and reason in Sheet diagnostics", () => {
+  assert.ok(sheet.includes("effectiveGraphMetadata.bif.issues.map((issue,index)"));
+  assert.ok(sheet.includes("{issue.name ? <code>{issue.name}</code> : \"Registry batch\"} — {issue.reason}"));
+  assert.ok(!sheet.includes("effectiveGraphMetadata.bif.issues.slice(0,5)"));
+});
+
 test("metadata discovery failure uses the shared full-diagnostic error popover", () => {
   assert.ok(sheet.includes('<ErrorDetails prefix="Graph-server capability discovery" error={graphMetadataError} />'));
   assert.ok(!sheet.includes("CopyGraphMetadataErrorButton"));

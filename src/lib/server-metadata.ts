@@ -454,6 +454,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     onSoftware?.(software);
     const discoveredAt = new Date().toISOString();
     const payload = { schemaVersion: 3 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES,
+      compilerCapabilities: EMPTY_COMPILER_CAPABILITIES,
       bif: { complete: true, functionCount: 0, registryFunctionCount: 0, functions: [] as BifFunctionMetadata[], issues: [] as {index:number;name:string;reason:string}[] },
       responseDigest: await digestText(JSON.stringify(software)) };
     return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };

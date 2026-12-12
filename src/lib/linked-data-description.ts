@@ -31,7 +31,7 @@ export function dbpediaPageResourceIris(iri: string): { requestUrl: string; reso
   try {
     const page = new URL(iri);
     if (page.hostname.toLowerCase() !== "dbpedia.org" || !page.pathname.startsWith("/page/")) return null;
-    const resourcePath = page.pathname.replace(/^\\/page\\//, "/resource/");
+    const resourcePath = page.pathname.replace(/^\/page\//, "/resource/");
     if (resourcePath === "/resource/" || resourcePath.includes("/../")) return null;
     const httpsResource = new URL(page.toString());
     httpsResource.protocol = "https:";

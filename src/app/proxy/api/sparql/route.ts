@@ -222,11 +222,11 @@ async function readBoundedSparqlResponse(response: Response, maxBytes: number): 
 
 async function querySparqlTransport(endpoint: string, query: string, configuredTimeoutMs?: number,
   requestSignal?: AbortSignal, priorityOverride?: QueryPriority, bypassCache = false,
-  personalRequest?: Request, authorization?: string, writing = false, maxResponseBytes?: number): Promise<SparqlQueryResult> {
+  personalRequest?: Request, authorization?: string, writing = false, maxResponseBytes?: number, accept = "application/sparql-results+json, application/json;q=0.9"): Promise<SparqlQueryResult> {
   const timeoutMs = configuredTimeoutMs ?? 20000;
   // A read has no local delivery deadline; writes retain their separate safety policy.
   const sparqlUrl = endpoint;
-  const key = queryCacheKey("sparql", sparqlUrl.toString(), `${timeoutMs}\u0000${query}`);
+  const key = queryCacheKey("sparql", sparqlUrl.toString(), `${timeoutMs}\u0000${accept}\u0000${query}`);
   const pendingKey = `${currentProxyClient()}:${key}:${timeoutMs}`;
   const cached = bypassCache || authorization ? undefined : getQueryCache<string>(key);
   if (cached !== undefined) {
@@ -255,7 +255,7 @@ async function querySparqlTransport(endpoint: string, query: string, configuredT
       method: "POST",
       headers: {
         "Content-Type": writing ? "application/sparql-update" : "application/x-www-form-urlencoded; charset=UTF-8",
-        Accept: writing ? "text/plain, application/json;q=0.9" : "application/sparql-results+json, application/json;q=0.9",
+        Accept: writing ? "text/plain, application/json;q=0.9" : accept,
         ...(authorization ? { Authorization: authorization } : {}),
       },
       body: writing ? query : new URLSearchParams({ query, ...(timeoutMs >= 1000 ? { timeout: String(timeoutMs) } : {}) }).toString(),
@@ -329,8 +329,8 @@ async function handlePost(request: Request) {
     const body = await request.json().catch(() => null);
     // Ordinary anonymous SPARQL execution only.
     const querySparql = (endpoint:string, query:string, timeout?:number,
-      signal?:AbortSignal, priority?:QueryPriority, bypass=false, maxResponseBytes?:number) =>
-      querySparqlTransport(endpoint,query,timeout,signal,priority,bypass,request,undefined,false,maxResponseBytes);
+      signal?:AbortSignal, priority?:QueryPriority, bypass=false, maxResponseBytes?:number, accept?:string) =>
+      querySparqlTransport(endpoint,query,timeout,signal,priority,bypass,request,undefined,false,maxResponseBytes,accept);
     // Connect's first request obtains the challenge only. The SPA sends the
     // same authenticated seed digest SELECT through the ordinary personal READ path.
     if (body?.operation === "auth-probe" && typeof body?.update !== "string") {
@@ -458,6 +458,21 @@ async function handlePost(request: Request) {
     diagnosticEndpoint = fctEndpoint ?? "";
     if (!fctEndpoint) {
       return NextResponse.json({ error: "SPARQL operation requires a valid graph server in query addr." }, { status: 400 });
+    }
+
+    // GraphDB exposes system metadata through its documented SYSINFO DESCRIBE.
+    // Keep this narrowly scoped: no general DESCRIBE or arbitrary RDF response
+    // negotiation is exposed by this route.
+    if (body?.graphDbSysInfo === true) {
+      const query = typeof body.query === "string" ? body.query.trim().replace(/\\s+/g, " ") : "";
+      const expected = "DESCRIBE <http://www.ontotext.com/SYSINFO> FROM <http://www.ontotext.com/SYSINFO>";
+      if (query !== expected)
+        return NextResponse.json({error:"GraphDB SYSINFO probe requires the exact documented DESCRIBE query."},{status:400,headers:{"Cache-Control":"no-store"}});
+      const {responseText,response} = await querySparqlTransport(fctEndpoint, expected, queryTimeoutMs, request.signal,
+        "initialization", true, request, undefined, false, 128_000, "text/turtle, application/rdf+xml;q=0.9");
+      const headers = {"Cache-Control":"no-store", ...sparqlResponseHeaders(response, false)};
+      if (!response.ok) return NextResponse.json({error:"GraphDB SYSINFO HTTP "+response.status,details:sanitizeUpstreamDiagnostic(responseText,Infinity)}, {status:response.status,headers});
+      return NextResponse.json({graphResult:responseText,contentType:response.headers.get("content-type") ?? ""},{headers});
     }
 
     // Generic read-only SPARQL transport. Used for diagnostics that cannot be

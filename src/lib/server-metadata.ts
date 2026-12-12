@@ -249,7 +249,7 @@ export async function graphDbSoftware(
   const versionText = graphResult.match(/(?:[A-Za-z0-9_-]+:)?(?:version|release)>?\s+(?:"([^"]+)"|'([^']+)'|([^;\s.]+))/i)?.slice(1).find(Boolean) ??
     graphResult.match(/<(?:[A-Za-z0-9_-]+:)?(?:version|release)[^>]*>\s*([^<]+)</i)?.[1] ?? "";
   const version = versionText.match(/\b\d+\.\d+(?:\.\d+)?\b/)?.[0] ?? null;
-  const buildText = graphResult.match(/(?:[A-Za-z0-9_-]+:)?build(?:Number|Id)?\s+(?:"([^"]+)"|'([^']+)'|([^;\s.]+))/i)?.slice(1).find(Boolean) ??
+  const buildText = graphResult.match(/(?:[A-Za-z0-9_-]+:)?build(?:Number|Id)?>?\s+(?:"([^"]+)"|'([^']+)'|([^;\s.]+))/i)?.slice(1).find(Boolean) ??
     graphResult.match(/<(?:[A-Za-z0-9_-]+:)?build(?:Number|Id)?[^>]*>\s*([^<]+)</i)?.[1] ?? "";
   const software: GraphServerSoftware = { product: "GraphDB", version, buildDate: buildText.trim() };
   return { software, responseDigest: await digestText(graphResult) };

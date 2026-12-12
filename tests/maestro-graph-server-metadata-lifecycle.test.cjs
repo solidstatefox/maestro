@@ -29,24 +29,28 @@ test("metadata discovery failure uses the shared full-diagnostic error popover",
 });
 
 test("selected endpoint metadata must match both endpoint identity and current schema", () => {
-  assert.ok(sheet.includes("selectedGraphServer?.metadata?.schemaVersion === 3 && selectedGraphServer?.metadata?.endpoint === endpoint"));
-  assert.ok(sheet.includes("selectedGraphServer.metadata?.schemaVersion === 3 && selectedGraphServer.metadata?.endpoint === graphMetadataEndpoint"));
+  assert.ok(sheet.includes("selectedGraphServer?.metadata?.schemaVersion === 4 && selectedGraphServer?.metadata?.endpoint === endpoint"));
+  assert.ok(sheet.includes("selectedGraphServer.metadata?.schemaVersion === 4 && selectedGraphServer.metadata?.endpoint === graphMetadataEndpoint"));
   assert.ok(sheet.includes("discoveredGraphMetadata?.endpoint === graphMetadataEndpoint"));
   assert.ok(sheet.includes("const liveGraphServerUrl = (workspace.queryTree.attributes.addr ?? \"\").split(\"@\").slice(1).join(\"@\").trim()"));
   assert.ok(sheet.includes("const graphMetadataEndpoint = liveGraphServerUrl || selectedGraphServer?.url?.trim() || \"\";"));
 });
 
-test("unknown software identity is not converted into a confirmed generic server", () => {
-  assert.ok(metadata.includes("Graph-server software identification returned no usable product"));
+test("unknown software identity probes GraphDB SYSINFO before portable generic fallback", () => {
+  assert.ok(metadata.includes("graphDbSoftware(endpoint"));
+  assert.ok(metadata.includes("FROM <http://www.ontotext.com/SYSINFO>"));
   assert.ok(metadata.includes('if (!/virtuoso/i.test(software.product))'));
+  assert.ok(metadata.includes('software = graphDb ?? { product: "Generic SPARQL Server"'));
   assert.ok(metadata.includes("hasVirtuosoFingerprint"));
   assert.ok(metadata.includes("const unsupported = hasUpstreamSparqlResponse(error) && !hasVirtuosoFingerprint"));
 });
 
-test("graph metadata schema v3 invalidates old endpoint classifications", () => {
-  assert.ok(metadata.includes("schemaVersion: 3"));
-  assert.ok(metadata.includes("maestro-graph-server-metadata-v3"));
-  assert.ok(metadata.includes("metadata.schemaVersion !== 3"));
+test("graph metadata schema v4 invalidates old endpoint classifications and requires compiler capabilities", () => {
+  assert.ok(metadata.includes("schemaVersion: 4"));
+  assert.ok(metadata.includes("maestro-graph-server-metadata-v4"));
+  assert.ok(metadata.includes("metadata.schemaVersion !== 4"));
+  assert.ok(metadata.includes("compilerCapabilities: GraphServerCompilerCapabilities"));
+  assert.ok(metadata.includes("metadata.compilerCapabilities"));
   assert.ok(metadata.includes("Request body: ${requestBody}"));
   assert.ok(metadata.includes("Response headers:"));
   assert.ok(metadata.includes("Response body:"));

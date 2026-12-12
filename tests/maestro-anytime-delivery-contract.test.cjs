@@ -84,6 +84,7 @@ test('ordinary browser reads have no queue-plus-delivery watchdog',async()=>{
     "./query-queue-observation":require("./query-queue-observation-test-loader.cjs"),
     "./app-lifecycle/actor-query-authority":require("./actor-query-authority-test-loader.cjs"), './maestro-language':{maestroLanguageHeader:()=> 'en'},
   './maestro-concurrency':{readMaestroConcurrency:()=>({proxyConnections:1})},
+  './maestro-query-execution-clock': { getMaestroOperationClock: () => ({ setPhase() {} }) },
   './client-query-events':{subscribeMaestroQueryEvents:async(_id,_signal,notify)=>{queued=notify;return {close(){}}}},
   './maestro-incomplete-results':{setMaestroIncompleteResults(source,state){completeness.push({source,...state});}},'./maestro-query-timeouts':{configuredTimeoutMs:()=>1000,resolveFctRequestTimeout:(_source,body)=>({body})}
  },{crypto:require('node:crypto').webcrypto,AbortSignal:{any:AbortSignal.any,timeout(){throw Error('local read watchdog armed');}}});

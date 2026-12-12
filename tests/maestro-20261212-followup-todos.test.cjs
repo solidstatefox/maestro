@@ -66,22 +66,29 @@ test('FCT SPARQL serializer keeps absolute IRIs that cannot form a QName',()=>{
  assert.equal(serialize({kind:'raw-term',value:raw},context),raw);
 });
 
-test('dereference-enabled Record formatter uses the dereference-side disjoint set',()=>{
+test('Record dereference deduplicates by property/value map and retains the DESCRIBE union',()=>{
  const selectDelta=extractFunction('src/canvas/controllers/record-description-loader.ts','recordDereferenceDelta');
  const describe=[
-  {subject:'urn:s',subjectType:'uri',predicate:'urn:p',object:'urn:o',objectType:'uri',sources:['graph-server']},
-  {subject:'urn:s',subjectType:'uri',predicate:'urn:q',object:'label',objectType:'literal',lang:'en',sources:['graph-server']}
+  {subject:'urn:s',subjectType:'uri',predicate:'rdf:type',object:'skos:Concept',objectType:'uri',sources:['graph-server']},
+  {subject:'urn:s',subjectType:'uri',predicate:'rdfs:label',object:'Concept label',objectType:'literal',lang:'en',sources:['graph-server']}
  ];
  const dereference=[
-  {subject:'urn:s',subjectType:'uri',predicate:'urn:p',object:'urn:o',objectType:'uri',sources:['linked-data']},
-  {subject:'urn:s',subjectType:'uri',predicate:'urn:r',object:'urn:x',objectType:'uri',sources:['linked-data']}
+  {subject:'urn:other',subjectType:'uri',predicate:'rdf:type',object:'skos:Concept',objectType:'uri',sources:['linked-data']},
+  {subject:'urn:s',subjectType:'uri',predicate:'rdf:type',object:'skos:Collection',objectType:'uri',sources:['linked-data']},
+  {subject:'urn:s',subjectType:'uri',predicate:'rdfs:label',object:'Concept label',objectType:'literal',lang:'fr',sources:['linked-data']}
  ];
- const delta=selectDelta(describe,dereference);
- assert.equal(delta.length,1);
- assert.equal(delta[0].predicate,'urn:r');
- assert.deepEqual(delta[0].sources,['linked-data']);
+ const additions=selectDelta(describe,dereference);
+ assert.equal(additions.length,2);
+ assert.deepEqual(additions.map(item=>[item.predicate,item.object]),[
+  ['rdf:type','skos:Collection'],['rdfs:label','Concept label']
+ ]);
+ const formatter=[...describe,...additions];
+ assert.equal(formatter.length,4);
+ assert.ok(formatter.some(item=>item.predicate==='rdf:type'&&item.object==='skos:Concept'));
  const loader=read('src/canvas/controllers/record-description-loader.ts');
- assert.ok(loader.includes('recordDereferenceDelta(uniqueTriples.filter(triple => triple.sources.includes("graph-server")), dereferenceFormatterTriples)'));
+ assert.match(loader,/new Map<string, Set<string>>\(\)/);
+ assert.match(loader,/describeValuesByProperty\.get\(triple\.predicate\)/);
+ assert.match(loader,/\[\.\.\.describeFormatterTriples, \.\.\.recordDereferenceDelta/);
 });
 test('same-domain Record object links use labels without favicon decoration',()=>{
  const pane=read('src/canvas/right/pane.tsx');

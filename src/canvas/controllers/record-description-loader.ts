@@ -68,27 +68,37 @@ type RecordFormatterTriple = {
   sources: string[];
 };
 
-/** Return the dereference-side portion of the symmetric difference:
- * dereference \ DESCRIBE. DESCRIBE-only and overlapping triples are excluded. */
+/** Return dereference triples whose property/value pair is not already
+ * represented by DESCRIBE. Comparison intentionally uses predicate -> values,
+ * independent of subject and RDF serialization metadata. */
 export function recordDereferenceDelta(
   describeTriples: RecordFormatterTriple[],
   dereferenceTriples: RecordFormatterTriple[],
 ): RecordFormatterTriple[] {
-  const keyOf = (triple: RecordFormatterTriple) => [
-    triple.subject, triple.subjectType, triple.predicate, triple.object,
-    triple.objectType, triple.datatype ?? "", triple.lang ?? "",
-  ].join("\u0000");
-  const describeKeys = new Set(describeTriples.map(keyOf));
-  const delta = new Map<string, RecordFormatterTriple>();
-  for (const triple of dereferenceTriples) {
-    const key = keyOf(triple);
-    if (describeKeys.has(key)) continue;
-    const previous = delta.get(key);
-    delta.set(key, previous
-      ? { ...previous, sources: [...new Set([...previous.sources, ...triple.sources])].sort() }
-      : { ...triple, sources: [...triple.sources] });
+  const describeValuesByProperty = new Map<string, Set<string>>();
+  for (const triple of describeTriples) {
+    let values = describeValuesByProperty.get(triple.predicate);
+    if (!values) {
+      values = new Set<string>();
+      describeValuesByProperty.set(triple.predicate, values);
+    }
+    values.add(triple.object);
   }
-  return [...delta.values()];
+
+  const addedValuesByProperty = new Map<string, Set<string>>();
+  const additions: RecordFormatterTriple[] = [];
+  for (const triple of dereferenceTriples) {
+    if (describeValuesByProperty.get(triple.predicate)?.has(triple.object)) continue;
+    let addedValues = addedValuesByProperty.get(triple.predicate);
+    if (!addedValues) {
+      addedValues = new Set<string>();
+      addedValuesByProperty.set(triple.predicate, addedValues);
+    }
+    if (addedValues.has(triple.object)) continue;
+    addedValues.add(triple.object);
+    additions.push({ ...triple, sources: [...triple.sources] });
+  }
+  return additions;
 }
 
 type Binding = { type: string; value: string; datatype?: string; "xml:lang"?: string };
@@ -250,8 +260,9 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
     ...(triple.object.language ? { lang: triple.object.language } : {}),
     sources: ["linked-data"],
   }));
+  const describeFormatterTriples = uniqueTriples.filter(triple => triple.sources.includes("graph-server"));
   const formatterTriples = request.includeLinkedData
-    ? recordDereferenceDelta(uniqueTriples.filter(triple => triple.sources.includes("graph-server")), dereferenceFormatterTriples)
+    ? [...describeFormatterTriples, ...recordDereferenceDelta(describeFormatterTriples, dereferenceFormatterTriples)]
     : uniqueTriples;
   const triplesXml = formatterTriples
     .filter(t => termType === "uri" ? t.subject === value || t.object === value : t.object === value)

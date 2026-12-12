@@ -255,10 +255,10 @@ function parseRootLabelSort(root: XmlNode, viewNode: XmlNode | null, rootId: str
   const ids = tokens.map(value => value.slice(1));
   if (ids[0] !== rootId) throw new Error("Malformed FCT Query: ROOT_LABEL sort must reference the current root node.");
   const rootProperties = new Set(root.children.filter(node => node.name === "property" &&
-    /^(true|1|yes)$/i.test(node.attributes.useAsLabel ?? ""))
+    /^(true|1|yes)$/i.test(node.attributes.isLabel ?? ""))
     .map(node => node.attributes.id ?? "").filter(Boolean));
   if (ids.slice(1).some(id => !rootProperties.has(id)))
-    throw new Error("Malformed FCT Query: ROOT_LABEL sort may reference only root properties marked useAsLabel.");
+    throw new Error("Malformed FCT Query: ROOT_LABEL sort may reference only root properties marked isLabel.");
   if (orders.length !== 1) throw new Error("Malformed FCT Query: ROOT_LABEL sort must be the only sort key.");
   return { propertyNodeIds: ids.slice(1), direction: orders[0].direction };
 }
@@ -1562,7 +1562,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
     inspectFctValueReferences(root as ReferenceNode);
   const rootId = /^[a-z][a-z0-9]*$/.test(root.attributes.id ?? "") ? root.attributes.id : "s1";
   const rootLabelProperties = root.children.filter(node => node.name === "property" &&
-    /^(true|1|yes)$/i.test(node.attributes.useAsLabel ?? "") &&
+    /^(true|1|yes)$/i.test(node.attributes.isLabel ?? "") &&
     /^[a-z][a-z0-9]*$/.test(node.attributes.id ?? "") && Boolean(node.attributes.iri));
   const rootLabelSort = parseRootLabelSort(root, viewNode, rootId, sortOrders);
   if (rootLabelSort && view !== FCT_VIEW_TYPES.LIST)

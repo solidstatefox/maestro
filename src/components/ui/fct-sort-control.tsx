@@ -3,7 +3,7 @@
 import { useState, type FocusEvent } from "react";
 import {
   ArrowDownAZ, ArrowDownZA, ArrowDown01, ArrowDown10,
-  ClockArrowUp, ClockArrowDown, CalendarArrowUp, CalendarArrowDown, CableCar,
+  ClockArrowUp, ClockArrowDown, CalendarArrowUp, CalendarArrowDown,
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -70,7 +70,7 @@ export function FctSortControl({ kind, desc, onChange }: {
 }
 
 const PROFILE_SORT_ICONS:Record<string,LucideIcon>={
-  "arrow-down-0-1":ArrowDown01,"arrow-down-1-0":ArrowDown10,"cable-car":CableCar,
+  "arrow-down-0-1":ArrowDown01,"arrow-down-1-0":ArrowDown10,
 };
 export function FctSortToggleGroup({definitions,activeSort,activeDirection}:{
   definitions:readonly SortToggleDefinition[];activeSort?:string;activeDirection?:"ASC"|"DESC";

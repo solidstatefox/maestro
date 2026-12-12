@@ -51,49 +51,71 @@ async function digestTriples(triples:readonly Triple[]):Promise<string>{
 function catalogueFromTriples(triples:readonly Triple[],digest:string):SparqlBuilderCatalogue{
  const bySubject=new Map<string,Map<string,Triple[]>>();
  for(const triple of triples){let predicates=bySubject.get(triple.s);if(!predicates){predicates=new Map();bySubject.set(triple.s,predicates);}const values=predicates.get(triple.p)??[];values.push(triple);predicates.set(triple.p,values);}
- const objects=(s:string,p:string)=>bySubject.get(s)?.get(NS+p)??[];
+ const objects=(s:string,p:string)=>bySubject.get(s)?.get(p)??[];
  const values=(s:string,p:string)=>objects(s,p).map(t=>t.o);
- const one=(s:string,p:string)=>{const found=values(s,p);if(found.length!==1)throw new Error(`Builder RDF requires exactly one ${p} for ${s}.`);return found[0]!;};
+ const one=(s:string,p:string)=>{const found=values(s,p);if(found.length!==1)throw new Error(`Builder RDF requires exactly one ${p} for ${s}.`);return found[0];};
  const types=(type:string)=>triples.filter(t=>t.p===RDF_TYPE&&t.o===NS+type).map(t=>t.s);
  const methods=new Set(["buildTextMatch","buildTextExcerpt","buildResourceRank","buildTripleOptions","buildPrologue"]);
  const operations=new Set(["PortableSubstringMatch","VirtuosoBifContains","PlainStringExcerpt","VirtuosoSearchExcerpt","StringIriRank","VirtuosoLongIriRank","NoVendorTripleOptions","VirtuosoInputOptions","NoVendorDirectives","VirtuosoDefinePragmas"]);
  const capabilities=new Set(["BifContains","BifVector","BifSearchExcerpt","IriRank","InferenceRuleSets","SameAsValues"]);
  const declaredCapabilities=new Set(types("Capability").map(id=>id.slice(NS.length)));
  const catalogueSubject=NS+"catalogue",version=one(catalogueSubject,"catalogueVersion");
- const defaultDialect=one(catalogueSubject,"defaultDialect");
- const fallbackPolicy=one(catalogueSubject,"unknownCapabilityPolicy");
- const evidencePolicy=one(catalogueSubject,"capabilityEvidencePolicy");
- if(version!=="1"||!types("Catalogue").includes(catalogueSubject)||!types("CapabilityFallbackPolicy").includes(fallbackPolicy)||fallbackPolicy!==NS+"UsePortableDefault"||!types("CapabilityEvidencePolicy").includes(evidencePolicy)||evidencePolicy!==NS+"PositiveVerifiedEvidenceOnly")
+ const defaultProfile=one(catalogueSubject,NS+"defaultProfile");
+ const fallbackPolicy=one(catalogueSubject,NS+"unknownCapabilityPolicy");
+ const evidencePolicy=one(catalogueSubject,NS+"capabilityEvidencePolicy");
+ if(version!=="2"||!types("Catalogue").includes(catalogueSubject)||!types("CapabilityFallbackPolicy").includes(fallbackPolicy)||fallbackPolicy!==NS+"UsePortableDefault"||!types("CapabilityEvidencePolicy").includes(evidencePolicy)||evidencePolicy!==NS+"PositiveVerifiedEvidenceOnly")
   throw new Error("Unsupported or unsafe SPARQL builder catalogue version/policy.");
  const templates:SparqlBuilderTemplate[]=types("Template").map(id=>{
-  const method=one(id,"method"),operation=one(id,"operation"),required=values(id,"requiresCapability").map(value=>value.slice(NS.length));
+  const method=one(id,NS+"method"),operation=one(id,NS+"operation"),required=values(id,NS+"requiresCapability").map(value=>value.slice(NS.length));
   if(!methods.has(method)||!operation.startsWith(NS)||!operations.has(operation.slice(NS.length))||required.some(cap=>!capabilities.has(cap)||!declaredCapabilities.has(cap)))
    throw new Error(`Builder template ${id} contains an unknown method, operation, or capability.`);
-  const fallback=values(id,"fallback");
+  const fallback=values(id,NS+"fallback");
   if(fallback.length>1)throw new Error(`Builder template ${id} has multiple fallbacks.`);
-  const defaultTerms=objects(id,"default");
+  const defaultTerms=objects(id,NS+"default");
   if(defaultTerms.length>1)throw new Error(`Builder template ${id} has multiple default flags.`);
-  const defaultTerm=defaultTerms[0];
-  const defaultValue=defaultTerm ? parseSparqlBuilderBoolean(defaultTerm.o) : false;
-  if(defaultTerm && (defaultTerm.kind!=="literal" || (defaultTerm.datatype && defaultTerm.datatype!=="http://www.w3.org/2001/XMLSchema#boolean") || defaultValue===null))
+  const defaultTerm=defaultTerms[0],defaultValue=defaultTerm?parseSparqlBuilderBoolean(defaultTerm.o):false;
+  if(defaultTerm&&(defaultTerm.kind!=="literal"||(defaultTerm.datatype&&defaultTerm.datatype!=="http://www.w3.org/2001/XMLSchema#boolean")||defaultValue===null))
    throw new Error(`Builder template ${id} has an invalid default flag.`);
   return Object.freeze({id,method:method as SparqlBuilderTemplate["method"],operation:operation.slice(NS.length),requiresCapability:Object.freeze(required),...(fallback[0]?{fallback:fallback[0]}:{}),isDefault:defaultValue===true});
  });
  const templateIds=new Set(templates.map(t=>t.id));
  for(const template of templates)if(template.fallback&&!templateIds.has(template.fallback))throw new Error(`Builder template ${template.id} has an unknown fallback.`);
- const dialects:SparqlBuilderDialect[]=types("Dialect").map(id=>{
-  const brand=one(id,"brand"),versionMajor=values(id,"versionMajor").map(Number),templateIdsForDialect=values(id,"template");
-  if(!["unknown","virtuoso","graphdb"].includes(brand)||versionMajor.some(v=>!Number.isInteger(v)||v<1||v>99)||templateIdsForDialect.some(v=>!templateIds.has(v)))
-   throw new Error(`Invalid builder dialect ${id}.`);
-  return Object.freeze({id,brand,versionMajor:Object.freeze(versionMajor),templates:Object.freeze(templateIdsForDialect)});
+ const subclassPredicate="http://www.w3.org/2000/01/rdf-schema#subClassOf";
+ const profiles:SparqlBuilderProfile[]=types("GSProfile").map(id=>{
+  const brand=one(id,"https://schema.org/brand"),versionMajor=values(id,"https://schema.org/softwareVersion").map(Number);
+  if(!["unknown","virtuoso","graphdb"].includes(brand)||versionMajor.some(v=>!Number.isInteger(v)||v<1||v>99))
+   throw new Error(`Invalid graph-server profile ${id}.`);
+  return Object.freeze({id,brand,versionMajor:Object.freeze(versionMajor)});
  });
- if(!dialects.some(d=>d.id===defaultDialect)||!dialects.some(d=>d.brand==="unknown"&&d.id===defaultDialect))
-  throw new Error("SPARQL builder default dialect must be the unknown/portable dialect.");
- for(const dialect of dialects)for(const method of methods){
-  if(!dialect.templates.some(id=>templates.some(template=>template.id===id&&template.method===method)))
-   throw new Error("SPARQL builder dialect omits required method "+method+".");
+ const profileIds=new Set(profiles.map(p=>p.id));
+ const profileTemplates=new Map<string,readonly string[]>();
+ const ancestors=(id:string,seen=new Set<string>()):string[]=>{
+  if(seen.has(id))throw new Error("Graph-server profile rdfs:subClassOf cycle detected.");
+  seen.add(id);
+  const parents=objects(id,subclassPredicate).filter(t=>t.kind==="uri").map(t=>t.o);
+  for(const parent of parents)if(!profileIds.has(parent))throw new Error(`Unknown GSProfile superclass ${parent}.`);
+  return [...parents,...parents.flatMap(parent=>ancestors(parent,new Set(seen)))];
+ };
+ for(const profile of profiles){
+  const lineage=[profile.id,...ancestors(profile.id)];
+  const ids=[...new Set(lineage.flatMap(subject=>values(subject,NS+"template")))];
+  if(ids.some(id=>!templateIds.has(id)))throw new Error(`GSProfile ${profile.id} references an unknown template.`);
+  profileTemplates.set(profile.id,Object.freeze(ids));
  }
- return Object.freeze({version,defaultDialect,dialects:Object.freeze(dialects),templates:Object.freeze(templates),digest});
+ for(const profile of profiles)for(const method of methods){
+  if(!(profileTemplates.get(profile.id)??[]).some(id=>templates.some(template=>template.id===id&&template.method===method)))
+   throw new Error("GSProfile hierarchy omits required method "+method+".");
+ }
+ if(!profiles.some(p=>p.id===defaultProfile&&p.brand==="unknown"))throw new Error("Default GSProfile must be the unknown/portable profile.");
+ const sortToggles:SparqlBuilderSortToggle[]=types("SortToggleDefinition").map(id=>{
+  const identifier=one(id,"https://schema.org/identifier"),label=one(id,"https://schema.org/description"),type=one(id,"https://schema.org/category");
+  const icon=one(id,NS+"icon"),direction=one(id,NS+"direction"),sparql=one(id,NS+"sparqlExpression");
+  const required=values(id,NS+"requiresCapability").map(value=>value.slice(NS.length));
+  if(!/^[a-z0-9-]+$/.test(identifier)||!label.trim()||!/^[a-z][a-z0-9-]*$/.test(type)||!/^[a-z0-9-]+$/.test(icon)||!(direction==="ASC"||direction==="DESC")||sparql!=="<LONG::IRI_RANK>(?{nodeId})"||required.some(cap=>!capabilities.has(cap)||!declaredCapabilities.has(cap)))
+   throw new Error(`Invalid Browse sort toggle definition ${id}.`);
+  return Object.freeze({id:identifier,type,label,icon,direction,sparql,requiresCapability:Object.freeze(required)});
+ });
+ return Object.freeze({version,defaultProfile,profiles:Object.freeze(profiles.map(p=>Object.freeze({...p,templates:profileTemplates.get(p.id)??[]}))),templates:Object.freeze(templates),sortToggles:Object.freeze(sortToggles),digest});
 }
 async function readPersonalCatalogue(signal?:AbortSignal,authority:PersonalTransportAuthority="view"):Promise<CacheRecord>{
  const ctx=await personalContext(),graph=resolveGraph(GRAPH.BUILDER,ctx.base),key=keyFor(ctx.session.graphStore,graph,ctx.session.username??ctx.session.userName??"",ctx.session.authType);

@@ -39,6 +39,7 @@ export type RecordDescriptionResponse = {
   linkedData?: { status: "complete" | "skipped" | "failed"; requestedUrl?: string; finalUrl?: string; tripleCount?: number; error?: string };
   categoryLinkedData?: { status: "complete" | "skipped" | "failed"; requestedUrl?: string; finalUrl?: string; outgoingPropertyCount?: number; incomingPropertyCount?: number; error?: string };
   graphServer?: { status: "complete" | "partial" | "failed"; httpStatus?: number; error?: string };
+  personalGraphError?: string;
 };
 
 /** XML 1.0 text must not contain C0 controls, U+FFFE/U+FFFF or
@@ -77,6 +78,7 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
   const retryable = (message: string) =>
     /UND_ERR_RES_CONTENT_LENGTH_MISMATCH|Response body length does not match content-length|UND_ERR_CONNECT_TIMEOUT/i.test(message);
   let data: Result = {};
+  let personalGraphError = "";
   for (let attempt = 0; attempt < 2; attempt++) {
     if (signal.aborted) throw signal.reason;
     try {
@@ -130,7 +132,8 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
         });
         data.results = { bindings: [...(data.results?.bindings ?? []), ...bindings] };
       }
-    } catch {
+    } catch (error) {
+      personalGraphError = error instanceof Error ? error.message : String(error);
       // A Personal Graph Server query failure must not discard the normal
       // graph-server-backed Record or its already imported data.
     }
@@ -203,5 +206,6 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
   return { rows: uniqueRows, triples: importTriples, linkedDataImportTriples, xml: `<fct:facets xmlns:fct="${fctNs}"><fct:complete>${incomplete ? "no" : "yes"}</fct:complete>${graphServerXml}${linkedDataXml}<fct:result type="describe">${triplesXml}</fct:result></fct:facets>`,
     incomplete, query: data.query ?? "Record SELECT query unavailable.", linkedData: data.linkedData,
     categoryLinkedData: data.categoryLinkedData, graphServer: data.graphServer,
+    ...(personalGraphError ? { personalGraphError } : {}),
     debug: `POST /proxy/api/sparql\n${JSON.stringify({ recordSelect: { iri: value, termType, datatype, lang, typeFilter, limit, preferredLanguage, graphs: graphs ?? [] }, linkedData: data.linkedData, categoryLinkedData: data.categoryLinkedData, graphServer: data.graphServer }, null, 2)}` };
 }

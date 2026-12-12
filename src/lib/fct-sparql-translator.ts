@@ -2573,9 +2573,10 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const indexedWhere = buildIndexedTextWhere();
     const projections: SparqlProjection[] = [{ expression: termExpr(target), as: outputVariable("c1") }];
     if (searchText && textPatterns) {
-      const tokens = searchText.match(/[\p{L}\p{N}_]+/gu) ?? [];
+      const tokens = searchText.match(/[\\p{L}\\p{N}_]+/gu) ?? [];
+      const excerptStrategy = createTextExcerptFactory(serverProfile);
       const vector: SparqlExpression = { kind: "function", name: "bif:vector", args: tokens.map((token) => termExpr(literalTerm(token.toUpperCase()))) };
-      projections.push({ expression: textNode?.attributes.exact === "true"
+      projections.push({ expression: textNode?.attributes.exact === "true" || excerptStrategy !== "virtuoso-excerpt"
         ? { kind: "function", name: "STR", args: [termExpr(privateVariable("text_value"))] }
         : { kind: "function", name: "bif:search_excerpt", args: [vector, termExpr(privateVariable("text_value"))] }, as: outputVariable("c2") });
       // The root-owned matched predicate is already bound by the indexed text pattern; carry its URI

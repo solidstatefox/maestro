@@ -507,6 +507,8 @@ export function useWorkspaceController() {
   const [facetRequests] = useState(createMaestroFacetRequestController);
   const [categoryTreeClock,setCategoryTreeClock] = useState<MaestroOperationClock | null>(null);
   const [resultsOperationClock,setResultsOperationClock] = useState<MaestroOperationClock | null>(null);
+  const [alphabetOperationClock,setAlphabetOperationClock] = useState<MaestroOperationClock | null>(null);
+  const [groupValuesOperationClock,setGroupValuesOperationClock] = useState<MaestroOperationClock | null>(null);
   const facetRequestSnapshot = useSyncExternalStore(facetRequests.subscribe, facetRequests.getSnapshot, facetRequests.getSnapshot);
   useLayoutEffect(() => { facetRequests.startActor(); return () => facetRequests.stopActor(); }, [facetRequests]);
   // Close login-dependent overlays on confirmed logout. Capability gates in
@@ -3626,15 +3628,18 @@ useEffect(() => {
     setIsLoadingAlphabet(false);
     setAlphabetError("");
     if (!queryGraphServer || !endpointReadyForQuery) {
+      setAlphabetOperationClock(null);
       setAlphabetPreflight("unavailable");
       return () => controller.abort();
     }
+    const operationClock = createMaestroOperationClock();
+    setAlphabetOperationClock(operationClock);
     setIsLoadingAlphabet(true);
     void (async () => {
       try {
         const response = await cachedFetchFct("/proxy/api/fct", {
           method: "POST", cache: "no-store", signal: controller.signal,
-          headers: {"x-maestro-view-tab": "results", "x-maestro-view-ribbon": "presentation",  "Content-Type": "text/xml; charset=utf-8", ...proxyDebugHeaders("alphabet-counts", "AlphabetGroupedCounts"), ...componentRetryHeaders(retryAlphabet) },
+          headers: {"x-maestro-view-tab": "results", "x-maestro-view-ribbon": "presentation",  "Content-Type": "text/xml; charset=utf-8", "X-Maestro-Operation-Clock": operationClock.id, ...proxyDebugHeaders("alphabet-counts", "AlphabetGroupedCounts"), ...componentRetryHeaders(retryAlphabet) },
           body: alphabetQueryXml,
         });
         if (!response.ok) throw new Error(`Alphabet aggregate returned HTTP ${response.status}`);
@@ -3663,10 +3668,14 @@ useEffect(() => {
         // Preserve last valid counts for the same alphabet scope on failure.
       } finally {
         if (!controller.signal.aborted) setIsLoadingAlphabet(false);
+        operationClock.dispose();
+        setAlphabetOperationClock(current => current === operationClock ? null : current);
       }
     })();
     return () => {
       controller.abort();
+      operationClock.dispose();
+      setAlphabetOperationClock(current => current === operationClock ? null : current);
       setIsLoadingAlphabet(false);
     };
   }, [alphabetQueryXml, queryGraphServer, endpointReadyForQuery, queryRefreshRevision, retryAlphabet, resultsPresentationReady]);
@@ -4715,6 +4724,8 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
       return;
     }
     const controller = new AbortController();
+    const operationClock = createMaestroOperationClock();
+    setGroupValuesOperationClock(operationClock);
     setGroupValuesLoading(true);
     setGroupValuesError("");
     (async () => {
@@ -4746,7 +4757,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
           const response = await maestroQueryFetch('/proxy/api/sparql', {
             method: 'POST', cache: 'no-store', signal: controller.signal,
             headers: {'x-maestro-view-tab': 'groups', 'x-maestro-view-ribbon': 'presentation',
-              'Content-Type': 'application/json', ...proxyDebugHeaders('group-values-aggregate-sparql', 'GroupsAggregateSparql')},
+              'Content-Type': 'application/json', 'X-Maestro-Operation-Clock': operationClock.id, ...proxyDebugHeaders('group-values-aggregate-sparql', 'GroupsAggregateSparql')},
             body: JSON.stringify({ addr: groupTree.attributes.addr, resultsQuery: { sparql: compiledGroup.query } }),
           });
           const payload = await response.json().catch(() => null);
@@ -4757,7 +4768,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
         } else {
           const response = await cachedFetchFct('/proxy/api/fct', {
             method: 'POST', cache: 'no-store',
-            headers: {'x-maestro-view-tab': 'groups', 'x-maestro-view-ribbon': 'presentation', 'Content-Type': 'text/xml; charset=utf-8', ...proxyDebugHeaders('group-values-fct', 'GroupsValues'), ...componentRetryHeaders(retryGroups) },
+            headers: {'x-maestro-view-tab': 'groups', 'x-maestro-view-ribbon': 'presentation', 'Content-Type': 'text/xml; charset=utf-8', 'X-Maestro-Operation-Clock': operationClock.id, ...proxyDebugHeaders('group-values-fct', 'GroupsValues'), ...componentRetryHeaders(retryGroups) },
             body: groupXml,
             signal: controller.signal,
           });
@@ -4813,9 +4824,11 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
         setGroupValuesError(presentServerError(error instanceof Error ? error.message : "Failed to load group values."));
       } finally {
         if (!cancelled) setGroupValuesLoading(false);
+        operationClock.dispose();
+        setGroupValuesOperationClock(current => current === operationClock ? null : current);
       }
     })();
-    return () => { cancelled = true; controller.abort(); };
+    return () => { cancelled = true; controller.abort(); operationClock.dispose(); setGroupValuesOperationClock(current => current === operationClock ? null : current); };
   }, [centralTab, search, queryCountXml, groupByPropertyUri, selectedGroupByOption?.key, effectiveGroupBatchSize, effectiveGroupBatchOffset, queryRefreshRevision, retryGroups, classFacets, effectiveResultsTotalCount, getPropertyPath, groupsPresentationReady]);
 
   // Member lists are independently keyed by the committed group scope. A

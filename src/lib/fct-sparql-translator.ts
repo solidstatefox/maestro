@@ -220,11 +220,12 @@ function parseFctSortOrders(root: XmlNode, viewNode: XmlNode | null, serverProfi
   const last = source.slice(start).trim();
   if (!last) fail();
   expressions.push(last);
+    const builder = createSparqlBuilder(serverProfile);
     return expressions.map(sourceExpression => {
     const explicit = /^(ASC|DESC)\s*\(([\s\S]+)\)$/i.exec(sourceExpression);
     const rawExpression = explicit ? explicit[2].trim() : sourceExpression;
     if (!rawExpression) fail();
-    const expression = createSparqlBuilder(serverProfile).buildSortExpression(rawExpression);
+    const expression = builder.buildSortExpression(rawExpression);
     const withoutLiterals = expression.replace(/"[^"]*"|'[^']*'/g, "").replace(/<[^>]*>/g, "");
     const referencedIds = [...withoutLiterals.matchAll(/\?([a-z][a-z0-9]*)/g)].map(match => match[1]);
     if (!referencedIds.length || referencedIds.some(id => !knownNodeIds.has(id))) {
@@ -234,14 +235,14 @@ function parseFctSortOrders(root: XmlNode, viewNode: XmlNode | null, serverProfi
       expression: termExpr({ kind: "raw-term", value: expression }),
       direction: explicit ? explicit[1].toUpperCase() as "ASC" | "DESC" : ascending ? "ASC" : "DESC",
     };
-  });
+  }).filter(order => order.direction !== "DESC" || builder.supportsDescendingOrder);
 }
 
 type RootLabelSort = { propertyNodeIds: string[]; direction: "ASC" | "DESC" };
 
 function parseRootLabelSort(root: XmlNode, viewNode: XmlNode | null, rootId: string, orders: SparqlOrder[]): RootLabelSort | null {
   const source = (viewNode?.attributes["sort-asc"] || viewNode?.attributes["sort-desc"] || "").trim();
-  if (!/\bROOT_LABEL\s*\(/i.test(source)) return null;
+  if (!/\bROOT_LABEL\s*\(/i.test(source) || !orders.length) return null;
   const explicit = /^(ASC|DESC)\s*\(([\s\S]+)\)$/i.exec(source);
   const expression = explicit ? explicit[2].trim() : source;
   const match = /^ROOT_LABEL\(([\s\S]+)\)$/i.exec(expression);

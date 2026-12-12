@@ -27,7 +27,7 @@ export function buildVirtuosoPragmas(
 ): VirtuosoPragma[] {
   // DEFINE input:* and get:* are Virtuoso syntax. Unknown/GraphDB profiles
   // deliberately emit no vendor pragmas and retain SPARQL 1.1 behavior.
-  if (graphServerBrand(profile) !== "virtuoso") return [];
+  if (!profile || graphServerBrand(profile) !== "virtuoso") return [];
   const capabilities = profile.capabilities;
   const pragmas: VirtuosoPragma[] = [];
   const inference = (attributes.inference ?? "").trim();

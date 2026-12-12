@@ -1,5 +1,5 @@
 "use client";
-import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+import { GRAPH, resolveGraph } from "@/constants";
 import { createFctIriContext } from "@/lib/fct-iri";
 import { maestroQueryFetch } from "@/lib/client-query-cache";
 

@@ -1,5 +1,5 @@
 "use client";
-import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+import { GRAPH, resolveGraph } from "@/constants";
 /**
  * Shapes-driven Kinds discovery at login deliberately uses ordinary SPARQL.
  * There is no FCT <query>/<view> (and hence no browsed virtual data graph or

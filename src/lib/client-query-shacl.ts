@@ -1,5 +1,5 @@
 "use client";
-import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+import { GRAPH, resolveGraph } from "@/constants";
 /** Query-context SHACL Core, evaluated IN THE BROWSER against the RDF tree
  * linked from the exact current History visit. /sparql is transport only.
  * The Record validator uses the same rdf-validate-shacl processor and report

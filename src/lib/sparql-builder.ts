@@ -68,7 +68,8 @@ function catalogueOperation(catalogue:SparqlBuilderCatalogue|null,profile:GraphS
  if(!profile)return null;
  const templates=new Map(catalogue.templates.map(t=>[t.id,t]));
  const candidates=profile.templates.map(id=>templates.get(id)).filter((t)=>Boolean(t&&t.method===method));
- const selected=[...candidates].filter((t):t is NonNullable<typeof t>=>Boolean(t&&t.requiresCapability.length&&t.requiresCapability.every(cap=>capabilityAvailable(profile,cap))))\n  .sort((a,b)=>b.requiresCapability.length-a.requiresCapability.length)[0];
+ const selected=[...candidates].filter((t):t is NonNullable<typeof t>=>Boolean(t&&t.requiresCapability.length&&t.requiresCapability.every(cap=>capabilityAvailable(profile,cap))))
+  .sort((a,b)=>b.requiresCapability.length-a.requiresCapability.length)[0];
  if(selected)return selected.operation;
  const fallback=candidates.find(t=>t?.fallback);
  if(fallback?.fallback){const resolved=templates.get(fallback.fallback);if(resolved&&resolved.method===method)return resolved.operation;}

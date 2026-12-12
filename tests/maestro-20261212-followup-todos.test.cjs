@@ -41,10 +41,10 @@ test('Graph Manager roots at the active addr graph and preserves $ALL$ root beha
  assert.equal(root.total,27);
  assert.deepEqual(root.children.map(node=>node.label),['/r','/rival']);
  const manager=read('src/canvas/tab/view/personal-graph-manager.tsx');
- assert.match(manager,/addressGraph\\s*&&\\s*addressGraph\\s*!==\\s*[\"']\\$ALL\\$[\"']/);
- assert.match(manager,/graphAddressTree\\(addressGraph, graphs\\)/);
- assert.match(manager,/personalGraphTree\\(personal\\.base, graphs\\)/);
- assert.match(manager,/graphServerTree\\(ctx\\.endpoint, graphs\\)/);
+ assert.ok(manager.includes('addressGraph && addressGraph !== "$ALL$"'));
+ assert.ok(manager.includes('graphAddressTree(addressGraph, graphs)'));
+ assert.ok(manager.includes('personalGraphTree(personal.base, graphs)'));
+ assert.ok(manager.includes('graphServerTree(ctx.endpoint, graphs)'));
 });
 
 test('Record fragment-only predicate is resolved against its focus URI before SHACL validation',()=>{

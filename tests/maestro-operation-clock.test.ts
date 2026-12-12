@@ -205,3 +205,19 @@ test("Analyze table rendering and Record service invocations own clocks", () => 
   assert.match(analyze, /operationClock=\{workspace\.analysisOperationClock\}/);
   assert.match(recordPane, /operationClock=\{result\.operationClock\}/);
 });
+
+test("Appbar endpoint, Bookmark and avatar loading indicators have operation clocks", () => {
+  const workspace = fs.readFileSync("src/canvas/utils/workspace-controller.tsx", "utf8");
+  const appbar = fs.readFileSync("src/canvas/top/appbar-pane.tsx", "utf8");
+  const bookmark = fs.readFileSync("src/lib/app-lifecycle/bookmark-metadata.ts", "utf8");
+  assert.match(workspace, /endpointCheckClock: endpointCheckClock \?\? undefined/);
+  assert.match(workspace, /operationClock\?\.start\(\)/);
+  assert.match(workspace, /X-Maestro-Operation-Clock/);
+  assert.match(appbar, /operationClock=\{workspace\.endpointCheckClock\}/);
+  assert.match(appbar, /operationClock=\{metadataSnapshot\.context\.clock \?\? undefined\}/);
+  assert.match(appbar, /operationClock=\{avatarOperationClock \?\? undefined\}/);
+  assert.match(appbar, /bookmarkSaveClock \?\? undefined/);
+  assert.match(bookmark, /clock\?\.start\(\)/);
+  assert.match(bookmark, /clock\?\.complete\(\)/);
+  assert.match(bookmark, /getClock:\(\)=>snapshot\.context\.clock/);
+});

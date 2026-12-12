@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { GRAPH, graphRegistry, resolveGraph } from "../src/constants";
-import { createSparqlBuilder } from "../src/lib/sparql-builder";
+import { createBrowseSortToggleDefinitions, createSparqlBuilder } from "../src/lib/sparql-builder";
 import { parseSparqlBuilderBoolean, setActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue } from "../src/lib/sparql-builder-catalogue-store";
 
 const root=process.cwd();
@@ -12,11 +12,11 @@ const catalogue:SparqlBuilderCatalogue={
  defaultDialect:"https://w3id.org/maestro/sparql-builder#Sparql11",
  dialects:[
   {id:"https://w3id.org/maestro/sparql-builder#Sparql11",brand:"unknown",versionMajor:[],templates:[
-   "TextMatchPortable","TextExcerptPortable","IriRankLexical","NoVendorTripleOptions","NoVendorDirectives"].map(x=>"https://w3id.org/maestro/sparql-builder#"+x)},
+   "TextMatchPortable","TextExcerptPortable","IriRankLexical","NoVendorTripleOptions","NoVendorDirectives"].map(x=>"https://w3id.org/maestro/sparql-builder#"+x),sortToggles:[]},
   {id:"https://w3id.org/maestro/sparql-builder#Virtuoso",brand:"virtuoso",versionMajor:[7,8,9],templates:[
-   "TextMatchBif","TextExcerptBif","IriRankLong","VirtuosoTripleOptions","VirtuosoDirectives"].map(x=>"https://w3id.org/maestro/sparql-builder#"+x)},
+   "TextMatchBif","TextExcerptBif","IriRankLong","VirtuosoTripleOptions","VirtuosoDirectives"].map(x=>"https://w3id.org/maestro/sparql-builder#"+x),sortToggles:[\n    {id:"iri-rank-asc",type:"iri-rank",label:"Sort resources by Virtuoso IRI rank, ascending",icon:"arrow-down-0-1",direction:"ASC",sparql:"<LONG::IRI_RANK>(?{nodeId})",requiresCapability:["IriRank"]},\n    {id:"iri-rank-desc",type:"iri-rank",label:"Sort resources by Virtuoso IRI rank, descending",icon:"arrow-down-1-0",direction:"DESC",sparql:"<LONG::IRI_RANK>(?{nodeId})",requiresCapability:["IriRank"]},\n   ]},
   {id:"https://w3id.org/maestro/sparql-builder#GraphDB",brand:"graphdb",versionMajor:[8,9,10,11],templates:[
-   "TextMatchPortable","TextExcerptPortable","IriRankLexical","NoVendorTripleOptions","NoVendorDirectives"].map(x=>"https://w3id.org/maestro/sparql-builder#"+x)},
+   "TextMatchPortable","TextExcerptPortable","IriRankLexical","NoVendorTripleOptions","NoVendorDirectives"].map(x=>"https://w3id.org/maestro/sparql-builder#"+x),sortToggles:[]},
  ],
  templates:[
   ["TextMatchPortable","buildTextMatch","PortableSubstringMatch",[],undefined,true],
@@ -60,10 +60,10 @@ test("graph registry is the complete shared graph-key source",()=>{
 test("builder selects vendor operations only for matching version and positive capabilities",()=>{
  setActiveSparqlBuilderCatalogue(catalogue);
  try{
-  const virtuoso=createSparqlBuilder(profile("Virtuoso","7.2.11",{bifContains:true,bifVector:true,bifSearchExcerpt:true,iriRank:true,inferenceRuleSets:["RDFS"],sameAsValues:["SAME_AS_S_O"],ifpValues:["IFP"],spongerModes:["soft"],spongerOnModes:["describe"]}));
+  const virtuosoProfile=profile("Virtuoso","7.2.11",{bifContains:true,bifVector:true,bifSearchExcerpt:true,iriRank:true,inferenceRuleSets:["RDFS"],sameAsValues:["SAME_AS_S_O"],ifpValues:["IFP"],spongerModes:["soft"],spongerOnModes:["describe"]}));
   assert.equal(virtuoso.buildTextMatch("Oxford University").kind,"virtuoso-bif-contains");
   assert.equal(virtuoso.buildTextExcerpt("?value").kind,"virtuoso-search-excerpt");
-  assert.equal(virtuoso.buildResourceRank("?resource").kind,"virtuoso-long-iri-rank");
+  assert.equal(virtuoso.buildResourceRank("?resource").kind,"virtuoso-long-iri-rank");\n  const sortActions=createBrowseSortToggleDefinitions(virtuosoProfile,"a",(sparql,direction)=>{assert.equal(sparql,"<LONG::IRI_RANK>(?a)");assert.ok(direction==="ASC"||direction==="DESC");});\n  assert.deepEqual(sortActions.map(action=>action.direction),["ASC","DESC"]);\n  assert.deepEqual(sortActions.map(action=>action.icon),["arrow-down-0-1","arrow-down-1-0"]);\n  const graphDbSorts=createBrowseSortToggleDefinitions(profile("Ontotext GraphDB","11.5.2",{iriRank:true}),"a",()=>{});\n  assert.equal(graphDbSorts.length,0);
   assert.equal(virtuoso.allowsExtensionFunction("bif:log"),true);
   assert.equal(virtuoso.buildSortExpression("<LONG::IRI_RANK>(?resource)"),"<LONG::IRI_RANK>(?resource)");
   assert.deepEqual(virtuoso.buildTripleOptions({inference:"RDFS",same_as:"yes"}),[

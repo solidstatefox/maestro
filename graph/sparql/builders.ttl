@@ -80,25 +80,6 @@ builder:VirtuosoDirectives a builder:Template ;
     builder:method "buildPrologue" ; builder:operation builder:VirtuosoDefinePragmas ;
     builder:fallback builder:NoVendorDirectives .
 
-# Browse sorting is exposed as an ordinary mui:Provider service.
-builder:VirtuosoSortProvider a mui:Provider ;
-    schema:name "Virtuoso IRI Rank Sorting" ;
-    mui:widget mui:SortWidget ; mui:profile builder:Virtuoso ;
-    mui:sortButton builder:IriRankAscending, builder:IriRankDescending .
-
-builder:IriRankAscending a mui:SortButton ;
-    schema:identifier "iri-rank-asc" ; schema:name "IRI rank ascending" ;
-    schema:description "Sort resources by Virtuoso IRI rank, ascending" ;
-    schema:category "iri-rank" ; mui:icon "arrow-down-0-1" ;
-    mui:direction "ASC" ; mui:sparqlExpression "<LONG::IRI_RANK>(?{nodeId})" ;
-    mui:requiresCapability builder:IriRank .
-
-builder:IriRankDescending a mui:SortButton ;
-    schema:identifier "iri-rank-desc" ; schema:name "IRI rank descending" ;
-    schema:description "Sort resources by Virtuoso IRI rank, descending" ;
-    schema:category "iri-rank" ; mui:icon "arrow-down-1-0" ;
-    mui:direction "DESC" ; mui:sparqlExpression "<LONG::IRI_RANK>(?{nodeId})" ;
-    mui:requiresCapability builder:IriRank .
 
 builder:BifContains a builder:Capability .
 builder:BifVector a builder:Capability .

@@ -11,12 +11,7 @@ import { findQueryNode, RDF_TYPE_URI } from "@/canvas/utils/query-controller";
 import { MaestroChatPane } from "@/canvas/center/chat";
 
 import { BrowseResults } from "@/canvas/tab/browse/results-view";
-import { FctBrowseSortToolbar } from "@/components/ui/fct-sort-control";
-import { createBrowseSortToggleDefinitions } from "@/lib/sparql-builder";
-import { getCachedGraphServerCompilerProfile, getGraphServerCompilerProfileRevision, subscribeGraphServerCompilerProfileCache } from "@/lib/graph-server-compiler-profile-cache";
-import { getSparqlBuilderCatalogueRevision, subscribeSparqlBuilderCatalogue } from "@/lib/sparql-builder-catalogue-store";
-
-import { Fragment, useSyncExternalStore } from "react";
+import { Fragment } from "react";
 import { PresentationQueryLease } from "@/canvas/workspace-pane-shells";
 
 import { toLabel } from "@/lib/uri-labels";
@@ -30,29 +25,11 @@ import type { WorkspaceController } from "@/canvas/utils/workspace-controller";
 
 /** BrowseResultsCanvas: Browse-only content, using the shared query and result state. */
 export function BrowseResultsCanvas({ workspace }: { workspace: WorkspaceController }) {
- useSyncExternalStore(subscribeGraphServerCompilerProfileCache, getGraphServerCompilerProfileRevision, getGraphServerCompilerProfileRevision);
- useSyncExternalStore(subscribeSparqlBuilderCatalogue, getSparqlBuilderCatalogueRevision, getSparqlBuilderCatalogueRevision);
+
  const { activeQueryIdentityRef, centralTab, endpointReadyForQuery, expandedUris, facetHoverPreview, initialBrowseTriggered, isRootView, isSearching, liveQueryHasText, navigateResultBadge, results, resultsLoadedQueryIdentityRef, resultsBatchRequestPending, resultsPageComplete, resultsUiPage, resultsPageSize, search, searchError, selectedUri, setExpandedUris, setSelectedUri, showResultBadges, tutorialMode, urlStateInitialized, visibleResultsPage, workspaceTab } = workspace;
  const { recordStatus } = workspace;
  const stateFilteredResults = visibleResultsPage; // Server applies state filters before LIMIT/OFFSET.
  const { renderScopeValueBadge } = createBreadcrumbRenderers(workspace);
- const rootId = workspace.queryTree.attributes.id ?? "s1";
- const rootLabelProperties = workspace.queryTree.children.filter(node =>
-   node.name === "property" && /^(true|1|yes)$/i.test(node.attributes.isLabel ?? "") &&
-   /^[a-z][a-z0-9]*$/.test(node.id) && Boolean(node.attributes.iri));
- const labelSortExpression = rootLabelProperties.length
-   ? `ROOT_LABEL(?${rootId},${rootLabelProperties.map(node => `?${node.id}`).join(",")})`
-   : "";
- const resultView = findQueryNode(workspace.queryTree.children, "query-view");
- const queryAddress=workspace.queryTree.attributes.addr??"";
- const addressSeparator=queryAddress.indexOf("@");
- const graphServerEndpoint=addressSeparator>=0?queryAddress.slice(addressSeparator+1):queryAddress;
- const compilerProfile=getCachedGraphServerCompilerProfile(graphServerEndpoint);
- const profileSortToggles=createBrowseSortToggleDefinitions(compilerProfile,rootId,
-   (sparql,direction)=>workspace.setBrowseSort(sparql,direction==="DESC"));
- const activeSort=resultView?.attributes["sort-desc"]??resultView?.attributes["sort-asc"];
- const activeDirection=resultView?.attributes["sort-desc"]?"DESC":resultView?.attributes["sort-asc"]?"ASC":undefined;
- const showBrowseSort=isRootView&&resultView?.attributes.type==="list"&&(Boolean(labelSortExpression)||profileSortToggles.length>0);
  return <>
 {workspaceTab === "browse" && centralTab === "results" && (
                 <PresentationQueryLease coordinator={workspace.foregroundCoordinator} ownerKey={workspace.foregroundOwner.key} scope="results">
@@ -62,14 +39,6 @@ export function BrowseResultsCanvas({ workspace }: { workspace: WorkspaceControl
                   aria-labelledby="central-tab-results"
                   className="flex min-h-0 flex-1 flex-col overflow-hidden"
                 >
-              {showBrowseSort && (
-                <div className="flex shrink-0 items-center justify-end gap-1 px-2 py-1" data-maestro-browse-sort="toolbar">
-                  <FctBrowseSortToolbar definitions={profileSortToggles} activeSort={activeSort}
-                    activeDirection={activeDirection} labelSortExpression={labelSortExpression}
-                    loading={isSearching} onLabelSort={(desc)=>workspace.setBrowseSort(labelSortExpression,desc)}
-                    onUnsort={()=>workspace.setBrowseSort("",false)} />
-                </div>
-              )}
               <BrowseResults results={stateFilteredResults} seenUris={recordStatus.enabled ? new Set(Object.entries(recordStatus.statuses).filter(([, statuses]) => statuses.includes("Seen")).map(([uri]) => uri)) : undefined} selectedUri={selectedUri} expandedUris={expandedUris} setExpandedUris={setExpandedUris} showResultBadges={showResultBadges} isRootView={isRootView} liveQueryHasText={liveQueryHasText} search={search} searchError={searchError} endpointReady={endpointReadyForQuery} operationClock={workspace.resultsOperationClock ?? undefined} isLoading={isSearching || resultsBatchRequestPending.current || (!resultsPageComplete && resultsUiPage * resultsPageSize >= results.length) || !urlStateInitialized || !endpointReadyForQuery || !initialBrowseTriggered || resultsLoadedQueryIdentityRef.current !== activeQueryIdentityRef.current} facetHoverPreview={facetHoverPreview} tutorialMode={tutorialMode} onSelectResult={workspace.selectBrowseResult} onNavigateClass={(iri) => navigateResultBadge(RDF_TYPE_URI, { value: iri, type: "uri" }, "forward", true)} onNavigateMatchProperty={workspace.openRecordPropertyUri} renderBadge={(scope, term, index) => renderScopeValueBadge(scope, term, index)} />
                 </div>
                 </PresentationQueryLease>

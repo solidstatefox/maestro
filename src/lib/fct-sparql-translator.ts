@@ -240,29 +240,6 @@ function parseFctSortOrders(root: XmlNode, viewNode: XmlNode | null, serverProfi
   }).filter(order => order.direction !== "DESC" || builder.supportsDescendingOrder);
 }
 
-type RootLabelSort = { propertyNodeIds: string[]; direction: "ASC" | "DESC" };
-
-function parseRootLabelSort(root: XmlNode, viewNode: XmlNode | null, rootId: string, orders: SparqlOrder[]): RootLabelSort | null {
-  const source = (viewNode?.attributes["sort-asc"] || viewNode?.attributes["sort-desc"] || "").trim();
-  if (!/\bROOT_LABEL\s*\(/i.test(source) || !orders.length) return null;
-  const explicit = /^(ASC|DESC)\s*\(([\s\S]+)\)$/i.exec(source);
-  const expression = explicit ? explicit[2].trim() : source;
-  const match = /^ROOT_LABEL\(([\s\S]+)\)$/i.exec(expression);
-  if (!match) throw new Error("Malformed FCT Query: ROOT_LABEL sort must list the root and selected property node IDs.");
-  const tokens = match[1].split(",").map(value => value.trim());
-  if (tokens.length < 2 || tokens.some(value => !/^\?[a-z][a-z0-9]*$/.test(value)))
-    throw new Error("Malformed FCT Query: ROOT_LABEL sort requires at least one selected root property.");
-  const ids = tokens.map(value => value.slice(1));
-  if (ids[0] !== rootId) throw new Error("Malformed FCT Query: ROOT_LABEL sort must reference the current root node.");
-  const rootProperties = new Set(root.children.filter(node => node.name === "property" &&
-    /^(true|1|yes)$/i.test(node.attributes.isLabel ?? ""))
-    .map(node => node.attributes.id ?? "").filter(Boolean));
-  if (ids.slice(1).some(id => !rootProperties.has(id)))
-    throw new Error("Malformed FCT Query: ROOT_LABEL sort may reference only root properties marked isLabel.");
-  if (orders.length !== 1) throw new Error("Malformed FCT Query: ROOT_LABEL sort must be the only sort key.");
-  return { propertyNodeIds: ids.slice(1), direction: orders[0].direction };
-}
-
 /** Parse the bounded, read-only expression fragment carried by kindFilter.
  * This grammar is generic: no Kind identifiers, registry or runtime state.
  * Only the reserved operand is substituted; literals and IRIs remain intact.
@@ -1568,12 +1545,6 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
   const {byId: referenceNodes, references: referenceEdges, referencedSubjects} =
     inspectFctValueReferences(root as ReferenceNode);
   const rootId = /^[a-z][a-z0-9]*$/.test(root.attributes.id ?? "") ? root.attributes.id : "s1";
-  const rootLabelProperties = root.children.filter(node => node.name === "property" &&
-    /^(true|1|yes)$/i.test(node.attributes.isLabel ?? "") &&
-    /^[a-z][a-z0-9]*$/.test(node.attributes.id ?? "") && Boolean(node.attributes.iri));
-  const rootLabelSort = parseRootLabelSort(root, viewNode, rootId, sortOrders);
-  if (rootLabelSort && view !== FCT_VIEW_TYPES.LIST)
-    throw new Error("Malformed FCT Query: ROOT_LABEL sorting is supported only by the ordinary LIST view.");
   const bindingAliases: Record<string, string> = {};
   const privateVariable = (purpose: string, protocolName?: string): SparqlTerm => {
     const name = fctVar(rootId, purpose).slice(1);
@@ -2757,40 +2728,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     // wrapper resolves the human-readable label; do not call the SQL-only
     // fct_label procedure from inside SPARQL.
     const producerCountSource = (viewNode?.attributes["count-expr"] ?? "").trim();
-    if (rootLabelSort && producerCountSource)
-      throw new Error("Malformed FCT Query: ROOT_LABEL sorting cannot be combined with producer count-expr.");
-    // Browse text sorting is opt-in. Keep label candidates entirely internal:
-    // OPTIONAL patterns retain resources without labels, and the BIND is used
-    // only by ORDER BY. No label/predicate values are added to SELECT columns.
-    const labelSortWhere: SparqlPattern[] = [];
-    const labelSortVariable = rootLabelSort ? privateVariable("browse_sort_label") : null;
-    const labelSortPredicates = rootLabelSort
-      ? [...new Set([DEFAULT_INDEX_LABEL, ...rootLabelProperties.map(node => node.attributes.iri!).filter(Boolean)])]
-      : [];
-    const labelSortCandidates = labelSortPredicates.map((predicate, index) => {
-      const candidate = privateVariable(`browse_sort_label_${index}`);
-      labelSortWhere.push({
-        kind: "optional",
-        patterns: [
-          { kind: "triple", subject: variable(rootId), predicate: iriTerm(predicate), object: candidate },
-          { kind: "filter", expression: { kind: "function", name: "isLiteral", args: [termExpr(candidate)] } },
-        ],
-      });
-      return { kind: "function" as const, name: "STR", args: [termExpr(candidate)] };
-    });
-    if (labelSortVariable && labelSortCandidates.length) {
-      labelSortWhere.push({
-        kind: "bind",
-        expression: { kind: "function", name: "COALESCE", args: labelSortCandidates },
-        as: labelSortVariable,
-      });
-    }
-    const listOrderBy: SparqlOrder[] = rootLabelSort && labelSortVariable
-      ? [
-          { expression: termExpr(labelSortVariable), direction: rootLabelSort.direction },
-          { expression: termExpr(target), direction: "ASC" },
-        ]
-      : sortOrders;
+    const listOrderBy: SparqlOrder[] = sortOrders;
     const producerCountOrders = producerCountSource && viewNode
       ? parseFctSortOrders(root, { ...viewNode, attributes: { ...viewNode.attributes,
         "sort-asc": producerCountSource, "sort-desc": "" } }, serverProfile)
@@ -2853,7 +2791,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         directives,
         distinct: true,
         projections: [valueProjection],
-        where: [...valueLanguageWhere, ...labelSortWhere],
+        where: valueLanguageWhere,
         orderBy: listOrderBy.length ? listOrderBy : undefined,
         limit, offset,
       });

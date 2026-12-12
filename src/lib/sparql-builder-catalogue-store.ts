@@ -1,11 +1,8 @@
 /** Validated in-memory projection of the RDF GSProfile catalogue. */
 export type SparqlBuilderMethod = "buildTextMatch" | "buildTextExcerpt" | "buildResourceRank" | "buildTripleOptions" | "buildPrologue";
 export type SparqlBuilderTemplate = Readonly<{id:string;method:SparqlBuilderMethod;operation:string;requiresCapability:readonly string[];fallback?:string;isDefault:boolean}>;
-export type SparqlBuilderProfile = Readonly<{id:string;brand:string;versionMajor:readonly number[];templates:readonly string[];sortToggles:readonly SparqlBuilderSortToggle[]}>;
-export type SparqlBuilderSortToggle = Readonly<{id:string;provider:string;type:string;label:string;icon:string;direction:"ASC"|"DESC";sparql:string;requiresCapability:readonly string[]}>;
-export type SparqlBuilderSortProvider = Readonly<{id:string;profile:string;sortButtons:readonly SparqlBuilderSortToggle[]}>;
-export type SortToggleDefinition = Readonly<{id:string;provider:string;type:string;label:string;icon:string;direction:"ASC"|"DESC";sparql:string;onSort:(sparql:string,direction:"ASC"|"DESC")=>void}>;
-export type SparqlBuilderCatalogue = Readonly<{version:string;defaultProfile:string;profiles:readonly SparqlBuilderProfile[];templates:readonly SparqlBuilderTemplate[];sortToggles:readonly SparqlBuilderSortToggle[];sortProviders:readonly SparqlBuilderSortProvider[];digest:string}>;
+export type SparqlBuilderProfile = Readonly<{id:string;brand:string;versionMajor:readonly number[];templates:readonly string[]}>;
+export type SparqlBuilderCatalogue = Readonly<{version:string;defaultProfile:string;profiles:readonly SparqlBuilderProfile[];templates:readonly SparqlBuilderTemplate[];digest:string}>;
 let active:SparqlBuilderCatalogue|null=null;
 const listeners=new Set<()=>void>();
 let revision=0;

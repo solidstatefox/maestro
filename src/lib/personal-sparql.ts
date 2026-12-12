@@ -88,7 +88,7 @@ export function getUserGraph(request?: Request): string {
 }
 
 export const getDataserversGraph = (request?: Request): string => graphForFile("graphserver-seed.ttl", request);
-/** History graph base IRI (<graph>/query). Callers append #history / #bookmarks. */
+/** Legacy personal graph base accessor. Named graph destinations must use GRAPH + resolveGraph. */
 export const getHistoryGraph = (request?: Request): string => getUserGraph(request);
 export const getOntologyGraph = (request?: Request): string => graphForFile("rdfs/maestro-ui-ontology.ttl", request);
 export const getShapesGraph = (request?: Request): string => graphForFile("maestro-shacl-policies.ttl", request);

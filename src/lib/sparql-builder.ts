@@ -1,4 +1,5 @@
 import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";
+import { getActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue, type SparqlBuilderMethod } from "./sparql-builder-catalogue-store";
 
 /** Typed, deliberately narrow fragments accepted from the SPARQL compiler.
  * These are plans for AST construction, never raw SPARQL source strings. */
@@ -40,6 +41,31 @@ function identity(profile?:GraphServerCompilerProfile|null):{brand:SparqlBuilder
 function verifiedVirtuoso(profile:GraphServerCompilerProfile|undefined|null,major:number|null):boolean {
   return Boolean(profile && /virtuoso/i.test(profile.software.product) && [7,8,9].includes(major??-1));
 }
+function capabilityAvailable(profile:GraphServerCompilerProfile|undefined|null,name:string):boolean{
+ const caps=profile?.capabilities;if(!caps)return false;
+ switch(name){
+  case "BifContains":return caps.bifContains;
+  case "BifVector":return caps.bifVector;
+  case "BifSearchExcerpt":return caps.bifSearchExcerpt;
+  case "IriRank":return caps.iriRank;
+  case "InferenceRuleSets":return caps.customInferenceRuleSets||caps.inferenceRuleSets.length>0;
+  case "SameAsValues":return caps.sameAsValues.length>0;
+  default:return false;
+ }
+}
+function catalogueOperation(catalogue:SparqlBuilderCatalogue|null,profile:GraphServerCompilerProfile|undefined|null,brand:string,major:number|null,method:SparqlBuilderMethod):string|null{
+ if(!catalogue)return null;
+ const dialect=catalogue.dialects.find(d=>d.brand===brand&&d.versionMajor.includes(major??-1))
+  ??catalogue.dialects.find(d=>d.id===catalogue.defaultDialect);
+ if(!dialect)return null;
+ const templates=new Map(catalogue.templates.map(t=>[t.id,t]));
+ const candidates=dialect.templates.map(id=>templates.get(id)).filter((t)=>Boolean(t&&t.method===method));
+ const selected=candidates.find(t=>t&&t.requiresCapability.every(cap=>capabilityAvailable(profile,cap)));
+ if(selected)return selected.operation;
+ const fallback=candidates.find(t=>t?.fallback);
+ if(fallback?.fallback){const resolved=templates.get(fallback.fallback);if(resolved&&resolved.method===method)return resolved.operation;}
+ return candidates.find(t=>t?.isDefault)?.operation??null;
+}
 function safeVariable(value:string):string {
   if(!/^\?[A-Za-z][A-Za-z0-9_]*$/.test(value))throw new Error("SPARQL builder requires a validated variable.");
   return value;
@@ -51,9 +77,17 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
   const {brand,major}=identity(profile);
   const virtuoso=brand==="virtuoso"&&verifiedVirtuoso(profile,major);
   const caps=profile?.capabilities;
-  const bifContains=Boolean(virtuoso&&caps?.bifContains);
-  const bifExcerpt=Boolean(virtuoso&&caps?.bifVector&&caps?.bifSearchExcerpt);
-  const iriRank=Boolean(virtuoso&&caps?.iriRank);
+  const catalogue=getActiveSparqlBuilderCatalogue();
+  const textOperation=catalogueOperation(catalogue,profile,brand,major,"buildTextMatch");
+  const excerptOperation=catalogueOperation(catalogue,profile,brand,major,"buildTextExcerpt");
+  const rankOperation=catalogueOperation(catalogue,profile,brand,major,"buildResourceRank");
+  const tripleOperation=catalogueOperation(catalogue,profile,brand,major,"buildTripleOptions");
+  const prologueOperation=catalogueOperation(catalogue,profile,brand,major,"buildPrologue");
+  const bifContains=textOperation?textOperation==="VirtuosoBifContains":Boolean(virtuoso&&caps?.bifContains);
+  const bifExcerpt=excerptOperation?excerptOperation==="VirtuosoSearchExcerpt":Boolean(virtuoso&&caps?.bifVector&&caps?.bifSearchExcerpt);
+  const iriRank=rankOperation?rankOperation==="VirtuosoLongIriRank":Boolean(virtuoso&&caps?.iriRank);
+  const allowTripleOptions=tripleOperation?tripleOperation==="VirtuosoInputOptions":virtuoso;
+  const allowVendorDirectives=prologueOperation?prologueOperation==="VirtuosoDefinePragmas":virtuoso;
   const hasInference=Boolean(virtuoso&&(caps?.customInferenceRuleSets||caps?.inferenceRuleSets.length));
   const hasSameAs=Boolean(virtuoso&&caps?.sameAsValues.length);
   return Object.freeze({
@@ -70,7 +104,7 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
       return iriRank?{kind:"virtuoso-long-iri-rank",variable:term}:{kind:"lexical-string",variable:term};
     },
     buildTripleOptions(attributes:Readonly<Record<string,string>>):readonly SparqlBuilderDirective[] {
-      if(!virtuoso)return [];
+      if(!allowTripleOptions)return [];
       const directives:SparqlBuilderDirective[]=[];
       const inference=(attributes.inference??"").trim();
       if(inference&&inference.toLowerCase()!=="none"&&(caps?.customInferenceRuleSets||caps?.inferenceRuleSets.includes(inference)))
@@ -84,7 +118,7 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
       return directives;
     },
     buildPrologue(_attributes:Readonly<Record<string,string>>,_includeSponger=false){
-      return Object.freeze({vendorDirectivesAllowed:virtuoso&&(hasInference||hasSameAs||Boolean(caps?.ifpValues.length)||Boolean(caps?.spongerModes.length))});
+      return Object.freeze({vendorDirectivesAllowed:allowVendorDirectives&&(hasInference||hasSameAs||Boolean(caps?.ifpValues.length)||Boolean(caps?.spongerModes.length))});
     },
     allowsExtensionFunction(qualifiedName:string):boolean {
       const name=qualifiedName.toLowerCase();

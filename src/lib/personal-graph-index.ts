@@ -1,5 +1,5 @@
 /** Public SD/VoID metadata contract. All graph names are RDF IRIs, not strings. */
-import {GRAPH,resolveGraph} from './constants/graphs';
+import {GRAPH,resolveGraph} from '../constants';
 import {isPersonalGraph,type GraphStatistics} from './personal-graph-tree';
 import {inspectPersonalUpdateGraphs,explicitPersonalGraphDropTarget} from './personal-update-graph-guard';
 const SD='http://www.w3.org/ns/sparql-service-description#';

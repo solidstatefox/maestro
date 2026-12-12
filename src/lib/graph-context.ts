@@ -1,5 +1,5 @@
 "use client";
-import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+import { GRAPH, resolveGraph } from "@/constants";
 
 import { graphForPrefix, type PersonalAuthSession } from "@/lib/personal-auth";
 import type { ProviderKind } from "@/lib/provider-catalog-xslt";

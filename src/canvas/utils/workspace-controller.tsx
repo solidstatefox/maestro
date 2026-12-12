@@ -509,6 +509,7 @@ export function useWorkspaceController() {
   const [resultsOperationClock,setResultsOperationClock] = useState<MaestroOperationClock | null>(null);
   const [alphabetOperationClock,setAlphabetOperationClock] = useState<MaestroOperationClock | null>(null);
   const [groupValuesOperationClock,setGroupValuesOperationClock] = useState<MaestroOperationClock | null>(null);
+  const [analysisOperationClock,setAnalysisOperationClock] = useState<MaestroOperationClock | null>(null);
   const facetRequestSnapshot = useSyncExternalStore(facetRequests.subscribe, facetRequests.getSnapshot, facetRequests.getSnapshot);
   useLayoutEffect(() => { facetRequests.startActor(); return () => facetRequests.stopActor(); }, [facetRequests]);
   // Close login-dependent overlays on confirmed logout. Capability gates in
@@ -10675,7 +10676,7 @@ useEffect(() => {
         analysisProjectionController.wait(projectionOperationKey,"Waiting for committed Results page");
       return;
     }
-    analysisProjectionController.discover(projectionOperationKey, intent => queryViewController.execute(foregroundOwner, async signal => {
+    analysisProjectionController.discover(projectionOperationKey, (intent, operationClockId) => queryViewController.execute(foregroundOwner, async signal => {
       if (!analysisFacetKey || analysisResourceKey === "[]") return [{requestKey: analysisRequestKey, byUri:new Map<string,ScopeValue[]>()}];
         const columns: ListValueProjection[] = analysisFacetKey.split("\u0000").filter(Boolean).map(key => {
           if (key.startsWith("alias:")) {
@@ -10722,7 +10723,7 @@ useEffect(() => {
           }));
           const response = await cachedFetchFct("/proxy/api/fct", {
             method: "POST", cache: "no-store", signal,
-            headers: {"Content-Type": "text/xml; charset=utf-8", "x-maestro-view-tab": "analyze", "x-maestro-view-ribbon": `${selectedAnalysisUri}${analyzeHistogram ? ":histogram" : ""}`, ...proxyDebugHeaders("analyze-values", `AnalyzeListValues:${proxyDebugFingerprint(analysisRequestKey)}:${start / maxResourcesPerRequest + 1}`), ...componentRetryHeaders(analysisProjectionRetry)},
+            headers: {"Content-Type": "text/xml; charset=utf-8", ...(operationClockId ? {"X-Maestro-Operation-Clock":operationClockId} : {}), "x-maestro-view-tab": "analyze", "x-maestro-view-ribbon": `${selectedAnalysisUri}${analyzeHistogram ? ":histogram" : ""}`, ...proxyDebugHeaders("analyze-values", `AnalyzeListValues:${proxyDebugFingerprint(analysisRequestKey)}:${start / maxResourcesPerRequest + 1}`), ...componentRetryHeaders(analysisProjectionRetry)},
             body: projectionQueryXml,
           });
           const xml = await response.text();
@@ -10794,6 +10795,9 @@ useEffect(() => {
       return;
     }
     const controller = new AbortController();
+    const operationClock = createMaestroOperationClock();
+    setAnalysisOperationClock(operationClock);
+    operationClock.start();
     // Keep the previous table visible while a genuinely new page/focus loads.
     setAnalysisLoading(true);
     setAnalysisError("");
@@ -10876,11 +10880,11 @@ useEffect(() => {
         }); }
       } catch (error) {
         if (!signal.aborted) setAnalysisError(error instanceof Error ? error.message : "Analysis transformation failed.");
-      } finally { if (!signal.aborted) setAnalysisLoading(false); }
+      } finally { if (!signal.aborted) setAnalysisLoading(false); operationClock.complete(); operationClock.dispose(); setAnalysisOperationClock(current => current === operationClock ? null : current); }
     }, controller.signal, viewActorSnapshot.context.generation).catch(error=>{
       if (!(error instanceof DOMException && error.name === "AbortError")) browserLog.warn("analysis.render.failed",error);
     });
-    return () => controller.abort();
+    return () => { controller.abort(); operationClock.stop(); operationClock.dispose(); setAnalysisOperationClock(current => current === operationClock ? null : current); };
   }, [workspaceTab, analysisDefinitions, selectedAnalysisUri, queryXml, analyzeTableHeadersKey, analysisPageKey, effectiveCompareFacet, analysisRequestKey, analysisValuesState, analysisBaseKey, perspectivePageReady, operations.snapshot.query.globallyCancelled, foregroundCapabilities.analysis, viewActorSnapshot.context.generation]);
 
   // One interactive value badge renderer for Browse cards and Analyze cells.
@@ -10975,6 +10979,7 @@ useEffect(() => {
     analysisDiscoveryPhase, analysisDiscoveryError, analysisDiscoveryWaiting, retryAnalysisDiscovery,
     analysisError,
     analysisLoading,
+    analysisOperationClock: analysisOperationClock ?? undefined,
     analysisRowKeys,
     analysisSelectedKeys,
     analysisSelectionPageKey,

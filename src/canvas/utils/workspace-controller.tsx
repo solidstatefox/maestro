@@ -86,6 +86,7 @@ import { useMaestroOperations } from "@/canvas/diagnostics/use-maestro-operation
 import { selectMaestroExecution } from "@/lib/app-lifecycle/operations";
 import { useRecordState } from "@/canvas/controllers/record";
 import { loadRecordDescription } from "@/canvas/controllers/record-description-loader";
+import { persistLinkedDataRecordImport } from "@/lib/linked-data-import";
 import { readOverviewCommonProperties } from "@/lib/overview-common-properties";
 import { rdfBindingKind } from "@/lib/bnode";
 import { useViewState } from "@/canvas/controllers/view";
@@ -3936,7 +3937,7 @@ useEffect(() => {
   const effectiveResultsTotalCount = resultsTotalCount === null
     ? (resultsPageComplete ? results.length : null)
     : Math.max(resultsTotalCount, results.length);
-  const { blankNodeContext, chooseBlankNodeSibling, explicitBlankNodeAnchor, setExplicitBlankNodeAnchor, blankNodeResponse, setBlankNodeResponse, activeBlankNodeTab, setActiveBlankNodeTab, describedRecord, setDescribedRecord, describedRecordUri, setDescribedRecordUri, recordDescriptionSnapshot, setRecordDescriptionSnapshot, selectedRecordCategory, setSelectedRecordCategory, recordGraphs, setRecordGraphs, selectedRecordGraph, setSelectedRecordGraph, selectedRecordAuthor, setSelectedRecordAuthor, recordGraphError, setRecordGraphError, loadingRecordGraphs, setLoadingRecordGraphs, loadingRecordAuthors, setLoadingRecordAuthors, recordAuthorError, setRecordAuthorError, recordGraphAuthors, setRecordGraphAuthors, recordGraphOptions, graphsInSelectedFamily, recordAuthors, recordGraphFamily } = useRecordCoreState();
+  const { blankNodeContext, chooseBlankNodeSibling, explicitBlankNodeAnchor, setExplicitBlankNodeAnchor, blankNodeResponse, setBlankNodeResponse, activeBlankNodeTab, setActiveBlankNodeTab, describedRecord, setDescribedRecord, describedRecordUri, setDescribedRecordUri, recordDescriptionSnapshot, setRecordDescriptionSnapshot, selectedRecordCategory, setSelectedRecordCategory, includeLinkedData, setIncludeLinkedData, linkedDataImportGraph, setLinkedDataImportGraph, linkedDataImportError, setLinkedDataImportError, recordGraphs, setRecordGraphs, selectedRecordGraph, setSelectedRecordGraph, selectedRecordAuthor, setSelectedRecordAuthor, recordGraphError, setRecordGraphError, loadingRecordGraphs, setLoadingRecordGraphs, loadingRecordAuthors, setLoadingRecordAuthors, recordAuthorError, setRecordAuthorError, recordGraphAuthors, setRecordGraphAuthors, recordGraphOptions, graphsInSelectedFamily, recordAuthors, recordGraphFamily } = useRecordCoreState();
   const { recordPolicies, setRecordPolicies, recordPolicy, setRecordPolicy, selectedRecordTemplateUri, setSelectedRecordTemplateUri, manualRecordFormatSelectionRef } = useRecordFormatSelection();
   // Format choices belong to the selected Category (rdf:type), never to an individual record.
   // Explicitly checked Categories take precedence when a resource has several types.
@@ -4086,7 +4087,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
     ? blankNodeAnchor?.parent : undefined;
   const recordSelectionScope = [selectedUri, blankNodeTerm ? "bnode" : currentRecordIdentity?.termType ?? "uri", blankNodeAnchor?.parent ?? "", blankNodeAnchor?.predicate ?? "", blankNodeAnchor?.direction ?? "", blankNodeAnchor?.depth ?? "", currentRecordIdentity?.datatype ?? "", currentRecordIdentity?.lang ?? "", queryGraphServer, queryTree.attributes.addr ?? "",
     queryTree.attributes.graph ?? "", queryTree.attributes.inference ?? "", queryTree.attributes["same-as"] ?? "",
-    selectedRecordGraph, selectedRecordAuthor, selectedRecordCategory, recordDescriptionQueryLimit, preferredAlphabetLanguage, blankNodeTerm ? JSON.stringify([queryXml, resultsUiPage, resultsPageSize, queryRefreshRevision]) : ""].join("\u0000");
+    selectedRecordGraph, selectedRecordAuthor, selectedRecordCategory, includeLinkedData, recordDescriptionQueryLimit, preferredAlphabetLanguage, blankNodeTerm ? JSON.stringify([queryXml, resultsUiPage, resultsPageSize, queryRefreshRevision]) : ""].join("\u0000");
   const currentRecordDescriptionKey = [recordSelectionScope, retryRecord].join("\u0000");
   const recordScopeKey = JSON.stringify([sharedScopeKey,currentRecordDescriptionKey]);
   const recordExecutionReady = useSyncExternalStore(queryViewController.subscribe,

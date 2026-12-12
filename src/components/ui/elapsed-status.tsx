@@ -26,7 +26,7 @@ export function ElapsedStatus({ label, category, requestWaves = 1, clockScope, o
       if (operationClock) {
         const nextElapsed = operationClock.getElapsedMs();
         setElapsedMs(previous => Math.floor(previous / 1000) === Math.floor(nextElapsed / 1000) ? previous : nextElapsed);
-        setHasDispatched(previous => previous || operationClock.isRunning() || nextElapsed > 0);
+        setHasDispatched(operationClock.isRunning() || nextElapsed > 0);
       } else if (clockScope) {
         const snapshot = getMaestroQueryExecutionSnapshot(clockScope);
         setElapsedMs(previous => Math.floor(previous / 1000) === Math.floor(snapshot.elapsedMs / 1000) ? previous : snapshot.elapsedMs);

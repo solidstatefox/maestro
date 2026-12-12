@@ -225,7 +225,7 @@ export async function graphDbSoftware(
 ): Promise<GraphServerSoftware | null> {
   const query = `SELECT ?predicate ?value
 FROM <http://www.ontotext.com/SYSINFO>
-WHERE { <http://www.ontotext.com/SYSINFO> ?predicate ?value }
+WHERE { ?subject ?predicate ?value }
 LIMIT 100`;
   const rows = (await select(endpoint, query, signal, transport, requestTimeoutMs)).results?.bindings ?? [];
   const evidence = rows.filter(row => /^https?:\\/\\/(?:www\\.)?ontotext\\.com\\//i.test(row.predicate?.value ?? ""));

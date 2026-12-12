@@ -779,7 +779,7 @@ export async function readPersistedGraphServerMetadata(endpoint: string, signal:
 export async function persistGraphServerMetadata(metadata: GraphServerMetadata, signal: AbortSignal,
   scope: MaestroQueryScope): Promise<void> {
   if (metadata.reasoning?.complete !== true || metadata.bif.functionCount !== metadata.bif.functions.length)
-    throw new Error("Only a complete Graph Server BIF catalog can be persisted.");
+    throw new Error("Graph Server metadata has an inconsistent BIF function count and cannot be persisted.");
   const { metadataDigest, ...payload } = metadata;
   if (!metadataDigest || await digestText(JSON.stringify(payload)) !== metadataDigest)
     throw new Error("Graph Server metadata digest validation failed; the previous catalog was preserved.");

@@ -17,7 +17,7 @@ test('numeric detection uses unpaginated datatype aggregate, not sampled facet v
   assert.match(compiler, /datatypeEvidenceQuery = buildStatusSelect/);
   assert.match(compiler, /groupBy: \[inferred, original, nativeFinite\]/);
   assert.match(compiler, /expression: nativeFinite, as: outputVariable\("nativeFinite"\)/);
-  assert.match(compiler, /const nativeFinite: SparqlExpression = \{kind:"function",name:"bif:isfinitenumeric",args:\[termExpr\(target\)\]\}/);
+  assert.match(compiler, /const nativeFinite: SparqlExpression = \{kind:"function",name:"isNumeric",args:\[termExpr\(target\)\]\}/);
   assert.match(route, /compiled\.datatypeEvidenceQuery/);
   assert.match(route, /datatypeEvidence/);
   assert.doesNotMatch(discovery, /numericExamples|hasObservedNumeric|slice\(0, 20\)/);

@@ -14,7 +14,7 @@ import { readClientPolicyApprovals } from "@/lib/client-policy-approvals";
 import { transformWithMaestroSaxon } from "@/lib/maestro-browser-xslt";
 import type { FacetTrayActions } from "@/components/ui/left-widget-button-tray";
 import { providerStorage } from "@/lib/maestro-storage";
-import { FRAME_EDGES, frameScale, includePaint, readFrameBounds, resizeFrameCorner, resizeFrameEdge, sameFrame, type FrameBounds, type FrameDimensions, type FrameHandle } from "@/lib/facet-frame-bounds";
+import { FRAME_EDGES, frameScale, readFrameBounds, resizeFrameCorner, resizeFrameEdge, sameFrame, type FrameBounds, type FrameDimensions, type FrameHandle } from "@/lib/facet-frame-bounds";
 import { browserLog } from "@/lib/maestro-client-logging";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";

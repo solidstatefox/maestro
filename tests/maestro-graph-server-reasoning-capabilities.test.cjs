@@ -111,3 +111,22 @@ test("RDF_GRAB permission denial disables Sponger without failing unrelated reas
   assert.match(metadata, /customInferenceRuleSets:true, spongerPermissionDenied/);
   assert.match(sheet, /Sponger is not available to the current endpoint identity/);
 });
+
+test("invalid Virtuoso BIF registry names are excluded without discarding other capabilities", () => {
+  const isExecutableBifName = metadataModule.exports.isExecutableBifName;
+  assert.equal(isExecutableBifName("bif_length"), true);
+  assert.equal(isExecutableBifName("st_geometryn"), true);
+  assert.equal(isExecutableBifName("OAI.DBA.ASSISTANT_ID_TO_URI_INVERSE"), false);
+  assert.equal(isExecutableBifName("http://example.com/function"), false);
+  assert.match(metadata, /bifIssues\.push\(\{index,name:canonicalName,reason\}\)/);
+  assert.match(metadata, /complete: bifIssues\.length === 0 && functions\.length === count/);
+  assert.match(metadata, /registryFunctionCount: count, functions, issues: bifIssues/);
+  assert.match(metadata, /typeof metadata\.bif\?\.complete !== "boolean"/);
+  assert.match(metadata, /typeof parsed\.bif\?\.complete !== "boolean"/);
+  assert.match(metadata, /Only a complete Graph Server BIF catalog can be cached/);
+  assert.match(sheet, /BIF catalog is partial:/);
+});
+
+test("capability discovery error popover occupies its own row above explanation and retry", () => {
+  assert.match(sheet, /<div className="space-y-2">\s*<div className="flex items-center"><ErrorDetails prefix="Graph-server capability discovery" error=\{graphMetadataError\} \/><\/div>\s*<div className="flex items-center gap-2 text-xs">[\s\S]*?Capability discovery could not be completed\.[\s\S]*?<Button[\s\S]*?>Retry<\/Button>/);
+});

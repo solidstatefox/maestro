@@ -158,8 +158,7 @@ export function useRecordPivotWorkspace(
               displayXml = data.xml.replace(/<fct:row sources="linked-data">[\s\S]*?<\/fct:row>/g, "");
             } else {
               try {
-                const disjointTriples = data.triples.filter(triple =>
-                  triple.sources.includes("linked-data") && !triple.sources.includes("graph-server"));
+                const disjointTriples = data.linkedDataImportTriples;
                 const graphIri = await persistLinkedDataRecordImport(selectedUri, disjointTriples, request.signal);
                 if (request.signal.aborted) return;
                 own.setLinkedDataImportGraph(graphIri);

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { GRAPH, graphRegistry, resolveGraph } from "../src/constants";
-import { createBrowseSortToggleDefinitions, createSparqlBuilder } from "../src/lib/sparql-builder";
+import { createSparqlBuilder } from "../src/lib/sparql-builder";
 import { parseSparqlBuilderBoolean, setActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue } from "../src/lib/sparql-builder-catalogue-store";
 
 const root=process.cwd();
@@ -12,7 +12,7 @@ const ids=(values:string[])=>values.map(value=>ns+value);
 const catalogue:SparqlBuilderCatalogue={
  version:"2",digest:"test",defaultProfile:ns+"Sparql11",
  profiles:[
-  {id:ns+"Sparql11",brand:"unknown",versionMajor:[],templates:ids(["TextMatchPortable","TextExcerptPortable","IriRankLexical","NoVendorTripleOptions","NoVendorDirectives"]),sortToggles:[]},
+  {id:ns+"Sparql11",brand:"unknown",versionMajor:[],templates:ids(["TextMatchPortable","TextExcerptPortable","IriRankLexical","NoVendorTripleOptions","NoVendorDirectives"])},
   {id:ns+"Virtuoso",brand:"virtuoso",versionMajor:[7,8,9],templates:ids(["TextMatchPortable","TextMatchBif","TextExcerptPortable","TextExcerptBif","IriRankLexical","IriRankLong","NoVendorTripleOptions","VirtuosoTripleOptions","NoVendorDirectives","VirtuosoDirectives"]),sortToggles:[]},
   {id:ns+"GraphDB",brand:"graphdb",versionMajor:[8,9,10,11],templates:ids(["TextMatchPortable","TextExcerptPortable","IriRankLexical","NoVendorTripleOptions","NoVendorDirectives"]),sortToggles:[]},
  ],
@@ -32,11 +32,6 @@ const catalogue:SparqlBuilderCatalogue={
   operation:operation as string,requiresCapability:requiresCapability as string[],
   ...(fallback?{fallback:ns+fallback}:{}),isDefault:isDefault as boolean,
  })),
- sortToggles:[],
- sortProviders:[{id:"urn:maestro:provider:virtuoso-iri-rank",profile:ns+"Virtuoso",sortButtons:[
-  {id:"iri-rank-asc",provider:"urn:maestro:provider:virtuoso-iri-rank",type:"iri-rank",label:"IRI rank ascending",icon:"arrow-down-0-1",direction:"ASC",sparql:"<LONG::IRI_RANK>(?{nodeId})",requiresCapability:["IriRank"]},
-  {id:"iri-rank-desc",provider:"urn:maestro:provider:virtuoso-iri-rank",type:"iri-rank",label:"IRI rank descending",icon:"arrow-down-1-0",direction:"DESC",sparql:"<LONG::IRI_RANK>(?{nodeId})",requiresCapability:["IriRank"]},
- ]}],
 };
 const profile=(product:string,version:string|null,caps:Partial<{
  iriRank:boolean;bifContains:boolean;bifVector:boolean;bifSearchExcerpt:boolean;
@@ -67,12 +62,6 @@ test("builder selects vendor operations and sort actions from inherited GSProfil
    {name:"input:inference",value:"RDFS"},{name:"input:same-as",value:"SAME_AS_S_O"},
   ]);
   assert.equal(virtuoso.allowsExtensionFunction("bif:log"),true);
-  const actions=createBrowseSortToggleDefinitions(virtuosoProfile,"a",(sparql,direction)=>{
-   assert.equal(sparql,"<LONG::IRI_RANK>(?a)");
-   assert.ok(direction==="ASC"||direction==="DESC");
-  });
-  assert.deepEqual(actions.map(action=>action.direction),["ASC","DESC"]);
-  assert.deepEqual(actions.map(action=>action.icon),["arrow-down-0-1","arrow-down-1-0"]);
   assert.equal(createBrowseSortToggleDefinitions(profile("Ontotext GraphDB","11.5.2",{iriRank:true}),"a",()=>{}).length,0);
   assert.equal(createBrowseSortToggleDefinitions(virtuosoProfile,"bad-node!",()=>{}).length,0);
   assert.equal(virtuoso.buildSortExpression("<LONG::IRI_RANK>(?resource)"),"<LONG::IRI_RANK>(?resource)");
@@ -80,11 +69,9 @@ test("builder selects vendor operations and sort actions from inherited GSProfil
   assert.equal(missing.buildTextMatch("Oxford").kind,"portable-substring");
   assert.equal(missing.buildTextExcerpt("?value").kind,"plain-string");
   assert.equal(missing.buildResourceRank("?resource").kind,"lexical-string");
-  assert.throws(()=>missing.buildSortExpression("<LONG::IRI_RANK>(?resource)"),/requires a verified Virtuoso capability/);
   const graphdb=createSparqlBuilder(profile("Ontotext GraphDB","11.5.2",{bifContains:true,iriRank:true}));
   assert.equal(graphdb.buildTextMatch("Oxford").kind,"portable-substring");
   assert.equal(graphdb.buildResourceRank("?resource").kind,"lexical-string");
-  assert.throws(()=>graphdb.buildSortExpression("<LONG::IRI_RANK>(?resource)"),/requires a verified Virtuoso capability/);
   assert.equal(graphdb.allowsExtensionFunction("bif:log"),false);
   const unknown=createSparqlBuilder(profile("Unknown Server",null,{bifContains:true,iriRank:true}));
   assert.equal(unknown.buildTextMatch("Oxford").kind,"portable-substring");

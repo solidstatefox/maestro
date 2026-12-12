@@ -1,36 +1,46 @@
 @prefix builder: <https://w3id.org/maestro/sparql-builder#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix schema: <https://schema.org/> .
 
-# Declarative builder catalogue. These RDF terms are data, not executable code.
-# Runtime selection is restricted to typed, allow-listed SPARQL AST operations.
+# The catalogue is RDF data. Standard RDF/RDFS and Schema.org terms are used
+# wherever they describe the resource; builder terms are limited to SPARQL-specific
+# operations and UI metadata that have no suitable interoperable equivalent.
 
 builder:catalogue
     a builder:Catalogue ;
-    builder:catalogueVersion "1" ;
-    builder:defaultDialect builder:Sparql11 ;
+    builder:catalogueVersion "2" ;
+    builder:defaultProfile builder:Sparql11 ;
     builder:unknownCapabilityPolicy builder:UsePortableDefault ;
     builder:capabilityEvidencePolicy builder:PositiveVerifiedEvidenceOnly .
 
+builder:GSProfile a rdfs:Class ;
+    rdfs:label "Graph-server profile" ;
+    rdfs:comment "A versioned graph-server dialect profile and its compiler/UI declarations." .
+
 builder:Sparql11
-    a builder:Dialect ;
-    builder:brand "unknown" ;
+    a builder:GSProfile, rdfs:Class ;
+    schema:name "SPARQL 1.1 portable profile" ;
+    schema:brand "unknown" ;
     builder:default true ;
     builder:template builder:TextMatchPortable, builder:TextExcerptPortable,
         builder:IriRankLexical, builder:NoVendorTripleOptions, builder:NoVendorDirectives .
 
 builder:Virtuoso
-    a builder:Dialect ;
-    builder:brand "virtuoso" ;
-    builder:versionMajor 7, 8, 9 ;
-    builder:inherits builder:Sparql11 ;
+    a builder:GSProfile, rdfs:Class ;
+    rdfs:subClassOf builder:Sparql11 ;
+    schema:name "Virtuoso" ;
+    schema:brand "virtuoso" ;
+    schema:softwareVersion "7", "8", "9" ;
     builder:template builder:TextMatchBif, builder:TextExcerptBif,
-        builder:IriRankLong, builder:VirtuosoTripleOptions, builder:VirtuosoDirectives .
+        builder:IriRankLong, builder:VirtuosoTripleOptions, builder:VirtuosoDirectives ;
+    builder:sortToggle builder:IriRankAscending, builder:IriRankDescending .
 
 builder:GraphDB
-    a builder:Dialect ;
-    builder:brand "graphdb" ;
-    builder:versionMajor 8, 9, 10, 11 ;
-    builder:inherits builder:Sparql11 ;
+    a builder:GSProfile, rdfs:Class ;
+    rdfs:subClassOf builder:Sparql11 ;
+    schema:name "GraphDB" ;
+    schema:brand "graphdb" ;
+    schema:softwareVersion "8", "9", "10", "11" ;
     builder:template builder:TextMatchPortable, builder:TextExcerptPortable,
         builder:IriRankLexical, builder:NoVendorTripleOptions, builder:NoVendorDirectives .
 
@@ -69,6 +79,32 @@ builder:NoVendorDirectives a builder:Template ;
 builder:VirtuosoDirectives a builder:Template ;
     builder:method "buildPrologue" ; builder:operation builder:VirtuosoDefinePragmas ;
     builder:fallback builder:NoVendorDirectives .
+
+# Browse sort actions are profile data, not hard-coded vendor branches in the UI.
+# schema:identifier/name/description provide interoperable action metadata.
+builder:SortToggleDefinition a rdfs:Class ;
+    rdfs:subClassOf schema:Action ;
+    rdfs:label "Sort toggle definition" .
+
+builder:IriRankAscending a builder:SortToggleDefinition ;
+    schema:identifier "iri-rank-asc" ;
+    schema:name "IRI rank" ;
+    schema:description "Sort resources by Virtuoso IRI rank, ascending" ;
+    schema:category "iri-rank" ;
+    builder:icon "arrow-down-0-1" ;
+    builder:direction "ASC" ;
+    builder:sparqlExpression "<LONG::IRI_RANK>(?{nodeId})" ;
+    builder:requiresCapability builder:IriRank .
+
+builder:IriRankDescending a builder:SortToggleDefinition ;
+    schema:identifier "iri-rank-desc" ;
+    schema:name "IRI rank" ;
+    schema:description "Sort resources by Virtuoso IRI rank, descending" ;
+    schema:category "iri-rank" ;
+    builder:icon "arrow-down-1-0" ;
+    builder:direction "DESC" ;
+    builder:sparqlExpression "<LONG::IRI_RANK>(?{nodeId})" ;
+    builder:requiresCapability builder:IriRank .
 
 builder:BifContains a builder:Capability .
 builder:BifVector a builder:Capability .

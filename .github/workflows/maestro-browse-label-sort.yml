@@ -1,0 +1,44 @@
+name: Maestro Browse label sort verification
+on:
+  push:
+    branches:
+      - feat/selected-maestro-todos-20261205
+    paths:
+      - 'src/lib/fct-sparql-translator.ts'
+      - 'src/lib/fct-inline-expressions.ts'
+      - 'src/canvas/utils/workspace-controller.tsx'
+      - 'src/canvas/tab/browse/page.tsx'
+      - 'src/components/ui/fct-sort-control.tsx'
+      - 'tests/maestro-browse-label-sort.test.ts'
+      - '.github/workflows/maestro-browse-label-sort.yml'
+  pull_request:
+    paths:
+      - 'src/lib/fct-sparql-translator.ts'
+      - 'src/lib/fct-inline-expressions.ts'
+      - 'src/canvas/utils/workspace-controller.tsx'
+      - 'src/canvas/tab/browse/page.tsx'
+      - 'src/components/ui/fct-sort-control.tsx'
+      - 'tests/maestro-browse-label-sort.test.ts'
+      - '.github/workflows/maestro-browse-label-sort.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browse-label-sort:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/selected-maestro-todos-20261205
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install exact lockfile dependencies
+        run: npm ci
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+      - name: Browse label sort regressions
+        run: node --import tsx --test tests/maestro-browse-label-sort.test.ts
+      - name: Production build
+        run: npm run build

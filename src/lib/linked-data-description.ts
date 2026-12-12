@@ -18,7 +18,7 @@ export type LinkedDataDescription = {
 
 const MAX_DOCUMENT_BYTES = 1_000_000;
 const MAX_REDIRECTS = 5;
-const REQUEST_TIMEOUT_MS = 5_000;
+const REQUEST_TIMEOUT_MS = 20_000;
 const ACCEPT = "text/turtle, application/rdf+xml;q=0.9, application/n-triples;q=0.8, text/n3;q=0.7, application/ld+json;q=0.65, application/trig;q=0.6, application/n-quads;q=0.5";
 
 function parserExtension(contentType: string): string | null {
@@ -225,6 +225,11 @@ export async function fetchLinkedDataDescription(iri: string, requestSignal: Abo
     throw new Error("Linked Data redirect limit exceeded.");
   } catch (error) {
     if (requestSignal.aborted) throw requestSignal.reason;
-    return { status: "failed", requestedUrl: iri, triples: [], error: error instanceof Error ? error.message : String(error) };
+    const timedOut = error instanceof Error &&
+      (error.name === "TimeoutError" || /aborted due to timeout|timed out/i.test(error.message));
+    return { status: "failed", requestedUrl: iri, triples: [],
+      error: timedOut
+        ? `Linked Data dereferencing timed out after ${REQUEST_TIMEOUT_MS / 1000} seconds.`
+        : error instanceof Error ? error.message : String(error) };
   }
 }

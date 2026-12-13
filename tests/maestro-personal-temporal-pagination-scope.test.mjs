@@ -14,5 +14,7 @@ test('temporal facet renders its own calendar navigation without referencing ano
 
 test('normal personal facet paginates its own distinct ordered values', () => {
   assert.match(source, /const orderedValues = distinctFacetValues\(/);
-  assert.match(source, /const pageCount = Math\.max\([\s\S]*Math\.ceil\(orderedValues\.length \/ FACET_PAGE_SIZE\)/);
+  assert.match(source, /const unselectedValues = orderedValues\.filter\(value => !checkedValueKeys\.has\(facetValueKey\(value\)\)\)/);
+  assert.match(source, /const pageCount = Math\.max\([\s\S]*Math\.ceil\(unselectedValues\.length \/ FACET_PAGE_SIZE\)/);
+  assert.match(source, /pageValues = unselectedValues\.slice\(/);
 });

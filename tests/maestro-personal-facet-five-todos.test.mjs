@@ -144,7 +144,8 @@ test('all UI copy feedback uses the shared timed CopyButton pattern', () => {
   assert.match(button, /export function createCopyButton/);
   assert.doesNotMatch(button, /variant\?:/);
   assert.doesNotMatch(button, /title=/);
-  assert.match(button, /setTimeout\(\(\) => \{ resetTimer\.current = null; setCopied\(false\); \}, 1800\)/);
+  assert.match(button, /resetAfterMs = 1800/);
+  assert.match(button, /setTimeout\(\(\) => \{ resetTimer\.current = null; setCopied\(false\); \}, resetAfterMs\)/);
   assert.match(button, /aria-live="polite"/);
   assert.match(details, /<CopyDiagnosticButton text=\{fullDiagnostic\}/);
   const derived = read('src/canvas/left/derived-facet-button.tsx');

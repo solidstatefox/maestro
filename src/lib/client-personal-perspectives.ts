@@ -1,6 +1,6 @@
 "use client";
 import { GRAPH, resolveGraph } from "@/constants";
-import { createFctIriContext } from "@/lib/fct-iri";
+import { fctQueryIriContext } from "@/lib/fct-iri";
 import { maestroQueryFetch } from "@/lib/client-query-cache";
 
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
@@ -15,18 +15,10 @@ const RDFS = "http://www.w3.org/2000/01/rdf-schema#";
 const SH = "http://www.w3.org/ns/shacl#";
 const safe = (v: string) => v.length < 4096 && /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^`\\]+$/i.test(v);
 function queryClassIris(classes: readonly string[], queryXml: string): string[] {
-  const namespaces: Record<string,string> = {};
-  try {
-    const document = new DOMParser().parseFromString(queryXml, "application/xml");
-    const root = document.documentElement;
-    if (root?.localName === "query") {
-      for (const attribute of Array.from(root.attributes))
-        if (attribute.name.startsWith("xmlns:")) namespaces[attribute.name.slice(6)] = attribute.value;
-    }
-  } catch { /* malformed XML is rejected by the authoritative query compiler */ }
-  const curies = createFctIriContext(namespaces);
+  const curies = fctQueryIriContext(queryXml);
   return [...new Set(classes.map(value => curies.expand(value.trim())).filter(safe))].slice(0,100);
 }
+
 export type ClientPerspective = { uri: string; kind: PersonalPerspectiveKind; label: string };
 
 /** Follow the cached ontology as ordinary, bounded one-hop graph reads.
@@ -67,8 +59,8 @@ async function acceptedPerspectiveClasses(
 /** Browser-owned, read-only catalog projection. The /sparql route is the
  * authenticated transport. Only approved providers are shown; approval and
  * matched-record discovery attestations remain server-authorized. */
-export async function discoverClientPerspectives(classes: string[], signal?: AbortSignal, queryProviders: string[] = []): Promise<ClientPerspective[]> {
-  const requested = [...new Set(classes.filter(safe))].slice(0, 100);
+export async function discoverClientPerspectives(classes: string[], signal?: AbortSignal, queryProviders: string[] = [], queryXml = ""): Promise<ClientPerspective[]> {
+  const requested = queryClassIris(classes, queryXml);
   const additional = [...new Set(queryProviders.filter(safe))].slice(0, 100);
   if (!requested.length && !additional.length) return [];
   const ctx = await personalContext();

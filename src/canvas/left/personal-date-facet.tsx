@@ -510,7 +510,7 @@ export function usePersonalFacetProviders(
     const session=registry.acquireReadScope(readScope,createFacetProviderReadSession,watch);
     registry.send({ type: "DISCOVERY_STARTED", requestKey: scope, applicabilityKey, evidenceKey });
     let published=false;
-    void discoverClientFacetProviders({properties:rawProperties,queryXml:provenance.current,datatypeEvidence:JSON.parse(evidenceKey),
+    void discoverClientFacetProviders({properties:rawProperties,queryXml:provenance.current,namespaceQueryXml:queryXml,datatypeEvidence:JSON.parse(evidenceKey),
       dateFormatEvidence:options.dateFormatEvidence,nodes:options.nodes,nodeDatatypeEvidence:options.nodeDatatypeEvidence},controller.signal,
       (tags) => {
         if (!controller.signal.aborted) registry.send({ type: "DISCOVERY_TAGS_RESOLVED", requestKey: scope, tags });

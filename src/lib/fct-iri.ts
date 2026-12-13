@@ -209,8 +209,8 @@ export function activeFctIriPrefixMap():Readonly<Record<string,string>> {return 
  * compared with RDF bindings returned by a graph server. */
 export function fctQueryIriContext(queryXml: string): FctIriContext {
   const namespaces: Record<string, string> = {};
-  const rootAttributes = queryXml.match(/<query\\b([^>]*)>/i)?.[1] ?? "";
-  const declarations = /(?:^|\\s)xmlns:([A-Za-z_][A-Za-z0-9_.-]*)\\s*=\\s*(?:"([^"]*)"|'([^']*)')/g;
+  const rootAttributes = queryXml.match(/<query\b([^>]*)>/i)?.[1] ?? "";
+  const declarations = /(?:^|\s)xmlns:([A-Za-z_][A-Za-z0-9_.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
   for (const match of rootAttributes.matchAll(declarations)) {
     const value = (match[2] ?? match[3] ?? "").replace(/&amp;/g, "&").replace(/&quot;/g, '"')
       .replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");

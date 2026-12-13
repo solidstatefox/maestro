@@ -16,7 +16,7 @@ import { fctQueryIriContext } from "@/lib/fct-iri";
 const MUI="gttp://ggg.maestro.ecosys/ns/ui#", SH="http://www.w3.org/ns/shacl#";
 const RDF="http://www.w3.org/1999/02/22-rdf-syntax-ns#", RDFS="http://www.w3.org/2000/01/rdf-schema#";
 const valid=(value:string)=>value.length>0&&value.length<4096&&/^[a-z][a-z0-9+.-]*:[^\s<>\"{}|^`\\]+$/i.test(value);
-type Input={properties:string[];queryXml:string;datatypeEvidence:Record<string,string[]>;dateFormatEvidence?:Record<string,{format:string;count:number}[]>;
+type Input={properties:string[];queryXml:string;namespaceQueryXml?:string;datatypeEvidence:Record<string,string[]>;dateFormatEvidence?:Record<string,{format:string;count:number}[]>;
   nodes?:readonly {id:string;iri:string}[];nodeDatatypeEvidence?:Record<string,string[]>};
 type NumericEntry=NumericProviderMatch & {shape:string};
 const unique=<T,>(values:T[])=>[...new Set(values)];
@@ -67,9 +67,10 @@ export function facetDatatypeEvidenceKey(properties:string[],evidence:Record<str
 export async function discoverClientFacetProviders(
   input:Input, signal?:AbortSignal, onTags?: (approvedTags: TagProviderMatch[]) => void, session?:FacetProviderReadSession, onPotential?: (matches:ProviderMatches)=>void, onFamily?: (family: "temporal"|"numeric", matches: ProviderMatches)=>void, onFailure?: (message:string)=>void, onQuery?: (query:FacetDiscoveryQuery)=>void,
 ):Promise<ProviderMatches>{
-  const iriContext=fctQueryIriContext(input.queryXml);
+  const namespaceQueryXml=input.namespaceQueryXml??input.queryXml;
+  const iriContext=fctQueryIriContext(namespaceQueryXml);
   const rawProperties=unique(input.properties.map(value=>value.trim()).filter(Boolean)).slice(0,200);
-  const properties=facetProviderDiscoveryProperties(rawProperties,input.queryXml);
+  const properties=facetProviderDiscoveryProperties(rawProperties,namespaceQueryXml);
   if(!properties.length)return {temporal:[],numeric:[],tags:[]};
   const datatypeEvidence:Record<string,string[]>={};
   const dateFormatEvidence:Record<string,{format:string;count:number}[]>={};

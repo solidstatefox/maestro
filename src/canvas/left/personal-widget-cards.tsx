@@ -525,7 +525,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                             if (scrollContainer) scrollContainer.scrollTop = scrollTop;
                           }));
                         }} />
-                                            <FacetWidgetResults>
+                      <FacetWidgetResults>
                         <div className={`${FACET_ITEM_GAP_CLASS} min-w-0 flex-1`}>
                         {pageValues.map((value, valueIndex) => {
                           const groupedCount = facetMembershipCount(value);

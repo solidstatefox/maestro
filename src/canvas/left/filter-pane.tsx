@@ -348,7 +348,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                             label={formatPagePosition(Math.min(classesPage, categoryPageCount - 1), categoryPageCount)}
                             onPrevious={() => setClassesPage(page => Math.max(0, page - 1))}
                             onNext={() => setClassesPage(page => Math.min(categoryPageCount - 1, page + 1))} />
-                                                    <FacetWidgetResults>
+                          <FacetWidgetResults>
                             {classPresentation.active ? (
                               <FacetPresentationSurface presentation={classPresentation} storageScope={JSON.stringify([workspace.authSession?.graphStore,workspace.authSession?.graphPrefix,workspace.authSession?.username??workspace.authSession?.userName])} actions={categoryTray}
                                 tree={categoryTreeRoots}

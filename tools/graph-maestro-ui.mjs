@@ -175,8 +175,8 @@ for (const file of files) {
         const value = attrValue(attribute, source);
         if (name === "className") {
           q(instance, ui("classNameExpression"), literal(value));
-          const tokens = stringLiterals(attribute.initializer).flatMap(s => s.split(/\\s+/));
-          if (ts.isStringLiteral(attribute.initializer)) tokens.push(...attribute.initializer.text.split(/\\s+/));
+          const tokens = stringLiterals(attribute.initializer).flatMap(s => s.split(/\s+/));
+          if (ts.isStringLiteral(attribute.initializer)) tokens.push(...attribute.initializer.text.split(/\s+/));
           for (const token of new Set(tokens)) addClass(instance, token);
         } else if (relevantAttribute(name)) {
           const attrUri = instance + "#attribute-" + encodeURIComponent(name);
@@ -225,17 +225,17 @@ for (const cssFile of walkFiles(SRC, ".css")) {
   q(stylesheet, NS.rdf + "type", namedNode(ui("Stylesheet")));
   q(stylesheet, NS.schema + "name", literal(relative));
   const text = fs.readFileSync(cssFile, "utf8");
-  const rules = /([^{}]+)\\{([^{}]*)\\}/g;
+  const rules = /([^{}]+)\{([^{}]*)\}/g;
   let match, index = 0;
   while ((match = rules.exec(text))) {
-    const selector = match[1].replace(/\\/\\*[\\s\\S]*?\\*\\//g, "").trim();
+    const selector = match[1].replace(/\/\*[\s\S]*?\*\//g, "").trim();
     if (!selector || selector.startsWith("@")) continue;
     const rule = stylesheet + "#rule-" + (++index);
     q(rule, NS.rdf + "type", namedNode(ui("CSSRule")));
     q(rule, ui("selector"), literal(selector));
     q(rule, ui("declarations"), literal(match[2].trim()));
     q(stylesheet, ui("hasRule"), namedNode(rule));
-    for (const token of selector.matchAll(/\\.([A-Za-z_][\\w-]*)/g)) {
+    for (const token of selector.matchAll(/\.([A-Za-z_][\w-]*)/g)) {
       const cls = uri(NS.base + "css-class/", token[1]);
       q(cls, NS.rdf + "type", namedNode(ui("CSSClass")));
       q(cls, ui("classToken"), literal(token[1]));

@@ -48,7 +48,7 @@ Versioned graphs live in `graph/ui/versions/` and are immutable:
 - `candidate-<source-commit>.ttl` is the scoped graph for the proposed source commit.
 - The version directory README records provenance and review expectations.
 
-The generator accepts repeated `--file <repo-relative-path>`, `--source-revision <commit-sha>`, and `--output <path>` arguments. It records the exact source scope and source commit on the dataset root. Never overwrite an existing version. The graph workflow generates the prototype from the push's base commit and the candidate from the pushed commit.
+The generator accepts repeated `--file <repo-relative-path>`, `--source-revision <commit-sha>`, and `--output <path>` arguments. It records the exact source scope and source commit on the dataset root. Never overwrite an existing version. The graph workflow generates candidates from pushed source commits and compares them with the pinned prototype source revision for this change series: `76e6ac00b287f359b9be9cc0be7b2fab40f77645`.
 
 Do not modify the approved baseline graph while preparing a UI change.
 

@@ -24,14 +24,16 @@ Use versioned, source-derived RDF UI graphs as Maestro's regression and review e
 For every predicate whose RDF range is a CSS-class resource, whose values represent CSS class names/tokens, or whose values store shadcn component or HTML component attribute values:
 
 - Use the registered `mui:LevenshteinDistance` metric (unit-cost insertions, deletions, and substitutions over Unicode code points).
+- When a predicate such as `ui:usesCssClass` or `ui:targetsCssClass` points to a `ui:CSSClass` resource, compare its `ui:classToken` lexical value; do not compare the encoded class IRI as a string.
+- Use Levenshtein for direct class-token/class-expression values (including JSX `className`/`class`) and for every shadcn/HTML component `attributeValue`. Attribute names such as `ui:attributeName` remain exact-match features.
 - Use the metric's registered `mui:LinearNormalization` default unless the user later tunes normalization.
 - Use the base/default `mui:WeightedRadialRMS` aggregation (the registered weighted radial root-mean-square aggregation).
 - Do not substitute Damerau-Levenshtein or exact-match normalization for these predicates.
 - Keep weights and more specialized specifications open for later tuning; do not invent importance weights.
 
-This policy includes JSX `className`/`class` values and attribute-value fields for shadcn and HTML components. It is a deliberate override to the general exact-match default.
+This is a deliberate override to the general exact-match default. Score only UI-semantic fields. Do not create axes for source/provenance metadata such as `ui:sourceLine`, `ui:sourceStartLine`, `ui:sourceRevision`, or `ui:extractionScope`; line shifts are not visual divergence.
 
-For all other predicates, use exact-match semantics until the user explicitly changes the policy.
+For all other scored UI-semantic predicates, use exact-match semantics until the user explicitly changes the policy. Every scored predicate must have an explicit `<axis>`; the root aggregation must be explicitly set to `mui:WeightedRadialRMS`.
 
 ## Graph versions and provenance
 

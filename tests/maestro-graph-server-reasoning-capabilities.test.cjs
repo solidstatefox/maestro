@@ -22,6 +22,7 @@ const metadataImports = {
   "@/lib/maestro-storage": { maestroStorageGetPersistent: async () => null, maestroStorageSetPersistent: async () => undefined },
   "pako": { deflate: value => value, inflate: value => value },
   "./graph-server-compiler-profile-cache": { forgetGraphServerCompilerProfile: () => undefined, rememberGraphServerCompilerProfile: () => undefined },
+  "./graph-server-identification": { parseGraphDbSysInfo: () => null },
 };
 new Function("require", "module", "exports", metadataOutput)((name) => {
   if (Object.hasOwn(metadataImports, name)) return metadataImports[name];

@@ -196,6 +196,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
           const canGroupByFacet = workspaceTab === "browse" && groupByOptions.some((option) => option.key === groupOptionKey);
           const inspectorXml = widget.valuesQueryXml ?? serializeFctQuery(createPersonalFacetValuesQuery(queryTree, widget.uri, valueRelationship.direction,
             { limit: workspace.leftWidgetLimits.personalFacets, offset: 0 }, undefined, valueRelationship.href));
+          // Provider registries use RDF IRIs; keep widget.uri unchanged for FCT writes.
           const widgetPropertyIri = fctQueryIriContext(serializeFctQuery(queryTree)).expand(widget.uri);
           const numericProviders = (temporal?.numericProviders ?? []).filter(provider =>
             (boundNode?.id ? provider.eligibleNodes?.includes(boundNode.id) ?? false : provider.eligibleProperties?.includes(widgetPropertyIri)) &&

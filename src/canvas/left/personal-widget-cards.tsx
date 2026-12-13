@@ -278,7 +278,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
           <FacetProviderProgress key={widgetKey} activity={temporal?.activity && { ...temporal.activity,
             potential: temporal.potential?.has(widgetPropertyIri), requirePreflight: true,
             discovering: temporal.activity.discovering && !(temporal.tagsResolved && temporal.tagCloudProviders?.has(widgetPropertyIri)) }}
-            enabled={Boolean(temporal?.progressEnabled && temporal.participating?.has(widget.uri) && !widget.error)}
+            enabled={Boolean(temporal?.progressEnabled && temporal.participating?.has(widgetPropertyIri) && !widget.error)}
             provider={provider} waitingForData={waitingForData} dataPhase={dataPhase??(widget.loading ? "preloading" : widget.error ? "failed" : "ready")}>
           <article
             id={componentId}
@@ -395,7 +395,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
               )}
               {temporal && temporalProvider && providerEnabled && (
                 <TemporalFacetContent
-                  key={`${temporalProvider.uri}:${widget.uri}`}
+                  key={`${temporalProvider.uri}:${widgetPropertyIri}`}
                   provider={temporalProvider}
                   scopeNodes={temporal.scopeNodes}
                   queryXml={temporal.queryXml}

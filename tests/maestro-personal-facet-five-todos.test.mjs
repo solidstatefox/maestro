@@ -204,6 +204,7 @@ test('Categories and Personal facets use the same Selected, pagination, and resu
   const cards = read('src/canvas/left/personal-widget-cards.tsx');
   assert.ok(cards.includes('fctQueryIriContext(serializeFctQuery(queryTree)).expand(widget.uri)'));
   assert.ok(cards.includes('temporal?.providers.get(widgetPropertyIri)'));
+  assert.ok(cards.includes('temporal.participating?.has(widgetPropertyIri)'));
   assert.ok(read('src/canvas/left/personal-numeric-facet.tsx').includes('predicate: propertyIri'));
 });
 

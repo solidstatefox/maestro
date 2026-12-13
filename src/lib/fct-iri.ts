@@ -152,8 +152,12 @@ export type FctIriContext = {
 };
 
 /** Create an isolated processing context. Query-local namespaces override active providers. */
-export function createFctIriContext(queryNamespaces:Readonly<Record<string,string>>={}):FctIriContext {
-  const factory=createPrefixFactory({...activePrefixToNamespace,...queryNamespaces});
+export function createFctIriContext(
+  queryNamespaces:Readonly<Record<string,string>>={},
+  options:{includeActiveProviders?:boolean}={},
+):FctIriContext {
+  const activeProviders=options.includeActiveProviders===false?{}:activePrefixToNamespace;
+  const factory=createPrefixFactory({...activeProviders,...queryNamespaces});
   const usedPrefixes=new Set<string>();
   const namespaceAt=(prefix:string,scope?:FctIriNamespaceScope):string|undefined=>{
     if(scope&&typeof (scope as Element).lookupNamespaceURI==="function")return (scope as Element).lookupNamespaceURI(prefix)??undefined;
@@ -216,5 +220,5 @@ export function fctQueryIriContext(queryXml: string): FctIriContext {
       .replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
     if (value) namespaces[match[1]] = value;
   }
-  return createFctIriContext(namespaces);
+  return createFctIriContext(namespaces, {includeActiveProviders:false});
 }

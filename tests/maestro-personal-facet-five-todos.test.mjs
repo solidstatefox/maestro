@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { activeFctIriPrefixMap, fctQueryIriContext, setFctIriPrefixProviders } from '../src/lib/fct-iri.ts';
 const read = file => fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 
 test('Calendar SHACL discovery accepts direct paths and nested property shapes', () => {
@@ -212,4 +213,18 @@ test('Numeric provider keeps its explicit guarded lexical projection', () => {
   assert.ok(read('graph/numeric/provider.ttl').includes('mui:numericCoercion "finite-lexical-v1"'));
   assert.ok(read('graph/numeric/provider.ttl').includes('mui:expression "?facetNumber"'));
   assert.ok(read('src/lib/client-facet-providers.ts').includes('expression!==NUMERIC_FACET_PROJECTION'));
+});
+
+
+test('FCT query IRI contexts use only built-in and query-declared prefixes', () => {
+  const previous = activeFctIriPrefixMap();
+  try {
+    setFctIriPrefixProviders({ stale: 'https://stale.example/ns#' });
+    const context = fctQueryIriContext('<query xmlns:local="https://query.example/ns#">');
+    assert.equal(context.expand('local:Thing'), 'https://query.example/ns#Thing');
+    assert.equal(context.expand('stale:Thing'), 'stale:Thing');
+    assert.equal(context.expand('bookmark:Bookmark'), 'http://www.w3.org/2002/01/bookmark#Bookmark');
+  } finally {
+    setFctIriPrefixProviders(previous);
+  }
 });

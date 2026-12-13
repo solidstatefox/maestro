@@ -29,7 +29,6 @@ import { ValidationNotice, hasVisibleValidationWarning } from "@/components/ui/v
 import maestroLanguages from "@/data/maestro-languages.json";
 
 import { createPortal } from "react-dom";
-import { ButtonGroup } from "@/components/ui/button-group";
 import { InputGroup, InputGroupAddon, InputGroupText } from "@/components/ui/input-group";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type MouseEvent as ReactMouseEvent } from "react";
 import { createRecordExplorerPresentationController } from "@/lib/app-lifecycle/record-explorer-presentation";
@@ -50,7 +49,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@
 import { Button } from "@/components/ui/button";
 import { RECORD_EXPORT_FORMATS, type RecordExportFormat } from "@/canvas/right/record-export";
 
-import { Check, ChevronDown, ChevronRight, LoaderCircle, ClipboardCheck, ClockFading, Download, Eye, Expand, FileSearch, Pin, PinOff, ExternalLink } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, LoaderCircle, ClipboardCheck, ClockFading, Download, Eye, Expand, FileSearch, ExternalLink } from "lucide-react";
 import { retryMaestroComponent } from "@/lib/maestro-component-retry";
 import { shortenCount } from "@/lib/utils";
 
@@ -228,7 +227,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
     recordFormatError,
     recordStatus,
     recordFormatMenuOpen,
-    recordFormatPreferenceKey, recordFormatPinned, setRecordFormatPinned, recordFormatMemoryEnabled,
+    recordFormatPreferenceKey,
     recordFormatPreferenceLoaded,
     recordFormatPreviews,
     recordGraphError,

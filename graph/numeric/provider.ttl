@@ -32,7 +32,7 @@
         ) ] ;
         sh:qualifiedMinCount 1
       ] ]
-    [ sh:property [ sh:path mui:inferredNumericLexical ; sh:hasValue true ] ]
+    [ sh:property [ sh:path mui:inferredNumericLexical ; sh:hasValue "true" ] ]
   ) .
 <gttp://ggg.maestro.ui/widget/numeric-range> a mui:NumericRangeFacetWidget, mui:FacetWidget ;
   rdfs:label "Numeric range slider"@en .

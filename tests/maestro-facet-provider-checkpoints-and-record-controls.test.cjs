@@ -12,7 +12,7 @@ test("Date and Numeric discovery has numbered checkpoints",()=>{
  assert.match(logging,/console\.info\(\`\[\$\{safeEvent\}\]`/);
 });
 test("Record buttons use prior compact styling and pin remains joined to Format",()=>{
- assert.match(pane,/aria-label="Validate record"[^>]*className="inline-flex min-h-8 items-center gap-1 rounded-md border border-input bg-background px-3 py-1\.5 text-sm font-medium text-foreground hover:bg-accent hover:text-accent-foreground/);
+ assert.match(pane,/aria-label="Validate record"[^>]*className="\$\{recordActionButtonBaseClass\} bg-background px-3 hover:bg-accent hover:text-accent-foreground"/);
  assert.match(pane,/const recordActionButtonBaseClass = "inline-flex min-h-8 items-center justify-center gap-1 rounded-md border border-input py-1\.5 text-sm font-medium text-foreground/);
  assert.match(pane,/const recordFormatPinButtonClass = `\$\{recordActionButtonBaseClass\}/);
  assert.match(pane,/<ButtonGroup aria-label="Record format and pin"[\s\S]*?aria-label="Format record"[\s\S]*?aria-label=\{recordFormatPinned \? "Unpin Format" : "Pin Format"\}[\s\S]*?<\/ButtonGroup>/);

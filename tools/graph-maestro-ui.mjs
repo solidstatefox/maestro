@@ -166,11 +166,6 @@ for (const file of files) {
       q(tagUri, ui("elementName"), literal(tag));
       q(instance, ui("componentType"), namedNode(tagUri));
 
-      const importRef = importsByFile.get(file)?.get(tag);
-      if (owner && importRef) {
-        const targetUri = componentIndex.get(importRef.target + "#" + importRef.imported);
-        if (targetUri) q(owner.uri, ui("invokesComponent"), namedNode(targetUri));
-      }
       for (const attribute of opening.attributes.properties) {
         if (!ts.isJsxAttribute(attribute) || !ts.isIdentifier(attribute.name)) continue;
         const name = attribute.name.text;

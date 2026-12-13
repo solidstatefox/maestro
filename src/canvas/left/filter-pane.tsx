@@ -1,6 +1,6 @@
 "use client";
 import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
-import { getPredicateDatatypeEvidenceSync, initializeMaestroStorage, subscribePredicateDatatypeRegistry, getPredicateDatatypeRegistryRevision } from "@/lib/maestro-storage";
+import { initializeMaestroStorage, subscribePredicateDatatypeRegistry, getPredicateDatatypeRegistryRevision } from "@/lib/maestro-storage";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { retryMaestroComponent } from "@/lib/maestro-component-retry";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
@@ -184,12 +184,19 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
   const liveFacetQueryXml = workspace.populationExecutionXml;
   // Evidence from an earlier query must not authorize widgets on a new scope.
   // An ordinary refresh of the same query keeps its previous evidence.
-  const datatypeEvidence = Object.fromEntries(workspace.personalWidgets.map(widget => {
-    const evidence = getPredicateDatatypeEvidenceSync(widget.uri);
-    return [widget.uri, [...evidence.original, ...evidence.discovered]];
-  }));
+  const currentEvidence = (widget: typeof workspace.personalWidgets[number]) =>
+    widget.datatypeEvidenceScope === liveFacetQueryXml && !widget.loading && !widget.error;
+  const datatypeEvidence = Object.fromEntries(workspace.personalWidgets.map(widget => [
+    widget.uri, currentEvidence(widget) ? widget.datatypeEvidence ?? [] : [],
+  ]));
   const dateFormatEvidence = Object.fromEntries(workspace.personalWidgets.map(widget => [
-    widget.uri, getPredicateDatatypeEvidenceSync(widget.uri).dateFormats,
+    widget.uri, currentEvidence(widget) ? widget.dateFormatEvidence ?? [] : [],
+  ]));
+  const numericFiniteEvidence = Object.fromEntries(workspace.personalWidgets.map(widget => [
+    widget.uri, currentEvidence(widget) && widget.numericFiniteEvidence === true,
+  ]));
+  const numericLexicalEvidence = Object.fromEntries(workspace.personalWidgets.map(widget => [
+    widget.uri, currentEvidence(widget) && widget.numericLexicalEvidence === true,
   ]));
   const personalFacetProviders = usePersonalFacetProviders(temporalProperties, liveFacetQueryXml, datatypeEvidence, {
     enabled: workspace.accessCapabilities.canUsePersonalStore && workspace.sharedExecutionReady && !workspace.queryExecutionCancelled && defaultLeftTab === "personal",
@@ -199,10 +206,17 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
     provenanceQueryXml: workspace.queryXml,
     nodes: activePropertyFilters.map(node=>({id:node.id,iri:node.attributes.iri||""})),
     dateFormatEvidence,
-    nodeDatatypeEvidence: Object.fromEntries(workspace.personalWidgets.map(widget=>{
-      const evidence = getPredicateDatatypeEvidenceSync(widget.uri);
-      return [widget.key??widget.uri, [...evidence.original, ...evidence.discovered]];
-    })),
+    numericFiniteEvidence,
+    numericLexicalEvidence,
+    nodeNumericFiniteEvidence: Object.fromEntries(workspace.personalWidgets.map(widget => [
+      widget.key??widget.uri, currentEvidence(widget) && widget.numericFiniteEvidence === true,
+    ])),
+    nodeNumericLexicalEvidence: Object.fromEntries(workspace.personalWidgets.map(widget => [
+      widget.key??widget.uri, currentEvidence(widget) && widget.numericLexicalEvidence === true,
+    ])),
+    nodeDatatypeEvidence: Object.fromEntries(workspace.personalWidgets.map(widget => [
+      widget.key??widget.uri, currentEvidence(widget) ? widget.datatypeEvidence ?? [] : [],
+    ])),
   });
   useEffect(() => {
     workspace.reportProviderLifecycle(personalFacetProviders.phase);

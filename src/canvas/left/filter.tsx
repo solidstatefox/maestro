@@ -1,6 +1,5 @@
 "use client";
 import { isNativeNumericDatatype } from "@/lib/virtuoso-numeric-coercion";
-import { getPredicateDatatypeEvidence } from "@/lib/maestro-storage";
 import { browserLog } from "@/lib/maestro-client-logging";
 
 import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
@@ -128,6 +127,8 @@ export type PersonalWidget = {
   /** Whole-population lexical Calendar format counts, independent of RDF datatype. */
   dateFormatEvidence?: Array<{ format: string; count: number }>;
   nativeFiniteEvidence?: boolean;
+  numericFiniteEvidence?: boolean;
+  numericLexicalEvidence?: boolean;
   /** Exact live FCT query whose complete facet population produced the evidence. */
   datatypeEvidenceScope?: string;
   selectedValues: string[];
@@ -513,7 +514,6 @@ export function PersonalWidgetQueryListener({
         });
         httpInfo = `HTTP ${response.status} ${response.statusText}; content-type: ${response.headers.get("content-type") || "not reported"}`;
         const data = await readFctResponse(response);
-        const predicateDatatypeEvidence = await getPredicateDatatypeEvidence(propertyUri);
         rememberShortforms(data?.shortforms);
         if (!response.ok)
           throw new Error(data.error ?? `Failed to load ${propertyUri}.`);
@@ -539,14 +539,16 @@ export function PersonalWidgetQueryListener({
                   ...widget,
                   values,
                   valuesQuerySparql: data.sparql,
-                  datatypeEvidence: [...new Set([...predicateDatatypeEvidence.original, ...predicateDatatypeEvidence.discovered])],
+                  datatypeEvidence: [...new Set((data.datatypeEvidence ?? []).filter(item=>item.termKind==="literal").flatMap(item=>[item.datatype,item.originalDatatype]).filter((item):item is string=>Boolean(item)))],
                   dateFormatEvidence: (() => {
                     const counts = new Map<string, number>();
                     for (const item of data.datatypeEvidence ?? []) if (item.dateFormat) counts.set(item.dateFormat, (counts.get(item.dateFormat) ?? 0) + item.count);
                     return [...counts].map(([format, count]) => ({ format, count }));
                   })(),
-                  nativeFiniteEvidence: !data.incomplete && !response.headers.has("x-maestro-enrichment-unavailable") && Boolean(data.datatypeEvidence?.length) && Boolean(data.datatypeEvidence?.every(item=>item.nativeFinite===true && isNativeNumericDatatype(item.originalDatatype) && Number.isSafeInteger(item.count) && item.count>0)),
-                  datatypeEvidenceScope: response.headers.has("x-maestro-enrichment-unavailable") ? undefined : liveQueryScopeXml,
+                  nativeFiniteEvidence: data.evidenceStatus==="complete" && !data.incomplete && !response.headers.has("x-maestro-enrichment-unavailable") && Boolean(data.datatypeEvidence?.length) && Boolean(data.datatypeEvidence?.every(item=>item.nativeFinite===true && isNativeNumericDatatype(item.originalDatatype) && Number.isSafeInteger(item.count) && item.count>0)),
+                  numericFiniteEvidence: data.evidenceStatus==="complete" && !data.incomplete && !response.headers.has("x-maestro-enrichment-unavailable") && Boolean(data.datatypeEvidence?.length) && Boolean(data.datatypeEvidence?.every(item=>Number.isSafeInteger(item.count) && item.count>0 && ((item.nativeFinite===true && isNativeNumericDatatype(item.originalDatatype)) || item.numericLexical===true))),
+                  numericLexicalEvidence: data.evidenceStatus==="complete" && !data.incomplete && !response.headers.has("x-maestro-enrichment-unavailable") && Boolean(data.datatypeEvidence?.some(item=>item.numericLexical===true && Number.isSafeInteger(item.count) && item.count>0)),
+                  datatypeEvidenceScope: data.evidenceStatus==="complete" && !data.incomplete && !response.headers.has("x-maestro-enrichment-unavailable") ? liveQueryScopeXml : undefined,
                   loading: false,
                   error: "",
                   page: Math.min(

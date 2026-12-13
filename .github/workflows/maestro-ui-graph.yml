@@ -1,0 +1,57 @@
+name: Maestro UI graph
+
+on:
+  push:
+    branches:
+      - feat/selected-maestro-todos-20261205
+    paths:
+      - "src/**"
+      - "tools/graph-maestro-ui.mjs"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/maestro-ui-graph.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: maestro-ui-graph-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the pushed branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Generate the complete Maestro UI graph
+        run: npm run ui:graph
+
+      - name: Commit and push the graph when it changes
+        shell: bash
+        run: |
+          if git diff --quiet -- graph/ui/maestro-ui.ttl; then
+            echo "The committed Maestro UI graph is already current."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add graph/ui/maestro-ui.ttl
+          git commit -m "chore(ui): refresh generated UI graph"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

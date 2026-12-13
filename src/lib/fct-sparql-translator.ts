@@ -1985,26 +1985,36 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     // is performed by parseCalendarLexical before Calendar consumes a value.
     // Created Date evidence only needs the common ISO lexical forms.
     // Calendar parsing still validates the complete Gregorian value client-side.
-    const isoDateTime = CALENDAR_DATE_FORMATS.find(format => format.id === "xsd-dateTime");
-    const isoDate = CALENDAR_DATE_FORMATS.find(format => format.id === "iso-date");
-    const dateTimeShape = "^[0-9]{4}-[0-9]{2}-[0-9]{2}T";
-    const dateShape = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$";
-    const dateFormat: SparqlExpression = {
+    // Detect every format in the strict Calendar lexical catalog. Full
+    // Gregorian validation remains client-side before Calendar consumes a value.
+    const dateFormat = CALENDAR_DATE_FORMATS.reduceRight<SparqlExpression>((fallback, format) => ({
       kind: "function", name: "IF", args: [
         { kind: "binary", operator: "&&", left: isLiteralValue,
           right: { kind: "function", name: "REGEX", args: [lexical,
-            termExpr(literalTerm(dateTimeShape))] } },
-        termExpr(iriTerm(isoDateTime?.uri ?? "urn:maestro:date-format:xsd-dateTime")),
-        { kind: "function", name: "IF", args: [
-          { kind: "binary", operator: "&&", left: isLiteralValue,
-            right: { kind: "function", name: "REGEX", args: [lexical,
-              termExpr(literalTerm(dateShape))] } },
-          termExpr(iriTerm(isoDate?.uri ?? "urn:maestro:date-format:iso-date")),
-          termExpr(literalTerm("")),
-        ] },
+            termExpr(literalTerm(format.pattern.replaceAll("(?:", "(")))] } },
+        termExpr(iriTerm(format.uri)),
+        fallback,
       ],
+    }), termExpr(literalTerm("")));
+    const trimmedLexical: SparqlExpression = {kind:"function",name:"bif:trim",args:[lexical]};
+    const lexicalEligible: SparqlExpression = {
+      kind:"binary",operator:"&&",
+      left:{kind:"binary",operator:"<=",left:{kind:"function",name:"STRLEN",args:[trimmedLexical]},right:termExpr(literalTerm("80"))},
+      right:{kind:"function",name:"REGEX",args:[trimmedLexical,termExpr(literalTerm(NUMERIC_LEXICAL_PATTERN))]},
     };
-    const nativeFinite: SparqlExpression = {kind:"function",name:"isNumeric",args:[termExpr(target)]};
+    const safeNumericLexical: SparqlExpression = {
+      kind:"function",name:"IF",args:[lexicalEligible,trimmedLexical,termExpr(literalTerm("0"))],
+    };
+    const finiteLexicalCast: SparqlExpression = {
+      kind:"function",name:"bif:isfinitenumeric",args:[{kind:"function",name:"xsd:double",args:[safeNumericLexical]}],
+    };
+    const falseBoolean = termExpr(literalTerm("false",undefined,iriTerm("http://www.w3.org/2001/XMLSchema#boolean")));
+    const numericLexical: SparqlExpression = {
+      kind:"function",name:"IF",args:[isLiteralValue,{
+        kind:"function",name:"IF",args:[lexicalEligible,finiteLexicalCast,falseBoolean],
+      },falseBoolean],
+    };
+    const nativeFinite: SparqlExpression = {kind:"function",name:"bif:isfinitenumeric",args:[termExpr(target)]};
     const original: SparqlExpression = { kind: "function", name: "IF", args: [
       isLiteralValue, { kind: "function", name: "DATATYPE", args: [termExpr(target)] }, termExpr(iriTermMarker),
     ] };
@@ -2026,10 +2036,11 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         { expression: original, as: outputVariable("originalDatatype") },
         { expression: termKind, as: outputVariable("termKind") },
         { expression: nativeFinite, as: outputVariable("nativeFinite") },
+        { expression: numericLexical, as: outputVariable("numericLexical") },
         { expression: dateFormat, as: outputVariable("dateFormat") },
         { expression: { kind: "aggregate", name: "COUNT", distinct: false, expression: termExpr({ kind: "raw-term", value: "*" }) }, as: outputVariable("ct") },
       ], where: graphTerm ? [{kind:"graph",graph:graphTerm,patterns:evidenceScope}] : evidenceScope,
-      groupBy: [termExpr(predicateTerm), inferred, original, termKind, nativeFinite, dateFormat] });
+      groupBy: [termExpr(predicateTerm), inferred, original, termKind, nativeFinite, numericLexical, dateFormat] });
   }
   let graphDiscoveryHasSourcePattern: boolean | undefined;
   if (discoverGraph) {

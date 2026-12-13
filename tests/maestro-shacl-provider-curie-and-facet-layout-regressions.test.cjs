@@ -14,7 +14,9 @@ test("Bookmarks and History compare the selected graph against its actual person
 test("query-local CURIE declarations are expanded before Perspective and facet SPARQL", () => {
   const iri = read("src/lib/fct-iri.ts");
   assert.ok(iri.includes("export function fctQueryIriContext(queryXml: string)"));
-  assert.ok(read("src/lib/personal-sparql-reads.ts").includes("iriContext.expand(value.trim())"));
+  const reads = read("src/lib/personal-sparql-reads.ts");
+  assert.ok(reads.includes("iriContext.expand(value.trim())"));
+  assert.ok(reads.includes("classes.map(value => iriContext.expand(value.trim()))"));
   const providers = read("src/lib/client-facet-providers.ts");
   assert.ok(providers.includes("fctQueryIriContext(namespaceQueryXml)"));
   assert.ok(providers.includes("const values=properties.map"));

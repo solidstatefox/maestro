@@ -63,8 +63,9 @@ async function personalSelect(makeQuery: (graphs: DiscoveryGraphs) => string,
 }
 
 /** Shared by discovery and the Browse Code Block; this function performs no I/O. */
-export function buildAnalysisDiscoverySparql(graphs: DiscoveryGraphs, classes: string[], queryProviders: string[] = [], limit:number=RIBBON_DISCOVERY_DEFAULTS.analysis): string {
-  const requested = classes.filter(safeIri).slice(0, 60);
+export function buildAnalysisDiscoverySparql(graphs: DiscoveryGraphs, classes: string[], queryProviders: string[] = [], limit:number=RIBBON_DISCOVERY_DEFAULTS.analysis, queryXml = ""): string {
+  const iriContext = fctQueryIriContext(queryXml);
+  const requested = [...new Set(classes.map(value => iriContext.expand(value.trim())).filter(safeIri))].slice(0, 60);
   const queryTargets = [...new Set(queryProviders.filter(safeIri))].slice(0,100);
   const { shapes, ontology } = graphs;
   const classConstraint = requested.length ? requested.map(uri =>
@@ -86,9 +87,9 @@ export function buildAnalysisDiscoverySparql(graphs: DiscoveryGraphs, classes: s
 
 export type AnalysisProvider = {uri: string; label: string; icon: string; stylesheet: string; order: number; pageValidationShape?: string};
 /** Preserve the original cross-graph subclass acceptance test in one SELECT. */
-export async function discoverAnalyses(classes: string[], signal?: AbortSignal, queryProviders: string[] = [], limit:number=RIBBON_DISCOVERY_DEFAULTS.analysis, operationClockId?: string): Promise<DiscoveryResult<AnalysisProvider>> {
+export async function discoverAnalyses(classes: string[], signal?: AbortSignal, queryProviders: string[] = [], limit:number=RIBBON_DISCOVERY_DEFAULTS.analysis, operationClockId?: string, queryXml = ""): Promise<DiscoveryResult<AnalysisProvider>> {
   const boundedLimit=ribbonDiscoveryLimit("analysis",limit);
-  const rows = await personalSelect(graphs => buildAnalysisDiscoverySparql(graphs, classes, queryProviders,boundedLimit), signal, operationClockId);
+  const rows = await personalSelect(graphs => buildAnalysisDiscoverySparql(graphs, classes, queryProviders,boundedLimit,queryXml), signal, operationClockId);
   if(rows.length>=boundedLimit)throw new Error("Analysis discovery reached its Sheet LIMIT; eligibility may be incomplete.");
   const definitions = rows.map(row => ({uri:get(row,"uri"),label:get(row,"label"),icon:get(row,"icon"),
     stylesheet:get(row,"stylesheet"),order:Number(get(row,"order") || 100),pageValidationShape:get(row,"pageValidationShape") || undefined}))

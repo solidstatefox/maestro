@@ -72,7 +72,9 @@ export async function discoverClientFacetProviders(
   const iriContext=fctQueryIriContext(namespaceQueryXml);
   const rawProperties=unique(input.properties.map(value=>value.trim()).filter(Boolean)).slice(0,200);
   const properties=facetProviderDiscoveryProperties(rawProperties,namespaceQueryXml);
-  if(!properties.length)return {temporal:[],numeric:[],tags:[]};
+  facetProviderCheckpoint("01.DISCOVERY_START","DATE",properties.length?"PASS":"SKIP",{propertyCount:properties.length,nodeCount:input.nodes?.length??0});
+  facetProviderCheckpoint("01.DISCOVERY_START","NUMERIC",properties.length?"PASS":"SKIP",{propertyCount:properties.length,nodeCount:input.nodes?.length??0});
+  if(!properties.length){ facetProviderCheckpoint("07.DISCOVERY_COMPLETE","DATE","SKIP",{reason:"no-current-properties"}); facetProviderCheckpoint("07.DISCOVERY_COMPLETE","NUMERIC","SKIP",{reason:"no-current-properties"}); return {temporal:[],numeric:[],tags:[]}; }
   const datatypeEvidence:Record<string,string[]>={};
   const dateFormatEvidence:Record<string,{format:string;count:number}[]>={};
   for(const raw of rawProperties){
@@ -97,21 +99,44 @@ export async function discoverClientFacetProviders(
   const ctx=await once("context",()=>personalContext());signal?.throwIfAborted();
   const select=(id:FacetDiscoveryQuery["id"],label:string,query:string)=>{
     signal?.throwIfAborted();
-    // Report the exact statement, including cached reads, without adding transport.
-    // The owning invocation guards observation publication and revokes it on scope exit.
     onQuery?.({id,label,query,addr:ctx.addr});
-    return once(`select:${query}`,()=>selectPersonal(query,ctx,readSignal,"client-facet-providers:discoverClientFacetProviders","view",{tab:"shared",ribbon:"query"}));
+    const family = id === "calendar-path" || id === "calendar-datatype" ? "DATE" : id === "numeric" ? "NUMERIC" : null;
+    if (family) facetProviderCheckpoint("02.PROVIDER_QUERY",family,"PASS",{source:id});
+    return once(`select:${query}`,async()=>{
+      try {
+        const rows=await selectPersonal(query,ctx,readSignal,"client-facet-providers:discoverClientFacetProviders","view",{tab:"shared",ribbon:"query"});
+        if(family) facetProviderCheckpoint("03.PROVIDER_RESPONSE",family,"PASS",{source:id,count:rows.length});
+        return rows;
+      } catch(error) {
+        if(family) facetProviderCheckpoint("03.PROVIDER_RESPONSE",family,"ERROR",{source:id});
+        throw error;
+      }
+    });
   };
-  const shapeRowsFor=(shape:string)=>once(`shape:${shape}`,()=>readClientShaclShapeTriples(shape,readSignal,{tab:"shared",ribbon:"query"}));
-  const approvals=(uris:string[])=>{const batch=unique(uris).sort();return once(`approvals:${JSON.stringify(batch)}`,()=>readClientPolicyApprovals(batch,readSignal,"client-facet-providers:discovery-approval",{tab:"shared",ribbon:"query"}));};
-  const validate=(shape:string,property:string,rows:Awaited<ReturnType<typeof readClientShaclShapeTriples>>,data:string[])=>once(`validation:${JSON.stringify([shape,property,data])}`,()=>validateClientShaclRows(shape,`urn:maestro:facet:${encodeURIComponent(property)}`,rows,data.map(datatype=>({subject:`urn:maestro:facet:${encodeURIComponent(property)}`,predicate:`${MUI}inferredDatatype`,object:datatype,objectType:"uri"}))));
+  const shapeRowsFor=(shape:string)=>once(`shape:${shape}`,async()=>{
+    try { const rows=await readClientShaclShapeTriples(shape,readSignal,{tab:"shared",ribbon:"query"});
+      facetProviderCheckpoint("04.SHAPE_READ","DATE","PASS",{count:rows.length});
+      facetProviderCheckpoint("04.SHAPE_READ","NUMERIC","PASS",{count:rows.length}); return rows;
+    } catch(error) { facetProviderCheckpoint("04.SHAPE_READ","DATE","ERROR"); facetProviderCheckpoint("04.SHAPE_READ","NUMERIC","ERROR"); throw error; }
+  });
+  const approvals=(uris:string[])=>{const batch=unique(uris).sort();return once(`approvals:${JSON.stringify(batch)}`,async()=>{
+    try { const decisions=await readClientPolicyApprovals(batch,readSignal,"client-facet-providers:discovery-approval",{tab:"shared",ribbon:"query"});
+      const approved=decisions.filter(row=>row.status==="Approved").length;
+      facetProviderCheckpoint("06.APPROVAL_RESULT","DATE","PASS",{candidateCount:batch.length,count:approved});
+      facetProviderCheckpoint("06.APPROVAL_RESULT","NUMERIC","PASS",{candidateCount:batch.length,count:approved}); return decisions;
+    } catch(error) { facetProviderCheckpoint("06.APPROVAL_RESULT","DATE","ERROR",{candidateCount:batch.length}); facetProviderCheckpoint("06.APPROVAL_RESULT","NUMERIC","ERROR",{candidateCount:batch.length}); throw error; }
+  });};
+  const validate=(shape:string,property:string,rows:Awaited<ReturnType<typeof readClientShaclShapeTriples>>,data:string[])=>once(`validation:${JSON.stringify([shape,property,data])}`,async()=>{
+    const report=await validateClientShaclRows(shape,`urn:maestro:facet:${encodeURIComponent(property)}`,rows,data.map(datatype=>({subject:`urn:maestro:facet:${encodeURIComponent(property)}`,predicate:`${MUI}inferredDatatype`,object:datatype,objectType:"uri"})));
+    facetProviderCheckpoint("05.CANDIDATE_VALIDATION","NUMERIC",report.conforms?"PASS":"FAIL",{reason:report.conforms?"shape-conforms":"shape-nonconformance",count:report.violations?.length??0}); return report;
+  });
   const validateCalendarEvidence=(shape:string,property:string,rows:Awaited<ReturnType<typeof readClientShaclShapeTriples>>,datatypes:string[],formats:string[])=>{
     const subject=`urn:maestro:facet:${encodeURIComponent(property)}`;
     const triples=[
       ...datatypes.map(datatype=>({subject,predicate:`${MUI}inferredDatatype`,object:datatype,objectType:"uri" as const})),
       ...formats.map(format=>({subject,predicate:`${MUI}inferredDateFormat`,object:format,objectType:"uri" as const})),
     ];
-    return once(`calendar-validation:${JSON.stringify([shape,property,datatypes,formats])}`,()=>validateClientShaclRows(shape,subject,rows,triples));
+    return once(`calendar-validation:${JSON.stringify([shape,property,datatypes,formats])}`,async()=>{ const report=await validateClientShaclRows(shape,subject,rows,triples); facetProviderCheckpoint("05.CANDIDATE_VALIDATION","DATE",report.conforms?"PASS":"FAIL",{reason:report.conforms?"shape-conforms":"shape-nonconformance",count:report.violations?.length??0}); return report; });
   };
   const graph=`${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`,ontology=`${resolveGraph(GRAPH.ONTOLOGY_CACHE, ctx.base)}`;
   const values=properties.map(value=>`<${value}>`).join(" ");
@@ -166,7 +191,9 @@ export async function discoverClientFacetProviders(
     const data=datatypeEvidence[property]??[],formats=dateFormatEvidence[property]??[];
     const datatypeMatch=Boolean(accepted&&(data.length?data.includes(accepted)&&(!range||range===accepted):range===accepted));
     const formatMatch=Boolean(acceptedFormat&&formats.some(item=>item.format===acceptedFormat&&item.count>0));
-    if ((!datatypeMatch&&!formatMatch)||!valid(row.provider?.value??"")||!isProviderIconName(row.icon?.value??"")||!properties.includes(property)) continue;
+    if (!datatypeMatch&&!formatMatch) { facetProviderCheckpoint("05.CANDIDATE_VALIDATION","DATE","FAIL",{reason:"no-datatype-or-format-evidence"}); continue; }
+    if (!valid(row.provider?.value??"")||!isProviderIconName(row.icon?.value??"")||!properties.includes(property)) { facetProviderCheckpoint("05.CANDIDATE_VALIDATION","DATE","FAIL",{reason:"invalid-provider-icon-or-property"}); continue; }
+    facetProviderCheckpoint("05.CANDIDATE_VALIDATION","DATE","PASS",{reason:datatypeMatch?"datatype-match":"date-format-match"});
     const uri=row.provider?.value??"",key=uri+"|"+property;
     const prior=datesByKey.get(key);
     const dateFormats=formatMatch&&acceptedFormat?[...(prior?.dateFormats??[]),acceptedFormat]:prior?.dateFormats??[];
@@ -225,6 +252,7 @@ export async function discoverClientFacetProviders(
   signal?.throwIfAborted();
   const approved=new Set(statuses.filter(p=>p.status==="Approved").map(p=>p.uri));
   const temporal=dates.filter(p=>approved.has(p.uri));
+  facetProviderCheckpoint("07.DISCOVERY_COMPLETE","DATE",temporal.length?"PASS":"FAIL",{candidateCount:dates.length,count:temporal.length});
   onFamily?.("temporal",{temporal,numeric:[],tags:[]});
   return {temporal,discovered:dates.map(p=>p.uri)};
   })().catch(error=>{reportFailure("Calendar",error);return {temporal:[],discovered:[]};});
@@ -249,10 +277,13 @@ export async function discoverClientFacetProviders(
     const uri=row.provider?.value??"",shape=row.shape?.value??"",aggregate=row.aggregate?.value??"",
       expression=row.expression?.value??"",alias=row.alias?.value??"";
     const coercible=row.coercion?.value===COERCIBLE_NUMERIC_MODE&&row.lexicalPattern?.value===NUMERIC_LEXICAL_PATTERN;
-    if(!valid(uri)||!valid(shape)||!isProviderIconName(row.icon?.value)||!["MIN","MAX","AVG","SUM"].includes(aggregate)||
-      (coercible?expression!==NUMERIC_FACET_PROJECTION:expression!=="xsd:decimal(?facetValue)")||
-      !/^[A-Za-z][A-Za-z0-9_]{0,40}$/.test(alias)||row.subjectSlot?.value!=="view"||
-      row.predicateSlot?.value!=="facetProperty"||row.objectSlot?.value!=="facetValue")continue;
+    const invalidReason = !valid(uri)||!valid(shape)||!isProviderIconName(row.icon?.value) ? "invalid-provider-shape-or-icon"
+      : !["MIN","MAX","AVG","SUM"].includes(aggregate) ? "unsupported-aggregate"
+      : (coercible?expression!==NUMERIC_FACET_PROJECTION:expression!=="xsd:decimal(?facetValue)") ? "invalid-projection-expression"
+      : !/^[A-Za-z][A-Za-z0-9_]{0,40}$/.test(alias) ? "invalid-projection-alias"
+      : row.subjectSlot?.value!=="view"||row.predicateSlot?.value!=="facetProperty"||row.objectSlot?.value!=="facetValue" ? "invalid-triple-slots" : "";
+    if(invalidReason){facetProviderCheckpoint("05.CANDIDATE_VALIDATION","NUMERIC","FAIL",{reason:invalidReason});continue;}
+    facetProviderCheckpoint("05.CANDIDATE_VALIDATION","NUMERIC","PASS",{reason:"projection-contract-valid"});
     const entry:NumericEntry=numericByUri.get(uri)??{uri,shape,icon:row.icon?.value??"",eligibleProperties:[],eligibleNodes:[],projections:[]};
     entry.projections.push({aggregate:aggregate as "MIN"|"MAX"|"AVG"|"SUM",
       expression:coercible?NUMERIC_FACET_PROJECTION:"xsd:decimal(?facetValue)",alias});
@@ -287,6 +318,7 @@ export async function discoverClientFacetProviders(
   signal?.throwIfAborted();
   const approved=new Set(statuses.filter(p=>p.status==="Approved").map(p=>p.uri));
   const ready=eligibleNumeric.filter(p=>approved.has(p.uri)).map(({uri,icon,eligibleProperties,eligibleNodes,projections})=>({uri,icon,eligibleProperties,eligibleNodes,projections}));
+  facetProviderCheckpoint("07.DISCOVERY_COMPLETE","NUMERIC",ready.length?"PASS":"FAIL",{candidateCount:numeric.length,eligibleCount:eligibleNumeric.length,count:ready.length});
   onFamily?.("numeric",{temporal:[],tags:[],numeric:ready});
   return {numeric:ready,discovered:eligibleNumeric.map(p=>p.uri)};
   })().catch(error=>{reportFailure("Numeric",error);return {numeric:[],discovered:[]};});

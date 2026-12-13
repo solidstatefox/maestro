@@ -1,0 +1,24 @@
+@prefix ui: <https://maestro.openlinksw.com/ontology/ui#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+ui:ComponentDefinitionShape a sh:NodeShape ;
+  sh:targetClass ui:ComponentDefinition ;
+  sh:property [ sh:path ui:componentName ; sh:minCount 1 ; sh:datatype xsd:string ] ;
+  sh:property [ sh:path ui:sourceFile ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+ui:ComponentInstanceShape a sh:NodeShape ;
+  sh:targetClass ui:ComponentInstance ;
+  sh:property [ sh:path ui:elementName ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+  sh:property [ sh:path ui:sourceFile ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ui:ownedBy ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ui:sourceLine ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ] .
+
+ui:CSSClassShape a sh:NodeShape ;
+  sh:targetClass ui:CSSClass ;
+  sh:property [ sh:path ui:classToken ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] .
+
+ui:CSSRuleShape a sh:NodeShape ;
+  sh:targetClass ui:CSSRule ;
+  sh:property [ sh:path ui:selector ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+  sh:property [ sh:path ui:declarations ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] .

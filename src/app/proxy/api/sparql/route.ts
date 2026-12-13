@@ -572,12 +572,10 @@ async function handlePost(request: Request) {
       }
       const graphPrefix = namedGraphs.length ? `VALUES ?recordGraph { ${iriList(namedGraphs)} } GRAPH ?recordGraph { ` : "";
       const graphSuffix = namedGraphs.length ? " }" : "";
-      const typeFilterClause = typeof typeFilter === "string"
-        ? `FILTER EXISTS {
-            ${record} <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> ?recordType .
-            ?recordType <http://www.w3.org/2000/01/rdf-schema#subClassOf>* <${typeFilter}> .
-          }`
-        : "";
+      // Category selection scopes the discovered property vocabulary below; it
+      // must not constrain the graph-server SELECT itself. A Record's rdf:type
+      // can come from the dereferenced Linked Data union rather than the source
+      // graph, so a WHERE-level FILTER EXISTS here could erase every local row.
       // Start Category dereferencing while the graph-server Record SELECT runs.
       // Its result is applied after the SELECT so a slow/unavailable LOD host
       // never delays or suppresses the local Record description.
@@ -604,7 +602,6 @@ async function handlePost(request: Request) {
                  UNION
                  { ?subject ?predicate ${record} . BIND(${record} AS ?object) ${incomingSchemaFilter} }
                }
-             ${typeFilterClause}
              ${graphSuffix}
              ${allowedLiteral}
            } LIMIT ${limit}`;

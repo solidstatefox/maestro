@@ -40,20 +40,30 @@ npm.cmd run ui:graph:check
 
 The generated baseline is `graph/ui/maestro-ui.ttl`. The graph generator uses the TypeScript compiler API, so it parses TSX syntax rather than relying on regular expressions.
 
-## Proposed-change / Resemblance gate
+## Versioned graph regression protocol
+
+Versioned graphs live in `graph/ui/versions/` and are immutable:
+
+- `prototype-<source-commit>.ttl` is the scoped UI graph at the baseline source commit.
+- `candidate-<source-commit>.ttl` is the scoped graph for the proposed source commit.
+- The version directory README records provenance and review expectations.
+
+The generator accepts repeated `--file <repo-relative-path>`, `--source-revision <commit-sha>`, and `--output <path>` arguments. It records the exact source scope and source commit on the dataset root. Never overwrite an existing version. The graph workflow generates the prototype from the push's base commit and the candidate from the pushed commit.
 
 Do not modify the approved baseline graph while preparing a UI change.
 
-1. Prepare the proposed UI implementation on a disposable worktree or candidate branch.
-2. Generate its candidate graph:
+1. Identify the exact source files to touch. Generate the prototype graph scoped only to those files, and preserve its actual source commit ID.
+2. Extract the prototype graph's relevant component, instance, CSS-class, and attribute fields into the prototype form. Author the graph blank node and the FCT `<query>` against that blank node. Add explicit `<axis>` elements for every scored predicate; use exact-match semantics unless a predicate policy below overrides it. The normal FCT compiler strips axis metadata from the data query.
+3. Generate the candidate graph from the proposed source commit, preserving both graphs under `graph/ui/versions/`.
 
    ```powershell
    npm.cmd run ui:graph:candidate
    ```
 
    This writes `graph/ui/candidate/maestro-ui.ttl`.
-3. Load the candidate graph and the approved baseline graph into the graph environment and run the user's Resemblance query. Compare component identity, composition, JSX attributes, class-token sets, and CSS selector/declaration changes.
-4. Present the candidate graph and the query results for review. Do not merge the UI change or replace the baseline until the user approves.
-5. After approval, regenerate `graph/ui/maestro-ui.ttl` from the approved source and commit it with the implementation.
+4. Load the accumulated prototype and candidate versions into the user's Personal Graph and run the Resemblance query. Compare component identity, composition, JSX attributes, class-token sets, and CSS selector/declaration changes.
+5. Present the candidate graph and resemblance-query results. Do not commit/merge a visible UI divergence until the user explicitly approves it.
+6. UI graphs are the regression evidence. Do not add or run test cases for this workflow. Builds, type checks, lint, graph generation, and other non-test verification remain allowed.
+7. Preserve every version; never overwrite a prototype or candidate file. After approval, promote the accepted source graph according to the repository's normal review process.
 
 A graph change is evidence for review, not an automatic claim that the visual result is equivalent. CSS cascade, Tailwind compilation, responsive states, themes, and runtime data/state can affect appearance beyond static JSX.

@@ -1,4 +1,4 @@
-name: Maestro UI graph
+name: Maestro UI graph versions
 
 on:
   push:
@@ -22,12 +22,13 @@ concurrency:
 jobs:
   generate:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Check out the pushed branch
         uses: actions/checkout@v4
         with:
           ref: ${{ github.ref }}
+          fetch-depth: 0
           persist-credentials: true
 
       - name: Set up Node.js
@@ -39,19 +40,75 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
-      - name: Generate the complete Maestro UI graph
-        run: npm run ui:graph
-
-      - name: Commit and push the graph when it changes
+      - name: Define the reviewed UI source scope
+        id: scope
         shell: bash
         run: |
-          if git diff --quiet -- graph/ui/maestro-ui.ttl; then
-            echo "The committed Maestro UI graph is already current."
-            exit 0
-          fi
+          {
+            echo 'files<<EOF'
+            printf '%s\\n' \
+              src/canvas/left/filter.tsx \
+              src/canvas/left/filter-pane.tsx \
+              src/canvas/left/personal-date-facet.tsx \
+              src/canvas/left/personal-numeric-facet.tsx
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
 
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add graph/ui/maestro-ui.ttl
-          git commit -m "chore(ui): refresh generated UI graph"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
+      - name: Generate immutable prototype and candidate graphs
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.before }}
+          SOURCE_SHA: ${{ github.sha }}
+          SCOPE: ${{ steps.scope.outputs.files }}
+        run: |
+          set -euo pipefail
+          mkdir -p graph/ui/versions
+          if [[ -n "$BASE_SHA" && "$BASE_SHA" != "0000000000000000000000000000000000000000" ]]; then
+            PROTOTYPE="graph/ui/versions/prototype-$BASE_SHA.ttl"
+            if [[ ! -f "$PROTOTYPE" ]]; then
+              git worktree add --detach /tmp/maestro-ui-prototype "$BASE_SHA"
+              mkdir -p /tmp/maestro-ui-prototype/tools
+              cp tools/graph-maestro-ui.mjs /tmp/maestro-ui-prototype/tools/graph-maestro-ui.mjs
+              ln -s "$GITHUB_WORKSPACE/node_modules" /tmp/maestro-ui-prototype/node_modules
+              cd /tmp/maestro-ui-prototype
+              mapfile -t FILES <<< "$SCOPE"
+              ARGS=()
+              for file in "${FILES[@]}"; do ARGS+=(--file "$file"); done
+              node tools/graph-maestro-ui.mjs "${ARGS[@]}" --source-revision "$BASE_SHA" --output "$GITHUB_WORKSPACE/$PROTOTYPE"
+              cd "$GITHUB_WORKSPACE"
+              git worktree remove --force /tmp/maestro-ui-prototype
+            fi
+          fi
+          CANDIDATE="graph/ui/versions/candidate-$SOURCE_SHA.ttl"
+          mapfile -t FILES <<< "$SCOPE"
+          ARGS=()
+          for file in "${FILES[@]}"; do ARGS+=(--file "$file"); done
+          node tools/graph-maestro-ui.mjs "${ARGS[@]}" --source-revision "$SOURCE_SHA" --output "$CANDIDATE"
+
+      - name: Preserve graph versions and update history
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > graph/ui/versions/README.md <<'EOF'
+          # Versioned Maestro UI graphs
+
+          Immutable, scoped UI source graphs are stored here. File names include the
+          actual source commit represented by the graph:
+
+          - `prototype-<source-commit>.ttl`: source state before a proposed change.
+          - `candidate-<source-commit>.ttl`: proposed source state.
+
+          Each graph root records `ui:sourceRevision` and its exact extraction scope.
+          Never overwrite a version. Load the accumulated versions into the Personal
+          Graph and compare each candidate against its prototype with the approved
+          Resemblance query before accepting visible UI divergence.
+          EOF
+          if [[ -n "$(git status --porcelain -- graph/ui/versions)" ]]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add graph/ui/versions
+            git commit -m "chore(ui): preserve versioned prototype and candidate graphs"
+            git push origin "HEAD:$GITHUB_REF_NAME"
+          else
+            echo "Versioned UI graphs are already preserved."
+          fi

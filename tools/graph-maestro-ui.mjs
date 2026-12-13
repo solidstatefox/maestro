@@ -6,8 +6,21 @@ import { Writer, DataFactory } from "n3";
 const require = createRequire(import.meta.url);
 const ts = require("typescript");
 const { namedNode, literal, quad, defaultGraph } = DataFactory;
+const args = process.argv.slice(2);
+function option(name) {
+  const index = args.indexOf(name);
+  return index >= 0 ? args[index + 1] : undefined;
+}
+function options(name) {
+  const values = [];
+  for (let i = 0; i < args.length; i++) if (args[i] === name && args[i + 1]) values.push(args[++i]);
+  return values;
+}
 const ROOT = process.cwd();
 const SRC = path.join(ROOT, "src");
+const scopedFiles = options("--file").map(value => value.replaceAll("\\\\", "/"));
+const sourceRevision = option("--source-revision") || process.env.GITHUB_SHA || "";
+const explicitOutput = option("--output");
 const NS = {
   ui: "https://maestro.openlinksw.com/ontology/ui#",
   base: "https://maestro.openlinksw.com/ui/",
@@ -20,10 +33,19 @@ const NS = {
   prov: "http://www.w3.org/ns/prov#",
   void: "http://rdfs.org/ns/void#",
 };
-const out = process.argv.includes("--candidate")
-  ? path.join(ROOT, "graph/ui/candidate/maestro-ui.ttl")
-  : path.join(ROOT, "graph/ui/maestro-ui.ttl");
-const check = process.argv.includes("--check");
+const out = explicitOutput
+  ? path.resolve(ROOT, explicitOutput)
+  : args.includes("--candidate")
+    ? path.join(ROOT, "graph/ui/candidate/maestro-ui.ttl")
+    : path.join(ROOT, "graph/ui/maestro-ui.ttl");
+const check = args.includes("--check");
+const selectedFiles = scopedFiles.length
+  ? scopedFiles.map(value => path.resolve(ROOT, value)).filter(file => fs.existsSync(file) && fs.statSync(file).isFile())
+  : null;
+if (scopedFiles.length && selectedFiles.length !== scopedFiles.length) {
+  const missing = scopedFiles.filter(value => !fs.existsSync(path.resolve(ROOT, value)));
+  throw new Error("Missing scoped UI graph source files: " + missing.join(", "));
+}
 const quads = [];
 const q = (s, p, o) => quads.push(quad(namedNode(s), namedNode(p), o, defaultGraph()));
 const uri = (base, value) => base + encodeURIComponent(value);
@@ -110,7 +132,15 @@ function addClass(instance, token) {
   q(instance, ui("usesCssClass"), namedNode(cls));
 }
 
-const files = walkFiles(SRC, ".tsx");
+const files = selectedFiles
+  ? selectedFiles.filter(file => file.endsWith(".tsx")).sort()
+  : walkFiles(SRC, ".tsx");
+const cssFiles = selectedFiles
+  ? selectedFiles.filter(file => file.endsWith(".css")).sort()
+  : walkFiles(SRC, ".css");
+if (selectedFiles && selectedFiles.some(file => !/\\.(tsx|css)$/.test(file))) {
+  throw new Error("--file accepts only .tsx and .css source paths.");
+}
 const componentIndex = new Map();
 const importsByFile = new Map();
 const fileAsts = new Map();
@@ -230,7 +260,7 @@ for (const [file, source] of fileAsts) {
 }
 
 // CSS source graph: checked-in stylesheets, selectors, declarations, and class targets.
-for (const cssFile of walkFiles(SRC, ".css")) {
+for (const cssFile of cssFiles) {
   const relative = rel(ROOT, cssFile);
   const stylesheet = uri(NS.base + "stylesheet/", relative);
   q(stylesheet, NS.rdf + "type", namedNode(ui("Stylesheet")));
@@ -259,9 +289,12 @@ const dataset = uri(NS.base, "dataset/maestro-ui");
 q(dataset, NS.rdf + "type", namedNode(NS.void + "Dataset"));
 q(dataset, NS.dct + "title", literal("Maestro UI source graph"));
 q(dataset, NS.dct + "description", literal("Source-derived component definitions, JSX composition, attributes, CSS classes, stylesheets, and CSS rules."));
-q(dataset, ui("extractionScope"), literal("All TSX files under src/ and all CSS files under src/. JSX nodes are source templates, not runtime repetitions."));
-q(dataset, ui("generatedBy"), namedNode(uri(NS.base, "generator/typescript-ast-v1")));
-if (process.env.GITHUB_SHA) q(dataset, ui("sourceRevision"), literal(process.env.GITHUB_SHA));
+q(dataset, ui("extractionScope"), literal(selectedFiles
+  ? "Explicit source scope: " + scopedFiles.join(", ") + ". JSX nodes are source templates, not runtime repetitions."
+  : "All TSX files under src/ and all CSS files under src/. JSX nodes are source templates, not runtime repetitions."));
+q(dataset, ui("generatedBy"), namedNode(uri(NS.base, "generator/typescript-ast-v2")));
+if (sourceRevision) q(dataset, ui("sourceRevision"), literal(sourceRevision));
+q(dataset, ui("sourceFileCount"), literal(String(files.length + cssFiles.length), namedNode(NS.xsd + "integer")));
 
 const writer = new Writer({ prefixes: {
   rdf: NS.rdf, rdfs: NS.rdfs, owl: NS.owl, xsd: NS.xsd,
@@ -280,5 +313,5 @@ if (check) {
 } else {
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, turtle, "utf8");
-  console.log("Wrote " + path.relative(ROOT, out) + " (" + quads.length + " triples, " + files.length + " TSX files).");
+  console.log("Wrote " + path.relative(ROOT, out) + " (" + quads.length + " triples, " + files.length + " TSX and " + cssFiles.length + " CSS files; source revision " + (sourceRevision || "unspecified") + ").");
 }

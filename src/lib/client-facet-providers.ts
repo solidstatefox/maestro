@@ -67,6 +67,7 @@ export function facetDatatypeEvidenceKey(properties:string[],evidence:Record<str
 export async function discoverClientFacetProviders(
   input:Input, signal?:AbortSignal, onTags?: (approvedTags: TagProviderMatch[]) => void, session?:FacetProviderReadSession, onPotential?: (matches:ProviderMatches)=>void, onFamily?: (family: "temporal"|"numeric", matches: ProviderMatches)=>void, onFailure?: (message:string)=>void, onQuery?: (query:FacetDiscoveryQuery)=>void,
 ):Promise<ProviderMatches>{
+  // Expand query-local CURIEs before VALUES generation and RDF-binding comparisons.
   const namespaceQueryXml=input.namespaceQueryXml??input.queryXml;
   const iriContext=fctQueryIriContext(namespaceQueryXml);
   const rawProperties=unique(input.properties.map(value=>value.trim()).filter(Boolean)).slice(0,200);

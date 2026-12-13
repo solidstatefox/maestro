@@ -463,6 +463,8 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                     if (checkedValueKeys.has(facetValueKey(value))) return true;
                     return (facetMembershipCount(value) ?? 0) > 0;
                   });
+                  // Selected values, pagination controls, and unselected results share
+                  // Categories' layout primitives; only the RDF value rows are facet-specific.
                   const selectedValues = orderedValues.filter(value => checkedValueKeys.has(facetValueKey(value)));
                   const unselectedValues = orderedValues.filter(value => !checkedValueKeys.has(facetValueKey(value)));
                   const pageCount = Math.max(

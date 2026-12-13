@@ -373,5 +373,3 @@ html[data-maestro-theme="wander"]:not(.dark){color-scheme:light;--background:#FA
 html.dark[data-maestro-theme="wander"]{color-scheme:dark;--background:#1A211B;--foreground:#E9EFE3;--card:#252F25;--primary:#A4C68C;--primary-foreground:#1D2A1C;--secondary:#344234;--secondary-foreground:#E0EBD7;--muted-foreground:#B3C0A8;--accent:#455A43;--accent-foreground:#F1F5E9;--border:#4B5B47;--ring:#A4C68C;--chart-1:#A4C68C;--chart-2:#E0B47A;--chart-3:#7DB8C1;--chart-4:#C49BB6;--chart-5:#D0CE7D;--card-foreground:#E9EFE3;--popover:#252F25;--popover-foreground:#E9EFE3;--muted:#344234;--destructive:#F18A80;--input:#4B5B47;--sidebar:#1A211B;--sidebar-foreground:#E9EFE3;--sidebar-primary:#A4C68C;--sidebar-primary-foreground:#1D2A1C;--sidebar-accent:#455A43;--sidebar-accent-foreground:#F1F5E9;--sidebar-border:#4B5B47;--sidebar-ring:#A4C68C;--maestro-configure-list-background:var(--card);--maestro-configure-header-background:#344234;--maestro-configure-header-border:#4B5B47;--maestro-configure-header-foreground:#E0EBD7}
 
 
-/* Record header actions are one visual button bar, including provider-injected copy buttons. */
-#record_button_bar button { border-radius: 0 !important; }

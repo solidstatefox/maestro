@@ -3,7 +3,7 @@ import { GRAPH, resolveGraph } from "@/constants";
 /** SHACL-selected Personal facet providers are discovered, validated and
  * approval-filtered exclusively in the browser and the user's RDF graphs. */
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
-import { browserLog, logMaestroBrowserCheckpoint } from "@/lib/maestro-client-logging";
+import { browserLog } from "@/lib/maestro-client-logging";
 import { readClientPolicyApprovals } from "@/lib/client-policy-approvals";
 import { writeClientProviderDiscovery } from "@/lib/client-provider-provenance";
 import { readClientShaclShapeTriples, validateClientShaclRows } from "@/lib/client-record-shacl";
@@ -24,7 +24,7 @@ function facetProviderCheckpoint(
   status: "PASS" | "FAIL" | "SKIP" | "ERROR",
   details: Record<string, unknown> = {},
 ): void {
-  logMaestroBrowserCheckpoint(`MAESTRO-FP-${checkpoint}.${provider}`, {
+  browserLog.info(`MAESTRO-FP-${checkpoint}.${provider}`, {
     component: "client-facet-providers",
     kind: provider,
     status,

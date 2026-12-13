@@ -48,3 +48,4 @@ ui:sourceExpression a owl:DatatypeProperty .
 ui:sourceRevision a owl:DatatypeProperty .
 ui:extractionScope a owl:DatatypeProperty .
 ui:generatedBy a owl:ObjectProperty .
+ui:declaredIdValue a owl:DatatypeProperty ; rdfs:domain ui:ComponentInstance ; rdfs:range <http://www.w3.org/2001/XMLSchema#anyURI> .

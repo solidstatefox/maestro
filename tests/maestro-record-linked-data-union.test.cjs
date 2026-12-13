@@ -54,7 +54,7 @@ test("Record defaults and Personal facet presentation remain consistent", () => 
   assert.match(bootstrap, /storedMode\) \? storedMode : "dark"/);
   assert.match(personal, /const selectedValues = orderedValues\.filter/);
   assert.match(personal, /const unselectedValues = orderedValues\.filter/);
-  assert.match(personal, /mx-0 mt-2 mb-2 rounded-md border border-border\\/70 bg-background\\/80 p-2/);
+  assert.ok(personal.includes("mx-0 mt-2 mb-2 rounded-md border border-border/70 bg-background/80 p-2"));
   assert.match(personal, /mt-2 mb-2 flex items-center justify-between gap-2 px-1 text-xs/);
-  assert.match(styles, /#record_button_bar button \\{ border-radius: 0\\.25rem; \\}/);
+  assert.ok(styles.includes("#record_button_bar button { border-radius: 0.25rem; }"));
 });

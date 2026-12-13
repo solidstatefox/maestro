@@ -42,10 +42,6 @@ _:curatedProviderList12 rdf:first <gttp://ggg.maestro.ecosys/shacl/provider/reco
 _:curatedProviderList13 rdf:first <gttp://ggg.maestro.ecosys/shacl/provider/record-7-template-8> ;
     rdf:rest _:curatedProviderList14 .
 _:curatedProviderList14 rdf:first <gttp://ggg.maestro.ecosys/shacl/provider/record-8-template-9> ;
-    rdf:rest _:curatedProviderList15 .
-_:curatedProviderList15 rdf:first <gttp://ggg.maestro.ecosys/shacl/provider/temporal-created> ;
-    rdf:rest _:curatedProviderList16 .
-_:curatedProviderList16 rdf:first <gttp://ggg.maestro.ecosys/shacl/provider/temporal-history> ;
     rdf:rest _:curatedProviderList17 .
 _:curatedProviderList17 rdf:first <gttp://ggg.maestro.ui/provider/map> ;
     rdf:rest _:curatedProviderList18 .

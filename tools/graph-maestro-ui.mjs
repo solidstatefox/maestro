@@ -85,7 +85,7 @@ function declaredUriId(opening) {
     const value = ts.isStringLiteral(initializer) ? initializer.text
       : ts.isJsxExpression(initializer) && initializer.expression && ts.isStringLiteral(initializer.expression)
         ? initializer.expression.text : null;
-    if (!value || !/^[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$/.test(value)) continue;
+    if (!value || !/^[A-Za-z][A-Za-z0-9+.-]*:[^\s]+$/.test(value)) continue;
     try { new URL(value); return value; } catch { /* Not an absolute URI. */ }
   }
   return null;

@@ -32,6 +32,14 @@ export function logMaestroBrowser(level: BrowserLogLevel, event: string, ...deta
   logger[level]({ component: "maestro-browser", event: safeEvent, ...fields }, safeEvent);
 }
 
+/** Emit a visually distinct, filterable console line for named diagnostic checkpoints. */
+export function logMaestroBrowserCheckpoint(event: string, details: unknown = {}): void {
+  if (!enabled) return;
+  const safeEvent = safeMaestroLogMessage(event).replace(/[^a-zA-Z0-9._-]+/g, ".").slice(0, 96);
+  const fields = safeMaestroLogDetails(details);
+  console.info(`[${safeEvent}]`, fields);
+}
+
 /** One typed interface for client lifecycle, display, storage, and proxy events. */
 export const browserLog = {
   trace: (event: string, ...details: unknown[]) => logMaestroBrowser("trace", event, ...details),

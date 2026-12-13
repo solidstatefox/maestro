@@ -374,4 +374,4 @@ html.dark[data-maestro-theme="wander"]{color-scheme:dark;--background:#1A211B;--
 
 
 /* Record header actions are one visual button bar, including provider-injected copy buttons. */
-#record_button_bar button { border-radius: 0.25rem; }
+#record_button_bar button { border-radius: 0 !important; }

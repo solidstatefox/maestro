@@ -32,6 +32,7 @@ import { dynamicUiComponentUrn } from "@/lib/maestro-ui-component-ids";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ProviderIcon } from "@/components/ui/provider-icon";
 import { ButtonGroup } from "@/components/ui/button-group";
+import { FACET_ITEM_GAP_CLASS, FACET_SELECTED_BOX_CLASS, FACET_PAGINATION_CLASS } from "@/canvas/left/facet-layout";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Popover } from "@base-ui/react/popover";
@@ -97,8 +98,6 @@ const facets = {
   Graphs: [],
 };
 
-/** Single inter-item gap used by all left-pane facet lists, including tree branches. */
-const FACET_ITEM_GAP_CLASS = "space-y-0.5";
 const PROPERTY_ROLE_ITEM_GAP_CLASS = "space-y-0";
 /** Row window for the Categories tree query (type="classes" tree="yes"): one row per class/parent edge. */
 const CATEGORY_TREE_QUERY_LIMIT = 500;
@@ -494,7 +493,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                     <>
                       {queryFilter && <NamedRegexList relationship={queryFilter} />}
                       {selectedValues.length > 0 && (
-                        <div className="mx-0 mt-2 mb-2 rounded-md border border-border/70 bg-background/80 p-2">
+                        <div className={FACET_SELECTED_BOX_CLASS}>
                           <div className="mb-1 px-1 text-xs font-medium text-muted-foreground">Selected</div>
                           <div className={FACET_ITEM_GAP_CLASS}>
                             {selectedValues.map(value => {
@@ -514,7 +513,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                         </div>
                       )}
                       {unselectedValues.length > FACET_PAGE_SIZE && (
-                        <div className="mt-2 mb-2 flex items-center justify-between gap-2 px-1 text-xs">
+                        <div className={FACET_PAGINATION_CLASS}>
                           <button
                             type="button"
                             className="rounded px-2 py-1 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"

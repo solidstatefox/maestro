@@ -248,6 +248,10 @@ export async function discoverClientFacetProviders(
       {
         ?shape sh:property/sh:path ?inferredProperty .
       }
+      UNION
+      {
+        ?shape sh:or/rdf:rest*/rdf:first/sh:property/sh:path ?inferredProperty .
+      }
       VALUES ?inferredProperty { mui:inferredDatatype mui:inferredDateFormat }
       OPTIONAL { ?widget rdfs:label ?label }
     }

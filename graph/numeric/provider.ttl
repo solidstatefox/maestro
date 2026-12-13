@@ -20,15 +20,19 @@
                       [ mui:aggregate "MAX" ; mui:expression "?facetNumber" ; mui:alias "max" ] .
 
 <gttp://ggg.maestro.ui/provider/numeric-range-input> a mui:InputShape, sh:NodeShape ;
-  sh:property [
-    sh:path mui:inferredDatatype ;
-    sh:qualifiedValueShape [ sh:in (
-      xsd:integer xsd:int xsd:long xsd:short xsd:byte
-      xsd:decimal xsd:float xsd:double
-      xsd:positiveInteger xsd:nonNegativeInteger
-      xsd:unsignedInt xsd:unsignedLong
-    ) ] ;
-    sh:qualifiedMinCount 1
-  ] .
+  sh:or (
+    [ sh:property [
+        sh:path mui:inferredDatatype ;
+        sh:qualifiedValueShape [ sh:in (
+          xsd:integer xsd:int xsd:long xsd:short xsd:byte
+          xsd:decimal xsd:float xsd:double
+          xsd:positiveInteger xsd:nonNegativeInteger
+          xsd:nonPositiveInteger xsd:negativeInteger
+          xsd:unsignedLong xsd:unsignedInt xsd:unsignedShort xsd:unsignedByte
+        ) ] ;
+        sh:qualifiedMinCount 1
+      ] ]
+    [ sh:property [ sh:path mui:inferredNumericLexical ; sh:hasValue true ] ]
+  ) .
 <gttp://ggg.maestro.ui/widget/numeric-range> a mui:NumericRangeFacetWidget, mui:FacetWidget ;
   rdfs:label "Numeric range slider"@en .

@@ -110,23 +110,17 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
   mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred-input> ;
   mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> .
 <gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred-input> a mui:InputShape, sh:NodeShape ;
-  sh:property [
-    sh:path mui:inferredDatatype ;
-    sh:qualifiedValueShape [
-      sh:in ( xsd:date xsd:dateTime xsd:dateTimeStamp xsd:gYear xsd:gYearMonth )
-    ] ;
-    sh:qualifiedMinCount 1
-  ] ;
-  sh:property [
-    sh:path <http://purl.org/dc/terms/created> ;
-    sh:or ( [ sh:datatype xsd:dateTime ] [ sh:datatype xsd:date ]
-            [ sh:datatype xsd:gYearMonth ] [ sh:datatype xsd:gYear ] [ sh:datatype xsd:string ] )
-  ] ;
-  sh:property [
-    sh:path vfct:historyCreated ;
-    sh:or ( [ sh:datatype xsd:dateTime ] [ sh:datatype xsd:date ]
-            [ sh:datatype xsd:gYearMonth ] [ sh:datatype xsd:gYear ] [ sh:datatype xsd:string ] )
-  ] .
-
+  # Current-scope datatype or strict lexical-format evidence authorizes Calendar.
+  # Full Gregorian validation remains client-side before consuming a value.
+  sh:or (
+    [ sh:property [
+        sh:path mui:inferredDatatype ;
+        sh:qualifiedValueShape [
+          sh:in ( xsd:date xsd:dateTime xsd:dateTimeStamp xsd:gYear xsd:gYearMonth )
+        ] ;
+        sh:qualifiedMinCount 1
+      ] ]
+    [ sh:property [ sh:path mui:inferredDateFormat ; sh:minCount 1 ] ]
+  ) .
 <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> a mui:DateRangeFacetWidget, mui:FacetWidget ;
   rdfs:label "Date/time"@en .

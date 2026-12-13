@@ -11,6 +11,7 @@ import { UI_COMPONENT } from "@/lib/maestro-ui-component-ids";
 import { COERCIBLE_NUMERIC_MODE, NUMERIC_LEXICAL_PATTERN, NUMERIC_FACET_PROJECTION } from "@/lib/virtuoso-numeric-coercion";
 import type { DateProviderMatch, NumericProviderMatch, TagProviderMatch, ProviderMatches, FacetDiscoveryQuery } from "@/lib/app-lifecycle/providers";
 import { isProviderIconName } from "@/components/ui/provider-icon";
+import { fctQueryIriContext } from "@/lib/fct-iri";
 
 const MUI="gttp://ggg.maestro.ecosys/ns/ui#", SH="http://www.w3.org/ns/shacl#";
 const RDF="http://www.w3.org/1999/02/22-rdf-syntax-ns#", RDFS="http://www.w3.org/2000/01/rdf-schema#";
@@ -19,7 +20,10 @@ type Input={properties:string[];queryXml:string;datatypeEvidence:Record<string,s
   nodes?:readonly {id:string;iri:string}[];nodeDatatypeEvidence?:Record<string,string[]>};
 type NumericEntry=NumericProviderMatch & {shape:string};
 const unique=<T,>(values:T[])=>[...new Set(values)];
-export function facetProviderDiscoveryProperties(properties: string[]): string[] { return unique(properties.filter(valid)).slice(0,200); }
+export function facetProviderDiscoveryProperties(properties: string[], queryXml = ""): string[] {
+  const iriContext = fctQueryIriContext(queryXml);
+  return unique(properties.map(value => iriContext.expand(value.trim())).filter(valid)).slice(0,200);
+}
 /** One bounded read session per exact applicability/refresh/session scope.
  * Datatype updates revalidate local evidence, not the personal RDF catalog.
  * A superseded subscriber cannot cancel the shared reads; the scope owner can.
@@ -46,14 +50,46 @@ export function createFacetProviderReadSession(signal:AbortSignal) {
 }
 export type FacetProviderReadSession=ReturnType<typeof createFacetProviderReadSession>;
 /** Canonicalize datatype evidence so ordering/duplicates cannot rearm discovery. */
-export function facetDatatypeEvidenceKey(properties:string[],evidence:Record<string,string[]>):string {
-  return JSON.stringify(Object.fromEntries(facetProviderDiscoveryProperties(properties).sort().map(property=>[property,unique((Array.isArray(evidence[property])?evidence[property]:[]).filter(valid)).sort().slice(0,100)])));
+export function facetDatatypeEvidenceKey(properties:string[],evidence:Record<string,string[]>,queryXml=""):string {
+  const iriContext=fctQueryIriContext(queryXml);
+  const normalized:Record<string,string[]>={};
+  for(const raw of properties){
+    const property=iriContext.expand(raw.trim());
+    if(!valid(property))continue;
+    normalized[property]=unique([
+      ...(normalized[property]??[]),
+      ...(Array.isArray(evidence[raw])?evidence[raw]:[]),
+      ...(Array.isArray(evidence[property])?evidence[property]:[]),
+    ].filter(valid)).sort().slice(0,100);
+  }
+  return JSON.stringify(Object.fromEntries(Object.entries(normalized).sort(([a],[b])=>a.localeCompare(b))));
 }
 export async function discoverClientFacetProviders(
   input:Input, signal?:AbortSignal, onTags?: (approvedTags: TagProviderMatch[]) => void, session?:FacetProviderReadSession, onPotential?: (matches:ProviderMatches)=>void, onFamily?: (family: "temporal"|"numeric", matches: ProviderMatches)=>void, onFailure?: (message:string)=>void, onQuery?: (query:FacetDiscoveryQuery)=>void,
 ):Promise<ProviderMatches>{
-  const properties=facetProviderDiscoveryProperties(input.properties);
+  const iriContext=fctQueryIriContext(input.queryXml);
+  const rawProperties=unique(input.properties.map(value=>value.trim()).filter(Boolean)).slice(0,200);
+  const properties=facetProviderDiscoveryProperties(rawProperties,input.queryXml);
   if(!properties.length)return {temporal:[],numeric:[],tags:[]};
+  const datatypeEvidence:Record<string,string[]>={};
+  const dateFormatEvidence:Record<string,{format:string;count:number}[]>={};
+  for(const raw of rawProperties){
+    const property=iriContext.expand(raw);
+    if(!valid(property))continue;
+    datatypeEvidence[property]=unique([
+      ...(datatypeEvidence[property]??[]),
+      ...(Array.isArray(input.datatypeEvidence?.[raw])?input.datatypeEvidence[raw]:[]),
+      ...(Array.isArray(input.datatypeEvidence?.[property])?input.datatypeEvidence[property]:[]),
+    ].filter(valid)).slice(0,100);
+    const formats=[
+      ...(dateFormatEvidence[property]??[]),
+      ...(input.dateFormatEvidence?.[raw]??[]),
+      ...(input.dateFormatEvidence?.[property]??[]),
+    ];
+    dateFormatEvidence[property]=[...new Map(formats.filter(item=>item&&valid(item.format)&&Number.isSafeInteger(item.count)&&item.count>0)
+      .map(item=>[item.format,item] as const)).values()].slice(0,100);
+  }
+  const nodes=(input.nodes??[]).map(node=>({...node,iri:iriContext.expand(node.iri.trim())}));
   const readSignal=session?.signal??signal;
   const once=<T,>(key:string,read:()=>Promise<T>)=>session?session.once(key,read):read();
   const ctx=await once("context",()=>personalContext());signal?.throwIfAborted();
@@ -125,7 +161,7 @@ export async function discoverClientFacetProviders(
   const datesByKey=new Map<string,DateProviderMatch>();
   for (const row of dateRows) {
     const property=row.property?.value??"",accepted=row.acceptedDatatype?.value,range=row.range?.value,acceptedFormat=row.acceptedDateFormat?.value;
-    const data=input.datatypeEvidence[property]??[],formats=input.dateFormatEvidence?.[property]??[];
+    const data=datatypeEvidence[property]??[],formats=dateFormatEvidence[property]??[];
     const datatypeMatch=Boolean(accepted&&(data.length?data.includes(accepted)&&(!range||range===accepted):range===accepted));
     const formatMatch=Boolean(acceptedFormat&&formats.some(item=>item.format===acceptedFormat&&item.count>0));
     if ((!datatypeMatch&&!formatMatch)||!valid(row.provider?.value??"")||!isProviderIconName(row.icon?.value??"")||!properties.includes(property)) continue;
@@ -169,8 +205,8 @@ export async function discoverClientFacetProviders(
     dateUris.add(uri);
     const shapeRows=await shapeRowsFor(shape);
     for (const property of properties) {
-      const evidence=unique((input.datatypeEvidence?.[property]??[]).filter(valid)).slice(0,100);
-      const formats=unique((input.dateFormatEvidence?.[property]??[]).filter(item=>valid(item.format)&&Number.isSafeInteger(item.count)&&item.count>0).map(item=>item.format)).slice(0,100);
+      const evidence=unique((datatypeEvidence[property]??[]).filter(valid)).slice(0,100);
+      const formats=unique((dateFormatEvidence[property]??[]).filter(item=>valid(item.format)&&Number.isSafeInteger(item.count)&&item.count>0).map(item=>item.format)).slice(0,100);
       if (!evidence.length&&!formats.length) continue;
       signal?.throwIfAborted();
       const report=await validateCalendarEvidence(shape,property,shapeRows,evidence,formats);
@@ -225,7 +261,7 @@ export async function discoverClientFacetProviders(
     for(const entry of numeric){
       const shapeRows=await shapeRowsFor(entry.shape);
       for(const property of properties){
-        const data=unique((Array.isArray(input.datatypeEvidence?.[property])?input.datatypeEvidence[property]:[]).filter(valid)).slice(0,100);
+        const data=unique((Array.isArray(datatypeEvidence[property])?datatypeEvidence[property]:[]).filter(valid)).slice(0,100);
         if(!data.length)continue;
         signal?.throwIfAborted();
         const conform=await validate(entry.shape,property,shapeRows,data);
@@ -233,7 +269,7 @@ export async function discoverClientFacetProviders(
       }
       // A Query Tree occurrence is eligible on its *own* returned RDF
       // datatype evidence. Two uses of one predicate may differ by scope.
-      for(const node of input.nodes ?? []) {
+      for(const node of nodes) {
         if(!properties.includes(node.iri) || !/^[a-z][a-z0-9]*$/.test(node.id))continue;
         const data=unique((input.nodeDatatypeEvidence?.[node.id]??[]).filter(valid)).slice(0,100);
         if(!data.length)continue;

@@ -32,7 +32,8 @@ import { dynamicUiComponentUrn } from "@/lib/maestro-ui-component-ids";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ProviderIcon } from "@/components/ui/provider-icon";
 import { ButtonGroup } from "@/components/ui/button-group";
-import { FACET_ITEM_GAP_CLASS, FACET_SELECTED_BOX_CLASS, FACET_PAGINATION_CLASS } from "@/canvas/left/facet-layout";
+import { FACET_ITEM_GAP_CLASS } from "@/canvas/left/facet-layout";
+import { FacetWidgetPagination, FacetWidgetResults, FacetWidgetSelected } from "@/canvas/left/facet-widget-layout";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Popover } from "@base-ui/react/popover";
@@ -493,7 +494,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                     <>
                       {queryFilter && <NamedRegexList relationship={queryFilter} />}
                       {selectedValues.length > 0 && (
-                        <div className={FACET_SELECTED_BOX_CLASS}>
+                        <FacetWidgetSelected>
                           <div className="mb-1 px-1 text-xs font-medium text-muted-foreground">Selected</div>
                           <div className={FACET_ITEM_GAP_CLASS}>
                             {selectedValues.map(value => {
@@ -510,62 +511,21 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                               </div>;
                             })}
                           </div>
-                        </div>
+                        </FacetWidgetSelected>
                       )}
-                      {unselectedValues.length > FACET_PAGE_SIZE && (
-                        <div className={FACET_PAGINATION_CLASS}>
-                          <button
-                            type="button"
-                            className="rounded px-2 py-1 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
-                            onClick={() =>
-                              workspace.setPersonalWidgets((current) =>
-                                current.map((item) =>
-                                  (item.key ?? item.uri) === widgetKey
-                                    ? { ...item, page: Math.max(0, page - 1) }
-                                    : item,
-                                ),
-                              )
-                            }
-                            disabled={page === 0}
-                          >
-                            Previous
-                          </button>
-                          <span className="text-muted-foreground">
-                            {page + 1}/{pageCount}
-                          </span>
-                          <button
-                            type="button"
-                            className="rounded px-2 py-1 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
-                            onClick={(event) => {
-                              // Keep pagination from shifting the left pane when the
-                              // newly rendered page changes the browser's scroll anchor.
-                              const scrollContainer = event.currentTarget.closest(
-                                ".overflow-y-auto",
-                              ) as HTMLElement | null;
-                              const scrollTop = scrollContainer?.scrollTop ?? 0;
-                              workspace.setPersonalWidgets((current) =>
-                                current.map((item) =>
-                                  (item.key ?? item.uri) === widgetKey
-                                    ? {
-                                        ...item,
-                                        page: Math.min(pageCount - 1, page + 1),
-                                      }
-                                    : item,
-                                ),
-                              );
-                              requestAnimationFrame(() => {
-                                requestAnimationFrame(() => {
-                                  if (scrollContainer) scrollContainer.scrollTop = scrollTop;
-                                });
-                              });
-                            }}
-                            disabled={page >= pageCount - 1}
-                          >
-                            Next
-                          </button>
-                        </div>
-                      )}
-                      <div className="flex min-w-0 items-start gap-2">
+                      <FacetWidgetPagination page={page} pageCount={pageCount} label={`${page + 1}/${pageCount}`}
+                        onPrevious={() => workspace.setPersonalWidgets(current => current.map(item =>
+                          (item.key ?? item.uri) === widgetKey ? { ...item, page: Math.max(0, page - 1) } : item))}
+                        onNext={(event) => {
+                          const scrollContainer = event.currentTarget.closest(".overflow-y-auto") as HTMLElement | null;
+                          const scrollTop = scrollContainer?.scrollTop ?? 0;
+                          workspace.setPersonalWidgets(current => current.map(item =>
+                            (item.key ?? item.uri) === widgetKey ? { ...item, page: Math.min(pageCount - 1, page + 1) } : item));
+                          requestAnimationFrame(() => requestAnimationFrame(() => {
+                            if (scrollContainer) scrollContainer.scrollTop = scrollTop;
+                          }));
+                        }} />
+                                            <FacetWidgetResults>
                         <div className={`${FACET_ITEM_GAP_CLASS} min-w-0 flex-1`}>
                         {pageValues.map((value, valueIndex) => {
                           const groupedCount = facetMembershipCount(value);
@@ -629,7 +589,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                           );
                         })}
                         </div>
-                      </div>
+                      </FacetWidgetResults>
                     </>
                   );
                 })()}

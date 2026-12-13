@@ -12,7 +12,8 @@ import { LiveQueryStatusWidget } from "@/canvas/left/status-widget";
 import { PropertyUsageWidget } from "@/canvas/left/property-usage-widget";
 import { propertyUsageScope } from "@/lib/property-usage-query";
 import { usePersonalFacetProviders } from "@/canvas/left/personal-date-facet";
-import { FACET_ITEM_GAP_CLASS, FACET_SELECTED_BOX_CLASS, FACET_PAGINATION_CLASS } from "@/canvas/left/facet-layout";
+import { FACET_ITEM_GAP_CLASS } from "@/canvas/left/facet-layout";
+import { FacetWidgetPagination, FacetWidgetResults, FacetWidgetSelected } from "@/canvas/left/facet-widget-layout";
 import { FacetDecorationControl, FacetItemDecoration, useFacetDecorationAction, hasFacetDecorationAction } from "@/lib/facet-decoration-contract";
 import { fctTermKey } from "@/canvas/utils/fct-response";
 
@@ -291,7 +292,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                       ) : (
                         <>
                           {selectedClassDisplayFacets.length > 0 && (
-                            <div className={FACET_SELECTED_BOX_CLASS}>
+                            <FacetWidgetSelected>
                               <div className="mb-1 px-1 text-xs font-medium text-muted-foreground">Selected</div>
                               <div className={FACET_ITEM_GAP_CLASS}>
                                 {(() => {
@@ -341,32 +342,13 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                                 return roots.map(node=>renderSelected(node,0,""));
                                 })()}
                               </div>
-                            </div>
+                            </FacetWidgetSelected>
                           )}
-                          {categoryPageCount > 1 && (
-                            <div className={FACET_PAGINATION_CLASS}>
-                              <button
-                                type="button"
-                                className="rounded border px-2 py-1 disabled:cursor-not-allowed disabled:opacity-40"
-                                onClick={() => setClassesPage((page) => Math.max(0, page - 1))}
-                                disabled={classesPage === 0}
-                              >
-                                Previous
-                              </button>
-                              <span className="text-muted-foreground">
-                                {formatPagePosition(Math.min(classesPage, categoryPageCount - 1), categoryPageCount)}
-                              </span>
-                              <button
-                                type="button"
-                                className="rounded border px-2 py-1 disabled:cursor-not-allowed disabled:opacity-40"
-                                onClick={() => setClassesPage((page) => Math.min(categoryPageCount - 1, page + 1))}
-                                disabled={classesPage >= categoryPageCount - 1}
-                              >
-                                Next
-                              </button>
-                            </div>
-                          )}
-                          <div className={FACET_ITEM_GAP_CLASS}>
+                          <FacetWidgetPagination page={classesPage} pageCount={categoryPageCount}
+                            label={formatPagePosition(Math.min(classesPage, categoryPageCount - 1), categoryPageCount)}
+                            onPrevious={() => setClassesPage(page => Math.max(0, page - 1))}
+                            onNext={() => setClassesPage(page => Math.min(categoryPageCount - 1, page + 1))} />
+                                                    <FacetWidgetResults>
                             {classPresentation.active ? (
                               <FacetPresentationSurface presentation={classPresentation} storageScope={JSON.stringify([workspace.authSession?.graphStore,workspace.authSession?.graphPrefix,workspace.authSession?.username??workspace.authSession?.userName])} actions={categoryTray}
                                 tree={categoryTreeRoots}
@@ -428,7 +410,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                                 </div>
                                 );
                               })}
-                          </div>
+                          </FacetWidgetResults>
                         </>
                       )}
                     </article>

@@ -1,6 +1,7 @@
 "use client";
 import { decodeProviderFurniture, decodeProviderEditorTab, decodeProviderExecution, type ProviderExecution, type ProviderEditorTab, type ProviderFurniture } from "./provider-workspace-furniture";
 import { GRAPH, resolveGraph } from "@/constants";
+import { fctQueryIriContext } from "@/lib/fct-iri";
 
 import { loadPersonalAuthSession, graphForPrefix, type PersonalAuthSession } from "@/lib/personal-auth";
 import { describeUpstreamError, sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";
@@ -158,7 +159,8 @@ export type DiscoveredViewProvider = {uri: string; label: string; icon?: string;
  * constraints, so a query of EntryPoint resources remains eligible without a
  * hand-authored <class> filter. */
 export async function discoverViews(classes: string[], signal?: AbortSignal, queryProviders: string[] = [], queryXml?: string,limit:number=RIBBON_DISCOVERY_DEFAULTS.perspectives,onStage?:(stage:string)=>void,operationClockId?:string): Promise<DiscoveredViewProvider[]> {
-  const requested = [...new Set(classes.filter(safeIri))].slice(0, 70);
+  const iriContext = fctQueryIriContext(queryXml ?? "");
+  const requested = [...new Set(classes.map(value => iriContext.expand(value.trim())).filter(safeIri))].slice(0, 70);
   const contextual = [...new Set(queryProviders.filter(safeIri))].slice(0, 100);
   // Fetch the actual input declarations with their widget. Do not join a
   // VALUES-constrained projected variable across UNION/OPTIONAL on Virtuoso.

@@ -487,8 +487,10 @@ export function usePersonalFacetProviders(
 ): { temporal: Map<string, TemporalFacetProvider[]>; numeric: NumericFacetProvider[]; tags: Map<string, TagCloudFacetProvider>; phase: string; error: string; activity: FacetProviderActivity; participating: ReadonlySet<string>; potential: ReadonlySet<string>; tagsResolved: boolean; discoveryQueries: readonly FacetDiscoveryQuery[] } {
   const provenance = useRef(options.provenanceQueryXml ?? queryXml);
   useLayoutEffect(()=>{provenance.current=options.provenanceQueryXml ?? queryXml;},[options.provenanceQueryXml,queryXml]);
-  const key = [...new Set(properties)].sort().join("\n");
-  const evidenceKey = facetDatatypeEvidenceKey(key.split("\n"), datatypeEvidence);
+  const rawKey = [...new Set(properties)].sort().join("\n");
+  const rawProperties = rawKey ? rawKey.split("\n") : [];
+  const key = facetProviderDiscoveryProperties(rawProperties, queryXml).sort().join("\n");
+  const evidenceKey = facetDatatypeEvidenceKey(rawProperties, datatypeEvidence, queryXml);
   const nodeEvidenceKey=JSON.stringify([(options.nodes??[]).map(node=>[node.id,node.iri,
     [...new Set(options.nodeDatatypeEvidence?.[node.id]??[])].sort()]),options.dateFormatEvidence??{}]);
   const enabled = options.enabled !== false && Boolean(options.sessionKey ?? "local");
@@ -498,7 +500,7 @@ export function usePersonalFacetProviders(
     ? JSON.stringify([applicabilityKey, queryXml, options.refreshRevision??0]) : "";
   const scope = readScope ? JSON.stringify([readScope,evidenceKey,nodeEvidenceKey]) : "";
   const { queued, watch } = useFacetProviderQueue(readScope);
-  const participating = useMemo(() => new Set(facetProviderDiscoveryProperties(key.split("\n"))), [key]);
+  const participating = useMemo(() => new Set(facetProviderDiscoveryProperties(rawProperties, queryXml)), [key, queryXml]);
   const [registry] = useState(createMaestroProviderDiscoveryController);
   const snapshot = useSyncExternalStore(registry.subscribe, registry.getSnapshot, registry.getSnapshot);
   useLayoutEffect(() => { registry.start(); return () => registry.stop(); }, [registry]);
@@ -508,7 +510,7 @@ export function usePersonalFacetProviders(
     const session=registry.acquireReadScope(readScope,createFacetProviderReadSession,watch);
     registry.send({ type: "DISCOVERY_STARTED", requestKey: scope, applicabilityKey, evidenceKey });
     let published=false;
-    void discoverClientFacetProviders({properties:key.split("\n"),queryXml:provenance.current,datatypeEvidence:JSON.parse(evidenceKey),
+    void discoverClientFacetProviders({properties:rawProperties,queryXml:provenance.current,datatypeEvidence:JSON.parse(evidenceKey),
       dateFormatEvidence:options.dateFormatEvidence,nodes:options.nodes,nodeDatatypeEvidence:options.nodeDatatypeEvidence},controller.signal,
       (tags) => {
         if (!controller.signal.aborted) registry.send({ type: "DISCOVERY_TAGS_RESOLVED", requestKey: scope, tags });
@@ -520,7 +522,7 @@ export function usePersonalFacetProviders(
           error:cause instanceof Error?cause.message:"Provider discovery failed"});
       });
     return () => { controller.abort(); };
-  }, [registry, scope, readScope, applicabilityKey, key, queryXml, evidenceKey, nodeEvidenceKey, watch]);
+  }, [registry, scope, readScope, applicabilityKey, key, rawKey, queryXml, evidenceKey, nodeEvidenceKey, watch]);
   const selected = selectProviderMatches(snapshot, scope, applicabilityKey, evidenceKey);
   // Preserve explicit path-bound Calendar policies first while retaining
   // every approved provider that qualifies for the same property.

@@ -29,7 +29,10 @@ export function personalPerspectiveMatchesQuery(uri: string, tree: {
   const addressGraph = (tree.attributes.addr || "").split("@")[0];
   if (!/^[a-z][a-z\\d+.-]*:/i.test(addressGraph)) return false;
   const namedGraph = curies.expand((tree.attributes.graph || addressGraph).trim());
-  const expectedGraph = resolveGraph(kind === "bookmarks" ? GRAPH.BOOKMARKS : GRAPH.HISTORY, addressGraph);
+  const graphFragment = addressGraph.lastIndexOf("#");
+  if (graphFragment <= 0) return false;
+  const personalBase = addressGraph.slice(0, graphFragment);
+  const expectedGraph = resolveGraph(kind === "bookmarks" ? GRAPH.BOOKMARKS : GRAPH.HISTORY, personalBase);
   if (namedGraph !== expectedGraph) return false;
   const expectedClass = kind === "bookmarks"
     ? "http://www.w3.org/2002/01/bookmark#Bookmark"

@@ -208,6 +208,8 @@ export function selectProviderMatches(
   return { ...matches, tags, phase, error: snapshot.context.requestKey===requestKey ? snapshot.context.error : "" };
 }
 
+import { fctQueryIriContext } from "@/lib/fct-iri";
+
 /** FCT scope identity for provider metadata. Selected literal/range values
  * on the configured facet properties are deliberately not SHACL applicability
  * inputs; other FCT filters, focus, graph, and classes remain in the key. */
@@ -216,7 +218,8 @@ export function facetProviderApplicabilityKey(queryXml: string, propertyIris: st
   if (typeof DOMParser === "undefined" || typeof XMLSerializer === "undefined") return queryXml;
   const doc = new DOMParser().parseFromString(queryXml, "application/xml");
   if (doc.querySelector("parsererror")) return queryXml;
-  const properties = new Set(propertyIris);
+  const iriContext = fctQueryIriContext(queryXml);
+  const properties = new Set(propertyIris.map(value => iriContext.expand(value.trim())));
   const nodes = Array.from(doc.getElementsByTagName("*"));
   for (const node of nodes) {
     // XML node and query ids are internal mutation counters, never scope.
@@ -230,7 +233,7 @@ export function facetProviderApplicabilityKey(queryXml: string, propertyIris: st
     if (node.localName === "view") {
       node.removeAttribute("offset"); node.removeAttribute("limit");
     }
-    if (node.localName === "property" && properties.has(node.getAttribute("iri") ?? "")) {
+    if (node.localName === "property" && properties.has(iriContext.expand((node.getAttribute("iri") ?? "").trim()))) {
       for (const child of Array.from(node.children)) if (child.localName === "value") child.remove();
     }
   }

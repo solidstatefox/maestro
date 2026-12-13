@@ -21,6 +21,7 @@ test("query-local CURIE declarations are expanded before Perspective and facet S
   assert.ok(providers.includes("fctQueryIriContext(namespaceQueryXml)"));
   assert.ok(providers.includes("const values=properties.map"));
   assert.ok(providers.includes("datatypeEvidence[property]"));
+  assert.ok(read("src/lib/app-lifecycle/providers.ts").includes("iriContext.expand((node.getAttribute(\"iri\") ?? \"\").trim())"));
 });
 
 test("Numeric provider keeps the guarded lexical projection contract", () => {

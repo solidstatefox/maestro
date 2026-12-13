@@ -153,7 +153,7 @@ test("Settings distinguishes unknown software identity from confirmed generic SP
 test("partial BIF diagnostics expose rejected registry names without inventing an unknown count", () => {
   assert.match(sheet, /registryFunctionCount === undefined/);
   assert.match(sheet, /BIF catalog could not be fully enumerated; no registry count was available/);
-  assert.match(sheet, /effectiveGraphMetadata\.bif\.issues\.slice\(0,5\)/);
+  assert.match(sheet, /effectiveGraphMetadata\.bif\.issues\.map/);
   assert.match(sheet, /issue\.name \? <code>\{issue\.name\}<\/code>/);
   assert.doesNotMatch(sheet, /functionCount\} of \{effectiveGraphMetadata\.bif\.registryFunctionCount \?\? effectiveGraphMetadata\.bif\.functionCount/);
 });

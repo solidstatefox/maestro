@@ -127,35 +127,6 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
     sh:or ( [ sh:datatype xsd:dateTime ] [ sh:datatype xsd:date ]
             [ sh:datatype xsd:gYearMonth ] [ sh:datatype xsd:gYear ] [ sh:datatype xsd:string ] )
   ] .
-<gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> .
-<gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred-input> a mui:InputShape, sh:NodeShape ;
-  sh:property [
-    sh:path mui:inferredDatatype ;
-    sh:qualifiedValueShape [ sh:in (
-      xsd:date xsd:dateTime xsd:dateTimeStamp xsd:gYear xsd:gYearMonth
-    ) ] ;
-    sh:qualifiedMinCount 1
-  ] .
 
-# Reusable temporal Personal-facet formatter. Provider discovery is property-scoped;
-# SHACL accepts XML Schema temporal literals, from year-only to full dateTime.
-# For unknown rdfs:range metadata the provider can still inspect actual values.
-<gttp://ggg.maestro.ecosys/shacl/provider/temporal-created> a mui:Provider, mui:FacetProvider ;
-  rdfs:label "Date/time"@en ;
-  mui:icon "calendar-days" ;
-  mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/temporal-created-input> ;
-  mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> .
-<gttp://ggg.maestro.ecosys/shacl/provider/temporal-created-input> a mui:InputShape ;
-  sh:path <http://purl.org/dc/terms/created> ;
-  sh:or ( [ sh:datatype xsd:dateTime ] [ sh:datatype xsd:date ]
-          [ sh:datatype xsd:gYearMonth ] [ sh:datatype xsd:gYear ] [ sh:datatype xsd:string ] ) .
-<gttp://ggg.maestro.ecosys/shacl/provider/temporal-history> a mui:Provider, mui:FacetProvider ;
-  rdfs:label "Date/time"@en ;
-  mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/temporal-history-input> ;
-  mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> .
-<gttp://ggg.maestro.ecosys/shacl/provider/temporal-history-input> a mui:InputShape ;
-  sh:path vfct:historyCreated ;
-  sh:or ( [ sh:datatype xsd:dateTime ] [ sh:datatype xsd:date ]
-          [ sh:datatype xsd:gYearMonth ] [ sh:datatype xsd:gYear ] [ sh:datatype xsd:string ] ) .
 <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> a mui:DateRangeFacetWidget, mui:FacetWidget ;
   rdfs:label "Date/time"@en .

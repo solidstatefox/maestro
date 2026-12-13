@@ -176,3 +176,35 @@ test('Personal provider picker uses a vertical Signal-style button group and rec
   assert.match(source, /<ButtonGroup orientation="vertical" aria-label="Personal facet providers"/);
   assert.match(source, /aria-pressed=\{item\.key===selectedProviderChoice\.key\}/);
 });
+
+
+test('SHACL provider discovery expands query-local CURIEs before SPARQL VALUES and RDF comparisons', () => {
+  const iri = read('src/lib/fct-iri.ts');
+  const providers = read('src/lib/client-facet-providers.ts');
+  const reads = read('src/lib/personal-sparql-reads.ts');
+  const scope = read('src/lib/app-lifecycle/providers.ts');
+  const perspective = read('src/lib/personal-perspective-ids.ts');
+  assert.ok(iri.includes('export function fctQueryIriContext(queryXml: string)'));
+  assert.ok(providers.includes('fctQueryIriContext(namespaceQueryXml)'));
+  assert.ok(providers.includes('const values=properties.map'));
+  assert.ok(providers.includes('datatypeEvidence[property]'));
+  assert.ok(reads.includes('classes.map(value => iriContext.expand(value.trim()))'));
+  assert.ok(scope.includes('iriContext.expand((node.getAttribute("iri") ?? "").trim())'));
+  assert.ok(perspective.includes('const personalBase = addressGraph.slice(0, graphFragment)'));
+});
+
+test('Categories and Personal facets use the same Selected, pagination, and result wrappers', () => {
+  const categories = read('src/canvas/left/filter-pane.tsx');
+  const personal = read('src/canvas/left/personal-widget-cards.tsx');
+  for (const component of ['FacetWidgetSelected', 'FacetWidgetPagination', 'FacetWidgetResults']) {
+    assert.ok(categories.includes('<' + component));
+    assert.ok(personal.includes('<' + component));
+  }
+  assert.ok(read('src/canvas/left/facet-widget-layout.tsx').includes('rounded border px-2 py-1'));
+});
+
+test('Numeric provider keeps its explicit guarded lexical projection', () => {
+  assert.ok(read('graph/numeric/provider.ttl').includes('mui:numericCoercion "finite-lexical-v1"'));
+  assert.ok(read('graph/numeric/provider.ttl').includes('mui:expression "?facetNumber"'));
+  assert.ok(read('src/lib/client-facet-providers.ts').includes('expression!==NUMERIC_FACET_PROJECTION'));
+});

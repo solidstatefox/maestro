@@ -21,6 +21,7 @@ const metadataImports = {
   "@/lib/client-personal-sparql": { personalContext: async () => null, selectPersonal: async () => null, updatePersonal: async () => null, askPersonal: async () => null },
   "@/lib/maestro-storage": { maestroStorageGetPersistent: async () => null, maestroStorageSetPersistent: async () => undefined },
   "pako": { deflate: value => value, inflate: value => value },
+  "./graph-server-compiler-profile-cache": { forgetGraphServerCompilerProfile: () => undefined, rememberGraphServerCompilerProfile: () => undefined },
 };
 new Function("require", "module", "exports", metadataOutput)((name) => {
   if (Object.hasOwn(metadataImports, name)) return metadataImports[name];

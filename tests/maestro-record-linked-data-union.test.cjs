@@ -62,13 +62,15 @@ test("Record defaults and Personal facet presentation remain consistent", () => 
   assert.match(bootstrap, /storedMode\) \? storedMode : "dark"/);
   assert.match(personal, /const selectedValues = orderedValues\.filter/);
   assert.match(personal, /const unselectedValues = orderedValues\.filter/);
-  assert.match(personal, /className=\{FACET_SELECTED_BOX_CLASS\}/);
-  assert.match(filters, /className=\{FACET_SELECTED_BOX_CLASS\}/);
-  assert.match(personal, /className=\{FACET_PAGINATION_CLASS\}/);
-  assert.match(filters, /className=\{FACET_PAGINATION_CLASS\}/);
-  assert.match(personal, /FACET_ITEM_GAP_CLASS/);
-  assert.match(filters, /FACET_ITEM_GAP_CLASS/);
+  for (const component of ["FacetWidgetSelected", "FacetWidgetPagination", "FacetWidgetResults"]) {
+    assert.match(personal, new RegExp("<" + component + "\\b"));
+    assert.match(filters, new RegExp("<" + component + "\\b"));
+  }
   assert.match(facetLayout, /FACET_SELECTED_BOX_CLASS/);
   assert.match(facetLayout, /FACET_PAGINATION_CLASS/);
-  assert.ok(styles.includes("#record_button_bar button { border-radius: 0 !important; }"));
+  const sharedLayout = read("src/canvas/left/facet-widget-layout.tsx");
+  assert.match(sharedLayout, /rounded border px-2 py-1/);
+  const copyButton = read("src/components/ui/code-block.tsx");
+  assert.match(copyButton, /CODE_TOOL_BUTTON_CLASS/);
+  assert.doesNotMatch(styles, /#record_button_bar button/);
 });

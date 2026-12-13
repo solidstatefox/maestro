@@ -1,3 +1,4 @@
+/** Shared Categories/Personal facet anatomy: selection, paging, and result spacing. */
 import type { MouseEvent, ReactNode } from "react";
 import { FACET_ITEM_GAP_CLASS, FACET_PAGINATION_CLASS, FACET_SELECTED_BOX_CLASS } from "@/canvas/left/facet-layout";
 

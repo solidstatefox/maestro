@@ -8,12 +8,18 @@ test("Record API returns dereference diagnostics and provenance using the loader
   const helper = read("src/lib/linked-data-description.ts");
   const loader = read("src/canvas/controllers/record-description-loader.ts");
   const controller = read("src/canvas/controllers/record-session-controller.tsx");
+  const recordPane = read("src/canvas/right/pane.tsx");
   assert.match(route, /fetchLinkedDataDescription\(iri as string, request\.signal\)/);
   assert.match(route, /dereferencedData:\{status:linkedData\.status/);
   assert.match(route, /describeTriples:graphServerTriples/);
   assert.match(route, /dereferencedTriples:linkedDataTriples/);
   assert.match(route, /dereferencedTripleDelta:linkedDataImportTriples/);
   assert.match(route, /categoryDereferencedData:/);
+  assert.doesNotMatch(route, /const typeFilterClause/);
+  assert.match(route, /if \(!categoryPropertyFilterActive\) return true/);
+  assert.match(route, /categoryOutgoing\.has\(predicate\)/);
+  assert.match(recordPane, /<ButtonGroup aria-label="Record format and pin"/);
+  assert.match(recordPane, /aria-label=\{recordFormatPinned \? "Unpin Format" : "Pin Format"\}/);
   assert.match(loader, /dereferencedData\?: RecordDescriptionResponse\["dereferencedData"\]/);
   assert.match(loader, /describeTriples\?: Array/);
   assert.match(loader, /dereferencedTriples\?: Array/);

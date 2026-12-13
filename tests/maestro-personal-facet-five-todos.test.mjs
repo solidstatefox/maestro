@@ -192,6 +192,10 @@ test('SHACL provider discovery expands query-local CURIEs before SPARQL VALUES a
   assert.ok(reads.includes('classes.map(value => iriContext.expand(value.trim()))'));
   assert.ok(scope.includes('iriContext.expand((node.getAttribute("iri") ?? "").trim())'));
   assert.ok(perspective.includes('const personalBase = addressGraph.slice(0, graphFragment)'));
+  assert.ok(perspective.includes('createFctIriContext(namespaces, {includeActiveProviders:false})'));
+  const calendar = read('src/canvas/left/personal-date-facet.tsx');
+  assert.ok(calendar.includes('fctQueryIriContext(queryXml)'));
+  assert.ok(!calendar.includes('createFctIriContext().equals'));
 });
 
 test('Categories and Personal facets use the same Selected, pagination, and result wrappers', () => {

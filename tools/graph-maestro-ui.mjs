@@ -78,6 +78,18 @@ function attrValue(attribute, source) {
   }
   return initializer.getText(source);
 }
+function declaredUriId(opening) {
+  for (const attribute of opening.attributes.properties) {
+    if (!ts.isJsxAttribute(attribute) || !ts.isIdentifier(attribute.name) || attribute.name.text !== "id") continue;
+    const initializer = attribute.initializer;
+    const value = ts.isStringLiteral(initializer) ? initializer.text
+      : ts.isJsxExpression(initializer) && initializer.expression && ts.isStringLiteral(initializer.expression)
+        ? initializer.expression.text : null;
+    if (!value || !/^[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$/.test(value)) continue;
+    try { new URL(value); return value; } catch { /* Not an absolute URI. */ }
+  }
+  return null;
+}
 function relevantAttribute(name) {
   return name === "id" || name === "role" || name === "title" || name === "type" ||
     name === "variant" || name === "size" || name === "name" || name === "value" ||
@@ -151,8 +163,10 @@ for (const file of files) {
     if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node)) {
       const opening = ts.isJsxElement(node) ? node.openingElement : node;
       const tag = opening.tagName.getText(source);
-      const instance = uri(NS.base + "instance/", relative) + "#jsx-" + (++ordinal);
+      const declaredId = declaredUriId(opening);
+      const instance = declaredId || (uri(NS.base + "instance/", relative) + "#jsx-" + (++ordinal));
       const line = source.getLineAndCharacterOfPosition(opening.getStart(source)).line + 1;
+      if (declaredId) q(instance, ui("declaredIdValue"), literal(declaredId));
       q(instance, NS.rdf + "type", namedNode(ui("ComponentInstance")));
       q(instance, ui("elementName"), literal(tag));
       q(instance, ui("sourceFile"), namedNode(fileUri));
@@ -170,7 +184,7 @@ for (const file of files) {
         if (!ts.isJsxAttribute(attribute) || !ts.isIdentifier(attribute.name)) continue;
         const name = attribute.name.text;
         const value = attrValue(attribute, source);
-        if (name === "className") {
+        if (name === "className" || name === "class") {
           q(instance, ui("classNameExpression"), literal(value));
           const tokens = stringLiterals(attribute.initializer).flatMap(s => s.split(/\s+/));
           if (ts.isStringLiteral(attribute.initializer)) tokens.push(...attribute.initializer.text.split(/\s+/));

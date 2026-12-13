@@ -140,7 +140,7 @@ test("BIF count and registry transport failures preserve independently discovere
   assert.match(metadata, /const partialBifResult = async/);
   assert.match(metadata, /countResult = await select\(endpoint, bifCountQuery\(\), signal, transport, requestTimeoutMs\);[\s\S]*?catch \(error\) \{\s*return partialBifResult\(error\);/);
   assert.match(metadata, /bif:\{complete:false,functionCount:0,functions:\[\](?: as BifFunctionMetadata\[\])?,issues:\[issue\]\}/);
-  assert.match(metadata, /reasoning,\s*bif:/);
+  assert.match(metadata, /reasoning,\s*compilerCapabilities,\s*bif:/);
   assert.match(metadata, /registryFunctionCount: count, functions, issues: bifIssues/);
 });
 

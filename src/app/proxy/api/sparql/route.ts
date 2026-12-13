@@ -730,8 +730,20 @@ async function handlePost(request: Request) {
         incomplete:focusedFallback || partialUpstream || Boolean(graphServerError),
         query,
         graphServer:{status:graphServerError ? "failed" : partialUpstream ? "partial" : "complete",...(response ? {httpStatus:response.status} : {}),...(graphServerError ? {error:graphServerError} : {})},
+        // Keep the response names aligned with RecordDescriptionLoader. The
+        // previous linkedData/categoryLinkedData names were not read by the
+        // client, which silently replaced the detailed failure with a generic fallback.
+        dereferencedData:{status:linkedData.status,requestedUrl:linkedData.requestedUrl,finalUrl:linkedData.finalUrl,
+          tripleCount:linkedData.triples.length,...(linkedData.error?{error:linkedData.error}:{})},
+        // Retain the descriptive aliases for any existing diagnostics consumers.
         linkedData:{status:linkedData.status,requestedUrl:linkedData.requestedUrl,finalUrl:linkedData.finalUrl,
           tripleCount:linkedData.triples.length,...(linkedData.error?{error:linkedData.error}:{})},
+        describeTriples:graphServerTriples,
+        dereferencedTriples:linkedDataTriples,
+        dereferencedTripleDelta:linkedDataImportTriples,
+        categoryDereferencedData:{status:categoryLinkedData.status,requestedUrl:categoryLinkedData.requestedUrl,
+          finalUrl:categoryLinkedData.finalUrl,outgoingPropertyCount:categoryProperties.outgoing.length,
+          incomingPropertyCount:categoryProperties.incoming.length,...(categoryLinkedData.error?{error:categoryLinkedData.error}:{})},
         categoryLinkedData:{status:categoryLinkedData.status,requestedUrl:categoryLinkedData.requestedUrl,
           finalUrl:categoryLinkedData.finalUrl,outgoingPropertyCount:categoryProperties.outgoing.length,
           incomingPropertyCount:categoryProperties.incoming.length,...(categoryLinkedData.error?{error:categoryLinkedData.error}:{})},

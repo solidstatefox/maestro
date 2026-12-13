@@ -246,7 +246,7 @@ export async function fetchLinkedDataDescription(iri: string, requestSignal: Abo
       `HTTP response: ${responseStatus === undefined ? "no response received" : `${responseStatus} ${responseStatusText}`.trim()}`,
       `Content-Type: ${responseContentType || "not reported"}`,
       `Accept sent: ${ACCEPT}`,
-      `Cause: ${timedOut ? `request timed out after ${REQUEST_TIMEOUT_MS / 1000} seconds` : cause}`,
+      `Cause: ${timedOut ? `request timed out after ${REQUEST_TIMEOUT_MS / 1000} seconds; ${cause}` : cause}`,
     ];
     return { status: "failed", requestedUrl: iri, finalUrl: responseUrl || current.toString(), triples: [], error: diagnostic.join("\n") };
   }

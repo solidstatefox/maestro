@@ -14,6 +14,18 @@ const CopyDiagnosticButton = createCopyButton(<><Copy className="size-3.5" aria-
 export function shortErrorName(details: string): string {
   const value = details.trim();
   if (!value) return "Unknown error";
+  // Linked Data diagnostics carry stage and nested transport cause on
+  // separate lines. Surface both in the compact label while keeping the full
+  // request/response details available in the popover and Copy action.
+  if (/^Linked Data dereferencing failed\./i.test(value)) {
+    const stage = value.match(/^Stage:\s*(.+)$/mi)?.[1]?.replace(/[.]\s*$/, "").trim();
+    const cause = value.match(/^Cause:\s*(.+)$/mi)?.[1]?.trim();
+    if (stage) {
+      const detail = cause ? ` · ${cause.split(" <- ").at(-1)}` : "";
+      const summary = `Failed at ${stage}${detail}`;
+      return summary.length > 66 ? `${summary.slice(0, 63).trimEnd()}…` : summary;
+    }
+  }
   const sqlCode = value.match(/\b(?:SR|SQ)\d{3}\b/i)?.[0];
   const procedure = value.match(/(?:undefined|unknown) procedure\s+([\w.]+)/i)?.[1];
   if (procedure) return `${sqlCode ? `${sqlCode}: ` : ""}Undefined ${procedure.split(".").at(-1)}`;

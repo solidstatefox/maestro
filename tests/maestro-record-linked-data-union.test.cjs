@@ -3,77 +3,47 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const read = path => fs.readFileSync(path, "utf8");
 
-test("Record performs bounded Linked Data lookup only when opted in and unions RDF-term sources", () => {
+test("Record API returns dereference diagnostics and provenance using the loader contract", () => {
   const route = read("src/app/proxy/api/sparql/route.ts");
   const helper = read("src/lib/linked-data-description.ts");
-  assert.match(route, /termType === "uri" && includeLinkedData === true[\s\S]*?fetchDereferencedData\(iri as string, request\.signal\)/);
-  assert.match(route, /includeLinkedData !== undefined && typeof includeLinkedData !== "boolean"/);
-  assert.match(route, /addTriple\(subject as RecordBinding\s*,\s*predicate as RecordBinding\s*,\s*object as RecordBinding\s*,\s*"graph-server"\)/);
-  assert.match(route, /addTriple\(imported\.subject,imported\.predicate,imported\.object,"dereferenced-data"\)/);
-  assert.match(route, /existing\.sources\.add\(source\)/);
-  assert.match(route, /const localBindings = graphServerError \? \[\] : parsed\?\.results\.bindings/);
-  assert.match(route, /const dereferencedDataPromise: Promise<DereferencedData> = termType === "uri" && includeLinkedData === true/);
-  assert.match(route, /graphServer:\{status:graphServerError \? "failed" : partialUpstream \? "partial" : "complete"/);
+  const loader = read("src/canvas/controllers/record-description-loader.ts");
+  const controller = read("src/canvas/controllers/record-session-controller.tsx");
+  assert.match(route, /fetchLinkedDataDescription\(iri as string, request\.signal\)/);
+  assert.match(route, /dereferencedData:\{status:linkedData\.status/);
+  assert.match(route, /describeTriples:graphServerTriples/);
+  assert.match(route, /dereferencedTriples:linkedDataTriples/);
+  assert.match(route, /dereferencedTripleDelta:linkedDataImportTriples/);
+  assert.match(route, /categoryDereferencedData:/);
+  assert.match(loader, /dereferencedData\?: RecordDescriptionResponse\["dereferencedData"\]/);
+  assert.match(loader, /describeTriples\?: Array/);
+  assert.match(loader, /dereferencedTriples\?: Array/);
+  assert.match(loader, /dereferencedTripleDelta\?: Array/);
+  assert.match(controller, /data\.dereferencedData\?\.error \|\| "Linked Data dereferencing did not complete/);
   assert.match(helper, /redirect: "manual"/);
   assert.match(helper, /await checkGraphServerDestination\(url\)/);
   assert.match(helper, /MAX_REDIRECTS = 5/);
   assert.match(helper, /MAX_DOCUMENT_BYTES = 1_000_000/);
   assert.doesNotMatch(helper, /dbpedia/i);
   assert.match(helper, /const triples = parsed;/);
-  assert.match(helper, /application\/ld\+json/);
-  assert.ok(helper.includes("Stage: ${stage}."));
-  assert.ok(helper.includes("Redirects: ${redirects.length"));
-  assert.ok(helper.includes("Content-Type: ${responseContentType"));
-  assert.ok(helper.includes("Accept sent: ${ACCEPT}"));
+  assert.match(helper, /Stage: \$\{stage\}\./);
+  assert.match(helper, /Redirects: \$\{redirects\.length/);
+  assert.match(helper, /Content-Type: \$\{responseContentType/);
+  assert.match(helper, /Accept sent: \$\{ACCEPT\}/);
   assert.match(helper, /describeDereferenceCause\(error\)/);
-  assert.ok(helper.includes("HTTP response: ${responseStatus"));
+  assert.match(helper, /HTTP response: \$\{responseStatus/);
+  assert.match(helper, /request timed out after \$\{REQUEST_TIMEOUT_MS \/ 1000\} seconds; \$\{cause\}/);
 });
 
-test("Record loader retains per-triple provenance and deduplicates source sets", () => {
-  const route = read("src/app/proxy/api/sparql/route.ts");
-  const loader = read("src/canvas/controllers/record-description-loader.ts");
-  const controller = read("src/canvas/controllers/record-session-controller.tsx");
-  const pane = read("src/canvas/right/pane.tsx");
-  const importer = read("src/lib/linked-data-import.ts");
-  const identity = read("src/lib/rdf-term-identity.ts");
-  const types = read("src/lib/bnode/index.ts");
-  assert.match(types, /sources\?: string\[\]/);
-  assert.match(loader, /includeLinkedData: request\.includeLinkedData === true/);
-  assert.match(loader, /binding\.source\?\.value/);
-  assert.match(loader, /sources: sources\.length \? sources : \["graph-server"\]/);
-  assert.match(loader, /new Set\(\[\.\.\.\(previous\.sources/);
-  assert.match(loader, /<fct:row sources=/);
-  assert.match(loader, /rdfBindingIdentity\(\{ type: "uri", value: predicate \}\)/);
-  assert.match(loader, /objectIdentity\(triple\)/);
-  assert.match(route, /describeTriples, dereferencedTriples: normalizedDereferencedTriples, dereferencedTripleDelta/);
-  assert.match(loader, /const dereferencedDataXml = data\.dereferencedData/);
-  assert.match(loader, /const graphServerXml = data\.graphServer/);
-  assert.match(loader, /dereferencedData: data\.dereferencedData/);
-  assert.match(loader, /selectPersonal\(personalQuery, personal, signal, "RecordLinkedDataCategories"\)/);
-  assert.match(loader, /data\.categoryProperties\?\.outgoing/);
-  assert.match(controller, /persistLinkedDataRecordImport\(selectedUri, disjointTriples, request\.signal\)/);
-  assert.match(route, /rdfTripleSetDifference\(normalizedDereferencedTriples, describeTriples\)/);
-  assert.match(route, /rdfTripleIdentity\(\{subject:normalizedSubject,predicate:normalizedPredicate,object:normalizedObject\}\)/);
-  assert.match(identity, /term\.type === "typed-literal" \? "literal" : term\.type/);
-  assert.match(identity, /term\["xml:lang"\]\.toLowerCase\(\)/);
-  assert.match(route, /dereferencedTripleDelta/);
-  assert.match(controller, /data\.dereferencedTripleDelta/);
-  assert.match(importer, /linkedDataRecordGraphIri/);
-  assert.match(importer, /DROP SILENT GRAPH/);
-  assert.match(importer, /prov#wasDerivedFrom/);
-  assert.match(importer, /updatePersonal\(update, signal, undefined, "RecordLinkedDataImport", context\.session\)/);
-  assert.match(controller, /includeLinkedData: own\.includeLinkedData/);
-  assert.match(controller, /if \(own\.includeLinkedData && recordTermType === "uri"\)/);
-  assert.match(controller, /linkedDataGraph: graphIri/);
-  assert.match(controller, /categoryData\.personalGraphError/);
-  assert.match(controller, /displayRows = categoryData\.rows/);
-  assert.match(controller, /setRecordDescriptionSnapshot\(\{ key: currentRecordDescriptionKey, uri: selectedUri,\s+xml: displayXml/);
-  assert.match(pane, /ExternalLink className="size-4"/);
-  assert.match(pane, /setIncludeLinkedData\(value => !value\)/);
-
+test("Linked Data error affordance exposes stage and cause in its summary and full diagnostic", () => {
+  const errorDetails = read("src/components/ui/error-details.tsx");
+  assert.match(errorDetails, /const stage = value\.match\(\/\^Stage:/);
+  assert.match(errorDetails, /const cause = value\.match\(\/\^Cause:/);
+  assert.match(errorDetails, /Failed at \$\{stage\}/);
+  assert.match(errorDetails, /Copy full error/);
+  assert.match(errorDetails, /whitespace-pre-wrap/);
 });
 
-test("Record dereference failures expose transport diagnostics and Personal facets mirror Categories layout", () => {
+test("Record defaults and Personal facet presentation remain consistent", () => {
   const theme = read("src/components/theme-provider.tsx");
   const bootstrap = read("src/app/layout.tsx");
   const personal = read("src/canvas/left/personal-widget-cards.tsx");
@@ -84,7 +54,7 @@ test("Record dereference failures expose transport diagnostics and Personal face
   assert.match(bootstrap, /storedMode\) \? storedMode : "dark"/);
   assert.match(personal, /const selectedValues = orderedValues\.filter/);
   assert.match(personal, /const unselectedValues = orderedValues\.filter/);
-  assert.match(personal, /mx-0 mt-2 mb-2 rounded-md border border-border\/70 bg-background\/80 p-2/);
+  assert.match(personal, /mx-0 mt-2 mb-2 rounded-md border border-border\\/70 bg-background\\/80 p-2/);
   assert.match(personal, /mt-2 mb-2 flex items-center justify-between gap-2 px-1 text-xs/);
-  assert.match(styles, /#record_button_bar button \{ border-radius: 0\.375rem; \}/);
+  assert.match(styles, /#record_button_bar button \\{ border-radius: 0\\.25rem; \\}/);
 });

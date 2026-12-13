@@ -12,6 +12,7 @@ import { createMaestroOperationClock, type MaestroOperationClock } from "@/lib/m
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
 import { sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";
 import { serializeFctQuery } from "@/lib/fct-query-api";
+import { fctQueryIriContext } from "@/lib/fct-iri";
 import { cloneFctQueryTree } from "@/lib/fct-query-clone";
 import { buildFctCountSparql } from "@/lib/fct-count-sparql";
 import type { FctQueryNode, FctQueryTree } from "@/lib/fct-query-api";
@@ -30,13 +31,17 @@ const display = (number: number) => new Intl.NumberFormat(typeof navigator !== "
 
 /** Pure exact domain request shared by the slider and its Code Block. */
 export function compileNumericFacetDomain(tree:FctQueryTree, property:string, provider:NumericFacetProvider, selected?:FctQueryNode, nativeFiniteScope=false) {
+    // Expand the property for provider/SPARQL matching but retain the raw
+    // FCT token at the UI callback boundary.
+    const iriContext = fctQueryIriContext(serializeFctQuery(tree));
+    const propertyIri = iriContext.expand(property);
     // Exclude only this facet's existing range from domain discovery; the
     // remaining live FCT constraints must be honored.
     const copy = cloneFctQueryTree(tree, "data");
     const stripCurrentScope = (nodes: FctQueryNode[]): boolean => {
       if (nodes.some(node => node.name === "view")) {
         for (const node of nodes) {
-          if ((node.name === "property" || node.name === "property-of") && (selected?.id ? node.id === selected.id : node.attributes.iri === property))
+          if ((node.name === "property" || node.name === "property-of") && (selected?.id ? node.id === selected.id : iriContext.expand(node.attributes.iri ?? "") === propertyIri))
             node.children = node.children.filter(child => !(child.name === "value" &&
               (child.attributes.rangeStart !== undefined || child.attributes.rangeEnd !== undefined)));
         }
@@ -48,7 +53,7 @@ export function compileNumericFacetDomain(tree:FctQueryTree, property:string, pr
     stripCurrentScope(copy.children);
     const xml = serializeFctQuery(copy);
     const widened = selected?.children.some(child=>child.name==="value" && (child.attributes.rangeStart!==undefined || child.attributes.rangeEnd!==undefined));
-    try { return {xml, sparql: buildFctCountSparql(copy, { predicate: property, nodeId: selected?.id, projections: provider.projections, nativeFiniteScope: !!selected && nativeFiniteScope && !widened }), error: ""}; }
+    try { return {xml, sparql: buildFctCountSparql(copy, { predicate: propertyIri, nodeId: selected?.id, projections: provider.projections, nativeFiniteScope: !!selected && nativeFiniteScope && !widened }), error: ""}; }
     catch (reason) { return {xml, sparql: null, error: reason instanceof Error ? reason.message : String(reason)}; }
 }
 

@@ -25,6 +25,7 @@ import { GROUP_BY_FACET_HIGHLIGHT_CLASSES } from "@/canvas/utils/query-controlle
 import maestroLanguages from "@/data/maestro-languages.json";
 
 import { toLabel } from "@/lib/uri-labels";
+import { fctQueryIriContext } from "@/lib/fct-iri";
 import { shortenCount } from "@/lib/utils";
 import { facetPropertyLabel } from "@/lib/facet-property-label";
 import { dynamicUiComponentUrn } from "@/lib/maestro-ui-component-ids";
@@ -195,8 +196,9 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
           const canGroupByFacet = workspaceTab === "browse" && groupByOptions.some((option) => option.key === groupOptionKey);
           const inspectorXml = widget.valuesQueryXml ?? serializeFctQuery(createPersonalFacetValuesQuery(queryTree, widget.uri, valueRelationship.direction,
             { limit: workspace.leftWidgetLimits.personalFacets, offset: 0 }, undefined, valueRelationship.href));
+          const widgetPropertyIri = fctQueryIriContext(serializeFctQuery(queryTree)).expand(widget.uri);
           const numericProviders = (temporal?.numericProviders ?? []).filter(provider =>
-            (boundNode?.id ? provider.eligibleNodes?.includes(boundNode.id) ?? false : provider.eligibleProperties?.includes(widget.uri)) &&
+            (boundNode?.id ? provider.eligibleNodes?.includes(boundNode.id) ?? false : provider.eligibleProperties?.includes(widgetPropertyIri)) &&
             provider.projections.some(p => p.alias === "min") &&
             provider.projections.some(p => p.alias === "max"));
           // The datatype probe is over the complete list scope, not the visible page.
@@ -205,9 +207,9 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
             new DOMParser().parseFromString(widget.valuesQueryXml, "application/xml");
           const evidenceView = evidenceDoc ? Array.from(evidenceDoc.getElementsByTagName("*")).find(node=>node.localName==="view") : undefined;
           const nativeFiniteScope = !!boundNode && evidenceView?.parentElement?.getAttribute("id") === boundNode.id;
-          const discoveryQueries = temporal?.participating?.has(widget.uri) ? temporal.discoveryQueries ?? [] : [];
-          const tagCloudCandidate = temporal?.tagCloudProviders?.get(widget.uri);
-          const temporalProviders = temporal?.providers.get(widget.uri) ?? [];
+          const discoveryQueries = temporal?.participating?.has(widgetPropertyIri) ? temporal.discoveryQueries ?? [] : [];
+          const tagCloudCandidate = temporal?.tagCloudProviders?.get(widgetPropertyIri);
+          const temporalProviders = temporal?.providers.get(widgetPropertyIri) ?? [];
           const providerChoices = [
             ...(tagCloudCandidate ? [{key:"tag-cloud|"+tagCloudCandidate.uri,family:"tag-cloud" as const,uri:tagCloudCandidate.uri,label:"Tag cloud",icon:tagCloudCandidate.icon}] : []),
             ...temporalProviders.map(item=>({key:"temporal|"+item.uri,family:"temporal" as const,uri:item.uri,label:item.label || "Date/time range",icon:item.icon})),
@@ -274,8 +276,8 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
           const waitingForData=dataPhase === "failed" || dataPhase === "cancelled" ? false : widget.loading || Boolean(dataPhase && ["preloading","queued","running"].includes(dataPhase));
           return (
           <FacetProviderProgress key={widgetKey} activity={temporal?.activity && { ...temporal.activity,
-            potential: temporal.potential?.has(widget.uri), requirePreflight: true,
-            discovering: temporal.activity.discovering && !(temporal.tagsResolved && temporal.tagCloudProviders?.has(widget.uri)) }}
+            potential: temporal.potential?.has(widgetPropertyIri), requirePreflight: true,
+            discovering: temporal.activity.discovering && !(temporal.tagsResolved && temporal.tagCloudProviders?.has(widgetPropertyIri)) }}
             enabled={Boolean(temporal?.progressEnabled && temporal.participating?.has(widget.uri) && !widget.error)}
             provider={provider} waitingForData={waitingForData} dataPhase={dataPhase??(widget.loading ? "preloading" : widget.error ? "failed" : "ready")}>
           <article
@@ -397,7 +399,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                   provider={temporalProvider}
                   scopeNodes={temporal.scopeNodes}
                   queryXml={temporal.queryXml}
-                  onRangeChange={temporal.onRangeChange}
+                  onRangeChange={(_property, start, end, selection) => temporal.onRangeChange(widget.uri, start, end, selection)}
                 />
               )}
               <div className={numericProvider && temporal?.onNumericRangeChange && providerEnabled ? "flex w-full min-w-0 flex-nowrap items-start gap-2" : "contents"}>
@@ -416,7 +418,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                   </p>
                 )}
               {!widget.error &&
-                (widget.values.length > 0 || temporal?.numericProviders?.some(provider => boundNode?.id ? provider.eligibleNodes?.includes(boundNode.id) : provider.eligibleProperties?.includes(widget.uri))) &&
+                (widget.values.length > 0 || temporal?.numericProviders?.some(provider => boundNode?.id ? provider.eligibleNodes?.includes(boundNode.id) : provider.eligibleProperties?.includes(widgetPropertyIri))) &&
                 (() => {
                   // Query XML is the source of truth for checked values. Read
                   // this property's <value> children from the active view scope

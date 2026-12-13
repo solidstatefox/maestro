@@ -201,6 +201,10 @@ test('Categories and Personal facets use the same Selected, pagination, and resu
     assert.ok(personal.includes('<' + component));
   }
   assert.ok(read('src/canvas/left/facet-widget-layout.tsx').includes('rounded border px-2 py-1'));
+  const cards = read('src/canvas/left/personal-widget-cards.tsx');
+  assert.ok(cards.includes('fctQueryIriContext(serializeFctQuery(queryTree)).expand(widget.uri)'));
+  assert.ok(cards.includes('temporal?.providers.get(widgetPropertyIri)'));
+  assert.ok(read('src/canvas/left/personal-numeric-facet.tsx').includes('predicate: propertyIri'));
 });
 
 test('Numeric provider keeps its explicit guarded lexical projection', () => {

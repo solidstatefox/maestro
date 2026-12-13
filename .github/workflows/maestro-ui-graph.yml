@@ -63,7 +63,9 @@ jobs:
               ln -s "$GITHUB_WORKSPACE/node_modules" /tmp/maestro-ui-prototype/node_modules
               cd /tmp/maestro-ui-prototype
               ARGS=()
-              for file in "${SCOPE[@]}"; do ARGS+=(--file "$file"); done
+              for file in "${SCOPE[@]}"; do
+                if [[ -f "$file" ]]; then ARGS+=(--file "$file"); fi
+              done
               node tools/graph-maestro-ui.mjs "${ARGS[@]}" --source-revision "$PROTOTYPE_SHA" --output "$GITHUB_WORKSPACE/$PROTOTYPE"
               cd "$GITHUB_WORKSPACE"
               git worktree remove --force /tmp/maestro-ui-prototype
@@ -71,7 +73,9 @@ jobs:
           fi
           CANDIDATE="graph/ui/versions/candidate-$SOURCE_SHA.ttl"
           ARGS=()
-          for file in "${SCOPE[@]}"; do ARGS+=(--file "$file"); done
+          for file in "${SCOPE[@]}"; do
+            if [[ -f "$file" ]]; then ARGS+=(--file "$file"); fi
+          done
           node tools/graph-maestro-ui.mjs "${ARGS[@]}" --source-revision "$SOURCE_SHA" --output "$CANDIDATE"
 
       - name: Preserve graph versions and update history

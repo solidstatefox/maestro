@@ -50,7 +50,7 @@ The graph generator accepts explicit `--file`, `--source-revision`, and `--outpu
 
 ## Regression policy
 
-The UI graph protocol replaces test-based regression for this workflow. Do not add or run test cases. Non-test verification remains expected and permitted: production builds, type checks, lint, graph generation, and non-test GitHub Actions workflows.
+The UI graph protocol replaces test-based regression for this workflow. Do not add or run test cases. Keep test-bearing GitHub Actions workflows manual-only on this branch so source pushes do not start tests implicitly. Non-test verification remains expected and permitted: production builds, type checks, lint, graph generation, and non-test GitHub Actions workflows.
 
 ## Review and approval
 

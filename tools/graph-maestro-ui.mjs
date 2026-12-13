@@ -70,11 +70,13 @@ function resolveModule(file, specifier) {
   return options.find(p => fs.existsSync(p) && fs.statSync(p).isFile()) || null;
 }
 function attrValue(attribute, source) {
-  if (ts.isStringLiteral(attribute.initializer) || ts.isJsxText(attribute.initializer)) return attribute.initializer.text;
-  if (ts.isJsxExpression(attribute.initializer) && attribute.initializer.expression) {
-    return attribute.initializer.expression.getText(source);
+  const initializer = attribute.initializer;
+  if (!initializer) return "true";
+  if (ts.isStringLiteral(initializer) || ts.isJsxText(initializer)) return initializer.text;
+  if (ts.isJsxExpression(initializer) && initializer.expression) {
+    return initializer.expression.getText(source);
   }
-  return attribute.initializer ? attribute.initializer.getText(source) : "true";
+  return initializer.getText(source);
 }
 function relevantAttribute(name) {
   return name === "id" || name === "role" || name === "title" || name === "type" ||

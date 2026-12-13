@@ -23,7 +23,7 @@ ui:CSSRule a owl:Class ; rdfs:label "CSS rule" .
 ui:Stylesheet a owl:Class ; rdfs:subClassOf schema:SoftwareSourceCode .
 ui:JSXAttribute a owl:Class ; rdfs:label "JSX attribute" .
 
-ui:sourceFile a owl:ObjectProperty ; rdfs:domain [ a owl:Class ] ; rdfs:range schema:SoftwareSourceCode .
+ui:sourceFile a owl:ObjectProperty ; rdfs:range schema:SoftwareSourceCode .
 ui:ownedBy a owl:ObjectProperty ; rdfs:domain ui:ComponentInstance ; rdfs:range ui:ComponentDefinition .
 ui:childOf a owl:ObjectProperty ; rdfs:domain ui:ComponentInstance ; rdfs:range ui:ComponentInstance .
 ui:rootElement a owl:ObjectProperty ; rdfs:domain ui:ComponentDefinition ; rdfs:range ui:ComponentInstance .

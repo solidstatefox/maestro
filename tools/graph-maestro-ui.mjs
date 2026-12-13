@@ -138,7 +138,7 @@ const files = selectedFiles
 const cssFiles = selectedFiles
   ? selectedFiles.filter(file => file.endsWith(".css")).sort()
   : walkFiles(SRC, ".css");
-if (selectedFiles && selectedFiles.some(file => !/\\.(tsx|css)$/.test(file))) {
+if (selectedFiles && selectedFiles.some(file => !file.endsWith(".tsx") && !file.endsWith(".css"))) {
   throw new Error("--file accepts only .tsx and .css source paths.");
 }
 const componentIndex = new Map();

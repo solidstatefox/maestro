@@ -8,3 +8,6 @@ export const FACET_GROUPS = {
   Roles: [],
   Graphs: [],
 } as const;
+/** Shared inner anatomy for Categories and Personal facet value lists. */
+export const FACET_SELECTED_BOX_CLASS = "mx-0 mt-2 mb-2 rounded-md border border-border/70 bg-background/80 p-2";
+export const FACET_PAGINATION_CLASS = "mt-2 mb-2 flex items-center justify-between gap-2 text-xs";

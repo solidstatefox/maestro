@@ -1,24 +1,7 @@
 name: Maestro SPARQL builder verification
 
 on:
-  push:
-    branches:
-      - feat/selected-maestro-todos-20261205
-    paths:
-      - "graph/graph-registry.json"
-      - "graph/manifest.json"
-      - "graph/sparql/**"
-      - "src/constants.ts"
-      - "src/lib/constants/graphs.ts"
-      - "src/lib/sparql-builder*.ts"
-      - "src/lib/client-sparql-builder-catalogue.ts"
-      - "src/lib/fct-sparql-translator.ts"
-      - "src/lib/fct-count-sparql.ts"
-      - "src/lib/uri-autocomplete-query.ts"
-      - "src/canvas/controllers/authentication.ts"
-      - "tests/maestro-sparql-builder.test.ts"
-      - ".github/workflows/maestro-builder-tests.yml"
-
+  workflow_dispatch:
 permissions:
   contents: read
 

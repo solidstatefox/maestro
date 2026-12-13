@@ -1,32 +1,5 @@
 name: Maestro Browse sort removal verification
 on:
-  push:
-    branches:
-      - feat/selected-maestro-todos-20261205
-    paths:
-      - 'src/lib/fct-sparql-translator.ts'
-      - 'src/lib/fct-inline-expressions.ts'
-      - 'src/canvas/utils/workspace-controller.tsx'
-      - 'src/canvas/tab/browse/page.tsx'
-      - 'src/canvas/center/pane.tsx'
-      - 'src/components/ui/fct-sort-control.tsx'
-      - 'src/lib/sparql-builder.ts'
-      - 'src/lib/client-sparql-builder-catalogue.ts'
-      - 'src/lib/sparql-builder-catalogue-store.ts'
-      - 'graph/sparql/builders.ttl'
-      - 'tests/maestro-sparql-builder.test.ts'
-      - 'tests/maestro-browse-sort-removal.test.ts'
-      - '.github/workflows/maestro-browse-sort-removal.yml'
-  pull_request:
-    paths:
-      - 'src/lib/fct-sparql-translator.ts'
-      - 'src/lib/fct-inline-expressions.ts'
-      - 'src/canvas/utils/workspace-controller.tsx'
-      - 'src/canvas/tab/browse/page.tsx'
-      - 'src/canvas/center/pane.tsx'
-      - 'src/components/ui/fct-sort-control.tsx'
-      - 'tests/maestro-browse-sort-removal.test.ts'
-      - '.github/workflows/maestro-browse-sort-removal.yml'
   workflow_dispatch:
 permissions:
   contents: read

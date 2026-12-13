@@ -72,5 +72,6 @@ test("Record defaults and Personal facet presentation remain consistent", () => 
   assert.match(sharedLayout, /rounded border px-2 py-1/);
   const copyButton = read("src/components/ui/code-block.tsx");
   assert.match(copyButton, /CODE_TOOL_BUTTON_CLASS/);
+  assert.match(read("src/components/ui/error-details.tsx"), /COPY_DIAGNOSTIC_BUTTON_CLASS/);
   assert.doesNotMatch(styles, /#record_button_bar button/);
 });

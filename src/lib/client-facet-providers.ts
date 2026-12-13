@@ -113,18 +113,16 @@ export async function discoverClientFacetProviders(
       }
     });
   };
-  const shapeRowsFor=(shape:string)=>once(`shape:${shape}`,async()=>{
+  const shapeRowsFor=(shape:string,family:"DATE"|"NUMERIC")=>once(`shape:${shape}`,async()=>{
     try { const rows=await readClientShaclShapeTriples(shape,readSignal,{tab:"shared",ribbon:"query"});
-      facetProviderCheckpoint("04.SHAPE_READ","DATE","PASS",{count:rows.length});
-      facetProviderCheckpoint("04.SHAPE_READ","NUMERIC","PASS",{count:rows.length}); return rows;
-    } catch(error) { facetProviderCheckpoint("04.SHAPE_READ","DATE","ERROR"); facetProviderCheckpoint("04.SHAPE_READ","NUMERIC","ERROR"); throw error; }
+      facetProviderCheckpoint("04.SHAPE_READ",family,"PASS",{count:rows.length}); return rows;
+    } catch(error) { facetProviderCheckpoint("04.SHAPE_READ",family,"ERROR"); throw error; }
   });
-  const approvals=(uris:string[])=>{const batch=unique(uris).sort();return once(`approvals:${JSON.stringify(batch)}`,async()=>{
+  const approvals=(uris:string[],family:"DATE"|"NUMERIC"|"TAG"="TAG")=>{const batch=unique(uris).sort();return once(`approvals:${JSON.stringify(batch)}`,async()=>{
     try { const decisions=await readClientPolicyApprovals(batch,readSignal,"client-facet-providers:discovery-approval",{tab:"shared",ribbon:"query"});
       const approved=decisions.filter(row=>row.status==="Approved").length;
-      facetProviderCheckpoint("06.APPROVAL_RESULT","DATE","PASS",{candidateCount:batch.length,count:approved});
-      facetProviderCheckpoint("06.APPROVAL_RESULT","NUMERIC","PASS",{candidateCount:batch.length,count:approved}); return decisions;
-    } catch(error) { facetProviderCheckpoint("06.APPROVAL_RESULT","DATE","ERROR",{candidateCount:batch.length}); facetProviderCheckpoint("06.APPROVAL_RESULT","NUMERIC","ERROR",{candidateCount:batch.length}); throw error; }
+      if(family!=="TAG") facetProviderCheckpoint("06.APPROVAL_RESULT",family,"PASS",{candidateCount:batch.length,count:approved}); return decisions;
+    } catch(error) { if(family!=="TAG") facetProviderCheckpoint("06.APPROVAL_RESULT",family,"ERROR",{candidateCount:batch.length}); throw error; }
   });};
   const validate=(shape:string,property:string,rows:Awaited<ReturnType<typeof readClientShaclShapeTriples>>,data:string[])=>once(`validation:${JSON.stringify([shape,property,data])}`,async()=>{
     const report=await validateClientShaclRows(shape,`urn:maestro:facet:${encodeURIComponent(property)}`,rows,data.map(datatype=>({subject:`urn:maestro:facet:${encodeURIComponent(property)}`,predicate:`${MUI}inferredDatatype`,object:datatype,objectType:"uri"})));
@@ -144,7 +142,7 @@ export async function discoverClientFacetProviders(
   // Start the Tag Cloud lookup immediately. This provider is structurally
   // matched by the live facet property; unrelated Calendar/Numeric SHACL
   // probes must not delay or veto it. Its own approval is still mandatory.
-  const reportFailure=(family:string,error:unknown)=>{if(signal?.aborted)return;browserLog.warn(`facet-provider.${family}-discovery.unavailable`,error);onFailure?.(`${family}: ${error instanceof Error?error.message:String(error)}`);};
+  const reportFailure=(family:string,error:unknown)=>{if(signal?.aborted)return;if(family==="Calendar")facetProviderCheckpoint("07.DISCOVERY_COMPLETE","DATE","ERROR",{reason:"discovery-exception"});if(family==="Numeric")facetProviderCheckpoint("07.DISCOVERY_COMPLETE","NUMERIC","ERROR",{reason:"discovery-exception"});browserLog.warn(`facet-provider.${family}-discovery.unavailable`,error);onFailure?.(`${family}: ${error instanceof Error?error.message:String(error)}`);};
   const tagDiscovery = (async (): Promise<TagProviderMatch[]> => {
     try {
       const rows = await select("tag-cloud", "mui:Provider Tag Cloud SPARQL", `${prefixes} SELECT DISTINCT ?provider ?property ?icon WHERE { GRAPH <${graph}> {
@@ -232,7 +230,7 @@ export async function discoverClientFacetProviders(
     const uri=row.provider?.value??"",shape=row.shape?.value??"";
     if (!valid(uri) || !valid(shape) || !isProviderIconName(row.icon?.value)) continue;
     dateUris.add(uri);
-    const shapeRows=await shapeRowsFor(shape);
+    const shapeRows=await shapeRowsFor(shape,"DATE");
     for (const property of properties) {
       const evidence=unique((datatypeEvidence[property]??[]).filter(valid)).slice(0,100);
       const formats=unique((dateFormatEvidence[property]??[]).filter(item=>valid(item.format)&&Number.isSafeInteger(item.count)&&item.count>0).map(item=>item.format)).slice(0,100);
@@ -248,7 +246,7 @@ export async function discoverClientFacetProviders(
     if (signal?.aborted) throw error;
     reportFailure("Calendar shape",error);
   }
-  const statuses=await approvals([...dateUris]);
+  const statuses=await approvals([...dateUris],"DATE");
   signal?.throwIfAborted();
   const approved=new Set(statuses.filter(p=>p.status==="Approved").map(p=>p.uri));
   const temporal=dates.filter(p=>approved.has(p.uri));
@@ -292,7 +290,7 @@ export async function discoverClientFacetProviders(
   const numeric:NumericEntry[]=[...numericByUri.values()].filter(item=>item.projections.some(p=>p.alias==="min")&&item.projections.some(p=>p.alias==="max"));
   if(numeric.length&&input.queryXml?.includes("<query")){
     for(const entry of numeric){
-      const shapeRows=await shapeRowsFor(entry.shape);
+      const shapeRows=await shapeRowsFor(entry.shape,"NUMERIC");
       for(const property of properties){
         const data=unique((Array.isArray(datatypeEvidence[property])?datatypeEvidence[property]:[]).filter(valid)).slice(0,100);
         if(!data.length)continue;
@@ -314,7 +312,7 @@ export async function discoverClientFacetProviders(
   }
   signal?.throwIfAborted();
   const eligibleNumeric=numeric.filter(p=>p.eligibleProperties.length>0 || (p.eligibleNodes?.length??0)>0);
-  const statuses=await approvals(numeric.map(p=>p.uri));
+  const statuses=await approvals(numeric.map(p=>p.uri),"NUMERIC");
   signal?.throwIfAborted();
   const approved=new Set(statuses.filter(p=>p.status==="Approved").map(p=>p.uri));
   const ready=eligibleNumeric.filter(p=>approved.has(p.uri)).map(({uri,icon,eligibleProperties,eligibleNodes,projections})=>({uri,icon,eligibleProperties,eligibleNodes,projections}));

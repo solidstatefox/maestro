@@ -16,6 +16,21 @@ import { fctQueryIriContext } from "@/lib/fct-iri";
 const MUI="gttp://ggg.maestro.ecosys/ns/ui#", SH="http://www.w3.org/ns/shacl#";
 const RDF="http://www.w3.org/1999/02/22-rdf-syntax-ns#", RDFS="http://www.w3.org/2000/01/rdf-schema#";
 const valid=(value:string)=>value.length>0&&value.length<4096&&/^[a-z][a-z0-9+.-]*:[^\s<>\"{}|^`\\]+$/i.test(value);
+
+/** Stable Log4j-style checkpoint events for focused Date/Numeric diagnostics. */
+function facetProviderCheckpoint(
+  checkpoint: string,
+  provider: "DATE" | "NUMERIC",
+  status: "PASS" | "FAIL" | "SKIP" | "ERROR",
+  details: Record<string, unknown> = {},
+): void {
+  browserLog.info(`MAESTRO-FP-${checkpoint}.${provider}`, {
+    component: "client-facet-providers",
+    kind: provider,
+    status,
+    ...details,
+  });
+}
 type Input={properties:string[];queryXml:string;namespaceQueryXml?:string;datatypeEvidence:Record<string,string[]>;dateFormatEvidence?:Record<string,{format:string;count:number}[]>;
   nodes?:readonly {id:string;iri:string}[];nodeDatatypeEvidence?:Record<string,string[]>};
 type NumericEntry=NumericProviderMatch & {shape:string};

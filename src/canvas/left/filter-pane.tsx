@@ -12,7 +12,7 @@ import { LiveQueryStatusWidget } from "@/canvas/left/status-widget";
 import { PropertyUsageWidget } from "@/canvas/left/property-usage-widget";
 import { propertyUsageScope } from "@/lib/property-usage-query";
 import { usePersonalFacetProviders } from "@/canvas/left/personal-date-facet";
-import { FACET_ITEM_GAP_CLASS } from "@/canvas/left/facet-layout";
+import { FACET_ITEM_GAP_CLASS, FACET_SELECTED_BOX_CLASS, FACET_PAGINATION_CLASS } from "@/canvas/left/facet-layout";
 import { FacetDecorationControl, FacetItemDecoration, useFacetDecorationAction, hasFacetDecorationAction } from "@/lib/facet-decoration-contract";
 import { fctTermKey } from "@/canvas/utils/fct-response";
 
@@ -291,7 +291,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                       ) : (
                         <>
                           {selectedClassDisplayFacets.length > 0 && (
-                            <div className="mx-0 mt-2 mb-2 rounded-md border border-border/70 bg-background/80 p-2">
+                            <div className={FACET_SELECTED_BOX_CLASS}>
                               <div className="mb-1 px-1 text-xs font-medium text-muted-foreground">Selected</div>
                               <div className={FACET_ITEM_GAP_CLASS}>
                                 {(() => {
@@ -344,7 +344,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                             </div>
                           )}
                           {categoryPageCount > 1 && (
-                            <div className="mt-2 mb-2 flex items-center justify-between gap-2 text-xs">
+                            <div className={FACET_PAGINATION_CLASS}>
                               <button
                                 type="button"
                                 className="rounded border px-2 py-1 disabled:cursor-not-allowed disabled:opacity-40"

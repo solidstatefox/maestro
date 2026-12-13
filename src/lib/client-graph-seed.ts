@@ -33,22 +33,16 @@ function literal(term:Term):string {
   return `"${value}"`;
 }
 async function staticJson<T>(url:string,signal?:AbortSignal):Promise<T> {
-  // Manifest is always authoritative. Individual compiled payloads have
-  // content-addressed filenames and are safe to share across same-origin tabs.
-  const immutable=/\/[a-f0-9]{64}\.json$/.test(url);
-  const store=immutable && typeof caches!=="undefined" ? await caches.open("maestro-rdf-assets-v2").catch(()=>null) : null;
+  // The browser HTTP cache handles immutable content-addressed assets. Do not
+  // put CacheStorage.open()/match() ahead of fetch: those APIs are not
+  // AbortSignal-aware, so a slow cache lookup can consume the fetch timeout
+  // and make a healthy local static asset look like a network timeout.
+  const immutable=/\/\/[a-f0-9]{64}\.json$/.test(url);
   signal?.throwIfAborted();
-  const cached=await store?.match(url).catch(()=>undefined);
-  if(cached){
-    try { const result=await cached.json() as T; signal?.throwIfAborted(); return result; }
-    catch { await store?.delete(url).catch(()=>false); signal?.throwIfAborted(); }
-  }
   const response=await fetch(url,{cache:immutable?"force-cache":"no-store",signal});
   if(!response.ok)throw new Error(`Missing static graph-seed asset ${url} (HTTP ${response.status}). Run prebuild.`);
-  const copy=store ? response.clone() : null;
   const result=await response.json() as T;
   signal?.throwIfAborted();
-  if(copy)await store?.put(url,copy).catch(()=>{});
   return result;
 }
 function target(base:string,destination:string):string {

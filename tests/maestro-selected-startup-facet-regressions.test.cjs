@@ -44,6 +44,12 @@ test('[01] browser-local seed assets load on startup before login, and cache is 
   assert.match(work,/void initializeBrowserGraphAssets\(\)\.catch/);
 });
 
+test('[01] immutable graph-seed fetch timeout is not consumed by CacheStorage lookup',()=>{
+  const loader=seedSource.slice(seedSource.indexOf('async function staticJson'),seedSource.indexOf('\nfunction target'));
+  assert.doesNotMatch(loader,/caches\.open|\.match\(url\)/);
+  assert.match(loader,/fetch\(url,\{cache:immutable\?"force-cache":"no-store",signal\}\)/);
+});
+
 test('[01] browser seed startup failure can retry without poisoning authenticated seed lifecycle', async () => {
   let tries=0;
   const browser=instantiateBrowserSeed(async()=>{

@@ -104,12 +104,12 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
 # inferred temporal datatypes for any predicate, plus the conventional
 # creation and history timestamp predicates when their values are temporal.
 # The provider remains subject to the independent approval policy.
-<gttp://ggg.maestro.ecosys/shacl/provider/temporal> a mui:Provider, mui:FacetProvider ;
-  rdfs:label "Calendar"@en ;
+<gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred> a mui:Provider, mui:FacetProvider ;
+  rdfs:label "Calendar (typed date/time)"@en ;
   mui:icon "calendar-days" ;
-  mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/temporal-input> ;
+  mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred-input> ;
   mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> .
-<gttp://ggg.maestro.ecosys/shacl/provider/temporal-input> a mui:InputShape, sh:NodeShape ;
+<gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred-input> a mui:InputShape, sh:NodeShape ;
   sh:property [
     sh:path mui:inferredDatatype ;
     sh:qualifiedValueShape [

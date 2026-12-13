@@ -21,11 +21,12 @@ Use versioned, source-derived RDF UI graphs as Maestro's regression and review e
 
 ## Metric and aggregation policy
 
-For every predicate whose values represent CSS class names/tokens, shadcn component attribute values, or HTML component attribute values:
+For every predicate whose RDF range is a CSS-class resource, whose values represent CSS class names/tokens, or whose values store shadcn component or HTML component attribute values:
 
-- Use the registered `mui:LevenshteinDistance` metric.
+- Use the registered `mui:LevenshteinDistance` metric (unit-cost insertions, deletions, and substitutions over Unicode code points).
 - Use the metric's registered `mui:LinearNormalization` default unless the user later tunes normalization.
 - Use the base/default `mui:WeightedRadialRMS` aggregation (the registered weighted radial root-mean-square aggregation).
+- Do not substitute Damerau-Levenshtein or exact-match normalization for these predicates.
 - Keep weights and more specialized specifications open for later tuning; do not invent importance weights.
 
 This policy includes JSX `className`/`class` values and attribute-value fields for shadcn and HTML components. It is a deliberate override to the general exact-match default.

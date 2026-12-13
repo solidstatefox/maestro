@@ -43,7 +43,7 @@ jobs:
       - name: Generate immutable prototype and candidate graphs
         shell: bash
         env:
-          BASE_SHA: ${{ github.event.before }}
+          PROTOTYPE_SHA: 76e6ac00b287f359b9be9cc0be7b2fab40f77645
           SOURCE_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
@@ -54,17 +54,17 @@ jobs:
             src/canvas/left/personal-numeric-facet.tsx
           )
           mkdir -p graph/ui/versions
-          if [[ -n "$BASE_SHA" && "$BASE_SHA" != "0000000000000000000000000000000000000000" ]]; then
-            PROTOTYPE="graph/ui/versions/prototype-$BASE_SHA.ttl"
+          if [[ -n "$PROTOTYPE_SHA" && "$PROTOTYPE_SHA" != "0000000000000000000000000000000000000000" ]]; then
+            PROTOTYPE="graph/ui/versions/prototype-$PROTOTYPE_SHA.ttl"
             if [[ ! -f "$PROTOTYPE" ]]; then
-              git worktree add --detach /tmp/maestro-ui-prototype "$BASE_SHA"
+              git worktree add --detach /tmp/maestro-ui-prototype "$PROTOTYPE_SHA"
               mkdir -p /tmp/maestro-ui-prototype/tools
               cp tools/graph-maestro-ui.mjs /tmp/maestro-ui-prototype/tools/graph-maestro-ui.mjs
               ln -s "$GITHUB_WORKSPACE/node_modules" /tmp/maestro-ui-prototype/node_modules
               cd /tmp/maestro-ui-prototype
               ARGS=()
               for file in "${SCOPE[@]}"; do ARGS+=(--file "$file"); done
-              node tools/graph-maestro-ui.mjs "${ARGS[@]}" --source-revision "$BASE_SHA" --output "$GITHUB_WORKSPACE/$PROTOTYPE"
+              node tools/graph-maestro-ui.mjs "${ARGS[@]}" --source-revision "$PROTOTYPE_SHA" --output "$GITHUB_WORKSPACE/$PROTOTYPE"
               cd "$GITHUB_WORKSPACE"
               git worktree remove --force /tmp/maestro-ui-prototype
             fi

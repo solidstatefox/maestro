@@ -32,6 +32,8 @@ function facetProviderCheckpoint(
   });
 }
 type Input={properties:string[];queryXml:string;namespaceQueryXml?:string;datatypeEvidence:Record<string,string[]>;dateFormatEvidence?:Record<string,{format:string;count:number}[]>;
+  numericFiniteEvidence?:Record<string,boolean>;numericLexicalEvidence?:Record<string,boolean>;
+  nodeNumericFiniteEvidence?:Record<string,boolean>;nodeNumericLexicalEvidence?:Record<string,boolean>;
   nodes?:readonly {id:string;iri:string}[];nodeDatatypeEvidence?:Record<string,string[]>};
 type NumericEntry=NumericProviderMatch & {shape:string};
 const unique=<T,>(values:T[])=>[...new Set(values)];
@@ -92,6 +94,8 @@ export async function discoverClientFacetProviders(
   if(!properties.length){ facetProviderCheckpoint("07.DISCOVERY_COMPLETE","DATE","SKIP",{reason:"no-current-properties"}); facetProviderCheckpoint("07.DISCOVERY_COMPLETE","NUMERIC","SKIP",{reason:"no-current-properties"}); return {temporal:[],numeric:[],tags:[]}; }
   const datatypeEvidence:Record<string,string[]>={};
   const dateFormatEvidence:Record<string,{format:string;count:number}[]>={};
+  const numericFiniteEvidence:Record<string,boolean>={};
+  const numericLexicalEvidence:Record<string,boolean>={};
   for(const raw of rawProperties){
     const property=iriContext.expand(raw);
     if(!valid(property))continue;
@@ -107,6 +111,8 @@ export async function discoverClientFacetProviders(
     ];
     dateFormatEvidence[property]=[...new Map(formats.filter(item=>item&&valid(item.format)&&Number.isSafeInteger(item.count)&&item.count>0)
       .map(item=>[item.format,item] as const)).values()].slice(0,100);
+    numericFiniteEvidence[property]=input.numericFiniteEvidence?.[raw]===true||input.numericFiniteEvidence?.[property]===true;
+    numericLexicalEvidence[property]=input.numericLexicalEvidence?.[raw]===true||input.numericLexicalEvidence?.[property]===true;
   }
   const nodes=(input.nodes??[]).map(node=>({...node,iri:iriContext.expand(node.iri.trim())}));
   const readSignal=session?.signal??signal;
@@ -139,8 +145,13 @@ export async function discoverClientFacetProviders(
       if(family!=="TAG") facetProviderCheckpoint("06.APPROVAL_RESULT",family,"PASS",{candidateCount:batch.length,count:approved}); return decisions;
     } catch(error) { if(family!=="TAG") facetProviderCheckpoint("06.APPROVAL_RESULT",family,"ERROR",{candidateCount:batch.length}); throw error; }
   });};
-  const validate=(shape:string,property:string,rows:Awaited<ReturnType<typeof readClientShaclShapeTriples>>,data:string[])=>once(`validation:${JSON.stringify([shape,property,data])}`,async()=>{
-    const report=await validateClientShaclRows(shape,`urn:maestro:facet:${encodeURIComponent(property)}`,rows,data.map(datatype=>({subject:`urn:maestro:facet:${encodeURIComponent(property)}`,predicate:`${MUI}inferredDatatype`,object:datatype,objectType:"uri"})));
+  const validate=(shape:string,property:string,rows:Awaited<ReturnType<typeof readClientShaclShapeTriples>>,data:string[],lexicalEvidence=false)=>once(`validation:${JSON.stringify([shape,property,data,lexicalEvidence])}`,async()=>{
+    const subject=`urn:maestro:facet:${encodeURIComponent(property)}`;
+    const triples=[
+      ...data.map(datatype=>({subject,predicate:`${MUI}inferredDatatype`,object:datatype,objectType:"uri" as const})),
+      ...(lexicalEvidence?[{subject,predicate:`${MUI}inferredNumericLexical`,object:"true",objectType:"literal" as const}]:[]),
+    ];
+    const report=await validateClientShaclRows(shape,subject,rows,triples);
     facetProviderCheckpoint("05.CANDIDATE_VALIDATION","NUMERIC",report.conforms?"PASS":"FAIL",{reason:report.conforms?"shape-conforms":"shape-nonconformance",count:report.violations?.length??0}); return report;
   });
   const validateCalendarEvidence=(shape:string,property:string,rows:Awaited<ReturnType<typeof readClientShaclShapeTriples>>,datatypes:string[],formats:string[])=>{
@@ -202,7 +213,7 @@ export async function discoverClientFacetProviders(
   for (const row of dateRows) {
     const property=row.property?.value??"",accepted=row.acceptedDatatype?.value,range=row.range?.value,acceptedFormat=row.acceptedDateFormat?.value;
     const data=datatypeEvidence[property]??[],formats=dateFormatEvidence[property]??[];
-    const datatypeMatch=Boolean(accepted&&(data.length?data.includes(accepted)&&(!range||range===accepted):range===accepted));
+    const datatypeMatch=Boolean(accepted&&data.includes(accepted)&&(!range||range===accepted));
     const formatMatch=Boolean(acceptedFormat&&formats.some(item=>item.format===acceptedFormat&&item.count>0));
     if (!datatypeMatch&&!formatMatch) { facetProviderCheckpoint("05.CANDIDATE_VALIDATION","DATE","FAIL",{reason:"no-datatype-or-format-evidence"}); continue; }
     if (!valid(row.provider?.value??"")||!isProviderIconName(row.icon?.value??"")||!properties.includes(property)) { facetProviderCheckpoint("05.CANDIDATE_VALIDATION","DATE","FAIL",{reason:"invalid-provider-icon-or-property"}); continue; }
@@ -279,10 +290,13 @@ export async function discoverClientFacetProviders(
       ?projection mui:aggregate ?aggregate ; mui:expression ?expression ; mui:alias ?alias .
       ?triple mui:subjectSlot ?subjectSlot ; mui:predicateSlot ?predicateSlot ; mui:objectSlot ?objectSlot .
       ?shape a mui:InputShape .
-      FILTER EXISTS { ?shape sh:property/sh:qualifiedValueShape/sh:in/rdf:rest*/rdf:first ?numericDatatype .
-        FILTER(?numericDatatype IN (<http://www.w3.org/2001/XMLSchema#integer>,
-          <http://www.w3.org/2001/XMLSchema#decimal>,<http://www.w3.org/2001/XMLSchema#double>,
-          <http://www.w3.org/2001/XMLSchema#float>)) }
+      FILTER EXISTS {
+        { ?shape sh:property/sh:qualifiedValueShape/sh:in/rdf:rest*/rdf:first ?numericDatatype .
+          FILTER(?numericDatatype IN (<http://www.w3.org/2001/XMLSchema#integer>,
+            <http://www.w3.org/2001/XMLSchema#decimal>,<http://www.w3.org/2001/XMLSchema#double>,
+            <http://www.w3.org/2001/XMLSchema#float>)) }
+        UNION { ?shape sh:or/rdf:rest*/rdf:first/sh:property/sh:path mui:inferredNumericLexical }
+      }
     }
   } LIMIT 20`);
   const numericByUri=new Map<string,NumericEntry>();
@@ -308,9 +322,11 @@ export async function discoverClientFacetProviders(
       const shapeRows=await shapeRowsFor(entry.shape,"NUMERIC");
       for(const property of properties){
         const data=unique((Array.isArray(datatypeEvidence[property])?datatypeEvidence[property]:[]).filter(valid)).slice(0,100);
-        if(!data.length)continue;
+        const finiteEvidence=numericFiniteEvidence[property]===true;
+        const lexicalEvidence=numericLexicalEvidence[property]===true;
+        if(!finiteEvidence||!data.length)continue;
         signal?.throwIfAborted();
-        const conform=await validate(entry.shape,property,shapeRows,data);
+        const conform=await validate(entry.shape,property,shapeRows,data,lexicalEvidence);
         if(conform.conforms)entry.eligibleProperties.push(property);
       }
       // A Query Tree occurrence is eligible on its *own* returned RDF
@@ -318,9 +334,11 @@ export async function discoverClientFacetProviders(
       for(const node of nodes) {
         if(!properties.includes(node.iri) || !/^[a-z][a-z0-9]*$/.test(node.id))continue;
         const data=unique((input.nodeDatatypeEvidence?.[node.id]??[]).filter(valid)).slice(0,100);
-        if(!data.length)continue;
+        const finiteEvidence=input.nodeNumericFiniteEvidence?.[node.id]===true;
+        const lexicalEvidence=input.nodeNumericLexicalEvidence?.[node.id]===true;
+        if(!finiteEvidence||!data.length)continue;
         signal?.throwIfAborted();
-        const conform=await validate(entry.shape,`urn:maestro:node:${node.id}`,shapeRows,data);
+        const conform=await validate(entry.shape,`urn:maestro:node:${node.id}`,shapeRows,data,lexicalEvidence);
         if(conform.conforms)(entry.eligibleNodes??=[]).push(node.id);
       }
     }

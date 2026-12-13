@@ -72,7 +72,9 @@ export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredVie
   const discoveryKey = [queryXml, triggerUri, historyUri ?? "", classKey, contextualKey].join("\u0000");
   const hasPersonalPerspective = discoveredViews.some(view => Boolean(personalPerspectiveFromUri(view.uri)));
   useEffect(() => {
-    if (viewPanel === "providers") { personalDiscovery.inactive(); return; }
+    // Load personal View menu entries only while the Perspectives panel is
+    // active, and only for the exact current FCT/History discovery key.
+    if (viewPanel !== "perspectives") { personalDiscovery.inactive(); return; }
     if (viewDiscoveryLoading) return;
     if (!hasPersonalPerspective) { personalDiscovery.inactive(); return; }
     personalDiscovery.discover(discoveryKey, signal => discoverMatchedClientPerspectives(

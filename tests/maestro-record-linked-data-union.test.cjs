@@ -53,6 +53,8 @@ test("Record defaults and Personal facet presentation remain consistent", () => 
   const theme = read("src/components/theme-provider.tsx");
   const bootstrap = read("src/app/layout.tsx");
   const personal = read("src/canvas/left/personal-widget-cards.tsx");
+  const filters = read("src/canvas/left/filter-pane.tsx");
+  const facetLayout = read("src/canvas/left/facet-layout.ts");
   const styles = read("src/app/globals.css");
   assert.match(theme, /storedVisual\) \? storedVisual : "moxie"/);
   assert.match(theme, /storedMode\) \? storedMode : "dark"/);
@@ -60,7 +62,13 @@ test("Record defaults and Personal facet presentation remain consistent", () => 
   assert.match(bootstrap, /storedMode\) \? storedMode : "dark"/);
   assert.match(personal, /const selectedValues = orderedValues\.filter/);
   assert.match(personal, /const unselectedValues = orderedValues\.filter/);
-  assert.ok(personal.includes("mx-0 mt-2 mb-2 rounded-md border border-border/70 bg-background/80 p-2"));
-  assert.match(personal, /mt-2 mb-2 flex items-center justify-between gap-2 px-1 text-xs/);
-  assert.ok(styles.includes("#record_button_bar button { border-radius: 0.25rem; }"));
+  assert.match(personal, /className=\{FACET_SELECTED_BOX_CLASS\}/);
+  assert.match(filters, /className=\{FACET_SELECTED_BOX_CLASS\}/);
+  assert.match(personal, /className=\{FACET_PAGINATION_CLASS\}/);
+  assert.match(filters, /className=\{FACET_PAGINATION_CLASS\}/);
+  assert.match(personal, /FACET_ITEM_GAP_CLASS/);
+  assert.match(filters, /FACET_ITEM_GAP_CLASS/);
+  assert.match(facetLayout, /FACET_SELECTED_BOX_CLASS/);
+  assert.match(facetLayout, /FACET_PAGINATION_CLASS/);
+  assert.ok(styles.includes("#record_button_bar button { border-radius: 0 !important; }"));
 });

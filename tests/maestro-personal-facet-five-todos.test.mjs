@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { activeFctIriPrefixMap, fctQueryIriContext, setFctIriPrefixProviders } from '../src/lib/fct-iri.ts';
+import { GRAPH, resolveGraph } from '../src/constants.ts';
+import { PERSONAL_PERSPECTIVE_URI, personalPerspectiveMatchesQuery } from '../src/lib/personal-perspective-ids.ts';
 const read = file => fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 
 test('Calendar SHACL discovery accepts direct paths and nested property shapes', () => {
@@ -231,4 +233,19 @@ test('FCT query IRI contexts use only built-in and query-declared prefixes', () 
   } finally {
     setFctIriPrefixProviders(previous);
   }
+});
+
+
+test('Bookmarks ribbon scope matches the query-local CURIE and the base graph exactly once', () => {
+  const base = 'https://example.test/personal';
+  const graph = resolveGraph(GRAPH.BOOKMARKS, base);
+  const tree = {
+    attributes: {
+      addr: graph + '@https://example.test/sparql',
+      graph,
+      'xmlns:b': 'http://www.w3.org/2002/01/bookmark#',
+    },
+    children: [{ name: 'class', attributes: { iri: 'b:Bookmark' }, children: [] }],
+  };
+  assert.equal(personalPerspectiveMatchesQuery(PERSONAL_PERSPECTIVE_URI.bookmarks, tree), true);
 });

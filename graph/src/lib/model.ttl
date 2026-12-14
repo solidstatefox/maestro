@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/7d588ce2c12f429a00a3c8502231c5de742fe836/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/5b31a0b109c0e0c02829c24ad448ab2fdc80c2bb/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/7d588ce2c12f429a00a3c8502231c5de742fe836/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/7d588ce2c12f429a00a3c8502231c5de742fe836> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/5b31a0b109c0e0c02829c24ad448ab2fdc80c2bb/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/5b31a0b109c0e0c02829c24ad448ab2fdc80c2bb> .
 
-<https://maestro.openlinksw.com/source/file/7d588ce2c12f429a00a3c8502231c5de742fe836/src/lib/client-facet-providers.ts> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/5b31a0b109c0e0c02829c24ad448ab2fdc80c2bb/src/lib/client-facet-providers.ts> a schema:SoftwareSourceCode ;
   schema:name "client-facet-providers.ts" ;
   maestro:sourcePath "src/lib/client-facet-providers.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/7d588ce2c12f429a00a3c8502231c5de742fe836> ;
-  maestro:sha256 "dfc731cd90a1ca75ba7d728ab80eb28b9c661fef2032cce3000fbc6bdde674c8" ;
-  maestro:byteLength "4748"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "88"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/7d588ce2c12f429a00a3c8502231c5de742fe836/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/5b31a0b109c0e0c02829c24ad448ab2fdc80c2bb> ;
+  maestro:sha256 "15d44c2f4ee6405795c27a58d4135f454ebe2964d39a6a760e81ea7e850de979" ;
+  maestro:byteLength "4718"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "87"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/5b31a0b109c0e0c02829c24ad448ab2fdc80c2bb/lib> .
 
-<https://maestro.openlinksw.com/source/directory/7d588ce2c12f429a00a3c8502231c5de742fe836/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/7d588ce2c12f429a00a3c8502231c5de742fe836/src/lib/client-facet-providers.ts> .
+<https://maestro.openlinksw.com/source/directory/5b31a0b109c0e0c02829c24ad448ab2fdc80c2bb/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/5b31a0b109c0e0c02829c24ad448ab2fdc80c2bb/src/lib/client-facet-providers.ts> .

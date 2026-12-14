@@ -19,7 +19,7 @@ test("Calendar carrier lookup returns the sibling date property when Results is 
   assert.equal(findTemporalPropertyCarrier(parent, [property, view], isDateProperty), property);
 });
 
-test("both Calendar query builders use the shared parent-or-sibling carrier lookup", () => {
-  assert.match(source, /findTemporalPropertyCarrier\(viewParent, viewSiblings \?\? \[\], matchesProperty\)/);
-  assert.match(source, /findTemporalPropertyCarrier\(parent, Array\.from\(parent\.children\), matchesProperty\)/);
+test("Personal date facet module no longer loads a specialized temporal renderer", () => {
+  assert.match(source, /personal-facet-providers/);
+  assert.doesNotMatch(source, /TemporalFacetContent|DateRangeFacetWidget|findTemporalPropertyCarrier/);
 });

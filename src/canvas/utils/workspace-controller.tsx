@@ -1399,7 +1399,7 @@ useEffect(() => {
     };
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, [rootSearchExpanded, rootBreadcrumb, search, setSearch, setHoveredBreadcrumbBadgeId]);
+  }, [rootSearchExpanded, rootBreadcrumb, setSearch, setHoveredBreadcrumbBadgeId]);
   useEffect(() => {
     if (!rootSearchExpanded || !rootKeyboardUnfurlRef.current) return;
     rootKeyboardUnfurlRef.current = false;

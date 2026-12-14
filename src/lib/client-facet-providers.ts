@@ -5,7 +5,7 @@ import { readClientPolicyApprovals } from "@/lib/client-policy-approvals";
 import { writeClientProviderDiscovery } from "@/lib/client-provider-provenance";
 import { UI_COMPONENT } from "@/lib/maestro-ui-component-ids";
 import { isProviderIconName } from "@/components/ui/provider-icon";
-import type { ProviderMatches, TagProviderMatch, FacetDiscoveryQuery } from "@/lib/app-lifecycle/providers";
+import type { ProviderMatches, FacetProviderMatch, FacetDiscoveryQuery } from "@/lib/app-lifecycle/providers";
 import { fctQueryIriContext } from "@/lib/fct-iri";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
@@ -28,17 +28,14 @@ export function facetProviderDiscoveryProperties(properties: string[], queryXml 
 export async function discoverClientFacetProviders(
   input: { properties: string[]; queryXml: string; namespaceQueryXml?: string },
   signal?: AbortSignal,
-  onTags?: (approvedProviders: TagProviderMatch[]) => void,
-  _session?: unknown,
-  _onPotential?: (matches: ProviderMatches) => void,
-  _onFamily?: (family: "temporal" | "numeric", matches: ProviderMatches) => void,
+  onTags?: (approvedProviders: FacetProviderMatch[]) => void,
   onFailure?: (message: string) => void,
   onQuery?: (query: FacetDiscoveryQuery) => void,
 ): Promise<ProviderMatches> {
   const namespaceQueryXml = input.namespaceQueryXml ?? input.queryXml;
   const iriContext = fctQueryIriContext(namespaceQueryXml);
   const properties = facetProviderDiscoveryProperties(input.properties, namespaceQueryXml);
-  const empty: ProviderMatches = { temporal: [], numeric: [], tags: [] };
+  const empty: ProviderMatches = { tags: [] };
   if (!properties.length) return empty;
   const ctx = await personalContext();
   signal?.throwIfAborted();
@@ -60,7 +57,7 @@ SELECT DISTINCT ?provider ?property ?icon ?widget ?label WHERE {
   onQuery?.({ id: "facet-provider", label: "Personal facet provider discovery", query, addr: ctx.addr });
   const rows = await selectPersonal(query, ctx, signal, "client-facet-providers:discoverClientFacetProviders", "view", { tab: "shared", ribbon: "query" });
   signal?.throwIfAborted();
-  const candidates: TagProviderMatch[] = [...new Map(rows.map(row => ({
+  const candidates: FacetProviderMatch[] = [...new Map(rows.map(row => ({
     uri: row.provider?.value ?? "",
     property: iriContext.expand(row.property?.value ?? ""),
     icon: row.icon?.value ?? "",
@@ -86,5 +83,5 @@ SELECT DISTINCT ?provider ?property ?icon ?widget ?label WHERE {
     }
   }
   signal?.throwIfAborted();
-  return { temporal: [], numeric: [], tags: matches };
+  return { tags: matches };
 }

@@ -330,9 +330,6 @@ mui:requestsClassTree a owl:DatatypeProperty ; rdfs:domain mui:FacetProvider ;
   rdfs:range xsd:boolean ; rdfs:label "Request Categories tree mode"@en .
 mui:FacetWidget a owl:Class ; rdfs:label "Facet widget"@en .
 mui:PersonalFacetWidget a owl:Class ; rdfs:subClassOf mui:FacetWidget ; rdfs:label "Personal facet widget"@en .
-mui:DateRangeFacetWidget a owl:Class ; rdfs:subClassOf mui:PersonalFacetWidget ; rdfs:label "Date/time range facet"@en .
-mui:TagCloudFacetWidget a owl:Class ; rdfs:subClassOf mui:PersonalFacetWidget ; rdfs:label "Weighted tag cloud facet"@en .
-mui:tagProperty a owl:ObjectProperty ; rdfs:domain mui:Provider ; rdfs:label "Tag property"@en .
 
 # Authenticated personal appbar shortcuts. Instances live under the user's
 # /query/appbar named graph; the appbar may query these definitions but must

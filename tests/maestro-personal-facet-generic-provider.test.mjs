@@ -57,8 +57,10 @@ test("Tag Cloud policy declares a generic FacetWidget and SHACL paths", () => {
 test("Personal facet header follows the Categories one-row header anatomy", () => {
   const categories = read("src/canvas/left/filter-pane.tsx");
   const personal = read("src/canvas/left/personal-widget-cards.tsx");
-  assert.match(categories, /group\/header flex items-start justify-between gap-2 border-b px-2 py-2/);
-  assert.match(personal, /group\/header flex items-start justify-between gap-2 border-b px-2 py-2/);
+  const factory = read("src/canvas/left/widget-factory.tsx");
+  assert.match(factory, /group\/header flex items-start justify-between gap-2 border-b px-2 py-2/);
+  assert.match(categories, /WidgetHeader/);
+  assert.match(personal, /WidgetHeader/);
   assert.match(personal, /<FacetWidgetSelected>/);
   assert.match(personal, /<FacetWidgetPagination/);
   assert.match(personal, /<FacetWidgetResults>/);

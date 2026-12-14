@@ -18,5 +18,7 @@ jobs:
         run: npm ci
       - name: TypeScript typecheck
         run: npx tsc --noEmit
+      - name: Focused metadata, diagnostics, and Sunburst regressions
+        run: node --test tests/maestro-metadata-diagnostics-sunburst-contract.test.mjs
       - name: Full production build, including prebuild graph generation
         run: npm run build

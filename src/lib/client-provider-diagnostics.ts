@@ -13,9 +13,19 @@ export type ProviderDiagnostic = {
   uri: string; name: string; component: string; category: "Policies" | "mui:Providers";
   validation: "pass" | "fail" | "unknown";
 };
-export async function readClientProviderDiagnostics(uris: string[], signal?: AbortSignal): Promise<ProviderDiagnostic[]> {
+const diagnosticsCache = new Map<string, Map<string, ProviderDiagnostic[]>>();
+const DIAGNOSTICS_CACHE_SCOPES = 20;
+export async function readClientProviderDiagnostics(uris: string[], signal?: AbortSignal, scopeKey = ""): Promise<ProviderDiagnostic[]> {
   const requested = [...new Set(uris)].filter(uri => uri.length > 0 && uri.length <= 4096 && /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^`\\]+$/i.test(uri)).slice(0, 500);
   if (!requested.length) return [];
+  let scope = diagnosticsCache.get(scopeKey);
+  if (!scope) {
+    scope = new Map<string, ProviderDiagnostic[]>();
+    diagnosticsCache.set(scopeKey, scope);
+    while (diagnosticsCache.size > DIAGNOSTICS_CACHE_SCOPES) diagnosticsCache.delete(diagnosticsCache.keys().next().value!);
+  }
+  const missing = requested.filter(uri => !scope!.has(uri));
+  if (missing.length) {
   const ctx = await personalContext();
   const graph = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`, otcGraph = `${resolveGraph(GRAPH.OTC_TRANSCODERS, ctx.base)}`, approvalGraph = `${resolveGraph(GRAPH.POLICY_APPROVALS, ctx.base)}`;
   // Provider definitions are seeded in both the SHACL policy graph and the
@@ -24,7 +34,7 @@ export async function readClientProviderDiagnostics(uris: string[], signal?: Abo
   // Without an explicit report scoped to this focus, use amber, not green.
   const rows = await selectPersonal(`PREFIX mui: <${MUI}> PREFIX sh: <${SH}>
     PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
-    SELECT DISTINCT ?uri ?label ?kind ?component ?conforms WHERE {\n      VALUES ?uri { ${requested.map(uri => `<${uri}>`).join(" ")} }
+    SELECT DISTINCT ?uri ?label ?kind ?component ?conforms WHERE {\n      VALUES ?uri { ${missing.map(uri => `<${uri}>`).join(" ")} }
       {
         GRAPH <${graph}> {
           { ?uri a mui:Provider . BIND("mui:Providers" AS ?kind) }
@@ -62,5 +72,14 @@ export async function readClientProviderDiagnostics(uris: string[], signal?: Abo
       validation: validation === "unknown" ? existing?.validation ?? "unknown" : validation,
     });
   }
-  return [...result.values()];
+  if (signal?.aborted) throw new DOMException("Provider diagnostics read was aborted.", "AbortError");
+  const byUri = new Map<string, ProviderDiagnostic[]>();
+  for (const entry of result.values()) {
+    const entries = byUri.get(entry.uri) ?? [];
+    entries.push(entry);
+    byUri.set(entry.uri, entries);
+  }
+  for (const uri of missing) scope!.set(uri, byUri.get(uri) ?? []);
+  }
+  return requested.flatMap(uri => scope!.get(uri) ?? []);
 }

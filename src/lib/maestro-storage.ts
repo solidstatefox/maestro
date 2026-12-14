@@ -78,7 +78,12 @@ async function persistValue(key: string, value: string | undefined): Promise<voi
 }
 
 /** Load IndexedDB into the in-memory mirror. */
-export function initializeMaestroStorage(): Promise<void> {
+export function initializeMaestroStorage(retryUnavailable = false): Promise<void> {
+  if (initialization && retryUnavailable && initialized && !indexedDbAvailable) {
+    initialization = null;
+    initialized = false;
+    databasePromise = null;
+  }
   if (initialization) return initialization;
   initialization = (async () => {
     try {
@@ -99,9 +104,11 @@ export function initializeMaestroStorage(): Promise<void> {
       initialized = true;
     } catch (error) {
       // Keep the app usable when IndexedDB is blocked; writes remain in the in-memory mirror.
-      browserLog.error("storage.indexeddb.init-failed", error);
+      if (!retryUnavailable) browserLog.warn("storage.indexeddb.init-failed", error);
       indexedDbAvailable = false;
       initialized = true;
+      databasePromise = null;
+      if (retryUnavailable) throw error;
     }
     notifyPredicateDatatypeRegistryChanged();
   })();
@@ -109,8 +116,9 @@ export function initializeMaestroStorage(): Promise<void> {
 }
 
 /** Await the IndexedDB hydration before reading a persistent value. */
-export async function maestroStorageGetPersistent(key: string): Promise<string | null> {
-  await initializeMaestroStorage();
+export async function maestroStorageGetPersistent(key: string, retryUnavailable = false): Promise<string | null> {
+  await initializeMaestroStorage(retryUnavailable);
+  if (retryUnavailable && !indexedDbAvailable) throw new Error("IndexedDB is unavailable for the requested persistent read.");
   return memory.get(key) ?? null;
 }
 
@@ -245,9 +253,10 @@ export function flushPredicateDatatypeEvidenceWrites(): Promise<void> {
 }
 
 /** Persist a value to IndexedDB before resolving; memory is updated only after commit. */
-export async function maestroStorageSetPersistent(key: string, value: string): Promise<void> {
+export async function maestroStorageSetPersistent(key: string, value: string, retryUnavailable = false): Promise<void> {
   if (key === PREDICATE_DATATYPE_REGISTRY_KEY) throw new Error("Only /fct response parsing may write the predicate datatype registry.");
-  await initializeMaestroStorage();
+  await initializeMaestroStorage(retryUnavailable);
+  if (retryUnavailable && !indexedDbAvailable) throw new Error("IndexedDB is unavailable for the requested persistent write.");
   await persistValue(key, value);
   memory.set(key, value);
 }

@@ -180,7 +180,7 @@
       <xsl:variable name="reverse" select="($mid mod (2 * math:pi())) gt math:pi() div 2 and ($mid mod (2 * math:pi())) lt 3 * math:pi() div 2"/>
       <xsl:variable name="label-start" select="if ($reverse) then $last else $start"/>
       <xsl:variable name="label-end" select="if ($reverse) then $start else $last"/>
-      <xsl:variable name="arc-id" select="concat('facet-label-',generate-id(.))"/>
+      <xsl:variable name="arc-id" select="concat('maestro-sunburst-label-',generate-id(.))"/>
       <xsl:variable name="label" select="f:display-label(string(@label))"/>
       <!-- One continuous arc line: the name and percent never occupy separate rings.
            SVG textPath does not support line wrapping, so allow overflow rather

@@ -24,6 +24,7 @@ import { proxyDebugHeaders } from "@/lib/proxy-debug";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { ViewDiagnosticsHover } from "@/canvas/top/view-diagnostics-hover";
 import { pendingApprovalController, selectPendingApprovalBadge } from "@/lib/app-lifecycle/pending-approvals";
+import { readClientProviderDiagnostics, type ProviderDiagnostic } from "@/lib/client-provider-diagnostics";
 import { ProviderIcon } from "@/components/ui/provider-icon";
 
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -211,6 +212,29 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
     pendingApprovalController.getSnapshot,pendingApprovalController.getSnapshot);
   const pendingBadge=selectPendingApprovalBadge(pendingApprovalSnapshot);
   const matchedContextProviders=workspace.queryMatchedProviders.join("\u0000");
+  const activeDiagnosticUris=pendingApprovalController.getActiveMatches(workspace.queryXml);
+  const activeDiagnosticKey=activeDiagnosticUris.join("\u0000");
+  const diagnosticsScopeKey=JSON.stringify([workspace.queryXml,workspace.authSession?.graphStore??"",workspace.authSession?.graphPrefix??"",workspace.authSession?.authType??"",workspace.authSession?.username??workspace.authSession?.userName??"",workspace.policyApprovalRevision]);
+  const diagnosticsStateKey=`${diagnosticsScopeKey}\u0001${activeDiagnosticKey}`;
+  const [viewDiagnostics,setViewDiagnostics]=useState<{key:string;entries:ProviderDiagnostic[];loading:boolean;error:string}>({
+    key:"",entries:[],loading:false,error:"",
+  });
+  useEffect(()=>{
+    const key=diagnosticsStateKey;
+    const uris=activeDiagnosticKey?activeDiagnosticKey.split("\u0000"):[];
+    if(!workspace.accessCapabilities.canUsePersonalStore||!uris.length){
+      setViewDiagnostics({key,entries:[],loading:false,error:""});
+      return;
+    }
+    const controller=new AbortController();
+    setViewDiagnostics(previous=>({key,entries:previous.key.startsWith(`${diagnosticsScopeKey}\u0001`)?previous.entries:[],
+      loading:true,error:""}));
+    void readClientProviderDiagnostics(uris,controller.signal,diagnosticsScopeKey)
+      .then(entries=>{if(!controller.signal.aborted)setViewDiagnostics({key,entries,loading:false,error:""});})
+      .catch(reason=>{if(!controller.signal.aborted)setViewDiagnostics(previous=>({key,entries:previous.key===key?previous.entries:[],
+        loading:false,error:reason instanceof Error?reason.message:String(reason)}));});
+    return()=>controller.abort();
+  },[workspace.accessCapabilities.canUsePersonalStore,diagnosticsScopeKey,activeDiagnosticKey]);
   useEffect(()=>{
     if(!workspace.accessCapabilities.canUsePersonalStore){pendingApprovalController.clear();return;}
     pendingApprovalController.activate(workspace.queryXml,workspace.selectedUri??"");
@@ -826,7 +850,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                } }} className="shrink-0" aria-label="Maestro ribbon">
               <TabsList aria-label="Maestro ribbon tabs" className="cursor-default">
                 <TabsTrigger value="browse" className="cursor-pointer">Browse</TabsTrigger>
-                <ViewDiagnosticsHover enabled={workspace.accessCapabilities.canUsePersonalStore} providerUris={workspace.queryMatchedProviders} queryKey={workspace.queryXml}>
+                <ViewDiagnosticsHover enabled={workspace.accessCapabilities.canUsePersonalStore} providerUris={activeDiagnosticUris} entries={viewDiagnostics.key===diagnosticsStateKey?viewDiagnostics.entries:[]} loading={viewDiagnostics.key===diagnosticsStateKey&&viewDiagnostics.loading} error={viewDiagnostics.key===diagnosticsStateKey?viewDiagnostics.error:""}>
                   <TabsTrigger value="view" disabled={!workspace.accessCapabilities.canUsePersonalStore} className={workspace.accessCapabilities.canUsePersonalStore ? "group/view-tab cursor-pointer" : "group/view-tab cursor-default"}>View{viewBadge}</TabsTrigger>
                 </ViewDiagnosticsHover>
                 <TabsTrigger value="analyze" className="cursor-pointer">Analyze</TabsTrigger>

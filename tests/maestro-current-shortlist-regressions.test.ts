@@ -122,12 +122,14 @@ test("Kinds discovery errors retain the complete upstream SPARQL response docume
   assert.ok(pane.includes("SPARQL:\\n"));
 });
 
-test("View diagnostics omit resources without a recorded caller", () => {
+test("View diagnostics are limited to activated resources and retain SHACL status", () => {
   const diagnostics = readFileSync("src/lib/client-provider-diagnostics.ts", "utf8");
   const hover = readFileSync("src/canvas/top/view-diagnostics-hover.tsx", "utf8");
-  assert.ok(diagnostics.includes("FILTER(BOUND(?component))"));
-  assert.ok(hover.includes("entry.component.trim()"));
-  assert.ok(!diagnostics.includes("No recorded caller"));
+  assert.ok(diagnostics.includes("VALUES ?uri"));
+  assert.ok(diagnostics.includes("row.component?.value ?? existing?.component ?? \"Current query\""));
+  assert.ok(hover.includes("entry.component"));
+  assert.ok(hover.includes("entry.validation"));
+  assert.ok(!hover.includes("readClientProviderDiagnostics"));
 });
 
 
@@ -137,3 +139,4 @@ test("Graph Servers provider label is not shadowed by SHACL policy metadata", ()
   assert.doesNotMatch(policies, /<gttp:\/\/ggg\.maestro\.ecosys\/shacl\/provider\/entrypoint>\s+rdfs:label/);
   assert.match(providers, /<gttp:\/\/ggg\.maestro\.ecosys\/shacl\/provider\/entrypoint>[\s\S]{0,240}?rdfs:label "Graph Servers"/);
 });
+

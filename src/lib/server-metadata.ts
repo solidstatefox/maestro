@@ -13,6 +13,19 @@ import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";
 
 /** Graph server metadata via the one SPARQL endpoint; no server-specific API route. */
 type Binding = { value?: string };
+/** A retry is scoped to one storage read/write or one capability probe. */
+export const GRAPH_SERVER_METADATA_MAX_RETRIES = 1;
+async function retryMetadataOperation<T>(operation: () => Promise<T>, signal?: AbortSignal,
+  shouldRetry: (error: unknown) => boolean = () => true): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    signal?.throwIfAborted();
+    try { return await operation(); }
+    catch (error) {
+      if (signal?.aborted || attempt >= GRAPH_SERVER_METADATA_MAX_RETRIES || !shouldRetry(error)) throw error;
+    }
+  }
+}
+
 type SparqlResults = {
   results?: {
     bindings?: Record<string, Binding>[];
@@ -78,7 +91,8 @@ function sparqlString(value: string): string {
 async function probeVirtuosoCapability(endpoint: string, define: string, signal?: AbortSignal,
   transport: SparqlTransport = attributedSparqlFetch, requestTimeoutMs = 0): Promise<boolean> {
   try {
-    await select(endpoint, define + "\nASK { }", signal, transport, requestTimeoutMs);
+    await retryMetadataOperation(() => select(endpoint, define + "\nASK { }", signal, transport, requestTimeoutMs), signal,
+      error => !isUnsupportedVirtuosoCapabilityError(error));
     return true;
   } catch (error) {
     if (signal?.aborted) throw error;
@@ -710,23 +724,28 @@ function validateGraphServerMetadata(metadata: GraphServerMetadata, endpoint: st
   return digestText(JSON.stringify(payload)).then(digest => Boolean(metadataDigest && digest === metadataDigest)).catch(() => false);
 }
 
-/** Persist the catalog to Personal Graph Server, then IndexedDB, then memory. */
+/** Cache validated metadata in memory first; persist best-effort to Personal Graph Server and IndexedDB. */
 export async function storeGraphServerMetadata(metadata: GraphServerMetadata, signal: AbortSignal,
   scope: MaestroQueryScope, persistPersonal = true): Promise<void> {
   if (!await validateGraphServerMetadata(metadata, metadata.endpoint))
     throw new Error("Graph Server metadata failed digest validation.");
+  signal.throwIfAborted();
+  // Keep the validated in-memory catalog even if either durable tier is unavailable.
+  rememberGraphServerMetadata(metadata);
   if (persistPersonal) {
-    try { await persistGraphServerMetadata(metadata, signal, scope); }
+    try { await retryMetadataOperation(() => persistGraphServerMetadata(metadata, signal, scope), signal); }
     catch (error) {
       if (signal.aborted) throw error;
-      // Continue with browser persistence if the personal store is unavailable.
+      // Personal Graph persistence is best-effort; do not repeat successful discovery.
     }
   }
-  // IndexedDB is the durable browser tier. Do not report a successful
-  // hydration when this write failed: otherwise a reload silently starts the
-  // Personal/Virtuoso discovery sequence again.
-  await maestroStorageSetPersistent(graphServerMetadataStorageKey(metadata.endpoint), encodePersistedMetadata(metadata));
-  rememberGraphServerMetadata(metadata);
+  try {
+    await retryMetadataOperation(() =>
+      maestroStorageSetPersistent(graphServerMetadataStorageKey(metadata.endpoint), encodePersistedMetadata(metadata), true), signal);
+  } catch (error) {
+    if (signal.aborted) throw error;
+    // IndexedDB is a cache tier; a failure must not discard valid live metadata.
+  }
 }
 
 /** Load endpoint metadata from the cascading stores before discovering it.
@@ -756,11 +775,18 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
   const pending = (async () => {
     requestSignal.throwIfAborted();
     onPhase?.("Reading Graph Server metadata from IndexedDB");
-    const local = await maestroStorageGetPersistent(graphServerMetadataStorageKey(key));
+    let local: string | null = null;
+    try {
+      local = await retryMetadataOperation(() => maestroStorageGetPersistent(graphServerMetadataStorageKey(key), true), requestSignal);
+    } catch (error) {
+      if (requestSignal.aborted) throw error;
+      // A failed local read is a cache miss; continue to the next persistence tier.
+    }
     if (local) {
       try {
         const parsed = decodePersistedMetadata(local);
         if (await validateGraphServerMetadata(parsed, key)) {
+          requestSignal.throwIfAborted();
           rememberGraphServerMetadata(parsed);
           onSoftware?.(parsed.software);
           onBifProgress?.({functions:parsed.bif.functions,
@@ -774,9 +800,16 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
     requestSignal.throwIfAborted();
     onPhase?.("Reading Graph Server metadata from the Personal Graph Server");
     try {
-      const personal = await readPersistedGraphServerMetadata(key, requestSignal, scope);
+      const personal = await retryMetadataOperation(() => readPersistedGraphServerMetadata(key, requestSignal, scope), requestSignal);
       if (personal && await validateGraphServerMetadata(personal, key)) {
-        await maestroStorageSetPersistent(graphServerMetadataStorageKey(key), encodePersistedMetadata(personal));
+        requestSignal.throwIfAborted();
+        try {
+          await retryMetadataOperation(() =>
+            maestroStorageSetPersistent(graphServerMetadataStorageKey(key), encodePersistedMetadata(personal), true), requestSignal);
+        } catch (error) {
+          if (requestSignal.aborted) throw error;
+          // The validated Personal Graph record remains usable even if its local cache write fails.
+        }
         rememberGraphServerMetadata(personal);
         onSoftware?.(personal.software);
         onBifProgress?.({functions:personal.bif.functions,

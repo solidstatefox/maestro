@@ -87,6 +87,7 @@ export const pendingApprovalController={
     if(!query||!uris.some(safe))return;
     pendingActor.send({type:"MATCH",query,record:safe(recordUri)?recordUri:"",uris:uris.filter(safe)});
   },
+  getActiveMatches(queryXml?:string){start();const context=pendingActor.getSnapshot().context;if(queryXml&&context.activeQuery!==scopeFor(queryXml))return [];return activeMatches(context);},
   refresh(){start();pendingActor.send({type:"REFRESH"});},
   clear(){start();activeQuery="";activeRecord="";pendingActor.send({type:"CLEAR"});},
 };

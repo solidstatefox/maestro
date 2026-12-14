@@ -114,18 +114,19 @@ function sanitizeMarkup(raw:string):string {
         // All other URL-bearing attributes are still rejected by the allowlist.
         if (!ATTRS.has(name) ||
           (name==="data-facet-label-style" && (child.localName.toLowerCase()!=="g" || !["arc","radial"].includes(attr.value))) ||
-          // Permit SVG scale and rotation transforms only; reject arbitrary transforms.
+          // Only permit the provider's fixed 2.5x chart-scale group and
+          // existing label rotations. Never accept arbitrary SVG transforms.
           (name==="transform" && !((child.localName.toLowerCase()==="text" && /^rotate\(-?[0-9.]+ [0-9.]+ [0-9.]+\)$/.test(attr.value)) ||
-            (child.localName.toLowerCase()==="g" && /^scale\([0-9.]+\)$/.test(attr.value)))) ||
+            (child.localName.toLowerCase()==="g" && attr.value==="scale(2.5)"))) ||
           (name==="data-facet-lineage" && !/^[A-Za-z0-9_-]+(?: [A-Za-z0-9_-]+)*$/.test(attr.value)) ||
           (name==="display" && (child.localName.toLowerCase()!=="g" || attr.value!=="none")) ||
           (name==="overflow" && (child.localName.toLowerCase()!=="svg" || attr.value!=="visible")) ||
           (name==="type" && (child.localName!=="button" || attr.value!=="button")) ||
           (name==="data-facet-action" && (child.localName!=="button" || !/^[a-z][a-z0-9-]{0,63}$/.test(attr.value))) ||
-          (name==="id" && (child.localName.toLowerCase()!=="path" || !/^facet-label-[a-zA-Z0-9_-]+$/.test(attr.value))) ||
-          (name==="href" && (child.localName.toLowerCase()!=="textpath" || !/^#facet-label-[a-zA-Z0-9_-]+$/.test(attr.value))) ||
+          (name==="id" && (child.localName.toLowerCase()!=="path" || !/^maestro-sunburst-label-(?:pct-)?[a-zA-Z0-9_-]+$/.test(attr.value))) ||
+          (name==="href" && (child.localName.toLowerCase()!=="textpath" || !/^#maestro-sunburst-label-(?:pct-)?[a-zA-Z0-9_-]+$/.test(attr.value))) ||
           (name==="startoffset" && (child.localName.toLowerCase()!=="textpath" || attr.value!=="50%")) ||
-          (name==="stroke-linejoin" && (child.localName.toLowerCase()!=="path" || !["round","miter","bevel"].includes(attr.value))) ||
+          (name==="stroke-linejoin" && (child.localName.toLowerCase()!=="path" || attr.value!=="round")) ||
           (name==="pointer-events" && attr.value!=="none") || (name==="data-facet-value" && !validIri(attr.value)) ||
           (name==="d" && !/^[MmLlHhVvCcSsQqTtAaZz0-9.,+\-\sEe]+$/.test(attr.value)) ||
           (["fill","stroke"].includes(name) && !/^(?:none|currentColor|var\(--background\)|hsl\([0-9.]+ [0-9.]+% [0-9.]+%\))$/.test(attr.value))) child.removeAttribute(attr.name);
@@ -362,8 +363,8 @@ export function FacetPresentationSurface({presentation,items,tree,onToggle,stora
       element.style.opacity=inBranch ? "1" : (element.hasAttribute("data-facet-value") ? "0.15" : "0");
     });
   };
-  // Providers may omit native SVG titles; position one lightweight,
-  // non-interactive tooltip at the active RDF value;
+  // The sunburst's native SVG <title> is deliberately omitted by its XSLT.
+  // Position one lightweight, non-interactive tooltip at the actual sector;
   // no shadcn TooltipTrigger can accidentally anchor it to the provider menu.
   const positionTooltip=(clientX:number,clientY:number)=>{
     const tooltip=tooltipRef.current;
@@ -499,8 +500,8 @@ export function FacetPresentationSurface({presentation,items,tree,onToggle,stora
         if(viewportRef.current)viewportRef.current.style.overflow="";
         if(frameBoundsRef.current)persistFrame(frameBoundsRef.current);
       };
-      return <button key={handle} type="button" aria-label={handle==="corner" ? "Resize facet visualization" : `Resize facet visualization ${handle} edge`}
-        title={handle==="corner" ? "Scale facet visualization diagonally; arrow keys resize" : `Trim whitespace or scale at ${handle} edge; arrow keys resize`}
+      return <button key={handle} type="button" aria-label={handle==="corner" ? "Resize Sunburst" : `Resize Sunburst ${handle} edge`}
+        title={handle==="corner" ? "Scale Sunburst diagonally; arrow keys resize" : `Trim whitespace or scale at ${handle} edge; arrow keys resize`}
         className={`absolute z-10 ${position} group touch-none appearance-none border-0 bg-transparent shadow-none outline-none hover:outline hover:outline-1 hover:outline-primary focus-visible:ring-2 focus-visible:ring-ring`}
         onPointerDown={event=>{
           const frame=frameBoundsRef.current,paint=paintBoundsRef.current,rect=frameRef.current?.getBoundingClientRect();

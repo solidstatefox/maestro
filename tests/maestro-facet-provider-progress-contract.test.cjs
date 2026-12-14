@@ -20,7 +20,7 @@ test('actual browser scheduler admits before dispatch and authenticated composit
 test('only Categories and Personal participating headers display the XState progress glyph; no Graphs or tray changes',()=>{
  const pane=read('src/canvas/left/filter-pane.tsx'),cards=read('src/canvas/left/personal-widget-cards.tsx'),progress=read('src/canvas/diagnostics/facet-provider-progress.tsx');
  assert.match(pane,/Categories<\/button>\s*<FacetProviderIndicator\s*\/>\s*<LeftWidgetButtonTray/);
- assert.match(cards,/<FacetProviderProgress key=\{widgetKey\}/);assert.match(cards,/temporal.participating\?\.has\(widget.uri\)/);assert.match(cards,/<FacetProviderIndicator\s*\/>\s*\{autoConfiguredFacetKeys/);
+ assert.match(cards,/<FacetProviderProgress key=\{widgetKey\}/);assert.match(cards,/facetDiscovery\.participating\?\.has\(widgetPropertyIri\)/);assert.match(cards,/<FacetProviderIndicator\s*\/>\s*\{autoConfiguredFacetKeys/);
  assert.equal((pane.match(/<FacetProviderIndicator\s*\/>/g)||[]).length,1);assert.equal((cards.match(/<FacetProviderIndicator\s*\/>/g)||[]).length,1);
  assert.match(progress,/snapshot.matches\("animating"\)/);assert.match(progress,/activity.discovering && activity.requirePreflight && activity.potential !== true/);assert.match(progress,/<Sparkle className="size-3.5" \/>/);assert.match(cards,/enabled=\{Boolean\(facetDiscovery\?\.progressEnabled && facetDiscovery.participating\?\.has\(widgetPropertyIri\) && !widget.error\)\}/);assert.doesNotMatch(cards,/enabled=\{Boolean\(providerFeatureEnabled/);assert.match(progress,/motion-reduce:hidden/);assert.match(progress,/motion-reduce:block/);assert.doesNotMatch(progress,/setInterval|setTimeout|requestAnimationFrame/);
 });

@@ -19,7 +19,6 @@ function options(name) {
 const ROOT = process.cwd();
 const SRC = path.join(ROOT, "src");
 const scopedFiles = options("--file").map(value => value.replaceAll("\\\\", "/"));
-const sourceRevision = option("--source-revision") || process.env.GITHUB_SHA || "";
 const explicitOutput = option("--output");
 const NS = {
   ui: "https://maestro.openlinksw.com/ontology/ui#",
@@ -293,7 +292,6 @@ q(dataset, ui("extractionScope"), literal(selectedFiles
   ? "Explicit source scope: " + scopedFiles.join(", ") + ". JSX nodes are source templates, not runtime repetitions."
   : "All TSX files under src/ and all CSS files under src/. JSX nodes are source templates, not runtime repetitions."));
 q(dataset, ui("generatedBy"), namedNode(uri(NS.base, "generator/typescript-ast-v2")));
-if (sourceRevision) q(dataset, ui("sourceRevision"), literal(sourceRevision));
 q(dataset, ui("sourceFileCount"), literal(String(files.length + cssFiles.length), namedNode(NS.xsd + "integer")));
 
 const writer = new Writer({ prefixes: {

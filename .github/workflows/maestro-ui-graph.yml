@@ -17,7 +17,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: maestro-ui-graph-notes
+  group: maestro-ui-graph-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -41,38 +41,15 @@ jobs:
       - name: Install locked graph-generator dependencies
         run: npm ci
 
-      - name: Generate immutable UI graph notes
+      - name: Generate immutable graph files for exact source commits
         shell: bash
         env:
           SOURCE_SHA: ${{ github.sha }}
           SOURCE_BRANCH: ${{ github.ref_name }}
+          TARGET_BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          for ref in refs/notes/ui-graphs-v1 refs/notes/ui-graphs-v2; do
-            if git ls-remote --exit-code origin "$ref" >/dev/null 2>&1; then
-              git fetch origin "+$ref:$ref"
-            fi
-          done
-
-          # Migrate existing version files to legacy notes without deleting
-          # them. Each note is attached to the exact source commit in its name.
-          shopt -s nullglob
-          for graph in graph/ui/versions/*.ttl; do
-            name="${graph##*/}"
-            if [[ "$name" =~ ^(prototype|candidate)-([0-9a-f]{40})\.ttl$ ]]; then
-              source_sha="${BASH_REMATCH[2]}"
-              if git cat-file -e "$source_sha^{commit}" 2>/dev/null; then
-                if ! git notes --ref=refs/notes/ui-graphs-v1 show "$source_sha" >/dev/null 2>&1; then
-                  git notes --ref=refs/notes/ui-graphs-v1 add -F "$graph" "$source_sha"
-                fi
-              else
-                echo "Legacy graph source commit unavailable; retaining file: $graph"
-              fi
-            fi
-          done
-
+          git fetch origin main
           SCOPE=(
             src/canvas/left/filter.tsx
             src/canvas/left/filter-pane.tsx
@@ -83,48 +60,50 @@ jobs:
             src/canvas/left/pane-navigation.tsx
             src/canvas/tab/browse/results-view.tsx
           )
-
-          if [[ "$SOURCE_BRANCH" == "main" ]]; then
-            PROTOTYPE_SHA="$(git rev-parse "$SOURCE_SHA^1" 2>/dev/null || true)"
-          else
-            PROTOTYPE_SHA="$(git merge-base "$SOURCE_SHA" origin/main)"
-          fi
+          mkdir -p graph/ui/versions
 
           generate_graph() {
-            local source_sha="$1" root="$2" output="$3"
+            local root="$1" output="$2"
             local args=()
             for file in "${SCOPE[@]}"; do
               if [[ -f "$root/$file" ]]; then args+=(--file "$file"); fi
             done
             if [[ "${#args[@]}" -eq 0 ]]; then
-              echo "No scoped UI files found for $source_sha" >&2
+              echo "No scoped UI source files found in $root" >&2
               return 1
             fi
-            (cd "$root" && node tools/graph-maestro-ui.mjs "${args[@]}" --source-revision "$source_sha" --output "$output")
+            (cd "$root" && node tools/graph-maestro-ui.mjs "${args[@]}" --output "$GITHUB_WORKSPACE/$output")
           }
 
-          if [[ -n "$PROTOTYPE_SHA" ]] && ! git notes --ref=refs/notes/ui-graphs-v2 show "$PROTOTYPE_SHA" >/dev/null 2>&1; then
-            prototype_root="$RUNNER_TEMP/maestro-ui-prototype"
-            git worktree add --detach "$prototype_root" "$PROTOTYPE_SHA"
-            mkdir -p "$prototype_root/tools"
-            cp tools/graph-maestro-ui.mjs "$prototype_root/tools/graph-maestro-ui.mjs"
-            ln -s "$GITHUB_WORKSPACE/node_modules" "$prototype_root/node_modules"
-            generate_graph "$PROTOTYPE_SHA" "$prototype_root" "$RUNNER_TEMP/prototype-ui.ttl"
-            git notes --ref=refs/notes/ui-graphs-v2 add -F "$RUNNER_TEMP/prototype-ui.ttl" "$PROTOTYPE_SHA"
-            git worktree remove --force "$prototype_root"
+          if [[ "$SOURCE_BRANCH" == "main" ]]; then
+            prototype_file="graph/ui/versions/prototype-$SOURCE_SHA.ttl"
+            if [[ ! -f "$prototype_file" ]]; then
+              generate_graph "$GITHUB_WORKSPACE" "$prototype_file"
+            fi
           else
-            echo "Prototype note already exists or no parent revision is available."
+            PROTOTYPE_SHA="$(git merge-base "$SOURCE_SHA" origin/main)"
+            prototype_file="graph/ui/versions/prototype-$PROTOTYPE_SHA.ttl"
+            candidate_file="graph/ui/versions/candidate-$SOURCE_SHA.ttl"
+            if [[ ! -f "$prototype_file" ]]; then
+              prototype_root="$RUNNER_TEMP/maestro-ui-prototype"
+              git worktree add --detach "$prototype_root" "$PROTOTYPE_SHA"
+              mkdir -p "$prototype_root/tools"
+              cp tools/graph-maestro-ui.mjs "$prototype_root/tools/graph-maestro-ui.mjs"
+              ln -s "$GITHUB_WORKSPACE/node_modules" "$prototype_root/node_modules"
+              generate_graph "$prototype_root" "$prototype_file"
+              git worktree remove --force "$prototype_root"
+            fi
+            if [[ ! -f "$candidate_file" ]]; then
+              generate_graph "$GITHUB_WORKSPACE" "$candidate_file"
+            fi
           fi
 
-          if ! git notes --ref=refs/notes/ui-graphs-v2 show "$SOURCE_SHA" >/dev/null 2>&1; then
-            generate_graph "$SOURCE_SHA" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/candidate-ui.ttl"
-            git notes --ref=refs/notes/ui-graphs-v2 add -F "$RUNNER_TEMP/candidate-ui.ttl" "$SOURCE_SHA"
+          if ! git diff --quiet -- graph/ui/versions; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add graph/ui/versions
+            git commit -m "chore(ui-graph): snapshot source revision"
+            git push origin "HEAD:$TARGET_BRANCH"
           else
-            echo "Candidate note already exists for $SOURCE_SHA; preserving immutable snapshot."
+            echo "Immutable graph snapshots already exist; no files changed."
           fi
-
-          note_refs=()
-          for ref in refs/notes/ui-graphs-v1 refs/notes/ui-graphs-v2; do
-            if git show-ref --verify --quiet "$ref"; then note_refs+=("$ref:$ref"); fi
-          done
-          if [[ "${#note_refs[@]}" -gt 0 ]]; then git push origin "${note_refs[@]}"; fi

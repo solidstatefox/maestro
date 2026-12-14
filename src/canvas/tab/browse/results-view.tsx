@@ -205,7 +205,7 @@ export function BrowseResults({ results, seenUris, selectedUri, expandedUris, se
                     pane with its established ElapsedStatus timer. They cannot
                     replace controls, swallow errors or launch requests. */}
                 {!results.length && !searchError && endpointReady && isLoading && !facetHoverPreview && (
-                  <div aria-hidden="true" className="px-2 pb-3">
+                  <div aria-hidden="true" className="contents">
                     {[0, 1, 2].map(index => <ResultCardFixture key={index}>
                       <div className="flex items-start gap-2 p-3">
                         <div className="min-w-0 flex-1">

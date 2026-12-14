@@ -1,21 +1,22 @@
-# Versioned Maestro UI graphs
+# Versioned Maestro UI graph archive
 
-Immutable, scoped UI source graphs are preserved here. File names include the actual source commit represented by each graph:
+These files are retained as legacy import copies while their exact source-commit snapshots are migrated to Git notes.
 
 - `prototype-76e6ac00b287f359b9be9cc0be7b2fab40f77645.ttl` — pinned prototype baseline.
 - `candidate-fd84b4e930dd442f88bbcff89d38c985e256a53f.ttl` — candidate for the numeric/temporal facet plumbing change.
 
-Both graph roots record their own `ui:sourceRevision` and the same explicit four-file extraction scope:
+Both roots record their own `ui:sourceRevision` and the original four-file extraction scope:
 
 - `src/canvas/left/filter.tsx`
 - `src/canvas/left/filter-pane.tsx`
 - `src/canvas/left/personal-date-facet.tsx`
 - `src/canvas/left/personal-numeric-facet.tsx`
 
-The candidate is a source snapshot, not approval. The user loads accumulated versions into the Personal Graph and ranks each candidate against the prototype.
+Canonical migrated copies are stored in `refs/notes/ui-graphs-v1`. New scoped prototype/candidate snapshots are stored in `refs/notes/ui-graphs-v2`, attached to exact source commits. Export with:
 
-## Current candidate comparison note
+```sh
+git notes --ref=refs/notes/ui-graphs-v1 show <source-commit> > <source-commit>.ttl
+git notes --ref=refs/notes/ui-graphs-v2 show <source-commit> > <source-commit>.ttl
+```
 
-The current prototype and candidate contain 1,786 triples each. After normalizing away source-line metadata and the source-revision literal, the remaining component, JSX, attribute, CSS-class, and composition statements match. The observed graph delta is limited to source-line/source-start-line metadata and source revision; this is consistent with a plumbing change that does not intentionally alter rendered UI. Do not treat this static comparison as the user's approval or as a substitute for their Personal Graph Resemblance query.
-
-Never overwrite an existing prototype or candidate. Add new source-revision-named files for later changes.
+Do not overwrite notes or delete these archive files until migration is verified. `main` is the approval authority; its merge-result commit receives its own snapshot.

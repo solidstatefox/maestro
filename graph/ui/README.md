@@ -54,7 +54,7 @@ Do not modify the approved baseline graph while preparing a UI change.
 
 1. Identify the exact source files to touch. Generate the prototype graph scoped only to those files, and preserve its actual source commit ID.
 2. Extract the prototype graph's relevant component, instance, CSS-class, and attribute fields into the prototype form. Author the graph blank node and the FCT `<query>` against that blank node. Add explicit `<axis>` elements for every scored predicate; use exact-match semantics unless a predicate policy below overrides it. The normal FCT compiler strips axis metadata from the data query.
-3. Generate the candidate graph from the proposed source commit, preserving both graphs under `graph/ui/versions/`.
+3. Generate the candidate graph from the proposed source commit and attach it to that commit with `refs/notes/ui-graphs-v2`.
 
    ```powershell
    npm.cmd run ui:graph:candidate
@@ -62,7 +62,7 @@ Do not modify the approved baseline graph while preparing a UI change.
 
    This writes `graph/ui/candidate/maestro-ui.ttl`.
 4. Load the accumulated prototype and candidate versions into the user's Personal Graph and run the Resemblance query. Compare component identity, composition, JSX attributes, class-token sets, and CSS selector/declaration changes.
-5. Present the candidate graph and resemblance-query results. Do not commit/merge a visible UI divergence until the user explicitly approves it.
+5. Export the candidate note for Personal Graph import, then present actual resemblance-query results. A feature candidate is not approval; `main` is the sole approval authority. Snapshot the exact merge-result commit separately.
 6. UI graphs are the regression evidence. Do not add or run test cases for this workflow. Builds, type checks, lint, graph generation, and other non-test verification remain allowed.
 7. Preserve every version; never overwrite a prototype or candidate file. After approval, promote the accepted source graph according to the repository's normal review process.
 

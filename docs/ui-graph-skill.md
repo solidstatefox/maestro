@@ -14,7 +14,7 @@ Use versioned, source-derived RDF UI graphs as Maestro's regression and review e
 6. By default, axes use the existing exact-match semantics: verify the registered `mui:OntologicalDistance` and `mui:ExactMatchNormalization` identifiers in the active Tensor registry before authoring.
 7. Apply the UI string metric policy below where it overrides exact match.
 8. Generate a candidate UI graph from the proposed source state. Its dataset root must record the actual source commit SHA.
-9. Preserve prototype and candidate files under `graph/ui/versions/`. Never overwrite or silently regenerate an existing version.
+9. Attach immutable prototype and candidate graph content to the exact source commit with Git notes. Never overwrite an existing note.
 10. Load accumulated versions into the user's Personal Graph and run the user's Resemblance query. Present the candidate graph and query results for review.
 11. Ask for explicit user approval before committing or merging a visible UI divergence. A candidate graph is evidence for review, not approval.
 12. Keep the normal FCT compiler contract: axis metadata belongs under `<axis>` and is stripped from the data query. Tensor prototype authoring itself performs no RDF graph writes.

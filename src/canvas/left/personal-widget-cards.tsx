@@ -507,10 +507,10 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                               const valueInputId = `personal-facet-value-${personalWidgets.indexOf(widget)}-${valueIndex}`;
                               const valueLabel = numericLabelByLexical.get(value.uri) || value.title || (value.termType === "uri" ? toLabel(value.uri, "OBJECT") : value.uri);
                               const binding = groupValueBinding(value);
-                              return <div key={facetValueKey(value)} className="flex w-full items-start gap-2 rounded-md px-2 py-0.5 text-sm">
+                              return <div key={facetValueKey(value)} className="flex w-full items-center gap-2 rounded-md px-2 py-0.5 text-sm">
                                 <input id={valueInputId} type="checkbox" checked disabled={widget.loading}
                                   onChange={() => changeFacetValue({ text: binding.text, datatype: binding.datatype, ...(binding.lang ? { lang: binding.lang } : {}) }, false)}
-                                  aria-label={`Unselect ${valueLabel}`} className="mt-0.5 size-4 shrink-0 accent-current"/>
+                                  aria-label={`Unselect ${valueLabel}`} className="size-4 shrink-0 accent-current"/>
                                 <span className="min-w-0 flex-1 break-words">{valueLabel}</span>
                                 <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{facetMembershipCount(value) === undefined ? "—" : shortenCount(facetMembershipCount(value)!)}</span>
                               </div>;
@@ -544,7 +544,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                           <div
                             key={facetValueKey(value)}
                             aria-disabled={widget.loading || undefined}
-                            className={`flex w-full items-start gap-2 rounded-md px-2 py-0.5 text-sm hover:bg-accent/50 ${isGroupByFacet ? "" : "cursor-pointer"} ${widget.loading ? "opacity-45" : ""}`}
+                            className={`flex w-full items-center gap-2 rounded-md px-2 py-0.5 text-sm hover:bg-accent/50 ${isGroupByFacet ? "" : "cursor-pointer"} ${widget.loading ? "opacity-45" : ""}`}
                           >
                             <input
                               id={valueInputId}
@@ -561,7 +561,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                                 );
                               }}
                               aria-label={`Bind ${facetPropertyLabel(widget.uri)} to ${value.termType === "uri" ? toLabel(value.uri, "OBJECT") : value.title || value.uri}`}
-                              className="mt-0.5 size-4 shrink-0 accent-current aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40"
+                              className="size-4 shrink-0 accent-current aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40"
                               aria-invalid={isZeroCount ? true : undefined}
                             />
                             <FacetItemDecoration direction={alias?.target.name === "property-of" ? "reverse" : "forward"} iri={widget.uri} value={facetValueKey(value)} anchorId={alias?.id}/>

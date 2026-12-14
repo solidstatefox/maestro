@@ -1,8 +1,9 @@
-name: Maestro UI graph versions
+name: Maestro UI graph snapshots
 
 on:
   push:
     branches:
+      - main
       - feat/selected-maestro-todos-20261205
     paths:
       - "src/**"
@@ -16,7 +17,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: maestro-ui-graph-${{ github.ref }}
+  group: maestro-ui-graph-notes
   cancel-in-progress: false
 
 jobs:
@@ -24,10 +25,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: Check out the pushed branch
+      - name: Check out the exact source revision
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: true
 
@@ -37,71 +38,91 @@ jobs:
           node-version: "24"
           cache: npm
 
-      - name: Install locked dependencies
+      - name: Install locked graph-generator dependencies
         run: npm ci
 
-      - name: Generate immutable prototype and candidate graphs
+      - name: Generate immutable UI graph notes
         shell: bash
         env:
-          PROTOTYPE_SHA: 76e6ac00b287f359b9be9cc0be7b2fab40f77645
           SOURCE_SHA: ${{ github.sha }}
+          SOURCE_BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          for ref in refs/notes/ui-graphs-v1 refs/notes/ui-graphs-v2; do
+            if git ls-remote --exit-code origin "$ref" >/dev/null 2>&1; then
+              git fetch origin "+$ref:$ref"
+            fi
+          done
+
+          # Migrate existing version files to legacy notes without deleting
+          # them. Each note is attached to the exact source commit in its name.
+          shopt -s nullglob
+          for graph in graph/ui/versions/*.ttl; do
+            name="${graph##*/}"
+            if [[ "$name" =~ ^(prototype|candidate)-([0-9a-f]{40})\.ttl$ ]]; then
+              source_sha="${BASH_REMATCH[2]}"
+              if git cat-file -e "$source_sha^{commit}" 2>/dev/null; then
+                if ! git notes --ref=refs/notes/ui-graphs-v1 show "$source_sha" >/dev/null 2>&1; then
+                  git notes --ref=refs/notes/ui-graphs-v1 add -F "$graph" "$source_sha"
+                fi
+              else
+                echo "Legacy graph source commit unavailable; retaining file: $graph"
+              fi
+            fi
+          done
+
           SCOPE=(
             src/canvas/left/filter.tsx
             src/canvas/left/filter-pane.tsx
             src/canvas/left/personal-date-facet.tsx
             src/canvas/left/personal-numeric-facet.tsx
+            src/canvas/top/appbar-pane.tsx
+            src/canvas/left/personal-widget-cards.tsx
+            src/canvas/left/pane-navigation.tsx
+            src/canvas/tab/browse/results-view.tsx
           )
-          mkdir -p graph/ui/versions
-          if [[ -n "$PROTOTYPE_SHA" && "$PROTOTYPE_SHA" != "0000000000000000000000000000000000000000" ]]; then
-            PROTOTYPE="graph/ui/versions/prototype-$PROTOTYPE_SHA.ttl"
-            if [[ ! -f "$PROTOTYPE" ]]; then
-              git worktree add --detach /tmp/maestro-ui-prototype "$PROTOTYPE_SHA"
-              mkdir -p /tmp/maestro-ui-prototype/tools
-              cp tools/graph-maestro-ui.mjs /tmp/maestro-ui-prototype/tools/graph-maestro-ui.mjs
-              ln -s "$GITHUB_WORKSPACE/node_modules" /tmp/maestro-ui-prototype/node_modules
-              cd /tmp/maestro-ui-prototype
-              ARGS=()
-              for file in "${SCOPE[@]}"; do
-                if [[ -f "$file" ]]; then ARGS+=(--file "$file"); fi
-              done
-              node tools/graph-maestro-ui.mjs "${ARGS[@]}" --source-revision "$PROTOTYPE_SHA" --output "$GITHUB_WORKSPACE/$PROTOTYPE"
-              cd "$GITHUB_WORKSPACE"
-              git worktree remove --force /tmp/maestro-ui-prototype
-            fi
-          fi
-          CANDIDATE="graph/ui/versions/candidate-$SOURCE_SHA.ttl"
-          ARGS=()
-          for file in "${SCOPE[@]}"; do
-            if [[ -f "$file" ]]; then ARGS+=(--file "$file"); fi
-          done
-          node tools/graph-maestro-ui.mjs "${ARGS[@]}" --source-revision "$SOURCE_SHA" --output "$CANDIDATE"
 
-      - name: Preserve graph versions and update history
-        shell: bash
-        run: |
-          set -euo pipefail
-          cat > graph/ui/versions/README.md <<'EOF'
-          # Versioned Maestro UI graphs
-
-          Immutable, scoped UI source graphs are stored here. File names include the
-          actual source commit represented by the graph:
-
-          - `prototype-<source-commit>.ttl`: source state before a proposed change.
-          - `candidate-<source-commit>.ttl`: proposed source state.
-
-          Each graph root records `ui:sourceRevision` and its exact extraction scope.
-          Never overwrite a version. Load accumulated versions into the Personal Graph
-          and compare each candidate against its prototype with the approved
-          Resemblance query before accepting visible UI divergence.
-          EOF
-          if [[ -n "$(git status --porcelain -- graph/ui/versions)" ]]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add graph/ui/versions
-            git commit -m "chore(ui): preserve versioned prototype and candidate graphs"
-            git push origin "HEAD:$GITHUB_REF_NAME"
+          if [[ "$SOURCE_BRANCH" == "main" ]]; then
+            PROTOTYPE_SHA="$(git rev-parse "$SOURCE_SHA^1" 2>/dev/null || true)"
           else
-            echo "Versioned UI graphs are already preserved."
+            PROTOTYPE_SHA="$(git merge-base "$SOURCE_SHA" origin/main)"
           fi
+
+          generate_graph() {
+            local source_sha="$1" root="$2" output="$3"
+            local args=()
+            for file in "${SCOPE[@]}"; do
+              if [[ -f "$root/$file" ]]; then args+=(--file "$file"); fi
+            done
+            if [[ "${#args[@]}" -eq 0 ]]; then
+              echo "No scoped UI files found for $source_sha" >&2
+              return 1
+            fi
+            (cd "$root" && node tools/graph-maestro-ui.mjs "${args[@]}" --source-revision "$source_sha" --output "$output")
+          }
+
+          if [[ -n "$PROTOTYPE_SHA" ]] && ! git notes --ref=refs/notes/ui-graphs-v2 show "$PROTOTYPE_SHA" >/dev/null 2>&1; then
+            prototype_root="$RUNNER_TEMP/maestro-ui-prototype"
+            git worktree add --detach "$prototype_root" "$PROTOTYPE_SHA"
+            mkdir -p "$prototype_root/tools"
+            cp tools/graph-maestro-ui.mjs "$prototype_root/tools/graph-maestro-ui.mjs"
+            ln -s "$GITHUB_WORKSPACE/node_modules" "$prototype_root/node_modules"
+            generate_graph "$PROTOTYPE_SHA" "$prototype_root" "$RUNNER_TEMP/prototype-ui.ttl"
+            git notes --ref=refs/notes/ui-graphs-v2 add -F "$RUNNER_TEMP/prototype-ui.ttl" "$PROTOTYPE_SHA"
+            git worktree remove --force "$prototype_root"
+          else
+            echo "Prototype note already exists or no parent revision is available."
+          fi
+
+          if ! git notes --ref=refs/notes/ui-graphs-v2 show "$SOURCE_SHA" >/dev/null 2>&1; then
+            generate_graph "$SOURCE_SHA" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/candidate-ui.ttl"
+            git notes --ref=refs/notes/ui-graphs-v2 add -F "$RUNNER_TEMP/candidate-ui.ttl" "$SOURCE_SHA"
+          else
+            echo "Candidate note already exists for $SOURCE_SHA; preserving immutable snapshot."
+          fi
+
+          note_refs=()
+          for ref in refs/notes/ui-graphs-v1 refs/notes/ui-graphs-v2; do
+            if git show-ref --verify --quiet "$ref"; then note_refs+=("$ref:$ref"); fi
+          done
+          if [[ "${#note_refs[@]}" -gt 0 ]]; then git push origin "${note_refs[@]}"; fi

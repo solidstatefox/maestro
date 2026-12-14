@@ -76,6 +76,41 @@ function pendingQueryAddress(query: PendingMaestroQuery): { text: string; detail
 }
 
 
+/** Sort initialization observations by their actual lifecycle event. Later
+ * events (especially dispatch) appear first; this is display-only ordering. */
+const INITIALIZATION_LIFECYCLE_ORDER: Record<InitializationQueryDetail["stage"], number> = {
+  "initialization-lock": 0,
+  "digest-lock": 1,
+  preparing: 2,
+  sent: 3,
+  queued: 4,
+  dispatched: 5,
+};
+function orderedInitializationQueries(queries: readonly InitializationQueryDetail[]) {
+  return [...queries].sort((a, b) =>
+    INITIALIZATION_LIFECYCLE_ORDER[b.stage] - INITIALIZATION_LIFECYCLE_ORDER[a.stage] ||
+    b.stageAt - a.stageAt || b.id - a.id);
+}
+function orderedPendingQueries(queries: readonly PendingMaestroQuery[]) {
+  const lifecyclePosition = (query: PendingMaestroQuery) => {
+    if (query.proxyDispatchConfirmed) return 4;
+    if (query.serverQueueIndex !== undefined && query.serverQueueIndex > 0) return 3;
+    if (query.state === "active") return 2;
+    if (query.state === "queued") return 1;
+    return 0;
+  };
+  return [...queries].sort((a, b) => {
+    const stage = lifecyclePosition(b) - lifecyclePosition(a);
+    if (stage) return stage;
+    if (lifecyclePosition(a) === 3) {
+      return (a.serverQueueIndex ?? Number.MAX_SAFE_INTEGER) -
+        (b.serverQueueIndex ?? Number.MAX_SAFE_INTEGER) || b.id - a.id;
+    }
+    if (a.state === "queued" && b.state === "queued") return a.queueIndex - b.queueIndex || b.id - a.id;
+    return b.id - a.id;
+  });
+}
+
 /** Ticks only while the tooltip section is mounted. Waiting/dispatch stages
  * are transport observations, never a React execution permission. */
 function InitializationQueryRows({ queries }: { queries: readonly InitializationQueryDetail[] }) {
@@ -87,7 +122,7 @@ function InitializationQueryRows({ queries }: { queries: readonly Initialization
   const seconds = (ms: number) => `${(Math.max(0, ms) / 1000).toFixed(1)}s`;
   return <section className="pb-2" aria-label="Initialization queries">
     <div className="flex items-center gap-2 px-1 pb-1 text-xs font-semibold">Initialization <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">VIP · −2</span></div>
-    {queries.map(query => {
+    {orderedInitializationQueries(queries).map(query => {
       const stage = query.stage === "initialization-lock" ? "Waiting for initialization gate"
         : query.stage === "digest-lock" ? "Waiting for Digest lock"
         : query.stage === "queued" ? `Proxy queue #${query.queueIndex}`
@@ -568,7 +603,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                   {initializationQueries.length > 0 && <InitializationQueryRows queries={initializationQueries} />}
                   {showCancel && <section aria-label="Foreground presentation queries">
                     <div className="px-1 pb-2 text-xs font-semibold">{initializationQueries.length ? "Foreground presentation" : "Pending queries"}</div>
-                    {pendingQueryDetails.length ? pendingQueryDetails.map(query => {
+                    {pendingQueryDetails.length ? orderedPendingQueries(pendingQueryDetails).map(query => {
                       const name = friendlyQueryComponentName(query.label);
                       const address = pendingQueryAddress(query);
                       return <div key={query.id} className="flex items-center gap-2 border-t border-border/40 px-1 py-1.5">

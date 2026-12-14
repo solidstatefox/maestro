@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/4e8a5646a9ba8500e09dce3f2e5190a157a90612/canvas/left> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/717ed084baa277489044ef9aac82caa1d7a1692a/canvas/left> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/left" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/4e8a5646a9ba8500e09dce3f2e5190a157a90612/canvas/left> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/4e8a5646a9ba8500e09dce3f2e5190a157a90612> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/717ed084baa277489044ef9aac82caa1d7a1692a/canvas/left> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/717ed084baa277489044ef9aac82caa1d7a1692a> .
 
-<https://maestro.openlinksw.com/source/file/4e8a5646a9ba8500e09dce3f2e5190a157a90612/src/canvas/left/derived-facet-button.tsx> a schema:SoftwareSourceCode ;
-  schema:name "derived-facet-button.tsx" ;
-  maestro:sourcePath "src/canvas/left/derived-facet-button.tsx" ;
+<https://maestro.openlinksw.com/source/file/717ed084baa277489044ef9aac82caa1d7a1692a/src/canvas/left/property-usage-widget.tsx> a schema:SoftwareSourceCode ;
+  schema:name "property-usage-widget.tsx" ;
+  maestro:sourcePath "src/canvas/left/property-usage-widget.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/4e8a5646a9ba8500e09dce3f2e5190a157a90612> ;
-  maestro:sha256 "0b88ad50601a1eda6253ec06df02720507df408291bd4959e7dab6b5be4cdb23" ;
-  maestro:byteLength "79155"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "1698"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/4e8a5646a9ba8500e09dce3f2e5190a157a90612/canvas/left> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/717ed084baa277489044ef9aac82caa1d7a1692a> ;
+  maestro:sha256 "ea2c20cf3cf34fabbb54e05d0f386531e6395bfe4e445e5538b11f6fd1142537" ;
+  maestro:byteLength "11527"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "174"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/717ed084baa277489044ef9aac82caa1d7a1692a/canvas/left> .
 
-<https://maestro.openlinksw.com/source/directory/4e8a5646a9ba8500e09dce3f2e5190a157a90612/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/4e8a5646a9ba8500e09dce3f2e5190a157a90612/src/canvas/left/derived-facet-button.tsx> .
+<https://maestro.openlinksw.com/source/directory/717ed084baa277489044ef9aac82caa1d7a1692a/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/717ed084baa277489044ef9aac82caa1d7a1692a/src/canvas/left/property-usage-widget.tsx> .

@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/4e8a5646a9ba8500e09dce3f2e5190a157a90612/canvas/utils> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/717ed084baa277489044ef9aac82caa1d7a1692a/canvas/utils> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/utils" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/4e8a5646a9ba8500e09dce3f2e5190a157a90612/canvas/utils> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/4e8a5646a9ba8500e09dce3f2e5190a157a90612> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/717ed084baa277489044ef9aac82caa1d7a1692a/canvas/utils> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/717ed084baa277489044ef9aac82caa1d7a1692a> .
 
-<https://maestro.openlinksw.com/source/file/4e8a5646a9ba8500e09dce3f2e5190a157a90612/src/canvas/utils/workspace-controller.tsx> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/717ed084baa277489044ef9aac82caa1d7a1692a/src/canvas/utils/workspace-controller.tsx> a schema:SoftwareSourceCode ;
   schema:name "workspace-controller.tsx" ;
   maestro:sourcePath "src/canvas/utils/workspace-controller.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/4e8a5646a9ba8500e09dce3f2e5190a157a90612> ;
-  maestro:sha256 "2245492d06aff25681933466094932208d2929f22cd0af66c5f444a1e67b0504" ;
-  maestro:byteLength "692650"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/717ed084baa277489044ef9aac82caa1d7a1692a> ;
+  maestro:sha256 "8c50ef2281997abb7ed135f0f4d9dc0f6108912a98611984119e8eb0905e0e56" ;
+  maestro:byteLength "692680"^^<http://www.w3.org/2001/XMLSchema#integer> ;
   maestro:lineCount "11665"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/4e8a5646a9ba8500e09dce3f2e5190a157a90612/canvas/utils> .
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/717ed084baa277489044ef9aac82caa1d7a1692a/canvas/utils> .
 
-<https://maestro.openlinksw.com/source/directory/4e8a5646a9ba8500e09dce3f2e5190a157a90612/canvas/utils> prov:hadMember <https://maestro.openlinksw.com/source/file/4e8a5646a9ba8500e09dce3f2e5190a157a90612/src/canvas/utils/workspace-controller.tsx> .
+<https://maestro.openlinksw.com/source/directory/717ed084baa277489044ef9aac82caa1d7a1692a/canvas/utils> prov:hadMember <https://maestro.openlinksw.com/source/file/717ed084baa277489044ef9aac82caa1d7a1692a/src/canvas/utils/workspace-controller.tsx> .

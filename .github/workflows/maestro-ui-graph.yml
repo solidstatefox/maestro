@@ -1,113 +1,49 @@
-name: Maestro UI graph snapshots
-
+name: Maestro source graph models
 on:
   push:
-    branches:
-      - main
-      - feat/selected-maestro-todos-20261205
+    branches: [main, feat/selected-maestro-todos-20261205]
     paths:
       - "src/**"
-      - "tools/graph-maestro-ui.mjs"
-      - "package.json"
-      - "package-lock.json"
+      - "tools/graph-maestro-source.mjs"
       - ".github/workflows/maestro-ui-graph.yml"
   workflow_dispatch:
-
 permissions:
   contents: write
-
 concurrency:
-  group: maestro-ui-graph-${{ github.ref }}
+  group: maestro-source-graph-${{ github.ref }}
   cancel-in-progress: false
-
 jobs:
   generate:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
-      - name: Check out the exact source revision
+      - name: Check out exact source revision
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: true
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-          cache: npm
-
-      - name: Install locked graph-generator dependencies
-        run: npm ci
-
-      - name: Generate immutable graph files for exact source commits
+      - name: Generate source models for changed directories
         shell: bash
         env:
           SOURCE_SHA: ${{ github.sha }}
-          SOURCE_BRANCH: ${{ github.ref_name }}
           TARGET_BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          git fetch origin main
-          SCOPE=(
-            src/canvas/left/filter.tsx
-            src/canvas/left/filter-pane.tsx
-            src/canvas/left/personal-date-facet.tsx
-            src/canvas/left/personal-numeric-facet.tsx
-            src/canvas/top/appbar-pane.tsx
-            src/canvas/left/personal-widget-cards.tsx
-            src/canvas/left/pane-navigation.tsx
-            src/canvas/tab/browse/results-view.tsx
-          )
-          mkdir -p graph/ui/versions
-
-          generate_graph() {
-            local root="$1" output="$2"
-            local args=()
-            for file in "${SCOPE[@]}"; do
-              if [[ -f "$root/$file" ]]; then args+=(--file "$file"); fi
-            done
-            if [[ "${#args[@]}" -eq 0 ]]; then
-              echo "No scoped UI source files found in $root" >&2
-              return 1
-            fi
-            (cd "$root" && node tools/graph-maestro-ui.mjs "${args[@]}" --output "$GITHUB_WORKSPACE/$output")
-          }
-
-          if [[ "$SOURCE_BRANCH" == "main" ]]; then
-            prototype_file="graph/ui/versions/prototype-$SOURCE_SHA.ttl"
-            if [[ ! -f "$prototype_file" ]]; then
-              generate_graph "$GITHUB_WORKSPACE" "$prototype_file"
-            fi
-          else
-            PROTOTYPE_SHA="$(git merge-base "$SOURCE_SHA" origin/main)"
-            prototype_file="graph/ui/versions/prototype-$PROTOTYPE_SHA.ttl"
-            candidate_file="graph/ui/versions/candidate-$SOURCE_SHA.ttl"
-            if [[ ! -f "$prototype_file" ]]; then
-              prototype_root="$RUNNER_TEMP/maestro-ui-prototype"
-              git worktree add --detach "$prototype_root" "$PROTOTYPE_SHA"
-              mkdir -p "$prototype_root/tools"
-              cp tools/graph-maestro-ui.mjs "$prototype_root/tools/graph-maestro-ui.mjs"
-              ln -s "$GITHUB_WORKSPACE/node_modules" "$prototype_root/node_modules"
-              generate_graph "$prototype_root" "$prototype_file"
-              git worktree remove --force "$prototype_root"
-            fi
-            if [[ ! -f "$candidate_file" ]]; then
-              generate_graph "$GITHUB_WORKSPACE" "$candidate_file"
-            fi
+          mapfile -t FILES < <(git diff --name-only "${SOURCE_SHA}^1" "${SOURCE_SHA}" -- src | sort -u)
+          if [[ "${#FILES[@]}" -eq 0 ]]; then
+            echo "No src/ files changed in this commit."
+            exit 0
           fi
-
-          if [[ -n "$(git status --porcelain -- graph/ui/versions)" ]]; then
+          ARGS=()
+          for file in "${FILES[@]}"; do ARGS+=(--file "$file"); done
+          node tools/graph-maestro-source.mjs --commit "$SOURCE_SHA" "${ARGS[@]}"
+          if [[ -n "$(git status --porcelain -- graph/src)" ]]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add graph/ui/versions
-            git commit -m "chore(ui-graph): snapshot source revision"
-            # Other source/docs commits may land while the graph is generated.
-            # Rebase the immutable snapshot commit onto the latest branch tip.
+            git add graph/src
+            git commit -m "chore(source-graph): model changed source directories"
             git fetch origin "$TARGET_BRANCH"
             git rebase "origin/$TARGET_BRANCH"
             git push origin "HEAD:$TARGET_BRANCH"
-          else
-            echo "Immutable graph snapshots already exist; no files changed."
           fi

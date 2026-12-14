@@ -30,7 +30,7 @@ import { shortenCount } from "@/lib/utils";
 import { facetPropertyLabel } from "@/lib/facet-property-label";
 import { dynamicUiComponentUrn } from "@/lib/maestro-ui-component-ids";
 
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ProviderIcon } from "@/components/ui/provider-icon";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { FACET_ITEM_GAP_CLASS } from "@/canvas/left/facet-layout";
@@ -126,6 +126,10 @@ function imageFacetSource(value: FctResult): string | null {
 
 
 
+function PersonalFacetCardsGrid({ children }: { children: ReactNode }) {
+  return <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">{children}</div>;
+}
+
 import type { PersonalWidgetCardsWorkspace } from "@/canvas/controllers/workspace-interfaces";
 export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: PersonalWidgetCardsWorkspace; layout: "column" | "grid"; temporal?: {
   providers: Map<string, TemporalFacetProvider[]>;
@@ -154,14 +158,9 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
   // graph. Public FCT facets work when signed out; only mui:Providers and
   // personal-store actions are gated by the XState access capability.
   const { FACET_PAGE_SIZE, activeLeafId, activePropertyFilters, autoConfiguredFacetKeys, beginFacetHoverPreview, clearTutorialPreview, guardedDeleteQueryNode, endpointReadyForQuery, facetHoverPreview, groupByOptions, navigateIntoRelationship, navigateToPropertyPath, personalWidgetCardRefs, personalWidgets, queryTree, scrollToGroupForFacetValue, setCentralTab, setGroupByPropertyUri, setNodeAttribute, setPropertyValue, workspaceTab } = workspace;
+    const CardsWrapper = layout === "column" ? Fragment : PersonalFacetCardsGrid;
     return (
-      <div
-        className={
-          layout === "column"
-            ? "flex flex-col gap-3"
-            : "grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
-        }
-      >
+      <CardsWrapper>
         {personalWidgets.filter(widget => !(Boolean(workspace.viewProvider) && widget.uri === "gttp://ggg.maestro.ecosys/ns/ui#status"))
           // A ribbon/query replacement is synchronous; widget reconciliation is
           // an effect. Do not compile an old transported anchor against a new
@@ -607,6 +606,6 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
           </FacetProviderProgress>
           );
         })}
-      </div>
+      </CardsWrapper>
     );
   }

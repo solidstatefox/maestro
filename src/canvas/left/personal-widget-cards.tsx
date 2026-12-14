@@ -6,15 +6,12 @@ import { ElapsedStatus } from "@/components/ui/elapsed-status";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { retryMaestroComponent } from "@/lib/maestro-component-retry";
 import { OrUidLabel } from "@/components/ui/or-uid-label";
-import { NumericFacetContent, compileNumericFacetDomain } from "@/canvas/left/personal-numeric-facet";
 import { NamedRegexCreateButton, NamedRegexList } from "@/canvas/left/named-regex-facet";
 import { FacetProviderIndicator, FacetProviderProgress } from "@/canvas/diagnostics/facet-provider-progress";
 import type { FacetProviderActivity } from "@/lib/app-lifecycle/facet-provider-progress";
 import { PersonalFacetButtonTray } from "@/canvas/left/derived-facet-button";
 import { PersonalTagCloud } from "@/canvas/left/personal-tag-cloud";
-import { formatNumericFacetLabels } from "@/lib/numeric-facet-format";
-import { isCoercibleNumericLexical } from "@/lib/virtuoso-numeric-coercion";
-import { TemporalFacetContent, type TemporalFacetProvider, type NumericFacetProvider, type TagCloudFacetProvider } from "@/canvas/left/personal-date-facet";
+import type { TagCloudFacetProvider } from "@/canvas/left/personal-date-facet";
 
 import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
 import { QueryInspectorButton } from "@/canvas/utils/query-inspector";
@@ -44,8 +41,6 @@ import { Bot, CircleSlash, Trash2, UsersRound, Code2, Palette, Regex, Braces, Pi
 import hljs from "highlight.js/lib/core";
 import xmlLanguage from "highlight.js/lib/languages/xml";
 import sqlLanguage from "highlight.js/lib/languages/sql";
-import { ordinaryFctExecutionTree } from "@/lib/fct-execution-tree";
-import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
 import { serializeFctQuery, createPersonalFacetValuesQuery } from "@/lib/fct-query-api";
 import { activeTransportedFacets, sameTransportedFacetIdentity } from "@/lib/fct-facet-alias";
 import type { FctQueryNode } from "@/lib/fct-query-api";
@@ -197,38 +192,20 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
             { limit: workspace.leftWidgetLimits.personalFacets, offset: 0 }, undefined, valueRelationship.href));
           // Provider registries use RDF IRIs; keep widget.uri unchanged for FCT writes.
           const widgetPropertyIri = fctQueryIriContext(serializeFctQuery(queryTree)).expand(widget.uri);
-          const numericProviders = (temporal?.numericProviders ?? []).filter(provider =>
-            (boundNode?.id ? provider.eligibleNodes?.includes(boundNode.id) ?? false : provider.eligibleProperties?.includes(widgetPropertyIri)) &&
-            provider.projections.some(p => p.alias === "min") &&
-            provider.projections.some(p => p.alias === "max"));
-          // The datatype probe is over the complete list scope, not the visible page.
-          // Verify the actual relocated view is on the same canonical relationship.
-          const evidenceDoc = widget.nativeFiniteEvidence && widget.valuesQueryXml && widget.datatypeEvidenceScope === temporal?.queryXml && widget.datatypeEvidenceScope === serializeFctQuery(ordinaryFctExecutionTree(queryTree)) && !widget.loading && !widget.error && !alias && boundNode &&
-            new DOMParser().parseFromString(widget.valuesQueryXml, "application/xml");
-          const evidenceView = evidenceDoc ? Array.from(evidenceDoc.getElementsByTagName("*")).find(node=>node.localName==="view") : undefined;
-          const nativeFiniteScope = !!boundNode && evidenceView?.parentElement?.getAttribute("id") === boundNode.id;
           const discoveryQueries = temporal?.participating?.has(widgetPropertyIri) ? temporal.discoveryQueries ?? [] : [];
-          const tagCloudCandidate = temporal?.tagCloudProviders?.get(widgetPropertyIri);
-          const temporalProviders = temporal?.providers.get(widgetPropertyIri) ?? [];
-          const providerChoices = [
-            ...(tagCloudCandidate ? [{key:"tag-cloud|"+tagCloudCandidate.uri,family:"tag-cloud" as const,uri:tagCloudCandidate.uri,label:"Tag cloud",icon:tagCloudCandidate.icon}] : []),
-            ...temporalProviders.map(item=>({key:"temporal|"+item.uri,family:"temporal" as const,uri:item.uri,label:item.label || "Date/time range",icon:item.icon})),
-            ...(temporal?.onNumericRangeChange ? numericProviders.map(item=>({key:"numeric|"+item.uri,family:"numeric" as const,uri:item.uri,label:toLabel(item.uri),icon:item.icon})) : []),
-          ];
+          const facetProviders = temporal?.tagCloudProviders?.get(widgetPropertyIri) ? [temporal.tagCloudProviders.get(widgetPropertyIri)!] : [];
+          const providerChoices = facetProviders.map(item => ({
+            key: item.uri + "|" + (item.widget ?? ""),
+            family: "facet" as const,
+            uri: item.uri,
+            label: item.label || "Facet provider",
+            icon: item.icon,
+            widget: item.widget ?? "",
+          }));
           const selectedProviderChoice = providerChoices.find(item=>item.key===selectedProviders[widgetKey + "|provider"]) ?? providerChoices[0];
-          const tagCloudProvider = selectedProviderChoice?.family === "tag-cloud" ? tagCloudCandidate : undefined;
-          const temporalProvider = selectedProviderChoice?.family === "temporal"
-            ? temporalProviders.find(item=>item.uri===selectedProviderChoice.uri) : undefined;
-          const numericProvider = selectedProviderChoice?.family === "numeric"
-            ? numericProviders.find(item=>item.uri===selectedProviderChoice.uri) : undefined;
-          const providerDiscoveryQueries = discoveryQueries.filter(item =>
-            selectedProviderChoice?.family === "tag-cloud" ? item.id === "tag-cloud"
-              : selectedProviderChoice?.family === "temporal" ? item.id === "calendar-path" || item.id === "calendar-datatype"
-                : selectedProviderChoice?.family === "numeric" ? item.id === "numeric" : false);
-          const numericDomain = numericProvider ? compileNumericFacetDomain(queryTree, widget.uri, numericProvider, boundNode, nativeFiniteScope) : null;
-          // Datatype evidence precedes provider selection; an empty or failed
-          // provider discovery must not hide the diagnostic that explains it.
-          const datatypeSparql = (()=>{try{return compileFctXmlToSparql(inspectorXml).datatypeEvidenceQuery;}catch{return undefined;}})();
+          const tagCloudProvider = selectedProviderChoice?.widget === "gttp://ggg.maestro.ui/widget/tag-cloud" ? selectedProviderChoice : undefined;
+          const providerDiscoveryQueries = discoveryQueries.filter(item => item.id === "facet-provider");
+          const providerFeatureKey = selectedProviderChoice ? widgetKey + "|" + selectedProviderChoice.key : "";
           const providerFeatureKey = selectedProviderChoice ? widgetKey + "|" + selectedProviderChoice.key : "";
           const providerEnabled = Boolean(selectedProviderChoice) && providerFeatures[providerFeatureKey] !== false;
           const provider = providerEnabled ? selectedProviderChoice?.uri ?? "" : "";
@@ -289,7 +266,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
               ? { boxShadow: "inset 0 0 0 1px rgb(168 85 247 / 0.85)", borderRadius: "0.375rem", ...(isGroupByFacet ? { borderColor: "rgb(168 85 247 / 0.9)" } : {}) }
               : undefined}
           >
-            <header className={`group/header flex flex-col border-b px-2 py-2 ${isGroupByFacet ? `rounded-t-md ${GROUP_BY_FACET_HIGHLIGHT_CLASSES}` : ""} ${facetHoverPreview?.kind === "facet" && facetHoverPreview.uri === widget.uri && facetHoverPreview.direction === "forward" ? "border-purple-500/80" : ""}`}>
+            <header className={`group/header flex items-start justify-between gap-2 border-b px-2 py-2 ${isGroupByFacet ? `rounded-t-md ${GROUP_BY_FACET_HIGHLIGHT_CLASSES}` : ""} ${facetHoverPreview?.kind === "facet" && facetHoverPreview.uri === widget.uri && facetHoverPreview.direction === "forward" ? "border-purple-500/80" : ""}`}>
               <div className="flex w-full min-w-0 items-center justify-between gap-2">
                 <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
                   <IncompleteWidgetIndicator source={`personal:${widgetKey}`} />
@@ -334,10 +311,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                       language="xml"
                       primaryTabLabel="XML"
                       executionScope={{tab:"shared",ribbon:"query"}}
-                      extraQueries={[...personalFacetInspectorQueries(inspectorXml, widget.valuesQuerySparql), ...(selectedProviderChoice?.family === "tag-cloud" && providerEnabled && tagCloudInspectorQueries[widgetKey] ? [{id:"tag-cloud-cooccurring-sparql",label:"Tag Cloud SPARQL",query:tagCloudInspectorQueries[widgetKey],filename:"tag-cloud-cooccurring.sparql",language:"sparql" as const,addr:queryTree.attributes.addr}] : []), ...(numericDomain ? [
-                        { id:"numeric-domain-xml", label:"Numeric XML", query:numericDomain.xml, filename:"numeric-domain.xml", language:"xml" as const },
-                        { id:"numeric-domain-sparql", label:"Numeric SPARQL", query:numericDomain.sparql || `# ${numericDomain.error}`, filename:"numeric-domain.sparql", language:"sparql" as const, addr:queryTree.attributes.addr, executable:!!numericDomain.sparql },
-                      ] : []), ...(datatypeSparql ? [{id:"numeric-datatype-sparql",label:"Datatype SPARQL",query:datatypeSparql,filename:"facet-datatype.sparql",language:"sparql" as const}] : []),
+                      extraQueries={[...personalFacetInspectorQueries(inspectorXml, widget.valuesQuerySparql), ...(selectedProviderChoice?.widget === "gttp://ggg.maestro.ui/widget/tag-cloud" && providerEnabled && tagCloudInspectorQueries[widgetKey] ? [{id:"tag-cloud-cooccurring-sparql",label:"Tag Cloud SPARQL",query:tagCloudInspectorQueries[widgetKey],filename:"tag-cloud-cooccurring.sparql",language:"sparql" as const,addr:queryTree.attributes.addr}] : []), 
                       ...(providerDiscoveryQueries.length && temporal?.queryXml ? [{id:"provider-scope-xml",label:"Provider scope XML",query:temporal.queryXml,filename:"provider-scope.xml",language:"xml" as const,executable:false}] : []),
                       ...providerDiscoveryQueries.map(item=>({id:`provider-discovery-${item.id}`,label:item.label,query:item.query,filename:`provider-discovery-${item.id}.sparql`,language:"sparql" as const,addr:item.addr,personalRead:true,executable:Boolean(item.addr)}))]}
                     /> },
@@ -378,7 +352,6 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                   {widget.loading ? <ElapsedStatus label="Updating…" category="personal" operationClock={temporal?.requests?.get(widgetKey)?.clock} /> : shortenCount(widget.values.length)}
                 </span>}
               </div>
-              <Tooltip><TooltipTrigger render={<p className="mt-1 w-full truncate text-xs text-muted-foreground">{widget.uri}</p>} /><TooltipContent>{widget.uri}</TooltipContent></Tooltip>
             </header>
             <div className="min-h-0 flex-1 overflow-auto p-2">
               {tagCloudProvider && providerEnabled && (
@@ -393,22 +366,8 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                     return next;
                   })} />
               )}
-              {temporal && temporalProvider && providerEnabled && (
-                <TemporalFacetContent
-                  key={`${temporalProvider.uri}:${widgetPropertyIri}`}
-                  provider={temporalProvider}
-                  scopeNodes={temporal.scopeNodes}
-                  queryXml={temporal.queryXml}
-                  onRangeChange={(_property, start, end, selection) => temporal.onRangeChange(widget.uri, start, end, selection)}
-                />
-              )}
-              <div className={numericProvider && temporal?.onNumericRangeChange && providerEnabled ? "flex w-full min-w-0 flex-nowrap items-start gap-2" : "contents"}>
-                {numericProvider && temporal?.onNumericRangeChange && providerEnabled && (
-                  <NumericFacetContent provider={numericProvider} tree={queryTree} property={widget.uri}
-                    selected={boundNode} nativeFiniteScope={nativeFiniteScope} onRangeChange={temporal.onNumericRangeChange} />
-                )}
-                <div className={numericProvider && temporal?.onNumericRangeChange && providerEnabled ? "min-w-0 flex-1" : "contents"}>
-              {((!tagCloudProvider || !providerEnabled) && (!temporalProvider || !providerEnabled)) && (
+              <div className="contents">
+              {(!tagCloudProvider || !providerEnabled) && (
                 <>
               {!widget.loading &&
                 !widget.error &&
@@ -418,7 +377,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                   </p>
                 )}
               {!widget.error &&
-                (widget.values.length > 0 || temporal?.numericProviders?.some(provider => boundNode?.id ? provider.eligibleNodes?.includes(boundNode.id) : provider.eligibleProperties?.includes(widgetPropertyIri))) &&
+                widget.values.length > 0 &&
                 (() => {
                   // Query XML is the source of truth for checked values. Read
                   // this property's <value> children from the active view scope
@@ -478,22 +437,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                     page * FACET_PAGE_SIZE,
                     (page + 1) * FACET_PAGE_SIZE,
                   );
-                  // Provider discovery already validated SHACL per property.
-                  // Do not infer eligibility from the current paged checkbox list
-                  // or from the View/Providers navigation state.
-                  // Only an approved numeric provider may turn a literal into a
-                  // numeric presentation choice. Mirror the FCT/SPARQL coercion
-                  // guard: a syntactically numeric but non-finite lexical value
-                  // must remain an ordinary RDF literal in the checkbox list.
-                  const numericValues = numericProvider
-                    ? orderedValues.filter(value => value.termType === "literal" && isCoercibleNumericLexical(value.uri))
-                    : [];
-                  const numericLabels = numericProvider
-                    ? formatNumericFacetLabels(numericValues.map(value => value.uri),
-                        typeof navigator !== "undefined" ? navigator.language : "en-US")
-                    : [];
-                  const numericLabelByLexical = new Map(numericValues
-                    .map((value, index) => [value.uri, numericLabels[index]] as const));
+                  const numericLabelByLexical = new Map<string, string>();
                   return (
                     <>
                       {queryFilter && <NamedRegexList relationship={queryFilter} />}
@@ -600,7 +544,6 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                 </>
               )}
                 </div>
-              </div>
             </div>
           </article>
           </FacetProviderProgress>

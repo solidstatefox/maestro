@@ -60,7 +60,7 @@ export const maestroProviderDiscoveryMachine = setup({
     DISCOVERY_PROVIDERS_RESOLVED: {
       guard: ({ context, event }) => context.requestKey === event.requestKey,
       actions: assign(({ context, event }) => ({
-        matches: { tags: event.providers },
+        matches: { providers: event.providers },
         validatedKey: context.applicabilityKey,
         providersResolved: true,
         positiveProperties: [...new Set(event.providers.map(item => item.property))],

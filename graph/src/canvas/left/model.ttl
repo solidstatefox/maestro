@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/175df5a28dd3b97ebd3bc041ccaa2699ced547f9/canvas/left> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/b61abcedc25bf84e9f3ac5f74783ba0a7a9634ef/canvas/left> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/left" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/175df5a28dd3b97ebd3bc041ccaa2699ced547f9/canvas/left> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/175df5a28dd3b97ebd3bc041ccaa2699ced547f9> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/b61abcedc25bf84e9f3ac5f74783ba0a7a9634ef/canvas/left> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/b61abcedc25bf84e9f3ac5f74783ba0a7a9634ef> .
 
-<https://maestro.openlinksw.com/source/file/175df5a28dd3b97ebd3bc041ccaa2699ced547f9/src/canvas/left/filter-pane.tsx> a schema:SoftwareSourceCode ;
-  schema:name "filter-pane.tsx" ;
-  maestro:sourcePath "src/canvas/left/filter-pane.tsx" ;
+<https://maestro.openlinksw.com/source/file/b61abcedc25bf84e9f3ac5f74783ba0a7a9634ef/src/canvas/left/personal-widget-cards.tsx> a schema:SoftwareSourceCode ;
+  schema:name "personal-widget-cards.tsx" ;
+  maestro:sourcePath "src/canvas/left/personal-widget-cards.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/175df5a28dd3b97ebd3bc041ccaa2699ced547f9> ;
-  maestro:sha256 "19c5098c328b87d9fd038617ebac2d1384c397b0213b77f627069a8cee1ab260" ;
-  maestro:byteLength "52352"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "562"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/175df5a28dd3b97ebd3bc041ccaa2699ced547f9/canvas/left> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/b61abcedc25bf84e9f3ac5f74783ba0a7a9634ef> ;
+  maestro:sha256 "8fb8e1c5db16f737e882853fe2599a3693027fc2530e916e8002e97da17bd2e0" ;
+  maestro:byteLength "41278"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "539"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/b61abcedc25bf84e9f3ac5f74783ba0a7a9634ef/canvas/left> .
 
-<https://maestro.openlinksw.com/source/directory/175df5a28dd3b97ebd3bc041ccaa2699ced547f9/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/175df5a28dd3b97ebd3bc041ccaa2699ced547f9/src/canvas/left/filter-pane.tsx> .
+<https://maestro.openlinksw.com/source/directory/b61abcedc25bf84e9f3ac5f74783ba0a7a9634ef/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/b61abcedc25bf84e9f3ac5f74783ba0a7a9634ef/src/canvas/left/personal-widget-cards.tsx> .

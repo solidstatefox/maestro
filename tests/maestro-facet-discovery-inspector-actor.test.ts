@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createMaestroProviderDiscoveryController, selectProviderMatches, type FacetDiscoveryQuery} from '../src/lib/app-lifecycle/providers';
-const query:FacetDiscoveryQuery={id:'facet-provider',label:'mui:Provider Numeric SPARQL',query:'SELECT ?provider WHERE {}',addr:'urn:personal/query@https://example.org/sparql-auth'};
+const query:FacetDiscoveryQuery={id:'facet-provider',label:'Personal facet provider discovery',query:'SELECT ?provider WHERE {}',addr:'urn:personal/query@https://example.org/sparql-auth'};
 test('discovery diagnostics are request-scoped, survive negative evidence, and grant no provider authority',()=>{
   const controller=createMaestroProviderDiscoveryController();controller.start();
   try {

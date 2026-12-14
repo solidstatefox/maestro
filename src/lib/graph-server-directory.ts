@@ -222,6 +222,16 @@ export async function ensureCourtesyDirectoryInPersonalGraphServer(directory: Gr
     return true;
   } catch (error) {
     signal?.throwIfAborted();
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    if (/Log in to use the personal graph server/i.test(errorMessage)) {
+      metadataDebug(requestId, "personal.ensure.skipped", {
+        digest: directory.courtesyDigest,
+        reason: "authentication-required",
+        retry: "next-authenticated-session",
+        errorMessage,
+      });
+      return false;
+    }
     metadataDebug(requestId, "personal.ensure.failed", {
       digest: directory.courtesyDigest,
       errorName: error instanceof Error ? error.name : "UnknownError",

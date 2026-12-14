@@ -142,15 +142,18 @@ const select = async (
   const requestBody = JSON.stringify({ addr: `@${endpoint}`, query });
   const requestDiagnostic = [
     "Request: POST /proxy/api/sparql",
+    `Request ID: ${requestId}`,
     `Endpoint: ${endpoint}`,
     "Content-Type: application/json",
     `Request body: ${requestBody}`,
   ].join("\n");
+  const requestId = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `metadata-${Date.now()}-${Math.random().toString(36).slice(2,10)}`;
   const response = await transport("/proxy/api/sparql", {
     method: "POST",
     headers: {
       "x-maestro-debug-source": "urn:maestro:component:GraphServerMetadata",
       "x-maestro-debug-component": "GraphServerMetadata",
+      "x-maestro-debug-request": requestId,
       "Content-Type": "application/json",
     },
     body: requestBody,
@@ -172,6 +175,7 @@ const select = async (
       responseHeaders ? `Response headers:\n${responseHeaders}` : "",
       raw ? `Response body:\n${raw}` : "Response body: <empty>",
     ].filter(Boolean).join("\n\n");
+    console.error("[MAESTRO-GRAPH-METADATA-PROBE]", { requestId, stage: "sparql.http-error", endpoint, status: response.status, statusText: response.statusText, query, requestBody, responseHeaders, responseBody: raw, diagnostic });
     throw new Error(diagnostic);
   }
 
@@ -179,6 +183,7 @@ const select = async (
   try {
     parsed = JSON.parse(raw) as SparqlResults;
   } catch (error) {
+    console.error("[MAESTRO-GRAPH-METADATA-PROBE]", { requestId, stage: "sparql.invalid-json", endpoint, status: response.status, query, requestBody, responseBody: raw, parserError: error instanceof Error ? error.message : String(error) });
     throw new Error([
       "Invalid SPARQL Results JSON returned by the graph server.",
       requestDiagnostic,

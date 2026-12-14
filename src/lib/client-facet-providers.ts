@@ -84,6 +84,12 @@ export function facetDatatypeEvidenceKey(properties:string[],evidence:Record<str
 export async function discoverClientFacetProviders(
   input:Input, signal?:AbortSignal, onTags?: (approvedTags: TagProviderMatch[]) => void, session?:FacetProviderReadSession, onPotential?: (matches:ProviderMatches)=>void, onFamily?: (family: "temporal"|"numeric", matches: ProviderMatches)=>void, onFailure?: (message:string)=>void, onQuery?: (query:FacetDiscoveryQuery)=>void,
 ):Promise<ProviderMatches>{
+  const discoveryRequestId = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `facet-${Date.now()}-${Math.random().toString(36).slice(2,10)}`;
+  const errorDiagnostic = (error: unknown) => {
+    const value = error as { name?: unknown; message?: unknown; stack?: unknown; status?: unknown; responseBody?: unknown };
+    return { errorName: error instanceof Error ? error.name : String(value?.name ?? "UnknownError"), errorMessage: error instanceof Error ? error.message : String(value?.message ?? error), errorStack: error instanceof Error ? value.stack ?? null : null, httpStatus: typeof value?.status === "number" ? value.status : null, responseBody: typeof value?.responseBody === "string" ? value.responseBody.slice(0, 12000) : null };
+  };
+  console.info("[MAESTRO-FACET-PROVIDER]", { requestId: discoveryRequestId, stage: "discovery.start", family: "DATE+NUMERIC", propertyCount: input.properties.length, nodeCount: input.nodes?.length ?? 0 });
   // Expand query-local CURIEs before VALUES generation and RDF-binding comparisons.
   const namespaceQueryXml=input.namespaceQueryXml??input.queryXml;
   const iriContext=fctQueryIriContext(namespaceQueryXml);
@@ -118,18 +124,23 @@ export async function discoverClientFacetProviders(
   const readSignal=session?.signal??signal;
   const once=<T,>(key:string,read:()=>Promise<T>)=>session?session.once(key,read):read();
   const ctx=await once("context",()=>personalContext());signal?.throwIfAborted();
+  console.info("[MAESTRO-FACET-PROVIDER]", { requestId: discoveryRequestId, stage: "context.ready", endpoint: ctx.addr, personalGraph: ctx.base });
   const select=(id:FacetDiscoveryQuery["id"],label:string,query:string)=>{
     signal?.throwIfAborted();
     onQuery?.({id,label,query,addr:ctx.addr});
     const family = id === "calendar-path" || id === "calendar-datatype" ? "DATE" : id === "numeric" ? "NUMERIC" : null;
-    if (family) facetProviderCheckpoint("02.PROVIDER_QUERY",family,"PASS",{source:id});
+    if (family) facetProviderCheckpoint("02.PROVIDER_QUERY",family,"PASS",{source:id,requestId:discoveryRequestId,endpoint:ctx.addr,query});
+    console.info("[MAESTRO-FACET-PROVIDER]", { requestId: discoveryRequestId, stage: "sparql.request", family: family ?? "TAG", queryId: id, label, endpoint: ctx.addr, query });
     return once(`select:${query}`,async()=>{
       try {
         const rows=await selectPersonal(query,ctx,readSignal,"client-facet-providers:discoverClientFacetProviders","view",{tab:"shared",ribbon:"query"});
-        if(family) facetProviderCheckpoint("03.PROVIDER_RESPONSE",family,"PASS",{source:id,count:rows.length});
+        if(family) facetProviderCheckpoint("03.PROVIDER_RESPONSE",family,"PASS",{source:id,requestId:discoveryRequestId,endpoint:ctx.addr,count:rows.length});
+        console.info("[MAESTRO-FACET-PROVIDER]", { requestId: discoveryRequestId, stage: "sparql.response", family: family ?? "TAG", queryId: id, endpoint: ctx.addr, rowCount: rows.length, status: "success" });
         return rows;
       } catch(error) {
-        if(family) facetProviderCheckpoint("03.PROVIDER_RESPONSE",family,"ERROR",{source:id});
+        const diagnostic = errorDiagnostic(error);
+        if(family) facetProviderCheckpoint("03.PROVIDER_RESPONSE",family,"ERROR",{source:id,requestId:discoveryRequestId,endpoint:ctx.addr,query,...diagnostic});
+        console.error("[MAESTRO-FACET-PROVIDER]", { requestId: discoveryRequestId, stage: "sparql.response.failed", family: family ?? "TAG", queryId: id, label, endpoint: ctx.addr, query, ...diagnostic });
         throw error;
       }
     });
@@ -181,7 +192,7 @@ export async function discoverClientFacetProviders(
   // Start the Tag Cloud lookup immediately. This provider is structurally
   // matched by the live facet property; unrelated Calendar/Numeric SHACL
   // probes must not delay or veto it. Its own approval is still mandatory.
-  const reportFailure=(family:string,error:unknown)=>{if(signal?.aborted)return;if(family==="Calendar")facetProviderCheckpoint("07.DISCOVERY_COMPLETE","DATE","ERROR",{reason:"discovery-exception"});if(family==="Numeric")facetProviderCheckpoint("07.DISCOVERY_COMPLETE","NUMERIC","ERROR",{reason:"discovery-exception"});browserLog.warn(`facet-provider.${family}-discovery.unavailable`,error);onFailure?.(`${family}: ${error instanceof Error?error.message:String(error)}`);};
+  const reportFailure=(family:string,error:unknown)=>{if(signal?.aborted)return;const diagnostic=errorDiagnostic(error);console.error("[MAESTRO-FACET-PROVIDER]",{requestId:discoveryRequestId,stage:"discovery.failed",family,endpoint:ctx.addr,...diagnostic});if(family==="Calendar"||family==="Calendar shape")facetProviderCheckpoint("07.DISCOVERY_COMPLETE","DATE","ERROR",{reason:"discovery-exception",requestId:discoveryRequestId,endpoint:ctx.addr,...diagnostic});if(family==="Numeric")facetProviderCheckpoint("07.DISCOVERY_COMPLETE","NUMERIC","ERROR",{reason:"discovery-exception",requestId:discoveryRequestId,endpoint:ctx.addr,...diagnostic});browserLog.warn(`facet-provider.${family}-discovery.unavailable`,error);onFailure?.(`${family}: ${error instanceof Error?error.message:String(error)}`);};
   const tagDiscovery = (async (): Promise<TagProviderMatch[]> => {
     try {
       const rows = await select("tag-cloud", "mui:Provider Tag Cloud SPARQL", `${prefixes} SELECT DISTINCT ?provider ?property ?icon WHERE { GRAPH <${graph}> {
@@ -293,7 +304,8 @@ export async function discoverClientFacetProviders(
   signal?.throwIfAborted();
   const approved=new Set(statuses.filter(p=>p.status==="Approved").map(p=>p.uri));
   const temporal=dates.filter(p=>approved.has(p.uri));
-  facetProviderCheckpoint("07.DISCOVERY_COMPLETE","DATE",temporal.length?"PASS":"FAIL",{candidateCount:dates.length,count:temporal.length});
+  facetProviderCheckpoint("07.DISCOVERY_COMPLETE","DATE",temporal.length?"PASS":"FAIL",{candidateCount:dates.length,count:temporal.length,requestId:discoveryRequestId,endpoint:ctx.addr});
+  console.info("[MAESTRO-FACET-PROVIDER]",{requestId:discoveryRequestId,stage:"activation.discovery.complete",family:"DATE",endpoint:ctx.addr,candidateCount:dates.length,approvedCount:temporal.length,providerUris:dates.map(item=>item.uri),approvedProviderUris:temporal.map(item=>item.uri),status:temporal.length?"ready":"no-approved-provider"});
   onFamily?.("temporal",{temporal,numeric:[],tags:[]});
   return {temporal,discovered:dates.map(p=>p.uri)};
   })().catch(error=>{reportFailure("Calendar",error);return {temporal:[],discovered:[]};});

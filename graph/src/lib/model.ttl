@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/6ae39d105dd1275f405869bcc989b9ce8e7636b6/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/d9d7ac4e25523e366f884d95d774edc6c45b78f4/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/6ae39d105dd1275f405869bcc989b9ce8e7636b6/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6ae39d105dd1275f405869bcc989b9ce8e7636b6> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/d9d7ac4e25523e366f884d95d774edc6c45b78f4/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/d9d7ac4e25523e366f884d95d774edc6c45b78f4> .
 
-<https://maestro.openlinksw.com/source/file/6ae39d105dd1275f405869bcc989b9ce8e7636b6/src/lib/fct-sparql-translator.ts> a schema:SoftwareSourceCode ;
-  schema:name "fct-sparql-translator.ts" ;
-  maestro:sourcePath "src/lib/fct-sparql-translator.ts" ;
+<https://maestro.openlinksw.com/source/file/d9d7ac4e25523e366f884d95d774edc6c45b78f4/src/lib/server-metadata.ts> a schema:SoftwareSourceCode ;
+  schema:name "server-metadata.ts" ;
+  maestro:sourcePath "src/lib/server-metadata.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6ae39d105dd1275f405869bcc989b9ce8e7636b6> ;
-  maestro:sha256 "6431c92f49020446913b34c20f1b4ea63c661d954c9fc94cf0cb4c75408c9c73" ;
-  maestro:byteLength "194021"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "2902"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6ae39d105dd1275f405869bcc989b9ce8e7636b6/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/d9d7ac4e25523e366f884d95d774edc6c45b78f4> ;
+  maestro:sha256 "2823cf56b58945f3e1f120f6db0e9afb550ab914db4616e9986785b1ccfa24d9" ;
+  maestro:byteLength "52038"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "928"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/d9d7ac4e25523e366f884d95d774edc6c45b78f4/lib> .
 
-<https://maestro.openlinksw.com/source/directory/6ae39d105dd1275f405869bcc989b9ce8e7636b6/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/6ae39d105dd1275f405869bcc989b9ce8e7636b6/src/lib/fct-sparql-translator.ts> .
+<https://maestro.openlinksw.com/source/directory/d9d7ac4e25523e366f884d95d774edc6c45b78f4/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/d9d7ac4e25523e366f884d95d774edc6c45b78f4/src/lib/server-metadata.ts> .

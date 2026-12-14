@@ -47,10 +47,8 @@
     <xsl:variable name="property" select="string(mctx:metadata/mctx:entry[@name='property'][1])"/>
     <xsl:variable name="node-id" select="string(mctx:metadata/mctx:entry[@name='nodeId'][1])"/>
     <xsl:variable name="busy" select="string(mctx:metadata/mctx:entry[@name='busy'][1]) = 'true'"/>
-    <xsl:variable name="error" select="string(mctx:metadata/mctx:entry[@name='error'][1])"/>
     <xsl:variable name="selected" select="($query//*[self::fct:property or self::fct:property-of][@id=$node-id])[1]"/>
     <div class="min-w-0" data-maestro-tag-cloud-root="true" data-property="{$property}" data-node-id="{$node-id}" data-busy="{$busy}" data-has-selected="{exists($selected/fct:value)}" aria-busy="{$busy}">
-      <xsl:if test="$error != ''"><div role="alert" class="mb-1 text-xs text-destructive"><xsl:value-of select="$error"/></div></xsl:if>
       <div data-tag-cloud-items="true" class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 p-1">
         <xsl:call-template name="render-cloud">
           <xsl:with-param name="query" select="$query"/>
@@ -88,11 +86,7 @@
   const fail = (error) => {
     if (signal.aborted) return;
     const message = error instanceof Error ? error.message : "Co-occurring tag query failed.";
-    const notice = document.createElement("div");
-    notice.className = "w-full text-xs text-destructive";
-    notice.setAttribute("role", "alert");
-    notice.textContent = message;
-    root.appendChild(notice);
+    root.dispatchEvent(new CustomEvent("maestro:provider-error", {bubbles:true, detail:{message}}));
   };
   void (async () => {
     signal.throwIfAborted();
@@ -170,9 +164,7 @@
           <xsl:attribute name="iri" select="$property"/>
           <fct:view>
             <xsl:copy-of select="$view/@*[not(local-name()=('type','count-expr','sort-asc','sort-desc','countAncestor','kind','kindFilter','kind-property','kindFilter-property','kind-role','kindFilter-role','offset','limit'))]"/>
-            <xsl:attribute name="type">list</xsl:attribute>
-            <xsl:attribute name="sort-desc" select="concat('COUNT(DISTINCT ?', $focus-id, ')')"/>
-            <xsl:attribute name="count-expr" select="concat('COUNT(DISTINCT ?', $focus-id, ')')"/>
+            <xsl:attribute name="type">list-count</xsl:attribute>
             <xsl:attribute name="offset">0</xsl:attribute>
             <xsl:attribute name="limit">300</xsl:attribute>
           </fct:view>

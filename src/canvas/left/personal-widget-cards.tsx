@@ -32,7 +32,7 @@ import { ProviderIcon } from "@/components/ui/provider-icon";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { FACET_ITEM_GAP_CLASS } from "@/canvas/left/facet-layout";
 import { FacetWidgetPagination, FacetWidgetResults, FacetWidgetSelected } from "@/canvas/left/facet-widget-layout";
-import { WidgetArticle, WidgetHeader, WidgetBody } from "@/canvas/left/widget-factory";
+import { WidgetArticle, WidgetHeader } from "@/canvas/left/widget-factory";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Popover } from "@base-ui/react/popover";
@@ -345,7 +345,6 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                   {widget.loading ? <ElapsedStatus label="Updating…" category="personal" operationClock={facetDiscovery?.requests?.get(widgetKey)?.clock} /> : shortenCount(widget.values.length)}
                 </span>}
             </WidgetHeader>
-            <WidgetBody>
               {tagCloudProvider && providerEnabled && (
                 <PersonalTagCloud property={widget.uri} values={widget.values} tree={queryTree}
                   stylesheet={selectedProviderChoice.stylesheet} providerUri={selectedProviderChoice.uri}
@@ -355,7 +354,6 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                   foregroundGeneration={workspace.foregroundGeneration}
                   foregroundReady={endpointReadyForQuery} />
               )}
-              <div className="contents">
               {(!tagCloudProvider || !providerEnabled) && (
                 <>
               {!widget.loading &&
@@ -521,8 +519,6 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                 })()}
                 </>
               )}
-                </div>
-            </WidgetBody>
           </WidgetArticle>
           </FacetProviderProgress>
           );

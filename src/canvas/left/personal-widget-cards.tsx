@@ -11,7 +11,7 @@ import { FacetProviderIndicator, FacetProviderProgress } from "@/canvas/diagnost
 import type { FacetProviderActivity } from "@/lib/app-lifecycle/facet-provider-progress";
 import { PersonalFacetButtonTray } from "@/canvas/left/derived-facet-button";
 import { PersonalTagCloud } from "@/canvas/left/personal-tag-cloud";
-import type { TagProviderMatch } from "@/lib/app-lifecycle/providers";
+import type { FacetProviderMatch } from "@/lib/app-lifecycle/providers";
 
 import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
 import { QueryInspectorButton } from "@/canvas/utils/query-inspector";
@@ -127,7 +127,7 @@ function PersonalFacetCardsGrid({ children }: { children: ReactNode }) {
   return <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">{children}</div>;
 }
 export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { workspace: PersonalWidgetCardsWorkspace; layout: "column" | "grid"; facetDiscovery?: {
-  providers: Map<string, TagProviderMatch[]>;
+  providers: Map<string, FacetProviderMatch[]>;
   activity?: FacetProviderActivity;
   providersResolved?: boolean;
   discoveryQueries?: readonly import("@/lib/app-lifecycle/providers").FacetDiscoveryQuery[];
@@ -261,8 +261,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
               : undefined}
           >
             <header className={`group/header flex items-start justify-between gap-2 border-b px-2 py-2 ${isGroupByFacet ? `rounded-t-md ${GROUP_BY_FACET_HIGHLIGHT_CLASSES}` : ""} ${facetHoverPreview?.kind === "facet" && facetHoverPreview.uri === widget.uri && facetHoverPreview.direction === "forward" ? "border-purple-500/80" : ""}`}>
-              <div className="flex w-full min-w-0 items-center justify-between gap-2">
-                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+              <div className="flex min-w-0 items-center gap-1">
                   <IncompleteWidgetIndicator source={`personal:${widgetKey}`} />
                   <Tooltip><TooltipTrigger render={<button
                     type="button"
@@ -345,7 +344,6 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                 </span> : <span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground" aria-live="polite">
                   {widget.loading ? <ElapsedStatus label="Updating…" category="personal" operationClock={facetDiscovery?.requests?.get(widgetKey)?.clock} /> : shortenCount(widget.values.length)}
                 </span>}
-              </div>
             </header>
             <div className="min-h-0 flex-1 overflow-auto p-2">
               {tagCloudProvider && providerEnabled && (

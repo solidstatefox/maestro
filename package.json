@@ -17,9 +17,7 @@
     "build:targeted": "node tools/build-with-profile.mjs Targeted",
     "build:full": "node tools/build-with-profile.mjs Full",
     "ui:graph": "node tools/graph-maestro-ui.mjs",
-    "ui:graph:candidate": "node tools/graph-maestro-ui.mjs --candidate",
-    "ui:graph:check": "node tools/graph-maestro-ui.mjs --check",
-    "ui:graph:versioned": "node tools/graph-maestro-ui.mjs --file src/canvas/left/filter.tsx --file src/canvas/left/filter-pane.tsx --file src/canvas/left/personal-date-facet.tsx --file src/canvas/left/personal-numeric-facet.tsx"
+    "ui:graph:check": "node tools/graph-maestro-ui.mjs --check"
   },
   "dependencies": {
     "@3leaps/string-metrics-wasm": "0.3.11",

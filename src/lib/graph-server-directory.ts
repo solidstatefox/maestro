@@ -136,9 +136,9 @@ export async function hydrateGraphServerDirectoryForUi(requestId: string,
       `SELECT ?json ?digest WHERE { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_PREDICATE}> ?json ; <${PERSONAL_DIRECTORY_DIGEST_PREDICATE}> ?digest . } } LIMIT 2`,
       ctx, signal, "GraphServerDirectory:Read", "view", PERSONAL_DIRECTORY_SCOPE,
     );
-    if (rows.length === 1 && rows[0].json?.type === "literal" && rows[0].digest?.type === "literal") {
-      const restored = parseGraphServerDirectory(rows[0].json.value ?? null);
-      const digest = rows[0].digest.value ?? "";
+    if (rows.length === 1 && rows[0]?.json?.type === "literal" && rows[0]?.digest?.type === "literal") {
+      const restored = parseGraphServerDirectory(rows[0]?.json?.value ?? null);
+      const digest = rows[0]?.digest?.value ?? "";
       if (/^sha256:[a-f0-9]{64}$/.test(digest) && restored.courtesyDigest === digest) {
         const directory: GraphServerDirectory = {
           ...restored,
@@ -190,9 +190,9 @@ export async function ensureCourtesyDirectoryInPersonalGraphServer(directory: Gr
       ctx, signal, "GraphServerDirectory:EnsureRead", "view", PERSONAL_DIRECTORY_SCOPE,
     );
     const rows = await read();
-    if (rows.length === 1 && rows[0].json?.type === "literal" &&
-        rows[0].json.value === json && rows[0].digest?.type === "literal" &&
-        rows[0].digest.value === directory.courtesyDigest) {
+    if (rows.length === 1 && rows[0]?.json?.type === "literal" &&
+        rows[0]?.json?.value === json && rows[0]?.digest?.type === "literal" &&
+        rows[0]?.digest?.value === directory.courtesyDigest) {
       metadataDebug(requestId, "personal.ensure.current", { digest: directory.courtesyDigest });
       return true;
     }
@@ -202,9 +202,9 @@ export async function ensureCourtesyDirectoryInPersonalGraphServer(directory: Gr
         OPTIONAL { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_DIGEST_PREDICATE}> ?oldDigest . } } }`;
     await updatePersonal(update, signal, undefined, "GraphServerDirectory:EnsurePersist", ctx.session, "view", PERSONAL_DIRECTORY_SCOPE);
     const verified = await read();
-    if (verified.length !== 1 || verified[0].json?.type !== "literal" ||
-        verified[0].json.value !== json || verified[0].digest?.type !== "literal" ||
-        verified[0].digest.value !== directory.courtesyDigest)
+    if (verified.length !== 1 || verified[0]?.json?.type !== "literal" ||
+        verified[0]?.json?.value !== json || verified[0]?.digest?.type !== "literal" ||
+        verified[0]?.digest?.value !== directory.courtesyDigest)
       throw new Error(`Personal Graph Server directory repair verification failed for digest ${directory.courtesyDigest}; received ${verified.length} row(s).`);
     metadataDebug(requestId, "personal.ensure.repaired", { digest: directory.courtesyDigest, verifiedRows: verified.length });
     return true;
@@ -242,9 +242,9 @@ export async function persistCourtesyGraphServers(digest: string, entries: reado
       `SELECT ?json ?digest WHERE { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_PREDICATE}> ?json ; <${PERSONAL_DIRECTORY_DIGEST_PREDICATE}> ?digest . } } LIMIT 2`,
       ctx, signal, "GraphServerDirectory:VerifyPersist", "view", PERSONAL_DIRECTORY_SCOPE,
     );
-    if (verified.length !== 1 || verified[0].json?.type !== "literal" ||
-        verified[0].json.value !== json || verified[0].digest?.type !== "literal" ||
-        verified[0].digest.value !== digest)
+    if (verified.length !== 1 || verified[0]?.json?.type !== "literal" ||
+        verified[0]?.json?.value !== json || verified[0]?.digest?.type !== "literal" ||
+        verified[0]?.digest?.value !== digest)
       throw new Error(`Personal Graph Server write verification failed: expected one exact record for digest ${digest}; received ${verified.length} row(s).`);
     personalPersisted = true;
     metadataDebug(requestId, "personal.write.verified", {

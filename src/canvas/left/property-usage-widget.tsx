@@ -32,10 +32,14 @@ export function PropertyUsageWidget({ tree, direction, limit, endpointReady, onN
   // distinguish a full last page from a page with more results.
   const PAGE_SIZE = 10;
   const [page, setPage] = useState(0);
-  const queryXml = useMemo(() => scope ? serializeFctQuery(propertyUsageFacetQuery(tree, direction, PAGE_SIZE + 1, page * PAGE_SIZE)) : "", [tree, direction, page, Boolean(scope)]);
+  const pageOffset = page * PAGE_SIZE;
+  const remainingLimit = Math.max(0, limit - pageOffset);
+  const visibleRows = Math.min(PAGE_SIZE, remainingLimit);
+  const queryPageLimit = Math.min(PAGE_SIZE + 1, visibleRows + 1);
+  const queryXml = useMemo(() => scope && visibleRows > 0 ? serializeFctQuery(propertyUsageFacetQuery(tree, direction, queryPageLimit, pageOffset)) : "", [tree, direction, pageOffset, queryPageLimit, visibleRows, Boolean(scope)]);
   const [hasMore, setHasMore] = useState(false);
   const [knownTotal, setKnownTotal] = useState<number | null>(null);
-  useEffect(() => { setPage(0); setKnownTotal(null); }, [tree, direction]);
+  useEffect(() => { setPage(0); setKnownTotal(null); }, [tree, direction, limit]);
   // As Categories does, report the total number of distinct facet items, not
   // the transport batch size or a speculative "30+". This separate count
   // does not hold up the page rows and is canceled with the focus context.
@@ -48,7 +52,7 @@ export function PropertyUsageWidget({ tree, direction, limit, endpointReady, onN
         const countXml = countSourceXml.replace(/(<view\b[^>]*\btype=")[^"]+"/, `$1${FCT_VIEW_TYPES.COUNT_DISTINCT}"`);
         const response = await maestroQueryFetch("/proxy/api/fct", {
           method: "POST", cache: "no-store", signal: controller.signal,
-          headers: { "Content-Type": "application/json", "x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query" },
+          headers: { "Content-Type": "application/json", "x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query", ...proxyDebugHeaders("distinct-count-fct", `PropertyUsageCount:${direction}`) },
           body: JSON.stringify({ queryXml: countXml }),
         });
         if (!response.ok) return;
@@ -71,7 +75,7 @@ export function PropertyUsageWidget({ tree, direction, limit, endpointReady, onN
   const selectedKeys = new Set(selectedValues.map(value => fctTermKey(value.text, value.datatype, value.lang)));
 
   useEffect(() => {
-    if (!endpointReady || !queryXml) { setItems([]); setIncomplete(false); return; }
+    if (!endpointReady || !queryXml || visibleRows < 1) { setItems([]); setHasMore(false); setIncomplete(false); setLoading(false); return; }
     const controller = new AbortController();
     operationClock.reset();
     setLoading(true);
@@ -101,7 +105,7 @@ export function PropertyUsageWidget({ tree, direction, limit, endpointReady, onN
         // Virtuoso's editor. An incomplete zero-row aggregate is NOT a zero-
         // result facet: retry with the non-aggregate native list view.
         if (!parsed.results.length && parsed.incomplete && !controller.signal.aborted) {
-          const fallback = propertyUsageFacetQuery(tree, direction, PAGE_SIZE + 1, page * PAGE_SIZE);
+          const fallback = propertyUsageFacetQuery(tree, direction, queryPageLimit, pageOffset);
           const fallbackView = (nodes: typeof fallback.children): void => {
             for (const node of nodes) {
               if ((node.uiKey === "query-view" || node.id === "query-view")) { node.attributes.sort = ""; return; }
@@ -113,9 +117,9 @@ export function PropertyUsageWidget({ tree, direction, limit, endpointReady, onN
           hasCounts = false;
         }
         if (!controller.signal.aborted) {
-          setHasMore(parsed.results.length > PAGE_SIZE);
-          if (!parsed.incomplete && parsed.results.length <= PAGE_SIZE) setKnownTotal(page * PAGE_SIZE + parsed.results.length);
-          setItems(parsed.results.slice(0, PAGE_SIZE));
+          setHasMore(pageOffset + visibleRows < limit && parsed.results.length > visibleRows);
+          if (!parsed.incomplete && parsed.results.length <= visibleRows && pageOffset + visibleRows < limit) setKnownTotal(pageOffset + parsed.results.length);
+          setItems(parsed.results.slice(0, visibleRows));
           setIncomplete(parsed.incomplete);
           setCountAvailable(hasCounts);
         }
@@ -124,7 +128,7 @@ export function PropertyUsageWidget({ tree, direction, limit, endpointReady, onN
       } finally { if (!controller.signal.aborted) setLoading(false); }
     })();
     return () => controller.abort();
-  }, [endpointReady, queryXml, title, page, operationClock]);
+  }, [endpointReady, queryXml, title, page, pageOffset, visibleRows, limit, operationClock]);
 
   if (!scope) return null;
   const sparql = (() => { try { return compileFctXmlToSparql(queryXml).query; } catch { return ""; } })();

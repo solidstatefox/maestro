@@ -5101,7 +5101,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
             // Virtuoso manages to complete a global GROUP BY. Counts are
             // sample frequencies, never represented as exact totals.
             const sampleXml = serializeFctQuery(setQueryViewAttributes(queryTree, {
-              type: FCT_VIEW_TYPES.CLASSES, sample: "yes", tree: "", kind: null, kindFilter: null, "kind-property": null, "kind-role": null, "kindFilter-property": null, "kindFilter-role": null, offset: "0", limit: "500",
+              type: FCT_VIEW_TYPES.CLASSES, sample: "yes", tree: "", kind: null, kindFilter: null, "kind-property": null, "kind-role": null, "kindFilter-property": null, "kindFilter-role": null, offset: "0", limit: String(leftWidgetLimits.categories),
             }));
             const sampled = await loadCategories(sampleXml, "FacetLoader:classes-sample-fallback");
             const classSamples = new Map<string, { label: string; members: Set<string> }>();

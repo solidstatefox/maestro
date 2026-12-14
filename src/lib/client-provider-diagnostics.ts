@@ -14,7 +14,7 @@ export type ProviderDiagnostic = {
   validation: "pass" | "fail" | "unknown";
 };
 export async function readClientProviderDiagnostics(uris: string[], signal?: AbortSignal): Promise<ProviderDiagnostic[]> {
-  const requested = [...new Set(uris)].filter(uri => uri.length > 0 && uri.length <= 4096 && /^[a-z][a-z0-9+.-]*:[^\\s<>"{}|^`\\\\]+$/i.test(uri)).slice(0, 500);
+  const requested = [...new Set(uris)].filter(uri => uri.length > 0 && uri.length <= 4096 && /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^`\\]+$/i.test(uri)).slice(0, 500);
   if (!requested.length) return [];
   const ctx = await personalContext();
   const graph = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`, otcGraph = `${resolveGraph(GRAPH.OTC_TRANSCODERS, ctx.base)}`, approvalGraph = `${resolveGraph(GRAPH.POLICY_APPROVALS, ctx.base)}`;
@@ -60,7 +60,7 @@ export async function readClientProviderDiagnostics(uris: string[], signal?: Abo
     result.set(key, {
       uri, category,
       name: row.label?.value ?? existing?.name ?? uri.slice(uri.lastIndexOf("/") + 1),
-      component: row.component?.value ?? existing?.component ?? "",
+      component: row.component?.value ?? existing?.component ?? "Current query",
       validation: validation === "unknown" ? existing?.validation ?? "unknown" : validation,
     });
   }

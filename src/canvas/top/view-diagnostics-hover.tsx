@@ -12,7 +12,7 @@ export function ViewDiagnosticsHover({ children, enabled, providerUris, queryKey
   const [entries, setEntries] = useState<ProviderDiagnostic[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const providerKey = providerUris.join("\\u0000");
+  const providerKey = providerUris.join("\u0000");
   useEffect(() => {
     setEntries([]);
     setError("");
@@ -39,12 +39,13 @@ export function ViewDiagnosticsHover({ children, enabled, providerUris, queryKey
         <Menu.Popup aria-label="View provider diagnostics"
           className="max-h-[min(70vh,32rem)] w-[min(36rem,calc(100vw-1.5rem))] overflow-y-auto overflow-x-hidden rounded-md border border-border bg-popover p-3 text-left text-popover-foreground shadow-xl">
       <span className="block pb-2 text-xs font-semibold">Providers pinged for the current query</span>
-      {loading && <span className="block text-xs text-muted-foreground">Checking current query matches…</span>}\n      {!loading && !error && providerUris.length === 0 && <span className="block py-2 text-xs text-muted-foreground">No providers have been pinged for this query.</span>}
+      {loading && <span className="block text-xs text-muted-foreground">Checking current query matches…</span>}
+      {!loading && !error && providerUris.length === 0 && <span className="block py-2 text-xs text-muted-foreground">No providers have been pinged for this query.</span>}
       {error && <ErrorDetails prefix="View diagnostics" error={error} />}
       {(["Policies", "mui:Providers"] as const).map(category => <span key={category} className="block pb-2">
         <span className="block border-b py-1 text-xs font-semibold">{category}</span>
-        {!loading && !entries.some(entry => entry.category === category && entry.component.trim()) && <span className="block py-1 text-xs text-muted-foreground">No definitions found</span>}
-        {entries.filter(entry => entry.category === category && entry.component.trim()).map(entry => {
+        {!loading && !entries.some(entry => entry.category === category) && <span className="block py-1 text-xs text-muted-foreground">No definitions found</span>}
+        {entries.filter(entry => entry.category === category).map(entry => {
           const Indicator = entry.validation === "pass" ? CircleCheck : entry.validation === "fail" ? CircleX : CircleAlert;
           const color = entry.validation === "pass" ? "text-green-600 dark:text-green-400" : entry.validation === "fail" ? "text-red-600 dark:text-red-400" : "text-amber-600 dark:text-amber-400";
           return <span key={`${category}:${entry.uri}`} className="flex items-start gap-2 border-b border-border/40 px-1 py-1.5 text-xs">
@@ -53,7 +54,7 @@ export function ViewDiagnosticsHover({ children, enabled, providerUris, queryKey
             </span>
             <span className="block min-w-0 flex-1">
               <span className="block truncate font-medium" title={entry.uri}>{entry.name}</span>
-              <span className="block truncate text-muted-foreground" title={entry.component}>Caller: {entry.component}</span>
+              <span className="block truncate text-muted-foreground" title={entry.component}>Matched for this query</span>
             </span>
           </span>;
         })}

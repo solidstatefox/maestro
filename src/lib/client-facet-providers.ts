@@ -147,15 +147,19 @@ export async function discoverClientFacetProviders(
     });
   };
   const shapeRowsFor=(shape:string,family:"DATE"|"NUMERIC")=>once(`shape:${shape}`,async()=>{
+    console.info("[MAESTRO-FACET-PROVIDER]",{requestId:discoveryRequestId,stage:"shacl.shape.request",family,endpoint:ctx.addr,shape});
     try { const rows=await readClientShaclShapeTriples(shape,readSignal,{tab:"shared",ribbon:"query"});
-      facetProviderCheckpoint("04.SHAPE_READ",family,"PASS",{count:rows.length}); return rows;
-    } catch(error) { facetProviderCheckpoint("04.SHAPE_READ",family,"ERROR"); throw error; }
+      facetProviderCheckpoint("04.SHAPE_READ",family,"PASS",{requestId:discoveryRequestId,endpoint:ctx.addr,shape,count:rows.length});
+      console.info("[MAESTRO-FACET-PROVIDER]",{requestId:discoveryRequestId,stage:"shacl.shape.response",family,endpoint:ctx.addr,shape,tripleCount:rows.length,status:"success"}); return rows;
+    } catch(error) { const diagnostic=errorDiagnostic(error); facetProviderCheckpoint("04.SHAPE_READ",family,"ERROR",{requestId:discoveryRequestId,endpoint:ctx.addr,shape,...diagnostic}); console.error("[MAESTRO-FACET-PROVIDER]",{requestId:discoveryRequestId,stage:"shacl.shape.failed",family,endpoint:ctx.addr,shape,...diagnostic}); throw error; }
   });
   const approvals=(uris:string[],family:"DATE"|"NUMERIC"|"TAG"="TAG")=>{const batch=unique(uris).sort();return once(`approvals:${JSON.stringify(batch)}`,async()=>{
+    console.info("[MAESTRO-FACET-PROVIDER]",{requestId:discoveryRequestId,stage:"approval.request",family,endpoint:ctx.addr,providerUris:batch});
     try { const decisions=await readClientPolicyApprovals(batch,readSignal,"client-facet-providers:discovery-approval",{tab:"shared",ribbon:"query"});
-      const approved=decisions.filter(row=>row.status==="Approved").length;
-      if(family!=="TAG") facetProviderCheckpoint("06.APPROVAL_RESULT",family,"PASS",{candidateCount:batch.length,count:approved}); return decisions;
-    } catch(error) { if(family!=="TAG") facetProviderCheckpoint("06.APPROVAL_RESULT",family,"ERROR",{candidateCount:batch.length}); throw error; }
+      const approved=decisions.filter(row=>row.status==="Approved").map(row=>row.uri);
+      if(family!=="TAG") facetProviderCheckpoint("06.APPROVAL_RESULT",family,"PASS",{requestId:discoveryRequestId,endpoint:ctx.addr,candidateCount:batch.length,count:approved.length});
+      console.info("[MAESTRO-FACET-PROVIDER]",{requestId:discoveryRequestId,stage:"approval.response",family,endpoint:ctx.addr,candidateCount:batch.length,approvedProviderUris:approved,decisions:decisions.map(row=>({uri:row.uri,status:row.status})),status:"success"}); return decisions;
+    } catch(error) { const diagnostic=errorDiagnostic(error); if(family!=="TAG") facetProviderCheckpoint("06.APPROVAL_RESULT",family,"ERROR",{requestId:discoveryRequestId,endpoint:ctx.addr,candidateCount:batch.length,...diagnostic}); console.error("[MAESTRO-FACET-PROVIDER]",{requestId:discoveryRequestId,stage:"approval.failed",family,endpoint:ctx.addr,providerUris:batch,...diagnostic}); throw error; }
   });};
   const validate=(shape:string,property:string,rows:Awaited<ReturnType<typeof readClientShaclShapeTriples>>,data:string[],lexicalEvidence=false)=>once(`validation:${JSON.stringify([shape,property,data,lexicalEvidence])}`,async()=>{
     const subject=`urn:maestro:facet:${encodeURIComponent(property)}`;
@@ -185,7 +189,7 @@ export async function discoverClientFacetProviders(
         ? [{subject,predicate:`${MUI}inferredDatePredicate`,object:property,objectType:"uri" as const}]
         : []),
     ];
-    return once(`calendar-validation:${JSON.stringify([shape,property,datatypes,formats])}`,async()=>{ const report=await validateClientShaclRows(shape,subject,rows,triples); facetProviderCheckpoint("05.CANDIDATE_VALIDATION","DATE",report.conforms?"PASS":"FAIL",{reason:report.conforms?"shape-conforms":"shape-nonconformance",count:report.violations?.length??0}); return report; });
+    return once(`calendar-validation:${JSON.stringify([shape,property,datatypes,formats])}`,async()=>{ console.info("[MAESTRO-FACET-PROVIDER]",{requestId:discoveryRequestId,stage:"shacl.validation.request",family:"DATE",endpoint:ctx.addr,shape,property,inferredDatatypes:datatypes,inferredDateFormats:formats}); const report=await validateClientShaclRows(shape,subject,rows,triples); const violations=report.violations??[]; facetProviderCheckpoint("05.CANDIDATE_VALIDATION","DATE",report.conforms?"PASS":"FAIL",{requestId:discoveryRequestId,endpoint:ctx.addr,shape,property,reason:report.conforms?"shape-conforms":"shape-nonconformance",count:violations.length}); console.info("[MAESTRO-FACET-PROVIDER]",{requestId:discoveryRequestId,stage:"shacl.validation.response",family:"DATE",endpoint:ctx.addr,shape,property,conforms:report.conforms,violations}); return report; });
   };
   const graph=`${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`,ontology=`${resolveGraph(GRAPH.ONTOLOGY_CACHE, ctx.base)}`;
   const values=properties.map(value=>`<${value}>`).join(" ");
@@ -307,6 +311,7 @@ export async function discoverClientFacetProviders(
   const temporal=dates.filter(p=>approved.has(p.uri));
   facetProviderCheckpoint("07.DISCOVERY_COMPLETE","DATE",temporal.length?"PASS":"FAIL",{candidateCount:dates.length,count:temporal.length,requestId:discoveryRequestId,endpoint:ctx.addr});
   console.info("[MAESTRO-FACET-PROVIDER]",{requestId:discoveryRequestId,stage:"activation.discovery.complete",family:"DATE",endpoint:ctx.addr,candidateCount:dates.length,approvedCount:temporal.length,providerUris:dates.map(item=>item.uri),approvedProviderUris:temporal.map(item=>item.uri),status:temporal.length?"ready":"no-approved-provider"});
+  console.info("[MAESTRO-FACET-PROVIDER]",{requestId:discoveryRequestId,stage:"provider.matches.publish",family:"DATE",endpoint:ctx.addr,providerUris:temporal.map(item=>item.uri),propertyMatches:temporal.map(item=>({uri:item.uri,property:item.property,label:item.label,icon:item.icon}))});
   onFamily?.("temporal",{temporal,numeric:[],tags:[]});
   return {temporal,discovered:dates.map(p=>p.uri)};
   })().catch(error=>{reportFailure("Calendar",error);return {temporal:[],discovered:[]};});

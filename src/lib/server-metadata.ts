@@ -139,6 +139,8 @@ const select = async (
   transport: SparqlTransport = attributedSparqlFetch,
   requestTimeoutMs = 0,
 ): Promise<SparqlResults> => {
+  // Every capability probe logs the exact query and complete upstream response under this ID.
+  const requestId = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `metadata-${Date.now()}-${Math.random().toString(36).slice(2,10)}`;
   const requestBody = JSON.stringify({ addr: `@${endpoint}`, query });
   const requestDiagnostic = [
     "Request: POST /proxy/api/sparql",
@@ -147,8 +149,6 @@ const select = async (
     "Content-Type: application/json",
     `Request body: ${requestBody}`,
   ].join("\n");
-  // Every capability probe logs the exact query and complete upstream response under this ID.
-  const requestId = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `metadata-${Date.now()}-${Math.random().toString(36).slice(2,10)}`;
   const response = await transport("/proxy/api/sparql", {
     method: "POST",
     headers: {

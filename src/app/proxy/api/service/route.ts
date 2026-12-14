@@ -159,6 +159,13 @@ export async function POST(request: Request): Promise<Response> {
     const data: unknown = JSON.parse(text);
     return NextResponse.json(data, { headers: { "Cache-Control": "private, max-age=300" } });
   } catch (error) {
+    const requestId = request.headers.get("X-Maestro-Graph-Metadata-Request");
+    if (requestId) console.error("[MAESTRO-GRAPH-METADATA]", {
+      requestId, stage:"proxy.sync.failed",
+      errorName:error instanceof Error ? error.name : "UnknownError",
+      errorMessage:error instanceof Error ? error.message : String(error),
+      stack:error instanceof Error ? error.stack ?? null : null,
+    });
     return NextResponse.json({ error: describeUpstreamError(error, "Service call failed") }, { status: 502 });
   }
 }

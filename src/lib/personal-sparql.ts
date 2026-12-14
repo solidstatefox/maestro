@@ -173,9 +173,19 @@ async function courtesySeedFiles(): Promise<{ sources: { file: string; content: 
     .filter(([file, dest]) => dest === GRAPH.GRAPHS && /\.(?:ttl|n3)$/i.test(file))
     .map(([file]) => file).sort();
   if (!files.includes("graphserver-seed.ttl")) throw new Error("Missing graph-server courtesy seed list.");
-  const allSources = await Promise.all(files.map(async file => ({
-    file, content: await readFile(resolve(getGraphDirectory(), file), "utf8"),
-  })));
+  const allSources = await Promise.all(files.map(async file => {
+    try {
+      return { file, content: await readFile(resolve(getGraphDirectory(), file), "utf8") };
+    } catch (error) {
+      console.error("[MAESTRO-GRAPH-METADATA]", {
+        stage:"proxy.graph-file.read.failed", file,
+        errorName:error instanceof Error ? error.name : "UnknownError",
+        errorMessage:error instanceof Error ? error.message : String(error),
+        stack:error instanceof Error ? error.stack ?? null : null,
+      });
+      throw error;
+    }
+  }));
   // The flat-file catalog can be spread across manifest-selected RDF files.
   // Only documents declaring an EntryPoint participate. This cheap text test
   // avoids reparsing unrelated ontology/label documents for digest checks.
@@ -183,6 +193,14 @@ async function courtesySeedFiles(): Promise<{ sources: { file: string; content: 
   const hasher = createHash("sha256");
   for (const {file,content} of sources) hasher.update(file).update("\0").update(content).update("\0");
   const digest = `sha256:${hasher.digest("hex")}`;
+  console.info("[MAESTRO-GRAPH-METADATA]", {
+    stage:"proxy.digest.inputs",
+    manifestGraphFileCount:files.length,
+    entryPointSourceFiles:sources.map(({file})=>file),
+    entryPointSourceCount:sources.length,
+    sourceBytes:sources.reduce((total,{file,content})=>total+Buffer.byteLength(file)+Buffer.byteLength(content)+2,0),
+    digest,
+  });
   return {sources,digest};
 }
 
@@ -192,9 +210,19 @@ async function publicSeedSnapshot(): Promise<PublicSeedSnapshot> {
   if (publicSeedInFlight?.digest === digest) return publicSeedInFlight.promise;
 
   const promise = (async () => {
-    const parsed = await Promise.all(sources.map(async ({file,content}) => ({
-      file, triples: await parseRdfDocument(content, ".ttl", `http://localhost/maestro-public/${file}`),
-    })));
+    const parsed = await Promise.all(sources.map(async ({file,content}) => {
+      try {
+        return { file, triples: await parseRdfDocument(content, ".ttl", `http://localhost/maestro-public/${file}`) };
+      } catch (error) {
+        console.error("[MAESTRO-GRAPH-METADATA]", {
+          stage:"proxy.graph-file.parse.failed", digest, file,
+          errorName:error instanceof Error ? error.name : "UnknownError",
+          errorMessage:error instanceof Error ? error.message : String(error),
+          stack:error instanceof Error ? error.stack ?? null : null,
+        });
+        throw error;
+      }
+    }));
     const triples = parsed.flatMap(({triples}) => triples);
     const objects = (subject: string, predicate: string) => triples
       .filter(t => t.subject.value === subject && t.predicate.value === predicate).map(t => t.object);

@@ -191,8 +191,18 @@ export async function persistCourtesyGraphServers(digest: string, entries: reado
       WHERE { OPTIONAL { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_PREDICATE}> ?oldJson . } }
         OPTIONAL { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_DIGEST_PREDICATE}> ?oldDigest . } } }`;
     await updatePersonal(update, signal, undefined, "GraphServerDirectory:Persist", ctx.session, "view", PERSONAL_DIRECTORY_SCOPE);
+    const verified = await selectPersonal(
+      `SELECT ?json ?digest WHERE { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_PREDICATE}> ?json ; <${PERSONAL_DIRECTORY_DIGEST_PREDICATE}> ?digest . } } LIMIT 2`,
+      ctx, signal, "GraphServerDirectory:VerifyPersist", "view", PERSONAL_DIRECTORY_SCOPE,
+    );
+    if (verified.length !== 1 || verified[0].json?.type !== "literal" ||
+        verified[0].json.value !== json || verified[0].digest?.type !== "literal" ||
+        verified[0].digest.value !== digest)
+      throw new Error(`Personal Graph Server write verification failed: expected one exact record for digest ${digest}; received ${verified.length} row(s).`);
     personalPersisted = true;
-    metadataDebug(requestId, "personal.write.committed", { digest, serializedBytes: new TextEncoder().encode(json).byteLength });
+    metadataDebug(requestId, "personal.write.verified", {
+      digest, serializedBytes: new TextEncoder().encode(json).byteLength, verifiedRows: verified.length,
+    });
   } catch (error) {
     signal?.throwIfAborted();
     metadataDebug(requestId, "personal.write.failed", {

@@ -32,5 +32,5 @@
     [ sh:property [ sh:path <http://schema.org/name> ] ]
     [ sh:property [ sh:path <http://xmlns.com/foaf/0.1/name> ] ]
   ) .
-<gttp://ggg.maestro.ui/widget/tag-cloud> a mui:TagCloudFacetWidget, mui:FacetWidget ;
+<gttp://ggg.maestro.ui/widget/tag-cloud> a mui:FacetWidget, mui:FacetWidget ;
   rdfs:label "Weighted tag cloud"@en .

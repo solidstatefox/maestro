@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/b61abcedc25bf84e9f3ac5f74783ba0a7a9634ef/canvas/left> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/92873ed91658228a26ab14cf99a4cab27064ed7e/canvas/left> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/left" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/b61abcedc25bf84e9f3ac5f74783ba0a7a9634ef/canvas/left> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/b61abcedc25bf84e9f3ac5f74783ba0a7a9634ef> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/92873ed91658228a26ab14cf99a4cab27064ed7e/canvas/left> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/92873ed91658228a26ab14cf99a4cab27064ed7e> .
 
-<https://maestro.openlinksw.com/source/file/b61abcedc25bf84e9f3ac5f74783ba0a7a9634ef/src/canvas/left/personal-widget-cards.tsx> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/92873ed91658228a26ab14cf99a4cab27064ed7e/src/canvas/left/personal-widget-cards.tsx> a schema:SoftwareSourceCode ;
   schema:name "personal-widget-cards.tsx" ;
   maestro:sourcePath "src/canvas/left/personal-widget-cards.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/b61abcedc25bf84e9f3ac5f74783ba0a7a9634ef> ;
-  maestro:sha256 "8fb8e1c5db16f737e882853fe2599a3693027fc2530e916e8002e97da17bd2e0" ;
-  maestro:byteLength "41278"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/92873ed91658228a26ab14cf99a4cab27064ed7e> ;
+  maestro:sha256 "1742ab9fbca116223880b8bb540c4fad971b6da9b44b8eaabc71d2eca17ebece" ;
+  maestro:byteLength "41304"^^<http://www.w3.org/2001/XMLSchema#integer> ;
   maestro:lineCount "539"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/b61abcedc25bf84e9f3ac5f74783ba0a7a9634ef/canvas/left> .
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/92873ed91658228a26ab14cf99a4cab27064ed7e/canvas/left> .
 
-<https://maestro.openlinksw.com/source/directory/b61abcedc25bf84e9f3ac5f74783ba0a7a9634ef/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/b61abcedc25bf84e9f3ac5f74783ba0a7a9634ef/src/canvas/left/personal-widget-cards.tsx> .
+<https://maestro.openlinksw.com/source/directory/92873ed91658228a26ab14cf99a4cab27064ed7e/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/92873ed91658228a26ab14cf99a4cab27064ed7e/src/canvas/left/personal-widget-cards.tsx> .

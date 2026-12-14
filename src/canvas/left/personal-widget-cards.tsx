@@ -126,11 +126,11 @@ function imageFacetSource(value: FctResult): string | null {
 
 
 
+import type { PersonalWidgetCardsWorkspace } from "@/canvas/controllers/workspace-interfaces";
+
 function PersonalFacetCardsGrid({ children }: { children: ReactNode }) {
   return <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">{children}</div>;
 }
-
-import type { PersonalWidgetCardsWorkspace } from "@/canvas/controllers/workspace-interfaces";
 export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: PersonalWidgetCardsWorkspace; layout: "column" | "grid"; temporal?: {
   providers: Map<string, TemporalFacetProvider[]>;
   activity?: FacetProviderActivity;

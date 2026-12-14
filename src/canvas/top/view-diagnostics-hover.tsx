@@ -7,21 +7,24 @@ import { readClientProviderDiagnostics, type ProviderDiagnostic } from "@/lib/cl
 
 /** Hover-only, read-only provider diagnostic; never changes the selected tab.
  * Red/green are reserved for a *real* SHACL ValidationReport. */
-export function ViewDiagnosticsHover({ children, enabled }: { children: ReactNode; enabled: boolean }) {
+export function ViewDiagnosticsHover({ children, enabled, providerUris, queryKey }: { children: ReactNode; enabled: boolean; providerUris: string[]; queryKey: string }) {
   const [hovered, setHovered] = useState(false);
   const [entries, setEntries] = useState<ProviderDiagnostic[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const providerKey = providerUris.join("\\u0000");
   useEffect(() => {
-    if (!hovered || !enabled) return;
+    setEntries([]);
+    setError("");
+    if (!hovered || !enabled || !providerUris.length) { setLoading(false); return; }
     const controller = new AbortController();
     setLoading(true); setError("");
-    void readClientProviderDiagnostics(controller.signal)
+    void readClientProviderDiagnostics(providerUris, controller.signal)
       .then(result => { if (!controller.signal.aborted) setEntries(result); })
       .catch(reason => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : String(reason)); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [hovered, enabled]);
+  }, [hovered, enabled, queryKey, providerKey]);
   // Base UI owns the positioning and collision calculation; the panel is
   // portaled and therefore cannot resize or shake the appbar's tab strip.
   // Render the real View tab inside the trigger so tab navigation remains native.
@@ -35,8 +38,8 @@ export function ViewDiagnosticsHover({ children, enabled }: { children: ReactNod
         className="z-[500] max-w-[calc(100vw-1.5rem)]">
         <Menu.Popup aria-label="View provider diagnostics"
           className="max-h-[min(70vh,32rem)] w-[min(36rem,calc(100vw-1.5rem))] overflow-y-auto overflow-x-hidden rounded-md border border-border bg-popover p-3 text-left text-popover-foreground shadow-xl">
-      <span className="block pb-2 text-xs font-semibold">Loaded policies and provider definitions</span>
-      {loading && <span className="block text-xs text-muted-foreground">Reading personal graph…</span>}
+      <span className="block pb-2 text-xs font-semibold">Providers pinged for the current query</span>
+      {loading && <span className="block text-xs text-muted-foreground">Checking current query matches…</span>}\n      {!loading && !error && providerUris.length === 0 && <span className="block py-2 text-xs text-muted-foreground">No providers have been pinged for this query.</span>}
       {error && <ErrorDetails prefix="View diagnostics" error={error} />}
       {(["Policies", "mui:Providers"] as const).map(category => <span key={category} className="block pb-2">
         <span className="block border-b py-1 text-xs font-semibold">{category}</span>

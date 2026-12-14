@@ -826,7 +826,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                } }} className="shrink-0" aria-label="Maestro ribbon">
               <TabsList aria-label="Maestro ribbon tabs" className="cursor-default">
                 <TabsTrigger value="browse" className="cursor-pointer">Browse</TabsTrigger>
-                <ViewDiagnosticsHover enabled={workspace.accessCapabilities.canUsePersonalStore}>
+                <ViewDiagnosticsHover enabled={workspace.accessCapabilities.canUsePersonalStore} providerUris={workspace.queryMatchedProviders} queryKey={workspace.queryXml}>
                   <TabsTrigger value="view" disabled={!workspace.accessCapabilities.canUsePersonalStore} className={workspace.accessCapabilities.canUsePersonalStore ? "group/view-tab cursor-pointer" : "group/view-tab cursor-default"}>View{viewBadge}</TabsTrigger>
                 </ViewDiagnosticsHover>
                 <TabsTrigger value="analyze" className="cursor-pointer">Analyze</TabsTrigger>

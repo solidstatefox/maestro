@@ -44,6 +44,10 @@
          capped at 144 layout units before the 2.5x display scale (360 final units). -->
     <xsl:variable name="outer-radius" select="min((144, 70 + ($max-depth - 1) * 18.5))"/>
     <div class="w-full min-w-0 px-0 pt-1 pb-0" aria-label="Hierarchical categories sunburst">
+      <div class="mb-1 flex items-center justify-end gap-1" role="group" aria-label="Label layout">
+        <button type="button" data-facet-mode-select="radial" aria-pressed="false" class="rounded px-2 py-1 text-xs">Radial</button>
+        <button type="button" data-facet-mode-select="arc" aria-pressed="true" class="rounded px-2 py-1 text-xs">Arc</button>
+      </div>
       <svg viewBox="{concat(format-number(400 - 2.5 * ($outer-radius + 14),'0.###'),' ',format-number(400 - 2.5 * ($outer-radius + 14),'0.###'),' ',format-number(5 * ($outer-radius + 14),'0.###'),' ',format-number(5 * ($outer-radius + 14),'0.###'))}" overflow="visible" role="group" aria-label="Select categories using hierarchical sunburst sectors" class="h-auto w-full" preserveAspectRatio="xMidYMid meet">
         <g transform="scale(2.5)">
         <xsl:for-each select="$roots">
@@ -146,7 +150,7 @@
     </path>
     </xsl:if>
     <xsl:if test="$labels-only">
-    <g data-facet-label-style="radial" data-facet-lineage="{$lineage}" display="none">
+    <g data-facet-mode="radial" data-facet-lineage="{$lineage}" display="none">
       <xsl:if test="$span gt 0.19 and $outer - $inner gt 15">
         <xsl:variable name="mid" select="$radial-mid"/>
         <!-- Radial labels flow along the spoke rather than being centered in
@@ -165,14 +169,14 @@
     </g>
     <!-- Arc labels are provider-owned SVG text paths. Each path remains
          inside this chart, never an external resource or script URL. -->
-    <g data-facet-label-style="arc" data-facet-lineage="{$lineage}">
+    <g data-facet-mode="arc" data-facet-lineage="{$lineage}">
     <xsl:if test="$span gt 0.19 and $outer - $inner gt 15">
       <xsl:variable name="mid" select="$start + $span div 2"/>
       <xsl:variable name="radius" select="($inner + $outer) div 2"/>
       <xsl:variable name="reverse" select="($mid mod (2 * math:pi())) gt math:pi() div 2 and ($mid mod (2 * math:pi())) lt 3 * math:pi() div 2"/>
       <xsl:variable name="label-start" select="if ($reverse) then $last else $start"/>
       <xsl:variable name="label-end" select="if ($reverse) then $start else $last"/>
-      <xsl:variable name="arc-id" select="concat('maestro-sunburst-label-',generate-id(.))"/>
+      <xsl:variable name="arc-id" select="concat('facet-label-',generate-id(.))"/>
       <xsl:variable name="label" select="f:display-label(string(@label))"/>
       <!-- One continuous arc line: the name and percent never occupy separate rings.
            SVG textPath does not support line wrapping, so allow overflow rather

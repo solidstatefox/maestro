@@ -21,7 +21,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { InputGroup, InputGroupAddon, InputGroupText } from "@/components/ui/input-group";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ChevronDown } from "lucide-react";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ProviderIcon, isProviderIconName } from "@/components/ui/provider-icon";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
@@ -101,7 +100,7 @@ type Item = {uri:string;label:string;count:number;selected:boolean};
 type FacetNode = {item:{uri:string;count:number;label?:string};children:FacetNode[]};
 const escapeXml = (value:string) => value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;");
 const ALLOWED = new Set(["div","span","p","button","svg","g","path","circle","text","textpath","defs","title"]);
-const ATTRS = new Set(["class","role","aria-label","aria-checked","tabindex","viewbox","width","height","d","cx","cy","r","fill","stroke","stroke-width","stroke-linejoin","x","y","font-size","font-weight","text-anchor","pointer-events","data-facet-value","id","href","startoffset","data-facet-label-style","data-facet-lineage","transform","display","overflow","type","data-facet-action"]);
+const ATTRS = new Set(["class","role","aria-label","aria-checked","aria-pressed","tabindex","viewbox","width","height","d","cx","cy","r","fill","stroke","stroke-width","stroke-linejoin","x","y","font-size","font-weight","text-anchor","pointer-events","data-facet-value","id","href","startoffset","data-facet-mode","data-facet-mode-select","data-facet-lineage","transform","display","overflow","type","data-facet-action"]);
 /** Only inert, allowlisted SVG/HTML survives provider output. Event handlers and URL attributes do not. */
 function sanitizeMarkup(raw:string):string {
   const doc = new DOMParser().parseFromString(raw,"text/html");
@@ -113,20 +112,20 @@ function sanitizeMarkup(raw:string):string {
         // SVG textPath must only reference a generated path inside this chart.
         // All other URL-bearing attributes are still rejected by the allowlist.
         if (!ATTRS.has(name) ||
-          (name==="data-facet-label-style" && (child.localName.toLowerCase()!=="g" || !["arc","radial"].includes(attr.value))) ||
-          // Only permit the provider's fixed 2.5x chart-scale group and
-          // existing label rotations. Never accept arbitrary SVG transforms.
+          (name==="data-facet-mode" && (child.localName.toLowerCase()!=="g" || !/^[a-z][a-z0-9-]{0,31}$/.test(attr.value))) ||
+          (name==="data-facet-mode-select" && (child.localName.toLowerCase()!=="button" || !/^[a-z][a-z0-9-]{0,31}$/.test(attr.value))) ||
+          // Permit SVG scale and rotation transforms only; reject arbitrary transforms.
           (name==="transform" && !((child.localName.toLowerCase()==="text" && /^rotate\(-?[0-9.]+ [0-9.]+ [0-9.]+\)$/.test(attr.value)) ||
-            (child.localName.toLowerCase()==="g" && attr.value==="scale(2.5)"))) ||
+            (child.localName.toLowerCase()==="g" && /^scale\([0-9.]+\)$/.test(attr.value)))) ||
           (name==="data-facet-lineage" && !/^[A-Za-z0-9_-]+(?: [A-Za-z0-9_-]+)*$/.test(attr.value)) ||
           (name==="display" && (child.localName.toLowerCase()!=="g" || attr.value!=="none")) ||
           (name==="overflow" && (child.localName.toLowerCase()!=="svg" || attr.value!=="visible")) ||
           (name==="type" && (child.localName!=="button" || attr.value!=="button")) ||
           (name==="data-facet-action" && (child.localName!=="button" || !/^[a-z][a-z0-9-]{0,63}$/.test(attr.value))) ||
-          (name==="id" && (child.localName.toLowerCase()!=="path" || !/^maestro-sunburst-label-(?:pct-)?[a-zA-Z0-9_-]+$/.test(attr.value))) ||
-          (name==="href" && (child.localName.toLowerCase()!=="textpath" || !/^#maestro-sunburst-label-(?:pct-)?[a-zA-Z0-9_-]+$/.test(attr.value))) ||
+          (name==="id" && (child.localName.toLowerCase()!=="path" || !/^facet-label-[a-zA-Z0-9_-]+$/.test(attr.value))) ||
+          (name==="href" && (child.localName.toLowerCase()!=="textpath" || !/^#facet-label-[a-zA-Z0-9_-]+$/.test(attr.value))) ||
           (name==="startoffset" && (child.localName.toLowerCase()!=="textpath" || attr.value!=="50%")) ||
-          (name==="stroke-linejoin" && (child.localName.toLowerCase()!=="path" || attr.value!=="round")) ||
+          (name==="stroke-linejoin" && (child.localName.toLowerCase()!=="path" || !["round","miter","bevel"].includes(attr.value))) ||
           (name==="pointer-events" && attr.value!=="none") || (name==="data-facet-value" && !validIri(attr.value)) ||
           (name==="d" && !/^[MmLlHhVvCcSsQqTtAaZz0-9.,+\-\sEe]+$/.test(attr.value)) ||
           (["fill","stroke"].includes(name) && !/^(?:none|currentColor|var\(--background\)|hsl\([0-9.]+ [0-9.]+% [0-9.]+%\))$/.test(attr.value))) child.removeAttribute(attr.name);
@@ -142,7 +141,7 @@ export function FacetPresentationSurface({presentation,items,tree,onToggle,stora
   presentation:FacetPresentation;storageScope:string;actions?:FacetTrayActions;items:Item[];tree?:FacetNode[];onToggle:(uri:string,checked:boolean)=>void;
 }) {
   const [result,setResult]=useState<{key:string;html:string;error:string}>({key:"",html:"",error:""});
-  const [labelStyle,setLabelStyle]=useState<"arc"|"radial">("arc");
+  const [presentationMode,setPresentationMode]=useState("arc");
   const [resizeActive,setResizeActive]=useState(false);
   const [frameBounds,setFrameBounds]=useState<FrameDimensions|null>(null);
   const [dimensionStorageReady,setDimensionStorageReady]=useState<ReturnType<typeof providerStorage> | null>(null);
@@ -230,8 +229,11 @@ export function FacetPresentationSurface({presentation,items,tree,onToggle,stora
     let pendingForce=false;
     const measure=(force=false)=>{
       if(disposed || !root.isConnected)return;
-      root.querySelectorAll<SVGGElement>("[data-facet-label-style]").forEach(group=>{
-        group.style.display=group.getAttribute("data-facet-label-style")===labelStyle ? "inline" : "none";
+      root.querySelectorAll<SVGGElement>("[data-facet-mode]").forEach(group=>{
+        group.style.display=group.getAttribute("data-facet-mode")===presentationMode ? "inline" : "none";
+      });
+      root.querySelectorAll<HTMLButtonElement>("button[data-facet-mode-select]").forEach(button=>{
+        button.setAttribute("aria-pressed",String(button.getAttribute("data-facet-mode-select")===presentationMode));
       });
       const svg=root.querySelector<SVGSVGElement>("svg");
       if(!svg || svg.getBoundingClientRect().width<=0)return;
@@ -244,8 +246,8 @@ export function FacetPresentationSurface({presentation,items,tree,onToggle,stora
         const points: DOMPoint[]=[];
         const elements=svg.querySelectorAll<SVGGraphicsElement>("path[data-facet-value], circle, text");
         for(const element of elements) {
-          const styleGroup=element.closest("[data-facet-label-style]");
-          if(element.closest("defs") || (styleGroup && styleGroup.getAttribute("data-facet-label-style")!==labelStyle)) continue;
+          const modeGroup=element.closest("[data-facet-mode]");
+          if(element.closest("defs") || (modeGroup && modeGroup.getAttribute("data-facet-mode")!==presentationMode)) continue;
           const style=getComputedStyle(element);
           if(style.display==="none" || style.visibility==="hidden")continue;
           try {
@@ -333,7 +335,7 @@ export function FacetPresentationSurface({presentation,items,tree,onToggle,stora
       resizeObserver?.disconnect();mutationObserver.disconnect();
       fonts?.removeEventListener("loadingdone",onFontLoaded);
     };
-  },[result.key,result.html,result.error,labelStyle,dimensionStorageReady]);
+  },[result.key,result.html,result.error,presentationMode,dimensionStorageReady]);
   useEffect(()=>{
     if(!resizeActive)return;
     const outside=(event:globalThis.PointerEvent)=>{
@@ -363,8 +365,8 @@ export function FacetPresentationSurface({presentation,items,tree,onToggle,stora
       element.style.opacity=inBranch ? "1" : (element.hasAttribute("data-facet-value") ? "0.15" : "0");
     });
   };
-  // The sunburst's native SVG <title> is deliberately omitted by its XSLT.
-  // Position one lightweight, non-interactive tooltip at the actual sector;
+  // Providers may omit native SVG titles; position one lightweight,
+  // non-interactive tooltip at the active RDF value;
   // no shadcn TooltipTrigger can accidentally anchor it to the provider menu.
   const positionTooltip=(clientX:number,clientY:number)=>{
     const tooltip=tooltipRef.current;
@@ -455,20 +457,6 @@ export function FacetPresentationSurface({presentation,items,tree,onToggle,stora
           </DropdownMenuContent>
         </DropdownMenu>
       </InputGroup>
-      {/* Exactly one InputGroup outline around two actual ToggleGroup buttons.
-          No separate button boxes, no extra Radial/Arc control. */}
-      <InputGroup className="!w-auto !flex-nowrap items-stretch overflow-hidden rounded-md border border-input bg-background text-xs shadow-none"
-        aria-label="Sunburst label layout controls">
-        <ToggleGroup type="single" aria-label="Sunburst label layout" value={labelStyle}
-          onValueChange={value=>{if(value==="radial" || value==="arc")setLabelStyle(value);}}
-          className="h-7 gap-0">
-          <ToggleGroupItem unstyled value="radial" aria-label="Radial labels"
-            className="inline-flex h-7 min-w-10 items-center justify-center px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=on]:bg-accent data-[state=on]:text-foreground">Radial</ToggleGroupItem>
-          <ToggleGroupItem unstyled value="arc" aria-label="Arc labels"
-            className="inline-flex h-7 min-w-10 items-center justify-center border-l border-input px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=on]:bg-accent data-[state=on]:text-foreground">Arc</ToggleGroupItem>
-        </ToggleGroup>
-      </InputGroup>
-    </div>
     <div ref={viewportRef} className="w-full min-w-0 overflow-x-auto p-px">
     <div ref={frameRef} className={`relative mx-auto min-w-0 flex-none ${resizeActive ? "outline outline-1 outline-border" : ""}`}
       style={{width:`${(frameBounds ? frameBounds.right-frameBounds.left : 420)*displayScale*frameScale(frameBounds)}px`,height:frameBounds ? `${(frameBounds.bottom-frameBounds.top)*displayScale*frameScale(frameBounds)}px`:undefined}}>
@@ -485,6 +473,8 @@ export function FacetPresentationSurface({presentation,items,tree,onToggle,stora
         if(!event.currentTarget.contains(event.relatedTarget as Node | null)){highlightLineage(null);setHoverDescription("");}
       }}
       onClick={(event:MouseEvent<HTMLDivElement>)=>{
+        const mode=(event.target as Element).closest?.("button[data-facet-mode-select]");
+        if(mode){setPresentationMode(mode.getAttribute("data-facet-mode-select")??"arc");return;}
         const command=(event.target as Element).closest?.("button[data-facet-action]");
         if(command){if(presentation.active)actions?.press(command.getAttribute("data-facet-action")??"");return;}
         if(!select(event.target))setResizeActive(true);}}
@@ -500,8 +490,8 @@ export function FacetPresentationSurface({presentation,items,tree,onToggle,stora
         if(viewportRef.current)viewportRef.current.style.overflow="";
         if(frameBoundsRef.current)persistFrame(frameBoundsRef.current);
       };
-      return <button key={handle} type="button" aria-label={handle==="corner" ? "Resize Sunburst" : `Resize Sunburst ${handle} edge`}
-        title={handle==="corner" ? "Scale Sunburst diagonally; arrow keys resize" : `Trim whitespace or scale at ${handle} edge; arrow keys resize`}
+      return <button key={handle} type="button" aria-label={handle==="corner" ? "Resize facet visualization" : `Resize facet visualization ${handle} edge`}
+        title={handle==="corner" ? "Scale facet visualization diagonally; arrow keys resize" : `Trim whitespace or scale at ${handle} edge; arrow keys resize`}
         className={`absolute z-10 ${position} group touch-none appearance-none border-0 bg-transparent shadow-none outline-none hover:outline hover:outline-1 hover:outline-primary focus-visible:ring-2 focus-visible:ring-ring`}
         onPointerDown={event=>{
           const frame=frameBoundsRef.current,paint=paintBoundsRef.current,rect=frameRef.current?.getBoundingClientRect();

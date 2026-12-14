@@ -146,10 +146,13 @@ function renderRootBreadcrumb(tableHeader = false, presentationStyle?: CSSProper
           // Reuse the mouseover lifecycle and its configured delay. Commit the
           // first character before the editor replaces the focused label button.
           event.preventDefault();
-          setSearch(event.key);
-          rootKeyboardUnfurlRef.current = true;
-          rootBreadcrumb.send({ type: "LABEL_ENTER" });
-          setHoveredBreadcrumbBadgeId("query-root");
+          event.preventDefault();
+          setSearch(rootKeyboardUnfurlRef.current ? `${search}${event.key}` : event.key);
+          if (!rootKeyboardUnfurlRef.current) {
+            rootKeyboardUnfurlRef.current = true;
+            rootBreadcrumb.send({ type: "LABEL_ENTER" });
+            setHoveredBreadcrumbBadgeId("query-root");
+          }
         } else if (event.key === "Escape" && !event.nativeEvent.isComposing && rootSearchExpanded) {
           rootBreadcrumb.send({ type: "SET_EDITOR", open: false });
         } else if (rootSearchExpanded && event.target instanceof HTMLElement &&

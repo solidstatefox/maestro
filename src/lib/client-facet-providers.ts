@@ -50,6 +50,7 @@ SELECT DISTINCT ?provider ?property ?icon ?widget ?label WHERE {
     UNION { ?shape sh:property/sh:path ?property }
     UNION { ?shape sh:or/rdf:rest*/rdf:first/sh:property/sh:path ?property }
     OPTIONAL { ?provider rdfs:label ?label }
+    FILTER NOT EXISTS { ?shape mui:facetDirection ?facetDirection }
   }
   VALUES ?property { ${values} }
 } ORDER BY ?provider ?property LIMIT 500`;

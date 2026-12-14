@@ -8,96 +8,90 @@ import {
 } from "../src/lib/app-lifecycle/providers";
 import { createMaestroProviderCatalogController, selectProviderCatalog } from "../src/lib/app-lifecycle/provider-catalog";
 
-const numeric: ProviderMatches = {
-  temporal: [], tags: [],
-  numeric: [{ uri: "urn:provider:numeric", icon: "chart-no-axes-combined", eligibleProperties: ["urn:prop:year"], projections: [
-    { aggregate: "MIN", expression: "xsd:decimal(?facetValue)", alias: "min" },
-    { aggregate: "MAX", expression: "xsd:decimal(?facetValue)", alias: "max" },
-  ] }],
+const approved: ProviderMatches = {
+  providers: [{ uri: "urn:provider:facet", property: "urn:prop:label", icon: "tags",
+    widget: "urn:widget:facet", label: "Facet widget" }],
 };
-const noMatches: ProviderMatches = { temporal: [], numeric: [], tags: [] };
-const evidence = JSON.stringify({ "urn:prop:year": ["http://www.w3.org/2001/XMLSchema#integer"] });
-const emptyEvidence = JSON.stringify({ "urn:prop:year": [] });
-const dateEvidence = JSON.stringify({ "urn:prop:year": ["http://www.w3.org/2001/XMLSchema#date"] });
-const scoped = (c: ReturnType<typeof createMaestroProviderDiscoveryController>, key = "q1", applicability = "graph+focus+year", types = evidence) =>
-  selectProviderMatches(c.getSnapshot(), key, applicability, types);
+const noMatches: ProviderMatches = { providers: [] };
+const scoped = (controller: ReturnType<typeof createMaestroProviderDiscoveryController>, key = "q1", applicability = "graph+focus+label") =>
+  selectProviderMatches(controller.getSnapshot(), key, applicability);
 function ready() {
-  const c = createMaestroProviderDiscoveryController(); c.start();
-  c.send({ type: "DISCOVERY_STARTED", requestKey: "q1", applicabilityKey: "graph+focus+year", evidenceKey: evidence });
-  c.send({ type: "DISCOVERY_RESOLVED", requestKey: "q1", matches: numeric, evidenceKey: evidence });
-  return c;
+  const controller = createMaestroProviderDiscoveryController();
+  controller.start();
+  controller.send({ type: "DISCOVERY_STARTED", requestKey: "q1", applicabilityKey: "graph+focus+label", evidenceKey: "{}" });
+  controller.send({ type: "DISCOVERY_RESOLVED", requestKey: "q1", matches: approved, evidenceKey: "{}" });
+  return controller;
 }
 
-test("provider applicability is authorized only by server SHACL + approval results", () => {
-  const c = createMaestroProviderDiscoveryController(); c.start();
-  assert.equal(scoped(c).numeric.length, 0);
-  c.send({ type: "DISCOVERY_STARTED", requestKey: "q1", applicabilityKey: "graph+focus+year", evidenceKey: evidence });
-  assert.equal(scoped(c).phase, "discovering");
-  assert.equal(scoped(c).numeric.length, 0);
-  c.send({ type: "DISCOVERY_RESOLVED", requestKey: "q1", matches: numeric, evidenceKey: evidence });
-  assert.equal(scoped(c).numeric[0]?.eligibleProperties[0], "urn:prop:year");
-  assert.equal(scoped(c).phase, "ready");
-  c.stop();
+test("generic provider applicability is authorized only by SHACL and approval results", () => {
+  const controller = createMaestroProviderDiscoveryController(); controller.start();
+  assert.equal(scoped(controller).providers.length, 0);
+  controller.send({ type: "DISCOVERY_STARTED", requestKey: "q1", applicabilityKey: "graph+focus+label", evidenceKey: "{}" });
+  assert.equal(scoped(controller).phase, "discovering");
+  assert.equal(scoped(controller).providers.length, 0);
+  controller.send({ type: "DISCOVERY_PROVIDERS_RESOLVED", requestKey: "q1", providers: approved.providers });
+  assert.equal(scoped(controller).providers[0]?.property, "urn:prop:label");
+  controller.send({ type: "DISCOVERY_RESOLVED", requestKey: "q1", matches: approved, evidenceKey: "{}" });
+  assert.equal(scoped(controller).phase, "ready");
+  controller.stop();
 });
 
-test("new focus, graph, or provider-query scope immediately hides an old slider", () => {
-  const c = ready();
-  assert.equal(scoped(c, "q2", "other-graph+focus", evidence).numeric.length, 0);
-  c.send({ type: "DISCOVERY_STARTED", requestKey: "q2", applicabilityKey: "other-graph+focus", evidenceKey: evidence });
-  assert.equal(scoped(c, "q2", "other-graph+focus", evidence).numeric.length, 0);
-  c.send({ type: "DISCOVERY_RESOLVED", requestKey: "q1", matches: numeric, evidenceKey: evidence });
-  assert.equal(scoped(c, "q2", "other-graph+focus", evidence).phase, "discovering");
-  c.send({ type: "DISCOVERY_RESOLVED", requestKey: "q2", matches: noMatches, evidenceKey: evidence });
-  assert.equal(scoped(c, "q2", "other-graph+focus", evidence).phase, "empty");
-  c.stop();
+test("new focus, graph, or provider-query scope immediately hides an old provider", () => {
+  const controller = ready();
+  assert.equal(scoped(controller, "q2", "other-graph+focus").providers.length, 0);
+  controller.send({ type: "DISCOVERY_STARTED", requestKey: "q2", applicabilityKey: "other-graph+focus", evidenceKey: "{}" });
+  assert.equal(scoped(controller, "q2", "other-graph+focus").providers.length, 0);
+  controller.send({ type: "DISCOVERY_RESOLVED", requestKey: "q1", matches: approved, evidenceKey: "{}" });
+  assert.equal(scoped(controller, "q2", "other-graph+focus").phase, "discovering");
+  controller.send({ type: "DISCOVERY_RESOLVED", requestKey: "q2", matches: noMatches, evidenceKey: "{}" });
+  assert.equal(scoped(controller, "q2", "other-graph+focus").phase, "empty");
+  controller.stop();
 });
 
-test("numeric selection refresh retains only an earlier validated same-scope match", () => {
-  const c = ready();
-  // The range-bound live query lost its own datatype evidence during refresh.
-  c.send({ type: "DISCOVERY_STARTED", requestKey: "q2", applicabilityKey: "graph+focus+year", evidenceKey: emptyEvidence });
-  assert.equal(scoped(c, "q2", "graph+focus+year", emptyEvidence).numeric.length, 1);
-  c.send({ type: "DISCOVERY_RESOLVED", requestKey: "q2", matches: noMatches, evidenceKey: emptyEvidence });
-  assert.equal(scoped(c, "q2", "graph+focus+year", emptyEvidence).numeric.length, 1);
-  assert.equal(scoped(c, "q2", "graph+focus+year", emptyEvidence).phase, "ready");
-  c.stop();
+test("same-scope provider refresh retains only previously validated provider metadata", () => {
+  const controller = ready();
+  controller.send({ type: "DISCOVERY_STARTED", requestKey: "q2", applicabilityKey: "graph+focus+label", evidenceKey: "{}" });
+  assert.equal(scoped(controller, "q2").providers.length, 1);
+  controller.send({ type: "DISCOVERY_RESOLVED", requestKey: "q2", matches: noMatches, evidenceKey: "{}" });
+  assert.equal(scoped(controller, "q2").providers.length, 0);
+  assert.equal(scoped(controller, "q2").phase, "empty");
+  controller.stop();
 });
 
-test("new contradictory datatype evidence invalidates prior numeric applicability", () => {
-  const c = ready();
-  assert.equal(scoped(c, "q2", "graph+focus+year", dateEvidence).numeric.length, 0);
-  c.send({ type: "DISCOVERY_STARTED", requestKey: "q2", applicabilityKey: "graph+focus+year", evidenceKey: dateEvidence });
-  assert.equal(scoped(c, "q2", "graph+focus+year", dateEvidence).numeric.length, 0);
-  c.send({ type: "DISCOVERY_RESOLVED", requestKey: "q2", matches: noMatches, evidenceKey: dateEvidence });
-  assert.equal(scoped(c, "q2", "graph+focus+year", dateEvidence).phase, "empty");
-  c.stop();
+test("a new applicability scope invalidates prior provider metadata", () => {
+  const controller = ready();
+  assert.equal(scoped(controller, "q2", "changed-query").providers.length, 0);
+  controller.send({ type: "DISCOVERY_STARTED", requestKey: "q2", applicabilityKey: "changed-query", evidenceKey: "{}" });
+  controller.send({ type: "DISCOVERY_RESOLVED", requestKey: "q2", matches: noMatches, evidenceKey: "{}" });
+  assert.equal(scoped(controller, "q2", "changed-query").phase, "empty");
+  controller.stop();
 });
 
 test("approval revision and logout close provider discovery, failures fail closed", () => {
-  const c = ready();
-  assert.equal(scoped(c, "q2", "new-approval-revision", evidence).numeric.length, 0);
-  c.send({ type: "DISCOVERY_STARTED", requestKey: "q2", applicabilityKey: "new-approval-revision", evidenceKey: evidence });
-  c.send({ type: "DISCOVERY_FAILED", requestKey: "q2", error: "SHACL unavailable" });
-  assert.equal(scoped(c, "q2", "new-approval-revision", evidence).phase, "failed");
-  assert.equal(scoped(c, "q2", "new-approval-revision", evidence).numeric.length, 0);
-  c.send({ type: "DISCOVERY_INACTIVE" });
-  assert.equal(scoped(c, "", "", emptyEvidence).phase, "inactive");
-  c.stop();
+  const controller = ready();
+  assert.equal(scoped(controller, "q2", "new-approval-revision").providers.length, 0);
+  controller.send({ type: "DISCOVERY_STARTED", requestKey: "q2", applicabilityKey: "new-approval-revision", evidenceKey: "{}" });
+  controller.send({ type: "DISCOVERY_FAILED", requestKey: "q2", error: "SHACL unavailable" });
+  assert.equal(scoped(controller, "q2", "new-approval-revision").phase, "failed");
+  assert.equal(scoped(controller, "q2", "new-approval-revision").providers.length, 0);
+  controller.send({ type: "DISCOVERY_INACTIVE" });
+  assert.equal(scoped(controller, "", "").phase, "inactive");
+  controller.stop();
 });
 
-test("per-widget actor follows applicability, domain loading, failure and ready", () => {
-  const c = createMaestroProviderInstanceController(); c.start();
-  c.send({ type: "INSTANCE_APPLICABLE", identity: "numeric|urn:prop:year" });
-  c.send({ type: "INSTANCE_LOADING", identity: "numeric|urn:prop:year" });
-  assert.equal(c.getSnapshot().value, "loading");
-  c.send({ type: "INSTANCE_READY", identity: "previous-other-widget" });
-  assert.equal(c.getSnapshot().value, "loading");
-  c.send({ type: "INSTANCE_FAILED", identity: "numeric|urn:prop:year", error: "Domain timeout" });
-  assert.equal(c.getSnapshot().value, "failed");
-  c.send({ type: "INSTANCE_LOADING", identity: "numeric|urn:prop:year" });
-  c.send({ type: "INSTANCE_READY", identity: "numeric|urn:prop:year" });
-  assert.equal(c.getSnapshot().value, "ready");
-  c.stop();
+test("per-widget actor follows applicability, loading, failure and ready", () => {
+  const controller = createMaestroProviderInstanceController(); controller.start();
+  controller.send({ type: "INSTANCE_APPLICABLE", identity: "facet|urn:prop:label" });
+  controller.send({ type: "INSTANCE_LOADING", identity: "facet|urn:prop:label" });
+  assert.equal(controller.getSnapshot().value, "loading");
+  controller.send({ type: "INSTANCE_READY", identity: "previous-other-widget" });
+  assert.equal(controller.getSnapshot().value, "loading");
+  controller.send({ type: "INSTANCE_FAILED", identity: "facet|urn:prop:label", error: "Provider timeout" });
+  assert.equal(controller.getSnapshot().value, "failed");
+  controller.send({ type: "INSTANCE_LOADING", identity: "facet|urn:prop:label" });
+  controller.send({ type: "INSTANCE_READY", identity: "facet|urn:prop:label" });
+  assert.equal(controller.getSnapshot().value, "ready");
+  controller.stop();
 });
 
 test("Providers catalog distinguishes FCT waiting, XSLT rendering, ready and empty", () => {

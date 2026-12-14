@@ -159,6 +159,19 @@ export async function discoverClientFacetProviders(
     const triples=[
       ...datatypes.map(datatype=>({subject,predicate:`${MUI}inferredDatatype`,object:datatype,objectType:"uri" as const})),
       ...formats.map(format=>({subject,predicate:`${MUI}inferredDateFormat`,object:format,objectType:"uri" as const})),
+      // Conventional creation/history predicates are an independent evidence
+      // route, but only after this exact current-scope population supplied
+      // temporal datatype or strict lexical-format evidence.
+      ...((datatypes.some(value=>[
+        "http://www.w3.org/2001/XMLSchema#date",
+        "http://www.w3.org/2001/XMLSchema#dateTime",
+        "http://www.w3.org/2001/XMLSchema#dateTimeStamp",
+        "http://www.w3.org/2001/XMLSchema#gYear",
+        "http://www.w3.org/2001/XMLSchema#gYearMonth",
+      ].includes(value)) || formats.length > 0) &&
+        ["http://purl.org/dc/terms/created","https://vos.openlinksw.com/owiki/wiki/VOS/VirtFacetBrowserAPIs#historyCreated"].includes(property)
+        ? [{subject,predicate:`${MUI}inferredDatePredicate`,object:property,objectType:"uri" as const}]
+        : []),
     ];
     return once(`calendar-validation:${JSON.stringify([shape,property,datatypes,formats])}`,async()=>{ const report=await validateClientShaclRows(shape,subject,rows,triples); facetProviderCheckpoint("05.CANDIDATE_VALIDATION","DATE",report.conforms?"PASS":"FAIL",{reason:report.conforms?"shape-conforms":"shape-nonconformance",count:report.violations?.length??0}); return report; });
   };
@@ -252,7 +265,7 @@ export async function discoverClientFacetProviders(
       {
         ?shape sh:or/rdf:rest*/rdf:first/sh:property/sh:path ?inferredProperty .
       }
-      VALUES ?inferredProperty { mui:inferredDatatype mui:inferredDateFormat }
+      VALUES ?inferredProperty { mui:inferredDatatype mui:inferredDateFormat mui:inferredDatePredicate }
       OPTIONAL { ?widget rdfs:label ?label }
     }
   } LIMIT 30`);

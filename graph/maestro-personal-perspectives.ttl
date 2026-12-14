@@ -121,6 +121,16 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
         sh:qualifiedMinCount 1
       ] ]
     [ sh:property [ sh:path mui:inferredDateFormat ; sh:minCount 1 ] ]
+    # Conventional predicate evidence is emitted only after the same current
+    # FCT population proves temporal datatypes or strict supported date lexicals.
+    [ sh:property [
+        sh:path mui:inferredDatePredicate ;
+        sh:in (
+          <http://purl.org/dc/terms/created>
+          <https://vos.openlinksw.com/owiki/wiki/VOS/VirtFacetBrowserAPIs#historyCreated>
+        ) ;
+        sh:minCount 1
+      ] ]
   ) .
 <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> a mui:DateRangeFacetWidget, mui:FacetWidget ;
   rdfs:label "Date/time"@en .

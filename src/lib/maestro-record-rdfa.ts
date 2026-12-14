@@ -4,6 +4,7 @@
  * No predicate or datatype is invented from a display string alone. */
 export function annotateMaestroRecordRdfa(
   formatted: Document, described: XMLDocument, recordUri: string,
+  activeFacetUris: ReadonlySet<string> = new Set(),
 ): Document {
   const NS = "http://openlinksw.com/services/facets/1.0/";
   type Term = { predicate: string; value: string; type: string; datatype: string; lang: string };
@@ -46,6 +47,24 @@ export function annotateMaestroRecordRdfa(
     if (!byPredicate.has(predicate)) continue;
     if (dt && !dt.hasAttribute("data-maestro-predicate")) dt.setAttribute("data-maestro-predicate",predicate);
     if (dt && !dt.hasAttribute("about")) dt.setAttribute("about", predicate);
+    if (dt) dt.setAttribute("data-maestro-property-label", "true");
+    if (dt && !dt.querySelector(":scope > [data-maestro-facet-indicator-slot]")) {
+      const slot = formatted.createElement("span");
+      slot.setAttribute("data-maestro-facet-indicator-slot", "true");
+      slot.setAttribute("class", "ml-1 inline-flex size-3.5 shrink-0 items-center justify-center");
+      if (activeFacetUris.has(predicate)) {
+        const icon = formatted.createElementNS("http://www.w3.org/2000/svg", "svg");
+        icon.setAttribute("viewBox", "0 0 24 24"); icon.setAttribute("width", "14"); icon.setAttribute("height", "14");
+        icon.setAttribute("fill", "none"); icon.setAttribute("stroke", "currentColor"); icon.setAttribute("stroke-width", "2");
+        icon.setAttribute("stroke-linecap", "round"); icon.setAttribute("stroke-linejoin", "round");
+        icon.setAttribute("aria-label", "Active query facet"); icon.setAttribute("data-maestro-active-facet", "true");
+        icon.setAttribute("class", "size-3.5 text-muted-foreground");
+        const path = formatted.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", "M22 3H2l8 9.46V19l4 2v-8.54L22 3z"); icon.appendChild(path);
+        slot.appendChild(icon);
+      }
+      dt.appendChild(slot);
+    }
     if (!dd.hasAttribute("data-maestro-predicate")) dd.setAttribute("data-maestro-predicate",predicate);
     const atoms = Array.from(dd.querySelectorAll("span, a, time"));
     for (const node of atoms) {
@@ -67,6 +86,9 @@ export function annotateMaestroRecordRdfa(
   }
   // Titles can be literal RDF labels. Annotate only an exact, uniquely
   // identified label, never a generated fallback (e.g. an IRI local name).
+  const recordRoot = formatted.querySelector("#maestro-record-viewer");
+  if (recordRoot && !recordRoot.hasAttribute("about")) recordRoot.setAttribute("about", recordUri);
+  if (recordRoot) recordRoot.setAttribute("data-maestro-record-subject", "true");
   const title = formatted.querySelector("#maestro-record-viewer #record-title");
   if (title && !title.hasAttribute("property")) {
     const names = sources.filter(row => /[/#](?:label|name|title)$/.test(row.predicate) &&

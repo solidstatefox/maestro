@@ -1500,6 +1500,13 @@ useEffect(() => {
     setSearchPipelineRun((current) => current + 1);
   };
 
+  /** Add a Record predicate as a facet without replacing the live query or selected view. */
+  const addRecordPropertyFacet = (uri: string) => {
+    const normalized = uri.trim();
+    if (!normalized) return;
+    addProperty(normalized, "filter");
+  };
+
   // Navigate through the shared FCT query API. Class navigation must use a
   // native <class>, which Categories and the root breadcrumb both derive from.
   // Property/role badges use the same canonical filter IDs as their widgets.
@@ -2690,7 +2697,7 @@ useEffect(() => {
     const restoredViewSelection: Partial<typeof viewSelection> = {};
     if (restored.viewPanel === "trail" || restored.viewPanel === "perspectives" || restored.viewPanel === "providers") restoredViewSelection.viewPanel = restored.viewPanel;
     if (restored.selectedViewUri === "" || (typeof restored.selectedViewUri === "string" && restored.selectedViewUri.length <= 2048 && /^(?:https?:|gttp:|gttps:|urn:)/.test(restored.selectedViewUri))) restoredViewSelection.selectedViewUri = restored.selectedViewUri;
-    if (restored.viewProvider === null || restored.viewProvider === "policies" || restored.viewProvider === "formats" || restored.viewProvider === "transcoders" || restored.viewProvider === "facet-widgets" || restored.viewProvider === "curators" || restored.viewProvider === "fsm-providers" || restored.viewProvider === "kinds" || restored.viewProvider === "perspectives" || restored.viewProvider === "analysis-providers") restoredViewSelection.viewProvider = restored.viewProvider;
+    if (restored.viewProvider === null || restored.viewProvider === "policies" || restored.viewProvider === "formats" || restored.viewProvider === "transcoders" || restored.viewProvider === "facet-widgets" || restored.viewProvider === "curators" || restored.viewProvider === "fsm-providers" || restored.viewProvider === "kinds" || restored.viewProvider === "perspectives") restoredViewSelection.viewProvider = restored.viewProvider;
     if (restored.selectedAnalysisUri === "" || (typeof restored.selectedAnalysisUri === "string" && restored.selectedAnalysisUri.length <= 2048 && /^(?:https?:|gttp:|gttps:|urn:)/.test(restored.selectedAnalysisUri))) restoredViewSelection.selectedAnalysisUri = restored.selectedAnalysisUri;
     if (typeof restored.analyzeHistogram === "boolean") restoredViewSelection.histogram = restored.analyzeHistogram;
     if (restored.workspaceTab === "browse" || restored.workspaceTab === "view" || restored.workspaceTab === "analyze") restoredViewSelection.tab = restored.workspaceTab;
@@ -11254,6 +11261,7 @@ useEffect(() => {
     navigatePropertyUsage,
     openGraphInfo,
     openRecordPropertyUri,
+    addRecordPropertyFacet,
     orderResults,
     pagedUnselectedClasses,
     panelLimitsOpen,

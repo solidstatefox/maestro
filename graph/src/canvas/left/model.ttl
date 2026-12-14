@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/09c97990802b827e82cecd2d800e414c6f5cec8a/canvas/left> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/ca47527d85bb626a1e31cffdae3eddf4022e50f8/canvas/left> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/left" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/09c97990802b827e82cecd2d800e414c6f5cec8a/canvas/left> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/09c97990802b827e82cecd2d800e414c6f5cec8a> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/ca47527d85bb626a1e31cffdae3eddf4022e50f8/canvas/left> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/ca47527d85bb626a1e31cffdae3eddf4022e50f8> .
 
-<https://maestro.openlinksw.com/source/file/09c97990802b827e82cecd2d800e414c6f5cec8a/src/canvas/left/facet-presentation.tsx> a schema:SoftwareSourceCode ;
-  schema:name "facet-presentation.tsx" ;
-  maestro:sourcePath "src/canvas/left/facet-presentation.tsx" ;
+<https://maestro.openlinksw.com/source/file/ca47527d85bb626a1e31cffdae3eddf4022e50f8/src/canvas/left/derived-facet-button.tsx> a schema:SoftwareSourceCode ;
+  schema:name "derived-facet-button.tsx" ;
+  maestro:sourcePath "src/canvas/left/derived-facet-button.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/09c97990802b827e82cecd2d800e414c6f5cec8a> ;
-  maestro:sha256 "fe0e23cffa62a4629e688e4f84a49dc9e745a4d3e89d37adac1e5334e563a8ad" ;
-  maestro:byteLength "37671"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "532"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/09c97990802b827e82cecd2d800e414c6f5cec8a/canvas/left> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/ca47527d85bb626a1e31cffdae3eddf4022e50f8> ;
+  maestro:sha256 "0b88ad50601a1eda6253ec06df02720507df408291bd4959e7dab6b5be4cdb23" ;
+  maestro:byteLength "79155"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "1698"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/ca47527d85bb626a1e31cffdae3eddf4022e50f8/canvas/left> .
 
-<https://maestro.openlinksw.com/source/directory/09c97990802b827e82cecd2d800e414c6f5cec8a/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/09c97990802b827e82cecd2d800e414c6f5cec8a/src/canvas/left/facet-presentation.tsx> .
+<https://maestro.openlinksw.com/source/directory/ca47527d85bb626a1e31cffdae3eddf4022e50f8/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/ca47527d85bb626a1e31cffdae3eddf4022e50f8/src/canvas/left/derived-facet-button.tsx> .

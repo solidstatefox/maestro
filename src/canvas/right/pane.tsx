@@ -2,6 +2,7 @@
 import { MONOSPACE_FONT_FAMILY } from "@/constants";
 import { fctQueryExecutionAddress } from "@/lib/fct-query-clone";
 import { RecordProviderIndicator } from "@/canvas/diagnostics/facet-provider-progress";
+import { RecordContextMenu } from "@/canvas/right/record-context-menu";
 
 import { DEFAULT_RECORD_TABLE, DEFAULT_RECORD_ROW, DEFAULT_RECORD_PROPERTY_CELL, DEFAULT_RECORD_VALUE_CELL, DEFAULT_RECORD_PROPERTY_BUTTON, DEFAULT_RECORD_VALUE_BUTTON } from "@/canvas/right/default-record-row-style";
 
@@ -31,7 +32,7 @@ import maestroLanguages from "@/data/maestro-languages.json";
 import { createPortal } from "react-dom";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { InputGroup, InputGroupAddon, InputGroupText } from "@/components/ui/input-group";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type MouseEvent as ReactMouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type MouseEvent as ReactMouseEvent } from "react";
 import { createRecordExplorerPresentationController } from "@/lib/app-lifecycle/record-explorer-presentation";
 import { getMaestroComponentPortals } from "@/components/maestro-xslt-components";
 import { toLabel, knownUriIsSubject, subscribeUriLabels, getUriLabelRevision } from "@/lib/uri-labels";
@@ -50,7 +51,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@
 import { Button } from "@/components/ui/button";
 import { RECORD_EXPORT_FORMATS, type RecordExportFormat } from "@/canvas/right/record-export";
 
-import { Check, ChevronDown, ChevronRight, LoaderCircle, ClipboardCheck, ClockFading, Download, Eye, Expand, FileSearch, ExternalLink, Pin, PinOff } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, LoaderCircle, ClipboardCheck, ClockFading, Download, Eye, Expand, FileSearch, ExternalLink, Pin, PinOff, Funnel } from "lucide-react";
 import { retryMaestroComponent } from "@/lib/maestro-component-retry";
 import { shortenCount } from "@/lib/utils";
 
@@ -211,7 +212,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
     loadingRecordGraphs,
     manualRecordFormatSelectionRef,
     navigateResultBadge,
-    openRecordPropertyUri,
+    addRecordPropertyFacet,
     queryTree,
     queryTreeHeightDbRef,
     queryXml,
@@ -308,6 +309,18 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
   const blankNodeSnapshotReady = selectedRecordTermType !== "bnode" || (activeBlankNodeTab >= 0 && recordDescriptionSnapshot?.key === currentRecordDescriptionKey && Boolean(blankNodeRecords[activeBlankNodeTab]));
   const visibleProperties = (blankNodeSnapshotReady ? describedPropertyRows : []).map(item => ({...item,values:item.values.filter(value => recordKindFilter === "all" || classifyRecordValue(value.value, value.termType, value.datatype) === recordKindFilter)})).filter(item => item.values.length > 0);
   const visibleRoles = (blankNodeSnapshotReady ? describedRoleRows : []).map(item => ({...item,values:item.values.filter(value => recordKindFilter === "all" || classifyRecordValue(value.value, value.termType, value.datatype) === recordKindFilter)})).filter(item => item.values.length > 0);
+  const activeRecordFacetUris = useMemo(() => {
+    const active = new Set<string>();
+    const containsView = (nodes: typeof queryTree.children): boolean => nodes.some(node => node.name === "view" || containsView(node.children));
+    const visit = (nodes: typeof queryTree.children) => {
+      for (const node of nodes) {
+        if (node.name === "property" && node.attributes.iri && !containsView(node.children)) active.add(node.attributes.iri);
+        visit(node.children);
+      }
+    };
+    visit(queryTree.children);
+    return active;
+  }, [queryTree]);
   const [inlineWands, setInlineWands] = useState<InlineWandItem[]>([]);
   const wandPortalsRef = useRef<InlineWandItem[]>([]);
   const formattedRef = fullscreenPane ? fullscreenFormattedRef : formattedRecordContainerRef;
@@ -459,11 +472,11 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
       }
     }
     const binding = resolveRecordInteraction(target, rows, false);
-    const label = target.closest("button[about][data-maestro-predicate]");
+    const label = target.closest("[data-maestro-property-label],[data-maestro-filter-property],button[about][data-maestro-predicate]");
     if (label && sessionIndex === 0 && interactionMode === "pointer") {
       event.preventDefault(); event.stopPropagation();
       const predicate = label.getAttribute("data-maestro-predicate");
-      if (predicate) openRecordPropertyUri(predicate);
+      if (predicate) addRecordPropertyFacet(predicate);
       return;
     }
     if (binding && binding.value && sessionIndex === 0 && interactionMode === "pointer" && target.closest("a,button,[role=button]")) {
@@ -487,7 +500,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
       }
     }
   }, [describedRecord, interactionMode, fullscreenPane, onRdfaAction, sessionIndex,
-      openRecordPropertyUri, selectedRecordTermType, selectedUri, setExplicitBlankNodeAnchor, queryXml,
+      selectedRecordTermType, selectedUri, setExplicitBlankNodeAnchor, queryXml,
       setSelectedUri, navigateResultBadge, applyRecordAsRootValue, clearTutorialPreview]);
 
   useEffect(() => {
@@ -532,6 +545,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
 ))}
 {workspaceTab === "browse" && <>
             <RecordPaneShell fullscreen={fullscreenPane}>
+            <RecordContextMenu subject={selectedUri} onAddFacet={addRecordPropertyFacet}>
             <RightPaneBody paneRef={rdfaHostRef} onClickCapture={onRecordClickCapture}>
               <Collapsible open={recordControlsOpen} onOpenChange={setRecordControlsOpen} className="shrink-0 border-b">
                 <div className="group/record-header px-4 pt-1 pb-0"
@@ -865,7 +879,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                 )}
                 {visibleProperties.length > 0 && <section>
                   <h3 className="mb-2 text-sm font-semibold">Properties</h3>
-                  <table className={DEFAULT_RECORD_TABLE}>
+                  <table className={DEFAULT_RECORD_TABLE} about={selectedUri} data-maestro-record-subject="true">
                     <thead>
                       <tr className="border-b text-muted-foreground">
                         <th className="w-[1%] whitespace-nowrap px-3 py-2 font-medium">Name</th>
@@ -877,9 +891,9 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                         <tr key={`${item.property}`} data-maestro-predicate={item.property} data-maestro-direction={item.direction} className={DEFAULT_RECORD_ROW}>
                           <td className={DEFAULT_RECORD_PROPERTY_CELL}>
                             <button type="button" className={DEFAULT_RECORD_PROPERTY_BUTTON}
-                              about={item.property} data-maestro-predicate={item.property} data-maestro-direction={item.direction}
-                              title={`Open ${item.property} as a URI query`}
-                              onClick={() => { if (!fullscreenPane) openRecordPropertyUri(item.property); }}>{toLabel(item.property)}</button>
+                              data-maestro-property-label="true" data-maestro-predicate={item.property} data-maestro-direction={item.direction}
+                              title={`Add ${item.property} as a facet`}
+                              onClick={() => { if (!fullscreenPane) addRecordPropertyFacet(item.property); }}>{toLabel(item.property)}<span className="ml-1 inline-flex size-3.5 shrink-0 items-center justify-center">{activeRecordFacetUris.has(item.property) && <Funnel className="size-3.5 text-muted-foreground" aria-label="Active query facet" />}</span></button>
                           </td>
                           <td className={DEFAULT_RECORD_VALUE_CELL}>
                             <RecordValuePages pageSize={5} id={`${item.property}-values`}>
@@ -950,7 +964,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                 </section>}
                 {visibleRoles.length > 0 && <section className="mt-6">
                   <h3 className="mb-2 text-sm font-semibold">Roles</h3>
-                  <table className={DEFAULT_RECORD_TABLE}>
+                  <table className={DEFAULT_RECORD_TABLE} about={selectedUri} data-maestro-record-subject="true">
                     <thead>
                       <tr className="border-b text-muted-foreground">
                         <th className="w-[1%] whitespace-nowrap px-3 py-2 font-medium">Name</th>
@@ -962,9 +976,9 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                         <tr key={`${item.property}-of`} data-maestro-predicate={item.property} data-maestro-direction={item.direction} className={DEFAULT_RECORD_ROW}>
                           <td className={DEFAULT_RECORD_PROPERTY_CELL}>
                             <button type="button" className={DEFAULT_RECORD_PROPERTY_BUTTON}
-                              about={item.property} data-maestro-predicate={item.property} data-maestro-direction={item.direction}
-                              title={`Open ${item.property} as a URI query`}
-                              onClick={() => { if (!fullscreenPane) openRecordPropertyUri(item.property); }}>{toLabel(item.property)} of</button>
+                              data-maestro-property-label="true" data-maestro-predicate={item.property} data-maestro-direction={item.direction}
+                              title={`Add ${item.property} as a facet`}
+                              onClick={() => { if (!fullscreenPane) addRecordPropertyFacet(item.property); }}>{toLabel(item.property)} of<span className="ml-1 inline-flex size-3.5 shrink-0 items-center justify-center">{activeRecordFacetUris.has(item.property) && <Funnel className="size-3.5 text-muted-foreground" aria-label="Active query facet" />}</span></button>
                           </td>
                           <td className={DEFAULT_RECORD_VALUE_CELL}>
                             <RecordValuePages pageSize={5} id={`${item.property}-of-values`}>
@@ -1024,6 +1038,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
               </section>
               )}
             </RightPaneBody>
+            </RecordContextMenu>
             </RecordPaneShell>
             {!fullscreenPane && fullscreenRecord && selectedUri && <RecordExplorer workspace={workspace} presentation={recordExplorerPresentation} onClose={() => recordExplorerPresentation.shrink()} />}
             </>}

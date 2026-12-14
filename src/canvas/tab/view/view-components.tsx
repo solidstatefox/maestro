@@ -20,7 +20,7 @@ type GraphServerCard = { types:string[]; applicability:GraphServerApplicability;
   services:string[]; standards:string[]; likelySparql:boolean; selected: boolean; health: string; healthState: string; description?:string; software?:string; rank?:string; metadataError?:string; endpointAlternatives?:{endpoint:string;endpointId:string}[] };
 const BOOKMARK_APPROVAL_MESSAGE = "Bookmark this query to manage {kind} approvals. Use the highlighted Bookmark button in the appbar.";
 const PROVIDER_APPROVAL_LABEL: Record<ProviderKind, string> = {
-  policies: "policy", formats: "format", "facet-widgets": "facet", transcoders: "transcoder", curators: "curator", "fsm-providers": "FSM provider", kinds: "Kinds provider", perspectives: "perspective provider", "analysis-providers": "Analysis provider",
+  policies: "policy", formats: "format", "facet-widgets": "facet", transcoders: "transcoder", curators: "curator", "fsm-providers": "FSM provider", kinds: "Kinds provider", perspectives: "perspective provider",
 };
 export interface ViewPageProps {
   viewProvider: ProviderKind | null;

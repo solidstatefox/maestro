@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactN
 import { createMaestroPerspectiveSelectionController } from "@/lib/app-lifecycle/perspective-selection";
 import { pendingApprovalController, selectPendingApprovalBadge } from "@/lib/app-lifecycle/pending-approvals";
 import { MaestroHoverExpand } from "@/components/ui/maestro-hover-expand";
-import { Filter, ShieldCheck, FileCode2, ArrowLeftRight, Landmark, Blocks, Route, Regex, Telescope, ChartNoAxesCombined, FolderTree } from "lucide-react";
+import { Filter, ShieldCheck, FileCode2, ArrowLeftRight, Landmark, Blocks, Route, Regex, Telescope, FolderTree } from "lucide-react";
 import { ProviderIcon } from "@/components/ui/provider-icon";
 import type { ProviderKind } from "@/lib/provider-catalog-xslt";
 import { createMaestroViewDiscoveryController } from "@/lib/app-lifecycle/view-discovery";
@@ -170,7 +170,6 @@ export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredVie
               { id: "curators", label: "Curators", Icon: Landmark },
               { id: "kinds", label: "Kinds", Icon: Regex },
               { id: "perspectives", label: "Perspectives", Icon: Telescope },
-              { id: "analysis-providers", label: "Analysis", Icon: ChartNoAxesCombined },
               { id: "fsm-providers", label: "FSM Providers", Icon: Route },
             ] as const).map(({ id, label, Icon }) => {
               const active = viewProvider === id;

@@ -39,7 +39,6 @@ export async function readClientPolicyApprovals(uris: string[], signal?: AbortSi
       { { GRAPH <${status}> { ?policy <${MUI}status> ?assertion } }
       UNION ${flags.join(" UNION ")}
       UNION ${widgets.join(" UNION ")}
-      UNION { GRAPH <${shapes}> { ?policy a <gttp://ggg.maestro.ecosys/ns/analyze#Analysis> } BIND("isAnalysis" AS ?flag) }
       UNION {
         GRAPH <${shapes}> {
           ?curator a <${MUI}CurationProvider> ; <${MUI}widget>/<${RDF}rest>*/<${RDF}first> ?policy .
@@ -61,7 +60,7 @@ export async function readClientPolicyApprovals(uris: string[], signal?: AbortSi
         :present("isCurator")?"curators":present("isKinds")?"kinds"
         :present("isFsm")?"fsm-providers":present("isFacet")?"facet-widgets"
         :present("isPerspective")?"perspectives":present("isFormat")?"formats"
-        :present("isTranscoder")?"transcoders":present("isAnalysis")?"analysis-providers":null;
+        :present("isTranscoder")?"transcoders":null;
       const known = provider || present("isCurator") || present("isClassPolicy");
       const explicit = matches.some(row=>row.assertion?.value === `${MUI}Approved`);
       const inherited = provider && !present("isCurator") && present("curated");

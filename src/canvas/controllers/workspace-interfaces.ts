@@ -352,6 +352,7 @@ export type RecordPaneWorkspace = Pick<WorkspaceController,
   | "manualRecordFormatSelectionRef"
   | "navigateResultBadge"
   | "openRecordPropertyUri"
+  | "addRecordPropertyFacet"
   | "queryTree"
   | "queryTreeHeightDbRef"
   | "queryXml"

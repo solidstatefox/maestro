@@ -28,7 +28,6 @@ export const PROVIDER_QUERY_KINDS: readonly { value: ProviderKind; label: string
   { value: "curators", label: "Curators" },
   { value: "kinds", label: "Kinds" },
   { value: "perspectives", label: "Perspectives" },
-  { value: "analysis-providers", label: "Analysis" },
   { value: "fsm-providers", label: "FSM Providers" },
 ];
 

@@ -1,6 +1,6 @@
 /** XSLT 1.0 presentations for the five contextual provider registries.
  * Inputs are projection rows from the personal RDF store, never raw HTML. */
-export type ProviderKind = "policies" | "formats" | "transcoders" | "facet-widgets" | "curators" | "fsm-providers" | "kinds" | "perspectives" | "analysis-providers";
+export type ProviderKind = "policies" | "formats" | "transcoders" | "facet-widgets" | "curators" | "fsm-providers" | "kinds" | "perspectives";
 export type ProviderCatalogItem = { uri: string; label: string; description?: string; target?: string; detail?: string; author?: string; activation?: string };
 
 const common = `<?xml version="1.0" encoding="UTF-8"?>
@@ -121,15 +121,6 @@ export const PROVIDER_CATALOG_XSLT: Record<ProviderKind, string> = {
   </article></xsl:template>
   <xsl:template name="appbar-button"></xsl:template>
 </xsl:stylesheet>`,
-  "analysis-providers": `${common}
-  <xsl:template match="/results"><section data-view-title="Analysis Providers" data-view-icon="chart-no-axes-combined" class="grid grid-cols-1 gap-3 lg:grid-cols-2" aria-label="Analyze provider approval"><xsl:apply-templates select="result"/></section></xsl:template>
-  <xsl:template match="result"><article data-provider-uri="{@uri}" class="rounded-lg border bg-card p-4 space-y-2">
-    <div class="flex items-center gap-2"><xsl:if test="string-length(@status) &gt; 0"><input type="checkbox" data-policy-action="toggle" aria-label="Approve Analysis provider"><xsl:if test="@status = 'Approved'"><xsl:attribute name="checked">checked</xsl:attribute></xsl:if></input></xsl:if><h3 class="font-medium"><xsl:value-of select="@label"/></h3></div>
-    <xsl:if test="string-length(@description) &gt; 0"><p class="text-sm text-muted-foreground"><xsl:value-of select="@description"/></p></xsl:if>
-    <xsl:if test="string-length(@activation) &gt; 0"><p class="text-xs text-muted-foreground"><xsl:value-of select="@activation"/></p></xsl:if>
-    <p class="break-all text-xs text-muted-foreground"><xsl:value-of select="@uri"/></p>
-    <button type="button" data-provider-code="true" class="rounded border px-2 py-1 text-xs text-muted-foreground hover:bg-accent">Code</button>
-  </article></xsl:template></xsl:stylesheet>`,
   "fsm-providers": `${common}
   <xsl:template match="/results"><section data-view-title="FSM Providers" data-view-icon="route" class="grid grid-cols-1 gap-3 lg:grid-cols-2" aria-label="Finite state machine providers"><xsl:apply-templates select="result"/></section></xsl:template>
   <xsl:template match="result"><article data-provider-uri="{@uri}" class="rounded-lg border bg-card p-4 space-y-2">

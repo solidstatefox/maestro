@@ -3,44 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/09c97990802b827e82cecd2d800e414c6f5cec8a/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/35dca082fda0455b0fe43c4ac5661d253f1a0de1/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/09c97990802b827e82cecd2d800e414c6f5cec8a/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/09c97990802b827e82cecd2d800e414c6f5cec8a> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/35dca082fda0455b0fe43c4ac5661d253f1a0de1/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/35dca082fda0455b0fe43c4ac5661d253f1a0de1> .
 
-<https://maestro.openlinksw.com/source/file/09c97990802b827e82cecd2d800e414c6f5cec8a/src/lib/client-provider-diagnostics.ts> a schema:SoftwareSourceCode ;
-  schema:name "client-provider-diagnostics.ts" ;
-  maestro:sourcePath "src/lib/client-provider-diagnostics.ts" ;
+<https://maestro.openlinksw.com/source/file/35dca082fda0455b0fe43c4ac5661d253f1a0de1/src/lib/maestro-record-rdfa.ts> a schema:SoftwareSourceCode ;
+  schema:name "maestro-record-rdfa.ts" ;
+  maestro:sourcePath "src/lib/maestro-record-rdfa.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/09c97990802b827e82cecd2d800e414c6f5cec8a> ;
-  maestro:sha256 "9e5f98029152fa4500f73c1f7229da55e14bea6356d64db3e551204937d41398" ;
-  maestro:byteLength "4588"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "86"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/09c97990802b827e82cecd2d800e414c6f5cec8a/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/35dca082fda0455b0fe43c4ac5661d253f1a0de1> ;
+  maestro:sha256 "cbe46fc75883f0c8bac5c1b54a7938f41dca36340de0e9e324d4b3f26be9100b" ;
+  maestro:byteLength "6845"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "107"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/35dca082fda0455b0fe43c4ac5661d253f1a0de1/lib> .
 
-<https://maestro.openlinksw.com/source/directory/09c97990802b827e82cecd2d800e414c6f5cec8a/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/09c97990802b827e82cecd2d800e414c6f5cec8a/src/lib/client-provider-diagnostics.ts> .
-<https://maestro.openlinksw.com/source/file/09c97990802b827e82cecd2d800e414c6f5cec8a/src/lib/maestro-storage.ts> a schema:SoftwareSourceCode ;
-  schema:name "maestro-storage.ts" ;
-  maestro:sourcePath "src/lib/maestro-storage.ts" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/09c97990802b827e82cecd2d800e414c6f5cec8a> ;
-  maestro:sha256 "cbeeae73c885fdb5590f1b56d61cd0f5ea7953ed2742246c21940380ba4537f4" ;
-  maestro:byteLength "21451"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "426"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/09c97990802b827e82cecd2d800e414c6f5cec8a/lib> .
-
-<https://maestro.openlinksw.com/source/directory/09c97990802b827e82cecd2d800e414c6f5cec8a/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/09c97990802b827e82cecd2d800e414c6f5cec8a/src/lib/maestro-storage.ts> .
-<https://maestro.openlinksw.com/source/file/09c97990802b827e82cecd2d800e414c6f5cec8a/src/lib/server-metadata.ts> a schema:SoftwareSourceCode ;
-  schema:name "server-metadata.ts" ;
-  maestro:sourcePath "src/lib/server-metadata.ts" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/09c97990802b827e82cecd2d800e414c6f5cec8a> ;
-  maestro:sha256 "631aefb3124febf3c39f107843f881c12608a5cbb176be3efc17a3295d2ce083" ;
-  maestro:byteLength "53518"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "961"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/09c97990802b827e82cecd2d800e414c6f5cec8a/lib> .
-
-<https://maestro.openlinksw.com/source/directory/09c97990802b827e82cecd2d800e414c6f5cec8a/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/09c97990802b827e82cecd2d800e414c6f5cec8a/src/lib/server-metadata.ts> .
+<https://maestro.openlinksw.com/source/directory/35dca082fda0455b0fe43c4ac5661d253f1a0de1/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/35dca082fda0455b0fe43c4ac5661d253f1a0de1/src/lib/maestro-record-rdfa.ts> .

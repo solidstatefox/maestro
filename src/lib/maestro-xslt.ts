@@ -141,7 +141,16 @@ export async function transformMaestroRecordXslt(
   if (signal?.aborted) throw signal.reason ?? new DOMException("Aborted", "AbortError");
   reportRecordPerformance("xslt-record-render", renderStarted, renderStage);
   const rdfaStarted = performance.now();
-  const withRdfa = annotateMaestroRecordRdfa(new DOMParser().parseFromString(html, "text/html"), describedRecord, recordUri);
+  const activeFacetUris = new Set<string>();
+  const collectFacets = (node: Element) => {
+    for (const child of Array.from(node.children)) {
+      if (child.localName === "property" && child.getAttribute("iri") &&
+          !Array.from(child.querySelectorAll("*")).some(descendant => descendant.localName === "view")) activeFacetUris.add(child.getAttribute("iri")!);
+      collectFacets(child);
+    }
+  };
+  collectFacets(queryDocument.documentElement);
+  const withRdfa = annotateMaestroRecordRdfa(new DOMParser().parseFromString(html, "text/html"), describedRecord, recordUri, activeFacetUris);
   reportRecordPerformance("record-rdfa-decoration", rdfaStarted);
   cacheRecordFormat(cacheKey, withRdfa.documentElement.outerHTML);
   return withRdfa;

@@ -176,7 +176,6 @@ const select = async (
       responseHeaders ? `Response headers:\n${responseHeaders}` : "",
       raw ? `Response body:\n${raw}` : "Response body: <empty>",
     ].filter(Boolean).join("\n\n");
-    console.error("[MAESTRO-GRAPH-METADATA-PROBE]", { requestId, stage: "sparql.http-error", endpoint, status: response.status, statusText: response.statusText, query, requestBody, responseHeaders, responseBody: raw, diagnostic });
     throw new Error(diagnostic);
   }
 
@@ -184,7 +183,6 @@ const select = async (
   try {
     parsed = JSON.parse(raw) as SparqlResults;
   } catch (error) {
-    console.error("[MAESTRO-GRAPH-METADATA-PROBE]", { requestId, stage: "sparql.invalid-json", endpoint, status: response.status, query, requestBody, responseBody: raw, parserError: error instanceof Error ? error.message : String(error) });
     throw new Error([
       "Invalid SPARQL Results JSON returned by the graph server.",
       requestDiagnostic,

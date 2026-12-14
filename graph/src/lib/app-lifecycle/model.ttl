@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/09c97990802b827e82cecd2d800e414c6f5cec8a/lib/app-lifecycle> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/3d52e224a2bc1b522a110284b3d127289d704d02/lib/app-lifecycle> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib/app-lifecycle" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/09c97990802b827e82cecd2d800e414c6f5cec8a/lib/app-lifecycle> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/09c97990802b827e82cecd2d800e414c6f5cec8a> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/3d52e224a2bc1b522a110284b3d127289d704d02/lib/app-lifecycle> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/3d52e224a2bc1b522a110284b3d127289d704d02> .
 
-<https://maestro.openlinksw.com/source/file/09c97990802b827e82cecd2d800e414c6f5cec8a/src/lib/app-lifecycle/pending-approvals.ts> a schema:SoftwareSourceCode ;
-  schema:name "pending-approvals.ts" ;
-  maestro:sourcePath "src/lib/app-lifecycle/pending-approvals.ts" ;
+<https://maestro.openlinksw.com/source/file/3d52e224a2bc1b522a110284b3d127289d704d02/src/lib/app-lifecycle/view-contribution-registry.ts> a schema:SoftwareSourceCode ;
+  schema:name "view-contribution-registry.ts" ;
+  maestro:sourcePath "src/lib/app-lifecycle/view-contribution-registry.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/09c97990802b827e82cecd2d800e414c6f5cec8a> ;
-  maestro:sha256 "508633162e062f6e4048ca4f1bed671ddbc36865deb4fd10961a8df19fcb5b1e" ;
-  maestro:byteLength "6508"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/3d52e224a2bc1b522a110284b3d127289d704d02> ;
+  maestro:sha256 "245c8ea8f0f0adc138e34982f7ff28874e061560e7e07937381ed188e69b8d1a" ;
+  maestro:byteLength "3921"^^<http://www.w3.org/2001/XMLSchema#integer> ;
   maestro:lineCount "112"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/09c97990802b827e82cecd2d800e414c6f5cec8a/lib/app-lifecycle> .
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/3d52e224a2bc1b522a110284b3d127289d704d02/lib/app-lifecycle> .
 
-<https://maestro.openlinksw.com/source/directory/09c97990802b827e82cecd2d800e414c6f5cec8a/lib/app-lifecycle> prov:hadMember <https://maestro.openlinksw.com/source/file/09c97990802b827e82cecd2d800e414c6f5cec8a/src/lib/app-lifecycle/pending-approvals.ts> .
+<https://maestro.openlinksw.com/source/directory/3d52e224a2bc1b522a110284b3d127289d704d02/lib/app-lifecycle> prov:hadMember <https://maestro.openlinksw.com/source/file/3d52e224a2bc1b522a110284b3d127289d704d02/src/lib/app-lifecycle/view-contribution-registry.ts> .

@@ -23,8 +23,7 @@ export function facetProviderDiscoveryProperties(properties: string[], queryXml 
 
 /** Generic Personal facet provider discovery. Every provider is selected by
  * mui:Provider + mui:FacetWidget + its declared SHACL input paths, then passed
- * through the normal approval gate. No datatype-, date-, or numeric-specific
- * discovery is performed here. */
+ * through the normal approval gate. Applicability comes only from SHACL paths. */
 export async function discoverClientFacetProviders(
   input: { properties: string[]; queryXml: string; namespaceQueryXml?: string },
   signal?: AbortSignal,

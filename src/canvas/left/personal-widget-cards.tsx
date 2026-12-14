@@ -11,7 +11,7 @@ import { FacetProviderIndicator, FacetProviderProgress } from "@/canvas/diagnost
 import type { FacetProviderActivity } from "@/lib/app-lifecycle/facet-provider-progress";
 import { PersonalFacetButtonTray } from "@/canvas/left/derived-facet-button";
 import { PersonalTagCloud } from "@/canvas/left/personal-tag-cloud";
-import type { TagCloudFacetProvider } from "@/canvas/left/personal-date-facet";
+import type { TagProviderMatch } from "@/lib/app-lifecycle/providers";
 
 import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
 import { QueryInspectorButton } from "@/canvas/utils/query-inspector";
@@ -126,8 +126,8 @@ import type { PersonalWidgetCardsWorkspace } from "@/canvas/controllers/workspac
 function PersonalFacetCardsGrid({ children }: { children: ReactNode }) {
   return <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">{children}</div>;
 }
-export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: PersonalWidgetCardsWorkspace; layout: "column" | "grid"; temporal?: {
-  providers: Map<string, TemporalFacetProvider[]>;
+export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { workspace: PersonalWidgetCardsWorkspace; layout: "column" | "grid"; facetDiscovery?: {
+  providers: Map<string, TagProviderMatch[]>;
   activity?: FacetProviderActivity;
   tagsResolved?: boolean;
   discoveryQueries?: readonly import("@/lib/app-lifecycle/providers").FacetDiscoveryQuery[];
@@ -135,12 +135,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
   potential?: ReadonlySet<string>;
   requests?: ReadonlyMap<string, import("@/lib/app-lifecycle/facet-requests").PersonalFacetRequest>;
   progressEnabled?: boolean;
-  scopeNodes: FctQueryNode[];
   queryXml: string;
-  onRangeChange: (property: string, start: string, end: string, selection?: { resolution: "years" | "months" | "weeks" | "days"; cell: string }) => void;
-  numericProviders?: NumericFacetProvider[];
-  tagCloudProviders?: Map<string, TagCloudFacetProvider>;
-  onNumericRangeChange?: (property: string, start: string, end: string, nodeId?: string) => void;
 } }): ReactNode {
   useSyncExternalStore(subscribePredicateDatatypeRegistry, getPredicateDatatypeRegistryRevision, getPredicateDatatypeRegistryRevision);
   useEffect(() => { void initializeMaestroStorage(); }, []);
@@ -192,7 +187,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
             { limit: workspace.leftWidgetLimits.personalFacets, offset: 0 }, undefined, valueRelationship.href));
           // Provider registries use RDF IRIs; keep widget.uri unchanged for FCT writes.
           const widgetPropertyIri = fctQueryIriContext(serializeFctQuery(queryTree)).expand(widget.uri);
-          const discoveryQueries = temporal?.participating?.has(widgetPropertyIri) ? temporal.discoveryQueries ?? [] : [];
+          const discoveryQueries = facetDiscovery?.participating?.has(widgetPropertyIri) ? facetDiscovery.discoveryQueries ?? [] : [];
           const facetProviders = temporal?.tagCloudProviders?.get(widgetPropertyIri) ? [temporal.tagCloudProviders.get(widgetPropertyIri)!] : [];
           const providerChoices = facetProviders.map(item => ({
             key: item.uri + "|" + (item.widget ?? ""),
@@ -205,7 +200,6 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
           const selectedProviderChoice = providerChoices.find(item=>item.key===selectedProviders[widgetKey + "|provider"]) ?? providerChoices[0];
           const tagCloudProvider = selectedProviderChoice?.widget === "gttp://ggg.maestro.ui/widget/tag-cloud" ? selectedProviderChoice : undefined;
           const providerDiscoveryQueries = discoveryQueries.filter(item => item.id === "facet-provider");
-          const providerFeatureKey = selectedProviderChoice ? widgetKey + "|" + selectedProviderChoice.key : "";
           const providerFeatureKey = selectedProviderChoice ? widgetKey + "|" + selectedProviderChoice.key : "";
           const providerEnabled = Boolean(selectedProviderChoice) && providerFeatures[providerFeatureKey] !== false;
           const provider = providerEnabled ? selectedProviderChoice?.uri ?? "" : "";
@@ -437,7 +431,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                     page * FACET_PAGE_SIZE,
                     (page + 1) * FACET_PAGE_SIZE,
                   );
-                  const numericLabelByLexical = new Map<string, string>();
+                  
                   return (
                     <>
                       {queryFilter && <NamedRegexList relationship={queryFilter} />}
@@ -448,7 +442,7 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                             {selectedValues.map(value => {
                               const valueIndex = orderedValues.indexOf(value);
                               const valueInputId = `personal-facet-value-${personalWidgets.indexOf(widget)}-${valueIndex}`;
-                              const valueLabel = numericLabelByLexical.get(value.uri) || value.title || (value.termType === "uri" ? toLabel(value.uri, "OBJECT") : value.uri);
+                              const valueLabel = value.title || (value.termType === "uri" ? toLabel(value.uri, "OBJECT") : value.uri);
                               const binding = groupValueBinding(value);
                               return <div key={facetValueKey(value)} className="flex w-full items-center gap-2 rounded-md px-2 py-0.5 text-sm">
                                 <input id={valueInputId} type="checkbox" checked disabled={widget.loading}
@@ -513,22 +507,12 @@ export function PersonalWidgetCards({workspace, layout, temporal}: { workspace: 
                                 type="button"
                                 onClick={() => scrollToGroupForFacetValue(value)}
                                 className={`min-w-0 flex-1 cursor-pointer break-words text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${isZeroCount ? "text-destructive" : ""}`}
-                              >{imageValue && <img src={imageSource!} alt="" loading="lazy" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }} className="mb-1 block h-16 max-w-28 rounded border border-border object-contain" />}{valueLabel}</button>} /><TooltipContent>{numericFormatted ? `Exact numeric value: ${value.uri}` : `Scroll to group ${valueLabel}`}</TooltipContent></Tooltip>
+                              >{imageValue && <img src={imageSource!} alt="" loading="lazy" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }} className="mb-1 block h-16 max-w-28 rounded border border-border object-contain" />}{valueLabel}</button>} /><TooltipContent>{`Scroll to group ${valueLabel}`}</TooltipContent></Tooltip>
                             ) : (
-                              numericFormatted ? (
-                                <Tooltip>
-                                  <TooltipTrigger render={<label htmlFor={valueInputId} className={`min-w-0 flex-1 break-words cursor-pointer ${isZeroCount ? "text-destructive" : ""}`}>
-                                    {imageValue && <img src={imageSource!} alt="" loading="lazy" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }} className="mb-1 block h-16 max-w-28 rounded border border-border object-contain" />}
-                                    {valueLabel}
-                                  </label>} />
-                                  <TooltipContent>Exact value: {value.uri}</TooltipContent>
-                                </Tooltip>
-                              ) : (
-                                <label htmlFor={valueInputId} className={`min-w-0 flex-1 break-words cursor-pointer ${isZeroCount ? "text-destructive" : ""}`}>
-                                  {imageValue && <img src={imageSource!} alt="" loading="lazy" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }} className="mb-1 block h-16 max-w-28 rounded border border-border object-contain" />}
-                                  {valueLabel}
-                                </label>
-                              )
+                              <label htmlFor={valueInputId} className={`min-w-0 flex-1 break-words cursor-pointer ${isZeroCount ? "text-destructive" : ""}`}>
+                                {imageValue && <img src={imageSource!} alt="" loading="lazy" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }} className="mb-1 block h-16 max-w-28 rounded border border-border object-contain" />}
+                                {valueLabel}
+                              </label>
                             )}
                             <span className="shrink-0 text-xs text-muted-foreground tabular-nums" aria-label="Matching resources">
                               {groupedCount === undefined ? "—" : shortenCount(groupedCount)}

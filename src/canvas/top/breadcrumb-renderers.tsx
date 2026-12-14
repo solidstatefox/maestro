@@ -139,18 +139,7 @@ function renderRootBreadcrumb(tableHeader = false, presentationStyle?: CSSProper
     return <span data-maestro-root-editor="true"
       className="relative flex min-w-0 max-w-full shrink-0 items-center"
       onKeyDownCapture={(event) => {
-        // Only intercept typing while the root label is closed. Once XState
-        // enters editing, the mounted input receives ordinary keystrokes.
-        if (!rootSearchExpanded && event.target instanceof HTMLElement &&
-          event.target.matches('[data-maestro-root-label="true"]') &&
-          !event.nativeEvent.isComposing && !event.metaKey && !event.ctrlKey && !event.altKey &&
-          event.key.length === 1) {
-          event.preventDefault();
-          setSearch(event.key);
-          rootKeyboardUnfurlRef.current = true;
-          rootBreadcrumb.send({ type: "KEYBOARD_ACTIVATE" });
-          setHoveredBreadcrumbBadgeId("query-root");
-        } else if (event.key === "Escape" && !event.nativeEvent.isComposing && rootSearchExpanded) {
+        if (event.key === "Escape" && !event.nativeEvent.isComposing && rootSearchExpanded) {
           rootBreadcrumb.send({ type: "SET_EDITOR", open: false });
         } else if (rootSearchExpanded && event.target instanceof HTMLElement &&
           event.target.matches('input, textarea, [contenteditable="true"]') &&

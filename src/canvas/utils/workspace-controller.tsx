@@ -1383,6 +1383,23 @@ useEffect(() => {
   
   const rootSearchExpandedRef = useRef(rootSearchExpanded);
   const rootKeyboardUnfurlRef = useRef(false);
+  // Install the global keyboard path only while the root editor is closed.
+  // This is independent of the active <view> breadcrumb renderer.
+  useEffect(() => {
+    if (rootSearchExpanded) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.key.length !== 1) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && target.matches('input, textarea, select, [contenteditable="true"], [role="textbox"]')) return;
+      event.preventDefault();
+      setSearch(event.key);
+      rootKeyboardUnfurlRef.current = true;
+      rootBreadcrumb.send({ type: "KEYBOARD_ACTIVATE" });
+      setHoveredBreadcrumbBadgeId("query-root");
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [rootSearchExpanded, rootBreadcrumb, setSearch, setHoveredBreadcrumbBadgeId]);
   useEffect(() => {
     if (!rootSearchExpanded || !rootKeyboardUnfurlRef.current) return;
     rootKeyboardUnfurlRef.current = false;

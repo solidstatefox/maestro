@@ -144,7 +144,6 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
   const [providerFeatures, setProviderFeatures] = useState<Record<string, boolean>>({});
   const [providerMenuOpen,setProviderMenuOpen]=useState<string | null>(null);
   const [selectedProviders,setSelectedProviders]=useState<Record<string,string>>({});
-  const [tagCloudInspectorQueries,setTagCloudInspectorQueries]=useState<Record<string,string>>({});
   // Personal means configured by the person, not stored in their personal RDF
   // graph. Public FCT facets work when signed out; only mui:Providers and
   // personal-store actions are gated by the XState access capability.
@@ -305,7 +304,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                       language="xml"
                       primaryTabLabel="XML"
                       executionScope={{tab:"shared",ribbon:"query"}}
-                      extraQueries={[...personalFacetInspectorQueries(inspectorXml, widget.valuesQuerySparql), ...(selectedProviderChoice?.widget === "gttp://ggg.maestro.ui/widget/tag-cloud" && providerEnabled && tagCloudInspectorQueries[widgetKey] ? [{id:"tag-cloud-cooccurring-sparql",label:"Tag Cloud SPARQL",query:tagCloudInspectorQueries[widgetKey],filename:"tag-cloud-cooccurring.sparql",language:"sparql" as const,addr:queryTree.attributes.addr}] : []), 
+                      extraQueries={[...personalFacetInspectorQueries(inspectorXml, widget.valuesQuerySparql), 
                       ...(providerDiscoveryQueries.length && facetDiscovery?.queryXml ? [{id:"provider-scope-xml",label:"Provider scope XML",query:facetDiscovery.queryXml,filename:"provider-scope.xml",language:"xml" as const,executable:false}] : []),
                       ...providerDiscoveryQueries.map(item=>({id:`provider-discovery-${item.id}`,label:item.label,query:item.query,filename:`provider-discovery-${item.id}.sparql`,language:"sparql" as const,addr:item.addr,personalRead:true,executable:Boolean(item.addr)}))]}
                     /> },
@@ -349,16 +348,12 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
             <WidgetBody>
               {tagCloudProvider && providerEnabled && (
                 <PersonalTagCloud property={widget.uri} values={widget.values} tree={queryTree}
-                  stylesheet={selectedProviderChoice.stylesheet}
-                  selected={boundNode} busy={widget.loading} enabled={endpointReadyForQuery}
-                  onChange={changeFacetValue}
-                  onInspectorQuery={(query) => setTagCloudInspectorQueries(current => {
-                    if (current[widgetKey] === query) return current;
-                    const next = { ...current };
-                    if (query) next[widgetKey] = query;
-                    else delete next[widgetKey];
-                    return next;
-                  })} />
+                  stylesheet={selectedProviderChoice.stylesheet} providerUri={selectedProviderChoice.uri}
+                  componentUrn={`urn:maestro:component:personal-tag-cloud:${encodeURIComponent(widgetKey)}`}
+                  selected={boundNode} busy={widget.loading} error={widget.error}
+                  foregroundCoordinator={workspace.foregroundCoordinator}
+                  foregroundGeneration={workspace.foregroundGeneration}
+                  foregroundReady={endpointReadyForQuery} />
               )}
               <div className="contents">
               {(!tagCloudProvider || !providerEnabled) && (

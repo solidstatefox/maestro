@@ -5,13 +5,13 @@ import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
 import { installMaestroProviderBridge, mountMaestroProviderHtml, registerMaestroProviderMount, unregisterMaestroProviderMount, registerProviderFurniture, updateProviderFacetValues, registerProviderShareNavigation } from "@/lib/maestro-provider-dom";
 import type { ProviderFurnitureChannel, ProviderWorkspaceMemo } from "@/lib/provider-workspace-furniture";
 import { transformProviderXslt } from "@/lib/maestro-provider-xslt";
-import type { MaestroQueryViewCoordinator } from "@/lib/app-lifecycle/query-view-ownership";
+import type { MaestroQueryScope, MaestroQueryViewCoordinator } from "@/lib/app-lifecycle/query-view-ownership";
 
 /** React proposes a mount; the foreground XState invocation owns its entire
  * lifetime, including XSLT, scripts, subscriptions and local worker processing. */
 export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, queryXml, resultXml,
   describeXml, approved, metadata, facetValues, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource,
-  foregroundCoordinator, foregroundGeneration, foregroundReady, onOpenShareUrl }: {
+  foregroundCoordinator, foregroundGeneration, foregroundReady, scope: providerScope, onRendered, onOpenShareUrl }: {
   providerUri: string;
   componentUrn: string;
   stylesheet: string;
@@ -29,6 +29,8 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
   foregroundCoordinator: MaestroQueryViewCoordinator;
   foregroundGeneration: number;
   foregroundReady: boolean;
+  scope?: MaestroQueryScope;
+  onRendered?: () => void;
   onOpenShareUrl?: (url:string)=>boolean;
 }) {
   const [incomplete,setIncomplete]=useState(false);
@@ -57,11 +59,16 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
     const target = document.getElementById(componentUrn);
     if (!target) return;
     if (!approved || !foregroundReady || !foregroundCoordinator) return;
+    const receiveRendered = (event: Event) => {
+      const detail = (event as CustomEvent<{componentUrn?:string}>).detail;
+      if (detail?.componentUrn === componentUrn) onRendered?.();
+    };
+    target.addEventListener("maestro:provider-rendered", receiveRendered);
     // This controller is only the caller's withdrawal signal. It does not
     // authorize work or become the bridge mount signal.
     const intent = new AbortController();
     setIncomplete(false);setIncompleteMessage("");
-    const scope = {tab:"view",ribbon:`perspectives:${providerUri}`} as const;
+    const scope = providerScope ?? {tab:"view",ribbon:`perspectives:${providerUri}`} as const;
     void foregroundCoordinator.execute(scope, async signal => {
       signal.throwIfAborted();
       installMaestroProviderBridge();
@@ -92,6 +99,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
           target.textContent = error instanceof Error ? error.message : "Provider rendering failed.";
           target.setAttribute("role", "alert");
           furniture?.fail(signal, target.textContent ?? "Provider rendering failed.");
+          onRendered?.();
         }
       }
       await lifetime;
@@ -100,12 +108,13 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
       if (!intent.signal.aborted && !(error instanceof DOMException && error.name === "AbortError")) {
         target.textContent = error instanceof Error ? error.message : "Provider execution failed.";
         target.setAttribute("role", "alert");
+        onRendered?.();
       }
     });
-    return () => intent.abort();
-  }, [providerUri, componentUrn, stylesheet, queryXml, resultXml, describeXml, approved, metadata, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource, foregroundCoordinator, foregroundGeneration, foregroundReady, retryRevision]);
+    return () => { intent.abort(); target.removeEventListener("maestro:provider-rendered", receiveRendered); };
+  }, [providerUri, componentUrn, stylesheet, queryXml, resultXml, describeXml, approved, metadata, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource, foregroundCoordinator, foregroundGeneration, foregroundReady, providerScope, onRendered, retryRevision]);
   return <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col">
     <IncompleteWidgetIndicator source={providerUri} localStatus={{incomplete,message:incompleteMessage}} onRetry={()=>setRetryRevision(value=>value+1)}/>
-    <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col" id={componentUrn} data-maestro-provider={providerUri} data-approved={approved ? "true" : "false"} />
+    <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col" id={componentUrn} data-maestro-provider={providerUri} data-approved={approved ? "true" : "false"} data-maestro-stylesheet={stylesheet} />
   </div>;
 }

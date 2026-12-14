@@ -127,9 +127,9 @@ test("late old Providers responses cannot overwrite current results; cancel is s
 
 test("Strict Mode restarts and separate workspaces recreate empty actors", () => {
   const c = ready(); const other = createMaestroProviderDiscoveryController(); other.start();
-  assert.equal(scoped(other).numeric.length, 0);
+  assert.equal(scoped(other).providers.length, 0);
   c.stop(); c.start();
-  assert.equal(scoped(c).numeric.length, 0);
+  assert.equal(scoped(c).providers.length, 0);
   const providerCatalog = createMaestroProviderCatalogController(); providerCatalog.start();
   providerCatalog.send({ type: "CATALOG_STARTED", key: "x" });
   providerCatalog.stop(); providerCatalog.start();

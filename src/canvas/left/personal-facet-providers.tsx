@@ -79,7 +79,7 @@ export function usePersonalFacetProviders(
       { properties: discoveryProperties, queryXml: provenance.current, namespaceQueryXml: queryXml },
       controller.signal,
       matches => {
-        if (!controller.signal.aborted) registry.send({ type: "DISCOVERY_TAGS_RESOLVED", requestKey, tags: matches.tags });
+        if (!controller.signal.aborted) registry.send({ type: "DISCOVERY_PROVIDERS_RESOLVED", requestKey, providers: matches });
       },
       error => {
         if (!controller.signal.aborted) registry.send({ type: "DISCOVERY_DIAGNOSTIC", requestKey, error });
@@ -100,13 +100,13 @@ export function usePersonalFacetProviders(
   const selected = selectProviderMatches(snapshot, requestKey, applicabilityKey, "{}");
   const providers = useMemo(() => {
     const grouped = new Map<string, FacetProviderMatch[]>();
-    for (const provider of selected.tags) {
+    for (const provider of selected.providers) {
       const current = grouped.get(provider.property) ?? [];
       current.push(provider);
       grouped.set(provider.property, current);
     }
     return grouped;
-  }, [selected.tags]);
+  }, [selected.providers]);
   const participating = useMemo(() => new Set(discoveryProperties), [propertiesKey, queryXml]);
   return {
     providers,

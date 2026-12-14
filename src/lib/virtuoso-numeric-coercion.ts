@@ -20,18 +20,20 @@ export function isCoercibleNumericLexical(value: string): boolean {
  * Native numeric terms never need lexical conversion; reject invalid/nonfinite
  * lexical values rather than interpreting a fallback zero as evidence. */
 export function numericLexicalEligible(term: string): string {
-  const lexical = `STR(${term})`;
-  return `IF(isLiteral(${term}) && !isNumeric(${term}), REGEX(${lexical}, "${NUMERIC_LEXICAL_PATTERN}"), false)`;
+  const lexical = `bif:trim(STR(${term}))`;
+  return `IF(isLiteral(${term}) && !isNumeric(${term}), STRLEN(${lexical}) <= 80 && REGEX(${lexical}, "${NUMERIC_LEXICAL_PATTERN}"), false)`;
 }
 export function safeLexicalNumericCast(term: string): string {
-  return `<http://www.w3.org/2001/XMLSchema#double>(IF(${numericLexicalEligible(term)}, STR(${term}), "0"))`;
+  const lexical = `bif:trim(STR(${term}))`;
+  return `<http://www.w3.org/2001/XMLSchema#double>(IF(${numericLexicalEligible(term)}, ${lexical}, "0"))`;
 }
 export function guardedNumericRangeFilter(term: string, operator: ">=" | "<=", bound: string): string {
   const converted = safeLexicalNumericCast(term);
-  return `(IF(isNumeric(${term}), ${term} ${operator} ${bound}, IF(${numericLexicalEligible(term)}, isNumeric(${converted}) && ${converted} ${operator} ${bound}, false)))`;
+  return `(IF(isNumeric(${term}), bif:isfinitenumeric(${term}) && ${term} ${operator} ${bound}, IF(${numericLexicalEligible(term)}, bif:isfinitenumeric(${converted}) && ${converted} ${operator} ${bound}, false)))`;
 }
 export function numericFacetBinding(term = "?facetValue"): string {
-  return `BIND (IF(isNumeric(${term}), ${term}, ${safeLexicalNumericCast(term)}) AS ?facetNumber) FILTER ((isNumeric(${term}) || ${numericLexicalEligible(term)}) && isNumeric(?facetNumber))`;
+  const converted = safeLexicalNumericCast(term);
+  return `BIND (IF(isNumeric(${term}), ${term}, ${converted}) AS ?facetNumber) FILTER (((isNumeric(${term}) && bif:isfinitenumeric(${term})) || (${numericLexicalEligible(term)} && bif:isfinitenumeric(?facetNumber))) && isNumeric(?facetNumber))`;
 }
 /** Exact finite XSD numeric types, not inferred numeric-looking strings. */
 export function isNativeNumericDatatype(datatype: string | undefined): boolean {

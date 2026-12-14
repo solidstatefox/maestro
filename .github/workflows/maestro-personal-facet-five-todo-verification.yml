@@ -1,6 +1,9 @@
 name: Maestro Personal facet five TODO verification
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feat/selected-maestro-todos-20261205
 permissions:
   contents: read
 jobs:

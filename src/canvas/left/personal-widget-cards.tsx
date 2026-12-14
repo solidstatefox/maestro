@@ -195,6 +195,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
             label: item.label || "Facet provider",
             icon: item.icon,
             widget: item.widget ?? "",
+            stylesheet: item.stylesheet,
           }));
           const selectedProviderChoice = providerChoices.find(item=>item.key===selectedProviders[widgetKey + "|provider"]) ?? providerChoices[0];
           const tagCloudProvider = selectedProviderChoice?.widget === "gttp://ggg.maestro.ui/widget/tag-cloud" ? selectedProviderChoice : undefined;
@@ -347,6 +348,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
             <div className="min-h-0 flex-1 overflow-auto p-2">
               {tagCloudProvider && providerEnabled && (
                 <PersonalTagCloud property={widget.uri} values={widget.values} tree={queryTree}
+                  stylesheet={selectedProviderChoice.stylesheet}
                   selected={boundNode} busy={widget.loading} enabled={endpointReadyForQuery}
                   onChange={changeFacetValue}
                   onInspectorQuery={(query) => setTagCloudInspectorQueries(current => {

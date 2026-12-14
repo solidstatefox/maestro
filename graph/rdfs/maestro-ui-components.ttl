@@ -17,7 +17,6 @@ mui:matchedRecord a <http://www.w3.org/1999/02/22-rdf-syntax-ns#Property> ; rdfs
 <gttp://ggg.maestro.ui/component/canvas-left-filter-pane> a mui:UIComponent ; rdfs:label "canvas left filter pane" .
 <gttp://ggg.maestro.ui/component/canvas-left-graph-uri-tree> a mui:UIComponent ; rdfs:label "canvas left graph uri tree" .
 <gttp://ggg.maestro.ui/component/canvas-left-pane> a mui:UIComponent ; rdfs:label "canvas left pane" .
-<gttp://ggg.maestro.ui/component/canvas-left-personal-date-facet> a mui:UIComponent ; rdfs:label "canvas left personal date facet" .
 <gttp://ggg.maestro.ui/component/canvas-left-personal-widget-cards> a mui:UIComponent ; rdfs:label "canvas left personal widget cards" .
 <gttp://ggg.maestro.ui/component/canvas-left-property-usage-widget> a mui:UIComponent ; rdfs:label "canvas left property usage widget" .
 <gttp://ggg.maestro.ui/component/canvas-left-status-widget> a mui:UIComponent ; rdfs:label "canvas left status widget" .

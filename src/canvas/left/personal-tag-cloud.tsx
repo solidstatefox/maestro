@@ -6,8 +6,7 @@ import { serializeFctQuery } from "@/lib/fct-query-api";
 import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
 import { createCooccurringPropertyWidgetQuery } from "@/lib/fct-query-derived";
 import { toLabel } from "@/lib/uri-labels";
-import { facetValueKey, groupValueBinding, distinctFacetValues, countedFacetValues, facetMembershipCount, type FctResult } from "@/canvas/utils/fct-response";
-import { fctTermKey } from "@/canvas/utils/fct-response";
+import { groupValueBinding, distinctFacetValues, countedFacetValues, facetMembershipCount, type FctResult } from "@/canvas/utils/fct-response";
 import type { FctQueryTree, FctQueryNode } from "@/lib/fct-query-api";
 import { transformWithMaestroSaxon } from "@/lib/maestro-browser-xslt";
 import { useFacetProviderRendered } from "@/canvas/diagnostics/facet-provider-progress";
@@ -56,17 +55,27 @@ export function PersonalTagCloud({ property, values, tree, selected, enabled, bu
   const cooccurring=cooccurrence.key===cooccurrenceKey?cooccurrence.values:null;
   const cooccurringError=cooccurrence.key===cooccurrenceKey?cooccurrence.error:"";
   const shownValues=useMemo(()=>distinctFacetValues([...values,...(cooccurring??[])]),[cooccurring,values]);
-  const selectedKeys=new Set((selected?.children??[]).filter(node=>node.name==="value"&&Boolean(node.text))
-    .map(node=>fctTermKey(node.text??"",node.attributes.datatype??(node.attributes["xml:lang"]?undefined:"string"),node.attributes["xml:lang"])));
+  // The provider stylesheet owns selection matching and visibility filtering.
+  // TypeScript supplies the selected query terms and the raw facet-value data.
+  const selectedValues=(selected?.children??[]).filter(node=>node.name==="value"&&Boolean(node.text));
   const items=shownValues.map(value=>({
-    value,count:facetMembershipCount(value),selected:selectedKeys.has(facetValueKey(value)),
+    value,count:facetMembershipCount(value),
     label:value.termType==="uri"?toLabel(value.uri,"OBJECT"):value.title||value.uri
-  })).filter(item=>item.selected||(item.count??0)>0);
+  }));
   const inputXml=useMemo(()=>{
     const esc=(value:string)=>value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;");
-    return `<facet busy="${busy?"true":"false"}"><error>${esc(cooccurringError)}</error>${items.map((item,index)=>
-      `<item index="${index}" label="${esc(item.label)}" count="${typeof item.count==="number"?item.count:""}" selected="${item.selected?"true":"false"}"/>`).join("")}</facet>`;
-  },[busy,cooccurringError,items]);
+    const selectedXml=selectedValues.map(node=>{
+      const lang=node.attributes["xml:lang"]??"";
+      const datatype=node.attributes.datatype??(lang?"":"string");
+      return `<value text="${esc(node.text??"")}" datatype="${esc(datatype)}" lang="${esc(lang)}"/>`;
+    }).join("");
+    const itemXml=items.map((item,index)=>{
+      const value=item.value;
+      const datatype=value.datatype??(value.lang?"":value.termType==="uri"?"uri":"string");
+      return `<item index="${index}" uri="${esc(value.uri)}" label="${esc(item.label)}" count="${typeof item.count==="number"?item.count:""}" datatype="${esc(datatype)}" lang="${esc(value.lang??"")}"/>`;
+    }).join("");
+    return `<facet busy="${busy?"true":"false"}"><error>${esc(cooccurringError)}</error><selected>${selectedXml}</selected>${itemXml}</facet>`;
+  },[busy,cooccurringError,items,selectedValues]);
   const renderKey=`${stylesheet}|${inputXml}`;
   const [rendered,setRendered]=useState<{key:string;html:string;error:string}>({key:"",html:"",error:""});
   const root=useRef<HTMLDivElement>(null);

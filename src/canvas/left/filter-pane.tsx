@@ -243,7 +243,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                       enabled={workspace.accessCapabilities.canUsePersonalStore && !workspace.queryExecutionCancelled && !classFacetError && classPresentation.phase !== "error" && (classPresentation.activity.discovering || isLoadingClasses || isLoadingCategoryTree || categoriesIncomplete || visibleClassDisplayFacets.length > 0 || selectedClassDisplayFacets.length > 0)}
                       provider={classPresentation.active ? classPresentation.provider?.uri ?? "" : ""}
                       waitingForData={isLoadingClasses || (categoriesTreeMode && isLoadingCategoryTree)}>
-                    <WidgetArticle id={UI_COMPONENT.categories} ref={categoriesWidgetRef}>
+                    <WidgetArticle id={UI_COMPONENT.categories} ref={categoriesWidgetRef}
                       hidden={!isLoadingClasses && !isLoadingCategoryTree && !classFacetError && !categoriesIncomplete && visibleClassDisplayFacets.length === 0 && selectedClassDisplayFacets.length === 0}
                       className={`flex min-w-0 flex-col ${!isLoadingClasses && !isLoadingCategoryTree && !classFacetError && !categoriesIncomplete && visibleClassDisplayFacets.length === 0 && selectedClassDisplayFacets.length === 0 ? "!hidden" : ""} ${isGroupByCategory ? `rounded-md border ${GROUP_BY_FACET_HIGHLIGHT_CLASSES.split(" ").filter((c) => c.startsWith("border-") || c.startsWith("dark:border-")).join(" ")}` : ""}`}>
                       <WidgetHeader className={isGroupByCategory ? `rounded-t-md ${GROUP_BY_FACET_HIGHLIGHT_CLASSES}` : ""}>

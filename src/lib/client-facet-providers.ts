@@ -41,10 +41,10 @@ export async function discoverClientFacetProviders(
   const graph = resolveGraph(GRAPH.SHACL_POLICIES, ctx.base);
   const values = properties.map(value => `<${value}>`).join(" ");
   const query = `PREFIX mui: <${MUI}> PREFIX sh: <${SH}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
-SELECT DISTINCT ?provider ?property ?icon ?widget ?label WHERE {
+SELECT DISTINCT ?provider ?property ?icon ?widget ?label ?stylesheet WHERE {
   GRAPH <${graph}> {
     ?provider a mui:Provider ; mui:icon ?icon ; mui:accepts ?shape ; mui:widget ?widget .
-    ?widget a mui:FacetWidget .
+    ?widget a mui:FacetWidget ; mui:templateContent ?stylesheet .
     ?shape a mui:InputShape .
     { ?shape sh:path ?property }
     UNION { ?shape sh:property/sh:path ?property }
@@ -63,7 +63,8 @@ SELECT DISTINCT ?provider ?property ?icon ?widget ?label WHERE {
     icon: row.icon?.value ?? "",
     widget: row.widget?.value ?? "",
     label: row.label?.value ?? "",
-  })).filter(row => valid(row.uri) && valid(row.widget) && properties.includes(row.property) &&
+    stylesheet: row.stylesheet?.value ?? "",
+  })).filter(row => valid(row.uri) && valid(row.widget) && row.stylesheet.length > 0 && row.stylesheet.length <= 250_000 && properties.includes(row.property) &&
     isProviderIconName(row.icon)).map(row => [`${row.uri}|${row.property}|${row.widget}`, row] as const)).values()];
   const uris = unique(candidates.map(item => item.uri)).sort();
   const decisions = await readClientPolicyApprovals(uris, signal, "client-facet-providers:discovery-approval", { tab: "shared", ribbon: "query" });

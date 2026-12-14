@@ -11,7 +11,7 @@ import { UI_COMPONENT } from "@/lib/maestro-ui-component-ids";
 import { LiveQueryStatusWidget } from "@/canvas/left/status-widget";
 import { PropertyUsageWidget } from "@/canvas/left/property-usage-widget";
 import { propertyUsageScope } from "@/lib/property-usage-query";
-import { usePersonalFacetProviders } from "@/canvas/left/personal-date-facet";
+import { usePersonalFacetProviders } from "@/canvas/left/personal-facet-providers";
 import { FACET_ITEM_GAP_CLASS } from "@/canvas/left/facet-layout";
 import { FacetWidgetPagination, FacetWidgetResults, FacetWidgetSelected } from "@/canvas/left/facet-widget-layout";
 import { FacetDecorationControl, FacetItemDecoration, useFacetDecorationAction, hasFacetDecorationAction } from "@/lib/facet-decoration-contract";
@@ -96,7 +96,6 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
     activeLeafId,
     activePropertyFilters,
     propertyFacets,
-    setPersonalDateRange,
     activeRoleFilters,
     autoConfiguredFacetKeys,
     beginFacetHoverPreview,
@@ -165,7 +164,6 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
     setGraphSortPickerExpanded,
     setGraphsPage,
     setGroupByPropertyUri,
-    setPersonalNumericRange,
     setQueryAttribute,
     setRoleWidgetStatuses,
     showClassResults,
@@ -174,49 +172,15 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
   } = workspace;
   useSyncExternalStore(subscribePredicateDatatypeRegistry, getPredicateDatatypeRegistryRevision, getPredicateDatatypeRegistryRevision);
   useEffect(() => { void initializeMaestroStorage(); }, []);
-  // Sorting is presentation-only. Do not rerun the SPARQL query when a sort
-  // control changes; the lightweight graph projection does not fetch counts.
-  // Discover presentation providers for the *existing* Personal facet widgets.
-  // A provider never contributes a second standalone facet card.
-  const temporalProperties = workspace.personalWidgets.map(widget => widget.uri);
-  // Do not rediscover a numeric policy from stale Personal facet rows while
-  // viewing the policy library's own FCT query.
+  // Discover approved generic SHACL facet providers for the current Personal widgets.
+  const facetProperties = workspace.personalWidgets.map(widget => widget.uri);
   const liveFacetQueryXml = workspace.populationExecutionXml;
-  // Evidence from an earlier query must not authorize widgets on a new scope.
-  // An ordinary refresh of the same query keeps its previous evidence.
-  const currentEvidence = (widget: typeof workspace.personalWidgets[number]) =>
-    widget.datatypeEvidenceScope === liveFacetQueryXml && !widget.loading && !widget.error;
-  const datatypeEvidence = Object.fromEntries(workspace.personalWidgets.map(widget => [
-    widget.uri, currentEvidence(widget) ? widget.datatypeEvidence ?? [] : [],
-  ]));
-  const dateFormatEvidence = Object.fromEntries(workspace.personalWidgets.map(widget => [
-    widget.uri, currentEvidence(widget) ? widget.dateFormatEvidence ?? [] : [],
-  ]));
-  const numericFiniteEvidence = Object.fromEntries(workspace.personalWidgets.map(widget => [
-    widget.uri, currentEvidence(widget) && widget.numericFiniteEvidence === true,
-  ]));
-  const numericLexicalEvidence = Object.fromEntries(workspace.personalWidgets.map(widget => [
-    widget.uri, currentEvidence(widget) && widget.numericLexicalEvidence === true,
-  ]));
-  const personalFacetProviders = usePersonalFacetProviders(temporalProperties, liveFacetQueryXml, datatypeEvidence, {
+  const personalFacetProviders = usePersonalFacetProviders(facetProperties, liveFacetQueryXml, {
     enabled: workspace.accessCapabilities.canUsePersonalStore && workspace.sharedExecutionReady && !workspace.queryExecutionCancelled && defaultLeftTab === "personal",
     sessionKey: workspace.accessController.getSnapshot().context.sessionKey,
     approvalRevision: workspace.policyApprovalRevision,
     refreshRevision: queryRefreshRevision,
     provenanceQueryXml: workspace.queryXml,
-    nodes: activePropertyFilters.map(node=>({id:node.id,iri:node.attributes.iri||""})),
-    dateFormatEvidence,
-    numericFiniteEvidence,
-    numericLexicalEvidence,
-    nodeNumericFiniteEvidence: Object.fromEntries(workspace.personalWidgets.map(widget => [
-      widget.key??widget.uri, currentEvidence(widget) && widget.numericFiniteEvidence === true,
-    ])),
-    nodeNumericLexicalEvidence: Object.fromEntries(workspace.personalWidgets.map(widget => [
-      widget.key??widget.uri, currentEvidence(widget) && widget.numericLexicalEvidence === true,
-    ])),
-    nodeDatatypeEvidence: Object.fromEntries(workspace.personalWidgets.map(widget => [
-      widget.key??widget.uri, currentEvidence(widget) ? widget.datatypeEvidence ?? [] : [],
-    ])),
   });
   useEffect(() => {
     workspace.reportProviderLifecycle(personalFacetProviders.phase);
@@ -499,8 +463,8 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                       );
                     })}
                     {!focusWidgetsSuppressed && personalFacetProviders.error && <ErrorDetails prefix="Facet provider discovery" error={personalFacetProviders.error}/>}
-                    {!focusWidgetsSuppressed && <PersonalWidgetCards workspace={workspace} layout="column" temporal={{
-                      providers: personalFacetProviders.temporal,
+                    {!focusWidgetsSuppressed && <PersonalWidgetCards workspace={workspace} layout="column" facetDiscovery={{
+                      providers: personalFacetProviders.providers,
                       activity: personalFacetProviders.activity,
                       tagsResolved: personalFacetProviders.tagsResolved,
                       discoveryQueries: personalFacetProviders.discoveryQueries,
@@ -508,12 +472,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                       potential: personalFacetProviders.potential,
                       requests: workspace.facetRequestSnapshot.context.personal,
                       progressEnabled: workspace.accessCapabilities.canUsePersonalStore && !workspace.queryExecutionCancelled && personalFacetProviders.phase !== "failed",
-                      numericProviders: personalFacetProviders.numeric,
-                      tagCloudProviders: personalFacetProviders.tags,
-                      onNumericRangeChange: setPersonalNumericRange,
-                      scopeNodes: activePropertyFilters,
                       queryXml: liveFacetQueryXml,
-                      onRangeChange: setPersonalDateRange,
                     }} />}
                     <article className="flex min-w-0 flex-col">
                       <header className="group/header flex items-center gap-2 px-2 py-2">

@@ -8,7 +8,7 @@ export type RootBreadcrumbEvent =
   | { type: "LABEL_ENTER" | "LABEL_LEAVE" | "INPUT_FOCUS" | "INPUT_BLUR" }
   | { type: "SIGNAL_ENTER" | "SIGNAL_LEAVE" | "SIGNAL_SELECTED" }
   | { type: "SET_EDITOR" | "SET_SIGNAL"; open: boolean }
-  | { type: "POINTER_NEAR" | "POINTER_AWAY" | "EDIT_ACTIVITY" };
+  | { type: "POINTER_NEAR" | "POINTER_AWAY" | "EDIT_ACTIVITY" | "KEYBOARD_ACTIVATE" };
 
 type RootBreadcrumbContext = { labelHovered: boolean; inputFocused: boolean; pointerAway: boolean };
 export const maestroRootBreadcrumbMachine = setup({
@@ -28,6 +28,8 @@ export const maestroRootBreadcrumbMachine = setup({
             // Respect the Sheet hover setting (2 seconds by default) before
             // replacing the ordinary breadcrumb navigation button.
             LABEL_ENTER: { target: "hovering", actions: assign({ labelHovered: true }) },
+            // Keyboard activation is a sibling of the hover path: it skips the hover delay.
+            KEYBOARD_ACTIVATE: { target: "editing", actions: assign({ labelHovered: false, inputFocused: true, pointerAway: false }) },
             INPUT_FOCUS: { target: "editing", actions: assign({ inputFocused: true }) },
             SET_EDITOR: { guard: ({ event }) => event.type === "SET_EDITOR" && event.open, target: "editing" },
           },
@@ -38,6 +40,7 @@ export const maestroRootBreadcrumbMachine = setup({
           },
           on: {
             LABEL_LEAVE: { target: "resting", actions: assign({ labelHovered: false }) },
+            KEYBOARD_ACTIVATE: { target: "editing", actions: assign({ labelHovered: false, inputFocused: true, pointerAway: false }) },
             INPUT_FOCUS: { target: "editing", actions: assign({ inputFocused: true }) },
             SET_EDITOR: { guard: ({ event }) => event.type === "SET_EDITOR" && event.open, target: "editing" },
           },

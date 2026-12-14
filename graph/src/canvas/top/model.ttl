@@ -1,0 +1,22 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix schema: <https://schema.org/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
+
+<https://maestro.openlinksw.com/source/directory/b10fa47df7535d7070cedf57b7f93cae39fb11b1/canvas/top> a prov:Collection, schema:DataCatalog ;
+  maestro:sourceDirectory "src/canvas/top" ;
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/b10fa47df7535d7070cedf57b7f93cae39fb11b1/canvas/top> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/b10fa47df7535d7070cedf57b7f93cae39fb11b1> .
+
+<https://maestro.openlinksw.com/source/file/b10fa47df7535d7070cedf57b7f93cae39fb11b1/src/canvas/top/appbar-pane.tsx> a schema:SoftwareSourceCode ;
+  schema:name "appbar-pane.tsx" ;
+  maestro:sourcePath "src/canvas/top/appbar-pane.tsx" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript JSX" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/b10fa47df7535d7070cedf57b7f93cae39fb11b1> ;
+  maestro:sha256 "3224130c708d7f94097a50ac2e79460a579b73af08cd7f7dbf0990d802baccb8" ;
+  maestro:byteLength "98668"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "1454"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/b10fa47df7535d7070cedf57b7f93cae39fb11b1/canvas/top> .
+
+<https://maestro.openlinksw.com/source/directory/b10fa47df7535d7070cedf57b7f93cae39fb11b1/canvas/top> prov:hadMember <https://maestro.openlinksw.com/source/file/b10fa47df7535d7070cedf57b7f93cae39fb11b1/src/canvas/top/appbar-pane.tsx> .

@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/63d94d2d1760bc7b3c145a6c1dfcc9ef22d33dcc/canvas/left> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/6b57b2eb54c392161312e0b6afe5567ceae82c0d/canvas/left> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/left" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/63d94d2d1760bc7b3c145a6c1dfcc9ef22d33dcc/canvas/left> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/63d94d2d1760bc7b3c145a6c1dfcc9ef22d33dcc> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/6b57b2eb54c392161312e0b6afe5567ceae82c0d/canvas/left> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6b57b2eb54c392161312e0b6afe5567ceae82c0d> .
 
-<https://maestro.openlinksw.com/source/file/63d94d2d1760bc7b3c145a6c1dfcc9ef22d33dcc/src/canvas/left/facet-presentation.tsx> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/6b57b2eb54c392161312e0b6afe5567ceae82c0d/src/canvas/left/facet-presentation.tsx> a schema:SoftwareSourceCode ;
   schema:name "facet-presentation.tsx" ;
   maestro:sourcePath "src/canvas/left/facet-presentation.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/63d94d2d1760bc7b3c145a6c1dfcc9ef22d33dcc> ;
-  maestro:sha256 "b4ccdf0ce57fc500b56badef67019d989cb7a4765409b225bb56de3c5f54e7db" ;
-  maestro:byteLength "36617"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "523"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/63d94d2d1760bc7b3c145a6c1dfcc9ef22d33dcc/canvas/left> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6b57b2eb54c392161312e0b6afe5567ceae82c0d> ;
+  maestro:sha256 "0b6078ef6e0e156d201be073db4802fe2f46077d7eb0e491e56d9d8cb4074a1c" ;
+  maestro:byteLength "37534"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "530"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6b57b2eb54c392161312e0b6afe5567ceae82c0d/canvas/left> .
 
-<https://maestro.openlinksw.com/source/directory/63d94d2d1760bc7b3c145a6c1dfcc9ef22d33dcc/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/63d94d2d1760bc7b3c145a6c1dfcc9ef22d33dcc/src/canvas/left/facet-presentation.tsx> .
+<https://maestro.openlinksw.com/source/directory/6b57b2eb54c392161312e0b6afe5567ceae82c0d/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/6b57b2eb54c392161312e0b6afe5567ceae82c0d/src/canvas/left/facet-presentation.tsx> .

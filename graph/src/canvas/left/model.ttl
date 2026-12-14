@@ -3,20 +3,56 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/73753ded94119f126423eac7daf64a37f8810a69/canvas/left> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/43da3a1ed5e5e134d4853735ef5170682b14b2f8/canvas/left> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/left" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/73753ded94119f126423eac7daf64a37f8810a69/canvas/left> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/73753ded94119f126423eac7daf64a37f8810a69> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/43da3a1ed5e5e134d4853735ef5170682b14b2f8/canvas/left> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/43da3a1ed5e5e134d4853735ef5170682b14b2f8> .
 
-<https://maestro.openlinksw.com/source/file/73753ded94119f126423eac7daf64a37f8810a69/src/canvas/left/personal-tag-cloud.tsx> a schema:SoftwareSourceCode ;
-  schema:name "personal-tag-cloud.tsx" ;
-  maestro:sourcePath "src/canvas/left/personal-tag-cloud.tsx" ;
+<https://maestro.openlinksw.com/source/file/43da3a1ed5e5e134d4853735ef5170682b14b2f8/src/canvas/left/facet-widget-layout.tsx> a schema:SoftwareSourceCode ;
+  schema:name "facet-widget-layout.tsx" ;
+  maestro:sourcePath "src/canvas/left/facet-widget-layout.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/73753ded94119f126423eac7daf64a37f8810a69> ;
-  maestro:sha256 "170f489d514c578e19c62492ba1efff0c3c7c68073558131736c0d0bce22f577" ;
-  maestro:byteLength "6621"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "99"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/73753ded94119f126423eac7daf64a37f8810a69/canvas/left> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/43da3a1ed5e5e134d4853735ef5170682b14b2f8> ;
+  maestro:sha256 "305a0ea5756ac5c11bbb2ffa5c41e273d2d9825959f426c2f8762f2ca07fb541" ;
+  maestro:byteLength "1320"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "30"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/43da3a1ed5e5e134d4853735ef5170682b14b2f8/canvas/left> .
 
-<https://maestro.openlinksw.com/source/directory/73753ded94119f126423eac7daf64a37f8810a69/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/73753ded94119f126423eac7daf64a37f8810a69/src/canvas/left/personal-tag-cloud.tsx> .
+<https://maestro.openlinksw.com/source/directory/43da3a1ed5e5e134d4853735ef5170682b14b2f8/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/43da3a1ed5e5e134d4853735ef5170682b14b2f8/src/canvas/left/facet-widget-layout.tsx> .
+<https://maestro.openlinksw.com/source/file/43da3a1ed5e5e134d4853735ef5170682b14b2f8/src/canvas/left/filter-pane.tsx> a schema:SoftwareSourceCode ;
+  schema:name "filter-pane.tsx" ;
+  maestro:sourcePath "src/canvas/left/filter-pane.tsx" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript JSX" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/43da3a1ed5e5e134d4853735ef5170682b14b2f8> ;
+  maestro:sha256 "50777abfebef84889bb0b3b72c2c6d1a16fd08a8a4a871ffe2be2c06f462d8b5" ;
+  maestro:byteLength "52369"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "563"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/43da3a1ed5e5e134d4853735ef5170682b14b2f8/canvas/left> .
+
+<https://maestro.openlinksw.com/source/directory/43da3a1ed5e5e134d4853735ef5170682b14b2f8/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/43da3a1ed5e5e134d4853735ef5170682b14b2f8/src/canvas/left/filter-pane.tsx> .
+<https://maestro.openlinksw.com/source/file/43da3a1ed5e5e134d4853735ef5170682b14b2f8/src/canvas/left/personal-widget-cards.tsx> a schema:SoftwareSourceCode ;
+  schema:name "personal-widget-cards.tsx" ;
+  maestro:sourcePath "src/canvas/left/personal-widget-cards.tsx" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript JSX" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/43da3a1ed5e5e134d4853735ef5170682b14b2f8> ;
+  maestro:sha256 "7defc0f08724330ee16dc13257c73cd15ae3fc8739e24f7148593c65973d34ba" ;
+  maestro:byteLength "41090"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "538"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/43da3a1ed5e5e134d4853735ef5170682b14b2f8/canvas/left> .
+
+<https://maestro.openlinksw.com/source/directory/43da3a1ed5e5e134d4853735ef5170682b14b2f8/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/43da3a1ed5e5e134d4853735ef5170682b14b2f8/src/canvas/left/personal-widget-cards.tsx> .
+<https://maestro.openlinksw.com/source/file/43da3a1ed5e5e134d4853735ef5170682b14b2f8/src/canvas/left/widget-factory.tsx> a schema:SoftwareSourceCode ;
+  schema:name "widget-factory.tsx" ;
+  maestro:sourcePath "src/canvas/left/widget-factory.tsx" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript JSX" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/43da3a1ed5e5e134d4853735ef5170682b14b2f8> ;
+  maestro:sha256 "e9a9eb8946f88ccbc7f8f8934f13d554e27869074e118ba7cbdb2a4a1eba9adb" ;
+  maestro:byteLength "1392"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "27"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/43da3a1ed5e5e134d4853735ef5170682b14b2f8/canvas/left> .
+
+<https://maestro.openlinksw.com/source/directory/43da3a1ed5e5e134d4853735ef5170682b14b2f8/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/43da3a1ed5e5e134d4853735ef5170682b14b2f8/src/canvas/left/widget-factory.tsx> .

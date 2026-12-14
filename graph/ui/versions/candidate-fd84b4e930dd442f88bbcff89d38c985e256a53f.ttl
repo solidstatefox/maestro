@@ -3859,5 +3859,4 @@
     dcterms:description "Source-derived component definitions, JSX composition, attributes, CSS classes, stylesheets, and CSS rules.";
     ui:extractionScope "Explicit source scope: src/canvas/left/filter.tsx, src/canvas/left/filter-pane.tsx, src/canvas/left/personal-date-facet.tsx, src/canvas/left/personal-numeric-facet.tsx. JSX nodes are source templates, not runtime repetitions.";
     ui:generatedBy <https://maestro.openlinksw.com/ui/generator%2Ftypescript-ast-v2>;
-    ui:sourceRevision "fd84b4e930dd442f88bbcff89d38c985e256a53f";
     ui:sourceFileCount 4.

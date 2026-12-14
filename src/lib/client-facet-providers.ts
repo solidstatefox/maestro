@@ -31,7 +31,7 @@ function facetProviderCheckpoint(
     ...details,
   });
 }
-type Input={properties:string[];queryXml:string;namespaceQueryXml?:string;datatypeEvidence:Record<string,string[]>;dateFormatEvidence?:Record<string,{format:string;count:number}[]>;
+type Input={properties:string[];queryXml:string;traceId?:string;namespaceQueryXml?:string;datatypeEvidence:Record<string,string[]>;dateFormatEvidence?:Record<string,{format:string;count:number}[]>;
   numericFiniteEvidence?:Record<string,boolean>;numericLexicalEvidence?:Record<string,boolean>;
   nodeNumericFiniteEvidence?:Record<string,boolean>;nodeNumericLexicalEvidence?:Record<string,boolean>;
   nodes?:readonly {id:string;iri:string}[];nodeDatatypeEvidence?:Record<string,string[]>};
@@ -85,7 +85,7 @@ export async function discoverClientFacetProviders(
   input:Input, signal?:AbortSignal, onTags?: (approvedTags: TagProviderMatch[]) => void, session?:FacetProviderReadSession, onPotential?: (matches:ProviderMatches)=>void, onFamily?: (family: "temporal"|"numeric", matches: ProviderMatches)=>void, onFailure?: (message:string)=>void, onQuery?: (query:FacetDiscoveryQuery)=>void,
 ):Promise<ProviderMatches>{
   // One ID follows this attempt through SPARQL requests, SHACL checks, approval, and the terminal outcome.
-  const discoveryRequestId = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `facet-${Date.now()}-${Math.random().toString(36).slice(2,10)}`;
+  const discoveryRequestId = input.traceId || (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `facet-${Date.now()}-${Math.random().toString(36).slice(2,10)}`);
   const errorDiagnostic = (error: unknown) => {
     const value = error as { name?: unknown; message?: unknown; stack?: unknown; status?: unknown; responseBody?: unknown };
     return { errorName: error instanceof Error ? error.name : String(value?.name ?? "UnknownError"), errorMessage: error instanceof Error ? error.message : String(value?.message ?? error), errorStack: error instanceof Error ? value.stack ?? null : null, httpStatus: typeof value?.status === "number" ? value.status : null, responseBody: typeof value?.responseBody === "string" ? value.responseBody.slice(0, 12000) : null };

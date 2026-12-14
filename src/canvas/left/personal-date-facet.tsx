@@ -214,6 +214,7 @@ export function TemporalFacetContent({ provider, scopeNodes, queryXml, onRangeCh
     loading: fetching || domainLoading, ready: Boolean(domain) || countsLoaded,
     error: error || domainError,
   });
+  useEffect(()=>{console.info("[MAESTRO-FACET-PROVIDER]",{stage:"date.widget.lifecycle",providerUri:provider.uri,property:provider.property,label:provider.label,phase:widgetPhase,domainReady:Boolean(domain),countsLoaded,domainLoading,fetching,error:error||domainError||null});},[provider.uri,provider.property,provider.label,widgetPhase,domain,countsLoaded,domainLoading,fetching,error,domainError]);
   const existing = scopeNodes.find(node => node.name === "property" && node.attributes.iri === provider.property);
   const range = existing?.children.find(node => node.name === "value" &&
     (node.attributes.rangeStart !== undefined || node.attributes.rangeEnd !== undefined));
@@ -247,6 +248,7 @@ export function TemporalFacetContent({ provider, scopeNodes, queryXml, onRangeCh
       let response: Response | null = null;
       let responseBody = "";
       try {
+        console.info("[MAESTRO-FACET-PROVIDER]",{stage:"date.domain.request",providerUri:provider.uri,property:provider.property,endpoint:domainRequest.addr,query:domainRequest.query});
         response = await maestroQueryFetch("/proxy/api/sparql", {
           method: "POST", cache: "no-store", signal: controller.signal,
           headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query", "x-maestro-debug-source":"urn:maestro:component:TemporalFacet:Domain","x-maestro-debug-component":"TemporalFacet:Domain", "Content-Type": "application/json", "X-Maestro-Query-Label": `TemporalFacet:domain:${provider.property}` },
@@ -258,6 +260,7 @@ export function TemporalFacetContent({ provider, scopeNodes, queryXml, onRangeCh
           try { data = JSON.parse(responseBody) as typeof data; }
           catch { throw new Error(`The temporal-domain endpoint returned non-JSON content: ${responseBody}`); }
         }
+        console.info("[MAESTRO-FACET-PROVIDER]",{stage:"date.domain.response",providerUri:provider.uri,property:provider.property,endpoint:domainRequest.addr,status:response.status,contentType:response.headers.get("Content-Type"),responseBody,min:data.min??null,max:data.max??null,incomplete:data.incomplete===true});
         if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status} ${response.statusText}`);
         if(controller.signal.aborted)return;const partial=data.incomplete===true||isVirtuosoAnytime(response);setDomainAnytime(partial?virtuosoAnytimeMessage(response):"");
 
@@ -289,6 +292,7 @@ export function TemporalFacetContent({ provider, scopeNodes, queryXml, onRangeCh
           } else {
             requestDiagnostic.push("", "RESPONSE", "No HTTP request was sent.");
           }
+          console.error("[MAESTRO-FACET-PROVIDER]",{stage:"date.domain.failed",providerUri:provider.uri,property:provider.property,endpoint:domainRequest.addr,query:domainRequest.query,status:response?.status??null,responseBody,errorName:cause instanceof Error?cause.name:"UnknownError",errorMessage:message,stack:cause instanceof Error?cause.stack:null,diagnostic:requestDiagnostic.join("\n")});
           setDomainError(requestDiagnostic.join("\n"));
           setDomain(null);
         }
@@ -509,30 +513,35 @@ export function usePersonalFacetProviders(
   const { queued, watch } = useFacetProviderQueue(readScope);
   const participating = useMemo(() => new Set(facetProviderDiscoveryProperties(rawProperties, queryXml)), [key, queryXml]);
   const [registry] = useState(createMaestroProviderDiscoveryController);
+  const discoveryTraceId = useRef("");
   const snapshot = useSyncExternalStore(registry.subscribe, registry.getSnapshot, registry.getSnapshot);
   useLayoutEffect(() => { registry.start(); return () => registry.stop(); }, [registry]);
   useEffect(() => {
     if (!scope) { registry.send({ type: "DISCOVERY_INACTIVE" }); return; }
     const controller = new AbortController();
     const session=registry.acquireReadScope(readScope,createFacetProviderReadSession,watch);
+    const requestId = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `date-${Date.now()}-${Math.random().toString(36).slice(2,10)}`;
+    discoveryTraceId.current = requestId;
+    console.info("[MAESTRO-FACET-PROVIDER]",{requestId,stage:"activation.discovery.started",scope,applicabilityKey,endpointHint:undefined,properties:rawProperties,propertyCount:rawProperties.length,enabled});
     registry.send({ type: "DISCOVERY_STARTED", requestKey: scope, applicabilityKey, evidenceKey });
     let published=false;
-    void discoverClientFacetProviders({properties:rawProperties,queryXml:provenance.current,namespaceQueryXml:queryXml,datatypeEvidence:JSON.parse(evidenceKey),
+    void discoverClientFacetProviders({traceId:requestId,properties:rawProperties,queryXml:provenance.current,namespaceQueryXml:queryXml,datatypeEvidence:JSON.parse(evidenceKey),
       dateFormatEvidence:options.dateFormatEvidence,nodes:options.nodes,nodeDatatypeEvidence:options.nodeDatatypeEvidence,
       numericFiniteEvidence:options.numericFiniteEvidence,numericLexicalEvidence:options.numericLexicalEvidence,
       nodeNumericFiniteEvidence:options.nodeNumericFiniteEvidence,nodeNumericLexicalEvidence:options.nodeNumericLexicalEvidence},controller.signal,
       (tags) => {
         if (!controller.signal.aborted) registry.send({ type: "DISCOVERY_TAGS_RESOLVED", requestKey: scope, tags });
-      },session,matches=>{if(!controller.signal.aborted){published=true;registry.send({type:"DISCOVERY_RESOLVED",requestKey:scope,matches,evidenceKey});}},(family,matches)=>{if(!controller.signal.aborted)registry.send({type:"DISCOVERY_FAMILY_RESOLVED",requestKey:scope,family,matches,evidenceKey});},error=>{if(!controller.signal.aborted)registry.send({type:"DISCOVERY_DIAGNOSTIC",requestKey:scope,error});},query=>{if(!controller.signal.aborted)registry.send({type:"DISCOVERY_QUERY",requestKey:scope,query});})
+      },session,matches=>{if(!controller.signal.aborted){published=true;console.info("[MAESTRO-FACET-PROVIDER]",{requestId,stage:"activation.discovery.resolved",matches});registry.send({type:"DISCOVERY_RESOLVED",requestKey:scope,matches,evidenceKey});}},(family,matches)=>{if(!controller.signal.aborted){console.info("[MAESTRO-FACET-PROVIDER]",{requestId,stage:"activation.family.resolved",family,matches});registry.send({type:"DISCOVERY_FAMILY_RESOLVED",requestKey:scope,family,matches,evidenceKey});}},error=>{if(!controller.signal.aborted){console.error("[MAESTRO-FACET-PROVIDER]",{requestId,stage:"activation.discovery.diagnostic",error});registry.send({type:"DISCOVERY_DIAGNOSTIC",requestKey:scope,error});}},query=>{if(!controller.signal.aborted){console.info("[MAESTRO-FACET-PROVIDER]",{requestId,stage:"activation.discovery.query",query});registry.send({type:"DISCOVERY_QUERY",requestKey:scope,query});}})
       .then(matches => {
-        if(!controller.signal.aborted&&!published)registry.send({type:"DISCOVERY_RESOLVED",requestKey:scope,matches,evidenceKey});
+        if(!controller.signal.aborted&&!published){console.info("[MAESTRO-FACET-PROVIDER]",{requestId,stage:"activation.discovery.promise.complete",matches});registry.send({type:"DISCOVERY_RESOLVED",requestKey:scope,matches,evidenceKey});}
       }).catch(cause=>{
-        if(!controller.signal.aborted)registry.send({type:"DISCOVERY_FAILED",requestKey:scope,
-          error:cause instanceof Error?cause.message:"Provider discovery failed"});
+        if(!controller.signal.aborted){console.error("[MAESTRO-FACET-PROVIDER]",{requestId,stage:"activation.discovery.failed",errorName:cause instanceof Error?cause.name:"UnknownError",errorMessage:cause instanceof Error?cause.message:String(cause),stack:cause instanceof Error?cause.stack:null});registry.send({type:"DISCOVERY_FAILED",requestKey:scope,
+          error:cause instanceof Error?cause.message:"Provider discovery failed"});}
       });
     return () => { controller.abort(); };
   }, [registry, scope, readScope, applicabilityKey, key, rawKey, queryXml, evidenceKey, nodeEvidenceKey, watch]);
   const selected = selectProviderMatches(snapshot, scope, applicabilityKey, evidenceKey);
+  useEffect(()=>{if(!scope)return;console.info("[MAESTRO-FACET-PROVIDER]",{requestId:discoveryTraceId.current,stage:"activation.registry.snapshot",scope,phase:selected.phase,error:selected.error,temporalProviderMatches:selected.temporal.map(item=>({uri:item.uri,property:item.property,label:item.label,icon:item.icon})),numericProviderCount:selected.numeric.length,tagProviderCount:selected.tags.length});},[scope,selected.phase,selected.error,selected.temporal,selected.numeric,selected.tags]);
   // Preserve explicit path-bound Calendar policies first while retaining
   // every approved provider that qualifies for the same property.
   const temporal = useMemo(() => {

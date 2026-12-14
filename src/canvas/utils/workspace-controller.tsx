@@ -2328,10 +2328,12 @@ useEffect(() => {
     // A Shift-click on an existing secondary key moves it to the end of the
     // priority chain; a normal click establishes a new primary sort.
     const serialized = serializeFctSortExpressions(nextSorts);
+    const sortRequestId = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `sort-${Date.now()}-${Math.random().toString(36).slice(2,10)}`;
     let next = workbenchQueryTreeApi.setNodeAttribute(queryTree, activeView.id, "sort-asc", serialized.ascending);
     next = workbenchQueryTreeApi.setNodeAttribute(next, activeView.id, "sort-desc", serialized.descending);
     // Sorting changes server ordering, not the requested page; preserve offset
     // and the visible Results page.
+    console.info("[MAESTRO-ANALYZE-SORT]",{requestId:sortRequestId,stage:"sort.request",nodeId,desc,kind,additive,enabled,activeViewId:activeView.id,previousSorts:analysisSorts,nextSorts,serialized,queryXml:snapshotFctQueryXml(next)});
     replaceQueryTree(next);
   };
 

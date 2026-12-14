@@ -231,8 +231,10 @@ function parseFctSortOrders(root: XmlNode, viewNode: XmlNode | null, serverProfi
     const withoutLiterals = expression.replace(/"[^"]*"|'[^']*'/g, "").replace(/<[^>]*>/g, "");
     const referencedIds = [...withoutLiterals.matchAll(/\?([a-z][a-z0-9]*)/g)].map(match => match[1]);
     if (!referencedIds.length || referencedIds.some(id => !knownNodeIds.has(id))) {
+      console.error("[MAESTRO-FCT-SORT]",{stage:"sort.compile.rejected",viewId:viewNode?.attributes.id??null,expression:sourceExpression,compiledExpression:expression,referencedIds,knownNodeIds:[...knownNodeIds],ascending,descending});
       throw new Error("Malformed FCT Query: sort expression references an unknown FCT node ID.");
     }
+    console.info("[MAESTRO-FCT-SORT]",{stage:"sort.compile.accepted",viewId:viewNode?.attributes.id??null,expression:sourceExpression,compiledExpression:expression,referencedIds,direction:explicit?explicit[1].toUpperCase():ascending?"ASC":"DESC"});
     return {
       expression: termExpr({ kind: "raw-term", value: expression }),
       direction: explicit ? explicit[1].toUpperCase() as "ASC" | "DESC" : ascending ? "ASC" : "DESC",

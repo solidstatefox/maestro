@@ -21,6 +21,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { InputGroup, InputGroupAddon, InputGroupText } from "@/components/ui/input-group";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ChevronDown } from "lucide-react";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ProviderIcon, isProviderIconName } from "@/components/ui/provider-icon";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";

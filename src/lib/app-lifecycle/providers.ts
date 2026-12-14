@@ -16,7 +16,7 @@ export type NumericProviderMatch = {
     alias: string;
   }>;
 };
-export type TagProviderMatch = { uri: string; property: string; icon: string };
+export type TagProviderMatch = { uri: string; property: string; icon: string; widget?: string; label?: string };
 export type ProviderMatches = {
   temporal: DateProviderMatch[];
   numeric: NumericProviderMatch[];
@@ -27,7 +27,7 @@ const noMatches = (): ProviderMatches => ({ temporal: [], numeric: [], tags: [] 
 /** Passive observations of the exact catalog SELECTs prepared by discovery.
  * These are not execution authority, nor evidence that a provider is eligible. */
 export type FacetDiscoveryQuery = {
-  id: "tag-cloud" | "calendar-path" | "calendar-datatype" | "numeric";
+  id: "facet-provider" | "tag-cloud" | "calendar-path" | "calendar-datatype" | "numeric";
   label: string;
   query: string;
   addr: string;

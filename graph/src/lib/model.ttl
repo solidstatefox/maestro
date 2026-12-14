@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/5585e9c880e15c759cb0b88abb40eb828a7bfb9b/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/9110cb741ede78c06ef825e370cfc7eab0186a7a/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/5585e9c880e15c759cb0b88abb40eb828a7bfb9b/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/5585e9c880e15c759cb0b88abb40eb828a7bfb9b> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/9110cb741ede78c06ef825e370cfc7eab0186a7a/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/9110cb741ede78c06ef825e370cfc7eab0186a7a> .
 
-<https://maestro.openlinksw.com/source/file/5585e9c880e15c759cb0b88abb40eb828a7bfb9b/src/lib/maestro-provider-dom.ts> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/9110cb741ede78c06ef825e370cfc7eab0186a7a/src/lib/maestro-provider-dom.ts> a schema:SoftwareSourceCode ;
   schema:name "maestro-provider-dom.ts" ;
   maestro:sourcePath "src/lib/maestro-provider-dom.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/5585e9c880e15c759cb0b88abb40eb828a7bfb9b> ;
-  maestro:sha256 "aeb40f723fa5167384abf42c19b8ea3c63b343c2eda64755e72758db41fd05ba" ;
-  maestro:byteLength "14874"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/9110cb741ede78c06ef825e370cfc7eab0186a7a> ;
+  maestro:sha256 "fa588576ef8f6ef27a56ccc66e213911c1ef2f817bdef153d90c18b96b3fdfce" ;
+  maestro:byteLength "14942"^^<http://www.w3.org/2001/XMLSchema#integer> ;
   maestro:lineCount "230"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/5585e9c880e15c759cb0b88abb40eb828a7bfb9b/lib> .
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/9110cb741ede78c06ef825e370cfc7eab0186a7a/lib> .
 
-<https://maestro.openlinksw.com/source/directory/5585e9c880e15c759cb0b88abb40eb828a7bfb9b/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/5585e9c880e15c759cb0b88abb40eb828a7bfb9b/src/lib/maestro-provider-dom.ts> .
+<https://maestro.openlinksw.com/source/directory/9110cb741ede78c06ef825e370cfc7eab0186a7a/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/9110cb741ede78c06ef825e370cfc7eab0186a7a/src/lib/maestro-provider-dom.ts> .

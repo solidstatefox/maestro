@@ -725,10 +725,9 @@ export async function storeGraphServerMetadata(metadata: GraphServerMetadata, si
   rememberGraphServerMetadata(metadata);
 }
 
-/** Load once per endpoint using memory -> IndexedDB -> Personal ASK/read -> Virtuoso. */
-/** Every load performs a source freshness check. A locally valid digest proves
- * integrity, not freshness; only a fresh endpoint introspection can establish
- * that the current capability lists still match the cached version. */
+/** Load endpoint metadata from the cascading stores before discovering it.
+ * Reads run in reverse persistence order: memory -> IndexedDB -> Personal Graph
+ * Server -> proxy/live endpoint. Explicit refresh bypasses completed caches. */
 export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
   transport: SparqlTransport = attributedSparqlFetch,
   onSoftware?: (software: GraphServerSoftware) => void,
@@ -737,9 +736,67 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
   requestTimeoutMs = 0,
   scope: MaestroQueryScope = {tab:"view",ribbon:"perspectives"},
   onPhase?: (phase: string) => void): Promise<GraphServerMetadata> {
-  onPhase?.("Checking the current Graph Server metadata digest");
-  return refreshGraphServerMetadata(endpoint,signal ?? new AbortController().signal,transport,
-    onSoftware,onBifProgress,onBifBatchError,requestTimeoutMs,scope);
+  const key = endpoint.trim();
+  const current = graphServerMetadataLoads.get(key);
+  if (current) return current;
+  const cached = getCachedGraphServerMetadata(key);
+  if (cached) {
+    onSoftware?.(cached.software);
+    onBifProgress?.({functions:cached.bif.functions,
+      functionCount:cached.bif.registryFunctionCount ?? cached.bif.functionCount,
+      completedCount:cached.bif.functions.length});
+    onPhase?.("Using validated in-memory Graph Server metadata");
+    return Promise.resolve(cached);
+  }
+  const requestSignal = signal ?? new AbortController().signal;
+  const pending = (async () => {
+    requestSignal.throwIfAborted();
+    onPhase?.("Reading Graph Server metadata from IndexedDB");
+    const local = await maestroStorageGetPersistent(graphServerMetadataStorageKey(key));
+    if (local) {
+      try {
+        const parsed = decodePersistedMetadata(local);
+        if (await validateGraphServerMetadata(parsed, key)) {
+          rememberGraphServerMetadata(parsed);
+          onSoftware?.(parsed.software);
+          onBifProgress?.({functions:parsed.bif.functions,
+            functionCount:parsed.bif.registryFunctionCount ?? parsed.bif.functionCount,
+            completedCount:parsed.bif.functions.length});
+          onPhase?.("Using validated IndexedDB Graph Server metadata");
+          return parsed;
+        }
+      } catch { /* Fall through to the Personal Graph Server tier. */ }
+    }
+    requestSignal.throwIfAborted();
+    onPhase?.("Reading Graph Server metadata from the Personal Graph Server");
+    try {
+      const personal = await readPersistedGraphServerMetadata(key, requestSignal, scope);
+      if (personal && await validateGraphServerMetadata(personal, key)) {
+        await maestroStorageSetPersistent(graphServerMetadataStorageKey(key), encodePersistedMetadata(personal));
+        rememberGraphServerMetadata(personal);
+        onSoftware?.(personal.software);
+        onBifProgress?.({functions:personal.bif.functions,
+          functionCount:personal.bif.registryFunctionCount ?? personal.bif.functionCount,
+          completedCount:personal.bif.functions.length});
+        onPhase?.("Using validated Personal Graph Server metadata");
+        return personal;
+      }
+    } catch (error) {
+      if (requestSignal.aborted) throw error;
+      // An unavailable personal store falls through to proxy discovery.
+    }
+    requestSignal.throwIfAborted();
+    onPhase?.("Discovering Graph Server metadata through the proxy");
+    const discovered = await introspectGraphServerMetadata(key, requestSignal, transport,
+      onSoftware, onBifProgress, onBifBatchError, requestTimeoutMs);
+    requestSignal.throwIfAborted();
+    await storeGraphServerMetadata(discovered, requestSignal, scope, true);
+    return discovered;
+  })().finally(() => {
+    if (graphServerMetadataLoads.get(key) === pending) graphServerMetadataLoads.delete(key);
+  });
+  graphServerMetadataLoads.set(key, pending);
+  return pending;
 }
 
 /** Framework-wide BIF catalog entry point. It deliberately delegates to the

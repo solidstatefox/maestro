@@ -943,8 +943,8 @@ export function MaestroWorkspace() {
                 ? ""
                 : "Wait another 10 seconds or choose Browse to continue with the current query."}</>}
               {workspace.restoredViewDestination && <span className="mt-2 block break-words">
-                {workspace.restoredViewWaitMode === "wait" ? <strong>Destination:</strong> : "Saved destination:"} <strong className="font-medium text-foreground">{workspace.restoredViewDestination}</strong>{workspace.restoredViewWaitMode === "wait" ? "" : "."}
-                {workspace.restoredViewWaitMode === "wait" ? <span className="mt-2 block">{workspace.restoredViewAuthenticated ? "Or Browse and visit the destination once initialization completes." : "Or Browse anonymously and visit the destination once initialization completes."}</span> : workspace.restoredViewWaitMode === "connect" ? <span className="mt-2 block">Or Browse anonymously and visit the destination once initialization completes.</span> : " If you choose Browse, you can navigate there manually once startup is ready."}
+                {workspace.restoredViewWaitMode === "wait" && <span className="mt-2 block"><strong>Status:</strong> {workspace.restoredViewAuthenticated ? "logged in" : "anonymous"}</span>}{workspace.restoredViewWaitMode === "wait" ? <strong>Destination:</strong> : "Saved destination:"} <strong className="font-medium text-foreground">{workspace.restoredViewDestination}</strong>{workspace.restoredViewWaitMode === "wait" ? "" : "."}
+                {workspace.restoredViewWaitMode === "wait" ? <span className="mt-2 block">{workspace.restoredViewAuthenticated ? "Or Browse and visit the destination once initialization completes." : "Or Browse and visit the destination once initialization completes."}</span> : workspace.restoredViewWaitMode === "connect" ? <span className="mt-2 block">Or Browse and visit the destination once initialization completes.</span> : " If you choose Browse, you can navigate there manually once startup is ready."}
               </span>}
             </AlertDialogDescription>
           </AlertDialogHeader>

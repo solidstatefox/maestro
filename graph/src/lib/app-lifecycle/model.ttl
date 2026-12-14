@@ -1,0 +1,22 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix schema: <https://schema.org/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
+
+<https://maestro.openlinksw.com/source/directory/3b9acbe80a789aa7cf61a64690885b6c223edb67/lib/app-lifecycle> a prov:Collection, schema:DataCatalog ;
+  maestro:sourceDirectory "src/lib/app-lifecycle" ;
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/3b9acbe80a789aa7cf61a64690885b6c223edb67/lib/app-lifecycle> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/3b9acbe80a789aa7cf61a64690885b6c223edb67> .
+
+<https://maestro.openlinksw.com/source/file/3b9acbe80a789aa7cf61a64690885b6c223edb67/src/lib/app-lifecycle/providers.ts> a schema:SoftwareSourceCode ;
+  schema:name "providers.ts" ;
+  maestro:sourcePath "src/lib/app-lifecycle/providers.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/3b9acbe80a789aa7cf61a64690885b6c223edb67> ;
+  maestro:sha256 "231c70e0607257306d8ace21d2e80251fb5cd61bab042b43b2e6eb423dd9a717" ;
+  maestro:byteLength "11309"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "220"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/3b9acbe80a789aa7cf61a64690885b6c223edb67/lib/app-lifecycle> .
+
+<https://maestro.openlinksw.com/source/directory/3b9acbe80a789aa7cf61a64690885b6c223edb67/lib/app-lifecycle> prov:hadMember <https://maestro.openlinksw.com/source/file/3b9acbe80a789aa7cf61a64690885b6c223edb67/src/lib/app-lifecycle/providers.ts> .

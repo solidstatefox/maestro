@@ -44,9 +44,7 @@ export async function readClientProviderDiagnostics(uris: string[], signal?: Abo
         { ?report sh:focusNode ?uri }
         UNION { ?report sh:result/sh:focusNode ?uri }
       } }
-      OPTIONAL { GRAPH <${approvalGraph}> { ?uri mui:lastRequestComponent ?component } }
-      FILTER(BOUND(?component))
-    } ORDER BY ?kind ?label ?uri LIMIT 500`, ctx, signal,"client-provider-diagnostics:readClientProviderDiagnostics","view",{tab:"personal",ribbon:"session"});
+      OPTIONAL { GRAPH <${approvalGraph}> { ?uri mui:lastRequestComponent ?component } }\n} ORDER BY ?kind ?label ?uri LIMIT 500`, ctx, signal,"client-provider-diagnostics:readClientProviderDiagnostics","view",{tab:"personal",ribbon:"session"});
   const result = new Map<string, ProviderDiagnostic>();
   for (const row of rows) {
     const uri = row.uri?.value ?? "";

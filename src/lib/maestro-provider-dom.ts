@@ -125,7 +125,7 @@ export type MaestroProviderBrowserApi = {
   subscribeFacetValues: (listener:(values:ProviderFacetValues)=>void,signal:AbortSignal)=>()=>void;
   executeQuery: (query: ProviderQueryRequest, signal?: AbortSignal) => Promise<string>;
   /** Detached, validated FCT clone for provider-owned derived-query construction. */
-  cloneQuery: (queryXml: string, plane?: "exact" | "data") => string;
+  cloneQuery: (queryXml: string, signal: AbortSignal, plane?: "exact" | "data") => string;
   compileQuery: typeof compileProviderXsltQuery;
   transformXml: (stylesheet: string, xml: string, signal?: AbortSignal) => Promise<string>;
   projectPage: typeof fctProjectPage;
@@ -159,7 +159,7 @@ export function installMaestroProviderBridge(): MaestroProviderBrowserApi {
     getFacetValues: signal => requireFacetPresentation(signal).read(),
     subscribeFacetValues: (listener,signal) => requireFacetPresentation(signal).subscribe(listener),
     executeQuery: (query, signal) => executeProviderDerivedQuery(query, signal, requireMountScope(signal)),
-    cloneQuery: (queryXml, plane = "data") => snapshotFctQueryXml(queryXml, plane),
+    cloneQuery: (queryXml, signal, plane = "data") => { requireMountScope(signal); return snapshotFctQueryXml(queryXml, plane); },
     compileQuery: compileProviderXsltQuery,
     transformXml: (stylesheet, xml, signal) => transformWithMaestroSaxon(stylesheet, xml, { signal }),
     projectPage: (xml, resources, columns, signal, bookmarked, fresh) =>

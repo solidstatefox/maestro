@@ -44,8 +44,6 @@ _:curatedProviderList13 rdf:first <gttp://ggg.maestro.ecosys/shacl/provider/reco
 _:curatedProviderList14 rdf:first <gttp://ggg.maestro.ecosys/shacl/provider/record-8-template-9> ;
     rdf:rest _:curatedProviderList17 .
 _:curatedProviderList17 rdf:first <gttp://ggg.maestro.ui/provider/map> ;
-    rdf:rest _:curatedProviderList18 .
-_:curatedProviderList18 rdf:first <gttp://ggg.maestro.ui/provider/numeric-range> ;
     rdf:rest _:curatedProviderList19 .
 _:curatedProviderList19 rdf:first <gttp://ggg.openlink.sw/nlp/transcoder#ChatGPTResponseModeExtractor> ;
     rdf:rest _:curatedProviderList20 .
@@ -66,8 +64,6 @@ _:curatedProviderList26 rdf:first <gttp://ggg.maestro.ui/provider/tag-cloud> ;
 _:curatedProviderList27 rdf:first <gttp://ggg.maestro.ecosys/shacl/provider/kinds> ;
     rdf:rest _:curatedProviderList28 .
 _:curatedProviderList28 rdf:first <gttp://ggg.maestro.ecosys/analyze/spider> ;
-    rdf:rest _:curatedProviderList29 .
-_:curatedProviderList29 rdf:first <gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred> ;
     rdf:rest _:curatedProviderList30 .
 _:curatedProviderList30 rdf:first <gttp://ggg.maestro.ui/provider/email-regex> ;
     rdf:rest _:curatedProviderList31 .

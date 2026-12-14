@@ -107,7 +107,7 @@ import type { WorkspaceController } from "@/canvas/utils/workspace-controller";
 
 /** Breadcrumb/analysis rendering in the presentation layer, not the workspace lifecycle. */
 export function createBreadcrumbRenderers(workspace: WorkspaceController) {
-  const { rootBreadcrumb, ActiveSignalIcon, activeBreadcrumbButtonRef, activeBreadcrumbIndex, activeLeafId, boundValueLabel, boundValueNodes, breadcrumbBadgeMode, breadcrumbPreviewPendingIds, breadcrumbPreviewSummaries, classBreadcrumbLabels, clearTutorialPreview, compactIri, deleteNode, facetHoverPreview, getBreadcrumbSiblings, getPropertyPath, handleBreadcrumbClick, handleRootBreadcrumbClick, pasteRecentRootClipboard, hoveredBreadcrumbBadgeId, namePropertyMenuOpen, navigateResultBadge, navigateToPropertyPath, openBreadcrumbDropdownId, popBreadcrumbOrBinding, queryTree, renderBreadcrumbMenuHeader, renderBreadcrumbNodeMenuItem, rootBadgePossessive, rootLabelPossessive, rootSearchExpanded, rootSearchText, rootUriLabel, rootUriValues, search, searchInputGroup, setHoveredBreadcrumbBadgeId, setOpenBreadcrumbDropdownId, setRootSearchExpanded, setTextSearchMode, signalPickerExpanded, setSignalPickerExpanded, signalOptions, textSearchMode, toggleBreadcrumbBadgeMode, tutorialBreadcrumbPath, tutorialBreadcrumbTargetId, transportedPreviewIds, transportedFocusAtRoot, hoveredTransportedAnchor, setHoveredTransportedTargetId, toggleTransportedAnchorAt } = workspace;
+  const { rootBreadcrumb, ActiveSignalIcon, activeBreadcrumbButtonRef, activeBreadcrumbIndex, activeLeafId, boundValueLabel, boundValueNodes, breadcrumbBadgeMode, breadcrumbPreviewPendingIds, breadcrumbPreviewSummaries, classBreadcrumbLabels, clearTutorialPreview, compactIri, deleteNode, facetHoverPreview, getBreadcrumbSiblings, getPropertyPath, handleBreadcrumbClick, handleRootBreadcrumbClick, pasteRecentRootClipboard, hoveredBreadcrumbBadgeId, namePropertyMenuOpen, navigateResultBadge, navigateToPropertyPath, openBreadcrumbDropdownId, popBreadcrumbOrBinding, queryTree, renderBreadcrumbMenuHeader, renderBreadcrumbNodeMenuItem, rootBadgePossessive, rootLabelPossessive, rootSearchExpanded, rootSearchText, rootUriLabel, rootUriValues, search, searchInputGroup, setHoveredBreadcrumbBadgeId, setOpenBreadcrumbDropdownId, setRootSearchExpanded, setSearch, setTextSearchMode, signalPickerExpanded, setSignalPickerExpanded, signalOptions, textSearchMode, toggleBreadcrumbBadgeMode, tutorialBreadcrumbPath, tutorialBreadcrumbTargetId, transportedPreviewIds, transportedFocusAtRoot, hoveredTransportedAnchor, setHoveredTransportedTargetId, toggleTransportedAnchorAt } = workspace;
 function renderScopeValueBadge(scope: ScopeValue, term: ScopeValue["values"][number], termIndex: number, options?: {valueOnly?: boolean; style?: CSSProperties}) {
     const propertyLabel = toLabel(scope.property);
     const visiblePropertyLabel = scope.direction === "reverse" ? `${propertyLabel} of` : propertyLabel;
@@ -139,7 +139,17 @@ function renderRootBreadcrumb(tableHeader = false, presentationStyle?: CSSProper
     return <span data-maestro-root-editor="true"
       className="relative flex min-w-0 max-w-full shrink-0 items-center"
       onKeyDownCapture={(event) => {
-        if (event.key === "Escape" && !event.nativeEvent.isComposing && rootSearchExpanded) {
+        if (!rootSearchExpanded && event.target instanceof HTMLElement &&
+          event.target.matches('[data-maestro-root-label="true"]') &&
+          !event.nativeEvent.isComposing && !event.metaKey && !event.ctrlKey && !event.altKey &&
+          event.key.length === 1) {
+          // Reuse the mouseover lifecycle and its configured delay. Commit the
+          // first character before the editor replaces the focused label button.
+          event.preventDefault();
+          setSearch(event.key);
+          rootBreadcrumb.send({ type: "LABEL_ENTER" });
+          setHoveredBreadcrumbBadgeId("query-root");
+        } else if (event.key === "Escape" && !event.nativeEvent.isComposing && rootSearchExpanded) {
           rootBreadcrumb.send({ type: "SET_EDITOR", open: false });
         } else if (rootSearchExpanded && event.target instanceof HTMLElement &&
           event.target.matches('input, textarea, [contenteditable="true"]') &&

@@ -14,6 +14,7 @@ import { propertyUsageScope } from "@/lib/property-usage-query";
 import { usePersonalFacetProviders } from "@/canvas/left/personal-facet-providers";
 import { FACET_ITEM_GAP_CLASS } from "@/canvas/left/facet-layout";
 import { FacetWidgetPagination, FacetWidgetResults, FacetWidgetSelected } from "@/canvas/left/facet-widget-layout";
+import { WidgetArticle, WidgetHeader, WidgetItems } from "@/canvas/left/widget-factory";
 import { FacetDecorationControl, FacetItemDecoration, useFacetDecorationAction, hasFacetDecorationAction } from "@/lib/facet-decoration-contract";
 import { fctTermKey } from "@/canvas/utils/fct-response";
 
@@ -242,10 +243,10 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                       enabled={workspace.accessCapabilities.canUsePersonalStore && !workspace.queryExecutionCancelled && !classFacetError && classPresentation.phase !== "error" && (classPresentation.activity.discovering || isLoadingClasses || isLoadingCategoryTree || categoriesIncomplete || visibleClassDisplayFacets.length > 0 || selectedClassDisplayFacets.length > 0)}
                       provider={classPresentation.active ? classPresentation.provider?.uri ?? "" : ""}
                       waitingForData={isLoadingClasses || (categoriesTreeMode && isLoadingCategoryTree)}>
-                    <article id={UI_COMPONENT.categories} ref={categoriesWidgetRef}
+                    <WidgetArticle id={UI_COMPONENT.categories} ref={categoriesWidgetRef>
                       hidden={!isLoadingClasses && !isLoadingCategoryTree && !classFacetError && !categoriesIncomplete && visibleClassDisplayFacets.length === 0 && selectedClassDisplayFacets.length === 0}
                       className={`flex min-w-0 flex-col ${!isLoadingClasses && !isLoadingCategoryTree && !classFacetError && !categoriesIncomplete && visibleClassDisplayFacets.length === 0 && selectedClassDisplayFacets.length === 0 ? "!hidden" : ""} ${isGroupByCategory ? `rounded-md border ${GROUP_BY_FACET_HIGHLIGHT_CLASSES.split(" ").filter((c) => c.startsWith("border-") || c.startsWith("dark:border-")).join(" ")}` : ""}`}>
-                      <header className={`group/header flex items-start justify-between gap-2 border-b px-2 py-2 ${isGroupByCategory ? `rounded-t-md ${GROUP_BY_FACET_HIGHLIGHT_CLASSES}` : ""}`}>
+                      <WidgetHeader className={isGroupByCategory ? `rounded-t-md ${GROUP_BY_FACET_HIGHLIGHT_CLASSES}` : ""}>
                         <div className="flex min-w-0 items-center gap-1">{isGroupByCategory && <UsersRound className="size-4 shrink-0" aria-label="Group by Category" />}<IncompleteWidgetIndicator source="categories" /><button type="button" className="cursor-pointer text-sm font-semibold hover:underline underline-offset-2" onClick={() => workspace.navigateFacetHeaderToProperty(RDF_TYPE_URI)} title="Navigate to rdf:type of the current focus">Categories</button>
                           <FacetProviderIndicator />
                           <LeftWidgetButtonTray threshold={4} actions={categoryActions}/></div>
@@ -262,7 +263,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                               ? "Update failed"
                               : shortenCount(visibleClassDisplayFacets.length)}
                         </span>} /><TooltipContent>{classFacetError || classFacetWarning || undefined}</TooltipContent></Tooltip>
-                      </header>
+                      </WidgetHeader>
                       {classFacetError && endpointReadyForQuery ? (
                         <ErrorDetails prefix="Categories" error={classFacetError} onRetry={() => retryMaestroComponent("categories")} />
                       ) : visibleClassDisplayFacets.length === 0 && selectedClassDisplayFacets.length === 0 && !isLoadingClasses && !categoriesIncomplete ? (
@@ -391,7 +392,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                           </FacetWidgetResults>
                         </>
                       )}
-                    </article>
+                    </WidgetArticle>
                     </FacetProviderProgress>
                     {!focusWidgetsSuppressed && personalRoleFacetNodes.map((roleNode) => {
                       const uri = roleNode.attributes.iri ?? "";
@@ -474,8 +475,8 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                       progressEnabled: workspace.accessCapabilities.canUsePersonalStore && !workspace.queryExecutionCancelled && personalFacetProviders.phase !== "failed",
                       queryXml: liveFacetQueryXml,
                     }} />}
-                    <article className="flex min-w-0 flex-col">
-                      <header className="group/header flex items-center gap-2 px-2 py-2">
+                    <WidgetArticle>
+                      <WidgetHeader className="items-center justify-start gap-2 border-b-0">
                         <div className="flex min-w-0 flex-1 items-center gap-1">
                           <IncompleteWidgetIndicator source="graphs" /><h2 className="text-sm font-semibold">Graphs</h2>
                           <LeftWidgetButtonTray threshold={4} actions={[
@@ -492,7 +493,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                             {isLoadingGraphs ? <ElapsedStatus label="Updating…" category="graphs" operationClock={workspace.facetRequests.getClock("graphs") ?? undefined} /> : shortenCount(graphFacets.length)}
                           </span>
                         </div>
-                      </header>
+                      </WidgetHeader>
                       {graphListError && <ErrorDetails prefix="Graphs" error={graphListError} onRetry={() => retryMaestroComponent("graphs")} />}
                       {queryTree.attributes.graph && queryTree.attributes.graph !== ALL_GRAPHS && (
                         <div className="mb-2 rounded-md border border-input bg-background px-2 py-1 text-sm" aria-label="Selected graph">
@@ -533,7 +534,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                               </button>
                             </div>
                           )}
-                          <div className={FACET_ITEM_GAP_CLASS}>
+                          <WidgetItems>
                             {(() => {
                               const pageGraphs = sortedGraphFacets.slice(graphsPage * FACET_PAGE_SIZE, (graphsPage + 1) * FACET_PAGE_SIZE)
                                 .filter((item) => item.uri !== queryTree.attributes.graph);
@@ -551,10 +552,10 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                               );
                               return graphTreeMode ? <GraphUriTree nodes={graphTreeNodes.slice(graphsPage * FACET_PAGE_SIZE, (graphsPage + 1) * FACET_PAGE_SIZE)} expanded={expandedGraphNodes} setExpanded={setExpandedGraphNodes} selectedUri={queryTree.attributes.graph ?? ""} onSelect={bindGraph} /> : pageGraphs.map(graphRow);
                             })()}
-                          </div>
+                          </WidgetItems>
                         </>
                       )}
-                    </article>
+                    </WidgetArticle>
                   </div>
                 )}
 </>;

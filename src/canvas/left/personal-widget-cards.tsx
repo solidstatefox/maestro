@@ -32,6 +32,7 @@ import { ProviderIcon } from "@/components/ui/provider-icon";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { FACET_ITEM_GAP_CLASS } from "@/canvas/left/facet-layout";
 import { FacetWidgetPagination, FacetWidgetResults, FacetWidgetSelected } from "@/canvas/left/facet-widget-layout";
+import { WidgetArticle, WidgetHeader, WidgetBody } from "@/canvas/left/widget-factory";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Popover } from "@base-ui/react/popover";
@@ -251,7 +252,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
             discovering: facetDiscovery.activity.discovering && !(facetDiscovery.providersResolved && facetDiscovery.providers?.has(widgetPropertyIri)) }}
             enabled={Boolean(facetDiscovery?.progressEnabled && facetDiscovery.participating?.has(widgetPropertyIri) && !widget.error)}
             provider={provider} waitingForData={waitingForData} dataPhase={dataPhase??(widget.loading ? "preloading" : widget.error ? "failed" : "ready")}>
-          <article
+          <WidgetArticle
             id={componentId}
             key={widgetKey}
             ref={(element) => { if (element) personalWidgetCardRefs.current.set(widgetKey, element); else personalWidgetCardRefs.current.delete(widgetKey); }}
@@ -260,7 +261,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
               ? { boxShadow: "inset 0 0 0 1px rgb(168 85 247 / 0.85)", borderRadius: "0.375rem", ...(isGroupByFacet ? { borderColor: "rgb(168 85 247 / 0.9)" } : {}) }
               : undefined}
           >
-            <header className={`group/header flex items-start justify-between gap-2 border-b px-2 py-2 ${isGroupByFacet ? `rounded-t-md ${GROUP_BY_FACET_HIGHLIGHT_CLASSES}` : ""} ${facetHoverPreview?.kind === "facet" && facetHoverPreview.uri === widget.uri && facetHoverPreview.direction === "forward" ? "border-purple-500/80" : ""}`}>
+            <WidgetHeader className={`${isGroupByFacet ? `rounded-t-md ${GROUP_BY_FACET_HIGHLIGHT_CLASSES}` : ""} ${facetHoverPreview?.kind === "facet" && facetHoverPreview.uri === widget.uri && facetHoverPreview.direction === "forward" ? "border-purple-500/80" : ""}`}>
               <div className="flex min-w-0 items-center gap-1">
                   <IncompleteWidgetIndicator source={`personal:${widgetKey}`} />
                   <Tooltip><TooltipTrigger render={<button
@@ -344,8 +345,8 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                 </span> : <span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground" aria-live="polite">
                   {widget.loading ? <ElapsedStatus label="Updating…" category="personal" operationClock={facetDiscovery?.requests?.get(widgetKey)?.clock} /> : shortenCount(widget.values.length)}
                 </span>}
-            </header>
-            <div className="min-h-0 flex-1 overflow-auto p-2">
+            </WidgetHeader>
+            <WidgetBody>
               {tagCloudProvider && providerEnabled && (
                 <PersonalTagCloud property={widget.uri} values={widget.values} tree={queryTree}
                   stylesheet={selectedProviderChoice.stylesheet}
@@ -526,8 +527,8 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                 </>
               )}
                 </div>
-            </div>
-          </article>
+            </WidgetBody>
+          </WidgetArticle>
           </FacetProviderProgress>
           );
         })}

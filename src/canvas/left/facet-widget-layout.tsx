@@ -1,6 +1,7 @@
 /** Shared Categories/Personal facet anatomy: selection, paging, and result spacing. */
 import type { MouseEvent, ReactNode } from "react";
-import { FACET_ITEM_GAP_CLASS, FACET_PAGINATION_CLASS, FACET_SELECTED_BOX_CLASS } from "@/canvas/left/facet-layout";
+import { FACET_PAGINATION_CLASS, FACET_SELECTED_BOX_CLASS } from "@/canvas/left/facet-layout";
+import { WidgetItems } from "@/canvas/left/widget-factory";
 
 export function FacetWidgetSelected({ children }: { children: ReactNode }) {
   return <div className={FACET_SELECTED_BOX_CLASS}>{children}</div>;
@@ -24,5 +25,5 @@ export function FacetWidgetPagination({ page, pageCount, label, onPrevious, onNe
 }
 
 export function FacetWidgetResults({ children }: { children: ReactNode }) {
-  return <div className={FACET_ITEM_GAP_CLASS}>{children}</div>;
+  return <WidgetItems>{children}</WidgetItems>;
 }

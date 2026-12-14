@@ -466,7 +466,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                     {!focusWidgetsSuppressed && <PersonalWidgetCards workspace={workspace} layout="column" facetDiscovery={{
                       providers: personalFacetProviders.providers,
                       activity: personalFacetProviders.activity,
-                      tagsResolved: personalFacetProviders.tagsResolved,
+                      providersResolved: personalFacetProviders.providersResolved,
                       discoveryQueries: personalFacetProviders.discoveryQueries,
                       participating: personalFacetProviders.participating,
                       potential: personalFacetProviders.potential,

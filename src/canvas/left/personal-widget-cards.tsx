@@ -188,7 +188,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
           // Provider registries use RDF IRIs; keep widget.uri unchanged for FCT writes.
           const widgetPropertyIri = fctQueryIriContext(serializeFctQuery(queryTree)).expand(widget.uri);
           const discoveryQueries = facetDiscovery?.participating?.has(widgetPropertyIri) ? facetDiscovery.discoveryQueries ?? [] : [];
-          const facetProviders = temporal?.tagCloudProviders?.get(widgetPropertyIri) ? [temporal.tagCloudProviders.get(widgetPropertyIri)!] : [];
+          const facetProviders = facetDiscovery?.providers?.get(widgetPropertyIri) ? [facetDiscovery.providers.get(widgetPropertyIri)!] : [];
           const providerChoices = facetProviders.map(item => ({
             key: item.uri + "|" + (item.widget ?? ""),
             family: "facet" as const,
@@ -242,14 +242,14 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
               </Popover.Portal>
             </Popover.Root> : providerTrigger,
           } : null;
-          const observed=temporal?.requests?.get(widgetKey);
-          const dataPhase=observed?.scope===temporal?.queryXml ? observed?.phase : undefined;
+          const observed=facetDiscovery?.requests?.get(widgetKey);
+          const dataPhase=observed?.scope===facetDiscovery?.queryXml ? observed?.phase : undefined;
           const waitingForData=dataPhase === "failed" || dataPhase === "cancelled" ? false : widget.loading || Boolean(dataPhase && ["preloading","queued","running"].includes(dataPhase));
           return (
-          <FacetProviderProgress key={widgetKey} activity={temporal?.activity && { ...temporal.activity,
-            potential: temporal.potential?.has(widgetPropertyIri), requirePreflight: true,
-            discovering: temporal.activity.discovering && !(temporal.tagsResolved && temporal.tagCloudProviders?.has(widgetPropertyIri)) }}
-            enabled={Boolean(temporal?.progressEnabled && temporal.participating?.has(widgetPropertyIri) && !widget.error)}
+          <FacetProviderProgress key={widgetKey} activity={facetDiscovery?.activity && { ...facetDiscovery.activity,
+            potential: facetDiscovery.potential?.has(widgetPropertyIri), requirePreflight: true,
+            discovering: facetDiscovery.activity.discovering && !(facetDiscovery.tagsResolved && facetDiscovery.providers?.has(widgetPropertyIri)) }}
+            enabled={Boolean(facetDiscovery?.progressEnabled && facetDiscovery.participating?.has(widgetPropertyIri) && !widget.error)}
             provider={provider} waitingForData={waitingForData} dataPhase={dataPhase??(widget.loading ? "preloading" : widget.error ? "failed" : "ready")}>
           <article
             id={componentId}
@@ -306,7 +306,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                       primaryTabLabel="XML"
                       executionScope={{tab:"shared",ribbon:"query"}}
                       extraQueries={[...personalFacetInspectorQueries(inspectorXml, widget.valuesQuerySparql), ...(selectedProviderChoice?.widget === "gttp://ggg.maestro.ui/widget/tag-cloud" && providerEnabled && tagCloudInspectorQueries[widgetKey] ? [{id:"tag-cloud-cooccurring-sparql",label:"Tag Cloud SPARQL",query:tagCloudInspectorQueries[widgetKey],filename:"tag-cloud-cooccurring.sparql",language:"sparql" as const,addr:queryTree.attributes.addr}] : []), 
-                      ...(providerDiscoveryQueries.length && temporal?.queryXml ? [{id:"provider-scope-xml",label:"Provider scope XML",query:temporal.queryXml,filename:"provider-scope.xml",language:"xml" as const,executable:false}] : []),
+                      ...(providerDiscoveryQueries.length && facetDiscovery?.queryXml ? [{id:"provider-scope-xml",label:"Provider scope XML",query:facetDiscovery.queryXml,filename:"provider-scope.xml",language:"xml" as const,executable:false}] : []),
                       ...providerDiscoveryQueries.map(item=>({id:`provider-discovery-${item.id}`,label:item.label,query:item.query,filename:`provider-discovery-${item.id}.sparql`,language:"sparql" as const,addr:item.addr,personalRead:true,executable:Boolean(item.addr)}))]}
                     /> },
                     { id: "group", label: isGroupByFacet ? "Stop grouping" : "Group results", icon: <UsersRound className="size-4"/>,
@@ -343,7 +343,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                   <ErrorDetails prefix={`Personal facet ${facetPropertyLabel(widget.uri)}`} error={widget.error}
                     onRetry={() => retryMaestroComponent(`personal:${widgetKey}`)} />
                 </span> : <span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground" aria-live="polite">
-                  {widget.loading ? <ElapsedStatus label="Updating…" category="personal" operationClock={temporal?.requests?.get(widgetKey)?.clock} /> : shortenCount(widget.values.length)}
+                  {widget.loading ? <ElapsedStatus label="Updating…" category="personal" operationClock={facetDiscovery?.requests?.get(widgetKey)?.clock} /> : shortenCount(widget.values.length)}
                 </span>}
               </div>
             </header>
@@ -473,7 +473,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                           const groupedCount = facetMembershipCount(value);
                           const isZeroCount = groupedCount === 0;
                           const valueInputId = `personal-facet-value-${personalWidgets.indexOf(widget)}-${valueIndex}`;
-                          const valueLabel = numericLabelByLexical.get(value.uri) || value.title || (value.termType === "uri" ? toLabel(value.uri, "OBJECT") : value.uri);
+                          const valueLabel = value.title || (value.termType === "uri" ? toLabel(value.uri, "OBJECT") : value.uri);
                           const numericFormatted = numericLabelByLexical.has(value.uri) && valueLabel !== value.uri;
                           const imageSource = imageFacetSource(value);
                           const imageValue = Boolean(imageSource);

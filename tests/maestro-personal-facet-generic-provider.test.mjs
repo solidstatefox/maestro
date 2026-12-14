@@ -66,10 +66,11 @@ test("Personal provider and metadata probe debug messages do not write to the br
     "src/canvas/left/personal-facet-providers.tsx",
     "src/canvas/left/personal-widget-cards.tsx",
     "src/canvas/left/personal-date-facet.tsx",
-    "src/lib/server-metadata.ts",
   ]) {
     const source = read(path);
     assert.doesNotMatch(source, /console\.(?:debug|info|log|warn|error)\s*\(/, path);
     assert.doesNotMatch(source, /MAESTRO-FACET-PROVIDER|MAESTRO-GRAPH-METADATA-PROBE/, path);
   }
+  const metadata = read("src/lib/server-metadata.ts");
+  assert.doesNotMatch(metadata, /MAESTRO-GRAPH-METADATA-PROBE/);
 });

@@ -8,6 +8,7 @@ export type FacetProviderMatch = {
   icon: string;
   widget?: string;
   label?: string;
+  stylesheet: string;
 };
 export type ProviderMatches = { providers: FacetProviderMatch[] };
 export type ProviderDiscoveryPhase = "inactive" | "discovering" | "ready" | "empty" | "failed";

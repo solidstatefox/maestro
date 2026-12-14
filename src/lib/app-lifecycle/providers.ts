@@ -9,9 +9,9 @@ export type FacetProviderMatch = {
   widget?: string;
   label?: string;
 };
-export type ProviderMatches = { tags: FacetProviderMatch[] };
+export type ProviderMatches = { providers: FacetProviderMatch[] };
 export type ProviderDiscoveryPhase = "inactive" | "discovering" | "ready" | "empty" | "failed";
-const noMatches = (): ProviderMatches => ({ tags: [] });
+const noMatches = (): ProviderMatches => ({ providers: [] });
 export type FacetDiscoveryQuery = {
   id: "facet-provider";
   label: string;
@@ -33,7 +33,7 @@ export type ProviderDiscoveryEvent =
   | { type: "DISCOVERY_INACTIVE" }
   | { type: "DISCOVERY_STARTED"; requestKey: string; applicabilityKey: string; evidenceKey: string }
   | { type: "DISCOVERY_RESOLVED"; requestKey: string; matches: ProviderMatches; evidenceKey: string }
-  | { type: "DISCOVERY_TAGS_RESOLVED"; requestKey: string; tags: FacetProviderMatch[] }
+  | { type: "DISCOVERY_PROVIDERS_RESOLVED"; requestKey: string; providers: FacetProviderMatch[] }
   | { type: "DISCOVERY_QUERY"; requestKey: string; query: FacetDiscoveryQuery }
   | { type: "DISCOVERY_DIAGNOSTIC"; requestKey: string; error: string }
   | { type: "DISCOVERY_FAILED"; requestKey: string; error: string };
@@ -57,13 +57,13 @@ export const maestroProviderDiscoveryMachine = setup({
       validatedEvidenceKey: context.validatedKey === event.applicabilityKey ? context.validatedEvidenceKey : "",
       error: "", providersResolved: false, positiveProperties: [], discoveryQueries: [],
     })) },
-    DISCOVERY_TAGS_RESOLVED: {
+    DISCOVERY_PROVIDERS_RESOLVED: {
       guard: ({ context, event }) => context.requestKey === event.requestKey,
       actions: assign(({ context, event }) => ({
-        matches: { tags: event.tags },
+        matches: { tags: event.providers },
         validatedKey: context.applicabilityKey,
         providersResolved: true,
-        positiveProperties: [...new Set(event.tags.map(item => item.property))],
+        positiveProperties: [...new Set(event.providers.map(item => item.property))],
       })),
     },
     DISCOVERY_QUERY: {
@@ -77,11 +77,11 @@ export const maestroProviderDiscoveryMachine = setup({
       actions: assign(({ context, event }) => ({ error: [context.error, event.error].filter(Boolean).join("; ") })),
     },
     DISCOVERY_RESOLVED: [
-      { guard: ({ context, event }) => context.requestKey === event.requestKey && event.matches.tags.length > 0,
+      { guard: ({ context, event }) => context.requestKey === event.requestKey && event.matches.providers.length > 0,
         target: ".ready", actions: assign(({ context, event }) => ({
           matches: event.matches, validatedKey: context.applicabilityKey,
           validatedEvidenceKey: event.evidenceKey, providersResolved: true,
-          positiveProperties: [...new Set(event.matches.tags.map(item => item.property))],
+          positiveProperties: [...new Set(event.matches.providers.map(item => item.property))],
         })) },
       { guard: ({ context, event }) => context.requestKey === event.requestKey,
         target: ".empty", actions: assign(({ context, event }) => ({
@@ -215,5 +215,5 @@ export function createMaestroProviderInstanceController() {
 
 /** Only SHACL-approved generic provider matches are projected as eligible. */
 export function approvedFacetProperties(matches: ProviderMatches): ReadonlySet<string> {
-  return new Set(matches.tags.map(item => item.property));
+  return new Set(matches.providers.map(item => item.property));
 }

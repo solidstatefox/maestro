@@ -1382,6 +1382,17 @@ useEffect(() => {
   const ActiveSignalIcon = signalOptions.find(({ mode }) => mode === textSearchMode)?.Icon ?? Signal;
   
   const rootSearchExpandedRef = useRef(rootSearchExpanded);
+  const rootKeyboardUnfurlRef = useRef(false);
+  useEffect(() => {
+    if (!rootSearchExpanded || !rootKeyboardUnfurlRef.current) return;
+    rootKeyboardUnfurlRef.current = false;
+    const editor = Array.from(document.querySelectorAll<HTMLElement>('[data-maestro-root-editor="true"]'))
+      .find(element => element.getClientRects().length && element.querySelector("input"));
+    const input = editor?.querySelector<HTMLInputElement>("input");
+    if (!input) return;
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+  }, [rootSearchExpanded]);
   // Last record label seen for each root URI, so the root crumb label stays stable when the badge toggles to Classes.
   
   // Keep queued History work aware of the breadcrumb's current visibility,
@@ -11601,6 +11612,7 @@ useEffect(() => {
     rootBadgePossessive,
     rootLabelPossessive,
     rootBreadcrumb,
+    rootKeyboardUnfurlRef,
     rootSearchExpanded,
     rootAutocompleteInspectorOpen,
     rootAutocompleteInspection,

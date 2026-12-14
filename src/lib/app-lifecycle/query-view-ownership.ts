@@ -507,7 +507,7 @@ export function createMaestroQueryViewCoordinator() {
       if (actor.getSnapshot().context.owner.key !== ownerKey || !child.getSnapshot().context.presentationRequired) return () => {};
       const token = Symbol(name);
       child.send({type:"PRESENTATION",token});
-      return () => { if (child.getSnapshot().context.presentation === token) child.send({type:"PRESENTATION",token:null}); };
+      return () => { if (!stopped && scopes[name] === child && child.getSnapshot().context.presentation === token) child.send({type:"PRESENTATION",token:null}); };
     },
     isScopeReady(name: MaestroLifecycleScope) {return !stopped && scopes[name].getSnapshot().matches("active");},
     ownsPendingKey(key: string) {

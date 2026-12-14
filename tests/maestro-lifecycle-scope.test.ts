@@ -270,3 +270,20 @@ test("Results and Groups leases are independent and revoked on foreground change
  assert.equal(c.isReady(),false);
  }finally{c.stop();}
  });
+
+
+test("stale presentation cleanup after coordinator restart cannot message a stopped actor",()=>{
+ const c=createMaestroQueryViewCoordinator();c.start();
+ try{
+  c.observeScope("record","record1",true);observe(c);
+  const hideOld=c.mountPresentation("record",c.getActive().key);
+  assert.equal(c.isScopeReady("record"),true);
+  c.stop();c.start();
+  assert.equal(c.isScopeReady("record"),false);
+  hideOld();
+  assert.equal(c.isScopeReady("record"),false);
+  const hideNew=c.mountPresentation("record",c.getActive().key);
+  assert.equal(c.isScopeReady("record"),true);
+  hideNew();assert.equal(c.isScopeReady("record"),false);
+ }finally{c.stop();}
+});

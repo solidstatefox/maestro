@@ -5,6 +5,7 @@ import { Code2 } from "lucide-react";
 
 import { useEffect, useMemo, useState } from "react";
 import { cachedFetchFct, maestroQueryFetch } from "@/lib/client-query-cache";
+import { proxyDebugHeaders } from "@/lib/proxy-debug";
 import { propertyUsageFacetQuery, propertyUsageScope, selectedPropertyUsageValues, type PropertyUsageDirection } from "@/lib/property-usage-query";
 import { serializeFctQuery, type FctQueryTree, type FctValue } from "@/lib/fct-query-api";
 import { readFctResponse, facetValueKey, groupValueBinding, fctTermKey, type FctResult } from "@/canvas/utils/fct-response";

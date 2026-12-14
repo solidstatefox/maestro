@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/5008fd8499a842068f88b9d1dbe0321f67878fc0/lib/app-lifecycle> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/7a3b8c4b167313025202c5f4c3a95cae03d0b7b6/lib/app-lifecycle> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib/app-lifecycle" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/5008fd8499a842068f88b9d1dbe0321f67878fc0/lib/app-lifecycle> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/5008fd8499a842068f88b9d1dbe0321f67878fc0> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/7a3b8c4b167313025202c5f4c3a95cae03d0b7b6/lib/app-lifecycle> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/7a3b8c4b167313025202c5f4c3a95cae03d0b7b6> .
 
-<https://maestro.openlinksw.com/source/file/5008fd8499a842068f88b9d1dbe0321f67878fc0/src/lib/app-lifecycle/providers.ts> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/7a3b8c4b167313025202c5f4c3a95cae03d0b7b6/src/lib/app-lifecycle/providers.ts> a schema:SoftwareSourceCode ;
   schema:name "providers.ts" ;
   maestro:sourcePath "src/lib/app-lifecycle/providers.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/5008fd8499a842068f88b9d1dbe0321f67878fc0> ;
-  maestro:sha256 "e5e1d441fa704d302fc86c51fc72e6374073733b39268f27c0f946f753f89417" ;
-  maestro:byteLength "11400"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/7a3b8c4b167313025202c5f4c3a95cae03d0b7b6> ;
+  maestro:sha256 "e0a0cb8ad23138917df6f4fa300b40549f75dd45e0276ccfa4915fcdef312961" ;
+  maestro:byteLength "11409"^^<http://www.w3.org/2001/XMLSchema#integer> ;
   maestro:lineCount "220"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/5008fd8499a842068f88b9d1dbe0321f67878fc0/lib/app-lifecycle> .
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/7a3b8c4b167313025202c5f4c3a95cae03d0b7b6/lib/app-lifecycle> .
 
-<https://maestro.openlinksw.com/source/directory/5008fd8499a842068f88b9d1dbe0321f67878fc0/lib/app-lifecycle> prov:hadMember <https://maestro.openlinksw.com/source/file/5008fd8499a842068f88b9d1dbe0321f67878fc0/src/lib/app-lifecycle/providers.ts> .
+<https://maestro.openlinksw.com/source/directory/7a3b8c4b167313025202c5f4c3a95cae03d0b7b6/lib/app-lifecycle> prov:hadMember <https://maestro.openlinksw.com/source/file/7a3b8c4b167313025202c5f4c3a95cae03d0b7b6/src/lib/app-lifecycle/providers.ts> .

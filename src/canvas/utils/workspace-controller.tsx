@@ -2333,7 +2333,7 @@ useEffect(() => {
     next = workbenchQueryTreeApi.setNodeAttribute(next, activeView.id, "sort-desc", serialized.descending);
     // Sorting changes server ordering, not the requested page; preserve offset
     // and the visible Results page.
-    console.info("[MAESTRO-ANALYZE-SORT]",{requestId:sortRequestId,stage:"sort.request",nodeId,desc,kind,additive,enabled,activeViewId:activeView.id,previousSorts:analysisSorts,nextSorts,serialized,queryXml:snapshotFctQueryXml(next)});
+    console.info("[MAESTRO-ANALYZE-SORT]",{requestId:sortRequestId,stage:"sort.request",nodeId,desc,kind,additive,enabled,activeViewId:activeView.id,previousSorts:analysisSorts,nextSorts,serialized,queryXml:serializeFctQuery(next)});
     replaceQueryTree(next);
   };
 

@@ -2,14 +2,14 @@ import { assign, createActor, setup } from "xstate";
 import { fctQueryIriContext } from "@/lib/fct-iri";
 
 /** A generic SHACL-backed provider match for a Personal facet property. */
-export type TagProviderMatch = {
+export type FacetProviderMatch = {
   uri: string;
   property: string;
   icon: string;
   widget?: string;
   label?: string;
 };
-export type ProviderMatches = { tags: TagProviderMatch[] };
+export type ProviderMatches = { tags: FacetProviderMatch[] };
 export type ProviderDiscoveryPhase = "inactive" | "discovering" | "ready" | "empty" | "failed";
 const noMatches = (): ProviderMatches => ({ tags: [] });
 export type FacetDiscoveryQuery = {
@@ -26,20 +26,20 @@ type DiscoveryContext = {
   validatedKey: string;
   validatedEvidenceKey: string;
   error: string;
-  tagsResolved: boolean;
+  providersResolved: boolean;
   positiveProperties: readonly string[];
 };
 export type ProviderDiscoveryEvent =
   | { type: "DISCOVERY_INACTIVE" }
   | { type: "DISCOVERY_STARTED"; requestKey: string; applicabilityKey: string; evidenceKey: string }
   | { type: "DISCOVERY_RESOLVED"; requestKey: string; matches: ProviderMatches; evidenceKey: string }
-  | { type: "DISCOVERY_TAGS_RESOLVED"; requestKey: string; tags: TagProviderMatch[] }
+  | { type: "DISCOVERY_TAGS_RESOLVED"; requestKey: string; tags: FacetProviderMatch[] }
   | { type: "DISCOVERY_QUERY"; requestKey: string; query: FacetDiscoveryQuery }
   | { type: "DISCOVERY_DIAGNOSTIC"; requestKey: string; error: string }
   | { type: "DISCOVERY_FAILED"; requestKey: string; error: string };
 const empty: DiscoveryContext = {
   discoveryQueries: [], requestKey: "", applicabilityKey: "", matches: noMatches(),
-  validatedKey: "", validatedEvidenceKey: "", error: "", tagsResolved: false, positiveProperties: [],
+  validatedKey: "", validatedEvidenceKey: "", error: "", providersResolved: false, positiveProperties: [],
 };
 export const maestroProviderDiscoveryMachine = setup({
   types: { context: {} as DiscoveryContext, events: {} as ProviderDiscoveryEvent },
@@ -55,14 +55,14 @@ export const maestroProviderDiscoveryMachine = setup({
       matches: context.validatedKey === event.applicabilityKey ? context.matches : noMatches(),
       validatedKey: context.validatedKey === event.applicabilityKey ? context.validatedKey : "",
       validatedEvidenceKey: context.validatedKey === event.applicabilityKey ? context.validatedEvidenceKey : "",
-      error: "", tagsResolved: false, positiveProperties: [], discoveryQueries: [],
+      error: "", providersResolved: false, positiveProperties: [], discoveryQueries: [],
     })) },
     DISCOVERY_TAGS_RESOLVED: {
       guard: ({ context, event }) => context.requestKey === event.requestKey,
       actions: assign(({ context, event }) => ({
         matches: { tags: event.tags },
         validatedKey: context.applicabilityKey,
-        tagsResolved: true,
+        providersResolved: true,
         positiveProperties: [...new Set(event.tags.map(item => item.property))],
       })),
     },
@@ -80,13 +80,13 @@ export const maestroProviderDiscoveryMachine = setup({
       { guard: ({ context, event }) => context.requestKey === event.requestKey && event.matches.tags.length > 0,
         target: ".ready", actions: assign(({ context, event }) => ({
           matches: event.matches, validatedKey: context.applicabilityKey,
-          validatedEvidenceKey: event.evidenceKey, tagsResolved: true,
+          validatedEvidenceKey: event.evidenceKey, providersResolved: true,
           positiveProperties: [...new Set(event.matches.tags.map(item => item.property))],
         })) },
       { guard: ({ context, event }) => context.requestKey === event.requestKey,
         target: ".empty", actions: assign(({ context, event }) => ({
           matches: noMatches(), validatedKey: context.applicabilityKey,
-          validatedEvidenceKey: event.evidenceKey, tagsResolved: true, positiveProperties: [],
+          validatedEvidenceKey: event.evidenceKey, providersResolved: true, positiveProperties: [],
         })) },
     ],
     DISCOVERY_FAILED: { guard: ({ context, event }) => context.requestKey === event.requestKey,

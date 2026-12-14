@@ -37,14 +37,12 @@ For all other scored UI-semantic predicates, use exact-match semantics until the
 
 ## Graph versions and provenance
 
-Store immutable versions in `graph/ui/versions/`:
+Git notes are the canonical immutable store. Graph content is attached to the exact source commit represented by the snapshot:
 
-- `prototype-<source-commit>.ttl`
-- `candidate-<source-commit>.ttl`
+- `refs/notes/ui-graphs-v1` preserves migrated snapshots from the former version files.
+- `refs/notes/ui-graphs-v2` stores new scoped prototype and candidate snapshots.
 
-Each dataset root records `ui:sourceRevision`, the exact extraction scope, and generator provenance. Source revision is the commit represented by the graph, not the later commit that happens to store the graph file.
-
-Do not replace the prototype with a candidate. Do not infer or fabricate source commit IDs. Preserve every version so the Personal Graph can accumulate and rank them over time.
+Each graph root records `ui:sourceRevision`, the exact extraction scope, and generator provenance. Export with `git notes --ref=refs/notes/ui-graphs-v2 show <source-commit> > <source-commit>.ttl` (use `ui-graphs-v1` for legacy snapshots). Source revision is the commit represented by the graph, not the later commit that generated or stored the note. Never overwrite an existing note. Keep legacy files until migration is verified.
 
 ## Scope and evidence
 

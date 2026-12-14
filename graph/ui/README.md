@@ -42,13 +42,13 @@ The generated baseline is `graph/ui/maestro-ui.ttl`. The graph generator uses th
 
 ## Versioned graph regression protocol
 
-Versioned graphs live in `graph/ui/versions/` and are immutable:
+Git notes are the canonical immutable graph store:
 
-- `prototype-<source-commit>.ttl` is the scoped UI graph at the baseline source commit.
-- `candidate-<source-commit>.ttl` is the scoped graph for the proposed source commit.
-- The version directory README records provenance and review expectations.
+- `refs/notes/ui-graphs-v1` contains migrated notes for existing version files.
+- `refs/notes/ui-graphs-v2` contains new prototype/candidate snapshots attached to exact source commits.
+- Legacy version files remain as archive/import copies until migration is verified.
 
-The generator accepts repeated `--file <repo-relative-path>`, `--source-revision <commit-sha>`, and `--output <path>` arguments. It records the exact source scope and source commit on the dataset root. Never overwrite an existing version. The graph workflow generates candidates from pushed source commits and compares them with the pinned prototype source revision for this change series: `76e6ac00b287f359b9be9cc0be7b2fab40f77645`.
+Export with `git notes --ref=refs/notes/ui-graphs-v2 show <source-commit> > <source-commit>.ttl`. The generator accepts repeated `--file <repo-relative-path>`, `--source-revision <commit-sha>`, and `--output <path>` arguments. It records the exact source scope and source commit on the dataset root. Never overwrite an existing note. Feature candidates use the merge-base with `main`; each merge-result commit on `main` receives its own snapshot using its first parent as the comparison baseline.
 
 Do not modify the approved baseline graph while preparing a UI change.
 
@@ -57,10 +57,9 @@ Do not modify the approved baseline graph while preparing a UI change.
 3. Generate the candidate graph from the proposed source commit and attach it to that commit with `refs/notes/ui-graphs-v2`.
 
    ```powershell
-   npm.cmd run ui:graph:candidate
+   node tools/graph-maestro-ui.mjs --file <repo-relative-path> --source-revision <commit-sha> --output <snapshot.ttl>
+   git notes --ref=refs/notes/ui-graphs-v2 add -F <snapshot.ttl> <commit-sha>
    ```
-
-   This writes `graph/ui/candidate/maestro-ui.ttl`.
 4. Load the accumulated prototype and candidate versions into the user's Personal Graph and run the Resemblance query. Compare component identity, composition, JSX attributes, class-token sets, and CSS selector/declaration changes.
 5. Export the candidate note for Personal Graph import, then present actual resemblance-query results. A feature candidate is not approval; `main` is the sole approval authority. Snapshot the exact merge-result commit separately.
 6. UI graphs are the regression evidence. Do not add or run test cases for this workflow. Builds, type checks, lint, graph generation, and other non-test verification remain allowed.

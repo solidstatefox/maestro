@@ -48,6 +48,8 @@ jobs:
           SOURCE_BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           for ref in refs/notes/ui-graphs-v1 refs/notes/ui-graphs-v2; do
             if git ls-remote --exit-code origin "$ref" >/dev/null 2>&1; then
               git fetch origin "+$ref:$ref"

@@ -125,8 +125,13 @@ test('Map value projection uses the registered mount lease and composes request 
   await assert.rejects(cancelledByMount,/aborted/i);
 });
 
-test('provider scripts can create a detached FCT clone before executing a derived query',async()=>{
-  const {api}=bridgeFixture();
-  assert.equal(api.cloneQuery('<query/>'),'<clone plane="data"/>');
-  assert.equal(api.cloneQuery('<query/>','exact'),'<clone plane="exact"/>');
+test('provider scripts can create a detached FCT clone only inside the active mount',async()=>{
+  const {bridge,api}=bridgeFixture(),urn='urn:maestro:component:view:provider';
+  const mount=new AbortController(),scope={tab:'view',ribbon:'perspectives:urn:provider'};
+  assert.throws(()=>api.cloneQuery('<query/>',mount.signal),/Inactive/);
+  bridge.registerMaestroProviderMount(urn,mount.signal,scope);
+  assert.equal(api.cloneQuery('<query/>',mount.signal),'<clone plane="data"/>');
+  assert.equal(api.cloneQuery('<query/>',mount.signal,'exact'),'<clone plane="exact"/>');
+  mount.abort();
+  assert.throws(()=>api.cloneQuery('<query/>',mount.signal),/Inactive/);
 });

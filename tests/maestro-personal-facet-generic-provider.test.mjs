@@ -48,6 +48,10 @@ test("Tag Cloud policy declares a generic FacetWidget and SHACL paths", () => {
   assert.match(ttl, /sh:path/);
   assert.doesNotMatch(ttl, /mui:tagProperty|TagCloudFacetWidget/);
   assert.equal(fs.existsSync(new URL("../graph/numeric/provider.ttl", import.meta.url)), false);
+  const ontology = read("graph/rdfs/maestro-ui-ontology.ttl");
+  const curation = read("graph/maestro-curation-providers.ttl");
+  assert.doesNotMatch(ontology, /DateRangeFacetWidget|NumericRangeFacetWidget|TagCloudFacetWidget|mui:tagProperty/);
+  assert.doesNotMatch(curation, /provider\/numeric-range|provider\/temporal-inferred/);
 });
 
 test("Personal facet header follows the Categories one-row header anatomy", () => {

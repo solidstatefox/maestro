@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/71059ebb2080e1cfe00dbc6c0ac964d3865230a2/canvas/left> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/175df5a28dd3b97ebd3bc041ccaa2699ced547f9/canvas/left> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/left" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/71059ebb2080e1cfe00dbc6c0ac964d3865230a2/canvas/left> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/71059ebb2080e1cfe00dbc6c0ac964d3865230a2> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/175df5a28dd3b97ebd3bc041ccaa2699ced547f9/canvas/left> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/175df5a28dd3b97ebd3bc041ccaa2699ced547f9> .
 
-<https://maestro.openlinksw.com/source/file/71059ebb2080e1cfe00dbc6c0ac964d3865230a2/src/canvas/left/personal-facet-providers.tsx> a schema:SoftwareSourceCode ;
-  schema:name "personal-facet-providers.tsx" ;
-  maestro:sourcePath "src/canvas/left/personal-facet-providers.tsx" ;
+<https://maestro.openlinksw.com/source/file/175df5a28dd3b97ebd3bc041ccaa2699ced547f9/src/canvas/left/filter-pane.tsx> a schema:SoftwareSourceCode ;
+  schema:name "filter-pane.tsx" ;
+  maestro:sourcePath "src/canvas/left/filter-pane.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/71059ebb2080e1cfe00dbc6c0ac964d3865230a2> ;
-  maestro:sha256 "417f3954132e1e5facd4f31037e7f59419cdcbc0be8a43dae55c7b8949c6a10b" ;
-  maestro:byteLength "5128"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "125"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/71059ebb2080e1cfe00dbc6c0ac964d3865230a2/canvas/left> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/175df5a28dd3b97ebd3bc041ccaa2699ced547f9> ;
+  maestro:sha256 "19c5098c328b87d9fd038617ebac2d1384c397b0213b77f627069a8cee1ab260" ;
+  maestro:byteLength "52352"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "562"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/175df5a28dd3b97ebd3bc041ccaa2699ced547f9/canvas/left> .
 
-<https://maestro.openlinksw.com/source/directory/71059ebb2080e1cfe00dbc6c0ac964d3865230a2/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/71059ebb2080e1cfe00dbc6c0ac964d3865230a2/src/canvas/left/personal-facet-providers.tsx> .
+<https://maestro.openlinksw.com/source/directory/175df5a28dd3b97ebd3bc041ccaa2699ced547f9/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/175df5a28dd3b97ebd3bc041ccaa2699ced547f9/src/canvas/left/filter-pane.tsx> .

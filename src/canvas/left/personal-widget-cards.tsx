@@ -191,8 +191,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
           const facetProviders = facetDiscovery?.providers?.get(widgetPropertyIri) ? [facetDiscovery.providers.get(widgetPropertyIri)!] : [];
           const providerChoices = facetProviders.map(item => ({
             key: item.uri + "|" + (item.widget ?? ""),
-            family: "facet" as const,
-            uri: item.uri,
+                        uri: item.uri,
             label: item.label || "Facet provider",
             icon: item.icon,
             widget: item.widget ?? "",

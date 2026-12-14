@@ -243,7 +243,7 @@ export function TemporalFacetContent({ provider, scopeNodes, queryXml, onRangeCh
   useEffect(() => {
     const controller = new AbortController();
     setDomainLoading(true); setDomainError(""); setSettledDomain(null);setDomainAnytime("");
-    if ("error" in domainRequest) { setDomain(null); setDomainError(domainRequest.error); setDomainLoading(false); setSettledDomain({request:domainRequest}); return () => controller.abort(); }
+    if ("error" in domainRequest) { console.error("[MAESTRO-FACET-PROVIDER]",{stage:"date.domain.construct.failed",providerUri:provider.uri,property:provider.property,error:domainRequest.error,queryXml}); setDomain(null); setDomainError(domainRequest.error); setDomainLoading(false); setSettledDomain({request:domainRequest}); return () => controller.abort(); }
     void (async () => {
       let response: Response | null = null;
       let responseBody = "";
@@ -333,11 +333,13 @@ export function TemporalFacetContent({ provider, scopeNodes, queryXml, onRangeCh
     setFetching(true); setCountsLoaded(false); setError("");setBucketAnytime("");
     void (async () => {
       try {
+        console.info("[MAESTRO-FACET-PROVIDER]",{stage:"date.buckets.request",providerUri:provider.uri,property:provider.property,query});
         const response = await cachedFetchFct("/proxy/api/fct", {
           method: "POST", cache: "no-store", signal: controller.signal,
           headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", "X-Maestro-Query-Label": `TemporalFacet:${provider.property}` }, body: query,
         });
         const data = await readFctResponse(response);
+        console.info("[MAESTRO-FACET-PROVIDER]",{stage:"date.buckets.response",providerUri:provider.uri,property:provider.property,status:response.status,ok:response.ok,rowCount:data.rows.length,incomplete:data.incomplete===true,error:data.error??null,warning:data.warning??null,sqlMessage:data.sqlMessage??null});
         if (data.error) throw new Error(String(data.error));
         if (controller.signal.aborted) return;
         setBucketAnytime(data.incomplete?data.warning||data.sqlMessage||"Virtuoso Anytime results are incomplete.":"");
@@ -350,7 +352,7 @@ export function TemporalFacetContent({ provider, scopeNodes, queryXml, onRangeCh
         setCounts(totals);
         setCountsLoaded(true);
       } catch (cause) {
-        if (!controller.signal.aborted) { setCounts(new Map()); setCountsLoaded(false); setError(cause instanceof Error ? cause.message : "Calendar counts unavailable"); }
+        if (!controller.signal.aborted) { console.error("[MAESTRO-FACET-PROVIDER]",{stage:"date.buckets.failed",providerUri:provider.uri,property:provider.property,query,errorName:cause instanceof Error?cause.name:"UnknownError",errorMessage:cause instanceof Error?cause.message:String(cause),stack:cause instanceof Error?cause.stack:null}); setCounts(new Map()); setCountsLoaded(false); setError(cause instanceof Error ? cause.message : "Calendar counts unavailable"); }
       } finally { if (!controller.signal.aborted) { setFetching(false); setSettledBuckets({query}); } }
     })();
     return () => controller.abort();

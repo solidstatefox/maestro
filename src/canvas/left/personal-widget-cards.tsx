@@ -129,7 +129,7 @@ function PersonalFacetCardsGrid({ children }: { children: ReactNode }) {
 export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { workspace: PersonalWidgetCardsWorkspace; layout: "column" | "grid"; facetDiscovery?: {
   providers: Map<string, TagProviderMatch[]>;
   activity?: FacetProviderActivity;
-  tagsResolved?: boolean;
+  providersResolved?: boolean;
   discoveryQueries?: readonly import("@/lib/app-lifecycle/providers").FacetDiscoveryQuery[];
   participating?: ReadonlySet<string>;
   potential?: ReadonlySet<string>;
@@ -248,7 +248,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
           return (
           <FacetProviderProgress key={widgetKey} activity={facetDiscovery?.activity && { ...facetDiscovery.activity,
             potential: facetDiscovery.potential?.has(widgetPropertyIri), requirePreflight: true,
-            discovering: facetDiscovery.activity.discovering && !(facetDiscovery.tagsResolved && facetDiscovery.providers?.has(widgetPropertyIri)) }}
+            discovering: facetDiscovery.activity.discovering && !(facetDiscovery.providersResolved && facetDiscovery.providers?.has(widgetPropertyIri)) }}
             enabled={Boolean(facetDiscovery?.progressEnabled && facetDiscovery.participating?.has(widgetPropertyIri) && !widget.error)}
             provider={provider} waitingForData={waitingForData} dataPhase={dataPhase??(widget.loading ? "preloading" : widget.error ? "failed" : "ready")}>
           <article

@@ -221,7 +221,7 @@ import { setMaestroIncompleteResults, getMaestroIncompleteResults, subscribeMaes
 import { resetMaestroIncompleteResults } from "@/lib/maestro-incomplete-results";
 import { initializeMaestroStorage, maestroStorageGet, maestroStorageSet, clearMaestroStorage } from "@/lib/maestro-storage";
 import { ensureLoggedInPersonalServer, listPersonalGraphServers, asEndpointOption, PERSONAL_SERVERS_CHANGED } from "@/lib/client-personal-graph-servers";
-import { hydrateGraphServerDirectoryForUi, persistCourtesyGraphServers, readGraphServerDirectory, flattenGraphServerDirectory, collectSharedGraphServer, validGraphServerUrl } from "@/lib/graph-server-directory";
+import { ensureCourtesyDirectoryInPersonalGraphServer, hydrateGraphServerDirectoryForUi, persistCourtesyGraphServers, readGraphServerDirectory, flattenGraphServerDirectory, collectSharedGraphServer, validGraphServerUrl } from "@/lib/graph-server-directory";
 import { chooseStartupGraphServer, createBlankStartupQuery, prepareInitialFctQuery, readCachedPersonalGraphServers, rememberPersonalGraphServers } from "@/lib/graph-server-startup";
 import { Progress } from "@/components/ui/progress";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
@@ -2058,6 +2058,11 @@ useEffect(() => {
           if (data.digest !== hydrated.directory.courtesyDigest)
             throw new Error("Proxy reported unchanged metadata with a digest different from the client's digest.");
           log("sync.complete", { decision: "unchanged", digest: data.digest });
+          // An anonymous first visit can populate IndexedDB before a Personal
+          // Graph Server session exists. Once authenticated, backfill that
+          // durable store without asking the proxy to resend unchanged data.
+          await ensureCourtesyDirectoryInPersonalGraphServer(hydrated.directory, requestId);
+          if (cancelled) return;
           setEndpointMenuError("");
           return;
         }

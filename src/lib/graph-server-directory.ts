@@ -173,6 +173,53 @@ export async function hydrateGraphServerDirectoryForUi(requestId: string,
   return { directory: { courtesyDigest: "", groups: { Shared: empty.groups.Shared } }, source: "empty" };
 }
 
+/** Ensure a directory hydrated from IndexedDB is also present in the
+ * Personal Graph Server. This repairs anonymous-first sessions after login
+ * without downloading the unchanged proxy payload again. */
+export async function ensureCourtesyDirectoryInPersonalGraphServer(directory: GraphServerDirectory,
+  requestId: string, signal?: AbortSignal): Promise<boolean> {
+  const personal = directoryForPersonalStore(directory);
+  const json = JSON.stringify(personal);
+  try {
+    signal?.throwIfAborted();
+    const ctx = await personalContext();
+    const graph = resolveGraph(GRAPH.GRAPH_SERVERS, ctx.base);
+    const subject = personalDirectorySubject(ctx.base);
+    const read = () => selectPersonal(
+      `SELECT ?json ?digest WHERE { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_PREDICATE}> ?json ; <${PERSONAL_DIRECTORY_DIGEST_PREDICATE}> ?digest . } } LIMIT 2`,
+      ctx, signal, "GraphServerDirectory:EnsureRead", "view", PERSONAL_DIRECTORY_SCOPE,
+    );
+    const rows = await read();
+    if (rows.length === 1 && rows[0].json?.type === "literal" &&
+        rows[0].json.value === json && rows[0].digest?.type === "literal" &&
+        rows[0].digest.value === directory.courtesyDigest) {
+      metadataDebug(requestId, "personal.ensure.current", { digest: directory.courtesyDigest });
+      return true;
+    }
+    const update = `DELETE { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_PREDICATE}> ?oldJson ; <${PERSONAL_DIRECTORY_DIGEST_PREDICATE}> ?oldDigest . } }
+      INSERT { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_PREDICATE}> ${JSON.stringify(json)} ; <${PERSONAL_DIRECTORY_DIGEST_PREDICATE}> ${JSON.stringify(directory.courtesyDigest)} . } }
+      WHERE { OPTIONAL { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_PREDICATE}> ?oldJson . } }
+        OPTIONAL { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_DIGEST_PREDICATE}> ?oldDigest . } } }`;
+    await updatePersonal(update, signal, undefined, "GraphServerDirectory:EnsurePersist", ctx.session, "view", PERSONAL_DIRECTORY_SCOPE);
+    const verified = await read();
+    if (verified.length !== 1 || verified[0].json?.type !== "literal" ||
+        verified[0].json.value !== json || verified[0].digest?.type !== "literal" ||
+        verified[0].digest.value !== directory.courtesyDigest)
+      throw new Error(`Personal Graph Server directory repair verification failed for digest ${directory.courtesyDigest}; received ${verified.length} row(s).`);
+    metadataDebug(requestId, "personal.ensure.repaired", { digest: directory.courtesyDigest, verifiedRows: verified.length });
+    return true;
+  } catch (error) {
+    signal?.throwIfAborted();
+    metadataDebug(requestId, "personal.ensure.failed", {
+      digest: directory.courtesyDigest,
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      errorMessage: error instanceof Error ? error.message : String(error),
+      stack: error instanceof Error ? error.stack ?? null : null,
+    });
+    return false;
+  }
+}
+
 /** Persist proxy metadata to the Personal Graph Server first, then commit the
  * same digest and endpoint objects to IndexedDB. Shared URLs remain browser-owned. */
 export async function persistCourtesyGraphServers(digest: string, entries: readonly EndpointOption[],

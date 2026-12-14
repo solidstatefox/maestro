@@ -7,6 +7,11 @@ on:
       - "tools/graph-maestro-source.mjs"
       - ".github/workflows/maestro-ui-graph.yml"
   workflow_dispatch:
+    inputs:
+      source_sha:
+        description: "Optional source commit SHA to model (must be reachable from this branch)"
+        required: false
+        type: string
 permissions:
   contents: write
 concurrency:
@@ -20,13 +25,13 @@ jobs:
       - name: Check out exact source revision
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ inputs.source_sha || github.sha }}
           fetch-depth: 0
           persist-credentials: true
       - name: Generate source models for changed directories
         shell: bash
         env:
-          SOURCE_SHA: ${{ github.sha }}
+          SOURCE_SHA: ${{ inputs.source_sha || github.sha }}
           TARGET_BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail

@@ -7,10 +7,10 @@ const options=n=>{const a=[];for(let i=0;i<args.length;i++)if(args[i]===n&&args[
 const root=process.cwd(),commit=option("--commit"),files=[...new Set(options("--file"))].sort();
 if(!/^[0-9a-f]{40}$/.test(commit??""))throw Error("A full --commit SHA is required.");
 if(!files.length||files.some(f=>!f.startsWith("src/")||f.split("/").some(p=>p===".."||p===".")))throw Error("Supply source paths beneath src/ with --file.");
-const N={rdf:"http://www.w3.org/1999/02/22-rdf-syntax-ns#",schema:"https://schema.org/",dct:"http://purl.org/dc/terms/",prov:"http://www.w3.org/ns/prov#",m:"https://maestro.openlinksw.com/ontology/source#",b:"https://maestro.openlinksw.com/source/"};
+const N={rdf:"http://www.w3.org/1999/02/22-rdf-syntax-ns#",schema:"https://schema.org/",xsd:"http://www.w3.org/2001/XMLSchema#",dct:"http://purl.org/dc/terms/",prov:"http://www.w3.org/ns/prov#",m:"https://maestro.openlinksw.com/ontology/source#",b:"https://maestro.openlinksw.com/source/"};
 const I=v=>"<"+v.replace(/[<>]/g,c=>c===">"?"%3E":"%3C")+">";
 const L=v=>'"'+String(v).replace(/\\/g,"\\\\").replace(/"/g,'\\"').replace(/\r/g,"\\r").replace(/\n/g,"\\n")+'"';
-const X=v=>'"'+v+'"^^<'+N.schema+'Integer>';
+const X=v=>'"'+v+'"^^<'+N.xsd+'integer>';
 const commitUri="https://github.com/solidstatefox/maestro/commit/"+commit,rootUri=N.b+"commit/"+commit;
 const dirs=new Map();
 for(const file of files){const d=path.posix.dirname(file)==="src"?"root":path.posix.dirname(file).slice(4);if(!dirs.has(d))dirs.set(d,[]);dirs.get(d).push(file);}
@@ -19,7 +19,7 @@ for(const [dir,entries] of [...dirs].sort(([a],[b])=>a.localeCompare(b))){
  const dirPath=dir==="root"?"src":"src/"+dir,encoded=dir==="root"?"root":dir.split("/").map(encodeURIComponent).join("/");
  const dirUri=N.b+"directory/"+commit+"/"+encoded,lines=[
  "@prefix rdf: <"+N.rdf+"> .","@prefix schema: <"+N.schema+"> .","@prefix prov: <"+N.prov+"> .","@prefix maestro: <"+N.m+"> .","",
- I(dirUri)+" a prov:Collection, schema:DataCatalog ;","  maestro:sourceDirectory "+L(dirPath)+" ;","  prov:wasDerivedFrom "+I(commitUri)+" .",""
+ I(dirUri)+" a prov:Collection, schema:DataCatalog ;","  maestro:sourceDirectory "+L(dirPath)+" ;","  maestro:modelDocument "+I(N.b+"model/"+commit+"/"+encoded)+" ;","  prov:wasDerivedFrom "+I(commitUri)+" .",""
  ];
  for(const file of entries){
   const full=path.resolve(root,file),exists=fs.existsSync(full)&&fs.statSync(full).isFile(),bytes=exists?fs.readFileSync(full):null;
@@ -30,10 +30,10 @@ for(const [dir,entries] of [...dirs].sort(([a],[b])=>a.localeCompare(b))){
   lines.push("  prov:wasMemberOf "+I(dirUri)+" .","",I(dirUri)+" prov:hadMember "+I(fileUri)+" .");
  }
  const out=path.join(root,"graph","src",dir==="root"?"root":dir,"model.ttl");fs.mkdirSync(path.dirname(out),{recursive:true});fs.writeFileSync(out,lines.join("\n")+"\n");
- models.push({dirUri,path:path.relative(root,out).replaceAll("\\\\","/"),count:entries.length});
+ models.push({dirUri,modelUri:N.b+"model/"+commit+"/"+encoded,path:path.relative(root,out).replaceAll("\\\\","/"),count:entries.length});
 }
 const top=["@prefix schema: <"+N.schema+"> .","@prefix dcterms: <"+N.dct+"> .","@prefix prov: <"+N.prov+"> .","@prefix maestro: <"+N.m+"> .","",I(rootUri)+" a prov:Entity, schema:Dataset ;","  dcterms:title "+L("Maestro source model "+commit)+" ;","  schema:identifier "+L(commit)+" ;","  prov:wasDerivedFrom "+I(commitUri)+" ;","  maestro:sourceRoot "+L("src/")+" ;","  maestro:directoryModelCount "+models.length+" ;","  maestro:sourceFileCount "+files.length+" ;"];
-for(const m of models)top.push("  prov:hadMember "+I(m.dirUri)+" ;","  maestro:directoryModel "+I(m.path)+" ;");
+for(const m of models)top.push("  prov:hadMember "+I(m.dirUri)+" ;","  maestro:directoryModel "+I(m.modelUri)+" ;");
 top.push("  maestro:generatedBy "+I("https://github.com/solidstatefox/maestro/blob/"+commit+"/tools/graph-maestro-source.mjs")+" .");
 fs.mkdirSync(path.join(root,"graph","src"),{recursive:true});fs.writeFileSync(path.join(root,"graph","src","model.ttl"),top.join("\n")+"\n");
 console.log(JSON.stringify({commit,files:files.length,directories:models},null,2));

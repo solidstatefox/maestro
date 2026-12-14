@@ -51,7 +51,7 @@ const specifications: Record<string, OpenApiDocument> = {
     paths:{
       "/courtesy-graph-servers":{post:{operationId:"courtesyGraphServers",
         requestBody:{required:true,content:{"application/json":{schema:{type:"object"}}}},
-        responses:{"200":{description:"Digest check or versioned courtesy graph list"}},
+        responses:{"200":{description:"One-round-trip graph metadata digest synchronization; returns metadata only when changed"}},
         "x-maestro-max-request-bytes":4096}},
       "/query-events":{get:{operationId:"subscribeQueryEvents",parameters:[param("id")],
         responses:{"200":{description:"Tab-shared SSE stream multiplexing request-scoped query queue telemetry"}}}},

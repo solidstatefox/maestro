@@ -1,6 +1,8 @@
 "use client";
 
-import { maestroStorageGet, maestroStorageSet } from "@/lib/maestro-storage";
+import { initializeMaestroStorage, maestroStorageGet, maestroStorageGetPersistent, maestroStorageSet, maestroStorageSetPersistent } from "@/lib/maestro-storage";
+import { GRAPH, resolveGraph } from "@/constants";
+import { personalContext, selectPersonal, updatePersonal } from "@/lib/client-personal-sparql";
 import type { EndpointOption } from "@/canvas/top/appbar";
 
 /** Browser-owned directory: each group owns its servers. Shared is never
@@ -60,18 +62,155 @@ export function collectSharedGraphServer(url: string): GraphServerDirectory {
   return save({ ...directory, groups: { ...directory.groups,
     Shared: [...directory.groups.Shared, sharedEndpoint(normalized)] } });
 }
-/** Replace ONLY the seed-provided groups, retaining every user-collected Shared URL. */
-export function replaceCourtesyGraphServers(digest: string, entries: readonly EndpointOption[]): GraphServerDirectory {
+/** Construct the courtesy snapshot without writing either persistence tier. */
+function buildCourtesyGraphServerDirectory(digest: string, entries: readonly EndpointOption[],
+  previous = readGraphServerDirectory()): GraphServerDirectory {
   if (!/^sha256:[a-f0-9]{64}$/.test(digest)) throw new Error("Invalid graph-server courtesy-list digest.");
-  const previous = readGraphServerDirectory();
   const groups: Record<string, EndpointOption[]> = { Shared: [...previous.groups.Shared] };
   for (const item of entries) {
+    if (!item || typeof item !== "object" || typeof item.url !== "string") continue;
     const url = validGraphServerUrl(item.url);
     if (!url) continue;
     const group = item.group && item.group !== "Shared" && item.group !== "__proto__" && item.group !== "constructor" ? item.group : "Endpoints";
     (groups[group] ??= []).push({ ...item, url, group });
   }
-  return save({ courtesyDigest: digest, groups });
+  return { courtesyDigest: digest, groups };
+}
+/** Replace ONLY the seed-provided groups, retaining every user-collected Shared URL. */
+export function replaceCourtesyGraphServers(digest: string, entries: readonly EndpointOption[]): GraphServerDirectory {
+  return save(buildCourtesyGraphServerDirectory(digest, entries));
+}
+
+const PERSONAL_DIRECTORY_PREDICATE = "urn:maestro:graph-server:directory";
+const PERSONAL_DIRECTORY_DIGEST_PREDICATE = "urn:maestro:graph-server:directoryDigest";
+const PERSONAL_DIRECTORY_SCOPE = { tab: "view", ribbon: "perspectives" } as const;
+function personalDirectorySubject(base: string): string {
+  return resolveGraph(GRAPH.GRAPH_SERVERS, base) + "#courtesy-directory";
+}
+function metadataDebug(requestId: string, stage: string, detail: Record<string, unknown>): void {
+  console.info("[MAESTRO-GRAPH-METADATA]", { requestId, stage, ...detail });
+}
+function directoryForPersonalStore(directory: GraphServerDirectory): GraphServerDirectory {
+  return { courtesyDigest: directory.courtesyDigest,
+    groups: Object.fromEntries(Object.entries(directory.groups).filter(([group]) => group !== "Shared")) };
+}
+
+/** IndexedDB is always read first. Only an IndexedDB miss falls back to the
+ * Personal Graph Server; a successful Personal read repairs IndexedDB before
+ * the caller hydrates the UI. */
+export async function hydrateGraphServerDirectoryForUi(requestId: string,
+  signal?: AbortSignal): Promise<{ directory: GraphServerDirectory; source: "indexeddb" | "personal" | "empty" }> {
+  await initializeMaestroStorage();
+  signal?.throwIfAborted();
+  let localRaw: string | null = null;
+  try {
+    localRaw = await maestroStorageGetPersistent(GRAPH_SERVER_DIRECTORY_KEY);
+  } catch (error) {
+    metadataDebug(requestId, "indexeddb.read.failed", {
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      errorMessage: error instanceof Error ? error.message : String(error),
+      stack: error instanceof Error ? error.stack ?? null : null,
+    });
+  }
+  if (localRaw !== null) {
+    const local = parseGraphServerDirectory(localRaw);
+    if (/^sha256:[a-f0-9]{64}$/.test(local.courtesyDigest)) {
+      metadataDebug(requestId, "indexeddb.read.hit", {
+        digest: local.courtesyDigest,
+        courtesyEndpointCount: Object.entries(local.groups).filter(([group]) => group !== "Shared").reduce((n, [, rows]) => n + rows.length, 0),
+        sharedEndpointCount: local.groups.Shared.length,
+      });
+      return { directory: local, source: "indexeddb" };
+    }
+    metadataDebug(requestId, "indexeddb.read.miss", { reason: "no-valid-courtesy-digest", hasStoredValue: true });
+  } else {
+    metadataDebug(requestId, "indexeddb.read.miss", { reason: "key-absent-or-unavailable" });
+  }
+
+  signal?.throwIfAborted();
+  try {
+    const ctx = await personalContext();
+    const subject = personalDirectorySubject(ctx.base);
+    const graph = resolveGraph(GRAPH.GRAPH_SERVERS, ctx.base);
+    const rows = await selectPersonal(
+      `SELECT ?json ?digest WHERE { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_PREDICATE}> ?json ; <${PERSONAL_DIRECTORY_DIGEST_PREDICATE}> ?digest . } } LIMIT 2`,
+      ctx, signal, "GraphServerDirectory:Read", "view", PERSONAL_DIRECTORY_SCOPE,
+    );
+    if (rows.length === 1 && rows[0].json?.type === "literal" && rows[0].digest?.type === "literal") {
+      const restored = parseGraphServerDirectory(rows[0].json.value ?? null);
+      const digest = rows[0].digest.value ?? "";
+      if (/^sha256:[a-f0-9]{64}$/.test(digest) && restored.courtesyDigest === digest) {
+        const directory: GraphServerDirectory = {
+          ...restored,
+          groups: { ...restored.groups, Shared: readGraphServerDirectory().groups.Shared },
+        };
+        signal?.throwIfAborted();
+        await maestroStorageSetPersistent(GRAPH_SERVER_DIRECTORY_KEY, JSON.stringify(directory));
+        metadataDebug(requestId, "personal.read.hit", {
+          digest,
+          courtesyEndpointCount: Object.entries(directory.groups).filter(([group]) => group !== "Shared").reduce((n, [, items]) => n + items.length, 0),
+          indexedDbRepair: "committed",
+        });
+        return { directory, source: "personal" };
+      }
+      metadataDebug(requestId, "personal.read.invalid", {
+        rowCount: rows.length, digestValid: /^sha256:[a-f0-9]{64}$/.test(digest),
+        payloadDigestMatches: restored.courtesyDigest === digest,
+      });
+    } else {
+      metadataDebug(requestId, "personal.read.miss", { rowCount: rows.length, reason: "record-absent-or-ambiguous" });
+    }
+  } catch (error) {
+    signal?.throwIfAborted();
+    metadataDebug(requestId, "personal.read.failed", {
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      errorMessage: error instanceof Error ? error.message : String(error),
+      stack: error instanceof Error ? error.stack ?? null : null,
+    });
+  }
+  const empty = readGraphServerDirectory();
+  metadataDebug(requestId, "directory.empty", { source: "no-persistent-courtesy-record", sharedEndpointCount: empty.groups.Shared.length });
+  return { directory: { courtesyDigest: "", groups: { Shared: empty.groups.Shared } }, source: "empty" };
+}
+
+/** Persist proxy metadata to the Personal Graph Server first, then commit the
+ * same digest and endpoint objects to IndexedDB. Shared URLs remain browser-owned. */
+export async function persistCourtesyGraphServers(digest: string, entries: readonly EndpointOption[],
+  requestId: string, signal?: AbortSignal): Promise<GraphServerDirectory> {
+  const next = buildCourtesyGraphServerDirectory(digest, entries);
+  const personal = directoryForPersonalStore(next);
+  const json = JSON.stringify(personal);
+  let personalPersisted = false;
+  try {
+    signal?.throwIfAborted();
+    const ctx = await personalContext();
+    const graph = resolveGraph(GRAPH.GRAPH_SERVERS, ctx.base);
+    const subject = personalDirectorySubject(ctx.base);
+    const update = `DELETE { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_PREDICATE}> ?oldJson ; <${PERSONAL_DIRECTORY_DIGEST_PREDICATE}> ?oldDigest . } }
+      INSERT { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_PREDICATE}> ${JSON.stringify(json)} ; <${PERSONAL_DIRECTORY_DIGEST_PREDICATE}> ${JSON.stringify(digest)} . } }
+      WHERE { OPTIONAL { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_PREDICATE}> ?oldJson . } }
+        OPTIONAL { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_DIGEST_PREDICATE}> ?oldDigest . } } }`;
+    await updatePersonal(update, signal, undefined, "GraphServerDirectory:Persist", ctx.session, "view", PERSONAL_DIRECTORY_SCOPE);
+    personalPersisted = true;
+    metadataDebug(requestId, "personal.write.committed", { digest, serializedBytes: new TextEncoder().encode(json).byteLength });
+  } catch (error) {
+    signal?.throwIfAborted();
+    metadataDebug(requestId, "personal.write.failed", {
+      digest,
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      errorMessage: error instanceof Error ? error.message : String(error),
+      stack: error instanceof Error ? error.stack ?? null : null,
+      fallback: "indexeddb",
+    });
+  }
+  signal?.throwIfAborted();
+  await maestroStorageSetPersistent(GRAPH_SERVER_DIRECTORY_KEY, JSON.stringify(next));
+  metadataDebug(requestId, "indexeddb.write.committed", {
+    digest, personalPersisted,
+    courtesyEndpointCount: entries.length,
+    sharedEndpointCount: next.groups.Shared.length,
+  });
+  return next;
 }
 export function flattenGraphServerDirectory(directory: GraphServerDirectory): EndpointOption[] {
   const rows: EndpointOption[] = [];

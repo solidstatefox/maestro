@@ -221,7 +221,7 @@ import { setMaestroIncompleteResults, getMaestroIncompleteResults, subscribeMaes
 import { resetMaestroIncompleteResults } from "@/lib/maestro-incomplete-results";
 import { initializeMaestroStorage, maestroStorageGet, maestroStorageSet, clearMaestroStorage } from "@/lib/maestro-storage";
 import { ensureLoggedInPersonalServer, listPersonalGraphServers, asEndpointOption, PERSONAL_SERVERS_CHANGED } from "@/lib/client-personal-graph-servers";
-import { readGraphServerDirectory, replaceCourtesyGraphServers, flattenGraphServerDirectory, collectSharedGraphServer, validGraphServerUrl } from "@/lib/graph-server-directory";
+import { hydrateGraphServerDirectoryForUi, persistCourtesyGraphServers, readGraphServerDirectory, flattenGraphServerDirectory, collectSharedGraphServer, validGraphServerUrl } from "@/lib/graph-server-directory";
 import { chooseStartupGraphServer, createBlankStartupQuery, prepareInitialFctQuery, readCachedPersonalGraphServers, rememberPersonalGraphServers } from "@/lib/graph-server-startup";
 import { Progress } from "@/components/ui/progress";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
@@ -2004,60 +2004,91 @@ useEffect(() => {
     if (personal) lastPersonalGraphServerRef.current = personal.url;
   }, [authSession, fctEndpoints]);
 
-  // Browser-owned courtesy catalog. On startup, immediately display the last
-  // saved groups from IndexedDB. On login and explicit refresh, ask the proxy
-  // only whether its flat-file *content digest* changed. If unchanged, do
-  // not download it; if changed, replace only courtesy groups. Shared survives.
-  // The entire exchange is optional to reading from any addr.
+  // Graph metadata lifecycle: IndexedDB -> Personal Graph Server -> proxy.
+  // Hydrate the UI from the fastest durable local copy first. A Personal-store
+  // miss starts the proxy digest handshake; a changed digest returns the data
+  // in that same response. The proxy remains the sole freshness authority.
   useEffect(() => {
     let cancelled = false;
+    const requestId = globalThis.crypto.randomUUID();
+    const log = (stage: string, detail: Record<string, unknown>) =>
+      console.info("[MAESTRO-GRAPH-METADATA]", { requestId, stage, ...detail });
     void (async () => {
       try {
-        await initializeMaestroStorage();
+        const hydrated = await hydrateGraphServerDirectoryForUi(requestId);
         if (cancelled) return;
-        const stored = readGraphServerDirectory();
-        setFctEndpoints(flattenGraphServerDirectory({ ...stored,
-          groups: Object.fromEntries(Object.entries(stored.groups).filter(([group]) => group !== "Shared")) }));
-        const service = async (action:"check"|"list", digest?:string) => {
-          const response=await observeProxyFetch("/proxy/api/service", {method:"POST",cache:"no-store",
-            headers:{"Content-Type":"application/json", ...proxyDebugHeaders(
-              action==="check"?"endpoint-menu-digest":"endpoint-menu",
-              action==="check"?"GraphServerCourtesyDigest":"GraphServerCourtesyList")},
-            body:JSON.stringify({service:"maestroTransport",operationId:"courtesyGraphServers",
-              payload:action==="check"?{action,digest}:{action}})});
-          if(!response.ok)throw new Error(`Graph-server courtesy ${action} HTTP ${response.status}`);
-          return response.json() as Promise<{digest?:string;changed?:boolean;endpoints?:EndpointOption[]}>;
+        const publish = (directory: ReturnType<typeof readGraphServerDirectory>) => {
+          const courtesy = { ...directory,
+            groups: Object.fromEntries(Object.entries(directory.groups).filter(([group]) => group !== "Shared")) };
+          setFctEndpoints(flattenGraphServerDirectory(courtesy));
+          log("ui.hydrate", {
+            source: hydrated.source,
+            digest: directory.courtesyDigest || null,
+            courtesyEndpointCount: Object.values(courtesy.groups).reduce((count, rows) => count + rows.length, 0),
+          });
         };
-        const hasCourtesy=Object.entries(stored.groups).some(([group,entries])=>group!=="Shared"&&entries.length>0);
-        // A fresh browser has no digest: go directly to the complete list.
-        // If a cached handshake fails, list recovery must still work unauthenticated.
-        let version:{digest?:string;changed?:boolean}|null=null;
-        if(stored.courtesyDigest && hasCourtesy) {
-          try { version=await service("check",stored.courtesyDigest); }
-          catch(error) { browserLog.warn("graph-servers.courtesy.check-failed",error); }
+        publish(hydrated.directory);
+
+        log("proxy.sync.request", { clientDigest: hydrated.directory.courtesyDigest || null });
+        const response = await observeProxyFetch("/proxy/api/service", {
+          method: "POST", cache: "no-store",
+          headers: { "Content-Type": "application/json", ...proxyDebugHeaders("graph-metadata-sync", "GraphServerMetadataSync"),
+            "X-Maestro-Graph-Metadata-Request": requestId },
+          body: JSON.stringify({ service: "maestroTransport", operationId: "courtesyGraphServers",
+            payload: { action: "sync", digest: hydrated.directory.courtesyDigest } }),
+        });
+        const responseText = await response.text();
+        let data: { digest?: string; changed?: boolean; endpoints?: EndpointOption[]; error?: string };
+        try { data = JSON.parse(responseText) as typeof data; }
+        catch (error) {
+          throw new Error(`Graph metadata proxy returned invalid JSON (HTTP ${response.status}): ${responseText.slice(0, 4000)}; parser: ${error instanceof Error ? error.message : String(error)}`);
         }
-        if(cancelled || (version?.changed===false && hasCourtesy))return;
-        let data:{digest?:string;endpoints?:EndpointOption[]}|null=null;
-        for(let attempt=0;attempt<2&&!cancelled;attempt++){
-          try { data=await service("list");break; }
-          catch(error) { if(attempt===1)throw error; }
+        if (!response.ok) throw new Error(`Graph metadata proxy HTTP ${response.status}: ${data.error ?? responseText.slice(0, 4000)}`);
+        if (typeof data.digest !== "string" || !/^sha256:[a-f0-9]{64}$/.test(data.digest) || typeof data.changed !== "boolean")
+          throw new Error("Graph metadata proxy response violated the digest synchronization contract.");
+        log("proxy.sync.response", {
+          clientDigest: hydrated.directory.courtesyDigest || null,
+          proxyDigest: data.digest,
+          changed: data.changed,
+          returnedEndpointCount: Array.isArray(data.endpoints) ? data.endpoints.length : null,
+          httpStatus: response.status,
+        });
+        if (cancelled) return;
+        if (!data.changed) {
+          if (data.digest !== hydrated.directory.courtesyDigest)
+            throw new Error("Proxy reported unchanged metadata with a digest different from the client's digest.");
+          log("sync.complete", { decision: "unchanged", digest: data.digest });
+          setEndpointMenuError("");
+          return;
         }
-        if(cancelled)return;
-        if(!data?.digest || !Array.isArray(data.endpoints))
-          throw new Error("Graph-server courtesy-list response is invalid.");
-        // Prefer the complete list's own digest: a failed/stale check can never
-        // prevent a fresh client from joining the courtesy catalog.
-        const updated=replaceCourtesyGraphServers(data.digest,data.endpoints);
-        setFctEndpoints(flattenGraphServerDirectory({ ...updated,
-          groups:Object.fromEntries(Object.entries(updated.groups).filter(([group])=>group!=="Shared")) }));
+        if (!Array.isArray(data.endpoints))
+          throw new Error("Proxy reported changed graph metadata without returning the endpoint objects.");
+        const updated = await persistCourtesyGraphServers(data.digest, data.endpoints, requestId);
+        if (cancelled) return;
+        const courtesy = { ...updated,
+          groups: Object.fromEntries(Object.entries(updated.groups).filter(([group]) => group !== "Shared")) };
+        setFctEndpoints(flattenGraphServerDirectory(courtesy));
         setEndpointMenuError("");
+        log("sync.complete", {
+          decision: "updated",
+          digest: data.digest,
+          endpointCount: data.endpoints.length,
+          personalStore: "attempted-before-indexeddb",
+        });
       } catch (error) {
-        // A courtesy directory is never a prerequisite for public reads.
-        if (!cancelled) setEndpointMenuError(error instanceof Error ? error.message : "Could not refresh graph-server courtesy list.");
+        if (!cancelled) {
+          const message = error instanceof Error ? error.message : String(error);
+          log("sync.failed", {
+            errorName: error instanceof Error ? error.name : "UnknownError",
+            errorMessage: message,
+            stack: error instanceof Error ? error.stack ?? null : null,
+          });
+          setEndpointMenuError(message || "Could not synchronize graph metadata.");
+        }
       }
     })();
     return () => { cancelled = true; };
-    // Login triggers a version check, never a graph-server replacement.
+    // The selected endpoint does not control the public graph metadata catalog.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [endpointReloadRevision]);
 

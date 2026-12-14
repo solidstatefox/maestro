@@ -44,17 +44,36 @@ export async function POST(request: Request): Promise<Response> {
         if (!value || typeof value !== "object" || Array.isArray(value))
           return NextResponse.json({error:"Invalid courtesy action"},{status:400});
         const {action,digest} = value as {action?:unknown;digest?:unknown};
-        if (action === "check") {
-          if (typeof digest !== "string" || (digest !== "" && !/^sha256:[0-9a-f]{64}$/.test(digest)))
-            return NextResponse.json({error:"Invalid courtesy digest"},{status:400});
-          const current = await getCourtesyGraphServerDigest();
-          return NextResponse.json({digest:current,changed:digest!==current},{headers:{"Cache-Control":"no-store"}});
+        if (action !== "sync")
+          return NextResponse.json({error:"Unknown graph metadata synchronization action"},{status:400});
+        if (typeof digest !== "string" || (digest !== "" && !/^sha256:[0-9a-f]{64}$/.test(digest)))
+          return NextResponse.json({error:"Invalid graph metadata digest"},{status:400});
+        const requestId = request.headers.get("X-Maestro-Graph-Metadata-Request") ?? "";
+        if (requestId.length > 100 || (requestId && !/^[A-Za-z0-9._:-]+$/.test(requestId)))
+          return NextResponse.json({error:"Invalid graph metadata request ID"},{status:400});
+        console.info("[MAESTRO-GRAPH-METADATA]", {
+          requestId, stage:"proxy.sync.start", clientDigest:digest || null,
+        });
+        const current = await getCourtesyGraphServerDigest();
+        console.info("[MAESTRO-GRAPH-METADATA]", {
+          requestId, stage:"proxy.digest.computed", proxyDigest:current,
+          comparison: digest === current ? "equal" : "different",
+        });
+        if (digest === current) {
+          console.info("[MAESTRO-GRAPH-METADATA]", {
+            requestId, stage:"proxy.sync.decision", decision:"unchanged",
+            clientDigest:digest, proxyDigest:current, endpointCount:null,
+          });
+          return NextResponse.json({digest:current,changed:false},{headers:{"Cache-Control":"no-store"}});
         }
-        if (action === "list") {
-          const {digest,endpoints} = await getCourtesyGraphServerSnapshot();
-          return NextResponse.json({digest,endpoints},{headers:{"Cache-Control":"no-store"}});
-        }
-        return NextResponse.json({error:"Unknown courtesy action"},{status:400});
+        const snapshot = await getCourtesyGraphServerSnapshot();
+        console.info("[MAESTRO-GRAPH-METADATA]", {
+          requestId, stage:"proxy.sync.decision", decision:"updated",
+          clientDigest:digest || null, proxyDigest:snapshot.digest,
+          endpointCount:snapshot.endpoints.length,
+        });
+        return NextResponse.json({digest:snapshot.digest,changed:true,endpoints:snapshot.endpoints},
+          {headers:{"Cache-Control":"no-store"}});
       }
       if (operation.operationId === "recordUriObservations")
         return processUriObservationBatch(request, body.payload);

@@ -291,4 +291,4 @@
       <xsl:value-of select="$label"/>
     </button>
   </xsl:template>
-</xsl:stylesheet>""" ..
+</xsl:stylesheet>""" .

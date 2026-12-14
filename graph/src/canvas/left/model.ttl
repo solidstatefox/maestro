@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/3d15f0bae9f95cb195bbce3649fee30a6617c25e/canvas/left> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/c94d7bd3488bedddde3e86139df99dbda8b7576e/canvas/left> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/left" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/3d15f0bae9f95cb195bbce3649fee30a6617c25e/canvas/left> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/3d15f0bae9f95cb195bbce3649fee30a6617c25e> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/c94d7bd3488bedddde3e86139df99dbda8b7576e/canvas/left> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/c94d7bd3488bedddde3e86139df99dbda8b7576e> .
 
-<https://maestro.openlinksw.com/source/file/3d15f0bae9f95cb195bbce3649fee30a6617c25e/src/canvas/left/personal-date-facet.tsx> a schema:SoftwareSourceCode ;
-  schema:name "personal-date-facet.tsx" ;
-  maestro:sourcePath "src/canvas/left/personal-date-facet.tsx" ;
+<https://maestro.openlinksw.com/source/file/c94d7bd3488bedddde3e86139df99dbda8b7576e/src/canvas/left/personal-widget-cards.tsx> a schema:SoftwareSourceCode ;
+  schema:name "personal-widget-cards.tsx" ;
+  maestro:sourcePath "src/canvas/left/personal-widget-cards.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/3d15f0bae9f95cb195bbce3649fee30a6617c25e> ;
-  maestro:sha256 "15a7cb44da04781c285bc76ce529e3f73e1856b7bb8ef3dce15e4084323789dc" ;
-  maestro:byteLength "279"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "5"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/3d15f0bae9f95cb195bbce3649fee30a6617c25e/canvas/left> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/c94d7bd3488bedddde3e86139df99dbda8b7576e> ;
+  maestro:sha256 "e60eb4c6281a4d051a9c0b79f4f65bdab3b1e98ab04e4ff5e8148dcc2b3e8f44" ;
+  maestro:byteLength "41064"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "536"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/c94d7bd3488bedddde3e86139df99dbda8b7576e/canvas/left> .
 
-<https://maestro.openlinksw.com/source/directory/3d15f0bae9f95cb195bbce3649fee30a6617c25e/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/3d15f0bae9f95cb195bbce3649fee30a6617c25e/src/canvas/left/personal-date-facet.tsx> .
+<https://maestro.openlinksw.com/source/directory/c94d7bd3488bedddde3e86139df99dbda8b7576e/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/c94d7bd3488bedddde3e86139df99dbda8b7576e/src/canvas/left/personal-widget-cards.tsx> .

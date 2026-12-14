@@ -3,15 +3,13 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/commit/9a0dc328b69cdb894366820c0508983bd17bd27c> a prov:Entity, schema:Dataset ;
-  dcterms:title "Maestro source model 9a0dc328b69cdb894366820c0508983bd17bd27c" ;
-  schema:identifier "9a0dc328b69cdb894366820c0508983bd17bd27c" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/9a0dc328b69cdb894366820c0508983bd17bd27c> ;
+<https://maestro.openlinksw.com/source/commit/47bc24e9c3574192b51e43be8fbfe638115705f1> a prov:Entity, schema:Dataset ;
+  dcterms:title "Maestro source model 47bc24e9c3574192b51e43be8fbfe638115705f1" ;
+  schema:identifier "47bc24e9c3574192b51e43be8fbfe638115705f1" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/47bc24e9c3574192b51e43be8fbfe638115705f1> ;
   maestro:sourceRoot "src/" ;
-  maestro:directoryModelCount 2 ;
-  maestro:sourceFileCount 2 ;
-  prov:hadMember <https://maestro.openlinksw.com/source/directory/9a0dc328b69cdb894366820c0508983bd17bd27c/canvas/left> ;
-  maestro:directoryModel <https://maestro.openlinksw.com/source/model/9a0dc328b69cdb894366820c0508983bd17bd27c/canvas/left> ;
-  prov:hadMember <https://maestro.openlinksw.com/source/directory/9a0dc328b69cdb894366820c0508983bd17bd27c/components/ui> ;
-  maestro:directoryModel <https://maestro.openlinksw.com/source/model/9a0dc328b69cdb894366820c0508983bd17bd27c/components/ui> ;
-  maestro:generatedBy <https://github.com/solidstatefox/maestro/blob/9a0dc328b69cdb894366820c0508983bd17bd27c/tools/graph-maestro-source.mjs> .
+  maestro:directoryModelCount 1 ;
+  maestro:sourceFileCount 1 ;
+  prov:hadMember <https://maestro.openlinksw.com/source/directory/47bc24e9c3574192b51e43be8fbfe638115705f1/canvas/left> ;
+  maestro:directoryModel <https://maestro.openlinksw.com/source/model/47bc24e9c3574192b51e43be8fbfe638115705f1/canvas/left> ;
+  maestro:generatedBy <https://github.com/solidstatefox/maestro/blob/47bc24e9c3574192b51e43be8fbfe638115705f1/tools/graph-maestro-source.mjs> .

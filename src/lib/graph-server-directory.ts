@@ -88,7 +88,8 @@ function personalDirectorySubject(base: string): string {
   return resolveGraph(GRAPH.GRAPH_SERVERS, base) + "#courtesy-directory";
 }
 function metadataDebug(requestId: string, stage: string, detail: Record<string, unknown>): void {
-  console.info("[MAESTRO-GRAPH-METADATA]", { requestId, stage, ...detail });
+  const emit = /(?:failed|invalid)$/.test(stage) ? console.error : console.info;
+  emit("[MAESTRO-GRAPH-METADATA]", { requestId, stage, ...detail });
 }
 function directoryForPersonalStore(directory: GraphServerDirectory): GraphServerDirectory {
   return { courtesyDigest: directory.courtesyDigest,
@@ -145,11 +146,22 @@ export async function hydrateGraphServerDirectoryForUi(requestId: string,
           groups: { ...restored.groups, Shared: readGraphServerDirectory().groups.Shared },
         };
         signal?.throwIfAborted();
-        await maestroStorageSetPersistent(GRAPH_SERVER_DIRECTORY_KEY, JSON.stringify(directory));
+        let indexedDbRepair: "committed" | "failed" = "committed";
+        try {
+          await maestroStorageSetPersistent(GRAPH_SERVER_DIRECTORY_KEY, JSON.stringify(directory));
+        } catch (error) {
+          indexedDbRepair = "failed";
+          metadataDebug(requestId, "indexeddb.write.failed", {
+            reason: "personal-graph-server-hydration",
+            errorName: error instanceof Error ? error.name : "UnknownError",
+            errorMessage: error instanceof Error ? error.message : String(error),
+            stack: error instanceof Error ? error.stack ?? null : null,
+          });
+        }
         metadataDebug(requestId, "personal.read.hit", {
           digest,
           courtesyEndpointCount: Object.entries(directory.groups).filter(([group]) => group !== "Shared").reduce((n, [, items]) => n + items.length, 0),
-          indexedDbRepair: "committed",
+          indexedDbRepair,
         });
         return { directory, source: "personal" };
       }
@@ -261,12 +273,25 @@ export async function persistCourtesyGraphServers(digest: string, entries: reado
     });
   }
   signal?.throwIfAborted();
-  await maestroStorageSetPersistent(GRAPH_SERVER_DIRECTORY_KEY, JSON.stringify(next));
-  metadataDebug(requestId, "indexeddb.write.committed", {
-    digest, personalPersisted,
-    courtesyEndpointCount: entries.length,
-    sharedEndpointCount: next.groups.Shared.length,
-  });
+  let indexedDbPersisted = false;
+  try {
+    await maestroStorageSetPersistent(GRAPH_SERVER_DIRECTORY_KEY, JSON.stringify(next));
+    indexedDbPersisted = true;
+    metadataDebug(requestId, "indexeddb.write.committed", {
+      digest, personalPersisted,
+      courtesyEndpointCount: entries.length,
+      sharedEndpointCount: next.groups.Shared.length,
+    });
+  } catch (error) {
+    metadataDebug(requestId, "indexeddb.write.failed", {
+      digest, personalPersisted,
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      errorMessage: error instanceof Error ? error.message : String(error),
+      stack: error instanceof Error ? error.stack ?? null : null,
+      uiFallback: "proxy-response-memory",
+    });
+  }
+  metadataDebug(requestId, "persistence.complete", { digest, personalPersisted, indexedDbPersisted });
   return next;
 }
 export function flattenGraphServerDirectory(directory: GraphServerDirectory): EndpointOption[] {

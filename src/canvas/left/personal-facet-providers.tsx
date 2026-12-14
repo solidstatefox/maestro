@@ -7,7 +7,7 @@ import {
   createMaestroProviderDiscoveryController,
   facetProviderApplicabilityKey,
   selectProviderMatches,
-  type TagProviderMatch,
+  type FacetProviderMatch,
   type FacetDiscoveryQuery,
 } from "@/lib/app-lifecycle/providers";
 import type { FacetProviderActivity } from "@/lib/app-lifecycle/facet-provider-progress";
@@ -24,7 +24,7 @@ export function usePersonalFacetProviders(
     provenanceQueryXml?: string;
   } = {},
 ): {
-  providers: Map<string, TagProviderMatch[]>;
+  providers: Map<string, FacetProviderMatch[]>;
   phase: string;
   error: string;
   activity: FacetProviderActivity;
@@ -81,9 +81,6 @@ export function usePersonalFacetProviders(
       matches => {
         if (!controller.signal.aborted) registry.send({ type: "DISCOVERY_TAGS_RESOLVED", requestKey, tags: matches.tags });
       },
-      undefined,
-      undefined,
-      undefined,
       error => {
         if (!controller.signal.aborted) registry.send({ type: "DISCOVERY_DIAGNOSTIC", requestKey, error });
       },
@@ -102,7 +99,7 @@ export function usePersonalFacetProviders(
 
   const selected = selectProviderMatches(snapshot, requestKey, applicabilityKey, "{}");
   const providers = useMemo(() => {
-    const grouped = new Map<string, TagProviderMatch[]>();
+    const grouped = new Map<string, FacetProviderMatch[]>();
     for (const provider of selected.tags) {
       const current = grouped.get(provider.property) ?? [];
       current.push(provider);

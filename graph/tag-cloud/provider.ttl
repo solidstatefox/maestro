@@ -9,7 +9,6 @@
   mui:icon "tags" ;
   mui:accepts <gttp://ggg.maestro.ui/provider/tag-cloud-input> ;
   mui:widget <gttp://ggg.maestro.ui/widget/tag-cloud> .
-  mui:tagProperty <http://xmlns.com/foaf/0.1/name> .
 <gttp://ggg.maestro.ui/provider/tag-cloud-input> a mui:InputShape, sh:NodeShape ;
   sh:or (
     [ sh:property [ sh:path <http://www.w3.org/2004/02/skos/core#prefLabel> ] ]

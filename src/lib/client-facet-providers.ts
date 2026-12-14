@@ -13,7 +13,7 @@ const SH = "http://www.w3.org/ns/shacl#";
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const RDFS = "http://www.w3.org/2000/01/rdf-schema#";
 const valid = (value: string) => value.length > 0 && value.length < 4096 &&
-  /^[a-z][a-z0-9+.-]*:[^\\s<>"{}|^`\\\\]+$/i.test(value);
+  /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^`\\]+$/i;
 const unique = <T,>(values: T[]) => [...new Set(values)];
 
 export function facetProviderDiscoveryProperties(properties: string[], queryXml = ""): string[] {

@@ -147,7 +147,7 @@ export function facetProviderApplicabilityKey(queryXml: string, propertyIris: st
     // XML node and query ids are internal mutation counters, never scope.
     // Allocation counters, provenance IDs, and viewer-only grouping are not
     // SHACL applicability constraints. A revisit can allocate new IDs while
-    // preserving the identical facet population and approved Tag Cloud.
+    // preserving the identical facet population and approved facet presentation.
     for (const attribute of ["id", "uid", "ctr", "uctr", "rid", "rctr", "pid", "group"]) node.removeAttribute(attribute);
     if (node.localName === "value") {
       node.removeAttribute("uiResolution"); node.removeAttribute("uiCell");

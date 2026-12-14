@@ -7469,39 +7469,6 @@ const activeLeafId: string | null =
     return () => controller.abort();
   }, [foregroundCapabilities.perspective,viewActorSnapshot.context.generation,selectedViewUri, queryTree, bookmarkTagVocabulary, replaceQueryTree]);
 
-  /** Apply a SHACL-discovered personal date-range facet to the current view scope. */
-  const setPersonalDateRange = useCallback((property: string, start: string, end: string,
-    selection?: { resolution: "years" | "months" | "weeks" | "days"; cell: string }) => {
-    const valid = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2})?$/;
-    if ((start && !valid.test(start)) || (end && !valid.test(end)) || (start && end && start > end)) return;
-    const scoped = getActiveViewPropertyFilters(queryTree).some(node => node.attributes.iri === property);
-    let tree = scoped ? queryTree : workbenchQueryTreeApi.addProperty(queryTree, property, activeLeafId);
-    const facet = getActiveViewPropertyFilters(tree).find(node => node.attributes.iri === property);
-    if (!facet) return;
-    // Applying or clearing a date range edits only its <value> constraint.
-    replaceQueryTree(workbenchQueryTreeApi.setPropertyValues(tree, activeLeafId, property,
-      start || end ? [{ text: "", datatype: "dateTime", attributes: {
-        ...(start ? { rangeStart: start } : {}), ...(end ? { rangeEnd: end } : {}),
-        ...(selection ? { uiResolution: selection.resolution, uiCell: selection.cell } : {}),
-      } }] : []));
-  }, [queryTree, activeLeafId, replaceQueryTree]);
-
-/** Provider-owned numeric range slider writes an ordinary FCT <value> constraint.
-   * All query changes go through the same subscriber/history pipeline. */
-  const setPersonalNumericRange = useCallback((property: string, start: string, end: string, nodeId?: string) => {
-    const finite = (value: string) => !value || (Number.isFinite(Number(value)) && value.trim() !== "");
-    if (!finite(start) || !finite(end) || (start && end && Number(start) > Number(end))) return;
-    const scoped = getActiveViewPropertyFilters(queryTree).some(node => node.attributes.iri === property);
-    const tree = scoped ? queryTree : workbenchQueryTreeApi.addProperty(queryTree, property, activeLeafId);
-    const facet = getActiveViewPropertyFilters(tree).find(node => nodeId ? node.id === nodeId && node.attributes.iri === property : node.attributes.iri === property);
-    if (!facet) return;
-    replaceQueryTree(workbenchQueryTreeApi.setValue(tree, facet.id,
-      start || end ? [{ text: "", datatype: "double", attributes: {
-        coerce: "numeric", // provider-declared lexical numeric normalization
-        ...(start ? { rangeStart: start } : {}), ...(end ? { rangeEnd: end } : {}),
-      } }] : [], { replaceExisting: true }));
-  }, [queryTree, activeLeafId, replaceQueryTree]);
-
 const displayedBreadcrumbPath =
   activePropertyPath.length <= breadcrumbTrail.length &&
   activePropertyPath.every(
@@ -11497,8 +11464,6 @@ useEffect(() => {
     setPrefixSource,
     setPropertiesPage,
     setPropertyValue,
-    setPersonalDateRange,
-    setPersonalNumericRange,
     removeProperty,
     getPropertyPath,
     setRootSearchExpanded,

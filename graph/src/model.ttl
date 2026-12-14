@@ -1,0 +1,15 @@
+@prefix schema: <https://schema.org/> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
+
+<https://maestro.openlinksw.com/source/commit/d7b0684692e92c19f919eee303fc70b6d73efb48> a prov:Entity, schema:Dataset ;
+  dcterms:title "Maestro source model d7b0684692e92c19f919eee303fc70b6d73efb48" ;
+  schema:identifier "d7b0684692e92c19f919eee303fc70b6d73efb48" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/d7b0684692e92c19f919eee303fc70b6d73efb48> ;
+  maestro:sourceRoot "src/" ;
+  maestro:directoryModelCount 1 ;
+  maestro:sourceFileCount 3 ;
+  prov:hadMember <https://maestro.openlinksw.com/source/directory/d7b0684692e92c19f919eee303fc70b6d73efb48/lib> ;
+  maestro:directoryModel <https://maestro.openlinksw.com/source/model/d7b0684692e92c19f919eee303fc70b6d73efb48/lib> ;
+  maestro:generatedBy <https://github.com/solidstatefox/maestro/blob/d7b0684692e92c19f919eee303fc70b6d73efb48/tools/graph-maestro-source.mjs> .

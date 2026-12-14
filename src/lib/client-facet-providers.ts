@@ -84,6 +84,7 @@ export function facetDatatypeEvidenceKey(properties:string[],evidence:Record<str
 export async function discoverClientFacetProviders(
   input:Input, signal?:AbortSignal, onTags?: (approvedTags: TagProviderMatch[]) => void, session?:FacetProviderReadSession, onPotential?: (matches:ProviderMatches)=>void, onFamily?: (family: "temporal"|"numeric", matches: ProviderMatches)=>void, onFailure?: (message:string)=>void, onQuery?: (query:FacetDiscoveryQuery)=>void,
 ):Promise<ProviderMatches>{
+  // One ID follows this attempt through SPARQL requests, SHACL checks, approval, and the terminal outcome.
   const discoveryRequestId = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `facet-${Date.now()}-${Math.random().toString(36).slice(2,10)}`;
   const errorDiagnostic = (error: unknown) => {
     const value = error as { name?: unknown; message?: unknown; stack?: unknown; status?: unknown; responseBody?: unknown };

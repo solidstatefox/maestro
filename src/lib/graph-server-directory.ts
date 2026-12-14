@@ -223,6 +223,7 @@ export async function ensureCourtesyDirectoryInPersonalGraphServer(directory: Gr
   } catch (error) {
     signal?.throwIfAborted();
     const errorMessage = error instanceof Error ? error.message : String(error);
+    // Anonymous IndexedDB hydration is successful; PGS persistence is deferred until login.
     if (/Log in to use the personal graph server/i.test(errorMessage)) {
       metadataDebug(requestId, "personal.ensure.skipped", {
         digest: directory.courtesyDigest,

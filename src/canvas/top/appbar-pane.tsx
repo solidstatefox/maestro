@@ -34,6 +34,7 @@ import { Toggle } from "@/components/ui/toggle";
 import { Dialog, DialogClose, DialogFooter, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 import { toast } from "@/components/ui/toast";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Label } from "@/components/ui/label";
 import { Check, Copy, ChevronDown, Network, Link, CirclePlay, AtSign, X, LoaderCircle, ArrowLeft, ArrowRight, ClockArrowRight, Clock1, Clock2, Clock3, Clock4, Clock5, Clock6, Clock7, Clock8, Clock9, Clock10, Clock11, Clock12, Home, Broom, CornerDownLeft, RotateCw, RefreshCw, Bookmark, User, LogOut, KeyRound, Eye, EyeOff, Info, WandSparkles } from "lucide-react";
@@ -227,6 +228,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
   // One edit state for BOTH the address input and the discovery preflight.
   // A local-only flag previously let graph discovery run while the user typed.
   const { graphFieldEditing: graphAddressEditing, setGraphFieldEditing: setGraphAddressEditing } = workspace;
+  const [pendingGraphServerSwitch, setPendingGraphServerSwitch] = useState<AppBarWorkspace["fctEndpoints"][number] | null>(null);
   const headerLayoutRef = useRef<HTMLElement>(null);
   const graphAddressLayoutRef = useRef<HTMLDivElement>(null);
   const [compactRibbonTabs, setCompactRibbonTabs] = useState(false);
@@ -333,6 +335,8 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
     browserLogging,
     changeWidgetTimeout,
     chooseFctEndpoint,
+    resetQuery,
+    setQueryAttribute,
     clearGraph,
     clearTutorialPreview,
     controlsSheetOpen,
@@ -752,7 +756,11 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                             {fctEndpoints.filter((endpoint) => (endpoint.group || "Endpoints") === group).map((endpoint) => {
                               const status = endpointStatuses[endpoint.id];
                               const statusText = status?.status != null ? `HTTP ${status.status}` : status ? status.state : "Not yet pinged";
-                              return <DropdownMenuItem key={endpoint.id} title={endpointHealthDetails(status)} onSelect={() => void chooseFctEndpoint(endpoint.id)} className="flex min-w-0 items-center gap-2">
+                              return <DropdownMenuItem key={endpoint.id} title={endpointHealthDetails(status)} onSelect={() => {
+                                const hasExistingQuery = queryTree.children.length > 0 || Boolean(queryTree.attributes.graph?.trim());
+                                if (liveServer && hasExistingQuery) setPendingGraphServerSwitch(endpoint);
+                                else void chooseFctEndpoint(endpoint.id);
+                              }} className="flex min-w-0 items-center gap-2">
                                 <EndpointStatusIcon status={status} />
                                 <span className="min-w-0 flex-1 whitespace-nowrap">{endpoint.label}</span>
                                 <span className="shrink-0 text-xs text-muted-foreground">{statusText}</span>
@@ -1408,6 +1416,33 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
           </DialogContent>
         </Dialog>
         <SettingsPane workspace={workspace} />
+        <AlertDialog open={Boolean(pendingGraphServerSwitch)} onOpenChange={open => { if (!open) setPendingGraphServerSwitch(null); }}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Switch Graph Server?</AlertDialogTitle>
+              <AlertDialogDescription>
+                The current query is addressed to {liveServer}. Choose how to handle it before switching to {pendingGraphServerSwitch?.label ?? "the selected Graph Server"}. The existing query will not be sent to the new endpoint until you choose an action.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction variant="outline" onClick={() => {
+                const endpoint = pendingGraphServerSwitch;
+                if (!endpoint) return;
+                setPendingGraphServerSwitch(null);
+                setQueryAttribute("graph", null);
+                setQueryAttribute("addr", `@${endpoint.url}`);
+              }}>Clear graph only</AlertDialogAction>
+              <AlertDialogAction variant="destructive" onClick={() => {
+                const endpoint = pendingGraphServerSwitch;
+                if (!endpoint) return;
+                setPendingGraphServerSwitch(null);
+                resetQuery();
+                setQueryAttribute("addr", `@${endpoint.url}`);
+              }}>Clear</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </header>
   );
 }

@@ -3,20 +3,32 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/35dca082fda0455b0fe43c4ac5661d253f1a0de1/canvas/right> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/4e8a5646a9ba8500e09dce3f2e5190a157a90612/canvas/right> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/right" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/35dca082fda0455b0fe43c4ac5661d253f1a0de1/canvas/right> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/35dca082fda0455b0fe43c4ac5661d253f1a0de1> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/4e8a5646a9ba8500e09dce3f2e5190a157a90612/canvas/right> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/4e8a5646a9ba8500e09dce3f2e5190a157a90612> .
 
-<https://maestro.openlinksw.com/source/file/35dca082fda0455b0fe43c4ac5661d253f1a0de1/src/canvas/right/pane.tsx> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/4e8a5646a9ba8500e09dce3f2e5190a157a90612/src/canvas/right/pane.tsx> a schema:SoftwareSourceCode ;
   schema:name "pane.tsx" ;
   maestro:sourcePath "src/canvas/right/pane.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/35dca082fda0455b0fe43c4ac5661d253f1a0de1> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/4e8a5646a9ba8500e09dce3f2e5190a157a90612> ;
   maestro:sha256 "8dd31391e11935347a852934bb8a958dd70f89de5be2f0c0c36d84471efc6cf1" ;
   maestro:byteLength "83637"^^<http://www.w3.org/2001/XMLSchema#integer> ;
   maestro:lineCount "1048"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/35dca082fda0455b0fe43c4ac5661d253f1a0de1/canvas/right> .
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/4e8a5646a9ba8500e09dce3f2e5190a157a90612/canvas/right> .
 
-<https://maestro.openlinksw.com/source/directory/35dca082fda0455b0fe43c4ac5661d253f1a0de1/canvas/right> prov:hadMember <https://maestro.openlinksw.com/source/file/35dca082fda0455b0fe43c4ac5661d253f1a0de1/src/canvas/right/pane.tsx> .
+<https://maestro.openlinksw.com/source/directory/4e8a5646a9ba8500e09dce3f2e5190a157a90612/canvas/right> prov:hadMember <https://maestro.openlinksw.com/source/file/4e8a5646a9ba8500e09dce3f2e5190a157a90612/src/canvas/right/pane.tsx> .
+<https://maestro.openlinksw.com/source/file/4e8a5646a9ba8500e09dce3f2e5190a157a90612/src/canvas/right/record-context-menu.tsx> a schema:SoftwareSourceCode ;
+  schema:name "record-context-menu.tsx" ;
+  maestro:sourcePath "src/canvas/right/record-context-menu.tsx" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript JSX" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/4e8a5646a9ba8500e09dce3f2e5190a157a90612> ;
+  maestro:sha256 "44f871328155557eda628aa2d9ed6feeb67b9374cb3f1dbbb87567af38b08116" ;
+  maestro:byteLength "8371"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "50"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/4e8a5646a9ba8500e09dce3f2e5190a157a90612/canvas/right> .
+
+<https://maestro.openlinksw.com/source/directory/4e8a5646a9ba8500e09dce3f2e5190a157a90612/canvas/right> prov:hadMember <https://maestro.openlinksw.com/source/file/4e8a5646a9ba8500e09dce3f2e5190a157a90612/src/canvas/right/record-context-menu.tsx> .

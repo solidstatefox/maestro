@@ -3,32 +3,32 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/ca47527d85bb626a1e31cffdae3eddf4022e50f8/canvas/tab/view> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/4e8a5646a9ba8500e09dce3f2e5190a157a90612/canvas/tab/view> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/tab/view" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/ca47527d85bb626a1e31cffdae3eddf4022e50f8/canvas/tab/view> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/ca47527d85bb626a1e31cffdae3eddf4022e50f8> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/4e8a5646a9ba8500e09dce3f2e5190a157a90612/canvas/tab/view> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/4e8a5646a9ba8500e09dce3f2e5190a157a90612> .
 
-<https://maestro.openlinksw.com/source/file/ca47527d85bb626a1e31cffdae3eddf4022e50f8/src/canvas/tab/view/ribbon.tsx> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/4e8a5646a9ba8500e09dce3f2e5190a157a90612/src/canvas/tab/view/ribbon.tsx> a schema:SoftwareSourceCode ;
   schema:name "ribbon.tsx" ;
   maestro:sourcePath "src/canvas/tab/view/ribbon.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/ca47527d85bb626a1e31cffdae3eddf4022e50f8> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/4e8a5646a9ba8500e09dce3f2e5190a157a90612> ;
   maestro:sha256 "6f588c79c85b25f07d7e9079ec3e0b2ea9b9f71f39de1961e9f177e3959d753e" ;
   maestro:byteLength "14875"^^<http://www.w3.org/2001/XMLSchema#integer> ;
   maestro:lineCount "192"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/ca47527d85bb626a1e31cffdae3eddf4022e50f8/canvas/tab/view> .
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/4e8a5646a9ba8500e09dce3f2e5190a157a90612/canvas/tab/view> .
 
-<https://maestro.openlinksw.com/source/directory/ca47527d85bb626a1e31cffdae3eddf4022e50f8/canvas/tab/view> prov:hadMember <https://maestro.openlinksw.com/source/file/ca47527d85bb626a1e31cffdae3eddf4022e50f8/src/canvas/tab/view/ribbon.tsx> .
-<https://maestro.openlinksw.com/source/file/ca47527d85bb626a1e31cffdae3eddf4022e50f8/src/canvas/tab/view/view-components.tsx> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/directory/4e8a5646a9ba8500e09dce3f2e5190a157a90612/canvas/tab/view> prov:hadMember <https://maestro.openlinksw.com/source/file/4e8a5646a9ba8500e09dce3f2e5190a157a90612/src/canvas/tab/view/ribbon.tsx> .
+<https://maestro.openlinksw.com/source/file/4e8a5646a9ba8500e09dce3f2e5190a157a90612/src/canvas/tab/view/view-components.tsx> a schema:SoftwareSourceCode ;
   schema:name "view-components.tsx" ;
   maestro:sourcePath "src/canvas/tab/view/view-components.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/ca47527d85bb626a1e31cffdae3eddf4022e50f8> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/4e8a5646a9ba8500e09dce3f2e5190a157a90612> ;
   maestro:sha256 "e968c3c4c825c2a64dbf3ca196f07c9ea0b9154601d6a07b3073728f94cce204" ;
   maestro:byteLength "30067"^^<http://www.w3.org/2001/XMLSchema#integer> ;
   maestro:lineCount "347"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/ca47527d85bb626a1e31cffdae3eddf4022e50f8/canvas/tab/view> .
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/4e8a5646a9ba8500e09dce3f2e5190a157a90612/canvas/tab/view> .
 
-<https://maestro.openlinksw.com/source/directory/ca47527d85bb626a1e31cffdae3eddf4022e50f8/canvas/tab/view> prov:hadMember <https://maestro.openlinksw.com/source/file/ca47527d85bb626a1e31cffdae3eddf4022e50f8/src/canvas/tab/view/view-components.tsx> .
+<https://maestro.openlinksw.com/source/directory/4e8a5646a9ba8500e09dce3f2e5190a157a90612/canvas/tab/view> prov:hadMember <https://maestro.openlinksw.com/source/file/4e8a5646a9ba8500e09dce3f2e5190a157a90612/src/canvas/tab/view/view-components.tsx> .

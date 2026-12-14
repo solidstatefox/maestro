@@ -10,7 +10,7 @@ import { createMaestroProviderCatalogController, selectProviderCatalog } from ".
 
 const approved: ProviderMatches = {
   providers: [{ uri: "urn:provider:facet", property: "urn:prop:label", icon: "tags",
-    widget: "urn:widget:facet", label: "Facet widget" }],
+    widget: "urn:widget:facet", label: "Facet widget", stylesheet: "<xsl:stylesheet/>" }],
 };
 const noMatches: ProviderMatches = { providers: [] };
 const scoped = (controller: ReturnType<typeof createMaestroProviderDiscoveryController>, key = "q1", applicability = "graph+focus+label") =>

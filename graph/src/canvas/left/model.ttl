@@ -3,20 +3,32 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/fcc9738770f1807baae4411d5958e8f8c7b10e2e/canvas/left> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/cf5e599925ea3f662b4a58ae6fe0e7c241823588/canvas/left> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/left" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/fcc9738770f1807baae4411d5958e8f8c7b10e2e/canvas/left> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/fcc9738770f1807baae4411d5958e8f8c7b10e2e> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/cf5e599925ea3f662b4a58ae6fe0e7c241823588/canvas/left> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/cf5e599925ea3f662b4a58ae6fe0e7c241823588> .
 
-<https://maestro.openlinksw.com/source/file/fcc9738770f1807baae4411d5958e8f8c7b10e2e/src/canvas/left/personal-tag-cloud.tsx> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/cf5e599925ea3f662b4a58ae6fe0e7c241823588/src/canvas/left/personal-tag-cloud.tsx> a schema:SoftwareSourceCode ;
   schema:name "personal-tag-cloud.tsx" ;
   maestro:sourcePath "src/canvas/left/personal-tag-cloud.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/fcc9738770f1807baae4411d5958e8f8c7b10e2e> ;
-  maestro:sha256 "08cdecd623e7ccebc94f1a796b78cc08792a5d1b7f29690446ea0e8284e9404f" ;
-  maestro:byteLength "6998"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "108"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/fcc9738770f1807baae4411d5958e8f8c7b10e2e/canvas/left> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/cf5e599925ea3f662b4a58ae6fe0e7c241823588> ;
+  maestro:sha256 "a76269160a7d8d2c95d02dc16ca5c1af832fdfe03f48d2d84afc35809beaff7a" ;
+  maestro:byteLength "4012"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "79"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/cf5e599925ea3f662b4a58ae6fe0e7c241823588/canvas/left> .
 
-<https://maestro.openlinksw.com/source/directory/fcc9738770f1807baae4411d5958e8f8c7b10e2e/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/fcc9738770f1807baae4411d5958e8f8c7b10e2e/src/canvas/left/personal-tag-cloud.tsx> .
+<https://maestro.openlinksw.com/source/directory/cf5e599925ea3f662b4a58ae6fe0e7c241823588/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/cf5e599925ea3f662b4a58ae6fe0e7c241823588/src/canvas/left/personal-tag-cloud.tsx> .
+<https://maestro.openlinksw.com/source/file/cf5e599925ea3f662b4a58ae6fe0e7c241823588/src/canvas/left/personal-widget-cards.tsx> a schema:SoftwareSourceCode ;
+  schema:name "personal-widget-cards.tsx" ;
+  maestro:sourcePath "src/canvas/left/personal-widget-cards.tsx" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript JSX" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/cf5e599925ea3f662b4a58ae6fe0e7c241823588> ;
+  maestro:sha256 "8509ccd6bc4f04a269020539c74c7d27bbb60336e3bd27c61096c047c6c7a2e4" ;
+  maestro:byteLength "40570"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "533"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/cf5e599925ea3f662b4a58ae6fe0e7c241823588/canvas/left> .
+
+<https://maestro.openlinksw.com/source/directory/cf5e599925ea3f662b4a58ae6fe0e7c241823588/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/cf5e599925ea3f662b4a58ae6fe0e7c241823588/src/canvas/left/personal-widget-cards.tsx> .

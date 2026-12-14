@@ -3,20 +3,32 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/9110cb741ede78c06ef825e370cfc7eab0186a7a/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/cf5e599925ea3f662b4a58ae6fe0e7c241823588/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/9110cb741ede78c06ef825e370cfc7eab0186a7a/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/9110cb741ede78c06ef825e370cfc7eab0186a7a> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/cf5e599925ea3f662b4a58ae6fe0e7c241823588/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/cf5e599925ea3f662b4a58ae6fe0e7c241823588> .
 
-<https://maestro.openlinksw.com/source/file/9110cb741ede78c06ef825e370cfc7eab0186a7a/src/lib/maestro-provider-dom.ts> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/cf5e599925ea3f662b4a58ae6fe0e7c241823588/src/lib/maestro-provider-dom.ts> a schema:SoftwareSourceCode ;
   schema:name "maestro-provider-dom.ts" ;
   maestro:sourcePath "src/lib/maestro-provider-dom.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/9110cb741ede78c06ef825e370cfc7eab0186a7a> ;
-  maestro:sha256 "fa588576ef8f6ef27a56ccc66e213911c1ef2f817bdef153d90c18b96b3fdfce" ;
-  maestro:byteLength "14942"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "230"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/9110cb741ede78c06ef825e370cfc7eab0186a7a/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/cf5e599925ea3f662b4a58ae6fe0e7c241823588> ;
+  maestro:sha256 "d0acb73257d830158d03d0fa6d7514f242d17cb91909b59e7c68d70906c9b53f" ;
+  maestro:byteLength "16106"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "252"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/cf5e599925ea3f662b4a58ae6fe0e7c241823588/lib> .
 
-<https://maestro.openlinksw.com/source/directory/9110cb741ede78c06ef825e370cfc7eab0186a7a/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/9110cb741ede78c06ef825e370cfc7eab0186a7a/src/lib/maestro-provider-dom.ts> .
+<https://maestro.openlinksw.com/source/directory/cf5e599925ea3f662b4a58ae6fe0e7c241823588/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/cf5e599925ea3f662b4a58ae6fe0e7c241823588/src/lib/maestro-provider-dom.ts> .
+<https://maestro.openlinksw.com/source/file/cf5e599925ea3f662b4a58ae6fe0e7c241823588/src/lib/maestro-query-action.ts> a schema:SoftwareSourceCode ;
+  schema:name "maestro-query-action.ts" ;
+  maestro:sourcePath "src/lib/maestro-query-action.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/cf5e599925ea3f662b4a58ae6fe0e7c241823588> ;
+  maestro:sha256 "fa0499940f51732c7fef714e85589a96eb05095fb91b934a8ae3befbffb4000d" ;
+  maestro:byteLength "4051"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "74"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/cf5e599925ea3f662b4a58ae6fe0e7c241823588/lib> .
+
+<https://maestro.openlinksw.com/source/directory/cf5e599925ea3f662b4a58ae6fe0e7c241823588/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/cf5e599925ea3f662b4a58ae6fe0e7c241823588/src/lib/maestro-query-action.ts> .

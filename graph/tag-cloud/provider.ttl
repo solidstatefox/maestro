@@ -142,11 +142,11 @@
     <xsl:variable name="focus-id" select="string(($focus/@id, $query/@id, 's1')[1])"/>
     <xsl:variable name="property" select="string(@property)"/>
     <xsl:variable name="node-id" select="string(@node-id)"/>
+    <xsl:variable name="target" select="($query//*[self::fct:property or self::fct:property-of][@id=$node-id])[1]"/>
     <xsl:variable name="rewritten">
       <xsl:apply-templates select="$query" mode="query-copy">
         <xsl:with-param name="view" select="$view" tunnel="yes"/>
         <xsl:with-param name="focus-id" select="$focus-id" tunnel="yes"/>
-        <xsl:with-param name="target-id" select="$node-id" tunnel="yes"/>
         <xsl:with-param name="property" select="$property" tunnel="yes"/>
         <xsl:with-param name="target" select="$target" tunnel="yes"/>
       </xsl:apply-templates>
@@ -160,7 +160,6 @@
   <xsl:template match="*" mode="query-copy">
     <xsl:param name="view" as="element()?" tunnel="yes"/>
     <xsl:param name="focus-id" as="xs:string" tunnel="yes"/>
-    <xsl:param name="target-id" as="xs:string" tunnel="yes"/>
     <xsl:param name="property" as="xs:string" tunnel="yes"/>
     <xsl:param name="target" as="element()?" tunnel="yes"/>
     <xsl:copy>

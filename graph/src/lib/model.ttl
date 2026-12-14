@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/55d4cfaefde004c07e2c87c91c5516265189bc3c/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/193bf167c3f2052807c21dad97d2a6b9cc58f56b/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/55d4cfaefde004c07e2c87c91c5516265189bc3c/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/55d4cfaefde004c07e2c87c91c5516265189bc3c> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/193bf167c3f2052807c21dad97d2a6b9cc58f56b/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/193bf167c3f2052807c21dad97d2a6b9cc58f56b> .
 
-<https://maestro.openlinksw.com/source/file/55d4cfaefde004c07e2c87c91c5516265189bc3c/src/lib/client-provider-diagnostics.ts> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/193bf167c3f2052807c21dad97d2a6b9cc58f56b/src/lib/client-provider-diagnostics.ts> a schema:SoftwareSourceCode ;
   schema:name "client-provider-diagnostics.ts" ;
   maestro:sourcePath "src/lib/client-provider-diagnostics.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/55d4cfaefde004c07e2c87c91c5516265189bc3c> ;
-  maestro:sha256 "a4afc759d360ff34ded73f948ffa67a8fdd8cc0b9bfef1affd62b782fb992bde" ;
-  maestro:byteLength "3700"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/193bf167c3f2052807c21dad97d2a6b9cc58f56b> ;
+  maestro:sha256 "412adcba024b4d5b93a8743a21c2c9718d2d65ca53c1ff76355633e99fc7d8d6" ;
+  maestro:byteLength "3710"^^<http://www.w3.org/2001/XMLSchema#integer> ;
   maestro:lineCount "69"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/55d4cfaefde004c07e2c87c91c5516265189bc3c/lib> .
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/193bf167c3f2052807c21dad97d2a6b9cc58f56b/lib> .
 
-<https://maestro.openlinksw.com/source/directory/55d4cfaefde004c07e2c87c91c5516265189bc3c/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/55d4cfaefde004c07e2c87c91c5516265189bc3c/src/lib/client-provider-diagnostics.ts> .
+<https://maestro.openlinksw.com/source/directory/193bf167c3f2052807c21dad97d2a6b9cc58f56b/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/193bf167c3f2052807c21dad97d2a6b9cc58f56b/src/lib/client-provider-diagnostics.ts> .

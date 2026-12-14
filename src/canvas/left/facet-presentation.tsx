@@ -457,6 +457,7 @@ export function FacetPresentationSurface({presentation,items,tree,onToggle,stora
           </DropdownMenuContent>
         </DropdownMenu>
       </InputGroup>
+    </div>
     <div ref={viewportRef} className="w-full min-w-0 overflow-x-auto p-px">
     <div ref={frameRef} className={`relative mx-auto min-w-0 flex-none ${resizeActive ? "outline outline-1 outline-border" : ""}`}
       style={{width:`${(frameBounds ? frameBounds.right-frameBounds.left : 420)*displayScale*frameScale(frameBounds)}px`,height:frameBounds ? `${(frameBounds.bottom-frameBounds.top)*displayScale*frameScale(frameBounds)}px`:undefined}}>

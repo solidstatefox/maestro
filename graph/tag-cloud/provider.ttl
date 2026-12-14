@@ -9,6 +9,7 @@
   mui:icon "tags" ;
   mui:accepts <gttp://ggg.maestro.ui/provider/tag-cloud-input> ;
   mui:widget <gttp://ggg.maestro.ui/widget/tag-cloud> .
+
 <gttp://ggg.maestro.ui/provider/tag-cloud-input> a mui:InputShape, sh:NodeShape ;
   sh:or (
     [ sh:property [ sh:path <http://www.w3.org/2004/02/skos/core#prefLabel> ] ]
@@ -22,5 +23,43 @@
     [ sh:property [ sh:path <http://schema.org/name> ] ]
     [ sh:property [ sh:path <http://xmlns.com/foaf/0.1/name> ] ]
   ) .
+
 <gttp://ggg.maestro.ui/widget/tag-cloud> a mui:FacetWidget ;
-  rdfs:label "Weighted tag cloud"@en .
+  rdfs:label "Weighted tag cloud"@en ;
+  mui:templateContent """<?xml version="1.0" encoding="UTF-8"?>
+<xsl:stylesheet version="3.0"
+  xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+  xmlns:math="http://www.w3.org/2005/xpath-functions/math"
+  xmlns:xs="http://www.w3.org/2001/XMLSchema"
+  exclude-result-prefixes="math xs">
+  <xsl:output method="html" omit-xml-declaration="yes"/>
+  <xsl:template match="/facet">
+    <xsl:variable name="known" select="item[number(@count) gt 0]"/>
+    <xsl:variable name="smallest" select="if (exists($known)) then min($known/@count ! xs:double(.)) else 1"/>
+    <xsl:variable name="largest" select="if (exists($known)) then max($known/@count ! xs:double(.)) else 1"/>
+    <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 p-1" aria-label="Tag cloud" aria-busy="{@busy}">
+      <xsl:if test="normalize-space(error) != ''">
+        <div class="w-full"><span role="alert" class="text-xs text-destructive"><xsl:value-of select="error"/></span></div>
+      </xsl:if>
+      <xsl:choose>
+        <xsl:when test="not(item)">
+          <span class="text-xs text-muted-foreground" role="status">
+            <xsl:choose><xsl:when test="@busy='true'">Loading tags…</xsl:when><xsl:otherwise>No tag values in the current facet scope</xsl:otherwise></xsl:choose>
+          </span>
+        </xsl:when>
+        <xsl:otherwise>
+          <xsl:for-each select="item">
+            <xsl:variable name="count" select="if (number(@count) gt 0) then xs:double(@count) else 0"/>
+            <xsl:variable name="rank" select="if ($count gt 0 and $largest gt $smallest) then min((3, floor(3 * math:log($count div $smallest + 1) div math:log($largest div $smallest + 1)))) else 1"/>
+            <button type="button" data-index="{@index}" aria-pressed="{@selected}" title="{concat(@label, ' · ', if (@count castable as xs:double) then format-number($count, '#,##0') || ' matches' else 'Count unavailable')}"
+              aria-label="{concat(@label, ': ', if (@count castable as xs:double) then format-number($count, '#,##0') || ' matches' else 'count unavailable', if (@selected='true') then ', selected' else '')}"
+              disabled="{../@busy='true'}"
+              class="{concat(('text-xs','text-sm','text-base','text-lg')[$rank + 1], ' cursor-pointer rounded px-1.5 py-0.5 leading-snug font-medium transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 ', if (@selected='true') then 'bg-accent text-accent-foreground ring-1 ring-ring' else 'text-foreground')}">
+              <xsl:value-of select="@label"/>
+            </button>
+          </xsl:for-each>
+        </xsl:otherwise>
+      </xsl:choose>
+    </div>
+  </xsl:template>
+</xsl:stylesheet>""" .

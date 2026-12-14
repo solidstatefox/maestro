@@ -311,5 +311,5 @@ if (check) {
 } else {
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, turtle, "utf8");
-  console.log("Wrote " + path.relative(ROOT, out) + " (" + quads.length + " triples, " + files.length + " TSX and " + cssFiles.length + " CSS files").");
+  console.log("Wrote " + path.relative(ROOT, out) + " (" + quads.length + " triples, " + files.length + " TSX and " + cssFiles.length + " CSS files).");
 }

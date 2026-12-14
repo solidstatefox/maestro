@@ -78,9 +78,9 @@ test("Strict Mode stop/start creates a fresh frame actor; tag resolution belongs
   const discovery=createMaestroProviderDiscoveryController();discovery.start();
   try {
     discovery.send({type:"DISCOVERY_STARTED",requestKey:"a",applicabilityKey:"p",evidenceKey:"{}"});
-    discovery.send({type:"DISCOVERY_TAGS_RESOLVED",requestKey:"a",tags:[]});assert.equal(discovery.getSnapshot().context.tagsResolved,true);
+    discovery.send({type:"DISCOVERY_PROVIDERS_RESOLVED",requestKey:"a",providers:[]});assert.equal(discovery.getSnapshot().context.providersResolved,true);
     discovery.send({type:"DISCOVERY_STARTED",requestKey:"b",applicabilityKey:"p",evidenceKey:"{}"});
-    discovery.send({type:"DISCOVERY_TAGS_RESOLVED",requestKey:"a",tags:[]});assert.equal(discovery.getSnapshot().context.tagsResolved,false);
+    discovery.send({type:"DISCOVERY_PROVIDERS_RESOLVED",requestKey:"a",providers:[]});assert.equal(discovery.getSnapshot().context.providersResolved,false);
   } finally{discovery.stop();}
 });
 test("positive preflight starts sparkle before facet data or provider selection and stays active through renderer commit",()=>{

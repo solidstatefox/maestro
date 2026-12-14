@@ -335,8 +335,6 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
     browserLogging,
     changeWidgetTimeout,
     chooseFctEndpoint,
-    resetQuery,
-    setQueryAttribute,
     clearGraph,
     clearTutorialPreview,
     controlsSheetOpen,

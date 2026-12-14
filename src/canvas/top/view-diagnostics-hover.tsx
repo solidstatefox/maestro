@@ -1,6 +1,6 @@
 "use client";
 import { ErrorDetails } from "@/components/ui/error-details";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Menu } from "@base-ui/react/menu";
 import { CircleCheck, CircleAlert, CircleX } from "lucide-react";
 import type { ProviderDiagnostic } from "@/lib/client-provider-diagnostics";
@@ -10,7 +10,8 @@ import type { ProviderDiagnostic } from "@/lib/client-provider-diagnostics";
 export function ViewDiagnosticsHover({ children, enabled, providerUris, entries, loading, error }: {
   children: ReactNode; enabled: boolean; providerUris: string[]; entries: ProviderDiagnostic[]; loading: boolean; error: string;
 }) {
-  return <Menu.Root open={enabled} onOpenChange={() => {}}>
+  const [hovered, setHovered] = useState(false);
+  return <Menu.Root open={enabled && hovered} onOpenChange={setHovered}>
     <Menu.Trigger nativeButton={false} openOnHover delay={100} closeDelay={250}
       render={<span className="inline-flex shrink-0 items-stretch">{children}</span>} />
     {enabled && <Menu.Portal>

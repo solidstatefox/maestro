@@ -1,11 +1,11 @@
-import type { ComponentPropsWithoutRef } from "react";
+import type { ComponentPropsWithoutRef, ComponentPropsWithRef } from "react";
 
 /**
  * Shared left-pane widget anatomy. This factory owns only the common shell
  * and list geometry; widget-specific data, state, events and item semantics
  * remain with the Categories, Personal facet and Graphs implementations.
  */
-export function WidgetArticle({ children, className = "", ...props }: ComponentPropsWithoutRef<"article">) {
+export function WidgetArticle({ children, className = "", ...props }: ComponentPropsWithRef<"article">) {
   return <article {...props} className={`flex min-w-0 flex-col ${className}`}>{children}</article>;
 }
 

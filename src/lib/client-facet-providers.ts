@@ -28,14 +28,14 @@ export function facetProviderDiscoveryProperties(properties: string[], queryXml 
 export async function discoverClientFacetProviders(
   input: { properties: string[]; queryXml: string; namespaceQueryXml?: string },
   signal?: AbortSignal,
-  onTags?: (approvedProviders: FacetProviderMatch[]) => void,
+  onProviders?: (approvedProviders: FacetProviderMatch[]) => void,
   onFailure?: (message: string) => void,
   onQuery?: (query: FacetDiscoveryQuery) => void,
 ): Promise<ProviderMatches> {
   const namespaceQueryXml = input.namespaceQueryXml ?? input.queryXml;
   const iriContext = fctQueryIriContext(namespaceQueryXml);
   const properties = facetProviderDiscoveryProperties(input.properties, namespaceQueryXml);
-  const empty: ProviderMatches = { tags: [] };
+  const empty: ProviderMatches = { providers: [] };
   if (!properties.length) return empty;
   const ctx = await personalContext();
   signal?.throwIfAborted();
@@ -70,7 +70,7 @@ SELECT DISTINCT ?provider ?property ?icon ?widget ?label WHERE {
   signal?.throwIfAborted();
   const approved = new Set(decisions.filter(item => item.status === "Approved").map(item => item.uri));
   const matches = candidates.filter(item => approved.has(item.uri));
-  onTags?.(matches);
+  onProviders?.(matches);
   if (input.queryXml.includes("<query") && input.queryXml.length <= 200_000) {
     const fresh = unique(matches.map(item => item.uri));
     if (fresh.length) {
@@ -83,5 +83,5 @@ SELECT DISTINCT ?provider ?property ?icon ?widget ?label WHERE {
     }
   }
   signal?.throwIfAborted();
-  return { tags: matches };
+  return { providers: matches };
 }

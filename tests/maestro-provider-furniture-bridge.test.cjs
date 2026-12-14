@@ -21,6 +21,7 @@ function bridgeFixture(){
     if(name==='./provider-workspace-furniture')return furniture;
     if(name==='./provider-facet-presentation')return facetPresentation;
     if(name==='@/lib/maestro-provider-query-executor')return {executeProviderDerivedQuery:async(query,signal,scope)=>{requests.push({query,signal,scope});return 'ok';},executeProviderEvidenceQuery:async(query,signal,scope)=>{requests.push({query,signal,scope});return {status:200};}};
+    if(name==='./fct-query-api')return {snapshotFctQueryXml:(xml,plane)=>`<clone plane="${plane}"/>`};
     if(name==='@/lib/facet-decoration-contract')return {publishXsltFacetDecorations(){},resetFacetDecorations(){}};
     if(name==='@/canvas/utils/fct-response')return {mergeValuesQueryClone:()=>'<query/>'};
     if(name==='@/lib/client-query-cache')return {cachedFetchFct:async(url,init)=>{projectionRequests.push({url,signal:init.signal});return await new Promise((resolve,reject)=>{const abort=()=>reject(new DOMException('Projection aborted','AbortError'));if(init.signal.aborted)abort();else init.signal.addEventListener('abort',abort,{once:true});});}};
@@ -122,4 +123,10 @@ test('Map value projection uses the registered mount lease and composes request 
   assert.equal(projectionRequests.length,2);
   mount.abort();
   await assert.rejects(cancelledByMount,/aborted/i);
+});
+
+test('provider scripts can create a detached FCT clone before executing a derived query',async()=>{
+  const {api}=bridgeFixture();
+  assert.equal(api.cloneQuery('<query/>'),'<clone plane="data"/>');
+  assert.equal(api.cloneQuery('<query/>','exact'),'<clone plane="exact"/>');
 });

@@ -30,7 +30,7 @@ export function usePersonalFacetProviders(
   activity: FacetProviderActivity;
   participating: ReadonlySet<string>;
   potential: ReadonlySet<string>;
-  tagsResolved: boolean;
+  providersResolved: boolean;
   discoveryQueries: readonly FacetDiscoveryQuery[];
 } {
   const propertiesKey = [...new Set(properties)].sort().join("\n");
@@ -118,7 +118,7 @@ export function usePersonalFacetProviders(
     activity: { attempt, queued, discovering: selected.phase === "discovering" },
     participating,
     potential: new Set(snapshot.context.requestKey === requestKey ? snapshot.context.positiveProperties : []),
-    tagsResolved: snapshot.context.requestKey === requestKey && snapshot.context.tagsResolved,
+    providersResolved: snapshot.context.requestKey === requestKey && snapshot.context.providersResolved,
     discoveryQueries: requestKey && snapshot.context.requestKey === requestKey ? snapshot.context.discoveryQueries : [],
   };
 }

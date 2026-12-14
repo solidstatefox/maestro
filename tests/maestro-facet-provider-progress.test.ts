@@ -58,7 +58,7 @@ test("lookup is hidden; approved renderer -> commit is continuous; old renders a
     actor.send({type:"SYNC",input:input({attempt:"2",discovering:false,renderer:"b/provider"})});assert.ok(actor.getSnapshot().matches("idle"));
   } finally {actor.stop();}
 });
-test("batched Personal facets settle independently, including an early Tag Cloud, no match and cancellation",()=>{
+test("batched Personal facets settle independently, including an early generic provider, no match and cancellation",()=>{
   const tag=createActor(facetProviderProgressMachine),ordinary=createActor(facetProviderProgressMachine);tag.start();ordinary.start();
   try {
     for(const actor of [tag,ordinary]){actor.send({type:"SYNC",input:input()});assert.ok(actor.getSnapshot().matches("idle"));}
@@ -66,12 +66,12 @@ test("batched Personal facets settle independently, including an early Tag Cloud
     tag.send({type:"SYNC",input:input({discovering:false,renderer:"tag"})});
     assert.ok(tag.getSnapshot().matches("idle"));assert.ok(ordinary.getSnapshot().matches("idle"));
     ordinary.send({type:"SYNC",input:input({discovering:false})});assert.ok(ordinary.getSnapshot().matches("idle"));
-    ordinary.send({type:"SYNC",input:input({attempt:"2",renderer:"numeric"})});assert.ok(ordinary.getSnapshot().matches("animating"));
+    ordinary.send({type:"SYNC",input:input({attempt:"2",renderer:"facet-widget"})});assert.ok(ordinary.getSnapshot().matches("animating"));
     ordinary.send({type:"SYNC",input:input({attempt:"2",enabled:false})});assert.ok(ordinary.getSnapshot().matches("idle"));
-    ordinary.send({type:"SYNC",input:input({attempt:"2",renderer:"numeric"})});assert.ok(ordinary.getSnapshot().matches("idle"));
+    ordinary.send({type:"SYNC",input:input({attempt:"2",renderer:"facet-widget"})});assert.ok(ordinary.getSnapshot().matches("idle"));
   }finally{tag.stop();ordinary.stop();}
 });
-test("Strict Mode stop/start creates a fresh frame actor; tag resolution belongs to the exact discovery",()=>{
+test("Strict Mode stop/start creates a fresh frame actor; provider resolution belongs to the exact discovery",()=>{
   const progress=createFacetProviderProgressController();progress.start();
   progress.send({type:"SYNC",input:input({renderer:"approved/provider"})});assert.ok(progress.getSnapshot().matches("animating"));
   progress.stop();assert.ok(progress.getSnapshot().matches("idle"));progress.start();assert.ok(progress.getSnapshot().matches("idle"));progress.stop();

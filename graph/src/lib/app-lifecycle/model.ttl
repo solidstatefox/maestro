@@ -3,32 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/4e8a5646a9ba8500e09dce3f2e5190a157a90612/lib/app-lifecycle> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/adefbd63eb50a0778867a286649a52db448f6ec5/lib/app-lifecycle> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib/app-lifecycle" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/4e8a5646a9ba8500e09dce3f2e5190a157a90612/lib/app-lifecycle> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/4e8a5646a9ba8500e09dce3f2e5190a157a90612> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/adefbd63eb50a0778867a286649a52db448f6ec5/lib/app-lifecycle> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/adefbd63eb50a0778867a286649a52db448f6ec5> .
 
-<https://maestro.openlinksw.com/source/file/4e8a5646a9ba8500e09dce3f2e5190a157a90612/src/lib/app-lifecycle/pending-approvals.ts> a schema:SoftwareSourceCode ;
-  schema:name "pending-approvals.ts" ;
-  maestro:sourcePath "src/lib/app-lifecycle/pending-approvals.ts" ;
+<https://maestro.openlinksw.com/source/file/adefbd63eb50a0778867a286649a52db448f6ec5/src/lib/app-lifecycle/query-view-ownership.ts> a schema:SoftwareSourceCode ;
+  schema:name "query-view-ownership.ts" ;
+  maestro:sourcePath "src/lib/app-lifecycle/query-view-ownership.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/4e8a5646a9ba8500e09dce3f2e5190a157a90612> ;
-  maestro:sha256 "9dfe83c03bf464ba2fa228d81eb83a256f5ed22362dca06dfe0486a819f3cdb9" ;
-  maestro:byteLength "6485"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "112"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/4e8a5646a9ba8500e09dce3f2e5190a157a90612/lib/app-lifecycle> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/adefbd63eb50a0778867a286649a52db448f6ec5> ;
+  maestro:sha256 "2e75394c2f38a490c8e0bd12ad3712f9c249fc051d85f8d1645a2d0c1e54a397" ;
+  maestro:byteLength "38488"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "561"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/adefbd63eb50a0778867a286649a52db448f6ec5/lib/app-lifecycle> .
 
-<https://maestro.openlinksw.com/source/directory/4e8a5646a9ba8500e09dce3f2e5190a157a90612/lib/app-lifecycle> prov:hadMember <https://maestro.openlinksw.com/source/file/4e8a5646a9ba8500e09dce3f2e5190a157a90612/src/lib/app-lifecycle/pending-approvals.ts> .
-<https://maestro.openlinksw.com/source/file/4e8a5646a9ba8500e09dce3f2e5190a157a90612/src/lib/app-lifecycle/restored-view-entry.ts> a schema:SoftwareSourceCode ;
-  schema:name "restored-view-entry.ts" ;
-  maestro:sourcePath "src/lib/app-lifecycle/restored-view-entry.ts" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/4e8a5646a9ba8500e09dce3f2e5190a157a90612> ;
-  maestro:sha256 "5974b39a44ff83a27c9da0957dc8ade4bc0a3d0f56e8a8f1339441da79cee40a" ;
-  maestro:byteLength "5645"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "98"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/4e8a5646a9ba8500e09dce3f2e5190a157a90612/lib/app-lifecycle> .
-
-<https://maestro.openlinksw.com/source/directory/4e8a5646a9ba8500e09dce3f2e5190a157a90612/lib/app-lifecycle> prov:hadMember <https://maestro.openlinksw.com/source/file/4e8a5646a9ba8500e09dce3f2e5190a157a90612/src/lib/app-lifecycle/restored-view-entry.ts> .
+<https://maestro.openlinksw.com/source/directory/adefbd63eb50a0778867a286649a52db448f6ec5/lib/app-lifecycle> prov:hadMember <https://maestro.openlinksw.com/source/file/adefbd63eb50a0778867a286649a52db448f6ec5/src/lib/app-lifecycle/query-view-ownership.ts> .

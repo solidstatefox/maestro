@@ -472,7 +472,6 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                           const isZeroCount = groupedCount === 0;
                           const valueInputId = `personal-facet-value-${personalWidgets.indexOf(widget)}-${valueIndex}`;
                           const valueLabel = value.title || (value.termType === "uri" ? toLabel(value.uri, "OBJECT") : value.uri);
-                          const numericFormatted = numericLabelByLexical.has(value.uri) && valueLabel !== value.uri;
                           const imageSource = imageFacetSource(value);
                           const imageValue = Boolean(imageSource);
                           return (

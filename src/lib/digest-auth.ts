@@ -40,7 +40,7 @@ export function digestAuthorizationDiagnostics(authorization:string|null,record:
   const username=read("username"),nc=read("nc");
   return {
     present:Boolean(authorization),
-    scheme:authorization?.match(/^\\s*([A-Za-z][A-Za-z0-9_-]*)/)?.[1]??null,
+    scheme:authorization?.match(/^\s*([A-Za-z][A-Za-z0-9_-]*)/)?.[1]??null,
     usernameMatchesSession:record&&username!==null?username===record.username:null,
     realm:read("realm"),algorithm:read("algorithm"),qop:read("qop"),uri:read("uri"),
     noncePresent:Boolean(read("nonce")),cnoncePresent:Boolean(read("cnonce")),
@@ -57,7 +57,7 @@ export function digestChallengeDiagnostics(challenge:string|null):{
   present:boolean;scheme:string|null;realm:string|null;algorithm:string|null;qop:string|null;stale:boolean|null
 } {
   if(!challenge)return {present:false,scheme:null,realm:null,algorithm:null,qop:null,stale:null};
-  const scheme=/^\\s*([A-Za-z][A-Za-z0-9_-]*)/.exec(challenge)?.[1]??null;
+  const scheme=/^\s*([A-Za-z][A-Za-z0-9_-]*)/.exec(challenge)?.[1]??null;
   const read=(name:string)=>DigestClient.parse(challenge,name)??null;
   const stale=read("stale");
   return {present:true,scheme,realm:read("realm"),algorithm:read("algorithm"),qop:read("qop"),stale:stale===null?null:stale.toLowerCase()==="true"};

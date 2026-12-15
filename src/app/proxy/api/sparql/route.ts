@@ -483,8 +483,8 @@ async function handlePost(request: Request) {
           try {
             const parsedEndpoint = new URL(endpointValue);
             if (["http:", "https:"].includes(parsedEndpoint.protocol) && !parsedEndpoint.username &&
-                !parsedEndpoint.password && !parsedEndpoint.hash && parsedEndpoint.href === endpointValue &&
-                permittedGraphServerTarget(endpointValue)) normalizedEndpoint = parsedEndpoint.href;
+                !parsedEndpoint.password && !parsedEndpoint.hash && parsedEndpoint.href === endpointValue)
+              normalizedEndpoint = parsedEndpoint.href;
           } catch { /* invalid endpoint is rejected below */ }
           if (!/^[a-f0-9-]{36}$/i.test(id) || !normalizedEndpoint ||
               !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(created) ||

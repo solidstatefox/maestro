@@ -4,7 +4,6 @@ import { resolveOpenApiOperation } from "@/lib/openapi-registry";
 import { validateOpenAiChatPayload } from "@/lib/openai-chat-completions";
 import { getCourtesyGraphServerDigest, getCourtesyGraphServerSnapshot } from "@/lib/personal-sparql";
 import { openProxyQueryTelemetry } from "@/lib/proxy-query-telemetry";
-import { processUriObservationBatch } from "@/lib/uri-observation-service";
 
 // OTC survey streams use the same approved service transport.
 export const maxDuration = 300;
@@ -75,8 +74,6 @@ export async function POST(request: Request): Promise<Response> {
         return NextResponse.json({digest:snapshot.digest,changed:true,endpoints:snapshot.endpoints},
           {headers:{"Cache-Control":"no-store"}});
       }
-      if (operation.operationId === "recordUriObservations")
-        return processUriObservationBatch(request, body.payload);
       return NextResponse.json({error:"Unknown local OpenAPI operation"},{status:404});
     }
     // OpenAPI paths contain URI-template variables. Validate each requested

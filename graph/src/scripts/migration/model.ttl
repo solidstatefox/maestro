@@ -1,0 +1,22 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix schema: <https://schema.org/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
+
+<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/scripts/migration> a prov:Collection, schema:DataCatalog ;
+  maestro:sourceDirectory "src/scripts/migration" ;
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/scripts/migration> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> .
+
+<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/scripts/migration/round5-static-graph-seed.mjs> a schema:SoftwareSourceCode ;
+  schema:name "round5-static-graph-seed.mjs" ;
+  maestro:sourcePath "src/scripts/migration/round5-static-graph-seed.mjs" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "JavaScript module" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
+  maestro:sha256 "ea782e808d997885f0c1994767395eceb45c863651db38491ace2c48a94d5faa" ;
+  maestro:byteLength "3232"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "50"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/scripts/migration> .
+
+<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/scripts/migration> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/scripts/migration/round5-static-graph-seed.mjs> .

@@ -3,20 +3,176 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/d162da83463ede9e84968e5d44990c95de87de96/lib/app-lifecycle> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib/app-lifecycle" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/d162da83463ede9e84968e5d44990c95de87de96/lib/app-lifecycle> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/d162da83463ede9e84968e5d44990c95de87de96> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> .
 
-<https://maestro.openlinksw.com/source/file/d162da83463ede9e84968e5d44990c95de87de96/src/lib/app-lifecycle/query-view-ownership.ts> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/app-lifecycle/actor-query-authority.ts> a schema:SoftwareSourceCode ;
+  schema:name "actor-query-authority.ts" ;
+  maestro:sourcePath "src/lib/app-lifecycle/actor-query-authority.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
+  maestro:sha256 "8ab28adf5d49b4310a3248fcb2795ec72c6aba543108c822aa291c0798e674ee" ;
+  maestro:byteLength "2883"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "45"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> .
+
+<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/app-lifecycle/actor-query-authority.ts> .
+<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/app-lifecycle/bookmark-metadata.ts> a schema:SoftwareSourceCode ;
+  schema:name "bookmark-metadata.ts" ;
+  maestro:sourcePath "src/lib/app-lifecycle/bookmark-metadata.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
+  maestro:sha256 "b86f604f77cbc1e9ad91a63c4027fc29f7b07edb978743d6537059dc8308eb5e" ;
+  maestro:byteLength "4741"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "37"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> .
+
+<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/app-lifecycle/bookmark-metadata.ts> .
+<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/app-lifecycle/facet-requests.ts> a schema:SoftwareSourceCode ;
+  schema:name "facet-requests.ts" ;
+  maestro:sourcePath "src/lib/app-lifecycle/facet-requests.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
+  maestro:sha256 "c5495ca2a07f375df29a15205233b98cb05de48e66f6bc6bc0db5df42b5cc1af" ;
+  maestro:byteLength "11863"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "164"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> .
+
+<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/app-lifecycle/facet-requests.ts> .
+<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/app-lifecycle/kind-discovery.ts> a schema:SoftwareSourceCode ;
+  schema:name "kind-discovery.ts" ;
+  maestro:sourcePath "src/lib/app-lifecycle/kind-discovery.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
+  maestro:sha256 "3ed1672beb4058593815d9a51c2dcc5f12d7648b65adfc70ed3ca0cb9448edb6" ;
+  maestro:byteLength "3820"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "55"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> .
+
+<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/app-lifecycle/kind-discovery.ts> .
+<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/app-lifecycle/pending-approvals.ts> a schema:SoftwareSourceCode ;
+  schema:name "pending-approvals.ts" ;
+  maestro:sourcePath "src/lib/app-lifecycle/pending-approvals.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
+  maestro:sha256 "9dfe83c03bf464ba2fa228d81eb83a256f5ed22362dca06dfe0486a819f3cdb9" ;
+  maestro:byteLength "6485"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "112"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> .
+
+<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/app-lifecycle/pending-approvals.ts> .
+<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/app-lifecycle/provider-catalog.ts> a schema:SoftwareSourceCode ;
+  schema:name "provider-catalog.ts" ;
+  maestro:sourcePath "src/lib/app-lifecycle/provider-catalog.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
+  maestro:sha256 "9fd63d7eeb530b9518b738a8cc73d942ca853e2d8d2ed81162cc1e969aab9608" ;
+  maestro:byteLength "9738"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "122"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> .
+
+<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/app-lifecycle/provider-catalog.ts> .
+<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/app-lifecycle/providers.ts> a schema:SoftwareSourceCode ;
+  schema:name "providers.ts" ;
+  maestro:sourcePath "src/lib/app-lifecycle/providers.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
+  maestro:sha256 "80604bc2171236ffa8b6cfe5b3a72bc24ca35701c70d3d59102829c07a737819" ;
+  maestro:byteLength "11431"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "221"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> .
+
+<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/app-lifecycle/providers.ts> .
+<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/app-lifecycle/query-context.ts> a schema:SoftwareSourceCode ;
+  schema:name "query-context.ts" ;
+  maestro:sourcePath "src/lib/app-lifecycle/query-context.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
+  maestro:sha256 "7f74fdb92830249dfb31d58178b3f96dbdba33a4ab348ce72954b23713134a10" ;
+  maestro:byteLength "4909"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "54"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> .
+
+<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/app-lifecycle/query-context.ts> .
+<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/app-lifecycle/query-view-ownership.ts> a schema:SoftwareSourceCode ;
   schema:name "query-view-ownership.ts" ;
   maestro:sourcePath "src/lib/app-lifecycle/query-view-ownership.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/d162da83463ede9e84968e5d44990c95de87de96> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
   maestro:sha256 "62614b65f639874360351fc2203e42a22be99c55e135eed3aed27622e443b6c3" ;
   maestro:byteLength "38679"^^<http://www.w3.org/2001/XMLSchema#integer> ;
   maestro:lineCount "562"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/d162da83463ede9e84968e5d44990c95de87de96/lib/app-lifecycle> .
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> .
 
-<https://maestro.openlinksw.com/source/directory/d162da83463ede9e84968e5d44990c95de87de96/lib/app-lifecycle> prov:hadMember <https://maestro.openlinksw.com/source/file/d162da83463ede9e84968e5d44990c95de87de96/src/lib/app-lifecycle/query-view-ownership.ts> .
+<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/app-lifecycle/query-view-ownership.ts> .
+<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/app-lifecycle/record-session.ts> a schema:SoftwareSourceCode ;
+  schema:name "record-session.ts" ;
+  maestro:sourcePath "src/lib/app-lifecycle/record-session.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
+  maestro:sha256 "fb487ceb7e4920d0e7e89dbfb05d31b87d0fb0d01656ebd8dc02e2f6ea25efe1" ;
+  maestro:byteLength "8923"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "162"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> .
+
+<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/app-lifecycle/record-session.ts> .
+<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/app-lifecycle/restored-view-entry.ts> a schema:SoftwareSourceCode ;
+  schema:name "restored-view-entry.ts" ;
+  maestro:sourcePath "src/lib/app-lifecycle/restored-view-entry.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
+  maestro:sha256 "5974b39a44ff83a27c9da0957dc8ade4bc0a3d0f56e8a8f1339441da79cee40a" ;
+  maestro:byteLength "5645"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "98"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> .
+
+<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/app-lifecycle/restored-view-entry.ts> .
+<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/app-lifecycle/root-breadcrumb.ts> a schema:SoftwareSourceCode ;
+  schema:name "root-breadcrumb.ts" ;
+  maestro:sourcePath "src/lib/app-lifecycle/root-breadcrumb.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
+  maestro:sha256 "329548c9173071d50134100e093a74e934471c36c69ba7f403fc4e24b433d7c1" ;
+  maestro:byteLength "6541"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "150"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> .
+
+<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/app-lifecycle/root-breadcrumb.ts> .
+<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/app-lifecycle/view-contribution-registry.ts> a schema:SoftwareSourceCode ;
+  schema:name "view-contribution-registry.ts" ;
+  maestro:sourcePath "src/lib/app-lifecycle/view-contribution-registry.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
+  maestro:sha256 "245c8ea8f0f0adc138e34982f7ff28874e061560e7e07937381ed188e69b8d1a" ;
+  maestro:byteLength "3921"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "112"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> .
+
+<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/app-lifecycle/view-contribution-registry.ts> .
+<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/app-lifecycle/view-discovery.ts> a schema:SoftwareSourceCode ;
+  schema:name "view-discovery.ts" ;
+  maestro:sourcePath "src/lib/app-lifecycle/view-discovery.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
+  maestro:sha256 "4da6a6cb5ba17519f60474fc12ac423b0c1a04797ff5d7b6f094b4943d2cd4a7" ;
+  maestro:byteLength "6760"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "74"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> .
+
+<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/app-lifecycle> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/app-lifecycle/view-discovery.ts> .

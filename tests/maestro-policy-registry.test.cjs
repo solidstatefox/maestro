@@ -31,6 +31,7 @@ test('registry cache-miss loaders retain the initiating live XState actor author
 test('Analyze provider policy loading is registry-backed and GraphServerMetadata logs IndexedDB state before proxy reads',()=>{
  const provider=fs.readFileSync('src/lib/client-provider-validation.ts','utf8');
  const metadata=fs.readFileSync('src/lib/server-metadata.ts','utf8');
+ const proxyDebug=fs.readFileSync('src/lib/proxy-debug-server.ts','utf8');
  assert.match(provider,/getOrLoadPolicyRegistry\("policy",preparedIdentity,`shape-closure:\$\{shape\}`/);
  assert.match(provider,/readClientShaclShapeTriples\(shape,sharedSignal,scope,ctx,undefined,preparedIdentity,300_000\)/);
  assert.match(metadata,/const GRAPH_METADATA_INDEXEDDB_DIAGNOSTIC = "STATE OF THE INDEXDB GRAPHMETADATA"/);
@@ -39,4 +40,8 @@ test('Analyze provider policy loading is registry-backed and GraphServerMetadata
  assert.ok(diagnostic>=0 && request>diagnostic);
  assert.match(metadata,/maestroStorageGetPersistent\(indexedDbKey, true\)/);
  assert.match(metadata,/value-before-request/);
+ assert.match(metadata,/graphServerMetadataIndexedDbValue: indexedDbValue/);
+ assert.match(proxyDebug,/const GRAPH_METADATA_INDEXEDDB_DIAGNOSTIC = "STATE OF THE INDEXDB GRAPHMETADATA"/);
+ assert.ok(proxyDebug.indexOf('proxyLog("info", GRAPH_METADATA_INDEXEDDB_DIAGNOSTIC)') < proxyDebug.indexOf('proxyLog("info", "proxy.request.graph-server-metadata"'));
+ assert.match(proxyDebug,/indexedDbValue: typeof body\?\.graphServerMetadataIndexedDbValue/);
 });

@@ -17,14 +17,14 @@ const binding=t=>({type:t.termType==='NamedNode'?'uri':t.termType==='BlankNode'?
 const snapshot=triples=>[...triples.map(t=>({s:binding(t.subject),p:binding(t.predicate),o:binding(t.object)})),{total:term(String(triples.length),'literal')}];
 const initSignal=new AbortController().signal;
 const load=(file,imports={},globals={})=>{const mod={exports:{}};const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;vm.runInNewContext(code,{module:mod,exports:mod.exports,require:id=>{if(id in imports)return imports[id];if(id==='../graph/graph-registry.json')return {default:{'state-machines':'{base}/state-machines','status':'{base}/status','shacl-policies':'{base}/shacl/policies','appbar':'{base}/appbar','bookmarks':'{base}#bookmarks','history':'{base}#history','ontology-cache':'{base}/ontology-cache','graphs':'{base}/graph','builder':'{base}/builder','void':'{base}/void','observations':'{base}/observations','server-status':'{base}/graph/server-status','kinds':'{base}/kinds','otc-transcoders':'{base}/otc/transcoders','policy-approvals':'{base}#policy-approvals','ontology':'{base}/ontology','graph-servers':'{base}/graph/servers','tensor':'{base}/tensor','index':'{base}/index'}};throw Error('Unexpected dependency '+id)},crypto:webcrypto,TextEncoder,AbortSignal,...globals},{filename:file});return mod.exports;};
-function fixture({failRead=false,failWrite=false,failManagedDelete=false,wrongTemplate=false,tensor=false,actual=[],incomplete=false}={}) {
- const graph=tensor?base+'/tensor':base+'/shacl/policies';
- const triples=tensor?[triple('urn:seed:metric',rdf+'type',named(mui+'DistanceFunction')),triple('urn:seed:metric',mui+'tensorParameter',named('urn:seed:parameter')),triple('urn:seed:parameter',mui+'tensorParameterName',lit('scale'))]:globalTriples;
+function fixture({failRead=false,failWrite=false,failManagedDelete=false,wrongTemplate=false,tensor=false,builder=false,actual=[],incomplete=false}={}) {
+ const graph=tensor?base+'/tensor':builder?base+'/builder':base+'/shacl/policies';
+ const triples=tensor?[triple('urn:seed:metric',rdf+'type',named(mui+'DistanceFunction')),triple('urn:seed:metric',mui+'tensorParameter',named('urn:seed:parameter')),triple('urn:seed:parameter',mui+'tensorParameterName',lit('scale'))]:builder?[]:globalTriples;
  const calls=[],writes=[],fetches=[];let marker='',desired='',invalidations=0;
  const session={username:'user',graphPrefix:prefix};
  const ctx={session,base,addr:base+'@https://example.test/sparql-auth'};
  const registry={SHACL_POLICIES:'shacl/policies',ONTOLOGY_CACHE:'ontology-cache',STATE_MACHINES:'state-machines',OTC_TRANSCODERS:'otc/transcoders',GRAPHS:'graphs',TENSOR:'tensor'};
- const doc={file:'example.ttl',destination:tensor?'tensor':'shacl-policies',digest:'sha256:'+'a'.repeat(64),triples};
+ const doc={file:builder?'sparql/builders.ttl':'example.ttl',destination:tensor?'tensor':builder?'builder':'shacl-policies',digest:'sha256:'+'a'.repeat(64),triples};
  const guard=load('src/lib/personal-update-graph-guard.ts',{'../constants':load('src/constants.ts')});
  const readGuard=load('src/lib/sparql-read-guard.ts');
  const api=load('src/lib/client-graph-seed.ts',{
@@ -187,3 +187,30 @@ test('Tensor uses the same cached assets, managed slots, actual verification and
  const deletes=f.api.managedSeedUpdates(plan,graph,snapshot([a,b])).deletes;
  assert.equal(deletes.length,2);assert.ok(deletes.every(q=>Buffer.byteLength(q)<=max));
  });
+
+test('builder seed removes renamed template resources but preserves external graph resources',async()=>{
+ const f=fixture({builder:true}),plan=await f.prepare();
+ const ns='https://w3id.org/maestro/sparql-builder#',profile=ns+'Sparql11',old=ns+'TextMatchPortable',fresh=ns+'TextSearchPortable';
+ plan.documents[0].triples=[
+  triple(profile,ns+'template',named(fresh)),
+  triple(fresh,rdf+'type',named(ns+'Template')),
+  triple(fresh,ns+'method',lit('buildTextSearch')),
+  triple(fresh,ns+'operation',named(ns+'PortableTextSearch')),
+  triple(fresh,ns+'default',lit('true')),
+ ];
+ const actual=[
+  triple(profile,ns+'template',named(old)),
+  triple(old,rdf+'type',named(ns+'Template')),
+  triple(old,ns+'method',lit('buildTextMatch')),
+  triple(old,ns+'operation',named(ns+'PortableSubstringMatch')),
+  triple(old,ns+'default',lit('true')),
+  triple('urn:user:custom',rdf+'type',named(ns+'Template')),
+ ];
+ const result=f.api.managedSeedUpdates(plan,graph,snapshot(actual));
+ const deletes=result.deletes.join('\\n'),inserts=result.inserts.join('\\n');
+ assert.match(deletes,/TextMatchPortable/);
+ assert.match(deletes,/buildTextMatch/);
+ assert.doesNotMatch(deletes,/urn:user:custom/);
+ assert.match(inserts,/TextSearchPortable/);
+ assert.doesNotMatch(inserts,/TextMatchPortable/);
+});

@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/d68b7238efd92e505f3ef93c5680bbbabd4032c9/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/9a472f89d84a2701a79ef832936630474aa46a94/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/d68b7238efd92e505f3ef93c5680bbbabd4032c9/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/d68b7238efd92e505f3ef93c5680bbbabd4032c9> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/9a472f89d84a2701a79ef832936630474aa46a94/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/9a472f89d84a2701a79ef832936630474aa46a94> .
 
-<https://maestro.openlinksw.com/source/file/d68b7238efd92e505f3ef93c5680bbbabd4032c9/src/lib/client-personal-sparql.ts> a schema:SoftwareSourceCode ;
-  schema:name "client-personal-sparql.ts" ;
-  maestro:sourcePath "src/lib/client-personal-sparql.ts" ;
+<https://maestro.openlinksw.com/source/file/9a472f89d84a2701a79ef832936630474aa46a94/src/lib/client-graph-server-status-history.ts> a schema:SoftwareSourceCode ;
+  schema:name "client-graph-server-status-history.ts" ;
+  maestro:sourcePath "src/lib/client-graph-server-status-history.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/d68b7238efd92e505f3ef93c5680bbbabd4032c9> ;
-  maestro:sha256 "ef8e1e1af9f0d1fd453537acadf51c7e080c608256f467d68751ad383986b7f2" ;
-  maestro:byteLength "18973"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "223"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/d68b7238efd92e505f3ef93c5680bbbabd4032c9/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/9a472f89d84a2701a79ef832936630474aa46a94> ;
+  maestro:sha256 "def1946ee7515d460d8cd1062b2ccb1bff010950cf5200d16d02b30d5280d2bc" ;
+  maestro:byteLength "10453"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "160"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/9a472f89d84a2701a79ef832936630474aa46a94/lib> .
 
-<https://maestro.openlinksw.com/source/directory/d68b7238efd92e505f3ef93c5680bbbabd4032c9/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/d68b7238efd92e505f3ef93c5680bbbabd4032c9/src/lib/client-personal-sparql.ts> .
+<https://maestro.openlinksw.com/source/directory/9a472f89d84a2701a79ef832936630474aa46a94/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/9a472f89d84a2701a79ef832936630474aa46a94/src/lib/client-graph-server-status-history.ts> .

@@ -1,0 +1,22 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix schema: <https://schema.org/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
+
+<https://maestro.openlinksw.com/source/directory/2b8a5ca6b3c87c5104a745529568e958fda9d399/canvas/diagnostics> a prov:Collection, schema:DataCatalog ;
+  maestro:sourceDirectory "src/canvas/diagnostics" ;
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/2b8a5ca6b3c87c5104a745529568e958fda9d399/canvas/diagnostics> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/2b8a5ca6b3c87c5104a745529568e958fda9d399> .
+
+<https://maestro.openlinksw.com/source/file/2b8a5ca6b3c87c5104a745529568e958fda9d399/src/canvas/diagnostics/use-maestro-access.ts> a schema:SoftwareSourceCode ;
+  schema:name "use-maestro-access.ts" ;
+  maestro:sourcePath "src/canvas/diagnostics/use-maestro-access.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/2b8a5ca6b3c87c5104a745529568e958fda9d399> ;
+  maestro:sha256 "0ae6a6fb5088d0a0968916906860421d92d037e00d950e66d4e3380dde41d2fa" ;
+  maestro:byteLength "6524"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "108"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/2b8a5ca6b3c87c5104a745529568e958fda9d399/canvas/diagnostics> .
+
+<https://maestro.openlinksw.com/source/directory/2b8a5ca6b3c87c5104a745529568e958fda9d399/canvas/diagnostics> prov:hadMember <https://maestro.openlinksw.com/source/file/2b8a5ca6b3c87c5104a745529568e958fda9d399/src/canvas/diagnostics/use-maestro-access.ts> .

@@ -96,8 +96,8 @@ export async function readClientShaclShapeTriples(shapeUri: string, signal: Abor
   context?:PersonalContext, operationClockId?: string, cacheRevision = ""): Promise<BindingRow[]> {
   if (!goodIri(shapeUri)) throw new Error("Invalid SHACL shape IRI.");
   const ctx = context ?? await personalContext();
-  const identity = personalShaclCacheScope(ctx);
-  const key = JSON.stringify([shapeUri,cacheRevision]);
+  const identity = JSON.stringify([personalShaclCacheScope(ctx),shapeUri]);
+  const key = cacheRevision || "shape-closure";
   return getOrLoadPolicyRegistry("policy",identity,key,async sharedSignal=>{
     const shapesGraph = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`;
     if (!goodIri(shapesGraph)) throw new Error("Invalid personal SHACL graph IRI.");

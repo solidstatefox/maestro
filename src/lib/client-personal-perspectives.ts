@@ -109,8 +109,8 @@ export async function discoverMatchedClientPerspectives(
   if (!requested.length && !contextual.length) return [];
   const ctx = await personalContext();
   const shapes = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`, ontology = `${resolveGraph(GRAPH.ONTOLOGY_CACHE, ctx.base)}`;
-  const candidateIdentity = JSON.stringify([personalShaclCacheScope(ctx),requested,contextual,queryXml]);
-  const providers = await getOrLoadPolicyRegistry("query",candidateIdentity,"record-matched-perspective-candidates",async sharedSignal=>{
+  const candidateIdentity = JSON.stringify([personalShaclCacheScope(ctx),record,history??"",requested,contextual,queryXml]);
+  const providers = await getOrLoadPolicyRegistry("record",candidateIdentity,"record-matched-perspective-candidates",async sharedSignal=>{
     const accepted = requested.length ? await acceptedPerspectiveClasses(ctx, ontology, requested, sharedSignal) : [];
     const candidates = requested.length ? await selectPersonal(`PREFIX mui: <${MUI}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
     SELECT DISTINCT ?provider ?kind ?target ?stylesheet WHERE { GRAPH <${shapes}> {

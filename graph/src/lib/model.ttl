@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/7547826a446253ac83ed7029804e580ebe7a2b35/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/b1606de33e6fdbab86ccad10e5eb30d7effdd034/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/7547826a446253ac83ed7029804e580ebe7a2b35/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/7547826a446253ac83ed7029804e580ebe7a2b35> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/b1606de33e6fdbab86ccad10e5eb30d7effdd034/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/b1606de33e6fdbab86ccad10e5eb30d7effdd034> .
 
-<https://maestro.openlinksw.com/source/file/7547826a446253ac83ed7029804e580ebe7a2b35/src/lib/client-graph-seed.ts> a schema:SoftwareSourceCode ;
-  schema:name "client-graph-seed.ts" ;
-  maestro:sourcePath "src/lib/client-graph-seed.ts" ;
+<https://maestro.openlinksw.com/source/file/b1606de33e6fdbab86ccad10e5eb30d7effdd034/src/lib/digest-auth.ts> a schema:SoftwareSourceCode ;
+  schema:name "digest-auth.ts" ;
+  maestro:sourcePath "src/lib/digest-auth.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/7547826a446253ac83ed7029804e580ebe7a2b35> ;
-  maestro:sha256 "989eba70cd93f9c572a342fb1c0fc89804be186e65143ba573a9016fb87754a5" ;
-  maestro:byteLength "29451"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "433"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/7547826a446253ac83ed7029804e580ebe7a2b35/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/b1606de33e6fdbab86ccad10e5eb30d7effdd034> ;
+  maestro:sha256 "08b9452d2a4a16b5255c1c90564b0f2cec5e5375a025f668a9d667bee2af5c98" ;
+  maestro:byteLength "4248"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "62"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/b1606de33e6fdbab86ccad10e5eb30d7effdd034/lib> .
 
-<https://maestro.openlinksw.com/source/directory/7547826a446253ac83ed7029804e580ebe7a2b35/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/7547826a446253ac83ed7029804e580ebe7a2b35/src/lib/client-graph-seed.ts> .
+<https://maestro.openlinksw.com/source/directory/b1606de33e6fdbab86ccad10e5eb30d7effdd034/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/b1606de33e6fdbab86ccad10e5eb30d7effdd034/src/lib/digest-auth.ts> .

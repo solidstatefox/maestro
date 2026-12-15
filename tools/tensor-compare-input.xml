@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<query xmlns="http://openlinksw.com/services/facets/1.0" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" xmlns:ns1="http://dbpedia.org/ontology/" xmlns:ns2="http://schema.org/" xmlns:ns3="http://dbpedia.org/property/" xmlns:ns4="http://dbpedia.org/resource/" xmlns:xsd="http://www.w3.org/2001/XMLSchema#" xmlns:ns5="gttp://ggg.maestro.ecosys/ns/ui#" xmlns:ns6="http://dbpedia.org/datatype/" inference="" same-as="" addr="$ALL$@https://vec.demo.openlinksw.com/sparql" id="a" ctr="b8" uctr="a" rctr="o" classTree="true" version="0.8">
+  <text property="rdfs:label" id="d">John</text>
+  <class iri="ns1:Politician" id="e"></class>
+  <class iri="ns2:Person" id="f"></class>
+  <property iri="ns1:birthPlace" rid="f" id="l">
+    <property iri="ns3:governor" rid="h" id="n">
+      <class iri="ns1:Politician" id="o"></class>
+      <value datatype="uri" id="p">ns4:Brad_Little</value>
+      <property iri="ns1:party" rid="m" id="a3">
+        <value datatype="uri" id="a4">ns4:Republican_Party_\(United_States\)</value>
+      </property>
+      <axis id="ax"><weight feature="p" id="ay">5</weight></axis>
+    </property>
+    <value datatype="uri" id="q">ns4:Idaho</value>
+    <property iri="ns3:areaTotalSqMi" rid="i" id="r">
+      <value datatype="xsd:integer" id="u">83571</value>
+      <axis id="ae">
+        <metric iri="ns5:AbsoluteDistance" version="1.0.0" id="af"></metric>
+        <normalization iri="ns5:LinearNormalization" version="1.0.0" id="ag"><param name="scale" value="10000" id="ap"></param></normalization>
+        <weight feature="u" id="aq">5</weight>
+      </axis>
+    </property>
+    <property iri="ns3:populationRank" rid="j" id="s">
+      <value datatype="xsd:integer" id="v">38</value>
+      <axis id="ar">
+        <weight feature="v" id="as">5</weight>
+        <metric iri="ns5:AbsoluteDistance" version="1.0.0" id="b4"></metric>
+        <normalization iri="ns5:LinearNormalization" version="1.0.0" id="b5"><param name="scale" value="10" id="b7"></param></normalization>
+      </axis>
+    </property>
+    <property iri="ns3:timezone" rid="k" id="t">
+      <value datatype="uri" id="w">ns4:Pacific_Time_Zone</value>
+      <property iri="ns3:dstOffset" rid="n" id="a5">
+        <value datatype="ns6:second" id="a6">420.0</value>
+        <axis id="at">
+          <weight feature="a6" id="au">5</weight>
+          <metric iri="ns5:AbsoluteDistance" version="1.0.0" id="b1"></metric>
+          <normalization iri="ns5:LinearNormalization" version="1.0.0" id="b2"><param name="scale" value="120" id="b3"></param></normalization>
+        </axis>
+      </property>
+      <axis id="az"><weight feature="w" id="b0">5</weight></axis>
+    </property>
+    <axis id="av"><weight feature="q" id="aw">5</weight></axis>
+  </property>
+  <view type="text" limit="30" offset="0" id="c"/>
+</query>

@@ -1,0 +1,40 @@
+name: Compare historical and current Tensor SPARQL
+on:
+  push:
+    branches: [scratch/tensor-sparql-compare-20261215]
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 6ca9b52b943f1c09022d6725137656b54706ecdd
+          path: historical
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install current dependencies
+        run: npm ci
+      - name: Compile current SPARQL
+        run: npx tsx tools/dump-tensor-query.ts tools/tensor-compare-input.xml tensor-current.sparql
+      - name: Install historical dependencies
+        working-directory: historical
+        run: npm ci
+      - name: Copy compiler harness and input into historical checkout
+        run: |
+          cp tools/dump-tensor-query.ts historical/tools/dump-tensor-query.ts
+          cp tools/tensor-compare-input.xml historical/tools/tensor-compare-input.xml
+      - name: Compile December 1 SPARQL
+        working-directory: historical
+        run: npx tsx tools/dump-tensor-query.ts tools/tensor-compare-input.xml ../tensor-december-1.sparql
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tensor-sparql-comparison
+          path: |
+            tensor-current.sparql
+            tensor-december-1.sparql
+          if-no-files-found: error

@@ -11,6 +11,7 @@ import { forgetGraphServerCompilerProfile, rememberGraphServerCompilerProfile } 
 import { parseGraphDbSysInfo } from "./graph-server-identification";
 import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";
 import { VIRTUOSO_INFERENCE_RULE_CANDIDATES } from "./virtuoso-inference-candidates";
+export { VIRTUOSO_INFERENCE_RULE_CANDIDATES } from "./virtuoso-inference-candidates";
 
 /** Graph server metadata via the one SPARQL endpoint; no server-specific API route. */
 type Binding = { value?: string };

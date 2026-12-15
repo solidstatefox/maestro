@@ -1,5 +1,6 @@
 "use client";
 
+import type { ComponentProps } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { AlertTriangle, Check, Copy, RotateCw } from "lucide-react";
 import { createCopyButton } from "@/components/ui/copy-button";
@@ -48,7 +49,7 @@ export function isRetryableGatewayError(error: string): boolean {
 /** Shared error affordance: compact label, full diagnostic popover, and copy/check feedback.
  * Render in the same place as an existing inline error; errors remain selectable and accessible.
  */
-export function ErrorDetails({ error, prefix, className, onRetry, verbatim = false, iconOnly = false, buttonVariant, buttonSize }: { error: string; prefix?: string; className?: string; onRetry?: () => void; verbatim?: boolean; iconOnly?: boolean; buttonVariant?: React.ComponentProps<typeof Button>["variant"]; buttonSize?: React.ComponentProps<typeof Button>["size"] }) {
+export function ErrorDetails({ error, prefix, className, onRetry, verbatim = false, iconOnly = false, buttonVariant, buttonSize }: { error: string; prefix?: string; className?: string; onRetry?: () => void; verbatim?: boolean; iconOnly?: boolean; buttonVariant?: ComponentProps<typeof Button>["variant"]; buttonSize?: ComponentProps<typeof Button>["size"] }) {
   if (!error) return null;
   const summary = shortErrorName(error);
   // The prefix is part of the diagnostic context; do not discard it in the

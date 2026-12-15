@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/347ac07eccba278239758e14a4c2242d75d911b0/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/072ed72853fc7f3f2dd89ef18dd05b396b25507b/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/347ac07eccba278239758e14a4c2242d75d911b0/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/347ac07eccba278239758e14a4c2242d75d911b0> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/072ed72853fc7f3f2dd89ef18dd05b396b25507b/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/072ed72853fc7f3f2dd89ef18dd05b396b25507b> .
 
-<https://maestro.openlinksw.com/source/file/347ac07eccba278239758e14a4c2242d75d911b0/src/lib/record-service-discovery-query.ts> a schema:SoftwareSourceCode ;
-  schema:name "record-service-discovery-query.ts" ;
-  maestro:sourcePath "src/lib/record-service-discovery-query.ts" ;
+<https://maestro.openlinksw.com/source/file/072ed72853fc7f3f2dd89ef18dd05b396b25507b/src/lib/policy-registry.ts> a schema:SoftwareSourceCode ;
+  schema:name "policy-registry.ts" ;
+  maestro:sourcePath "src/lib/policy-registry.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/347ac07eccba278239758e14a4c2242d75d911b0> ;
-  maestro:sha256 "461ffb3f20d229532814ddad82fb6ee5bc68343521d54368c7c070b818cc6dcb" ;
-  maestro:byteLength "2481"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "55"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/347ac07eccba278239758e14a4c2242d75d911b0/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/072ed72853fc7f3f2dd89ef18dd05b396b25507b> ;
+  maestro:sha256 "a4b5ce052172becbf7f7ad341d6f9e9c7834208c1e99c7c7d5d71bdb7d290fa1" ;
+  maestro:byteLength "4178"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "17"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/072ed72853fc7f3f2dd89ef18dd05b396b25507b/lib> .
 
-<https://maestro.openlinksw.com/source/directory/347ac07eccba278239758e14a4c2242d75d911b0/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/347ac07eccba278239758e14a4c2242d75d911b0/src/lib/record-service-discovery-query.ts> .
+<https://maestro.openlinksw.com/source/directory/072ed72853fc7f3f2dd89ef18dd05b396b25507b/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/072ed72853fc7f3f2dd89ef18dd05b396b25507b/src/lib/policy-registry.ts> .

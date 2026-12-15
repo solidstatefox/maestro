@@ -1,6 +1,6 @@
 const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const vm=require('node:vm');const ts=require('typescript');
 const source=fs.readFileSync('src/lib/policy-registry.ts','utf8'),js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
-function load(){const module={exports:{}};vm.runInNewContext(js,{module,exports:module.exports,Map,Promise,AbortController,DOMException});return module.exports;}
+function load(authority={getActorQueryAuthority:()=>undefined,runActorQuery:(_owner,signal,run)=>run(signal)}){const module={exports:{}};vm.runInNewContext(js,{module,exports:module.exports,require:id=>{if(id==='./app-lifecycle/actor-query-authority')return authority;throw Error(`Unexpected require: ${id}`);},Map,Promise,AbortController,DOMException});return module.exports;}
 test('registry caches completed values including empty results',async()=>{const r=load();let calls=0;const loader=async()=>{calls++;return[];};
  assert.deepEqual(await r.getOrLoadPolicyRegistry('query','q1','providers',loader),[]);assert.deepEqual(await r.getOrLoadPolicyRegistry('query','q1','providers',loader),[]);assert.equal(calls,1);
  assert.deepEqual(await r.getOrLoadPolicyRegistry('record','q1','providers',loader),[]);assert.equal(calls,2);});
@@ -19,4 +19,11 @@ test('expired entries trigger the original loader again',async()=>{const r=load(
  assert.deepEqual(await r.getOrLoadPolicyRegistry('query','ttl','candidate',loader,undefined,'providers',0),[1]);
  assert.deepEqual(await r.getOrLoadPolicyRegistry('query','ttl','candidate',loader,undefined,'providers',0),[2]);
  assert.equal(calls,2);
+});
+
+test('registry cache-miss loaders retain the initiating live XState actor authority',async()=>{const owners=new WeakMap();let observed='';
+ const authority={getActorQueryAuthority:signal=>owners.get(signal),runActorQuery:async(owner,signal,run)=>{owners.set(signal,owner);try{return await run(signal);}finally{owners.delete(signal);}}};
+ const caller=new AbortController();owners.set(caller.signal,'perspective-discovery');const r=load(authority);
+ const result=await r.getOrLoadPolicyRegistry('query','history-scope','history-rdf',async signal=>{observed=authority.getActorQueryAuthority(signal);return ['prepared'];},caller.signal);
+ assert.deepEqual(result,['prepared']);assert.equal(observed,'perspective-discovery');assert.equal(authority.getActorQueryAuthority(caller.signal),'perspective-discovery');
 });

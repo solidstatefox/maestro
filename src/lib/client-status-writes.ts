@@ -16,7 +16,7 @@ export async function setClientRecordStatus(
   if (status !== "Starred" && status !== "Seen") throw new Error("Unsupported Record status.");
   await writePersonalObservationOperation(
     { type: "setRecordStatus", hash, uri, status, enabled },
-    signal, queryXml, "client-status-writes:setClientRecordStatus",
+    signal, queryXml, "client-status-writes:setClientRecordStatus", undefined, undefined, null,
   );
 }
 
@@ -26,7 +26,7 @@ export async function setClientHidden(
   if (!validIri(uri)) throw new Error("Invalid status IRI.");
   await writePersonalObservationOperation(
     { type: "setHidden", uri, enabled },
-    signal, queryXml, "client-status-writes:setClientHidden",
+    signal, queryXml, "client-status-writes:setClientHidden", undefined, undefined, null,
   );
 }
 

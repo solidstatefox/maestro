@@ -97,7 +97,7 @@ export function toNamespaceLabel(namespace: string): string | undefined {
   return namespaceToLabel.get(namespace);
 }
 
-function subjectStatusKey(uri: string) { return subjectStatusAddr ? `${subjectStatusAddr}\\u0000${uri}` : uri; }
+function subjectStatusKey(uri: string) { return subjectStatusAddr ? `${subjectStatusAddr}\u0000${uri}` : uri; }
 
 export function rememberShortforms(input: unknown) {
   hydrate();

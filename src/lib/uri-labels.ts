@@ -1,7 +1,5 @@
 import { BoundedValueCache } from "./bounded-value-cache";
-import { observeProxyFetch } from "./proxy-transport-observation";
 import { compactFctIri, setFctIriPrefixProviders } from "./fct-iri";
-import { proxyDebugHeaders } from "@/lib/proxy-debug";
 
 const uriToShortform = new BoundedValueCache<string>(10000,2*1024*1024);
 const uriToLabel = new BoundedValueCache<string>(10000,2*1024*1024);
@@ -49,95 +47,6 @@ const KNOWN_NAMESPACE_METADATA = [
 for (const item of KNOWN_NAMESPACE_METADATA) {
   namespaceToPrefix.set(item.namespace, item.prefix);
   namespaceToLabel.set(item.namespace, item.label);
-}
-
-const observationQueue = new Map<string, { uri: string; isNamedGraph: boolean; addr: string }>();
-let observationQueryAddr = "";
-/** Keep observations bound to the query that supplied the URI, not mutable cookies. */
-export function setObservationQueryAddr(addr: string) { const next = addr.trim(); if (observationQueryAddr !== next) { observationQueryAddr = next; publishUriLabels(); } }
-function subjectStatusKey(uri: string) { return observationQueryAddr ? `${observationQueryAddr}\\u0000${uri}` : uri; }
-export function knownUriIsSubject(uri: string): boolean | undefined { hydrate(); return uriToIsSubject.get(subjectStatusKey(uri)); }
-let observationLifecycleListenersRegistered = false;
-let observationFlushInFlight = false;
-let observationTimer: ReturnType<typeof setTimeout> | undefined;
-let observationFailures = 0;
-let observationBytes = 0;
-const OBSERVATION_BATCH_SIZE = 500;
-const MAX_OBSERVATIONS = 5000;
-const MAX_OBSERVATION_BYTES = 2 * 1024 * 1024;
-type Observation = { uri: string; isNamedGraph: boolean; addr: string };
-const observationKey = (item: Observation) => JSON.stringify([item.addr,item.uri]);
-const observationSize = (item: Observation) => 128 + 4 * (item.addr.length + item.uri.length);
-function removeObservation(key: string) {
-  const old = observationQueue.get(key);
-  if (old) { observationBytes -= observationSize(old); observationQueue.delete(key); }
-}
-function enqueueObservation(item: Observation) {
-  if (!item.addr || observationSize(item) > MAX_OBSERVATION_BYTES) return;
-  const key = observationKey(item), prior = observationQueue.get(key);
-  removeObservation(key);
-  item = {...item,isNamedGraph:item.isNamedGraph || !!prior?.isNamedGraph};
-  observationQueue.set(key,item); observationBytes += observationSize(item);
-  while (observationQueue.size > MAX_OBSERVATIONS || observationBytes > MAX_OBSERVATION_BYTES) {
-    const oldest = observationQueue.keys().next().value;
-    if (oldest === undefined) break;
-    removeObservation(oldest);
-  }
-}
-function scheduleObservationFlush(delay = 1000) {
-  if (typeof window === "undefined" || observationTimer !== undefined || observationFlushInFlight || !observationQueue.size) return;
-  observationTimer = setTimeout(() => { observationTimer=undefined; void flushUriObservations(); },delay);
-}
-function registerObservationFlushOnPageExit() {
-  if (typeof window === "undefined" || observationLifecycleListenersRegistered) return;
-  observationLifecycleListenersRegistered = true;
-  window.addEventListener("pagehide", () => {
-    if(observationTimer!==undefined)clearTimeout(observationTimer);
-    observationTimer=undefined; void flushUriObservations(true);
-  });
-  window.addEventListener("pageshow", () => scheduleObservationFlush());
-}
-async function flushUriObservations(useBeacon = false) {
-  if (typeof window === "undefined" || observationFlushInFlight || observationQueue.size === 0) return;
-  const firstAddr = observationQueue.values().next().value?.addr ?? "";
-  if (!firstAddr) return;
-  const batch: Observation[] = [];
-  for (const [key,item] of observationQueue) {
-    if(item.addr!==firstAddr)continue;
-    batch.push(item);removeObservation(key);
-    if(batch.length>=OBSERVATION_BATCH_SIZE)break;
-  }
-  observationFlushInFlight = true;
-  const debug = proxyDebugHeaders("uri-observations", "UriLabelObservationBatch");
-  const payload = JSON.stringify({ service: "maestroTransport", operationId: "recordUriObservations", payload: {
-    observations: batch, addr: firstAddr, _debug: {
-      source: debug["X-Maestro-Debug-Source"], component: debug["X-Maestro-Debug-Component"], requestId: debug["X-Maestro-Debug-Request"],
-    },
-  } });
-  let ok = false;
-  try {
-    if (useBeacon && typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
-      ok = navigator.sendBeacon("/proxy/api/service", new Blob([payload], { type: "application/json" }));
-    } else {
-      // Telemetry is best-effort, not a population query. Bound its own stalled transport.
-      const response = await observeProxyFetch("/proxy/api/service", {
-        method: "POST", headers: { "Content-Type": "application/json", ...debug },
-        body: payload, signal: AbortSignal.timeout(15000), keepalive: useBeacon,
-      });
-      ok=response.ok;
-      await response.body?.cancel();
-    }
-  } catch { /* bounded retry below */ }
-  finally {
-    observationFlushInFlight = false;
-    observationFailures = ok ? 0 : Math.min(8,observationFailures+1);
-    // Do not overwrite newly observed evidence with failed old batches. After
-    // repeated failures drop best-effort telemetry, never live RDF results.
-    if(!ok && observationFailures<5) for(const item of batch) {
-      if(!observationQueue.has(observationKey(item)))enqueueObservation(item);
-    }
-    if(!useBeacon)scheduleObservationFlush(ok ? 100 : Math.min(60000,1000*2**observationFailures));
-  }
 }
 
 function hydrate() {
@@ -194,18 +103,18 @@ export function rememberShortforms(input: unknown) {
     const label = typeof record.label === "string" ? record.label.trim() : "";
     const isSubject = typeof record.isSubject === "boolean" ? record.isSubject : undefined;
     if (!uri) continue;
-    if (isSubject !== undefined && uriToIsSubject.get(subjectStatusKey(uri)) !== isSubject) { uriToIsSubject.set(subjectStatusKey(uri), isSubject); changed = true; }
-    const isNamedGraph = record.isNamedGraph === true || /^(graph|ggg):\/\//i.test(uri);
-    enqueueObservation({uri,isNamedGraph,addr:observationQueryAddr});
-    registerObservationFlushOnPageExit();
+    if (isSubject !== undefined && uriToIsSubject.get(subjectStatusKey(uri)) !== isSubject) {
+      uriToIsSubject.set(subjectStatusKey(uri), isSubject);
+      changed = true;
+    }
     if (label && label !== uri && uriToLabel.get(uri) !== label) {
-      uriToLabel.set(uri, label); changed = true;
+      uriToLabel.set(uri, label);
+      changed = true;
     }
     if (shortform && shortform !== uri && uriToShortform.get(uri) !== shortform) {
       uriToShortform.set(uri, shortform);
     }
   }
-  scheduleObservationFlush(observationQueue.size >= OBSERVATION_BATCH_SIZE && !observationFailures ? 0 : Math.min(60000,1000*2**observationFailures));
   if (changed) publishUriLabels();
 }
 

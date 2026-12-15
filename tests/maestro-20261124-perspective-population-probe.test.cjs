@@ -43,7 +43,7 @@ test('runtime probe preserves scope and WHERE, avoids full sorted result retriev
  assert.equal(url,'/proxy/api/sparql');assert.equal(body.addr,addr);
  assert.equal(typeof body.query,'string');assert.equal(body.resultsQuery,undefined);
  assert.match(query,/^DEFINE input:same-as "yes"\nPREFIX geo: <urn:geo:>\nSELECT \(1 AS \?c1\) WHERE/);
- assert.equal(guard.isBoundedReadOnlySparql(query,100000),true);
+ assert.equal(f.guard.isBoundedReadOnlySparql(query,100000),true);
  assert.match(query,/GRAPH <http:\/\/example.org\/catalog>/);
  assert.match(query,/<https:\/\/www.w3.org\/TR\/sparql11-protocol\/>/);
  assert.match(query,/\?s <urn:lat> \?lat ; <urn:lng> \?lng/);

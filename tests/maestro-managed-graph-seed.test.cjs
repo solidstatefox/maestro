@@ -123,6 +123,7 @@ test('Tensor seed assets are not fetched by startup preparation and load only on
 });
 test('Tensor seed synchronization uses the approved Resemblance View mount, not personal initialization',async()=>{
  const f=fixture({tensor:true}),scope={tab:'view',ribbon:'perspectives:urn:resemblance'};
+ await f.prepareTensor();
  const result=await f.api.ensurePersonalTensorSeed(initSignal,scope);
  assert.deepEqual(result.changedGraphs,[base+'/tensor']);assert.ok(f.calls.includes('GraphSeed:CheckDigests'));
  assert.ok(f.calls.includes('GraphSeed:ReadDefinitions'));assert.ok(f.calls.includes('GraphSeed:VerifyDefinitions'));

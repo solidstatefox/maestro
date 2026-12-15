@@ -979,8 +979,10 @@ async function hydrateMissingBifEntries(metadata: GraphServerMetadata, options: 
   const registry = new Map<number, BifRegistryEntry>(
     (metadata.bif.registryEntries ?? []).map(entry => [entry.index, entry]));
   const functions = new Map<number, BifFunctionMetadata>();
+  const registryIndexByName = new Map([...registry.values()].map(entry => [entry.name,entry.index]));
   for (const item of metadata.bif.functions) {
-    if (Number.isSafeInteger(item.registryIndex)) functions.set(item.registryIndex!, item);
+    const index = item.registryIndex ?? registryIndexByName.get(item.canonicalName);
+    if (Number.isSafeInteger(index)) functions.set(index!, {...item,registryIndex:index});
   }
   const issues = [...(metadata.bif.issues ?? [])];
   const responseDigests: string[] = [];
@@ -990,6 +992,10 @@ async function hydrateMissingBifEntries(metadata: GraphServerMetadata, options: 
   const batchSize = 32;
   const persist = async () => {
     signal.throwIfAborted();
+    const nextResponseDigest = responseDigests.length
+      ? await digestText([metadata.responseDigest, ...responseDigests].join("\n"))
+      : metadata.responseDigest;
+    responseDigests.length = 0;
     metadata = {
       ...metadata,
       bif: {
@@ -1001,9 +1007,7 @@ async function hydrateMissingBifEntries(metadata: GraphServerMetadata, options: 
         functions: [...functions.values()].sort((a,b) => (a.registryIndex ?? -1)-(b.registryIndex ?? -1)),
         issues: [...issues],
       },
-      responseDigest: responseDigests.length
-        ? await digestText([metadata.responseDigest, ...responseDigests].join("\n"))
-        : metadata.responseDigest,
+      responseDigest: nextResponseDigest,
     };
     await storeGraphServerMetadata(metadata, signal, scope, true);
     options.onProgress?.({
@@ -1107,6 +1111,10 @@ async function hydrateMissingBifEntries(metadata: GraphServerMetadata, options: 
         await persist();
       }
     }
+  }
+  for (let i=issues.length-1;i>=0;i--) {
+    const index = issues[i].index;
+    if (index >= 0 && registry.has(index) && functions.has(index)) issues.splice(i,1);
   }
   metadata = {
     ...metadata,

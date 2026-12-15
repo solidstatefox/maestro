@@ -92,6 +92,14 @@ check('hasExplicitPersonalUpdateTemplates(structure)' in read('src/app/proxy/api
       'personal SPARQL updates require explicit named graph templates')
 check('machine?.targetClasses instanceof Set' in read('src/lib/client-status-reads.ts'),
       'Record status projection rejects malformed machine definitions safely')
+check('observationOperation' in read('src/app/proxy/api/sparql/route.ts') and
+      'statusTransitionUpdate' in read('src/app/proxy/api/sparql/route.ts') and
+      'recordLocatedPage' in read('src/app/proxy/api/sparql/route.ts'),
+      'Record observations and status updates are constructed by the proxy')
+check('writePersonalObservationOperation' in read('src/lib/client-status-writes.ts') and
+      'updatePersonal(' not in read('src/lib/client-status-writes.ts') and
+      'statusTransitionUpdate' not in read('src/lib/client-status-writes.ts'),
+      'browser sends typed Record status intents without SPARQL updates')
 check('state: "preparing" | "queued" | "active"' in read('src/lib/client-query-cache.ts'),
       'proxy request preparation is not mislabeled as a queued request')
 scripts = json.loads(read('package.json'))['scripts']

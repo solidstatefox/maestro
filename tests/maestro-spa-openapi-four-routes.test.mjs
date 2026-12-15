@@ -17,7 +17,7 @@ test('URI observations are recorded by the FCT proxy; service remains OpenAPI-on
   assert.match(fct, /recordUriObservations/);
   assert.match(fct, /recordFctUriObservations/);
   assert.match(fct, /compileFctXmlBase/);
-  assert.match(fct, /request.headers.get("x-maestro-language")/);
+  assert.ok(fct.includes('request.headers.get("x-maestro-language")'));
   assert.match(fct, /labelAcceptLanguage/);
 });
 test('/service handles only allowlisted OpenAPI operations',()=>{

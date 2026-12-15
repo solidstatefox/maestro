@@ -3,32 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/e82134530edbe492ea27ca3c0448a22b5b7003c1/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/2d949379babc697550df57e4cdcddb709469d814/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/e82134530edbe492ea27ca3c0448a22b5b7003c1/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/e82134530edbe492ea27ca3c0448a22b5b7003c1> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/2d949379babc697550df57e4cdcddb709469d814/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/2d949379babc697550df57e4cdcddb709469d814> .
 
-<https://maestro.openlinksw.com/source/file/e82134530edbe492ea27ca3c0448a22b5b7003c1/src/lib/fct-count-sparql.ts> a schema:SoftwareSourceCode ;
-  schema:name "fct-count-sparql.ts" ;
-  maestro:sourcePath "src/lib/fct-count-sparql.ts" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/e82134530edbe492ea27ca3c0448a22b5b7003c1> ;
-  maestro:sha256 "8d1078b69aabf56c7cb5de7ffb7538d489682b9dca19ac50130eb20aca295be2" ;
-  maestro:byteLength "41857"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "658"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/e82134530edbe492ea27ca3c0448a22b5b7003c1/lib> .
-
-<https://maestro.openlinksw.com/source/directory/e82134530edbe492ea27ca3c0448a22b5b7003c1/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/e82134530edbe492ea27ca3c0448a22b5b7003c1/src/lib/fct-count-sparql.ts> .
-<https://maestro.openlinksw.com/source/file/e82134530edbe492ea27ca3c0448a22b5b7003c1/src/lib/fct-sparql-translator.ts> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/2d949379babc697550df57e4cdcddb709469d814/src/lib/fct-sparql-translator.ts> a schema:SoftwareSourceCode ;
   schema:name "fct-sparql-translator.ts" ;
   maestro:sourcePath "src/lib/fct-sparql-translator.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/e82134530edbe492ea27ca3c0448a22b5b7003c1> ;
-  maestro:sha256 "f9042d185626177dd961d177d0ad4980907a0787497936b04a84f65704938c37" ;
-  maestro:byteLength "194840"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/2d949379babc697550df57e4cdcddb709469d814> ;
+  maestro:sha256 "5fbe9fa4edcc602650f492eb5f7e94ce77cec20ae17d45b1faa0c0d2c5d49a68" ;
+  maestro:byteLength "194847"^^<http://www.w3.org/2001/XMLSchema#integer> ;
   maestro:lineCount "2914"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/e82134530edbe492ea27ca3c0448a22b5b7003c1/lib> .
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/2d949379babc697550df57e4cdcddb709469d814/lib> .
 
-<https://maestro.openlinksw.com/source/directory/e82134530edbe492ea27ca3c0448a22b5b7003c1/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/e82134530edbe492ea27ca3c0448a22b5b7003c1/src/lib/fct-sparql-translator.ts> .
+<https://maestro.openlinksw.com/source/directory/2d949379babc697550df57e4cdcddb709469d814/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/2d949379babc697550df57e4cdcddb709469d814/src/lib/fct-sparql-translator.ts> .

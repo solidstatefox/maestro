@@ -146,7 +146,7 @@ import { LIST_VALUES_MAX_RESOURCES } from "@/lib/list-values-transport";
 import { listValuesProjectionSparql } from "@/lib/list-values-inspector";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { rememberNamespaceMetadata, rememberShortforms, setNamespacePrefixSource, toLabel, knownUriLabel, loadSharedUriLabels, subscribeUriLabels, getUriLabelRevision } from "@/lib/uri-labels";
+import { rememberNamespaceMetadata, rememberShortforms, setNamespacePrefixSource, setUriLabelQueryAddr, toLabel, knownUriLabel, loadSharedUriLabels, subscribeUriLabels, getUriLabelRevision } from "@/lib/uri-labels";
 import { proxyDebugFingerprint, proxyDebugHeaders } from "@/lib/proxy-debug";
 import { registerMaestroQueryWorkspace } from "@/lib/client-query-cache";
 import { browseFallbackUiState, decideRestoredViewEntry, decideRestoredViewStartup, restoredViewDestinationPath, savedRibbonLabel } from "@/lib/app-lifecycle/restored-view-entry";
@@ -3496,6 +3496,7 @@ useEffect(() => {
   // Graph auto-fill is optional address enrichment, not graph-server health.
   // An inconclusive/failed discovery must not disable ordinary FCT queries.
   const graphAddress = queryTree.attributes.addr ?? "";
+  useEffect(() => { setUriLabelQueryAddr(queryTree.attributes.addr ?? ""); }, [queryTree.attributes.addr]);
   const graphSeparator = graphAddress.indexOf("@");
   const graphAlreadySelected = graphSeparator > 0 && Boolean(graphAddress.slice(0, graphSeparator).trim());
   // Reuse the existing canonical query identity, which excludes pagination.

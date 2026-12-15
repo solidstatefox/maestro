@@ -14,6 +14,7 @@ function loadClientStatusReads(select) {
   }}).outputText;
   const target = { exports: {} };
   const modules = {
+    '@/constants': { GRAPH:{ STATUS:'status' }, resolveGraph:(_key,base)=>base+'/status' },
     '@/lib/constants/graphs': { GRAPH:{ STATUS:'status' }, resolveGraph:(_key,base)=>base+'/status' },
     '@/lib/client-personal-sparql': {
       personalContext: async () => ({base:'https://test.example/query',addr:'https://test.example/query@https://test.example/sparql'}),
@@ -73,13 +74,16 @@ test('Query-hash Status facets count only materialized assertions', async () => 
   assert.equal(counts.hasStatuses,true);
   await assert.rejects(read.readClientStatusFacetCounts('invalid'),/bookmarked-query hash/);
 });
-test('Record status transitions are browser-owned, without server RPC', () => {
+test('Record status transitions are proxy-owned, with no browser SPARQL UPDATE', () => {
   const controller=read('canvas/controllers/personal-record-status.ts');
   const writes=read('lib/client-status-writes.ts');
-  const route=read('app/proxy/api/service/route.ts');
+  const route=read('app/proxy/api/sparql/route.ts');
   assert.doesNotMatch(controller,/action: "(?:page|facets)"/);
-  assert.match(writes,/updatePersonal/);
-  assert.doesNotMatch(route,/record-status|dispatchMaestroService/);
+  assert.match(writes,/writePersonalObservationOperation/);
+  assert.doesNotMatch(writes,/updatePersonal|selectPersonal|statusTransitionUpdate/);
+  assert.match(route,/observationOperation/);
+  assert.match(route,/statusTransitionUpdate/);
+  assert.doesNotMatch(route,/dispatchMaestroService/);
 });
 
 test('Client XState definitions reuse the canonical personal SPARQL transport', () => {

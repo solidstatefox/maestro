@@ -9,10 +9,13 @@ const read = (file) => readFileSync(new URL(`../${file}`,import.meta.url),'utf8'
 const queryCode = read('src/lib/uri-autocomplete-query.ts');
 const result = ts.transpileModule(queryCode,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2017}});
 const module = {exports:{}};
+const virtuosoProfile = { endpoint: "https://demo.openlinksw.com/sparql", software: {product:"Virtuoso",version:"07.20.3230"}, capabilities: {iriRank:true,bifContains:true,bifVector:true,bifSearchExcerpt:true,inferenceRuleSets:[],sameAsValues:[],ifpValues:[],spongerModes:[],spongerOnModes:[],customInferenceRuleSets:false} };
 vm.runInNewContext(result.outputText,{module,exports:module.exports,URL,require:(name)=>{
   if (name.endsWith('root-uri-policy')) return {isRootUriOrPrefix:(value)=>/^(?:https?|ftp):|^urn:|^www\./i.test(value)};
   if (name.endsWith('uri-autocomplete-settings')) return {readUriAutocompleteSettings:()=>({limit:10,timeoutSeconds:5})};
   if (name.endsWith('virtuoso-full-text')) return {buildVirtuosoFullTextExpression:(s)=>`"${s.toUpperCase()}"`};
+  if (name.endsWith('graph-server-compiler-profile-cache')) return {getCachedGraphServerCompilerProfile:(endpoint)=>endpoint===virtuosoProfile.endpoint?virtuosoProfile:null};
+  if (name.endsWith('sparql-fragment-factories')) return { createIriRankFactory:(profile)=>profile?.capabilities.iriRank?'virtuoso-iri-rank':'lexical', createTextMatchFactory:(profile)=>profile?.capabilities.bifContains?'virtuoso-bif':'portable-substring' };
   throw new Error(`Unexpected import ${name}`);
 }}, {filename:'uri-autocomplete-query.js'});
 const make = module.exports.createRootUriAutocompleteQuery;
@@ -29,10 +32,13 @@ test('a complete scheme introducer or URL never generates suggestions',()=>{
   for(const draft of ['http:', 'https://example.org/X','ftp:','urn:test:X'])
     assert.equal(make(draft,addr,{limit:10,timeoutSeconds:5}),null,draft);
 });
-test('all compatible SPARQL servers require ranked output, bounded limit from Sheet',()=>{
+test('unknown servers use portable SPARQL 1.1 text matching and lexical ordering',()=>{
   const q=make('AlAbAmA','@https://other.example.net/sparql',{limit:5,timeoutSeconds:1});
   assert.match(q,/"alabama"/);
-  assert.match(q,/ORDER BY DESC \(<LONG::IRI_RANK> \(\?uri\)\) ASC\(STR\(\?uri\)\)\s+LIMIT 5/);
+  assert.match(q,/CONTAINS\\(LCASE\\(STR\\(\\?matchedLabel\\)\\)/);
+  assert.doesNotMatch(q,/bif:contains|LONG::IRI_RANK/);
+  assert.match(q,/ORDER BY ASC\\(STR\\(\\?uri\\)\\)/);
+  assert.match(q,/LIMIT 5/);
 });
 test('browser URI and kind workflows never invoke SHACL UI on login',()=>{
   const loader=read('src/lib/client-kinds.ts');

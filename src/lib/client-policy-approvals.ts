@@ -1,9 +1,11 @@
 "use client";
-import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+import { GRAPH, resolveGraph } from "@/constants";
 
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
 import type { MaestroQueryScope } from "./app-lifecycle/query-view-ownership";
 import type { ProviderKind } from "@/lib/provider-catalog-xslt";
+import { getOrLoadPerspectiveDiscovery } from "@/lib/perspective-discovery-cache";
+import { personalShaclCacheScope } from "@/lib/shacl-prepared-cache";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
@@ -14,12 +16,13 @@ export type ClientApproval = {uri:string;status:"Approved"|"Pending"|null;catego
  * A provider is Approved by a direct status assertion OR a version-matched
  * grant from any currently Approved curator. No inferred triples are written.
  * This lookup is browser-side; graph-server ACLs enforce protected writes. */
-export async function readClientPolicyApprovals(uris: string[], signal?: AbortSignal, requestSource = "ProviderApprovalLookup", scope?: MaestroQueryScope): Promise<ClientApproval[]> {
+export async function readClientPolicyApprovals(uris: string[], signal?: AbortSignal, requestSource = "ProviderApprovalLookup", scope?: MaestroQueryScope, operationClockId?: string): Promise<ClientApproval[]> {
   const distinct = [...new Set(uris)];
   if (distinct.some(uri => !validIri(uri)) || distinct.length > 500) throw new Error("Invalid policy identifiers.");
   if (!distinct.length) return [];
   const ctx = await personalContext();
   const shapes = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`, otc = `${resolveGraph(GRAPH.OTC_TRANSCODERS, ctx.base)}`, status = `${resolveGraph(GRAPH.STATUS, ctx.base)}`;
+  const cacheScope = personalShaclCacheScope(ctx);
   const output = new Map<string,ClientApproval>();
   for (let offset = 0; offset < distinct.length; offset += 20) {
     const batch = distinct.slice(offset,offset+20);
@@ -34,12 +37,11 @@ export async function readClientPolicyApprovals(uris: string[], signal?: AbortSi
     ].map(([graph,type,flag])=>`{ GRAPH <${graph}> { ?policy <${MUI}widget> ?widget . ?widget a <${MUI}${type}> } BIND("${flag}" AS ?flag) }`);
     // Positive facts, not a wide Cartesian product of OPTIONAL joins.
     // Every branch remains correlated to the requested VALUES policy.
-    const rows = await selectPersonal(`SELECT DISTINCT ?policy ?assertion ?flag WHERE {
+    const query = `SELECT DISTINCT ?policy ?assertion ?flag WHERE {
       VALUES ?policy { ${batch.map(uri=>`<${uri}>`).join(" ")} }
       { { GRAPH <${status}> { ?policy <${MUI}status> ?assertion } }
       UNION ${flags.join(" UNION ")}
       UNION ${widgets.join(" UNION ")}
-      UNION { GRAPH <${shapes}> { ?policy a <gttp://ggg.maestro.ecosys/ns/analyze#Analysis> } BIND("isAnalysis" AS ?flag) }
       UNION {
         GRAPH <${shapes}> {
           ?curator a <${MUI}CurationProvider> ; <${MUI}widget>/<${RDF}rest>*/<${RDF}first> ?policy .
@@ -52,7 +54,9 @@ export async function readClientPolicyApprovals(uris: string[], signal?: AbortSi
         }
         BIND("curated" AS ?flag)
       } }
-    }`,ctx,signal,requestSource,"view",scope ?? {tab:"personal",ribbon:"session"});
+    }`;
+    const rows = await getOrLoadPerspectiveDiscovery(`approvals:${cacheScope}:${batch.slice().sort().join("|")}`,60_000,
+      sharedSignal=>selectPersonal(query,ctx,sharedSignal,requestSource,"view",scope ?? {tab:"personal",ribbon:"session"},undefined,undefined,operationClockId),signal);
     for (const uri of batch) {
       const matches = rows.filter(row => row.policy?.value===uri);
       const present = (key:string) => matches.some(row => row.flag?.value === key);
@@ -61,7 +65,7 @@ export async function readClientPolicyApprovals(uris: string[], signal?: AbortSi
         :present("isCurator")?"curators":present("isKinds")?"kinds"
         :present("isFsm")?"fsm-providers":present("isFacet")?"facet-widgets"
         :present("isPerspective")?"perspectives":present("isFormat")?"formats"
-        :present("isTranscoder")?"transcoders":present("isAnalysis")?"analysis-providers":null;
+        :present("isTranscoder")?"transcoders":null;
       const known = provider || present("isCurator") || present("isClassPolicy");
       const explicit = matches.some(row=>row.assertion?.value === `${MUI}Approved`);
       const inherited = provider && !present("isCurator") && present("curated");

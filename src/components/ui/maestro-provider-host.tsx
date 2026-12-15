@@ -2,16 +2,17 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
+import { ErrorDetails } from "@/components/ui/error-details";
 import { installMaestroProviderBridge, mountMaestroProviderHtml, registerMaestroProviderMount, unregisterMaestroProviderMount, registerProviderFurniture, updateProviderFacetValues, registerProviderShareNavigation } from "@/lib/maestro-provider-dom";
 import type { ProviderFurnitureChannel, ProviderWorkspaceMemo } from "@/lib/provider-workspace-furniture";
 import { transformProviderXslt } from "@/lib/maestro-provider-xslt";
-import type { MaestroQueryViewCoordinator } from "@/lib/app-lifecycle/query-view-ownership";
+import type { MaestroQueryScope, MaestroQueryViewCoordinator } from "@/lib/app-lifecycle/query-view-ownership";
 
 /** React proposes a mount; the foreground XState invocation owns its entire
  * lifetime, including XSLT, scripts, subscriptions and local worker processing. */
 export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, queryXml, resultXml,
   describeXml, approved, metadata, facetValues, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource,
-  foregroundCoordinator, foregroundGeneration, foregroundReady, onOpenShareUrl }: {
+  foregroundCoordinator, foregroundGeneration, foregroundReady, scope: providerScope, onRendered, onOpenShareUrl }: {
   providerUri: string;
   componentUrn: string;
   stylesheet: string;
@@ -29,10 +30,13 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
   foregroundCoordinator: MaestroQueryViewCoordinator;
   foregroundGeneration: number;
   foregroundReady: boolean;
+  scope?: MaestroQueryScope;
+  onRendered?: () => void;
   onOpenShareUrl?: (url:string)=>boolean;
 }) {
   const [incomplete,setIncomplete]=useState(false);
   const [incompleteMessage,setIncompleteMessage]=useState("");
+  const [providerError,setProviderError]=useState("");
   const [retryRevision,setRetryRevision]=useState(0);
   const facetSnapshot=useRef(facetValues);
   const shareNavigation=useRef(onOpenShareUrl);
@@ -57,11 +61,23 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
     const target = document.getElementById(componentUrn);
     if (!target) return;
     if (!approved || !foregroundReady || !foregroundCoordinator) return;
+    const receiveRendered = (event: Event) => {
+      const detail = (event as CustomEvent<{componentUrn?:string}>).detail;
+      if (detail?.componentUrn === componentUrn) onRendered?.();
+    };
+    const receiveProviderError = (event: Event) => {
+      const detail = (event as CustomEvent<{message?:string}>).detail;
+      setProviderError(detail?.message ?? "The provider reported an unspecified error.");
+    };
+    target.addEventListener("maestro:provider-rendered", receiveRendered);
+    target.addEventListener("maestro:provider-error", receiveProviderError);
+    target.addEventListener("maestro:provider-action-error", receiveProviderError);
+    setProviderError(metadata?.error ?? "");
     // This controller is only the caller's withdrawal signal. It does not
     // authorize work or become the bridge mount signal.
     const intent = new AbortController();
     setIncomplete(false);setIncompleteMessage("");
-    const scope = {tab:"view",ribbon:`perspectives:${providerUri}`} as const;
+    const scope = providerScope ?? {tab:"view",ribbon:`perspectives:${providerUri}`} as const;
     void foregroundCoordinator.execute(scope, async signal => {
       signal.throwIfAborted();
       installMaestroProviderBridge();
@@ -89,23 +105,34 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
         if (current()) mountMaestroProviderHtml(componentUrn, markup);
       } catch (error) {
         if (current()) {
-          target.textContent = error instanceof Error ? error.message : "Provider rendering failed.";
-          target.setAttribute("role", "alert");
-          furniture?.fail(signal, target.textContent ?? "Provider rendering failed.");
+          const message = error instanceof Error ? error.message : "Provider rendering failed.";
+          setProviderError(message);
+          target.replaceChildren();
+          target.removeAttribute("role");
+          furniture?.fail(signal, message);
+          onRendered?.();
         }
       }
       await lifetime;
     }, intent.signal, foregroundGeneration).catch(error => {
       // A withdrawn or stale intent is expected and never starts a retry.
       if (!intent.signal.aborted && !(error instanceof DOMException && error.name === "AbortError")) {
-        target.textContent = error instanceof Error ? error.message : "Provider execution failed.";
-        target.setAttribute("role", "alert");
+        setProviderError(error instanceof Error ? error.message : "Provider execution failed.");
+        target.replaceChildren();
+        target.removeAttribute("role");
+        onRendered?.();
       }
     });
-    return () => intent.abort();
-  }, [providerUri, componentUrn, stylesheet, queryXml, resultXml, describeXml, approved, metadata, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource, foregroundCoordinator, foregroundGeneration, foregroundReady, retryRevision]);
+    return () => {
+      intent.abort();
+      target.removeEventListener("maestro:provider-rendered", receiveRendered);
+      target.removeEventListener("maestro:provider-error", receiveProviderError);
+      target.removeEventListener("maestro:provider-action-error", receiveProviderError);
+    };
+  }, [providerUri, componentUrn, stylesheet, queryXml, resultXml, describeXml, approved, metadata, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource, foregroundCoordinator, foregroundGeneration, foregroundReady, providerScope, onRendered, retryRevision]);
   return <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col">
     <IncompleteWidgetIndicator source={providerUri} localStatus={{incomplete,message:incompleteMessage}} onRetry={()=>setRetryRevision(value=>value+1)}/>
-    <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col" id={componentUrn} data-maestro-provider={providerUri} data-approved={approved ? "true" : "false"} />
+    {providerError && <ErrorDetails prefix="Facet provider" error={providerError} onRetry={()=>setRetryRevision(value=>value+1)} />}
+    <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col" id={componentUrn} data-maestro-provider={providerUri} data-approved={approved ? "true" : "false"} data-maestro-stylesheet={stylesheet} />
   </div>;
 }

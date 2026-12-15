@@ -27,7 +27,7 @@ test("destination graph digest includes all constituent content hashes", async (
 });
 
 test("the dataserver graph retains its endpoint sensitivity", async () => {
-  const files = [{file: "dataserver-seed.ttl", digest: d1}];
+  const files = [{file: "graphserver-seed.ttl", digest: d1}];
   const first = await destinationSeedDigest(files, "https://example.org/one");
   assert.equal(first, await destinationSeedDigest(files, "https://example.org/one"));
   assert.notEqual(first, await destinationSeedDigest(files, "https://example.org/two"));

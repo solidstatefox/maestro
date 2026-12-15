@@ -5,6 +5,7 @@ import type { FctResult } from "@/canvas/utils/fct-response";
 import { canonicalQueryIdentityXml } from "@/lib/query-identity";
 import { readClientRecordPage, readClientStatusFacetCounts } from "@/lib/client-status-reads";
 import { setClientRecordStatus, setClientHidden, recordClientLocatedPage } from "@/lib/client-status-writes";
+import { createMaestroOperationClock, type MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 
 export type PersonalStatusPage = {
   enabled: boolean;
@@ -20,6 +21,7 @@ export type PersonalStatusPage = {
   selectedStatuses: ReadonlySet<StatusFacetName>;
   toggleSelectedStatus: (name: StatusFacetName) => void;
   loading: boolean;
+  operationClock?: MaestroOperationClock;
   error: string;
   recordBusy: boolean;
   selectedRecordStatuses: RecordStatusName[];
@@ -44,6 +46,7 @@ export function usePersonalRecordStatus({ enabled, results, selectedUri, results
   const stableXml = canonicalQueryIdentityXml(queryXml);
   const hash = enabled && digestState.xml === stableXml ? digestState.hash : "";
   const [loading, setLoading] = useState(false);
+  const [operationClock,setOperationClock] = useState<MaestroOperationClock | null>(null);
   const [recordBusy, setRecordBusy] = useState(false);
   const [error, setError] = useState("");
   const [federatedCounts, setFederatedCounts] = useState<Record<StatusFacetName, number> | null>(null);
@@ -83,6 +86,8 @@ export function usePersonalRecordStatus({ enabled, results, selectedUri, results
   useEffect(() => {
     if (!enabled || !hash || !resultsReady || !pageKey) { setLoading(false); return; }
     const controller = new AbortController();
+    const operation = createMaestroOperationClock();
+    setOperationClock(operation);
     const uris = pageKey.split("\u0000");
     setLoading(true); setError("");
     void (async () => {
@@ -96,7 +101,7 @@ export function usePersonalRecordStatus({ enabled, results, selectedUri, results
           const executionTime = new Date().toISOString();
           // Do not abort committed observations on navigation; all batches of
           // a received page are one logical execution.
-          recorded = Promise.all(batches.map(batch => recordClientLocatedPage(hash, batch, executionTime))).then(() => undefined);
+          recorded = Promise.all(batches.map(batch => recordClientLocatedPage(hash, batch, executionTime, controller.signal, operation.id))).then(() => undefined);
           locatedPageWritesRef.current.set(observationKey, recorded);
           void recorded.catch(() => { if (locatedPageWritesRef.current.get(observationKey) === recorded)
             locatedPageWritesRef.current.delete(observationKey); });
@@ -105,7 +110,7 @@ export function usePersonalRecordStatus({ enabled, results, selectedUri, results
         }
         await recorded;
         if (controller.signal.aborted) return;
-        const pages = await Promise.all(batches.map((batch) => readClientRecordPage(batch, controller.signal)));
+        const pages = await Promise.all(batches.map((batch) => readClientRecordPage(batch, controller.signal, operation.id)));
         if (controller.signal.aborted) return;
         const response = { statuses: Object.assign({}, ...pages.map((page) => page.statuses)) as Record<string, RecordStatusName[]>, hidden: pages.flatMap((page) => page.hidden) };
         setStatuses((old) => {
@@ -117,13 +122,13 @@ export function usePersonalRecordStatus({ enabled, results, selectedUri, results
         // The browser's shared RDF/XState evaluator supplies effective page states.
         // Do not independently infer Unseen in a second React state machine.
         try {
-          const facet = await readClientStatusFacetCounts(hash, controller.signal);
+          const facet = await readClientStatusFacetCounts(hash, controller.signal, operation.id);
           if (!controller.signal.aborted) { setFederatedCounts(facet.counts); setFederatedQuery(facet.sparql); }
         } catch (e) { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "Authoritative Status count failed."); }
       } catch (e) { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "Could not load Status."); }
-      finally { if (!controller.signal.aborted) setLoading(false); }
+      finally { if (!controller.signal.aborted) setLoading(false); operation.dispose(); setOperationClock(current => current === operation ? null : current); }
     })();
-    return () => controller.abort();
+    return () => { controller.abort(); operation.dispose(); setOperationClock(current => current === operation ? null : current); };
   }, [enabled, hash, resultsReady, pageKey, pageIdentity, queryXml, statusRevision]);
 
   // The RDF/XState evaluator, not React event handlers, determines the next
@@ -183,5 +188,5 @@ export function usePersonalRecordStatus({ enabled, results, selectedUri, results
   const shownCounts: Record<StatusFacetName, number> = federatedCounts ?? { New: 0, Unseen: 0, Seen: 0, Starred: 0, Hidden: 0 };
   return { enabled, revision: statusRevision, statuses, hidden, hasStatuses: enabled && (federatedCounts !== null || pageUris.length > 0 || Object.values(statuses).some((list) => list.length > 0) || hidden.size > 0),
     countScope: "query", federatedQuery, counts: shownCounts, countsReady: federatedCounts !== null, selectedStatuses, toggleSelectedStatus,
-    loading, error, recordBusy, selectedRecordStatuses: statuses[selectedUri] ?? [], selectedRecordHidden: hidden.has(selectedUri), toggleRecordStatus, toggleHidden };
+    loading, operationClock: operationClock ?? undefined, error, recordBusy, selectedRecordStatuses: statuses[selectedUri] ?? [], selectedRecordHidden: hidden.has(selectedUri), toggleRecordStatus, toggleHidden };
 }

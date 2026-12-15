@@ -1,5 +1,6 @@
 "use client";
-import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+// TODO(MAESTRO-POLICY-OUTLIER-RECORD-SERVICES): Revisit service-operation discovery separately; its endpoint/operation contract is not generic provider lookup.
+import { GRAPH, resolveGraph } from "@/constants";
 
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
 import { buildRecordServiceDiscoveryQueries, safeRecordServiceIri } from "@/lib/record-service-discovery-query";

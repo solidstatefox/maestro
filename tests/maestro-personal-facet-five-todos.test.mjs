@@ -1,14 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { activeFctIriPrefixMap, fctQueryIriContext, setFctIriPrefixProviders } from '../src/lib/fct-iri.ts';
+import { GRAPH, resolveGraph } from '../src/constants.ts';
+import { PERSONAL_PERSPECTIVE_URI, personalPerspectiveMatchesQuery } from '../src/lib/personal-perspective-ids.ts';
 const read = file => fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 
-test('Calendar SHACL discovery accepts direct paths and nested property shapes', () => {
+test('Generic Personal provider discovery accepts direct, nested, and SHACL alternative paths', () => {
   const source = read('src/lib/client-facet-providers.ts');
-  assert.match(source, /\?shape sh:path \?property \. BIND\(\?shape AS \?propertyShape\)/);
-  assert.match(source, /\?shape sh:property \?propertyShape \. \?propertyShape sh:path \?property/);
-  assert.match(source, /\?propertyShape sh:datatype \?acceptedDatatype/);
-  assert.match(source, /\?propertyShape mui:dateFormat \?acceptedDateFormat/);
+  assert.match(source, /\?widget a mui:FacetWidget/);
+  assert.match(source, /\?shape sh:path \?property/);
+  assert.match(source, /sh:property\/sh:path/);
+  assert.match(source, /sh:or\/rdf:rest\*\/rdf:first\/sh:property\/sh:path/);
+  assert.match(source, /FILTER NOT EXISTS \{ \?shape mui:facetDirection \?facetDirection \}/);
 });
 
 test('Personal facet tray restores its previous inter-button spacing', () => {
@@ -60,7 +64,8 @@ test('Personal facet consumers subscribe to and read the canonical predicate reg
   assert.match(personal, /predicateDatatypes\.some\(isStringLiteralDatatype\)/);
   assert.doesNotMatch(personal, /widget\.values\.some\(value => value\.termType === "literal"/);
   assert.match(personal, /subscribePredicateDatatypeRegistry/);
-  assert.match(filter, /getPredicateDatatypeEvidenceSync\(widget\.uri\)\.dateFormats/);
+  assert.match(filter, /usePersonalFacetProviders\(facetProperties, liveFacetQueryXml/);
+  assert.doesNotMatch(filter, /dateFormatEvidence|numericFiniteEvidence/);
   assert.match(filter, /subscribePredicateDatatypeRegistry/);
 });
 
@@ -133,7 +138,7 @@ test('/fct failures retain sanitized request, compiled SPARQL and upstream respo
 
 test('Tag Cloud co-occurrence inspector query is visible only for the active Tag Cloud provider', () => {
   const source = read('src/canvas/left/personal-widget-cards.tsx');
-  assert.match(source, /selectedProviderChoice\?\.family === "tag-cloud" && providerEnabled && tagCloudInspectorQueries\[widgetKey\]/);
+  assert.match(source, /selectedProviderChoice\?\.widget === "gttp:\/\/ggg\.maestro\.ui\/widget\/tag-cloud" && providerEnabled && tagCloudInspectorQueries\[widgetKey\]/);
 });
 
 
@@ -144,9 +149,10 @@ test('all UI copy feedback uses the shared timed CopyButton pattern', () => {
   assert.match(button, /export function createCopyButton/);
   assert.doesNotMatch(button, /variant\?:/);
   assert.doesNotMatch(button, /title=/);
-  assert.match(button, /setTimeout\(\(\) => \{ resetTimer\.current = null; setCopied\(false\); \}, 1800\)/);
+  assert.match(button, /resetAfterMs = 1800/);
+  assert.match(button, /setTimeout\(\(\) => \{ resetTimer\.current = null; setCopied\(false\); \}, resetAfterMs\)/);
   assert.match(button, /aria-live="polite"/);
-  assert.match(details, /<CopyDiagnosticButton text=\{fullDiagnostic\}/);
+  assert.match(details, /<CopyDiagnosticButton text=\{fullDiagnostic\} className=\{COPY_DIAGNOSTIC_BUTTON_CLASS\}/);
   const derived = read('src/canvas/left/derived-facet-button.tsx');
   assert.match(derived, /<CopyGraphServerButton text=\{graphServerLine\}/);
   assert.match(derived, /<CopyExpressionButton text=\{expressionText\}/);
@@ -161,12 +167,11 @@ test('all UI copy feedback uses the shared timed CopyButton pattern', () => {
   assert.match(code, /<CopyCodeButton text=\{displayedCode\}/);
 });
 
-test('Generic Calendar datatype discovery accepts direct and nested SHACL paths', () => {
+test('Generic provider discovery is SHACL- and approval-backed, not datatype-inferred', () => {
   const source = read('src/lib/client-facet-providers.ts');
-  const start = source.indexOf('const inferredDateRows');
-  const end = source.indexOf('for (const row of inferredDateRows)', start);
-  const query = source.slice(start, end);
-  assert.match(query, /\?shape a mui:InputShape\s*\.\s*\{\s*\?shape sh:path \?inferredProperty\s*\.\s*\}\s*UNION\s*\{\s*\?shape sh:property\/sh:path \?inferredProperty\s*\.\s*\}/);
+  assert.match(source, /readClientPolicyApprovals/);
+  assert.match(source, /writeClientProviderDiscovery/);
+  assert.doesNotMatch(source, /datatypeEvidence|dateFormatEvidence|numericFiniteEvidence/);
 });
 
 test('Personal provider picker uses a vertical Signal-style button group and recovers from stale selection', () => {
@@ -174,4 +179,77 @@ test('Personal provider picker uses a vertical Signal-style button group and rec
   assert.match(source, /providerChoices\.find\(item=>item\.key===selectedProviders\[widgetKey \+ "\|provider"\]\) \?\? providerChoices\[0\]/);
   assert.match(source, /<ButtonGroup orientation="vertical" aria-label="Personal facet providers"/);
   assert.match(source, /aria-pressed=\{item\.key===selectedProviderChoice\.key\}/);
+});
+
+
+test('SHACL provider discovery expands query-local CURIEs before SPARQL VALUES and RDF comparisons', () => {
+  const iri = read('src/lib/fct-iri.ts');
+  const providers = read('src/lib/client-facet-providers.ts');
+  const reads = read('src/lib/personal-sparql-reads.ts');
+  const scope = read('src/lib/app-lifecycle/providers.ts');
+  const perspective = read('src/lib/personal-perspective-ids.ts');
+  assert.ok(iri.includes('export function fctQueryIriContext(queryXml: string)'));
+  assert.ok(providers.includes('fctQueryIriContext(namespaceQueryXml)'));
+  assert.ok(providers.includes('const values = properties.map'));
+  assert.ok(providers.includes('FILTER NOT EXISTS { ?shape mui:facetDirection ?facetDirection }'));
+  assert.ok(reads.includes('classes.map(value => iriContext.expand(value.trim()))'));
+  assert.ok(scope.includes('iriContext.expand((node.getAttribute("iri") ?? "").trim())'));
+  assert.ok(perspective.includes('const personalBase = addressGraph.slice(0, graphFragment)'));
+  assert.ok(perspective.includes('createFctIriContext(namespaces, {includeActiveProviders:false})'));
+  const hook = read('src/canvas/left/personal-facet-providers.tsx');
+  assert.ok(hook.includes('facetProviderDiscoveryProperties'));
+  assert.ok(!hook.includes('createFctIriContext().equals'));
+});
+
+test('Categories and Personal facets use the same Selected, pagination, and result wrappers', () => {
+  const categories = read('src/canvas/left/filter-pane.tsx');
+  const personal = read('src/canvas/left/personal-widget-cards.tsx');
+  for (const component of ['FacetWidgetSelected', 'FacetWidgetPagination', 'FacetWidgetResults']) {
+    assert.ok(categories.includes('<' + component));
+    assert.ok(personal.includes('<' + component));
+  }
+  assert.ok(read('src/canvas/left/facet-widget-layout.tsx').includes('rounded border px-2 py-1'));
+  const cards = read('src/canvas/left/personal-widget-cards.tsx');
+  assert.ok(cards.includes('fctQueryIriContext(serializeFctQuery(queryTree)).expand(widget.uri)'));
+  assert.ok(cards.includes('facetDiscovery?.providers?.get(widgetPropertyIri)'));
+  assert.ok(cards.includes('facetDiscovery?.participating?.has(widgetPropertyIri)'));
+  assert.doesNotMatch(cards, /TemporalFacetContent|NumericFacetContent/);
+});
+
+test('Numeric and Date Personal facet provider paths are retired', () => {
+  assert.equal(fs.existsSync(new URL('../graph/numeric/provider.ttl', import.meta.url)), false);
+  assert.equal(fs.existsSync(new URL('../src/canvas/left/personal-numeric-facet.tsx', import.meta.url)), false);
+  const manifest = JSON.parse(read('graph/manifest.json'));
+  assert.equal(manifest['numeric/provider.ttl'], undefined);
+  const discovery = read('src/lib/client-facet-providers.ts');
+  assert.match(discovery, /\?widget a mui:FacetWidget/);
+  assert.doesNotMatch(discovery, /NumericRangeFacetWidget|DateRangeFacetWidget/);
+});
+
+test('FCT query IRI contexts use only built-in and query-declared prefixes', () => {
+  const previous = activeFctIriPrefixMap();
+  try {
+    setFctIriPrefixProviders({ stale: 'https://stale.example/ns#' });
+    const context = fctQueryIriContext('<query xmlns:local="https://query.example/ns#">');
+    assert.equal(context.expand('local:Thing'), 'https://query.example/ns#Thing');
+    assert.equal(context.expand('stale:Thing'), 'stale:Thing');
+    assert.equal(context.expand('bookmark:Bookmark'), 'http://www.w3.org/2002/01/bookmark#Bookmark');
+  } finally {
+    setFctIriPrefixProviders(previous);
+  }
+});
+
+
+test('Bookmarks ribbon scope matches the query-local CURIE and the base graph exactly once', () => {
+  const base = 'https://example.test/personal';
+  const graph = resolveGraph(GRAPH.BOOKMARKS, base);
+  const tree = {
+    attributes: {
+      addr: graph + '@https://example.test/sparql',
+      graph,
+      'xmlns:b': 'http://www.w3.org/2002/01/bookmark#',
+    },
+    children: [{ name: 'class', attributes: { iri: 'b:Bookmark' }, children: [] }],
+  };
+  assert.equal(personalPerspectiveMatchesQuery(PERSONAL_PERSPECTIVE_URI.bookmarks, tree), true);
 });

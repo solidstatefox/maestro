@@ -9,6 +9,7 @@ import { createGroupValuesQuery, createPersonalFacetValuesQuery } from "../src/l
 import { normalizeCompiledFctBindings } from "../src/lib/fct-protocol-bindings";
 import { buildFctCountSparql } from "../src/lib/fct-count-sparql";
 import type { FctQueryTree } from "../src/lib/fct-query";
+import { clearFctSortAttributes } from "../src/lib/fct-sort-state";
 
 const BASE = 'http://openlinksw.com/services/facets/1.0';
 const xml = (type: string, rootId: string, nodeId: string) =>
@@ -99,6 +100,32 @@ test("producer sort expressions are serialized mechanically for LIST_COUNT", () 
   assert.match(descending.query, /ORDER BY DESC\s*\(COUNT\(\*\)\)/);
   const compound = compileFctXmlToSparql(sortedListCountXml('sort-asc="STR(?p), COUNT(*)"'));
   assert.match(compound.query, /ORDER BY ASC\s*\(STR\(\?p\)\) ASC\s*\(COUNT\(\*\)\)/);
+});
+
+test("GraphDB builder omits descending producer ORDER BY but retains ascending order", () => {
+  const graphDbProfile = {
+    endpoint: "https://example.org/sparql",
+    software: { product: "GraphDB", version: "8.8.0" },
+    capabilities: {
+      iriRank: false, bifContains: false, bifVector: false, bifSearchExcerpt: false,
+      inferenceRuleSets: [], sameAsValues: [], ifpValues: [], spongerModes: [],
+      spongerOnModes: [], customInferenceRuleSets: false,
+    },
+  };
+  const compileForGraphDb = (xml: string) => compileFctXmlToSparql(
+    xml, undefined, false, false, false, false,
+    undefined, undefined, undefined, undefined, undefined, false, false, undefined,
+    false, graphDbProfile,
+  );
+  const descending = compileForGraphDb(sortedListCountXml('sort-desc="?p"'));
+  assert.doesNotMatch(descending.query, /ORDER BY/i);
+  const ascending = compileForGraphDb(sortedListCountXml('sort-asc="?p"'));
+  assert.match(ascending.query, /ORDER BY ASC\\s*\\(\\?p\\)/);
+  const defaultResourceOrderXml = `<query xmlns="${BASE}" id="a" addr="$ALL$@https://example.org/sparql"><view type="list" limit="30" offset="0" sort-desc="STR(?a)"/></query>`;
+  const graphDbList = compileForGraphDb(defaultResourceOrderXml);
+  assert.doesNotMatch(graphDbList.query, /ORDER BY DESC\\s*\\(STR\\(\\?a\\)\\)/i);
+  const portable = compileFctXmlToSparql(sortedListCountXml('sort-desc="?p"'));
+  assert.match(portable.query, /ORDER BY DESC\\s*\\(\\?p\\)/);
 });
 
 test("migrated LIST_COUNT views have no implicit compiler ordering", () => {
@@ -235,6 +262,18 @@ test("Analyze Table header sorting updates FCT state and never reorders loaded r
   assert.match(workspace, /setNodeAttribute\(next, activeView\.id, "sort-asc"/);
   assert.match(workspace, /replaceQueryTree\(next\)/);
   assert.match(workspace, /"offset", "0"/);
+});
+
+test("root/Home navigation clears producer sorts that reference the previous query tree", () => {
+  const view = { id: "m", name: "view", attributes: { type: "list", "sort-asc": "?ac", "sort-desc": "COUNT(*)", limit: "30" }, children: [] };
+  const reset = clearFctSortAttributes(view);
+  assert.equal(reset.attributes["sort-asc"], undefined);
+  assert.equal(reset.attributes["sort-desc"], undefined);
+  assert.equal(reset.attributes.limit, "30");
+  const workspace = readFileSync(resolve(process.cwd(), "src/canvas/utils/workspace-controller.tsx"), "utf8");
+  assert.match(workspace, /clearFctSortAttributes\(setMainBrowseViewType\(currentView, FCT_VIEW_TYPES\.LIST\)\)/);
+  assert.match(workspace, /clearFctSortAttributes\(setMainBrowseViewType\(oldView, FCT_VIEW_TYPES\.LIST\)\)/);
+  assert.match(workspace, /clearFctSortAttributes\(setMainBrowseViewType\(existingView, FCT_VIEW_TYPES\.TEXT\)\)/);
 });
 
 test("Home root LIST regression: a producer expression is accepted even when its former facet node is absent", () => {

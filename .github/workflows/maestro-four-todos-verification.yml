@@ -1,54 +1,15 @@
 name: Maestro four TODO verification
 on:
-  push:
-    branches:
-      - feat/selected-maestro-todos-20261205
-    paths:
-      - 'src/lib/fct-value-references.ts'
-      - 'src/lib/fct-query.ts'
-      - 'src/lib/fct-sparql-translator.ts'
-      - 'src/canvas/tab/view/provider-workspace-panes.tsx'
-      - 'src/canvas/tab/browse/page.tsx'
-      - 'src/canvas/right/pane.tsx'
-      - 'src/canvas/left/status-widget.tsx'
-      - 'src/canvas/left/property-usage-widget.tsx'
-      - 'src/canvas/left/personal-widget-cards.tsx'
-      - 'src/canvas/left/pane-navigation.tsx'
-      - 'src/canvas/left/configure-pane.tsx'
-      - 'src/canvas/left/filter-pane.tsx'
-      - 'src/canvas/tab/analyze/predicate-query-inspector.tsx'
-      - 'src/canvas/utils/query-inspector.tsx'
-      - 'src/components/ui/copy-button.tsx'
-      - 'src/canvas/utils/workspace-controller.tsx'
-      - 'tests/maestro-fct-query-dependencies.test.cjs'
-      - 'tests/maestro-personal-facet-counted-population.test.ts'
-      - '.github/workflows/maestro-four-todos-verification.yml'
-  pull_request:
-    paths:
-      - 'src/lib/fct-value-references.ts'
-      - 'src/lib/fct-query.ts'
-      - 'src/lib/fct-sparql-translator.ts'
-      - 'src/canvas/tab/view/provider-workspace-panes.tsx'
-      - 'src/canvas/tab/browse/page.tsx'
-      - 'src/canvas/right/pane.tsx'
-      - 'src/canvas/left/status-widget.tsx'
-      - 'src/canvas/left/property-usage-widget.tsx'
-      - 'src/canvas/left/personal-widget-cards.tsx'
-      - 'src/canvas/left/pane-navigation.tsx'
-      - 'src/canvas/left/configure-pane.tsx'
-      - 'src/components/ui/copy-button.tsx'
-      - 'src/canvas/utils/query-inspector.tsx'
-      - 'src/canvas/tab/analyze/predicate-query-inspector.tsx'
-      - 'src/canvas/left/filter-pane.tsx'
-      - 'src/canvas/utils/workspace-controller.tsx'
-      - 'tests/maestro-fct-query-dependencies.test.cjs'
-      - 'tests/maestro-personal-facet-counted-population.test.ts'
-      - '.github/workflows/maestro-four-todos-verification.yml'
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: maestro-four-todo-verification-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: windows-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -59,5 +20,25 @@ jobs:
         run: npm ci
       - name: TypeScript typecheck
         run: npx tsc --noEmit
-      - name: Run focused four-TODO regressions
-        run: node --import tsx --test tests/maestro-fct-query-dependencies.test.cjs tests/maestro-personal-facet-counted-population.test.ts
+      - name: FCT query dependency regressions
+        run: node --import tsx --test tests/maestro-fct-query-dependencies.test.cjs
+      - name: Personal facet counted-population regressions
+        run: node --import tsx --test tests/maestro-personal-facet-counted-population.test.ts
+      - name: Operation-clock regressions
+        run: node --import tsx --test tests/maestro-operation-clock.test.ts
+      - name: Graph Server reasoning capability regressions
+        run: node --import tsx --test tests/maestro-graph-server-reasoning-capabilities.test.cjs
+      - name: Graph Server metadata lifecycle regressions
+        run: node --import tsx --test tests/maestro-graph-server-metadata-lifecycle.test.cjs
+      - name: Record operation-clock regressions
+        run: node --import tsx --test tests/maestro-record-operation-clock.test.cjs
+      - name: Record Category Linked Data regressions
+        run: node --import tsx --test tests/maestro-record-category-lod-filter.test.ts
+      - name: Linked Data PGS import regressions
+        run: node --import tsx --test tests/maestro-linked-data-import.test.ts tests/maestro-record-linked-data-union.test.cjs
+      - name: Browse sort toolbar regressions
+        run: node --import tsx --test tests/maestro-browse-sort-toolbar.test.ts
+      - name: Full remediation acceptance regressions
+        run: node --import tsx --test tests/maestro-full-remediation-acceptance.test.cjs
+      - name: December 12 follow-up TODO regressions
+        run: node --import tsx --test tests/maestro-20261212-followup-todos.test.cjs

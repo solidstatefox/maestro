@@ -1,0 +1,51 @@
+@prefix ui: <https://maestro.openlinksw.com/ontology/ui#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix schema: <https://schema.org/> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+
+<https://maestro.openlinksw.com/ontology/ui> a owl:Ontology ;
+  dcterms:title "Maestro UI Ontology" ;
+  dcterms:description "Vocabulary for describing Maestro's source-defined React UI, component instances, composition, CSS classes, stylesheets, and CSS rules." ;
+  owl:versionInfo "1.0.0" .
+
+ui:ComponentDefinition a owl:Class ; rdfs:subClassOf schema:SoftwareSourceCode ;
+  rdfs:label "Component definition" ;
+  rdfs:comment "A React component definition discovered in a TSX source file." .
+ui:ComponentInstance a owl:Class ;
+  rdfs:label "JSX component instance" ;
+  rdfs:comment "A source-level JSX element occurrence. Repeated runtime instances from loops are represented by their JSX template occurrence." .
+ui:ComponentType a owl:Class ; rdfs:label "Component type" .
+ui:ComponentModule a owl:Class ; rdfs:subClassOf schema:SoftwareSourceCode .
+ui:CSSClass a owl:Class ; rdfs:label "CSS class token" .
+ui:CSSRule a owl:Class ; rdfs:label "CSS rule" .
+ui:Stylesheet a owl:Class ; rdfs:subClassOf schema:SoftwareSourceCode .
+ui:JSXAttribute a owl:Class ; rdfs:label "JSX attribute" .
+
+ui:sourceFile a owl:ObjectProperty ; rdfs:range schema:SoftwareSourceCode .
+ui:ownedBy a owl:ObjectProperty ; rdfs:domain ui:ComponentInstance ; rdfs:range ui:ComponentDefinition .
+ui:childOf a owl:ObjectProperty ; rdfs:domain ui:ComponentInstance ; rdfs:range ui:ComponentInstance .
+ui:rootElement a owl:ObjectProperty ; rdfs:domain ui:ComponentDefinition ; rdfs:range ui:ComponentInstance .
+ui:componentType a owl:ObjectProperty ; rdfs:domain ui:ComponentInstance ; rdfs:range ui:ComponentType .
+ui:invokesComponent a owl:ObjectProperty ; rdfs:domain ui:ComponentDefinition ; rdfs:range ui:ComponentDefinition .
+ui:usesCssClass a owl:ObjectProperty ; rdfs:domain ui:ComponentInstance ; rdfs:range ui:CSSClass .
+ui:targetsCssClass a owl:ObjectProperty ; rdfs:domain ui:CSSRule ; rdfs:range ui:CSSClass .
+ui:hasRule a owl:ObjectProperty ; rdfs:domain ui:Stylesheet ; rdfs:range ui:CSSRule .
+ui:hasAttribute a owl:ObjectProperty ; rdfs:domain ui:ComponentInstance ; rdfs:range ui:JSXAttribute .
+ui:classToken a owl:DatatypeProperty ; rdfs:domain ui:CSSClass ; rdfs:range <http://www.w3.org/2001/XMLSchema#string> .
+ui:classNameExpression a owl:DatatypeProperty ; rdfs:domain ui:ComponentInstance .
+ui:elementName a owl:DatatypeProperty ; rdfs:domain ui:ComponentInstance .
+ui:componentName a owl:DatatypeProperty ; rdfs:domain ui:ComponentDefinition .
+ui:sourcePath a owl:DatatypeProperty .
+ui:sourceLine a owl:DatatypeProperty .
+ui:sourceStartLine a owl:DatatypeProperty .
+ui:attributeName a owl:DatatypeProperty ; rdfs:domain ui:JSXAttribute .
+ui:attributeValue a owl:DatatypeProperty ; rdfs:domain ui:JSXAttribute .
+ui:selector a owl:DatatypeProperty ; rdfs:domain ui:CSSRule .
+ui:declarations a owl:DatatypeProperty ; rdfs:domain ui:CSSRule .
+ui:sourceExpression a owl:DatatypeProperty .
+ui:sourceRevision a owl:DatatypeProperty .
+ui:extractionScope a owl:DatatypeProperty .
+ui:generatedBy a owl:ObjectProperty .
+ui:declaredIdValue a owl:DatatypeProperty ; rdfs:domain ui:ComponentInstance ; rdfs:range <http://www.w3.org/2001/XMLSchema#anyURI> .

@@ -170,7 +170,7 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
                 {analysisError && !isBookmarkAnalysis(selectedAnalysisUri) && <ErrorDetails prefix="Analysis" error={analysisError} className="m-3" />}
                 {analysisValuesError && <div className="m-3 flex items-center gap-2"><ErrorDetails prefix="Analysis facet values" error={analysisValuesError}/><button type="button" className="underline text-sm" onClick={()=>retryMaestroComponent("analyze-values")}>Retry</button></div>}
                 {!["ready","failed","timedOut","cancelled"].includes(workspace.analysisProjectionPhase) && !workspace.queryExecutionCancelled && !isBookmarkAnalysis(selectedAnalysisUri) && !analysisTable && <p role="status" className="p-3 text-xs text-muted-foreground">{workspace.analysisProjectionPhase === "loading" ? "Projecting the current Results page…" : "Waiting for the current Results page…"}</p>}
-                {analysisLoading && !analysisTable && !isBookmarkAnalysis(selectedAnalysisUri) && <p className="p-3 text-xs text-muted-foreground"><ElapsedStatus label="Building analysis" category="other" clockScope="analysis" /></p>}
+                {analysisLoading && !analysisTable && !isBookmarkAnalysis(selectedAnalysisUri) && <p className="p-3 text-xs text-muted-foreground"><ElapsedStatus label="Building analysis" category="other" operationClock={workspace.analysisOperationClock} /></p>}
                 <div className="min-h-0 flex-1 overflow-auto">
                   {eligibleSelected && isBookmarkAnalysis(selectedAnalysisUri) && <BookmarkCharts key={foregroundGeneration} foregroundCoordinator={foregroundCoordinator} foregroundGeneration={foregroundGeneration} onBrowse={() => setWorkspaceTab("browse")} queryXml={workspace.queryXml} providerUri={selectedAnalysisUri} stylesheet={workspace.analysisDefinitions.find((definition) => definition.uri === selectedAnalysisUri)?.stylesheet ?? ""} />}
                   {!nodeAnalyticsSelected && analysisTable && isCompareAnalysis && analyzeHistogram && <AnalyzeHistogram histogramColumns={histogramColumns} visibleCount={analysisTable.rows.length} />}
@@ -220,7 +220,8 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
                           const values = scope?.values.filter((value) => value.value && value.value !== "-") ?? [];
                           return values.length && scope ? {
                             display: values.map(value => value.type === "uri" ? toLabel(value.value, "OBJECT") : value.value).join(" "),
-                            bubbles: values.map(value => value.type === "uri" ? toLabel(value.value, "OBJECT") : value.value),
+                            bubbles: values.every(value => value.type !== "literal") ? values.map(value => value.type === "uri" ? toLabel(value.value, "OBJECT") : value.value) : undefined,
+                            literal: values.every(value => value.type === "literal"),
                             copy: values.map(value => value.value + (value.lang ? " @" + value.lang : "") + (value.datatype ? "^^" + value.datatype : "")).join(" | "),
                             termType: (values.length === 1 ? (values[0].type === "uri" ? "uri" : values[0].type === "bnode" ? "bnode" : "literal") : undefined) as MaestroDataCell["termType"],
                             datatype: values.length === 1 ? values[0].datatype : undefined,

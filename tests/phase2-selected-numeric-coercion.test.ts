@@ -67,8 +67,8 @@ test("Coercible numeric mode recognizes finite signed decimal and scientific val
   }
   assert.match(numericFacetBinding(), /<http:\/\/www\.w3\.org\/2001\/XMLSchema#double>\(IF\(/);
   assert.doesNotMatch(numericFacetBinding(), /bif:number\(/);
-  assert.match(numericFacetBinding(), /bif:isfinitenumeric\(\?facetNumber\)/);
-  assert.match(guardedNumericRangeFilter("?v", ">=", "-12.5"), /IF\(bif:isfinitenumeric[\s\S]+XMLSchema#double>[\s\S]+>= -12\.5, false/);
+  assert.match(numericFacetBinding(), /isNumeric\(\?facetNumber\)/);
+  assert.match(guardedNumericRangeFilter("?v", ">=", "-12.5"), /IF\(isNumeric[\s\S]+XMLSchema#double>[\s\S]+>= -12\.5, false/);
 });
 
 test("Approved numeric provider declares guarded coercion and scalar MIN/MAX projections", () => {
@@ -99,8 +99,8 @@ test("Approved numeric provider declares guarded coercion and scalar MIN/MAX pro
   assert.match(query, /MIN\(\?facetNumber\) AS \?a_out_min/);
   assert.match(query, /MAX\(\?facetNumber\) AS \?a_out_max/);
   assert.match(query, /OPTIONAL \{ GRAPH <https:\/\/example.org\/graph> \{ \?a <https:\/\/example.org\/temperature> \?facetValue/);
-  assert.match(query, /BIND \(IF\(bif:isfinitenumeric/);
-  assert.match(query, /bif:isfinitenumeric/);
+  assert.match(query, /BIND \(IF\(isNumeric/);
+  assert.match(query, /isNumeric/);
   assert.equal(buildFctCountSparql(tree, { predicate: "https://example.org/temperature", projections: [{...projections[0],expression: "bif:eval(?facetValue)" as never}] }),null);
 
   const ranged: FctQueryTree = { ...tree, children: [
@@ -112,7 +112,7 @@ test("Approved numeric provider declares guarded coercion and scalar MIN/MAX pro
   ] };
   const rangedCount = buildFctCountSparql(ranged);
   assert.ok(rangedCount);
-  assert.match(rangedCount, /REGEX\(bif:trim\(STR\(\?d\)\)/);
+  assert.match(rangedCount, /REGEX\(STR\(\?d\)/);
   assert.match(rangedCount, /<http:\/\/www\.w3\.org\/2001\/XMLSchema#double>\(IF\(/);
   assert.doesNotMatch(rangedCount, /bif:number\(/);
   assert.match(rangedCount, />= "-10\.5"\^\^<http:\/\/www\.w3\.org\/2001\/XMLSchema#double>/);

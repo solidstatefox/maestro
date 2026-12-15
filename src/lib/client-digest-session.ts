@@ -13,7 +13,22 @@ export type SessionKind = {id:string;pattern:string};
 export type SessionSnapshot = {
   bindings:BootstrapBinding[]; kinds:SessionKind[]; servers:PersonalGraphServer[];
   buttons?:BootstrapButton[]; completedAt:number; seedRevision:string;
+  /** SHA-256 of each independently refreshed server-originated seed list. */
+  listDigests?: {bindings:string;kinds:string;servers:string};
 };
+async function digestSeedList(rows:readonly unknown[]):Promise<string>{
+  if(!globalThis.crypto?.subtle)throw new Error("Web Crypto is required to verify seeded list freshness.");
+  const canonical=rows.map(row=>JSON.stringify(row)).sort().join("\\n");
+  const bytes=await globalThis.crypto.subtle.digest("SHA-256",new TextEncoder().encode(canonical));
+  return Array.from(new Uint8Array(bytes),byte=>byte.toString(16).padStart(2,"0")).join("");
+}
+async function withSeedListDigests(snapshot:SessionSnapshot):Promise<SessionSnapshot>{
+  return {...snapshot,listDigests:{
+    bindings:await digestSeedList(snapshot.bindings),
+    kinds:await digestSeedList(snapshot.kinds),
+    servers:await digestSeedList(snapshot.servers),
+  }};
+}
 type SavedSession = DigestSessionRecord & {generation?:string;
   snapshot?:SessionSnapshot; httpOutcome?:{status:number;at:number}};
 const generationOf=(record:SavedSession)=>record.generation??record.cnonce;
@@ -336,7 +351,11 @@ async function changeSavedSession(session:PersonalAuthSession,change:(record:Sav
   }));
 }
 export async function commitSessionSnapshot(session:PersonalAuthSession,snapshot:SessionSnapshot,signal:AbortSignal):Promise<void>{
-  await changeSavedSession(session,record=>({...record,snapshot}),signal);
+  // A saved seed snapshot is only a comparison baseline. Current lists must
+  // have been re-read before their digests are accepted as the new baseline.
+  const verified=await withSeedListDigests(snapshot);
+  signal.throwIfAborted();
+  await changeSavedSession(session,record=>({...record,snapshot:verified}),signal);
   notifySessionChanged("snapshot");
 }
 /** Explicit successful mutations merge only the affected projection. */

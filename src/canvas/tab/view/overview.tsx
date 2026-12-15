@@ -9,6 +9,8 @@ import {
 } from "recharts";
 import { ArrowUpRight, ShieldCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
 import { buildOverviewReport, percentage, type OverviewPercent } from "@/lib/overview-metrics";
 import { fetchPublishedVoID, publishedGraphAddress, publishedGraphRatios, type PublishedGraphStats } from "@/lib/overview-void-metrics";
 import type { WorkspaceController } from "@/canvas/utils/workspace-controller";
@@ -120,6 +122,8 @@ function NumericProfile({item}: {item:{label:string;n:number;min:number;max:numb
     <p className="mt-2 text-[11px] text-muted-foreground">Shaded band: middle 50% (Q1–Q3), from projected values.</p>
   </div>;
 }
+type VoidRecordTerm = {type:string;value:string;datatype?:string;lang?:string};
+type VoidRecordRow = {predicate:VoidRecordTerm;object:VoidRecordTerm};
 function PublishedStats({stats}: {stats:PublishedGraphStats}) {
   const ratios=publishedGraphRatios(stats);
   if (!ratios.length) return null;
@@ -190,8 +194,37 @@ export function OverviewPerspective({workspace}: {workspace: WorkspaceController
     return ()=>controller.abort();
   },[execute,publishedKey, updating]);
   const graphStats = !updating && published?.key===publishedKey ? published.stats : null;
+  const voidRecordGraph = publishedAddress?.graph ?? "";
+  const [voidRecord,setVoidRecord] = useState<{key:string;rows:VoidRecordRow[];error:string}|null>(null);
+  useEffect(()=>{
+    if(!publishedKey || !voidRecordGraph || updating){if(!publishedKey)setVoidRecord(null);return;}
+    const controller=new AbortController();
+    void execute(async signal=>{
+      try {
+        const ctx=await personalContext();
+        const graph=ctx.base.replace(/\/+$/,"")+"/void";
+        const query="SELECT ?predicate ?object WHERE { GRAPH <"+graph+"> { <"+voidRecordGraph+"> ?predicate ?object . } } ORDER BY ?predicate ?object LIMIT 500";
+        const rows=await selectPersonal(query,ctx,signal,"Overview:VoIDRecord","view",{tab:"analyze",ribbon:OVERVIEW_PERSPECTIVE_URI});
+        signal.throwIfAborted();
+        const recordRows:VoidRecordRow[]=rows.flatMap(row=>{
+          const predicate=row.predicate,object=row.object;
+          if(!predicate?.value || !object?.value)return [];
+          return [{
+            predicate:{type:predicate.type??"",value:predicate.value},
+            object:{type:object.type??"",value:object.value,
+              ...(object.datatype?{datatype:object.datatype}:{}),
+              ...(object["xml:lang"]?{lang:object["xml:lang"]}:{})},
+          }];
+        });
+        setVoidRecord({key:publishedKey,rows:recordRows,error:""});
+      } catch(error) {
+        if(!signal.aborted)setVoidRecord({key:publishedKey,rows:[],error:error instanceof Error?error.message:String(error)});
+      }
+    },controller.signal).catch(()=>{/* revoked foreground intent */});
+    return ()=>controller.abort();
+  },[execute,publishedKey,voidRecordGraph,updating]);
   const hasReport = workspace.personalWidgets.some(widget => widget.anchor) || data.topClasses.length || data.topProperties.length || data.topRoles.length || data.topGraphs.length ||
-    data.sampleSize || labelCoverage.length>0 || textMatchCoverage.length>0 || (data.numericProperties.length > 0) || (data.topNamespaces.length > 0) || !!graphStats;
+    data.sampleSize || labelCoverage.length>0 || textMatchCoverage.length>0 || (data.numericProperties.length > 0) || (data.topNamespaces.length > 0) || !!graphStats || Boolean(publishedAddress);
   const navigate=(uri:string,direction:"forward"|"reverse")=>{workspace.navigateIntoRelationship(uri,direction);workspace.setWorkspaceTab("browse");};
   const classRatios = data.classCoverage.length ? data.classCoverage : data.classShares;
   const coverageEvidence = [
@@ -212,9 +245,14 @@ export function OverviewPerspective({workspace}: {workspace: WorkspaceController
       </header>
       {updating ? <p className="py-8 text-sm text-muted-foreground" role="status">Waiting for the current graph-server result and facet projections.</p> :
       !hasReport ? <MaestroEmptyResults title="No summary available" description="No summary data is available for this query. Try the default Browse perspective or select another graph server." onBrowse={() => workspace.setWorkspaceTab("browse")}/> : <>
-        <TransportedDimensionSummary widgets={workspace.personalWidgets}/>
-        <div className="space-y-1"><h3 className="text-xs font-semibold uppercase tracking-wider text-blue-700 dark:text-sky-400">At a glance</h3>
-          <p className="max-w-4xl text-sm leading-relaxed text-foreground/85">{data.summary}</p></div>
+        <Tabs defaultValue="glance" className="w-full">
+          <TabsList aria-label="Overview sections">
+            <TabsTrigger value="glance">At a glance</TabsTrigger>
+            <TabsTrigger value="void">VoID</TabsTrigger>
+          </TabsList>
+          <TabsContent value="glance" className="mt-4 space-y-5">
+            <TransportedDimensionSummary widgets={workspace.personalWidgets}/>
+            <p className="max-w-4xl text-sm leading-relaxed text-foreground/85">{data.summary}</p>
 
         {(labelCoverage.some(item=>item.percentage>0) || textMatchCoverage.some(item=>item.percentage>0)) && <Section title="Name and label evidence" detail="Each ring is the percentage of distinct FCT matches. Predicates may overlap; only positive percentages are drawn." wide>
           <div className="grid items-start gap-4 md:grid-cols-2">
@@ -291,6 +329,31 @@ export function OverviewPerspective({workspace}: {workspace: WorkspaceController
           <ShieldCheck className="size-4 shrink-0 text-blue-600"/>
           <span>FCT facet ratios are based on the returned facet frequencies and may be truncated. Class memberships overlap. Temporal, language, relationship, value, quality and resource observations use only the loaded page. Name/label and text-match rings use the compiled FCT scope and distinct-resource denominators, not a sampled population. The name/label chart includes unchecked predicates; at root the text-match chart shows which indexed predicates actually satisfied the search. Node analytics lives in Analyze and is version-gated. VoID, when available, is published named-graph metadata, not filtered query statistics. No missing evidence is estimated or invented.</span>
         </footer>
+          </TabsContent>
+          <TabsContent value="void" className="mt-4">
+            <section className="min-w-0 rounded-xl border border-border/80 bg-card px-4 py-4 shadow-sm sm:p-5" aria-label="VoID description record">
+              <header className="mb-4 space-y-1">
+                <h3 className="text-sm font-semibold tracking-tight">VoID description record</h3>
+                <p className="break-all text-xs text-muted-foreground">Declared metadata for {voidRecordGraph || "the active graph"}. Stored in the Personal Graph Server's /void named graph.</p>
+              </header>
+              {!voidRecordGraph ? <p className="text-sm text-muted-foreground">The active FCT address does not select a single named graph.</p>
+                : voidRecord?.key!==publishedKey ? <p className="text-sm text-muted-foreground" role="status">Reading the stored VoID description…</p>
+                : voidRecord.error ? <ErrorDetails prefix="VoID description record" error={voidRecord.error}/>
+                : !voidRecord.rows.length ? <p className="text-sm text-muted-foreground">No VoID description record is stored for this graph in the Personal Graph Server's /void graph.</p>
+                : <div className="overflow-x-auto">
+                    <table className="w-full border-collapse text-left text-sm">
+                      <thead><tr className="border-b text-muted-foreground"><th className="w-[1%] whitespace-nowrap px-3 py-2 font-medium">Predicate</th><th className="px-3 py-2 font-medium">Value</th></tr></thead>
+                      <tbody>{voidRecord.rows.map((row,index)=><tr key={row.predicate.value+":"+index} className="border-b">
+                        <td className="whitespace-nowrap px-3 py-2 align-top"><code className="break-all text-xs">{row.predicate.value}</code></td>
+                        <td className="px-3 py-2 align-top"><div className="break-all">{row.object.value}</div>
+                          <div className="mt-1 text-[10px] text-muted-foreground">{row.object.type}{row.object.lang?" · @"+row.object.lang:""}{row.object.datatype?" · ^^"+row.object.datatype:""}</div>
+                        </td>
+                      </tr>)}</tbody>
+                    </table>
+                  </div>}
+            </section>
+          </TabsContent>
+        </Tabs>
       </>}
     </div>
   </main>;

@@ -152,8 +152,12 @@ export type FctIriContext = {
 };
 
 /** Create an isolated processing context. Query-local namespaces override active providers. */
-export function createFctIriContext(queryNamespaces:Readonly<Record<string,string>>={}):FctIriContext {
-  const factory=createPrefixFactory({...activePrefixToNamespace,...queryNamespaces});
+export function createFctIriContext(
+  queryNamespaces:Readonly<Record<string,string>>={},
+  options:{includeActiveProviders?:boolean}={},
+):FctIriContext {
+  const activeProviders=options.includeActiveProviders===false?{}:activePrefixToNamespace;
+  const factory=createPrefixFactory({...activeProviders,...queryNamespaces});
   const usedPrefixes=new Set<string>();
   const namespaceAt=(prefix:string,scope?:FctIriNamespaceScope):string|undefined=>{
     if(scope&&typeof (scope as Element).lookupNamespaceURI==="function")return (scope as Element).lookupNamespaceURI(prefix)??undefined;
@@ -202,3 +206,19 @@ export function setFctIriPrefixProviders(providers:Readonly<Record<string,string
 }
 export function compactFctIri(iri:string):string|undefined {return createFctIriContext().compact(iri);}
 export function activeFctIriPrefixMap():Readonly<Record<string,string>> {return activePrefixToNamespace;}
+
+
+/** Build the query-local CURIE context from the FCT root namespace declarations.
+ * CURIEs must be expanded before they are emitted as SPARQL <IRI> terms or
+ * compared with RDF bindings returned by a graph server. */
+export function fctQueryIriContext(queryXml: string): FctIriContext {
+  const namespaces: Record<string, string> = {};
+  const rootAttributes = queryXml.match(/<query\b([^>]*)>/i)?.[1] ?? "";
+  const declarations = /(?:^|\s)xmlns:([A-Za-z_][A-Za-z0-9_.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+  for (const match of rootAttributes.matchAll(declarations)) {
+    const value = (match[2] ?? match[3] ?? "").replace(/&amp;/g, "&").replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+    if (value) namespaces[match[1]] = value;
+  }
+  return createFctIriContext(namespaces, {includeActiveProviders:false});
+}

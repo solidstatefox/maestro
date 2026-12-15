@@ -33,12 +33,6 @@ export function providerFctQuery(tree: FctQueryTree, providerKind: ProviderKind,
     // Provider approval remains independent of contextual applicability.
     children = [node("provider-perspective-provider", "class", `${MUI}Provider`),
       node("provider-perspective-widget", "property", `${MUI}widget`, [node("provider-perspective-widget-type", "class", `${MUI}PerspectiveWidget`)]), view];
-  } else if (providerKind === "analysis-providers") {
-    // The provider is the result, not its widget. Spider and the bookmark
-    // Analyze tools are ma:Analysis + mui:Provider in the policies graph.
-    // Ordinary ma:Analysis resources without mui:Provider are not approvable.
-    children = [node("provider-analysis-provider", "class", `${MUI}Provider`),
-      node("provider-analysis-type", "class", "gttp://ggg.maestro.ecosys/ns/analyze#Analysis"), view];
   } else if (providerKind === "fsm-providers") {
     children = [node("provider-fsm-provider", "class", `${MUI}StateMachineProvider`), view];
   } else if (providerKind === "kinds") {
@@ -98,8 +92,6 @@ export function hasProviderFctFilters(tree: FctQueryTree, providerKind: Provider
     const widget = relation(children, "property", `${MUI}widget`);
     return hasClass(children, `${MUI}Provider`) && Boolean(widget && hasClass(widget.children, `${MUI}PerspectiveWidget`));
   }
-  if (providerKind === "analysis-providers") return hasClass(children, `${MUI}Provider`) &&
-    hasClass(children, "gttp://ggg.maestro.ecosys/ns/analyze#Analysis");
   if (providerKind === "fsm-providers") return hasClass(children, `${MUI}StateMachineProvider`);
   if (providerKind === "curators") return hasClass(children, `${MUI}CurationProvider`);
   if (providerKind === "kinds") return hasClass(children, `${MUI}KindProvider`);

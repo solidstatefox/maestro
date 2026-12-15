@@ -76,7 +76,7 @@ test('Status header has text and reads both ODS and remote proxy dispatch clocks
   const personal = source('src/lib/client-personal-sparql.ts');
   const client = source('src/lib/fct-client.ts');
   const clocks = source('src/lib/maestro-query-execution-clock.ts');
-  assert.match(header, /<ElapsedStatus label="Status" category="status" clockScope="statuses"/);
+  assert.match(header, /<ElapsedStatus label="Status" category="status" operationClock=\{operationClock\}/);
   assert.match(personal, /await personalAuthenticatedFetch\(ctx\.session,"\/proxy\/api\/sparql",\{/);
   // Session XState initialization and the health ledger use the observed
   // authenticated transport; regular user queries still require view authority.
@@ -85,10 +85,10 @@ test('Status header has text and reads both ODS and remote proxy dispatch clocks
   assert.match(personal,/if \(!signal\) throw new Error/);
   const history = source('src/lib/client-graph-server-status-history.ts');
   assert.match(history, /"client-graph-server-status-history:operation"/);
-  assert.match(history, /"urn:maestro:component:graph-server-status-history"/);
+  assert.match(personal, /requestSource\.includes\("graph-server-status-history"\)/);
   const transport = source('src/lib/client-personal-request.ts');
   assert.match(transport, /await \(observation \? fetchObservedInitialization\(input,scoped\.init,transport,observation\) : transport\(input,scoped\.init\)\)/);
-  assert.match(client, /selectPersonal\(countQuery, ctx, signal, "status-facet-count",\s*"view",\s*\{tab:"shared",ribbon:"query"\}\)/);
+  assert.match(client, /selectPersonal\(countQuery, ctx, signal, "status-facet-count",\s*"view",\s*\{tab:"shared",ribbon:"query"\},\s*undefined,\s*undefined,\s*operationClockId\)/);
   assert.match(client, /"x-maestro-debug-source": "urn:maestro:component:status-facet-remote"/);
   assert.match(clocks, /label\.includes\("status-facet"\).*return "statuses"/);
 });

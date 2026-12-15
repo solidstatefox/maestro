@@ -1,0 +1,22 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix schema: <https://schema.org/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
+
+<https://maestro.openlinksw.com/source/directory/eac475e9e3dfb15f1cafb4daed2dd1076c002a2f/canvas/tab/view> a prov:Collection, schema:DataCatalog ;
+  maestro:sourceDirectory "src/canvas/tab/view" ;
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/eac475e9e3dfb15f1cafb4daed2dd1076c002a2f/canvas/tab/view> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/eac475e9e3dfb15f1cafb4daed2dd1076c002a2f> .
+
+<https://maestro.openlinksw.com/source/file/eac475e9e3dfb15f1cafb4daed2dd1076c002a2f/src/canvas/tab/view/ribbon.tsx> a schema:SoftwareSourceCode ;
+  schema:name "ribbon.tsx" ;
+  maestro:sourcePath "src/canvas/tab/view/ribbon.tsx" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript JSX" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/eac475e9e3dfb15f1cafb4daed2dd1076c002a2f> ;
+  maestro:sha256 "fb443a6febf494570beb7ceff0191165838508af62fc46cb5700447f26cc947c" ;
+  maestro:byteLength "14828"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "189"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/eac475e9e3dfb15f1cafb4daed2dd1076c002a2f/canvas/tab/view> .
+
+<https://maestro.openlinksw.com/source/directory/eac475e9e3dfb15f1cafb4daed2dd1076c002a2f/canvas/tab/view> prov:hadMember <https://maestro.openlinksw.com/source/file/eac475e9e3dfb15f1cafb4daed2dd1076c002a2f/src/canvas/tab/view/ribbon.tsx> .

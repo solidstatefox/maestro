@@ -1,5 +1,5 @@
 "use client";
-import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+import { GRAPH, resolveGraph } from "@/constants";
 /**
  * Standards-based SHACL Core validation for a specifically identified focus node.
  *
@@ -18,6 +18,7 @@ import { personalContext, selectPersonal, type PersonalContext } from "@/lib/cli
 import { validateWithPreparedShaclValidator, personalShaclCacheScope } from "@/lib/shacl-prepared-cache";
 import { createBlankNodeLabelAllocator } from "@/lib/bnode";
 import { isValidRdfIri as goodIri } from "@/lib/rdf-iri";
+import { getOrLoadPolicyRegistry } from "@/lib/policy-registry";
 
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const SH = "http://www.w3.org/ns/shacl#";
@@ -91,35 +92,40 @@ function dataTerm(iriOrBlank: string, bnodeId: (label: string) => string) {
  * Importantly, this does not query or download all policies in the personal graph.
  * A bounded result which reaches the limit is an error, never an apparent pass.
  */
-export async function readClientShaclShapeTriples(shapeUri: string, signal: AbortSignal | undefined, scope: MaestroQueryScope, context?:PersonalContext): Promise<BindingRow[]> {
+export async function readClientShaclShapeTriples(shapeUri: string, signal: AbortSignal | undefined, scope: MaestroQueryScope,
+  context?:PersonalContext, operationClockId?: string, cacheRevision = "", cacheTtlMs = 60_000): Promise<BindingRow[]> {
   if (!goodIri(shapeUri)) throw new Error("Invalid SHACL shape IRI.");
   const ctx = context ?? await personalContext();
-  const shapesGraph = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`;
-  if (!goodIri(shapesGraph)) throw new Error("Invalid personal SHACL graph IRI.");
-  const max = 5000;
-  const sparql = `PREFIX sh: <${SH}> PREFIX rdf: <${RDF}>
+  const identity = JSON.stringify([personalShaclCacheScope(ctx),ctx.base,shapeUri]);
+  const key = cacheRevision || "shape-closure";
+  return getOrLoadPolicyRegistry("policy",identity,key,async sharedSignal=>{
+    const shapesGraph = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`;
+    if (!goodIri(shapesGraph)) throw new Error("Invalid personal SHACL graph IRI.");
+    const max = 5000;
+    const sparql = `PREFIX sh: <${SH}> PREFIX rdf: <${RDF}>
 SELECT DISTINCT ?s ?p ?o WHERE {
   GRAPH <${shapesGraph}> {
     <${shapeUri}> (sh:property|sh:in|sh:or|sh:and|sh:xone|sh:not|sh:node|sh:qualifiedValueShape|sh:path|sh:alternativePath|sh:inversePath|sh:zeroOrMorePath|sh:oneOrMorePath|sh:zeroOrOnePath|rdf:first|rdf:rest)* ?s .
     ?s ?p ?o .
   }
 } LIMIT ${max + 1}`;
-  const rows = await selectPersonal(sparql, ctx, signal,"client-record-shacl:readClientShaclShapeTriples","view",scope) as BindingRow[];
-  if (!rows.length) throw new Error(`SHACL shape ${shapeUri} is missing or inaccessible in ${shapesGraph}.`);
-  if (rows.length > max) throw new Error("SHACL shape exceeds the 5000-triple validation limit.");
-  return rows;
+    const rows = await selectPersonal(sparql, ctx, sharedSignal,"client-record-shacl:readClientShaclShapeTriples","view",scope,undefined,undefined,operationClockId) as BindingRow[];
+    if (!rows.length) throw new Error(`SHACL shape ${shapeUri} is missing or inaccessible in ${shapesGraph}.`);
+    if (rows.length > max) throw new Error("SHACL shape exceeds the 5000-triple validation limit.");
+    return rows;
+  },signal,"values",cacheTtlMs);
 }
 
 /** Validate a single focus node. This explicit target is ephemeral: no data or
  * shape triples are written to the user's personal named graphs.
  */
 export async function validateClientShaclRecord(
-  shapeUri: string, focusUri: string, triples: ShaclDataTriple[], signal?: AbortSignal,
+  shapeUri: string, focusUri: string, triples: ShaclDataTriple[], signal?: AbortSignal, operationClockId?: string,
 ): Promise<StandardShaclResult> {
   if (!goodIri(shapeUri) || !goodIri(focusUri)) throw new Error("A valid shape and focus-node IRI are required.");
   if (!Array.isArray(triples) || triples.length > 10000) throw new Error("A bounded DESCRIBE triple list is required.");
   const context=await personalContext();
-  const rows = await readClientShaclShapeTriples(shapeUri, signal, {tab:"record",ribbon:"session"},context);
+  const rows = await readClientShaclShapeTriples(shapeUri, signal, {tab:"record",ribbon:"session"},context,operationClockId);
   if (signal?.aborted) throw signal.reason ?? new DOMException("Aborted", "AbortError");
   const cacheScope=personalShaclCacheScope(context);
   return validateClientShaclRows(shapeUri, focusUri, rows, triples,[focusUri],cacheScope);

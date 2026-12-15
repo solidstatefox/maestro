@@ -1,5 +1,6 @@
 "use client";
-import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+// TODO(MAESTRO-POLICY-OUTLIER-DIAGNOSTICS): Revisit diagnostics-specific registry integration separately; preserve conformance inspection behavior.
+import { GRAPH, resolveGraph } from "@/constants";
 /** Read-only provider and policy diagnostic inventory. Personal RDF is the
  * authority. A missing SHACL ValidationReport is inconclusive (amber), never
  * inferred as passing from approval, presence or type alone. */
@@ -13,7 +14,19 @@ export type ProviderDiagnostic = {
   uri: string; name: string; component: string; category: "Policies" | "mui:Providers";
   validation: "pass" | "fail" | "unknown";
 };
-export async function readClientProviderDiagnostics(signal?: AbortSignal): Promise<ProviderDiagnostic[]> {
+const diagnosticsCache = new Map<string, Map<string, ProviderDiagnostic[]>>();
+const DIAGNOSTICS_CACHE_SCOPES = 20;
+export async function readClientProviderDiagnostics(uris: string[], signal?: AbortSignal, scopeKey = ""): Promise<ProviderDiagnostic[]> {
+  const requested = [...new Set(uris)].filter(uri => uri.length > 0 && uri.length <= 4096 && /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^`\\]+$/i.test(uri)).slice(0, 500);
+  if (!requested.length) return [];
+  let scope = diagnosticsCache.get(scopeKey);
+  if (!scope) {
+    scope = new Map<string, ProviderDiagnostic[]>();
+    diagnosticsCache.set(scopeKey, scope);
+    while (diagnosticsCache.size > DIAGNOSTICS_CACHE_SCOPES) diagnosticsCache.delete(diagnosticsCache.keys().next().value!);
+  }
+  const missing = requested.filter(uri => !scope!.has(uri));
+  if (missing.length) {
   const ctx = await personalContext();
   const graph = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`, otcGraph = `${resolveGraph(GRAPH.OTC_TRANSCODERS, ctx.base)}`, approvalGraph = `${resolveGraph(GRAPH.POLICY_APPROVALS, ctx.base)}`;
   // Provider definitions are seeded in both the SHACL policy graph and the
@@ -22,7 +35,7 @@ export async function readClientProviderDiagnostics(signal?: AbortSignal): Promi
   // Without an explicit report scoped to this focus, use amber, not green.
   const rows = await selectPersonal(`PREFIX mui: <${MUI}> PREFIX sh: <${SH}>
     PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
-    SELECT DISTINCT ?uri ?label ?kind ?component ?conforms WHERE {
+    SELECT DISTINCT ?uri ?label ?kind ?component ?conforms WHERE {\n      VALUES ?uri { ${missing.map(uri => `<${uri}>`).join(" ")} }
       {
         GRAPH <${graph}> {
           { ?uri a mui:Provider . BIND("mui:Providers" AS ?kind) }
@@ -42,8 +55,7 @@ export async function readClientProviderDiagnostics(signal?: AbortSignal): Promi
         { ?report sh:focusNode ?uri }
         UNION { ?report sh:result/sh:focusNode ?uri }
       } }
-      OPTIONAL { GRAPH <${approvalGraph}> { ?uri mui:lastRequestComponent ?component } }
-    } ORDER BY ?kind ?label ?uri LIMIT 500`, ctx, signal,"client-provider-diagnostics:readClientProviderDiagnostics","view",{tab:"personal",ribbon:"session"});
+      OPTIONAL { GRAPH <${approvalGraph}> { ?uri mui:lastRequestComponent ?component } }\n} ORDER BY ?kind ?label ?uri LIMIT 500`, ctx, signal,"client-provider-diagnostics:readClientProviderDiagnostics","view",{tab:"personal",ribbon:"session"});
   const result = new Map<string, ProviderDiagnostic>();
   for (const row of rows) {
     const uri = row.uri?.value ?? "";
@@ -57,9 +69,18 @@ export async function readClientProviderDiagnostics(signal?: AbortSignal): Promi
     result.set(key, {
       uri, category,
       name: row.label?.value ?? existing?.name ?? uri.slice(uri.lastIndexOf("/") + 1),
-      component: row.component?.value ?? existing?.component ?? "No recorded caller",
+      component: row.component?.value ?? existing?.component ?? "Current query",
       validation: validation === "unknown" ? existing?.validation ?? "unknown" : validation,
     });
   }
-  return [...result.values()];
+  if (signal?.aborted) throw new DOMException("Provider diagnostics read was aborted.", "AbortError");
+  const byUri = new Map<string, ProviderDiagnostic[]>();
+  for (const entry of result.values()) {
+    const entries = byUri.get(entry.uri) ?? [];
+    entries.push(entry);
+    byUri.set(entry.uri, entries);
+  }
+  for (const uri of missing) scope!.set(uri, byUri.get(uri) ?? []);
+  }
+  return requested.flatMap(uri => scope!.get(uri) ?? []);
 }

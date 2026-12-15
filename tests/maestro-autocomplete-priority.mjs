@@ -24,10 +24,18 @@ function loadTs(path, dependencies = {}) {
 }
 
 const sourceUriPolicy = loadTs("src/lib/root-uri-policy.ts");
+const virtuosoProfile = {
+  endpoint: "https://example.net/sparql",
+  software: { product: "Virtuoso", version: "07.20.3230" },
+  capabilities: { iriRank: true, bifContains: true, bifVector: true, bifSearchExcerpt: true,
+    inferenceRuleSets: [], sameAsValues: [], ifpValues: [], spongerModes: [], spongerOnModes: [], customInferenceRuleSets: false },
+};
 const query = loadTs("src/lib/uri-autocomplete-query.ts", {
   "@/lib/root-uri-policy": sourceUriPolicy,
   "@/lib/uri-autocomplete-settings": { readUriAutocompleteSettings: () => ({ limit: 10, timeoutSeconds: 5 }) },
   "@/lib/virtuoso-full-text": loadTs("src/lib/virtuoso-full-text.ts"),
+  "@/lib/graph-server-compiler-profile-cache": { getCachedGraphServerCompilerProfile: endpoint => endpoint === virtuosoProfile.endpoint ? virtuosoProfile : null },
+  "@/lib/sparql-fragment-factories": loadTs("src/lib/sparql-fragment-factories.ts"),
 });
 const addr = "http://example.net/people@https://example.net/sparql";
 const q = query.createRootUriAutocompleteQuery("York", addr, {limit: 10,timeoutSeconds:5});
@@ -47,8 +55,9 @@ assert.equal(query.createRootUriAutocompleteQuery("http:",addr,{limit:10,timeout
 assert.match(query.createRootUriAutocompleteQuery("A",addr,{limit:5,timeoutSeconds:5}), /LIMIT 5[\s\S]*OPTIONAL/);
 for (const draft of ["Ford", "Tim"]) {
   const dbpedia = query.createRootUriAutocompleteQuery(draft, "$ALL$@https://dbpedia.org/sparql", {limit:10,timeoutSeconds:15});
-  assert.match(dbpedia, /\?matchedLabel bif:contains/);
-  assert.match(dbpedia, /ORDER BY DESC \(<LONG::IRI_RANK> \(\?uri\)\) ASC\(STR\(\?uri\)\)/);
+  assert.match(dbpedia, /CONTAINS\(LCASE\(STR\(\?matchedLabel\)\)/);
+  assert.doesNotMatch(dbpedia, /bif:contains|LONG::IRI_RANK/);
+  assert.match(dbpedia, /ORDER BY ASC\(STR\(\?uri\)\)/);
   assert.doesNotMatch(dbpedia, /GRAPH <\$ALL\$>/);
   assert.ok(dbpedia.length <= 4000);
 }
@@ -57,7 +66,7 @@ assert.match(q, /^SELECT \?uri \?label \?type WHERE \{/i);
 // Resource ranking/limit MUST appear before optional type/class enrichment.
 assert.ok(q.indexOf('LIMIT 10') < q.indexOf('OPTIONAL'));
 assert.match(q, /\?matchedPredicate IN \(\<http:\/\/www\.w3\.org\/2000\/01\/rdf-schema#label\>\)/);
-console.log("PASS signal-high exact indexed autocomplete, top-N resources before single-query class enrichment");
+console.log("PASS metadata-gated Virtuoso autocomplete and portable SPARQL 1.1 fallback, top-N resources before single-query class enrichment");
 
 const calls = [];
 let unlock;
@@ -81,3 +90,18 @@ unlock();
 await Promise.all([hold,slow,auto]);
 assert.deepEqual(calls,["running","autocomplete","facet"]);
 console.log("PASS autocomplete dispatch jumps ahead of earlier queued facet queries");
+
+const startupCalls = [];
+let unlockStartup;
+const startupHold = new Promise(resolve => { unlockStartup = resolve; });
+const firstInteractive = scheduler.scheduleMaestroQuery("https://startup.example/sparql","interactive",undefined,async()=>{
+  startupCalls.push("interactive-running"); await startupHold;
+},"light");
+const queuedFacet = scheduler.scheduleMaestroQuery("https://startup.example/sparql","facet",undefined,async()=>{startupCalls.push("facet");},"light");
+const restoredView = scheduler.scheduleMaestroQuery("https://startup.example/sparql","restored-view",undefined,async()=>{startupCalls.push("restored-view");},"light");
+assert.deepEqual(startupCalls,["interactive-running"]);
+unlockStartup();
+await Promise.all([firstInteractive,queuedFacet,restoredView]);
+assert.deepEqual(startupCalls,["interactive-running","restored-view","facet"]);
+assert.match(fs.readFileSync("src/lib/client-query-cache.ts","utf8"),/x-maestro-view-tab[\s\S]*x-maestro-query-priority.*restored-view/);
+console.log("PASS saved View-tab requests enter the foreground browser lane and highest-priority server queue");

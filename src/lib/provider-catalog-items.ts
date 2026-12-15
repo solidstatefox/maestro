@@ -20,7 +20,6 @@ const meta: Projection[] = [
 function activation(providerKind: ProviderKind, target: string): string {
   if (providerKind === "fsm-providers") return "Activation: RDF-defined state transitions executed by the XState v5 adapter.";
   if (providerKind === "perspectives") return "Activation: an approved PerspectiveWidget provider must match the current query scope.";
-  if (providerKind === "analysis-providers") return "Activation: this RDF-declared Analysis provider must be approved before use in Analyze.";
   if (providerKind === "kinds") return "Activation: a KindProvider declares typed RDF term classification rules.";
   if (providerKind === "curators") return "Activation: approve this curator to trust its mui:widget RDF list of providers.";
   if (providerKind === "policies") return "Activation: a matching resource must satisfy this provider's SHACL policy.";

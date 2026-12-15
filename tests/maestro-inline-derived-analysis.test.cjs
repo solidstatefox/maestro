@@ -50,7 +50,7 @@ test('Numeric SHACL providers validate individual node evidence and target compu
   assert.match(discovery,/nodeDatatypeEvidence/);
   assert.match(discovery,/eligibleNodes/);
   assert.match(count,/const boundValue = `\?\$\{valueNode\.id\}`/);
-  assert.match(count,/FILTER \(bif:isfinitenumeric\(\$\{boundValue\}\) = 1\)/);
+  assert.match(count,/FILTER \(isNumeric\(\$\{boundValue\}\) = 1\)/);
   assert.match(src('src/canvas/utils/workspace-controller.tsx'),/setValue\(tree, facet\.id,/);
 });
 test('one Analysis provider has exact view-scoped property selector and true point tooltip',()=>{

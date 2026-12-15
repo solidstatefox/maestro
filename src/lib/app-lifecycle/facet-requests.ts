@@ -1,5 +1,6 @@
 import { assign, createActor, setup } from "xstate";
 import { observeQueryQueueAdmission } from "../query-queue-observation";
+import { createMaestroOperationClock, type MaestroOperationClock } from "../maestro-query-execution-clock";
 
 /** Independent FCT facet request lanes. The existing FCT proxy still executes
  * requests; XState owns their abort handles and scope-key settlement. A new
@@ -7,12 +8,12 @@ import { observeQueryQueueAdmission } from "../query-queue-observation";
  * Graphs. Loaded partial/Anytime rows remain owned by the existing widgets. */
 export type FacetLane = "properties" | "roles" | "categories" | "graphs";
 export type FacetLanePhase = "idle" | "loading" | "ready" | "failed";
-type Scope = { key: string; controller: AbortController | null; error: string };
+type Scope = { key: string; controller: AbortController | null; error: string; clock: MaestroOperationClock | null };
 export type PersonalFacetRequestPhase = "preloading" | "queued" | "running" | "ready" | "failed" | "cancelled";
-export type PersonalFacetRequest = { scope: string; token: number; phase: PersonalFacetRequestPhase; controller: AbortController };
+export type PersonalFacetRequest = { scope: string; token: number; phase: PersonalFacetRequestPhase; controller: AbortController; clock: MaestroOperationClock };
 type Context = Record<FacetLane, Scope> & { personal: ReadonlyMap<string, PersonalFacetRequest> };
 type Event =
-  | { type: "FACET_STARTED"; lane: FacetLane; key: string; controller: AbortController }
+  | { type: "FACET_STARTED"; lane: FacetLane; key: string; controller: AbortController; clock: MaestroOperationClock }
   | { type: "FACET_SETTLED"; lane: FacetLane; key: string; error?: string }
   | { type: "FACET_CANCELLED"; lane: FacetLane; key: string }
   | { type: "FACETS_RESET" }
@@ -20,9 +21,9 @@ type Event =
   | { type: "PERSONAL_PHASE"; identity: string; token: number; phase: PersonalFacetRequestPhase }
   | { type: "PERSONAL_REMOVED"; identity: string; token: number }
   | { type: "PERSONAL_RESET" };
-const blank = (): Scope => ({ key: "", controller: null, error: "" });
+const blank = (): Scope => ({ key: "", controller: null, error: "", clock: null });
 const initial = (): Context => ({ properties: blank(), roles: blank(), categories: blank(), graphs: blank(), personal: new Map() });
-const abortScope = (scope: Scope) => scope.controller?.abort();
+const abortScope = (scope: Scope) => { scope.controller?.abort(); scope.clock?.dispose(); };
 
 /** Keep all action and guard implementations inside setup() so XState 5
  * infers the declared union of events instead of widening them to EventObject.
@@ -30,7 +31,7 @@ const abortScope = (scope: Scope) => scope.controller?.abort();
 const startLane = (context: Context, event: Event, name: FacetLane): Partial<Context> => {
   if (event.type !== "FACET_STARTED") return {};
   abortScope(context[name]);
-  return { [name]: { key: event.key, controller: event.controller, error: "" } };
+  return { [name]: { key: event.key, controller: event.controller, error: "", clock: event.clock } };
 };
 const settleLane = (context: Context, event: Event, name: FacetLane): Partial<Context> => {
   if (event.type !== "FACET_SETTLED") return {};
@@ -101,7 +102,7 @@ export const maestroFacetRequestMachine = facetMachineSetup.createMachine({
   id: "maestro-parallel-facet-requests", type: "parallel", context: initial,
   on: {
     PERSONAL_STARTED: { actions: assign(({context,event})=>{
-      const personal=new Map(context.personal); personal.get(event.identity)?.controller.abort();
+      const personal=new Map(context.personal); const previous=personal.get(event.identity); previous?.controller.abort(); previous?.clock.dispose();
       personal.set(event.identity,event.request); return {personal};
     }) },
     PERSONAL_PHASE: { actions: assign(({context,event})=>{
@@ -111,10 +112,10 @@ export const maestroFacetRequestMachine = facetMachineSetup.createMachine({
     }) },
     PERSONAL_REMOVED: { actions: assign(({context,event})=>{
       const previous=context.personal.get(event.identity); if(!previous || previous.token!==event.token) return {};
-      previous.controller.abort(); const personal=new Map(context.personal); personal.delete(event.identity); return {personal};
+      previous.controller.abort(); previous.clock.dispose(); const personal=new Map(context.personal); personal.delete(event.identity); return {personal};
     }) },
     PERSONAL_RESET: { actions: assign(({context})=>{
-      for(const request of context.personal.values()) request.controller.abort(); return {personal:new Map<string,PersonalFacetRequest>()};
+      for(const request of context.personal.values()){request.controller.abort();request.clock.dispose();} return {personal:new Map<string,PersonalFacetRequest>()};
     }) },
   },
   states: {
@@ -139,19 +140,22 @@ export function createMaestroFacetRequestController() {
     stopActor() { actor?.send({ type: "PERSONAL_RESET" }); actor?.send({ type: "FACETS_RESET" }); subscription?.unsubscribe(); subscription = null; actor?.stop(); actor = null; snapshot = newActor().getSnapshot(); publish(); },
     start(lane: FacetLane, key: string): AbortController {
       const controller = new AbortController();
-      actor?.send({ type: "FACET_STARTED", lane, key, controller });
+      const clock = createMaestroOperationClock();
+      if (actor) actor.send({ type: "FACET_STARTED", lane, key, controller, clock });
+      else { controller.abort(); clock.dispose(); }
       return controller;
     },
+    getClock(lane: FacetLane): MaestroOperationClock | null { return snapshot.context[lane].clock; },
     settle(lane: FacetLane, key: string, error?: string) { actor?.send({ type: "FACET_SETTLED", lane, key, error }); },
     cancel(lane: FacetLane, key: string) { actor?.send({ type: "FACET_CANCELLED", lane, key }); },
     startPersonal(identity: string, scope: string) {
-      const controller=new AbortController(), run=++token;
+      const controller=new AbortController(), run=++token, clock=createMaestroOperationClock();
       const phase=(phase:PersonalFacetRequestPhase)=>actor?.send({type:"PERSONAL_PHASE",identity,token:run,phase});
-      if (!actor) controller.abort();
-      else actor.send({type:"PERSONAL_STARTED",identity,request:{scope,token:run,phase:"preloading",controller}});
+      if (!actor) { controller.abort(); clock.dispose(); }
+      else actor.send({type:"PERSONAL_STARTED",identity,request:{scope,token:run,phase:"preloading",controller,clock}});
       const stopObserve=observeQueryQueueAdmission(controller.signal,()=>phase("queued"),()=>phase("running"));
-      return {controller, settle(result:"ready"|"failed"|"cancelled"){stopObserve();phase(result);},
-        cancel(){stopObserve();controller.abort();actor?.send({type:"PERSONAL_REMOVED",identity,token:run});}};
+      return {controller, clock, settle(result:"ready"|"failed"|"cancelled"){stopObserve();phase(result);},
+        cancel(){stopObserve();controller.abort();clock.dispose();actor?.send({type:"PERSONAL_REMOVED",identity,token:run});}};
     },
     reset() { actor?.send({ type: "PERSONAL_RESET" }); actor?.send({ type: "FACETS_RESET" }); },
     snapshot: () => actor?.getSnapshot(),

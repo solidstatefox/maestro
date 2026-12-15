@@ -8,7 +8,7 @@ Extract the delta over the previously installed EU Data Explorer patch and run `
 
 Do not merge `legacy-manifest-entries-OPTIONAL.json` by default: the user's files labelled `shapes_recommended.ttl` and `mdr-vocabularies.shape.ttl` identify older **DCAT-AP 2.1.1**, while their `shapes.ttl` and `range.ttl` identify **DCAT-AP 3.0.0**. The originals are included **byte-for-byte** as uploaded. They must not be represented as four homogeneous DCAT-AP 3.0.1 files.
 
-`endpoints.ttl` adds both services to the Most reliable graph registry, but no query targets both concurrently. Select whichever is needed from the normal graph-server chooser. The original baseline's misnamed “EU data portal (Cordis)” entry is not changed, because it lives in the forbidden `graph/dataserver-seed.ttl`.
+`endpoints.ttl` adds both services to the Most reliable graph registry, but no query targets both concurrently. Select whichever is needed from the normal graph-server chooser. The original baseline's misnamed “EU data portal (Cordis)” entry is not changed, because it lives in the forbidden `graph/graphserver-seed.ttl`.
 
 ## Contents
 
@@ -34,6 +34,6 @@ Do not merge `legacy-manifest-entries-OPTIONAL.json` by default: the user's file
 
 ## Quality checks
 
-The provider RDF and its embedded Record and query-enrichment stylesheets are valid Turtle/XML and agree with their standalone XSLT files. Relevant TypeScript modules pass syntax checks; local dependency-free tests pass. The full Next.js build and live endpoint/fullscreen behavior must be verified in a workspace with dependencies installed. No root graph manifest or datasource seed file is changed.
+The provider RDF and its embedded Record and query-enrichment stylesheets are valid Turtle/XML and agree with their standalone XSLT files. Relevant TypeScript modules pass syntax checks; local dependency-free tests pass. The full Next.js build and live endpoint/fullscreen behavior must be verified in a workspace with dependencies installed. No EU-specific changes are made to the root graph manifest or graph-server seed beyond the separate registry rename.
 
 Sources: CORDIS Datalab SPARQL documentation https://cordis.europa.eu/about/sparql ; EU DCAT-AP releases https://semiceu.github.io/DCAT-AP/releases/3.0.0/ .

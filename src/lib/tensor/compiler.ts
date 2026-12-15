@@ -10,12 +10,13 @@ import type { SankeyTerm } from "../sankey-coverage";
 import {compulsoryValues,constantEquality,isPrototypeWeight,scoredAxisMetadata} from "./axis-authoring";
 import {groupedImportance} from "./importance";
 import type { TensorCatalog } from "./catalog";
+import { isVirtuosoSameAs, type VirtuosoSameAs } from "../sparql-builder";
 import { axisChild, compileAxis, polygonSpecification, type AxisSpecification, type PolygonSpecification } from "./axis-specification";
 export type ComparisonProvenance = "query-tree" | "metric";
 type PrototypeTerm = {id:string;term:SankeyTerm;unionId?:string;provenance?:ComparisonProvenance;exactAlternative?:boolean};
 export type PrototypeFeature = Readonly<PrototypeTerm & {weight:number;children:readonly PrototypeAxis[]}>;
 export type PrototypeAxis = Readonly<{ branch: SankeyQueryBranch; features: readonly PrototypeFeature[]; specification: AxisSpecification; hardRid?: string }>;
-export type TensorEvidenceBranch = Readonly<{ id: string; iri: string; direction: "forward" | "reverse"; hardRid?: string; derived?: boolean; inference?: string; sameAs?: boolean; children: readonly TensorEvidenceBranch[] }>;
+export type TensorEvidenceBranch = Readonly<{ id: string; iri: string; direction: "forward" | "reverse"; hardRid?: string; derived?: boolean; inference?: string; sameAs?: VirtuosoSameAs; children: readonly TensorEvidenceBranch[] }>;
 export type TensorAuthoringPlan = Readonly<{
   rootId: string; prototype: Readonly<{ term: SankeyTerm; sourceTerms: readonly SankeyTerm[]; axes: readonly PrototypeAxis[]; polygon: PolygonSpecification }>;
   populationTree: FctQueryTree; populationXml: string; branches: readonly TensorEvidenceBranch[];
@@ -28,13 +29,17 @@ const truth = (v:string|undefined) => ["true","yes","1"].includes((v??"").toLowe
 const error = (s:string):never => {throw new Error(`Tensor compiler: ${s}`);};
 const iri = (s:string) => /^[A-Za-z][A-Za-z0-9+.-]*:[^\s<>"{}|^`\\\u0000-\u0020]*$/.test(s);
 const bnode = (id:string,scope:string):SankeyTerm => ({type:"bnode",value:id,scope});
-export function prototypeTerm(n:FctQueryNode):SankeyTerm {
+export function prototypeTerm(n:FctQueryNode, resolveIri:(value:string,nodeId?:string)=>string=(value)=>value):SankeyTerm {
   const a=n.attributes, value=n.text??"", dt=(a.datatype??"").trim(), lang=(a["xml:lang"]??a.lang??"").trim().toLowerCase();
   if (a.from!==undefined||a.fromView!==undefined||a.rangeStart!==undefined||a.rangeEnd!==undefined||a.coerce||!(["","=","eq","equal"].includes((a.op??"").toLowerCase()))) error(`non-constant value ${n.id} cannot be a prototype feature`);
-  if (["uri","url"].includes(dt.toLowerCase())) {if(!iri(value.trim())||lang) error(`invalid prototype IRI ${n.id}`);return {type:"uri",value:value.trim()};}
+  if (["uri","url"].includes(dt.toLowerCase())) {
+    const resolved=resolveIri(value.trim(),n.id);
+    if(!iri(resolved)||lang) error(`invalid prototype IRI ${n.id}`);
+    return {type:"uri",value:resolved};
+  }
   if (["bnode","blank-node","blank","blanknode"].includes(dt.toLowerCase())) error(`response-local blank node ${n.id} cannot be persisted as a prototype; use a structural prototype`);
   if(lang&&!/^[a-z]+(?:-[a-z0-9]+)*$/.test(lang)) error(`invalid language ${n.id}`);
-  const datatype=lang?RDF+"langString":!dt||["string","literal","plainstring","http://www.openlinksw.com/schemas/facets/dtp/plainstring"].includes(dt.toLowerCase())?XSD+"string":nativeTypes.has(dt)?XSD+dt:dt;
+  const datatype=lang?RDF+"langString":!dt||["string","literal","plainstring","http://www.openlinksw.com/schemas/facets/dtp/plainstring"].includes(dt.toLowerCase())?XSD+"string":nativeTypes.has(dt)?XSD+dt:resolveIri(dt,n.id);
   if(!iri(datatype)) error(`invalid prototype datatype ${n.id}`);
   return {type:"literal",value,datatype,...(lang?{lang}:{})};
 }
@@ -105,14 +110,14 @@ export function compileTensorAuthoring(tree:FctQueryTree, registry:TensorCatalog
       if(n.name==="value"){
         if(n.children.length) error(`unexpected value children ${n.id}`);
         if(n.attributes.enabled==="false"||!prototypeIds.has(n.id)){continue;}
-        const term=prototypeTerm(n);terms.push({id:n.id,term,provenance:"metric",...(n.attributes.uid?{unionId:n.attributes.uid}:{})});continue;
+        const term=prototypeTerm(n,resolveFunctionIri);terms.push({id:n.id,term,provenance:"metric",...(n.attributes.uid?{unionId:n.attributes.uid}:{})});continue;
       }
       if(relation(n)){
         const axis=axisChild(n);
         const prototypeIds=relaxedValueIds(n);
         const child=visit(n.children,false,prototypeIds);
         const compulsory=eligibleRelationship(n)?compulsoryValues(n).filter(v=>!prototypeIds.has(v.id)):[];
-        const hardTerms=compulsory.map(v=>({id:v.id,term:prototypeTerm(v),unionId:v.attributes.uid,provenance:"query-tree" as const,...(compulsory.length>1||child.terms.length>0?{exactAlternative:true}:{})}));
+        const hardTerms=compulsory.map(v=>({id:v.id,term:prototypeTerm(v,resolveFunctionIri),unionId:v.attributes.uid,provenance:"query-tree" as const,...(compulsory.length>1||child.terms.length>0?{exactAlternative:true}:{})}));
         const scoring=child.terms.length>0||child.axes.length>0||hardTerms.length>0;
         // Compulsory evidence is an ordinary Tensor feature; only its provenance differs.
         const seenWeights=new Set<string>();
@@ -130,7 +135,7 @@ export function compileTensorAuthoring(tree:FctQueryTree, registry:TensorCatalog
             const b=branchById.get(n.id);
             if(!b){error(`invalid derived evidence relationship ${n.id}`);continue;}
             if(!iri(b.iri)||!isValidFctNodeId(n.attributes.rid)){error(`invalid derived evidence relationship ${n.id}`);continue;}
-            evidence.push(Object.freeze({id:n.id,iri:b.iri,direction:b.direction,hardRid:n.attributes.rid,derived:true,...(n.attributes.inference?{inference:n.attributes.inference}:{}),...(truth(n.attributes.same_as)?{sameAs:true}:{}),children:child.evidence}));
+            evidence.push(Object.freeze({id:n.id,iri:b.iri,direction:b.direction,hardRid:n.attributes.rid,derived:true,...(n.attributes.inference?{inference:n.attributes.inference}:{}),...(isVirtuosoSameAs(n.attributes.same_as)&&n.attributes.same_as!== "SAME_AS_OFF"?{sameAs:n.attributes.same_as}:{}),children:child.evidence}));
           }else if((!parentIsRoot||compulsoryValues(n).length>0)&&n.attributes.rid&&!n.attributes.uid&&!truth(n.attributes.exclude)&&!n.attributes.derive&&!n.attributes.pid){
             // Retain exact mandatory structural evidence below a scored carrier.
             const b=branchById.get(n.id);
@@ -157,7 +162,7 @@ if(n.attributes.uid||truth(n.attributes.exclude)) error(`scoring relationship ${
         // Derived facets are BINDs, not RDF predicate edges. Their rid always
         // resolves to the compiled BIND variable, even when no hard value
         // dependency would otherwise make this relationship correlated.
-        evidence.push(Object.freeze({id:n.id,iri:branch.iri,direction:branch.direction,...(correlated||derived?{hardRid:n.attributes.rid}:{}),...(derived?{derived:true}:{}),...(n.attributes.inference?{inference:n.attributes.inference}:{}),...(truth(n.attributes.same_as)?{sameAs:true}:{}),children:child.evidence}));
+        evidence.push(Object.freeze({id:n.id,iri:branch.iri,direction:branch.direction,...(correlated||derived?{hardRid:n.attributes.rid}:{}),...(derived?{derived:true}:{}),...(n.attributes.inference?{inference:n.attributes.inference}:{}),...(isVirtuosoSameAs(n.attributes.same_as)&&n.attributes.same_as!== "SAME_AS_OFF"?{sameAs:n.attributes.same_as}:{}),children:child.evidence}));
         continue;
       }
       if(n.name==="status") error("Status federation needs explicit authorized evidence execution; not supported in Stage 3");

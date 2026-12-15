@@ -8,19 +8,42 @@ import { ProviderFurnitureChannel, type ProviderResults, type ProviderResultsPag
 import { ProviderFacetPresentation, type ProviderFacetValues } from "./provider-facet-presentation";
 import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";
 import { fctProjectPage } from "@/lib/fct-client";
+import { snapshotFctQueryXml } from "./fct-query-api";
 import { mergeValuesQueryClone } from "@/canvas/utils/fct-response";
 import { publishXsltFacetDecorations, resetFacetDecorations, type DecorationFacet } from "@/lib/facet-decoration-contract";
+import { dispatchMaestroQueryAction } from "@/lib/maestro-query-action";
 
 /** The generic provider host resolves URI-addressed furniture; XSLT owns its UI. */
 export function resolveMaestroComponent(urn: string): HTMLElement | null {
   return document.getElementById(urn);
 }
 
+const providerActionRoots = new WeakSet<HTMLElement>();
+
 /** Mount provider-authored HTML. Inline scripts must be replaced by executable
  * nodes because browser HTML parsing deliberately leaves them inert. */
 export function mountMaestroProviderHtml(componentUrn: string, html: string): HTMLElement {
   const target = resolveMaestroComponent(componentUrn);
   if (!target) throw new Error(`Maestro component ${componentUrn} is not mounted.`);
+  if (!providerActionRoots.has(target)) {
+    target.addEventListener("click", event => {
+      if (!(event.target instanceof Element)) return;
+      let actionElement: Element | null = event.target;
+      while (actionElement && actionElement !== target && !actionElement.hasAttribute("mui:action")) actionElement = actionElement.parentElement;
+      if (!actionElement || !actionElement.hasAttribute("mui:action")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      try {
+        dispatchMaestroQueryAction(actionElement.getAttribute("mui:action") ?? "", actionElement);
+        target.removeAttribute("data-maestro-action-error");
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "The provider action failed.";
+        target.setAttribute("data-maestro-action-error", message);
+        target.dispatchEvent(new CustomEvent("maestro:provider-action-error", {detail:{message}}));
+      }
+    });
+    providerActionRoots.add(target);
+  }
   const parsed = new DOMParser().parseFromString(html, "text/html");
   const fragment = document.createDocumentFragment();
   while (parsed.body.firstChild) fragment.appendChild(parsed.body.firstChild);
@@ -123,6 +146,8 @@ export type MaestroProviderBrowserApi = {
   getFacetValues: (signal:AbortSignal)=>ProviderFacetValues;
   subscribeFacetValues: (listener:(values:ProviderFacetValues)=>void,signal:AbortSignal)=>()=>void;
   executeQuery: (query: ProviderQueryRequest, signal?: AbortSignal) => Promise<string>;
+  /** Detached, validated FCT clone for provider-owned derived-query construction. */
+  cloneQuery: (queryXml: string, signal: AbortSignal, plane?: "exact" | "data") => string;
   compileQuery: typeof compileProviderXsltQuery;
   transformXml: (stylesheet: string, xml: string, signal?: AbortSignal) => Promise<string>;
   projectPage: typeof fctProjectPage;
@@ -156,8 +181,9 @@ export function installMaestroProviderBridge(): MaestroProviderBrowserApi {
     getFacetValues: signal => requireFacetPresentation(signal).read(),
     subscribeFacetValues: (listener,signal) => requireFacetPresentation(signal).subscribe(listener),
     executeQuery: (query, signal) => executeProviderDerivedQuery(query, signal, requireMountScope(signal)),
+    cloneQuery: (queryXml, signal, plane = "data") => { requireMountScope(signal); return snapshotFctQueryXml(queryXml, plane); },
     compileQuery: compileProviderXsltQuery,
-    transformXml: (stylesheet, xml, signal) => transformWithMaestroSaxon(stylesheet, xml, { signal }),
+    transformXml: (stylesheet, xml, signal) => transformWithMaestroSaxon(stylesheet, xml, { signal, providerExecutableMarkup: true }),
     projectPage: (xml, resources, columns, signal, bookmarked, fresh) =>
       fctProjectPage(xml, resources, columns, signal, bookmarked, fresh, requireMountScope(signal)),
     projectValues: async (queryXml, resources, projections, mountSignal, requestSignal) => {

@@ -47,6 +47,7 @@ import { createCopyButton } from "@/components/ui/copy-button";
 import { sparqlEditorUrl } from "@/lib/fct-execution-address";
 import type { HTMLAttributes } from "react";
 const CopyCodeButton = createCopyButton(<Copy className="size-4" aria-hidden="true" />, <Check className="size-4" aria-hidden="true" />);
+const CODE_TOOL_BUTTON_CLASS = "inline-flex size-7 items-center justify-center rounded border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 const regexEditorMode = StreamLanguage.define({
   token(stream) {
@@ -217,9 +218,7 @@ export function CodeBlock({
           >
             <WrapText className="size-4" aria-hidden="true" />
           </button>
-          <div className="[&>button]:inline-flex [&>button]:size-7 [&>button]:items-center [&>button]:justify-center [&>button]:rounded [&>button]:border [&>button]:border-input [&>button]:bg-background [&>button]:text-foreground [&>button]:hover:bg-accent [&>button]:hover:text-accent-foreground [&>button]:focus-visible:outline-none [&>button]:focus-visible:ring-2 [&>button]:focus-visible:ring-ring">
-            <CopyCodeButton text={displayedCode} />
-          </div>
+          <CopyCodeButton text={displayedCode} className={CODE_TOOL_BUTTON_CLASS} />
           <button
             type="button"
             onClick={downloadCode}

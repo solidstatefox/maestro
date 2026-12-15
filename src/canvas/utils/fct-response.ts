@@ -9,7 +9,7 @@ import { normalizeFctFacetItems } from "@/lib/fct-facet-normalization";
 
 import { FCT_VIEW_TYPES } from "@/lib/fct-view-types";
 import { snapshotFctQueryXml } from "@/lib/fct-query-api";
-import { toLabel } from "@/lib/uri-labels";
+import { toLabel, rememberShortforms } from "@/lib/uri-labels";
 import { rdfBindingKind } from "@/lib/bnode";
 
 export type RelationshipDirection = "forward" | "reverse";
@@ -54,6 +54,8 @@ export type FctResult = {
   uri: string;
   title: string;
   label?: string;
+  /** Predicate whose literal supplied the compiler-projected c2 label. */
+  labelPredicate?: string;
   shortform?: string;
   graph?: string;
   score?: FctResponseColumn;
@@ -190,10 +192,12 @@ export function escapeXmlText(value: string): string {
 }
 
 export type ParsedFctResponse = {
-  datatypeEvidence?: Array<{ predicate: string; datatype?: string; originalDatatype?: string; termKind: "literal" | "iri"; nativeFinite?: boolean; dateFormat?: string; count: number }>;
+  datatypeEvidence?: Array<{ predicate: string; datatype?: string; originalDatatype?: string; termKind: "literal" | "iri"; nativeFinite?: boolean; numericLexical?: boolean; dateFormat?: string; count: number }>;
   evidenceViewId?: string;
   evidenceStatus?: "cached" | "complete" | "unavailable" | "not-requested";
   sparql: string;
+  /** SPARQL SELECT variables advertised by the FCT result, including empty result sets. */
+  columnVars: string[];
   executionAddr?: string;
   viewType: string;
   rows: FctResponseColumn[][];
@@ -207,7 +211,7 @@ export type ParsedFctResponse = {
   graphs: { uri: string; label: string; count: number }[];
   describe: { subject: FctResponseColumn; predicate: FctResponseColumn; object: FctResponseColumn }[];
   count?: number;
-  shortforms: { uri: string; shortform?: string; label?: string }[];
+  shortforms: { uri: string; shortform?: string; label?: string; isSubject?: boolean }[];
     warning?: string;
   sqlState?: string;
   sqlMessage?: string;
@@ -254,15 +258,15 @@ export function parseFctResponse(xmlText: string): ParsedFctResponse {
       `SPARQL submitted by Maestro:\n${getText("sparql") || "(not available)"}`,
     ].join("\n\n");
   }
+  // Preserve the proxy's endpoint identity as response metadata without mutating workspace state during parsing.
   const executionAddr = root.getAttribute("execution-addr") ?? undefined;
-  
   const warning = getText("warning");
 const sqlState = getText("sql-state");
 const sqlMessage = getText("sql-message");
 const execMilliseconds = getText("exec-milliseconds");
 const dbActivity = getText("db-activity");
 
-  if (error) return { sparql: getText("sparql"), viewType: "error", rows: [], complete: "no", rowCount: 0, results: [], properties: [], classes: [], roles: [], graphs: [], describe: [], count: undefined, shortforms: [], incomplete: true, error };
+  if (error) return { sparql: getText("sparql"), columnVars: [], viewType: "error", rows: [], complete: "no", rowCount: 0, results: [], properties: [], classes: [], roles: [], graphs: [], describe: [], count: undefined, shortforms: [], incomplete: true, error };
   const evidenceNode = byLocalName(root, "evidence")[0];
   const evidenceViewId = evidenceNode?.getAttribute("view-id") ?? undefined;
   const evidenceStatus = evidenceNode?.getAttribute("status") as ParsedFctResponse["evidenceStatus"];
@@ -271,6 +275,7 @@ const dbActivity = getText("db-activity");
     originalDatatype: e.getAttribute("originalDatatype") || undefined,
     termKind: e.getAttribute("term-kind") === "iri" ? "iri" as const : "literal" as const,
     nativeFinite: e.getAttribute("nativeFinite") === "1" ? true : e.getAttribute("nativeFinite") === "0" ? false : undefined,
+    numericLexical: e.getAttribute("numericLexical") === "1",
     dateFormat: e.getAttribute("dateFormat") ?? undefined, count: Number(e.getAttribute("count") ?? "0"),
   })).filter(e => e.predicate && (e.termKind === "iri" || Boolean(e.datatype)) && Number.isFinite(e.count) && e.count > 0) : [];
   // Only completed evidence for the requested view updates the canonical registry.
@@ -281,6 +286,7 @@ const dbActivity = getText("db-activity");
   }
   const resultNode = byLocalName(root, "result")[0];
   const resultType = resultNode?.getAttribute("type") ?? "text";
+  const columnVars = (resultNode?.getAttribute("columns") ?? "").split(/\s+/).filter(Boolean);
   const documentBase = root.getAttributeNS("http://www.w3.org/XML/1998/namespace", "base") || resultNode?.getAttributeNS("http://www.w3.org/XML/1998/namespace", "base") || undefined;
   const rows = resultNode ? byLocalName(resultNode, "row") : [];
   const termColumn = (element: Element, index: number): FctResponseColumn => {
@@ -318,9 +324,11 @@ const dbActivity = getText("db-activity");
       columns.slice(1).find((column) => column.attributes?.var === "c2" && isDisplayLabel(column))
       ?? columns.slice(1).find(isDisplayLabel)
     );
+    const labelPredicateColumn = columns.find(column => column.attributes?.var === "c3");
     const title = first.termType === "uri"
-      ? (first.label || labelColumn?.value || toLabel(first.value))
+      ? (labelColumn?.value || first.label || toLabel(first.value))
       : (labelColumn?.value || first.value);
+    if (first.termType === "uri" && title && title !== first.value) rememberShortforms([{ uri: first.value, label: title }]);
     const parsedScopeValues: ScopeValue[] = [];
     const scopeValueMap = new Map<string, ScopeValue>();
     for (const column of columns) {
@@ -358,6 +366,7 @@ const dbActivity = getText("db-activity");
       termType: first.termType ?? "literal",
       ...(first.datatype ? { datatype: first.datatype } : {}),
       ...(first.lang ? { lang: first.lang } : {}),
+      ...(labelPredicateColumn?.termType === "uri" && labelPredicateColumn.value ? { labelPredicate: labelPredicateColumn.value } : {}),
       columns,
       matches: excerpt ? [{ excerpt, ...(isText && columns.find(column => column.attributes?.var === "matchPredicate")?.termType === "uri"
         ? { predicate: columns.find(column => column.attributes?.var === "matchPredicate")!.value } : {}), columns: columns.slice(1) }] : [],
@@ -397,14 +406,17 @@ const dbActivity = getText("db-activity");
     }];
   });
   const describe = rowColumns.flatMap((columns) => columns.length >= 3 ? [{ subject: columns[0], predicate: columns[1], object: columns[2] }] : []);
-  const uris = new Map<string, { shortform?: string; label?: string }>();
+  const uris = new Map<string, { shortform?: string; label?: string; isSubject?: boolean }>();
   for (const columns of rowColumns) {
     for (const column of columns) {
       if (column.termType !== "uri") continue;
       const previous = uris.get(column.value);
+      const isSubjectAttribute = column.attributes?.isSubject;
+      const isSubject = isSubjectAttribute === "true" ? true : isSubjectAttribute === "false" ? false : previous?.isSubject;
       uris.set(column.value, {
         ...(column.shortform || previous?.shortform ? { shortform: column.shortform || previous?.shortform } : {}),
         ...(column.label || previous?.label ? { label: column.label || previous?.label } : {}),
+        ...(isSubject === undefined ? {} : { isSubject }),
       });
     }
   }
@@ -414,6 +426,7 @@ const dbActivity = getText("db-activity");
     evidenceViewId,
     evidenceStatus,
     sparql: getText("sparql"),
+    columnVars: columnVars.length ? columnVars : (rowColumns[0] ?? []).map(column => column.attributes?.var ?? "").filter(Boolean),
     executionAddr,
     viewType: resultType,
     rows: rowColumns,

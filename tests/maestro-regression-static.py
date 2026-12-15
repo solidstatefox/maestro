@@ -18,12 +18,16 @@ def check(condition, description):
 routes = sorted(p.relative_to(ROOT/'src/app/proxy/api').as_posix()
                 for p in (ROOT/'src/app/proxy/api').rglob('route.ts'))
 check(routes == ['fct/route.ts','service/route.ts','sparql/route.ts'],
-      'exactly three proxy routes, with OpenAPI events and observations under service')
+      'exactly three proxy routes, with query events under service and URI observations in FCT')
 service = read('src/app/proxy/api/service/route.ts')
 openapi = read('src/lib/openapi-registry.ts')
-for operation in ('courtesyGraphServers', 'subscribeQueryEvents', 'recordUriObservations'):
+for operation in ('courtesyGraphServers', 'subscribeQueryEvents'):
     check(operation in service and operation in openapi,
           f'local OpenAPI service registers {operation}')
+check('recordUriObservations' not in service and 'recordUriObservations' not in openapi,
+      'URI observation service operation removed')
+check('recordUriObservations' in read('src/app/proxy/api/fct/route.ts'),
+      'FCT proxy owns URI observation writes')
 manifest = json.loads(read('graph/manifest.json'))
 check(bool(manifest) and len(manifest)==len(set(manifest)), 'unique RDF seed manifest entries')
 for file, destination in manifest.items():
@@ -46,6 +50,9 @@ check(all(destination in registry for destination in manifest.values()),
 check(manifest.get('maestro-status-machines.ttl') == 'state-machines' and
       registry.get('state-machines') == '{base}/state-machines',
       'state machines have a dedicated canonical graph destination')
+check(manifest.get('sparql/builders.ttl') == 'builder' and
+      registry.get('builder') == '{base}/builder',
+      'SPARQL builder definitions have a dedicated canonical graph destination')
 
 compiled = ROOT/'public/maestro-seed/manifest.json'
 if compiled.exists():
@@ -65,8 +72,9 @@ seed=read('src/lib/client-graph-seed.ts')
 check('personalContext()' in seed and 'updatePersonal(' in seed and '/maestro-seed/' in seed,
       'graph seed module uses authenticated SPARQL transport')
 check('await seedPersonalGraphs(' in read('src/canvas/controllers/authentication.ts') and
+      'await hydrateSparqlBuilderCatalogue(' in read('src/canvas/controllers/authentication.ts') and
       'event.preventDefault()' in read('src/canvas/controllers/authentication.ts'),
-      'login invokes graph seeding before personal readiness')
+      'login seeds and hydrates the builder catalogue before personal readiness')
 check('SELECT DISTINCT ?provider ?kind ?pattern' in read('src/lib/client-kinds.ts'),
       'Kinds are discovered through provider RDF, not a TypeScript registry')
 check('RIBBON_ENTRY_FROM_BROWSE' in read('src/lib/app-lifecycle/operations.ts'),
@@ -75,14 +83,27 @@ check('createMachine' in read('src/lib/app-lifecycle/root-breadcrumb.ts'),
       'root breadcrumb uses the XState controller')
 check('const searchInputGroup = (' in read('src/canvas/utils/workspace-controller.tsx'),
       'root breadcrumb shares one editor')
-check('bif:contains' in read('src/lib/uri-autocomplete-query.ts') and
-      'ORDER BY DESC (<LONG::IRI_RANK>' in read('src/lib/uri-autocomplete-query.ts'),
-      'root autocomplete uses its existing indexed ranked SPARQL query')
+autocomplete = read('src/lib/uri-autocomplete-query.ts')
+check('bif:contains' in autocomplete and 'buildTextMatch' in autocomplete and
+      'buildResourceRank' in autocomplete,
+      'root autocomplete delegates matching and rank to the typed SPARQL builder')
 check('hasExplicitPersonalUpdateTemplates(structure)' in read('src/app/proxy/api/sparql/route.ts') and
       'updatePersonalSparql(' not in read('src/app/proxy/api/sparql/route.ts'),
       'personal SPARQL updates require explicit named graph templates')
 check('machine?.targetClasses instanceof Set' in read('src/lib/client-status-reads.ts'),
       'Record status projection rejects malformed machine definitions safely')
+check('observationOperation' in read('src/app/proxy/api/sparql/route.ts') and
+      'statusTransitionUpdate' in read('src/app/proxy/api/sparql/route.ts') and
+      'recordLocatedPage' in read('src/app/proxy/api/sparql/route.ts'),
+      'Record observations and status updates are constructed by the proxy')
+check('writePersonalObservationOperation' in read('src/lib/client-status-writes.ts') and
+      'updatePersonal(' not in read('src/lib/client-status-writes.ts') and
+      'statusTransitionUpdate' not in read('src/lib/client-status-writes.ts'),
+      'browser sends typed Record status intents without SPARQL updates')
+check('recordGraphServerStatusBatch' in read('src/app/proxy/api/sparql/route.ts') and
+      'writePersonalObservationOperation' in read('src/lib/client-graph-server-status-history.ts') and
+      'updatePersonal(' not in read('src/lib/client-graph-server-status-history.ts'),
+      'graph-server health observations are proxy-owned')
 check('state: "preparing" | "queued" | "active"' in read('src/lib/client-query-cache.ts'),
       'proxy request preparation is not mislabeled as a queued request')
 scripts = json.loads(read('package.json'))['scripts']

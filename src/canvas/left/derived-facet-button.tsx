@@ -698,7 +698,7 @@ typeof step.length === "string"
                     {graphServer.group ? ` (${graphServer.group})` : ""}
                   </div>
                   <div className="truncate">
-                    {serverSoftware?.product ?? (serverSoftwareLoading ? "Identifying server…" : serverSoftwareError ? "Identification unavailable" : "Not identified")}
+                    {serverSoftware?.product ?? (serverSoftwareLoading ? "Identifying server…" : "Not identified")}
                     {serverSoftware?.version ? ` (${serverSoftware.version})` : ""}
                   </div>
                 </div>
@@ -710,11 +710,7 @@ typeof step.length === "string"
               </div>
             )}
 
-            {serverSoftwareError && (
-              <p className="text-xs text-muted-foreground" title={serverSoftwareError}>
-                {serverSoftwareError}
-              </p>
-            )}
+            {serverSoftwareError && <ErrorDetails prefix="Graph server identification" error={serverSoftwareError} />}
 
             <p className="text-xs text-muted-foreground">
               Source: {sourceLabel} ({source.attributes.iri || `?${source.id}`}) · ?{source.id}

@@ -622,3 +622,19 @@ test("Tensor registry lookup expands CURIEs in the function node namespace witho
  assert.equal(JSON.stringify(tree),before);
  assert.match(serializeFctQuery(tree),/iri="(?:t|ns\d+):LevenshteinDistance"/);
 });
+
+test("prototype resource values and custom datatypes expand query-scoped CURIEs",async()=>{
+ const {parseFctAuthoringTree}=await import("../src/lib/fct-query-clone");
+ const xml=`<query xmlns="http://openlinksw.com/services/facets/1.0" xmlns:ns1="http://dbpedia.org/ontology/" xmlns:ns4="http://dbpedia.org/resource/" xmlns:ns6="http://dbpedia.org/datatype/" addr="$ALL$@https://example.org/sparql" id="a">
+ <property iri="ns1:party" rid="b8" id="a3"><value datatype="uri" id="a4">ns4:Republican_Party_\\(United_States\\)</value></property>
+ <property iri="ns1:dstOffset" rid="b9" id="a5"><value datatype="ns6:second" id="a6">420.0</value></property>
+ <view type="text" limit="30" offset="0" id="c"/></query>`;
+ const plan=compileTensorAuthoring(parseFctAuthoringTree(xml),registry);
+ const features=plan.prototype.axes.flatMap(axis=>axis.features);
+ const party=features.find(feature=>feature.id==="a4")!;
+ const offset=features.find(feature=>feature.id==="a6")!;
+ assert.equal(party.term.type,"uri");
+ assert.equal(party.term.value,"http://dbpedia.org/resource/Republican_Party_(United_States)");
+ assert.equal(offset.term.type,"literal");
+ assert.equal(offset.term.datatype,"http://dbpedia.org/datatype/second");
+});

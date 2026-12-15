@@ -18,7 +18,7 @@ const bookmarkXml = (view: string, order = "", offset = 0) => `<query xmlns="htt
   </property>
 </query>`;
 const compile = (xml: string) => compileFctXmlToSparql(xml, undefined, false, false, false, false, undefined, "en");
-const stripLeadingPrefixes = (s: string) => s.replace(/^(?:PREFIX\s+[^\n]+\n)+/i, "");
+const stripLeadingPrefixes = (s: string) => s.replace(/^(?:(?:DEFINE\s+[^\n]+\n)|(?:PREFIX\s+[^\n]+\n))+/i, "");
 const normalize = (s: string) => stripLeadingPrefixes(s).replace(/\s+/g, " ").trim();
 
 test("bookmark counted LIST wraps the exact Results population and preserves the c1/ct contract", () => {

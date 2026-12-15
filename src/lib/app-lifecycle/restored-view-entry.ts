@@ -76,7 +76,7 @@ export function restoredViewDestinationPath(target: ShareableUiState | null, lab
   if (!target) return "";
   const providerLabels: Record<string, string> = {
     policies: "Policies", formats: "Formats", "facet-widgets": "Facets", transcoders: "Transcoders",
-    curators: "Curators", kinds: "Kinds", perspectives: "Perspectives", "analysis-providers": "Analysis", "fsm-providers": "FSM Providers",
+    curators: "Curators", kinds: "Kinds", perspectives: "Perspectives", "fsm-providers": "FSM Providers",
   };
   const label = (uri: string | undefined, saved: unknown, fallback: string) => typeof uri === "string" && uri
     ? savedRibbonLabel(saved, uri) || savedRibbonLabel(labelForUri(uri), uri) || fallback : "";

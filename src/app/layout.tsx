@@ -39,8 +39,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           const validThemes = ["default","nexus","tally","moxie","muse","quanta","wander"];
           const validModes = ["light","dark","system"];
           const apply = (storedTheme, storedMode) => {
-            const visualTheme = validThemes.includes(storedTheme) ? storedTheme : "default";
-            const mode = validModes.includes(storedMode) ? storedMode : "system";
+            const visualTheme = validThemes.includes(storedTheme) ? storedTheme : "moxie";
+            const mode = validModes.includes(storedMode) ? storedMode : "dark";
             const dark = mode === "dark" || (mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
             root.dataset.maestroTheme = visualTheme;
             root.classList.toggle("dark", dark);

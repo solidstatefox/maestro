@@ -13,7 +13,7 @@ test('Created Date evidence emits parenthesized GROUP BY expressions and uses co
   assert.match(compiler, /groupBy: \[termExpr\(predicateTerm\), inferred, original, termKind, nativeFinite, dateFormat\]/);
 });
 
-test('Broom resets like Home, widens the graph address, and leaves the graph text draft alone', () => {
+test('Broom resets like Home, clears graph scope, and preserves graph-server address', () => {
   const appbar = read('src/canvas/top/appbar-pane.tsx');
   const broomAt = appbar.indexOf('<Broom className="size-4"');
   assert.ok(broomAt >= 0);
@@ -21,8 +21,11 @@ test('Broom resets like Home, widens the graph address, and leaves the graph tex
   assert.match(broomAction, /resetQuery\(\)/);
   assert.match(broomAction, /setSearch\(" "\)|setSearch\(""/);
   assert.match(broomAction, /setSearchPipelineRun/);
-  assert.match(broomAction, /workspace\.setQueryAttribute\("addr", `\$\{ALL_GRAPHS\}@\$\{server\}`\)/);
-  assert.doesNotMatch(broomAction, /setGraphText/);
+  assert.match(broomAction, /fctQueryExecutionAddress\(workspace\.queryXml\)/);
+  assert.match(broomAction, /\$ALL\$@\$\{server\}/);
+  assert.match(broomAction, /slice\(currentAddr\.indexOf\("@"\) \+ 1\)/);
+  assert.doesNotMatch(broomAction, /setQueryAttribute\("addr", "\$ALL\$"\)/);
+  assert.match(broomAction, /setGraphText\(""\)/);
 });
 
 test('Merged Values XML Code Block does not format an empty projection source', () => {

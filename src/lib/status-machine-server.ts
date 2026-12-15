@@ -1,4 +1,4 @@
-import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+import { GRAPH, resolveGraph } from "@/constants";
 /** Authenticated SPARQL transport and user-scoped in-memory machine registry. */
 import { getUserGraph, queryPersonalSparql } from "@/lib/personal-sparql";
 import { getPersonalStatusGraph } from "@/lib/personal-status-graph";

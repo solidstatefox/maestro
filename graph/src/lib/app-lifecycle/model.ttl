@@ -1,0 +1,22 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix schema: <https://schema.org/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
+
+<https://maestro.openlinksw.com/source/directory/d162da83463ede9e84968e5d44990c95de87de96/lib/app-lifecycle> a prov:Collection, schema:DataCatalog ;
+  maestro:sourceDirectory "src/lib/app-lifecycle" ;
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/d162da83463ede9e84968e5d44990c95de87de96/lib/app-lifecycle> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/d162da83463ede9e84968e5d44990c95de87de96> .
+
+<https://maestro.openlinksw.com/source/file/d162da83463ede9e84968e5d44990c95de87de96/src/lib/app-lifecycle/query-view-ownership.ts> a schema:SoftwareSourceCode ;
+  schema:name "query-view-ownership.ts" ;
+  maestro:sourcePath "src/lib/app-lifecycle/query-view-ownership.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/d162da83463ede9e84968e5d44990c95de87de96> ;
+  maestro:sha256 "62614b65f639874360351fc2203e42a22be99c55e135eed3aed27622e443b6c3" ;
+  maestro:byteLength "38679"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "562"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/d162da83463ede9e84968e5d44990c95de87de96/lib/app-lifecycle> .
+
+<https://maestro.openlinksw.com/source/directory/d162da83463ede9e84968e5d44990c95de87de96/lib/app-lifecycle> prov:hadMember <https://maestro.openlinksw.com/source/file/d162da83463ede9e84968e5d44990c95de87de96/src/lib/app-lifecycle/query-view-ownership.ts> .

@@ -11,3 +11,11 @@ test("default Record Properties and Roles render every RDF literal in the shared
   const literalStyles = pane.match(/style=\{value\.termType === "literal" \? \{ fontFamily: MONOSPACE_FONT_FAMILY \} : undefined\}/g) ?? [];
   assert.equal(literalStyles.length, 2, "Both Properties and Roles must style literal values, not URI or blank-node values");
 });
+
+
+test("default Record prepends a favicon only for unlabeled HTTP(S) URI values", () => {
+  assert.match(pane, /import \{ knownUriLabel \} from "@\/lib\/uri-labels"/);
+  assert.match(pane, /knownUriLabel\(value\.value\) \? toLabel\(value\.value\)/);
+  assert.match(pane, /icons\.duckduckgo\.com\/ip3\//);
+  assert.match(pane, /url\.protocol === "http:" \|\| url\.protocol === "https:"/);
+});

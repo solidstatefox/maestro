@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, ChevronDown, Palette } from "lucide-react";
+import { ChevronDown, SwatchBook } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -119,7 +119,7 @@ export function ThemeToggle() {
           <DropdownMenuTrigger asChild>
             <button id="maestro-visual-theme" type="button" aria-label="Visual theme"
               className="inline-flex h-9 items-center gap-2 rounded-md border border-input bg-background px-3 text-xs font-medium text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              <Palette className="size-3.5 text-muted-foreground" aria-hidden="true" />
+              <SwatchBook className="size-3.5 text-muted-foreground" aria-hidden="true" />
               <span>{MAESTRO_VISUAL_THEME_LABELS[visualTheme]}</span>
               <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
             </button>
@@ -134,7 +134,7 @@ export function ThemeToggle() {
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2 font-medium">
                       {MAESTRO_VISUAL_THEME_LABELS[theme]}
-                      {selected && <Check className="size-4 shrink-0 text-primary" aria-label="Selected theme" />}
+                      {selected && <SwatchBook className="size-4 shrink-0 text-primary" aria-label="Selected theme" />}
                     </span>
                     <span className="block text-xs text-muted-foreground">Workspace palette preview</span>
                   </span>

@@ -11,10 +11,13 @@ function ButtonGroup({ className, orientation = "horizontal", ...props }:
       role="group"
       data-orientation={orientation}
       className={cn(
-        "flex w-fit items-stretch [&>button]:focus-visible:relative [&>button]:focus-visible:z-10",
+        "flex w-fit items-stretch [&>*:focus-visible]:relative [&>*:focus-visible]:z-10",
+        // Treat every direct control as a peer, not only native <button>
+        // elements. Popover triggers and other shadcn/Base controls can be
+        // the leading/trailing bookend just like the counter button.
         orientation === "horizontal"
-          ? "[&>button:not(:first-child)]:rounded-l-none [&>button:not(:last-child)]:rounded-r-none [&>button:not(:first-child)]:-ml-px"
-          : "flex-col [&>button:not(:first-child)]:rounded-t-none [&>button:not(:last-child)]:rounded-b-none [&>button:not(:first-child)]:-mt-px",
+          ? "[&>*:not(:first-child)]:rounded-l-none [&>*:not(:last-child)]:rounded-r-none [&>*:not(:first-child)]:-ml-px"
+          : "flex-col [&>*:not(:first-child)]:rounded-t-none [&>*:not(:last-child)]:rounded-b-none [&>*:not(:first-child)]:-mt-px",
         className,
       )}
       {...props}

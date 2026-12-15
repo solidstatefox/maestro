@@ -11,5 +11,6 @@ test('transported facets use Virtuoso execution budget and owner cancellation, n
  assert.match(source,/timeout: String\(queryTimeoutMs\)/);
  assert.match(source,/`Cloned FCT XML \(verbatim\):/);
  assert.match(source,/anchorId \? activeTransportedFacets\(tree\)/);
- assert.match(source,/"X-Maestro-Clock-Component": `component:personal:/);
+ assert.match(source,/"X-Maestro-Operation-Clock": request\.clock\.id/);
+ assert.doesNotMatch(source,/X-Maestro-Clock-Component/);
 });

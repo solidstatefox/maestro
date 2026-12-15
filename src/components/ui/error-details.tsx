@@ -11,9 +11,22 @@ import { cn } from "cn";
 /** Summarize a remote error without losing the original diagnostics. Never display
  * an echoed SPARQL query, stack trace, or HTML response inline in a small widget. */
 const CopyDiagnosticButton = createCopyButton(<><Copy className="size-3.5" aria-hidden="true" />Copy</>, <><Check className="size-3.5" aria-hidden="true" />Copied</>, ["Copy full error", "Copied"]);
+const COPY_DIAGNOSTIC_BUTTON_CLASS = "inline-flex items-center gap-1 rounded-md border border-input bg-background px-2 py-1 text-xs hover:bg-accent hover:text-accent-foreground";
 export function shortErrorName(details: string): string {
   const value = details.trim();
   if (!value) return "Unknown error";
+  // Linked Data diagnostics carry stage and nested transport cause on
+  // separate lines. Surface both in the compact label while keeping the full
+  // request/response details available in the popover and Copy action.
+  if (/^Linked Data dereferencing failed\./i.test(value)) {
+    const stage = value.match(/^Stage:\s*(.+)$/mi)?.[1]?.replace(/[.]\s*$/, "").trim();
+    const cause = value.match(/^Cause:\s*(.+)$/mi)?.[1]?.trim();
+    if (stage) {
+      const detail = cause ? ` · ${cause.split(" <- ").at(-1)}` : "";
+      const summary = `Failed at ${stage}${detail}`;
+      return summary.length > 66 ? `${summary.slice(0, 63).trimEnd()}…` : summary;
+    }
+  }
   const sqlCode = value.match(/\b(?:SR|SQ)\d{3}\b/i)?.[0];
   const procedure = value.match(/(?:undefined|unknown) procedure\s+([\w.]+)/i)?.[1];
   if (procedure) return `${sqlCode ? `${sqlCode}: ` : ""}Undefined ${procedure.split(".").at(-1)}`;
@@ -54,7 +67,7 @@ export function ErrorDetails({ error, prefix, className, onRetry, verbatim = fal
           <div className="mb-2 flex items-start justify-between gap-2">
             <strong className="min-w-0 text-sm">{prefix ? `${prefix}: ${summary}` : summary}</strong>
             <ButtonGroup aria-label="Error actions" className="shrink-0 [&>span>button]:inline-flex [&>span>button]:items-center [&>span>button]:gap-1 [&>span>button]:rounded-md [&>span>button]:border [&>span>button]:border-input [&>span>button]:bg-background [&>span>button]:px-2 [&>span>button]:py-1 [&>span>button]:text-xs [&>span>button]:hover:bg-accent [&>span>button]:hover:text-accent-foreground">
-              <span><CopyDiagnosticButton text={fullDiagnostic} /></span>
+              <span><CopyDiagnosticButton text={fullDiagnostic} className={COPY_DIAGNOSTIC_BUTTON_CLASS} /></span>
               {onRetry && (iconOnly || isRetryableGatewayError(error)) && <Button type="button" variant="outline" size="xs"
                 onClick={onRetry} title="Retry this component only" aria-label="Retry this component only">
                 <RotateCw className="size-3.5" aria-hidden="true" />Retry

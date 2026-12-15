@@ -24,7 +24,7 @@ export function useRecordValidationState(lifecycle: MaestroRecordSessionControll
 export async function validateRecordSnapshot(
     policy: RecordPolicyOption,
     snapshot: { key: string; uri: string; xml: string; incomplete: boolean },
-    signal?: AbortSignal,
+    signal?: AbortSignal, operationClockId?: string,
   ): Promise<ShaclValidationReport> {
     const xml = new DOMParser().parseFromString(snapshot.xml, "application/xml");
     const parserError = xml.querySelector("parsererror");
@@ -56,7 +56,7 @@ ${snapshot.xml}`);
     });
     const response = await clientRecordPolicyResponse({
       method: "POST", cache: "no-store", signal,
-      headers: { "Content-Type": "application/json", ...proxyDebugHeaders("record-policy-validate", "RecordPolicyValidation") },
+      headers: { "Content-Type": "application/json", ...(operationClockId ? {"X-Maestro-Operation-Clock":operationClockId} : {}), ...proxyDebugHeaders("record-policy-validate", "RecordPolicyValidation") },
       body: JSON.stringify({ action: "validate", recordUri: snapshot.uri, recordShape: policy.recordShape, triples }),
     });
     const payload = await response.json() as { report?: ShaclValidationReport; error?: string };

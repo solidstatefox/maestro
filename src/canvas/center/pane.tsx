@@ -115,12 +115,12 @@ export function QueryContextValidationNotice({ workspace }: { workspace: Workspa
   const [dismissedQueryValidation, setDismissedQueryValidation] = useState("");
   const contextReportKey = `${workspace.queryXml}::${workspace.historyBookmarkId ?? ""}`;
   const showingContextValidation = workspace.workspaceTab === "analyze" ||
-    (workspace.workspaceTab === "view" && workspace.viewPanel !== "providers");
+    (workspace.workspaceTab === "view" && workspace.centralTab === "view-query");
   const contextValidation = showingContextValidation ? workspace.queryContextReport : null;
   const contextValidationPending = showingContextValidation && workspace.queryContextLoading;
   const contextValidationProblem = showingContextValidation ? workspace.queryContextError : "";
   return showingContextValidation ? <div className="shrink-0 px-4 pb-2">
-    {contextValidationPending && <p role="status" className="py-2 text-xs text-muted-foreground"><ElapsedStatus label="Validating query context" category="other" clockScope="component:query-context" /></p>}
+    {contextValidationPending && <p role="status" className="py-2 text-xs text-muted-foreground"><ElapsedStatus label="Validating query context" category="other" operationClock={workspace.queryContextClock} /></p>}
     {contextValidationProblem && <ErrorDetails prefix="Query SHACL validation" error={contextValidationProblem} />}
     {contextReportKey !== dismissedQueryValidation &&
       <ValidationNotice report={contextValidation} onDismiss={() => setDismissedQueryValidation(contextReportKey)} />}
@@ -278,7 +278,6 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
     : null;
   const isLiveBrowseQueryXml = workspaceTab === "browse" && centralTab === "view-query" &&
     querySourceFormat === "xml" && !ribbonSource;
-
   const { renderScopeValueBadge, renderRootBreadcrumb, renderPathBreadcrumb } = createBreadcrumbRenderers(workspace);
   return (
 <CenterPaneFrame defaultSize={workspaceTab === "browse" ? 45 : 75}>
@@ -333,7 +332,7 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                     </ToggleGroupItem>
                   ))}
                   </ToggleGroup>
-                  {isLoadingAlphabet && <span className="text-xs text-muted-foreground"><ElapsedStatus label="Fetching alphabet" category="alphabet" clockScope="alphabet" requestWaves={1} /></span>}
+                  {isLoadingAlphabet && <span className="text-xs text-muted-foreground"><ElapsedStatus label="Fetching alphabet" category="alphabet" operationClock={workspace.alphabetOperationClock ?? undefined} requestWaves={1} /></span>}
                   
                 </div>
               )}
@@ -495,7 +494,7 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                     />
                   </div>
                   <ButtonGroup
-                    aria-label="Results, badges, and query inspector"
+                    aria-label="Results sorting, badges, and query inspector"
                     className="inline-flex min-w-0 shrink-0 items-center overflow-hidden rounded-md border border-input bg-background [&>*+*]:border-l [&>*+*]:border-input [&>button]:rounded-none [&>button]:border-0 [&>button]:shadow-none"
                   >
                     <Tooltip>

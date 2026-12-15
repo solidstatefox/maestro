@@ -29,7 +29,7 @@ test('datatype evidence uses a population-scoped literal preflight before any un
   assert.match(compiler, /datatypeEvidenceQuery = buildStatusSelect\(/);
   assert.match(compiler, /groupBy: \[inferred, original, nativeFinite\]/);
   assert.match(compiler, /expression: nativeFinite, as: outputVariable\("nativeFinite"\)/);
-  assert.match(compiler, /const nativeFinite: SparqlExpression = \{kind:"function",name:"bif:isfinitenumeric",args:\[termExpr\(target\)\]\}/);
+  assert.match(compiler, /const nativeFinite: SparqlExpression = \{kind:"function",name:"isNumeric",args:\[termExpr\(target\)\]\}/);
 });
 
 test('an auxiliary datatype query failure no longer changes the successful LIST response into HTTP 500', () => {

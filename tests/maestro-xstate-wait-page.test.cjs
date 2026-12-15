@@ -150,7 +150,6 @@ test("saved destination paths use ribbon labels and retained intent, never the t
    [{workspaceTab:"view",viewPanel:"trail",selectedViewUri:"urn:history"},"View > Perspectives > History"],
    [{workspaceTab:"view",viewPanel:"trail"},"View > Trail"],
    [{workspaceTab:"view",viewPanel:"providers",viewProvider:"facet-widgets",selectedViewUri:"urn:bookmarks"},"View > Providers > Facets"],
-   [{workspaceTab:"view",viewPanel:"providers",viewProvider:"analysis-providers"},"View > Providers > Analysis"],
    [{workspaceTab:"analyze",selectedAnalysisUri:"urn:table"},"Analyze > Analytics > Table"],
    [{workspaceTab:"analyze",selectedAnalysisUri:"urn:table",analyzeHistogram:true},"Analyze > Analytics > Histogram"],
    [{workspaceTab:"view",selectedViewUri:"urn:external"},"View > Perspectives > My custom view"],

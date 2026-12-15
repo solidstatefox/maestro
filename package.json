@@ -15,7 +15,9 @@
     "test:targeted": "node tools/run-tests.mjs --profile Targeted",
     "build:fast": "node tools/build-with-profile.mjs Fast",
     "build:targeted": "node tools/build-with-profile.mjs Targeted",
-    "build:full": "node tools/build-with-profile.mjs Full"
+    "build:full": "node tools/build-with-profile.mjs Full",
+    "ui:graph": "node tools/graph-maestro-ui.mjs",
+    "ui:graph:check": "node tools/graph-maestro-ui.mjs --check"
   },
   "dependencies": {
     "@3leaps/string-metrics-wasm": "0.3.11",

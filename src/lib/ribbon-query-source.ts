@@ -28,7 +28,6 @@ export const PROVIDER_QUERY_KINDS: readonly { value: ProviderKind; label: string
   { value: "curators", label: "Curators" },
   { value: "kinds", label: "Kinds" },
   { value: "perspectives", label: "Perspectives" },
-  { value: "analysis-providers", label: "Analysis" },
   { value: "fsm-providers", label: "FSM Providers" },
 ];
 
@@ -76,7 +75,7 @@ export function ribbonQuerySource(input: Input): Source {
       if (!input.contextualProviders?.length) return unavailable("No validated contextual provider IRIs for this History visit; the contextual SELECT is not dispatched.");
       return { filename, addr, code: buildAnalysisDiscoverySparql(graphs, [], [...input.contextualProviders].sort(), input.limits?.analysis), note: "Exact contextual Analysis discovery SELECT. Class-based discovery is independent." };
     }
-    return { filename, addr, code: buildAnalysisDiscoverySparql(graphs, input.analysisClasses, [], input.limits?.analysis),
+    return { filename, addr, code: buildAnalysisDiscoverySparql(graphs, input.analysisClasses, [], input.limits?.analysis, serializeFctQuery(input.tree)),
       note: input.analysisClasses.length ? "Class-only preview: exact independent class-based discovery SELECT." : "No class evidence: this SELECT is not dispatched." };
   } catch (error) {
     return unavailable(error instanceof Error ? error.message : String(error));

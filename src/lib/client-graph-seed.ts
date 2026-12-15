@@ -3,7 +3,7 @@
  * graph import sequence and talks to the graph server using SPARQL Update.
  * The Next.js host never reads graph/ at request time or seeds user accounts. */
 import { SPARQL_UPDATE_MAX_BYTES } from "../constants";
-import { GRAPH, resolveGraph, type GraphKey } from "@/lib/constants/graphs";
+import { GRAPH, resolveGraph, type GraphKey } from "@/constants";
 import { personalContext, selectPersonal, updatePersonal, type PersonalRows } from "@/lib/client-personal-sparql";
 import { invalidateClientStatusMachines } from "@/lib/status-machine-client";
 import { createBlankNodeLabelAllocator } from "@/lib/bnode";
@@ -33,22 +33,16 @@ function literal(term:Term):string {
   return `"${value}"`;
 }
 async function staticJson<T>(url:string,signal?:AbortSignal):Promise<T> {
-  // Manifest is always authoritative. Individual compiled payloads have
-  // content-addressed filenames and are safe to share across same-origin tabs.
-  const immutable=/\/[a-f0-9]{64}\.json$/.test(url);
-  const store=immutable && typeof caches!=="undefined" ? await caches.open("maestro-rdf-assets-v2").catch(()=>null) : null;
+  // The browser HTTP cache handles immutable content-addressed assets. Do not
+  // put CacheStorage.open()/match() ahead of fetch: those APIs are not
+  // AbortSignal-aware, so a slow cache lookup can consume the fetch timeout
+  // and make a healthy local static asset look like a network timeout.
+  const immutable=/\/\/[a-f0-9]{64}\.json$/.test(url);
   signal?.throwIfAborted();
-  const cached=await store?.match(url).catch(()=>undefined);
-  if(cached){
-    try { const result=await cached.json() as T; signal?.throwIfAborted(); return result; }
-    catch { await store?.delete(url).catch(()=>false); signal?.throwIfAborted(); }
-  }
   const response=await fetch(url,{cache:immutable?"force-cache":"no-store",signal});
   if(!response.ok)throw new Error(`Missing static graph-seed asset ${url} (HTTP ${response.status}). Run prebuild.`);
-  const copy=store ? response.clone() : null;
   const result=await response.json() as T;
   signal?.throwIfAborted();
-  if(copy)await store?.put(url,copy).catch(()=>{});
   return result;
 }
 function target(base:string,destination:string):string {
@@ -73,7 +67,7 @@ function browserGraphAssets():Promise<Array<{entry:Entry;asset:Asset}>> {
       throw new Error(`Static graph-seed manifest request failed before any graph-server request: ${error instanceof Error ? error.name+": "+error.message : String(error)}`,{cause:error});
     }
     if(!Array.isArray(manifest)||!manifest.length)throw new Error("No static graph-seed manifest entries.");
-    const entries=manifest.filter(entry=>!["dataserver-seed.ttl","eu-data/endpoints.ttl"].includes(entry.file));
+    const entries=manifest.filter(entry=>!["graphserver-seed.ttl","eu-data/endpoints.ttl"].includes(entry.file));
     const assets:Array<{entry:Entry;asset:Asset}>=new Array(entries.length);
     let cursor=0;
     const worker=async()=>{
@@ -150,7 +144,7 @@ export async function preparePersonalSeed(graphPrefix:string,signal?:AbortSignal
     signal?.throwIfAborted();
     const graph=target(base,entry.destination);
     // Only distributed graph definitions are writable by this synchronizer.
-    if(![GRAPH.SHACL_POLICIES,GRAPH.ONTOLOGY_CACHE,GRAPH.STATE_MACHINES,GRAPH.OTC_TRANSCODERS,GRAPH.GRAPHS,GRAPH.TENSOR].some(key=>resolveGraph(key,base)===graph))throw new Error(`Unmanaged seed destination: ${graph}`);
+    if(![GRAPH.SHACL_POLICIES,GRAPH.ONTOLOGY_CACHE,GRAPH.STATE_MACHINES,GRAPH.OTC_TRANSCODERS,GRAPH.GRAPHS,GRAPH.BUILDER,GRAPH.TENSOR].some(key=>resolveGraph(key,base)===graph))throw new Error(`Unmanaged seed destination: ${graph}`);
     const triples=[...asset.triples];
     for(const resource of new Set(triples.filter(t=>t.predicate.value===RDF_TYPE&&t.object.value===MUI_PROVIDER&&t.subject.termType==="NamedNode").map(t=>t.subject.value)))
       triples.push({subject:{termType:"NamedNode",value:resource},predicate:{termType:"NamedNode",value:`${MUI_NS}implementationDigest`},object:{termType:"Literal",value:asset.digest}});

@@ -17,6 +17,12 @@ const logger = pino({
 let enabled = false;
 let logLevel: BrowserLogLevel = "debug";
 let installed = false;
+const loggingListeners = new Set<() => void>();
+export function subscribeMaestroBrowserLogging(listener: () => void): () => void {
+  loggingListeners.add(listener);
+  return () => loggingListeners.delete(listener);
+}
+export function getMaestroBrowserLoggingEnabled(): boolean { return enabled; }
 
 /** Events are stable identifiers; the details allow-list prevents RDF/query leaks. */
 export function logMaestroBrowser(level: BrowserLogLevel, event: string, ...details: unknown[]): void {
@@ -24,6 +30,14 @@ export function logMaestroBrowser(level: BrowserLogLevel, event: string, ...deta
   const fields = Object.assign({}, ...details.map(safeMaestroLogDetails)) as Record<string, unknown>;
   const safeEvent = safeMaestroLogMessage(event).replace(/[^a-zA-Z0-9._-]+/g, ".").slice(0, 96);
   logger[level]({ component: "maestro-browser", event: safeEvent, ...fields }, safeEvent);
+}
+
+/** Emit a visually distinct, filterable console line for named diagnostic checkpoints. */
+export function logMaestroBrowserCheckpoint(event: string, details: unknown = {}): void {
+  if (!enabled) return;
+  const safeEvent = safeMaestroLogMessage(event).replace(/[^a-zA-Z0-9._-]+/g, ".").slice(0, 96);
+  const fields = safeMaestroLogDetails(details);
+  console.info(`[${safeEvent}]`, fields);
 }
 
 /** One typed interface for client lifecycle, display, storage, and proxy events. */
@@ -37,9 +51,11 @@ export const browserLog = {
 };
 
 export function configureMaestroBrowserLogging(active: boolean, level: BrowserLogLevel): void {
+  const changed = enabled !== active;
   enabled = active;
   logLevel = level;
   logger.level = active ? level : "silent";
+  if (changed) for (const listener of loggingListeners) listener();
   if (installed || typeof window === "undefined") return;
   installed = true;
   const original = window.fetch.bind(window);

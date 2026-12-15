@@ -67,3 +67,4 @@ export function FctSortControl({ kind, desc, onChange }: {
     </div>
   );
 }
+

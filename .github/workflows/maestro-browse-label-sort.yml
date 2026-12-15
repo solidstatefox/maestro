@@ -1,0 +1,26 @@
+name: Maestro Browse sort removal verification
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browse-sort-removal:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/selected-maestro-todos-20261205
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install exact lockfile dependencies
+        run: npm ci
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+      - name: SPARQL builder profile regressions
+        run: node --import tsx --test tests/maestro-sparql-builder.test.ts
+      - name: Browse sort removal regressions
+        run: node --import tsx --test tests/maestro-browse-sort-removal.test.ts
+      - name: Production build
+        run: npm run build

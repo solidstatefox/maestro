@@ -17,7 +17,7 @@ function harness(stream) {
     module:mod,exports:mod.exports,require(name) {
       if (name === './proxy-transport-observation') return observation;
       if (name.endsWith('maestro-query-execution-clock')) return {
-        beginMaestroQueryExecution: () => {started++; return () => {completed++;};}
+        getMaestroOperationClock: () => ({start:()=>{started++;},complete:()=>{completed++;}})
       };
       throw Error(`Unexpected dependency ${name}`);
     },
@@ -46,7 +46,7 @@ test('telemetry handshake precedes POST; queue and clock events parse CRLF acros
   }});
   const {subscribe,calls,counts}=harness(stream);
   const positions=[];
-  const sub=await subscribe('123e4567-e89b-42d3-a456-426614174001','results',undefined,(n,server)=>positions.push([n,server]));
+  const sub=await subscribe('123e4567-e89b-42d3-a456-426614174001',undefined,(n,server)=>positions.push([n,server]),undefined,'operation-1');
   for(let i=0;i<5;i++)await Promise.resolve();
   assert.equal(calls.length,1);
   assert.equal(calls[0].url,'/proxy/api/service');

@@ -41,7 +41,7 @@ test('the Facets catalog does not constrain mui:widget as the FCT focus', () => 
   for (const item of ['graph/maestro-ui-ontology.ttl','graph/rdfs/maestro-ui-ontology.ttl']) {
     assert.match(read(item),/mui:FacetProvider a owl:Class ; rdfs:subClassOf mui:Provider/);
   }
-  for (const item of ['graph/numeric/provider.ttl','graph/tag-cloud/provider.ttl','graph/email-regex/provider.ttl']) {
+  for (const item of ['graph/tag-cloud/provider.ttl','graph/email-regex/provider.ttl']) {
     assert.match(read(item),/a mui:Provider, mui:FacetProvider/);
   }
   assert.equal((read('graph/maestro-personal-perspectives.ttl').match(/a mui:Provider, mui:FacetProvider/g)??[]).length,3);

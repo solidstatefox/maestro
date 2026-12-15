@@ -1,6 +1,6 @@
 "use client";
 
-import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+import { GRAPH, resolveGraph } from "@/constants";
 import { canonicalQueryIdentityXml } from "@/lib/query-identity";
 import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
 import { providerFctQuery } from "@/lib/provider-fct-query";

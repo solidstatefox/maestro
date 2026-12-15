@@ -44,12 +44,18 @@ test('[01] browser-local seed assets load on startup before login, and cache is 
   assert.match(work,/void initializeBrowserGraphAssets\(\)\.catch/);
 });
 
+test('[01] immutable graph-seed fetch timeout is not consumed by CacheStorage lookup',()=>{
+  const loader=seedSource.slice(seedSource.indexOf('async function staticJson'),seedSource.indexOf('\nfunction target'));
+  assert.doesNotMatch(loader,/caches\.open|\.match\(url\)/);
+  assert.match(loader,/fetch\(url,\{cache:immutable\?"force-cache":"no-store",signal\}\)/);
+});
+
 test('[01] browser seed startup failure can retry without poisoning authenticated seed lifecycle', async () => {
   let tries=0;
   const browser=instantiateBrowserSeed(async()=>{
     tries++;
     if(tries===1)throw Error('offline');
-    return {ok:true,json:async()=>[{file:'dataserver-seed.ttl',asset:'a'.repeat(64)+'.json',destination:'SKIP'}]};
+    return {ok:true,json:async()=>[{file:'graphserver-seed.ttl',asset:'a'.repeat(64)+'.json',destination:'SKIP'}]};
   });
   await assert.rejects(browser.initializeBrowserGraphAssets(),/offline/);
   await browser.initializeBrowserGraphAssets();
@@ -64,13 +70,33 @@ test('[02] fresh courtesy server registry fetches list without requiring digest 
   assert.match(work,/for\(let attempt=0;attempt<2&&!cancelled;attempt\+\+\)/);
 });
 
-test('[06] protected anonymous graph discovery does not discard a Record',()=>{
-  assert.match(work,/SR186\\b\|OAI\\.DBA\\.ASSISTANT_ID_TO_URI_INVERSE/);
-  assert.match(work,/Named-graph discovery is restricted by Virtuoso/);
-  assert.match(work,/setRecordGraphError\(/);
-  assert.match(work,/setRecordGraphs\(/);
+test('[06] protected anonymous graph discovery preserves Record and falls back to the live explicit graph scope',()=>{
+  assert.match(work,/SR186|OAI\\.DBA\\.ASSISTANT_ID_TO_URI_INVERSE/);
+  assert.match(work,/Virtuoso may prohibit anonymous GRAPH/);
+  assert.match(work,/setRecordGraphs\(explicitGraph \? \[scope\] : \[\]\)/);
+  assert.match(work,/setRecordGraphError\(""/);
+  assert.match(work,/record\.graph-discovery\.restricted/);
 });
-
+test('[07] Record IRI labels use Browse shared source and cache',()=>{
+  const record = read('src/canvas/right/record.tsx');
+  const pane = read('src/canvas/right/pane.tsx');
+  const controller = read('src/canvas/controllers/record-session-controller.tsx');
+  const labels = read('src/lib/uri-labels.ts');
+  const results = read('src/canvas/utils/fct-response.ts');
+  assert.doesNotMatch(record,/recordUriLabelCacheRef|recordLabelRevision/);
+  assert.match(pane,/toLabel\(value\.value\)/);
+  assert.match(pane,/subscribeUriLabels/);
+  assert.match(controller,/loadSharedUriLabels/);
+  assert.match(work,/loadSharedUriLabels/);
+  assert.doesNotMatch(work,/recordUriLabelCacheRef|recordLabelRevision/);
+  assert.match(labels,/export async function loadSharedUriLabels/);
+  assert.match(results,/rememberShortforms\(\[\{ uri: first\.value, label: title \}\]\)/);
+});
+test('[08] selected visual Theme uses the swatch-book icon',()=>{
+  const theme = read('src/components/theme-toggle.tsx');
+  assert.match(theme,/<SwatchBook className="size-3\.5 text-muted-foreground"/);
+  assert.match(theme,/aria-label="Selected theme"/);
+});
 test('[12] Sheet history and bookmarks use distinct busy labels, without cross-contamination',()=>{
   const sheet=read('src/canvas/sheet/settings-pane.tsx');
   const state=read('src/canvas/controllers/history.ts');
@@ -118,13 +144,24 @@ test('[33] reference editing validates the complete candidate query before commi
   assert.match(work, /blockedReferenceDeletion\?\.hrefLabels\[ref\.anchorId\]/);
 });
 
+
+test('[19] Perspective discovery does not trigger Query-context conformance validation',()=>{
+  const pane=read('src/canvas/center/pane.tsx');
+  const metadata=read('src/lib/server-metadata.ts');
+  assert.match(work,/const queryContextActive = workspaceTab === "analyze" \|\| \(workspaceTab === "view" && centralTab === "view-query"\)/);
+  assert.match(pane,/workspace\.workspaceTab === "analyze" \|\|\s*\(workspace\.workspaceTab === "view" && workspace\.centralTab === "view-query"\)/);
+  const store=metadata.slice(metadata.indexOf('export async function storeGraphServerMetadata'),metadata.indexOf('/** Load endpoint metadata'));
+  assert.ok(store.indexOf('maestroStorageSetPersistent') < store.indexOf('persistGraphServerMetadata'),
+    'IndexedDB must commit before remote Personal Graph persistence');
+});
+
 test('selected TS/TSX files parse without syntax errors',()=>{
   const files=['src/lib/client-auth-bootstrap.ts',
     'src/lib/client-graph-seed.ts','src/canvas/controllers/authentication.ts',
     'src/canvas/controllers/history.ts','src/canvas/controllers/workspace-interfaces.ts',
     'src/canvas/left/filter-pane.tsx','src/canvas/left/facet-presentation.tsx',
     'src/canvas/sheet/settings-pane.tsx','src/canvas/tab/view/perspective-calendar-heatmap.tsx',
-    'src/canvas/utils/workspace-controller.tsx'];
+    'src/canvas/utils/workspace-controller.tsx','src/canvas/center/pane.tsx','src/lib/server-metadata.ts'];
   for(const file of files){
     const source=ts.createSourceFile(file,read(file),ts.ScriptTarget.Latest,true,file.endsWith('x')?ts.ScriptKind.TSX:ts.ScriptKind.TS);
     assert.equal(source.parseDiagnostics.length,0,`${file}: ${source.parseDiagnostics.map(x=>x.messageText).join('; ')}`);

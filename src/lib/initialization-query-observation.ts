@@ -58,9 +58,9 @@ export async function fetchObservedInitialization(input: RequestInfo | URL, init
     if (Date.now() >= retryTelemetryAfter) {
       try {
         const id = crypto.randomUUID();
-        channel = await subscribeMaestroQueryEvents(id, null, signal,
+        channel = await subscribeMaestroQueryEvents(id, signal,
           index => observation.update(index === 0 ? "dispatched" : "queued", index),
-          null, () => observation.update("dispatched", 0));
+          () => observation.update("dispatched", 0), undefined);
         headers.set("x-maestro-telemetry-id", id);
         headers.set("x-maestro-telemetry-stream-id", channel.streamId);
       } catch {

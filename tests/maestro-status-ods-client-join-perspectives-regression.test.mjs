@@ -32,7 +32,7 @@ const statusRows = [
 function statusHarness({match=['urn:A','urn:C'],incomplete=false, headerIncomplete=false, total=4}={}) {
   const personalQueries=[], remoteQueries=[], compilations=[];
   const mocks = {
-    '@/lib/constants/graphs':{ GRAPH:{STATUS:'status',SHACL_POLICIES:'shacl-policies'}, resolveGraph:(key,base)=>base+'/'+(key==='shacl-policies'?'shacl/policies':key) },
+    '@/constants':{ GRAPH:{STATUS:'status',SHACL_POLICIES:'shacl-policies',ONTOLOGY_CACHE:'ontology-cache'}, resolveGraph:(key,base)=>base+'/'+(key==='shacl-policies'?'shacl/policies':key) },
     '@/lib/client-personal-sparql': {
       personalContext: async () => ({base:personalBase,addr:`${personalBase}@https://demo.openlinksw.com/sparql`}),
       selectPersonal: async query => {
@@ -127,6 +127,8 @@ test('Perspective discovery uses bounded one-hop ontology closure and approved p
     '@/lib/client-policy-approvals':{readClientPolicyApprovals:async()=>[{uri:'urn:provider',status:'Approved'}]},
     '@/lib/client-provider-provenance':{isClientQueryBookmarked:async()=>true,writeClientProviderDiscovery:async()=>{}},
     '@/lib/maestro-ui-component-ids':{UI_COMPONENT:{perspectiveRibbon:'urn:present'}},
+    '@/lib/shacl-prepared-cache':{personalShaclCacheScope:()=> 'test-session'},
+    '@/lib/policy-registry':{getOrLoadPolicyRegistry:async(_kind,_identity,_key,loader,signal)=>loader(signal??new AbortController().signal)},
   };
   const {discoverClientPerspectives}=loadSource('src/lib/client-personal-perspectives.ts',mocks);
   const result=await discoverClientPerspectives(['urn:Hotel']);

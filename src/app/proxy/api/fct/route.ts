@@ -5,10 +5,12 @@ import { clientFromRequest, newProxyClientId, MAESTRO_CLIENT_COOKIE, saveProxyCl
 import { rescheduleMaestroQueries } from "@/lib/graph-server-query-scheduler";
 import { getUserGraph, getShapesGraph, graphForFile, queryPersonalSparql, PersonalSparqlHttpError } from "@/lib/personal-sparql";
 import { currentProxyClient, withProxyClient } from "@/lib/maestro-proxy-client-preferences";
-import { weightMaestroQuery } from "@/lib/graph-server-query-scheduler";
+import { weightMaestroQuery, type QueryPriority } from "@/lib/graph-server-query-scheduler";
 import { withProxyQueryTelemetry } from "@/lib/proxy-query-telemetry";
 import { traceVirtuosoDispatch } from "@/lib/proxy-query-events";
 import { createHash } from "node:crypto";
+import { isIP } from "node:net";
+import { recordUriObservations } from "@/lib/uri-registry";
 import { canonicalQueryIdentityXml } from "@/lib/query-identity";
 import { cloneFctListStatusView } from "@/lib/fct-status-projection";
 import { verifyApprovalBookmark, readPolicyApprovals } from "@/lib/policy-approval-store";
@@ -37,10 +39,11 @@ import { describeUpstreamError, sanitizeUpstreamDiagnostic, withUpstreamTranspor
 import { updateFctExecutionAddress } from "@/lib/fct-execution-address";
 import { proxyLog } from "@/lib/maestro-logger";
 import { withGraphServerSlot } from "@/lib/server-query-scheduler";
-import { virtuosoRankFailure, virtuosoAggregateFailure } from "@/lib/virtuoso-query-fallbacks";
+import { virtuosoRankFailure, virtuosoAggregateFailure, stripUnsupportedVirtuosoRankOrder } from "@/lib/virtuoso-query-fallbacks";
 import { isVirtuosoAnytime, virtuosoAnytimeMessage, anytimeResponseHeaders } from "@/lib/virtuoso-anytime";
 import { fetchVirtuosoRead } from "@/lib/virtuoso-read-transport";
 import { predicateUpstreamResponseXml, predicateAnalyticsUpstreamFailure, predicateAnalyticsEndpointWithTimeout, PredicateAnalyticsUpstreamError, type PredicateUpstreamPhase } from "@/lib/predicate-analytics-upstream";
+import type { GraphServerCompilerProfile } from "@/lib/sparql-fragment-factories";
 
 
 function parseResults(text: string): SparqlJsonResults | null {
@@ -51,6 +54,45 @@ function parseResults(text: string): SparqlJsonResults | null {
     return parsed;
   } catch {
     return null;
+  }
+}
+
+async function recordFctUriObservations(
+  rows: Array<Record<string, SparqlBindingTerm>>,
+  endpoint: string,
+  request: Request,
+): Promise<void> {
+  const unique = new Map<string, boolean>();
+  for (const row of rows) {
+    for (const term of Object.values(row)) {
+      if (term?.type !== "uri" || !term.value || term.value.length > 8192 ||
+          !/^[a-z][a-z0-9+.-]*:/i.test(term.value) ||
+          /[\u0000-\u0020<>"{}|\\\x60]/.test(term.value)) continue;
+      const namedGraph = /^(?:graph|ggg):\/\//i.test(term.value);
+      unique.set(term.value, Boolean(unique.get(term.value) || namedGraph));
+      if (unique.size >= 2000) break;
+    }
+    if (unique.size >= 2000) break;
+  }
+  if (!unique.size) return;
+  const trustProxy = /^(1|true|yes)$/i.test(process.env.MAESTRO_TRUST_PROXY_HEADERS ?? "");
+  const forwardedIp = trustProxy
+    ? (request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+       request.headers.get("x-real-ip")?.trim() || "")
+    : "";
+  const normalizedIp = forwardedIp.replace(/^\[|\]$/g, "").replace(/^::ffff:/i, "");
+  const clientIp = isIP(normalizedIp) ? normalizedIp : "unknown";
+  try {
+    await recordUriObservations({
+      observations: [...unique].map(([uri, isNamedGraph]) => ({ uri, isNamedGraph })),
+      quadStore: endpoint,
+      clientIp,
+    });
+  } catch (error) {
+    // URI telemetry must never turn a successful FCT query into a failed result.
+    proxyLog("warn", "fct.uri-observations.failed", {
+      errorName: error instanceof Error ? error.name : "UnknownError",
+    });
   }
 }
 
@@ -148,6 +190,8 @@ function awaitPredicateAnalysis(
 }
 
 const VIRTRDF_LABEL = "http://www.openlinksw.com/schemas/virtrdf#label";
+const restoredViewPriority = (request: Request): QueryPriority | undefined =>
+  request.headers.get("x-maestro-query-priority") === "restored-view" ? "restored-view" : undefined;
 
 /** Parse browser language preferences in their declared order. */
 function preferredLanguages(header: string | null): string[] {
@@ -189,7 +233,8 @@ async function resolveFctLabels(
   timeoutMs: number,
   requestSignal?: AbortSignal,
   queryTrace?: PredicateQueryTraceEntry[],
-): Promise<Map<string, string>> {
+  priorityOverride?: QueryPriority,
+): Promise<Map<string, string> & { isSubject?: Map<string, boolean> }> {
   // Resolve every URI term in the result rows, not just the primary list-view
   // column. Properties, Roles, Classes, Graphs and DESCRIBE all need labels too.
   const uris = [...new Set(bindings.flatMap((row) => Object.values(row)).filter(
@@ -197,7 +242,8 @@ async function resolveFctLabels(
   ).map((term) => term.value))];
   // Keep only authoritative labels in this map. The browser's toLabel() owns
   // compact-IRI fallbacks when Virtuoso has no label for a URI.
-  const labels = new Map<string, string>();
+  const labels = new Map<string, string>() as Map<string, string> & { isSubject?: Map<string, boolean> };
+  labels.isSubject = new Map<string, boolean>();
   if (!uris.length) return labels;
 
   // Only use RDF IRIREF-safe values. Invalid terms retain the URI fallback.
@@ -207,7 +253,7 @@ async function resolveFctLabels(
   // Restrict both sides with VALUES. Besides avoiding a broad predicate scan,
   // this keeps the request to the selected page, not the original FCT WHERE.
   const query = [
-    "SELECT ?s ?p ?label WHERE {",
+    "SELECT ?s ?p ?label (EXISTS { ?s ?anyPredicate ?anyObject } AS ?isSubject) WHERE {",
     `  VALUES ?s { ${values} }`,
     "  VALUES ?p {",
     "    <http://www.w3.org/2000/01/rdf-schema#label>",
@@ -220,14 +266,13 @@ async function resolveFctLabels(
     "    <http://schema.org/name>",
     `    <${VIRTRDF_LABEL}>`,
     "  }",
-    "  ?s ?p ?label .",
-    "  FILTER (isLiteral(?label))",
+    "  OPTIONAL { ?s ?p ?label . FILTER (isLiteral(?label)) }",
     "}",
     "ORDER BY STR(?s)",
   ].join("\n");
   try {
     queryTrace?.push({label:"Labels",query,language:"sparql",endpoint});
-    const result = await executeSparql(endpoint, query, undefined, timeoutMs, requestSignal);
+    const result = await executeSparql(endpoint, query, undefined, timeoutMs, requestSignal, false, priorityOverride);
     if (!result.response.ok) return labels;
     const parsed = parseResults(result.text);
     if (!parsed) return labels;
@@ -249,6 +294,9 @@ async function resolveFctLabels(
       const subject = row.s?.value;
       const predicate = row.p?.value;
       const label = row.label;
+      const isSubject = row.isSubject?.value;
+      if (subject && (isSubject === "true" || isSubject === "1" || isSubject === "false" || isSubject === "0"))
+        labels.isSubject?.set(subject, isSubject === "true" || isSubject === "1");
       if (!subject || !predicate || !label || label.type !== "literal" || !predicatePriority.has(predicate)) continue;
       const existing = candidates.get(subject) ?? [];
       existing.push({ predicate, label });
@@ -278,7 +326,7 @@ async function resolveFctLabels(
 type ExecutedSparql = { response: Response; text: string; key: string };
 const inFlightFctSparql = new Map<string, Promise<ExecutedSparql>>();
 
-async function executeSparql(endpoint: string, query: string, accept = "application/sparql-results+json, application/json;q=0.9", timeoutMs = 20000, requestSignal?: AbortSignal, bypassCache = false): Promise<ExecutedSparql> {
+async function executeSparql(endpoint: string, query: string, accept = "application/sparql-results+json, application/json;q=0.9", timeoutMs = 20000, requestSignal?: AbortSignal, bypassCache = false, priorityOverride?: QueryPriority): Promise<ExecutedSparql> {
   const url = endpoint;
   const key = queryCacheKey("sparql", url, `${accept}\\u0000${timeoutMs}\\u0000${query}`);
   const cached = bypassCache ? undefined : getQueryCache<string>(key);
@@ -296,7 +344,7 @@ async function executeSparql(endpoint: string, query: string, accept = "applicat
   const requestPromise = (async (): Promise<ExecutedSparql> => {
     await checkGraphServerDestination(endpoint);
     const result = await withGraphServerSlot(
-      endpoint, /\bCOUNT\s*\(|\bGROUP BY\b/i.test(query) ? "count" : "interactive", requestSignal,
+      endpoint, priorityOverride ?? (/\bCOUNT\s*\(|\bGROUP BY\b/i.test(query) ? "count" : "interactive"), requestSignal,
       () => traceVirtuosoDispatch(() => withUpstreamTransport(async () => {
       const response = await fetchVirtuosoRead(url, {
       method: "POST",
@@ -312,7 +360,7 @@ async function executeSparql(endpoint: string, query: string, accept = "applicat
     });
       const text = await response.text();
       return { response, text, key };
-    }, requestSignal)), weightMaestroQuery(query, /\bCOUNT\s*\(|\bGROUP BY\b/i.test(query) ? "count" : "interactive"));
+    }, requestSignal)), weightMaestroQuery(query, priorityOverride ?? (/\bCOUNT\s*\(|\bGROUP BY\b/i.test(query) ? "count" : "interactive")));
     return result;
   })();
   if (!requestSignal) inFlightFctSparql.set(pendingKey, requestPromise);
@@ -367,7 +415,12 @@ function fctError(message: string, status: number, details?: string, origin = "p
 }
 
 function fctColumn(term: SparqlBindingTerm | undefined, label?: string, extraAttrs?: Record<string, string>): string {
-  if (!term) return "<fct:column/>";
+  if (!term) {
+    const extraAttrStr = extraAttrs
+      ? Object.entries(extraAttrs).map(([k, v]) => ` ${k}="${xmlText(v)}"`).join("")
+      : "";
+    return `<fct:column${extraAttrStr}/>`;
+  }
   const datatype = term.type === "uri" ? "uri" : isBlankNodeTerm(term.type) ? "bnode" : term.datatype;
   const safeLabel = term.type === "uri" && label && label !== term.value ? label : "";
   const extraAttrStr = extraAttrs
@@ -434,8 +487,8 @@ function fctUpstreamMetadata(response: Response, body: string): Pick<FctExecutio
 function fctResponseXml(args: {
   query: string; view: string; limit: number; offset: number; executionAddr?: string; bindings?: Record<string, SparqlBindingTerm>[];
   vars?: string[]; elapsedMs: number; complete: boolean; timeoutMs?: number; graphOnly?: boolean; countOnly?: boolean;
-  labels?: Map<string, string>; error?: string;
-  datatypeEvidence?: Array<{ predicate: string; datatype?: string; originalDatatype?: string; termKind: "literal" | "iri"; nativeFinite?: boolean; dateFormat?: string; count: number }>;
+  labels?: Map<string, string> & { isSubject?: Map<string, boolean> }; error?: string;
+  datatypeEvidence?: Array<{ predicate: string; datatype?: string; originalDatatype?: string; termKind: "literal" | "iri"; nativeFinite?: boolean; numericLexical?: boolean; dateFormat?: string; count: number }>;
   evidenceViewId?: string; evidenceStatus?: "cached" | "complete" | "unavailable" | "not-requested";
   badgeColumns?: Array<{ colName: string; property: string; direction: "forward" | "reverse" }>;
   sqlState?: string; sqlMessage?: string; execMilliseconds?: string; execDbActivity?: string;
@@ -449,6 +502,11 @@ function fctResponseXml(args: {
   let resultType = view === FCT_VIEW_TYPES.COUNT_DISTINCT ? FCT_VIEW_TYPES.COUNT_DISTINCT : args.countOnly ? "count" : args.graphOnly ? FCT_VIEW_TYPES.GRAPHS : view;
   const labelFor = (term: SparqlBindingTerm | undefined) =>
     term?.type === "uri" ? args.labels?.get(term.value) : undefined;
+  const subjectAttributes = (term: SparqlBindingTerm | undefined): Record<string, string> => {
+    if (term?.type !== "uri") return {};
+    const isSubject = args.labels?.isSubject?.get(term.value);
+    return isSubject === undefined ? {} : { isSubject: isSubject ? "true" : "false" };
+  };
   const rows = bindings.map((binding) => {
     if (args.countOnly || view === FCT_VIEW_TYPES.COUNT_DISTINCT) {
       const count = binding.n ?? Object.values(binding)[0];
@@ -461,7 +519,7 @@ function fctResponseXml(args: {
         extraAttrs.property = badgeInfo.property;
         extraAttrs.direction = badgeInfo.direction;
       }
-      return fctColumn(binding[name], labelFor(binding[name]), extraAttrs);
+      return fctColumn(binding[name], labelFor(binding[name]), { ...subjectAttributes(binding[name]), ...extraAttrs });
     }).join("")}</fct:row>`;
   }).join("");
   const metadata = fctExecutionMetadataXml({
@@ -470,8 +528,8 @@ function fctResponseXml(args: {
     sqlState, sqlMessage, execMilliseconds, execDbActivity,
   });
   const evidenceXml = args.evidenceViewId ? `<fct:evidence view-id="${xmlText(args.evidenceViewId)}" status="${args.evidenceStatus ?? "not-requested"}">${(args.datatypeEvidence ?? []).map(item =>
-    `<fct:datatype predicate="${xmlText(item.predicate)}" ${item.datatype ? `iri="${xmlText(item.datatype)}"` : ""}${item.originalDatatype ? `originalDatatype="${xmlText(item.originalDatatype)}"` : ""} term-kind="${item.termKind}"${item.nativeFinite === undefined ? "" : ` nativeFinite="${item.nativeFinite ? "1" : "0"}`}${item.dateFormat ? ` dateFormat="${xmlText(item.dateFormat)}"` : ""} count="${item.count}"/>`).join("")}</fct:evidence>` : "";
-  return `<fct:facets xmlns:fct="${FCT_NS}"${args.executionAddr ? ` execution-addr="${xmlText(args.executionAddr)}"` : ""}>${metadata}${args.upstreamXml ?? ""}${evidenceXml}<fct:result type="${xmlText(resultType)}">${rows}</fct:result></fct:facets>`;
+    `<fct:datatype predicate="${xmlText(item.predicate)}" ${item.datatype ? `iri="${xmlText(item.datatype)}"` : ""}${item.originalDatatype ? `originalDatatype="${xmlText(item.originalDatatype)}"` : ""} term-kind="${item.termKind}"${item.nativeFinite === undefined ? "" : ` nativeFinite="${item.nativeFinite ? "1" : "0"}`}${item.numericLexical === undefined ? "" : ` numericLexical="${item.numericLexical ? "1" : "0"}`}${item.dateFormat ? ` dateFormat="${xmlText(item.dateFormat)}"` : ""} count="${item.count}"/>`).join("")}</fct:evidence>` : "";
+  return `<fct:facets xmlns:fct="${FCT_NS}"${args.executionAddr ? ` execution-addr="${xmlText(args.executionAddr)}"` : ""}>${metadata}${args.upstreamXml ?? ""}${evidenceXml}<fct:result type="${xmlText(resultType)}" columns="${xmlText(vars.join(" "))}">${rows}</fct:result></fct:facets>`;
 }
 
 /** Safe absolute RDF IRIs may use schemes beyond HTTP (e.g. urn:, gttp:).
@@ -614,7 +672,7 @@ async function expandListValues(args: {
       // Use the authenticated personal session, not an unauthenticated fetch.
       payload = await queryPersonalSparql(query, args.timeoutMs, args.request) as unknown as SparqlJsonResults;
     } else {
-      const result = await executeSparql(args.endpoint, query, undefined, args.timeoutMs, args.request.signal);
+      const result = await executeSparql(args.endpoint, query, undefined, args.timeoutMs, args.request.signal, false, restoredViewPriority(args.request));
       if (!result.response.ok && !isVirtuosoAnytime(result.response, result.text))
         throw new Error(`list-values enrichment returned HTTP ${result.response.status}`);
       payload = parseResults(result.text);
@@ -642,7 +700,7 @@ async function expandListValues(args: {
     const pageTerms=args.page.flatMap(row=>row.c1 && serializeProjectionResource(row.c1) ? [row.c1] : []);
     const query=compileFctDerivedColumnObservation(args.projectionScope ?? "",column.property,pageTerms,args.projectionAddress,args.preferredLanguage);
     queries.push(query);
-    const result=await executeSparql(args.endpoint,query,undefined,args.timeoutMs,args.request.signal);
+    const result=await executeSparql(args.endpoint,query,undefined,args.timeoutMs,args.request.signal,false,restoredViewPriority(args.request));
     const payload=parseResults(result.text);
     if (!result.response.ok || result.response.status===206 || isVirtuosoAnytime(result.response,result.text) || !payload || !payload.head?.vars?.includes("obsItem") || !payload.head?.vars?.includes("obsValue"))
       throw new Error(`Derived column ${column.property} returned unavailable or incomplete observations (HTTP ${result.response.status}).`);
@@ -842,9 +900,19 @@ async function handlePost(request: Request) {
   const labelAcceptLanguage = effectiveLanguage === "all"
     ? request.headers.get("accept-language") : effectiveLanguage;
   const orderResults = request.headers.get("x-maestro-order-results") === "true";
+  let serverProfile: GraphServerCompilerProfile | undefined;
+  try {
+    const candidate = JSON.parse(request.headers.get("x-maestro-graph-server-profile") ?? "null") as GraphServerCompilerProfile | null;
+    if (candidate && typeof candidate.endpoint === "string" && typeof candidate.software?.product === "string" &&
+        (candidate.software.version === null || typeof candidate.software.version === "string") &&
+        candidate.capabilities &&
+        ["iriRank","bifContains","bifVector","bifSearchExcerpt","customInferenceRuleSets"].every(key => typeof candidate.capabilities[key as keyof typeof candidate.capabilities] === "boolean") &&
+        ["inferenceRuleSets","sameAsValues","ifpValues","spongerModes","spongerOnModes"].every(key => Array.isArray(candidate.capabilities[key as keyof typeof candidate.capabilities])))
+      serverProfile = candidate;
+  } catch { /* Missing or malformed Sheet metadata selects portable SPARQL 1.1. */ }
   const compileWithOrderPreference = (includeOrder: boolean, ...args: Parameters<typeof compileFctXmlBase>) =>
     compileFctXmlBase(args[0], args[1], args[2], args[3], args[4], args[5], args[6], effectiveLanguage,
-      args[8], args[9], args[10], args[11], args[12], args[13], includeOrder);
+      args[8], args[9], args[10], args[11], args[12], args[13], includeOrder, serverProfile);
   const compileFctXmlToSparql = (...args: Parameters<typeof compileFctXmlBase>) =>
     compileWithOrderPreference(orderResults, ...args);
   logProxyCaller(request, "fct.POST");
@@ -896,6 +964,7 @@ async function handlePost(request: Request) {
     // addr is the execution authority. The seed list is not an allowlist.
     // Reject unsafe proxy targets, not previously unknown Shared addresses.
     if (!permittedGraphServerTarget(serverAddress)) return fctError("Invalid or unsafe graph server in query addr.", 400);
+    if (serverProfile && serverProfile.endpoint !== serverAddress) serverProfile = undefined;
     const endpoint = { url: serverAddress };
 
     // Explicit <status addr> may only federate against configured graph servers.
@@ -954,7 +1023,7 @@ async function handlePost(request: Request) {
         const compiled = mode === "ranked" ? rankedDiscovery : compileFctXmlToSparql(queryXml, undefined, false, false, "first");
         try {
           stage = "execute";
-          const result = await executeSparql(endpoint.url, compiled.query, undefined, timeoutMs, attemptSignal);
+          const result = await executeSparql(endpoint.url, compiled.query, undefined, timeoutMs, attemptSignal, false, restoredViewPriority(request));
           const timeout = result.response.status === 504 || result.response.status === 206 ||
             isVirtuosoAnytime(result.response, result.text);
           if (!result.response.ok || timeout)
@@ -1095,9 +1164,11 @@ async function handlePost(request: Request) {
         }
         throw error;
       }
+      const statusBindings = (parsed.results?.bindings ?? []).map(row => ({ c1: row.status, c2: row.count }));
+      await recordFctUriObservations(statusBindings, endpoint.url, request);
       return new Response(fctResponseXml({ query, view: FCT_VIEW_TYPES.LIST_STATUS, limit: 0, offset: 0,
         executionAddr: updateFctExecutionAddress(address, { graph: getPersonalStatusGraph(request), endpoint: personalEndpoint }),
-        bindings: (parsed.results?.bindings ?? []).map(row => ({ c1: row.status, c2: row.count })),
+        bindings: statusBindings,
         vars: ["c1", "c2"], elapsedMs: Date.now() - started, complete: true,
         timeoutMs: compiled.timeoutMs }), { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "no-store" } });
     }
@@ -1166,7 +1237,7 @@ async function handlePost(request: Request) {
           const address = predicateAnalyticsEndpointWithTimeout(executionEndpoint, remaining);
           const phase: PredicateUpstreamPhase = query === SYNSET_VERSION_QUERY ? "synset-version" : query === SYNSET_BI_PROBE ? "synset-bi-probe" : query === compiled.predicateSynset?.budgetQuery ? "synset-candidate-budget" : query === compiled.predicateSynset?.ruleBudgetQuery ? "synset-rule-budget" : "synset-scoring";
           queryTrace.push({label:phase,query,language:"sparql",endpoint:address});
-          const upstream = await executeSparql(address, query, undefined, remaining, signal, true);
+          const upstream = await executeSparql(address, query, undefined, remaining, signal, true, restoredViewPriority(request));
           const data = parseResults(upstream.text);
           const markedIncomplete = (data as (SparqlJsonResults & {incomplete?: boolean}) | null)?.incomplete === true;
           if (upstream.response.status !== 200 || isVirtuosoAnytime(upstream.response, upstream.text) || !data || markedIncomplete)
@@ -1179,7 +1250,8 @@ async function handlePost(request: Request) {
           set: (version,value) => setQueryCache(queryCacheKey("synset-bi-v1",executionEndpoint,version),value),
         });
         signal.throwIfAborted();
-        const labels = await resolveFctLabels(endpoint.url, rows, labelAcceptLanguage, Math.min(timeout,5000), signal, queryTrace);
+        await recordFctUriObservations(rows, endpoint.url, request);
+        const labels = await resolveFctLabels(endpoint.url, rows, labelAcceptLanguage, Math.min(timeout,5000), signal, queryTrace, restoredViewPriority(request));
         signal.throwIfAborted();
         return trace(new Response(fctResponseXml({query:compiled.query,view:compiled.view,limit:compiled.limit,offset:compiled.offset,
           bindings:rows,vars:["c1","similarity"],labels,executionAddr:address,elapsedMs:Date.now()-startedAt,complete:true,timeoutMs:timeout}),
@@ -1229,11 +1301,11 @@ async function handlePost(request: Request) {
           queryTrace.push({label:phase,query,language:"sparql",endpoint:analyticsSparqlEndpoint});
           let upstream: Awaited<ReturnType<typeof executeSparql>>;
           // Do not interleave cached pages from separate source snapshots.
-          try { upstream = await executeSparql(analyticsSparqlEndpoint, query, undefined, compiled.timeoutMs, signal, true); }
+          try { upstream = await executeSparql(analyticsSparqlEndpoint, query, undefined, compiled.timeoutMs, signal, true, restoredViewPriority(request)); }
           catch (cause) {
             if (signal.aborted) throw cause;
             const detail = describeUpstreamError(cause);
-            throw new PredicateAnalyticsQueryError(`Predicate analysis ${phase} transport failed before Virtuoso returned an HTTP response: ${detail}`,
+            throw new PredicateAnalyticsQueryError(`Predicate analysis ${phase} transport failed before the graph server returned an HTTP response: ${detail}`,
               /timed? out|timeout|abort/i.test(detail) ? 504 : 502);
           }
           const interrupted = upstream.response.status === 206 || isVirtuosoAnytime(upstream.response, upstream.text);
@@ -1243,7 +1315,7 @@ async function handlePost(request: Request) {
           const data = parseResults(upstream.text);
           if (!data) throw predicateAnalyticsUpstreamFailure({phase, response: upstream.response,
             body: upstream.text, query, endpoint: analyticsSparqlEndpoint,
-            proxyStatus: 502, explanation: "Invalid SPARQL Results JSON returned by Virtuoso"});
+            proxyStatus: 502, explanation: "Invalid SPARQL Results JSON returned by graph server"});
           return data;
         };
         const pageSize = 500;
@@ -1313,7 +1385,8 @@ async function handlePost(request: Request) {
                 c1: { type: "literal", value: row.cluster }, n: nTerm(row.count), sample: { type: "uri", value: row.sample },
               }));
         const queryTrace = [...analysis.queryTrace];
-        const labels = await resolveFctLabels(endpoint.url, rows, labelAcceptLanguage, Math.min(compiled.timeoutMs || 5000, 5000), request.signal, queryTrace);
+        await recordFctUriObservations(rows, endpoint.url, request);
+        const labels = await resolveFctLabels(endpoint.url, rows, labelAcceptLanguage, Math.min(compiled.timeoutMs || 5000, 5000), request.signal, queryTrace, restoredViewPriority(request));
         if (compiled.view === FCT_VIEW_TYPES.CLUSTERS) {
           for (const row of rows) row.sampleLabel = { type: "literal", value: labels.get(row.sample.value) ?? uriFallbackLabel(row.sample.value) };
         }
@@ -1339,7 +1412,7 @@ async function handlePost(request: Request) {
     }
     const startedAt = Date.now();
     let activeQuery = compiled.query;
-    let queryResult = await executeSparql(executionEndpoint, activeQuery, isDescribe && !compiled.describeLiteral && !compiled.describeExpanded ? "application/rdf+xml, application/xml;q=0.9" : undefined, compiled.timeoutMs, request.signal, hasStatusConstraints || isValidate || componentRetry);
+    let queryResult = await executeSparql(executionEndpoint, activeQuery, isDescribe && !compiled.describeLiteral && !compiled.describeExpanded ? "application/rdf+xml, application/xml;q=0.9" : undefined, compiled.timeoutMs, request.signal, hasStatusConstraints || isValidate || componentRetry, restoredViewPriority(request));
     let countFreeFallback = false;
     let unorderedFallback = false;
     // A failed IRI_RANK sort should not make the primary Results pane unusable.
@@ -1348,12 +1421,10 @@ async function handlePost(request: Request) {
         !queryResult.response.ok && !isVirtuosoAnytime(queryResult.response, queryResult.text) &&
         virtuosoRankFailure(queryResult.text + " " + (queryResult.response.headers.get("X-SQL-Message") ?? "")) &&
         /<LONG::IRI_RANK>/i.test(activeQuery)) {
-      const unorderedQuery = compileWithOrderPreference(false, queryXml, view, graphOnly, countOnly, false, false,
-        hasStatusConstraints ? {liveEndpoint:endpoint.url,executionEndpoint,
-          defaultStatusAddr:`${getPersonalStatusGraph(request)}@${executionEndpoint}`} : undefined).query;
-      if (unorderedQuery !== activeQuery) {
+      const unorderedQuery = stripUnsupportedVirtuosoRankOrder(activeQuery);
+      if (unorderedQuery) {
         activeQuery = unorderedQuery;
-        queryResult = await executeSparql(executionEndpoint, activeQuery, undefined, compiled.timeoutMs, request.signal, hasStatusConstraints || componentRetry);
+        queryResult = await executeSparql(executionEndpoint, activeQuery, undefined, compiled.timeoutMs, request.signal, hasStatusConstraints || componentRetry, restoredViewPriority(request));
         unorderedFallback = true;
       }
     }
@@ -1364,7 +1435,7 @@ async function handlePost(request: Request) {
         hasStatusConstraints ? {liveEndpoint:endpoint.url,executionEndpoint,
           defaultStatusAddr:`${getPersonalStatusGraph(request)}@${executionEndpoint}`} : undefined).query;
       activeQuery = fallbackQuery;
-      queryResult = await executeSparql(executionEndpoint, fallbackQuery, undefined, compiled.timeoutMs, request.signal, hasStatusConstraints || componentRetry);
+      queryResult = await executeSparql(executionEndpoint, fallbackQuery, undefined, compiled.timeoutMs, request.signal, hasStatusConstraints || componentRetry, restoredViewPriority(request));
       countFreeFallback = true;
     }
     const { response, text, key } = queryResult;
@@ -1403,6 +1474,7 @@ async function handlePost(request: Request) {
         return fctUpstreamFailure("describe", response, text, activeQuery, executionEndpoint, 502,
           error instanceof Error ? error.message : "Invalid DESCRIBE response");
       }
+      await recordFctUriObservations(bindings, endpoint.url, request);
       // Do not mistake a size-capped subgraph for a complete SHACL document.
       // No partial answer or cache entry is allowed to masquerade as source.
       if (compiled.describeExpanded && (partial || bindings.length > (compiled.describeMaxTriples ?? 0)))
@@ -1412,9 +1484,14 @@ async function handlePost(request: Request) {
       // A literal Record can be returned promptly without a second network
       // query merely to decorate the subjects of its incoming Roles.
       const labels = partial || compiled.describeLiteral || compiled.describeExpanded ? new Map<string, string>()
-        : await resolveFctLabels(endpoint.url, bindings, labelAcceptLanguage, compiled.timeoutMs, request.signal);
+        : await resolveFctLabels(endpoint.url, bindings, labelAcceptLanguage, compiled.timeoutMs, request.signal, undefined, restoredViewPriority(request));
       const labelFor = (term: SparqlBindingTerm | undefined) => term?.type === "uri" ? labels.get(term.value) : undefined;
-      const describeRows = bindings.map((binding) => `<fct:row>${fctColumn(binding.s, labelFor(binding.s))}${fctColumn(binding.p, labelFor(binding.p))}${fctColumn(binding.o, labelFor(binding.o))}</fct:row>`).join("");
+      const subjectAttrs = (term: SparqlBindingTerm | undefined): Record<string, string> => {
+        if (term?.type !== "uri") return {};
+        const isSubject = (labels as Map<string, string> & { isSubject?: Map<string, boolean> }).isSubject?.get(term.value);
+        return isSubject === undefined ? {} : { isSubject: isSubject ? "true" : "false" };
+      };
+      const describeRows = bindings.map((binding) => `<fct:row>${fctColumn(binding.s, labelFor(binding.s), subjectAttrs(binding.s))}${fctColumn(binding.p, labelFor(binding.p), subjectAttrs(binding.p))}${fctColumn(binding.o, labelFor(binding.o), subjectAttrs(binding.o))}</fct:row>`).join("");
       const describeComplete = !partial;
       const metadata = fctExecutionMetadataXml({
         query: compiled.query, elapsedMs: Date.now() - startedAt, complete: describeComplete,
@@ -1433,7 +1510,7 @@ async function handlePost(request: Request) {
       let askBoolean: boolean | undefined;
       try { const result = JSON.parse(text) as { boolean?: unknown }; if (typeof result.boolean === "boolean") askBoolean = result.boolean; } catch { /* invalid upstream result */ }
       if (partial || askBoolean === undefined) return fctUpstreamFailure("ask", response, text, activeQuery, executionEndpoint,
-        partial ? undefined : 502, "Virtuoso did not complete the ASK preflight");
+        partial ? undefined : 502, "The graph server did not complete the ASK preflight");
       const metadata = fctExecutionMetadataXml({
         query: compiled.query, elapsedMs, complete: true, timeoutMs: compiled.timeoutMs,
         processed: 1, limit: compiled.limit, offset: compiled.offset,
@@ -1446,15 +1523,16 @@ async function handlePost(request: Request) {
     const parsedRaw = parseResults(text);
     const parsed = parsedRaw && normalizeCompiledFctBindings(parsedRaw, compiled.bindingAliases);
     if (!parsed) return fctUpstreamFailure("fct-json", response, text, activeQuery, executionEndpoint,
-      partial ? undefined : 502, partial ? "No usable result set delivered by Virtuoso" : "Invalid SPARQL Results JSON returned by Virtuoso");
+      partial ? undefined : 502, partial ? "No usable result set delivered by graph server" : "Invalid SPARQL Results JSON returned by graph server");
     let bindings = parsed?.results?.bindings ?? [];
     let vars = parsed?.head?.vars ?? [];
+    await recordFctUriObservations(bindings, endpoint.url, request);
     if (!hasStatusConstraints && !isValidate && response.status === 200 && !partial) setQueryCache(key, text);
     const labels = partial || countOnly || compiled.view === FCT_VIEW_TYPES.VALIDATE || (compiled.view === FCT_VIEW_TYPES.LIST_VALUES || compiled.view === FCT_VIEW_TYPES.MERGE_VALUES) ||
       (compiled.graphOnly && compiled.view === FCT_VIEW_TYPES.GRAPHS && /<view\b[^>]*\brecord=["']yes["']/i.test(queryXml))
       ? new Map<string, string>()
       : await resolveFctLabels(endpoint.url, bindings,
-          labelAcceptLanguage, Math.min(compiled.timeoutMs || 5000, 5000), request.signal);
+          labelAcceptLanguage, Math.min(compiled.timeoutMs || 5000, 5000), request.signal, undefined, restoredViewPriority(request));
     if ((compiled.view === FCT_VIEW_TYPES.LIST_VALUES || compiled.view === FCT_VIEW_TYPES.MERGE_VALUES) && !countOnly && !graphOnly) {
       const address = xmlAttributeValue(queryXml.match(/\baddr\s*=\s*["']([^"']+)["']/)?.[1] ?? "");
       const graph = unscopedGraph(address.includes("@") ? address.slice(0, address.indexOf("@")) : "");
@@ -1491,20 +1569,13 @@ async function handlePost(request: Request) {
         if (!hasStatusConstraints) setQueryCache(responseCacheKey, { body: xml, contentType: "application/xml; charset=utf-8", status: 200 });
       return new Response(xml, { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "no-store", ...anytimeResponseHeaders(response, partial || !expansion.complete), ...incompleteHeaders } });
     }
-    if ((compiled.view === FCT_VIEW_TYPES.LIST || compiled.view === FCT_VIEW_TYPES.LIST_SUBJECTS || compiled.view === FCT_VIEW_TYPES.LIST_OBJECTS) && !countOnly && !graphOnly) {
-      bindings = bindings.map((binding) => {
-        const uri = binding.c1?.type === "uri" ? binding.c1.value : "";
-        if (!uri) return binding;
-        // FCT list views expose the label as column 2. If no RDF label exists,
-        // provide a compact URI-segment fallback instead of the full IRI.
-        return { ...binding, c2: { type: "literal", value: labels.get(uri) ?? uriFallbackLabel(uri) } };
-      });
-      if (!vars.includes("c2")) vars = [...vars, "c2"];
-    }
+    // c2/c3 are compiler projections. Never manufacture c2 from a URI or
+    // from the post-query display-label resolver: an absent c2 means that
+    // this response has no authoritative label sort key.
     // FCT <complete> reports execution completion, not whether another page
     // exists. Virtuoso uses HTTP 206 for partial results.
     const complete = !partial;
-    let datatypeEvidence: Array<{ predicate: string; datatype?: string; originalDatatype?: string; termKind: "literal" | "iri"; nativeFinite?: boolean; dateFormat?: string; count: number }> = [];
+    let datatypeEvidence: Array<{ predicate: string; datatype?: string; originalDatatype?: string; termKind: "literal" | "iri"; nativeFinite?: boolean; numericLexical?: boolean; dateFormat?: string; count: number }> = [];
     let datatypeEvidenceUnavailable = false;
     let evidenceStatus: "cached" | "complete" | "unavailable" | "not-requested" = evidenceRequestedForView === true ? "cached" : "not-requested";
     if (compiled.datatypeEvidenceQuery && compiled.datatypeEvidenceViewId && evidenceRequestedForView === false && !countOnly && !partial) {
@@ -1517,7 +1588,7 @@ async function handlePost(request: Request) {
         // Reuse a complete evidence query across pages, but never reuse errors,
         // partial results, protected status scopes, or an explicit component Retry.
         const evidenceResult = await executeSparql(executionEndpoint, evidenceQuery, undefined,
-          compiled.timeoutMs, request.signal, hasStatusConstraints || isValidate || componentRetry);
+          compiled.timeoutMs, request.signal, hasStatusConstraints || isValidate || componentRetry, restoredViewPriority(request));
         const evidenceAnytime = isVirtuosoAnytime(evidenceResult.response, evidenceResult.text) || evidenceResult.response.status === 206;
         if (!evidenceResult.response.ok || evidenceAnytime) {
           // Preserve the distinction between the successful main value-list request
@@ -1539,6 +1610,7 @@ async function handlePost(request: Request) {
           const termKind = evidenceValue("termKind");
           const count = Number(evidenceValue("ct") ?? "0");
           const nativeFinite = evidenceValue("nativeFinite");
+          const numericLexical = evidenceValue("numericLexical");
           const dateFormat = evidenceValue("dateFormat");
           if (typeof predicate !== "string" || !validProjectionIri(predicate) || !Number.isFinite(count) || count <= 0) return [];
           if (termKind === "iri" && datatype === "urn:maestro:rdf-term-kind:iri") return [{ predicate, termKind: "iri" as const, count }];
@@ -1546,6 +1618,7 @@ async function handlePost(request: Request) {
             return [{ predicate, termKind: "literal" as const, datatype,
               originalDatatype: originalDatatype && validProjectionIri(originalDatatype) ? originalDatatype : undefined,
               nativeFinite: nativeFinite === "1" || nativeFinite === "true" ? true : nativeFinite === "0" || nativeFinite === "false" ? false : undefined,
+              numericLexical: numericLexical === "1" || numericLexical === "true",
               dateFormat: dateFormat && validProjectionIri(dateFormat) ? dateFormat : undefined, count }];
           return [];
         });

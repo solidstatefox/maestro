@@ -87,6 +87,7 @@ export const pendingApprovalController={
     if(!query||!uris.some(safe))return;
     pendingActor.send({type:"MATCH",query,record:safe(recordUri)?recordUri:"",uris:uris.filter(safe)});
   },
+  getActiveMatches(queryXml?:string){start();const context=pendingActor.getSnapshot().context;if(queryXml&&context.activeQuery!==scopeFor(queryXml))return [];return activeMatches(context);},
   refresh(){start();pendingActor.send({type:"REFRESH"});},
   clear(){start();activeQuery="";activeRecord="";pendingActor.send({type:"CLEAR"});},
 };
@@ -99,7 +100,7 @@ export function selectPendingApprovalBadge(snapshot:ReturnType<typeof pendingAct
   const providers=pending.filter(item=>item.category==="Provider").length;
   const providersByKind:Record<ProviderKind,number> = {
     policies:0,formats:0,transcoders:0,"facet-widgets":0,curators:0,
-    "fsm-providers":0,kinds:0,perspectives:0,"analysis-providers":0,
+    "fsm-providers":0,kinds:0,perspectives:0,
   };
   for(const item of pending)if(item.providerKind)providersByKind[item.providerKind]++;
   // Total is defined by actual ribbon populations. An unidentified provider

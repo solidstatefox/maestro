@@ -1,0 +1,22 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix schema: <https://schema.org/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
+
+<https://maestro.openlinksw.com/source/directory/7b8d53f242edaa9d0a57f24d09fa7e83eb31055c/lib/tensor> a prov:Collection, schema:DataCatalog ;
+  maestro:sourceDirectory "src/lib/tensor" ;
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/7b8d53f242edaa9d0a57f24d09fa7e83eb31055c/lib/tensor> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/7b8d53f242edaa9d0a57f24d09fa7e83eb31055c> .
+
+<https://maestro.openlinksw.com/source/file/7b8d53f242edaa9d0a57f24d09fa7e83eb31055c/src/lib/tensor/compiler.ts> a schema:SoftwareSourceCode ;
+  schema:name "compiler.ts" ;
+  maestro:sourcePath "src/lib/tensor/compiler.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/7b8d53f242edaa9d0a57f24d09fa7e83eb31055c> ;
+  maestro:sha256 "6436724beef28008128e16fd0bdb44b96e23d9bbf69d4aa471d3e2c6358b2a82" ;
+  maestro:byteLength "17235"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "189"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/7b8d53f242edaa9d0a57f24d09fa7e83eb31055c/lib/tensor> .
+
+<https://maestro.openlinksw.com/source/directory/7b8d53f242edaa9d0a57f24d09fa7e83eb31055c/lib/tensor> prov:hadMember <https://maestro.openlinksw.com/source/file/7b8d53f242edaa9d0a57f24d09fa7e83eb31055c/src/lib/tensor/compiler.ts> .

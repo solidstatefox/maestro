@@ -1,0 +1,22 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix schema: <https://schema.org/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
+
+<https://maestro.openlinksw.com/source/directory/fedd3a0e890049117881f1cf5532303faea67c00/lib/constants> a prov:Collection, schema:DataCatalog ;
+  maestro:sourceDirectory "src/lib/constants" ;
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/fedd3a0e890049117881f1cf5532303faea67c00/lib/constants> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/fedd3a0e890049117881f1cf5532303faea67c00> .
+
+<https://maestro.openlinksw.com/source/file/fedd3a0e890049117881f1cf5532303faea67c00/src/lib/constants/query-component-names.ts> a schema:SoftwareSourceCode ;
+  schema:name "query-component-names.ts" ;
+  maestro:sourcePath "src/lib/constants/query-component-names.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/fedd3a0e890049117881f1cf5532303faea67c00> ;
+  maestro:sha256 "f81035f2ec8942f637dfa3cb4529568df38d897a4d7fb59cefb45f71af25e4f7" ;
+  maestro:byteLength "10212"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "182"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/fedd3a0e890049117881f1cf5532303faea67c00/lib/constants> .
+
+<https://maestro.openlinksw.com/source/directory/fedd3a0e890049117881f1cf5532303faea67c00/lib/constants> prov:hadMember <https://maestro.openlinksw.com/source/file/fedd3a0e890049117881f1cf5532303faea67c00/src/lib/constants/query-component-names.ts> .

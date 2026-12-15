@@ -1,0 +1,54 @@
+name: Maestro source graph models
+on:
+  push:
+    branches: [main, feat/selected-maestro-todos-20261205]
+    paths:
+      - "src/**"
+      - "tools/graph-maestro-source.mjs"
+      - ".github/workflows/maestro-ui-graph.yml"
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: "Optional source commit SHA to model (must be reachable from this branch)"
+        required: false
+        type: string
+permissions:
+  contents: write
+concurrency:
+  group: maestro-source-graph-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out exact source revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Generate source models for changed directories
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha || github.sha }}
+          TARGET_BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          mapfile -t FILES < <(git diff --name-only "${SOURCE_SHA}^1" "${SOURCE_SHA}" -- src | sort -u)
+          if [[ "${#FILES[@]}" -eq 0 ]]; then
+            echo "No src/ files changed in this commit."
+            exit 0
+          fi
+          ARGS=()
+          for file in "${FILES[@]}"; do ARGS+=(--file "$file"); done
+          node tools/graph-maestro-source.mjs --commit "$SOURCE_SHA" "${ARGS[@]}"
+          if [[ -n "$(git status --porcelain -- graph/src)" ]]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add graph/src
+            git commit -m "chore(source-graph): model changed source directories"
+            git fetch origin "$TARGET_BRANCH"
+            git rebase "origin/$TARGET_BRANCH"
+            git push origin "HEAD:$TARGET_BRANCH"
+          fi

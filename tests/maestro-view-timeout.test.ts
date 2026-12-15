@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveFctRequestTimeout, readMaestroWidgetTimeouts, writeMaestroWidgetTimeouts } from '../src/lib/maestro-query-timeouts';
+import { resolveFctRequestTimeout, readMaestroWidgetTimeouts, writeMaestroWidgetTimeouts, timeoutCategoryForSource } from '../src/lib/maestro-query-timeouts';
 import { compileFctXmlToSparql } from '../src/lib/fct-sparql-translator';
 import { buildSynsetQuery, SYNSET_SETTINGS } from '../src/lib/property-synset-query';
 import { predicateAnalyticsEndpointWithTimeout } from '../src/lib/predicate-analytics-upstream';
@@ -87,4 +87,25 @@ test('both browser transport paths resolve before dispatch, with cache separatio
   }
  }
  assert.equal(keys.length,2);assert.notEqual(keys[0],keys[1]);assert.match(keys[0],/::timeout=120000::/);assert.match(keys[1],/::timeout=60000::/);
+});
+
+test('left-pane Sheet timeout categories are selected by widget request source',()=>{
+ const original=readMaestroWidgetTimeouts();
+ writeMaestroWidgetTimeouts({...original,categories:6,properties:7,roles:8,graphs:9,personal:10,counts:11});
+ const xml=base('properties','',true);
+ for(const [source,seconds] of [['facet-load FacetLoader:classes',6],['facet-load FacetLoader:properties',7],['facet-load FacetLoader:roles',8],['graph-list GraphList',9],['urn:maestro:component:left:personal PersonalWidgetQueryListener',10],['distinct-count-fct PropertyUsageCount:subject',11]] as const){
+  assert.equal(timeoutCategoryForSource(source),({6:'categories',7:'properties',8:'roles',9:'graphs',10:'personal',11:'counts'} as const)[seconds]);
+  assert.equal(resolveFctRequestTimeout(source,xml).timeoutMs,seconds*1000);
+ }
+ writeMaestroWidgetTimeouts(original);
+});
+
+test('left-pane Sheet limits cap category recovery and Subjects/Values pagination',()=>{
+ const usage=readFileSync('src/canvas/left/property-usage-widget.tsx','utf8');
+ const workspace=readFileSync('src/canvas/utils/workspace-controller.tsx','utf8');
+ assert.match(usage,/remainingLimit\s*=\s*Math\.max\(0,\s*limit\s*-\s*pageOffset\)/);
+ assert.match(usage,/setHasMore\(pageOffset\s*\+\s*visibleRows\s*<\s*limit\s*&&\s*parsed\.results\.length\s*>\s*visibleRows\)/);
+ assert.match(usage,/PropertyUsageCount:\$\{direction\}/);
+ assert.match(workspace,/sample:\s*"yes"[^\\n]*limit:\s*String\(leftWidgetLimits\.categories\)/);
+ assert.doesNotMatch(workspace,/sample:\s*"yes"[^\\n]*limit:\s*"500"/);
 });

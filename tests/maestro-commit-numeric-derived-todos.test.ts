@@ -38,5 +38,5 @@ test('numeric diagnostic tabs and complete evidence are wired without a new brow
  assert.match(numeric,/Response:\\n\$\{responseBody\}/);
  const facet=xml.replace('<view type="text" id="a6" limit="30" offset="0"/>','').replace('rid="x" id="ak"/>','rid="x" id="ak"><view type="list-count" id="a6" limit="30" offset="0"/></property>');
  const q=compileFctXmlToSparql(facet).datatypeEvidenceQuery;
- assert.ok(q);assert.match(q,/bif:isfinitenumeric\(\?ak\)/);assert.doesNotMatch(q,/LIMIT\s+30/);
+ assert.ok(q);assert.match(q,/isNumeric\(\?ak\)/);assert.doesNotMatch(q,/LIMIT\s+30/);
 });

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 type CopyButtonProps = {
   text: string;
   disabled?: boolean;
+  className?: string;
   onCopied?: (text: string) => void;
   onError?: (error: unknown) => void;
 };
@@ -17,8 +18,9 @@ export function createCopyButton(
   copyIcon: ReactNode,
   successIcon: ReactNode,
   labels?: readonly [copyLabel: string, successLabel: string],
+  resetAfterMs = 1800,
 ) {
-  return function CopyButton({ text, disabled = false, onCopied, onError }: CopyButtonProps) {
+  return function CopyButton({ text, disabled = false, className = "", onCopied, onError }: CopyButtonProps) {
     const [copied, setCopied] = useState(false);
     const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     useEffect(() => () => { if (resetTimer.current) clearTimeout(resetTimer.current); }, []);
@@ -28,7 +30,7 @@ export function createCopyButton(
         setCopied(true);
         onCopied?.(text);
         if (resetTimer.current) clearTimeout(resetTimer.current);
-        resetTimer.current = setTimeout(() => { resetTimer.current = null; setCopied(false); }, 1800);
+        resetTimer.current = setTimeout(() => { resetTimer.current = null; setCopied(false); }, resetAfterMs);
       } catch (error) {
         if (resetTimer.current) clearTimeout(resetTimer.current);
         resetTimer.current = null;
@@ -37,7 +39,7 @@ export function createCopyButton(
       }
     };
     const accessibleLabel = labels?.[copied ? 1 : 0] ?? (copied ? "Copied" : "Copy");
-    return <button type="button" disabled={disabled} onClick={() => void copy()}
+    return <button type="button" disabled={disabled} onClick={() => void copy()} className={className}
       aria-label={accessibleLabel} aria-live="polite">
       {copied ? successIcon : copyIcon}
       {labels && <span>{labels[copied ? 1 : 0]}</span>}

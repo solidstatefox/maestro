@@ -1,0 +1,22 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix schema: <https://schema.org/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
+
+<https://maestro.openlinksw.com/source/directory/f988d91d5edff941682c0a1a669bbf1b204dbd37/canvas/utils> a prov:Collection, schema:DataCatalog ;
+  maestro:sourceDirectory "src/canvas/utils" ;
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/f988d91d5edff941682c0a1a669bbf1b204dbd37/canvas/utils> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/f988d91d5edff941682c0a1a669bbf1b204dbd37> .
+
+<https://maestro.openlinksw.com/source/file/f988d91d5edff941682c0a1a669bbf1b204dbd37/src/canvas/utils/workspace-controller.tsx> a schema:SoftwareSourceCode ;
+  schema:name "workspace-controller.tsx" ;
+  maestro:sourcePath "src/canvas/utils/workspace-controller.tsx" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript JSX" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/f988d91d5edff941682c0a1a669bbf1b204dbd37> ;
+  maestro:sha256 "9ef72899a81018f696e06dca8355eb072f9b67630dd3289d557b27323b729d86" ;
+  maestro:byteLength "692789"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "11664"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/f988d91d5edff941682c0a1a669bbf1b204dbd37/canvas/utils> .
+
+<https://maestro.openlinksw.com/source/directory/f988d91d5edff941682c0a1a669bbf1b204dbd37/canvas/utils> prov:hadMember <https://maestro.openlinksw.com/source/file/f988d91d5edff941682c0a1a669bbf1b204dbd37/src/canvas/utils/workspace-controller.tsx> .

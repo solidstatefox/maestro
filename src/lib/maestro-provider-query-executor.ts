@@ -49,7 +49,7 @@ export async function executeProviderDerivedQuery(query: ProviderQueryRequest, s
 /** Complete response evidence for approved consumers, using the existing
  * generic request-scoped SELECT path. No Results c1 alias, lossy XML adapter,
  * or implicit retry. Preserve upstream status and Anytime evidence. */
-export async function executeProviderEvidenceQuery(query: {addr:string; sparql:string; timeoutMs:number; maxResponseBytes?:number; deliveryTimeoutMs?:number; allowPartial?:boolean}, signal:AbortSignal, scope:MaestroQueryScope) {
+export async function executeProviderEvidenceQuery(query: {addr:string; sparql:string; timeoutMs:number; maxResponseBytes?:number; deliveryTimeoutMs?:number; allowPartial?:boolean}, signal:AbortSignal, scope:MaestroQueryScope, operationClockId?:string) {
   signal.throwIfAborted();
   if (!scope || !query.addr || !query.sparql || query.sparql.length > 100000 || (query.maxResponseBytes !== undefined && (!Number.isSafeInteger(query.maxResponseBytes) || query.maxResponseBytes < 1))) throw new Error("Invalid provider evidence query.");
   const session=providerEvidenceSession(query.addr,await loadPersonalAuthSession());
@@ -60,7 +60,7 @@ export async function executeProviderEvidenceQuery(query: {addr:string; sparql:s
   if(transportSignal!==signal){inheritActorQueryAuthority(signal,transportSignal);inheritQueryQueueObservation(signal,transportSignal);}
   const init = {
     method:"POST", cache:"no-store", signal:transportSignal,
-    headers:{"x-maestro-view-tab":scope.tab,"x-maestro-view-ribbon":scope.ribbon,"x-maestro-debug-source":"urn:maestro:component:ProviderEvidence","x-maestro-debug-component":"ProviderEvidence","Content-Type":"application/json", "x-maestro-query-timeout-ms":String(query.timeoutMs)},
+    headers:{"x-maestro-view-tab":scope.tab,"x-maestro-view-ribbon":scope.ribbon,"x-maestro-debug-source":"urn:maestro:component:ProviderEvidence","x-maestro-debug-component":"ProviderEvidence","Content-Type":"application/json", ...(operationClockId?{"X-Maestro-Operation-Clock":operationClockId}:{}), "x-maestro-query-timeout-ms":String(query.timeoutMs)},
     body:JSON.stringify({addr:query.addr,query:query.sparql,responseScope:"request",maxResponseBytes:query.maxResponseBytes,...(session?{personalRead:true}:{})}),
   } satisfies RequestInit;
   const response=session

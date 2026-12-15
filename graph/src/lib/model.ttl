@@ -1,0 +1,34 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix schema: <https://schema.org/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
+
+<https://maestro.openlinksw.com/source/directory/9bd11737d19f7f059f6eac8f761d7855ab4a51e3/lib> a prov:Collection, schema:DataCatalog ;
+  maestro:sourceDirectory "src/lib" ;
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/9bd11737d19f7f059f6eac8f761d7855ab4a51e3/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/9bd11737d19f7f059f6eac8f761d7855ab4a51e3> .
+
+<https://maestro.openlinksw.com/source/file/9bd11737d19f7f059f6eac8f761d7855ab4a51e3/src/lib/client-query-cache.ts> a schema:SoftwareSourceCode ;
+  schema:name "client-query-cache.ts" ;
+  maestro:sourcePath "src/lib/client-query-cache.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/9bd11737d19f7f059f6eac8f761d7855ab4a51e3> ;
+  maestro:sha256 "8a9329d8a052410d92462a924a4737c0926ecaf7df3a90d728331cb58ee4195c" ;
+  maestro:byteLength "48420"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "864"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/9bd11737d19f7f059f6eac8f761d7855ab4a51e3/lib> .
+
+<https://maestro.openlinksw.com/source/directory/9bd11737d19f7f059f6eac8f761d7855ab4a51e3/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/9bd11737d19f7f059f6eac8f761d7855ab4a51e3/src/lib/client-query-cache.ts> .
+<https://maestro.openlinksw.com/source/file/9bd11737d19f7f059f6eac8f761d7855ab4a51e3/src/lib/graph-server-query-scheduler.ts> a schema:SoftwareSourceCode ;
+  schema:name "graph-server-query-scheduler.ts" ;
+  maestro:sourcePath "src/lib/graph-server-query-scheduler.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/9bd11737d19f7f059f6eac8f761d7855ab4a51e3> ;
+  maestro:sha256 "db5137f21c6e0ab3c53d908773c97ff6ec82488875c0edc11a00116aca4cc9b6" ;
+  maestro:byteLength "12883"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "228"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/9bd11737d19f7f059f6eac8f761d7855ab4a51e3/lib> .
+
+<https://maestro.openlinksw.com/source/directory/9bd11737d19f7f059f6eac8f761d7855ab4a51e3/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/9bd11737d19f7f059f6eac8f761d7855ab4a51e3/src/lib/graph-server-query-scheduler.ts> .

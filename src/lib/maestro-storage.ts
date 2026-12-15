@@ -78,7 +78,12 @@ async function persistValue(key: string, value: string | undefined): Promise<voi
 }
 
 /** Load IndexedDB into the in-memory mirror. */
-export function initializeMaestroStorage(): Promise<void> {
+export function initializeMaestroStorage(retryUnavailable = false): Promise<void> {
+  if (initialization && retryUnavailable && initialized && !indexedDbAvailable) {
+    initialization = null;
+    initialized = false;
+    databasePromise = null;
+  }
   if (initialization) return initialization;
   initialization = (async () => {
     try {
@@ -99,9 +104,11 @@ export function initializeMaestroStorage(): Promise<void> {
       initialized = true;
     } catch (error) {
       // Keep the app usable when IndexedDB is blocked; writes remain in the in-memory mirror.
-      browserLog.error("storage.indexeddb.init-failed", error);
+      if (!retryUnavailable) browserLog.warn("storage.indexeddb.init-failed", error);
       indexedDbAvailable = false;
       initialized = true;
+      databasePromise = null;
+      if (retryUnavailable) throw error;
     }
     notifyPredicateDatatypeRegistryChanged();
   })();
@@ -109,8 +116,9 @@ export function initializeMaestroStorage(): Promise<void> {
 }
 
 /** Await the IndexedDB hydration before reading a persistent value. */
-export async function maestroStorageGetPersistent(key: string): Promise<string | null> {
-  await initializeMaestroStorage();
+export async function maestroStorageGetPersistent(key: string, retryUnavailable = false): Promise<string | null> {
+  await initializeMaestroStorage(retryUnavailable);
+  if (retryUnavailable && !indexedDbAvailable) throw new Error("IndexedDB is unavailable for the requested persistent read.");
   return memory.get(key) ?? null;
 }
 
@@ -120,15 +128,17 @@ export type PredicateDatatypeEvidence = {
   discovered: string[];
   iriCount: number;
   nativeFinite: boolean | null;
+  numericLexical: boolean;
+  numericLexicalCount: number;
   dateFormats: PredicateDateFormatEvidence[];
 };
 type PredicateDatatypeRegistry = Record<string, PredicateDatatypeEvidence>;
 type PredicateDatatypeEntry = {
   predicate: string; datatype?: string; originalDatatype?: string; termKind?: "literal" | "iri";
-  nativeFinite?: boolean; dateFormat?: string; count?: number;
+  nativeFinite?: boolean; numericLexical?: boolean; dateFormat?: string; count?: number;
 };
 const emptyPredicateDatatypeEvidence = (): PredicateDatatypeEvidence => ({
-  original: [], discovered: [], iriCount: 0, nativeFinite: null, dateFormats: [],
+  original: [], discovered: [], iriCount: 0, nativeFinite: null, numericLexical: false, numericLexicalCount: 0, dateFormats: [],
 });
 function normalizePredicateDatatypeEvidence(value: unknown): PredicateDatatypeEvidence {
   if (!value || typeof value !== "object") return emptyPredicateDatatypeEvidence();
@@ -146,6 +156,8 @@ function normalizePredicateDatatypeEvidence(value: unknown): PredicateDatatypeEv
       typeof item === "string" && !!item && item !== "http://www.w3.org/2001/XMLSchema#anyURI"))] : [],
     iriCount: Number.isSafeInteger(entry.iriCount) && (entry.iriCount ?? 0) > 0 ? entry.iriCount! : 0,
     nativeFinite: entry.nativeFinite === true ? true : entry.nativeFinite === false ? false : null,
+    numericLexical: entry.numericLexical === true,
+    numericLexicalCount: Number.isSafeInteger(entry.numericLexicalCount) && (entry.numericLexicalCount ?? 0) > 0 ? entry.numericLexicalCount! : 0,
     dateFormats: [...new Map(dateFormats.map(item => [item.format, item])).values()],
   };
 }
@@ -186,7 +198,7 @@ export async function getPredicateDatatypeEvidence(predicateIri: string): Promis
 export async function hasPredicateDatatypeEvidence(predicateIri: string): Promise<boolean> {
   const evidence = await getPredicateDatatypeEvidence(predicateIri);
   return evidence.original.length > 0 || evidence.discovered.length > 0 || evidence.iriCount > 0
-    || evidence.nativeFinite !== null || evidence.dateFormats.length > 0;
+    || evidence.nativeFinite !== null || evidence.numericLexical || evidence.dateFormats.length > 0;
 }
 
 /** /fct response parsing is the only writer. Evidence is append/merge-only. */
@@ -211,13 +223,16 @@ export function updatePredicateDatatypeEvidence(entries: PredicateDatatypeEntry[
       const iriCount = item.termKind === "iri" ? Math.max(current.iriCount, item.count ?? 0) : current.iriCount;
       const nativeFinite = item.termKind === "literal" && item.nativeFinite === true ? true : item.termKind === "literal" && item.nativeFinite === false
         ? (current.nativeFinite === null ? false : current.nativeFinite) : current.nativeFinite;
+      const numericLexical = current.numericLexical || (item.termKind === "literal" && item.numericLexical === true);
+      const numericLexicalCount = item.termKind === "literal" && item.numericLexical === true
+        ? Math.max(current.numericLexicalCount, item.count ?? 0) : current.numericLexicalCount;
       const dateFormats = [...current.dateFormats];
       if (item.termKind === "literal" && item.dateFormat && Number.isFinite(item.count) && (item.count ?? 0) > 0) {
         const existing = dateFormats.find(value => value.format === item.dateFormat);
         if (existing) existing.count = Math.max(existing.count, item.count!);
         else dateFormats.push({ format: item.dateFormat, count: item.count! });
       }
-      const next = { original, discovered, iriCount, nativeFinite, dateFormats };
+      const next = { original, discovered, iriCount, nativeFinite, numericLexical, numericLexicalCount, dateFormats };
       if (JSON.stringify(next) !== JSON.stringify(current)) changed = true;
       registry[item.predicate] = next;
     }
@@ -238,9 +253,10 @@ export function flushPredicateDatatypeEvidenceWrites(): Promise<void> {
 }
 
 /** Persist a value to IndexedDB before resolving; memory is updated only after commit. */
-export async function maestroStorageSetPersistent(key: string, value: string): Promise<void> {
+export async function maestroStorageSetPersistent(key: string, value: string, retryUnavailable = false): Promise<void> {
   if (key === PREDICATE_DATATYPE_REGISTRY_KEY) throw new Error("Only /fct response parsing may write the predicate datatype registry.");
-  await initializeMaestroStorage();
+  await initializeMaestroStorage(retryUnavailable);
+  if (retryUnavailable && !indexedDbAvailable) throw new Error("IndexedDB is unavailable for the requested persistent write.");
   await persistValue(key, value);
   memory.set(key, value);
 }

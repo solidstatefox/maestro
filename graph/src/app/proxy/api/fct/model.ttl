@@ -1,0 +1,22 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix schema: <https://schema.org/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
+
+<https://maestro.openlinksw.com/source/directory/9bd11737d19f7f059f6eac8f761d7855ab4a51e3/app/proxy/api/fct> a prov:Collection, schema:DataCatalog ;
+  maestro:sourceDirectory "src/app/proxy/api/fct" ;
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/9bd11737d19f7f059f6eac8f761d7855ab4a51e3/app/proxy/api/fct> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/9bd11737d19f7f059f6eac8f761d7855ab4a51e3> .
+
+<https://maestro.openlinksw.com/source/file/9bd11737d19f7f059f6eac8f761d7855ab4a51e3/src/app/proxy/api/fct/route.ts> a schema:SoftwareSourceCode ;
+  schema:name "route.ts" ;
+  maestro:sourcePath "src/app/proxy/api/fct/route.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/9bd11737d19f7f059f6eac8f761d7855ab4a51e3> ;
+  maestro:sha256 "e7a675e168d3d23e5446d67908ed5d967cbf59dcd1b115b5b0d8abf7d417567d" ;
+  maestro:byteLength "111600"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "1700"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/9bd11737d19f7f059f6eac8f761d7855ab4a51e3/app/proxy/api/fct> .
+
+<https://maestro.openlinksw.com/source/directory/9bd11737d19f7f059f6eac8f761d7855ab4a51e3/app/proxy/api/fct> prov:hadMember <https://maestro.openlinksw.com/source/file/9bd11737d19f7f059f6eac8f761d7855ab4a51e3/src/app/proxy/api/fct/route.ts> .

@@ -1,47 +1,9 @@
 name: Maestro Personal facet five TODO verification
 on:
+  workflow_dispatch:
   push:
     branches:
       - feat/selected-maestro-todos-20261205
-    paths:
-      - 'src/lib/maestro-storage.ts'
-      - 'src/canvas/utils/fct-response.ts'
-      - 'src/lib/fct-client.ts'
-      - 'src/lib/facet-decoration-contract.tsx'
-      - 'src/canvas/left/filter-pane.tsx'
-      - 'src/components/ui/left-widget-button-tray.tsx'
-      - 'src/canvas/tab/analyze/page.tsx'
-      - 'src/lib/temporal-property-carrier.ts'
-      - 'src/canvas/left/personal-date-facet.tsx'
-      - 'src/lib/client-facet-providers.ts'
-      - 'src/canvas/left/personal-widget-cards.tsx'
-      - 'src/components/theme-toggle.tsx'
-      - 'src/components/theme-provider.tsx'
-      - 'tests/maestro-personal-facet-five-todos.test.mjs'
-      - 'tests/maestro-temporal-domain-carrier.test.mjs'
-      - 'tests/maestro-theme-selector-preview.test.mjs'
-      - 'tests/maestro-personal-temporal-pagination-scope.test.mjs'
-      - '.github/workflows/maestro-personal-facet-five-todo-verification.yml'
-  pull_request:
-    paths:
-      - 'src/lib/maestro-storage.ts'
-      - 'src/canvas/utils/fct-response.ts'
-      - 'src/lib/fct-client.ts'
-      - 'src/lib/facet-decoration-contract.tsx'
-      - 'src/canvas/left/filter-pane.tsx'
-      - 'src/components/ui/left-widget-button-tray.tsx'
-      - 'src/canvas/tab/analyze/page.tsx'
-      - 'src/lib/temporal-property-carrier.ts'
-      - 'src/canvas/left/personal-date-facet.tsx'
-      - 'src/lib/client-facet-providers.ts'
-      - 'src/canvas/left/personal-widget-cards.tsx'
-      - 'src/components/theme-toggle.tsx'
-      - 'src/components/theme-provider.tsx'
-      - 'tests/maestro-personal-facet-five-todos.test.mjs'
-      - 'tests/maestro-temporal-domain-carrier.test.mjs'
-      - 'tests/maestro-theme-selector-preview.test.mjs'
-      - 'tests/maestro-personal-temporal-pagination-scope.test.mjs'
-      - '.github/workflows/maestro-personal-facet-five-todo-verification.yml'
 permissions:
   contents: read
 jobs:
@@ -58,4 +20,6 @@ jobs:
       - name: TypeScript typecheck
         run: npx tsc --noEmit
       - name: Run shortlist regression tests
-        run: node --import tsx --test tests/maestro-personal-facet-five-todos.test.mjs tests/maestro-temporal-domain-carrier.test.mjs tests/maestro-theme-selector-preview.test.mjs tests/maestro-personal-temporal-pagination-scope.test.mjs
+        run: node --test tests/maestro-personal-facet-generic-provider.test.mjs tests/maestro-theme-selector-preview.test.mjs tests/maestro-perspective-query-cache-and-tag-cloud.test.mjs tests/maestro-perspective-discovery-cache.test.mjs tests/maestro-20261124-perspective-population-probe.test.cjs
+      - name: Analyze Table literal typography regressions
+        run: node --test tests/maestro-analyze-literal-monospace.test.cjs

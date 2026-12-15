@@ -9,9 +9,9 @@ const sparql=read('src/app/proxy/api/sparql/route.ts');
 const manifest=JSON.parse(read('graph/manifest.json'));
 
 test('the courtesy feed includes CORDIS and uses a stable content digest', () => {
-  assert.equal(manifest['dataserver-seed.ttl'],'graphs');
+  assert.equal(manifest['graphserver-seed.ttl'],'graphs');
   assert.equal(Object.hasOwn(manifest, 'eu-data/endpoints.ttl'), false);
-  const courtesy = read('graph/dataserver-seed.ttl');
+  const courtesy = read('graph/graphserver-seed.ttl');
   assert.match(courtesy, /https:\/\/cordis\.europa\.eu\/datalab\/sparql/);
   // The European Data Portal endpoint was explicitly updated on Dec 1.
   assert.match(courtesy, /schema:url <https:\/\/data\.europa\.eu\/sparql>/);

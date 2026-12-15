@@ -4,7 +4,7 @@
  */
 import { currentProxyClient, getProxyClientPreferences } from "./maestro-proxy-client-preferences";
 import { proxyQueuePositionNotifier } from "./proxy-query-events";
-export type QueryPriority = "initialization" | "autocomplete" | "interactive" | "facet" | "count";
+export type QueryPriority = "restored-view" | "initialization" | "autocomplete" | "interactive" | "facet" | "count";
 export type QueryWeight = "light" | "heavy";
 type Task = { priority: QueryPriority; weight: QueryWeight; client: string; order: number;
   start: () => void; cancel: () => void;
@@ -24,7 +24,7 @@ type ServerQueue = {
 const queues = new Map<string, ServerQueue>();
 let sequence = 0;
 const SERVER_SAFETY_CEILING = 24;
-const ranks: Record<QueryPriority, number> = { initialization: -2, autocomplete: -1, interactive: 0, facet: 1, count: 2 };
+const ranks: Record<QueryPriority, number> = { "restored-view": -3, initialization: -2, autocomplete: -1, interactive: 0, facet: 1, count: 2 };
 /** Compute queue indexes from the SAME server-side heavy/light scheduler that
  * dispatches the tasks. Merge equal-priority lanes using its alternation
  * rule; do not number the two physical arrays independently. Endpoint queue

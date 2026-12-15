@@ -12,7 +12,7 @@ const take = async (classes, contextProviders) => {
   const module={exports:{}};
   const code=ts.transpileModule(source('src/lib/client-personal-perspectives.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
   const mocks = {
-    '@/lib/constants/graphs':{ GRAPH:{SHACL_POLICIES:'shacl-policies',STATUS:'status'}, resolveGraph:(key,base)=>base+'/'+(key==='shacl-policies'?'shacl/policies':key) },
+    '@/constants':{ GRAPH:{SHACL_POLICIES:'shacl-policies',STATUS:'status',ONTOLOGY_CACHE:'ontology-cache'}, resolveGraph:(key,base)=>base+'/'+(key==='shacl-policies'?'shacl/policies':key) },
     '@/lib/client-query-cache': {maestroQueryFetch:async()=>{
       throw Error('Unexpected record probe during query-context discovery');
     }},
@@ -27,6 +27,8 @@ const take = async (classes, contextProviders) => {
     '@/lib/client-policy-approvals':{readClientPolicyApprovals:async()=>[{uri:'https://provider.example/bookmarks',status:'Approved'}]},
     '@/lib/client-provider-provenance':{isClientQueryBookmarked:async()=>false,writeClientProviderDiscovery:async()=>{}},
     '@/lib/maestro-ui-component-ids':{UI_COMPONENT:{perspectiveRibbon:'urn:ui:view'}},
+    '@/lib/shacl-prepared-cache':{personalShaclCacheScope:()=> 'test-session'},
+    '@/lib/policy-registry':{getOrLoadPolicyRegistry:async(_kind,_identity,_key,loader,signal)=>loader(signal??new AbortController().signal)},
   };
   vm.runInNewContext(code,{exports:module.exports,module,require:p=>{if(!(p in mocks))throw Error('Unexpected '+p);return mocks[p]}});
   const rows=await module.exports.discoverMatchedClientPerspectives(classes,'<query/>','',undefined,undefined,contextProviders);

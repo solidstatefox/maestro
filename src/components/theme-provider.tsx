@@ -63,12 +63,12 @@ function ThemeSettingsRestorer({
       void initializeMaestroStorage().then(() => {
         const storedVisual = maestroStorageGet(MAESTRO_VISUAL_THEME_STORAGE_KEY);
         const storedMode = maestroStorageGet(COLOR_MODE_STORAGE_KEY);
-        setVisualThemeState(isMaestroVisualTheme(storedVisual) ? storedVisual : "default");
-        setColorModeState(isMaestroColorMode(storedMode) ? storedMode : "system");
+        setVisualThemeState(isMaestroVisualTheme(storedVisual) ? storedVisual : "moxie");
+        setColorModeState(isMaestroColorMode(storedMode) ? storedMode : "dark");
         setReady(true);
       }).catch(() => {
-        setVisualThemeState("default");
-        setColorModeState("system");
+        setVisualThemeState("moxie");
+        setColorModeState("dark");
         setReady(true);
       }).finally(() => {
         markThemeSettingsRestored();
@@ -85,8 +85,8 @@ function ThemeSettingsRestorer({
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [visualTheme, setVisualThemeState] = useState<MaestroVisualTheme>("default");
-  const [colorMode, setColorModeState] = useState<MaestroColorMode>("system");
+  const [visualTheme, setVisualThemeState] = useState<MaestroVisualTheme>("moxie");
+  const [colorMode, setColorModeState] = useState<MaestroColorMode>("dark");
   const [ready, setReady] = useState(false);
 
   const setVisualTheme = useCallback((next: MaestroVisualTheme) => {

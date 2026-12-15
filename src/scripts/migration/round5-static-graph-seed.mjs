@@ -28,7 +28,7 @@ async function parse(content,file){
 }
 const term=t=>({termType:t.termType,value:t.value,...(t.termType==='Literal'?{language:t.language,datatype:{value:t.datatype.value}}:{})});
 const entries=[];
-for(const file of Object.keys(manifest).sort((a,b)=>a==='dataserver-seed.ttl'?-1:b==='dataserver-seed.ttl'?1:a.localeCompare(b))){
+for(const file of Object.keys(manifest).sort((a,b)=>a==='graphserver-seed.ttl'?-1:b==='graphserver-seed.ttl'?1:a.localeCompare(b))){
   if(!/^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+$/.test(file)||file.includes('..'))throw Error(`Unsafe graph-seed path ${file}`);
   const destination=manifest[file];
   if(typeof destination!=='string')throw Error(`Invalid graph-seed destination ${file}`);

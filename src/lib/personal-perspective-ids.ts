@@ -1,4 +1,5 @@
 import { createFctIriContext } from "./fct-iri";
+import { GRAPH, resolveGraph } from "@/constants";
 /** Client-side selection IDs only; actual providers and stylesheets remain SHACL-discovered. */
 export const PERSONAL_PERSPECTIVE_URI = {
   bookmarks: "gttp://ggg.maestro.ecosys/shacl/provider/bookmarks-perspective",
@@ -24,11 +25,15 @@ export function personalPerspectiveMatchesQuery(uri: string, tree: {
   // The FCT root addr is authoritative when a separate graph attribute is
   // absent (including restored query/share URLs).
   const namespaces = Object.fromEntries(Object.entries(tree.attributes).filter(([name]) => name.startsWith("xmlns:")).map(([name,value]) => [name.slice(6),value]));
-  const curies = createFctIriContext(namespaces);
+  const curies = createFctIriContext(namespaces, {includeActiveProviders:false});
   const addressGraph = (tree.attributes.addr || "").split("@")[0];
+  if (!/^[a-z][a-z\\d+.-]*:/i.test(addressGraph)) return false;
   const namedGraph = curies.expand((tree.attributes.graph || addressGraph).trim());
-  const expectedGraph = kind === "bookmarks" ? "#bookmarks" : "#history";
-  if (!namedGraph.endsWith(expectedGraph)) return false;
+  const graphFragment = addressGraph.lastIndexOf("#");
+  if (graphFragment <= 0) return false;
+  const personalBase = addressGraph.slice(0, graphFragment);
+  const expectedGraph = resolveGraph(kind === "bookmarks" ? GRAPH.BOOKMARKS : GRAPH.HISTORY, personalBase);
+  if (namedGraph !== expectedGraph) return false;
   const expectedClass = kind === "bookmarks"
     ? "http://www.w3.org/2002/01/bookmark#Bookmark"
     : "https://vos.openlinksw.com/owiki/wiki/VOS/VirtFacetBrowserAPIs#QueryHistoryVisit";

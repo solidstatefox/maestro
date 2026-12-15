@@ -4,6 +4,8 @@ import { loadPersonalAuthSession } from "@/lib/personal-auth";
 import { providerCatalogGraph } from "@/lib/graph-context";
 import { selectPersonal, personalContext } from "@/lib/client-personal-sparql";
 import { sparqlBindingsToXml } from "@/lib/sparql-results-xml";
+import { getOrLoadPerspectiveDiscovery } from "@/lib/perspective-discovery-cache";
+import { personalShaclCacheScope } from "@/lib/shacl-prepared-cache";
 
 const validIri = (uri: string) => /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^`\\]+$/i.test(uri);
 const SH = "http://www.w3.org/ns/shacl#";
@@ -18,13 +20,15 @@ export async function readProviderShapeXml(shape: string, signal?: AbortSignal):
   if (!session) throw new Error("Log in to read a personal SHACL shape.");
   const { graph } = providerCatalogGraph(session, "policies");
   const ctx = await personalContext();
+  const key = `shape:${personalShaclCacheScope(ctx)}:${graph}:${shape}`;
+  return getOrLoadPerspectiveDiscovery(key,60_000,async sharedSignal=>{
   const rows = await selectPersonal(`PREFIX sh: <${SH}> PREFIX rdf: <${RDF}>
     SELECT DISTINCT ?s ?p ?o WHERE {
       GRAPH <${graph}> {
         <${shape}> (sh:property|sh:in|sh:or|sh:and|sh:xone|sh:not|sh:node|sh:qualifiedValueShape|sh:path|sh:alternativePath|sh:inversePath|sh:zeroOrMorePath|sh:oneOrMorePath|sh:zeroOrOnePath|rdf:first|rdf:rest)* ?s .
         ?s ?p ?o .
       }
-    } LIMIT 10000`, ctx, signal,"provider-shape:readProviderShapeXml","view",{tab:"personal",ribbon:"session"});
+    } LIMIT 10000`, ctx, sharedSignal,"provider-shape:readProviderShapeXml","view",{tab:"personal",ribbon:"session"});
   if (!rows.length) throw new Error(`SHACL input shape ${shape} is missing or inaccessible.`);
   if (rows.length >= 10000) throw new Error("SHACL shape closure exceeds its safety limit.");
   const binding = (term: {type?:string; value?:string; datatype?:string} | undefined) => ({
@@ -35,4 +39,5 @@ export async function readProviderShapeXml(shape: string, signal?: AbortSignal):
   return sparqlBindingsToXml({head:{vars:["s","p","o"]},results:{bindings:rows.map(row=>({
     s: binding(row.s), p: binding(row.p), o: binding(row.o),
   }))}});
+  },signal);
 }

@@ -1,0 +1,31 @@
+name: Maestro URI observations and metadata verification
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/selected-maestro-todos-20261205
+permissions:
+  contents: read
+concurrency:
+  group: maestro-uri-observations-metadata-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install exact lockfile dependencies
+        run: npm ci
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+      - name: Verify proxy-owned URI observations and removed service
+        run: node --import tsx --test tests/maestro-spa-openapi-four-routes.test.mjs tests/maestro-courtesy-openapi-transport.test.cjs tests/maestro-root-uri-xstate-gate.test.mjs tests/maestro-client-memory-bounds.test.cjs tests/maestro-browser-saxon-migration-build.test.mjs tests/maestro-graph-status-client-migration.test.cjs tests/maestro-loading-health-seed-bookmarks-matches-2026.test.mjs tests/maestro-xstate-final-transitions.test.ts tests/maestro-graphserver-heatmap-querytree-regression.test.cjs tests/maestro-20261124-graph-server-history.test.cjs tests/maestro-nov19-record-sunburst-status-queue-followup.test.mjs
+      - name: Verify GraphServerMetadata IndexedDB refresh repair
+        run: node --import tsx --test tests/maestro-graph-server-metadata-lifecycle.test.cjs
+      - name: Verify source architecture
+        run: python tests/maestro-regression-static.py

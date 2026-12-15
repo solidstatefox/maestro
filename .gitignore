@@ -62,3 +62,10 @@ report.*.*.*.*.json
 # Maestro build and development logs
 /logs/
 /log/
+
+# Generated Maestro seed payloads (keep manifests version-controlled)
+/public/maestro-seed/[0-9a-f]*.json
+/public/maestro-sef/*.sef.json
+
+# Candidate UI graphs are review artifacts, not approved baselines.
+/graph/ui/candidate/

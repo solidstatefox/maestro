@@ -13,7 +13,7 @@ function load(p, deps={}) {
 const addr='http://example.org/catalog@https://data.europa.eu/sparql';
 const sourceXml='<query addr="'+addr+'"><property group="true"/><view type="list" limit="100" offset="90"/></query>';
 const snapshotXml=sourceXml.replace(' group="true"','');
-const derived='DEFINE input:same-as "yes"\nSELECT DISTINCT (?s AS ?c1) ?lat ?lng WHERE { GRAPH <http://example.org/catalog> { ?s <http://purl.org/dc/terms/conformsTo> <https://www.w3.org/TR/sparql11-protocol/> . { ?s <urn:lat> ?lat ; <urn:lng> ?lng . } UNION { ?s <urn:point> ?point } } } ORDER BY ?c1 LIMIT 100 OFFSET 90';
+const derived='DEFINE input:same-as "yes"\nPREFIX geo: <urn:geo:>\nSELECT DISTINCT (?s AS ?c1) ?lat ?lng WHERE { GRAPH <http://example.org/catalog> { ?s <http://purl.org/dc/terms/conformsTo> <https://www.w3.org/TR/sparql11-protocol/> . { ?s <urn:lat> ?lat ; <urn:lng> ?lng . } UNION { ?s <urn:point> ?point } } } ORDER BY ?c1 LIMIT 100 OFFSET 90';
 function fixture(fetch, overrides={}) {
  const calls=[],logs=[];
  const split=load('src/lib/provider-fct-context.ts',{'@/lib/fct-sparql-translator':{}});
@@ -25,18 +25,24 @@ function fixture(fetch, overrides={}) {
   '@/lib/client-query-cache':{maestroQueryFetch:async(url,init)=>{calls.push([url,init]);return fetch(url,init);}},
   '@/lib/proxy-debug':{proxyDebugHeaders:(source,component)=>({'X-Maestro-Debug-Source':source,'X-Maestro-Debug-Component':component})},
   '@/lib/sparql-read-guard':guard,
-  '@/lib/maestro-client-logging':{browserLog:{warn:(...args)=>logs.push(args)}},...overrides,
+  '@/lib/maestro-client-logging':{browserLog:{warn:(...args)=>logs.push(args)}},
+  '@/lib/query-identity':{canonicalQueryIdentityXml:xml=>xml},
+  '@/lib/client-personal-sparql':{personalContext:async()=>({base:'http://example.org/personal',addr})},
+  '@/lib/shacl-prepared-cache':{personalShaclCacheScope:()=> 'test-session'},
+  ...overrides,
  });
- return {calls,logs,probe:(signal)=>m.probeProviderPopulation(sourceXml,'urn:shape','xsl','urn:provider',signal)};
+ return {calls,logs,guard,probe:(signal)=>m.probeProviderPopulation(sourceXml,'urn:shape','xsl','urn:provider',signal)};
 }
 const response=(bindings,incomplete=false)=>new Response(JSON.stringify({head:{vars:['c1']},results:{bindings},incomplete}));
 test('runtime probe preserves scope and WHERE, avoids full sorted result retrieval, and requires a witness',async()=>{
  const f=fixture(async()=>response([{c1:{type:'literal',value:'1'}}]));
  assert.equal(await f.probe(),true);
  assert.equal(f.calls.length,1);
- const [url,init]=f.calls[0], body=JSON.parse(init.body), query=body.resultsQuery.sparql;
+ const [url,init]=f.calls[0], body=JSON.parse(init.body), query=body.query;
  assert.equal(url,'/proxy/api/sparql');assert.equal(body.addr,addr);
- assert.match(query,/^DEFINE input:same-as "yes"\nSELECT \(1 AS \?c1\) WHERE/);
+ assert.equal(typeof body.query,'string');assert.equal(body.resultsQuery,undefined);
+ assert.match(query,/^DEFINE input:same-as "yes"\nPREFIX geo: <urn:geo:>\nSELECT \(1 AS \?c1\) WHERE/);
+ assert.equal(guard.isBoundedReadOnlySparql(query,100000),true);
  assert.match(query,/GRAPH <http:\/\/example.org\/catalog>/);
  assert.match(query,/<https:\/\/www.w3.org\/TR\/sparql11-protocol\/>/);
  assert.match(query,/\?s <urn:lat> \?lat ; <urn:lng> \?lng/);
@@ -60,7 +66,7 @@ test('Format pin matches the active Format styling, and personal graph toast use
  assert.match(group,/<DropdownMenu open=\{recordFormatMenuOpen\} onOpenChange=\{setRecordFormatMenuOpen\}>/);
  assert.match(group,/<DropdownMenuTrigger asChild><button[^>]*className=\{`\$\{recordFormatButtonClass\} px-3`\}[^>]*>[\s\S]*?<ChevronDown/);
  assert.match(pane,/const recordFormatButtonClass = `[^`]*recordFormatEnabled[^`]*bg-primary text-primary-foreground/);
- assert.match(group,/<\/DropdownMenu>\s*<button type="button" className=\{`\$\{recordFormatButtonClass\} w-8`\} aria-pressed=\{recordFormatPinned\}/);
+ assert.match(group,/<\/DropdownMenu>\s*<button type="button" className=\{`\$\{recordFormatPinButtonClass\} w-8`\} aria-pressed=\{recordFormatPinned\}/);
  assert.match(group,/<DropdownMenuContent align="start" className=\{fullscreenPane \? "z-\[120\] w-80" : "w-80"\}>/);
  assert.match(group,/Default\{!recordFormatEnabled && <Check/);
  assert.match(group,/selectedRecordTemplateUri === template.uri && <Check/);

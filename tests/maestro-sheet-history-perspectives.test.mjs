@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { GRAPH, resolveGraph } from "../src/constants.ts";
+import { PERSONAL_PERSPECTIVE_URI, personalPerspectiveMatchesQuery } from "../src/lib/personal-perspective-ids.ts";
 const read = name => readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
 
 test("Sheet's Show and Show Bookmarks keep their respective History FCT scopes and select View Perspectives", () => {
@@ -31,4 +33,19 @@ test("Sheet-to-Perspectives navigation preserves the existing Browse Return owne
   assert.match(section, /fromUrl: buildCurrentShareUrl\(\)/);
   assert.match(navigation, /!context\.returnUrl/);
   assert.match(navigation, /context\.browseQueryKey === event\.sourceKey/);
+});
+
+
+test("Bookmarks scope gate expands its query-local CURIE and matches the base graph once", () => {
+  const base = "https://example.test/personal";
+  const graph = resolveGraph(GRAPH.BOOKMARKS, base);
+  const tree = {
+    attributes: {
+      addr: graph + "@https://example.test/sparql",
+      graph,
+      "xmlns:b": "http://www.w3.org/2002/01/bookmark#",
+    },
+    children: [{ name: "class", attributes: { iri: "b:Bookmark" }, children: [] }],
+  };
+  assert.equal(personalPerspectiveMatchesQuery(PERSONAL_PERSPECTIVE_URI.bookmarks, tree), true);
 });

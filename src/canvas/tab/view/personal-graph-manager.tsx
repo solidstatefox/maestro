@@ -13,7 +13,7 @@ import {IncompleteWidgetIndicator} from "@/canvas/utils/incomplete-widget";
 import {ErrorDetails} from '@/components/ui/error-details';
 import {mutatePersonalGraph,deleteTensorGraphs,addPersonalSubgraph,readPersonalGraphs} from '@/lib/client-personal-graph-manager';
 import type {PersonalContext} from '@/lib/client-personal-sparql';
-import {personalGraphTree,graphServerTree,tensorGraphCounts,graphSubtreeTargets,graphStatisticKeys,branchGraphIds,setSubtreeExpanded,type PersonalGraphCount,type PersonalGraphNode,type GraphStatistics} from '@/lib/personal-graph-tree';
+import {personalGraphTree,graphAddressTree,graphServerTree,tensorGraphCounts,graphSubtreeTargets,graphStatisticKeys,branchGraphIds,setSubtreeExpanded,type PersonalGraphCount,type PersonalGraphNode,type GraphStatistics} from '@/lib/personal-graph-tree';
 import {indexGraph,subgraphIri} from '@/lib/personal-graph-index';
 import {GRAPH,resolveGraph} from '@/lib/constants/graphs';
 import type {MaestroQueryScope} from '@/lib/app-lifecycle/query-view-ownership';
@@ -57,7 +57,9 @@ function Manager({signal,scope,navigation}:{signal:AbortSignal;scope:MaestroQuer
  const controls:GraphNodeControls={closed,activeTarget,nodeErrors,onDisclosure:iri=>setClosed(previous=>{const next=new Set(previous);if(next.has(iri))next.delete(iri);else next.add(iri);return next;}),onSubtree:(node,expand)=>setClosed(previous=>setSubtreeExpanded(previous,node,expand))};
  const [parent,setParent]=useState<string|null>(null),[suffix,setSuffix]=useState('');
  const sourceTree=useMemo(()=>parseFctQueryXml(navigation.queryXml),[navigation.queryXml]);
- const endpoint=sourceTree?parseFctExecutionAddress(sourceTree.attributes.addr??'')?.endpoint:undefined;
+ const executionAddress=sourceTree?parseFctExecutionAddress(sourceTree.attributes.addr??''):null;
+ const endpoint=executionAddress?.endpoint;
+ const addressGraph=executionAddress?.graph??'';
  const homeHref=(iri:string)=>{if(!ctx||!sourceTree||signal.aborted)return undefined;try{return graphServerHomeHref(sourceTree,iri||'$ALL$',ctx.endpoint,window.location.href);}catch{return undefined;}};
  const navigate=(href:string)=>{if(signal.aborted||lock.current)return;try{if(!navigation.openShareUrl(href))throw new Error('Could not open the graph Home query.');}catch(e){if(!signal.aborted)setError(e instanceof Error?e.message:String(e));}};
  const refresh=async(measure=false,root='')=>{
@@ -101,8 +103,14 @@ function Manager({signal,scope,navigation}:{signal:AbortSignal;scope:MaestroQuer
   try{const fresh=await graphServerInventoryContext(endpoint,signal,scope);const rows=await readGraphServerInventory(fresh,signal,scope);if(!signal.aborted){setContext(fresh);setGraphs(rows);setInventoryValid(true);}}catch(e){failure=[failure,e instanceof Error?e.message:String(e)].filter(Boolean).join('\n');}finally{lock.current=false;if(!signal.aborted){setBusy(false);setError(failure);}}
  };
  const personal=ctx?.personal;
- const tree=ctx?(personal?personalGraphTree(personal.base,graphs):graphServerTree(ctx.endpoint,graphs)):undefined;
- const tensor=personal?tensorGraphCounts(personal.base,graphs):[];
+  const tree=ctx
+    ? addressGraph && addressGraph !== "$ALL$"
+      ? graphAddressTree(addressGraph, graphs)
+      : personal
+        ? personalGraphTree(personal.base, graphs)
+        : graphServerTree(ctx.endpoint, graphs)
+    : undefined;
+  const tensor=personal?tensorGraphCounts(personal.base,graphs):[];
  const tensorTotal=tensor.some(g=>g.count===null)?null:tensor.reduce((n,g)=>n+(g.count??0),0);
  let proposed:string|undefined;let suffixError='';if(personal&&parent&&suffix){try{proposed=subgraphIri(personal.base,parent,suffix);if(graphs.some(g=>g.iri===proposed)){suffixError='That graph is already registered.';proposed=undefined;}}catch(e){suffixError=e instanceof Error?e.message:String(e);}}
  const add=()=>{if(!parent||!proposed)return;const p=parent,s=suffix;setParent(null);void run(c=>addPersonalSubgraph(c,p,s,signal,scope));};

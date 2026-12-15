@@ -48,14 +48,13 @@ export function fctTextResourceTypeVar(nodeId: string): string {
 }
 /** This is an expression-only surface, not a SPARQL statement editor.
  * Every byte must belong to the restricted scalar-expression token language. */
-export function allowedBifFunctionsFromChain(functionChain?: string): ReadonlySet<string> {
+export function allowedBifFunctionsFromChain(functionChain?: string, allowsExtensionFunction?: (name:string)=>boolean): ReadonlySet<string> {
   if (!functionChain) return new Set();
   try {
     const parsed = JSON.parse(functionChain) as {kind?:unknown;bifStage?:{canonicalName?:unknown}};
     const name = parsed?.kind === "pipeline" ? parsed.bifStage?.canonicalName : undefined;
-    return typeof name === "string" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(name)
-      ? new Set([`bif:${name.toLowerCase()}`])
-      : new Set();
+    const qualified=typeof name==="string"&&/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)?`bif:${name.toLowerCase()}`:"";
+    return qualified&&allowsExtensionFunction?.(qualified)?new Set([qualified]):new Set();
   } catch { return new Set(); }
 }
 export function validateInlineFctExpression(raw: string, availableIds: ReadonlySet<string>, allowedBifFunctions: ReadonlySet<string> = new Set()): string[] {

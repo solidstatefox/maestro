@@ -100,43 +100,37 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
 </xsl:template>
 </xsl:stylesheet>""" .
 
-# Generic temporal facet policy: SHACL, not hard-coded property names,
-# determines eligibility from the current FCT facet's observed RDF datatypes.
-# This complements the two explicitly path-bound temporal policies below.
-# Provider acceptance remains an independent user/curator decision.
+# One Calendar facet provider. Its single acceptance shape supports
+# inferred temporal datatypes for any predicate, plus the conventional
+# creation and history timestamp predicates when their values are temporal.
+# The provider remains subject to the independent approval policy.
 <gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred> a mui:Provider, mui:FacetProvider ;
   rdfs:label "Calendar (typed date/time)"@en ;
   mui:icon "calendar-days" ;
   mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred-input> ;
   mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> .
 <gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred-input> a mui:InputShape, sh:NodeShape ;
-  sh:property [
-    sh:path mui:inferredDatatype ;
-    sh:qualifiedValueShape [ sh:in (
-      xsd:date xsd:dateTime xsd:dateTimeStamp xsd:gYear xsd:gYearMonth
-    ) ] ;
-    sh:qualifiedMinCount 1
-  ] .
-
-# Reusable temporal Personal-facet formatter. Provider discovery is property-scoped;
-# SHACL accepts XML Schema temporal literals, from year-only to full dateTime.
-# For unknown rdfs:range metadata the provider can still inspect actual values.
-<gttp://ggg.maestro.ecosys/shacl/provider/temporal-created> a mui:Provider, mui:FacetProvider ;
-  rdfs:label "Date/time"@en ;
-  mui:icon "calendar-days" ;
-  mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/temporal-created-input> ;
-  mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> .
-<gttp://ggg.maestro.ecosys/shacl/provider/temporal-created-input> a mui:InputShape ;
-  sh:path <http://purl.org/dc/terms/created> ;
-  sh:or ( [ sh:datatype xsd:dateTime ] [ sh:datatype xsd:date ]
-          [ sh:datatype xsd:gYearMonth ] [ sh:datatype xsd:gYear ] [ sh:datatype xsd:string ] ) .
-<gttp://ggg.maestro.ecosys/shacl/provider/temporal-history> a mui:Provider, mui:FacetProvider ;
-  rdfs:label "Date/time"@en ;
-  mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/temporal-history-input> ;
-  mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> .
-<gttp://ggg.maestro.ecosys/shacl/provider/temporal-history-input> a mui:InputShape ;
-  sh:path vfct:historyCreated ;
-  sh:or ( [ sh:datatype xsd:dateTime ] [ sh:datatype xsd:date ]
-          [ sh:datatype xsd:gYearMonth ] [ sh:datatype xsd:gYear ] [ sh:datatype xsd:string ] ) .
+  # Current-scope datatype or strict lexical-format evidence authorizes Calendar.
+  # Full Gregorian validation remains client-side before consuming a value.
+  sh:or (
+    [ sh:property [
+        sh:path mui:inferredDatatype ;
+        sh:qualifiedValueShape [
+          sh:in ( xsd:date xsd:dateTime xsd:dateTimeStamp xsd:gYear xsd:gYearMonth )
+        ] ;
+        sh:qualifiedMinCount 1
+      ] ]
+    [ sh:property [ sh:path mui:inferredDateFormat ; sh:minCount 1 ] ]
+    # Conventional predicate evidence is emitted only after the same current
+    # FCT population proves temporal datatypes or strict supported date lexicals.
+    [ sh:property [
+        sh:path mui:inferredDatePredicate ;
+        sh:in (
+          <http://purl.org/dc/terms/created>
+          <https://vos.openlinksw.com/owiki/wiki/VOS/VirtFacetBrowserAPIs#historyCreated>
+        ) ;
+        sh:minCount 1
+      ] ]
+  ) .
 <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> a mui:DateRangeFacetWidget, mui:FacetWidget ;
   rdfs:label "Date/time"@en .

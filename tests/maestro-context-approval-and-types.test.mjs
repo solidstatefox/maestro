@@ -42,7 +42,8 @@ test('URI autocomplete enriches the existing ranked result without a second requ
   assert.match(component,/rdfType/);
   assert.match(component,/return \[\.\.\.unique\.values\(\)\]\.slice\(0,settings\.limit\)/);
   assert.match(component,/One query returns ranked suggestions and their pruned class types/);
-  assert.match(query,/ORDER BY DESC \(<LONG::IRI_RANK>/);
+  assert.match(query,/buildResourceRank\("\?uri"\)\.kind === "virtuoso-long-iri-rank"/);
+  assert.match(query,/ORDER BY \$\{rankOrder\}/);
   assert.match(lifecycle,/target: "complete"/);
   assert.doesNotMatch(component,/createAutocompleteTypeQuery|selectAutocompleteTypes/);
 });
@@ -52,15 +53,24 @@ test('Tag provider discovery must match SHACL-declared property, live FCT scope,
   assert.match(s,/sh:or\/rdf:rest\*\/rdf:first\/sh:property\/sh:path \?property/);
   assert.match(s,/VALUES \?property \{ \$\{values\} \}/);
   assert.match(s,/readClientPolicyApprovals/);
-  assert.match(s,/const ready = candidates\.filter\(row => approved\.has\(row\.uri\)\)/);
+  assert.match(s,/const matches = candidates\.filter\(item => approved\.has\(item\.uri\)\)/);
 });
 
-test('an Analysis button exists on View > Providers and uses real FCT plus XSLT',()=>{
-  assert.match(read('src/canvas/tab/view/ribbon.tsx'),/id: "analysis-providers", label: "Analysis"/);
-  assert.match(read('src/lib/provider-fct-query.ts'),/providerKind === "analysis-providers"/);
-  assert.match(read('src/lib/provider-fct-query.ts'),/ns\/analyze#Analysis/);
-  assert.match(read('src/lib/provider-catalog-xslt.ts'),/"analysis-providers": `\$\{common\}/);
-  assert.match(read('src/canvas/utils/workspace-controller.tsx'),/restored\.viewProvider === "analysis-providers"/);
+test('Analyze providers are not registered or queried by View',()=>{
+  assert.doesNotMatch(read('src/canvas/tab/view/ribbon.tsx'),/analysis-providers|ChartNoAxesCombined/);
+  assert.doesNotMatch(read('src/lib/provider-fct-query.ts'),/analysis-providers/);
+  assert.equal(read('src/lib/provider-fct-query.ts').includes('ns/analyze#Analysis'),false);
+  assert.doesNotMatch(read('src/lib/provider-catalog-xslt.ts'),/analysis-providers/);
+  assert.doesNotMatch(read('src/lib/ribbon-query-source.ts'),/analysis-providers/);
+  assert.doesNotMatch(read('src/lib/client-policy-approvals.ts'),/analysis-providers|isAnalysis/);
+  assert.doesNotMatch(read('src/lib/app-lifecycle/pending-approvals.ts'),/analysis-providers/);
+  assert.doesNotMatch(read('src/lib/app-lifecycle/restored-view-entry.ts'),/analysis-providers/);
+  const workspace = read('src/canvas/utils/workspace-controller.tsx');
+  assert.doesNotMatch(workspace,/analysis-providers/);
+  assert.match(workspace,/active:workspaceTab === "analyze"/);
+  assert.match(workspace,/workspaceTab !== "analyze" \? "inactive"/);
+  assert.match(read('src/canvas/tab/analyze/ribbon.tsx'),/analysisDefinitions\.filter/);
+  assert.match(read('src/canvas/tab/analyze/page.tsx'),/workspaceTab === "analyze"/);
 });
 
 test('all new/modified TypeScript syntax parses and generic proxy routes remain absent from patch delta',()=>{

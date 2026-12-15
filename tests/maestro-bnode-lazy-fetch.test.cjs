@@ -22,6 +22,7 @@ function fixture(fetch, {ranked=false,limits={window:100,rows:2000,responseMiB:8
   }}
   class XMLSerializer { serializeToString(doc){return doc.view.getAttribute('limit');} }
   return load('src/lib/bnode/client-record.ts',{
+    '@/lib/graph-server-compiler-profile-cache':{getCachedGraphServerCompilerProfile:()=>null},
     '@/lib/fct-sparql-translator':{compileFctXmlToSparql:limit=>({view:'list-values',limit:Number(limit),rootNodeId:'a',focusRelationship:{predicate:'urn:p',direction:'forward'},query:`SELECT ?c1 WHERE { ?s <urn:p> ?c1 } ${ranked?'ORDER BY DESC (<LONG::IRI_RANK>(?c1)) ':''}LIMIT ${limit}`})},
     '@/lib/client-query-cache':{cachedFetchFct:fetch},
     '@/lib/maestro-query-timeouts':{configuredTimeoutMs:()=>20000},

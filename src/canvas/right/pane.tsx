@@ -2,6 +2,7 @@
 import { MONOSPACE_FONT_FAMILY } from "@/constants";
 import { fctQueryExecutionAddress } from "@/lib/fct-query-clone";
 import { RecordProviderIndicator } from "@/canvas/diagnostics/facet-provider-progress";
+import { RecordContextMenu } from "@/canvas/right/record-context-menu";
 
 import { DEFAULT_RECORD_TABLE, DEFAULT_RECORD_ROW, DEFAULT_RECORD_PROPERTY_CELL, DEFAULT_RECORD_VALUE_CELL, DEFAULT_RECORD_PROPERTY_BUTTON, DEFAULT_RECORD_VALUE_BUTTON } from "@/canvas/right/default-record-row-style";
 
@@ -31,10 +32,10 @@ import maestroLanguages from "@/data/maestro-languages.json";
 import { createPortal } from "react-dom";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { InputGroup, InputGroupAddon, InputGroupText } from "@/components/ui/input-group";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type MouseEvent as ReactMouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type MouseEvent as ReactMouseEvent } from "react";
 import { createRecordExplorerPresentationController } from "@/lib/app-lifecycle/record-explorer-presentation";
 import { getMaestroComponentPortals } from "@/components/maestro-xslt-components";
-import { toLabel } from "@/lib/uri-labels";
+import { toLabel, knownUriIsSubject, subscribeUriLabels, getUriLabelRevision } from "@/lib/uri-labels";
 
 import { Separator } from "@/components/ui/separator";
 import { RecordValuePages } from "@/components/ui/record-value-pages";
@@ -50,7 +51,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@
 import { Button } from "@/components/ui/button";
 import { RECORD_EXPORT_FORMATS, type RecordExportFormat } from "@/canvas/right/record-export";
 
-import { Check, ChevronDown, ChevronRight, LoaderCircle, ClipboardCheck, ClockFading, Download, Eye, Expand, FileSearch, Pin, PinOff } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, LoaderCircle, ClipboardCheck, ClockFading, Download, Eye, Expand, FileSearch, ExternalLink, Pin, PinOff, Funnel } from "lucide-react";
 import { retryMaestroComponent } from "@/lib/maestro-component-retry";
 import { shortenCount } from "@/lib/utils";
 
@@ -211,7 +212,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
     loadingRecordGraphs,
     manualRecordFormatSelectionRef,
     navigateResultBadge,
-    openRecordPropertyUri,
+    addRecordPropertyFacet,
     queryTree,
     queryTreeHeightDbRef,
     queryXml,
@@ -244,12 +245,12 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
     recordServiceResults,
     recordServiceTab,
     recordServices,
-    recordUriLabelCacheRef,
     recordValidation,
     selectedEndpointId,
     selectedGroupRecord,
     selectedRecordAuthor,
     selectedRecordCategory,
+    includeLinkedData, setIncludeLinkedData, linkedDataImportGraph, linkedDataImportError,
     selectedRecordGraph,
     selectedRecordTemplateUri,
     selectedRecordTermType,
@@ -280,13 +281,12 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
     validateSelectedRecord,
     workspaceTab,
   } = workspace;
-  // Match the Graph Server menu: a dropdown trigger and a sibling action in one ButtonGroup.
   const recordFormatButtonBaseClass = "inline-flex min-h-8 items-center justify-center gap-1 rounded-md border border-input py-1.5 text-sm font-medium disabled:cursor-wait disabled:opacity-50";
   const recordFormatButtonClass = `${recordFormatButtonBaseClass} text-foreground ${recordFormatEnabled ? "border-primary bg-primary text-primary-foreground hover:bg-primary/90" : "bg-background hover:bg-accent hover:text-accent-foreground"}`;
   const recordFormatPinButtonClass = `${recordFormatButtonBaseClass} ${recordFormatPinned ? "border-primary bg-primary text-primary-foreground hover:bg-primary/90" : "bg-background text-foreground hover:bg-accent hover:text-accent-foreground"}`;
   const recordTitleLoading = Boolean(selectedUri && (isDescribing || isLoadingRecordPolicy || isValidatingRecord || isFormattingRecord) && !workspace.queryExecutionCancelled);
-  const recordHeaderLabel = selectedRecordTermType === "bnode" ? blankNodeRecords[activeBlankNodeTab]?.id ?? selectedUri : [selectedResult?.title, selectedGroupRecord?.title,
-    recordUriLabelCacheRef.current.get(`${queryTree.attributes.addr ?? ""}\u0000${selectedUri}`)]
+  useSyncExternalStore(subscribeUriLabels, getUriLabelRevision, getUriLabelRevision);
+  const recordHeaderLabel = selectedRecordTermType === "bnode" ? blankNodeRecords[activeBlankNodeTab]?.id ?? selectedUri : [selectedResult?.title, selectedGroupRecord?.title]
     .find(label => label?.trim() && label !== selectedUri) || toLabel(selectedUri);
   // Fullscreen is a Browse presentation, not a durable global navigation mode.
   // Leaving Browse or clearing session zero closes it without committing a Wand.
@@ -309,6 +309,18 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
   const blankNodeSnapshotReady = selectedRecordTermType !== "bnode" || (activeBlankNodeTab >= 0 && recordDescriptionSnapshot?.key === currentRecordDescriptionKey && Boolean(blankNodeRecords[activeBlankNodeTab]));
   const visibleProperties = (blankNodeSnapshotReady ? describedPropertyRows : []).map(item => ({...item,values:item.values.filter(value => recordKindFilter === "all" || classifyRecordValue(value.value, value.termType, value.datatype) === recordKindFilter)})).filter(item => item.values.length > 0);
   const visibleRoles = (blankNodeSnapshotReady ? describedRoleRows : []).map(item => ({...item,values:item.values.filter(value => recordKindFilter === "all" || classifyRecordValue(value.value, value.termType, value.datatype) === recordKindFilter)})).filter(item => item.values.length > 0);
+  const activeRecordFacetUris = useMemo(() => {
+    const active = new Set<string>();
+    const containsView = (nodes: typeof queryTree.children): boolean => nodes.some(node => node.name === "view" || containsView(node.children));
+    const visit = (nodes: typeof queryTree.children) => {
+      for (const node of nodes) {
+        if (node.name === "property" && node.attributes.iri && !containsView(node.children)) active.add(node.attributes.iri);
+        visit(node.children);
+      }
+    };
+    visit(queryTree.children);
+    return active;
+  }, [queryTree]);
   const [inlineWands, setInlineWands] = useState<InlineWandItem[]>([]);
   const wandPortalsRef = useRef<InlineWandItem[]>([]);
   const formattedRef = fullscreenPane ? fullscreenFormattedRef : formattedRecordContainerRef;
@@ -460,11 +472,11 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
       }
     }
     const binding = resolveRecordInteraction(target, rows, false);
-    const label = target.closest("button[about][data-maestro-predicate]");
+    const label = target.closest("[data-maestro-property-label],[data-maestro-filter-property],button[about][data-maestro-predicate]");
     if (label && sessionIndex === 0 && interactionMode === "pointer") {
       event.preventDefault(); event.stopPropagation();
       const predicate = label.getAttribute("data-maestro-predicate");
-      if (predicate) openRecordPropertyUri(predicate);
+      if (predicate) addRecordPropertyFacet(predicate);
       return;
     }
     if (binding && binding.value && sessionIndex === 0 && interactionMode === "pointer" && target.closest("a,button,[role=button]")) {
@@ -488,7 +500,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
       }
     }
   }, [describedRecord, interactionMode, fullscreenPane, onRdfaAction, sessionIndex,
-      openRecordPropertyUri, selectedRecordTermType, selectedUri, setExplicitBlankNodeAnchor, queryXml,
+      selectedRecordTermType, selectedUri, setExplicitBlankNodeAnchor, queryXml,
       setSelectedUri, navigateResultBadge, applyRecordAsRootValue, clearTutorialPreview]);
 
   useEffect(() => {
@@ -533,6 +545,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
 ))}
 {workspaceTab === "browse" && <>
             <RecordPaneShell fullscreen={fullscreenPane}>
+            <RecordContextMenu subject={selectedUri} onAddFacet={addRecordPropertyFacet}>
             <RightPaneBody paneRef={rdfaHostRef} onClickCapture={onRecordClickCapture}>
               <Collapsible open={recordControlsOpen} onOpenChange={setRecordControlsOpen} className="shrink-0 border-b">
                 <div className="group/record-header px-4 pt-1 pb-0"
@@ -566,7 +579,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                     {!fullscreenPane && selectedUri && <Tooltip><TooltipTrigger render={<button type="button" className="inline-flex size-7 shrink-0 items-center justify-center rounded border border-input bg-background text-muted-foreground hover:bg-accent hover:text-foreground" title="Expand Record to fullscreen explorer" aria-label="Expand Record" onClick={() => recordExplorerPresentation.expand()}><Expand className="size-4" /></button>} /><TooltipContent>Expand Record</TooltipContent></Tooltip>}
                     <QueryInspectorButton
                       query={recordSelectionCleared ? (recordDebug.commonCountSparql || "# Common-value population count query is not available yet.") : selectedRecordTermType === "bnode" ? (recordDebug.xml || "<!-- A blank-node Record request has not executed yet. -->") : (recordDebug.sparql || "# Record SELECT has not executed.")}
-                      filename={recordSelectionCleared ? "common-record-population-count.sparql" : selectedRecordTermType === "bnode" ? "record-describe.xml" : "record-select.sparql"} codeOwner={recordSelectionCleared ? "Shared Record values" : "Record"} codeDescription="FCT and SPARQL used to retrieve the selected resource, its predicates, values, and formatting metadata." language={recordSelectionCleared ? "sparql" : selectedRecordTermType === "bnode" ? "xml" : "sparql"} primaryTabLabel={recordSelectionCleared ? "Population count" : selectedRecordTermType === "bnode" ? "XML" : "SPARQL"} label={recordSelectionCleared ? "Common Record queries" : "Record queries"} toolbarButton executionScope={{tab:"record",ribbon:"session"}}
+                      filename={recordSelectionCleared ? "common-record-population-count.sparql" : selectedRecordTermType === "bnode" ? "record-describe.xml" : "record-select.sparql"} codeOwner={recordSelectionCleared ? "Shared Record values" : "Record"} codeDescription="FCT and SPARQL used to retrieve the selected resource, its predicates, values, and formatting metadata." language={recordSelectionCleared ? "sparql" : selectedRecordTermType === "bnode" ? "xml" : "sparql"} primaryTabLabel={recordSelectionCleared ? "Population count" : selectedRecordTermType === "bnode" ? "XML" : "SPARQL"} label={recordSelectionCleared ? "Common Record queries" : "Record queries"} toolbarButton buttonClassName="rounded" executionScope={{tab:"record",ribbon:"session"}}
                       addr={selectedRecordTermType === "bnode" ? fctQueryExecutionAddress(recordDebug.xml) : (() => { const source = fctQueryExecutionAddress(queryXml); return source ? `$ALL$@${source.slice(source.indexOf("@")+1)}` : undefined; })()}
                       extraQueries={[
                         ...(recordSelectionCleared ? [
@@ -628,7 +641,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                       <DropdownMenuItem onSelect={() => { setSelectedRecordGraph(""); setRecordDescriptionPage(0); setFormattedRecordHtml(""); }}>All graphs</DropdownMenuItem>
                       <DropdownMenuSeparator />
                       {recordGraphOptions.map((graph) => <DropdownMenuItem key={graph} onSelect={() => { setSelectedRecordGraph(graph); setSelectedRecordAuthor(""); setRecordDescriptionPage(0); setFormattedRecordHtml(""); }} title={graph}>{toLabel(graph)}</DropdownMenuItem>)}
-                      {!recordGraphs.length && <DropdownMenuLabel>{loadingRecordGraphs ? <ElapsedStatus label="Loading graphs" category="record" clockScope="recordGraphs" /> : "No named graphs found"}</DropdownMenuLabel>}
+                      {!recordGraphs.length && <DropdownMenuLabel>{loadingRecordGraphs ? <ElapsedStatus label="Loading graphs" category="record" operationClock={workspace.recordGraphClock} /> : "No named graphs found"}</DropdownMenuLabel>}
                     </DropdownMenuContent>
                   </DropdownMenu>}
                   </div>
@@ -673,8 +686,20 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>
+                  <Tooltip>
+                    <TooltipTrigger render={<button type="button" disabled={selectedRecordTermType !== "uri" || !selectedUri}
+                      aria-label={includeLinkedData ? "Disable Linked Data import" : "Import Linked Data"}
+                      aria-pressed={includeLinkedData}
+                      title={includeLinkedData ? linkedDataImportGraph || "Linked Data import enabled" : "Import Linked Data into the Personal Graph Server"}
+                      onClick={() => setIncludeLinkedData(value => !value)}
+                      className={`inline-flex size-7 shrink-0 items-center justify-center rounded border border-input bg-background ${includeLinkedData ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground hover:bg-accent hover:text-foreground"} disabled:pointer-events-none disabled:opacity-40`}>
+                      <ExternalLink className="size-4" aria-hidden="true" />
+                    </button>} />
+                    <TooltipContent>{includeLinkedData ? "Linked Data import enabled" : "Import Linked Data into your Personal Graph Server"}</TooltipContent>
+                  </Tooltip>
+                  {linkedDataImportError && <ErrorDetails prefix="Linked Data import" error={linkedDataImportError} />}
                   {sessionIndex === 0 && workspace.accessCapabilities.canShowRecordStatusActions && recordStatus.enabled && selectedRecordTermType !== "bnode" && <RecordStatusButtons statuses={recordStatus} />}
-                  {recordGraphError && endpointReadyForQuery && <ErrorDetails prefix="Graph discovery failed" error={recordGraphError} />}{loadingRecordAuthors && <span className="text-xs text-muted-foreground"><ElapsedStatus label="Loading authors" category="record" clockScope="recordAuthors" /></span>}{recordAuthorError && <ErrorDetails prefix="Author metadata" error={recordAuthorError} />}
+                  {recordGraphError && endpointReadyForQuery && <ErrorDetails prefix="Graph discovery failed" error={recordGraphError} />}{loadingRecordAuthors && <span className="text-xs text-muted-foreground"><ElapsedStatus label="Loading authors" category="record" operationClock={workspace.recordAuthorClock} /></span>}{recordAuthorError && <ErrorDetails prefix="Author metadata" error={recordAuthorError} />}
                 </div>}
                 {(recordPolicy || isLoadingRecordPolicy || recordPolicyError) && <div id="record_button_bar" className="mt-3 flex flex-wrap items-center gap-2 text-foreground" role="group" aria-label="Record actions" data-record-button-tray>
                   {recordPolicy && <>
@@ -790,7 +815,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
               ) : selectedRecordTermType !== "bnode" && recordFormatPreferenceLoaded && recordFormatEnabled && selectedUri && !recordDescriptionError && (isDescribing || isLoadingRecordPolicy || isFormattingRecord || isValidatingRecord) ? (
                 <FormattedRecordSkeleton
                   label={recordPolicy && selectedRecordTemplateUri ? ("Loading record (formatted)") : "Loading record"}
-                  clockScope={recordPolicy && selectedRecordTemplateUri ? "policies" : isDescribing ? "record" : "policies"}
+                  operationClock={isDescribing ? workspace.recordDescriptionClock : isLoadingRecordPolicy ? workspace.recordPolicyClock : isFormattingRecord ? workspace.recordFormatClock : isValidatingRecord ? workspace.recordValidationClock : undefined}
                   state="loading"
                 />
               ) : selectedRecordTermType !== "bnode" && currentFormattedRecordHtml ? (
@@ -823,7 +848,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                           {operation.label}
                         </button>)}
                       </div>
-                      {result?.loading && <p role="status" className="text-sm text-muted-foreground"><ElapsedStatus label={`Loading ${result.name}`} category="policies" clockScope="policies" /></p>}
+                      {result?.loading && <p role="status" className="text-sm text-muted-foreground"><ElapsedStatus label={`Loading ${result.name}`} category="policies" operationClock={result.operationClock} /></p>}
                       {result?.error && <ErrorDetails error={result.error} />}
                       {result?.html && <div className="max-h-[36rem] overflow-auto rounded-md border bg-background p-3" dangerouslySetInnerHTML={{__html:result.html}} />}
                       {!result && <p className="text-sm text-muted-foreground">Select an action to retrieve service data.</p>}
@@ -854,7 +879,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                 )}
                 {visibleProperties.length > 0 && <section>
                   <h3 className="mb-2 text-sm font-semibold">Properties</h3>
-                  <table className={DEFAULT_RECORD_TABLE}>
+                  <table className={DEFAULT_RECORD_TABLE} about={selectedUri} data-maestro-record-subject="true">
                     <thead>
                       <tr className="border-b text-muted-foreground">
                         <th className="w-[1%] whitespace-nowrap px-3 py-2 font-medium">Name</th>
@@ -866,9 +891,9 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                         <tr key={`${item.property}`} data-maestro-predicate={item.property} data-maestro-direction={item.direction} className={DEFAULT_RECORD_ROW}>
                           <td className={DEFAULT_RECORD_PROPERTY_CELL}>
                             <button type="button" className={DEFAULT_RECORD_PROPERTY_BUTTON}
-                              about={item.property} data-maestro-predicate={item.property} data-maestro-direction={item.direction}
-                              title={`Open ${item.property} as a URI query`}
-                              onClick={() => { if (!fullscreenPane) openRecordPropertyUri(item.property); }}>{toLabel(item.property)}</button>
+                              data-maestro-property-label="true" data-maestro-predicate={item.property} data-maestro-direction={item.direction}
+                              title={`Add ${item.property} as a facet`}
+                              onClick={() => { if (!fullscreenPane) addRecordPropertyFacet(item.property); }}>{toLabel(item.property)}<span className="ml-1 inline-flex size-3.5 shrink-0 items-center justify-center">{activeRecordFacetUris.has(item.property) && <Funnel className="size-3.5 text-muted-foreground" aria-label="Active query facet" />}</span></button>
                           </td>
                           <td className={DEFAULT_RECORD_VALUE_CELL}>
                             <RecordValuePages pageSize={5} id={`${item.property}-values`}>
@@ -906,7 +931,26 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                                   ...(value.lang ? { lang: value.lang } : {}),
                                 }, item.direction === "property-of" ? "reverse" : "forward"); }}
                               ><span className="break-all">{value.termType === "uri"
-                                ? (recordUriLabelCacheRef.current.get(`${queryTree.attributes.addr ?? ""}\u0000${value.value}`) ?? value.value)
+                                ? (() => {
+                                  const label = toLabel(value.value, undefined, knownUriIsSubject(value.value));
+                                  // Same-site links are part of the current Record's local vocabulary;
+                                  // keep their ordinary label treatment instead of repeating the site's favicon.
+                                  const sharesSubjectDomain = (() => {
+                                    try {
+                                      const subjectHost = new URL(selectedUri ?? "").hostname.toLowerCase();
+                                      const objectHost = new URL(value.value).hostname.toLowerCase();
+                                      return Boolean(subjectHost && objectHost && subjectHost === objectHost);
+                                    } catch { return false; }
+                                  })();
+                                  // Favicon eligibility is deliberately separate from label resolution.
+                                  if (!sharesSubjectDomain && value.value === label) {
+                                    try {
+                                      const url = new URL(value.value);
+                                      if (url.protocol === "http:" || url.protocol === "https:") return <span className="inline-flex min-w-0 items-center gap-1.5"><img src={`https://icons.duckduckgo.com/ip3/${url.hostname}.ico`} alt="" aria-hidden="true" className="size-4 shrink-0 object-contain" onError={event => { event.currentTarget.hidden = true; }} /><span className="break-all">{label}</span></span>;
+                                    } catch { /* not a valid web URL */ }
+                                  }
+                                  return label;
+                                })()
                                 : value.value}</span></button>} /><TooltipContent>{`${toLabel(item.property)}${item.direction === "property-of" ? " of" : ""}: ${value.value}${value.lang ? ` @${value.lang}` : ""}${value.datatype ? `^^${value.datatype}` : ""}`}</TooltipContent></Tooltip>
                             )}
                                 </div>
@@ -920,7 +964,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                 </section>}
                 {visibleRoles.length > 0 && <section className="mt-6">
                   <h3 className="mb-2 text-sm font-semibold">Roles</h3>
-                  <table className={DEFAULT_RECORD_TABLE}>
+                  <table className={DEFAULT_RECORD_TABLE} about={selectedUri} data-maestro-record-subject="true">
                     <thead>
                       <tr className="border-b text-muted-foreground">
                         <th className="w-[1%] whitespace-nowrap px-3 py-2 font-medium">Name</th>
@@ -932,9 +976,9 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                         <tr key={`${item.property}-of`} data-maestro-predicate={item.property} data-maestro-direction={item.direction} className={DEFAULT_RECORD_ROW}>
                           <td className={DEFAULT_RECORD_PROPERTY_CELL}>
                             <button type="button" className={DEFAULT_RECORD_PROPERTY_BUTTON}
-                              about={item.property} data-maestro-predicate={item.property} data-maestro-direction={item.direction}
-                              title={`Open ${item.property} as a URI query`}
-                              onClick={() => { if (!fullscreenPane) openRecordPropertyUri(item.property); }}>{toLabel(item.property)} of</button>
+                              data-maestro-property-label="true" data-maestro-predicate={item.property} data-maestro-direction={item.direction}
+                              title={`Add ${item.property} as a facet`}
+                              onClick={() => { if (!fullscreenPane) addRecordPropertyFacet(item.property); }}>{toLabel(item.property)} of<span className="ml-1 inline-flex size-3.5 shrink-0 items-center justify-center">{activeRecordFacetUris.has(item.property) && <Funnel className="size-3.5 text-muted-foreground" aria-label="Active query facet" />}</span></button>
                           </td>
                           <td className={DEFAULT_RECORD_VALUE_CELL}>
                             <RecordValuePages pageSize={5} id={`${item.property}-of-values`}>
@@ -972,7 +1016,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                                   ...(value.lang ? { lang: value.lang } : {}),
                                 }, item.direction === "property-of" ? "reverse" : "forward"); }}
                               ><span className="break-all">{value.termType === "uri"
-                                ? (recordUriLabelCacheRef.current.get(`${queryTree.attributes.addr ?? ""}\u0000${value.value}`) ?? value.value)
+                                ? (toLabel(value.value))
                                 : value.value}</span></button>} /><TooltipContent>{`${toLabel(item.property)}${item.direction === "property-of" ? " of" : ""}: ${value.value}${value.lang ? ` @${value.lang}` : ""}${value.datatype ? `^^${value.datatype}` : ""}`}</TooltipContent></Tooltip>
                             )}
                                 </div>
@@ -988,12 +1032,13 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                   <p className="mt-4 text-sm text-muted-foreground">
                     {describedRecord.length > 0
                       ? "No values match the preferred language in this Record view. Change Preferred language in the Sheet to see other language-tagged literals."
-                      : recordDescriptionError || (isDescribing ? <ElapsedStatus label="Loading record" category="record" clockScope="record" /> : recordSelectionCleared ? "No common property/value pairs were found across the result set. Try narrowing the query by applying more filters." : selectedUri ? "No description data returned." : "Select a result to describe it.")}
+                      : recordDescriptionError || (isDescribing ? <ElapsedStatus label="Loading record" category="record" operationClock={workspace.recordDescriptionClock ?? undefined} /> : recordSelectionCleared ? "No common property/value pairs were found across the result set. Try narrowing the query by applying more filters." : selectedUri ? "No description data returned." : "Select a result to describe it.")}
                   </p>
                 )}
               </section>
               )}
             </RightPaneBody>
+            </RecordContextMenu>
             </RecordPaneShell>
             {!fullscreenPane && fullscreenRecord && selectedUri && <RecordExplorer workspace={workspace} presentation={recordExplorerPresentation} onClose={() => recordExplorerPresentation.shrink()} />}
             </>}

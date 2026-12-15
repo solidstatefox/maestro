@@ -1,6 +1,5 @@
 "use client";
 import { isNativeNumericDatatype } from "@/lib/virtuoso-numeric-coercion";
-import { getPredicateDatatypeEvidence } from "@/lib/maestro-storage";
 import { browserLog } from "@/lib/maestro-client-logging";
 
 import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
@@ -19,7 +18,7 @@ import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
 import { cachedFetchFct, maestroQueryFetch } from "@/lib/client-query-cache";
 import { setMaestroIncompleteResults } from "@/lib/maestro-incomplete-results";
 import { componentRetryHeaders, useMaestroComponentRetry } from "@/lib/maestro-component-retry";
-import { resetMaestroQueryExecutionScope } from "@/lib/maestro-query-execution-clock";
+import { createMaestroOperationClock, type MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 import { configuredTimeoutMs } from "@/lib/maestro-query-timeouts";
 import { shortenCount } from "@/lib/utils";
 import { ordinaryFctExecutionTree } from "@/lib/fct-execution-tree";
@@ -128,6 +127,8 @@ export type PersonalWidget = {
   /** Whole-population lexical Calendar format counts, independent of RDF datatype. */
   dateFormatEvidence?: Array<{ format: string; count: number }>;
   nativeFiniteEvidence?: boolean;
+  numericFiniteEvidence?: boolean;
+  numericLexicalEvidence?: boolean;
   /** Exact live FCT query whose complete facet population produced the evidence. */
   datatypeEvidenceScope?: string;
   selectedValues: string[];
@@ -140,8 +141,8 @@ export type PersonalWidget = {
 export type ScopeRelationship = { uri: string; direction: RelationshipDirection };
 export type GroupByOption = ScopeRelationship & { key: string; label: string; nodeId: string; memberBindingNodeId?: string; ancestorRole?: boolean; anchorId?: string; parentId?: string };
 
-export type GroupMembersState = { results: FctResult[]; count?: number; loading: boolean; error: string; queryXml?: string; sparql?: string; executionAddr?: string };
-export type RoleWidgetStatus = { count: number; loading: boolean; error: string; sampleValue?: FctResult; valuesQueryXml?: string; valuesQuerySparql?: string };
+export type GroupMembersState = { results: FctResult[]; count?: number; loading: boolean; error: string; queryXml?: string; sparql?: string; executionAddr?: string; operationClock?: MaestroOperationClock };
+export type RoleWidgetStatus = { count: number; loading: boolean; error: string; sampleValue?: FctResult; valuesQueryXml?: string; valuesQuerySparql?: string; operationClock?: MaestroOperationClock };
 
 
 
@@ -489,8 +490,6 @@ export function PersonalWidgetQueryListener({
     let cancelled = false;
     const request = facetRequests.startPersonal(identity, liveQueryScopeXml);
     const controller = request.controller;
-    const clockScope = `component:personal:${identity}` as const;
-    resetMaestroQueryExecutionScope(clockScope);
     setPersonalWidgets((current) =>
       current.map((widget) =>
         (widget.key ?? widget.uri) === identity
@@ -508,14 +507,13 @@ export function PersonalWidgetQueryListener({
         const response = await cachedFetchFct("/proxy/api/fct", {
           method: "POST",
           cache: "no-store",
-          headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...attribution,
-            "X-Maestro-Clock-Component": `component:personal:${identity}`, ...componentRetryHeaders(retryRevision) },
+          headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", "X-Maestro-Operation-Clock": request.clock.id, ...attribution,
+            ...componentRetryHeaders(retryRevision) },
           body: widgetQueryXml,
           signal: controller.signal,
         });
         httpInfo = `HTTP ${response.status} ${response.statusText}; content-type: ${response.headers.get("content-type") || "not reported"}`;
         const data = await readFctResponse(response);
-        const predicateDatatypeEvidence = await getPredicateDatatypeEvidence(propertyUri);
         rememberShortforms(data?.shortforms);
         if (!response.ok)
           throw new Error(data.error ?? `Failed to load ${propertyUri}.`);
@@ -541,14 +539,16 @@ export function PersonalWidgetQueryListener({
                   ...widget,
                   values,
                   valuesQuerySparql: data.sparql,
-                  datatypeEvidence: [...new Set([...predicateDatatypeEvidence.original, ...predicateDatatypeEvidence.discovered])],
+                  datatypeEvidence: [...new Set((data.datatypeEvidence ?? []).filter(item=>item.termKind==="literal").flatMap(item=>[item.datatype,item.originalDatatype]).filter((item):item is string=>Boolean(item)))],
                   dateFormatEvidence: (() => {
                     const counts = new Map<string, number>();
                     for (const item of data.datatypeEvidence ?? []) if (item.dateFormat) counts.set(item.dateFormat, (counts.get(item.dateFormat) ?? 0) + item.count);
                     return [...counts].map(([format, count]) => ({ format, count }));
                   })(),
-                  nativeFiniteEvidence: !data.incomplete && !response.headers.has("x-maestro-enrichment-unavailable") && Boolean(data.datatypeEvidence?.length) && Boolean(data.datatypeEvidence?.every(item=>item.nativeFinite===true && isNativeNumericDatatype(item.originalDatatype) && Number.isSafeInteger(item.count) && item.count>0)),
-                  datatypeEvidenceScope: response.headers.has("x-maestro-enrichment-unavailable") ? undefined : liveQueryScopeXml,
+                  nativeFiniteEvidence: data.evidenceStatus==="complete" && !data.incomplete && !response.headers.has("x-maestro-enrichment-unavailable") && Boolean(data.datatypeEvidence?.length) && Boolean(data.datatypeEvidence?.every(item=>item.nativeFinite===true && isNativeNumericDatatype(item.originalDatatype) && Number.isSafeInteger(item.count) && item.count>0)),
+                  numericFiniteEvidence: data.evidenceStatus==="complete" && !data.incomplete && !response.headers.has("x-maestro-enrichment-unavailable") && Boolean(data.datatypeEvidence?.length) && Boolean(data.datatypeEvidence?.every(item=>Number.isSafeInteger(item.count) && item.count>0 && ((item.nativeFinite===true && isNativeNumericDatatype(item.originalDatatype)) || item.numericLexical===true))),
+                  numericLexicalEvidence: data.evidenceStatus==="complete" && !data.incomplete && !response.headers.has("x-maestro-enrichment-unavailable") && Boolean(data.datatypeEvidence?.some(item=>item.numericLexical===true && Number.isSafeInteger(item.count) && item.count>0)),
+                  datatypeEvidenceScope: data.evidenceStatus==="complete" && !data.incomplete && !response.headers.has("x-maestro-enrichment-unavailable") ? liveQueryScopeXml : undefined,
                   loading: false,
                   error: "",
                   page: Math.min(
@@ -638,6 +638,7 @@ export function PersonalRoleWidget({
   const queryTimeoutMs = configuredTimeoutMs("personal") || Number(widgetTree.attributes.timeout) || 60_000;
   const widgetQueryXml = serializeFctQuery({ ...widgetTree, attributes: { ...widgetTree.attributes, timeout: String(queryTimeoutMs) } });
   const [executed, setExecuted] = useState<{ xml: string; sparql: string } | null>(null);
+  const [operationClock,setOperationClock] = useState<MaestroOperationClock | null>(null);
   // The Configure role filter and the view-bearing role can have the same
   // predicate but different node IDs. Their selected values describe the same
   // binding and must be reflected in the Personal role facet.
@@ -659,21 +660,21 @@ export function PersonalRoleWidget({
   // Publish this widget's own result count and request status to its header.
   // The global Roles facet list is a different query and can have a different count.
   useEffect(() => {
-    const nextStatus: RoleWidgetStatus = { count: values.length, loading, error, sampleValue: values[0], valuesQueryXml: widgetQueryXml, valuesQuerySparql: executed?.xml === widgetQueryXml ? executed.sparql : undefined };
+    const nextStatus: RoleWidgetStatus = { count: values.length, loading, error, sampleValue: values[0], valuesQueryXml: widgetQueryXml, valuesQuerySparql: executed?.xml === widgetQueryXml ? executed.sparql : undefined, operationClock: operationClock ?? undefined };
     setRoleWidgetStatuses((current) => {
       const previous = current[roleNode.id];
-      return previous && previous.count === nextStatus.count && previous.loading === nextStatus.loading && previous.error === nextStatus.error && previous.sampleValue?.uri === nextStatus.sampleValue?.uri && previous.sampleValue?.datatype === nextStatus.sampleValue?.datatype && previous.sampleValue?.lang === nextStatus.sampleValue?.lang && previous.valuesQueryXml === nextStatus.valuesQueryXml && previous.valuesQuerySparql === nextStatus.valuesQuerySparql
+      return previous && previous.count === nextStatus.count && previous.loading === nextStatus.loading && previous.error === nextStatus.error && previous.sampleValue?.uri === nextStatus.sampleValue?.uri && previous.sampleValue?.datatype === nextStatus.sampleValue?.datatype && previous.sampleValue?.lang === nextStatus.sampleValue?.lang && previous.valuesQueryXml === nextStatus.valuesQueryXml && previous.valuesQuerySparql === nextStatus.valuesQuerySparql && previous.operationClock?.id === nextStatus.operationClock?.id
         ? current
         : { ...current, [roleNode.id]: nextStatus };
     });
-  }, [roleNode.id, values, loading, error, widgetQueryXml, executed, setRoleWidgetStatuses]);
+  }, [roleNode.id, values, loading, error, widgetQueryXml, executed, operationClock, setRoleWidgetStatuses]);
 
   useEffect(() => {
     if (!uri || !endpointReady) return;
     let cancelled = false;
     const controller = new AbortController();
-    const clockScope = `component:personal-role:${uri}` as const;
-    resetMaestroQueryExecutionScope(clockScope);
+    const operation = createMaestroOperationClock();
+    setOperationClock(operation);
     setLoading(true);
     setError("");
     async function loadValues() {
@@ -681,8 +682,8 @@ export function PersonalRoleWidget({
         const response = await cachedFetchFct("/proxy/api/fct", {
           method: "POST",
           cache: "no-store",
-          headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", ...proxyDebugHeaders("personal-role-widget-values", `PersonalRoleWidget:${uri}`),
-            "X-Maestro-Clock-Component": `component:personal-role:${uri}`, ...componentRetryHeaders(retryRevision) },
+          headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", "X-Maestro-Operation-Clock": operation.id, ...proxyDebugHeaders("personal-role-widget-values", `PersonalRoleWidget:${uri}`),
+            ...componentRetryHeaders(retryRevision) },
           body: widgetQueryXml,
           signal: controller.signal,
         });
@@ -704,7 +705,7 @@ export function PersonalRoleWidget({
       }
     }
     void loadValues();
-    return () => { cancelled = true; controller.abort(); };
+    return () => { cancelled = true; controller.abort(); operation.dispose(); setOperationClock(current => current === operation ? null : current); };
   // widgetQueryXml already encodes the entire current FCT tree, role binding,
   // page limit, and group-by state. Depending on the *object identity* of tree
   // additionally re-dispatches an identical request when parent UI state
@@ -741,9 +742,9 @@ export function PersonalRoleWidget({
           <div className={FACET_ITEM_GAP_CLASS}>
             {selectedValuesFromQuery.map((value) => {
               const binding = groupValueBinding(value);
-              return <label key={facetValueKey(value)} className="flex min-w-0 cursor-pointer items-start gap-2 rounded-md px-2 py-0.5 text-sm hover:bg-accent/50">
+              return <label key={facetValueKey(value)} className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-0.5 text-sm hover:bg-accent/50">
                 <input type="checkbox" checked onChange={() => setRoleValue(uri, { text: binding.text, datatype: binding.datatype, ...(binding.lang ? { lang: binding.lang } : {}) }, false)}
-                  className="mt-0.5 size-4 shrink-0 accent-current" aria-label={`Remove selected role value ${value.title || value.uri}`} />
+                  className="size-4 shrink-0 accent-current" aria-label={`Remove selected role value ${value.title || value.uri}`} />
                 <FacetItemDecoration direction="reverse" iri={uri} value={facetValueKey(value)}/>
                 <span className="min-w-0 flex-1 break-words">{value.termType === "uri" ? toLabel(value.uri, "OBJECT") : value.title || value.uri}</span>
                 <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{facetMembershipCount(value) === undefined ? "—" : shortenCount(facetMembershipCount(value)!)}</span>
@@ -759,8 +760,8 @@ export function PersonalRoleWidget({
           const groupedCount = facetMembershipCount(value);
           const isZeroCount = groupedCount === 0;
           return (
-            <div key={facetValueKey(value)} className={`flex w-full items-start gap-2 rounded-md px-2 py-0.5 text-sm hover:bg-accent/50 ${isGroupByRole ? "" : "cursor-pointer"}`}>
-              <input id={`personal-role-value-${roleNode.id}-${valueIndex}`} type="checkbox" disabled={loading} checked={selectedKeys.includes(valueKey)} onChange={(event) => setRoleValue(uri, { text: binding.text, datatype: binding.datatype, ...(binding.lang ? { lang: binding.lang } : {}) }, event.currentTarget.checked)} className="mt-0.5 size-4 shrink-0 accent-current aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40" aria-invalid={isZeroCount ? true : undefined} aria-label={`Filter ${label} by ${value.termType === "uri" ? toLabel(value.uri, "OBJECT") : value.title || value.uri}`} />
+            <div key={facetValueKey(value)} className={`flex w-full items-center gap-2 rounded-md px-2 py-0.5 text-sm hover:bg-accent/50 ${isGroupByRole ? "" : "cursor-pointer"}`}>
+              <input id={`personal-role-value-${roleNode.id}-${valueIndex}`} type="checkbox" disabled={loading} checked={selectedKeys.includes(valueKey)} onChange={(event) => setRoleValue(uri, { text: binding.text, datatype: binding.datatype, ...(binding.lang ? { lang: binding.lang } : {}) }, event.currentTarget.checked)} className="size-4 shrink-0 accent-current aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40" aria-invalid={isZeroCount ? true : undefined} aria-label={`Filter ${label} by ${value.termType === "uri" ? toLabel(value.uri, "OBJECT") : value.title || value.uri}`} />
               <FacetItemDecoration direction="reverse" iri={uri} value={facetValueKey(value)}/>
               {isGroupByRole ? (
                 <Tooltip><TooltipTrigger render={<button type="button" onClick={() => onGroupValueClick(value)} className={`min-w-0 flex-1 cursor-pointer break-words text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${isZeroCount ? "text-destructive" : ""}`}>{value.termType === "uri" ? toLabel(value.uri, "OBJECT") : value.title || value.uri}</button>} /><TooltipContent>{`Scroll to group ${value.termType === "uri" ? toLabel(value.uri, "OBJECT") : value.title || value.uri}`}</TooltipContent></Tooltip>

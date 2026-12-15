@@ -1,5 +1,6 @@
 "use client";
-import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+// TODO(MAESTRO-POLICY-OUTLIER-KINDS): Revisit Kinds-specific discovery separately; preserve its login/bootstrap pattern semantics.
+import { GRAPH, resolveGraph } from "@/constants";
 /**
  * Shapes-driven Kinds discovery at login deliberately uses ordinary SPARQL.
  * There is no FCT <query>/<view> (and hence no browsed virtual data graph or
@@ -32,7 +33,8 @@ export async function loadMaestroKinds(signal?: AbortSignal, authority: Personal
   if (authority === "personal-initialization" && !signal) throw new Error("Kinds initialization requires its XState signal.");
   const ctx = await personalContext();
   const key = `${ctx.addr}\u0000${ctx.base}`;
-  if (loadedSessionKey === key) return;
+  // Always re-read the authoritative provider list during seeding. The
+  // saved session snapshot is a comparison baseline, never freshness proof.
   const existing = inFlight.get(key);
   if (existing) return existing;
   const currentGeneration = generation;

@@ -83,8 +83,9 @@ test('ordinary browser reads have no queue-plus-delivery watchdog',async()=>{
   '@/lib/app-lifecycle/query-view-ownership':require('./maestro-view-query-test-shim.cjs'),
     "./query-queue-observation":require("./query-queue-observation-test-loader.cjs"),
     "./app-lifecycle/actor-query-authority":require("./actor-query-authority-test-loader.cjs"), './maestro-language':{maestroLanguageHeader:()=> 'en'},
-  './maestro-concurrency':{readMaestroConcurrency:()=>({proxyConnections:1})},'./maestro-query-execution-clock':{maestroQueryClockScope:()=>null},
-  './client-query-events':{subscribeMaestroQueryEvents:async(_id,_scope,_signal,notify)=>{queued=notify;return {close(){}}}},
+  './maestro-concurrency':{readMaestroConcurrency:()=>({proxyConnections:1})},
+  './maestro-query-execution-clock': { getMaestroOperationClock: () => ({ setPhase() {} }) },
+  './client-query-events':{subscribeMaestroQueryEvents:async(_id,_signal,notify)=>{queued=notify;return {close(){}}}},
   './maestro-incomplete-results':{setMaestroIncompleteResults(source,state){completeness.push({source,...state});}},'./maestro-query-timeouts':{configuredTimeoutMs:()=>1000,resolveFctRequestTimeout:(_source,body)=>({body})}
  },{crypto:require('node:crypto').webcrypto,AbortSignal:{any:AbortSignal.any,timeout(){throw Error('local read watchdog armed');}}});
  const workspace=require('./maestro-view-query-test-shim.cjs').createMaestroQueryViewCoordinator();
@@ -100,7 +101,7 @@ test('invalid result documents cannot be turned into successful invented rows',(
  assert.equal(parse('S1TAT error without rows'),null);assert.equal(parse('{"head":{"vars":["c1"]},"results":{"bindings":[null]}}'),null);assert.equal(parse(body).results.bindings.length,1);
  assert.doesNotMatch(sparql,/parseSparqlResults\(responseText\) \?\? \(incomplete \?/);
  assert.match(fct,/if \(!parsed\) return fctUpstreamFailure\("fct-json", response, text, activeQuery, executionEndpoint/);
-  assert.match(fct,/partial \? "No usable result set delivered by Virtuoso" : "Invalid SPARQL Results JSON returned by Virtuoso"/);
+  assert.match(fct,/partial \? "No usable result set delivered by graph server" : "Invalid SPARQL Results JSON returned by graph server"/);
   assert.doesNotMatch(fct,/if \(!parsed\) return fctError\(/);
  assert.match(sparql,/if \(!parsed\) \{\s*return NextResponse.json\(\{ error: "No usable SPARQL result/);
 });

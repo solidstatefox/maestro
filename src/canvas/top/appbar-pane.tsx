@@ -6,6 +6,7 @@ import { clientQueryFavorites } from "@/lib/client-query-favorites";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
+import { createMaestroOperationClock, type MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 import { UI_COMPONENT } from "@/lib/maestro-ui-component-ids";
 
 import { EndpointStatusIcon, endpointHealthDetails } from "@/canvas/top/appbar";
@@ -23,6 +24,7 @@ import { proxyDebugHeaders } from "@/lib/proxy-debug";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { ViewDiagnosticsHover } from "@/canvas/top/view-diagnostics-hover";
 import { pendingApprovalController, selectPendingApprovalBadge } from "@/lib/app-lifecycle/pending-approvals";
+import { readClientProviderDiagnostics, type ProviderDiagnostic } from "@/lib/client-provider-diagnostics";
 import { ProviderIcon } from "@/components/ui/provider-icon";
 
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -33,9 +35,10 @@ import { Toggle } from "@/components/ui/toggle";
 import { Dialog, DialogClose, DialogFooter, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 import { toast } from "@/components/ui/toast";
+
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Label } from "@/components/ui/label";
-import { Check, Copy, ChevronDown, Network, Link, CirclePlay, AtSign, X, LoaderCircle, ArrowLeft, ArrowRight, ClockArrowRight, Clock1, Clock2, Clock3, Clock4, Clock5, Clock6, Clock7, Clock8, Clock9, Clock10, Clock11, Clock12, Home, BrushCleaning, CornerDownLeft, RotateCw, RefreshCw, Bookmark, User, LogOut, KeyRound, Eye, EyeOff, Info, WandSparkles } from "lucide-react";
+import { Check, Copy, ChevronDown, Network, Link, CirclePlay, AtSign, X, LoaderCircle, ArrowLeft, ArrowRight, ClockArrowRight, Clock1, Clock2, Clock3, Clock4, Clock5, Clock6, Clock7, Clock8, Clock9, Clock10, Clock11, Clock12, Home, Broom, CornerDownLeft, RotateCw, RefreshCw, Bookmark, User, LogOut, KeyRound, Eye, EyeOff, Info, WandSparkles } from "lucide-react";
 import { shortenCount } from "@/lib/utils";
 import { canonicalQueryIdentityXml } from "@/lib/query-identity";
 import { AuthType, clearPersonalAuthSession, graphForPrefix } from "@/lib/personal-auth";
@@ -47,6 +50,7 @@ import { noteMaestroClipboardCopy } from "@/lib/recent-clipboard";
 import { createCopyButton } from "@/components/ui/copy-button";
 
 import { serializeFctQuery } from "@/lib/fct-query-api";
+import { fctQueryExecutionAddress } from "@/lib/fct-query-clone";
 
 // SPARQL shares enough query syntax with SQL for useful keyword/string highlighting.
 
@@ -74,6 +78,41 @@ function pendingQueryAddress(query: PendingMaestroQuery): { text: string; detail
 }
 
 
+/** Sort initialization observations by their actual lifecycle event. Later
+ * events (especially dispatch) appear first; this is display-only ordering. */
+const INITIALIZATION_LIFECYCLE_ORDER: Record<InitializationQueryDetail["stage"], number> = {
+  "initialization-lock": 0,
+  "digest-lock": 1,
+  preparing: 2,
+  sent: 3,
+  queued: 4,
+  dispatched: 5,
+};
+function orderedInitializationQueries(queries: readonly InitializationQueryDetail[]) {
+  return [...queries].sort((a, b) =>
+    INITIALIZATION_LIFECYCLE_ORDER[b.stage] - INITIALIZATION_LIFECYCLE_ORDER[a.stage] ||
+    b.stageAt - a.stageAt || b.id - a.id);
+}
+function orderedPendingQueries(queries: readonly PendingMaestroQuery[]) {
+  const lifecyclePosition = (query: PendingMaestroQuery) => {
+    if (query.proxyDispatchConfirmed) return 4;
+    if (query.serverQueueIndex !== undefined && query.serverQueueIndex > 0) return 3;
+    if (query.state === "active") return 2;
+    if (query.state === "queued") return 1;
+    return 0;
+  };
+  return [...queries].sort((a, b) => {
+    const stage = lifecyclePosition(b) - lifecyclePosition(a);
+    if (stage) return stage;
+    if (lifecyclePosition(a) === 3) {
+      return (a.serverQueueIndex ?? Number.MAX_SAFE_INTEGER) -
+        (b.serverQueueIndex ?? Number.MAX_SAFE_INTEGER) || b.id - a.id;
+    }
+    if (a.state === "queued" && b.state === "queued") return a.queueIndex - b.queueIndex || b.id - a.id;
+    return b.id - a.id;
+  });
+}
+
 /** Ticks only while the tooltip section is mounted. Waiting/dispatch stages
  * are transport observations, never a React execution permission. */
 function InitializationQueryRows({ queries }: { queries: readonly InitializationQueryDetail[] }) {
@@ -85,7 +124,7 @@ function InitializationQueryRows({ queries }: { queries: readonly Initialization
   const seconds = (ms: number) => `${(Math.max(0, ms) / 1000).toFixed(1)}s`;
   return <section className="pb-2" aria-label="Initialization queries">
     <div className="flex items-center gap-2 px-1 pb-1 text-xs font-semibold">Initialization <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">VIP · −2</span></div>
-    {queries.map(query => {
+    {orderedInitializationQueries(queries).map(query => {
       const stage = query.stage === "initialization-lock" ? "Waiting for initialization gate"
         : query.stage === "digest-lock" ? "Waiting for Digest lock"
         : query.stage === "queued" ? `Proxy queue #${query.queueIndex}`
@@ -165,7 +204,7 @@ const TEXT_SEARCH_NAME_PROPERTIES = [
 import { SettingsPane } from "@/canvas/sheet/settings-pane";
 import type { AppBarWorkspace } from "@/canvas/controllers/workspace-interfaces";
 
-const CopyShareButton = createCopyButton(<Copy className="size-4" aria-hidden="true" />, <Check className="size-4" aria-hidden="true" />);
+const CopyShareButton = createCopyButton(<Link className="size-4" aria-hidden="true" />, <Check className="size-4" aria-hidden="true" />, undefined, 2500);
 
 /** UI owned by AppBarSection. State and commands come from the shared workspace controller. */
 export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
@@ -173,6 +212,29 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
     pendingApprovalController.getSnapshot,pendingApprovalController.getSnapshot);
   const pendingBadge=selectPendingApprovalBadge(pendingApprovalSnapshot);
   const matchedContextProviders=workspace.queryMatchedProviders.join("\u0000");
+  const activeDiagnosticUris=pendingApprovalController.getActiveMatches(workspace.queryXml);
+  const activeDiagnosticKey=activeDiagnosticUris.join("\u0000");
+  const diagnosticsScopeKey=JSON.stringify([workspace.queryXml,workspace.authSession?.graphStore??"",workspace.authSession?.graphPrefix??"",workspace.authSession?.authType??"",workspace.authSession?.username??workspace.authSession?.userName??"",workspace.policyApprovalRevision]);
+  const diagnosticsStateKey=`${diagnosticsScopeKey}\u0001${activeDiagnosticKey}`;
+  const [viewDiagnostics,setViewDiagnostics]=useState<{key:string;entries:ProviderDiagnostic[];loading:boolean;error:string}>({
+    key:"",entries:[],loading:false,error:"",
+  });
+  useEffect(()=>{
+    const key=diagnosticsStateKey;
+    const uris=activeDiagnosticKey?activeDiagnosticKey.split("\u0000"):[];
+    if(!workspace.accessCapabilities.canUsePersonalStore||!uris.length){
+      setViewDiagnostics({key,entries:[],loading:false,error:""});
+      return;
+    }
+    const controller=new AbortController();
+    setViewDiagnostics(previous=>({key,entries:previous.key.startsWith(`${diagnosticsScopeKey}\u0001`)?previous.entries:[],
+      loading:true,error:""}));
+    void readClientProviderDiagnostics(uris,controller.signal,diagnosticsScopeKey)
+      .then(entries=>{if(!controller.signal.aborted)setViewDiagnostics({key,entries,loading:false,error:""});})
+      .catch(reason=>{if(!controller.signal.aborted)setViewDiagnostics(previous=>({key,entries:previous.key===key?previous.entries:[],
+        loading:false,error:reason instanceof Error?reason.message:String(reason)}));});
+    return()=>controller.abort();
+  },[workspace.accessCapabilities.canUsePersonalStore,diagnosticsScopeKey,activeDiagnosticKey]);
   useEffect(()=>{
     if(!workspace.accessCapabilities.canUsePersonalStore){pendingApprovalController.clear();return;}
     pendingApprovalController.activate(workspace.queryXml,workspace.selectedUri??"");
@@ -190,6 +252,17 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
   // One edit state for BOTH the address input and the discovery preflight.
   // A local-only flag previously let graph discovery run while the user typed.
   const { graphFieldEditing: graphAddressEditing, setGraphFieldEditing: setGraphAddressEditing } = workspace;
+  const [pendingGraphServerSwitch, setPendingGraphServerSwitch] = useState<AppBarWorkspace["fctEndpoints"][number] | null>(null);
+  type GraphServerSwitchAction = "clear-query" | "clear-graph" | "send-query";
+  const [graphServerSwitchAction, setGraphServerSwitchAction] = useState<GraphServerSwitchAction>("clear-query");
+  const submitGraphServerSwitch = () => {
+    const endpoint = pendingGraphServerSwitch;
+    if (!endpoint) return;
+    setPendingGraphServerSwitch(null);
+    if (graphServerSwitchAction === "clear-query") resetQuery();
+    else if (graphServerSwitchAction === "clear-graph") setQueryAttribute("graph", null);
+    setQueryAttribute("addr", `@${endpoint.url}`);
+  };
   const headerLayoutRef = useRef<HTMLElement>(null);
   const graphAddressLayoutRef = useRef<HTMLDivElement>(null);
   const [compactRibbonTabs, setCompactRibbonTabs] = useState(false);
@@ -491,6 +564,9 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
     pulsingAmber:"bg-amber-500 animate-pulse motion-reduce:animate-none"}[workspace.accessCapabilities.userSignal];
   const personalAuthBadgeLabel = workspace.accessCapabilities.userSignalLabel;
   const [metadataController]=useState(createBookmarkMetadataController);
+  const [bookmarkSaveClock,setBookmarkSaveClock] = useState<MaestroOperationClock|null>(null);
+  const [avatarOperationClock,setAvatarOperationClock] = useState<MaestroOperationClock|null>(null);
+  const runFetchProfile = async () => { const clock=createMaestroOperationClock(); setAvatarOperationClock(clock); clock.start(); try { await handleFetchProfile(); } finally { clock.complete(); clock.dispose(); setAvatarOperationClock(current=>current===clock?null:current); } };
   const metadataSnapshot=useSyncExternalStore(metadataController.subscribe,metadataController.getSnapshot,metadataController.getSnapshot);
   const editingMetadata=!metadataSnapshot.matches("closed");
   const metadataBusy=metadataSnapshot.matches("reading")||metadataSnapshot.matches("saving");
@@ -543,12 +619,19 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
               setSearchPipelineRun((current) => current + 1);
             }} aria-label="Reset query to home" className="size-9 text-muted-foreground hover:bg-accent hover:text-foreground"><Home className="size-4" aria-hidden="true" /></Button>} /><TooltipContent>Reset query</TooltipContent></Tooltip>
             <Tooltip><TooltipTrigger render={<Button type="button" variant="outline" size="icon" onClick={() => {
+              // addr is graph@graph-server. Broom clears only the graph scope;
+              // preserve the live graph-server endpoint. Read it from the
+              // authoritative FCT execution address, not the editable graph draft.
+              // Keep the established Home/search/graph-text reset behavior.
+              const currentAddr = fctQueryExecutionAddress(workspace.queryXml) ?? "";
+              const server = currentAddr.includes("@") ? currentAddr.slice(currentAddr.indexOf("@") + 1) : "";
               resetQuery();
+              workspace.setQueryAttribute("addr", server ? `$ALL$@${server}` : "$ALL$");
               setSearch("");
               if (centralTab === "groups") setCentralTab("results");
               setSearchPipelineRun((current) => current + 1);
               setGraphText("");
-            }} aria-label="Reset query to home and clear graph" className="size-9 text-muted-foreground hover:bg-accent hover:text-foreground"><BrushCleaning className="size-4" aria-hidden="true" /></Button>} /><TooltipContent>Reset query and clear graph</TooltipContent></Tooltip>
+            }} aria-label="Reset query to home and clear graph" className="size-9 text-muted-foreground hover:bg-accent hover:text-foreground"><Broom className="size-4" aria-hidden="true" /></Button>} /><TooltipContent>Reset query and clear graph</TooltipContent></Tooltip>
             <Tooltip disableHoverablePopup={false}>
               <TooltipTrigger render={<Button type="button" variant="outline" size="icon" onClick={() => { if (showCancel) cancelMaestroPage(); else void refreshMaestroPage(); }} aria-label={showCancel ? "Cancel pending queries" : "Refresh current query"} className="size-9 text-muted-foreground hover:bg-accent hover:text-foreground">{showCancel ? <X className="size-4" aria-hidden="true" /> : <RotateCw className="size-4" aria-hidden="true" />}</Button>} />
               <TooltipContent className={showCancel || initializationQueries.length ? "!max-w-none max-w-[min(32rem,calc(100vw-1rem))] p-2" : ""}>
@@ -556,7 +639,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                   {initializationQueries.length > 0 && <InitializationQueryRows queries={initializationQueries} />}
                   {showCancel && <section aria-label="Foreground presentation queries">
                     <div className="px-1 pb-2 text-xs font-semibold">{initializationQueries.length ? "Foreground presentation" : "Pending queries"}</div>
-                    {pendingQueryDetails.length ? pendingQueryDetails.map(query => {
+                    {pendingQueryDetails.length ? orderedPendingQueries(pendingQueryDetails).map(query => {
                       const name = friendlyQueryComponentName(query.label);
                       const address = pendingQueryAddress(query);
                       return <div key={query.id} className="flex items-center gap-2 border-t border-border/40 px-1 py-1.5">
@@ -705,7 +788,11 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                             {fctEndpoints.filter((endpoint) => (endpoint.group || "Endpoints") === group).map((endpoint) => {
                               const status = endpointStatuses[endpoint.id];
                               const statusText = status?.status != null ? `HTTP ${status.status}` : status ? status.state : "Not yet pinged";
-                              return <DropdownMenuItem key={endpoint.id} title={endpointHealthDetails(status)} onSelect={() => void chooseFctEndpoint(endpoint.id)} className="flex min-w-0 items-center gap-2">
+                              return <DropdownMenuItem key={endpoint.id} title={endpointHealthDetails(status)} onSelect={() => {
+                                const hasExistingQuery = queryTree.children.length > 0 || Boolean(queryTree.attributes.graph?.trim());
+                                if (liveServer && hasExistingQuery) { setGraphServerSwitchAction("clear-query"); setPendingGraphServerSwitch(endpoint); }
+                                else void chooseFctEndpoint(endpoint.id);
+                              }} className="flex min-w-0 items-center gap-2">
                                 <EndpointStatusIcon status={status} />
                                 <span className="min-w-0 flex-1 whitespace-nowrap">{endpoint.label}</span>
                                 <span className="shrink-0 text-xs text-muted-foreground">{statusText}</span>
@@ -739,7 +826,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                   {isCheckingEndpoints && (
                     <span className="inline-flex items-center gap-1.5 px-2 text-xs text-muted-foreground" role="status" aria-live="polite">
                       <span className="sr-only">{fctEndpoints.length === 0 ? "Loading graph servers" : "Updating graph servers"}</span>
-                      {fctEndpoints.length === 0 ? <ElapsedStatus label="Loading graph servers" category="other" /> : <ElapsedStatus label={`Updating ${endpointChecksCompleted}/${endpointChecksTotal}`} category="other" />}
+                      {fctEndpoints.length === 0 ? <ElapsedStatus label="Loading graph servers" category="other" operationClock={workspace.endpointCheckClock} /> : <ElapsedStatus label={`Updating ${endpointChecksCompleted}/${endpointChecksTotal}`} category="other" operationClock={workspace.endpointCheckClock} />}
                     </span>
                   )}
             </div>
@@ -763,7 +850,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                } }} className="shrink-0" aria-label="Maestro ribbon">
               <TabsList aria-label="Maestro ribbon tabs" className="cursor-default">
                 <TabsTrigger value="browse" className="cursor-pointer">Browse</TabsTrigger>
-                <ViewDiagnosticsHover enabled={workspace.accessCapabilities.canUsePersonalStore}>
+                <ViewDiagnosticsHover enabled={workspace.accessCapabilities.canUsePersonalStore} providerUris={activeDiagnosticUris} entries={viewDiagnostics.key===diagnosticsStateKey?viewDiagnostics.entries:[]} loading={viewDiagnostics.key===diagnosticsStateKey&&viewDiagnostics.loading} error={viewDiagnostics.key===diagnosticsStateKey?viewDiagnostics.error:""}>
                   <TabsTrigger value="view" disabled={!workspace.accessCapabilities.canUsePersonalStore} className={workspace.accessCapabilities.canUsePersonalStore ? "group/view-tab cursor-pointer" : "group/view-tab cursor-default"}>View{viewBadge}</TabsTrigger>
                 </ViewDiagnosticsHover>
                 <TabsTrigger value="analyze" className="cursor-pointer">Analyze</TabsTrigger>
@@ -885,10 +972,14 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                 event.preventDefault();
                 if(editingMetadata){metadataController.send({type:"SAVE"});return;}
                 setBookmarkSaving(true);
+                const operationClock=createMaestroOperationClock();
+                setBookmarkSaveClock(operationClock);
+                operationClock.setPhase("Waiting for History write queue");
                 try {
                   // Serialize against pending query visits so a save never races
                   // the RDF insert for the current query's History item.
                   await historyWriteQueueRef.current;
+                  operationClock.start();
                   const currentHistoryId = await workspace.ensureHistoryVisitForBookmark();
                   const targetHistoryId = currentHistoryId || matchingBookmarkId;
                   if (!targetHistoryId) throw new Error("The current query's History item could not be resolved. Please wait for History to synchronize and retry.");
@@ -924,11 +1015,13 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                   const message = error instanceof Error ? error.message : "Could not save query bookmark.";
                   toast.add({ title: "Could not save bookmark", description: message, type: "error" });
                 } finally {
+                  operationClock.complete(); operationClock.dispose();
+                  setBookmarkSaveClock(current=>current===operationClock?null:current);
                   setBookmarkSaving(false);
                 }
               }}>
                 {editingMetadata && metadataSnapshot.context.error && <ErrorDetails error={metadataSnapshot.context.error}/>}
-                {metadataBusy && <ElapsedStatus label={metadataSnapshot.matches("reading") ? "Loading Bookmark metadata" : "Updating Bookmark"} category="other"/>}
+                {metadataBusy && <ElapsedStatus label={metadataSnapshot.matches("reading") ? "Loading Bookmark metadata" : "Updating Bookmark"} category="other" operationClock={metadataSnapshot.context.clock ?? undefined}/>}
                 <fieldset disabled={editingMetadata ? !metadataEditable : bookmarkSaving} className="flex flex-col gap-4">
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="maestro-bookmark-title">Title</Label>
@@ -954,19 +1047,19 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                 </fieldset>
                 <DialogFooter className="-mx-5 -mb-5">
                   <Button type="button" variant="outline" disabled={dialogBusy} onClick={closeBookmarkDialog}>Cancel</Button>
-                  <Button type="submit" disabled={dialogBusy || (editingMetadata && !metadataEditable)}>{dialogBusy ? <ElapsedStatus label="Updating…" category="other" /> : editingMetadata ? "Update" : "Update bookmark"}</Button>
+                  <Button type="submit" disabled={dialogBusy || (editingMetadata && !metadataEditable)}>{dialogBusy ? <ElapsedStatus label="Updating…" category="other" operationClock={editingMetadata ? metadataSnapshot.context.clock ?? undefined : bookmarkSaveClock ?? undefined} /> : editingMetadata ? "Update" : "Update bookmark"}</Button>
                 </DialogFooter>
               </form>
             </DialogContent>
         </Dialog>
         <Tooltip>
-          <TooltipTrigger render={<span className="inline-flex [&>button]:inline-flex [&>button]:size-8 [&>button]:items-center [&>button]:justify-center [&>button]:rounded-md [&>button]:text-muted-foreground [&>button]:hover:text-foreground">
+          <TooltipTrigger render={<span className="inline-flex [&>button]:inline-flex [&>button]:size-8 [&>button]:items-center [&>button]:justify-center [&>button]:rounded-lg [&>button]:border [&>button]:border-border [&>button]:bg-background [&>button]:text-muted-foreground [&>button]:transition-all [&>button]:hover:bg-muted [&>button]:hover:text-foreground [&>button]:focus-visible:border-ring [&>button]:focus-visible:ring-3 [&>button]:focus-visible:ring-ring/50 [&>button]:disabled:pointer-events-none [&>button]:disabled:opacity-50 [&>button]:dark:border-input [&>button]:dark:bg-input/30 [&>button]:dark:hover:bg-input/50">
             <CopyShareButton text={typeof window === "undefined" ? "" : window.location.href}
               onCopied={(text) => {
                 noteMaestroClipboardCopy(text);
                 setShareLinkCopied(true);
                 toast.add({ title: "Share link copied", description: "The query URL is on your clipboard.", type: "success" });
-                window.setTimeout(() => setShareLinkCopied(false), 1800);
+                window.setTimeout(() => setShareLinkCopied(false), 2500);
               }}
               onError={(error) => {
                 setShareLinkCopied(false);
@@ -1239,11 +1332,11 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                         <Label htmlFor="oauth-profile-url">OpenID Profile / UserInfo URL (optional)</Label>
                         <button
                           type="button"
-                          onClick={handleFetchProfile}
+                          onClick={() => void runFetchProfile()}
                           disabled={isFetchingAvatar || !loginOauthProfileUrl}
                           className="text-xs text-primary hover:underline disabled:opacity-50"
                         >
-                          {isFetchingAvatar ? <ElapsedStatus label="Fetching" category="other" /> : "Grab Avatar & Name"}
+                          {isFetchingAvatar ? <ElapsedStatus label="Fetching profile" category="other" operationClock={avatarOperationClock ?? undefined} /> : "Grab Avatar & Name"}
                         </button>
                       </div>
                       <Input
@@ -1292,7 +1385,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                           disabled={isFetchingAvatar || !loginWebIdUri}
                           className="text-xs text-primary hover:underline disabled:opacity-50"
                         >
-                          {isFetchingAvatar ? <ElapsedStatus label="Fetching" category="other" /> : "Grab Avatar & Name"}
+                          {isFetchingAvatar ? <ElapsedStatus label="Fetching profile" category="other" operationClock={avatarOperationClock ?? undefined} /> : "Grab Avatar & Name"}
                         </button>
                       </div>
                       <Input
@@ -1355,6 +1448,30 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
           </DialogContent>
         </Dialog>
         <SettingsPane workspace={workspace} />
+        <Dialog open={Boolean(pendingGraphServerSwitch)} onOpenChange={open => { if (!open) setPendingGraphServerSwitch(null); }}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Switch Graph Server?</DialogTitle>
+              <DialogDescription>
+                The current query is addressed to {liveServer}. Choose how to handle it before switching to {pendingGraphServerSwitch?.label ?? "the selected Graph Server"}.
+              </DialogDescription>
+            </DialogHeader>
+            <label className="block space-y-1 text-sm">
+              Action
+              <MaestroSelect aria-label="Action when switching graph servers" value={graphServerSwitchAction}
+                onChange={event => setGraphServerSwitchAction(event.currentTarget.value as GraphServerSwitchAction)}
+                className="w-full rounded-md border border-input bg-background px-3 py-2">
+                <option value="clear-query">Clear query</option>
+                <option value="clear-graph">Clear graph only</option>
+                <option value="send-query">Send query</option>
+              </MaestroSelect>
+            </label>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setPendingGraphServerSwitch(null)}>Cancel</Button>
+              <Button type="button" onClick={submitGraphServerSwitch}>Submit</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </header>
   );
 }

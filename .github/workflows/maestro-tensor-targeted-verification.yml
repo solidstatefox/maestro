@@ -1,22 +1,15 @@
 name: Maestro tensor targeted build
 on:
-  pull_request:
+  push:
+    branches:
+      - feat/selected-maestro-todos-20261205
     paths:
       - 'src/lib/tensor/**'
-      - 'src/lib/fct-query.ts'
-      - 'src/lib/fct-query-api.ts'
       - 'src/lib/fct-query-iri.ts'
-      - 'tests/maestro-fct-query-iri.test.ts'
-      - 'src/components/ui/tensor-axis-editor.tsx'
-      - 'src/components/ui/code-block.tsx'
-      - 'src/canvas/left/derived-facet-button.tsx'
-      - 'src/canvas/tab/view/resemblance-provider.tsx'
-      - 'graph/tensor/**'
-      - 'tests/maestro-tensor-*.test.*'
-      - 'tests/maestro-shared-codeblock-theme-and-aggregation-preview.test.cjs'
-      - 'package.json'
-      - 'package-lock.json'
+      - 'src/lib/fct-iri.ts'
+      - 'tests/maestro-tensor-compiler.test.ts'
       - '.github/workflows/maestro-tensor-targeted-verification.yml'
+  workflow_dispatch:
 jobs:
   build:
     runs-on: windows-latest

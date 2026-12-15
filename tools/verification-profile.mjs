@@ -24,6 +24,8 @@ export const CORE_TARGETS = Object.freeze([
   'maestro-provider-supervisor-runtime.test.ts',
   'maestro-provider-validation-runtime.test.ts',
   'maestro-query-context-provider-candidates.test.cjs',
+  'maestro-policy-registry.test.cjs',
+  'maestro-perspective-query-validation-split.test.cjs',
   'maestro-managed-graph-seed.test.cjs',
   'maestro-provider-furniture-bridge.test.cjs',
   'maestro-map-axis-derived-editor-followup.test.cjs',
@@ -112,6 +114,10 @@ export const ACTIVE_TARGETS = Object.freeze([
   'maestro-query-health-actor.test.ts',
   'maestro-skos-tree-independent-lifecycle.test.ts',
   'maestro-glide-compare-dot-alignment.test.cjs',
+  'maestro-graph-server-metadata-lifecycle.test.cjs',
+  'maestro-graph-server-reasoning-capabilities.test.cjs',
+  'maestro-selected-startup-facet-regressions.test.cjs',
+  // Covers shared Record URI labels, protected graph discovery, and Theme icon.
 ]);
 export function selectVerificationTests(discovered, testDir, profile, additional = []) {
   profile = verificationProfile(profile);

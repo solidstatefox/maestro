@@ -1,0 +1,22 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix schema: <https://schema.org/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
+
+<https://maestro.openlinksw.com/source/directory/e0d5bbe127e539dd4d96d93b337958f03214b0e2/canvas/top> a prov:Collection, schema:DataCatalog ;
+  maestro:sourceDirectory "src/canvas/top" ;
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/e0d5bbe127e539dd4d96d93b337958f03214b0e2/canvas/top> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/e0d5bbe127e539dd4d96d93b337958f03214b0e2> .
+
+<https://maestro.openlinksw.com/source/file/e0d5bbe127e539dd4d96d93b337958f03214b0e2/src/canvas/top/view-diagnostics-hover.tsx> a schema:SoftwareSourceCode ;
+  schema:name "view-diagnostics-hover.tsx" ;
+  maestro:sourcePath "src/canvas/top/view-diagnostics-hover.tsx" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript JSX" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/e0d5bbe127e539dd4d96d93b337958f03214b0e2> ;
+  maestro:sha256 "29776c8dd878bea109648bc7e440f463b17be7912fdb34b1444a280b5e5a6dee" ;
+  maestro:byteLength "3943"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "51"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/e0d5bbe127e539dd4d96d93b337958f03214b0e2/canvas/top> .
+
+<https://maestro.openlinksw.com/source/directory/e0d5bbe127e539dd4d96d93b337958f03214b0e2/canvas/top> prov:hadMember <https://maestro.openlinksw.com/source/file/e0d5bbe127e539dd4d96d93b337958f03214b0e2/src/canvas/top/view-diagnostics-hover.tsx> .

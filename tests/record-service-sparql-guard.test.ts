@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { isBoundedReadOnlySparql } from "../src/lib/sparql-read-guard";
+import { buildVirtuosoPragmas } from "../src/lib/virtuoso-query-pragmas";
 
 const serviceDiscovery = `PREFIX svc: <gttp://ggg.maestro.ecosys/ns/service#> PREFIX sh: <http://www.w3.org/ns/shacl#> PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
   SELECT DISTINCT ?service ?label ?operation ?operationLabel ?requires WHERE {
@@ -44,8 +45,23 @@ test("read guard accepts same-line PREFIX declarations without consuming SELECT"
   assert.equal(isBoundedReadOnlySparql('PREFIX ex: <urn:> SELECT ?s WHERE { ?s ex:p ?o } LIMIT 1', 10000), true);
   assert.equal(isBoundedReadOnlySparql('PREFIX ex: <urn:> ASK WHERE { ?s ex:p ?o }', 10000), true);
   assert.equal(isBoundedReadOnlySparql('PREFIX ex: <urn:> DEFINE input:inference "" SELECT ?s WHERE { ?s ex:p ?o } LIMIT 1', 10000), true);
+  assert.equal(isBoundedReadOnlySparql('DEFINE input:ifp "IFP_OFF" ASK { }', 10000), true);
+  assert.equal(isBoundedReadOnlySparql('DEFINE get:soft "soft" ASK { }', 10000), true);
+  assert.equal(isBoundedReadOnlySparql('DEFINE input:grab-depth 5 DEFINE input:grab-seealso <http://www.w3.org/2000/01/rdf-schema#seeAlso> ASK { }', 10000), true);
+  assert.equal(isBoundedReadOnlySparql('DEFINE sql:log-enable 2 ASK { }', 10000), false);
+  assert.equal(isBoundedReadOnlySparql('DEFINE input:grab-depth "five" ASK { }', 10000), false);
   assert.equal(isBoundedReadOnlySparql('PREFIX ex: <urn:> DELETE WHERE { ?s ex:p ?o }', 10000), false);
   assert.equal(isBoundedReadOnlySparql('PREFIX ex: <urn:> SELECT ?s WHERE { SERVICE <urn:remote> { ?s ?p ?o } } LIMIT 1', 10000), false);
   assert.equal(isBoundedReadOnlySparql('PREFIX ex: <urn:> DEFINE sql:log-enable 2 SELECT ?s WHERE { ?s ex:p ?o } LIMIT 1', 10000), false);
   assert.equal(isBoundedReadOnlySparql('PREFIX ex: <urn:> SELECT ?s WHERE { ?s ?p ?o } DELETE { ?s ?p ?o }', 10000), false);
+});
+
+
+test("FCT pragma policy does not assume an endpoint-specific inference ruleset", () => {
+  const defaults = buildVirtuosoPragmas({ inference: "", "same-as": "", ifp: "" }, false);
+  assert.equal(defaults.some(pragma => pragma.name === "input:inference"), false);
+  assert.equal(defaults.find(pragma => pragma.name === "input:same-as")?.value, "SAME_AS_OFF");
+  assert.equal(defaults.find(pragma => pragma.name === "input:ifp")?.value, "IFP_OFF");
+  const selected = buildVirtuosoPragmas({ inference: "urn:server:verified-rules" }, false);
+  assert.equal(selected.find(pragma => pragma.name === "input:inference")?.value, "urn:server:verified-rules");
 });

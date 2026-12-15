@@ -1,5 +1,5 @@
 "use client";
-import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
+import { GRAPH, resolveGraph } from "@/constants";
 
 import { personalContext, personalExists, selectPersonal } from "@/lib/client-personal-sparql";
 

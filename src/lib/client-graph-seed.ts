@@ -353,7 +353,7 @@ function planDeltaUpdates(graph:string,delta:SeedDelta){
  * Never reuse another attempt's Promise: its AbortSignal belongs to a
  * different login/restore generation and may already be cancelled. */
 export async function seedPersonalGraphs(signal?:AbortSignal,prepared?:SeedPlan,initialRows?:PersonalRows,authority:PersonalTransportAuthority="personal-initialization",scope?:MaestroQueryScope):Promise<SeedResult> {
-  if (!signal) throw new Error("Graph seed requires its active initialization or View mount signal.");
+  if (!signal) throw new Error(authority==="personal-initialization"?"Graph seed requires its personal-initialization XState signal.":"Graph seed requires its active View mount signal.");
   if(authority==="view"&&!scope)throw new Error("On-demand graph seed requires its approved View scope.");
   signal.throwIfAborted();
   const ctx=await personalContext();

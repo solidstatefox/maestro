@@ -10,6 +10,7 @@ import { deflate, inflate } from "pako";
 import { forgetGraphServerCompilerProfile, rememberGraphServerCompilerProfile } from "./graph-server-compiler-profile-cache";
 import { parseGraphDbSysInfo } from "./graph-server-identification";
 import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";
+import { VIRTUOSO_INFERENCE_RULE_CANDIDATES } from "./virtuoso-inference-candidates";
 
 /** Graph server metadata via the one SPARQL endpoint; no server-specific API route. */
 type Binding = { value?: string };
@@ -50,21 +51,6 @@ export type GraphServerReasoningCapabilities = {
   /** RDF_GRAB exists but the connected endpoint identity cannot execute it. */
   spongerPermissionDenied: boolean;
 };
-
-export const VIRTUOSO_INFERENCE_RULE_CANDIDATES = [
-  "urn:rdfs:subclass:subproperty:inference:rules",
-  "urn:owl:equivalent:class:inference:rules",
-  "urn:relationships:ontology:inference:rules",
-  "urn:class:inf",
-  "http://www.w3.org/2002/07/owl#",
-  "skos-trans", "facets", "b3s", "b3sifp", "eqinf", "ldp", "oplweb",
-  "virtrdf-label", "virtrdf-ifp", "virtrdf-url", "virtrdf-hashtag",
-  "virtrdf-meta-entity-class", "virtrdf-eturtle-containers", "virtpivot-rules",
-  "urn:det:rdf:label", "cciso", "ActivityStreamsMap", "asEquivalent",
-  "rel-me-auth", "urn:analytics:acqof:rule", "urn:com.openlinksw.outarde:inference",
-  "http://linkeddata.uriburner.com/dataspace",
-  "urn:why-the-triple-is-the-wrong-grain:equivalent-class-rules",
-] as const;
 
 function hasUpstreamSparqlResponse(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);

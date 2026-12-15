@@ -566,23 +566,34 @@ async function handlePost(request: Request) {
         authorizationSent: Boolean(authorization),
         firstResponseStatus: response.status,
         firstChallenge: digestChallengeDiagnostics(response.headers.get("www-authenticate")),
+        retryDecision: "not-required" as string,
+        retryAuthorizationCreated: false,
         retryAttempted: false,
         retryResponseStatus: null as number|null,
         retryChallenge: null as ReturnType<typeof digestChallengeDiagnostics>|null,
+        finalResponseStatus: null as number|null,
       };
       if(response.status===401){
         const firstChallenge=response.headers.get("www-authenticate");
+        const challenge=digestAuthDiagnostic.firstChallenge;
+        if(!challenge.present) digestAuthDiagnostic.retryDecision="401-without-challenge";
+        else if(challenge.scheme?.toLowerCase()!=="digest") digestAuthDiagnostic.retryDecision="non-digest-challenge";
+        else if(challenge.stale!==true) digestAuthDiagnostic.retryDecision="digest-challenge-not-stale";
         const renewed=staleDigestRecord(request,endpoint,firstChallenge);
         const retry=renewed&&digestRecordAuthorization(renewed,endpoint);
         if(renewed && retry){
+          digestAuthDiagnostic.retryAuthorizationCreated=true;
+          digestAuthDiagnostic.retryDecision="stale-digest-challenge-retried";
           digestAuthDiagnostic.retryAttempted=true;
           ({response,responseText}=await querySparqlTransport(endpoint,statement.trim(),queryTimeoutMs,request.signal,priority,true,request,retry,writing,maxResponseBytes));
           digestAuthDiagnostic.retryResponseStatus=response.status;
           digestAuthDiagnostic.retryChallenge=digestChallengeDiagnostics(response.headers.get("www-authenticate"));
           if(response.ok)headers["x-maestro-digest-refresh"]=encodeURIComponent(JSON.stringify({realm:renewed.realm,algorithm:renewed.algorithm,qop:renewed.qop,nonce:renewed.nonce,cnonce:renewed.cnonce,opaque:renewed.opaque,nc:renewed.nc}));
+        } else if(challenge.stale===true) {
+          digestAuthDiagnostic.retryDecision="stale-digest-challenge-but-no-new-authorization";
         }
       }
-      digestAuthDiagnostic.retryResponseStatus ??= response.status;
+      digestAuthDiagnostic.finalResponseStatus=response.status;
       Object.assign(headers, upstreamDiagnosticHeaders(response));
       const incomplete=response.status===206 || isVirtuosoAnytime(response,responseText);
       const seedOperation = (request.headers.get("x-maestro-debug-component") ?? "").startsWith("GraphSeed:");

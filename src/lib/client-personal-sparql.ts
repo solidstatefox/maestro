@@ -44,11 +44,12 @@ function personalOperationDiagnostic(message:string, source:string, address:stri
     .replace(/(["']?(?:ha1|nonce|cnonce|opaque|digestResponse)["']?\s*[:=]\s*["']?)[^"'\s,}]+/gi,"$1[REDACTED]");
   const metadata=["X-Maestro-Upstream-Status","X-Maestro-Upstream-Source","X-Maestro-Failure-Origin","X-Maestro-Incomplete","X-Maestro-Upstream-SQL-State","Content-Type"]
     .flatMap(name=>{const value=response.headers.get(name);return value===null?[]:[`${name}: ${redact(value)}`];});
-  const upstream=data.upstream as {endpoint?:string;method?:string;requestHeaders?:Record<string,string>;requestBody?:string;status?:number;statusText?:string;responseHeaders?:Record<string,string>;responseBody?:string}|undefined;
-  const lines=[redact(message),"", "REQUEST",`Operation: ${source} (${writing?"SPARQL UPDATE":"SPARQL SELECT/ASK"})`,"Browser: POST /proxy/api/sparql", "Content-Type: application/json", "Accept: application/json", `X-Maestro-Debug-Component: ${source}`, "Authorization: [OMITTED]", "",JSON.stringify({addr:redact(address),...(writing?{personalWrite:true,update:redact(statement)}:{personalRead:true,query:redact(statement)})},null,2),"", "SPARQL statement:",redact(statement)];
+  const upstream=data.upstream as {endpoint?:string;method?:string;requestHeaders?:Record<string,string>;requestBody?:string;status?:number;statusText?:string;responseHeaders?:Record<string,string>;responseBody?:string;digestAuth?:Record<string,unknown>}|undefined;
+  const lines=[redact(message),"", "REQUEST",`Operation: ${source} (${writing?"SPARQL UPDATE":"SPARQL SELECT/ASK"})`,"Browser: POST /proxy/api/sparql", "Content-Type: application/json", "Accept: application/json", `X-Maestro-Debug-Component: ${source}`, "Authorization: [REDACTED]", "",JSON.stringify({addr:redact(address),...(writing?{personalWrite:true,update:redact(statement)}:{personalRead:true,query:redact(statement)})},null,2),"", "SPARQL statement:",redact(statement)];
   if(upstream && typeof upstream.endpoint==="string" && typeof upstream.requestBody==="string"){
-    lines.push("", "UPSTREAM REQUEST (final attempt)", `POST ${redact(upstream.endpoint)}`, ...Object.entries(upstream.requestHeaders??{}).map(([key,value])=>`${key}: ${value}`),"Authorization: [OMITTED]","",upstream.requestBody,
-      "", "UPSTREAM RESPONSE",`HTTP ${upstream.status} ${upstream.statusText??""}`, ...Object.entries(upstream.responseHeaders??{}).map(([key,value])=>`${key}: ${value}`),"",upstream.responseBody??"(empty body)");
+    lines.push("", "UPSTREAM REQUEST (final attempt)", `POST ${redact(upstream.endpoint)}`, ...Object.entries(upstream.requestHeaders??{}).map(([key,value])=>`${key}: ${value}`),"Authorization: [REDACTED]","",upstream.requestBody);
+    if(upstream.digestAuth) lines.push("", "DIGEST AUTHENTICATION FLOW (safe metadata; no credentials, nonce, opaque, or digest response)", JSON.stringify(upstream.digestAuth,null,2));
+    lines.push("", "UPSTREAM RESPONSE",`HTTP ${upstream.status} ${upstream.statusText??""}`, ...Object.entries(upstream.responseHeaders??{}).map(([key,value])=>`${key}: ${value}`),"",upstream.responseBody??"(empty body)");
   }else lines.push("",`Graph-server endpoint: ${redact(at>=0?address.slice(at+1):address)}`,"No separate upstream request/response envelope was returned by the proxy.");
   lines.push("", "RESPONSE",`Maestro proxy HTTP ${response.status} ${response.statusText}`,...metadata);
   // For a structured upstream error the envelope above already includes the
@@ -93,7 +94,7 @@ async function perform(input:{query?:string;update?:string;addr?:string;bookmark
       "Browser route: POST /proxy/api/sparql",
       `Graph-server endpoint: ${sanitizeUpstreamDiagnostic(at>=0?address.slice(at+1):address,Infinity)}`,
       `Graph: ${sanitizeUpstreamDiagnostic(at>=0?address.slice(0,at):"",Infinity)}`,
-      "Authorization: [OMITTED]",
+      "Authorization: [REDACTED]",
       "",
       "SPARQL statement:",
       sanitizeUpstreamDiagnostic((input.update??input.query??"").trim(),Infinity),

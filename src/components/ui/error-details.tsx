@@ -5,7 +5,7 @@ import { AlertTriangle, Check, Copy, RotateCw } from "lucide-react";
 import { createCopyButton } from "@/components/ui/copy-button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { ScrollArea } from "@/components/ui/base-scroll-area";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "cn";
 
 /** Summarize a remote error without losing the original diagnostics. Never display
@@ -48,7 +48,7 @@ export function isRetryableGatewayError(error: string): boolean {
 /** Shared error affordance: compact label, full diagnostic popover, and copy/check feedback.
  * Render in the same place as an existing inline error; errors remain selectable and accessible.
  */
-export function ErrorDetails({ error, prefix, className, onRetry, verbatim = false, iconOnly = false }: { error: string; prefix?: string; className?: string; onRetry?: () => void; verbatim?: boolean; iconOnly?: boolean }) {
+export function ErrorDetails({ error, prefix, className, onRetry, verbatim = false, iconOnly = false, buttonVariant, buttonSize }: { error: string; prefix?: string; className?: string; onRetry?: () => void; verbatim?: boolean; iconOnly?: boolean; buttonVariant?: React.ComponentProps<typeof Button>["variant"]; buttonSize?: React.ComponentProps<typeof Button>["size"] }) {
   if (!error) return null;
   const summary = shortErrorName(error);
   // The prefix is part of the diagnostic context; do not discard it in the
@@ -57,7 +57,12 @@ export function ErrorDetails({ error, prefix, className, onRetry, verbatim = fal
     ? `${prefix}: ${error}` : error;
   return <Popover.Root>
     <Popover.Trigger aria-label={`Error details: ${prefix ? `${prefix}: ` : ""}${summary}`}
-      className={cn("inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-left text-xs text-destructive hover:bg-destructive/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring", className)}>
+      data-slot={buttonVariant ? "button" : undefined}
+      data-variant={buttonVariant}
+      data-size={buttonSize}
+      className={buttonVariant
+        ? cn(buttonVariants({variant:buttonVariant,size:buttonSize??"icon-sm"}), "cursor-pointer text-destructive hover:bg-destructive/10 hover:text-destructive", className)
+        : cn("inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-left text-xs text-destructive hover:bg-destructive/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring", className)}>
       <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
       {!iconOnly && <span className="truncate">{prefix ? `${prefix}: ` : ""}{summary}</span>}
     </Popover.Trigger>

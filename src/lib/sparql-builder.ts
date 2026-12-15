@@ -1,5 +1,6 @@
 import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";
 import { getActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue, type SparqlBuilderMethod } from "./sparql-builder-catalogue-store";
+import { isKnownVirtuosoInferenceRuleSet } from "./virtuoso-inference-candidates";
 
 /** Typed, deliberately narrow fragments accepted from the SPARQL compiler.
  * These are plans for AST construction, never raw SPARQL source strings. */
@@ -129,7 +130,7 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
       if(!allowTripleOptions)return [];
       const directives:SparqlBuilderDirective[]=[];
       const inference=(attributes.inference??"").trim();
-      if(inference&&inference.toLowerCase()!=="none"&&(caps?.customInferenceRuleSets||caps?.inferenceRuleSets.includes(inference)))
+      if(inference&&inference.toLowerCase()!=="none"&&(caps?.inferenceRuleSets.includes(inference)||Boolean(caps?.customInferenceRuleSets&&!isKnownVirtuosoInferenceRuleSet(inference))))
         directives.push({name:"input:inference",value:inference});
       const sameAs=attributes.same_as;
       if(isVirtuosoSameAs(sameAs)&&sameAs!==VirtuosoSameAs.Off&&caps?.sameAsValues.includes(sameAs))
@@ -140,7 +141,7 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
       if(!allowVendorDirectives)return [];
       const directives:SparqlBuilderDirective[]=[];
       const inference=(attributes.inference??"").trim();
-      if(inference&&inference.toLowerCase()!=="none"&&(caps?.customInferenceRuleSets||caps?.inferenceRuleSets.includes(inference)))
+      if(inference&&inference.toLowerCase()!=="none"&&(caps?.inferenceRuleSets.includes(inference)||Boolean(caps?.customInferenceRuleSets&&!isKnownVirtuosoInferenceRuleSet(inference))))
         directives.push({name:"input:inference",value:inference});
       const sameAs=attributes["same-as"];
       if(isVirtuosoSameAs(sameAs)&&sameAs!==VirtuosoSameAs.Off&&caps?.sameAsValues.includes(sameAs))

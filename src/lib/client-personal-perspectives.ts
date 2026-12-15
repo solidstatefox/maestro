@@ -8,6 +8,8 @@ import { readClientPolicyApprovals } from "@/lib/client-policy-approvals";
 import type { PersonalPerspectiveKind } from "@/lib/personal-perspective-ids";
 import { isClientQueryBookmarked, writeClientProviderDiscovery } from "@/lib/client-provider-provenance";
 import { UI_COMPONENT } from "@/lib/maestro-ui-component-ids";
+import { personalShaclCacheScope } from "@/lib/shacl-prepared-cache";
+import { getOrLoadPolicyRegistry } from "@/lib/policy-registry";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
@@ -65,8 +67,10 @@ export async function discoverClientPerspectives(classes: string[], signal?: Abo
   if (!requested.length && !additional.length) return [];
   const ctx = await personalContext();
   const shapes = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`, ontology = `${resolveGraph(GRAPH.ONTOLOGY_CACHE, ctx.base)}`;
-  const accepted = requested.length ? await acceptedPerspectiveClasses(ctx, ontology, requested, signal) : [];
-  const rows = await selectPersonal(`PREFIX mui: <${MUI}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
+  const identity = JSON.stringify([personalShaclCacheScope(ctx),requested,additional,queryXml]);
+  const rows = await getOrLoadPolicyRegistry("query",identity,"personal-perspective-provider-rows",async sharedSignal=>{
+    const accepted = requested.length ? await acceptedPerspectiveClasses(ctx,ontology,requested,sharedSignal) : [];
+    return selectPersonal(`PREFIX mui: <${MUI}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
     SELECT DISTINCT ?provider ?kind ?label ?stylesheet WHERE {
       GRAPH <${shapes}> {
         ?provider a mui:Provider ; mui:perspectiveKind ?kind ; mui:widget ?template ; mui:accepts ?input .
@@ -76,7 +80,8 @@ export async function discoverClientPerspectives(classes: string[], signal?: Abo
       }
       FILTER(${accepted.length ? `?target IN (${accepted.map(uri=>`<${uri}>`).join(", ")})` : "false"}
         ${additional.length ? ` || ?provider IN (${additional.map(uri=>`<${uri}>`).join(", ")})` : ""})
-    } ORDER BY ?label LIMIT 20`, ctx, signal,"urn:maestro:component:view-discover");
+    } ORDER BY ?label LIMIT 20`,ctx,sharedSignal,"urn:maestro:component:view-discover");
+  },signal,"providers");
   const possible = [...new Map(rows.map(row => ({
     uri: row.provider?.value ?? "", kind: row.kind?.value ?? "",
     label: row.label?.value || row.kind?.value || "",
@@ -84,6 +89,7 @@ export async function discoverClientPerspectives(classes: string[], signal?: Abo
   })).filter(row => safe(row.uri) && (row.kind === "bookmarks" || row.kind === "history") &&
     row.stylesheet.length > 0 && row.stylesheet.length <= 250_000)
     .map(row => [row.uri, row] as const)).values()];
+  // Re-check approvals on every access; the registry caches declarations only.
   const approvals = await readClientPolicyApprovals(possible.map(item => item.uri), signal,"urn:maestro:component:view-discover");
   const approved = new Set(approvals.filter(item => item.status === "Approved").map(item => item.uri));
   return possible.filter(item => approved.has(item.uri)).map(({ uri, kind, label }) => ({
@@ -103,19 +109,22 @@ export async function discoverMatchedClientPerspectives(
   if (!requested.length && !contextual.length) return [];
   const ctx = await personalContext();
   const shapes = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`, ontology = `${resolveGraph(GRAPH.ONTOLOGY_CACHE, ctx.base)}`;
-  const accepted = requested.length ? await acceptedPerspectiveClasses(ctx, ontology, requested, signal) : [];
-  const candidates = requested.length ? await selectPersonal(`PREFIX mui: <${MUI}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
+  const candidateIdentity = JSON.stringify([personalShaclCacheScope(ctx),requested,contextual,queryXml]);
+  const providers = await getOrLoadPolicyRegistry("query",candidateIdentity,"record-matched-perspective-candidates",async sharedSignal=>{
+    const accepted = requested.length ? await acceptedPerspectiveClasses(ctx, ontology, requested, sharedSignal) : [];
+    const candidates = requested.length ? await selectPersonal(`PREFIX mui: <${MUI}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
     SELECT DISTINCT ?provider ?kind ?target ?stylesheet WHERE { GRAPH <${shapes}> {
       ?provider a mui:Provider ; mui:perspectiveKind ?kind ; mui:widget ?template ; mui:accepts ?input .
       ?input <${SH}class> ?target .
       ?template a mui:PerspectiveWidget ; (mui:templateContent|rdf:value) ?stylesheet .
     }
     FILTER(?target IN (${accepted.map(uri => `<${uri}>`).join(", ")}))
-    } LIMIT 100`,ctx,signal,"urn:maestro:component:view-discover") : [];
-  const providers = candidates.map(row=>({
-    uri:row.provider?.value??"",kind:row.kind?.value??"",target:row.target?.value??"",stylesheet:row.stylesheet?.value??"",
-  })).filter(item=>safe(item.uri)&&safe(item.target)&&(item.kind==="bookmarks"||item.kind==="history")&&
-    item.stylesheet.length>0&&item.stylesheet.length<=250_000);
+    } LIMIT 100`,ctx,sharedSignal,"urn:maestro:component:view-discover") : [];
+    return candidates.map(row=>({
+      uri:row.provider?.value??"",kind:row.kind?.value??"",target:row.target?.value??"",stylesheet:row.stylesheet?.value??"",
+    })).filter(item=>safe(item.uri)&&safe(item.target)&&(item.kind==="bookmarks"||item.kind==="history")&&
+      item.stylesheet.length>0&&item.stylesheet.length<=250_000);
+  },signal,"providers");
   if(providers.length && safe(record) && await isClientQueryBookmarked(queryXml,signal)) {
     const xml = new DOMParser().parseFromString(queryXml,"application/xml");
     const root = xml.documentElement;
@@ -153,5 +162,5 @@ export async function discoverMatchedClientPerspectives(
       }catch(error){if(signal?.aborted)throw error;}
     }
   }
-  return discoverClientPerspectives(requested, signal, contextual);
+  return discoverClientPerspectives(requested, signal, contextual, queryXml);
 }

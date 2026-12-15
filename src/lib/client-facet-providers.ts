@@ -7,6 +7,8 @@ import { UI_COMPONENT } from "@/lib/maestro-ui-component-ids";
 import { isProviderIconName } from "@/components/ui/provider-icon";
 import type { ProviderMatches, FacetProviderMatch, FacetDiscoveryQuery } from "@/lib/app-lifecycle/providers";
 import { fctQueryIriContext } from "@/lib/fct-iri";
+import { personalShaclCacheScope } from "@/lib/shacl-prepared-cache";
+import { getOrLoadPolicyRegistry } from "@/lib/policy-registry";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 const SH = "http://www.w3.org/ns/shacl#";
@@ -38,9 +40,12 @@ export async function discoverClientFacetProviders(
   if (!properties.length) return empty;
   const ctx = await personalContext();
   signal?.throwIfAborted();
-  const graph = resolveGraph(GRAPH.SHACL_POLICIES, ctx.base);
-  const values = properties.map(value => `<${value}>`).join(" ");
-  const query = `PREFIX mui: <${MUI}> PREFIX sh: <${SH}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
+  const identity = JSON.stringify([personalShaclCacheScope(ctx), [...properties].sort(), namespaceQueryXml]);
+  const candidates = await getOrLoadPolicyRegistry("query", identity, "facet-provider-rows", async sharedSignal => {
+    sharedSignal.throwIfAborted();
+    const graph = resolveGraph(GRAPH.SHACL_POLICIES, ctx.base);
+    const values = properties.map(value => `<${value}>`).join(" ");
+    const query = `PREFIX mui: <${MUI}> PREFIX sh: <${SH}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
 SELECT DISTINCT ?provider ?property ?icon ?widget ?label ?stylesheet WHERE {
   GRAPH <${graph}> {
     ?provider a mui:Provider ; mui:icon ?icon ; mui:accepts ?shape ; mui:widget ?widget .
@@ -54,18 +59,20 @@ SELECT DISTINCT ?provider ?property ?icon ?widget ?label ?stylesheet WHERE {
   }
   VALUES ?property { ${values} }
 } ORDER BY ?provider ?property LIMIT 500`;
-  onQuery?.({ id: "facet-provider", label: "Personal facet provider discovery", query, addr: ctx.addr });
-  const rows = await selectPersonal(query, ctx, signal, "client-facet-providers:discoverClientFacetProviders", "view", { tab: "shared", ribbon: "query" });
+    onQuery?.({ id: "facet-provider", label: "Personal facet provider discovery", query, addr: ctx.addr });
+    const rows = await selectPersonal(query, ctx, sharedSignal, "client-facet-providers:discoverClientFacetProviders", "view", { tab: "shared", ribbon: "query" });
+    sharedSignal.throwIfAborted();
+    return [...new Map(rows.map(row => ({
+      uri: row.provider?.value ?? "",
+      property: iriContext.expand(row.property?.value ?? ""),
+      icon: row.icon?.value ?? "",
+      widget: row.widget?.value ?? "",
+      label: row.label?.value ?? "",
+      stylesheet: row.stylesheet?.value ?? "",
+    })).filter(row => valid(row.uri) && valid(row.widget) && row.stylesheet.length > 0 && row.stylesheet.length <= 250_000 && properties.includes(row.property) &&
+      isProviderIconName(row.icon)).map(row => [`${row.uri}|${row.property}|${row.widget}`, row] as const)).values()];
+  }, signal, "providers");
   signal?.throwIfAborted();
-  const candidates: FacetProviderMatch[] = [...new Map(rows.map(row => ({
-    uri: row.provider?.value ?? "",
-    property: iriContext.expand(row.property?.value ?? ""),
-    icon: row.icon?.value ?? "",
-    widget: row.widget?.value ?? "",
-    label: row.label?.value ?? "",
-    stylesheet: row.stylesheet?.value ?? "",
-  })).filter(row => valid(row.uri) && valid(row.widget) && row.stylesheet.length > 0 && row.stylesheet.length <= 250_000 && properties.includes(row.property) &&
-    isProviderIconName(row.icon)).map(row => [`${row.uri}|${row.property}|${row.widget}`, row] as const)).values()];
   const uris = unique(candidates.map(item => item.uri)).sort();
   const decisions = await readClientPolicyApprovals(uris, signal, "client-facet-providers:discovery-approval", { tab: "shared", ribbon: "query" });
   signal?.throwIfAborted();

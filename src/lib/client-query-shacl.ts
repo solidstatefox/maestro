@@ -33,8 +33,11 @@ const toTerm = (value: Cell, bnode: (name: string) => string) => {
   return value["xml:lang"] ? rdf.literal(value.value, value["xml:lang"]) : rdf.literal(value.value, rdf.namedNode(value.datatype || `${XSD}string`));
 };
 async function shapeRows(ctx:PersonalContext,shapes:readonly string[],signal:AbortSignal,operationClockId?:string):Promise<Map<string,ShapeRead>> {
-  return readShapeBatches(resolveGraph(GRAPH.SHACL_POLICIES,ctx.base),shapes,4001,
-    (query,requestSignal)=>selectPersonal(query,ctx,requestSignal,"QueryContextValidation:Shapes",undefined,undefined,undefined,undefined,operationClockId),signal);
+  const ordered=[...new Set(shapes)].sort();
+  const identity=JSON.stringify([personalShaclCacheScope(ctx),ordered]);
+  return getOrLoadPolicyRegistry("query",identity,"shape-closure-batch",sharedSignal=>
+    readShapeBatches(resolveGraph(GRAPH.SHACL_POLICIES,ctx.base),ordered,4001,
+      (query,requestSignal)=>selectPersonal(query,ctx,requestSignal,"QueryContextValidation:Shapes",undefined,undefined,undefined,undefined,operationClockId),sharedSignal),signal);
 }
 function completeShape(rows:Map<string,ShapeRead>,shape:string):Row[]{
   const result=rows.get(shape);
@@ -214,7 +217,7 @@ SELECT DISTINCT ?shape WHERE { GRAPH <${resolveGraph(GRAPH.SHACL_POLICIES, ctx.b
    EXISTS { ?shape sh:targetObjectsOf ?p . GRAPH ${historyGraph} { ?s ?p ${safe(root)} } }
  )
 } } ORDER BY ?shape LIMIT 101`;
-  const targets=await selectPersonal(targetQuery,ctx,signal,"QueryContextValidation:Targets",undefined,undefined,undefined,undefined,operationClockId);
+  const targets=await getOrLoadPolicyRegistry("query",base,"query-target-shapes",sharedSignal=>selectPersonal(targetQuery,ctx,sharedSignal,"QueryContextValidation:Targets",undefined,undefined,undefined,undefined,operationClockId),signal);
   if(targets.length>=101) throw new Error("Too many query-context SHACL shapes; discovery incomplete.");
   if(!targets.length) throw new Error("No SHACL shape targets the current History query RDF. Seed the query-context shape.");
   const targetShapes=[...new Set(targets.map(target=>target.shape?.value??""))];

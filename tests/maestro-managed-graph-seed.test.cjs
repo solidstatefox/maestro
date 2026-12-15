@@ -190,6 +190,8 @@ test('Tensor uses the same cached assets, managed slots, actual verification and
 
 test('builder seed removes renamed template resources but preserves external graph resources',async()=>{
  const f=fixture({builder:true}),plan=await f.prepare();
+ const legacyDigest=await load('src/lib/graph-seed-content-digest.ts').destinationSeedDigest([{file:'sparql/builders.ttl',digest:'sha256:'+'a'.repeat(64)}],'managed-definition-slots-v1');
+ assert.notEqual(plan.desired.get(base+'/builder'),legacyDigest,'builder seed version must force reconciliation of previously stale resources');
  const ns='https://w3id.org/maestro/sparql-builder#',profile=ns+'Sparql11',old=ns+'TextMatchPortable',fresh=ns+'TextSearchPortable';
  plan.documents[0].triples=[
   triple(profile,ns+'template',named(fresh)),

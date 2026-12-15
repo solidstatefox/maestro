@@ -368,6 +368,8 @@ async function handlePost(request: Request) {
       const authorization = restoredDigestAuthorization(request, endpoint);
       if (!authorization) return reject("No valid restored personal user session.", 401);
       const base = record.graphPrefix.replace(/\/+$/, "") + "/query";
+      if (!body.observationOperation || typeof body.observationOperation !== "object" || Array.isArray(body.observationOperation))
+        return reject("Invalid personal observation operation.");
       const operation = body.observationOperation as Record<string, unknown>;
       const validIri = (value: unknown): value is string =>
         typeof value === "string" && value.length <= 4096 &&

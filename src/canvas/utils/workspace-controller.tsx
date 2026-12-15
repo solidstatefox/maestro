@@ -10168,7 +10168,9 @@ useEffect(() => {
   // a new query is being persisted; it is never a validation substitute.
   const currentHistoryQueryId = historyVisitQueryRef.current === queryXml
     ? historyVisitIdRef.current : "";
-  const queryContextActive = (workspaceTab === "analyze" || (workspaceTab === "view" && viewPanel !== "providers"));
+  // Query-context conformance is Analyze/Inspector diagnostics, not Perspective discovery.
+  // Perspective providers have their own contextual candidate-discovery path.
+  const queryContextActive = workspaceTab === "analyze" || (workspaceTab === "view" && centralTab === "view-query");
   const queryContextKey = queryContextActive && personalStoreReady && personalPoliciesReady && currentHistoryQueryId
     ? JSON.stringify([currentHistoryQueryId,queryXml,accessSessionKey,policyApprovalRevision,queryRefreshRevision]) : "";
   const queryContext = selectQueryContext(queryContextSnapshot,queryContextKey);

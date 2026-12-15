@@ -7,6 +7,7 @@ import { ProviderProperties } from "@/canvas/sheet/provider-properties";
 import { RESULTS_BATCH_SIZE_OPTIONS, LEFT_WIDGET_LIMIT_KEYS, LEFT_WIDGET_LIMIT_OPTIONS, LEFT_WIDGET_LIMIT_LABELS, CENTER_PANEL_LIMIT_STORAGE_KEY, CENTER_GROUP_LIMIT_STORAGE_KEY, RIGHT_PANEL_DESCRIBE_LIMIT_STORAGE_KEY, RIGHT_PANEL_PAGE_LIMIT_STORAGE_KEY, RIGHT_PANEL_DESCRIBE_LIMIT_OPTIONS, RIGHT_PANEL_PAGE_LIMIT_OPTIONS } from "@/canvas/sheet/settings";
 
 import { getLocalStorageUsageBytes, formatStorageBytes } from "@/canvas/sheet/settings";
+import { DEFAULT_TENSOR_EVIDENCE_LIMIT, TENSOR_EVIDENCE_LIMIT_OPTIONS, TENSOR_EVIDENCE_LIMIT_STORAGE_KEY, readTensorEvidenceLimit } from "@/lib/tensor/evidence-limits";
 
 import { FACET_ADD_COUNTS_STORAGE_KEY, FACET_AUTOFILL_STORAGE_KEY, AUTO_CONFIGURED_FACETS_STORAGE_KEY, FACET_EXCLUDE_STORAGE_KEY } from "@/canvas/left/configure";
 
@@ -320,6 +321,14 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
   const [masterTimeout, setMasterTimeout] = useState(0);
   const [masterLimit, setMasterLimit] = useState("none");
   const [recordDiscoveryLimits, setRecordDiscoveryLimits] = useState(readRecordGraphDiscoveryLimits);
+  const [tensorEvidenceLimit, setTensorEvidenceLimit] = useState(DEFAULT_TENSOR_EVIDENCE_LIMIT);
+  useEffect(() => {
+    let active = true;
+    void initializeMaestroStorage().then(() => {
+      if (active) setTensorEvidenceLimit(readTensorEvidenceLimit(maestroStorageGet(TENSOR_EVIDENCE_LIMIT_STORAGE_KEY)));
+    });
+    return () => { active = false; };
+  }, []);
   useEffect(() => {
     let active = true;
     void initializeMaestroStorage().then(() => {
@@ -725,6 +734,19 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                       {RESULTS_BATCH_SIZE_OPTIONS.map((size) => <option key={size} value={size}>{size.toLocaleString()}</option>)}
                     </MaestroSelect>
                   </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <Label htmlFor="tensor-evidence-limit">Tensor evidence row budget</Label>
+                    <MaestroSelect id="tensor-evidence-limit" aria-label="Tensor evidence row budget" value={tensorEvidenceLimit}
+                      onChange={(event) => {
+                        const limit = Number(event.currentTarget.value);
+                        if (!TENSOR_EVIDENCE_LIMIT_OPTIONS.some(size => size === limit)) return;
+                        setTensorEvidenceLimit(limit);
+                        maestroStorageSet(TENSOR_EVIDENCE_LIMIT_STORAGE_KEY, String(limit));
+                      }} className="h-9 rounded-md border border-input bg-background px-2 text-sm">
+                      {TENSOR_EVIDENCE_LIMIT_OPTIONS.map(size => <option key={size} value={size}>{size.toLocaleString()}</option>)}
+                    </MaestroSelect>
+                  </div>
+                  <p className="text-xs text-muted-foreground">Maximum complete Tensor evidence rows per Sheet execution. The compiler retrieves one extra row as a truncation witness; exceeding this budget fails closed instead of publishing a partial ranking. Independent of Results pagination. Saved in IndexedDB.</p>
                   <div className="flex items-center justify-between gap-3">
                     <Label htmlFor="center-group-limit">Groups batch LIMIT</Label>
                     <MaestroSelect id="center-group-limit" aria-label="Center Groups server batch limit" value={pendingGroupsBatchLimit ?? groupBatchSize}

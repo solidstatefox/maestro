@@ -10,6 +10,7 @@ import { getPath, indexFctPaths, type FctPathHop } from "./fct-get-path";
 import { inspectFctValueReferences, type ReferenceNode } from "./fct-value-references";
 import { effectiveMaestroLanguage, validMaestroLanguage } from "./maestro-language";
 import type { TensorEvidenceBranch } from "./tensor/compiler";
+import { validateTensorEvidenceLimit } from "./tensor/evidence-limits";
 import type { TensorEvidenceProjection } from "./tensor/evidence";
 import { sankeyEvidencePaths } from "./sankey-evidence";
 import { fctVar, fctOutputVar, fctTextValueVar, fctTextPredicateVar, fctTextResourceTypeVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
@@ -35,7 +36,7 @@ export type PredicateAnalysisStage = { kind: "incidence" | "coverage" | "value-c
   | { kind: "population" };
 
 /** Internal, read-only correlated projection. Not a public FCT view or route. */
-export type TensorEvidenceStage = { branches: readonly TensorEvidenceBranch[] };
+export type TensorEvidenceStage = { branches: readonly TensorEvidenceBranch[]; maxRows: number };
 export type FctSparqlView = FctViewType;
 export type CompiledFctQuery = {
   query: string;
@@ -1837,6 +1838,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     if (view !== FCT_VIEW_TYPES.LIST || graphOnly || countOnly || discoverGraph || federation || state.statusBindings.length)
       throw new Error("Tensor evidence requires an ordinary population without federation.");
     const {branches} = tensorEvidenceStage;
+    const maxRows=validateTensorEvidenceLimit(tensorEvidenceStage.maxRows);
     const rootVar = variable(rootId);
     const columns: TensorEvidenceProjection["columns"][number][] = [];
     const bindings = new Map<string,{term:SparqlTerm;column:string;edge?:SparqlPattern}>();
@@ -1877,20 +1879,23 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     // Each SELECT sees ALL obligatory FCT constraints, but projects only its
     // own ancestry. UNION never multiplies independent sibling values.
     // All paths share ONE upstream result scope, including blank-node labels.
-    // DISTINCT across paths removes equal prefixes. No population cap.
+    // DISTINCT across paths removes equal prefixes. Bound the shared evidence
+    // relation once; both the count witness and returned bindings see the same
+    // first N+1 rows. The extra row proves that the Sheet budget was exceeded.
     const allProjections:SparqlProjection[]=[{expression:termExpr(variable("tensorRoot"))},...columns.map(c=>({expression:termExpr(variable(c.column))}))];
     const completeEvidence:SparqlSelectQuery=paths.length===1?pathQuery(paths[0]):{kind:"select",directives:[],distinct:true,
       projections:allProjections,where:[{kind:"union",branches:paths.map(path=>[{kind:"subquery",query:pathQuery(path)}])}]};
-    // Count the entire evidence relation to detect truncated upstream replies.
+    const boundedEvidence:SparqlSelectQuery={...completeEvidence,limit:maxRows+1};
+    // The count is capped too: N+1 means "over budget", not an exact total.
     const count:SparqlSelectQuery={kind:"select",directives:[],projections:[{
       expression:{kind:"aggregate",name:"COUNT",distinct:false,expression:termExpr({kind:"raw-term",value:"*"})},as:variable("tensorCount")
-    }],where:[{kind:"subquery",query:completeEvidence}]};
+    }],where:[{kind:"subquery",query:boundedEvidence}]};
     const outer:SparqlSelectQuery={kind:"select",directives,projections:[{expression:termExpr(variable("tensorCount"))},
       {expression:termExpr(variable("tensorRoot"))},...columns.map(c=>({expression:termExpr(variable(c.column))}))],where:[
-      {kind:"subquery",query:count}, {kind:"optional",patterns:[{kind:"subquery",query:completeEvidence}]}
+      {kind:"subquery",query:count}, {kind:"optional",patterns:[{kind:"subquery",query:boundedEvidence}]}
     ]};
     return {query:new SparqlQueryDocument(outer, iriContext).toString(),view,limit:0,offset:0,timeoutMs,target:serializeTerm(rootVar, iriContext),graphOnly:false,countOnly:false,
-      statusBindings:[],tensorEvidence:{columns,paths:paths.map(path=>path.map(b=>b.id)),rootColumn:"tensorRoot",countColumn:"tensorCount"}};
+      statusBindings:[],tensorEvidence:{columns,paths:paths.map(path=>path.map(b=>b.id)),rootColumn:"tensorRoot",countColumn:"tensorCount",maxRows}};
   }
   const countProjection = (term: SparqlTerm): SparqlProjection => ({ expression: { kind: "aggregate", name: "COUNT", distinct: true, expression: termExpr(term) }, as: outputVariable("n") });
   const buildIndexedTextWhere = (): SparqlPattern[] => {

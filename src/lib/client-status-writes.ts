@@ -3,7 +3,7 @@ import { writePersonalObservationOperation } from "@/lib/client-personal-sparql"
 import type { RecordStatusName } from "@/lib/personal-status-vocabulary";
 
 const validIri = (value: string): boolean =>
-  value.length <= 4096 && /^[a-z][a-z\\d+.-]*:[^\\s<>"{}|^\x60\\\\]+$/i.test(value);
+  value.length <= 4096 && /^[a-z][a-z\d+.-]*:[^\s<>"{}|^\x60\\]+$/i.test(value);
 
 /** The browser sends only the requested status intent; the proxy loads the RDF
  * state machine, computes the XState transition and constructs the UPDATE. */
@@ -37,7 +37,7 @@ export async function recordClientLocatedPage(
   signal?: AbortSignal, operationClockId?: string,
 ): Promise<void> {
   if (!/^sha256:[0-9a-f]{64}$/.test(hash)) throw new Error("Invalid query hash.");
-  if (!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/.test(executionTime) || !Number.isFinite(Date.parse(executionTime)))
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(executionTime) || !Number.isFinite(Date.parse(executionTime)))
     throw new Error("Invalid execution timestamp.");
   const unique = [...new Set(uris)];
   if (unique.length > 150) throw new Error("Located page exceeds 150 resources.");

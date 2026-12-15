@@ -26,6 +26,8 @@ jobs:
         run: node --test tests/maestro-perspective-discovery-cache.test.cjs
       - name: Saved View priority queue regression
         run: node tests/maestro-autocomplete-priority.mjs
+      - name: BIF catalog diagnostics download regression
+        run: node --test tests/maestro-bif-catalog-download.test.mjs
       - name: Focused metadata, diagnostics, and Sunburst regressions
         run: node --test tests/maestro-metadata-diagnostics-sunburst-contract.test.mjs
       - name: View ownership, Record RDFa, and Derived Facet error regressions

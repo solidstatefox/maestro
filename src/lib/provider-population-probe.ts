@@ -7,6 +7,9 @@ import { maestroQueryFetch } from "@/lib/client-query-cache";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
 import { isBoundedReadOnlySparql } from "@/lib/sparql-read-guard";
 import { browserLog } from "@/lib/maestro-client-logging";
+import { canonicalQueryIdentityXml } from "@/lib/query-identity";
+import { personalContext } from "@/lib/client-personal-sparql";
+import { personalShaclCacheScope } from "@/lib/shacl-prepared-cache";
 
 /** A shape-authored runtime must have at least one matching focus resource.
  * The same provider query stylesheet supplies the WHERE constraints as its
@@ -14,7 +17,7 @@ import { browserLog } from "@/lib/maestro-client-logging";
  * not move the live view or change its graph. The bounded existence SELECT
  * uses the existing Results transport, which preserves Anytime evidence.
  * No coordinates or provider identifiers are hardcoded in the host. */
-export async function probeProviderPopulation(
+async function probeProviderPopulationUncached(
   queryXml: string, shapeUri: string, stylesheet: string, providerUri: string, signal?: AbortSignal, operationClockId?: string,
 ): Promise<boolean> {
   try {
@@ -48,4 +51,47 @@ export async function probeProviderPopulation(
     browserLog.warn("perspective.eligibility.failed", { providerUri, error: error instanceof Error ? error.message : String(error) });
     return false;
   }
+}
+
+
+type PopulationProbeCacheEntry = { value: boolean; expiresAt: number };
+const populationProbeCache = new Map<string, PopulationProbeCacheEntry>();
+const POPULATION_PROBE_CACHE_LIMIT = 64;
+
+/** Reuse a completed provider applicability probe only for the same personal
+ * graph/session, canonical FCT query, provider, shape and executable template.
+ * Positive witnesses live for one minute; negative results are short-lived
+ * because remote graph contents can change independently of the FCT document. */
+export async function probeProviderPopulation(
+  queryXml: string, shapeUri: string, stylesheet: string, providerUri: string, signal?: AbortSignal, operationClockId?: string,
+): Promise<boolean> {
+  signal?.throwIfAborted();
+  const snapshot = snapshotFctQueryXml(queryXml, "data");
+  const addr = fctQueryExecutionAddress(snapshot);
+  if (!addr) return false;
+  const personal = await personalContext();
+  const key = JSON.stringify([
+    personalShaclCacheScope(personal), personal.addr, addr,
+    canonicalQueryIdentityXml(queryXml), providerUri, shapeUri, stylesheet,
+  ]);
+  const now = Date.now();
+  const cached = populationProbeCache.get(key);
+  if (cached && cached.expiresAt > now) {
+    populationProbeCache.delete(key);
+    populationProbeCache.set(key, cached);
+    return cached.value;
+  }
+  if (cached) populationProbeCache.delete(key);
+  const value = await probeProviderPopulationUncached(queryXml, shapeUri, stylesheet, providerUri, signal, operationClockId);
+  signal?.throwIfAborted();
+  populationProbeCache.set(key, { value, expiresAt: now + (value ? 60_000 : 5_000) });
+  while (populationProbeCache.size > POPULATION_PROBE_CACHE_LIMIT)
+    populationProbeCache.delete(populationProbeCache.keys().next().value!);
+  return value;
+}
+
+function clearPopulationProbeCache() { populationProbeCache.clear(); }
+if (typeof window !== "undefined") {
+  window.addEventListener("maestro:personal-session-cleared", clearPopulationProbeCache);
+  window.addEventListener("maestro:auth-bootstrap-updated", clearPopulationProbeCache);
 }

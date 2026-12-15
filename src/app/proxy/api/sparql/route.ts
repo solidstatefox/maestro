@@ -318,7 +318,7 @@ function safeEndpointForDiagnostics(endpoint: string): string {
 }
 
 async function handlePost(request: Request) {
-  logProxyCaller(request, "sparql.POST");
+  await logProxyCaller(request, "sparql.POST");
   let diagnosticEndpoint = "";
   let diagnosticOperation = "parse request";
   let diagnosticQuery = "";

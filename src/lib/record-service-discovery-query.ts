@@ -1,5 +1,5 @@
-/** Build bounded RDF service discovery SELECTs for the generic SPARQL gateway.
 // TODO(MAESTRO-POLICY-OUTLIER-RECORD-SERVICES): Revisit service-operation discovery separately; its endpoint/operation contract is not generic provider lookup.
+/** Build bounded RDF service discovery SELECTs for the generic SPARQL gateway.
  * No service/operation execution takes place here. The gateway remains the
  * authority for endpoint authorization, query limits and read-only execution.
  */

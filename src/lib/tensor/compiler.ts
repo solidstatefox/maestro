@@ -29,13 +29,17 @@ const truth = (v:string|undefined) => ["true","yes","1"].includes((v??"").toLowe
 const error = (s:string):never => {throw new Error(`Tensor compiler: ${s}`);};
 const iri = (s:string) => /^[A-Za-z][A-Za-z0-9+.-]*:[^\s<>"{}|^`\\\u0000-\u0020]*$/.test(s);
 const bnode = (id:string,scope:string):SankeyTerm => ({type:"bnode",value:id,scope});
-export function prototypeTerm(n:FctQueryNode):SankeyTerm {
+export function prototypeTerm(n:FctQueryNode, resolveIri:(value:string,nodeId?:string)=>string=(value)=>value):SankeyTerm {
   const a=n.attributes, value=n.text??"", dt=(a.datatype??"").trim(), lang=(a["xml:lang"]??a.lang??"").trim().toLowerCase();
   if (a.from!==undefined||a.fromView!==undefined||a.rangeStart!==undefined||a.rangeEnd!==undefined||a.coerce||!(["","=","eq","equal"].includes((a.op??"").toLowerCase()))) error(`non-constant value ${n.id} cannot be a prototype feature`);
-  if (["uri","url"].includes(dt.toLowerCase())) {if(!iri(value.trim())||lang) error(`invalid prototype IRI ${n.id}`);return {type:"uri",value:value.trim()};}
+  if (["uri","url"].includes(dt.toLowerCase())) {
+    const resolved=resolveIri(value.trim(),n.id);
+    if(!iri(resolved)||lang) error(`invalid prototype IRI ${n.id}`);
+    return {type:"uri",value:resolved};
+  }
   if (["bnode","blank-node","blank","blanknode"].includes(dt.toLowerCase())) error(`response-local blank node ${n.id} cannot be persisted as a prototype; use a structural prototype`);
   if(lang&&!/^[a-z]+(?:-[a-z0-9]+)*$/.test(lang)) error(`invalid language ${n.id}`);
-  const datatype=lang?RDF+"langString":!dt||["string","literal","plainstring","http://www.openlinksw.com/schemas/facets/dtp/plainstring"].includes(dt.toLowerCase())?XSD+"string":nativeTypes.has(dt)?XSD+dt:dt;
+  const datatype=lang?RDF+"langString":!dt||["string","literal","plainstring","http://www.openlinksw.com/schemas/facets/dtp/plainstring"].includes(dt.toLowerCase())?XSD+"string":nativeTypes.has(dt)?XSD+dt:resolveIri(dt,n.id);
   if(!iri(datatype)) error(`invalid prototype datatype ${n.id}`);
   return {type:"literal",value,datatype,...(lang?{lang}:{})};
 }
@@ -106,14 +110,14 @@ export function compileTensorAuthoring(tree:FctQueryTree, registry:TensorCatalog
       if(n.name==="value"){
         if(n.children.length) error(`unexpected value children ${n.id}`);
         if(n.attributes.enabled==="false"||!prototypeIds.has(n.id)){continue;}
-        const term=prototypeTerm(n);terms.push({id:n.id,term,provenance:"metric",...(n.attributes.uid?{unionId:n.attributes.uid}:{})});continue;
+        const term=prototypeTerm(n,resolveFunctionIri);terms.push({id:n.id,term,provenance:"metric",...(n.attributes.uid?{unionId:n.attributes.uid}:{})});continue;
       }
       if(relation(n)){
         const axis=axisChild(n);
         const prototypeIds=relaxedValueIds(n);
         const child=visit(n.children,false,prototypeIds);
         const compulsory=eligibleRelationship(n)?compulsoryValues(n).filter(v=>!prototypeIds.has(v.id)):[];
-        const hardTerms=compulsory.map(v=>({id:v.id,term:prototypeTerm(v),unionId:v.attributes.uid,provenance:"query-tree" as const,...(compulsory.length>1||child.terms.length>0?{exactAlternative:true}:{})}));
+        const hardTerms=compulsory.map(v=>({id:v.id,term:prototypeTerm(v,resolveFunctionIri),unionId:v.attributes.uid,provenance:"query-tree" as const,...(compulsory.length>1||child.terms.length>0?{exactAlternative:true}:{})}));
         const scoring=child.terms.length>0||child.axes.length>0||hardTerms.length>0;
         // Compulsory evidence is an ordinary Tensor feature; only its provenance differs.
         const seenWeights=new Set<string>();

@@ -3,92 +3,32 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/7cbef1b27f70953b288fcf50792ef00f22129ed0/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/e82134530edbe492ea27ca3c0448a22b5b7003c1/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/7cbef1b27f70953b288fcf50792ef00f22129ed0/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/7cbef1b27f70953b288fcf50792ef00f22129ed0> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/e82134530edbe492ea27ca3c0448a22b5b7003c1/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/e82134530edbe492ea27ca3c0448a22b5b7003c1> .
 
-<https://maestro.openlinksw.com/source/file/7cbef1b27f70953b288fcf50792ef00f22129ed0/src/lib/client-sparql-builder-catalogue.ts> a schema:SoftwareSourceCode ;
-  schema:name "client-sparql-builder-catalogue.ts" ;
-  maestro:sourcePath "src/lib/client-sparql-builder-catalogue.ts" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/7cbef1b27f70953b288fcf50792ef00f22129ed0> ;
-  maestro:sha256 "774f2a9e7d4cf337586b62dc26549fcef405bc2425f7c0aaff49791cad97336e" ;
-  maestro:byteLength "12848"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "158"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/7cbef1b27f70953b288fcf50792ef00f22129ed0/lib> .
-
-<https://maestro.openlinksw.com/source/directory/7cbef1b27f70953b288fcf50792ef00f22129ed0/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/7cbef1b27f70953b288fcf50792ef00f22129ed0/src/lib/client-sparql-builder-catalogue.ts> .
-<https://maestro.openlinksw.com/source/file/7cbef1b27f70953b288fcf50792ef00f22129ed0/src/lib/fct-count-sparql.ts> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/e82134530edbe492ea27ca3c0448a22b5b7003c1/src/lib/fct-count-sparql.ts> a schema:SoftwareSourceCode ;
   schema:name "fct-count-sparql.ts" ;
   maestro:sourcePath "src/lib/fct-count-sparql.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/7cbef1b27f70953b288fcf50792ef00f22129ed0> ;
-  maestro:sha256 "e10536de0930ba8bfb46de308bb908a4206779a7d61de9f671d57ff800ea2776" ;
-  maestro:byteLength "41782"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "657"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/7cbef1b27f70953b288fcf50792ef00f22129ed0/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/e82134530edbe492ea27ca3c0448a22b5b7003c1> ;
+  maestro:sha256 "8d1078b69aabf56c7cb5de7ffb7538d489682b9dca19ac50130eb20aca295be2" ;
+  maestro:byteLength "41857"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "658"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/e82134530edbe492ea27ca3c0448a22b5b7003c1/lib> .
 
-<https://maestro.openlinksw.com/source/directory/7cbef1b27f70953b288fcf50792ef00f22129ed0/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/7cbef1b27f70953b288fcf50792ef00f22129ed0/src/lib/fct-count-sparql.ts> .
-<https://maestro.openlinksw.com/source/file/7cbef1b27f70953b288fcf50792ef00f22129ed0/src/lib/fct-sparql-translator.ts> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/directory/e82134530edbe492ea27ca3c0448a22b5b7003c1/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/e82134530edbe492ea27ca3c0448a22b5b7003c1/src/lib/fct-count-sparql.ts> .
+<https://maestro.openlinksw.com/source/file/e82134530edbe492ea27ca3c0448a22b5b7003c1/src/lib/fct-sparql-translator.ts> a schema:SoftwareSourceCode ;
   schema:name "fct-sparql-translator.ts" ;
   maestro:sourcePath "src/lib/fct-sparql-translator.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/7cbef1b27f70953b288fcf50792ef00f22129ed0> ;
-  maestro:sha256 "ece5900258129637e0420c4a5c6e561b0b6703be0322220c0e52e8613a70ab7b" ;
-  maestro:byteLength "194761"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "2913"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/7cbef1b27f70953b288fcf50792ef00f22129ed0/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/e82134530edbe492ea27ca3c0448a22b5b7003c1> ;
+  maestro:sha256 "f9042d185626177dd961d177d0ad4980907a0787497936b04a84f65704938c37" ;
+  maestro:byteLength "194840"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "2914"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/e82134530edbe492ea27ca3c0448a22b5b7003c1/lib> .
 
-<https://maestro.openlinksw.com/source/directory/7cbef1b27f70953b288fcf50792ef00f22129ed0/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/7cbef1b27f70953b288fcf50792ef00f22129ed0/src/lib/fct-sparql-translator.ts> .
-<https://maestro.openlinksw.com/source/file/7cbef1b27f70953b288fcf50792ef00f22129ed0/src/lib/sparql-builder-catalogue-store.ts> a schema:SoftwareSourceCode ;
-  schema:name "sparql-builder-catalogue-store.ts" ;
-  maestro:sourcePath "src/lib/sparql-builder-catalogue-store.ts" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/7cbef1b27f70953b288fcf50792ef00f22129ed0> ;
-  maestro:sha256 "92ef28bdfd127075bbc216ae14011aa5192f453858e236b6fd73be527dea8030" ;
-  maestro:byteLength "1609"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "25"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/7cbef1b27f70953b288fcf50792ef00f22129ed0/lib> .
-
-<https://maestro.openlinksw.com/source/directory/7cbef1b27f70953b288fcf50792ef00f22129ed0/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/7cbef1b27f70953b288fcf50792ef00f22129ed0/src/lib/sparql-builder-catalogue-store.ts> .
-<https://maestro.openlinksw.com/source/file/7cbef1b27f70953b288fcf50792ef00f22129ed0/src/lib/sparql-builder.ts> a schema:SoftwareSourceCode ;
-  schema:name "sparql-builder.ts" ;
-  maestro:sourcePath "src/lib/sparql-builder.ts" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/7cbef1b27f70953b288fcf50792ef00f22129ed0> ;
-  maestro:sha256 "0a64e1bb01a237a5ba4ea43506f0bbee40c0c749cbc1bd4126178e8b753ab407" ;
-  maestro:byteLength "10538"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "174"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/7cbef1b27f70953b288fcf50792ef00f22129ed0/lib> .
-
-<https://maestro.openlinksw.com/source/directory/7cbef1b27f70953b288fcf50792ef00f22129ed0/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/7cbef1b27f70953b288fcf50792ef00f22129ed0/src/lib/sparql-builder.ts> .
-<https://maestro.openlinksw.com/source/file/7cbef1b27f70953b288fcf50792ef00f22129ed0/src/lib/sparql-fragment-factories.ts> a schema:SoftwareSourceCode ;
-  schema:name "sparql-fragment-factories.ts" ;
-  maestro:sourcePath "src/lib/sparql-fragment-factories.ts" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/7cbef1b27f70953b288fcf50792ef00f22129ed0> ;
-  maestro:sha256 "85aa38b9e157bcb1b507081fe8b42d334e6ea18b44071c6d4e71a8043cdd2ed4" ;
-  maestro:byteLength "3554"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "65"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/7cbef1b27f70953b288fcf50792ef00f22129ed0/lib> .
-
-<https://maestro.openlinksw.com/source/directory/7cbef1b27f70953b288fcf50792ef00f22129ed0/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/7cbef1b27f70953b288fcf50792ef00f22129ed0/src/lib/sparql-fragment-factories.ts> .
-<https://maestro.openlinksw.com/source/file/7cbef1b27f70953b288fcf50792ef00f22129ed0/src/lib/uri-autocomplete-query.ts> a schema:SoftwareSourceCode ;
-  schema:name "uri-autocomplete-query.ts" ;
-  maestro:sourcePath "src/lib/uri-autocomplete-query.ts" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/7cbef1b27f70953b288fcf50792ef00f22129ed0> ;
-  maestro:sha256 "bbde7cd363a3a17c209aa7b014f1299fd01897df7f2e7e5a03a6ff63e51af38d" ;
-  maestro:byteLength "4629"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "87"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/7cbef1b27f70953b288fcf50792ef00f22129ed0/lib> .
-
-<https://maestro.openlinksw.com/source/directory/7cbef1b27f70953b288fcf50792ef00f22129ed0/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/7cbef1b27f70953b288fcf50792ef00f22129ed0/src/lib/uri-autocomplete-query.ts> .
+<https://maestro.openlinksw.com/source/directory/e82134530edbe492ea27ca3c0448a22b5b7003c1/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/e82134530edbe492ea27ca3c0448a22b5b7003c1/src/lib/fct-sparql-translator.ts> .

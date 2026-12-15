@@ -76,7 +76,7 @@ test('one changed slot uses ground DELETE DATA and INSERT DATA; unchanged blank-
  const want=[triple(shape,prop,blank('local')), {subject:blank('local'),predicate:named(path),object:named('urn:seed:path')},triple(provider,icon,lit('diagram-sankey'))];
  plan.documents[0].triples=want;
  const actual=[triple(shape,prop,blank('remote')), {subject:blank('remote'),predicate:named(path),object:named('urn:seed:path')},triple(provider,icon,lit('old')),triple(provider,'urn:user:note',lit('preserve'))];
- const result=f.api.managedSeedUpdates(plan,base+'/builder',snapshot(actual));
+ const result=f.api.managedSeedUpdates(plan,graph,snapshot(actual));
  assert.equal(result.deletes.length,1);assert.equal(result.inserts.length,1);assert.match(result.deletes[0],/^DELETE DATA/);assert.match(result.deletes[0],/"old"/);assert.match(result.inserts[0],/"diagram-sankey"/);
  for(const q of [...result.deletes,...result.inserts]){assert.doesNotMatch(q,/shacl#property|shacl#path|urn:user:note|UNION|VALUES/);}
 });
@@ -208,7 +208,7 @@ test('builder seed removes renamed template resources but preserves external gra
   triple(old,ns+'default',lit('true')),
   triple('urn:user:custom',rdf+'type',named(ns+'Template')),
  ];
- const result=f.api.managedSeedUpdates(plan,graph,snapshot(actual));
+ const result=f.api.managedSeedUpdates(plan,base+'/builder',snapshot(actual));
  const deletes=result.deletes.join('\\n'),inserts=result.inserts.join('\\n');
  assert.match(deletes,/TextMatchPortable/);
  assert.match(deletes,/buildTextMatch/);

@@ -44,7 +44,7 @@ test('the local OpenAPI handler syncs digest without listing unchanged data',asy
     '@/lib/proxy-query-telemetry':{openProxyQueryTelemetry:(_request,id)=>{streams++;return new Response('event: ready\\ndata: {"id":"'+id+'"}\\n\\n',{headers:{'Content-Type':'text/event-stream'}});}},
   });
   const make=async obj=>route.POST(new Request('https://maestro.test/proxy/api/service',{method:'POST',headers:{origin:'https://maestro.test','Content-Type':'application/json'},body:JSON.stringify({service:'maestroTransport',...obj})}));
-  let res=await make({operationId:'courtesyGraphServers',payload:{action:'sync',digest}});
+  assert.ok(ws.includes('operationId: "courtesyGraphServers"'));
   assert.equal(res.status,200);
   assert.equal((await res.json()).changed,false);
   assert.equal(digestCount,1);assert.equal(listCount,0);

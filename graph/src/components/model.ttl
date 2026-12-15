@@ -1,0 +1,46 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix schema: <https://schema.org/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
+
+<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/components> a prov:Collection, schema:DataCatalog ;
+  maestro:sourceDirectory "src/components" ;
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/components> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> .
+
+<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/components/maestro-analysis-data-table.tsx> a schema:SoftwareSourceCode ;
+  schema:name "maestro-analysis-data-table.tsx" ;
+  maestro:sourcePath "src/components/maestro-analysis-data-table.tsx" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript JSX" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
+  maestro:sha256 "39a2948c161dd2e66a4d81001ec762394177dfc8b6d4c6d493dcc554125382af" ;
+  maestro:byteLength "18747"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "267"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/components> .
+
+<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/components> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/components/maestro-analysis-data-table.tsx> .
+<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/components/theme-provider.tsx> a schema:SoftwareSourceCode ;
+  schema:name "theme-provider.tsx" ;
+  maestro:sourcePath "src/components/theme-provider.tsx" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript JSX" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
+  maestro:sha256 "d245576ce4d3d3f64286b679e7683e9fc7f7138ae0b06cffdbc1eaa0d94adc77" ;
+  maestro:byteLength "5602"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "127"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/components> .
+
+<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/components> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/components/theme-provider.tsx> .
+<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/components/theme-toggle.tsx> a schema:SoftwareSourceCode ;
+  schema:name "theme-toggle.tsx" ;
+  maestro:sourcePath "src/components/theme-toggle.tsx" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript JSX" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
+  maestro:sha256 "2f4adce4c9657c0b92b4aeaa00c7e49322ee619becfa12a26d9a464c265e2a91" ;
+  maestro:byteLength "10108"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "161"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/components> .
+
+<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/components> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/components/theme-toggle.tsx> .

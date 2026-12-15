@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/4fcff314a9a703e56d9e3f3dbe68a12619346c72/canvas> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/4fcff314a9a703e56d9e3f3dbe68a12619346c72/canvas> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/4fcff314a9a703e56d9e3f3dbe68a12619346c72> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> .
 
-<https://maestro.openlinksw.com/source/file/4fcff314a9a703e56d9e3f3dbe68a12619346c72/src/canvas/workspace.tsx> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/workspace.tsx> a schema:SoftwareSourceCode ;
   schema:name "workspace.tsx" ;
   maestro:sourcePath "src/canvas/workspace.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/4fcff314a9a703e56d9e3f3dbe68a12619346c72> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
   maestro:sha256 "306875266a928286afa0903642fc7aa78540440967e5495273b881e39f595f19" ;
   maestro:byteLength "49252"^^<http://www.w3.org/2001/XMLSchema#integer> ;
   maestro:lineCount "1033"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/4fcff314a9a703e56d9e3f3dbe68a12619346c72/canvas> .
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas> .
 
-<https://maestro.openlinksw.com/source/directory/4fcff314a9a703e56d9e3f3dbe68a12619346c72/canvas> prov:hadMember <https://maestro.openlinksw.com/source/file/4fcff314a9a703e56d9e3f3dbe68a12619346c72/src/canvas/workspace.tsx> .
+<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/workspace.tsx> .

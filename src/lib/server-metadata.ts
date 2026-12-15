@@ -751,10 +751,29 @@ export async function storeGraphServerMetadata(metadata: GraphServerMetadata, si
   // A page refresh or remote-store interruption must not discard a successful
   // introspection before the durable local cache has been populated.
   rememberGraphServerMetadata(metadata);
+  const storageKey = graphServerMetadataStorageKey(metadata.endpoint);
+  const encoded = encodePersistedMetadata(metadata);
   try {
     await retryMetadataOperation(() =>
-      maestroStorageSetPersistent(graphServerMetadataStorageKey(metadata.endpoint), encodePersistedMetadata(metadata), true), signal);
+      maestroStorageSetPersistent(storageKey, encoded, true), signal);
+    // maestroStorageSetPersistent resolves only after the IndexedDB transaction commits.
+    console.info("[Maestro GraphServerMetadata IndexedDB] write-success", {
+      endpoint: metadata.endpoint,
+      indexedDbKey: storageKey,
+      storedLength: encoded.length,
+      metadataDigest: metadata.metadataDigest,
+      bifComplete: metadata.bif.complete,
+      bifFunctionCount: metadata.bif.functionCount,
+    });
   } catch (error) {
+    console.error("[Maestro GraphServerMetadata IndexedDB] write-failed", {
+      endpoint: metadata.endpoint,
+      indexedDbKey: storageKey,
+      storedLength: encoded.length,
+      metadataDigest: metadata.metadataDigest,
+      aborted: signal.aborted,
+      error: error instanceof Error ? error.message : String(error),
+    });
     if (signal.aborted) throw error;
     // IndexedDB is a cache tier; a failure must not discard valid live metadata.
   }
@@ -867,8 +886,26 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
     }
     requestSignal.throwIfAborted();
     onPhase?.("Discovering Graph Server metadata through the proxy");
-    const discovered = await introspectGraphServerMetadata(key, requestSignal, transport,
-      onSoftware, onBifProgress, onBifBatchError, requestTimeoutMs);
+    let discovered: GraphServerMetadata;
+    try {
+      discovered = await introspectGraphServerMetadata(key, requestSignal, transport,
+        onSoftware, onBifProgress, onBifBatchError, requestTimeoutMs);
+    } catch (error) {
+      console.error("[Maestro GraphServerMetadata] discovery-failed", {
+        endpoint: key,
+        aborted: requestSignal.aborted,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw error;
+    }
+    console.info("[Maestro GraphServerMetadata] discovery-complete", {
+      endpoint: key,
+      metadataDigest: discovered.metadataDigest,
+      software: discovered.software.product,
+      bifComplete: discovered.bif.complete,
+      bifFunctionCount: discovered.bif.functionCount,
+      bifRegistryFunctionCount: discovered.bif.registryFunctionCount ?? null,
+    });
     requestSignal.throwIfAborted();
     await storeGraphServerMetadata(discovered, requestSignal, scope, true);
     return discovered;

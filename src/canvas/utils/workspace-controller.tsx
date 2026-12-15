@@ -146,7 +146,7 @@ import { LIST_VALUES_MAX_RESOURCES } from "@/lib/list-values-transport";
 import { listValuesProjectionSparql } from "@/lib/list-values-inspector";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { rememberNamespaceMetadata, rememberShortforms, setNamespacePrefixSource, setObservationQueryAddr, toLabel, knownUriLabel, loadSharedUriLabels, subscribeUriLabels, getUriLabelRevision } from "@/lib/uri-labels";
+import { rememberNamespaceMetadata, rememberShortforms, setNamespacePrefixSource, toLabel, knownUriLabel, loadSharedUriLabels, subscribeUriLabels, getUriLabelRevision } from "@/lib/uri-labels";
 import { proxyDebugFingerprint, proxyDebugHeaders } from "@/lib/proxy-debug";
 import { registerMaestroQueryWorkspace } from "@/lib/client-query-cache";
 import { browseFallbackUiState, decideRestoredViewEntry, decideRestoredViewStartup, restoredViewDestinationPath, savedRibbonLabel } from "@/lib/app-lifecycle/restored-view-entry";
@@ -3498,9 +3498,6 @@ useEffect(() => {
   const graphAddress = queryTree.attributes.addr ?? "";
   const graphSeparator = graphAddress.indexOf("@");
   const graphAlreadySelected = graphSeparator > 0 && Boolean(graphAddress.slice(0, graphSeparator).trim());
-  useEffect(() => {
-    setObservationQueryAddr(queryTree.attributes.addr ?? "");
-  }, [queryTree.attributes.addr]);
   // Reuse the existing canonical query identity, which excludes pagination.
   // Results page changes must not restart a potentially expensive graph probe.
   const graphProbeIdentity = `${canonicalQueryIdentityXml(populationExecutionXml)}\u0000${queryGraphServer ?? ""}\u0000${queryRefreshRevision}`;

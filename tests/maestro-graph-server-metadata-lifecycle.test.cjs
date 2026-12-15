@@ -84,6 +84,10 @@ test("graph metadata schema v4 invalidates old endpoint classifications and requ
   assert.ok(metadata.includes("Response body:"));
 });
 
+test("unchanged explicit metadata refresh still repairs the durable IndexedDB cache", () => {
+  assert.match(metadata, /previous\\?\\.responseDigest===refreshed\\.responseDigest[\\s\\S]*?storeGraphServerMetadata\\(refreshed, signal, scope, false\\)/);
+});
+
 test("GraphDB SYSINFO SI_has_Revision supplies the displayed version and build", () => {
   const compiled = ts.transpileModule(identification, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },

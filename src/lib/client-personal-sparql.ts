@@ -20,6 +20,7 @@ export type PersonalObservationOperation =
   | { type: "recordLocatedPage"; hash: string; uris: readonly string[]; executionTime: string }
   | { type: "setRecordStatus"; hash: string; uri: string; status: "Starred" | "Seen"; enabled: boolean }
   | { type: "setHidden"; uri: string; enabled: boolean };
+  | { type: "recordGraphServerStatusBatch"; observations: readonly { id: string; endpoint: string; created: string; state: "ok" | "degraded" | "server-error" | "http-error" | "timeout" | "unreachable" | "probe-error"; status: number | null }[] };
 /** Explicit caller authority. Initialization is owned by the session XState
  * actor, not a foreground Browse/View/Analyze query. It must carry that
  * actor's cancellation signal and may not borrow a view token. */
@@ -164,9 +165,12 @@ export async function writePersonalObservationOperation(
   bookmarkQueryXml: string | undefined,
   requestSource: string,
   operationClockId?: string,
+  expectedSession?: PersonalAuthSession,
+  scope: MaestroQueryScope | undefined = { tab: "personal", ribbon: "session" },
 ): Promise<void> {
   const ctx = await personalContext();
-  if (operation.type !== "recordLocatedPage") {
+  if (expectedSession && ctx.session !== expectedSession) throw new Error("Personal user session changed.");
+  if (operation.type === "setRecordStatus" || operation.type === "setHidden") {
     if (!bookmarkQueryXml) throw new Error("Bookmark the live FCT query before modifying Status.");
     const { isClientQueryBookmarked } = await import("@/lib/client-provider-provenance");
     if (!await isClientQueryBookmarked(bookmarkQueryXml, signal))
@@ -177,7 +181,7 @@ export async function writePersonalObservationOperation(
     personalWrite: true,
     observationOperation: operation,
     ...(bookmarkQueryXml ? { bookmarkQueryXml } : {}),
-  }, signal, requestSource, ctx.session, "view", { tab: "personal", ribbon: "session" },
+  }, signal, requestSource, ctx.session, "view", scope,
   false, undefined, undefined, operationClockId);
 }
 

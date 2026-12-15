@@ -287,3 +287,22 @@ test("stale presentation cleanup after coordinator restart cannot message a stop
   hideNew();assert.equal(c.isScopeReady("record"),false);
  }finally{c.stop();}
 });
+
+
+test("View Perspectives admission uses its own History-provider discovery, not Query-context inspector state",()=>{
+ const c=createMaestroQueryViewCoordinator();c.start();
+ try{
+  c.select({...c.getSelection(),tab:"view",viewPanel:"perspectives",selectedViewUri:"urn:resemblance"});
+  c.observeAccess(account);
+  // The Query-context validator is intentionally inactive on the Perspectives
+  // ribbon. Its idle state must not erase otherwise-positive provider evidence.
+  observe(c,{contextPhase:"idle",contextLoading:false});
+  assert.ok(c.getSnapshot().matches({foreground:"axis"}));
+  assert.equal(selectForegroundCapabilities(c.getSnapshot()).axis,true);
+  // Even if the inspector is independently validating, it does not own the
+  // provider's eligibility or revoke the Perspective discovery lease.
+  observe(c,{contextPhase:"loading",contextLoading:true});
+  assert.ok(c.getSnapshot().matches({foreground:"axis"}));
+  assert.equal(selectForegroundCapabilities(c.getSnapshot()).axis,true);
+ }finally{c.stop();}
+});

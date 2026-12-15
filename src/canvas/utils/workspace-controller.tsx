@@ -39,6 +39,7 @@ import { NODE_ANALYTICS_ANALYSIS_URI } from "@/lib/overview-analytics-ids";
 import { OVERVIEW_PERSPECTIVE_URI } from "@/lib/overview-metrics";
 import { selectProviderCatalog } from "@/lib/app-lifecycle/provider-catalog";
 import { createMaestroQueryContextController, selectQueryContext } from "@/lib/app-lifecycle/query-context";
+import { discoverCurrentHistoryQueryProviders } from "@/lib/client-query-shacl";
 import { BUILTIN_ANALYSES, mergeAnalysisDiscoveryItems } from "@/lib/builtin-analyses";
 import { createMaestroAnalyzeDiscoveryController } from "@/lib/app-lifecycle/analyze-discovery";
 import { BoundedValueCache } from "@/lib/bounded-value-cache";
@@ -10175,7 +10176,7 @@ useEffect(() => {
   useEffect(()=>{
     if (operations.controller.getSnapshot().query.globallyCancelled) {queryContextController.clear();return;}
     if (!queryContextKey || !currentHistoryQueryId){queryContextController.clear();return;}
-    queryContextController.validate(queryContextKey,currentHistoryQueryId,queryXml);
+    queryContextController.validate(queryContextKey,currentHistoryQueryId,queryXml,policyApprovalRevision);
   },[queryContextController,queryContextKey,currentHistoryQueryId,queryXml,operations.snapshot.query.globallyCancelled]);
   const queryContextReady = queryContext.ready;
   const queryMatchedProvidersKey = [...queryContext.matchedProviders].sort().join("\u0000");
@@ -10200,7 +10201,7 @@ useEffect(() => {
   // executing an empty-class discovery and then cancelling/repeating it.
   const categoryEvidenceReady = classFacetsResultKey === categoryFacetScopeKey;
   const perspectiveScope = JSON.stringify([queryXml, queryRefreshRevision, accessSessionKey, policyApprovalRevision, currentHistoryQueryId, ribbonDiscoveryLimits.perspectives]);
-  const viewDiscoveryScope = JSON.stringify([perspectiveScope, viewClassKey, categoryFacetScopeKey, queryMatchedProvidersKey]);
+  const viewDiscoveryScope = JSON.stringify([perspectiveScope, viewClassKey, categoryFacetScopeKey]);
   // The ribbon and foreground admission project the same confirmed XState
   // collection. Bootstrap registry hints are not contextual eligibility.
   const discoveredViews: DiscoveredView[] = [...selectEligiblePerspectives(viewActorSnapshot,perspectiveScope)];
@@ -10230,11 +10231,9 @@ useEffect(() => {
   const perspectivePrerequisiteError = personalPoliciesSeedError || perspectiveHistoryError ||
     (operations.execution.queryPhase === "failed" ? searchError || "Results query failed." : "") ||
     (categoryEvidenceReady && classFacetError ? `Categories: ${classFacetError}` : "") ||
-    queryContext.error || (queryContext.phase === "blocked" ? queryContext.report?.message ?? "Query context validation failed." : "") ||
-    (queryContext.phase === "timedOut" ? "Query context validation timed out." : "");
+    "";
   const perspectivePrerequisiteWaiting = !personalStoreReady ? "Waiting for Personal Graph" : !personalPoliciesReady ? "Waiting for personal policies" :
-    !categoryEvidenceReady ? "Waiting for Categories" : !currentHistoryQueryId ? (rootSearchExpanded ? "Close root search to commit History visit" : "Waiting for current History visit") :
-    !queryContext.ready ? "Validating query context" : "";
+    !categoryEvidenceReady ? "Waiting for Categories" : !currentHistoryQueryId ? (rootSearchExpanded ? "Close root search to commit History visit" : "Waiting for current History visit") : "";
   const discoverySettled = viewDiscoveryMatches && ["ready", "failed", "cancelled", "timedOut", "partial"].includes(String(viewDiscoverySnapshot.value));
   useEffect(() => {
     if (urlStateInitialized && perspectiveActive && discoverySettled && personalPerspectiveFromUri(selectedViewUri) && !personalPerspectiveMatchesQuery(selectedViewUri, queryTree)) setSelectedViewUri("");
@@ -10245,8 +10244,7 @@ useEffect(() => {
     if (perspectivePrerequisiteError) { viewDiscoveryController.block(viewDiscoveryScope,perspectivePrerequisiteError); return; }
     if (perspectivePrerequisiteWaiting) { viewDiscoveryController.wait(viewDiscoveryScope,perspectivePrerequisiteWaiting); return; }
     const classes = JSON.parse(viewClassKey) as string[];
-    viewDiscoveryController.discover(viewDiscoveryScope, (signal, operationClockId) =>
-      discoverViews(classes, signal, queryMatchedProvidersKey.split("\u0000").filter(Boolean), queryXml,ribbonDiscoveryLimits.perspectives,stage=>viewDiscoveryController.stage(viewDiscoveryScope,stage,signal),operationClockId));
+    viewDiscoveryController.discover(viewDiscoveryScope, async (signal, operationClockId) => { const contextual=await discoverCurrentHistoryQueryProviders(currentHistoryQueryId,queryXml,signal,operationClockId,policyApprovalRevision); signal.throwIfAborted(); return discoverViews(classes,signal,contextual.queryProviders,queryXml,ribbonDiscoveryLimits.perspectives,stage=>viewDiscoveryController.stage(viewDiscoveryScope,stage,signal),operationClockId); });
     // The actor owns invocation cancellation on a new key or explicit exit.
   }, [viewDiscoveryController, viewDiscoveryScope, viewClassKey, perspectiveActive, authSession, perspectivePrerequisiteWaiting, perspectivePrerequisiteError, queryXml, queryMatchedProvidersKey,ribbonDiscoveryLimits.perspectives,operations.snapshot.query.globallyCancelled]);
   const viewDiscoveryLoading = !operations.snapshot.query.globallyCancelled && perspectiveActive && personalStoreReady && !perspectivePrerequisiteError &&

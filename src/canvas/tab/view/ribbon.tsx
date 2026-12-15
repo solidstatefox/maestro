@@ -12,6 +12,7 @@ import { ProviderIcon } from "@/components/ui/provider-icon";
 import type { ProviderKind } from "@/lib/provider-catalog-xslt";
 import { createMaestroViewDiscoveryController } from "@/lib/app-lifecycle/view-discovery";
 import { discoverMatchedClientPerspectives, type ClientPerspective } from "@/lib/client-personal-perspectives";
+import { discoverCurrentHistoryQueryProviders } from "@/lib/client-query-shacl";
 import { personalPerspectiveFromUri } from "@/lib/personal-perspective-ids";
 import { foregroundSparqlTransport } from "@/lib/app-lifecycle/foreground-sparql";
 import { readHierarchyAvailability } from "@/lib/tree-perspective";
@@ -37,8 +38,9 @@ export interface ViewRibbonProps {
   queryXml: string;
   triggerUri: string;
   historyUri?: string;
+  policyApprovalRevision?: number;
 }
-export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredViews, viewProvider, setViewProvider, onSelectProvider, onFeaturesEntered, selectedViewUri, onSelectView, viewDiscoveryLoading, viewDiscoveryClock, viewDiscoveryError, viewDiscoveryWaiting, viewDiscoveryStage, queryClassUris, queryMatchedProviders = [], queryXml, triggerUri, historyUri }: ViewRibbonProps) {
+export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredViews, viewProvider, setViewProvider, onSelectProvider, onFeaturesEntered, selectedViewUri, onSelectView, viewDiscoveryLoading, viewDiscoveryClock, viewDiscoveryError, viewDiscoveryWaiting, viewDiscoveryStage, queryClassUris, queryMatchedProviders = [], queryXml, triggerUri, historyUri, policyApprovalRevision = 0 }: ViewRibbonProps) {
   const approvalSnapshot = useSyncExternalStore(pendingApprovalController.subscribe,
     pendingApprovalController.getSnapshot,pendingApprovalController.getSnapshot);
   const pendingByProvider = selectPendingApprovalBadge(approvalSnapshot).providersByKind;
@@ -69,18 +71,14 @@ export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredVie
   // for this exact History visit. Use that existing result, including when
   // the query has no root class. No timers or extra population probes.
   const contextualKey = useMemo(() => [...new Set(queryMatchedProviders)].sort().join("\n"), [queryMatchedProviders]);
-  const discoveryKey = [queryXml, triggerUri, historyUri ?? "", classKey, contextualKey].join("\u0000");
-  const hasPersonalPerspective = discoveredViews.some(view => Boolean(personalPerspectiveFromUri(view.uri)));
+  const discoveryKey = [queryXml,triggerUri,historyUri??"",classKey,contextualKey,policyApprovalRevision].join("\u0000");
   useEffect(() => {
     // Load personal View menu entries only while the Perspectives panel is
     // active, and only for the exact current FCT/History discovery key.
     if (viewPanel !== "perspectives") { personalDiscovery.inactive(); return; }
-    if (viewDiscoveryLoading) return;
-    if (!hasPersonalPerspective) { personalDiscovery.inactive(); return; }
-    personalDiscovery.discover(discoveryKey, signal => discoverMatchedClientPerspectives(
-      classKey ? classKey.split("\n") : [], queryXml, triggerUri, historyUri, signal,
-      contextualKey ? contextualKey.split("\n") : [], selectedViewUri));
-  }, [personalDiscovery, classKey, contextualKey, queryXml, triggerUri, historyUri, discoveryKey, viewPanel === "providers", viewDiscoveryLoading, hasPersonalPerspective, selectedViewUri]);
+    if (!historyUri || !queryXml.trim()) { personalDiscovery.inactive(); return; }
+    personalDiscovery.discover(discoveryKey, async signal => { const contextual=await discoverCurrentHistoryQueryProviders(historyUri,queryXml,signal,undefined,policyApprovalRevision); signal.throwIfAborted(); const providers=[...new Set([...contextual.queryProviders,...(contextualKey?contextualKey.split("\n"):[])])]; return discoverMatchedClientPerspectives(classKey?classKey.split("\n"):[],queryXml,triggerUri,historyUri,signal,providers,selectedViewUri); });
+  }, [personalDiscovery,classKey,contextualKey,queryXml,triggerUri,historyUri,discoveryKey,viewPanel,policyApprovalRevision,selectedViewUri]
   const personalDiscoveryError = personalSnapshot.context.key === discoveryKey && personalSnapshot.matches("failed") ? personalSnapshot.context.error : "";
   // Render the shared ribbon projection; the foreground actor validates execution.
   const visibleViews = [...new Map(discoveredViews.map(view => [view.uri, view])).values()];

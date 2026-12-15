@@ -4,21 +4,21 @@ import { assign, createActor, fromPromise, setup } from "xstate";
 import { validateCurrentHistoryQuery, type ValidatedHistoryQuery } from "@/lib/client-query-shacl";
 import { createMaestroOperationClock, type MaestroOperationClock } from "../maestro-query-execution-clock";
 
-type Context = { key:string; output:ValidatedHistoryQuery|null; error:string; historyId:string; queryXml:string; operationClockId:string };
-type Event = {type:"VALIDATE";key:string;historyId:string;queryXml:string;operationClockId:string} | {type:"CLEAR"} | {type:"RETRY";operationClockId:string};
-const empty=():Context=>({key:"",output:null,error:"",historyId:"",queryXml:"",operationClockId:""});
+type Context = { key:string; output:ValidatedHistoryQuery|null; error:string; historyId:string; queryXml:string; operationClockId:string; approvalRevision:number };
+type Event = {type:"VALIDATE";key:string;historyId:string;queryXml:string;operationClockId:string;approvalRevision:number} | {type:"CLEAR"} | {type:"RETRY";operationClockId:string};
+const empty=():Context=>({key:"",output:null,error:"",historyId:"",queryXml:"",operationClockId:"",approvalRevision:0});
 /** Validation is a prerequisite for ribbon provider discovery. Abort is owned by
  * the invoked XState actor, not a React timer or a second request controller. */
 export const maestroQueryContextMachine=setup({
   types:{context:{} as Context,events:{} as Event},
-  actors:{check:fromPromise(async ({input,signal}:{input:{historyId:string;queryXml:string;operationClockId:string};signal:AbortSignal})=>
-    runActorQuery("query-context",signal,owned=>validateCurrentHistoryQuery(input.historyId,input.queryXml,owned,input.operationClockId)))},
+  actors:{check:fromPromise(async ({input,signal}:{input:{historyId:string;queryXml:string;operationClockId:string;approvalRevision:number};signal:AbortSignal})=>
+    runActorQuery("query-context",signal,owned=>validateCurrentHistoryQuery(input.historyId,input.queryXml,owned,input.operationClockId,input.approvalRevision)))},
 }).createMachine({
   id:"maestro-query-context",initial:"idle",context:empty,
   on:{CLEAR:{target:".idle",actions:assign(empty)},VALIDATE:{guard:({context,event})=>context.key!==event.key,target:".validating",reenter:true,actions:assign(({event})=>
     ({...empty(),key:event.key,historyId:event.historyId,queryXml:event.queryXml,operationClockId:event.operationClockId}))}},
   states:{
-    idle:{},validating:{invoke:{src:"check",input:({context})=>({historyId:context.historyId,queryXml:context.queryXml,operationClockId:context.operationClockId}),
+    idle:{},validating:{invoke:{src:"check",input:({context})=>({historyId:context.historyId,queryXml:context.queryXml,operationClockId:context.operationClockId,approvalRevision:context.approvalRevision}),
       onDone:[{guard:({event})=>event.output.report.conforms,target:"ready",actions:assign(({event})=>({output:event.output,error:""}))},
         {target:"blocked",actions:assign(({event})=>({output:event.output,error:""}))}],
       onError:{target:"failed",actions:assign(({event})=>({output:null,error:event.error instanceof Error?event.error.message:String(event.error)}))},
@@ -34,7 +34,7 @@ export function createMaestroQueryContextController(){
   return {
     start(){if(actor)return;actor=fresh();sub=actor.subscribe(s=>{snapshot=s;if(String(s.value)!=="validating"){operationClock?.dispose();operationClock=null;}publish();});actor.start();},
     stop(){operationClock?.dispose();operationClock=null;sub?.unsubscribe();sub=null;actor?.stop();actor=null;snapshot=fresh().getSnapshot();publish();},
-    validate(key:string,historyId:string,queryXml:string){if(!actor||snapshot.context.key===key)return;operationClock?.dispose();operationClock=createMaestroOperationClock();actor?.send({type:"VALIDATE",key,historyId,queryXml,operationClockId:operationClock.id});},
+    validate(key:string,historyId:string,queryXml:string,approvalRevision=0){if(!actor||snapshot.context.key===key)return;operationClock?.dispose();operationClock=createMaestroOperationClock();actor?.send({type:"VALIDATE",key,historyId,queryXml,operationClockId:operationClock.id,approvalRevision});},
     clear(){operationClock?.dispose();operationClock=null;actor?.send({type:"CLEAR"});},
     retry(){if(!actor)return;operationClock?.dispose();operationClock=createMaestroOperationClock();actor.send({type:"RETRY",operationClockId:operationClock.id});},
     getClock:()=>operationClock,

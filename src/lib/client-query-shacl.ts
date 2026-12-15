@@ -5,7 +5,8 @@ import { GRAPH, resolveGraph } from "@/constants";
  * The Record validator uses the same rdf-validate-shacl processor and report
  * data contract; the visible report component is shared without duplication. */
 import rdf from "@zazuko/env";
-import { getPreparedShaclValidator, personalShaclCacheScope } from "@/lib/shacl-prepared-cache";
+import { validateWithPreparedShaclValidator, personalShaclCacheScope } from "@/lib/shacl-prepared-cache";
+import { getOrLoadPolicyRegistry } from "@/lib/policy-registry";
 import { Writer } from "n3";
 import { createBlankNodeLabelAllocator } from "@/lib/bnode";
 import { personalContext, selectPersonal, type PersonalContext } from "@/lib/client-personal-sparql";
@@ -44,7 +45,7 @@ function completeShape(rows:Map<string,ShapeRead>,shape:string):Row[]{
  * unsupported SHACL-SPARQL fails closed, N-Triples validation report. */
 async function evaluate(shape: string, focus: string, shapeTriples: Row[], triples: Triple[], cacheScope=""): Promise<ShaclValidationReport> {
   const cacheKey=JSON.stringify([cacheScope,shape,focus,shapeTriples]);
-  const validator=getPreparedShaclValidator(cacheKey,()=>{
+  const buildShapes=()=>{
     const shapeNodes = createBlankNodeLabelAllocator("query_shape");
     const shapes = rdf.dataset();
     for (const row of shapeTriples) {
@@ -59,7 +60,7 @@ async function evaluate(shape: string, focus: string, shapeTriples: Row[], tripl
     if ([...shapes].some(q=>q.predicate.value === `${SH}sparql`))
       throw new Error("SHACL-SPARQL constraints require a supported evaluator; cannot report conformance from SHACL Core alone.");
     return shapes;
-  });
+  };
   const data = rdf.dataset();
   const dataBlanks = createBlankNodeLabelAllocator("query_data");
   for (const triple of triples) {
@@ -70,7 +71,7 @@ async function evaluate(shape: string, focus: string, shapeTriples: Row[], tripl
       : rdf.literal(triple.object, rdf.namedNode(triple.datatype || `${XSD}string`));
     data.add(rdf.quad(subject,rdf.namedNode(triple.predicate),object));
   }
-  const result = await validator.validate(data);
+  const result = await validateWithPreparedShaclValidator(cacheKey,buildShapes,validator=>validator.validate(data));
   const violations = result.results.map(v=>({ path:v.path?.value ?? "",
     message: Array.isArray(v.message) ? v.message.map(m=>typeof m === "string"?m:m.value).join("; ") : String(v.message ?? "SHACL constraint violation"),
     ...(v.value ? {value:v.value.value} : {}) }));
@@ -90,9 +91,11 @@ function mergeReports(reports: ShaclValidationReport[]): ShaclValidationReport {
     violations:reports.flatMap(r=>r.violations), optionalMissing:reports.flatMap(r=>r.optionalMissing ?? []),
     unsupportedConstraints:reports.flatMap(r=>r.unsupportedConstraints), reportNTriples:reports.map(r=>r.reportNTriples??"").join("\n"), standard:"SHACL Core" };
 }
-export async function validateCurrentHistoryQuery(historyId: string, queryXml: string, signal: AbortSignal, operationClockId?: string): Promise<ValidatedHistoryQuery> {
+
+type PreparedHistoryQueryRdf={ctx:PersonalContext;root:string;data:Triple[]};
+function queryContextRegistryIdentity(ctx:PersonalContext,historyId:string,queryXml:string){return JSON.stringify([personalShaclCacheScope(ctx),historyId,queryXml.trim()]);}
+async function prepareHistoryQueryRdf(ctx:PersonalContext,historyId:string,queryXml:string,signal:AbortSignal,operationClockId?:string):Promise<PreparedHistoryQueryRdf>{
   safe(historyId);
-  const ctx=await personalContext();
   const historyGraph=safe(`${resolveGraph(GRAPH.HISTORY, ctx.base)}`);
   // No legacy History conversion or fallback. Every new visit has an explicit
   // bookmark:recalls link and a structured query tree from the initial INSERT DATA.
@@ -112,38 +115,11 @@ SELECT ?root ?xml WHERE { GRAPH ${historyGraph} {
   if (!dataRows.length || dataRows.length >=10001) throw new Error("History query RDF is empty or incomplete.");
   const data:Triple[]=dataRows.filter(row=>row.s?.value && row.p?.value && row.o?.value!==undefined).map(row=>({
     subject:row.s.value!, predicate:row.p.value!, object:row.o.value!, type:row.o.type??"literal",datatype:row.o.datatype,lang:row.o["xml:lang"] }));
-  // Find standard SHACL Core targets for the QUERY root (not just result URIs).
-  // This is separate from provider input shapes, which are evaluated *after*.
-  const targetQuery=`PREFIX sh: <${SH}> PREFIX mui: <${MUI}> PREFIX vfct: <${VFCT}>
-SELECT DISTINCT ?shape WHERE { GRAPH <${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}> {
- ?shape a sh:NodeShape .
- FILTER NOT EXISTS { ?provider mui:accepts ?shape }
- FILTER(
-   EXISTS { ?shape sh:targetNode ${safe(root)} } ||
-   EXISTS { ?shape sh:targetClass vfct:query } ||
-   EXISTS { ?shape sh:targetSubjectsOf ?p . GRAPH ${historyGraph} { ${safe(root)} ?p ?o } } ||
-   EXISTS { ?shape sh:targetObjectsOf ?p . GRAPH ${historyGraph} { ?s ?p ${safe(root)} } }
- )
-} } ORDER BY ?shape LIMIT 101`;
-  const targets=await selectPersonal(targetQuery,ctx,signal,"QueryContextValidation:Targets",undefined,undefined,undefined,undefined,operationClockId);
-  if(targets.length>=101) throw new Error("Too many query-context SHACL shapes; discovery incomplete.");
-  if(!targets.length) throw new Error("No SHACL shape targets the current History query RDF. Seed the query-context shape.");
-  const targetShapes=[...new Set(targets.map(target=>target.shape?.value??""))];
-  if(targetShapes.some(shape=>!valid(shape)))throw new Error("Invalid query-context SHACL target.");
-  const loadedShapes=await shapeRows(ctx,targetShapes,signal,operationClockId);
-  const reports:ShaclValidationReport[]=[];
-  for(const shape of targetShapes){signal.throwIfAborted();
-    reports.push(await evaluate(shape,root,completeShape(loadedShapes,shape),data,personalShaclCacheScope(ctx)));}
-  if(!reports.length) throw new Error("No usable query-context SHACL shapes were returned.");
-  const report=mergeReports(reports);
-  if(!report.conforms) return {historyId,queryRoot:root,report,queryProviders:[]};
-  // Candidate providers may target the query structure. The ordinary result
-  // population's sh:class/targetClass matching runs separately and is UNIONED
-  // with this validated candidate set by discoverViews/discoverAnalyses.
-  // Explicit positive branches avoid Virtuoso dropping direct-target rows in
-  // BIND(EXISTS ...) plus a disjunction of correlated EXISTS expressions.
-  // Group before the limit: one row per provider/shape, envelope wins if both
-  // targeting modes apply, even when multiple envelope paths match.
+
+ return{ctx,root,data};
+}
+async function discoverProvidersForPreparedQuery(prepared:PreparedHistoryQueryRdf,signal:AbortSignal,operationClockId?:string):Promise<{queryProviders:string[];providerErrors:string[]}>{
+ const{ctx,root,data}=prepared;const loadedShapes=new Map<string,ShapeRead>();
   const policyGraph=safe(resolveGraph(GRAPH.SHACL_POLICIES,ctx.base));
   const providerRows=await selectPersonal(`PREFIX sh: <${SH}> PREFIX mui: <${MUI}> PREFIX vfct: <${VFCT}>
 SELECT ?provider ?shape (MAX(?envelopeFlag) AS ?envelope) WHERE {
@@ -206,5 +182,54 @@ SELECT ?provider ?shape (MAX(?envelopeFlag) AS ?envelope) WHERE {
   for (const [provider,conforms] of outcomes) if (conforms) matches.push(provider);
   signal.throwIfAborted();
   if((await personalContext()).session!==ctx.session)throw new Error("Personal user session changed.");
-  return {historyId,queryRoot:root,report,queryProviders:matches,providerErrors};
+
+ return{queryProviders:matches,providerErrors};
+}
+/** Provider discovery is independent of Query policy conformance. It still
+ * reconstructs the exact persisted History RDF and checks provider SHACL input
+ * shapes plus effective approval before returning an eligible provider. */
+export async function discoverCurrentHistoryQueryProviders(historyId:string,queryXml:string,signal:AbortSignal,operationClockId?:string,approvalRevision=0):Promise<{historyId:string;queryRoot:string;queryProviders:string[];providerErrors:string[]}>{
+ safe(historyId);const ctx=await personalContext();const base=queryContextRegistryIdentity(ctx,historyId,queryXml);
+ const prepared=await getOrLoadPolicyRegistry("query",base,"history-rdf",shared=>prepareHistoryQueryRdf(ctx,historyId,queryXml,shared,operationClockId),signal);
+ const identity=JSON.stringify([base,approvalRevision]);
+ const result=await getOrLoadPolicyRegistry("query",identity,"mui:Provider",shared=>discoverProvidersForPreparedQuery(prepared,shared,operationClockId),signal,"providers");
+ signal.throwIfAborted();if((await personalContext()).session!==ctx.session)throw new Error("Personal user session changed.");
+ return{historyId,queryRoot:prepared.root,...result};
+}
+
+export async function validateCurrentHistoryQuery(historyId:string,queryXml:string,signal:AbortSignal,operationClockId?:string,approvalRevision=0):Promise<ValidatedHistoryQuery>{
+ safe(historyId);const ctx=await personalContext();const base=queryContextRegistryIdentity(ctx,historyId,queryXml);
+ const prepared=await getOrLoadPolicyRegistry("query",base,"history-rdf",shared=>prepareHistoryQueryRdf(ctx,historyId,queryXml,shared,operationClockId),signal);
+ const{root,data}=prepared;
+  // Find standard SHACL Core targets for the QUERY root (not just result URIs).
+  // This is separate from provider input shapes, which are evaluated *after*.
+  const targetQuery=`PREFIX sh: <${SH}> PREFIX mui: <${MUI}> PREFIX vfct: <${VFCT}>
+SELECT DISTINCT ?shape WHERE { GRAPH <${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}> {
+ ?shape a sh:NodeShape .
+ FILTER NOT EXISTS { ?provider mui:accepts ?shape }
+ FILTER(
+   EXISTS { ?shape sh:targetNode ${safe(root)} } ||
+   EXISTS { ?shape sh:targetClass vfct:query } ||
+   EXISTS { ?shape sh:targetSubjectsOf ?p . GRAPH ${historyGraph} { ${safe(root)} ?p ?o } } ||
+   EXISTS { ?shape sh:targetObjectsOf ?p . GRAPH ${historyGraph} { ?s ?p ${safe(root)} } }
+ )
+} } ORDER BY ?shape LIMIT 101`;
+  const targets=await selectPersonal(targetQuery,ctx,signal,"QueryContextValidation:Targets",undefined,undefined,undefined,undefined,operationClockId);
+  if(targets.length>=101) throw new Error("Too many query-context SHACL shapes; discovery incomplete.");
+  if(!targets.length) throw new Error("No SHACL shape targets the current History query RDF. Seed the query-context shape.");
+  const targetShapes=[...new Set(targets.map(target=>target.shape?.value??""))];
+  if(targetShapes.some(shape=>!valid(shape)))throw new Error("Invalid query-context SHACL target.");
+  const loadedShapes=await shapeRows(ctx,targetShapes,signal,operationClockId);
+  const reports:ShaclValidationReport[]=[];
+  for(const shape of targetShapes){signal.throwIfAborted();
+    reports.push(await evaluate(shape,root,completeShape(loadedShapes,shape),data,personalShaclCacheScope(ctx)));}
+  if(!reports.length) throw new Error("No usable query-context SHACL shapes were returned.");
+  const report=mergeReports(reports);
+  if(!report.conforms) return {historyId,queryRoot:root,report,queryProviders:[]};
+
+ if(!report.conforms)return{historyId,queryRoot:root,report,queryProviders:[]};
+ const identity=JSON.stringify([base,approvalRevision]);
+ const providerResult=await getOrLoadPolicyRegistry("query",identity,"mui:Provider",shared=>discoverProvidersForPreparedQuery(prepared,shared,operationClockId),signal,"providers");
+ signal.throwIfAborted();if((await personalContext()).session!==ctx.session)throw new Error("Personal user session changed.");
+ return{historyId,queryRoot:root,report,...providerResult};
 }

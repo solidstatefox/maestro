@@ -18,6 +18,8 @@ jobs:
         run: npm ci
       - name: TypeScript typecheck
         run: npx tsc --noEmit
+      - name: Lazy Tensor seed loading regression
+        run: node --test tests/maestro-managed-graph-seed.test.cjs
       - name: Tensor prototype CURIE regression
         run: node --import tsx --test tests/maestro-tensor-compiler.test.ts
       - name: Perspective discovery IndexedDB cache regression

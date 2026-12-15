@@ -90,5 +90,6 @@ test('example prefixes reflect FCT equality, range, and regex semantics', { skip
     assert.equal(prefix([ex(attr)]),'e.g.');
   assert.equal(prefix([ex({op:'='}),ex({op:'regex'})]), 'e.g.');
   assert.match(read('src/canvas/top/breadcrumb-renderers.tsx'), /fctExamplePrefix\(breadcrumbBoundValues\)/);
+  assert.match(read('src/canvas/top/breadcrumb-renderers.tsx'), /fctExamplePrefix\\(rootUriValues\\)\\}\\{\\" \\"\\}/);
   assert.match(read('src/canvas/left/configure-pane.tsx'), /fctExamplePrefix\(/);
 });

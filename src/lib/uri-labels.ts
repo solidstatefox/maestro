@@ -91,6 +91,8 @@ export function toNamespaceLabel(namespace: string): string | undefined {
   return namespaceToLabel.get(namespace);
 }
 
+function subjectStatusKey(uri: string) { return uri; }
+
 export function rememberShortforms(input: unknown) {
   hydrate();
   if (!Array.isArray(input)) return;

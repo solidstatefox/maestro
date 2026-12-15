@@ -22,5 +22,7 @@ jobs:
         run: node --test tests/maestro-metadata-diagnostics-sunburst-contract.test.mjs
       - name: View ownership, Record RDFa, and Derived Facet error regressions
         run: node --test tests/maestro-context-approval-and-types.test.mjs tests/maestro-xstate-wait-page.test.cjs tests/maestro-record-context-menu.test.mjs tests/maestro-query-context-provider-candidates.test.cjs tests/maestro-policy-registry.test.cjs tests/maestro-perspective-query-validation-split.test.cjs tests/maestro-verification-profile.test.mjs
+      - name: Perspective validation scope and Graph Server cache persistence regressions
+        run: node --test tests/maestro-selected-startup-facet-regressions.test.cjs
       - name: Full production build, including prebuild graph generation
         run: npm run build

@@ -144,13 +144,24 @@ test('[33] reference editing validates the complete candidate query before commi
   assert.match(work, /blockedReferenceDeletion\?\.hrefLabels\[ref\.anchorId\]/);
 });
 
+
+test('[19] Perspective discovery does not trigger Query-context conformance validation',()=>{
+  const pane=read('src/canvas/center/pane.tsx');
+  const metadata=read('src/lib/server-metadata.ts');
+  assert.match(work,/const queryContextActive = workspaceTab === "analyze" \|\| \(workspaceTab === "view" && centralTab === "view-query"\)/);
+  assert.match(pane,/workspace\.workspaceTab === "analyze" \|\|\s*\(workspace\.workspaceTab === "view" && workspace\.centralTab === "view-query"\)/);
+  const store=metadata.slice(metadata.indexOf('export async function storeGraphServerMetadata'),metadata.indexOf('/** Load endpoint metadata'));
+  assert.ok(store.indexOf('maestroStorageSetPersistent') < store.indexOf('persistGraphServerMetadata'),
+    'IndexedDB must commit before remote Personal Graph persistence');
+});
+
 test('selected TS/TSX files parse without syntax errors',()=>{
   const files=['src/lib/client-auth-bootstrap.ts',
     'src/lib/client-graph-seed.ts','src/canvas/controllers/authentication.ts',
     'src/canvas/controllers/history.ts','src/canvas/controllers/workspace-interfaces.ts',
     'src/canvas/left/filter-pane.tsx','src/canvas/left/facet-presentation.tsx',
     'src/canvas/sheet/settings-pane.tsx','src/canvas/tab/view/perspective-calendar-heatmap.tsx',
-    'src/canvas/utils/workspace-controller.tsx'];
+    'src/canvas/utils/workspace-controller.tsx','src/canvas/center/pane.tsx','src/lib/server-metadata.ts'];
   for(const file of files){
     const source=ts.createSourceFile(file,read(file),ts.ScriptTarget.Latest,true,file.endsWith('x')?ts.ScriptKind.TSX:ts.ScriptKind.TS);
     assert.equal(source.parseDiagnostics.length,0,`${file}: ${source.parseDiagnostics.map(x=>x.messageText).join('; ')}`);

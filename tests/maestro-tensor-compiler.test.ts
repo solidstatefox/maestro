@@ -586,7 +586,7 @@ test("literal parent candidate expands derived RGB evidence into a recursive can
  ]);
  const tree=ensureFctQueryIds({name:"query",attributes:{id:"a",addr:"urn:g@https://example.org/sparql"},children:[shapeType,parent,view]});
  const authoring=compileTensorAuthoring(tree,registry);
- const projection:TensorEvidenceProjection={rootColumn:"root",countColumn:"count",paths:[["z0"],["b","d"],["b","j"],["b","p"]],columns:[
+ const projection:TensorEvidenceProjection={rootColumn:"root",countColumn:"count",maxRows:10000,paths:[["z0"],["b","d"],["b","j"],["b","p"]],columns:[
    {branchId:"z0",column:"shapeType"},{branchId:"b",column:"fillColor"},{branchId:"d",column:"red"},{branchId:"j",column:"green"},{branchId:"p",column:"blue"},
  ]};
  const str=(value:string)=>({type:"literal",value,datatype:"http://www.w3.org/2001/XMLSchema#string"});

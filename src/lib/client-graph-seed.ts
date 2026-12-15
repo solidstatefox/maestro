@@ -360,6 +360,7 @@ export async function seedPersonalGraphs(signal?:AbortSignal,prepared?:SeedPlan,
   signal?.throwIfAborted();
   const plan=prepared??await preparePersonalSeed(ctx.session.graphPrefix,signal);
   if(plan.base!==ctx.base)throw new Error("Seed plan belongs to another personal graph.");
+  if(authority==="view"&&(plan.desired.size!==1||!plan.desired.has(resolveGraph(GRAPH.TENSOR,plan.base))))throw new Error("View-scoped seed synchronization is restricted to the Tensor graph.");
   const graphs=[...plan.desired.keys()];
   const rows=initialRows??await selectPersonal(plan.query,ctx,signal,seedSource,authority,scope);
   const existing=parseSeedDigests(rows,graphs);
@@ -400,6 +401,7 @@ export async function seedPersonalGraphs(signal?:AbortSignal,prepared?:SeedPlan,
 
 /** Synchronize the distributed Tensor catalog on demand, under the active approved Perspective mount. */
 export async function ensurePersonalTensorSeed(signal:AbortSignal,scope:MaestroQueryScope):Promise<SeedResult> {
+  if(scope.tab!=="view"||scope.ribbon!=="perspectives:gttp://ggg.maestro.ui/provider/resemblance")throw new Error("Tensor seed synchronization requires the approved Resemblance Perspective mount.");
   signal.throwIfAborted();
   if(!await loadPersonalAuthSession())return {revision:"",changedGraphs:[]};
   const ctx=await personalContext();signal.throwIfAborted();

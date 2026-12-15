@@ -24,7 +24,7 @@ function fixture({failRead=false,failWrite=false,failManagedDelete=false,wrongTe
  const session={username:'user',graphPrefix:prefix};
  const ctx={session,base,addr:base+'@https://example.test/sparql-auth'};
  const registry={SHACL_POLICIES:'shacl/policies',ONTOLOGY_CACHE:'ontology-cache',STATE_MACHINES:'state-machines',OTC_TRANSCODERS:'otc/transcoders',GRAPHS:'graphs',TENSOR:'tensor'};
- const doc={file:'example.ttl',destination:tensor?'tensor':'shacl/policies',digest:'sha256:'+'a'.repeat(64),triples};
+ const doc={file:'example.ttl',destination:tensor?'tensor':'shacl-policies',digest:'sha256:'+'a'.repeat(64),triples};
  const guard=load('src/lib/personal-update-graph-guard.ts',{'../constants':load('src/constants.ts')});
  const readGuard=load('src/lib/sparql-read-guard.ts');
  const api=load('src/lib/client-graph-seed.ts',{
@@ -126,7 +126,7 @@ test('Tensor seed synchronization uses the approved Resemblance View mount, not 
  const f=fixture({tensor:true}),scope={tab:'view',ribbon:'perspectives:gttp://ggg.maestro.ui/provider/resemblance'};
  await f.prepareTensor();
  const result=await f.api.ensurePersonalTensorSeed(initSignal,scope);
- assert.deepEqual(result.changedGraphs,[base+'/tensor']);assert.ok(f.calls.includes('GraphSeed:CheckDigests'));
+ assert.equal(result.changedGraphs.length,1);assert.equal(result.changedGraphs[0],base+'/tensor');assert.ok(f.calls.includes('GraphSeed:CheckDigests'));
  assert.ok(f.calls.includes('GraphSeed:ReadDefinitions'));assert.ok(f.calls.includes('GraphSeed:VerifyDefinitions'));
  assert.ok(f.writes.every(update=>update.includes(base+'/tensor')));assert.equal(f.invalidations(),0);
 });

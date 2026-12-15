@@ -13,3 +13,10 @@ test('failed loads are not cached and clearing invalidates completed values',asy
  await assert.rejects(r.getOrLoadPolicyRegistry('policy','shape','closure',async()=>{calls++;throw Error('nope');}),/nope/);
  assert.deepEqual(await r.getOrLoadPolicyRegistry('policy','shape','closure',async()=>{calls++;return[1];}),[1]);r.clearPolicyRegistry();
  assert.deepEqual(await r.getOrLoadPolicyRegistry('policy','shape','closure',async()=>{calls++;return[2];}),[2]);assert.equal(calls,3);});
+
+test('expired entries trigger the original loader again',async()=>{const r=load();let calls=0;
+ const loader=async()=>[++calls];
+ assert.deepEqual(await r.getOrLoadPolicyRegistry('query','ttl','candidate',loader,undefined,'providers',0),[1]);
+ assert.deepEqual(await r.getOrLoadPolicyRegistry('query','ttl','candidate',loader,undefined,'providers',0),[2]);
+ assert.equal(calls,2);
+});

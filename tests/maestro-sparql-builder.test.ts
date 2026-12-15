@@ -62,6 +62,20 @@ test("builder selects vendor operations from inherited GSProfiles",()=>{
    {name:"input:inference",value:"RDFS"},{name:"input:same-as",value:"SAME_AS_S_O"},
   ]);
   assert.equal(virtuoso.allowsExtensionFunction("bif:log"),true);
+  // A server's ability to host custom rulesets does not mean this particular
+  // ruleset exists. Never emit an unverified inference pragma (Nakala SP031).
+  const unknownInference=profile("Virtuoso","8.3.0",{
+   customInferenceRuleSets:true,inferenceRuleSets:[],
+  });
+  const unknownInferenceBuilder=createSparqlBuilder(unknownInference);
+  assert.deepEqual(unknownInferenceBuilder.buildTripleOptions({inference:"urn:rdfs:subclass:subproperty:inference:rules"}),[]);
+  assert.deepEqual(unknownInferenceBuilder.buildPrologue({inference:"urn:rdfs:subclass:subproperty:inference:rules"}),[]);
+  const discoveredInference=profile("Virtuoso","8.3.0",{
+   customInferenceRuleSets:true,inferenceRuleSets:["urn:rdfs:subclass:subproperty:inference:rules"],
+  });
+  assert.deepEqual(createSparqlBuilder(discoveredInference).buildPrologue({
+   inference:"urn:rdfs:subclass:subproperty:inference:rules",
+  }),[{name:"input:inference",value:"urn:rdfs:subclass:subproperty:inference:rules"}]);
   assert.equal(virtuoso.buildSortExpression("<LONG::IRI_RANK>(?resource)"),"<LONG::IRI_RANK>(?resource)");
   const missing=createSparqlBuilder(profile("Virtuoso","7.2.11"));
   assert.equal(missing.buildTextMatch("Oxford").kind,"portable-substring");

@@ -68,7 +68,7 @@ for (const draft of ["Ford", "Tim"]) {
   assert.ok(dbpedia.length <= 4000);
 }
 assert.ok(q.length <= 4000, "Merged autocomplete must satisfy bounded priority limit");
-assert.match(q, /^(?:PREFIX\\s+[^\\n]+\\n)*SELECT \\?uri \\?label \\?type WHERE \\{/i);
+assert.match(q, /^(?:PREFIX\s+[^\n]+\n)*SELECT \?uri \?label \?type WHERE \{/i);
 // Resource ranking/limit MUST appear before optional type/class enrichment.
 assert.ok(q.indexOf('LIMIT 10') < q.indexOf('OPTIONAL'));
 assert.match(q, /\?matchedPredicate IN \(\<http:\/\/www\.w3\.org\/2000\/01\/rdf-schema#label\>\)/);

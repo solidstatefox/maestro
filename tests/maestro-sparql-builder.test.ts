@@ -13,9 +13,9 @@ const ids=(values:string[])=>values.map(value=>ns+value);
 const catalogue:SparqlBuilderCatalogue={
  version:"3",digest:"test",defaultProfile:ns+"Sparql11",
  profiles:[
-  {id:ns+"Sparql11",brand:"unknown",versionMajor:[],templates:ids(["TextSearchPortable","TextSearchPortable","IriRankLexical","NoVendorTripleOptions","NoVendorDirectives"])},
-  {id:ns+"Virtuoso",brand:"virtuoso",versionMajor:[7,8,9],templates:ids(["TextSearchPortable","TextSearchBif","TextSearchPortable","TextSearchBif","IriRankLexical","IriRankLong","NoVendorTripleOptions","VirtuosoTripleOptions","NoVendorDirectives","VirtuosoDirectives"])},
-  {id:ns+"GraphDB",brand:"graphdb",versionMajor:[8,9,10,11],templates:ids(["TextSearchPortable","TextSearchPortable","IriRankLexical","NoVendorTripleOptions","NoVendorDirectives"])},
+  {id:ns+"Sparql11",brand:"unknown",versionMajor:[],templates:ids(["TextSearchPortable","IriRankLexical","NoVendorTripleOptions","NoVendorDirectives"])},
+  {id:ns+"Virtuoso",brand:"virtuoso",versionMajor:[7,8,9],templates:ids(["TextSearchPortable","TextSearchBif","IriRankLexical","IriRankLong","NoVendorTripleOptions","VirtuosoTripleOptions","NoVendorDirectives","VirtuosoDirectives"])},
+  {id:ns+"GraphDB",brand:"graphdb",versionMajor:[8,9,10,11],templates:ids(["TextSearchPortable","IriRankLexical","NoVendorTripleOptions","NoVendorDirectives"])},
  ],
  templates:[
   ["TextSearchPortable","buildTextSearch","PortableTextSearch",[],undefined,true],

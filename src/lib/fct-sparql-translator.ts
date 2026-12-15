@@ -663,6 +663,7 @@ function fullTextPatterns(searchText: string, textProperty: string | undefined, 
   const strategy = plan.kind === "virtuoso" ? "virtuoso-bif" : "portable-substring";
   const search = plan.kind === "virtuoso" ? searchTerms(plan.searchText) : null;
   const tokens = plan.tokens;
+  if (!tokens.length || (strategy === "virtuoso-bif" && !search)) return null;
   const textPredicate = variable(fctTextPredicateVar(rootBinding).slice(1));
   const resourceType = variable(fctTextResourceTypeVar(rootBinding).slice(1));
   const portableTextFilters: SparqlExpression[] = tokens.map((token): SparqlExpression => ({

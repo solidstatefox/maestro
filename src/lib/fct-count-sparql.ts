@@ -81,7 +81,8 @@ function appendValueFilter(node: FctQueryNode, subject: string, state: CompilerS
   if (node.attributes.from !== undefined || node.attributes.fromView !== undefined) {
     const from = node.attributes.from;
     if (from !== undefined) {
-      const name = from === state.references?.rootId ? `?${rootId}` : state.references?.subjects.get(from);
+      const rootReferenceId = state.references?.rootId;
+      const name = from === rootReferenceId && rootReferenceId ? `?${rootReferenceId}` : state.references?.subjects.get(from);
       if (!name) state.errors.push(`Malformed FCT Query: unknown from reference "${from}".`);
       else state.patterns.push(`FILTER (BOUND(${name}) && sameTerm(${subject}, ${name}))`);
     } else {

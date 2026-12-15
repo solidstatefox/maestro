@@ -32,7 +32,7 @@ const statusRows = [
 function statusHarness({match=['urn:A','urn:C'],incomplete=false, headerIncomplete=false, total=4}={}) {
   const personalQueries=[], remoteQueries=[], compilations=[];
   const mocks = {
-    '@/lib/constants/graphs':{ GRAPH:{STATUS:'status',SHACL_POLICIES:'shacl-policies'}, resolveGraph:(key,base)=>base+'/'+(key==='shacl-policies'?'shacl/policies':key) },
+    '@/constants':{ GRAPH:{STATUS:'status',SHACL_POLICIES:'shacl-policies',ONTOLOGY_CACHE:'ontology-cache'}, resolveGraph:(key,base)=>base+'/'+(key==='shacl-policies'?'shacl/policies':key) },
     '@/lib/client-personal-sparql': {
       personalContext: async () => ({base:personalBase,addr:`${personalBase}@https://demo.openlinksw.com/sparql`}),
       selectPersonal: async query => {

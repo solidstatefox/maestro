@@ -12,7 +12,7 @@ const take = async (classes, contextProviders) => {
   const module={exports:{}};
   const code=ts.transpileModule(source('src/lib/client-personal-perspectives.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
   const mocks = {
-    '@/lib/constants/graphs':{ GRAPH:{SHACL_POLICIES:'shacl-policies',STATUS:'status'}, resolveGraph:(key,base)=>base+'/'+(key==='shacl-policies'?'shacl/policies':key) },
+    '@/constants':{ GRAPH:{SHACL_POLICIES:'shacl-policies',STATUS:'status',ONTOLOGY_CACHE:'ontology-cache'}, resolveGraph:(key,base)=>base+'/'+(key==='shacl-policies'?'shacl/policies':key) },
     '@/lib/client-query-cache': {maestroQueryFetch:async()=>{
       throw Error('Unexpected record probe during query-context discovery');
     }},

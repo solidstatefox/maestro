@@ -86,7 +86,7 @@ function loadModule(file,imports){const exports={};require('node:vm').runInNewCo
 const plain=value=>JSON.parse(JSON.stringify(value));
 const val=value=>({type:'uri',value});
 const graphImports={
- '@/lib/constants/graphs':{GRAPH:{SHACL_POLICIES:'policies'},resolveGraph:(name,base)=>base+'/'+name},
+ '@/constants':{GRAPH:{SHACL_POLICIES:'policies'},resolveGraph:(name,base)=>base+'/'+name},
  '@/components/ui/provider-icon':{isProviderIconName:name=>typeof name==='string'&&/^[a-z][a-z0-9-]*$/.test(name)},
  '@/lib/fct-iri':{fctQueryIriContext:()=>({expand:value=>value})},
 };

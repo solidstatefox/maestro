@@ -35,7 +35,7 @@ function harness(providerRows=candidates,{rejectShapes=[],providerFailure,contro
   }
   class Writer {addQuads(){} end(cb){cb(null,'');}}
   const imports={
-    '@/lib/constants/graphs':{GRAPH:{HISTORY:history,SHACL_POLICIES:policy},resolveGraph:g=>g},
+    '@/constants':{GRAPH:{HISTORY:history,SHACL_POLICIES:policy},resolveGraph:g=>g},
     '@zazuko/env':rdf,'rdf-validate-shacl':Validator,n3:{Writer},
     '@/lib/shacl-prepared-cache':{
       validateWithPreparedShaclValidator:async(_key,build,validate)=>validate(new Validator(build())),

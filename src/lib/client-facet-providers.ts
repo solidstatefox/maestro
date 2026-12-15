@@ -40,7 +40,7 @@ export async function discoverClientFacetProviders(
   if (!properties.length) return empty;
   const ctx = await personalContext();
   signal?.throwIfAborted();
-  const identity = JSON.stringify([personalShaclCacheScope(ctx), [...properties].sort(), namespaceQueryXml]);
+  const identity = JSON.stringify([personalShaclCacheScope(ctx),ctx.base,[...properties].sort(),namespaceQueryXml]);
   const candidates = await getOrLoadPolicyRegistry("query", identity, "facet-provider-rows", async sharedSignal => {
     sharedSignal.throwIfAborted();
     const graph = resolveGraph(GRAPH.SHACL_POLICIES, ctx.base);

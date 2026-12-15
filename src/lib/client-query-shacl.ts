@@ -34,7 +34,7 @@ const toTerm = (value: Cell, bnode: (name: string) => string) => {
 };
 async function shapeRows(ctx:PersonalContext,shapes:readonly string[],signal:AbortSignal,operationClockId?:string):Promise<Map<string,ShapeRead>> {
   const ordered=[...new Set(shapes)].sort();
-  const identity=JSON.stringify([personalShaclCacheScope(ctx),ordered]);
+  const identity=JSON.stringify([personalShaclCacheScope(ctx),ctx.base,ordered]);
   return getOrLoadPolicyRegistry("query",identity,"shape-closure-batch",sharedSignal=>
     readShapeBatches(resolveGraph(GRAPH.SHACL_POLICIES,ctx.base),ordered,4001,
       (query,requestSignal)=>selectPersonal(query,ctx,requestSignal,"QueryContextValidation:Shapes",undefined,undefined,undefined,undefined,operationClockId),sharedSignal),signal);
@@ -96,7 +96,7 @@ function mergeReports(reports: ShaclValidationReport[]): ShaclValidationReport {
 }
 
 type PreparedHistoryQueryRdf={ctx:PersonalContext;root:string;data:Triple[]};
-function queryContextRegistryIdentity(ctx:PersonalContext,historyId:string,queryXml:string){return JSON.stringify([personalShaclCacheScope(ctx),historyId,queryXml.trim()]);}
+function queryContextRegistryIdentity(ctx:PersonalContext,historyId:string,queryXml:string){return JSON.stringify([personalShaclCacheScope(ctx),ctx.base,historyId,queryXml.trim()]);}
 async function prepareHistoryQueryRdf(ctx:PersonalContext,historyId:string,queryXml:string,signal:AbortSignal,operationClockId?:string):Promise<PreparedHistoryQueryRdf>{
   safe(historyId);
   const historyGraph=safe(`${resolveGraph(GRAPH.HISTORY, ctx.base)}`);

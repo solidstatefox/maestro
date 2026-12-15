@@ -21,7 +21,7 @@ export async function discoverApprovedRegexDerivations(property: string,
   signal.throwIfAborted();
   if (!validIri(property)) throw new Error("Invalid spawning facet IRI.");
   const ctx = await personalContext();
-  const identity = JSON.stringify([personalShaclCacheScope(ctx), scope, property]);
+  const identity = JSON.stringify([personalShaclCacheScope(ctx),ctx.base,scope,property]);
   const rows = await getOrLoadPolicyRegistry("query", identity, "derived-facet-provider-rows", async sharedSignal => {
     const sessionSignal = digestSessionSignal(ctx.session, sharedSignal);
     sessionSignal.throwIfAborted();

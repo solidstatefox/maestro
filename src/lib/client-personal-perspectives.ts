@@ -67,7 +67,7 @@ export async function discoverClientPerspectives(classes: string[], signal?: Abo
   if (!requested.length && !additional.length) return [];
   const ctx = await personalContext();
   const shapes = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`, ontology = `${resolveGraph(GRAPH.ONTOLOGY_CACHE, ctx.base)}`;
-  const identity = JSON.stringify([personalShaclCacheScope(ctx),requested,additional,queryXml]);
+  const identity = JSON.stringify([personalShaclCacheScope(ctx),ctx.base,requested,additional,queryXml]);
   const rows = await getOrLoadPolicyRegistry("query",identity,"personal-perspective-provider-rows",async sharedSignal=>{
     const accepted = requested.length ? await acceptedPerspectiveClasses(ctx,ontology,requested,sharedSignal) : [];
     return selectPersonal(`PREFIX mui: <${MUI}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
@@ -109,7 +109,7 @@ export async function discoverMatchedClientPerspectives(
   if (!requested.length && !contextual.length) return [];
   const ctx = await personalContext();
   const shapes = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`, ontology = `${resolveGraph(GRAPH.ONTOLOGY_CACHE, ctx.base)}`;
-  const candidateIdentity = JSON.stringify([personalShaclCacheScope(ctx),record,history??"",requested,contextual,queryXml]);
+  const candidateIdentity = JSON.stringify([personalShaclCacheScope(ctx),ctx.base,record,history??"",requested,contextual,queryXml]);
   const providers = await getOrLoadPolicyRegistry("record",candidateIdentity,"record-matched-perspective-candidates",async sharedSignal=>{
     const accepted = requested.length ? await acceptedPerspectiveClasses(ctx, ontology, requested, sharedSignal) : [];
     const candidates = requested.length ? await selectPersonal(`PREFIX mui: <${MUI}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>

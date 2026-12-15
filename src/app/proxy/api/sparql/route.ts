@@ -1,6 +1,6 @@
 import { upstreamRequestDiagnostic } from "@/lib/endpoint-cooldown";
 import { facetCountProjection } from "@/lib/facet-count-projection";
-import { restoredDigestRecord, restoredDigestAuthorization, initialDigestIdentity, initialDigestRecord, staleDigestRecord, digestRecordAuthorization } from "@/lib/digest-auth";
+import { restoredDigestRecord, restoredDigestAuthorization, initialDigestIdentity, initialDigestRecord, staleDigestRecord, digestRecordAuthorization, digestChallengeDiagnostics } from "@/lib/digest-auth";
 import { digestEndpoint } from "@/lib/digest-session-record";
 import { GRAPH, resolveGraph } from "@/constants";
 import { currentProxyClient, withProxyClient } from "@/lib/maestro-proxy-client-preferences";
@@ -560,14 +560,29 @@ async function handlePost(request: Request) {
       const priority: QueryPriority | undefined = request.headers.get("x-maestro-query-priority") === "initialization" ? "initialization" : undefined;
       let {response,responseText}=await querySparqlTransport(endpoint,statement.trim(),queryTimeoutMs,request.signal,priority,true,request,authorization,writing,maxResponseBytes);
       const headers:Record<string,string>={"Cache-Control":"no-store"};
+      // Retain the complete challenge/retry decision for failed seed synchronization.
+      // Challenge diagnostics intentionally exclude nonce, opaque, and Digest response.
+      const digestAuthDiagnostic = {
+        authorizationSent: Boolean(authorization),
+        firstResponseStatus: response.status,
+        firstChallenge: digestChallengeDiagnostics(response.headers.get("www-authenticate")),
+        retryAttempted: false,
+        retryResponseStatus: null as number|null,
+        retryChallenge: null as ReturnType<typeof digestChallengeDiagnostics>|null,
+      };
       if(response.status===401){
-        const renewed=staleDigestRecord(request,endpoint,response.headers.get("www-authenticate"));
+        const firstChallenge=response.headers.get("www-authenticate");
+        const renewed=staleDigestRecord(request,endpoint,firstChallenge);
         const retry=renewed&&digestRecordAuthorization(renewed,endpoint);
         if(renewed && retry){
+          digestAuthDiagnostic.retryAttempted=true;
           ({response,responseText}=await querySparqlTransport(endpoint,statement.trim(),queryTimeoutMs,request.signal,priority,true,request,retry,writing,maxResponseBytes));
+          digestAuthDiagnostic.retryResponseStatus=response.status;
+          digestAuthDiagnostic.retryChallenge=digestChallengeDiagnostics(response.headers.get("www-authenticate"));
           if(response.ok)headers["x-maestro-digest-refresh"]=encodeURIComponent(JSON.stringify({realm:renewed.realm,algorithm:renewed.algorithm,qop:renewed.qop,nonce:renewed.nonce,cnonce:renewed.cnonce,opaque:renewed.opaque,nc:renewed.nc}));
         }
       }
+      digestAuthDiagnostic.retryResponseStatus ??= response.status;
       Object.assign(headers, upstreamDiagnosticHeaders(response));
       const incomplete=response.status===206 || isVirtuosoAnytime(response,responseText);
       const seedOperation = (request.headers.get("x-maestro-debug-component") ?? "").startsWith("GraphSeed:");
@@ -593,7 +608,8 @@ async function handlePost(request: Request) {
             endpoint:safeEndpointForDiagnostics(endpoint),method:"POST",
             requestHeaders:{"Content-Type":writing?"application/sparql-update":"application/x-www-form-urlencoded; charset=UTF-8",Accept:writing?"text/plain, application/json;q=0.9":"application/sparql-results+json, application/json;q=0.9"},
             requestBody:writing?redact(statement.trim()):new URLSearchParams({query:redact(statement.trim()),...(timeout>=1000?{timeout:String(timeout)}:{})}).toString(),
-            status:response.status,statusText:response.statusText,responseHeaders:upstreamHeaders,responseBody:redact(responseText)
+            status:response.status,statusText:response.statusText,responseHeaders:upstreamHeaders,responseBody:redact(responseText),
+            ...(writing ? {digestAuth:digestAuthDiagnostic} : {})
           };
           // Graph Manager validates successful result bindings client-side. Retain
           // the exact sanitized upstream evidence so a malformed witness is diagnosable.

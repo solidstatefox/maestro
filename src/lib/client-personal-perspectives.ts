@@ -120,7 +120,7 @@ export async function discoverMatchedClientPerspectives(
   const queryIdentity = canonicalQueryIdentityXml(queryXml);
   const candidateIdentity = JSON.stringify([personalShaclCacheScope(ctx),ctx.base,record,history??"",[...requested].sort(),[...contextual].sort(),queryIdentity]);
   const providers = await getOrLoadPolicyRegistry("record",candidateIdentity,"record-matched-perspective-candidates",async sharedSignal=>{
-    const acceptedIdentity = JSON.stringify([personalShaclCacheScope(ctx),ctx.base,ontology,requested]);
+    const acceptedIdentity = JSON.stringify([personalShaclCacheScope(ctx),ctx.base,ontology,[...requested].sort()]);
     const accepted = requested.length ? await getOrLoadPolicyRegistry("query",acceptedIdentity,"accepted-perspective-classes",
       sharedSignal => acceptedPerspectiveClasses(ctx,ontology,requested,sharedSignal),sharedSignal) : [];
     const candidates = requested.length ? await selectPersonal(`PREFIX mui: <${MUI}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>

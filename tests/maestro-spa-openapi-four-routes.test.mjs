@@ -9,12 +9,15 @@ const sha=(name)=>createHash('sha256').update(readFileSync(join(root,name))).dig
 const protectedHashes={
   'fct':'965ece14499354bd5ad8281cb15918b4207d468b1fa47cbd20845b816d4c2330',
 };
-test('URI observations are an OpenAPI operation; FCT preserves native request transport',()=>{
+test('URI observations are recorded by the FCT proxy; service remains OpenAPI-only',()=>{
   assert.ok(!existsSync('src/app/proxy/api/observations/route.ts'));
-  assert.match(read('src/app/proxy/api/service/route.ts'),/processUriObservationBatch/);
+  assert.ok(!existsSync('src/lib/uri-observation-service.ts'));
+  assert.doesNotMatch(read('src/app/proxy/api/service/route.ts'),/recordUriObservations|processUriObservationBatch/);
   const fct = read('src/app/proxy/api/fct/route.ts');
+  assert.match(fct, /recordUriObservations/);
+  assert.match(fct, /recordFctUriObservations/);
   assert.match(fct, /compileFctXmlBase/);
-  assert.match(fct, /request.headers.get\("x-maestro-language"\)/);
+  assert.match(fct, /request.headers.get("x-maestro-language")/);
   assert.match(fct, /labelAcceptLanguage/);
 });
 test('/service handles only allowlisted OpenAPI operations',()=>{
@@ -25,11 +28,12 @@ test('/service handles only allowlisted OpenAPI operations',()=>{
   assert.match(route,/pathParameters/);
   assert.doesNotMatch(route,/fetch\([^\n]*body\.url/);
 });
-test('URI observation beacon and POST both use the registered OpenAPI service',()=>{
+test('URI observation collection has no browser queue or service operation',()=>{
   const browser=read('src/lib/uri-labels.ts');
-  assert.match(browser,/sendBeacon\("\/proxy\/api\/service"/);
-  assert.match(browser,/observeProxyFetch\("\/proxy\/api\/service"/);
-  assert.match(browser,/operationId: "recordUriObservations"/);
+  assert.doesNotMatch(browser,/observationQueue|flushUriObservations|recordUriObservations|sendBeacon/);
+  assert.doesNotMatch(read('src/lib/openapi-registry.ts'),/uri-observations|recordUriObservations/);
+  assert.doesNotMatch(read('src/app/proxy/api/service/route.ts'),/recordUriObservations|processUriObservationBatch/);
+  assert.match(read('src/app/proxy/api/fct/route.ts'),/recordFctUriObservations/);
 });
 test('three deliberate transport routes with local OpenAPI telemetry; no legacy server operations',()=>{
   const target=['fct','service','sparql'].sort();

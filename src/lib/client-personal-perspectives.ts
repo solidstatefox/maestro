@@ -10,6 +10,7 @@ import { isClientQueryBookmarked, writeClientProviderDiscovery } from "@/lib/cli
 import { UI_COMPONENT } from "@/lib/maestro-ui-component-ids";
 import { personalShaclCacheScope } from "@/lib/shacl-prepared-cache";
 import { getOrLoadPolicyRegistry } from "@/lib/policy-registry";
+import { canonicalQueryIdentityXml } from "@/lib/query-identity";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
@@ -67,9 +68,12 @@ export async function discoverClientPerspectives(classes: string[], signal?: Abo
   if (!requested.length && !additional.length) return [];
   const ctx = await personalContext();
   const shapes = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`, ontology = `${resolveGraph(GRAPH.ONTOLOGY_CACHE, ctx.base)}`;
-  const identity = JSON.stringify([personalShaclCacheScope(ctx),ctx.base,requested,additional,queryXml]);
+  // Cache identity follows FCT semantics, not the caller's XML formatting or
+  // allocation counters. Sort set-valued class/provider scopes as well.
+  const queryIdentity = canonicalQueryIdentityXml(queryXml);
+  const identity = JSON.stringify([personalShaclCacheScope(ctx),ctx.base,[...requested].sort(),[...additional].sort(),queryIdentity]);
   const rows = await getOrLoadPolicyRegistry("query",identity,"personal-perspective-provider-rows",async sharedSignal=>{
-    const acceptedIdentity = JSON.stringify([personalShaclCacheScope(ctx),ctx.base,ontology,requested]);
+    const acceptedIdentity = JSON.stringify([personalShaclCacheScope(ctx),ctx.base,ontology,[...requested].sort()]);
     const accepted = requested.length ? await getOrLoadPolicyRegistry("query",acceptedIdentity,"accepted-perspective-classes",
       sharedSignal => acceptedPerspectiveClasses(ctx,ontology,requested,sharedSignal),sharedSignal) : [];
     return selectPersonal(`PREFIX mui: <${MUI}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
@@ -111,7 +115,10 @@ export async function discoverMatchedClientPerspectives(
   if (!requested.length && !contextual.length) return [];
   const ctx = await personalContext();
   const shapes = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`, ontology = `${resolveGraph(GRAPH.ONTOLOGY_CACHE, ctx.base)}`;
-  const candidateIdentity = JSON.stringify([personalShaclCacheScope(ctx),ctx.base,record,history??"",requested,contextual,queryXml]);
+  // Record/history remain part of this cache scope, while equivalent FCT XML
+  // and set-valued class/provider inputs share the same declaration lookup.
+  const queryIdentity = canonicalQueryIdentityXml(queryXml);
+  const candidateIdentity = JSON.stringify([personalShaclCacheScope(ctx),ctx.base,record,history??"",[...requested].sort(),[...contextual].sort(),queryIdentity]);
   const providers = await getOrLoadPolicyRegistry("record",candidateIdentity,"record-matched-perspective-candidates",async sharedSignal=>{
     const acceptedIdentity = JSON.stringify([personalShaclCacheScope(ctx),ctx.base,ontology,requested]);
     const accepted = requested.length ? await getOrLoadPolicyRegistry("query",acceptedIdentity,"accepted-perspective-classes",

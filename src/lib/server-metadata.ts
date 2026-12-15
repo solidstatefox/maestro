@@ -155,7 +155,23 @@ const select = async (
 ): Promise<SparqlResults> => {
   // Every capability probe logs the exact query and complete upstream response under this ID.
   const requestId = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `metadata-${Date.now()}-${Math.random().toString(36).slice(2,10)}`;
-  const requestBody = JSON.stringify({ addr: `@${endpoint}`, query });
+  const indexedDbKey = graphServerMetadataStorageKey(endpoint);
+  let indexedDbValue: string | null = null;
+  let indexedDbReadError: string | null = null;
+  try {
+    indexedDbValue = await maestroStorageGetPersistent(indexedDbKey, true);
+  } catch (error) {
+    indexedDbReadError = error instanceof Error ? error.message : String(error);
+  }
+  console.info(GRAPH_METADATA_INDEXEDDB_DIAGNOSTIC);
+  console.info("[Maestro GraphServerMetadata IndexedDB] value-before-request", {
+    endpoint, indexedDbKey, value: indexedDbValue, error: indexedDbReadError,
+  });
+  const requestBody = JSON.stringify({
+    addr: `@${endpoint}`, query,
+    graphServerMetadataIndexedDbValue: indexedDbValue,
+    graphServerMetadataIndexedDbReadError: indexedDbReadError,
+  });
   const requestDiagnostic = [
     "Request: POST /proxy/api/sparql",
     `Request ID: ${requestId}`,
@@ -163,19 +179,6 @@ const select = async (
     "Content-Type: application/json",
     `Request body: ${requestBody}`,
   ].join("\n");
-  // Explicit IndexedDB state diagnostic immediately before each GraphServerMetadata request.
-  console.info(GRAPH_METADATA_INDEXEDDB_DIAGNOSTIC);
-  const indexedDbKey = graphServerMetadataStorageKey(endpoint);
-  try {
-    const indexedDbValue = await maestroStorageGetPersistent(indexedDbKey, true);
-    console.info("[Maestro GraphServerMetadata IndexedDB] value-before-request", {
-      endpoint, indexedDbKey, value: indexedDbValue,
-    });
-  } catch (error) {
-    console.info("[Maestro GraphServerMetadata IndexedDB] value-before-request-error", {
-      endpoint, indexedDbKey, error: error instanceof Error ? error.message : String(error),
-    });
-  }
   const response = await transport("/proxy/api/sparql", {
     method: "POST",
     headers: {

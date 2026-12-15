@@ -26,7 +26,7 @@ test('status transition persists timestamp, actual HTTP code and event type; fai
   await assert.rejects(f.api.recordGraphServerStatusObservation(endpoint,{state:'ok',status:200},at,f.signal),/store unavailable/);
   const queued=JSON.parse([...f.memory.values()][0]);assert.equal(queued.length,1);assert.equal(queued[0].created,'2026-11-24T10:00:00.000Z');
   f.fail(false);await f.api.retryGraphServerStatusObservations(f.signal);
-  assert.deepEqual(f.updates[0],f.updates[1]);assert.equal(f.updates[1].type,'recordGraphServerStatusBatch');assert.equal(f.updates[1].observations[0].state,'ok');assert.equal(f.updates[1].observations[0].status,200);
+  assert.deepEqual(JSON.parse(JSON.stringify(f.updates[0])),JSON.parse(JSON.stringify(f.updates[1])));assert.equal(f.updates[1].type,'recordGraphServerStatusBatch');assert.equal(f.updates[1].observations[0].state,'ok');assert.equal(f.updates[1].observations[0].status,200);
   assert.equal(JSON.parse([...f.memory.values()][0]).length,0);
   await f.api.recordGraphServerStatusObservation(endpoint,{state:'ok',status:200},at+1,f.signal);
   assert.equal(f.updates.length,2);

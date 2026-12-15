@@ -15,3 +15,17 @@ test('full Query conformance validation remains separate from provider discovery
  assert.match(c,/validateCurrentHistoryQuery\(input\.historyId,input\.queryXml,owned,input\.operationClockId,input\.approvalRevision\)/);
  assert.match(s,/if\(!report\.conforms\) return \{historyId,queryRoot:root,report,queryProviders:\[\]\}/);
 });
+
+test('View Perspective does not activate conformance validation; Graph Server metadata commits to IndexedDB before remote persistence',()=>{
+ const work=read('src/canvas/utils/workspace-controller.tsx');
+ const pane=read('src/canvas/center/pane.tsx');
+ const metadata=read('src/lib/server-metadata.ts');
+ assert.match(work,/const queryContextActive = workspaceTab === "analyze" \\|\\| \\(workspaceTab === "view" && centralTab === "view-query"\\)/);
+ assert.match(pane,/workspace\\.workspaceTab === "analyze" \\|\\|\\s*\\(workspace\\.workspaceTab === "view" && workspace\\.centralTab === "view-query"\\)/);
+ const start=metadata.indexOf('export async function storeGraphServerMetadata');
+ const end=metadata.indexOf('/** Load endpoint metadata',start);
+ assert.notEqual(start,-1); assert.notEqual(end,-1);
+ const store=metadata.slice(start,end);
+ assert.ok(store.indexOf('maestroStorageSetPersistent') < store.indexOf('persistGraphServerMetadata'),
+  'IndexedDB must commit before remote Personal Graph persistence');
+});

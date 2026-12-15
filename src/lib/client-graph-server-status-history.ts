@@ -5,7 +5,7 @@
  * Nothing is stored in the public seed graph and no proxy domain API is added.
  * The endpoint URI, state, UTC time, and optional HTTP status are the ONLY
  * observation fields; never persist diagnostics, headers, cookies or tokens. */
-import { personalContext, selectPersonal, updatePersonal, type PersonalContext } from "@/lib/client-personal-sparql";
+import { personalContext, selectPersonal, writePersonalObservationOperation, type PersonalContext } from "@/lib/client-personal-sparql";
 import { validGraphServerUrl } from "@/lib/graph-server-directory";
 import { initializeMaestroStorage, maestroStorageGet, maestroStorageSet } from "@/lib/maestro-storage";
 import { graphServerStatusGraph } from "@/lib/graph-context";
@@ -46,18 +46,10 @@ async function flush(ctx:PersonalContext,key:string,signal:AbortSignal) {
   signal.throwIfAborted();
   const graph=graphServerStatusGraph(ctx.base);
   const batch=queued.slice(0,100);
-  await updatePersonal(`INSERT DATA { GRAPH ${iri(graph)} {
-    ${iri(GRAPH_SERVER_STATUS_OBSERVATION)} ${iri(RDF_TYPE)} ${iri(RDFS_CLASS)} .
-    ${iri(GRAPH_SERVER_STATUS_ENDPOINT)} ${iri(RDF_TYPE)} ${iri(RDF_PROPERTY)} .
-    ${iri(GRAPH_SERVER_STATUS_STATE)} ${iri(RDF_TYPE)} ${iri(RDF_PROPERTY)} .
-    ${iri(GRAPH_SERVER_STATUS_CODE)} ${iri(RDF_TYPE)} ${iri(RDF_PROPERTY)} .
-    ${iri(GRAPH_SERVER_STATUS_NO_HTTP)} ${iri(RDF_TYPE)} ${iri(RDF_PROPERTY)} .
-    ${batch.map(row=>`${iri(`${graph}#observation-${row.id}`)} ${iri(RDF_TYPE)} ${iri(GRAPH_SERVER_STATUS_OBSERVATION)} ;
-      ${iri(GRAPH_SERVER_STATUS_ENDPOINT)} ${iri(row.endpoint)} ;
-      ${iri(GRAPH_SERVER_STATUS_STATE)} ${JSON.stringify(row.state)} ;
-      ${iri(DCT_CREATED)} ${typed(row.created,XSD_DATE_TIME)} ;
-      ${row.status===null?`${iri(GRAPH_SERVER_STATUS_NO_HTTP)} true`:`${iri(GRAPH_SERVER_STATUS_CODE)} ${typed(String(row.status),XSD_INTEGER)}`} .`).join("\n")}
-  } }`,signal,undefined,"client-graph-server-status-history:operation",ctx.session);
+  await writePersonalObservationOperation({
+    type: "recordGraphServerStatusBatch",
+    observations: batch.map(({ id, endpoint, created, state, status }) => ({ id, endpoint, created, state, status })),
+  }, signal, undefined, "client-graph-server-status-history:operation", undefined, ctx.session, null);
   const written=new Set(batch.map(row=>row.id));
   maestroStorageSet(key,JSON.stringify(pending(key).filter(row=>!written.has(row.id))));
   if(typeof window!=="undefined")window.dispatchEvent(new CustomEvent(GRAPH_SERVER_STATUS_SAVED,{detail:{account:key}}));

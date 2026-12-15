@@ -3,6 +3,7 @@ import { readClientShaclShapeTriples, validateClientShaclRows, type ShaclDataTri
 import { readSessionHydration } from "@/lib/client-digest-session";
 import { personalShaclCacheScope } from "@/lib/shacl-prepared-cache";
 import { personalContext } from "@/lib/client-personal-sparql";
+import { getOrLoadPolicyRegistry } from "@/lib/policy-registry";
 import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";
 import type { ShaclValidationReport } from "@/lib/shacl-validation-report";
 export type ProviderPolicyRows = Awaited<ReturnType<typeof readClientShaclShapeTriples>>;
@@ -13,7 +14,8 @@ export async function loadProviderPolicy(shape:string,revision:number,signal:Abo
   const {snapshot}=await readSessionHydration(ctx.session);
   signal.throwIfAborted();
   const preparedIdentity=JSON.stringify([personalShaclCacheScope(ctx),snapshot?.seedRevision??"",revision,shape]);
-  const rows=await readClientShaclShapeTriples(shape,signal,scope,ctx,undefined,preparedIdentity,300_000);
+  const rows=await getOrLoadPolicyRegistry("policy",preparedIdentity,`shape-closure:${shape}`,sharedSignal=>
+    readClientShaclShapeTriples(shape,sharedSignal,scope,ctx,undefined,preparedIdentity,300_000),signal,"values",300_000);
   signal.throwIfAborted();
   if((await personalContext()).session!==ctx.session)throw new Error("Personal user session changed.");
   preparedPolicyIdentity.set(rows,preparedIdentity);

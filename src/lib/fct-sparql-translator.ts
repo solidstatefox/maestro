@@ -15,7 +15,7 @@ import { sankeyEvidencePaths } from "./sankey-evidence";
 import { fctVar, fctOutputVar, fctTextValueVar, fctTextPredicateVar, fctTextResourceTypeVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
 import { createFctIriContext, type FctIriContext } from "./fct-iri";
 import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";
-import { createSparqlBuilder, type SparqlBuilder, type SparqlBuilderDirective } from "./sparql-builder";
+import { createSparqlBuilder, type SparqlBuilder, type SparqlBuilderDirective, type VirtuosoSameAs } from "./sparql-builder";
 
 type XmlNode = {
   name: string;
@@ -1849,7 +1849,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         if(branch.hardRid&&(!bound||optionalParent))throw new Error(`Unresolved hard Tensor relationship ${branch.id}.`);
         const related=bound??variable(`tensorEdge${columns.length+1}`);
         const options:SparqlDirective[]=createSparqlBuilder(serverProfile).buildTripleOptions({
-          inference: branch.inference ?? "", "same_as": branch.sameAs ? "yes" : "",
+          inference: branch.inference ?? "", "same_as": branch.sameAs ?? "",
         }).map(({name,value}) => ({name: name as SparqlDirective["name"], value}));
         const edge:SparqlPattern|undefined=bound?undefined:branch.direction==="forward"
           ? {kind:"triple",subject:parent,predicate,object:related,...(options.length?{options}:{})}

@@ -27,3 +27,16 @@ test('registry cache-miss loaders retain the initiating live XState actor author
  const result=await r.getOrLoadPolicyRegistry('query','history-scope','history-rdf',async signal=>{observed=authority.getActorQueryAuthority(signal);return ['prepared'];},caller.signal);
  assert.deepEqual(result,['prepared']);assert.equal(observed,'perspective-discovery');assert.equal(authority.getActorQueryAuthority(caller.signal),'perspective-discovery');
 });
+
+test('Analyze provider policy loading is registry-backed and GraphServerMetadata logs IndexedDB state before proxy reads',()=>{
+ const provider=fs.readFileSync('src/lib/client-provider-validation.ts','utf8');
+ const metadata=fs.readFileSync('src/lib/server-metadata.ts','utf8');
+ assert.match(provider,/getOrLoadPolicyRegistry\("policy",preparedIdentity,`shape-closure:\$\{shape\}`/);
+ assert.match(provider,/readClientShaclShapeTriples\(shape,sharedSignal,scope,ctx,undefined,preparedIdentity,300_000\)/);
+ assert.match(metadata,/const GRAPH_METADATA_INDEXEDDB_DIAGNOSTIC = "STATE OF THE INDEXDB GRAPHMETADATA"/);
+ const diagnostic=metadata.indexOf('console.info(GRAPH_METADATA_INDEXEDDB_DIAGNOSTIC)');
+ const request=metadata.indexOf('const response = await transport("\/proxy\/api\/sparql"');
+ assert.ok(diagnostic>=0 && request>diagnostic);
+ assert.match(metadata,/maestroStorageGetPersistent\(indexedDbKey, true\)/);
+ assert.match(metadata,/value-before-request/);
+});

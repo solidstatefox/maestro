@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/e85e84cd08a0a9a60f1a92f4094c41a1d512e970/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/ca9d33a045a71a5146b8b36f5cfd5d849111cee4/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/e85e84cd08a0a9a60f1a92f4094c41a1d512e970/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/e85e84cd08a0a9a60f1a92f4094c41a1d512e970> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/ca9d33a045a71a5146b8b36f5cfd5d849111cee4/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/ca9d33a045a71a5146b8b36f5cfd5d849111cee4> .
 
-<https://maestro.openlinksw.com/source/file/e85e84cd08a0a9a60f1a92f4094c41a1d512e970/src/lib/client-personal-perspectives.ts> a schema:SoftwareSourceCode ;
-  schema:name "client-personal-perspectives.ts" ;
-  maestro:sourcePath "src/lib/client-personal-perspectives.ts" ;
+<https://maestro.openlinksw.com/source/file/ca9d33a045a71a5146b8b36f5cfd5d849111cee4/src/lib/personal-sparql-reads.ts> a schema:SoftwareSourceCode ;
+  schema:name "personal-sparql-reads.ts" ;
+  maestro:sourcePath "src/lib/personal-sparql-reads.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/e85e84cd08a0a9a60f1a92f4094c41a1d512e970> ;
-  maestro:sha256 "105d51f0da05f949a8f9ec34ef2efc369f8826e72f171dca586e22d4d0504925" ;
-  maestro:byteLength "11571"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "178"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/e85e84cd08a0a9a60f1a92f4094c41a1d512e970/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/ca9d33a045a71a5146b8b36f5cfd5d849111cee4> ;
+  maestro:sha256 "8ea440bba17fe9067575910e382e976f920097c4e429be78369ee406ef791be4" ;
+  maestro:byteLength "19561"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "256"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/ca9d33a045a71a5146b8b36f5cfd5d849111cee4/lib> .
 
-<https://maestro.openlinksw.com/source/directory/e85e84cd08a0a9a60f1a92f4094c41a1d512e970/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/e85e84cd08a0a9a60f1a92f4094c41a1d512e970/src/lib/client-personal-perspectives.ts> .
+<https://maestro.openlinksw.com/source/directory/ca9d33a045a71a5146b8b36f5cfd5d849111cee4/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/ca9d33a045a71a5146b8b36f5cfd5d849111cee4/src/lib/personal-sparql-reads.ts> .

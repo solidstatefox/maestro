@@ -18,7 +18,7 @@ function load(file, mocks) {
 const registry=load('src/lib/openapi-registry.ts',{});
 const operations=['courtesyGraphServers','subscribeQueryEvents'];
 
-test('courtesy digest, SSE, and observations are registered OpenAPI operations',()=>{
+test('courtesy digest and SSE are registered OpenAPI operations',()=>{
   for(const op of operations){
     const result=registry.resolveOpenApiOperation('maestroTransport',op);
     assert.ok(result,op);
@@ -29,7 +29,7 @@ test('courtesy digest, SSE, and observations are registered OpenAPI operations',
   assert.equal(registry.resolveOpenApiOperation('maestroTransport','unknown'),null);
 });
 
-test('the local OpenAPI handler checks digest without downloading data and only lists on request',async()=>{
+test('the local OpenAPI handler syncs digest without listing unchanged data',async()=>{
   const digest='sha256:'+'a'.repeat(64), endpt={id:'eu',label:'CORDIS',url:'https://cordis.europa.eu/datalab/sparql',group:'EU'};
   let digestCount=0,listCount=0,streams=0;
   const route=load('src/app/proxy/api/service/route.ts',{
@@ -41,18 +41,16 @@ test('the local OpenAPI handler checks digest without downloading data and only 
       getCourtesyGraphServerDigest:async()=>{digestCount++;return digest;},
       getCourtesyGraphServerSnapshot:async()=>{listCount++;return {digest,endpoints:[endpt]};},
     },
-    '@/lib/proxy-query-telemetry':{openProxyQueryTelemetry:(_request,id)=>{streams++;return new Response(`event: ready\ndata: {"id":"${id}"}\n\n`,{headers:{'Content-Type':'text/event-stream'}});}},
+    '@/lib/proxy-query-telemetry':{openProxyQueryTelemetry:(_request,id)=>{streams++;return new Response('event: ready\\ndata: {"id":"'+id+'"}\\n\\n',{headers:{'Content-Type':'text/event-stream'}});}},
   });
   const make=async obj=>route.POST(new Request('https://maestro.test/proxy/api/service',{method:'POST',headers:{origin:'https://maestro.test','Content-Type':'application/json'},body:JSON.stringify({service:'maestroTransport',...obj})}));
-  let res=await make({operationId:'courtesyGraphServers',payload:{action:'check',digest}});
+  let res=await make({operationId:'courtesyGraphServers',payload:{action:'sync',digest}});
   assert.equal(res.status,200);
   assert.equal((await res.json()).changed,false);
   assert.equal(digestCount,1);assert.equal(listCount,0);
-  res=await make({operationId:'courtesyGraphServers',payload:{action:'check',digest:'sha256:'+'b'.repeat(64)}});
-  assert.equal((await res.json()).changed,true);
-  assert.equal(listCount,0);
-  res=await make({operationId:'courtesyGraphServers',payload:{action:'list'}});
+  res=await make({operationId:'courtesyGraphServers',payload:{action:'sync',digest:'sha256:'+'b'.repeat(64)}});
   const listing=await res.json();
+  assert.equal(res.status,200);assert.equal(listing.changed,true);
   assert.equal(listing.endpoints[0].url,endpt.url);assert.equal(listing.digest,digest);
   assert.equal(listCount,1);
   res=await make({operationId:'courtesyGraphServers',payload:{action:'eraseShared'}});
@@ -67,7 +65,7 @@ test('the browser uses the three local OpenAPI operations and has no old routes'
   assert.doesNotMatch(read('src/lib/uri-labels.ts'),/recordUriObservations|flushUriObservations/);
   assert.equal(registry.resolveOpenApiOperation('maestroTransport','recordUriObservations'),null);
   const ws=read('src/canvas/utils/workspace-controller.tsx');
-  assert.match(ws,/operationId:"courtesyGraphServers"/);
+  assert.match(ws,/operationId:\\s*"courtesyGraphServers"/);
   assert.doesNotMatch(ws,/graphServerDigest=/);
   for(const name of ['events','observations']) assert.equal(fs.existsSync(`src/app/proxy/api/${name}/route.ts`),false);
   assert.match(read('src/lib/proxy-query-telemetry.ts'),/openProxyQueryTelemetry\(request: Request, explicitId\?/);

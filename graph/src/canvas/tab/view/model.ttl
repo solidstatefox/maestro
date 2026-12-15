@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/4fcff314a9a703e56d9e3f3dbe68a12619346c72/canvas/tab/view> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/41ec30420e46bbdcb3c4e5d416c0266808b8b204/canvas/tab/view> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/tab/view" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/4fcff314a9a703e56d9e3f3dbe68a12619346c72/canvas/tab/view> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/4fcff314a9a703e56d9e3f3dbe68a12619346c72> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/41ec30420e46bbdcb3c4e5d416c0266808b8b204/canvas/tab/view> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/41ec30420e46bbdcb3c4e5d416c0266808b8b204> .
 
-<https://maestro.openlinksw.com/source/file/4fcff314a9a703e56d9e3f3dbe68a12619346c72/src/canvas/tab/view/ribbon.tsx> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/41ec30420e46bbdcb3c4e5d416c0266808b8b204/src/canvas/tab/view/ribbon.tsx> a schema:SoftwareSourceCode ;
   schema:name "ribbon.tsx" ;
   maestro:sourcePath "src/canvas/tab/view/ribbon.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/4fcff314a9a703e56d9e3f3dbe68a12619346c72> ;
-  maestro:sha256 "0bbace55b748aab5009649f5883ab098e65aa884470f7fbdaa95471b28991a4e" ;
-  maestro:byteLength "15062"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "190"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/4fcff314a9a703e56d9e3f3dbe68a12619346c72/canvas/tab/view> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/41ec30420e46bbdcb3c4e5d416c0266808b8b204> ;
+  maestro:sha256 "d8f894478d075f8e3a643f541221fcb5c8005394df8cd9ba065a834844af9893" ;
+  maestro:byteLength "14822"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "189"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/41ec30420e46bbdcb3c4e5d416c0266808b8b204/canvas/tab/view> .
 
-<https://maestro.openlinksw.com/source/directory/4fcff314a9a703e56d9e3f3dbe68a12619346c72/canvas/tab/view> prov:hadMember <https://maestro.openlinksw.com/source/file/4fcff314a9a703e56d9e3f3dbe68a12619346c72/src/canvas/tab/view/ribbon.tsx> .
+<https://maestro.openlinksw.com/source/directory/41ec30420e46bbdcb3c4e5d416c0266808b8b204/canvas/tab/view> prov:hadMember <https://maestro.openlinksw.com/source/file/41ec30420e46bbdcb3c4e5d416c0266808b8b204/src/canvas/tab/view/ribbon.tsx> .

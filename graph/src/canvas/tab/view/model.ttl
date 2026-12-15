@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/eac475e9e3dfb15f1cafb4daed2dd1076c002a2f/canvas/tab/view> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/b96676b328d8843a817551a1c1c10570cd4d7613/canvas/tab/view> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/tab/view" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/eac475e9e3dfb15f1cafb4daed2dd1076c002a2f/canvas/tab/view> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/eac475e9e3dfb15f1cafb4daed2dd1076c002a2f> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/b96676b328d8843a817551a1c1c10570cd4d7613/canvas/tab/view> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/b96676b328d8843a817551a1c1c10570cd4d7613> .
 
-<https://maestro.openlinksw.com/source/file/eac475e9e3dfb15f1cafb4daed2dd1076c002a2f/src/canvas/tab/view/ribbon.tsx> a schema:SoftwareSourceCode ;
-  schema:name "ribbon.tsx" ;
-  maestro:sourcePath "src/canvas/tab/view/ribbon.tsx" ;
+<https://maestro.openlinksw.com/source/file/b96676b328d8843a817551a1c1c10570cd4d7613/src/canvas/tab/view/resemblance-provider.tsx> a schema:SoftwareSourceCode ;
+  schema:name "resemblance-provider.tsx" ;
+  maestro:sourcePath "src/canvas/tab/view/resemblance-provider.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/eac475e9e3dfb15f1cafb4daed2dd1076c002a2f> ;
-  maestro:sha256 "fb443a6febf494570beb7ceff0191165838508af62fc46cb5700447f26cc947c" ;
-  maestro:byteLength "14828"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "189"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/eac475e9e3dfb15f1cafb4daed2dd1076c002a2f/canvas/tab/view> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/b96676b328d8843a817551a1c1c10570cd4d7613> ;
+  maestro:sha256 "b3a1fb697070bae9e79c6fe1768ed9736a6b50be71b33fbf118de756c3733745" ;
+  maestro:byteLength "20152"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "193"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/b96676b328d8843a817551a1c1c10570cd4d7613/canvas/tab/view> .
 
-<https://maestro.openlinksw.com/source/directory/eac475e9e3dfb15f1cafb4daed2dd1076c002a2f/canvas/tab/view> prov:hadMember <https://maestro.openlinksw.com/source/file/eac475e9e3dfb15f1cafb4daed2dd1076c002a2f/src/canvas/tab/view/ribbon.tsx> .
+<https://maestro.openlinksw.com/source/directory/b96676b328d8843a817551a1c1c10570cd4d7613/canvas/tab/view> prov:hadMember <https://maestro.openlinksw.com/source/file/b96676b328d8843a817551a1c1c10570cd4d7613/src/canvas/tab/view/resemblance-provider.tsx> .

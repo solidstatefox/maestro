@@ -93,7 +93,7 @@ function dataTerm(iriOrBlank: string, bnodeId: (label: string) => string) {
  * A bounded result which reaches the limit is an error, never an apparent pass.
  */
 export async function readClientShaclShapeTriples(shapeUri: string, signal: AbortSignal | undefined, scope: MaestroQueryScope,
-  context?:PersonalContext, operationClockId?: string, cacheRevision = ""): Promise<BindingRow[]> {
+  context?:PersonalContext, operationClockId?: string, cacheRevision = "", cacheTtlMs = 60_000): Promise<BindingRow[]> {
   if (!goodIri(shapeUri)) throw new Error("Invalid SHACL shape IRI.");
   const ctx = context ?? await personalContext();
   const identity = JSON.stringify([personalShaclCacheScope(ctx),ctx.base,shapeUri]);
@@ -113,7 +113,7 @@ SELECT DISTINCT ?s ?p ?o WHERE {
     if (!rows.length) throw new Error(`SHACL shape ${shapeUri} is missing or inaccessible in ${shapesGraph}.`);
     if (rows.length > max) throw new Error("SHACL shape exceeds the 5000-triple validation limit.");
     return rows;
-  },signal);
+  },signal,"values",cacheTtlMs);
 }
 
 /** Validate a single focus node. This explicit target is ephemeral: no data or

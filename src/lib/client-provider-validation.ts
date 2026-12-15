@@ -13,7 +13,7 @@ export async function loadProviderPolicy(shape:string,revision:number,signal:Abo
   const {snapshot}=await readSessionHydration(ctx.session);
   signal.throwIfAborted();
   const preparedIdentity=JSON.stringify([personalShaclCacheScope(ctx),snapshot?.seedRevision??"",revision,shape]);
-  const rows=await readClientShaclShapeTriples(shape,signal,scope,ctx,undefined,preparedIdentity);
+  const rows=await readClientShaclShapeTriples(shape,signal,scope,ctx,undefined,preparedIdentity,300_000);
   signal.throwIfAborted();
   if((await personalContext()).session!==ctx.session)throw new Error("Personal user session changed.");
   preparedPolicyIdentity.set(rows,preparedIdentity);

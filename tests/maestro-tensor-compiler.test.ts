@@ -445,7 +445,7 @@ test("party prototype compiles country, colour and founder birthplace as separat
  const plan=compileTensorExecutionPlanFromXml(xml,registry);
  assert.deepEqual(plan.projection.paths,[["b8","ba"],["b8","bc"],["b8","be","bf"]]);
  assert.match(plan.authoring.populationXml,/birthPlace/);assert.match(plan.authoring.populationXml,/<property\b/);
- assert.doesNotMatch(plan.sparql,/\bLIMIT\s+\d+/i);assert.match(plan.sparql,/UNION/);
+ assert.equal([...plan.sparql.matchAll(/\bLIMIT\s+10001\b/gi)].length,2);assert.match(plan.sparql,/UNION/);
  assert.doesNotMatch(plan.sparql,/Social_Credit_Party_of_Canada|Kippen, Ontario, Canada/);
 });
 

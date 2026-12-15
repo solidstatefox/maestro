@@ -115,7 +115,7 @@ export function QueryContextValidationNotice({ workspace }: { workspace: Workspa
   const [dismissedQueryValidation, setDismissedQueryValidation] = useState("");
   const contextReportKey = `${workspace.queryXml}::${workspace.historyBookmarkId ?? ""}`;
   const showingContextValidation = workspace.workspaceTab === "analyze" ||
-    (workspace.workspaceTab === "view" && workspace.viewPanel !== "providers");
+    (workspace.workspaceTab === "view" && workspace.centralTab === "view-query");
   const contextValidation = showingContextValidation ? workspace.queryContextReport : null;
   const contextValidationPending = showingContextValidation && workspace.queryContextLoading;
   const contextValidationProblem = showingContextValidation ? workspace.queryContextError : "";

@@ -18,7 +18,7 @@ const retired = [
   "src/lib/map-provider-discovery.ts",
   "src/lib/client-map-eligibility.ts",
 ];
-const markerVersion = "provider-neutral-perspectives-2026-11-20-v1";
+const markerVersion = "provider-neutral-perspectives-uri-observations-cutover-2026-12-15-v1";
 const marker = resolve(root, ".next/.maestro-view-chunk-migration.json");
 
 function* sourceFiles(directory) {

@@ -166,7 +166,7 @@ export async function writePersonalObservationOperation(
   requestSource: string,
   operationClockId?: string,
   expectedSession?: PersonalAuthSession,
-  scope: MaestroQueryScope | undefined = { tab: "personal", ribbon: "session" },
+  scope: MaestroQueryScope | null = { tab: "personal", ribbon: "session" },
 ): Promise<void> {
   const ctx = await personalContext();
   if (expectedSession && ctx.session !== expectedSession) throw new Error("Personal user session changed.");
@@ -181,7 +181,7 @@ export async function writePersonalObservationOperation(
     personalWrite: true,
     observationOperation: operation,
     ...(bookmarkQueryXml ? { bookmarkQueryXml } : {}),
-  }, signal, requestSource, ctx.session, "view", scope,
+  }, signal, requestSource, ctx.session, "view", scope ?? undefined,
   false, undefined, undefined, operationClockId);
 }
 

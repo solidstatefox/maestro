@@ -15,7 +15,8 @@ import { personalShaclCacheScope } from "@/lib/shacl-prepared-cache";
  * The same provider query stylesheet supplies the WHERE constraints as its
  * actual renderer. Discard ordering, paging and grouping presentation; do
  * not move the live view or change its graph. The bounded existence SELECT
- * uses the existing Results transport, which preserves Anytime evidence.
+ * uses the generic read-only SPARQL transport; this is not a Results-pane
+ * query and must not be subjected to the Results-only ?c1 request contract.
  * No coordinates or provider identifiers are hardcoded in the host. */
 async function probeProviderPopulationUncached(
   queryXml: string, shapeUri: string, stylesheet: string, providerUri: string, signal?: AbortSignal, operationClockId?: string,
@@ -36,10 +37,13 @@ async function probeProviderPopulationUncached(
       method: "POST", cache: "no-store", signal,
       headers: {"x-maestro-view-tab": "view", "x-maestro-view-ribbon": `perspectives:${providerUri}`,  "Content-Type": "application/json", ...(operationClockId ? {"X-Maestro-Operation-Clock":operationClockId} : {}), ...proxyDebugHeaders("view-discover", `PerspectiveEligibility:${providerUri}`),
         "X-Maestro-Query-Timeout-Ms": String(Math.min(5000, Math.max(1000, compiled.timeoutMs || 5000))) },
-      body: JSON.stringify({ addr, resultsQuery: { sparql } }),
+      body: JSON.stringify({ addr, query: sparql }),
     });
     signal?.throwIfAborted();
-    if (!response.ok) throw new Error(`Perspective eligibility HTTP ${response.status}`);
+    if (!response.ok) {
+      const detail = (await response.text()).slice(0, 2000);
+      throw new Error(`Perspective eligibility HTTP ${response.status}: ${detail || response.statusText}`);
+    }
     const result = await response.json() as { results?: { bindings?: Array<{ c1?: { value?: string } }> }; incomplete?: boolean };
     signal?.throwIfAborted();
     // A returned witness proves existence even if the endpoint reports

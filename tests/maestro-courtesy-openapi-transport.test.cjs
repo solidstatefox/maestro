@@ -16,7 +16,7 @@ function load(file, mocks) {
   return module.exports;
 }
 const registry=load('src/lib/openapi-registry.ts',{});
-const operations=['courtesyGraphServers','subscribeQueryEvents','recordUriObservations'];
+const operations=['courtesyGraphServers','subscribeQueryEvents'];
 
 test('courtesy digest, SSE, and observations are registered OpenAPI operations',()=>{
   for(const op of operations){
@@ -31,7 +31,7 @@ test('courtesy digest, SSE, and observations are registered OpenAPI operations',
 
 test('the local OpenAPI handler checks digest without downloading data and only lists on request',async()=>{
   const digest='sha256:'+'a'.repeat(64), endpt={id:'eu',label:'CORDIS',url:'https://cordis.europa.eu/datalab/sparql',group:'EU'};
-  let digestCount=0,listCount=0,observationCount=0,streams=0;
+  let digestCount=0,listCount=0,streams=0;
   const route=load('src/app/proxy/api/service/route.ts',{
     '@/lib/upstream-error':{describeUpstreamError:e=>String(e),sanitizeUpstreamDiagnostic:s=>s},
     'next/server':{NextResponse:{json:Response.json}},
@@ -42,7 +42,6 @@ test('the local OpenAPI handler checks digest without downloading data and only 
       getCourtesyGraphServerSnapshot:async()=>{listCount++;return {digest,endpoints:[endpt]};},
     },
     '@/lib/proxy-query-telemetry':{openProxyQueryTelemetry:(_request,id)=>{streams++;return new Response(`event: ready\ndata: {"id":"${id}"}\n\n`,{headers:{'Content-Type':'text/event-stream'}});}},
-    '@/lib/uri-observation-service':{processUriObservationBatch:async (_request,payload)=>{observationCount++;return Response.json({accepted:payload.observations.length});}},
   });
   const make=async obj=>route.POST(new Request('https://maestro.test/proxy/api/service',{method:'POST',headers:{origin:'https://maestro.test','Content-Type':'application/json'},body:JSON.stringify({service:'maestroTransport',...obj})}));
   let res=await make({operationId:'courtesyGraphServers',payload:{action:'check',digest}});
@@ -60,14 +59,13 @@ test('the local OpenAPI handler checks digest without downloading data and only 
   assert.equal(res.status,400);
   res=await make({operationId:'subscribeQueryEvents',parameters:{id:'123e4567-e89b-42d3-a456-426614174001'}});
   assert.equal(res.headers.get('content-type'),'text/event-stream');assert.equal(streams,1);
-  res=await make({operationId:'recordUriObservations',payload:{addr:'$ALL$@https://cordis.europa.eu/datalab/sparql',observations:[{uri:'urn:example:test'}]}});
-  assert.equal((await res.json()).accepted,1);assert.equal(observationCount,1);
 });
 
 test('the browser uses the three local OpenAPI operations and has no old routes',()=>{
   const client=read('src/lib/client-query-events.ts');
   assert.match(client,/operationId: "subscribeQueryEvents"/);
-  assert.match(read('src/lib/uri-labels.ts'),/operationId: "recordUriObservations"/);
+  assert.doesNotMatch(read('src/lib/uri-labels.ts'),/recordUriObservations|flushUriObservations/);
+  assert.equal(registry.resolveOpenApiOperation('maestroTransport','recordUriObservations'),null);
   const ws=read('src/canvas/utils/workspace-controller.tsx');
   assert.match(ws,/operationId:"courtesyGraphServers"/);
   assert.doesNotMatch(ws,/graphServerDigest=/);

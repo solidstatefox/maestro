@@ -1,5 +1,14 @@
 name: Maestro tensor targeted build
 on:
+  push:
+    branches:
+      - feat/selected-maestro-todos-20261205
+    paths:
+      - 'src/lib/tensor/**'
+      - 'src/lib/fct-query-iri.ts'
+      - 'src/lib/fct-iri.ts'
+      - 'tests/maestro-tensor-compiler.test.ts'
+      - '.github/workflows/maestro-tensor-targeted-verification.yml'
   workflow_dispatch:
 jobs:
   build:

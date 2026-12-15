@@ -9,7 +9,7 @@
 
 builder:catalogue
     a builder:Catalogue ;
-    builder:catalogueVersion "2" ;
+    builder:catalogueVersion "3" ;
     builder:defaultProfile builder:Sparql11 ;
     builder:unknownCapabilityPolicy builder:UsePortableDefault ;
     builder:capabilityEvidencePolicy builder:PositiveVerifiedEvidenceOnly .
@@ -23,7 +23,7 @@ builder:Sparql11
     schema:name "SPARQL 1.1 portable profile" ;
     schema:brand "unknown" ;
     builder:default true ;
-    builder:template builder:TextMatchPortable, builder:TextExcerptPortable,
+    builder:template builder:TextSearchPortable,
         builder:IriRankLexical, builder:NoVendorTripleOptions, builder:NoVendorDirectives .
 
 builder:Virtuoso
@@ -32,7 +32,7 @@ builder:Virtuoso
     schema:name "Virtuoso" ;
     schema:brand "virtuoso" ;
     schema:softwareVersion "7", "8", "9" ;
-    builder:template builder:TextMatchBif, builder:TextExcerptBif,
+    builder:template builder:TextSearchBif,
         builder:IriRankLong, builder:VirtuosoTripleOptions, builder:VirtuosoDirectives .
 
 builder:GraphDB
@@ -41,23 +41,16 @@ builder:GraphDB
     schema:name "GraphDB" ;
     schema:brand "graphdb" ;
     schema:softwareVersion "8", "9", "10", "11" ;
-    builder:template builder:TextMatchPortable, builder:TextExcerptPortable,
+    builder:template builder:TextSearchPortable,
         builder:IriRankLexical, builder:NoVendorTripleOptions, builder:NoVendorDirectives .
 
-builder:TextMatchPortable a builder:Template ;
-    builder:method "buildTextMatch" ; builder:operation builder:PortableSubstringMatch ;
+builder:TextSearchPortable a builder:Template ;
+    builder:method "buildTextSearch" ; builder:operation builder:PortableTextSearch ;
     builder:default true .
-builder:TextMatchBif a builder:Template ;
-    builder:method "buildTextMatch" ; builder:operation builder:VirtuosoBifContains ;
-    builder:requiresCapability builder:BifContains ; builder:fallback builder:TextMatchPortable .
-
-builder:TextExcerptPortable a builder:Template ;
-    builder:method "buildTextExcerpt" ; builder:operation builder:PlainStringExcerpt ;
-    builder:default true .
-builder:TextExcerptBif a builder:Template ;
-    builder:method "buildTextExcerpt" ; builder:operation builder:VirtuosoSearchExcerpt ;
-    builder:requiresCapability builder:BifVector, builder:BifSearchExcerpt ;
-    builder:fallback builder:TextExcerptPortable .
+builder:TextSearchBif a builder:Template ;
+    builder:method "buildTextSearch" ; builder:operation builder:VirtuosoTextSearch ;
+    builder:requiresCapability builder:BifContains, builder:BifVector, builder:BifSearchExcerpt ;
+    builder:fallback builder:TextSearchPortable .
 
 builder:IriRankLexical a builder:Template ;
     builder:method "buildResourceRank" ; builder:operation builder:StringIriRank ;

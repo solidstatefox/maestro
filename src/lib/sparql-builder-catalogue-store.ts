@@ -1,5 +1,5 @@
 /** Validated in-memory projection of the RDF GSProfile catalogue. */
-export type SparqlBuilderMethod = "buildTextMatch" | "buildTextExcerpt" | "buildResourceRank" | "buildTripleOptions" | "buildPrologue";
+export type SparqlBuilderMethod = "buildTextSearch" | "buildResourceRank" | "buildTripleOptions" | "buildPrologue";
 export type SparqlBuilderTemplate = Readonly<{id:string;method:SparqlBuilderMethod;operation:string;requiresCapability:readonly string[];fallback?:string;isDefault:boolean}>;
 export type SparqlBuilderProfile = Readonly<{id:string;brand:string;versionMajor:readonly number[];templates:readonly string[]}>;
 export type SparqlBuilderCatalogue = Readonly<{version:string;defaultProfile:string;profiles:readonly SparqlBuilderProfile[];templates:readonly SparqlBuilderTemplate[];digest:string}>;

@@ -84,7 +84,7 @@ check('createMachine' in read('src/lib/app-lifecycle/root-breadcrumb.ts'),
 check('const searchInputGroup = (' in read('src/canvas/utils/workspace-controller.tsx'),
       'root breadcrumb shares one editor')
 autocomplete = read('src/lib/uri-autocomplete-query.ts')
-check('bif:contains' in autocomplete and 'buildTextMatch' in autocomplete and
+check('bif:contains' in autocomplete and 'buildTextSearch' in autocomplete and
       'buildResourceRank' in autocomplete,
       'root autocomplete delegates matching and rank to the typed SPARQL builder')
 check('hasExplicitPersonalUpdateTemplates(structure)' in read('src/app/proxy/api/sparql/route.ts') and

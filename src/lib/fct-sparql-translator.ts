@@ -658,12 +658,11 @@ function entityRankOrder(term: SparqlTerm, serverProfile?: GraphServerCompilerPr
 }
 
 function fullTextPatterns(searchText: string, textProperty: string | undefined, exact: boolean, typeFilter: string, rootBinding: string, iriContext: FctIriContext, builder: SparqlBuilder): SparqlPattern[] | null {
-  const matchPlan = builder.buildTextMatch(searchText);
-  const strategy = matchPlan.kind === "virtuoso-bif-contains" ? "virtuoso-bif" : "portable-substring";
-  const search = matchPlan.kind === "virtuoso-bif-contains" ? searchTerms(matchPlan.searchText) : null;
-  const tokens = searchText.match(/[\p{L}\p{N}_]+/gu) ?? [];
-  if (!tokens.length || (strategy === "virtuoso-bif" && !search)) return null;
   const textObject = variable(fctTextValueVar(rootBinding).slice(1));
+  const plan = builder.buildTextSearch(searchText, `?${textObject.name}`);
+  const strategy = plan.kind === "virtuoso" ? "virtuoso-bif" : "portable-substring";
+  const search = plan.kind === "virtuoso" ? searchTerms(plan.searchText) : null;
+  const tokens = plan.tokens;
   const textPredicate = variable(fctTextPredicateVar(rootBinding).slice(1));
   const resourceType = variable(fctTextResourceTypeVar(rootBinding).slice(1));
   const portableTextFilters: SparqlExpression[] = tokens.map((token): SparqlExpression => ({
@@ -964,7 +963,9 @@ function compileConstraints(
       };
       const appendOtherValueMatches = (destination: SparqlPattern[], innerState: typeof state) => {
         for (const group of valueGroups.slice(1)) {
-          const otherRelated = variable(fctVar(state.references?.rootId || "a", `branch_${innerState.next++}`).slice(1));
+          const referenceRootId = state.references?.rootId;
+          if (!referenceRootId) throw new Error("Missing FCT root reference context while compiling relationship value matches.");
+          const otherRelated = variable(fctVar(referenceRootId, `branch_${innerState.next++}`).slice(1));
           appendGroup(group,otherRelated,destination,innerState,node.name === "property"
             ? { kind: "triple", subject, predicate, object: otherRelated, ...(options.length ? { options } : {}) }
             : { kind: "triple", subject: otherRelated, predicate, object: subject, ...(options.length ? { options } : {}) });
@@ -1550,7 +1551,9 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
   const searchText = textNode?.text.trim() ?? "";
   const {byId: referenceNodes, references: referenceEdges, referencedSubjects} =
     inspectFctValueReferences(root as ReferenceNode);
-  const rootId = /^[a-z][a-z0-9]*$/.test(root.attributes.id ?? "") ? root.attributes.id : "s1";
+  const rootId = root.attributes.id ?? "";
+  if (!/^[a-z][a-z0-9]*$/.test(rootId))
+    throw new Error("Malformed FCT Query: the root Query Tree ID is missing or invalid.");
   const bindingAliases: Record<string, string> = {};
   const privateVariable = (purpose: string, protocolName?: string): SparqlTerm => {
     const name = fctVar(rootId, purpose).slice(1);
@@ -1959,9 +1962,13 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
           : [...where, ...alphabetPatterns];
       }
       const indexedPatterns = indexedWhere[0]?.kind === "graph" ? indexedWhere[0].patterns : indexedWhere;
+      // TEXT language eligibility applies to the matched label literal, not
+      // the root resource. Other indexed views continue to filter their focus.
+      const languageValue = view === FCT_VIEW_TYPES.TEXT && searchText ? privateVariable("text_value") : target;
+      const languageFilter = preferredValueLanguageFilter(languageValue, viewNode, viewParent, preferredLanguage);
       indexedWhere = graphTerm
-        ? [{ kind: "graph", graph: graphTerm, patterns: [...indexedPatterns, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)] }]
-        : [...indexedPatterns, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)];
+        ? [{ kind: "graph", graph: graphTerm, patterns: [...indexedPatterns, ...languageFilter] }]
+        : [...indexedPatterns, ...languageFilter];
     return indexedWhere;
   };
   let synsetPlan: ReturnType<typeof compilePredicateSynset> | undefined;
@@ -2584,10 +2591,9 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const indexedWhere = buildIndexedTextWhere();
     const projections: SparqlProjection[] = [{ expression: termExpr(target), as: outputVariable("c1") }];
     if (searchText && textPatterns) {
-      const tokens = searchText.match(/[\p{L}\p{N}_]+/gu) ?? [];
-      const excerptStrategy = createSparqlBuilder(serverProfile).buildTextExcerpt("?text_value").kind;
-      const vector: SparqlExpression = { kind: "function", name: "bif:vector", args: tokens.map((token) => termExpr(literalTerm(token.toUpperCase()))) };
-      projections.push({ expression: textNode?.attributes.exact === "true" || excerptStrategy !== "virtuoso-search-excerpt"
+      const textPlan = createSparqlBuilder(serverProfile).buildTextSearch(searchText, "?text_value");
+      const vector: SparqlExpression = { kind: "function", name: "bif:vector", args: textPlan.tokens.map((token) => termExpr(literalTerm(token.toUpperCase()))) };
+      projections.push({ expression: textNode?.attributes.exact === "true" || textPlan.excerpt.kind !== "virtuoso-search-excerpt"
         ? { kind: "function", name: "STR", args: [termExpr(privateVariable("text_value"))] }
         : { kind: "function", name: "bif:search_excerpt", args: [vector, termExpr(privateVariable("text_value"))] }, as: outputVariable("c2") });
       // The root-owned matched predicate is already bound by the indexed text pattern; carry its URI

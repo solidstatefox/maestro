@@ -38,8 +38,8 @@ export function createRootUriAutocompleteQuery(
   if (!properties.length || properties.length !== new Set(propertyUris).size) return null;
   const profile = getCachedGraphServerCompilerProfile(endpoint);
   const builder=createSparqlBuilder(profile);
-  const matchPlan=builder.buildTextMatch(text);
-  const useBif = matchPlan.kind === "virtuoso-bif-contains";
+  const matchPlan=builder.buildTextSearch(text,"?matchedLabel");
+  const useBif = matchPlan.kind === "virtuoso";
   const operand = useBif ? buildVirtuosoFullTextExpression(text) : null;
   if (useBif && !operand) return null;
   const tokens = text.match(/[\p{L}\p{N}_]+/gu) ?? [];

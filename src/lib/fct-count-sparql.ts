@@ -81,7 +81,7 @@ function appendValueFilter(node: FctQueryNode, subject: string, state: CompilerS
   if (node.attributes.from !== undefined || node.attributes.fromView !== undefined) {
     const from = node.attributes.from;
     if (from !== undefined) {
-      const name = from === state.references?.rootId ? `?${state.references?.rootId || "fct0"}` : state.references?.subjects.get(from);
+      const name = from === state.references?.rootId ? `?${rootId}` : state.references?.subjects.get(from);
       if (!name) state.errors.push(`Malformed FCT Query: unknown from reference "${from}".`);
       else state.patterns.push(`FILTER (BOUND(${name}) && sameTerm(${subject}, ${name}))`);
     } else {
@@ -329,7 +329,7 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
         const textValue = nextVariable(state);
         const textPredicate = nextVariable(state);
         state.patterns.push(`${subject} ${textPredicate} ${textValue} .`);
-        if (createSparqlBuilder(state.serverProfile).buildTextMatch(text).kind === "virtuoso-bif-contains") {
+        if (createSparqlBuilder(state.serverProfile).buildTextSearch(text,textValue).kind === "virtuoso") {
           const expression = buildVirtuosoFullTextExpression(text);
           if (!expression) {
             state.errors.push("The FCT text filter cannot be represented as a SPARQL full-text expression.");
@@ -392,10 +392,11 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
   // as the Results compiler. Otherwise a valid from/fromView would silently
   // yield an unrelated count or disable every numeric-domain preflight.
   const { byId, referencedSubjects } = inspectFctValueReferences(tree as ReferenceNode);
-  const rootId = tree.attributes.id;
-  // Canonical node IDs never contain underscores. Reserve underscore suffixes
-  // for every compiler-owned scalar/domain projection, including this count.
-  const countOwner = /^[a-z][a-z0-9]*$/.test(rootId ?? "") ? rootId : "a";
+  const rootId = tree.attributes.id ?? "";
+  if (!/^[a-z][a-z0-9]*$/.test(rootId))
+    throw new Error("Malformed FCT Query: the root Query Tree ID is missing or invalid.");
+  // The same validated root identity owns every count and domain projection.
+  const countOwner = rootId;
   const countAlias = fctCountVar(countOwner);
   let countProjectionAlias = countAlias;
   const domainAlias = (name: string) => name.toLowerCase() === "ct" ? fctOutputCountVar(countOwner) : fctOutputColumnVar(countOwner, name);
@@ -420,7 +421,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
     const inner: CompilerState = {nextVariable: 1, viewVariable: null, patterns: [], errors: [],
       relationBindings: new Map(), namespaces: state.namespaces, references: {rootId, subjects, omitted, buildPopulation},
       serverProfile: state.serverProfile};
-    compileNodes(clone.children, `?${state.references?.rootId || "fct0"}`, inner);
+    compileNodes(clone.children, `?${rootId}`, inner);
     if (inner.errors.length) throw new Error(inner.errors.join(" "));
     if (!inner.viewVariable) throw new Error(`Malformed FCT Query: fromView target "${targetId}" has no population.`);
     if (!inner.patterns.some(pattern => /(?:\s|^)<[^>]+>\s|bif:contains/.test(pattern)))
@@ -447,7 +448,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
     relationBindings: new Map(),
     references: {rootId, subjects, omitted:new Set(), buildPopulation},
   };
-  const root = `?${state.references?.rootId || "fct0"}`;
+  const root = `?${rootId}`;
   state.nextVariable = 1;
   const rootUriMembers = tree.children.filter(node=>node.name==="value" && node.attributes.datatype==="uri");
   const multipleRootMembers = rootUriMembers.length > 1;

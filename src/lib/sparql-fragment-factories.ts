@@ -29,10 +29,10 @@ export function graphServerBrand(profile?:GraphServerCompilerProfile|null):Graph
   return createSparqlBuilder(profile).brand;
 }
 export function createTextMatchFactory(profile?:GraphServerCompilerProfile|null):TextMatchStrategy {
-  return createSparqlBuilder(profile).buildTextMatch("builder probe").kind==="virtuoso-bif-contains"?"virtuoso-bif":"portable-substring";
+  return createSparqlBuilder(profile).buildTextSearch("builder probe","?value").kind==="virtuoso"?"virtuoso-bif":"portable-substring";
 }
 export function createTextExcerptFactory(profile?:GraphServerCompilerProfile|null):TextExcerptStrategy {
-  return createSparqlBuilder(profile).buildTextExcerpt("?value").kind==="virtuoso-search-excerpt"?"virtuoso-excerpt":"plain-string";
+  return createSparqlBuilder(profile).buildTextSearch("builder probe","?value").excerpt.kind==="virtuoso-search-excerpt"?"virtuoso-excerpt":"plain-string";
 }
 export function createIriRankFactory(profile?:GraphServerCompilerProfile|null):IriRankStrategy {
   return createSparqlBuilder(profile).buildResourceRank("?value").kind==="virtuoso-long-iri-rank"?"virtuoso-iri-rank":"lexical";
@@ -45,8 +45,7 @@ export function createIriRankExpressionFactory(expression:string,profile?:GraphS
 }
 export function createBifNamespaceFactory(profile?:GraphServerCompilerProfile|null):string|null {
   const builder=createSparqlBuilder(profile);
-  return builder.buildTextMatch("builder probe").kind==="virtuoso-bif-contains"||
-    builder.buildTextExcerpt("?value").kind==="virtuoso-search-excerpt"||
+  return builder.buildTextSearch("builder probe","?value").kind==="virtuoso"||
     builder.buildResourceRank("?value").kind==="virtuoso-long-iri-rank"
     ? "http://www.openlinksw.com/schemas/bif#" : null;
 }

@@ -4,23 +4,22 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { GRAPH, graphRegistry, resolveGraph } from "../src/constants";
 import { createSparqlBuilder } from "../src/lib/sparql-builder";
+import { compileFctXmlToSparql } from "../src/lib/fct-sparql-translator";
 import { parseSparqlBuilderBoolean, setActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue } from "../src/lib/sparql-builder-catalogue-store";
 
 const root=process.cwd();
 const ns="https://w3id.org/maestro/sparql-builder#";
 const ids=(values:string[])=>values.map(value=>ns+value);
 const catalogue:SparqlBuilderCatalogue={
- version:"2",digest:"test",defaultProfile:ns+"Sparql11",
+ version:"3",digest:"test",defaultProfile:ns+"Sparql11",
  profiles:[
-  {id:ns+"Sparql11",brand:"unknown",versionMajor:[],templates:ids(["TextMatchPortable","TextExcerptPortable","IriRankLexical","NoVendorTripleOptions","NoVendorDirectives"])},
-  {id:ns+"Virtuoso",brand:"virtuoso",versionMajor:[7,8,9],templates:ids(["TextMatchPortable","TextMatchBif","TextExcerptPortable","TextExcerptBif","IriRankLexical","IriRankLong","NoVendorTripleOptions","VirtuosoTripleOptions","NoVendorDirectives","VirtuosoDirectives"])},
-  {id:ns+"GraphDB",brand:"graphdb",versionMajor:[8,9,10,11],templates:ids(["TextMatchPortable","TextExcerptPortable","IriRankLexical","NoVendorTripleOptions","NoVendorDirectives"])},
+  {id:ns+"Sparql11",brand:"unknown",versionMajor:[],templates:ids(["TextSearchPortable","TextSearchPortable","IriRankLexical","NoVendorTripleOptions","NoVendorDirectives"])},
+  {id:ns+"Virtuoso",brand:"virtuoso",versionMajor:[7,8,9],templates:ids(["TextSearchPortable","TextSearchBif","TextSearchPortable","TextSearchBif","IriRankLexical","IriRankLong","NoVendorTripleOptions","VirtuosoTripleOptions","NoVendorDirectives","VirtuosoDirectives"])},
+  {id:ns+"GraphDB",brand:"graphdb",versionMajor:[8,9,10,11],templates:ids(["TextSearchPortable","TextSearchPortable","IriRankLexical","NoVendorTripleOptions","NoVendorDirectives"])},
  ],
  templates:[
-  ["TextMatchPortable","buildTextMatch","PortableSubstringMatch",[],undefined,true],
-  ["TextMatchBif","buildTextMatch","VirtuosoBifContains",["BifContains"],"TextMatchPortable",false],
-  ["TextExcerptPortable","buildTextExcerpt","PlainStringExcerpt",[],undefined,true],
-  ["TextExcerptBif","buildTextExcerpt","VirtuosoSearchExcerpt",["BifVector","BifSearchExcerpt"],"TextExcerptPortable",false],
+  ["TextSearchPortable","buildTextSearch","PortableTextSearch",[],undefined,true],
+  ["TextSearchBif","buildTextSearch","VirtuosoTextSearch",["BifContains","BifVector","BifSearchExcerpt"],"TextSearchPortable",false],
   ["IriRankLexical","buildResourceRank","StringIriRank",[],undefined,true],
   ["IriRankLong","buildResourceRank","VirtuosoLongIriRank",["IriRank"],"IriRankLexical",false],
   ["NoVendorTripleOptions","buildTripleOptions","NoVendorTripleOptions",[],undefined,true],
@@ -55,8 +54,8 @@ test("builder selects vendor operations from inherited GSProfiles",()=>{
  try{
   const virtuosoProfile=profile("Virtuoso","7.2.11",{bifContains:true,bifVector:true,bifSearchExcerpt:true,iriRank:true,inferenceRuleSets:["RDFS"],sameAsValues:["SAME_AS_S_O"],ifpValues:["IFP"],spongerModes:["soft"],spongerOnModes:["describe"]});
   const virtuoso=createSparqlBuilder(virtuosoProfile);
-  assert.equal(virtuoso.buildTextMatch("Oxford University").kind,"virtuoso-bif-contains");
-  assert.equal(virtuoso.buildTextExcerpt("?value").kind,"virtuoso-search-excerpt");
+  assert.equal(virtuoso.buildTextSearch("Oxford University","?value").kind,"virtuoso");
+  assert.equal(virtuoso.buildTextSearch("Oxford University","?value").excerpt.kind,"virtuoso-search-excerpt");
   assert.equal(virtuoso.buildResourceRank("?resource").kind,"virtuoso-long-iri-rank");
   assert.deepEqual(virtuoso.buildTripleOptions({inference:"RDFS",same_as:"yes"}),[
    {name:"input:inference",value:"RDFS"},{name:"input:same-as",value:"SAME_AS_S_O"},
@@ -64,15 +63,19 @@ test("builder selects vendor operations from inherited GSProfiles",()=>{
   assert.equal(virtuoso.allowsExtensionFunction("bif:log"),true);
   assert.equal(virtuoso.buildSortExpression("<LONG::IRI_RANK>(?resource)"),"<LONG::IRI_RANK>(?resource)");
   const missing=createSparqlBuilder(profile("Virtuoso","7.2.11"));
-  assert.equal(missing.buildTextMatch("Oxford").kind,"portable-substring");
-  assert.equal(missing.buildTextExcerpt("?value").kind,"plain-string");
+  assert.equal(missing.buildTextSearch("Oxford","?value").kind,"portable");
+  assert.equal(missing.buildTextSearch("Oxford","?value").excerpt.kind,"plain-string");
+  const containsOnly=createSparqlBuilder(profile("Virtuoso","7.2.11",{bifContains:true}));
+  const excerptOnly=createSparqlBuilder(profile("Virtuoso","7.2.11",{bifVector:true,bifSearchExcerpt:true}));
+  assert.equal(containsOnly.buildTextSearch("Oxford","?value").kind,"portable");
+  assert.equal(excerptOnly.buildTextSearch("Oxford","?value").kind,"portable");
   assert.equal(missing.buildResourceRank("?resource").kind,"lexical-string");
   const graphdb=createSparqlBuilder(profile("Ontotext GraphDB","11.5.2",{bifContains:true,iriRank:true}));
-  assert.equal(graphdb.buildTextMatch("Oxford").kind,"portable-substring");
+  assert.equal(graphdb.buildTextSearch("Oxford","?value").kind,"portable");
   assert.equal(graphdb.buildResourceRank("?resource").kind,"lexical-string");
   assert.equal(graphdb.allowsExtensionFunction("bif:log"),false);
   const unknown=createSparqlBuilder(profile("Unknown Server",null,{bifContains:true,iriRank:true}));
-  assert.equal(unknown.buildTextMatch("Oxford").kind,"portable-substring");
+  assert.equal(unknown.buildTextSearch("Oxford","?value").kind,"portable");
   assert.equal(unknown.buildResourceRank("?resource").kind,"lexical-string");
  }finally{setActiveSparqlBuilderCatalogue(null);}
 });
@@ -90,4 +93,19 @@ test("RDF xsd:boolean default flags accept all legal lexical forms",()=>{
  assert.equal(parseSparqlBuilderBoolean("false"),false);
  assert.equal(parseSparqlBuilderBoolean("0"),false);
  assert.equal(parseSparqlBuilderBoolean("yes"),null);
+});
+
+test("TEXT language filtering targets the matched literal, preserving untagged values",()=>{
+ const xml=`<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="https://example.test/sparql"><text id="d" property="http://www.w3.org/2000/01/rdf-schema#label">mars</text><view type="text" id="c"/></query>`;
+ const english=compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,"en").query;
+ const french=compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,"fr").query;
+ for(const query of [english,french]){
+  assert.match(query,/DATATYPE\(\?a_text_value\)/);
+  assert.match(query,/LANG\(\?a_text_value\)/);
+  assert.doesNotMatch(query,/DATATYPE\(\?a\)/);
+  assert.doesNotMatch(query,/LANG\(\?a\)/);
+  assert.match(query,/langString/);
+ }
+ assert.match(english,/LANGMATCHES\(LANG\(\?a_text_value\), "en"\)/);
+ assert.match(french,/LANGMATCHES\(LANG\(\?a_text_value\), "fr"\)/);
 });

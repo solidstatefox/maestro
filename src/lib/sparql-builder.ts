@@ -3,12 +3,9 @@ import { getActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue, type Spar
 
 /** Typed, deliberately narrow fragments accepted from the SPARQL compiler.
  * These are plans for AST construction, never raw SPARQL source strings. */
-export type SparqlTextMatchPlan =
-  | { kind: "portable-substring"; tokens: readonly string[] }
-  | { kind: "virtuoso-bif-contains"; searchText: string };
-export type SparqlTextExcerptPlan =
-  | { kind: "plain-string"; value: string }
-  | { kind: "virtuoso-search-excerpt"; value: string };
+export type SparqlTextSearchPlan =
+  | { kind: "portable"; tokens: readonly string[]; excerpt: { kind: "plain-string"; value: string } }
+  | { kind: "virtuoso"; searchText: string; tokens: readonly string[]; excerpt: { kind: "virtuoso-search-excerpt"; value: string } };
 export type SparqlResourceRankPlan =
   | { kind: "lexical-string"; variable: string }
   | { kind: "virtuoso-long-iri-rank"; variable: string };
@@ -21,8 +18,7 @@ export interface SparqlBuilder {
   readonly supportsDescendingOrder: boolean;
   /** True only for a version-verified Virtuoso profile with positive IRI_RANK evidence. */
   readonly supportsIriRank: boolean;
-  buildTextMatch(text: string): SparqlTextMatchPlan;
-  buildTextExcerpt(value: string): SparqlTextExcerptPlan;
+  buildTextSearch(text: string, value: string): SparqlTextSearchPlan;
   buildResourceRank(variable: string): SparqlResourceRankPlan;
   buildSortExpression(expression: string): string;
   buildTripleOptions(attributes: Readonly<Record<string,string>>): readonly SparqlBuilderDirective[];
@@ -100,25 +96,25 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
   const virtuoso=brand==="virtuoso"&&verifiedVirtuoso(profile,major);
   const caps=profile?.capabilities;
   const catalogue=getActiveSparqlBuilderCatalogue();
-  const textOperation=catalogueOperation(catalogue,profile,brand,major,"buildTextMatch");
-  const excerptOperation=catalogueOperation(catalogue,profile,brand,major,"buildTextExcerpt");
+  const textSearchOperation=catalogueOperation(catalogue,profile,brand,major,"buildTextSearch");
   const rankOperation=catalogueOperation(catalogue,profile,brand,major,"buildResourceRank");
   const tripleOperation=catalogueOperation(catalogue,profile,brand,major,"buildTripleOptions");
   const prologueOperation=catalogueOperation(catalogue,profile,brand,major,"buildPrologue");
-  const bifContains=catalogue?textOperation==="VirtuosoBifContains":Boolean(virtuoso&&caps?.bifContains);
-  const bifExcerpt=catalogue?excerptOperation==="VirtuosoSearchExcerpt":Boolean(virtuoso&&caps?.bifVector&&caps?.bifSearchExcerpt);
+  // Match and excerpt must be selected as one compatible capability contract.
+  const bifTextSearch=catalogue
+    ? textSearchOperation==="VirtuosoTextSearch"
+    : Boolean(virtuoso&&caps?.bifContains&&caps?.bifVector&&caps?.bifSearchExcerpt);
   const iriRank=catalogue?rankOperation==="VirtuosoLongIriRank":Boolean(virtuoso&&caps?.iriRank);
   const allowTripleOptions=catalogue?tripleOperation==="VirtuosoInputOptions":virtuoso;
   const allowVendorDirectives=catalogue?prologueOperation==="VirtuosoDefinePragmas":virtuoso;
   return Object.freeze({
     brand,majorVersion:major,supportsDescendingOrder:brand!=="graphdb",
     supportsIriRank:Boolean(virtuoso&&iriRank),
-    buildTextMatch(text:string):SparqlTextMatchPlan {
+    buildTextSearch(text:string,value:string):SparqlTextSearchPlan {
       const tokens=text.match(/[\p{L}\p{N}_]+/gu)??[];
-      return bifContains?{kind:"virtuoso-bif-contains",searchText:text}:{kind:"portable-substring",tokens};
-    },
-    buildTextExcerpt(value:string):SparqlTextExcerptPlan {
-      return bifExcerpt?{kind:"virtuoso-search-excerpt",value}:{kind:"plain-string",value};
+      return bifTextSearch
+        ? {kind:"virtuoso",searchText:text,tokens,excerpt:{kind:"virtuoso-search-excerpt",value}}
+        : {kind:"portable",tokens,excerpt:{kind:"plain-string",value}};
     },
     buildResourceRank(variable:string):SparqlResourceRankPlan {
       const term=safeVariable(variable);

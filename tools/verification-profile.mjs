@@ -45,6 +45,7 @@ export const ACTIVE_TARGETS = Object.freeze([
   'maestro-personal-facet-href.test.ts',
   'maestro-private-fct-protocol-variables.test.ts',
   'maestro-glide-breadcrumb-headers.test.mjs',
+  'maestro-phase1-phase2-v040-regressions.test.cjs',
   'maestro-function-analysis-standing-todos.test.cjs',
   'maestro-derived-facet-edit-multivariate.test.ts',
   'maestro-numeric-selected-scope-no-optional-bind.test.ts',

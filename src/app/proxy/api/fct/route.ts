@@ -1161,9 +1161,11 @@ async function handlePost(request: Request) {
         }
         throw error;
       }
+      const statusBindings = (parsed.results?.bindings ?? []).map(row => ({ c1: row.status, c2: row.count }));
+      await recordFctUriObservations(statusBindings, endpoint.url, request);
       return new Response(fctResponseXml({ query, view: FCT_VIEW_TYPES.LIST_STATUS, limit: 0, offset: 0,
         executionAddr: updateFctExecutionAddress(address, { graph: getPersonalStatusGraph(request), endpoint: personalEndpoint }),
-        bindings: (parsed.results?.bindings ?? []).map(row => ({ c1: row.status, c2: row.count })),
+        bindings: statusBindings,
         vars: ["c1", "c2"], elapsedMs: Date.now() - started, complete: true,
         timeoutMs: compiled.timeoutMs }), { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "no-store" } });
     }

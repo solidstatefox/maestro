@@ -11,6 +11,7 @@ let uriLabelRevision = 0;
 const uriLabelListeners = new Set<() => void>();
 export function subscribeUriLabels(listener: () => void) { uriLabelListeners.add(listener); return () => uriLabelListeners.delete(listener); }
 export function getUriLabelRevision() { return uriLabelRevision; }
+export function knownUriIsSubject(uri: string): boolean | null { return uriToIsSubject.get(uri.trim()) ?? null; }
 function publishUriLabels() { uriLabelRevision++; for (const listener of uriLabelListeners) listener(); }
 let sharedUriLabelLanguage = "";
 function setSharedUriLabelLanguage(language: string) {
@@ -139,7 +140,7 @@ export async function loadSharedUriLabels(args: { addr: string; uris: readonly s
   const languageRank=(value:string)=>{const index=languages.findIndex(language=>value===language||value.startsWith(language+'-'));return index<0?languages.length+1:index;};
   const found:Array<{uri:string;label:string}>=[];
   for (const [uri,list] of candidates) { list.sort((a,b)=>a.rank-b.rank || languageRank(a.lang)-languageRank(b.lang)); found.push({uri,label:list[0].value}); }
-  if(found.length){setObservationQueryAddr(args.addr);rememberShortforms(found);}
+  if(found.length) rememberShortforms(found);
 }
 function splitNamespace(uri: string): { namespace: string; local: string } {
   const hash = uri.lastIndexOf("#");

@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/41ec30420e46bbdcb3c4e5d416c0266808b8b204/lib/app-lifecycle> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/d162da83463ede9e84968e5d44990c95de87de96/lib/app-lifecycle> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib/app-lifecycle" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/41ec30420e46bbdcb3c4e5d416c0266808b8b204/lib/app-lifecycle> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/41ec30420e46bbdcb3c4e5d416c0266808b8b204> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/d162da83463ede9e84968e5d44990c95de87de96/lib/app-lifecycle> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/d162da83463ede9e84968e5d44990c95de87de96> .
 
-<https://maestro.openlinksw.com/source/file/41ec30420e46bbdcb3c4e5d416c0266808b8b204/src/lib/app-lifecycle/query-context.ts> a schema:SoftwareSourceCode ;
-  schema:name "query-context.ts" ;
-  maestro:sourcePath "src/lib/app-lifecycle/query-context.ts" ;
+<https://maestro.openlinksw.com/source/file/d162da83463ede9e84968e5d44990c95de87de96/src/lib/app-lifecycle/query-view-ownership.ts> a schema:SoftwareSourceCode ;
+  schema:name "query-view-ownership.ts" ;
+  maestro:sourcePath "src/lib/app-lifecycle/query-view-ownership.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/41ec30420e46bbdcb3c4e5d416c0266808b8b204> ;
-  maestro:sha256 "7f74fdb92830249dfb31d58178b3f96dbdba33a4ab348ce72954b23713134a10" ;
-  maestro:byteLength "4909"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "54"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/41ec30420e46bbdcb3c4e5d416c0266808b8b204/lib/app-lifecycle> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/d162da83463ede9e84968e5d44990c95de87de96> ;
+  maestro:sha256 "62614b65f639874360351fc2203e42a22be99c55e135eed3aed27622e443b6c3" ;
+  maestro:byteLength "38679"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "562"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/d162da83463ede9e84968e5d44990c95de87de96/lib/app-lifecycle> .
 
-<https://maestro.openlinksw.com/source/directory/41ec30420e46bbdcb3c4e5d416c0266808b8b204/lib/app-lifecycle> prov:hadMember <https://maestro.openlinksw.com/source/file/41ec30420e46bbdcb3c4e5d416c0266808b8b204/src/lib/app-lifecycle/query-context.ts> .
+<https://maestro.openlinksw.com/source/directory/d162da83463ede9e84968e5d44990c95de87de96/lib/app-lifecycle> prov:hadMember <https://maestro.openlinksw.com/source/file/d162da83463ede9e84968e5d44990c95de87de96/src/lib/app-lifecycle/query-view-ownership.ts> .

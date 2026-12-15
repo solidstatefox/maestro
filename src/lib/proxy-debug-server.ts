@@ -1,6 +1,8 @@
 /** Server-side request correlation using the shared Pino logger. */
 import { proxyLog } from "./maestro-logger";
 
+const GRAPH_METADATA_INDEXEDDB_DIAGNOSTIC = "STATE OF THE INDEXDB GRAPHMETADATA";
+
 type ProxyCallerFallback = { source?: unknown; component?: unknown; requestId?: unknown };
 
 export async function logProxyCaller(
@@ -17,7 +19,7 @@ export async function logProxyCaller(
   // Do not log request bodies for any other component.
   if (component === "GraphServerMetadata" || source.endsWith(":GraphServerMetadata")) {
     const body = await request.clone().json().catch(() => null) as
-      | { addr?: unknown; query?: unknown }
+      | { addr?: unknown; query?: unknown; graphServerMetadataIndexedDbValue?: unknown; graphServerMetadataIndexedDbReadError?: unknown }
       | null;
     const rawAddress = typeof body?.addr === "string" ? body.addr.trim().replace(/^@/, "") : "";
     let endpoint = rawAddress;
@@ -30,10 +32,17 @@ export async function logProxyCaller(
     const storageKey = rawAddress
       ? "maestro-graph-server-metadata-v4:" + encodeURIComponent(rawAddress)
       : null;
+    proxyLog("info", GRAPH_METADATA_INDEXEDDB_DIAGNOSTIC, {
+      route, source, component, requestId, endpoint, indexedDbKey: storageKey,
+    });
     proxyLog("info", "proxy.request.graph-server-metadata", {
       route, source, component, requestId,
       endpoint,
       indexedDbKey: storageKey,
+      indexedDbValue: typeof body?.graphServerMetadataIndexedDbValue === "string"
+        ? body.graphServerMetadataIndexedDbValue : body?.graphServerMetadataIndexedDbValue ?? null,
+      indexedDbReadError: typeof body?.graphServerMetadataIndexedDbReadError === "string"
+        ? body.graphServerMetadataIndexedDbReadError : null,
       query: typeof body?.query === "string" ? body.query : null,
     });
   }

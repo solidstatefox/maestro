@@ -27,6 +27,8 @@ const take = async (classes, contextProviders) => {
     '@/lib/client-policy-approvals':{readClientPolicyApprovals:async()=>[{uri:'https://provider.example/bookmarks',status:'Approved'}]},
     '@/lib/client-provider-provenance':{isClientQueryBookmarked:async()=>false,writeClientProviderDiscovery:async()=>{}},
     '@/lib/maestro-ui-component-ids':{UI_COMPONENT:{perspectiveRibbon:'urn:ui:view'}},
+    '@/lib/shacl-prepared-cache':{personalShaclCacheScope:()=> 'test-session'},
+    '@/lib/policy-registry':{getOrLoadPolicyRegistry:async(_kind,_identity,_key,loader,signal)=>loader(signal??new AbortController().signal)},
   };
   vm.runInNewContext(code,{exports:module.exports,module,require:p=>{if(!(p in mocks))throw Error('Unexpected '+p);return mocks[p]}});
   const rows=await module.exports.discoverMatchedClientPerspectives(classes,'<query/>','',undefined,undefined,contextProviders);

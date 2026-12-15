@@ -127,6 +127,8 @@ test('Perspective discovery uses bounded one-hop ontology closure and approved p
     '@/lib/client-policy-approvals':{readClientPolicyApprovals:async()=>[{uri:'urn:provider',status:'Approved'}]},
     '@/lib/client-provider-provenance':{isClientQueryBookmarked:async()=>true,writeClientProviderDiscovery:async()=>{}},
     '@/lib/maestro-ui-component-ids':{UI_COMPONENT:{perspectiveRibbon:'urn:present'}},
+    '@/lib/shacl-prepared-cache':{personalShaclCacheScope:()=> 'test-session'},
+    '@/lib/policy-registry':{getOrLoadPolicyRegistry:async(_kind,_identity,_key,loader,signal)=>loader(signal??new AbortController().signal)},
   };
   const {discoverClientPerspectives}=loadSource('src/lib/client-personal-perspectives.ts',mocks);
   const result=await discoverClientPerspectives(['urn:Hotel']);

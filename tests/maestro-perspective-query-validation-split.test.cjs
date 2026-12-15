@@ -10,7 +10,7 @@ test('Perspective discovery waits for restored Query/History identity, not Query
 });
 test('full Query conformance validation remains separate from provider discovery',()=>{
  const s=read('src/lib/client-query-shacl.ts'),c=read('src/lib/app-lifecycle/query-context.ts');
- assert.match(s,/export async function prepareHistoryQueryRdf/);assert.match(s,/export async function discoverCurrentHistoryQueryProviders/);
+ assert.match(s,/async function prepareHistoryQueryRdf/);assert.match(s,/export async function discoverCurrentHistoryQueryProviders/);
  assert.match(s,/export async function validateCurrentHistoryQuery/);
  assert.match(c,/validateCurrentHistoryQuery\(input\.historyId,input\.queryXml,owned,input\.operationClockId,input\.approvalRevision\)/);
  assert.match(s,/if\(!report\.conforms\) return \{historyId,queryRoot:root,report,queryProviders:\[\]\}/);

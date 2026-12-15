@@ -20,6 +20,7 @@ const PREFIX="/maestro-seed/";
 const BASE_PLACEHOLDER="https://seed.maestro.invalid/base";
 const MUI_PROVIDER=`${MUI_NS}Provider`;
 const RDF_TYPE="http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
+const BUILDER_NS="https://w3id.org/maestro/sparql-builder#";
 const enc=(value:string)=>value.replace(/[\u0000-\u0020<>"{}|^`\\]/g,char=>`\\u${char.charCodeAt(0).toString(16).toUpperCase().padStart(4,"0")}`);
 const iri=(value:string)=>`<${enc(value)}>`;
 function literal(term:Term):string {
@@ -223,7 +224,7 @@ function indexSeedTriples(triples:readonly Triple[]){
   }
   return {slots,blank,incoming};
 }
-type SeedIndex=ReturnType<typeof indexSeedTriples>;
+type SeedIndex=ReturnType<typeof indexSeedTriples>&{managedSubjectPrefixes?:readonly string[]};
 /** Compare a rooted RDF blank-node tree independently of its response-local
  * label. Shared/cyclic remote structures cannot be mistaken for a tree. */
 function blankTree(index:SeedIndex,root:Term):{key:string;triples:Triple[]}|null {
@@ -261,7 +262,8 @@ function desiredSeedIndex(plan:SeedPlan,graph:string):SeedIndex {
     }
   }
   if([...index.blank.keys()].some(b=>!reachable.has(b)))throw new Error("Distributed seed contains an unrooted blank-node definition.");
-  return index;
+  const managedSubjectPrefixes=graph===resolveGraph(GRAPH.BUILDER,plan.base)?[BUILDER_NS]:[];
+  return {...index,managedSubjectPrefixes};
 }
 /** Read a single complete response from the changed destination graph.
  * The count is a separate UNION row, not a join against the triples. This
@@ -280,6 +282,7 @@ export function parseSeedDefinitions(rows:PersonalRows,desired:SeedIndex):SeedIn
   const evidence=rows.filter(r=>r.total===undefined);
   if(evidence.length!==Number(total))throw new Error(`Incomplete managed definition result: expected ${total}, received ${evidence.length}.`);
   const subjects=new Set([...desired.slots.values()].map(s=>s.s.value));
+  const managedSubjectPrefixes=desired.managedSubjectPrefixes??[];
   const term=(b:PersonalRows[number][string]|undefined):Term=>{
     if(typeof b?.value!=="string")throw new Error("Invalid managed definition RDF binding.");
     if(b.type==="uri")return {termType:"NamedNode",value:b.value};
@@ -294,7 +297,8 @@ export function parseSeedDefinitions(rows:PersonalRows,desired:SeedIndex):SeedIn
   });
   // Unmanaged named subjects are read but not reconciled. Retain blank
   // subjects exactly as in the previous managed-snapshot contract.
-  return indexSeedTriples(triples.filter(t=>t.subject.termType==="BlankNode"||subjects.has(t.subject.value)));
+  const index=indexSeedTriples(triples.filter(t=>t.subject.termType==="BlankNode"||subjects.has(t.subject.value)||managedSubjectPrefixes.some(prefix=>t.subject.value.startsWith(prefix))));
+  return {...index,managedSubjectPrefixes};
 }
 type SeedDelta={groundDeletes:Triple[];blankDeletes:Slot[];insertUnits:Triple[][]};
 /** Slot reconciliation is finer than document replacement: unchanged RDF is
@@ -318,7 +322,19 @@ function managedSeedDelta(desired:SeedIndex,actual:SeedIndex):SeedDelta {
     if(extra)blankDeletes.push(slot);
     for(const {root,tree} of extra?wanted:pending)insertUnits.push([edge(root),...tree.triples]);
   }
-  return {groundDeletes,blankDeletes,insertUnits};
+  // The builder graph is an application-owned vocabulary. Remove obsolete
+  // resources and predicates in its namespace as well as obsolete values on
+  // surviving subjects. Without this pass, renamed templates remain in the
+  // Personal Graph Server and are later rejected by catalogue validation.
+  const managedPrefixes=desired.managedSubjectPrefixes??[];
+  for(const [key,slot] of actual.slots){
+    if(desired.slots.has(key)||!managedPrefixes.some(prefix=>slot.s.value.startsWith(prefix)))continue;
+    for(const object of slot.objects.values()){
+      if(object.termType==="BlankNode")blankDeletes.push(slot);
+      else groundDeletes.push({subject:slot.s,predicate:slot.p,object});
+    }
+  }
+  return {groundDeletes,blankDeletes:[...new Map(blankDeletes.map(slot=>[slotKey(slot.s.value,slot.p.value),slot])).values()],insertUnits};
 }
 const deltaEmpty=(delta:SeedDelta)=>!delta.groundDeletes.length&&!delta.blankDeletes.length&&!delta.insertUnits.length;
 /** Bound request size without splitting a blank-node tree across requests. */

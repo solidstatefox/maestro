@@ -3,20 +3,68 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/1758177634a8d7d00d3435c34f39ebed198f299f/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/06a6a7fc2b17a75ca8ae6b66d2b0b26dd1011b50/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/1758177634a8d7d00d3435c34f39ebed198f299f/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/1758177634a8d7d00d3435c34f39ebed198f299f> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/06a6a7fc2b17a75ca8ae6b66d2b0b26dd1011b50/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/06a6a7fc2b17a75ca8ae6b66d2b0b26dd1011b50> .
 
-<https://maestro.openlinksw.com/source/file/1758177634a8d7d00d3435c34f39ebed198f299f/src/lib/policy-registry.ts> a schema:SoftwareSourceCode ;
-  schema:name "policy-registry.ts" ;
-  maestro:sourcePath "src/lib/policy-registry.ts" ;
+<https://maestro.openlinksw.com/source/file/06a6a7fc2b17a75ca8ae6b66d2b0b26dd1011b50/src/lib/client-derived-facet-providers.ts> a schema:SoftwareSourceCode ;
+  schema:name "client-derived-facet-providers.ts" ;
+  maestro:sourcePath "src/lib/client-derived-facet-providers.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/1758177634a8d7d00d3435c34f39ebed198f299f> ;
-  maestro:sha256 "f9ac3fc577a6ec42075ac73521d9b77e8286913ab772d9f05d1b86311eee5e15" ;
-  maestro:byteLength "3942"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "16"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/1758177634a8d7d00d3435c34f39ebed198f299f/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/06a6a7fc2b17a75ca8ae6b66d2b0b26dd1011b50> ;
+  maestro:sha256 "7496d6298b66e76de2ac7fb95fe64e1670fd71c992536be936d4f1b6b7909426" ;
+  maestro:byteLength "4483"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "68"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/06a6a7fc2b17a75ca8ae6b66d2b0b26dd1011b50/lib> .
 
-<https://maestro.openlinksw.com/source/directory/1758177634a8d7d00d3435c34f39ebed198f299f/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/1758177634a8d7d00d3435c34f39ebed198f299f/src/lib/policy-registry.ts> .
+<https://maestro.openlinksw.com/source/directory/06a6a7fc2b17a75ca8ae6b66d2b0b26dd1011b50/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/06a6a7fc2b17a75ca8ae6b66d2b0b26dd1011b50/src/lib/client-derived-facet-providers.ts> .
+<https://maestro.openlinksw.com/source/file/06a6a7fc2b17a75ca8ae6b66d2b0b26dd1011b50/src/lib/client-facet-providers.ts> a schema:SoftwareSourceCode ;
+  schema:name "client-facet-providers.ts" ;
+  maestro:sourcePath "src/lib/client-facet-providers.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/06a6a7fc2b17a75ca8ae6b66d2b0b26dd1011b50> ;
+  maestro:sha256 "a5c41c1c0efc125d01358561c52f2a934a5e035704910e23d0c6d97c91df91cf" ;
+  maestro:byteLength "5408"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "96"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/06a6a7fc2b17a75ca8ae6b66d2b0b26dd1011b50/lib> .
+
+<https://maestro.openlinksw.com/source/directory/06a6a7fc2b17a75ca8ae6b66d2b0b26dd1011b50/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/06a6a7fc2b17a75ca8ae6b66d2b0b26dd1011b50/src/lib/client-facet-providers.ts> .
+<https://maestro.openlinksw.com/source/file/06a6a7fc2b17a75ca8ae6b66d2b0b26dd1011b50/src/lib/client-personal-perspectives.ts> a schema:SoftwareSourceCode ;
+  schema:name "client-personal-perspectives.ts" ;
+  maestro:sourcePath "src/lib/client-personal-perspectives.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/06a6a7fc2b17a75ca8ae6b66d2b0b26dd1011b50> ;
+  maestro:sha256 "976a8ac3e2e7b93d6b6ddce19d4bbb4daca2171c40bd76576f32ca63226ec967" ;
+  maestro:byteLength "10554"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "167"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/06a6a7fc2b17a75ca8ae6b66d2b0b26dd1011b50/lib> .
+
+<https://maestro.openlinksw.com/source/directory/06a6a7fc2b17a75ca8ae6b66d2b0b26dd1011b50/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/06a6a7fc2b17a75ca8ae6b66d2b0b26dd1011b50/src/lib/client-personal-perspectives.ts> .
+<https://maestro.openlinksw.com/source/file/06a6a7fc2b17a75ca8ae6b66d2b0b26dd1011b50/src/lib/client-query-shacl.ts> a schema:SoftwareSourceCode ;
+  schema:name "client-query-shacl.ts" ;
+  maestro:sourcePath "src/lib/client-query-shacl.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/06a6a7fc2b17a75ca8ae6b66d2b0b26dd1011b50> ;
+  maestro:sha256 "0cbd2ad4d5d763b29935df567ed11e066a6c8cab9dc5afc0d2fc1b9680dd4be1" ;
+  maestro:byteLength "17125"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "237"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/06a6a7fc2b17a75ca8ae6b66d2b0b26dd1011b50/lib> .
+
+<https://maestro.openlinksw.com/source/directory/06a6a7fc2b17a75ca8ae6b66d2b0b26dd1011b50/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/06a6a7fc2b17a75ca8ae6b66d2b0b26dd1011b50/src/lib/client-query-shacl.ts> .
+<https://maestro.openlinksw.com/source/file/06a6a7fc2b17a75ca8ae6b66d2b0b26dd1011b50/src/lib/client-record-shacl.ts> a schema:SoftwareSourceCode ;
+  schema:name "client-record-shacl.ts" ;
+  maestro:sourcePath "src/lib/client-record-shacl.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/06a6a7fc2b17a75ca8ae6b66d2b0b26dd1011b50> ;
+  maestro:sha256 "a33db9118a313c7c7157e2fb18ce542019f549617db556a5c172c3aa05f3bcc3" ;
+  maestro:byteLength "11668"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "209"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/06a6a7fc2b17a75ca8ae6b66d2b0b26dd1011b50/lib> .
+
+<https://maestro.openlinksw.com/source/directory/06a6a7fc2b17a75ca8ae6b66d2b0b26dd1011b50/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/06a6a7fc2b17a75ca8ae6b66d2b0b26dd1011b50/src/lib/client-record-shacl.ts> .

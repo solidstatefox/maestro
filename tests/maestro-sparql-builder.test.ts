@@ -109,3 +109,8 @@ test("TEXT language filtering targets the matched literal, preserving untagged v
  assert.match(english,/LANGMATCHES\(LANG\(\?a_text_value\), "en"\)/);
  assert.match(french,/LANGMATCHES\(LANG\(\?a_text_value\), "fr"\)/);
 });
+
+test("FCT compiler rejects missing root IDs instead of inventing a root variable",()=>{
+ const xml=`<query xmlns="http://openlinksw.com/services/facets/1.0" addr="https://example.test/sparql"><view type="text" id="c"/></query>`;
+ assert.throws(()=>compileFctXmlToSparql(xml),/root Query Tree ID is missing or invalid/);
+});

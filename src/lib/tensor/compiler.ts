@@ -158,7 +158,7 @@ if(n.attributes.uid||truth(n.attributes.exclude)) error(`scoring relationship ${
         // Derived facets are BINDs, not RDF predicate edges. Their rid always
         // resolves to the compiled BIND variable, even when no hard value
         // dependency would otherwise make this relationship correlated.
-        evidence.push(Object.freeze({id:n.id,iri:branch.iri,direction:branch.direction,...(correlated||derived?{hardRid:n.attributes.rid}:{}),...(derived?{derived:true}:{}),...(n.attributes.inference?{inference:n.attributes.inference}:{}),...(truth(n.attributes.same_as)?{sameAs:true}:{}),children:child.evidence}));
+        evidence.push(Object.freeze({id:n.id,iri:branch.iri,direction:branch.direction,...(correlated||derived?{hardRid:n.attributes.rid}:{}),...(derived?{derived:true}:{}),...(n.attributes.inference?{inference:n.attributes.inference}:{}),...(isVirtuosoSameAs(n.attributes.same_as)&&n.attributes.same_as!== "SAME_AS_OFF"?{sameAs:n.attributes.same_as}:{}),children:child.evidence}));
         continue;
       }
       if(n.name==="status") error("Status federation needs explicit authorized evidence execution; not supported in Stage 3");

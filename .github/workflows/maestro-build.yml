@@ -18,6 +18,8 @@ jobs:
         run: npm ci
       - name: TypeScript typecheck
         run: npx tsc --noEmit
+      - name: Tensor prototype CURIE regression
+        run: node --import tsx --test tests/maestro-tensor-compiler.test.ts
       - name: Perspective discovery IndexedDB cache regression
         run: node --test tests/maestro-perspective-discovery-cache.test.cjs
       - name: Saved View priority queue regression

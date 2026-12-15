@@ -1,0 +1,22 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix schema: <https://schema.org/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
+
+<https://maestro.openlinksw.com/source/directory/ccceee3572207c9aefe215c2466db642fe3e9fa0/app/proxy/api/sparql> a prov:Collection, schema:DataCatalog ;
+  maestro:sourceDirectory "src/app/proxy/api/sparql" ;
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/ccceee3572207c9aefe215c2466db642fe3e9fa0/app/proxy/api/sparql> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/ccceee3572207c9aefe215c2466db642fe3e9fa0> .
+
+<https://maestro.openlinksw.com/source/file/ccceee3572207c9aefe215c2466db642fe3e9fa0/src/app/proxy/api/sparql/route.ts> a schema:SoftwareSourceCode ;
+  schema:name "route.ts" ;
+  maestro:sourcePath "src/app/proxy/api/sparql/route.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/ccceee3572207c9aefe215c2466db642fe3e9fa0> ;
+  maestro:sha256 "c66bf6ca8bde82e78aceb5153d53e979dfdf00f590568df91456a7f28ccaffae" ;
+  maestro:byteLength "76452"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "1111"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/ccceee3572207c9aefe215c2466db642fe3e9fa0/app/proxy/api/sparql> .
+
+<https://maestro.openlinksw.com/source/directory/ccceee3572207c9aefe215c2466db642fe3e9fa0/app/proxy/api/sparql> prov:hadMember <https://maestro.openlinksw.com/source/file/ccceee3572207c9aefe215c2466db642fe3e9fa0/src/app/proxy/api/sparql/route.ts> .

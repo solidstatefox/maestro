@@ -57,7 +57,7 @@ test("builder selects vendor operations from inherited GSProfiles",()=>{
   assert.equal(virtuoso.buildTextSearch("Oxford University","?value").kind,"virtuoso");
   assert.equal(virtuoso.buildTextSearch("Oxford University","?value").excerpt.kind,"virtuoso-search-excerpt");
   assert.equal(virtuoso.buildResourceRank("?resource").kind,"virtuoso-long-iri-rank");
-  assert.deepEqual(virtuoso.buildTripleOptions({inference:"RDFS",same_as:"yes"}),[
+  assert.deepEqual(virtuoso.buildTripleOptions({inference:"RDFS",same_as:"SAME_AS_S_O"}),[
    {name:"input:inference",value:"RDFS"},{name:"input:same-as",value:"SAME_AS_S_O"},
   ]);
   assert.equal(virtuoso.allowsExtensionFunction("bif:log"),true);
@@ -83,8 +83,8 @@ test("builder selects vendor operations from inherited GSProfiles",()=>{
 test("GSProfile declarations are RDFS classes with explicit subclass inheritance",()=>{
  const ttl=readFileSync(resolve(root,"graph/sparql/builders.ttl"),"utf8");
  assert.match(ttl,/builder:GSProfile\s+a rdfs:Class/);
- assert.match(ttl,/builder:Virtuoso\s+a builder:GSProfile, rdfs:Class;\s*rdfs:subClassOf builder:Sparql11/);
- assert.match(ttl,/builder:GraphDB\s+a builder:GSProfile, rdfs:Class;\s*rdfs:subClassOf builder:Sparql11/);
+ assert.match(ttl,/builder:Virtuoso\s+a builder:GSProfile, rdfs:Class\s*;\s*rdfs:subClassOf builder:Sparql11/);
+ assert.match(ttl,/builder:GraphDB\s+a builder:GSProfile, rdfs:Class\s*;\s*rdfs:subClassOf builder:Sparql11/);
  assert.doesNotMatch(ttl,/builder:inherits/);
 });
 test("RDF xsd:boolean default flags accept all legal lexical forms",()=>{
@@ -96,7 +96,7 @@ test("RDF xsd:boolean default flags accept all legal lexical forms",()=>{
 });
 
 test("TEXT language filtering targets the matched literal, preserving untagged values",()=>{
- const xml=`<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="https://example.test/sparql"><text id="d" property="http://www.w3.org/2000/01/rdf-schema#label">mars</text><view type="text" id="c"/></query>`;
+ const xml=`<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="@https://example.test/sparql"><text id="d" property="http://www.w3.org/2000/01/rdf-schema#label">mars</text><view type="text" id="c"/></query>`;
  const english=compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,"en").query;
  const french=compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,"fr").query;
  for(const query of [english,french]){

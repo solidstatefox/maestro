@@ -20,7 +20,7 @@ const load=(file,imports={},globals={})=>{const mod={exports:{}};const code=ts.t
 function fixture({failRead=false,failWrite=false,failManagedDelete=false,wrongTemplate=false,tensor=false,actual=[],incomplete=false}={}) {
  const graph=tensor?base+'/tensor':base+'/shacl/policies';
  const triples=tensor?[triple('urn:seed:metric',rdf+'type',named(mui+'DistanceFunction')),triple('urn:seed:metric',mui+'tensorParameter',named('urn:seed:parameter')),triple('urn:seed:parameter',mui+'tensorParameterName',lit('scale'))]:globalTriples;
- const calls=[],writes=[];let marker='',desired='',invalidations=0;
+ const calls=[],writes=[],fetches=[];let marker='',desired='',invalidations=0;
  const session={username:'user',graphPrefix:prefix};
  const ctx={session,base,addr:base+'@https://example.test/sparql-auth'};
  const registry={SHACL_POLICIES:'shacl/policies',ONTOLOGY_CACHE:'ontology-cache',STATE_MACHINES:'state-machines',OTC_TRANSCODERS:'otc/transcoders',GRAPHS:'graphs',TENSOR:'tensor'};
@@ -31,19 +31,19 @@ function fixture({failRead=false,failWrite=false,failManagedDelete=false,wrongTe
   '../constants':load('src/constants.ts'),
   '@/lib/constants/graphs':{GRAPH:registry,resolveGraph:(k,b)=>b+'/'+k},
   '@/lib/client-personal-sparql':{personalContext:async()=>ctx,
-   selectPersonal:async(query,context,signal,source,authority)=>{assert.equal(authority,"personal-initialization");assert.equal(context,ctx);signal?.throwIfAborted();assert.ok(readGuard.isBoundedReadOnlySparql(query,100000));calls.push(source);if(source==='GraphSeed:ReadDefinitions'||source==='GraphSeed:VerifyDefinitions'){assert.match(query,/COUNT\(\*\)[\s\S]*UNION/);assert.doesNotMatch(query,/FILTER| IN \(/);assert.ok(query.length<512);}if(failRead)throw Error('read failed');
+   selectPersonal:async(query,context,signal,source,authority,scope)=>{assert.ok(["personal-initialization","view"].includes(authority));if(authority==="view")assert.deepEqual(scope,{tab:"view",ribbon:"perspectives:gttp://ggg.maestro.ui/provider/resemblance"});assert.equal(context,ctx);signal?.throwIfAborted();assert.ok(readGuard.isBoundedReadOnlySparql(query,100000));calls.push(source);if(source==='GraphSeed:ReadDefinitions'||source==='GraphSeed:VerifyDefinitions'){assert.match(query,/COUNT\(\*\)[\s\S]*UNION/);assert.doesNotMatch(query,/FILTER| IN \(/);assert.ok(query.length<512);}if(failRead)throw Error('read failed');
     if(source==='GraphSeed:ReadDefinitions')return incomplete?[{total:term('999','literal')}]:snapshot(actual);
     if(source==='GraphSeed:VerifyDefinitions')return snapshot([...triples,...(!tensor?[triple(provider,mui+'implementationDigest',lit(doc.digest))]:[])].map(t=>wrongTemplate&&t.predicate.value===rdf+'value'?{...t,object:lit('stale RecordProject')}:t));
     return [row(graph,marker)];},
-   updatePersonal:async(update,signal,_bookmark,source,expectedSession,authority)=>{assert.equal(authority,"personal-initialization");assert.equal(expectedSession,session);signal?.throwIfAborted();calls.push(source);writes.push(update);const inspected=guard.inspectPersonalUpdateGraphs(update);assert.ok(!inspected.hasImplicitGraph);assert.ok(inspected.graphs.every(g=>g===graph));assert.ok(guard.hasExplicitPersonalUpdateTemplates(inspected.structure));assert.doesNotMatch(update,/CLEAR\s/);if(failWrite)throw Error('write failed');if(failManagedDelete&&update.startsWith('DELETE')&&!update.includes(mui+'seedDigest'))throw Error('Personal SPARQL HTTP 401');if(update.startsWith('DELETE DATA')&&update.includes(mui+'seedDigest'))marker='';if(update.startsWith('INSERT DATA')&&update.includes(mui+'seedDigest'))marker=desired;}
+   updatePersonal:async(update,signal,_bookmark,source,expectedSession,authority,scope)=>{assert.ok(["personal-initialization","view"].includes(authority));if(authority==="view")assert.deepEqual(scope,{tab:"view",ribbon:"perspectives:gttp://ggg.maestro.ui/provider/resemblance"});assert.equal(expectedSession,session);signal?.throwIfAborted();calls.push(source);writes.push(update);const inspected=guard.inspectPersonalUpdateGraphs(update);assert.ok(!inspected.hasImplicitGraph);assert.ok(inspected.graphs.every(g=>g===graph));assert.ok(guard.hasExplicitPersonalUpdateTemplates(inspected.structure));assert.doesNotMatch(update,/CLEAR\s/);if(failWrite)throw Error('write failed');if(failManagedDelete&&update.startsWith('DELETE')&&!update.includes(mui+'seedDigest'))throw Error('Personal SPARQL HTTP 401');if(update.startsWith('DELETE DATA')&&update.includes(mui+'seedDigest'))marker='';if(update.startsWith('INSERT DATA')&&update.includes(mui+'seedDigest'))marker=desired;}
   },
   '@/lib/status-machine-client':{invalidateClientStatusMachines:()=>invalidations++},
   '@/lib/bnode':{createBlankNodeLabelAllocator:()=>{const labels=new Map();return x=>{if(!labels.has(x))labels.set(x,`m${labels.size}`);return labels.get(x);};}},
   '@/lib/personal-status-vocabulary':{MUI_NS:mui},
-  '@/lib/personal-auth':{graphForPrefix:p=>p+'/query'},
+  '@/lib/personal-auth':{graphForPrefix:p=>p+'/query',loadPersonalAuthSession:async()=>session},
   '@/lib/graph-seed-content-digest':load('src/lib/graph-seed-content-digest.ts'),
- },{fetch:async url=>({ok:true,json:async()=>url.endsWith('manifest.json')?[{file:doc.file,destination:doc.destination,asset:'a'.repeat(64)+'.json'}]:doc})});
- return {api,calls,writes,async prepare(){const plan=await api.preparePersonalSeed(prefix);desired=plan.desired.get(graph);return plan;},setMarker:value=>marker=value,invalidations:()=>invalidations};
+ },{fetch:async url=>{fetches.push(url);return {ok:true,json:async()=>url.endsWith('manifest.json')?[{file:doc.file,destination:doc.destination,asset:'a'.repeat(64)+'.json'}]:doc};}});
+ return {api,calls,writes,fetches,async prepare(){const plan=await api.preparePersonalSeed(prefix);desired=plan.desired.get(graph);return plan;},async prepareTensor(){const plan=await api.preparePersonalTensorSeed(prefix);desired=plan.desired.get(graph);return plan;},setMarker:value=>marker=value,invalidations:()=>invalidations};
 }
 test('graph seed refuses work without the personal-initialization XState signal',async()=>{
  const {api,prepare}=fixture();const plan=await prepare();
@@ -114,7 +114,23 @@ test('failed updates and wrong remote template prevent completion marker',async(
  }
 });
 
- test('the distributed provider RDF includes DCAT and the independent EU Perspective literal',()=>{
+ 
+test('Tensor seed assets are not fetched by startup preparation and load only on Tensor registry demand',async()=>{
+ const f=fixture({tensor:true});const startup=await f.prepare();
+ assert.equal(startup.documents.length,0);assert.equal(f.fetches.filter(url=>!url.endsWith('manifest.json')).length,0);
+ const loaded=await f.api.readBrowserSeedTriples('tensor',initSignal);assert.equal(loaded.length,3);
+ assert.equal(f.fetches.filter(url=>!url.endsWith('manifest.json')).length,1);
+});
+test('Tensor seed synchronization uses the approved Resemblance View mount, not personal initialization',async()=>{
+ const f=fixture({tensor:true}),scope={tab:'view',ribbon:'perspectives:gttp://ggg.maestro.ui/provider/resemblance'};
+ await f.prepareTensor();
+ const result=await f.api.ensurePersonalTensorSeed(initSignal,scope);
+ assert.deepEqual(result.changedGraphs,[base+'/tensor']);assert.ok(f.calls.includes('GraphSeed:CheckDigests'));
+ assert.ok(f.calls.includes('GraphSeed:ReadDefinitions'));assert.ok(f.calls.includes('GraphSeed:VerifyDefinitions'));
+ assert.ok(f.writes.every(update=>update.includes(base+'/tensor')));assert.equal(f.invalidations(),0);
+});
+
+test('the distributed provider RDF includes DCAT and the independent EU Perspective literal',()=>{
   const rdf=fs.readFileSync('graph/maestro-widget-providers.ttl','utf8');
   assert.match(rdf,/mui:accepts <gttp:\/\/ggg\.maestro\.ecosys\/shacl\/provider\/entrypoint-input>,\s*<gttp:\/\/ggg\.maestro\.ecosys\/shacl\/provider\/dcat-service-input>,\s*<gttp:\/\/ggg\.maestro\.ecosys\/shacl\/provider\/dcat-distribution-input>/);
   const eu=fs.readFileSync('graph/eu-data/provider.ttl','utf8');
@@ -124,7 +140,7 @@ test('failed updates and wrong remote template prevent completion marker',async(
 });
 
 test('Tensor uses the same cached assets, managed slots, actual verification and digest skip',async()=>{
- const f=fixture({tensor:true}),graph=base+'/tensor',plan=await f.prepare();
+ const f=fixture({tensor:true}),graph=base+'/tensor',plan=await f.prepareTensor();
  const loaded=await f.api.readBrowserSeedTriples('tensor',initSignal);assert.equal(loaded.length,3);
  const result=await f.api.seedPersonalGraphs(initSignal,plan,[row(graph)]);assert.deepEqual([...result.changedGraphs],[graph]);assert.ok(f.calls.includes('GraphSeed:VerifyDefinitions'));assert.ok(f.writes.every(q=>!q.includes('CLEAR GRAPH')));assert.ok(f.writes.some(q=>q.includes('urn:seed:parameter')));
  f.writes.length=0;f.calls.length=0;const unchanged=await f.api.seedPersonalGraphs(initSignal,plan);assert.equal(unchanged.changedGraphs.length,0);assert.equal(f.writes.length,0);

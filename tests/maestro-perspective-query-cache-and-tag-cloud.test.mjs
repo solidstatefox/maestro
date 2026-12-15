@@ -7,7 +7,13 @@ test('Perspective ontology expansion is shared by exact query class scope and pe
   const source = read('src/lib/client-personal-perspectives.ts');
   assert.equal((source.match(/"accepted-perspective-classes"/g) ?? []).length, 2,
     'catalog and record-matched discovery must use the same policy-registry bucket');
-  assert.match(source, /JSON\.stringify\(\[personalShaclCacheScope\(ctx\),ctx\.base,ontology,requested\]\)/);
+  assert.match(source, /import \{ canonicalQueryIdentityXml \} from "@\/lib\/query-identity"/);
+  assert.equal((source.match(/canonicalQueryIdentityXml\(queryXml\)/g) ?? []).length, 2,
+    'both catalog and record-matched discovery must key by canonical FCT query identity');
+  assert.match(source, /\[\.\.\.requested\]\.sort\(\)/);
+  assert.match(source, /\[\.\.\.additional\]\.sort\(\)/);
+  assert.match(source, /\[\.\.\.contextual\]\.sort\(\)/);
+  assert.doesNotMatch(source, /ctx\.base,requested,additional,queryXml|ctx\.base,record,history\?\?"",requested,contextual,queryXml/);
   assert.match(source, /getOrLoadPolicyRegistry\("query",acceptedIdentity,"accepted-perspective-classes"/);
   assert.match(source, /Re-check approvals on every access/);
 });

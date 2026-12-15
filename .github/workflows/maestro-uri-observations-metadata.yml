@@ -24,7 +24,7 @@ jobs:
       - name: TypeScript typecheck
         run: npx tsc --noEmit
       - name: Verify proxy-owned URI observations and removed service
-        run: node --import tsx --test tests/maestro-spa-openapi-four-routes.test.mjs tests/maestro-courtesy-openapi-transport.test.cjs tests/maestro-root-uri-xstate-gate.test.mjs tests/maestro-client-memory-bounds.test.cjs tests/maestro-browser-saxon-migration-build.test.mjs tests/maestro-graph-status-client-migration.test.cjs tests/maestro-loading-health-seed-bookmarks-matches-2026.test.mjs tests/maestro-xstate-final-transitions.test.ts
+        run: node --import tsx --test tests/maestro-spa-openapi-four-routes.test.mjs tests/maestro-courtesy-openapi-transport.test.cjs tests/maestro-root-uri-xstate-gate.test.mjs tests/maestro-client-memory-bounds.test.cjs tests/maestro-browser-saxon-migration-build.test.mjs tests/maestro-graph-status-client-migration.test.cjs tests/maestro-loading-health-seed-bookmarks-matches-2026.test.mjs tests/maestro-xstate-final-transitions.test.ts tests/maestro-graphserver-heatmap-querytree-regression.test.cjs tests/maestro-20261124-graph-server-history.test.cjs tests/maestro-nov19-record-sunburst-status-queue-followup.test.mjs
       - name: Verify GraphServerMetadata IndexedDB refresh repair
         run: node --import tsx --test tests/maestro-graph-server-metadata-lifecycle.test.cjs
       - name: Verify source architecture

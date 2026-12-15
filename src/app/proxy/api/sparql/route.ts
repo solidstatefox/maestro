@@ -22,6 +22,9 @@ import { inspectPersonalUpdateGraphs, hasExplicitPersonalUpdateTemplates, explic
 import { isBoundedReadOnlySparql } from "@/lib/sparql-read-guard";
 import { discoverLinkedDataCategoryProperties, fetchLinkedDataDescription, type LinkedDataDescription } from "@/lib/linked-data-description";
 import { normalizeRdfBinding, rdfTripleIdentity, rdfTripleSetDifference } from "@/lib/rdf-term-identity";
+import { compileStatusMachines, machineForTarget, statusMachineRows, statusMachineSelect, transitionStatusTo, STATUS_MUI, STATUS_RDFS } from "@/lib/status-machine-runtime";
+import { statusTransitionUpdate } from "@/lib/status-machine-sparql";
+import { MUI_LAST_LOCATED_AT, MUI_NS, MUI_STATUS } from "@/lib/personal-status-vocabulary";
 
 const privateUpstreamDiagnosticHeader = /^(?:set-cookie|set-cookie2|authorization|proxy-authorization|proxy-authenticate|www-authenticate|x-api-key|x-auth-token|x-access-token|x-maestro-iteracompute-key|connection|transfer-encoding|keep-alive|trailer|upgrade)$/i;
 
@@ -348,6 +351,109 @@ async function handlePost(request: Request) {
       return reply({realm:record.realm,algorithm:record.algorithm,qop:record.qop,nonce:record.nonce,
         cnonce:record.cnonce,opaque:record.opaque,nc:record.nc},401);
     }
+    // Typed Record observations and Status intents are compiled here, not in the browser.
+    if (body?.observationOperation !== undefined) {
+      const reject = (error: string, status = 400) =>
+        NextResponse.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
+      if (body.personalWrite !== true || body.personalRead === true || body.query !== undefined || body.update !== undefined)
+        return reject("Observation operations require the authenticated personal-write transport.");
+      const address = typeof body.addr === "string" ? body.addr : "";
+      const at = address.lastIndexOf("@");
+      const endpoint = at >= 0 ? address.slice(at + 1) : "";
+      if (!endpoint || !permittedGraphServerTarget(endpoint))
+        return reject("Observation operations require a valid personal graph-server address.");
+      const record = restoredDigestRecord(request);
+      if (!record || digestEndpoint(record) !== endpoint)
+        return reject("No valid restored personal user session.", 401);
+      const authorization = restoredDigestAuthorization(request, endpoint);
+      if (!authorization) return reject("No valid restored personal user session.", 401);
+      const base = record.graphPrefix.replace(/\/+$/, "") + "/query";
+      const operation = body.observationOperation as Record<string, unknown>;
+      const validIri = (value: unknown): value is string =>
+        typeof value === "string" && value.length <= 4096 &&
+        /^[a-z][a-z\d+.-]*:[^\s<>"{}|^\x60\\]+$/i.test(value);
+      const iri = (value: string) => {
+        if (!validIri(value)) throw new Error("Invalid observation or status IRI.");
+        return "<" + value + ">";
+      };
+      let update = "";
+      if (operation.type === "recordLocatedPage") {
+        const hash = typeof operation.hash === "string" ? operation.hash : "";
+        const executionTime = typeof operation.executionTime === "string" ? operation.executionTime : "";
+        const uris = Array.isArray(operation.uris) ? operation.uris : [];
+        if (!/^sha256:[0-9a-f]{64}$/.test(hash) ||
+            !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(executionTime) ||
+            !Number.isFinite(Date.parse(executionTime)) || uris.length > 150 ||
+            uris.some(uri => !validIri(uri)))
+          return reject("Invalid located-page observation payload.");
+        const unique = [...new Set(uris as string[])];
+        if (!unique.length) return NextResponse.json({ ok: true, noop: true }, { headers: { "Cache-Control": "no-store" } });
+        const graph = resolveGraph(GRAPH.STATUS, base) + "/" + hash;
+        const g = iri(graph);
+        const typeDate = iri("http://www.w3.org/2001/XMLSchema#dateTime");
+        const locatedPredicate = iri(MUI_LAST_LOCATED_AT);
+        const description = "Maestro's per-query resource observation and status bus. Each Results page adds distinct located resources and refreshes lastLocatedAt; Seen, Unseen, and Starred belong to those resource IRIs. Page size and offset do not change this graph's identity.";
+        update = "DELETE { GRAPH " + g + " { ?s " + locatedPredicate + " ?old } } " +
+          "INSERT { GRAPH " + g + " { ?s " + locatedPredicate + " " + JSON.stringify(executionTime) + "^^" + typeDate + " . " +
+          g + " a " + iri(MUI_NS + "UtilityGraph") + " ; " +
+          "<http://www.w3.org/2000/01/rdf-schema#label> \"query hash graph\" ; " +
+          "<http://purl.org/dc/terms/description> " + JSON.stringify(description) + " . } } " +
+          "WHERE { VALUES ?s { " + unique.map(iri).join(" ") + " } " +
+          "OPTIONAL { GRAPH " + g + " { ?s " + locatedPredicate + " ?old } } }";
+      } else if (operation.type === "setRecordStatus" || operation.type === "setHidden") {
+        const resource = typeof operation.uri === "string" ? operation.uri : "";
+        if (!validIri(resource)) return reject("Invalid status resource IRI.");
+        if (typeof body.bookmarkQueryXml !== "string" || !body.bookmarkQueryXml)
+          return reject("Bookmark the live FCT query before modifying Status.", 409);
+        let target: string;
+        if (operation.type === "setRecordStatus") {
+          const hash = typeof operation.hash === "string" ? operation.hash : "";
+          if (!/^sha256:[0-9a-f]{64}$/.test(hash) ||
+              (operation.status !== "Starred" && operation.status !== "Seen") ||
+              typeof operation.enabled !== "boolean")
+            return reject("Invalid Record status operation.");
+          const state = operation.status === "Starred"
+            ? (operation.enabled ? "Starred" : "Unstarred")
+            : (operation.enabled ? "Seen" : "Unseen");
+          target = STATUS_MUI + state;
+        } else {
+          if (typeof operation.enabled !== "boolean") return reject("Invalid Hidden status operation.");
+          target = STATUS_MUI + (operation.enabled ? "Hidden" : "Visible");
+        }
+        const graph = resolveGraph(GRAPH.STATUS, base);
+        const readPersonalBindings = async (query: string) => {
+          let result = await querySparqlTransport(endpoint, query, queryTimeoutMs, request.signal,
+            undefined, true, request, authorization, false);
+          if (result.response.status === 401) {
+            const renewed = staleDigestRecord(request, endpoint, result.response.headers.get("www-authenticate"));
+            const retryAuthorization = renewed && digestRecordAuthorization(renewed, endpoint);
+            if (retryAuthorization) result = await querySparqlTransport(endpoint, query, queryTimeoutMs,
+              request.signal, undefined, true, request, retryAuthorization, false);
+          }
+          if (!result.response.ok || result.response.status !== 200 || isVirtuosoAnytime(result.response, result.responseText))
+            throw new Error("Personal Status preflight failed with HTTP " + result.response.status + ".");
+          const parsed = parseSparqlResults(result.responseText);
+          if (!parsed || !Array.isArray(parsed.results?.bindings))
+            throw new Error("Personal Status preflight returned invalid SPARQL Results.");
+          return parsed.results.bindings;
+        };
+        const machineBindings = await readPersonalBindings(statusMachineSelect(resolveGraph(GRAPH.STATE_MACHINES, base)));
+        const machines = compileStatusMachines(statusMachineRows(machineBindings));
+        const machine = machineForTarget(machines, STATUS_RDFS + "Resource");
+        const assertionQuery = "SELECT DISTINCT ?status WHERE { GRAPH " + iri(graph) + " { " +
+          iri(resource) + " " + iri(MUI_STATUS) + " ?status } }";
+        const assertionBindings = await readPersonalBindings(assertionQuery);
+        const assertions = assertionBindings.map(row => row.status?.value ?? "").filter(Boolean);
+        const transition = transitionStatusTo(machine, assertions, target);
+        if (!transition) return NextResponse.json({ ok: true, noop: true }, { headers: { "Cache-Control": "no-store" } });
+        update = statusTransitionUpdate({ machine, transition, assertions, graph, resource, predicate: MUI_STATUS });
+      } else {
+        return reject("Unknown personal observation operation.");
+      }
+      body.update = update;
+      delete body.observationOperation;
+    }
+
     // The same scoped Digest transport handles personal reads and writes.
     if (typeof body?.update === "string" && body?.personalWrite !== true)
       return NextResponse.json({error:"Authenticated personal SPARQL update required."},{status:401,headers:{"Cache-Control":"no-store"}});

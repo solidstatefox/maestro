@@ -730,21 +730,23 @@ export async function storeGraphServerMetadata(metadata: GraphServerMetadata, si
   if (!await validateGraphServerMetadata(metadata, metadata.endpoint))
     throw new Error("Graph Server metadata failed digest validation.");
   signal.throwIfAborted();
-  // Keep the validated in-memory catalog even if either durable tier is unavailable.
+  // Commit the browser cache before any remote Personal Graph Server write.
+  // A page refresh or remote-store interruption must not discard a successful
+  // introspection before the durable local cache has been populated.
   rememberGraphServerMetadata(metadata);
-  if (persistPersonal) {
-    try { await retryMetadataOperation(() => persistGraphServerMetadata(metadata, signal, scope), signal); }
-    catch (error) {
-      if (signal.aborted) throw error;
-      // Personal Graph persistence is best-effort; do not repeat successful discovery.
-    }
-  }
   try {
     await retryMetadataOperation(() =>
       maestroStorageSetPersistent(graphServerMetadataStorageKey(metadata.endpoint), encodePersistedMetadata(metadata), true), signal);
   } catch (error) {
     if (signal.aborted) throw error;
     // IndexedDB is a cache tier; a failure must not discard valid live metadata.
+  }
+  if (persistPersonal) {
+    try { await retryMetadataOperation(() => persistGraphServerMetadata(metadata, signal, scope), signal); }
+    catch (error) {
+      if (signal.aborted) throw error;
+      // Personal Graph persistence is best-effort; the local cache is already committed.
+    }
   }
 }
 

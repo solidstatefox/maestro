@@ -23,7 +23,7 @@ export const CORE_TARGETS = Object.freeze([
   'maestro-initialization-transport-authority.test.cjs',
   'maestro-provider-supervisor-runtime.test.ts',
   'maestro-provider-validation-runtime.test.ts',
-  'maestro-query-context-provider-candidates.test.cjs',\n  'maestro-policy-registry.test.cjs',\n  'maestro-perspective-query-validation-split.test.cjs',
+  'maestro-query-context-provider-candidates.test.cjs',\n  'maestro-policy-registry.test.cjs',\n  'maestro-perspective-query-validation-split.test.cjs',\n  'phase3-completion-lifecycle.test.cjs',\n  'maestro-status-ods-client-join-perspectives-regression.test.mjs',\n  'maestro-facet-provider-progress-contract.test.cjs',
   'maestro-managed-graph-seed.test.cjs',
   'maestro-provider-furniture-bridge.test.cjs',
   'maestro-map-axis-derived-editor-followup.test.cjs',

@@ -3,6 +3,8 @@ import { maestroStorageGet, maestroStorageSet } from "./maestro-storage";
 import { XMLParser } from "fast-xml-parser";
 import { parseFctViewTimeout } from "./fct-view-types";
 
+export const MAESTRO_OTHER_TIMEOUT_LABEL = "Breadcrumb previews and other queries";
+
 export const MAESTRO_TIMEOUT_CATEGORIES = [
   { key: "results", label: "Results" },
   { key: "counts", label: "Results and facet counts" },
@@ -23,7 +25,7 @@ export const MAESTRO_TIMEOUT_CATEGORIES = [
   { key: "providerFacets", label: "View > Providers > Facets" },
   { key: "providerTranscoders", label: "View > Providers > Transcoders" },
   { key: "providerCurators", label: "View > Providers > Curators" },
-  { key: "other", label: "Breadcrumb previews and other queries" },
+  { key: "other", label: MAESTRO_OTHER_TIMEOUT_LABEL },
 ] as const;
 export type MaestroTimeoutCategory = (typeof MAESTRO_TIMEOUT_CATEGORIES)[number]["key"];
 export type MaestroWidgetTimeouts = Record<MaestroTimeoutCategory, number>;

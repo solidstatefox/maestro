@@ -1,6 +1,6 @@
 "use client";
-/** Personal RDF reads and updates are constructed in the SPA.  The existing
- * /proxy/api/sparql HTTP middleware forwards SPARQL to Virtuoso. */
+/** Personal RDF reads and generic updates use the existing authenticated SPARQL
+ * transport. Record observation and Status intents are compiled into SPARQL by the proxy. */
 import { graphForPrefix, personalWriteEndpoint, loadPersonalAuthSession, type PersonalAuthSession } from "@/lib/personal-auth";
 import { observeProxyFetch, observedUpstreamStatus } from "./proxy-transport-observation";
 import { describeUpstreamError, sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";

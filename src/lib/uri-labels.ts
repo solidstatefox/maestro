@@ -12,7 +12,7 @@ let uriLabelRevision = 0;
 const uriLabelListeners = new Set<() => void>();
 export function subscribeUriLabels(listener: () => void) { uriLabelListeners.add(listener); return () => uriLabelListeners.delete(listener); }
 export function getUriLabelRevision() { return uriLabelRevision; }
-export function knownUriIsSubject(uri: string): boolean | null { return uriToIsSubject.get(subjectStatusKey(uri)) ?? null; }
+export function knownUriIsSubject(uri: string): boolean | undefined { return uriToIsSubject.get(subjectStatusKey(uri)); }
 export function setUriLabelQueryAddr(addr: string) {
   const next = addr.trim();
   if (subjectStatusAddr !== next) { subjectStatusAddr = next; publishUriLabels(); }

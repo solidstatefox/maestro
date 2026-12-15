@@ -28,6 +28,16 @@ export function initialDigestRecord(identity:DigestSessionIdentity, challenge:st
   if(!client.hasAuth || client.digest.scheme.toLowerCase()!=="digest")return null;
   return parseDigestSession({...identity,...client.digest,nc:Number(client.digest.nc)});
 }
+/** Safe challenge metadata for diagnostics. Never return nonce, opaque, or response values. */
+export function digestChallengeDiagnostics(challenge:string|null):{
+  present:boolean;scheme:string|null;realm:string|null;algorithm:string|null;qop:string|null;stale:boolean|null
+} {
+  if(!challenge)return {present:false,scheme:null,realm:null,algorithm:null,qop:null,stale:null};
+  const scheme=/^\\s*([A-Za-z][A-Za-z0-9_-]*)/.exec(challenge)?.[1]??null;
+  const read=(name:string)=>DigestClient.parse(challenge,name)??null;
+  const stale=read("stale");
+  return {present:true,scheme,realm:read("realm"),algorithm:read("algorithm"),qop:read("qop"),stale:stale===null?null:stale.toLowerCase()==="true"};
+}
 export function staleDigestRecord(request:Request,endpoint:string,challenge:string|null):DigestSessionRecord|null {
   const previous=parseDigestSession(decodeDigestCarrier(request));
   if(!previous || digestEndpoint(previous)!==endpoint || !challenge || DigestClient.parse(challenge,"stale")?.toLowerCase()!=="true")return null;

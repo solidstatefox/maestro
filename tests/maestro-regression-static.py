@@ -18,12 +18,16 @@ def check(condition, description):
 routes = sorted(p.relative_to(ROOT/'src/app/proxy/api').as_posix()
                 for p in (ROOT/'src/app/proxy/api').rglob('route.ts'))
 check(routes == ['fct/route.ts','service/route.ts','sparql/route.ts'],
-      'exactly three proxy routes, with OpenAPI events and observations under service')
+      'exactly three proxy routes, with query events under service and URI observations in FCT')
 service = read('src/app/proxy/api/service/route.ts')
 openapi = read('src/lib/openapi-registry.ts')
-for operation in ('courtesyGraphServers', 'subscribeQueryEvents', 'recordUriObservations'):
+for operation in ('courtesyGraphServers', 'subscribeQueryEvents'):
     check(operation in service and operation in openapi,
           f'local OpenAPI service registers {operation}')
+check('recordUriObservations' not in service and 'recordUriObservations' not in openapi,
+      'URI observation service operation removed')
+check('recordUriObservations' in read('src/app/proxy/api/fct/route.ts'),
+      'FCT proxy owns URI observation writes')
 manifest = json.loads(read('graph/manifest.json'))
 check(bool(manifest) and len(manifest)==len(set(manifest)), 'unique RDF seed manifest entries')
 for file, destination in manifest.items():

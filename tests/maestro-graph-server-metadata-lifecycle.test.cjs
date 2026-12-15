@@ -34,10 +34,11 @@ test("Sheet shows identified server version/build and does not mislabel GraphDB 
   assert.ok(sheet.includes("GraphDB-specific reasoning capabilities have not been probed."));
 });
 
-test("all rejected BIF registry entries retain their exact name and reason in Sheet diagnostics", () => {
-  assert.ok(sheet.includes("effectiveGraphMetadata.bif.issues.map((issue,index)"));
-  assert.ok(sheet.includes("{issue.name ? <code>{issue.name}</code> : \"Registry batch\"} — {issue.reason}"));
-  assert.ok(!sheet.includes("effectiveGraphMetadata.bif.issues.slice(0,5)"));
+test("all rejected BIF registry entries retain their exact name and reason in downloadable Sheet diagnostics", () => {
+  assert.match(sheet, /\.\.\.\(bif\.issues \?\? \[\]\)\.map\(issue => .*issue\.name.*issue\.reason/s);
+  assert.ok(sheet.includes("Download diagnostics (.txt)"));
+  assert.ok(sheet.includes("downloadBifCatalogDiagnostics(effectiveGraphMetadata.bif!, graphMetadataEndpoint)"));
+  assert.doesNotMatch(sheet, /effectiveGraphMetadata\.bif\.issues\.slice\(0,5\)/);
 });
 
 test("metadata discovery failure uses the shared full-diagnostic error popover", () => {

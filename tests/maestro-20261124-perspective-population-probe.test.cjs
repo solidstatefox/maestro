@@ -31,7 +31,7 @@ function fixture(fetch, overrides={}) {
   '@/lib/shacl-prepared-cache':{personalShaclCacheScope:()=> 'test-session'},
   ...overrides,
  });
- return {calls,logs,probe:(signal)=>m.probeProviderPopulation(sourceXml,'urn:shape','xsl','urn:provider',signal)};
+ return {calls,logs,guard,probe:(signal)=>m.probeProviderPopulation(sourceXml,'urn:shape','xsl','urn:provider',signal)};
 }
 const response=(bindings,incomplete=false)=>new Response(JSON.stringify({head:{vars:['c1']},results:{bindings},incomplete}));
 test('runtime probe preserves scope and WHERE, avoids full sorted result retrieval, and requires a witness',async()=>{

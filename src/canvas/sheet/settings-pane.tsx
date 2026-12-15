@@ -57,6 +57,32 @@ const blankNodeLimitDraftFrom = (value: BlankNodeRecordLimits) => ({
   window: String(value.window), rows: String(value.rows), responseMiB: String(value.responseMiB),
 });
 
+/** Download the complete BIF registry diagnostics without expanding the Settings sheet. */
+function downloadBifCatalogDiagnostics(bif: NonNullable<GraphServerMetadata["bif"]>, endpoint: string): void {
+  const summary = bif.registryFunctionCount === undefined
+    ? "BIF catalog could not be fully enumerated; no registry count was available."
+    : `BIF catalog is partial: ${bif.functionCount} of ${bif.registryFunctionCount} registry entries are available.`;
+  const lines = [
+    "Maestro BIF catalog diagnostics",
+    `Graph server: ${endpoint || "Unknown"}`,
+    `Available functions: ${bif.functionCount}`,
+    `Registry entries: ${bif.registryFunctionCount ?? "not reported"}`,
+    "",
+    summary,
+    "Invalid or unreadable entries were excluded; discovered reasoning and Sponger capabilities remain usable.",
+    "",
+    "Issues:",
+    ...(bif.issues ?? []).map(issue => `- ${issue.index >= 0 ? `#${issue.index}: ` : ""}${issue.name || "Registry batch"} — ${issue.reason}`),
+  ];
+  const blob = new Blob([lines.join("\\n") + "\\n"], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = "maestro-bif-catalog-diagnostics.txt";
+  anchor.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 /*
 const sampleResults = [
   { uri: "https://example.org/alice", title: "Alice Smith" },
@@ -834,15 +860,13 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                   {effectiveGraphMetadata.software.version ? ` · version ${effectiveGraphMetadata.software.version}` : " · version not reported"}
                   {effectiveGraphMetadata.software.build ? ` · build ${effectiveGraphMetadata.software.build}` : ""}
                 </p>}
-                {effectiveGraphMetadata?.bif && !effectiveGraphMetadata.bif.complete && <div className="space-y-1 text-xs text-muted-foreground">
+                {effectiveGraphMetadata?.bif && !effectiveGraphMetadata.bif.complete && <div className="space-y-2 text-xs text-muted-foreground">
                   <p>{effectiveGraphMetadata.bif.registryFunctionCount === undefined
                     ? "BIF catalog could not be fully enumerated; no registry count was available. Discovered reasoning and Sponger capabilities remain usable."
                     : `BIF catalog is partial: ${effectiveGraphMetadata.bif.functionCount} of ${effectiveGraphMetadata.bif.registryFunctionCount} registry entries are available. Invalid or unreadable entries were excluded; discovered reasoning and Sponger capabilities remain usable.`}</p>
-                  {!!effectiveGraphMetadata.bif.issues?.length && <ul className="list-disc space-y-0.5 pl-4">
-                    {effectiveGraphMetadata.bif.issues.map((issue,index)=><li key={`${issue.index}:${issue.name}:${index}`}>
-                      {issue.index >= 0 ? `#${issue.index}: ` : ""}{issue.name ? <code>{issue.name}</code> : "Registry batch"} — {issue.reason}
-                    </li>)}
-                  </ul>}
+                  {!!effectiveGraphMetadata.bif.issues?.length && <Button type="button" size="sm" variant="outline" className="h-7 gap-1.5" onClick={() => downloadBifCatalogDiagnostics(effectiveGraphMetadata.bif!, graphMetadataEndpoint)}>
+                    <Download className="size-3.5" /> Download BIF catalog diagnostics (.txt)
+                  </Button>}
                 </div>}
                 {!reasoningCapabilities && graphMetadataStatus === "idle" && <p className="text-xs text-muted-foreground">Select a graph server to discover its reasoning and Sponger capabilities.</p>}
                 {reasoningCapabilities?.spongerPermissionDenied && <p className="text-xs text-muted-foreground">Sponger is not available to the current endpoint identity: Virtuoso denied permission to execute DB.DBA.RDF_GRAB. Other reasoning capabilities were probed independently.</p>}

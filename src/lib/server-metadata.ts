@@ -962,8 +962,9 @@ export function refreshGraphServerMetadata(endpoint: string, signal: AbortSignal
     signal.throwIfAborted();
     const previous=graphServerMetadataCache.get(key);
     if(previous?.responseDigest===refreshed.responseDigest){
-      // Fresh endpoint response digests prove the cached lists are unchanged.
-      rememberGraphServerMetadata(refreshed);
+      // Endpoint data is unchanged, but IndexedDB may still be empty or have failed earlier.
+      // Repair the durable browser cache without rewriting the Personal Graph record.
+      await storeGraphServerMetadata(refreshed, signal, scope, false);
       return refreshed;
     }
     await storeGraphServerMetadata(refreshed, signal, scope, true);

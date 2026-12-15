@@ -19,7 +19,7 @@ export type PersonalContext = {session:PersonalAuthSession;base:string;addr:stri
 export type PersonalObservationOperation =
   | { type: "recordLocatedPage"; hash: string; uris: readonly string[]; executionTime: string }
   | { type: "setRecordStatus"; hash: string; uri: string; status: "Starred" | "Seen"; enabled: boolean }
-  | { type: "setHidden"; uri: string; enabled: boolean };
+  | { type: "setHidden"; uri: string; enabled: boolean }
   | { type: "recordGraphServerStatusBatch"; observations: readonly { id: string; endpoint: string; created: string; state: "ok" | "degraded" | "server-error" | "http-error" | "timeout" | "unreachable" | "probe-error"; status: number | null }[] };
 /** Explicit caller authority. Initialization is owned by the session XState
  * actor, not a foreground Browse/View/Analyze query. It must carry that

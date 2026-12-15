@@ -40,7 +40,7 @@ export interface ViewRibbonProps {
   historyUri?: string;
   policyApprovalRevision?: number;
 }
-export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredViews, viewProvider, setViewProvider, onSelectProvider, onFeaturesEntered, selectedViewUri, onSelectView, viewDiscoveryLoading, viewDiscoveryClock, viewDiscoveryError, viewDiscoveryWaiting, viewDiscoveryStage, queryClassUris, queryMatchedProviders = [], queryXml, triggerUri, historyUri, policyApprovalRevision = 0 }: ViewRibbonProps) {
+export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredViews, viewProvider, setViewProvider, onSelectProvider, onFeaturesEntered, selectedViewUri, onSelectView, viewDiscoveryLoading, viewDiscoveryClock, viewDiscoveryError, viewDiscoveryWaiting, viewDiscoveryStage, queryClassUris, queryXml, triggerUri, historyUri, policyApprovalRevision = 0 }: ViewRibbonProps) {
   const approvalSnapshot = useSyncExternalStore(pendingApprovalController.subscribe,
     pendingApprovalController.getSnapshot,pendingApprovalController.getSnapshot);
   const pendingByProvider = selectPendingApprovalBadge(approvalSnapshot).providersByKind;
@@ -70,15 +70,14 @@ export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredVie
   // The query-context machine has already validated contextual SHACL targets
   // for this exact History visit. Use that existing result, including when
   // the query has no root class. No timers or extra population probes.
-  const contextualKey = useMemo(() => [...new Set(queryMatchedProviders)].sort().join("\n"), [queryMatchedProviders]);
-  const discoveryKey = [queryXml,triggerUri,historyUri??"",classKey,contextualKey,policyApprovalRevision].join("\u0000");
+  const discoveryKey = [queryXml,triggerUri,historyUri??"",classKey,policyApprovalRevision].join("\u0000");
   useEffect(() => {
     // Load personal View menu entries only while the Perspectives panel is
     // active, and only for the exact current FCT/History discovery key.
     if (viewPanel !== "perspectives") { personalDiscovery.inactive(); return; }
     if (!historyUri || !queryXml.trim()) { personalDiscovery.inactive(); return; }
-    personalDiscovery.discover(discoveryKey, async signal => { const contextual=await discoverCurrentHistoryQueryProviders(historyUri,queryXml,signal,undefined,policyApprovalRevision); signal.throwIfAborted(); const providers=[...new Set([...contextual.queryProviders,...(contextualKey?contextualKey.split("\n"):[])])]; return discoverMatchedClientPerspectives(classKey?classKey.split("\n"):[],queryXml,triggerUri,historyUri,signal,providers,selectedViewUri); });
-  }, [personalDiscovery,classKey,contextualKey,queryXml,triggerUri,historyUri,discoveryKey,viewPanel,policyApprovalRevision,selectedViewUri]
+    personalDiscovery.discover(discoveryKey, async signal => { const contextual=await discoverCurrentHistoryQueryProviders(historyUri,queryXml,signal,undefined,policyApprovalRevision); signal.throwIfAborted(); const providers=contextual.queryProviders; return discoverMatchedClientPerspectives(classKey?classKey.split("\n"):[],queryXml,triggerUri,historyUri,signal,providers,selectedViewUri); });
+  }, [personalDiscovery,classKey,queryXml,triggerUri,historyUri,discoveryKey,viewPanel,policyApprovalRevision,selectedViewUri]);
   const personalDiscoveryError = personalSnapshot.context.key === discoveryKey && personalSnapshot.matches("failed") ? personalSnapshot.context.error : "";
   // Render the shared ribbon projection; the foreground actor validates execution.
   const visibleViews = [...new Map(discoveredViews.map(view => [view.uri, view])).values()];

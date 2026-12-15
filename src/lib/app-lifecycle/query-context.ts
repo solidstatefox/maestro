@@ -7,8 +7,8 @@ import { createMaestroOperationClock, type MaestroOperationClock } from "../maes
 type Context = { key:string; output:ValidatedHistoryQuery|null; error:string; historyId:string; queryXml:string; operationClockId:string; approvalRevision:number };
 type Event = {type:"VALIDATE";key:string;historyId:string;queryXml:string;operationClockId:string;approvalRevision:number} | {type:"CLEAR"} | {type:"RETRY";operationClockId:string};
 const empty=():Context=>({key:"",output:null,error:"",historyId:"",queryXml:"",operationClockId:"",approvalRevision:0});
-/** Validation is a prerequisite for ribbon provider discovery. Abort is owned by
- * the invoked XState actor, not a React timer or a second request controller. */
+/** Full Query conformance validation is independent of View provider discovery.
+ * Abort remains owned by this invoked XState actor. */
 export const maestroQueryContextMachine=setup({
   types:{context:{} as Context,events:{} as Event},
   actors:{check:fromPromise(async ({input,signal}:{input:{historyId:string;queryXml:string;operationClockId:string;approvalRevision:number};signal:AbortSignal})=>
@@ -16,7 +16,7 @@ export const maestroQueryContextMachine=setup({
 }).createMachine({
   id:"maestro-query-context",initial:"idle",context:empty,
   on:{CLEAR:{target:".idle",actions:assign(empty)},VALIDATE:{guard:({context,event})=>context.key!==event.key,target:".validating",reenter:true,actions:assign(({event})=>
-    ({...empty(),key:event.key,historyId:event.historyId,queryXml:event.queryXml,operationClockId:event.operationClockId}))}},
+    ({...empty(),key:event.key,historyId:event.historyId,queryXml:event.queryXml,operationClockId:event.operationClockId,approvalRevision:event.approvalRevision}))}},
   states:{
     idle:{},validating:{invoke:{src:"check",input:({context})=>({historyId:context.historyId,queryXml:context.queryXml,operationClockId:context.operationClockId,approvalRevision:context.approvalRevision}),
       onDone:[{guard:({event})=>event.output.report.conforms,target:"ready",actions:assign(({event})=>({output:event.output,error:""}))},

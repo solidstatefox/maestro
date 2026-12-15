@@ -119,7 +119,7 @@ SELECT ?root ?xml WHERE { GRAPH ${historyGraph} {
  return{ctx,root,data};
 }
 async function discoverProvidersForPreparedQuery(prepared:PreparedHistoryQueryRdf,signal:AbortSignal,operationClockId?:string):Promise<{queryProviders:string[];providerErrors:string[]}>{
- const{ctx,root,data}=prepared;const loadedShapes=new Map<string,ShapeRead>();
+ const{ctx,root,data}=prepared;const loadedShapes=new Map<string,ShapeRead>();const historyGraph=safe(`${resolveGraph(GRAPH.HISTORY,ctx.base)}`);
   const policyGraph=safe(resolveGraph(GRAPH.SHACL_POLICIES,ctx.base));
   const providerRows=await selectPersonal(`PREFIX sh: <${SH}> PREFIX mui: <${MUI}> PREFIX vfct: <${VFCT}>
 SELECT ?provider ?shape (MAX(?envelopeFlag) AS ?envelope) WHERE {
@@ -200,7 +200,7 @@ export async function discoverCurrentHistoryQueryProviders(historyId:string,quer
 export async function validateCurrentHistoryQuery(historyId:string,queryXml:string,signal:AbortSignal,operationClockId?:string,approvalRevision=0):Promise<ValidatedHistoryQuery>{
  safe(historyId);const ctx=await personalContext();const base=queryContextRegistryIdentity(ctx,historyId,queryXml);
  const prepared=await getOrLoadPolicyRegistry("query",base,"history-rdf",shared=>prepareHistoryQueryRdf(ctx,historyId,queryXml,shared,operationClockId),signal);
- const{root,data}=prepared;
+ const{root,data}=prepared;const historyGraph=safe(`${resolveGraph(GRAPH.HISTORY,ctx.base)}`);
   // Find standard SHACL Core targets for the QUERY root (not just result URIs).
   // This is separate from provider input shapes, which are evaluated *after*.
   const targetQuery=`PREFIX sh: <${SH}> PREFIX mui: <${MUI}> PREFIX vfct: <${VFCT}>
@@ -226,8 +226,6 @@ SELECT DISTINCT ?shape WHERE { GRAPH <${resolveGraph(GRAPH.SHACL_POLICIES, ctx.b
   if(!reports.length) throw new Error("No usable query-context SHACL shapes were returned.");
   const report=mergeReports(reports);
   if(!report.conforms) return {historyId,queryRoot:root,report,queryProviders:[]};
-
- if(!report.conforms)return{historyId,queryRoot:root,report,queryProviders:[]};
  const identity=JSON.stringify([base,approvalRevision]);
  const providerResult=await getOrLoadPolicyRegistry("query",identity,"mui:Provider",shared=>discoverProvidersForPreparedQuery(prepared,shared,operationClockId),signal,"providers");
  signal.throwIfAborted();if((await personalContext()).session!==ctx.session)throw new Error("Personal user session changed.");

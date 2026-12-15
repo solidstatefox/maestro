@@ -10230,8 +10230,7 @@ useEffect(() => {
   const perspectiveHistoryError = !currentHistoryQueryId && historyVisitFailure?.queryXml === queryXml && historyVisitFailure.sessionKey === accessSessionKey ? `History visit: ${historyVisitFailure.message}` : "";
   const perspectivePrerequisiteError = personalPoliciesSeedError || perspectiveHistoryError ||
     (operations.execution.queryPhase === "failed" ? searchError || "Results query failed." : "") ||
-    (categoryEvidenceReady && classFacetError ? `Categories: ${classFacetError}` : "") ||
-    "";
+    (categoryEvidenceReady && classFacetError ? `Categories: ${classFacetError}` : "");
   const perspectivePrerequisiteWaiting = !personalStoreReady ? "Waiting for Personal Graph" : !personalPoliciesReady ? "Waiting for personal policies" :
     !categoryEvidenceReady ? "Waiting for Categories" : !currentHistoryQueryId ? (rootSearchExpanded ? "Close root search to commit History visit" : "Waiting for current History visit") : "";
   const discoverySettled = viewDiscoveryMatches && ["ready", "failed", "cancelled", "timedOut", "partial"].includes(String(viewDiscoverySnapshot.value));
@@ -10246,7 +10245,7 @@ useEffect(() => {
     const classes = JSON.parse(viewClassKey) as string[];
     viewDiscoveryController.discover(viewDiscoveryScope, async (signal, operationClockId) => { const contextual=await discoverCurrentHistoryQueryProviders(currentHistoryQueryId,queryXml,signal,operationClockId,policyApprovalRevision); signal.throwIfAborted(); return discoverViews(classes,signal,contextual.queryProviders,queryXml,ribbonDiscoveryLimits.perspectives,stage=>viewDiscoveryController.stage(viewDiscoveryScope,stage,signal),operationClockId); });
     // The actor owns invocation cancellation on a new key or explicit exit.
-  }, [viewDiscoveryController, viewDiscoveryScope, viewClassKey, perspectiveActive, authSession, perspectivePrerequisiteWaiting, perspectivePrerequisiteError, queryXml, queryMatchedProvidersKey,ribbonDiscoveryLimits.perspectives,operations.snapshot.query.globallyCancelled]);
+  }, [viewDiscoveryController, viewDiscoveryScope, viewClassKey, perspectiveActive, authSession, perspectivePrerequisiteWaiting, perspectivePrerequisiteError, queryXml, policyApprovalRevision,ribbonDiscoveryLimits.perspectives,operations.snapshot.query.globallyCancelled]);
   const viewDiscoveryLoading = !operations.snapshot.query.globallyCancelled && perspectiveActive && personalStoreReady && !perspectivePrerequisiteError &&
     (!viewDiscoveryMatches || viewDiscoverySnapshot.value === "loading" || viewDiscoverySnapshot.value === "waiting");
   const viewDiscoveryWaiting = viewDiscoveryLoading && viewDiscoveryMatches && viewDiscoverySnapshot.value === "waiting" ? viewDiscoverySnapshot.context.waiting : "";

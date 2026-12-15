@@ -174,7 +174,13 @@ async function prepareSeedFromAssets(graphPrefix:string,signal:AbortSignal|undef
     const current=groups.get(graph)??[];current.push({file:entry.file,digest:asset.digest});groups.set(graph,current);
   }
   const desired=new Map<string,string>();
-  for(const [graph,items] of groups)desired.set(graph,await destinationSeedDigest(items,"managed-definition-slots-v1"));
+  for(const [graph,items] of groups){
+    // Force one builder-graph reconciliation after introducing obsolete-resource
+    // cleanup; older seeders could advance the marker while leaving renamed
+    // builder resources behind.
+    const strategy=graph===resolveGraph(GRAPH.BUILDER,base)?"managed-builder-resources-v2":"managed-definition-slots-v1";
+    desired.set(graph,await destinationSeedDigest(items,strategy));
+  }
   const revision=await destinationSeedDigest([...desired].map(([file,digest])=>({file,digest})));
   return {base,documents,desired,revision,query:seedDigestSelect([...desired.keys()])};
 }

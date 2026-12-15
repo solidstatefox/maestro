@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/70f2f1e448f3add5d77bb3f6d9add79135daf412/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/483a4db60ffb20adc85aca6b57ca9ec7bf9ea6b6/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/70f2f1e448f3add5d77bb3f6d9add79135daf412/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/70f2f1e448f3add5d77bb3f6d9add79135daf412> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/483a4db60ffb20adc85aca6b57ca9ec7bf9ea6b6/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/483a4db60ffb20adc85aca6b57ca9ec7bf9ea6b6> .
 
-<https://maestro.openlinksw.com/source/file/70f2f1e448f3add5d77bb3f6d9add79135daf412/src/lib/sparql-read-guard.ts> a schema:SoftwareSourceCode ;
-  schema:name "sparql-read-guard.ts" ;
-  maestro:sourcePath "src/lib/sparql-read-guard.ts" ;
+<https://maestro.openlinksw.com/source/file/483a4db60ffb20adc85aca6b57ca9ec7bf9ea6b6/src/lib/sparql-builder.ts> a schema:SoftwareSourceCode ;
+  schema:name "sparql-builder.ts" ;
+  maestro:sourcePath "src/lib/sparql-builder.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/70f2f1e448f3add5d77bb3f6d9add79135daf412> ;
-  maestro:sha256 "1a7325d0dde7426a7898629a9656b20ac84ebf57f0ec471057882527d13833bb" ;
-  maestro:byteLength "3138"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "64"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/70f2f1e448f3add5d77bb3f6d9add79135daf412/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/483a4db60ffb20adc85aca6b57ca9ec7bf9ea6b6> ;
+  maestro:sha256 "cd2526830905a203fbcb3514cd6e5c6eb807ed8dbdc1adedb720f8d915b86a6d" ;
+  maestro:byteLength "10734"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "178"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/483a4db60ffb20adc85aca6b57ca9ec7bf9ea6b6/lib> .
 
-<https://maestro.openlinksw.com/source/directory/70f2f1e448f3add5d77bb3f6d9add79135daf412/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/70f2f1e448f3add5d77bb3f6d9add79135daf412/src/lib/sparql-read-guard.ts> .
+<https://maestro.openlinksw.com/source/directory/483a4db60ffb20adc85aca6b57ca9ec7bf9ea6b6/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/483a4db60ffb20adc85aca6b57ca9ec7bf9ea6b6/src/lib/sparql-builder.ts> .

@@ -76,7 +76,7 @@ test('Status header has text and reads both ODS and remote proxy dispatch clocks
   const personal = source('src/lib/client-personal-sparql.ts');
   const client = source('src/lib/fct-client.ts');
   const clocks = source('src/lib/maestro-query-execution-clock.ts');
-  assert.match(header, /<ElapsedStatus label="Status" category="status" clockScope="statuses"/);
+  assert.match(header, /<ElapsedStatus label="Status" category="status" operationClock=\{operationClock\}/);
   assert.match(personal, /await personalAuthenticatedFetch\(ctx\.session,"\/proxy\/api\/sparql",\{/);
   // Session XState initialization and the health ledger use the observed
   // authenticated transport; regular user queries still require view authority.

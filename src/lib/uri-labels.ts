@@ -4,6 +4,7 @@ import { compactFctIri, setFctIriPrefixProviders } from "./fct-iri";
 const uriToShortform = new BoundedValueCache<string>(10000,2*1024*1024);
 const uriToLabel = new BoundedValueCache<string>(10000,2*1024*1024);
 const uriToIsSubject = new BoundedValueCache<boolean>(10000,2*1024*1024);
+let subjectStatusAddr = "";
 const namespaceToPrefix = new BoundedValueCache<string>(10000,2*1024*1024);
 const namespaceToLabel = new BoundedValueCache<string>(10000,2*1024*1024);
 let nextNamespaceNumber = 1;
@@ -11,7 +12,11 @@ let uriLabelRevision = 0;
 const uriLabelListeners = new Set<() => void>();
 export function subscribeUriLabels(listener: () => void) { uriLabelListeners.add(listener); return () => uriLabelListeners.delete(listener); }
 export function getUriLabelRevision() { return uriLabelRevision; }
-export function knownUriIsSubject(uri: string): boolean | null { return uriToIsSubject.get(uri.trim()) ?? null; }
+export function knownUriIsSubject(uri: string): boolean | null { return uriToIsSubject.get(subjectStatusKey(uri)) ?? null; }
+export function setUriLabelQueryAddr(addr: string) {
+  const next = addr.trim();
+  if (subjectStatusAddr !== next) { subjectStatusAddr = next; publishUriLabels(); }
+}
 function publishUriLabels() { uriLabelRevision++; for (const listener of uriLabelListeners) listener(); }
 let sharedUriLabelLanguage = "";
 function setSharedUriLabelLanguage(language: string) {
@@ -92,7 +97,7 @@ export function toNamespaceLabel(namespace: string): string | undefined {
   return namespaceToLabel.get(namespace);
 }
 
-function subjectStatusKey(uri: string) { return uri; }
+function subjectStatusKey(uri: string) { return subjectStatusAddr ? `${subjectStatusAddr}\\u0000${uri}` : uri; }
 
 export function rememberShortforms(input: unknown) {
   hydrate();
@@ -140,7 +145,7 @@ export async function loadSharedUriLabels(args: { addr: string; uris: readonly s
   const languageRank=(value:string)=>{const index=languages.findIndex(language=>value===language||value.startsWith(language+'-'));return index<0?languages.length+1:index;};
   const found:Array<{uri:string;label:string}>=[];
   for (const [uri,list] of candidates) { list.sort((a,b)=>a.rank-b.rank || languageRank(a.lang)-languageRank(b.lang)); found.push({uri,label:list[0].value}); }
-  if(found.length) rememberShortforms(found);
+  if(found.length){ setUriLabelQueryAddr(args.addr); rememberShortforms(found); }
 }
 function splitNamespace(uri: string): { namespace: string; local: string } {
   const hash = uri.lastIndexOf("#");

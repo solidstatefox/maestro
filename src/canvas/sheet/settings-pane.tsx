@@ -74,7 +74,7 @@ function downloadBifCatalogDiagnostics(bif: NonNullable<GraphServerMetadata["bif
     "Issues:",
     ...(bif.issues ?? []).map(issue => `- ${issue.index >= 0 ? `#${issue.index}: ` : ""}${issue.name || "Registry batch"} — ${issue.reason}`),
   ];
-  const blob = new Blob([lines.join("\\n") + "\\n"], { type: "text/plain;charset=utf-8" });
+  const blob = new Blob([lines.join("\n") + "\n"], { type: "text/plain;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;

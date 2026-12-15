@@ -55,10 +55,6 @@ const specifications: Record<string, OpenApiDocument> = {
         "x-maestro-max-request-bytes":4096}},
       "/query-events":{get:{operationId:"subscribeQueryEvents",parameters:[param("id")],
         responses:{"200":{description:"Tab-shared SSE stream multiplexing request-scoped query queue telemetry"}}}},
-      "/uri-observations":{post:{operationId:"recordUriObservations",
-        requestBody:{required:true,content:{"application/json":{schema:{type:"object"}}}},
-        responses:{"200":{description:"URI observation acknowledgement"}},
-        "x-maestro-max-request-bytes":600000}},
     },
   },
   iteracompute: {

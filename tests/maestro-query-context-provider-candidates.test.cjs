@@ -38,9 +38,10 @@ function harness(providerRows=candidates,{rejectShapes=[],providerFailure,contro
     '@/lib/constants/graphs':{GRAPH:{HISTORY:history,SHACL_POLICIES:policy},resolveGraph:g=>g},
     '@zazuko/env':rdf,'rdf-validate-shacl':Validator,n3:{Writer},
     '@/lib/shacl-prepared-cache':{
-      getPreparedShaclValidator:(_key,build)=>new Validator(build()),
+      validateWithPreparedShaclValidator:async(_key,build,validate)=>validate(new Validator(build())),
       personalShaclCacheScope:()=> 'test-session',
     },
+    '@/lib/policy-registry':{getOrLoadPolicyRegistry:async(_kind,_identity,_key,loader,signal)=>loader(signal??new AbortController().signal)},
     '@/lib/bnode':{createBlankNodeLabelAllocator:()=>name=>name},
     '@/lib/history-query-rdf':{VFCT},
     '@/lib/shacl-shape-batch':{readShapeBatches:async(_graph,shapes)=>new Map(shapes.map(shape=>[shape,{rows:[]}]))},
@@ -61,7 +62,7 @@ function harness(providerRows=candidates,{rejectShapes=[],providerFailure,contro
   };
   const module={exports:{}};
   vm.runInNewContext(js,{module,exports:module.exports,require:id=>{if(!(id in imports))throw Error('Unexpected import '+id);return imports[id];},AbortSignal,Set,Map,Promise});
-  return {calls,focuses,run:()=>module.exports.validateCurrentHistoryQuery(historyId,xml,controller.signal)};
+  return {calls,focuses,run:()=>module.exports.validateCurrentHistoryQuery(historyId,xml,controller.signal),runProviders:()=>module.exports.discoverCurrentHistoryQueryProviders(historyId,xml,controller.signal)};
 }
 test('candidate discovery uses positive UNION branches in exact named graphs and one grouped row per shape',async()=>{
   const h=harness(); await h.run();
@@ -94,4 +95,11 @@ test('all applicable input shapes must conform; an envelope cannot override a fa
 test('candidate ceiling and transport errors fail closed instead of publishing a partial match set',async()=>{
   await assert.rejects(harness(Array.from({length:101},(_,i)=>row('urn:test:p'+i,'urn:test:s'+i,'0'))).run(),/discovery incomplete/);
   await assert.rejects(harness([],{providerFailure:Error('incomplete response')}).run(),/incomplete response/);
+});
+
+test('provider discovery prepares History RDF and checks provider inputs without waiting for Query conformance',async()=>{
+  const h=harness();const result=await h.runProviders();
+  assert.deepEqual(Array.from(result.queryProviders),[kanban,resemblance,'urn:test:enveloped']);
+  assert.equal(h.calls.some(call=>call.component==='QueryContextValidation:Targets'),false);
+  assert.equal(h.calls.some(call=>call.component==='QueryContextValidation:Providers'),true);
 });

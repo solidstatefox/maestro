@@ -1,0 +1,15 @@
+const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const vm=require('node:vm');const ts=require('typescript');
+const source=fs.readFileSync('src/lib/policy-registry.ts','utf8'),js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+function load(){const module={exports:{}};vm.runInNewContext(js,{module,exports:module.exports,Map,Promise,AbortController,DOMException});return module.exports;}
+test('registry caches completed values including empty results',async()=>{const r=load();let calls=0;const loader=async()=>{calls++;return[];};
+ assert.deepEqual(await r.getOrLoadPolicyRegistry('query','q1','providers',loader),[]);assert.deepEqual(await r.getOrLoadPolicyRegistry('query','q1','providers',loader),[]);assert.equal(calls,1);
+ assert.deepEqual(await r.getOrLoadPolicyRegistry('record','q1','providers',loader),[]);assert.equal(calls,2);});
+test('concurrent consumers share lookup while one consumer can cancel independently',async()=>{const r=load(),first=new AbortController();let calls=0,shared,finish;
+ const loader=signal=>{calls++;shared=signal;return new Promise(resolve=>finish=resolve);};
+ const p1=r.getOrLoadPolicyRegistry('query','same','provider',loader,first.signal),p2=r.getOrLoadPolicyRegistry('query','same','provider',loader,new AbortController().signal);
+ await Promise.resolve();assert.equal(calls,1);first.abort();await assert.rejects(p1,/AbortError|aborted/i);assert.equal(shared.aborted,false);
+ finish(['provider']);assert.deepEqual(await p2,['provider']);assert.deepEqual(await r.getOrLoadPolicyRegistry('query','same','provider',loader),['provider']);assert.equal(calls,1);});
+test('failed loads are not cached and clearing invalidates completed values',async()=>{const r=load();let calls=0;
+ await assert.rejects(r.getOrLoadPolicyRegistry('policy','shape','closure',async()=>{calls++;throw Error('nope');}),/nope/);
+ assert.deepEqual(await r.getOrLoadPolicyRegistry('policy','shape','closure',async()=>{calls++;return[1];}),[1]);r.clearPolicyRegistry();
+ assert.deepEqual(await r.getOrLoadPolicyRegistry('policy','shape','closure',async()=>{calls++;return[2];}),[2]);assert.equal(calls,3);});

@@ -70,7 +70,7 @@ export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredVie
   // The query-context machine has already validated contextual SHACL targets
   // for this exact History visit. Use that existing result, including when
   // the query has no root class. No timers or extra population probes.
-  const discoveryKey = [queryXml,triggerUri,historyUri??"",classKey,policyApprovalRevision].join("\u0000");
+  const discoveryKey = [queryXml, triggerUri, historyUri ?? "", classKey, policyApprovalRevision].join("\u0000");
   useEffect(() => {
     // Load personal View menu entries only while the Perspectives panel is
     // active, and only for the exact current FCT/History discovery key.

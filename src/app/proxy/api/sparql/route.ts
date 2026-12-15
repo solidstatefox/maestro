@@ -1,6 +1,6 @@
 import { upstreamRequestDiagnostic } from "@/lib/endpoint-cooldown";
 import { facetCountProjection } from "@/lib/facet-count-projection";
-import { restoredDigestRecord, restoredDigestAuthorization, initialDigestIdentity, initialDigestRecord, staleDigestRecord, digestRecordAuthorization, digestChallengeDiagnostics } from "@/lib/digest-auth";
+import { restoredDigestRecord, restoredDigestAuthorization, initialDigestIdentity, initialDigestRecord, staleDigestRecord, digestRecordAuthorization, digestChallengeDiagnostics, digestAuthorizationDiagnostics } from "@/lib/digest-auth";
 import { digestEndpoint } from "@/lib/digest-session-record";
 import { GRAPH, resolveGraph } from "@/constants";
 import { currentProxyClient, withProxyClient } from "@/lib/maestro-proxy-client-preferences";
@@ -562,12 +562,18 @@ async function handlePost(request: Request) {
       const headers:Record<string,string>={"Cache-Control":"no-store"};
       // Retain the complete challenge/retry decision for failed seed synchronization.
       // Challenge diagnostics intentionally exclude nonce, opaque, and Digest response.
+      const digestRecord = restoredDigestRecord(request);
       const digestAuthDiagnostic = {
+        requestMethod: "POST",
+        requestEndpoint: safeEndpointForDiagnostics(endpoint),
+        requestTarget: (() => { try { const url = new URL(endpoint); return url.pathname + url.search; } catch { return null; } })(),
         authorizationSent: Boolean(authorization),
+        firstAuthorization: digestAuthorizationDiagnostics(authorization,digestRecord,endpoint),
         firstResponseStatus: response.status,
         firstChallenge: digestChallengeDiagnostics(response.headers.get("www-authenticate")),
         retryDecision: "not-required" as string,
         retryAuthorizationCreated: false,
+        retryAuthorization: null as ReturnType<typeof digestAuthorizationDiagnostics>|null,
         retryAttempted: false,
         retryResponseStatus: null as number|null,
         retryChallenge: null as ReturnType<typeof digestChallengeDiagnostics>|null,
@@ -583,6 +589,7 @@ async function handlePost(request: Request) {
         const retry=renewed&&digestRecordAuthorization(renewed,endpoint);
         if(renewed && retry){
           digestAuthDiagnostic.retryAuthorizationCreated=true;
+          digestAuthDiagnostic.retryAuthorization = digestAuthorizationDiagnostics(retry,renewed,endpoint);
           digestAuthDiagnostic.retryDecision="stale-digest-challenge-retried";
           digestAuthDiagnostic.retryAttempted=true;
           ({response,responseText}=await querySparqlTransport(endpoint,statement.trim(),queryTimeoutMs,request.signal,priority,true,request,retry,writing,maxResponseBytes));

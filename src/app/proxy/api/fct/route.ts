@@ -1245,6 +1245,7 @@ async function handlePost(request: Request) {
           set: (version,value) => setQueryCache(queryCacheKey("synset-bi-v1",executionEndpoint,version),value),
         });
         signal.throwIfAborted();
+        await recordFctUriObservations(rows, endpoint.url, request);
         const labels = await resolveFctLabels(endpoint.url, rows, labelAcceptLanguage, Math.min(timeout,5000), signal, queryTrace);
         signal.throwIfAborted();
         return trace(new Response(fctResponseXml({query:compiled.query,view:compiled.view,limit:compiled.limit,offset:compiled.offset,
@@ -1379,6 +1380,7 @@ async function handlePost(request: Request) {
                 c1: { type: "literal", value: row.cluster }, n: nTerm(row.count), sample: { type: "uri", value: row.sample },
               }));
         const queryTrace = [...analysis.queryTrace];
+        await recordFctUriObservations(rows, endpoint.url, request);
         const labels = await resolveFctLabels(endpoint.url, rows, labelAcceptLanguage, Math.min(compiled.timeoutMs || 5000, 5000), request.signal, queryTrace);
         if (compiled.view === FCT_VIEW_TYPES.CLUSTERS) {
           for (const row of rows) row.sampleLabel = { type: "literal", value: labels.get(row.sample.value) ?? uriFallbackLabel(row.sample.value) };

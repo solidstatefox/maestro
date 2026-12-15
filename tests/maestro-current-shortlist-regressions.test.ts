@@ -140,3 +140,10 @@ test("Graph Servers provider label is not shadowed by SHACL policy metadata", ()
   assert.match(providers, /<gttp:\/\/ggg\.maestro\.ecosys\/shacl\/provider\/entrypoint>[\s\S]{0,240}?rdfs:label "Graph Servers"/);
 });
 
+
+ 
+test("Graph Server BIF vector capability probe serializes a scalar result", () => {
+  const metadata = readFileSync("src/lib/server-metadata.ts", "utf8");
+  assert.ok(metadata.includes("bif:length(bif:vector('MAESTRO_PROBE')) AS ?value"));
+  assert.ok(!metadata.includes("SELECT (bif:vector('MAESTRO_PROBE') AS ?value)"));
+});

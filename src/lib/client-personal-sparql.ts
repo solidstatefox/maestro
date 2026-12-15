@@ -16,6 +16,10 @@ import { maestroQueryFetch } from "@/lib/client-query-cache";
 export { PERSONAL_SPARQL_HEALTH_EVENT, signalPersonalHealth } from "./personal-sparql-health";
 export type PersonalRows = Array<Record<string, {type?:string;value?:string;datatype?:string;"xml:lang"?:string}>>;
 export type PersonalContext = {session:PersonalAuthSession;base:string;addr:string};
+export type PersonalObservationOperation =
+  | { type: "recordLocatedPage"; hash: string; uris: readonly string[]; executionTime: string }
+  | { type: "setRecordStatus"; hash: string; uri: string; status: "Starred" | "Seen"; enabled: boolean }
+  | { type: "setHidden"; uri: string; enabled: boolean };
 /** Explicit caller authority. Initialization is owned by the session XState
  * actor, not a foreground Browse/View/Analyze query. It must carry that
  * actor's cancellation signal and may not borrow a view token. */
@@ -55,7 +59,7 @@ function personalOperationDiagnostic(message:string, source:string, address:stri
   }else lines.push("(empty body)");
   return lines.join("\n");
 }
-async function perform(input:{query?:string;update?:string;addr?:string;bookmarkQueryXml?:string;personalRead?:boolean;personalWrite?:boolean},signal:AbortSignal|undefined, requestSource:string, expectedSession?:PersonalAuthSession, authority:PersonalTransportAuthority="view", scope?: MaestroQueryScope, diagnostics=false, validate?: (data:Record<string,unknown>)=>void, onIncomplete?: (message:string)=>void, operationClockId?: string):Promise<Record<string,unknown>> {
+async function perform(input:{query?:string;update?:string;addr?:string;bookmarkQueryXml?:string;personalRead?:boolean;personalWrite?:boolean;observationOperation?:PersonalObservationOperation},signal:AbortSignal|undefined, requestSource:string, expectedSession?:PersonalAuthSession, authority:PersonalTransportAuthority="view", scope?: MaestroQueryScope, diagnostics=false, validate?: (data:Record<string,unknown>)=>void, onIncomplete?: (message:string)=>void, operationClockId?: string):Promise<Record<string,unknown>> {
   if (authority === "personal-initialization") {
     if (!signal) throw new Error("Personal initialization requires its XState cancellation signal.");
     signal.throwIfAborted();
@@ -152,6 +156,31 @@ export async function askPersonal(query:string,ctx:PersonalContext,signal:AbortS
   const data=await perform({addr:ctx.addr,query,personalRead:true},signal,requestSource,ctx.session,"view",scope,true,result=>{if(typeof result.boolean!=="boolean")throw new Error("Personal SPARQL did not return a boolean.");});
   return data.boolean===true;
 }
+/** Send a typed Record observation/status intent. The proxy owns RDF query
+ * construction, state-machine evaluation and SPARQL UPDATE execution. */
+export async function writePersonalObservationOperation(
+  operation: PersonalObservationOperation,
+  signal: AbortSignal | undefined,
+  bookmarkQueryXml: string | undefined,
+  requestSource: string,
+  operationClockId?: string,
+): Promise<void> {
+  const ctx = await personalContext();
+  if (operation.type !== "recordLocatedPage") {
+    if (!bookmarkQueryXml) throw new Error("Bookmark the live FCT query before modifying Status.");
+    const { isClientQueryBookmarked } = await import("@/lib/client-provider-provenance");
+    if (!await isClientQueryBookmarked(bookmarkQueryXml, signal))
+      throw new Error("Bookmark the live FCT query before modifying Status.");
+  }
+  await perform({
+    addr: ctx.addr,
+    personalWrite: true,
+    observationOperation: operation,
+    ...(bookmarkQueryXml ? { bookmarkQueryXml } : {}),
+  }, signal, requestSource, ctx.session, "view", { tab: "personal", ribbon: "session" },
+  false, undefined, undefined, operationClockId);
+}
+
 export async function updatePersonal(update:string,signal:AbortSignal|undefined,bookmarkQueryXml:string|undefined,requestSource:string,expectedSession?:PersonalAuthSession,authority:PersonalTransportAuthority="view",scope?:MaestroQueryScope,diagnostics=false,operationClockId?:string):Promise<void>{
   const ctx=await personalContext();
   const max=personalUpdateLengthLimit(update,resolveGraph(GRAPH.BOOKMARKS,ctx.base));

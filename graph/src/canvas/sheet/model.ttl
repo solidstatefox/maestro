@@ -1,0 +1,22 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix schema: <https://schema.org/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
+
+<https://maestro.openlinksw.com/source/directory/5ac6669aeb6e01da940219dba44e48587799b50d/canvas/sheet> a prov:Collection, schema:DataCatalog ;
+  maestro:sourceDirectory "src/canvas/sheet" ;
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/5ac6669aeb6e01da940219dba44e48587799b50d/canvas/sheet> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/5ac6669aeb6e01da940219dba44e48587799b50d> .
+
+<https://maestro.openlinksw.com/source/file/5ac6669aeb6e01da940219dba44e48587799b50d/src/canvas/sheet/settings-pane.tsx> a schema:SoftwareSourceCode ;
+  schema:name "settings-pane.tsx" ;
+  maestro:sourcePath "src/canvas/sheet/settings-pane.tsx" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript JSX" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/5ac6669aeb6e01da940219dba44e48587799b50d> ;
+  maestro:sha256 "d830d0ccbbb4b82feedc5b67c0057f9b287ad3528e323739a7eae2317ab37261" ;
+  maestro:byteLength "69389"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "918"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/5ac6669aeb6e01da940219dba44e48587799b50d/canvas/sheet> .
+
+<https://maestro.openlinksw.com/source/directory/5ac6669aeb6e01da940219dba44e48587799b50d/canvas/sheet> prov:hadMember <https://maestro.openlinksw.com/source/file/5ac6669aeb6e01da940219dba44e48587799b50d/src/canvas/sheet/settings-pane.tsx> .

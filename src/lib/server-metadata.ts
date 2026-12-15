@@ -323,7 +323,9 @@ export async function graphServerDescription(
 export type BifMetadataTerm = {
   type: string; value: string; datatype?: string; language?: string;
 };
+export type BifRegistryEntry = { index: number; name: string; metadataLength: number; aliasCount: number };
 export type BifFunctionMetadata = {
+  registryIndex?: number;
   canonicalName: string; minArgCount: number | null; argCountIncrement: number | null;
   maxArgCount: number | null; returnType: BifMetadataTerm | null; aliases: BifMetadataTerm[];
   aliasStructure: { length: number; terms: BifMetadataTerm[] };
@@ -344,7 +346,8 @@ export type GraphServerMetadata = {
   schemaVersion: 4; endpoint: string; discoveredAt: string; software: GraphServerSoftware;
   compilerCapabilities: GraphServerCompilerCapabilities;
   reasoning: GraphServerReasoningCapabilities;
-  bif: { complete: boolean; functionCount: number; registryFunctionCount?: number; functions: BifFunctionMetadata[]; issues?: { index: number; name: string; reason: string }[] };
+  bif: { complete: boolean; functionCount: number; registryFunctionCount?: number; registryEntries?: BifRegistryEntry[];
+    functions: BifFunctionMetadata[]; issues?: { index: number; name: string; reason: string }[] };
   responseDigest: string;
   metadataDigest: string;
 };
@@ -423,6 +426,7 @@ function makeBifFunction(row: BifRow, metadataLength: number, aliasCount: number
   for (const key of BIF_FLAG_FIELDS) flags[key] = (raw[key] as BifMetadataTerm | undefined) ?? null;
   const rawMaximum = integerTerm((raw.max_argcount as BifMetadataTerm | undefined) ?? null);
   return {
+    registryIndex: integerTerm(term(row.listedIndex)) ?? undefined,
     canonicalName,
     minArgCount: integerTerm((raw.min_argcount as BifMetadataTerm | undefined) ?? null),
     argCountIncrement: integerTerm((raw.argcount_inc as BifMetadataTerm | undefined) ?? null),
@@ -467,7 +471,12 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   onBifProgress?: (progress: BifCatalogProgress) => void,
   onBifBatchError?: (failure: BifCatalogBatchError) => void,
   requestTimeoutMs = 0,
-  onPhase?: (phase: string) => void): Promise<GraphServerMetadata> {
+  onPhase?: (phase: string) => void,
+  onCheckpoint?: (metadata: GraphServerMetadata) => Promise<void>): Promise<GraphServerMetadata> {
+  const discoveredAt = new Date().toISOString();
+  // One digest identifies this discovery run. Every incremental snapshot keeps
+  // this value; the contents stored at any particular moment do not redefine it.
+  const metadataDigest = await digestText(endpoint + "\n" + discoveredAt);
   // Probe Virtuoso first, then GraphDB's documented SYSINFO graph. Only after
   // both vendor fingerprints are absent do we publish the portable generic
   // endpoint profile; transport/authentication failures are not fingerprints.
@@ -493,12 +502,14 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     }
     software = graphDb?.software ?? { product: "Generic SPARQL Server", version: null, buildDate: "" };
     onSoftware?.(software);
-    const discoveredAt = new Date().toISOString();
     const payload = { schemaVersion: 4 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES,
       compilerCapabilities: EMPTY_COMPILER_CAPABILITIES,
-      bif: { complete: true, functionCount: 0, registryFunctionCount: 0, functions: [] as BifFunctionMetadata[], issues: [] as {index:number;name:string;reason:string}[] },
+      bif: { complete: true, functionCount: 0, registryFunctionCount: 0, registryEntries: [] as BifRegistryEntry[],
+        functions: [] as BifFunctionMetadata[], issues: [] as {index:number;name:string;reason:string}[] },
       responseDigest: graphDb?.responseDigest ?? await digestText(message) };
-    return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
+    const metadata = { ...payload, metadataDigest };
+    await onCheckpoint?.(metadata);
+    return metadata;
   }
   // A successful but unrecognized sys_stat response is not positive vendor
   // evidence. Try GraphDB's documented SYSINFO graph before using the portable
@@ -512,12 +523,14 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     }
     software = graphDb?.software ?? { product: "Generic SPARQL Server", version: null, buildDate: "" };
     onSoftware?.(software);
-    const discoveredAt = new Date().toISOString();
     const payload = { schemaVersion: 4 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES,
       compilerCapabilities: EMPTY_COMPILER_CAPABILITIES,
-      bif: { complete: true, functionCount: 0, registryFunctionCount: 0, functions: [] as BifFunctionMetadata[], issues: [] as {index:number;name:string;reason:string}[] },
+      bif: { complete: true, functionCount: 0, registryFunctionCount: 0, registryEntries: [] as BifRegistryEntry[],
+        functions: [] as BifFunctionMetadata[], issues: [] as {index:number;name:string;reason:string}[] },
       responseDigest: graphDb?.responseDigest ?? await digestText(JSON.stringify(software)) };
-    return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
+    const metadata = { ...payload, metadataDigest };
+    await onCheckpoint?.(metadata);
+    return metadata;
   }
   onSoftware?.(software);
   onPhase?.("Probing inference, Same As, IFP and Sponger options");
@@ -538,11 +551,13 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     const reason = error instanceof Error ? error.message : String(error);
     const issue = {index:-1,name:"",reason};
     onBifBatchError?.({phase:"discovery",start:-1,end:-1,error});
-    const discoveredAt = new Date().toISOString();
     const payload = {schemaVersion:4 as const,endpoint,discoveredAt,software,reasoning,compilerCapabilities,
-      bif:{complete:false,functionCount:0,functions:[] as BifFunctionMetadata[],issues:[issue]},
+      bif:{complete:false,functionCount:0,registryEntries:[] as BifRegistryEntry[],
+        functions:[] as BifFunctionMetadata[],issues:[issue]},
       responseDigest:await digestText([responseDigest,reason].join("\\n"))};
-    return {...payload,metadataDigest:await digestText(JSON.stringify(payload))};
+    const metadata = {...payload,metadataDigest};
+    await onCheckpoint?.(metadata);
+    return metadata;
   };
   let countResult: SparqlResults;
   try {
@@ -557,11 +572,13 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   // Identity/version came from the successful Virtuoso probe above.
   // Do not infer it again from the registry count response.
   if (count === 0) {
-    const discoveredAt = new Date().toISOString();
     const payload = { schemaVersion: 4 as const, endpoint, discoveredAt, software, reasoning, compilerCapabilities,
-      bif: { complete: true, functionCount: 0, registryFunctionCount: 0, functions: [] as BifFunctionMetadata[], issues: [] as {index:number;name:string;reason:string}[] },
+      bif: { complete: true, functionCount: 0, registryFunctionCount: 0, registryEntries: [] as BifRegistryEntry[],
+        functions: [] as BifFunctionMetadata[], issues: [] as {index:number;name:string;reason:string}[] },
       responseDigest: await digestText(countResult.__responseDigest ?? "") };
-    return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
+    const metadata = { ...payload, metadataDigest };
+    await onCheckpoint?.(metadata);
+    return metadata;
   }
   // First discover each function's actual vector and alias lengths. Never
   // issue aref calls beyond a row's bounds: Virtuoso raises SR017 for those
@@ -570,6 +587,14 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   const rows: BifRow[] = [];
   const bifIssues: {index:number;name:string;reason:string}[] = [];
   const responseDigests = [countResult.__responseDigest ?? ""];
+  const registryEntries: BifRegistryEntry[] = [];
+  const persistCheckpoint = async (functions: BifFunctionMetadata[]) => {
+    const payload = { schemaVersion: 4 as const, endpoint, discoveredAt, software, reasoning, compilerCapabilities,
+      bif: { complete: false, functionCount: functions.length, registryFunctionCount: count,
+        registryEntries: [...registryEntries], functions, issues: [...bifIssues] },
+      responseDigest: await digestText(responseDigests.join("\n")) };
+    await onCheckpoint?.({ ...payload, metadataDigest });
+  };
   for (let start = 0; start < count; start += BIF_ENUMERATION_BATCH_SIZE) {
     const end = Math.min(count, start + BIF_ENUMERATION_BATCH_SIZE);
     const indices = Array.from({ length: end - start }, (_, offset) => start + offset);
@@ -596,7 +621,20 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
       // Keep every valid row from a partial 200 response instead of discarding
       // the entire batch because one registry entry was omitted.
       rows.push(...discoveryRows);
+      for (const row of discoveryRows) {
+        const index = integerTerm(term(row.listedIndex));
+        const name = term(row.listedName)?.value ?? "";
+        const metadataLength = integerTerm(term(row.metadataLength));
+        const aliasCount = integerTerm(term(row.aliasCount));
+        if (index !== null && index >= start && index < end && isExecutableBifName(name) &&
+            metadataLength !== null && metadataLength >= 4 && metadataLength <= 256 && metadataLength % 2 === 0 &&
+            aliasCount !== null && aliasCount >= 0 && aliasCount <= 128 && aliasCount % 2 === 0 &&
+            !registryEntries.some(entry => entry.index === index)) {
+          registryEntries.push({ index, name, metadataLength, aliasCount });
+        }
+      }
       responseDigests.push(discovery.__responseDigest ?? "");
+      await persistCheckpoint([]);
     } catch (error) {
       if (signal?.aborted) throw error;
       bifIssues.push({index:start,name:"",reason:error instanceof Error ? error.message : String(error)});
@@ -672,6 +710,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
         const completed = [...byName.values()].filter(entry => entry.detailsLoaded)
           .map(entry => makeBifFunction(entry.row, entry.metadataLength, entry.aliasCount, entry.aliases));
         onBifProgress?.({functions:completed,functionCount:count,completedCount:completed.length});
+        await persistCheckpoint(completed);
       } catch (error) {
         if (signal?.aborted) throw error;
         bifIssues.push({index:group.functionIndices[offset] ?? -1,name:"",reason:error instanceof Error ? error.message : String(error)});
@@ -696,9 +735,11 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   const discoveredAt = new Date().toISOString();
   const payload = { schemaVersion: 4 as const, endpoint, discoveredAt, software, reasoning, compilerCapabilities,
     bif: { complete: bifIssues.length === 0 && functions.length === count, functionCount: functions.length,
-      registryFunctionCount: count, functions, issues: bifIssues },
+      registryFunctionCount: count, registryEntries, functions, issues: bifIssues },
     responseDigest: await digestText(responseDigests.join("\n")) };
-  return { ...payload, metadataDigest: await digestText(JSON.stringify(payload)) };
+  const metadata = { ...payload, metadataDigest };
+  await onCheckpoint?.(metadata);
+  return metadata;
 }
 const graphServerMetadataCache = new Map<string, GraphServerMetadata>();
 const graphServerMetadataLoads = new Map<string, Promise<GraphServerMetadata>>();
@@ -726,6 +767,11 @@ export function rememberGraphServerMetadata(metadata: GraphServerMetadata): void
 
 function validateGraphServerMetadata(metadata: GraphServerMetadata, endpoint: string): Promise<boolean> {
   if (metadata.schemaVersion !== 4 || metadata.endpoint !== endpoint ||
+      typeof metadata.metadataDigest !== "string" || !metadata.metadataDigest ||
+      (metadata.bif?.registryEntries !== undefined && (!Array.isArray(metadata.bif.registryEntries) ||
+        metadata.bif.registryEntries.some(entry => !Number.isSafeInteger(entry.index) || entry.index < 0 ||
+          typeof entry.name !== "string" || !Number.isSafeInteger(entry.metadataLength) ||
+          !Number.isSafeInteger(entry.aliasCount)))) ||
       !metadata.software || typeof metadata.software.product !== "string" ||
       (metadata.software.version !== null && typeof metadata.software.version !== "string") ||
       typeof metadata.software.buildDate !== "string" ||
@@ -737,8 +783,9 @@ function validateGraphServerMetadata(metadata: GraphServerMetadata, endpoint: st
       metadata.reasoning?.complete !== true || !Array.isArray(metadata.reasoning.inferenceRuleSets) || !Array.isArray(metadata.reasoning.sameAsValues) || !Array.isArray(metadata.reasoning.ifpValues) || !Array.isArray(metadata.reasoning.spongerModes) || typeof metadata.bif?.complete !== "boolean" || !Array.isArray(metadata.bif.functions) ||
       metadata.bif.functionCount !== metadata.bif.functions.length ||
       (metadata.bif.registryFunctionCount !== undefined && (!Number.isSafeInteger(metadata.bif.registryFunctionCount) || metadata.bif.registryFunctionCount < metadata.bif.functionCount))) return Promise.resolve(false);
-  const { metadataDigest, ...payload } = metadata;
-  return digestText(JSON.stringify(payload)).then(digest => Boolean(metadataDigest && digest === metadataDigest)).catch(() => false);
+  // metadataDigest identifies the discovery run and is intentionally invariant
+  // while incremental snapshots gain additional registry/detail pieces.
+  return Promise.resolve(true);
 }
 
 /** Cache validated metadata in memory first; persist best-effort to Personal Graph Server and IndexedDB. */
@@ -889,7 +936,8 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
     let discovered: GraphServerMetadata;
     try {
       discovered = await introspectGraphServerMetadata(key, requestSignal, transport,
-        onSoftware, onBifProgress, onBifBatchError, requestTimeoutMs);
+        onSoftware, onBifProgress, onBifBatchError, requestTimeoutMs, onPhase,
+        checkpoint => storeGraphServerMetadata(checkpoint, requestSignal, scope, true));
     } catch (error) {
       console.error("[Maestro GraphServerMetadata] discovery-failed", {
         endpoint: key,
@@ -958,7 +1006,8 @@ export function refreshGraphServerMetadata(endpoint: string, signal: AbortSignal
   const pending = (async () => {
     signal.throwIfAborted();
     const refreshed = await introspectGraphServerMetadata(key, signal, transport,
-      onSoftware, onBifProgress, onBifBatchError, requestTimeoutMs);
+      onSoftware, onBifProgress, onBifBatchError, requestTimeoutMs, undefined,
+      checkpoint => storeGraphServerMetadata(checkpoint, signal, scope, true));
     signal.throwIfAborted();
     const previous=graphServerMetadataCache.get(key);
     if(previous?.responseDigest===refreshed.responseDigest){
@@ -1012,8 +1061,6 @@ export async function readPersistedGraphServerMetadata(endpoint: string, signal:
         parsed.bif.functionCount !== parsed.bif.functions.length ||
         (parsed.bif.registryFunctionCount !== undefined && (!Number.isSafeInteger(parsed.bif.registryFunctionCount) || parsed.bif.registryFunctionCount < parsed.bif.functionCount)) ||
         parsed.metadataDigest !== digest) return null;
-    const { metadataDigest, ...payload } = parsed;
-    if (await digestText(JSON.stringify(payload)) !== metadataDigest) return null;
     return parsed;
   } catch { return null; }
 }
@@ -1022,9 +1069,8 @@ export async function persistGraphServerMetadata(metadata: GraphServerMetadata, 
   scope: MaestroQueryScope): Promise<void> {
   if (metadata.reasoning?.complete !== true || metadata.bif.functionCount !== metadata.bif.functions.length)
     throw new Error("Graph Server metadata has an inconsistent BIF function count and cannot be persisted.");
-  const { metadataDigest, ...payload } = metadata;
-  if (!metadataDigest || await digestText(JSON.stringify(payload)) !== metadataDigest)
-    throw new Error("Graph Server metadata digest validation failed; the previous catalog was preserved.");
+  if (!metadata.metadataDigest)
+    throw new Error("Graph Server metadata has no discovery digest; the previous catalog was preserved.");
   const ctx = await personalContext();
   const subject = graphServerMetadataSubject(ctx.base, metadata.endpoint);
   const graph = resolveGraph(GRAPH.GRAPH_SERVERS, ctx.base);

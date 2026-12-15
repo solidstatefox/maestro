@@ -163,6 +163,19 @@ const select = async (
     "Content-Type: application/json",
     `Request body: ${requestBody}`,
   ].join("\n");
+  // Explicit IndexedDB state diagnostic immediately before each GraphServerMetadata request.
+  console.info(GRAPH_METADATA_INDEXEDDB_DIAGNOSTIC);
+  const indexedDbKey = graphServerMetadataStorageKey(endpoint);
+  try {
+    const indexedDbValue = await maestroStorageGetPersistent(indexedDbKey, true);
+    console.info("[Maestro GraphServerMetadata IndexedDB] value-before-request", {
+      endpoint, indexedDbKey, value: indexedDbValue,
+    });
+  } catch (error) {
+    console.info("[Maestro GraphServerMetadata IndexedDB] value-before-request-error", {
+      endpoint, indexedDbKey, error: error instanceof Error ? error.message : String(error),
+    });
+  }
   const response = await transport("/proxy/api/sparql", {
     method: "POST",
     headers: {
@@ -686,6 +699,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
 }
 const graphServerMetadataCache = new Map<string, GraphServerMetadata>();
 const graphServerMetadataLoads = new Map<string, Promise<GraphServerMetadata>>();
+const GRAPH_METADATA_INDEXEDDB_DIAGNOSTIC = "STATE OF THE INDEXDB GRAPHMETADATA";
 const GRAPH_SERVER_METADATA_STORAGE_PREFIX = "maestro-graph-server-metadata-v4:";
 function graphServerMetadataStorageKey(endpoint: string): string {
   return GRAPH_SERVER_METADATA_STORAGE_PREFIX + encodeURIComponent(endpoint.trim());

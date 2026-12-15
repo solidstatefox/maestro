@@ -3,44 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/9d4ff9e0284739d3a9b5cb79768acd3b3f3aeee9/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/2c3fd479b0376746ab86f28bdd2fe87e491ae302/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/9d4ff9e0284739d3a9b5cb79768acd3b3f3aeee9/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/9d4ff9e0284739d3a9b5cb79768acd3b3f3aeee9> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/2c3fd479b0376746ab86f28bdd2fe87e491ae302/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/2c3fd479b0376746ab86f28bdd2fe87e491ae302> .
 
-<https://maestro.openlinksw.com/source/file/9d4ff9e0284739d3a9b5cb79768acd3b3f3aeee9/src/lib/client-personal-perspectives.ts> a schema:SoftwareSourceCode ;
-  schema:name "client-personal-perspectives.ts" ;
-  maestro:sourcePath "src/lib/client-personal-perspectives.ts" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/9d4ff9e0284739d3a9b5cb79768acd3b3f3aeee9> ;
-  maestro:sha256 "00be2f26a858f0567ee48e2907d45551d7a44c76f02a174c93fe3d60b9d1fdd0" ;
-  maestro:byteLength "10536"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "167"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/9d4ff9e0284739d3a9b5cb79768acd3b3f3aeee9/lib> .
-
-<https://maestro.openlinksw.com/source/directory/9d4ff9e0284739d3a9b5cb79768acd3b3f3aeee9/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/9d4ff9e0284739d3a9b5cb79768acd3b3f3aeee9/src/lib/client-personal-perspectives.ts> .
-<https://maestro.openlinksw.com/source/file/9d4ff9e0284739d3a9b5cb79768acd3b3f3aeee9/src/lib/client-record-shacl.ts> a schema:SoftwareSourceCode ;
-  schema:name "client-record-shacl.ts" ;
-  maestro:sourcePath "src/lib/client-record-shacl.ts" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/9d4ff9e0284739d3a9b5cb79768acd3b3f3aeee9> ;
-  maestro:sha256 "13b7d1b74b4c5901bb457169d97db5c07e77d2c4d25ee2ae5b5a752734893ac4" ;
-  maestro:byteLength "11659"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "209"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/9d4ff9e0284739d3a9b5cb79768acd3b3f3aeee9/lib> .
-
-<https://maestro.openlinksw.com/source/directory/9d4ff9e0284739d3a9b5cb79768acd3b3f3aeee9/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/9d4ff9e0284739d3a9b5cb79768acd3b3f3aeee9/src/lib/client-record-shacl.ts> .
-<https://maestro.openlinksw.com/source/file/9d4ff9e0284739d3a9b5cb79768acd3b3f3aeee9/src/lib/policy-registry.ts> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/2c3fd479b0376746ab86f28bdd2fe87e491ae302/src/lib/policy-registry.ts> a schema:SoftwareSourceCode ;
   schema:name "policy-registry.ts" ;
   maestro:sourcePath "src/lib/policy-registry.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/9d4ff9e0284739d3a9b5cb79768acd3b3f3aeee9> ;
-  maestro:sha256 "7f6a65ba30385693a196ec4b9d8a4c0288f9926c195966bd92fcad6455ac6ffb" ;
-  maestro:byteLength "3515"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/2c3fd479b0376746ab86f28bdd2fe87e491ae302> ;
+  maestro:sha256 "35b93b894c0976c69037e236264f153b3c7ecd6d55146279899d2da0d085f22a" ;
+  maestro:byteLength "3944"^^<http://www.w3.org/2001/XMLSchema#integer> ;
   maestro:lineCount "15"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/9d4ff9e0284739d3a9b5cb79768acd3b3f3aeee9/lib> .
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/2c3fd479b0376746ab86f28bdd2fe87e491ae302/lib> .
 
-<https://maestro.openlinksw.com/source/directory/9d4ff9e0284739d3a9b5cb79768acd3b3f3aeee9/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/9d4ff9e0284739d3a9b5cb79768acd3b3f3aeee9/src/lib/policy-registry.ts> .
+<https://maestro.openlinksw.com/source/directory/2c3fd479b0376746ab86f28bdd2fe87e491ae302/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/2c3fd479b0376746ab86f28bdd2fe87e491ae302/src/lib/policy-registry.ts> .

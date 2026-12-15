@@ -100,7 +100,8 @@ const phase = (name: Admission["phase"], key = ""): Admission => ({ phase: name,
 /** Pure transition guard input; only the machine calls this policy. Discovery
  * can proceed under its separately named prerequisite actor, not as a provider. */
 function perspectiveContextValid(e: ForegroundEvidence | null, access: AccessEvidence): boolean {
-  return Boolean(e && e.hydrated && !e.restoreError && e.queryAvailable && admitsPersonalSession(access,e.sessionKey) && e.policiesReady && e.historyId && e.contextPhase === "ready" && !e.contextLoading);
+  // Perspective discovery validates the current History RDF and provider input shapes in its own actor. Do not gate its eligibility on the separate Query-context conformance inspector, which is intentionally inactive in View > Perspectives.
+  return Boolean(e && e.hydrated && !e.restoreError && e.queryAvailable && admitsPersonalSession(access,e.sessionKey) && e.policiesReady && e.historyId);
 }
 function reconcileObserved(context: Context, e: ForegroundEvidence): PerspectiveEligibility {
   if (context.selection.tab !== "view" || context.selection.viewPanel === "providers") return context.perspectives.scope === e.perspectiveScope && perspectiveContextValid(e,context.access) ? context.perspectives : emptyPerspectiveEligibility();

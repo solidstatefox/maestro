@@ -4,11 +4,12 @@
  * The Next.js host never reads graph/ at request time or seeds user accounts. */
 import { SPARQL_UPDATE_MAX_BYTES } from "../constants";
 import { GRAPH, resolveGraph, type GraphKey } from "@/constants";
-import { personalContext, selectPersonal, updatePersonal, type PersonalRows } from "@/lib/client-personal-sparql";
+import { personalContext, selectPersonal, updatePersonal, type PersonalRows, type PersonalTransportAuthority } from "@/lib/client-personal-sparql";
+import type { MaestroQueryScope } from "./app-lifecycle/query-view-ownership";
 import { invalidateClientStatusMachines } from "@/lib/status-machine-client";
 import { createBlankNodeLabelAllocator } from "@/lib/bnode";
 import { MUI_NS } from "@/lib/personal-status-vocabulary";
-import { graphForPrefix } from "@/lib/personal-auth";
+import { graphForPrefix, loadPersonalAuthSession } from "@/lib/personal-auth";
 import { destinationSeedDigest } from "@/lib/graph-seed-content-digest";
 
 import type { SeedTerm as Term, SeedTriple as Triple } from "./seed-rdf-types";
@@ -56,10 +57,12 @@ function target(base:string,destination:string):string {
 /** Static RDF is a browser resource, not an authenticated graph write.
  * Hydrate it once on page load, independently of the personal session. A
  * failed fetch is retriable and never blocks public browsing or login. */
+let browserManifest:Promise<Entry[]>|null=null;
 let browserAssets:Promise<Array<{entry:Entry;asset:Asset}>>|null=null;
-function browserGraphAssets():Promise<Array<{entry:Entry;asset:Asset}>> {
-  if(browserAssets)return browserAssets;
-  browserAssets=(async()=>{
+let tensorBrowserAssets:Promise<Array<{entry:Entry;asset:Asset}>>|null=null;
+function browserGraphManifest():Promise<Entry[]> {
+  if(browserManifest)return browserManifest;
+  browserManifest=(async()=>{
     let manifest:Entry[];
     try {
       manifest=await staticJson<Entry[]>(`${PREFIX}manifest.json`,AbortSignal.timeout(30_000));
@@ -67,43 +70,59 @@ function browserGraphAssets():Promise<Array<{entry:Entry;asset:Asset}>> {
       throw new Error(`Static graph-seed manifest request failed before any graph-server request: ${error instanceof Error ? error.name+": "+error.message : String(error)}`,{cause:error});
     }
     if(!Array.isArray(manifest)||!manifest.length)throw new Error("No static graph-seed manifest entries.");
-    const entries=manifest.filter(entry=>!["graphserver-seed.ttl","eu-data/endpoints.ttl"].includes(entry.file));
-    const assets:Array<{entry:Entry;asset:Asset}>=new Array(entries.length);
-    let cursor=0;
-    const worker=async()=>{
-      for(;;){
-        const index=cursor++;
-        if(index>=entries.length)return;
-        const entry=entries[index];
-        if(!/^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+$/.test(entry.file)||
-          !/^[a-f0-9]{64}\.json$/.test(entry.asset))throw new Error("Unsafe static graph-seed entry.");
-        let asset:Asset;
-        try {
-          asset=await staticJson<Asset>(`${PREFIX}${entry.asset}`,AbortSignal.timeout(30_000));
-        } catch(error) {
-          throw new Error(`Static graph-seed asset request failed for ${entry.file} (${PREFIX}${entry.asset}) before any graph-server request: ${error instanceof Error ? error.name+": "+error.message : String(error)}`,{cause:error});
-        }
-        if(asset.file!==entry.file||asset.destination!==entry.destination||
-          !/^sha256:[0-9a-f]{64}$/.test(asset.digest)||!Array.isArray(asset.triples))
-          throw new Error(`Invalid graph-seed asset for ${entry.file}.`);
-        assets[index]={entry,asset};
+    return manifest.filter(entry=>!["graphserver-seed.ttl","eu-data/endpoints.ttl"].includes(entry.file));
+  })().catch(error=>{browserManifest=null;throw error;});
+  return browserManifest;
+}
+async function loadBrowserAssets(entries:Entry[],allEntries:Entry[]):Promise<Array<{entry:Entry;asset:Asset}>> {
+  const assets:Array<{entry:Entry;asset:Asset}>=new Array(entries.length);
+  let cursor=0;
+  const worker=async()=>{
+    for(;;){
+      const index=cursor++;
+      if(index>=entries.length)return;
+      const entry=entries[index];
+      if(!/^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+$/.test(entry.file)||
+        !/^[a-f0-9]{64}\.json$/.test(entry.asset))throw new Error("Unsafe static graph-seed entry.");
+      let asset:Asset;
+      try {
+        asset=await staticJson<Asset>(`${PREFIX}${entry.asset}`,AbortSignal.timeout(30_000));
+      } catch(error) {
+        throw new Error(`Static graph-seed asset request failed for ${entry.file} (${PREFIX}${entry.asset}) before any graph-server request: ${error instanceof Error ? error.name+": "+error.message : String(error)}`,{cause:error});
       }
-    };
-    await Promise.all(Array.from({length:Math.min(4,entries.length)},()=>worker()));
-    if(typeof caches!=="undefined")void caches.open("maestro-rdf-assets-v2").then(async cache=>{
-      const live=new Set(entries.map(entry=>`${PREFIX}${entry.asset}`));
-      for(const request of await cache.keys())if(!live.has(new URL(request.url).pathname))await cache.delete(request);
-    }).catch(()=>{});
-    return assets;
-  })().catch(error=>{browserAssets=null;throw error;});
+      if(asset.file!==entry.file||asset.destination!==entry.destination||
+        !/^sha256:[0-9a-f]{64}$/.test(asset.digest)||!Array.isArray(asset.triples))
+        throw new Error(`Invalid graph-seed asset for ${entry.file}.`);
+      assets[index]={entry,asset};
+    }
+  };
+  await Promise.all(Array.from({length:Math.min(4,entries.length)},()=>worker()));
+  if(typeof caches!=="undefined")void caches.open("maestro-rdf-assets-v2").then(async cache=>{
+    const live=new Set(allEntries.map(entry=>`${PREFIX}${entry.asset}`));
+    for(const request of await cache.keys())if(!live.has(new URL(request.url).pathname))await cache.delete(request);
+  }).catch(()=>{});
+  return assets;
+}
+/** Ordinary startup loads every distributed graph except the optional Tensor catalog. */
+function browserGraphAssets():Promise<Array<{entry:Entry;asset:Asset}>> {
+  if(browserAssets)return browserAssets;
+  browserAssets=browserGraphManifest().then(entries=>loadBrowserAssets(entries.filter(entry=>entry.destination!==GRAPH.TENSOR),entries))
+    .catch(error=>{browserAssets=null;throw error;});
   return browserAssets;
+}
+/** Tensor definitions are fetched only by the Resemblance/Axis registry path. */
+function tensorBrowserGraphAssets():Promise<Array<{entry:Entry;asset:Asset}>> {
+  if(tensorBrowserAssets)return tensorBrowserAssets;
+  tensorBrowserAssets=browserGraphManifest().then(entries=>loadBrowserAssets(entries.filter(entry=>entry.destination===GRAPH.TENSOR),entries))
+    .catch(error=>{tensorBrowserAssets=null;throw error;});
+  return tensorBrowserAssets;
 }
 /** May run before authentication: no personalContext, SPARQL or credentials. */
 export async function initializeBrowserGraphAssets():Promise<void>{await browserGraphAssets();}
 
 /** Shared already-loaded asset snapshot. Blank node labels are scoped to their source document. */
 export async function readBrowserSeedTriples(destination:GraphKey,signal?:AbortSignal):Promise<Triple[]> {
-  const assets=await browserGraphAssets(); signal?.throwIfAborted();
+  const assets=await (destination===GRAPH.TENSOR?tensorBrowserGraphAssets():browserGraphAssets()); signal?.throwIfAborted();
   return assets.filter(({entry})=>entry.destination===destination).flatMap(({entry,asset})=>{
     const copy=(t:Term):Term=>({...t,value:t.termType==="BlankNode"?`${entry.file}:${t.value}`:t.value,...(t.datatype?{datatype:{...t.datatype}}:{})});
     return asset.triples.map(t=>({subject:copy(t.subject),predicate:copy(t.predicate),object:copy(t.object)}));
@@ -135,9 +154,9 @@ export function parseSeedDigests(rows:PersonalRows,graphs:readonly string[]):Map
   return found;
 }
 /** Static preparation can occur before the initial Digest challenge. */
-export async function preparePersonalSeed(graphPrefix:string,signal?:AbortSignal):Promise<SeedPlan> {
+async function prepareSeedFromAssets(graphPrefix:string,signal:AbortSignal|undefined,assets:Promise<Array<{entry:Entry;asset:Asset}>>):Promise<SeedPlan> {
   const base=graphForPrefix(graphPrefix);
-  const entries=await browserGraphAssets();
+  const entries=await assets;
   const documents:Array<Document>=[];
   const groups=new Map<string,Array<{file:string;digest:string}>>();
   for(const {entry,asset} of entries){
@@ -157,6 +176,14 @@ export async function preparePersonalSeed(graphPrefix:string,signal?:AbortSignal
   for(const [graph,items] of groups)desired.set(graph,await destinationSeedDigest(items,"managed-definition-slots-v1"));
   const revision=await destinationSeedDigest([...desired].map(([file,digest])=>({file,digest})));
   return {base,documents,desired,revision,query:seedDigestSelect([...desired.keys()])};
+}
+/** Login seed excludes Tensor definitions; they are synchronized on first Resemblance/Axis use. */
+export function preparePersonalSeed(graphPrefix:string,signal?:AbortSignal):Promise<SeedPlan> {
+  return prepareSeedFromAssets(graphPrefix,signal,browserGraphAssets());
+}
+/** Dedicated Tensor seed plan, invoked only under an approved View mount. */
+export function preparePersonalTensorSeed(graphPrefix:string,signal?:AbortSignal):Promise<SeedPlan> {
+  return prepareSeedFromAssets(graphPrefix,signal,tensorBrowserGraphAssets());
 }
 /** Reconcile only distributed named subject/predicate slots. A graph digest
  * mismatch is a reason to READ the definitions, never to delete all of them.
@@ -325,15 +352,17 @@ function planDeltaUpdates(graph:string,delta:SeedDelta){
 /** Initialization is already serialized by withSessionInitializationLock.
  * Never reuse another attempt's Promise: its AbortSignal belongs to a
  * different login/restore generation and may already be cancelled. */
-export async function seedPersonalGraphs(signal?:AbortSignal,prepared?:SeedPlan,initialRows?:PersonalRows):Promise<SeedResult> {
-  if (!signal) throw new Error("Graph seed requires its personal-initialization XState signal.");
+export async function seedPersonalGraphs(signal?:AbortSignal,prepared?:SeedPlan,initialRows?:PersonalRows,authority:PersonalTransportAuthority="personal-initialization",scope?:MaestroQueryScope):Promise<SeedResult> {
+  if (!signal) throw new Error(authority==="personal-initialization"?"Graph seed requires its personal-initialization XState signal.":"Graph seed requires its active View mount signal.");
+  if(authority==="view"&&!scope)throw new Error("On-demand graph seed requires its approved View scope.");
   signal.throwIfAborted();
   const ctx=await personalContext();
   signal?.throwIfAborted();
   const plan=prepared??await preparePersonalSeed(ctx.session.graphPrefix,signal);
   if(plan.base!==ctx.base)throw new Error("Seed plan belongs to another personal graph.");
+  if(authority==="view"&&(plan.desired.size!==1||!plan.desired.has(resolveGraph(GRAPH.TENSOR,plan.base))))throw new Error("View-scoped seed synchronization is restricted to the Tensor graph.");
   const graphs=[...plan.desired.keys()];
-  const rows=initialRows??await selectPersonal(plan.query,ctx,signal,seedSource,"personal-initialization");
+  const rows=initialRows??await selectPersonal(plan.query,ctx,signal,seedSource,authority,scope);
   const existing=parseSeedDigests(rows,graphs);
   const changed=new Set(graphs.filter(graph=>existing.get(graph)!==plan.desired.get(graph)));
   const operations:Array<{graph:string;desired:SeedIndex;query:string;deletes:string[];inserts:string[]}>=[];
@@ -341,10 +370,10 @@ export async function seedPersonalGraphs(signal?:AbortSignal,prepared?:SeedPlan,
   for(const graph of changed){
     signal.throwIfAborted();
     const desired=desiredSeedIndex(plan,graph),query=seedDefinitionSelect(graph,desired);
-    const actual=parseSeedDefinitions(await selectPersonal(query,ctx,signal,"GraphSeed:ReadDefinitions","personal-initialization"),desired);
+    const actual=parseSeedDefinitions(await selectPersonal(query,ctx,signal,"GraphSeed:ReadDefinitions",authority,scope),desired);
     operations.push({graph,desired,query,...planDeltaUpdates(graph,managedSeedDelta(desired,actual))});
   }
-  const write=(update:string)=>updatePersonal(update,signal,undefined,"GraphSeed:Synchronize",ctx.session,"personal-initialization");
+  const write=(update:string)=>updatePersonal(update,signal,undefined,"GraphSeed:Synchronize",ctx.session,authority,scope);
   for(const {graph,desired,query,deletes,inserts} of operations){
     signal.throwIfAborted();
     // Invalidate a previous completion marker only when it actually exists.
@@ -356,16 +385,26 @@ export async function seedPersonalGraphs(signal?:AbortSignal,prepared?:SeedPlan,
     // The complete pre-read already proves equality when no data changes are
     // necessary. Otherwise verify the whole managed definition delta again.
     if(deletes.length||inserts.length){
-      const actual=parseSeedDefinitions(await selectPersonal(query,ctx,signal,"GraphSeed:VerifyDefinitions","personal-initialization"),desired);
+      const actual=parseSeedDefinitions(await selectPersonal(query,ctx,signal,"GraphSeed:VerifyDefinitions",authority,scope),desired);
       if(!deltaEmpty(managedSeedDelta(desired,actual)))throw new Error(`Seeded graph definition verification failed: ${graph}`);
     }
     await write(`INSERT DATA { GRAPH ${iri(graph)} { ${iri(graph)} ${iri(seedPredicate)} "${plan.desired.get(graph)}" . } }`);
   }
   if(changed.size){
-    const verified=parseSeedDigests(await selectPersonal(plan.query,ctx,signal,"GraphSeed:VerifyDigests","personal-initialization"),graphs);
+    const verified=parseSeedDigests(await selectPersonal(plan.query,ctx,signal,"GraphSeed:VerifyDigests",authority,scope),graphs);
     if(graphs.some(graph=>verified.get(graph)!==plan.desired.get(graph)))throw new Error("Graph seed digest verification failed.");
-    invalidateClientStatusMachines();
+    if(authority==="personal-initialization")invalidateClientStatusMachines();
   }
   signal?.throwIfAborted();
   return {revision:plan.revision,changedGraphs:[...changed]};
+}
+
+/** Synchronize the distributed Tensor catalog on demand, under the active approved Perspective mount. */
+export async function ensurePersonalTensorSeed(signal:AbortSignal,scope:MaestroQueryScope):Promise<SeedResult> {
+  if(scope.tab!=="view"||scope.ribbon!=="perspectives:gttp://ggg.maestro.ui/provider/resemblance")throw new Error("Tensor seed synchronization requires the approved Resemblance Perspective mount.");
+  signal.throwIfAborted();
+  if(!await loadPersonalAuthSession())return {revision:"",changedGraphs:[]};
+  const ctx=await personalContext();signal.throwIfAborted();
+  const plan=await preparePersonalTensorSeed(ctx.session.graphPrefix,signal);
+  return seedPersonalGraphs(signal,plan,undefined,"view",scope);
 }

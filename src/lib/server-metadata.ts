@@ -964,6 +964,167 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
   return pending;
 }
 
+/** Fill persisted BIF holes without restarting graph-server identification,
+ * reasoning/compiler probes, or registry enumeration for entries already stored.
+ * Only missing registry indexes are sent to Virtuoso. */
+async function hydrateMissingBifEntries(metadata: GraphServerMetadata, options: {
+  signal?: AbortSignal; transport?: SparqlTransport;
+  onSoftware?: (software: GraphServerSoftware) => void;
+  onProgress?: (progress: BifCatalogProgress) => void;
+  onBatchError?: (failure: BifCatalogBatchError) => void;
+  requestTimeoutMs?: number; scope?: MaestroQueryScope;
+}): Promise<GraphServerMetadata> {
+  const count = metadata.bif.registryFunctionCount;
+  if (!Number.isSafeInteger(count) || (count ?? -1) < 0) return metadata;
+  const registry = new Map<number, BifRegistryEntry>(
+    (metadata.bif.registryEntries ?? []).map(entry => [entry.index, entry]));
+  const functions = new Map<number, BifFunctionMetadata>();
+  for (const item of metadata.bif.functions) {
+    if (Number.isSafeInteger(item.registryIndex)) functions.set(item.registryIndex!, item);
+  }
+  const issues = [...(metadata.bif.issues ?? [])];
+  const responseDigests: string[] = [];
+  const signal = options.signal ?? new AbortController().signal;
+  const transport = options.transport ?? attributedSparqlFetch;
+  const scope = options.scope ?? {tab:"view" as const,ribbon:"perspectives" as const};
+  const batchSize = 32;
+  const persist = async () => {
+    signal.throwIfAborted();
+    metadata = {
+      ...metadata,
+      bif: {
+        ...metadata.bif,
+        complete: false,
+        functionCount: functions.size,
+        registryFunctionCount: count,
+        registryEntries: [...registry.values()].sort((a,b) => a.index-b.index),
+        functions: [...functions.values()].sort((a,b) => (a.registryIndex ?? -1)-(b.registryIndex ?? -1)),
+        issues: [...issues],
+      },
+      responseDigest: responseDigests.length
+        ? await digestText([metadata.responseDigest, ...responseDigests].join("\n"))
+        : metadata.responseDigest,
+    };
+    await storeGraphServerMetadata(metadata, signal, scope, true);
+    options.onProgress?.({
+      functions: metadata.bif.functions,
+      functionCount: count!,
+      completedCount: metadata.bif.functionCount,
+    });
+  };
+  const missingRegistry = Array.from({length: count!}, (_, index) => index)
+    .filter(index => !registry.has(index));
+  for (let offset=0; offset<missingRegistry.length; offset+=batchSize) {
+    signal.throwIfAborted();
+    const indices = missingRegistry.slice(offset, offset+batchSize);
+    const branches = indices.map(index =>
+      "{ BIND(" + index + " AS ?listedIndex) BIND(bif:aref(bif:bif_list_names(1), " + index + ") AS ?listedName) }");
+    const query = [
+      "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>",
+      "SELECT ?listedIndex ?listedName (bif:length(?metadata) AS ?metadataLength)",
+      "(bif:length(bif:get_keyword('aliases', ?metadata, '')) AS ?aliasCount)",
+      "WHERE {", branches.join("\nUNION\n"),
+      "BIND(bif:bif_metadata(?listedName, 1) AS ?metadata)", "}",
+    ].join("\n");
+    try {
+      const result = await select(metadata.endpoint, query, signal, transport, options.requestTimeoutMs ?? 0);
+      responseDigests.push(result.__responseDigest ?? "");
+      for (const row of result.results?.bindings as BifRow[] ?? []) {
+        const index = integerTerm(term(row.listedIndex));
+        const name = term(row.listedName)?.value ?? "";
+        const metadataLength = integerTerm(term(row.metadataLength));
+        const aliasCount = integerTerm(term(row.aliasCount));
+        if (index === null || !indices.includes(index) || !isExecutableBifName(name) ||
+            metadataLength === null || metadataLength < 4 || metadataLength > 256 || metadataLength % 2 !== 0 ||
+            aliasCount === null || aliasCount < 0 || aliasCount > 128 || aliasCount % 2 !== 0) continue;
+        registry.set(index, {index,name,metadataLength,aliasCount});
+        for (let i=issues.length-1;i>=0;i--) if (issues[i].index===index) issues.splice(i,1);
+      }
+      for (const index of indices) if (!registry.has(index)) {
+        const error = new Error("Targeted BIF registry lookup did not return index " + index + ".");
+        issues.push({index,name:"",reason:error.message});
+        options.onBatchError?.({phase:"discovery",start:index,end:index,error});
+      }
+      await persist();
+    } catch (error) {
+      if (signal.aborted) throw error;
+      for (const index of indices) {
+        if (registry.has(index)) continue;
+        issues.push({index,name:"",reason:error instanceof Error ? error.message : String(error)});
+      }
+      options.onBatchError?.({phase:"discovery",start:indices[0],end:indices.at(-1) ?? indices[0],error});
+      await persist();
+    }
+  }
+
+  const missingDetails = [...registry.values()]
+    .filter(entry => !functions.has(entry.index))
+    .sort((a,b) => a.index-b.index);
+  const groups = new Map<string,{metadataLength:number;aliasCount:number;entries:BifRegistryEntry[]}>();
+  for (const entry of missingDetails) {
+    const key = entry.metadataLength + ":" + entry.aliasCount;
+    const group = groups.get(key) ?? {metadataLength:entry.metadataLength,aliasCount:entry.aliasCount,entries:[]};
+    group.entries.push(entry);
+    groups.set(key,group);
+  }
+  for (const group of groups.values()) {
+    for (let offset=0;offset<group.entries.length;offset+=batchSize) {
+      signal.throwIfAborted();
+      const entries = group.entries.slice(offset,offset+batchSize);
+      const indices = entries.map(entry=>entry.index);
+      try {
+        const result = await select(metadata.endpoint,
+          bifMetadataQuery(indices,group.metadataLength,group.aliasCount),
+          signal,transport,options.requestTimeoutMs ?? 0);
+        responseDigests.push(result.__responseDigest ?? "");
+        const rows = result.results?.bindings as BifRow[] | undefined;
+        if (!rows) throw new Error("Targeted BIF metadata lookup returned no bindings.");
+        for (const row of rows) {
+          const index = integerTerm(term(row.listedIndex));
+          const entry = index === null ? undefined : registry.get(index);
+          if (!entry || !indices.includes(index!)) continue;
+          const aliases = Array.from({length:entry.aliasCount},(_,i)=>term(row["alias"+i]))
+            .filter((value):value is BifMetadataTerm=>value!==null);
+          if (aliases.length !== entry.aliasCount) continue;
+          try {
+            functions.set(entry.index,makeBifFunction(row,entry.metadataLength,entry.aliasCount,aliases));
+            for (let i=issues.length-1;i>=0;i--) if (issues[i].index===entry.index) issues.splice(i,1);
+          } catch (error) {
+            issues.push({index:entry.index,name:entry.name,reason:error instanceof Error?error.message:String(error)});
+          }
+        }
+        for (const entry of entries) if (!functions.has(entry.index)) {
+          const error = new Error("Targeted BIF metadata lookup did not return index " + entry.index + ".");
+          issues.push({index:entry.index,name:entry.name,reason:error.message});
+          options.onBatchError?.({phase:"metadata",start:entry.index,end:entry.index,error});
+        }
+        await persist();
+      } catch (error) {
+        if (signal.aborted) throw error;
+        for (const entry of entries) if (!functions.has(entry.index))
+          issues.push({index:entry.index,name:entry.name,reason:error instanceof Error?error.message:String(error)});
+        options.onBatchError?.({phase:"metadata",start:indices[0],end:indices.at(-1) ?? indices[0],error});
+        await persist();
+      }
+    }
+  }
+  metadata = {
+    ...metadata,
+    bif: {
+      ...metadata.bif,
+      complete: registry.size === count && functions.size === count && issues.length === 0,
+      functionCount: functions.size,
+      registryFunctionCount: count,
+      registryEntries: [...registry.values()].sort((a,b)=>a.index-b.index),
+      functions: [...functions.values()].sort((a,b)=>(a.registryIndex??-1)-(b.registryIndex??-1)),
+      issues,
+    },
+  };
+  await storeGraphServerMetadata(metadata,signal,scope,true);
+  options.onProgress?.({functions:metadata.bif.functions,functionCount:count!,completedCount:functions.size});
+  return metadata;
+}
+
 /** Framework-wide BIF catalog entry point. It deliberately delegates to the
  * canonical metadata loader so every consumer gets memory -> IndexedDB ->
  * Personal Graph Server -> live Virtuoso discovery, with shared endpoint
@@ -977,10 +1138,13 @@ export async function loadGraphServerBifCatalog(endpoint: string, options: {
   requestTimeoutMs?: number;
   scope?: MaestroQueryScope;
 } = {}): Promise<BifCatalogProgress> {
-  const metadata = await loadGraphServerMetadata(endpoint, options.signal,
+  let metadata = await loadGraphServerMetadata(endpoint, options.signal,
     options.transport ?? attributedSparqlFetch, options.onSoftware, options.onProgress,
     options.onBatchError, options.requestTimeoutMs ?? 0,
     options.scope ?? {tab:"view",ribbon:"perspectives"});
+  if (!metadata.bif.complete && metadata.bif.registryFunctionCount !== undefined) {
+    metadata = await hydrateMissingBifEntries(metadata, options);
+  }
   return {functions:metadata.bif.functions,functionCount:metadata.bif.registryFunctionCount ?? metadata.bif.functionCount,
     completedCount:metadata.bif.functions.length};
 }

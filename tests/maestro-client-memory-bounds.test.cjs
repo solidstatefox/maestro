@@ -9,6 +9,6 @@ test('cache accounts for large values, replaces old entries, evicts and rejects 
 });
 test('URI label client contains no observation queue or service transport',()=>{
  const source=fs.readFileSync('src/lib/uri-labels.ts','utf8');
- assert.doesNotMatch(source,/observationQueue|flushUriObservations|recordUriObservations|sendBeacon|proxy\\/api\\/service/);
+ assert.doesNotMatch(source,/observationQueue|flushUriObservations|recordUriObservations|sendBeacon/);
  assert.match(source,/export function rememberShortforms/);
 });

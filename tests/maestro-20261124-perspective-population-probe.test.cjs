@@ -66,7 +66,7 @@ test('Format pin matches the active Format styling, and personal graph toast use
  assert.match(group,/<DropdownMenu open=\{recordFormatMenuOpen\} onOpenChange=\{setRecordFormatMenuOpen\}>/);
  assert.match(group,/<DropdownMenuTrigger asChild><button[^>]*className=\{`\$\{recordFormatButtonClass\} px-3`\}[^>]*>[\s\S]*?<ChevronDown/);
  assert.match(pane,/const recordFormatButtonClass = `[^`]*recordFormatEnabled[^`]*bg-primary text-primary-foreground/);
- assert.match(group,/<\/DropdownMenu>\s*<button type="button" className=\{`\$\{recordFormatButtonClass\} w-8`\} aria-pressed=\{recordFormatPinned\}/);
+ assert.match(group,/<\/DropdownMenu>\s*<button type="button" className=\{`\$\{recordFormatPinButtonClass\} w-8`\} aria-pressed=\{recordFormatPinned\}/);
  assert.match(group,/<DropdownMenuContent align="start" className=\{fullscreenPane \? "z-\[120\] w-80" : "w-80"\}>/);
  assert.match(group,/Default\{!recordFormatEnabled && <Check/);
  assert.match(group,/selectedRecordTemplateUri === template.uri && <Check/);

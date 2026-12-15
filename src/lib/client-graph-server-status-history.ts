@@ -44,7 +44,6 @@ async function flush(ctx:PersonalContext,key:string,signal:AbortSignal) {
   if(!queued.length)return;
   if ((await personalContext()).session !== ctx.session) throw new Error("Personal session changed before health observation write.");
   signal.throwIfAborted();
-  const graph=graphServerStatusGraph(ctx.base);
   const batch=queued.slice(0,100);
   await writePersonalObservationOperation({
     type: "recordGraphServerStatusBatch",

@@ -38,7 +38,13 @@ const query = loadTs("src/lib/uri-autocomplete-query.ts", {
   "@/lib/sparql-builder": {
     createSparqlBuilder: profile => ({
       brand: profile?.software?.product === "Virtuoso" ? "virtuoso" : "unknown",
-      buildTextMatch: () => ({ kind: profile?.capabilities?.bifContains ? "virtuoso-bif-contains" : "portable-substring" }),
+      buildTextSearch: (text, value) => {
+        const tokens = text.match(/[\\p{L}\\p{N}_]+/gu) ?? [];
+        const virtuoso = Boolean(profile?.capabilities?.bifContains && profile?.capabilities?.bifVector && profile?.capabilities?.bifSearchExcerpt);
+        return virtuoso
+          ? { kind: "virtuoso", searchText: text, tokens, excerpt: { kind: "virtuoso-search-excerpt", value } }
+          : { kind: "portable", tokens, excerpt: { kind: "plain-string", value } };
+      },
       buildResourceRank: () => ({ kind: profile?.capabilities?.iriRank ? "virtuoso-long-iri-rank" : "lexical-string" }),
     }),
   },

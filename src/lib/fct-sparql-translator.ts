@@ -15,7 +15,7 @@ import { sankeyEvidencePaths } from "./sankey-evidence";
 import { fctVar, fctOutputVar, fctTextValueVar, fctTextPredicateVar, fctTextResourceTypeVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
 import { createFctIriContext, type FctIriContext } from "./fct-iri";
 import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";
-import { createSparqlBuilder, type SparqlBuilder, type SparqlBuilderDirective, type VirtuosoSameAs } from "./sparql-builder";
+import { createSparqlBuilder, type SparqlBuilder, type SparqlBuilderDirective } from "./sparql-builder";
 
 type XmlNode = {
   name: string;

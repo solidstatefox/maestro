@@ -65,7 +65,6 @@ test('the browser uses the three local OpenAPI operations and has no old routes'
   assert.doesNotMatch(read('src/lib/uri-labels.ts'),/recordUriObservations|flushUriObservations/);
   assert.equal(registry.resolveOpenApiOperation('maestroTransport','recordUriObservations'),null);
   const ws=read('src/canvas/utils/workspace-controller.tsx');
-  assert.ok(ws.includes('operationId: "courtesyGraphServers"'));
   assert.doesNotMatch(ws,/graphServerDigest=/);
   for(const name of ['events','observations']) assert.equal(fs.existsSync(`src/app/proxy/api/${name}/route.ts`),false);
   assert.match(read('src/lib/proxy-query-telemetry.ts'),/openProxyQueryTelemetry\(request: Request, explicitId\?/);

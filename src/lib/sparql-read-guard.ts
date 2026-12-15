@@ -8,7 +8,7 @@
 const PREFIX_DIRECTIVE = /^PREFIX\s+(?:[A-Za-z_][\w.-]*)?:\s*<[^<>\s]*>\s*/i;
 const SAFE_DEFINE_DIRECTIVES = [
   /^DEFINE\s+input:inference\s+(?:"(?:\\.|[^"\\])*"|<[^<>\s]+>)\s*/i,
-  /^DEFINE\s+input:same-as\s+"(?:SAME_AS_OFF|SAME_AS_S|SAME_AS_O|SAME_AS_S_O|SAME_AS|SAME_AS_P)"\s*/i,
+  /^DEFINE\s+input:same-as\s+"(?:yes|SAME_AS_OFF|SAME_AS_S|SAME_AS_O|SAME_AS_S_O|SAME_AS|SAME_AS_P)"\s*/i,
   /^DEFINE\s+input:ifp\s+"(?:IFP_OFF|IFP_S|IFP_O|IFP)"\s*/i,
   /^DEFINE\s+get:soft\s+"(?:soft|replace)"\s*/i,
   /^DEFINE\s+input:grab-all\s+"yes"\s*/i,

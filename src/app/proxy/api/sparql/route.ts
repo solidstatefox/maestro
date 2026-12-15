@@ -447,6 +447,61 @@ async function handlePost(request: Request) {
         const transition = transitionStatusTo(machine, assertions, target);
         if (!transition) return NextResponse.json({ ok: true, noop: true }, { headers: { "Cache-Control": "no-store" } });
         update = statusTransitionUpdate({ machine, transition, assertions, graph, resource, predicate: MUI_STATUS });
+      } else if (operation.type === "recordGraphServerStatusBatch") {
+        const rows = Array.isArray(operation.observations) ? operation.observations : [];
+        const states = ["ok", "degraded", "server-error", "http-error", "timeout", "unreachable", "probe-error"];
+        if (!rows.length || rows.length > 100) return reject("Graph-server status batch must contain 1–100 observations.");
+        const statusVocabulary = "gttp://ggg.maestro.ecosys/ns/ui#";
+        const observationType = statusVocabulary + "GraphServerHealthObservation";
+        const endpointPredicate = statusVocabulary + "observedEndpoint";
+        const statePredicate = statusVocabulary + "healthState";
+        const noHttpPredicate = statusVocabulary + "noHttpResponse";
+        const codePredicate = statusVocabulary + "httpStatus";
+        const createdPredicate = "http://purl.org/dc/terms/created";
+        const rdfType = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
+        const rdfsClass = "http://www.w3.org/2000/01/rdf-schema#Class";
+        const rdfProperty = "http://www.w3.org/1999/02/22-rdf-syntax-ns#Property";
+        const xsdDateTime = "http://www.w3.org/2001/XMLSchema#dateTime";
+        const xsdInteger = "http://www.w3.org/2001/XMLSchema#integer";
+        const graph = resolveGraph(GRAPH.SERVER_STATUS, base);
+        const triples = [
+          iri(observationType) + " " + iri(rdfType) + " " + iri(rdfsClass) + " .",
+          iri(endpointPredicate) + " " + iri(rdfType) + " " + iri(rdfProperty) + " .",
+          iri(statePredicate) + " " + iri(rdfType) + " " + iri(rdfProperty) + " .",
+          iri(codePredicate) + " " + iri(rdfType) + " " + iri(rdfProperty) + " .",
+          iri(noHttpPredicate) + " " + iri(rdfType) + " " + iri(rdfProperty) + " .",
+        ];
+        for (const value of rows) {
+          if (!value || typeof value !== "object") return reject("Invalid graph-server status observation.");
+          const row = value as Record<string, unknown>;
+          const id = typeof row.id === "string" ? row.id : "";
+          const endpointValue = typeof row.endpoint === "string" ? row.endpoint : "";
+          const created = typeof row.created === "string" ? row.created : "";
+          const state = typeof row.state === "string" ? row.state : "";
+          const status = row.status;
+          let normalizedEndpoint = "";
+          try {
+            const parsedEndpoint = new URL(endpointValue);
+            if (["http:", "https:"].includes(parsedEndpoint.protocol) && !parsedEndpoint.username &&
+                !parsedEndpoint.password && !parsedEndpoint.hash && parsedEndpoint.href === endpointValue &&
+                permittedGraphServerTarget(endpointValue)) normalizedEndpoint = parsedEndpoint.href;
+          } catch { /* invalid endpoint is rejected below */ }
+          if (!/^[a-f0-9-]{36}$/i.test(id) || !normalizedEndpoint ||
+              !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(created) ||
+              !Number.isFinite(Date.parse(created)) || !states.includes(state) ||
+              !(status === null || Number.isInteger(status) && Number(status) >= 100 && Number(status) <= 599))
+            return reject("Invalid graph-server status observation fields.");
+          const subject = iri(graph + "#observation-" + id);
+          const httpEvidence = status === null
+            ? iri(noHttpPredicate) + " true"
+            : iri(codePredicate) + " " + JSON.stringify(String(status)) + "^^" + iri(xsdInteger);
+          triples.push(subject + " " + iri(rdfType) + " " + iri(observationType) + " ; " +
+            iri(endpointPredicate) + " " + iri(normalizedEndpoint) + " ; " +
+            iri(statePredicate) + " " + JSON.stringify(state) + " ; " +
+            iri(createdPredicate) + " " + JSON.stringify(created) + "^^" + iri(xsdDateTime) + " ; " +
+            httpEvidence + " .");
+        }
+        update = "INSERT DATA { GRAPH " + iri(graph) + " { " + triples.join("\n") + " } }";
       } else {
         return reject("Unknown personal observation operation.");
       }

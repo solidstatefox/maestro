@@ -35,7 +35,16 @@ const query = loadTs("src/lib/uri-autocomplete-query.ts", {
   "@/lib/uri-autocomplete-settings": { readUriAutocompleteSettings: () => ({ limit: 10, timeoutSeconds: 5 }) },
   "@/lib/virtuoso-full-text": loadTs("src/lib/virtuoso-full-text.ts"),
   "@/lib/graph-server-compiler-profile-cache": { getCachedGraphServerCompilerProfile: endpoint => endpoint === virtuosoProfile.endpoint ? virtuosoProfile : null },
-  "@/lib/sparql-fragment-factories": loadTs("src/lib/sparql-fragment-factories.ts"),
+  "@/lib/sparql-fragment-factories": loadTs("src/lib/sparql-fragment-factories.ts", {
+    "./sparql-builder": {
+      createSparqlBuilder: profile => ({
+        brand: profile?.software?.product === "Virtuoso" ? "virtuoso" : "unknown",
+        buildTextMatch: () => ({ kind: profile?.capabilities?.bifContains ? "virtuoso-bif-contains" : "portable-substring" }),
+        buildTextExcerpt: () => ({ kind: profile?.capabilities?.bifSearchExcerpt ? "virtuoso-search-excerpt" : "plain-string" }),
+        buildResourceRank: () => ({ kind: profile?.capabilities?.iriRank ? "virtuoso-long-iri-rank" : "lexical-string" }),
+      }),
+    },
+  }),
 });
 const addr = "http://example.net/people@https://example.net/sparql";
 const q = query.createRootUriAutocompleteQuery("York", addr, {limit: 10,timeoutSeconds:5});

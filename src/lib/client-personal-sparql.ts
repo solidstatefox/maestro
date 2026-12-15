@@ -181,7 +181,7 @@ export async function writePersonalObservationOperation(
     personalWrite: true,
     observationOperation: operation,
     ...(bookmarkQueryXml ? { bookmarkQueryXml } : {}),
-  }, signal, requestSource, ctx.session, "view", scope ?? undefined,
+  }, signal, requestSource, expectedSession, "view", scope ?? undefined,
   false, undefined, undefined, operationClockId);
 }
 

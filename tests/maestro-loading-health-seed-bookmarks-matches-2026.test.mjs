@@ -71,8 +71,10 @@ test('History and Status avoid unchanged writes and use operation-owned clocks',
   assert.match(controller,/persistedHistoryStateRef/);
   assert.match(controller,/pendingHistoryStateRef/);
   assert.match(status,/locatedPageWritesRef/);
-  assert.match(mutation,/DELETE \{ GRAPH/);
-  assert.match(mutation,/INSERT \{ GRAPH/);
+  assert.match(mutation,/writePersonalObservationOperation/);
+  const proxy=read('src/app/proxy/api/sparql/route.ts');
+  assert.match(proxy,/DELETE \{ GRAPH/);
+  assert.match(proxy,/INSERT \{ GRAPH/);
   assert.match(status,/createMaestroOperationClock\(\)/);
   assert.match(status,/operationClock: operationClock \?\? undefined/);
   assert.match(status,/operationClock\.id/);

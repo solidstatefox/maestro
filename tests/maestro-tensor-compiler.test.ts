@@ -302,7 +302,7 @@ test("SPARQL execution plan retains graph scope and hard variables, mandatory de
 test("Sheet evidence budget applies one shared N+1 bound and rejects its truncation witness",async()=>{
  const plan=compileTensorExecutionPlan(fixture(),registry,37);
  assert.equal(plan.projection.maxRows,37);
- assert.equal([...plan.sparql.matchAll(/\\bLIMIT\\s+38\\b/gi)].length,2);
+ assert.equal([...plan.sparql.matchAll(/\bLIMIT\s+38\b/gi)].length,2);
  const bindings=Array.from({length:38},(_,i)=>({tensorRoot:U("urn:over-budget:"+i),tensorV1:B("school"+i)}));
  const response=rawReply(bindings,38,"over-budget",plan.projection);
  assert.throws(()=>decodeTensorEvidence(plan.authoring,plan.projection,response),/exceeds the configured 37-row Sheet limit; truncation witness found/);

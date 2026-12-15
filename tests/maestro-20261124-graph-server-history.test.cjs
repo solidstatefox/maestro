@@ -104,6 +104,6 @@ test('genuine HTTP 400 is saved as degraded RDF evidence and remains amber for i
  const f=fixture(),endpoint='https://personal.example/sparql',at=Date.parse('2026-11-24T12:00:00Z');
  await f.api.recordGraphServerStatusObservation(endpoint,{state:'degraded',status:400},at,f.signal);
  await f.api.recordGraphServerStatusObservation(endpoint,{state:'ok',status:200},at+1,f.signal);
- assert.match(f.updates[0],/healthState> "degraded"/);assert.match(f.updates[0],/httpStatus> "400"/);
+ assert.equal(f.updates[0].type,'recordGraphServerStatusBatch');assert.equal(f.updates[0].observations[0].state,'degraded');assert.equal(f.updates[0].observations[0].status,400);
  assert.equal(f.events.length,2);assert.equal(f.api.graphStatusDaily([{created:new Date(at).toISOString(),state:'degraded',status:400},{created:new Date(at+1).toISOString(),state:'ok',status:200}])[0].value,2);
 });

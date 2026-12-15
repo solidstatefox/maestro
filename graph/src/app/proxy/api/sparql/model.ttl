@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/06cbd4394da4d10186fe30501b9afa2fb8f11960/app/proxy/api/sparql> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/9bd11737d19f7f059f6eac8f761d7855ab4a51e3/app/proxy/api/sparql> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/app/proxy/api/sparql" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/06cbd4394da4d10186fe30501b9afa2fb8f11960/app/proxy/api/sparql> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/06cbd4394da4d10186fe30501b9afa2fb8f11960> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/9bd11737d19f7f059f6eac8f761d7855ab4a51e3/app/proxy/api/sparql> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/9bd11737d19f7f059f6eac8f761d7855ab4a51e3> .
 
-<https://maestro.openlinksw.com/source/file/06cbd4394da4d10186fe30501b9afa2fb8f11960/src/app/proxy/api/sparql/route.ts> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/9bd11737d19f7f059f6eac8f761d7855ab4a51e3/src/app/proxy/api/sparql/route.ts> a schema:SoftwareSourceCode ;
   schema:name "route.ts" ;
   maestro:sourcePath "src/app/proxy/api/sparql/route.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/06cbd4394da4d10186fe30501b9afa2fb8f11960> ;
-  maestro:sha256 "28e02074113f636f8ee33966cc37ba0d3a0383e1f9be174a7f4b63550eb09d54" ;
-  maestro:byteLength "80565"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "1168"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/06cbd4394da4d10186fe30501b9afa2fb8f11960/app/proxy/api/sparql> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/9bd11737d19f7f059f6eac8f761d7855ab4a51e3> ;
+  maestro:sha256 "adabcbb35649c97fb67c639c6a39bc12d314a6d8d58d464fdd0bdd3d5cf8f3a1" ;
+  maestro:byteLength "80725"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "1169"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/9bd11737d19f7f059f6eac8f761d7855ab4a51e3/app/proxy/api/sparql> .
 
-<https://maestro.openlinksw.com/source/directory/06cbd4394da4d10186fe30501b9afa2fb8f11960/app/proxy/api/sparql> prov:hadMember <https://maestro.openlinksw.com/source/file/06cbd4394da4d10186fe30501b9afa2fb8f11960/src/app/proxy/api/sparql/route.ts> .
+<https://maestro.openlinksw.com/source/directory/9bd11737d19f7f059f6eac8f761d7855ab4a51e3/app/proxy/api/sparql> prov:hadMember <https://maestro.openlinksw.com/source/file/9bd11737d19f7f059f6eac8f761d7855ab4a51e3/src/app/proxy/api/sparql/route.ts> .

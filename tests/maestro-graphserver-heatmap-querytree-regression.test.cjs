@@ -5,7 +5,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const source = p => fs.readFileSync(path.join(root,p),'utf8');
 
-test('Graph status observations are private graph RDF and use existing SPARQL transport', () => {
+test('Graph status observations are private graph RDF and proxy-owned', () => {
   const store = source('src/lib/client-graph-server-status-history.ts');
   const constants = source('src/lib/graph-context.ts');
   assert.match(constants, /resolveGraph\(GRAPH\.SERVER_STATUS, base\)/);

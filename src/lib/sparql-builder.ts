@@ -31,7 +31,18 @@ export interface SparqlBuilder {
 }
 
 const BIF_NS = "http://www.openlinksw.com/schemas/bif#";
-const VIRTUOSO_SAME_AS = new Set(["SAME_AS_OFF","SAME_AS_S","SAME_AS_O","SAME_AS_S_O","SAME_AS","SAME_AS_P"]);
+export enum VirtuosoSameAs {
+  Off = "SAME_AS_OFF",
+  Subjects = "SAME_AS_S",
+  Objects = "SAME_AS_O",
+  SubjectsAndObjects = "SAME_AS_S_O",
+  SubjectsObjectsAndPredicates = "SAME_AS",
+  Predicates = "SAME_AS_P",
+}
+const VIRTUOSO_SAME_AS: ReadonlySet<string> = new Set(Object.values(VirtuosoSameAs));
+export function isVirtuosoSameAs(value: string | undefined): value is VirtuosoSameAs {
+  return value !== undefined && VIRTUOSO_SAME_AS.has(value);
+}
 const VIRTUOSO_IFP = new Set(["IFP_OFF","IFP_S","IFP_O","IFP"]);
 const SEE_ALSO = ["<http://www.w3.org/2000/01/rdf-schema#seeAlso>","<http://xmlns.com/foaf/0.1/seeAlso>"];
 function legacyEnum(value:string,values:ReadonlySet<string>,enabled:string):string {const normalized=value.trim().toUpperCase();return values.has(normalized)?normalized:["YES","TRUE","1","ON"].includes(normalized)?enabled:[...values][0]!;}
@@ -124,12 +135,9 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
       const inference=(attributes.inference??"").trim();
       if(inference&&inference.toLowerCase()!=="none"&&(caps?.customInferenceRuleSets||caps?.inferenceRuleSets.includes(inference)))
         directives.push({name:"input:inference",value:inference});
-      const raw=(attributes.same_as??"").trim();
-      if(raw){
-        const sameAs=["yes","true","1"].includes(raw.toLowerCase())?"SAME_AS_S_O":raw.toUpperCase();
-        if(VIRTUOSO_SAME_AS.has(sameAs)&&sameAs!=="SAME_AS_OFF"&&caps?.sameAsValues.includes(sameAs))
-          directives.push({name:"input:same-as",value:sameAs});
-      }
+      const sameAs=attributes.same_as;
+      if(isVirtuosoSameAs(sameAs)&&sameAs!==VirtuosoSameAs.Off&&caps?.sameAsValues.includes(sameAs))
+        directives.push({name:"input:same-as",value:sameAs});
       return directives;
     },
     buildPrologue(attributes:Readonly<Record<string,string>>,includeSponger=false):readonly SparqlBuilderDirective[] {
@@ -138,8 +146,9 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
       const inference=(attributes.inference??"").trim();
       if(inference&&inference.toLowerCase()!=="none"&&(caps?.customInferenceRuleSets||caps?.inferenceRuleSets.includes(inference)))
         directives.push({name:"input:inference",value:inference});
-      const sameAs=legacyEnum(attributes["same-as"]??"",VIRTUOSO_SAME_AS,"SAME_AS_S_O");
-      if(sameAs!=="SAME_AS_OFF"&&caps?.sameAsValues.includes(sameAs))directives.push({name:"input:same-as",value:sameAs});
+      const sameAs=attributes["same-as"];
+      if(isVirtuosoSameAs(sameAs)&&sameAs!==VirtuosoSameAs.Off&&caps?.sameAsValues.includes(sameAs))
+        directives.push({name:"input:same-as",value:sameAs});
       const ifp=legacyEnum(attributes.ifp??"IFP_OFF",VIRTUOSO_IFP,"IFP");
       if(ifp!=="IFP_OFF"&&caps?.ifpValues.includes(ifp))directives.push({name:"input:ifp",value:ifp});
       if(includeSponger){

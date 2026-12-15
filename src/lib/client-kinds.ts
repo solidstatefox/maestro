@@ -1,4 +1,5 @@
 "use client";
+// TODO(MAESTRO-POLICY-OUTLIER-KINDS): Revisit Kinds-specific discovery separately; preserve its login/bootstrap pattern semantics.
 import { GRAPH, resolveGraph } from "@/constants";
 /**
  * Shapes-driven Kinds discovery at login deliberately uses ordinary SPARQL.

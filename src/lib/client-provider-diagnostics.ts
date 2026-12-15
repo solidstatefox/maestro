@@ -1,4 +1,5 @@
 "use client";
+// TODO(MAESTRO-POLICY-OUTLIER-DIAGNOSTICS): Revisit diagnostics-specific registry integration separately; preserve conformance inspection behavior.
 import { GRAPH, resolveGraph } from "@/constants";
 /** Read-only provider and policy diagnostic inventory. Personal RDF is the
  * authority. A missing SHACL ValidationReport is inconclusive (amber), never

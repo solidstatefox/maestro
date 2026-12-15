@@ -62,10 +62,11 @@ test('the three proxy transports remain explicit; breadcrumb preview update guar
   const wc=read('src/canvas/utils/workspace-controller.tsx');
   assert.match(wc,/reconcileBreadcrumbSummaries/);
   assert.match(wc,/reconcileBreadcrumbPendingIds/);
-  // Query traffic is still on FCT/SPARQL; observations and events moved to OpenAPI /service.
+  // Query traffic and URI observations use FCT; only query events remain on OpenAPI /service.
   for(const route of ['service','fct','sparql'])
     assert.match(read(`src/app/proxy/api/${route}/route.ts`),/export/);
   const service=read('src/app/proxy/api/service/route.ts');
-  assert.match(service,/recordUriObservations/);
+  assert.doesNotMatch(service,/recordUriObservations|processUriObservationBatch/);
+  assert.match(read('src/app/proxy/api/fct/route.ts'),/recordFctUriObservations/);
   assert.match(service,/subscribeQueryEvents/);
 });

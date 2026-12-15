@@ -3,6 +3,7 @@ import type { SankeyTerm } from "../sankey-coverage";
 import { sankeyTermKey, type SankeyTreeEdge } from "../sankey-query-tree";
 import { observedSankeyEdge, sankeyEvidencePaths } from "../sankey-evidence";
 import type { TensorAuthoringPlan, TensorEvidenceBranch, PrototypeAxis } from "./compiler";
+import { MAESTRO_OTHER_TIMEOUT_LABEL } from "../maestro-query-timeouts";
 export type TensorEvidenceProjection = Readonly<{columns: readonly Readonly<{branchId:string;column:string}>[];paths:readonly (readonly string[])[];rootColumn:string;countColumn:string;maxRows:number}>;
 export type EvidenceRow = Readonly<{root:SankeyTerm;bindings:Readonly<Record<string,SankeyTerm>>}>;
 export type CorrelatedEdge = SankeyTreeEdge & {root:SankeyTerm;row:number};
@@ -46,7 +47,7 @@ export function decodeTensorEvidence(plan:TensorAuthoringPlan,projection:TensorE
   if(!Array.isArray(result.bindings)||!result.bindings.length) return bad("missing count witness");
   const raw=result.bindings as unknown[];const total=count(record(raw[0])[projection.countColumn]);
   if(total>projection.maxRows)bad(`evidence exceeds the configured ${projection.maxRows.toLocaleString()}-row Sheet limit; truncation witness found`);
-  if(raw.length!==Math.max(total,1))bad("row count mismatch; response is truncated");
+  if(raw.length!==Math.max(total,1))bad(`row count mismatch; response is truncated. If the upstream query timed out, try increasing the "${MAESTRO_OTHER_TIMEOUT_LABEL}" timeout in Maestro controls > Query timeouts.`);
   const rows:EvidenceRow[]=[],keys=new Set<string>();
   const terms=new Map<string,SankeyTerm>();
   const intern=(value:unknown)=>{const t=term(value,response.scope),key=sankeyTermKey(t);const prior=terms.get(key);if(prior)return prior;terms.set(key,t);return t;};

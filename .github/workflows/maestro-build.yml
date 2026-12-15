@@ -18,6 +18,8 @@ jobs:
         run: npm ci
       - name: TypeScript typecheck
         run: npx tsc --noEmit
+      - name: Downloadable BIF catalog diagnostics regression
+        run: node tests/maestro-bif-catalog-download.test.mjs
       - name: Tensor prototype CURIE regression
         run: node --import tsx --test tests/maestro-tensor-compiler.test.ts
       - name: Perspective discovery IndexedDB cache regression

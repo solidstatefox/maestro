@@ -1031,7 +1031,8 @@ async function hydrateMissingBifEntries(metadata: GraphServerMetadata, options: 
       "BIND(bif:bif_metadata(?listedName, 1) AS ?metadata)", "}",
     ].join("\n");
     try {
-      const result = await select(metadata.endpoint, query, signal, transport, options.requestTimeoutMs ?? 0);
+      const result = await retryMetadataOperation(
+        () => select(metadata.endpoint, query, signal, transport, options.requestTimeoutMs ?? 0), signal);
       responseDigests.push(result.__responseDigest ?? "");
       for (const row of result.results?.bindings as BifRow[] ?? []) {
         const index = integerTerm(term(row.listedIndex));
@@ -1077,9 +1078,10 @@ async function hydrateMissingBifEntries(metadata: GraphServerMetadata, options: 
       const entries = group.entries.slice(offset,offset+batchSize);
       const indices = entries.map(entry=>entry.index);
       try {
-        const result = await select(metadata.endpoint,
-          bifMetadataQuery(indices,group.metadataLength,group.aliasCount),
-          signal,transport,options.requestTimeoutMs ?? 0);
+        const result = await retryMetadataOperation(
+          () => select(metadata.endpoint,
+            bifMetadataQuery(indices,group.metadataLength,group.aliasCount),
+            signal,transport,options.requestTimeoutMs ?? 0), signal);
         responseDigests.push(result.__responseDigest ?? "");
         const rows = result.results?.bindings as BifRow[] | undefined;
         if (!rows) throw new Error("Targeted BIF metadata lookup returned no bindings.");

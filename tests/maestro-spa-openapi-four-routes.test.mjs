@@ -55,7 +55,7 @@ test('Record observation and Status RDF writes are proxy-owned typed operations'
   assert.match(personal,/writePersonalObservationOperation/);
   assert.match(client,/writePersonalObservationOperation/);
   assert.doesNotMatch(client,/updatePersonal|selectPersonal|statusTransitionUpdate/);
-  assert.match(proxy,/body\\?\\.observationOperation/);
+  assert.ok(proxy.includes("body?.observationOperation"));
   assert.match(proxy,/statusTransitionUpdate/);
   assert.match(proxy,/recordLocatedPage/);
   assert.match(client,/bookmarkQueryXml|queryXml/);

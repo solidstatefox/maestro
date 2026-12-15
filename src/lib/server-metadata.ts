@@ -732,7 +732,6 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
       onBifBatchError?.({phase:"metadata",start:index,end:index,error});
     }
   }
-  const discoveredAt = new Date().toISOString();
   const payload = { schemaVersion: 4 as const, endpoint, discoveredAt, software, reasoning, compilerCapabilities,
     bif: { complete: bifIssues.length === 0 && functions.length === count, functionCount: functions.length,
       registryFunctionCount: count, registryEntries, functions, issues: bifIssues },

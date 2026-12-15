@@ -10,12 +10,13 @@ import type { SankeyTerm } from "../sankey-coverage";
 import {compulsoryValues,constantEquality,isPrototypeWeight,scoredAxisMetadata} from "./axis-authoring";
 import {groupedImportance} from "./importance";
 import type { TensorCatalog } from "./catalog";
+import { isVirtuosoSameAs, type VirtuosoSameAs } from "../sparql-builder";
 import { axisChild, compileAxis, polygonSpecification, type AxisSpecification, type PolygonSpecification } from "./axis-specification";
 export type ComparisonProvenance = "query-tree" | "metric";
 type PrototypeTerm = {id:string;term:SankeyTerm;unionId?:string;provenance?:ComparisonProvenance;exactAlternative?:boolean};
 export type PrototypeFeature = Readonly<PrototypeTerm & {weight:number;children:readonly PrototypeAxis[]}>;
 export type PrototypeAxis = Readonly<{ branch: SankeyQueryBranch; features: readonly PrototypeFeature[]; specification: AxisSpecification; hardRid?: string }>;
-export type TensorEvidenceBranch = Readonly<{ id: string; iri: string; direction: "forward" | "reverse"; hardRid?: string; derived?: boolean; inference?: string; sameAs?: boolean; children: readonly TensorEvidenceBranch[] }>;
+export type TensorEvidenceBranch = Readonly<{ id: string; iri: string; direction: "forward" | "reverse"; hardRid?: string; derived?: boolean; inference?: string; sameAs?: VirtuosoSameAs; children: readonly TensorEvidenceBranch[] }>;
 export type TensorAuthoringPlan = Readonly<{
   rootId: string; prototype: Readonly<{ term: SankeyTerm; sourceTerms: readonly SankeyTerm[]; axes: readonly PrototypeAxis[]; polygon: PolygonSpecification }>;
   populationTree: FctQueryTree; populationXml: string; branches: readonly TensorEvidenceBranch[];
@@ -130,7 +131,7 @@ export function compileTensorAuthoring(tree:FctQueryTree, registry:TensorCatalog
             const b=branchById.get(n.id);
             if(!b){error(`invalid derived evidence relationship ${n.id}`);continue;}
             if(!iri(b.iri)||!isValidFctNodeId(n.attributes.rid)){error(`invalid derived evidence relationship ${n.id}`);continue;}
-            evidence.push(Object.freeze({id:n.id,iri:b.iri,direction:b.direction,hardRid:n.attributes.rid,derived:true,...(n.attributes.inference?{inference:n.attributes.inference}:{}),...(truth(n.attributes.same_as)?{sameAs:true}:{}),children:child.evidence}));
+            evidence.push(Object.freeze({id:n.id,iri:b.iri,direction:b.direction,hardRid:n.attributes.rid,derived:true,...(n.attributes.inference?{inference:n.attributes.inference}:{}),...(isVirtuosoSameAs(n.attributes.same_as)&&n.attributes.same_as!== "SAME_AS_OFF"?{sameAs:n.attributes.same_as}:{}),children:child.evidence}));
           }else if((!parentIsRoot||compulsoryValues(n).length>0)&&n.attributes.rid&&!n.attributes.uid&&!truth(n.attributes.exclude)&&!n.attributes.derive&&!n.attributes.pid){
             // Retain exact mandatory structural evidence below a scored carrier.
             const b=branchById.get(n.id);

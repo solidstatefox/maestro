@@ -777,17 +777,36 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
   const pending = (async () => {
     requestSignal.throwIfAborted();
     onPhase?.("Reading Graph Server metadata from IndexedDB");
+    const storageKey = graphServerMetadataStorageKey(key);
     let local: string | null = null;
     try {
-      local = await retryMetadataOperation(() => maestroStorageGetPersistent(graphServerMetadataStorageKey(key), true), requestSignal);
+      local = await retryMetadataOperation(() => maestroStorageGetPersistent(storageKey, true), requestSignal);
+      console.info("[Maestro GraphServerMetadata IndexedDB] read", {
+        endpoint: key,
+        indexedDbKey: storageKey,
+        found: local !== null,
+        rawValue: local,
+        rawValueLength: local?.length ?? 0,
+        encoding: local?.startsWith("deflate-base64:") ? "deflate-base64" : local ? "plain-json" : null,
+      });
     } catch (error) {
       if (requestSignal.aborted) throw error;
+      console.error("[Maestro GraphServerMetadata IndexedDB] read-error", {
+        endpoint: key, indexedDbKey: storageKey,
+        error: error instanceof Error ? error.message : String(error),
+      });
       // A failed local read is a cache miss; continue to the next persistence tier.
     }
     if (local) {
       try {
         const parsed = decodePersistedMetadata(local);
-        if (await validateGraphServerMetadata(parsed, key)) {
+        const valid = await validateGraphServerMetadata(parsed, key);
+        console.info("[Maestro GraphServerMetadata IndexedDB] decoded-value", {
+          endpoint: key, indexedDbKey: storageKey, valid,
+          value: parsed,
+          validationFailure: valid ? null : "schema, endpoint, required fields, BIF count, or metadata digest did not validate",
+        });
+        if (valid) {
           requestSignal.throwIfAborted();
           rememberGraphServerMetadata(parsed);
           onSoftware?.(parsed.software);
@@ -797,7 +816,12 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
           onPhase?.("Using validated IndexedDB Graph Server metadata");
           return parsed;
         }
-      } catch { /* Fall through to the Personal Graph Server tier. */ }
+      } catch (error) {
+        console.error("[Maestro GraphServerMetadata IndexedDB] decode-or-validation-error", {
+          endpoint: key, indexedDbKey: storageKey,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
     }
     requestSignal.throwIfAborted();
     onPhase?.("Reading Graph Server metadata from the Personal Graph Server");

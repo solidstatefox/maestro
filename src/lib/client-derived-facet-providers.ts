@@ -21,6 +21,8 @@ export async function discoverApprovedRegexDerivations(property: string,
   signal.throwIfAborted();
   if (!validIri(property)) throw new Error("Invalid spawning facet IRI.");
   const ctx = await personalContext();
+  const sessionSignal = digestSessionSignal(ctx.session,signal);
+  sessionSignal.throwIfAborted();
   const identity = JSON.stringify([personalShaclCacheScope(ctx),ctx.base,scope,property]);
   const rows = await getOrLoadPolicyRegistry("query", identity, "derived-facet-provider-rows", async sharedSignal => {
     const sessionSignal = digestSessionSignal(ctx.session, sharedSignal);
@@ -42,15 +44,15 @@ export async function discoverApprovedRegexDerivations(property: string,
         OPTIONAL { ?field mui:capture ?capture }
       }
     } ORDER BY ?provider ?capture LIMIT 100`, ctx, sessionSignal,"client-derived-facet-providers:discoverApprovedRegexDerivations","view",scope);
-  }, signal, "providers");
-  signal.throwIfAborted();
+  }, sessionSignal, "providers");
+  sessionSignal.throwIfAborted();
   const candidates = [...new Set(rows.filter(row => isProviderIconName(row.icon?.value)).map(row => row.provider?.value || "").filter(validIri))];
   if (!candidates.length) return [];
   // Approval is deliberately re-read on every access; cached candidates never
   // preserve a revoked provider's eligibility.
-  const approved = new Set((await readClientPolicyApprovals(candidates, signal, "DerivedFacetProviderApproval", scope))
+  const approved = new Set((await readClientPolicyApprovals(candidates, sessionSignal, "DerivedFacetProviderApproval", scope))
     .filter(status => status.status === "Approved").map(status => status.uri));
-  signal.throwIfAborted();
+  sessionSignal.throwIfAborted();
   const fields: DerivedRegexField[] = [];
   for (const row of rows) {
     if (!approved.has(row.provider?.value || "") || !isProviderIconName(row.icon?.value)) continue;

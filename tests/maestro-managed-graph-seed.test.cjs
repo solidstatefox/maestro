@@ -29,6 +29,7 @@ function fixture({failRead=false,failWrite=false,failManagedDelete=false,wrongTe
  const readGuard=load('src/lib/sparql-read-guard.ts');
  const api=load('src/lib/client-graph-seed.ts',{
   '../constants':load('src/constants.ts'),
+  '@/constants':load('src/constants.ts'),
   '@/lib/constants/graphs':{GRAPH:registry,resolveGraph:(k,b)=>b+'/'+k},
   '@/lib/client-personal-sparql':{personalContext:async()=>ctx,
    selectPersonal:async(query,context,signal,source,authority,scope)=>{assert.ok(["personal-initialization","view"].includes(authority));if(authority==="view")assert.deepEqual(scope,{tab:"view",ribbon:"perspectives:gttp://ggg.maestro.ui/provider/resemblance"});assert.equal(context,ctx);signal?.throwIfAborted();assert.ok(readGuard.isBoundedReadOnlySparql(query,100000));calls.push(source);if(source==='GraphSeed:ReadDefinitions'||source==='GraphSeed:VerifyDefinitions'){assert.match(query,/COUNT\(\*\)[\s\S]*UNION/);assert.doesNotMatch(query,/FILTER| IN \(/);assert.ok(query.length<512);}if(failRead)throw Error('read failed');

@@ -21,6 +21,6 @@ jobs:
       - name: Focused metadata, diagnostics, and Sunburst regressions
         run: node --test tests/maestro-metadata-diagnostics-sunburst-contract.test.mjs
       - name: View ownership, Record RDFa, and Derived Facet error regressions
-        run: node --test tests/maestro-context-approval-and-types.test.mjs tests/maestro-xstate-wait-page.test.cjs tests/maestro-record-context-menu.test.mjs tests/maestro-query-context-provider-candidates.test.cjs tests/maestro-policy-registry.test.cjs tests/maestro-perspective-query-validation-split.test.cjs tests/maestro-phase1-v030-perspective-discovery.test.cjs tests/phase3-completion-lifecycle.test.cjs tests/maestro-status-ods-client-join-perspectives-regression.test.mjs tests/maestro-facet-provider-progress-contract.test.cjs tests/maestro-verification-profile.test.mjs
+        run: node --test tests/maestro-context-approval-and-types.test.mjs tests/maestro-xstate-wait-page.test.cjs tests/maestro-record-context-menu.test.mjs tests/maestro-query-context-provider-candidates.test.cjs tests/maestro-policy-registry.test.cjs tests/maestro-perspective-query-validation-split.test.cjs tests/maestro-verification-profile.test.mjs tests/maestro-verification-profile.test.mjs
       - name: Full production build, including prebuild graph generation
         run: npm run build

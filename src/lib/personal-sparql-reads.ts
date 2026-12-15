@@ -12,6 +12,9 @@ import { RIBBON_DISCOVERY_DEFAULTS, ribbonDiscoveryLimit } from "@/lib/ribbon-di
 import { BUILTIN_ANALYSIS_URIS } from "./builtin-analyses";
 import type { DiscoveryResult } from "./app-lifecycle/view-discovery";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
+import { personalContext } from "@/lib/client-personal-sparql";
+import { personalShaclCacheScope } from "@/lib/shacl-prepared-cache";
+import { getOrLoadPolicyRegistry } from "@/lib/policy-registry";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 const SH = "http://www.w3.org/ns/shacl#";
@@ -168,7 +171,14 @@ export async function discoverViews(classes: string[], signal?: AbortSignal, que
   // Each declaration is tested against the current population in the browser.
   const boundedLimit=ribbonDiscoveryLimit("perspectives",limit);
   signal?.throwIfAborted();onStage?.("Reading Perspective declarations");
-  const rows = await personalSelect(graphs=>buildViewDiscoverySparql(graphs,boundedLimit), signal, operationClockId);
+  // Provider/widget declarations do not depend on the active query. Reuse the
+  // bounded RDF catalog for this authenticated personal graph; approvals and
+  // query-specific population eligibility are deliberately handled separately.
+  const personal = await personalContext();
+  const declarationIdentity = JSON.stringify([personalShaclCacheScope(personal),personal.base,boundedLimit]);
+  const rows = await getOrLoadPolicyRegistry("query",declarationIdentity,"perspective-provider-declarations",
+    sharedSignal => personalSelect(graphs=>buildViewDiscoverySparql(graphs,boundedLimit), sharedSignal, operationClockId),
+    signal,"values",60_000);
   if (rows.length >= boundedLimit) throw new Error("Perspective discovery exceeded its bounded result size; eligibility is incomplete.");
   const byProvider = new Map<string, DiscoveredViewProvider>();
   const declarations = new Map<string, Set<string>>();

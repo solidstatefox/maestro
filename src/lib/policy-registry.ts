@@ -1,11 +1,12 @@
 "use client";
 type ContextKind="query"|"record"|"policy";type Bucket="values"|"providers";
-type CacheValue={value:unknown;expiresAt:number};\ntype Node={kind:ContextKind;identity:string;values:Map<string,CacheValue>;providers:Map<string,CacheValue>};
+type CacheValue={value:unknown;expiresAt:number};
+type Node={kind:ContextKind;identity:string;values:Map<string,CacheValue>;providers:Map<string,CacheValue>};
 type Flight={controller:AbortController;promise:Promise<unknown>;waiters:number;settled:boolean};
 const root=new Map<string,Node>(),flights=new Map<string,Flight>();let epoch=0;
 const NODE_LIMIT=128,ENTRY_LIMIT=64,DEFAULT_TTL_MS=60_000;
 function hashIdentity(s:string){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return(h>>>0).toString(36);}
-function nodeFor(kind:ContextKind,identity:string){const base=`${kind}:${hashIdentity(identity)}`;let key=base,n=0;for(;;){const old=root.get(key);if(!old){const node={kind,identity,values:new Map<string,CacheValue>(),providers:new Map<string,CacheValue>()};root.set(key,node);if(root.size>NODE_LIMIT){const evicted=root.keys().next().value!;root.delete(evicted);for(const [flightKey,flight] of flights)if(flightKey.startsWith(evicted+"\\u0000")){flight.controller.abort();flights.delete(flightKey);}}return{key,node};}if(old.kind===kind&&old.identity===identity){root.delete(key);root.set(key,old);return{key,node:old};}key=`${base}:${++n}`;}}
+function nodeFor(kind:ContextKind,identity:string){const base=`${kind}:${hashIdentity(identity)}`;let key=base,n=0;for(;;){const old=root.get(key);if(!old){const node={kind,identity,values:new Map<string,CacheValue>(),providers:new Map<string,CacheValue>()};root.set(key,node);if(root.size>NODE_LIMIT){const evicted=root.keys().next().value!;root.delete(evicted);for(const [flightKey,flight] of flights)if(flightKey.startsWith(evicted+"\u0000")){flight.controller.abort();flights.delete(flightKey);}}return{key,node};}if(old.kind===kind&&old.identity===identity){root.delete(key);root.set(key,old);return{key,node:old};}key=`${base}:${++n}`;}}
 function waitFor<T>(flight:Flight,signal:AbortSignal|undefined,release:()=>void):Promise<T>{if(!signal)return flight.promise.then(value=>{release();return value as T;},error=>{release();throw error;});if(signal.aborted){release();return Promise.reject(signal.reason??new DOMException("Aborted","AbortError"));}return new Promise<T>((resolve,reject)=>{let done=false;const finish=()=>{if(done)return false;done=true;signal.removeEventListener("abort",abort);release();return true;};const abort=()=>{if(finish())reject(signal.reason??new DOMException("Aborted","AbortError"));};signal.addEventListener("abort",abort,{once:true});flight.promise.then(v=>{if(finish())resolve(v as T);},e=>{if(finish())reject(e);});});}
 /** Context nodes are direct children of the root; provider results occupy a
  * provider sub-tree. Waiter cancellation is isolated across concurrent readers. */

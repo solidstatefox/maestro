@@ -3,20 +3,32 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/adefbd63eb50a0778867a286649a52db448f6ec5/canvas/left> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/1bce6b1e431a87069f924d882ddf98f0cecf47b1/canvas/left> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/left" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/adefbd63eb50a0778867a286649a52db448f6ec5/canvas/left> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/adefbd63eb50a0778867a286649a52db448f6ec5> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/1bce6b1e431a87069f924d882ddf98f0cecf47b1/canvas/left> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/1bce6b1e431a87069f924d882ddf98f0cecf47b1> .
 
-<https://maestro.openlinksw.com/source/file/adefbd63eb50a0778867a286649a52db448f6ec5/src/canvas/left/property-usage-widget.tsx> a schema:SoftwareSourceCode ;
-  schema:name "property-usage-widget.tsx" ;
-  maestro:sourcePath "src/canvas/left/property-usage-widget.tsx" ;
+<https://maestro.openlinksw.com/source/file/1bce6b1e431a87069f924d882ddf98f0cecf47b1/src/canvas/left/personal-tag-cloud.tsx> a schema:SoftwareSourceCode ;
+  schema:name "personal-tag-cloud.tsx" ;
+  maestro:sourcePath "src/canvas/left/personal-tag-cloud.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/adefbd63eb50a0778867a286649a52db448f6ec5> ;
-  maestro:sha256 "09699529b714a6a804d586ad7af371038fef034d8fe73b78553689ea0b9367ed" ;
-  maestro:byteLength "11582"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "175"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/adefbd63eb50a0778867a286649a52db448f6ec5/canvas/left> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/1bce6b1e431a87069f924d882ddf98f0cecf47b1> ;
+  maestro:sha256 "4f6da78e9fb1ec189cd4840ab305ff55d6ff43f33fb382fceaeb6eeb0f9346cd" ;
+  maestro:byteLength "4011"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "79"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/1bce6b1e431a87069f924d882ddf98f0cecf47b1/canvas/left> .
 
-<https://maestro.openlinksw.com/source/directory/adefbd63eb50a0778867a286649a52db448f6ec5/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/adefbd63eb50a0778867a286649a52db448f6ec5/src/canvas/left/property-usage-widget.tsx> .
+<https://maestro.openlinksw.com/source/directory/1bce6b1e431a87069f924d882ddf98f0cecf47b1/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/1bce6b1e431a87069f924d882ddf98f0cecf47b1/src/canvas/left/personal-tag-cloud.tsx> .
+<https://maestro.openlinksw.com/source/file/1bce6b1e431a87069f924d882ddf98f0cecf47b1/src/canvas/left/personal-widget-cards.tsx> a schema:SoftwareSourceCode ;
+  schema:name "personal-widget-cards.tsx" ;
+  maestro:sourcePath "src/canvas/left/personal-widget-cards.tsx" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript JSX" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/1bce6b1e431a87069f924d882ddf98f0cecf47b1> ;
+  maestro:sha256 "d2804d342fb0519b34c1baf03f6908506cc57e6ba7b8641028a90c2ff36ab1a4" ;
+  maestro:byteLength "40505"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "530"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/1bce6b1e431a87069f924d882ddf98f0cecf47b1/canvas/left> .
+
+<https://maestro.openlinksw.com/source/directory/1bce6b1e431a87069f924d882ddf98f0cecf47b1/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/1bce6b1e431a87069f924d882ddf98f0cecf47b1/src/canvas/left/personal-widget-cards.tsx> .

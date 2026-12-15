@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/334b4f65461cda7657dcdc5faf9dff77867a86ae/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/1bce6b1e431a87069f924d882ddf98f0cecf47b1/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/334b4f65461cda7657dcdc5faf9dff77867a86ae/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/334b4f65461cda7657dcdc5faf9dff77867a86ae> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/1bce6b1e431a87069f924d882ddf98f0cecf47b1/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/1bce6b1e431a87069f924d882ddf98f0cecf47b1> .
 
-<https://maestro.openlinksw.com/source/file/334b4f65461cda7657dcdc5faf9dff77867a86ae/src/lib/server-metadata.ts> a schema:SoftwareSourceCode ;
-  schema:name "server-metadata.ts" ;
-  maestro:sourcePath "src/lib/server-metadata.ts" ;
+<https://maestro.openlinksw.com/source/file/1bce6b1e431a87069f924d882ddf98f0cecf47b1/src/lib/client-personal-perspectives.ts> a schema:SoftwareSourceCode ;
+  schema:name "client-personal-perspectives.ts" ;
+  maestro:sourcePath "src/lib/client-personal-perspectives.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/334b4f65461cda7657dcdc5faf9dff77867a86ae> ;
-  maestro:sha256 "e8a3388e5340d6ff836187733724dec3fbe136083bea8df70c74dec69ea6c0b0" ;
-  maestro:byteLength "68795"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "1264"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/334b4f65461cda7657dcdc5faf9dff77867a86ae/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/1bce6b1e431a87069f924d882ddf98f0cecf47b1> ;
+  maestro:sha256 "6564dcc02711d37bc35716abca9061c873a88b4028cc3643f24453ee0b9e9a6e" ;
+  maestro:byteLength "10995"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "171"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/1bce6b1e431a87069f924d882ddf98f0cecf47b1/lib> .
 
-<https://maestro.openlinksw.com/source/directory/334b4f65461cda7657dcdc5faf9dff77867a86ae/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/334b4f65461cda7657dcdc5faf9dff77867a86ae/src/lib/server-metadata.ts> .
+<https://maestro.openlinksw.com/source/directory/1bce6b1e431a87069f924d882ddf98f0cecf47b1/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/1bce6b1e431a87069f924d882ddf98f0cecf47b1/src/lib/client-personal-perspectives.ts> .

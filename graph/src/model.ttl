@@ -3,13 +3,15 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/commit/334b4f65461cda7657dcdc5faf9dff77867a86ae> a prov:Entity, schema:Dataset ;
-  dcterms:title "Maestro source model 334b4f65461cda7657dcdc5faf9dff77867a86ae" ;
-  schema:identifier "334b4f65461cda7657dcdc5faf9dff77867a86ae" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/334b4f65461cda7657dcdc5faf9dff77867a86ae> ;
+<https://maestro.openlinksw.com/source/commit/1bce6b1e431a87069f924d882ddf98f0cecf47b1> a prov:Entity, schema:Dataset ;
+  dcterms:title "Maestro source model 1bce6b1e431a87069f924d882ddf98f0cecf47b1" ;
+  schema:identifier "1bce6b1e431a87069f924d882ddf98f0cecf47b1" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/1bce6b1e431a87069f924d882ddf98f0cecf47b1> ;
   maestro:sourceRoot "src/" ;
-  maestro:directoryModelCount 1 ;
-  maestro:sourceFileCount 1 ;
-  prov:hadMember <https://maestro.openlinksw.com/source/directory/334b4f65461cda7657dcdc5faf9dff77867a86ae/lib> ;
-  maestro:directoryModel <https://maestro.openlinksw.com/source/model/334b4f65461cda7657dcdc5faf9dff77867a86ae/lib> ;
-  maestro:generatedBy <https://github.com/solidstatefox/maestro/blob/334b4f65461cda7657dcdc5faf9dff77867a86ae/tools/graph-maestro-source.mjs> .
+  maestro:directoryModelCount 2 ;
+  maestro:sourceFileCount 3 ;
+  prov:hadMember <https://maestro.openlinksw.com/source/directory/1bce6b1e431a87069f924d882ddf98f0cecf47b1/canvas/left> ;
+  maestro:directoryModel <https://maestro.openlinksw.com/source/model/1bce6b1e431a87069f924d882ddf98f0cecf47b1/canvas/left> ;
+  prov:hadMember <https://maestro.openlinksw.com/source/directory/1bce6b1e431a87069f924d882ddf98f0cecf47b1/lib> ;
+  maestro:directoryModel <https://maestro.openlinksw.com/source/model/1bce6b1e431a87069f924d882ddf98f0cecf47b1/lib> ;
+  maestro:generatedBy <https://github.com/solidstatefox/maestro/blob/1bce6b1e431a87069f924d882ddf98f0cecf47b1/tools/graph-maestro-source.mjs> .

@@ -90,3 +90,18 @@ unlock();
 await Promise.all([hold,slow,auto]);
 assert.deepEqual(calls,["running","autocomplete","facet"]);
 console.log("PASS autocomplete dispatch jumps ahead of earlier queued facet queries");
+
+const startupCalls = [];
+let unlockStartup;
+const startupHold = new Promise(resolve => { unlockStartup = resolve; });
+const firstInteractive = scheduler.scheduleMaestroQuery("https://startup.example/sparql","interactive",undefined,async()=>{
+  startupCalls.push("interactive-running"); await startupHold;
+},"light");
+const queuedFacet = scheduler.scheduleMaestroQuery("https://startup.example/sparql","facet",undefined,async()=>{startupCalls.push("facet");},"light");
+const restoredView = scheduler.scheduleMaestroQuery("https://startup.example/sparql","restored-view",undefined,async()=>{startupCalls.push("restored-view");},"light");
+assert.deepEqual(startupCalls,["interactive-running"]);
+unlockStartup();
+await Promise.all([firstInteractive,queuedFacet,restoredView]);
+assert.deepEqual(startupCalls,["interactive-running","restored-view","facet"]);
+assert.match(fs.readFileSync("src/lib/client-query-cache.ts","utf8"),/x-maestro-view-tab[\s\S]*x-maestro-query-priority.*restored-view/);
+console.log("PASS saved View-tab requests enter the foreground browser lane and highest-priority server queue");

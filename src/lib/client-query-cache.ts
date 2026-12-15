@@ -519,6 +519,7 @@ function refreshPendingQueueIndexes(): void {
 }
 function isBackgroundQuery(init?: RequestInit): boolean {
   const headers = new Headers(init?.headers);
+  if (headers.get("x-maestro-query-priority") === "restored-view") return false;
   const label = `${headers.get("x-maestro-debug-source") ?? ""} ${headers.get("x-maestro-debug-component") ?? ""}`.toLowerCase();
   return /count|alphabet|breadcrumb-preview|facet-load|facet-value|facet-page|classes|properties|roles|graphs/.test(label);
 }
@@ -657,6 +658,10 @@ let graphQueryIdentity="";
 export function setGraphQueryHealthScope(identity:string){if(identity!==graphQueryIdentity){graphQueryIdentity=identity;graphQueryScope++;}}
 const CONNECTIVITY_ERROR = /\b(?:ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EHOSTUNREACH|ENETUNREACH|UND_ERR_CONNECT_TIMEOUT|UND_ERR_HEADERS_TIMEOUT|UNABLE_TO_GET_ISSUER_CERT_LOCALLY|UNABLE_TO_VERIFY_LEAF_SIGNATURE|CERT_HAS_EXPIRED|ERR_TLS_[A-Z_]+)\b|connect(?:ion)? (?:timed? ?out|refused)|unable to get local issuer certificate/i;
 async function monitoredProxyFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const requestHeaders = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+  if (requestHeaders.get("x-maestro-view-tab")?.toLowerCase() === "view")
+    requestHeaders.set("x-maestro-query-priority", "restored-view");
+  init = { ...init, headers: requestHeaders };
   const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
   const body = typeof init?.body === "string" ? init.body : "";
   let fctXml = body;

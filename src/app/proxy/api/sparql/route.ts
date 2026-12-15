@@ -227,6 +227,7 @@ async function querySparqlTransport(endpoint: string, query: string, configuredT
   requestSignal?: AbortSignal, priorityOverride?: QueryPriority, bypassCache = false,
   personalRequest?: Request, authorization?: string, writing = false, maxResponseBytes?: number, accept = "application/sparql-results+json, application/json;q=0.9"): Promise<SparqlQueryResult> {
   const timeoutMs = configuredTimeoutMs ?? 20000;
+  const effectivePriority = priorityOverride ?? (personalRequest?.headers.get("x-maestro-query-priority") === "restored-view" ? "restored-view" : undefined);
   // A read has no local delivery deadline; writes retain their separate safety policy.
   const sparqlUrl = endpoint;
   const key = queryCacheKey("sparql", sparqlUrl.toString(), `${timeoutMs}\u0000${accept}\u0000${query}`);
@@ -251,7 +252,7 @@ async function querySparqlTransport(endpoint: string, query: string, configuredT
   const requestPromise = (async () => {
     await checkGraphServerDestination(sparqlUrl);
     const result = await withGraphServerSlot(
-      sparqlUrl, priorityOverride ?? (/\bCOUNT\s*\(|\bGROUP BY\b/i.test(query) ? "count" : "interactive"), requestSignal,
+      sparqlUrl, effectivePriority ?? (/\bCOUNT\s*\(|\bGROUP BY\b/i.test(query) ? "count" : "interactive"), requestSignal,
       () => traceVirtuosoDispatch(() => withUpstreamTransport(async () => {
       const writeDeadline = writing ? AbortSignal.timeout(timeoutMs) : undefined;
       const response = await (writing ? fetch : fetchVirtuosoRead)(sparqlUrl, {
@@ -272,7 +273,7 @@ async function querySparqlTransport(endpoint: string, query: string, configuredT
         return { responseText: message, response: new Response(message, { status: 413, headers: { "X-Maestro-Response-Limit": "exceeded" } }), key };
       }
       return { responseText, response, key };
-    }, requestSignal)), weightMaestroQuery(query, priorityOverride ?? (/\bCOUNT\s*\(|\bGROUP BY\b/i.test(query) ? "count" : "interactive")));
+    }, requestSignal)), weightMaestroQuery(query, effectivePriority ?? (/\bCOUNT\s*\(|\bGROUP BY\b/i.test(query) ? "count" : "interactive")));
     return result;
   })();
   if (!requestSignal && !authorization) inFlightSparqlRequests.set(pendingKey, requestPromise);

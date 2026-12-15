@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/3b435066c77399bc021829070268de441b0f605f/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/67563012d6c645cf9abbf715a65074ab150c7228/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/3b435066c77399bc021829070268de441b0f605f/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/3b435066c77399bc021829070268de441b0f605f> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/67563012d6c645cf9abbf715a65074ab150c7228/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/67563012d6c645cf9abbf715a65074ab150c7228> .
 
-<https://maestro.openlinksw.com/source/file/3b435066c77399bc021829070268de441b0f605f/src/lib/policy-registry.ts> a schema:SoftwareSourceCode ;
-  schema:name "policy-registry.ts" ;
-  maestro:sourcePath "src/lib/policy-registry.ts" ;
+<https://maestro.openlinksw.com/source/file/67563012d6c645cf9abbf715a65074ab150c7228/src/lib/proxy-debug-server.ts> a schema:SoftwareSourceCode ;
+  schema:name "proxy-debug-server.ts" ;
+  maestro:sourcePath "src/lib/proxy-debug-server.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/3b435066c77399bc021829070268de441b0f605f> ;
-  maestro:sha256 "3bf4ee5806b28c52f1156740619b1b77dbe959003f97f5e5143f52e2b9c94908" ;
-  maestro:byteLength "4179"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "18"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/3b435066c77399bc021829070268de441b0f605f/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/67563012d6c645cf9abbf715a65074ab150c7228> ;
+  maestro:sha256 "b2d45a48a7bd9a21dab7357a9db43a8f6acc8dba052776e198742f6c4017163a" ;
+  maestro:byteLength "2000"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "43"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/67563012d6c645cf9abbf715a65074ab150c7228/lib> .
 
-<https://maestro.openlinksw.com/source/directory/3b435066c77399bc021829070268de441b0f605f/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/3b435066c77399bc021829070268de441b0f605f/src/lib/policy-registry.ts> .
+<https://maestro.openlinksw.com/source/directory/67563012d6c645cf9abbf715a65074ab150c7228/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/67563012d6c645cf9abbf715a65074ab150c7228/src/lib/proxy-debug-server.ts> .

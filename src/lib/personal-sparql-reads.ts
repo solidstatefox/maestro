@@ -14,7 +14,7 @@ import type { DiscoveryResult } from "./app-lifecycle/view-discovery";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
 import { personalContext } from "@/lib/client-personal-sparql";
 import { personalShaclCacheScope } from "@/lib/shacl-prepared-cache";
-import { getOrLoadPolicyRegistry } from "@/lib/policy-registry";
+import { getOrLoadPerspectiveDiscovery } from "@/lib/perspective-discovery-cache";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 const SH = "http://www.w3.org/ns/shacl#";
@@ -176,9 +176,8 @@ export async function discoverViews(classes: string[], signal?: AbortSignal, que
   // query-specific population eligibility are deliberately handled separately.
   const personal = await personalContext();
   const declarationIdentity = JSON.stringify([personalShaclCacheScope(personal),personal.base,boundedLimit]);
-  const rows = await getOrLoadPolicyRegistry("query",declarationIdentity,"perspective-provider-declarations",
-    sharedSignal => personalSelect(graphs=>buildViewDiscoverySparql(graphs,boundedLimit), sharedSignal, operationClockId),
-    signal,"values",60_000);
+  const rows = await getOrLoadPerspectiveDiscovery("declarations:" + declarationIdentity, 60_000,
+    sharedSignal => personalSelect(graphs=>buildViewDiscoverySparql(graphs,boundedLimit), sharedSignal, operationClockId), signal);
   if (rows.length >= boundedLimit) throw new Error("Perspective discovery exceeded its bounded result size; eligibility is incomplete.");
   const byProvider = new Map<string, DiscoveredViewProvider>();
   const declarations = new Map<string, Set<string>>();

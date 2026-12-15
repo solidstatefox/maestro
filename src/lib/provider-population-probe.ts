@@ -10,6 +10,7 @@ import { browserLog } from "@/lib/maestro-client-logging";
 import { canonicalQueryIdentityXml } from "@/lib/query-identity";
 import { personalContext } from "@/lib/client-personal-sparql";
 import { personalShaclCacheScope } from "@/lib/shacl-prepared-cache";
+import { getOrLoadPerspectiveDiscovery } from "@/lib/perspective-discovery-cache";
 
 /** A shape-authored runtime must have at least one matching focus resource.
  * The same provider query stylesheet supplies the WHERE constraints as its
@@ -78,24 +79,6 @@ export async function probeProviderPopulation(
     personalShaclCacheScope(personal), personal.addr, addr,
     canonicalQueryIdentityXml(queryXml), providerUri, shapeUri, stylesheet,
   ]);
-  const now = Date.now();
-  const cached = populationProbeCache.get(key);
-  if (cached && cached.expiresAt > now) {
-    populationProbeCache.delete(key);
-    populationProbeCache.set(key, cached);
-    return cached.value;
-  }
-  if (cached) populationProbeCache.delete(key);
-  const value = await probeProviderPopulationUncached(queryXml, shapeUri, stylesheet, providerUri, signal, operationClockId);
-  signal?.throwIfAborted();
-  populationProbeCache.set(key, { value, expiresAt: now + (value ? 60_000 : 5_000) });
-  while (populationProbeCache.size > POPULATION_PROBE_CACHE_LIMIT)
-    populationProbeCache.delete(populationProbeCache.keys().next().value!);
-  return value;
-}
-
-function clearPopulationProbeCache() { populationProbeCache.clear(); }
-if (typeof window !== "undefined") {
-  window.addEventListener("maestro:personal-session-cleared", clearPopulationProbeCache);
-  window.addEventListener("maestro:auth-bootstrap-updated", clearPopulationProbeCache);
+  return getOrLoadPerspectiveDiscovery(`population:${key}`,value => value ? 60_000 : 5_000,
+    sharedSignal=>probeProviderPopulationUncached(queryXml,shapeUri,stylesheet,providerUri,sharedSignal,operationClockId),signal);
 }

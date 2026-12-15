@@ -4,6 +4,8 @@ import { GRAPH, resolveGraph } from "@/constants";
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
 import type { MaestroQueryScope } from "./app-lifecycle/query-view-ownership";
 import type { ProviderKind } from "@/lib/provider-catalog-xslt";
+import { getOrLoadPerspectiveDiscovery } from "@/lib/perspective-discovery-cache";
+import { personalShaclCacheScope } from "@/lib/shacl-prepared-cache";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
@@ -20,6 +22,7 @@ export async function readClientPolicyApprovals(uris: string[], signal?: AbortSi
   if (!distinct.length) return [];
   const ctx = await personalContext();
   const shapes = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`, otc = `${resolveGraph(GRAPH.OTC_TRANSCODERS, ctx.base)}`, status = `${resolveGraph(GRAPH.STATUS, ctx.base)}`;
+  const cacheScope = personalShaclCacheScope(ctx);
   const output = new Map<string,ClientApproval>();
   for (let offset = 0; offset < distinct.length; offset += 20) {
     const batch = distinct.slice(offset,offset+20);
@@ -34,7 +37,7 @@ export async function readClientPolicyApprovals(uris: string[], signal?: AbortSi
     ].map(([graph,type,flag])=>`{ GRAPH <${graph}> { ?policy <${MUI}widget> ?widget . ?widget a <${MUI}${type}> } BIND("${flag}" AS ?flag) }`);
     // Positive facts, not a wide Cartesian product of OPTIONAL joins.
     // Every branch remains correlated to the requested VALUES policy.
-    const rows = await selectPersonal(`SELECT DISTINCT ?policy ?assertion ?flag WHERE {
+    const query = `SELECT DISTINCT ?policy ?assertion ?flag WHERE {
       VALUES ?policy { ${batch.map(uri=>`<${uri}>`).join(" ")} }
       { { GRAPH <${status}> { ?policy <${MUI}status> ?assertion } }
       UNION ${flags.join(" UNION ")}
@@ -51,7 +54,9 @@ export async function readClientPolicyApprovals(uris: string[], signal?: AbortSi
         }
         BIND("curated" AS ?flag)
       } }
-    }`,ctx,signal,requestSource,"view",scope ?? {tab:"personal",ribbon:"session"},undefined,undefined,operationClockId);
+    }`;
+    const rows = await getOrLoadPerspectiveDiscovery(`approvals:${cacheScope}:${batch.slice().sort().join("|")}`,60_000,
+      sharedSignal=>selectPersonal(query,ctx,sharedSignal,requestSource,"view",scope ?? {tab:"personal",ribbon:"session"},undefined,undefined,operationClockId),signal);
     for (const uri of batch) {
       const matches = rows.filter(row => row.policy?.value===uri);
       const present = (key:string) => matches.some(row => row.flag?.value === key);

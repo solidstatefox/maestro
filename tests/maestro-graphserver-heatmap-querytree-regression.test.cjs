@@ -9,7 +9,11 @@ test('Graph status observations are private graph RDF and use existing SPARQL tr
   const store = source('src/lib/client-graph-server-status-history.ts');
   const constants = source('src/lib/graph-context.ts');
   assert.match(constants, /GRAPH_SERVER_STATUS_GRAPH_SUFFIX = "\/graph\/server-status"/);
-  assert.match(store, /updatePersonal\(`INSERT DATA \{ GRAPH/);
+  assert.match(store, /writePersonalObservationOperation/);
+  assert.doesNotMatch(store, /updatePersonal/);
+  const proxy=source('src/app/proxy/api/sparql/route.ts');
+  assert.match(proxy, /recordGraphServerStatusBatch/);
+  assert.match(proxy, /GRAPH.SERVER_STATUS/);
   assert.match(store, /selectPersonal\(`SELECT \?endpoint \?at \?state \?code/);
   assert.match(store, /GRAPH_SERVER_STATUS_ENDPOINT/);
   assert.doesNotMatch(store, /\/(?:proxy|api)\/api\/(?:status|graph-server-history)/);

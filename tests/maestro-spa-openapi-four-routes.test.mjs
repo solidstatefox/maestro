@@ -48,9 +48,17 @@ test('browser-side providers and OTC workflows no longer invoke Maestro RPC',()=
     'src/canvas/utils/workspace-controller.tsx'];
   for(const path of paths){const code=read(path);assert.doesNotMatch(code,/\/proxy\/api\/forward|service\?service=maestro/,path);}
 });
-test('original SPARQL policy bookmark gate is supplied by browser status transitions',()=>{
-  assert.match(read('src/lib/client-personal-sparql.ts'),/bookmarkQueryXml/);
-  assert.match(read('src/lib/client-status-writes.ts'),/signal, queryXml\)/);
+test('Record observation and Status RDF writes are proxy-owned typed operations',()=>{
+  const client=read('src/lib/client-status-writes.ts');
+  const personal=read('src/lib/client-personal-sparql.ts');
+  const proxy=read('src/app/proxy/api/sparql/route.ts');
+  assert.match(personal,/writePersonalObservationOperation/);
+  assert.match(client,/writePersonalObservationOperation/);
+  assert.doesNotMatch(client,/updatePersonal|selectPersonal|statusTransitionUpdate/);
+  assert.match(proxy,/body\\?\\.observationOperation/);
+  assert.match(proxy,/statusTransitionUpdate/);
+  assert.match(proxy,/recordLocatedPage/);
+  assert.match(client,/bookmarkQueryXml|queryXml/);
 });
 
 test('SPARQL remains the same route, with bounded autocomplete priority for rank and timeout',()=>{

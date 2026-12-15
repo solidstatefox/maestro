@@ -9,6 +9,8 @@ import { weightMaestroQuery } from "@/lib/graph-server-query-scheduler";
 import { withProxyQueryTelemetry } from "@/lib/proxy-query-telemetry";
 import { traceVirtuosoDispatch } from "@/lib/proxy-query-events";
 import { createHash } from "node:crypto";
+import { isIP } from "node:net";
+import { recordUriObservations } from "@/lib/uri-registry";
 import { canonicalQueryIdentityXml } from "@/lib/query-identity";
 import { cloneFctListStatusView } from "@/lib/fct-status-projection";
 import { verifyApprovalBookmark, readPolicyApprovals } from "@/lib/policy-approval-store";
@@ -52,6 +54,45 @@ function parseResults(text: string): SparqlJsonResults | null {
     return parsed;
   } catch {
     return null;
+  }
+}
+
+async function recordFctUriObservations(
+  rows: Array<Record<string, SparqlBindingTerm>>,
+  endpoint: string,
+  request: Request,
+): Promise<void> {
+  const unique = new Map<string, boolean>();
+  for (const row of rows) {
+    for (const term of Object.values(row)) {
+      if (term?.type !== "uri" || !term.value || term.value.length > 8192 ||
+          !/^[a-z][a-z0-9+.-]*:/i.test(term.value) ||
+          /[\u0000-\u0020<>"{}|\\\x60]/.test(term.value)) continue;
+      const namedGraph = /^(?:graph|ggg):\/\//i.test(term.value);
+      unique.set(term.value, Boolean(unique.get(term.value) || namedGraph));
+      if (unique.size >= 2000) break;
+    }
+    if (unique.size >= 2000) break;
+  }
+  if (!unique.size) return;
+  const trustProxy = /^(1|true|yes)$/i.test(process.env.MAESTRO_TRUST_PROXY_HEADERS ?? "");
+  const forwardedIp = trustProxy
+    ? (request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+       request.headers.get("x-real-ip")?.trim() || "")
+    : "";
+  const normalizedIp = forwardedIp.replace(/^\[|\]$/g, "").replace(/^::ffff:/i, "");
+  const clientIp = isIP(normalizedIp) ? normalizedIp : "unknown";
+  try {
+    await recordUriObservations({
+      observations: [...unique].map(([uri, isNamedGraph]) => ({ uri, isNamedGraph })),
+      quadStore: endpoint,
+      clientIp,
+    });
+  } catch (error) {
+    // URI telemetry must never turn a successful FCT query into a failed result.
+    proxyLog("warn", "fct.uri-observations.failed", {
+      errorName: error instanceof Error ? error.name : "UnknownError",
+    });
   }
 }
 
@@ -1426,6 +1467,7 @@ async function handlePost(request: Request) {
         return fctUpstreamFailure("describe", response, text, activeQuery, executionEndpoint, 502,
           error instanceof Error ? error.message : "Invalid DESCRIBE response");
       }
+      await recordFctUriObservations(bindings, endpoint.url, request);
       // Do not mistake a size-capped subgraph for a complete SHACL document.
       // No partial answer or cache entry is allowed to masquerade as source.
       if (compiled.describeExpanded && (partial || bindings.length > (compiled.describeMaxTriples ?? 0)))
@@ -1477,6 +1519,7 @@ async function handlePost(request: Request) {
       partial ? undefined : 502, partial ? "No usable result set delivered by graph server" : "Invalid SPARQL Results JSON returned by graph server");
     let bindings = parsed?.results?.bindings ?? [];
     let vars = parsed?.head?.vars ?? [];
+    await recordFctUriObservations(bindings, endpoint.url, request);
     if (!hasStatusConstraints && !isValidate && response.status === 200 && !partial) setQueryCache(key, text);
     const labels = partial || countOnly || compiled.view === FCT_VIEW_TYPES.VALIDATE || (compiled.view === FCT_VIEW_TYPES.LIST_VALUES || compiled.view === FCT_VIEW_TYPES.MERGE_VALUES) ||
       (compiled.graphOnly && compiled.view === FCT_VIEW_TYPES.GRAPHS && /<view\b[^>]*\brecord=["']yes["']/i.test(queryXml))

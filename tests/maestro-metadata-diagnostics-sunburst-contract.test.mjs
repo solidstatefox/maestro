@@ -70,3 +70,25 @@ test("Both Sunburst XSLT providers preserve the approved label contract and hier
     assert.match(ttl, /aria-label=/);
   }
 });
+
+
+test("Graph Server metadata writes every discovery batch under one stable metadataDigest", () => {
+  const metadata = read("src/lib/server-metadata.ts");
+  assert.match(metadata, /const metadataDigest = await digestText\(endpoint \+ "\\n" \+ discoveredAt\)/);
+  assert.match(metadata, /onCheckpoint\?: \(metadata: GraphServerMetadata\) => Promise<void>/);
+  assert.match(metadata, /await persistCheckpoint\(\[\]\)/);
+  assert.match(metadata, /await persistCheckpoint\(completed\)/);
+  assert.match(metadata, /registryEntries: \[\.\.\.registryEntries\]/);
+  assert.doesNotMatch(metadata, /digestText\(JSON\.stringify\(payload\)\)/);
+  assert.match(metadata, /metadataDigest identifies the discovery run/);
+});
+
+test("Graph Server BIF recovery queries only missing registry indexes and details", () => {
+  const metadata = read("src/lib/server-metadata.ts");
+  assert.match(metadata, /const missingRegistry = Array\.from\(\{length: count!\}/);
+  assert.match(metadata, /\.filter\(index => !registry\.has\(index\)\)/);
+  assert.match(metadata, /bifMetadataQuery\(indices,group\.metadataLength,group\.aliasCount\)/);
+  assert.match(metadata, /Targeted BIF metadata lookup did not return index/);
+  assert.match(metadata, /hydrateMissingBifEntries\(metadata, options\)/);
+  assert.match(metadata, /if \(!metadata\.bif\.complete && metadata\.bif\.registryFunctionCount !== undefined\)/);
+});

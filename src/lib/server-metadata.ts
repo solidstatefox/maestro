@@ -989,7 +989,10 @@ async function hydrateMissingBifEntries(metadata: GraphServerMetadata, options: 
   const signal = options.signal ?? new AbortController().signal;
   const transport = options.transport ?? attributedSparqlFetch;
   const scope = options.scope ?? {tab:"view" as const,ribbon:"perspectives" as const};
-  const batchSize = 32;
+  // A lookup repairs each hole independently. This keeps the configured retry
+  // count scoped to the one missing registry index rather than replaying a
+  // multi-index request (and refetching already successful pieces).
+  const batchSize = 1;
   const persist = async () => {
     signal.throwIfAborted();
     const nextResponseDigest = responseDigests.length

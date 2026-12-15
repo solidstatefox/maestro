@@ -659,7 +659,7 @@ function entityRankOrder(term: SparqlTerm, serverProfile?: GraphServerCompilerPr
 
 function fullTextPatterns(searchText: string, textProperty: string | undefined, exact: boolean, typeFilter: string, rootBinding: string, iriContext: FctIriContext, builder: SparqlBuilder): SparqlPattern[] | null {
   const textObject = variable(fctTextValueVar(rootBinding).slice(1));
-  const plan = builder.buildTextSearch(searchText, `?${textObject.name}`);
+  const plan = builder.buildTextSearch(searchText, fctTextValueVar(rootBinding));
   const strategy = plan.kind === "virtuoso" ? "virtuoso-bif" : "portable-substring";
   const search = plan.kind === "virtuoso" ? searchTerms(plan.searchText) : null;
   const tokens = plan.tokens;

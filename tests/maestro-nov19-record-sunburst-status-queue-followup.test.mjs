@@ -85,7 +85,8 @@ test('Status header has text and reads both ODS and remote proxy dispatch clocks
   assert.match(personal,/if \(!signal\) throw new Error/);
   const history = source('src/lib/client-graph-server-status-history.ts');
   assert.match(history, /"client-graph-server-status-history:operation"/);
-  assert.match(history, /"urn:maestro:component:graph-server-status-history"/);
+  assert.match(history, /"client-graph-server-status-history:operation"/);
+  assert.match(personal, /requestSource\.includes\("graph-server-status-history"\)/);
   const transport = source('src/lib/client-personal-request.ts');
   assert.match(transport, /await \(observation \? fetchObservedInitialization\(input,scoped\.init,transport,observation\) : transport\(input,scoped\.init\)\)/);
   assert.match(client, /selectPersonal\(countQuery, ctx, signal, "status-facet-count",\s*"view",\s*\{tab:"shared",ribbon:"query"\}\)/);

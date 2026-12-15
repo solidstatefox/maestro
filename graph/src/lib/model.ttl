@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/0370b52972b9adf8fb86ffd2cd1ff9793f799b91/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/330d537d834c05117ec57d433931c57ae179087f/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/0370b52972b9adf8fb86ffd2cd1ff9793f799b91/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/0370b52972b9adf8fb86ffd2cd1ff9793f799b91> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/330d537d834c05117ec57d433931c57ae179087f/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/330d537d834c05117ec57d433931c57ae179087f> .
 
-<https://maestro.openlinksw.com/source/file/0370b52972b9adf8fb86ffd2cd1ff9793f799b91/src/lib/digest-auth.ts> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/330d537d834c05117ec57d433931c57ae179087f/src/lib/digest-auth.ts> a schema:SoftwareSourceCode ;
   schema:name "digest-auth.ts" ;
   maestro:sourcePath "src/lib/digest-auth.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/0370b52972b9adf8fb86ffd2cd1ff9793f799b91> ;
-  maestro:sha256 "7b950ae7914dafddb3a94946cd9bb40ce5f7594916be68776d9f264678cc7ec5" ;
-  maestro:byteLength "6009"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/330d537d834c05117ec57d433931c57ae179087f> ;
+  maestro:sha256 "a6389f7dd85a3c26e828caf9964337c74102cb695a8c4d36e287ed67576cdb59" ;
+  maestro:byteLength "6007"^^<http://www.w3.org/2001/XMLSchema#integer> ;
   maestro:lineCount "86"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/0370b52972b9adf8fb86ffd2cd1ff9793f799b91/lib> .
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/330d537d834c05117ec57d433931c57ae179087f/lib> .
 
-<https://maestro.openlinksw.com/source/directory/0370b52972b9adf8fb86ffd2cd1ff9793f799b91/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/0370b52972b9adf8fb86ffd2cd1ff9793f799b91/src/lib/digest-auth.ts> .
+<https://maestro.openlinksw.com/source/directory/330d537d834c05117ec57d433931c57ae179087f/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/330d537d834c05117ec57d433931c57ae179087f/src/lib/digest-auth.ts> .

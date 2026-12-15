@@ -17,6 +17,10 @@ export function setUriLabelQueryAddr(addr: string) {
   const next = addr.trim();
   if (subjectStatusAddr !== next) { subjectStatusAddr = next; publishUriLabels(); }
 }
+
+/** Backwards-compatible export for a previously emitted Turbopack client chunk. */
+export const setObservationQueryAddr = setUriLabelQueryAddr;
+
 function publishUriLabels() { uriLabelRevision++; for (const listener of uriLabelListeners) listener(); }
 let sharedUriLabelLanguage = "";
 function setSharedUriLabelLanguage(language: string) {

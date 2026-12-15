@@ -30,13 +30,15 @@ test('Record service XSLT uses browser SaxonJS only, with asynchronous evaluatio
   assert.match(caller, /const transformed\s*=\s*await executeServiceXslt\(/);
 });
 
-test('query transport remains native while telemetry and observations are registered OpenAPI operations', () => {
+test('query and URI observations use FCT while query telemetry remains an OpenAPI operation', () => {
   for (const name of ['service', 'fct', 'sparql']) {
     assert.match(read(`src/app/proxy/api/${name}/route.ts`), /export (?:async )?function (?:GET|POST|PUT|PATCH|DELETE)|export const (?:GET|POST|PUT|PATCH|DELETE)/);
   }
   const service = read('src/app/proxy/api/service/route.ts');
   assert.match(service, /subscribeQueryEvents/);
-  assert.match(service, /recordUriObservations/);
+  assert.doesNotMatch(service, /recordUriObservations|processUriObservationBatch/);
+  assert.match(read('src/app/proxy/api/fct/route.ts'), /recordFctUriObservations/);
   assert.match(read('src/lib/openapi-registry.ts'), /courtesyGraphServers/);
+  assert.doesNotMatch(read('src/lib/openapi-registry.ts'), /recordUriObservations|uri-observations/);
   assert.doesNotMatch(read('src/lib/client-query-events.ts'), /\/proxy\/api\/events\?id=/);
 });

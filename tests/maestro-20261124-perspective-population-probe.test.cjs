@@ -27,6 +27,7 @@ function fixture(fetch, overrides={}) {
   '@/lib/sparql-read-guard':guard,
   '@/lib/maestro-client-logging':{browserLog:{warn:(...args)=>logs.push(args)}},
   '@/lib/query-identity':{canonicalQueryIdentityXml:xml=>xml},
+  '@/lib/perspective-discovery-cache':{getOrLoadPerspectiveDiscovery:(_key,_ttl,loader,signal)=>loader(signal)},
   '@/lib/client-personal-sparql':{personalContext:async()=>({base:'http://example.org/personal',addr})},
   '@/lib/shacl-prepared-cache':{personalShaclCacheScope:()=> 'test-session'},
   ...overrides,

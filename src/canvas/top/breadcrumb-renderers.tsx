@@ -255,7 +255,7 @@ function renderRootBreadcrumb(tableHeader = false, presentationStyle?: CSSProper
                 >
                   <span className="max-w-32 truncate">
   <em>
-  {fctExamplePrefix(rootUriValues)} 
+  {fctExamplePrefix(rootUriValues)}{" "}
   {ellipsize(breadcrumbPreviewSummaries["query-root"].label || "—", 28)}{breadcrumbBadgeMode === "classes" ? "" : rootBadgePossessive}
 </em>
 </span>

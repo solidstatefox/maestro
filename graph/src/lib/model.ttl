@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/cbd4cdc160c9a768376cb02128fdcbe8dfddad2e/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/3185a16cd4bf9218a767ad2272f2180942b19be9/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/cbd4cdc160c9a768376cb02128fdcbe8dfddad2e/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/cbd4cdc160c9a768376cb02128fdcbe8dfddad2e> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/3185a16cd4bf9218a767ad2272f2180942b19be9/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/3185a16cd4bf9218a767ad2272f2180942b19be9> .
 
-<https://maestro.openlinksw.com/source/file/cbd4cdc160c9a768376cb02128fdcbe8dfddad2e/src/lib/client-status-writes.ts> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/3185a16cd4bf9218a767ad2272f2180942b19be9/src/lib/client-status-writes.ts> a schema:SoftwareSourceCode ;
   schema:name "client-status-writes.ts" ;
   maestro:sourcePath "src/lib/client-status-writes.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/cbd4cdc160c9a768376cb02128fdcbe8dfddad2e> ;
-  maestro:sha256 "7fb30a52f589c5a0a994a38bbccff50632a1ec26861b325e8237f7a0570a6426" ;
-  maestro:byteLength "2447"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/3185a16cd4bf9218a767ad2272f2180942b19be9> ;
+  maestro:sha256 "a795b4e92c8bc11dc6f64ccbbbdc7f53bd6fd083977d8ad215e27993919eef99" ;
+  maestro:byteLength "2435"^^<http://www.w3.org/2001/XMLSchema#integer> ;
   maestro:lineCount "51"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/cbd4cdc160c9a768376cb02128fdcbe8dfddad2e/lib> .
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/3185a16cd4bf9218a767ad2272f2180942b19be9/lib> .
 
-<https://maestro.openlinksw.com/source/directory/cbd4cdc160c9a768376cb02128fdcbe8dfddad2e/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/cbd4cdc160c9a768376cb02128fdcbe8dfddad2e/src/lib/client-status-writes.ts> .
+<https://maestro.openlinksw.com/source/directory/3185a16cd4bf9218a767ad2272f2180942b19be9/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/3185a16cd4bf9218a767ad2272f2180942b19be9/src/lib/client-status-writes.ts> .

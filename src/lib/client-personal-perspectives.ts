@@ -69,7 +69,9 @@ export async function discoverClientPerspectives(classes: string[], signal?: Abo
   const shapes = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`, ontology = `${resolveGraph(GRAPH.ONTOLOGY_CACHE, ctx.base)}`;
   const identity = JSON.stringify([personalShaclCacheScope(ctx),ctx.base,requested,additional,queryXml]);
   const rows = await getOrLoadPolicyRegistry("query",identity,"personal-perspective-provider-rows",async sharedSignal=>{
-    const accepted = requested.length ? await acceptedPerspectiveClasses(ctx,ontology,requested,sharedSignal) : [];
+    const acceptedIdentity = JSON.stringify([personalShaclCacheScope(ctx),ctx.base,ontology,requested]);
+    const accepted = requested.length ? await getOrLoadPolicyRegistry("query",acceptedIdentity,"accepted-perspective-classes",
+      sharedSignal => acceptedPerspectiveClasses(ctx,ontology,requested,sharedSignal),sharedSignal) : [];
     return selectPersonal(`PREFIX mui: <${MUI}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
     SELECT DISTINCT ?provider ?kind ?label ?stylesheet WHERE {
       GRAPH <${shapes}> {
@@ -111,7 +113,9 @@ export async function discoverMatchedClientPerspectives(
   const shapes = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`, ontology = `${resolveGraph(GRAPH.ONTOLOGY_CACHE, ctx.base)}`;
   const candidateIdentity = JSON.stringify([personalShaclCacheScope(ctx),ctx.base,record,history??"",requested,contextual,queryXml]);
   const providers = await getOrLoadPolicyRegistry("record",candidateIdentity,"record-matched-perspective-candidates",async sharedSignal=>{
-    const accepted = requested.length ? await acceptedPerspectiveClasses(ctx, ontology, requested, sharedSignal) : [];
+    const acceptedIdentity = JSON.stringify([personalShaclCacheScope(ctx),ctx.base,ontology,requested]);
+    const accepted = requested.length ? await getOrLoadPolicyRegistry("query",acceptedIdentity,"accepted-perspective-classes",
+      sharedSignal => acceptedPerspectiveClasses(ctx,ontology,requested,sharedSignal),sharedSignal) : [];
     const candidates = requested.length ? await selectPersonal(`PREFIX mui: <${MUI}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
     SELECT DISTINCT ?provider ?kind ?target ?stylesheet WHERE { GRAPH <${shapes}> {
       ?provider a mui:Provider ; mui:perspectiveKind ?kind ; mui:widget ?template ; mui:accepts ?input .

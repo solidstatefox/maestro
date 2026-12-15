@@ -351,6 +351,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                   componentUrn={`urn:maestro:component:personal-tag-cloud:${encodeURIComponent(widgetKey)}`}
                   selected={boundNode} busy={widget.loading} error={widget.error}
                   foregroundCoordinator={workspace.foregroundCoordinator}
+                  foregroundOwner={workspace.foregroundOwner}
                   foregroundGeneration={workspace.foregroundGeneration}
                   foregroundReady={endpointReadyForQuery} />
               )}

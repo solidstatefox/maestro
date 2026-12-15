@@ -7,10 +7,9 @@ import type { FctQueryTree, FctQueryNode } from "@/lib/fct-query-api";
 import { serializeFctQuery } from "@/lib/fct-query-api";
 import { MaestroProviderHost } from "@/components/ui/maestro-provider-host";
 import { useFacetProviderRendered } from "@/canvas/diagnostics/facet-provider-progress";
-import type { MaestroQueryViewCoordinator } from "@/lib/app-lifecycle/query-view-ownership";
+import type { MaestroQueryScope, MaestroQueryViewCoordinator } from "@/lib/app-lifecycle/query-view-ownership";
 
 const FCT_NS = "http://openlinksw.com/services/facets/1.0";
-const PERSONAL_FACET_SCOPE = {tab:"browse",ribbon:"browse"} as const;
 const escapeXml = (value: string) => value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;");
 
 /** Adapt the already parsed FCT response rows back to the FCT XML boundary.
@@ -35,7 +34,7 @@ function facetResultsXml(values: readonly FctResult[]): string {
 }
 
 export function PersonalTagCloud({ property, values, tree, selected, busy, error, stylesheet, providerUri,
-  componentUrn, foregroundCoordinator, foregroundGeneration, foregroundReady }: {
+  componentUrn, foregroundCoordinator, foregroundOwner, foregroundGeneration, foregroundReady }: {
   property: string;
   values: FctResult[];
   tree: FctQueryTree;
@@ -46,6 +45,7 @@ export function PersonalTagCloud({ property, values, tree, selected, busy, error
   providerUri: string;
   componentUrn: string;
   foregroundCoordinator: MaestroQueryViewCoordinator;
+  foregroundOwner: MaestroQueryScope;
   foregroundGeneration: number;
   foregroundReady: boolean;
 }) {
@@ -73,6 +73,6 @@ export function PersonalTagCloud({ property, values, tree, selected, busy, error
     foregroundGeneration={foregroundGeneration}
     foregroundReady={foregroundReady}
     onRendered={onRendered}
-    scope={PERSONAL_FACET_SCOPE}
+    scope={foregroundOwner}
   />;
 }

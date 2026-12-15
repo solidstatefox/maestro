@@ -1,5 +1,6 @@
-import { getActorQueryAuthority, runActorQuery } from "./app-lifecycle/actor-query-authority";
 "use client";
+
+import { getActorQueryAuthority, runActorQuery } from "./app-lifecycle/actor-query-authority";
 type ContextKind="query"|"record"|"policy";type Bucket="values"|"providers";
 type CacheValue={value:unknown;expiresAt:number};
 type Node={kind:ContextKind;identity:string;values:Map<string,CacheValue>;providers:Map<string,CacheValue>};

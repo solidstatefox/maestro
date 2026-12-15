@@ -133,7 +133,9 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
       if(!allowTripleOptions)return [];
       const directives:SparqlBuilderDirective[]=[];
       const inference=(attributes.inference??"").trim();
-      if(inference&&inference.toLowerCase()!=="none"&&(caps?.customInferenceRuleSets||caps?.inferenceRuleSets.includes(inference)))
+      // Generic custom-ruleset support does not prove that this particular IRI is installed.
+      // Only emit the directive when endpoint discovery explicitly lists the requested ruleset.
+      if(inference&&inference.toLowerCase()!=="none"&&caps?.inferenceRuleSets.includes(inference))
         directives.push({name:"input:inference",value:inference});
       const sameAs=attributes.same_as;
       if(isVirtuosoSameAs(sameAs)&&sameAs!==VirtuosoSameAs.Off&&caps?.sameAsValues.includes(sameAs))
@@ -144,7 +146,7 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
       if(!allowVendorDirectives)return [];
       const directives:SparqlBuilderDirective[]=[];
       const inference=(attributes.inference??"").trim();
-      if(inference&&inference.toLowerCase()!=="none"&&(caps?.customInferenceRuleSets||caps?.inferenceRuleSets.includes(inference)))
+      if(inference&&inference.toLowerCase()!=="none"&&caps?.inferenceRuleSets.includes(inference))
         directives.push({name:"input:inference",value:inference});
       const sameAs=attributes["same-as"];
       if(isVirtuosoSameAs(sameAs)&&sameAs!==VirtuosoSameAs.Off&&caps?.sameAsValues.includes(sameAs))

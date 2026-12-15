@@ -77,7 +77,7 @@ test('History and Status avoid unchanged writes and use operation-owned clocks',
   assert.match(proxy,/INSERT \{ GRAPH/);
   assert.match(status,/createMaestroOperationClock\(\)/);
   assert.match(mutation,/operationClockId/);
-  assert.match(status,/operationClock\.id/);
+  assert.match(status,/operationClock: operationClock \\?\\? undefined/);
   assert.doesNotMatch(controller,/resetMaestroQueryExecutionClocks|resetMaestroQueryExecutionScope/);
 });
 

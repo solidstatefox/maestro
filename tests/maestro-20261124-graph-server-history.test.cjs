@@ -11,7 +11,7 @@ function fixture(){
   const code=ts.transpileModule(source('src/lib/client-graph-server-status-history.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
   const m={exports:{}};
   const context={module:m,exports:m.exports,URL,Date,crypto:require('node:crypto').webcrypto,window:{dispatchEvent:e=>events.push(e)},CustomEvent:class{constructor(type,opts){this.type=type;this.detail=opts.detail;}},require(name){
-    if(name==='@/lib/client-personal-sparql')return {personalContext:async()=>ctx,updatePersonal:async(q,requestSignal,_b,_source,session)=>{assert.equal(requestSignal,signal);assert.equal(session,ctx.session);updates.push(q);if(fail)throw Error('store unavailable');},selectPersonal:async(q)=>{reads.push(q);return [{endpoint:{value:'https://personal.example/sparql'},at:{value:'2026-11-24T10:00:00Z'},state:{value:'ok'},code:{value:'200'}},{endpoint:{value:'https://public.example/sparql'},at:{value:'2026-11-24T11:00:00Z'},state:{value:'unreachable'}}];}};
+    if(name==='@/lib/client-personal-sparql')return {personalContext:async()=>ctx,writePersonalObservationOperation:async(operation,requestSignal,_bookmark,_source,_clock,session,scope)=>{assert.equal(requestSignal,signal);assert.equal(session,ctx.session);assert.equal(scope,null);updates.push(operation);if(fail)throw Error('store unavailable');},selectPersonal:async(q)=>{reads.push(q);return [{endpoint:{value:'https://personal.example/sparql'},at:{value:'2026-11-24T10:00:00Z'},state:{value:'ok'},code:{value:'200'}},{endpoint:{value:'https://public.example/sparql'},at:{value:'2026-11-24T11:00:00Z'},state:{value:'unreachable'}}];}};
     if(name==='@/lib/graph-server-directory')return {validGraphServerUrl:s=>{try{const u=new URL(s);return ['http:','https:'].includes(u.protocol)?u.href:null;}catch{return null;}}};
     if(name==='@/lib/graph-context')return {graphServerStatusGraph:b=>b+'/graph/server-status'};
     if(name==='@/lib/maestro-storage')return {initializeMaestroStorage:async()=>{},maestroStorageGet:k=>memory.get(k),maestroStorageSet:(k,v)=>memory.set(k,v)};
@@ -26,12 +26,12 @@ test('status transition persists timestamp, actual HTTP code and event type; fai
   await assert.rejects(f.api.recordGraphServerStatusObservation(endpoint,{state:'ok',status:200},at,f.signal),/store unavailable/);
   const queued=JSON.parse([...f.memory.values()][0]);assert.equal(queued.length,1);assert.equal(queued[0].created,'2026-11-24T10:00:00.000Z');
   f.fail(false);await f.api.retryGraphServerStatusObservations(f.signal);
-  assert.equal(f.updates[0],f.updates[1]);assert.match(f.updates[1],/healthState> "ok"/);assert.match(f.updates[1],/httpStatus> "200"/);
+  assert.deepEqual(f.updates[0],f.updates[1]);assert.equal(f.updates[1].type,'recordGraphServerStatusBatch');assert.equal(f.updates[1].observations[0].state,'ok');assert.equal(f.updates[1].observations[0].status,200);
   assert.equal(JSON.parse([...f.memory.values()][0]).length,0);
   await f.api.recordGraphServerStatusObservation(endpoint,{state:'ok',status:200},at+1,f.signal);
   assert.equal(f.updates.length,2);
   await f.api.recordGraphServerStatusObservation(endpoint,{state:'degraded',status:null},at+2,f.signal);
-  assert.match(f.updates[2],/noHttpResponse> true/);assert.doesNotMatch(f.updates[2],/httpStatus> "0"/);
+  assert.equal(f.updates[2].observations[0].status,null);assert.equal(f.updates[2].type,'recordGraphServerStatusBatch');
   await f.api.recordGraphServerStatusObservation(endpoint,{state:'ok',status:200},at+3,f.signal);assert.equal(f.updates.length,4);
 });
 test('one private RDF read retrieves observations for all cards; daily colors reflect actual upstream evidence',async()=>{

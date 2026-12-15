@@ -100,6 +100,10 @@ check('writePersonalObservationOperation' in read('src/lib/client-status-writes.
       'updatePersonal(' not in read('src/lib/client-status-writes.ts') and
       'statusTransitionUpdate' not in read('src/lib/client-status-writes.ts'),
       'browser sends typed Record status intents without SPARQL updates')
+check('recordGraphServerStatusBatch' in read('src/app/proxy/api/sparql/route.ts') and
+      'writePersonalObservationOperation' in read('src/lib/client-graph-server-status-history.ts') and
+      'updatePersonal(' not in read('src/lib/client-graph-server-status-history.ts'),
+      'graph-server health observations are proxy-owned')
 check('state: "preparing" | "queued" | "active"' in read('src/lib/client-query-cache.ts'),
       'proxy request preparation is not mislabeled as a queued request')
 scripts = json.loads(read('package.json'))['scripts']

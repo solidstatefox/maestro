@@ -44,16 +44,19 @@ test("QLever probe uses the documented POST content negotiation, not cmd=stats",
 
 test("Sheet discovers Hydra mappings with ASK and persists endpoint-specific values", () => {
   const helper = read("src/lib/graph-server-url-parameters.ts");
-  const sheet = read("src/canvas/sheet/settings-pane.tsx");
+  const appbar = read("src/canvas/top/appbar-pane.tsx");
+  const button = read("src/canvas/top/graph-server-url-parameters-button.tsx");
   const client = read("src/lib/client-query-cache.ts");
   const transport = read("src/app/proxy/api/sparql/route.ts");
   assert.match(helper, /askPersonal\(/);
   assert.match(helper, /if \(!ask\) return null/);
   assert.match(helper, /maestroStorageGetPersistent/);
   assert.match(helper, /maestroStorageSetPersistent/);
-  assert.match(sheet, /graphServerUrlParameters && graphServerUrlParameters\.mappings\.length > 0/);
-  assert.match(sheet, /Configure URL Parameters/);
-  assert.match(sheet, /writeGraphServerUrlParameterSettings\(next\)/);
+  assert.match(appbar, /GraphServerUrlParametersButton endpoint=\{activeGraphServer\.url\}/);
+  assert.match(button, /if \(!settings \|\| settings\.mappings\.length === 0\) return null/);
+  assert.match(button, /Configure URL Parameters/);
+  assert.match(button, /writeGraphServerUrlParameterSettings\(next\)/);
   assert.match(client, /applyGraphServerUrlParametersToRequestBody/);
+  assert.match(client, /const address = \/<query/);
   assert.match(transport, /!new URL\(sparqlUrl\)\.searchParams\.has\("timeout"\)/);
 });

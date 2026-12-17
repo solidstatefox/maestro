@@ -41,7 +41,7 @@ test('FCT compiler consumes the selected Sheet profile and has portable text/exc
  assert.match(transport,/x-maestro-graph-server-profile/);
  const route=read('src/app/proxy/api/fct/route.ts');
  assert.match(route,/x-maestro-graph-server-profile/);
- assert.match(route,/serverProfile\);/);
+ assert.match(route,/serverProfile, classTreeOverride\);/);
  assert.match(route,/"X-Maestro-Compiler-Profile": serverProfile \? "accepted" : "missing"/);
  assert.match(transport,/"maestro-compiler-profile-delivery"/);
  const sheet=read('src/canvas/sheet/settings-pane.tsx');

@@ -81,8 +81,8 @@ export function replaceCourtesyGraphServers(digest: string, entries: readonly En
   return save(buildCourtesyGraphServerDirectory(digest, entries));
 }
 
-const PERSONAL_DIRECTORY_PREDICATE = "urn:maestro:graph-server:d";
-const PERSONAL_DIRECTORY_DIGEST_PREDICATE = "urn:maestro:graph-server:dd";
+const PERSONAL_DIRECTORY_PREDICATE = "urn:maestro:graph-server:directory";
+const PERSONAL_DIRECTORY_DIGEST_PREDICATE = "urn:maestro:graph-server:directoryDigest";
 const PERSONAL_DIRECTORY_SCOPE = { tab: "view", ribbon: "perspectives" } as const;
 function personalDirectorySubject(base: string): string {
   return resolveGraph(GRAPH.GRAPH_SERVERS, base) + "#courtesy-directory";

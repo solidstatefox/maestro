@@ -71,7 +71,7 @@ export function ErrorDetails({ error, prefix, className, onRetry, verbatim = fal
         <Popover.Popup className="w-[min(36rem,calc(100vw-2rem))] rounded-lg border bg-popover p-3 text-popover-foreground shadow-xl outline-none">
           <div className="mb-2 flex items-start justify-between gap-2">
             <strong className="min-w-0 text-sm">{prefix ? `${prefix}: ${summary}` : summary}</strong>
-            <div className="flex shrink-0 items-center gap-1" aria-label="Error actions">
+            <div className="flex shrink-0 items-center gap-1">
               <CopyDiagnosticButton text={fullDiagnostic} className={COPY_DIAGNOSTIC_BUTTON_CLASS} />
               {onRetry && (iconOnly || isRetryableGatewayError(error)) && <Button type="button" variant="outline" size="xs"
                 className="cursor-pointer" onClick={onRetry} title="Retry this component only" aria-label="Retry this component only">

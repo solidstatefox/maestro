@@ -70,7 +70,7 @@ export async function loadGraphServerUrlParameterTemplate(
   const seeded = templateFromSeed(endpoint, await readBrowserSeedTriples(GRAPH.GRAPHS, signal));
   if (seeded) {
     const current = await readGraphServerUrlParameterSettings(endpoint);
-    const legacyValues = current ? {} : await readLegacyGraphServerUrlParameterValues(endpoint);
+    const legacyValues: Record<string, string> = current ? {} : await readLegacyGraphServerUrlParameterValues(endpoint);
     await updateGraphServerUrlParameters(endpoint, {
       template: seeded.template, mappings: seeded.mappings,
       values: Object.fromEntries(seeded.mappings.map(mapping => [mapping.variable,
@@ -96,7 +96,7 @@ export async function loadGraphServerUrlParameterTemplate(
   })).filter(row => /^[A-Za-z][A-Za-z0-9._~-]*$/.test(row.variable) && /^[A-Za-z][A-Za-z0-9+.-]*:/.test(row.property));
   if (!mappings.length) return null;
   const current = await readGraphServerUrlParameterSettings(endpoint);
-  const legacyValues = current ? {} : await readLegacyGraphServerUrlParameterValues(endpoint);
+  const legacyValues: Record<string, string> = current ? {} : await readLegacyGraphServerUrlParameterValues(endpoint);
   await updateGraphServerUrlParameters(endpoint, {
     template, mappings,
     values: Object.fromEntries(mappings.map(mapping => [mapping.variable,

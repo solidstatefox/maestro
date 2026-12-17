@@ -3,7 +3,7 @@ import { XMLParser } from "fast-xml-parser";
 import type { FctQueryNode, FctQueryTree } from "../fct-query";
 import { requireFctExecutionAddress } from "../fct-execution-address";
 import { personalContext, selectPersonal, updatePersonal } from "../client-personal-sparql";
-import { GRAPH, resolveGraph } from "../constants/graphs";
+import { getTensorGraph } from "@/constants";
 import type { MaestroProviderBrowserApi } from "../maestro-provider-dom";
 import type { MaestroQueryScope } from "../app-lifecycle/query-view-ownership";
 
@@ -205,7 +205,7 @@ async function loadMathDefinitionsFromGraph(graph:string,runner:QueryRunner):Pro
   return Object.freeze(definitions.sort((a,b)=>a.name.localeCompare(b.name)||a.version.localeCompare(b.version)));
 }
 export async function loadPersonalMathDefinitions(signal:AbortSignal,scope:MaestroQueryScope):Promise<readonly MathFormulaDefinition[]> {
-  const ctx=await personalContext(),graph=resolveGraph(GRAPH.TENSOR,ctx.base);
+  const ctx=await personalContext(),graph=getTensorGraph(ctx.base);
   const runner:QueryRunner=async sparql=>(await selectPersonal(sparql,ctx,signal,"TensorMath:Catalog","view",scope)).map(row=>row as BindingRow);
   const definitions=await loadMathDefinitionsFromGraph(graph,runner);
   signal.throwIfAborted();
@@ -214,7 +214,7 @@ export async function loadPersonalMathDefinitions(signal:AbortSignal,scope:Maest
 }
 export async function savePersonalMathDefinition(definition:MathFormulaDefinition,signal:AbortSignal,scope:MaestroQueryScope):Promise<{definition:MathFormulaDefinition;auxAddress:string}> {
   const named={...definition,iri:subjectIri(definition.name,definition.version)};
-  const validated=validateDefinition(named),ctx=await personalContext(),graph=resolveGraph(GRAPH.TENSOR,ctx.base);
+  const validated=validateDefinition(named),ctx=await personalContext(),graph=getTensorGraph(ctx.base);
   signal.throwIfAborted();
   const runner:QueryRunner=async sparql=>(await selectPersonal(sparql,ctx,signal,"TensorMath:Registry","view",scope)).map(row=>row as BindingRow);
   const existing=await readDefinition(runner,graph,validated.iri);
@@ -238,7 +238,7 @@ export async function resolveTensorMathDependencies(tree:FctQueryTree,api:Maestr
   if(!/\/sparql\/?$/i.test(new URL(endpoint).pathname))throw new Error("Math dependencies must be readable through the public /sparql endpoint.");
   if(tree.attributes["xmlns:math"]!==MATH_NAMESPACE)throw new Error("Query math namespace does not match the Maestro math registry.");
   const local=await personalContext().catch(()=>undefined);
-  const localGraph=local?resolveGraph(GRAPH.TENSOR,local.base):undefined;
+  const localGraph=local?getTensorGraph(local.base):undefined;
   const localEndpoint=local?requireFctExecutionAddress(local.addr).endpoint:undefined;
   const localAddress=localGraph&&localEndpoint?`${localGraph}@${localEndpoint}`:undefined;
   const localRunner:QueryRunner|undefined=local&&localGraph?async sparql=>(await selectPersonal(sparql,local,signal,"TensorMath:LocalRegistry","view",scope)).map(row=>row as BindingRow):undefined;

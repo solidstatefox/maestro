@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/df53a28eec73cb0813681c2b870e079bce6e272f/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/e041a7bf5bac51de10913ff182c9808eb889e09a/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/df53a28eec73cb0813681c2b870e079bce6e272f/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/df53a28eec73cb0813681c2b870e079bce6e272f> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/e041a7bf5bac51de10913ff182c9808eb889e09a/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/e041a7bf5bac51de10913ff182c9808eb889e09a> .
 
-<https://maestro.openlinksw.com/source/file/df53a28eec73cb0813681c2b870e079bce6e272f/src/lib/record-graph-marshalling.ts> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/e041a7bf5bac51de10913ff182c9808eb889e09a/src/lib/record-graph-marshalling.ts> a schema:SoftwareSourceCode ;
   schema:name "record-graph-marshalling.ts" ;
   maestro:sourcePath "src/lib/record-graph-marshalling.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/df53a28eec73cb0813681c2b870e079bce6e272f> ;
-  maestro:sha256 "3bc39a99d6041ee5562ff6fd8a3c4b2bf66750bf361db972f558cc0b30039dea" ;
-  maestro:byteLength "6510"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "111"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/df53a28eec73cb0813681c2b870e079bce6e272f/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/e041a7bf5bac51de10913ff182c9808eb889e09a> ;
+  maestro:sha256 "d04b32ee3efd0d21bdce44ea331f1a37d7955fc30e55b4dc2f5e459d80ec7962" ;
+  maestro:byteLength "6567"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "112"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/e041a7bf5bac51de10913ff182c9808eb889e09a/lib> .
 
-<https://maestro.openlinksw.com/source/directory/df53a28eec73cb0813681c2b870e079bce6e272f/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/df53a28eec73cb0813681c2b870e079bce6e272f/src/lib/record-graph-marshalling.ts> .
+<https://maestro.openlinksw.com/source/directory/e041a7bf5bac51de10913ff182c9808eb889e09a/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/e041a7bf5bac51de10913ff182c9808eb889e09a/src/lib/record-graph-marshalling.ts> .

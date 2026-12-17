@@ -435,7 +435,7 @@ export async function discoverGraphServerCompilerCapabilities(endpoint: string, 
   type BooleanCompilerCapability = "iriRank" | "bifContains" | "bifVector" | "bifSearchExcerpt";
   const probes: Array<[BooleanCompilerCapability, string]> = [
     ["iriRank", "SELECT (<LONG::IRI_RANK>(<urn:maestro:iri-rank-probe>) AS ?value) WHERE {} LIMIT 1"],
-    ["bifContains", "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>\nSELECT (EXISTS { VALUES ?value { \"MAESTRO_PROBE\" } ?value bif:contains '\"MAESTRO_PROBE\"' } AS ?supported) WHERE {}"],
+    ["bifContains", "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>\nSELECT ?value WHERE { ?s ?p ?value . ?value bif:contains '\"MAESTRO_PROBE\"' } LIMIT 1"],
     ["bifVector", "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>\nSELECT (bif:length(bif:vector('MAESTRO_PROBE')) AS ?value) WHERE {} LIMIT 1"],
     ["bifSearchExcerpt", "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>\nSELECT (bif:search_excerpt(bif:vector('MAESTRO_PROBE'), 'MAESTRO_PROBE') AS ?value) WHERE {} LIMIT 1"],
   ];

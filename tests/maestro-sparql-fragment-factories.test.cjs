@@ -11,6 +11,11 @@ test('SPARQL fragment factories require verified capabilities for every vendor e
  const virtuosoWithoutRank={...virtuoso,capabilities:{...virtuoso.capabilities,iriRank:false}};
  const graphdb={endpoint:'https://g.example/sparql',software:{product:'GraphDB Enterprise',version:'8.8.0'},capabilities:{iriRank:false,bifContains:false,bifVector:false,bifSearchExcerpt:false}};
  assert.equal(f.createTextMatchFactory(virtuoso),'virtuoso-bif');
+ const containsOnly={...virtuoso,capabilities:{...virtuoso.capabilities,bifVector:false,bifSearchExcerpt:false}};
+ assert.equal(f.createTextMatchFactory(containsOnly),'virtuoso-bif',
+   'bif:contains must not depend on vector or search_excerpt support');
+ assert.equal(f.createTextExcerptFactory(containsOnly),'plain-string',
+   'excerpt generation must independently fall back when its own capabilities are unavailable');
  assert.equal(f.createTextExcerptFactory(virtuoso),'virtuoso-excerpt');
  assert.equal(f.createIriRankFactory(virtuoso),'virtuoso-iri-rank');
  assert.equal(f.createIriRankFactory(virtuosoWithoutRank),'lexical');

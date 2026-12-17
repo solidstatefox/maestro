@@ -67,7 +67,5 @@
   "tensor/vocabulary.ttl": "tensor",
   "tensor/similarity/predicate.ttl": "tensor",
   "graphserver-seed.ttl": "graphs",
-  "sparql/builders.ttl": "builder",
-  "wikidata-url-parameters.ttl": "graphs",
-  "wikidata-scholarly-url-parameters.ttl": "graphs"
+  "sparql/builders.ttl": "builder"
 }

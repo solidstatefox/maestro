@@ -9,6 +9,7 @@ import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership
 import { deflate, inflate } from "pako";
 import { forgetGraphServerCompilerProfile, rememberGraphServerCompilerProfile } from "./graph-server-compiler-profile-cache";
 import { parseGraphDbSysInfo, parseQleverResults } from "./graph-server-identification";
+import { browserLog } from "./maestro-client-logging";
 import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";
 import { VIRTUOSO_INFERENCE_RULE_CANDIDATES } from "./virtuoso-inference-candidates";
 export { VIRTUOSO_INFERENCE_RULE_CANDIDATES } from "./virtuoso-inference-candidates";
@@ -150,9 +151,10 @@ const select = async (
   } catch (error) {
     indexedDbReadError = error instanceof Error ? error.message : String(error);
   }
-  console.info(GRAPH_METADATA_INDEXEDDB_DIAGNOSTIC);
-  console.info("[Maestro GraphServerMetadata IndexedDB] value-before-request", {
-    endpoint, indexedDbKey, value: indexedDbValue, error: indexedDbReadError,
+  browserLog.info("graph.metadata.indexeddb.diagnostic");
+  browserLog.info("graph.metadata.indexeddb.value-before-request", {
+    found: indexedDbValue !== null, rawValueLength: indexedDbValue?.length ?? 0,
+    errorName: indexedDbReadError ? "IndexedDBReadError" : undefined,
   });
   const requestBody = JSON.stringify({
     addr: `@${endpoint}`, query,
@@ -780,22 +782,14 @@ export async function storeGraphServerMetadata(metadata: GraphServerMetadata, si
     await retryMetadataOperation(() =>
       maestroStorageSetPersistent(storageKey, encoded, true), signal);
     // maestroStorageSetPersistent resolves only after the IndexedDB transaction commits.
-    console.info("[Maestro GraphServerMetadata IndexedDB] write-success", {
-      endpoint: metadata.endpoint,
-      indexedDbKey: storageKey,
-      storedLength: encoded.length,
-      metadataDigest: metadata.metadataDigest,
-      bifComplete: metadata.bif.complete,
-      bifFunctionCount: metadata.bif.functionCount,
+    browserLog.info("graph.metadata.indexeddb.write-success", {
+      storedLength: encoded.length, metadataDigest: metadata.metadataDigest,
+      bifComplete: metadata.bif.complete, bifFunctionCount: metadata.bif.functionCount,
     });
   } catch (error) {
-    console.error("[Maestro GraphServerMetadata IndexedDB] write-failed", {
-      endpoint: metadata.endpoint,
-      indexedDbKey: storageKey,
-      storedLength: encoded.length,
-      metadataDigest: metadata.metadataDigest,
-      aborted: signal.aborted,
-      error: error instanceof Error ? error.message : String(error),
+    browserLog.error("graph.metadata.indexeddb.write-failed", {
+      storedLength: encoded.length, metadataDigest: metadata.metadataDigest,
+      aborted: signal.aborted, error,
     });
     if (signal.aborted) throw error;
     // IndexedDB is a cache tier; a failure must not discard valid live metadata.
@@ -840,30 +834,21 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
     let local: string | null = null;
     try {
       local = await retryMetadataOperation(() => maestroStorageGetPersistent(storageKey, true), requestSignal);
-      console.info("[Maestro GraphServerMetadata IndexedDB] read", {
-        endpoint: key,
-        indexedDbKey: storageKey,
-        found: local !== null,
-        rawValue: local,
-        rawValueLength: local?.length ?? 0,
+      browserLog.info("graph.metadata.indexeddb.read", {
+        found: local !== null, rawValueLength: local?.length ?? 0,
         encoding: local?.startsWith("deflate-base64:") ? "deflate-base64" : local ? "plain-json" : null,
       });
     } catch (error) {
       if (requestSignal.aborted) throw error;
-      console.error("[Maestro GraphServerMetadata IndexedDB] read-error", {
-        endpoint: key, indexedDbKey: storageKey,
-        error: error instanceof Error ? error.message : String(error),
-      });
+      browserLog.error("graph.metadata.indexeddb.read-error", { error });
       // A failed local read is a cache miss; continue to the next persistence tier.
     }
     if (local) {
       try {
         const parsed = decodePersistedMetadata(local);
         const valid = await validateGraphServerMetadata(parsed, key);
-        console.info("[Maestro GraphServerMetadata IndexedDB] decoded-value", {
-          endpoint: key, indexedDbKey: storageKey, valid,
-          value: parsed,
-          validationFailure: valid ? null : "schema, endpoint, required fields, BIF count, or metadata digest did not validate",
+        browserLog.info("graph.metadata.indexeddb.decoded-value", {
+          valid, metadataDigest: parsed.metadataDigest,
         });
         if (valid) {
           requestSignal.throwIfAborted();
@@ -876,10 +861,7 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
           return parsed;
         }
       } catch (error) {
-        console.error("[Maestro GraphServerMetadata IndexedDB] decode-or-validation-error", {
-          endpoint: key, indexedDbKey: storageKey,
-          error: error instanceof Error ? error.message : String(error),
-        });
+        browserLog.error("graph.metadata.indexeddb.decode-or-validation-error", { error });
       }
     }
     requestSignal.throwIfAborted();
@@ -915,18 +897,13 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
         onSoftware, onBifProgress, onBifBatchError, requestTimeoutMs, onPhase,
         checkpoint => storeGraphServerMetadata(checkpoint, requestSignal, scope, true));
     } catch (error) {
-      console.error("[Maestro GraphServerMetadata] discovery-failed", {
-        endpoint: key,
-        aborted: requestSignal.aborted,
-        error: error instanceof Error ? error.message : String(error),
+      browserLog.error("graph.metadata.discovery-failed", {
+        aborted: requestSignal.aborted, error,
       });
       throw error;
     }
-    console.info("[Maestro GraphServerMetadata] discovery-complete", {
-      endpoint: key,
-      metadataDigest: discovered.metadataDigest,
-      software: discovered.software.product,
-      bifComplete: discovered.bif.complete,
+    browserLog.info("graph.metadata.discovery-complete", {
+      metadataDigest: discovered.metadataDigest, bifComplete: discovered.bif.complete,
       bifFunctionCount: discovered.bif.functionCount,
       bifRegistryFunctionCount: discovered.bif.registryFunctionCount ?? null,
     });

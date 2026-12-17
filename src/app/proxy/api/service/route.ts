@@ -4,6 +4,7 @@ import { resolveOpenApiOperation } from "@/lib/openapi-registry";
 import { validateOpenAiChatPayload } from "@/lib/openai-chat-completions";
 import { getCourtesyGraphServerDigest, getCourtesyGraphServerSnapshot } from "@/lib/personal-sparql";
 import { openProxyQueryTelemetry } from "@/lib/proxy-query-telemetry";
+import { proxyLog } from "@/lib/maestro-logger";
 
 // OTC survey streams use the same approved service transport.
 export const maxDuration = 300;
@@ -50,23 +51,23 @@ export async function POST(request: Request): Promise<Response> {
         const requestId = request.headers.get("X-Maestro-Graph-Metadata-Request") ?? "";
         if (requestId.length > 100 || (requestId && !/^[A-Za-z0-9._:-]+$/.test(requestId)))
           return NextResponse.json({error:"Invalid graph metadata request ID"},{status:400});
-        console.info("[MAESTRO-GRAPH-METADATA]", {
+        proxyLog("info", "graph.metadata.proxy.sync", {
           requestId, stage:"proxy.sync.start", clientDigest:digest || null,
         });
         const current = await getCourtesyGraphServerDigest();
-        console.info("[MAESTRO-GRAPH-METADATA]", {
+        proxyLog("info", "graph.metadata.proxy.sync", {
           requestId, stage:"proxy.digest.computed", proxyDigest:current,
           comparison: digest === current ? "equal" : "different",
         });
         if (digest === current) {
-          console.info("[MAESTRO-GRAPH-METADATA]", {
+          proxyLog("info", "graph.metadata.proxy.sync", {
             requestId, stage:"proxy.sync.decision", decision:"unchanged",
             clientDigest:digest, proxyDigest:current, endpointCount:null,
           });
           return NextResponse.json({digest:current,changed:false},{headers:{"Cache-Control":"no-store"}});
         }
         const snapshot = await getCourtesyGraphServerSnapshot();
-        console.info("[MAESTRO-GRAPH-METADATA]", {
+        proxyLog("info", "graph.metadata.proxy.sync", {
           requestId, stage:"proxy.sync.decision", decision:"updated",
           clientDigest:digest || null, proxyDigest:snapshot.digest,
           endpointCount:snapshot.endpoints.length,
@@ -157,11 +158,9 @@ export async function POST(request: Request): Promise<Response> {
     return NextResponse.json(data, { headers: { "Cache-Control": "private, max-age=300" } });
   } catch (error) {
     const requestId = request.headers.get("X-Maestro-Graph-Metadata-Request");
-    if (requestId) console.error("[MAESTRO-GRAPH-METADATA]", {
+    if (requestId) proxyLog("error", "graph.metadata.proxy.sync.failed", {
       requestId, stage:"proxy.sync.failed",
-      errorName:error instanceof Error ? error.name : "UnknownError",
-      errorMessage:error instanceof Error ? error.message : String(error),
-      stack:error instanceof Error ? error.stack ?? null : null,
+      errorName:error instanceof Error ? error.name : "UnknownError", err:error,
     });
     return NextResponse.json({ error: describeUpstreamError(error, "Service call failed") }, { status: 502 });
   }

@@ -61,7 +61,7 @@ export function logMaestroBrowserCheckpoint(event: string, details: unknown = {}
   if (!enabled) return;
   const safeEvent = safeMaestroLogMessage(event).replace(/[^a-zA-Z0-9._-]+/g, ".").slice(0, 96);
   const fields = safeMaestroLogDetails(details);
-  console.info(`[${safeEvent}]`, fields);
+  logger.info({ component: "maestro-browser", event: safeEvent, ...fields }, safeEvent);
 }
 
 /** One typed interface for client lifecycle, display, storage, and proxy events. */

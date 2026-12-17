@@ -8,6 +8,7 @@ import { graphForPrefix, personalAuthenticatedEndpoint, personalWriteEndpoint } 
 import { parseRdfDocument } from "./rdf-to-sparql";
 import { describeUpstreamError } from "@/lib/upstream-error";
 import { graphServerUrlMatches } from "@/lib/graph-server-health";
+import { proxyLog } from "@/lib/maestro-logger";
 
 /** Shared server-side access to Maestro's personal SPARQL store and RDF-backed Graph registry. */
 const RDF_NS = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
@@ -190,11 +191,8 @@ async function courtesySeedFiles(): Promise<{ sources: { file: string; content: 
     try {
       return { file, content: await readFile(resolve(getGraphDirectory(), file), "utf8") };
     } catch (error) {
-      console.error("[MAESTRO-GRAPH-METADATA]", {
-        stage:"proxy.graph-file.read.failed", file,
-        errorName:error instanceof Error ? error.name : "UnknownError",
-        errorMessage:error instanceof Error ? error.message : String(error),
-        stack:error instanceof Error ? error.stack ?? null : null,
+      proxyLog("error", "graph.metadata.graph-file.read.failed", {
+        file, errorName:error instanceof Error ? error.name : "UnknownError", err:error,
       });
       throw error;
     }
@@ -206,8 +204,7 @@ async function courtesySeedFiles(): Promise<{ sources: { file: string; content: 
   const hasher = createHash("sha256");
   for (const {file,content} of sources) hasher.update(file).update("\0").update(content).update("\0");
   const digest = `sha256:${hasher.digest("hex")}`;
-  console.info("[MAESTRO-GRAPH-METADATA]", {
-    stage:"proxy.digest.inputs",
+  proxyLog("info", "graph.metadata.proxy.digest.inputs", {
     manifestGraphFileCount:files.length,
     entryPointSourceFiles:sources.map(({file})=>file),
     entryPointSourceCount:sources.length,
@@ -227,11 +224,8 @@ async function publicSeedSnapshot(): Promise<PublicSeedSnapshot> {
       try {
         return { file, triples: await parseRdfDocument(content, ".ttl", `http://localhost/maestro-public/${file}`) };
       } catch (error) {
-        console.error("[MAESTRO-GRAPH-METADATA]", {
-          stage:"proxy.graph-file.parse.failed", digest, file,
-          errorName:error instanceof Error ? error.name : "UnknownError",
-          errorMessage:error instanceof Error ? error.message : String(error),
-          stack:error instanceof Error ? error.stack ?? null : null,
+        proxyLog("error", "graph.metadata.graph-file.parse.failed", {
+          digest, file, errorName:error instanceof Error ? error.name : "UnknownError", err:error,
         });
         throw error;
       }

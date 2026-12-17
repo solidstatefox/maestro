@@ -3,6 +3,7 @@
 import { initializeMaestroStorage, maestroStorageGet, maestroStorageGetPersistent, maestroStorageSet, maestroStorageSetPersistent } from "@/lib/maestro-storage";
 import { GRAPH, resolveGraph } from "@/constants";
 import { personalContext, selectPersonal, updatePersonal } from "@/lib/client-personal-sparql";
+import { browserLog } from "@/lib/maestro-client-logging";
 import type { EndpointOption, EndpointUrlParameters } from "@/canvas/top/appbar";
 
 /** Browser-owned directory: each group owns its servers. Shared is never
@@ -102,8 +103,8 @@ function personalDirectoryNames(base: string): { graph: string; subject: string 
   return { graph, subject: `${graph}#courtesy-directory` };
 }
 function metadataDebug(requestId: string, stage: string, detail: Record<string, unknown>): void {
-  const emit = /(?:failed|invalid)$/.test(stage) ? console.error : console.info;
-  emit("[MAESTRO-GRAPH-METADATA]", JSON.stringify({ requestId, stage, ...detail }));
+  const level = /(?:failed|invalid)$/.test(stage) ? "error" : "info";
+  browserLog[level]("graph.metadata", { requestId, stage, ...detail });
 }
 function directoryForPersonalStore(directory: GraphServerDirectory): GraphServerDirectory {
   // Hydra definitions are graph-server metadata, not user-local settings.

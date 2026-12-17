@@ -17,6 +17,7 @@ import { fctVar, fctOutputVar, fctTextValueVar, fctTextPredicateVar, fctTextReso
 import { createFctIriContext, type FctIriContext } from "./fct-iri";
 import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";
 import { createSparqlBuilder, type SparqlBuilder, type SparqlBuilderDirective } from "./sparql-builder";
+import { browserLog } from "./maestro-client-logging";
 
 type XmlNode = {
   name: string;
@@ -232,10 +233,10 @@ function parseFctSortOrders(root: XmlNode, viewNode: XmlNode | null, serverProfi
     const withoutLiterals = expression.replace(/"[^"]*"|'[^']*'/g, "").replace(/<[^>]*>/g, "");
     const referencedIds = [...withoutLiterals.matchAll(/\?([a-z][a-z0-9]*)/g)].map(match => match[1]);
     if (!referencedIds.length || referencedIds.some(id => !knownNodeIds.has(id))) {
-      console.error("[MAESTRO-FCT-SORT]",{stage:"sort.compile.rejected",viewId:viewNode?.attributes.id??null,expression:sourceExpression,compiledExpression:expression,referencedIds,knownNodeIds:[...knownNodeIds],ascending,descending});
+      browserLog.error("fct.sort.compile.rejected", { count:referencedIds.length, itemCount:knownNodeIds.size });
       throw new Error("Malformed FCT Query: sort expression references an unknown FCT node ID.");
     }
-    console.info("[MAESTRO-FCT-SORT]",{stage:"sort.compile.accepted",viewId:viewNode?.attributes.id??null,expression:sourceExpression,compiledExpression:expression,referencedIds,direction:explicit?explicit[1].toUpperCase():ascending?"ASC":"DESC"});
+    browserLog.info("fct.sort.compile.accepted", { count:referencedIds.length, direction:explicit?explicit[1].toUpperCase():ascending?"ASC":"DESC" });
     return {
       expression: termExpr({ kind: "raw-term", value: expression }),
       direction: explicit ? explicit[1].toUpperCase() as "ASC" | "DESC" : ascending ? "ASC" : "DESC",

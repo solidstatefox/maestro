@@ -1,5 +1,5 @@
 import { getPersonalStatusGraph } from "@/lib/personal-status-graph";
-import { GRAPH, resolveGraph } from "@/constants";
+import { getPolicyApprovalsGraph } from "@/constants";
 import { loadServerStatusMachines } from "@/lib/status-machine-server";
 import { STATUS_MUI, effectiveStatus, machineForTarget } from "@/lib/status-machine-runtime";
 import { createHash } from "node:crypto";
@@ -20,7 +20,7 @@ function iri(value: string): string {
   if (!validPolicyIri(value)) throw new Error("Invalid RDF IRI for policy approval.");
   return `<${value}>`;
 }
-export const policyApprovalGraph = (request: Request): string => resolveGraph(GRAPH.POLICY_APPROVALS, getUserGraph(request));
+export const policyApprovalGraph = (request: Request): string => getPolicyApprovalsGraph(getUserGraph(request));
 const statusGraph = (request: Request): string => getPersonalStatusGraph(request);
 
 /** Approval-management requests require the calling FCT query to be saved as a bookmark.

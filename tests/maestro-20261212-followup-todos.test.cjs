@@ -26,11 +26,11 @@ test('elapsed timers are independently configurable and default ON regardless of
  assert.match(logging,/getMaestroBrowserLoggingEnabled/);
  assert.match(logging,/let timersEnabled = true/);
  assert.match(logging,/configureMaestroTimers/);
- assert.match(spinner,/useSyncExternalStore\\(subscribeMaestroTimers, getMaestroTimersEnabled, \\(\\) => true\\)/);
- assert.match(spinner,/timersEnabled && <span[^>]*>\\{phase\\}<\\/span>/);
- assert.match(spinner,/timersEnabled && hasDispatched && \\(/);
+ assert.match(spinner,/useSyncExternalStore\(subscribeMaestroTimers, getMaestroTimersEnabled, \(\) => true\)/);
+ assert.match(spinner,/timersEnabled && <span[^>]*>\{phase\}<\/span>/);
+ assert.match(spinner,/timersEnabled && hasDispatched && \(/);
  assert.match(pane,/maestro-timers-enabled/);
- assert.match(pane,/checked=\\{timersEnabled\\}/);
+ assert.match(pane,/checked=\{timersEnabled\}/);
  assert.match(settings,/maestro-timers-enabled/);
  assert.match(settings,/!== "no"/);
  assert.match(spinner,/<Clock className=/);

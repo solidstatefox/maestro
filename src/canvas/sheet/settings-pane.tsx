@@ -51,6 +51,8 @@ import { selectMaestroCapabilities } from "@/lib/app-lifecycle/access";
 import { createMaestroViewDiscoveryController } from "@/lib/app-lifecycle/view-discovery";
 import { graphServerUrlMatches } from "@/lib/graph-server-health";
 import { ErrorDetails } from "@/components/ui/error-details";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { loadGraphServerUrlParameterTemplate, readGraphServerUrlParameterSettings, writeGraphServerUrlParameterSettings, type GraphServerUrlParameterSettings } from "@/lib/graph-server-url-parameters";
 
 // SPARQL shares enough query syntax with SQL for useful keyword/string highlighting.
 
@@ -141,6 +143,10 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
         graphServerUrlMatches(endpoint.url, liveGraphServerUrl, endpoint.schemeInferred)) ?? null
     : workspace.fctEndpoints.find(endpoint => endpoint.id === workspace.selectedEndpointId) ?? null;
   const graphMetadataEndpoint = liveGraphServerUrl || selectedGraphServer?.url?.trim() || "";
+  const [graphServerUrlParameters, setGraphServerUrlParameters] = useState<GraphServerUrlParameterSettings | null>(null);
+  const [graphServerUrlParametersOpen, setGraphServerUrlParametersOpen] = useState(false);
+  const [graphServerUrlParametersDraft, setGraphServerUrlParametersDraft] = useState<Record<string,string>>({});
+  const [graphServerUrlParametersError, setGraphServerUrlParametersError] = useState("");
   const [discoveredGraphMetadata, setDiscoveredGraphMetadata] = useState<GraphServerMetadata | null>(null);
   const [graphMetadataStatus, setGraphMetadataStatus] = useState<"idle" | "loading" | "ready" | "failed">("idle");
   const [graphMetadataPhase, setGraphMetadataPhase] = useState("Preparing metadata discovery");
@@ -283,6 +289,29 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
     tutorialMode,
     widgetTimeouts,
   } = workspace;
+
+  useEffect(() => {
+    if (!controlsSheetOpen || !graphMetadataEndpoint) { setGraphServerUrlParameters(null); return; }
+    const controller = new AbortController();
+    let active = true;
+    setGraphServerUrlParameters(null);
+    setGraphServerUrlParametersError("");
+    void loadGraphServerUrlParameterTemplate(graphMetadataEndpoint, controller.signal, { tab: "view", ribbon: "perspectives" })
+      .then(async template => {
+        if (!active || !template) return;
+        const saved = await readGraphServerUrlParameterSettings(graphMetadataEndpoint);
+        const values = Object.fromEntries(template.mappings.map(mapping => [
+          mapping.variable, saved?.values?.[mapping.variable] ?? mapping.defaultValue,
+        ]));
+        const next: GraphServerUrlParameterSettings = { ...template, values };
+        await writeGraphServerUrlParameterSettings(next);
+        if (active) setGraphServerUrlParameters(next);
+      })
+      .catch(error => {
+        if (active && !controller.signal.aborted) setGraphServerUrlParametersError(error instanceof Error ? error.message : String(error));
+      });
+    return () => { active = false; controller.abort(); };
+  }, [controlsSheetOpen, graphMetadataEndpoint]);
   const canClearNow = () => selectMaestroCapabilities(accessController.getSnapshot()).canClearCaches;
   const guardedClear = (action: () => void) => {
     if (!canClearNow()) { toast.add({ title: "Cache clearing unavailable", description: "Finish login and personal graph seeding first.", type: "warning" }); return; }
@@ -836,6 +865,48 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                   <h3 className="text-sm font-semibold">Inference and Sponger</h3>
                   <p className="text-xs text-muted-foreground">Options are limited to capabilities probed on {(selectedGraphServer?.label ?? graphMetadataEndpoint) || "the selected graph server"}.</p>
                 </div>
+                {graphServerUrlParameters && graphServerUrlParameters.mappings.length > 0 && (
+                  <Button type="button" variant="outline" size="sm" className="w-fit"
+                    onClick={() => {
+                      setGraphServerUrlParametersDraft({ ...graphServerUrlParameters.values });
+                      setGraphServerUrlParametersError("");
+                      setGraphServerUrlParametersOpen(true);
+                    }}>Configure URL Parameters</Button>
+                )}
+                {graphServerUrlParametersError && <p className="text-xs text-destructive" role="alert">{graphServerUrlParametersError}</p>}
+                <Dialog open={graphServerUrlParametersOpen} onOpenChange={setGraphServerUrlParametersOpen}>
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle>Configure URL Parameters</DialogTitle>
+                      <DialogDescription>{selectedGraphServer?.label ?? graphMetadataEndpoint}</DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-3">
+                      {graphServerUrlParameters?.mappings.map(mapping => (
+                        <div key={mapping.variable} className="space-y-1">
+                          <Label htmlFor={`graph-server-url-param-${mapping.variable}`}>{mapping.variable}{mapping.required ? " *" : ""}</Label>
+                          <Input id={`graph-server-url-param-${mapping.variable}`} value={graphServerUrlParametersDraft[mapping.variable] ?? ""}
+                            placeholder={mapping.defaultValue || undefined}
+                            onChange={event => setGraphServerUrlParametersDraft(current => ({ ...current, [mapping.variable]: event.currentTarget.value }))} />
+                        </div>
+                      ))}
+                    </div>
+                    <DialogFooter>
+                      <Button type="button" variant="outline" onClick={() => setGraphServerUrlParametersOpen(false)}>Cancel</Button>
+                      <Button type="button" onClick={() => {
+                        const settings = graphServerUrlParameters;
+                        if (!settings) return;
+                        const missing = settings.mappings.find(mapping => mapping.required && !(graphServerUrlParametersDraft[mapping.variable] ?? "").trim());
+                        if (missing) { setGraphServerUrlParametersError(`Enter a value for ${missing.variable}.`); return; }
+                        const next = { ...settings, values: { ...graphServerUrlParametersDraft } };
+                        void writeGraphServerUrlParameterSettings(next).then(() => {
+                          setGraphServerUrlParameters(next);
+                          setGraphServerUrlParametersError("");
+                          setGraphServerUrlParametersOpen(false);
+                        }).catch(error => setGraphServerUrlParametersError(error instanceof Error ? error.message : String(error)));
+                      }}>Save</Button>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
                 {reasoningCapabilities && <>
                 {reasoningCapabilities.inferenceRuleSets.length > 0 && <div>
                   <Label htmlFor="fct-query-inference">Inference rule set</Label>

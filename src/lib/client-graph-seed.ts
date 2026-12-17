@@ -192,7 +192,7 @@ async function prepareSeedFromAssets(graphPrefix:string,signal:AbortSignal|undef
     // Force one builder-graph reconciliation after introducing obsolete-resource
     // cleanup; older seeders could advance the marker while leaving renamed
     // builder resources behind.
-    const strategy=graph===resolveGraph(GRAPH.BUILDER,base)?"managed-builder-resources-v2":"managed-definition-slots-v1";
+    const strategy=graph===resolveGraph(GRAPH.BUILDER,base)?"managed-builder-resources-v2":"managed-definition-resource-iris-v2";
     desired.set(graph,await destinationSeedDigest(items,strategy));
   }
   const revision=await destinationSeedDigest([...desired].map(([file,digest])=>({file,digest})));

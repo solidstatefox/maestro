@@ -1,5 +1,5 @@
 "use client";
-import { GRAPH, resolveGraph } from "@/constants";
+import { getStatusGraph } from "@/constants";
 
 import { cachedFetchFct } from "@/lib/client-query-cache";
 import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";
@@ -119,7 +119,7 @@ export async function fctStatusFacet(liveXml: string, signal?: AbortSignal, oper
   const endpoint = splitAt >= 0 ? sourceAddr.slice(splitAt + 1) : "";
   if (!/^https?:\/\//i.test(endpoint) || !sourceAddr || sourceAddr.length > 8192)
     throw new Error("The bookmarked FCT query has no valid graph-server address for Status.");
-  const graph = `<${resolveGraph(GRAPH.STATUS, ctx.base)}>`;
+  const graph = `<${getStatusGraph(ctx.base)}>`;
   const predicate = `<gttp://ggg.maestro.ecosys/ns/ui#status>`;
   const where = `GRAPH ${graph} { ?s ${predicate} ?status } FILTER(isIRI(?s) && isIRI(?status))`;
   const countQuery = `SELECT (COUNT(*) AS ?ct) WHERE { ${where} }`;

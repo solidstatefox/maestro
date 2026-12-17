@@ -900,6 +900,8 @@ async function handlePost(request: Request) {
   const labelAcceptLanguage = effectiveLanguage === "all"
     ? request.headers.get("accept-language") : effectiveLanguage;
   const orderResults = request.headers.get("x-maestro-order-results") === "true";
+  const classTreeParameter = new URL(request.url).searchParams.get("classTree");
+  const classTreeOverride = classTreeParameter === null ? undefined : classTreeParameter === "true";
   let serverProfile: GraphServerCompilerProfile | undefined;
   try {
     const candidate = JSON.parse(request.headers.get("x-maestro-graph-server-profile") ?? "null") as GraphServerCompilerProfile | null;
@@ -912,7 +914,7 @@ async function handlePost(request: Request) {
   } catch { /* Missing or malformed Sheet metadata selects portable SPARQL 1.1. */ }
   const compileWithOrderPreference = (includeOrder: boolean, ...args: Parameters<typeof compileFctXmlBase>) =>
     compileFctXmlBase(args[0], args[1], args[2], args[3], args[4], args[5], args[6], effectiveLanguage,
-      args[8], args[9], args[10], args[11], args[12], args[13], includeOrder, serverProfile);
+      args[8], args[9], args[10], args[11], args[12], args[13], includeOrder, serverProfile, classTreeOverride);
   const compileFctXmlToSparql = (...args: Parameters<typeof compileFctXmlBase>) =>
     compileWithOrderPreference(orderResults, ...args);
   logProxyCaller(request, "fct.POST");

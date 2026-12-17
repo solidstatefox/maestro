@@ -28,7 +28,8 @@ const iri = (s: string) => `<${s}>`;
 const literal = (s: string) => JSON.stringify(s);
 export type PersonalGraphServer = { uri: string; label: string; url: string; description: string; isPersonal: boolean; group?: string; urlParameters?: EndpointUrlParameters };
 function graphNames(base: string) {
-  return { graph: `${resolveGraph(GRAPH.GRAPH_SERVERS, base)}`, group: `${resolveGraph(GRAPH.GRAPH_SERVERS, base)}#personal`, entries: `${resolveGraph(GRAPH.GRAPH_SERVERS, base)}#entries` };
+  const graph = resolveGraph(GRAPH.GRAPH_SERVERS, base);
+  return { graph, group: `${graph}#personal`, entries: `${graph}#entries` };
 }
 export function normalizeGraphServerGroup(raw: string): string {
   const name=raw.trim();
@@ -58,7 +59,7 @@ const notify = () => { if (typeof window !== "undefined") window.dispatchEvent(n
 
 /** Stable RDF subject based on the URL, no collisions between registries. */
 function nodeFor(base: string, url: string): string {
-  return `${resolveGraph(GRAPH.GRAPH_SERVERS, base)}#endpoint-${encodeURIComponent(url)}`;
+  return `${graphNames(base).graph}#endpoint-${encodeURIComponent(url)}`;
 }
 async function insertServer(url: string, label: string, description: string, isPersonal: boolean, groupName = isPersonal ? "Personal Servers" : "Graph Servers", expectedSession?: Awaited<ReturnType<typeof personalContext>>["session"]): Promise<string> {
   const ctx = await personalContext();

@@ -228,7 +228,7 @@ async function querySparqlTransport(endpoint: string, query: string, configuredT
   personalRequest?: Request, authorization?: string, writing = false, maxResponseBytes?: number, accept = "application/sparql-results+json, application/json;q=0.9"): Promise<SparqlQueryResult> {
   const timeoutMs = configuredTimeoutMs ?? 20000;
   const effectivePriority = priorityOverride ?? (personalRequest?.headers.get("x-maestro-query-priority") === "restored-view" ? "restored-view" : undefined);
-  // A read has no local delivery deadline; writes retain their separate safety policy.
+  // Enforce Maestro request deadlines locally; do not assume endpoint-specific URL parameters.
   const sparqlUrl = endpoint;
   const key = queryCacheKey("sparql", sparqlUrl.toString(), `${timeoutMs}\u0000${accept}\u0000${query}`);
   const pendingKey = `${currentProxyClient()}:${key}:${timeoutMs}`;
@@ -254,7 +254,8 @@ async function querySparqlTransport(endpoint: string, query: string, configuredT
     const result = await withGraphServerSlot(
       sparqlUrl, effectivePriority ?? (/\bCOUNT\s*\(|\bGROUP BY\b/i.test(query) ? "count" : "interactive"), requestSignal,
       () => traceVirtuosoDispatch(() => withUpstreamTransport(async () => {
-      const writeDeadline = writing ? AbortSignal.timeout(timeoutMs) : undefined;
+      const deadline = AbortSignal.timeout(timeoutMs);
+      const transportSignal = requestSignal ? AbortSignal.any([requestSignal, deadline]) : deadline;
       const response = await (writing ? fetch : fetchVirtuosoRead)(sparqlUrl, {
       method: "POST",
       headers: {
@@ -263,10 +264,10 @@ async function querySparqlTransport(endpoint: string, query: string, configuredT
         "User-Agent": "Maestro (https://github.com/OpenLinkSoftware/ai-agent-skills/tree/main/sparql-faceted-browser)",
         ...(authorization ? { Authorization: authorization } : {}),
       },
-      body: writing ? query : new URLSearchParams({ query, ...(timeoutMs >= 1000 && !new URL(sparqlUrl).searchParams.has("timeout") ? { timeout: String(timeoutMs) } : {}) }).toString(),
+      body: writing ? query : new URLSearchParams({ query }).toString(),
       cache: "no-store",
       redirect: "manual",
-      signal: writeDeadline ? (requestSignal ? AbortSignal.any([requestSignal, writeDeadline]) : writeDeadline) : requestSignal,
+      signal: transportSignal,
     });
       const responseText = maxResponseBytes === undefined ? await response.text() : await readBoundedSparqlResponse(response, maxResponseBytes);
       if (responseText === null) {
@@ -621,12 +622,11 @@ async function handlePost(request: Request) {
           for(const name of ["content-type","content-length","date","server","connection","x-served-by","x-sparql-default-graph","x-sql-state","x-sql-message","x-exec-milliseconds","retry-after"]){
             const value=response.headers.get(name);if(value!==null)upstreamHeaders[name]=redact(value);
           }
-          const timeout=queryTimeoutMs??20000;
           const error=incomplete?"Incomplete personal SPARQL result.":!response.ok?`Personal SPARQL HTTP ${response.status}`:"Invalid personal SPARQL results.";
           const upstream={
             endpoint:safeEndpointForDiagnostics(endpoint),method:"POST",
             requestHeaders:{"Content-Type":writing?"application/sparql-update":"application/x-www-form-urlencoded; charset=UTF-8",Accept:writing?"text/plain, application/json;q=0.9":"application/sparql-results+json, application/json;q=0.9"},
-            requestBody:writing?redact(statement.trim()):new URLSearchParams({query:redact(statement.trim()),...(timeout>=1000?{timeout:String(timeout)}:{})}).toString(),
+            requestBody:writing?redact(statement.trim()):new URLSearchParams({query:redact(statement.trim())}).toString(),
             status:response.status,statusText:response.statusText,responseHeaders:upstreamHeaders,responseBody:redact(responseText),
             ...(writing ? {digestAuth:digestAuthDiagnostic} : {})
           };

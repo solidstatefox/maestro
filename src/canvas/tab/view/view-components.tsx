@@ -368,7 +368,7 @@ function PerspectiveHtmlSurface({ graphServerHtml, graphServerCards, datasetCoun
                             <div className="font-medium">{mapping.variable}</div>
                             <div className="mt-1 break-all text-muted-foreground">Property: <code>{mapping.property}</code></div>
                             <div className="mt-1 flex flex-wrap gap-x-4 text-muted-foreground">
-                              <span>Required: {mapping.required ? "Yes" : "No"}</span><span>Default: {mapping.defaultValue || "—"}</span>
+                              <span>Required: {mapping.required ? "Yes" : "No"}</span><span>Value: {hydraSettings.urlParameters.values[mapping.variable] || mapping.defaultValue || "—"}</span><span>Default: {mapping.defaultValue || "—"}</span>
                             </div>
                           </div>)}
                         </div>

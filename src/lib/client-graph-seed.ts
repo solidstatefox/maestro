@@ -34,18 +34,31 @@ function literal(term:Term):string {
     return `"${value}"^^${iri(datatype)}`;
   return `"${value}"`;
 }
-async function staticJson<T>(url:string,signal?:AbortSignal):Promise<T> {
+async function staticJson<T>(url:string):Promise<T> {
   // The browser HTTP cache handles immutable content-addressed assets. Do not
   // put CacheStorage.open()/match() ahead of fetch: those APIs are not
   // AbortSignal-aware, so a slow cache lookup can consume the fetch timeout
   // and make a healthy local static asset look like a network timeout.
-  const immutable=/\/\/[a-f0-9]{64}\.json$/.test(url);
-  signal?.throwIfAborted();
-  const response=await fetch(url,{cache:immutable?"force-cache":"no-store",signal});
-  if(!response.ok)throw new Error(`Missing static graph-seed asset ${url} (HTTP ${response.status}). Run prebuild.`);
-  const result=await response.json() as T;
-  signal?.throwIfAborted();
-  return result;
+  const immutable=/\\/\\/[a-f0-9]{64}\\.json$/.test(url);
+  let lastError:unknown;
+  // Cold starts, transient browser cache stalls, and concurrent startup
+  // downloads can time out. Retry once with a fresh deadline and bypass cache.
+  for(let attempt=0;attempt<2;attempt++){
+    try{
+      const response=await fetch(url,{
+        cache:immutable?(attempt===0?"force-cache":"reload"):"no-store",
+        signal:AbortSignal.timeout(30_000),
+      });
+      if(!response.ok)throw new Error(`Missing static graph-seed asset ${url} (HTTP ${response.status}). Run prebuild.`);
+      return await response.json() as T;
+    }catch(error){
+      lastError=error;
+      const retryable=error instanceof TypeError||(error instanceof Error&&error.name==="TimeoutError");
+      if(attempt===0&&retryable)continue;
+      throw error;
+    }
+  }
+  throw lastError;
 }
 function target(base:string,destination:string):string {
   // Asset destinations are stable graph registry keys; an absolute IRI is
@@ -66,7 +79,7 @@ function browserGraphManifest():Promise<Entry[]> {
   browserManifest=(async()=>{
     let manifest:Entry[];
     try {
-      manifest=await staticJson<Entry[]>(`${PREFIX}manifest.json`,AbortSignal.timeout(30_000));
+      manifest=await staticJson<Entry[]>(`${PREFIX}manifest.json`);
     } catch(error) {
       throw new Error(`Static graph-seed manifest request failed before any graph-server request: ${error instanceof Error ? error.name+": "+error.message : String(error)}`,{cause:error});
     }
@@ -87,7 +100,7 @@ async function loadBrowserAssets(entries:Entry[],allEntries:Entry[]):Promise<Arr
         !/^[a-f0-9]{64}\.json$/.test(entry.asset))throw new Error("Unsafe static graph-seed entry.");
       let asset:Asset;
       try {
-        asset=await staticJson<Asset>(`${PREFIX}${entry.asset}`,AbortSignal.timeout(30_000));
+        asset=await staticJson<Asset>(`${PREFIX}${entry.asset}`);
       } catch(error) {
         throw new Error(`Static graph-seed asset request failed for ${entry.file} (${PREFIX}${entry.asset}) before any graph-server request: ${error instanceof Error ? error.name+": "+error.message : String(error)}`,{cause:error});
       }

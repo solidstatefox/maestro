@@ -1448,8 +1448,7 @@ useEffect(() => {
   
   // Categories hierarchy is presentation/navigation state, not an FCT query
   // constraint. Keep it in the page URL so query XML and History stay semantic.
-  const [categoriesTreeMode, setCategoriesTreeModeState] = useState(() =>
-    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("classTree") === "true");
+  const [categoriesTreeMode, setCategoriesTreeModeState] = useState(false);
   const setCategoriesTreeMode = useCallback((enabled: boolean) => {
     setCategoriesTreeModeState(enabled);
     if (typeof window === "undefined") return;
@@ -1460,6 +1459,7 @@ useEffect(() => {
   }, []);
   useEffect(() => {
     const restore = () => setCategoriesTreeModeState(new URLSearchParams(window.location.search).get("classTree") === "true");
+    restore();
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);
   }, []);

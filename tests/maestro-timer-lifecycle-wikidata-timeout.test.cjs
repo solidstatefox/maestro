@@ -21,7 +21,7 @@ test("elapsed timer and lifecycle phase have independent preferences", () => {
 test("Wikidata FCT transport does not send the unsupported timeout form field", () => {
   const route = read("src/app/proxy/api/fct/route.ts");
   assert.match(route, /function isWikidataEndpoint\(endpoint: string\)/);
-  assert.match(route, /wikidata\\\\?\.org/);
+  assert.match(route, /wikidata\.org/);
   assert.match(route, /timeoutMs >= 1000 && !isWikidataEndpoint\(url\)/);
   assert.match(route, /WDQS rejects this non-standard/);
   assert.match(route, /signal: requestSignal/);

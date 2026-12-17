@@ -11,7 +11,7 @@ import { getMaestroOperationClock } from "./maestro-query-execution-clock";
 import { setMaestroIncompleteResults } from "./maestro-incomplete-results";
 import { isVirtuosoAnytime, virtuosoAnytimeMessage } from "./virtuoso-anytime";
 import { resolveFctRequestTimeout, configuredTimeoutMs } from "./maestro-query-timeouts";
-import { applyGraphServerUrlParametersToRequestBody } from "@/lib/graph-server-url-parameters";
+import { applyGraphServerUrlParametersToRequestBody } from "@/lib/graph-server-url-parameter-transport";
 /**
  * Client-side query cache persisted to IndexedDB.
  * Duplicates proxy cache on the client to avoid eating network bandwidth,

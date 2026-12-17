@@ -3,20 +3,32 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/c7c99261c9b06043b667258c93c5c0b3e2519f2c/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/3651431e7e9d1b442f9552f5f749cfa8813df6f3/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/c7c99261c9b06043b667258c93c5c0b3e2519f2c/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/c7c99261c9b06043b667258c93c5c0b3e2519f2c> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/3651431e7e9d1b442f9552f5f749cfa8813df6f3/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/3651431e7e9d1b442f9552f5f749cfa8813df6f3> .
 
-<https://maestro.openlinksw.com/source/file/c7c99261c9b06043b667258c93c5c0b3e2519f2c/src/lib/predicate-analytics-upstream.ts> a schema:SoftwareSourceCode ;
-  schema:name "predicate-analytics-upstream.ts" ;
-  maestro:sourcePath "src/lib/predicate-analytics-upstream.ts" ;
+<https://maestro.openlinksw.com/source/file/3651431e7e9d1b442f9552f5f749cfa8813df6f3/src/lib/server-sparql-endpoint.ts> a schema:SoftwareSourceCode ;
+  schema:name "server-sparql-endpoint.ts" ;
+  maestro:sourcePath "src/lib/server-sparql-endpoint.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/c7c99261c9b06043b667258c93c5c0b3e2519f2c> ;
-  maestro:sha256 "ce19c41623a5ec5ede0b5fd0e9ba662632cba807f48825b7c139960dd4e2a712" ;
-  maestro:byteLength "6164"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "91"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/c7c99261c9b06043b667258c93c5c0b3e2519f2c/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/3651431e7e9d1b442f9552f5f749cfa8813df6f3> ;
+  maestro:sha256 "7d99d419aa0d2f19f3202d2a8722a7b3b9bf9cb955ef8b25d83b0ff079e3a7e1" ;
+  maestro:byteLength "5494"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "136"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/3651431e7e9d1b442f9552f5f749cfa8813df6f3/lib> .
 
-<https://maestro.openlinksw.com/source/directory/c7c99261c9b06043b667258c93c5c0b3e2519f2c/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/c7c99261c9b06043b667258c93c5c0b3e2519f2c/src/lib/predicate-analytics-upstream.ts> .
+<https://maestro.openlinksw.com/source/directory/3651431e7e9d1b442f9552f5f749cfa8813df6f3/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/3651431e7e9d1b442f9552f5f749cfa8813df6f3/src/lib/server-sparql-endpoint.ts> .
+<https://maestro.openlinksw.com/source/file/3651431e7e9d1b442f9552f5f749cfa8813df6f3/src/lib/sparql-health-probe.ts> a schema:SoftwareSourceCode ;
+  schema:name "sparql-health-probe.ts" ;
+  maestro:sourcePath "src/lib/sparql-health-probe.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/3651431e7e9d1b442f9552f5f749cfa8813df6f3> ;
+  maestro:sha256 "d512e0db17a896f9dcac00368021c2169153cfc2e83b4ef12e57ac9d62e21425" ;
+  maestro:byteLength "7091"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "119"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/3651431e7e9d1b442f9552f5f749cfa8813df6f3/lib> .
+
+<https://maestro.openlinksw.com/source/directory/3651431e7e9d1b442f9552f5f749cfa8813df6f3/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/3651431e7e9d1b442f9552f5f749cfa8813df6f3/src/lib/sparql-health-probe.ts> .

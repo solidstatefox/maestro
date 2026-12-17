@@ -1,5 +1,5 @@
 "use client";
-import { GRAPH, resolveGraph } from "@/constants";
+import { getShaclPoliciesGraph, getOtcTranscodersGraph, getStatusGraph } from "@/constants";
 import { personalContext, selectPersonal, updatePersonal } from "@/lib/client-personal-sparql";
 import { updateSessionSnapshot, readSessionHydration } from "@/lib/client-digest-session";
 import { hydrateAuthBootstrap } from "@/lib/client-auth-bootstrap";
@@ -23,7 +23,7 @@ export async function changeApprovals(uris: string[], status: "Approved" | "Pend
   const auth=await loadPersonalAuthSession();
   if(!auth || auth.graphPrefix.replace(/\/+$/,"")!==graphPrefix.replace(/\/+$/, ""))throw new Error("Personal login changed; authenticate again.");
   const base=graphForPrefix(auth.graphPrefix);
-  const shapes=`${resolveGraph(GRAPH.SHACL_POLICIES, base)}`, otc=`${resolveGraph(GRAPH.OTC_TRANSCODERS, base)}`, graph=`${resolveGraph(GRAPH.STATUS, base)}`;
+  const shapes=`${getShaclPoliciesGraph(base)}`, otc=`${getOtcTranscodersGraph(base)}`, graph=`${getStatusGraph(base)}`;
   const machines=await loadClientStatusMachines(signal);
   const values=resources.map(iri).join(" ");
   // Verify the target is a seeded Provider, curator or ClassPolicy.

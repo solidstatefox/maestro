@@ -86,6 +86,12 @@ export function ViewPage({ queryXml = "", requiresBookmark = false, viewProvider
       typeLine.textContent=row.types.length?row.types.join(" · "):"RDF type unavailable";
       const heading=article.querySelector("h3");
       if(heading)heading.appendChild(typeLine);else article.prepend(typeLine);
+      if (row.urlParameters?.mappings.length) {
+        const slot = doc.createElement("div");
+        slot.setAttribute("data-maestro-hydra-settings-slot", row.uri);
+        slot.className = "mx-5 mb-3 self-start";
+        article.appendChild(slot);
+      }
       if(row.applicability!=="applicable") {
         // Keep readable metadata, but remove all native and delegated affordances.
         article.setAttribute("data-maestro-muted-card", "true");
@@ -101,12 +107,6 @@ export function ViewPage({ queryXml = "", requiresBookmark = false, viewProvider
         continue;
       }
       article.setAttribute("tabindex", "0");
-      if (row.urlParameters?.mappings.length) {
-        const slot = doc.createElement("div");
-        slot.setAttribute("data-maestro-hydra-settings-slot", row.uri);
-        slot.className = "mx-5 mb-3 self-start";
-        article.appendChild(slot);
-      }
       if (row.endpoint && !row.endpointId && onRegisterEndpoint) {
         const button=doc.createElement("button"); button.type="button";
         button.setAttribute("data-maestro-register-endpoint",row.uri);

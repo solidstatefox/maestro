@@ -39,7 +39,8 @@ export async function loadGraphServerUrlParameterTemplate(
   const queryBody = `GRAPH <${graph}> { ${server} <${SCHEMA}url> ${iri(endpoint)} ; <${HYDRA}search> ?iriTemplate . ?iriTemplate <${HYDRA}template> ?template ; <${HYDRA}mapping> ?mapping . ?mapping <${HYDRA}variable> ?variable ; <${HYDRA}property> ?property . }`;
   const ask = await askPersonal("ASK WHERE { " + queryBody + " }", ctx, signal, "GraphServerUrlParameters:ASK", scope);
   if (!ask) return null;
-  const rows = await selectPersonal(`SELECT ?template ?variable ?property ?required ?defaultValue WHERE { ${queryBody} OPTIONAL { ?mapping <${HYDRA}required> ?required } OPTIONAL { ?mapping <${SCHEMA}defaultValue> ?defaultValue } }`, ctx, signal, "GraphServerUrlParameters:Read", "view", scope);
+  const selectQuery = `SELECT ?template ?variable ?property ?required ?defaultValue WHERE { GRAPH <${graph}> { ?server <${SCHEMA}url> ${iri(endpoint)} ; <${HYDRA}search> ?iriTemplate . ?iriTemplate <${HYDRA}template> ?template ; <${HYDRA}mapping> ?mapping . ?mapping <${HYDRA}variable> ?variable ; <${HYDRA}property> ?property . OPTIONAL { ?mapping <${HYDRA}required> ?required } OPTIONAL { ?mapping <${SCHEMA}defaultValue> ?defaultValue } } }`;
+  const rows = await selectPersonal(selectQuery, ctx, signal, "GraphServerUrlParameters:Read", "view", scope);
   const template = rows[0]?.template?.value;
   if (typeof template !== "string" || !template.startsWith(endpoint)) return null;
   const mappings = rows.map(row => ({
@@ -95,7 +96,7 @@ export async function applyGraphServerUrlParametersToRequestBody(body: string): 
     }
     if (typeof payload.queryXml === "string") {
       const xml = payload.queryXml;
-      const match = /(<query\b[^>]*\baddr\s*=\s*)(["'])(.*?)\\2/i.exec(xml);
+      const match = /(<query\b[^>]*\baddr\s*=\s*)(["'])(.*?)\2/i.exec(xml);
       if (!match) return body;
       const next = await configuredAddress(match[3].replace(/&amp;/g,"&").replace(/&quot;/g,'"'));
       payload.queryXml = xml.slice(0,match.index) + match[1] + match[2] + next.replace(/&/g,"&amp;") + match[2] + xml.slice(match.index+match[0].length);
@@ -103,7 +104,7 @@ export async function applyGraphServerUrlParametersToRequestBody(body: string): 
     }
     return body;
   }
-  const match = /(<query\b[^>]*\baddr\s*=\s*)(["'])(.*?)\\2/i.exec(body);
+  const match = /(<query\b[^>]*\baddr\s*=\s*)(["'])(.*?)\2/i.exec(body);
   if (!match) return body;
   const next = await configuredAddress(match[3].replace(/&amp;/g,"&").replace(/&quot;/g,'"'));
   return body.slice(0,match.index) + match[1] + match[2] + next.replace(/&/g,"&amp;") + match[2] + body.slice(match.index+match[0].length);

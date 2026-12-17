@@ -272,19 +272,19 @@ export async function graphDbSoftware(
   return { software, responseDigest: await digestText(graphResult) };
 }
 
-/** QLever documents ?cmd=stats on the configured query endpoint. */
+/** Identify QLever from its documented QLever-specific JSON result format. */
 export async function qleverSoftware(endpoint: string, signal?: AbortSignal, transport: SparqlTransport = attributedSparqlFetch, requestTimeoutMs = 0): Promise<{ software: GraphServerSoftware; responseDigest: string } | null> {
   const timeout = requestTimeoutMs > 0 ? AbortSignal.timeout(requestTimeoutMs) : undefined;
   const response = await transport("/proxy/api/sparql", { method: "POST",
     headers: { "x-maestro-debug-source": "urn:maestro:component:GraphServerMetadata", "x-maestro-debug-component": "GraphServerMetadata", "Content-Type": "application/json" },
-    body: JSON.stringify({ addr: `@${endpoint}`, qleverStats: true }),
+    body: JSON.stringify({ addr: `@${endpoint}`, query: "SELECT * WHERE { ?s ?p ?o } LIMIT 1", qleverProbe: true }),
     signal: timeout ? (signal ? AbortSignal.any([signal, timeout]) : timeout) : signal,
   });
   const raw = await response.text(); if (!response.ok) return null;
-  let payload: { stats?: unknown }; try { payload = JSON.parse(raw) as typeof payload; } catch { return null; }
-  if (typeof payload.stats !== "string") return null;
-  const software = parseQleverStats(payload.stats); if (!software) return null;
-  return { software, responseDigest: await digestText(payload.stats) };
+  let payload: { qleverResult?: unknown }; try { payload = JSON.parse(raw) as typeof payload; } catch { return null; }
+  if (typeof payload.qleverResult !== "string") return null;
+  const software = parseQleverResults(payload.qleverResult); if (!software) return null;
+  return { software, responseDigest: await digestText(payload.qleverResult) };
 }
 export async function graphServerDescription(
   endpoint: string,

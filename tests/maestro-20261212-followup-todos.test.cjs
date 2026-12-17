@@ -19,17 +19,22 @@ function loadTs(path,imports={}){
  return module.exports;
 }
 
-test('spinner lifecycle phase and elapsed budget are visible only when Sheet Logging is enabled',()=>{
+test('elapsed timers are independently configurable and default ON regardless of Console Logging',()=>{
  const logging=read('src/lib/maestro-client-logging.ts'),spinner=read('src/components/ui/elapsed-status.tsx');
+ const settings=read('src/canvas/sheet/settings.tsx'),pane=read('src/canvas/sheet/settings-pane.tsx');
  assert.match(logging,/subscribeMaestroBrowserLogging/);
  assert.match(logging,/getMaestroBrowserLoggingEnabled/);
- assert.match(logging,/if \(changed\) for \(const listener of loggingListeners\) listener\(\)/);
- assert.match(spinner,/useSyncExternalStore\(subscribeMaestroBrowserLogging, getMaestroBrowserLoggingEnabled, \(\) => false\)/);
- assert.match(spinner,/loggingEnabled && <span[^>]*>\{phase\}<\/span>/);
- assert.match(spinner,/loggingEnabled && hasDispatched && \(/);
+ assert.match(logging,/let timersEnabled = true/);
+ assert.match(logging,/configureMaestroTimers/);
+ assert.match(spinner,/useSyncExternalStore\\(subscribeMaestroTimers, getMaestroTimersEnabled, \\(\\) => true\\)/);
+ assert.match(spinner,/timersEnabled && <span[^>]*>\\{phase\\}<\\/span>/);
+ assert.match(spinner,/timersEnabled && hasDispatched && \\(/);
+ assert.match(pane,/maestro-timers-enabled/);
+ assert.match(pane,/checked=\\{timersEnabled\\}/);
+ assert.match(settings,/maestro-timers-enabled/);
+ assert.match(settings,/!== "no"/);
  assert.match(spinner,/<Clock className=/);
 });
-
 test('Graph Manager roots at the active addr graph and preserves $ALL$ root behavior',()=>{
  const graph=loadTs('src/lib/personal-graph-tree.ts',{'./rdf-iri':{isValidRdfIri:value=>typeof value==='string'&&/^[a-z][a-z0-9+.-]*:/i.test(value)}});
  const base='https://store.example/ods/home/alice/query';

@@ -39,7 +39,7 @@ test("Graph Servers cards expose a read-only Settings dialog only when Hydra map
   assert.doesNotMatch(appbar, /GraphServerUrlParametersButton/);
 });
 
-test("personal graph-server session snapshots join Hydra mappings from the gs directory graph", () => {
+test("personal graph-server session snapshots project Hydra mappings directly from EntryPoint RDF in the gs graph", () => {
   const source = read("src/lib/client-personal-graph-servers.ts");
   assert.match(source, /#courtesy-directory/);
   assert.match(source, /urn:maestro:graph-server:directory/);

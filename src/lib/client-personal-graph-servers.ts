@@ -5,7 +5,7 @@ import { GRAPH, resolveGraph } from "@/constants";
 import { personalContext, selectPersonal, updatePersonal, type PersonalTransportAuthority } from "@/lib/client-personal-sparql";
 import { updateSessionSnapshot } from "@/lib/client-digest-session";
 import { personalReadEndpoint } from "@/lib/personal-auth";
-import { parseGraphServerDirectory, validGraphServerUrl } from "@/lib/graph-server-directory";
+import { validGraphServerUrl } from "@/lib/graph-server-directory";
 import type { EndpointOption, EndpointUrlParameters } from "@/canvas/top/appbar";
 
 export const PERSONAL_SERVERS_CHANGED = "maestro:personal-graph-servers-changed";
@@ -17,6 +17,13 @@ const SCHEMA_DESCRIPTION = "https://schema.org/description";
 const RDFS_LABEL = "http://www.w3.org/2000/01/rdf-schema#label";
 const DCT_PART = "http://purl.org/dc/terms/isPartOf";
 const SKOS_COLLECTION = "http://www.w3.org/2004/02/skos/core#Collection";
+const HYDRA_SEARCH = "http://www.w3.org/ns/hydra/core#search";
+const HYDRA_TEMPLATE = "http://www.w3.org/ns/hydra/core#template";
+const HYDRA_MAPPING = "http://www.w3.org/ns/hydra/core#mapping";
+const HYDRA_VARIABLE = "http://www.w3.org/ns/hydra/core#variable";
+const HYDRA_PROPERTY = "http://www.w3.org/ns/hydra/core#property";
+const HYDRA_REQUIRED = "http://www.w3.org/ns/hydra/core#required";
+const SCHEMA_DEFAULT_VALUE = "https://schema.org/defaultValue";
 const iri = (s: string) => `<${s}>`;
 const literal = (s: string) => JSON.stringify(s);
 export type PersonalGraphServer = { uri: string; label: string; url: string; description: string; isPersonal: boolean; group?: string; urlParameters?: EndpointUrlParameters };
@@ -120,26 +127,52 @@ async function refreshPersonalGraphServers(session:Awaited<ReturnType<typeof per
 }
 async function fetchPersonalGraphServers(ctx:Awaited<ReturnType<typeof personalContext>>,signal?:AbortSignal,authority:PersonalTransportAuthority="view"):Promise<PersonalGraphServer[]> {
   const names = graphNames(ctx.base);
-  const rows = await selectPersonal(`SELECT DISTINCT ?server ?url ?label ?description ?type ?group ?groupLabel ?directoryJson ?directoryDigest WHERE { GRAPH ${iri(names.graph)} {
+  const rows = await selectPersonal(`SELECT DISTINCT ?server ?url ?label ?description ?type ?group ?groupLabel ?template ?mapping ?variable ?property ?required ?defaultValue WHERE { GRAPH ${iri(names.graph)} {
     ?server ${iri(RDF_TYPE)} ${iri(SCHEMA_ENTRYPOINT)} ; ${iri(SCHEMA_URL)} ?url .
-    OPTIONAL { ${iri(`${names.graph}#courtesy-directory`)} ${iri("urn:maestro:graph-server:directory")} ?directoryJson ; ${iri("urn:maestro:graph-server:directoryDigest")} ?directoryDigest . }
     OPTIONAL { ?server ${iri(RDFS_LABEL)} ?label }
     OPTIONAL { ?server ${iri(SCHEMA_DESCRIPTION)} ?description }
     OPTIONAL { ?server ${iri(RDF_TYPE)} ?type . FILTER(?type = ${iri(PERSONAL_SERVER_TYPE)}) }
     OPTIONAL { ?server ${iri(DCT_PART)} ?group . ?group ${iri(RDFS_LABEL)} ?groupLabel }
-  } } ORDER BY ?label ?server ?group LIMIT 500`, ctx, signal, "urn:maestro:component:graph-servers",authority,{tab:"personal",ribbon:"session"});
-  // Hydra IriTemplate metadata is stored in the graph-server directory literal
-  // in this same gs graph. Join it by endpoint URL into the session snapshot.
-  const directoryRow = rows.find(row => typeof row.directoryJson?.value === "string" && typeof row.directoryDigest?.value === "string");
-  const urlParametersByUrl = new Map<string, EndpointUrlParameters>();
-  if (directoryRow) {
-    const directory = parseGraphServerDirectory(directoryRow.directoryJson!.value!);
-    const digest = directoryRow.directoryDigest!.value!;
-    if (/^sha256:[a-f0-9]{64}$/.test(digest) && directory.courtesyDigest === digest) {
-      for (const [group, entries] of Object.entries(directory.groups)) {
-        if (group === "Shared") continue;
-        for (const entry of entries) if (entry.urlParameters) urlParametersByUrl.set(entry.url, entry.urlParameters);
+    OPTIONAL {
+      ?server ${iri(HYDRA_SEARCH)} ?search .
+      ?search ${iri(HYDRA_TEMPLATE)} ?template .
+      OPTIONAL {
+        ?search ${iri(HYDRA_MAPPING)} ?mapping .
+        ?mapping ${iri(HYDRA_VARIABLE)} ?variable ;
+          ${iri(HYDRA_PROPERTY)} ?property .
+        OPTIONAL { ?mapping ${iri(HYDRA_REQUIRED)} ?required }
+        OPTIONAL { ?mapping ${iri(SCHEMA_DEFAULT_VALUE)} ?defaultValue }
       }
+    }
+  } } ORDER BY ?label ?server ?group ?mapping LIMIT 2000`, ctx, signal, "urn:maestro:component:graph-servers",authority,{tab:"personal",ribbon:"session"});
+  // Hydra IriTemplates are RDF metadata on each EntryPoint in the gs graph.
+  // Project the template and mapping triples directly; never round-trip through
+  // a browser-only courtesy-directory JSON representation.
+  const urlParametersByServer = new Map<string, EndpointUrlParameters>();
+  for (const row of rows) {
+    const server = row.server?.value ?? "";
+    const template = row.template?.value ?? "";
+    if (!server || !template) continue;
+    const existing = urlParametersByServer.get(server) ?? { template, mappings: [] };
+    if (existing.template !== template) continue;
+    const variable = row.variable?.value ?? "";
+    const property = row.property?.value ?? "";
+    if (variable && property && /^[A-Za-z][A-Za-z0-9._~-]*$/.test(variable) &&
+        /^[A-Za-z][A-Za-z0-9+.-]*:/.test(property) &&
+        !existing.mappings.some(mapping => mapping.variable === variable && mapping.property === property)) {
+      existing.mappings.push({
+        variable,
+        property,
+        required: ["true", "1"].includes((row.required?.value ?? "").toLowerCase()),
+        defaultValue: row.defaultValue?.value ?? ""
+      });
+    }
+    urlParametersByServer.set(server, existing);
+  }
+  for (const [server, parameters] of urlParametersByServer) {
+    const endpointUrl = rows.find(row => row.server?.value === server)?.url?.value ?? "";
+    if (!parameters.mappings.length || !parameters.template.startsWith(endpointUrl)) {
+      urlParametersByServer.delete(server);
     }
   }
   const deduplicated = new Map<string, PersonalGraphServer>();
@@ -149,7 +182,7 @@ async function fetchPersonalGraphServers(ctx:Awaited<ReturnType<typeof personalC
     const previous = deduplicated.get(uri);
     let group=previous?.group;
     try { if(!group && row.groupLabel?.value)group=normalizeGraphServerGroup(row.groupLabel.value); } catch {/* ignore malformed RDF */}
-    const urlParameters = previous?.urlParameters ?? urlParametersByUrl.get(url);
+    const urlParameters = previous?.urlParameters ?? urlParametersByServer.get(uri);
     deduplicated.set(uri, { uri, url, group, label: previous?.label || row.label?.value || url,
       description: previous?.description || row.description?.value || "",
       isPersonal: Boolean(previous?.isPersonal || row.type?.value === PERSONAL_SERVER_TYPE),

@@ -903,15 +903,21 @@ async function handlePost(request: Request) {
   const classTreeParameter = new URL(request.url).searchParams.get("classTree");
   const classTreeOverride = classTreeParameter === null ? undefined : classTreeParameter === "true";
   let serverProfile: GraphServerCompilerProfile | undefined;
-  try {
-    const candidate = JSON.parse(request.headers.get("x-maestro-graph-server-profile") ?? "null") as GraphServerCompilerProfile | null;
-    if (candidate && typeof candidate.endpoint === "string" && typeof candidate.software?.product === "string" &&
-        (candidate.software.version === null || typeof candidate.software.version === "string") &&
-        candidate.capabilities &&
-        ["iriRank","bifContains","bifVector","bifSearchExcerpt","customInferenceRuleSets"].every(key => typeof candidate.capabilities[key as keyof typeof candidate.capabilities] === "boolean") &&
-        ["inferenceRuleSets","sameAsValues","ifpValues","spongerModes","spongerOnModes"].every(key => Array.isArray(candidate.capabilities[key as keyof typeof candidate.capabilities])))
-      serverProfile = candidate;
-  } catch { /* Missing or malformed Sheet metadata selects portable SPARQL 1.1. */ }
+  let serverProfileStatus: "missing" | "invalid" | "accepted" | "endpoint-mismatch" = "missing";
+  const serializedServerProfile = request.headers.get("x-maestro-graph-server-profile");
+  if (serializedServerProfile) {
+    try {
+      const candidate = JSON.parse(serializedServerProfile) as GraphServerCompilerProfile | null;
+      if (candidate && typeof candidate.endpoint === "string" && typeof candidate.software?.product === "string" &&
+          (candidate.software.version === null || typeof candidate.software.version === "string") &&
+          candidate.capabilities &&
+          ["iriRank","bifContains","bifVector","bifSearchExcerpt","customInferenceRuleSets"].every(key => typeof candidate.capabilities[key as keyof typeof candidate.capabilities] === "boolean") &&
+          ["inferenceRuleSets","sameAsValues","ifpValues","spongerModes","spongerOnModes"].every(key => Array.isArray(candidate.capabilities[key as keyof typeof candidate.capabilities]))) {
+        serverProfile = candidate;
+        serverProfileStatus = "accepted";
+      } else serverProfileStatus = "invalid";
+    } catch { serverProfileStatus = "invalid"; }
+  }
   const compileWithOrderPreference = (includeOrder: boolean, ...args: Parameters<typeof compileFctXmlBase>) =>
     compileFctXmlBase(args[0], args[1], args[2], args[3], args[4], args[5], args[6], effectiveLanguage,
       args[8], args[9], args[10], args[11], args[12], args[13], includeOrder, serverProfile, classTreeOverride);
@@ -966,7 +972,10 @@ async function handlePost(request: Request) {
     // addr is the execution authority. The seed list is not an allowlist.
     // Reject unsafe proxy targets, not previously unknown Shared addresses.
     if (!permittedGraphServerTarget(serverAddress)) return fctError("Invalid or unsafe graph server in query addr.", 400);
-    if (serverProfile && serverProfile.endpoint !== serverAddress) serverProfile = undefined;
+    if (serverProfile && serverProfile.endpoint !== serverAddress) {
+      serverProfile = undefined;
+      serverProfileStatus = "endpoint-mismatch";
+    }
     const endpoint = { url: serverAddress };
 
     // Explicit <status addr> may only federate against configured graph servers.
@@ -1570,7 +1579,7 @@ async function handlePost(request: Request) {
       if (response.status === 200 && !partial && expansion.complete)
         if (!hasStatusConstraints) setQueryCache(responseCacheKey, { body: xml, contentType: "application/xml; charset=utf-8", status: 200 });
       return new Response(xml, { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "no-store",
-        "X-Maestro-Compiler-Profile": serverProfile ? "accepted" : "missing",
+        "X-Maestro-Compiler-Profile": serverProfileStatus,
         ...anytimeResponseHeaders(response, partial || !expansion.complete), ...incompleteHeaders } });
     }
     // c2/c3 are compiler projections. Never manufacture c2 from a URI or
@@ -1685,7 +1694,7 @@ async function handlePost(request: Request) {
     const failureStatus = error instanceof PersonalSparqlHttpError ? error.status
       : stage === "compile" ? 400 : /aborted due to timeout|timed? out/i.test(message) ? 504 : 502;
     const failure = fctError(message, failureStatus, diagnostics, origin);
-    failure.headers.set("X-Maestro-Compiler-Profile", serverProfile ? "accepted" : "missing");
+    failure.headers.set("X-Maestro-Compiler-Profile", serverProfileStatus);
     return failure;
   }
 }

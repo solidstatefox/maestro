@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { describeUpstreamError, UpstreamTransportError } from "./upstream-error";
 
 export type MaestroLevel = "trace" | "debug" | "info" | "warn" | "error" | "fatal";
-const logger = pino({ level: process.env.MAESTRO_LOG_LEVEL || "info", redact: {
+const logger = pino({ level: process.env.MAESTRO_LOG_LEVEL || "error", redact: {
   paths: ["req.headers.authorization", "req.headers.cookie", "authHeader", "password", "token", "cookie", "authorization"],
   censor: "[REDACTED]",
 } });

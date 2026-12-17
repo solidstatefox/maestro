@@ -29,7 +29,7 @@ export function formatStorageBytes(bytes: number): string {
 /** Owns the persisted browser logging preference and its startup restoration. */
 export function useBrowserLoggingSettings() {
   const [browserLogging, setBrowserLogging] = useState(false);
-  const [browserLogLevel, setBrowserLogLevel] = useState<BrowserLogLevel>("debug");
+  const [browserLogLevel, setBrowserLogLevel] = useState<BrowserLogLevel>("error");
   const [browserLogPreferencesLoaded, setBrowserLogPreferencesLoaded] = useState(false);
   useEffect(() => {
     void initializeMaestroStorage().then(() => {

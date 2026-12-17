@@ -15,7 +15,7 @@ const logger = pino({
   browser: { asObject: false },
 });
 let enabled = false;
-let logLevel: BrowserLogLevel = "debug";
+let logLevel: BrowserLogLevel = "error";
 let installed = false;
 const loggingListeners = new Set<() => void>();
 let timersEnabled = true;

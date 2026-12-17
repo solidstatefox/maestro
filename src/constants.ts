@@ -9,60 +9,43 @@ export const SPARQL_UPDATE_MAX_BYTES = 2_000_000;
 export const Graph = { constantdelimiter: "/" } as const;
 
 export const GRAPH = {
-  STATE_MACHINES: "state-machines", STATUS: "status", SHACL_POLICIES: "shacl/policies",
+  STATE_MACHINES: "state-machines", STATUS: "status", SHACL_POLICIES: "shacl-policies",
   APPBAR: "appbar", BOOKMARKS: "bookmarks", HISTORY: "history",
-  ONTOLOGY_CACHE: "ontology-cache", GRAPHS: "graph", BUILDER: "builder",
-  VOID: "void", OBSERVATIONS: "observations", SERVER_STATUS: "graph/server-status",
-  GRAPH_SERVERS: "graph/servers", POLICY_APPROVALS: "policy-approvals",
-  ONTOLOGY: "ontology", OTC_TRANSCODERS: "otc/transcoders", KINDS: "kinds",
+  ONTOLOGY_CACHE: "ontology-cache", GRAPHS: "graphs", BUILDER: "builder",
+  VOID: "void", OBSERVATIONS: "observations", SERVER_STATUS: "server-status",
+  GRAPH_SERVERS: "graph-servers", POLICY_APPROVALS: "policy-approvals",
+  ONTOLOGY: "ontology", OTC_TRANSCODERS: "otc-transcoders", KINDS: "kinds",
   TENSOR: "tensor", INDEX: "index",
 } as const;
 export type GraphKey = typeof GRAPH[keyof typeof GRAPH];
 
-/** Canonical suffixes only. The authenticated personal graph prefix is supplied separately. */
+/** Canonical suffixes. A single delimiter is applied by getPersonalGraph(). */
 export const GRAPH_PATH = {
-  [GRAPH.STATE_MACHINES]: GRAPH.STATE_MACHINES,
-  [GRAPH.STATUS]: GRAPH.STATUS,
-  [GRAPH.SHACL_POLICIES]: GRAPH.SHACL_POLICIES,
-  [GRAPH.APPBAR]: GRAPH.APPBAR,
-  [GRAPH.BOOKMARKS]: GRAPH.BOOKMARKS,
-  [GRAPH.HISTORY]: GRAPH.HISTORY,
-  [GRAPH.ONTOLOGY_CACHE]: GRAPH.ONTOLOGY_CACHE,
-  [GRAPH.GRAPHS]: GRAPH.GRAPHS,
-  [GRAPH.BUILDER]: GRAPH.BUILDER,
-  [GRAPH.VOID]: GRAPH.VOID,
-  [GRAPH.OBSERVATIONS]: GRAPH.OBSERVATIONS,
-  [GRAPH.SERVER_STATUS]: GRAPH.SERVER_STATUS,
-  [GRAPH.KINDS]: GRAPH.KINDS,
-  [GRAPH.OTC_TRANSCODERS]: GRAPH.OTC_TRANSCODERS,
-  [GRAPH.POLICY_APPROVALS]: GRAPH.POLICY_APPROVALS,
-  [GRAPH.ONTOLOGY]: GRAPH.ONTOLOGY,
-  [GRAPH.GRAPH_SERVERS]: GRAPH.GRAPH_SERVERS,
-  [GRAPH.TENSOR]: GRAPH.TENSOR,
-  [GRAPH.INDEX]: GRAPH.INDEX,
+  [GRAPH.STATE_MACHINES]: "state-machines",
+  [GRAPH.STATUS]: "status",
+  [GRAPH.SHACL_POLICIES]: "shacl/policies",
+  [GRAPH.APPBAR]: "appbar",
+  [GRAPH.BOOKMARKS]: "bookmarks",
+  [GRAPH.HISTORY]: "history",
+  [GRAPH.ONTOLOGY_CACHE]: "ontology-cache",
+  [GRAPH.GRAPHS]: "graph",
+  [GRAPH.BUILDER]: "builder",
+  [GRAPH.VOID]: "void",
+  [GRAPH.OBSERVATIONS]: "observations",
+  [GRAPH.SERVER_STATUS]: "graph/server-status",
+  [GRAPH.KINDS]: "kinds",
+  [GRAPH.OTC_TRANSCODERS]: "otc/transcoders",
+  [GRAPH.POLICY_APPROVALS]: "policy-approvals",
+  [GRAPH.ONTOLOGY]: "ontology",
+  [GRAPH.GRAPH_SERVERS]: "graph/servers",
+  [GRAPH.TENSOR]: "tensor",
+  [GRAPH.INDEX]: "index",
 } as const satisfies Record<GraphKey, string>;
 
 export function getGraph(key: GraphKey): string {
   const suffix = GRAPH_PATH[key];
   if (!suffix || suffix.startsWith("/") || suffix.includes("#")) throw new Error("Missing or invalid graph suffix: " + key);
   return suffix;
-}
-
-/** Resolve a core graph only from the authenticated user's personal graph base and a constant key. */
-export function getPersonalGraph(base: string, key: GraphKey): string {
-  if (!/^[a-z][a-z0-9+.-]*:/.test(base) || base.trim() !== base || /[<>"{}|^`]/.test(base)) throw new Error("Invalid personal graph base URI.");
-  while (base.endsWith("/")) base = base.slice(0, -1);
-  return base + Graph.constantdelimiter + getGraph(key);
-}
-
-/** Canonical full suffixes retained for legacy read-only consumers. */
-export const GRAPH_IRI = Object.fromEntries(
-  Object.entries(GRAPH_PATH).map(([key, suffix]) => [key, Graph.constantdelimiter + suffix]),
-) as { readonly [K in GraphKey]: string };
-
-/** Transitional argument-order adapter. New code must use getPersonalGraph(base, GRAPH.KEY). */
-export function resolveGraph(key: GraphKey, base: string): string {
-  return getPersonalGraph(base, key);
 }
 
 /** Maestro FCT query-document format, independent of XML 1.0 and Virtuoso's namespace. */

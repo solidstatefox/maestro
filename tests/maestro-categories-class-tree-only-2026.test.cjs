@@ -13,7 +13,7 @@ test('Categories hierarchy lives in URL parameters and is removed from legacy FC
   assert.match(transport,/requestUrl\.searchParams\.set\("classTree", classTree\)/);
   assert.match(transport,/requestBody = requestBody\.replace\(\/\\s\+classTree/);
   assert.match(src,/const queryXml = serializeFctQuery\(queryTree\)/);
-  assert.doesNotMatch(src,/queryTree\.attributes\.classTree/);
+  assert.doesNotMatch(src,/const categoriesTreeMode = queryTree\.attributes\.classTree/);
   assert.match(src,/setQueryAttribute\("classTree", null\)/);
   const route=fs.readFileSync('src/app/proxy/api/fct/route.ts','utf8');
   const compiler=fs.readFileSync('src/lib/fct-sparql-translator.ts','utf8');

@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/e95d8d9f579c6c4ef5cf75078be63a1c5f61bfaf/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/aacad621a5590acd8e8bc0b9862d0186d95217cf/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/e95d8d9f579c6c4ef5cf75078be63a1c5f61bfaf/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/e95d8d9f579c6c4ef5cf75078be63a1c5f61bfaf> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/aacad621a5590acd8e8bc0b9862d0186d95217cf/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/aacad621a5590acd8e8bc0b9862d0186d95217cf> .
 
-<https://maestro.openlinksw.com/source/file/e95d8d9f579c6c4ef5cf75078be63a1c5f61bfaf/src/lib/graph-server-directory.ts> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/aacad621a5590acd8e8bc0b9862d0186d95217cf/src/lib/graph-server-directory.ts> a schema:SoftwareSourceCode ;
   schema:name "graph-server-directory.ts" ;
   maestro:sourcePath "src/lib/graph-server-directory.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/e95d8d9f579c6c4ef5cf75078be63a1c5f61bfaf> ;
-  maestro:sha256 "25670a85daed69664e96ba2a80d59222db997eead57a752d04a4d4c61d9ca5da" ;
-  maestro:byteLength "17910"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/aacad621a5590acd8e8bc0b9862d0186d95217cf> ;
+  maestro:sha256 "d878173b75ebbb93f613982947b31e378b8c14b0cec2c9d48368ac4835ff1465" ;
+  maestro:byteLength "17931"^^<http://www.w3.org/2001/XMLSchema#integer> ;
   maestro:lineCount "324"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/e95d8d9f579c6c4ef5cf75078be63a1c5f61bfaf/lib> .
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/aacad621a5590acd8e8bc0b9862d0186d95217cf/lib> .
 
-<https://maestro.openlinksw.com/source/directory/e95d8d9f579c6c4ef5cf75078be63a1c5f61bfaf/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/e95d8d9f579c6c4ef5cf75078be63a1c5f61bfaf/src/lib/graph-server-directory.ts> .
+<https://maestro.openlinksw.com/source/directory/aacad621a5590acd8e8bc0b9862d0186d95217cf/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/aacad621a5590acd8e8bc0b9862d0186d95217cf/src/lib/graph-server-directory.ts> .

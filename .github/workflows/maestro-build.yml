@@ -20,7 +20,7 @@ jobs:
         run: node tools/verify-wdqs-qlever-probe.mjs
       - name: TypeScript typecheck
         run: npx tsc --noEmit
-      - name: Hydra graph-server URL parameters and QLever identity regression
+      - name: Graph-server Hydra metadata index and read-only card settings regression
         run: node --test tests/maestro-graph-server-url-parameters.test.cjs
       - name: Lazy Tensor seed loading regression
         run: node --test tests/maestro-managed-graph-seed.test.cjs

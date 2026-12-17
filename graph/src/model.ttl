@@ -3,17 +3,13 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/commit/c479c6bde2ea3d23169b0c029c77a9ff0bb1c718> a prov:Entity, schema:Dataset ;
-  dcterms:title "Maestro source model c479c6bde2ea3d23169b0c029c77a9ff0bb1c718" ;
-  schema:identifier "c479c6bde2ea3d23169b0c029c77a9ff0bb1c718" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/c479c6bde2ea3d23169b0c029c77a9ff0bb1c718> ;
+<https://maestro.openlinksw.com/source/commit/e3d1b0c9fdf33f9b75eb0918625b1e08fc82031d> a prov:Entity, schema:Dataset ;
+  dcterms:title "Maestro source model e3d1b0c9fdf33f9b75eb0918625b1e08fc82031d" ;
+  schema:identifier "e3d1b0c9fdf33f9b75eb0918625b1e08fc82031d" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/e3d1b0c9fdf33f9b75eb0918625b1e08fc82031d> ;
   maestro:sourceRoot "src/" ;
-  maestro:directoryModelCount 3 ;
-  maestro:sourceFileCount 4 ;
-  prov:hadMember <https://maestro.openlinksw.com/source/directory/c479c6bde2ea3d23169b0c029c77a9ff0bb1c718/app/proxy/api/fct> ;
-  maestro:directoryModel <https://maestro.openlinksw.com/source/model/c479c6bde2ea3d23169b0c029c77a9ff0bb1c718/app/proxy/api/fct> ;
-  prov:hadMember <https://maestro.openlinksw.com/source/directory/c479c6bde2ea3d23169b0c029c77a9ff0bb1c718/app/proxy/api/sparql> ;
-  maestro:directoryModel <https://maestro.openlinksw.com/source/model/c479c6bde2ea3d23169b0c029c77a9ff0bb1c718/app/proxy/api/sparql> ;
-  prov:hadMember <https://maestro.openlinksw.com/source/directory/c479c6bde2ea3d23169b0c029c77a9ff0bb1c718/lib> ;
-  maestro:directoryModel <https://maestro.openlinksw.com/source/model/c479c6bde2ea3d23169b0c029c77a9ff0bb1c718/lib> ;
-  maestro:generatedBy <https://github.com/solidstatefox/maestro/blob/c479c6bde2ea3d23169b0c029c77a9ff0bb1c718/tools/graph-maestro-source.mjs> .
+  maestro:directoryModelCount 1 ;
+  maestro:sourceFileCount 1 ;
+  prov:hadMember <https://maestro.openlinksw.com/source/directory/e3d1b0c9fdf33f9b75eb0918625b1e08fc82031d/app/proxy/api/fct> ;
+  maestro:directoryModel <https://maestro.openlinksw.com/source/model/e3d1b0c9fdf33f9b75eb0918625b1e08fc82031d/app/proxy/api/fct> ;
+  maestro:generatedBy <https://github.com/solidstatefox/maestro/blob/e3d1b0c9fdf33f9b75eb0918625b1e08fc82031d/tools/graph-maestro-source.mjs> .

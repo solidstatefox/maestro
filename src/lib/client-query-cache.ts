@@ -697,6 +697,12 @@ async function monitoredProxyFetch(input: RequestInfo | URL, init?: RequestInit)
   catch (error) {
     throw error;
   }
+  const compilerProfileStatus = response.headers.get("X-Maestro-Compiler-Profile");
+  if (!init?.signal?.aborted && typeof window !== "undefined" && isFctQuery && compilerProfileStatus) {
+    window.dispatchEvent(new CustomEvent("maestro-compiler-profile-delivery", {
+      detail: { endpointUrl, status: compilerProfileStatus, at: Date.now() },
+    }));
+  }
   if (!init?.signal?.aborted && typeof window !== "undefined" && endpointUrl &&
       response.headers.get("X-Maestro-Cache") !== "HIT" &&
       response.headers.get("X-Maestro-Client-Cache") !== "HIT" &&

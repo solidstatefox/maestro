@@ -1,6 +1,6 @@
 "use client";
 // TODO(MAESTRO-POLICY-OUTLIER-DIAGNOSTICS): Revisit diagnostics-specific registry integration separately; preserve conformance inspection behavior.
-import { GRAPH, resolveGraph } from "@/constants";
+import { getShaclPoliciesGraph, getOtcTranscodersGraph, getPolicyApprovalsGraph } from "@/constants";
 /** Read-only provider and policy diagnostic inventory. Personal RDF is the
  * authority. A missing SHACL ValidationReport is inconclusive (amber), never
  * inferred as passing from approval, presence or type alone. */
@@ -28,7 +28,7 @@ export async function readClientProviderDiagnostics(uris: string[], signal?: Abo
   const missing = requested.filter(uri => !scope!.has(uri));
   if (missing.length) {
   const ctx = await personalContext();
-  const graph = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`, otcGraph = `${resolveGraph(GRAPH.OTC_TRANSCODERS, ctx.base)}`, approvalGraph = `${resolveGraph(GRAPH.POLICY_APPROVALS, ctx.base)}`;
+  const graph = `${getShaclPoliciesGraph(ctx.base)}`, otcGraph = `${getOtcTranscodersGraph(ctx.base)}`, approvalGraph = `${getPolicyApprovalsGraph(ctx.base)}`;
   // Provider definitions are seeded in both the SHACL policy graph and the
   // OTC provider graph; curators are also providers via their ontology class.
   // SHACL ValidationReport is not automatically persisted by a validator.

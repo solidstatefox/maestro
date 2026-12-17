@@ -351,7 +351,7 @@ export function flattenGraphServerDirectory(directory: GraphServerDirectory): En
     const url = validGraphServerUrl(entry.url);
     if (!url || seen.has(url)) continue;
     seen.add(url);
-    const original = group === "Shared" ? sharedEndpoint(url) : { ...entry, group };
+    const original = group === "Shared" ? { ...sharedEndpoint(url), ...(entry.urlParameters ? { urlParameters: entry.urlParameters } : {}) } : { ...entry, group };
     let id = original.id;
     for (let suffix = 2; ids.has(id); suffix++) id = `${original.id}-${suffix}`;
     ids.add(id);

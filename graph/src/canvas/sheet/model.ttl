@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/948d9031c4f2f87d50bd6b7b392b9c5eb4f0c5d4/canvas/sheet> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/acfeab6ca4428060436ceab0fbc82f9e5efbb6fd/canvas/sheet> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/sheet" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/948d9031c4f2f87d50bd6b7b392b9c5eb4f0c5d4/canvas/sheet> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/948d9031c4f2f87d50bd6b7b392b9c5eb4f0c5d4> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/acfeab6ca4428060436ceab0fbc82f9e5efbb6fd/canvas/sheet> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/acfeab6ca4428060436ceab0fbc82f9e5efbb6fd> .
 
-<https://maestro.openlinksw.com/source/file/948d9031c4f2f87d50bd6b7b392b9c5eb4f0c5d4/src/canvas/sheet/settings-pane.tsx> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/acfeab6ca4428060436ceab0fbc82f9e5efbb6fd/src/canvas/sheet/settings-pane.tsx> a schema:SoftwareSourceCode ;
   schema:name "settings-pane.tsx" ;
   maestro:sourcePath "src/canvas/sheet/settings-pane.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/948d9031c4f2f87d50bd6b7b392b9c5eb4f0c5d4> ;
-  maestro:sha256 "cd01830113942c30b86bf6e483ab6930384042218bfe3236bdf4da1cefe2bd13" ;
-  maestro:byteLength "74902"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "977"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/948d9031c4f2f87d50bd6b7b392b9c5eb4f0c5d4/canvas/sheet> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/acfeab6ca4428060436ceab0fbc82f9e5efbb6fd> ;
+  maestro:sha256 "ccc609465f88a4420ed04ccb5a1d8cc91f9d76d626b5c14751ccc40864013166" ;
+  maestro:byteLength "75680"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "988"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/acfeab6ca4428060436ceab0fbc82f9e5efbb6fd/canvas/sheet> .
 
-<https://maestro.openlinksw.com/source/directory/948d9031c4f2f87d50bd6b7b392b9c5eb4f0c5d4/canvas/sheet> prov:hadMember <https://maestro.openlinksw.com/source/file/948d9031c4f2f87d50bd6b7b392b9c5eb4f0c5d4/src/canvas/sheet/settings-pane.tsx> .
+<https://maestro.openlinksw.com/source/directory/acfeab6ca4428060436ceab0fbc82f9e5efbb6fd/canvas/sheet> prov:hadMember <https://maestro.openlinksw.com/source/file/acfeab6ca4428060436ceab0fbc82f9e5efbb6fd/src/canvas/sheet/settings-pane.tsx> .

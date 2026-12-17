@@ -48,6 +48,33 @@ export function getGraph(key: GraphKey): string {
   return suffix;
 }
 
+/** Compose a Maestro-owned named graph from the authenticated personal graph base and a constant key. */
+export function getPersonalGraph(base: string, key: GraphKey): string {
+  if (!/^[a-z][a-z0-9+.-]*:/.test(base) || base.trim() !== base || /[<>"{}|^`]/.test(base)) {
+    throw new Error("Invalid personal graph base URI.");
+  }
+  while (base.endsWith("/")) base = base.slice(0, -1);
+  return base + Graph.constantdelimiter + getGraph(key);
+}
+export const getStateMachinesGraph = (base: string) => getPersonalGraph(base, GRAPH.STATE_MACHINES);
+export const getStatusGraph = (base: string) => getPersonalGraph(base, GRAPH.STATUS);
+export const getShaclPoliciesGraph = (base: string) => getPersonalGraph(base, GRAPH.SHACL_POLICIES);
+export const getAppbarGraph = (base: string) => getPersonalGraph(base, GRAPH.APPBAR);
+export const getBookmarksGraph = (base: string) => getPersonalGraph(base, GRAPH.BOOKMARKS);
+export const getHistoryGraph = (base: string) => getPersonalGraph(base, GRAPH.HISTORY);
+export const getOntologyCacheGraph = (base: string) => getPersonalGraph(base, GRAPH.ONTOLOGY_CACHE);
+export const getGraphsGraph = (base: string) => getPersonalGraph(base, GRAPH.GRAPHS);
+export const getBuilderGraph = (base: string) => getPersonalGraph(base, GRAPH.BUILDER);
+export const getVoidGraph = (base: string) => getPersonalGraph(base, GRAPH.VOID);
+export const getObservationsGraph = (base: string) => getPersonalGraph(base, GRAPH.OBSERVATIONS);
+export const getServerStatusGraph = (base: string) => getPersonalGraph(base, GRAPH.SERVER_STATUS);
+export const getGraphServersGraph = (base: string) => getPersonalGraph(base, GRAPH.GRAPH_SERVERS);
+export const getPolicyApprovalsGraph = (base: string) => getPersonalGraph(base, GRAPH.POLICY_APPROVALS);
+export const getOntologyGraph = (base: string) => getPersonalGraph(base, GRAPH.ONTOLOGY);
+export const getOtcTranscodersGraph = (base: string) => getPersonalGraph(base, GRAPH.OTC_TRANSCODERS);
+export const getKindsGraph = (base: string) => getPersonalGraph(base, GRAPH.KINDS);
+export const getTensorGraph = (base: string) => getPersonalGraph(base, GRAPH.TENSOR);
+export const getIndexGraph = (base: string) => getPersonalGraph(base, GRAPH.INDEX);
 /** Maestro FCT query-document format, independent of XML 1.0 and Virtuoso's namespace. */
 export const VERSION_0_8 = "0.8" as const;
 export const VERSION_0_9 = "0.9" as const;

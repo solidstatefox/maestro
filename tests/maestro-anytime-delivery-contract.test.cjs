@@ -47,7 +47,7 @@ for(const partial of [false,true]) test(`delayed headers AND delayed body retain
  }finally{Agent.prototype.dispatch=original;await dispatcher?.close();}
 });
 test('explicit cancellation still interrupts receipt of a delayed response body',async()=>{
- let dispatcher;const {fetchVirtuosoRead}=load(read('src/lib/virtuoso-read-transport.ts'),{undici:{Agent},'./endpoint-cooldown':load(read('src/lib/endpoint-cooldown.ts'),{'./upstream-error':load(read('src/lib/upstream-error.ts'))})},{fetch});
+ let dispatcher;const {withVirtuosoReadDispatcher}=load(read('src/lib/virtuoso-read-transport.ts'),{undici:{Agent}},{fetch});
  try {await fixture((_req,res)=>{res.writeHead(200);res.write('{');},async url=>{
   const owner=new AbortController();const init=withVirtuosoReadDispatcher({signal:owner.signal});const response=await fetch(url,init).then(value=>{dispatcher=init.dispatcher;return value;});
   owner.abort();await assert.rejects(response.text(),{name:'AbortError'});

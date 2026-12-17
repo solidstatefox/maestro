@@ -6,7 +6,7 @@ import { MaestroDebugSettings } from "@/canvas/sheet/debug-settings";
 import { ProviderProperties } from "@/canvas/sheet/provider-properties";
 import { RESULTS_BATCH_SIZE_OPTIONS, LEFT_WIDGET_LIMIT_KEYS, LEFT_WIDGET_LIMIT_OPTIONS, LEFT_WIDGET_LIMIT_LABELS, CENTER_PANEL_LIMIT_STORAGE_KEY, CENTER_GROUP_LIMIT_STORAGE_KEY, RIGHT_PANEL_DESCRIBE_LIMIT_STORAGE_KEY, RIGHT_PANEL_PAGE_LIMIT_STORAGE_KEY, RIGHT_PANEL_DESCRIBE_LIMIT_OPTIONS, RIGHT_PANEL_PAGE_LIMIT_OPTIONS } from "@/canvas/sheet/settings";
 
-import { getLocalStorageUsageBytes, formatStorageBytes } from "@/canvas/sheet/settings";
+import { getLocalStorageUsageBytes, formatStorageBytes, useBrowserTimerSettings } from "@/canvas/sheet/settings";
 import { DEFAULT_TENSOR_EVIDENCE_LIMIT, TENSOR_EVIDENCE_LIMIT_OPTIONS, TENSOR_EVIDENCE_LIMIT_STORAGE_KEY, readTensorEvidenceLimit } from "@/lib/tensor/evidence-limits";
 
 import { FACET_ADD_COUNTS_STORAGE_KEY, FACET_AUTOFILL_STORAGE_KEY, AUTO_CONFIGURED_FACETS_STORAGE_KEY, FACET_EXCLUDE_STORAGE_KEY } from "@/canvas/left/configure";
@@ -52,7 +52,6 @@ import { createMaestroViewDiscoveryController } from "@/lib/app-lifecycle/view-d
 import { graphServerUrlMatches } from "@/lib/graph-server-health";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { loadGraphServerUrlParameterTemplate, readGraphServerUrlParameterSettings, writeGraphServerUrlParameterSettings, type GraphServerUrlParameterSettings } from "@/lib/graph-server-url-parameters";
 
 // SPARQL shares enough query syntax with SQL for useful keyword/string highlighting.
 
@@ -143,10 +142,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
         graphServerUrlMatches(endpoint.url, liveGraphServerUrl, endpoint.schemeInferred)) ?? null
     : workspace.fctEndpoints.find(endpoint => endpoint.id === workspace.selectedEndpointId) ?? null;
   const graphMetadataEndpoint = liveGraphServerUrl || selectedGraphServer?.url?.trim() || "";
-  const [graphServerUrlParameters, setGraphServerUrlParameters] = useState<GraphServerUrlParameterSettings | null>(null);
-  const [graphServerUrlParametersOpen, setGraphServerUrlParametersOpen] = useState(false);
-  const [graphServerUrlParametersDraft, setGraphServerUrlParametersDraft] = useState<Record<string,string>>({});
-  const [graphServerUrlParametersError, setGraphServerUrlParametersError] = useState("");
+  const { timersEnabled, setTimersEnabled } = useBrowserTimerSettings();
   const [discoveredGraphMetadata, setDiscoveredGraphMetadata] = useState<GraphServerMetadata | null>(null);
   const [graphMetadataStatus, setGraphMetadataStatus] = useState<"idle" | "loading" | "ready" | "failed">("idle");
   const [graphMetadataPhase, setGraphMetadataPhase] = useState("Preparing metadata discovery");
@@ -156,162 +152,6 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
   const [graphMetadataActor] = useState(() => createMaestroViewDiscoveryController<GraphServerMetadata>("maestro-graph-server-metadata", "graph-server-metadata"));
   const graphMetadataSnapshot = useSyncExternalStore(graphMetadataActor.subscribe, graphMetadataActor.getSnapshot, graphMetadataActor.getSnapshot);
   useEffect(() => { graphMetadataActor.start(); return () => graphMetadataActor.stop(); }, [graphMetadataActor]);
-  useEffect(() => {
-    const endpoint = graphMetadataEndpoint;
-    if (!endpoint) { graphMetadataActor.inactive(); setDiscoveredGraphMetadata(null); setGraphMetadataStatus("idle"); setGraphMetadataError(""); setGraphMetadataClock(null); return; }
-    if (selectedGraphServer?.metadata?.schemaVersion === 5 && selectedGraphServer?.metadata?.endpoint === endpoint) { graphMetadataActor.inactive(); setDiscoveredGraphMetadata(selectedGraphServer.metadata); setGraphMetadataStatus("ready"); setGraphMetadataError(""); setGraphMetadataClock(null); return; }
-    const discoveryKey = endpoint + "#retry:" + graphMetadataRetry;
-    const clock = createMaestroOperationClock();
-    setDiscoveredGraphMetadata(null); setGraphMetadataStatus("loading"); setGraphMetadataPhase("Checking saved graph-server metadata"); setGraphMetadataError(""); setGraphMetadataClock(clock);
-    graphMetadataActor.discover(discoveryKey, async signal => {
-      const transport = (input: RequestInfo | URL, init: RequestInit) => {
-        const headers = new Headers(init.headers);
-        headers.set("X-Maestro-Operation-Clock", clock.id);
-        headers.set("X-Maestro-Workspace-Id", workspace.queryWorkspaceId);
-        return maestroQueryFetch(input, { ...init, headers });
-      };
-      const metadata = await loadGraphServerMetadata(endpoint, signal, transport,
-        software => setGraphMetadataPhase(software.product === "Generic SPARQL Server" ? "Checking generic SPARQL server capabilities" : /qlever/i.test(software.product) ? "Identified QLever from its QLever-specific result format" : /graphdb/i.test(software.product) ? "Reading Ontotext GraphDB SYSINFO and capabilities" : `Probing ${software.product} reasoning and Sponger options`),
-        progress => setGraphMetadataPhase(`Reading BIF catalog: ${progress.completedCount} of ${progress.functionCount} functions`),
-        failure => setGraphMetadataPhase(`BIF catalog ${failure.phase} batch ${failure.start}–${failure.end} reported an error`),
-        0, { tab: "view", ribbon: "perspectives" },
-        phase => { setGraphMetadataPhase(phase); graphMetadataActor.stage(discoveryKey, phase, signal); });
-      signal.throwIfAborted(); setDiscoveredGraphMetadata(metadata); setGraphMetadataStatus("ready"); setGraphMetadataPhase("Metadata discovery complete");
-      return [metadata];
-    });
-    return () => { clock.dispose(); };
-  }, [graphMetadataEndpoint, selectedGraphServer?.metadata?.metadataDigest, graphMetadataRetry, graphMetadataActor, workspace.queryWorkspaceId]);
-  useEffect(() => {
-    if (graphMetadataSnapshot.matches("failed") || graphMetadataSnapshot.matches("timedOut")) {
-      setGraphMetadataStatus("failed"); setGraphMetadataError(graphMetadataSnapshot.context.error || "Graph-server capability discovery failed."); setGraphMetadataPhase("Metadata discovery failed");
-    } else if (graphMetadataSnapshot.matches("ready") || graphMetadataSnapshot.matches("partial")) {
-      setGraphMetadataStatus("ready"); setGraphMetadataError(graphMetadataSnapshot.context.error);
-    }
-  }, [graphMetadataSnapshot]);
-  // Never display capabilities from a different endpoint during selection
-  // changes or while an older metadata object is being hydrated.
-  const effectiveGraphMetadata =
-    (selectedGraphServer && selectedGraphServer.metadata?.schemaVersion === 5 && selectedGraphServer.metadata?.endpoint === graphMetadataEndpoint ? selectedGraphServer.metadata : null) ??
-    (discoveredGraphMetadata?.endpoint === graphMetadataEndpoint ? discoveredGraphMetadata : null);
-  const reasoningCapabilities = effectiveGraphMetadata?.reasoning ?? null;
-  const compilerProfileRevision = useSyncExternalStore(subscribeGraphServerCompilerProfileCache,
-    getGraphServerCompilerProfileRevision, getGraphServerCompilerProfileRevision);
-  const [compilerProfileDelivery, setCompilerProfileDelivery] = useState<{endpointUrl:string;status:string;at:number}|null>(null);
-  useEffect(() => {
-    const onDelivery = (event: Event) => {
-      const detail = (event as CustomEvent<{endpointUrl:string;status:string;at:number}>).detail;
-      if (detail) setCompilerProfileDelivery(detail);
-    };
-    window.addEventListener("maestro-compiler-profile-delivery", onDelivery);
-    return () => window.removeEventListener("maestro-compiler-profile-delivery", onDelivery);
-  }, []);
-  const compilerProfile = useMemo(() => graphMetadataEndpoint
-    ? getCachedGraphServerCompilerProfile(graphMetadataEndpoint) : null,
-    [graphMetadataEndpoint, compilerProfileRevision]);
-  const isVirtuosoProfile = /virtuoso/i.test(effectiveGraphMetadata?.software.product ?? "");
-  const compilerChecks = effectiveGraphMetadata?.compilerCapabilities ?? null;
-  const compilerStatus = (ok: boolean | undefined): "green" | "red" | "amber" =>
-    ok === true ? "green" : ok === false ? "red" : "amber";
-  const compilerStatusClass = (status: "green" | "red" | "amber") =>
-    status === "green" ? "bg-emerald-500" : status === "red" ? "bg-red-500" : "bg-amber-500";
-  const compilerStatusLabel = (status: "green" | "red" | "amber") =>
-    status === "green" ? "Verified" : status === "red" ? "Unavailable" : "Not checked";
-  const {
-    authSession,
-    accessCapabilities, accessController,
-    queryConcurrency,
-    changeQueryConcurrency,
-    bookmarkImportFileRef,
-    browserLogLevel,
-    browserLogging,
-    changeWidgetTimeout,
-    clearTutorialPreview,
-    controlsSheetOpen,
-    deleteBookmarks,
-    deleteCurrentQueryHistory,
-    exportBookmarks,
-    groupBatchSize,
-    historyBookmarkId,
-    importBookmarks,
-    isDeletingCurrentHistory,
-    isDeletingHistory,
-    isExportingBookmarks,
-    isImportingBookmarks,
-    isLoadingHistoryQuery,
-    historyLoadingTarget,
-    leftPanelLimit,
-    leftWidgetLimits,
-    setLeftWidgetLimit,
-    loadHistoryQuery,
-    localStorageUsageBytes,
-    orderResults,
-    panelLimitsOpen,
-    pendingCenterBatchLimit,
-    pendingGroupsBatchLimit,
-    pendingLeftPanelLimit,
-    pendingRecordDescriptionLimit,
-    personalSparqlEndpoint,
-    preferredAlphabetLanguage,
-    languageOverride, addLanguageToShareUrl, removeLanguageFromShareUrl,
-    prefixSource,
-    prefixStatus,
-    queryTree,
-    queryTreeHeightDbRef,
-    recordDescriptionPageSize,
-    recordDescriptionQueryLimit,
-    resultsBatchSize,
-    ribbonDiscoveryLimits,setRibbonDiscoveryLimit,
-    setAutoConfiguredFacetKeys,
-    setBrowserLogLevel,
-    setBrowserLogging,
-    setClearCacheDialogOpen,
-    setControlsSheetOpen,
-    setDeleteHistoryDialogOpen,
-    setFacetAutofillCandidates,
-    setFacetUsageRevision,
-    setIsRdfLoaderOpen,
-    setLocalStorageUsageBytes,
-    setOrderResults,
-    setPanelLimitsOpen,
-    setPendingCenterBatchLimit,
-    setPendingGroupsBatchLimit,
-    setPendingLeftPanelLimit,
-    setPendingRecordDescriptionLimit,
-    setPreferredAlphabetLanguage,
-    setPrefixSource,
-    setQueryAttribute,
-    setRecordDescriptionPage,
-    setRecordDescriptionPageSize,
-    setTimeoutEditorOpen,
-    setTutorialMode,
-    setWidgetTimeouts,
-    timeoutEditorOpen,
-    tutorialMode,
-    widgetTimeouts,
-  } = workspace;
-
-  useEffect(() => {
-    if (!graphMetadataEndpoint) { setGraphServerUrlParameters(null); return; }
-    const controller = new AbortController();
-    let active = true;
-    setGraphServerUrlParameters(null);
-    setGraphServerUrlParametersError("");
-    void loadGraphServerUrlParameterTemplate(graphMetadataEndpoint, controller.signal, { tab: "view", ribbon: "perspectives" })
-      .then(async template => {
-        if (!active || !template) return;
-        const saved = await readGraphServerUrlParameterSettings(graphMetadataEndpoint);
-        const values = Object.fromEntries(template.mappings.map(mapping => [
-          mapping.variable, saved?.values?.[mapping.variable] ?? mapping.defaultValue,
-        ]));
-        const next: GraphServerUrlParameterSettings = { ...template, values };
-        await writeGraphServerUrlParameterSettings(next);
-        if (active) setGraphServerUrlParameters(next);
-      })
-      .catch(error => {
-        if (active && !controller.signal.aborted) setGraphServerUrlParametersError(error instanceof Error ? error.message : String(error));
-      });
-    return () => { active = false; controller.abort(); };
-  }, [graphMetadataEndpoint, controlsSheetOpen, workspace.accessCapabilities.canUsePersonalStore, authSession]);
   const canClearNow = () => selectMaestroCapabilities(accessController.getSnapshot()).canClearCaches;
   const guardedClear = (action: () => void) => {
     if (!canClearNow()) { toast.add({ title: "Cache clearing unavailable", description: "Finish login and personal graph seeding first.", type: "warning" }); return; }
@@ -502,6 +342,13 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                     <p className="mt-1 text-xs text-muted-foreground">Send proxy requests, responses and diagnostic errors to the browser Console.</p>
                   </div>
                   <Switch id="maestro-browser-logging" checked={browserLogging} onCheckedChange={setBrowserLogging} aria-label="Browser Console logging" />
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <Label htmlFor="maestro-timers-enabled">Timers</Label>
+                    <p className="mt-1 text-xs text-muted-foreground">Show elapsed time and execution phase independently of Console logging.</p>
+                  </div>
+                  <Switch id="maestro-timers-enabled" checked={timersEnabled} onCheckedChange={setTimersEnabled} aria-label="Execution timers" />
                 </div>
                 <div className="flex items-center justify-between gap-3">
                   <Label htmlFor="maestro-browser-log-level">Log level</Label>
@@ -865,48 +712,6 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                   <h3 className="text-sm font-semibold">Inference and Sponger</h3>
                   <p className="text-xs text-muted-foreground">Options are limited to capabilities probed on {(selectedGraphServer?.label ?? graphMetadataEndpoint) || "the selected graph server"}.</p>
                 </div>
-                {graphServerUrlParameters && graphServerUrlParameters.mappings.length > 0 && (
-                  <Button type="button" variant="outline" size="sm" className="w-fit"
-                    onClick={() => {
-                      setGraphServerUrlParametersDraft({ ...graphServerUrlParameters.values });
-                      setGraphServerUrlParametersError("");
-                      setGraphServerUrlParametersOpen(true);
-                    }}>Configure URL Parameters</Button>
-                )}
-                {graphServerUrlParametersError && <p className="text-xs text-destructive" role="alert">{graphServerUrlParametersError}</p>}
-                <Dialog open={graphServerUrlParametersOpen} onOpenChange={setGraphServerUrlParametersOpen}>
-                  <DialogContent>
-                    <DialogHeader>
-                      <DialogTitle>Configure URL Parameters</DialogTitle>
-                      <DialogDescription>{selectedGraphServer?.label ?? graphMetadataEndpoint}</DialogDescription>
-                    </DialogHeader>
-                    <div className="space-y-3">
-                      {graphServerUrlParameters?.mappings.map(mapping => (
-                        <div key={mapping.variable} className="space-y-1">
-                          <Label htmlFor={`graph-server-url-param-${mapping.variable}`}>{mapping.variable}{mapping.required ? " *" : ""}</Label>
-                          <Input id={`graph-server-url-param-${mapping.variable}`} value={graphServerUrlParametersDraft[mapping.variable] ?? ""}
-                            placeholder={mapping.defaultValue || undefined}
-                            onChange={event => setGraphServerUrlParametersDraft(current => ({ ...current, [mapping.variable]: event.currentTarget.value }))} />
-                        </div>
-                      ))}
-                    </div>
-                    <DialogFooter>
-                      <Button type="button" variant="outline" onClick={() => setGraphServerUrlParametersOpen(false)}>Cancel</Button>
-                      <Button type="button" onClick={() => {
-                        const settings = graphServerUrlParameters;
-                        if (!settings) return;
-                        const missing = settings.mappings.find(mapping => mapping.required && !(graphServerUrlParametersDraft[mapping.variable] ?? "").trim());
-                        if (missing) { setGraphServerUrlParametersError(`Enter a value for ${missing.variable}.`); return; }
-                        const next = { ...settings, values: { ...graphServerUrlParametersDraft } };
-                        void writeGraphServerUrlParameterSettings(next).then(() => {
-                          setGraphServerUrlParameters(next);
-                          setGraphServerUrlParametersError("");
-                          setGraphServerUrlParametersOpen(false);
-                        }).catch(error => setGraphServerUrlParametersError(error instanceof Error ? error.message : String(error)));
-                      }}>Save</Button>
-                    </DialogFooter>
-                  </DialogContent>
-                </Dialog>
                 {reasoningCapabilities && <>
                 {reasoningCapabilities.inferenceRuleSets.length > 0 && <div>
                   <Label htmlFor="fct-query-inference">Inference rule set</Label>

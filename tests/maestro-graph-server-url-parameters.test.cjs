@@ -2,7 +2,32 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const ts = require("typescript");
 const read = file => fs.readFileSync(path.join(process.cwd(), file), "utf8");
+
+test("saved Hydra timeout is expanded onto the FCT endpoint URL before SPARQL dispatch", async () => {
+  const module = { exports: {} };
+  const js = ts.transpileModule(read("src/lib/graph-server-url-parameter-transport.ts"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const stored = {
+    endpoint: "https://query-next.wikidata.org/sparql",
+    mappings: [{ variable: "timeout", required: false }],
+    values: { timeout: "60s" },
+  };
+  new Function("require", "module", "exports", js)((name) => {
+    assert.equal(name, "@/lib/maestro-storage");
+    return { maestroStorageGetPersistent: async key => key.endsWith(stored.endpoint) ? JSON.stringify(stored) : null };
+  }, module, module.exports);
+  const body = JSON.stringify({ queryXml: '<query addr="$ALL$@https://query-next.wikidata.org/sparql" id="a"/>' });
+  const transformed = await module.exports.applyGraphServerUrlParametersToRequestBody(body);
+  const xml = JSON.parse(transformed).queryXml;
+  const address = xml.match(/addr="([^"]+)"/)[1].replaceAll("&amp;", "&");
+  const url = new URL(address.split("@").at(-1));
+  assert.equal(url.searchParams.get("timeout"), "60s");
+  const sparqlRoute = read("src/app/proxy/api/sparql/route.ts");
+  assert.match(sparqlRoute, /!new URL\(sparqlUrl\)\.searchParams\.has\("timeout"\)/);
+});
 
 test("WDQS v2 Hydra metadata documents only its official timeout URL parameter", () => {
   const main = read("graph/wikidata-url-parameters.ttl");

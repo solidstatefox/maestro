@@ -3,32 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/13ea537b0aa29268fed93940172451ab4f818127/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/006904d9ab068a41b7f33569cc16b231b3852e51/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/13ea537b0aa29268fed93940172451ab4f818127/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/13ea537b0aa29268fed93940172451ab4f818127> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/006904d9ab068a41b7f33569cc16b231b3852e51/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/006904d9ab068a41b7f33569cc16b231b3852e51> .
 
-<https://maestro.openlinksw.com/source/file/13ea537b0aa29268fed93940172451ab4f818127/src/lib/maestro-client-logging.ts> a schema:SoftwareSourceCode ;
-  schema:name "maestro-client-logging.ts" ;
-  maestro:sourcePath "src/lib/maestro-client-logging.ts" ;
+<https://maestro.openlinksw.com/source/file/006904d9ab068a41b7f33569cc16b231b3852e51/src/lib/client-personal-graph-manager.ts> a schema:SoftwareSourceCode ;
+  schema:name "client-personal-graph-manager.ts" ;
+  maestro:sourcePath "src/lib/client-personal-graph-manager.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/13ea537b0aa29268fed93940172451ab4f818127> ;
-  maestro:sha256 "93ff99ecdacd4130eb8b31611c67d07a72b90e2fc353bd720ebcc4cbc3e0ba09" ;
-  maestro:byteLength "6920"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "129"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/13ea537b0aa29268fed93940172451ab4f818127/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/006904d9ab068a41b7f33569cc16b231b3852e51> ;
+  maestro:sha256 "589a8cea8a3108248d3a467d6d8db38f0c1a26e3c28512634bc0137166b7cc4c" ;
+  maestro:byteLength "12727"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "143"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/006904d9ab068a41b7f33569cc16b231b3852e51/lib> .
 
-<https://maestro.openlinksw.com/source/directory/13ea537b0aa29268fed93940172451ab4f818127/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/13ea537b0aa29268fed93940172451ab4f818127/src/lib/maestro-client-logging.ts> .
-<https://maestro.openlinksw.com/source/file/13ea537b0aa29268fed93940172451ab4f818127/src/lib/maestro-logger.ts> a schema:SoftwareSourceCode ;
-  schema:name "maestro-logger.ts" ;
-  maestro:sourcePath "src/lib/maestro-logger.ts" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/13ea537b0aa29268fed93940172451ab4f818127> ;
-  maestro:sha256 "3f3b8b4b626f818981178b4b85fbed34ef28609a3cddedfbe44aeb782636c411" ;
-  maestro:byteLength "3189"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "42"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/13ea537b0aa29268fed93940172451ab4f818127/lib> .
-
-<https://maestro.openlinksw.com/source/directory/13ea537b0aa29268fed93940172451ab4f818127/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/13ea537b0aa29268fed93940172451ab4f818127/src/lib/maestro-logger.ts> .
+<https://maestro.openlinksw.com/source/directory/006904d9ab068a41b7f33569cc16b231b3852e51/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/006904d9ab068a41b7f33569cc16b231b3852e51/src/lib/client-personal-graph-manager.ts> .

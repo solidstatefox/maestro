@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/e21f5acfa38408a0221c93e6c56726b92a81ecf4/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/784731cb11b4e8e2e5895de1b78efc84c5a66191/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/e21f5acfa38408a0221c93e6c56726b92a81ecf4/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/e21f5acfa38408a0221c93e6c56726b92a81ecf4> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/784731cb11b4e8e2e5895de1b78efc84c5a66191/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/784731cb11b4e8e2e5895de1b78efc84c5a66191> .
 
-<https://maestro.openlinksw.com/source/file/e21f5acfa38408a0221c93e6c56726b92a81ecf4/src/lib/client-personal-graph-servers.ts> a schema:SoftwareSourceCode ;
-  schema:name "client-personal-graph-servers.ts" ;
-  maestro:sourcePath "src/lib/client-personal-graph-servers.ts" ;
+<https://maestro.openlinksw.com/source/file/784731cb11b4e8e2e5895de1b78efc84c5a66191/src/lib/maestro-ui-component-ids.ts> a schema:SoftwareSourceCode ;
+  schema:name "maestro-ui-component-ids.ts" ;
+  maestro:sourcePath "src/lib/maestro-ui-component-ids.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/e21f5acfa38408a0221c93e6c56726b92a81ecf4> ;
-  maestro:sha256 "96c7fba47ec20b17a59227752b0e5780361490568c3d1ec50b36554eff23a8df" ;
-  maestro:byteLength "13970"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "210"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/e21f5acfa38408a0221c93e6c56726b92a81ecf4/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/784731cb11b4e8e2e5895de1b78efc84c5a66191> ;
+  maestro:sha256 "8d142ebf2a6bdf3c8abd0bbb82552c68d87e93303f86e0bdab49ce68d3176a60" ;
+  maestro:byteLength "1669"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "36"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/784731cb11b4e8e2e5895de1b78efc84c5a66191/lib> .
 
-<https://maestro.openlinksw.com/source/directory/e21f5acfa38408a0221c93e6c56726b92a81ecf4/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/e21f5acfa38408a0221c93e6c56726b92a81ecf4/src/lib/client-personal-graph-servers.ts> .
+<https://maestro.openlinksw.com/source/directory/784731cb11b4e8e2e5895de1b78efc84c5a66191/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/784731cb11b4e8e2e5895de1b78efc84c5a66191/src/lib/maestro-ui-component-ids.ts> .

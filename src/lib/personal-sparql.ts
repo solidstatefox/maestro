@@ -315,7 +315,7 @@ export const getCourtesyGraphServerDigest = async (): Promise<string> => (await 
  * Build a request URL from the existing RDF-hydrated EntryPoint/Hydra metadata.
  * Builder declarations are read from the same manifest-selected RDF snapshot.
  */
-export async function buildGraphServerRequestUrl(endpoint: string, timeoutMs: number,
+export async function buildGraphServerRequestUrl(endpoint: string, sheetTimeoutMs?: number,
   overrides: Readonly<Record<string, string>> = {}): Promise<URL> {
   const url = new URL(endpoint);
   const configured = (await getSeedFctEndpoints()).find(item =>
@@ -338,10 +338,10 @@ export async function buildGraphServerRequestUrl(endpoint: string, timeoutMs: nu
       value = mapping.defaultValue;
       valueOrigin = "default";
     }
-    if (value === undefined && mapping.source === SHEET_TIMEOUTS_SOURCE && Number.isFinite(timeoutMs) && timeoutMs > 0) {
+    if (value === undefined && mapping.source === SHEET_TIMEOUTS_SOURCE && Number.isFinite(sheetTimeoutMs) && (sheetTimeoutMs ?? 0) > 0) {
       const seconds = mapping.formatUnit === "second" ||
         (mapping.quantityUnit?.endsWith("/SEC") && !mapping.quantityUnit?.endsWith("/MilliSEC"));
-      value = String(seconds ? timeoutMs / 1000 : timeoutMs);
+      value = String(seconds ? (sheetTimeoutMs as number) / 1000 : sheetTimeoutMs);
       valueOrigin = "sheet";
     }
     if (value === undefined) {

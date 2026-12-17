@@ -234,6 +234,8 @@ async function resolveFctLabels(
   requestSignal?: AbortSignal,
   queryTrace?: PredicateQueryTraceEntry[],
   priorityOverride?: QueryPriority,
+  request?: Request,
+  urlParameterTimeoutMs?: number,
 ): Promise<Map<string, string> & { isSubject?: Map<string, boolean> }> {
   // Resolve every URI term in the result rows, not just the primary list-view
   // column. Properties, Roles, Classes, Graphs and DESCRIBE all need labels too.
@@ -272,7 +274,7 @@ async function resolveFctLabels(
   ].join("\n");
   try {
     queryTrace?.push({label:"Labels",query,language:"sparql",endpoint});
-    const result = await executeSparql(endpoint, query, undefined, timeoutMs, requestSignal, false, priorityOverride);
+    const result = await executeSparql(endpoint, query, undefined, timeoutMs, requestSignal, false, priorityOverride, request, urlParameterTimeoutMs);
     if (!result.response.ok) return labels;
     const parsed = parseResults(result.text);
     if (!parsed) return labels;
@@ -325,7 +327,7 @@ async function resolveFctLabels(
 
 type ExecutedSparql = { response: Response; text: string; key: string; url: string };
 
-async function executeSparql(endpoint: string, query: string, accept = "application/sparql-results+json, application/json;q=0.9", timeoutMs = 20000, requestSignal?: AbortSignal, bypassCache = false, priorityOverride?: QueryPriority): Promise<ExecutedSparql> {
+async function executeSparql(endpoint: string, query: string, accept = "application/sparql-results+json, application/json;q=0.9", timeoutMs = 20000, requestSignal?: AbortSignal, bypassCache = false, priorityOverride?: QueryPriority, request?: Request, urlParameterTimeoutMs?: number): Promise<ExecutedSparql> {
   const key = queryCacheKey("sparql", endpoint, `${accept}\\u0000${timeoutMs}\\u0000${query}`);
   const cached = bypassCache ? undefined : getQueryCache<string>(key);
   if (cached !== undefined) {
@@ -338,8 +340,12 @@ async function executeSparql(endpoint: string, query: string, accept = "applicat
       text: cached, key, url: endpoint,
     };
   }
+  const requestedTimeout = Number(request?.headers.get("x-maestro-query-timeout-ms"));
+  const headerTimeoutMs = Number.isInteger(requestedTimeout) && requestedTimeout >= 1000 && requestedTimeout <= 120000
+    ? requestedTimeout : undefined;
   const result = await executeGraphServerSparql({
-    endpoint, query, accept, timeoutMs, signal: requestSignal, priority: priorityOverride,
+    endpoint, query, accept, timeoutMs, urlParameterTimeoutMs: urlParameterTimeoutMs ?? headerTimeoutMs,
+    signal: requestSignal, priority: priorityOverride, request,
     // RDF Hydra metadata, not this route, defines endpoint timeout parameters.
     localTimeout: false,
   });
@@ -647,7 +653,7 @@ async function expandListValues(args: {
       // Use the authenticated personal session, not an unauthenticated fetch.
       payload = await queryPersonalSparql(query, args.timeoutMs, args.request) as unknown as SparqlJsonResults;
     } else {
-      const result = await executeSparql(args.endpoint, query, undefined, args.timeoutMs, args.request.signal, false, restoredViewPriority(args.request));
+      const result = await executeSparql(args.endpoint, query, undefined, args.timeoutMs, args.request.signal, false, restoredViewPriority(args.request), args.request);
       if (!result.response.ok && !isVirtuosoAnytime(result.response, result.text))
         throw new Error(`list-values enrichment returned HTTP ${result.response.status}`);
       payload = parseResults(result.text);
@@ -675,7 +681,7 @@ async function expandListValues(args: {
     const pageTerms=args.page.flatMap(row=>row.c1 && serializeProjectionResource(row.c1) ? [row.c1] : []);
     const query=compileFctDerivedColumnObservation(args.projectionScope ?? "",column.property,pageTerms,args.projectionAddress,args.preferredLanguage);
     queries.push(query);
-    const result=await executeSparql(args.endpoint,query,undefined,args.timeoutMs,args.request.signal,false,restoredViewPriority(args.request));
+    const result=await executeSparql(args.endpoint,query,undefined,args.timeoutMs,args.request.signal,false,restoredViewPriority(args.request),args.request);
     const payload=parseResults(result.text);
     if (!result.response.ok || result.response.status===206 || isVirtuosoAnytime(result.response,result.text) || !payload || !payload.head?.vars?.includes("obsItem") || !payload.head?.vars?.includes("obsValue"))
       throw new Error(`Derived column ${column.property} returned unavailable or incomplete observations (HTTP ${result.response.status}).`);
@@ -1009,7 +1015,7 @@ async function handlePost(request: Request) {
         const compiled = mode === "ranked" ? rankedDiscovery : compileFctXmlToSparql(queryXml, undefined, false, false, "first");
         try {
           stage = "execute";
-          const result = await executeSparql(endpoint.url, compiled.query, undefined, timeoutMs, attemptSignal, false, restoredViewPriority(request));
+          const result = await executeSparql(endpoint.url, compiled.query, undefined, timeoutMs, attemptSignal, false, restoredViewPriority(request), request, compiled.timeoutMs);
           const timeout = result.response.status === 504 || result.response.status === 206 ||
             isVirtuosoAnytime(result.response, result.text);
           if (!result.response.ok || timeout)
@@ -1222,7 +1228,7 @@ async function handlePost(request: Request) {
           const remaining = Math.max(1, timeout - (Date.now() - startedAt));
           const phase: PredicateUpstreamPhase = query === SYNSET_VERSION_QUERY ? "synset-version" : query === SYNSET_BI_PROBE ? "synset-bi-probe" : query === compiled.predicateSynset?.budgetQuery ? "synset-candidate-budget" : query === compiled.predicateSynset?.ruleBudgetQuery ? "synset-rule-budget" : "synset-scoring";
           const traceIndex = queryTrace.push({label:phase,query,language:"sparql",endpoint:executionEndpoint}) - 1;
-          const upstream = await executeSparql(executionEndpoint, query, undefined, remaining, signal, true, restoredViewPriority(request));
+          const upstream = await executeSparql(executionEndpoint, query, undefined, remaining, signal, true, restoredViewPriority(request), request, compiled.timeoutMs);
           queryTrace[traceIndex] = { ...queryTrace[traceIndex], endpoint: upstream.url };
           const data = parseResults(upstream.text);
           const markedIncomplete = (data as (SparqlJsonResults & {incomplete?: boolean}) | null)?.incomplete === true;
@@ -1237,7 +1243,7 @@ async function handlePost(request: Request) {
         });
         signal.throwIfAborted();
         await recordFctUriObservations(rows, endpoint.url, request);
-        const labels = await resolveFctLabels(endpoint.url, rows, labelAcceptLanguage, Math.min(timeout,5000), signal, queryTrace, restoredViewPriority(request));
+        const labels = await resolveFctLabels(endpoint.url, rows, labelAcceptLanguage, Math.min(timeout,5000), signal, queryTrace, restoredViewPriority(request), request, compiled.timeoutMs);
         signal.throwIfAborted();
         return trace(new Response(fctResponseXml({query:compiled.query,view:compiled.view,limit:compiled.limit,offset:compiled.offset,
           bindings:rows,vars:["c1","similarity"],labels,executionAddr:address,elapsedMs:Date.now()-startedAt,complete:true,timeoutMs:timeout}),
@@ -1284,7 +1290,7 @@ async function handlePost(request: Request) {
           const traceIndex = queryTrace.push({label:phase,query,language:"sparql",endpoint:executionEndpoint}) - 1;
           let upstream: Awaited<ReturnType<typeof executeSparql>>;
           // Do not interleave cached pages from separate source snapshots.
-          try { upstream = await executeSparql(executionEndpoint, query, undefined, compiled.timeoutMs, signal, true, restoredViewPriority(request)); }
+          try { upstream = await executeSparql(executionEndpoint, query, undefined, compiled.timeoutMs, signal, true, restoredViewPriority(request), request, compiled.timeoutMs); }
           catch (cause) {
             if (signal.aborted) throw cause;
             const detail = describeUpstreamError(cause);
@@ -1396,7 +1402,7 @@ async function handlePost(request: Request) {
     }
     const startedAt = Date.now();
     let activeQuery = compiled.query;
-    let queryResult = await executeSparql(executionEndpoint, activeQuery, isDescribe && !compiled.describeLiteral && !compiled.describeExpanded ? "application/rdf+xml, application/xml;q=0.9" : undefined, compiled.timeoutMs, request.signal, hasStatusConstraints || isValidate || componentRetry, restoredViewPriority(request));
+    let queryResult = await executeSparql(executionEndpoint, activeQuery, isDescribe && !compiled.describeLiteral && !compiled.describeExpanded ? "application/rdf+xml, application/xml;q=0.9" : undefined, compiled.timeoutMs, request.signal, hasStatusConstraints || isValidate || componentRetry, restoredViewPriority(request), request, compiled.timeoutMs);
     let countFreeFallback = false;
     let unorderedFallback = false;
     // A failed IRI_RANK sort should not make the primary Results pane unusable.
@@ -1408,7 +1414,7 @@ async function handlePost(request: Request) {
       const unorderedQuery = stripUnsupportedVirtuosoRankOrder(activeQuery);
       if (unorderedQuery) {
         activeQuery = unorderedQuery;
-        queryResult = await executeSparql(executionEndpoint, activeQuery, undefined, compiled.timeoutMs, request.signal, hasStatusConstraints || componentRetry, restoredViewPriority(request));
+        queryResult = await executeSparql(executionEndpoint, activeQuery, undefined, compiled.timeoutMs, request.signal, hasStatusConstraints || componentRetry, restoredViewPriority(request), request, compiled.timeoutMs);
         unorderedFallback = true;
       }
     }
@@ -1419,7 +1425,7 @@ async function handlePost(request: Request) {
         hasStatusConstraints ? {liveEndpoint:endpoint.url,executionEndpoint,
           defaultStatusAddr:`${getPersonalStatusGraph(request)}@${executionEndpoint}`} : undefined).query;
       activeQuery = fallbackQuery;
-      queryResult = await executeSparql(executionEndpoint, fallbackQuery, undefined, compiled.timeoutMs, request.signal, hasStatusConstraints || componentRetry, restoredViewPriority(request));
+      queryResult = await executeSparql(executionEndpoint, fallbackQuery, undefined, compiled.timeoutMs, request.signal, hasStatusConstraints || componentRetry, restoredViewPriority(request), request, compiled.timeoutMs);
       countFreeFallback = true;
     }
     const { response, text, key } = queryResult;
@@ -1574,7 +1580,7 @@ async function handlePost(request: Request) {
         // Reuse a complete evidence query across pages, but never reuse errors,
         // partial results, protected status scopes, or an explicit component Retry.
         const evidenceResult = await executeSparql(executionEndpoint, evidenceQuery, undefined,
-          compiled.timeoutMs, request.signal, hasStatusConstraints || isValidate || componentRetry, restoredViewPriority(request));
+          compiled.timeoutMs, request.signal, hasStatusConstraints || isValidate || componentRetry, restoredViewPriority(request), request, compiled.timeoutMs);
         const evidenceAnytime = isVirtuosoAnytime(evidenceResult.response, evidenceResult.text) || evidenceResult.response.status === 206;
         if (!evidenceResult.response.ok || evidenceAnytime) {
           // Preserve the distinction between the successful main value-list request

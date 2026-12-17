@@ -18,6 +18,7 @@ export type GraphServerSparqlRequest = {
   readResponseBody?: boolean;
   accept?: string;
   timeoutMs?: number;
+  urlParameterTimeoutMs?: number;
   signal?: AbortSignal;
   priority?: QueryPriority;
   request?: Request;
@@ -66,7 +67,7 @@ async function readBoundedResponse(response: Response, maxBytes: number): Promis
 /** The sole owner of SPARQL graph-server HTTP transactions. */
 export async function executeGraphServerSparql(input: GraphServerSparqlRequest): Promise<GraphServerSparqlResponse> {
   const timeoutMs = input.timeoutMs ?? 20000;
-  const url = await buildGraphServerRequestUrl(input.endpoint, timeoutMs);
+  const url = await buildGraphServerRequestUrl(input.endpoint, input.urlParameterTimeoutMs);
   const priority = input.priority ??
     (input.request?.headers.get("x-maestro-query-priority") === "restored-view" ? "restored-view" :
       /\bCOUNT\s*\(|\bGROUP BY\b/i.test(input.query) ? "count" : "interactive");

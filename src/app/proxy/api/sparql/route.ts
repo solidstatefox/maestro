@@ -239,6 +239,7 @@ async function querySparqlTransport(endpoint: string, query: string, configuredT
   const result = await executeGraphServerSparql({
     endpoint, query, timeoutMs, signal: requestSignal, priority: effectivePriority,
     request: personalRequest, authorization, writing, accept, maxResponseBytes,
+    urlParameterTimeoutMs: configuredTimeoutMs,
     localTimeout: writing,
   });
   if (result.responseText === null) {

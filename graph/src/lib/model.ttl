@@ -3,20 +3,80 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/f223a1f512799973f4453d07733342336ed949ed/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/f223a1f512799973f4453d07733342336ed949ed/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/f223a1f512799973f4453d07733342336ed949ed> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712> .
 
-<https://maestro.openlinksw.com/source/file/f223a1f512799973f4453d07733342336ed949ed/src/lib/client-graph-seed.ts> a schema:SoftwareSourceCode ;
-  schema:name "client-graph-seed.ts" ;
-  maestro:sourcePath "src/lib/client-graph-seed.ts" ;
+<https://maestro.openlinksw.com/source/file/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712/src/lib/fct-sparql-translator.ts> a schema:SoftwareSourceCode ;
+  schema:name "fct-sparql-translator.ts" ;
+  maestro:sourcePath "src/lib/fct-sparql-translator.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/f223a1f512799973f4453d07733342336ed949ed> ;
-  maestro:sha256 "8dc5e179f61e985948f12740ccb748655f4259914fb3c96db5606bd78ff8d7fb" ;
-  maestro:byteLength "29887"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "446"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/f223a1f512799973f4453d07733342336ed949ed/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712> ;
+  maestro:sha256 "37a277c1fd6f9297b60edd7e476c168a44bdbce3e5df9ff56ad6bcad03ab2bd3" ;
+  maestro:byteLength "194740"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "2916"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712/lib> .
 
-<https://maestro.openlinksw.com/source/directory/f223a1f512799973f4453d07733342336ed949ed/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/f223a1f512799973f4453d07733342336ed949ed/src/lib/client-graph-seed.ts> .
+<https://maestro.openlinksw.com/source/directory/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712/src/lib/fct-sparql-translator.ts> .
+<https://maestro.openlinksw.com/source/file/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712/src/lib/graph-server-directory.ts> a schema:SoftwareSourceCode ;
+  schema:name "graph-server-directory.ts" ;
+  maestro:sourcePath "src/lib/graph-server-directory.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712> ;
+  maestro:sha256 "5242c7baceb63ee237459a1c34b3d7f078aac032a935e708217583c31db42a3d" ;
+  maestro:byteLength "19090"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "338"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712/lib> .
+
+<https://maestro.openlinksw.com/source/directory/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712/src/lib/graph-server-directory.ts> .
+<https://maestro.openlinksw.com/source/file/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712/src/lib/maestro-client-logging.ts> a schema:SoftwareSourceCode ;
+  schema:name "maestro-client-logging.ts" ;
+  maestro:sourcePath "src/lib/maestro-client-logging.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712> ;
+  maestro:sha256 "3dd7eaa368d4621b8d8a15f221e861e8964c63f6cc70d32bc7760af8087e212b" ;
+  maestro:byteLength "6967"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "129"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712/lib> .
+
+<https://maestro.openlinksw.com/source/directory/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712/src/lib/maestro-client-logging.ts> .
+<https://maestro.openlinksw.com/source/file/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712/src/lib/maestro-log-sanitize.ts> a schema:SoftwareSourceCode ;
+  schema:name "maestro-log-sanitize.ts" ;
+  maestro:sourcePath "src/lib/maestro-log-sanitize.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712> ;
+  maestro:sha256 "958ca92878334bca15328b010e641e30e622e2d3890e51c90090a088b40bf642" ;
+  maestro:byteLength "2763"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "47"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712/lib> .
+
+<https://maestro.openlinksw.com/source/directory/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712/src/lib/maestro-log-sanitize.ts> .
+<https://maestro.openlinksw.com/source/file/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712/src/lib/personal-sparql.ts> a schema:SoftwareSourceCode ;
+  schema:name "personal-sparql.ts" ;
+  maestro:sourcePath "src/lib/personal-sparql.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712> ;
+  maestro:sha256 "9b1b10eba14737e0cbb0f43d88da4cd8e18346cf2d3b970e7f8660bbc6a0250a" ;
+  maestro:byteLength "21833"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "393"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712/lib> .
+
+<https://maestro.openlinksw.com/source/directory/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712/src/lib/personal-sparql.ts> .
+<https://maestro.openlinksw.com/source/file/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712/src/lib/server-metadata.ts> a schema:SoftwareSourceCode ;
+  schema:name "server-metadata.ts" ;
+  maestro:sourcePath "src/lib/server-metadata.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712> ;
+  maestro:sha256 "f6869949dd6864adb1d267a11a5106cb2c6823143478b47693be5fd4264029a6" ;
+  maestro:byteLength "67929"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "1218"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712/lib> .
+
+<https://maestro.openlinksw.com/source/directory/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/8f000fcc61bb2c9747f21e9807d8d5ef30cf4712/src/lib/server-metadata.ts> .

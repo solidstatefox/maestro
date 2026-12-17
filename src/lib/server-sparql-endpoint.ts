@@ -119,10 +119,13 @@ export async function executeGraphServerSparql(input: GraphServerSparqlRequest):
         response = await fetcher(url, init);
       } else {
         const readStartedAt = Date.now();
-        response = endpointCooldownResponse(url.toString(), init, readStartedAt) ??
-          await fetcher(url, withVirtuosoReadDispatcher(init));
-        if (response.headers.get("x-maestro-endpoint-cooldown") === null)
+        const cooldownResponse = endpointCooldownResponse(url.toString(), init, readStartedAt);
+        if (cooldownResponse) {
+          response = cooldownResponse;
+        } else {
+          response = await fetcher(url, withVirtuosoReadDispatcher(init));
           recordEndpointRead(url.toString(), init, response, readStartedAt);
+        }
       }
       const responseText = input.readResponseBody === false
         ? null

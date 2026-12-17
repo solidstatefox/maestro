@@ -99,7 +99,7 @@ test("WDQS v2 Hydra metadata documents only its official timeout URL parameter",
     assert.match(source, /a schema:EntryPoint/);
     assert.match(source, /hydra:search\s*\[/);
     assert.match(source, /a hydra:IriTemplate/);
-    assert.match(source, new RegExp(host.replaceAll(".", "\\.") + "\\{\\?timeout\\}"));
+    assert.match(source, new RegExp(host.replaceAll(".", "\\.") + "\\/sparql\\{\\?timeout\\}"));
     assert.match(source, /hydra:variable "timeout"/);
     assert.match(source, /hydra:required false/);
     assert.match(source, /schema:defaultValue "60s"/);

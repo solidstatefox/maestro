@@ -1,5 +1,5 @@
 "use client";
-import { GRAPH, resolveGraph } from "@/constants";
+import { getShaclPoliciesGraph } from "@/constants";
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
 import { readClientPolicyApprovals } from "@/lib/client-policy-approvals";
 import { writeClientProviderDiscovery } from "@/lib/client-provider-provenance";
@@ -43,7 +43,7 @@ export async function discoverClientFacetProviders(
   const identity = JSON.stringify([personalShaclCacheScope(ctx),ctx.base,[...properties].sort(),namespaceQueryXml]);
   const candidates = await getOrLoadPolicyRegistry("query", identity, "facet-provider-rows", async sharedSignal => {
     sharedSignal.throwIfAborted();
-    const graph = resolveGraph(GRAPH.SHACL_POLICIES, ctx.base);
+    const graph = getShaclPoliciesGraph(ctx.base);
     const values = properties.map(value => `<${value}>`).join(" ");
     const query = `PREFIX mui: <${MUI}> PREFIX sh: <${SH}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
 SELECT DISTINCT ?provider ?property ?icon ?widget ?label ?stylesheet WHERE {

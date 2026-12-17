@@ -54,8 +54,15 @@ export function getPersonalGraph(base: string, key: GraphKey): string {
   return base.replace(/\\/+$/, "") + Graph.constantdelimiter + getGraph(key);
 }
 
-/** Transitional alias; new code must use getPersonalGraph(base, GRAPH.KEY). */
-export const resolveGraph = getPersonalGraph;
+/** Canonical full suffixes retained for legacy read-only consumers. */
+export const GRAPH_IRI = Object.fromEntries(
+  Object.entries(GRAPH_PATH).map(([key, suffix]) => [key, Graph.constantdelimiter + suffix]),
+) as { readonly [K in GraphKey]: string };
+
+/** Transitional argument-order adapter. New code must use getPersonalGraph(base, GRAPH.KEY). */
+export function resolveGraph(key: GraphKey, base: string): string {
+  return getPersonalGraph(base, key);
+}
 
 /** Maestro FCT query-document format, independent of XML 1.0 and Virtuoso's namespace. */
 export const VERSION_0_8 = "0.8" as const;

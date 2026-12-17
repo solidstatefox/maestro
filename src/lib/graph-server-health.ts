@@ -9,6 +9,8 @@ export function graphServerUrlMatches(configured: string, actual: string, scheme
       const url = new URL(input);
       if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.hash) return '';
       url.pathname = url.pathname.replace(/\/+$/, '') || '/';
+      // Hydra-configured query parameters tune requests; they do not identify a different graph server.
+      url.search = "";
       return url.toString();
     } catch { return ''; }
   };

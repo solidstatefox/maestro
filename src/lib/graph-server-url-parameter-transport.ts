@@ -1,6 +1,7 @@
-import { initializeMaestroStorage } from "@/lib/maestro-storage";
+import { initializeMaestroStorage, maestroStorageGetPersistent } from "@/lib/maestro-storage";
 import { flattenGraphServerDirectory, readGraphServerDirectory } from "@/lib/graph-server-directory";
 
+const LEGACY_STORAGE_PREFIX = "graph-server-url-parameters:v1:";
 type StoredUrlParameterMapping = { variable: string; required: boolean };
 type StoredUrlParameterSettings = {
   endpoint: string;
@@ -12,8 +13,16 @@ async function readSettings(endpoint: string): Promise<StoredUrlParameterSetting
   await initializeMaestroStorage();
   const entry = flattenGraphServerDirectory(readGraphServerDirectory()).find(item => item.url === endpoint);
   const value = entry?.urlParameters;
-  if (!value) return null;
-  return { endpoint, mappings: value.mappings.map(({ variable, required }) => ({ variable, required })), values: value.values };
+  if (value) return { endpoint, mappings: value.mappings.map(({ variable, required }) => ({ variable, required })), values: value.values };
+  // Read the former per-endpoint key during migration; the settings button
+  // moves these values into the directory as soon as Hydra metadata is loaded.
+  const legacy = await maestroStorageGetPersistent(LEGACY_STORAGE_PREFIX + endpoint.trim());
+  if (!legacy) return null;
+  try {
+    const saved = JSON.parse(legacy) as StoredUrlParameterSettings;
+    return saved.endpoint === endpoint && Array.isArray(saved.mappings) && saved.values && typeof saved.values === "object"
+      ? saved : null;
+  } catch { return null; }
 }
 
 async function configuredAddress(address: string): Promise<string> {

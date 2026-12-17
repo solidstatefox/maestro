@@ -50,7 +50,7 @@ export function ViewTabCanvas({ workspace }: { workspace: WorkspaceController })
    let domain = "";
    try { domain = new URL(row.endpoint).hostname.replace(/^www\./i, "").toLowerCase(); } catch {}
    const software = endpoint ? workspace.viewServerSoftware[endpoint.id] : undefined;
-   return { ...row, label: row.title,
+   return { ...row, label: row.title, urlParameters: endpoint?.urlParameters,
      description: row.description || (endpoint ? workspace.viewServerDescriptions[endpoint.id] : undefined),
      software: software && software.product !== "Unknown" ? [software.product,software.version].filter(Boolean).join(" · ") : undefined,
      rank: workspace.viewDomainRanks[domain],

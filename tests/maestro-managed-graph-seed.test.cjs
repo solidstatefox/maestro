@@ -50,6 +50,11 @@ test('graph seed refuses work without the personal-initialization XState signal'
  const {api,prepare}=fixture();const plan=await prepare();
  await assert.rejects(api.seedPersonalGraphs(undefined,plan),/XState signal/);
 });
+test('resource-IRI migration advances the managed seed strategy digest',async()=>{
+ const f=fixture(),plan=await f.prepare();
+ const legacy=await load('src/lib/graph-seed-content-digest.ts').destinationSeedDigest([{file:'example.ttl',digest:'sha256:'+'a'.repeat(64)}],'managed-definition-slots-v1');
+ assert.notEqual(plan.desired.get(graph),legacy,'existing blank-node seed markers must not skip the IRI migration');
+});
 test('seed digest SELECT distinguishes a missing marker from missing evidence',async()=>{
  const {api,prepare}=fixture();const plan=await prepare();assert.match(plan.query,/SELECT \?graph \?digest WHERE \{ VALUES \?graph/);assert.match(plan.query,/OPTIONAL/);
  assert.equal(api.parseSeedDigests([row(graph)],[graph]).get(graph),'');

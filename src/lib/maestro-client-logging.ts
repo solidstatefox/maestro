@@ -20,11 +20,23 @@ let installed = false;
 const loggingListeners = new Set<() => void>();
 let timersEnabled = true;
 const timerListeners = new Set<() => void>();
+let lifecycleDetailsEnabled = true;
+const lifecycleDetailsListeners = new Set<() => void>();
 export function subscribeMaestroTimers(listener: () => void): () => void {
   timerListeners.add(listener);
   return () => timerListeners.delete(listener);
 }
 export function getMaestroTimersEnabled(): boolean { return timersEnabled; }
+export function subscribeMaestroLifecycleDetails(listener: () => void): () => void {
+  lifecycleDetailsListeners.add(listener);
+  return () => lifecycleDetailsListeners.delete(listener);
+}
+export function getMaestroLifecycleDetailsEnabled(): boolean { return lifecycleDetailsEnabled; }
+export function configureMaestroLifecycleDetails(active: boolean): void {
+  if (lifecycleDetailsEnabled === active) return;
+  lifecycleDetailsEnabled = active;
+  for (const listener of lifecycleDetailsListeners) listener();
+}
 export function configureMaestroTimers(active: boolean): void {
   if (timersEnabled === active) return;
   timersEnabled = active;

@@ -11,6 +11,11 @@ import { buildGraphServerRequestUrl } from "./personal-sparql";
 export type GraphServerSparqlRequest = {
   endpoint: string;
   query: string;
+  method?: "GET" | "POST";
+  headers?: HeadersInit;
+  queryParameters?: Readonly<Record<string, string>>;
+  fetcher?: typeof fetch;
+  readResponseBody?: boolean;
   accept?: string;
   timeoutMs?: number;
   signal?: AbortSignal;
@@ -65,6 +70,8 @@ export async function executeGraphServerSparql(input: GraphServerSparqlRequest):
   const priority = input.priority ??
     (input.request?.headers.get("x-maestro-query-priority") === "restored-view" ? "restored-view" :
       /\bCOUNT\s*\(|\bGROUP BY\b/i.test(input.query) ? "count" : "interactive");
+  const method = input.method ?? "POST";
+  if (input.writing && method !== "POST") throw new Error("SPARQL updates require POST.");
   const contentType = input.contentType ??
     (input.writing ? "application/sparql-update" :
       input.rawQuery ? "application/sparql-query" : "application/x-www-form-urlencoded; charset=UTF-8");
@@ -72,11 +79,16 @@ export async function executeGraphServerSparql(input: GraphServerSparqlRequest):
   const body = input.writing || input.rawQuery
     ? input.query
     : new URLSearchParams({ query: input.query }).toString();
+  if (method === "GET") {
+    url.searchParams.set("query", input.query);
+    for (const [name, value] of Object.entries(input.queryParameters ?? {})) url.searchParams.set(name, value);
+  }
   const headers = new Headers({
-    "Content-Type": contentType,
     Accept: accept,
     "User-Agent": "Maestro (https://github.com/solidstatefox/maestro)",
+    ...(method === "POST" ? { "Content-Type": contentType } : {}),
   });
+  new Headers(input.headers).forEach((value, name) => headers.set(name, value));
   if (input.authorization) headers.set("Authorization", input.authorization);
 
   const deadline = input.localTimeout && timeoutMs > 0 ? AbortSignal.timeout(timeoutMs) : undefined;
@@ -86,7 +98,7 @@ export async function executeGraphServerSparql(input: GraphServerSparqlRequest):
 
   const coalesce = input.coalesce !== false && !input.signal && !input.authorization && !input.writing;
   const pendingKey = createHash("sha256").update([
-    currentProxyClient(), url.toString(), contentType, accept, String(timeoutMs), body,
+    currentProxyClient(), url.toString(), method, contentType, accept, String(timeoutMs), body,
   ].join("\0")).digest("hex");
   const pending = coalesce ? inFlight.get(pendingKey) : undefined;
   if (pending) return pending;
@@ -95,15 +107,20 @@ export async function executeGraphServerSparql(input: GraphServerSparqlRequest):
     url.toString(), priority, signal,
     () => traceVirtuosoDispatch(() => withUpstreamTransport(async () => {
       const init: RequestInit = {
-        method: "POST", headers, body, cache: "no-store", redirect: "manual",
+        method, headers,
+        ...(method === "POST" ? { body } : {}),
+        cache: "no-store", redirect: "manual",
         ...(signal ? { signal } : {}),
       };
+      const fetcher = input.fetcher ?? fetch;
       const response = input.writing
-        ? await fetch(url, init)
-        : await fetchVirtuosoRead(url.toString(), init);
-      const responseText = input.maxResponseBytes === undefined
-        ? await response.text()
-        : await readBoundedResponse(response, input.maxResponseBytes);
+        ? await fetcher(url, init)
+        : await fetchVirtuosoRead(url.toString(), init, fetcher);
+      const responseText = input.readResponseBody === false
+        ? null
+        : input.maxResponseBytes === undefined
+          ? await response.text()
+          : await readBoundedResponse(response, input.maxResponseBytes);
       return { response, responseText, url: url.toString() };
     }, signal)),
     weightMaestroQuery(input.query, priority),

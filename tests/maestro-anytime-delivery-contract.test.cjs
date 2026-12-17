@@ -71,6 +71,14 @@ for(const kind of ['fct','sparql'])test(`${kind} route delegates endpoint transa
  assert.match(shared,/buildGraphServerRequestUrl/);
  if(kind==='sparql') assert.match(route,/qleverProbe/);
 });
+test('SPARQL health probes delegate GET and POST transactions to the shared endpoint transport',()=>{
+ const health=read('src/lib/sparql-health-probe.ts');
+ assert.match(health,/executeGraphServerSparql/);
+ assert.doesNotMatch(health,/restrictedRead\(/);
+ const shared=read('src/lib/server-sparql-endpoint.ts');
+ assert.match(shared,/method\?: "GET" \| "POST"/);
+ assert.match(shared,/input\.queryParameters/);
+});
 test('FCT timeout is not duplicated in the SPARQL form body',()=>{
  const fct=read('src/app/proxy/api/fct/route.ts');
  const sparql=read('src/app/proxy/api/sparql/route.ts');

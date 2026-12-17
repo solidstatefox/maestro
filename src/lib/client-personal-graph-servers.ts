@@ -171,7 +171,7 @@ async function fetchPersonalGraphServers(ctx:Awaited<ReturnType<typeof personalC
   }
   for (const [server, parameters] of urlParametersByServer) {
     const endpointUrl = rows.find(row => row.server?.value === server)?.url?.value ?? "";
-    if (!parameters.mappings.length || !parameters.template.startsWith(endpointUrl)) {
+    if (!parameters.mappings.length || parameters.template.split("{?")[0] !== endpointUrl) {
       urlParametersByServer.delete(server);
     }
   }

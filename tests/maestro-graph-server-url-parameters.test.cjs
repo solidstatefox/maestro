@@ -15,8 +15,8 @@ test("Hydra is parsed as augmentation on the existing graph-server EntryPoint me
 
 test("Hydra metadata is persisted through the existing graph-server IndexedDB directory", () => {
   const directory = read("src/lib/graph-server-directory.ts");
-  assert.match(directory, /const definition = item\.urlParameters/);
   assert.match(directory, /maestroStorageSetPersistent\(GRAPH_SERVER_DIRECTORY_KEY, JSON\.stringify\(next\)\)/);
+  assert.doesNotMatch(directory, /updateGraphServerUrlParameters/);
   assert.match(directory, /delete personalEntry\.urlParameters/);
   assert.match(directory, /normalizeUrlParameters\(item\.urlParameters\)/);
 });

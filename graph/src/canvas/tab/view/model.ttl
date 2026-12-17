@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/cf99901138021ab79d3763e4da63d86c1178acbf/canvas/tab/view> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/be79a92c23a00a264cbdc35391e8a52852ba5eac/canvas/tab/view> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/tab/view" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/cf99901138021ab79d3763e4da63d86c1178acbf/canvas/tab/view> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/cf99901138021ab79d3763e4da63d86c1178acbf> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/be79a92c23a00a264cbdc35391e8a52852ba5eac/canvas/tab/view> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/be79a92c23a00a264cbdc35391e8a52852ba5eac> .
 
-<https://maestro.openlinksw.com/source/file/cf99901138021ab79d3763e4da63d86c1178acbf/src/canvas/tab/view/view-components.tsx> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/be79a92c23a00a264cbdc35391e8a52852ba5eac/src/canvas/tab/view/view-components.tsx> a schema:SoftwareSourceCode ;
   schema:name "view-components.tsx" ;
   maestro:sourcePath "src/canvas/tab/view/view-components.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/cf99901138021ab79d3763e4da63d86c1178acbf> ;
-  maestro:sha256 "1169f300832ed3008f522ec326d764d65ef93467466b34add11dd9dee001feec" ;
-  maestro:byteLength "33470"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/be79a92c23a00a264cbdc35391e8a52852ba5eac> ;
+  maestro:sha256 "10b569bc040619d135b02fba86c212b7269b6c9639b699f87b7181900a2f6802" ;
+  maestro:byteLength "33332"^^<http://www.w3.org/2001/XMLSchema#integer> ;
   maestro:lineCount "387"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/cf99901138021ab79d3763e4da63d86c1178acbf/canvas/tab/view> .
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/be79a92c23a00a264cbdc35391e8a52852ba5eac/canvas/tab/view> .
 
-<https://maestro.openlinksw.com/source/directory/cf99901138021ab79d3763e4da63d86c1178acbf/canvas/tab/view> prov:hadMember <https://maestro.openlinksw.com/source/file/cf99901138021ab79d3763e4da63d86c1178acbf/src/canvas/tab/view/view-components.tsx> .
+<https://maestro.openlinksw.com/source/directory/be79a92c23a00a264cbdc35391e8a52852ba5eac/canvas/tab/view> prov:hadMember <https://maestro.openlinksw.com/source/file/be79a92c23a00a264cbdc35391e8a52852ba5eac/src/canvas/tab/view/view-components.tsx> .

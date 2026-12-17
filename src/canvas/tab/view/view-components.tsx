@@ -11,7 +11,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { GraphServerStatusHistory } from "@/canvas/tab/view/graph-server-status-history";
 import { CodeBlock } from "@/components/ui/code-block";
-import { ArrowLeft, LoaderCircle, Settings } from "lucide-react";
+import { ArrowLeft, LoaderCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { MaestroEmptyResults } from "@/components/ui/maestro-empty-results";
 import type { EndpointCandidate, GraphServerApplicability } from "@/lib/client-endpoint-discovery";

@@ -56,9 +56,15 @@
 
 <gttp://ggg.maestro.ecosys/ids/dataservers/featured#wikidata> a schema:EntryPoint ;
     rdfs:label "Wikidata" ;
-    schema:url "query.wikidata.org" ;
+    schema:url <https://query-next.wikidata.org/sparql> ;
     dcterms:isPartOf <gttp://ggg.maestro.ecosys/ids/dataservers/featured> ;
     schema:position "3"^^xsd:integer .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#wikidata-scholarly> a schema:EntryPoint ;
+    rdfs:label "Wikidata Scholarly" ;
+    schema:url <https://query-scholarly-next.wikidata.org/sparql> ;
+    dcterms:isPartOf <gttp://ggg.maestro.ecosys/ids/dataservers/featured> ;
+    schema:position "10"^^xsd:integer .
 
 <gttp://ggg.maestro.ecosys/ids/dataservers/featured#wikidata-openlink-instance> a schema:EntryPoint ;
     rdfs:label "Wikidata - OpenLink instance" ;

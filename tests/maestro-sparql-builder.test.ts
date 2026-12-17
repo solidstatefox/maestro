@@ -67,7 +67,8 @@ test("builder selects vendor operations from inherited GSProfiles",()=>{
   assert.equal(missing.buildTextSearch("Oxford","?value").excerpt.kind,"plain-string");
   const containsOnly=createSparqlBuilder(profile("Virtuoso","7.2.11",{bifContains:true}));
   const excerptOnly=createSparqlBuilder(profile("Virtuoso","7.2.11",{bifVector:true,bifSearchExcerpt:true}));
-  assert.equal(containsOnly.buildTextSearch("Oxford","?value").kind,"portable");
+  assert.equal(containsOnly.buildTextSearch("Oxford","?value").kind,"virtuoso");
+  assert.equal(containsOnly.buildTextSearch("Oxford","?value").excerpt.kind,"plain-string");
   assert.equal(excerptOnly.buildTextSearch("Oxford","?value").kind,"portable");
   assert.equal(missing.buildResourceRank("?resource").kind,"lexical-string");
   const graphdb=createSparqlBuilder(profile("Ontotext GraphDB","11.5.2",{bifContains:true,iriRank:true}));

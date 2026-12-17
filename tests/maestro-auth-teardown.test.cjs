@@ -323,8 +323,12 @@ test('Connect proxy returns challenge metadata and sends the actual authenticate
         const headers=new Headers({'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8',Accept:input.accept??'application/sparql-results+json, application/json;q=0.9'});
         if(input.authorization)headers.set('Authorization',input.authorization);
         const init={method:'POST',headers,body:new URLSearchParams({query:input.query}).toString(),cache:'no-store',redirect:'manual',signal:input.signal};
-        const response=await modules['@/lib/server-query-scheduler'].withGraphServerSlot(input.endpoint,input.priority,input.signal,
-          ()=>cooldown.restrictedRead(input.endpoint,init,transport));
+        const startedAt=Date.now();
+        const response=await modules['@/lib/server-query-scheduler'].withGraphServerSlot(input.endpoint,input.priority,input.signal,async()=>{
+          const result=await transport(input.endpoint,init);
+          cooldown.recordEndpointRead(input.endpoint,init,result,startedAt);
+          return result;
+        });
         const responseText=await response.text();
         return {response,responseText,url:input.endpoint};
       }},

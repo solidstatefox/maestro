@@ -29,7 +29,6 @@ for(const partial of [false,true]) test(`delayed headers AND delayed body retain
  let dispatcher;let dispatchOptions;const original=Agent.prototype.dispatch;
  Agent.prototype.dispatch=function(options,handler){dispatchOptions=options;return original.call(this,options,handler);};
  const {withVirtuosoReadDispatcher}=load(read('src/lib/virtuoso-read-transport.ts'),{undici:{Agent}},{fetch});
- const cooldown=load(read('src/lib/endpoint-cooldown.ts'),{'./upstream-error':load(read('src/lib/upstream-error.ts'))});
  try{
   await fixture(async(req,res)=>{
    let request='';for await(const chunk of req) request+=chunk;
@@ -39,7 +38,7 @@ for(const partial of [false,true]) test(`delayed headers AND delayed body retain
   },async url=>{
    const owner=new AbortController();
    const init=withVirtuosoReadDispatcher({method:'POST',body:new URLSearchParams({query:'SELECT * WHERE {}',timeout:'1'}),signal:owner.signal});
-   const response=await cooldown.restrictedRead(url,init,(u,opts)=>{dispatcher=opts.dispatcher;assert.equal(opts.signal,owner.signal);return fetch(u,opts);});
+   const response=await fetch(url,init).then(value=>{dispatcher=init.dispatcher;assert.equal(init.signal,owner.signal);return value;});
    const text=await response.text();assert.deepEqual(JSON.parse(text),data);
    assert.equal(anytime.isVirtuosoAnytime(response,text),partial);
    assert.equal(dispatchOptions.headersTimeout,0);assert.equal(dispatchOptions.bodyTimeout,0);
@@ -50,7 +49,7 @@ for(const partial of [false,true]) test(`delayed headers AND delayed body retain
 test('explicit cancellation still interrupts receipt of a delayed response body',async()=>{
  let dispatcher;const {fetchVirtuosoRead}=load(read('src/lib/virtuoso-read-transport.ts'),{undici:{Agent},'./endpoint-cooldown':load(read('src/lib/endpoint-cooldown.ts'),{'./upstream-error':load(read('src/lib/upstream-error.ts'))})},{fetch});
  try {await fixture((_req,res)=>{res.writeHead(200);res.write('{');},async url=>{
-  const owner=new AbortController();const response=await cooldown.restrictedRead(url,withVirtuosoReadDispatcher({signal:owner.signal}),(u,o)=>{dispatcher=o.dispatcher;return fetch(u,o);});
+  const owner=new AbortController();const init=withVirtuosoReadDispatcher({signal:owner.signal});const response=await fetch(url,init).then(value=>{dispatcher=init.dispatcher;return value;});
   owner.abort();await assert.rejects(response.text(),{name:'AbortError'});
  });}finally{await dispatcher?.destroy();}
 });
@@ -69,7 +68,8 @@ for(const kind of ['fct','sparql'])test(`${kind} route delegates endpoint transa
  assert.doesNotMatch(route,/fetchVirtuosoRead/);
  const shared=read('src/lib/server-sparql-endpoint.ts');
  assert.match(shared,/withGraphServerSlot/);
- assert.match(shared,/restrictedRead/);
+ assert.match(shared,/endpointCooldownResponse/);
+ assert.match(shared,/recordEndpointRead/);
  assert.match(shared,/withVirtuosoReadDispatcher/);
  assert.match(shared,/buildGraphServerRequestUrl/);
  if(kind==='sparql') assert.match(route,/qleverProbe/);

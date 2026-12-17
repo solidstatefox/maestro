@@ -6,7 +6,7 @@ import { traceVirtuosoDispatch } from "./proxy-query-events";
 import { withUpstreamTransport } from "./upstream-error";
 import { checkGraphServerDestination } from "./graph-server-target";
 import { withVirtuosoReadDispatcher } from "./virtuoso-read-transport";
-import { restrictedRead } from "./endpoint-cooldown";
+import { endpointCooldownResponse, recordEndpointRead } from "./endpoint-cooldown";
 import { buildGraphServerRequestUrl } from "./personal-sparql";
 
 export type GraphServerSparqlRequest = {
@@ -114,9 +114,16 @@ export async function executeGraphServerSparql(input: GraphServerSparqlRequest):
         ...(signal ? { signal } : {}),
       };
       const fetcher = input.fetcher ?? fetch;
-      const response = input.writing
-        ? await fetcher(url, init)
-        : await restrictedRead(url.toString(), withVirtuosoReadDispatcher(init), fetcher);
+      let response: Response;
+      if (input.writing) {
+        response = await fetcher(url, init);
+      } else {
+        const readStartedAt = Date.now();
+        response = endpointCooldownResponse(url.toString(), init, readStartedAt) ??
+          await fetcher(url, withVirtuosoReadDispatcher(init));
+        if (response.headers.get("x-maestro-endpoint-cooldown") === null)
+          recordEndpointRead(url.toString(), init, response, readStartedAt);
+      }
       const responseText = input.readResponseBody === false
         ? null
         : input.maxResponseBytes === undefined

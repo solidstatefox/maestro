@@ -227,7 +227,7 @@ async function querySparqlTransport(endpoint: string, query: string, configuredT
   personalRequest?: Request, authorization?: string, writing = false, maxResponseBytes?: number, accept = "application/sparql-results+json, application/json;q=0.9"): Promise<SparqlQueryResult> {
   const timeoutMs = configuredTimeoutMs ?? 20000;
   const effectivePriority = priorityOverride ?? (personalRequest?.headers.get("x-maestro-query-priority") === "restored-view" ? "restored-view" : undefined);
-  const key = queryCacheKey("sparql", endpoint, `${timeoutMs}\\u0000${accept}\\u0000${query}`);
+  const key = queryCacheKey("sparql", endpoint, `${timeoutMs}\\u0000${configuredTimeoutMs ?? ""}\\u0000${accept}\\u0000${query}`);
   const cached = bypassCache || authorization ? undefined : getQueryCache<string>(key);
   if (cached !== undefined) {
     return { responseText: cached, response: new Response(cached, {

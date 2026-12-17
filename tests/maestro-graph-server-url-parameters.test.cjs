@@ -33,6 +33,7 @@ test("saved Hydra timeout is expanded onto the FCT endpoint URL before SPARQL di
   const body = JSON.stringify({ queryXml: '<query addr="$ALL$@https://query-next.wikidata.org/sparql" id="a"/>' });
   const transformed = await module.exports.applyGraphServerUrlParametersToRequestBody(body);
   const xml = JSON.parse(transformed).queryXml;
+  assert.match(xml, /addr="\$ALL\$@https:\/\/query-next\.wikidata\.org\/sparql\?timeout=60s"/);
   const address = xml.match(/addr="([^"]+)"/)[1].replaceAll("&amp;", "&");
   const url = new URL(address.split("@").at(-1));
   assert.equal(url.searchParams.get("timeout"), "60s");

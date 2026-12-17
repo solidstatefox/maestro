@@ -42,7 +42,7 @@ export async function loadGraphServerUrlParameterTemplate(
   const selectQuery = `SELECT ?template ?variable ?property ?required ?defaultValue WHERE { GRAPH <${graph}> { ?server <${SCHEMA}url> ${iri(endpoint)} ; <${HYDRA}search> ?iriTemplate . ?iriTemplate <${HYDRA}template> ?template ; <${HYDRA}mapping> ?mapping . ?mapping <${HYDRA}variable> ?variable ; <${HYDRA}property> ?property . OPTIONAL { ?mapping <${HYDRA}required> ?required } OPTIONAL { ?mapping <${SCHEMA}defaultValue> ?defaultValue } } }`;
   const rows = await selectPersonal(selectQuery, ctx, signal, "GraphServerUrlParameters:Read", "view", scope);
   const template = rows[0]?.template?.value;
-  if (typeof template !== "string" || !template.startsWith(endpoint)) return null;
+  if (typeof template !== "string" || template.split("{?")[0] !== endpoint) return null;
   const mappings = rows.map(row => ({
     variable: row.variable?.value ?? "",
     property: row.property?.value ?? "",

@@ -190,6 +190,15 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
   const reasoningCapabilities = effectiveGraphMetadata?.reasoning ?? null;
   const compilerProfileRevision = useSyncExternalStore(subscribeGraphServerCompilerProfileCache,
     getGraphServerCompilerProfileRevision, getGraphServerCompilerProfileRevision);
+  const [compilerProfileDelivery, setCompilerProfileDelivery] = useState<{endpointUrl:string;status:string;at:number}|null>(null);
+  useEffect(() => {
+    const onDelivery = (event: Event) => {
+      const detail = (event as CustomEvent<{endpointUrl:string;status:string;at:number}>).detail;
+      if (detail) setCompilerProfileDelivery(detail);
+    };
+    window.addEventListener("maestro-compiler-profile-delivery", onDelivery);
+    return () => window.removeEventListener("maestro-compiler-profile-delivery", onDelivery);
+  }, []);
   const compilerProfile = useMemo(() => graphMetadataEndpoint
     ? getCachedGraphServerCompilerProfile(graphMetadataEndpoint) : null,
     [graphMetadataEndpoint, compilerProfileRevision]);
@@ -899,7 +908,9 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                 {effectiveGraphMetadata?.software && isVirtuosoProfile && <div className="space-y-2 rounded-md border p-2.5" aria-label="Virtuoso SPARQL compiler readiness">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-medium">SPARQL compiler readiness</span>
-                    <span className="text-[11px] text-muted-foreground">{compilerProfile?.endpoint === graphMetadataEndpoint ? "Profile attached to FCT requests" : "Compiler profile not attached"}</span>
+                    <span className="text-[11px] text-muted-foreground">{compilerProfileDelivery?.endpointUrl === graphMetadataEndpoint
+                      ? compilerProfileDelivery.status === "accepted" ? "Compiler received profile" : "Compiler did not receive profile"
+                      : compilerProfile?.endpoint === graphMetadataEndpoint ? "Profile attached; awaiting compiler acknowledgement" : "Compiler profile not attached"}</span>
                   </div>
                   {([
                     ["Virtuoso identity/version", true],

@@ -263,7 +263,7 @@ async function querySparqlTransport(endpoint: string, query: string, configuredT
         "User-Agent": "Maestro (https://github.com/OpenLinkSoftware/ai-agent-skills/tree/main/sparql-faceted-browser)",
         ...(authorization ? { Authorization: authorization } : {}),
       },
-      body: writing ? query : new URLSearchParams({ query, ...(timeoutMs >= 1000 ? { timeout: String(timeoutMs) } : {}) }).toString(),
+      body: writing ? query : new URLSearchParams({ query, ...(timeoutMs >= 1000 && !new URL(sparqlUrl).searchParams.has("timeout") ? { timeout: String(timeoutMs) } : {}) }).toString(),
       cache: "no-store",
       redirect: "manual",
       signal: writeDeadline ? (requestSignal ? AbortSignal.any([requestSignal, writeDeadline]) : writeDeadline) : requestSignal,

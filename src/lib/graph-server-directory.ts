@@ -90,8 +90,13 @@ function buildCourtesyGraphServerDirectory(digest: string, entries: readonly End
     if (!url) continue;
     const group = item.group && item.group !== "Shared" && item.group !== "__proto__" && item.group !== "constructor" ? item.group : "Endpoints";
     const previousEntry = previousEntries.find(entry => entry.url === url);
-    (groups[group] ??= []).push({ ...item, url, group,
-      ...(previousEntry?.urlParameters ? { urlParameters: previousEntry.urlParameters } : {}) });
+    const definition = item.urlParameters;
+    const priorValues = previousEntry?.urlParameters?.values ?? {};
+    const urlParameters = definition ? { ...definition,
+      values: Object.fromEntries(definition.mappings.map(mapping => [mapping.variable,
+        typeof priorValues[mapping.variable] === "string" ? priorValues[mapping.variable] : mapping.defaultValue])) }
+      : previousEntry?.urlParameters;
+    (groups[group] ??= []).push({ ...item, url, group, ...(urlParameters ? { urlParameters } : {}) });
   }
   return { courtesyDigest: digest, groups };
 }

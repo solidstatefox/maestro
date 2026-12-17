@@ -14,7 +14,7 @@ url:ParameterValueBuilder a owl:Class ;
 url:WikidataScholarlyTimeout
     a url:ParameterValueBuilder ;
     rdfs:label "Wikidata Scholarly timeout builder"@en ;
-    maestro:source maestro:SheetTimeout ;
+    maestro:source <urn:maestro:component:sheet:timeouts> ;
     qudt:unit unit:SEC ;
     icu:formatter icu:NumberFormat ;
     icu:locale "en" ;

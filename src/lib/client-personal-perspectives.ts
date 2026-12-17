@@ -1,5 +1,5 @@
 "use client";
-import { GRAPH, resolveGraph } from "@/constants";
+import { getShaclPoliciesGraph, getOntologyCacheGraph } from "@/constants";
 import { fctQueryIriContext } from "@/lib/fct-iri";
 import { maestroQueryFetch } from "@/lib/client-query-cache";
 
@@ -67,7 +67,7 @@ export async function discoverClientPerspectives(classes: string[], signal?: Abo
   const additional = [...new Set(queryProviders.filter(safe))].slice(0, 100);
   if (!requested.length && !additional.length) return [];
   const ctx = await personalContext();
-  const shapes = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`, ontology = `${resolveGraph(GRAPH.ONTOLOGY_CACHE, ctx.base)}`;
+  const shapes = `${getShaclPoliciesGraph(ctx.base)}`, ontology = `${getOntologyCacheGraph(ctx.base)}`;
   // Cache identity follows FCT semantics, not the caller's XML formatting or
   // allocation counters. Sort set-valued class/provider scopes as well.
   const queryIdentity = canonicalQueryIdentityXml(queryXml);
@@ -114,7 +114,7 @@ export async function discoverMatchedClientPerspectives(
   const contextual = [...new Set(queryProviders.filter(safe))].slice(0, 100);
   if (!requested.length && !contextual.length) return [];
   const ctx = await personalContext();
-  const shapes = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`, ontology = `${resolveGraph(GRAPH.ONTOLOGY_CACHE, ctx.base)}`;
+  const shapes = `${getShaclPoliciesGraph(ctx.base)}`, ontology = `${getOntologyCacheGraph(ctx.base)}`;
   // Record/history remain part of this cache scope, while equivalent FCT XML
   // and set-valued class/provider inputs share the same declaration lookup.
   const queryIdentity = canonicalQueryIdentityXml(queryXml);

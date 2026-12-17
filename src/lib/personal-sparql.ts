@@ -200,8 +200,8 @@ async function courtesySeedFiles(): Promise<{ sources: { file: string; content: 
     }
   }));
   // The flat-file catalog can be spread across manifest-selected RDF files.
-  // Only documents declaring an EntryPoint participate. This cheap text test
-  // avoids reparsing unrelated ontology/label documents for digest checks.
+  // EntryPoint documents and the declarative URL-builder catalogue participate.
+  // Unrelated ontology/label documents are not reparsed for endpoint hydration.
   const sources = allSources.filter(({ file, content }) => /\bEntryPoint\b/.test(content) || file === "url/builder.ttl");
   const hasher = createHash("sha256");
   for (const {file,content} of sources) hasher.update(file).update("\0").update(content).update("\0");

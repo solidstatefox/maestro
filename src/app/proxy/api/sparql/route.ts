@@ -159,7 +159,6 @@ function sparqlResponseHeaders(response: Response, incomplete: boolean): Record<
 }
 
 type SparqlQueryResult = { responseText: string; response: Response; key: string };
-const inFlightSparqlRequests = new Map<string, Promise<SparqlQueryResult>>();
 
 function parseSparqlResults(responseText: string): {
   head: { vars: string[] };

@@ -64,7 +64,7 @@ export async function executeGraphServerSparql(input: GraphServerSparqlRequest):
   const url = await buildGraphServerRequestUrl(input.endpoint, timeoutMs);
   const priority = input.priority ??
     (input.request?.headers.get("x-maestro-query-priority") === "restored-view" ? "restored-view" :
-      /\\bCOUNT\\s*\\(|\\bGROUP BY\\b/i.test(input.query) ? "count" : "interactive");
+      /\bCOUNT\s*\(|\bGROUP BY\b/i.test(input.query) ? "count" : "interactive");
   const contentType = input.contentType ??
     (input.writing ? "application/sparql-update" :
       input.rawQuery ? "application/sparql-query" : "application/x-www-form-urlencoded; charset=UTF-8");
@@ -87,7 +87,7 @@ export async function executeGraphServerSparql(input: GraphServerSparqlRequest):
   const coalesce = input.coalesce !== false && !input.signal && !input.authorization && !input.writing;
   const pendingKey = createHash("sha256").update([
     currentProxyClient(), url.toString(), contentType, accept, String(timeoutMs), body,
-  ].join("\\0")).digest("hex");
+  ].join("\0")).digest("hex");
   const pending = coalesce ? inFlight.get(pendingKey) : undefined;
   if (pending) return pending;
 

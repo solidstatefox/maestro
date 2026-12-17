@@ -97,3 +97,19 @@ test("Sheet discovers Hydra mappings with ASK and persists endpoint-specific val
   assert.match(client, /const address = \/<query/);
   assert.match(transport, /!new URL\(sparqlUrl\)\.searchParams\.has\("timeout"\)/);
 });
+
+
+test("Virtuoso Hydra metadata is registered and documents every endpoint extension used by Maestro", () => {
+  const source = read("graph/virtuoso-url-parameters.ttl");
+  for (const parameter of ["timeout", "maxrows", "debug", "format", "qtxt"]) {
+    assert.match(source, new RegExp(`hydra:variable "${parameter}"`));
+  }
+  for (const pragma of ["input:inference", "input:same-as", "input:ifp", "input:grab-all", "input:grab-seealso"]) {
+    assert.match(source, new RegExp(`rdfs:label "${pragma}"`));
+  }
+  assert.match(source, /featured#isric>/);
+  assert.match(source, /virtuoso\\.isric\\.org\\/sparql/);
+  assert.match(source, /not URL parameters/);
+  const manifest = JSON.parse(read("graph/manifest.json"));
+  assert.equal(manifest["virtuoso-url-parameters.ttl"], "graphs");
+});

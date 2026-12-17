@@ -14,6 +14,8 @@ test("Hydra request parameters do not make the active graph server appear unsele
   const matches = module.exports.graphServerUrlMatches;
   assert.equal(matches("https://query-next.wikidata.org/sparql", "https://query-next.wikidata.org/sparql?timeout=60s"), true);
   assert.equal(matches("https://query-next.wikidata.org/sparql", "https://query-scholarly-next.wikidata.org/sparql?timeout=60s"), false);
+  assert.equal(matches("https://example.org/sparql?default-graph-uri=https%3A%2F%2Fexample.org%2Fg", "https://example.org/sparql?default-graph-uri=https%3A%2F%2Fexample.org%2Fg&timeout=60s"), true);
+  assert.equal(matches("https://example.org/sparql?default-graph-uri=https%3A%2F%2Fexample.org%2Fg", "https://example.org/sparql?default-graph-uri=https%3A%2F%2Fother.example%2Fg&timeout=60s"), false);
 });
 
 test("saved Hydra timeout is expanded onto the FCT endpoint URL before SPARQL dispatch", async () => {

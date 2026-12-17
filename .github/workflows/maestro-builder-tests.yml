@@ -21,4 +21,4 @@ jobs:
       - name: Install exact lockfile dependencies
         run: npm ci
       - name: Run SPARQL builder and graph registry regressions
-        run: node --import tsx --test tests/maestro-sparql-builder.test.ts
+        run: node --import tsx --test tests/maestro-sparql-builder.test.ts tests/maestro-graph-server-url-parameters.test.cjs tests/maestro-anytime-delivery-contract.test.cjs

@@ -673,6 +673,24 @@ async function handlePost(request: Request) {
       if (!response.ok) return NextResponse.json({error:"GraphDB SYSINFO HTTP "+response.status,details:sanitizeUpstreamDiagnostic(responseText,Infinity)}, {status:response.status,headers});
       return NextResponse.json({graphResult:responseText,contentType:response.headers.get("content-type") ?? ""},{headers});
     }
+    // QLever's documented stats command is one unauthenticated GET on the configured endpoint.
+    if (body?.qleverStats === true) {
+      if (body.query !== undefined || body.update !== undefined) return NextResponse.json({error:"QLever stats probe does not accept a query or update."},{status:400,headers:{"Cache-Control":"no-store"}});
+      const statsUrl = new URL(fctEndpoint);
+      const credentialQuery = [...statsUrl.searchParams.keys()].some(key => /^(?:access_token|token|api[_-]?key|key)$/i.test(key));
+      if (statsUrl.username || statsUrl.password || credentialQuery)
+        return NextResponse.json({error:"QLever identity probing does not forward endpoint credentials or access tokens."},{status:400,headers:{"Cache-Control":"no-store"}});
+      statsUrl.searchParams.set("cmd", "stats");
+      await checkGraphServerDestination(statsUrl.toString());
+      const deadline = AbortSignal.timeout(10000); const signal = request.signal ? AbortSignal.any([request.signal, deadline]) : deadline;
+      const result = await withGraphServerSlot(statsUrl.toString(), "initialization", signal, () => withUpstreamTransport(async () => {
+        const response = await fetch(statsUrl, { method:"GET", headers:{Accept:"application/json", "User-Agent":"Maestro (https://github.com/solidstatefox/maestro)"}, cache:"no-store", redirect:"manual", signal });
+        const responseText = await readBoundedSparqlResponse(response, 64 * 1024); return { responseText, response };
+      }, signal));
+      if (result.responseText === null) return NextResponse.json({error:"QLever stats response exceeded the 64 KiB probe limit."},{status:413,headers:{"Cache-Control":"no-store"}});
+      if (!result.response.ok) return NextResponse.json({error:`QLever stats HTTP ${result.response.status}`},{status:result.response.status,headers:{"Cache-Control":"no-store"}});
+      return NextResponse.json({stats:result.responseText},{headers:{"Cache-Control":"no-store"}});
+    }
 
     // Generic read-only SPARQL transport. Used for diagnostics that cannot be
     // represented by an RDF property (e.g. Virtuoso sys_stat) and graph-server

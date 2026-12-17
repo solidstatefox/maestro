@@ -30,7 +30,7 @@ export async function logProxyCaller(
       endpoint = parsed.toString();
     } catch { /* Keep the supplied address visible when it is not an absolute URL. */ }
     const storageKey = rawAddress
-      ? "maestro-graph-server-metadata-v4:" + encodeURIComponent(rawAddress)
+      ? "maestro-graph-server-metadata-v5:" + encodeURIComponent(rawAddress)
       : null;
     proxyLog("info", GRAPH_METADATA_INDEXEDDB_DIAGNOSTIC, {
       route, source, component, requestId, endpoint, indexedDbKey: storageKey,

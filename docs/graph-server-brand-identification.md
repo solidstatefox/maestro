@@ -1,7 +1,7 @@
 # Graph Server Brand Identification and Introspection Reference
 
 **Status:** Research reference for Maestro Graph Server Profiling  
-**Last researched:** 2026-12-12
+**Last researched:** 2026-12-17
 
 ## 1. Purpose and governing rules
 
@@ -118,19 +118,29 @@ A valid Neptune status payload with dbEngineVersion is authoritative. If unreach
 
 Documented NanoSparqlServer surfaces include:
 
-- /status — endpoint status and running-query information.
-- /bigdata/namespace — VoID description of known datasets/namespaces.
-- /bigdata/namespace/{namespace}/properties — effective namespace properties where enabled.
-- Common SPARQL paths include /bigdata/sparql and /bigdata/namespace/{namespace}/sparql, but path shape alone is not proof.
-- ?explain is query diagnostics, not product/version identification.
+- `/status` — endpoint status and running-query information.
+- `/bigdata/namespace` — VoID descriptions of known datasets/namespaces.
+- `/bigdata/namespace/{namespace}/properties` — effective namespace properties where enabled.
+- Common SPARQL paths include `/bigdata/sparql` and `/bigdata/namespace/{namespace}/sparql`; path shape is not proof.
+- `?explain` is query diagnostics, not product/version identification.
 
-The combination of documented Bigdata management resources and expected response structure is strong evidence. The public REST reference is a community-maintained GitHub wiki; corroborate version-specific behavior.
+**Maestro status (2026-12-17): not implemented.** The documented REST reference does not establish a stable unauthenticated response field that supplies both Blazegraph identity and server version. `/status`, namespace/VoID metadata, route conventions and generic HTTP responses do not meet the conservative identity bar. No request is issued and Blazegraph is not marked complete.
 
-### 3.9 Additional product families requiring further probe research
+### 3.9 QLever
+
+**Documented minimal probe:** one unauthenticated GET to the configured query endpoint with `cmd=stats`. QLever added the `version-server` field to its server stats response in PR #3134. Maestro requires the documented server-statistics fields `git-hash-server`, `name-index`, and `num-permutations` (2 or 6). `version-server`, added in PR #3134, supplies the version when present; absent or unparseable version text is recorded as unknown without another probe. The build hash is read from `git-hash-server`.
+
+- `/ping` is liveness only and is not used for identification.
+- `/metrics` is disabled by default and requires an access token; it is not used.
+- Non-200 responses, redirects, malformed JSON, incomplete identity schema is inconclusive; missing or unparseable version text leaves the identified product's version unknown.
+- A recognized product with an unavailable version is retained as QLever with version unknown; probing stops.
+
+**Maestro status:** implemented as a single bounded request to the configured endpoint. No sibling paths, credentials, or optional capability requests are made.
+
+### 3.10 Additional product families requiring further probe research
 
 | Product/family | Candidate evidence to investigate | Current policy |
 |---|---|---|
-| QLever | Official deployment/API metadata, health/status routes, build info | Unknown until a documented response is validated |
 | Oxigraph | HTTP server/API metadata or version exposed by deployed binary/packaging | Unknown until a stable remote route is documented |
 | AnzoGraph DB | Authenticated vendor administration/monitoring APIs | Unknown until verified |
 | MarkLogic (RDF/SPARQL) | Authenticated MarkLogic management REST API and server version | Identify only through trusted management metadata |
@@ -196,16 +206,31 @@ For each probe, persist stable probe/parser version, exact request method/URL/he
 9. Product/version never enables an optional feature by itself. Compiler fragments require evidence for that exact capability.
 10. Re-profile after endpoint/configuration changes, explicit operator request, or freshness expiry.
 
-## 7. Suggested deterministic probe order
+## 7. Probe priority and stopping order
 
-1. Validate configured endpoint and transport.
-2. Validate SPARQL query execution and JSON/XML serialization independently.
-3. Discover/parse Service Description if available.
-4. Run documented vendor probes: GraphDB SYSINFO; Fuseki server info; RDF4J protocol metadata; Stardog status; AllegroGraph version resources; Neptune status when instance endpoint is configured; authorized Virtuoso introspection.
-5. Assign identity only after vendor signature and parser validation.
-6. Run bounded, version-aware capability probes.
-7. Resolve compiler profile from persisted Sheet graphmetadata.
-8. Permit ordinary query execution only after required profile readiness. Portable-only profiles may allow portable operations while vendor-specific operations remain unavailable.
+The priority follows the supplied endpoint-frequency table:
+
+| Rank | Product | Count | Percentage |
+|---:|---|---:|---:|
+| 1 | Virtuoso | 221 | 68.21% |
+| 2 | 3-Store | 39 | 12.04% |
+| 3 | Sesame/OpenRDF | 28 | 8.64% |
+| 4 | Fuseki | 7 | 2.16% |
+| 5 | Cliopatria | 6 | 1.85% |
+| 6 | Stardog | 5 | 1.54% |
+| 7 | RDB2RDF | 4 | 1.23% |
+| 8 | Jena | 4 | 1.23% |
+| 9 | QLever | 3 | 0.93% |
+| 10 | Talis | 3 | 0.93% |
+| 11 | Blazegraph | — | — |
+| 12 | GraphDB | — | — |
+
+Blazegraph and GraphDB are deliberately placed at the bottom; no frequency is fabricated for either.
+
+**Implemented coverage:** Maestro currently implements Virtuoso, QLever and GraphDB recognizers. The ranked products without recognizers (3-Store, Sesame/OpenRDF, Fuseki, Cliopatria, Stardog, RDB2RDF, Jena and Talis) remain implementation gaps and are not represented by speculative requests. Blazegraph remains unimplemented because the documented endpoints do not establish version. Consequently, the current effective probe order is Virtuoso, QLever, then GraphDB; as the missing ranked recognizers are added, they must be inserted at their listed positions.
+
+**Stop rule:** after the first structurally validated vendor identity response, stop all other brand probes. Take version/build only from that response. If identity is positive but version is unavailable, preserve the product with version unknown; do not continue probing other products to fill the version. Authentication challenges, redirects, timeouts, malformed responses and schema mismatches are inconclusive.
+
 
 ## 8. Confirmed endpoint
 
@@ -228,6 +253,9 @@ This endpoint must not be labelled Virtuoso. Earlier generic SPARQL responses an
 - [Amazon Neptune — instance health and engine version](https://docs.aws.amazon.com/neptune/latest/userguide/access-graph-status.html)
 - [Amazon Neptune — engine updates and version identification](https://docs.aws.amazon.com/neptune/latest/userguide/features-engine-updates.html)
 - [Blazegraph — REST API wiki](https://github.com/blazegraph/database/wiki/REST_API)
+- [QLever — server stats change (PR #3134)](https://github.com/ad-freiburg/qlever/pull/3134)
+- [QLever — Monitoring](https://docs.qlever.dev/monitoring/)
+- [QLever — stats command reference](https://github.com/Buchhold/QLever/blob/master/docs/advanced_features.md)
 - [W3C SPARQL 1.1 Service Description](https://www.w3.org/TR/sparql11-service-description/)
 
 ## 10. Research gaps

@@ -49,20 +49,20 @@ test("metadata discovery failure uses the shared full-diagnostic error popover",
 });
 
 test("selected endpoint metadata must match both endpoint identity and current schema", () => {
-  assert.ok(sheet.includes("selectedGraphServer?.metadata?.schemaVersion === 4 && selectedGraphServer?.metadata?.endpoint === endpoint"));
-  assert.ok(sheet.includes("selectedGraphServer.metadata?.schemaVersion === 4 && selectedGraphServer.metadata?.endpoint === graphMetadataEndpoint"));
+  assert.ok(sheet.includes("selectedGraphServer?.metadata?.schemaVersion === 5 && selectedGraphServer?.metadata?.endpoint === endpoint"));
+  assert.ok(sheet.includes("selectedGraphServer.metadata?.schemaVersion === 5 && selectedGraphServer.metadata?.endpoint === graphMetadataEndpoint"));
   assert.ok(sheet.includes("discoveredGraphMetadata?.endpoint === graphMetadataEndpoint"));
   assert.ok(sheet.includes("const liveGraphServerUrl = (workspace.queryTree.attributes.addr ?? \"\").split(\"@\").slice(1).join(\"@\").trim()"));
   assert.ok(sheet.includes("const graphMetadataEndpoint = liveGraphServerUrl || selectedGraphServer?.url?.trim() || \"\";"));
 });
 
-test("unknown software identity probes GraphDB SYSINFO before portable generic fallback", () => {
-  assert.ok(metadata.includes("graphDbSoftware(endpoint"));
+test("implemented vendor identity probes follow priority and stop at the first match", () => {
+  assert.ok(metadata.indexOf("graphServerSoftware(endpoint") < metadata.indexOf("qleverSoftware(endpoint"));
+  assert.ok(metadata.indexOf("qleverSoftware(endpoint") < metadata.indexOf("graphDbSoftware(endpoint"));
+  assert.ok(metadata.includes("parseQleverStats"));
   assert.ok(metadata.includes("FROM <http://www.ontotext.com/SYSINFO>"));
-  assert.ok(metadata.includes('if (!/virtuoso/i.test(software.product))'));
-  assert.ok(metadata.includes('software = graphDb?.software ?? { product: "Generic SPARQL Server"'));
   assert.ok(metadata.includes("hasVirtuosoFingerprint"));
-  assert.ok(metadata.includes("const unsupported = hasUpstreamSparqlResponse(error) && !hasVirtuosoFingerprint"));
+  assert.ok(metadata.includes("if (!/^(?:virtuoso|qlever)$/i.test(software.product))"));
 });
 
 test("GraphDB SYSINFO DESCRIBE is a narrowly scoped RDF-negotiated proxy operation", () => {
@@ -74,10 +74,10 @@ test("GraphDB SYSINFO DESCRIBE is a narrowly scoped RDF-negotiated proxy operati
   assert.ok(sparqlRoute.includes("GraphDB SYSINFO probe requires the exact documented DESCRIBE query."));
 });
 
-test("graph metadata schema v4 invalidates old endpoint classifications and requires compiler capabilities", () => {
-  assert.ok(metadata.includes("schemaVersion: 4"));
-  assert.ok(metadata.includes("maestro-graph-server-metadata-v4"));
-  assert.ok(metadata.includes("metadata.schemaVersion !== 4"));
+test("graph metadata schema v5 invalidates old endpoint classifications and requires compiler capabilities", () => {
+  assert.ok(metadata.includes("schemaVersion: 5"));
+  assert.ok(metadata.includes("maestro-graph-server-metadata-v5"));
+  assert.ok(metadata.includes("metadata.schemaVersion !== 5"));
   assert.ok(metadata.includes("compilerCapabilities: GraphServerCompilerCapabilities"));
   assert.ok(metadata.includes("metadata.compilerCapabilities"));
   assert.ok(metadata.includes("Request body: ${requestBody}"));
@@ -119,4 +119,41 @@ test("generic upstream diagnostics do not identify every endpoint as Virtuoso", 
   assert.doesNotMatch(upstream, /Virtuoso HTTP/);
   assert.ok(fctRoute.includes("Invalid SPARQL Results JSON returned by graph server"));
   assert.ok(fctRoute.includes("No usable result set delivered by graph server"));
+});
+
+test("QLever stats parser requires its server schema and preserves an unavailable version as unknown", () => {
+  const compiled = ts.transpileModule(identification, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } });
+  const loadedModule = { exports: {} };
+  new Function("module", "exports", compiled.outputText)(loadedModule, loadedModule.exports);
+  const parse = loadedModule.exports.parseQleverStats;
+  const valid = { "version-server":"0.6.0", "git-hash-server":"abc1234", "name-index":"wikidata", "num-permutations":6 };
+  assert.deepEqual(parse(JSON.stringify(valid)), { product:"QLever", version:"0.6.0", buildDate:"", build:"abc1234" });
+  assert.deepEqual(parse(JSON.stringify({ ...valid, "version-server":"Project version not set" })), { product:"QLever", version:null, buildDate:"", build:"abc1234" });
+  assert.deepEqual(parse(JSON.stringify({ "git-hash-server":"abc1234", "name-index":"wikidata", "num-permutations":6 })), { product:"QLever", version:null, buildDate:"", build:"abc1234" });
+  assert.deepEqual(parse(JSON.stringify({ ...valid, "version-server":"not-a-version" })), { product:"QLever", version:null, buildDate:"", build:"abc1234" });
+  assert.equal(parse('{"error":"not qlever"}'), null);
+});
+
+test("QLever stats transport is bounded, unauthenticated, and does not follow redirects", () => {
+  assert.ok(metadata.includes("qleverStats: true"));
+  assert.ok(sparqlRoute.includes('statsUrl.searchParams.set("cmd", "stats")'));
+  assert.ok(sparqlRoute.includes('redirect:"manual"'));
+  assert.ok(sparqlRoute.includes("64 * 1024"));
+  assert.ok(sparqlRoute.includes('method:"GET"'));
+  const probe = sparqlRoute.slice(sparqlRoute.indexOf("if (body?.qleverStats === true)"), sparqlRoute.indexOf("// Generic read-only SPARQL transport."));
+  assert.doesNotMatch(probe, /Authorization/i);
+  assert.ok(probe.includes("checkGraphServerDestination"));
+  assert.ok(probe.includes("withGraphServerSlot"));
+  assert.ok(probe.includes("statsUrl.username"));
+  assert.ok(probe.includes("access_token"));
+});
+
+test("graph-server priority table puts Blazegraph and GraphDB last and documents pending evidence", () => {
+  const docs = fs.readFileSync("docs/graph-server-brand-identification.md", "utf8");
+  assert.match(docs, /Virtuoso \| 221/);
+  assert.match(docs, /QLever \| 3/);
+  assert.match(docs, /Blazegraph \| — \| —/);
+  assert.match(docs, /GraphDB \| — \| —/);
+  assert.match(docs, /not implemented/);
+  assert.match(docs, /Stop rule/);
 });

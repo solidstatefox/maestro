@@ -8,7 +8,7 @@ import { maestroStorageGetPersistent, maestroStorageSetPersistent } from "@/lib/
 import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";
 import { deflate, inflate } from "pako";
 import { forgetGraphServerCompilerProfile, rememberGraphServerCompilerProfile } from "./graph-server-compiler-profile-cache";
-import { parseGraphDbSysInfo } from "./graph-server-identification";
+import { parseGraphDbSysInfo, parseQLeverStats } from "./graph-server-identification";
 import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";
 import { VIRTUOSO_INFERENCE_RULE_CANDIDATES } from "./virtuoso-inference-candidates";
 export { VIRTUOSO_INFERENCE_RULE_CANDIDATES } from "./virtuoso-inference-candidates";
@@ -272,6 +272,20 @@ export async function graphDbSoftware(
   return { software, responseDigest: await digestText(graphResult) };
 }
 
+/** QLever documents ?cmd=stats on the configured query endpoint. */
+export async function qleverSoftware(endpoint: string, signal?: AbortSignal, transport: SparqlTransport = attributedSparqlFetch, requestTimeoutMs = 0): Promise<{ software: GraphServerSoftware; responseDigest: string } | null> {
+  const timeout = requestTimeoutMs > 0 ? AbortSignal.timeout(requestTimeoutMs) : undefined;
+  const response = await transport("/proxy/api/sparql", { method: "POST",
+    headers: { "x-maestro-debug-source": "urn:maestro:component:GraphServerMetadata", "x-maestro-debug-component": "GraphServerMetadata", "Content-Type": "application/json" },
+    body: JSON.stringify({ addr: `@${endpoint}`, qleverStats: true }),
+    signal: timeout ? (signal ? AbortSignal.any([signal, timeout]) : timeout) : signal,
+  });
+  const raw = await response.text(); if (!response.ok) return null;
+  let payload: { stats?: unknown }; try { payload = JSON.parse(raw) as typeof payload; } catch { return null; }
+  if (typeof payload.stats !== "string") return null;
+  const software = parseQleverStats(payload.stats); if (!software) return null;
+  return { software, responseDigest: await digestText(payload.stats) };
+}
 export async function graphServerDescription(
   endpoint: string,
   signal?: AbortSignal,
@@ -330,7 +344,7 @@ const EMPTY_COMPILER_CAPABILITIES: GraphServerCompilerCapabilities = {
   customInferenceRuleSets: false,
 };
 export type GraphServerMetadata = {
-  schemaVersion: 4; endpoint: string; discoveredAt: string; software: GraphServerSoftware;
+  schemaVersion: 5; endpoint: string; discoveredAt: string; software: GraphServerSoftware;
   compilerCapabilities: GraphServerCompilerCapabilities;
   reasoning: GraphServerReasoningCapabilities;
   bif: { complete: boolean; functionCount: number; registryFunctionCount?: number; registryEntries?: BifRegistryEntry[];
@@ -464,60 +478,35 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   // One digest identifies this discovery run. Every incremental snapshot keeps
   // this value; the contents stored at any particular moment do not redefine it.
   const metadataDigest = await digestText(endpoint + "\n" + discoveredAt);
-  // Probe Virtuoso first, then GraphDB's documented SYSINFO graph. Only after
-  // both vendor fingerprints are absent do we publish the portable generic
-  // endpoint profile; transport/authentication failures are not fingerprints.
-  let software: GraphServerSoftware;
+  // Implemented recognizers follow the supplied priority: Virtuoso (#1), QLever (#9), GraphDB (#12).
+  // Products without probes remain gaps; Blazegraph (#11) lacks a qualifying unauthenticated version response.
+  let software: GraphServerSoftware = { product: "Generic SPARQL Server", version: null, buildDate: "" };
+  let identityResponseDigest = "";
   onPhase?.("Identifying graph-server software and version");
-  try {
-    software = await graphServerSoftware(endpoint, signal, transport, requestTimeoutMs);
-  } catch (error) {
+  try { const candidate = await graphServerSoftware(endpoint, signal, transport, requestTimeoutMs); if (/virtuoso/i.test(candidate.product)) software = candidate; }
+  catch (error) {
+    if (signal?.aborted) throw error;
     const message = error instanceof Error ? error.message : String(error);
-    // A Virtuoso diagnostic (including SP031/SRxxx) proves the request
-    // reached Virtuoso even when its sys_stat probe failed. Do not downgrade
-    // that endpoint to "Generic SPARQL Server" on a syntax/permission error.
     const hasVirtuosoFingerprint = /\bVirtuoso\b|\bSP\d{3}\b|\bSR\d{3}\b/i.test(message);
-    const unsupported = hasUpstreamSparqlResponse(error) && !hasVirtuosoFingerprint &&
-      /SPARQL HTTP (?:400|404|405|500|501)\b/i.test(message) &&
-      /(?:bif:|sys_stat|unknown function|undefined function|not defined|unrecognized function|unsupported function|syntax error)/i.test(message);
+    const unsupported = hasUpstreamSparqlResponse(error) && !hasVirtuosoFingerprint && /SPARQL HTTP (?:400|404|405|500|501)\b/i.test(message) && /(?:bif:|sys_stat|unknown function|undefined function|not defined|unrecognized function|unsupported function|syntax error)/i.test(message);
     if (!unsupported) throw error;
-    let graphDb: GraphDbSoftwareEvidence | null = null;
-    try { graphDb = await graphDbSoftware(endpoint, signal, transport, requestTimeoutMs); }
-    catch (probeError) {
-      if (signal?.aborted) throw probeError;
-      if (!hasUpstreamSparqlResponse(probeError)) throw probeError;
-    }
-    software = graphDb?.software ?? { product: "Generic SPARQL Server", version: null, buildDate: "" };
-    onSoftware?.(software);
-    const payload = { schemaVersion: 4 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES,
-      compilerCapabilities: EMPTY_COMPILER_CAPABILITIES,
-      bif: { complete: true, functionCount: 0, registryFunctionCount: 0, registryEntries: [] as BifRegistryEntry[],
-        functions: [] as BifFunctionMetadata[], issues: [] as {index:number;name:string;reason:string}[] },
-      responseDigest: graphDb?.responseDigest ?? await digestText(message) };
-    const metadata = { ...payload, metadataDigest };
-    await onCheckpoint?.(metadata);
-    return metadata;
   }
-  // A successful but unrecognized sys_stat response is not positive vendor
-  // evidence. Try GraphDB's documented SYSINFO graph before using the portable
-  // unknown-server profile.
   if (!/virtuoso/i.test(software.product)) {
+    try { const qlever = await qleverSoftware(endpoint, signal, transport, requestTimeoutMs); if (qlever) { software = qlever.software; identityResponseDigest = qlever.responseDigest; } }
+    catch (probeError) { if (signal?.aborted) throw probeError; if (!hasUpstreamSparqlResponse(probeError)) throw probeError; }
+  }
+  if (!/^(?:virtuoso|qlever)$/i.test(software.product)) {
     let graphDb: GraphDbSoftwareEvidence | null = null;
     try { graphDb = await graphDbSoftware(endpoint, signal, transport, requestTimeoutMs); }
-    catch (probeError) {
-      if (signal?.aborted) throw probeError;
-      if (!hasUpstreamSparqlResponse(probeError)) throw probeError;
-    }
-    software = graphDb?.software ?? { product: "Generic SPARQL Server", version: null, buildDate: "" };
+    catch (probeError) { if (signal?.aborted) throw probeError; if (!hasUpstreamSparqlResponse(probeError)) throw probeError; }
+    if (graphDb) { software = graphDb.software; identityResponseDigest = graphDb.responseDigest; }
+  }
+  if (!/virtuoso/i.test(software.product)) {
     onSoftware?.(software);
-    const payload = { schemaVersion: 4 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES,
-      compilerCapabilities: EMPTY_COMPILER_CAPABILITIES,
-      bif: { complete: true, functionCount: 0, registryFunctionCount: 0, registryEntries: [] as BifRegistryEntry[],
-        functions: [] as BifFunctionMetadata[], issues: [] as {index:number;name:string;reason:string}[] },
-      responseDigest: graphDb?.responseDigest ?? await digestText(JSON.stringify(software)) };
-    const metadata = { ...payload, metadataDigest };
-    await onCheckpoint?.(metadata);
-    return metadata;
+    const payload = { schemaVersion: 5 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES, compilerCapabilities: EMPTY_COMPILER_CAPABILITIES,
+      bif: { complete: true, functionCount: 0, registryFunctionCount: 0, registryEntries: [] as BifRegistryEntry[], functions: [] as BifFunctionMetadata[], issues: [] as {index:number;name:string;reason:string}[] },
+      responseDigest: identityResponseDigest || await digestText(JSON.stringify(software)) };
+    const metadata = { ...payload, metadataDigest }; await onCheckpoint?.(metadata); return metadata;
   }
   onSoftware?.(software);
   onPhase?.("Probing inference, Same As, IFP and Sponger options");
@@ -538,7 +527,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     const reason = error instanceof Error ? error.message : String(error);
     const issue = {index:-1,name:"",reason};
     onBifBatchError?.({phase:"discovery",start:-1,end:-1,error});
-    const payload = {schemaVersion:4 as const,endpoint,discoveredAt,software,reasoning,compilerCapabilities,
+    const payload = {schemaVersion:5 as const,endpoint,discoveredAt,software,reasoning,compilerCapabilities,
       bif:{complete:false,functionCount:0,registryEntries:[] as BifRegistryEntry[],
         functions:[] as BifFunctionMetadata[],issues:[issue]},
       responseDigest:await digestText([responseDigest,reason].join("\\n"))};
@@ -559,7 +548,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   // Identity/version came from the successful Virtuoso probe above.
   // Do not infer it again from the registry count response.
   if (count === 0) {
-    const payload = { schemaVersion: 4 as const, endpoint, discoveredAt, software, reasoning, compilerCapabilities,
+    const payload = { schemaVersion: 5 as const, endpoint, discoveredAt, software, reasoning, compilerCapabilities,
       bif: { complete: true, functionCount: 0, registryFunctionCount: 0, registryEntries: [] as BifRegistryEntry[],
         functions: [] as BifFunctionMetadata[], issues: [] as {index:number;name:string;reason:string}[] },
       responseDigest: await digestText(countResult.__responseDigest ?? "") };
@@ -576,7 +565,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   const responseDigests = [countResult.__responseDigest ?? ""];
   const registryEntries: BifRegistryEntry[] = [];
   const persistCheckpoint = async (functions: BifFunctionMetadata[]) => {
-    const payload = { schemaVersion: 4 as const, endpoint, discoveredAt, software, reasoning, compilerCapabilities,
+    const payload = { schemaVersion: 5 as const, endpoint, discoveredAt, software, reasoning, compilerCapabilities,
       bif: { complete: false, functionCount: functions.length, registryFunctionCount: count,
         registryEntries: [...registryEntries], functions, issues: [...bifIssues] },
       responseDigest: await digestText(responseDigests.join("\n")) };
@@ -719,7 +708,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
       onBifBatchError?.({phase:"metadata",start:index,end:index,error});
     }
   }
-  const payload = { schemaVersion: 4 as const, endpoint, discoveredAt, software, reasoning, compilerCapabilities,
+  const payload = { schemaVersion: 5 as const, endpoint, discoveredAt, software, reasoning, compilerCapabilities,
     bif: { complete: bifIssues.length === 0 && functions.length === count, functionCount: functions.length,
       registryFunctionCount: count, registryEntries, functions, issues: bifIssues },
     responseDigest: await digestText(responseDigests.join("\n")) };
@@ -730,7 +719,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
 const graphServerMetadataCache = new Map<string, GraphServerMetadata>();
 const graphServerMetadataLoads = new Map<string, Promise<GraphServerMetadata>>();
 const GRAPH_METADATA_INDEXEDDB_DIAGNOSTIC = "STATE OF THE INDEXDB GRAPHMETADATA";
-const GRAPH_SERVER_METADATA_STORAGE_PREFIX = "maestro-graph-server-metadata-v4:";
+const GRAPH_SERVER_METADATA_STORAGE_PREFIX = "maestro-graph-server-metadata-v5:";
 function graphServerMetadataStorageKey(endpoint: string): string {
   return GRAPH_SERVER_METADATA_STORAGE_PREFIX + encodeURIComponent(endpoint.trim());
 }
@@ -738,12 +727,12 @@ function graphServerMetadataStorageKey(endpoint: string): string {
 /** Completed catalogs survive query changes, facet additions, and component remounts. */
 export function getCachedGraphServerMetadata(endpoint: string): GraphServerMetadata | null {
   const metadata = graphServerMetadataCache.get(endpoint.trim()) ?? null;
-  return metadata?.schemaVersion === 4 ? metadata : null;
+  return metadata?.schemaVersion === 5 ? metadata : null;
 }
 
 /** Hydrate or replace the process-local catalog from a validated source. */
 export function rememberGraphServerMetadata(metadata: GraphServerMetadata): void {
-  if (metadata.schemaVersion !== 4 || metadata.reasoning?.complete !== true || metadata.bif.functionCount !== metadata.bif.functions.length)
+  if (metadata.schemaVersion !== 5 || metadata.reasoning?.complete !== true || metadata.bif.functionCount !== metadata.bif.functions.length)
     throw new Error("Graph Server metadata must have a consistent validated BIF function count before caching.");
   graphServerMetadataCache.set(metadata.endpoint.trim(), metadata);
   const profile: GraphServerCompilerProfile = { endpoint: metadata.endpoint, software: metadata.software,
@@ -752,7 +741,7 @@ export function rememberGraphServerMetadata(metadata: GraphServerMetadata): void
 }
 
 function validateGraphServerMetadata(metadata: GraphServerMetadata, endpoint: string): Promise<boolean> {
-  if (metadata.schemaVersion !== 4 || metadata.endpoint !== endpoint ||
+  if (metadata.schemaVersion !== 5 || metadata.endpoint !== endpoint ||
       typeof metadata.metadataDigest !== "string" || !metadata.metadataDigest ||
       (metadata.bif?.registryEntries !== undefined && (!Array.isArray(metadata.bif.registryEntries) ||
         metadata.bif.registryEntries.some(entry => !Number.isSafeInteger(entry.index) || entry.index < 0 ||
@@ -1219,7 +1208,7 @@ export async function readPersistedGraphServerMetadata(endpoint: string, signal:
   if (typeof json !== "string" || typeof digest !== "string") return null;
   try {
     const parsed = decodePersistedMetadata(json);
-    if (parsed.schemaVersion !== 4 || parsed.endpoint !== endpoint ||
+    if (parsed.schemaVersion !== 5 || parsed.endpoint !== endpoint ||
         parsed.reasoning?.complete !== true || !Array.isArray(parsed.reasoning.inferenceRuleSets) || !Array.isArray(parsed.reasoning.sameAsValues) || !Array.isArray(parsed.reasoning.ifpValues) || !Array.isArray(parsed.reasoning.spongerModes) || typeof parsed.bif?.complete !== "boolean" || !Array.isArray(parsed.bif.functions) ||
         parsed.bif.functionCount !== parsed.bif.functions.length ||
         (parsed.bif.registryFunctionCount !== undefined && (!Number.isSafeInteger(parsed.bif.registryFunctionCount) || parsed.bif.registryFunctionCount < parsed.bif.functionCount)) ||

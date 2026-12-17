@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/692b97d5732cf94f41ff47207e5abe15ec0fa315/canvas/utils> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/59447c6280dc5fc90adbf04152e07a7288829595/canvas/utils> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/utils" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/692b97d5732cf94f41ff47207e5abe15ec0fa315/canvas/utils> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/692b97d5732cf94f41ff47207e5abe15ec0fa315> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/59447c6280dc5fc90adbf04152e07a7288829595/canvas/utils> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/59447c6280dc5fc90adbf04152e07a7288829595> .
 
-<https://maestro.openlinksw.com/source/file/692b97d5732cf94f41ff47207e5abe15ec0fa315/src/canvas/utils/workspace-controller.tsx> a schema:SoftwareSourceCode ;
-  schema:name "workspace-controller.tsx" ;
-  maestro:sourcePath "src/canvas/utils/workspace-controller.tsx" ;
+<https://maestro.openlinksw.com/source/file/59447c6280dc5fc90adbf04152e07a7288829595/src/canvas/utils/query-inspector.tsx> a schema:SoftwareSourceCode ;
+  schema:name "query-inspector.tsx" ;
+  maestro:sourcePath "src/canvas/utils/query-inspector.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/692b97d5732cf94f41ff47207e5abe15ec0fa315> ;
-  maestro:sha256 "4bcaf6e8e78f85bc42ffbcf570da6f9922b51302d5b17a1a29434dc90c5e1e1a" ;
-  maestro:byteLength "695133"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "11703"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/692b97d5732cf94f41ff47207e5abe15ec0fa315/canvas/utils> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/59447c6280dc5fc90adbf04152e07a7288829595> ;
+  maestro:sha256 "2fab960df001b552ebcc7ffb0f22ef9fa04ef1b717d57e9ca25ae52cd10c63b6" ;
+  maestro:byteLength "13460"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "213"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/59447c6280dc5fc90adbf04152e07a7288829595/canvas/utils> .
 
-<https://maestro.openlinksw.com/source/directory/692b97d5732cf94f41ff47207e5abe15ec0fa315/canvas/utils> prov:hadMember <https://maestro.openlinksw.com/source/file/692b97d5732cf94f41ff47207e5abe15ec0fa315/src/canvas/utils/workspace-controller.tsx> .
+<https://maestro.openlinksw.com/source/directory/59447c6280dc5fc90adbf04152e07a7288829595/canvas/utils> prov:hadMember <https://maestro.openlinksw.com/source/file/59447c6280dc5fc90adbf04152e07a7288829595/src/canvas/utils/query-inspector.tsx> .

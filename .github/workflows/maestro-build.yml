@@ -30,6 +30,8 @@ jobs:
         run: node --test tests/maestro-bif-catalog-download.test.mjs
       - name: Focused metadata, diagnostics, and Sunburst regressions
         run: node --test tests/maestro-metadata-diagnostics-sunburst-contract.test.mjs
+      - name: Graph server identity and metadata lifecycle regressions
+        run: node --test tests/maestro-graph-server-metadata-lifecycle.test.cjs tests/maestro-graph-server-reasoning-capabilities.test.cjs
       - name: View ownership, Record RDFa, and Derived Facet error regressions
         run: node --test tests/maestro-context-approval-and-types.test.mjs tests/maestro-xstate-wait-page.test.cjs tests/maestro-record-context-menu.test.mjs tests/maestro-query-context-provider-candidates.test.cjs tests/maestro-policy-registry.test.cjs tests/maestro-perspective-query-validation-split.test.cjs tests/maestro-verification-profile.test.mjs
       - name: Full production build, including prebuild graph generation

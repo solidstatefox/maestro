@@ -28,7 +28,7 @@ export function parseQleverStats(statsText: string): IdentifiedGraphServerSoftwa
   const serverHash = typeof stats["git-hash-server"] === "string" ? stats["git-hash-server"].trim() : "";
   const indexName = typeof stats["name-index"] === "string" ? stats["name-index"] : null;
   const permutations = stats["num-permutations"];
-  if (!Object.prototype.hasOwnProperty.call(stats, "git-hash-server") || indexName === null || (permutations !== 2 && permutations !== 6)) return null;
+  if (typeof stats["git-hash-server"] !== "string" || indexName === null || (permutations !== 2 && permutations !== 6)) return null;
   const versionMatch = versionText.match(/^v?(\d+\.\d+(?:\.\d+)?(?:[-+][0-9A-Za-z.-]+)?)$/i);
   const version = versionMatch?.[1] ?? null;
   return { product: "QLever", version, buildDate: "", ...(serverHash ? { build: serverHash } : {}) };

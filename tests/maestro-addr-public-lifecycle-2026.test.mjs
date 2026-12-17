@@ -21,6 +21,10 @@ test('the courtesy feed includes CORDIS and uses a stable content digest', () =>
   assert.match(read("src/app/proxy/api/service/route.ts"),/getCourtesyGraphServerDigest/);
 });
 
+test('public SPARQL requests identify Maestro with its project URL', () => {
+  assert.match(sparql, /"User-Agent":\s*"Maestro \(https:\/\/github\.com\/solidstatefox\/maestro\)"/);
+});
+
 test('explicit public and Shared query servers never require registry membership or a personal store', () => {
   assert.match(registry,/return configured \? \{ \.\.\.configured, url: server \}/);
   assert.match(registry,/group: "Shared"/);

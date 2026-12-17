@@ -6,7 +6,7 @@ import { MaestroDebugSettings } from "@/canvas/sheet/debug-settings";
 import { ProviderProperties } from "@/canvas/sheet/provider-properties";
 import { RESULTS_BATCH_SIZE_OPTIONS, LEFT_WIDGET_LIMIT_KEYS, LEFT_WIDGET_LIMIT_OPTIONS, LEFT_WIDGET_LIMIT_LABELS, CENTER_PANEL_LIMIT_STORAGE_KEY, CENTER_GROUP_LIMIT_STORAGE_KEY, RIGHT_PANEL_DESCRIBE_LIMIT_STORAGE_KEY, RIGHT_PANEL_PAGE_LIMIT_STORAGE_KEY, RIGHT_PANEL_DESCRIBE_LIMIT_OPTIONS, RIGHT_PANEL_PAGE_LIMIT_OPTIONS } from "@/canvas/sheet/settings";
 
-import { getLocalStorageUsageBytes, formatStorageBytes, useBrowserTimerSettings } from "@/canvas/sheet/settings";
+import { getLocalStorageUsageBytes, formatStorageBytes, useBrowserLifecycleDetailsSettings, useBrowserTimerSettings } from "@/canvas/sheet/settings";
 import { DEFAULT_TENSOR_EVIDENCE_LIMIT, TENSOR_EVIDENCE_LIMIT_OPTIONS, TENSOR_EVIDENCE_LIMIT_STORAGE_KEY, readTensorEvidenceLimit } from "@/lib/tensor/evidence-limits";
 
 import { FACET_ADD_COUNTS_STORAGE_KEY, FACET_AUTOFILL_STORAGE_KEY, AUTO_CONFIGURED_FACETS_STORAGE_KEY, FACET_EXCLUDE_STORAGE_KEY } from "@/canvas/left/configure";
@@ -143,6 +143,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
     : workspace.fctEndpoints.find(endpoint => endpoint.id === workspace.selectedEndpointId) ?? null;
   const graphMetadataEndpoint = selectedGraphServer?.url?.trim() || liveGraphServerUrl;
   const { timersEnabled, setTimersEnabled } = useBrowserTimerSettings();
+  const { lifecycleDetailsEnabled, setLifecycleDetailsEnabled } = useBrowserLifecycleDetailsSettings();
   const [discoveredGraphMetadata, setDiscoveredGraphMetadata] = useState<GraphServerMetadata | null>(null);
   const [graphMetadataStatus, setGraphMetadataStatus] = useState<"idle" | "loading" | "ready" | "failed">("idle");
   const [graphMetadataPhase, setGraphMetadataPhase] = useState("Preparing metadata discovery");
@@ -479,10 +480,17 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                 </div>
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <Label htmlFor="maestro-timers-enabled">Timers</Label>
-                    <p className="mt-1 text-xs text-muted-foreground">Show elapsed time and execution phase independently of Console logging.</p>
+                    <Label htmlFor="maestro-timers-enabled">Timer</Label>
+                    <p className="mt-1 text-xs text-muted-foreground">Show elapsed execution time and query budget.</p>
                   </div>
-                  <Switch id="maestro-timers-enabled" checked={timersEnabled} onCheckedChange={setTimersEnabled} aria-label="Execution timers" />
+                  <Switch id="maestro-timers-enabled" checked={timersEnabled} onCheckedChange={setTimersEnabled} aria-label="Execution timer" />
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <Label htmlFor="maestro-lifecycle-details-enabled">Lifecycle details</Label>
+                    <p className="mt-1 text-xs text-muted-foreground">Show the current execution phase, such as queued or dispatched.</p>
+                  </div>
+                  <Switch id="maestro-lifecycle-details-enabled" checked={lifecycleDetailsEnabled} onCheckedChange={setLifecycleDetailsEnabled} aria-label="Lifecycle details" />
                 </div>
                 <div className="flex items-center justify-between gap-3">
                   <Label htmlFor="maestro-browser-log-level">Log level</Label>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Settings } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,12 +26,7 @@ export function GraphServerUrlParametersButton({ endpoint, label }: { endpoint: 
       .then(async template => {
         if (!active || !template || !template.mappings.length) return;
         const saved = await readGraphServerUrlParameterSettings(endpoint);
-        const values = Object.fromEntries(template.mappings.map(mapping => [
-          mapping.variable, saved?.values?.[mapping.variable] ?? mapping.defaultValue,
-        ]));
-        const next: GraphServerUrlParameterSettings = { ...template, values };
-        await writeGraphServerUrlParameterSettings(next);
-        if (active) setSettings(next);
+        if (active && saved) setSettings(saved);
       })
       .catch(() => { /* No metadata or unavailable personal store means no button. */ });
     return () => { active = false; controller.abort(); };
@@ -38,9 +34,11 @@ export function GraphServerUrlParametersButton({ endpoint, label }: { endpoint: 
 
   if (!settings || settings.mappings.length === 0) return null;
   return <>
-    <Button type="button" variant="outline" size="sm" className="h-9 whitespace-nowrap"
+    <Button type="button" variant="ghost" size="icon-sm" className="size-9 shrink-0"
+      aria-label={`Configure URL parameters for ${label || endpoint}`}
+      title={`Configure URL parameters for ${label || endpoint}`}
       onClick={() => { setDraft({ ...settings.values }); setError(""); setOpen(true); }}>
-      Configure URL Parameters
+      <Settings aria-hidden="true" className="size-4" />
     </Button>
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent>

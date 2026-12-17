@@ -110,7 +110,7 @@ export function normalizeGraphServerUri(value: string): string {
   } catch { return raw; }
 }
 
-export type FctEndpoint = { id: string; label: string; url: string; group: string; schemeInferred?: boolean; urlParameters?: { template: string; mappings: { variable: string; property: string; required: boolean; defaultValue: string }[]; values: Record<string,string> } };
+export type FctEndpoint = { id: string; label: string; url: string; group: string; schemeInferred?: boolean; urlParameters?: { template: string; mappings: { variable: string; property: string; required: boolean; defaultValue: string }[] } };
 
 /** HTTP fallback is permitted only for host-only registry entries whose HTTPS probe returned 404. */
 export function resolveConfiguredFctEndpoint(endpoints: FctEndpoint[], requested: string): FctEndpoint | undefined {
@@ -253,7 +253,7 @@ async function publicSeedSnapshot(): Promise<PublicSeedSnapshot> {
       }).filter(mapping => /^[A-Za-z][A-Za-z0-9._~-]*$/.test(mapping.variable) &&
         /^[A-Za-z][A-Za-z0-9+.-]*:/.test(mapping.property)) : [];
       const urlParameters = template && template.split("{?")[0] === url && mappings.length
-        ? { template, mappings, values: Object.fromEntries(mappings.map(mapping => [mapping.variable, mapping.defaultValue])) }
+        ? { template, mappings }
         : undefined;
       return [{ label, url, schemeInferred: !/^https?:\/\//i.test(rawUrl), group: groupName,
         ...(urlParameters ? { urlParameters } : {}),

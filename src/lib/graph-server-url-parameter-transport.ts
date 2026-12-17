@@ -40,19 +40,23 @@ export async function applyGraphServerUrlParametersToRequestBody(body: string): 
   let payload: Record<string, unknown> | null = null;
   try { payload = JSON.parse(body) as Record<string, unknown>; } catch { /* XML body */ }
   if (payload) {
+    let changed = false;
     if (typeof payload.addr === "string") {
-      payload.addr = await configuredAddress(payload.addr);
-      return JSON.stringify(payload);
+      const next = await configuredAddress(payload.addr);
+      if (next !== payload.addr) { payload.addr = next; changed = true; }
     }
     if (typeof payload.queryXml === "string") {
       const xml = payload.queryXml;
       const match = /(<query\b[^>]*\baddr\s*=\s*)(["'])(.*?)\2/i.exec(xml);
-      if (!match) return body;
-      const next = await configuredAddress(match[3].replace(/&amp;/g,"&").replace(/&quot;/g,'"'));
-      payload.queryXml = xml.slice(0,match.index) + match[1] + match[2] + next.replace(/&/g,"&amp;") + match[2] + xml.slice(match.index+match[0].length);
-      return JSON.stringify(payload);
+      if (match) {
+        const next = await configuredAddress(match[3].replace(/&amp;/g,"&").replace(/&quot;/g,'"'));
+        if (next !== match[3]) {
+          payload.queryXml = xml.slice(0,match.index) + match[1] + match[2] + next.replace(/&/g,"&amp;") + match[2] + xml.slice(match.index+match[0].length);
+          changed = true;
+        }
+      }
     }
-    return body;
+    return changed ? JSON.stringify(payload) : body;
   }
   const match = /(<query\b[^>]*\baddr\s*=\s*)(["'])(.*?)\2/i.exec(body);
   if (!match) return body;

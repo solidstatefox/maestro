@@ -2,14 +2,14 @@
 import { Parser } from "n3";
 import { parseFctQuerySnapshot } from "./fct-query-clone";
 import { personalContext, selectPersonal, updatePersonal, type PersonalContext } from "@/lib/client-personal-sparql";
-import { GRAPH, resolveGraph } from "@/constants";
+import { getHistoryGraph } from "@/constants";
 import { HISTORY_ARCHIVE_CHARS, historyMergeStatements, validateHistoryArchive, type HistoryTriple } from "./history-archive";
 import { readRdfArchive } from "./paged-rdf-archive";
 import { archiveZip } from "./rdf-archive-zip";
 import { historyBatchEntries } from "./rdf-archive-batches";
 const scope={tab:"personal",ribbon:"session"} as const;
 async function rows(ctx:PersonalContext,signal:AbortSignal):Promise<HistoryTriple[]> {
-  return readRdfArchive(resolveGraph(GRAPH.HISTORY,ctx.base),query=>selectPersonal(query,ctx,signal,"HistoryTransfer:read","view",scope),signal);
+  return readRdfArchive(getHistoryGraph(ctx.base),query=>selectPersonal(query,ctx,signal,"HistoryTransfer:read","view",scope),signal);
 }
 export async function exportHistoryTurtle(signal:AbortSignal):Promise<{blob:Blob;count:number;batches:number}> {
   const ctx=await personalContext();const triples=await rows(ctx,signal);
@@ -33,7 +33,7 @@ export async function importHistoryTurtle(content:string,signal:AbortSignal):Pro
   const existing=await rows(ctx,signal);
   const statements=historyMergeStatements(incoming,existing);
   signal.throwIfAborted();if((await personalContext()).session!==ctx.session)throw new Error("Personal session changed.");
-  if(statements.length){const graph=resolveGraph(GRAPH.HISTORY,ctx.base);
+  if(statements.length){const graph=getHistoryGraph(ctx.base);
     const update=`INSERT DATA { GRAPH <${graph}> { ${statements.join("\n")} } }`;
     if(update.length>2_000_000)throw new Error("History import exceeds the bounded update limit; nothing was imported.");
     await updatePersonal(update,signal,undefined,"HistoryTransfer:import",ctx.session,"view",scope);

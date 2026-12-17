@@ -26,6 +26,7 @@ import { ViewDiagnosticsHover } from "@/canvas/top/view-diagnostics-hover";
 import { pendingApprovalController, selectPendingApprovalBadge } from "@/lib/app-lifecycle/pending-approvals";
 import { readClientProviderDiagnostics, type ProviderDiagnostic } from "@/lib/client-provider-diagnostics";
 import { ProviderIcon } from "@/components/ui/provider-icon";
+import { GraphServerUrlParametersButton } from "@/canvas/top/graph-server-url-parameters-button";
 
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -803,6 +804,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                         ))}
                       </DropdownMenuContent>
                     </DropdownMenu>}
+                {activeGraphServer ? <GraphServerUrlParametersButton endpoint={activeGraphServer.url} label={activeGraphServer.label} /> : null}
                 <Tooltip>
                   <TooltipTrigger render={
                     <Toggle

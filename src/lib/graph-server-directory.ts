@@ -111,8 +111,11 @@ function metadataDebug(requestId: string, stage: string, detail: Record<string, 
   emit("[MAESTRO-GRAPH-METADATA]", JSON.stringify({ requestId, stage, ...detail }));
 }
 function directoryForPersonalStore(directory: GraphServerDirectory): GraphServerDirectory {
+  // Parameter definitions and user-selected values are browser-local settings;
+  // never copy them into the Personal Graph Server courtesy-directory record.
   return { courtesyDigest: directory.courtesyDigest,
-    groups: Object.fromEntries(Object.entries(directory.groups).filter(([group]) => group !== "Shared")) };
+    groups: Object.fromEntries(Object.entries(directory.groups).filter(([group]) => group !== "Shared")
+      .map(([group, entries]) => [group, entries.map(({ urlParameters: _urlParameters, ...entry }) => entry)])) };
 }
 
 /** IndexedDB is always read first. Only an IndexedDB miss falls back to the

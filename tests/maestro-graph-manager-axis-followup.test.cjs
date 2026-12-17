@@ -20,7 +20,7 @@ test('graph tree preserves URI and URN separators, empty graphs and exact rollup
  for(const iri of [base+'evil/tensor/r/a','https://store.example/ods/home/bob/query/tensor/r/x',base+'/bad>'])assert.equal(graph.isPersonalGraph(base,iri),false);
 });
 const guard=load('src/lib/personal-update-graph-guard.ts',{'../constants':load('src/constants.ts')});
-const registry=load('src/lib/constants/graphs.ts',{'../../../graph/graph-registry.json':{default:JSON.parse(read('graph/graph-registry.json'))}});
+const registry=load('src/lib/constants/graphs.ts',{'../../constants':load('src/constants.ts')});
 const index=load('src/lib/personal-graph-index.ts',{'./personal-graph-tree':graph,'./personal-update-graph-guard':guard,'./constants/graphs':registry});
 const lit=value=>({type:'literal',value:String(value)}),uri=value=>({type:'uri',value});
 function bindings(data,boot=true){

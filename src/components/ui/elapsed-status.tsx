@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { getMaestroTimersEnabled, subscribeMaestroTimers } from "@/lib/maestro-client-logging";
+import { getMaestroLifecycleDetailsEnabled, getMaestroTimersEnabled, subscribeMaestroLifecycleDetails, subscribeMaestroTimers } from "@/lib/maestro-client-logging";
 import { Clock1, Clock2, Clock3, Clock4, Clock5, Clock6, Clock7, Clock8, Clock9, Clock10, Clock11, Clock12 } from "lucide-react";
 import { readMaestroWidgetTimeouts, type MaestroTimeoutCategory } from "@/lib/maestro-query-timeouts";
 import type { MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
@@ -16,6 +16,7 @@ export function ElapsedStatus({ label, category, requestWaves = 1, operationCloc
   const [phase, setPhase] = useState("Queued");
   const [timeoutMs, setTimeoutMs] = useState<number | null>(null);
   const timersEnabled = useSyncExternalStore(subscribeMaestroTimers, getMaestroTimersEnabled, () => true);
+  const lifecycleDetailsEnabled = useSyncExternalStore(subscribeMaestroLifecycleDetails, getMaestroLifecycleDetailsEnabled, () => true);
 
   useEffect(() => {
     const mountedAt = performance.now();
@@ -61,7 +62,7 @@ export function ElapsedStatus({ label, category, requestWaves = 1, operationCloc
     <span className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap" aria-live="off">
       <Clock className="size-3.5 shrink-0" aria-hidden="true" />
       <span>{cleanLabel}</span>
-      {timersEnabled && <span className="text-muted-foreground text-[11px]">{phase}</span>}
+      {lifecycleDetailsEnabled && <span className="text-muted-foreground text-[11px]">{phase}</span>}
       {timersEnabled && hasDispatched && (
         <>
           <span aria-hidden="true" className="text-muted-foreground/60">·</span>

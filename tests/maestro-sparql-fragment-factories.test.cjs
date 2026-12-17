@@ -57,6 +57,9 @@ test('FCT compiler consumes the selected Sheet profile and has portable text/exc
  assert.match(sheet,/Virtuoso SPARQL compiler readiness/);
  assert.match(sheet,/Compiler received profile/);
  assert.match(sheet,/bif:contains full-text matching/);
+ assert.match(sheet,/Profile endpoint mismatch/);
+ assert.match(sheet,/Compiler rejected malformed profile/);
+ assert.match(sheet,/Missing excerpt capabilities do not disable bif:contains/);
 });
 
 test('Sheet metadata probes and persists the canonical Virtuoso BIF namespace and verified rank capability',()=>{

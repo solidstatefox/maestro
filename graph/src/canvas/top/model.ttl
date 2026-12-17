@@ -3,44 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/top> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/5d36a9a23c9f85c7392231ac2f36c7b062324e84/canvas/top> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/top" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/top> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/5d36a9a23c9f85c7392231ac2f36c7b062324e84/canvas/top> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/5d36a9a23c9f85c7392231ac2f36c7b062324e84> .
 
-<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/top/appbar-pane.tsx> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/5d36a9a23c9f85c7392231ac2f36c7b062324e84/src/canvas/top/appbar-pane.tsx> a schema:SoftwareSourceCode ;
   schema:name "appbar-pane.tsx" ;
   maestro:sourcePath "src/canvas/top/appbar-pane.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
-  maestro:sha256 "d1eae52cb4a3fae2a83bce576eef050bd161c632e57c10955a755d17c32b6d85" ;
-  maestro:byteLength "100782"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "1478"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/top> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/5d36a9a23c9f85c7392231ac2f36c7b062324e84> ;
+  maestro:sha256 "1068ee870f9eb77ef08c674578b8c8755c259cdab94e51fc7758f3bab4425579" ;
+  maestro:byteLength "101374"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "1486"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/5d36a9a23c9f85c7392231ac2f36c7b062324e84/canvas/top> .
 
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/top> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/top/appbar-pane.tsx> .
-<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/top/breadcrumb-renderers.tsx> a schema:SoftwareSourceCode ;
-  schema:name "breadcrumb-renderers.tsx" ;
-  maestro:sourcePath "src/canvas/top/breadcrumb-renderers.tsx" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
-  maestro:sha256 "6006c53c30df48eaa49cef83de4391f3a95a9797415fef860c48498f4d19f81f" ;
-  maestro:byteLength "34987"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "466"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/top> .
-
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/top> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/top/breadcrumb-renderers.tsx> .
-<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/top/view-diagnostics-hover.tsx> a schema:SoftwareSourceCode ;
-  schema:name "view-diagnostics-hover.tsx" ;
-  maestro:sourcePath "src/canvas/top/view-diagnostics-hover.tsx" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
-  maestro:sha256 "29776c8dd878bea109648bc7e440f463b17be7912fdb34b1444a280b5e5a6dee" ;
-  maestro:byteLength "3943"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "51"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/top> .
-
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/top> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/top/view-diagnostics-hover.tsx> .
+<https://maestro.openlinksw.com/source/directory/5d36a9a23c9f85c7392231ac2f36c7b062324e84/canvas/top> prov:hadMember <https://maestro.openlinksw.com/source/file/5d36a9a23c9f85c7392231ac2f36c7b062324e84/src/canvas/top/appbar-pane.tsx> .

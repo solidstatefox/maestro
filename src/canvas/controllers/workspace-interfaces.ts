@@ -122,6 +122,7 @@ export type FilterPaneDirectWorkspace = Pick<WorkspaceController,
   | "bindGraph"
   | "categoriesIncomplete"
   | "categoriesTreeMode"
+  | "setCategoriesTreeMode"
   | "startCategoryNameSearch"
   | "categoriesWidgetRef"
   | "categoryPageCount"

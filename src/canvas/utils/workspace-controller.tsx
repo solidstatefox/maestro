@@ -2486,9 +2486,9 @@ useEffect(() => {
     if (key === "roles") setRolesPage(0);
   }, []);
 
-  // classTree is authoritative UI state (shareable in q) but is NOT an FCT
-  // population constraint. Strip it only from derived execution clones, so
-  // toggling a Categories hierarchy does not restart Results/Configure/Groups.
+  // Categories hierarchy is URL-level presentation state, never a query-tree
+  // population constraint. ordinaryFctExecutionTree also strips the legacy
+  // root attribute while old bookmarks/history entries are being migrated.
   const queryPopulationTree = useMemo(() => ordinaryFctExecutionTree(queryTree), [queryTree]);
   const populationExecutionXml = serializeFctQuery(queryPopulationTree);
   const queryXml = serializeFctQuery(queryTree);

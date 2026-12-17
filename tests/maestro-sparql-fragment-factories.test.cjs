@@ -4,9 +4,16 @@ const fs=require('node:fs');
 const ts=require('typescript');
 const read=path=>fs.readFileSync(path,'utf8');
 function load(path,mocks={}){const m={exports:{}};new Function('module','exports','require',ts.transpileModule(read(path),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(m,m.exports,name=>{if(name in mocks)return mocks[name];throw Error('unexpected dependency: '+name)});return m.exports;}
+function factories(){
+ const builder=load('src/lib/sparql-builder.ts',{
+  './sparql-builder-catalogue-store':{getActiveSparqlBuilderCatalogue:()=>null},
+  './virtuoso-inference-candidates':{isKnownVirtuosoInferenceRuleSet:()=>false},
+ });
+ return load('src/lib/sparql-fragment-factories.ts',{'./sparql-builder':builder});
+}
 
 test('SPARQL fragment factories require verified capabilities for every vendor extension',()=>{
- const f=load('src/lib/sparql-fragment-factories.ts');
+ const f=factories();
  const virtuoso={endpoint:'https://v.example/sparql',software:{product:'Virtuoso',version:'07.20.3230'},capabilities:{iriRank:true,bifContains:true,bifVector:true,bifSearchExcerpt:true}};
  const virtuosoWithoutRank={...virtuoso,capabilities:{...virtuoso.capabilities,iriRank:false}};
  const graphdb={endpoint:'https://g.example/sparql',software:{product:'GraphDB Enterprise',version:'8.8.0'},capabilities:{iriRank:false,bifContains:false,bifVector:false,bifSearchExcerpt:false}};

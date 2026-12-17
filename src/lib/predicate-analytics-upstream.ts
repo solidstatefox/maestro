@@ -1,5 +1,4 @@
 import { upstreamRequestDiagnostic } from "./endpoint-cooldown";
-import { sparqlEndpointTimeoutValue } from "./sparql-endpoint-timeout";
 import { sanitizeUpstreamDiagnostic } from "./upstream-error";
 
 /** Lossless upstream diagnostic transport for FCT/proxy failures.
@@ -19,7 +18,7 @@ const FCT_NS = "http://openlinksw.com/services/facets/1.0/";
 export function predicateAnalyticsEndpointWithTimeout(endpoint: string, timeoutMs: number): string {
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1000) return endpoint;
   const url = new URL(endpoint);
-  url.searchParams.set("timeout", sparqlEndpointTimeoutValue(endpoint, timeoutMs));
+  url.searchParams.set("timeout", String(timeoutMs));
   return url.toString();
 }
 

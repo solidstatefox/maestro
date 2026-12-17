@@ -44,7 +44,7 @@ function templateFromSeed(endpoint: string, triples: Awaited<ReturnType<typeof r
         required: ["true", "1"].includes(field(HYDRA + "required")?.value ?? ""),
         defaultValue: field(SCHEMA + "defaultValue")?.value ?? "",
       };
-    }).filter(row => /^[A-Za-z][A-Za-z0-9._~-]*$/.test(row.variable) && /^https?:\/\//i.test(row.property));
+    }).filter(row => /^[A-Za-z][A-Za-z0-9._~-]*$/.test(row.variable) && /^[A-Za-z][A-Za-z0-9+.-]*:/.test(row.property));
   return mappings.length ? { endpoint, template, mappings } : null;
 }
 
@@ -81,7 +81,7 @@ export async function loadGraphServerUrlParameterTemplate(
     property: row.property?.value ?? "",
     required: row.required?.value === "true" || row.required?.value === "1",
     defaultValue: row.defaultValue?.value ?? "",
-  })).filter(row => /^[A-Za-z][A-Za-z0-9._~-]*$/.test(row.variable) && /^https?:\/\//i.test(row.property));
+  })).filter(row => /^[A-Za-z][A-Za-z0-9._~-]*$/.test(row.variable) && /^[A-Za-z][A-Za-z0-9+.-]*:/.test(row.property));
   if (!mappings.length) return null;
   const current = await readGraphServerUrlParameterSettings(endpoint);
   await updateGraphServerUrlParameters(endpoint, {

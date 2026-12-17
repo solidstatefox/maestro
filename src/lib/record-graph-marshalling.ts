@@ -14,6 +14,7 @@ import { isRecordFocus } from "./record-focus";
 import type { RecordGraphDiscoveryLimits } from "@/lib/record-graph-limits";
 import { ALL_GRAPHS } from "@/lib/graph-address-mode";
 import { blankNodeGraphFctQuery } from "@/lib/bnode/record-graphs";
+import { ensureFctQueryIds } from "./fct-node-identity";
 
 const FCT_NS = "http://openlinksw.com/services/facets/1.0";
 const safeIri = (s: string): boolean => /^[A-Za-z][A-Za-z0-9+.-]*:[^\s<>"{}|^`\\\u0000-\u001f]+$/u.test(s);

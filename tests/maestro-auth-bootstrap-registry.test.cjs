@@ -6,7 +6,7 @@ test('TypeScript constants are authoritative for all core named graphs',()=>{
   for(const iri of ['{base}/state-machines','{base}/status','{base}/shacl/policies','{base}/graph/servers','{base}/tensor','{base}/builder'])
     assert.ok(constants.includes(JSON.stringify(iri)),`missing TypeScript graph IRI: ${iri}`);
   assert.equal(manifest['maestro-status-machines.ttl'],'state-machines');
-  for(const key of Object.values(manifest)) assert.ok(new RegExp(`\\b\\w+: "\${key}"`).test(constants),`missing graph key ${key}`);
+  for(const key of Object.values(manifest)) assert.ok(new RegExp(': "'+key+'"').test(constants), 'missing graph key '+key);
   assert.equal(fs.existsSync('graph/graph-registry.json'),false);
   assert.deepEqual([...new Set(Object.values(manifest))].sort(),
     ['builder','graphs','ontology-cache','otc-transcoders','shacl-policies','state-machines','tensor'].sort());

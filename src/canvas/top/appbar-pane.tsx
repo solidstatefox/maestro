@@ -808,7 +808,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                         ))}
                       </DropdownMenuContent>
                     </DropdownMenu>}
-                {workspace.accessCapabilities.canUsePersonalStore && graphServerParameterEndpoint && (
+                {graphServerParameterEndpoint && (
                   <GraphServerUrlParametersButton endpoint={graphServerParameterEndpoint} label={activeGraphServer?.label ?? graphServerParameterEndpoint} />
                 )}
                 <Tooltip>

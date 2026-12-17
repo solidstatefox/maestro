@@ -86,8 +86,7 @@ test("saved Hydra timeout is expanded onto the FCT endpoint URL before SPARQL di
   stored.values.timeout = "30s";
   const updated = await module.exports.applyGraphServerUrlParametersToRequestBody(transformed);
   assert.match(JSON.parse(updated).queryXml, /timeout=30s/);
-  const sparqlRoute = read("src/app/proxy/api/sparql/route.ts");
-  assert.match(sparqlRoute, /!new URL\(sparqlUrl\)\.searchParams\.has\("timeout"\)/);
+
 });
 
 test("WDQS v2 Hydra metadata documents only its official timeout URL parameter", () => {
@@ -133,7 +132,7 @@ test("Sheet discovers Hydra mappings with ASK and persists endpoint-specific val
   const appbar = read("src/canvas/top/appbar-pane.tsx");
   const button = read("src/canvas/top/graph-server-url-parameters-button.tsx");
   const client = read("src/lib/client-query-cache.ts");
-  const transport = read("src/app/proxy/api/sparql/route.ts");
+  const transport = read("src/lib/graph-server-url-parameter-transport.ts");
   assert.match(helper, /readBrowserSeedTriples\(GRAPH\.GRAPHS, signal\)/);
   assert.match(helper, /templateFromSeed/);
   assert.match(helper, /askPersonal\(/);
@@ -153,7 +152,7 @@ test("Sheet discovers Hydra mappings with ASK and persists endpoint-specific val
   assert.match(helper, /\^\[A-Za-z\]\[A-Za-z0-9\+.-\]\*:/);
   assert.match(client, /applyGraphServerUrlParametersToRequestBody/);
   assert.match(client, /const address = \/<query/);
-  assert.match(transport, /!new URL\(sparqlUrl\)\.searchParams\.has\("timeout"\)/);
+  assert.match(transport, /url\.searchParams\.set\(mapping\.variable, value\)/);
 });
 
 

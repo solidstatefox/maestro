@@ -24,6 +24,8 @@ jobs:
         run: node --test tests/maestro-managed-graph-seed.test.cjs
       - name: Tensor prototype CURIE regression
         run: node --import tsx --test tests/maestro-tensor-compiler.test.ts
+      - name: Graph-server URL parameters and independent timer regressions
+        run: node --test tests/maestro-graph-server-url-parameters.test.cjs tests/maestro-20261212-followup-todos.test.cjs
       - name: Perspective discovery IndexedDB cache regression
         run: node --test tests/maestro-perspective-discovery-cache.test.cjs
       - name: Saved View priority queue regression

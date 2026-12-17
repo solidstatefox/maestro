@@ -3,32 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/3651431e7e9d1b442f9552f5f749cfa8813df6f3/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/021020d21e02eb8d88eb28a287525b51e3ad0108/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/3651431e7e9d1b442f9552f5f749cfa8813df6f3/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/3651431e7e9d1b442f9552f5f749cfa8813df6f3> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/021020d21e02eb8d88eb28a287525b51e3ad0108/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/021020d21e02eb8d88eb28a287525b51e3ad0108> .
 
-<https://maestro.openlinksw.com/source/file/3651431e7e9d1b442f9552f5f749cfa8813df6f3/src/lib/server-sparql-endpoint.ts> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/021020d21e02eb8d88eb28a287525b51e3ad0108/src/lib/server-sparql-endpoint.ts> a schema:SoftwareSourceCode ;
   schema:name "server-sparql-endpoint.ts" ;
   maestro:sourcePath "src/lib/server-sparql-endpoint.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/3651431e7e9d1b442f9552f5f749cfa8813df6f3> ;
-  maestro:sha256 "7d99d419aa0d2f19f3202d2a8722a7b3b9bf9cb955ef8b25d83b0ff079e3a7e1" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/021020d21e02eb8d88eb28a287525b51e3ad0108> ;
+  maestro:sha256 "b20758b6c3bfe30ed0b7112d7c8ed51021f9d89b43e96f1d8523c25701129dea" ;
   maestro:byteLength "5494"^^<http://www.w3.org/2001/XMLSchema#integer> ;
   maestro:lineCount "136"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/3651431e7e9d1b442f9552f5f749cfa8813df6f3/lib> .
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/021020d21e02eb8d88eb28a287525b51e3ad0108/lib> .
 
-<https://maestro.openlinksw.com/source/directory/3651431e7e9d1b442f9552f5f749cfa8813df6f3/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/3651431e7e9d1b442f9552f5f749cfa8813df6f3/src/lib/server-sparql-endpoint.ts> .
-<https://maestro.openlinksw.com/source/file/3651431e7e9d1b442f9552f5f749cfa8813df6f3/src/lib/sparql-health-probe.ts> a schema:SoftwareSourceCode ;
-  schema:name "sparql-health-probe.ts" ;
-  maestro:sourcePath "src/lib/sparql-health-probe.ts" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/3651431e7e9d1b442f9552f5f749cfa8813df6f3> ;
-  maestro:sha256 "d512e0db17a896f9dcac00368021c2169153cfc2e83b4ef12e57ac9d62e21425" ;
-  maestro:byteLength "7091"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "119"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/3651431e7e9d1b442f9552f5f749cfa8813df6f3/lib> .
-
-<https://maestro.openlinksw.com/source/directory/3651431e7e9d1b442f9552f5f749cfa8813df6f3/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/3651431e7e9d1b442f9552f5f749cfa8813df6f3/src/lib/sparql-health-probe.ts> .
+<https://maestro.openlinksw.com/source/directory/021020d21e02eb8d88eb28a287525b51e3ad0108/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/021020d21e02eb8d88eb28a287525b51e3ad0108/src/lib/server-sparql-endpoint.ts> .

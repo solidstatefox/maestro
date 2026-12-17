@@ -240,7 +240,7 @@ async function querySparqlTransport(endpoint: string, query: string, configuredT
   const result = await executeGraphServerSparql({
     endpoint, query, timeoutMs, signal: requestSignal, priority: effectivePriority,
     request: personalRequest, authorization, writing, accept, maxResponseBytes,
-    localTimeout: true,
+    localTimeout: writing,
   });
   if (result.responseText === null) {
     const message = "Request-scoped SPARQL response exceeded the requested transport byte limit.";

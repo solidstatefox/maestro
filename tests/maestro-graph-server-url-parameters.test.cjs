@@ -12,6 +12,11 @@ test("Hydra is parsed as augmentation on the existing graph-server EntryPoint me
   assert.doesNotMatch(source, /maestro-graph-server-index-v\d+/);
   assert.match(source, /hasher\.update\(file\)\.update\("\\0"\)\.update\(content\)\.update\("\\0"\)/);
   assert.match(source, /urlParameters: row\.urlParameters/);
+  assert.match(source, /dest === GRAPH\\.GRAPHS \\|\\| dest === "builder"/);
+  assert.match(source, /file === "url\\/builder\\.ttl"/);
+  assert.match(source, /urlParameterBuilder/);
+  assert.match(source, /ICU_NS/);
+  assert.match(source, /buildGraphServerRequestUrl/);
   assert.match(source, /return \{endpoints,digest\}/);
   assert.doesNotMatch(source, /readBrowserSeedTriples|loadGraphServerUrlParameterTemplate/);
 });

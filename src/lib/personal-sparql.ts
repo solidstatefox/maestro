@@ -183,7 +183,7 @@ let publicSeedInFlight: { digest: string; promise: Promise<PublicSeedSnapshot> }
  */
 async function courtesySeedFiles(): Promise<{ sources: { file: string; content: string }[]; digest: string }> {
   const files = Object.entries(getGraphManifest())
-    .filter(([file, dest]) => dest === GRAPH.GRAPHS && /\.(?:ttl|n3)$/i.test(file))
+    .filter(([file, dest]) => (dest === GRAPH.GRAPHS || dest === "builder") && /\.(?:ttl|n3)$/i.test(file))
     .map(([file]) => file).sort();
   if (!files.includes("graphserver-seed.ttl")) throw new Error("Missing graph-server courtesy seed list.");
   const allSources = await Promise.all(files.map(async file => {
@@ -202,7 +202,7 @@ async function courtesySeedFiles(): Promise<{ sources: { file: string; content: 
   // The flat-file catalog can be spread across manifest-selected RDF files.
   // Only documents declaring an EntryPoint participate. This cheap text test
   // avoids reparsing unrelated ontology/label documents for digest checks.
-  const sources = allSources.filter(({ content }) => /\bEntryPoint\b/.test(content));
+  const sources = allSources.filter(({ file, content }) => /\bEntryPoint\b/.test(content) || file === "url/builder.ttl");
   const hasher = createHash("sha256");
   for (const {file,content} of sources) hasher.update(file).update("\0").update(content).update("\0");
   const digest = `sha256:${hasher.digest("hex")}`;
@@ -329,8 +329,8 @@ export async function buildGraphServerRequestUrl(endpoint: string, timeoutMs: nu
     throw new Error("Hydra URL template does not match the configured Graph Server endpoint.");
 
   for (const mapping of parameters.mappings) {
-    if (url.searchParams.has(mapping.variable)) continue;
     let value: string | undefined = overrides[mapping.variable];
+    if (value === undefined && url.searchParams.has(mapping.variable)) continue;
     // Explicit URL values and user overrides win; Hydra defaults precede
     // Sheet-derived values, as declared by the Graph Server metadata contract.
     if (value === undefined && mapping.defaultValue) value = mapping.defaultValue;

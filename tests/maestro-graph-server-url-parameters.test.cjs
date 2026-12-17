@@ -1,0 +1,59 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const read = file => fs.readFileSync(path.join(process.cwd(), file), "utf8");
+
+test("WDQS v2 Hydra metadata documents only its official timeout URL parameter", () => {
+  const main = read("graph/wikidata-url-parameters.ttl");
+  const scholarly = read("graph/wikidata-scholarly-url-parameters.ttl");
+  for (const [source, host, label] of [
+    [main, "query-next.wikidata.org", "Wikidata"],
+    [scholarly, "query-scholarly-next.wikidata.org", "Wikidata Scholarly"],
+  ]) {
+    assert.match(source, /a schema:EntryPoint/);
+    assert.match(source, /hydra:search\s*\[/);
+    assert.match(source, /a hydra:IriTemplate/);
+    assert.match(source, new RegExp(host.replaceAll(".", "\\.") + "\\{\\?timeout\\}"));
+    assert.match(source, /hydra:variable "timeout"/);
+    assert.match(source, /hydra:required false/);
+    assert.match(source, /schema:defaultValue "60s"/);
+    assert.doesNotMatch(source, /hydra:variable "(?:default-graph-uri|accept|cmd)"/);
+    assert.ok(source.includes(label));
+  }
+  const manifest = JSON.parse(read("graph/manifest.json"));
+  assert.equal(manifest["wikidata-url-parameters.ttl"], "graphs");
+  assert.equal(manifest["wikidata-scholarly-url-parameters.ttl"], "graphs");
+});
+
+test("QLever probe uses the documented POST content negotiation, not cmd=stats", () => {
+  const route = read("src/app/proxy/api/sparql/route.ts");
+  const metadata = read("src/lib/server-metadata.ts");
+  const parser = read("src/lib/graph-server-identification.ts");
+  assert.match(route, /body\?\.qleverProbe === true/);
+  assert.match(route, /Content-Type":"application\/sparql-query"/);
+  assert.match(route, /Accept:"application\/qlever-results\+json"/);
+  assert.doesNotMatch(route, /searchParams\.set\("cmd",\s*"stats"\)/);
+  assert.match(metadata, /qleverProbe:\s*true/);
+  assert.match(metadata, /parseQleverResults/);
+  assert.match(parser, /runtimeInformation/);
+  assert.match(parser, /result\.selected/);
+  assert.match(parser, /result\.res/);
+  assert.doesNotMatch(parser, /version-server|git-hash-server/);
+});
+
+test("Sheet discovers Hydra mappings with ASK and persists endpoint-specific values", () => {
+  const helper = read("src/lib/graph-server-url-parameters.ts");
+  const sheet = read("src/canvas/sheet/settings-pane.tsx");
+  const client = read("src/lib/client-query-cache.ts");
+  const transport = read("src/app/proxy/api/sparql/route.ts");
+  assert.match(helper, /askPersonal\(/);
+  assert.match(helper, /if \(!ask\) return null/);
+  assert.match(helper, /maestroStorageGetPersistent/);
+  assert.match(helper, /maestroStorageSetPersistent/);
+  assert.match(sheet, /graphServerUrlParameters && graphServerUrlParameters\.mappings\.length > 0/);
+  assert.match(sheet, /Configure URL Parameters/);
+  assert.match(sheet, /writeGraphServerUrlParameterSettings\(next\)/);
+  assert.match(client, /applyGraphServerUrlParametersToRequestBody/);
+  assert.match(transport, /!new URL\(sparqlUrl\)\.searchParams\.has\("timeout"\)/);
+});

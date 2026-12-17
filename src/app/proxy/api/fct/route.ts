@@ -323,6 +323,11 @@ async function resolveFctLabels(
   return labels;
 }
 
+function isWikidataEndpoint(endpoint: string): boolean {
+  try { return /(?:^|\\.)wikidata\\.org$/i.test(new URL(endpoint).hostname); }
+  catch { return false; }
+}
+
 type ExecutedSparql = { response: Response; text: string; key: string };
 const inFlightFctSparql = new Map<string, Promise<ExecutedSparql>>();
 
@@ -353,7 +358,12 @@ async function executeSparql(endpoint: string, query: string, accept = "applicat
         Accept: accept,
         
       },
-      body: new URLSearchParams({ query, ...(timeoutMs >= 1000 ? { timeout: String(timeoutMs) } : {}) }).toString(),
+      // WDQS rejects this non-standard timeout form field. Keep Maestro's
+      // AbortSignal deadline, but omit the Virtuoso-oriented transport hint.
+      body: new URLSearchParams({
+        query,
+        ...(timeoutMs >= 1000 && !isWikidataEndpoint(url) ? { timeout: String(timeoutMs) } : {}),
+      }).toString(),
       cache: "no-store",
       redirect: "manual",
       signal: requestSignal,

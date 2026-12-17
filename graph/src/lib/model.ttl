@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/54792b657825f0005a401f7f3134db07e9b6bdd7/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/e32420c33096cf2fdfd0c5f0606c515a6b6a7ef8/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/54792b657825f0005a401f7f3134db07e9b6bdd7/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/54792b657825f0005a401f7f3134db07e9b6bdd7> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/e32420c33096cf2fdfd0c5f0606c515a6b6a7ef8/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/e32420c33096cf2fdfd0c5f0606c515a6b6a7ef8> .
 
-<https://maestro.openlinksw.com/source/file/54792b657825f0005a401f7f3134db07e9b6bdd7/src/lib/client-graph-seed.ts> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/e32420c33096cf2fdfd0c5f0606c515a6b6a7ef8/src/lib/client-graph-seed.ts> a schema:SoftwareSourceCode ;
   schema:name "client-graph-seed.ts" ;
   maestro:sourcePath "src/lib/client-graph-seed.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/54792b657825f0005a401f7f3134db07e9b6bdd7> ;
-  maestro:sha256 "7c2c3927009febfcdf91c1423003c234afc85ab5510cf0de7cbdd6cf448e8126" ;
-  maestro:byteLength "29855"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/e32420c33096cf2fdfd0c5f0606c515a6b6a7ef8> ;
+  maestro:sha256 "8dc5e179f61e985948f12740ccb748655f4259914fb3c96db5606bd78ff8d7fb" ;
+  maestro:byteLength "29887"^^<http://www.w3.org/2001/XMLSchema#integer> ;
   maestro:lineCount "446"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/54792b657825f0005a401f7f3134db07e9b6bdd7/lib> .
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/e32420c33096cf2fdfd0c5f0606c515a6b6a7ef8/lib> .
 
-<https://maestro.openlinksw.com/source/directory/54792b657825f0005a401f7f3134db07e9b6bdd7/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/54792b657825f0005a401f7f3134db07e9b6bdd7/src/lib/client-graph-seed.ts> .
+<https://maestro.openlinksw.com/source/directory/e32420c33096cf2fdfd0c5f0606c515a6b6a7ef8/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/e32420c33096cf2fdfd0c5f0606c515a6b6a7ef8/src/lib/client-graph-seed.ts> .

@@ -30,6 +30,10 @@ test("saved Hydra timeout is expanded onto the FCT endpoint URL before SPARQL di
   };
   new Function("require", "module", "exports", js)((name) => {
     if (name === "@/lib/maestro-storage") return { initializeMaestroStorage: async () => {} };
+    if (name === "@/lib/graph-server-health") return { graphServerUrlMatches: (configured, actual) => {
+      const base = value => { const url = new URL(value); url.search = ""; return url.toString(); };
+      return base(configured) === base(actual);
+    } };
     if (name === "@/lib/graph-server-directory") return {
       flattenGraphServerDirectory: () => [{ url: stored.endpoint, urlParameters: {
         template: "https://query-next.wikidata.org/sparql{?timeout}",

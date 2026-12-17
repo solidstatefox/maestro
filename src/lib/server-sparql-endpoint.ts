@@ -5,7 +5,8 @@ import { withGraphServerSlot } from "./server-query-scheduler";
 import { traceVirtuosoDispatch } from "./proxy-query-events";
 import { withUpstreamTransport } from "./upstream-error";
 import { checkGraphServerDestination } from "./graph-server-target";
-import { fetchVirtuosoRead } from "./virtuoso-read-transport";
+import { withVirtuosoReadDispatcher } from "./virtuoso-read-transport";
+import { restrictedRead } from "./endpoint-cooldown";
 import { buildGraphServerRequestUrl } from "./personal-sparql";
 
 export type GraphServerSparqlRequest = {
@@ -115,7 +116,7 @@ export async function executeGraphServerSparql(input: GraphServerSparqlRequest):
       const fetcher = input.fetcher ?? fetch;
       const response = input.writing
         ? await fetcher(url, init)
-        : await fetchVirtuosoRead(url.toString(), init, fetcher);
+        : await restrictedRead(url.toString(), withVirtuosoReadDispatcher(init), fetcher);
       const responseText = input.readResponseBody === false
         ? null
         : input.maxResponseBytes === undefined

@@ -22,7 +22,8 @@ test("SPARQL, FCT, QLever identity and health probes share one endpoint transact
   assert.match(shared, /withGraphServerSlot/);
   assert.match(shared, /traceVirtuosoDispatch/);
   assert.match(shared, /withUpstreamTransport/);
-  assert.match(shared, /fetchVirtuosoRead/);
+  assert.match(shared, /restrictedRead/);
+  assert.match(shared, /withVirtuosoReadDispatcher/);
   assert.ok(fct.includes("urlParameterTimeoutMs: urlParameterTimeoutMs ?? headerTimeoutMs"));
   assert.ok(sparql.includes("urlParameterTimeoutMs: configuredTimeoutMs"));
 });

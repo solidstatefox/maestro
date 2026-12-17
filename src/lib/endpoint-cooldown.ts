@@ -23,7 +23,7 @@ export function observeEndpointRestriction(url:string,response:Response,now=Date
   cooldowns.set(k,{until,status:response.status,statusText:response.statusText,headers:safeHeaders(response.headers)});
 }
 export function upstreamRequestDiagnostic(response:Response):RequestDiagnostic|undefined{return diagnostics.get(response);}
-export async function restrictedRead(url:string,init:RequestInit,transport:typeof fetch=fetch,endpoint=url):Promise<Response>{
+export async function restrictedRead(url:string,init:RequestInit,transport:typeof fetch,endpoint=url):Promise<Response>{
   init.signal?.throwIfAborted();
   const start=Date.now(),restriction=endpointRestriction(endpoint,start);
   const request={url:sanitizeUpstreamDiagnostic(url,Infinity),method:init.method??"GET",headers:safeHeaders(init.headers),body:typeof init.body==="string"?sanitizeUpstreamDiagnostic(init.body,Infinity):init.body instanceof URLSearchParams?sanitizeUpstreamDiagnostic(init.body.toString(),Infinity):""};

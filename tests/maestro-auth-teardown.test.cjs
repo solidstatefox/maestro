@@ -318,7 +318,16 @@ test('Connect proxy returns challenge metadata and sends the actual authenticate
       '@/lib/maestro-logger':{proxyLog:()=>{},proxyFailure:(_req,_route,error)=>{throw error;}},
       '@/lib/virtuoso-anytime':moduleFrom('src/lib/virtuoso-anytime.ts'),
       '@/lib/endpoint-cooldown':cooldown,
-      '@/lib/virtuoso-read-transport':{fetchVirtuosoRead:(url,init)=>cooldown.restrictedRead(url,init,transport)},
+      '@/lib/server-sparql-endpoint':{executeGraphServerSparql:async input=>{
+        await modules['@/lib/graph-server-target'].checkGraphServerDestination(input.endpoint);
+        const headers=new Headers({'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8',Accept:input.accept??'application/sparql-results+json, application/json;q=0.9'});
+        if(input.authorization)headers.set('Authorization',input.authorization);
+        const init={method:'POST',headers,body:new URLSearchParams({query:input.query}).toString(),cache:'no-store',redirect:'manual',signal:input.signal};
+        const response=await modules['@/lib/server-query-scheduler'].withGraphServerSlot(input.endpoint,input.priority,input.signal,
+          ()=>cooldown.restrictedRead(input.endpoint,init,transport));
+        const responseText=await response.text();
+        return {response,responseText,url:input.endpoint};
+      }},
       '@/lib/sparql-read-guard':{isBoundedReadOnlySparql:q=>q===bootstrapQuery},
     });
     const route=moduleFrom('src/app/proxy/api/sparql/route.ts',modules,{AbortSignal,Response,URLSearchParams,fetch:transport});

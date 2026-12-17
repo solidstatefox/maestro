@@ -6546,14 +6546,14 @@ setGraphFacets(graphs);
         templateRoot.appendChild(section);
       }
       const sourceIds = new Set<string>();
-      for (const element of Array.from(document.body.querySelectorAll("*"))) {
+      for (const element of Array.from(templateRoot.querySelectorAll("*"))) {
         const id = element.getAttribute("id");
         if (!id) throw new Error(`Template element <${element.tagName.toLowerCase()}> is missing its required id.`);
         if (sourceIds.has(id)) throw new Error(`Template contains duplicate id \"${id}\".`);
         sourceIds.add(id);
       }
       const queryDefinitions = new Map<string, Element>();
-      document.querySelectorAll("query[id]").forEach((element) => {
+      templateRoot.querySelectorAll("query[id]").forEach((element) => {
         const id = element.getAttribute("id");
         if (id) queryDefinitions.set(id, element);
       });

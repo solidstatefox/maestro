@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/e2765e2a319c2ee86d54b241782a84d8b856947e/components/ui> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/2fa7ad6665d26a4caddbd162b3106247ec8c118b/components/ui> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/components/ui" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/e2765e2a319c2ee86d54b241782a84d8b856947e/components/ui> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/e2765e2a319c2ee86d54b241782a84d8b856947e> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/2fa7ad6665d26a4caddbd162b3106247ec8c118b/components/ui> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/2fa7ad6665d26a4caddbd162b3106247ec8c118b> .
 
-<https://maestro.openlinksw.com/source/file/e2765e2a319c2ee86d54b241782a84d8b856947e/src/components/ui/copy-button.tsx> a schema:SoftwareSourceCode ;
-  schema:name "copy-button.tsx" ;
-  maestro:sourcePath "src/components/ui/copy-button.tsx" ;
+<https://maestro.openlinksw.com/source/file/2fa7ad6665d26a4caddbd162b3106247ec8c118b/src/components/ui/error-details.tsx> a schema:SoftwareSourceCode ;
+  schema:name "error-details.tsx" ;
+  maestro:sourcePath "src/components/ui/error-details.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/e2765e2a319c2ee86d54b241782a84d8b856947e> ;
-  maestro:sha256 "0e041bad1b9d03733d84cb353b4dad85f0d6756827e4072ed41a6e5b792dc95f" ;
-  maestro:byteLength "2496"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "66"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/e2765e2a319c2ee86d54b241782a84d8b856947e/components/ui> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/2fa7ad6665d26a4caddbd162b3106247ec8c118b> ;
+  maestro:sha256 "1e6b0721ecca838a607bd93845a23216f0ae0df53b26db25e13a5ebeb9a4ae78" ;
+  maestro:byteLength "5827"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "87"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/2fa7ad6665d26a4caddbd162b3106247ec8c118b/components/ui> .
 
-<https://maestro.openlinksw.com/source/directory/e2765e2a319c2ee86d54b241782a84d8b856947e/components/ui> prov:hadMember <https://maestro.openlinksw.com/source/file/e2765e2a319c2ee86d54b241782a84d8b856947e/src/components/ui/copy-button.tsx> .
+<https://maestro.openlinksw.com/source/directory/2fa7ad6665d26a4caddbd162b3106247ec8c118b/components/ui> prov:hadMember <https://maestro.openlinksw.com/source/file/2fa7ad6665d26a4caddbd162b3106247ec8c118b/src/components/ui/error-details.tsx> .

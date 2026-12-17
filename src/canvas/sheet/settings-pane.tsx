@@ -917,6 +917,10 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                     ["bif:contains full-text matching", compilerChecks?.bifContains],
                     ["bif:vector", compilerChecks?.bifVector],
                     ["bif:search_excerpt", compilerChecks?.bifSearchExcerpt],
+                    ["Compiler received profile", compilerProfile?.endpoint === graphMetadataEndpoint
+                      ? compilerProfileDelivery?.endpointUrl === graphMetadataEndpoint
+                        ? compilerProfileDelivery.status === "accepted" : undefined
+                      : false],
                   ] as const).map(([label, value]) => {
                     const status = label === "Virtuoso identity/version" ? "green" : compilerStatus(value);
                     return <div key={label} className="flex items-center justify-between gap-3 text-xs">

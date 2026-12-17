@@ -27,7 +27,7 @@ export function endpointHealthDetails(status?: EndpointStatus): string {
 }
 
 export type EndpointUrlParameterMapping = { variable: string; property: string; required: boolean; defaultValue: string };
-export type EndpointUrlParameters = { template: string; mappings: EndpointUrlParameterMapping[]; values: Record<string, string> };
+export type EndpointUrlParameters = { template: string; mappings: EndpointUrlParameterMapping[] };
 export type EndpointOption = { id: string; label: string; url: string; group: string; isPersonal?: boolean; schemeInferred?: boolean; metadata?: GraphServerMetadata; software?: GraphServerSoftware; metadataStatus?: "loading" | "ready" | "failed" | "cancelled"; metadataError?: string; urlParameters?: EndpointUrlParameters };
 
 export function EndpointStatusIcon({ status }: { status?: EndpointStatus }) {

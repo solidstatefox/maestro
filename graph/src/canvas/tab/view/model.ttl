@@ -3,68 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/tab/view> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/cf99901138021ab79d3763e4da63d86c1178acbf/canvas/tab/view> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/tab/view" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/tab/view> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/cf99901138021ab79d3763e4da63d86c1178acbf/canvas/tab/view> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/cf99901138021ab79d3763e4da63d86c1178acbf> .
 
-<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/tab/view/overview.tsx> a schema:SoftwareSourceCode ;
-  schema:name "overview.tsx" ;
-  maestro:sourcePath "src/canvas/tab/view/overview.tsx" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
-  maestro:sha256 "4b37837137b75c8b13631e0cca10cd550127e062cfb7f6cb5c68588ef177d8d7" ;
-  maestro:byteLength "34178"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "361"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/tab/view> .
-
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/tab/view> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/tab/view/overview.tsx> .
-<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/tab/view/page.tsx> a schema:SoftwareSourceCode ;
-  schema:name "page.tsx" ;
-  maestro:sourcePath "src/canvas/tab/view/page.tsx" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
-  maestro:sha256 "c5d5b1bc4d829167d95564e117f872048cf4b3ce8d380ed810117855da33ee64" ;
-  maestro:byteLength "29071"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "248"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/tab/view> .
-
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/tab/view> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/tab/view/page.tsx> .
-<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/tab/view/personal-graph-manager.tsx> a schema:SoftwareSourceCode ;
-  schema:name "personal-graph-manager.tsx" ;
-  maestro:sourcePath "src/canvas/tab/view/personal-graph-manager.tsx" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
-  maestro:sha256 "c0cf5d5e1ad49c859d43fd5c19e3204c2edc8b3829476a101989ee4c7169e1be" ;
-  maestro:byteLength "19417"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "132"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/tab/view> .
-
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/tab/view> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/tab/view/personal-graph-manager.tsx> .
-<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/tab/view/ribbon.tsx> a schema:SoftwareSourceCode ;
-  schema:name "ribbon.tsx" ;
-  maestro:sourcePath "src/canvas/tab/view/ribbon.tsx" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
-  maestro:sha256 "fb443a6febf494570beb7ceff0191165838508af62fc46cb5700447f26cc947c" ;
-  maestro:byteLength "14828"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "189"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/tab/view> .
-
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/tab/view> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/tab/view/ribbon.tsx> .
-<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/tab/view/view-components.tsx> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/cf99901138021ab79d3763e4da63d86c1178acbf/src/canvas/tab/view/view-components.tsx> a schema:SoftwareSourceCode ;
   schema:name "view-components.tsx" ;
   maestro:sourcePath "src/canvas/tab/view/view-components.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
-  maestro:sha256 "e968c3c4c825c2a64dbf3ca196f07c9ea0b9154601d6a07b3073728f94cce204" ;
-  maestro:byteLength "30067"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "347"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/tab/view> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/cf99901138021ab79d3763e4da63d86c1178acbf> ;
+  maestro:sha256 "1169f300832ed3008f522ec326d764d65ef93467466b34add11dd9dee001feec" ;
+  maestro:byteLength "33470"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "387"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/cf99901138021ab79d3763e4da63d86c1178acbf/canvas/tab/view> .
 
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/tab/view> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/tab/view/view-components.tsx> .
+<https://maestro.openlinksw.com/source/directory/cf99901138021ab79d3763e4da63d86c1178acbf/canvas/tab/view> prov:hadMember <https://maestro.openlinksw.com/source/file/cf99901138021ab79d3763e4da63d86c1178acbf/src/canvas/tab/view/view-components.tsx> .

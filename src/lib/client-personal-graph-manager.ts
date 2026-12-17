@@ -3,7 +3,7 @@ import {personalContext,selectPersonal,updatePersonal,type PersonalContext,type 
 import type {MaestroQueryScope} from './app-lifecycle/query-view-ownership';
 import {isPersonalGraph,personalGraphTree,tensorGraphCounts,graphStatisticKeys,type PersonalGraphCount,type GraphStatistics,type GraphStatisticKey} from './personal-graph-tree';
 import {graphServerStatusGraph} from './graph-context';
-import {graphRegistry,resolveGraph} from './constants/graphs';
+import { GRAPH_IRI, resolveGraph, type GraphKey } from "@/constants";
 import {indexGraph,catalogSelect,catalogWitnessSelect,catalogUpsert,bootstrapSelect,bootstrapMarkerUpdate,graphCountSelect,graphStatisticsSelect,subgraphIri} from './personal-graph-index';
 const source='GraphManager';
 function countValue(term:PersonalRows[number][string]|undefined):number|undefined{
@@ -50,7 +50,7 @@ async function write(ctx:PersonalContext,statement:string|undefined,signal:Abort
 export async function readPersonalGraphs(ctx:PersonalContext,signal:AbortSignal,scope:MaestroQueryScope,onIncomplete?:(message:string)=>void):Promise<PersonalGraphCount[]>{
   const initial=await readCatalog(ctx,signal,scope,onIncomplete);
   if(initial.bootstrapped||!initial.complete)return initial.graphs;
-  const candidates=[...new Set([ctx.base,graphServerStatusGraph(ctx.base),...[...graphRegistry().keys()].map(key=>resolveGraph(key,ctx.base))])].filter(g=>g!==indexGraph(ctx.base));
+  const candidates=[...new Set([ctx.base,graphServerStatusGraph(ctx.base),...(Object.keys(GRAPH_IRI) as GraphKey[]).map(key=>resolveGraph(key,ctx.base))])].filter(g=>g!==indexGraph(ctx.base));
   const found:string[]=[];
   await selectPersonal(bootstrapSelect(ctx.base,candidates),ctx,signal,source,'view',scope,rows=>{
     for(const row of rows){const g=row.g?.value??'';if(row.g?.type!=='uri'||!candidates.includes(g)||found.includes(g))throw new Error('Invalid known graph bootstrap response.');found.push(g);}

@@ -98,6 +98,7 @@ mui:matchedRecord a <http://www.w3.org/1999/02/22-rdf-syntax-ns#Property> ; rdfs
 # Fixed DOM furniture URNs. Dynamic facet component URNs are deliberately not
 # enumerated here; they are derived from the serialized FCT node id.
 <urn:maestro:component:appbar> a mui:UIComponent ; rdfs:label "Appbar DOM component"@en .
+<urn:maestro:component:sheet:timeouts> a mui:UIComponent ; rdfs:label "Sheet query timeouts section"@en .
 <urn:maestro:component:view:ribbon> a mui:UIComponent ; rdfs:label "View ribbon DOM component"@en .
 <urn:maestro:component:left:personal> a mui:UIComponent ; rdfs:label "Personal facets DOM component"@en .
 <urn:maestro:component:left:categories> a mui:UIComponent ; rdfs:label "Categories DOM component"@en .

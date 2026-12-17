@@ -3,44 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/utils> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/a6cc83dc524c236859a50499fa548c354ea04965/canvas/utils> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/utils" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/utils> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/a6cc83dc524c236859a50499fa548c354ea04965/canvas/utils> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/a6cc83dc524c236859a50499fa548c354ea04965> .
 
-<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/utils/fct-response.ts> a schema:SoftwareSourceCode ;
-  schema:name "fct-response.ts" ;
-  maestro:sourcePath "src/canvas/utils/fct-response.ts" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
-  maestro:sha256 "1d92dc5b362e3d158bf2d1108cc96e3f2684daa0f6a8aec726747489c5afd5ed" ;
-  maestro:byteLength "35149"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "609"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/utils> .
-
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/utils> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/utils/fct-response.ts> .
-<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/utils/query-inspector.tsx> a schema:SoftwareSourceCode ;
-  schema:name "query-inspector.tsx" ;
-  maestro:sourcePath "src/canvas/utils/query-inspector.tsx" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
-  maestro:sha256 "af2b775805ca11f04a7c59c3e31ba4995994af815e517e704e3475738e21afce" ;
-  maestro:byteLength "13289"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "210"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/utils> .
-
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/utils> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/utils/query-inspector.tsx> .
-<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/utils/workspace-controller.tsx> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/a6cc83dc524c236859a50499fa548c354ea04965/src/canvas/utils/workspace-controller.tsx> a schema:SoftwareSourceCode ;
   schema:name "workspace-controller.tsx" ;
   maestro:sourcePath "src/canvas/utils/workspace-controller.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
-  maestro:sha256 "1e7b238afd941d3628c90c6055a5046635f5aa29878ef860f5e3be1b65a56c07" ;
-  maestro:byteLength "692777"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "11662"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/utils> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/a6cc83dc524c236859a50499fa548c354ea04965> ;
+  maestro:sha256 "ce097907530df0d2e662daec6e2d8f1c4cca6028f8584c0b56d991733a75ab53" ;
+  maestro:byteLength "693582"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "11677"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/a6cc83dc524c236859a50499fa548c354ea04965/canvas/utils> .
 
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/utils> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/utils/workspace-controller.tsx> .
+<https://maestro.openlinksw.com/source/directory/a6cc83dc524c236859a50499fa548c354ea04965/canvas/utils> prov:hadMember <https://maestro.openlinksw.com/source/file/a6cc83dc524c236859a50499fa548c354ea04965/src/canvas/utils/workspace-controller.tsx> .

@@ -20,7 +20,7 @@ test('general graph catalogue and personal graph-server directory have distinct 
  const manifest=JSON.parse(read('graph/manifest.json'));
  assert.equal(manifest['graphserver-seed.ttl'],'graphs');
  const seed=read('src/lib/client-graph-seed.ts');
- assert.match(seed,/entry\.file.*graphserver-seed\.ttl/);
+ assert.match(seed,/\[\"graphserver-seed\.ttl\",\"eu-data\/endpoints\.ttl\"\]\.includes\(entry\.file\)/);
  const serverDirectory=read('src/lib/client-personal-graph-servers.ts');
  assert.match(serverDirectory,/resolveGraph\(GRAPH\.GRAPH_SERVERS, base\)/);
  assert.match(serverDirectory,/updatePersonal\(\`INSERT DATA \{ GRAPH \$\{iri\(names\.graph\)\}/);

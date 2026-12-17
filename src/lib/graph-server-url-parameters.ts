@@ -1,6 +1,7 @@
 import { GRAPH, resolveGraph } from "@/constants";
 import { askPersonal, personalContext, selectPersonal } from "@/lib/client-personal-sparql";
 import { maestroStorageGetPersistent, maestroStorageSetPersistent } from "@/lib/maestro-storage";
+import { readBrowserSeedTriples } from "@/lib/client-graph-seed";
 import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";
 
 const SCHEMA = "https://schema.org/";
@@ -27,12 +28,37 @@ function iri(value: string): string {
   return "<" + value.replace(/[<>\\]/g, "") + ">";
 }
 
+function templateFromSeed(endpoint: string, triples: Awaited<ReturnType<typeof readBrowserSeedTriples>>): GraphServerUrlParameterTemplate | null {
+  const server = triples.find(row => row.predicate.value === SCHEMA + "url" && row.object.value === endpoint)?.subject.value;
+  if (!server) return null;
+  const templateNode = triples.find(row => row.subject.value === server && row.predicate.value === HYDRA + "search")?.object.value;
+  if (!templateNode) return null;
+  const template = triples.find(row => row.subject.value === templateNode && row.predicate.value === HYDRA + "template")?.object.value;
+  if (typeof template !== "string" || template.split("{?")[0] !== endpoint) return null;
+  const mappings = triples.filter(row => row.subject.value === templateNode && row.predicate.value === HYDRA + "mapping")
+    .map(row => {
+      const node = row.object.value;
+      const field = (predicate: string) => triples.find(item => item.subject.value === node && item.predicate.value === predicate)?.object;
+      return {
+        variable: field(HYDRA + "variable")?.value ?? "",
+        property: field(HYDRA + "property")?.value ?? "",
+        required: ["true", "1"].includes(field(HYDRA + "required")?.value ?? ""),
+        defaultValue: field(SCHEMA + "defaultValue")?.value ?? "",
+      };
+    }).filter(row => /^[A-Za-z][A-Za-z0-9._~-]*$/.test(row.variable) && /^https?:\/\//i.test(row.property));
+  return mappings.length ? { endpoint, template, mappings } : null;
+}
+
 /** Discover parameters from the selected graph-server Resource in the personal Graphs graph.
  * ASK is deliberately first: endpoints without Hydra metadata remain invisible to the UI.
  */
 export async function loadGraphServerUrlParameterTemplate(
   endpoint: string, signal: AbortSignal, scope: MaestroQueryScope,
 ): Promise<GraphServerUrlParameterTemplate | null> {
+  // Built-in endpoint metadata is shipped as immutable RDF seed data, so
+  // Configure works before authentication and before personal graph sync.
+  const seeded = templateFromSeed(endpoint, await readBrowserSeedTriples(GRAPH.GRAPHS, signal));
+  if (seeded) return seeded;
   const ctx = await personalContext();
   const graph = resolveGraph(GRAPH.GRAPHS, ctx.base);
   const server = "?server";

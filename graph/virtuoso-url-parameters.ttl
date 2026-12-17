@@ -58,9 +58,9 @@
     rdfs:label "input:grab-seealso" ;
     rdfs:comment "Virtuoso Sponger query pragma emitted by Maestro for seeAlso resource retrieval." .
 
-<gttp://ggg.maestro.ecosys/ids/dataservers/featured#virtuoso>
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric>
     a schema:EntryPoint ;
-    rdfs:label "Virtuoso" ;
+    rdfs:label "ISRIC Virtuoso" ;
     schema:url <https://virtuoso.isric.org/sparql> ;
     hydra:search [
         a hydra:IriTemplate ;

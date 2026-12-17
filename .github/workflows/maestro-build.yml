@@ -16,6 +16,8 @@ jobs:
           cache: npm
       - name: Install exact lockfile dependencies
         run: npm ci
+      - name: Live Wikidata and Scholarly QLever response contract
+        run: node tools/verify-wdqs-qlever-probe.mjs
       - name: TypeScript typecheck
         run: npx tsc --noEmit
       - name: Lazy Tensor seed loading regression

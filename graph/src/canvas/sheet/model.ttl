@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/97d5dfe7dc48d43d5400ba4dc7903295017bb64b/canvas/sheet> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/023d5d94292acf3629dd185b8f80221b469361e8/canvas/sheet> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/sheet" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/97d5dfe7dc48d43d5400ba4dc7903295017bb64b/canvas/sheet> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/97d5dfe7dc48d43d5400ba4dc7903295017bb64b> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/023d5d94292acf3629dd185b8f80221b469361e8/canvas/sheet> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/023d5d94292acf3629dd185b8f80221b469361e8> .
 
-<https://maestro.openlinksw.com/source/file/97d5dfe7dc48d43d5400ba4dc7903295017bb64b/src/canvas/sheet/settings-pane.tsx> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/023d5d94292acf3629dd185b8f80221b469361e8/src/canvas/sheet/settings-pane.tsx> a schema:SoftwareSourceCode ;
   schema:name "settings-pane.tsx" ;
   maestro:sourcePath "src/canvas/sheet/settings-pane.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/97d5dfe7dc48d43d5400ba4dc7903295017bb64b> ;
-  maestro:sha256 "7d070a4af7b0975a26d80adb22bc51813a400ca518e10f9ea1453a04cf784d63" ;
-  maestro:byteLength "77415"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/023d5d94292acf3629dd185b8f80221b469361e8> ;
+  maestro:sha256 "0714fea41c7ded243b8073c387d388be6176397eddb7136dda767e691f8e0e08" ;
+  maestro:byteLength "77490"^^<http://www.w3.org/2001/XMLSchema#integer> ;
   maestro:lineCount "1004"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/97d5dfe7dc48d43d5400ba4dc7903295017bb64b/canvas/sheet> .
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/023d5d94292acf3629dd185b8f80221b469361e8/canvas/sheet> .
 
-<https://maestro.openlinksw.com/source/directory/97d5dfe7dc48d43d5400ba4dc7903295017bb64b/canvas/sheet> prov:hadMember <https://maestro.openlinksw.com/source/file/97d5dfe7dc48d43d5400ba4dc7903295017bb64b/src/canvas/sheet/settings-pane.tsx> .
+<https://maestro.openlinksw.com/source/directory/023d5d94292acf3629dd185b8f80221b469361e8/canvas/sheet> prov:hadMember <https://maestro.openlinksw.com/source/file/023d5d94292acf3629dd185b8f80221b469361e8/src/canvas/sheet/settings-pane.tsx> .

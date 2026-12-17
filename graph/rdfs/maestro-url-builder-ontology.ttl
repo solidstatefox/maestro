@@ -11,17 +11,10 @@
     dcterms:title "Maestro URL-builder vocabulary"@en ;
     dcterms:description "Identifies runtime value sources and URL-parameter builder declarations."@en .
 
-maestro:ParameterValueSource a owl:Class ;
-    rdfs:label "parameter value source"@en .
-
-maestro:SheetTimeout a owl:NamedIndividual, maestro:ParameterValueSource ;
-    rdfs:label "Sheet timeout"@en ;
-    rdfs:comment "The active timeout value configured in the Maestro Sheet, expressed numerically in seconds."@en .
-
 maestro:source a owl:ObjectProperty ;
     rdfs:label "value source"@en ;
     rdfs:comment "Identifies the runtime input from which a URL parameter builder obtains its value."@en ;
-    rdfs:range maestro:ParameterValueSource .
+    rdfs:range rdfs:Resource .
 
 maestro:urlParameterBuilder a owl:ObjectProperty ;
     rdfs:label "URL parameter builder"@en ;

@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/2fa7ad6665d26a4caddbd162b3106247ec8c118b/components/ui> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/0084b74be612721645696996366b56e4cca0b3a1/components/ui> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/components/ui" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/2fa7ad6665d26a4caddbd162b3106247ec8c118b/components/ui> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/2fa7ad6665d26a4caddbd162b3106247ec8c118b> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/0084b74be612721645696996366b56e4cca0b3a1/components/ui> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/0084b74be612721645696996366b56e4cca0b3a1> .
 
-<https://maestro.openlinksw.com/source/file/2fa7ad6665d26a4caddbd162b3106247ec8c118b/src/components/ui/error-details.tsx> a schema:SoftwareSourceCode ;
-  schema:name "error-details.tsx" ;
-  maestro:sourcePath "src/components/ui/error-details.tsx" ;
+<https://maestro.openlinksw.com/source/file/0084b74be612721645696996366b56e4cca0b3a1/src/components/ui/code-block.tsx> a schema:SoftwareSourceCode ;
+  schema:name "code-block.tsx" ;
+  maestro:sourcePath "src/components/ui/code-block.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/2fa7ad6665d26a4caddbd162b3106247ec8c118b> ;
-  maestro:sha256 "1e6b0721ecca838a607bd93845a23216f0ae0df53b26db25e13a5ebeb9a4ae78" ;
-  maestro:byteLength "5827"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "87"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/2fa7ad6665d26a4caddbd162b3106247ec8c118b/components/ui> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/0084b74be612721645696996366b56e4cca0b3a1> ;
+  maestro:sha256 "1e355fdd3dc1877841fdc131ca171df67797bdceefbbf6384c7765f620b4f6aa" ;
+  maestro:byteLength "14366"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "245"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/0084b74be612721645696996366b56e4cca0b3a1/components/ui> .
 
-<https://maestro.openlinksw.com/source/directory/2fa7ad6665d26a4caddbd162b3106247ec8c118b/components/ui> prov:hadMember <https://maestro.openlinksw.com/source/file/2fa7ad6665d26a4caddbd162b3106247ec8c118b/src/components/ui/error-details.tsx> .
+<https://maestro.openlinksw.com/source/directory/0084b74be612721645696996366b56e4cca0b3a1/components/ui> prov:hadMember <https://maestro.openlinksw.com/source/file/0084b74be612721645696996366b56e4cca0b3a1/src/components/ui/code-block.tsx> .

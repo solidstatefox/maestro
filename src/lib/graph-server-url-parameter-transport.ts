@@ -1,4 +1,5 @@
-import { maestroStorageGetPersistent } from "@/lib/maestro-storage";
+import { initializeMaestroStorage } from "@/lib/maestro-storage";
+import { flattenGraphServerDirectory, readGraphServerDirectory } from "@/lib/graph-server-directory";
 
 type StoredUrlParameterMapping = { variable: string; required: boolean };
 type StoredUrlParameterSettings = {
@@ -6,17 +7,13 @@ type StoredUrlParameterSettings = {
   mappings: StoredUrlParameterMapping[];
   values: Record<string,string>;
 };
-const STORAGE_PREFIX = "graph-server-url-parameters:v1:";
 
 async function readSettings(endpoint: string): Promise<StoredUrlParameterSettings | null> {
-  const raw = await maestroStorageGetPersistent(STORAGE_PREFIX + endpoint.trim());
-  if (!raw) return null;
-  try {
-    const value = JSON.parse(raw) as StoredUrlParameterSettings;
-    if (value.endpoint !== endpoint || !Array.isArray(value.mappings) || !value.values ||
-        typeof value.values !== "object") return null;
-    return value;
-  } catch { return null; }
+  await initializeMaestroStorage();
+  const entry = flattenGraphServerDirectory(readGraphServerDirectory()).find(item => item.url === endpoint);
+  const value = entry?.urlParameters;
+  if (!value) return null;
+  return { endpoint, mappings: value.mappings.map(({ variable, required }) => ({ variable, required })), values: value.values };
 }
 
 async function configuredAddress(address: string): Promise<string> {

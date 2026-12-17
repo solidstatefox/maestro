@@ -11,6 +11,7 @@ import { getMaestroOperationClock } from "./maestro-query-execution-clock";
 import { setMaestroIncompleteResults } from "./maestro-incomplete-results";
 import { isVirtuosoAnytime, virtuosoAnytimeMessage } from "./virtuoso-anytime";
 import { resolveFctRequestTimeout, configuredTimeoutMs } from "./maestro-query-timeouts";
+import { applyGraphServerUrlParametersToRequestBody } from "@/lib/graph-server-url-parameters";
 /**
  * Client-side query cache persisted to IndexedDB.
  * Duplicates proxy cache on the client to avoid eating network bandwidth,
@@ -748,9 +749,14 @@ async function maestroQueryFetchImpl(input: RequestInfo | URL, init?: RequestIni
   if (method === "POST" && url.includes("/proxy/api/fct") && typeof init?.body === "string") {
     const resolved = resolveFctRequestTimeout(source, init.body);
     if (resolved.timeoutMs !== undefined) headers.set("x-maestro-query-timeout-ms", String(resolved.timeoutMs));
-    return monitoredProxyFetch(input, { ...init, body: resolved.body, headers });
+    const body = await applyGraphServerUrlParametersToRequestBody(resolved.body);
+    return monitoredProxyFetch(input, { ...init, body, headers });
   }
   const timeoutMs = configuredTimeoutMs(source);
+  if (method === "POST" && url.includes("/proxy/api/sparql") && typeof init?.body === "string") {
+    const body = await applyGraphServerUrlParametersToRequestBody(init.body);
+    init = { ...init, body, headers };
+  }
   if (!timeoutMs) return monitoredProxyFetch(input, { ...init, headers });
   if (!headers.has("x-maestro-query-timeout-ms")) headers.set("x-maestro-query-timeout-ms", String(timeoutMs));
   if (method === "POST" && /\/proxy\/api\/(?:fct|sparql)(?:[/?]|$)/.test(url)) {
@@ -836,6 +842,9 @@ async function cachedFetchFctImpl(input: RequestInfo | URL, init?: RequestInit):
     const timeoutMs = configuredTimeoutMs(debugSource);
     if (timeoutMs) requestHeaders.set("x-maestro-query-timeout-ms", String(timeoutMs));
     init = { ...init, headers: requestHeaders };
+  }
+  if (init && typeof init.body === "string" && /\/proxy\/api\/(?:fct|sparql)(?:[/?]|$)/.test(urlStr)) {
+    init = { ...init, body: await applyGraphServerUrlParametersToRequestBody(init.body) };
   }
   // Component identity is distinct from the operation/source. Several widgets
   // share `facet-load`; do not collapse their incomplete states into one entry.

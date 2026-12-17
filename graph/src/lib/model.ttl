@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/20e286dfe517936a293373d0f3e427fc3599c803/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/57a822ed3090da971033acac871a9ca51e2ac395/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/20e286dfe517936a293373d0f3e427fc3599c803/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/20e286dfe517936a293373d0f3e427fc3599c803> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/57a822ed3090da971033acac871a9ca51e2ac395/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/57a822ed3090da971033acac871a9ca51e2ac395> .
 
-<https://maestro.openlinksw.com/source/file/20e286dfe517936a293373d0f3e427fc3599c803/src/lib/graph-server-url-parameter-transport.ts> a schema:SoftwareSourceCode ;
-  schema:name "graph-server-url-parameter-transport.ts" ;
-  maestro:sourcePath "src/lib/graph-server-url-parameter-transport.ts" ;
+<https://maestro.openlinksw.com/source/file/57a822ed3090da971033acac871a9ca51e2ac395/src/lib/graph-server-directory.ts> a schema:SoftwareSourceCode ;
+  schema:name "graph-server-directory.ts" ;
+  maestro:sourcePath "src/lib/graph-server-directory.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/20e286dfe517936a293373d0f3e427fc3599c803> ;
-  maestro:sha256 "b9a90fe0406fe735b374858e85a4f6febe02224084e05cb9bd987ef0fa1c150f" ;
-  maestro:byteLength "3246"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "66"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/20e286dfe517936a293373d0f3e427fc3599c803/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/57a822ed3090da971033acac871a9ca51e2ac395> ;
+  maestro:sha256 "1a8e60709d825cbb4cdd2dddf9b3864ce7089a8297d98ded9739549a18a36349" ;
+  maestro:byteLength "20822"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "369"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/57a822ed3090da971033acac871a9ca51e2ac395/lib> .
 
-<https://maestro.openlinksw.com/source/directory/20e286dfe517936a293373d0f3e427fc3599c803/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/20e286dfe517936a293373d0f3e427fc3599c803/src/lib/graph-server-url-parameter-transport.ts> .
+<https://maestro.openlinksw.com/source/directory/57a822ed3090da971033acac871a9ca51e2ac395/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/57a822ed3090da971033acac871a9ca51e2ac395/src/lib/graph-server-directory.ts> .

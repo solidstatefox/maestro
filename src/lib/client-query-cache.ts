@@ -806,6 +806,8 @@ async function cachedFetchFctImpl(input: RequestInfo | URL, init?: RequestInit):
         requestBody = requestBody.replace(/\\s+classTree\\s*=\\s*(["']).*?\\1/i, "");
       }
     }
+    if (classTree === null && typeof window !== "undefined" &&
+        new URLSearchParams(window.location.search).get("classTree") === "true") classTree = "true";
     if (classTree !== null && typeof window !== "undefined") {
       const requestUrl = new URL(urlStr, window.location.href);
       requestUrl.searchParams.set("classTree", classTree);

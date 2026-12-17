@@ -283,7 +283,7 @@ export async function qleverSoftware(endpoint: string, signal?: AbortSignal, tra
   const raw = await response.text(); if (!response.ok) return null;
   let payload: { qleverResult?: unknown; contentType?: unknown }; try { payload = JSON.parse(raw) as typeof payload; } catch { return null; }
   if (typeof payload.qleverResult !== "string" || typeof payload.contentType !== "string" ||
-      !/^application\/qlever-results\+json(?:\\s*;|$)/i.test(payload.contentType.trim())) return null;
+      !/^application\/qlever-results\+json(?:\s*;|$)/i.test(payload.contentType.trim())) return null;
   const software = parseQleverResults(payload.qleverResult); if (!software) return null;
   return { software, responseDigest: await digestText(payload.qleverResult) };
 }

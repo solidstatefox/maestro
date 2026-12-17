@@ -51,7 +51,7 @@ test('error actions are separate matching outline buttons and warning controls a
   assert.doesNotMatch(error, /ButtonGroup/);
   assert.match(error, /<div className="flex shrink-0 items-center gap-1" aria-label="Error actions">/);
   assert.match(error, /buttonVariants\(\{ variant: "outline", size: "xs", className: "cursor-pointer" \}\)/);
-  assert.match(error, /variant="outline" size="xs"[\\s\\S]*?className="cursor-pointer"/);
+  assert.match(error, /variant="outline" size="xs"[\s\S]*?className="cursor-pointer"/);
   assert.match(error, /onRetry && \(iconOnly \|\| isRetryableGatewayError\(error\)\)/);
   assert.match(error, /onClick=\{onRetry\}/);
   for (const [file, component] of [

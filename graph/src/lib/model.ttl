@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/bec99132fe43575c91c5e1f9da6dfc30ed048b28/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/21aa19e749402c02428548bc8df5e527378482b3/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/bec99132fe43575c91c5e1f9da6dfc30ed048b28/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/bec99132fe43575c91c5e1f9da6dfc30ed048b28> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/21aa19e749402c02428548bc8df5e527378482b3/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/21aa19e749402c02428548bc8df5e527378482b3> .
 
-<https://maestro.openlinksw.com/source/file/bec99132fe43575c91c5e1f9da6dfc30ed048b28/src/lib/client-personal-graph-servers.ts> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/21aa19e749402c02428548bc8df5e527378482b3/src/lib/client-personal-graph-servers.ts> a schema:SoftwareSourceCode ;
   schema:name "client-personal-graph-servers.ts" ;
   maestro:sourcePath "src/lib/client-personal-graph-servers.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/bec99132fe43575c91c5e1f9da6dfc30ed048b28> ;
-  maestro:sha256 "69034bf76872d0fc2010569e3c1338e8aa3b6ed341acb1e677540d52e54192f5" ;
-  maestro:byteLength "12708"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "176"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/bec99132fe43575c91c5e1f9da6dfc30ed048b28/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/21aa19e749402c02428548bc8df5e527378482b3> ;
+  maestro:sha256 "3257088c320bfd9666ce3ac70e2ed2d3d1549363606b8c8d27da7513f53292c3" ;
+  maestro:byteLength "14038"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "209"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/21aa19e749402c02428548bc8df5e527378482b3/lib> .
 
-<https://maestro.openlinksw.com/source/directory/bec99132fe43575c91c5e1f9da6dfc30ed048b28/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/bec99132fe43575c91c5e1f9da6dfc30ed048b28/src/lib/client-personal-graph-servers.ts> .
+<https://maestro.openlinksw.com/source/directory/21aa19e749402c02428548bc8df5e527378482b3/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/21aa19e749402c02428548bc8df5e527378482b3/src/lib/client-personal-graph-servers.ts> .

@@ -922,7 +922,10 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                         ? compilerProfileDelivery.status === "accepted" : undefined
                       : false],
                   ] as const).map(([label, value]) => {
-                    const status = label === "Virtuoso identity/version" ? "green" : compilerStatus(value);
+                    const status = label === "Virtuoso identity/version" ? "green"
+                      : label === "bif:vector" || label === "bif:search_excerpt"
+                        ? value === true ? "green" : "amber"
+                        : compilerStatus(value);
                     return <div key={label} className="flex items-center justify-between gap-3 text-xs">
                       <span className="flex min-w-0 items-center gap-2"><span className={`size-2 shrink-0 rounded-full ${compilerStatusClass(status)}`} aria-hidden="true"/>{label}</span>
                       <span className="shrink-0 text-muted-foreground">{label === "bif:vector" || label === "bif:search_excerpt"

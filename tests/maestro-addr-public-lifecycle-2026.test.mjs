@@ -22,7 +22,7 @@ test('the courtesy feed includes CORDIS and uses a stable content digest', () =>
 });
 
 test('public SPARQL requests identify Maestro with its project URL', () => {
-  assert.match(sparql, /"User-Agent":\s*"Maestro \(https:\/\/github\.com\/solidstatefox\/maestro\)"/);
+  assert.match(sparql, /"User-Agent":\s*"Maestro \(https:\/\/github\.com\/OpenLinkSoftware\/ai-agent-skills\/tree\/main\/sparql-faceted-browser\)"/);
 });
 
 test('explicit public and Shared query servers never require registry membership or a personal store', () => {

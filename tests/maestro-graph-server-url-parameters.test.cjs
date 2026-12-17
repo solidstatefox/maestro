@@ -27,8 +27,16 @@ test("saved Hydra timeout is expanded onto the FCT endpoint URL before SPARQL di
     values: { timeout: "60s" },
   };
   new Function("require", "module", "exports", js)((name) => {
-    assert.equal(name, "@/lib/maestro-storage");
-    return { maestroStorageGetPersistent: async key => key.endsWith(stored.endpoint) ? JSON.stringify(stored) : null };
+    if (name === "@/lib/maestro-storage") return { initializeMaestroStorage: async () => {} };
+    if (name === "@/lib/graph-server-directory") return {
+      flattenGraphServerDirectory: () => [{ url: stored.endpoint, urlParameters: {
+        template: "https://query-next.wikidata.org/sparql{?timeout}",
+        mappings: [{ variable: "timeout", property: "https://schema.org/timeout", required: false, defaultValue: "60s" }],
+        values: stored.values,
+      } }],
+      readGraphServerDirectory: () => ({ groups: { Shared: [] } }),
+    };
+    throw new Error("Unexpected import: " + name);
   }, module, module.exports);
   const body = JSON.stringify({ queryXml: '<query addr="$ALL$@https://query-next.wikidata.org/sparql" id="a"/>' });
   const transformed = await module.exports.applyGraphServerUrlParametersToRequestBody(body);
@@ -85,13 +93,21 @@ test("Sheet discovers Hydra mappings with ASK and persists endpoint-specific val
   const button = read("src/canvas/top/graph-server-url-parameters-button.tsx");
   const client = read("src/lib/client-query-cache.ts");
   const transport = read("src/app/proxy/api/sparql/route.ts");
-  assert.match(helper, /readBrowserSeedTriples\(GRAPH\.GRAPHS, signal\)/);\n  assert.match(helper, /templateFromSeed/);\n  assert.match(helper, /askPersonal\(/);
+  assert.match(helper, /readBrowserSeedTriples\(GRAPH\.GRAPHS, signal\)/);
+  assert.match(helper, /templateFromSeed/);
+  assert.match(helper, /askPersonal\(/);
   assert.match(helper, /if \(!ask\) return null/);
-  assert.match(helper, /maestroStorageGetPersistent/);
-  assert.match(helper, /maestroStorageSetPersistent/);
-  assert.match(appbar, /GraphServerUrlParametersButton endpoint=\{graphServerParameterEndpoint\}/);\n  assert.doesNotMatch(appbar, /canUsePersonalStore && graphServerParameterEndpoint/);
+  assert.match(helper, /updateGraphServerUrlParameters/);
+  assert.match(helper, /readGraphServerDirectory/);
+  const directory = read("src/lib/graph-server-directory.ts");
+  assert.match(directory, /urlParameters/);
+  assert.match(directory, /maestroStorageSetPersistent\(GRAPH_SERVER_DIRECTORY_KEY/);
+  assert.match(appbar, /GraphServerUrlParametersButton endpoint=\{activeGraphServer\.url\}/);
+  assert.doesNotMatch(appbar, /canUsePersonalStore && graphServerParameterEndpoint/);
   assert.match(button, /if \(!settings \|\| settings\.mappings\.length === 0\) return null/);
-  assert.match(button, /Configure URL Parameters/);
+  assert.match(button, /<Settings aria-hidden/);
+  assert.match(button, /if \(!settings \|\| settings\.mappings\.length === 0\) return null/);
+  assert.match(button, /writeGraphServerUrlParameterSettings\(next\)/);
   assert.match(button, /writeGraphServerUrlParameterSettings\(next\)/);
   assert.match(client, /applyGraphServerUrlParametersToRequestBody/);
   assert.match(client, /const address = \/<query/);

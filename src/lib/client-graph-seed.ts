@@ -360,16 +360,17 @@ const deltaEmpty=(delta:SeedDelta)=>!delta.groundDeletes.length&&!delta.blankDel
 function seedDataUpdates(graph:string,verb:"INSERT"|"DELETE",units:readonly Triple[][]):string[]{
   const bnodeId=createBlankNodeLabelAllocator("m"),encoder=new TextEncoder();
   const term=(t:Term):string=>t.termType==="NamedNode"?iri(t.value):t.termType==="Literal"?literal(t):`_:${bnodeId(t.value)}`;
-  const start=`${verb} DATA { GRAPH ${iri(graph)} {\n`,end="\n} }",limit=SPARQL_UPDATE_MAX_BYTES;
+  const start=`${verb} DATA { GRAPH ${iri(graph)} {\n`,end="\n} }",limit=SPARQL_UPDATE_MAX_BYTES,maxLines=1500;
   const overhead=encoder.encode(start+end).byteLength;
-  let lines:string[]=[],size=overhead;const updates:string[]=[];
-  const flush=()=>{if(lines.length)updates.push(start+lines.join("\n")+end);lines=[];size=overhead;};
+  let lines:string[]=[],size=overhead,lineCount=0;const updates:string[]=[];
+  const flush=()=>{if(lines.length)updates.push(start+lines.join("\n")+end);lines=[];size=overhead;lineCount=0;};
   for(const unit of units){
     if(verb==="DELETE"&&unit.some(t=>t.subject.termType==="BlankNode"||t.object.termType==="BlankNode"))throw new Error("Cannot delete response-local blank node labels.");
-    const line=unit.map(t=>`${term(t.subject)} ${term(t.predicate)} ${term(t.object)} .`).join("\n"),bytes=encoder.encode(line).byteLength;
+    const line=unit.map(t=>`${term(t.subject)} ${term(t.predicate)} ${term(t.object)} .`).join("\n"),bytes=encoder.encode(line).byteLength,unitLines=unit.length;
+    if(unitLines>maxLines)throw new Error(`Managed RDF atomic unit exceeds SPARQL line limit (${unitLines} lines; maximum ${maxLines}).`);
     if(overhead+bytes>limit)throw new Error(`Managed RDF update exceeds atomic SPARQL limit (${overhead+bytes} UTF-8 bytes; maximum ${limit}).`);
-    if(size+bytes+(lines.length?1:0)>limit)flush();
-    size+=bytes+(lines.length?1:0);lines.push(line);
+    if(lineCount+unitLines>maxLines||size+bytes+(lines.length?1:0)>limit)flush();
+    size+=bytes+(lines.length?1:0);lineCount+=unitLines;lines.push(line);
   }
   flush();return updates;
 }

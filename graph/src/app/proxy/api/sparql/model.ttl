@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/aa8f0a7818c99d587b24924c71bebe4a2f2ab582/app/proxy/api/sparql> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/79758fdbcfa3cca53eb6fd8367f79313118ccec5/app/proxy/api/sparql> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/app/proxy/api/sparql" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/aa8f0a7818c99d587b24924c71bebe4a2f2ab582/app/proxy/api/sparql> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/aa8f0a7818c99d587b24924c71bebe4a2f2ab582> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/79758fdbcfa3cca53eb6fd8367f79313118ccec5/app/proxy/api/sparql> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/79758fdbcfa3cca53eb6fd8367f79313118ccec5> .
 
-<https://maestro.openlinksw.com/source/file/aa8f0a7818c99d587b24924c71bebe4a2f2ab582/src/app/proxy/api/sparql/route.ts> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/79758fdbcfa3cca53eb6fd8367f79313118ccec5/src/app/proxy/api/sparql/route.ts> a schema:SoftwareSourceCode ;
   schema:name "route.ts" ;
   maestro:sourcePath "src/app/proxy/api/sparql/route.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/aa8f0a7818c99d587b24924c71bebe4a2f2ab582> ;
-  maestro:sha256 "4d73389957793890f5a5dc54e1a7795aad3835b0864075154fc7955ec01d7870" ;
-  maestro:byteLength "83233"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/79758fdbcfa3cca53eb6fd8367f79313118ccec5> ;
+  maestro:sha256 "fdeb05ba1b78bad569639feb691a4612a08652f662dedfa251d0bfdae50f2edc" ;
+  maestro:byteLength "83277"^^<http://www.w3.org/2001/XMLSchema#integer> ;
   maestro:lineCount "1204"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/aa8f0a7818c99d587b24924c71bebe4a2f2ab582/app/proxy/api/sparql> .
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/79758fdbcfa3cca53eb6fd8367f79313118ccec5/app/proxy/api/sparql> .
 
-<https://maestro.openlinksw.com/source/directory/aa8f0a7818c99d587b24924c71bebe4a2f2ab582/app/proxy/api/sparql> prov:hadMember <https://maestro.openlinksw.com/source/file/aa8f0a7818c99d587b24924c71bebe4a2f2ab582/src/app/proxy/api/sparql/route.ts> .
+<https://maestro.openlinksw.com/source/directory/79758fdbcfa3cca53eb6fd8367f79313118ccec5/app/proxy/api/sparql> prov:hadMember <https://maestro.openlinksw.com/source/file/79758fdbcfa3cca53eb6fd8367f79313118ccec5/src/app/proxy/api/sparql/route.ts> .

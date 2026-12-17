@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/526d32ca2a258b6b0537b95f0bf07ee2869aae46/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/3a060c981a7d042626c40de0da45cf6a4a82872b/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/526d32ca2a258b6b0537b95f0bf07ee2869aae46/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/526d32ca2a258b6b0537b95f0bf07ee2869aae46> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/3a060c981a7d042626c40de0da45cf6a4a82872b/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/3a060c981a7d042626c40de0da45cf6a4a82872b> .
 
-<https://maestro.openlinksw.com/source/file/526d32ca2a258b6b0537b95f0bf07ee2869aae46/src/lib/graph-server-url-parameters.ts> a schema:SoftwareSourceCode ;
-  schema:name "graph-server-url-parameters.ts" ;
-  maestro:sourcePath "src/lib/graph-server-url-parameters.ts" ;
+<https://maestro.openlinksw.com/source/file/3a060c981a7d042626c40de0da45cf6a4a82872b/src/lib/graph-server-health.ts> a schema:SoftwareSourceCode ;
+  schema:name "graph-server-health.ts" ;
+  maestro:sourcePath "src/lib/graph-server-health.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/526d32ca2a258b6b0537b95f0bf07ee2869aae46> ;
-  maestro:sha256 "9b0e58cc785161ea792e00be38076d789711091710f555dcf0eee54bd6a482ac" ;
-  maestro:byteLength "3943"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "70"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/526d32ca2a258b6b0537b95f0bf07ee2869aae46/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/3a060c981a7d042626c40de0da45cf6a4a82872b> ;
+  maestro:sha256 "d4d851243bba053559be75013fc1c5d56d7cbfc3859f2200f007e3dc8a04dc63" ;
+  maestro:byteLength "1222"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "26"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/3a060c981a7d042626c40de0da45cf6a4a82872b/lib> .
 
-<https://maestro.openlinksw.com/source/directory/526d32ca2a258b6b0537b95f0bf07ee2869aae46/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/526d32ca2a258b6b0537b95f0bf07ee2869aae46/src/lib/graph-server-url-parameters.ts> .
+<https://maestro.openlinksw.com/source/directory/3a060c981a7d042626c40de0da45cf6a4a82872b/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/3a060c981a7d042626c40de0da45cf6a4a82872b/src/lib/graph-server-health.ts> .

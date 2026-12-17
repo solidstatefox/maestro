@@ -9,7 +9,9 @@ test("Hydra is parsed as augmentation on the existing graph-server EntryPoint me
   assert.match(source, /objects\(server, `\$\{HYDRA_NS\}search`\)/);
   assert.match(source, /objects\(searchNode, `\$\{HYDRA_NS\}mapping`\)/);
   assert.match(source, /urlParameters/);
-  assert.match(source, /hasher\.update\("maestro-graph-server-index-v2\\0"\)/);
+  assert.doesNotMatch(source, /maestro-graph-server-index-v\d+/);
+  assert.match(source, /hasher\.update\(file\)\.update\("\\0"\)\.update\(content\)\.update\("\\0"\)/);
+  assert.match(source, /urlParameters: row\.urlParameters/);
   assert.match(source, /return \{endpoints,digest\}/);
   assert.doesNotMatch(source, /readBrowserSeedTriples|loadGraphServerUrlParameterTemplate/);
 });

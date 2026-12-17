@@ -1,3 +1,4 @@
+import { sparqlEndpointTimeoutValue } from "@/lib/sparql-endpoint-timeout";
 import { upstreamRequestDiagnostic } from "@/lib/endpoint-cooldown";
 import { facetCountProjection } from "@/lib/facet-count-projection";
 import { restoredDigestRecord, restoredDigestAuthorization, initialDigestIdentity, initialDigestRecord, staleDigestRecord, digestRecordAuthorization, digestChallengeDiagnostics, digestAuthorizationDiagnostics } from "@/lib/digest-auth";
@@ -263,7 +264,7 @@ async function querySparqlTransport(endpoint: string, query: string, configuredT
         "User-Agent": "Maestro (https://github.com/OpenLinkSoftware/ai-agent-skills/tree/main/sparql-faceted-browser)",
         ...(authorization ? { Authorization: authorization } : {}),
       },
-      body: writing ? query : new URLSearchParams({ query, ...(timeoutMs >= 1000 ? { timeout: String(timeoutMs) } : {}) }).toString(),
+      body: writing ? query : new URLSearchParams({ query, ...(timeoutMs >= 1000 ? { timeout: sparqlEndpointTimeoutValue(sparqlUrl.toString(), timeoutMs) } : {}) }).toString(),
       cache: "no-store",
       redirect: "manual",
       signal: writeDeadline ? (requestSignal ? AbortSignal.any([requestSignal, writeDeadline]) : writeDeadline) : requestSignal,
@@ -626,7 +627,7 @@ async function handlePost(request: Request) {
           const upstream={
             endpoint:safeEndpointForDiagnostics(endpoint),method:"POST",
             requestHeaders:{"Content-Type":writing?"application/sparql-update":"application/x-www-form-urlencoded; charset=UTF-8",Accept:writing?"text/plain, application/json;q=0.9":"application/sparql-results+json, application/json;q=0.9"},
-            requestBody:writing?redact(statement.trim()):new URLSearchParams({query:redact(statement.trim()),...(timeout>=1000?{timeout:String(timeout)}:{})}).toString(),
+            requestBody:writing?redact(statement.trim()):new URLSearchParams({query:redact(statement.trim()),...(timeout>=1000?{timeout:sparqlEndpointTimeoutValue(sparqlUrl.toString(),timeout)}:{})}).toString(),
             status:response.status,statusText:response.statusText,responseHeaders:upstreamHeaders,responseBody:redact(responseText),
             ...(writing ? {digestAuth:digestAuthDiagnostic} : {})
           };

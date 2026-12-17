@@ -136,7 +136,7 @@ test("Virtuoso Hydra metadata is registered and documents every endpoint extensi
     assert.match(source, new RegExp(`rdfs:label "${pragma}"`));
   }
   assert.match(source, /featured#isric>/);
-  assert.match(source, /virtuoso\\.isric\\.org\\/sparql/);
+  assert.match(source, /virtuoso\.isric\.org\/sparql/);
   assert.match(source, /not URL parameters/);
   const manifest = JSON.parse(read("graph/manifest.json"));
   assert.equal(manifest["virtuoso-url-parameters.ttl"], "graphs");

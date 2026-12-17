@@ -1,4 +1,5 @@
 import { compileFctDerivedColumnObservation } from "@/lib/fct-sparql-translator";
+import { sparqlEndpointTimeoutValue } from "@/lib/sparql-endpoint-timeout";
 import { isBlankNodeTerm } from "@/lib/bnode";
 import { normalizeMaestroConcurrency } from "@/lib/maestro-concurrency";
 import { clientFromRequest, newProxyClientId, MAESTRO_CLIENT_COOKIE, saveProxyClientPreferences } from "@/lib/maestro-proxy-client-preferences";
@@ -353,7 +354,7 @@ async function executeSparql(endpoint: string, query: string, accept = "applicat
         Accept: accept,
         
       },
-      body: new URLSearchParams({ query, ...(timeoutMs >= 1000 ? { timeout: String(timeoutMs) } : {}) }).toString(),
+      body: new URLSearchParams({ query, ...(timeoutMs >= 1000 ? { timeout: sparqlEndpointTimeoutValue(endpoint, timeoutMs) } : {}) }).toString(),
       cache: "no-store",
       redirect: "manual",
       signal: requestSignal,

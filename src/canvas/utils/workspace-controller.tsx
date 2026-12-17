@@ -1467,7 +1467,8 @@ useEffect(() => {
   useEffect(() => {
     const legacy = queryTree.attributes.classTree;
     if (legacy !== "true" && legacy !== "false") return;
-    setCategoriesTreeMode(legacy === "true");
+    const urlMode = new URLSearchParams(window.location.search).get("classTree");
+    setCategoriesTreeMode(urlMode === null ? legacy === "true" : urlMode === "true");
     setQueryAttribute("classTree", null);
   }, [queryTree.attributes.classTree, setCategoriesTreeMode, setQueryAttribute]);
   // Path keys of explicitly expanded tree nodes. New trees and new branches start closed.

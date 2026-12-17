@@ -232,6 +232,7 @@ test('managed GraphSeed INSERT DATA batches never exceed 1500 RDF statement line
  const updates=f.api.managedSeedUpdates(plan,graph,snapshot([])).inserts;
  assert.equal(updates.length,3);
  const counts=updates.map(update=>update.split('\\n').filter(line=>line.trim().endsWith(' .')).length);
- assert.deepEqual(counts,[1500,1500,1]);
+ assert.deepEqual(counts,[1498,1498,5]);
  assert.equal(counts.reduce((sum,count)=>sum+count,0),3001);
+ assert.ok(updates.every(update=>update.split('\\n').length<=1500));
 });

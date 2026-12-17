@@ -324,7 +324,7 @@ async function resolveFctLabels(
 }
 
 function isWikidataEndpoint(endpoint: string): boolean {
-  try { return /(?:^|\\.)wikidata\\.org$/i.test(new URL(endpoint).hostname); }
+  try { return /(?:^|\.)wikidata\.org$/i.test(new URL(endpoint).hostname); }
   catch { return false; }
 }
 

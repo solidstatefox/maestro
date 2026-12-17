@@ -23,8 +23,8 @@ test("SPARQL, FCT, QLever identity and health probes share one endpoint transact
   assert.match(shared, /traceVirtuosoDispatch/);
   assert.match(shared, /withUpstreamTransport/);
   assert.match(shared, /fetchVirtuosoRead/);
-  assert.match(fct, /urlParameterTimeoutMs: urlParameterTimeoutMs \\?\\? headerTimeoutMs/);
-  assert.match(sparql, /urlParameterTimeoutMs: configuredTimeoutMs/);
+  assert.ok(fct.includes("urlParameterTimeoutMs: urlParameterTimeoutMs ?? headerTimeoutMs"));
+  assert.ok(sparql.includes("urlParameterTimeoutMs: configuredTimeoutMs"));
 });
 
 test("URL parameters are derived from hydrated RDF declarations rather than route-specific mappings", () => {

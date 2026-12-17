@@ -3,6 +3,8 @@
   "rdfs/maestro-ui-ontology.ttl": "ontology-cache",
   "rdfs/maestro-history-bookmark-schema.ttl": "ontology-cache",
   "rdfs/maestro-icu-ontology.ttl": "ontology-cache",
+  "rdfs/maestro-url-builder-ontology.ttl": "ontology-cache",
+  "url/builder.ttl": "builder",
   "otc-transcoders.rdf": "otc-transcoders",
   "maestro-services.ttl": "shacl-policies",
   "maestro-analyze.ttl": "shacl-policies",

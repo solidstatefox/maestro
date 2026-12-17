@@ -106,9 +106,9 @@ test("Sheet discovers Hydra mappings with ASK and persists endpoint-specific val
   assert.doesNotMatch(appbar, /canUsePersonalStore && graphServerParameterEndpoint/);
   assert.match(button, /if \(!settings \|\| settings\.mappings\.length === 0\) return null/);
   assert.match(button, /<Settings aria-hidden/);
-  assert.match(button, /if \(!settings \|\| settings\.mappings\.length === 0\) return null/);
   assert.match(button, /writeGraphServerUrlParameterSettings\(next\)/);
-  assert.match(button, /writeGraphServerUrlParameterSettings\(next\)/);
+  assert.match(directory, /delete personalEntry\.urlParameters/);
+  assert.match(helper, /\^\[A-Za-z\]\[A-Za-z0-9\+.-\]\*:/);
   assert.match(client, /applyGraphServerUrlParametersToRequestBody/);
   assert.match(client, /const address = \/<query/);
   assert.match(transport, /!new URL\(sparqlUrl\)\.searchParams\.has\("timeout"\)/);

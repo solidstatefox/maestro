@@ -599,6 +599,10 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
   const displayedEndpointStatus = activeGraphServer ? endpointStatuses[activeGraphServer.id] : undefined;
   const displayedEndpointLabel = activeGraphServer?.label ?? (liveServer.trim() || "Select a graph server");
   const displayedEndpointChecking = Boolean(activeGraphServer && checkingEndpointIds[activeGraphServer.id]);
+  const graphServerParameterEndpoint = activeGraphServer?.url ?? (() => {
+    try { const url = new URL(liveServer.trim()); url.search = ""; url.hash = ""; return url.toString(); }
+    catch { return ""; }
+  })();
   return (
 <header ref={headerLayoutRef} id={UI_COMPONENT.appbar} className="flex min-h-14 flex-wrap items-center justify-between gap-3 px-4 py-2">
         <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-x-2">
@@ -804,8 +808,8 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                         ))}
                       </DropdownMenuContent>
                     </DropdownMenu>}
-                {workspace.accessCapabilities.canUsePersonalStore && activeGraphServer && (
-                  <GraphServerUrlParametersButton endpoint={activeGraphServer.url} label={activeGraphServer.label} />
+                {workspace.accessCapabilities.canUsePersonalStore && graphServerParameterEndpoint && (
+                  <GraphServerUrlParametersButton endpoint={graphServerParameterEndpoint} label={activeGraphServer?.label ?? graphServerParameterEndpoint} />
                 )}
                 <Tooltip>
                   <TooltipTrigger render={

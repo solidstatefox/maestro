@@ -17,7 +17,7 @@ import { MaestroEmptyResults } from "@/components/ui/maestro-empty-results";
 import type { EndpointCandidate, GraphServerApplicability } from "@/lib/client-endpoint-discovery";
 import type { ProviderKind } from "@/lib/provider-catalog-xslt";
 type ViewChoice = { uri: string };
-type GraphServerCard = { urlParameters?: { template: string; mappings: { variable: string; property: string; required: boolean; defaultValue: string }[]; values: Record<string,string> }; types:string[]; applicability:GraphServerApplicability; uri: string; label: string; endpoint: string; endpointId: string;
+type GraphServerCard = { urlParameters?: { template: string; mappings: { variable: string; property: string; required: boolean; defaultValue: string }[] }; types:string[]; applicability:GraphServerApplicability; uri: string; label: string; endpoint: string; endpointId: string;
   services:string[]; standards:string[]; likelySparql:boolean; selected: boolean; health: string; healthState: string; description?:string; software?:string; rank?:string; metadataError?:string; endpointAlternatives?:{endpoint:string;endpointId:string}[] };
 const BOOKMARK_APPROVAL_MESSAGE = "Bookmark this query to manage {kind} approvals. Use the highlighted Bookmark button in the appbar.";
 const PROVIDER_APPROVAL_LABEL: Record<ProviderKind, string> = {
@@ -362,7 +362,7 @@ function PerspectiveHtmlSurface({ graphServerHtml, graphServerCards, datasetCoun
                             <div className="font-medium">{mapping.variable}</div>
                             <div className="mt-1 break-all text-muted-foreground">Property: <code>{mapping.property}</code></div>
                             <div className="mt-1 flex flex-wrap gap-x-4 text-muted-foreground">
-                              <span>Required: {mapping.required ? "Yes" : "No"}</span><span>Value: {hydraSettings.urlParameters.values[mapping.variable] || mapping.defaultValue || "—"}</span><span>Default: {mapping.defaultValue || "—"}</span>
+                              <span>Required: {mapping.required ? "Yes" : "No"}</span><span>Default: {mapping.defaultValue || "—"}</span>
                             </div>
                           </div>)}
                         </div>

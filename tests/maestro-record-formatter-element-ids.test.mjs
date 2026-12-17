@@ -45,3 +45,10 @@ test('Place coordinate RDFa retains independently addressable elements', () => {
   for (const id of ['record-coordinate-latitude', 'record-coordinate-longitude', 'record-coordinate-geopoint', 'record-coordinate-separator'])
     assert.ok(policies.includes(`id="${id}"`), `Missing Place coordinate ID ${id}`);
 });
+
+test('Place Record ID diagnostics distinguish XSLT output from Maestro DOM normalization', () => {
+  const renderer = readFileSync(new URL('../src/canvas/utils/workspace-controller.tsx', import.meta.url), 'utf8');
+  assert.match(renderer, /validateTemplateElementIds\("XSLT output"\)/);
+  assert.match(renderer, /validateTemplateElementIds\("Maestro DOM normalization"\)/);
+  assert.match(renderer, /DOM ancestry:/);
+});

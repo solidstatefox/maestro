@@ -28,8 +28,7 @@ function sharedEndpoint(url: string): EndpointOption {
 function normalizeUrlParameters(value: unknown): EndpointUrlParameters | undefined {
   if (!value || typeof value !== "object") return undefined;
   const source = value as Partial<EndpointUrlParameters>;
-  if (typeof source.template !== "string" || !Array.isArray(source.mappings) ||
-      typeof source.template !== "string") return undefined;
+  if (typeof source.template !== "string" || !Array.isArray(source.mappings)) return undefined;
   const mappings = source.mappings.filter((item): item is EndpointUrlParameters["mappings"][number] =>
     !!item && typeof item.variable === "string" && /^[A-Za-z][A-Za-z0-9._~-]*$/.test(item.variable) &&
     typeof item.property === "string" && /^[A-Za-z][A-Za-z0-9+.-]*:/.test(item.property) &&
@@ -107,8 +106,8 @@ function metadataDebug(requestId: string, stage: string, detail: Record<string, 
   emit("[MAESTRO-GRAPH-METADATA]", JSON.stringify({ requestId, stage, ...detail }));
 }
 function directoryForPersonalStore(directory: GraphServerDirectory): GraphServerDirectory {
-  // Parameter definitions and user-selected values are browser-local settings;
-  // never copy them into the Personal Graph Server courtesy-directory record.
+  // Hydra definitions are browser-local graph-server index metadata;
+  // do not copy this browser index augmentation into the PGS courtesy record.
   return { courtesyDigest: directory.courtesyDigest,
     groups: Object.fromEntries(Object.entries(directory.groups).filter(([group]) => group !== "Shared")
       .map(([group, entries]) => [group, entries.map(entry => {

@@ -91,5 +91,12 @@ test('all modified TypeScript modules parse; generic graph marshalling delegates
       mod.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
     assert.equal(parsed.parseDiagnostics.length, 0, `${mod}: ${parsed.parseDiagnostics.map(d => d.messageText).join('; ')}`);
   }
-  assert.match(read('src/lib/record-graph-marshalling.ts'), /blankNodeGraphFctQuery\(blankQueryXml, limits\)/);
+  const graphMarshalling = read('src/lib/record-graph-marshalling.ts');
+  assert.match(graphMarshalling, /blankNodeGraphFctQuery\(blankQueryXml, limits\)/);
+  assert.match(graphMarshalling, /root\.setAttribute\("id", "a"\)/,
+    'standalone Record Graphs FCT queries must satisfy the compiler root-ID contract');
+  const workspace = read('src/canvas/utils/workspace-controller.tsx');
+  assert.match(workspace, /templateRoot\.querySelectorAll\("\*"\)/,
+    'Record template IDs must be checked only within the template subtree');
+  assert.doesNotMatch(workspace, /document\.body\.querySelectorAll\("\*"\)/);
 });

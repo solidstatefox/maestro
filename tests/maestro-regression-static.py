@@ -34,25 +34,21 @@ for file, destination in manifest.items():
     check((ROOT/'graph'/file).is_file() and isinstance(destination, str) and destination,
           f'graph seed source and destination: {file}')
 check(not (ROOT/'graph/kinds/provider.json').exists(), 'no generated Kinds JSON provider')
-check(sorted(str(p.relative_to(ROOT/'graph')) for p in (ROOT/'graph').rglob('*.json'))==['graph-registry.json','manifest.json'],
-      'RDF seed manifest and file-backed graph registry are the sole graph configuration')
+check(sorted(str(p.relative_to(ROOT/'graph')) for p in (ROOT/'graph').rglob('*.json'))==['manifest.json'],
+      'RDF seed manifest is the only JSON graph configuration')
 
-# Verify the canonical file-backed graph mappings even when a previous build's
-# generated assets still exist in the checkout. A generated asset is not an
-# additional source of truth, and source-only tests must not require a rebuild.
-registry = json.loads(read('graph/graph-registry.json'))
-check(all(isinstance(key, str) and isinstance(value, str) and
-          (value.startswith('{base}/') or value.startswith('{base}#'))
-          for key, value in registry.items()),
-      'every graph registry key resolves from the personal base')
-check(all(destination in registry for destination in manifest.values()),
-      'all RDF seed manifest destinations resolve to graph registry keys')
+# Verify the canonical graph IRI templates are declared in TypeScript.
+constants = read('src/constants.ts')
+check('export const GRAPH_IRI' in constants and 'export function resolveGraph' in constants,
+      'canonical named-graph IRI templates are TypeScript constants')
+check(not (ROOT/'graph/graph-registry.json').exists(),
+      'legacy JSON named-graph registry removed')
 check(manifest.get('maestro-status-machines.ttl') == 'state-machines' and
-      registry.get('state-machines') == '{base}/state-machines',
-      'state machines have a dedicated canonical graph destination')
+      'state-machines' in constants,
+      'state machines retain their dedicated canonical graph destination')
 check(manifest.get('sparql/builders.ttl') == 'builder' and
-      registry.get('builder') == '{base}/builder',
-      'SPARQL builder definitions have a dedicated canonical graph destination')
+      'builder' in constants,
+      'SPARQL builder definitions retain their dedicated graph destination')
 
 compiled = ROOT/'public/maestro-seed/manifest.json'
 if compiled.exists():

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { GRAPH, graphRegistry, resolveGraph } from "../src/constants";
+import { GRAPH, GRAPH_IRI, resolveGraph } from "../src/constants";
 import { createSparqlBuilder } from "../src/lib/sparql-builder";
 import { compileFctXmlToSparql } from "../src/lib/fct-sparql-translator";
 import { parseSparqlBuilderBoolean, setActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue } from "../src/lib/sparql-builder-catalogue-store";
@@ -40,10 +40,9 @@ const profile=(product:string,version:string|null,caps:Partial<{
 }});
 
 test("graph registry and builder seed remain connected",()=>{
- const registry=JSON.parse(readFileSync(resolve(root,"graph/graph-registry.json"),"utf8")) as Record<string,string>;
- assert.deepEqual([...graphRegistry().keys()].sort(),Object.values(GRAPH).slice().sort());
- for(const key of Object.values(GRAPH))assert.ok(registry[key]);
  const base="https://user.example/query";
+ assert.deepEqual(Object.keys(GRAPH_IRI).sort(),Object.values(GRAPH).slice().sort());
+ for(const template of Object.values(GRAPH_IRI))assert.match(template,/^\\{base\\}(?:\\/|#)/);
  assert.equal(resolveGraph(GRAPH.BUILDER,base),base+"/builder");
  const manifest=JSON.parse(readFileSync(resolve(root,"graph/manifest.json"),"utf8")) as Record<string,string>;
  assert.equal(manifest["sparql/builders.ttl"],"builder");

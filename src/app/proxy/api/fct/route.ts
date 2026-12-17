@@ -1377,7 +1377,7 @@ async function handlePost(request: Request) {
               }));
         const queryTrace = [...analysis.queryTrace];
         await recordFctUriObservations(rows, endpoint.url, request);
-        const labels = await resolveFctLabels(endpoint.url, rows, labelAcceptLanguage, Math.min(compiled.timeoutMs || 5000, 5000), request.signal, queryTrace, restoredViewPriority(request));
+        const labels = await resolveFctLabels(endpoint.url, rows, labelAcceptLanguage, Math.min(compiled.timeoutMs || 5000, 5000), request.signal, queryTrace, restoredViewPriority(request), request, compiled.timeoutMs);
         if (compiled.view === FCT_VIEW_TYPES.CLUSTERS) {
           for (const row of rows) row.sampleLabel = { type: "literal", value: labels.get(row.sample.value) ?? uriFallbackLabel(row.sample.value) };
         }
@@ -1523,7 +1523,7 @@ async function handlePost(request: Request) {
       (compiled.graphOnly && compiled.view === FCT_VIEW_TYPES.GRAPHS && /<view\b[^>]*\brecord=["']yes["']/i.test(queryXml))
       ? new Map<string, string>()
       : await resolveFctLabels(endpoint.url, bindings,
-          labelAcceptLanguage, Math.min(compiled.timeoutMs || 5000, 5000), request.signal, undefined, restoredViewPriority(request));
+          labelAcceptLanguage, Math.min(compiled.timeoutMs || 5000, 5000), request.signal, undefined, restoredViewPriority(request), request, compiled.timeoutMs);
     if ((compiled.view === FCT_VIEW_TYPES.LIST_VALUES || compiled.view === FCT_VIEW_TYPES.MERGE_VALUES) && !countOnly && !graphOnly) {
       const address = xmlAttributeValue(queryXml.match(/\baddr\s*=\s*["']([^"']+)["']/)?.[1] ?? "");
       const graph = unscopedGraph(address.includes("@") ? address.slice(0, address.indexOf("@")) : "");

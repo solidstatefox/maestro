@@ -6,8 +6,14 @@ const categories=fs.readFileSync('src/canvas/left/filter-pane.tsx','utf8');
 const transport=fs.readFileSync('src/lib/client-query-cache.ts','utf8');
 const ts=require('typescript');
 test('Categories hierarchy toggle persists in canonical FCT query',()=>{
-  assert.match(categories,/setQueryAttribute\("classTree",\s*categoriesTreeMode\s*\?\s*"false"\s*:\s*"true"\)/);
+  assert.match(src,/new URLSearchParams\(window\.location\.search\)\.get\("classTree"\)/);
+  assert.match(src,/url\.searchParams\.set\("classTree", "true"\)/);
+  assert.match(categories,/setCategoriesTreeMode\(!categoriesTreeMode\)/);
+  assert.match(categories,/setCategoriesTreeMode\(true\)/);
+  assert.match(transport,/requestUrl\.searchParams\.set\("classTree", classTree\)/);
+  assert.match(transport,/requestBody = requestBody\.replace\(\/\\s\+classTree/);
   assert.match(src,/const queryXml = serializeFctQuery\(queryTree\)/);
+  assert.doesNotMatch(src,/queryTree\.attributes\.classTree/);
 });
 test('Derived Results, counts, Alphabet and other facets ignore category-only layout attribute',()=>{
   assert.match(src,/const queryPopulationTree = useMemo/);

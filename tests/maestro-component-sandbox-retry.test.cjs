@@ -44,7 +44,7 @@ test('error actions are separate matching outline buttons and warning controls a
   const navigation = read("src/canvas/left/pane-navigation.tsx");
   assert.match(inspector, /groupedActions = true/);
   assert.match(inspector, /grouped=\{groupedActions\}/);
-  assert.match(navigation, /groupedActions=\{false\}/);
+  assert.match(navigation, /<ErrorDetails key="error" prefix=\{group\} error=\{error\} iconOnly buttonVariant="outline" buttonSize="icon-sm"/);
   assert.match(error, /aria-expanded:bg-background aria-expanded:text-destructive active:translate-y-0/);
   assert.match(error, /function isRetryableGatewayError/);
   assert.match(error, /\(\?:502\|503\|504\)/);

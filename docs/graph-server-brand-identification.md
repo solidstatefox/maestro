@@ -128,14 +128,14 @@ Documented NanoSparqlServer surfaces include:
 
 ### 3.9 QLever
 
-**Documented minimal probe:** one unauthenticated GET to the configured query endpoint with `cmd=stats`. QLever added the `version-server` field to its server stats response in PR #3134. Maestro requires the documented server-statistics fields `git-hash-server`, `name-index`, and `num-permutations` (2 or 6). `version-server`, added in PR #3134, supplies the version when present; absent or unparseable version text is recorded as unknown without another probe. The build hash is read from `git-hash-server`.
+**Documented minimal probe:** one unauthenticated POST to the configured `/sparql` endpoint with the bounded query `SELECT * WHERE { ?s ?p ?o } LIMIT 1`, `Content-Type: application/sparql-query`, and `Accept: application/qlever-results+json`. The QLever-specific response includes the echoed query, `status`, `selected`, `res`, `runtimeInformation`, and `time`. Maestro requires that documented extended result envelope; ordinary SPARQL JSON is not sufficient.
 
-- `/ping` is liveness only and is not used for identification.
-- `/metrics` is disabled by default and requires an access token; it is not used.
-- Non-200 responses, redirects, malformed JSON, incomplete identity schema is inconclusive; missing or unparseable version text leaves the identified product's version unknown.
-- A recognized product with an unavailable version is retained as QLever with version unknown; probing stops.
+- `application/qlever-results+json` is the vendor-specific discriminator; it is an HTTP response media type, not a URL parameter.
+- The WDQS v2 proxy does not expose the standalone QLever `cmd=stats` command at its public `/sparql` route. The public root is the web UI, so Maestro does not use `cmd=stats`.
+- The documented WDQS API has one configurable URL parameter, `timeout`, with default/backend maximum `60s`; accepted units are `ns`, `us`, `ms`, `s`, `min`, and `h`.
+- The extended result envelope does not establish a server version. Maestro records version unknown and stops probing.
 
-**Maestro status:** implemented as a single bounded request to the configured endpoint. No sibling paths, credentials, or optional capability requests are made.
+**Maestro status:** implemented as one bounded, read-only POST to the configured endpoint. No sibling paths, credentials, or optional capability requests are used.
 
 ### 3.10 Additional product families requiring further probe research
 
@@ -253,9 +253,8 @@ This endpoint must not be labelled Virtuoso. Earlier generic SPARQL responses an
 - [Amazon Neptune — instance health and engine version](https://docs.aws.amazon.com/neptune/latest/userguide/access-graph-status.html)
 - [Amazon Neptune — engine updates and version identification](https://docs.aws.amazon.com/neptune/latest/userguide/features-engine-updates.html)
 - [Blazegraph — REST API wiki](https://github.com/blazegraph/database/wiki/REST_API)
-- [QLever — server stats change (PR #3134)](https://github.com/ad-freiburg/qlever/pull/3134)
-- [QLever — Monitoring](https://docs.qlever.dev/monitoring/)
-- [QLever — stats command reference](https://github.com/Buchhold/QLever/blob/master/docs/advanced_features.md)
+- [Wikidata Query Service v2 API parameters and response formats](https://www.wikidata.org/wiki/Wikidata:SPARQL_query_service/API)
+- [QLever API documentation — qlever-results+json](https://github.com/ad-freiburg/qlever/wiki/QLever-API-documentation)
 - [W3C SPARQL 1.1 Service Description](https://www.w3.org/TR/sparql11-service-description/)
 
 ## 10. Research gaps

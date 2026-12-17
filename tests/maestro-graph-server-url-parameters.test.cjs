@@ -20,7 +20,7 @@ test("Hydra metadata is persisted through the existing graph-server IndexedDB di
   const directory = read("src/lib/graph-server-directory.ts");
   assert.match(directory, /maestroStorageSetPersistent\(GRAPH_SERVER_DIRECTORY_KEY, JSON\.stringify\(next\)\)/);
   assert.doesNotMatch(directory, /updateGraphServerUrlParameters/);
-  assert.match(directory, /Persist them with courtesy entries, while Shared URLs remain browser-owned/);
+  assert.match(directory, /Hydra definitions are graph-server metadata, not user-local settings/);
   assert.match(directory, /filter\(\(\[group\]\) => group !== "Shared"\)/);
   assert.doesNotMatch(directory, /delete personalEntry\.urlParameters/);
   assert.match(directory, /normalizeUrlParameters\(item\.urlParameters\)/);

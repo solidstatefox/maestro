@@ -29,15 +29,13 @@ function normalizeUrlParameters(value: unknown): EndpointUrlParameters | undefin
   if (!value || typeof value !== "object") return undefined;
   const source = value as Partial<EndpointUrlParameters>;
   if (typeof source.template !== "string" || !Array.isArray(source.mappings) ||
-      !source.values || typeof source.values !== "object" || Array.isArray(source.values)) return undefined;
+      typeof source.template !== "string") return undefined;
   const mappings = source.mappings.filter((item): item is EndpointUrlParameters["mappings"][number] =>
     !!item && typeof item.variable === "string" && /^[A-Za-z][A-Za-z0-9._~-]*$/.test(item.variable) &&
     typeof item.property === "string" && /^[A-Za-z][A-Za-z0-9+.-]*:/.test(item.property) &&
     typeof item.required === "boolean" && typeof item.defaultValue === "string");
   if (!mappings.length) return undefined;
-  const values = Object.fromEntries(mappings.map(item => [item.variable,
-    typeof source.values?.[item.variable] === "string" ? source.values[item.variable] : item.defaultValue]));
-  return { template: source.template, mappings, values };
+  return { template: source.template, mappings };
 }
 
 export function parseGraphServerDirectory(raw: string | null): GraphServerDirectory {
@@ -89,14 +87,7 @@ function buildCourtesyGraphServerDirectory(digest: string, entries: readonly End
     const url = validGraphServerUrl(item.url);
     if (!url) continue;
     const group = item.group && item.group !== "Shared" && item.group !== "__proto__" && item.group !== "constructor" ? item.group : "Endpoints";
-    const previousEntry = previousEntries.find(entry => entry.url === url);
-    const definition = item.urlParameters;
-    const priorValues = previousEntry?.urlParameters?.values ?? {};
-    const urlParameters = definition ? { ...definition,
-      values: Object.fromEntries(definition.mappings.map(mapping => [mapping.variable,
-        typeof priorValues[mapping.variable] === "string" ? priorValues[mapping.variable] : mapping.defaultValue])) }
-      : previousEntry?.urlParameters;
-    (groups[group] ??= []).push({ ...item, url, group, ...(urlParameters ? { urlParameters } : {}) });
+    (groups[group] ??= []).push({ ...item, url, group });
   }
   return { courtesyDigest: digest, groups };
 }
@@ -336,25 +327,6 @@ export async function persistCourtesyGraphServers(digest: string, entries: reado
   metadataDebug(requestId, "persistence.complete", { digest, personalPersisted, indexedDbPersisted });
   return next;
 }
-/** Store Hydra definitions and user values on the graph-server directory record itself. */
-export async function updateGraphServerUrlParameters(endpoint: string, value: EndpointUrlParameters): Promise<boolean> {
-  const normalized = validGraphServerUrl(endpoint);
-  if (!normalized) return false;
-  await initializeMaestroStorage();
-  const raw = await maestroStorageGetPersistent(GRAPH_SERVER_DIRECTORY_KEY);
-  const directory = parseGraphServerDirectory(raw ?? maestroStorageGet(GRAPH_SERVER_DIRECTORY_KEY));
-  let found = false;
-  const groups = Object.fromEntries(Object.entries(directory.groups).map(([group, entries]) => [group, entries.map(entry => {
-    if (entry.url !== normalized) return entry;
-    found = true;
-    return { ...entry, urlParameters: value };
-  })]));
-  if (!found) return false;
-  const next = { ...directory, groups };
-  await maestroStorageSetPersistent(GRAPH_SERVER_DIRECTORY_KEY, JSON.stringify(next));
-  return true;
-}
-
 export function flattenGraphServerDirectory(directory: GraphServerDirectory): EndpointOption[] {
   const rows: EndpointOption[] = [];
   const seen = new Set<string>();

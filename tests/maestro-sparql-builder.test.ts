@@ -42,7 +42,7 @@ const profile=(product:string,version:string|null,caps:Partial<{
 test("graph registry and builder seed remain connected",()=>{
  const base="https://user.example/query";
  assert.deepEqual(Object.keys(GRAPH_IRI).sort(),Object.values(GRAPH).slice().sort());
- for(const template of Object.values(GRAPH_IRI))assert.match(template,/^\\{base\\}(?:\\/|#)/);
+ for(const template of Object.values(GRAPH_IRI))assert.match(template,/^\{base\}(?:\/|#)/);
  assert.equal(resolveGraph(GRAPH.BUILDER,base),base+"/builder");
  const manifest=JSON.parse(readFileSync(resolve(root,"graph/manifest.json"),"utf8")) as Record<string,string>;
  assert.equal(manifest["sparql/builders.ttl"],"builder");

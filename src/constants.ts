@@ -41,9 +41,9 @@ export const GRAPH_IRI = {
 
 export function resolveGraph(key: GraphKey, base: string): string {
   const template = GRAPH_IRI[key];
-  if (!template || !/^\\{base\\}(?:\\/|#)/.test(template)) throw new Error(`Missing or invalid graph IRI template: ${key}`);
-  if (!/^[a-z][a-z\\d+.-]*:[^\\s<>"{}|^\`\\\\]+$/i.test(base)) throw new Error("Invalid personal graph base URI.");
-  return template.replace("{base}", base.replace(/\\/+$/, ""));
+  if (!template || !/^\{base\}(?:\/|#)/.test(template)) throw new Error(\`Missing or invalid graph IRI template: \${key}\`);
+  if (!/^[a-z][a-z\d+.-]*:[^\s<>"{}|^\`\\]+$/i.test(base)) throw new Error("Invalid personal graph base URI.");
+  return template.replace("{base}", base.replace(/\/+$/, ""));
 }
 
 /** Maestro FCT query-document format, independent of XML 1.0 and Virtuoso's namespace. */

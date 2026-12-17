@@ -69,13 +69,14 @@ for(const kind of ['fct','sparql'])test(`${kind} route delegates endpoint transa
  assert.match(shared,/withGraphServerSlot/);
  assert.match(shared,/fetchVirtuosoRead/);
  assert.match(shared,/buildGraphServerRequestUrl/);
+ if(kind==='sparql') assert.match(route,/qleverProbe/);
 });
 test('FCT timeout is not duplicated in the SPARQL form body',()=>{
  const fct=read('src/app/proxy/api/fct/route.ts');
  const sparql=read('src/app/proxy/api/sparql/route.ts');
  assert.match(fct,/RDF Hydra metadata, not this route, defines endpoint timeout parameters/);
  assert.doesNotMatch(fct,/timeout: String\(timeoutMs\)/);
- assert.match(sparql,/localTimeout: true/);
+ assert.match(sparql,/localTimeout: writing/);
 });
 test('ordinary browser reads have no queue-plus-delivery watchdog',async()=>{
  const source=read('src/lib/client-query-cache.ts');let release,networkSignal,queued;const completeness=[];const m=load(source,{

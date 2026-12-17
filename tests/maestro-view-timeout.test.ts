@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { resolveFctRequestTimeout, readMaestroWidgetTimeouts, writeMaestroWidgetTimeouts, timeoutCategoryForSource } from '../src/lib/maestro-query-timeouts';
 import { compileFctXmlToSparql } from '../src/lib/fct-sparql-translator';
 import { buildSynsetQuery, SYNSET_SETTINGS } from '../src/lib/property-synset-query';
-import { predicateAnalyticsEndpointWithTimeout } from '../src/lib/predicate-analytics-upstream';
 import type { FctQueryTree } from '../src/lib/fct-query';
 import { readFileSync } from 'node:fs';
 import { isVirtuosoAnytime, virtuosoAnytimeMessage } from '../src/lib/virtuoso-anytime';
@@ -23,7 +22,10 @@ test('all analytical views override conflicting Sheet categories, both wire form
     assert.equal(resolved.timeoutMs,120000);assert.equal(resolved.body,body);
     const compiled=compileFctXmlToSparql(xmlFrom(resolved.body));
     assert.equal(compiled.timeoutMs,120000);
-    assert.equal(new URL(predicateAnalyticsEndpointWithTimeout('https://example.org/sparql?timeout=10000',compiled.timeoutMs)).searchParams.get('timeout'),'120000');
+    const fctRoute = readFileSync('src/app/proxy/api/fct/route.ts','utf8');
+    const sharedTransport = readFileSync('src/lib/server-sparql-endpoint.ts','utf8');
+    assert.match(fctRoute,/endpoint, query, accept, timeoutMs, signal: requestSignal/);
+    assert.match(sharedTransport,/buildGraphServerRequestUrl\(input\.endpoint, timeoutMs\)/);
    }
   }
  }

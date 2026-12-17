@@ -42,7 +42,7 @@ import { withGraphServerSlot } from "@/lib/server-query-scheduler";
 import { virtuosoRankFailure, virtuosoAggregateFailure, stripUnsupportedVirtuosoRankOrder } from "@/lib/virtuoso-query-fallbacks";
 import { isVirtuosoAnytime, virtuosoAnytimeMessage, anytimeResponseHeaders } from "@/lib/virtuoso-anytime";
 import { executeGraphServerSparql } from "@/lib/server-sparql-endpoint";
-import { predicateUpstreamResponseXml, predicateAnalyticsUpstreamFailure, predicateAnalyticsEndpointWithTimeout, PredicateAnalyticsUpstreamError, type PredicateUpstreamPhase } from "@/lib/predicate-analytics-upstream";
+import { predicateUpstreamResponseXml, predicateAnalyticsUpstreamFailure, PredicateAnalyticsUpstreamError, type PredicateUpstreamPhase } from "@/lib/predicate-analytics-upstream";
 import type { GraphServerCompilerProfile } from "@/lib/sparql-fragment-factories";
 
 
@@ -323,7 +323,7 @@ async function resolveFctLabels(
   return labels;
 }
 
-type ExecutedSparql = { response: Response; text: string; key: string };
+type ExecutedSparql = { response: Response; text: string; key: string; url: string };
 
 async function executeSparql(endpoint: string, query: string, accept = "application/sparql-results+json, application/json;q=0.9", timeoutMs = 20000, requestSignal?: AbortSignal, bypassCache = false, priorityOverride?: QueryPriority): Promise<ExecutedSparql> {
   const key = queryCacheKey("sparql", endpoint, `${accept}\\u0000${timeoutMs}\\u0000${query}`);
@@ -335,7 +335,7 @@ async function executeSparql(endpoint: string, query: string, accept = "applicat
         "Content-Type": accept.toLowerCase().includes("xml") || accept.toLowerCase().includes("rdf")
           ? "application/rdf+xml; charset=utf-8" : "application/sparql-results+json; charset=utf-8",
       } }),
-      text: cached, key,
+      text: cached, key, url: endpoint,
     };
   }
   const result = await executeGraphServerSparql({
@@ -343,7 +343,7 @@ async function executeSparql(endpoint: string, query: string, accept = "applicat
     // RDF Hydra metadata, not this route, defines endpoint timeout parameters.
     localTimeout: false,
   });
-  return { response: result.response, text: result.responseText ?? "", key };
+  return { response: result.response, text: result.responseText ?? "", key, url: result.url };
 }
 
 function xmlEscape(value: string): string {
@@ -1220,10 +1220,10 @@ async function handlePost(request: Request) {
         const read = async (query: string): Promise<SparqlJsonResults> => {
           signal.throwIfAborted();
           const remaining = Math.max(1, timeout - (Date.now() - startedAt));
-          const address = predicateAnalyticsEndpointWithTimeout(executionEndpoint, remaining);
           const phase: PredicateUpstreamPhase = query === SYNSET_VERSION_QUERY ? "synset-version" : query === SYNSET_BI_PROBE ? "synset-bi-probe" : query === compiled.predicateSynset?.budgetQuery ? "synset-candidate-budget" : query === compiled.predicateSynset?.ruleBudgetQuery ? "synset-rule-budget" : "synset-scoring";
-          queryTrace.push({label:phase,query,language:"sparql",endpoint:address});
-          const upstream = await executeSparql(address, query, undefined, remaining, signal, true, restoredViewPriority(request));
+          const traceIndex = queryTrace.push({label:phase,query,language:"sparql",endpoint:executionEndpoint}) - 1;
+          const upstream = await executeSparql(executionEndpoint, query, undefined, remaining, signal, true, restoredViewPriority(request));
+          queryTrace[traceIndex] = { ...queryTrace[traceIndex], endpoint: upstream.url };
           const data = parseResults(upstream.text);
           const markedIncomplete = (data as (SparqlJsonResults & {incomplete?: boolean}) | null)?.incomplete === true;
           if (upstream.response.status !== 200 || isVirtuosoAnytime(upstream.response, upstream.text) || !data || markedIncomplete)

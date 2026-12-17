@@ -10,17 +10,6 @@ import { sanitizeUpstreamDiagnostic } from "./upstream-error";
  */
 const FCT_NS = "http://openlinksw.com/services/facets/1.0/";
 
-/** Virtuoso's public SPARQL endpoint and front-end caches recognize the
- * protocol timeout in the URL query string. Send the same budget in the POST
- * form body too (executeSparql already does so). Do not modify ordinary FCT
- * requests or assume the server will honor more than its configured maximum.
- */
-export function predicateAnalyticsEndpointWithTimeout(endpoint: string, timeoutMs: number): string {
-  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1000) return endpoint;
-  const url = new URL(endpoint);
-  url.searchParams.set("timeout", String(timeoutMs));
-  return url.toString();
-}
 
 function xml(value: unknown): string {
   return String(value ?? "")

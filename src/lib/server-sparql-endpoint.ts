@@ -104,7 +104,7 @@ export async function executeGraphServerSparql(input: GraphServerSparqlRequest):
   if (pending) return pending;
 
   const requestPromise = withGraphServerSlot(
-    url.toString(), priority, signal,
+    input.endpoint, priority, signal,
     () => traceVirtuosoDispatch(() => withUpstreamTransport(async () => {
       const init: RequestInit = {
         method, headers,

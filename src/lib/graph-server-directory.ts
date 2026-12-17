@@ -89,7 +89,7 @@ function personalDirectorySubject(base: string): string {
 }
 function metadataDebug(requestId: string, stage: string, detail: Record<string, unknown>): void {
   const emit = /(?:failed|invalid)$/.test(stage) ? console.error : console.info;
-  emit("[MAESTRO-GRAPH-METADATA]", { requestId, stage, ...detail });
+  emit("[MAESTRO-GRAPH-METADATA]", JSON.stringify({ requestId, stage, ...detail }));
 }
 function directoryForPersonalStore(directory: GraphServerDirectory): GraphServerDirectory {
   return { courtesyDigest: directory.courtesyDigest,

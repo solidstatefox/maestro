@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/034f1ca3ff10230f2bbe6fdcaae2f3a6ffd4e59f/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/6320349d8d91315e0aaca4ee087a804e196fb769/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/034f1ca3ff10230f2bbe6fdcaae2f3a6ffd4e59f/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/034f1ca3ff10230f2bbe6fdcaae2f3a6ffd4e59f> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/6320349d8d91315e0aaca4ee087a804e196fb769/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6320349d8d91315e0aaca4ee087a804e196fb769> .
 
-<https://maestro.openlinksw.com/source/file/034f1ca3ff10230f2bbe6fdcaae2f3a6ffd4e59f/src/lib/server-sparql-endpoint.ts> a schema:SoftwareSourceCode ;
-  schema:name "server-sparql-endpoint.ts" ;
-  maestro:sourcePath "src/lib/server-sparql-endpoint.ts" ;
+<https://maestro.openlinksw.com/source/file/6320349d8d91315e0aaca4ee087a804e196fb769/src/lib/client-personal-sparql.ts> a schema:SoftwareSourceCode ;
+  schema:name "client-personal-sparql.ts" ;
+  maestro:sourcePath "src/lib/client-personal-sparql.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/034f1ca3ff10230f2bbe6fdcaae2f3a6ffd4e59f> ;
-  maestro:sha256 "e1151e2babd42caa6985bf88939161de971a187b96b004553ef58329d8a503e7" ;
-  maestro:byteLength "6086"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "147"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/034f1ca3ff10230f2bbe6fdcaae2f3a6ffd4e59f/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6320349d8d91315e0aaca4ee087a804e196fb769> ;
+  maestro:sha256 "e5d8c52b87a03be63aeeaef8b9519e48f6089e5a12c8256e790cfe838d608b52" ;
+  maestro:byteLength "19756"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "231"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6320349d8d91315e0aaca4ee087a804e196fb769/lib> .
 
-<https://maestro.openlinksw.com/source/directory/034f1ca3ff10230f2bbe6fdcaae2f3a6ffd4e59f/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/034f1ca3ff10230f2bbe6fdcaae2f3a6ffd4e59f/src/lib/server-sparql-endpoint.ts> .
+<https://maestro.openlinksw.com/source/directory/6320349d8d91315e0aaca4ee087a804e196fb769/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/6320349d8d91315e0aaca4ee087a804e196fb769/src/lib/client-personal-sparql.ts> .

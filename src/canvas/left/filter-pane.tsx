@@ -166,6 +166,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
     setGraphsPage,
     setGroupByPropertyUri,
     setQueryAttribute,
+    setCategoriesTreeMode,
     setRoleWidgetStatuses,
     showClassResults,
     toggleClass,
@@ -199,7 +200,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
   const classTreeScope = `${workspace.accessController.getSnapshot().context.sessionKey}|${classPresentation.provider?.uri??""}|${queryTree.attributes.id??""}`;
   useEffect(() => {
     if (classPresentation.wantsClassTree && !categoriesTreeMode && !manualTreeOverride.current.has(classTreeScope)) {
-      setQueryAttribute("classTree", "true");
+      setCategoriesTreeMode(true);
     }
   }, [classPresentation.wantsClassTree, categoriesTreeMode, classTreeScope, setQueryAttribute]);
   const sortedGraphFacets = useMemo(() => [...graphFacets].sort((a, b) => {
@@ -214,7 +215,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
   const categoryDecorationAction=useFacetDecorationAction("class",RDF_TYPE_URI);
   const toggleCategoryTree=()=>{if(categoriesTreeMode)manualTreeOverride.current.add(classTreeScope);
     else manualTreeOverride.current.delete(classTreeScope);
-    setQueryAttribute("classTree",categoriesTreeMode?"false":"true");setExpandedCategoryNodes(new Set());setClassesPage(0);};
+    setCategoriesTreeMode(!categoriesTreeMode);setExpandedCategoryNodes(new Set());setClassesPage(0);};
   const toggleCategoryExpansion=()=>{if(categoryTreeParentKeys.length)setExpandedCategoryNodes(categoryTreeAllCollapsed?new Set(categoryTreeParentKeys):new Set());};
   const toggleCategoryGroup=()=>{if(isGroupByCategory){setGroupByPropertyUri("");setCentralTab("results");}
     else {setGroupByPropertyUri(`forward:${RDF_TYPE_URI}`);setCentralTab("groups");}};

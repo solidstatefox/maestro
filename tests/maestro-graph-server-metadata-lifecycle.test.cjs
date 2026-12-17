@@ -31,6 +31,7 @@ test("Sheet shows identified server version/build and does not mislabel GraphDB 
   assert.ok(sheet.includes("Identified graph server:"));
   assert.ok(sheet.includes("version not reported"));
   assert.ok(sheet.includes("Ontotext GraphDB was identified."));
+  assert.ok(sheet.includes("Identified QLever from server stats"));
   assert.ok(sheet.includes("GraphDB-specific reasoning capabilities have not been probed."));
 });
 

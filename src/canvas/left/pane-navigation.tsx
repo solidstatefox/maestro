@@ -185,6 +185,7 @@ function EmptyConfigureQueryButton({ workspace, direction }: {
       primaryTabLabel="XML"
       addr={queryTree.attributes.addr}
       extraQueries={tabs}
+      groupedActions={false}
       leadingActions={[
         ...(error ? [<ErrorDetails key="error" prefix={group} error={error} iconOnly buttonVariant="outline" buttonSize="icon-sm" className="h-7 w-7 shrink-0 justify-center" onRetry={() => retryMaestroComponent(direction === "property" ? "properties" : "roles")} />] : []),
         <KindMenuButton key="kind" value={selectedKind} availableKinds={availableKinds} onChange={setSelectedKind} />,

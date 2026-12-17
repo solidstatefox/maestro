@@ -106,8 +106,9 @@ function metadataDebug(requestId: string, stage: string, detail: Record<string, 
 }
 function directoryForPersonalStore(directory: GraphServerDirectory): GraphServerDirectory {
   // Hydra definitions are graph-server metadata, not user-local settings.
-  // Persist the complete directory shape to the Personal Graph Server and IndexedDB.
-  return directory;
+  // Keep them with courtesy entries, while Shared URLs remain browser-owned.
+  return { courtesyDigest: directory.courtesyDigest,
+    groups: Object.fromEntries(Object.entries(directory.groups).filter(([group]) => group !== "Shared")) };
 }
 
 /** IndexedDB is always read first. Only an IndexedDB miss falls back to the

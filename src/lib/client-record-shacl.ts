@@ -1,5 +1,5 @@
 "use client";
-import { GRAPH, resolveGraph } from "@/constants";
+import { getShaclPoliciesGraph } from "@/constants";
 /**
  * Standards-based SHACL Core validation for a specifically identified focus node.
  *
@@ -99,7 +99,7 @@ export async function readClientShaclShapeTriples(shapeUri: string, signal: Abor
   const identity = JSON.stringify([personalShaclCacheScope(ctx),ctx.base,shapeUri]);
   const key = cacheRevision || "shape-closure";
   return getOrLoadPolicyRegistry("policy",identity,key,async sharedSignal=>{
-    const shapesGraph = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`;
+    const shapesGraph = `${getShaclPoliciesGraph(ctx.base)}`;
     if (!goodIri(shapesGraph)) throw new Error("Invalid personal SHACL graph IRI.");
     const max = 5000;
     const sparql = `PREFIX sh: <${SH}> PREFIX rdf: <${RDF}>

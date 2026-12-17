@@ -3,7 +3,7 @@
  * graph import sequence and talks to the graph server using SPARQL Update.
  * The Next.js host never reads graph/ at request time or seeds user accounts. */
 import { SPARQL_UPDATE_MAX_BYTES } from "../constants";
-import { GRAPH, resolveGraph, type GraphKey } from "@/constants";
+import { GRAPH, getPersonalGraph, getBuilderGraph, getTensorGraph, type GraphKey } from "@/constants";
 import { personalContext, selectPersonal, updatePersonal, type PersonalRows, type PersonalTransportAuthority } from "@/lib/client-personal-sparql";
 import type { MaestroQueryScope } from "./app-lifecycle/query-view-ownership";
 import { invalidateClientStatusMachines } from "@/lib/status-machine-client";
@@ -65,7 +65,7 @@ function target(base:string,destination:string):string {
   // accepted only for externally authored immutable seed destinations.
   if(/^[a-z][a-z\d+.-]*:[^\s<>"{}|^`\\]+$/i.test(destination))return destination;
   if(!Object.values(GRAPH).includes(destination as GraphKey))throw new Error(`Unknown graph registry key: ${destination}`);
-  return resolveGraph(destination as GraphKey,base);
+  return getPersonalGraph(base, destination as GraphKey);
 }
 
 /** Static RDF is a browser resource, not an authenticated graph write.
@@ -177,7 +177,7 @@ async function prepareSeedFromAssets(graphPrefix:string,signal:AbortSignal|undef
     signal?.throwIfAborted();
     const graph=target(base,entry.destination);
     // Only distributed graph definitions are writable by this synchronizer.
-    if(![GRAPH.SHACL_POLICIES,GRAPH.ONTOLOGY_CACHE,GRAPH.STATE_MACHINES,GRAPH.OTC_TRANSCODERS,GRAPH.GRAPHS,GRAPH.BUILDER,GRAPH.TENSOR].some(key=>resolveGraph(key,base)===graph))throw new Error(`Unmanaged seed destination: ${graph}`);
+    if(![GRAPH.SHACL_POLICIES,GRAPH.ONTOLOGY_CACHE,GRAPH.STATE_MACHINES,GRAPH.OTC_TRANSCODERS,GRAPH.GRAPHS,GRAPH.BUILDER,GRAPH.TENSOR].some(key=>getPersonalGraph(base,key)===graph))throw new Error(`Unmanaged seed destination: ${graph}`);
     const triples=[...asset.triples];
     for(const resource of new Set(triples.filter(t=>t.predicate.value===RDF_TYPE&&t.object.value===MUI_PROVIDER&&t.subject.termType==="NamedNode").map(t=>t.subject.value)))
       triples.push({subject:{termType:"NamedNode",value:resource},predicate:{termType:"NamedNode",value:`${MUI_NS}implementationDigest`},object:{termType:"Literal",value:asset.digest}});
@@ -191,7 +191,7 @@ async function prepareSeedFromAssets(graphPrefix:string,signal:AbortSignal|undef
     // Force one builder-graph reconciliation after introducing obsolete-resource
     // cleanup; older seeders could advance the marker while leaving renamed
     // builder resources behind.
-    const strategy=graph===resolveGraph(GRAPH.BUILDER,base)?"managed-builder-resources-v2":"managed-definition-slots-v1";
+    const strategy=graph===getBuilderGraph(base)?"managed-builder-resources-v2":"managed-definition-slots-v1";
     desired.set(graph,await destinationSeedDigest(items,strategy));
   }
   const revision=await destinationSeedDigest([...desired].map(([file,digest])=>({file,digest})));
@@ -281,7 +281,7 @@ function desiredSeedIndex(plan:SeedPlan,graph:string):SeedIndex {
     }
   }
   if([...index.blank.keys()].some(b=>!reachable.has(b)))throw new Error("Distributed seed contains an unrooted blank-node definition.");
-  const managedSubjectPrefixes=graph===resolveGraph(GRAPH.BUILDER,plan.base)?[BUILDER_NS]:[];
+  const managedSubjectPrefixes=graph===getBuilderGraph(plan.base)?[BUILDER_NS]:[];
   return {...index,managedSubjectPrefixes};
 }
 /** Read a single complete response from the changed destination graph.
@@ -395,7 +395,7 @@ export async function seedPersonalGraphs(signal?:AbortSignal,prepared?:SeedPlan,
   signal?.throwIfAborted();
   const plan=prepared??await preparePersonalSeed(ctx.session.graphPrefix,signal);
   if(plan.base!==ctx.base)throw new Error("Seed plan belongs to another personal graph.");
-  if(authority==="view"&&(plan.desired.size!==1||!plan.desired.has(resolveGraph(GRAPH.TENSOR,plan.base))))throw new Error("View-scoped seed synchronization is restricted to the Tensor graph.");
+  if(authority==="view"&&(plan.desired.size!==1||!plan.desired.has(getTensorGraph(plan.base))))throw new Error("View-scoped seed synchronization is restricted to the Tensor graph.");
   const graphs=[...plan.desired.keys()];
   const rows=initialRows??await selectPersonal(plan.query,ctx,signal,seedSource,authority,scope);
   const existing=parseSeedDigests(rows,graphs);

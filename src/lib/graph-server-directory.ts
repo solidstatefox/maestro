@@ -3,7 +3,7 @@
 import { initializeMaestroStorage, maestroStorageGet, maestroStorageGetPersistent, maestroStorageSet, maestroStorageSetPersistent } from "@/lib/maestro-storage";
 import { GRAPH, resolveGraph } from "@/constants";
 import { personalContext, selectPersonal, updatePersonal } from "@/lib/client-personal-sparql";
-import type { EndpointOption } from "@/canvas/top/appbar";
+import type { EndpointOption, EndpointUrlParameters } from "@/canvas/top/appbar";
 
 /** Browser-owned directory: each group owns its servers. Shared is never
  * replaced by a courtesy seed-list refresh, login, or logout. */
@@ -25,6 +25,21 @@ export function validGraphServerUrl(input: string): string | null {
 function sharedEndpoint(url: string): EndpointOption {
   return { id: `shared:${encodeURIComponent(url)}`, label: url, url, group: "Shared" };
 }
+function normalizeUrlParameters(value: unknown): EndpointUrlParameters | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const source = value as Partial<EndpointUrlParameters>;
+  if (typeof source.template !== "string" || !Array.isArray(source.mappings) ||
+      !source.values || typeof source.values !== "object" || Array.isArray(source.values)) return undefined;
+  const mappings = source.mappings.filter((item): item is EndpointUrlParameters["mappings"][number] =>
+    !!item && typeof item.variable === "string" && /^[A-Za-z][A-Za-z0-9._~-]*$/.test(item.variable) &&
+    typeof item.property === "string" && /^https?:\/\//i.test(item.property) &&
+    typeof item.required === "boolean" && typeof item.defaultValue === "string");
+  if (!mappings.length) return undefined;
+  const values = Object.fromEntries(mappings.map(item => [item.variable,
+    typeof source.values?.[item.variable] === "string" ? source.values[item.variable] : item.defaultValue]));
+  return { template: source.template, mappings, values };
+}
+
 export function parseGraphServerDirectory(raw: string | null): GraphServerDirectory {
   if (!raw) return { courtesyDigest: "", groups: { Shared: [] } };
   try {
@@ -40,10 +55,11 @@ export function parseGraphServerDirectory(raw: string | null): GraphServerDirect
         const url = validGraphServerUrl(item.url);
         if (!url || seen.has(url)) continue;
         seen.add(url);
-        if (group === "Shared") groups[group].push(sharedEndpoint(url));
+        const urlParameters = normalizeUrlParameters(item.urlParameters);
+        if (group === "Shared") groups[group].push({ ...sharedEndpoint(url), ...(urlParameters ? { urlParameters } : {}) });
         else groups[group].push({ id: typeof item.id === "string" && item.id ? item.id : `courtesy:${encodeURIComponent(url)}`,
           label: typeof item.label === "string" && item.label ? item.label : url, url, group,
-          schemeInferred: item.schemeInferred === true });
+          schemeInferred: item.schemeInferred === true, ...(urlParameters ? { urlParameters } : {}) });
       }
     }
     return { courtesyDigest: typeof source.courtesyDigest === "string" ? source.courtesyDigest : "", groups };
@@ -65,6 +81,7 @@ export function collectSharedGraphServer(url: string): GraphServerDirectory {
 /** Construct the courtesy snapshot without writing either persistence tier. */
 function buildCourtesyGraphServerDirectory(digest: string, entries: readonly EndpointOption[],
   previous = readGraphServerDirectory()): GraphServerDirectory {
+  const previousEntries = Object.values(previous.groups).flat();
   if (!/^sha256:[a-f0-9]{64}$/.test(digest)) throw new Error("Invalid graph-server courtesy-list digest.");
   const groups: Record<string, EndpointOption[]> = { Shared: [...previous.groups.Shared] };
   for (const item of entries) {
@@ -72,7 +89,9 @@ function buildCourtesyGraphServerDirectory(digest: string, entries: readonly End
     const url = validGraphServerUrl(item.url);
     if (!url) continue;
     const group = item.group && item.group !== "Shared" && item.group !== "__proto__" && item.group !== "constructor" ? item.group : "Endpoints";
-    (groups[group] ??= []).push({ ...item, url, group });
+    const previousEntry = previousEntries.find(entry => entry.url === url);
+    (groups[group] ??= []).push({ ...item, url, group,
+      ...(previousEntry?.urlParameters ? { urlParameters: previousEntry.urlParameters } : {}) });
   }
   return { courtesyDigest: digest, groups };
 }
@@ -305,6 +324,25 @@ export async function persistCourtesyGraphServers(digest: string, entries: reado
   metadataDebug(requestId, "persistence.complete", { digest, personalPersisted, indexedDbPersisted });
   return next;
 }
+/** Store Hydra definitions and user values on the graph-server directory record itself. */
+export async function updateGraphServerUrlParameters(endpoint: string, value: EndpointUrlParameters): Promise<boolean> {
+  const normalized = validGraphServerUrl(endpoint);
+  if (!normalized) return false;
+  await initializeMaestroStorage();
+  const raw = await maestroStorageGetPersistent(GRAPH_SERVER_DIRECTORY_KEY);
+  const directory = parseGraphServerDirectory(raw ?? maestroStorageGet(GRAPH_SERVER_DIRECTORY_KEY));
+  let found = false;
+  const groups = Object.fromEntries(Object.entries(directory.groups).map(([group, entries]) => [group, entries.map(entry => {
+    if (entry.url !== normalized) return entry;
+    found = true;
+    return { ...entry, urlParameters: value };
+  })]));
+  if (!found) return false;
+  const next = { ...directory, groups };
+  await maestroStorageSetPersistent(GRAPH_SERVER_DIRECTORY_KEY, JSON.stringify(next));
+  return true;
+}
+
 export function flattenGraphServerDirectory(directory: GraphServerDirectory): EndpointOption[] {
   const rows: EndpointOption[] = [];
   const seen = new Set<string>();

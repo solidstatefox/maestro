@@ -673,23 +673,30 @@ async function handlePost(request: Request) {
       if (!response.ok) return NextResponse.json({error:"GraphDB SYSINFO HTTP "+response.status,details:sanitizeUpstreamDiagnostic(responseText,Infinity)}, {status:response.status,headers});
       return NextResponse.json({graphResult:responseText,contentType:response.headers.get("content-type") ?? ""},{headers});
     }
-    // QLever's documented stats command is one unauthenticated GET on the configured endpoint.
-    if (body?.qleverStats === true) {
-      if (body.query !== undefined || body.update !== undefined) return NextResponse.json({error:"QLever stats probe does not accept a query or update."},{status:400,headers:{"Cache-Control":"no-store"}});
-      const statsUrl = new URL(fctEndpoint);
-      const credentialQuery = [...statsUrl.searchParams.keys()].some(key => /^(?:access_token|token|api[_-]?key|key)$/i.test(key));
-      if (statsUrl.username || statsUrl.password || credentialQuery)
+    // QLever identity is established by its documented, QLever-specific
+    // result media type. WDQS v2 proxies expose this on the /sparql route;
+    // cmd=stats is not part of that proxy API.
+    if (body?.qleverProbe === true) {
+      const query = typeof body.query === "string" ? body.query.trim() : "";
+      const expected = "SELECT * WHERE { ?s ?p ?o } LIMIT 1";
+      if (query !== expected || body.update !== undefined)
+        return NextResponse.json({error:"QLever identity probe requires the exact bounded read-only SELECT."},{status:400,headers:{"Cache-Control":"no-store"}});
+      const probeUrl = new URL(fctEndpoint);
+      const credentialQuery = [...probeUrl.searchParams.keys()].some(key => /^(?:access_token|token|api[_-]?key|key)$/i.test(key));
+      if (probeUrl.username || probeUrl.password || credentialQuery)
         return NextResponse.json({error:"QLever identity probing does not forward endpoint credentials or access tokens."},{status:400,headers:{"Cache-Control":"no-store"}});
-      statsUrl.searchParams.set("cmd", "stats");
-      await checkGraphServerDestination(statsUrl.toString());
+      await checkGraphServerDestination(probeUrl.toString());
       const deadline = AbortSignal.timeout(10000); const signal = request.signal ? AbortSignal.any([request.signal, deadline]) : deadline;
-      const result = await withGraphServerSlot(statsUrl.toString(), "initialization", signal, () => withUpstreamTransport(async () => {
-        const response = await fetch(statsUrl, { method:"GET", headers:{Accept:"application/json", "User-Agent":"Maestro (https://github.com/solidstatefox/maestro)"}, cache:"no-store", redirect:"manual", signal });
-        const responseText = await readBoundedSparqlResponse(response, 64 * 1024); return { responseText, response };
+      const result = await withGraphServerSlot(probeUrl.toString(), "initialization", signal, () => withUpstreamTransport(async () => {
+        const response = await fetch(probeUrl, { method:"POST",
+          headers:{"Content-Type":"application/sparql-query",Accept:"application/qlever-results+json","User-Agent":"Maestro (https://github.com/solidstatefox/maestro)"},
+          body:expected, cache:"no-store", redirect:"manual", signal });
+        const responseText = await readBoundedSparqlResponse(response, 64 * 1024); return {responseText,response};
       }, signal));
-      if (result.responseText === null) return NextResponse.json({error:"QLever stats response exceeded the 64 KiB probe limit."},{status:413,headers:{"Cache-Control":"no-store"}});
-      if (!result.response.ok) return NextResponse.json({error:`QLever stats HTTP ${result.response.status}`},{status:result.response.status,headers:{"Cache-Control":"no-store"}});
-      return NextResponse.json({stats:result.responseText},{headers:{"Cache-Control":"no-store"}});
+      if (result.responseText === null) return NextResponse.json({error:"QLever identity response exceeded the 64 KiB probe limit."},{status:413,headers:{"Cache-Control":"no-store"}});
+      const headers = {"Cache-Control":"no-store", ...sparqlResponseHeaders(result.response,false)};
+      if (!result.response.ok) return NextResponse.json({error:`QLever probe HTTP ${result.response.status}`,details:sanitizeUpstreamDiagnostic(result.responseText,4000)},{status:result.response.status,headers});
+      return NextResponse.json({qleverResult:result.responseText,contentType:result.response.headers.get("content-type") ?? ""},{headers});
     }
 
     // Generic read-only SPARQL transport. Used for diagnostics that cannot be

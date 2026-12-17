@@ -22,13 +22,20 @@ export function GraphServerUrlParametersButton({ endpoint, label }: { endpoint: 
     setSettings(null);
     setOpen(false);
     setError("");
+    // The IndexedDB directory is the visibility gate: never render a control
+    // from metadata that has not been committed to the browser-owned record.
+    void readGraphServerUrlParameterSettings(endpoint)
+      .then(saved => { if (active && saved?.mappings.length) setSettings(saved); })
+      .catch(() => { /* Unavailable IndexedDB means no button. */ });
+    // Discover/refresh the Hydra mapping and commit it to the directory. The
+    // second read reveals the button only after that IndexedDB write succeeds.
     void loadGraphServerUrlParameterTemplate(endpoint, controller.signal, { tab: "view", ribbon: "perspectives" })
       .then(async template => {
         if (!active || !template || !template.mappings.length) return;
         const saved = await readGraphServerUrlParameterSettings(endpoint);
         if (active && saved) setSettings(saved);
       })
-      .catch(() => { /* No metadata or unavailable personal store means no button. */ });
+      .catch(() => { /* No Hydra metadata or unavailable personal store means no new button. */ });
     return () => { active = false; controller.abort(); };
   }, [endpoint]);
 

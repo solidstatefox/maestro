@@ -44,6 +44,7 @@ import { canonicalQueryIdentityXml } from "@/lib/query-identity";
 import { AuthType, clearPersonalAuthSession, graphForPrefix } from "@/lib/personal-auth";
 import { ALL_GRAPHS } from "@/lib/graph-address-mode";
 import { graphServerUrlMatches } from "@/lib/graph-server-health";
+import { GraphServerUrlParametersButton } from "@/canvas/top/graph-server-url-parameters-button";
 
 import { Button } from "@/components/ui/button";
 import { noteMaestroClipboardCopy } from "@/lib/recent-clipboard";
@@ -803,6 +804,9 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                         ))}
                       </DropdownMenuContent>
                     </DropdownMenu>}
+                {workspace.accessCapabilities.canUsePersonalStore && activeGraphServer && (
+                  <GraphServerUrlParametersButton endpoint={activeGraphServer.url} label={activeGraphServer.label} />
+                )}
                 <Tooltip>
                   <TooltipTrigger render={
                     <Toggle

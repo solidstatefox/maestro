@@ -1275,32 +1275,30 @@ async function handlePost(request: Request) {
         liveEndpoint: endpoint.url, executionEndpoint,
         defaultStatusAddr: `${getPersonalStatusGraph(request)}@${executionEndpoint}`,
       } : undefined;
-      // Keep the provider's timeout on the actual Virtuoso request URL,
-      // not only in the POST form, so public front-ends do not silently
-      // execute the default 10-second budget. Scope this to predicate analytics.
-      const analyticsSparqlEndpoint = predicateAnalyticsEndpointWithTimeout(executionEndpoint, compiled.timeoutMs);
+      // The shared RDF-driven URL builder applies the declared timeout parameter.
       const build = async (signal: AbortSignal): Promise<TracedPredicateAnalysis> => {
         const queryTrace: PredicateQueryTraceEntry[] = [];
         try {
         const requireIncidencePage = async (query: string, phase: PredicateUpstreamPhase = "incidence"): Promise<SparqlJsonResults> => {
           signal.throwIfAborted();
-          queryTrace.push({label:phase,query,language:"sparql",endpoint:analyticsSparqlEndpoint});
+          const traceIndex = queryTrace.push({label:phase,query,language:"sparql",endpoint:executionEndpoint}) - 1;
           let upstream: Awaited<ReturnType<typeof executeSparql>>;
           // Do not interleave cached pages from separate source snapshots.
-          try { upstream = await executeSparql(analyticsSparqlEndpoint, query, undefined, compiled.timeoutMs, signal, true, restoredViewPriority(request)); }
+          try { upstream = await executeSparql(executionEndpoint, query, undefined, compiled.timeoutMs, signal, true, restoredViewPriority(request)); }
           catch (cause) {
             if (signal.aborted) throw cause;
             const detail = describeUpstreamError(cause);
             throw new PredicateAnalyticsQueryError(`Predicate analysis ${phase} transport failed before the graph server returned an HTTP response: ${detail}`,
               /timed? out|timeout|abort/i.test(detail) ? 504 : 502);
           }
+          queryTrace[traceIndex] = { ...queryTrace[traceIndex], endpoint: upstream.url };
           const interrupted = upstream.response.status === 206 || isVirtuosoAnytime(upstream.response, upstream.text);
           if (interrupted || upstream.response.status !== 200)
             throw predicateAnalyticsUpstreamFailure({phase, response: upstream.response,
-              body: upstream.text, query, endpoint: analyticsSparqlEndpoint});
+              body: upstream.text, query, endpoint: executionEndpoint});
           const data = parseResults(upstream.text);
           if (!data) throw predicateAnalyticsUpstreamFailure({phase, response: upstream.response,
-            body: upstream.text, query, endpoint: analyticsSparqlEndpoint,
+            body: upstream.text, query, endpoint: executionEndpoint,
             proxyStatus: 502, explanation: "Invalid SPARQL Results JSON returned by graph server"});
           return data;
         };

@@ -8,7 +8,7 @@ import { maestroStorageGetPersistent, maestroStorageSetPersistent } from "@/lib/
 import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";
 import { deflate, inflate } from "pako";
 import { forgetGraphServerCompilerProfile, rememberGraphServerCompilerProfile } from "./graph-server-compiler-profile-cache";
-import { parseGraphDbSysInfo, parseQleverStats } from "./graph-server-identification";
+import { parseGraphDbSysInfo, parseQleverResults } from "./graph-server-identification";
 import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";
 import { VIRTUOSO_INFERENCE_RULE_CANDIDATES } from "./virtuoso-inference-candidates";
 export { VIRTUOSO_INFERENCE_RULE_CANDIDATES } from "./virtuoso-inference-candidates";

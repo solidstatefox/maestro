@@ -367,9 +367,9 @@ function seedDataUpdates(graph:string,verb:"INSERT"|"DELETE",units:readonly Trip
   for(const unit of units){
     if(verb==="DELETE"&&unit.some(t=>t.subject.termType==="BlankNode"||t.object.termType==="BlankNode"))throw new Error("Cannot delete response-local blank node labels.");
     const line=unit.map(t=>`${term(t.subject)} ${term(t.predicate)} ${term(t.object)} .`).join("\n"),bytes=encoder.encode(line).byteLength,unitLines=unit.length;
-    if(unitLines>maxLines)throw new Error(`Managed RDF atomic unit exceeds SPARQL line limit (${unitLines} lines; maximum ${maxLines}).`);
+    if(unitLines+2>maxLines)throw new Error(`Managed RDF atomic unit exceeds SPARQL line limit (${unitLines+2} lines including update syntax; maximum ${maxLines}).`);
     if(overhead+bytes>limit)throw new Error(`Managed RDF update exceeds atomic SPARQL limit (${overhead+bytes} UTF-8 bytes; maximum ${limit}).`);
-    if(lineCount+unitLines>maxLines||size+bytes+(lines.length?1:0)>limit)flush();
+    if(lineCount+unitLines+2>maxLines||size+bytes+(lines.length?1:0)>limit)flush();
     size+=bytes+(lines.length?1:0);lineCount+=unitLines;lines.push(line);
   }
   flush();return updates;

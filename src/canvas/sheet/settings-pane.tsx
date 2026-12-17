@@ -143,10 +143,6 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
     : workspace.fctEndpoints.find(endpoint => endpoint.id === workspace.selectedEndpointId) ?? null;
   const graphMetadataEndpoint = selectedGraphServer?.url?.trim() || liveGraphServerUrl;
   const { timersEnabled, setTimersEnabled } = useBrowserTimerSettings();
-  const [graphServerUrlParameters, setGraphServerUrlParameters] = useState<GraphServerUrlParameterSettings | null>(null);
-  const [graphServerUrlParametersOpen, setGraphServerUrlParametersOpen] = useState(false);
-  const [graphServerUrlParametersDraft, setGraphServerUrlParametersDraft] = useState<Record<string,string>>({});
-  const [graphServerUrlParametersError, setGraphServerUrlParametersError] = useState("");
   const [discoveredGraphMetadata, setDiscoveredGraphMetadata] = useState<GraphServerMetadata | null>(null);
   const [graphMetadataStatus, setGraphMetadataStatus] = useState<"idle" | "loading" | "ready" | "failed">("idle");
   const [graphMetadataPhase, setGraphMetadataPhase] = useState("Preparing metadata discovery");

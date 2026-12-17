@@ -328,7 +328,11 @@ async function resolveFctLabels(
 type ExecutedSparql = { response: Response; text: string; key: string; url: string };
 
 async function executeSparql(endpoint: string, query: string, accept = "application/sparql-results+json, application/json;q=0.9", timeoutMs = 20000, requestSignal?: AbortSignal, bypassCache = false, priorityOverride?: QueryPriority, request?: Request, urlParameterTimeoutMs?: number): Promise<ExecutedSparql> {
-  const key = queryCacheKey("sparql", endpoint, `${accept}\\u0000${timeoutMs}\\u0000${query}`);
+  const requestedTimeout = Number(request?.headers.get("x-maestro-query-timeout-ms"));
+  const headerTimeoutMs = Number.isInteger(requestedTimeout) && requestedTimeout >= 1000 && requestedTimeout <= 120000
+    ? requestedTimeout : undefined;
+  const effectiveUrlParameterTimeoutMs = urlParameterTimeoutMs ?? headerTimeoutMs;
+  const key = queryCacheKey("sparql", endpoint, `${accept}\\u0000${timeoutMs}\\u0000${effectiveUrlParameterTimeoutMs ?? ""}\\u0000${query}`);
   const cached = bypassCache ? undefined : getQueryCache<string>(key);
   if (cached !== undefined) {
     return {
@@ -340,11 +344,8 @@ async function executeSparql(endpoint: string, query: string, accept = "applicat
       text: cached, key, url: endpoint,
     };
   }
-  const requestedTimeout = Number(request?.headers.get("x-maestro-query-timeout-ms"));
-  const headerTimeoutMs = Number.isInteger(requestedTimeout) && requestedTimeout >= 1000 && requestedTimeout <= 120000
-    ? requestedTimeout : undefined;
   const result = await executeGraphServerSparql({
-    endpoint, query, accept, timeoutMs, urlParameterTimeoutMs: urlParameterTimeoutMs ?? headerTimeoutMs,
+    endpoint, query, accept, timeoutMs, urlParameterTimeoutMs: effectiveUrlParameterTimeoutMs,
     signal: requestSignal, priority: priorityOverride, request,
     // RDF Hydra metadata, not this route, defines endpoint timeout parameters.
     localTimeout: false,
@@ -1474,7 +1475,7 @@ async function handlePost(request: Request) {
       // A literal Record can be returned promptly without a second network
       // query merely to decorate the subjects of its incoming Roles.
       const labels = partial || compiled.describeLiteral || compiled.describeExpanded ? new Map<string, string>()
-        : await resolveFctLabels(endpoint.url, bindings, labelAcceptLanguage, compiled.timeoutMs, request.signal, undefined, restoredViewPriority(request));
+        : await resolveFctLabels(endpoint.url, bindings, labelAcceptLanguage, compiled.timeoutMs, request.signal, undefined, restoredViewPriority(request), request, compiled.timeoutMs);
       const labelFor = (term: SparqlBindingTerm | undefined) => term?.type === "uri" ? labels.get(term.value) : undefined;
       const subjectAttrs = (term: SparqlBindingTerm | undefined): Record<string, string> => {
         if (term?.type !== "uri") return {};

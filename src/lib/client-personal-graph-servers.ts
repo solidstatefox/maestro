@@ -5,8 +5,8 @@ import { GRAPH, resolveGraph } from "@/constants";
 import { personalContext, selectPersonal, updatePersonal, type PersonalTransportAuthority } from "@/lib/client-personal-sparql";
 import { updateSessionSnapshot } from "@/lib/client-digest-session";
 import { personalReadEndpoint } from "@/lib/personal-auth";
-import { validGraphServerUrl } from "@/lib/graph-server-directory";
-import type { EndpointOption } from "@/canvas/top/appbar";
+import { parseGraphServerDirectory, validGraphServerUrl } from "@/lib/graph-server-directory";
+import type { EndpointOption, EndpointUrlParameters } from "@/canvas/top/appbar";
 
 export const PERSONAL_SERVERS_CHANGED = "maestro:personal-graph-servers-changed";
 export const PERSONAL_SERVER_TYPE = "gttp://ggg.maestro.ecosys/ns/ui#PersonalGraphServer";
@@ -19,7 +19,7 @@ const DCT_PART = "http://purl.org/dc/terms/isPartOf";
 const SKOS_COLLECTION = "http://www.w3.org/2004/02/skos/core#Collection";
 const iri = (s: string) => `<${s}>`;
 const literal = (s: string) => JSON.stringify(s);
-export type PersonalGraphServer = { uri: string; label: string; url: string; description: string; isPersonal: boolean; group?: string };
+export type PersonalGraphServer = { uri: string; label: string; url: string; description: string; isPersonal: boolean; group?: string; urlParameters?: EndpointUrlParameters };
 function graphNames(base: string) {
   return { graph: `${resolveGraph(GRAPH.GRAPH_SERVERS, base)}`, group: `${resolveGraph(GRAPH.GRAPH_SERVERS, base)}#personal`, entries: `${resolveGraph(GRAPH.GRAPH_SERVERS, base)}#entries` };
 }
@@ -120,13 +120,28 @@ async function refreshPersonalGraphServers(session:Awaited<ReturnType<typeof per
 }
 async function fetchPersonalGraphServers(ctx:Awaited<ReturnType<typeof personalContext>>,signal?:AbortSignal,authority:PersonalTransportAuthority="view"):Promise<PersonalGraphServer[]> {
   const names = graphNames(ctx.base);
-  const rows = await selectPersonal(`SELECT DISTINCT ?server ?url ?label ?description ?type ?group ?groupLabel WHERE { GRAPH ${iri(names.graph)} {
+  const rows = await selectPersonal(`SELECT DISTINCT ?server ?url ?label ?description ?type ?group ?groupLabel ?directoryJson ?directoryDigest WHERE { GRAPH ${iri(names.graph)} {
     ?server ${iri(RDF_TYPE)} ${iri(SCHEMA_ENTRYPOINT)} ; ${iri(SCHEMA_URL)} ?url .
+    OPTIONAL { ${iri(`${names.graph}#courtesy-directory`)} ${iri("urn:maestro:graph-server:directory")} ?directoryJson ; ${iri("urn:maestro:graph-server:directoryDigest")} ?directoryDigest . }
     OPTIONAL { ?server ${iri(RDFS_LABEL)} ?label }
     OPTIONAL { ?server ${iri(SCHEMA_DESCRIPTION)} ?description }
     OPTIONAL { ?server ${iri(RDF_TYPE)} ?type . FILTER(?type = ${iri(PERSONAL_SERVER_TYPE)}) }
     OPTIONAL { ?server ${iri(DCT_PART)} ?group . ?group ${iri(RDFS_LABEL)} ?groupLabel }
   } } ORDER BY ?label ?server ?group LIMIT 500`, ctx, signal, "urn:maestro:component:graph-servers",authority,{tab:"personal",ribbon:"session"});
+  // Hydra IriTemplate metadata is stored in the graph-server directory literal
+  // in this same gs graph. Join it by endpoint URL into the session snapshot.
+  const directoryRow = rows.find(row => typeof row.directoryJson?.value === "string" && typeof row.directoryDigest?.value === "string");
+  const urlParametersByUrl = new Map<string, EndpointUrlParameters>();
+  if (directoryRow) {
+    const directory = parseGraphServerDirectory(directoryRow.directoryJson!.value!);
+    const digest = directoryRow.directoryDigest!.value!;
+    if (/^sha256:[a-f0-9]{64}$/.test(digest) && directory.courtesyDigest === digest) {
+      for (const [group, entries] of Object.entries(directory.groups)) {
+        if (group === "Shared") continue;
+        for (const entry of entries) if (entry.urlParameters) urlParametersByUrl.set(entry.url, entry.urlParameters);
+      }
+    }
+  }
   const deduplicated = new Map<string, PersonalGraphServer>();
   for (const row of rows) {
     const uri = row.server?.value ?? "", url = validGraphServerUrl(row.url?.value ?? "");
@@ -134,9 +149,11 @@ async function fetchPersonalGraphServers(ctx:Awaited<ReturnType<typeof personalC
     const previous = deduplicated.get(uri);
     let group=previous?.group;
     try { if(!group && row.groupLabel?.value)group=normalizeGraphServerGroup(row.groupLabel.value); } catch {/* ignore malformed RDF */}
+    const urlParameters = previous?.urlParameters ?? urlParametersByUrl.get(url);
     deduplicated.set(uri, { uri, url, group, label: previous?.label || row.label?.value || url,
       description: previous?.description || row.description?.value || "",
-      isPersonal: Boolean(previous?.isPersonal || row.type?.value === PERSONAL_SERVER_TYPE) });
+      isPersonal: Boolean(previous?.isPersonal || row.type?.value === PERSONAL_SERVER_TYPE),
+      ...(urlParameters ? { urlParameters } : {}) });
   }
   return [...deduplicated.values()];
 }
@@ -152,5 +169,6 @@ export async function deletePersonalGraphServer(subject: string): Promise<void> 
 }
 export function asEndpointOption(entry: PersonalGraphServer): EndpointOption {
   return { id: `personal:${encodeURIComponent(entry.url)}`, label: entry.label, url: entry.url, isPersonal: entry.isPersonal,
-    group: entry.group || (entry.isPersonal ? "Personal Servers" : "Graph Servers") };
+    group: entry.group || (entry.isPersonal ? "Personal Servers" : "Graph Servers"),
+    ...(entry.urlParameters ? { urlParameters: entry.urlParameters } : {}) };
 }

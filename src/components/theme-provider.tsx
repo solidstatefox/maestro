@@ -24,6 +24,7 @@ type MaestroThemeContextValue = {
   visualTheme: MaestroVisualTheme;
   setVisualTheme: (theme: MaestroVisualTheme) => void;
   colorMode: MaestroColorMode;
+  resolvedColorMode: "light" | "dark";
   setColorMode: (mode: MaestroColorMode) => void;
 };
 const MaestroThemeContext = createContext<MaestroThemeContextValue | null>(null);
@@ -36,11 +37,14 @@ export function useMaestroVisualTheme() {
 export function useMaestroColorMode() {
   const context = useContext(MaestroThemeContext);
   if (!context) throw new Error("useMaestroColorMode must be used within ThemeProvider");
-  return { colorMode: context.colorMode, setColorMode: context.setColorMode };
+  return { colorMode: context.colorMode, resolvedColorMode: context.resolvedColorMode, setColorMode: context.setColorMode };
 }
 
+function resolveColorMode(mode: MaestroColorMode): "light" | "dark" {
+  return mode === "dark" || (mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
+}
 function applyColorMode(mode: MaestroColorMode): void {
-  const dark = mode === "dark" || (mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const dark = resolveColorMode(mode) === "dark";
   const root = document.documentElement;
   root.classList.toggle("dark", dark);
   root.style.colorScheme = dark ? "dark" : "light";
@@ -50,10 +54,11 @@ function applyColorMode(mode: MaestroColorMode): void {
  * these same values to the document; this component restores React state only.
  */
 function ThemeSettingsRestorer({
-  setVisualThemeState, setColorModeState, setReady,
+  setVisualThemeState, setColorModeState, setResolvedColorMode, setReady,
 }: {
   setVisualThemeState: (theme: MaestroVisualTheme) => void;
   setColorModeState: (mode: MaestroColorMode) => void;
+  setResolvedColorMode: (mode: "light" | "dark") => void;
   setReady: (ready: boolean) => void;
 }) {
   useEffect(() => {
@@ -63,12 +68,15 @@ function ThemeSettingsRestorer({
       void initializeMaestroStorage().then(() => {
         const storedVisual = maestroStorageGet(MAESTRO_VISUAL_THEME_STORAGE_KEY);
         const storedMode = maestroStorageGet(COLOR_MODE_STORAGE_KEY);
+        const mode = isMaestroColorMode(storedMode) ? storedMode : "dark";
         setVisualThemeState(isMaestroVisualTheme(storedVisual) ? storedVisual : "moxie");
-        setColorModeState(isMaestroColorMode(storedMode) ? storedMode : "dark");
+        setColorModeState(mode);
+        setResolvedColorMode(resolveColorMode(mode));
         setReady(true);
       }).catch(() => {
         setVisualThemeState("moxie");
         setColorModeState("dark");
+        setResolvedColorMode("dark");
         setReady(true);
       }).finally(() => {
         markThemeSettingsRestored();
@@ -80,13 +88,14 @@ function ThemeSettingsRestorer({
     } else {
       window.addEventListener("maestro-theme-bootstrap-ready", restoreFromIndexedDb, { once: true });
     }
-  }, [setColorModeState, setReady, setVisualThemeState]);
+  }, [setColorModeState, setResolvedColorMode, setReady, setVisualThemeState]);
   return null;
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [visualTheme, setVisualThemeState] = useState<MaestroVisualTheme>("moxie");
   const [colorMode, setColorModeState] = useState<MaestroColorMode>("dark");
+  const [resolvedColorMode, setResolvedColorMode] = useState<"light" | "dark">("dark");
   const [ready, setReady] = useState(false);
 
   const setVisualTheme = useCallback((next: MaestroVisualTheme) => {
@@ -97,6 +106,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const setColorMode = useCallback((next: MaestroColorMode) => {
     if (!isMaestroColorMode(next)) return;
     setColorModeState(next);
+    setResolvedColorMode(resolveColorMode(next));
     applyColorMode(next);
     maestroStorageSet(COLOR_MODE_STORAGE_KEY, next);
   }, []);
@@ -106,20 +116,23 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!ready) return;
     const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const apply = () => applyColorMode(colorMode);
+    const apply = () => {
+      applyColorMode(colorMode);
+      setResolvedColorMode(resolveColorMode(colorMode));
+    };
     apply();
     if (colorMode !== "system") return;
     media.addEventListener("change", apply);
     return () => media.removeEventListener("change", apply);
   }, [colorMode, ready]);
 
-  const contextValue = useMemo(() => ({ visualTheme, setVisualTheme, colorMode, setColorMode }),
-    [visualTheme, setVisualTheme, colorMode, setColorMode]);
+  const contextValue = useMemo(() => ({ visualTheme, setVisualTheme, colorMode, resolvedColorMode, setColorMode }),
+    [visualTheme, setVisualTheme, colorMode, resolvedColorMode, setColorMode]);
 
   return (
     <MaestroThemeContext.Provider value={contextValue}>
       <ThemeSettingsRestorer setVisualThemeState={setVisualThemeState}
-        setColorModeState={setColorModeState} setReady={setReady} />
+        setColorModeState={setColorModeState} setResolvedColorMode={setResolvedColorMode} setReady={setReady} />
       {children}
     </MaestroThemeContext.Provider>
   );

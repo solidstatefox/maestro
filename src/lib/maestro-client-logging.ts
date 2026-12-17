@@ -12,7 +12,7 @@ export type BrowserLogLevel = "trace" | "debug" | "info" | "warn" | "error" | "f
 const logger = pino({
   name: "maestro-browser",
   level: "silent",
-  browser: { asObject: true },
+  browser: { asObject: false },
 });
 let enabled = false;
 let logLevel: BrowserLogLevel = "debug";

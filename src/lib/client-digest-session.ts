@@ -10,6 +10,16 @@ import type { BootstrapBinding, BootstrapButton } from "./client-auth-bootstrap"
 
 import type { PersonalGraphServer } from "./client-personal-graph-servers";
 export type SessionKind = {id:string;pattern:string};
+function validServerUrlParameters(value: unknown): boolean {
+  if (value === undefined) return true;
+  if (!value || typeof value !== "object") return false;
+  const parameters = value as { template?: unknown; mappings?: unknown };
+  return typeof parameters.template === "string" && Array.isArray(parameters.mappings) && parameters.mappings.length > 0 &&
+    parameters.mappings.every(mapping => !!mapping && typeof mapping === "object" &&
+      typeof mapping.variable === "string" && /^[A-Za-z][A-Za-z0-9._~-]*$/.test(mapping.variable) &&
+      typeof mapping.property === "string" && /^[A-Za-z][A-Za-z0-9+.-]*:/.test(mapping.property) &&
+      typeof mapping.required === "boolean" && typeof mapping.defaultValue === "string");
+}
 export type SessionSnapshot = {
   bindings:BootstrapBinding[]; kinds:SessionKind[]; servers:PersonalGraphServer[];
   buttons?:BootstrapButton[]; completedAt:number; seedRevision:string;
@@ -327,7 +337,7 @@ export async function readSessionHydration(session:PersonalAuthSession):Promise<
   if(snapshot!==undefined && (!snapshot || !Number.isFinite(snapshot.completedAt) ||
       !Array.isArray(snapshot.bindings) || !snapshot.bindings.some(row=>row?.section?.value==="probe") ||
       !Array.isArray(snapshot.kinds) || !snapshot.kinds.length || !snapshot.kinds.every(row=>typeof row?.id==="string" && typeof row?.pattern==="string") ||
-      !Array.isArray(snapshot.servers) || !snapshot.servers.every(row=>typeof row?.uri==="string" && typeof row?.url==="string" && typeof row?.label==="string" && typeof row?.description==="string" && typeof row?.isPersonal==="boolean") ||
+      !Array.isArray(snapshot.servers) || !snapshot.servers.every(row=>typeof row?.uri==="string" && typeof row?.url==="string" && typeof row?.label==="string" && typeof row?.description==="string" && typeof row?.isPersonal==="boolean" && validServerUrlParameters(row?.urlParameters)) ||
       (snapshot.buttons!==undefined && (!Array.isArray(snapshot.buttons) || !snapshot.buttons.every(row=>[row?.uri,row?.action,row?.icon,row?.tooltip,row?.url].every(value=>typeof value==="string"))))))
     return {httpOutcome:record.httpOutcome};
   return {snapshot,httpOutcome:record.httpOutcome};

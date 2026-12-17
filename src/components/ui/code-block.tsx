@@ -6,8 +6,7 @@ import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lin
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { HighlightStyle, StreamLanguage, syntaxHighlighting } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
-import { useTheme } from "next-themes";
-import { useMaestroVisualTheme } from "@/components/theme-provider";
+import { useMaestroColorMode, useMaestroVisualTheme } from "@/components/theme-provider";
 import { sparql } from "@codemirror/legacy-modes/mode/sparql";
 import { stex } from "@codemirror/legacy-modes/mode/stex";
 import { xml as xmlMode } from "@codemirror/legacy-modes/mode/xml";
@@ -90,10 +89,10 @@ export function CodeBlock({
   onChange,
   ...props
 }: CodeBlockProps) {
-  const { resolvedTheme } = useTheme();
+  const { resolvedColorMode } = useMaestroColorMode();
   const { visualTheme } = useMaestroVisualTheme();
   const nexusTheme = visualTheme === "nexus";
-  const lightTheme = resolvedTheme === "light";
+  const lightTheme = resolvedColorMode === "light";
   const editorUrl = useMemo(() => language.trim().toLowerCase() === "sparql"
     ? sparqlEditorUrl(executionAddr, code) : null, [executionAddr, language, code]);
   const [wrap, setWrap] = useState(false);

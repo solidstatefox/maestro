@@ -8,8 +8,9 @@ const read=relative=>fs.readFileSync(path.join(root,relative),'utf8');
 
 test('all CodeBlocks derive editor and viewer appearance from the Sheet theme setting',()=>{
  const source=read('src/components/ui/code-block.tsx');
- assert.match(source,/from "next-themes"/);
- assert.match(source,/const \{ resolvedTheme \} = useTheme\(\)/);
+ assert.doesNotMatch(source,/next-themes|useTheme\(\)/);
+ assert.match(source,/useMaestroColorMode/);
+ assert.match(source,/resolvedColorMode === "light"/);
  assert.match(source,/useMaestroVisualTheme/);
  assert.match(source,/nexusTheme \? "var\(--card\)"/);
  assert.match(source,/HighlightStyle\.define/);

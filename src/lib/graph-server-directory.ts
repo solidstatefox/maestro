@@ -97,8 +97,9 @@ export function replaceCourtesyGraphServers(digest: string, entries: readonly En
 const PERSONAL_DIRECTORY_PREDICATE = "urn:maestro:graph-server:directory";
 const PERSONAL_DIRECTORY_DIGEST_PREDICATE = "urn:maestro:graph-server:directoryDigest";
 const PERSONAL_DIRECTORY_SCOPE = { tab: "view", ribbon: "perspectives" } as const;
-function personalDirectorySubject(base: string): string {
-  return resolveGraph(GRAPH.GRAPH_SERVERS, base) + "#courtesy-directory";
+function personalDirectoryNames(base: string): { graph: string; subject: string } {
+  const graph = resolveGraph(GRAPH.GRAPH_SERVERS, base);
+  return { graph, subject: `${graph}#courtesy-directory` };
 }
 function metadataDebug(requestId: string, stage: string, detail: Record<string, unknown>): void {
   const emit = /(?:failed|invalid)$/.test(stage) ? console.error : console.info;
@@ -146,8 +147,7 @@ export async function hydrateGraphServerDirectoryForUi(requestId: string,
   signal?.throwIfAborted();
   try {
     const ctx = await personalContext();
-    const subject = personalDirectorySubject(ctx.base);
-    const graph = resolveGraph(GRAPH.GRAPH_SERVERS, ctx.base);
+    const { graph, subject } = personalDirectoryNames(ctx.base);
     const rows = await selectPersonal(
       `SELECT ?json ?digest WHERE { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_PREDICATE}> ?json ; <${PERSONAL_DIRECTORY_DIGEST_PREDICATE}> ?digest . } } LIMIT 2`,
       ctx, signal, "GraphServerDirectory:Read", "view", PERSONAL_DIRECTORY_SCOPE,
@@ -210,8 +210,7 @@ export async function ensureCourtesyDirectoryInPersonalGraphServer(directory: Gr
   try {
     signal?.throwIfAborted();
     const ctx = await personalContext();
-    const graph = resolveGraph(GRAPH.GRAPH_SERVERS, ctx.base);
-    const subject = personalDirectorySubject(ctx.base);
+    const { graph, subject } = personalDirectoryNames(ctx.base);
     const read = () => selectPersonal(
       `SELECT ?json ?digest WHERE { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_PREDICATE}> ?json ; <${PERSONAL_DIRECTORY_DIGEST_PREDICATE}> ?digest . } } LIMIT 2`,
       ctx, signal, "GraphServerDirectory:EnsureRead", "view", PERSONAL_DIRECTORY_SCOPE,
@@ -269,8 +268,7 @@ export async function persistCourtesyGraphServers(digest: string, entries: reado
   try {
     signal?.throwIfAborted();
     const ctx = await personalContext();
-    const graph = resolveGraph(GRAPH.GRAPH_SERVERS, ctx.base);
-    const subject = personalDirectorySubject(ctx.base);
+    const { graph, subject } = personalDirectoryNames(ctx.base);
     const update = `DELETE { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_PREDICATE}> ?oldJson ; <${PERSONAL_DIRECTORY_DIGEST_PREDICATE}> ?oldDigest . } }
       INSERT { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_PREDICATE}> ${JSON.stringify(json)} ; <${PERSONAL_DIRECTORY_DIGEST_PREDICATE}> ${JSON.stringify(digest)} . } }
       WHERE { OPTIONAL { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_PREDICATE}> ?oldJson . } }

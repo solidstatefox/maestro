@@ -8,6 +8,8 @@ test("SPARQL, FCT, QLever identity and health probes share one endpoint transact
   const fct = read("src/app/proxy/api/fct/route.ts");
   const health = read("src/lib/sparql-health-probe.ts");
   const shared = read("src/lib/server-sparql-endpoint.ts");
+  const cooldown = read("src/lib/endpoint-cooldown.ts");
+  const readDispatcher = read("src/lib/virtuoso-read-transport.ts");
 
   assert.match(sparql, /executeGraphServerSparql/);
   assert.match(sparql, /qleverProbe/);

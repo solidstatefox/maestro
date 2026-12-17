@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/ca561bab3ec3290aa882b856f5793523f18112ce/canvas/left> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/224af262aa692373bce68fd3fbcf30a07265b731/canvas/left> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/left" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/ca561bab3ec3290aa882b856f5793523f18112ce/canvas/left> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/ca561bab3ec3290aa882b856f5793523f18112ce> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/224af262aa692373bce68fd3fbcf30a07265b731/canvas/left> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/224af262aa692373bce68fd3fbcf30a07265b731> .
 
-<https://maestro.openlinksw.com/source/file/ca561bab3ec3290aa882b856f5793523f18112ce/src/canvas/left/pane-navigation.tsx> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/224af262aa692373bce68fd3fbcf30a07265b731/src/canvas/left/pane-navigation.tsx> a schema:SoftwareSourceCode ;
   schema:name "pane-navigation.tsx" ;
   maestro:sourcePath "src/canvas/left/pane-navigation.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/ca561bab3ec3290aa882b856f5793523f18112ce> ;
-  maestro:sha256 "aea3e8e11fdf850cb26e5e4f73054902f1f4b7194d2a7fd44916553378eb85e6" ;
-  maestro:byteLength "19022"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/224af262aa692373bce68fd3fbcf30a07265b731> ;
+  maestro:sha256 "5f9b53a317a3306f0ec067e672d1a1a868b6e0f00e05529ed66da96453f59eb2" ;
+  maestro:byteLength "19059"^^<http://www.w3.org/2001/XMLSchema#integer> ;
   maestro:lineCount "281"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/ca561bab3ec3290aa882b856f5793523f18112ce/canvas/left> .
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/224af262aa692373bce68fd3fbcf30a07265b731/canvas/left> .
 
-<https://maestro.openlinksw.com/source/directory/ca561bab3ec3290aa882b856f5793523f18112ce/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/ca561bab3ec3290aa882b856f5793523f18112ce/src/canvas/left/pane-navigation.tsx> .
+<https://maestro.openlinksw.com/source/directory/224af262aa692373bce68fd3fbcf30a07265b731/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/224af262aa692373bce68fd3fbcf30a07265b731/src/canvas/left/pane-navigation.tsx> .

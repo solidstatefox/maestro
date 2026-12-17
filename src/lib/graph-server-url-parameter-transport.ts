@@ -1,5 +1,6 @@
 import { initializeMaestroStorage, maestroStorageGetPersistent } from "@/lib/maestro-storage";
 import { flattenGraphServerDirectory, readGraphServerDirectory } from "@/lib/graph-server-directory";
+import { graphServerUrlMatches } from "@/lib/graph-server-health";
 
 const LEGACY_STORAGE_PREFIX = "graph-server-url-parameters:v1:";
 type StoredUrlParameterMapping = { variable: string; required: boolean };
@@ -11,7 +12,7 @@ type StoredUrlParameterSettings = {
 
 async function readSettings(endpoint: string): Promise<StoredUrlParameterSettings | null> {
   await initializeMaestroStorage();
-  const entry = flattenGraphServerDirectory(readGraphServerDirectory()).find(item => item.url === endpoint);
+  const entry = flattenGraphServerDirectory(readGraphServerDirectory()).find(item => graphServerUrlMatches(item.url, endpoint, item.schemeInferred));
   const value = entry?.urlParameters;
   if (value) return { endpoint, mappings: value.mappings.map(({ variable, required }) => ({ variable, required })), values: value.values };
   // Read the former per-endpoint key during migration; the settings button

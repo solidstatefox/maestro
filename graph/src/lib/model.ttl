@@ -3,20 +3,44 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/eee899a9f889d4e390496d31f58a4510ebd4b444/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/97d5dfe7dc48d43d5400ba4dc7903295017bb64b/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/eee899a9f889d4e390496d31f58a4510ebd4b444/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/eee899a9f889d4e390496d31f58a4510ebd4b444> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/97d5dfe7dc48d43d5400ba4dc7903295017bb64b/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/97d5dfe7dc48d43d5400ba4dc7903295017bb64b> .
 
-<https://maestro.openlinksw.com/source/file/eee899a9f889d4e390496d31f58a4510ebd4b444/src/lib/graph-server-directory.ts> a schema:SoftwareSourceCode ;
-  schema:name "graph-server-directory.ts" ;
-  maestro:sourcePath "src/lib/graph-server-directory.ts" ;
+<https://maestro.openlinksw.com/source/file/97d5dfe7dc48d43d5400ba4dc7903295017bb64b/src/lib/graph-server-identification.ts> a schema:SoftwareSourceCode ;
+  schema:name "graph-server-identification.ts" ;
+  maestro:sourcePath "src/lib/graph-server-identification.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/eee899a9f889d4e390496d31f58a4510ebd4b444> ;
-  maestro:sha256 "c0654020a8d8b6623067a49fac7a956a5dbe41c2470c77e451210f82b663c5e7" ;
-  maestro:byteLength "17947"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "324"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/eee899a9f889d4e390496d31f58a4510ebd4b444/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/97d5dfe7dc48d43d5400ba4dc7903295017bb64b> ;
+  maestro:sha256 "3bb7dfece3991488f94a8eccd8045b68be79b7100986209876e96d5a86efabf0" ;
+  maestro:byteLength "2737"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "36"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/97d5dfe7dc48d43d5400ba4dc7903295017bb64b/lib> .
 
-<https://maestro.openlinksw.com/source/directory/eee899a9f889d4e390496d31f58a4510ebd4b444/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/eee899a9f889d4e390496d31f58a4510ebd4b444/src/lib/graph-server-directory.ts> .
+<https://maestro.openlinksw.com/source/directory/97d5dfe7dc48d43d5400ba4dc7903295017bb64b/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/97d5dfe7dc48d43d5400ba4dc7903295017bb64b/src/lib/graph-server-identification.ts> .
+<https://maestro.openlinksw.com/source/file/97d5dfe7dc48d43d5400ba4dc7903295017bb64b/src/lib/proxy-debug-server.ts> a schema:SoftwareSourceCode ;
+  schema:name "proxy-debug-server.ts" ;
+  maestro:sourcePath "src/lib/proxy-debug-server.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/97d5dfe7dc48d43d5400ba4dc7903295017bb64b> ;
+  maestro:sha256 "113ca6a9ee64edce507b336b07663ae91e6c8778364e95e0773b8ebe2175bce7" ;
+  maestro:byteLength "2657"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "52"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/97d5dfe7dc48d43d5400ba4dc7903295017bb64b/lib> .
+
+<https://maestro.openlinksw.com/source/directory/97d5dfe7dc48d43d5400ba4dc7903295017bb64b/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/97d5dfe7dc48d43d5400ba4dc7903295017bb64b/src/lib/proxy-debug-server.ts> .
+<https://maestro.openlinksw.com/source/file/97d5dfe7dc48d43d5400ba4dc7903295017bb64b/src/lib/server-metadata.ts> a schema:SoftwareSourceCode ;
+  schema:name "server-metadata.ts" ;
+  maestro:sourcePath "src/lib/server-metadata.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/97d5dfe7dc48d43d5400ba4dc7903295017bb64b> ;
+  maestro:sha256 "0b2bdb4561a6938b50466e2c1473c5934c30b4949804ed3441e01d48843ad58b" ;
+  maestro:byteLength "68524"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "1240"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/97d5dfe7dc48d43d5400ba4dc7903295017bb64b/lib> .
+
+<https://maestro.openlinksw.com/source/directory/97d5dfe7dc48d43d5400ba4dc7903295017bb64b/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/97d5dfe7dc48d43d5400ba4dc7903295017bb64b/src/lib/server-metadata.ts> .

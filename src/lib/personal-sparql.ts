@@ -192,6 +192,9 @@ async function courtesySeedFiles(): Promise<{ sources: { file: string; content: 
   // avoids reparsing unrelated ontology/label documents for digest checks.
   const sources = allSources.filter(({ content }) => /\bEntryPoint\b/.test(content));
   const hasher = createHash("sha256");
+  // Bump the existing directory snapshot identity when its indexed metadata
+  // shape changes, so old clients cannot treat a pre-Hydra index as current.
+  hasher.update("maestro-graph-server-index-v2\0");
   for (const {file,content} of sources) hasher.update(file).update("\0").update(content).update("\0");
   const digest = `sha256:${hasher.digest("hex")}`;
   console.info("[MAESTRO-GRAPH-METADATA]", {

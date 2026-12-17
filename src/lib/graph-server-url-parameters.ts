@@ -29,7 +29,8 @@ async function readLegacyGraphServerUrlParameterValues(endpoint: string): Promis
   try {
     const value = JSON.parse(raw) as { endpoint?: string; values?: Record<string, string> };
     return value.endpoint === endpoint && value.values && typeof value.values === "object" && !Array.isArray(value.values)
-      ? value.values : {};
+      ? Object.fromEntries(Object.entries(value.values).filter((entry): entry is [string, string] => typeof entry[1] === "string"))
+      : {};
   } catch { return {}; }
 }
 

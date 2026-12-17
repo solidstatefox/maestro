@@ -95,7 +95,7 @@ export async function applyGraphServerUrlParametersToRequestBody(body: string): 
     }
     if (typeof payload.queryXml === "string") {
       const xml = payload.queryXml;
-      const match = /(<query\\b[^>]*\\baddr\\s*=\\s*)(["'])(.*?)\\2/i.exec(xml);
+      const match = /(<query\b[^>]*\baddr\s*=\s*)(["'])(.*?)\\2/i.exec(xml);
       if (!match) return body;
       const next = await configuredAddress(match[3].replace(/&amp;/g,"&").replace(/&quot;/g,'"'));
       payload.queryXml = xml.slice(0,match.index) + match[1] + match[2] + next.replace(/&/g,"&amp;") + match[2] + xml.slice(match.index+match[0].length);
@@ -103,7 +103,7 @@ export async function applyGraphServerUrlParametersToRequestBody(body: string): 
     }
     return body;
   }
-  const match = /(<query\\b[^>]*\\baddr\\s*=\\s*)(["'])(.*?)\\2/i.exec(body);
+  const match = /(<query\b[^>]*\baddr\s*=\s*)(["'])(.*?)\\2/i.exec(body);
   if (!match) return body;
   const next = await configuredAddress(match[3].replace(/&amp;/g,"&").replace(/&quot;/g,'"'));
   return body.slice(0,match.index) + match[1] + match[2] + next.replace(/&/g,"&amp;") + match[2] + body.slice(match.index+match[0].length);

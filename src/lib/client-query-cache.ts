@@ -854,7 +854,7 @@ async function cachedFetchFctImpl(input: RequestInfo | URL, init?: RequestInit):
   }
   const key = computeClientCacheKey(urlStr, init);
   if (!key) {
-    return track(await monitoredProxyFetch(input, init));
+    return track(await monitoredProxyFetch(requestInput, init));
   }
 
   const cached = requestHeaders.get("x-maestro-component-retry") === "1" ? null

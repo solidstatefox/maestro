@@ -42,6 +42,12 @@ test('FCT compiler consumes the selected Sheet profile and has portable text/exc
  const route=read('src/app/proxy/api/fct/route.ts');
  assert.match(route,/x-maestro-graph-server-profile/);
  assert.match(route,/serverProfile\);/);
+ assert.match(route,/"X-Maestro-Compiler-Profile": serverProfile \\? "accepted" : "missing"/);
+ assert.match(transport,/"maestro-compiler-profile-delivery"/);
+ const sheet=read('src/canvas/sheet/settings-pane.tsx');
+ assert.match(sheet,/Virtuoso SPARQL compiler readiness/);
+ assert.match(sheet,/Compiler received profile/);
+ assert.match(sheet,/bif:contains full-text matching/);
 });
 
 test('Sheet metadata probes and persists the canonical Virtuoso BIF namespace and verified rank capability',()=>{

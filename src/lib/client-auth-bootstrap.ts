@@ -2,7 +2,7 @@
 import { inheritActorQueryAuthority } from "./app-lifecycle/actor-query-authority";
 /** One authenticated SELECT hydrates appbar and the existing RDF->XState adapter.
  * Graphs remain independent; the browser owns all XState readiness guards. */
-import { GRAPH, resolveGraph } from "@/constants";
+import { getStateMachinesGraph, getStatusGraph, getAppbarGraph, getBookmarksGraph, getShaclPoliciesGraph } from "@/constants";
 import { graphForPrefix, type PersonalAuthSession } from "@/lib/personal-auth";
 import { personalWriteEndpoint } from "@/lib/personal-endpoints";
 import { updateSessionSnapshot } from "@/lib/client-digest-session";
@@ -77,9 +77,9 @@ export function currentBootstrapStatuses(): BootstrapStatus[] { return latest?.s
  * before the user's first /graph seed or provider bookmarks are created. */
 export function authBootstrapSelect(session: Pick<PersonalAuthSession,"graphPrefix">): string {
   const base = graphForPrefix(session.graphPrefix);
-  const machine = resolveGraph(GRAPH.STATE_MACHINES,base), status = resolveGraph(GRAPH.STATUS,base);
-  const appbar = resolveGraph(GRAPH.APPBAR,base), bookmarks = resolveGraph(GRAPH.BOOKMARKS,base);
-  const policies = resolveGraph(GRAPH.SHACL_POLICIES,base);
+  const machine = getStateMachinesGraph(base), status = getStatusGraph(base);
+  const appbar = getAppbarGraph(base), bookmarks = getBookmarksGraph(base);
+  const policies = getShaclPoliciesGraph(base);
   return `PREFIX mui: <${MUI}> PREFIX sh: <http://www.w3.org/ns/shacl#>
 PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>

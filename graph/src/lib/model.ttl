@@ -3,20 +3,44 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/71e28bb482d1ee489e619a974901ac8899da4239/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/471444143a0a267246e322962954d514adc08061/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/71e28bb482d1ee489e619a974901ac8899da4239/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/71e28bb482d1ee489e619a974901ac8899da4239> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/471444143a0a267246e322962954d514adc08061/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/471444143a0a267246e322962954d514adc08061> .
 
-<https://maestro.openlinksw.com/source/file/71e28bb482d1ee489e619a974901ac8899da4239/src/lib/server-sparql-endpoint.ts> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/471444143a0a267246e322962954d514adc08061/src/lib/endpoint-cooldown.ts> a schema:SoftwareSourceCode ;
+  schema:name "endpoint-cooldown.ts" ;
+  maestro:sourcePath "src/lib/endpoint-cooldown.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/471444143a0a267246e322962954d514adc08061> ;
+  maestro:sha256 "acbcfc6ee38981c1bf4b540549e270a6068ce93ddb027ffa13f81b01e5778b3c" ;
+  maestro:byteLength "3716"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "39"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/471444143a0a267246e322962954d514adc08061/lib> .
+
+<https://maestro.openlinksw.com/source/directory/471444143a0a267246e322962954d514adc08061/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/471444143a0a267246e322962954d514adc08061/src/lib/endpoint-cooldown.ts> .
+<https://maestro.openlinksw.com/source/file/471444143a0a267246e322962954d514adc08061/src/lib/server-sparql-endpoint.ts> a schema:SoftwareSourceCode ;
   schema:name "server-sparql-endpoint.ts" ;
   maestro:sourcePath "src/lib/server-sparql-endpoint.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/71e28bb482d1ee489e619a974901ac8899da4239> ;
-  maestro:sha256 "380f8f06513422e4ceb36b20c699639bb5c5fe367c2af20e8579b17c1272c85d" ;
-  maestro:byteLength "5618"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "136"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/71e28bb482d1ee489e619a974901ac8899da4239/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/471444143a0a267246e322962954d514adc08061> ;
+  maestro:sha256 "6a20a4407b462137635e99c38e255948dfa0de21cae14ac3e6ced4c5004c626b" ;
+  maestro:byteLength "5706"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "137"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/471444143a0a267246e322962954d514adc08061/lib> .
 
-<https://maestro.openlinksw.com/source/directory/71e28bb482d1ee489e619a974901ac8899da4239/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/71e28bb482d1ee489e619a974901ac8899da4239/src/lib/server-sparql-endpoint.ts> .
+<https://maestro.openlinksw.com/source/directory/471444143a0a267246e322962954d514adc08061/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/471444143a0a267246e322962954d514adc08061/src/lib/server-sparql-endpoint.ts> .
+<https://maestro.openlinksw.com/source/file/471444143a0a267246e322962954d514adc08061/src/lib/virtuoso-read-transport.ts> a schema:SoftwareSourceCode ;
+  schema:name "virtuoso-read-transport.ts" ;
+  maestro:sourcePath "src/lib/virtuoso-read-transport.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/471444143a0a267246e322962954d514adc08061> ;
+  maestro:sha256 "2ed22707dc754c386b71f02d35089d28c9ff69dd96e603144a3e0ee78d029867" ;
+  maestro:byteLength "829"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "20"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/471444143a0a267246e322962954d514adc08061/lib> .
+
+<https://maestro.openlinksw.com/source/directory/471444143a0a267246e322962954d514adc08061/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/471444143a0a267246e322962954d514adc08061/src/lib/virtuoso-read-transport.ts> .

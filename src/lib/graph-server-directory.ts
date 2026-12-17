@@ -78,7 +78,6 @@ export function collectSharedGraphServer(url: string): GraphServerDirectory {
 /** Construct the courtesy snapshot without writing either persistence tier. */
 function buildCourtesyGraphServerDirectory(digest: string, entries: readonly EndpointOption[],
   previous = readGraphServerDirectory()): GraphServerDirectory {
-  const previousEntries = Object.values(previous.groups).flat();
   if (!/^sha256:[a-f0-9]{64}$/.test(digest)) throw new Error("Invalid graph-server courtesy-list digest.");
   const groups: Record<string, EndpointOption[]> = { Shared: [...previous.groups.Shared] };
   for (const item of entries) {

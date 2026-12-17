@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { initializeMaestroStorage, maestroStorageGet, maestroStorageSet } from "@/lib/maestro-storage";
-import { configureMaestroBrowserLogging, configureMaestroTimers, type BrowserLogLevel } from "@/lib/maestro-client-logging";
+import { configureMaestroBrowserLogging, configureMaestroLifecycleDetails, configureMaestroTimers, type BrowserLogLevel } from "@/lib/maestro-client-logging";
 
 
 
@@ -67,6 +67,26 @@ export function useBrowserTimerSettings() {
     maestroStorageSet("maestro-timers-enabled", timersEnabled ? "yes" : "no");
   }, [timersEnabled, loaded]);
   return { timersEnabled, setTimersEnabled };
+}
+
+/** Owns the independent lifecycle-phase display preference; enabled by default. */
+export function useBrowserLifecycleDetailsSettings() {
+  const [lifecycleDetailsEnabled, setLifecycleDetailsEnabled] = useState(true);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    void initializeMaestroStorage().then(() => {
+      const enabled = maestroStorageGet("maestro-lifecycle-details-enabled") !== "no";
+      setLifecycleDetailsEnabled(enabled);
+      configureMaestroLifecycleDetails(enabled);
+      setLoaded(true);
+    });
+  }, []);
+  useEffect(() => {
+    if (!loaded) return;
+    configureMaestroLifecycleDetails(lifecycleDetailsEnabled);
+    maestroStorageSet("maestro-lifecycle-details-enabled", lifecycleDetailsEnabled ? "yes" : "no");
+  }, [lifecycleDetailsEnabled, loaded]);
+  return { lifecycleDetailsEnabled, setLifecycleDetailsEnabled };
 }
 
 /** Only observe storage usage while the Settings sheet is open. */

@@ -260,6 +260,7 @@ async function querySparqlTransport(endpoint: string, query: string, configuredT
       headers: {
         "Content-Type": writing ? "application/sparql-update" : "application/x-www-form-urlencoded; charset=UTF-8",
         Accept: writing ? "text/plain, application/json;q=0.9" : accept,
+        "User-Agent": "Maestro (https://github.com/solidstatefox/maestro)",
         ...(authorization ? { Authorization: authorization } : {}),
       },
       body: writing ? query : new URLSearchParams({ query, ...(timeoutMs >= 1000 ? { timeout: String(timeoutMs) } : {}) }).toString(),

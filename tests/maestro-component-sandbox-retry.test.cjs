@@ -49,9 +49,14 @@ test('error actions are separate matching outline buttons and warning controls a
   assert.match(error, /function isRetryableGatewayError/);
   assert.match(error, /\(\?:502\|503\|504\)/);
   assert.doesNotMatch(error, /ButtonGroup/);
-  assert.match(error, /<div className="flex shrink-0 items-center gap-1" aria-label="Error actions">/);
-  assert.match(error, /buttonVariants\(\{ variant: "outline", size: "xs", className: "cursor-pointer" \}\)/);
-  assert.match(error, /variant="outline" size="xs"[\s\S]*?className="cursor-pointer"/);
+  assert.match(error, /<div className="flex shrink-0 items-center gap-1">/);
+  assert.match(error, /<CopyDiagnosticButton text=\{fullDiagnostic\} buttonVariant="outline" buttonSize="xs" className="cursor-pointer" \/>/);
+  assert.match(error, /<Button type="button" variant="outline" size="xs"[\s\S]*?className="cursor-pointer"/);
+  assert.doesNotMatch(error, /buttonVariants\(\{\s*variant:\s*"outline"/);
+  const copyButton = read("src/components/ui/copy-button.tsx");
+  assert.match(copyButton, /import \{ Button \} from "@\/components\/ui\/button"/);
+  assert.match(copyButton, /buttonVariant\s*\?\s*<Button type="button" variant=\{buttonVariant\} size=\{buttonSize\}/);
+  assert.match(copyButton, /: <button type="button"/);
   assert.match(error, /onRetry && \(iconOnly \|\| isRetryableGatewayError\(error\)\)/);
   assert.match(error, /onClick=\{onRetry\}/);
   for (const [file, component] of [

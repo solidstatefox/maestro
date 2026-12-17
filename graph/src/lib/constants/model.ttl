@@ -3,32 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/constants> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/ba1b987cb34b632c2b1190d5e81f649fd208a681/lib/constants> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib/constants" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/constants> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/ba1b987cb34b632c2b1190d5e81f649fd208a681/lib/constants> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/ba1b987cb34b632c2b1190d5e81f649fd208a681> .
 
-<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/constants/graphs.ts> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/ba1b987cb34b632c2b1190d5e81f649fd208a681/src/lib/constants/graphs.ts> a schema:SoftwareSourceCode ;
   schema:name "graphs.ts" ;
   maestro:sourcePath "src/lib/constants/graphs.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
-  maestro:sha256 "2a09f0acf35cd8a616fb0ce3fcb8055b6323b7797c64e631ece9f1e4703d3365" ;
-  maestro:byteLength "201"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/ba1b987cb34b632c2b1190d5e81f649fd208a681> ;
+  maestro:sha256 "bb970e9449821dc38a031bcfa52cc6f8b09cddae6d58f4609c282a60ec5d85f6" ;
+  maestro:byteLength "197"^^<http://www.w3.org/2001/XMLSchema#integer> ;
   maestro:lineCount "4"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/constants> .
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/ba1b987cb34b632c2b1190d5e81f649fd208a681/lib/constants> .
 
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/constants> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/constants/graphs.ts> .
-<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/constants/query-component-names.ts> a schema:SoftwareSourceCode ;
-  schema:name "query-component-names.ts" ;
-  maestro:sourcePath "src/lib/constants/query-component-names.ts" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
-  maestro:sha256 "f81035f2ec8942f637dfa3cb4529568df38d897a4d7fb59cefb45f71af25e4f7" ;
-  maestro:byteLength "10212"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "182"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/constants> .
-
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/lib/constants> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/lib/constants/query-component-names.ts> .
+<https://maestro.openlinksw.com/source/directory/ba1b987cb34b632c2b1190d5e81f649fd208a681/lib/constants> prov:hadMember <https://maestro.openlinksw.com/source/file/ba1b987cb34b632c2b1190d5e81f649fd208a681/src/lib/constants/graphs.ts> .

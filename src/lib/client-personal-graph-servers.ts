@@ -1,5 +1,5 @@
 "use client";
-import { GRAPH, resolveGraph } from "@/constants";
+import { getGraphServersGraph } from "@/constants";
 /** Personal graph-server registry: browser-owned RDF/SPARQL, separate from the
  * statically reseeded /graph and from the public courtesy endpoints. */
 import { personalContext, selectPersonal, updatePersonal, type PersonalTransportAuthority } from "@/lib/client-personal-sparql";
@@ -28,7 +28,7 @@ const iri = (s: string) => `<${s}>`;
 const literal = (s: string) => JSON.stringify(s);
 export type PersonalGraphServer = { uri: string; label: string; url: string; description: string; isPersonal: boolean; group?: string; urlParameters?: EndpointUrlParameters };
 function graphNames(base: string) {
-  return { graph: `${resolveGraph(GRAPH.GRAPH_SERVERS, base)}`, group: `${resolveGraph(GRAPH.GRAPH_SERVERS, base)}#personal`, entries: `${resolveGraph(GRAPH.GRAPH_SERVERS, base)}#entries` };
+  return { graph: `${getGraphServersGraph(base)}`, group: `${getGraphServersGraph(base)}#personal`, entries: `${getGraphServersGraph(base)}#entries` };
 }
 export function normalizeGraphServerGroup(raw: string): string {
   const name=raw.trim();
@@ -58,7 +58,7 @@ const notify = () => { if (typeof window !== "undefined") window.dispatchEvent(n
 
 /** Stable RDF subject based on the URL, no collisions between registries. */
 function nodeFor(base: string, url: string): string {
-  return `${resolveGraph(GRAPH.GRAPH_SERVERS, base)}#endpoint-${encodeURIComponent(url)}`;
+  return `${getGraphServersGraph(base)}#endpoint-${encodeURIComponent(url)}`;
 }
 async function insertServer(url: string, label: string, description: string, isPersonal: boolean, groupName = isPersonal ? "Personal Servers" : "Graph Servers", expectedSession?: Awaited<ReturnType<typeof personalContext>>["session"]): Promise<string> {
   const ctx = await personalContext();

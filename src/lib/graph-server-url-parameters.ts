@@ -1,12 +1,12 @@
 import { GRAPH, resolveGraph } from "@/constants";
 import { askPersonal, personalContext, selectPersonal } from "@/lib/client-personal-sparql";
-import { maestroStorageGetPersistent, maestroStorageSetPersistent } from "@/lib/maestro-storage";
+import { initializeMaestroStorage } from "@/lib/maestro-storage";
+import { flattenGraphServerDirectory, readGraphServerDirectory, updateGraphServerUrlParameters } from "@/lib/graph-server-directory";
 import { readBrowserSeedTriples } from "@/lib/client-graph-seed";
 import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";
 
 const SCHEMA = "https://schema.org/";
 const HYDRA = "http://www.w3.org/ns/hydra/core#";
-const STORAGE_PREFIX = "graph-server-url-parameters:v1:";
 export type GraphServerUrlParameterMapping = {
   variable: string;
   property: string;
@@ -21,7 +21,6 @@ export type GraphServerUrlParameterTemplate = {
 export type GraphServerUrlParameterSettings = GraphServerUrlParameterTemplate & {
   values: Record<string, string>;
 };
-export const graphServerUrlParameterStorageKey = (endpoint: string) => STORAGE_PREFIX + endpoint.trim();
 
 function iri(value: string): string {
   if (!/^https?:\/\//i.test(value)) throw new Error("Invalid graph-server endpoint URL.");
@@ -76,20 +75,24 @@ export async function loadGraphServerUrlParameterTemplate(
     defaultValue: row.defaultValue?.value ?? "",
   })).filter(row => /^[A-Za-z][A-Za-z0-9._~-]*$/.test(row.variable) && /^https?:\/\//i.test(row.property));
   if (!mappings.length) return null;
+  const current = await readGraphServerUrlParameterSettings(endpoint);
+  await updateGraphServerUrlParameters(endpoint, {
+    template, mappings,
+    values: Object.fromEntries(mappings.map(mapping => [mapping.variable,
+      current?.values?.[mapping.variable] ?? mapping.defaultValue])),
+  });
   return { endpoint, template, mappings };
 }
 
 export async function readGraphServerUrlParameterSettings(endpoint: string): Promise<GraphServerUrlParameterSettings | null> {
-  const raw = await maestroStorageGetPersistent(graphServerUrlParameterStorageKey(endpoint));
-  if (!raw) return null;
-  try {
-    const value = JSON.parse(raw) as GraphServerUrlParameterSettings;
-    if (value.endpoint !== endpoint || !value.template || !Array.isArray(value.mappings) ||
-        !value.values || typeof value.values !== "object") return null;
-    return value;
-  } catch { return null; }
+  await initializeMaestroStorage();
+  const entry = flattenGraphServerDirectory(readGraphServerDirectory()).find(item => item.url === endpoint);
+  const value = entry?.urlParameters;
+  return value?.mappings.length ? { endpoint, template: value.template, mappings: value.mappings, values: value.values } : null;
 }
 export async function writeGraphServerUrlParameterSettings(value: GraphServerUrlParameterSettings): Promise<void> {
-  await maestroStorageSetPersistent(graphServerUrlParameterStorageKey(value.endpoint), JSON.stringify(value));
+  const saved = await updateGraphServerUrlParameters(value.endpoint, {
+    template: value.template, mappings: value.mappings, values: value.values,
+  });
+  if (!saved) throw new Error("This graph server is not present in the IndexedDB graph-server directory.");
 }
-

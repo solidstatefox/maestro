@@ -5,7 +5,7 @@ import { graphForPrefix, personalWriteEndpoint, loadPersonalAuthSession, type Pe
 import { observeProxyFetch, observedUpstreamStatus } from "./proxy-transport-observation";
 import { describeUpstreamError, sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";
 import { personalAuthenticatedFetch } from "@/lib/client-personal-request";
-import { getBookmarksGraph, getStatusGraph } from "@/constants";
+import { GRAPH, resolveGraph } from "@/constants";
 import { inspectPersonalUpdateGraphs, personalUpdateLengthLimit } from "@/lib/personal-update-graph-guard";
 import { getActorQueryAuthority } from "./app-lifecycle/actor-query-authority";
 import type { MaestroQueryScope } from "./app-lifecycle/query-view-ownership";
@@ -188,12 +188,12 @@ export async function writePersonalObservationOperation(
 
 export async function updatePersonal(update:string,signal:AbortSignal|undefined,bookmarkQueryXml:string|undefined,requestSource:string,expectedSession?:PersonalAuthSession,authority:PersonalTransportAuthority="view",scope?:MaestroQueryScope,diagnostics=false,operationClockId?:string):Promise<void>{
   const ctx=await personalContext();
-  const max=personalUpdateLengthLimit(update,getBookmarksGraph(ctx.base));
+  const max=personalUpdateLengthLimit(update,resolveGraph(GRAPH.BOOKMARKS,ctx.base));
   const updateBytes=new TextEncoder().encode(update).byteLength;
   if(!update||updateBytes>max)throw new Error(`Invalid personal SPARQL update length (${updateBytes} UTF-8 bytes; maximum ${max}).`);
   if(expectedSession && ctx.session!==expectedSession)throw new Error("Personal user session changed.");
   const graphs=inspectPersonalUpdateGraphs(update).graphs;
-  if(graphs.includes(getStatusGraph(ctx.base))){
+  if(graphs.includes(resolveGraph(GRAPH.STATUS,ctx.base))){
     const {isClientQueryBookmarked}=await import("@/lib/client-provider-provenance");
     if(!bookmarkQueryXml || !await isClientQueryBookmarked(bookmarkQueryXml,signal))throw new Error("Bookmark the live FCT query before modifying Status.");
   }

@@ -1,5 +1,5 @@
 "use client";
-import { getShaclPoliciesGraph } from "@/constants";
+import { GRAPH, resolveGraph } from "@/constants";
 /** Record ClassPolicy discovery is a browser SPARQL + SHACL workflow. */
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
 import { readClientPolicyApprovals } from "@/lib/client-policy-approvals";
@@ -22,7 +22,7 @@ export async function requestClientRecordPolicy(input:ClientRecordPolicyInput,si
   if(input.action==="template"){
     return loadClientPolicyTemplate(str(input.template),signal,operationClockId);
   }
-  const ctx=await personalContext(),shapes=`<${getShaclPoliciesGraph(ctx.base)}>`;
+  const ctx=await personalContext(),shapes=`<${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}>`;
   if(input.action==="validate"){
     if(!safe(input.recordShape)||!safe(input.recordUri)||!Array.isArray(input.triples)||input.triples.length>10000)
       throw new Error("Record URI, SHACL shape, and bounded DESCRIBE triples are required.");

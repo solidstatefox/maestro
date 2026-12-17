@@ -1,5 +1,5 @@
 "use client";
-import { getTensorGraph } from "@/constants";
+import { GRAPH, resolveGraph } from "../constants/graphs";
 import { readBrowserSeedTriples, type SeedTerm, type SeedTriple } from "../client-graph-seed";
 import { personalContext, selectPersonal } from "../client-personal-sparql";
 import { loadPersonalAuthSession } from "../personal-auth";
@@ -30,7 +30,7 @@ export async function loadTensorRegistry(signal: AbortSignal, capabilities: Cata
 }> { signal.throwIfAborted(); const builtin = await readBrowserSeedTriples(GRAPH.TENSOR, signal); signal.throwIfAborted(); await validateTensorRegistryRdf(builtin, []); signal.throwIfAborted(); const local = new TensorCatalog(builtin, [], capabilities); if (!includePersonal || !await loadPersonalAuthSession())
     return { registry: local }; try {
     signal.throwIfAborted();
-    const ctx = await personalContext(), graph = getTensorGraph(ctx.base);
+    const ctx = await personalContext(), graph = resolveGraph(GRAPH.TENSOR, ctx.base);
     signal.throwIfAborted();
     const countRows = await selectPersonal(`SELECT (COUNT(*) AS ?count) WHERE { GRAPH <${graph}> { ?s ?p ?o } }`, ctx, signal, "TensorRegistry:Count", "view", scope);
     signal.throwIfAborted();

@@ -1,5 +1,5 @@
 "use client";
-import { getShaclPoliciesGraph } from "@/constants";
+import { GRAPH, resolveGraph } from "@/constants";
 /** RDF/SHACL-discovered, effective-approval-gated regex facet derivations. */
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
 import { readClientPolicyApprovals } from "@/lib/client-policy-approvals";
@@ -27,7 +27,7 @@ export async function discoverApprovedRegexDerivations(property: string,
   const rows = await getOrLoadPolicyRegistry("query", identity, "derived-facet-provider-rows", async sharedSignal => {
     const sessionSignal = digestSessionSignal(ctx.session, sharedSignal);
     sessionSignal.throwIfAborted();
-    const graph = `${getShaclPoliciesGraph(ctx.base)}`;
+    const graph = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`;
     return selectPersonal(`PREFIX mui: <${MUI}> PREFIX sh: <${SH}>
     PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
     SELECT DISTINCT ?provider ?providerLabel ?icon ?pattern ?splitPattern ?sourceValuePredicate ?resultIri ?fieldLabel ?capture WHERE {

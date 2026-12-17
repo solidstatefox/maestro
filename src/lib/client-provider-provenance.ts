@@ -1,5 +1,5 @@
 "use client";
-import { getBookmarksGraph } from "@/constants";
+import { GRAPH, resolveGraph } from "@/constants";
 /** Provider-discovery provenance and the bookmark precondition are browser
  * workflows over the user's personal RDF graphs.  The hosting proxy does not
  * interpret a policy, decide approval, or persist discovery metadata. */
@@ -21,7 +21,7 @@ export async function isClientQueryBookmarked(queryXml: string, signal?: AbortSi
   const canonical = canonicalQueryIdentityXml(queryXml);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
   const hash = `sha256:${[...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2,"0")).join("")}`;
-  return personalExists(`GRAPH ${iri(`${getBookmarksGraph(ctx.base)}`)} { ?bookmark <${SCHEMA}> ${quote(hash)} }`, ctx, signal,"client-provider-provenance:isClientQueryBookmarked",{tab:"personal",ribbon:"session"},operationClockId);
+  return personalExists(`GRAPH ${iri(`${resolveGraph(GRAPH.BOOKMARKS, ctx.base)}`)} { ?bookmark <${SCHEMA}> ${quote(hash)} }`, ctx, signal,"client-provider-provenance:isClientQueryBookmarked",{tab:"personal",ribbon:"session"},operationClockId);
 }
 
 export type ClientPolicyDiscoveryContext = { component: string; queryXml: string; history?: string; record?: string };

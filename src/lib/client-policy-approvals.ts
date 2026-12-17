@@ -1,5 +1,5 @@
 "use client";
-import { getShaclPoliciesGraph, getOtcTranscodersGraph, getStatusGraph } from "@/constants";
+import { GRAPH, resolveGraph } from "@/constants";
 
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
 import type { MaestroQueryScope } from "./app-lifecycle/query-view-ownership";
@@ -21,7 +21,7 @@ export async function readClientPolicyApprovals(uris: string[], signal?: AbortSi
   if (distinct.some(uri => !validIri(uri)) || distinct.length > 500) throw new Error("Invalid policy identifiers.");
   if (!distinct.length) return [];
   const ctx = await personalContext();
-  const shapes = `${getShaclPoliciesGraph(ctx.base)}`, otc = `${getOtcTranscodersGraph(ctx.base)}`, status = `${getStatusGraph(ctx.base)}`;
+  const shapes = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`, otc = `${resolveGraph(GRAPH.OTC_TRANSCODERS, ctx.base)}`, status = `${resolveGraph(GRAPH.STATUS, ctx.base)}`;
   const cacheScope = personalShaclCacheScope(ctx);
   const output = new Map<string,ClientApproval>();
   for (let offset = 0; offset < distinct.length; offset += 20) {

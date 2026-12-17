@@ -1,5 +1,5 @@
 "use client";
-import { getBuilderGraph } from "@/constants";
+import { GRAPH, resolveGraph } from "@/constants";
 import { personalContext, selectPersonal, type PersonalRows, type PersonalTransportAuthority } from "@/lib/client-personal-sparql";
 import { parseSparqlBuilderBoolean, setActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue, type SparqlBuilderProfile, type SparqlBuilderTemplate } from "./sparql-builder-catalogue-store";
 
@@ -117,7 +117,7 @@ function catalogueFromTriples(triples:readonly Triple[],digest:string):SparqlBui
  return Object.freeze({version,defaultProfile,profiles:Object.freeze(hydratedProfiles),templates:Object.freeze(templates),digest});
 }
 async function readPersonalCatalogue(signal?:AbortSignal,authority:PersonalTransportAuthority="view"):Promise<CacheRecord>{
- const ctx=await personalContext(),graph=getBuilderGraph(ctx.base),key=keyFor(ctx.session.graphStore,graph,ctx.session.username??ctx.session.userName??"",ctx.session.authType);
+ const ctx=await personalContext(),graph=resolveGraph(GRAPH.BUILDER,ctx.base),key=keyFor(ctx.session.graphStore,graph,ctx.session.username??ctx.session.userName??"",ctx.session.authType);
  const query=`SELECT ?s ?p ?o ?total WHERE {
   { SELECT (COUNT(*) AS ?total) WHERE { GRAPH <${graph}> { ?s ?p ?o } } }
   UNION { GRAPH <${graph}> { ?s ?p ?o } }
@@ -145,7 +145,7 @@ export async function hydrateSparqlBuilderCatalogue(signal?:AbortSignal):Promise
 /** Consultation order is the reverse cascade: memory -> IndexedDB -> Personal Graph Server.
  * Each lower-tier hit is written through to every higher tier. */
 export async function getSparqlBuilderCatalogue(signal?:AbortSignal):Promise<SparqlBuilderCatalogue>{
- const ctx=await personalContext(),graph=getBuilderGraph(ctx.base),key=keyFor(ctx.session.graphStore,graph,ctx.session.username??ctx.session.userName??"",ctx.session.authType);
+ const ctx=await personalContext(),graph=resolveGraph(GRAPH.BUILDER,ctx.base),key=keyFor(ctx.session.graphStore,graph,ctx.session.username??ctx.session.userName??"",ctx.session.authType);
  const hot=memory.get(key);
  if(hot){const catalogue=catalogueFromTriples(hot.triples,hot.digest);setActiveSparqlBuilderCatalogue(catalogue);return catalogue;}
  const persisted=await readIndexed(key);

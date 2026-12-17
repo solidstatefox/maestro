@@ -1,6 +1,6 @@
 "use client";
 // TODO(MAESTRO-POLICY-OUTLIER-RECORD-SERVICES): Revisit service-operation discovery separately; its endpoint/operation contract is not generic provider lookup.
-import { getShaclPoliciesGraph } from "@/constants";
+import { GRAPH, resolveGraph } from "@/constants";
 
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
 import { buildRecordServiceDiscoveryQueries, safeRecordServiceIri } from "@/lib/record-service-discovery-query";
@@ -13,7 +13,7 @@ export async function discoverRecordServices(types: string[], signal?: AbortSign
   const classes = [...new Set(types.filter(safeRecordServiceIri))].slice(0,100);
   if (!classes.length) return [];
   const ctx = await personalContext();
-  const graph = `${getShaclPoliciesGraph(ctx.base)}`;
+  const graph = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`;
   const queries = buildRecordServiceDiscoveryQueries(graph, classes);
   const byService = new Map<string,RecordService>();
   // The authenticated transport enforces a 10 KB read limit when a server

@@ -2,7 +2,7 @@
 
 import type { SparqlTransport } from "./app-lifecycle/foreground-sparql";
 import { attributedSparqlFetch } from "@/lib/sparql-request-attribution";
-import { getGraphServersGraph } from "@/constants";
+import { GRAPH, resolveGraph } from "@/constants";
 import { personalContext, selectPersonal, updatePersonal, askPersonal } from "@/lib/client-personal-sparql";
 import { maestroStorageGetPersistent, maestroStorageSetPersistent } from "@/lib/maestro-storage";
 import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";
@@ -1194,14 +1194,14 @@ function decodePersistedMetadata(value: string): GraphServerMetadata {
 const GRAPH_SERVER_METADATA_PREDICATE = "urn:maestro:graph-server:metadata";
 const GRAPH_SERVER_METADATA_DIGEST_PREDICATE = "urn:maestro:graph-server:metadataDigest";
 function graphServerMetadataSubject(base: string, endpoint: string): string {
-  return getGraphServersGraph(base) + "#endpoint-" + encodeURIComponent(endpoint.trim());
+  return resolveGraph(GRAPH.GRAPH_SERVERS, base) + "#endpoint-" + encodeURIComponent(endpoint.trim());
 }
 /** Read the persisted endpoint record from the authenticated personal Graph Servers RDF graph. */
 export async function readPersistedGraphServerMetadata(endpoint: string, signal: AbortSignal,
   scope: MaestroQueryScope): Promise<GraphServerMetadata | null> {
   const ctx = await personalContext();
   const subject = graphServerMetadataSubject(ctx.base, endpoint);
-  const graph = getGraphServersGraph(ctx.base);
+  const graph = resolveGraph(GRAPH.GRAPH_SERVERS, ctx.base);
   const rows = await selectPersonal("SELECT ?json ?digest WHERE { GRAPH <" + graph + "> { <" + subject +
     "> <" + GRAPH_SERVER_METADATA_PREDICATE + "> ?json ; <" + GRAPH_SERVER_METADATA_DIGEST_PREDICATE + "> ?digest . } } LIMIT 1",
     ctx, signal, "GraphServerMetadata:Read", "view", scope);
@@ -1226,7 +1226,7 @@ export async function persistGraphServerMetadata(metadata: GraphServerMetadata, 
     throw new Error("Graph Server metadata has no discovery digest; the previous catalog was preserved.");
   const ctx = await personalContext();
   const subject = graphServerMetadataSubject(ctx.base, metadata.endpoint);
-  const graph = getGraphServersGraph(ctx.base);
+  const graph = resolveGraph(GRAPH.GRAPH_SERVERS, ctx.base);
   const json = encodePersistedMetadata(metadata);
   if (json.length > 90_000) throw new Error("Compressed Graph Server metadata exceeds the personal RDF update limit.");
   const update = "DELETE { GRAPH <" + graph + "> { <" + subject + "> <" + GRAPH_SERVER_METADATA_PREDICATE +

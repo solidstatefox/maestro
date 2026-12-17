@@ -1,6 +1,6 @@
 "use client";
 
-import { getAppbarGraph, getBookmarksGraph } from "@/constants";
+import { GRAPH, resolveGraph } from "@/constants";
 import { canonicalQueryIdentityXml } from "@/lib/query-identity";
 import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
 import { providerFctQuery } from "@/lib/provider-fct-query";
@@ -20,8 +20,8 @@ const XSD = "http://www.w3.org/2001/XMLSchema#";
 const VFCT = "https://vos.openlinksw.com/owiki/wiki/VOS/VirtFacetBrowserAPIs#";
 const IRI = /^[a-z][a-z0-9+.-]*:[^\s<>\"{}|^`\\]+$/i;
 const iri = (v: string) => { if (!IRI.test(v)) throw new Error("Invalid IRI"); return `<${v}>`; };
-const graph = (ctx: PersonalContext) => iri(getAppbarGraph(ctx.base));
-const bookmarks = (ctx: PersonalContext) => iri(getBookmarksGraph(ctx.base));
+const graph = (ctx: PersonalContext) => iri(resolveGraph(GRAPH.APPBAR, ctx.base));
+const bookmarks = (ctx: PersonalContext) => iri(resolveGraph(GRAPH.BOOKMARKS, ctx.base));
 export type AppbarButton = { uri: string; action: string; icon: string; tooltip: string; url: string };
 
 async function listButtons(ctx: PersonalContext, signal?:AbortSignal): Promise<AppbarButton[]> {

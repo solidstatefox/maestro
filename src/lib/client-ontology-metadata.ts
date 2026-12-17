@@ -1,5 +1,5 @@
 "use client";
-import { getOntologyGraph, getOntologyCacheGraph } from "@/constants";
+import { GRAPH, resolveGraph } from "@/constants";
 
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
 
@@ -19,7 +19,7 @@ function namespaceFallback(uri:string):string {
 export async function readOntologyMetadata(uris: string[], signal?:AbortSignal):Promise<OntologyClassMetadata[]> {
   const requested=[...new Set(uris.filter(safe))].slice(0,100);
   if(!requested.length)return [];
-  const ctx=await personalContext(),graph=`${getOntologyGraph(ctx.base)}`,seed=`${getOntologyCacheGraph(ctx.base)}`;
+  const ctx=await personalContext(),graph=`${resolveGraph(GRAPH.ONTOLOGY, ctx.base)}`,seed=`${resolveGraph(GRAPH.ONTOLOGY_CACHE, ctx.base)}`;
   const values=requested.map(uri=>`<${uri}>`).join(" ");
   const items=await selectPersonal(`PREFIX rdfs: <${RDFS}> PREFIX owl: <${OWL}>
     SELECT DISTINCT ?class ?parent ?ontology ?ontologyLabel WHERE {

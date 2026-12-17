@@ -3,20 +3,32 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/eff138bef3d7d6ed01e7fff78556144cae1e8a17/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/13ea537b0aa29268fed93940172451ab4f818127/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/eff138bef3d7d6ed01e7fff78556144cae1e8a17/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/eff138bef3d7d6ed01e7fff78556144cae1e8a17> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/13ea537b0aa29268fed93940172451ab4f818127/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/13ea537b0aa29268fed93940172451ab4f818127> .
 
-<https://maestro.openlinksw.com/source/file/eff138bef3d7d6ed01e7fff78556144cae1e8a17/src/lib/status-machine-client.ts> a schema:SoftwareSourceCode ;
-  schema:name "status-machine-client.ts" ;
-  maestro:sourcePath "src/lib/status-machine-client.ts" ;
+<https://maestro.openlinksw.com/source/file/13ea537b0aa29268fed93940172451ab4f818127/src/lib/maestro-client-logging.ts> a schema:SoftwareSourceCode ;
+  schema:name "maestro-client-logging.ts" ;
+  maestro:sourcePath "src/lib/maestro-client-logging.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/eff138bef3d7d6ed01e7fff78556144cae1e8a17> ;
-  maestro:sha256 "1829e8ab3cf7b12126ac0040e959dee3fd88c2b6a451206038e2fd1b3f5dc729" ;
-  maestro:byteLength "1776"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "30"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/eff138bef3d7d6ed01e7fff78556144cae1e8a17/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/13ea537b0aa29268fed93940172451ab4f818127> ;
+  maestro:sha256 "93ff99ecdacd4130eb8b31611c67d07a72b90e2fc353bd720ebcc4cbc3e0ba09" ;
+  maestro:byteLength "6920"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "129"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/13ea537b0aa29268fed93940172451ab4f818127/lib> .
 
-<https://maestro.openlinksw.com/source/directory/eff138bef3d7d6ed01e7fff78556144cae1e8a17/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/eff138bef3d7d6ed01e7fff78556144cae1e8a17/src/lib/status-machine-client.ts> .
+<https://maestro.openlinksw.com/source/directory/13ea537b0aa29268fed93940172451ab4f818127/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/13ea537b0aa29268fed93940172451ab4f818127/src/lib/maestro-client-logging.ts> .
+<https://maestro.openlinksw.com/source/file/13ea537b0aa29268fed93940172451ab4f818127/src/lib/maestro-logger.ts> a schema:SoftwareSourceCode ;
+  schema:name "maestro-logger.ts" ;
+  maestro:sourcePath "src/lib/maestro-logger.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/13ea537b0aa29268fed93940172451ab4f818127> ;
+  maestro:sha256 "3f3b8b4b626f818981178b4b85fbed34ef28609a3cddedfbe44aeb782636c411" ;
+  maestro:byteLength "3189"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "42"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/13ea537b0aa29268fed93940172451ab4f818127/lib> .
+
+<https://maestro.openlinksw.com/source/directory/13ea537b0aa29268fed93940172451ab4f818127/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/13ea537b0aa29268fed93940172451ab4f818127/src/lib/maestro-logger.ts> .

@@ -1,4 +1,4 @@
-import { getPersonalGraph, type GraphKey } from "@/constants";
+import { GRAPH, resolveGraph, type GraphKey } from "@/constants";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { permittedGraphServerTarget, checkGraphServerDestination } from "./graph-server-target";
@@ -79,7 +79,7 @@ export function graphForFile(filename: string, request?: Request): string {
     return rawPath;
   }
   if (!Object.values(GRAPH).includes(rawPath as GraphKey)) throw new Error(`Unknown graph registry key in manifest: ${rawPath}`);
-  return getPersonalGraph(getUserGraph(request), rawPath as GraphKey);
+  return resolveGraph(rawPath as GraphKey, getUserGraph(request));
 }
 
 /** The user's Maestro graph: <graphPrefix>/query (no fragment). */

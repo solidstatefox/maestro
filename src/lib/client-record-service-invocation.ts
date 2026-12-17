@@ -1,5 +1,5 @@
 "use client";
-import { getShaclPoliciesGraph } from "@/constants";
+import { GRAPH, resolveGraph } from "@/constants";
 /** Browser-owned execution of graph-described Record service providers.
  * SPARQL reads service definitions; Saxon-JS handles request/response XSLT;
  * the generic HTTP bridge transports the authorized outbound GET unchanged.
@@ -30,7 +30,7 @@ function envelope(queryXml:string,fctXml:string,args:Record<string,string>,respo
 }
 async function describeOperation(service:string,operation:string,signal?:AbortSignal,operationClockId?:string):Promise<Operation> {
   const ctx=await personalContext();
-  const graph=`${getShaclPoliciesGraph(ctx.base)}`;
+  const graph=`${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`;
   const query=`PREFIX svc: <${SVC}> PREFIX rdf: <${RDF}>
 SELECT ?endpoint ?method ?inputXslt ?outputXslt ?requires ?queryParam ?paramName ?pointer ?bindingFormat WHERE {
   GRAPH <${graph}> {

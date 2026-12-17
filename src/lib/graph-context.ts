@@ -1,5 +1,5 @@
 "use client";
-import { getOtcTranscodersGraph, getShaclPoliciesGraph, getServerStatusGraph } from "@/constants";
+import { GRAPH, resolveGraph } from "@/constants";
 
 import { graphForPrefix, type PersonalAuthSession } from "@/lib/personal-auth";
 import type { ProviderKind } from "@/lib/provider-catalog-xslt";
@@ -8,7 +8,7 @@ import type { ProviderKind } from "@/lib/provider-catalog-xslt";
 export function providerCatalogGraph(session: PersonalAuthSession | null | undefined, providerKind: ProviderKind) {
   if (!session?.graphPrefix || !session.graphStore) throw new Error("Log in to the personal graph server first.");
   const base = graphForPrefix(session.graphPrefix);
-  const graph = providerKind === "formats" ? "$ALL$" : providerKind === "transcoders" ? `${getOtcTranscodersGraph(base)}` : `${getShaclPoliciesGraph(base)}`;
+  const graph = providerKind === "formats" ? "$ALL$" : providerKind === "transcoders" ? `${resolveGraph(GRAPH.OTC_TRANSCODERS, base)}` : `${resolveGraph(GRAPH.SHACL_POLICIES, base)}`;
   return { graph, personalEndpointUrl: session.graphStore };
 }
 export function historyGraph(session: PersonalAuthSession | null | undefined) {
@@ -17,4 +17,4 @@ export function historyGraph(session: PersonalAuthSession | null | undefined) {
 }
 
 /** Private per-account graph for append-only Graph Server health history. */
-export const graphServerStatusGraph = (base: string) => getServerStatusGraph(base);
+export const graphServerStatusGraph = (base: string) => resolveGraph(GRAPH.SERVER_STATUS, base);

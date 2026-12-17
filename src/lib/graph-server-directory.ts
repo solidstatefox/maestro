@@ -1,7 +1,7 @@
 "use client";
 
 import { initializeMaestroStorage, maestroStorageGet, maestroStorageGetPersistent, maestroStorageSet, maestroStorageSetPersistent } from "@/lib/maestro-storage";
-import { getGraphServersGraph } from "@/constants";
+import { GRAPH, resolveGraph } from "@/constants";
 import { personalContext, selectPersonal, updatePersonal } from "@/lib/client-personal-sparql";
 import type { EndpointOption, EndpointUrlParameters } from "@/canvas/top/appbar";
 
@@ -98,7 +98,7 @@ const PERSONAL_DIRECTORY_PREDICATE = "urn:maestro:graph-server:directory";
 const PERSONAL_DIRECTORY_DIGEST_PREDICATE = "urn:maestro:graph-server:directoryDigest";
 const PERSONAL_DIRECTORY_SCOPE = { tab: "view", ribbon: "perspectives" } as const;
 function personalDirectorySubject(base: string): string {
-  return getGraphServersGraph(base) + "#courtesy-directory";
+  return resolveGraph(GRAPH.GRAPH_SERVERS, base) + "#courtesy-directory";
 }
 function metadataDebug(requestId: string, stage: string, detail: Record<string, unknown>): void {
   const emit = /(?:failed|invalid)$/.test(stage) ? console.error : console.info;

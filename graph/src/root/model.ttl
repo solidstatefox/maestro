@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/75c3cad0f8a6ee1dc80d9a9d7792c0444a19fa36/root> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/aab94706f6469893caace0650a58925e29978f91/root> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/75c3cad0f8a6ee1dc80d9a9d7792c0444a19fa36/root> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/75c3cad0f8a6ee1dc80d9a9d7792c0444a19fa36> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/aab94706f6469893caace0650a58925e29978f91/root> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/aab94706f6469893caace0650a58925e29978f91> .
 
-<https://maestro.openlinksw.com/source/file/75c3cad0f8a6ee1dc80d9a9d7792c0444a19fa36/src/constants.ts> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/aab94706f6469893caace0650a58925e29978f91/src/constants.ts> a schema:SoftwareSourceCode ;
   schema:name "constants.ts" ;
   maestro:sourcePath "src/constants.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/75c3cad0f8a6ee1dc80d9a9d7792c0444a19fa36> ;
-  maestro:sha256 "bf831f6c81f2031f5fc68f07f8a8cf72d0c98537e98c5d6e835b37cbbe5b5cc6" ;
-  maestro:byteLength "4794"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "87"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/75c3cad0f8a6ee1dc80d9a9d7792c0444a19fa36/root> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/aab94706f6469893caace0650a58925e29978f91> ;
+  maestro:sha256 "bfc1176ff017154e36c4436347b146107252de1b7d280ae478bf55c023bfacc6" ;
+  maestro:byteLength "2769"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "58"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/aab94706f6469893caace0650a58925e29978f91/root> .
 
-<https://maestro.openlinksw.com/source/directory/75c3cad0f8a6ee1dc80d9a9d7792c0444a19fa36/root> prov:hadMember <https://maestro.openlinksw.com/source/file/75c3cad0f8a6ee1dc80d9a9d7792c0444a19fa36/src/constants.ts> .
+<https://maestro.openlinksw.com/source/directory/aab94706f6469893caace0650a58925e29978f91/root> prov:hadMember <https://maestro.openlinksw.com/source/file/aab94706f6469893caace0650a58925e29978f91/src/constants.ts> .

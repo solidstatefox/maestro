@@ -1,5 +1,5 @@
 "use client";
-import { getShaclPoliciesGraph } from "@/constants";
+import { GRAPH, resolveGraph } from "@/constants";
 /** Query-context SHACL Core, evaluated IN THE BROWSER against the RDF tree
  * linked from the exact current History visit. /sparql is transport only.
  * The Record validator uses the same rdf-validate-shacl processor and report
@@ -36,7 +36,7 @@ async function shapeRows(ctx:PersonalContext,shapes:readonly string[],signal:Abo
   const ordered=[...new Set(shapes)].sort();
   const identity=JSON.stringify([personalShaclCacheScope(ctx),ctx.base,ordered]);
   return getOrLoadPolicyRegistry("query",identity,"shape-closure-batch",sharedSignal=>
-    readShapeBatches(getShaclPoliciesGraph(ctx.base),ordered,4001,
+    readShapeBatches(resolveGraph(GRAPH.SHACL_POLICIES,ctx.base),ordered,4001,
       (query,requestSignal)=>selectPersonal(query,ctx,requestSignal,"QueryContextValidation:Shapes",undefined,undefined,undefined,undefined,operationClockId),sharedSignal),signal);
 }
 function completeShape(rows:Map<string,ShapeRead>,shape:string):Row[]{
@@ -123,7 +123,7 @@ SELECT ?root ?xml WHERE { GRAPH ${historyGraph} {
 }
 async function discoverProvidersForPreparedQuery(prepared:PreparedHistoryQueryRdf,signal:AbortSignal,operationClockId?:string):Promise<{queryProviders:string[];providerErrors:string[]}>{
  const{ctx,root,data}=prepared;const loadedShapes=new Map<string,ShapeRead>();const historyGraph=safe(`${resolveGraph(GRAPH.HISTORY,ctx.base)}`);
-  const policyGraph=safe(getShaclPoliciesGraph(ctx.base));
+  const policyGraph=safe(resolveGraph(GRAPH.SHACL_POLICIES,ctx.base));
   const providerRows=await selectPersonal(`PREFIX sh: <${SH}> PREFIX mui: <${MUI}> PREFIX vfct: <${VFCT}>
 SELECT ?provider ?shape (MAX(?envelopeFlag) AS ?envelope) WHERE {
  GRAPH ${policyGraph} { ?provider a mui:Provider ; mui:accepts ?shape . }
@@ -207,7 +207,7 @@ export async function validateCurrentHistoryQuery(historyId:string,queryXml:stri
   // Find standard SHACL Core targets for the QUERY root (not just result URIs).
   // This is separate from provider input shapes, which are evaluated *after*.
   const targetQuery=`PREFIX sh: <${SH}> PREFIX mui: <${MUI}> PREFIX vfct: <${VFCT}>
-SELECT DISTINCT ?shape WHERE { GRAPH <${getShaclPoliciesGraph(ctx.base)}> {
+SELECT DISTINCT ?shape WHERE { GRAPH <${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}> {
  ?shape a sh:NodeShape .
  FILTER NOT EXISTS { ?provider mui:accepts ?shape }
  FILTER(

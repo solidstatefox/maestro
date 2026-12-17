@@ -38,7 +38,7 @@ import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
 import { readBlankNodeRecordLimits, writeBlankNodeRecordLimits, validBlankNodeRecordLimit, type BlankNodeRecordLimits } from "@/lib/bnode/limits";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
 import { createMaestroOperationClock, type MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 import { loadGraphServerMetadata, type GraphServerMetadata } from "@/lib/server-metadata";

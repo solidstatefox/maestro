@@ -202,7 +202,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
     if (classPresentation.wantsClassTree && !categoriesTreeMode && !manualTreeOverride.current.has(classTreeScope)) {
       setCategoriesTreeMode(true);
     }
-  }, [classPresentation.wantsClassTree, categoriesTreeMode, classTreeScope, setQueryAttribute]);
+  }, [classPresentation.wantsClassTree, categoriesTreeMode, classTreeScope, setCategoriesTreeMode]);
   const sortedGraphFacets = useMemo(() => [...graphFacets].sort((a, b) => {
     const comparison = (a.label || a.uri).localeCompare(b.label || b.uri);
     return graphSort === "label-desc" ? -comparison : comparison;

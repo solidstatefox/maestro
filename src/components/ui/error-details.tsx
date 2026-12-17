@@ -5,7 +5,7 @@ import { Popover } from "@base-ui/react/popover";
 import { AlertTriangle, Check, Copy, RotateCw } from "lucide-react";
 import { createCopyButton } from "@/components/ui/copy-button";
 import { ScrollArea } from "@/components/ui/base-scroll-area";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "cn";
 
 /** Summarize a remote error without losing the original diagnostics. Never display

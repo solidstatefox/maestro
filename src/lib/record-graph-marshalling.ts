@@ -36,10 +36,10 @@ export function recordGraphFctQuery(args: {
   const unscopedAddr = `${ALL_GRAPHS}@${addr.slice(at + 1).trim()}`;
   const doc = document.implementation.createDocument(FCT_NS, "query", null);
   const root = doc.documentElement;
-  // This is a standalone FCT Query Tree. The compiler requires every root
-  // query to carry a letter-leading identity even when it has no child nodes
-  // that need cross-node references.
-  root.setAttribute("id", "a");
+  // Allocate the root identity through Maestro’s document-local FCT ID
+  // allocator; do not invent an XML ID outside the normal counter policy.
+  const identity = ensureFctQueryIds({ name: "query", attributes: {}, children: [] });
+  root.setAttribute("id", identity.attributes.id);
   root.setAttribute("addr", unscopedAddr);
   const value = doc.createElementNS(FCT_NS, "value");
   value.setAttribute("datatype", "uri");

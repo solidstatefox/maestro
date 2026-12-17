@@ -39,7 +39,7 @@ async function staticJson<T>(url:string):Promise<T> {
   // put CacheStorage.open()/match() ahead of fetch: those APIs are not
   // AbortSignal-aware, so a slow cache lookup can consume the fetch timeout
   // and make a healthy local static asset look like a network timeout.
-  const immutable=/\\/\\/[a-f0-9]{64}\\.json$/.test(url);
+  const immutable=/(?:^|\/)[a-f0-9]{64}\.json$/.test(url);
   let lastError:unknown;
   // Cold starts, transient browser cache stalls, and concurrent startup
   // downloads can time out. Retry once with a fresh deadline and bypass cache.

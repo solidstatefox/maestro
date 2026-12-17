@@ -18,6 +18,36 @@ test("Hydra request parameters do not make the active graph server appear unsele
   assert.equal(matches("https://example.org/sparql?default-graph-uri=https%3A%2F%2Fexample.org%2Fg", "https://example.org/sparql?default-graph-uri=https%3A%2F%2Fother.example%2Fg&timeout=60s"), false);
 });
 
+test("Hydra parameter definitions and values round-trip inside the IndexedDB graph-server directory", () => {
+  const module = { exports: {} };
+  const js = ts.transpileModule(read("src/lib/graph-server-directory.ts"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  new Function("require", "module", "exports", js)((name) => {
+    if (name === "@/lib/maestro-storage") return {
+      initializeMaestroStorage: async () => {}, maestroStorageGet: () => null,
+      maestroStorageGetPersistent: async () => null, maestroStorageSet: () => {},
+      maestroStorageSetPersistent: async () => {},
+    };
+    if (name === "@/constants") return { GRAPH: {}, resolveGraph: () => "urn:test" };
+    if (name === "@/lib/client-personal-sparql") return {
+      personalContext: async () => ({}), selectPersonal: async () => [], updatePersonal: async () => {},
+    };
+    throw new Error("Unexpected import: " + name);
+  }, module, module.exports);
+  const settings = {
+    template: "https://query-next.wikidata.org/sparql{?timeout}",
+    mappings: [{ variable: "timeout", property: "gttp://example.org/parameter#timeout", required: false, defaultValue: "60s" }],
+    values: { timeout: "45s" },
+  };
+  const directory = module.exports.parseGraphServerDirectory(JSON.stringify({
+    courtesyDigest: "sha256:" + "a".repeat(64),
+    groups: { Shared: [{ id: "shared:test", label: "Wikidata", url: "https://query-next.wikidata.org/sparql", group: "Shared", urlParameters: settings }] },
+  }));
+  assert.deepEqual(directory.groups.Shared[0].urlParameters, settings);
+  assert.deepEqual(module.exports.flattenGraphServerDirectory(directory)[0].urlParameters, settings);
+});
+
 test("saved Hydra timeout is expanded onto the FCT endpoint URL before SPARQL dispatch", async () => {
   const module = { exports: {} };
   const js = ts.transpileModule(read("src/lib/graph-server-url-parameter-transport.ts"), {

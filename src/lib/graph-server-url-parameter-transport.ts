@@ -20,8 +20,11 @@ async function readSettings(endpoint: string): Promise<StoredUrlParameterSetting
 }
 
 async function configuredAddress(address: string): Promise<string> {
-  const marked = address.startsWith("@");
-  const endpoint = marked ? address.slice(1) : address;
+  // FCT addr is graph@server, not merely @server. Preserve the complete graph
+  // component while applying Hydra parameters to the server URL only.
+  const delimiter = address.indexOf("@");
+  const graphPrefix = delimiter >= 0 ? address.slice(0, delimiter + 1) : "";
+  const endpoint = delimiter >= 0 ? address.slice(delimiter + 1) : address;
   let url: URL;
   try { url = new URL(endpoint); } catch { return address; }
   const settings = await readSettings(url.toString());
@@ -32,7 +35,7 @@ async function configuredAddress(address: string): Promise<string> {
     else if (mapping.required) throw new Error(`Graph-server URL parameter "${mapping.variable}" is required.`);
     else url.searchParams.delete(mapping.variable);
   }
-  return (marked ? "@" : "") + url.toString();
+  return graphPrefix + url.toString();
 }
 
 /** Apply only URL parameter names declared by the selected Resource's Hydra mappings. */

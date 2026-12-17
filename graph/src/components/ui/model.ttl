@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/954100d61b52f49d73c77ca4f9970f27ed9b945e/components/ui> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/664b813bc21e7e4d351d7d52a3ce9a32cee5ec5f/components/ui> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/components/ui" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/954100d61b52f49d73c77ca4f9970f27ed9b945e/components/ui> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/954100d61b52f49d73c77ca4f9970f27ed9b945e> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/664b813bc21e7e4d351d7d52a3ce9a32cee5ec5f/components/ui> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/664b813bc21e7e4d351d7d52a3ce9a32cee5ec5f> .
 
-<https://maestro.openlinksw.com/source/file/954100d61b52f49d73c77ca4f9970f27ed9b945e/src/components/ui/error-details.tsx> a schema:SoftwareSourceCode ;
-  schema:name "error-details.tsx" ;
-  maestro:sourcePath "src/components/ui/error-details.tsx" ;
+<https://maestro.openlinksw.com/source/file/664b813bc21e7e4d351d7d52a3ce9a32cee5ec5f/src/components/ui/elapsed-status.tsx> a schema:SoftwareSourceCode ;
+  schema:name "elapsed-status.tsx" ;
+  maestro:sourcePath "src/components/ui/elapsed-status.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/954100d61b52f49d73c77ca4f9970f27ed9b945e> ;
-  maestro:sha256 "bdcb081e76e8923372f77d97daf5217f1e49b53b876ec2d6c602fb380ad3f8e5" ;
-  maestro:byteLength "6263"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "88"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/954100d61b52f49d73c77ca4f9970f27ed9b945e/components/ui> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/664b813bc21e7e4d351d7d52a3ce9a32cee5ec5f> ;
+  maestro:sha256 "970a5a68dc72bc30d182bbe8de81ec526df9a4d6cf99d3c66ced97988db64377" ;
+  maestro:byteLength "4512"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "77"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/664b813bc21e7e4d351d7d52a3ce9a32cee5ec5f/components/ui> .
 
-<https://maestro.openlinksw.com/source/directory/954100d61b52f49d73c77ca4f9970f27ed9b945e/components/ui> prov:hadMember <https://maestro.openlinksw.com/source/file/954100d61b52f49d73c77ca4f9970f27ed9b945e/src/components/ui/error-details.tsx> .
+<https://maestro.openlinksw.com/source/directory/664b813bc21e7e4d351d7d52a3ce9a32cee5ec5f/components/ui> prov:hadMember <https://maestro.openlinksw.com/source/file/664b813bc21e7e4d351d7d52a3ce9a32cee5ec5f/src/components/ui/elapsed-status.tsx> .

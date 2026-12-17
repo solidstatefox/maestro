@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { initializeMaestroStorage, maestroStorageGet, maestroStorageSet } from "@/lib/maestro-storage";
-import { configureMaestroBrowserLogging, type BrowserLogLevel } from "@/lib/maestro-client-logging";
+import { configureMaestroBrowserLogging, configureMaestroTimers, type BrowserLogLevel } from "@/lib/maestro-client-logging";
 
 
 
@@ -47,6 +47,26 @@ export function useBrowserLoggingSettings() {
     maestroStorageSet("maestro-browser-log-level", browserLogLevel);
   }, [browserLogging, browserLogLevel, browserLogPreferencesLoaded]);
   return { browserLogging, setBrowserLogging, browserLogLevel, setBrowserLogLevel };
+}
+
+/** Owns the independent elapsed-timer preference; timers default to ON. */
+export function useBrowserTimerSettings() {
+  const [timersEnabled, setTimersEnabled] = useState(true);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    void initializeMaestroStorage().then(() => {
+      const enabled = maestroStorageGet("maestro-timers-enabled") !== "no";
+      setTimersEnabled(enabled);
+      configureMaestroTimers(enabled);
+      setLoaded(true);
+    });
+  }, []);
+  useEffect(() => {
+    if (!loaded) return;
+    configureMaestroTimers(timersEnabled);
+    maestroStorageSet("maestro-timers-enabled", timersEnabled ? "yes" : "no");
+  }, [timersEnabled, loaded]);
+  return { timersEnabled, setTimersEnabled };
 }
 
 /** Only observe storage usage while the Settings sheet is open. */

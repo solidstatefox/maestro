@@ -1201,8 +1201,8 @@ function decodePersistedMetadata(value: string): GraphServerMetadata {
   const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
   return JSON.parse(new TextDecoder().decode(inflate(bytes))) as GraphServerMetadata;
 }
-const GRAPH_SERVER_METADATA_PREDICATE = "urn:maestro:graph-server:metadata";
-const GRAPH_SERVER_METADATA_DIGEST_PREDICATE = "urn:maestro:graph-server:metadataDigest";
+const GRAPH_SERVER_METADATA_PREDICATE = "urn:maestro:graph-server:md";
+const GRAPH_SERVER_METADATA_DIGEST_PREDICATE = "urn:maestro:graph-server:mdd";
 function graphServerMetadataSubject(base: string, endpoint: string): string {
   return resolveGraph(GRAPH.GRAPH_SERVERS, base) + "#endpoint-" + encodeURIComponent(endpoint.trim());
 }

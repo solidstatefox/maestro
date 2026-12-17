@@ -6479,9 +6479,119 @@ setGraphFacets(graphs);
       if (!templateRoot || templateRoot.tagName.toLowerCase() !== "section" || templateRoot.id !== "maestro-record-viewer") {
         throw new Error('The XSLT result must have a root <section id="maestro-record-viewer"> so it can replace the default Record viewer content.');
       }
-      // Use the same npm package/version notation used by registry dependency metadata.
       const validateTemplateElementIds = (phase: string) => {
-        validateTemplateElementIds("Maestro DOM normalization");
+        const sourceIds = new Set<string>();
+        for (const element of Array.from(templateRoot.querySelectorAll("*"))) {
+          const id = element.getAttribute("id");
+          if (!id) {
+            const ancestry: string[] = [];
+            let current: Element | null = element;
+            while (current && ancestry.length < 8) {
+              const currentId = current.getAttribute("id");
+              const classes = (current.getAttribute("class") ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 2).join(".");
+              const description = current.tagName.toLowerCase() + (currentId ? "#" + currentId : "") + (classes ? "." + classes : "");
+              ancestry.unshift(description);
+              if (current === templateRoot) break;
+              current = current.parentElement;
+            }
+            throw new Error("Template element <" + element.tagName.toLowerCase() + "> is missing its required id during " + phase + " for " + templateUri + "; DOM ancestry: " + ancestry.join(" > ") + ".");
+          }
+          if (sourceIds.has(id)) throw new Error("Template contains duplicate id \"" + id + "\" during " + phase + " for " + templateUri + ".");
+          sourceIds.add(id);
+        }
+      };
+      // Identify whether the missing element originates in XSLT output or
+      // is introduced by Maestro while normalizing the rendered DOM.
+      validateTemplateElementIds("XSLT output");
+      // Use the same npm package/version notation used by registry dependency metadata.
+      const frameworkRequirement = (templateRoot.getAttribute("mui:framework") ?? "").trim();
+      const frameworkMatch = /^([a-z0-9@/._-]+)@\^(\d+)\.(\d+)\.(\d+)$/.exec(frameworkRequirement);
+      if (!frameworkMatch) throw new Error('The template must declare a package requirement such as mui:framework="next@^16.4.0".');
+      if (frameworkMatch[1] !== templatePayload.nextName) throw new Error(`Template framework package "${frameworkMatch[1]}" does not match the installed package "${templatePayload.nextName || "(unknown)"}".`);
+      const installedVersion = /^(\d+)\.(\d+)\.(\d+)/.exec(templatePayload.nextVersion ?? "");
+      if (!installedVersion) throw new Error("Maestro could not determine the installed Next.js version to check this template.");
+      const requiredVersion = frameworkMatch.slice(2).map(Number);
+      const actualVersion = installedVersion.slice(1).map(Number);
+      const versionIsOlder = actualVersion[0] !== requiredVersion[0]
+        ? actualVersion[0] < requiredVersion[0]
+        : actualVersion[1] !== requiredVersion[1]
+          ? actualVersion[1] < requiredVersion[1]
+          : actualVersion[2] < requiredVersion[2];
+      if (actualVersion[0] !== requiredVersion[0] || versionIsOlder) {
+        throw new Error(`This template requires ${frameworkRequirement}; the installed version is ${templatePayload.nextVersion}.`);
+      }
+      // Resolve URI-valued card fields to RDF labels using the same graph server,
+      // while preserving the URI for Maestro's root-value navigation.
+      // Some older templates emit URI objects as plain <dd> text. Promote
+      // those individual values to URI-aware links instead of requiring every
+      // graph-stored stylesheet to be rewritten for Maestro navigation.
+      for (const field of Array.from(document.body.querySelectorAll<HTMLElement>("dd[id]"))) {
+        if (field.querySelector("[data-maestro-record-uri]")) continue;
+        const text = (field.textContent ?? "").trim();
+        if (!/^https?:\/\//i.test(text)) continue;
+        const values = text.split(/,\s+(?=https?:\/\/)/i).filter(Boolean);
+        if (!values.every((value) => /^https?:\/\//i.test(value))) continue;
+        field.replaceChildren(...values.flatMap((value, index) => {
+          const anchor = document.createElement("a");
+          anchor.id = `${field.id}-link-${index + 1}`;
+          anchor.setAttribute("data-maestro-record-uri", value);
+          anchor.setAttribute("href", "#");
+          anchor.textContent = value;
+          if (index === 0) return [anchor];
+          const separator = document.createElement("span");
+          separator.id = `${field.id}-separator-${index + 1}`;
+          separator.textContent = " · ";
+          return [separator, anchor];
+        }));
+      }
+      for (const term of Array.from(document.body.querySelectorAll<HTMLElement>("[data-maestro-property-value]"))) {
+        if (!term.hasAttribute("resource") && !term.hasAttribute("data-maestro-record-uri")) {
+          term.dataset.maestroShiftOnly = "true";
+        }
+      }
+      const uriTargets = Array.from(document.body.querySelectorAll<HTMLElement>("[data-maestro-record-uri]"));
+      // URI display labels are enriched separately in discovered graphs;
+      // the authoritative Record SELECT never joins those label triples.
+      for (const target of uriTargets) {
+        // Provider-authored website / DOI links are external actions, not
+        // RDF value pivots. Keep their URL, text, and target intact.
+        if (target.matches("[data-maestro-external-link]")) continue;
+        const uri = target.getAttribute("data-maestro-record-uri") ?? "";
+        if (!uri) continue;
+        if (target.getAttribute("data-maestro-preserve-formatted-label") !== "true") {
+          target.textContent = knownUriLabel(uri) ?? toLabel(uri);
+        }
+        target.setAttribute("title", uri);
+        target.setAttribute("href", "#");
+        target.classList.add("cursor-pointer", "text-sky-700", "hover:underline", "dark:text-sky-400");
+      }
+      // Both views share this snapshot. Surface partial DESCRIBE responses rather
+      // than imply that an omitted profile field was absent from the graph.
+      if (recordDescriptionSnapshot.incomplete) {
+        const warning = document.createElement("p");
+        warning.id = "maestro-record-partial-warning";
+        warning.className = "border-t bg-muted/40 px-5 py-2 text-xs text-muted-foreground";
+        warning.textContent = "This record description is incomplete. Some fields may be missing.";
+        templateRoot.querySelector("#record-fields")?.insertAdjacentElement("afterend", warning);
+      }
+      if (!preview && !enrichLinkedResources && !localRerender && hasDeferredEnrichment) {
+        // Complete DESCRIBE-backed sections are already interactive. The next
+        // XState-scoped formatting pass fills the remaining optional fields.
+        const section = document.createElement("section");
+        section.id = "maestro-record-enrichment-skeleton";
+        section.className = "animate-pulse space-y-3 border-t border-border pt-5";
+        section.setAttribute("role", "status");
+        section.setAttribute("aria-label", "Loading additional record details");
+        const heading = document.createElement("div");
+        heading.id = "maestro-record-enrichment-skeleton-heading";
+        heading.className = "h-3 w-32 rounded bg-muted";
+        const first = document.createElement("div");
+        first.id = "maestro-record-enrichment-skeleton-values";
+        first.className = "h-3 w-3/4 rounded bg-muted";
+        section.append(heading, first);
+        templateRoot.appendChild(section);
+      }
+      validateTemplateElementIds("Maestro DOM normalization");
       const queryDefinitions = new Map<string, Element>();
       templateRoot.querySelectorAll("query[id]").forEach((element) => {
         const id = element.getAttribute("id");

@@ -25,7 +25,7 @@ test('all analytical views override conflicting Sheet categories, both wire form
     const fctRoute = readFileSync('src/app/proxy/api/fct/route.ts','utf8');
     const sharedTransport = readFileSync('src/lib/server-sparql-endpoint.ts','utf8');
     assert.match(fctRoute,/endpoint, query, accept, timeoutMs, signal: requestSignal/);
-    assert.ok(sharedTransport.includes("buildGraphServerRequestUrl(input.endpoint, input.urlParameterTimeoutMs)"));
+    assert.ok(sharedTransport.includes("buildGraphServerRequestUrl(input.endpoint, input.urlParameterTimeoutMs, input.urlParameterOverrides)"));
    }
   }
  }

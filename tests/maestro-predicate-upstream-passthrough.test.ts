@@ -76,7 +76,7 @@ test("Predicate Clusters use the shared RDF-driven endpoint URL builder", () => 
   const transport = readFileSync("src/lib/server-sparql-endpoint.ts", "utf8");
   assert.match(fct, /executeGraphServerSparql/);
   assert.doesNotMatch(fct, /predicateAnalyticsEndpointWithTimeout/);
-  assert.ok(transport.includes("buildGraphServerRequestUrl(input.endpoint, input.urlParameterTimeoutMs)"));
+  assert.ok(transport.includes("buildGraphServerRequestUrl(input.endpoint, input.urlParameterTimeoutMs, input.urlParameterOverrides)"));
 });
 
 test("Anytime diagnostics preserve the upstream endpoint's requested timeout", async () => {

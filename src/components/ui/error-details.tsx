@@ -5,13 +5,12 @@ import { Popover } from "@base-ui/react/popover";
 import { AlertTriangle, Check, Copy, RotateCw } from "lucide-react";
 import { createCopyButton } from "@/components/ui/copy-button";
 import { ScrollArea } from "@/components/ui/base-scroll-area";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 
 /** Summarize a remote error without losing the original diagnostics. Never display
  * an echoed SPARQL query, stack trace, or HTML response inline in a small widget. */
 const CopyDiagnosticButton = createCopyButton(<><Copy className="size-3.5" aria-hidden="true" />Copy</>, <><Check className="size-3.5" aria-hidden="true" />Copied</>, ["Copy full error", "Copied"]);
-const COPY_DIAGNOSTIC_BUTTON_CLASS = buttonVariants({ variant: "outline", size: "xs", className: "cursor-pointer" });
 export function shortErrorName(details: string): string {
   const value = details.trim();
   if (!value) return "Unknown error";
@@ -72,7 +71,7 @@ export function ErrorDetails({ error, prefix, className, onRetry, verbatim = fal
           <div className="mb-2 flex items-start justify-between gap-2">
             <strong className="min-w-0 text-sm">{prefix ? `${prefix}: ${summary}` : summary}</strong>
             <div className="flex shrink-0 items-center gap-1">
-              <CopyDiagnosticButton text={fullDiagnostic} className={COPY_DIAGNOSTIC_BUTTON_CLASS} />
+              <CopyDiagnosticButton text={fullDiagnostic} buttonVariant="outline" buttonSize="xs" className="cursor-pointer" />
               {onRetry && (iconOnly || isRetryableGatewayError(error)) && <Button type="button" variant="outline" size="xs"
                 className="cursor-pointer" onClick={onRetry} title="Retry this component only" aria-label="Retry this component only">
                 <RotateCw className="size-3.5" aria-hidden="true" />Retry

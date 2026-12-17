@@ -104,6 +104,7 @@ test("Sheet discovers Hydra mappings with ASK and persists endpoint-specific val
   assert.match(directory, /maestroStorageSetPersistent\(GRAPH_SERVER_DIRECTORY_KEY/);
   assert.match(appbar, /GraphServerUrlParametersButton endpoint=\{activeGraphServer\.url\}/);
   assert.doesNotMatch(appbar, /canUsePersonalStore && graphServerParameterEndpoint/);
+  assert.match(button, /readGraphServerUrlParameterSettings\(endpoint\)/);
   assert.match(button, /if \(!settings \|\| settings\.mappings\.length === 0\) return null/);
   assert.match(button, /<Settings aria-hidden/);
   assert.match(button, /writeGraphServerUrlParameterSettings\(next\)/);

@@ -17,10 +17,10 @@ const binding=t=>({type:t.termType==='NamedNode'?'uri':t.termType==='BlankNode'?
 const snapshot=triples=>[...triples.map(t=>({s:binding(t.subject),p:binding(t.predicate),o:binding(t.object)})),{total:term(String(triples.length),'literal')}];
 const initSignal=new AbortController().signal;
 const load=(file,imports={},globals={})=>{const mod={exports:{}};const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;vm.runInNewContext(code,{module:mod,exports:mod.exports,require:id=>{if(id in imports)return imports[id];if(id==='../graph/graph-registry.json')return {default:{'state-machines':'{base}/state-machines','status':'{base}/status','shacl-policies':'{base}/shacl/policies','appbar':'{base}/appbar','bookmarks':'{base}#bookmarks','history':'{base}#history','ontology-cache':'{base}/ontology-cache','graphs':'{base}/graph','builder':'{base}/builder','void':'{base}/void','observations':'{base}/observations','server-status':'{base}/graph/server-status','kinds':'{base}/kinds','otc-transcoders':'{base}/otc/transcoders','policy-approvals':'{base}#policy-approvals','ontology':'{base}/ontology','graph-servers':'{base}/graph/servers','tensor':'{base}/tensor','index':'{base}/index'}};throw Error('Unexpected dependency '+id)},crypto:webcrypto,TextEncoder,AbortSignal,...globals},{filename:file});return mod.exports;};
-function fixture({failRead=false,failWrite=false,failManagedDelete=false,wrongTemplate=false,tensor=false,builder=false,actual=[],incomplete=false}={}) {
+function fixture({failRead=false,failWrite=false,failManagedDelete=false,wrongTemplate=false,tensor=false,builder=false,actual=[],incomplete=false,failAssetTimeoutOnce=false}={}) {
  const graph=tensor?base+'/tensor':builder?base+'/builder':base+'/shacl/policies';
  const triples=tensor?[triple('urn:seed:metric',rdf+'type',named(mui+'DistanceFunction')),triple('urn:seed:metric',mui+'tensorParameter',named('urn:seed:parameter')),triple('urn:seed:parameter',mui+'tensorParameterName',lit('scale'))]:builder?[]:globalTriples;
- const calls=[],writes=[],fetches=[];let marker='',desired='',invalidations=0;
+ const calls=[],writes=[],fetches=[];let marker='',desired='',invalidations=0,assetTimedOut=false;
  const session={username:'user',graphPrefix:prefix};
  const ctx={session,base,addr:base+'@https://example.test/sparql-auth'};
  const registry={SHACL_POLICIES:'shacl/policies',ONTOLOGY_CACHE:'ontology-cache',STATE_MACHINES:'state-machines',OTC_TRANSCODERS:'otc/transcoders',GRAPHS:'graphs',TENSOR:'tensor'};
@@ -43,7 +43,7 @@ function fixture({failRead=false,failWrite=false,failManagedDelete=false,wrongTe
   '@/lib/personal-status-vocabulary':{MUI_NS:mui},
   '@/lib/personal-auth':{graphForPrefix:p=>p+'/query',loadPersonalAuthSession:async()=>session},
   '@/lib/graph-seed-content-digest':load('src/lib/graph-seed-content-digest.ts'),
- },{fetch:async url=>{fetches.push(url);return {ok:true,json:async()=>url.endsWith('manifest.json')?[{file:doc.file,destination:doc.destination,asset:'a'.repeat(64)+'.json'}]:doc};}});
+ },{fetch:async url=>{fetches.push(url);if(failAssetTimeoutOnce&&!assetTimedOut&&url.endsWith('a'.repeat(64)+'.json')){assetTimedOut=true;const error=new Error('signal timed out');error.name='TimeoutError';throw error;}return {ok:true,json:async()=>url.endsWith('manifest.json')?[{file:doc.file,destination:doc.destination,asset:'a'.repeat(64)+'.json'}]:doc};}});
  return {api,calls,writes,fetches,async prepare(){const plan=await api.preparePersonalSeed(prefix);desired=plan.desired.get(graph);return plan;},async prepareTensor(){const plan=await api.preparePersonalTensorSeed(prefix);desired=plan.desired.get(graph);return plan;},setMarker:value=>marker=value,invalidations:()=>invalidations};
 }
 test('graph seed refuses work without the personal-initialization XState signal',async()=>{
@@ -215,4 +215,12 @@ test('builder seed removes renamed template resources but preserves external gra
  assert.doesNotMatch(deletes,/urn:user:custom/);
  assert.match(inserts,/TextSearchPortable/);
  assert.doesNotMatch(inserts,/TextMatchPortable/);
+});
+
+
+test('static graph-seed asset fetch retries a transient timeout with a fresh deadline',async()=>{
+ const f=fixture({failAssetTimeoutOnce:true});
+ const plan=await f.prepare();
+ assert.equal(plan.documents.length,1);
+ assert.equal(f.fetches.filter(url=>url.endsWith('a'.repeat(64)+'.json')).length,2);
 });

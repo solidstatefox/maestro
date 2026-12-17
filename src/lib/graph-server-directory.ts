@@ -115,7 +115,11 @@ function directoryForPersonalStore(directory: GraphServerDirectory): GraphServer
   // never copy them into the Personal Graph Server courtesy-directory record.
   return { courtesyDigest: directory.courtesyDigest,
     groups: Object.fromEntries(Object.entries(directory.groups).filter(([group]) => group !== "Shared")
-      .map(([group, entries]) => [group, entries.map(({ urlParameters: _urlParameters, ...entry }) => entry)])) };
+      .map(([group, entries]) => [group, entries.map(entry => {
+        const personalEntry = { ...entry };
+        delete personalEntry.urlParameters;
+        return personalEntry;
+      })])) };
 }
 
 /** IndexedDB is always read first. Only an IndexedDB miss falls back to the

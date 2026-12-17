@@ -1,0 +1,61 @@
+import { maestroStorageGetPersistent } from "@/lib/maestro-storage";
+
+type StoredUrlParameterMapping = { variable: string; required: boolean };
+type StoredUrlParameterSettings = {
+  endpoint: string;
+  mappings: StoredUrlParameterMapping[];
+  values: Record<string,string>;
+};
+const STORAGE_PREFIX = "graph-server-url-parameters:v1:";
+
+async function readSettings(endpoint: string): Promise<StoredUrlParameterSettings | null> {
+  const raw = await maestroStorageGetPersistent(STORAGE_PREFIX + endpoint.trim());
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as StoredUrlParameterSettings;
+    if (value.endpoint !== endpoint || !Array.isArray(value.mappings) || !value.values ||
+        typeof value.values !== "object") return null;
+    return value;
+  } catch { return null; }
+}
+
+async function configuredAddress(address: string): Promise<string> {
+  const marked = address.startsWith("@");
+  const endpoint = marked ? address.slice(1) : address;
+  let url: URL;
+  try { url = new URL(endpoint); } catch { return address; }
+  const settings = await readSettings(url.toString());
+  if (!settings) return address;
+  for (const mapping of settings.mappings) {
+    const value = settings.values[mapping.variable]?.trim() ?? "";
+    if (value) url.searchParams.set(mapping.variable, value);
+    else if (mapping.required) throw new Error(`Graph-server URL parameter "${mapping.variable}" is required.`);
+    else url.searchParams.delete(mapping.variable);
+  }
+  return (marked ? "@" : "") + url.toString();
+}
+
+/** Apply only URL parameter names declared by the selected Resource's Hydra mappings. */
+export async function applyGraphServerUrlParametersToRequestBody(body: string): Promise<string> {
+  let payload: Record<string, unknown> | null = null;
+  try { payload = JSON.parse(body) as Record<string, unknown>; } catch { /* XML body */ }
+  if (payload) {
+    if (typeof payload.addr === "string") {
+      payload.addr = await configuredAddress(payload.addr);
+      return JSON.stringify(payload);
+    }
+    if (typeof payload.queryXml === "string") {
+      const xml = payload.queryXml;
+      const match = /(<query\\b[^>]*\\baddr\\s*=\\s*)(["'])(.*?)\\2/i.exec(xml);
+      if (!match) return body;
+      const next = await configuredAddress(match[3].replace(/&amp;/g,"&").replace(/&quot;/g,'"'));
+      payload.queryXml = xml.slice(0,match.index) + match[1] + match[2] + next.replace(/&/g,"&amp;") + match[2] + xml.slice(match.index+match[0].length);
+      return JSON.stringify(payload);
+    }
+    return body;
+  }
+  const match = /(<query\\b[^>]*\\baddr\\s*=\\s*)(["'])(.*?)\\2/i.exec(body);
+  if (!match) return body;
+  const next = await configuredAddress(match[3].replace(/&amp;/g,"&").replace(/&quot;/g,'"'));
+  return body.slice(0,match.index) + match[1] + match[2] + next.replace(/&/g,"&amp;") + match[2] + body.slice(match.index+match[0].length);
+}

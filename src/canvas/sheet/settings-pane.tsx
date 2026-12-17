@@ -42,6 +42,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
 import { createMaestroOperationClock, type MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 import { loadGraphServerMetadata, type GraphServerMetadata } from "@/lib/server-metadata";
+import { getCachedGraphServerCompilerProfile, getGraphServerCompilerProfileRevision, subscribeGraphServerCompilerProfileCache } from "@/lib/graph-server-compiler-profile-cache";
 import { maestroQueryFetch } from "@/lib/client-query-cache";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
@@ -187,6 +188,19 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
     (selectedGraphServer && selectedGraphServer.metadata?.schemaVersion === 4 && selectedGraphServer.metadata?.endpoint === graphMetadataEndpoint ? selectedGraphServer.metadata : null) ??
     (discoveredGraphMetadata?.endpoint === graphMetadataEndpoint ? discoveredGraphMetadata : null);
   const reasoningCapabilities = effectiveGraphMetadata?.reasoning ?? null;
+  const compilerProfileRevision = useSyncExternalStore(subscribeGraphServerCompilerProfileCache,
+    getGraphServerCompilerProfileRevision, getGraphServerCompilerProfileRevision);
+  const compilerProfile = useMemo(() => graphMetadataEndpoint
+    ? getCachedGraphServerCompilerProfile(graphMetadataEndpoint) : null,
+    [graphMetadataEndpoint, compilerProfileRevision]);
+  const isVirtuosoProfile = /virtuoso/i.test(effectiveGraphMetadata?.software.product ?? "");
+  const compilerChecks = effectiveGraphMetadata?.compilerCapabilities ?? null;
+  const compilerStatus = (ok: boolean | undefined): "green" | "red" | "amber" =>
+    ok === true ? "green" : ok === false ? "red" : "amber";
+  const compilerStatusClass = (status: "green" | "red" | "amber") =>
+    status === "green" ? "bg-emerald-500" : status === "red" ? "bg-red-500" : "bg-amber-500";
+  const compilerStatusLabel = (status: "green" | "red" | "amber") =>
+    status === "green" ? "Verified" : status === "red" ? "Unavailable" : "Not checked";
   const {
     authSession,
     accessCapabilities, accessController,
@@ -882,6 +896,29 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                   {effectiveGraphMetadata.software.version ? ` · version ${effectiveGraphMetadata.software.version}` : " · version not reported"}
                   {effectiveGraphMetadata.software.build ? ` · build ${effectiveGraphMetadata.software.build}` : ""}
                 </p>}
+                {effectiveGraphMetadata?.software && isVirtuosoProfile && <div className="space-y-2 rounded-md border p-2.5" aria-label="Virtuoso SPARQL compiler readiness">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium">SPARQL compiler readiness</span>
+                    <span className="text-[11px] text-muted-foreground">{compilerProfile?.endpoint === graphMetadataEndpoint ? "Profile attached to FCT requests" : "Compiler profile not attached"}</span>
+                  </div>
+                  {([
+                    ["Virtuoso identity/version", true],
+                    ["bif:contains full-text matching", compilerChecks?.bifContains],
+                    ["bif:vector", compilerChecks?.bifVector],
+                    ["bif:search_excerpt", compilerChecks?.bifSearchExcerpt],
+                  ] as const).map(([label, value]) => {
+                    const status = label === "Virtuoso identity/version" ? "green" : compilerStatus(value);
+                    return <div key={label} className="flex items-center justify-between gap-3 text-xs">
+                      <span className="flex min-w-0 items-center gap-2"><span className={`size-2 shrink-0 rounded-full ${compilerStatusClass(status)}`} aria-hidden="true"/>{label}</span>
+                      <span className="shrink-0 text-muted-foreground">{label === "bif:vector" || label === "bif:search_excerpt"
+                        ? (status === "green" ? "Available" : status === "red" ? "Not required for matching" : "Not checked")
+                        : compilerStatusLabel(status)}</span>
+                    </div>;
+                  })}
+                  {compilerChecks?.bifContains === false && <p className="text-xs text-red-600 dark:text-red-400">Virtuoso full-text matching was not verified. Maestro will compile portable SPARQL substring filters.</p>}
+                  {compilerChecks?.bifContains === true && compilerProfile?.endpoint !== graphMetadataEndpoint && <p className="text-xs text-red-600 dark:text-red-400">The server supports bif:contains, but the browser has no matching compiler profile to attach to FCT requests.</p>}
+                  {compilerChecks?.bifContains === true && compilerProfile?.endpoint === graphMetadataEndpoint && <p className="text-xs text-muted-foreground">Full-text matching is enabled independently of vector/excerpt support. Missing excerpt capabilities do not disable bif:contains.</p>}
+                </div>}
                 {effectiveGraphMetadata?.bif && !effectiveGraphMetadata.bif.complete && <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   <span>BIF catalog is partial: {effectiveGraphMetadata.bif.functionCount} of {effectiveGraphMetadata.bif.registryFunctionCount ?? "unknown"} registry entries are available.</span>
                   {!!effectiveGraphMetadata.bif.issues?.length && <Button type="button" size="sm" variant="outline" className="h-7 gap-1.5" onClick={() => downloadBifCatalogDiagnostics(effectiveGraphMetadata.bif!, graphMetadataEndpoint)}>

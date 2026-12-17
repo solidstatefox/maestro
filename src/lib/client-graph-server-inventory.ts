@@ -12,7 +12,7 @@ export const GRAPH_PAGE_SIZE=1000;
 const iri=(s:string)=>{if(!isValidRdfIri(s)||/[\s<>"{}|^`\\]/.test(s))throw new Error('Invalid RDF IRI.');return `<${s}>`;};
 export type GraphServerInventoryContext={endpoint:string;personal?:PersonalContext;notice?:string};
 /** A directory assertion is classification, not a credential or permission grant. */
-export function personalServerAsk(base:string,endpoint:string){return `ASK WHERE { GRAPH ${iri(resolveGraph(GRAPH.GRAPH_SERVERS,base))} { ?entry a <gttp://ggg.maestro.ecosys/ns/ui#PersonalGraphServer> ; <https://schema.org/url> ${iri(endpoint)} . } }`;}
+export function personalServerAsk(base:string,endpoint:string){return `ASK WHERE { GRAPH ${iri(getGraphServersGraph(base))} { ?entry a <gttp://ggg.maestro.ecosys/ns/ui#PersonalGraphServer> ; <https://schema.org/url> ${iri(endpoint)} . } }`;}
 export async function graphServerInventoryContext(endpoint:string,signal:AbortSignal,scope:MaestroQueryScope):Promise<GraphServerInventoryContext>{
  const url=validGraphServerUrl(endpoint);if(!url)throw new Error('Select a graph server.');
  let ctx:PersonalContext;try{ctx=await personalContext();}catch{signal.throwIfAborted();return {endpoint:url};}

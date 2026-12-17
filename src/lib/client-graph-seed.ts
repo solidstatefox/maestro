@@ -53,7 +53,7 @@ async function staticJson<T>(url:string):Promise<T> {
       return await response.json() as T;
     }catch(error){
       lastError=error;
-      const retryable=error instanceof TypeError||(error instanceof Error&&error.name==="TimeoutError");
+      const retryable=error instanceof TypeError||(typeof error==="object"&&error!==null&&"name" in error&&error.name==="TimeoutError");
       if(attempt===0&&retryable)continue;
       throw error;
     }

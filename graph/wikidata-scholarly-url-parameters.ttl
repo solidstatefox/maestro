@@ -2,6 +2,9 @@
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix schema: <https://schema.org/> .
 @prefix hydra: <http://www.w3.org/ns/hydra/core#> .
+@prefix qudt: <http://qudt.org/schema/qudt/> .
+@prefix unit: <http://qudt.org/vocab/unit/> .
+@prefix icu: <gttp://ggg.maestro.ecosys/ns/icu#> .
 
 <gttp://ggg.maestro.ecosys/ids/dataservers/parameters#timeout>
     a rdf:Property ;
@@ -23,7 +26,13 @@
             hydra:variable "timeout" ;
             hydra:property <gttp://ggg.maestro.ecosys/ids/dataservers/parameters#timeout> ;
             hydra:required false ;
-            schema:defaultValue "60s" ;
-            rdfs:comment "Integer plus ns, us, ms, s, min, or h. The documented backend default and maximum is 60s."
+            qudt:unit unit:SEC ;
+            icu:formatter icu:NumberFormat ;
+            icu:locale "en" ;
+            icu:style "unit" ;
+            icu:unit "second" ;
+            icu:unitDisplay "narrow" ;
+            icu:useGrouping false ;
+            rdfs:comment "The Sheet supplies the numeric timeout. Maestro converts it to the declared QUDT unit and formats it using the declared ICU options; the resulting QLever parameter uses a seconds suffix."
         ]
     ] .

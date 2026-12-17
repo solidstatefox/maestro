@@ -80,7 +80,7 @@ test("Predicate Clusters use the shared RDF-driven endpoint URL builder", () => 
 });
 
 test("Anytime diagnostics preserve the upstream endpoint's requested timeout", async () => {
-  const endpoint = predicateAnalyticsEndpointWithTimeout("https://dbpedia.org/sparql",120000);
+  const endpoint = "https://dbpedia.org/sparql?timeout=120000";
   const response = new Response("{\"head\":{}}", {status:206,headers:{
     "X-SPARQL-Anytime":"timeout=10000; max_timeout=120000", "X-SQL-State":"S1TAT"}});
   const failure = predicateAnalyticsUpstreamFailure({phase:"counts",response,

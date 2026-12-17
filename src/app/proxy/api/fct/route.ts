@@ -1227,7 +1227,7 @@ async function handlePost(request: Request) {
           const data = parseResults(upstream.text);
           const markedIncomplete = (data as (SparqlJsonResults & {incomplete?: boolean}) | null)?.incomplete === true;
           if (upstream.response.status !== 200 || isVirtuosoAnytime(upstream.response, upstream.text) || !data || markedIncomplete)
-            throw predicateAnalyticsUpstreamFailure({phase,response:upstream.response,body:upstream.text,query,endpoint:address,
+            throw predicateAnalyticsUpstreamFailure({phase,response:upstream.response,body:upstream.text,query,endpoint:upstream.url,
               ...((!data || markedIncomplete) && upstream.response.status===200 ? {proxyStatus:502,explanation:markedIncomplete ? "Incomplete SPARQL Results JSON" : "Invalid SPARQL Results JSON"} : {})});
           return data;
         };

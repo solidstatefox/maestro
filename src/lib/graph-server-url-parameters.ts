@@ -57,7 +57,15 @@ export async function loadGraphServerUrlParameterTemplate(
   // Built-in endpoint metadata is shipped as immutable RDF seed data, so
   // Configure works before authentication and before personal graph sync.
   const seeded = templateFromSeed(endpoint, await readBrowserSeedTriples(GRAPH.GRAPHS, signal));
-  if (seeded) return seeded;
+  if (seeded) {
+    const current = await readGraphServerUrlParameterSettings(endpoint);
+    await updateGraphServerUrlParameters(endpoint, {
+      template: seeded.template, mappings: seeded.mappings,
+      values: Object.fromEntries(seeded.mappings.map(mapping => [mapping.variable,
+        current?.values?.[mapping.variable] ?? mapping.defaultValue])),
+    });
+    return seeded;
+  }
   const ctx = await personalContext();
   const graph = resolveGraph(GRAPH.GRAPHS, ctx.base);
   const server = "?server";

@@ -167,6 +167,7 @@ export async function deletePersonalGraphServer(subject: string): Promise<void> 
   await refreshPersonalGraphServers(ctx.session);
   notify();
 }
+/** Preserve graph-sourced Hydra IriTemplate mappings in the endpoint projection. */
 export function asEndpointOption(entry: PersonalGraphServer): EndpointOption {
   return { id: `personal:${encodeURIComponent(entry.url)}`, label: entry.label, url: entry.url, isPersonal: entry.isPersonal,
     group: entry.group || (entry.isPersonal ? "Personal Servers" : "Graph Servers"),

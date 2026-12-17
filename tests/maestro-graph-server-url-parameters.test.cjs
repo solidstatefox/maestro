@@ -45,7 +45,7 @@ test("personal graph-server session snapshots join Hydra mappings from the gs di
   assert.match(source, /urn:maestro:graph-server:directory/);
   assert.match(source, /parseGraphServerDirectory/);
   assert.match(source, /urlParametersByUrl\.get\(url\)/);
-  assert.match(source, /urlParameters: entry\.urlParameters/);
+  assert.match(source, /entry\.urlParameters\) urlParametersByUrl\.set\(entry\.url, entry\.urlParameters\)/);
   const snapshot = read("src/lib/client-digest-session.ts");
   assert.match(snapshot, /validServerUrlParameters/);
   assert.match(snapshot, /validServerUrlParameters\(row\?\.urlParameters\)/);

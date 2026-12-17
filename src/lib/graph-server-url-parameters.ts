@@ -66,23 +66,45 @@ export async function writeGraphServerUrlParameterSettings(value: GraphServerUrl
   await maestroStorageSetPersistent(graphServerUrlParameterStorageKey(value.endpoint), JSON.stringify(value));
 }
 
-/** Apply only parameter names declared by the selected Resource's Hydra mappings. */
-export async function applyGraphServerUrlParametersToRequestBody(body: string): Promise<string> {
-  let payload: Record<string, unknown>;
-  try { payload = JSON.parse(body) as Record<string, unknown>; } catch { return body; }
-  if (typeof payload.addr !== "string") return body;
-  const marked = payload.addr.startsWith("@");
-  const endpoint = marked ? payload.addr.slice(1) : payload.addr;
+async function configuredAddress(address: string): Promise<string> {
+  const marked = address.startsWith("@");
+  const endpoint = marked ? address.slice(1) : address;
   let url: URL;
-  try { url = new URL(endpoint); } catch { return body; }
+  try { url = new URL(endpoint); } catch { return address; }
   const settings = await readGraphServerUrlParameterSettings(url.toString());
-  if (!settings) return body;
+  if (!settings) return address;
   for (const mapping of settings.mappings) {
     const value = settings.values[mapping.variable]?.trim() ?? "";
     if (value) url.searchParams.set(mapping.variable, value);
     else if (mapping.required) throw new Error(`Graph-server URL parameter "${mapping.variable}" is required.`);
     else url.searchParams.delete(mapping.variable);
   }
-  payload.addr = (marked ? "@" : "") + url.toString();
-  return JSON.stringify(payload);
+  return (marked ? "@" : "") + url.toString();
+}
+
+/** Apply only parameter names declared by the selected Resource's Hydra mappings.
+ * Supports the SPARQL proxy's JSON addr and FCT's query/@addr attribute.
+ */
+export async function applyGraphServerUrlParametersToRequestBody(body: string): Promise<string> {
+  let payload: Record<string, unknown> | null = null;
+  try { payload = JSON.parse(body) as Record<string, unknown>; } catch { /* XML body */ }
+  if (payload) {
+    if (typeof payload.addr === "string") {
+      payload.addr = await configuredAddress(payload.addr);
+      return JSON.stringify(payload);
+    }
+    if (typeof payload.queryXml === "string") {
+      const xml = payload.queryXml;
+      const match = /(<query\\b[^>]*\\baddr\\s*=\\s*)(["'])(.*?)\\2/i.exec(xml);
+      if (!match) return body;
+      const next = await configuredAddress(match[3].replace(/&amp;/g,"&").replace(/&quot;/g,'"'));
+      payload.queryXml = xml.slice(0,match.index) + match[1] + match[2] + next.replace(/&/g,"&amp;") + match[2] + xml.slice(match.index+match[0].length);
+      return JSON.stringify(payload);
+    }
+    return body;
+  }
+  const match = /(<query\\b[^>]*\\baddr\\s*=\\s*)(["'])(.*?)\\2/i.exec(body);
+  if (!match) return body;
+  const next = await configuredAddress(match[3].replace(/&amp;/g,"&").replace(/&quot;/g,'"'));
+  return body.slice(0,match.index) + match[1] + match[2] + next.replace(/&/g,"&amp;") + match[2] + body.slice(match.index+match[0].length);
 }

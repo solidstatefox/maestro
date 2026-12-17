@@ -9,7 +9,7 @@ const PROV='http://www.w3.org/ns/prov#';
 const DCT='http://purl.org/dc/terms/';
 const iri=(value:string)=>`<${value}>`;
 const named=iri(SD+'namedGraph'),name=iri(SD+'name'),description=iri(SD+'graph'),triples=iri(VOID+'triples'),type=iri(RDF+'type');
-export const indexGraph=(base:string)=>resolveGraph(GRAPH.INDEX,base);
+export const indexGraph=(base:string)=>getIndexGraph(base);
 const collection=(base:string)=>iri(indexGraph(base)+'#collection');
 const marker=(base:string)=>iri(indexGraph(base)+'#maestro-bootstrap');
 const activity=iri(PROV+'Activity');

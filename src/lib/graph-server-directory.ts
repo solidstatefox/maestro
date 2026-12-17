@@ -32,7 +32,7 @@ function normalizeUrlParameters(value: unknown): EndpointUrlParameters | undefin
       !source.values || typeof source.values !== "object" || Array.isArray(source.values)) return undefined;
   const mappings = source.mappings.filter((item): item is EndpointUrlParameters["mappings"][number] =>
     !!item && typeof item.variable === "string" && /^[A-Za-z][A-Za-z0-9._~-]*$/.test(item.variable) &&
-    typeof item.property === "string" && /^https?:\/\//i.test(item.property) &&
+    typeof item.property === "string" && /^[A-Za-z][A-Za-z0-9+.-]*:/.test(item.property) &&
     typeof item.required === "boolean" && typeof item.defaultValue === "string");
   if (!mappings.length) return undefined;
   const values = Object.fromEntries(mappings.map(item => [item.variable,

@@ -97,7 +97,7 @@ test('ordinary browser reads have no queue-plus-delivery watchdog',async()=>{
   './maestro-concurrency':{readMaestroConcurrency:()=>({proxyConnections:1})},
   './maestro-query-execution-clock': { getMaestroOperationClock: () => ({ setPhase() {} }) },
   './client-query-events':{subscribeMaestroQueryEvents:async(_id,_signal,notify)=>{queued=notify;return {close(){}}}},
-  './maestro-incomplete-results':{setMaestroIncompleteResults(source,state){completeness.push({source,...state});}},'./maestro-query-timeouts':{configuredTimeoutMs:()=>1000,resolveFctRequestTimeout:(_source,body)=>({body})}
+  './maestro-incomplete-results':{setMaestroIncompleteResults(source,state){completeness.push({source,...state});}},'@/lib/graph-server-compiler-profile-cache':{getCachedGraphServerCompilerProfile:()=>null},'./maestro-query-timeouts':{configuredTimeoutMs:()=>1000,resolveFctRequestTimeout:(_source,body)=>({body})}
  },{crypto:require('node:crypto').webcrypto,AbortSignal:{any:AbortSignal.any,timeout(){throw Error('local read watchdog armed');}}});
  const workspace=require('./maestro-view-query-test-shim.cjs').createMaestroQueryViewCoordinator();
  workspace.start();m.registerMaestroQueryWorkspace('test-workspace',workspace);
@@ -114,11 +114,11 @@ test('invalid result documents cannot be turned into successful invented rows',(
  assert.match(fct,/if \(!parsed\) return fctUpstreamFailure\("fct-json", response, text, activeQuery, executionEndpoint/);
   assert.match(fct,/partial \? "No usable result set delivered by graph server" : "Invalid SPARQL Results JSON returned by graph server"/);
   assert.doesNotMatch(fct,/if \(!parsed\) return fctError\(/);
- assert.match(sparql,/if \(!parsed\) \{\s*return NextResponse.json\(\{ error: "No usable SPARQL result/);
+ assert.match(sparql,/if \(!parsed\) return NextResponse.json\(\{ error: "No usable SPARQL result/);
 });
 test('optional datatype probe failure preserves successful primary rows and forbids caching missing evidence',async()=>{
  const source=read('src/app/proxy/api/fct/route.ts');const code=extracted(source,'    let datatypeEvidence: Array<','    const xml = fctResponseXml({');
- const m=load(`module.exports.run=async()=>{const bindings=${body}.results.bindings;const compiled={datatypeEvidenceQuery:'SELECT * WHERE {}',timeoutMs:1};const countOnly=false,partial=false,hasStatusConstraints=false,isValidate=false,componentRetry=false,executionEndpoint='urn:source';const request={signal:new AbortController().signal};${code}\nreturn {bindings,datatypeEvidenceUnavailable,datatypeEvidence};};`,{}, {executeSparql:async()=>{throw new Error('mock network loss');},proxyLog(){},describeUpstreamError:e=>String(e)});
+ const m=load(`module.exports.run=async()=>{const bindings=${body}.results.bindings;const compiled={datatypeEvidenceQuery:'SELECT * WHERE {}',timeoutMs:1};const countOnly=false,partial=false,hasStatusConstraints=false,isValidate=false,componentRetry=false,evidenceRequestedForView=false,executionEndpoint='urn:source';const request={signal:new AbortController().signal};${code}\nreturn {bindings,datatypeEvidenceUnavailable,datatypeEvidence};};`,{}, {executeSparql:async()=>{throw new Error('mock network loss');},proxyLog(){},describeUpstreamError:e=>String(e)});
  const out=await m.run();assert.equal(out.bindings[0].n.value,'7');assert.equal(out.datatypeEvidenceUnavailable,true);assert.equal(out.datatypeEvidence.length,0);
  assert.match(source,/!datatypeEvidenceUnavailable && !countFreeFallback/);assert.match(read('src/lib/client-query-cache.ts'),/!response.headers.has\("x-maestro-enrichment-unavailable"\)/);
 });

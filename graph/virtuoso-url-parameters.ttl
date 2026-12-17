@@ -65,35 +65,46 @@
     a schema:EntryPoint ;
     rdfs:label "ISRIC Virtuoso" ;
     schema:url <https://virtuoso.isric.org/sparql> ;
-    hydra:search [
-        a hydra:IriTemplate ;
-        hydra:template "https://virtuoso.isric.org/sparql{?timeout,maxrows,debug,format,qtxt}" ;
-        hydra:mapping [
-            a hydra:IriTemplateMapping ;
-            hydra:variable "timeout" ;
-            hydra:property <gttp://ggg.maestro.ecosys/ids/dataservers/parameters#virtuoso-timeout> ;
-            hydra:required false ;
-            maestro:source <urn:maestro:component:sheet:timeouts> ;
-            qudt:unit unit:MilliSEC
-        ], [
-            a hydra:IriTemplateMapping ;
-            hydra:variable "maxrows" ;
-            hydra:property <gttp://ggg.maestro.ecosys/ids/dataservers/parameters#virtuoso-maxrows> ;
-            hydra:required false
-        ], [
-            a hydra:IriTemplateMapping ;
-            hydra:variable "debug" ;
-            hydra:property <gttp://ggg.maestro.ecosys/ids/dataservers/parameters#virtuoso-debug> ;
-            hydra:required false
-        ], [
-            a hydra:IriTemplateMapping ;
-            hydra:variable "format" ;
-            hydra:property <gttp://ggg.maestro.ecosys/ids/dataservers/parameters#virtuoso-format> ;
-            hydra:required false
-        ], [
-            a hydra:IriTemplateMapping ;
-            hydra:variable "qtxt" ;
-            hydra:property <gttp://ggg.maestro.ecosys/ids/dataservers/parameters#virtuoso-qtxt> ;
-            hydra:required false
-        ]
-    ] .
+    hydra:search <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-search> .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-search>
+    a hydra:IriTemplate ;
+    hydra:template "https://virtuoso.isric.org/sparql{?timeout,maxrows,debug,format,qtxt}" ;
+    hydra:mapping
+        <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-timeout-mapping>,
+        <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-maxrows-mapping>,
+        <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-debug-mapping>,
+        <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-format-mapping>,
+        <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-qtxt-mapping> .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-timeout-mapping>
+    a hydra:IriTemplateMapping ;
+    hydra:variable "timeout" ;
+    hydra:property <gttp://ggg.maestro.ecosys/ids/dataservers/parameters#virtuoso-timeout> ;
+    hydra:required false ;
+    maestro:source <urn:maestro:component:sheet:timeouts> ;
+    qudt:unit unit:MilliSEC .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-maxrows-mapping>
+    a hydra:IriTemplateMapping ;
+    hydra:variable "maxrows" ;
+    hydra:property <gttp://ggg.maestro.ecosys/ids/dataservers/parameters#virtuoso-maxrows> ;
+    hydra:required false .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-debug-mapping>
+    a hydra:IriTemplateMapping ;
+    hydra:variable "debug" ;
+    hydra:property <gttp://ggg.maestro.ecosys/ids/dataservers/parameters#virtuoso-debug> ;
+    hydra:required false .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-format-mapping>
+    a hydra:IriTemplateMapping ;
+    hydra:variable "format" ;
+    hydra:property <gttp://ggg.maestro.ecosys/ids/dataservers/parameters#virtuoso-format> ;
+    hydra:required false .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-qtxt-mapping>
+    a hydra:IriTemplateMapping ;
+    hydra:variable "qtxt" ;
+    hydra:property <gttp://ggg.maestro.ecosys/ids/dataservers/parameters#virtuoso-qtxt> ;
+    hydra:required false .

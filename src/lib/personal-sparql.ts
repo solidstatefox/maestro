@@ -15,6 +15,7 @@ const RDFS_NS = "http://www.w3.org/2000/01/rdf-schema#";
 const DCTERMS_NS = "http://purl.org/dc/terms/";
 const SKOS_NS = "http://www.w3.org/2004/02/skos/core#";
 const SCHEMA_NS = "https://schema.org/";
+const HYDRA_NS = "http://www.w3.org/ns/hydra/core#";
 
 /** The manifest maps each RDF filename in /graph to its destination Graph graph IRI or local path. */
 const getGraphDirectory = () => {
@@ -109,7 +110,7 @@ export function normalizeGraphServerUri(value: string): string {
   } catch { return raw; }
 }
 
-export type FctEndpoint = { id: string; label: string; url: string; group: string; schemeInferred?: boolean };
+export type FctEndpoint = { id: string; label: string; url: string; group: string; schemeInferred?: boolean; urlParameters?: { template: string; mappings: { variable: string; property: string; required: boolean; defaultValue: string }[]; values: Record<string,string> } };
 
 /** HTTP fallback is permitted only for host-only registry entries whose HTTPS probe returned 404. */
 export function resolveConfiguredFctEndpoint(endpoints: FctEndpoint[], requested: string): FctEndpoint | undefined {
@@ -241,7 +242,21 @@ async function publicSeedSnapshot(): Promise<PublicSeedSnapshot> {
       const group = first(server, `${DCTERMS_NS}isPartOf`);
       const groupName = (group && isType(group, `${SKOS_NS}Collection`)
         ? first(group, `${RDFS_NS}label`)?.trim() : "") || "Endpoints";
+      const searchNode = objects(server, `${HYDRA_NS}search`)[0]?.value;
+      const template = searchNode ? first(searchNode, `${HYDRA_NS}template`) : undefined;
+      const mappings = searchNode ? objects(searchNode, `${HYDRA_NS}mapping`).map(mappingNode => {
+        const field = (predicate: string) => first(mappingNode.value, predicate);
+        return { variable: field(`${HYDRA_NS}variable`) ?? "",
+          property: field(`${HYDRA_NS}property`) ?? "",
+          required: ["true","1"].includes(field(`${HYDRA_NS}required`) ?? ""),
+          defaultValue: field(`${SCHEMA_NS}defaultValue`) ?? "" };
+      }).filter(mapping => /^[A-Za-z][A-Za-z0-9._~-]*$/.test(mapping.variable) &&
+        /^[A-Za-z][A-Za-z0-9+.-]*:/.test(mapping.property)) : [];
+      const urlParameters = template && template.split("{?")[0] === url && mappings.length
+        ? { template, mappings, values: Object.fromEntries(mappings.map(mapping => [mapping.variable, mapping.defaultValue])) }
+        : undefined;
       return [{ label, url, schemeInferred: !/^https?:\/\//i.test(rawUrl), group: groupName,
+        ...(urlParameters ? { urlParameters } : {}),
         groupOrder: group ? order(group, `${SCHEMA_NS}position`) : 9999,
         serverOrder: order(server, `${SCHEMA_NS}position`) }];
     });

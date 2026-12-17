@@ -1567,7 +1567,9 @@ async function handlePost(request: Request) {
       });
       if (response.status === 200 && !partial && expansion.complete)
         if (!hasStatusConstraints) setQueryCache(responseCacheKey, { body: xml, contentType: "application/xml; charset=utf-8", status: 200 });
-      return new Response(xml, { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "no-store", ...anytimeResponseHeaders(response, partial || !expansion.complete), ...incompleteHeaders } });
+      return new Response(xml, { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "no-store",
+        "X-Maestro-Compiler-Profile": serverProfile ? "accepted" : "missing",
+        ...anytimeResponseHeaders(response, partial || !expansion.complete), ...incompleteHeaders } });
     }
     // c2/c3 are compiler projections. Never manufacture c2 from a URI or
     // from the post-query display-label resolver: an absent c2 means that
@@ -1650,7 +1652,8 @@ async function handlePost(request: Request) {
     });
     if (!hasStatusConstraints && !isValidate && response.status === 200 && !partial && !datatypeEvidenceUnavailable && !countFreeFallback && !unorderedFallback) setQueryCache(responseCacheKey, { body: xml, contentType: "application/xml; charset=utf-8", status: 200 });
     return new Response(xml, { status: 200, headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "no-store", "X-Maestro-Cache": "MISS", ...(unorderedFallback ? { "X-Maestro-Ordering-Fallback": "true" } : {}),
-      ...(countFreeFallback ? { "X-Maestro-Count-Fallback": "unavailable" } : {}), ...(datatypeEvidenceUnavailable ? { "X-Maestro-Enrichment-Unavailable": "datatype-evidence" } : {}), ...incompleteHeaders } });
+      ...(countFreeFallback ? { "X-Maestro-Count-Fallback": "unavailable" } : {}), ...(datatypeEvidenceUnavailable ? { "X-Maestro-Enrichment-Unavailable": "datatype-evidence" } : {}),
+       "X-Maestro-Compiler-Profile": serverProfile ? "accepted" : "missing", ...incompleteHeaders } });
   } catch (error) {
     if (request.signal.aborted) {
       proxyLog("debug", "fct.POST.cancelled", { stage });
@@ -1679,7 +1682,9 @@ async function handlePost(request: Request) {
     const origin = request.signal.aborted ? "cancelled" : error instanceof UpstreamTransportError ? "upstream-transport" : "proxy";
     const failureStatus = error instanceof PersonalSparqlHttpError ? error.status
       : stage === "compile" ? 400 : /aborted due to timeout|timed? out/i.test(message) ? 504 : 502;
-    return fctError(message, failureStatus, diagnostics, origin);
+    const failure = fctError(message, failureStatus, diagnostics, origin);
+    failure.headers.set("X-Maestro-Compiler-Profile", serverProfile ? "accepted" : "missing");
+    return failure;
   }
 }
 

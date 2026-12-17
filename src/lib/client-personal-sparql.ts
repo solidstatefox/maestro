@@ -70,6 +70,13 @@ async function perform(input:{query?:string;update?:string;addr?:string;bookmark
   const ctx=await personalContext();
   if(expectedSession && ctx.session!==expectedSession)throw new Error("Personal user session changed.");
   const address=input.addr??ctx.addr;
+  const requestBody=JSON.stringify({...input,addr:input.addr??ctx.addr});
+  // GraphSeed failures can originate inside the remote RDF engine, where its
+  // error may report only an argument type. Emit the exact JSON body Maestro
+  // sends so the corresponding SPARQL UPDATE and RDF terms are inspectable
+  // in the browser console without changing the graph-server implementation.
+  if(requestSource==="GraphSeed:Synchronize" && input.personalWrite===true && typeof input.update==="string")
+    console.error("[Maestro GraphSeed SPARQL UPDATE: exact outgoing request body]",requestBody);
   let response:Response;
   try {
     response=await personalAuthenticatedFetch(ctx.session,"/proxy/api/sparql",{
@@ -79,7 +86,7 @@ async function perform(input:{query?:string;update?:string;addr?:string;bookmark
         ...(operationClockId ? {"X-Maestro-Operation-Clock":operationClockId} : {}),
         ...(requestSource.startsWith("GraphManager") ? {"x-maestro-component-retry":"1"} : {}),
         ...{"x-maestro-debug-source":requestSource.startsWith("urn:") ? requestSource : `urn:maestro:component:${requestSource}`,"x-maestro-debug-component":requestSource}},
-      body:JSON.stringify({...input,addr:input.addr??ctx.addr}),
+      body:requestBody,
     },authority === "personal-initialization" || !scope && requestSource.includes("graph-server-status-history") ? observeProxyFetch : maestroQueryFetch);
   } catch(error) {
     if(!(authority==="personal-initialization" && requestSource.startsWith("GraphSeed:")) || signal?.aborted) throw error;

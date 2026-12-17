@@ -1,5 +1,5 @@
 import { createFctIriContext } from "./fct-iri";
-import { GRAPH, resolveGraph } from "@/constants";
+import { getBookmarksGraph, getHistoryGraph } from "@/constants";
 /** Client-side selection IDs only; actual providers and stylesheets remain SHACL-discovered. */
 export const PERSONAL_PERSPECTIVE_URI = {
   bookmarks: "gttp://ggg.maestro.ecosys/shacl/provider/bookmarks-perspective",
@@ -32,7 +32,7 @@ export function personalPerspectiveMatchesQuery(uri: string, tree: {
   const graphFragment = addressGraph.lastIndexOf("#");
   if (graphFragment <= 0) return false;
   const personalBase = addressGraph.slice(0, graphFragment);
-  const expectedGraph = resolveGraph(kind === "bookmarks" ? GRAPH.BOOKMARKS : GRAPH.HISTORY, personalBase);
+  const expectedGraph = (kind === "bookmarks" ? getBookmarksGraph(personalBase) : getHistoryGraph(personalBase));
   if (namedGraph !== expectedGraph) return false;
   const expectedClass = kind === "bookmarks"
     ? "http://www.w3.org/2002/01/bookmark#Bookmark"

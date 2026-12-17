@@ -1,0 +1,24 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix schema: <https://schema.org/> .
+@prefix hydra: <http://www.w3.org/ns/hydra/core#> .
+
+# WDQS v2 exposes one documented configurable URL parameter: timeout.
+# The QLever response media type is negotiated with an HTTP Accept header,
+# not a URL parameter, so it is intentionally not represented as a mapping.
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#wikidata>
+    a schema:EntryPoint ;
+    rdfs:label "Wikidata" ;
+    schema:url <https://query-next.wikidata.org/sparql> ;
+    hydra:search [
+        a hydra:IriTemplate ;
+        hydra:template "https://query-next.wikidata.org/sparql{?timeout}" ;
+        hydra:mapping [
+            a hydra:IriTemplateMapping ;
+            hydra:variable "timeout" ;
+            hydra:property <https://www.wikidata.org/ontology/query-service#timeout> ;
+            hydra:required false ;
+            schema:defaultValue "60s" ;
+            rdfs:comment "Integer plus ns, us, ms, s, min, or h. The documented backend default and maximum is 60s."
+        ]
+    ] .

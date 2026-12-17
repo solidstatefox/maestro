@@ -224,3 +224,14 @@ test('static graph-seed asset fetch retries a transient timeout with a fresh dea
  assert.equal(plan.documents.length,1);
  assert.equal(f.fetches.filter(url=>url.endsWith('a'.repeat(64)+'.json')).length,2);
 });
+
+
+test('managed GraphSeed INSERT DATA batches never exceed 1500 RDF statement lines',async()=>{
+ const f=fixture(),plan=await f.prepare();
+ plan.documents[0].triples=Array.from({length:3001},(_,i)=>triple(`urn:seed:item:${i}`,mui+'value',lit(String(i))));
+ const updates=f.api.managedSeedUpdates(plan,graph,snapshot([])).inserts;
+ assert.equal(updates.length,3);
+ const counts=updates.map(update=>update.split('\\n').filter(line=>line.trim().endsWith(' .')).length);
+ assert.deepEqual(counts,[1500,1500,1]);
+ assert.equal(counts.reduce((sum,count)=>sum+count,0),3001);
+});

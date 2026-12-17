@@ -21,7 +21,8 @@ async function readSettings(endpoint: string): Promise<StoredUrlParameterSetting
   try {
     const saved = JSON.parse(legacy) as StoredUrlParameterSettings;
     return saved.endpoint === endpoint && Array.isArray(saved.mappings) && saved.values && typeof saved.values === "object"
-      ? saved : null;
+      ? { ...saved, values: Object.fromEntries(Object.entries(saved.values).filter((entry): entry is [string, string] => typeof entry[1] === "string")) }
+      : null;
   } catch { return null; }
 }
 

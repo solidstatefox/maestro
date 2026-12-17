@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/37b965e48c9272502ef6cb4f1c8c53668621ad7d/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/1d227a105cf921ca4d8b97d720f04472c9f57141/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/37b965e48c9272502ef6cb4f1c8c53668621ad7d/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/37b965e48c9272502ef6cb4f1c8c53668621ad7d> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/1d227a105cf921ca4d8b97d720f04472c9f57141/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/1d227a105cf921ca4d8b97d720f04472c9f57141> .
 
-<https://maestro.openlinksw.com/source/file/37b965e48c9272502ef6cb4f1c8c53668621ad7d/src/lib/graph-server-url-parameter-transport.ts> a schema:SoftwareSourceCode ;
-  schema:name "graph-server-url-parameter-transport.ts" ;
-  maestro:sourcePath "src/lib/graph-server-url-parameter-transport.ts" ;
+<https://maestro.openlinksw.com/source/file/1d227a105cf921ca4d8b97d720f04472c9f57141/src/lib/personal-sparql.ts> a schema:SoftwareSourceCode ;
+  schema:name "personal-sparql.ts" ;
+  maestro:sourcePath "src/lib/personal-sparql.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/37b965e48c9272502ef6cb4f1c8c53668621ad7d> ;
-  maestro:sha256 "5f900b75fae72d155bd06682dd2f93b303ceaafda30fc2686095ddd23dca4295" ;
-  maestro:byteLength "4104"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "77"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/37b965e48c9272502ef6cb4f1c8c53668621ad7d/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/1d227a105cf921ca4d8b97d720f04472c9f57141> ;
+  maestro:sha256 "a62fa733208a97fcb12ddba08a083690d1417c434f18f5fa705eddb4ba0729ee" ;
+  maestro:byteLength "17125"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "316"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/1d227a105cf921ca4d8b97d720f04472c9f57141/lib> .
 
-<https://maestro.openlinksw.com/source/directory/37b965e48c9272502ef6cb4f1c8c53668621ad7d/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/37b965e48c9272502ef6cb4f1c8c53668621ad7d/src/lib/graph-server-url-parameter-transport.ts> .
+<https://maestro.openlinksw.com/source/directory/1d227a105cf921ca4d8b97d720f04472c9f57141/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/1d227a105cf921ca4d8b97d720f04472c9f57141/src/lib/personal-sparql.ts> .

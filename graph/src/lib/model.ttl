@@ -3,32 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/5c04fccc4c12d527c2ab0adb825f8b94631e3ee9/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/eff138bef3d7d6ed01e7fff78556144cae1e8a17/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/5c04fccc4c12d527c2ab0adb825f8b94631e3ee9/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/5c04fccc4c12d527c2ab0adb825f8b94631e3ee9> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/eff138bef3d7d6ed01e7fff78556144cae1e8a17/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/eff138bef3d7d6ed01e7fff78556144cae1e8a17> .
 
-<https://maestro.openlinksw.com/source/file/5c04fccc4c12d527c2ab0adb825f8b94631e3ee9/src/lib/graph-context.ts> a schema:SoftwareSourceCode ;
-  schema:name "graph-context.ts" ;
-  maestro:sourcePath "src/lib/graph-context.ts" ;
+<https://maestro.openlinksw.com/source/file/eff138bef3d7d6ed01e7fff78556144cae1e8a17/src/lib/status-machine-client.ts> a schema:SoftwareSourceCode ;
+  schema:name "status-machine-client.ts" ;
+  maestro:sourcePath "src/lib/status-machine-client.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/5c04fccc4c12d527c2ab0adb825f8b94631e3ee9> ;
-  maestro:sha256 "0739e1c0ca2fbd018f097ab9d76d346ddb00f7b3794454d58a018465dd4424ed" ;
-  maestro:byteLength "1330"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "21"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/5c04fccc4c12d527c2ab0adb825f8b94631e3ee9/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/eff138bef3d7d6ed01e7fff78556144cae1e8a17> ;
+  maestro:sha256 "1829e8ab3cf7b12126ac0040e959dee3fd88c2b6a451206038e2fd1b3f5dc729" ;
+  maestro:byteLength "1776"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "30"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/eff138bef3d7d6ed01e7fff78556144cae1e8a17/lib> .
 
-<https://maestro.openlinksw.com/source/directory/5c04fccc4c12d527c2ab0adb825f8b94631e3ee9/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/5c04fccc4c12d527c2ab0adb825f8b94631e3ee9/src/lib/graph-context.ts> .
-<https://maestro.openlinksw.com/source/file/5c04fccc4c12d527c2ab0adb825f8b94631e3ee9/src/lib/personal-status-graph.ts> a schema:SoftwareSourceCode ;
-  schema:name "personal-status-graph.ts" ;
-  maestro:sourcePath "src/lib/personal-status-graph.ts" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/5c04fccc4c12d527c2ab0adb825f8b94631e3ee9> ;
-  maestro:sha256 "78aabafae74e150a7bef08064a0ed7bd5d93e53687c9ec2cacfd613e45196869" ;
-  maestro:byteLength "664"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "14"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/5c04fccc4c12d527c2ab0adb825f8b94631e3ee9/lib> .
-
-<https://maestro.openlinksw.com/source/directory/5c04fccc4c12d527c2ab0adb825f8b94631e3ee9/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/5c04fccc4c12d527c2ab0adb825f8b94631e3ee9/src/lib/personal-status-graph.ts> .
+<https://maestro.openlinksw.com/source/directory/eff138bef3d7d6ed01e7fff78556144cae1e8a17/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/eff138bef3d7d6ed01e7fff78556144cae1e8a17/src/lib/status-machine-client.ts> .

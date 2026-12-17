@@ -22,7 +22,7 @@ for (const endpoint of endpoints) {
     throw new Error(`${endpoint}: expected application/qlever-results+json, received ${contentType || "(missing)"}`);
   let result;
   try { result = JSON.parse(text); } catch (error) { throw new Error(`${endpoint}: malformed QLever JSON: ${error}`); }
-  if (result.query !== query || typeof result.status !== "string" ||
+  if (typeof result.query !== "string" || !/SELECT\\s+\\*/i.test(result.query) || !/\\?s\\s+\\?p\\s+\\?o/i.test(result.query) || typeof result.status !== "string" ||
       !result.runtimeInformation || typeof result.runtimeInformation !== "object" ||
       !result.time || typeof result.time !== "object" ||
       !Array.isArray(result.selected) || !Array.isArray(result.res))

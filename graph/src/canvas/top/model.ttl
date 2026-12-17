@@ -3,20 +3,17 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/170d4875eea678a26fc13fe56bb6ed1b05d41ff8/canvas/top> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/3c9e90f1266ad25080ae3923e5e1127f89c97d02/canvas/top> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/top" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/170d4875eea678a26fc13fe56bb6ed1b05d41ff8/canvas/top> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/170d4875eea678a26fc13fe56bb6ed1b05d41ff8> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/3c9e90f1266ad25080ae3923e5e1127f89c97d02/canvas/top> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/3c9e90f1266ad25080ae3923e5e1127f89c97d02> .
 
-<https://maestro.openlinksw.com/source/file/170d4875eea678a26fc13fe56bb6ed1b05d41ff8/src/canvas/top/appbar.tsx> a schema:SoftwareSourceCode ;
-  schema:name "appbar.tsx" ;
-  maestro:sourcePath "src/canvas/top/appbar.tsx" ;
-  maestro:sourceStatus "present" ;
+<https://maestro.openlinksw.com/source/file/3c9e90f1266ad25080ae3923e5e1127f89c97d02/src/canvas/top/graph-server-url-parameters-button.tsx> a schema:SoftwareSourceCode ;
+  schema:name "graph-server-url-parameters-button.tsx" ;
+  maestro:sourcePath "src/canvas/top/graph-server-url-parameters-button.tsx" ;
+  maestro:sourceStatus "deleted" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/170d4875eea678a26fc13fe56bb6ed1b05d41ff8> ;
-  maestro:sha256 "8d9768691c931a2a2317df0d4fe239c887e1c6be07e1f2c213719d09161597ea" ;
-  maestro:byteLength "3702"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "47"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/170d4875eea678a26fc13fe56bb6ed1b05d41ff8/canvas/top> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/3c9e90f1266ad25080ae3923e5e1127f89c97d02> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/3c9e90f1266ad25080ae3923e5e1127f89c97d02/canvas/top> .
 
-<https://maestro.openlinksw.com/source/directory/170d4875eea678a26fc13fe56bb6ed1b05d41ff8/canvas/top> prov:hadMember <https://maestro.openlinksw.com/source/file/170d4875eea678a26fc13fe56bb6ed1b05d41ff8/src/canvas/top/appbar.tsx> .
+<https://maestro.openlinksw.com/source/directory/3c9e90f1266ad25080ae3923e5e1127f89c97d02/canvas/top> prov:hadMember <https://maestro.openlinksw.com/source/file/3c9e90f1266ad25080ae3923e5e1127f89c97d02/src/canvas/top/graph-server-url-parameters-button.tsx> .

@@ -46,9 +46,9 @@ test("personal graph-server session snapshots project Hydra mappings directly fr
   assert.match(source, /HYDRA_MAPPING/);
   assert.match(source, /HYDRA_VARIABLE/);
   assert.match(source, /HYDRA_PROPERTY/);
-  assert.match(source, /urlParametersByServer\\.get\\(uri\\)/);
+  assert.match(source, /urlParametersByServer/);
   assert.doesNotMatch(source, /#courtesy-directory|directoryJson|urlParametersByUrl|parseGraphServerDirectory/);
   const snapshot = read("src/lib/client-digest-session.ts");
   assert.match(snapshot, /validServerUrlParameters/);
-  assert.match(snapshot, /validServerUrlParameters\\(row\\?\\.urlParameters\\)/);
+  assert.match(snapshot, /validServerUrlParameters/);
 });

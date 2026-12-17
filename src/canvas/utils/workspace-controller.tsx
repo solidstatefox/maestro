@@ -1446,9 +1446,23 @@ useEffect(() => {
   }, [rootSearchExpanded, rootAutocompleteInspectorOpen, namePropertyMenuOpen, rootBreadcrumb]);
 
   
-  // The Categories tree/list toggle belongs to the authoritative FCT query,
-  // so History, share links, and restored queries reproduce the same mode.
-  const categoriesTreeMode = queryTree.attributes.classTree === "true";
+  // Categories hierarchy is presentation/navigation state, not an FCT query
+  // constraint. Keep it in the page URL so query XML and History stay semantic.
+  const [categoriesTreeMode, setCategoriesTreeModeState] = useState(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("classTree") === "true");
+  const setCategoriesTreeMode = useCallback((enabled: boolean) => {
+    setCategoriesTreeModeState(enabled);
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (enabled) url.searchParams.set("classTree", "true");
+    else url.searchParams.delete("classTree");
+    window.history.replaceState(window.history.state, "", url);
+  }, []);
+  useEffect(() => {
+    const restore = () => setCategoriesTreeModeState(new URLSearchParams(window.location.search).get("classTree") === "true");
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
   // Path keys of explicitly expanded tree nodes. New trees and new branches start closed.
   
   
@@ -11062,6 +11076,7 @@ useEffect(() => {
     browserLogging,
     categoriesIncomplete,
     categoriesTreeMode,
+    setCategoriesTreeMode,
     categoriesWidgetRef,
     categoryPageCount,
     categoryTreeAllCollapsed,

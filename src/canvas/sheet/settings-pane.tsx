@@ -291,7 +291,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
   } = workspace;
 
   useEffect(() => {
-    if (!controlsSheetOpen || !graphMetadataEndpoint) { setGraphServerUrlParameters(null); return; }
+    if (!graphMetadataEndpoint) { setGraphServerUrlParameters(null); return; }
     const controller = new AbortController();
     let active = true;
     setGraphServerUrlParameters(null);
@@ -311,7 +311,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
         if (active && !controller.signal.aborted) setGraphServerUrlParametersError(error instanceof Error ? error.message : String(error));
       });
     return () => { active = false; controller.abort(); };
-  }, [controlsSheetOpen, graphMetadataEndpoint]);
+  }, [graphMetadataEndpoint]);
   const canClearNow = () => selectMaestroCapabilities(accessController.getSnapshot()).canClearCaches;
   const guardedClear = (action: () => void) => {
     if (!canClearNow()) { toast.add({ title: "Cache clearing unavailable", description: "Finish login and personal graph seeding first.", type: "warning" }); return; }

@@ -18,6 +18,18 @@ let enabled = false;
 let logLevel: BrowserLogLevel = "debug";
 let installed = false;
 const loggingListeners = new Set<() => void>();
+let timersEnabled = true;
+const timerListeners = new Set<() => void>();
+export function subscribeMaestroTimers(listener: () => void): () => void {
+  timerListeners.add(listener);
+  return () => timerListeners.delete(listener);
+}
+export function getMaestroTimersEnabled(): boolean { return timersEnabled; }
+export function configureMaestroTimers(active: boolean): void {
+  if (timersEnabled === active) return;
+  timersEnabled = active;
+  for (const listener of timerListeners) listener();
+}
 export function subscribeMaestroBrowserLogging(listener: () => void): () => void {
   loggingListeners.add(listener);
   return () => loggingListeners.delete(listener);

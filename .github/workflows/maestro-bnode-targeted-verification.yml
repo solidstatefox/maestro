@@ -1,6 +1,9 @@
 name: Maestro blank-node targeted verification
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feat/selected-maestro-todos-20261205
 permissions:
   contents: read
 jobs:
@@ -16,6 +19,8 @@ jobs:
         run: npm ci
       - name: TypeScript typecheck
         run: npx tsc --noEmit
+      - name: Run Virtuoso compiler and Categories URL-state regressions
+        run: node --test tests/maestro-sparql-fragment-factories.test.cjs tests/maestro-categories-class-tree-only-2026.test.cjs tests/maestro-auth-lifecycle-sunburst-radius.test.cjs
       - name: Run Record graph discovery and formatter regressions
         run: node --test tests/maestro-bnode-hermetic-context.test.mjs tests/maestro-record-formatter-element-ids.test.mjs
       - name: Run blank-node API regression checks

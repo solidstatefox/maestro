@@ -38,6 +38,7 @@ export function QueryInspectorButton({
   buttonClassName,
   buttonIcon,
   leadingActions = [],
+  groupedActions = true,
   primaryTabLabel,
   codeOwner,
   codeDescription,
@@ -67,6 +68,8 @@ export function QueryInspectorButton({
   buttonIcon?: ReactNode;
   /** Icon-only actions grouped with the query-inspector trigger. */
   leadingActions?: ReactNode[];
+  /** Keep utility controls visually independent when they are not a joined button group. */
+  groupedActions?: boolean;
   primaryTabLabel?: string;
   /** Short name of the widget or analysis stage that owns this source. */
   codeOwner: string;
@@ -165,7 +168,7 @@ export function QueryInspectorButton({
   );
   return (
     <>
-      <WidgetButtonFactory ariaLabel={`${codeOwner} query controls`} iconButtons={leadingActions} mainButton={toolbarButton ? (
+      <WidgetButtonFactory ariaLabel={`${codeOwner} query controls`} iconButtons={leadingActions} grouped={groupedActions} mainButton={toolbarButton ? (
         <Tooltip>
           <TooltipTrigger render={inspectorButton} />
           <TooltipContent>{label}</TooltipContent>

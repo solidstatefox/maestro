@@ -909,7 +909,10 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-medium">SPARQL compiler readiness</span>
                     <span className="text-[11px] text-muted-foreground">{compilerProfileDelivery?.endpointUrl === graphMetadataEndpoint
-                      ? compilerProfileDelivery.status === "accepted" ? "Compiler received profile" : "Compiler did not receive profile"
+                      ? compilerProfileDelivery.status === "accepted" ? "Compiler received profile"
+                        : compilerProfileDelivery.status === "endpoint-mismatch" ? "Profile endpoint mismatch"
+                        : compilerProfileDelivery.status === "invalid" ? "Compiler rejected malformed profile"
+                        : "Compiler did not receive profile"
                       : compilerProfile?.endpoint === graphMetadataEndpoint ? "Profile attached; awaiting compiler acknowledgement" : "Compiler profile not attached"}</span>
                   </div>
                   {([
@@ -934,6 +937,12 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                     </div>;
                   })}
                   {compilerChecks?.bifContains === false && <p className="text-xs text-red-600 dark:text-red-400">Virtuoso full-text matching was not verified. Maestro will compile portable SPARQL substring filters.</p>}
+                  {compilerProfileDelivery?.endpointUrl === graphMetadataEndpoint && compilerProfileDelivery.status === "endpoint-mismatch" &&
+                    <p className="text-xs text-red-600 dark:text-red-400">The attached capability profile identifies a different endpoint than the FCT query address. Maestro discarded it and compiled without vendor extensions.</p>}
+                  {compilerProfileDelivery?.endpointUrl === graphMetadataEndpoint && compilerProfileDelivery.status === "invalid" &&
+                    <p className="text-xs text-red-600 dark:text-red-400">The proxy received a compiler-profile header but rejected its structure. Check metadata serialization and capability fields.</p>}
+                  {compilerProfileDelivery?.endpointUrl === graphMetadataEndpoint && compilerProfileDelivery.status === "missing" &&
+                    <p className="text-xs text-red-600 dark:text-red-400">No usable compiler profile reached the FCT compiler. The query used portable SPARQL.</p>}
                   {compilerChecks?.bifContains === true && compilerProfile?.endpoint !== graphMetadataEndpoint && <p className="text-xs text-red-600 dark:text-red-400">The server supports bif:contains, but the browser has no matching compiler profile to attach to FCT requests.</p>}
                   {compilerChecks?.bifContains === true && compilerProfile?.endpoint === graphMetadataEndpoint && <p className="text-xs text-muted-foreground">Full-text matching is enabled independently of vector/excerpt support. Missing excerpt capabilities do not disable bif:contains.</p>}
                 </div>}

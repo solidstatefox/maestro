@@ -11,7 +11,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { GraphServerStatusHistory } from "@/canvas/tab/view/graph-server-status-history";
 import { CodeBlock } from "@/components/ui/code-block";
-import { ArrowLeft, LoaderCircle } from "lucide-react";
+import { ArrowLeft, LoaderCircle, Settings } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { MaestroEmptyResults } from "@/components/ui/maestro-empty-results";
 import type { EndpointCandidate, GraphServerApplicability } from "@/lib/client-endpoint-discovery";
@@ -102,12 +102,10 @@ export function ViewPage({ queryXml = "", requiresBookmark = false, viewProvider
       }
       article.setAttribute("tabindex", "0");
       if (row.urlParameters?.mappings.length) {
-        const action = doc.createElement("button"); action.type = "button";
-        action.setAttribute("data-maestro-hydra-settings", row.uri);
-        action.className = "mx-5 mb-3 inline-flex items-center gap-2 self-start rounded-md border px-2 py-1 text-xs hover:bg-muted";
-        action.textContent = "Settings";
-        action.setAttribute("aria-label", `View URL parameter settings for ${row.label}`);
-        article.appendChild(action);
+        const slot = doc.createElement("div");
+        slot.setAttribute("data-maestro-hydra-settings-slot", row.uri);
+        slot.className = "mx-5 mb-3 self-start";
+        article.appendChild(slot);
       }
       if (row.endpoint && !row.endpointId && onRegisterEndpoint) {
         const button=doc.createElement("button"); button.type="button";
@@ -226,12 +224,14 @@ function PerspectiveHtmlSurface({ graphServerHtml, graphServerCards, datasetCoun
   const [surfaceMarkup] = useState(() => ({ __html: graphServerHtml }));
   const graphHtmlHost = useRef<HTMLDivElement | null>(null);
   const [healthSlots, setHealthSlots] = useState<HTMLElement[]>([]);
+  const [hydraSettingsSlots, setHydraSettingsSlots] = useState<HTMLElement[]>([]);
   const [hydraSettings, setHydraSettings] = useState<GraphServerCard | null>(null);
   const [datasetSlots, setDatasetSlots] = useState<HTMLElement[]>([]);
   useLayoutEffect(() => {
     const host = graphHtmlHost.current;
     if (!host) return;
     setHealthSlots(Array.from(host.querySelectorAll<HTMLElement>("[data-maestro-health-slot]")));
+    setHydraSettingsSlots(Array.from(host.querySelectorAll<HTMLElement>("[data-maestro-hydra-settings-slot]")));
     setDatasetSlots(Array.from(host.querySelectorAll<HTMLElement>("[data-maestro-dataset-slot]")));
     // Only the immutable XSLT surface owns its source images. React owns
     // the descendants of each health slot; never replace or clear them.
@@ -303,12 +303,6 @@ function PerspectiveHtmlSurface({ graphServerHtml, graphServerCards, datasetCoun
                       onDragEnd={() => { kanbanDragged.current = null; }}
                       onClick={(event) => {
                         const target = event.target as HTMLElement;
-                        const settingsButton = target.closest<HTMLButtonElement>("button[data-maestro-hydra-settings]");
-                        if (settingsButton) {
-                          const row = graphServerCards.find(card => card.uri === settingsButton.dataset.maestroHydraSettings && card.urlParameters?.mappings.length);
-                          if (row) setHydraSettings(row);
-                          return;
-                        }
                         const article=target.closest<HTMLElement>("article");
                         if(graphServerCards.length && article && (article.hasAttribute("data-maestro-muted-card") || !graphServerCards.some(row=>row.uri===article.dataset.maestroGraphCard&&row.applicability==="applicable"))){event.preventDefault();return;}
                         const resource = target.closest<HTMLButtonElement>("button[data-provider-open-uri]");
@@ -375,6 +369,14 @@ function PerspectiveHtmlSurface({ graphServerHtml, graphServerCards, datasetCoun
                       </>}
                     </DialogContent>
                   </Dialog>
+                  {hydraSettingsSlots.map(slot => {
+                    const row = graphServerCards.find(card => card.uri === slot.dataset.maestroHydraSettingsSlot && card.urlParameters?.mappings.length);
+                    return row ? createPortal(<button type="button" aria-label={`View URL parameter settings for ${row.label}`}
+                      className="inline-flex items-center gap-2 rounded-md border px-2 py-1 text-xs hover:bg-muted"
+                      onClick={event => { event.stopPropagation(); setHydraSettings(row); }}>
+                      <Settings className="size-3.5" aria-hidden="true"/>Settings
+                    </button>, slot, row.uri) : null;
+                  })}
                   {datasetSlots.map(slot=>{const uri=slot.dataset.maestroDatasetSlot??"";const count=datasetCounts[uri];const applicable=graphServerCards.some(row=>row.uri===uri&&row.applicability==="applicable");return createPortal(<div className="flex items-center justify-between text-xs text-muted-foreground"><span className="flex items-center gap-1">{applicable&&<IncompleteWidgetIndicator source="GraphServerDatasets" localStatus={{incomplete:!!datasetDiagnostic?.incomplete,message:datasetDiagnostic?.message??""}}/>}{applicable&&datasetDiagnostic?.error&&<ErrorDetails prefix="Dataset count" error={datasetDiagnostic.message??"Dataset count unavailable"} iconOnly onRetry={()=>retryMaestroComponent("GraphServerDatasets")}/>}Datasets</span>{count!==undefined?<span className="tabular-nums">{count.toLocaleString()}</span>:datasetCountsPending?<LoaderCircle aria-label="Loading dataset count" className="size-3 animate-spin motion-reduce:animate-none"/>:<span title="Dataset count unavailable">—</span>}</div>,slot,uri);})}
                   {healthSlots.map(slot => {
                     const row = graphServerCards.find(card => card.uri === slot.dataset.maestroHealthSlot);

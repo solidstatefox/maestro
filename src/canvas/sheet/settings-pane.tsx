@@ -143,6 +143,10 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
     : workspace.fctEndpoints.find(endpoint => endpoint.id === workspace.selectedEndpointId) ?? null;
   const graphMetadataEndpoint = selectedGraphServer?.url?.trim() || liveGraphServerUrl;
   const { timersEnabled, setTimersEnabled } = useBrowserTimerSettings();
+  const [graphServerUrlParameters, setGraphServerUrlParameters] = useState<GraphServerUrlParameterSettings | null>(null);
+  const [graphServerUrlParametersOpen, setGraphServerUrlParametersOpen] = useState(false);
+  const [graphServerUrlParametersDraft, setGraphServerUrlParametersDraft] = useState<Record<string,string>>({});
+  const [graphServerUrlParametersError, setGraphServerUrlParametersError] = useState("");
   const [discoveredGraphMetadata, setDiscoveredGraphMetadata] = useState<GraphServerMetadata | null>(null);
   const [graphMetadataStatus, setGraphMetadataStatus] = useState<"idle" | "loading" | "ready" | "failed">("idle");
   const [graphMetadataPhase, setGraphMetadataPhase] = useState("Preparing metadata discovery");
@@ -152,6 +156,140 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
   const [graphMetadataActor] = useState(() => createMaestroViewDiscoveryController<GraphServerMetadata>("maestro-graph-server-metadata", "graph-server-metadata"));
   const graphMetadataSnapshot = useSyncExternalStore(graphMetadataActor.subscribe, graphMetadataActor.getSnapshot, graphMetadataActor.getSnapshot);
   useEffect(() => { graphMetadataActor.start(); return () => graphMetadataActor.stop(); }, [graphMetadataActor]);
+  useEffect(() => {
+    const endpoint = graphMetadataEndpoint;
+    if (!endpoint) { graphMetadataActor.inactive(); setDiscoveredGraphMetadata(null); setGraphMetadataStatus("idle"); setGraphMetadataError(""); setGraphMetadataClock(null); return; }
+    if (selectedGraphServer?.metadata?.schemaVersion === 5 && selectedGraphServer?.metadata?.endpoint === endpoint) { graphMetadataActor.inactive(); setDiscoveredGraphMetadata(selectedGraphServer.metadata); setGraphMetadataStatus("ready"); setGraphMetadataError(""); setGraphMetadataClock(null); return; }
+    const discoveryKey = endpoint + "#retry:" + graphMetadataRetry;
+    const clock = createMaestroOperationClock();
+    setDiscoveredGraphMetadata(null); setGraphMetadataStatus("loading"); setGraphMetadataPhase("Checking saved graph-server metadata"); setGraphMetadataError(""); setGraphMetadataClock(clock);
+    graphMetadataActor.discover(discoveryKey, async signal => {
+      const transport = (input: RequestInfo | URL, init: RequestInit) => {
+        const headers = new Headers(init.headers);
+        headers.set("X-Maestro-Operation-Clock", clock.id);
+        headers.set("X-Maestro-Workspace-Id", workspace.queryWorkspaceId);
+        return maestroQueryFetch(input, { ...init, headers });
+      };
+      const metadata = await loadGraphServerMetadata(endpoint, signal, transport,
+        software => setGraphMetadataPhase(software.product === "Generic SPARQL Server" ? "Checking generic SPARQL server capabilities" : /qlever/i.test(software.product) ? "Identified QLever from its QLever-specific result format" : /graphdb/i.test(software.product) ? "Reading Ontotext GraphDB SYSINFO and capabilities" : `Probing ${software.product} reasoning and Sponger options`),
+        progress => setGraphMetadataPhase(`Reading BIF catalog: ${progress.completedCount} of ${progress.functionCount} functions`),
+        failure => setGraphMetadataPhase(`BIF catalog ${failure.phase} batch ${failure.start}–${failure.end} reported an error`),
+        0, { tab: "view", ribbon: "perspectives" },
+        phase => { setGraphMetadataPhase(phase); graphMetadataActor.stage(discoveryKey, phase, signal); });
+      signal.throwIfAborted(); setDiscoveredGraphMetadata(metadata); setGraphMetadataStatus("ready"); setGraphMetadataPhase("Metadata discovery complete");
+      return [metadata];
+    });
+    return () => { clock.dispose(); };
+  }, [graphMetadataEndpoint, selectedGraphServer?.metadata?.metadataDigest, graphMetadataRetry, graphMetadataActor, workspace.queryWorkspaceId]);
+  useEffect(() => {
+    if (graphMetadataSnapshot.matches("failed") || graphMetadataSnapshot.matches("timedOut")) {
+      setGraphMetadataStatus("failed"); setGraphMetadataError(graphMetadataSnapshot.context.error || "Graph-server capability discovery failed."); setGraphMetadataPhase("Metadata discovery failed");
+    } else if (graphMetadataSnapshot.matches("ready") || graphMetadataSnapshot.matches("partial")) {
+      setGraphMetadataStatus("ready"); setGraphMetadataError(graphMetadataSnapshot.context.error);
+    }
+  }, [graphMetadataSnapshot]);
+  // Never display capabilities from a different endpoint during selection
+  // changes or while an older metadata object is being hydrated.
+  const effectiveGraphMetadata =
+    (selectedGraphServer && selectedGraphServer.metadata?.schemaVersion === 5 && selectedGraphServer.metadata?.endpoint === graphMetadataEndpoint ? selectedGraphServer.metadata : null) ??
+    (discoveredGraphMetadata?.endpoint === graphMetadataEndpoint ? discoveredGraphMetadata : null);
+  const reasoningCapabilities = effectiveGraphMetadata?.reasoning ?? null;
+  const compilerProfileRevision = useSyncExternalStore(subscribeGraphServerCompilerProfileCache,
+    getGraphServerCompilerProfileRevision, getGraphServerCompilerProfileRevision);
+  const [compilerProfileDelivery, setCompilerProfileDelivery] = useState<{endpointUrl:string;status:string;at:number}|null>(null);
+  useEffect(() => {
+    const onDelivery = (event: Event) => {
+      const detail = (event as CustomEvent<{endpointUrl:string;status:string;at:number}>).detail;
+      if (detail) setCompilerProfileDelivery(detail);
+    };
+    window.addEventListener("maestro-compiler-profile-delivery", onDelivery);
+    return () => window.removeEventListener("maestro-compiler-profile-delivery", onDelivery);
+  }, []);
+  const compilerProfile = useMemo(() => graphMetadataEndpoint
+    ? getCachedGraphServerCompilerProfile(graphMetadataEndpoint) : null,
+    [graphMetadataEndpoint, compilerProfileRevision]);
+  const isVirtuosoProfile = /virtuoso/i.test(effectiveGraphMetadata?.software.product ?? "");
+  const compilerChecks = effectiveGraphMetadata?.compilerCapabilities ?? null;
+  const compilerStatus = (ok: boolean | undefined): "green" | "red" | "amber" =>
+    ok === true ? "green" : ok === false ? "red" : "amber";
+  const compilerStatusClass = (status: "green" | "red" | "amber") =>
+    status === "green" ? "bg-emerald-500" : status === "red" ? "bg-red-500" : "bg-amber-500";
+  const compilerStatusLabel = (status: "green" | "red" | "amber") =>
+    status === "green" ? "Verified" : status === "red" ? "Unavailable" : "Not checked";
+  const {
+    authSession,
+    accessCapabilities, accessController,
+    queryConcurrency,
+    changeQueryConcurrency,
+    bookmarkImportFileRef,
+    browserLogLevel,
+    browserLogging,
+    changeWidgetTimeout,
+    clearTutorialPreview,
+    controlsSheetOpen,
+    deleteBookmarks,
+    deleteCurrentQueryHistory,
+    exportBookmarks,
+    groupBatchSize,
+    historyBookmarkId,
+    importBookmarks,
+    isDeletingCurrentHistory,
+    isDeletingHistory,
+    isExportingBookmarks,
+    isImportingBookmarks,
+    isLoadingHistoryQuery,
+    historyLoadingTarget,
+    leftPanelLimit,
+    leftWidgetLimits,
+    setLeftWidgetLimit,
+    loadHistoryQuery,
+    localStorageUsageBytes,
+    orderResults,
+    panelLimitsOpen,
+    pendingCenterBatchLimit,
+    pendingGroupsBatchLimit,
+    pendingLeftPanelLimit,
+    pendingRecordDescriptionLimit,
+    personalSparqlEndpoint,
+    preferredAlphabetLanguage,
+    languageOverride, addLanguageToShareUrl, removeLanguageFromShareUrl,
+    prefixSource,
+    prefixStatus,
+    queryTree,
+    queryTreeHeightDbRef,
+    recordDescriptionPageSize,
+    recordDescriptionQueryLimit,
+    resultsBatchSize,
+    ribbonDiscoveryLimits,setRibbonDiscoveryLimit,
+    setAutoConfiguredFacetKeys,
+    setBrowserLogLevel,
+    setBrowserLogging,
+    setClearCacheDialogOpen,
+    setControlsSheetOpen,
+    setDeleteHistoryDialogOpen,
+    setFacetAutofillCandidates,
+    setFacetUsageRevision,
+    setIsRdfLoaderOpen,
+    setLocalStorageUsageBytes,
+    setOrderResults,
+    setPanelLimitsOpen,
+    setPendingCenterBatchLimit,
+    setPendingGroupsBatchLimit,
+    setPendingLeftPanelLimit,
+    setPendingRecordDescriptionLimit,
+    setPreferredAlphabetLanguage,
+    setPrefixSource,
+    setQueryAttribute,
+    setRecordDescriptionPage,
+    setRecordDescriptionPageSize,
+    setTimeoutEditorOpen,
+    setTutorialMode,
+    setWidgetTimeouts,
+    timeoutEditorOpen,
+    tutorialMode,
+    widgetTimeouts,
+  } = workspace;
+
   const canClearNow = () => selectMaestroCapabilities(accessController.getSnapshot()).canClearCaches;
   const guardedClear = (action: () => void) => {
     if (!canClearNow()) { toast.add({ title: "Cache clearing unavailable", description: "Finish login and personal graph seeding first.", type: "warning" }); return; }

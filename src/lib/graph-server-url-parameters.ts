@@ -1,12 +1,13 @@
 import { GRAPH, resolveGraph } from "@/constants";
 import { askPersonal, personalContext, selectPersonal } from "@/lib/client-personal-sparql";
-import { initializeMaestroStorage } from "@/lib/maestro-storage";
+import { initializeMaestroStorage, maestroStorageGetPersistent } from "@/lib/maestro-storage";
 import { flattenGraphServerDirectory, readGraphServerDirectory, updateGraphServerUrlParameters } from "@/lib/graph-server-directory";
 import { readBrowserSeedTriples } from "@/lib/client-graph-seed";
 import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";
 
 const SCHEMA = "https://schema.org/";
 const HYDRA = "http://www.w3.org/ns/hydra/core#";
+const LEGACY_STORAGE_PREFIX = "graph-server-url-parameters:v1:";
 export type GraphServerUrlParameterMapping = {
   variable: string;
   property: string;
@@ -21,6 +22,16 @@ export type GraphServerUrlParameterTemplate = {
 export type GraphServerUrlParameterSettings = GraphServerUrlParameterTemplate & {
   values: Record<string, string>;
 };
+
+async function readLegacyGraphServerUrlParameterValues(endpoint: string): Promise<Record<string, string>> {
+  const raw = await maestroStorageGetPersistent(LEGACY_STORAGE_PREFIX + endpoint.trim());
+  if (!raw) return {};
+  try {
+    const value = JSON.parse(raw) as { endpoint?: string; values?: Record<string, string> };
+    return value.endpoint === endpoint && value.values && typeof value.values === "object" && !Array.isArray(value.values)
+      ? value.values : {};
+  } catch { return {}; }
+}
 
 function iri(value: string): string {
   if (!/^https?:\/\//i.test(value)) throw new Error("Invalid graph-server endpoint URL.");
@@ -59,10 +70,11 @@ export async function loadGraphServerUrlParameterTemplate(
   const seeded = templateFromSeed(endpoint, await readBrowserSeedTriples(GRAPH.GRAPHS, signal));
   if (seeded) {
     const current = await readGraphServerUrlParameterSettings(endpoint);
+    const legacyValues = current ? {} : await readLegacyGraphServerUrlParameterValues(endpoint);
     await updateGraphServerUrlParameters(endpoint, {
       template: seeded.template, mappings: seeded.mappings,
       values: Object.fromEntries(seeded.mappings.map(mapping => [mapping.variable,
-        current?.values?.[mapping.variable] ?? mapping.defaultValue])),
+        current?.values?.[mapping.variable] ?? legacyValues[mapping.variable] ?? mapping.defaultValue])),
     });
     return seeded;
   }
@@ -84,10 +96,11 @@ export async function loadGraphServerUrlParameterTemplate(
   })).filter(row => /^[A-Za-z][A-Za-z0-9._~-]*$/.test(row.variable) && /^[A-Za-z][A-Za-z0-9+.-]*:/.test(row.property));
   if (!mappings.length) return null;
   const current = await readGraphServerUrlParameterSettings(endpoint);
+  const legacyValues = current ? {} : await readLegacyGraphServerUrlParameterValues(endpoint);
   await updateGraphServerUrlParameters(endpoint, {
     template, mappings,
     values: Object.fromEntries(mappings.map(mapping => [mapping.variable,
-      current?.values?.[mapping.variable] ?? mapping.defaultValue])),
+      current?.values?.[mapping.variable] ?? legacyValues[mapping.variable] ?? mapping.defaultValue])),
   });
   return { endpoint, template, mappings };
 }

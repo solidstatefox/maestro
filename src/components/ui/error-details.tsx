@@ -4,7 +4,6 @@ import type { ComponentProps } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { AlertTriangle, Check, Copy, RotateCw } from "lucide-react";
 import { createCopyButton } from "@/components/ui/copy-button";
-import { ButtonGroup } from "@/components/ui/button-group";
 import { ScrollArea } from "@/components/ui/base-scroll-area";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "cn";
@@ -12,7 +11,7 @@ import { cn } from "cn";
 /** Summarize a remote error without losing the original diagnostics. Never display
  * an echoed SPARQL query, stack trace, or HTML response inline in a small widget. */
 const CopyDiagnosticButton = createCopyButton(<><Copy className="size-3.5" aria-hidden="true" />Copy</>, <><Check className="size-3.5" aria-hidden="true" />Copied</>, ["Copy full error", "Copied"]);
-const COPY_DIAGNOSTIC_BUTTON_CLASS = "inline-flex items-center gap-1 rounded-md border border-input bg-background px-2 py-1 text-xs hover:bg-accent hover:text-accent-foreground";
+const COPY_DIAGNOSTIC_BUTTON_CLASS = buttonVariants({ variant: "outline", size: "xs", className: "cursor-pointer" });
 export function shortErrorName(details: string): string {
   const value = details.trim();
   if (!value) return "Unknown error";
@@ -62,7 +61,7 @@ export function ErrorDetails({ error, prefix, className, onRetry, verbatim = fal
       data-variant={buttonVariant}
       data-size={buttonSize}
       className={buttonVariant
-        ? cn(buttonVariants({variant:buttonVariant,size:buttonSize??"icon-sm"}), "cursor-pointer text-destructive hover:bg-destructive/10 hover:text-destructive", className)
+        ? cn(buttonVariants({variant:buttonVariant,size:buttonSize??"icon-sm"}), "cursor-pointer text-destructive hover:bg-destructive/10 hover:text-destructive aria-expanded:bg-background aria-expanded:text-destructive active:translate-y-0", className)
         : cn("inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-left text-xs text-destructive hover:bg-destructive/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring", className)}>
       <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
       {!iconOnly && <span className="truncate">{prefix ? `${prefix}: ` : ""}{summary}</span>}
@@ -72,13 +71,13 @@ export function ErrorDetails({ error, prefix, className, onRetry, verbatim = fal
         <Popover.Popup className="w-[min(36rem,calc(100vw-2rem))] rounded-lg border bg-popover p-3 text-popover-foreground shadow-xl outline-none">
           <div className="mb-2 flex items-start justify-between gap-2">
             <strong className="min-w-0 text-sm">{prefix ? `${prefix}: ${summary}` : summary}</strong>
-            <ButtonGroup aria-label="Error actions" className="shrink-0 [&>span>button]:inline-flex [&>span>button]:items-center [&>span>button]:gap-1 [&>span>button]:rounded-md [&>span>button]:border [&>span>button]:border-input [&>span>button]:bg-background [&>span>button]:px-2 [&>span>button]:py-1 [&>span>button]:text-xs [&>span>button]:hover:bg-accent [&>span>button]:hover:text-accent-foreground">
-              <span><CopyDiagnosticButton text={fullDiagnostic} className={COPY_DIAGNOSTIC_BUTTON_CLASS} /></span>
+            <div className="flex shrink-0 items-center gap-1" aria-label="Error actions">
+              <CopyDiagnosticButton text={fullDiagnostic} className={COPY_DIAGNOSTIC_BUTTON_CLASS} />
               {onRetry && (iconOnly || isRetryableGatewayError(error)) && <Button type="button" variant="outline" size="xs"
-                onClick={onRetry} title="Retry this component only" aria-label="Retry this component only">
+                className="cursor-pointer" onClick={onRetry} title="Retry this component only" aria-label="Retry this component only">
                 <RotateCw className="size-3.5" aria-hidden="true" />Retry
               </Button>}
-            </ButtonGroup>
+            </div>
           </div>
           <ScrollArea className="h-80 max-h-[50vh] rounded-md bg-muted/50"><pre className="max-w-[min(32rem,calc(100vw-4rem))] whitespace-pre-wrap break-all p-2 font-mono text-xs select-text">{fullDiagnostic}</pre></ScrollArea>
         </Popover.Popup>

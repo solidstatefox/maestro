@@ -105,15 +105,9 @@ function metadataDebug(requestId: string, stage: string, detail: Record<string, 
   emit("[MAESTRO-GRAPH-METADATA]", JSON.stringify({ requestId, stage, ...detail }));
 }
 function directoryForPersonalStore(directory: GraphServerDirectory): GraphServerDirectory {
-  // Hydra definitions are browser-local graph-server index metadata;
-  // do not copy this browser index augmentation into the PGS courtesy record.
-  return { courtesyDigest: directory.courtesyDigest,
-    groups: Object.fromEntries(Object.entries(directory.groups).filter(([group]) => group !== "Shared")
-      .map(([group, entries]) => [group, entries.map(entry => {
-        const personalEntry = { ...entry };
-        delete personalEntry.urlParameters;
-        return personalEntry;
-      })])) };
+  // Hydra definitions are graph-server metadata, not user-local settings.
+  // Persist the complete directory shape to the Personal Graph Server and IndexedDB.
+  return directory;
 }
 
 /** IndexedDB is always read first. Only an IndexedDB miss falls back to the

@@ -17,7 +17,7 @@ test("SPARQL, FCT, QLever identity and health probes share one endpoint transact
   assert.match(health, /executeGraphServerSparql/);
   assert.doesNotMatch(health, /restrictedRead\(/);
 
-  assert.match(shared, /buildGraphServerRequestUrl\\(input\\.endpoint, input\\.urlParameterTimeoutMs\\)/);
+  assert.ok(shared.includes("buildGraphServerRequestUrl(input.endpoint, input.urlParameterTimeoutMs)"));
   assert.match(shared, /checkGraphServerDestination/);
   assert.match(shared, /withGraphServerSlot/);
   assert.match(shared, /traceVirtuosoDispatch/);

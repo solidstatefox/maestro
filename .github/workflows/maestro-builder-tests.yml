@@ -7,6 +7,7 @@ on:
       - feat/selected-maestro-todos-20261205
 permissions:
   contents: read
+# Includes stable resource-IRI GraphSeed migration and legacy-link regressions.
 
 jobs:
   builder-tests:

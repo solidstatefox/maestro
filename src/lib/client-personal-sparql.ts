@@ -11,6 +11,7 @@ import { getActorQueryAuthority } from "./app-lifecycle/actor-query-authority";
 import type { MaestroQueryScope } from "./app-lifecycle/query-view-ownership";
 import { catalogDrop, catalogUpsert, indexMutation, graphCountSelect } from "./personal-graph-index";
 import { maestroQueryFetch } from "@/lib/client-query-cache";
+import { browserLog } from "@/lib/maestro-client-logging";
 /** Personal-store transport observations update the existing graph-server dropdown.
  * No credentials, query text, or response body is broadcast. */
 export { PERSONAL_SPARQL_HEALTH_EVENT, signalPersonalHealth } from "./personal-sparql-health";
@@ -71,12 +72,10 @@ async function perform(input:{query?:string;update?:string;addr?:string;bookmark
   if(expectedSession && ctx.session!==expectedSession)throw new Error("Personal user session changed.");
   const address=input.addr??ctx.addr;
   const requestBody=JSON.stringify({...input,addr:input.addr??ctx.addr});
-  // GraphSeed failures can originate inside the remote RDF engine, where its
-  // error may report only an argument type. Emit the exact JSON body Maestro
-  // sends so the corresponding SPARQL UPDATE and RDF terms are inspectable
-  // in the browser console without changing the graph-server implementation.
+  // Keep GraphSeed telemetry structured and bounded. Never log the request body:
+  // it contains the complete RDF seed (including private graph data and SPARQL).
   if(requestSource==="GraphSeed:Synchronize" && input.personalWrite===true && typeof input.update==="string")
-    console.error("[Maestro GraphSeed SPARQL UPDATE: exact outgoing request body]",requestBody);
+    browserLog.debug("graph.seed.update.request", {source:requestSource, updateBytes:new TextEncoder().encode(input.update).byteLength});
   let response:Response;
   try {
     response=await personalAuthenticatedFetch(ctx.session,"/proxy/api/sparql",{

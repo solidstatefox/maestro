@@ -51,6 +51,11 @@ test("saved Hydra timeout is expanded onto the FCT endpoint URL before SPARQL di
   const address = xml.match(/addr="([^"]+)"/)[1].replaceAll("&amp;", "&");
   const url = new URL(address.split("@").at(-1));
   assert.equal(url.searchParams.get("timeout"), "60s");
+  // A returned FCT address may already contain the previous Hydra value.
+  // It must still resolve to the base graph-server record so edits take effect.
+  stored.values.timeout = "30s";
+  const updated = await module.exports.applyGraphServerUrlParametersToRequestBody(transformed);
+  assert.match(JSON.parse(updated).queryXml, /timeout=30s/);
   const sparqlRoute = read("src/app/proxy/api/sparql/route.ts");
   assert.match(sparqlRoute, /!new URL\(sparqlUrl\)\.searchParams\.has\("timeout"\)/);
 });

@@ -70,30 +70,50 @@ test('matching definitions with missing digest require marker only',async()=>{
  const f=fixture({actual}),plan=await f.prepare();await f.api.seedPersonalGraphs(initSignal,plan,[row(graph)]);
  assert.equal(f.writes.length,1);assert.match(f.writes[0],/seedDigest/);assert.ok(!f.calls.includes('GraphSeed:VerifyDefinitions'));
 });
-test('one changed slot uses ground DELETE DATA and INSERT DATA; unchanged blank-node trees and unmanaged predicates stay untouched',async()=>{
+test('legacy blank-node resources are replaced with stable IRIs while unmanaged predicates stay untouched',async()=>{
  const f=fixture(),plan=await f.prepare();
  const prop=sh+'property',path=sh+'path',icon=mui+'icon';
  const want=[triple(shape,prop,blank('local')), {subject:blank('local'),predicate:named(path),object:named('urn:seed:path')},triple(provider,icon,lit('diagram-sankey'))];
  plan.documents[0].triples=want;
  const actual=[triple(shape,prop,blank('remote')), {subject:blank('remote'),predicate:named(path),object:named('urn:seed:path')},triple(provider,icon,lit('old')),triple(provider,'urn:user:note',lit('preserve'))];
  const result=f.api.managedSeedUpdates(plan,graph,snapshot(actual));
- assert.equal(result.deletes.length,1);assert.equal(result.inserts.length,1);assert.match(result.deletes[0],/^DELETE DATA/);assert.match(result.deletes[0],/"old"/);assert.match(result.inserts[0],/"diagram-sankey"/);
- for(const q of [...result.deletes,...result.inserts]){assert.doesNotMatch(q,/shacl#property|shacl#path|urn:user:note|UNION|VALUES/);}
+ assert.equal(result.deletes.length,2);assert.ok(result.deletes.some(q=>q.startsWith('DELETE DATA')&&q.includes('"old"')));assert.ok(result.deletes.some(q=>q.includes('FILTER(isBlank(?o))')));
+ assert.ok(result.inserts.length>=2);const inserts=result.inserts.join('\\n');assert.match(inserts,/gttp:\/\/ggg\.maestro\.ecosys\/ids\/graph-seed\/example\.ttl#local/);assert.match(inserts,/shacl#path/);assert.doesNotMatch(inserts,/_:|urn:user:note|UNION|VALUES/);
 });
-test('partially deleted graph repairs missing trees without deleting intact siblings',async()=>{
+test('multiple source blank nodes receive distinct deterministic resource IRIs',async()=>{
  const f=fixture(),plan=await f.prepare();const prop=sh+'property',path=sh+'path';
  const b=(id,value)=>[triple(shape,prop,blank(id)),{subject:blank(id),predicate:named(path),object:named(value)}];
  plan.documents[0].triples=[...b('local1','urn:one'),...b('local2','urn:two')];
- const result=f.api.managedSeedUpdates(plan,graph,snapshot(b('remote1','urn:one')));
- assert.equal(result.deletes.length,0);assert.equal(result.inserts.length,1);assert.match(result.inserts[0],/urn:two/);assert.doesNotMatch(result.inserts[0],/urn:one/);
- assert.equal((result.inserts[0].match(/_:m0/g)||[]).length,2);
+ const result=f.api.managedSeedUpdates(plan,graph,snapshot([]));
+ assert.equal(result.deletes.length,0);assert.equal(result.inserts.length,4);const updates=result.inserts.join('\\n');
+ assert.match(updates,/ids\/graph-seed\/example\.ttl#local1/);assert.match(updates,/ids\/graph-seed\/example\.ttl#local2/);
+ assert.match(updates,/urn:one/);assert.match(updates,/urn:two/);assert.doesNotMatch(updates,/_:/);
+ const again=f.api.managedSeedUpdates(plan,graph,snapshot([]));assert.deepEqual(again.inserts,result.inserts,'resource IDs are stable across seed runs');
 });
 test('stale blank link is detached only at its managed slot; no remote blank IDs are used',async()=>{
  const f=fixture(),plan=await f.prepare();const prop=sh+'property',path=sh+'path';
  plan.documents[0].triples=[triple(shape,prop,blank('local')),{subject:blank('local'),predicate:named(path),object:named('urn:expected')}];
  const result=f.api.managedSeedUpdates(plan,graph,snapshot([triple(shape,prop,blank('remote')),{subject:blank('remote'),predicate:named(path),object:named('urn:wrong')}]));
- assert.equal(result.deletes.length,1);assert.match(result.deletes[0],/FILTER\(isBlank\(\?o\)\)/);assert.doesNotMatch(result.deletes[0],/remote|UNION|VALUES/);assert.match(result.inserts[0],/urn:expected/);
+ assert.equal(result.deletes.length,1);assert.match(result.deletes[0],/FILTER\(isBlank\(\?o\)\)/);assert.doesNotMatch(result.deletes[0],/remote|UNION|VALUES/);assert.match(result.inserts.join('\\n'),/ids\/graph-seed\/example\.ttl#local/);assert.match(result.inserts.join('\\n'),/urn:expected/);assert.doesNotMatch(result.inserts.join('\\n'),/_:/);
 });
+
+test('GraphSeed skolemizes source nodes into stable resource IDs and never serializes blank nodes',async()=>{
+ const f=fixture(),plan=await f.prepare(),hydra='http://www.w3.org/ns/hydra/core#';
+ plan.documents[0].triples=[
+  triple('urn:seed:server',hydra+'search',blank('m0')),
+  {subject:blank('m0'),predicate:named(rdf+'type'),object:named(hydra+'IriTemplate')},
+  {subject:blank('m0'),predicate:named(hydra+'mapping'),object:blank('m1')},
+  {subject:blank('m1'),predicate:named(hydra+'variable'),object:lit('timeout')},
+ ];
+ const result=f.api.managedSeedUpdates(plan,graph,snapshot([]));
+ const updates=result.inserts.join('\\n');
+ assert.match(updates,/gttp:\/\/ggg\.maestro\.ecosys\/ids\/graph-seed\/example\.ttl#m0/);
+ assert.match(updates,/gttp:\/\/ggg\.maestro\.ecosys\/ids\/graph-seed\/example\.ttl#m1/);
+ assert.doesNotMatch(updates,/_:/);
+ assert.equal((updates.match(/#m0/g)||[]).length,3,'the same source node ID is reused in every reference');
+ const repeat=f.api.managedSeedUpdates(plan,graph,snapshot([]));assert.deepEqual(repeat.inserts,result.inserts);
+});
+
 test('401 stops immediately without reinsertion or completion marker',async()=>{
  const f=fixture({failManagedDelete:true,actual:[triple(template,rdf+'value',lit('obsolete'))]}),plan=await f.prepare();
  await assert.rejects(f.api.seedPersonalGraphs(initSignal,plan,[row(graph)]),/HTTP 401/);

@@ -1463,6 +1463,13 @@ useEffect(() => {
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);
   }, []);
+  // One-time migration for bookmarks/history created before classTree became URL state.
+  useEffect(() => {
+    const legacy = queryTree.attributes.classTree;
+    if (legacy !== "true" && legacy !== "false") return;
+    setCategoriesTreeMode(legacy === "true");
+    setQueryAttribute("classTree", null);
+  }, [queryTree.attributes.classTree, setCategoriesTreeMode, setQueryAttribute]);
   // Path keys of explicitly expanded tree nodes. New trees and new branches start closed.
   
   

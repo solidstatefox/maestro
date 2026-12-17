@@ -38,11 +38,20 @@ test('Anytime clock is a focusable component-scoped retry control', () => {
   assert.doesNotMatch(indicator, /location\.reload|window\.location|refreshLiveQuery/);
 });
 
-test('502 503 504 error actions use shadcn ButtonGroup beside Copy with callback from the owner', () => {
+test('error actions are separate matching outline buttons and warning controls are not joined', () => {
   const error = read('src/components/ui/error-details.tsx');
+  const inspector = read("src/canvas/utils/query-inspector.tsx");
+  const navigation = read("src/canvas/left/pane-navigation.tsx");
+  assert.match(inspector, /groupedActions = true/);
+  assert.match(inspector, /grouped=\{groupedActions\}/);
+  assert.match(navigation, /groupedActions=\{false\}/);
+  assert.match(error, /aria-expanded:bg-background aria-expanded:text-destructive active:translate-y-0/);
   assert.match(error, /function isRetryableGatewayError/);
   assert.match(error, /\(\?:502\|503\|504\)/);
-  assert.match(error, /<ButtonGroup aria-label="Error actions"/);
+  assert.doesNotMatch(error, /ButtonGroup/);
+  assert.match(error, /<div className="flex shrink-0 items-center gap-1" aria-label="Error actions">/);
+  assert.match(error, /buttonVariants\(\{ variant: "outline", size: "xs", className: "cursor-pointer" \}\)/);
+  assert.match(error, /variant="outline" size="xs"[\\s\\S]*?className="cursor-pointer"/);
   assert.match(error, /onRetry && \(iconOnly \|\| isRetryableGatewayError\(error\)\)/);
   assert.match(error, /onClick=\{onRetry\}/);
   for (const [file, component] of [

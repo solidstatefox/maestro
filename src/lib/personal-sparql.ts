@@ -330,20 +330,27 @@ export async function buildGraphServerRequestUrl(endpoint: string, timeoutMs: nu
 
   for (const mapping of parameters.mappings) {
     let value: string | undefined = overrides[mapping.variable];
+    let valueOrigin: "override" | "default" | "sheet" | undefined = value === undefined ? undefined : "override";
     if (value === undefined && url.searchParams.has(mapping.variable)) continue;
     // Explicit URL values and user overrides win; Hydra defaults precede
     // Sheet-derived values, as declared by the Graph Server metadata contract.
-    if (value === undefined && mapping.defaultValue) value = mapping.defaultValue;
+    if (value === undefined && mapping.defaultValue) {
+      value = mapping.defaultValue;
+      valueOrigin = "default";
+    }
     if (value === undefined && mapping.source === SHEET_TIMEOUTS_SOURCE && Number.isFinite(timeoutMs) && timeoutMs > 0) {
       const seconds = mapping.formatUnit === "second" ||
         (mapping.quantityUnit?.endsWith("/SEC") && !mapping.quantityUnit?.endsWith("/MilliSEC"));
       value = String(seconds ? timeoutMs / 1000 : timeoutMs);
+      valueOrigin = "sheet";
     }
     if (value === undefined) {
       if (mapping.required) throw new Error(`Required Hydra URL parameter "${mapping.variable}" has no configured value.`);
       continue;
     }
-    if (mapping.formatter) {
+    // The formatter serializes source values only. Explicit overrides and
+    // Hydra defaults are already endpoint-ready lexical values.
+    if (mapping.formatter && valueOrigin === "sheet") {
       if (mapping.formatter !== "gttp://ggg.maestro.ecosys/ns/icu#NumberFormat")
         throw new Error(`Unsupported RDF-declared URL parameter formatter: ${mapping.formatter}`);
       const numeric = Number(value);

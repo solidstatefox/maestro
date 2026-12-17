@@ -83,12 +83,10 @@ export async function executeGraphServerSparql(input: GraphServerSparqlRequest):
     url.searchParams.set("query", input.query);
     for (const [name, value] of Object.entries(input.queryParameters ?? {})) url.searchParams.set(name, value);
   }
-  const headers = new Headers({
-    Accept: accept,
-    "User-Agent": "Maestro (https://github.com/solidstatefox/maestro)",
-    ...(method === "POST" ? { "Content-Type": contentType } : {}),
-  });
-  new Headers(input.headers).forEach((value, name) => headers.set(name, value));
+  const headers = new Headers(input.headers);
+  headers.set("Accept", accept);
+  if (!headers.has("User-Agent")) headers.set("User-Agent", "Maestro (https://github.com/solidstatefox/maestro)");
+  if (method === "POST") headers.set("Content-Type", contentType);
   if (input.authorization) headers.set("Authorization", input.authorization);
 
   const deadline = input.localTimeout && timeoutMs > 0 ? AbortSignal.timeout(timeoutMs) : undefined;

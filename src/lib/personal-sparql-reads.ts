@@ -1,6 +1,6 @@
 "use client";
 import { decodeProviderFurniture, decodeProviderEditorTab, decodeProviderExecution, type ProviderExecution, type ProviderEditorTab, type ProviderFurniture } from "./provider-workspace-furniture";
-import { GRAPH, resolveGraph } from "@/constants";
+import { getShaclPoliciesGraph, getOntologyCacheGraph, getStatusGraph } from "@/constants";
 import { fctQueryIriContext } from "@/lib/fct-iri";
 
 import { loadPersonalAuthSession, graphForPrefix, type PersonalAuthSession } from "@/lib/personal-auth";
@@ -28,7 +28,7 @@ type Row = Record<string, Binding>;
 type DiscoveryGraphs = { shapes: string; ontology: string; status: string };
 export function personalDiscoveryTarget(session: PersonalAuthSession) {
   const base = graphForPrefix(session.graphPrefix);
-  const graphs = { shapes: `${resolveGraph(GRAPH.SHACL_POLICIES, base)}`, ontology: `${resolveGraph(GRAPH.ONTOLOGY_CACHE, base)}`, status: `${resolveGraph(GRAPH.STATUS, base)}` };
+  const graphs = { shapes: `${getShaclPoliciesGraph(base)}`, ontology: `${getOntologyCacheGraph(base)}`, status: `${getStatusGraph(base)}` };
   return { graphs, addr: `${graphs.shapes}@${personalWriteEndpoint(session)}` };
 }
 const get = (row: Row, key: string) => row[key]?.value ?? "";

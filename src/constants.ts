@@ -50,8 +50,9 @@ export function getGraph(key: GraphKey): string {
 
 /** Resolve a core graph only from the authenticated user's personal graph base and a constant key. */
 export function getPersonalGraph(base: string, key: GraphKey): string {
-  if (!/^[a-z][a-z\\d+.-]*:[^\\s<>"{}|^`\\\\]+$/i.test(base)) throw new Error("Invalid personal graph base URI.");
-  return base.replace(/\\/+$/, "") + Graph.constantdelimiter + getGraph(key);
+  if (!/^[a-z][a-z0-9+.-]*:/.test(base) || base.trim() !== base || /[<>"{}|^`]/.test(base)) throw new Error("Invalid personal graph base URI.");
+  while (base.endsWith("/")) base = base.slice(0, -1);
+  return base + Graph.constantdelimiter + getGraph(key);
 }
 
 /** Canonical full suffixes retained for legacy read-only consumers. */

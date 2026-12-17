@@ -5,7 +5,7 @@ const src=fs.readFileSync('src/canvas/utils/workspace-controller.tsx','utf8');
 const categories=fs.readFileSync('src/canvas/left/filter-pane.tsx','utf8');
 const transport=fs.readFileSync('src/lib/client-query-cache.ts','utf8');
 const ts=require('typescript');
-test('Categories hierarchy toggle persists in canonical FCT query',()=>{
+test('Categories hierarchy lives in URL parameters and is removed from legacy FCT XML',()=>{
   assert.match(src,/new URLSearchParams\(window\.location\.search\)\.get\("classTree"\)/);
   assert.match(src,/url\.searchParams\.set\("classTree", "true"\)/);
   assert.match(categories,/setCategoriesTreeMode\(!categoriesTreeMode\)/);
@@ -14,6 +14,12 @@ test('Categories hierarchy toggle persists in canonical FCT query',()=>{
   assert.match(transport,/requestBody = requestBody\.replace\(\/\\s\+classTree/);
   assert.match(src,/const queryXml = serializeFctQuery\(queryTree\)/);
   assert.doesNotMatch(src,/queryTree\.attributes\.classTree/);
+  assert.match(src,/setQueryAttribute\("classTree", null\)/);
+  const route=fs.readFileSync('src/app/proxy/api/fct/route.ts','utf8');
+  const compiler=fs.readFileSync('src/lib/fct-sparql-translator.ts','utf8');
+  assert.match(route,/searchParams\.get\("classTree"\)/);
+  assert.match(route,/serverProfile, classTreeOverride/);
+  assert.match(compiler,/classTreeOverride \?\?/);
 });
 test('Derived Results, counts, Alphabet and other facets ignore category-only layout attribute',()=>{
   assert.match(src,/const queryPopulationTree = useMemo/);

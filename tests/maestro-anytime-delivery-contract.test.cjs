@@ -61,19 +61,21 @@ test('a real result literal is not mistaken for an Anytime diagnostic',()=>{
  assert.equal(anytime.anytimeResponseHeaders(new Response(body,{status:206}),true)['X-Maestro-Incomplete'],'true');
 });
 function extracted(source,start,end){const a=source.indexOf(start),b=source.indexOf(end,a);assert.ok(a>=0&&b>a);return source.slice(a,b);}
-for(const kind of ['fct','sparql'])test(`${kind} route waits for queue admission and uses only the supplied cancellation signal`,async()=>{
- const source=read(`src/app/proxy/api/${kind}/route.ts`);
- const snippet=kind==='fct'?extracted(source,'async function executeSparql(','\nfunction xmlEscape('):extracted(source,'async function querySparqlTransport(','\n/** Expand Node/Undici');
- let admitted,dispatches=0,options;
- const gate=new Promise(r=>admitted=r);
- const owner=new AbortController();
- const code=`const inFlightFctSparql=new Map(),inFlightSparqlRequests=new Map();const getQueryCache=()=>undefined,queryCacheKey=()=>"key",currentProxyClient=()=>"test",checkGraphServerDestination=async()=>{},weightMaestroQuery=()=>"light",traceVirtuosoDispatch=fn=>fn(),withUpstreamTransport=fn=>fn();${snippet}\nmodule.exports.run=${kind==='fct'?'executeSparql':'querySparqlTransport'};`;
- const m=load(code,{}, { withGraphServerSlot:async(_endpoint,_priority,signal,run)=>{assert.equal(signal,owner.signal);await gate;return run();},fetchVirtuosoRead:async(_url,init)=>{dispatches++;options=init;return new Response(body,{headers:{'X-SQL-State':'S1TAT'}});},fetch:()=>{throw Error('read bypassed read transport');},AbortSignal:{any:AbortSignal.any,timeout(){throw Error('local read timeout armed');}} });
- const query='SELECT * WHERE {}';const endpoint='https://example.org/sparql';
- const run=kind==='fct'?m.run(endpoint,query,undefined,1000,owner.signal):m.run(endpoint,query,1000,owner.signal);
- await Promise.resolve();assert.equal(dispatches,0);admitted();const result=await run;
- assert.equal(dispatches,1);assert.equal(options.signal,owner.signal);assert.equal(new URLSearchParams(options.body).get('timeout'),'1000');
- assert.equal(kind==='fct'?result.text:result.responseText,body);
+for(const kind of ['fct','sparql'])test(`${kind} route delegates endpoint transactions to the single shared SPARQL transport`,()=>{
+ const route=read(`src/app/proxy/api/${kind}/route.ts`);
+ assert.match(route,/executeGraphServerSparql/);
+ assert.doesNotMatch(route,/fetchVirtuosoRead/);
+ const shared=read('src/lib/server-sparql-endpoint.ts');
+ assert.match(shared,/withGraphServerSlot/);
+ assert.match(shared,/fetchVirtuosoRead/);
+ assert.match(shared,/buildGraphServerRequestUrl/);
+});
+test('FCT timeout is not duplicated in the SPARQL form body',()=>{
+ const fct=read('src/app/proxy/api/fct/route.ts');
+ const sparql=read('src/app/proxy/api/sparql/route.ts');
+ assert.match(fct,/RDF Hydra metadata, not this route, defines endpoint timeout parameters/);
+ assert.doesNotMatch(fct,/timeout: String\(timeoutMs\)/);
+ assert.match(sparql,/localTimeout: true/);
 });
 test('ordinary browser reads have no queue-plus-delivery watchdog',async()=>{
  const source=read('src/lib/client-query-cache.ts');let release,networkSignal,queued;const completeness=[];const m=load(source,{

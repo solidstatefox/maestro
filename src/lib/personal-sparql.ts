@@ -16,6 +16,10 @@ const DCTERMS_NS = "http://purl.org/dc/terms/";
 const SKOS_NS = "http://www.w3.org/2004/02/skos/core#";
 const SCHEMA_NS = "https://schema.org/";
 const HYDRA_NS = "http://www.w3.org/ns/hydra/core#";
+const MAESTRO_NS = "gttp://ggg.maestro.ecosys/ns/maestro#";
+const ICU_NS = "gttp://ggg.maestro.ecosys/ns/icu#";
+const QUDT_NS = "http://qudt.org/schema/qudt/";
+const SHEET_TIMEOUTS_SOURCE = "urn:maestro:component:sheet:timeouts";
 
 /** The manifest maps each RDF filename in /graph to its destination Graph graph IRI or local path. */
 const getGraphDirectory = () => {
@@ -110,7 +114,15 @@ export function normalizeGraphServerUri(value: string): string {
   } catch { return raw; }
 }
 
-export type FctEndpoint = { id: string; label: string; url: string; group: string; schemeInferred?: boolean; urlParameters?: { template: string; mappings: { variable: string; property: string; required: boolean; defaultValue: string }[] } };
+export type FctEndpoint = {
+  id: string; label: string; url: string; group: string; schemeInferred?: boolean;
+  urlParameters?: { template: string; mappings: {
+    variable: string; property: string; required: boolean; defaultValue: string;
+    builder?: string; source?: string; formatter?: string; locale?: string;
+    style?: string; formatUnit?: string; unitDisplay?: string; useGrouping?: boolean;
+    quantityUnit?: string;
+  }[] };
+};
 
 /** HTTP fallback is permitted only for host-only registry entries whose HTTPS probe returned 404. */
 export function resolveConfiguredFctEndpoint(endpoints: FctEndpoint[], requested: string): FctEndpoint | undefined {
@@ -246,10 +258,23 @@ async function publicSeedSnapshot(): Promise<PublicSeedSnapshot> {
       const template = searchNode ? first(searchNode, `${HYDRA_NS}template`) : undefined;
       const mappings = searchNode ? objects(searchNode, `${HYDRA_NS}mapping`).map(mappingNode => {
         const field = (predicate: string) => first(mappingNode.value, predicate);
+        const builder = field(`${MAESTRO_NS}urlParameterBuilder`);
+        const builderField = (predicate: string) => builder ? first(builder, predicate) : undefined;
+        const grouping = builderField(`${ICU_NS}useGrouping`);
         return { variable: field(`${HYDRA_NS}variable`) ?? "",
           property: field(`${HYDRA_NS}property`) ?? "",
           required: ["true","1"].includes(field(`${HYDRA_NS}required`) ?? ""),
-          defaultValue: field(`${SCHEMA_NS}defaultValue`) ?? "" };
+          defaultValue: field(`${SCHEMA_NS}defaultValue`) ?? "",
+          ...(builder ? { builder } : {}),
+          ...(field(`${MAESTRO_NS}source`) || builderField(`${MAESTRO_NS}source`)
+            ? { source: field(`${MAESTRO_NS}source`) ?? builderField(`${MAESTRO_NS}source`) } : {}),
+          ...(builderField("gttp://ggg.maestro.ecosys/ns/icu#formatter") ? { formatter: builderField("gttp://ggg.maestro.ecosys/ns/icu#formatter") } : {}),
+          ...(builderField("gttp://ggg.maestro.ecosys/ns/icu#locale") ? { locale: builderField("gttp://ggg.maestro.ecosys/ns/icu#locale") } : {}),
+          ...(builderField("gttp://ggg.maestro.ecosys/ns/icu#style") ? { style: builderField("gttp://ggg.maestro.ecosys/ns/icu#style") } : {}),
+          ...(builderField("gttp://ggg.maestro.ecosys/ns/icu#unit") ? { formatUnit: builderField("gttp://ggg.maestro.ecosys/ns/icu#unit") } : {}),
+          ...(builderField("gttp://ggg.maestro.ecosys/ns/icu#unitDisplay") ? { unitDisplay: builderField("gttp://ggg.maestro.ecosys/ns/icu#unitDisplay") } : {}),
+          ...(grouping !== undefined ? { useGrouping: ["true","1"].includes(grouping) } : {}),
+          ...(field(`${QUDT_NS}unit`) ? { quantityUnit: field(`${QUDT_NS}unit`) } : {}) };
       }).filter(mapping => /^[A-Za-z][A-Za-z0-9._~-]*$/.test(mapping.variable) &&
         /^[A-Za-z][A-Za-z0-9+.-]*:/.test(mapping.property)) : [];
       const urlParameters = template && template.split("{?")[0] === url && mappings.length
@@ -285,6 +310,57 @@ export const getCourtesyGraphServerSnapshot = publicSeedSnapshot;
 export const getSeedFctEndpoints = async (): Promise<FctEndpoint[]> => (await publicSeedSnapshot()).endpoints;
 // A check compares raw flat-file content only; a list request is what parses RDF.
 export const getCourtesyGraphServerDigest = async (): Promise<string> => (await courtesySeedFiles()).digest;
+
+/**
+ * Build a request URL from the existing RDF-hydrated EntryPoint/Hydra metadata.
+ * Builder declarations are read from the same manifest-selected RDF snapshot.
+ */
+export async function buildGraphServerRequestUrl(endpoint: string, timeoutMs: number,
+  overrides: Readonly<Record<string, string>> = {}): Promise<URL> {
+  const url = new URL(endpoint);
+  const configured = (await getSeedFctEndpoints()).find(item =>
+    graphServerUrlMatches(item.url, endpoint, item.schemeInferred));
+  const parameters = configured?.urlParameters;
+  if (!parameters) return url;
+
+  const templateBase = parameters.template.split("{?")[0];
+  const templateUrl = new URL(templateBase);
+  if (templateUrl.origin !== url.origin || templateUrl.pathname !== url.pathname)
+    throw new Error("Hydra URL template does not match the configured Graph Server endpoint.");
+
+  for (const mapping of parameters.mappings) {
+    if (url.searchParams.has(mapping.variable)) continue;
+    let value: string | undefined = overrides[mapping.variable];
+    // Explicit URL values and user overrides win; Hydra defaults precede
+    // Sheet-derived values, as declared by the Graph Server metadata contract.
+    if (value === undefined && mapping.defaultValue) value = mapping.defaultValue;
+    if (value === undefined && mapping.source === SHEET_TIMEOUTS_SOURCE && Number.isFinite(timeoutMs) && timeoutMs > 0) {
+      const seconds = mapping.formatUnit === "second" ||
+        (mapping.quantityUnit?.endsWith("/SEC") && !mapping.quantityUnit?.endsWith("/MilliSEC"));
+      value = String(seconds ? timeoutMs / 1000 : timeoutMs);
+    }
+    if (value === undefined) {
+      if (mapping.required) throw new Error(`Required Hydra URL parameter "${mapping.variable}" has no configured value.`);
+      continue;
+    }
+    if (mapping.formatter) {
+      if (mapping.formatter !== "gttp://ggg.maestro.ecosys/ns/icu#NumberFormat")
+        throw new Error(`Unsupported RDF-declared URL parameter formatter: ${mapping.formatter}`);
+      const numeric = Number(value);
+      if (!Number.isFinite(numeric)) throw new Error(`URL parameter "${mapping.variable}" requires a finite numeric value.`);
+      const options: Intl.NumberFormatOptions = {
+        style: mapping.style === "unit" ? "unit" : "decimal",
+        ...(mapping.formatUnit ? { unit: mapping.formatUnit as Intl.NumberFormatOptions["unit"] } : {}),
+        ...(mapping.unitDisplay ? { unitDisplay: mapping.unitDisplay as Intl.NumberFormatOptions["unitDisplay"] } : {}),
+        useGrouping: mapping.useGrouping ?? false,
+        maximumFractionDigits: 3,
+      };
+      value = new Intl.NumberFormat(mapping.locale || "en", options).format(numeric);
+    }
+    url.searchParams.set(mapping.variable, value);
+  }
+  return url;
+}
 
 /** Registry is a courtesy directory only. No authenticated SPARQL lookup is
  * needed for a public read, and a Shared server never needs registration. */

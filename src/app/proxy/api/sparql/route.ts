@@ -17,7 +17,7 @@ import { permittedGraphServerTarget, checkGraphServerDestination } from "@/lib/g
 import { describeUpstreamError, sanitizeUpstreamDiagnostic, withUpstreamTransport } from "@/lib/upstream-error";
 import { proxyFailure, proxyLog } from "@/lib/maestro-logger";
 import { isVirtuosoAnytime, virtuosoAnytimeMessage, anytimeResponseHeaders } from "@/lib/virtuoso-anytime";
-import { fetchVirtuosoRead } from "@/lib/virtuoso-read-transport";
+import { executeGraphServerSparql } from "@/lib/server-sparql-endpoint";
 import { inspectPersonalUpdateGraphs, hasExplicitPersonalUpdateTemplates, explicitPersonalGraphDropTarget, personalUpdateLengthLimit } from "@/lib/personal-update-graph-guard";
 import { isBoundedReadOnlySparql } from "@/lib/sparql-read-guard";
 import { discoverLinkedDataCategoryProperties, fetchLinkedDataDescription, type LinkedDataDescription } from "@/lib/linked-data-description";
@@ -228,64 +228,28 @@ async function querySparqlTransport(endpoint: string, query: string, configuredT
   personalRequest?: Request, authorization?: string, writing = false, maxResponseBytes?: number, accept = "application/sparql-results+json, application/json;q=0.9"): Promise<SparqlQueryResult> {
   const timeoutMs = configuredTimeoutMs ?? 20000;
   const effectivePriority = priorityOverride ?? (personalRequest?.headers.get("x-maestro-query-priority") === "restored-view" ? "restored-view" : undefined);
-  // Enforce Maestro request deadlines locally; do not assume endpoint-specific URL parameters.
-  const sparqlUrl = endpoint;
-  const key = queryCacheKey("sparql", sparqlUrl.toString(), `${timeoutMs}\u0000${accept}\u0000${query}`);
-  const pendingKey = `${currentProxyClient()}:${key}:${timeoutMs}`;
+  const key = queryCacheKey("sparql", endpoint, `${timeoutMs}\\u0000${accept}\\u0000${query}`);
   const cached = bypassCache || authorization ? undefined : getQueryCache<string>(key);
   if (cached !== undefined) {
-    return {
-      responseText: cached,
-      response: new Response(cached, {
-        status: 200,
-        headers: { "Content-Type": "application/sparql-results+json; charset=utf-8", "X-Maestro-Cache-Hit": "true" },
-      }),
-      key,
-    };
+    return { responseText: cached, response: new Response(cached, {
+      status: 200,
+      headers: { "Content-Type": "application/sparql-results+json; charset=utf-8", "X-Maestro-Cache-Hit": "true" },
+    }), key };
   }
 
-  // Coalesce identical upstream requests, but never cache here: the caller must
-  // validate the operation-specific result before it becomes shared cache data.
-  const pending = requestSignal || authorization ? undefined : inFlightSparqlRequests.get(pendingKey);
-  if (pending) return pending;
-
-  const requestPromise = (async () => {
-    await checkGraphServerDestination(sparqlUrl);
-    const result = await withGraphServerSlot(
-      sparqlUrl, effectivePriority ?? (/\bCOUNT\s*\(|\bGROUP BY\b/i.test(query) ? "count" : "interactive"), requestSignal,
-      () => traceVirtuosoDispatch(() => withUpstreamTransport(async () => {
-      const deadline = AbortSignal.timeout(timeoutMs);
-      const transportSignal = requestSignal ? AbortSignal.any([requestSignal, deadline]) : deadline;
-      const response = await (writing ? fetch : fetchVirtuosoRead)(sparqlUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": writing ? "application/sparql-update" : "application/x-www-form-urlencoded; charset=UTF-8",
-        Accept: writing ? "text/plain, application/json;q=0.9" : accept,
-        "User-Agent": "Maestro (https://github.com/OpenLinkSoftware/ai-agent-skills/tree/main/sparql-faceted-browser)",
-        ...(authorization ? { Authorization: authorization } : {}),
-      },
-      body: writing ? query : new URLSearchParams({ query }).toString(),
-      cache: "no-store",
-      redirect: "manual",
-      signal: transportSignal,
-    });
-      const responseText = maxResponseBytes === undefined ? await response.text() : await readBoundedSparqlResponse(response, maxResponseBytes);
-      if (responseText === null) {
-        const message = "Request-scoped SPARQL response exceeded the requested transport byte limit.";
-        return { responseText: message, response: new Response(message, { status: 413, headers: { "X-Maestro-Response-Limit": "exceeded" } }), key };
-      }
-      return { responseText, response, key };
-    }, requestSignal)), weightMaestroQuery(query, effectivePriority ?? (/\bCOUNT\s*\(|\bGROUP BY\b/i.test(query) ? "count" : "interactive")));
-    return result;
-  })();
-  if (!requestSignal && !authorization) inFlightSparqlRequests.set(pendingKey, requestPromise);
-  try {
-    return await requestPromise;
-  } finally {
-    if (!requestSignal && inFlightSparqlRequests.get(pendingKey) === requestPromise) inFlightSparqlRequests.delete(pendingKey);
+  const result = await executeGraphServerSparql({
+    endpoint, query, timeoutMs, signal: requestSignal, priority: effectivePriority,
+    request: personalRequest, authorization, writing, accept, maxResponseBytes,
+    localTimeout: true,
+  });
+  if (result.responseText === null) {
+    const message = "Request-scoped SPARQL response exceeded the requested transport byte limit.";
+    return { responseText: message, response: new Response(message, {
+      status: 413, headers: { "X-Maestro-Response-Limit": "exceeded" },
+    }), key };
   }
+  return { responseText: result.responseText, response: result.response, key };
 }
-
 /** Expand Node/Undici fetch errors, whose top-level message is often only "fetch failed". */
 function describeProxyError(error: unknown, depth = 0): Record<string, unknown> {
   if (!(error instanceof Error)) {
@@ -685,14 +649,12 @@ async function handlePost(request: Request) {
       const credentialQuery = [...probeUrl.searchParams.keys()].some(key => /^(?:access_token|token|api[_-]?key|key)$/i.test(key));
       if (probeUrl.username || probeUrl.password || credentialQuery)
         return NextResponse.json({error:"QLever identity probing does not forward endpoint credentials or access tokens."},{status:400,headers:{"Cache-Control":"no-store"}});
-      await checkGraphServerDestination(probeUrl.toString());
-      const deadline = AbortSignal.timeout(10000); const signal = request.signal ? AbortSignal.any([request.signal, deadline]) : deadline;
-      const result = await withGraphServerSlot(probeUrl.toString(), "initialization", signal, () => withUpstreamTransport(async () => {
-        const response = await fetch(probeUrl, { method:"POST",
-          headers:{"Content-Type":"application/sparql-query",Accept:"application/qlever-results+json","User-Agent":"Maestro (https://github.com/solidstatefox/maestro)"},
-          body:expected, cache:"no-store", redirect:"manual", signal });
-        const responseText = await readBoundedSparqlResponse(response, 64 * 1024); return {responseText,response};
-      }, signal));
+      const result = await executeGraphServerSparql({
+        endpoint: probeUrl.toString(), query: expected, accept: "application/qlever-results+json",
+        contentType: "application/sparql-query", rawQuery: true, timeoutMs: 10000,
+        signal: request.signal, priority: "initialization", maxResponseBytes: 64 * 1024,
+        localTimeout: true, coalesce: false,
+      });
       if (result.responseText === null) return NextResponse.json({error:"QLever identity response exceeded the 64 KiB probe limit."},{status:413,headers:{"Cache-Control":"no-store"}});
       const headers = {"Cache-Control":"no-store", ...sparqlResponseHeaders(result.response,false)};
       if (!result.response.ok) return NextResponse.json({error:`QLever probe HTTP ${result.response.status}`,details:sanitizeUpstreamDiagnostic(result.responseText,4000)},{status:result.response.status,headers});

@@ -41,7 +41,7 @@ import { proxyLog } from "@/lib/maestro-logger";
 import { withGraphServerSlot } from "@/lib/server-query-scheduler";
 import { virtuosoRankFailure, virtuosoAggregateFailure, stripUnsupportedVirtuosoRankOrder } from "@/lib/virtuoso-query-fallbacks";
 import { isVirtuosoAnytime, virtuosoAnytimeMessage, anytimeResponseHeaders } from "@/lib/virtuoso-anytime";
-import { fetchVirtuosoRead } from "@/lib/virtuoso-read-transport";
+import { executeGraphServerSparql } from "@/lib/server-sparql-endpoint";
 import { predicateUpstreamResponseXml, predicateAnalyticsUpstreamFailure, predicateAnalyticsEndpointWithTimeout, PredicateAnalyticsUpstreamError, type PredicateUpstreamPhase } from "@/lib/predicate-analytics-upstream";
 import type { GraphServerCompilerProfile } from "@/lib/sparql-fragment-factories";
 
@@ -323,62 +323,27 @@ async function resolveFctLabels(
   return labels;
 }
 
-function isWikidataEndpoint(endpoint: string): boolean {
-  try { return /(?:^|\.)wikidata\.org$/i.test(new URL(endpoint).hostname); }
-  catch { return false; }
-}
-
 type ExecutedSparql = { response: Response; text: string; key: string };
-const inFlightFctSparql = new Map<string, Promise<ExecutedSparql>>();
 
 async function executeSparql(endpoint: string, query: string, accept = "application/sparql-results+json, application/json;q=0.9", timeoutMs = 20000, requestSignal?: AbortSignal, bypassCache = false, priorityOverride?: QueryPriority): Promise<ExecutedSparql> {
-  const url = endpoint;
-  const key = queryCacheKey("sparql", url, `${accept}\\u0000${timeoutMs}\\u0000${query}`);
+  const key = queryCacheKey("sparql", endpoint, `${accept}\\u0000${timeoutMs}\\u0000${query}`);
   const cached = bypassCache ? undefined : getQueryCache<string>(key);
   if (cached !== undefined) {
     return {
-      response: new Response(cached, { status: 200, headers: { "X-Maestro-Upstream-Source": "cache", "Content-Type": accept.toLowerCase().includes("xml") || accept.toLowerCase().includes("rdf") ? "application/rdf+xml; charset=utf-8" : "application/sparql-results+json; charset=utf-8" } }),
-      text: cached,
-      key,
+      response: new Response(cached, { status: 200, headers: {
+        "X-Maestro-Upstream-Source": "cache",
+        "Content-Type": accept.toLowerCase().includes("xml") || accept.toLowerCase().includes("rdf")
+          ? "application/rdf+xml; charset=utf-8" : "application/sparql-results+json; charset=utf-8",
+      } }),
+      text: cached, key,
     };
   }
-  const pendingKey = `${currentProxyClient()}:${key}`;
-  const pending = requestSignal ? undefined : inFlightFctSparql.get(pendingKey);
-  if (pending) return pending;
-
-  const requestPromise = (async (): Promise<ExecutedSparql> => {
-    await checkGraphServerDestination(endpoint);
-    const result = await withGraphServerSlot(
-      endpoint, priorityOverride ?? (/\bCOUNT\s*\(|\bGROUP BY\b/i.test(query) ? "count" : "interactive"), requestSignal,
-      () => traceVirtuosoDispatch(() => withUpstreamTransport(async () => {
-      const response = await fetchVirtuosoRead(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-        Accept: accept,
-        
-      },
-      // WDQS rejects this non-standard timeout form field. Keep Maestro's
-      // AbortSignal deadline, but omit the Virtuoso-oriented transport hint.
-      body: new URLSearchParams({
-        query,
-        ...(timeoutMs >= 1000 && !isWikidataEndpoint(url) ? { timeout: String(timeoutMs) } : {}),
-      }).toString(),
-      cache: "no-store",
-      redirect: "manual",
-      signal: requestSignal,
-    });
-      const text = await response.text();
-      return { response, text, key };
-    }, requestSignal)), weightMaestroQuery(query, priorityOverride ?? (/\bCOUNT\s*\(|\bGROUP BY\b/i.test(query) ? "count" : "interactive")));
-    return result;
-  })();
-  if (!requestSignal) inFlightFctSparql.set(pendingKey, requestPromise);
-  try {
-    return await requestPromise;
-  } finally {
-    if (!requestSignal && inFlightFctSparql.get(pendingKey) === requestPromise) inFlightFctSparql.delete(pendingKey);
-  }
+  const result = await executeGraphServerSparql({
+    endpoint, query, accept, timeoutMs, signal: requestSignal, priority: priorityOverride,
+    // RDF Hydra metadata, not this route, defines endpoint timeout parameters.
+    localTimeout: false,
+  });
+  return { response: result.response, text: result.responseText ?? "", key };
 }
 
 function xmlEscape(value: string): string {

@@ -7,7 +7,6 @@ export const QUERY_COMPONENT_NAMES: Readonly<Record<string, string>> = Object.fr
   "DigestConnect:AuthenticationProbe": "Authenticate personal SPARQL session",
   "GraphSeed:ReadDefinitions": "Read graph seed definitions",
   "GraphSeed:Synchronize": "Synchronize graph seed definitions",
-  "GraphSeed:VerifyDefinitions": "Verify graph seed definitions",
   "AuthBootstrap": "Authentication bootstrap",
   "client-kinds:loadMaestroKinds": "Initialize Kinds",
   "graph-servers": "Personal graph directory",

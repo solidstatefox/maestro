@@ -3471,11 +3471,7 @@ useEffect(() => {
   const alphabetQueryXml = serializeFctQuery(setQueryViewAttributes(queryPopulationTree, {
     type: FCT_VIEW_TYPES.ALPHABET, index: "", indexLabels: alphabetLabelUris, limit: "26", offset: "0",
   }));
-  // Inspector shows the same single grouped alphabet request that executes.
-  const alphabetSparql = (() => {
-    try { return compileFctXmlToSparql(alphabetQueryXml).query; }
-    catch (error) { return `# Alphabet compilation failed: ${error instanceof Error ? error.message : String(error)}`; }
-  })();
+  // Alphabet SPARQL is compiled only when its Code Block source is selected in the center pane.
   const currentView = (() => {
     const seek = (nodes: FctQueryNode[]): FctQueryNode | undefined => {
       for (const node of nodes) {
@@ -11129,7 +11125,6 @@ useEffect(() => {
     alphabetLabelUris,
     alphabetPreflight,
     alphabetQueryXml,
-    alphabetSparql,
     analysisColumnWidths,
     analysisDefinitions,
     analysisDiscoveryPhase, analysisDiscoveryError, analysisDiscoveryWaiting, retryAnalysisDiscovery,

@@ -20,12 +20,11 @@ const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 const RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const iri = (value: string) => `<${value.replace(/[<>"{}|^`\\\s]/g, "")}>`;
 
-let loadedSessionKey = "";
 let loadedEntries: {id:string;pattern:string}[] = [];
 let loadedVerified=false;
 export function currentSessionKinds(){return loadedVerified?loadedEntries:[];}
 export function restoreSessionKinds(addr:string,base:string,entries:{id:string;pattern:string}[],verified=true):void{
-  loadedEntries=entries;loadedVerified=verified;loadedSessionKey=JSON.stringify([addr,base]);
+  loadedEntries=entries;loadedVerified=verified;
   if(verified)hydrateMaestroKinds(entries);else clearMaestroKinds();
 }
 let generation = 0;
@@ -72,7 +71,6 @@ export async function loadMaestroKinds(signal?: AbortSignal, authority: Personal
 
 export function resetMaestroKinds(): void {
   generation++;
-  loadedSessionKey = "";
   loadedEntries=[];
   loadedVerified=false;
   inFlight.clear();

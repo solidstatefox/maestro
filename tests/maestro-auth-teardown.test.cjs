@@ -130,9 +130,8 @@ const loginInput={username:fixture.username,graphStore:fixture.graphStore,graphP
 const bootstrapQuery='SELECT ?section WHERE { BIND("probe" AS ?section) } LIMIT 3000';
 const bootstrapBindings=[{section:{type:'literal',value:'probe'}},{section:{type:'literal',value:'perspective-probe'}}];
 const bootstrapResult=()=>Response.json({head:{vars:['section']},results:{bindings:bootstrapBindings}});
-const seedQuery='ASK {}';
-const seedBindings=[];
-const seedResult=()=>Response.json({boolean:true});
+const authProbeQuery='ASK {}';
+const authProbeResult=()=>Response.json({boolean:true});
 const loginNonce={realm:'SPARQL',algorithm:'MD5',qop:'auth',nonce:'first-nonce',cnonce:'first-cnonce',opaque:null,nc:1};
 test('Connect ensures the same record, never resets nc, and Disconnect removes the key',async()=>{
   let requests=0;
@@ -142,7 +141,7 @@ test('Connect ensures the same record, never resets nc, and Disconnect removes t
     assert.equal(init.cache,'no-store');
     assert.equal(init.redirect,'error');
     const body=JSON.parse(init.body);
-    assert.equal(body.query,seedQuery);
+    assert.equal(body.query,authProbeQuery);
     assert.equal(requests===1?body.operation:body.personalRead,requests===1?'auth-probe':true);
     const carrier=init.headers.Authorization;
     assert.ok(carrier.startsWith(records.DIGEST_SESSION_SCHEME));
@@ -150,7 +149,7 @@ test('Connect ensures the same record, never resets nc, and Disconnect removes t
     const identity=JSON.parse(decodeURIComponent(carrier.slice(records.DIGEST_SESSION_SCHEME.length)));
     assert.equal(identity.ha1,createHash('md5').update(`${fixture.username}:SPARQL:${loginInput.password}`).digest('hex'));
     if(requests===1){assert.deepEqual(Object.keys(identity).sort(),['graphPrefix','graphStore','ha1','username']);return Response.json(loginNonce,{status:401});}
-    assert.equal(identity.nonce,loginNonce.nonce);assert.equal(identity.nc,1);return seedResult();
+    assert.equal(identity.nonce,loginNonce.nonce);assert.equal(identity.nc,1);return authProbeResult();
   });
   const signal=new AbortController().signal;
   assert.equal(await ctx.api.restoreDigestSession(signal),null);
@@ -439,7 +438,7 @@ test('Connect proxy returns challenge metadata and sends the actual authenticate
   const globals={indexedDB:db.indexedDB,location:{protocol:'https:',hostname:'maestro.example.test'},AbortSignal,BroadcastChannel:Channel,
     navigator:{locks,storage:{persist:async()=>{persists++;return false;}}},fetch:async(_url,init)=>{
       requests++;const body=JSON.parse(init.body);
-      return body.operation==='auth-probe'?Response.json(loginNonce,{status:401}):seedResult();
+      return body.operation==='auth-probe'?Response.json(loginNonce,{status:401}):authProbeResult();
     }};
   const a=moduleFrom('src/lib/client-digest-session.ts',deps,globals),b=moduleFrom('src/lib/client-digest-session.ts',deps,globals);
   const signal=new AbortController().signal;
@@ -466,7 +465,7 @@ test('Connect proxy returns challenge metadata and sends the actual authenticate
  });
 
  test('initialized snapshot survives nonce reservation, renewal and new-tab restoration; Disconnect deletes all',async()=>{
-   const ctx=storeFixture(async(_url,init)=>JSON.parse(init.body).operation==='auth-probe'?Response.json(loginNonce,{status:401}):seedResult());
+   const ctx=storeFixture(async(_url,init)=>JSON.parse(init.body).operation==='auth-probe'?Response.json(loginNonce,{status:401}):authProbeResult());
    const signal=new AbortController().signal;
    await ctx.api.ensureDigestSession(loginInput,signal,undefined);
    const session=await ctx.api.restoreDigestSession(signal);

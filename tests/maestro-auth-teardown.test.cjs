@@ -26,7 +26,7 @@ test('startup and Connect use one IndexedDB user-session restoration path; dialo
   const controller=source('src/canvas/controllers/authentication.ts');
   assert.match(controller,/await restoreDigestSession\(attempt.signal\)/);
   assert.match(controller,/if\(!session\)\{deps.setAuthRestoreComplete\(true\);return false;\}/);
-  assert.ok(controller.indexOf('deps.setAuthSession(session)')<controller.indexOf('await refreshAuthBootstrap(session,attempt.signal)'));
+  assert.ok(controller.indexOf('deps.setAuthSession(session)')<controller.indexOf('refreshAuthBootstrap(session,attempt.signal,{apply:false})'));
   const directory = controller.indexOf('await listPersonalGraphServers(attempt.signal,"personal-initialization")');
   assert.ok(directory >= 0 && directory < controller.indexOf('deps.setPersonalPoliciesReady(true)'));
   assert.match(controller,/handleLoginSubmit: async[\s\S]*?event\.preventDefault\(\)/);

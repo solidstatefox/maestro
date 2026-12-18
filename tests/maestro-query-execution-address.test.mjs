@@ -23,13 +23,15 @@ test('SPARQL Execute points to the displayed execution target, including the sel
   assert.ok(uri);
   const url=new URL(uri);
   assert.equal(url.origin, 'https://demo.openlinksw.com');
-  assert.equal(url.searchParams.get('qtxt'),query);
+  assert.equal(url.searchParams.get('query'),query);
+  assert.equal(url.searchParams.has('qtxt'),false);
   assert.equal(url.searchParams.get('default-graph-uri'),newGraph);
   const dispatched = sparqlEditorUrl(`${newGraph}@${newEndpoint}`, query, `${newEndpoint}?timeout=35s&format=json`);
   const dispatchedUrl = new URL(dispatched);
   assert.equal(dispatchedUrl.searchParams.get('timeout'), '35s');
   assert.equal(dispatchedUrl.searchParams.get('format'), 'json');
-  assert.equal(dispatchedUrl.searchParams.get('qtxt'), query);
+  assert.equal(dispatchedUrl.searchParams.get('query'), query);
+  assert.equal(dispatchedUrl.searchParams.has('qtxt'), false);
   assert.equal(sparqlEditorUrl(undefined,query),null);
   assert.equal(sparqlEditorUrl(oldAddr.replace('/sparql','/not-a-sparql-editor'),query),null);
 });
@@ -96,6 +98,23 @@ test('personal discovery Code Blocks open the authenticated query editor', () =>
   const query = 'SELECT * WHERE { GRAPH <urn:policies> { ?s ?p ?o } }';
   const url = new URL(sparqlEditorUrl('urn:policies@https://personal.example/sparql-auth',query));
   assert.equal(url.pathname,'/sparql-auth');
-  assert.equal(url.searchParams.get('qtxt'),query);
+  assert.equal(url.searchParams.get('query'),query);
+  assert.equal(url.searchParams.has('qtxt'),false);
   assert.equal(url.searchParams.get('default-graph-uri'),'urn:policies');
+});
+
+test('Wikidata Hydra metadata declares timeout and the shared builder resolves its Sheet source', () => {
+  const main = read('graph/wikidata-url-parameters.ttl');
+  const scholarly = read('graph/wikidata-scholarly-url-parameters.ttl');
+  const builder = read('graph/url/builder.ttl');
+  const sparql = read('src/lib/personal-sparql.ts');
+  for (const ttl of [main, scholarly]) {
+    assert.match(ttl, /hydra:template "[^"]*\\{\\?timeout\\}"/);
+    assert.match(ttl, /hydra:variable "timeout"/);
+    assert.match(ttl, /maestro:urlParameterBuilder url:WikidataQueryTimeout/);
+  }
+  assert.match(builder, /maestro:source <urn:maestro:component:sheet:timeouts>/);
+  assert.match(sparql, /buildGraphServerRequestUrl/);
+  assert.match(sparql, /url\\.searchParams\\.set\\(mapping\\.variable, value\\)/);
+  assert.match(read('src/lib/server-sparql-endpoint.ts'), /buildGraphServerRequestUrl\\(input\\.endpoint, input\\.urlParameterTimeoutMs/);
 });

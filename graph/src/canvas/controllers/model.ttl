@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/868c0d98aaeeba5b9f5bd6b4132da6dd00b808fe/canvas/controllers> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/8075c4daaa2f9c4c6a88924714ccb053eee20f4e/canvas/controllers> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/controllers" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/868c0d98aaeeba5b9f5bd6b4132da6dd00b808fe/canvas/controllers> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/868c0d98aaeeba5b9f5bd6b4132da6dd00b808fe> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/8075c4daaa2f9c4c6a88924714ccb053eee20f4e/canvas/controllers> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/8075c4daaa2f9c4c6a88924714ccb053eee20f4e> .
 
-<https://maestro.openlinksw.com/source/file/868c0d98aaeeba5b9f5bd6b4132da6dd00b808fe/src/canvas/controllers/query-session.ts> a schema:SoftwareSourceCode ;
-  schema:name "query-session.ts" ;
-  maestro:sourcePath "src/canvas/controllers/query-session.ts" ;
+<https://maestro.openlinksw.com/source/file/8075c4daaa2f9c4c6a88924714ccb053eee20f4e/src/canvas/controllers/workspace-interfaces.ts> a schema:SoftwareSourceCode ;
+  schema:name "workspace-interfaces.ts" ;
+  maestro:sourcePath "src/canvas/controllers/workspace-interfaces.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/868c0d98aaeeba5b9f5bd6b4132da6dd00b808fe> ;
-  maestro:sha256 "1e3ff1bf345f3ff1b858a63ce7a6870eea72ccf93772a1a59fa02ece34b5a775" ;
-  maestro:byteLength "4307"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "84"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/868c0d98aaeeba5b9f5bd6b4132da6dd00b808fe/canvas/controllers> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/8075c4daaa2f9c4c6a88924714ccb053eee20f4e> ;
+  maestro:sha256 "fd52c9ded6a52e8b268353e9209118e130c76a951dc5a6e39b1e6b12af3a5ad5" ;
+  maestro:byteLength "19423"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "730"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/8075c4daaa2f9c4c6a88924714ccb053eee20f4e/canvas/controllers> .
 
-<https://maestro.openlinksw.com/source/directory/868c0d98aaeeba5b9f5bd6b4132da6dd00b808fe/canvas/controllers> prov:hadMember <https://maestro.openlinksw.com/source/file/868c0d98aaeeba5b9f5bd6b4132da6dd00b808fe/src/canvas/controllers/query-session.ts> .
+<https://maestro.openlinksw.com/source/directory/8075c4daaa2f9c4c6a88924714ccb053eee20f4e/canvas/controllers> prov:hadMember <https://maestro.openlinksw.com/source/file/8075c4daaa2f9c4c6a88924714ccb053eee20f4e/src/canvas/controllers/workspace-interfaces.ts> .

@@ -3,20 +3,68 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/a89659628bf8cc4aa75aed6f43a4089020d9638a/canvas/left> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/8075c4daaa2f9c4c6a88924714ccb053eee20f4e/canvas/left> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/left" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/a89659628bf8cc4aa75aed6f43a4089020d9638a/canvas/left> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/a89659628bf8cc4aa75aed6f43a4089020d9638a> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/8075c4daaa2f9c4c6a88924714ccb053eee20f4e/canvas/left> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/8075c4daaa2f9c4c6a88924714ccb053eee20f4e> .
 
-<https://maestro.openlinksw.com/source/file/a89659628bf8cc4aa75aed6f43a4089020d9638a/src/canvas/left/filter-pane.tsx> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/8075c4daaa2f9c4c6a88924714ccb053eee20f4e/src/canvas/left/configure-pane.tsx> a schema:SoftwareSourceCode ;
+  schema:name "configure-pane.tsx" ;
+  maestro:sourcePath "src/canvas/left/configure-pane.tsx" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript JSX" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/8075c4daaa2f9c4c6a88924714ccb053eee20f4e> ;
+  maestro:sha256 "b58f53d5cdf974898c26e889e1f43c6b67f74e68b65e3d270e78dd086bae034e" ;
+  maestro:byteLength "59598"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "893"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/8075c4daaa2f9c4c6a88924714ccb053eee20f4e/canvas/left> .
+
+<https://maestro.openlinksw.com/source/directory/8075c4daaa2f9c4c6a88924714ccb053eee20f4e/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/8075c4daaa2f9c4c6a88924714ccb053eee20f4e/src/canvas/left/configure-pane.tsx> .
+<https://maestro.openlinksw.com/source/file/8075c4daaa2f9c4c6a88924714ccb053eee20f4e/src/canvas/left/filter-pane.tsx> a schema:SoftwareSourceCode ;
   schema:name "filter-pane.tsx" ;
   maestro:sourcePath "src/canvas/left/filter-pane.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/a89659628bf8cc4aa75aed6f43a4089020d9638a> ;
-  maestro:sha256 "57e416714002ba48b7ab2d245522a35d0657088f29c4a4f2cb7bd9899109caea" ;
-  maestro:byteLength "52504"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "565"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/a89659628bf8cc4aa75aed6f43a4089020d9638a/canvas/left> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/8075c4daaa2f9c4c6a88924714ccb053eee20f4e> ;
+  maestro:sha256 "947dee05c9e1180ee63ac9c43ef5208357836d19d66a6d45638944ddec115c93" ;
+  maestro:byteLength "53595"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "582"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/8075c4daaa2f9c4c6a88924714ccb053eee20f4e/canvas/left> .
 
-<https://maestro.openlinksw.com/source/directory/a89659628bf8cc4aa75aed6f43a4089020d9638a/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/a89659628bf8cc4aa75aed6f43a4089020d9638a/src/canvas/left/filter-pane.tsx> .
+<https://maestro.openlinksw.com/source/directory/8075c4daaa2f9c4c6a88924714ccb053eee20f4e/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/8075c4daaa2f9c4c6a88924714ccb053eee20f4e/src/canvas/left/filter-pane.tsx> .
+<https://maestro.openlinksw.com/source/file/8075c4daaa2f9c4c6a88924714ccb053eee20f4e/src/canvas/left/filter.tsx> a schema:SoftwareSourceCode ;
+  schema:name "filter.tsx" ;
+  maestro:sourcePath "src/canvas/left/filter.tsx" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript JSX" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/8075c4daaa2f9c4c6a88924714ccb053eee20f4e> ;
+  maestro:sha256 "f8e4868b0115a5a9bcda4a4ac8b53e1c7db9ec69b2a75b13658d0e82e97e16c9" ;
+  maestro:byteLength "48056"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "852"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/8075c4daaa2f9c4c6a88924714ccb053eee20f4e/canvas/left> .
+
+<https://maestro.openlinksw.com/source/directory/8075c4daaa2f9c4c6a88924714ccb053eee20f4e/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/8075c4daaa2f9c4c6a88924714ccb053eee20f4e/src/canvas/left/filter.tsx> .
+<https://maestro.openlinksw.com/source/file/8075c4daaa2f9c4c6a88924714ccb053eee20f4e/src/canvas/left/personal-widget-cards.tsx> a schema:SoftwareSourceCode ;
+  schema:name "personal-widget-cards.tsx" ;
+  maestro:sourcePath "src/canvas/left/personal-widget-cards.tsx" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript JSX" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/8075c4daaa2f9c4c6a88924714ccb053eee20f4e> ;
+  maestro:sha256 "e75c8544c099bf6127588f12d8ca3b4f594aeed8f96c7078103a196489c00a5c" ;
+  maestro:byteLength "41738"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "546"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/8075c4daaa2f9c4c6a88924714ccb053eee20f4e/canvas/left> .
+
+<https://maestro.openlinksw.com/source/directory/8075c4daaa2f9c4c6a88924714ccb053eee20f4e/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/8075c4daaa2f9c4c6a88924714ccb053eee20f4e/src/canvas/left/personal-widget-cards.tsx> .
+<https://maestro.openlinksw.com/source/file/8075c4daaa2f9c4c6a88924714ccb053eee20f4e/src/canvas/left/property-usage-widget.tsx> a schema:SoftwareSourceCode ;
+  schema:name "property-usage-widget.tsx" ;
+  maestro:sourcePath "src/canvas/left/property-usage-widget.tsx" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript JSX" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/8075c4daaa2f9c4c6a88924714ccb053eee20f4e> ;
+  maestro:sha256 "6d5bd5bbbc87aa319aad2ef85346544560a3032bdb6334a9de681e7c1aa2df7a" ;
+  maestro:byteLength "12441"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "185"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/8075c4daaa2f9c4c6a88924714ccb053eee20f4e/canvas/left> .
+
+<https://maestro.openlinksw.com/source/directory/8075c4daaa2f9c4c6a88924714ccb053eee20f4e/canvas/left> prov:hadMember <https://maestro.openlinksw.com/source/file/8075c4daaa2f9c4c6a88924714ccb053eee20f4e/src/canvas/left/property-usage-widget.tsx> .

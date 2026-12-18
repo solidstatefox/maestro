@@ -23,3 +23,5 @@ jobs:
         run: npm ci
       - name: Run SPARQL builder and graph registry regressions
         run: node --import tsx --test tests/maestro-sparql-builder.test.ts tests/maestro-graph-server-url-parameters.test.cjs tests/maestro-server-sparql-endpoint-contract.test.cjs tests/maestro-auth-teardown.test.cjs tests/maestro-standing-todos-20261202.test.cjs tests/maestro-managed-graph-seed.test.cjs
+      - name: Enforce Pino-only application logging
+        run: node --test tests/maestro-logging-guard.test.mjs

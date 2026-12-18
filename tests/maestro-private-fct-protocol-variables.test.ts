@@ -38,11 +38,9 @@ test('node IDs n, p, o and c1 remain RDF bindings without shadowing FCT output c
 
 test('namespace-prefixed FCT view nodes compile like default-namespace views', () => {
   const prefixed = `<query xmlns="${BASE}" id="a" addr="@https://example.org/sparql">
-    <property iri="urn:governor" id="p">
-      <property iri="urn:label" id="l">
-        <fct:view xmlns:fct="${BASE}" id="v" type="list-count" limit="300" offset="0"/>
-      </property>
-    </property>
+    <property iri="urn:governor" id="p"><value datatype="uri" id="f">urn:record</value></property>
+    <property iri="urn:label" id="l"><value id="g">Example</value></property>
+    <property id="projection" iri="urn:label"><fct:view xmlns:fct="${BASE}" id="v" type="list-count" limit="300" offset="0"/></property>
   </query>`;
   const compiled = compileFctXmlToSparql(prefixed);
   assert.match(compiled.query, /COUNT\(\*\) AS \?a_ct/);

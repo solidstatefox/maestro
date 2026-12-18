@@ -21,7 +21,7 @@ import { GROUP_BY_FACET_HIGHLIGHT_CLASSES } from "@/canvas/utils/query-controlle
 
 import maestroLanguages from "@/data/maestro-languages.json";
 
-import { toLabel } from "@/lib/uri-labels";
+import { knownUriLabel, toLabel } from "@/lib/uri-labels";
 import { fctQueryIriContext } from "@/lib/fct-iri";
 import { shortenCount } from "@/lib/utils";
 import { facetPropertyLabel } from "@/lib/facet-property-label";
@@ -167,6 +167,9 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
           const widgetKey = widget.key ?? widget.uri;
           const alias = widget.anchor;
           const boundNode = alias?.target ?? activePropertyFilters.find(node => node.id === widgetKey) ?? activePropertyFilters.find(node => node.name === "property" && node.attributes.iri === widget.uri);
+          const facetHeaderLabel = alias
+            ? (knownUriLabel(widget.uri) ? toLabel(widget.uri, "Property") : widget.label)
+            : boundNode?.attributes.label || toLabel(widget.uri, "Property");
           const valueRelationship = {
             direction: boundNode?.name === "property-of" ? "reverse" as const : "forward" as const,
             nodeId: boundNode?.id,
@@ -266,7 +269,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                   <Tooltip><TooltipTrigger render={<button
                     type="button"
                     className={`inline-flex items-center gap-1 break-words text-left text-sm font-semibold underline-offset-2 hover:underline cursor-pointer ${facetHoverPreview?.kind === "facet" && facetHoverPreview.uri === widget.uri && facetHoverPreview.direction === "forward" ? "text-purple-700 dark:text-purple-300" : "text-inherit"}`}
-                    onMouseEnter={() => beginFacetHoverPreview(widget.uri, "forward", facetPropertyLabel(widget.uri), "personal")}
+                    onMouseEnter={() => beginFacetHoverPreview(widget.uri, "forward", facetHeaderLabel, "personal")}
                     onMouseLeave={clearTutorialPreview}
                     onClick={() => {
                       clearTutorialPreview();
@@ -281,8 +284,8 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                     {isGroupByFacet && <UsersRound className="inline size-4 shrink-0" aria-label="Group by" />}
                     {widget.excluded && <CircleSlash className="inline size-3.5 shrink-0" aria-label="Excluded" />}
                     {Boolean(boundNode?.attributes.derive) && <Pickaxe className="inline size-3.5 shrink-0" aria-label="Derived facet" />}
-                    {alias ? widget.label : <OrUidLabel uid={boundNode?.attributes.uid}>{boundNode?.attributes.label || facetPropertyLabel(widget.uri)}</OrUidLabel>}
-                  </button>} /><TooltipContent>{`Navigate to ${widget.excluded ? `Excluded: ${facetPropertyLabel(widget.uri)}` : facetPropertyLabel(widget.uri)} scope`}</TooltipContent></Tooltip>
+                    {alias ? widget.label : <OrUidLabel uid={boundNode?.attributes.uid}>{boundNode?.attributes.label || facetHeaderLabel}</OrUidLabel>}
+                  </button>} /><TooltipContent>{`Navigate to ${widget.excluded ? `Excluded: ${facetHeaderLabel}` : facetHeaderLabel} scope`}</TooltipContent></Tooltip>
                   <FacetProviderIndicator />
                   {autoConfiguredFacetKeys.has(`property::${widget.uri}`) && (
                     <Bot className="size-3.5 text-muted-foreground" aria-label="Auto-configured" />
@@ -298,8 +301,8 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                     ...(providerToggleAction ? [providerToggleAction] : []),
                      { id: "inspector", label: "Inspect facet query", icon: <Code2 className="size-4"/>, render: <QueryInspectorButton
                       query={inspectorXml}
-                      filename={`facet-${facetPropertyLabel(widget.uri).replace(/[^a-z0-9_-]+/gi, "-")}.xml`}
-                      codeOwner={`Personal facet: ${facetPropertyLabel(widget.uri)}`}
+                      filename={`facet-${facetHeaderLabel.replace(/[^a-z0-9_-]+/gi, "-")}.xml`}
+                      codeOwner={`Personal facet: ${facetHeaderLabel}`}
                       codeDescription="FCT and SPARQL used to retrieve values and provider metadata for this predicate."
                       language="xml"
                       primaryTabLabel="XML"
@@ -317,7 +320,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                             setGroupByPropertyUri(groupOptionKey);
                             setCentralTab("groups");
                           }
-                        }), "className":(`disabled:pointer-events-none disabled:opacity-30 ${isGroupByFacet ? "border-sky-300 bg-sky-200 text-sky-800 hover:bg-sky-200 hover:text-sky-800 dark:border-sky-700 dark:bg-sky-900/70 dark:text-sky-100 dark:hover:bg-sky-900/70 dark:hover:text-sky-100" : ""}`), "aria-label":(isGroupByFacet ? `Stop grouping by ${facetPropertyLabel(widget.uri)}` : `Group results by ${facetPropertyLabel(widget.uri)}`)})} /><TooltipContent>{isGroupByFacet ? `Stop grouping by ${facetPropertyLabel(widget.uri)}` : canGroupByFacet ? `Group results by ${facetPropertyLabel(widget.uri)}` : "Select this property in the active query before grouping by it"}</TooltipContent></Tooltip> },
+                        }), "className":(`disabled:pointer-events-none disabled:opacity-30 ${isGroupByFacet ? "border-sky-300 bg-sky-200 text-sky-800 hover:bg-sky-200 hover:text-sky-800 dark:border-sky-700 dark:bg-sky-900/70 dark:text-sky-100 dark:hover:bg-sky-900/70 dark:hover:text-sky-100" : ""}`), "aria-label":(isGroupByFacet ? `Stop grouping by ${facetHeaderLabel}` : `Group results by ${facetHeaderLabel}`)})} /><TooltipContent>{isGroupByFacet ? `Stop grouping by ${facetHeaderLabel}` : canGroupByFacet ? `Group results by ${facetHeaderLabel}` : "Select this property in the active query before grouping by it"}</TooltipContent></Tooltip> },
                     { id: "regex", label: "Create named regex filter", icon: <Regex className="size-4"/>, when: isStringFacet,
                       render: <NamedRegexCreateButton relationship={boundNode} propertyUri={widget.uri} /> },
                     { id: "derived", label: "Extract approved derived facets", icon: <Braces className="size-4"/>, when: Boolean(boundNode),
@@ -326,7 +329,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                     { id: "decoration", label: "Provider decoration", icon: <Palette className="size-4"/>,
                       when: hasFacetDecorationAction(alias?.target.name === "property-of" ? "reverse" : "forward", widget.uri, alias?.id),
                       render: <FacetDecorationControl direction={alias?.target.name === "property-of" ? "reverse" : "forward"} iri={widget.uri} anchorId={alias?.id}/> },
-                    { id: "remove", label: `Remove ${facetPropertyLabel(widget.uri)} facet`, icon: <Trash2 className="size-4"/>, render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<Trash2 className="size-4" aria-hidden="true" />), {"type":"button", "onClick":(() => {
+                    { id: "remove", label: `Remove ${facetHeaderLabel} facet`, icon: <Trash2 className="size-4"/>, render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<Trash2 className="size-4" aria-hidden="true" />), {"type":"button", "onClick":(() => {
                         // IDs are normalized at share-URL/query-store ingress. Use
                         // the exact node that generated this widget, not a URI
                         // search or a legacy property-filter-* UI-key prefix.
@@ -334,12 +337,12 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                         // notification reconciles all Personal facet instances.
                         const nodeId = alias?.id ?? boundNode?.id;
                         if (nodeId) guardedDeleteQueryNode(nodeId);
-                      }), "aria-label":(`Remove ${widget.excluded ? `Excluded: ${facetPropertyLabel(widget.uri)}` : facetPropertyLabel(widget.uri)} widget`)})} /><TooltipContent>{`Remove ${facetPropertyLabel(widget.uri)} facet`}</TooltipContent></Tooltip> },
+                      }), "aria-label":(`Remove ${widget.excluded ? `Excluded: ${facetHeaderLabel}` : facetHeaderLabel} widget`)})} /><TooltipContent>{`Remove ${facetHeaderLabel} facet`}</TooltipContent></Tooltip> },
                   ]}/>
                 </div>
                 {widget.error ? <span className="inline-flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1 text-xs text-destructive" aria-live="polite">
                   Update failed
-                  <ErrorDetails prefix={`Personal facet ${facetPropertyLabel(widget.uri)}`} error={widget.error}
+                  <ErrorDetails prefix={`Personal facet ${facetHeaderLabel}`} error={widget.error}
                     onRetry={() => retryMaestroComponent(`personal:${widgetKey}`)} />
                 </span> : <span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground" aria-live="polite">
                   {widget.loading ? <ElapsedStatus label="Updating…" category="personal" operationClock={facetDiscovery?.requests?.get(widgetKey)?.clock} /> : shortenCount(widget.values.length)}
@@ -490,7 +493,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                                   event.currentTarget.checked,
                                 );
                               }}
-                              aria-label={`Bind ${facetPropertyLabel(widget.uri)} to ${value.termType === "uri" ? toLabel(value.uri, "OBJECT") : value.title || value.uri}`}
+                              aria-label={`Bind ${facetHeaderLabel} to ${value.termType === "uri" ? toLabel(value.uri, "OBJECT") : value.title || value.uri}`}
                               className="size-4 shrink-0 accent-current aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40"
                               aria-invalid={isZeroCount ? true : undefined}
                             />

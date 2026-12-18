@@ -5,7 +5,7 @@ import { attributedSparqlFetch } from "@/lib/sparql-request-attribution";
 
 import { ErrorDetails } from "@/components/ui/error-details";
 
-import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Code2, X } from "lucide-react";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { Dialog, DialogFooter, DialogContent } from "@/components/ui/dialog";
@@ -106,9 +106,11 @@ export function QueryInspectorButton({
   const displayedExecutionAddr = selectedExtraQuery?.executable===false ? undefined : (showingCount ? countAddr : selectedExtraQuery?.addr) ?? addr ?? sourceAddr;
   const selectedSource: CodeQuerySource = showingCount ? countQuery! : selectedExtraQuery?.query ?? query;
   const selectedSourceKey = `${queryIdentity}\u0000${activeTab}`;
+  const selectedSourceRef = useRef(selectedSource);
+  selectedSourceRef.current = selectedSource;
   useEffect(() => {
     if (!open) return;
-    try { setResolvedQuery({ key: selectedSourceKey, code: resolveQuerySource(selectedSource) }); }
+    try { setResolvedQuery({ key: selectedSourceKey, code: resolveQuerySource(selectedSourceRef.current) }); }
     catch (error) { setResolvedQuery({ key: selectedSourceKey, code: `# Query preparation failed: ${error instanceof Error ? error.message : String(error)}` }); }
   }, [open, activeTab, queryIdentity]);
   const isResolved = typeof selectedSource === "string" || resolvedQuery.key === selectedSourceKey;

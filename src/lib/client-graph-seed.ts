@@ -416,7 +416,7 @@ export async function seedPersonalGraphs(signal?:AbortSignal,prepared?:SeedPlan,
     for(const update of deletes)await write(update);
     for(const update of inserts)await write(update);
   }
-  if(changed.length&&authority==="personal-initialization")invalidateClientStatusMachines();
+  if(operations.some(operation=>operation.deletes.length||operation.inserts.length)&&authority==="personal-initialization")invalidateClientStatusMachines();
   signal.throwIfAborted();
   return {revision:plan.revision,changedGraphs:changed,graphRevisions:Object.fromEntries(plan.desired)};
 }

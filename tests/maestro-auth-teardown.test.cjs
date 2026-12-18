@@ -30,7 +30,7 @@ test('startup and Connect use one IndexedDB user-session restoration path; dialo
   const directory = controller.indexOf('await listPersonalGraphServers(attempt.signal,"personal-initialization")');
   assert.ok(directory >= 0 && directory < controller.indexOf('deps.setPersonalPoliciesReady(true)'));
   assert.match(controller,/handleLoginSubmit: async[\s\S]*?event\.preventDefault\(\)/);
-  assert.match(controller,/await ensureDigestSession\([\s\S]*?initializeUserSession\(deps,attempt\)/);
+  assert.match(controller,/await ensureDigestSession\([\s\S]*?initializeUserSession\(deps,attempt,true\)/);
   assert.match(controller,/checkOpenApiSeedManifest\([\s\S]*?await preparePersonalSeed\(/);
   assert.match(controller,/controller\.run\("restore",attempt=>restoreUserSession\(deps,attempt\)\)/);
   assert.doesNotMatch(controller,/setLoginDialogOpen\(true\)/);

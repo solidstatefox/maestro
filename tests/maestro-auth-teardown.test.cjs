@@ -206,7 +206,7 @@ test('A failed or cancelled Connect never stores a Digest record',async()=>{
 });
 test('URL load and Connect invoke the same restoration and graph hydration routine',async()=>{
   const calls=[];
-  let stored=false, snapshot, changed=false, failed=false, actorError;
+  let stored=false, snapshot, changed=false, failed=false, manifestUnchanged=false, actorError;
   const session={authType:'sparql-auth',graphStore:fixture.graphStore,graphPrefix:fixture.graphPrefix,username:fixture.username,rememberMe:true};
   const initialization={start(){},stop(){},cancel(){},run:async(_scope,execute)=>{
     try{return await execute({signal:new AbortController().signal});}catch(error){actorError=error;return false;}
@@ -226,7 +226,7 @@ test('URL load and Connect invoke the same restoration and graph hydration routi
     '@/lib/client-kinds':{loadMaestroKinds:async()=>{calls.push('kinds');},resetMaestroKinds:()=>{},currentSessionKinds:()=>[{id:'x',pattern:'x'}],restoreSessionKinds:()=>calls.push('restore kinds')},
     '@/lib/personal-auth':{graphForPrefix:p=>`${p}/query`,personalWriteEndpoint:()=>records.digestEndpoint(fixture)},
     '@/lib/personal-session-hint':{hydratePersonalHttpOutcome:()=>{}},
-    '@/lib/service-client':{checkOpenApiSeedManifest:async()=>({notModified:false,etag:'\"sha256-'+'b'.repeat(64)+'\"'})},
+    '@/lib/service-client':{checkOpenApiSeedManifest:async()=>({notModified:manifestUnchanged,etag:'\"sha256-'+'b'.repeat(64)+'\"'})},
     '@/lib/maestro-client-logging':{browserLog:{info(){},error(){}}},
     '@/lib/client-personal-graph-servers':{listPersonalGraphServers:async()=>{calls.push('directory');return [];},asEndpointOption:x=>x},
     '@/lib/graph-server-startup':{rememberPersonalGraphServers:()=>{}},
@@ -263,6 +263,9 @@ test('URL load and Connect invoke the same restoration and graph hydration routi
   await action.handleLoginSubmit({preventDefault(){calls.push('preventDefault');}});
   assert.match(actorError?.message??'',/Graph seed: seed failed/,'Connect must reject its invoked task, not resolve false');
   assert.deepEqual(calls,['preventDefault','ensure','restore','loading','session','hydrate cached','restore kinds','prepare','seed','loading']);
+  failed=false;manifestUnchanged=true;calls.length=0;
+  await controller.restoreUserSession(deps,{signal:new AbortController().signal});
+  assert.deepEqual(calls,['restore','loading','session','hydrate cached','restore kinds','bootstrap','kinds','directory','builder','hydrate','restore kinds','commit','ready'],'unchanged manifest skips seed assets and graph-store reads');
 });
 test('installed devfans acquires the initial Digest challenge and generates the first verified nonce count',async()=>{
   const library=await import('digest-fetch');

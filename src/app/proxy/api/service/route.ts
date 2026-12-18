@@ -13,8 +13,8 @@ import { proxyLog } from "@/lib/maestro-logger";
 export const maxDuration = 300;
 
 /** OpenAPI-only allowlist router. The SPA selects a registered description
- * and operationId; this route forwards the protocol request and response.
- * No SHACL, SPARQL, XSLT, OTC, provider or Maestro application RPC runs here. */
+ * and operationId; this route dispatches reviewed operations only. Local
+ * protocol metadata is served from build-published files, never graph stores. */
 export async function POST(request: Request): Promise<Response> {
   if (new URL(request.url).searchParams.get("service") === "maestro")
     return NextResponse.json({error:"Maestro application operations now execute in the browser."},{status:410});

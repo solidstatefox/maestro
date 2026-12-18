@@ -2968,6 +2968,15 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
   };
 }
 
+/** The opening twenty words of Hamlet, attached only to the primary live-query request. */
+const LIVE_QUERY_HAMLET_COMMENT = "# Who's there? Nay, answer me: stand, and unfold yourself. Long live the King! Bernardo? He. You come most carefully upon";
+
+/** Add the source annotation without changing executable SPARQL or duplicating it. */
+export function annotateLiveQuerySparql(query: string): string {
+  const source = query.trimEnd();
+  return source.endsWith(LIVE_QUERY_HAMLET_COMMENT) ? source : `${source}\n${LIVE_QUERY_HAMLET_COMMENT}`;
+}
+
 export type SparqlBindingTerm = { type: string; value: string; datatype?: string; "xml:lang"?: string };
 export type SparqlJsonResults = { head?: { vars?: string[] }; results?: { bindings?: Record<string, SparqlBindingTerm>[] } };
 /** Consumers that extract and extend the WHERE body must retain every

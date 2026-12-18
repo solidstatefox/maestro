@@ -61,7 +61,9 @@ test('graph seeding preflights immutable manifest assets and only writes changed
   assert.doesNotMatch(seed,/seedDigestSelect|parseSeedDigests|seedPredicate|GraphSeed:CheckDigests|GraphSeed:VerifyDigests/);
   assert.doesNotMatch(seed,/CLEAR SILENT GRAPH/);
   assert.match(seed,/managedSeedDelta/);
-  assert.match(seed,/await write\(`CLEAR GRAPH/);
+  assert.match(seed,/selectPersonal\(seedDefinitionSelect/);
+  assert.match(seed,/GraphSeed:ReadDefinitions/);
+  assert.match(seed,/managedSeedDelta\(desired,actual\)/);
   assert.match(seed,/GraphSeed:Synchronize/);
 });
 

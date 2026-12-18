@@ -11,6 +11,8 @@ import { createBlankNodeLabelAllocator } from "@/lib/bnode";
 import { MUI_NS } from "@/lib/personal-status-vocabulary";
 import { graphForPrefix, loadPersonalAuthSession } from "@/lib/personal-auth";
 import { destinationSeedDigest } from "@/lib/graph-seed-content-digest";
+import { readSessionHydration, updateSessionSnapshot } from "@/lib/client-digest-session";
+import { checkOpenApiSeedManifest } from "@/lib/service-client";
 
 import type { SeedTerm as Term, SeedTriple as Triple } from "./seed-rdf-types";
 export type { SeedTerm, SeedTriple } from "./seed-rdf-types";
@@ -142,30 +144,11 @@ export async function readBrowserSeedTriples(destination:GraphKey,signal?:AbortS
     return asset.triples.map(t=>({subject:copy(t.subject),predicate:copy(t.predicate),object:copy(t.object)}));
   });
 }
-const seedPredicate=`${MUI_NS}seedDigest`;
 type Document={entry:Entry;graph:string;triples:Triple[];digest:string};
-export type SeedPlan={base:string;documents:Document[];desired:Map<string,string>;revision:string;query:string};
-export type SeedResult={revision:string;changedGraphs:string[]};
-const seedSource="GraphSeed:CheckDigests";
+export type SeedPlan={base:string;documents:Document[];desired:Map<string,string>;revision:string};
+export type SeedResult={revision:string;changedGraphs:string[];graphRevisions:Record<string,string>};
 function resolvedValue(value:string,graph:string,base:string):string {
   return value.replace(/^urn:maestro:graph:([\s\S]*)$/,(_match,suffix:string)=>`${base}${suffix}`).replace(BASE_PLACEHOLDER,graph);
-}
-/** Include one result per destination even if no marker exists. A missing row
- * is incomplete evidence, not an empty graph. */
-export function seedDigestSelect(graphs:readonly string[]):string {
-  return `SELECT ?graph ?digest WHERE { VALUES ?graph { ${graphs.map(iri).join(" ")} } OPTIONAL { GRAPH ?graph { ?graph ${iri(seedPredicate)} ?digest } } }`;
-}
-export function parseSeedDigests(rows:PersonalRows,graphs:readonly string[]):Map<string,string> {
-  const expected=new Set(graphs), found=new Map<string,string>();
-  for(const row of rows){
-    const graph=row.graph?.value;
-    if(!graph||!expected.has(graph)||found.has(graph)||row.graph.type!=="uri")throw new Error("Invalid or conflicting graph seed digest result.");
-    const digest=row.digest?.value??"";
-    if(row.digest && (!/^[a-f0-9]{64}$/.test(digest)||row.digest.type!=="literal"))throw new Error("Invalid graph seed digest marker.");
-    found.set(graph,digest);
-  }
-  if(found.size!==expected.size)throw new Error("Incomplete graph seed digest result.");
-  return found;
 }
 /** Static preparation can occur before the initial Digest challenge. */
 async function prepareSeedFromAssets(graphPrefix:string,signal:AbortSignal|undefined,assets:Promise<Array<{entry:Entry;asset:Asset}>>):Promise<SeedPlan> {
@@ -195,7 +178,7 @@ async function prepareSeedFromAssets(graphPrefix:string,signal:AbortSignal|undef
     desired.set(graph,await destinationSeedDigest(items,strategy));
   }
   const revision=await destinationSeedDigest([...desired].map(([file,digest])=>({file,digest})));
-  return {base,documents,desired,revision,query:seedDigestSelect([...desired.keys()])};
+  return {base,documents,desired,revision};
 }
 /** Login seed excludes Tensor definitions; they are synchronized on first Resemblance/Axis use. */
 export function preparePersonalSeed(graphPrefix:string,signal?:AbortSignal):Promise<SeedPlan> {
@@ -400,23 +383,21 @@ function planDeltaUpdates(graph:string,delta:SeedDelta){
   const inserts=seedDataUpdates(graph,"INSERT",delta.insertUnits);
   return {deletes:[...groundDeletes,...blankDeletes],inserts};
 }
-/** Initialization is already serialized by withSessionInitializationLock.
- * Never reuse another attempt's Promise: its AbortSignal belongs to a
- * different login/restore generation and may already be cancelled. */
-export async function seedPersonalGraphs(signal?:AbortSignal,prepared?:SeedPlan,initialRows?:PersonalRows,authority:PersonalTransportAuthority="personal-initialization",scope?:MaestroQueryScope):Promise<SeedResult> {
+/** Initialization is serialized by the session actor. Seed freshness is a
+ * client/server protocol decision: compare build-published per-graph revisions
+ * persisted in this browser's session snapshot. Never query the graph store
+ * for seed digests or markers. */
+export async function seedPersonalGraphs(signal?:AbortSignal,prepared?:SeedPlan,_initialRows?:PersonalRows,authority:PersonalTransportAuthority="personal-initialization",scope?:MaestroQueryScope,appliedGraphRevisions:Readonly<Record<string,string>>={}):Promise<SeedResult> {
   if (!signal) throw new Error(authority==="personal-initialization"?"Graph seed requires its personal-initialization XState signal.":"Graph seed requires its active View mount signal.");
   if(authority==="view"&&!scope)throw new Error("On-demand graph seed requires its approved View scope.");
   signal.throwIfAborted();
-  const ctx=await personalContext();
-  signal?.throwIfAborted();
+  const ctx=await personalContext();signal.throwIfAborted();
   const plan=prepared??await preparePersonalSeed(ctx.session.graphPrefix,signal);
   if(plan.base!==ctx.base)throw new Error("Seed plan belongs to another personal graph.");
   if(authority==="view"&&(plan.desired.size!==1||!plan.desired.has(resolveGraph(GRAPH.TENSOR,plan.base))))throw new Error("View-scoped seed synchronization is restricted to the Tensor graph.");
   const graphs=[...plan.desired.keys()];
-  const rows=initialRows??await selectPersonal(plan.query,ctx,signal,seedSource,authority,scope);
-  const existing=parseSeedDigests(rows,graphs);
-  const changed=new Set(graphs.filter(graph=>existing.get(graph)!==plan.desired.get(graph)));
-  const operations:Array<{graph:string;inserts:string[]}>=[];
+  const changed=graphs.filter(graph=>appliedGraphRevisions[graph]!==plan.desired.get(graph));
+  const operations:Array<{graph:string;inserts:string[]}>= [];
   // Prepare every replacement batch before the first destructive write.
   for(const graph of changed){
     signal.throwIfAborted();
@@ -428,23 +409,27 @@ export async function seedPersonalGraphs(signal?:AbortSignal,prepared?:SeedPlan,
     signal.throwIfAborted();
     await write(`CLEAR GRAPH ${iri(graph)}`);
     for(const update of inserts)await write(update);
-    await write(`INSERT DATA { GRAPH ${iri(graph)} { ${iri(graph)} ${iri(seedPredicate)} "${plan.desired.get(graph)}" . } }`);
   }
-  if(changed.size){
-    const verified=parseSeedDigests(await selectPersonal(plan.query,ctx,signal,"GraphSeed:VerifyDigests",authority,scope),graphs);
-    if(graphs.some(graph=>verified.get(graph)!==plan.desired.get(graph)))throw new Error("Graph seed digest verification failed.");
-    if(authority==="personal-initialization")invalidateClientStatusMachines();
-  }
-  signal?.throwIfAborted();
-  return {revision:plan.revision,changedGraphs:[...changed]};
+  if(changed.length&&authority==="personal-initialization")invalidateClientStatusMachines();
+  signal.throwIfAborted();
+  return {revision:plan.revision,changedGraphs:changed,graphRevisions:Object.fromEntries(plan.desired)};
 }
 
 /** Synchronize the distributed Tensor catalog on demand, under the active approved Perspective mount. */
 export async function ensurePersonalTensorSeed(signal:AbortSignal,scope:MaestroQueryScope):Promise<SeedResult> {
   if(scope.tab!=="view"||scope.ribbon!=="perspectives:gttp://ggg.maestro.ui/provider/resemblance")throw new Error("Tensor seed synchronization requires the approved Resemblance Perspective mount.");
   signal.throwIfAborted();
-  if(!await loadPersonalAuthSession())return {revision:"",changedGraphs:[]};
+  if(!await loadPersonalAuthSession())return {revision:"",changedGraphs:[],graphRevisions:{}};
   const ctx=await personalContext();signal.throwIfAborted();
+  const saved=await readSessionHydration(ctx.session);
+  const manifest=await checkOpenApiSeedManifest(saved.snapshot?.seedManifestEtag,signal);
+  signal.throwIfAborted();
   const plan=await preparePersonalTensorSeed(ctx.session.graphPrefix,signal);
-  return seedPersonalGraphs(signal,plan,undefined,"view",scope);
+  const result=await seedPersonalGraphs(signal,plan,undefined,"view",scope,saved.snapshot?.seedGraphRevisions??{});
+  signal.throwIfAborted();
+  if(saved.snapshot)await updateSessionSnapshot(ctx.session,current=>({
+    seedRevision:plan.revision,seedManifestEtag:manifest.etag,
+    seedGraphRevisions:{...(current.seedGraphRevisions??{}),...result.graphRevisions},
+  }));
+  return result;
 }

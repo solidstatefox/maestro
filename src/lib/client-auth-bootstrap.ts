@@ -43,15 +43,15 @@ export function bootstrapPerspectives(bindings:BootstrapBinding[]):BootstrapPers
   }
   return [...candidates.values()].filter(item=>!conflicts.has(item.uri)).sort((a,b)=>a.uri.localeCompare(b.uri));
 }
-let latest: {identity:string;buttons:BootstrapButton[];statuses:BootstrapStatus[];perspectives:BootstrapPerspective[];machineCount:number} | null = null;
+let latest: {identity:string;buttons:BootstrapButton[];statuses:BootstrapStatus[];perspectives:BootstrapPerspective[];machineCount:number;machines:ReturnType<typeof compileStatusMachines>;verified:boolean} | null = null;
 let revision = 0;
 const identityOf = (session: PersonalAuthSession) => `${session.graphStore}\u0000${session.graphPrefix}\u0000${session.authType}\u0000${session.userName ?? session.username ?? ""}`;
 export function clearAuthBootstrap():void { revision++; latest = null; invalidateClientStatusMachines();
   if (typeof window!=="undefined") window.dispatchEvent(new Event("maestro:auth-bootstrap-updated")); }
 if (typeof window!=="undefined") window.addEventListener("maestro:personal-session-cleared",clearAuthBootstrap);
-export function bootstrapHasMachines(): boolean { return Boolean(latest?.machineCount); }
+export function bootstrapHasMachines(): boolean { return Boolean(latest?.verified&&latest.machineCount); }
 const EMPTY_BUTTONS: BootstrapButton[] = [];
-export function currentBootstrapButtons(): BootstrapButton[] { return latest?.buttons ?? EMPTY_BUTTONS; }
+export function currentBootstrapButtons(): BootstrapButton[] { return latest?.verified ? latest.buttons : EMPTY_BUTTONS; }
 export function emptyBootstrapButtons(): BootstrapButton[] { return EMPTY_BUTTONS; }
 export function subscribeBootstrapButtons(listener:()=>void):()=>void {
   window.addEventListener("maestro:auth-bootstrap-updated",listener);
@@ -59,7 +59,7 @@ export function subscribeBootstrapButtons(listener:()=>void):()=>void {
 }
 export async function replaceBootstrapButtons(session:PersonalAuthSession,buttons:BootstrapButton[],signal?:AbortSignal):Promise<void> {
   signal?.throwIfAborted();
-  if(!latest || latest.identity!==identityOf(session))return;
+  if(!latest || latest.identity!==identityOf(session) || !latest.verified)return;
   await updateSessionSnapshot(session,{buttons});
   signal?.throwIfAborted();
   if(!latest || latest.identity!==identityOf(session))return;
@@ -69,9 +69,16 @@ export async function replaceBootstrapButtons(session:PersonalAuthSession,button
 export function currentBootstrapPerspectiveSnapshot() { return latest; }
 export function emptyBootstrapPerspectiveSnapshot() { return null; }
 export function selectBootstrapPerspectives(snapshot:ReturnType<typeof currentBootstrapPerspectiveSnapshot>,session:PersonalAuthSession|null|undefined):BootstrapPerspective[] {
-  return session&&snapshot?.identity===identityOf(session)?snapshot.perspectives:EMPTY_PERSPECTIVES;
+  return session&&snapshot?.verified&&snapshot.identity===identityOf(session)?snapshot.perspectives:EMPTY_PERSPECTIVES;
 }
-export function currentBootstrapStatuses(): BootstrapStatus[] { return latest?.statuses ?? []; }
+export function currentBootstrapStatuses(): BootstrapStatus[] { return latest?.verified ? latest.statuses : []; }
+/** Cached bootstrap facts become executable only after the authenticated refresh succeeds. */
+export function markAuthBootstrapVerified(session:PersonalAuthSession):void {
+  if(!latest||latest.identity!==identityOf(session)||latest.verified)return;
+  primeClientStatusMachines(`${graphForPrefix(session.graphPrefix)}@${personalWriteEndpoint(session)}`,graphForPrefix(session.graphPrefix),latest.machines);
+  latest={...latest,verified:true};
+  if(typeof window!=="undefined")window.dispatchEvent(new Event("maestro:auth-bootstrap-updated"));
+}
 
 /** A base row guarantees that a genuine authenticated SELECT succeeds even
  * before the user's first /graph seed or provider bookmarks are created. */
@@ -139,7 +146,7 @@ SELECT ?section ?machine ?target ?dimension ?initial ?from ?trigger ?to ?digest 
 }
 /** Parse and prime only after the entire authenticated response is valid.
  * XState's existing policy gate still verifies the required machine targets. */
-export function hydrateAuthBootstrap(session:PersonalAuthSession, bindings:BootstrapBinding[], savedButtons?:BootstrapButton[]):void {
+export function hydrateAuthBootstrap(session:PersonalAuthSession, bindings:BootstrapBinding[], savedButtons?:BootstrapButton[], verified=true):void {
   const id=identityOf(session);
   const machineRows = bindings.filter(row=>row.section?.value==="machine");
   const machines = compileStatusMachines(statusMachineRows(machineRows));
@@ -155,9 +162,9 @@ export function hydrateAuthBootstrap(session:PersonalAuthSession, bindings:Boots
     if (row.section?.value==="status" && row.resource?.value && row.status?.value)
       statuses.push({resource:row.resource.value,status:row.status.value});
   }
-  primeClientStatusMachines(`${graphForPrefix(session.graphPrefix)}@${personalWriteEndpoint(session)}`,
+  if(verified)primeClientStatusMachines(`${graphForPrefix(session.graphPrefix)}@${personalWriteEndpoint(session)}`,
     graphForPrefix(session.graphPrefix),machines);
-  latest={identity:id,buttons:savedButtons??[...buttons.values()],statuses,perspectives:bootstrapPerspectives(bindings),machineCount:machines.length};
+  latest={identity:id,buttons:savedButtons??[...buttons.values()],statuses,perspectives:bootstrapPerspectives(bindings),machineCount:machines.length,machines,verified};
   revision++;
   if (typeof window!=="undefined") window.dispatchEvent(new CustomEvent("maestro:auth-bootstrap-updated",{detail:{identity:id,revision}}));
 }

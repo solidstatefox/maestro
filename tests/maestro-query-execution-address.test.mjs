@@ -24,7 +24,12 @@ test('SPARQL Execute points to the displayed execution target, including the sel
   const url=new URL(uri);
   assert.equal(url.origin, 'https://demo.openlinksw.com');
   assert.equal(url.searchParams.get('qtxt'),query);
-  assert.equal(url.searchParams.get('default-graph-uri'),newGraph);\n  const dispatched = sparqlEditorUrl(`${newGraph}@${newEndpoint}`, query, `${newEndpoint}?timeout=35s&format=json`);\n  const dispatchedUrl = new URL(dispatched);\n  assert.equal(dispatchedUrl.searchParams.get('timeout'), '35s');\n  assert.equal(dispatchedUrl.searchParams.get('format'), 'json');\n  assert.equal(dispatchedUrl.searchParams.get('qtxt'), query);
+  assert.equal(url.searchParams.get('default-graph-uri'),newGraph);
+  const dispatched = sparqlEditorUrl(`${newGraph}@${newEndpoint}`, query, `${newEndpoint}?timeout=35s&format=json`);
+  const dispatchedUrl = new URL(dispatched);
+  assert.equal(dispatchedUrl.searchParams.get('timeout'), '35s');
+  assert.equal(dispatchedUrl.searchParams.get('format'), 'json');
+  assert.equal(dispatchedUrl.searchParams.get('qtxt'), query);
   assert.equal(sparqlEditorUrl(undefined,query),null);
   assert.equal(sparqlEditorUrl(oldAddr.replace('/sparql','/not-a-sparql-editor'),query),null);
 });

@@ -144,6 +144,52 @@ export interface UriLabelSparqlBuilder {
   }): string;
 }
 
+const WIKIDATA_LABEL_BUILDER_ID = "https://w3id.org/maestro/sparql-builder#WikidataLabelService";
+const WIKIDATA_LABEL_ENDPOINTS = new Set([
+  "https://query-next.wikidata.org/sparql",
+  "https://query-scholarly-next.wikidata.org/sparql",
+]);
+
+/** WDQS label-service builder shared by the standard and Scholarly GS graphs. */
+function wikidataLabelSparqlBuilder(): UriLabelSparqlBuilder {
+  return Object.freeze({
+    buildLabelQuery(input) {
+      const languages = input.preferredLanguage === "all" && typeof navigator !== "undefined"
+        ? navigator.languages.map(language => language.toLowerCase()).filter(language => /^[a-z]{2,8}(?:-[a-z0-9]{1,8})*$/.test(language))
+        : [input.preferredLanguage.toLowerCase()];
+      const language = languages.length ? languages.join(",") : "en";
+      // Language values are inserted as a SPARQL string literal, not an IRI.
+      const safeLanguage = /^[a-z]{2,8}(?:-[a-z0-9]{1,8})*(?:,[a-z]{2,8}(?:-[a-z0-9]{1,8})*)*$/.test(language)
+        ? language : "en";
+      return [
+        "PREFIX wikibase: <http://wikiba.se/ontology#>",
+        "PREFIX bd: <http://www.bigdata.com/rdf#>",
+        "PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>",
+        "SELECT ?s ?p ?label WHERE {",
+        "  VALUES ?s { " + input.uris.map(uri => "<" + uri + ">").join(" ") + " }",
+        "  SERVICE wikibase:label {",
+        '    bd:serviceParam wikibase:language "' + safeLanguage + '".',
+        "  }",
+        "  BIND(rdfs:label AS ?p)",
+        "  BIND(?sLabel AS ?label)",
+        "  FILTER(isLiteral(?label))",
+        // WDQS supplies the entity ID as a fallback when no label exists.
+        "  FILTER(STR(?label) != REPLACE(STR(?s), \"^.*[/#]\", \"\"))",
+        "}",
+        "ORDER BY STR(?s)",
+      ].join("\\n");
+    },
+  });
+}
+
+/** Resolve a builder declaration attached to the selected GS endpoint. */
+function endpointUriLabelBuilder(endpoint: string): UriLabelSparqlBuilder | undefined {
+  const normalized = endpoint.trim().replace(/\\/+$/, "").toLowerCase();
+  if ([...WIKIDATA_LABEL_ENDPOINTS].some(value => value.replace(/\\/+$/, "").toLowerCase() === normalized))
+    return wikidataLabelSparqlBuilder();
+  return undefined;
+}
+
 const URI_LABEL_PREDICATES = [
   'http://www.w3.org/2000/01/rdf-schema#label',
   'http://data.europa.eu/s66#title',
@@ -180,8 +226,9 @@ export async function loadSharedUriLabels(args: {
   const predicates = URI_LABEL_PREDICATES;
   let query: string;
   try {
-    query = args.builder
-      ? args.builder.buildLabelQuery({
+    const builder = args.builder ?? endpointUriLabelBuilder(args.addr);
+    query = builder
+      ? builder.buildLabelQuery({
           endpoint: args.addr,
           uris: safe,
           predicates,

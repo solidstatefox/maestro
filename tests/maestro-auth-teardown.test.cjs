@@ -254,7 +254,7 @@ test('URL load and Connect invoke the same restoration and graph hydration routi
   assert.deepEqual(calls,['restore','loading','session','hydrate cached','restore kinds','prepare','seed','bootstrap','kinds','directory','builder','hydrate','restore kinds','commit','ready']);
   calls.length=0;changed=true;
   await controller.restoreUserSession(deps,{signal:new AbortController().signal});
-  assert.deepEqual(calls,['restore','loading','session','hydrate cached','restore kinds','seed','bootstrap','kinds','directory','builder','hydrate','restore kinds','commit','ready']);
+  assert.deepEqual(calls,['restore','loading','session','hydrate cached','restore kinds','prepare','seed','bootstrap','kinds','directory','builder','hydrate','restore kinds','commit','ready']);
   calls.length=0;failed=true;
   await assert.rejects(controller.restoreUserSession(deps,{signal:new AbortController().signal}),/seed failed/);
   assert.deepEqual(calls,['restore','loading','session','hydrate cached','restore kinds','prepare','seed','loading']);

@@ -108,11 +108,10 @@ export function createAuthenticationActions(deps: AuthenticationActionDependenci
               });
             if(attempt.signal.aborted)return false;
             deps.setLoginPassword("");
-            return initializeUserSession(deps,attempt);
+            return initializeUserSession(deps,attempt,true);
           });
           if(attempt.signal.aborted)return false;
           if(!restored && !restoredDigestSession())throw new Error("The saved personal user session could not be restored.");
-          if(restored)deps.setLoginDialogOpen(false);
           return restored;
         }catch(error){
           if(!attempt.signal.aborted){
@@ -155,7 +154,7 @@ export async function restoreUserSession(deps:AuthenticationLifecycleDependencie
     throw error;
   }
 }
-async function initializeUserSession(deps:AuthenticationLifecycleDependencies,attempt:PersonalInitialization):Promise<boolean> {
+async function initializeUserSession(deps:AuthenticationLifecycleDependencies,attempt:PersonalInitialization,closeLoginDialog=false):Promise<boolean> {
   const session=await restoreDigestSession(attempt.signal);
   if(attempt.signal.aborted)return false;
   if(!session){deps.setPersonalPoliciesCached?.(false);deps.setAuthRestoreComplete(true);return false;}
@@ -208,6 +207,7 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
       if(!(error instanceof Error))throw error;
     }
     deps.setPersonalPoliciesCached?.(cachedAvailable);
+    if(closeLoginDialog)deps.setLoginDialogOpen(false);
     browserLog.info("session.restore.local-ready",{requestId,elapsedMs:Date.now()-lifecycleStarted,cachedAvailable});
     // Validate the build-published manifest through the registered /services
     // OpenAPI operation. This file-backed ETag handshake never queries the GS.

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveFctRequestTimeout, readMaestroWidgetTimeouts, writeMaestroWidgetTimeouts, timeoutCategoryForSource } from '../src/lib/maestro-query-timeouts';
+import { buildGraphServerRequestUrl } from '../src/lib/personal-sparql';
 import { compileFctXmlToSparql } from '../src/lib/fct-sparql-translator';
 import { buildSynsetQuery, SYNSET_SETTINGS } from '../src/lib/property-synset-query';
 import type { FctQueryTree } from '../src/lib/fct-query';
@@ -34,13 +35,13 @@ test('ordinary view override, Sheet and root inheritance remain distinct',()=>{
  configure(5,10);
  const xml=base('properties','',true);
  const sheet=resolveFctRequestTimeout('Properties',xml);
- assert.equal(sheet.timeoutMs,5000);assert.equal(compileFctXmlToSparql(sheet.body).timeoutMs,5000);
+ assert.equal(sheet.timeoutMs,5000);assert.equal(sheet.urlParameterTimeoutMs,5000);assert.equal(compileFctXmlToSparql(sheet.body).timeoutMs,5000);
  const json=resolveFctRequestTimeout('Properties',JSON.stringify({queryXml:xml,bookmarkQueryXml:xml,view:'properties'}));
  assert.equal(JSON.parse(json.body).bookmarkQueryXml,xml);assert.equal(compileFctXmlToSparql(xmlFrom(json.body)).timeoutMs,5000);
  const explicit=base('properties',"timeout='60000'",true);
  assert.equal(resolveFctRequestTimeout('Properties',explicit).body,explicit);assert.equal(compileFctXmlToSparql(explicit).timeoutMs,60000);
  configure(0,0);
- assert.equal(resolveFctRequestTimeout('Properties',xml).body,xml);assert.equal(compileFctXmlToSparql(xml).timeoutMs,20000);
+ assert.equal(resolveFctRequestTimeout('Properties',xml).body,xml);assert.equal(resolveFctRequestTimeout('Properties',xml).urlParameterTimeoutMs,0);assert.equal(compileFctXmlToSparql(xml).timeoutMs,20000);
  assert.equal(resolveFctRequestTimeout('Properties',explicit).timeoutMs,60000);
 });
 test('invalid explicit timeout fails at compiler, is never hidden by Sheet',()=>{
@@ -85,10 +86,24 @@ test('both browser transport paths resolve before dispatch, with cache separatio
   for(const budget of [120000,60000]){
    const body=JSON.stringify({queryXml:base('properties-rank',`timeout="${budget}"`,true)});
    await wrapper(endpoint,{method:'POST',body,signal:owner.signal,headers:{'x-maestro-debug-source':'Analysis:properties-rank','x-maestro-query-timeout-ms':'5000'}});
-   const sent=delivered.at(-1)!;assert.equal(sent.body,body);assert.equal(sent.signal,owner.signal);assert.equal(new Headers(sent.headers).get('x-maestro-query-timeout-ms'),String(budget));
+   const sent=delivered.at(-1)!;assert.equal(sent.body,body);assert.equal(sent.signal,owner.signal);assert.equal(new Headers(sent.headers).get('x-maestro-query-timeout-ms'),String(budget));assert.equal(new Headers(sent.headers).get('x-maestro-url-parameter-timeout-ms'),String(budget));
   }
  }
  assert.equal(keys.length,2);assert.notEqual(keys[0],keys[1]);assert.match(keys[0],/::timeout=120000::/);assert.match(keys[1],/::timeout=60000::/);
+});
+
+
+test('Wikidata URL parameter builders use the Sheet timeout and ICU seconds formatter only',async()=>{
+ const wikidata='https://query-next.wikidata.org/sparql';
+ const scholarly='https://query-scholarly-next.wikidata.org/sparql';
+ const noSheet=await buildGraphServerRequestUrl(wikidata);
+ assert.equal(noSheet.searchParams.has('timeout'),false);
+ const fromSheet=await buildGraphServerRequestUrl(wikidata,45000);
+ assert.equal(fromSheet.searchParams.get('timeout'),'45s');
+ const scholarlyFromSheet=await buildGraphServerRequestUrl(scholarly,23000);
+ assert.equal(scholarlyFromSheet.searchParams.get('timeout'),'23s');
+ const zero=await buildGraphServerRequestUrl(wikidata,0);
+ assert.equal(zero.searchParams.has('timeout'),false);
 });
 
 test('left-pane Sheet timeout categories are selected by widget request source',()=>{

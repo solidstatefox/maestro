@@ -18,7 +18,8 @@ import { checkOpenApiSeedManifest } from "@/lib/service-client";
 import { browserLog } from "@/lib/maestro-client-logging";
 
 async function digestRows(rows:readonly unknown[]):Promise<string>{
-  const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(rows.map(row=>JSON.stringify(row)).sort().join("\\n")));
+  if(!globalThis.crypto?.subtle)throw new Error("Web Crypto is required to verify cached policy projections.");
+  const bytes=await globalThis.crypto.subtle.digest("SHA-256",new TextEncoder().encode(rows.map(row=>JSON.stringify(row)).sort().join("\\n")));
   return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
 }
 

@@ -98,28 +98,28 @@ function findView(value: unknown): Record<string, unknown> | undefined {
 
 /** Resolve once, before dispatch and cache-key calculation. Only wire XML
  * is rewritten. Explicit view timeouts outrank the Sheet, even Set all. */
-export function resolveFctRequestTimeout(source: string, body: string): { body: string; timeoutMs?: number } {
+export function resolveFctRequestTimeout(source: string, body: string): { body: string; timeoutMs?: number; urlParameterTimeoutMs: number } {
   try {
     const json = body.trimStart().startsWith("{") ? JSON.parse(body) as Record<string, unknown> : undefined;
     const xml = json ? json.queryXml : body;
-    if (typeof xml !== "string") return { body };
+    if (typeof xml !== "string") return { body, urlParameterTimeoutMs: 0 };
     const document = timeoutParser.parse(xml) as Record<string, unknown>;
-    if (!document.query || typeof document.query !== "object") return { body };
+    if (!document.query || typeof document.query !== "object") return { body, urlParameterTimeoutMs: 0 };
     const raw = findView(document.query)?.["@_timeout"];
     const explicit = parseFctViewTimeout(raw === undefined ? undefined : String(raw));
-    if (explicit !== undefined) return { body, timeoutMs: explicit };
+    if (explicit !== undefined) return { body, timeoutMs: explicit, urlParameterTimeoutMs: explicit };
     const timeoutMs = configuredTimeoutMs(source);
-    if (!timeoutMs) return { body };
+    if (!timeoutMs) return { body, urlParameterTimeoutMs: 0 };
     const nextXml = xml.replace(/<query\b([^>]*?)>/i, (_whole, attrs: string) => {
       const next = /\btimeout\s*=\s*["'][^"']*["']/i.test(attrs)
         ? attrs.replace(/\btimeout\s*=\s*["'][^"']*["']/i, `timeout="${timeoutMs}"`)
         : `${attrs} timeout="${timeoutMs}"`;
       return `<query${next}>`;
     });
-    return { body: json ? JSON.stringify({ ...json, queryXml: nextXml }) : nextXml, timeoutMs };
+    return { body: json ? JSON.stringify({ ...json, queryXml: nextXml }) : nextXml, timeoutMs, urlParameterTimeoutMs: timeoutMs };
   } catch {
     // Leave malformed XML/JSON and invalid explicit timeouts intact so the
     // FCT route can report the actual validation error, not mask it with Sheet.
-    return { body };
+    return { body, urlParameterTimeoutMs: 0 };
   }
 }

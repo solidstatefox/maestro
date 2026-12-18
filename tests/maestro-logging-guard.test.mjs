@@ -37,3 +37,9 @@ test("the browser facade uses Pino and respects Sheet severity preferences", () 
   assert.match(source, /response\.status === 504 \? "debug"/);
   assert.doesNotMatch(source, /response\.clone\(\)\.text\(\)/);
 });
+
+
+test("recoverable graph metadata persistence failures are warnings, not console errors", () => {
+  const source = readFileSync(join(root, "lib/graph-server-directory.ts"), "utf8");
+  assert.match(source, /const level = \/invalid\$\/\.test\(stage\) \? "error" : \/failed\$\/\.test\(stage\) \? "warn" : "info"/);
+});

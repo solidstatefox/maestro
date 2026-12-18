@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/978329a22587a656bef588c6e779c07ac08b8110/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/38c45d4490ca8575dd93a0cf5be1466c5342db92/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/978329a22587a656bef588c6e779c07ac08b8110/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/978329a22587a656bef588c6e779c07ac08b8110> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/38c45d4490ca8575dd93a0cf5be1466c5342db92/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/38c45d4490ca8575dd93a0cf5be1466c5342db92> .
 
-<https://maestro.openlinksw.com/source/file/978329a22587a656bef588c6e779c07ac08b8110/src/lib/uri-labels.ts> a schema:SoftwareSourceCode ;
-  schema:name "uri-labels.ts" ;
-  maestro:sourcePath "src/lib/uri-labels.ts" ;
+<https://maestro.openlinksw.com/source/file/38c45d4490ca8575dd93a0cf5be1466c5342db92/src/lib/overview-metrics.ts> a schema:SoftwareSourceCode ;
+  schema:name "overview-metrics.ts" ;
+  maestro:sourcePath "src/lib/overview-metrics.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/978329a22587a656bef588c6e779c07ac08b8110> ;
-  maestro:sha256 "a98a44ec039248dceca915c9c24392bd42931df2d363c587f3fe9135689220eb" ;
-  maestro:byteLength "14330"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "239"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/978329a22587a656bef588c6e779c07ac08b8110/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/38c45d4490ca8575dd93a0cf5be1466c5342db92> ;
+  maestro:sha256 "ff8f73c994bb931a803e7c2d8c9aa07d526d8ec6fdb68b52450af5da4a08f2e2" ;
+  maestro:byteLength "14067"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "218"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/38c45d4490ca8575dd93a0cf5be1466c5342db92/lib> .
 
-<https://maestro.openlinksw.com/source/directory/978329a22587a656bef588c6e779c07ac08b8110/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/978329a22587a656bef588c6e779c07ac08b8110/src/lib/uri-labels.ts> .
+<https://maestro.openlinksw.com/source/directory/38c45d4490ca8575dd93a0cf5be1466c5342db92/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/38c45d4490ca8575dd93a0cf5be1466c5342db92/src/lib/overview-metrics.ts> .

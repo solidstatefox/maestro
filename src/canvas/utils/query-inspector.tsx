@@ -89,7 +89,6 @@ export function QueryInspectorButton({
   const open=controlledOpen??localOpen;
   const setOpen=onControlledOpenChange??setLocalOpen;
   const [activeTab, setActiveTab] = useState<string>("widget");
-  useEffect(()=>{if(open)setActiveTab("widget");},[open]);
   const [execution, setExecution] = useState<{ code: string; error: string; loading: boolean }>({ code: "", error: "", loading: false });
   const queryIdentity = displayedQueryIdentity(query, extraQueries, addr, countAddr, countQuery);
   const [resolvedQuery, setResolvedQuery] = useState<{ key: string; code: string }>({ key: "", code: "" });
@@ -108,8 +107,13 @@ export function QueryInspectorButton({
   const selectedSourceKey = `${queryIdentity}\u0000${activeTab}`;
   const selectedSourceRef = useRef(selectedSource);
   selectedSourceRef.current = selectedSource;
+  const wasOpenRef = useRef(false);
   useEffect(() => {
-    if (!open) return;
+    if (!open) { wasOpenRef.current = false; return; }
+    if (!wasOpenRef.current) {
+      wasOpenRef.current = true;
+      if (activeTab !== "widget") { setActiveTab("widget"); return; }
+    }
     try { setResolvedQuery({ key: selectedSourceKey, code: resolveQuerySource(selectedSourceRef.current) }); }
     catch (error) { setResolvedQuery({ key: selectedSourceKey, code: `# Query preparation failed: ${error instanceof Error ? error.message : String(error)}` }); }
   }, [open, activeTab, queryIdentity]);
@@ -207,7 +211,7 @@ export function QueryInspectorButton({
             </header>
             {(Boolean(countQuery && (typeof countQuery !== "string" || countQuery.trim())) || extraQueries.length > 0) && (
               <div role="tablist" aria-label="Widget queries" className="mb-3 flex flex-wrap gap-1 border-b">
-                <button type="button" role="tab" aria-selected={activeTab === "widget"} onClick={() => setActiveTab("widget")} className={`rounded-t-md px-3 py-2 text-sm ${activeTab === "widget" ? "border border-b-0 bg-background font-medium" : "text-muted-foreground hover:bg-accent/50"}`}>{primaryTabLabel ?? (countQuery ? "Results SPARQL" : "FCT query")}</button>
+                <button type="button" role="tab" aria-selected={activeTab === "widget"} onClick={() => setActiveTab("widget")} className={`rounded-t-md px-3 py-2 text-sm ${activeTab === "widget" ? "border border-b-0 bg-background font-medium" : "text-muted-foreground hover:bg-accent/50"}`}>{primaryTabLabel ?? (countQuery && (typeof countQuery !== "string" || countQuery.trim()) ? "Results SPARQL" : "FCT query")}</button>
                 {countQuery && (typeof countQuery !== "string" || countQuery.trim()) && <button type="button" role="tab" aria-selected={activeTab === "count"} onClick={() => setActiveTab("count")} className={`rounded-t-md px-3 py-2 text-sm ${activeTab === "count" ? "border border-b-0 bg-background font-medium" : "text-muted-foreground hover:bg-accent/50"}`}>Count SPARQL query</button>}
                 {extraQueries.map((item) => <button key={item.id} type="button" role="tab" aria-selected={activeTab === item.id} onClick={() => setActiveTab(item.id)} className={`rounded-t-md px-3 py-2 text-sm ${activeTab === item.id ? "border border-b-0 bg-background font-medium" : "text-muted-foreground hover:bg-accent/50"}`}>{item.label}</button>)}
               </div>

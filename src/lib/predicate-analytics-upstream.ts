@@ -24,7 +24,7 @@ const privateHeader = /^(?:set-cookie|set-cookie2|authorization|proxy-authorizat
 export type PredicateUpstreamPhase = "synset" | "synset-version" | "synset-bi-probe" | "synset-candidate-budget" | "synset-rule-budget" | "synset-scoring" | "incidence" | "value-counts" | "candidates" | "counts" | "population" | "overlaps" | "fct" | "fct-json" | "ask" | "describe" | "describe-expanded";
 export type PredicateUpstreamFailure = {
   phase: PredicateUpstreamPhase; response: Response; body: string; query: string; endpoint: string;
-  proxyStatus?: number; explanation?: string;
+  proxyStatus?: number; explanation?: string; executionAddr?: string;
 };
 
 /** Preserve the upstream response for successful partial rows as well as failures. */
@@ -48,7 +48,7 @@ export class PredicateAnalyticsUpstreamError extends Error {
   private readonly incomplete: boolean;
   private readonly retryAfter: string | null;
   constructor(args: PredicateUpstreamFailure) {
-    const {response, phase, body, query, endpoint, explanation} = args;
+    const {response, phase, body, query, endpoint, explanation, executionAddr} = args;
     const upstreamStatus = response.status;
     const incomplete = response.status === 206 || response.headers.get("X-SQL-State")?.toUpperCase() === "S1TAT";
     // Fetch Response forbids a body with 204/205/304. These are invalid
@@ -70,7 +70,7 @@ export class PredicateAnalyticsUpstreamError extends Error {
     this.status = status;
     this.incomplete = incomplete;
     this.retryAfter = response.headers.get("retry-after");
-    this.xml = `<fct:facets xmlns:fct="${FCT_NS}">` +
+    this.xml = `<fct:facets xmlns:fct="${FCT_NS}"${executionAddr ? ` execution-addr="${xml(executionAddr)}"` : ""}>` +
       `<fct:complete>no</fct:complete><fct:error>${xml(message)}</fct:error>` +
       predicateUpstreamResponseXml({phase,response,body,endpoint}) + `<fct:sparql>${xml(safeQuery)}</fct:sparql></fct:facets>`;
   }

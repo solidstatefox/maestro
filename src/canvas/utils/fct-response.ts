@@ -301,28 +301,31 @@ const dbActivity = getText("db-activity");
   };
   const rowColumns = rows.map((row) => byLocalName(row, "column").map(termColumn));
   const firstTerm = (columns: FctResponseColumn[]) => columns[0];
-  const results: FctResult[] = rowColumns.flatMap((columns) => {
+  // Only list/text result views have resource titles. Facet rows have their own
+  // typed parser below; running the list parser for them can leak SAMPLE values
+  // into the global URI-label cache even though those results are never returned.
+  const hasResourceResults = [
+    FCT_VIEW_TYPES.TEXT,
+    FCT_VIEW_TYPES.LIST,
+    FCT_VIEW_TYPES.LIST_COUNT,
+    FCT_VIEW_TYPES.LIST_SUBJECTS,
+    FCT_VIEW_TYPES.LIST_OBJECTS,
+  ].includes(resultType as typeof FCT_VIEW_TYPES[keyof typeof FCT_VIEW_TYPES]);
+  const results: FctResult[] = hasResourceResults ? rowColumns.flatMap((columns) => {
     const first = firstTerm(columns);
     if (!first) return [];
     const second = columns[1];
     const third = columns[2];
     const isText = resultType === FCT_VIEW_TYPES.TEXT;
     const excerpt = isText ? (columns.find((column) => column.attributes?.var === "c2")?.value ?? "") : "";
-    // A label column is any later column that is not a count. Count-sorted list
-    // views (Group By) put the integer COUNT in column 2 and the label, if any,
-    // after it; reading column 2 as the label made some titles show the count.
+    // The FCT result contract assigns c2 the resource-label role. Never infer
+    // that role from a column's datatype or position: SAMPLEs and other
+    // auxiliary literal projections are ordinary data, not display metadata.
     const isCountColumn = (column: FctResponseColumn) =>
       column.attributes?.var === "ct" || column.attributes?.var === "n"
       || /#(?:integer|int|long|short|nonNegativeInteger|positiveInteger|unsignedInt|unsignedLong)$/.test(column.datatype ?? "");
-    // Auxiliary SPARQL projections (sampled subjects, ancestor paths, group
-    // counts) are not labels. In particular, a ?sampleSubject URI must never
-    // replace the title of the actual c1 value in a property-focused list.
-    const isDisplayLabel = (column: FctResponseColumn) =>
-      !isCountColumn(column) && column.termType === "literal" &&
-      !/^(sampleSubject|recordAncestor\d*|bestRank|score|rank|cluster|sampleLabel|similarity)$/i.test(column.attributes?.var ?? "");
-    const labelColumn = isText ? undefined : (
-      columns.slice(1).find((column) => column.attributes?.var === "c2" && isDisplayLabel(column))
-      ?? columns.slice(1).find(isDisplayLabel)
+    const labelColumn = isText ? undefined : columns.find((column) =>
+      column.attributes?.var === "c2" && column.termType === "literal" && !isCountColumn(column)
     );
     const labelPredicateColumn = columns.find(column => column.attributes?.var === "c3");
     const title = first.termType === "uri"
@@ -377,7 +380,7 @@ const dbActivity = getText("db-activity");
     if (third && resultType === FCT_VIEW_TYPES.TEXT && second?.attributes?.var !== "c2" && !excerpt)
       item.matches = [{ excerpt: third.value, columns: columns.slice(2) }];
     return [item];
-  });
+  }) : [];
   let invalidClassCount = 0;
   const facetItems = rowColumns.flatMap((rawColumns) => {
     const predicateFacet = resultType === FCT_VIEW_TYPES.PROPERTIES || resultType === FCT_VIEW_TYPES.PROPERTIES_IN;

@@ -66,8 +66,8 @@ test('insert planner preserves blank-node trees as atomic units',async()=>{
  const f=fixture(),plan=await f.prepare();
  plan.documents[0].triples=[triple(shape,sh+'property',blank('root')),
   {subject:blank('root'),predicate:named(sh+'path'),object:named('urn:seed:path')}];
- const result=f.api.managedSeedInsertPlan(plan,graph);
- assert.ok(!('clear' in result),'seed planner never clears the destination graph');
+ const result=f.api.managedSeedUpdates(plan,graph,[{total:{type:'literal',value:'0'}}]);
+ assert.equal(result.deletes.length,0,'empty actual graph requires no deletes');
  assert.equal(result.inserts.length,1);
  assert.match(result.inserts[0],/_:m0/);
  assert.match(result.inserts[0],/urn:seed:path/);
@@ -75,7 +75,7 @@ test('insert planner preserves blank-node trees as atomic units',async()=>{
 test('seed insert batching stays within 1500 physical lines',async()=>{
  const f=fixture(),plan=await f.prepare();
  plan.documents[0].triples=Array.from({length:3001},(_,i)=>triple(`urn:seed:item:${i}`,mui+'value',lit(String(i))));
- const updates=f.api.managedSeedInsertPlan(plan,graph).inserts;
+ const updates=f.api.managedSeedUpdates(plan,graph,[{total:{type:'literal',value:'0'}}]).inserts;
  assert.equal(updates.length,3);
  const counts=updates.map(update=>update.split('\\n').filter(line=>line.trim().endsWith(' .')).length);
  assert.deepEqual(counts,[1498,1498,5]);

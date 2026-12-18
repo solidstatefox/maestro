@@ -73,6 +73,16 @@ type CodeBlockProps = Omit<HTMLAttributes<HTMLDivElement>, "children" | "onChang
   filename?: string;
   /** Graph@endpoint of this particular displayed query; never inferred from Browse. */
   executionAddr?: string;
+  /** RDF-hydrated Hydra URL Builder mappings for this query's selected endpoint. */
+  urlBuilderParameters?: {
+    template: string;
+    mappings: Array<{
+      variable: string; property: string; required: boolean; defaultValue: string;
+      builder?: string; source?: string; formatter?: string; locale?: string;
+      style?: string; formatUnit?: string; unitDisplay?: string; useGrouping?: boolean;
+      quantityUnit?: string;
+    }>;
+  };
   /** Opt into a CodeMirror 6 editor; read-only source viewers remain unchanged. */
   editable?: boolean;
   onChange?: (value: string) => void;
@@ -85,6 +95,7 @@ export function CodeBlock({
   language = "xml",
   filename = "query.txt",
   executionAddr,
+  urlBuilderParameters,
   editable = false,
   onChange,
   ...props
@@ -96,6 +107,32 @@ export function CodeBlock({
   const editorUrl = useMemo(() => language.trim().toLowerCase() === "sparql"
     ? sparqlEditorUrl(executionAddr, code) : null, [executionAddr, language, code]);
   const [wrap, setWrap] = useState(false);
+  const [activePanel, setActivePanel] = useState<"code" | "url-builder">("code");
+  const hasUrlBuilder = Boolean(urlBuilderParameters?.mappings.length);
+  const urlBuilderDetails = useMemo(() => {
+    if (!urlBuilderParameters?.mappings.length) return "";
+    return JSON.stringify({
+      template: urlBuilderParameters.template,
+      parameters: urlBuilderParameters.mappings.map(mapping => ({
+        name: mapping.variable,
+        property: mapping.property,
+        required: mapping.required,
+        value: mapping.defaultValue || (mapping.source ? `<resolved from ${mapping.source} at request time>` : "<not supplied>"),
+        source: mapping.defaultValue ? "Hydra default" : mapping.source || "none",
+        ...(mapping.builder ? { builder: mapping.builder } : {}),
+        ...(mapping.formatter ? { formatter: mapping.formatter } : {}),
+        ...(mapping.locale ? { locale: mapping.locale } : {}),
+        ...(mapping.style ? { style: mapping.style } : {}),
+        ...(mapping.formatUnit ? { formatUnit: mapping.formatUnit } : {}),
+        ...(mapping.unitDisplay ? { unitDisplay: mapping.unitDisplay } : {}),
+        ...(mapping.useGrouping !== undefined ? { useGrouping: mapping.useGrouping } : {}),
+        ...(mapping.quantityUnit ? { quantityUnit: mapping.quantityUnit } : {}),
+      })),
+    }, null, 2);
+  }, [urlBuilderParameters]);
+  useEffect(() => {
+    if (!hasUrlBuilder && activePanel !== "code") setActivePanel("code");
+  }, [hasUrlBuilder, activePanel]);
   const editorHost = useRef<HTMLDivElement | null>(null);
   const editorView = useRef<EditorView | null>(null);
   const wrapCompartment = useMemo(() => new Compartment(), []);
@@ -198,8 +235,14 @@ export function CodeBlock({
       className={`flex min-h-0 flex-col overflow-hidden rounded-md border text-xs ${nexusTheme ? "border-border bg-card text-card-foreground" : lightTheme ? "border-slate-200 bg-white text-slate-800" : "border-slate-700 bg-[#0d1117] text-[#e6edf3]"} ${lightTheme ? "[&_.hljs-tag]:text-sky-700 [&_.hljs-name]:text-sky-800 [&_.hljs-attr]:text-amber-800 [&_.hljs-string]:text-emerald-700 [&_.hljs-keyword]:text-violet-700 [&_.hljs-built_in]:text-cyan-700 [&_.hljs-comment]:text-slate-500 [&_.hljs-number]:text-orange-700" : "[&_.hljs-tag]:text-sky-300 [&_.hljs-name]:text-sky-200 [&_.hljs-attr]:text-amber-200 [&_.hljs-string]:text-emerald-300 [&_.hljs-keyword]:text-violet-300 [&_.hljs-built_in]:text-cyan-300 [&_.hljs-comment]:text-slate-400 [&_.hljs-number]:text-orange-300"} ${className}`}
       {...props}
     >
-      <div className={`flex shrink-0 items-center justify-between gap-3 border-b px-3 py-2 ${nexusTheme ? "border-border" : lightTheme ? "border-slate-200" : "border-white/10"}`}>
-        <span className={`truncate font-mono text-[11px] ${nexusTheme ? "text-muted-foreground" : lightTheme ? "text-slate-600" : "text-slate-300"}`}>{filename}</span>
+      <div className={`flex shrink-0 flex-wrap items-center justify-between gap-3 border-b px-3 py-2 ${nexusTheme ? "border-border" : lightTheme ? "border-slate-200" : "border-white/10"}`}>
+        <div className="flex min-w-0 items-center gap-3">
+          <span className={`truncate font-mono text-[11px] ${nexusTheme ? "text-muted-foreground" : lightTheme ? "text-slate-600" : "text-slate-300"}`}>{filename}</span>
+          {hasUrlBuilder && <div role="tablist" aria-label="Query source details" className="flex items-center gap-1">
+            <button type="button" role="tab" aria-selected={activePanel === "code"} onClick={() => setActivePanel("code")} className={`rounded px-2 py-1 text-[11px] ${activePanel === "code" ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-accent/60"}`}>Code</button>
+            <button type="button" role="tab" aria-selected={activePanel === "url-builder"} onClick={() => setActivePanel("url-builder")} className={`rounded px-2 py-1 text-[11px] ${activePanel === "url-builder" ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-accent/60"}`}>URL Builder</button>
+          </div>}
+        </div>
         <div className="flex shrink-0 items-center gap-2">
           {editorUrl && <a href={editorUrl} target="_blank" rel="noopener noreferrer"
             className="inline-flex h-7 items-center gap-1 rounded border border-input bg-background px-2 text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -229,7 +272,9 @@ export function CodeBlock({
           </button>
         </div>
       </div>
-      {editable ? <div ref={editorHost} className="min-h-0 flex-1 cursor-text overflow-hidden" /> : <div className={`min-h-0 flex-1 overflow-auto py-2 font-mono leading-6 ${wrap ? "overflow-x-hidden" : ""}`}>
+      {activePanel === "url-builder" && hasUrlBuilder ? <div role="tabpanel" aria-label="URL Builder parameters" className="min-h-0 flex-1 overflow-auto p-3">
+        <pre className="min-w-max whitespace-pre-wrap break-words font-mono text-xs leading-5">{urlBuilderDetails}</pre>
+      </div> : editable ? <div ref={editorHost} className="min-h-0 flex-1 cursor-text overflow-hidden" /> : <div className={`min-h-0 flex-1 overflow-auto py-2 font-mono leading-6 ${wrap ? "overflow-x-hidden" : ""}`}>
         <pre className={wrap ? "w-full min-w-0" : "min-w-max"}><code>
           {lines.map((line, index) => (
             <span key={index} className="grid grid-cols-[3.5rem_minmax(0,1fr)] pr-4 hover:bg-white/[0.035]">

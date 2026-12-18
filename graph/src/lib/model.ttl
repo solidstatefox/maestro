@@ -3,32 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/824d050eec2daf724632e14849a9377ca1b30d62/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/13c36c09a2ea19a1bafdc9d7b6eadb7c0f93cf3c/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/824d050eec2daf724632e14849a9377ca1b30d62/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/824d050eec2daf724632e14849a9377ca1b30d62> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/13c36c09a2ea19a1bafdc9d7b6eadb7c0f93cf3c/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/13c36c09a2ea19a1bafdc9d7b6eadb7c0f93cf3c> .
 
-<https://maestro.openlinksw.com/source/file/824d050eec2daf724632e14849a9377ca1b30d62/src/lib/graph-seed-archive.ts> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/13c36c09a2ea19a1bafdc9d7b6eadb7c0f93cf3c/src/lib/graph-seed-archive.ts> a schema:SoftwareSourceCode ;
   schema:name "graph-seed-archive.ts" ;
   maestro:sourcePath "src/lib/graph-seed-archive.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/824d050eec2daf724632e14849a9377ca1b30d62> ;
-  maestro:sha256 "3b2e9663c2d08b74e012403a363473661dec97d24ff38c66b9988590f3c7a5d9" ;
-  maestro:byteLength "4765"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "85"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/824d050eec2daf724632e14849a9377ca1b30d62/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/13c36c09a2ea19a1bafdc9d7b6eadb7c0f93cf3c> ;
+  maestro:sha256 "e8f324cb183be1c1d8600c0c92d2e5336458987a05563517c2f64d326744f379" ;
+  maestro:byteLength "4975"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "91"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/13c36c09a2ea19a1bafdc9d7b6eadb7c0f93cf3c/lib> .
 
-<https://maestro.openlinksw.com/source/directory/824d050eec2daf724632e14849a9377ca1b30d62/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/824d050eec2daf724632e14849a9377ca1b30d62/src/lib/graph-seed-archive.ts> .
-<https://maestro.openlinksw.com/source/file/824d050eec2daf724632e14849a9377ca1b30d62/src/lib/openapi-registry.ts> a schema:SoftwareSourceCode ;
-  schema:name "openapi-registry.ts" ;
-  maestro:sourcePath "src/lib/openapi-registry.ts" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/824d050eec2daf724632e14849a9377ca1b30d62> ;
-  maestro:sha256 "8ab96e027c094314a739c1140b2f17c61c8eba879ee72faacdbe50d658a507fe" ;
-  maestro:byteLength "7803"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "149"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/824d050eec2daf724632e14849a9377ca1b30d62/lib> .
-
-<https://maestro.openlinksw.com/source/directory/824d050eec2daf724632e14849a9377ca1b30d62/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/824d050eec2daf724632e14849a9377ca1b30d62/src/lib/openapi-registry.ts> .
+<https://maestro.openlinksw.com/source/directory/13c36c09a2ea19a1bafdc9d7b6eadb7c0f93cf3c/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/13c36c09a2ea19a1bafdc9d7b6eadb7c0f93cf3c/src/lib/graph-seed-archive.ts> .

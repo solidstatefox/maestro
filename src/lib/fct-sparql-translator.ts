@@ -2764,10 +2764,16 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       groupBy: bucket === "weekday-hour" ? producerTimeSeriesGroup : [groupKey],
       orderBy, limit, offset });
   } else if (view === FCT_VIEW_TYPES.LIST || valueView) {
+    const languageValue = view === FCT_VIEW_TYPES.LIST && target.kind === "variable"
+      ? where.find((pattern): pattern is Extract<SparqlPattern, { kind: "triple" }> =>
+        pattern.kind === "triple" && pattern.subject.kind === "variable" &&
+        pattern.subject.name === target.name && pattern.predicate.kind === "iri" &&
+        pattern.predicate.value === "http://www.w3.org/2000/01/rdf-schema#label")?.object ?? target
+      : target;
     const valueLanguageWhere = graphTerm ? [{ kind: "graph", graph: graphTerm, patterns: [
-      ...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }),
+      ...where, ...preferredValueLanguageFilter(languageValue, viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }),
     ] } satisfies SparqlPattern] : [
-      ...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }),
+      ...where, ...preferredValueLanguageFilter(languageValue, viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }),
     ];
     // Virtuoso FCT list view selects the RDF term. Its SQL/XML response
     // wrapper resolves the human-readable label; do not call the SQL-only

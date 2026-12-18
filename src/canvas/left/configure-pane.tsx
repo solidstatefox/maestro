@@ -332,7 +332,7 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
     ? propertyFacets.map((item) => {
         const facet = createFacetItem(
           item.uri,
-          toLabel(item.uri, "Property"),
+          toLabel(item.uri, "Property", true),
           item.count,
           item.example,
         );
@@ -347,7 +347,7 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
       ? classFacets.map((item) => {
           const facet = createFacetItem(
             item.uri,
-            `${toLabel(item.uri, "Class")}s`,
+            `${toLabel(item.uri, "Class", true)}s`,
             item.count,
           );
           return {
@@ -360,7 +360,7 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
         ? roleFacets.map((item) => {
             const facet = createFacetItem(
               item.uri,
-              toLabel(item.uri, "Role"),
+              toLabel(item.uri, "Role", true),
               item.count,
               item.example,
             );
@@ -375,7 +375,7 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
           ? graphFacets.map((item) => {
               const facet = createFacetItem(
                 item.uri,
-                toLabel(item.uri, "Class"),
+                toLabel(item.uri, "Class", true),
                 item.count,
               );
               return {

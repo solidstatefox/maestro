@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/c598224b3e437a64a42990b36eabf76aa55cb8df/canvas/tab/view> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/0b3a457fb3df1125e99a5f09ea2c0a573f38be33/canvas/tab/view> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/tab/view" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/c598224b3e437a64a42990b36eabf76aa55cb8df/canvas/tab/view> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/c598224b3e437a64a42990b36eabf76aa55cb8df> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/0b3a457fb3df1125e99a5f09ea2c0a573f38be33/canvas/tab/view> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/0b3a457fb3df1125e99a5f09ea2c0a573f38be33> .
 
-<https://maestro.openlinksw.com/source/file/c598224b3e437a64a42990b36eabf76aa55cb8df/src/canvas/tab/view/view-components.tsx> a schema:SoftwareSourceCode ;
-  schema:name "view-components.tsx" ;
-  maestro:sourcePath "src/canvas/tab/view/view-components.tsx" ;
+<https://maestro.openlinksw.com/source/file/0b3a457fb3df1125e99a5f09ea2c0a573f38be33/src/canvas/tab/view/overview-node-analytics.tsx> a schema:SoftwareSourceCode ;
+  schema:name "overview-node-analytics.tsx" ;
+  maestro:sourcePath "src/canvas/tab/view/overview-node-analytics.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/c598224b3e437a64a42990b36eabf76aa55cb8df> ;
-  maestro:sha256 "c3e0d855d93cb53c57066dbd351f0840bf7e3765e2b6efeb415747da12f490d4" ;
-  maestro:byteLength "33463"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "390"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/c598224b3e437a64a42990b36eabf76aa55cb8df/canvas/tab/view> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/0b3a457fb3df1125e99a5f09ea2c0a573f38be33> ;
+  maestro:sha256 "b330e6c4b8628af3b85c56d3b60c1936f5291b944a5296523038396b4e9bc5aa" ;
+  maestro:byteLength "12908"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "113"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/0b3a457fb3df1125e99a5f09ea2c0a573f38be33/canvas/tab/view> .
 
-<https://maestro.openlinksw.com/source/directory/c598224b3e437a64a42990b36eabf76aa55cb8df/canvas/tab/view> prov:hadMember <https://maestro.openlinksw.com/source/file/c598224b3e437a64a42990b36eabf76aa55cb8df/src/canvas/tab/view/view-components.tsx> .
+<https://maestro.openlinksw.com/source/directory/0b3a457fb3df1125e99a5f09ea2c0a573f38be33/canvas/tab/view> prov:hadMember <https://maestro.openlinksw.com/source/file/0b3a457fb3df1125e99a5f09ea2c0a573f38be33/src/canvas/tab/view/overview-node-analytics.tsx> .

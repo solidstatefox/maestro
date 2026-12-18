@@ -46,7 +46,7 @@ function fixture({failRead=false,failWrite=false,failManagedDelete=false,wrongTe
  return {api,calls,writes,fetches,async prepare(){const plan=await api.preparePersonalSeed(prefix);desired=plan.desired.get(graph);return plan;},async prepareTensor(){const plan=await api.preparePersonalTensorSeed(prefix);desired=plan.desired.get(graph);return plan;},invalidations:()=>invalidations};
 }
 
-test('changed graph is cleared once and fully reinserted without graph-store digest markers',async()=>{
+test('changed manifest reads managed definitions and inserts only missing RDF without digest markers',async()=>{
  const f=fixture(),plan=await f.prepare();
  const result=await f.api.seedPersonalGraphs(initSignal,plan);
  assert.deepEqual([...result.changedGraphs],[graph]);
@@ -81,7 +81,7 @@ test('replacement insert batching stays within 1500 physical lines',async()=>{
  assert.deepEqual(counts,[1498,1498,5]);
  assert.ok(updates.every(update=>update.split('\\n').length<=1500));
 });
-test('Tensor replacement is scoped to the approved View graph and skips unchanged digests',async()=>{
+test('Tensor replacement is scoped to the approved View graph and reconciles only after manifest change',async()=>{
  const f=fixture({tensor:true}),scope={tab:'view',ribbon:'perspectives:gttp://ggg.maestro.ui/provider/resemblance'};
  const plan=await f.prepareTensor();const result=await f.api.ensurePersonalTensorSeed(initSignal,scope);
  assert.equal(result.changedGraphs[0],base+'/tensor');

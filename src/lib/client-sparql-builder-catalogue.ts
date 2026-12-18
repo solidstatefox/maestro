@@ -142,8 +142,7 @@ export async function hydrateSparqlBuilderCatalogue(signal?:AbortSignal):Promise
  memory.set(record.key,record);setActiveSparqlBuilderCatalogue(catalogue);
  return catalogue;
 }
-/** Restore the last accepted catalogue without a network request when cached.
- * A cache miss falls back to the source, then populates IndexedDB and memory. */
+/** Restore the last accepted catalogue without a network request; null means cache miss. */
 export async function restoreSparqlBuilderCatalogue(signal?:AbortSignal):Promise<SparqlBuilderCatalogue|null>{
  const ctx=await personalContext(),graph=resolveGraph(GRAPH.BUILDER,ctx.base),key=keyFor(ctx.session.graphStore,graph,ctx.session.username??ctx.session.userName??"",ctx.session.authType);
  const hot=memory.get(key);

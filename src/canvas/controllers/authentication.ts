@@ -11,7 +11,7 @@ import type { EndpointOption } from "@/canvas/top/appbar";
 import type { FormEvent } from "react";
 import { graphForPrefix, personalWriteEndpoint, type AuthType, type PersonalAuthSession } from "@/lib/personal-auth";
 import { preparePersonalSeed, seedPersonalGraphs, type SeedPlan } from "@/lib/client-graph-seed";
-import { hydrateSparqlBuilderCatalogue } from "@/lib/client-sparql-builder-catalogue";
+import { hydrateSparqlBuilderCatalogue, getSparqlBuilderCatalogue } from "@/lib/client-sparql-builder-catalogue";
 import type { PersonalRows } from "@/lib/client-personal-sparql";
 import { loginConnectionMessage } from "@/lib/login-connection-error";
 import { hydratePersonalHttpOutcome } from "@/lib/personal-session-hint";
@@ -20,6 +20,7 @@ import { hydratePersonalHttpOutcome } from "@/lib/personal-session-hint";
 export function useAuthenticationState() {
   const [authSession, setAuthSession] = useState<PersonalAuthSession | null>(null);
   const [personalPoliciesReady, setPersonalPoliciesReady] = useState(false);
+  const [personalPoliciesCached, setPersonalPoliciesCached] = useState(false);
   const [personalPoliciesSeedError, setPersonalPoliciesSeedError] = useState("");
   const [loginDialogOpen, setLoginDialogOpen] = useState(false);
   const [authRestoreIssue, setAuthRestoreIssue] = useState(false);
@@ -43,6 +44,8 @@ export function useAuthenticationState() {
     setAuthSession,
     personalPoliciesReady,
     setPersonalPoliciesReady,
+    personalPoliciesCached,
+    setPersonalPoliciesCached,
     personalPoliciesSeedError,
     setPersonalPoliciesSeedError,
     loginDialogOpen,
@@ -141,7 +144,7 @@ type AuthenticationLifecycleDependencies = Pick<ReturnType<typeof useAuthenticat
   "authSession" | "setAuthSession" | "setAuthRestoreIssue" | "setLoginGraphStore" | "setLoginGraphPrefix" |
   "setLoginTab" | "setLoginUsername" | "setLoginPassword" | "setLoginOauthToken" | "setLoginOauthProfileUrl" |
   "setLoginOauthUserName" | "setLoginWebIdUri" | "setFetchedAvatarUrl" | "setAuthRestoreComplete" |
-  "setPersonalPoliciesReady" | "setPersonalPoliciesSeedError" | "setLoginDialogOpen" | "setLoginError"
+  "setPersonalPoliciesReady" | "setPersonalPoliciesCached" | "setPersonalPoliciesSeedError" | "setLoginDialogOpen" | "setLoginError"
 > & {setPersonalSparqlEndpoint:Dispatch<SetStateAction<string>>;setManagedEndpoints:Dispatch<SetStateAction<EndpointOption[]>>};
 
 const verifiedSeedRevisions=new WeakMap<PersonalAuthSession,string>();
@@ -169,21 +172,46 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     const saved=await readSessionHydration(session);
     if(attempt.signal.aborted)return false;
     if(saved.httpOutcome)hydratePersonalHttpOutcome(session,saved.httpOutcome);
-    // Directory data is presentation-only; a saved snapshot cannot establish
-    // policy readiness. Reuse it while the authenticated seed check runs.
-    if(saved.snapshot)deps.setManagedEndpoints(saved.snapshot.servers.map(asEndpointOption));
+    // Apply the last accepted snapshot immediately. It is scoped to this
+    // restored Digest identity and remains provisional until the seed and
+    // independently sourced lists have been checked against the server.
+    let cachedAvailable=false;
+    if(saved.snapshot){
+      try{
+        hydrateAuthBootstrap(session,saved.snapshot.bindings,saved.snapshot.buttons);
+        const base=graphForPrefix(session.graphPrefix);
+        restoreSessionKinds(`${base}@${personalWriteEndpoint(session)}`,base,saved.snapshot.kinds);
+        const projected=saved.snapshot.servers.map(asEndpointOption);
+        deps.setManagedEndpoints(projected);
+        rememberPersonalGraphServers(session.graphStore,session.username??"",projected);
+        cachedAvailable=true;
+      }catch{
+        // An older or malformed snapshot is not promoted to live policy state.
+        resetMaestroKinds();
+      }
+    }
+    try{
+      await getSparqlBuilderCatalogue(attempt.signal);
+      cachedAvailable=true;
+    }catch(error){
+      if(attempt.signal.aborted)return false;
+      // A cache miss may fall through to the authoritative source. The
+      // refresh below remains responsible for reporting a genuine failure.
+      if(!(error instanceof Error))throw error;
+    }
+    deps.setPersonalPoliciesCached(cachedAvailable);
+    // Keep the graph-seed digest as the integrity boundary. It imports only
+    // when the server's recorded digest differs from the packaged seed.
     const seed=await seedPersonalGraphs(attempt.signal,plan,bindings).catch(error=>{throw new Error(`Graph seed: ${error instanceof Error?error.message:String(error)}`);});
     if(attempt.signal.aborted)return false;
-    await hydrateSparqlBuilderCatalogue(attempt.signal).catch(error=>{throw new Error(`SPARQL builder catalogue: ${error instanceof Error?error.message:String(error)}`);});
-    if(attempt.signal.aborted)return false;
-    // Every independently server-originated list is refreshed on every seed
-    // pass, even when the immutable graph-seed revision is unchanged. The saved
-    // digests are comparison baselines only; they never suppress a source read.
-    const completeBindings=await refreshAuthBootstrap(session,attempt.signal).catch(error=>{throw new Error(`Bootstrap: ${error instanceof Error?error.message:String(error)}`);});
-    if(attempt.signal.aborted)return false;
-    await loadMaestroKinds(attempt.signal,"personal-initialization").catch(error=>{throw new Error(`Kinds: ${error instanceof Error?error.message:String(error)}`);});
-    if(attempt.signal.aborted)return false;
-    const entries=await listPersonalGraphServers(attempt.signal,"personal-initialization").catch(error=>{throw new Error(`Personal graph directory: ${error instanceof Error?error.message:String(error)}`);});
+    // These server-originated projections are independent; refresh them
+    // concurrently instead of serializing several full graph-server reads.
+    const [completeBindings,,entries]=await Promise.all([
+      refreshAuthBootstrap(session,attempt.signal).catch(error=>{throw new Error(`Bootstrap: ${error instanceof Error?error.message:String(error)}`);}),
+      loadMaestroKinds(attempt.signal,"personal-initialization").catch(error=>{throw new Error(`Kinds: ${error instanceof Error?error.message:String(error)}`);}),
+      listPersonalGraphServers(attempt.signal,"personal-initialization").catch(error=>{throw new Error(`Personal graph directory: ${error instanceof Error?error.message:String(error)}`);}),
+      hydrateSparqlBuilderCatalogue(attempt.signal).catch(error=>{throw new Error(`SPARQL builder catalogue: ${error instanceof Error?error.message:String(error)}`);}),
+    ]);
     if(attempt.signal.aborted)return false;
     const kinds=currentSessionKinds();
     const priorDigests=saved.snapshot?.listDigests;

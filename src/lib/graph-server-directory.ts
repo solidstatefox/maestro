@@ -30,10 +30,12 @@ function normalizeUrlParameters(value: unknown): EndpointUrlParameters | undefin
   if (!value || typeof value !== "object") return undefined;
   const source = value as Partial<EndpointUrlParameters>;
   if (typeof source.template !== "string" || !Array.isArray(source.mappings)) return undefined;
-  const mappings = source.mappings.filter((item): item is EndpointUrlParameters["mappings"][number] =>
+  const mappings = source.mappings.flatMap((item): EndpointUrlParameters["mappings"] =>
     !!item && typeof item.variable === "string" && /^[A-Za-z][A-Za-z0-9._~-]*$/.test(item.variable) &&
     typeof item.property === "string" && /^[A-Za-z][A-Za-z0-9+.-]*:/.test(item.property) &&
-    typeof item.required === "boolean");
+    typeof item.required === "boolean"
+      ? [{ variable: item.variable, property: item.property, required: item.required }]
+      : []);
   if (!mappings.length) return undefined;
   return { template: source.template, mappings };
 }

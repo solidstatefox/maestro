@@ -310,7 +310,8 @@ export const getCourtesyGraphServerDigest = async (): Promise<string> => (await 
 
 /** Runtime values available to RDF-declared URL parameter sources. */
 type UrlParameterSourceContext = { sheetTimeoutMs?: number };
-type UrlParameterSourceResolver = (context: UrlParameterSourceContext) => number | undefined;
+type UrlParameterSourceValue = string | number | boolean;
+type UrlParameterSourceResolver = (context: UrlParameterSourceContext) => UrlParameterSourceValue | undefined;
 
 /** Source adapters are keyed by the exact RDF source identifier. */
 const URL_PARAMETER_SOURCES: ReadonlyMap<string, UrlParameterSourceResolver> = new Map([
@@ -325,8 +326,9 @@ const QUDT_UNIT_FACTORS: Readonly<Record<string, number>> = {
   [`${QUDT_UNIT_NS}HR`]: 3600,
 };
 
-function convertBuilderQuantity(value: number, sourceUnit?: string, targetUnit?: string): number {
+function convertBuilderQuantity(value: UrlParameterSourceValue, sourceUnit?: string, targetUnit?: string): UrlParameterSourceValue {
   if (!sourceUnit && !targetUnit) return value;
+  if (typeof value !== "number" || !Number.isFinite(value)) throw new Error("QUDT unit conversion requires a finite numeric URL parameter source value.");
   if (!sourceUnit || !targetUnit) throw new Error("RDF URL parameter builder must declare both sourceUnit and qudt:unit when converting a quantity.");
   if (sourceUnit === targetUnit) return value;
   const sourceFactor = QUDT_UNIT_FACTORS[sourceUnit];
@@ -336,8 +338,10 @@ function convertBuilderQuantity(value: number, sourceUnit?: string, targetUnit?:
   return value * sourceFactor / targetFactor;
 }
 
-function formatBuilderValue(mapping: NonNullable<FctEndpoint["urlParameters"]>["mappings"][number], rawValue: number): string {
+function formatBuilderValue(mapping: NonNullable<FctEndpoint["urlParameters"]>["mappings"][number], rawValue: UrlParameterSourceValue): string {
   if (!mapping.formatter) return String(rawValue);
+  if (typeof rawValue !== "number" || !Number.isFinite(rawValue))
+    throw new Error("ICU NumberFormat requires a finite numeric URL parameter source value.");
   if (mapping.formatter !== `${ICU_NS}NumberFormat`)
     throw new Error(`Unsupported RDF-declared ICU formatter: ${mapping.formatter}`);
   const style = mapping.style ?? "decimal";

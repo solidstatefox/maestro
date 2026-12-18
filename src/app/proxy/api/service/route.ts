@@ -9,9 +9,6 @@ import { openProxyQueryTelemetry } from "@/lib/proxy-query-telemetry";
 import { proxyLog } from "@/lib/maestro-logger";
 
 // OTC survey streams use the same approved service transport.
-export const runtime = "nodejs";
-export const maxDuration = 300;
-
 /** OpenAPI-only allowlist router. The SPA selects a registered description
  * and operationId; this route dispatches reviewed operations only. Local
  * protocol metadata is served from build-published files, never graph stores. */
@@ -189,8 +186,3 @@ export async function POST(request: Request): Promise<Response> {
   }
 }
 
-/** No Maestro operation dispatch or extra API routes. */
-export async function GET():Promise<Response>{
-  return NextResponse.json({error:"Use POST with a registered OpenAPI service and operationId."},
-    {status:405,headers:{Allow:"POST"}});
-}

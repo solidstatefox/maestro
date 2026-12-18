@@ -212,7 +212,7 @@ export function CodeBlock({
             <Play className="size-3.5" aria-hidden="true" />Execute
           </a>}
 
-          {<button
+          <button
             type="button"
             onClick={() => setWrap((current) => !current)}
             className={`inline-flex size-7 items-center justify-center rounded border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${wrap ? "bg-accent text-accent-foreground" : ""}`}
@@ -221,7 +221,7 @@ export function CodeBlock({
             title={wrap ? "Disable line wrapping" : "Enable line wrapping"}
           >
             <WrapText className="size-4" aria-hidden="true" />
-          </button>}
+          </button>
           <CopyCodeButton text={displayedCode} className={CODE_TOOL_BUTTON_CLASS} />
           <button
             type="button"

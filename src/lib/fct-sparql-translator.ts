@@ -1744,7 +1744,10 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
   let rootPropertyLanguageNode: XmlNode | null = null;
   let languageFilterTrace: string | undefined;
   const rootPropertyLanguageFilter = (): SparqlPattern[] => {
-    if (viewParent !== root) return [];
+    // The root focus is identified by its canonical query-tree ID, not by
+    // view-parent object identity. The view may be normalized/repositioned
+    // while root properties still bind variables in the root WHERE scope.
+    if (target.kind !== "variable" || target.name !== rootId) return [];
     const property = root.children.find((node) => {
       if (node.name !== "property" || !/^[a-z][a-z0-9]*$/.test(node.attributes.id ?? "")) return false;
       const predicate = iri(node.attributes.iri ?? "", node.iriContext);
@@ -2844,7 +2847,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       groupBy: bucket === "weekday-hour" ? producerTimeSeriesGroup : [groupKey],
       orderBy, limit, offset });
   } else if (view === FCT_VIEW_TYPES.LIST || valueView) {
-    const rootLanguageProperty = viewParent === root
+    const rootLanguageProperty = target.kind === "variable" && target.name === rootId
       ? root.children.find((node) => {
         if (node.name !== "property" || !/^[a-z][a-z0-9]*$/.test(node.attributes.id ?? "")) return false;
         const predicate = iri(node.attributes.iri ?? "", node.iriContext);
@@ -2857,10 +2860,11 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         pattern.subject.name === target.name && pattern.predicate.kind === "iri" &&
         pattern.predicate.value === "http://www.w3.org/2000/01/rdf-schema#label") ?? null
       : null;
-    const selectedLanguageValue = viewParent === root
-      ? (rootLanguageProperty?.attributes.id ? variable(rootLanguageProperty.attributes.id) : null)
+    const usesRootFocusProperty = target.kind === "variable" && target.name === rootId && rootLanguageProperty !== null;
+    const selectedLanguageValue = usesRootFocusProperty
+      ? (rootLanguageProperty.attributes.id ? variable(rootLanguageProperty.attributes.id) : null)
       : (fallbackLabelTriple?.object ?? target);
-    const languageFilter = viewParent === root
+    const languageFilter = usesRootFocusProperty
       ? rootPropertyLanguageFilter()
       : preferredValueLanguageFilter(selectedLanguageValue ?? target, viewNode, viewParent, preferredLanguage,
         { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true });

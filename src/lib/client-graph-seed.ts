@@ -4,7 +4,7 @@
  * The Next.js host never reads graph/ at request time or seeds user accounts. */
 import { SPARQL_UPDATE_MAX_BYTES } from "../constants";
 import { GRAPH, resolveGraph, type GraphKey } from "@/constants";
-import { personalContext, updatePersonal, type PersonalRows, type PersonalTransportAuthority } from "@/lib/client-personal-sparql";
+import { personalContext, updatePersonal, type PersonalTransportAuthority } from "@/lib/client-personal-sparql";
 import type { MaestroQueryScope } from "./app-lifecycle/query-view-ownership";
 import { invalidateClientStatusMachines } from "@/lib/status-machine-client";
 import { createBlankNodeLabelAllocator } from "@/lib/bnode";
@@ -188,10 +188,8 @@ export function preparePersonalSeed(graphPrefix:string,signal?:AbortSignal):Prom
 export function preparePersonalTensorSeed(graphPrefix:string,signal?:AbortSignal):Promise<SeedPlan> {
   return prepareSeedFromAssets(graphPrefix,signal,tensorBrowserGraphAssets());
 }
-/** Reconcile only distributed named subject/predicate slots. A graph digest
- * mismatch is a reason to READ the definitions, never to delete all of them.
- * Source documents in the distributed archive have rooted blank-node trees;
- * keep their graph-local identities when their structure is unchanged. */
+/** Build a canonical local RDF index for each packaged graph. The index is
+ * used to validate rooted blank-node trees before replacement writes. */
 const XSD="http://www.w3.org/2001/XMLSchema#";
 const LANG_STRING=RDF_TYPE.replace(/type$/,"langString");
 const slotKey=(s:string,p:string)=>JSON.stringify([s,p]);
@@ -226,7 +224,7 @@ function indexSeedTriples(triples:readonly Triple[]){
   }
   return {slots,blank,incoming};
 }
-type SeedIndex=ReturnType<typeof indexSeedTriples>&{managedSubjectPrefixes?:readonly string[]};
+type SeedIndex=ReturnType<typeof indexSeedTriples>;
 /** Compare a rooted RDF blank-node tree independently of its response-local
  * label. Shared/cyclic remote structures cannot be mistaken for a tree. */
 function blankTree(index:SeedIndex,root:Term):{key:string;triples:Triple[]}|null {
@@ -264,91 +262,16 @@ function desiredSeedIndex(plan:SeedPlan,graph:string):SeedIndex {
     }
   }
   if([...index.blank.keys()].some(b=>!reachable.has(b)))throw new Error("Distributed seed contains an unrooted blank-node definition.");
-  const managedSubjectPrefixes=graph===resolveGraph(GRAPH.BUILDER,plan.base)?[BUILDER_NS]:[];
-  return {...index,managedSubjectPrefixes};
+  return index;
 }
-/** Read a single complete response from the changed destination graph.
- * The count is a separate UNION row, not a join against the triples. This
- * avoids repeating a large subject-IN filter and avoids repeating the count
- * per triple. Scope managed subjects locally after validating completeness;
- * blank node labels remain consistent within this one response. */
-export function seedDefinitionSelect(graph:string,desired:SeedIndex):string {
-  if(!desired.slots.size)throw new Error("Managed seed has no named subjects.");
-  const pattern=`GRAPH ${iri(graph)} { ?s ?p ?o }`;
-  return `SELECT ?s ?p ?o ?total WHERE { { SELECT (COUNT(*) AS ?total) WHERE { ${pattern} } } UNION { ${pattern} } }`;
-}
-export function parseSeedDefinitions(rows:PersonalRows,desired:SeedIndex):SeedIndex {
-  const counts=rows.filter(r=>r.total!==undefined);
-  const total=counts[0]?.total?.value;
-  if(counts.length!==1||counts[0].s||counts[0].p||counts[0].o||typeof total!=="string"||!/^\d+$/.test(total)||!Number.isSafeInteger(Number(total)))throw new Error("Missing or inconsistent managed definition count.");
-  const evidence=rows.filter(r=>r.total===undefined);
-  if(evidence.length!==Number(total))throw new Error(`Incomplete managed definition result: expected ${total}, received ${evidence.length}.`);
-  const subjects=new Set([...desired.slots.values()].map(s=>s.s.value));
-  const managedSubjectPrefixes=desired.managedSubjectPrefixes??[];
-  const term=(b:PersonalRows[number][string]|undefined):Term=>{
-    if(typeof b?.value!=="string")throw new Error("Invalid managed definition RDF binding.");
-    if(b.type==="uri")return {termType:"NamedNode",value:b.value};
-    if(b.type==="bnode")return {termType:"BlankNode",value:b.value};
-    if(b.type==="literal"||b.type==="typed-literal")return {termType:"Literal",value:b.value,...(b.datatype?{datatype:{value:b.datatype}}:{}),...(b["xml:lang"]?{language:b["xml:lang"]}:{})};
-    throw new Error("Unknown managed definition RDF term.");
-  };
-  const triples=evidence.map(r=>{
-    const subject=term(r.s),predicate=term(r.p),object=term(r.o);
-    if(subject.termType==="Literal"||predicate.termType!=="NamedNode")throw new Error("Unexpected managed definition subject or predicate.");
-    return {subject,predicate,object};
-  });
-  // Unmanaged named subjects are read but not reconciled. Retain blank
-  // subjects exactly as in the previous managed-snapshot contract.
-  const index=indexSeedTriples(triples.filter(t=>t.subject.termType==="BlankNode"||subjects.has(t.subject.value)||managedSubjectPrefixes.some(prefix=>t.subject.value.startsWith(prefix))));
-  return {...index,managedSubjectPrefixes};
-}
-type SeedDelta={groundDeletes:Triple[];blankDeletes:Slot[];insertUnits:Triple[][]};
-/** Slot reconciliation is finer than document replacement: unchanged RDF is
- * never rewritten, even in a changed document or after an interrupted seed. */
-function managedSeedDelta(desired:SeedIndex,actual:SeedIndex):SeedDelta {
-  const groundDeletes:Triple[]=[],blankDeletes:Slot[]=[],insertUnits:Triple[][]=[];
-  for(const [key,slot] of desired.slots){
-    const remote=actual.slots.get(key)?.objects??new Map<string,Term>();
-    const edge=(object:Term):Triple=>({subject:slot.s,predicate:slot.p,object});
-    for(const [k,o] of remote)if(o.termType!=="BlankNode"&&!slot.objects.has(k))groundDeletes.push(edge(o));
-    for(const [k,o] of slot.objects)if(o.termType!=="BlankNode"&&!remote.has(k))insertUnits.push([edge(o)]);
-    const wanted=[...slot.objects.values()].filter(t=>t.termType==="BlankNode").map(root=>({root,tree:blankTree(desired,root)!}));
-    const pending=[...wanted];let extra=false;
-    for(const root of remote.values())if(root.termType==="BlankNode"){
-      const tree=blankTree(actual,root),match=tree?pending.findIndex(item=>item.tree.key===tree.key):-1;
-      if(match<0)extra=true;else pending.splice(match,1);
-    }
-    // Missing trees are inserted as complete units. Only if a stale or extra
-    // blank link exists must that slot be detached and reconstructed. No
-    // response-local blank-node labels are sent to the server in a DELETE.
-    if(extra)blankDeletes.push(slot);
-    for(const {root,tree} of extra?wanted:pending)insertUnits.push([edge(root),...tree.triples]);
-  }
-  // The builder graph is an application-owned vocabulary. Remove obsolete
-  // resources and predicates in its namespace as well as obsolete values on
-  // surviving subjects. Without this pass, renamed templates remain in the
-  // Personal Graph Server and are later rejected by catalogue validation.
-  const managedPrefixes=desired.managedSubjectPrefixes??[];
-  for(const [key,slot] of actual.slots){
-    if(desired.slots.has(key)||!managedPrefixes.some(prefix=>slot.s.value.startsWith(prefix)))continue;
-    for(const object of slot.objects.values()){
-      if(object.termType==="BlankNode")blankDeletes.push(slot);
-      else groundDeletes.push({subject:slot.s,predicate:slot.p,object});
-    }
-  }
-  return {groundDeletes,blankDeletes:[...new Map(blankDeletes.map(slot=>[slotKey(slot.s.value,slot.p.value),slot])).values()],insertUnits};
-}
-const deltaEmpty=(delta:SeedDelta)=>!delta.groundDeletes.length&&!delta.blankDeletes.length&&!delta.insertUnits.length;
-/** Bound request size without splitting a blank-node tree across requests. */
-function seedDataUpdates(graph:string,verb:"INSERT"|"DELETE",units:readonly Triple[][]):string[]{
+function seedDataUpdates(graph:string,units:readonly Triple[][]):string[]{
   const bnodeId=createBlankNodeLabelAllocator("m"),encoder=new TextEncoder();
   const term=(t:Term):string=>t.termType==="NamedNode"?iri(t.value):t.termType==="Literal"?literal(t):`_:${bnodeId(t.value)}`;
-  const start=`${verb} DATA { GRAPH ${iri(graph)} {\n`,end="\n} }",limit=SPARQL_UPDATE_MAX_BYTES,maxLines=1000;
+  const start=`INSERT DATA { GRAPH ${iri(graph)} {\n`,end="\n} }",limit=SPARQL_UPDATE_MAX_BYTES,maxLines=1000;
   const overhead=encoder.encode(start+end).byteLength;
   let lines:string[]=[],size=overhead,lineCount=0;const updates:string[]=[];
   const flush=()=>{if(lines.length)updates.push(start+lines.join("\n")+end);lines=[];size=overhead;lineCount=0;};
   for(const unit of units){
-    if(verb==="DELETE"&&unit.some(t=>t.subject.termType==="BlankNode"||t.object.termType==="BlankNode"))throw new Error("Cannot delete response-local blank node labels.");
     const line=unit.map(t=>`${term(t.subject)} ${term(t.predicate)} ${term(t.object)} .`).join("\n"),bytes=encoder.encode(line).byteLength,unitLines=unit.length;
     if(unitLines+2>maxLines)throw new Error(`Managed RDF atomic unit exceeds SPARQL line limit (${unitLines+2} lines including update syntax; maximum ${maxLines}).`);
     if(overhead+bytes>limit)throw new Error(`Managed RDF update exceeds atomic SPARQL limit (${overhead+bytes} UTF-8 bytes; maximum ${limit}).`);
@@ -375,7 +298,7 @@ function replacementSeedUnits(desired:SeedIndex):Triple[][] {
 /** Exported pure replacement planner for regression tests. */
 export function managedSeedUpdates(plan:SeedPlan,graph:string){
   const desired=desiredSeedIndex(plan,graph);
-  return {clear:`CLEAR GRAPH ${iri(graph)}`,inserts:seedDataUpdates(graph,"INSERT",replacementSeedUnits(desired))};
+  return {clear:`CLEAR GRAPH ${iri(graph)}`,inserts:seedDataUpdates(graph,replacementSeedUnits(desired))};
 }
 function planDeltaUpdates(graph:string,delta:SeedDelta){
   const groundDeletes=seedDataUpdates(graph,"DELETE",delta.groundDeletes.map(t=>[t]));

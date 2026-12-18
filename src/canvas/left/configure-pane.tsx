@@ -52,12 +52,12 @@ import { createMaestroKindDiscoveryController, selectKinds } from "@/lib/app-lif
 /** The Configure Kinds request is a SPARQL projection over this exact FCT
  * scope, not a separate FCT view type. Show both without inventing one. */
 function configureKindsInspectorTabs(tree: FctQueryTree, direction: "property" | "role") {
-  const sourceXml = serializeFctQuery(tree);
-  const query = { key: `configure-kinds:${direction}:${sourceXml}`, resolve: () => buildFctKindAvailabilitySparql(tree, direction) ?? "# The current FCT scope cannot be compiled into a Kinds availability query." };
+  const sourceKey = `${direction}:${tree.attributes.id ?? ""}:${tree.attributes.addr ?? ""}:${JSON.stringify(tree.children)}`;
+  const query = { key: `configure-kinds:${sourceKey}`, resolve: () => buildFctKindAvailabilitySparql(tree, direction) ?? "# The current FCT scope cannot be compiled into a Kinds availability query." };
   return [
     {
       id: `configure-${direction}-kinds-xml`, label: "Kinds XML",
-      query: `${sourceXml}\n<!-- FCT source scope for Configure ${direction} Kinds. Classification is generated as SPARQL; no separate FCT Kinds view executes. -->`,
+      query: { key: `configure-kinds-xml:${sourceKey}`, resolve: () => `${serializeFctQuery(tree)}\n<!-- FCT source scope for Configure ${direction} Kinds. Classification is generated as SPARQL; no separate FCT Kinds view executes. -->` },
       filename: `configure-${direction}-kinds-scope.xml`, language: "xml" as const,
     },
     {
@@ -81,13 +81,13 @@ export function configureInspectorTabs(tree: FctQueryTree, valuesXml: string, di
       catch (error) { return `# Compilation failed: ${error instanceof Error ? error.message : String(error)}`; }
     },
   };
-  const countTree = firstIri ? createDistinctCountQuery(tree, direction, firstIri, undefined, undefined, type) : null;
-  const countXml = countTree ? serializeFctQuery(countTree) : "<!-- No predicate has been discovered; a predicate-specific count is unavailable. -->";
+  const countKey = `configure-count:${direction}:${valuesXml}:${firstIri ?? ""}`;
+  const countXml = { key: `${countKey}:xml`, resolve: () => firstIri ? serializeFctQuery(createDistinctCountQuery(tree, direction, firstIri, undefined, undefined, type)) : "<!-- No predicate has been discovered; a predicate-specific count is unavailable. -->" };
 
   return [
     { id: `${direction}-values-sparql`, label: "SPARQL", query: compiled, filename: `${direction}-values.sparql`, language: "sparql" as const },
     { id: `${direction}-count-xml`, label: "Count XML (first predicate)", query: countXml, filename: `${direction}-first-count.xml`, language: "xml" as const },
-    { id: `${direction}-count-sparql`, label: "Count SPARQL (first predicate)", query: { key: `configure-count:${direction}:${countXml}`, resolve: () => countTree ? buildFctCountSparql(countTree) || "# No predicate-specific count query is available." : "# No predicate-specific count query is available." }, filename: `${direction}-first-count.sparql`, language: "sparql" as const },
+    { id: `${direction}-count-sparql`, label: "Count SPARQL (first predicate)", query: { key: `configure-count:${direction}:${countXml}`, resolve: () => firstIri ? buildFctCountSparql(createDistinctCountQuery(tree, direction, firstIri, undefined, undefined, type)) || "# No predicate-specific count query is available." : "# No predicate-specific count query is available." }, filename: `${direction}-first-count.sparql`, language: "sparql" as const },
     ...configureKindsInspectorTabs(tree, direction),
   ];
 }

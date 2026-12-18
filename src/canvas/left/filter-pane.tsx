@@ -83,9 +83,9 @@ function facetQueryInspectorTabs(xml: string, key: string) {
   };
   const countXml = xml.replace(/(<view\b[^>]*\btype=")[^"]+("[^>]*>)/, "$1list-count$2");
   return [
-    { id: `${key}-sparql`, label: "SPARQL", query: compile(xml), filename: `${key}.sparql`, language: "sparql" as const },
+    { id: `${key}-sparql`, label: "SPARQL", query: { key: `${key}:values:${xml}`, resolve: () => compile(xml) }, filename: `${key}.sparql`, language: "sparql" as const },
     { id: `${key}-count-xml`, label: "List-count XML", query: countXml, filename: `${key}-list-count.xml`, language: "xml" as const },
-    { id: `${key}-count-sparql`, label: "List-count SPARQL", query: compile(countXml), filename: `${key}-list-count.sparql`, language: "sparql" as const },
+    { id: `${key}-count-sparql`, label: "List-count SPARQL", query: { key: `${key}:count:${countXml}`, resolve: () => compile(countXml) }, filename: `${key}-list-count.sparql`, language: "sparql" as const },
   ];
 }
 

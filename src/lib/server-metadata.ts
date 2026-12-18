@@ -484,8 +484,8 @@ export async function discoverWikibaseLabelServiceCapability(endpoint: string, s
     "} LIMIT 1",
   ].join("\n");
   try {
-    await select(endpoint, query, signal, transport, requestTimeoutMs);
-    return true;
+    const result = await select(endpoint, query, signal, transport, requestTimeoutMs);
+    return Boolean(result.results?.bindings?.some(row => typeof row.label?.value === "string" && row.label.value.trim()));
   } catch (error) {
     if (signal?.aborted) throw error;
     return false;

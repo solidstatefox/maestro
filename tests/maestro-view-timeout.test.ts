@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveFctRequestTimeout, readMaestroWidgetTimeouts, writeMaestroWidgetTimeouts, timeoutCategoryForSource } from '../src/lib/maestro-query-timeouts';
-import { buildGraphServerRequestUrl } from '../src/lib/personal-sparql';
+import { buildGraphServerRequestUrl, getSeedFctEndpoints } from '../src/lib/personal-sparql';
 import { compileFctXmlToSparql } from '../src/lib/fct-sparql-translator';
 import { buildSynsetQuery, SYNSET_SETTINGS } from '../src/lib/property-synset-query';
 import type { FctQueryTree } from '../src/lib/fct-query';
@@ -93,17 +93,33 @@ test('both browser transport paths resolve before dispatch, with cache separatio
 });
 
 
-test('Wikidata URL parameter builders use the Sheet timeout and ICU seconds formatter only',async()=>{
+test('RDF URL builders resolve Sheet timeout sources and ICU NumberFormat for both Wikidata endpoints',async()=>{
  const wikidata='https://query-next.wikidata.org/sparql';
  const scholarly='https://query-scholarly-next.wikidata.org/sparql';
- const noSheet=await buildGraphServerRequestUrl(wikidata);
- assert.equal(noSheet.searchParams.has('timeout'),false);
- const fromSheet=await buildGraphServerRequestUrl(wikidata,45000);
- assert.equal(fromSheet.searchParams.get('timeout'),'45s');
- const scholarlyFromSheet=await buildGraphServerRequestUrl(scholarly,23000);
- assert.equal(scholarlyFromSheet.searchParams.get('timeout'),'23s');
- const zero=await buildGraphServerRequestUrl(wikidata,0);
- assert.equal(zero.searchParams.has('timeout'),false);
+ const endpoints=await getSeedFctEndpoints();
+ for(const endpoint of [wikidata,scholarly]){
+  const mapping=endpoints.find(item=>item.url===endpoint)?.urlParameters?.mappings.find(item=>item.variable==='timeout');
+  assert.ok(mapping);
+  assert.equal(mapping.source,'urn:maestro:component:sheet:timeouts');
+  assert.equal(mapping.formatter,'gttp://ggg.maestro.ecosys/ns/icu#NumberFormat');
+  assert.equal(mapping.sourceUnit,'http://qudt.org/vocab/unit/MilliSEC');
+  assert.equal(mapping.quantityUnit,'http://qudt.org/vocab/unit/SEC');
+  assert.equal('defaultValue' in mapping,false);
+  const noSheet=await buildGraphServerRequestUrl(endpoint);
+  assert.equal(noSheet.searchParams.has('timeout'),false);
+  const fromSheet=await buildGraphServerRequestUrl(endpoint,45000);
+  assert.equal(fromSheet.searchParams.get('timeout'),'45s');
+  const fractional=await buildGraphServerRequestUrl(endpoint,1500);
+  assert.equal(fractional.searchParams.get('timeout'),'1.5s');
+  const zero=await buildGraphServerRequestUrl(endpoint,0);
+  assert.equal(zero.searchParams.has('timeout'),false);
+  const override=await buildGraphServerRequestUrl(endpoint,45000,{timeout:'12s'});
+  assert.equal(override.searchParams.get('timeout'),'12s');
+  const explicit=await buildGraphServerRequestUrl(endpoint,45000);
+  explicit.searchParams.set('timeout','9s');
+  const preserved=await buildGraphServerRequestUrl(explicit.toString(),45000);
+  assert.equal(preserved.searchParams.get('timeout'),'9s');
+ }
 });
 
 test('left-pane Sheet timeout categories are selected by widget request source',()=>{

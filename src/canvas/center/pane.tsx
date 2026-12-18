@@ -289,8 +289,8 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
   return (
 <CenterPaneFrame defaultSize={workspaceTab === "browse" ? 45 : 75}>
             <CenterPaneBody paneRef={centralPaneRef}>
-              <div className="shrink-0 border-b px-3 py-1 text-[10px] text-muted-foreground" aria-label="Maestro build stamp">
-                Maestro v0.1.0 · hardcoded 2026-12-18 11:40:57 -05:00
+              <div className="shrink-0 border-b px-3 py-1 text-[10px] text-muted-foreground" aria-label="Maestro version">
+                Maestro · 2026-12-18 11:40:57 -05:00
               </div>
               <div className={`group/header shrink-0 border-b px-3 pb-3 pt-0 ${centralTab === "chat" || workspaceTab !== "browse" ? "hidden" : ""}`}>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-2 text-sm">

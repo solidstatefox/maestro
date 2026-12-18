@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/dbe7ede2371fd4c08f0b0f179d91b93c5294f2ae/canvas/controllers> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/939eddc60caf9846170a40b46a9f44a45338b67e/canvas/controllers> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/controllers" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/dbe7ede2371fd4c08f0b0f179d91b93c5294f2ae/canvas/controllers> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/dbe7ede2371fd4c08f0b0f179d91b93c5294f2ae> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/939eddc60caf9846170a40b46a9f44a45338b67e/canvas/controllers> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/939eddc60caf9846170a40b46a9f44a45338b67e> .
 
-<https://maestro.openlinksw.com/source/file/dbe7ede2371fd4c08f0b0f179d91b93c5294f2ae/src/canvas/controllers/authentication.ts> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/939eddc60caf9846170a40b46a9f44a45338b67e/src/canvas/controllers/authentication.ts> a schema:SoftwareSourceCode ;
   schema:name "authentication.ts" ;
   maestro:sourcePath "src/canvas/controllers/authentication.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/dbe7ede2371fd4c08f0b0f179d91b93c5294f2ae> ;
-  maestro:sha256 "7db8915187078c1677ab8405b054c0b242516add27190b10f01b861ec0c137ec" ;
-  maestro:byteLength "16508"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "287"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/dbe7ede2371fd4c08f0b0f179d91b93c5294f2ae/canvas/controllers> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/939eddc60caf9846170a40b46a9f44a45338b67e> ;
+  maestro:sha256 "5da52307c52732a61b47c5fbf3872489a6c7910d36349bf8b3d0dd228ac673b3" ;
+  maestro:byteLength "19062"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "315"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/939eddc60caf9846170a40b46a9f44a45338b67e/canvas/controllers> .
 
-<https://maestro.openlinksw.com/source/directory/dbe7ede2371fd4c08f0b0f179d91b93c5294f2ae/canvas/controllers> prov:hadMember <https://maestro.openlinksw.com/source/file/dbe7ede2371fd4c08f0b0f179d91b93c5294f2ae/src/canvas/controllers/authentication.ts> .
+<https://maestro.openlinksw.com/source/directory/939eddc60caf9846170a40b46a9f44a45338b67e/canvas/controllers> prov:hadMember <https://maestro.openlinksw.com/source/file/939eddc60caf9846170a40b46a9f44a45338b67e/src/canvas/controllers/authentication.ts> .

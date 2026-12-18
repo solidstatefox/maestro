@@ -342,7 +342,7 @@ export async function readSessionHydration(session:PersonalAuthSession):Promise<
       !Array.isArray(snapshot.servers) || !snapshot.servers.every(row=>typeof row?.uri==="string" && typeof row?.url==="string" && typeof row?.label==="string" && typeof row?.description==="string" && typeof row?.isPersonal==="boolean" && validServerUrlParameters(row?.urlParameters)) ||
       (snapshot.buttons!==undefined && (!Array.isArray(snapshot.buttons) || !snapshot.buttons.every(row=>[row?.uri,row?.action,row?.icon,row?.tooltip,row?.url].every(value=>typeof value==="string")))) ||
       (snapshot.seedManifestEtag!==undefined && (typeof snapshot.seedManifestEtag!=="string" || !/^"sha256-[0-9a-f]{64}"$/.test(snapshot.seedManifestEtag))) ||
-      (snapshot.seedGraphRevisions!==undefined && (!snapshot.seedGraphRevisions || typeof snapshot.seedGraphRevisions!=="object" || Object.values(snapshot.seedGraphRevisions).some(value=>typeof value!=="string" || !/^[a-f0-9]{64}$/.test(value))))))
+      (snapshot.seedGraphRevisions!==undefined && (!snapshot.seedGraphRevisions || typeof snapshot.seedGraphRevisions!=="object" || Array.isArray(snapshot.seedGraphRevisions) || Object.values(snapshot.seedGraphRevisions).some(value=>typeof value!=="string" || !/^[a-f0-9]{64}$/.test(value))))))
     return {httpOutcome:record.httpOutcome};
   return {snapshot,httpOutcome:record.httpOutcome};
 }

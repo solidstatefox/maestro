@@ -782,7 +782,7 @@ function validateGraphServerMetadata(metadata: GraphServerMetadata, endpoint: st
       typeof metadata.software.buildDate !== "string" ||
       (metadata.software.build !== undefined && typeof metadata.software.build !== "string") ||
       (!metadata.compilerCapabilities || (
-        !["iriRank","bifContains","bifVector","bifSearchExcerpt","customInferenceRuleSets"].every(key => typeof metadata.compilerCapabilities?.[key as keyof GraphServerCompilerCapabilities] === "boolean") ||
+        !["iriRank","bifContains","bifVector","bifSearchExcerpt","customInferenceRuleSets","wikibaseLabelService"].every(key => typeof metadata.compilerCapabilities?.[key as keyof GraphServerCompilerCapabilities] === "boolean") ||
         !["inferenceRuleSets","sameAsValues","ifpValues","spongerModes","spongerOnModes"].every(key => Array.isArray(metadata.compilerCapabilities?.[key as keyof GraphServerCompilerCapabilities]))
       )) ||
       metadata.reasoning?.complete !== true || !Array.isArray(metadata.reasoning.inferenceRuleSets) || !Array.isArray(metadata.reasoning.sameAsValues) || !Array.isArray(metadata.reasoning.ifpValues) || !Array.isArray(metadata.reasoning.spongerModes) || typeof metadata.bif?.complete !== "boolean" || !Array.isArray(metadata.bif.functions) ||

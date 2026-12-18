@@ -429,7 +429,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                                 <Tooltip><TooltipTrigger render={<button
                                   type="button"
                                   about={uri}
-                                  className={`cursor-pointer text-left text-sm font-semibold underline-offset-2 hover:underline ${facetHoverPreview?.kind === "facet" && facetHoverPreview.uri === uri && facetHoverPreview.direction === "reverse" ? "text-purple-700 dark:text-purple-300" : ""}`
+                                  className={`cursor-pointer text-left text-sm font-semibold underline-offset-2 hover:underline ${facetHoverPreview?.kind === "facet" && facetHoverPreview.uri === uri && facetHoverPreview.direction === "reverse" ? "text-purple-700 dark:text-purple-300" : ""}`}
                                   onMouseEnter={() => beginFacetHoverPreview(uri, "reverse", label.trim(), "personal")}
                                   onMouseLeave={clearTutorialPreview}
                                   onClick={() => navigateToPropertyPath(roleNode.id)}

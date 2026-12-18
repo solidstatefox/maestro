@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { restoreDigestSession, disconnectDigestSession, ensureDigestSession, subscribeDigestSessionChanges, requestDigestPersistence, withSessionInitializationLock, readSessionHydration, commitSessionSnapshot, restoredDigestSession } from "@/lib/client-digest-session";
 import { type PersonalInitialization, type PersonalInitializationController } from "@/lib/app-lifecycle/personal-initialization-machine";
-import { refreshAuthBootstrap, hydrateAuthBootstrap } from "@/lib/client-auth-bootstrap";
+import { refreshAuthBootstrap, hydrateAuthBootstrap, markAuthBootstrapVerified } from "@/lib/client-auth-bootstrap";
 import { loadMaestroKinds, resetMaestroKinds, restoreSessionKinds, currentSessionKinds } from "@/lib/client-kinds";
 import { listPersonalGraphServers, asEndpointOption, PERSONAL_SERVERS_CHANGED } from "@/lib/client-personal-graph-servers";
 import { rememberPersonalGraphServers } from "@/lib/graph-server-startup";
@@ -185,9 +185,9 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     let cacheHydrationFailed=false;
     if(saved.snapshot){
       try{
-        hydrateAuthBootstrap(session,saved.snapshot.bindings,saved.snapshot.buttons);
+        hydrateAuthBootstrap(session,saved.snapshot.bindings,saved.snapshot.buttons,false);
         const base=graphForPrefix(session.graphPrefix);
-        restoreSessionKinds(`${base}@${personalWriteEndpoint(session)}`,base,saved.snapshot.kinds);
+        restoreSessionKinds(`${base}@${personalWriteEndpoint(session)}`,base,saved.snapshot.kinds,false);
         const projected=saved.snapshot.servers.map(asEndpointOption);
         deps.setManagedEndpoints(projected);
         rememberPersonalGraphServers(session.graphStore,session.username??"",projected);
@@ -218,7 +218,7 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
       plan?Promise.resolve(plan):preparePersonalSeed(session.graphPrefix,attempt.signal),
     ]);
     if(attempt.signal.aborted)return false;
-    browserLog.info("session.reconcile.started",{requestId,manifestUnchanged:manifest.notModified,elapsedMs:Math.round(performance.now()-lifecycleStarted)});
+    browserLog.info("session.reconcile.started",{requestId,manifestUnchanged:manifest.notModified,elapsedMs:Date.now()-lifecycleStarted});
     // Seed and each authoritative projection reconcile independently.
     const [seed,completeBindings,refreshedKinds,entries]=await Promise.all([
       seedPersonalGraphs(attempt.signal,seedPlan,bindings,"personal-initialization",undefined,saved.snapshot?.seedGraphRevisions??{}).catch(error=>{throw new Error("Graph seed: "+(error instanceof Error?error.message:String(error)));}),
@@ -242,7 +242,8 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     const changedLists=bindingsChanged||kindsChanged||serversChanged;
     // Retain each cached projection unless its authenticated source digest changed.
     if(bindingsChanged)hydrateAuthBootstrap(session,completeBindings);
-    if(kindsChanged)restoreSessionKinds(`${graphForPrefix(session.graphPrefix)}@${personalWriteEndpoint(session)}`,graphForPrefix(session.graphPrefix),kinds);
+    else markAuthBootstrapVerified(session);
+    restoreSessionKinds(`${graphForPrefix(session.graphPrefix)}@${personalWriteEndpoint(session)}`,graphForPrefix(session.graphPrefix),kinds,true);
     if(serversChanged){
       const projected=entries.map(asEndpointOption);
       deps.setManagedEndpoints(projected);
@@ -255,15 +256,15 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
       await commitSessionSnapshot(session,{bindings:completeBindings,kinds,servers:entries,completedAt:Date.now(),seedRevision:seed.revision,
         seedManifestEtag:manifest.etag,seedGraphRevisions},attempt.signal);
     }
-    // A changed list updates only its own projection; graph imports remain
-    // governed exclusively by the distributed graph-seed digest.
+    // Cached bootstrap approvals and Kinds are promoted only after their
+    // authenticated refresh succeeds; graph writes use the file-backed manifest.
     if(attempt.signal.aborted)return false;
     verifiedSeedRevisions.set(session,seed.revision);
     deps.setPersonalPoliciesReady(true);
     browserLog.info("session.reconcile.ready",{requestId,elapsedMs:Math.round(performance.now()-lifecycleStarted),seededGraphs:seed.changedGraphs.length,changedLists});
   }catch(error){
     if(attempt.signal.aborted)return false;
-    browserLog.error("session.reconcile.failed",{elapsedMs:Math.round(performance.now()-lifecycleStarted),errorName:error instanceof Error?error.name:"UnknownError"});
+    browserLog.error("session.reconcile.failed",{requestId,elapsedMs:Date.now()-lifecycleStarted,errorName:error instanceof Error?error.name:"UnknownError"});
     deps.setPersonalPoliciesSeedError(error instanceof Error?error.message:"Personal store initialization failed.");
     deps.setPersonalPoliciesReady(false);
     throw error;

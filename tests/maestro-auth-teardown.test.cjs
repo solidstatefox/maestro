@@ -365,7 +365,7 @@ test('Connect proxy returns challenge metadata and sends the actual authenticate
     assert.equal(init.method,'POST');
     assert.equal(init.redirect,'manual');
     assert.equal(init.cache,'no-store');
-    assert.equal(new URLSearchParams(init.body).get('query'),init.headers.Authorization?bootstrapQuery:'ASK {}');
+    assert.equal(new URLSearchParams(init.body).get('query'),init.headers.get('Authorization')?bootstrapQuery:'ASK {}');
     assert.ok(!JSON.stringify(init.headers).includes(identity.ha1));
   }
   assert.equal(challenge.calls[0].init.headers.Authorization,undefined);

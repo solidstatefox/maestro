@@ -2,7 +2,8 @@
  * No language choice is ever written into FCT XML or a second persistent store. */
 export const MAESTRO_LANG_PARAM = "lang";
 export const MAESTRO_LANGUAGE_CHANGED = "maestro:language-url-changed";
-// No preference is the initial state; language filtering is opt-in.\nlet sheetLanguage = "all";
+// No preference is the initial state; language filtering is opt-in.
+let sheetLanguage = "all";
 
 export function validMaestroLanguage(raw: string | null | undefined): string | null {
   if (!raw) return null;

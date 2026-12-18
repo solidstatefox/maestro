@@ -9,7 +9,7 @@ import type { FctResult } from "@/canvas/utils/fct-response";
  * supported for other consumers, independently of this facet decoder. */
 export function decodeFctFacetGroupRows(
   rows: readonly FctResult[],
-  labelForUri: (uri: string) => string,
+  _labelForUri: (uri: string) => string,
   populationCount: number | null,
 ): FctResult[] {
   return rows.filter(row => (row.columns?.length ?? 0) >= 2).map(row => {
@@ -25,7 +25,7 @@ export function decodeFctFacetGroupRows(
     return {
       ...row, uri: value.value, termType: value.termType ?? "literal",
       datatype: value.datatype, lang: value.lang,
-      title: value.label || (value.termType === "uri" ? labelForUri(value.value) : value.value),
+      ...((value.label || (value.termType !== "uri" ? value.value : "")) ? { title: value.label || value.value } : {}),
       columns: [value, count],
     };
   });
@@ -83,7 +83,7 @@ export function decodeSparqlAggregateGroupRows(
     return {
       uri: term.value, termType, ...(datatype ? { datatype } : {}),
       ...(lang ? { lang } : {}),
-      title: termType === "uri" ? labelForUri(term.value) : term.value,
+      ...(termType === "uri" ? {} : { title: term.value }),
       matches: [], columns: [valueColumn, countColumn],
     } as FctResult;
   });

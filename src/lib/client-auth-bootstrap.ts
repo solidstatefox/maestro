@@ -66,7 +66,7 @@ export async function replaceBootstrapButtons(session:PersonalAuthSession,button
   latest={...latest,buttons};
   window.dispatchEvent(new Event("maestro:auth-bootstrap-updated"));
 }
-export function currentBootstrapPerspectiveSnapshot() { return latest; }
+export function currentBootstrapPerspectiveSnapshot() { return latest?.verified ? latest : null; }
 export function emptyBootstrapPerspectiveSnapshot() { return null; }
 export function selectBootstrapPerspectives(snapshot:ReturnType<typeof currentBootstrapPerspectiveSnapshot>,session:PersonalAuthSession|null|undefined):BootstrapPerspective[] {
   return session&&snapshot?.verified&&snapshot.identity===identityOf(session)?snapshot.perspectives:EMPTY_PERSPECTIVES;

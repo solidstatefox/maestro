@@ -364,14 +364,14 @@ async function changeSavedSession(session:PersonalAuthSession,change:(record:Sav
     tx.onabort=tx.onerror=event=>{signal?.removeEventListener("abort",abort);reject(transactionFailure("Could not persist personal user session.",tx,event));};
   }));
 }
-export async function commitSessionSnapshot(session:PersonalAuthSession,snapshot:SessionSnapshot,signal:AbortSignal):Promise<void>{
+export async function commitSessionSnapshot(session:PersonalAuthSession,snapshot:SessionSnapshot,signal:AbortSignal,options:{replaceSeedGraphRevisions?:boolean}={}):Promise<void>{
   // A saved seed snapshot is only a comparison baseline. Current lists must
   // have been re-read before their digests are accepted as the new baseline.
   const verified=await withSeedListDigests(snapshot);
   signal.throwIfAborted();
   await changeSavedSession(session,record=>({
     ...record,
-    snapshot:{...verified,seedGraphRevisions:{...(record.snapshot?.seedGraphRevisions??{}),...(verified.seedGraphRevisions??{})}},
+    snapshot:{...verified,seedGraphRevisions:options.replaceSeedGraphRevisions?(verified.seedGraphRevisions??{}):{...(record.snapshot?.seedGraphRevisions??{}),...(verified.seedGraphRevisions??{})}},
   }),signal);
   notifySessionChanged("snapshot");
 }

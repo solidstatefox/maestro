@@ -35,43 +35,45 @@ test('cancelling an old personal seed attempt does not contaminate another attem
   const a = new AbortController(), b = new AbortController();
   let firstRead;
   const firstStarted = new Promise(resolve => { firstRead = resolve; });
-  let reads = 0;
+  let writes = 0;
   const constants = {exports:{}};
   new Function("module","exports",ts.transpileModule(fs.readFileSync("src/constants.ts","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(constants,constants.exports);
   const imports = {
     "../constants":constants.exports,
-    '@/lib/constants/graphs': { GRAPH:{},resolveGraph:()=>graph },
-    '@/lib/client-personal-sparql': {
+    "@/constants":constants.exports,
+    "@/lib/constants/graphs": { GRAPH:{},resolveGraph:()=>graph },
+    "@/lib/client-personal-sparql": {
       personalContext:async()=>ctx,
-      selectPersonal:async (_query, _ctx, signal)=> {
-        reads++;
+      updatePersonal:async (_update, signal)=> {
+        writes++;
         if (signal === a.signal) {
           firstRead();
           await new Promise((_resolve,reject)=>signal.addEventListener('abort',()=>reject(new Error('old attempt aborted')),{once:true}));
         }
         signal?.throwIfAborted();
-        return [{graph:{type:'uri',value:graph},digest:{type:'literal',value:digest}}];
       },
-      updatePersonal:async()=>{throw new Error('No update expected for an unchanged digest');},
     },
-    '@/lib/status-machine-client': {invalidateClientStatusMachines:()=>{}},
-    '@/lib/bnode':{createBlankNodeLabelAllocator:()=>value=>value},
-    '@/lib/personal-status-vocabulary':{MUI_NS:'urn:mui:'},
-    '@/lib/personal-auth':{graphForPrefix:()=>ctx.base},
-    '@/lib/graph-seed-content-digest':{destinationSeedDigest:()=>digest},
+    "@/lib/status-machine-client": {invalidateClientStatusMachines:()=>{}},
+    "@/lib/bnode":{createBlankNodeLabelAllocator:()=>value=>value},
+    "@/lib/personal-status-vocabulary":{MUI_NS:'urn:mui:'},
+    "@/lib/personal-auth":{graphForPrefix:()=>ctx.base,loadPersonalAuthSession:async()=>ctx.session},
+    "@/lib/graph-seed-content-digest":{destinationSeedDigest:()=>digest},
+    "@/lib/client-digest-session":{readSessionHydration:async()=>({}),updateSessionSnapshot:async()=>{}},
+    "@/lib/service-client":{checkOpenApiSeedManifest:async()=>({notModified:true,etag:'"sha256-'+'b'.repeat(64)+'"'})},
   };
   const module = {exports:{}};
   vm.runInNewContext(sourceCode, {module,exports:module.exports,require:id=>{
     assert.ok(id in imports,`Unexpected import ${id}`);return imports[id];
   },AbortSignal,AbortController,TextEncoder,URL,crypto:require('node:crypto').webcrypto});
-  const plan={base:ctx.base,documents:[],desired:new Map([[graph,digest]]),query:'SELECT ?graph ?digest',revision:'r'};
+  const plan={base:ctx.base,documents:[],desired:new Map([[graph,digest]]),revision:'r'};
   const old=module.exports.seedPersonalGraphs(a.signal,plan);
   await firstStarted;
   const replacement=module.exports.seedPersonalGraphs(b.signal,plan);
   a.abort();
   await assert.rejects(old,/old attempt aborted/);
-  assert.deepEqual(JSON.parse(JSON.stringify(await replacement)),{revision:'r',changedGraphs:[]});
-  assert.equal(reads,2,'replacement must perform its own seed-digest read');
+  const result=await replacement;
+  assert.deepEqual(JSON.parse(JSON.stringify(result)),{revision:'r',changedGraphs:[graph],graphRevisions:{[graph]:digest}});
+  assert.equal(writes,2,'each attempt owns its own graph update');
 });
 
 test('modified TypeScript and TSX sources parse',()=>{

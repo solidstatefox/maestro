@@ -17,6 +17,11 @@ import { hydratePersonalHttpOutcome } from "@/lib/personal-session-hint";
 import { checkOpenApiSeedManifest } from "@/lib/service-client";
 import { browserLog } from "@/lib/maestro-client-logging";
 
+async function digestRows(rows:readonly unknown[]):Promise<string>{
+  const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(rows.map(row=>JSON.stringify(row)).sort().join("\\n")));
+  return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
+}
+
 /** Existing login dialog and XState user-session interfaces. */
 export function useAuthenticationState() {
   const [authSession, setAuthSession] = useState<PersonalAuthSession | null>(null);
@@ -180,7 +185,17 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     // independently sourced lists have been checked against the server.
     let cachedAvailable=false;
     let cacheHydrationFailed=false;
-    if(saved.snapshot){
+    if(saved.snapshot?.listDigests){
+      const cachedDigests={
+        bindings:await digestRows(saved.snapshot.bindings),
+        kinds:await digestRows(saved.snapshot.kinds),
+        servers:await digestRows(saved.snapshot.servers),
+      };
+      cacheHydrationFailed=cachedDigests.bindings!==saved.snapshot.listDigests.bindings ||
+        cachedDigests.kinds!==saved.snapshot.listDigests.kinds || cachedDigests.servers!==saved.snapshot.listDigests.servers;
+      if(cacheHydrationFailed)browserLog.warn("session.cache-integrity.failed",{requestId,errorName:"SnapshotDigestMismatch"});
+    }
+    if(saved.snapshot&&!cacheHydrationFailed){
       try{
         hydrateAuthBootstrap(session,saved.snapshot.bindings,saved.snapshot.buttons,false);
         const base=graphForPrefix(session.graphPrefix);
@@ -189,10 +204,10 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
         deps.setManagedEndpoints(projected);
         rememberPersonalGraphServers(session.graphStore,session.username??"",projected);
         cachedAvailable=true;
-      }catch{
-        // An older or malformed snapshot is not promoted to live policy state.
+      }catch(error){
         cacheHydrationFailed=true;
         resetMaestroKinds();
+        browserLog.warn("session.cache-hydration.failed",{requestId,errorName:error instanceof Error?error.name:"UnknownError"});
       }
     }
     try{
@@ -236,9 +251,9 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     const kinds=Array.isArray(refreshedKinds)?refreshedKinds:currentSessionKinds();
     const priorDigests=cacheHydrationFailed?undefined:saved.snapshot?.listDigests;
     const currentListDigests={
-      bindings:await (async()=>{const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(completeBindings.map(row=>JSON.stringify(row)).sort().join("\\n")));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");})(),
-      kinds:await (async()=>{const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(kinds.map(row=>JSON.stringify(row)).sort().join("\\n")));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");})(),
-      servers:await (async()=>{const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(entries.map(row=>JSON.stringify(row)).sort().join("\\n")));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");})(),
+      bindings:await digestRows(completeBindings),
+      kinds:await digestRows(kinds),
+      servers:await digestRows(entries),
     };
     // Compare independently; absent legacy digests are a forced snapshot upgrade.
     const bindingsChanged=!priorDigests || priorDigests.bindings!==currentListDigests.bindings;

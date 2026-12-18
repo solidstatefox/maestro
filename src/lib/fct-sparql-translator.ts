@@ -2881,34 +2881,66 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         }));
       const emittedFilter = languageFilter.filter((pattern): pattern is Extract<SparqlPattern, { kind: "filter" }> =>
         pattern.kind === "filter").map((pattern) => serializeExpression(pattern.expression, iriContext));
+      const describeNode = (node: XmlNode): Record<string, unknown> => ({
+        name: node.name, attributes: node.attributes, text: node.text,
+        namespaceBindings: node.namespaceBindings,
+        iriContext: node.iriContext,
+        children: node.children.map(describeNode),
+      });
       languageFilterTrace = JSON.stringify({
-        target: describeTerm(target), rootId, view, viewParent: viewParent?.name ?? null,
-        viewParentIsRoot: viewParent === root,
-        viewParentPath: (() => {
-          const path: string[] = [];
-          const visit = (node: XmlNode, ancestors: string[]): boolean => {
-            const label = node.name + (node.attributes.id ? "#" + node.attributes.id : "");
-            const next = [...ancestors, label];
-            if (node === viewParent) { path.push(...next); return true; }
-            return node.children.some(child => visit(child, next));
-          };
-          visit(root, []);
-          return path;
-        })(),
-        rootChildren: root.children.map(node => node.name + (node.attributes.id ? "#" + node.attributes.id : "")),
-        rootProperties,
-        selectedRootLanguageProperty: rootLanguageProperty
-          ? { id: rootLanguageProperty.attributes.id ?? "", iri: rootLanguageProperty.attributes.iri ?? "" } : null,
-        rootPropertyLanguageNode: rootLanguageProperty
-          ? { id: rootLanguageProperty.attributes.id ?? "", iri: rootLanguageProperty.attributes.iri ?? "" } : null,
-        fallbackLabelTriple: fallbackLabelTriple ? {
-          subject: describeTerm(fallbackLabelTriple.subject), predicate: describeTerm(fallbackLabelTriple.predicate),
-          object: describeTerm(fallbackLabelTriple.object),
-        } : null,
-        selectedLanguageValue: selectedLanguageValue ? describeTerm(selectedLanguageValue) : null,
-        languageFilterExpressions: emittedFilter,
-        languageFilterPatternCount: languageFilter.length,
-        preferredLanguage, viewLanguage: indexLanguage(viewNode, preferredLanguage),
+        diagnosticSchema: "maestro-fct-root-language-v3",
+        diagnosticPurpose: "Determine why the root LIST projection is ?a while its preferred-language filter must test the rdfs:label value ?i.",
+        sourceXml: xml,
+        compilerInputs: {
+          requestedView, graphOnly, countOnly, discoverGraph, countFreeFacet,
+          preferredLanguage, preserveScopeBindings, populationFirstFacetBenchmark,
+          observation: observation ? { facetId: observation.facetId, pageLength: observation.page.length } : null,
+          serverProfile: serverProfile ? { endpoint: serverProfile.endpoint, software: serverProfile.software } : null,
+        },
+        parsedRoot: describeNode(root),
+        parsedView: viewNode ? describeNode(viewNode) : null,
+        parsedViewParent: viewParent ? describeNode(viewParent) : null,
+        rootId, target: describeTerm(target),
+        compilerState: {
+          target: state.target ? describeTerm(state.target) : null,
+          targetParent: state.targetParent ? describeTerm(state.targetParent) : null,
+          focusParent: state.focusParent ?? null,
+          focusAncestors: state.focusAncestors?.map(describeTerm) ?? null,
+          next: state.next, bindingAliases: { ...bindingAliases },
+          relationBindings: [...state.relationBindings.entries()].map(([key, value]) => [key, describeTerm(value)]),
+          grouping: state.grouping.map(item => ({ subject: describeTerm(item.subject), predicate: item.predicate,
+            direction: item.direction, nodeId: item.nodeId })),
+        },
+        scope: {
+          constraints,
+          where,
+          rootWhereTriples: whereTriples,
+          rootChildren: root.children.map(node => node.name + (node.attributes.id ? "#" + node.attributes.id : "")),
+          rootProperties,
+        },
+        languageDecision: {
+          selectedRootLanguageProperty: rootLanguageProperty
+            ? { id: rootLanguageProperty.attributes.id ?? "", iri: rootLanguageProperty.attributes.iri ?? "" } : null,
+          selectedRootLanguagePropertyResolvedIri: rootLanguageProperty
+            ? iri(rootLanguageProperty.attributes.iri ?? "", rootLanguageProperty.iriContext) : null,
+          fallbackLabelTriple: fallbackLabelTriple ? {
+            subject: describeTerm(fallbackLabelTriple.subject), predicate: describeTerm(fallbackLabelTriple.predicate),
+            object: describeTerm(fallbackLabelTriple.object),
+          } : null,
+          usesRootFocusProperty, selectedLanguageValue: selectedLanguageValue ? describeTerm(selectedLanguageValue) : null,
+          languageFilterPatterns: languageFilter,
+          languageFilterExpressions: emittedFilter,
+          languageFilterPatternCount: languageFilter.length,
+          preferredLanguage, viewLanguage: indexLanguage(viewNode, preferredLanguage),
+          viewParent: viewParent?.name ?? null, viewParentIsRoot: viewParent === root,
+        },
+        projection: {
+          selectedTerm: describeTerm(target),
+          selectedExpression: termExpr(target),
+          expectedLanguageValueForThisInput: "?i",
+          expectedFilter: 'LANG(?i) = "en"',
+          actualFilterExpressions: emittedFilter,
+        },
       });
     }
     const valueLanguageWhere = graphTerm ? [{ kind: "graph", graph: graphTerm, patterns: [
@@ -3029,17 +3061,31 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
   };
 }
 
-/** The opening twenty words of Hamlet, attached only to target ?a's primary live query. */
-const LIVE_QUERY_HAMLET_COMMENT = "# Who's there? Nay, answer me: stand, and unfold yourself. Long live the King! Bernardo? He. You come most carefully upon";
-
-/** Add the target-a compiler trace without changing executable SPARQL. */
+/** Attach the complete target-a compiler decision record as a SPARQL comment. */
 export function annotateLiveQuerySparql(query: string, target: string, languageFilterTrace?: string): string {
   if (target !== "?a") return query;
   const source = query.trimEnd();
-  const diagnostic = languageFilterTrace
-    ? `${LIVE_QUERY_HAMLET_COMMENT} | FCT-LANG-TRACE ${languageFilterTrace}`
-    : LIVE_QUERY_HAMLET_COMMENT;
-  return source.endsWith(diagnostic) ? source : `${source}\n${diagnostic}`;
+  let diagnostic: string;
+  if (languageFilterTrace) {
+    try {
+      const trace = JSON.parse(languageFilterTrace) as Record<string, unknown>;
+      diagnostic = `# MAESTRO-FCT-DIAGNOSTIC ${JSON.stringify({
+        ...trace,
+        finalGeneratedSparqlBeforeDiagnostic: source,
+      })}`;
+    } catch (error) {
+      diagnostic = `# MAESTRO-FCT-DIAGNOSTIC-ERROR ${JSON.stringify({
+        error: String(error), rawTrace: languageFilterTrace, finalGeneratedSparqlBeforeDiagnostic: source,
+      })}`;
+    }
+  } else {
+    diagnostic = `# MAESTRO-FCT-DIAGNOSTIC-MISSING ${JSON.stringify({
+      diagnosticSchema: "maestro-fct-root-language-v3",
+      reason: "The live route received target ?a but the compiler returned no languageFilterTrace.",
+      target, finalGeneratedSparqlBeforeDiagnostic: source,
+    })}`;
+  }
+  return `${source}\n${diagnostic}`;
 }
 
 export type SparqlBindingTerm = { type: string; value: string; datatype?: string; "xml:lang"?: string };

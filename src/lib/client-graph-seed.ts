@@ -22,7 +22,6 @@ const PREFIX="/maestro-seed/";
 const BASE_PLACEHOLDER="https://seed.maestro.invalid/base";
 const MUI_PROVIDER=`${MUI_NS}Provider`;
 const RDF_TYPE="http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
-const BUILDER_NS="https://w3id.org/maestro/sparql-builder#";
 const enc=(value:string)=>value.replace(/[\u0000-\u0020<>"{}|^`\\]/g,char=>`\\u${char.charCodeAt(0).toString(16).toUpperCase().padStart(4,"0")}`);
 const iri=(value:string)=>`<${enc(value)}>`;
 function literal(term:Term):string {
@@ -300,12 +299,6 @@ export function managedSeedUpdates(plan:SeedPlan,graph:string){
   const desired=desiredSeedIndex(plan,graph);
   return {clear:`CLEAR GRAPH ${iri(graph)}`,inserts:seedDataUpdates(graph,replacementSeedUnits(desired))};
 }
-function planDeltaUpdates(graph:string,delta:SeedDelta){
-  const groundDeletes=seedDataUpdates(graph,"DELETE",delta.groundDeletes.map(t=>[t]));
-  const blankDeletes=delta.blankDeletes.map(slot=>`DELETE { GRAPH ${iri(graph)} { ${iri(slot.s.value)} ${iri(slot.p.value)} ?o } } WHERE { GRAPH ${iri(graph)} { ${iri(slot.s.value)} ${iri(slot.p.value)} ?o } FILTER(isBlank(?o)) }`);
-  const inserts=seedDataUpdates(graph,"INSERT",delta.insertUnits);
-  return {deletes:[...groundDeletes,...blankDeletes],inserts};
-}
 /** Initialization is serialized by the session actor. Seed freshness is a
  * client/server protocol decision: compare build-published per-graph revisions
  * persisted in this browser's session snapshot. Never query the graph store
@@ -325,7 +318,7 @@ export async function seedPersonalGraphs(signal?:AbortSignal,prepared?:SeedPlan,
   for(const graph of changed){
     signal.throwIfAborted();
     const desired=desiredSeedIndex(plan,graph);
-    operations.push({graph,inserts:seedDataUpdates(graph,"INSERT",replacementSeedUnits(desired))});
+    operations.push({graph,inserts:seedDataUpdates(graph,replacementSeedUnits(desired))});
   }
   const write=(update:string)=>updatePersonal(update,signal,undefined,"GraphSeed:Synchronize",ctx.session,authority,scope);
   for(const {graph,inserts} of operations){

@@ -8,7 +8,7 @@ import { ResultCardFixture } from "@/canvas/workspace-fixtures";
 import { DEFAULT_RECORD_TABLE, DEFAULT_RECORD_PROPERTY_CELL, DEFAULT_RECORD_VALUE_CELL, DEFAULT_RECORD_PROPERTY_BUTTON, DEFAULT_RECORD_VALUE_BUTTON } from "@/canvas/right/default-record-row-style";
 import { RDF_TYPE_URI } from "@/canvas/utils/query-controller";
 import type { ProviderResultRow } from "@/lib/provider-workspace-furniture";
-import { toLabel } from "@/lib/uri-labels";
+import { knownUriLabel, toLabel } from "@/lib/uri-labels";
 import type { FctResult, ScopeValue } from "@/canvas/utils/fct-response";
 import type { MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 type Preview = { kind: "record" | "facet"; label: string; direction: "forward" | "reverse" } | null;
@@ -63,6 +63,9 @@ export function BrowseResults({ results, seenUris, selectedUri, expandedUris, se
                 {!facetHoverPreview && results.map((item, index) => {
                   const isExpanded = expandedUris.has(item.uri);
                   const decoration = scoreByUri?.get(item.uri);
+                  const displayTitle = item.termType === "uri"
+                    ? (item.title && item.title !== item.uri ? item.title : knownUriLabel(item.uri) ?? toLabel(item.uri, "Class"))
+                    : item.title || item.uri;
                   const recordClasses = Array.from(new Set(
                     (item.scopeValues ?? [])
                       .filter((scopeValue) => scopeValue.property === RDF_TYPE_URI && scopeValue.direction === "forward")
@@ -110,7 +113,7 @@ export function BrowseResults({ results, seenUris, selectedUri, expandedUris, se
                         >
                           <span className={`flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm ${seenUris?.has(item.uri) ? "font-normal" : "font-medium"} cursor-pointer`}>
                             {decoration?.color && <span aria-hidden="true" className="inline-block size-2 rounded-full" style={{backgroundColor:decoration.color}} />}
-                            <span>{item.title || (item.termType === "uri" ? toLabel(item.uri, "Class") : item.uri)}</span>
+                            <span>{displayTitle}</span>
                           </span>
                           <span className="mt-1 block break-all text-xs text-muted-foreground">
                             {decoration?.blankNode ? `_:${decoration.blankNode.label}` : item.uri}

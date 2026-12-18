@@ -49,7 +49,9 @@ export function sparqlEditorUrl(executionAddr: string | undefined, query: string
   url.searchParams.delete("query");
   url.searchParams.delete("qtxt");
   url.hash = "";
-  url.searchParams.set("qtxt", query);
+  // Use the standard SPARQL Protocol GET parameter. qtxt is a Virtuoso UI
+  // convention and is not understood by endpoints such as Wikidata WDQS.
+  url.searchParams.set("query", query);
   // The default dataset graph is part of the same execution address.
   // $ALL$ is Maestro's unbound FCT graph sentinel, not an RDF graph IRI.
   // Never submit it as a default dataset graph to Virtuoso's query editor.

@@ -30,7 +30,8 @@ test('startup and Connect use one IndexedDB user-session restoration path; dialo
   const directory = controller.indexOf('await listPersonalGraphServers(attempt.signal,"personal-initialization")');
   assert.ok(directory >= 0 && directory < controller.indexOf('deps.setPersonalPoliciesReady(true)'));
   assert.match(controller,/handleLoginSubmit: async[\s\S]*?event\.preventDefault\(\)/);
-  assert.match(controller,/await preparePersonalSeed\([\s\S]*?await ensureDigestSession\([\s\S]*?initializeUserSession\(deps,attempt,plan\)/);
+  assert.match(controller,/await ensureDigestSession\([\s\S]*?initializeUserSession\(deps,attempt\)/);
+  assert.match(controller,/checkOpenApiSeedManifest\([\s\S]*?await preparePersonalSeed\(/);
   assert.match(controller,/controller\.run\("restore",attempt=>restoreUserSession\(deps,attempt\)\)/);
   assert.doesNotMatch(controller,/setLoginDialogOpen\(true\)/);
   assert.match(controller,/Promise\.all\(\[[\s\S]*seedPersonalGraphs\([\s\S]*refreshAuthBootstrap\(/);
@@ -241,7 +242,7 @@ test('URL load and Connect invoke the same restoration and graph hydration routi
   calls.length=0;
   const action=controller.createAuthenticationActions({...deps,personalInitialization:initialization});
   await action.handleLoginSubmit({preventDefault(){calls.push('preventDefault');}});
-  assert.deepEqual(calls,['preventDefault','prepare','ensure','restore','loading','session','seed','bootstrap','kinds','directory','builder','hydrate','restore kinds','commit','ready']);
+  assert.deepEqual(calls,['preventDefault','ensure','restore','loading','session','prepare','seed','bootstrap','kinds','directory','builder','hydrate','restore kinds','commit','ready']);
   calls.length=0;
   controller.useAuthenticationSessionLifecycle(deps,initialization);
   await new Promise(resolve=>setImmediate(resolve));
@@ -261,7 +262,7 @@ test('URL load and Connect invoke the same restoration and graph hydration routi
   calls.length=0;
   await action.handleLoginSubmit({preventDefault(){calls.push('preventDefault');}});
   assert.match(actorError?.message??'',/Graph seed: seed failed/,'Connect must reject its invoked task, not resolve false');
-  assert.deepEqual(calls,['preventDefault','prepare','ensure','restore','loading','session','hydrate cached','restore kinds','seed','loading']);
+  assert.deepEqual(calls,['preventDefault','ensure','restore','loading','session','hydrate cached','restore kinds','prepare','seed','loading']);
 });
 test('installed devfans acquires the initial Digest challenge and generates the first verified nonce count',async()=>{
   const library=await import('digest-fetch');

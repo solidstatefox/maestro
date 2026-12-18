@@ -158,7 +158,7 @@ export async function restoreUserSession(deps:AuthenticationLifecycleDependencie
 async function initializeUserSession(deps:AuthenticationLifecycleDependencies,attempt:PersonalInitialization,plan?:SeedPlan,bindings?:PersonalRows):Promise<boolean> {
   const session=await restoreDigestSession(attempt.signal);
   if(attempt.signal.aborted)return false;
-  if(!session){deps.setAuthRestoreComplete(true);return false;}
+  if(!session){deps.setPersonalPoliciesCached?.(false);deps.setAuthRestoreComplete(true);return false;}
   resetMaestroKinds();
   deps.setPersonalPoliciesReady(false);
   deps.setPersonalPoliciesCached?.(false);
@@ -281,7 +281,7 @@ export function useAuthenticationSessionLifecycle(deps:AuthenticationLifecycleDe
         disconnectDigestSession();resetMaestroKinds();
         if(attempt.signal.aborted)return false;
         deps.setAuthSession(null);
-        deps.setPersonalPoliciesReady(false);deps.setPersonalPoliciesSeedError("");
+        deps.setPersonalPoliciesReady(false);deps.setPersonalPoliciesCached?.(false);deps.setPersonalPoliciesSeedError("");
         deps.setManagedEndpoints([]);deps.setPersonalSparqlEndpoint("");
         const restored=await restoreUserSession(deps,attempt);
         if(restored && !attempt.signal.aborted)deps.setLoginDialogOpen(false);

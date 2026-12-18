@@ -32,7 +32,7 @@ function fixture({failRead=false,failWrite=false,failManagedDelete=false,wrongTe
   '@/constants':load('src/constants.ts'),
   '@/lib/constants/graphs':{GRAPH:registry,resolveGraph:(k,b)=>b+'/'+k},
   '@/lib/client-personal-sparql':{personalContext:async()=>ctx,
-   selectPersonal:async(query,context,signal,source,authority,scope)=>{assert.equal(context,ctx);signal?.throwIfAborted();assert.match(query,/SELECT \\?s \\?p \\?o \\?total/);calls.push(source);return [{total:{type:'literal',value:'0'}}];},
+   selectPersonal:async(query,context,signal,source,authority,scope)=>{assert.equal(context,ctx);signal?.throwIfAborted();assert.match(query,/SELECT \?s \?p \?o \?total/);calls.push(source);return [{total:{type:'literal',value:'0'}}];},
    updatePersonal:async(update,signal,_bookmark,source,expectedSession,authority,scope)=>{assert.ok(["personal-initialization","view"].includes(authority));if(authority==="view")assert.deepEqual(scope,{tab:"view",ribbon:"perspectives:gttp://ggg.maestro.ui/provider/resemblance"});assert.equal(expectedSession,session);signal?.throwIfAborted();calls.push(source);writes.push(update);const inspected=guard.inspectPersonalUpdateGraphs(update);assert.ok(!inspected.hasImplicitGraph);assert.ok(inspected.graphs.every(g=>g===graph));assert.ok(guard.hasExplicitPersonalUpdateTemplates(inspected.structure));if(update.startsWith('CLEAR GRAPH'))assert.match(update,/^CLEAR GRAPH <.*>$/);if(failWrite)throw Error('write failed');if(failManagedDelete&&update.startsWith('DELETE'))throw Error('Personal SPARQL HTTP 401');}
   },
   '@/lib/status-machine-client':{invalidateClientStatusMachines:()=>invalidations++},

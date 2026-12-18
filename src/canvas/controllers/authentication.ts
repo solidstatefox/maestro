@@ -210,14 +210,14 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     if(attempt.signal.aborted)return false;
     // These server-originated projections are independent; refresh them
     // concurrently instead of serializing several full graph-server reads.
-    const [completeBindings,,entries]=await Promise.all([
-      refreshAuthBootstrap(session,attempt.signal).catch(error=>{throw new Error(`Bootstrap: ${error instanceof Error?error.message:String(error)}`);}),
-      loadMaestroKinds(attempt.signal,"personal-initialization").catch(error=>{throw new Error(`Kinds: ${error instanceof Error?error.message:String(error)}`);}),
+    const [completeBindings,refreshedKinds,entries]=await Promise.all([
+      refreshAuthBootstrap(session,attempt.signal,{apply:false}).catch(error=>{throw new Error(`Bootstrap: ${error instanceof Error?error.message:String(error)}`);}),
+      loadMaestroKinds(attempt.signal,"personal-initialization",{apply:false}).catch(error=>{throw new Error(`Kinds: ${error instanceof Error?error.message:String(error)}`);}),
       listPersonalGraphServers(attempt.signal,"personal-initialization").catch(error=>{throw new Error(`Personal graph directory: ${error instanceof Error?error.message:String(error)}`);}),
       hydrateSparqlBuilderCatalogue(attempt.signal).catch(error=>{throw new Error(`SPARQL builder catalogue: ${error instanceof Error?error.message:String(error)}`);}),
     ]);
     if(attempt.signal.aborted)return false;
-    const kinds=currentSessionKinds();
+    const kinds=Array.isArray(refreshedKinds)?refreshedKinds:currentSessionKinds();
     const priorDigests=saved.snapshot?.listDigests;
     const currentListDigests={
       bindings:await (async()=>{const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(completeBindings.map(row=>JSON.stringify(row)).sort().join("\\n")));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");})(),
@@ -225,16 +225,24 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
       servers:await (async()=>{const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(entries.map(row=>JSON.stringify(row)).sort().join("\\n")));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");})(),
     };
     // Compare independently; absent legacy digests are a forced snapshot upgrade.
-    const changedLists=!priorDigests || (["bindings","kinds","servers"] as const).some(key=>priorDigests[key]!==currentListDigests[key]);
+    const bindingsChanged=!priorDigests || priorDigests.bindings!==currentListDigests.bindings;
+    const kindsChanged=!priorDigests || priorDigests.kinds!==currentListDigests.kinds;
+    const serversChanged=!priorDigests || priorDigests.servers!==currentListDigests.servers;
+    const changedLists=bindingsChanged||kindsChanged||serversChanged;
+    // Retain each cached projection unless its authenticated source digest changed.
+    if(bindingsChanged)hydrateAuthBootstrap(session,completeBindings);
+    if(kindsChanged)restoreSessionKinds(`${graphForPrefix(session.graphPrefix)}@${personalWriteEndpoint(session)}`,graphForPrefix(session.graphPrefix),kinds);
+    if(serversChanged){
+      const projected=entries.map(asEndpointOption);
+      deps.setManagedEndpoints(projected);
+      rememberPersonalGraphServers(session.graphStore,session.username??"",projected);
+    }
     if(changedLists || saved.snapshot?.seedRevision!==seed.revision){
       await commitSessionSnapshot(session,{bindings:completeBindings,kinds,servers:entries,completedAt:Date.now(),seedRevision:seed.revision},attempt.signal);
     }
     // A changed list updates only its own projection; graph imports remain
     // governed exclusively by the distributed graph-seed digest.
     if(attempt.signal.aborted)return false;
-    const projected=entries.map(asEndpointOption);
-    deps.setManagedEndpoints(projected);
-    rememberPersonalGraphServers(session.graphStore,session.username??"",projected);
     verifiedSeedRevisions.set(session,seed.revision);
     deps.setPersonalPoliciesReady(true);
   }catch(error){

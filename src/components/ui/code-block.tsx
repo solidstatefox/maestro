@@ -94,10 +94,15 @@ export function CodeBlock({
   const { visualTheme } = useMaestroVisualTheme();
   const nexusTheme = visualTheme === "nexus";
   const lightTheme = resolvedColorMode === "light";
-  const editorUrl = useMemo(() => language.trim().toLowerCase() === "sparql"
-    ? sparqlEditorUrl(executionAddr, code) : null, [executionAddr, language, code]);
   const [wrap, setWrap] = useState(false);
   const [urlBuilderRequest, setUrlBuilderRequest] = useState<{ url?: string; source: "network" | "cache" } | null>(null);
+  useEffect(() => {
+    setUrlBuilderRequest(getUrlBuilderRequest());
+    return subscribeUrlBuilderRequest(setUrlBuilderRequest);
+  }, []);
+  const editorUrl = useMemo(() => language.trim().toLowerCase() === "sparql"
+    ? sparqlEditorUrl(executionAddr, code, urlBuilderRequest?.source === "network" ? urlBuilderRequest.url : undefined)
+    : null, [executionAddr, language, code, urlBuilderRequest]);
   const editorHost = useRef<HTMLDivElement | null>(null);
   const editorView = useRef<EditorView | null>(null);
   const wrapCompartment = useMemo(() => new Compartment(), []);

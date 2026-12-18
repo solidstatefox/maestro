@@ -2635,9 +2635,10 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         ...(searchText && textPatterns ? [termExpr(privateVariable("text_value")),termExpr(privateVariable("text_predicate"))] : [])] } : {}),
       limit, offset });
   } else if (view === FCT_VIEW_TYPES.LIST_STATUS) {
+    // Status is a resource-only projection; language eligibility is irrelevant.
     const focusWhere = graphTerm
-      ? [{kind:"graph" as const,graph:graphTerm,patterns:[...where,...preferredValueLanguageFilter(target,viewNode,viewParent, preferredLanguage)]}]
-      : [...where,...preferredValueLanguageFilter(target,viewNode,viewParent, preferredLanguage)];
+      ? [{kind:"graph" as const,graph:graphTerm,patterns:[...where]}]
+      : [...where];
     if (federation) {
       // The derived Status view groups the VERIFIED bookmarked selection. Its
       // source status assertion is represented by the configured status graph.

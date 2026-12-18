@@ -16,7 +16,7 @@ test('retry keeps the existing Digest carrier; only explicit session change can 
 
 test('the invoking XState actor restores local cache before concurrent seed and policy reconciliation',()=>{
   const src=read('src/canvas/controllers/authentication.ts');
-  assert.match(src,/Promise\.all\(\[[\s\S]*seedPersonalGraphs\([\s\S]*refreshAuthBootstrap\(/);
+  assert.ok(src.indexOf('const seedPromise=seedPlan')<src.indexOf('const [seed,completeBindings,refreshedKinds,entries]=await Promise.all([seedPromise,'));
   assert.doesNotMatch(src,/invalidateClientStatusMachines\(|loadClientStatusMachines\(/);
   assert.ok(src.indexOf('hydrateAuthBootstrap(session,saved.snapshot.bindings')<src.indexOf('deps.setPersonalPoliciesReady(true)'));
   assert.ok(src.indexOf('deps.setPersonalPoliciesReady(true)')>src.indexOf('seedPersonalGraphs('));

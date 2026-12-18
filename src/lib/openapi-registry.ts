@@ -25,7 +25,7 @@ type OpenApiOperation = {
   operationId: string;
   parameters?: Parameter[];
   requestBody?: {required: boolean; content: {"application/json": {schema: {type: "object"}}}};
-  responses: Record<string, {description: string}>;
+  responses: Record<string, {description: string;headers?:Record<string,{schema:{type:"string"}}>}>;
   security?: Array<Record<string, never[]>>;
   "x-maestro-max-request-bytes"?: number;
   "x-maestro-timeout-ms"?: number;
@@ -50,8 +50,8 @@ const specifications: Record<string, OpenApiDocument> = {
     openapi:"3.1.0",info:{title:"Maestro Proxy Transport",version:"1"},
     servers:[{url:"http://localhost"}],
     paths:{
-      "/seed-manifest":{post:{operationId:"seedManifest",parameters:[{name:"If-None-Match",in:"header",schema:{type:"string"}}],
-        responses:{"200":{description:"Current file-backed seed manifest revision; ETag is its content hash"},"304":{description:"Seed manifest unchanged"}}}},
+      "/seed-manifest":{get:{operationId:"seedManifest",parameters:[{name:"If-None-Match",in:"header",schema:{type:"string"}}],
+        responses:{"200":{description:"Current file-backed seed manifest revision",headers:{ETag:{schema:{type:"string"}}}},"304":{description:"Seed manifest unchanged",headers:{ETag:{schema:{type:"string"}}}}}}},
       "/courtesy-graph-servers":{post:{operationId:"courtesyGraphServers",
         requestBody:{required:true,content:{"application/json":{schema:{type:"object"}}}},
         responses:{"200":{description:"One-round-trip graph metadata digest synchronization; returns metadata only when changed"}},

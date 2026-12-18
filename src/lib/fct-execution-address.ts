@@ -35,9 +35,19 @@ export function sparqlEditorUrl(executionAddr: string | undefined, query: string
   if (!executionAddr || !query.trim()) return null;
   const parsed = parseFctExecutionAddress(executionAddr);
   if (!parsed) return null;
-  const url = new URL(parsed.endpoint);
-  if (!/\/sparql(?:-auth)?\/?$/i.test(url.pathname)) return null;
-  url.search = "";
+  const endpoint = new URL(parsed.endpoint);
+  if (!/\/sparql(?:-auth)?\/?$/i.test(endpoint.pathname)) return null;
+  let url = endpoint;
+  if (dispatchedRequestUrl) {
+    try {
+      const dispatched = new URL(dispatchedRequestUrl);
+      // Reuse only parameters from the actual request to this exact execution
+      // endpoint. Never carry query parameters across Graph Servers.
+      if (dispatched.origin === endpoint.origin && dispatched.pathname === endpoint.pathname) url = dispatched;
+    } catch { /* Use the explicit execution address without request parameters. */ }
+  }
+  url.searchParams.delete("query");
+  url.searchParams.delete("qtxt");
   url.hash = "";
   url.searchParams.set("qtxt", query);
   // The default dataset graph is part of the same execution address.

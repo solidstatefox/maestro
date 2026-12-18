@@ -21,7 +21,7 @@ import { CONFIGURE_HEADER_BACKGROUND_COLOR, CONFIGURE_HEADER_BORDER_COLOR, CONFI
 
 import { FCT_VIEW_TYPES } from "@/lib/fct-view-types";
 
-import { getUriLabelRevision, loadSharedUriLabels, subscribeUriLabels, toLabel } from "@/lib/uri-labels";
+import { getUriLabelRevision, knownUriLabel, loadSharedUriLabels, subscribeUriLabels, toLabel } from "@/lib/uri-labels";
 import { fctExamplePrefix } from "@/lib/fct-example-prefix";
 import { selectedFacetCount, selectedFacetLabel } from "@/lib/selected-facet-presentation";
 
@@ -258,8 +258,8 @@ export function ConfigureWorkspaceContent({ workspace }: { workspace: ConfigureP
   const kindsRevision = useSyncExternalStore(subscribeMaestroKinds, getMaestroKindsRevision, getMaestroKindsRevision);
   useSyncExternalStore(subscribeUriLabels, getUriLabelRevision, getUriLabelRevision);
   const configureLabelUrisKey = [...new Set([
-    ...workspace.propertyFacets.map(item => item.uri),
-    ...workspace.roleFacets.map(item => item.uri),
+    ...workspace.propertyFacets.flatMap(item => [item.uri, ...(item.example?.termType === "uri" ? [item.example.uri] : [])]),
+    ...workspace.roleFacets.flatMap(item => [item.uri, ...(item.example?.termType === "uri" ? [item.example.uri] : [])]),
     ...workspace.classFacets.map(item => item.uri),
     ...workspace.graphFacets.map(item => item.uri),
   ])].sort().join("\\n");
@@ -686,7 +686,7 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
                                           )}
                                         </button>} /><TooltipContent>{orEditing === group ? (effectiveOrId("Roles", item.key) ? "Remove from OR condition" : "Add to OR condition") : `Filter by role ${item.label}`}</TooltipContent></Tooltip>
                                       )}
-                                      {orEditing !== group && item.example && !(group === "Properties" ? activePropertyFilters : activeRoleFilters).some((node) => node.attributes.iri === item.key && node.children.some((child) => child.name === "value")) && <button type="button" title={item.example.label} disabled={facetListStale || item.example.termType !== "uri"} onClick={() => showClassResults(item.example!.uri, activeLeafId)} className="block break-words text-[10px] leading-4 text-muted-foreground italic hover:text-foreground hover:underline disabled:cursor-not-allowed"><em>e.g.</em> {ellipsize(item.example.label)}</button>}
+                                      {orEditing !== group && item.example && !(group === "Properties" ? activePropertyFilters : activeRoleFilters).some((node) => node.attributes.iri === item.key && node.children.some((child) => child.name === "value")) && <button type="button" about={item.example.termType === "uri" ? item.example.uri : undefined} title={item.example.label} disabled={facetListStale || item.example.termType !== "uri"} onClick={() => showClassResults(item.example!.uri, activeLeafId)} className="block break-words text-[10px] leading-4 text-muted-foreground italic hover:text-foreground hover:underline disabled:cursor-not-allowed"><em>e.g.</em> {ellipsize(item.example.termType === "uri" ? knownUriLabel(item.example.uri) ?? item.example.label : item.example.label)}</button>}
 									  </div>
                                       <span className="shrink-0 px-1 text-xs text-muted-foreground">{item.count === null
                                         ? <DistinctCount tree={queryTree} kind={group === "Properties" ? "property" : "role"} uri={item.key} />

@@ -252,8 +252,8 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                       onNavigate={() => workspace.navigateFacetHeaderToProperty("gttp://ggg.maestro.ecosys/ns/ui#status")}
                       queryXml={workspace.queryXml} />}
                     {propertyUsageScope(queryTree) && <>
-                      <PropertyUsageWidget tree={queryTree} direction="subject" limit={leftPanelLimit} endpointReady={endpointReadyForQuery} onNavigate={navigatePropertyUsage} />
-                      <PropertyUsageWidget tree={queryTree} direction="object" limit={leftPanelLimit} endpointReady={endpointReadyForQuery} onNavigate={navigatePropertyUsage} />
+                      <PropertyUsageWidget tree={queryTree} direction="subject" limit={leftPanelLimit} endpointReady={endpointReadyForQuery} preferredLanguage={preferredAlphabetLanguage} onNavigate={navigatePropertyUsage} />
+                      <PropertyUsageWidget tree={queryTree} direction="object" limit={leftPanelLimit} endpointReady={endpointReadyForQuery} preferredLanguage={preferredAlphabetLanguage} onNavigate={navigatePropertyUsage} />
                     </>}
                     <FacetProviderProgress activity={classPresentation.activity}
                       enabled={workspace.accessCapabilities.canUsePersonalStore && !workspace.queryExecutionCancelled && !classFacetError && classPresentation.phase !== "error" && (classPresentation.activity.discovering || isLoadingClasses || isLoadingCategoryTree || categoriesIncomplete || visibleClassDisplayFacets.length > 0 || selectedClassDisplayFacets.length > 0)}

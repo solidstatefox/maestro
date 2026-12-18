@@ -20,11 +20,12 @@ import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
 import { createMaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 
 /** Built-in, property-class-only facets; intentionally not XSLT providers. */
-export function PropertyUsageWidget({ tree, direction, limit, endpointReady, onNavigate }: {
+export function PropertyUsageWidget({ tree, direction, limit, endpointReady, preferredLanguage = "en", onNavigate }: {
   tree: FctQueryTree;
   direction: PropertyUsageDirection;
   limit: number;
   endpointReady: boolean;
+  preferredLanguage?: string;
   onNavigate: (direction: PropertyUsageDirection, selection?: { value: FctValue; checked: boolean }) => void;
 }) {
   const title = direction === "subject" ? "Subjects" : "Values";
@@ -80,9 +81,9 @@ export function PropertyUsageWidget({ tree, direction, limit, endpointReady, onN
     const addr = tree.attributes.addr ?? "";
     if (!addr.trim() || !usageLabelUrisKey) return;
     const controller = new AbortController();
-    void loadSharedUriLabels({ addr, uris: usageLabelUrisKey.split("\\n").filter(Boolean), preferredLanguage: "en", signal: controller.signal }).catch(() => {});
+    void loadSharedUriLabels({ addr, uris: usageLabelUrisKey.split("\\n").filter(Boolean), preferredLanguage, signal: controller.signal }).catch(() => {});
     return () => controller.abort();
-  }, [tree.attributes.addr, usageLabelUrisKey]);
+  }, [tree.attributes.addr, usageLabelUrisKey, preferredLanguage]);
 
   useEffect(() => {
     if (!endpointReady || !queryXml || visibleRows < 1) { setItems([]); setHasMore(false); setIncomplete(false); setLoading(false); return; }

@@ -394,7 +394,6 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <ButtonGroup aria-label="Query source format" className="flex h-auto min-w-0 flex-wrap gap-1">
                       <Toggle pressed={querySourceFormat === "xml"} onPressedChange={(pressed) => { if (pressed) { setQuerySourceFormat("xml"); } }} className="rounded-none border-0 px-3 py-1.5 text-xs">XML</Toggle>
-                      {urlBuilderAvailable && <Toggle pressed={querySourceFormat === "url-builder"} onPressedChange={(pressed) => { if (pressed) setQuerySourceFormat("url-builder"); }} className="rounded-none border-0 px-3 py-1.5 text-xs">URL Builder</Toggle>}
                       <Toggle pressed={querySourceFormat === "sparql"} onPressedChange={(pressed) => { if (pressed) { setQuerySourceFormat("sparql"); } }} className="rounded-none border-0 px-3 py-1.5 text-xs">SPARQL</Toggle>
                       <Toggle pressed={querySourceFormat === "alphabet-xml"} onPressedChange={(pressed) => { if (pressed) { setQuerySourceFormat("alphabet-xml"); } }} className="rounded-none border-0 px-3 py-1.5 text-xs">Alphabet XML</Toggle>
                       <Toggle pressed={querySourceFormat === "alphabet-sparql"} onPressedChange={(pressed) => { if (pressed) { setQuerySourceFormat("alphabet-sparql"); } }} className="rounded-none border-0 px-3 py-1.5 text-xs">Alphabet SPARQL</Toggle>
@@ -406,6 +405,7 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                       {RIBBON_QUERY_FORMATS.map(({ value, label }) => <Toggle key={value} pressed={querySourceFormat === value}
                         onPressedChange={(pressed) => { if (pressed) setQuerySourceFormat(value); }}
                         className="h-auto min-w-0 whitespace-normal rounded-none border-0 px-3 py-1.5 text-xs">{label}</Toggle>)}
+                      {urlBuilderAvailable && <Toggle pressed={querySourceFormat === "url-builder"} onPressedChange={(pressed) => { if (pressed) setQuerySourceFormat("url-builder"); }} className="rounded-none border-0 px-3 py-1.5 text-xs">URL Builder</Toggle>}
                     </ButtonGroup>
                     <button type="button" onClick={() => { setCentralTab(groupByPropertyUri ? "groups" : "results"); setQueryTreeOpen(true); }} className="rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-accent">Back to Query</button>
                     {isLiveBrowseQueryXml && liveQueryXmlEditing && <div className="ml-auto flex shrink-0 items-center gap-2">

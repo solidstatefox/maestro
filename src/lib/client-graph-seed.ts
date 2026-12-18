@@ -360,7 +360,7 @@ const deltaEmpty=(delta:SeedDelta)=>!delta.groundDeletes.length&&!delta.blankDel
 function seedDataUpdates(graph:string,verb:"INSERT"|"DELETE",units:readonly Triple[][]):string[]{
   const bnodeId=createBlankNodeLabelAllocator("m"),encoder=new TextEncoder();
   const term=(t:Term):string=>t.termType==="NamedNode"?iri(t.value):t.termType==="Literal"?literal(t):`_:${bnodeId(t.value)}`;
-  const start=`${verb} DATA { GRAPH ${iri(graph)} {\n`,end="\n} }",limit=SPARQL_UPDATE_MAX_BYTES,maxLines=1500;
+  const start=`${verb} DATA { GRAPH ${iri(graph)} {\n`,end="\n} }",limit=SPARQL_UPDATE_MAX_BYTES,maxLines=500;
   const overhead=encoder.encode(start+end).byteLength;
   let lines:string[]=[],size=overhead,lineCount=0;const updates:string[]=[];
   const flush=()=>{if(lines.length)updates.push(start+lines.join("\n")+end);lines=[];size=overhead;lineCount=0;};

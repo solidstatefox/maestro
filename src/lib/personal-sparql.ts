@@ -271,7 +271,7 @@ async function publicSeedSnapshot(): Promise<PublicSeedSnapshot> {
           ...(grouping !== undefined ? { useGrouping: ["true","1"].includes(grouping) } : {}),
           ...(builderField(`${ICU_NS}maximumFractionDigits`) !== undefined
             ? { maximumFractionDigits: Number(builderField(`${ICU_NS}maximumFractionDigits`)) } : {}),
-          ...(field(`${QUDT_NS}unit`) ? { quantityUnit: field(`${QUDT_NS}unit`) } : {}) };
+          ...(builderField(`${QUDT_NS}unit`) ?? field(`${QUDT_NS}unit`) ? { quantityUnit: builderField(`${QUDT_NS}unit`) ?? field(`${QUDT_NS}unit`) } : {}) };
       }).filter(mapping => /^[A-Za-z][A-Za-z0-9._~-]*$/.test(mapping.variable) &&
         /^[A-Za-z][A-Za-z0-9+.-]*:/.test(mapping.property)) : [];
       const urlParameters = template && template.split("{?")[0] === url && mappings.length

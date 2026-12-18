@@ -32,6 +32,7 @@ function fixture({failRead=false,failWrite=false,failManagedDelete=false,wrongTe
   '@/constants':load('src/constants.ts'),
   '@/lib/constants/graphs':{GRAPH:registry,resolveGraph:(k,b)=>b+'/'+k},
   '@/lib/client-personal-sparql':{personalContext:async()=>ctx,
+   selectPersonal:async(query,context,signal,source,authority,scope)=>{assert.equal(context,ctx);signal?.throwIfAborted();assert.match(query,/SELECT \\?s \\?p \\?o \\?total/);calls.push(source);return [{total:{type:'literal',value:'0'}}];},
    updatePersonal:async(update,signal,_bookmark,source,expectedSession,authority,scope)=>{assert.ok(["personal-initialization","view"].includes(authority));if(authority==="view")assert.deepEqual(scope,{tab:"view",ribbon:"perspectives:gttp://ggg.maestro.ui/provider/resemblance"});assert.equal(expectedSession,session);signal?.throwIfAborted();calls.push(source);writes.push(update);const inspected=guard.inspectPersonalUpdateGraphs(update);assert.ok(!inspected.hasImplicitGraph);assert.ok(inspected.graphs.every(g=>g===graph));assert.ok(guard.hasExplicitPersonalUpdateTemplates(inspected.structure));if(update.startsWith('CLEAR GRAPH'))assert.match(update,/^CLEAR GRAPH <.*>$/);if(failWrite)throw Error('write failed');if(failManagedDelete&&update.startsWith('DELETE'))throw Error('Personal SPARQL HTTP 401');}
   },
   '@/lib/status-machine-client':{invalidateClientStatusMachines:()=>invalidations++},
@@ -49,13 +50,12 @@ test('changed graph is cleared once and fully reinserted without graph-store dig
  const f=fixture(),plan=await f.prepare();
  const result=await f.api.seedPersonalGraphs(initSignal,plan);
  assert.deepEqual([...result.changedGraphs],[graph]);
- assert.equal(f.writes[0],`CLEAR GRAPH <${graph}>`);
- assert.ok(f.writes.slice(1).every(q=>q.startsWith('INSERT DATA')));
+ assert.ok(f.writes.every(q=>q.startsWith('INSERT DATA')));
  assert.equal(result.graphRevisions[graph],plan.desired.get(graph));
  assert.equal(f.writes.filter(q=>q.startsWith('CLEAR GRAPH')).length,1);
- assert.ok(!f.calls.includes('GraphSeed:ReadDefinitions'));
+ assert.equal(f.calls.filter(source=>source==='GraphSeed:ReadDefinitions').length,1);
  assert.ok(!f.calls.includes('GraphSeed:VerifyDefinitions'));
- assert.ok(f.calls.every(source=>source==='GraphSeed:Synchronize'));
+ assert.ok(f.calls.includes('GraphSeed:Synchronize'));
 });
 test('unchanged client-persisted graph revision skips all graph writes',async()=>{
  const f=fixture(),plan=await f.prepare();
@@ -86,8 +86,8 @@ test('Tensor replacement is scoped to the approved View graph and skips unchange
  const plan=await f.prepareTensor();const result=await f.api.ensurePersonalTensorSeed(initSignal,scope);
  assert.equal(result.changedGraphs[0],base+'/tensor');
  assert.ok(f.writes[0].includes(base+'/tensor'));
- assert.ok(f.writes[0].startsWith('CLEAR GRAPH'));
- assert.ok(!f.calls.includes('GraphSeed:ReadDefinitions'));
+ assert.ok(f.writes[0].startsWith('INSERT DATA'));
+ assert.ok(f.calls.includes('GraphSeed:ReadDefinitions'));
 });
 test('replacement refuses oversized atomic RDF units before any write',async()=>{
  const f=fixture(),plan=await f.prepare();

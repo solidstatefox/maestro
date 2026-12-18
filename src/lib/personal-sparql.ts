@@ -19,6 +19,11 @@ const SCHEMA_NS = "https://schema.org/";
 const HYDRA_NS = "http://www.w3.org/ns/hydra/core#";
 const MAESTRO_NS = "gttp://ggg.maestro.ecosys/ns/maestro#";
 const ICU_NS = "gttp://ggg.maestro.ecosys/ns/icu#";
+const URL_BUILDER_NS = "https://w3id.org/maestro/url-builder#";
+const SUPPORTED_ICU_BUILDER_PREDICATES = new Set([
+  `${ICU_NS}formatter`, `${ICU_NS}locale`, `${ICU_NS}style`, `${ICU_NS}unit`,
+  `${ICU_NS}unitDisplay`, `${ICU_NS}useGrouping`, `${ICU_NS}maximumFractionDigits`,
+]);
 const QUDT_NS = "http://qudt.org/schema/qudt/";
 const QUDT_UNIT_NS = "http://qudt.org/vocab/unit/";
 const SHEET_TIMEOUTS_SOURCE = "urn:maestro:component:sheet:timeouts";
@@ -254,7 +259,14 @@ async function publicSeedSnapshot(): Promise<PublicSeedSnapshot> {
       const mappings = searchNode ? objects(searchNode, `${HYDRA_NS}mapping`).map(mappingNode => {
         const field = (predicate: string) => first(mappingNode.value, predicate);
         const builder = field(`${MAESTRO_NS}urlParameterBuilder`);
+        if (builder && !isType(builder, `${URL_BUILDER_NS}ParameterValueBuilder`))
+          throw new Error(`Hydra mapping references an untyped URL parameter builder: ${builder}`);
         const builderField = (predicate: string) => builder ? first(builder, predicate) : undefined;
+        if (builder) {
+          const unsupportedIcu = triples.find(t => t.subject.value === builder &&
+            t.predicate.value.startsWith(ICU_NS) && !SUPPORTED_ICU_BUILDER_PREDICATES.has(t.predicate.value));
+          if (unsupportedIcu) throw new Error(`Unsupported RDF-declared ICU NumberFormat option: ${unsupportedIcu.predicate.value}`);
+        }
         const grouping = builderField(`${ICU_NS}useGrouping`);
         return { variable: field(`${HYDRA_NS}variable`) ?? "",
           property: field(`${HYDRA_NS}property`) ?? "",

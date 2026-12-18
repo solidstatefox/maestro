@@ -87,7 +87,7 @@ export function configureInspectorTabs(tree: FctQueryTree, valuesXml: string, di
   return [
     { id: `${direction}-values-sparql`, label: "SPARQL", query: compiled, filename: `${direction}-values.sparql`, language: "sparql" as const },
     { id: `${direction}-count-xml`, label: "Count XML (first predicate)", query: countXml, filename: `${direction}-first-count.xml`, language: "xml" as const },
-    { id: `${direction}-count-sparql`, label: "Count SPARQL (first predicate)", query: { key: `configure-count:${direction}:${countXml}`, resolve: () => firstIri ? buildFctCountSparql(createDistinctCountQuery(tree, direction, firstIri, undefined, undefined, type)) || "# No predicate-specific count query is available." : "# No predicate-specific count query is available." }, filename: `${direction}-first-count.sparql`, language: "sparql" as const },
+    { id: `${direction}-count-sparql`, label: "Count SPARQL (first predicate)", query: { key: `${countKey}:sparql`, resolve: () => firstIri ? buildFctCountSparql(createDistinctCountQuery(tree, direction, firstIri, undefined, undefined, type)) || "# No predicate-specific count query is available." : "# No predicate-specific count query is available." }, filename: `${direction}-first-count.sparql`, language: "sparql" as const },
     ...configureKindsInspectorTabs(tree, direction),
   ];
 }

@@ -386,9 +386,14 @@ function xmlText(value: unknown): string {
 /** Produce the same transparent upstream diagnostic for ordinary FCT failures.
  * A usable HTTP 206 SELECT remains a partial FCT result with complete=no. */
 function fctUpstreamFailure(phase: PredicateUpstreamPhase, response: Response, body: string, query: string,
-  endpoint: string, proxyStatus?: number, explanation?: string): Response {
-  return predicateAnalyticsUpstreamFailure({ phase, response, body, query, endpoint,
+  endpoint: string, proxyStatus?: number, explanation?: string, upstreamRequestUrl?: string): Response {
+  const result = predicateAnalyticsUpstreamFailure({ phase, response, body, query, endpoint,
     proxyStatus, explanation }).toResponse();
+  if (!upstreamRequestUrl) return result;
+  const headers = new Headers(result.headers);
+  headers.set("X-Maestro-URLBuilder-Source", "network");
+  headers.set("X-Maestro-URLBuilder-Request-URL", upstreamRequestUrl);
+  return new Response(result.body, { status: result.status, statusText: result.statusText, headers });
 }
 
 function fctError(message: string, status: number, details?: string, origin = "proxy"): Response {
@@ -1441,12 +1446,21 @@ async function handlePost(request: Request) {
     // cause Maestro to discard the valid rows in the response body.
     if (!response.ok && !anytime) {
       proxyLog("error", "fct.upstream", { status: response.status, sqlState, sqlMessage, responseBody: text.slice(0, 16000) });
-      return fctUpstreamFailure("fct", response, text, activeQuery, executionEndpoint);
+      return fctUpstreamFailure("fct", response, text, activeQuery, executionEndpoint,
+        undefined, undefined, request.headers.get("x-maestro-urlbuilder-trace") === "1" ? queryResult.url : undefined);
     }
 
     if (anytime) proxyLog("warn", "fct.anytime", { endpoint: endpoint.url, view: compiled.view, status: response.status, sqlState, message: virtuosoAnytimeMessage(response, text) });
 
-    const incompleteHeaders = { ...anytimeResponseHeaders(response, partial), "X-Maestro-Upstream-Status": String(response.status), "X-Maestro-Upstream-Source": executionEndpoint !== endpoint.url ? "federated" : response.headers.get("X-Maestro-Upstream-Source") === "cache" ? "cache" : "network" };
+    const upstreamSource = response.headers.get("X-Maestro-Upstream-Source") === "cache" ? "cache" : "network";
+    const traceUrlBuilder = request.headers.get("x-maestro-urlbuilder-trace") === "1";
+    const incompleteHeaders = {
+      ...anytimeResponseHeaders(response, partial),
+      "X-Maestro-Upstream-Status": String(response.status),
+      "X-Maestro-Upstream-Source": executionEndpoint !== endpoint.url ? "federated" : upstreamSource,
+      ...(traceUrlBuilder ? { "X-Maestro-URLBuilder-Source": upstreamSource,
+        ...(upstreamSource === "network" ? { "X-Maestro-URLBuilder-Request-URL": queryResult.url } : {}) } : {}),
+    };
     if (isDescribe) {
       let bindings: Record<string, SparqlBindingTerm>[];
       try {

@@ -83,11 +83,16 @@ test('[07] Record IRI labels use Browse shared source and cache',()=>{
   const controller = read('src/canvas/controllers/record-session-controller.tsx');
   const labels = read('src/lib/uri-labels.ts');
   const results = read('src/canvas/utils/fct-response.ts');
+  const resultView = read('src/canvas/tab/browse/results-view.tsx');
   assert.doesNotMatch(record,/recordUriLabelCacheRef|recordLabelRevision/);
   assert.match(pane,/toLabel\(value\.value\)/);
   assert.match(pane,/subscribeUriLabels/);
   assert.match(controller,/loadSharedUriLabels/);
   assert.match(work,/loadSharedUriLabels/);
+  assert.match(work,/results\.labels\.unavailable/);
+  assert.match(work,/visibleResultsPage\.filter\(item => item\.termType === \"uri\"\)/);
+  assert.match(resultView,/knownUriLabel\(item\.uri\)/);
+  assert.match(resultView,/item\.title && item\.title !== item\.uri/);
   assert.doesNotMatch(work,/recordUriLabelCacheRef|recordLabelRevision/);
   assert.match(labels,/export async function loadSharedUriLabels/);
   assert.match(results,/rememberShortforms\(\[\{ uri: first\.value, label: title \}\]\)/);

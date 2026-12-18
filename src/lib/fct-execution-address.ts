@@ -31,7 +31,7 @@ export function updateFctExecutionAddress(current: string, change: Partial<FctEx
 
 /** SPARQL Code Blocks must use an explicit execution address. Never fall back
  * to the currently active Browse query or infer a server from SERVICE clauses. */
-export function sparqlEditorUrl(executionAddr: string | undefined, query: string): string | null {
+export function sparqlEditorUrl(executionAddr: string | undefined, query: string, dispatchedRequestUrl?: string): string | null {
   if (!executionAddr || !query.trim()) return null;
   const parsed = parseFctExecutionAddress(executionAddr);
   if (!parsed) return null;

@@ -15,6 +15,7 @@ import { ElapsedStatus } from "@/components/ui/elapsed-status";
 import { shortenCount } from "@/lib/utils";
 import { formatPagePosition } from "@/canvas/utils/pagination";
 import { getUriLabelRevision, knownUriLabel, loadSharedUriLabels, subscribeUriLabels, toLabel } from "@/lib/uri-labels";
+import { compactFctIri } from "@/lib/fct-iri";
 import { FCT_VIEW_TYPES } from "@/lib/fct-view-types";
 import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
 import { createMaestroOperationClock } from "@/lib/maestro-query-execution-clock";
@@ -161,12 +162,17 @@ export function PropertyUsageWidget({ tree, direction, limit, endpointReady, pre
       {items.map(item => {
         const bound = groupValueBinding(item);
         const selected = selectedKeys.has(facetValueKey(item));
+        const itemShortform = item.shortform ?? compactFctIri(item.uri);
+        const existingItemTitle = item.title && item.title !== item.uri && item.title !== itemShortform;
+        const itemLabel = item.termType === "uri"
+          ? (existingItemTitle ? item.title! : knownUriLabel(item.uri) ?? item.title ?? toLabel(item.uri))
+          : item.title || item.uri;
         return <div key={`${item.uri}:${item.termType ?? ""}:${item.lang ?? ""}`} className="flex w-full items-center gap-2 rounded-md px-2 py-0.5 text-sm hover:bg-accent/50">
           <input type="checkbox" checked={selected} onChange={event => onNavigate(direction, { value: bound, checked: event.target.checked })}
             className="size-4 shrink-0 accent-primary" aria-label={`Filter ${title.toLowerCase()} by ${item.title || item.uri}`} />
           <button type="button" about={item.termType === "uri" ? item.uri : undefined}
             className="min-w-0 flex-1 cursor-pointer break-all text-left underline-offset-2 hover:underline"
-            onClick={() => onNavigate(direction, { value: bound, checked: true })} title={item.uri}>{item.termType === "uri" ? knownUriLabel(item.uri) ?? (item.title || toLabel(item.uri)) : item.title || item.uri}</button>
+            onClick={() => onNavigate(direction, { value: bound, checked: true })} title={item.uri}>{itemLabel}</button>
           <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{(() => {
             const countColumn = item.columns?.find(column => column.attributes.var === "ct");
             return countAvailable && countColumn ? shortenCount(Number(countColumn.value)) : "—";

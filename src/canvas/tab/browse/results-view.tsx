@@ -9,6 +9,7 @@ import { DEFAULT_RECORD_TABLE, DEFAULT_RECORD_PROPERTY_CELL, DEFAULT_RECORD_VALU
 import { RDF_TYPE_URI } from "@/canvas/utils/query-controller";
 import type { ProviderResultRow } from "@/lib/provider-workspace-furniture";
 import { getUriLabelRevision, knownUriLabel, loadSharedUriLabels, subscribeUriLabels, toLabel } from "@/lib/uri-labels";
+import { compactFctIri } from "@/lib/fct-iri";
 import type { FctResult, ScopeValue } from "@/canvas/utils/fct-response";
 import type { MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 type Preview = { kind: "record" | "facet"; label: string; direction: "forward" | "reverse" } | null;
@@ -85,8 +86,10 @@ export function BrowseResults({ results, labelAddr = "", preferredLanguage = "en
                 {!facetHoverPreview && results.map((item, index) => {
                   const isExpanded = expandedUris.has(item.uri);
                   const decoration = scoreByUri?.get(item.uri);
+                  const resultShortform = item.shortform ?? compactFctIri(item.uri);
+                  const existingResultTitle = item.title && item.title !== item.uri && item.title !== resultShortform;
                   const displayTitle = item.termType === "uri"
-                    ? (knownUriLabel(item.uri) ?? (item.title && item.title !== item.uri ? item.title : toLabel(item.uri, "Class")))
+                    ? (existingResultTitle ? item.title! : knownUriLabel(item.uri) ?? item.title ?? toLabel(item.uri, "Class"))
                     : item.title || item.uri;
                   const recordClasses = Array.from(new Set(
                     (item.scopeValues ?? [])

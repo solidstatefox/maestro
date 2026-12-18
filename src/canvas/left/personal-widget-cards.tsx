@@ -22,7 +22,7 @@ import { GROUP_BY_FACET_HIGHLIGHT_CLASSES } from "@/canvas/utils/query-controlle
 import maestroLanguages from "@/data/maestro-languages.json";
 
 import { getUriLabelRevision, knownUriLabel, loadSharedUriLabels, subscribeUriLabels, toLabel } from "@/lib/uri-labels";
-import { fctQueryIriContext } from "@/lib/fct-iri";
+import { compactFctIri, fctQueryIriContext } from "@/lib/fct-iri";
 import { shortenCount } from "@/lib/utils";
 import { dynamicUiComponentUrn } from "@/lib/maestro-ui-component-ids";
 
@@ -451,7 +451,11 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                             {selectedValues.map(value => {
                               const valueIndex = orderedValues.indexOf(value);
                               const valueInputId = `personal-facet-value-${personalWidgets.indexOf(widget)}-${valueIndex}`;
-                              const valueLabel = value.termType === "uri" ? knownUriLabel(value.uri) ?? (value.title || toLabel(value.uri, "OBJECT", true)) : value.title || value.uri;
+                              const valueShortform = value.shortform ?? compactFctIri(value.uri);
+                              const existingValueTitle = value.title && value.title !== value.uri && value.title !== valueShortform;
+                              const valueLabel = value.termType === "uri"
+                                ? (existingValueTitle ? value.title! : knownUriLabel(value.uri) ?? value.title ?? toLabel(value.uri, "OBJECT", true))
+                                : value.title || value.uri;
                               const binding = groupValueBinding(value);
                               return <div key={facetValueKey(value)} className="flex w-full items-center gap-2 rounded-md px-2 py-0.5 text-sm">
                                 <input id={valueInputId} type="checkbox" checked disabled={widget.loading}
@@ -482,7 +486,11 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                           const groupedCount = facetMembershipCount(value);
                           const isZeroCount = groupedCount === 0;
                           const valueInputId = `personal-facet-value-${personalWidgets.indexOf(widget)}-${valueIndex}`;
-                          const valueLabel = value.termType === "uri" ? knownUriLabel(value.uri) ?? (value.title || toLabel(value.uri, "OBJECT", true)) : value.title || value.uri;
+                          const valueShortform = value.shortform ?? compactFctIri(value.uri);
+                              const existingValueTitle = value.title && value.title !== value.uri && value.title !== valueShortform;
+                              const valueLabel = value.termType === "uri"
+                                ? (existingValueTitle ? value.title! : knownUriLabel(value.uri) ?? value.title ?? toLabel(value.uri, "OBJECT", true))
+                                : value.title || value.uri;
                           const imageSource = imageFacetSource(value);
                           const imageValue = Boolean(imageSource);
                           return (

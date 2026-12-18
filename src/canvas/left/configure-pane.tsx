@@ -22,6 +22,7 @@ import { CONFIGURE_HEADER_BACKGROUND_COLOR, CONFIGURE_HEADER_BORDER_COLOR, CONFI
 import { FCT_VIEW_TYPES } from "@/lib/fct-view-types";
 
 import { getUriLabelRevision, knownUriLabel, loadSharedUriLabels, subscribeUriLabels, toLabel } from "@/lib/uri-labels";
+import { compactFctIri } from "@/lib/fct-iri";
 import { fctExamplePrefix } from "@/lib/fct-example-prefix";
 import { selectedFacetCount, selectedFacetLabel } from "@/lib/selected-facet-presentation";
 
@@ -688,7 +689,7 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
                                           )}
                                         </button>} /><TooltipContent>{orEditing === group ? (effectiveOrId("Roles", item.key) ? "Remove from OR condition" : "Add to OR condition") : `Filter by role ${item.label}`}</TooltipContent></Tooltip>
                                       )}
-                                      {orEditing !== group && item.example && !(group === "Properties" ? activePropertyFilters : activeRoleFilters).some((node) => node.attributes.iri === item.key && node.children.some((child) => child.name === "value")) && <button type="button" about={item.example.termType === "uri" ? item.example.uri : undefined} title={item.example.label} disabled={facetListStale || item.example.termType !== "uri"} onClick={() => showClassResults(item.example!.uri, activeLeafId)} className="block break-words text-[10px] leading-4 text-muted-foreground italic hover:text-foreground hover:underline disabled:cursor-not-allowed"><em>e.g.</em> {ellipsize(item.example.termType === "uri" ? knownUriLabel(item.example.uri) ?? item.example.label : item.example.label)}</button>}
+                                      {orEditing !== group && item.example && !(group === "Properties" ? activePropertyFilters : activeRoleFilters).some((node) => node.attributes.iri === item.key && node.children.some((child) => child.name === "value")) && <button type="button" about={item.example.termType === "uri" ? item.example.uri : undefined} title={item.example.label} disabled={facetListStale || item.example.termType !== "uri"} onClick={() => showClassResults(item.example!.uri, activeLeafId)} className="block break-words text-[10px] leading-4 text-muted-foreground italic hover:text-foreground hover:underline disabled:cursor-not-allowed"><em>e.g.</em> {ellipsize(item.example.termType === "uri" && item.example.label === compactFctIri(item.example.uri) ? knownUriLabel(item.example.uri) ?? item.example.label : item.example.label)}</button>}
 									  </div>
                                       <span className="shrink-0 px-1 text-xs text-muted-foreground">{item.count === null
                                         ? <DistinctCount tree={queryTree} kind={group === "Properties" ? "property" : "role"} uri={item.key} />
@@ -870,7 +871,7 @@ onMouseLeave={() => {
                                 ) : (
                                   <span className="min-w-0 flex-1 break-all">{item.label}</span>
                                 )}
-                                {(group === "Properties" || group === "Roles") && itemExample && <button type="button" about={itemExample.termType === "uri" ? itemExample.uri : undefined} title={itemExample.label} disabled={facetListStale || itemExample.termType !== "uri"} onClick={() => showClassResults(itemExample.uri, activeLeafId)} className="max-w-full break-words text-left text-[10px] leading-4 text-muted-foreground italic hover:text-foreground hover:underline disabled:cursor-not-allowed"><em>{fctExamplePrefix((group === "Properties" ? activePropertyFilters : activeRoleFilters).filter(node => node.attributes.iri === item.key).flatMap(node => node.children.filter(child => child.name === "value")))}</em> {ellipsize(itemExample.termType === "uri" ? knownUriLabel(itemExample.uri) ?? itemExample.label : itemExample.label)}</button>}
+                                {(group === "Properties" || group === "Roles") && itemExample && <button type="button" about={itemExample.termType === "uri" ? itemExample.uri : undefined} title={itemExample.label} disabled={facetListStale || itemExample.termType !== "uri"} onClick={() => showClassResults(itemExample.uri, activeLeafId)} className="max-w-full break-words text-left text-[10px] leading-4 text-muted-foreground italic hover:text-foreground hover:underline disabled:cursor-not-allowed"><em>{fctExamplePrefix((group === "Properties" ? activePropertyFilters : activeRoleFilters).filter(node => node.attributes.iri === item.key).flatMap(node => node.children.filter(child => child.name === "value")))}</em> {ellipsize(itemExample.termType === "uri" && itemExample.label === compactFctIri(itemExample.uri) ? knownUriLabel(itemExample.uri) ?? itemExample.label : itemExample.label)}</button>}
 								</div>
                                 {(group === "Properties" ||
                                   group === "Roles") && (

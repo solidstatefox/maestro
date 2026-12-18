@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/c9f9b9eab3655c0ac4469ac64f2096ca28db189d/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/12b6493fa234bfe8d29d6414eebaafda8d684ca8/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/c9f9b9eab3655c0ac4469ac64f2096ca28db189d/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/c9f9b9eab3655c0ac4469ac64f2096ca28db189d> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/12b6493fa234bfe8d29d6414eebaafda8d684ca8/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/12b6493fa234bfe8d29d6414eebaafda8d684ca8> .
 
-<https://maestro.openlinksw.com/source/file/c9f9b9eab3655c0ac4469ac64f2096ca28db189d/src/lib/server-metadata.ts> a schema:SoftwareSourceCode ;
-  schema:name "server-metadata.ts" ;
-  maestro:sourcePath "src/lib/server-metadata.ts" ;
+<https://maestro.openlinksw.com/source/file/12b6493fa234bfe8d29d6414eebaafda8d684ca8/src/lib/openapi-registry.ts> a schema:SoftwareSourceCode ;
+  schema:name "openapi-registry.ts" ;
+  maestro:sourcePath "src/lib/openapi-registry.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/c9f9b9eab3655c0ac4469ac64f2096ca28db189d> ;
-  maestro:sha256 "8eac44ab0f6e3e6f5df2edfe61919b35748960e1fb2cf6ad0bfb6e77e75d1baf" ;
-  maestro:byteLength "69256"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "1254"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/c9f9b9eab3655c0ac4469ac64f2096ca28db189d/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/12b6493fa234bfe8d29d6414eebaafda8d684ca8> ;
+  maestro:sha256 "6272c6e0997781599e0af3ec0ffa3b98cd44877befdb1f7dc8cfe5fc06e504aa" ;
+  maestro:byteLength "8043"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "151"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/12b6493fa234bfe8d29d6414eebaafda8d684ca8/lib> .
 
-<https://maestro.openlinksw.com/source/directory/c9f9b9eab3655c0ac4469ac64f2096ca28db189d/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/c9f9b9eab3655c0ac4469ac64f2096ca28db189d/src/lib/server-metadata.ts> .
+<https://maestro.openlinksw.com/source/directory/12b6493fa234bfe8d29d6414eebaafda8d684ca8/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/12b6493fa234bfe8d29d6414eebaafda8d684ca8/src/lib/openapi-registry.ts> .

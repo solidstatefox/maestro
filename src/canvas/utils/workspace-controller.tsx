@@ -4557,14 +4557,26 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
         const response = await (resultsQueryHasStatuses
           ? cachedFetchFct("/proxy/api/fct", {
               method: "POST", cache: "no-store", signal: controller.signal,
-              headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query", "x-maestro-order-results": orderResults ? "true" : "false", "Content-Type": "text/xml; charset=utf-8", "X-Maestro-Operation-Clock": operationClock.id, ...componentRetryHeaders(retryResults) }, body: resultsRequestXml,
+              headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query", "x-maestro-order-results": orderResults ? "true" : "false", "Content-Type": "text/xml; charset=utf-8", "X-Maestro-Operation-Clock": operationClock.id, "X-Maestro-URLBuilder-Trace": "1", ...componentRetryHeaders(retryResults) }, body: resultsRequestXml,
             })
           : cachedFetchFct("/proxy/api/fct", {
               method: "POST", cache: "no-store",
-              headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query", "x-maestro-order-results": orderResults ? "true" : "false", "Content-Type": "text/xml; charset=utf-8", "X-Maestro-Operation-Clock": operationClock.id,
+              headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query", "x-maestro-order-results": orderResults ? "true" : "false", "Content-Type": "text/xml; charset=utf-8", "X-Maestro-Operation-Clock": operationClock.id, "X-Maestro-URLBuilder-Trace": "1",
                 ...proxyDebugHeaders("results-search", `ResultsSearch:${proxyDebugFingerprint(resultsRequestXml)}`), ...componentRetryHeaders(retryResults) },
               body: resultsRequestXml, signal: controller.signal,
             }));
+        // The main Results request asks the proxy to report the exact URL that
+        // URL Builder dispatched to the selected Graph Server.
+        if (!cancelled) {
+          const source = response.headers.get("X-Maestro-URLBuilder-Source");
+          if (source === "network" || source === "cache") {
+            window.dispatchEvent(new CustomEvent("maestro:urlbuilder-request", { detail: {
+              source,
+              ...(response.headers.get("X-Maestro-URLBuilder-Request-URL")
+                ? { url: response.headers.get("X-Maestro-URLBuilder-Request-URL")! } : {}),
+            } }));
+          }
+        }
         // Preserve the actual FCT transport response for diagnosing discrepancies
         // between standalone SPARQL execution and Maestro's displayed records.
         const rawResponse = await response.clone().text();

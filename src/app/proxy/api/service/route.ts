@@ -1,4 +1,7 @@
 import { describeUpstreamError, sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { NextResponse } from "next/server";
 import { resolveOpenApiOperation } from "@/lib/openapi-registry";
 import { validateOpenAiChatPayload } from "@/lib/openai-chat-completions";
@@ -35,6 +38,16 @@ export async function POST(request: Request): Promise<Response> {
     // A registered local OpenAPI service is handled here; no user-specified
     // destination or credentials are forwarded to a third-party host.
     if (operation.serviceKey === "maestroTransport") {
+      if (operation.operationId === "seedManifest") {
+        if (!operation.headerParameters.includes("If-None-Match"))
+          return NextResponse.json({error:"Seed manifest validator is not registered in OpenAPI."},{status:500});
+        const bytes=await readFile(join(process.cwd(),"public","maestro-seed","manifest.json"));
+        const etag=`"sha256-${createHash("sha256").update(bytes).digest("hex")}"`;
+        const validator=request.headers.get("If-None-Match");
+        const headers={"ETag":etag,"Cache-Control":"no-cache, must-revalidate"};
+        if (validator===etag || validator==="*") return new Response(null,{status:304,headers});
+        return NextResponse.json({revision:etag},{headers});
+      }
       if (operation.operationId === "subscribeQueryEvents") {
         const id = (params as Record<string,string>).id ?? "";
         return openProxyQueryTelemetry(request, id);

@@ -226,7 +226,7 @@ test('URL load and Connect invoke the same restoration and graph hydration routi
     '@/lib/personal-auth':{graphForPrefix:p=>`${p}/query`,personalWriteEndpoint:()=>records.digestEndpoint(fixture)},
     '@/lib/personal-session-hint':{hydratePersonalHttpOutcome:()=>{}},
     '@/lib/service-client':{checkOpenApiSeedManifest:async()=>({notModified:manifestUnchanged,etag:'\"sha256-'+'b'.repeat(64)+'\"'})},
-    '@/lib/maestro-client-logging':{browserLog:{info(){},error(){}}},
+    '@/lib/maestro-client-logging':{browserLog:{info(){},warn(){},error(){}}},
     '@/lib/client-personal-graph-servers':{listPersonalGraphServers:async()=>{calls.push('directory');return [];},asEndpointOption:x=>x},
     '@/lib/graph-server-startup':{rememberPersonalGraphServers:()=>{}},
   });

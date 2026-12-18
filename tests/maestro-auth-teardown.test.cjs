@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
-const { createHash } = require('node:crypto');
+const { createHash, webcrypto } = require('node:crypto');
 const root = path.resolve(__dirname, '..');
 const source = rel => fs.readFileSync(path.join(root, rel), 'utf8');
 function moduleFrom(rel, dependencies = {}, globals = {}) {

@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/c896a997eee2fc7a4f32d7b9612a1fd0de97902a/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/c9f9b9eab3655c0ac4469ac64f2096ca28db189d/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/c896a997eee2fc7a4f32d7b9612a1fd0de97902a/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/c896a997eee2fc7a4f32d7b9612a1fd0de97902a> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/c9f9b9eab3655c0ac4469ac64f2096ca28db189d/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/c9f9b9eab3655c0ac4469ac64f2096ca28db189d> .
 
-<https://maestro.openlinksw.com/source/file/c896a997eee2fc7a4f32d7b9612a1fd0de97902a/src/lib/client-sparql-builder-catalogue.ts> a schema:SoftwareSourceCode ;
-  schema:name "client-sparql-builder-catalogue.ts" ;
-  maestro:sourcePath "src/lib/client-sparql-builder-catalogue.ts" ;
+<https://maestro.openlinksw.com/source/file/c9f9b9eab3655c0ac4469ac64f2096ca28db189d/src/lib/server-metadata.ts> a schema:SoftwareSourceCode ;
+  schema:name "server-metadata.ts" ;
+  maestro:sourcePath "src/lib/server-metadata.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/c896a997eee2fc7a4f32d7b9612a1fd0de97902a> ;
-  maestro:sha256 "bf25e6f4e819400875062953fc6f383e46858e7df69a92e1623a751581a432d3" ;
-  maestro:byteLength "13874"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "169"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/c896a997eee2fc7a4f32d7b9612a1fd0de97902a/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/c9f9b9eab3655c0ac4469ac64f2096ca28db189d> ;
+  maestro:sha256 "8eac44ab0f6e3e6f5df2edfe61919b35748960e1fb2cf6ad0bfb6e77e75d1baf" ;
+  maestro:byteLength "69256"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "1254"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/c9f9b9eab3655c0ac4469ac64f2096ca28db189d/lib> .
 
-<https://maestro.openlinksw.com/source/directory/c896a997eee2fc7a4f32d7b9612a1fd0de97902a/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/c896a997eee2fc7a4f32d7b9612a1fd0de97902a/src/lib/client-sparql-builder-catalogue.ts> .
+<https://maestro.openlinksw.com/source/directory/c9f9b9eab3655c0ac4469ac64f2096ca28db189d/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/c9f9b9eab3655c0ac4469ac64f2096ca28db189d/src/lib/server-metadata.ts> .

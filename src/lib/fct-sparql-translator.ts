@@ -367,7 +367,7 @@ function serializeTerm(term: SparqlTerm, iriContext: FctIriContext = createFctIr
         .replace(/\\/g, "\\\\")
         .replace(new RegExp(quote, "g"), `\\${quote}`)
         .replace(/\r/g, "\\r")
-        .replace(/\n/g, "\\n")
+        .replace(/\n/g, "\n")
         .replace(/\t/g, "\\t");
       const value = `${quote}${escaped}${quote}`;
       if (term.language) return `${value}@${term.language}`;
@@ -402,8 +402,8 @@ class SparqlFilter {
     if (!this.expressions.length) return "";
     const indent = "  ".repeat(depth);
     return this.expressions
-      .map(({ expression, callerId }) => `${callerId ? `${indent}# LANG caller: ${callerId}\\n` : ""}${indent}FILTER ${serializeExpression(expression, iriContext)}`)
-      .join("\\n");
+      .map(({ expression, callerId }) => `${callerId ? `${indent}# LANG caller: ${callerId}\n` : ""}${indent}FILTER ${serializeExpression(expression, iriContext)}`)
+      .join("\n");
   }
 }
 
@@ -2074,6 +2074,20 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       const languageFilter = includeLanguageFilter
         ? preferredValueLanguageFilter(languageValue, viewNode, viewParent, preferredLanguage, view === FCT_VIEW_TYPES.TEXT ? { includeIri: false, includeBlankNode: false, includeLanguageNeutralLiteral: false } : { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }, "indexed-view-language")
         : [];
+      if (languageFilter.length && target.kind === "variable" && target.name === rootId) {
+        languageFilterTrace = JSON.stringify({
+          diagnosticSchema: "maestro-fct-root-language-v4",
+          callerId: "indexed-view-language",
+          target: serializeTerm(target, iriContext),
+          languageValue: serializeTerm(languageValue, iriContext),
+          rootLanguageProperty: rootLanguageProperty ? {
+            id: rootLanguageProperty.attributes.id ?? "",
+            iri: rootLanguageProperty.attributes.iri ?? "",
+          } : null,
+          filter: languageFilter.map((pattern) => pattern.kind === "filter"
+            ? serializeExpression(pattern.expression, iriContext) : null),
+        });
+      }
       indexedWhere = graphTerm
         ? [{ kind: "graph", graph: graphTerm, patterns: [...indexedPatterns, ...languageFilter] }]
         : [...indexedPatterns, ...languageFilter];

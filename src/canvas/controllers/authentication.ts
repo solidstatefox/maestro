@@ -100,7 +100,6 @@ export function createAuthenticationActions(deps: AuthenticationActionDependenci
         try {
           if(deps.loginTab!=="sparql-auth")throw new Error("Only SPARQL Digest is supported.");
           const restored=await withSessionInitializationLock(attempt.signal,async()=>{
-            const plan=await preparePersonalSeed(deps.loginGraphPrefix.trim(),attempt.signal);
             await ensureDigestSession({username:deps.loginUsername,graphStore:deps.loginGraphStore,
               graphPrefix:deps.loginGraphPrefix,password:deps.loginPassword},attempt.signal,status=>{
                 if(!attempt.signal.aborted)deps.onConnectHttpStatus(status);
@@ -109,7 +108,7 @@ export function createAuthenticationActions(deps: AuthenticationActionDependenci
               });
             if(attempt.signal.aborted)return false;
             deps.setLoginPassword("");
-            return initializeUserSession(deps,attempt,plan);
+            return initializeUserSession(deps,attempt);
           });
           if(attempt.signal.aborted)return false;
           if(!restored && !restoredDigestSession())throw new Error("The saved personal user session could not be restored.");
@@ -156,7 +155,7 @@ export async function restoreUserSession(deps:AuthenticationLifecycleDependencie
     throw error;
   }
 }
-async function initializeUserSession(deps:AuthenticationLifecycleDependencies,attempt:PersonalInitialization,plan?:SeedPlan):Promise<boolean> {
+async function initializeUserSession(deps:AuthenticationLifecycleDependencies,attempt:PersonalInitialization):Promise<boolean> {
   const session=await restoreDigestSession(attempt.signal);
   if(attempt.signal.aborted)return false;
   if(!session){deps.setPersonalPoliciesCached?.(false);deps.setAuthRestoreComplete(true);return false;}
@@ -212,15 +211,22 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     browserLog.info("session.restore.local-ready",{requestId,elapsedMs:Date.now()-lifecycleStarted,cachedAvailable});
     // Validate the build-published manifest through the registered /services
     // OpenAPI operation. This file-backed ETag handshake never queries the GS.
-    const [manifest,seedPlan]=await Promise.all([
-      checkOpenApiSeedManifest(saved.snapshot?.seedManifestEtag,attempt.signal).catch(error=>{throw new Error("Seed manifest handshake: "+(error instanceof Error?error.message:String(error)));}),
-      plan?Promise.resolve(plan):preparePersonalSeed(session.graphPrefix,attempt.signal),
-    ]);
+    const manifest=await checkOpenApiSeedManifest(saved.snapshot?.seedManifestEtag,attempt.signal)
+      .catch(error=>{throw new Error("Seed manifest handshake: "+(error instanceof Error?error.message:String(error)));});
     if(attempt.signal.aborted)return false;
-    browserLog.info("session.reconcile.started",{requestId,manifestUnchanged:manifest.notModified,elapsedMs:Date.now()-lifecycleStarted});
-    // Seed and each authoritative projection reconcile independently.
+    const reusableSeed=saved.snapshot?.seedManifestEtag && saved.snapshot.seedGraphRevisions && manifest.notModified;
+    const seedPlan=reusableSeed?null:await preparePersonalSeed(session.graphPrefix,attempt.signal);
+    if(attempt.signal.aborted)return false;
+    browserLog.info("session.reconcile.started",{requestId,manifestUnchanged:manifest.notModified,seedPlanPrepared:Boolean(seedPlan),elapsedMs:Date.now()-lifecycleStarted});
+    // An unchanged manifest plus a persisted applied-revision map is a full
+    // cache hit: no static asset download and no personal graph-store request.
+    // Otherwise seed and each authoritative projection reconcile independently.
+    const seedPromise=seedPlan
+      ? seedPersonalGraphs(attempt.signal,seedPlan,"personal-initialization",undefined,saved.snapshot?.seedGraphRevisions??{})
+          .catch(error=>{throw new Error("Graph seed: "+(error instanceof Error?error.message:String(error)));})
+      : Promise.resolve({revision:saved.snapshot!.seedRevision,changedGraphs:[],graphRevisions:saved.snapshot!.seedGraphRevisions!});
     const [seed,completeBindings,refreshedKinds,entries]=await Promise.all([
-      seedPersonalGraphs(attempt.signal,seedPlan,"personal-initialization",undefined,saved.snapshot?.seedGraphRevisions??{}).catch(error=>{throw new Error("Graph seed: "+(error instanceof Error?error.message:String(error)));}),
+      seedPromise,
       refreshAuthBootstrap(session,attempt.signal,{apply:false}).catch(error=>{throw new Error("Bootstrap: "+(error instanceof Error?error.message:String(error)));}),
       loadMaestroKinds(attempt.signal,"personal-initialization",{apply:false}).catch(error=>{throw new Error("Kinds: "+(error instanceof Error?error.message:String(error)));}),
       listPersonalGraphServers(attempt.signal,"personal-initialization").catch(error=>{throw new Error("Personal graph directory: "+(error instanceof Error?error.message:String(error)));}),

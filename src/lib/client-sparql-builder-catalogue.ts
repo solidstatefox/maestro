@@ -136,10 +136,12 @@ export async function hydrateSparqlBuilderCatalogue(signal?:AbortSignal):Promise
  signal?.throwIfAborted();
  const previous=memory.get(record.key)??await readIndexed(record.key);
  const unchanged=previous?.digest===record.digest;
- const catalogue=catalogueFromTriples(record.triples,record.digest);
+ const accepted=unchanged&&previous?previous:record;
+ const catalogue=catalogueFromTriples(accepted.triples,accepted.digest);
  if(!unchanged)await writeIndexed(record);
  signal?.throwIfAborted();
- memory.set(record.key,record);setActiveSparqlBuilderCatalogue(catalogue);
+ if(!unchanged||!previous)memory.set(record.key,accepted);
+ setActiveSparqlBuilderCatalogue(catalogue);
  return catalogue;
 }
 /** Restore the last accepted catalogue without a network request; null means cache miss. */

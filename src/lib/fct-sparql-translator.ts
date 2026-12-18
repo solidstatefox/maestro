@@ -108,7 +108,7 @@ type SparqlPattern =
   | { kind: "path"; subject: SparqlTerm; predicate: SparqlTerm; modifier: "*"; object: SparqlTerm }
   | { kind: "bind"; expression: SparqlExpression; as: SparqlTerm }
   | { kind: "full-text"; value: SparqlTerm; search: SparqlTerm }
-  | { kind: "filter"; expression: SparqlExpression; mandatoryIriEquality?: true }
+  | { kind: "filter"; expression: SparqlExpression; mandatoryIriEquality?: true; diagnosticCallerId?: string }
   | { kind: "values"; variable: SparqlTerm; values: SparqlTerm[] }
   | { kind: "group"; patterns: SparqlPattern[] }
   | { kind: "union"; branches: SparqlPattern[][] }
@@ -392,18 +392,18 @@ function serializeExpression(expression: SparqlExpression, iriContext: FctIriCon
  * fresh instance for each WHERE/group/GRAPH/OPTIONAL/UNION body.
  */
 class SparqlFilter {
-  private readonly expressions: SparqlExpression[] = [];
+  private readonly expressions: Array<{ expression: SparqlExpression; callerId?: string }> = [];
 
-  add(expression: SparqlExpression): void {
-    this.expressions.push(expression);
+  add(expression: SparqlExpression, callerId?: string): void {
+    this.expressions.push({ expression, callerId });
   }
 
   toString(depth = 0, iriContext: FctIriContext = createFctIriContext()): string {
     if (!this.expressions.length) return "";
     const indent = "  ".repeat(depth);
     return this.expressions
-      .map(expression => `${"diagnosticCallerId" in expression && expression.diagnosticCallerId ? `${indent}# LANG caller: ${expression.diagnosticCallerId}\n` : ""}${indent}FILTER ${serializeExpression(expression, iriContext)}`)
-      .join("\n");
+      .map(({ expression, callerId }) => `${callerId ? `${indent}# LANG caller: ${callerId}\\n` : ""}${indent}FILTER ${serializeExpression(expression, iriContext)}`)
+      .join("\\n");
   }
 }
 
@@ -417,7 +417,7 @@ function serializePatterns(patterns: readonly SparqlPattern[], depth = 0, iriCon
   };
   for (const pattern of patterns) {
     if (pattern.kind === "filter") {
-      filters.add(pattern.expression);
+      filters.add(pattern.expression, pattern.diagnosticCallerId);
       continue;
     }
     flushFilters();
@@ -1356,7 +1356,7 @@ type PreferredValueLanguageOptions = {
 
 /** Restrict language-tagged literals, adding only the non-language RDF term
  * classes explicitly permitted by the calling projection. */
-function rdfLanguageExpression(value: SparqlTerm, language: string, options: PreferredValueLanguageOptions, callerId: string): SparqlExpression {
+function rdfLanguageExpression(value: SparqlTerm, language: string, options: PreferredValueLanguageOptions, callerId: string): { expression: SparqlExpression; callerId: string } {
   const term = termExpr(value);
   const alternatives: SparqlExpression[] = [];
   if (options.includeIri) alternatives.push({ kind: "function", name: "isIRI", args: [term] });
@@ -1373,15 +1373,15 @@ function rdfLanguageExpression(value: SparqlTerm, language: string, options: Pre
   const expression = alternatives.length
     ? alternatives.reduce((combined, alternative) => binary("||", combined, alternative), languageMatch)
     : languageMatch;
-  if (expression.kind !== "binary") throw new Error("Language filter diagnostic requires a binary expression.");
-  return { ...expression, diagnosticCallerId: callerId };
+  return { expression, callerId };
 }
 
 function indexLanguageFilter(value: SparqlTerm, language: string, callerId: string): SparqlPattern[] {
   if (language === "all") return [];
-  return [{ kind: "filter", expression: rdfLanguageExpression(value, language, {
+  const languageExpression = rdfLanguageExpression(value, language, {
     includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true,
-  }, callerId) }];
+  }, callerId);
+  return [{ kind: "filter", expression: languageExpression.expression, diagnosticCallerId: languageExpression.callerId }];
 }
 
 /**
@@ -1405,7 +1405,8 @@ function preferredValueLanguageFilter(value: SparqlTerm, view: XmlNode | null, v
   if (language === "all" || viewParent?.children.some((child) =>
     child.name === "value" && !!(child.attributes["xml:lang"] || child.attributes.lang))) return [];
   // Only rdf:langString is language-filtered; typed neutral literals survive.
-  return [{ kind: "filter", expression: rdfLanguageExpression(value, language, options, callerId) }];
+  const languageExpression = rdfLanguageExpression(value, language, options, callerId);
+  return [{ kind: "filter", expression: languageExpression.expression, diagnosticCallerId: languageExpression.callerId }];
 }
 function indexLabelPredicates(view: XmlNode | null): string[] {
   const list = (view?.attributes.indexLabels || DEFAULT_INDEX_LABEL).split(/[\s,]+/).filter(Boolean);
@@ -2060,7 +2061,16 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       const indexedPatterns = indexedWhere[0]?.kind === "graph" ? indexedWhere[0].patterns : indexedWhere;
       // TEXT language eligibility applies to the matched label literal, not
       // the root resource. Other indexed views continue to filter their focus.
-      const languageValue = view === FCT_VIEW_TYPES.TEXT && searchText ? privateVariable("text_value") : target;
+      const rootLanguageProperty = target.kind === "variable" && target.name === rootId
+        ? root.children.find((node) => {
+          if (node.name !== "property" || !/^[a-z][a-z0-9]*$/.test(node.attributes.id ?? "")) return false;
+          const predicate = iri(node.attributes.iri ?? "", node.iriContext);
+          return predicate?.kind === "iri" && ROOT_LANGUAGE_PREDICATES.has(predicate.value);
+        }) ?? null
+        : null;
+      const languageValue = view === FCT_VIEW_TYPES.TEXT && searchText
+        ? privateVariable("text_value")
+        : rootLanguageProperty?.attributes.id ? variable(rootLanguageProperty.attributes.id) : target;
       const languageFilter = includeLanguageFilter
         ? preferredValueLanguageFilter(languageValue, viewNode, viewParent, preferredLanguage, view === FCT_VIEW_TYPES.TEXT ? { includeIri: false, includeBlankNode: false, includeLanguageNeutralLiteral: false } : { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }, "indexed-view-language")
         : [];

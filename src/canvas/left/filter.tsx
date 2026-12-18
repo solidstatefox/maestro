@@ -166,10 +166,14 @@ export function distinctCountQueryFor(
 }
 
 /** The primary XML tab and this SPARQL tab inspect one counted LIST request. */
-export function personalFacetInspectorQueries(valuesXml: string, executedSparql?: string): { id: string; label: string; query: string; filename: string; language: "sparql" }[] {
-  let query: string;
-  try { query = executedSparql || compileFctXmlToSparql(valuesXml).query; }
-  catch (error) { query = `# Unable to compile the facet query: ${error instanceof Error ? error.message : String(error)}`; }
+export function personalFacetInspectorQueries(valuesXml: string, executedSparql?: string): { id: string; label: string; query: string | { key: string; resolve: () => string }; filename: string; language: "sparql" }[] {
+  const query = executedSparql || {
+    key: `personal-facet:${valuesXml}`,
+    resolve: () => {
+      try { return compileFctXmlToSparql(valuesXml).query; }
+      catch (error) { return `# Unable to compile the facet query: ${error instanceof Error ? error.message : String(error)}`; }
+    },
+  };
   return [{ id: "personal-list-sparql", label: "SPARQL", query, filename: "personal-values.sparql", language: "sparql" }];
 }
 

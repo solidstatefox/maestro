@@ -8043,7 +8043,7 @@ useEffect(() => {
     }
     const childrenOf = new Map<string, string[]>();
     for (const [uri, parents] of parentsOf) for (const parent of parents) (childrenOf.get(parent) ?? childrenOf.set(parent, []).get(parent)!).push(uri);
-    const byLabel = (a: CategoryTreeNode, b: CategoryTreeNode) => toLabel(a.item.uri).localeCompare(toLabel(b.item.uri));
+    const byLabel = (a: CategoryTreeNode, b: CategoryTreeNode) => toLabel(a.item.uri, "Class", true).localeCompare(toLabel(b.item.uri, "Class", true));
     // Repeating a multi-parent subtree can grow quickly; bound the total rendered nodes.
     // Reserve a slot for every distinct class before repeating any subtree.
     // The display budget may exceed 2000 only when the actual distinct classes do.

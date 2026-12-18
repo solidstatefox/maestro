@@ -370,11 +370,6 @@ function replacementSeedUnits(desired:SeedIndex):Triple[][] {
   }
   return units;
 }
-/** Exported pure insert planner for blank-node batching regressions. */
-export function managedSeedInsertPlan(plan:SeedPlan,graph:string){
-  const desired=desiredSeedIndex(plan,graph);
-  return {inserts:seedDataUpdates(graph,"INSERT",replacementSeedUnits(desired))};
-}
 /** Pure managed-slot delta planner for regression tests and offline callers. */
 export function managedSeedUpdates(plan:SeedPlan,graph:string,rows:PersonalRows){
   const desired=desiredSeedIndex(plan,graph),delta=managedSeedDelta(desired,parseSeedDefinitions(rows,desired));

@@ -74,8 +74,6 @@ type CodeBlockProps = Omit<HTMLAttributes<HTMLDivElement>, "children" | "onChang
   filename?: string;
   /** Graph@endpoint of this particular displayed query; never inferred from Browse. */
   executionAddr?: string;
-  /** Show live URL Builder request diagnostics for an endpoint with Hydra mappings. */
-  urlBuilderEnabled?: boolean;
   /** Opt into a CodeMirror 6 editor; read-only source viewers remain unchanged. */
   editable?: boolean;
   onChange?: (value: string) => void;
@@ -88,7 +86,6 @@ export function CodeBlock({
   language = "xml",
   filename = "query.txt",
   executionAddr,
-  urlBuilderEnabled = false,
   editable = false,
   onChange,
   ...props
@@ -100,27 +97,7 @@ export function CodeBlock({
   const editorUrl = useMemo(() => language.trim().toLowerCase() === "sparql"
     ? sparqlEditorUrl(executionAddr, code) : null, [executionAddr, language, code]);
   const [wrap, setWrap] = useState(false);
-  const [activePanel, setActivePanel] = useState<"code" | "url-builder">("code");
   const [urlBuilderRequest, setUrlBuilderRequest] = useState<{ url?: string; source: "network" | "cache" } | null>(null);
-  const hasUrlBuilder = urlBuilderEnabled;
-  const urlBuilderDetails = useMemo(() => {
-    if (!urlBuilderRequest) return "No live URL Builder request has been captured for this query yet.";
-    if (urlBuilderRequest.source === "cache") return "Maestro query cache hit. No request was sent to the Graph Server.";
-    if (!urlBuilderRequest.url) return "The Graph Server request did not include a URL diagnostic.";
-    const url = new URL(urlBuilderRequest.url);
-    return JSON.stringify({
-      request: "POST",
-      url: url.toString(),
-      parameters: Array.from(url.searchParams.entries()).map(([name, value]) => ({ name, value })),
-    }, null, 2);
-  }, [urlBuilderRequest]);
-  useEffect(() => {
-    if (!hasUrlBuilder && activePanel !== "code") setActivePanel("code");
-  }, [hasUrlBuilder, activePanel]);
-  useEffect(() => {
-    setUrlBuilderRequest(getUrlBuilderRequest());
-    return subscribeUrlBuilderRequest(setUrlBuilderRequest);
-  }, []);
   const editorHost = useRef<HTMLDivElement | null>(null);
   const editorView = useRef<EditorView | null>(null);
   const wrapCompartment = useMemo(() => new Compartment(), []);
@@ -207,12 +184,11 @@ export function CodeBlock({
   }, [displayedCode, language]);
 
   function downloadCode() {
-    const content = activePanel === "url-builder" ? urlBuilderDetails : displayedCode;
-    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+    const blob = new Blob([displayedCode], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = activePanel === "url-builder" ? "url-builder-parameters.json" : filename;
+    anchor.download = filename;
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
@@ -227,10 +203,7 @@ export function CodeBlock({
       <div className={`flex shrink-0 flex-wrap items-center justify-between gap-3 border-b px-3 py-2 ${nexusTheme ? "border-border" : lightTheme ? "border-slate-200" : "border-white/10"}`}>
         <div className="flex min-w-0 items-center gap-3">
           <span className={`truncate font-mono text-[11px] ${nexusTheme ? "text-muted-foreground" : lightTheme ? "text-slate-600" : "text-slate-300"}`}>{filename}</span>
-          {hasUrlBuilder && <div role="tablist" aria-label="Query source details" className="flex items-center gap-1">
-            <button type="button" role="tab" aria-selected={activePanel === "code"} onClick={() => setActivePanel("code")} className={`rounded px-2 py-1 text-[11px] ${activePanel === "code" ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-accent/60"}`}>Code</button>
-            <button type="button" role="tab" aria-selected={activePanel === "url-builder"} onClick={() => setActivePanel("url-builder")} className={`rounded px-2 py-1 text-[11px] ${activePanel === "url-builder" ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-accent/60"}`}>URL Builder</button>
-          </div>}
+
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {editorUrl && <a href={editorUrl} target="_blank" rel="noopener noreferrer"
@@ -239,7 +212,7 @@ export function CodeBlock({
             <Play className="size-3.5" aria-hidden="true" />Execute
           </a>}
 
-          {activePanel === "code" && <button
+          {<button
             type="button"
             onClick={() => setWrap((current) => !current)}
             className={`inline-flex size-7 items-center justify-center rounded border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${wrap ? "bg-accent text-accent-foreground" : ""}`}
@@ -249,7 +222,7 @@ export function CodeBlock({
           >
             <WrapText className="size-4" aria-hidden="true" />
           </button>}
-          <CopyCodeButton text={activePanel === "url-builder" ? urlBuilderDetails : displayedCode} className={CODE_TOOL_BUTTON_CLASS} />
+          <CopyCodeButton text={displayedCode} className={CODE_TOOL_BUTTON_CLASS} />
           <button
             type="button"
             onClick={downloadCode}
@@ -261,9 +234,7 @@ export function CodeBlock({
           </button>
         </div>
       </div>
-      {activePanel === "url-builder" && hasUrlBuilder ? <div role="tabpanel" aria-label="URL Builder parameters" className="min-h-0 flex-1 overflow-auto p-3">
-        <pre className="min-w-max whitespace-pre-wrap break-words font-mono text-xs leading-5">{urlBuilderDetails}</pre>
-      </div> : editable ? <div ref={editorHost} className="min-h-0 flex-1 cursor-text overflow-hidden" /> : <div className={`min-h-0 flex-1 overflow-auto py-2 font-mono leading-6 ${wrap ? "overflow-x-hidden" : ""}`}>
+      {editable ? <div ref={editorHost} className="min-h-0 flex-1 cursor-text overflow-hidden" /> : <div className={`min-h-0 flex-1 overflow-auto py-2 font-mono leading-6 ${wrap ? "overflow-x-hidden" : ""}`}>
         <pre className={wrap ? "w-full min-w-0" : "min-w-max"}><code>
           {lines.map((line, index) => (
             <span key={index} className="grid grid-cols-[3.5rem_minmax(0,1fr)] pr-4 hover:bg-white/[0.035]">
@@ -275,4 +246,31 @@ export function CodeBlock({
       </div>}
     </div>
   );
+}
+
+/** Live Graph Server URL Builder trace, hosted as a peer in the query-source tab group. */
+export function UrlBuilderPanel() {
+  const { resolvedColorMode } = useMaestroColorMode();
+  const { visualTheme } = useMaestroVisualTheme();
+  const nexusTheme = visualTheme === "nexus";
+  const lightTheme = resolvedColorMode === "light";
+  const [request, setRequest] = useState<{ url?: string; source: "network" | "cache" } | null>(null);
+  useEffect(() => {
+    setRequest(getUrlBuilderRequest());
+    return subscribeUrlBuilderRequest(setRequest);
+  }, []);
+  const details = useMemo(() => {
+    if (!request) return "No live URL Builder request has been captured for this query yet.";
+    if (request.source === "cache") return "Maestro query cache hit. No request was sent to the Graph Server.";
+    if (!request.url) return "The Graph Server request did not include a URL diagnostic.";
+    const url = new URL(request.url);
+    return JSON.stringify({ request: "POST", url: url.toString(), parameters: Array.from(url.searchParams.entries()).map(([name, value]) => ({ name, value })) }, null, 2);
+  }, [request]);
+  return <div className={`flex min-h-0 flex-1 flex-col overflow-auto rounded-md border p-3 ${nexusTheme ? "border-border bg-card text-card-foreground" : lightTheme ? "border-slate-200 bg-white text-slate-800" : "border-slate-700 bg-[#0d1117] text-[#e6edf3]"}`}>
+    <div className="mb-2 flex items-center justify-end gap-2">
+      <CopyCodeButton text={details} className={CODE_TOOL_BUTTON_CLASS} />
+      <span className="text-[11px] text-muted-foreground">{request?.source === "network" ? "Graph Server request" : request?.source === "cache" ? "Cache hit" : "Awaiting request"}</span>
+    </div>
+    <pre className="min-w-0 whitespace-pre-wrap break-all font-mono text-xs leading-5">{details}</pre>
+  </div>;
 }

@@ -385,7 +385,7 @@ function planDeltaUpdates(graph:string,delta:SeedDelta){
  * client/server protocol decision: compare build-published per-graph revisions
  * persisted in this browser's session snapshot. Never query the graph store
  * for seed digests or markers. */
-export async function seedPersonalGraphs(signal?:AbortSignal,prepared?:SeedPlan,authority:PersonalTransportAuthority="personal-initialization",scope?:MaestroQueryScope,appliedGraphRevisions:Readonly<Record<string,string>>={}):Promise<SeedResult> {
+export async function seedPersonalGraphs(signal:AbortSignal,prepared?:SeedPlan,authority:PersonalTransportAuthority="personal-initialization",scope?:MaestroQueryScope,appliedGraphRevisions:Readonly<Record<string,string>>={}):Promise<SeedResult> {
   if (!signal) throw new Error(authority==="personal-initialization"?"Graph seed requires its personal-initialization XState signal.":"Graph seed requires its active View mount signal.");
   if(authority==="view"&&!scope)throw new Error("On-demand graph seed requires its approved View scope.");
   signal.throwIfAborted();

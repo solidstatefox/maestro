@@ -162,7 +162,7 @@ export function hydrateAuthBootstrap(session:PersonalAuthSession, bindings:Boots
   if (typeof window!=="undefined") window.dispatchEvent(new CustomEvent("maestro:auth-bootstrap-updated",{detail:{identity:id,revision}}));
 }
 
-export async function refreshAuthBootstrap(session:PersonalAuthSession, signal?:AbortSignal):Promise<BootstrapBinding[]> {
+export async function refreshAuthBootstrap(session:PersonalAuthSession, signal?:AbortSignal, options:{apply?:boolean}={}):Promise<BootstrapBinding[]> {
   const expected=revision;
   // Bootstrap can be expensive on first login and must never consume the
   // 15-second Digest authentication deadline. Failure preserves credentials.
@@ -180,6 +180,6 @@ export async function refreshAuthBootstrap(session:PersonalAuthSession, signal?:
   if (parsed.incomplete || !Array.isArray(parsed.results?.bindings) || parsed.results.bindings.length >= 3000 || !parsed.results.bindings.some(row=>row.section?.value==="probe") || !hasPerspectiveBootstrap(parsed.results.bindings)) throw new Error("Authentication bootstrap returned invalid SPARQL Results JSON.");
   requestSignal.throwIfAborted();
   if (revision!==expected) throw new Error("Personal bootstrap was superseded.");
-  hydrateAuthBootstrap(session,parsed.results.bindings);
+  if(options.apply!==false)hydrateAuthBootstrap(session,parsed.results.bindings);
   return parsed.results.bindings;
 }

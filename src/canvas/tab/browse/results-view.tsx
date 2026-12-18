@@ -73,7 +73,7 @@ export function BrowseResults({ results, labelAddr = "", preferredLanguage = "en
       results.flatMap(item => [
         ...(item.scopeValues ?? []).flatMap(scopeValue => [
           scopeValue.property,
-          ...scopeValue.values.filter(term => term.termType === "uri").map(term => term.value),
+          ...scopeValue.values.filter(term => term.type === "uri").map(term => term.value),
         ]),
         ...item.matches.map(match => match.predicate ?? ""),
       ]),

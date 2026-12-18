@@ -262,6 +262,8 @@ export function ConfigureWorkspaceContent({ workspace }: { workspace: ConfigureP
     ...workspace.roleFacets.flatMap(item => [item.uri, ...(item.example?.termType === "uri" ? [item.example.uri] : [])]),
     ...workspace.classFacets.map(item => item.uri),
     ...workspace.graphFacets.map(item => item.uri),
+    ...workspace.activePropertyFilters.flatMap(node => node.children.filter(child => child.name === "value" && child.attributes.datatype === "uri").map(child => child.text ?? "")),
+    ...workspace.activeRoleFilters.flatMap(node => node.children.filter(child => child.name === "value" && child.attributes.datatype === "uri").map(child => child.text ?? "")),
   ])].sort().join("\\n");
   useEffect(() => {
     const addr = queryTree.attributes.addr ?? "";
@@ -868,7 +870,7 @@ onMouseLeave={() => {
                                 ) : (
                                   <span className="min-w-0 flex-1 break-all">{item.label}</span>
                                 )}
-                                {(group === "Properties" || group === "Roles") && itemExample && <button type="button" title={itemExample.label} disabled={facetListStale || itemExample.termType !== "uri"} onClick={() => showClassResults(itemExample.uri, activeLeafId)} className="max-w-full break-words text-left text-[10px] leading-4 text-muted-foreground italic hover:text-foreground hover:underline disabled:cursor-not-allowed"><em>{fctExamplePrefix((group === "Properties" ? activePropertyFilters : activeRoleFilters).filter(node => node.attributes.iri === item.key).flatMap(node => node.children.filter(child => child.name === "value")))}</em> {ellipsize(itemExample.label)}</button>}
+                                {(group === "Properties" || group === "Roles") && itemExample && <button type="button" about={itemExample.termType === "uri" ? itemExample.uri : undefined} title={itemExample.label} disabled={facetListStale || itemExample.termType !== "uri"} onClick={() => showClassResults(itemExample.uri, activeLeafId)} className="max-w-full break-words text-left text-[10px] leading-4 text-muted-foreground italic hover:text-foreground hover:underline disabled:cursor-not-allowed"><em>{fctExamplePrefix((group === "Properties" ? activePropertyFilters : activeRoleFilters).filter(node => node.attributes.iri === item.key).flatMap(node => node.children.filter(child => child.name === "value")))}</em> {ellipsize(itemExample.termType === "uri" ? knownUriLabel(itemExample.uri) ?? itemExample.label : itemExample.label)}</button>}
 								</div>
                                 {(group === "Properties" ||
                                   group === "Roles") && (

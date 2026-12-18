@@ -1388,6 +1388,8 @@ function indexLanguageFilter(value: SparqlTerm, language: string): SparqlPattern
 const ROOT_LANGUAGE_PREDICATES = new Set([
   "http://www.w3.org/2000/01/rdf-schema#label",
   "http://www.w3.org/2000/01/rdf-schema#comment",
+  "http://schema.org/name",
+  "http://schema.org/description",
   "https://schema.org/name",
   "https://schema.org/description",
   "http://www.w3.org/2004/02/skos/core#prefLabel",

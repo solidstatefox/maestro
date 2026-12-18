@@ -136,6 +136,7 @@ export function rememberShortforms(input: unknown) {
  * the execution target (addr); builders only construct the query text.
  */
 export interface UriLabelSparqlBuilder {
+  readonly id?: string;
   buildLabelQuery(input: {
     endpoint: string;
     uris: readonly string[];
@@ -153,6 +154,7 @@ const WIKIDATA_LABEL_ENDPOINTS = new Set([
 /** WDQS label-service builder shared by the standard and Scholarly GS graphs. */
 function wikidataLabelSparqlBuilder(): UriLabelSparqlBuilder {
   return Object.freeze({
+    id: WIKIDATA_LABEL_BUILDER_ID,
     buildLabelQuery(input) {
       const languages = input.preferredLanguage === "all" && typeof navigator !== "undefined"
         ? navigator.languages.map(language => language.toLowerCase()).filter(language => /^[a-z]{2,8}(?:-[a-z0-9]{1,8})*$/.test(language))

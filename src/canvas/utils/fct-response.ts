@@ -52,7 +52,8 @@ export type FctMatch = {
 
 export type FctResult = {
   uri: string;
-  title: string;
+  /** Actual display label only; URI identity remains in `uri` and is never copied here. */
+  title?: string;
   label?: string;
   /** Predicate whose literal supplied the compiler-projected c2 label. */
   labelPredicate?: string;
@@ -330,9 +331,9 @@ const dbActivity = getText("db-activity");
     );
     const labelPredicateColumn = columns.find(column => column.attributes?.var === "c3");
     const title = first.termType === "uri"
-      ? (labelColumn?.value || first.label || toLabel(first.value))
+      ? (labelColumn?.value || first.label || undefined)
       : (labelColumn?.value || first.value);
-    if (first.termType === "uri" && title && title !== first.value) rememberShortforms([{ uri: first.value, label: title }]);
+    if (first.termType === "uri" && title) rememberShortforms([{ uri: first.value, label: title }]);
     const parsedScopeValues: ScopeValue[] = [];
     const scopeValueMap = new Map<string, ScopeValue>();
     for (const column of columns) {
@@ -365,7 +366,7 @@ const dbActivity = getText("db-activity");
     }
     const item: FctResult = {
       uri: first.value,
-      title,
+      ...(title ? { title } : {}),
       ...(first.shortform ? { shortform: first.shortform } : {}),
       termType: first.termType ?? "literal",
       ...(first.datatype ? { datatype: first.datatype } : {}),
@@ -551,7 +552,7 @@ export function distinctFacetValues(values: readonly FctResult[]): FctResult[] {
     }
     // Prefer an actual label if a later row supplies one. Keep the original
     // first-seen order and do not concatenate counts from repeated SELECT rows.
-    if ((existing.title === existing.uri || !existing.title) && value.title && value.title !== value.uri) {
+    if (!existing.title && value.title) {
       byTerm.set(key, { ...existing, title: value.title, ...(value.label ? { label: value.label } : {}) });
     }
   }

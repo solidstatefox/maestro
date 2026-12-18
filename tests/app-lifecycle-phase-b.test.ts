@@ -155,11 +155,11 @@ test("access controllers are isolated and survive Strict Mode stop/start", () =>
   c.stop(); other.stop();
 });
 
- test("personal readiness and HTTP traffic signals are independent, scoped to the current session",()=>{
+ test("authenticated HTTP signal is green while policy readiness remains independently gated",()=>{
   const c=createMaestroAccessController();c.start();
   c.send({type:"SESSION_OBSERVED",restored:true,sessionKey:session});
   c.send({type:"AUTH_STATUS_OBSERVED",sessionKey:session,state:"success",status:200,at:1});
-  assert.equal(caps(c).canUsePersonalStore,false);assert.equal(caps(c).userSignal,"pulsingGreen");
+  assert.equal(caps(c).canUsePersonalStore,false);assert.equal(caps(c).userSignal,"green");
   c.send({type:"POLICY_STATUS_OBSERVED",sessionKey:session,stage:"failed",attemptId:1,error:"Seed update too large"});
   assert.equal(caps(c).canUsePersonalStore,false);assert.equal(caps(c).userSignal,"red");
   assert.equal(caps(c).policyError,"Seed update too large");
@@ -185,7 +185,7 @@ test("access controllers are isolated and survive Strict Mode stop/start", () =>
   assert.equal(caps(c).canUsePersonalStore,false);assert.notEqual(caps(c).userSignal,"green");c.stop();
 });
 
-test("initial challenge pulses amber; authenticated initialization pulses green until ready", () => {
+test("initial challenge pulses amber; restored authenticated sessions turn green before policy readiness", () => {
   const first = createMaestroAccessController(); first.start();
   first.send({type:"SESSION_OBSERVED",restored:true,sessionKey:""});
   first.send({type:"LOGIN_ACTIVITY",pending:true});
@@ -199,6 +199,7 @@ test("initial challenge pulses amber; authenticated initialization pulses green 
   assert.equal(caps(first).userSignal,"pulsingGreen");
   first.send({type:"POLICY_STATUS_OBSERVED",sessionKey:session,stage:"ready"});
   assert.equal(caps(first).userSignal,"green");
+  assert.equal(caps(first).canUsePersonalStore,false);
   first.send({type:"LOGIN_ACTIVITY",pending:false});
   const restored=createMaestroAccessController(); restored.start();
   restored.send({type:"SESSION_OBSERVED",restored:true,sessionKey:session});

@@ -55,7 +55,7 @@ test("personal initialization owns explicitly abortable graph seed reads and wri
   const { api, ctx, observed, view, fetches } = personalFixture();
   const signal = new AbortController().signal;
   await initRun(async () => {
-  await api.selectPersonal("SELECT ?s WHERE { ?s ?p ?o } LIMIT 1", ctx, signal, "GraphSeed:CheckDigests", "personal-initialization");
+  await api.selectPersonal("SELECT ?s WHERE { ?s ?p ?o } LIMIT 1", ctx, signal, "client-kinds:loadMaestroKinds", "personal-initialization");
   assert.equal(fetches.at(-1).transport, observed);
   assert.equal(fetches.at(-1).init.signal, signal);
   assert.equal(JSON.parse(fetches.at(-1).init.body).personalRead, true);
@@ -65,7 +65,7 @@ test("personal initialization owns explicitly abortable graph seed reads and wri
   }, signal);
   await api.selectPersonal("SELECT ?s WHERE { ?s ?p ?o } LIMIT 1", ctx, new AbortController().signal, "RegularFacet");
   assert.equal(fetches.at(-1).transport, view);
-  await assert.rejects(api.selectPersonal("SELECT * WHERE {}", ctx, undefined, "GraphSeed:CheckDigests", "personal-initialization"), /XState cancellation signal/);
+  await assert.rejects(api.selectPersonal("SELECT * WHERE {}", ctx, undefined, "client-kinds:loadMaestroKinds", "personal-initialization"), /XState cancellation signal/);
   await assert.rejects(api.selectPersonal("SELECT * WHERE {}", ctx, new AbortController().signal, "GraphSeed:CheckDigests", "personal-initialization"), /live XState invocation/);
   const canceled = new AbortController(); canceled.abort();
   await assert.rejects(api.selectPersonal("SELECT * WHERE {}", ctx, canceled.signal, "GraphSeed:CheckDigests", "personal-initialization"), { name: "AbortError" });
@@ -238,7 +238,7 @@ test("actor priority survives derived signals, expires on cancellation or comple
 
 test("seed incomplete upstream response remains visible, with SQL state and actual response body",async()=>{
  const {api,ctx,fetches}=personalFixture(()=>new Response(JSON.stringify({error:"Incomplete personal SPARQL result.",incomplete:true,upstream:{endpoint:ctx.session.graphStore,method:"POST",requestBody:"query=SELECT",status:400,statusText:"Bad Request",responseHeaders:{"x-sql-state":"S1TAT"},responseBody:"S1TAT: upstream interrupted"}}),{status:502,headers:{"X-Maestro-Upstream-Status":"400","X-Maestro-Incomplete":"true","X-Maestro-Upstream-SQL-State":"S1TAT"}}));
- await assert.rejects(initRun(signal=>api.selectPersonal("SELECT * WHERE {}",ctx,signal,"GraphSeed:ReadDefinitions","personal-initialization")),err=>{
+ await assert.rejects(initRun(signal=>api.selectPersonal("SELECT * WHERE {}",ctx,signal,"client-kinds:loadMaestroKinds","personal-initialization")),err=>{
  assert.match(err.message,/HTTP 400 Bad Request/);assert.match(err.message,/S1TAT: upstream interrupted/);assert.match(err.message,/X-Maestro-Incomplete: true/);assert.match(err.message,/X-Maestro-Upstream-SQL-State: S1TAT/);return true;});
  assert.equal(fetches.length,1);
 });

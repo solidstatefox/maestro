@@ -273,7 +273,7 @@ function desiredSeedIndex(plan:SeedPlan,graph:string):SeedIndex {
 export function seedDefinitionSelect(graph:string,desired:SeedIndex):string {
   if(!desired.slots.size)throw new Error("Managed seed has no named subjects.");
   const subjects=[...new Set([...desired.slots.values()].map(slot=>slot.s.value))].map(iri);
-  const filters=[`?s IN (${subjects.join(" ")})`,...(desired.managedSubjectPrefixes??[]).map(prefix=>`STRSTARTS(STR(?s), ${literal({termType:"Literal",value:prefix})})`)];
+  const filters=[`?s IN (${subjects.join(" ")})`,`isBlank(?s)`,`isBlank(?o)`,...(desired.managedSubjectPrefixes??[]).map(prefix=>`STRSTARTS(STR(?s), ${literal({termType:"Literal",value:prefix})})`)];
   const pattern=`GRAPH ${iri(graph)} { ?s ?p ?o . FILTER(${filters.join(" || ")}) }`;
   return `SELECT ?s ?p ?o ?total WHERE { { SELECT (COUNT(*) AS ?total) WHERE { ${pattern} } } UNION { ${pattern} } }`;
 }
@@ -299,7 +299,7 @@ export function parseSeedDefinitions(rows:PersonalRows,desired:SeedIndex):SeedIn
   });
   // Unmanaged named subjects are read but not reconciled. Retain blank
   // subjects exactly as in the previous managed-snapshot contract.
-  const index=indexSeedTriples(triples.filter(t=>t.subject.termType==="BlankNode"||subjects.has(t.subject.value)||managedSubjectPrefixes.some(prefix=>t.subject.value.startsWith(prefix))));
+  const index=indexSeedTriples(triples.filter(t=>t.subject.termType==="BlankNode"||t.object.termType==="BlankNode"||subjects.has(t.subject.value)||managedSubjectPrefixes.some(prefix=>t.subject.value.startsWith(prefix))));
   return {...index,managedSubjectPrefixes};
 }
 type SeedDelta={groundDeletes:Triple[];blankDeletes:Slot[];insertUnits:Triple[][]};

@@ -161,6 +161,7 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
   if(!session){deps.setAuthRestoreComplete(true);return false;}
   resetMaestroKinds();
   deps.setPersonalPoliciesReady(false);
+  deps.setPersonalPoliciesCached?.(false);
   deps.setPersonalPoliciesSeedError("");
   deps.setAuthSession(session);
   deps.setLoginGraphStore(session.graphStore);
@@ -200,7 +201,7 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
       // refresh below remains responsible for reporting a genuine failure.
       if(!(error instanceof Error))throw error;
     }
-    deps.setPersonalPoliciesCached(cachedAvailable);
+    deps.setPersonalPoliciesCached?.(cachedAvailable);
     // Keep the graph-seed digest as the integrity boundary. It imports only
     // when the server's recorded digest differs from the packaged seed.
     const seed=await seedPersonalGraphs(attempt.signal,plan,bindings).catch(error=>{throw new Error(`Graph seed: ${error instanceof Error?error.message:String(error)}`);});

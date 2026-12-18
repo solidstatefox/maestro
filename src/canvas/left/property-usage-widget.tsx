@@ -143,7 +143,7 @@ export function PropertyUsageWidget({ tree, direction, limit, endpointReady, pre
   }, [endpointReady, queryXml, title, page, pageOffset, visibleRows, limit, operationClock]);
 
   if (!scope) return null;
-  const sparql = (() => { try { return compileFctXmlToSparql(queryXml).query; } catch { return ""; } })();
+  const sparql = { key: `property-usage:${direction}:${queryXml}`, resolve: () => { try { return compileFctXmlToSparql(queryXml).query; } catch { return ""; } } };
   return <article className="flex min-w-0 flex-col" aria-label={title}>
     <header className="group/header flex items-start justify-between gap-2 border-b px-2 py-2">
       <div className="flex min-w-0 items-center gap-1">
@@ -153,7 +153,7 @@ export function PropertyUsageWidget({ tree, direction, limit, endpointReady, pre
           id: "inspector", label: `Inspect ${title} facet query`, icon: <Code2 className="size-4" />,
           render: <QueryInspectorButton query={queryXml} filename={`${direction}s-fct-query.xml`}
             codeOwner={title} codeDescription={`FCT and SPARQL used to inspect ${title.toLowerCase()} of the current resources.`}
-            extraQueries={sparql ? [{ id: "sparql", label: "SPARQL", query: sparql, filename: `${direction}s.sparql`, language: "sparql" }] : undefined} />,
+            extraQueries={[{ id: "sparql", label: "SPARQL", query: sparql, filename: `${direction}s.sparql`, language: "sparql" }]} />,
         }]} />
       </div>
       <span className="text-xs text-muted-foreground tabular-nums">{!endpointReady || loading ? <ElapsedStatus label={`Fetching ${title.toLowerCase()}`} category="personal" operationClock={operationClock} /> : incomplete && !items.length ? "Incomplete" : knownTotal === null ? "—" : shortenCount(knownTotal)}</span>

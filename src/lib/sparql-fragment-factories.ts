@@ -18,6 +18,7 @@ export type GraphServerCompilerProfile = {
     spongerModes: string[];
     spongerOnModes: string[];
     customInferenceRuleSets: boolean;
+    wikibaseLabelService?: boolean;
   };
 };
 export type GraphServerBrand = "virtuoso" | "graphdb" | "unknown";

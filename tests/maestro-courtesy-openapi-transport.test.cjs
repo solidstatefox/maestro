@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const ts = require('typescript');
+const {createHash}=require('node:crypto');
 const read = f => fs.readFileSync(f,'utf8');
 function load(file, mocks) {
   const source=ts.transpileModule(read(file),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
@@ -11,12 +12,13 @@ function load(file, mocks) {
     require(id){if (Object.hasOwn(mocks,id))return mocks[id];throw Error(`Unmocked ${id}`);},
     URL,Request,Response,Headers,AbortSignal,AbortController,TransformStream,
     TextDecoder,TextEncoder,JSON,Promise,Map,Set,Number,Object,Array,String,RegExp,Date,
+    process:{cwd:()=>'/repo'},
     fetch(){throw Error('Local Maestro operations must not fetch third-party URLs');},
   },{filename:file});
   return module.exports;
 }
 const registry=load('src/lib/openapi-registry.ts',{});
-const operations=['courtesyGraphServers','subscribeQueryEvents'];
+const operations=['courtesyGraphServers','subscribeQueryEvents','seedManifest'];
 
 test('courtesy digest and SSE are registered OpenAPI operations',()=>{
   for(const op of operations){
@@ -32,7 +34,11 @@ test('courtesy digest and SSE are registered OpenAPI operations',()=>{
 test('the local OpenAPI handler syncs digest without listing unchanged data',async()=>{
   const digest='sha256:'+'a'.repeat(64), endpt={id:'eu',label:'CORDIS',url:'https://cordis.europa.eu/datalab/sparql',group:'EU'};
   let digestCount=0,listCount=0,streams=0;
+  let manifestBytes=Buffer.from('[{"file":"policies.ttl"}]');
   const route=load('src/app/proxy/api/service/route.ts',{
+    'node:crypto':{createHash},
+    'node:fs/promises':{readFile:async path=>{assert.equal(path,'/repo/public/maestro-seed/manifest.json');return manifestBytes;}},
+    'node:path':{join:(...parts)=>parts.join('/')},
     '@/lib/upstream-error':{describeUpstreamError:e=>String(e),sanitizeUpstreamDiagnostic:s=>s},
     'next/server':{NextResponse:{json:Response.json}},
     '@/lib/openapi-registry':registry,
@@ -57,6 +63,13 @@ test('the local OpenAPI handler syncs digest without listing unchanged data',asy
   assert.equal(res.status,400);
   res=await make({operationId:'subscribeQueryEvents',parameters:{id:'123e4567-e89b-42d3-a456-426614174001'}});
   assert.equal(res.headers.get('content-type'),'text/event-stream');assert.equal(streams,1);
+  const manifestRequest=(validator)=>route.POST(new Request('https://maestro.test/proxy/api/service',{method:'POST',headers:{origin:'https://maestro.test','Content-Type':'application/json',...(validator?{'If-None-Match':validator}:{})},body:JSON.stringify({service:'maestroTransport',operationId:'seedManifest',parameters:{}})}));
+  const first=await manifestRequest();assert.equal(first.status,200);
+  const firstEtag=first.headers.get('ETag');assert.match(firstEtag,/^\"sha256-[0-9a-f]{64}\"$/);
+  assert.equal((await first.json()).revision,firstEtag);
+  const unchanged=await manifestRequest(firstEtag);assert.equal(unchanged.status,304);assert.equal(unchanged.headers.get('ETag'),firstEtag);
+  manifestBytes=Buffer.from('[{"file":"policies-v2.ttl"}]');
+  const changed=await manifestRequest(firstEtag);assert.equal(changed.status,200);assert.notEqual(changed.headers.get('ETag'),firstEtag);
 });
 
 test('the browser uses the three local OpenAPI operations and has no old routes',()=>{

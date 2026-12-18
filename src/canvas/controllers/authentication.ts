@@ -168,9 +168,9 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
   deps.setLoginUsername(session.username??"");
   deps.setPersonalSparqlEndpoint(session.graphStore);
   deps.setAuthRestoreComplete(true);
+  const requestId=globalThis.crypto?.randomUUID?.()??("session-"+Date.now());
+  const lifecycleStarted=Date.now();
   try{
-    const requestId=globalThis.crypto?.randomUUID?.()??("session-"+Date.now());
-    const lifecycleStarted=Date.now();
     browserLog.info("session.restore.started",{requestId});
     const saved=await readSessionHydration(session);
     if(attempt.signal.aborted)return false;

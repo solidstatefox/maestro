@@ -436,9 +436,10 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                       const endpoint = workspace.fctEndpoints.find(item =>
                         typeof endpointAddr === "string" &&
                         item.url.replace(/\\/+$/, "") === endpointAddr.replace(/\\/+$/, ""));
-                      return endpoint?.urlParameters?.mappings.length ? {
-                        template: endpoint.urlParameters.template,
-                        mappings: endpoint.urlParameters.mappings,
+                      const urlParameters = endpoint?.urlParameters;
+                      return urlParameters?.mappings.length ? {
+                        template: urlParameters.template,
+                        mappings: urlParameters.mappings,
                       } : undefined;
                     })()}
                     className={`h-full min-h-0 ${isLiveBrowseQueryXml && !liveQueryXmlEditing ? "cursor-pointer" : ""}`}

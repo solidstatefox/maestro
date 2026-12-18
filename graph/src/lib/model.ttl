@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/1bc80420cbf994790dea31b7022c0ebd3a30eb07/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/c896a997eee2fc7a4f32d7b9612a1fd0de97902a/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/1bc80420cbf994790dea31b7022c0ebd3a30eb07/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/1bc80420cbf994790dea31b7022c0ebd3a30eb07> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/c896a997eee2fc7a4f32d7b9612a1fd0de97902a/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/c896a997eee2fc7a4f32d7b9612a1fd0de97902a> .
 
-<https://maestro.openlinksw.com/source/file/1bc80420cbf994790dea31b7022c0ebd3a30eb07/src/lib/client-sparql-builder-catalogue.ts> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/c896a997eee2fc7a4f32d7b9612a1fd0de97902a/src/lib/client-sparql-builder-catalogue.ts> a schema:SoftwareSourceCode ;
   schema:name "client-sparql-builder-catalogue.ts" ;
   maestro:sourcePath "src/lib/client-sparql-builder-catalogue.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/1bc80420cbf994790dea31b7022c0ebd3a30eb07> ;
-  maestro:sha256 "f15878b52971b1ad6d4d97b1f62aa6ef2b3aed26422356d51745c7566cc44b9d" ;
-  maestro:byteLength "14108"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/c896a997eee2fc7a4f32d7b9612a1fd0de97902a> ;
+  maestro:sha256 "bf25e6f4e819400875062953fc6f383e46858e7df69a92e1623a751581a432d3" ;
+  maestro:byteLength "13874"^^<http://www.w3.org/2001/XMLSchema#integer> ;
   maestro:lineCount "169"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/1bc80420cbf994790dea31b7022c0ebd3a30eb07/lib> .
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/c896a997eee2fc7a4f32d7b9612a1fd0de97902a/lib> .
 
-<https://maestro.openlinksw.com/source/directory/1bc80420cbf994790dea31b7022c0ebd3a30eb07/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/1bc80420cbf994790dea31b7022c0ebd3a30eb07/src/lib/client-sparql-builder-catalogue.ts> .
+<https://maestro.openlinksw.com/source/directory/c896a997eee2fc7a4f32d7b9612a1fd0de97902a/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/c896a997eee2fc7a4f32d7b9612a1fd0de97902a/src/lib/client-sparql-builder-catalogue.ts> .

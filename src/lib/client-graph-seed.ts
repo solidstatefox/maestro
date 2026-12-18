@@ -402,7 +402,24 @@ export async function seedPersonalGraphs(signal:AbortSignal,prepared?:SeedPlan,a
   for(const graph of changed){
     signal.throwIfAborted();
     const desired=desiredSeedIndex(plan,graph);
-    const rows=await selectPersonal(seedDefinitionSelect(graph,desired),ctx,signal,"GraphSeed:ReadDefinitions",authority,scope);
+    const query=seedDefinitionSelect(graph,desired);
+    const subjectCount=new Set([...desired.slots.values()].map(slot=>slot.s.value)).size;
+    // Temporary focused diagnostic for the failing seed read. This is emitted
+    // before the request and includes the exact SPARQL sent to the proxy.
+    // It deliberately excludes the authenticated endpoint and credentials.
+    console.info("[Maestro GraphSeed:ReadDefinitions] request",{
+      graph,subjectCount,queryLength:query.length,query
+    });
+    let rows:PersonalRows;
+    try{
+      rows=await selectPersonal(query,ctx,signal,"GraphSeed:ReadDefinitions",authority,scope);
+    }catch(error){
+      console.error("[Maestro GraphSeed:ReadDefinitions] failed",{
+        graph,subjectCount,queryLength:query.length,query,
+        error:error instanceof Error?{name:error.name,message:error.message}:String(error)
+      });
+      throw error;
+    }
     signal.throwIfAborted();
     const actual=parseSeedDefinitions(rows,desired);
     const delta=managedSeedDelta(desired,actual);

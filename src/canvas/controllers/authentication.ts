@@ -192,8 +192,10 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
       }
     }
     try{
-      const cachedCatalogue=await restoreSparqlBuilderCatalogue(attempt.signal);
-      if(cachedCatalogue)cachedAvailable=true;
+      if(typeof restoreSparqlBuilderCatalogue==="function"){
+        const cachedCatalogue=await restoreSparqlBuilderCatalogue(attempt.signal);
+        if(cachedCatalogue)cachedAvailable=true;
+      }
       cachedAvailable=true;
     }catch(error){
       if(attempt.signal.aborted)return false;

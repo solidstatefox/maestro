@@ -226,10 +226,10 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     browserLog.info("session.restore.local-ready",{requestId,elapsedMs:Date.now()-lifecycleStarted,cachedAvailable});
     // Validate the build-published manifest through the registered /services
     // OpenAPI operation. This file-backed ETag handshake never queries the GS.
-    const manifest=await checkOpenApiSeedManifest(saved.snapshot?.seedManifestEtag,attempt.signal)
+    const manifest=await checkOpenApiSeedManifest(cacheHydrationFailed?undefined:saved.snapshot?.seedManifestEtag,attempt.signal)
       .catch(error=>{throw new Error("Seed manifest handshake: "+(error instanceof Error?error.message:String(error)));});
     if(attempt.signal.aborted)return false;
-    const reusableSeed=Boolean(saved.snapshot?.seedManifestEtag && saved.snapshot.seedRevision && saved.snapshot.seedGraphRevisions && manifest.notModified);
+    const reusableSeed=Boolean(!cacheHydrationFailed && saved.snapshot?.seedManifestEtag && saved.snapshot.seedRevision && saved.snapshot.seedGraphRevisions && manifest.notModified);
     const seedPlan=reusableSeed?null:await preparePersonalSeed(session.graphPrefix,attempt.signal);
     if(attempt.signal.aborted)return false;
     browserLog.info("session.reconcile.started",{requestId,manifestUnchanged:manifest.notModified,seedPlanPrepared:Boolean(seedPlan),elapsedMs:Date.now()-lifecycleStarted});
@@ -237,7 +237,7 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     // cache hit: no static asset download and no personal graph-store request.
     // Otherwise seed and each authoritative projection reconcile independently.
     const seedPromise=seedPlan
-      ? seedPersonalGraphs(attempt.signal,seedPlan,"personal-initialization",undefined,saved.snapshot?.seedGraphRevisions??{})
+      ? seedPersonalGraphs(attempt.signal,seedPlan,"personal-initialization",undefined,cacheHydrationFailed?{}:saved.snapshot?.seedGraphRevisions??{})
           .catch(error=>{throw new Error("Graph seed: "+(error instanceof Error?error.message:String(error)));})
       : Promise.resolve({revision:saved.snapshot!.seedRevision,changedGraphs:[],graphRevisions:saved.snapshot!.seedGraphRevisions!});
     const [seed,completeBindings,refreshedKinds,entries]=await Promise.all([

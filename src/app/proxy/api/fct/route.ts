@@ -1193,7 +1193,7 @@ async function handlePost(request: Request) {
     }
     // This annotation belongs to the primary live request only; compiler
     // side-queries, previews, observations and diagnostic projections stay clean.
-    compiled = { ...compiled, query: annotateLiveQuerySparql(compiled.query) };
+    compiled = { ...compiled, query: annotateLiveQuerySparql(compiled.query, compiled.target, compiled.languageFilterTrace) };
     diagnosticSparql = compiled.query;
     const isDescribe = compiled.view === FCT_VIEW_TYPES.DESCRIBE;
     const datatypeEvidenceRequest = body?.datatypeEvidence && typeof body.datatypeEvidence === "object" && !Array.isArray(body.datatypeEvidence)

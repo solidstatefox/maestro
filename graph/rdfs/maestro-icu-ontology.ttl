@@ -18,7 +18,7 @@
 
 icu:formatter a owl:ObjectProperty ;
     rdfs:label "formatter"@en ;
-    rdfs:comment "The ICU-backed formatter implementation to apply to a Hydra mapping."@en ;
+    rdfs:comment "The ICU-backed formatter implementation to apply to a URL parameter value builder."@en ;
     rdfs:domain url:ParameterValueBuilder ;
     rdfs:range icu:Formatter .
 
@@ -31,35 +31,35 @@ icu:NumberFormat a owl:NamedIndividual, icu:Formatter ;
 icu:locale a owl:DatatypeProperty ;
     rdfs:label "locale"@en ;
     rdfs:comment "BCP 47 locale identifier passed to the formatter."@en ;
-    rdfs:domain <http://www.w3.org/ns/hydra/core#IriTemplateMapping> ;
+    rdfs:domain url:ParameterValueBuilder ;
     rdfs:range xsd:string .
 
 icu:style a owl:DatatypeProperty ;
     rdfs:label "style"@en ;
     rdfs:comment "Intl.NumberFormat style option, such as decimal, percent, currency, or unit."@en ;
-    rdfs:domain <http://www.w3.org/ns/hydra/core#IriTemplateMapping> ;
+    rdfs:domain url:ParameterValueBuilder ;
     rdfs:range xsd:string .
 
 icu:unit a owl:DatatypeProperty ;
     rdfs:label "unit"@en ;
     rdfs:comment "Intl.NumberFormat unit option, such as second, byte, or kilometer. qudt:unit separately declares the semantic target unit."@en ;
-    rdfs:domain <http://www.w3.org/ns/hydra/core#IriTemplateMapping> ;
+    rdfs:domain url:ParameterValueBuilder ;
     rdfs:range xsd:string .
 
 icu:unitDisplay a owl:DatatypeProperty ;
     rdfs:label "unit display"@en ;
     rdfs:comment "Intl.NumberFormat unitDisplay option: long, short, or narrow."@en ;
-    rdfs:domain <http://www.w3.org/ns/hydra/core#IriTemplateMapping> ;
+    rdfs:domain url:ParameterValueBuilder ;
     rdfs:range xsd:string .
 
 icu:maximumFractionDigits a owl:DatatypeProperty ;
     rdfs:label "maximum fraction digits"@en ;
     rdfs:comment "Maximum number of fraction digits passed to Intl.NumberFormat."@en ;
-    rdfs:domain <http://www.w3.org/ns/hydra/core#IriTemplateMapping> ;
+    rdfs:domain url:ParameterValueBuilder ;
     rdfs:range xsd:integer .
 
 icu:useGrouping a owl:DatatypeProperty ;
     rdfs:label "use grouping"@en ;
     rdfs:comment "Intl.NumberFormat useGrouping option."@en ;
-    rdfs:domain <http://www.w3.org/ns/hydra/core#IriTemplateMapping> ;
+    rdfs:domain url:ParameterValueBuilder ;
     rdfs:range xsd:boolean .

@@ -105,7 +105,12 @@ function personalDirectoryNames(base: string): { graph: string; subject: string 
   return { graph, subject: `${graph}#courtesy-directory` };
 }
 function metadataDebug(requestId: string, stage: string, detail: Record<string, unknown>): void {
-  const level = /(?:failed|invalid)$/.test(stage) ? "error" : "info";
+  // These diagnostics describe recoverable persistence/hydration fallbacks:
+  // a failed Personal Graph Server write still commits to IndexedDB, and a
+  // failed IndexedDB write can leave the proxy response available in memory.
+  // Keep those on warn so Next.js does not surface expected fallback behavior
+  // as an uncaught Console Error. Invalid metadata remains an error.
+  const level = /invalid$/.test(stage) ? "error" : /failed$/.test(stage) ? "warn" : "info";
   browserLog[level]("graph.metadata", { requestId, stage, ...detail });
 }
 function directoryForPersonalStore(directory: GraphServerDirectory): GraphServerDirectory {

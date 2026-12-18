@@ -369,7 +369,10 @@ export async function commitSessionSnapshot(session:PersonalAuthSession,snapshot
   // have been re-read before their digests are accepted as the new baseline.
   const verified=await withSeedListDigests(snapshot);
   signal.throwIfAborted();
-  await changeSavedSession(session,record=>({...record,snapshot:verified}),signal);
+  await changeSavedSession(session,record=>({
+    ...record,
+    snapshot:{...verified,seedGraphRevisions:{...(record.snapshot?.seedGraphRevisions??{}),...(verified.seedGraphRevisions??{})}},
+  }),signal);
   notifySessionChanged("snapshot");
 }
 /** Explicit successful mutations merge only the affected projection. */

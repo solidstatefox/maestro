@@ -15,6 +15,7 @@ url:WikidataQueryTimeout
     a url:ParameterValueBuilder ;
     rdfs:label "Wikidata query timeout builder"@en ;
     maestro:source <urn:maestro:component:sheet:timeouts> ;
+    maestro:sourceUnit unit:MilliSEC ;
     qudt:unit unit:SEC ;
     icu:formatter icu:NumberFormat ;
     icu:locale "en" ;

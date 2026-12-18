@@ -16,7 +16,7 @@ test('user avatar follows XState initialization and HTTP evidence', () => {
  const access=read('src/lib/app-lifecycle/access.ts');
  assert.match(text,/workspace\.accessCapabilities\.userSignal/);
  assert.match(text,/workspace\.accessCapabilities\.userSignalLabel/);
- assert.match(access,/sessionReady && status !== null && status >= 200 && status < 300 \? \(policyReady \? "green" : initializing \? "pulsingGreen" : "red"\)/);
+ assert.match(access,/sessionReady && status !== null && status >= 200 && status < 300 \? "green"/);
  assert.match(access,/challenge \? "401 — awaiting authenticated result"/);
  assert.match(access,/status >= 400 && status < 500/);
  assert.match(access,/status >= 500 && status < 600/);

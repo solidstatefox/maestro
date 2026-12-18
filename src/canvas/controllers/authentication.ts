@@ -269,7 +269,7 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
       deps.setManagedEndpoints(projected);
       rememberPersonalGraphServers(session.graphStore,session.username??"",projected);
     }
-    const seedGraphRevisions={...(saved.snapshot?.seedGraphRevisions??{}),...seed.graphRevisions};
+    const seedGraphRevisions={...(cacheHydrationFailed?{}:(saved.snapshot?.seedGraphRevisions??{})),...seed.graphRevisions};
     const seedMetadataChanged=saved.snapshot?.seedRevision!==seed.revision || saved.snapshot?.seedManifestEtag!==manifest.etag ||
       JSON.stringify(saved.snapshot?.seedGraphRevisions??{})!==JSON.stringify(seedGraphRevisions);
     if(changedLists || seedMetadataChanged){

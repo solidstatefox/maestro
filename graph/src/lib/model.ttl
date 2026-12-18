@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/7c674d069e510b564ebf0e8f4d655d9f7c01c306/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/8226a9e81924b4abb5b0c533af22c0b2fe76da61/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/7c674d069e510b564ebf0e8f4d655d9f7c01c306/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/7c674d069e510b564ebf0e8f4d655d9f7c01c306> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/8226a9e81924b4abb5b0c533af22c0b2fe76da61/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/8226a9e81924b4abb5b0c533af22c0b2fe76da61> .
 
-<https://maestro.openlinksw.com/source/file/7c674d069e510b564ebf0e8f4d655d9f7c01c306/src/lib/uri-labels.ts> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/8226a9e81924b4abb5b0c533af22c0b2fe76da61/src/lib/uri-labels.ts> a schema:SoftwareSourceCode ;
   schema:name "uri-labels.ts" ;
   maestro:sourcePath "src/lib/uri-labels.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/7c674d069e510b564ebf0e8f4d655d9f7c01c306> ;
-  maestro:sha256 "628a09fff065b70fcabbf70fc99da2f1c880278d1892d04c0eae1d5f77288036" ;
-  maestro:byteLength "17264"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "334"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/7c674d069e510b564ebf0e8f4d655d9f7c01c306/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/8226a9e81924b4abb5b0c533af22c0b2fe76da61> ;
+  maestro:sha256 "7de0b068e749d941e82e99ea80a0472d511d30e1b2129fbcce5ca79e6b5ac652" ;
+  maestro:byteLength "13608"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "228"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/8226a9e81924b4abb5b0c533af22c0b2fe76da61/lib> .
 
-<https://maestro.openlinksw.com/source/directory/7c674d069e510b564ebf0e8f4d655d9f7c01c306/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/7c674d069e510b564ebf0e8f4d655d9f7c01c306/src/lib/uri-labels.ts> .
+<https://maestro.openlinksw.com/source/directory/8226a9e81924b4abb5b0c533af22c0b2fe76da61/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/8226a9e81924b4abb5b0c533af22c0b2fe76da61/src/lib/uri-labels.ts> .

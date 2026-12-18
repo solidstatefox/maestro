@@ -11,6 +11,11 @@
     dcterms:title "Maestro URL-builder vocabulary"@en ;
     dcterms:description "Identifies runtime value sources and URL-parameter builder declarations."@en .
 
+maestro:sourceUnit a owl:ObjectProperty ;
+    rdfs:label "source quantity unit"@en ;
+    rdfs:comment "QUDT unit used by the runtime source value before conversion to the builder target unit."@en ;
+    rdfs:range rdfs:Resource .
+
 maestro:source a owl:ObjectProperty ;
     rdfs:label "value source"@en ;
     rdfs:comment "Identifies the runtime input from which a URL parameter builder obtains its value."@en ;

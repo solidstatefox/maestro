@@ -83,11 +83,11 @@ export function configureInspectorTabs(tree: FctQueryTree, valuesXml: string, di
   };
   const countTree = firstIri ? createDistinctCountQuery(tree, direction, firstIri, undefined, undefined, type) : null;
   const countXml = countTree ? serializeFctQuery(countTree) : "<!-- No predicate has been discovered; a predicate-specific count is unavailable. -->";
-  const countSparql = countTree ? buildFctCountSparql(countTree) : null;
+
   return [
     { id: `${direction}-values-sparql`, label: "SPARQL", query: compiled, filename: `${direction}-values.sparql`, language: "sparql" as const },
     { id: `${direction}-count-xml`, label: "Count XML (first predicate)", query: countXml, filename: `${direction}-first-count.xml`, language: "xml" as const },
-    { id: `${direction}-count-sparql`, label: "Count SPARQL (first predicate)", query: { key: `configure-count:${direction}:${countXml}`, resolve: () => countSparql || "# No predicate-specific count query is available." }, filename: `${direction}-first-count.sparql`, language: "sparql" as const },
+    { id: `${direction}-count-sparql`, label: "Count SPARQL (first predicate)", query: { key: `configure-count:${direction}:${countXml}`, resolve: () => countTree ? buildFctCountSparql(countTree) || "# No predicate-specific count query is available." : "# No predicate-specific count query is available." }, filename: `${direction}-first-count.sparql`, language: "sparql" as const },
     ...configureKindsInspectorTabs(tree, direction),
   ];
 }

@@ -509,7 +509,10 @@ test('Perspective bootstrap offers only approved unconditional provider metadata
   assert.deepEqual(uris([marker,candidate,grant]),[]);
   assert.deepEqual(uris([marker,candidate,grant,curatorStatus]),[provider]);
   assert.deepEqual(uris([marker,candidate,direct,row({section:'perspective',perspective:provider,perspectiveLabel:'Conflict'})]),[]);
-  bootstrap.hydrateAuthBootstrap(session,[marker,candidate,direct]);
+  bootstrap.hydrateAuthBootstrap(session,[marker,candidate,direct],undefined,false);
+  assert.equal(bootstrap.selectBootstrapPerspectives(bootstrap.currentBootstrapPerspectiveSnapshot(),session).length,0,'cached approvals stay provisional');
+  assert.equal(bootstrap.currentBootstrapStatuses().length,0);
+  bootstrap.markAuthBootstrapVerified(session);
   assert.equal(bootstrap.selectBootstrapPerspectives(bootstrap.currentBootstrapPerspectiveSnapshot(),session).length,1);
   assert.equal(bootstrap.selectBootstrapPerspectives(bootstrap.currentBootstrapPerspectiveSnapshot(),{...session,username:'other'}).length,0);
   bootstrap.clearAuthBootstrap();

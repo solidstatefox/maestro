@@ -64,6 +64,13 @@ test('provider query builder sets timeout on view and preserves root/live tree',
  const clusters=readFileSync('src/canvas/tab/analyze/predicate-clusters.tsx','utf8');assert.match(clusters,/views\[0\]\.setAttribute\("timeout", String\(settings\.timeoutMs\)\)/);assert.doesNotMatch(clusters,/query\.setAttribute\("timeout"/);
 });
 
+test('FCT URL timeout parameters are Sheet-header-only and never inherit compiler defaults',()=>{
+ const route=readFileSync('src/app/proxy/api/fct/route.ts','utf8');
+ assert.match(route,/const effectiveUrlParameterTimeoutMs = hasUrlParameterTimeoutHeader \? headerUrlParameterTimeoutMs : undefined/);
+ assert.doesNotMatch(route,/urlParameterTimeoutMs\?: number/);
+ assert.doesNotMatch(route,/urlParameterTimeoutMs \?\? headerTimeoutMs/);
+});
+
 test('both browser transport paths resolve before dispatch, with cache separation and unchanged signal', async()=>{
  const ts=await import('typescript');
  const vm=await import('node:vm');

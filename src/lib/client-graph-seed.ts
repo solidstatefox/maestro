@@ -4,7 +4,7 @@
  * The Next.js host never reads graph/ at request time or seeds user accounts. */
 import { SPARQL_UPDATE_MAX_BYTES } from "../constants";
 import { GRAPH, resolveGraph, type GraphKey } from "@/constants";
-import { personalContext, selectPersonal, updatePersonal, type PersonalRows, type PersonalTransportAuthority } from "@/lib/client-personal-sparql";
+import { personalContext, updatePersonal, type PersonalRows, type PersonalTransportAuthority } from "@/lib/client-personal-sparql";
 import type { MaestroQueryScope } from "./app-lifecycle/query-view-ownership";
 import { invalidateClientStatusMachines } from "@/lib/status-machine-client";
 import { createBlankNodeLabelAllocator } from "@/lib/bnode";
@@ -164,8 +164,8 @@ async function prepareSeedFromAssets(graphPrefix:string,signal:AbortSignal|undef
     const triples=[...asset.triples];
     for(const resource of new Set(triples.filter(t=>t.predicate.value===RDF_TYPE&&t.object.value===MUI_PROVIDER&&t.subject.termType==="NamedNode").map(t=>t.subject.value)))
       triples.push({subject:{termType:"NamedNode",value:resource},predicate:{termType:"NamedNode",value:`${MUI_NS}implementationDigest`},object:{termType:"Literal",value:asset.digest}});
-    // Compare actual definitions only after the authenticated digest check.
-    // No RDF serialization is needed on the unchanged startup path.
+    // Local per-graph revisions are compared with the browser snapshot before
+    // any authenticated graph write; no graph-store digest query is issued.
     documents.push({entry,graph,triples,digest:asset.digest});
     const current=groups.get(graph)??[];current.push({file:entry.file,digest:asset.digest});groups.set(graph,current);
   }

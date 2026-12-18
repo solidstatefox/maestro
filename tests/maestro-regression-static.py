@@ -67,7 +67,7 @@ else:
 seed=read('src/lib/client-graph-seed.ts')
 check('personalContext()' in seed and 'updatePersonal(' in seed and '/maestro-seed/' in seed,
       'graph seed module uses authenticated SPARQL transport')
-check('await seedPersonalGraphs(' in read('src/canvas/controllers/authentication.ts') and
+check('seedPersonalGraphs(attempt.signal,seedPlan,bindings' in read('src/canvas/controllers/authentication.ts') and
       'await hydrateSparqlBuilderCatalogue(' in read('src/canvas/controllers/authentication.ts') and
       'event.preventDefault()' in read('src/canvas/controllers/authentication.ts'),
       'login seeds and hydrates the builder catalogue before personal readiness')

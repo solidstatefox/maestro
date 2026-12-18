@@ -238,7 +238,7 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     // cache hit: no static asset download and no personal graph-store request.
     // Otherwise seed and each authoritative projection reconcile independently.
     const seedPromise=seedPlan
-      ? seedPersonalGraphs(attempt.signal,seedPlan,"personal-initialization",undefined,cacheHydrationFailed?{}:saved.snapshot?.seedGraphRevisions??{})
+      ? seedPersonalGraphs(attempt.signal,seedPlan,"personal-initialization",undefined,cacheHydrationFailed?{}:(saved.snapshot?.seedGraphRevisions??{}))
           .catch(error=>{throw new Error("Graph seed: "+(error instanceof Error?error.message:String(error)));})
       : Promise.resolve({revision:saved.snapshot!.seedRevision,changedGraphs:[],graphRevisions:saved.snapshot!.seedGraphRevisions!});
     const [seed,completeBindings,refreshedKinds,entries]=await Promise.all([

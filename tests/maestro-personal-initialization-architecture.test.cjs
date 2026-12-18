@@ -20,6 +20,8 @@ test('the invoking XState actor restores local cache before concurrent seed and 
   assert.doesNotMatch(src,/invalidateClientStatusMachines\(|loadClientStatusMachines\(/);
   assert.ok(src.indexOf('hydrateAuthBootstrap(session,saved.snapshot.bindings')<src.indexOf('deps.setPersonalPoliciesReady(true)'));
   assert.ok(src.indexOf('deps.setPersonalPoliciesReady(true)')>src.indexOf('seedPersonalGraphs('));
+  assert.ok(src.indexOf('await commitSessionSnapshot')<src.indexOf('markAuthBootstrapVerified(session)'));
+  assert.ok(src.indexOf('markAuthBootstrapVerified(session)')<src.indexOf('deps.setPersonalPoliciesReady(true)'));
   assert.match(src,/if\(closeLoginDialog\)deps\.setLoginDialogOpen\(false\)/);
   assert.match(src,/digestRows\(saved\.snapshot\.bindings\)/);
   assert.match(src,/checkOpenApiSeedManifest\(cacheHydrationFailed\?undefined:saved\.snapshot\?\.seedManifestEtag/);

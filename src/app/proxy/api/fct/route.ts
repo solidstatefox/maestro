@@ -918,7 +918,8 @@ async function handlePost(request: Request) {
   let diagnosticRequestBody = "";
   let diagnosticQueryXml = "";
   let diagnosticSparql = "";
-  let diagnosticEndpoint = "";\n  let diagnosticExecutionAddr = "";
+  let diagnosticEndpoint = "";
+  let diagnosticExecutionAddr = "";
   try {
     // Quotas travel with the FCT query instead of a separate preferences API.
     const clientQuota = request.headers.get("x-maestro-concurrency");
@@ -1177,7 +1178,8 @@ async function handlePost(request: Request) {
     if (isValidate && !getPersonalSession(request))
       return fctError("Log in before discovering SHACL shapes.", 401);
     const executionEndpoint = (hasStatusConstraints || isValidate) ? personalSparqlUrl(request).toString() : endpoint.url;
-    diagnosticEndpoint = executionEndpoint;\n    diagnosticExecutionAddr = updateFctExecutionAddress(address, { endpoint: executionEndpoint });
+    diagnosticEndpoint = executionEndpoint;
+    diagnosticExecutionAddr = updateFctExecutionAddress(address, { endpoint: executionEndpoint });
     if (hasStatusConstraints || isValidate) {
       // Compile all status constraints directly from the FCT XML. No SPARQL
       // post-processing, WHERE extraction, or variable rewriting is permitted.

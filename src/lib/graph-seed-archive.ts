@@ -70,7 +70,10 @@ export async function buildGraphSeedArchive(graphPrefix: string): Promise<GraphS
       return left < right ? -1 : left > right ? 1 : 0;
     });
     for (const quad of quads) {
-      writer.addQuad(DataFactory.quad(quad.subject, quad.predicate, quad.object, quad.graph));
+      writer.addQuad({
+        subject: quad.subject as never, predicate: quad.predicate as never,
+        object: quad.object as never, graph: quad.graph,
+      } as never);
       quadCount++;
     }
   }
@@ -78,7 +81,10 @@ export async function buildGraphSeedArchive(graphPrefix: string): Promise<GraphS
     writer.end((error, result) => error ? reject(error) : resolveText(result));
   });
   const canonicalNQuads = nquads.split("\n").filter(Boolean).sort().join("\n") + (nquads.trim() ? "\n" : "");
-  const bytes = gzipSync(Buffer.from(canonicalNQuads, "utf8"), { level: 9, mtime: 0 });
+  const bytes = gzipSync(Buffer.from(canonicalNQuads, "utf8"), { level: 9 });
+  // Normalize RFC 1952 timestamp and OS fields so the artifact hash is stable across hosts.
+  bytes.writeUInt32LE(0, 4);
+  bytes[9] = 255;
   const digest = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
   return { bytes, digest, sourceFileCount: files.length, quadCount, uncompressedBytes: Buffer.byteLength(canonicalNQuads) };
 }

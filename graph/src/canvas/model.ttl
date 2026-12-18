@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/1836150dd7f480a1b89cca23949468859e0491aa/canvas> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/1836150dd7f480a1b89cca23949468859e0491aa/canvas> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/1836150dd7f480a1b89cca23949468859e0491aa> .
 
-<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/workspace.tsx> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/1836150dd7f480a1b89cca23949468859e0491aa/src/canvas/workspace.tsx> a schema:SoftwareSourceCode ;
   schema:name "workspace.tsx" ;
   maestro:sourcePath "src/canvas/workspace.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
-  maestro:sha256 "306875266a928286afa0903642fc7aa78540440967e5495273b881e39f595f19" ;
-  maestro:byteLength "49252"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "1033"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/1836150dd7f480a1b89cca23949468859e0491aa> ;
+  maestro:sha256 "7744d1bb2abeba4f2d91a262a89f614f8b8b5a2f823fbcfd9e40887545e6aa27" ;
+  maestro:byteLength "49232"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "1032"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/1836150dd7f480a1b89cca23949468859e0491aa/canvas> .
 
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/workspace.tsx> .
+<https://maestro.openlinksw.com/source/directory/1836150dd7f480a1b89cca23949468859e0491aa/canvas> prov:hadMember <https://maestro.openlinksw.com/source/file/1836150dd7f480a1b89cca23949468859e0491aa/src/canvas/workspace.tsx> .

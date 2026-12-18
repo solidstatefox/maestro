@@ -385,6 +385,46 @@ function serializeExpression(expression: SparqlExpression, iriContext: FctIriCon
   }
 }
 
+/** Collect adjacent FILTER expressions and serialize them together.
+ * The collection is deliberately scope-local: serializePatterns creates a
+ * fresh instance for each WHERE/group/GRAPH/OPTIONAL/UNION body.
+ */
+class SparqlFilter {
+  private readonly expressions: SparqlExpression[] = [];
+
+  add(expression: SparqlExpression): void {
+    this.expressions.push(expression);
+  }
+
+  toString(depth = 0, iriContext: FctIriContext = createFctIriContext()): string {
+    if (!this.expressions.length) return "";
+    const indent = "  ".repeat(depth);
+    return this.expressions
+      .map(expression => `${indent}FILTER ${serializeExpression(expression, iriContext)}`)
+      .join("\n");
+  }
+}
+
+function serializePatterns(patterns: readonly SparqlPattern[], depth = 0, iriContext: FctIriContext = createFctIriContext()): string {
+  const lines: string[] = [];
+  let filters = new SparqlFilter();
+  const flushFilters = () => {
+    const serialized = filters.toString(depth, iriContext);
+    if (serialized) lines.push(serialized);
+    filters = new SparqlFilter();
+  };
+  for (const pattern of patterns) {
+    if (pattern.kind === "filter") {
+      filters.add(pattern.expression);
+      continue;
+    }
+    flushFilters();
+    lines.push(serializePattern(pattern, depth, iriContext));
+  }
+  flushFilters();
+  return lines.filter(Boolean).join("\n");
+}
+
 function serializePattern(pattern: SparqlPattern, depth = 0, iriContext: FctIriContext = createFctIriContext()): string {
   const indent = "  ".repeat(depth);
   switch (pattern.kind) {
@@ -399,15 +439,15 @@ function serializePattern(pattern: SparqlPattern, depth = 0, iriContext: FctIriC
     case "full-text": return `${indent}${serializeTerm(pattern.value, iriContext)} bif:contains ${serializeTerm(pattern.search, iriContext)} .`;
     case "filter": return `${indent}FILTER ${serializeExpression(pattern.expression, iriContext)}`;
     case "values": return `${indent}VALUES ${serializeTerm(pattern.variable, iriContext)} { ${pattern.values.map(term => serializeTerm(term, iriContext)).join(" ")} }`;
-    case "group": return `${indent}{\n${pattern.patterns.map((item) => serializePattern(item, depth + 1, iriContext)).join("\n")}\n${indent}}`;
-    case "union": return pattern.branches.map((branch) => `${indent}{\n${branch.map((item) => serializePattern(item, depth + 1, iriContext)).join("\n")}\n${indent}}`).join("\n" + indent + "UNION\n");
-    case "exists": return `${indent}FILTER EXISTS {\n${pattern.patterns.map((item) => serializePattern(item, depth + 1, iriContext)).join("\n")}\n${indent}}`;
-    case "not-exists": return `${indent}FILTER NOT EXISTS {\n${pattern.patterns.map((item) => serializePattern(item, depth + 1, iriContext)).join("\n")}\n${indent}}`;
-    case "optional": return `${indent}OPTIONAL {\n${pattern.patterns.map((item) => serializePattern(item, depth + 1, iriContext)).join("\n")}\n${indent}}`;
-    case "service": return `${indent}SERVICE ${serializeTerm(pattern.endpoint, iriContext)} {\n${pattern.patterns.map((item) => serializePattern(item, depth + 1, iriContext)).join("\n")}\n${indent}}`;
-    case "graph": return `${indent}GRAPH ${serializeTerm(pattern.graph, iriContext)} {\n${pattern.patterns.map((item) => serializePattern(item, depth + 1, iriContext)).join("\n")}\n${indent}}`;
+    case "group": return `${indent}{\n${serializePatterns(pattern.patterns, depth + 1, iriContext)}\n${indent}}`;
+    case "union": return pattern.branches.map((branch) => `${indent}{\n${serializePatterns(branch, depth + 1, iriContext)}\n${indent}}`).join("\n" + indent + "UNION\n");
+    case "exists": return `${indent}FILTER EXISTS {\n${serializePatterns(pattern.patterns, depth + 1, iriContext)}\n${indent}}`;
+    case "not-exists": return `${indent}FILTER NOT EXISTS {\n${serializePatterns(pattern.patterns, depth + 1, iriContext)}\n${indent}}`;
+    case "optional": return `${indent}OPTIONAL {\n${serializePatterns(pattern.patterns, depth + 1, iriContext)}\n${indent}}`;
+    case "service": return `${indent}SERVICE ${serializeTerm(pattern.endpoint, iriContext)} {\n${serializePatterns(pattern.patterns, depth + 1, iriContext)}\n${indent}}`;
+    case "graph": return `${indent}GRAPH ${serializeTerm(pattern.graph, iriContext)} {\n${serializePatterns(pattern.patterns, depth + 1, iriContext)}\n${indent}}`;
     case "subquery": return `${indent}{\n${serializeSparqlQuery(new SparqlQueryDocument(pattern.query, iriContext), false, false).split("\n").map((line) => `${indent}  ${line}`).join("\n")}\n${indent}}`;
-    case "quad-map": return `${indent}quad map ${serializeTerm(pattern.map, iriContext)} { graph ${serializeTerm(pattern.graph, iriContext)} {\n${pattern.patterns.map((item) => serializePattern(item, depth + 2, iriContext)).join("\n")}\n${indent}  } }`;
+    case "quad-map": return `${indent}quad map ${serializeTerm(pattern.map, iriContext)} { graph ${serializeTerm(pattern.graph, iriContext)} {\n${serializePatterns(pattern.patterns, depth + 2, iriContext)}\n${indent}  } }`;
   }
 }
 
@@ -530,7 +570,7 @@ function serializeSparqlQuery(document: SparqlDocument, optimize = true, include
     lines.push(`SELECT${query.distinct ? " DISTINCT" : ""} ${projection}`);
   }
   lines.push("WHERE {");
-  lines.push(query.where.map((pattern) => serializePattern(pattern, 1, iriContext)).join("\n"));
+  lines.push(serializePatterns(query.where, 1, iriContext));
   lines.push("}");
   if (query.groupBy?.length) lines.push(`GROUP BY ${query.groupBy.map(expression => `(${serializeExpression(expression, iriContext)})`).join(" ")}`);
   if (query.orderBy?.length) lines.push(`ORDER BY ${query.orderBy.map((item) => `${item.direction} (${serializeExpression(item.expression, iriContext)})`).join(" ")}`);
@@ -1333,10 +1373,11 @@ function rdfLanguageExpression(value: SparqlTerm, language: string, options: Pre
     : languageMatch;
 }
 
-function indexLanguageFilter(value: SparqlTerm, language: string): Extract<SparqlPattern, { kind: "filter" }> {
-  return { kind: "filter", expression: language === "all"
-    ? binary("=", termExpr(literalTerm("all")), termExpr(literalTerm("all")))
-    : rdfLanguageExpression(value, language, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }) };
+function indexLanguageFilter(value: SparqlTerm, language: string): SparqlPattern[] {
+  if (language === "all") return [];
+  return [{ kind: "filter", expression: rdfLanguageExpression(value, language, {
+    includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true,
+  }) }];
 }
 
 /**
@@ -1941,7 +1982,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
           { kind: "triple", subject: target, predicate, object: name },
           { kind: "filter", expression: { kind: "in", value: termExpr(predicate), options: predicates.map(iriTerm) } },
           { kind: "filter", expression: beginsWith(name, letter) },
-          indexLanguageFilter(name, indexLanguage(viewNode, preferredLanguage)),
+          ...indexLanguageFilter(name, indexLanguage(viewNode, preferredLanguage)),
         ];
         const branches: SparqlPattern[][] = [];
         for (const selected of selections) {
@@ -2511,7 +2552,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     ] };
     const labelPatterns: SparqlPattern[] = [
       { kind: "triple", subject: target, predicate: iriTerm(DEFAULT_INDEX_LABEL), object: name },
-      indexLanguageFilter(name, indexLanguage(viewNode, preferredLanguage)),
+      ...indexLanguageFilter(name, indexLanguage(viewNode, preferredLanguage)),
       { kind: "bind", expression: firstUpper, as: letter },
       { kind: "filter", expression: { kind: "function", name: "REGEX", args: [
         termExpr(letter), termExpr(literalTerm("^[A-Z]$")),

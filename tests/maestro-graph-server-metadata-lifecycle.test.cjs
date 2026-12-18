@@ -62,7 +62,10 @@ test("implemented vendor identity probes follow priority and stop at the first m
   assert.ok(metadata.indexOf("qleverSoftware(endpoint") < metadata.indexOf("graphDbSoftware(endpoint"));
   assert.ok(metadata.includes("parseQleverStats"));
   assert.ok(metadata.includes("FROM <http://www.ontotext.com/SYSINFO>"));
-  assert.ok(metadata.includes("hasVirtuosoFingerprint"));
+  assert.ok(metadata.includes('PREFIX bif: <bif:>'));
+  assert.ok(metadata.includes("tryVirtuosoSoftware"));
+  assert.doesNotMatch(metadata, /hasVirtuosoFingerprint|if \(!unsupported\) throw error/);
+  assert.match(metadata, /catch \{ return null; \}/);
   assert.ok(metadata.includes("if (!/^(?:virtuoso|qlever)$/i.test(software.product))"));
 });
 

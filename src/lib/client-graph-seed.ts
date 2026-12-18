@@ -12,7 +12,6 @@ import { MUI_NS } from "@/lib/personal-status-vocabulary";
 import { graphForPrefix, loadPersonalAuthSession } from "@/lib/personal-auth";
 import { destinationSeedDigest } from "@/lib/graph-seed-content-digest";
 import { readSessionHydration, updateSessionSnapshot } from "@/lib/client-digest-session";
-import { checkOpenApiSeedManifest } from "@/lib/service-client";
 
 import type { SeedTerm as Term, SeedTriple as Triple } from "./seed-rdf-types";
 export type { SeedTerm, SeedTriple } from "./seed-rdf-types";
@@ -428,18 +427,13 @@ export async function ensurePersonalTensorSeed(signal:AbortSignal,scope:MaestroQ
   if(!await loadPersonalAuthSession())return {revision:"",changedGraphs:[],graphRevisions:{}};
   const ctx=await personalContext();signal.throwIfAborted();
   const saved=await readSessionHydration(ctx.session);
-  const manifest=await checkOpenApiSeedManifest(saved.snapshot?.seedManifestEtag,signal);
-  signal.throwIfAborted();
-  const tensorGraph=resolveGraph(GRAPH.TENSOR,ctx.base);
-  const priorTensorRevision=saved.snapshot?.seedGraphRevisions?.[tensorGraph];
-  if(manifest.notModified&&priorTensorRevision){
-    return {revision:priorTensorRevision,changedGraphs:[],graphRevisions:{[tensorGraph]:priorTensorRevision}};
-  }
+  // Tensor assets are intentionally lazy-loaded. Compare their local
+  // per-graph revision with the saved snapshot; the startup /services ETag
+  // may already have advanced for the non-Tensor graphs.
   const plan=await preparePersonalTensorSeed(ctx.session.graphPrefix,signal);
   const result=await seedPersonalGraphs(signal,plan,"view",scope,saved.snapshot?.seedGraphRevisions??{});
   signal.throwIfAborted();
   if(saved.snapshot)await updateSessionSnapshot(ctx.session,current=>({
-    seedManifestEtag:manifest.etag,
     seedGraphRevisions:{...(current.seedGraphRevisions??{}),...result.graphRevisions},
   }));
   return result;

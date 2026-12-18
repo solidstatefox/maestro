@@ -82,7 +82,7 @@ test("federated status conditions belong to the unpaginated distinct population 
 test("the corrected FCT result namespace cannot replay pre-fix grouped responses", () => {
   const body = bookmarkXml('type="list" count-expr="COUNT(DISTINCT ?a)" sort-desc="COUNT(DISTINCT ?a)"').replace(/http:\/\/demo\.openlinksw\.com\/ods\/home\/acme\/query#bookmarks/g, "urn:test:bookmarks");
   const key = computeClientCacheKey("/proxy/api/fct", { method: "POST", body });
-  assert.match(key ?? "", /fct-labels-v4::anytime-v1::counted-population-v1::/);
+  assert.match(key ?? "", /fct-labels-v5::anytime-v1::counted-population-v1::/);
   assert.match(readFileSync("src/app/proxy/api/fct/route.ts", "utf8"), /fct-response-page-labels-v2-anytime-v1-counted-population-v1-datatype-term-kind-v2/);
   assert.doesNotMatch(computeClientCacheKey("/proxy/api/sparql", { method: "POST", body: '{"query":"SELECT * WHERE {}"}' }) ?? "", /counted-population/);
 });

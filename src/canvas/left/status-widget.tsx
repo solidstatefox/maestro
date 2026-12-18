@@ -3,7 +3,7 @@ import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { LeftWidgetButtonTray } from "@/components/ui/left-widget-button-tray";
 import { Code2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
 import { QueryInspectorButton, type CodeQuerySource } from "@/canvas/utils/query-inspector";
 import { FACET_ITEM_GAP_CLASS } from "@/canvas/left/facet-layout";
@@ -21,7 +21,7 @@ const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
  * are optional; no count is invented when the personal graph has not answered. */
 export function StatusFacetWidget<T extends string>({ names, selected, counts, toggle, query, countQuery, fctQuery, loading, operationClock, error, filename, labels, onNavigate, inspectorAddr, inspectorPreview = false, anytime, onRetry }:  {
   names: readonly T[]; selected: ReadonlySet<T>; counts: Partial<Record<T, number>> | null;
-  toggle: (name: T) => void; query?: string; countQuery?: CodeQuerySource; fctQuery?: string; loading?: boolean; operationClock?: MaestroOperationClock; error?: string; filename?: string; labels?: Partial<Record<T,string>>; onNavigate?: () => void; inspectorAddr?: string; inspectorPreview?: boolean; anytime?: string; onRetry?:()=>void;
+  toggle: (name: T) => void; query?: string; countQuery?: CodeQuerySource; fctQuery?: CodeQuerySource; loading?: boolean; operationClock?: MaestroOperationClock; error?: string; filename?: string; labels?: Partial<Record<T,string>>; onNavigate?: () => void; inspectorAddr?: string; inspectorPreview?: boolean; anytime?: string; onRetry?:()=>void;
 }) {
   // Don't present a conspicuous "0" badge for an otherwise empty Status facet.
   // Checked statuses stay visible and removable even when their count is zero.
@@ -82,10 +82,7 @@ export function LiveQueryStatusWidget({ tree, toggle, revision, queryXml, onNavi
   const [operationClock,setOperationClock] = useState<MaestroOperationClock | null>(null);
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<{scope:string;sparql:string;addr:string}>({scope:"",sparql:"",addr:""});
-  const inspectorXml = useMemo(() => {
-    try { return fctListStatusClone(queryXml); }
-    catch { return ""; }
-  }, [queryXml]);
+  const inspectorXml: CodeQuerySource = { key: `status-xml:${queryXml}`, resolve: () => { try { return fctListStatusClone(queryXml); } catch (error) { return `<!-- Status FCT preview unavailable: ${error instanceof Error ? error.message : String(error)} -->`; } } };
   // Compile the preview only when the SPARQL tab is selected in the Code Block.
   // Checked statuses belong to the current view carrier's scope, not
   // necessarily to the query root. Keep the UI in sync with the same scope
@@ -123,7 +120,7 @@ export function LiveQueryStatusWidget({ tree, toggle, revision, queryXml, onNavi
   return <StatusFacetWidget names={names} selected={selected} counts={counts} labels={labels}
     toggle={toggle} onNavigate={onNavigate}
     query={entriesScope === queryXml ? countQuery : ""}
-    countQuery={entriesScope === queryXml ? countQuery : { key: `status-preview:${queryXml}`, resolve: () => { try { return compileFctXmlToSparql(inspectorXml).query; } catch (error) { return `# Status SPARQL preview unavailable: ${error instanceof Error ? error.message : String(error)}`; } } }}
+    countQuery={entriesScope === queryXml ? countQuery : { key: `status-preview:${queryXml}`, resolve: () => { try { return compileFctXmlToSparql(fctListStatusClone(queryXml)).query; } catch (error) { return `# Status SPARQL preview unavailable: ${error instanceof Error ? error.message : String(error)}`; } } }}
     fctQuery={entriesScope === queryXml ? fctQuery : inspectorXml}
     inspectorAddr={entriesScope === queryXml && executedAddr ? executedAddr : tree.attributes.addr}
     inspectorPreview={entriesScope !== queryXml}

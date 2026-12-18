@@ -1748,7 +1748,8 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
     });
     if (!property) return [];
     const nodeId = property.attributes.id;
-    const value = variable(state.variableOverrides?.get(nodeId) ?? nodeId);
+    // Root property relationships use their FCT node ID as the SPARQL variable.
+    const value = variable(nodeId);
     return preferredValueLanguageFilter(value, viewNode, viewParent, preferredLanguage,
       { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true });
   };

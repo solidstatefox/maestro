@@ -24,7 +24,6 @@ import maestroLanguages from "@/data/maestro-languages.json";
 import { knownUriLabel, toLabel } from "@/lib/uri-labels";
 import { fctQueryIriContext } from "@/lib/fct-iri";
 import { shortenCount } from "@/lib/utils";
-import { facetPropertyLabel } from "@/lib/facet-property-label";
 import { dynamicUiComponentUrn } from "@/lib/maestro-ui-component-ids";
 
 import { Fragment, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -284,7 +283,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                     {isGroupByFacet && <UsersRound className="inline size-4 shrink-0" aria-label="Group by" />}
                     {widget.excluded && <CircleSlash className="inline size-3.5 shrink-0" aria-label="Excluded" />}
                     {Boolean(boundNode?.attributes.derive) && <Pickaxe className="inline size-3.5 shrink-0" aria-label="Derived facet" />}
-                    {alias ? widget.label : <OrUidLabel uid={boundNode?.attributes.uid}>{boundNode?.attributes.label || facetHeaderLabel}</OrUidLabel>}
+                    {alias ? facetHeaderLabel : <OrUidLabel uid={boundNode?.attributes.uid}>{boundNode?.attributes.label || facetHeaderLabel}</OrUidLabel>}
                   </button>} /><TooltipContent>{`Navigate to ${widget.excluded ? `Excluded: ${facetHeaderLabel}` : facetHeaderLabel} scope`}</TooltipContent></Tooltip>
                   <FacetProviderIndicator />
                   {autoConfiguredFacetKeys.has(`property::${widget.uri}`) && (

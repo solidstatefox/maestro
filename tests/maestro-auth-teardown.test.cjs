@@ -241,20 +241,20 @@ test('URL load and Connect invoke the same restoration and graph hydration routi
   calls.length=0;
   const action=controller.createAuthenticationActions({...deps,personalInitialization:initialization});
   await action.handleLoginSubmit({preventDefault(){calls.push('preventDefault');}});
-  assert.deepEqual(calls,['preventDefault','ensure','restore','loading','session','prepare','seed','bootstrap','kinds','directory','builder','hydrate','restore kinds','commit','ready']);
+  assert.deepEqual(calls,['preventDefault','ensure','restore','loading','session','prepare','seed','bootstrap','kinds','directory','builder','hydrate','commit','restore kinds','ready']);
   calls.length=0;
   controller.useAuthenticationSessionLifecycle(deps,initialization);
   await new Promise(resolve=>setImmediate(resolve));
-  assert.deepEqual(calls,['restore','loading','session','hydrate','restore kinds','prepare','seed','bootstrap','kinds','directory','builder','hydrate','restore kinds','commit','ready']);
+  assert.deepEqual(calls,['restore','loading','session','hydrate','restore kinds','prepare','seed','bootstrap','kinds','directory','builder','hydrate','commit','restore kinds','ready']);
   // An old local snapshot is restored first; the manifest handshake then
   // compares per-graph client revisions before any seed writes.
   snapshot={...snapshot,bindings:bootstrapBindings.slice(0,1)};
   calls.length=0;
   await controller.restoreUserSession(deps,{signal:new AbortController().signal});
-  assert.deepEqual(calls,['restore','loading','session','hydrate cached','restore kinds','prepare','seed','bootstrap','kinds','directory','builder','hydrate','restore kinds','commit','ready']);
+  assert.deepEqual(calls,['restore','loading','session','hydrate cached','restore kinds','prepare','seed','bootstrap','kinds','directory','builder','hydrate','commit','restore kinds','ready']);
   calls.length=0;changed=true;
   await controller.restoreUserSession(deps,{signal:new AbortController().signal});
-  assert.deepEqual(calls,['restore','loading','session','hydrate cached','restore kinds','prepare','seed','bootstrap','kinds','directory','builder','hydrate','restore kinds','commit','ready']);
+  assert.deepEqual(calls,['restore','loading','session','hydrate cached','restore kinds','prepare','seed','bootstrap','kinds','directory','builder','hydrate','commit','restore kinds','ready']);
   calls.length=0;failed=true;
   await assert.rejects(controller.restoreUserSession(deps,{signal:new AbortController().signal}),/seed failed/);
   assert.deepEqual(calls,['restore','loading','session','hydrate cached','restore kinds','prepare','seed','loading']);
@@ -264,7 +264,7 @@ test('URL load and Connect invoke the same restoration and graph hydration routi
   assert.deepEqual(calls,['preventDefault','ensure','restore','loading','session','hydrate cached','restore kinds','prepare','seed','loading']);
   failed=false;manifestUnchanged=true;calls.length=0;
   await controller.restoreUserSession(deps,{signal:new AbortController().signal});
-  assert.deepEqual(calls,['restore','loading','session','hydrate cached','restore kinds','bootstrap','kinds','directory','builder','hydrate','restore kinds','commit','ready'],'unchanged manifest skips seed assets and graph-store reads');
+  assert.deepEqual(calls,['restore','loading','session','hydrate cached','restore kinds','bootstrap','kinds','directory','builder','hydrate','commit','restore kinds','ready'],'unchanged manifest skips seed assets and graph-store reads');
 });
 test('installed devfans acquires the initial Digest challenge and generates the first verified nonce count',async()=>{
   const library=await import('digest-fetch');

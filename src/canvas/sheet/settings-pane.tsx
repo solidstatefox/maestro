@@ -416,7 +416,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
           />
           <SheetContent side="right" className="w-[min(92vw,28rem)] overflow-y-auto sm:max-w-md">
             <SheetHeader>
-              <SheetTitle>Maestro controls</SheetTitle>
+              <SheetTitle>Maestro controls (1797612060000)</SheetTitle>
               <SheetDescription>Query behavior, appearance, and graph server settings.</SheetDescription>
               {workspace.accessCapabilities.canUsePersonalStore && authSession && <p className="mt-1 break-all text-xs text-muted-foreground">Using personal: <span className="font-medium text-foreground">{personalSparqlEndpoint || "Not configured"}</span></p>}
             </SheetHeader>

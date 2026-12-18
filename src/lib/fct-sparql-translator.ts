@@ -2894,7 +2894,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         compilerInputs: {
           requestedView, graphOnly, countOnly, discoverGraph, countFreeFacet,
           preferredLanguage, preserveScopeBindings, populationFirstFacetBenchmark,
-          observation: observation ? { facetId: observation.facetId, pageLength: observation.page.length } : null,
+          observationPresent: Boolean(observation),
           serverProfile: serverProfile ? { endpoint: serverProfile.endpoint, software: serverProfile.software } : null,
         },
         parsedRoot: describeNode(root),

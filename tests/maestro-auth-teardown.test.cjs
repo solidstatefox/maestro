@@ -239,20 +239,20 @@ test('URL load and Connect invoke the same restoration and graph hydration routi
   calls.length=0;
   const action=controller.createAuthenticationActions({...deps,personalInitialization:initialization});
   await action.handleLoginSubmit({preventDefault(){calls.push('preventDefault');}});
-  assert.deepEqual(calls,['preventDefault','prepare','ensure','restore','loading','session','seed','bootstrap','kinds','directory','commit','ready']);
+  assert.deepEqual(calls,['preventDefault','prepare','ensure','restore','loading','session','seed','bootstrap','kinds','directory','builder','hydrate','restore kinds','commit','ready']);
   calls.length=0;
   controller.useAuthenticationSessionLifecycle(deps,initialization);
   await new Promise(resolve=>setImmediate(resolve));
-  assert.deepEqual(calls,['restore','loading','session','seed','hydrate','restore kinds','ready']);
+  assert.deepEqual(calls,['restore','loading','session','hydrate','restore kinds','seed','bootstrap','kinds','directory','builder','hydrate','restore kinds','commit','ready']);
   // An old verified snapshot refreshes the existing bootstrap once, not the
   // seed or other initialization reads. The next reload reuses the new marker.
   snapshot={...snapshot,bindings:bootstrapBindings.slice(0,1)};
   calls.length=0;
   await controller.restoreUserSession(deps,{signal:new AbortController().signal});
-  assert.deepEqual(calls,['restore','loading','session','seed','bootstrap','commit','hydrate','restore kinds','ready']);
+  assert.deepEqual(calls,['restore','loading','session','hydrate','restore kinds','seed','bootstrap','kinds','directory','builder','hydrate','restore kinds','commit','ready']);
   calls.length=0;changed=true;
   await controller.restoreUserSession(deps,{signal:new AbortController().signal});
-  assert.deepEqual(calls,['restore','loading','session','seed','bootstrap','kinds','directory','commit','ready']);
+  assert.deepEqual(calls,['restore','loading','session','hydrate','restore kinds','seed','bootstrap','kinds','directory','builder','hydrate','restore kinds','commit','ready']);
   calls.length=0;failed=true;
   await assert.rejects(controller.restoreUserSession(deps,{signal:new AbortController().signal}),/seed failed/);
   assert.deepEqual(calls,['restore','loading','session','seed','loading']);

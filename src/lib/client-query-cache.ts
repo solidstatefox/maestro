@@ -748,6 +748,7 @@ async function maestroQueryFetchImpl(input: RequestInfo | URL, init?: RequestIni
   if (method === "POST" && url.includes("/proxy/api/fct") && typeof init?.body === "string") {
     const resolved = resolveFctRequestTimeout(source, init.body);
     if (resolved.timeoutMs !== undefined) headers.set("x-maestro-query-timeout-ms", String(resolved.timeoutMs));
+    headers.set("x-maestro-url-parameter-timeout-ms", String(resolved.urlParameterTimeoutMs));
     return monitoredProxyFetch(input, { ...init, body: resolved.body, headers });
   }
   const timeoutMs = configuredTimeoutMs(source);
@@ -816,6 +817,7 @@ async function cachedFetchFctImpl(input: RequestInfo | URL, init?: RequestInit):
     }
     const resolved = resolveFctRequestTimeout(debugSource, requestBody);
     if (resolved.timeoutMs !== undefined) requestHeaders.set("x-maestro-query-timeout-ms", String(resolved.timeoutMs));
+    requestHeaders.set("x-maestro-url-parameter-timeout-ms", String(resolved.urlParameterTimeoutMs));
     init = { ...init, body: resolved.body, headers: requestHeaders };
     // The Sheet's validated Graph Server metadata is the sole compiler-profile
     // source. No cached profile means the server compiler uses SPARQL 1.1.

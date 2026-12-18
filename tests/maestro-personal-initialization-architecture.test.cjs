@@ -14,12 +14,13 @@ test('retry keeps the existing Digest carrier; only explicit session change can 
   assert.doesNotMatch(lifecycle,/unsubscribe\(\);controller\.stop\(\);disconnectDigestSession\(\)/);
 });
 
-test('the invoking XState actor completes seed, bootstrap and four policy targets before readiness',()=>{
+test('the invoking XState actor restores local cache before concurrent seed and policy reconciliation',()=>{
   const src=read('src/canvas/controllers/authentication.ts');
-  assert.ok(src.indexOf('await seedPersonalGraphs(')<src.indexOf('await refreshAuthBootstrap('));
+  assert.match(src,/Promise\.all\(\[[\s\S]*seedPersonalGraphs\([\s\S]*refreshAuthBootstrap\(/);
   assert.doesNotMatch(src,/invalidateClientStatusMachines\(|loadClientStatusMachines\(/);
   assert.ok(src.indexOf('hydrateAuthBootstrap(session,saved.snapshot.bindings')<src.indexOf('deps.setPersonalPoliciesReady(true)'));
-  assert.ok(src.indexOf('await refreshAuthBootstrap(')<src.indexOf('deps.setPersonalPoliciesReady(true)'));
+  assert.ok(src.indexOf('deps.setPersonalPoliciesReady(true)')>src.indexOf('seedPersonalGraphs('));
+  assert.match(src,/checkOpenApiSeedManifest\(saved\.snapshot\?\.seedManifestEtag/);
   const bootstrap=read('src/lib/client-auth-bootstrap.ts');
   for(const target of ['Resource','Provider','ClassPolicy','CurationProvider']) assert.match(bootstrap,new RegExp(target));
   assert.match(bootstrap,/machineForTarget\(machines,target\)/);

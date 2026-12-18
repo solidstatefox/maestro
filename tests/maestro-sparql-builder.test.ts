@@ -73,6 +73,7 @@ test("builder selects vendor operations from inherited GSProfiles",()=>{
   assert.ok(wikibaseLabelPattern.includes("SERVICE <http://wikiba.se/ontology#label>"));
   assert.ok(wikibaseLabelPattern.includes(String.fromCharCode(34)+"fr,mul"+String.fromCharCode(34)));
   assert.ok(wikibaseLabelPattern.includes("BIND(<http://www.w3.org/2000/01/rdf-schema#label> AS ?p)"));
+  assert.ok(wikibaseLabelPattern.includes('FILTER(STR(?label) != REPLACE(STR(?s), "^.*[/#]", ""))'));
   assert.ok(!wikibaseLabelPattern.includes("SELECT"));
   assert.ok(!wikibaseLabelPattern.includes("VALUES ?s"));
   const missing=createSparqlBuilder(profile("Virtuoso","7.2.11"));

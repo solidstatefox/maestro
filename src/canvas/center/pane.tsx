@@ -41,6 +41,7 @@ import { CodeBlock } from "@/components/ui/code-block";
 import { isRibbonQueryFormat, RIBBON_QUERY_FORMATS, PROVIDER_QUERY_KINDS, ribbonQuerySource } from "@/lib/ribbon-query-source";
 import type { ProviderKind } from "@/lib/provider-catalog-xslt";
 import { ValidationNotice } from "@/components/ui/validation-notice";
+import { graphServerUrlMatches } from "@/lib/graph-server-health";
 
 import xmlFormat from "xml-formatter";
 
@@ -435,7 +436,7 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                       const endpointAddr = typeof rawAddr === "string" && rawAddr.includes("@") ? rawAddr.slice(rawAddr.indexOf("@") + 1) : rawAddr;
                       const endpoint = workspace.fctEndpoints.find(item =>
                         typeof endpointAddr === "string" &&
-                        item.url.replace(/\\/+$/, "") === endpointAddr.replace(/\\/+$/, ""));
+                        graphServerUrlMatches(item.url, endpointAddr, item.schemeInferred));
                       const urlParameters = endpoint?.urlParameters;
                       return urlParameters?.mappings.length ? {
                         template: urlParameters.template,

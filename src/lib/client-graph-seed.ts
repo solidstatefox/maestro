@@ -370,10 +370,10 @@ function replacementSeedUnits(desired:SeedIndex):Triple[][] {
   }
   return units;
 }
-/** Exported pure replacement planner for regression tests. */
-export function managedSeedUpdates(plan:SeedPlan,graph:string){
+/** Exported pure insert planner for blank-node batching regressions. */
+export function managedSeedInsertPlan(plan:SeedPlan,graph:string){
   const desired=desiredSeedIndex(plan,graph);
-  return {clear:`CLEAR GRAPH ${iri(graph)}`,inserts:seedDataUpdates(graph,"INSERT",replacementSeedUnits(desired))};
+  return {inserts:seedDataUpdates(graph,"INSERT",replacementSeedUnits(desired))};
 }
 function planDeltaUpdates(graph:string,delta:SeedDelta){
   const groundDeletes=seedDataUpdates(graph,"DELETE",delta.groundDeletes.map(t=>[t]));

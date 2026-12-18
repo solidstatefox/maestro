@@ -51,7 +51,7 @@ export async function loadMaestroKinds(signal?: AbortSignal, authority: Personal
       }
     } ORDER BY ?provider ?kind ?pattern`;
     const rows = await selectPersonal(query, ctx, signal,"client-kinds:loadMaestroKinds",authority,{tab:"personal",ribbon:"session"});
-    if (signal?.aborted || currentGeneration !== generation) return;
+    if (signal?.aborted || currentGeneration !== generation) return [];
     const entries = rows.flatMap((row) => {
       if (row.provider?.type !== "uri" || row.kind?.type !== "uri") return [];
       const kindUri = row.kind.value;
@@ -64,7 +64,7 @@ export async function loadMaestroKinds(signal?: AbortSignal, authority: Personal
     return entries;
   })();
   inFlight.set(key, task);
-  try { await task; }
+  try { return await task; }
   finally { if (inFlight.get(key) === task) inFlight.delete(key); }
 }
 

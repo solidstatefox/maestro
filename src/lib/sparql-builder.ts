@@ -184,6 +184,7 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
         "}",
         "BIND(<http://www.w3.org/2000/01/rdf-schema#label> AS ?p)",
         "FILTER(isLiteral(?label))",
+        'FILTER(STR(?label) != REPLACE(STR(?s), "^.*[/#]", ""))',
       ].join("\n");
     },
     allowsExtensionFunction(qualifiedName:string):boolean {

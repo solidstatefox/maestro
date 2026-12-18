@@ -263,7 +263,7 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     const changedLists=bindingsChanged||kindsChanged||serversChanged;
     // Even fresh policy projections remain provisional until all sources
     // reconcile and the verified snapshot has been persisted.
-    hydrateAuthBootstrap(session,completeBindings,undefined,false);
+    hydrateAuthBootstrap(session,completeBindings,cacheHydrationFailed?undefined:saved.snapshot?.buttons,false);
     if(serversChanged){
       const projected=entries.map(asEndpointOption);
       deps.setManagedEndpoints(projected);

@@ -47,7 +47,7 @@ test('all SPARQL Code Blocks use explicit provenance, never the current Browse q
   const block=read('src/components/ui/code-block.tsx');
   const inspector=read('src/canvas/utils/query-inspector.tsx');
   assert.doesNotMatch(block,/useFctQuery|tree\.attributes\.addr/);
-  assert.match(block,/sparqlEditorUrl\(executionAddr, code\)/);
+  assert.match(block,/sparqlEditorUrl\(executionAddr, code, urlBuilderRequest/);
   assert.match(inspector,/addr: displayedExecutionAddr/);
   assert.match(inspector,/withFctQueryExecutionAddress\(selectedCode, displayedExecutionAddr\)/);
   assert.match(inspector,/executionAddr=\{displayedExecutionAddr\}/);
@@ -59,10 +59,15 @@ test('the FCT response carries the server the proxy executed against to the Resu
   const route=read('src/app/proxy/api/fct/route.ts');
   assert.match(route,/execution-addr=/);
   assert.match(route,/endpoint: executionEndpoint/);
+  assert.match(route,/diagnosticExecutionAddr = updateFctExecutionAddress\(address, \{ endpoint: executionEndpoint \}\)/);
+  assert.match(route,/diagnosticSparql, diagnosticExecutionAddr/);
   const parser=read('src/canvas/utils/fct-response.ts');
   assert.match(parser,/getAttribute\("execution-addr"\)/);
   const controller=read('src/canvas/utils/workspace-controller.tsx');
   assert.match(controller,/setSparqlExecutionAddr\(data.executionAddr \|\| ""\)/);
+  assert.match(controller,/const failed = parseFctResponse\(rawResponse\)/);
+  assert.match(controller,/setSparqlQuery\(failed.sparql \|\| ""\)/);
+  assert.match(parser,/if \(error\) return \{ sparql: getText\("sparql"\), executionAddr/);
   const center=read('src/canvas/center/pane.tsx');
   assert.match(center,/executionAddr=\{querySourceFormat === "sparql" \? sparqlExecutionAddr/);
 });

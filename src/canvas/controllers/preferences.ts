@@ -19,7 +19,7 @@ export function readToolbarToggleState(restored: ShareableUiState | null | undef
 export function usePreferencesState() {
   const [controlsSheetOpen, setControlsSheetOpen] = useState(false);
   const [clearCacheDialogOpen, setClearCacheDialogOpen] = useState(false);
-  const [savedSheetLanguage, setSavedSheetLanguage] = useState("en");
+  const [savedSheetLanguage, setSavedSheetLanguage] = useState("all");
   const [languageOverride, setLanguageOverride] = useState<string | null>(null);
   const languageActor = useRef<ReturnType<typeof createLanguageOverrideActor> | null>(null);
   useEffect(() => {

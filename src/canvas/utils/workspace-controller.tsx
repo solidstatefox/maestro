@@ -324,7 +324,7 @@ export function useWorkspaceController() {
   const [isSpongingUri, setIsSpongingUri] = useState(false);
   useEffect(() => listenForMaestroCopies(), []);
   const {
-    authSession, setAuthSession, personalPoliciesReady, setPersonalPoliciesReady,
+    authSession, setAuthSession, personalPoliciesReady, setPersonalPoliciesReady, personalPoliciesCached, setPersonalPoliciesCached,
     personalPoliciesSeedError, setPersonalPoliciesSeedError, loginDialogOpen, setLoginDialogOpen,
     authRestoreIssue, setAuthRestoreIssue, authRestoreComplete, setAuthRestoreComplete,
     loginTab, setLoginTab, loginGraphStore, setLoginGraphStore,
@@ -1060,7 +1060,7 @@ useEffect(() => {
   }, [queryTreeHeightPercent, queryTreeHeightLoaded]);
 
   // Restore personal authentication session on load.
-  const authenticationLifecycle = { setManagedEndpoints, authSession, setAuthSession, setAuthRestoreIssue, setLoginGraphStore, setPersonalSparqlEndpoint, setLoginGraphPrefix, setLoginTab, setLoginUsername, setLoginPassword, setLoginOauthToken, setLoginOauthProfileUrl, setLoginOauthUserName, setLoginWebIdUri, setFetchedAvatarUrl, setAuthRestoreComplete, setPersonalPoliciesReady, setPersonalPoliciesSeedError, setLoginDialogOpen, setLoginError };
+  const authenticationLifecycle = { setManagedEndpoints, authSession, setAuthSession, setAuthRestoreIssue, setLoginGraphStore, setPersonalSparqlEndpoint, setLoginGraphPrefix, setLoginTab, setLoginUsername, setLoginPassword, setLoginOauthToken, setLoginOauthProfileUrl, setLoginOauthUserName, setLoginWebIdUri, setFetchedAvatarUrl, setAuthRestoreComplete, setPersonalPoliciesReady, setPersonalPoliciesCached, setPersonalPoliciesSeedError, setLoginDialogOpen, setLoginError };
   useAuthenticationSessionLifecycle(authenticationLifecycle,personalInitialization);
 
   

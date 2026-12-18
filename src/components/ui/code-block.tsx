@@ -7,7 +7,7 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { HighlightStyle, StreamLanguage, syntaxHighlighting } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 import { useMaestroColorMode, useMaestroVisualTheme } from "@/components/theme-provider";
-import { clearUrlBuilderRequest, getUrlBuilderRequest, subscribeUrlBuilderRequest } from "@/lib/client-urlbuilder-trace";
+import { getUrlBuilderRequest, subscribeUrlBuilderRequest } from "@/lib/client-urlbuilder-trace";
 import { sparql } from "@codemirror/legacy-modes/mode/sparql";
 import { stex } from "@codemirror/legacy-modes/mode/stex";
 import { xml as xmlMode } from "@codemirror/legacy-modes/mode/xml";
@@ -117,13 +117,6 @@ export function CodeBlock({
   useEffect(() => {
     if (!hasUrlBuilder && activePanel !== "code") setActivePanel("code");
   }, [hasUrlBuilder, activePanel]);
-  const previousCodeRef = useRef(code);
-  useEffect(() => {
-    if (previousCodeRef.current !== code) {
-      previousCodeRef.current = code;
-      clearUrlBuilderRequest();
-    }
-  }, [code]);
   useEffect(() => {
     setUrlBuilderRequest(getUrlBuilderRequest());
     return subscribeUrlBuilderRequest(setUrlBuilderRequest);

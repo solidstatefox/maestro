@@ -20,6 +20,7 @@ const HYDRA_NS = "http://www.w3.org/ns/hydra/core#";
 const MAESTRO_NS = "gttp://ggg.maestro.ecosys/ns/maestro#";
 const ICU_NS = "gttp://ggg.maestro.ecosys/ns/icu#";
 const QUDT_NS = "http://qudt.org/schema/qudt/";
+const QUDT_UNIT_NS = "http://qudt.org/vocab/unit/";
 const SHEET_TIMEOUTS_SOURCE = "urn:maestro:component:sheet:timeouts";
 
 /** The manifest maps each RDF filename in /graph to its destination Graph graph IRI or local path. */
@@ -118,10 +119,10 @@ export function normalizeGraphServerUri(value: string): string {
 export type FctEndpoint = {
   id: string; label: string; url: string; group: string; schemeInferred?: boolean;
   urlParameters?: { template: string; mappings: {
-    variable: string; property: string; required: boolean; defaultValue: string;
-    builder?: string; source?: string; formatter?: string; locale?: string;
+    variable: string; property: string; required: boolean;
+    builder?: string; source?: string; sourceUnit?: string; formatter?: string; locale?: string;
     style?: string; formatUnit?: string; unitDisplay?: string; useGrouping?: boolean;
-    quantityUnit?: string;
+    maximumFractionDigits?: number; quantityUnit?: string;
   }[] };
 };
 
@@ -258,16 +259,18 @@ async function publicSeedSnapshot(): Promise<PublicSeedSnapshot> {
         return { variable: field(`${HYDRA_NS}variable`) ?? "",
           property: field(`${HYDRA_NS}property`) ?? "",
           required: ["true","1"].includes(field(`${HYDRA_NS}required`) ?? ""),
-          defaultValue: field(`${SCHEMA_NS}defaultValue`) ?? "",
           ...(builder ? { builder } : {}),
           ...(field(`${MAESTRO_NS}source`) || builderField(`${MAESTRO_NS}source`)
             ? { source: field(`${MAESTRO_NS}source`) ?? builderField(`${MAESTRO_NS}source`) } : {}),
-          ...(builderField("gttp://ggg.maestro.ecosys/ns/icu#formatter") ? { formatter: builderField("gttp://ggg.maestro.ecosys/ns/icu#formatter") } : {}),
-          ...(builderField("gttp://ggg.maestro.ecosys/ns/icu#locale") ? { locale: builderField("gttp://ggg.maestro.ecosys/ns/icu#locale") } : {}),
-          ...(builderField("gttp://ggg.maestro.ecosys/ns/icu#style") ? { style: builderField("gttp://ggg.maestro.ecosys/ns/icu#style") } : {}),
-          ...(builderField("gttp://ggg.maestro.ecosys/ns/icu#unit") ? { formatUnit: builderField("gttp://ggg.maestro.ecosys/ns/icu#unit") } : {}),
-          ...(builderField("gttp://ggg.maestro.ecosys/ns/icu#unitDisplay") ? { unitDisplay: builderField("gttp://ggg.maestro.ecosys/ns/icu#unitDisplay") } : {}),
+          ...(builderField(`${MAESTRO_NS}sourceUnit`) ? { sourceUnit: builderField(`${MAESTRO_NS}sourceUnit`) } : {}),
+          ...(builderField(`${ICU_NS}formatter`) ? { formatter: builderField(`${ICU_NS}formatter`) } : {}),
+          ...(builderField(`${ICU_NS}locale`) ? { locale: builderField(`${ICU_NS}locale`) } : {}),
+          ...(builderField(`${ICU_NS}style`) ? { style: builderField(`${ICU_NS}style`) } : {}),
+          ...(builderField(`${ICU_NS}unit`) ? { formatUnit: builderField(`${ICU_NS}unit`) } : {}),
+          ...(builderField(`${ICU_NS}unitDisplay`) ? { unitDisplay: builderField(`${ICU_NS}unitDisplay`) } : {}),
           ...(grouping !== undefined ? { useGrouping: ["true","1"].includes(grouping) } : {}),
+          ...(builderField(`${ICU_NS}maximumFractionDigits`) !== undefined
+            ? { maximumFractionDigits: Number(builderField(`${ICU_NS}maximumFractionDigits`)) } : {}),
           ...(field(`${QUDT_NS}unit`) ? { quantityUnit: field(`${QUDT_NS}unit`) } : {}) };
       }).filter(mapping => /^[A-Za-z][A-Za-z0-9._~-]*$/.test(mapping.variable) &&
         /^[A-Za-z][A-Za-z0-9+.-]*:/.test(mapping.property)) : [];
@@ -305,9 +308,66 @@ export const getSeedFctEndpoints = async (): Promise<FctEndpoint[]> => (await pu
 // A check compares raw flat-file content only; a list request is what parses RDF.
 export const getCourtesyGraphServerDigest = async (): Promise<string> => (await courtesySeedFiles()).digest;
 
+/** Runtime values available to RDF-declared URL parameter sources. */
+type UrlParameterSourceContext = { sheetTimeoutMs?: number };
+type UrlParameterSourceResolver = (context: UrlParameterSourceContext) => number | undefined;
+
+/** Source adapters are keyed by the exact RDF source identifier. */
+const URL_PARAMETER_SOURCES: ReadonlyMap<string, UrlParameterSourceResolver> = new Map([
+  [SHEET_TIMEOUTS_SOURCE, ({ sheetTimeoutMs }) =>
+    Number.isFinite(sheetTimeoutMs) && (sheetTimeoutMs ?? 0) > 0 ? sheetTimeoutMs : undefined],
+]);
+
+const QUDT_UNIT_FACTORS: Readonly<Record<string, number>> = {
+  [`${QUDT_UNIT_NS}MilliSEC`]: 0.001,
+  [`${QUDT_UNIT_NS}SEC`]: 1,
+  [`${QUDT_UNIT_NS}MIN`]: 60,
+  [`${QUDT_UNIT_NS}HR`]: 3600,
+};
+
+function convertBuilderQuantity(value: number, sourceUnit?: string, targetUnit?: string): number {
+  if (!sourceUnit && !targetUnit) return value;
+  if (!sourceUnit || !targetUnit) throw new Error("RDF URL parameter builder must declare both sourceUnit and qudt:unit when converting a quantity.");
+  if (sourceUnit === targetUnit) return value;
+  const sourceFactor = QUDT_UNIT_FACTORS[sourceUnit];
+  const targetFactor = QUDT_UNIT_FACTORS[targetUnit];
+  if (sourceFactor === undefined || targetFactor === undefined)
+    throw new Error(`Unsupported QUDT unit conversion in URL parameter builder: ${sourceUnit} to ${targetUnit}.`);
+  return value * sourceFactor / targetFactor;
+}
+
+function formatBuilderValue(mapping: NonNullable<FctEndpoint["urlParameters"]>["mappings"][number], rawValue: number): string {
+  if (!mapping.formatter) return String(rawValue);
+  if (mapping.formatter !== `${ICU_NS}NumberFormat`)
+    throw new Error(`Unsupported RDF-declared ICU formatter: ${mapping.formatter}`);
+  const style = mapping.style ?? "decimal";
+  if (!["decimal", "percent", "currency", "unit"].includes(style))
+    throw new Error(`Unsupported ICU NumberFormat style: ${style}`);
+  if (style === "unit" && !mapping.formatUnit)
+    throw new Error("ICU NumberFormat with unit style requires icu:unit.");
+  if (mapping.unitDisplay && !["long", "short", "narrow"].includes(mapping.unitDisplay))
+    throw new Error(`Unsupported ICU NumberFormat unitDisplay: ${mapping.unitDisplay}`);
+  if (mapping.maximumFractionDigits !== undefined &&
+      (!Number.isInteger(mapping.maximumFractionDigits) || mapping.maximumFractionDigits < 0 || mapping.maximumFractionDigits > 20))
+    throw new Error("ICU maximumFractionDigits must be an integer from 0 through 20.");
+  const options: Intl.NumberFormatOptions = {
+    style: style as Intl.NumberFormatOptions["style"],
+    ...(mapping.formatUnit ? { unit: mapping.formatUnit as Intl.NumberFormatOptions["unit"] } : {}),
+    ...(mapping.unitDisplay ? { unitDisplay: mapping.unitDisplay as Intl.NumberFormatOptions["unitDisplay"] } : {}),
+    ...(mapping.useGrouping !== undefined ? { useGrouping: mapping.useGrouping } : {}),
+    ...(mapping.maximumFractionDigits !== undefined ? { maximumFractionDigits: mapping.maximumFractionDigits } : {}),
+  };
+  try {
+    return new Intl.NumberFormat(mapping.locale || "en", options).format(rawValue);
+  } catch (error) {
+    throw new Error(`Invalid RDF-declared ICU NumberFormat options: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
 /**
- * Build a request URL from the existing RDF-hydrated EntryPoint/Hydra metadata.
- * Builder declarations are read from the same manifest-selected RDF snapshot.
+ * Build a request URL from Hydra mappings and their linked RDF URL-value
+ * builders. Sheet values enter only through the declared maestro:source;
+ * defaults are intentionally not applied.
  */
 export async function buildGraphServerRequestUrl(endpoint: string, sheetTimeoutMs?: number,
   overrides: Readonly<Record<string, string>> = {}): Promise<URL> {
@@ -324,40 +384,27 @@ export async function buildGraphServerRequestUrl(endpoint: string, sheetTimeoutM
 
   for (const mapping of parameters.mappings) {
     let value: string | undefined = overrides[mapping.variable];
-    let valueOrigin: "override" | "default" | "sheet" | undefined = value === undefined ? undefined : "override";
+    let valueOrigin: "override" | "source" | undefined = value === undefined ? undefined : "override";
     if (value === undefined && url.searchParams.has(mapping.variable)) continue;
-    // Explicit URL values and user overrides win; Hydra defaults precede
-    // Sheet-derived values, as declared by the Graph Server metadata contract.
-    if (value === undefined && mapping.defaultValue) {
-      value = mapping.defaultValue;
-      valueOrigin = "default";
-    }
-    if (value === undefined && mapping.source === SHEET_TIMEOUTS_SOURCE && Number.isFinite(sheetTimeoutMs) && (sheetTimeoutMs ?? 0) > 0) {
-      const seconds = mapping.formatUnit === "second" ||
-        (mapping.quantityUnit?.endsWith("/SEC") && !mapping.quantityUnit?.endsWith("/MilliSEC"));
-      value = String(seconds ? (sheetTimeoutMs as number) / 1000 : sheetTimeoutMs);
-      valueOrigin = "sheet";
+    if (value === undefined && mapping.source) {
+      const resolver = URL_PARAMETER_SOURCES.get(mapping.source);
+      if (!resolver) throw new Error(`Unsupported RDF URL parameter source: ${mapping.source}`);
+      const sourceValue = resolver({ sheetTimeoutMs });
+      if (sourceValue !== undefined) {
+        const converted = convertBuilderQuantity(sourceValue, mapping.sourceUnit, mapping.quantityUnit);
+        value = formatBuilderValue(mapping, converted);
+        valueOrigin = "source";
+      }
+    } else if (value === undefined && mapping.builder) {
+      throw new Error(`RDF URL parameter builder "${mapping.builder}" does not declare maestro:source.`);
     }
     if (value === undefined) {
       if (mapping.required) throw new Error(`Required Hydra URL parameter "${mapping.variable}" has no configured value.`);
       continue;
     }
-    // The formatter serializes source values only. Explicit overrides and
-    // Hydra defaults are already endpoint-ready lexical values.
-    if (mapping.formatter && valueOrigin === "sheet") {
-      if (mapping.formatter !== "gttp://ggg.maestro.ecosys/ns/icu#NumberFormat")
-        throw new Error(`Unsupported RDF-declared URL parameter formatter: ${mapping.formatter}`);
-      const numeric = Number(value);
-      if (!Number.isFinite(numeric)) throw new Error(`URL parameter "${mapping.variable}" requires a finite numeric value.`);
-      const options: Intl.NumberFormatOptions = {
-        style: mapping.style === "unit" ? "unit" : "decimal",
-        ...(mapping.formatUnit ? { unit: mapping.formatUnit as Intl.NumberFormatOptions["unit"] } : {}),
-        ...(mapping.unitDisplay ? { unitDisplay: mapping.unitDisplay as Intl.NumberFormatOptions["unitDisplay"] } : {}),
-        useGrouping: mapping.useGrouping ?? false,
-        maximumFractionDigits: 3,
-      };
-      value = new Intl.NumberFormat(mapping.locale || "en", options).format(numeric);
-    }
+    // Explicit overrides and existing URL values are already endpoint-ready.
+    if (valueOrigin === "override" && !value.trim())
+      throw new Error(`URL parameter override "${mapping.variable}" must not be empty.`);
     url.searchParams.set(mapping.variable, value);
   }
   return url;

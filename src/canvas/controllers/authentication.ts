@@ -214,7 +214,7 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     const manifest=await checkOpenApiSeedManifest(saved.snapshot?.seedManifestEtag,attempt.signal)
       .catch(error=>{throw new Error("Seed manifest handshake: "+(error instanceof Error?error.message:String(error)));});
     if(attempt.signal.aborted)return false;
-    const reusableSeed=saved.snapshot?.seedManifestEtag && saved.snapshot.seedGraphRevisions && manifest.notModified;
+    const reusableSeed=Boolean(saved.snapshot?.seedManifestEtag && saved.snapshot.seedRevision && saved.snapshot.seedGraphRevisions && manifest.notModified);
     const seedPlan=reusableSeed?null:await preparePersonalSeed(session.graphPrefix,attempt.signal);
     if(attempt.signal.aborted)return false;
     browserLog.info("session.reconcile.started",{requestId,manifestUnchanged:manifest.notModified,seedPlanPrepared:Boolean(seedPlan),elapsedMs:Date.now()-lifecycleStarted});

@@ -61,7 +61,7 @@ test('the local OpenAPI handler syncs digest without listing unchanged data',asy
   assert.equal(res.status,400);
   res=await make({operationId:'subscribeQueryEvents',parameters:{id:'123e4567-e89b-42d3-a456-426614174001'}});
   assert.equal(res.headers.get('content-type'),'text/event-stream');assert.equal(streams,1);
-  const manifestRequest=(validator)=>route.POST(new Request('https://maestro.test/proxy/api/service',{method:'POST',headers:{origin:'https://maestro.test','Content-Type':'application/json',...(validator?{'If-None-Match':validator}:{})},body:JSON.stringify({service:'maestroTransport',operationId:'seedManifest',parameters:{}})}));
+  const manifestRequest=(validator)=>route.GET(new Request('https://maestro.test/proxy/api/service?service=maestroTransport&operationId=seedManifest',{method:'GET',headers:{origin:'https://maestro.test',...(validator?{'If-None-Match':validator}:{})}}));
   const first=await manifestRequest();assert.equal(first.status,200);
   const firstEtag=first.headers.get('ETag');assert.match(firstEtag,/^\"sha256-[0-9a-f]{64}\"$/);
   assert.equal((await first.json()).revision,firstEtag);

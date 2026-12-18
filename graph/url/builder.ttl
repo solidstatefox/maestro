@@ -11,9 +11,9 @@ url:ParameterValueBuilder a owl:Class ;
     rdfs:label "URL parameter value builder"@en ;
     rdfs:comment "Declares the source, target unit and formatter used to construct a URL parameter value."@en .
 
-url:WikidataScholarlyTimeout
+url:WikidataQueryTimeout
     a url:ParameterValueBuilder ;
-    rdfs:label "Wikidata Scholarly timeout builder"@en ;
+    rdfs:label "Wikidata query timeout builder"@en ;
     maestro:source <urn:maestro:component:sheet:timeouts> ;
     qudt:unit unit:SEC ;
     icu:formatter icu:NumberFormat ;
@@ -22,4 +22,4 @@ url:WikidataScholarlyTimeout
     icu:unit "second" ;
     icu:unitDisplay "narrow" ;
     icu:useGrouping false ;
-    rdfs:comment "Formats the numeric Sheet timeout in seconds for the QLever timeout URL parameter, producing values such as 23s."@en .
+    rdfs:comment "Formats the numeric Sheet timeout in seconds for the Wikidata timeout URL parameter, producing values such as 23s."@en .

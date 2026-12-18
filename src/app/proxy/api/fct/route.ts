@@ -331,7 +331,15 @@ async function executeSparql(endpoint: string, query: string, accept = "applicat
   const requestedTimeout = Number(request?.headers.get("x-maestro-query-timeout-ms"));
   const headerTimeoutMs = Number.isInteger(requestedTimeout) && requestedTimeout >= 1000 && requestedTimeout <= 120000
     ? requestedTimeout : undefined;
-  const effectiveUrlParameterTimeoutMs = urlParameterTimeoutMs ?? headerTimeoutMs;
+  const hasUrlParameterTimeoutHeader = request?.headers.has("x-maestro-url-parameter-timeout-ms") ?? false;
+  const requestedUrlParameterTimeout = Number(request?.headers.get("x-maestro-url-parameter-timeout-ms"));
+  const headerUrlParameterTimeoutMs = Number.isInteger(requestedUrlParameterTimeout) &&
+    requestedUrlParameterTimeout >= 1000 && requestedUrlParameterTimeout <= 120000
+    ? requestedUrlParameterTimeout : undefined;
+  // An explicit zero from the Sheet resolver means no URL parameter. Do not
+  // fall back to the FCT compiler's root/default execution timeout.
+  const effectiveUrlParameterTimeoutMs = hasUrlParameterTimeoutHeader
+    ? headerUrlParameterTimeoutMs : urlParameterTimeoutMs ?? headerTimeoutMs;
   const key = queryCacheKey("sparql", endpoint, `${accept}\\u0000${timeoutMs}\\u0000${effectiveUrlParameterTimeoutMs ?? ""}\\u0000${query}`);
   const cached = bypassCache ? undefined : getQueryCache<string>(key);
   if (cached !== undefined) {
